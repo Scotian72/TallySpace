@@ -20,7 +20,9 @@ export function createGameFromSetup({ rng, systemsById, day=1, captainName, capt
   starterShip.registry = shipTemplate.registry; starterShip.hullClass = shipTemplate.hullClass; starterShip.role = shipTemplate.role;
   starterShip.minCrew = shipTemplate.minCrew; starterShip.maxCrew = shipTemplate.maxCrew; starterShip.optimalCrew = shipTemplate.optimalCrew; starterShip.officerSlots = shipTemplate.officerSlots; starterShip.cargoCapacity = shipTemplate.cargoCapacity; starterShip.quirks = [...shipTemplate.quirks];
   starterShip.compartments = Object.fromEntries(Object.entries(shipTemplate.compartments).map(([k,v])=>[k,v.condition]));
+  // Integrity always mirrors the hull compartment.
   if (typeof starterShip.compartments.hull !== 'number') starterShip.compartments.hull = starterShip.integrity;
+  starterShip.integrity = starterShip.compartments.hull;
   starterShip.assignCaptain(captain);
 
   company.addShip(starterShip);
