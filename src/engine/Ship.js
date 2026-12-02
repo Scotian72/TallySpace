@@ -112,17 +112,20 @@ export default class Ship {
     return loss;
   }
 
-  repairCompartments(points) {
+  // Repairs the listed compartments (default: all), most damaged first.
+  repairCompartments(points, keys = Object.keys(this.compartments)) {
     let remaining = Math.max(0, Math.round(points));
     let repaired = 0;
-    Object.keys(this.compartments).forEach((key) => {
-      if (remaining <= 0) return;
-      const need = 100 - this.compartments[key];
-      const used = Math.min(remaining, need);
-      this.compartments[key] += used;
-      repaired += used;
-      remaining -= used;
-    });
+    keys
+      .filter((key) => typeof this.compartments[key] === 'number')
+      .sort((a, b) => this.compartments[a] - this.compartments[b])
+      .forEach((key) => {
+        if (remaining <= 0) return;
+        const used = Math.min(remaining, 100 - this.compartments[key]);
+        this.compartments[key] += used;
+        repaired += used;
+        remaining -= used;
+      });
     this.integrity = typeof this.compartments.hull === 'number' ? this.compartments.hull : this.integrity;
     this.repairsPerformed += repaired > 0 ? 1 : 0;
     return repaired;

@@ -71,3 +71,51 @@ select { border: 1px solid #334155; background: #020617; color: #e2e8f0; border-
 .setup-card.selected{outline:2px solid #63b3ed;border-color:#63b3ed}
 .setup-card:disabled{opacity:.45;cursor:not-allowed}
 .warning{color:#f6ad55}
+
+/* ---- v1.1 additions ---- */
+[hidden] { display: none !important; }
+.topbar { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.topbar h1 { margin: 0.2rem 0 0.6rem; }
+.build { margin: 0; color: #64748b; font-size: 0.8rem; }
+.spacer { flex: 1; }
+.action-bar .controls { margin: 0; }
+.btn-primary { background: #0ea5e9; }
+.btn-secondary { background: #334155; }
+.btn-secondary:hover { background: #475569; }
+.btn-danger { background: #9f1239; }
+.btn-danger:hover { background: #be123c; }
+button:disabled, button:disabled:hover { background: #1e293b; color: #64748b; cursor: not-allowed; }
+.badge { background: #0f172a; border-radius: 999px; padding: 0 0.4rem; margin-left: 0.2rem; font-size: 0.8rem; }
+.tab-btn--dev { margin-left: auto; opacity: 0.7; }
+.stats { grid-template-columns: repeat(4, minmax(110px, 1fr)); }
+.stats p { margin: 0; background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 0.5rem 0.7rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.stats strong { color: #94a3b8; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.stats span { font-size: 1.2rem; font-weight: 700; }
+#company-cash.negative { color: #f87171; }
+.command-on-contract, .command-traveling { color: #22c55e; }
+.command-no-fuel, .command-low-crew { color: #ef4444; }
+.missions-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; align-items: start; }
+.missions-layout .mission-briefing { margin-top: 0; position: sticky; top: 0.5rem; }
+.tag.risk-low { border-color: #22c55e; color: #86efac; }
+.tag.risk-moderate { border-color: #f59e0b; color: #fde68a; }
+.tag.risk-high { border-color: #ef4444; color: #fca5a5; }
+.tag--captain { border-color: #38bdf8; color: #7dd3fc; }
+.crew-card--captain { border-color: #38bdf8; }
+.compartments { grid-template-columns: 150px 1fr; max-width: 560px; }
+.mini-bar.warn span { background: #f59e0b; }
+.compartments .mini-bar span { background: #22c55e; }
+.compartments .mini-bar.warn span { background: #f59e0b; }
+.compartments .mini-bar.danger span { background: #ef4444; }
+.help li { margin: 0.3rem 0; }
+.continue-panel .save-card { border: 1px solid #38bdf8; border-radius: 10px; padding: 0.8rem 1rem; background: #082f49; margin: 0.6rem 0 0.8rem; }
+.save-card__ship { font-size: 1.3rem; font-weight: 800; margin: 0 0 0.3rem; }
+.step input, .step select { padding: 0.45rem 0.6rem; border-radius: 6px; border: 1px solid #334155; background: #020617; color: #e2e8f0; }
+#bot-summary p { margin: 0.25rem 0; }
+@media (max-width: 780px) {
+  .missions-layout { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .crew-card, .card { flex-direction: column; align-items: stretch; }
+  .compartments { grid-template-columns: 110px 1fr; }
+  body { padding: 0.5rem; }
+  .app { padding: 0.75rem; }
+}

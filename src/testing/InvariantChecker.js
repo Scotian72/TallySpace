@@ -12,6 +12,8 @@ export function runInvariantChecks(ctx) {
   if ((company?.crew?.length ?? 0) > (ship?.maxCrew ?? Number.MAX_SAFE_INTEGER)) failures.push('Crew exceeds max crew');
   const phase = ship?.activeContract ? (ship?.travelPlan ? 'EN_ROUTE' : 'ACCEPTED') : 'IDLE';
   if (!VALID_MISSION_PHASES.has(phase)) failures.push(`Invalid mission phase: ${phase}`);
+  if (ship?.activeContract && !ship?.travelPlan) failures.push('Active contract has no voyage (contract can never resolve)');
+  if (ship?.compartments?.hull !== ship?.integrity) failures.push(`Hull compartment (${ship?.compartments?.hull}) out of sync with integrity (${ship?.integrity})`);
   if (ship?.activeContract && activeMissionDays > 45) failures.push('Active mission appears stuck too long');
   const resolvedCount = (ship?.historyLog ?? []).filter((entry) => String(entry).includes('resolved as')).length;
   if ((ship?.totalMissionsCompleted ?? 0) !== resolvedCount) failures.push('totalMissionsCompleted mismatch with history log');

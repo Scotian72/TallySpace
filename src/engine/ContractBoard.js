@@ -10,7 +10,9 @@ export default class ContractBoard {
   }
 
   refreshContracts(day, originSystemId) {
-    this.contracts = this.contracts.filter((contract) => contract.expiryDay >= day);
+    // The board is local: only jobs posted at the ship's current system are
+    // shown, so moving to a new system shows that system's work.
+    this.contracts = this.contracts.filter((contract) => contract.expiryDay >= day && contract.origin === originSystemId);
     if (day - this.lastRefreshDay < 5 && this.contracts.length >= 3) {
       return;
     }
@@ -37,7 +39,10 @@ export default class ContractBoard {
     const risk = Math.max(5, Math.min(95, riskBase + riskVariance));
     const durationDays = this.rng.int(2, 7);
     const type = this.pickType(origin.contractBias);
-    const payout = Math.round((1800 + risk * 45 + durationDays * 350) * (1 + this.rng.int(-8, 10) / 100));
+    // Pay is mostly a day rate: a voyage lasts durationDays, so each day of
+    // contract work must cover a typical crew's wages, fuel and wear, with
+    // a premium for risky destinations.
+    const payout = Math.round((1500 + risk * 50 + durationDays * 850) * (1 + this.rng.int(-8, 10) / 100));
     const requiredCrewMinimum = Math.max(2, Math.round(risk / 25));
     const requiredFuelMinimum = Math.max(8, 6 + durationDays * 3 + Math.round(risk / 15));
     const expiryDay = day + this.rng.int(4, 9);
