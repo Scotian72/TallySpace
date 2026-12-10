@@ -43,7 +43,7 @@ export function buildContext(s) {
 export function getCheckOdds(s, check) {
   const mods = s.getModifiers();
   const actor = check.skill === 'command' ? s.ship.captain ?? s.getBestCrew('command') : s.getBestCrew(check.skill);
-  const skill = actor ? actor.attributes[check.skill] * actor.getEffectivenessMultiplier() : 30;
+  const skill = actor ? actor.effectiveSkill(check.skill) : 30;
   const bonus = typeof check.bonus === 'function' ? check.bonus(s) : check.bonus ?? 0;
   const chance = Math.round(50 + (skill - check.dc) * 1.5 + modValue(mods, 'eventCheck') + bonus);
   return { chance: Math.max(10, Math.min(95, chance)), who: actor?.name ?? 'Nobody' };
@@ -200,8 +200,10 @@ export function applyEffects(s, fx, ctx) {
     }
   }
   if (fx.recruit && crew.length < s.ship.maxCrew) {
-    const recruit = s.crewGenerator.generateCandidate();
+    const taken = new Set([...crew, ...s.company.availableCrew].map((c) => c.name));
+    const recruit = s.crewGenerator.generateUniqueBatch(1, taken)[0] ?? s.crewGenerator.generateCandidate();
     recruit.wage = 95;
+    recruit.baseWage = 95;
     recruit.morale = 80;
     recruit.loyalty = 85;
     recruit.archetype = 'Rookie Spacer';

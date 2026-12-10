@@ -26,6 +26,7 @@ export default class AutoplayBot {
     this.lastAction = 'IDLE';
     this.failureReason = '';
     this.activeMissionDays = 0;
+    this.idleDays = 0;
     this.report = null;
   }
 
@@ -56,9 +57,10 @@ export default class AutoplayBot {
       this.report.daysCompleted += 1;
       this.report.lowestCash = Math.min(this.report.lowestCash, s.company.cash);
       this.activeMissionDays = s.ship.activeContract ? this.activeMissionDays + 1 : 0;
+      // The full export is only built when something has gone wrong.
       const failures = runInvariantChecks({
         day: s.day, prevDay, company: s.company, ship: s.ship, systemsById: systemById, contracts: s.contractBoard.contracts,
-        uniqueUiIds: this.uniqueUiIds, activeMissionDays: this.activeMissionDays, exportState: s.exportReport(), session: s
+        uniqueUiIds: this.uniqueUiIds, activeMissionDays: this.activeMissionDays, session: s
       });
       if (failures.length) {
         this.report.invariantFailures.push({ day: s.day, reasons: failures, snapshot: s.exportReport() });
@@ -129,7 +131,8 @@ export default class AutoplayBot {
     const next = options.sort((a, b) => b.security - a.security + (b.yard ? 10 : 0) - (a.yard ? 10 : 0))[0];
     if (next && !ship.activeContract) {
       const days = s.getVoyageDays(s.laneDays(s.currentSystem, next));
-      if (!s.getLaunchBlocker(s.getVoyageFuel(days)) && s.contractBoard.contracts.length === 0 || this.idleDays > 2) {
+      const canLaunch = !s.getLaunchBlocker(s.getVoyageFuel(days));
+      if (canLaunch && (s.contractBoard.contracts.length === 0 || this.idleDays > 2)) {
         this.idleDays = 0;
         this.act(`TRAVEL_${next.id}`, s.travel(next.id));
         return;

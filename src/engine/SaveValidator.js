@@ -1,0 +1,84 @@
+// Checks a save before it is loaded. Anything that would crash the game or
+// corrupt the numbers is rejected with a clear message; small, safe problems
+// (an out-of-range morale, a missing founder flag) are repaired and listed.
+import { systemById } from '../data/systems.js';
+import { DIFFICULTIES } from '../data/rules.js';
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const STATUSES = new Set(['playing', 'won', 'freeplay', 'lost']);
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// Deep copy that drops keys able to tamper with object prototypes.
+export function sanitize(raw) {
+  return JSON.parse(JSON.stringify(raw), (key, value) => (FORBIDDEN_KEYS.has(key) ? undefined : value));
+}
+
+export class SaveError extends Error {}
+
+// Returns { data, repairs }. Throws SaveError when the save can't be used.
+export function validateSave(input) {
+  const data = sanitize(input);
+  const repairs = [];
+  const fail = (msg) => { throw new SaveError(msg); };
+
+  if (!Number.isInteger(data.day) || data.day < 1) fail(`Save has an invalid day (${data.day}).`);
+  if (!data.company || typeof data.company !== 'object') fail('Save has no company.');
+  if (!isNum(data.company.cash)) fail('Save has an invalid cash balance.');
+  if (!Array.isArray(data.company.crew) || !data.company.crew.length) fail('Save has no crew.');
+  if (!Array.isArray(data.ships) || !data.ships.length) fail('Save has no ship.');
+  if (!data.loan || !isNum(data.loan.balance) || data.loan.balance < 0 || !isNum(data.loan.weeklyPayment)) fail('Save has an invalid ship loan.');
+  if (!data.rng || !isNum(data.rng.seed)) fail('Save is missing its random seed.');
+  if (!isNum(data.rng.state)) { data.rng.state = data.rng.seed; repairs.push('random state reset from seed'); }
+
+  if (!STATUSES.has(data.status)) { data.status = 'playing'; repairs.push('unknown status set to playing'); }
+  if (!DIFFICULTIES[data.difficulty]) { data.difficulty = 'normal'; repairs.push('unknown difficulty set to normal'); }
+  if (!isNum(data.reputation)) { data.reputation = 20; repairs.push('reputation reset'); }
+  data.reputation = clamp(Math.round(data.reputation), 0, 100);
+
+  const ship = data.ships[0];
+  if (!systemById[ship.location]) fail(`Ship is at an unknown location (${ship.location}).`);
+  if (!isNum(ship.fuel)) fail('Ship fuel is not a number.');
+  ship.fuel = Math.max(0, ship.fuel);
+  if (!ship.compartments || typeof ship.compartments !== 'object') fail('Ship has no compartments.');
+  Object.keys(ship.compartments).forEach((k) => {
+    const v = ship.compartments[k];
+    if (!isNum(v)) fail(`Ship compartment ${k} is not a number.`);
+    ship.compartments[k] = clamp(Math.round(v), 0, 100);
+  });
+  if (isNum(ship.compartments.hull)) ship.integrity = ship.compartments.hull;
+  if (ship.travelPlan) {
+    const p = ship.travelPlan;
+    if (!systemById[p.from] || !systemById[p.to] || !Number.isInteger(p.daysRemaining) || p.daysRemaining < 1) fail('Ship has a broken voyage plan.');
+  }
+  if (ship.activeContract && !ship.travelPlan) { ship.activeContract = null; repairs.push('orphaned contract cleared'); }
+  if (Array.isArray(ship.historyLog) && ship.historyLog.length > 100) ship.historyLog.length = 100;
+
+  const crew = data.company.crew;
+  crew.forEach((c, i) => {
+    if (!c || typeof c.name !== 'string' || !c.attributes || typeof c.attributes !== 'object') fail(`Crew member ${i + 1} is damaged.`);
+    ['morale', 'fatigue', 'loyalty'].forEach((k) => { c[k] = clamp(isNum(c[k]) ? Math.round(c[k]) : 60, 0, 100); });
+    ['command', 'navigation', 'engineering'].forEach((k) => { c.attributes[k] = clamp(isNum(c.attributes[k]) ? Math.round(c.attributes[k]) : 50, 1, 100); });
+    c.injuredDays = Math.max(0, isNum(c.injuredDays) ? Math.round(c.injuredDays) : 0);
+    // Levels above the cap are normalized by GameSession (it also rescales wages).
+    c.level = Math.max(1, Number.isInteger(c.level) ? c.level : 1);
+    if (!isNum(c.wage) || c.wage < 0) fail(`${c.name} has an invalid wage.`);
+    if (!Array.isArray(c.traits)) c.traits = [];
+  });
+  const founders = crew.filter((c) => c.isFounder);
+  if (founders.length !== 1) {
+    crew.forEach((c, i) => { c.isFounder = founders.length ? c === founders[0] : i === 0; });
+    repairs.push('founder flag repaired');
+  }
+  if (!Number.isInteger(ship.captainIndex) || !crew[ship.captainIndex]) {
+    ship.captainIndex = crew.findIndex((c) => c.isFounder);
+    repairs.push('captain reassigned to the founder');
+  }
+  if (!Array.isArray(data.company.availableCrew)) data.company.availableCrew = [];
+  if (!data.contractBoard || !Array.isArray(data.contractBoard.contracts)) {
+    data.contractBoard = { contracts: [], lastRefreshDay: 0, nextId: 1 };
+    repairs.push('contract board rebuilt');
+  }
+  data.contractBoard.contracts = data.contractBoard.contracts.filter((c) => c && systemById[c.origin] && systemById[c.destination] && isNum(c.payout));
+  return { data, repairs };
+}

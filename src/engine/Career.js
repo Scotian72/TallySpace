@@ -1,5 +1,5 @@
 // End-of-career scoring, shown on the victory and game-over screens.
-import { MODULES, reputationTier } from '../data/rules.js';
+import { MODULES, LOAN_TERM_WEEKS, reputationTier } from '../data/rules.js';
 
 const DIFFICULTY_WEIGHT = { easy: 0.8, normal: 1, hard: 1.3 };
 const GRADES = [
@@ -27,7 +27,7 @@ export function computeCareer(s) {
     { label: 'Missed loan payments', value: -s.loan.missedPayments * 25 },
     { label: 'Crew who quit', value: -st.crewQuit * 8 }
   ];
-  if (s.loan.paidOffDay) lines.push({ label: `Loan paid off on day ${s.loan.paidOffDay}`, value: 200 + Math.max(0, Math.round((728 - s.loan.paidOffDay) / 2)) });
+  if (s.loan.paidOffDay) lines.push({ label: `Loan paid off on day ${s.loan.paidOffDay}`, value: 200 + Math.max(0, Math.round((LOAN_TERM_WEEKS * 7 - s.loan.paidOffDay) / 2)) });
   if (s.status === 'lost') lines.push({ label: 'Lost the company', value: -150 });
   const raw = lines.reduce((a, l) => a + l.value, 0);
   const weight = DIFFICULTY_WEIGHT[s.difficulty] ?? 1;

@@ -63,6 +63,7 @@ export function createGameFromSetup({
     taken.add(hand.name);
     hand.archetype = 'Deckhand';
     hand.wage = rng.int(105, 130);
+    hand.baseWage = hand.wage;
     hand.attributes = { command: rng.int(38, 52), navigation: rng.int(40, 55), engineering: rng.int(40, 55) };
     hand.rolePreference = 'operations';
     company.addCrewMember(hand);

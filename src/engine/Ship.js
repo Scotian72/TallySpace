@@ -42,16 +42,6 @@ export default class Ship {
     return OPERATION_MODES[this.operationMode] ?? OPERATION_MODES.NORMAL;
   }
 
-  getReadiness() {
-    if (this.travelPlan) return 'IN TRANSIT';
-    if (!this.captain) return 'NO CAPTAIN';
-    if ((this.crewCount ?? 0) < (this.minCrew ?? 1)) return 'LOW CREW';
-    if (this.fuel <= 0) return 'NO FUEL';
-    if (this.integrity < 20) return 'GROUNDED';
-    if (this.integrity < 35) return 'DAMAGED';
-    return 'READY';
-  }
-
   refuel(amount, capacity = this.fuelCapacity) {
     const nextFuel = Math.min(capacity, this.fuel + Math.max(0, Math.round(amount)));
     const added = nextFuel - this.fuel;

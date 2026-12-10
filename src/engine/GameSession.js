@@ -2,9 +2,9 @@
 // daily tick, win/lose conditions, and save/load. It never touches the DOM,
 // so the same code runs in the browser, the bot's sandbox, and Node tests.
 import RNG, { makeSeed } from './RNG.js';
-import Company from './Company.js';
-import Ship from './Ship.js';
-import CrewMember from './CrewMember.js';
+import Company, { LOG_LIMIT } from './Company.js';
+import Ship, { OPERATION_MODES } from './Ship.js';
+import CrewMember, { MAX_LEVEL } from './CrewMember.js';
 import ContractBoard from './ContractBoard.js';
 import CrewGenerator from './CrewGenerator.js';
 import { createGameFromSetup } from './GameFactory.js';
@@ -12,8 +12,9 @@ import { createLoan, weeksRemaining } from './Loan.js';
 import { computeShipModifiers, modValue, personalEffects } from './Modifiers.js';
 import { maybeTriggerEvent, resolveEvent } from './EventDirector.js';
 import { computeCareer } from './Career.js';
+import { validateSave } from './SaveValidator.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
-import { systems, systemById } from '../data/systems.js';
+import { systems, systemById, laneDays } from '../data/systems.js';
 import { species } from '../data/species.js';
 import { crewArchetypes } from '../data/crewArchetypes.js';
 import { traits } from '../data/traits.js';
@@ -23,6 +24,7 @@ import {
 } from '../data/rules.js';
 
 const LEDGER_DAYS_KEPT = 30;
+const HISTORY_KEPT = 100; // ship history lines kept
 const ADVANCE_SHARE = 0.2; // deposit paid when a contract is accepted
 const QUARTER_DAYS = 90;
 const CRITICAL_SYSTEMS = ['hull', 'engines', 'lifeSupport', 'reactor'];
@@ -43,7 +45,8 @@ function emptyStats() {
     missionsSucceeded: 0, missionsPartial: 0, missionsFailed: 0, eventsResolved: 0, injuries: 0, crewQuit: 0,
     hires: 0, jumps: 0, modulesBought: 0, peakCash: 0, daysInDebt: 0,
     lifetime: Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])),
-    quarterStart: null
+    quarterStart: null,
+    payoffCareer: null
   };
 }
 
@@ -71,7 +74,9 @@ export default class GameSession {
     this.overdraftDays = 0;
     this.portHoldUntil = 0;
     this.lastMessage = '';
-    this._mods = null;
+    this.lastRestDay = 0;
+    this.recruitSystem = null;
+    this.saveRepairs = [];
   }
 
   // ------------------------------------------------------------- creation
@@ -88,7 +93,7 @@ export default class GameSession {
     s.reputation = r.reputation;
     s.ensureLedger(s.day);
     r.startupLogMessages.forEach((m) => s.company.logEvent(m, s.day));
-    s.generateRecruitmentPool(s.day);
+    s.generateRecruitmentPool();
     s.stats.peakCash = s.company.cash;
     s.stats.quarterStart = s.quarterSnapshot();
     return s;
@@ -96,10 +101,11 @@ export default class GameSession {
 
   static fromSave(raw) {
     if (!raw || typeof raw !== 'object') throw new Error('Save data is empty or not an object.');
-    const data = migrateSave(raw);
+    const migrated = migrateSave(raw);
     ['day', 'rng', 'company', 'ships', 'contractBoard', 'loan'].forEach((field) => {
-      if (!(field in data)) throw new Error(`Save is missing required field: ${field}`);
+      if (!(field in migrated)) throw new Error(`Save is missing required field: ${field}`);
     });
+    const { data, repairs } = validateSave(migrated);
 
     const rng = new RNG(data.rng.seed);
     rng.setState(data.rng);
@@ -119,12 +125,23 @@ export default class GameSession {
       pendingReport: deepCopy(data.pendingReport ?? null),
       eventHistory: [...(data.eventHistory ?? [])],
       overdraftDays: data.overdraftDays ?? 0,
-      portHoldUntil: data.portHoldUntil ?? 0
+      portHoldUntil: data.portHoldUntil ?? 0,
+      lastRestDay: data.lastRestDay ?? 0,
+      recruitSystem: data.recruitSystem ?? null,
+      lastEventResult: deepCopy(data.lastEventResult ?? null),
+      saveRepairs: repairs
     });
 
-    const toCrew = (r) => Object.assign(new CrewMember({ name: r.name, attributes: {} }), deepCopy(r));
+    const toCrew = (r) => {
+      const c = Object.assign(new CrewMember({ name: r.name, attributes: {} }), deepCopy(r));
+      // v2.0 saves: wages compounded 5% a level and levels had no cap.
+      if (r.baseWage == null) c.baseWage = c.isFounder ? 0 : Math.round(c.wage / 1.05 ** Math.max(0, (r.level ?? 1) - 1));
+      if (c.level > MAX_LEVEL) { c.level = MAX_LEVEL; c.experience = 0; }
+      if (r.baseWage == null && !c.isFounder) c.wage = Math.round(c.baseWage * (1 + 0.04 * (c.level - 1)));
+      return c;
+    };
     const company = new Company({ name: data.company.name, startingCash: data.company.cash });
-    company.eventLog = [...(data.company.eventLog ?? [])];
+    company.eventLog = (data.company.eventLog ?? []).slice(0, LOG_LIMIT);
     company.crewEfficiency = data.company.crewEfficiency ?? 1;
     company.crew = (data.company.crew ?? []).map(toCrew);
     company.availableCrew = (data.company.availableCrew ?? []).map(toCrew);
@@ -144,6 +161,9 @@ export default class GameSession {
     s.ship = company.fleet[0];
     s.contractBoard = board;
     s.ship.crewCount = company.crew.length;
+    s.ship.historyLog = (s.ship.historyLog ?? []).slice(0, HISTORY_KEPT);
+    if (!s.stats.quarterStart) s.stats.quarterStart = s.quarterSnapshot();
+    if (!s.recruitSystem && !s.ship.travelPlan) s.recruitSystem = s.ship.location;
     return s;
   }
 
@@ -169,11 +189,14 @@ export default class GameSession {
       eventHistory: [...this.eventHistory],
       overdraftDays: this.overdraftDays,
       portHoldUntil: this.portHoldUntil,
+      lastRestDay: this.lastRestDay,
+      recruitSystem: this.recruitSystem,
+      lastEventResult: deepCopy(this.lastEventResult),
       company: {
         name: company.name,
         cash: company.cash,
         crewEfficiency: company.crewEfficiency ?? 1,
-        eventLog: company.eventLog.slice(0, 300),
+        eventLog: company.eventLog.slice(0, LOG_LIMIT),
         crew: company.crew.map((c) => deepCopy(c)),
         availableCrew: company.availableCrew.map((c) => deepCopy(c))
       },
@@ -260,9 +283,17 @@ export default class GameSession {
   getModifiers() { return computeShipModifiers(this); }
   mod(key) { return modValue(this.getModifiers(), key); }
 
+  // The fit crew member who is best at a skill right now (fatigue and
+  // species bonuses included), falling back to anyone if nobody is fit.
   getBestCrew(attribute) {
     const pool = this.activeCrew().length ? this.activeCrew() : this.company.crew;
-    return pool.reduce((best, c) => ((c.attributes[attribute] ?? 0) > (best?.attributes[attribute] ?? -1) ? c : best), null);
+    let best = null;
+    let bestValue = -1;
+    pool.forEach((c) => {
+      const v = c.effectiveSkill(attribute);
+      if (v > bestValue) { best = c; bestValue = v; }
+    });
+    return best;
   }
 
   getFuelCapacity() { return this.ship.fuelCapacity + this.mod('fuelCap'); }
@@ -271,7 +302,7 @@ export default class GameSession {
 
   // Departure burn: better navigators save fuel, damaged engines waste it.
   getJumpFuelCost() {
-    const navSkill = this.getBestCrew('navigation')?.attributes.navigation ?? 50;
+    const navSkill = this.getBestCrew('navigation')?.effectiveSkill('navigation') ?? 50;
     const navBonus = Math.max(0, (navSkill - 55) / 30);
     const damagePenalty = (100 - (this.ship.compartments.engines ?? 100)) / 20;
     return Math.max(4, Math.round((12 - (navSkill - 50) / 12 + damagePenalty) * (1 - navBonus) * this.mod('fuelUseMult')));
@@ -303,7 +334,7 @@ export default class GameSession {
     const fuelCost = this.getJumpFuelCost();
     const days = this.getVoyageDays(baseDays);
     this.ship.fuel = Math.max(0, this.ship.fuel - fuelCost);
-    this.ship.travelPlan = { from: this.ship.location, to, daysRemaining: days, totalDays: days, contractId };
+    this.ship.travelPlan = { from: this.ship.location, to, daysRemaining: days, totalDays: days, contractId, mode: this.ship.operationMode };
     this.ship.jumps = (this.ship.jumps ?? 0) + 1;
     this.stats.jumps += 1;
     return { days, fuelCost };
@@ -324,7 +355,8 @@ export default class GameSession {
 
   injureCrew(crewMember, days) {
     const personal = modValue(personalEffects(crewMember), 'injuryMult');
-    const scaled = Math.max(1, Math.round(days * Math.min(1.5, personal)));
+    const durability = 1 - (crewMember.speciesModifiers?.durability ?? 0) * 0.5;
+    const scaled = Math.max(1, Math.round(days * Math.min(1.5, personal) * durability));
     crewMember.injuredDays = Math.max(crewMember.injuredDays, scaled);
     this.stats.injuries += 1;
     this.log(`${crewMember.name} injured — off duty for ${scaled} day(s).`);
@@ -343,6 +375,7 @@ export default class GameSession {
     const g = this.guard(); if (g) return g;
     const candidate = this.company.availableCrew[index];
     if (!candidate) return { ok: false, message: 'Candidate no longer available.' };
+    if (this.ship.travelPlan) return this.say('Recruits sign on at a station: dock first.', false);
     if (this.company.crew.length >= this.ship.maxCrew) return this.say('Cannot hire: every bunk is taken.', false);
     if (this.company.cash < candidate.wage) return this.say(`Cannot hire ${candidate.name}: insufficient cash.`, false);
     const hired = this.company.hireCandidate(index);
@@ -358,7 +391,10 @@ export default class GameSession {
     const c = this.company.crew[index];
     if (!c) return { ok: false, message: 'Crew member not found.' };
     if (c.isFounder) return this.say("You can't fire yourself.", false);
+    if (this.ship.travelPlan) return this.say(`You can't put ${c.name} off the ship mid-lane: dock first.`, false);
     const severance = c.wage * 3;
+    const limit = DIFFICULTIES[this.difficulty].creditLimit;
+    if (this.company.cash - severance < -limit) return this.say(`Can't afford ${c.name}'s $${severance.toLocaleString()} severance without passing the overdraft limit.`, false);
     this.company.cash -= severance;
     this.trackFinance({ otherExpense: severance });
     this.company.crew.splice(index, 1);
@@ -373,6 +409,8 @@ export default class GameSession {
     const g = this.guard(); if (g) return g;
     const c = this.company.crew[index];
     if (!c) return { ok: false, message: 'Crew member not found.' };
+    if (!c.isFit) return this.say(`${c.name} is injured: they can't take command until they heal.`, false);
+    if (this.ship.captain === c) return { ok: true, message: `${c.name} already has the chair.` };
     this.company.crew.forEach((m) => m.setCaptainStatus(false));
     c.setCaptainStatus(true);
     this.ship.assignCaptain(c);
@@ -382,9 +420,11 @@ export default class GameSession {
   restCrew() {
     const g = this.guard(); if (g) return g;
     if (this.ship.travelPlan) return this.say('Shore leave needs a station: dock first.', false);
+    if (this.lastRestDay === this.day) return this.say('The crew already had shore leave today.', false);
     const cost = this.getRestCost();
     if (this.company.cash < cost) return this.say(`Cannot afford shore leave: need $${cost}.`, false);
     this.company.cash -= cost;
+    this.lastRestDay = this.day;
     this.trackFinance({ otherExpense: cost });
     const restMult = this.mod('restMult');
     this.company.crew.forEach((c) => {
@@ -424,6 +464,7 @@ export default class GameSession {
   repairShip(scope = 'CRITICAL', budget = Infinity) {
     const g = this.guard(); if (g) return g;
     if (this.ship.travelPlan) return this.say('Cannot use yard repairs while in transit.', false);
+    if (!REPAIR_SCOPES[scope]) return { ok: false, message: `Unknown repair scope ${scope}.` };
     const quote = this.getRepairQuote(scope);
     const label = REPAIR_LABELS[scope] ?? scope;
     if (quote.damage <= 0) return this.say(`${label}: nothing to repair.`, false);
@@ -437,8 +478,11 @@ export default class GameSession {
     return this.say(`${label} at ${this.currentSystem.short}: restored ${restored} points for $${cost.toLocaleString()} ($${quote.costPerPoint}/pt).`);
   }
 
+  // The mode is part of the flight plan: it's locked from launch to docking,
+  // so it can't be flipped to HIGH on the last day just for the pay bonus.
   setShipMode(mode) {
     if (this.ship.operationMode === mode) return { ok: true, message: `Already in ${mode} mode.` };
+    if (this.ship.travelPlan) return this.say(`Mode is locked in for this voyage (${this.ship.operationMode}). Change it when docked.`, false);
     if (!this.ship.setOperationMode(mode)) return { ok: false, message: `Unknown mode ${mode}.` };
     return this.say(`Operation mode set to ${mode}.`);
   }
@@ -470,10 +514,11 @@ export default class GameSession {
   payLoanExtra(amount) {
     const g = this.guard(); if (g) return g;
     if (this.loan.balance <= 0) return this.say('The loan is already paid off.', false);
-    const pay = Math.min(Math.round(amount), this.loan.balance, Math.max(0, this.company.cash));
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) return this.say('Enter a payment amount above $0.', false);
+    const pay = Math.min(Math.round(amount), Math.ceil(this.loan.balance), Math.max(0, Math.floor(this.company.cash)));
     if (pay <= 0) return this.say('No cash available for an extra payment.', false);
     this.company.cash -= pay;
-    this.loan.balance -= pay;
+    this.loan.balance = Math.max(0, this.loan.balance - pay);
     this.loan.paidTotal += pay;
     this.trackFinance({ loan: pay });
     this.say(`Paid $${pay.toLocaleString()} extra toward the ship loan. Balance: $${Math.round(this.loan.balance).toLocaleString()}.`);
@@ -495,25 +540,14 @@ export default class GameSession {
   }
 
   // Travel time between neighbours scales with map distance (1–3 days).
-  laneDays(from, to) {
-    const dist = Math.hypot(from.x - to.x, from.y - to.y);
-    return Math.max(1, Math.min(3, Math.round(dist / 110)));
-  }
-
-  selectContract(contractId) {
-    const contract = this.contractBoard.contracts.find((c) => c.id === contractId);
-    if (!contract) return { ok: false, message: 'Contract no longer available.' };
-    this.selectedContractId = contractId;
-    this.lastMessage = `Reviewing: ${contract.type} to ${systemById[contract.destination].short}.`;
-    return { ok: true, message: this.lastMessage };
-  }
+  laneDays(from, to) { return laneDays(from, to); }
 
   // ------------------------------------------------------------ contracts
 
   getContractSkill(contract) {
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     const actor = rules.skill === 'command' ? this.ship.captain : this.getBestCrew(rules.skill);
-    return { skill: rules.skill, actor, value: actor ? actor.attributes[rules.skill] * actor.getEffectivenessMultiplier() : 30 };
+    return { skill: rules.skill, actor, value: actor ? actor.effectiveSkill(rules.skill) : 30 };
   }
 
   // Chance a contract succeeds: risk against the key skill, captain, reputation,
@@ -522,10 +556,10 @@ export default class GameSession {
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     const mods = this.getModifiers();
     const { value } = this.getContractSkill(contract);
-    const captainCmd = (this.ship.captain?.attributes.command ?? 40) * (this.ship.captain?.getEffectivenessMultiplier() ?? 1);
+    const captainCmd = this.ship.captain?.effectiveSkill('command') ?? 40;
     let chance = 80 - contract.risk * 0.55 + (value - 55) * 0.45 + (captainCmd - 55) * 0.2 + (this.reputation - 20) * 0.06;
     chance += modValue(mods, 'success') + modValue(mods, `success_${contract.type}`);
-    if (rules.highModeBonus && this.ship.operationMode === 'HIGH') chance += rules.highModeBonus;
+    if (rules.highModeBonus && (this.ship.travelPlan?.mode ?? this.ship.operationMode) === 'HIGH') chance += rules.highModeBonus;
     Object.entries(contract.requires ?? {}).forEach(([key, min]) => {
       const cond = this.ship.compartments[key] ?? 100;
       if (cond < min + 15) chance -= Math.max(0, min + 15 - cond) * 0.5;
@@ -593,7 +627,8 @@ export default class GameSession {
     if (!contract) return;
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     if (result === 'SUCCESS') {
-      let payout = this.getContractPayout(contract) * ship.getOperationModeModifiers().payoutMultiplier;
+      const launchMode = OPERATION_MODES[ship.travelPlan?.mode] ?? ship.getOperationModeModifiers();
+      let payout = this.getContractPayout(contract) * launchMode.payoutMultiplier;
       let extra = '';
       if (rules.salvageBonus) {
         const bonus = rng.next() * rules.salvageBonus;
@@ -617,6 +652,8 @@ export default class GameSession {
       company.cash += due;
       this.trackFinance({ income: due });
       company.crew.forEach((c) => { c.fatigue = clamp(c.fatigue + rng.int(4, 10)); });
+      // A rough job still teaches something.
+      this.activeCrew().forEach((c) => this.grantXp(c, rng.int(8, 16) * rules.xpMult));
       if (rng.int(1, 100) <= 35) ship.applyCompartmentDamage('engines', rng.int(1, 4));
       this.changeReputation(1);
       this.stats.missionsPartial += 1;
@@ -636,6 +673,7 @@ export default class GameSession {
     }
     ship.totalMissionsCompleted += 1;
     ship.historyLog.unshift(`Day ${this.day}: ${contract.type} resolved as ${result}.`);
+    if (ship.historyLog.length > HISTORY_KEPT) ship.historyLog.length = HISTORY_KEPT;
     ship.activeContract = null;
   }
 
@@ -675,10 +713,12 @@ export default class GameSession {
     return this.day;
   }
 
-  generateRecruitmentPool(day = this.day) {
+  // Recruits belong to a station: a fresh batch every 5 days while docked,
+  // and a new one whenever you dock somewhere else.
+  generateRecruitmentPool() {
     const existing = new Set(this.company.crew.map((c) => c.name));
     this.company.availableCrew = this.crewGenerator.generateUniqueBatch(5, existing).slice(0, 5);
-    this.company.logEvent(`New recruits are looking for work (${this.company.availableCrew.length}).`, day);
+    this.recruitSystem = this.ship.location;
   }
 
   getCrewEfficiency() {
@@ -696,7 +736,7 @@ export default class GameSession {
     const docked = !ship.travelPlan;
     const mods = this.getModifiers();
     this.ensureLedger(day);
-    if (day % 5 === 0) this.generateRecruitmentPool(day);
+    if (docked && (day % 5 === 0 || this.recruitSystem !== ship.location)) this.generateRecruitmentPool();
     if (docked) this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation });
 
     // Payroll, and what happens when it bounces.
@@ -730,7 +770,7 @@ export default class GameSession {
         c.injuredDays = Math.max(0, c.injuredDays - healPerDay);
         if (c.injuredDays === 0) this.log(`${c.name} is back on duty.`);
       }
-      if (c.shouldQuit(rng)) {
+      if (c.shouldQuit(rng, modValue(personal, 'quitMult'))) {
         if (ship.captain === c) ship.assignCaptain(null);
         this.stats.crewQuit += 1;
         this.log(`${c.name} quit. Low morale and too little pay.`);
@@ -770,7 +810,8 @@ export default class GameSession {
   processSpeciesFriction() {
     const { rng, company, ship } = this;
     const present = new Set(company.crew.map((c) => c.species));
-    if (present.has('mammalian') && present.has('reptilian') && rng.int(1, 100) <= 6) {
+    const conflict = (species.mammalian.modifiers.conflictChance ?? 0) + (species.reptilian.modifiers.conflictChance ?? 0);
+    if (present.has('mammalian') && present.has('reptilian') && rng.next() < conflict * 0.4) {
       company.crew.forEach((c) => { c.morale = clamp(c.morale - 1); });
       this.log('Friction between mammalian and reptilian crew.');
     }
@@ -797,13 +838,15 @@ export default class GameSession {
       this.log(`Ran dry mid-lane. Emergency fuel tender: ${units} units at $${price} each.`);
     }
 
-    maybeTriggerEvent(this, 'transit');
+    // Events happen between stations, never on the arrival day: their delays
+    // and bonuses need a voyage left to act on.
+    if (plan.daysRemaining > 1) maybeTriggerEvent(this, 'transit');
     plan.daysRemaining -= 1;
     if (plan.daysRemaining > 0) return;
 
     const destination = systemById[plan.to];
     ship.location = plan.to;
-    const capCommand = ship.captain?.attributes.command ?? 50;
+    const capCommand = ship.captain?.effectiveSkill('command') ?? 50;
     const risk = Math.max(3,
       (Math.max(5, 100 - destination.security) * 0.6
         + Math.max(0, (70 - ship.integrity) * 0.5)
@@ -822,6 +865,7 @@ export default class GameSession {
     }
     ship.travelPlan = null;
     this.contractBoard.refreshContracts(this.day, ship.location, { reputation: this.reputation });
+    if (this.recruitSystem !== ship.location) this.generateRecruitmentPool();
   }
 
   // Weekly loan payment. Three missed payments (four on Easy) and the bank
@@ -867,6 +911,8 @@ export default class GameSession {
     this.loan.paidOffDay = this.day;
     if (this.status === 'playing') {
       this.status = 'won';
+      const career = computeCareer(this);
+      this.stats.payoffCareer = { day: this.day, score: career.score, grade: career.grade, title: career.title };
       this.say(`THE SHIP IS YOURS. The ${this.ship.name} loan is paid in full on day ${this.day}.`);
     }
   }

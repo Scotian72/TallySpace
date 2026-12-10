@@ -2,7 +2,7 @@
 // src/engine; this file only handles screens, saving, and input.
 import GameSession from './engine/GameSession.js';
 import RNG, { makeSeed } from './engine/RNG.js';
-import { GAME_VERSION, SAVE_KEY, LEGACY_SAVE_KEYS, BOT_SEED } from './constants.js';
+import { GAME_VERSION, SAVE_KEY, LEGACY_SAVE_KEYS, OBSOLETE_SAVE_KEYS, BOT_SEED } from './constants.js';
 import UIController from './ui/UIController.js';
 import NewGameUI from './ui/NewGameUI.js';
 import { generateCompanionCandidates } from './data/companionTemplates.js';
@@ -14,6 +14,10 @@ const shellEl = document.getElementById('game-shell');
 let session = null;
 let latestBotReport = null;
 let duplicateUiIds = [];
+let legacyCleared = false;
+// A random id per open tab, written into each save, so two tabs playing the
+// same company notice each other instead of silently overwriting saves.
+const TAB_ID = Math.random().toString(36).slice(2);
 
 // ------------------------------------------------------------ persistence
 
@@ -35,9 +39,9 @@ function readSave() {
 function writeSave() {
   if (!session) return false;
   try {
-    storage()?.setItem(SAVE_KEY, JSON.stringify(session.toSave()));
+    storage()?.setItem(SAVE_KEY, JSON.stringify({ ...session.toSave(), tabId: TAB_ID }));
     // Once the game is saved under the current key, older copies are redundant.
-    LEGACY_SAVE_KEYS.forEach((key) => storage()?.removeItem(key));
+    if (!legacyCleared) { LEGACY_SAVE_KEYS.forEach((key) => storage()?.removeItem(key)); legacyCleared = true; }
     return true;
   } catch (error) {
     ui.setStatus(`Autosave failed: ${error.message}`);
@@ -68,6 +72,8 @@ function pickSaveFile() {
     input.accept = 'application/json,.json';
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
+      // A real save is well under 1 MB; refuse anything huge before parsing it.
+      if (file && file.size > 5 * 1024 * 1024) { window.alert('That file is too large to be a TallySpace save.'); resolve(null); return; }
       resolve(file ? await file.text() : null);
     });
     input.click();
@@ -162,11 +168,16 @@ async function importSave() {
   if (!text) return;
   try {
     const loaded = GameSession.fromSave(JSON.parse(text));
-    startSession(loaded, `Imported save: day ${loaded.day}.`);
+    if (session && session.status !== 'lost' && !window.confirm(`Replace your current game (day ${session.day}) with the imported save (day ${loaded.day})? Download your current game first if you want to keep it.`)) return;
+    startSession(loaded, `Imported save: day ${loaded.day}.${repairNote(loaded)}`);
   } catch (error) {
     ui.setStatus(`Import failed: ${error.message}`);
     window.alert(`Could not import that file:\n${error.message}`);
   }
+}
+
+function repairNote(loaded) {
+  return loaded.saveRepairs?.length ? ` Repaired: ${loaded.saveRepairs.join(', ')}.` : '';
 }
 
 function requestNewGame() {
@@ -230,7 +241,7 @@ function showContinue(save) {
         const migrated = save.saveVersion !== loaded.toSave().saveVersion;
         startSession(loaded, migrated
           ? `Save upgraded to ${GAME_VERSION}. Canaan Mutual now holds a loan on your ship: pay it off to win.`
-          : `Welcome back. Resumed day ${loaded.day}.`);
+          : `Welcome back. Resumed day ${loaded.day}.${repairNote(loaded)}`);
       } catch (error) {
         showLoadError(error);
       }
@@ -264,7 +275,20 @@ function bootstrap() {
   ui.setBuild(GAME_VERSION);
   ui.bind(onAction);
   validateUniqueIds();
-  try { storage()?.removeItem('tallyspace.v1.save'); } catch { /* ignore */ }
+  try { OBSOLETE_SAVE_KEYS.forEach((key) => storage()?.removeItem(key)); } catch { /* ignore */ }
+  // Another tab saved over this game: stop autosaving here so the two don't
+  // keep overwriting each other.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== SAVE_KEY || !session || !e.newValue) return;
+    try {
+      if (JSON.parse(e.newValue).tabId === TAB_ID) return;
+    } catch { return; }
+    session = null;
+    rootEl.hidden = false;
+    shellEl.hidden = true;
+    document.getElementById('modal-root').hidden = true;
+    ui.renderNotice(rootEl, 'Opened in another tab', 'This company is being played in another tab or window, which just saved. This tab has stopped autosaving so the two games don\'t overwrite each other.', 'Reload to continue from the latest save', () => window.location.reload());
+  });
 
   let save = null;
   try {

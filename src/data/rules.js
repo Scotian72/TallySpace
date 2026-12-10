@@ -5,7 +5,7 @@
 //   speedMult, fuelUseMult, damageMult, wearMult, fatigueMult, payoutMult,
 //   repairCostMult, incidentMult, healMult, xpMult, restMult, injuryMult,
 //   success (all contracts), success_<Type> (one contract type),
-//   eventCheck (choice-event skill checks), cargo, fuelCap, repGain
+//   eventCheck (choice-event skill checks), cargo, fuelCap, quitMult (self only)
 
 export const DIFFICULTIES = {
   easy: {
@@ -138,7 +138,24 @@ export const TRAIT_EFFECTS = {
   'Hard to Kill': { self: { injuryMult: 0.5 } },
   Fragile: { self: { injuryMult: 2 } },
   'Fast Learner': { self: { xpMult: 1.5 } },
-  Steady: { self: { fatigueMoraleMult: 0.8 } }
+  Steady: { self: { fatigueMoraleMult: 0.8 } },
+  // Traits that used to be flavour only now do something small.
+  Loyal: { self: { quitMult: 0.6 } },
+  Greedy: { self: { quitMult: 1.4 }, ship: { payoutMult: 1.01 } },
+  Cynical: { ship: { incidentMult: 0.97 }, self: { fatigueMoraleMult: 1.15 } },
+  Idealist: { ship: { success_Passenger: 3 }, self: { fatigueMoraleMult: 0.9 } },
+  'Hard Drinker': { self: { fatigueMult: 1.1, injuryMult: 1.25 } },
+  Patient: { ship: { success_Survey: 2 } },
+  Stubborn: { self: { fatigueMoraleMult: 0.85 } },
+  Alert: { ship: { incidentMult: 0.95 } },
+  Empathetic: { ship: { restMult: 1.1 } },
+  Practical: { ship: { repairCostMult: 0.97 } },
+  Demanding: { captain: { success: 2 }, ship: { fatigueMult: 1.04 } },
+  Eager: { self: { xpMult: 1.25 } },
+  Methodical: { ship: { wearMult: 0.93 } },
+  Quiet: { self: { fatigueMoraleMult: 0.9 } },
+  Sharp: { ship: { eventCheck: 2 } },
+  Distrusted: { ship: { success_Passenger: -3 } }
 };
 
 export const STARTING_REPUTATION = 20;

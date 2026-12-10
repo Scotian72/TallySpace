@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version: **v2.0.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next.
+Current version: **v2.1.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
 
 ## Run it
 
@@ -35,7 +35,7 @@ The full guide is in the in-game **How to Play** tab.
 ## Developer tools
 
 ```bash
-npm test                                   # 40 engine tests (Node 18+, no installs)
+npm test                                   # 61 engine tests (Node 18+, no installs)
 npm run bot                                # careful bot: 730 days × 5 runs per ship
 node tools/run-bot.mjs 730 6 reckless      # reckless bot (should lose more often)
 node tools/run-bot.mjs 730 4 careful hard  # days, runs, style, difficulty
@@ -62,6 +62,19 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v2.1.0: audit and hardening
+A full audit of v2.0 found 160 issues; v2.1 fixes 72 of them, including all 15 critical ones. Details: [docs/AUDIT.md](docs/AUDIT.md).
+- **Critical fixes:** an invalid extra loan payment could mark the ship as paid off on day 1; damaged or hostile saves could load and crash or spread NaN; import replaced your game without asking; two tabs on one company overwrote each other.
+- **Saves are validated on load.** Dangerous problems are rejected with a clear message, small ones (a missing founder flag, out-of-range values) are repaired and listed, and prototype keys are stripped.
+- **Exploits closed:** the operation mode is locked from launch to docking (no switching to HIGH on the last day for the pay bonus); shore leave is once a day; no hiring or firing mid-lane; injured crew can't take command; severance can't push you past the overdraft limit.
+- **Events** only happen between stations, never on the arrival day, so their delays and bonuses actually apply.
+- **XP and pay:** crew levels stop at 10, skill counts to 100 on the job, high skills grow more slowly, and raises are 4% of the hiring wage per level instead of compounding. Old saves are rescaled.
+- **Morale and loyalty** settle toward a resting point instead of climbing to 100, so morale matters for contract odds again.
+- **Systems that did nothing now work:** species role bonuses (avian navigators, rock-based engineers), 16 flavour-only traits, and unused species traits.
+- **Recruits belong to a station**, contracts are never shorter than their lane, a stowaway can't share a name with the crew, and partial jobs give a little XP.
+- **UI:** dialogs no longer rebuild on every render; Escape closes results; focus stays in dialogs; the `N` shortcut ignores modifier keys; controls that can't be used in transit are disabled; the career grade at payoff is kept in free play.
+- Capped logs (same size in memory and in saves), lighter bot runs, stronger invariants, dead code removed. 61 engine tests.
 
 ### v2.0.0: a complete game
 - **A goal and a way to lose.** The ship is financed by Canaan Mutual. Weekly payments on a two-year loan; pay it off to win (with a career grade from S to D), then keep flying in free play. Three missed payments and the ship is repossessed; a week past your overdraft limit and the company is closed. Easy, Normal and Hard set the loan, interest, starting cash and event severity.

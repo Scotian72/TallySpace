@@ -37,8 +37,8 @@ export default class UIController {
     this.activeTab = 'bridge';
     this.mapSelection = null;
     this.onAction = () => {};
-    this.dismissedResult = null;
     this.endModalClosed = false;
+    this.modalHtml = '';
   }
 
   setTitle(text) { this.el('game-title').textContent = text; document.title = `${text} · TallySpace`; }
@@ -67,8 +67,24 @@ export default class UIController {
     document.addEventListener('keydown', (e) => {
       const node = e.target.closest?.('[data-travel]');
       if (node && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.selectMapNode(node.dataset.travel); }
-      if (e.key === 'n' && !e.target.closest('input,select,textarea') && !document.getElementById('game-shell').hidden && document.getElementById('modal-root').hidden) {
+      const typing = e.target.closest?.('input,select,textarea');
+      const inGame = !document.getElementById('game-shell').hidden;
+      const modalOpen = !document.getElementById('modal-root').hidden;
+      if (e.key === 'n' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing && inGame && !modalOpen) {
         this.dispatch('advance-1');
+      }
+      // Escape closes result screens (never a decision that needs an answer).
+      if (e.key === 'Escape' && inGame && modalOpen) {
+        const close = document.querySelector('#modal-root [data-action="dismiss-result"], #modal-root [data-action="dismiss-report"], #modal-root [data-action="close-modal"]');
+        if (close) { e.preventDefault(); close.click(); }
+      }
+      // Keep keyboard focus inside an open dialog.
+      if (e.key === 'Tab' && inGame && modalOpen) {
+        const focusable = [...document.querySelectorAll('#modal-root button:not([disabled])')];
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (!e.target.closest('#modal-root')) { e.preventDefault(); first.focus(); } else if (e.shiftKey && e.target === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && e.target === last) { e.preventDefault(); first.focus(); }
       }
     });
     document.addEventListener('click', (e) => {
@@ -82,7 +98,8 @@ export default class UIController {
     if (action === 'map-clear') { this.mapSelection = null; this.onAction('render'); return; }
     if (action === 'pay-custom') {
       const input = document.getElementById('pay-extra-amount');
-      this.onAction('pay-loan', Number(input?.value || 0));
+      const raw = (input?.value ?? '').trim();
+      this.onAction('pay-loan', raw === '' ? 0 : Number(raw));
       return;
     }
     this.onAction(action, arg, target);
@@ -95,7 +112,10 @@ export default class UIController {
 
   showTab(name) {
     this.activeTab = name;
-    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+    document.querySelectorAll('.tab-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tab === name);
+      b.setAttribute('aria-selected', String(b.dataset.tab === name));
+    });
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.dataset.panel === name));
   }
 
@@ -190,7 +210,7 @@ export default class UIController {
           <button type="button" class="btn-primary" data-action="goto-tab" data-arg="contracts">${jobs} contract${jobs === 1 ? '' : 's'} posted ▸</button>
           <button type="button" data-action="refuel" ${ship.fuel >= m.fuelCapacity || s.isOver ? 'disabled' : ''}>Refuel (${money((m.fuelCapacity - ship.fuel) * here.fuelPrice)})</button>
           <button type="button" data-action="repair" data-arg="HULL" ${m.repairQuotes.HULL.damage === 0 || s.isOver ? 'disabled' : ''}>Patch hull (${money(m.repairQuotes.HULL.fullCost)})</button>
-          <button type="button" data-action="rest" ${s.isOver ? 'disabled' : ''}>Shore leave (${money(m.restCost)})</button>
+          <button type="button" data-action="rest" ${s.isOver || s.lastRestDay === s.day ? 'disabled' : ''} title="${s.lastRestDay === s.day ? 'Already had shore leave today' : 'Once a day'}">Shore leave (${money(m.restCost)})</button>
         </div>
         <p class="subtext">Click a connected system on the map to fly there without a contract.</p>
       </div>`;
@@ -298,7 +318,7 @@ export default class UIController {
             <div><span>Upgrades</span><strong>${slotsUsed}/${ship.utilitySlots} slots</strong></div>
           </div>
           <label class="mode-select">Operation mode
-            <select data-action="set-mode">${['LOW', 'NORMAL', 'HIGH'].map((mode) => `<option value="${mode}" ${ship.operationMode === mode ? 'selected' : ''}>${mode}</option>`).join('')}</select>
+            <select data-action="set-mode" ${ship.travelPlan ? 'disabled title="Locked in until you dock"' : ''}>${['LOW', 'NORMAL', 'HIGH'].map((mode) => `<option value="${mode}" ${ship.operationMode === mode ? 'selected' : ''}>${mode}</option>`).join('')}</select>
           </label>
           <p class="subtext">${esc(modeInfo[ship.operationMode])}</p>
           <h3>Quirks</h3>
@@ -370,17 +390,17 @@ export default class UIController {
         <div class="skills"><span>CMD <b>${c.attributes.command}</b></span><span>NAV <b>${c.attributes.navigation}</b></span><span>ENG <b>${c.attributes.engineering}</b></span></div>
         <div class="tags">${c.traits.map((t) => `<span class="tag ${TRAIT_EFFECTS[t] ? 'tag--trait' : ''}">${esc(t)}</span>`).join('')}</div>
       </div>
-      <button type="button" data-action="hire" data-arg="${i}" ${full || s.isOver || company.cash < c.wage ? 'disabled' : ''}>Hire<small>${money(c.wage)}/day</small></button>
+      <button type="button" data-action="hire" data-arg="${i}" ${full || !docked || s.isOver || company.cash < c.wage ? 'disabled' : ''}>Hire<small>${money(c.wage)}/day</small></button>
     </li>`).join('');
     this.el('panel-crew').innerHTML = `
       <div class="panel">
         <div class="panel-head"><h2>Crew</h2>
           <div class="controls"><span class="subtext">Payroll ${money(s.dailyWages)}/day · avg fatigue ${Math.round(s.averageFatigue())}</span>
-          <button type="button" data-action="rest" ${!docked || s.isOver ? 'disabled' : ''}>Shore leave<small>${money(m.restCost)}</small></button></div></div>
+          <button type="button" data-action="rest" ${!docked || s.isOver || s.lastRestDay === s.day ? 'disabled' : ''}>Shore leave<small>${money(m.restCost)}</small></button></div></div>
         <ul class="crew-list">${crew}</ul>
       </div>
       <div class="panel">
-        <div class="panel-head"><h2>Recruits at ${esc(s.currentSystem.short)}</h2><span class="subtext">Bunks ${company.crew.length}/${ship.maxCrew} · signing bonus is one day's wage · new faces every 5 days</span></div>
+        <div class="panel-head"><h2>Recruits at ${esc(systemById[s.recruitSystem ?? ship.location]?.short ?? s.currentSystem.short)}</h2><span class="subtext">${docked ? `Bunks ${company.crew.length}/${ship.maxCrew} · signing bonus is one day's wage · new faces every 5 days` : 'In transit: dock to hire. The next station has its own recruits.'}</span></div>
         <ul class="recruits">${recruits || '<li class="subtext">Nobody looking for work right now.</li>'}</ul>
       </div>`;
   }
@@ -391,7 +411,8 @@ export default class UIController {
     const { loan, company } = s;
     const paidPct = ((loan.principal - loan.balance) / loan.principal) * 100;
     const dueIn = loan.nextDueDay - s.day;
-    const reserve = loan.weeklyPayment * 2;
+    // Keep two loan payments and a week of wages back before paying extra.
+    const reserve = loan.weeklyPayment * 2 + s.dailyWages * 7;
     const spare = Math.max(0, Math.floor((company.cash - reserve) / 1000) * 1000);
     const canPay = loan.balance > 0 && company.cash > 0 && !s.isOver;
     const rows = [];
@@ -422,7 +443,7 @@ export default class UIController {
           <p class="subtext">Extra payments go straight to the balance and cut future interest. Keep enough for the next payments and payroll.</p>
           <div class="controls">
             ${[5000, 10000, 25000].map((a) => `<button type="button" data-action="pay-loan" data-arg="${a}" ${!canPay || company.cash < a ? 'disabled' : ''}>Pay ${money(a)}</button>`).join('')}
-            <button type="button" class="btn-secondary" data-action="pay-loan" data-arg="${spare}" ${!canPay || spare <= 0 ? 'disabled' : ''} title="Everything above two weeks of loan payments">Pay ${money(spare)} (spare cash)</button>
+            <button type="button" class="btn-secondary" data-action="pay-loan" data-arg="${spare}" ${!canPay || spare <= 0 ? 'disabled' : ''} title="Everything above two loan payments and a week of wages">Pay ${money(spare)} (spare cash)</button>
             ${loan.balance > 0 && company.cash >= loan.balance ? `<button type="button" class="btn-primary" data-action="pay-loan" data-arg="${Math.ceil(loan.balance)}">Pay it off!</button>` : ''}
           </div>
           <div class="controls"><input id="pay-extra-amount" type="number" min="0" step="1000" placeholder="Custom amount" /><button type="button" data-action="pay-custom" ${!canPay ? 'disabled' : ''}>Pay</button></div>
@@ -449,6 +470,7 @@ export default class UIController {
       <div class="fin-grid">
         <div class="panel">
           <h2>Career so far</h2>
+          ${st.payoffCareer ? `<p class="subtext">Graded when the loan was paid off (day ${st.payoffCareer.day}): <strong>${esc(st.payoffCareer.grade)} · ${esc(st.payoffCareer.title)}</strong> (${st.payoffCareer.score}). Free-play earnings keep adding to the running total below.</p>` : ''}
           ${this.careerHtml(career)}
         </div>
         <div class="panel">
@@ -501,10 +523,13 @@ export default class UIController {
     if (s.status === 'lost') html = this.endModalClosed ? '' : this.gameOverModal(s);
     else if (s.status === 'won') html = this.victoryModal(s);
     else if (s.pendingEvent) html = this.eventModal(s);
-    else if (s.lastEventResult && s.lastEventResult !== this.dismissedResult) html = this.resultModal(s.lastEventResult);
+    else if (s.lastEventResult) html = this.resultModal(s.lastEventResult);
     else if (s.pendingReport) html = this.reportModal(s.pendingReport);
     root.hidden = !html;
-    if (root.innerHTML !== html) {
+    // Compare with what we last rendered (not root.innerHTML, which the
+    // browser re-serializes) so an open dialog isn't rebuilt on every render.
+    if (this.modalHtml !== html) {
+      this.modalHtml = html;
       root.innerHTML = html;
       root.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
     }
@@ -614,6 +639,15 @@ export default class UIController {
     </section>`;
     rootEl.querySelector('#error-import').addEventListener('click', onImport);
     rootEl.querySelector('#error-new').addEventListener('click', onNewGame);
+  }
+
+  renderNotice(rootEl, title, message, buttonLabel, onClick) {
+    rootEl.innerHTML = `<section class="panel continue-panel">
+      <h2>${esc(title)}</h2>
+      <p class="warning">${esc(message)}</p>
+      <div class="controls"><button id="notice-action" type="button" class="btn-primary">${esc(buttonLabel)}</button></div>
+    </section>`;
+    rootEl.querySelector('#notice-action').addEventListener('click', onClick);
   }
 
   setBotReport(report) {

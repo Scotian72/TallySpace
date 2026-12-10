@@ -2,6 +2,7 @@
 // while you're docked there. Posted pay depends on risk, length, type and
 // your reputation; ship-specific bonuses (cargo, modules) apply on top.
 import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES, CONTRACT_PAY as PAY } from '../data/rules.js';
+import { laneDays } from '../data/systems.js';
 
 const TYPE_FLAVOR = {
   Freight: ['machine parts', 'hydroponic stock', 'reactor shielding', 'medical supplies', 'water ice', 'prefab habitat panels'],
@@ -38,7 +39,8 @@ export default class ContractBoard {
     const type = this.rng.next() < 0.4 ? origin.contractBias : this.rng.pick(CONTRACT_TYPE_NAMES);
     const rules = CONTRACT_TYPES[type];
     const risk = Math.max(5, Math.min(95, Math.max(5, 100 - destination.security) + this.rng.int(-8, 12) + (rules.riskShift ?? 0)));
-    const durationDays = this.rng.int(rules.days[0], rules.days[1]);
+    // A job can't be shorter than the lane it flies.
+    const durationDays = Math.max(laneDays(origin, destination), this.rng.int(rules.days[0], rules.days[1]));
     const repMult = PAY.repBase + reputation * PAY.repSlope;
     const premium = reputation >= 50 && this.rng.next() < 0.2;
     const payout = Math.round((PAY.base + durationDays * (PAY.perDay + risk * PAY.perDayRisk)) * rules.payMult * repMult * (premium ? 1.2 : 1) * (1 + this.rng.int(-8, 10) / 100));

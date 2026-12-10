@@ -89,3 +89,9 @@ export const systems = [
 ];
 
 export const systemById = Object.fromEntries(systems.map((system) => [system.id, system]));
+
+// Days to fly a lane between two neighbouring systems (1–3), from map distance.
+export function laneDays(from, to) {
+  const dist = Math.hypot(from.x - to.x, from.y - to.y);
+  return Math.max(1, Math.min(3, Math.round(dist / 110)));
+}

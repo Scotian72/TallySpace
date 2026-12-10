@@ -1,6 +1,6 @@
 # TallySpace Roadmap
 
-Where the game stands after v2.0.0, what to build next and in what order, which existing games to study for each piece, and the visual assets needed.
+Where the game stands after v2.1.0 (see [AUDIT.md](AUDIT.md) for the 87 open audit items), what to build next and in what order, which existing games to study for each piece, and the visual assets needed.
 
 ---
 

@@ -59,7 +59,7 @@ const LABELS = {
   speedMult: 'voyage speed', fuelUseMult: 'fuel use', damageMult: 'hull damage', wearMult: 'daily wear', fatigueMult: 'crew fatigue',
   payoutMult: 'contract pay', repairCostMult: 'repair cost', incidentMult: 'travel incidents', healMult: 'healing speed', xpMult: 'XP',
   restMult: 'rest recovery', injuryMult: 'injury chance', success: 'success on all contracts', eventCheck: 'event checks', cargo: 'cargo',
-  fuelCap: 'fuel capacity', fatigueMoraleMult: 'morale loss from fatigue'
+  fuelCap: 'fuel capacity', fatigueMoraleMult: 'morale loss from fatigue', quitMult: 'chance of quitting'
 };
 
 export function formatEffect(key, value) {

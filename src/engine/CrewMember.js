@@ -1,3 +1,11 @@
+// Level cap and per-level bonuses. Levels add a little effectiveness and a
+// skill point or two, but a level-10 veteran is still bounded by 100 skill.
+export const MAX_LEVEL = 10;
+export const XP_PER_LEVEL = 120;
+const LEVEL_EFFECT = 0.02;  // +2% effectiveness per level above 1
+const RAISE_PER_LEVEL = 0.04; // +4% of the hiring wage per level (not compounding)
+const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
+
 export default class CrewMember {
   constructor({
     name,
@@ -25,6 +33,7 @@ export default class CrewMember {
     this.fatigue = fatigue;
     this.loyalty = loyalty;
     this.wage = wage;
+    this.baseWage = wage;
     this.traits = traits;
     this.archetype = archetype;
     this.experience = experience;
@@ -54,17 +63,23 @@ export default class CrewMember {
   updateDaily(rng, { fatigueRange = [2, 6], fatigueMultiplier = 1, isOperating = true, moralePenaltyMultiplier = 1, shipIntegrity = 100, fatigueMoraleMult = 1 } = {}) {
     const [fatigueMin, fatigueMax] = fatigueRange;
     const speciesFatigueRate = this.speciesModifiers.fatigueRate ?? 0;
-    const fatigueGain = Math.round(rng.int(fatigueMin, fatigueMax) * fatigueMultiplier * (1 + speciesFatigueRate));
+    const adaptability = 1 - (this.speciesModifiers.adaptability ?? 0) * 0.4;
+    const fatigueGain = Math.round(rng.int(fatigueMin, fatigueMax) * fatigueMultiplier * (1 + speciesFatigueRate) * adaptability);
     const baselineRecovery = Math.round(rng.int(2, 5) * (1 + (this.speciesModifiers.fatigueRecovery ?? 0)));
     const exhaustionRecovery = this.fatigue >= 85 ? rng.int(2, 4) : 0;
     const shutdownRecovery = isOperating ? 0 : rng.int(3, 6);
     const fatigueDelta = fatigueGain - baselineRecovery - exhaustionRecovery - shutdownRecovery;
 
     this.fatigue = Math.max(0, Math.min(100, this.fatigue + fatigueDelta));
+
+    // Morale drifts toward a resting point set by loyalty and how rested the
+    // person is, plus a little day-to-day noise. It no longer climbs to 100
+    // on its own: good runs, pay and shore leave are what push it up.
     const stability = this.speciesModifiers.moraleStability ?? 0;
-    const moraleSwingMin = Math.round(-1 * (1 - stability));
-    const moraleSwingMax = Math.max(moraleSwingMin, Math.round(2 * (1 - stability / 2)));
-    this.morale = Math.max(0, Math.min(100, this.morale + rng.int(moraleSwingMin, moraleSwingMax)));
+    const target = this.moraleTarget();
+    const drift = Math.round((target - this.morale) * 0.08);
+    const noise = rng.int(-1, 1) * (stability >= 0.25 ? 0 : 1);
+    this.morale = clamp(this.morale + drift + noise);
 
     if ((this.speciesModifiers.environmentSensitivity ?? 0) > 0 && shipIntegrity < 70) {
       const sensitivityPenalty = Math.ceil(((70 - shipIntegrity) / 25) * this.speciesModifiers.environmentSensitivity * 4);
@@ -75,9 +90,21 @@ export default class CrewMember {
       const fatigueMoraleScale = 1 + (this.speciesModifiers.fatigueMoraleImpact ?? 0);
       const fatigueMoralePenalty = Math.ceil(rng.int(1, 3) * moralePenaltyMultiplier * fatigueMoraleScale * fatigueMoraleMult * (1 - this.resolve / 220));
       this.morale = Math.max(0, this.morale - fatigueMoralePenalty);
-    } else if (this.fatigue <= 35) {
-      this.morale = Math.min(100, this.morale + rng.int(1, 3));
     }
+
+    // Loyalty follows morale slowly: happy crews bond, unhappy ones drift away.
+    // Day-to-day contentment only builds loyalty to 90; the last stretch has
+    // to be earned through what you do for people (events, loyalty choices).
+    if (!this.isFounder) {
+      if (this.morale >= 78 && this.loyalty < 90 && rng.next() < 0.05) this.loyalty = clamp(this.loyalty + 1);
+      else if (this.morale <= 35 && rng.next() < 0.15) this.loyalty = clamp(this.loyalty - 1);
+    }
+  }
+
+  // Where morale settles when nothing much is happening.
+  moraleTarget() {
+    const restBonus = this.fatigue <= 35 ? 6 : this.fatigue >= 70 ? -6 : 0;
+    return clamp(Math.round(58 + (this.loyalty - 60) * 0.25 + restBonus), 25, 85);
   }
 
   rest(rng) {
@@ -90,41 +117,51 @@ export default class CrewMember {
     return { oldFatigue, oldMorale, newFatigue: this.fatigue, newMorale: this.morale };
   }
 
-  shouldQuit(rng) {
+  // Only someone at rock-bottom morale walks. Loyalty, pay and personality
+  // (the quitMult trait effect, e.g. Loyal or Greedy) change the odds.
+  shouldQuit(rng, quitMult = 1) {
     if (this.isFounder || this.morale >= 10) return false;
     const loyaltyShield = Math.max(0, this.loyalty - 40) * 0.005;
     const greedPressure = Math.max(0, this.greed - 50) * 0.003;
-    const loyalTraitBonus = this.traits.includes('Loyal') ? 0.1 : 0;
-    const greedyTraitPenalty = this.traits.includes('Greedy') ? 0.08 : 0;
-    const quitChance = Math.max(0.08, 0.45 - loyaltyShield - loyalTraitBonus + greedPressure + greedyTraitPenalty);
+    const quitChance = Math.max(0.05, (0.45 - loyaltyShield + greedPressure) * quitMult);
     return rng.next() < quitChance;
   }
 
-  // Each level raises a skill and asks for a 5% raise (the founder draws no wage).
+  // Each level raises the person's main skill (less once it's already high)
+  // and asks for a raise of 4% of their hiring wage. The founder draws no wage.
   gainExperience(amount, rng) {
-    this.experience += Math.round(amount);
     const levelUps = [];
-    while (this.experience >= this.level * 120) {
-      this.experience -= this.level * 120;
+    if (this.level >= MAX_LEVEL) return levelUps;
+    this.experience += Math.max(0, Math.round(amount));
+    while (this.level < MAX_LEVEL && this.experience >= this.level * XP_PER_LEVEL) {
+      this.experience -= this.level * XP_PER_LEVEL;
       this.level += 1;
       const stat = this.rolePreference === 'navigation'
         ? 'navigation'
         : this.rolePreference === 'engineering'
           ? 'engineering'
           : 'command';
-      const gain = rng.int(1, 3) + Math.round(this.hiddenPotential / 50);
-      this.attributes[stat] = Math.min(100, this.attributes[stat] + gain);
-      if (!this.isFounder) this.wage = Math.round(this.wage * 1.05);
-      levelUps.push({ level: this.level, stat, gain });
+      const current = this.attributes[stat] ?? 50;
+      const raw = rng.int(1, 3) + Math.round(this.hiddenPotential / 50);
+      const gain = current >= 85 ? 1 : current >= 75 ? Math.max(1, raw - 1) : raw;
+      this.attributes[stat] = Math.min(100, current + gain);
+      if (!this.isFounder) this.wage = Math.round((this.baseWage ?? this.wage) * (1 + RAISE_PER_LEVEL * (this.level - 1)));
+      levelUps.push({ level: this.level, stat, gain: this.attributes[stat] - current });
     }
+    if (this.level >= MAX_LEVEL) this.experience = 0;
     return levelUps;
+  }
+
+  // Skill as it counts on the job: the attribute times effectiveness, capped at 100.
+  effectiveSkill(skill) {
+    return Math.min(100, Math.round((this.attributes[skill] ?? 0) * this.getEffectivenessMultiplier(skill)));
   }
 
   getEffectivenessMultiplier(role = 'operations') {
     if (this.injuredDays > 0) return 0.4;
     if (this.fatigue >= 100) return 0.6;
     if (this.fatigue >= 85) return 0.8;
-    let modifier = 1 + (this.level - 1) * 0.03;
+    let modifier = 1 + (Math.min(this.level, MAX_LEVEL) - 1) * LEVEL_EFFECT;
     if (role === 'navigation') modifier += this.speciesModifiers.navigationBonus ?? 0;
     if (role === 'engineering') modifier += this.speciesModifiers.damageControl ?? 0;
     if (this.speciesModifiers.performanceConsistency) {

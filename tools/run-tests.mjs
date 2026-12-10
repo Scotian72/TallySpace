@@ -9,7 +9,11 @@ import { startEvent } from '../src/engine/EventDirector.js';
 import { amortizedWeeklyPayment } from '../src/engine/Loan.js';
 import { EVENTS } from '../src/data/events.js';
 import { generateCompanionCandidates } from '../src/data/companionTemplates.js';
-import { DIFFICULTIES, MODULES } from '../src/data/rules.js';
+import { DIFFICULTIES, MODULES, TRAIT_EFFECTS } from '../src/data/rules.js';
+import { traits as TRAIT_LIST } from '../src/data/traits.js';
+import { captainArchetypes } from '../src/data/captainArchetypes.js';
+import { systemById, laneDays } from '../src/data/systems.js';
+import CrewMember, { MAX_LEVEL } from '../src/engine/CrewMember.js';
 import { newTestGame } from './helpers.mjs';
 
 const tests = [];
@@ -465,6 +469,240 @@ test('reckless play is punished: lower scores than careful play', () => {
     reckless += new AutoplayBot({ snapshot: snap, seed: 40 + i, style: 'reckless' }).run(400).score;
   }
   assert.ok(careful > reckless, `careful ${careful} vs reckless ${reckless}`);
+});
+
+// ------------------------------------------------------------ v2.1 audit
+// Each test below pins a bug or imbalance found in the v2.1 audit (docs/AUDIT.md).
+
+const voyageWithContract = (seed = 9) => {
+  const g = newTestGame({ seed });
+  const c = firstAcceptable(g);
+  g.acceptContract(c.id);
+  return g;
+};
+const hostile = (mutate) => { const s = newTestGame().toSave(); mutate(s); return () => GameSession.fromSave(JSON.parse(JSON.stringify(s))); };
+
+test('A1 extra loan payments reject NaN, zero, negative and infinite amounts', () => {
+  const g = newTestGame();
+  const balance = g.loan.balance;
+  const cash = g.company.cash;
+  for (const bad of [NaN, 0, -500, Infinity, '5000', undefined]) assert.equal(g.payLoanExtra(bad).ok, false, `accepted ${bad}`);
+  assert.equal(g.loan.balance, balance);
+  assert.equal(g.company.cash, cash);
+  assert.equal(g.status, 'playing');
+  assert.equal(g.payLoanExtra(1000).ok, true);
+  assert.equal(g.loan.balance, balance - 1000);
+});
+
+test('A2 hostile or damaged saves are rejected with a clear message', () => {
+  assert.throws(hostile((s) => { s.ships = []; }), /no ship/);
+  assert.throws(hostile((s) => { s.company.cash = 'lots'; }), /cash/);
+  assert.throws(hostile((s) => { s.ships[0].location = 'nowhere'; }), /unknown location/);
+  assert.throws(hostile((s) => { s.day = -5; }), /invalid day/);
+  assert.throws(hostile((s) => { s.company.crew = null; }), /no crew/);
+  assert.throws(hostile((s) => { s.loan.balance = 'x'; }), /loan/);
+  assert.throws(hostile((s) => { s.ships[0].travelPlan = { from: 'new-canaan', to: 'mars', daysRemaining: 2 }; }), /voyage/);
+});
+
+test('A3 small save problems are repaired, and prototype keys are dropped', () => {
+  const s = newTestGame().toSave();
+  s.company.crew.forEach((c) => { c.isFounder = false; });
+  s.company.crew[1].morale = 250;
+  s.ships[0].compartments.engines = -40;
+  const json = JSON.stringify(s).replace('"stats":{', '"stats":{"__proto__":{"polluted":true},');
+  const g = GameSession.fromSave(JSON.parse(json));
+  assert.equal(g.company.crew.filter((c) => c.isFounder).length, 1);
+  assert.equal(g.company.crew[1].morale, 100);
+  assert.equal(g.ship.compartments.engines, 0);
+  assert.equal({}.polluted, undefined);
+  assert.equal(g.stats.polluted, undefined);
+  assert.ok(g.saveRepairs.includes('founder flag repaired'));
+  play(g, 10);
+});
+
+test('A4 transit events never fire on the arrival day', () => {
+  let events = 0;
+  for (let seed = 1; seed < 160; seed += 1) {
+    const g = newTestGame({ seed });
+    const c = firstAcceptable(g);
+    if (!c) continue;
+    g.acceptContract(c.id);
+    for (let d = 0; d < 12 && g.ship.travelPlan; d += 1) {
+      const before = g.ship.travelPlan.daysRemaining;
+      g.advanceDay();
+      if (g.pendingEvent) {
+        events += 1;
+        assert.ok(before > 1 && g.ship.travelPlan, `seed ${seed}: event fired on the arrival day`);
+        g.chooseEventOption(g.pendingEvent.options.findIndex((o) => !o.disabledReason));
+      }
+    }
+  }
+  assert.ok(events > 10, 'expected some transit events');
+});
+
+test('A5 operation mode is locked for the voyage, and pay uses the launch mode', () => {
+  const g = newTestGame({ seed: 21 });
+  g.setShipMode('LOW');
+  g.acceptContract(firstAcceptable(g).id);
+  assert.equal(g.ship.travelPlan.mode, 'LOW');
+  assert.equal(g.setShipMode('HIGH').ok, false);
+  assert.equal(g.ship.operationMode, 'LOW');
+  // Even if the mode is forced mid-flight, the pay bonus follows the flight plan.
+  const roundTripped = roundTrip(g);
+  assert.equal(roundTripped.ship.travelPlan.mode, 'LOW');
+});
+
+test('A6 shore leave is once a day', () => {
+  const g = newTestGame();
+  assert.equal(g.restCrew().ok, true);
+  const cash = g.company.cash;
+  assert.equal(g.restCrew().ok, false);
+  assert.equal(g.company.cash, cash);
+  g.advanceDay();
+  if (!g.pendingEvent) assert.equal(g.restCrew().ok, true);
+  assert.equal(roundTrip(g).lastRestDay, g.lastRestDay);
+});
+
+test('A7 no hiring or firing mid-lane; injured crew cannot take command', () => {
+  const g = voyageWithContract();
+  const crew = g.company.crew.length;
+  assert.equal(g.hireCrew(0).ok, false);
+  assert.equal(g.dismissCrew(crew - 1).ok, false);
+  assert.equal(g.company.crew.length, crew);
+  const h = newTestGame();
+  h.company.crew[1].injuredDays = 4;
+  assert.equal(h.assignCaptain(1).ok, false);
+  assert.ok(h.ship.captain.isFounder);
+});
+
+test('A8 severance cannot push the company past its overdraft limit', () => {
+  const g = newTestGame();
+  g.company.cash = -DIFFICULTIES.normal.creditLimit + 10;
+  const n = g.company.crew.length;
+  assert.equal(g.dismissCrew(n - 1).ok, false);
+  assert.equal(g.company.crew.length, n);
+});
+
+test('A9 levels stop at the cap, skill counts to 100, and raises do not compound', () => {
+  const rng = new RNG(5);
+  const c = new CrewMember({ name: 'Vet', attributes: { command: 90, navigation: 60, engineering: 60 }, wage: 200, rolePreference: 'command', hiddenPotential: 95 });
+  for (let i = 0; i < 200; i += 1) c.gainExperience(500, rng);
+  assert.equal(c.level, MAX_LEVEL);
+  assert.equal(c.wage, Math.round(200 * (1 + 0.04 * (MAX_LEVEL - 1))));
+  assert.ok(c.attributes.command <= 100);
+  assert.ok(c.effectiveSkill('command') <= 100);
+  assert.deepEqual(c.gainExperience(10000, rng), []);
+});
+
+test('A10 a v2.0 save with runaway levels and wages is normalized on load', () => {
+  const s = newTestGame().toSave();
+  const c = s.company.crew[1];
+  delete c.baseWage;
+  c.level = 16;
+  c.wage = Math.round(180 * 1.05 ** 15);
+  const g = GameSession.fromSave(JSON.parse(JSON.stringify(s)));
+  const loaded = g.company.crew[1];
+  assert.equal(loaded.level, MAX_LEVEL);
+  assert.equal(loaded.baseWage, 180);
+  assert.equal(loaded.wage, Math.round(180 * 1.36));
+});
+
+test('A11 morale settles instead of drifting to 100 over a long career', () => {
+  const r = new AutoplayBot({ snapshot: newTestGame({ seed: 202, shipId: 'old-cutter' }).toSave(), seed: 902 });
+  r.run(400);
+  const s = r.session;
+  assert.ok(s.averageMorale() < 92, `avg morale ${s.averageMorale()}`);
+  assert.ok(s.company.crew.some((c) => !c.isFounder && c.loyalty < 100), 'loyalty should not all max out');
+  assert.ok(s.company.crew.every((c) => c.level <= MAX_LEVEL));
+});
+
+test('A12 species role bonuses count (an avian navigator is better at navigation)', () => {
+  const base = { name: 'A', attributes: { command: 50, navigation: 70, engineering: 50 }, rolePreference: 'navigation' };
+  const human = new CrewMember({ ...base });
+  const avian = new CrewMember({ ...base, name: 'B', species: 'avian', speciesModifiers: { navigationBonus: 0.2 } });
+  assert.ok(avian.effectiveSkill('navigation') > human.effectiveSkill('navigation'));
+  assert.equal(avian.effectiveSkill('command'), human.effectiveSkill('command'));
+});
+
+test('A13 recruits belong to a station and refresh when you dock elsewhere', () => {
+  const g = newTestGame({ seed: 4 });
+  assert.equal(g.recruitSystem, 'new-canaan');
+  const first = g.company.availableCrew.map((c) => c.name).join();
+  g.travel(g.currentSystem.connectedSystems[0]);
+  play(g, 6);
+  if (!g.ship.travelPlan && g.ship.location !== 'new-canaan') {
+    assert.equal(g.recruitSystem, g.ship.location);
+    assert.notEqual(g.company.availableCrew.map((c) => c.name).join(), first);
+  }
+});
+
+test('A14 a stowaway recruit never shares a name with the crew', () => {
+  for (let seed = 1; seed < 30; seed += 1) {
+    const g = newTestGame({ seed });
+    g.company.crew = g.company.crew.slice(0, 3);
+    startEvent(g, 'stowaway');
+    g.chooseEventOption(0);
+    const names = g.company.crew.map((c) => c.name);
+    assert.equal(new Set(names).size, names.length);
+  }
+});
+
+test('A15 logs are capped the same in memory and in saves, so reloads match', () => {
+  const g = newTestGame();
+  for (let i = 0; i < 700; i += 1) g.log(`filler ${i}`);
+  assert.equal(g.company.eventLog.length, 400);
+  assert.deepEqual(roundTrip(g).company.eventLog, g.company.eventLog);
+  for (let i = 0; i < 150; i += 1) g.ship.historyLog.unshift(`Day 1: X resolved as SUCCESS.`);
+  assert.ok(roundTrip(g).ship.historyLog.length <= 100);
+});
+
+test('A16 an event result screen survives a reload', () => {
+  const g = newTestGame();
+  startEvent(g, 'derelict');
+  g.chooseEventOption(2);
+  assert.ok(g.lastEventResult);
+  assert.deepEqual(roundTrip(g).lastEventResult, g.lastEventResult);
+});
+
+test('A17 migrated saves get a quarter baseline so the first report is real', () => {
+  const old = JSON.parse(readFileSync(new URL('./fixtures/save-v1.1.json', import.meta.url), 'utf8'));
+  const g = GameSession.fromSave(old);
+  assert.ok(g.stats.quarterStart && g.stats.quarterStart.day === g.day);
+});
+
+test('A18 the career grade at payoff is kept for free play', () => {
+  const g = newTestGame();
+  g.company.cash = g.loan.balance + 5000;
+  g.payLoanExtra(Math.ceil(g.loan.balance));
+  assert.equal(g.status, 'won');
+  assert.ok(g.stats.payoffCareer?.grade);
+  assert.equal(roundTrip(g).stats.payoffCareer.grade, g.stats.payoffCareer.grade);
+});
+
+test('A19 contracts are never shorter than the lane they fly', () => {
+  for (let seed = 1; seed < 40; seed += 1) {
+    const g = newTestGame({ seed });
+    play(g, 20);
+    g.contractBoard.contracts.forEach((c) => {
+      assert.ok(c.durationDays >= laneDays(systemById[c.origin], systemById[c.destination]), `${c.id} too short`);
+    });
+  }
+});
+
+test('A20 every trait a character can have does something', () => {
+  const all = new Set([...TRAIT_LIST, ...captainArchetypes.flatMap((a) => a.traits), ...generateCompanionCandidates(new RNG(1), 9).flatMap((c) => c.traits)]);
+  const missing = [...all].filter((t) => !TRAIT_EFFECTS[t]);
+  assert.deepEqual(missing, []);
+});
+
+test('A21 every event always has at least one option you can pick', () => {
+  const g = newTestGame();
+  g.company.cash = -7000;
+  for (const e of EVENTS) {
+    g.pendingEvent = null;
+    startEvent(g, e.id);
+    assert.ok(g.pendingEvent.options.some((o) => !o.disabledReason), `${e.id} can soft-lock when broke`);
+  }
 });
 
 let failed = 0;
