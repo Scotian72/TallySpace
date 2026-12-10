@@ -65,6 +65,11 @@ function downloadJson(json, filename) {
   URL.revokeObjectURL(url);
 }
 
+function saveFileName(s) {
+  const slug = (s.company?.name ?? 'company').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return `tallyspace_${slug || 'company'}_day${s.day}.json`;
+}
+
 function pickSaveFile() {
   return new Promise((resolve) => {
     const input = document.createElement('input');
@@ -119,7 +124,12 @@ function advance(count) {
 const handlers = {
   render: () => render(),
   'advance-1': () => advance(1),
-  'advance-10': () => advance(10),
+  'advance-10': () => {
+    const loan = session.loan;
+    const due = loan.balance > 0 && loan.nextDueDay - session.day <= 10 && session.company.cash < Math.min(loan.weeklyPayment, loan.balance);
+    if (due && !window.confirm(`A $${loan.weeklyPayment.toLocaleString()} loan payment is due on day ${loan.nextDueDay} and you can't cover it yet. Advance anyway?`)) return;
+    advance(10);
+  },
   hire: (i) => commit(session.hireCrew(Number(i))),
   captain: (i) => commit(session.assignCaptain(Number(i))),
   dismiss: (i) => {
@@ -131,8 +141,35 @@ const handlers = {
   repair: (scope) => commit(session.repairShip(scope)),
   'set-mode': (mode) => commit(session.setShipMode(mode)),
   travel: (id) => { ui.mapSelection = null; commit(session.travel(id)); },
-  accept: (id) => { const r = session.acceptContract(id); if (r.ok) ui.showTab('bridge'); commit(r); },
+  accept: (id) => {
+    const contract = session.contractBoard.contracts.find((c) => c.id === id);
+    const chance = contract ? session.getSuccessChance(contract) : 100;
+    if (chance < 50 && !window.confirm(`Only a ${chance}% chance of success. A failure pays just the deposit and can damage the ship. Accept anyway?`)) return;
+    const r = session.acceptContract(id);
+    if (r.ok) ui.showTab('bridge');
+    commit(r);
+  },
   'buy-module': (id) => commit(session.buyModule(id)),
+  'sell-module': (id) => {
+    if (window.confirm('Remove this module and sell it for half what it cost?')) commit(session.sellModule(id));
+  },
+  'buy-ship': (arg) => {
+    const [id, how] = String(arg).split('|');
+    const listing = session.getShipMarket().find((l) => l.id === id);
+    if (listing && window.confirm(`Buy the ${listing.name} for $${listing.price.toLocaleString()} and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay cash.' : 'Canaan Mutual finances the rest.'}`)) commit(session.buyUsedShip(id, how !== 'cash'));
+  },
+  'order-ship': ({ design, name }) => commit(session.orderShip(design, name)),
+  'cancel-order': () => {
+    if (window.confirm('Cancel the build? The yard keeps half the deposit.')) commit(session.cancelShipOrder());
+  },
+  'take-delivery': (arg) => {
+    const how = String(arg).split('|')[1];
+    if (window.confirm(`Take delivery and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay the balance in cash.' : 'Canaan Mutual finances the balance.'}`)) commit(session.takeDelivery(how !== 'cash'));
+  },
+  'rename-ship': () => {
+    const name = window.prompt('New name for your ship:', session.ship.name);
+    if (name != null) commit(session.renameShip(name));
+  },
   'pay-loan': (amount) => commit(session.payLoanExtra(Number(amount))),
   'event-choice': (i) => commit(session.chooseEventOption(Number(i))),
   'dismiss-result': () => { session.lastEventResult = null; render(); },
@@ -141,7 +178,7 @@ const handlers = {
   'close-modal': () => { ui.endModalClosed = true; render(); },
   save: () => { if (writeSave()) ui.setStatus(`Game saved (day ${session.day}). The game also autosaves after every action.`); },
   download: () => {
-    downloadJson(JSON.stringify(session.toSave(), null, 2), `tallyspace_save_day${session.day}.json`);
+    downloadJson(JSON.stringify(session.toSave(), null, 2), saveFileName(session));
     ui.setStatus('Save file downloaded. Use Import to load it on any device.');
   },
   import: () => importSave(),

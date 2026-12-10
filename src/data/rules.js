@@ -11,17 +11,17 @@ export const DIFFICULTIES = {
   easy: {
     id: 'easy', label: 'Easy', tagline: 'Friendly bank',
     description: 'Smaller ship loan at 5% interest, $32k starting cash, four missed payments allowed, gentler events.',
-    startCash: 32000, loanFactor: 0.65, apr: 0.05, creditLimit: 12000, strikeLimit: 4, eventSeverity: 0.75
+    startCash: 32000, loanFactor: 0.65, apr: 0.05, creditLimit: 12000, strikeLimit: 4, eventSeverity: 0.75, overdraftRate: 0.0004
   },
   normal: {
     id: 'normal', label: 'Normal', tagline: 'Standard terms',
     description: 'Full ship loan at 8% interest, $26k starting cash, three missed payments and the bank takes the ship.',
-    startCash: 26000, loanFactor: 1, apr: 0.08, creditLimit: 8000, strikeLimit: 3, eventSeverity: 1
+    startCash: 26000, loanFactor: 1, apr: 0.08, creditLimit: 8000, strikeLimit: 3, eventSeverity: 1, overdraftRate: 0.0006
   },
   hard: {
     id: 'hard', label: 'Hard', tagline: 'Loan shark',
     description: 'Oversized loan at 11% interest, $20k starting cash, a thin overdraft, and harsher events.',
-    startCash: 20000, loanFactor: 1.25, apr: 0.11, creditLimit: 5000, strikeLimit: 3, eventSeverity: 1.25
+    startCash: 20000, loanFactor: 1.25, apr: 0.11, creditLimit: 5000, strikeLimit: 3, eventSeverity: 1.25, overdraftRate: 0.0009
   }
 };
 
@@ -40,11 +40,11 @@ export const CONTRACT_TYPES = {
     blurb: 'Paying passengers. Needs life support at 60+; builds reputation.'
   },
   Survey: {
-    skill: 'navigation', payMult: 1.05, days: [3, 7], requires: { sensors: 55 }, xpMult: 1.5, damageMult: 1,
+    skill: 'navigation', payMult: 1.2, days: [3, 7], requires: { sensors: 55 }, xpMult: 1.4, damageMult: 1,
     blurb: 'Chart a region. Navigation decides it; sensors at 55+; extra crew XP.'
   },
   Escort: {
-    skill: 'command', payMult: 1.3, days: [2, 5], riskShift: 10, requires: { weaponsBay: 50 }, xpMult: 1.2, damageMult: 1.35,
+    skill: 'command', payMult: 1.18, days: [2, 5], riskShift: 10, requires: { weaponsBay: 50 }, xpMult: 1.2, damageMult: 1.35,
     blurb: 'Protect a convoy. Top pay, more damage; weapons bay at 50+.'
   },
   'Salvage Lead': {

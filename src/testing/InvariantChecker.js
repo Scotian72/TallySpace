@@ -18,7 +18,8 @@ export function runInvariantChecks(ctx) {
   // The history log is capped, so count against the session's mission stats.
   if (session) {
     const st = session.stats;
-    if ((ship?.totalMissionsCompleted ?? 0) !== st.missionsSucceeded + st.missionsPartial + st.missionsFailed) failures.push('totalMissionsCompleted mismatch with mission stats');
+    const onThisShip = st.missionsSucceeded + st.missionsPartial + st.missionsFailed - (st.missionsOnEarlierShips ?? 0);
+    if ((ship?.totalMissionsCompleted ?? 0) !== onThisShip) failures.push('totalMissionsCompleted mismatch with mission stats');
   } else if ((ship?.historyLog?.length ?? 0) > 100) failures.push('Ship history log is not capped');
   if (ship?.travelPlan && (!ship.travelPlan.to || !ship.travelPlan.from)) failures.push('travelState missing required route fields');
   if (!systemsById?.[ship?.location]) failures.push(`Invalid ship location: ${ship?.location}`);

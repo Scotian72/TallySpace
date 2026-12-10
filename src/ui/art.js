@@ -10,6 +10,10 @@ export function hashString(text) {
   for (let i = 0; i < text.length; i += 1) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
   return h >>> 0;
 }
+// Unique ids for SVG pattern defs, so several drawings can share a page.
+let svgUid = 0;
+const uid = (prefix) => `${prefix}${(svgUid += 1)}`;
+
 function seeded(seed) {
   let s = seed >>> 0;
   return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -247,6 +251,14 @@ const LAYOUTS = {
     }
   }
 };
+LAYOUTS.bulk = {
+  hull: 'M4 34 L18 18 L80 16 L90 10 L230 10 L240 16 L262 22 L262 78 L240 84 L230 90 L90 90 L80 84 L18 82 L4 66 Z',
+  rooms: {
+    bridge: [8, 36, 22, 28], sensors: [32, 20, 22, 16], crewQuarters: [32, 38, 22, 24], medicalBay: [32, 64, 22, 16],
+    lifeSupport: [56, 20, 22, 26], cargoBay: [80, 14, 100, 72], weaponsBay: [182, 14, 22, 16], engineeringBay: [182, 32, 28, 36],
+    reactor: [212, 22, 22, 56], engines: [236, 24, 24, 52]
+  }
+};
 const ROOM_LABELS = {
   bridge: 'Bridge', sensors: 'Sensors', crewQuarters: 'Quarters', medicalBay: 'Med', lifeSupport: 'Life Sup.', cargoBay: 'Cargo',
   weaponsBay: 'Weapons', engineeringBay: 'Eng. Bay', reactor: 'Reactor', engines: 'Engines'
@@ -255,10 +267,15 @@ const ROOM_SHORT = { crewQuarters: 'Qtrs', weaponsBay: 'Wpns', lifeSupport: 'Lif
 export const COMPARTMENT_LABELS = { ...ROOM_LABELS, lifeSupport: 'Life Support', medicalBay: 'Medical Bay', crewQuarters: 'Crew Quarters', engineeringBay: 'Engineering Bay', hull: 'Hull' };
 
 export function shipSchematic(ship) {
-  const layout = LAYOUTS[ship.templateId] ?? LAYOUTS['old-corvette'];
+  const layout = LAYOUTS[ship.layout] ?? LAYOUTS[ship.templateId] ?? LAYOUTS['old-corvette'];
   const hullColor = conditionColor(ship.compartments.hull ?? ship.integrity);
   const rooms = Object.entries(layout.rooms).map(([key, [x, y, w, h]]) => {
-    const v = ship.compartments[key] ?? 100;
+    const v = ship.compartments[key];
+    if (typeof v !== 'number') {
+      return `<g class="room room--absent"><title>${attr(COMPARTMENT_LABELS[key] ?? key)}: not fitted</title>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="none" stroke="#334155" stroke-dasharray="2 2"/>
+        <text x="${x + w / 2}" y="${y + h / 2 + 2}" class="room-label" fill-opacity="0.5">—</text></g>`;
+    }
     const c = conditionColor(v);
     const small = w < 24 || h < 16;
     const label = w < 25 ? ROOM_SHORT[key] ?? ROOM_LABELS[key] : ROOM_LABELS[key];
@@ -268,14 +285,120 @@ export function shipSchematic(ship) {
       ${small ? '' : `<text x="${x + w / 2}" y="${y + h / 2 + 7}" class="room-val">${v}%</text>`}</g>`;
   }).join('');
   const flame = ship.travelPlan ? '<path d="M262 40 L282 50 L262 60" fill="#f97316" opacity="0.8" class="flame"/>' : '';
+  const grid = uid('sg');
   return `<svg class="ship-schematic" viewBox="0 0 290 100" role="img" aria-label="Schematic of ${attr(ship.name)}">
-    <defs><pattern id="grid" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M8 0H0V8" fill="none" stroke="#1e3a5f" stroke-width="0.4"/></pattern></defs>
-    <rect width="290" height="100" fill="url(#grid)"/>
+    <defs><pattern id="${grid}" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M8 0H0V8" fill="none" stroke="#1e3a5f" stroke-width="0.4"/></pattern></defs>
+    <rect width="290" height="100" fill="url(#${grid})"/>
     ${flame}
     <path d="${layout.hull}" fill="#0b1224" stroke="${hullColor}" stroke-width="2.5"/>
     ${rooms}
   </svg>`;
 }
+
+// ---------------------------------------------------------- side profiles
+// A side view drawn from a ship's design: frame length, drive nozzles, hold
+// pods or cabin windows, armour plates, sensor dishes and turrets all show.
+// `condition` (0-100) tints the outline like the schematic does.
+const FRAME_LOOK = { light: { len: 150, h: 30 }, medium: { len: 195, h: 38 }, heavy: { len: 235, h: 46 }, bulk: { len: 275, h: 56 } };
+
+export function shipProfile(design, { condition = null, label = '', seed = 'ship' } = {}) {
+  const d = design ?? {};
+  const look = FRAME_LOOK[d.frame] ?? FRAME_LOOK.medium;
+  const W = 320;
+  const H = 120;
+  const cy = 62;
+  const x0 = (W - look.len) / 2 + 10;
+  const x1 = x0 + look.len;
+  const top = cy - look.h / 2;
+  const bot = cy + look.h / 2;
+  const nose = Math.min(46, look.len * 0.22);
+  const stroke = condition == null ? '#7dd3fc' : conditionColor(condition);
+  const rnd = seeded(hashString(`${seed}:${d.frame}`));
+  const parts = [];
+
+  // Hull: a tapered nose, a body, a stepped stern.
+  const hull = `M${x0} ${cy} L${x0 + nose} ${top + 4} L${x0 + nose + 6} ${top} L${x1 - 18} ${top} L${x1} ${top + 6} L${x1} ${bot - 6} L${x1 - 18} ${bot} L${x0 + nose + 6} ${bot} L${x0 + nose} ${bot - 4} Z`;
+  parts.push(`<path d="${hull}" fill="#0f1b33" stroke="${stroke}" stroke-width="2"/>`);
+  // Panel lines.
+  const panels = Math.round(look.len / 32);
+  for (let i = 1; i < panels; i += 1) {
+    const px = x0 + nose + ((x1 - x0 - nose) / panels) * i;
+    parts.push(`<path d="M${px.toFixed(1)} ${top + 2} V${bot - 2}" stroke="#1e3a5f" stroke-width="0.8"/>`);
+  }
+  // Cockpit glass.
+  parts.push(`<path d="M${x0 + nose * 0.45} ${cy - 3} L${x0 + nose + 4} ${top + 5} L${x0 + nose + 14} ${top + 5} L${x0 + nose + 14} ${cy - 3} Z" fill="#38bdf8" fill-opacity="0.55"/>`);
+
+  // Armour: extra plates along the belly and spine.
+  if (d.armor === 'heavy') {
+    parts.push(`<path d="M${x0 + nose + 8} ${top - 4} H${x1 - 22} L${x1 - 14} ${top} H${x0 + nose + 4} Z" fill="#475569"/>`);
+    parts.push(`<path d="M${x0 + nose + 8} ${bot + 4} H${x1 - 22} L${x1 - 14} ${bot} H${x0 + nose + 4} Z" fill="#475569"/>`);
+  } else if (d.armor === 'light') {
+    parts.push(`<path d="M${x0 + nose + 10} ${top + 3} H${x1 - 24}" stroke="#334155" stroke-dasharray="3 3"/>`);
+  }
+
+  // Hold: cargo pods slung underneath, or a row of cabin windows.
+  if (d.hold === 'expanded') {
+    const pods = d.frame === 'bulk' ? 5 : d.frame === 'heavy' ? 4 : 3;
+    const podW = (look.len * 0.5) / pods;
+    for (let i = 0; i < pods; i += 1) {
+      const px = x0 + look.len * 0.3 + i * (podW + 3);
+      parts.push(`<rect x="${px.toFixed(1)}" y="${bot + (d.armor === 'heavy' ? 5 : 1)}" width="${podW.toFixed(1)}" height="${Math.round(look.h * 0.32)}" rx="3" fill="#1e293b" stroke="#f59e0b" stroke-width="1"/>`);
+    }
+  } else if (d.hold === 'cabins') {
+    for (let px = x0 + nose + 22; px < x1 - 30; px += 9) parts.push(`<rect x="${px}" y="${cy - 3}" width="5" height="4" rx="1" fill="#fde68a" fill-opacity="0.85"/>`);
+  } else {
+    parts.push(`<rect x="${(x0 + look.len * 0.35).toFixed(1)}" y="${cy - look.h * 0.22}" width="${(look.len * 0.3).toFixed(1)}" height="${(look.h * 0.44).toFixed(1)}" rx="2" fill="none" stroke="#334155"/>`);
+  }
+  // Comfort quarters: a lit window band near the bow.
+  if (d.quarters === 'comfort') for (let i = 0; i < 4; i += 1) parts.push(`<rect x="${x0 + nose + 18 + i * 7}" y="${top + 7}" width="4" height="3" rx="1" fill="#a5f3fc"/>`);
+  if (d.quarters === 'bunks') parts.push(`<path d="M${x0 + nose + 18} ${top + 9} h24" stroke="#64748b" stroke-width="2" stroke-dasharray="2 2"/>`);
+
+  // Sensors: a small dish or a full survey mast.
+  if (d.sensors === 'array') {
+    const mx = x0 + nose + 30;
+    parts.push(`<path d="M${mx} ${top} V${top - 18}" stroke="#94a3b8" stroke-width="1.5"/><path d="M${mx - 10} ${top - 22} Q${mx} ${top - 10} ${mx + 10} ${top - 22}" fill="none" stroke="#34d399" stroke-width="2"/><circle cx="${mx}" cy="${top - 18}" r="1.8" fill="#34d399"/>`);
+  } else if (d.sensors === 'nav') {
+    const mx = x0 + nose + 26;
+    parts.push(`<path d="M${mx} ${top} V${top - 8}" stroke="#94a3b8" stroke-width="1.2"/><circle cx="${mx}" cy="${top - 9}" r="3" fill="none" stroke="#38bdf8" stroke-width="1.4"/>`);
+  }
+
+  // Hardpoints: one or two turrets on the spine.
+  const turrets = d.hardpoints === 'heavy' ? 2 : d.hardpoints === 'light' ? 1 : 0;
+  for (let i = 0; i < turrets; i += 1) {
+    const tx = x0 + look.len * (0.55 + i * 0.14);
+    const ty = (d.armor === 'heavy' ? top - 4 : top);
+    parts.push(`<rect x="${tx - 6}" y="${ty - 6}" width="12" height="6" rx="2" fill="#334155" stroke="#f87171"/><path d="M${tx} ${ty - 4} L${tx - 16} ${ty - 9}" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>`);
+  }
+
+  // Drive: nozzles and exhaust.
+  const nozzles = d.drive === 'sprint' ? 3 : d.drive === 'economy' ? 1 : 2;
+  const span = look.h - 14;
+  for (let i = 0; i < nozzles; i += 1) {
+    const ny = nozzles === 1 ? cy : top + 7 + (span / (nozzles - 1)) * i;
+    const nh = nozzles === 1 ? look.h * 0.45 : Math.max(8, span / nozzles);
+    parts.push(`<path d="M${x1} ${(ny - nh / 2).toFixed(1)} L${x1 + 12} ${(ny - nh / 2 - 2).toFixed(1)} L${x1 + 12} ${(ny + nh / 2 + 2).toFixed(1)} L${x1} ${(ny + nh / 2).toFixed(1)} Z" fill="#334155" stroke="#94a3b8" stroke-width="1"/>`);
+    const flame = d.drive === 'sprint' ? 22 : d.drive === 'economy' ? 10 : 15;
+    parts.push(`<path d="M${x1 + 12} ${(ny - nh / 3).toFixed(1)} L${x1 + 12 + flame} ${ny.toFixed(1)} L${x1 + 12} ${(ny + nh / 3).toFixed(1)}" fill="#f97316" fill-opacity="0.75" class="flame"/>`);
+  }
+
+  // A few running lights so no two hulls look identical.
+  for (let i = 0; i < 3; i += 1) parts.push(`<circle cx="${(x0 + nose + 10 + rnd() * (look.len - nose - 30)).toFixed(1)}" cy="${(bot - 3).toFixed(1)}" r="1.2" fill="${i === 0 ? '#f87171' : '#4ade80'}"/>`);
+
+  const grid = uid('pg');
+  return `<svg class="ship-profile" viewBox="0 0 ${W} ${H}" role="img" aria-label="${attr(label || 'Ship profile')}">
+    <defs><pattern id="${grid}" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#13233f" stroke-width="0.5"/></pattern></defs>
+    <rect width="${W}" height="${H}" fill="url(#${grid})"/>
+    ${parts.join('')}
+  </svg>`;
+}
+
+// What the original three hulls look like in profile.
+export const STARTER_LOOKS = {
+  'old-freighter': { frame: 'heavy', drive: 'economy', hold: 'expanded', armor: 'standard', sensors: 'basic', hardpoints: 'light', quarters: 'bunks' },
+  'old-corvette': { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'nav', hardpoints: 'heavy', quarters: 'standard' },
+  'old-cutter': { frame: 'light', drive: 'sprint', hold: 'standard', armor: 'light', sensors: 'array', hardpoints: 'light', quarters: 'standard' }
+};
+export function shipLook(ship) { return ship.design ?? STARTER_LOOKS[ship.templateId] ?? STARTER_LOOKS['old-corvette']; }
 
 // Mini contract-type badges.
 const TYPE_COLORS = { Freight: '#38bdf8', Passenger: '#a78bfa', Survey: '#34d399', Escort: '#f87171', 'Salvage Lead': '#f59e0b', 'Emergency Delivery': '#f472b6' };

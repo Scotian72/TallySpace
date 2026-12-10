@@ -13,6 +13,8 @@ import { computeShipModifiers, modValue, personalEffects } from './Modifiers.js'
 import { maybeTriggerEvent, resolveEvent } from './EventDirector.js';
 import { computeCareer } from './Career.js';
 import { validateSave } from './SaveValidator.js';
+import * as Yard from './Shipyard.js';
+import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
 import { systems, systemById, laneDays } from '../data/systems.js';
 import { species } from '../data/species.js';
@@ -77,6 +79,9 @@ export default class GameSession {
     this.lastRestDay = 0;
     this.recruitSystem = null;
     this.saveRepairs = [];
+    this.shipMarket = {};
+    this.shipOrder = null;
+    this.wearLog = {};
   }
 
   // ------------------------------------------------------------- creation
@@ -94,6 +99,7 @@ export default class GameSession {
     s.ensureLedger(s.day);
     r.startupLogMessages.forEach((m) => s.company.logEvent(m, s.day));
     s.generateRecruitmentPool();
+    Yard.refreshShipMarket(s);
     s.stats.peakCash = s.company.cash;
     s.stats.quarterStart = s.quarterSnapshot();
     return s;
@@ -129,6 +135,9 @@ export default class GameSession {
       lastRestDay: data.lastRestDay ?? 0,
       recruitSystem: data.recruitSystem ?? null,
       lastEventResult: deepCopy(data.lastEventResult ?? null),
+      shipMarket: deepCopy(data.shipMarket ?? {}),
+      shipOrder: data.shipOrder ? { ...deepCopy(data.shipOrder), design: normalizeDesign(data.shipOrder.design) } : null,
+      wearLog: deepCopy(data.wearLog ?? {}),
       saveRepairs: repairs
     });
 
@@ -192,6 +201,9 @@ export default class GameSession {
       lastRestDay: this.lastRestDay,
       recruitSystem: this.recruitSystem,
       lastEventResult: deepCopy(this.lastEventResult),
+      shipMarket: deepCopy(this.shipMarket),
+      shipOrder: deepCopy(this.shipOrder),
+      wearLog: deepCopy(this.wearLog),
       company: {
         name: company.name,
         cash: company.cash,
@@ -340,10 +352,25 @@ export default class GameSession {
     return { days, fuelCost };
   }
 
+  // A warning added to launch messages when the tank leaves little room for a delay.
+  fuelMarginNote() {
+    const plan = this.ship.travelPlan;
+    if (!plan) return '';
+    const burn = this.getDailyFuelBurn();
+    const spare = this.ship.fuel - plan.daysRemaining * burn;
+    return spare < burn * 2 ? ` Fuel is tight: ${Math.max(0, Math.floor(spare))} spare on arrival, so a delay could mean an emergency tender at three times the price.` : '';
+  }
+
+  // Reputation is easy to lose and harder to build once you're well known:
+  // gains are halved from 60 and quartered from 80 (fractions are rolled).
   changeReputation(delta) {
     const before = this.reputation;
-    // Reputation is easy to lose and harder to build once you're well known.
-    const scaled = delta > 0 && this.reputation >= 60 ? Math.max(1, Math.round(delta / 2)) : Math.round(delta);
+    let scaled = Math.round(delta);
+    if (delta > 0) {
+      const share = this.reputation >= 80 ? 0.25 : this.reputation >= 60 ? 0.5 : 1;
+      const exact = delta * share;
+      scaled = Math.floor(exact) + (this.rng.next() < exact - Math.floor(exact) ? 1 : 0);
+    }
     this.reputation = clamp(this.reputation + scaled);
     return this.reputation - before;
   }
@@ -536,11 +563,24 @@ export default class GameSession {
     const blocker = this.getLaunchBlocker(this.getVoyageFuel(this.getVoyageDays(baseDays)));
     if (blocker) return this.say(blocker, false);
     const { days, fuelCost } = this.launch({ to: destinationId, baseDays });
-    return this.say(`Departed ${from.short} for ${to.short}. ETA ${days} day(s); ${fuelCost} fuel burned on departure.`);
+    return this.say(`Departed ${from.short} for ${to.short}. ETA ${days} day(s); ${fuelCost} fuel burned on departure.${this.fuelMarginNote()}`);
   }
 
   // Travel time between neighbours scales with map distance (1–3 days).
   laneDays(from, to) { return laneDays(from, to); }
+
+  // ------------------------------------------------------------ shipyard
+
+  getShipMarket() { return Yard.getShipMarket(this); }
+  getYardBlocker() { return Yard.getYardBlocker(this); }
+  quoteShip(args) { return Yard.quoteShip(this, args); }
+  buyUsedShip(id, financed = true) { return Yard.buyUsedShip(this, id, financed); }
+  orderShip(design, name) { return Yard.orderShip(this, design, name); }
+  cancelShipOrder() { return Yard.cancelShipOrder(this); }
+  getDeliveryQuote() { return Yard.getDeliveryQuote(this); }
+  takeDelivery(financed = true) { return Yard.takeDelivery(this, financed); }
+  sellModule(id) { return Yard.sellModule(this, id); }
+  renameShip(name) { return Yard.renameShip(this, name); }
 
   // ------------------------------------------------------------ contracts
 
@@ -584,7 +624,11 @@ export default class GameSession {
     if (!contract) return 'Contract no longer available.';
     if (this.ship.activeContract) return 'Already on a contract.';
     if (this.ship.location !== contract.origin) return `Ship is not at ${systemById[contract.origin].short}.`;
-    if (this.activeCrew().length < contract.requiredCrewMinimum) return `Needs ${contract.requiredCrewMinimum} fit crew.`;
+    // Never ask for more hands than the ship can berth.
+    const needed = Math.min(contract.requiredCrewMinimum, this.ship.maxCrew ?? Infinity);
+    if (this.activeCrew().length < needed) return `Needs ${needed} fit crew.`;
+    const absent = Object.keys(contract.requires ?? {}).find((key) => typeof this.ship.compartments[key] !== 'number');
+    if (absent) return `This ship has no ${absent.replace(/([A-Z])/g, ' $1').toLowerCase()}.`;
     const missing = Object.entries(contract.requires ?? {}).find(([key, min]) => (this.ship.compartments[key] ?? 100) < min);
     if (missing) return `Needs ${missing[0].replace(/([A-Z])/g, ' $1').toLowerCase()} at ${missing[1]}+ (now ${this.ship.compartments[missing[0]]}).`;
     return this.getLaunchBlocker(this.getVoyageFuel(this.getVoyageDays(contract.durationDays)));
@@ -618,7 +662,7 @@ export default class GameSession {
     this.ship.activeContract = active;
     this.selectedContractId = null;
     const { days, fuelCost } = this.launch({ to: contract.destination, baseDays: contract.durationDays, contractId });
-    return this.say(`Contract accepted: ${contract.type} to ${systemById[contract.destination].short}. $${active.advance.toLocaleString()} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.`);
+    return this.say(`Contract accepted: ${contract.type} to ${systemById[contract.destination].short}. $${active.advance.toLocaleString()} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.${this.fuelMarginNote()}`);
   }
 
   resolveContract(result) {
@@ -738,6 +782,21 @@ export default class GameSession {
     this.ensureLedger(day);
     if (docked && (day % 5 === 0 || this.recruitSystem !== ship.location)) this.generateRecruitmentPool();
     if (docked) this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation });
+    if (docked) Yard.refreshShipMarket(this);
+    if (this.shipOrder && day === this.shipOrder.readyDay) this.say(`The ${this.shipOrder.name} is finished at ${systemById[this.shipOrder.yard].short}. Dock there to take delivery.`);
+
+    // Fame fades: above 50, reputation slips a point every 10 days.
+    if (day % 10 === 0 && this.reputation > 50) this.reputation -= 1;
+
+    // Overdraft interest, charged daily on a negative balance.
+    if (company.cash < 0) {
+      const interest = Math.ceil(-company.cash * (DIFFICULTIES[this.difficulty].overdraftRate ?? 0));
+      if (interest > 0) {
+        company.cash -= interest;
+        this.trackFinance({ fees: interest });
+        this.stats.overdraftInterest = (this.stats.overdraftInterest ?? 0) + interest;
+      }
+    }
 
     // Payroll, and what happens when it bounces.
     const wages = this.dailyWages;
@@ -793,7 +852,12 @@ export default class GameSession {
     if (rng.next() < wearChance) {
       const part = rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']);
       const wear = ship.applyCompartmentDamage(part, rng.int(1, 3));
-      if (wear) this.log(`Daily wear: ${part} -${wear}.`);
+      if (wear) this.wearLog[part] = (this.wearLog[part] ?? 0) + wear;
+    }
+    // One maintenance line a week instead of one per day.
+    if (day % 7 === 0 && Object.keys(this.wearLog).length) {
+      this.log(`Weekly wear: ${Object.entries(this.wearLog).map(([k, v]) => `${k} -${v}`).join(', ')}.`);
+      this.wearLog = {};
     }
     this.processSpeciesFriction();
 
@@ -846,12 +910,15 @@ export default class GameSession {
 
     const destination = systemById[plan.to];
     ship.location = plan.to;
+    // Approach risk: station security, hull state and mode, offset by the
+    // captain's command and the best navigator's piloting.
     const capCommand = ship.captain?.effectiveSkill('command') ?? 50;
+    const navSkill = this.getBestCrew('navigation')?.effectiveSkill('navigation') ?? 50;
     const risk = Math.max(3,
       (Math.max(5, 100 - destination.security) * 0.6
         + Math.max(0, (70 - ship.integrity) * 0.5)
-        + (ship.getOperationModeModifiers().riskMultiplier - 1) * 15
-        - (capCommand - 50) / 3) * modValue(mods, 'incidentMult'));
+        + (OPERATION_MODES[plan.mode]?.riskMultiplier ?? ship.getOperationModeModifiers().riskMultiplier) * 15 - 15
+        - (capCommand - 50) / 5 - (navSkill - 50) / 5) * modValue(mods, 'incidentMult'));
     if (rng.int(1, 100) <= risk) {
       const damage = ship.applyDamage(rng.int(2, 9) * modValue(mods, 'damageMult'));
       this.log(`Incident on approach to ${destination.short}: hull -${damage}.`);
@@ -866,6 +933,7 @@ export default class GameSession {
     ship.travelPlan = null;
     this.contractBoard.refreshContracts(this.day, ship.location, { reputation: this.reputation });
     if (this.recruitSystem !== ship.location) this.generateRecruitmentPool();
+    Yard.refreshShipMarket(this);
   }
 
   // Weekly loan payment. Three missed payments (four on Easy) and the bank

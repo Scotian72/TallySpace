@@ -2,8 +2,8 @@
 
 A critical pass over the whole program (engine, saves, UI, balance, tooling),
 done before anyone plays v2.0 in earnest. Each finding has a triage level and a
-status. **Fixed** means changed in v2.1 and, where possible, pinned by a test in
-`tools/run-tests.mjs` (the `A1`–`A21` tests). **Partly** means improved but not
+status. **Fixed** means changed in v2.1 (or v2.2, where marked) and, where possible, pinned by a test in
+`tools/run-tests.mjs` (the `A1`–`A21` tests, plus `S`, `R` and `F` tests for v2.2). **Partly** means improved but not
 finished. **Open** means found but not done yet; the reason is given.
 
 | Level | Meaning |
@@ -42,7 +42,7 @@ and scores lower.
 
 ---
 
-## P0 — Critical (15 found, 15 fixed)
+## P0 — Critical (15 found, 15 fixed, 0 open)
 
 | # | Area | Finding | Status |
 |---|---|---|---|
@@ -62,7 +62,7 @@ and scores lower.
 | 14 | Data loss | **Import** silently replaced the game in progress. | **Fixed** — asks first, says which day each game is on |
 | 15 | Data loss | The same company open in two tabs: each tab's autosave overwrote the other. | **Fixed** — saves carry a tab id; the other tab stops and offers a reload |
 
-## P1 — High (22 found, 18 fixed, 1 partly, 3 open)
+## P1 — High (22 found, 20 fixed, 2 partly, 0 open)
 
 | # | Area | Finding | Status |
 |---|---|---|---|
@@ -85,11 +85,11 @@ and scores lower.
 | 32 | Save | The log was 500 lines in memory but 300 in the save, so a reloaded game didn't match the one you saved. | **Fixed** — one limit (400) for both (A15) |
 | 33 | Save | v2.0 saves with runaway levels and compounding wages. | **Fixed** — normalized on load (A10) |
 | 34 | Score | In free play the career score grew without limit; the grade stopped meaning "how well you paid off the ship". | **Fixed** — the grade at payoff is stored and shown in Finances (A18). The running score still grows (see 35). |
-| 35 | Balance | Free play snowballs: $0.4–1.1M after two years, $1.3–3.3M after four. Nothing late-game costs money. | **Open** — needs late-game sinks (second ship, crew pensions, ship ageing). On the roadmap. |
-| 36 | Balance | Reputation hits 100 in every long career, so tiers stop meaning anything. | **Open** — candidate fix: slow decay toward 60 without recent work, and a smaller rep gain from routine jobs |
-| 37 | Balance | Escort dominates contract choice (46% of jobs in 4-year runs); **Survey is almost never taken (1 job in 815)**. | **Open** — needs a contract-type rebalance (Escort pay 1.3 → ~1.2, Survey reward or risk adjusted) and a fresh balance run |
+| 35 | Balance | Free play snowballs: $0.4–1.1M after two years, $1.3–3.3M after four. Nothing late-game costs money. | **Partly (v2.2)** — the Shipyard is a large late-game sink: bigger hulls cost $160k–$420k, used ships trade in at 60% of a depreciating book value, and a new loan comes with them. Careful bots now spend most free-play money on one or two upgrades and earn more with them. A fleet (more than one ship at once) would close it. |
+| 36 | Balance | Reputation hits 100 in every long career, so tiers stop meaning anything. | **Fixed (v2.2)** — gains are halved from reputation 60 and quartered from 80, and reputation above 50 fades by 1 every 10 days. Test R1. |
+| 37 | Balance | Escort dominates contract choice (46% of jobs in 4-year runs); **Survey is almost never taken (1 job in 815)**. | **Fixed (v2.2)** — Survey pays ×1.2 with ×1.4 XP; Escort pay is ×1.18. In 2-year careful runs the job mix is Escort 37%, Freight 19%, Survey 13%, Emergency 13%, Passenger 12%, Salvage 6% (was Escort 46%, Survey under 1%). |
 
-## P2 — Medium (63 found, 35 fixed, 28 open)
+## P2 — Medium (63 found, 49 fixed, 1 partly, 13 open)
 
 | # | Area | Finding | Status |
 |---|---|---|---|
@@ -105,7 +105,7 @@ and scores lower.
 | 47 | Traits | Loyal and Greedy used flat odds in quitting, outside the modifier system. | **Fixed** — `quitMult` trait effect |
 | 48 | Species | `conflictChance`, `durability` and `adaptability` were defined but unused. | **Fixed** — they drive friction, injury length and fatigue |
 | 49 | XP | A partial contract gave no experience at all. | **Fixed** — a small amount |
-| 50 | XP | Survey ×1.5, Fast Learner ×1.5 and Eager ×1.25 stack, so some crew hit the cap within a year. | **Open** — acceptable with the cap; revisit with the contract rebalance |
+| 50 | XP | Survey ×1.5, Fast Learner ×1.5 and Eager ×1.25 stack, so some crew hit the cap within a year. | **Partly (v2.2)** — Survey XP lowered from ×1.5 to ×1.4 in the contract rebalance; still stacks with Fast Learner and Eager under the level cap. |
 | 51 | UI | The dialog was compared with the browser's re-serialized HTML, so it was rebuilt on every render (animation replayed, focus jumped). | **Fixed** — browser-verified |
 | 52 | UI | Escape didn't close result or report screens. | **Fixed** (choice events still need an answer) |
 | 53 | UI | Keyboard focus could leave an open dialog. | **Fixed** — Tab stays inside |
@@ -130,34 +130,34 @@ and scores lower.
 | 72 | Dead code | `Ship.getReadiness()`, `GameSession.selectContract()` and `src/data/ships.js` were unused. | **Fixed** — removed |
 | 73 | Balance | Morale now matters, so crew efficiency is lower and repairs cost a little more than in v2.0. | **Fixed** — rebalanced and measured (careful bot still pays off 16 of 18 on Normal) |
 | 74 | Balance | Early game: 1–2 of 6 careful corvette runs are repossessed before day 100. | **Open** — the corvette's escort-heavy board is swingy early; consider a safer first board at New Canaan |
-| 75 | Economy | No interest on overdraft: sitting at −$7,900 for six days costs nothing extra. | **Open** — realistic fix is daily overdraft interest per difficulty; needs a balance pass |
+| 75 | Economy | No interest on overdraft: sitting at −$7,900 for six days costs nothing extra. | **Fixed (v2.2)** — an overdraft costs daily interest (0.04% / 0.06% / 0.09% a day on Easy / Normal / Hard), shown as fees. Test R2. |
 | 76 | Economy | The founder draws no wage, so a solo founder ship has no payroll at all. | **Open** — design question (owner's draw), noted |
-| 77 | Economy | Running dry mid-lane buys an emergency tender even past the overdraft limit, with no warning before launch. | **Open** — warn on launch when fuel is marginal |
-| 78 | Economy | Extra loan payments don't lower the weekly payment, so only the term shortens. | **Open** — realistic as is; explain it on the Finances tab |
+| 77 | Economy | Running dry mid-lane buys an emergency tender even past the overdraft limit, with no warning before launch. | **Fixed (v2.2)** — launching already needs enough fuel for the whole voyage; the launch message now warns when less than two days of spare fuel remain, so an event delay could mean a tender. Test F1. |
+| 78 | Economy | Extra loan payments don't lower the weekly payment, so only the term shortens. | **Fixed (v2.2)** — the Finances tab explains that extra payments shorten the loan and keep the weekly payment the same. |
 | 79 | Economy | HIGH mode: +20% speed and +10% pay against 1.5× fuel and 1.6× fatigue. Not yet measured whether it's strictly better for a careful player. | **Open** — needs a bot comparison |
 | 80 | Contracts | The board's refresh timer is global, not per station. | **Open** — harmless today because boards are filtered by station |
-| 81 | Contracts | No warning before accepting a job with low odds. | **Open** |
-| 82 | Contracts | Required crew minimum ignores the ship's max crew. | **Open** — can't block today (max 95 risk → 4 crew), but fragile |
-| 83 | Events | "Operate aboard" (medical emergency) is an engineering check: there's no medical skill. | **Open** — add a medic role or use the medical bay's condition alone |
+| 81 | Contracts | No warning before accepting a job with low odds. | **Fixed (v2.2)** — accepting a job under 50% asks for confirmation. |
+| 82 | Contracts | Required crew minimum ignores the ship's max crew. | **Fixed (v2.2)** — the crew requirement is capped at the ship's berths, both in the check and on the card. Test F2. |
+| 83 | Events | "Operate aboard" (medical emergency) is an engineering check: there's no medical skill. | **Fixed (v2.2)** — a fit Frontier Medic aboard adds +15 to "Operate aboard"; the hint says so. |
 | 84 | Events | Only 18 events; in a two-year career the same ones repeat often. | **Open** — content |
 | 85 | Events | No event chains or consequences that come back later (the miners you rescued, the dealer you crossed). | **Open** — good fit for multi-book style continuity |
 | 86 | Events | Docked events can fire on the day you planned to launch, with no way to defer. | **Open** — by design (the calendar waits), but noted |
-| 87 | Crew | `resolve` is worked out once when hired and never changes, even as loyalty moves. | **Open** |
+| 87 | Crew | `resolve` is worked out once when hired and never changes, even as loyalty moves. | **Fixed (v2.2)** — resolve is recomputed daily from loyalty and discipline. |
 | 88 | Crew | No pay negotiation or raises asked for; wages only move on level-ups. | **Open** |
 | 89 | Crew | Crew have no memory of events (who you sided with in a dispute). | **Open** — relationship ledger idea |
 | 90 | Crew | Captain archetype stats like negotiation, tactical, salvage and discipline are set but never used. | **Open** |
 | 91 | Crew | `tactical` and `resolve` base attributes on crew archetypes are unused. | **Open** |
 | 92 | Crew | Companions get a random species regardless of name or story. | **Open** |
-| 93 | Ship | Ship value never depreciates with age or jumps. | **Open** |
-| 94 | Ship | Arrival incident risk uses the captain's command but not the navigator. | **Open** |
-| 95 | Ship | Daily wear is logged every time (~65 lines a year). | **Open** — fold into a weekly maintenance line |
-| 96 | Ship | Modules can't be sold or moved; nothing to buy once all are installed. | **Open** |
-| 97 | UI | Every action re-renders all six tabs, not just the visible one. | **Open** — fine on desktop, measure on a low-end phone |
-| 98 | UI | Refuel shows the full-tank price even when you can only afford part. | **Open** |
-| 99 | UI | No "are you sure" when advancing 10 days with a loan payment you can't cover. | **Open** — the alert banner warns, but the button doesn't |
+| 93 | Ship | Ship value never depreciates with age or jumps. | **Fixed (v2.2)** — book value falls 4% a year from purchase (floor 50%), with jumps (floor 75%) and with average condition. Used for trade-ins and net worth. |
+| 94 | Ship | Arrival incident risk uses the captain's command but not the navigator. | **Fixed (v2.2)** — arrival incident risk uses both the captain's command and the best navigator, and the mode the ship launched in. |
+| 95 | Ship | Daily wear is logged every time (~65 lines a year). | **Fixed (v2.2)** — wear is added up and logged once a week. |
+| 96 | Ship | Modules can't be sold or moved; nothing to buy once all are installed. | **Fixed (v2.2)** — modules can be removed and sold for half their price, and come back at half value in a trade-in. |
+| 97 | UI | Every action re-renders all six tabs, not just the visible one. | **Fixed (v2.2)** — only the visible tab is rebuilt on each action. |
+| 98 | UI | Refuel shows the full-tank price even when you can only afford part. | **Fixed (v2.2)** — the refuel button shows the part of a tank you can afford and its price. |
+| 99 | UI | No "are you sure" when advancing 10 days with a loan payment you can't cover. | **Fixed (v2.2)** — Advance 10 asks first when a loan payment you can't cover falls in the next 10 days. |
 | 100 | Saves | No checksum: a hand-edited save that passes validation loads with any numbers. | **Open** — fine for a single-player game; validation blocks the dangerous cases |
 
-## P3 — Low (60 found, 4 fixed, 56 open)
+## P3 — Low (60 found, 10 fixed, 2 partly, 48 open)
 
 | # | Area | Finding | Status |
 |---|---|---|---|
@@ -165,21 +165,21 @@ and scores lower.
 | 102 | Career | The early-payoff bonus used a hard-coded 728 days. | **Fixed** — uses the loan term |
 | 103 | Docs | No list of keyboard shortcuts. | **Fixed** — in How to Play |
 | 104 | Styles | No `kbd` style for the shortcut help. | **Fixed** |
-| 105 | A11y | Tab panels have no `role="tabpanel"` or `aria-controls`. | **Open** |
-| 106 | A11y | Arrow keys don't move between tabs. | **Open** |
+| 105 | A11y | Tab panels have no `role="tabpanel"` or `aria-controls`. | **Fixed (v2.2)** — tabs have ids, aria-controls and aria-selected; panels have role="tabpanel" and aria-labelledby. |
+| 106 | A11y | Arrow keys don't move between tabs. | **Fixed (v2.2)** — arrow keys, Home and End move between tabs; only the active tab is in the Tab order. |
 | 107 | A11y | Contract odds use colour plus a number; badges for type rely on colour. | **Open** |
 | 108 | A11y | The sector map has no text list of lanes for screen readers. | **Open** |
 | 109 | A11y | Status messages replace each other; there's no message history outside the log. | **Open** |
-| 110 | A11y | No reduced-motion handling for modal and progress animations. | **Open** |
+| 110 | A11y | No reduced-motion handling for modal and progress animations. | **Fixed (v2.2)** — animations are turned off under prefers-reduced-motion. |
 | 111 | UI | No light theme. | **Open** |
-| 112 | UI | Save file name doesn't include the company name. | **Open** |
+| 112 | UI | Save file name doesn't include the company name. | **Fixed (v2.2)** — downloaded saves are named after the company and day. |
 | 113 | UI | No in-game undo for the last action (even a misclick on "Let go"). | **Open** — confirm dialog covers the worst case |
 | 114 | UI | No sorting or filtering on the contract board. | **Open** |
 | 115 | UI | Captain's log has no search or filter by type. | **Open** |
 | 116 | UI | No chart of cash or loan balance over time. | **Open** |
 | 117 | UI | No tooltip explaining how success odds are built. | **Open** |
-| 118 | UI | The crew card doesn't show XP progress to the next level. | **Open** |
-| 119 | UI | Level cap isn't shown on the crew card. | **Open** |
+| 118 | UI | The crew card doesn't show XP progress to the next level. | **Fixed (v2.2)** — crew cards show an XP bar to the next level. |
+| 119 | UI | Level cap isn't shown on the crew card. | **Fixed (v2.2)** — crew cards show "max" at level 10. |
 | 120 | UI | Quarterly report has no comparison with the previous quarter. | **Open** |
 | 121 | UI | The victory screen doesn't show the voyage that made the final payment. | **Open** |
 | 122 | UI | No settings screen (auto-advance speed, confirmations). | **Open** |
@@ -194,7 +194,7 @@ and scores lower.
 | 131 | Content | No crew milestones (first level-up, 100th jump) in the log. | **Open** |
 | 132 | Content | No ending variations beyond win/repossessed/bankrupt. | **Open** |
 | 133 | Systems | No cargo market or trade goods: income is only from contracts. | **Open** |
-| 134 | Systems | No second ship or fleet; `company.fleet` is always one ship. | **Open** — roadmap |
+| 134 | Systems | No second ship or fleet; `company.fleet` is always one ship. | **Partly (v2.2)** — you can now buy used ships, design and order new ones, and trade in the old one (one ship at a time). A fleet of several ships is still open. |
 | 135 | Systems | No ship insurance as a choice against failure damage. | **Open** |
 | 136 | Systems | No training: skills only grow through XP. | **Open** |
 | 137 | Systems | No time-of-year or lane conditions (storms, blockades). | **Open** |
@@ -220,7 +220,7 @@ and scores lower.
 | 157 | Docs | README doesn't explain the save format or migration rules. | **Open** |
 | 158 | Docs | No contributor notes on where balance numbers live (`src/data/rules.js`). | **Open** |
 | 159 | PWA | No offline support or install manifest for phones. | **Open** |
-| 160 | Art | Ship side profiles, archetype portraits, event art, station backdrops and sounds from the asset list are still missing. | **Open** — see ROADMAP §5 |
+| 160 | Art | Ship side profiles, archetype portraits, event art, station backdrops and sounds from the asset list are still missing. | **Partly (v2.2)** — ships now have procedural side profiles that change with frame, drive, hold, armour, sensors, hardpoints and condition. Portraits for archetypes, event art, station backdrops and sound are still open. |
 
 ---
 
@@ -229,17 +229,18 @@ and scores lower.
 | Level | Found | Fixed | Partly | Open |
 |---|---|---|---|---|
 | P0 | 15 | 15 | 0 | 0 |
-| P1 | 22 | 18 | 1 | 3 |
-| P2 | 63 | 35 | 0 | 28 |
-| P3 | 60 | 4 | 0 | 56 |
-| **All** | **160** | **72** | **1** | **87** |
+| P1 | 22 | 20 | 2 | 0 |
+| P2 | 63 | 49 | 1 | 13 |
+| P3 | 60 | 10 | 2 | 48 |
+| **All** | **160** | **94** | **5** | **61** |
 
-Every P0 is fixed. All but three P1s are fixed. Those three are balance problems (free-play money, reputation
-saturation and the contract-type mix) that should be retuned together with bot runs, rather than one at a time.
+Every P0 is fixed. Of the P1s, reputation saturation and the contract-type mix were fixed in v2.2 together with a
+bot balance pass; free-play money is partly answered by the Shipyard (bigger ships are a real cost) and fully only
+by a fleet.
 
 ## Suggested next pass
 
-1. **Contract-type rebalance (#37, #50):** Escort pay down, Survey made worth taking, then re-run the bot.
-2. **Late-game sinks (#35, #36, #93):** ship ageing and depreciation, reputation decay, then a second ship.
-3. **Overdraft interest and launch fuel warning (#75, #77).**
-4. **Event chains and recurring characters (#85, #89, #129).** These give a career the kind of continuity a series of books has.
+1. **A small fleet (#35, #134):** a second ship flown by a hired captain, so free-play money has somewhere to go.
+2. **Event chains and recurring characters (#85, #89, #129).** These give a career the kind of continuity a series of books has.
+3. **Early-game swing (#74):** a few heavy-freighter starts are still repossessed before day 120.
+4. **Accessibility leftovers (#107, #108, #109).**

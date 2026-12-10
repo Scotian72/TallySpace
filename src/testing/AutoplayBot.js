@@ -2,6 +2,12 @@ import GameSession from '../engine/GameSession.js';
 import { estimateOptionValue } from '../engine/EventDirector.js';
 import { systemById } from '../data/systems.js';
 import { MODULES } from '../data/rules.js';
+import { SHIP_CLASSES } from '../data/shipyard.js';
+import { designStats } from '../engine/ShipBuilder.js';
+
+// Upgrade path in free play: the next frame size up.
+const UPGRADE_CLASS = { light: 'concord', medium: 'mule', heavy: 'leviathan' };
+const FRAME_OF_TEMPLATE = { 'old-cutter': 'light', 'old-corvette': 'medium', 'old-freighter': 'heavy' };
 import { runInvariantChecks } from './InvariantChecker.js';
 import { createBotReport, finalizeBotReport } from './BotReport.js';
 
@@ -119,6 +125,17 @@ export default class AutoplayBot {
       if (this.act('HIRE', s.hireCrew(best.i)).ok) this.report.hires += 1;
     }
     if (careful) this.buyModules();
+    if (careful) this.manageShipyard();
+
+    // A finished ship waiting at a yard: fly back for it before taking more work.
+    const order = s.shipOrder;
+    if (careful && order && s.day >= order.readyDay && !ship.activeContract && ship.location !== order.yard) {
+      const hop = this.nextHopToward(order.yard);
+      if (hop && !s.getLaunchBlocker(s.getVoyageFuel(s.getVoyageDays(s.laneDays(s.currentSystem, systemById[hop]))))) {
+        this.act(`TRAVEL_${hop}`, s.travel(hop));
+        return;
+      }
+    }
 
     const pick = this.pickBestMission();
     if (pick) {
@@ -140,6 +157,46 @@ export default class AutoplayBot {
     }
     this.idleDays = (this.idleDays ?? 0) + 1;
     this.lastAction = 'WAIT';
+  }
+
+  // Once the first ship is paid off, a careful captain orders the next size
+  // up, flies the old ship while it's built, then takes delivery on finance.
+  manageShipyard() {
+    const s = this.session;
+    if (s.status !== 'freeplay' || !s.currentSystem.yard) return;
+    if (s.shipOrder) {
+      const q = s.getDeliveryQuote();
+      if (!q.financeBlocker && this.act('TAKE_DELIVERY', s.takeDelivery(true)).ok) this.report.shipsBought = (this.report.shipsBought ?? 0) + 1;
+      return;
+    }
+    if (s.loan.balance > 0) return;
+    const frame = s.ship.design?.frame ?? FRAME_OF_TEMPLATE[s.ship.templateId];
+    const classId = UPGRADE_CLASS[frame];
+    if (!classId) return;
+    const stats = designStats(SHIP_CLASSES[classId].design);
+    if (s.company.crew.length > stats.maxCrew) return;
+    if (s.company.cash < stats.price * 0.35 + this.reserve()) return;
+    this.act(`ORDER_${classId}`, s.orderShip(SHIP_CLASSES[classId].design, `${s.company.name.split(' ')[0]} ${classId}`));
+  }
+
+  // First lane on the shortest-hop route to `targetId` (breadth-first over the lane map).
+  nextHopToward(targetId) {
+    const start = this.session.ship.location;
+    const prev = { [start]: null };
+    const queue = [start];
+    while (queue.length) {
+      const id = queue.shift();
+      if (id === targetId) break;
+      for (const next of systemById[id]?.connectedSystems ?? []) {
+        if (next in prev) continue;
+        prev[next] = id;
+        queue.push(next);
+      }
+    }
+    if (!(targetId in prev) || targetId === start) return null;
+    let hop = targetId;
+    while (prev[hop] !== start) hop = prev[hop];
+    return hop;
   }
 
   // Cash the careful bot keeps on hand: two loan payments plus two weeks of wages.

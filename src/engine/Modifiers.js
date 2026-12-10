@@ -2,6 +2,13 @@
 // quirks, installed modules, the founder's background and command style, and
 // the traits of fit crew aboard. See data/rules.js for the key list.
 import { MODULES, QUIRK_EFFECTS, ARCHETYPE_PERKS, COMMAND_STYLES, TRAIT_EFFECTS } from '../data/rules.js';
+import { COMPONENTS } from '../data/shipyard.js';
+
+// A ship's design components (built ships only; starter hulls use quirks).
+function componentRows(ship) {
+  if (!ship.design) return [];
+  return Object.keys(COMPONENTS).map((slot) => COMPONENTS[slot].options[ship.design[slot]]).filter(Boolean);
+}
 
 export function mergeEffects(target, effects = {}) {
   Object.entries(effects).forEach(([key, value]) => {
@@ -19,6 +26,7 @@ export function computeShipModifiers(session) {
   const mods = {};
   const { ship } = session;
   (ship.quirks ?? []).forEach((q) => mergeEffects(mods, QUIRK_EFFECTS[q]));
+  componentRows(ship).forEach((o) => mergeEffects(mods, o.effects));
   (ship.modules ?? []).forEach((id) => mergeEffects(mods, MODULES[id]?.effects));
   mergeEffects(mods, ARCHETYPE_PERKS[session.setupChoices?.captainArchetypeId]?.effects);
   mergeEffects(mods, COMMAND_STYLES[session.setupChoices?.commandStyle]?.effects);
@@ -42,6 +50,7 @@ export function describeModifierSources(session) {
   const rows = [];
   const { ship } = session;
   (ship.quirks ?? []).forEach((q) => QUIRK_EFFECTS[q] && rows.push({ source: `Hull quirk: ${q}`, effects: QUIRK_EFFECTS[q] }));
+  componentRows(ship).forEach((o) => Object.keys(o.effects).length && rows.push({ source: `Design: ${o.name}`, effects: o.effects }));
   (ship.modules ?? []).forEach((id) => MODULES[id] && rows.push({ source: `Module: ${MODULES[id].name}`, effects: MODULES[id].effects }));
   const perk = ARCHETYPE_PERKS[session.setupChoices?.captainArchetypeId];
   if (perk) rows.push({ source: 'Founder background', effects: perk.effects, summary: perk.summary });

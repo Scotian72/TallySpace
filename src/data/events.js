@@ -102,7 +102,7 @@ export const EVENTS = [
         success: { fuel: -8, xp: 20, morale: 4 }, successText: ({ ctx }) => `${ctx.navigator} pours on everything the engines have and loses them in a sensor shadow. Expensive, but you're free.`,
         failure: { fuel: -8, hull: -12, compartment: { engines: -6 } }, failureText: () => 'They catch you anyway and rake the hull before losing interest.' },
       { label: 'Pay the toll', hint: 'Costs money, nobody gets hurt', effects: (s) => ({ cash: -Math.max(800, Math.round((s.ship.activeContract?.payout ?? 6000) * 0.1)), morale: -3 }), text: () => 'You pay. They peel off. The crew is quiet and nobody looks at the cargo hold.' },
-      { label: 'Stand and fight', hint: 'Command check; weapons bay and a turret help', check: { skill: 'command', dc: 72, bonus: (s) => (s.hasModule('turret-hardpoint') ? 15 : 0) + Math.round(((s.ship.compartments.weaponsBay ?? 50) - 60) / 3) },
+      { label: 'Stand and fight', hint: 'Command check; weapons bay and a turret help', requires: (s) => (typeof s.ship.compartments.weaponsBay === 'number' ? null : 'No weapons aboard'), check: { skill: 'command', dc: 72, bonus: (s) => (s.hasModule('turret-hardpoint') ? 15 : 0) + Math.round(((s.ship.compartments.weaponsBay ?? 50) - 60) / 3) },
         success: { rep: 6, cash: 1500, xp: 25, morale: 6 }, successText: () => 'Two warning shots and they decide you are not worth it. A $1,500 bounty from the lane authority comes through the next day.',
         failure: { hull: -16, injure: { who: 'random', days: [3, 6] }, morale: -4 }, failureText: () => 'You win, technically. The hull is scorched and someone is in the medical bay.' }
     ]
@@ -190,7 +190,7 @@ export const EVENTS = [
     text: ({ ctx }) => `${ctx.crewB} collapses during a shift: fever, then shaking. The medical bay's scanner says appendix. It needs surgery.`,
     options: [
       { label: 'Divert to the nearest clinic', hint: 'Lose two days, $700', effects: { delay: 2, cash: -700, injure: { who: 'crewB', days: [2, 3] } }, text: ({ ctx }) => `You burn hard for the nearest clinic. ${ctx.crewB} will be fine after a few days' rest.` },
-      { label: 'Operate aboard', hint: 'Medical bay condition helps', check: { skill: 'engineering', dc: 70, bonus: (s) => Math.round(((s.ship.compartments.medicalBay ?? 60) - 60) / 2) + (s.hasModule('med-bay') ? 20 : 0) },
+      { label: 'Operate aboard', hint: 'Medical bay condition and a Frontier Medic aboard help', check: { skill: 'engineering', dc: 70, bonus: (s) => Math.round(((s.ship.compartments.medicalBay ?? 60) - 60) / 2) + (s.hasModule('med-bay') ? 20 : 0) + (s.activeCrew().some((c) => c.archetype === 'Frontier Medic') ? 15 : 0) },
         success: { injure: { who: 'crewB', days: [3, 4] }, loyalty: 4, morale: 3 }, successText: ({ ctx }) => `It isn't pretty, but the auto-surgeon and a steady pair of hands get it done. ${ctx.crewB} is up in four days.`,
         failure: { injure: { who: 'crewB', days: [8, 12] }, morale: -6 }, failureText: ({ ctx }) => `Complications. ${ctx.crewB} pulls through, but it will be a long recovery.` }
     ]

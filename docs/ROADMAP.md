@@ -4,9 +4,9 @@ Where the game stands after v2.1.0 (see [AUDIT.md](AUDIT.md) for the 87 open aud
 
 ---
 
-## 1. Where things stand (v2.0.0)
+## 1. Where things stand (v2.2.0)
 
-v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
+v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 adds the Shipyard: used ships, ship design, trade-ins and financing. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
 
 **Done**
 - Stakes: ship loan with weekly payments, win on payoff, lose to repossession or bankruptcy, three difficulties, career score.
@@ -15,13 +15,14 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 - Every quirk, background, command style and most traits now have effects (`src/data/rules.js`).
 - 18 choice events with skill checks (`src/data/events.js`), injuries, quarterly reports.
 - 8 shipyard upgrades in utility slots.
-- Visuals: sector map, ship schematics per hull, procedural crew portraits, icon set, HUD and dialogs.
+- **Shipyard (v2.2):** four frames and six component slots to design a ship, seven named classes, used ships with history and quirks at the two yards, trade-in with depreciation, financing that carries your payment record, custom builds with a deposit and build time.
+- Visuals: sector map, ship schematics per layout, procedural side profiles for every design, procedural crew portraits, icon set, HUD and dialogs.
 
 **Known gaps**
-1. **Late-game snowball.** Once the loan is gone, cash piles up quickly (the careful bot reaches $0.5–1M by day 730). Free play needs goals and money sinks (see Phase 5).
-2. **Morale is mostly high.** Daily drift pushes morale towards 100 unless the crew is exhausted, so quitting only happens in bad stretches.
+1. **Late-game snowball.** Upgrading to a bigger ship is now a real cost, but a careful player still ends year three with $0.6–2.5M. A fleet is the next answer.
+2. **Morale** now settles toward a resting point set by loyalty (v2.1); watch it in playtesting.
 3. **The first two weeks are the riskiest.** About 1 in 7 careful bot runs on Normal still lose early to a run of failed jobs. Human players can react to the warnings, but watch this in playtesting.
-4. **One ship only.** `company.fleet` is an array, but the UI and rules assume one ship.
+4. **One ship at a time.** You can change ships, but not run two.
 5. **Events per system/faction.** Events are picked from one global pool; systems don't have their own flavour yet.
 
 ---
@@ -29,7 +30,8 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 ## 2. Plan
 
 ### Phase 5: Growth (next)
-- **Buy a second ship** once the first is paid off, with its own captain and contract. The free-play goal: grow a fleet.
+- ~~Buy, design and trade in ships~~ (done in v2.2).
+- **Run a second ship** with its own hired captain and contracts. The free-play goal: grow a fleet.
 - **Officer slots** with real roles (navigator, chief engineer, quartermaster).
 - **Bigger money sinks:** hull refits that raise max condition, crew training, station property.
 
@@ -86,4 +88,4 @@ Style: flat vector on the current dark navy UI (`#020617` / `#0f172a`), cyan acc
 | 13 | Station backdrops | 6 | WebP 1200×300, under 80 KB | Optional polish |
 | 14 | UI sounds (optional) | 5: click, payout, alert, launch, arrive | OGG under 20 KB | Free libraries (e.g. Kenney, CC0) |
 
-**Built in v2.0 (in code, `src/ui/art.js`):** items 1 (mark + favicon), 2, 5, 6, 7 (as coloured type badges) and 10. Still open: ship side profiles (4), archetype portraits (11), event art (12), station backdrops (13) and sounds (14).
+**Built in code (`src/ui/art.js`):** items 1 (mark + favicon), 2, 4 (procedural side profiles, v2.2), 5, 6, 7 (as coloured type badges) and 10. Still open: archetype portraits (11), event art (12), station backdrops (13) and sounds (14).

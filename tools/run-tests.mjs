@@ -14,6 +14,8 @@ import { traits as TRAIT_LIST } from '../src/data/traits.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
 import { systemById, laneDays } from '../src/data/systems.js';
 import CrewMember, { MAX_LEVEL } from '../src/engine/CrewMember.js';
+import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
+import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { newTestGame } from './helpers.mjs';
 
 const tests = [];
@@ -703,6 +705,196 @@ test('A21 every event always has at least one option you can pick', () => {
     startEvent(g, e.id);
     assert.ok(g.pendingEvent.options.some((o) => !o.disabledReason), `${e.id} can soft-lock when broke`);
   }
+});
+
+// --------------------------------------------------------------- shipyard
+
+const atYardWithCash = (cash = 400000, opts = {}) => { const g = newTestGame(opts); g.company.cash = cash; return g; };
+
+test('S1 yards stock used ships; other stations don\'t; looking never changes the game', () => {
+  const g = newTestGame();
+  const listings = g.getShipMarket();
+  assert.equal(listings.length, 3);
+  const before = JSON.stringify(g.toSave().rng);
+  g.getShipMarket(); g.getShipMarket();
+  assert.equal(JSON.stringify(g.toSave().rng), before);
+  listings.forEach((l) => { assert.ok(SHIP_CLASSES[l.classId]); assert.ok(l.price > 50000 && l.price < designPrice(SHIP_CLASSES[l.classId].design)); });
+  g.travel('kejik-gate');
+  assert.deepEqual(g.getShipMarket(), []);
+});
+
+test('S2 a design without hardpoints has no weapons bay: no escorts, no fighting pirates', () => {
+  const design = { ...SHIP_CLASSES.kestrel.design, hardpoints: 'none' };
+  assert.equal(designStats(design).hasWeapons, false);
+  const ship = buildShip({ design, name: 'Test' });
+  assert.equal(ship.compartments.weaponsBay, undefined);
+  const g = newTestGame();
+  g.company.fleet[0] = Object.assign(ship, { captain: g.ship.captain, location: g.ship.location });
+  g.ship = ship;
+  const escort = { ...firstAcceptable(newTestGame()), type: 'Escort', requires: { weaponsBay: 50 }, origin: g.ship.location };
+  assert.match(g.getContractBlocker(escort), /no weapons bay/);
+  startEvent(g, 'pirate-shadow');
+  assert.ok(g.pendingEvent.options[2].disabledReason);
+});
+
+test('S3 buying a used ship on finance: trade-in clears the old loan, crew and captain move over', () => {
+  const g = atYardWithCash(60000);
+  g.loan.balance = 40000; // well into the loan: positive equity
+  g.loan.strikes = 1;
+  const listing = g.getShipMarket()[0];
+  const q = g.quoteShip({ price: listing.price });
+  assert.equal(q.financeBlocker, null);
+  assert.ok(q.equity > 0 && q.principal > 0);
+  const crew = g.company.crew.length;
+  const captain = g.ship.captain;
+  const r = g.buyUsedShip(listing.id, true);
+  assert.equal(r.ok, true, r.message);
+  assert.equal(g.ship.name, listing.name);
+  assert.equal(g.ship.captain, captain);
+  assert.equal(g.company.crew.length, crew);
+  assert.equal(g.ship.location, 'new-canaan');
+  assert.equal(Math.round(g.loan.balance), q.principal);
+  assert.equal(g.loan.strikes, 1, 'missed-payment strikes follow you');
+  assert.equal(g.company.cash, 60000 - q.downPayment + q.cashBack);
+  assert.ok(!g.getShipMarket().some((l) => l.id === listing.id));
+  assert.equal(roundTrip(g).ship.name, listing.name);
+});
+
+test('S4 buying outright with enough cash also clears the loan, which wins the game', () => {
+  const g = atYardWithCash(900000);
+  const listing = g.getShipMarket()[0];
+  const q = g.quoteShip({ price: listing.price });
+  assert.equal(g.buyUsedShip(listing.id, false).ok, true);
+  assert.equal(g.loan.balance, 0);
+  assert.equal(g.status, 'won');
+  assert.equal(g.company.cash, 900000 - q.cashOutright + q.cashBack);
+});
+
+test('S5 the bank and the yard say no when they should', () => {
+  const g = atYardWithCash(60000);
+  const listing = g.getShipMarket()[0];
+  g.loan.strikes = 2;
+  assert.match(g.quoteShip({ price: listing.price }).financeBlocker, /won't lend/);
+  assert.equal(g.buyUsedShip(listing.id, true).ok, false);
+  g.loan.strikes = 0;
+  assert.match(g.quoteShip({ price: listing.price, maxCrew: 1 }).blocker, /won't fit/);
+  const h = voyageWithContract();
+  assert.ok(h.getYardBlocker());
+  assert.equal(h.orderShip(SHIP_CLASSES.mule.design, 'X').ok, false);
+});
+
+test('S6 custom builds: deposit, build time, delivery at the yard, and cancelling', () => {
+  const g = atYardWithCash(200000);
+  const price = designPrice(SHIP_CLASSES.mule.design);
+  assert.equal(g.orderShip(SHIP_CLASSES.mule.design, 'Patient Margin').ok, true);
+  assert.equal(g.company.cash, 200000 - Math.round(price * 0.1));
+  assert.equal(g.shipOrder.readyDay, g.day + FRAMES.heavy.buildDays);
+  assert.equal(g.orderShip(SHIP_CLASSES.kestrel.design, 'Two').ok, false, 'one order at a time');
+  assert.match(g.getDeliveryQuote().financeBlocker, /Still being built/);
+  const saved = roundTrip(g);
+  assert.deepEqual(saved.shipOrder, g.shipOrder);
+  g.day = g.shipOrder.readyDay;
+  const q = g.getDeliveryQuote();
+  assert.equal(q.paid, Math.round(price * 0.1));
+  assert.equal(g.takeDelivery(true).ok, true, g.lastMessage);
+  assert.equal(g.ship.name, 'Patient Margin');
+  assert.equal(g.ship.hullClass, 'Custom heavy frame');
+  assert.equal(g.ship.fuel, g.ship.fuelCapacity);
+  assert.equal(g.shipOrder, null);
+  // Cancelling returns half the deposit.
+  const h = atYardWithCash(200000);
+  h.orderShip(SHIP_CLASSES.kestrel.design, 'Gone');
+  const dep = h.shipOrder.deposit;
+  h.cancelShipOrder();
+  assert.equal(h.company.cash, 200000 - dep + Math.round(dep / 2));
+});
+
+test('S7 ships lose value with time and hard flying; modules sell for half', () => {
+  const g = newTestGame();
+  const v0 = shipBookValue(g.ship, 1);
+  assert.ok(shipBookValue(g.ship, 366) < v0);
+  g.ship.jumps = 600;
+  assert.ok(shipBookValue(g.ship, 1) < v0);
+  const t0 = tradeInValue(g.ship, 1);
+  g.ship.modules = ['cargo-pods'];
+  assert.equal(tradeInValue(g.ship, 1) - t0, MODULES['cargo-pods'].price / 2);
+  const cash = g.company.cash;
+  assert.equal(g.sellModule('cargo-pods').ok, true);
+  assert.equal(g.company.cash - cash, MODULES['cargo-pods'].price / 2);
+  assert.deepEqual(g.ship.modules, []);
+});
+
+test('S8 ship names are cleaned up, and a rename is logged', () => {
+  const g = newTestGame();
+  assert.equal(g.renameShip('<script>Lucky   Anchor</script>!!').ok, true);
+  assert.equal(g.ship.name, 'scriptLucky Anchorscript');
+  assert.equal(g.renameShip('   ').ok, false);
+  assert.match(g.ship.historyLog[0], /Renamed/);
+});
+
+test('S9 every ship class and frame builds a ship that can fly a full year', () => {
+  for (const [id, cls] of Object.entries(SHIP_CLASSES)) {
+    const g = atYardWithCash(2000000);
+    g.loan.balance = 0; g.loan.paidOffDay = 1; g.status = 'freeplay';
+    g.orderShip(cls.design, id);
+    g.day = g.shipOrder.readyDay;
+    const crewFits = g.company.crew.length <= designStats(cls.design).maxCrew;
+    const r = g.takeDelivery(false);
+    assert.equal(r.ok, crewFits, `${id}: ${r.message}`);
+    if (!r.ok) continue;
+    while (g.activeCrew().length < g.ship.minCrew && g.company.availableCrew.length) g.hireCrew(0);
+    const bot = new AutoplayBot({ snapshot: g.toSave(), seed: 7 });
+    const rep = bot.run(365);
+    assert.equal(rep.invariantFailures.length, 0, `${id}: ${rep.stopReason}`);
+  }
+});
+
+test('R1 reputation: gains shrink near the top, and fame fades without work', () => {
+  const g = newTestGame();
+  g.reputation = 90;
+  let gained = 0;
+  for (let i = 0; i < 40; i += 1) { const before = g.reputation; g.changeReputation(2); gained += g.reputation - before; g.reputation = 90; }
+  assert.ok(gained >= 10 && gained <= 30, `expected about a quarter of 80, got ${gained}`);
+  g.reputation = 70;
+  g.ship.travelPlan = null;
+  const start = g.day;
+  play(g, 30);
+  assert.ok(g.reputation < 70 + 1, 'reputation should slip while idle');
+  assert.ok(g.day - start >= 10);
+});
+
+test('R2 an overdraft costs interest every day', () => {
+  const g = newTestGame();
+  g.company.cash = -5000;
+  const fees = g.stats.lifetime.fees ?? 0;
+  g.advanceDay();
+  assert.ok((g.stats.overdraftInterest ?? 0) >= Math.ceil(5000 * DIFFICULTIES.normal.overdraftRate));
+  assert.ok(g.stats.lifetime.fees > fees);
+});
+
+test('F1 launching with little spare fuel warns about an emergency tender', () => {
+  const g = newTestGame();
+  const c = g.contractBoard.contracts.find((x) => !g.getContractBlocker(x));
+  assert.ok(c, 'need an acceptable contract');
+  g.ship.fuel = g.getVoyageFuel(g.getVoyageDays(c.durationDays));
+  const r = g.acceptContract(c.id);
+  assert.ok(r.ok);
+  assert.match(r.message, /Fuel is tight/);
+  const g2 = newTestGame();
+  const c2 = g2.contractBoard.contracts.find((x) => !g2.getContractBlocker(x));
+  g2.ship.fuel = g2.getFuelCapacity();
+  assert.doesNotMatch(g2.acceptContract(c2.id).message, /Fuel is tight/);
+});
+
+test('F2 a contract never asks for more crew than the ship can berth', () => {
+  const g = newTestGame();
+  const c = g.contractBoard.contracts[0];
+  c.requiredCrewMinimum = 99;
+  const fit = g.activeCrew().length;
+  g.ship.maxCrew = fit;
+  assert.doesNotMatch(g.getContractBlocker(c) ?? '', /fit crew/);
+  g.ship.maxCrew = fit + 1;
+  assert.match(g.getContractBlocker(c) ?? '', /fit crew/);
 });
 
 let failed = 0;

@@ -79,6 +79,17 @@ export function validateSave(input) {
     data.contractBoard = { contracts: [], lastRefreshDay: 0, nextId: 1 };
     repairs.push('contract board rebuilt');
   }
+  if (data.shipOrder && (!systemById[data.shipOrder.yard]?.yard || !isNum(data.shipOrder.price) || !isNum(data.shipOrder.deposit) || !Number.isInteger(data.shipOrder.readyDay))) {
+    data.shipOrder = null;
+    repairs.push('damaged ship order removed');
+  }
+  if (data.shipMarket && typeof data.shipMarket === 'object') {
+    Object.keys(data.shipMarket).forEach((k) => {
+      const m = data.shipMarket[k];
+      if (!systemById[k] || !m || !Array.isArray(m.listings)) delete data.shipMarket[k];
+      else m.listings = m.listings.filter((l) => l && isNum(l.price) && l.price > 0 && typeof l.classId === 'string');
+    });
+  } else data.shipMarket = {};
   data.contractBoard.contracts = data.contractBoard.contracts.filter((c) => c && systemById[c.origin] && systemById[c.destination] && isNum(c.payout));
   return { data, repairs };
 }

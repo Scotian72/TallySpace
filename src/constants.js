@@ -1,4 +1,4 @@
-export const GAME_VERSION = 'v2.1.0';
+export const GAME_VERSION = 'v2.2.0';
 export const SAVE_VERSION = 3;
 export const SAVE_KEY = 'tallyspace.save.v3';
 // Older keys we look in (newest first) when there's no current save.

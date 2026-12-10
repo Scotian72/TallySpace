@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version: **v2.1.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
+Current version: **v2.2.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
 
 ## Run it
 
@@ -21,7 +21,8 @@ Then open http://localhost:8080.
 3. **Advance days.** Events pop up on the way (distress calls, customs, pirates, crew trouble). Choose what to do; some choices are skill checks.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard.
-6. **Win** by paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
+6. **Shipyard tab** (New Canaan and Arclight Yard): buy a used ship, or design your own and have it built. Your current ship goes in trade.
+7. **Win** by paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -35,7 +36,7 @@ The full guide is in the in-game **How to Play** tab.
 ## Developer tools
 
 ```bash
-npm test                                   # 61 engine tests (Node 18+, no installs)
+npm test                                   # 74 engine tests (Node 18+, no installs)
 npm run bot                                # careful bot: 730 days × 5 runs per ship
 node tools/run-bot.mjs 730 6 reckless      # reckless bot (should lose more often)
 node tools/run-bot.mjs 730 4 careful hard  # days, runs, style, difficulty
@@ -51,17 +52,29 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/EventDirector.js` | Picks choice events, works out skill-check odds, applies outcomes |
 | `src/engine/Modifiers.js` | Combines quirks, upgrades, background, command style and crew traits into one set of bonuses |
 | `src/engine/Loan.js`, `Career.js` | Loan maths and the end-of-career score |
+| `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
 | `src/engine/*` | Ship, crew, company, contract board, RNG, new-game factory |
 | `src/data/rules.js` | **All balance numbers**: difficulties, contract types, upgrades, quirk/trait/perk effects |
+| `src/data/shipyard.js` | Frames, components, named ship classes, used-ship quirks and yard rules |
 | `src/data/events.js` | The 18 choice events (text, options, checks, outcomes) |
 | `src/data/*` | Systems (with map positions), ships, species, archetypes, names |
-| `src/ui/art.js` | Procedural SVG: sector map, ship schematics, crew portraits, icons |
+| `src/ui/art.js` | Procedural SVG: sector map, ship schematics and side profiles, crew portraits, icons |
 | `src/ui/*` | DOM rendering (`UIController`) and the new-game screen |
 | `src/main.js` | Wires the UI to a `GameSession`: screens, autosave, import/export |
 | `src/testing/*` | Autoplay bot (careful/reckless), invariant checker, bot report |
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v2.2.0: the Shipyard
+- **New Shipyard tab** at New Canaan and Arclight Yard. Each yard has three used ships for sale (new stock every 30 days), each with an age, a condition, a quirk and a history.
+- **Design your own ship.** Pick a frame (light, medium, heavy or bulk) and six parts: drive, hold, armour, sensors, hardpoints and quarters. Every part changes speed, fuel, cargo, crew berths, hull damage or contract odds, and the Ship tab lists where each bonus comes from. Start from one of seven named classes (Kestrel courier, Pathfinder, Warden frigate, Concord liner, Mule hauler, Bastion, Leviathan) or build from scratch. Builds take 2–5 weeks and a 10% deposit.
+- **Trade-ins and financing.** Your ship is worth 60% of a book value that falls with age, jumps and condition; upgrades come back at half price. Canaan Mutual finances the rest with 10% down and won't lend with more than one missed payment on record. Your payment history carries over to the new loan.
+- **Ship side profiles:** every hull is drawn from its design (length, nozzles, pods, plating, dishes, turrets, wear). Unarmed ships have no weapons bay and can't take escort jobs or fight pirates.
+- **Sell upgrades** for half their price, and **rename** your ship.
+- **Balance:** reputation gains slow down above 60 and fade without work above 50; overdrafts cost daily interest; Survey pays more and Escort less (Survey went from under 1% of jobs to 13%); the navigator now helps avoid arrival incidents; a fit medic helps in a medical emergency.
+- **Interface:** only the visible tab is redrawn; the crew card shows XP progress and the level cap; refuel shows what you can afford; confirmations before a long-odds job and before advancing 10 days into a payment you can't make; a warning when launching with little spare fuel; arrow-key tab navigation and proper tab roles; reduced-motion support; save files named after the company.
+- 22 more audit items fixed and 4 more partly fixed (94 of 160 fixed, 5 partly). 74 engine tests.
 
 ### v2.1.0: audit and hardening
 A full audit of v2.0 found 160 issues; v2.1 fixes 72 of them, including all 15 critical ones. Details: [docs/AUDIT.md](docs/AUDIT.md).

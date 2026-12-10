@@ -43,6 +43,7 @@
         <button data-tab="bridge" class="tab-btn active" role="tab">Bridge</button>
         <button data-tab="contracts" class="tab-btn" role="tab">Contracts <span id="contracts-badge" class="badge">0</span></button>
         <button data-tab="ship" class="tab-btn" role="tab">Ship</button>
+        <button data-tab="shipyard" class="tab-btn" role="tab">Shipyard <span id="yard-badge" class="badge" hidden>!</span></button>
         <button data-tab="crew" class="tab-btn" role="tab">Crew <span id="crew-badge" class="badge">0</span></button>
         <button data-tab="finances" class="tab-btn" role="tab">Finances</button>
         <button data-tab="log" class="tab-btn" role="tab">Log</button>
@@ -53,6 +54,7 @@
       <section class="tab-panel active" data-panel="bridge" id="panel-bridge"></section>
       <section class="tab-panel" data-panel="contracts" id="panel-contracts"></section>
       <section class="tab-panel" data-panel="ship" id="panel-ship"></section>
+      <section class="tab-panel" data-panel="shipyard" id="panel-shipyard"></section>
       <section class="tab-panel" data-panel="crew" id="panel-crew"></section>
       <section class="tab-panel" data-panel="finances" id="panel-finances"></section>
       <section class="tab-panel" data-panel="log" id="panel-log"></section>
@@ -69,7 +71,7 @@
           <div class="help-card help-card--bad">
             <h3>Lose</h3>
             <p><strong>Repossession:</strong> a loan payment is due every 7 days. Miss three (four on Easy) and the bank takes the ship. Six on-time payments in a row clear one strike.<br/>
-            <strong>Bankruptcy:</strong> stay below your overdraft limit for 7 days and the bank closes the company.</p>
+            <strong>Bankruptcy:</strong> stay below your overdraft limit for 7 days and the bank closes the company. Any overdraft costs a little interest every day.</p>
           </div>
         </div>
 
@@ -88,8 +90,8 @@
           <tbody>
             <tr><td>Freight</td><td>Captain's command</td><td>-</td><td>Cargo pods raise the pay.</td></tr>
             <tr><td>Passenger</td><td>Captain's command</td><td>Life support 60+</td><td>Extra reputation.</td></tr>
-            <tr><td>Survey</td><td>Best navigator</td><td>Sensors 55+</td><td>+50% crew XP.</td></tr>
-            <tr><td>Escort</td><td>Captain's command</td><td>Weapons bay 50+</td><td>Best pay, most damage.</td></tr>
+            <tr><td>Survey</td><td>Best navigator</td><td>Sensors 55+</td><td>Pays a little more; +40% crew XP.</td></tr>
+            <tr><td>Escort</td><td>Captain's command</td><td>Weapons bay 50+</td><td>Best pay, most damage. Unarmed ships can't take these.</td></tr>
             <tr><td>Salvage Lead</td><td>Best engineer</td><td>-</td><td>A good haul pays up to 60% extra.</td></tr>
             <tr><td>Emergency Delivery</td><td>Best navigator</td><td>-</td><td>Short; HIGH mode helps.</td></tr>
           </tbody>
@@ -104,8 +106,17 @@
           <li><strong>Experience:</strong> crew level up to a maximum of level 10. Each level adds a little skill (less once a skill is already high) and a raise of 4% of their hiring wage. Skill counts up to 100 on the job.</li>
           <li><strong>Hiring and shore leave</strong> happen in port: recruits belong to the station you're docked at, and shore leave is once a day.</li>
           <li><strong>Traits and backgrounds matter:</strong> a <em>Natural Leader</em> captain improves every contract; a <em>Fixer</em> aboard makes repairs cheaper. The Ship tab lists every bonus you have and where it comes from.</li>
-          <li><strong>Reputation</strong> rises with good work and falls with failures and missed payments. Higher reputation means more and better-paid contracts.</li>
+          <li><strong>Reputation</strong> rises with good work and falls with failures and missed payments. Higher reputation means more and better-paid contracts. Above 60 it grows more slowly, and above 50 it fades a little if you stop delivering.</li>
           <li><strong>Operation mode:</strong> HIGH is faster and pays 10% more but tires the crew, burns fuel and invites trouble. LOW is the reverse. The mode is set when you launch and locked until you dock.</li>
+        </ul>
+
+        <h3>Buying and designing ships</h3>
+        <ul>
+          <li><strong>The Shipyard tab</strong> works at New Canaan and Arclight Yard. Each yard has a few <em>used ships</em> for sale (new stock every 30 days), and you can <em>design your own</em>: pick a frame (light, medium, heavy or bulk), then a drive, hold, armour, sensors, hardpoints and quarters. Every part changes the ship's stats, and its effects show up on the Ship tab.</li>
+          <li><strong>Your current ship goes in trade.</strong> It's worth about 60% of its book value, which falls about 4% a year and with every jump and point of damage. Installed upgrades come back at half price. If you still owe more than the trade-in is worth, you pay the difference in cash.</li>
+          <li><strong>Finance or pay cash.</strong> Canaan Mutual wants 10% of the price down (cash or trade-in equity) and won't lend to anyone with more than one missed payment on record. Your payment record carries over to the new loan.</li>
+          <li><strong>Custom builds</strong> take two to five weeks and a 10% deposit. Keep flying your old ship while it's built, then dock at the same yard to take delivery. Cancelling refunds half the deposit.</li>
+          <li>You can also rename your ship, or remove an upgrade and sell it for half what it cost.</li>
         </ul>
 
         <h3>Tips</h3>
@@ -113,6 +124,7 @@
           <li>Your first two weeks are the most dangerous. Take safe, short jobs near New Canaan and keep a cushion for the loan payment.</li>
           <li>Watch the <em>Expected net</em> number on each contract, not just the pay.</li>
           <li>Shipyards (New Canaan and Arclight) sell upgrades. Cargo pods and armor plating pay for themselves.</li>
+          <li>Once the first ship is paid off, a bigger hull means bigger contracts. A heavy or bulk frame needs a bigger crew, so hire before you take delivery.</li>
           <li>The game autosaves after every action. <em>Download</em> makes a backup file you can import on any device. Play one company in one tab at a time.</li>
           <li>Keyboard: <kbd>N</kbd> advances one day; <kbd>Esc</kbd> closes a result or report; <kbd>Tab</kbd> moves between choices in a dialog.</li>
         </ul>

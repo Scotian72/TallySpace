@@ -92,6 +92,9 @@ export default class CrewMember {
       this.morale = Math.max(0, this.morale - fatigueMoralePenalty);
     }
 
+    // Resolve follows loyalty and discipline as they change.
+    this.resolve = Math.max(1, Math.min(100, Math.round((this.loyalty + this.discipline) / 2)));
+
     // Loyalty follows morale slowly: happy crews bond, unhappy ones drift away.
     // Day-to-day contentment only builds loyalty to 90; the last stretch has
     // to be earned through what you do for people (events, loyalty choices).
