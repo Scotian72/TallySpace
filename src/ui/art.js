@@ -307,7 +307,8 @@ export function shipProfile(design, { condition = null, label = '', seed = 'ship
   const W = 320;
   const H = 120;
   const cy = 62;
-  const x0 = (W - look.len) / 2 + 10;
+  // Centre the hull plus its nozzles and exhaust (about 34px) so the bulk frame fits.
+  const x0 = (W - look.len - 34) / 2 + 4;
   const x1 = x0 + look.len;
   const top = cy - look.h / 2;
   const bot = cy + look.h / 2;

@@ -480,10 +480,13 @@ export default class UIController {
       const progress = Math.min(100, ((s.day - o.orderedDay) / Math.max(1, o.readyDay - o.orderedDay)) * 100);
       orderHtml = `<div class="panel yard-order">
         <div class="panel-head"><h2>On order: ${esc(o.name)}</h2><span class="subtext">${esc(FRAMES[o.design.frame].name)} · building at ${esc(systemById[o.yard].short)} · ${s.day >= o.readyDay ? '<strong class="good">ready</strong>' : `ready day ${o.readyDay}`}</span></div>
-        ${shipProfile(o.design, { label: o.name, seed: o.name })}
-        ${bar(progress, { cls: 'bar--progress' })}
-        ${this.dealHtml(dq, { action: 'take-delivery', arg: 'order', cashLabel: 'Take delivery, pay cash' })}
-        <div class="controls"><button type="button" class="btn-ghost btn-ghost--danger" data-action="cancel-order">Cancel order (refund ${money(o.deposit * SHIPYARD_RULES.cancelRefund)})</button></div>
+        <div class="yard-current">
+          <div>${shipProfile(o.design, { label: o.name, seed: o.name })}${bar(progress, { cls: 'bar--progress' })}</div>
+          <div>
+            ${this.dealHtml(dq, { action: 'take-delivery', arg: 'order', cashLabel: 'Take delivery, pay cash' })}
+            <div class="controls"><button type="button" class="btn-ghost btn-ghost--danger" data-action="cancel-order">Cancel order (refund ${money(o.deposit * SHIPYARD_RULES.cancelRefund)})</button></div>
+          </div>
+        </div>
       </div>`;
     }
 
