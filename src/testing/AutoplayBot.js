@@ -1,15 +1,27 @@
 import GameSession from '../engine/GameSession.js';
+import { estimateOptionValue } from '../engine/EventDirector.js';
 import { systemById } from '../data/systems.js';
+import { MODULES } from '../data/rules.js';
 import { runInvariantChecks } from './InvariantChecker.js';
 import { createBotReport, finalizeBotReport } from './BotReport.js';
 
+// Module wish list, in the order a careful captain would buy them.
+const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-refit', 'sensor-suite', 'med-bay', 'turret-hardpoint', 'extended-tanks'];
+
 // The bot plays a SANDBOX copy of a game: it is built from a save snapshot,
 // reseeded so runs are reproducible, and never touches the player's session.
+//
+// style 'careful'  — a sensible player: keeps the ship repaired, rests the
+//                     crew, makes extra loan payments, buys upgrades.
+// style 'reckless' — takes the best-paying job every time in HIGH mode and
+//                     only fixes things when the ship can't launch. Used to
+//                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [] }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful' }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
+    this.style = style;
     this.uniqueUiIds = uniqueUiIds;
     this.lastAction = 'IDLE';
     this.failureReason = '';
@@ -24,17 +36,29 @@ export default class AutoplayBot {
   run(daysRequested = 30) {
     const s = this.session;
     this.report = createBotReport(this.seed, daysRequested, s);
-    for (let i = 0; i < daysRequested; i += 1) {
-      this.takeAction();
+    this.report.style = this.style;
+    let guard = 0;
+    while (this.report.daysCompleted < daysRequested && guard < daysRequested * 6) {
+      guard += 1;
+      if (s.status === 'lost') break;
+      if (s.status === 'won') {
+        const career = s.getCareer();
+        this.report.payoffScore = career.score;
+        this.report.payoffGrade = career.grade;
+        s.continueFreePlay();
+      }
+      if (s.pendingReport) s.dismissReport();
+      if (s.pendingEvent) { this.resolveEvent(); continue; }
+      this.takeActions();
       const prevDay = s.day;
       s.advanceDay();
+      if (s.day === prevDay) continue; // an event fired before the day could tick
       this.report.daysCompleted += 1;
       this.report.lowestCash = Math.min(this.report.lowestCash, s.company.cash);
-      // Count consecutive days on the current contract; reset once it resolves.
       this.activeMissionDays = s.ship.activeContract ? this.activeMissionDays + 1 : 0;
       const failures = runInvariantChecks({
         day: s.day, prevDay, company: s.company, ship: s.ship, systemsById: systemById, contracts: s.contractBoard.contracts,
-        uniqueUiIds: this.uniqueUiIds, activeMissionDays: this.activeMissionDays, exportState: s.exportReport()
+        uniqueUiIds: this.uniqueUiIds, activeMissionDays: this.activeMissionDays, exportState: s.exportReport(), session: s
       });
       if (failures.length) {
         this.report.invariantFailures.push({ day: s.day, reasons: failures, snapshot: s.exportReport() });
@@ -42,7 +66,8 @@ export default class AutoplayBot {
         break;
       }
     }
-    this.report.stopReason = this.failureReason || 'COMPLETED';
+    if (s.status === 'won') s.continueFreePlay();
+    this.report.stopReason = this.failureReason || (s.status === 'lost' ? `LOST_${s.endReason}`.toUpperCase() : 'COMPLETED');
     return finalizeBotReport(this.report, s);
   }
 
@@ -52,64 +77,102 @@ export default class AutoplayBot {
     return result;
   }
 
-  takeAction() {
+  resolveEvent() {
+    const s = this.session;
+    const options = s.pendingEvent.options.map((_, i) => i);
+    const pick = this.style === 'reckless'
+      ? options.find((i) => !s.pendingEvent.options[i].disabledReason)
+      : options.sort((a, b) => estimateOptionValue(s, b) - estimateOptionValue(s, a))[0];
+    this.report.eventsResolved += 1;
+    this.act('EVENT', s.chooseEventOption(pick));
+  }
+
+  // Several housekeeping actions can happen on the same day; launching ends the turn.
+  takeActions() {
     const s = this.session;
     const { ship, company } = s;
-    if (ship.travelPlan || ship.activeContract) { this.lastAction = 'ADVANCE_DAY'; return; }
-    if (!ship.captain && company.crew.length) {
-      const best = company.crew.reduce((a, c) => (c.attributes.command > a.attributes.command ? c : a));
-      this.act('ASSIGN_CAPTAIN', s.assignCaptain(company.crew.indexOf(best)));
-      return;
-    }
-    // Top up whenever the tank can't cover a typical contract (~35 fuel).
-    if (ship.fuel < Math.min(ship.fuelCapacity, 40) && company.cash > 500) {
+    const careful = this.style === 'careful';
+    if (ship.travelPlan) { this.lastAction = 'ADVANCE_DAY'; return; }
+    if (s.portHoldUntil > s.day) { this.lastAction = 'WAIT'; return; }
+
+    s.setShipMode(careful ? 'NORMAL' : 'HIGH');
+    if (careful) this.manageLoan();
+
+    if (ship.fuel < s.getFuelCapacity() * 0.75 && company.cash > 500) {
       if (this.act('REFUEL', s.refuel()).ok) this.report.refuelsPerformed += 1;
-      return;
     }
-    // Keep the hull healthy, but never spend more than a third of cash on it.
-    if (ship.integrity < 60 && company.cash > 3000) {
-      if (this.act('REPAIR', s.repairShip('CRITICAL', company.cash / 3)).ok) this.report.repairsPerformed += 1;
-      return;
+    const repairBelow = careful ? 70 : 22;
+    const worstSystem = Math.min(...['hull', 'engines', 'lifeSupport', 'reactor'].map((k) => ship.compartments[k] ?? 100));
+    if ((ship.integrity < repairBelow || (careful && worstSystem < 55)) && company.cash > 2000) {
+      const budget = careful ? Math.max(3000, company.cash - this.reserve()) : company.cash / 2;
+      if (this.act('REPAIR', s.repairShip(careful ? 'CRITICAL' : 'HULL', budget)).ok) this.report.repairsPerformed += 1;
     }
-    const avgFatigue = company.crew.length ? company.crew.reduce((sum, c) => sum + c.fatigue, 0) / company.crew.length : 0;
-    if (avgFatigue >= 65 && company.cash > 0) {
+    if (s.averageFatigue() >= (careful ? 55 : 85) && company.cash > s.getRestCost()) {
       if (this.act('REST', s.restCrew()).ok) this.report.restsPerformed += 1;
-      return;
     }
-    if (company.crew.length < (ship.minCrew ?? 1) && company.availableCrew.length && company.cash > 1000) {
-      this.act('HIRE', s.hireCrew(0));
-      return;
+    if (s.activeCrew().length < (ship.optimalCrew ?? ship.minCrew ?? 1) * (careful ? 0.7 : 0.5) && company.crew.length < ship.maxCrew
+      && company.availableCrew.length && company.cash > 3000) {
+      const best = company.availableCrew.map((c, i) => ({ i, v: c.attributes.command + c.attributes.navigation + c.attributes.engineering - c.wage / 4 }))
+        .sort((a, b) => b.v - a.v)[0];
+      if (this.act('HIRE', s.hireCrew(best.i)).ok) this.report.hires += 1;
     }
+    if (careful) this.buyModules();
+
     const pick = this.pickBestMission();
     if (pick) {
       if (this.act(`ACCEPT_${pick.id}`, s.acceptContract(pick.id)).ok) this.report.missionsAccepted += 1;
       return;
     }
-    // No workable contract here: fly to the safest neighbour to find new work.
-    // If the ship can't launch either (no fuel, hull too weak), wait.
-    const next = (s.currentSystem?.connectedSystems ?? []).map((id) => systemById[id]).sort((a, b) => b.security - a.security)[0];
-    if (next && !s.getLaunchBlocker(s.getJumpFuelCost())) { this.act(`TRAVEL_${next.id}`, s.travel(next.id)); return; }
+    // Nothing worth taking here: head somewhere with work (a yard if we're
+    // saving for an upgrade), unless sitting tight is cheaper.
+    const options = (s.currentSystem?.connectedSystems ?? []).map((id) => systemById[id]);
+    const next = options.sort((a, b) => b.security - a.security + (b.yard ? 10 : 0) - (a.yard ? 10 : 0))[0];
+    if (next && !ship.activeContract) {
+      const days = s.getVoyageDays(s.laneDays(s.currentSystem, next));
+      if (!s.getLaunchBlocker(s.getVoyageFuel(days)) && s.contractBoard.contracts.length === 0 || this.idleDays > 2) {
+        this.idleDays = 0;
+        this.act(`TRAVEL_${next.id}`, s.travel(next.id));
+        return;
+      }
+    }
+    this.idleDays = (this.idleDays ?? 0) + 1;
     this.lastAction = 'WAIT';
+  }
+
+  // Cash the careful bot keeps on hand: two loan payments plus two weeks of wages.
+  reserve() {
+    const s = this.session;
+    return s.loan.weeklyPayment * 2 + s.dailyWages * 14 + 4000;
+  }
+
+  manageLoan() {
+    const s = this.session;
+    if (s.loan.balance <= 0) return;
+    const spare = s.company.cash - this.reserve() - 25000;
+    if (spare > 5000) this.act('PAY_LOAN', s.payLoanExtra(spare));
+  }
+
+  buyModules() {
+    const s = this.session;
+    if (!s.currentSystem.yard) return;
+    for (const id of MODULE_PRIORITY) {
+      if (s.hasModule(id) || s.getModuleBlocker(id)) continue;
+      if (s.company.cash - MODULES[id].price < this.reserve() + 10000) return;
+      if (this.act(`BUY_${id}`, s.buyModule(id)).ok) this.report.modulesBought += 1;
+    }
   }
 
   pickBestMission() {
     const s = this.session;
-    // Expected profit, the way a careful player reasons about the board:
-    // chance of success/partial vs. wages for the trip, fuel, and the repair
-    // bill from a likely failure (worse when the hull is already weak).
-    const command = s.ship.captain?.attributes.command ?? 50;
-    const fuelPrice = s.currentSystem.fuelPrice;
     const repairRate = s.getRepairQuote('HULL').costPerPoint;
     const scored = s.contractBoard.contracts
-      .filter((c) => !s.getContractBlocker(c))
-      .map((c) => {
-        const pSuccess = Math.min(1, Math.max(20, 90 - c.risk + Math.round(command / 5)) / 100);
-        const pPartial = Math.min(0.2, 1 - pSuccess);
-        const pFail = 1 - pSuccess - pPartial;
-        const expectedIncome = c.payout * (pSuccess + 0.55 * pPartial);
-        const cost = s.dailyWages * c.durationDays + s.getJumpFuelCost() * fuelPrice + pFail * 9 * repairRate;
-        const hullPenalty = s.ship.integrity < 50 ? c.risk * 40 : 0;
-        return { contract: c, score: expectedIncome - cost - hullPenalty };
+      .map((c) => ({ c, q: s.getContractQuote(c) }))
+      .filter(({ q }) => !q.blocker)
+      .map(({ c, q }) => {
+        if (this.style === 'reckless') return { contract: c, score: q.payout };
+        const pFail = Math.max(0, 1 - q.chance / 100 - 0.2);
+        const score = q.expected - q.wages - q.fuelCost - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
+        return { contract: c, score: score / q.days };
       })
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score);

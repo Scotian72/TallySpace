@@ -1,6 +1,6 @@
-// GameSession owns the whole simulation: state, rules, player actions, and
-// save/load. It never touches the DOM, so the same code runs in the browser,
-// in the autoplay bot's sandbox, and in Node (tools/run-bot.mjs).
+// GameSession owns the whole simulation: state, rules, player actions, the
+// daily tick, win/lose conditions, and save/load. It never touches the DOM,
+// so the same code runs in the browser, the bot's sandbox, and Node tests.
 import RNG, { makeSeed } from './RNG.js';
 import Company from './Company.js';
 import Ship from './Ship.js';
@@ -8,13 +8,23 @@ import CrewMember from './CrewMember.js';
 import ContractBoard from './ContractBoard.js';
 import CrewGenerator from './CrewGenerator.js';
 import { createGameFromSetup } from './GameFactory.js';
+import { createLoan, weeksRemaining } from './Loan.js';
+import { computeShipModifiers, modValue, personalEffects } from './Modifiers.js';
+import { maybeTriggerEvent, resolveEvent } from './EventDirector.js';
+import { computeCareer } from './Career.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
 import { systems, systemById } from '../data/systems.js';
 import { species } from '../data/species.js';
 import { crewArchetypes } from '../data/crewArchetypes.js';
 import { traits } from '../data/traits.js';
+import { starterShips } from '../data/starterShips.js';
+import {
+  DIFFICULTIES, CONTRACT_TYPES, MODULES, BANKRUPTCY_GRACE_DAYS, STARTING_REPUTATION, reputationTier
+} from '../data/rules.js';
 
 const LEDGER_DAYS_KEPT = 30;
+const ADVANCE_SHARE = 0.2; // deposit paid when a contract is accepted
+const QUARTER_DAYS = 90;
 const CRITICAL_SYSTEMS = ['hull', 'engines', 'lifeSupport', 'reactor'];
 const REPAIR_SCOPES = {
   HULL: (key) => key === 'hull',
@@ -22,13 +32,19 @@ const REPAIR_SCOPES = {
   ALL: () => true
 };
 export const REPAIR_LABELS = { HULL: 'Hull patch', CRITICAL: 'Critical repairs', ALL: 'Full overhaul' };
+const LEDGER_KEYS = ['income', 'wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense'];
 
-function deepCopy(value) {
-  return JSON.parse(JSON.stringify(value));
-}
+const deepCopy = (value) => JSON.parse(JSON.stringify(value));
+const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
+const emptyLedgerRow = () => Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0]));
 
-function emptyLedgerRow() {
-  return { income: 0, wages: 0, fuel: 0, repair: 0, otherExpense: 0 };
+function emptyStats() {
+  return {
+    missionsSucceeded: 0, missionsPartial: 0, missionsFailed: 0, eventsResolved: 0, injuries: 0, crewQuit: 0,
+    hires: 0, jumps: 0, modulesBought: 0, peakCash: 0, daysInDebt: 0,
+    lifetime: Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])),
+    quarterStart: null
+  };
 }
 
 export default class GameSession {
@@ -36,54 +52,84 @@ export default class GameSession {
     this.rng = rng;
     this.crewGenerator = new CrewGenerator({ rng, archetypes: crewArchetypes, traits });
     this.day = 1;
+    this.difficulty = 'normal';
+    this.status = 'playing'; // playing | won | freeplay | lost
+    this.endReason = null;
     this.company = null;
     this.ship = null;
     this.contractBoard = null;
     this.setupChoices = null;
     this.selectedContractId = null;
+    this.loan = null;
+    this.reputation = STARTING_REPUTATION;
     this.ledger = {};
+    this.stats = emptyStats();
+    this.pendingEvent = null;
+    this.pendingReport = null;
+    this.lastEventResult = null;
+    this.eventHistory = [];
+    this.overdraftDays = 0;
+    this.portHoldUntil = 0;
     this.lastMessage = '';
+    this._mods = null;
   }
 
-  // ---------------------------------------------------------------- creation
+  // ------------------------------------------------------------- creation
 
   static newGame({ rng = new RNG(makeSeed()), setup, companionCandidates }) {
-    const session = new GameSession({ rng });
-    const result = createGameFromSetup({ rng, systemsById: systemById, day: 1, ...setup, companionCandidates });
-    session.company = result.company;
-    session.ship = result.starterShip;
-    session.contractBoard = result.contractBoard;
-    session.setupChoices = result.setupChoices;
-    session.ensureLedger(session.day);
-    (result.startupLogMessages ?? []).forEach((message) => session.company.logEvent(message, session.day));
-    session.generateRecruitmentPool(session.day);
-    return session;
+    const s = new GameSession({ rng });
+    const r = createGameFromSetup({ rng, crewGenerator: s.crewGenerator, systemsById: systemById, day: 1, ...setup, companionCandidates });
+    s.company = r.company;
+    s.ship = r.starterShip;
+    s.contractBoard = r.contractBoard;
+    s.setupChoices = r.setupChoices;
+    s.difficulty = r.setupChoices.difficulty ?? 'normal';
+    s.loan = r.loan;
+    s.reputation = r.reputation;
+    s.ensureLedger(s.day);
+    r.startupLogMessages.forEach((m) => s.company.logEvent(m, s.day));
+    s.generateRecruitmentPool(s.day);
+    s.stats.peakCash = s.company.cash;
+    s.stats.quarterStart = s.quarterSnapshot();
+    return s;
   }
 
-  static fromSave(data) {
-    if (!data || typeof data !== 'object') throw new Error('Save data is empty or not an object.');
-    if (data.saveVersion !== SAVE_VERSION) throw new Error(`Unsupported save version: ${data.saveVersion ?? 'unknown'} (expected ${SAVE_VERSION}).`);
-    ['day', 'rng', 'company', 'ships', 'contractBoard'].forEach((field) => {
+  static fromSave(raw) {
+    if (!raw || typeof raw !== 'object') throw new Error('Save data is empty or not an object.');
+    const data = migrateSave(raw);
+    ['day', 'rng', 'company', 'ships', 'contractBoard', 'loan'].forEach((field) => {
       if (!(field in data)) throw new Error(`Save is missing required field: ${field}`);
     });
 
     const rng = new RNG(data.rng.seed);
     rng.setState(data.rng);
-    const session = new GameSession({ rng });
-    session.day = data.day;
-    session.setupChoices = data.setupChoices ?? null;
-    session.selectedContractId = data.selectedContractId ?? null;
-    session.ledger = deepCopy(data.ledger ?? {});
+    const s = new GameSession({ rng });
+    Object.assign(s, {
+      day: data.day,
+      difficulty: data.difficulty,
+      status: data.status,
+      endReason: data.endReason ?? null,
+      setupChoices: data.setupChoices ?? null,
+      selectedContractId: data.selectedContractId ?? null,
+      ledger: deepCopy(data.ledger ?? {}),
+      loan: deepCopy(data.loan),
+      reputation: data.reputation,
+      stats: { ...emptyStats(), ...deepCopy(data.stats ?? {}) },
+      pendingEvent: deepCopy(data.pendingEvent ?? null),
+      pendingReport: deepCopy(data.pendingReport ?? null),
+      eventHistory: [...(data.eventHistory ?? [])],
+      overdraftDays: data.overdraftDays ?? 0,
+      portHoldUntil: data.portHoldUntil ?? 0
+    });
 
-    const toCrew = (raw) => Object.assign(new CrewMember({ name: raw.name, attributes: {} }), deepCopy(raw));
+    const toCrew = (r) => Object.assign(new CrewMember({ name: r.name, attributes: {} }), deepCopy(r));
     const company = new Company({ name: data.company.name, startingCash: data.company.cash });
     company.eventLog = [...(data.company.eventLog ?? [])];
     company.crewEfficiency = data.company.crewEfficiency ?? 1;
     company.crew = (data.company.crew ?? []).map(toCrew);
     company.availableCrew = (data.company.availableCrew ?? []).map(toCrew);
-
-    company.fleet = data.ships.map((raw) => {
-      const { captainIndex, ...fields } = deepCopy(raw);
+    company.fleet = data.ships.map((r) => {
+      const { captainIndex, ...fields } = deepCopy(r);
       const ship = Object.assign(new Ship({ name: fields.name }), fields);
       ship.captain = Number.isInteger(captainIndex) ? company.crew[captainIndex] ?? null : null;
       return ship;
@@ -94,11 +140,11 @@ export default class GameSession {
     board.lastRefreshDay = data.contractBoard.lastRefreshDay ?? 0;
     board.nextId = data.contractBoard.nextId ?? board.contracts.length + 1;
 
-    session.company = company;
-    session.ship = company.fleet[0];
-    session.contractBoard = board;
-    session.ship.crewCount = company.crew.length;
-    return session;
+    s.company = company;
+    s.ship = company.fleet[0];
+    s.contractBoard = board;
+    s.ship.crewCount = company.crew.length;
+    return s;
   }
 
   toSave() {
@@ -108,10 +154,21 @@ export default class GameSession {
       gameVersion: GAME_VERSION,
       savedAt: new Date().toISOString(),
       day: this.day,
+      difficulty: this.difficulty,
+      status: this.status,
+      endReason: this.endReason,
       rng: this.rng.getState(),
       setupChoices: this.setupChoices,
       selectedContractId: this.selectedContractId,
       ledger: deepCopy(this.ledger),
+      loan: deepCopy(this.loan),
+      reputation: this.reputation,
+      stats: deepCopy(this.stats),
+      pendingEvent: deepCopy(this.pendingEvent),
+      pendingReport: deepCopy(this.pendingReport),
+      eventHistory: [...this.eventHistory],
+      overdraftDays: this.overdraftDays,
+      portHoldUntil: this.portHoldUntil,
       company: {
         name: company.name,
         cash: company.cash,
@@ -132,26 +189,30 @@ export default class GameSession {
     };
   }
 
-  // Short summary used by the "Continue" screen.
-  static describeSave(data) {
-    const captain = data?.ships?.[0]?.captainIndex != null ? data.company?.crew?.[data.ships[0].captainIndex] : null;
+  static describeSave(raw) {
+    const ship = raw?.ships?.[0];
+    const captain = ship?.captainIndex != null ? raw.company?.crew?.[ship.captainIndex] : null;
     return {
-      day: data?.day ?? '?',
-      cash: data?.company?.cash ?? 0,
-      shipName: data?.ships?.[0]?.name ?? 'Unknown ship',
+      day: raw?.day ?? '?',
+      cash: raw?.company?.cash ?? 0,
+      companyName: raw?.company?.name ?? 'Your company',
+      shipName: ship?.name ?? 'Unknown ship',
       captainName: captain?.name ?? 'No captain',
-      savedAt: data?.savedAt ?? null
+      loanBalance: raw?.loan?.balance ?? null,
+      status: raw?.status ?? 'playing',
+      difficulty: raw?.difficulty ?? 'normal',
+      savedAt: raw?.savedAt ?? null
     };
   }
 
-  // ------------------------------------------------------------------ helpers
+  // ------------------------------------------------------------- helpers
 
   log(message) {
     this.company.logEvent(message, this.day);
     return message;
   }
 
-  // Player-facing result: logs the message and remembers it for the status bar.
+  // Player-facing result: logs it and remembers it for the status bar.
   say(message, ok = true) {
     this.log(message);
     this.lastMessage = message;
@@ -161,13 +222,16 @@ export default class GameSession {
   ensureLedger(day) {
     if (!this.ledger[day]) this.ledger[day] = emptyLedgerRow();
     const cutoff = day - LEDGER_DAYS_KEPT;
-    Object.keys(this.ledger).forEach((key) => { if (Number(key) < cutoff) delete this.ledger[key]; });
+    Object.keys(this.ledger).forEach((k) => { if (Number(k) < cutoff) delete this.ledger[k]; });
     return this.ledger[day];
   }
 
   trackFinance(entries) {
     const row = this.ensureLedger(this.day);
-    Object.entries(entries).forEach(([key, value]) => { row[key] += value; });
+    Object.entries(entries).forEach(([k, v]) => {
+      row[k] = (row[k] ?? 0) + v;
+      this.stats.lifetime[k] = (this.stats.lifetime[k] ?? 0) + v;
+    });
   }
 
   getRecentSum(key, window = 10) {
@@ -178,104 +242,187 @@ export default class GameSession {
 
   get currentSystem() { return systemById[this.ship.location]; }
   get dailyWages() { return this.company.crew.reduce((sum, c) => sum + c.wage, 0); }
+  get isOver() { return this.status === 'lost'; }
+  get founder() { return this.company.crew.find((c) => c.isFounder) ?? null; }
+
+  activeCrew() { return this.company.crew.filter((c) => c.isFit); }
+  averageFatigue() {
+    const crew = this.company.crew;
+    return crew.length ? crew.reduce((s, c) => s + c.fatigue, 0) / crew.length : 0;
+  }
+  averageMorale() {
+    const crew = this.company.crew;
+    return crew.length ? crew.reduce((s, c) => s + c.morale, 0) / crew.length : 0;
+  }
+  travelDestination() { return this.ship.travelPlan ? systemById[this.ship.travelPlan.to] : null; }
+  hasModule(id) { return (this.ship.modules ?? []).includes(id); }
+
+  getModifiers() { return computeShipModifiers(this); }
+  mod(key) { return modValue(this.getModifiers(), key); }
 
   getBestCrew(attribute) {
-    return this.company.crew.reduce((best, c) => (c.attributes[attribute] > (best?.attributes[attribute] ?? -1) ? c : best), null);
+    const pool = this.activeCrew().length ? this.activeCrew() : this.company.crew;
+    return pool.reduce((best, c) => ((c.attributes[attribute] ?? 0) > (best?.attributes[attribute] ?? -1) ? c : best), null);
   }
 
-  // Fuel needed for one jump: better navigators save fuel, damaged engines waste it.
+  getFuelCapacity() { return this.ship.fuelCapacity + this.mod('fuelCap'); }
+  getCargoCapacity() { return (this.ship.cargoCapacity ?? 100) + this.mod('cargo'); }
+  getSpeed() { return this.ship.getOperationModeModifiers().speedMultiplier * this.mod('speedMult'); }
+
+  // Departure burn: better navigators save fuel, damaged engines waste it.
   getJumpFuelCost() {
-    const { ship } = this;
-    const navigator = this.getBestCrew('navigation');
-    const navSkill = navigator?.attributes.navigation ?? 50;
-    const navOfficerBonus = Math.max(0, (navSkill - 55) / 30);
-    const damagePenalty = (100 - (ship.compartments.engines ?? 100)) / 20;
-    const quirkPenalty = ship.quirks.includes('Fuel Inefficient') ? 1.2 : 1;
-    return Math.max(5, Math.round((12 - (navSkill - 50) / 12 + damagePenalty) * quirkPenalty * (1 - navOfficerBonus)));
+    const navSkill = this.getBestCrew('navigation')?.attributes.navigation ?? 50;
+    const navBonus = Math.max(0, (navSkill - 55) / 30);
+    const damagePenalty = (100 - (this.ship.compartments.engines ?? 100)) / 20;
+    return Math.max(4, Math.round((12 - (navSkill - 50) / 12 + damagePenalty) * (1 - navBonus) * this.mod('fuelUseMult')));
   }
 
-  // Shared launch checks for both free travel and contract departures.
+  // Cruise burn per day in transit, set by hull, operation mode and modifiers.
+  getDailyFuelBurn() {
+    const base = this.ship.dailyFuelConsumption ?? 4;
+    return Math.max(1, Math.round(base * this.ship.getOperationModeModifiers().fuelMultiplier * this.mod('fuelUseMult')));
+  }
+
+  getVoyageDays(baseDays) { return Math.max(1, Math.ceil(baseDays / this.getSpeed())); }
+  getVoyageFuel(days) { return this.getJumpFuelCost() + days * this.getDailyFuelBurn(); }
+
   getLaunchBlocker(fuelNeeded) {
     const { ship } = this;
+    if (this.isOver) return 'The company is closed.';
+    if (this.pendingEvent) return 'Deal with the current situation first.';
     if (ship.travelPlan) return `${ship.name} is already in transit.`;
-    if (!ship.captain) return `${ship.name} cannot launch: no captain assigned.`;
-    if (this.company.crew.length < (ship.minCrew ?? 1)) return `${ship.name} cannot launch: need ${ship.minCrew} crew.`;
-    if (ship.integrity < 20) return `${ship.name} cannot launch: hull too damaged.`;
-    if (ship.fuel < fuelNeeded) return `${ship.name} cannot launch: needs ${fuelNeeded} fuel, has ${ship.fuel}.`;
+    if (this.portHoldUntil > this.day) return `Grounded by the dock strike until day ${this.portHoldUntil}.`;
+    if (!ship.captain) return 'No captain assigned.';
+    if (this.activeCrew().length < (ship.minCrew ?? 1)) return `Need ${ship.minCrew} fit crew (have ${this.activeCrew().length}).`;
+    if (ship.integrity < 20) return 'Hull below 20%: repair before launching.';
+    if (ship.fuel < fuelNeeded) return `Needs ${fuelNeeded} fuel, have ${ship.fuel}.`;
     return null;
   }
 
   launch({ to, baseDays, contractId = null }) {
     const fuelCost = this.getJumpFuelCost();
-    const speed = this.ship.getOperationModeModifiers().speedMultiplier;
-    const days = Math.max(1, Math.ceil(baseDays / speed));
+    const days = this.getVoyageDays(baseDays);
     this.ship.fuel = Math.max(0, this.ship.fuel - fuelCost);
     this.ship.travelPlan = { from: this.ship.location, to, daysRemaining: days, totalDays: days, contractId };
+    this.ship.jumps = (this.ship.jumps ?? 0) + 1;
+    this.stats.jumps += 1;
     return { days, fuelCost };
   }
 
-  // ------------------------------------------------------------ player actions
+  changeReputation(delta) {
+    const before = this.reputation;
+    // Reputation is easy to lose and harder to build once you're well known.
+    const scaled = delta > 0 && this.reputation >= 60 ? Math.max(1, Math.round(delta / 2)) : Math.round(delta);
+    this.reputation = clamp(this.reputation + scaled);
+    return this.reputation - before;
+  }
+
+  grantXp(crewMember, amount) {
+    const mult = this.mod('xpMult') * modValue(personalEffects(crewMember), 'xpMult');
+    crewMember.gainExperience(amount * mult, this.rng).forEach((e) => this.log(`${crewMember.name} reached level ${e.level}; ${e.stat} +${e.gain}.`));
+  }
+
+  injureCrew(crewMember, days) {
+    const personal = modValue(personalEffects(crewMember), 'injuryMult');
+    const scaled = Math.max(1, Math.round(days * Math.min(1.5, personal)));
+    crewMember.injuredDays = Math.max(crewMember.injuredDays, scaled);
+    this.stats.injuries += 1;
+    this.log(`${crewMember.name} injured — off duty for ${scaled} day(s).`);
+    return scaled;
+  }
+
+  // ------------------------------------------------------- player actions
+
+  guard() {
+    if (this.isOver) return { ok: false, message: 'The company is closed. Start a new game.' };
+    if (this.pendingEvent) return { ok: false, message: 'Something needs your decision first.' };
+    return null;
+  }
 
   hireCrew(index) {
+    const g = this.guard(); if (g) return g;
     const candidate = this.company.availableCrew[index];
     if (!candidate) return { ok: false, message: 'Candidate no longer available.' };
-    if (this.company.crew.length >= this.ship.maxCrew) return this.say('Cannot hire: crew capacity reached.', false);
+    if (this.company.crew.length >= this.ship.maxCrew) return this.say('Cannot hire: every bunk is taken.', false);
     if (this.company.cash < candidate.wage) return this.say(`Cannot hire ${candidate.name}: insufficient cash.`, false);
     const hired = this.company.hireCandidate(index);
     this.ship.crewCount = this.company.crew.length;
     this.trackFinance({ otherExpense: hired.wage });
+    this.stats.hires += 1;
     return this.say(`Hired ${hired.name} (${hired.archetype}, ${species[hired.species]?.name ?? 'Human'}) — signing bonus $${hired.wage}.`);
   }
 
+  // Letting someone go costs three days' wages as severance and shakes the crew.
+  dismissCrew(index) {
+    const g = this.guard(); if (g) return g;
+    const c = this.company.crew[index];
+    if (!c) return { ok: false, message: 'Crew member not found.' };
+    if (c.isFounder) return this.say("You can't fire yourself.", false);
+    const severance = c.wage * 3;
+    this.company.cash -= severance;
+    this.trackFinance({ otherExpense: severance });
+    this.company.crew.splice(index, 1);
+    if (this.ship.captain === c) this.ship.assignCaptain(this.founder);
+    if (this.founder && this.ship.captain === this.founder) this.founder.setCaptainStatus(true);
+    this.company.crew.forEach((m) => { m.morale = clamp(m.morale - 2); });
+    this.ship.crewCount = this.company.crew.length;
+    return this.say(`${c.name} let go with $${severance} severance. The crew is uneasy.`);
+  }
+
   assignCaptain(index) {
-    const crewMember = this.company.crew[index];
-    if (!crewMember) return { ok: false, message: 'Crew member not found.' };
-    this.company.crew.forEach((member) => member.setCaptainStatus(false));
-    crewMember.setCaptainStatus(true);
-    this.ship.assignCaptain(crewMember);
-    return this.say(`${crewMember.name} assigned as captain.`);
+    const g = this.guard(); if (g) return g;
+    const c = this.company.crew[index];
+    if (!c) return { ok: false, message: 'Crew member not found.' };
+    this.company.crew.forEach((m) => m.setCaptainStatus(false));
+    c.setCaptainStatus(true);
+    this.ship.assignCaptain(c);
+    return this.say(`${c.name} now has the captain's chair.`);
   }
 
   restCrew() {
-    if (!this.company.crew.length) return { ok: false, message: 'No crew to rest.' };
-    const restCost = Math.round(this.dailyWages * 0.65);
-    if (this.company.cash < restCost) return this.say(`Cannot rest crew: need $${restCost}, have $${this.company.cash}.`, false);
-    this.company.cash -= restCost;
-    this.trackFinance({ otherExpense: restCost });
-    let mammalianBoost = false;
-    this.company.crew.forEach((c) => { c.rest(this.rng); if (c.species === 'mammalian') mammalianBoost = true; });
-    if (mammalianBoost) this.log('Mammalian crew morale improved after rest.');
-    return this.say(`Crew rested. Cost $${restCost}.`);
+    const g = this.guard(); if (g) return g;
+    if (this.ship.travelPlan) return this.say('Shore leave needs a station: dock first.', false);
+    const cost = this.getRestCost();
+    if (this.company.cash < cost) return this.say(`Cannot afford shore leave: need $${cost}.`, false);
+    this.company.cash -= cost;
+    this.trackFinance({ otherExpense: cost });
+    const restMult = this.mod('restMult');
+    this.company.crew.forEach((c) => {
+      c.rest(this.rng);
+      if (restMult > 1) c.fatigue = Math.max(0, Math.round(c.fatigue / restMult));
+    });
+    return this.say(`Paid shore leave for the crew: $${cost}. Fatigue down, morale up.`);
   }
+
+  getRestCost() { return Math.round(this.dailyWages * 0.65) + 150; }
 
   refuel() {
+    const g = this.guard(); if (g) return g;
     const system = this.currentSystem;
-    const missing = this.ship.fuelCapacity - this.ship.fuel;
+    const missing = this.getFuelCapacity() - this.ship.fuel;
     if (this.ship.travelPlan) return this.say('Cannot refuel while in transit.', false);
-    if (missing <= 0) return this.say(`${this.ship.name} fuel tanks already full.`, false);
-    const fuelToBuy = Math.min(missing, Math.floor(Math.max(0, this.company.cash) / system.fuelPrice));
-    if (fuelToBuy <= 0) return this.say(`Cannot refuel: fuel is $${system.fuelPrice}/unit and cash is $${this.company.cash}.`, false);
-    const spend = fuelToBuy * system.fuelPrice;
+    if (missing <= 0) return this.say('Fuel tanks already full.', false);
+    const units = Math.min(missing, Math.floor(Math.max(0, this.company.cash) / system.fuelPrice));
+    if (units <= 0) return this.say(`Cannot refuel: fuel is $${system.fuelPrice}/unit and cash is $${this.company.cash}.`, false);
+    const spend = units * system.fuelPrice;
     this.company.cash -= spend;
-    this.ship.refuel(fuelToBuy);
+    this.ship.refuel(units, this.getFuelCapacity());
     this.trackFinance({ fuel: spend });
-    return this.say(`Refueled ${fuelToBuy} units at ${system.name} for $${spend}.`);
+    return this.say(`Refueled ${units} units at ${system.short ?? system.name} for $${spend.toLocaleString()}.`);
   }
 
-  // Repair scopes: HULL (hull only), CRITICAL (hull, engines, life support,
-  // reactor) or ALL. A good engineer makes each point cheaper, and spending
-  // is capped at available cash so repairs never push the company into debt.
   getRepairQuote(scope = 'CRITICAL') {
     const keys = Object.keys(this.ship.compartments).filter((k) => REPAIR_SCOPES[scope]?.(k) ?? true);
     const damage = keys.reduce((a, k) => a + (100 - this.ship.compartments[k]), 0);
     const engineer = this.getBestCrew('engineering');
     const efficiency = Math.max(0.7, Math.min(1.5, ((engineer?.attributes.engineering ?? 45) / 70) * (this.company.crewEfficiency ?? 1)));
-    const costPerPoint = Math.round((140 * this.currentSystem.repairCostModifier) / efficiency);
-    const affordablePoints = Math.floor(Math.max(0, this.company.cash) / costPerPoint);
-    return { scope, keys, damage, costPerPoint, points: Math.min(damage, affordablePoints), fullCost: damage * costPerPoint, engineer };
+    const costPerPoint = Math.max(20, Math.round((140 * this.currentSystem.repairCostModifier * this.mod('repairCostMult')) / efficiency));
+    const points = Math.min(damage, Math.floor(Math.max(0, this.company.cash) / costPerPoint));
+    return { scope, keys, damage, costPerPoint, points, fullCost: damage * costPerPoint, engineer };
   }
 
   repairShip(scope = 'CRITICAL', budget = Infinity) {
+    const g = this.guard(); if (g) return g;
     if (this.ship.travelPlan) return this.say('Cannot use yard repairs while in transit.', false);
     const quote = this.getRepairQuote(scope);
     const label = REPAIR_LABELS[scope] ?? scope;
@@ -285,356 +432,617 @@ export default class GameSession {
     const restored = this.ship.repairCompartments(points, quote.keys);
     const cost = restored * quote.costPerPoint;
     this.company.cash -= cost;
+    this.ship.repairsPerformed += 1;
     this.trackFinance({ repair: cost });
-    return this.say(`${label} at ${this.currentSystem.name}: restored ${restored} points for $${cost.toLocaleString()} ($${quote.costPerPoint}/pt).`);
+    return this.say(`${label} at ${this.currentSystem.short}: restored ${restored} points for $${cost.toLocaleString()} ($${quote.costPerPoint}/pt).`);
   }
 
   setShipMode(mode) {
+    if (this.ship.operationMode === mode) return { ok: true, message: `Already in ${mode} mode.` };
     if (!this.ship.setOperationMode(mode)) return { ok: false, message: `Unknown mode ${mode}.` };
-    return this.say(`${this.ship.name} operation mode set to ${mode}.`);
+    return this.say(`Operation mode set to ${mode}.`);
+  }
+
+  getModuleBlocker(id) {
+    const m = MODULES[id];
+    if (!m) return 'Unknown module.';
+    if (this.hasModule(id)) return 'Already installed.';
+    if (this.ship.travelPlan) return 'Dock at a yard first.';
+    if (!this.currentSystem.yard) return 'No shipyard at this station (try New Canaan or Arclight).';
+    if ((this.ship.modules ?? []).length >= (this.ship.utilitySlots ?? 3)) return 'No free utility slots.';
+    if (this.company.cash < m.price) return `Costs $${m.price.toLocaleString()}.`;
+    return null;
+  }
+
+  buyModule(id) {
+    const g = this.guard(); if (g) return g;
+    const blocker = this.getModuleBlocker(id);
+    if (blocker) return this.say(`Can't install: ${blocker}`, false);
+    const m = MODULES[id];
+    this.company.cash -= m.price;
+    this.trackFinance({ otherExpense: m.price });
+    this.ship.modules = [...(this.ship.modules ?? []), id];
+    this.stats.modulesBought += 1;
+    if (id === 'extended-tanks') this.ship.fuel = Math.min(this.ship.fuel, this.getFuelCapacity());
+    return this.say(`${m.name} installed at ${this.currentSystem.short} for $${m.price.toLocaleString()}.`);
+  }
+
+  payLoanExtra(amount) {
+    const g = this.guard(); if (g) return g;
+    if (this.loan.balance <= 0) return this.say('The loan is already paid off.', false);
+    const pay = Math.min(Math.round(amount), this.loan.balance, Math.max(0, this.company.cash));
+    if (pay <= 0) return this.say('No cash available for an extra payment.', false);
+    this.company.cash -= pay;
+    this.loan.balance -= pay;
+    this.loan.paidTotal += pay;
+    this.trackFinance({ loan: pay });
+    this.say(`Paid $${pay.toLocaleString()} extra toward the ship loan. Balance: $${Math.round(this.loan.balance).toLocaleString()}.`);
+    this.checkLoanPaidOff();
+    return { ok: true, message: this.lastMessage };
   }
 
   travel(destinationId) {
+    const g = this.guard(); if (g) return g;
     const from = this.currentSystem;
     const to = systemById[destinationId];
-    if (this.ship.activeContract) return this.say('Cannot travel freely: finish the active contract first.', false);
-    if (!to || !from.connectedSystems.includes(destinationId)) return this.say('Travel denied: destination is not connected.', false);
-    const blocker = this.getLaunchBlocker(this.getJumpFuelCost());
+    if (this.ship.activeContract) return this.say('Finish the active contract first.', false);
+    if (!to || !from.connectedSystems.includes(destinationId)) return this.say('No lane connects those systems.', false);
+    const baseDays = this.laneDays(from, to);
+    const blocker = this.getLaunchBlocker(this.getVoyageFuel(this.getVoyageDays(baseDays)));
     if (blocker) return this.say(blocker, false);
-    const { days, fuelCost } = this.launch({ to: destinationId, baseDays: this.rng.int(1, 3) });
-    return this.say(`${this.ship.name} departed ${from.name} for ${to.name}. ETA ${days} day(s), ${fuelCost} fuel burned.`);
+    const { days, fuelCost } = this.launch({ to: destinationId, baseDays });
+    return this.say(`Departed ${from.short} for ${to.short}. ETA ${days} day(s); ${fuelCost} fuel burned on departure.`);
+  }
+
+  // Travel time between neighbours scales with map distance (1–3 days).
+  laneDays(from, to) {
+    const dist = Math.hypot(from.x - to.x, from.y - to.y);
+    return Math.max(1, Math.min(3, Math.round(dist / 110)));
   }
 
   selectContract(contractId) {
-    this.selectedContractId = contractId;
     const contract = this.contractBoard.contracts.find((c) => c.id === contractId);
     if (!contract) return { ok: false, message: 'Contract no longer available.' };
-    this.lastMessage = `Mission selected: ${contract.type} to ${systemById[contract.destination].name}.`;
+    this.selectedContractId = contractId;
+    this.lastMessage = `Reviewing: ${contract.type} to ${systemById[contract.destination].short}.`;
     return { ok: true, message: this.lastMessage };
+  }
+
+  // ------------------------------------------------------------ contracts
+
+  getContractSkill(contract) {
+    const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
+    const actor = rules.skill === 'command' ? this.ship.captain : this.getBestCrew(rules.skill);
+    return { skill: rules.skill, actor, value: actor ? actor.attributes[rules.skill] * actor.getEffectivenessMultiplier() : 30 };
+  }
+
+  // Chance a contract succeeds: risk against the key skill, captain, reputation,
+  // ship condition and every bonus aboard.
+  getSuccessChance(contract) {
+    const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
+    const mods = this.getModifiers();
+    const { value } = this.getContractSkill(contract);
+    const captainCmd = (this.ship.captain?.attributes.command ?? 40) * (this.ship.captain?.getEffectivenessMultiplier() ?? 1);
+    let chance = 80 - contract.risk * 0.55 + (value - 55) * 0.45 + (captainCmd - 55) * 0.2 + (this.reputation - 20) * 0.06;
+    chance += modValue(mods, 'success') + modValue(mods, `success_${contract.type}`);
+    if (rules.highModeBonus && this.ship.operationMode === 'HIGH') chance += rules.highModeBonus;
+    Object.entries(contract.requires ?? {}).forEach(([key, min]) => {
+      const cond = this.ship.compartments[key] ?? 100;
+      if (cond < min + 15) chance -= Math.max(0, min + 15 - cond) * 0.5;
+    });
+    chance -= Math.max(0, 60 - this.averageMorale()) * 0.2;
+    return Math.round(clamp(chance, 12, 95));
+  }
+
+  // Extra hold space (cargo pods) pays off on cargo jobs.
+  getCargoFactor() { return 1 + this.mod('cargo') / 300; }
+
+  // What this ship would actually be paid: the posted rate scaled to the hull
+  // class, plus cargo space and every pay bonus aboard.
+  getContractPayout(contract) {
+    const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
+    let pay = contract.payout * (this.ship.contractScale ?? 1) * this.mod('payoutMult') * (contract.bonusMult ?? 1);
+    if (rules.usesCargo) pay *= this.getCargoFactor();
+    return Math.round(pay);
   }
 
   getContractBlocker(contract) {
     if (!contract) return 'Contract no longer available.';
-    if (this.ship.activeContract) return 'Ship already has an active contract.';
-    if (this.ship.location !== contract.origin) return `Ship is not at ${systemById[contract.origin].name}.`;
-    if (this.company.crew.length < contract.requiredCrewMinimum) return `Need ${contract.requiredCrewMinimum} crew.`;
-    const fuelNeeded = Math.max(contract.requiredFuelMinimum, this.getJumpFuelCost());
-    return this.getLaunchBlocker(fuelNeeded);
+    if (this.ship.activeContract) return 'Already on a contract.';
+    if (this.ship.location !== contract.origin) return `Ship is not at ${systemById[contract.origin].short}.`;
+    if (this.activeCrew().length < contract.requiredCrewMinimum) return `Needs ${contract.requiredCrewMinimum} fit crew.`;
+    const missing = Object.entries(contract.requires ?? {}).find(([key, min]) => (this.ship.compartments[key] ?? 100) < min);
+    if (missing) return `Needs ${missing[0].replace(/([A-Z])/g, ' $1').toLowerCase()} at ${missing[1]}+ (now ${this.ship.compartments[missing[0]]}).`;
+    return this.getLaunchBlocker(this.getVoyageFuel(this.getVoyageDays(contract.durationDays)));
   }
 
-  // Accepting a contract launches the ship immediately. The voyage lasts the
-  // contract's durationDays (shortened in HIGH mode, lengthened in LOW mode)
-  // and resolves on arrival.
+  getContractQuote(contract) {
+    const days = this.getVoyageDays(contract.durationDays);
+    const payout = this.getContractPayout(contract);
+    const chance = this.getSuccessChance(contract);
+    const fuel = this.getVoyageFuel(days);
+    const fuelCost = fuel * this.currentSystem.fuelPrice;
+    const wages = this.dailyWages * days;
+    const pPartial = Math.min(0.2, 1 - chance / 100);
+    const pFail = Math.max(0, 1 - chance / 100 - pPartial);
+    const advance = Math.round(payout * ADVANCE_SHARE);
+    const expected = Math.round(payout * (chance / 100 + 0.55 * pPartial) + advance * pFail);
+    const { skill, actor } = this.getContractSkill(contract);
+    return { days, payout, advance, chance, fuel, fuelCost, wages, expected, profitIfSuccess: payout - wages - fuelCost, skill, actor: actor?.name ?? 'nobody', blocker: this.getContractBlocker(contract) };
+  }
+
   acceptContract(contractId) {
+    const g = this.guard(); if (g) return g;
     const contract = this.contractBoard.contracts.find((c) => c.id === contractId);
     const blocker = this.getContractBlocker(contract);
     if (blocker) return this.say(`Contract blocked: ${blocker}`, false);
-    this.ship.activeContract = this.contractBoard.acceptContract(contractId);
+    const active = this.contractBoard.acceptContract(contractId);
+    // Clients pay a deposit up front; it's yours to keep even if the job fails.
+    active.advance = Math.round(this.getContractPayout(active) * ADVANCE_SHARE);
+    this.company.cash += active.advance;
+    this.trackFinance({ income: active.advance });
+    this.ship.activeContract = active;
     this.selectedContractId = null;
     const { days, fuelCost } = this.launch({ to: contract.destination, baseDays: contract.durationDays, contractId });
-    return this.say(`Contract accepted: ${contract.type} to ${systemById[contract.destination].name}. Departing now — ${days} day(s), ${fuelCost} fuel burned.`);
-  }
-
-  // --------------------------------------------------------- daily simulation
-
-  advanceDays(count = 1) {
-    for (let i = 0; i < count; i += 1) this.advanceDay();
-    return this.day;
-  }
-
-  advanceDay() {
-    this.day += 1;
-    this.runDailySimulation();
-    return this.day;
-  }
-
-  generateRecruitmentPool(day = this.day) {
-    const existingNames = new Set(this.company.crew.map((c) => c.name));
-    this.company.availableCrew = this.crewGenerator.generateUniqueBatch(5, existingNames).slice(0, 5);
-    this.company.logEvent(`Recruitment pool refreshed with ${this.company.availableCrew.length} candidates.`, day);
-  }
-
-  getCrewEfficiency() {
-    const { crew } = this.company;
-    if (!crew.length) return 0.3;
-    const optimal = Math.max(this.ship.minCrew ?? 1, 1);
-    const levelVsOptimal = Math.min(1.2, crew.length / optimal);
-    const moraleFactor = crew.reduce((a, c) => a + c.morale, 0) / (crew.length * 100);
-    const fatigueFactor = 1 - crew.reduce((a, c) => a + c.fatigue, 0) / (crew.length * 130);
-    const speciesFactor = crew.reduce((a, c) => a + (1 + ((c.speciesModifiers.performanceConsistency ?? 0) + (c.speciesModifiers.damageControl ?? 0)) / 4), 0) / crew.length;
-    return Math.max(0.3, Number((levelVsOptimal * moraleFactor * fatigueFactor * speciesFactor).toFixed(2)));
-  }
-
-  processSpeciesFriction() {
-    const { rng, company, ship } = this;
-    const present = new Set(company.crew.map((c) => c.species));
-    if (present.has('mammalian') && present.has('reptilian') && rng.int(1, 100) <= 10) {
-      company.crew.forEach((c) => { c.morale = Math.max(0, c.morale - 1); });
-      this.log('Minor crew friction: mammalian and reptilian teams clashed.');
-    }
-    if (present.has('reptilian') && present.has('avian') && rng.int(1, 100) <= 8) {
-      company.crew.forEach((c) => { c.morale = Math.max(0, c.morale - 1); });
-      this.log('Minor distrust reported between reptilian and avian crew.');
-    }
-    if (present.has('amphibian') && ship.integrity < 70 && rng.int(1, 100) <= 18) {
-      company.crew.filter((c) => c.species === 'amphibian').forEach((c) => { c.morale = Math.max(0, c.morale - 2); });
-      this.log('Amphibian crew morale dipped due to poor ship condition.');
-    }
-  }
-
-  runDailySimulation() {
-    const { rng, company, ship, day } = this;
-    this.ensureLedger(day);
-    if (day % 5 === 0) this.generateRecruitmentPool(day);
-    this.contractBoard.refreshContracts(day, ship.location);
-
-    const wagesToday = this.dailyWages;
-    company.cash -= wagesToday;
-    this.trackFinance({ wages: wagesToday });
-    this.log(`Paid crew wages: $${wagesToday}.`);
-
-    const shipCanOperate = ship.fuel > 0 && Boolean(ship.captain);
-    company.crew = company.crew.filter((c) => {
-      c.updateDaily(rng, {
-        fatigueRange: [2, 6],
-        fatigueMultiplier: ship.getOperationModeModifiers().fatigueMultiplier,
-        isOperating: shipCanOperate,
-        moralePenaltyMultiplier: ship.fuel > 0 ? 1 : 1.8,
-        shipIntegrity: ship.integrity,
-        role: c.rolePreference
-      });
-      if (c.species === 'reptilian' && c.fatigue >= 70 && rng.int(1, 100) <= 8) this.log('Reptilian crew maintained stable performance under stress.');
-      if (c.species === 'avian' && c.rolePreference === 'navigation' && rng.int(1, 100) <= 8) this.log('Avian navigator improved route efficiency.');
-      if (c.species === 'rock' && ship.integrity < 60 && rng.int(1, 100) <= 10) this.log('Rock-based crew contained structural damage effectively.');
-      if (c.shouldQuit(rng)) {
-        if (ship.captain === c) ship.assignCaptain(null);
-        this.log(`${c.name} quit due to low morale and pay pressure.`);
-        return false;
-      }
-      return true;
-    });
-    ship.crewCount = company.crew.length;
-
-    company.crewEfficiency = this.getCrewEfficiency();
-    if (company.crewEfficiency < 0.7) this.log('Crew efficiency reduced by fatigue/morale pressure.');
-    if (company.crew.some((c) => c.fatigue >= 90)) this.log('Crew fatigue critical warning.');
-    if (company.crew.some((c) => c.morale <= 12)) this.log('Desertion warning: morale collapse risk detected.');
-    if (rng.int(1, 100) <= 18) {
-      const part = rng.pick(['engines', 'lifeSupport', 'sensors']);
-      const wear = ship.applyCompartmentDamage(part, rng.int(1, 3));
-      this.log(`Daily wear: ${part} degraded by ${wear}.`);
-    }
-    this.processSpeciesFriction();
-    this.processTravelDay();
-  }
-
-  processTravelDay() {
-    const { rng, company, ship } = this;
-    if (!ship.travelPlan) return;
-    this.log(`${rng.pick(['Routine transit', 'Minor system fluctuation', 'Crew tension rising'])}.`);
-
-    if (rng.int(1, 100) <= 22) {
-      const eventRoll = rng.int(1, 3);
-      if (eventRoll === 1) {
-        const shift = rng.int(-4, 3);
-        company.crew.forEach((c) => { c.morale = Math.max(0, Math.min(100, c.morale + shift)); });
-        this.log(`Minor event: morale shift ${shift >= 0 ? '+' : ''}${shift}.`);
-      } else if (eventRoll === 2) {
-        const spike = rng.int(4, 10);
-        company.crew.forEach((c) => { c.fatigue = Math.min(100, c.fatigue + spike); });
-        this.log(`Minor event: fatigue spike +${spike}.`);
-      } else {
-        const wear = ship.applyDamage(rng.int(1, 4));
-        this.log(`Minor event: systems wear, hull integrity -${wear}.`);
-      }
-    }
-
-    ship.travelPlan.daysRemaining -= 1;
-    if (ship.travelPlan.daysRemaining > 0) return;
-
-    const destination = systemById[ship.travelPlan.to];
-    ship.location = ship.travelPlan.to;
-    const capCommand = ship.captain?.attributes.command ?? 50;
-    const hasTrait = (t) => company.crew.some((c) => c.traits.includes(t));
-    const risk = Math.max(3,
-      Math.max(5, 100 - destination.security)
-      + Math.max(0, (80 - ship.integrity) * 0.6)
-      + (hasTrait('Reckless') ? 8 : 0)
-      + (hasTrait('Cautious') ? -8 : 0)
-      + (ship.getOperationModeModifiers().riskMultiplier - 1) * 15
-      - (capCommand - 50) / 3);
-
-    if (rng.int(1, 100) <= risk) {
-      const damage = ship.applyDamage(rng.int(2, 10));
-      this.log(`Travel incident en route to ${destination.name}: hull integrity -${damage}.`);
-    }
-
-    this.log(`${ship.name} arrived at ${destination.name}.`);
-    if (ship.activeContract && ship.activeContract.destination === destination.id) {
-      const successChance = Math.max(20, 90 - ship.activeContract.risk + Math.round(capCommand / 5));
-      const roll = rng.int(1, 100);
-      this.resolveContract(roll <= successChance ? 'SUCCESS' : roll <= successChance + 20 ? 'PARTIAL' : 'FAILURE');
-    }
-    ship.travelPlan = null;
-    this.contractBoard.refreshContracts(this.day, ship.location);
+    return this.say(`Contract accepted: ${contract.type} to ${systemById[contract.destination].short}. $${active.advance.toLocaleString()} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.`);
   }
 
   resolveContract(result) {
     const { rng, company, ship } = this;
     const contract = ship.activeContract;
     if (!contract) return;
+    const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     if (result === 'SUCCESS') {
-      const hasTrait = (t) => company.crew.some((c) => c.traits.includes(t));
-      const payout = Math.round(contract.payout * ship.getOperationModeModifiers().payoutMultiplier * (hasTrait('Reckless') ? 1.05 : 1) * (hasTrait('Cautious') ? 0.97 : 1));
-      company.cash += payout;
-      this.trackFinance({ income: payout });
-      company.crew.forEach((c) => {
-        const levelUps = c.gainExperience(rng.int(25, 45), rng);
-        c.morale = Math.min(100, c.morale + rng.int(2, 6));
-        levelUps.forEach((e) => this.log(`${c.name} reached level ${e.level}; ${e.stat} +${e.gain}.`));
+      let payout = this.getContractPayout(contract) * ship.getOperationModeModifiers().payoutMultiplier;
+      let extra = '';
+      if (rules.salvageBonus) {
+        const bonus = rng.next() * rules.salvageBonus;
+        payout *= 1 + bonus;
+        if (bonus > 0.2) extra = ` A rich haul: +${Math.round(bonus * 100)}%.`;
+      }
+      payout = Math.round(payout);
+      const due = Math.max(0, payout - (contract.advance ?? 0));
+      company.cash += due;
+      this.trackFinance({ income: due });
+      this.activeCrew().forEach((c) => {
+        this.grantXp(c, rng.int(25, 45) * rules.xpMult);
+        c.morale = clamp(c.morale + rng.int(2, 6));
       });
-      this.say(`Contract complete: ${contract.type}. Earned $${payout}.`);
+      this.changeReputation(2 + (rules.repBonus ?? 0));
+      this.stats.missionsSucceeded += 1;
+      this.say(`Contract complete: ${contract.type}. Paid $${payout.toLocaleString()} in total ($${due.toLocaleString()} on delivery).${extra}`);
     } else if (result === 'PARTIAL') {
-      const payout = Math.round(contract.payout * 0.55);
-      company.cash += payout;
-      this.trackFinance({ income: payout });
-      company.crew.forEach((c) => { c.fatigue = Math.min(100, c.fatigue + rng.int(4, 10)); });
+      const payout = Math.round(this.getContractPayout(contract) * 0.55);
+      const due = Math.max(0, payout - (contract.advance ?? 0));
+      company.cash += due;
+      this.trackFinance({ income: due });
+      company.crew.forEach((c) => { c.fatigue = clamp(c.fatigue + rng.int(4, 10)); });
       if (rng.int(1, 100) <= 35) ship.applyCompartmentDamage('engines', rng.int(1, 4));
-      this.say(`Contract partial: ${contract.type}. Earned $${payout}. Crew fatigue increased.`);
+      this.changeReputation(1);
+      this.stats.missionsPartial += 1;
+      this.say(`Contract partial: ${contract.type}. Paid 55%: $${due.toLocaleString()} on top of the deposit. Crew fatigue up.`);
     } else {
-      // One damage roll applied once to the hull (it was previously applied 1.5×).
-      const damage = ship.applyDamage(rng.int(4, 14));
-      company.crew.forEach((c) => {
-        c.morale = Math.max(0, c.morale - Math.max(1, rng.int(3, 9) - Math.round(c.resolve / 30)));
-      });
-      this.say(`Contract failed: ${contract.type}. Hull integrity -${damage}. Crew morale shaken.`, false);
+      const damage = ship.applyDamage(rng.int(4, 14) * rules.damageMult * this.mod('damageMult'));
+      company.crew.forEach((c) => { c.morale = clamp(c.morale - Math.max(1, rng.int(3, 9) - Math.round(c.resolve / 30))); });
+      let injuryNote = '';
+      const victim = rng.pick(this.activeCrew());
+      if (victim && rng.next() < 0.3 * this.mod('injuryMult') * modValue(personalEffects(victim), 'injuryMult')) {
+        const days = this.injureCrew(victim, rng.int(2, 6));
+        injuryNote = ` ${victim.name} hurt (${days} days).`;
+      }
+      this.changeReputation(-4);
+      this.stats.missionsFailed += 1;
+      this.say(`Contract failed: ${contract.type}. Only the deposit is paid. Hull integrity -${damage}.${injuryNote}`, false);
     }
     ship.totalMissionsCompleted += 1;
     ship.historyLog.unshift(`Day ${this.day}: ${contract.type} resolved as ${result}.`);
     ship.activeContract = null;
   }
 
-  // ------------------------------------------------------------- read models
+  // ------------------------------------------------------------ events
+
+  chooseEventOption(index) {
+    if (!this.pendingEvent) return { ok: false, message: 'Nothing to decide.' };
+    const result = resolveEvent(this, index);
+    if (result.ok) this.lastMessage = result.message;
+    return result;
+  }
+
+  dismissReport() { this.pendingReport = null; return { ok: true, message: '' }; }
+
+  continueFreePlay() {
+    if (this.status !== 'won') return { ok: false, message: '' };
+    this.status = 'freeplay';
+    return this.say('You own the ship outright. Keep flying: every credit is yours now.');
+  }
+
+  // --------------------------------------------------------- daily tick
+
+  advanceDays(count = 1) {
+    for (let i = 0; i < count; i += 1) {
+      if (!this.canAdvance()) break;
+      this.advanceDay();
+    }
+    return this.day;
+  }
+
+  canAdvance() { return !this.isOver && !this.pendingEvent && this.status !== 'won'; }
+
+  advanceDay() {
+    if (!this.canAdvance()) return this.day;
+    this.day += 1;
+    this.runDailySimulation();
+    return this.day;
+  }
+
+  generateRecruitmentPool(day = this.day) {
+    const existing = new Set(this.company.crew.map((c) => c.name));
+    this.company.availableCrew = this.crewGenerator.generateUniqueBatch(5, existing).slice(0, 5);
+    this.company.logEvent(`New recruits are looking for work (${this.company.availableCrew.length}).`, day);
+  }
+
+  getCrewEfficiency() {
+    const crew = this.activeCrew();
+    if (!crew.length) return 0.3;
+    const levelVsOptimal = Math.min(1.2, crew.length / Math.max(this.ship.minCrew ?? 1, 1));
+    const moraleFactor = crew.reduce((a, c) => a + c.morale, 0) / (crew.length * 100);
+    const fatigueFactor = 1 - crew.reduce((a, c) => a + c.fatigue, 0) / (crew.length * 130);
+    const speciesFactor = crew.reduce((a, c) => a + (1 + ((c.speciesModifiers.performanceConsistency ?? 0) + (c.speciesModifiers.damageControl ?? 0)) / 4), 0) / crew.length;
+    return Math.max(0.3, Number((levelVsOptimal * moraleFactor * fatigueFactor * speciesFactor).toFixed(2)));
+  }
+
+  runDailySimulation() {
+    const { rng, company, ship, day } = this;
+    const docked = !ship.travelPlan;
+    const mods = this.getModifiers();
+    this.ensureLedger(day);
+    if (day % 5 === 0) this.generateRecruitmentPool(day);
+    if (docked) this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation });
+
+    // Payroll, and what happens when it bounces.
+    const wages = this.dailyWages;
+    company.cash -= wages;
+    this.trackFinance({ wages });
+    if (company.cash < 0 && wages > 0) {
+      company.crew.forEach((c) => { if (!c.isFounder) { c.morale = clamp(c.morale - 3); c.loyalty = clamp(c.loyalty - 1); } });
+      this.log(`Payroll bounced ($${wages}). The crew is not happy.`);
+    }
+    if (docked) {
+      const fee = this.currentSystem.dockFee ?? 0;
+      company.cash -= fee;
+      this.trackFinance({ fees: fee });
+    }
+
+    // Crew: fatigue, morale, healing, and quitting.
+    const modeFatigue = ship.getOperationModeModifiers().fatigueMultiplier;
+    const healPerDay = modValue(mods, 'healMult') >= 2 ? 2 : 1;
+    company.crew = company.crew.filter((c) => {
+      const personal = personalEffects(c);
+      c.updateDaily(rng, {
+        fatigueRange: [2, 6],
+        fatigueMultiplier: modeFatigue * modValue(mods, 'fatigueMult') * modValue(personal, 'fatigueMult'),
+        isOperating: !docked && c.isFit,
+        moralePenaltyMultiplier: ship.fuel > 0 ? 1 : 1.8,
+        shipIntegrity: ship.integrity,
+        fatigueMoraleMult: modValue(personal, 'fatigueMoraleMult')
+      });
+      if (c.injuredDays > 0) {
+        c.injuredDays = Math.max(0, c.injuredDays - healPerDay);
+        if (c.injuredDays === 0) this.log(`${c.name} is back on duty.`);
+      }
+      if (c.shouldQuit(rng)) {
+        if (ship.captain === c) ship.assignCaptain(null);
+        this.stats.crewQuit += 1;
+        this.log(`${c.name} quit. Low morale and too little pay.`);
+        return false;
+      }
+      return true;
+    });
+    if (!ship.captain && this.founder) {
+      ship.assignCaptain(this.founder);
+      this.founder.setCaptainStatus(true);
+      this.log(`${this.founder.name} takes the captain's chair again.`);
+    }
+    ship.crewCount = company.crew.length;
+    company.crewEfficiency = this.getCrewEfficiency();
+    if (company.crew.some((c) => c.fatigue >= 90)) this.log('Crew fatigue critical.');
+    if (company.crew.some((c) => !c.isFounder && c.morale <= 12)) this.log('Desertion warning: someone is close to quitting.');
+
+    // Wear and tear.
+    const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult');
+    if (rng.next() < wearChance) {
+      const part = rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']);
+      const wear = ship.applyCompartmentDamage(part, rng.int(1, 3));
+      if (wear) this.log(`Daily wear: ${part} -${wear}.`);
+    }
+    this.processSpeciesFriction();
+
+    if (!docked) this.processTravelDay(mods);
+    else maybeTriggerEvent(this, 'docked');
+
+    this.processLoan();
+    this.checkSolvency();
+    this.stats.peakCash = Math.max(this.stats.peakCash, company.cash);
+    if (company.cash < 0) this.stats.daysInDebt += 1;
+    if (day % QUARTER_DAYS === 0 && !this.isOver) this.closeQuarter();
+  }
+
+  processSpeciesFriction() {
+    const { rng, company, ship } = this;
+    const present = new Set(company.crew.map((c) => c.species));
+    if (present.has('mammalian') && present.has('reptilian') && rng.int(1, 100) <= 6) {
+      company.crew.forEach((c) => { c.morale = clamp(c.morale - 1); });
+      this.log('Friction between mammalian and reptilian crew.');
+    }
+    if (present.has('amphibian') && ship.integrity < 70 && rng.int(1, 100) <= 15) {
+      company.crew.filter((c) => c.species === 'amphibian').forEach((c) => { c.morale = clamp(c.morale - 2); });
+      this.log('Amphibian crew uneasy about the damp, damaged hull.');
+    }
+  }
+
+  processTravelDay(mods) {
+    const { rng, company, ship } = this;
+    const plan = ship.travelPlan;
+
+    // Cruise fuel; running dry means an expensive emergency tender.
+    const burn = this.getDailyFuelBurn();
+    if (ship.fuel >= burn) {
+      ship.fuel -= burn;
+    } else {
+      const price = Math.round(this.currentSystem.fuelPrice * 3);
+      const units = 15;
+      ship.fuel = Math.max(0, ship.fuel + units - burn);
+      company.cash -= units * price;
+      this.trackFinance({ fuel: units * price });
+      this.log(`Ran dry mid-lane. Emergency fuel tender: ${units} units at $${price} each.`);
+    }
+
+    maybeTriggerEvent(this, 'transit');
+    plan.daysRemaining -= 1;
+    if (plan.daysRemaining > 0) return;
+
+    const destination = systemById[plan.to];
+    ship.location = plan.to;
+    const capCommand = ship.captain?.attributes.command ?? 50;
+    const risk = Math.max(3,
+      (Math.max(5, 100 - destination.security) * 0.6
+        + Math.max(0, (70 - ship.integrity) * 0.5)
+        + (ship.getOperationModeModifiers().riskMultiplier - 1) * 15
+        - (capCommand - 50) / 3) * modValue(mods, 'incidentMult'));
+    if (rng.int(1, 100) <= risk) {
+      const damage = ship.applyDamage(rng.int(2, 9) * modValue(mods, 'damageMult'));
+      this.log(`Incident on approach to ${destination.short}: hull -${damage}.`);
+    }
+
+    this.log(`${ship.name} docked at ${destination.short}.`);
+    if (ship.activeContract && ship.activeContract.destination === destination.id) {
+      const chance = this.getSuccessChance(ship.activeContract);
+      const roll = rng.int(1, 100);
+      this.resolveContract(roll <= chance ? 'SUCCESS' : roll <= chance + 20 ? 'PARTIAL' : 'FAILURE');
+    }
+    ship.travelPlan = null;
+    this.contractBoard.refreshContracts(this.day, ship.location, { reputation: this.reputation });
+  }
+
+  // Weekly loan payment. Three missed payments (four on Easy) and the bank
+  // repossesses the ship. Six on-time payments in a row forgive one strike.
+  processLoan() {
+    const loan = this.loan;
+    if (!loan || loan.balance <= 0 || this.day < loan.nextDueDay) return;
+    const interest = Math.round(loan.balance * (loan.apr / 52));
+    loan.balance += interest;
+    loan.interestTotal += interest;
+    const payment = Math.min(loan.weeklyPayment, loan.balance);
+    if (this.company.cash >= payment) {
+      this.company.cash -= payment;
+      loan.balance -= payment;
+      loan.paidTotal += payment;
+      loan.paymentsMade += 1;
+      loan.onTimeStreak += 1;
+      this.trackFinance({ loan: payment });
+      this.log(`Loan payment $${payment.toLocaleString()} to ${loan.lender}. Balance $${Math.round(loan.balance).toLocaleString()}.`);
+      if (loan.strikes > 0 && loan.onTimeStreak >= 6) {
+        loan.strikes -= 1;
+        loan.onTimeStreak = 0;
+        this.log(`${loan.lender} cleared a missed payment from your record.`);
+      }
+    } else {
+      const fee = Math.round(payment * 0.05);
+      loan.balance += fee;
+      loan.strikes += 1;
+      loan.missedPayments += 1;
+      loan.onTimeStreak = 0;
+      this.changeReputation(-5);
+      const limit = DIFFICULTIES[this.difficulty].strikeLimit;
+      this.say(`MISSED LOAN PAYMENT ($${payment.toLocaleString()}). Late fee $${fee}. Strike ${loan.strikes} of ${limit}.`, false);
+      if (loan.strikes >= limit) this.endGame('repossessed', `${loan.lender} repossessed the ${this.ship.name} after ${loan.strikes} missed payments.`);
+    }
+    loan.nextDueDay += 7;
+    this.checkLoanPaidOff();
+  }
+
+  checkLoanPaidOff() {
+    if (this.loan.balance > 0.5 || this.loan.paidOffDay) return;
+    this.loan.balance = 0;
+    this.loan.paidOffDay = this.day;
+    if (this.status === 'playing') {
+      this.status = 'won';
+      this.say(`THE SHIP IS YOURS. The ${this.ship.name} loan is paid in full on day ${this.day}.`);
+    }
+  }
+
+  // A company that stays past its overdraft limit for a week goes under.
+  checkSolvency() {
+    if (this.isOver) return;
+    const limit = DIFFICULTIES[this.difficulty].creditLimit;
+    if (this.company.cash < -limit) {
+      this.overdraftDays += 1;
+      if (this.overdraftDays === 1) this.say(`Over the $${limit.toLocaleString()} overdraft limit. ${BANKRUPTCY_GRACE_DAYS} days to fix it or the bank closes the company.`, false);
+      if (this.overdraftDays >= BANKRUPTCY_GRACE_DAYS) this.endGame('bankrupt', `${this.company.name} spent ${BANKRUPTCY_GRACE_DAYS} days past its overdraft limit and was closed by the bank.`);
+    } else {
+      this.overdraftDays = 0;
+    }
+  }
+
+  endGame(reason, message) {
+    if (this.isOver) return;
+    this.status = 'lost';
+    this.endReason = reason;
+    this.pendingEvent = null;
+    this.say(message, false);
+  }
+
+  quarterSnapshot() {
+    return {
+      day: this.day, cash: this.company.cash, reputation: this.reputation, loanBalance: Math.round(this.loan.balance),
+      succeeded: this.stats.missionsSucceeded, partial: this.stats.missionsPartial, failed: this.stats.missionsFailed,
+      lifetime: { ...this.stats.lifetime }, crew: this.company.crew.map((c) => c.name)
+    };
+  }
+
+  closeQuarter() {
+    const start = this.stats.quarterStart ?? this.quarterSnapshot();
+    const now = this.quarterSnapshot();
+    const delta = (k) => (now.lifetime[k] ?? 0) - (start.lifetime[k] ?? 0);
+    const expenses = ['wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense'].reduce((a, k) => a + delta(k), 0);
+    this.pendingReport = {
+      quarter: Math.round(this.day / QUARTER_DAYS),
+      fromDay: start.day, toDay: this.day,
+      income: delta('income'), expenses,
+      breakdown: Object.fromEntries(['wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense'].map((k) => [k, delta(k)])),
+      missions: { succeeded: now.succeeded - start.succeeded, partial: now.partial - start.partial, failed: now.failed - start.failed },
+      reputation: { from: start.reputation, to: now.reputation },
+      loan: { from: start.loanBalance, to: now.loanBalance },
+      cash: { from: start.cash, to: now.cash },
+      joined: now.crew.filter((n) => !start.crew.includes(n)),
+      left: start.crew.filter((n) => !now.crew.includes(n))
+    };
+    this.stats.quarterStart = now;
+    this.log(`Quarter ${this.pendingReport.quarter} closed.`);
+  }
+
+  // ------------------------------------------------------------ read models
 
   computeStatus() {
     const { ship } = this;
+    if (this.status === 'lost') return 'CLOSED';
+    if (this.pendingEvent) return 'DECISION';
+    if (ship.travelPlan) return ship.activeContract ? 'ON CONTRACT' : 'TRAVELING';
+    if (ship.integrity < 20) return 'GROUNDED';
     if (ship.integrity < 35) return 'DAMAGED';
-    if (this.company.crew.length < (ship.minCrew ?? 1)) return 'LOW CREW';
+    if (this.activeCrew().length < (ship.minCrew ?? 1)) return 'LOW CREW';
     if (ship.fuel <= 0) return 'NO FUEL';
-    if (ship.activeContract) return 'ON CONTRACT';
-    if (ship.travelPlan) return 'TRAVELING';
-    return 'IDLE';
+    return 'DOCKED';
   }
 
+  getCareer() { return computeCareer(this); }
+
   buildAlerts() {
-    const { company, ship } = this;
+    const { company, ship, loan } = this;
     const alerts = [];
-    const avgMorale = company.crew.length ? Math.round(company.crew.reduce((s, c) => s + c.morale, 0) / company.crew.length) : 0;
-    const selected = this.contractBoard.contracts.find((c) => c.id === this.selectedContractId);
-    if (company.cash < 0) alerts.push({ level: 'critical', label: '🔴 CRITICAL', message: `Company is in debt ($${company.cash.toLocaleString()})` });
-    if (!ship.activeContract && !ship.travelPlan) alerts.push({ level: 'critical', label: '🔴 CRITICAL', message: `No active contract — losing $${this.dailyWages}/day` });
-    if (!ship.captain) alerts.push({ level: 'critical', label: '🔴 CRITICAL', message: 'No captain assigned' });
-    if (ship.fuel <= 0) alerts.push({ level: 'critical', label: '🔴 CRITICAL', message: 'Fuel depleted — ship stranded' });
-    if (company.crew.some((c) => c.fatigue >= 80)) alerts.push({ level: 'warning', label: '🟡 WARNING', message: 'Crew fatigue high' });
-    if (avgMorale <= 42) alerts.push({ level: 'warning', label: '🟡 WARNING', message: 'Morale dropping' });
-    if (selected && selected.risk >= 70) alerts.push({ level: 'warning', label: '🟡 WARNING', message: 'High risk contract selected' });
-    const latest = company.eventLog[0] ?? '';
-    if (latest.includes('Contract complete')) alerts.push({ level: 'info', label: '🟢 INFO', message: 'Contract completed successfully' });
-    if (latest.includes('reached level')) alerts.push({ level: 'info', label: '🟢 INFO', message: 'Crew leveled up' });
-    if (!alerts.length) alerts.push({ level: 'info', label: '🟢 INFO', message: 'Systems stable — ready for next move' });
+    const limit = DIFFICULTIES[this.difficulty].creditLimit;
+    const dueIn = loan.nextDueDay - this.day;
+    if (this.overdraftDays > 0) alerts.push({ level: 'critical', message: `Over the overdraft limit: ${BANKRUPTCY_GRACE_DAYS - this.overdraftDays} day(s) before the bank closes the company` });
+    else if (company.cash < 0) alerts.push({ level: 'critical', message: `In debt: $${Math.abs(company.cash).toLocaleString()} of $${limit.toLocaleString()} overdraft used` });
+    if (loan.balance > 0 && dueIn <= 2 && company.cash < Math.min(loan.weeklyPayment, loan.balance)) alerts.push({ level: 'critical', message: `Loan payment of $${loan.weeklyPayment.toLocaleString()} due in ${dueIn} day(s) — not enough cash` });
+    if (loan.strikes > 0) alerts.push({ level: 'warning', message: `${loan.strikes} missed payment strike(s) — ${DIFFICULTIES[this.difficulty].strikeLimit} and the bank takes the ship` });
+    if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing $${(this.dailyWages + (this.currentSystem.dockFee ?? 0)).toLocaleString()}/day` });
+    if (ship.integrity < 35) alerts.push({ level: 'critical', message: `Hull at ${ship.integrity}% — ${ship.integrity < 20 ? 'cannot launch' : 'repair soon'}` });
+    if (company.crew.some((c) => c.fatigue >= 80)) alerts.push({ level: 'warning', message: 'Crew exhausted — give them shore leave' });
+    if (company.crew.some((c) => !c.isFounder && c.morale <= 20)) alerts.push({ level: 'warning', message: 'Someone is close to quitting' });
+    const injured = company.crew.filter((c) => !c.isFit).length;
+    if (injured) alerts.push({ level: 'info', message: `${injured} crew injured and off duty` });
     return alerts.slice(0, 4);
   }
 
   getMetrics() {
     const { ship, company } = this;
     const dailyWages = this.dailyWages;
-    const maintenance = Math.round((100 - ship.integrity) * 4);
-    const dailyBurn = dailyWages + maintenance;
-    const netIncome10Days = ['income'].reduce((s, k) => s + this.getRecentSum(k), 0)
-      - ['wages', 'fuel', 'repair', 'otherExpense'].reduce((s, k) => s + this.getRecentSum(k), 0);
-    const recentFuelCost = this.getRecentSum('fuel');
-    const recentRepairCost = this.getRecentSum('repair');
-    const selected = this.contractBoard.contracts.find((c) => c.id === this.selectedContractId);
+    const dockFee = ship.travelPlan ? 0 : this.currentSystem.dockFee ?? 0;
+    const loanDaily = this.loan.balance > 0 ? Math.round(this.loan.weeklyPayment / 7) : 0;
+    const dailyBurn = dailyWages + dockFee + loanDaily;
+    const income10 = this.getRecentSum('income');
+    const spend10 = ['wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense'].reduce((s, k) => s + this.getRecentSum(k), 0);
 
     let progressPercent = 0;
-    let travelHeadline = 'Awaiting orders.';
-    let travelEta = '';
+    let headline = `Docked at ${this.currentSystem.name}`;
+    let eta = '';
     if (ship.travelPlan) {
       const plan = ship.travelPlan;
-      const destination = systemById[plan.to];
       progressPercent = ((plan.totalDays - plan.daysRemaining) / plan.totalDays) * 100;
-      travelHeadline = ship.activeContract ? `MISSION EN ROUTE TO ${destination.name.toUpperCase()}` : `EN ROUTE TO ${destination.name.toUpperCase()}`;
-      travelEta = `ETA: ${plan.daysRemaining} day(s)`;
-    } else if (selected) {
-      travelHeadline = `MISSION PREP: ${this.currentSystem.name} → ${systemById[selected.destination].name}`;
-      travelEta = `Estimated: ${selected.durationDays} day(s)`;
+      headline = `${ship.activeContract ? ship.activeContract.type : 'Transit'}: ${systemById[plan.from].short} → ${systemById[plan.to].short}`;
+      eta = `Arrives in ${plan.daysRemaining} day(s)`;
     }
-
-    let netProjection = `Idle: losing $${dailyBurn.toLocaleString()}/day`;
-    let netProjectionType = 'warn';
-    if (ship.activeContract) {
-      const daysLeft = ship.travelPlan?.daysRemaining ?? ship.activeContract.durationDays;
-      const projected = ship.activeContract.payout - dailyBurn * daysLeft;
-      netProjection = projected >= 0 ? `On success this contract nets +$${projected.toLocaleString()}` : `This contract will lose -$${Math.abs(projected).toLocaleString()}`;
-      netProjectionType = projected >= 0 ? 'good' : 'warn';
-    }
-
-    const dailyNetEstimate = Math.max(1, dailyBurn + Math.round((recentFuelCost + recentRepairCost) / 10));
-    const bankruptProjection = company.cash <= 0
-      ? 'In debt — take a contract now.'
-      : `At current spend: cash runs out in ${Math.floor(company.cash / dailyNetEstimate)} days`;
-
     return {
-      dailyWages, dailyBurn, maintenance, recentFuelCost, recentRepairCost, netIncome10Days, bankruptProjection,
-      commandState: this.computeStatus(), progressPercent, travelHeadline, travelEta, netProjection, netProjectionType,
-      jumpFuelCost: this.getJumpFuelCost(),
-      repairQuotes: { HULL: this.getRepairQuote('HULL'), CRITICAL: this.getRepairQuote('CRITICAL'), ALL: this.getRepairQuote('ALL') }, alerts: this.buildAlerts()
+      dailyWages, dockFee, loanDaily, dailyBurn, income10, spend10, net10: income10 - spend10,
+      recentFuelCost: this.getRecentSum('fuel'), recentRepairCost: this.getRecentSum('repair'),
+      commandState: this.computeStatus(), progressPercent, headline, eta,
+      jumpFuelCost: this.getJumpFuelCost(), dailyFuelBurn: this.getDailyFuelBurn(), fuelCapacity: this.getFuelCapacity(),
+      repairQuotes: { HULL: this.getRepairQuote('HULL'), CRITICAL: this.getRepairQuote('CRITICAL'), ALL: this.getRepairQuote('ALL') },
+      restCost: this.getRestCost(),
+      reputationTier: reputationTier(this.reputation),
+      loanWeeksLeft: weeksRemaining(this.loan),
+      creditLimit: DIFFICULTIES[this.difficulty].creditLimit,
+      strikeLimit: DIFFICULTIES[this.difficulty].strikeLimit,
+      alerts: this.buildAlerts()
     };
   }
 
-  getCrewPoolData() {
-    const pools = { engineering: [], navigation: [], command: [] };
-    this.company.crew.forEach((c) => {
-      const a = c.attributes;
-      const best = a.engineering >= a.navigation && a.engineering >= a.command ? 'engineering' : a.navigation >= a.command ? 'navigation' : 'command';
-      pools[best].push(c);
-    });
-    return Object.entries(pools).map(([name, members]) => {
-      const speciesBreakdown = members.reduce((acc, m) => { acc[m.species ?? 'human'] = (acc[m.species ?? 'human'] ?? 0) + 1; return acc; }, {});
-      const weightedModifiers = {};
-      members.forEach((m) => Object.entries(m.speciesModifiers ?? {}).forEach(([k, v]) => { weightedModifiers[k] = (weightedModifiers[k] ?? 0) + v / Math.max(1, members.length); }));
-      return { name, count: members.length, speciesBreakdown, weightedModifiers };
-    });
-  }
-
-  // Human-readable export (for sharing/debugging). Not the save format.
   exportReport() {
     const { company, ship } = this;
-    const captain = ship?.captain;
     return {
       version: GAME_VERSION,
       seed: this.rng.seed,
       day: this.day,
-      playerCharacter: captain ? { name: captain.name, archetype: captain.archetype, commandStyle: captain.commandStyle ?? this.setupChoices?.commandStyle ?? 'Measured', attributes: { ...captain.attributes }, traits: [...captain.traits], background: captain.personalHistory ?? '' } : null,
-      selectedStarterShipId: this.setupChoices?.selectedStarterShipId ?? null,
+      difficulty: this.difficulty,
+      status: this.status,
+      reputation: this.reputation,
+      loan: this.loan,
+      career: this.getCareer(),
+      stats: this.stats,
       setupChoices: this.setupChoices,
       currentSystem: ship.location,
       systems,
       currentContracts: this.contractBoard.contracts,
-      activeContracts: company.fleet.map((s) => ({ ship: s.name, contract: s.activeContract })),
-      company: { cash: company.cash, ships: company.fleet.length, crew: company.crew.length, crewPools: this.getCrewPoolData(), crewEfficiency: company.crewEfficiency ?? 0 },
+      company: { name: company.name, cash: company.cash, crew: company.crew.length, crewEfficiency: company.crewEfficiency ?? 0 },
       crew: company.crew.map((c) => ({
-        name: c.name, archetype: c.archetype, traits: c.traits, experience: c.experience, level: c.level, personalHistory: c.personalHistory,
-        rolePreference: c.rolePreference, attributes: { ...c.attributes }, morale: c.morale, fatigue: c.fatigue, loyalty: c.loyalty,
-        wage: c.wage, isCaptain: c.isCaptain, species: c.species, speciesModifiers: c.speciesModifiers
+        name: c.name, archetype: c.archetype, traits: c.traits, level: c.level, experience: c.experience, rolePreference: c.rolePreference,
+        attributes: { ...c.attributes }, morale: c.morale, fatigue: c.fatigue, loyalty: c.loyalty, wage: c.wage, injuredDays: c.injuredDays,
+        isCaptain: c.isCaptain, isFounder: c.isFounder, species: c.species
       })),
       ships: company.fleet.map((s) => ({
-        name: s.name, location: s.location, fuel: s.fuel, fuelCapacity: s.fuelCapacity, integrity: s.integrity,
-        captainAssignment: s.captain?.name ?? null, operationMode: s.operationMode, activeContract: s.activeContract, travelPlan: s.travelPlan,
-        readiness: s.getReadiness(), historyLog: s.historyLog, quirks: s.quirks, compartments: s.compartments,
-        totalMissionsCompleted: s.totalMissionsCompleted, totalDamageTaken: s.totalDamageTaken, repairsPerformed: s.repairsPerformed, crewDeaths: s.crewDeaths
+        name: s.name, location: s.location, fuel: s.fuel, fuelCapacity: s.fuelCapacity, integrity: s.integrity, captain: s.captain?.name ?? null,
+        operationMode: s.operationMode, activeContract: s.activeContract, travelPlan: s.travelPlan, modules: s.modules, quirks: s.quirks,
+        compartments: s.compartments, historyLog: s.historyLog, totalMissionsCompleted: s.totalMissionsCompleted, totalDamageTaken: s.totalDamageTaken
       })),
       eventLog: company.eventLog.slice(0, 300)
     };
   }
+}
+
+// --------------------------------------------------------------- migration
+
+// v2 saves (v1.1.0) predate the loan, reputation and modules. They load as a
+// Normal-difficulty career with a fresh loan for the ship.
+export function migrateSave(raw) {
+  if (raw.saveVersion === SAVE_VERSION) return raw;
+  if (raw.saveVersion !== 2) throw new Error(`Unsupported save version: ${raw.saveVersion ?? 'unknown'} (expected ${SAVE_VERSION}).`);
+  const data = deepCopy(raw);
+  const shipRaw = data.ships?.[0] ?? {};
+  const template = starterShips.find((t) => t.name === shipRaw.name) ?? starterShips[1];
+  Object.assign(shipRaw, {
+    modules: shipRaw.modules ?? [], utilitySlots: shipRaw.utilitySlots ?? template.utilitySlots, shipValue: template.shipValue,
+    cargoCapacity: shipRaw.cargoCapacity ?? template.cargoCapacity, contractScale: template.contractScale, dailyFuelConsumption: template.dailyFuel, templateId: template.id, jumps: 0
+  });
+  (data.company?.crew ?? []).forEach((c, i) => { c.injuredDays = c.injuredDays ?? 0; c.isFounder = i === 0; if (i === 0) c.wage = 0; });
+  (data.company?.availableCrew ?? []).forEach((c) => { c.injuredDays = 0; c.isFounder = false; });
+  (data.contractBoard?.contracts ?? []).forEach((c) => { c.requires = CONTRACT_TYPES[c.type]?.requires ?? {}; });
+  data.difficulty = 'normal';
+  data.status = 'playing';
+  data.loan = createLoan({ principal: template.shipValue, apr: DIFFICULTIES.normal.apr, startDay: data.day });
+  data.reputation = STARTING_REPUTATION;
+  data.stats = emptyStats();
+  data.setupChoices = { difficulty: 'normal', ...(data.setupChoices ?? {}) };
+  data.saveVersion = SAVE_VERSION;
+  return data;
 }

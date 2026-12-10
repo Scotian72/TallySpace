@@ -2,45 +2,85 @@ import Company from './Company.js';
 import Ship from './Ship.js';
 import CrewMember from './CrewMember.js';
 import ContractBoard from './ContractBoard.js';
+import { createLoan } from './Loan.js';
 import { captainArchetypesById } from '../data/captainArchetypes.js';
 import { starterShipsById } from '../data/starterShips.js';
+import { DIFFICULTIES, ARCHETYPE_PERKS, STARTING_REPUTATION } from '../data/rules.js';
 
-export function createGameFromSetup({ rng, systemsById, day=1, captainName, captainArchetypeId, commandStyle, selectedCompanionIds, selectedStarterShipId, companionCandidates }) {
+// What the bank lends you for a given hull and difficulty.
+export function loanPrincipalFor(shipTemplate, difficulty = 'normal') {
+  const d = DIFFICULTIES[difficulty] ?? DIFFICULTIES.normal;
+  return Math.round((shipTemplate.shipValue * d.loanFactor) / 1000) * 1000;
+}
+
+export function createGameFromSetup({
+  rng, crewGenerator, systemsById, day = 1, captainName, captainArchetypeId, commandStyle,
+  selectedCompanionIds, selectedStarterShipId, companionCandidates, difficulty = 'normal'
+}) {
   const archetype = captainArchetypesById[captainArchetypeId];
   const shipTemplate = starterShipsById[selectedStarterShipId];
-  const company = new Company({ name: 'TallySpace Logistics', startingCash: 26000 });
+  const diff = DIFFICULTIES[difficulty] ?? DIFFICULTIES.normal;
+  const company = new Company({ name: `${captainName.trim().split(/\s+/).pop()} Haulage`, startingCash: diff.startCash });
   const contractBoard = new ContractBoard({ rng, systemsById });
 
-  const captain = new CrewMember({ name: captainName.trim(), archetype: archetype.name, traits: [...archetype.traits], rolePreference: 'command', attributes: { command: 55 + (archetype.attributeModifiers.command ?? 0), navigation: 50 + (archetype.attributeModifiers.navigation ?? 0), engineering: 50 + (archetype.attributeModifiers.engineering ?? 0) }, wage: 0, morale: 72, loyalty: 80, fatigue: 12, personalHistory: archetype.background });
-  captain.setCaptainStatus(true);
-  captain.commandStyle = commandStyle;
-  captain.captainArchetypeId = archetype.id;
+  const mods = archetype.attributeModifiers;
+  const founder = new CrewMember({
+    name: captainName.trim(), archetype: archetype.name, traits: [...archetype.traits], rolePreference: 'command',
+    attributes: { command: 58 + (mods.command ?? 0), navigation: 52 + (mods.navigation ?? 0), engineering: 52 + (mods.engineering ?? 0) },
+    wage: 0, morale: 78, loyalty: 100, fatigue: 10, discipline: 70, personalHistory: archetype.background
+  });
+  founder.isFounder = true;
+  founder.setCaptainStatus(true);
+  founder.commandStyle = commandStyle;
+  founder.captainArchetypeId = archetype.id;
 
-  const starterShip = new Ship({ name: shipTemplate.name, fuel: shipTemplate.startingFuel, fuelCapacity: shipTemplate.fuelCapacity, integrity: Math.round(Object.values(shipTemplate.compartments).reduce((s,c)=>s+c.condition,0)/10), location: 'new-canaan' });
-  starterShip.registry = shipTemplate.registry; starterShip.hullClass = shipTemplate.hullClass; starterShip.role = shipTemplate.role;
-  starterShip.minCrew = shipTemplate.minCrew; starterShip.maxCrew = shipTemplate.maxCrew; starterShip.optimalCrew = shipTemplate.optimalCrew; starterShip.officerSlots = shipTemplate.officerSlots; starterShip.cargoCapacity = shipTemplate.cargoCapacity; starterShip.quirks = [...shipTemplate.quirks];
-  starterShip.compartments = Object.fromEntries(Object.entries(shipTemplate.compartments).map(([k,v])=>[k,v.condition]));
-  // Integrity always mirrors the hull compartment.
-  if (typeof starterShip.compartments.hull !== 'number') starterShip.compartments.hull = starterShip.integrity;
-  starterShip.integrity = starterShip.compartments.hull;
-  starterShip.assignCaptain(captain);
+  const ship = new Ship({ name: shipTemplate.name, fuel: shipTemplate.startingFuel, fuelCapacity: shipTemplate.fuelCapacity, dailyFuelConsumption: shipTemplate.dailyFuel, location: 'new-canaan' });
+  Object.assign(ship, {
+    registry: shipTemplate.registry, hullClass: shipTemplate.hullClass, templateId: shipTemplate.id, role: shipTemplate.role,
+    minCrew: shipTemplate.minCrew, maxCrew: shipTemplate.maxCrew, optimalCrew: shipTemplate.optimalCrew,
+    cargoCapacity: shipTemplate.cargoCapacity, utilitySlots: shipTemplate.utilitySlots, shipValue: shipTemplate.shipValue, contractScale: shipTemplate.contractScale,
+    quirks: [...shipTemplate.quirks]
+  });
+  ship.compartments = Object.fromEntries(Object.entries(shipTemplate.compartments).map(([k, v]) => [k, v.condition]));
+  ship.integrity = ship.compartments.hull;
+  ship.assignCaptain(founder);
 
-  company.addShip(starterShip);
-  company.addCrewMember(captain);
+  company.addShip(ship);
+  company.addCrewMember(founder);
+  companionCandidates
+    .filter((c) => selectedCompanionIds.includes(c.id))
+    .forEach((c) => company.addCrewMember(new CrewMember({
+      name: c.name, species: c.species, archetype: c.archetype, rolePreference: c.rolePreference, traits: c.traits,
+      attributes: { ...c.attributes }, wage: c.wage, personalHistory: c.backstory, loyalty: c.loyalty, morale: c.morale, fatigue: c.fatigue
+    })));
 
-  const officers = companionCandidates.filter((c)=>selectedCompanionIds.includes(c.id)).map((c)=>new CrewMember({name:c.name,species:c.species,archetype:c.archetype,rolePreference:c.rolePreference,traits:c.traits,attributes:c.attributes,wage:c.wage,personalHistory:c.backstory,loyalty:c.loyalty,morale:c.morale,fatigue:c.fatigue}));
-  officers.forEach((o)=>company.addCrewMember(o));
-
+  // Fill out the crew to ~70% of optimal with named deckhands.
   const targetCrew = Math.max(shipTemplate.minCrew, Math.round(shipTemplate.optimalCrew * 0.7));
-  while(company.crew.length < targetCrew){
-    company.addCrewMember(new CrewMember({name:`Crew ${company.crew.length+1}`,archetype:'Deckhand',rolePreference:'operations',attributes:{command:45,navigation:45,engineering:45},wage:120,traits:['Steady']}));
+  const taken = new Set(company.crew.map((c) => c.name));
+  while (company.crew.length < targetCrew) {
+    const hand = crewGenerator.generateCandidate();
+    if (taken.has(hand.name)) continue;
+    taken.add(hand.name);
+    hand.archetype = 'Deckhand';
+    hand.wage = rng.int(105, 130);
+    hand.attributes = { command: rng.int(38, 52), navigation: rng.int(40, 55), engineering: rng.int(40, 55) };
+    hand.rolePreference = 'operations';
+    company.addCrewMember(hand);
   }
-  starterShip.crewCount = company.crew.length;
-  contractBoard.refreshContracts(day,'new-canaan');
+  ship.crewCount = company.crew.length;
 
-  return { playerCharacter: captain, company, starterShip, officers, crewPools: company.crew, startingSystem: 'new-canaan', initialContracts: contractBoard.contracts, contractBoard, setupChoices: { captainArchetypeId, selectedCompanionIds, selectedStarterShipId, commandStyle }, startupLogMessages: [
-    `${company.name} founded with $${company.cash}.`,
-    `Captain ${captain.name} took command (${archetype.name}, ${commandStyle}).`,
-    `Commissioned ${starterShip.name} at New Canaan Station.`
-  ] };
+  const principal = loanPrincipalFor(shipTemplate, difficulty);
+  const loan = createLoan({ principal, apr: diff.apr, startDay: day });
+  const reputation = Math.max(0, STARTING_REPUTATION + (ARCHETYPE_PERKS[archetype.id]?.startRep ?? 0));
+  contractBoard.refreshContracts(day, 'new-canaan', { reputation });
+
+  return {
+    company, starterShip: ship, contractBoard, loan, reputation,
+    setupChoices: { captainArchetypeId, selectedCompanionIds, selectedStarterShipId, commandStyle, difficulty },
+    startupLogMessages: [
+      `${company.name} registered at New Canaan Station with $${company.cash.toLocaleString()} in the account.`,
+      `Canaan Mutual financed the ${ship.name}: $${principal.toLocaleString()} at ${(diff.apr * 100).toFixed(0)}% APR, $${loan.weeklyPayment.toLocaleString()} due every 7 days from day ${loan.nextDueDay}.`,
+      `Captain ${founder.name} took command (${archetype.name}, ${commandStyle}).`
+    ]
+  };
 }

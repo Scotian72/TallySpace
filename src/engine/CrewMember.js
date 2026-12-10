@@ -39,13 +39,19 @@ export default class CrewMember {
     this.speciesModifiers = speciesModifiers;
     this.resolve = Math.max(1, Math.min(100, Math.round((this.loyalty + this.discipline) / 2)));
     this.isCaptain = false;
+    this.isFounder = false;
+    this.injuredDays = 0;
+  }
+
+  get isFit() {
+    return this.injuredDays <= 0;
   }
 
   setCaptainStatus(isCaptain) {
     this.isCaptain = isCaptain;
   }
 
-  updateDaily(rng, { fatigueRange = [2, 6], fatigueMultiplier = 1, isOperating = true, moralePenaltyMultiplier = 1, shipIntegrity = 100, role = 'operations' } = {}) {
+  updateDaily(rng, { fatigueRange = [2, 6], fatigueMultiplier = 1, isOperating = true, moralePenaltyMultiplier = 1, shipIntegrity = 100, fatigueMoraleMult = 1 } = {}) {
     const [fatigueMin, fatigueMax] = fatigueRange;
     const speciesFatigueRate = this.speciesModifiers.fatigueRate ?? 0;
     const fatigueGain = Math.round(rng.int(fatigueMin, fatigueMax) * fatigueMultiplier * (1 + speciesFatigueRate));
@@ -67,7 +73,7 @@ export default class CrewMember {
 
     if (this.fatigue > 70) {
       const fatigueMoraleScale = 1 + (this.speciesModifiers.fatigueMoraleImpact ?? 0);
-      const fatigueMoralePenalty = Math.ceil(rng.int(1, 3) * moralePenaltyMultiplier * fatigueMoraleScale * (1 - this.resolve / 220));
+      const fatigueMoralePenalty = Math.ceil(rng.int(1, 3) * moralePenaltyMultiplier * fatigueMoraleScale * fatigueMoraleMult * (1 - this.resolve / 220));
       this.morale = Math.max(0, this.morale - fatigueMoralePenalty);
     } else if (this.fatigue <= 35) {
       this.morale = Math.min(100, this.morale + rng.int(1, 3));
@@ -85,7 +91,7 @@ export default class CrewMember {
   }
 
   shouldQuit(rng) {
-    if (this.morale >= 10) return false;
+    if (this.isFounder || this.morale >= 10) return false;
     const loyaltyShield = Math.max(0, this.loyalty - 40) * 0.005;
     const greedPressure = Math.max(0, this.greed - 50) * 0.003;
     const loyalTraitBonus = this.traits.includes('Loyal') ? 0.1 : 0;
@@ -94,8 +100,9 @@ export default class CrewMember {
     return rng.next() < quitChance;
   }
 
+  // Each level raises a skill and asks for a 5% raise (the founder draws no wage).
   gainExperience(amount, rng) {
-    this.experience += amount;
+    this.experience += Math.round(amount);
     const levelUps = [];
     while (this.experience >= this.level * 120) {
       this.experience -= this.level * 120;
@@ -107,12 +114,14 @@ export default class CrewMember {
           : 'command';
       const gain = rng.int(1, 3) + Math.round(this.hiddenPotential / 50);
       this.attributes[stat] = Math.min(100, this.attributes[stat] + gain);
+      if (!this.isFounder) this.wage = Math.round(this.wage * 1.05);
       levelUps.push({ level: this.level, stat, gain });
     }
     return levelUps;
   }
 
   getEffectivenessMultiplier(role = 'operations') {
+    if (this.injuredDays > 0) return 0.4;
     if (this.fatigue >= 100) return 0.6;
     if (this.fatigue >= 85) return 0.8;
     let modifier = 1 + (this.level - 1) * 0.03;

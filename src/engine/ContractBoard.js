@@ -1,4 +1,16 @@
-const CONTRACT_TYPES = ['Freight', 'Passenger', 'Survey', 'Escort', 'Salvage Lead', 'Emergency Delivery'];
+// The local contract board. Jobs are posted at a station and only appear
+// while you're docked there. Posted pay depends on risk, length, type and
+// your reputation; ship-specific bonuses (cargo, modules) apply on top.
+import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES, CONTRACT_PAY as PAY } from '../data/rules.js';
+
+const TYPE_FLAVOR = {
+  Freight: ['machine parts', 'hydroponic stock', 'reactor shielding', 'medical supplies', 'water ice', 'prefab habitat panels'],
+  Passenger: ['contract workers', 'a family relocating', 'a survey team', 'pilgrims', 'a touring band', 'station inspectors'],
+  Survey: ['a gravity anomaly', 'an uncharted debris field', 'a dead beacon', 'a new jump corridor', 'a comet trail'],
+  Escort: ['an ore convoy', 'a medical transport', 'a colony tender', 'a bonded cargo hauler'],
+  'Salvage Lead': ['a gutted freighter', 'a lost mining drone swarm', 'an abandoned relay station', 'a wrecked yacht'],
+  'Emergency Delivery': ['antivenom', 'a replacement reactor core', 'transplant organs', 'a coolant pump', 'emergency rations']
+};
 
 export default class ContractBoard {
   constructor({ rng, systemsById }) {
@@ -9,44 +21,28 @@ export default class ContractBoard {
     this.nextId = 1;
   }
 
-  refreshContracts(day, originSystemId) {
-    // The board is local: only jobs posted at the ship's current system are
-    // shown, so moving to a new system shows that system's work.
-    this.contracts = this.contracts.filter((contract) => contract.expiryDay >= day && contract.origin === originSystemId);
-    if (day - this.lastRefreshDay < 5 && this.contracts.length >= 3) {
-      return;
-    }
-
+  refreshContracts(day, originSystemId, { reputation = 20 } = {}) {
+    this.contracts = this.contracts.filter((c) => c.expiryDay >= day && c.origin === originSystemId);
+    if (day - this.lastRefreshDay < 5 && this.contracts.length >= 3) return;
     const origin = this.systemsById[originSystemId];
-    if (!origin) {
-      return;
-    }
-
+    if (!origin) return;
     this.lastRefreshDay = day;
-    const targetCount = this.rng.int(3, 6);
+    // Better-known carriers get offered more work.
+    const targetCount = this.rng.int(3, 5) + (reputation >= 40 ? 1 : 0) + (reputation >= 70 ? 1 : 0);
     const needed = Math.max(0, targetCount - this.contracts.length);
-
-    for (let i = 0; i < needed; i += 1) {
-      this.contracts.push(this.generateContract(day, origin));
-    }
+    for (let i = 0; i < needed; i += 1) this.contracts.push(this.generateContract(day, origin, reputation));
   }
 
-  generateContract(day, origin) {
-    const destinationId = this.rng.pick(origin.connectedSystems);
-    const destination = this.systemsById[destinationId];
-    const riskBase = Math.max(5, 100 - destination.security);
-    const riskVariance = this.rng.int(-8, 12);
-    const risk = Math.max(5, Math.min(95, riskBase + riskVariance));
-    const durationDays = this.rng.int(2, 7);
-    const type = this.pickType(origin.contractBias);
-    // Pay is mostly a day rate: a voyage lasts durationDays, so each day of
-    // contract work must cover a typical crew's wages, fuel and wear, with
-    // a premium for risky destinations.
-    const payout = Math.round((1500 + risk * 50 + durationDays * 850) * (1 + this.rng.int(-8, 10) / 100));
-    const requiredCrewMinimum = Math.max(2, Math.round(risk / 25));
-    const requiredFuelMinimum = Math.max(8, 6 + durationDays * 3 + Math.round(risk / 15));
-    const expiryDay = day + this.rng.int(4, 9);
-
+  generateContract(day, origin, reputation = 20) {
+    const destination = this.systemsById[this.rng.pick(origin.connectedSystems)];
+    const type = this.rng.next() < 0.4 ? origin.contractBias : this.rng.pick(CONTRACT_TYPE_NAMES);
+    const rules = CONTRACT_TYPES[type];
+    const risk = Math.max(5, Math.min(95, Math.max(5, 100 - destination.security) + this.rng.int(-8, 12) + (rules.riskShift ?? 0)));
+    const durationDays = this.rng.int(rules.days[0], rules.days[1]);
+    const repMult = PAY.repBase + reputation * PAY.repSlope;
+    const premium = reputation >= 50 && this.rng.next() < 0.2;
+    const payout = Math.round((PAY.base + durationDays * (PAY.perDay + risk * PAY.perDayRisk)) * rules.payMult * repMult * (premium ? 1.2 : 1) * (1 + this.rng.int(-8, 10) / 100));
+    const cargo = this.rng.pick(TYPE_FLAVOR[type]);
     return {
       id: `CT-${this.nextId++}`,
       type,
@@ -55,27 +51,30 @@ export default class ContractBoard {
       payout,
       durationDays,
       risk,
-      requiredCrewMinimum,
-      requiredFuelMinimum,
-      expiryDay,
-      description: `${type} contract from ${origin.name} to ${destination.name}.`
+      premium,
+      requiredCrewMinimum: Math.max(2, Math.round(risk / 25)),
+      requires: rules.requires ?? {},
+      expiryDay: day + this.rng.int(4, 9),
+      cargo,
+      description: describe(type, cargo, origin, destination)
     };
   }
 
-  pickType(bias) {
-    if (this.rng.next() < 0.45) {
-      return bias;
-    }
-    return this.rng.pick(CONTRACT_TYPES);
-  }
-
   acceptContract(contractId) {
-    const idx = this.contracts.findIndex((contract) => contract.id === contractId);
-    if (idx < 0) {
-      return null;
-    }
+    const idx = this.contracts.findIndex((c) => c.id === contractId);
+    if (idx < 0) return null;
+    return this.contracts.splice(idx, 1)[0];
+  }
+}
 
-    const [contract] = this.contracts.splice(idx, 1);
-    return contract;
+function describe(type, cargo, origin, destination) {
+  const to = destination.short ?? destination.name;
+  switch (type) {
+    case 'Passenger': return `Carry ${cargo} to ${to}.`;
+    case 'Survey': return `Chart ${cargo} on the way to ${to}.`;
+    case 'Escort': return `Escort ${cargo} to ${to}.`;
+    case 'Salvage Lead': return `Recover ${cargo} near ${to}.`;
+    case 'Emergency Delivery': return `Rush ${cargo} to ${to}.`;
+    default: return `Haul ${cargo} to ${to}.`;
   }
 }

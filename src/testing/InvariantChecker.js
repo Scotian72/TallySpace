@@ -2,7 +2,7 @@ const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE'
 const isFiniteNumber = (v) => Number.isFinite(v);
 
 export function runInvariantChecks(ctx) {
-  const { day, prevDay, company, ship, systemsById, contracts, uniqueUiIds = [], activeMissionDays = 0, exportState = null } = ctx;
+  const { day, prevDay, company, ship, systemsById, contracts, uniqueUiIds = [], activeMissionDays = 0, exportState = null, session = null } = ctx;
   const failures = [];
   if (typeof prevDay === 'number' && day !== prevDay + 1) failures.push(`Day increment invalid: expected ${prevDay + 1}, got ${day}`);
   if (!isFiniteNumber(company?.cash)) failures.push('Cash must be a finite number');
@@ -21,6 +21,19 @@ export function runInvariantChecks(ctx) {
   if (!systemsById?.[ship?.location]) failures.push(`Invalid ship location: ${ship?.location}`);
   (contracts ?? []).forEach((contract) => { if (!systemsById?.[contract.origin] || !systemsById?.[contract.destination]) failures.push(`Contract ${contract.id} has invalid origin/destination`); });
   if (uniqueUiIds.length) failures.push(`Duplicate UI IDs detected: ${uniqueUiIds.join(', ')}`);
+  if (session) {
+    if (!isFiniteNumber(session.loan?.balance) || session.loan.balance < 0) failures.push('Loan balance must be a non-negative number');
+    if (session.reputation < 0 || session.reputation > 100) failures.push(`Reputation out of range: ${session.reputation}`);
+    (company?.crew ?? []).forEach((c) => {
+      if (c.morale < 0 || c.morale > 100 || c.fatigue < 0 || c.fatigue > 100) failures.push(`${c.name} has morale/fatigue out of range`);
+      if (c.injuredDays < 0) failures.push(`${c.name} has negative injury days`);
+    });
+    if (company?.crew?.filter((c) => c.isFounder).length !== 1) failures.push('Exactly one founder must be aboard');
+    if (!ship?.captain || !company.crew.includes(ship.captain)) failures.push('Captain must be a current crew member');
+    if (Object.values(ship?.compartments ?? {}).some((v) => v < 0 || v > 100)) failures.push('Compartment out of 0-100 range');
+    if ((ship?.modules?.length ?? 0) > (ship?.utilitySlots ?? 0)) failures.push('More modules than utility slots');
+    if (ship?.fuel > session.getFuelCapacity()) failures.push('Fuel above capacity');
+  }
   if (exportState) ['version', 'day', 'company', 'ships', 'crew', 'eventLog'].forEach((field) => { if (!(field in exportState)) failures.push(`Missing required export field: ${field}`); });
   return failures;
 }

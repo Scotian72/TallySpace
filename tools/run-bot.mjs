@@ -1,24 +1,30 @@
-// Usage: node tools/run-bot.mjs [days=365] [runsPerShip=5]
+// Usage: node tools/run-bot.mjs [days=730] [runsPerShip=5] [style=careful|reckless] [difficulty=normal]
 // Plays sandboxed games with the autoplay bot and prints a balance summary.
 import AutoplayBot from '../src/testing/AutoplayBot.js';
 import { starterShips } from '../src/data/starterShips.js';
 import { newTestGame } from './helpers.mjs';
 
-const days = Number(process.argv[2] ?? 365);
+const days = Number(process.argv[2] ?? 730);
 const runs = Number(process.argv[3] ?? 5);
+const style = process.argv[4] ?? 'careful';
+const difficulty = process.argv[5] ?? 'normal';
 let failures = 0;
+console.log(`${style} bot, ${difficulty}, ${days} days × ${runs} runs per ship\n`);
 for (const ship of starterShips) {
   const rows = [];
   for (let i = 0; i < runs; i += 1) {
-    const game = newTestGame({ seed: 1000 + i, shipId: ship.id });
-    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i });
+    const game = newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
+    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
     rows.push(r);
-    console.log(`${ship.name.padEnd(18)} run ${i}: ${r.stopReason.padEnd(12)} days ${String(r.daysCompleted).padStart(3)} cash ${String(r.finalCash).padStart(8)} low ${String(r.lowestCash).padStart(8)} missions ${r.missionsSucceeded}/${r.missionsPartial}/${r.missionsFailed} hull ${r.finalIntegrity} crew ${r.finalCrew} quits ${r.crewQuit}`);
+    const pad = (v, n = 8) => String(v).padStart(n);
+    console.log(`${ship.name.padEnd(18)} #${i} ${r.stopReason.padEnd(16)} day ${pad(r.startDay + r.daysCompleted, 4)} cash ${pad(r.finalCash)} low ${pad(r.lowestCash)} loan ${pad(r.loanBalance, 7)} paid@${pad(r.paidOffDay ?? '-', 4)} jobs ${r.missionsSucceeded}/${r.missionsPartial}/${r.missionsFailed} rep ${pad(r.reputation, 3)} mods ${r.modulesBought} quits ${r.crewQuit} ${r.grade}${pad(r.score, 5)}${r.payoffGrade ? ` (at payoff ${r.payoffGrade} ${r.payoffScore})` : ''}`);
     if (r.invariantFailures.length) console.log('   ↳', r.invariantFailures[0].reasons.join(' | '));
   }
-  const avg = (k) => Math.round(rows.reduce((s, r) => s + r[k], 0) / rows.length);
-  console.log(`  avg final cash ${avg('finalCash')}, avg missions ${avg('totalMissionsCompleted')}, debt runs ${rows.filter((r) => r.finalCash < 0).length}/${runs}\n`);
+  const avg = (k) => Math.round(rows.reduce((s, r) => s + (r[k] ?? 0), 0) / rows.length);
+  const paid = rows.filter((r) => r.paidOffDay);
+  const lost = rows.filter((r) => r.status === 'lost');
+  console.log(`  avg cash ${avg('finalCash')} · paid off ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')}\n`);
 }
 process.exit(failures ? 1 : 0);

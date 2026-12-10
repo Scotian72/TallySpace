@@ -1,0 +1,73 @@
+// Collects every bonus/penalty that applies to the ship right now: hull
+// quirks, installed modules, the founder's background and command style, and
+// the traits of fit crew aboard. See data/rules.js for the key list.
+import { MODULES, QUIRK_EFFECTS, ARCHETYPE_PERKS, COMMAND_STYLES, TRAIT_EFFECTS } from '../data/rules.js';
+
+export function mergeEffects(target, effects = {}) {
+  Object.entries(effects).forEach(([key, value]) => {
+    if (key.endsWith('Mult')) target[key] = (target[key] ?? 1) * value;
+    else target[key] = (target[key] ?? 0) + value;
+  });
+  return target;
+}
+
+export function modValue(mods, key) {
+  return mods[key] ?? (key.endsWith('Mult') ? 1 : 0);
+}
+
+export function computeShipModifiers(session) {
+  const mods = {};
+  const { ship } = session;
+  (ship.quirks ?? []).forEach((q) => mergeEffects(mods, QUIRK_EFFECTS[q]));
+  (ship.modules ?? []).forEach((id) => mergeEffects(mods, MODULES[id]?.effects));
+  mergeEffects(mods, ARCHETYPE_PERKS[session.setupChoices?.captainArchetypeId]?.effects);
+  mergeEffects(mods, COMMAND_STYLES[session.setupChoices?.commandStyle]?.effects);
+  session.activeCrew().forEach((c) => {
+    c.traits.forEach((t) => {
+      mergeEffects(mods, TRAIT_EFFECTS[t]?.ship);
+      if (ship.captain === c) mergeEffects(mods, TRAIT_EFFECTS[t]?.captain);
+    });
+  });
+  return mods;
+}
+
+export function personalEffects(crewMember) {
+  const mods = {};
+  crewMember.traits.forEach((t) => mergeEffects(mods, TRAIT_EFFECTS[t]?.self));
+  return mods;
+}
+
+// Human-readable list of where the ship's bonuses come from (Ship tab).
+export function describeModifierSources(session) {
+  const rows = [];
+  const { ship } = session;
+  (ship.quirks ?? []).forEach((q) => QUIRK_EFFECTS[q] && rows.push({ source: `Hull quirk: ${q}`, effects: QUIRK_EFFECTS[q] }));
+  (ship.modules ?? []).forEach((id) => MODULES[id] && rows.push({ source: `Module: ${MODULES[id].name}`, effects: MODULES[id].effects }));
+  const perk = ARCHETYPE_PERKS[session.setupChoices?.captainArchetypeId];
+  if (perk) rows.push({ source: 'Founder background', effects: perk.effects, summary: perk.summary });
+  const style = COMMAND_STYLES[session.setupChoices?.commandStyle];
+  if (style) rows.push({ source: `Command style: ${session.setupChoices.commandStyle}`, effects: style.effects, summary: style.summary });
+  session.activeCrew().forEach((c) => c.traits.forEach((t) => {
+    const fx = TRAIT_EFFECTS[t];
+    if (fx?.ship) rows.push({ source: `${c.name}: ${t}`, effects: fx.ship });
+    if (fx?.captain && ship.captain === c) rows.push({ source: `${c.name} (captain): ${t}`, effects: fx.captain });
+  }));
+  return rows;
+}
+
+const LABELS = {
+  speedMult: 'voyage speed', fuelUseMult: 'fuel use', damageMult: 'hull damage', wearMult: 'daily wear', fatigueMult: 'crew fatigue',
+  payoutMult: 'contract pay', repairCostMult: 'repair cost', incidentMult: 'travel incidents', healMult: 'healing speed', xpMult: 'XP',
+  restMult: 'rest recovery', injuryMult: 'injury chance', success: 'success on all contracts', eventCheck: 'event checks', cargo: 'cargo',
+  fuelCap: 'fuel capacity', fatigueMoraleMult: 'morale loss from fatigue'
+};
+
+export function formatEffect(key, value) {
+  if (key.endsWith('Mult')) {
+    const pct = Math.round((value - 1) * 100);
+    return `${pct >= 0 ? '+' : ''}${pct}% ${LABELS[key] ?? key}`;
+  }
+  if (key.startsWith('success_')) return `${value >= 0 ? '+' : ''}${value}% ${key.slice(8)} success`;
+  const unit = key === 'success' || key === 'eventCheck' ? '%' : '';
+  return `${value >= 0 ? '+' : ''}${value}${unit} ${LABELS[key] ?? key}`;
+}
