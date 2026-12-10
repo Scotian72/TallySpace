@@ -1,9 +1,8 @@
-// Browser entry point: wires the DOM to a GameSession. All game rules live in
-// src/engine/GameSession.js; this file only handles screens, saving, and input.
-import GameSession, { REPAIR_LABELS } from './engine/GameSession.js';
+// Browser entry point: wires the page to a GameSession. All game rules live in
+// src/engine; this file only handles screens, saving, and input.
+import GameSession from './engine/GameSession.js';
 import RNG, { makeSeed } from './engine/RNG.js';
 import { GAME_VERSION, SAVE_KEY, LEGACY_SAVE_KEYS, BOT_SEED } from './constants.js';
-import { systemById } from './data/systems.js';
 import UIController from './ui/UIController.js';
 import NewGameUI from './ui/NewGameUI.js';
 import { generateCompanionCandidates } from './data/companionTemplates.js';
@@ -22,16 +21,23 @@ function storage() {
   try { return window.localStorage; } catch { return null; }
 }
 
+// Newest save first; falls back to an older key (v1.1 saves migrate on load).
 function readSave() {
-  const raw = storage()?.getItem(SAVE_KEY);
-  if (!raw) return null;
-  return JSON.parse(raw);
+  const store = storage();
+  if (!store) return null;
+  for (const key of [SAVE_KEY, ...LEGACY_SAVE_KEYS]) {
+    const raw = store.getItem(key);
+    if (raw) return JSON.parse(raw);
+  }
+  return null;
 }
 
 function writeSave() {
   if (!session) return false;
   try {
     storage()?.setItem(SAVE_KEY, JSON.stringify(session.toSave()));
+    // Once the game is saved under the current key, older copies are redundant.
+    LEGACY_SAVE_KEYS.forEach((key) => storage()?.removeItem(key));
     return true;
   } catch (error) {
     ui.setStatus(`Autosave failed: ${error.message}`);
@@ -40,7 +46,7 @@ function writeSave() {
 }
 
 function clearSave() {
-  try { storage()?.removeItem(SAVE_KEY); } catch { /* storage unavailable */ }
+  try { [SAVE_KEY, ...LEGACY_SAVE_KEYS].forEach((key) => storage()?.removeItem(key)); } catch { /* storage unavailable */ }
 }
 
 function downloadJson(json, filename) {
@@ -68,73 +74,87 @@ function pickSaveFile() {
   });
 }
 
-// ---------------------------------------------------------------- render
+// ------------------------------------------------------------- actions
 
 function render() {
-  if (!session) return;
-  ui.renderState({
-    day: session.day,
-    company: session.company,
-    systemsById: systemById,
-    contracts: session.contractBoard.contracts,
-    metrics: session.getMetrics(),
-    selectedContractId: session.selectedContractId,
-    session
-  });
+  if (session) ui.render(session);
 }
 
 // Every player action goes through here: one status update, one autosave,
-// one render — instead of re-rendering on every log line.
+// one render.
 function commit(result) {
   if (result?.message) ui.setStatus(result.message);
   writeSave();
   render();
 }
 
-// ---------------------------------------------------------------- actions
-
-const actions = {
-  advanceOne: () => {
-    session.lastMessage = '';
-    session.advanceDay();
-    commit({ message: `Day ${session.day}. ${session.lastMessage}`.trim() });
-  },
-  advanceTen: () => {
-    const start = session.day;
-    const wasSolvent = session.company.cash >= 0;
-    const hadCaptain = Boolean(session.ship.captain);
+// Advances up to `count` days, stopping early whenever something needs the
+// player: an event, a docking, a contract result, a warning, or game end.
+function advance(count) {
+  const start = session.day;
+  const cash = session.company.cash;
+  session.lastMessage = '';
+  for (let i = 0; i < count; i += 1) {
+    if (!session.canAdvance()) break;
     const wasMoving = Boolean(session.ship.travelPlan);
-    session.lastMessage = '';
-    for (let i = 0; i < 10; i += 1) {
-      session.advanceDay();
-      // Stop early when something important happens so it isn't skipped past:
-      // a contract resolves, the ship docks, the company goes into debt, or
-      // the captain quits.
-      if (session.lastMessage) break;
-      if (wasMoving && !session.ship.travelPlan) { session.lastMessage = `${session.ship.name} docked at ${session.currentSystem.name}.`; break; }
-      if (wasSolvent && session.company.cash < 0) { session.lastMessage = 'Cash went negative — stopping so you can react.'; break; }
-      if (hadCaptain && !session.ship.captain) { session.lastMessage = 'Your captain quit! Assign a new one on the Crew tab.'; break; }
-    }
-    commit({ message: `Advanced ${session.day - start} day(s) to day ${session.day}. ${session.lastMessage}`.trim() });
-  },
-  hire: (index) => commit(session.hireCrew(index)),
-  assignCaptain: (index) => commit(session.assignCaptain(index)),
-  restCrew: () => commit(session.restCrew()),
-  refuel: () => commit(session.refuel()),
-  repair: (scope) => commit(session.repairShip(scope)),
-  setMode: (mode) => commit(session.setShipMode(mode)),
-  travel: (id) => commit(session.travel(id)),
-  selectContract: (id) => commit(session.selectContract(id)),
-  acceptContract: (id) => commit(session.acceptContract(id))
-};
-
-function saveGame() {
-  if (writeSave()) ui.setStatus(`Game saved (day ${session.day}). The game also autosaves after every action.`);
+    session.advanceDay();
+    if (session.pendingEvent || session.pendingReport || !session.canAdvance()) break;
+    if (session.lastMessage) break;
+    if (wasMoving && !session.ship.travelPlan) break;
+    if (cash >= 0 && session.company.cash < 0) { session.lastMessage = 'Cash went negative: stopping so you can react.'; break; }
+  }
+  const days = session.day - start;
+  let message = session.lastMessage;
+  if (session.pendingEvent) message = `${session.pendingEvent.title}: your call, Captain.`;
+  else if (!message && !session.ship.travelPlan) message = `Docked at ${session.currentSystem.name}. ${session.contractBoard.contracts.length} contract(s) on the board.`;
+  commit({ message: `${days ? `Day ${session.day}. ` : ''}${message}`.trim() });
 }
 
-function downloadSave() {
-  downloadJson(JSON.stringify(session.toSave(), null, 2), `tallyspace_save_day${session.day}.json`);
-  ui.setStatus('Save file downloaded. Use Import Save to load it on any device.');
+const handlers = {
+  render: () => render(),
+  'advance-1': () => advance(1),
+  'advance-10': () => advance(10),
+  hire: (i) => commit(session.hireCrew(Number(i))),
+  captain: (i) => commit(session.assignCaptain(Number(i))),
+  dismiss: (i) => {
+    const c = session.company.crew[Number(i)];
+    if (c && window.confirm(`Let ${c.name} go? Severance is $${(c.wage * 3).toLocaleString()} and the crew won't like it.`)) commit(session.dismissCrew(Number(i)));
+  },
+  rest: () => commit(session.restCrew()),
+  refuel: () => commit(session.refuel()),
+  repair: (scope) => commit(session.repairShip(scope)),
+  'set-mode': (mode) => commit(session.setShipMode(mode)),
+  travel: (id) => { ui.mapSelection = null; commit(session.travel(id)); },
+  accept: (id) => { const r = session.acceptContract(id); if (r.ok) ui.showTab('bridge'); commit(r); },
+  'buy-module': (id) => commit(session.buyModule(id)),
+  'pay-loan': (amount) => commit(session.payLoanExtra(Number(amount))),
+  'event-choice': (i) => commit(session.chooseEventOption(Number(i))),
+  'dismiss-result': () => { session.lastEventResult = null; render(); },
+  'dismiss-report': () => commit(session.dismissReport()),
+  'free-play': () => commit(session.continueFreePlay()),
+  'close-modal': () => { ui.endModalClosed = true; render(); },
+  save: () => { if (writeSave()) ui.setStatus(`Game saved (day ${session.day}). The game also autosaves after every action.`); },
+  download: () => {
+    downloadJson(JSON.stringify(session.toSave(), null, 2), `tallyspace_save_day${session.day}.json`);
+    ui.setStatus('Save file downloaded. Use Import to load it on any device.');
+  },
+  import: () => importSave(),
+  'new-game': () => requestNewGame(),
+  'export-report': () => {
+    downloadJson(JSON.stringify(session.exportReport(), null, 2), 'tallyspace_report.json');
+    ui.setStatus('Game report exported to tallyspace_report.json.');
+  },
+  bot: (days) => runBot(Number(days)),
+  'bot-export': () => {
+    if (!latestBotReport) return ui.setStatus('Run the bot first.');
+    downloadJson(JSON.stringify(latestBotReport, null, 2), 'tallyspace_bot_report.json');
+    return ui.setStatus('Bot report exported.');
+  }
+};
+
+function onAction(action, arg) {
+  if (!session && action !== 'import') return;
+  handlers[action]?.(arg);
 }
 
 async function importSave() {
@@ -142,32 +162,16 @@ async function importSave() {
   if (!text) return;
   try {
     const loaded = GameSession.fromSave(JSON.parse(text));
-    startSession(loaded, `Imported save — day ${loaded.day}.`);
+    startSession(loaded, `Imported save: day ${loaded.day}.`);
   } catch (error) {
     ui.setStatus(`Import failed: ${error.message}`);
     window.alert(`Could not import that file:\n${error.message}`);
   }
 }
 
-function exportReport() {
-  downloadJson(JSON.stringify(session.exportReport(), null, 2), 'tallyspace_report.json');
-  ui.setStatus('Game report exported to tallyspace_report.json.');
-}
-
-async function copyReport() {
-  const json = JSON.stringify(session.exportReport(), null, 2);
-  try {
-    await navigator.clipboard.writeText(json);
-    ui.setStatus('Copied report JSON to clipboard.');
-  } catch {
-    downloadJson(json, 'tallyspace_report.json');
-    ui.setStatus('Clipboard unavailable — report downloaded instead.');
-  }
-}
-
 function requestNewGame() {
-  const proceed = window.confirm('Start a new game? Your current company will be deleted. (Use Download Save first if you want to keep it.)');
-  if (!proceed) return;
+  const over = session?.status === 'lost';
+  if (!over && !window.confirm('Start a new game? Your current company will be deleted. (Use Download first if you want to keep it.)')) return;
   clearSave();
   session = null;
   showNewGame();
@@ -177,33 +181,20 @@ function requestNewGame() {
 function runBot(days) {
   const bot = new AutoplayBot({ snapshot: session.toSave(), seed: BOT_SEED, uniqueUiIds: duplicateUiIds });
   latestBotReport = bot.run(days);
-  ui.setBotReport(latestBotReport, bot.getStatus());
+  ui.setBotReport(latestBotReport);
   ui.setStatus(`Bot simulated ${latestBotReport.daysCompleted}/${days} days on a copy of your game: ${latestBotReport.stopReason}.`);
-}
-
-function exportBotReport() {
-  if (!latestBotReport) return ui.setStatus('Run the bot first.');
-  downloadJson(JSON.stringify(latestBotReport, null, 2), 'tallyspace_bot_report.json');
-  ui.setStatus('Bot report exported.');
-}
-
-function bindOnce() {
-  ui.bindAdvanceHandlers(actions.advanceOne, actions.advanceTen);
-  ui.bindCrewActions({ onHire: actions.hire, onAssignCaptain: actions.assignCaptain });
-  ui.bindShipActions({ onRestCrew: actions.restCrew, onChangeShipMode: actions.setMode, onRefuelShip: actions.refuel, onRepairShip: actions.repair, onTravel: actions.travel });
-  ui.bindContractActions({ onSelectContract: actions.selectContract, onAcceptContract: actions.acceptContract });
-  ui.bindExportActions({ onExportData: exportReport, onCopyExportData: copyReport });
-  ui.bindSaveActions({ onSave: saveGame, onDownload: downloadSave, onImport: importSave, onNewGame: requestNewGame });
-  ui.bindDevToolsActions({ onRunBot30: () => runBot(30), onRunBot100: () => runBot(100), onRunBot365: () => runBot(365), onExportBotReport: exportBotReport });
 }
 
 // ---------------------------------------------------------------- screens
 
 function startSession(newSession, message) {
   session = newSession;
+  ui.endModalClosed = false;
+  ui.mapSelection = null;
   rootEl.hidden = true;
   shellEl.hidden = false;
   ui.setTitle(session.company.name);
+  ui.showTab('bridge');
   writeSave();
   render();
   ui.setStatus(message);
@@ -212,6 +203,8 @@ function startSession(newSession, message) {
 function showNewGame() {
   rootEl.hidden = false;
   shellEl.hidden = true;
+  document.getElementById('modal-root').hidden = true;
+  document.title = 'TallySpace';
   const rng = new RNG(makeSeed());
   const candidates = generateCompanionCandidates(rng, 5);
   new NewGameUI({
@@ -220,9 +213,10 @@ function showNewGame() {
     onImport: importSave,
     onStart: (setup) => {
       const created = GameSession.newGame({ rng, setup, companionCandidates: candidates });
-      startSession(created, `Welcome aboard, Captain ${setup.captainName}. Pick a contract on the Missions tab to start earning.`);
+      startSession(created, `Welcome aboard, Captain ${setup.captainName}. The first loan payment is due on day ${created.loan.nextDueDay}. Pick a contract to start earning.`);
     }
   }).mount();
+  window.scrollTo(0, 0);
 }
 
 function showContinue(save) {
@@ -232,7 +226,11 @@ function showContinue(save) {
   ui.renderContinueScreen(rootEl, info, {
     onContinue: () => {
       try {
-        startSession(GameSession.fromSave(save), `Welcome back. Resumed day ${save.day}.`);
+        const loaded = GameSession.fromSave(save);
+        const migrated = save.saveVersion !== loaded.toSave().saveVersion;
+        startSession(loaded, migrated
+          ? `Save upgraded to ${GAME_VERSION}. Canaan Mutual now holds a loan on your ship: pay it off to win.`
+          : `Welcome back. Resumed day ${loaded.day}.`);
       } catch (error) {
         showLoadError(error);
       }
@@ -264,10 +262,9 @@ function validateUniqueIds() {
 
 function bootstrap() {
   ui.setBuild(GAME_VERSION);
+  ui.bind(onAction);
   validateUniqueIds();
-  bindOnce();
-  // Saves from before v1.1 could never be loaded; drop them.
-  LEGACY_SAVE_KEYS.forEach((key) => { try { storage()?.removeItem(key); } catch { /* ignore */ } });
+  try { storage()?.removeItem('tallyspace.v1.save'); } catch { /* ignore */ }
 
   let save = null;
   try {

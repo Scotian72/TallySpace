@@ -1,65 +1,50 @@
 # TallySpace Roadmap
 
-Where the game stands after v1.1.0, what to build next and in what order, which existing games to study for each piece, and the visual assets needed.
+Where the game stands after v2.0.0, what to build next and in what order, which existing games to study for each piece, and the visual assets needed.
 
 ---
 
-## 1. Where things stand (v1.1.0)
+## 1. Where things stand (v2.0.0)
 
-**Solid now**
-- The core loop works end to end: contract → voyage → payout → refit → next contract.
-- Saves round-trip exactly (including the RNG), with autosave and import/export.
-- The engine runs headless. `npm test` (18 regression tests) and `npm run bot` (balance runs) both work without a browser.
-- Balance baseline from 15 one-year bot runs: careful play grows $26k → $54k–$233k with no debt. Reckless contract picking goes bankrupt.
+v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
 
-**Known gaps** (in priority order)
-1. **No fail state.** Debt can grow forever, and a ship below 20% hull with no cash is soft-locked.
-2. **Daily fuel use is dead code.** `Ship.consumeFuel` is never called, so the fuel effects of operation mode and captain skill do nothing.
-3. **Freighter is underpowered.** The Iron Ledger carries 6 crew of wages but earns the same as the cutter. `cargoCapacity` is unused.
-4. **Filler crew are named "Crew 3", "Crew 4".** The captain's wage is $0, which exempts them from pay pressure.
-5. **Contract types are cosmetic.** Freight, Survey, Escort and the rest play identically.
-6. **Unused fields:** `crewDeaths`, `moduleSlots`, `officerSlots`, `calculateDailyRevenue`, and the "injury report" message.
-7. Text-only UI, with no map or ship visuals.
+**Done**
+- Stakes: ship loan with weekly payments, win on payoff, lose to repossession or bankruptcy, three difficulties, career score.
+- Economy: daily fuel burn, dock fees, contract deposits, hull-class pay scale, bounced payroll, wage rises.
+- Contract types with their own skill, ship-system requirements and rules. Reputation tiers.
+- Every quirk, background, command style and most traits now have effects (`src/data/rules.js`).
+- 18 choice events with skill checks (`src/data/events.js`), injuries, quarterly reports.
+- 8 shipyard upgrades in utility slots.
+- Visuals: sector map, ship schematics per hull, procedural crew portraits, icon set, HUD and dialogs.
+
+**Known gaps**
+1. **Late-game snowball.** Once the loan is gone, cash piles up quickly (the careful bot reaches $0.5–1M by day 730). Free play needs goals and money sinks (see Phase 5).
+2. **Morale is mostly high.** Daily drift pushes morale towards 100 unless the crew is exhausted, so quitting only happens in bad stretches.
+3. **The first two weeks are the riskiest.** About 1 in 7 careful bot runs on Normal still lose early to a run of failed jobs. Human players can react to the warnings, but watch this in playtesting.
+4. **One ship only.** `company.fleet` is an array, but the UI and rules assume one ship.
+5. **Events per system/faction.** Events are picked from one global pool; systems don't have their own flavour yet.
 
 ---
 
 ## 2. Plan
 
-Each phase is small enough to ship in one sitting. It ends with `npm test` and `npm run bot` passing and a balance check.
+### Phase 5: Growth (next)
+- **Buy a second ship** once the first is paid off, with its own captain and contract. The free-play goal: grow a fleet.
+- **Officer slots** with real roles (navigator, chief engineer, quartermaster).
+- **Bigger money sinks:** hull refits that raise max condition, crew training, station property.
 
-### Phase 2 — Stakes & economy (next)
-| Item | Design | Realistic model |
-|---|---|---|
-| Bankruptcy & loans | When cash goes below 0, a **bank line of credit** opens automatically (limit grows with reputation, ~1.5%/week interest). Exceeding the limit for 14 days means the bank repossesses the ship: **game over** screen with a career summary. | Real small-carrier financing: credit line + repossession |
-| Daily fuel burn | Call `consumeFuel` only while in transit, so mode and captain matter. Docked ships use station power. | Fuel is a per-voyage cost, not an idle cost |
-| Cargo matters | Freight/Salvage payouts × `(0.8 + cargoCapacity/300)`, shown in the briefing | Bigger hold, bigger load |
-| Captain salary | Captain takes a profit share (e.g. 5% of payouts) instead of $0 | Owner-operator draws |
-| Docking fees | A small per-day fee while docked, varying by station | Port fees push you to keep moving |
-| Named crew | `CrewGenerator` builds the starting deckhands, so everyone has a name and history | |
+### Phase 4b: Story that builds over time
+This is where the multi-book approach fits: a captain and crew who carry forward.
+- **Authored crew arcs:** a companion's past catches up with them; the Corporate Defector's old firm sends a debt collector. Each arc is a chain of events with flags in the save.
+- **Crew relationships:** pairs build trust or friction (the species friction system becomes per-person).
+- **Faction reputation per system**, which unlocks or closes contracts and events.
+- **"Book 2" campaigns:** start a new career with one veteran from a finished one.
 
-### Phase 3 — Visuals (see §4 for the asset list)
-- An SVG **sector map** generated from `systems.js`, with lanes, security colouring, your ship marker and contract routes.
-- An SVG **ship schematic** for each hull (FTL-style rooms coloured by compartment condition), replacing the bar list.
-- An **icon set** for resources, contract types, log categories and modes.
-- **Crew avatars**: procedural layered SVG by species, role and archetype.
-
-### Phase 4 — Story that builds over time
-This is where the TallyLax "seasons" approach and multi-book plot threads fit.
-- **Event cards with choices** (FTL / Banner Saga style). Example: "Pirate beacon detected: Divert (+1 day, safe) / Run silent (Nav check) / Fight (risk hull)". Data-driven in `src/data/events.js`.
-- **Crew relationships and arcs.** Pairs build trust or friction (the species friction system becomes per-person). A few authored arcs unlock over time: a companion's past catches up with them, a debt collector from the Corporate Defector's old firm.
-- **Injuries and the medical bay.** Failed missions can injure crew (uses the medical bay compartment). Death is possible but rare, and it is recorded (`crewDeaths`).
-- **Reputation per system/faction.** Unlocks better contracts and credit, and closes doors if you fail jobs.
-- **Career log / "season" recap** every 90 days: earnings, best mission, who joined and who left. It's the hook for a later "Book 2" campaign that carries a captain forward.
-
-### Phase 5 — Growth
-- **Ship upgrades** in `moduleSlots` (cargo pods, better engines, a medical bay upgrade).
-- **Officer slots** with real roles (navigator, chief engineer, quartermaster) that apply bonuses.
-- **A second ship** (`company.fleet` is already an array), with captains assigned per ship.
-
-### Phase 6 — Quality & delivery
+### Phase 6: Quality & delivery
 - GitHub Action running `npm test` and a short bot run on every PR.
 - PWA manifest and offline cache, so it can be installed on a phone or tablet.
-- Accessibility pass: keyboard focus, colour-blind-safe status colours, reduced motion.
+- Sound (CC0 sets such as Kenney): click, payout, alert, launch, arrive.
+- Accessibility follow-up: screen-reader pass on the map and dialogs.
 
 ---
 
@@ -101,4 +86,4 @@ Style: flat vector on the current dark navy UI (`#020617` / `#0f172a`), cyan acc
 | 13 | Station backdrops | 6 | WebP 1200×300, under 80 KB | Optional polish |
 | 14 | UI sounds (optional) | 5: click, payout, alert, launch, arrive | OGG under 20 KB | Free libraries (e.g. Kenney, CC0) |
 
-**Minimum set to look like a real game:** items 2, 5, 6, 7 and 10. All of them can be produced in code from the existing data, so that's the recommended Phase 3 scope.
+**Built in v2.0 (in code, `src/ui/art.js`):** items 1 (mark + favicon), 2, 5, 6, 7 (as coloured type badges) and 10. Still open: ship side profiles (4), archetype portraits (11), event art (12), station backdrops (13) and sounds (14).

@@ -1,7 +1,12 @@
 import { captainArchetypes } from '../data/captainArchetypes.js';
 import { starterShips } from '../data/starterShips.js';
 import { species } from '../data/species.js';
-import { esc } from './UIController.js';
+import { DIFFICULTIES, ARCHETYPE_PERKS, COMMAND_STYLES, QUIRK_EFFECTS } from '../data/rules.js';
+import { loanPrincipalFor } from '../engine/GameFactory.js';
+import { amortizedWeeklyPayment } from '../engine/Loan.js';
+import { formatEffect } from '../engine/Modifiers.js';
+import { esc, money } from './UIController.js';
+import { avatar, shipSchematic } from './art.js';
 
 export default class NewGameUI {
   constructor({ rootEl, candidates, onStart, onImport }) {
@@ -13,40 +18,63 @@ export default class NewGameUI {
     this.selectedShipId = null;
     this.selectedArchetypeId = null;
     this.commandStyle = 'Measured';
+    this.difficulty = 'normal';
   }
 
   mount() {
-    this.rootEl.innerHTML = `<section class="panel">
-      <h2>New Game Setup</h2>
-      <p class="subtext">You've scraped together enough to buy an old ship and register a shipping company. Choose who you are, who flies with you, and what you fly.</p>
-      <div class="step"><h3>1. Create Your Captain</h3>
-        <input id="captain-name" placeholder="Captain name" maxlength="40" />
+    this.rootEl.innerHTML = `<section class="setup">
+      <header class="setup-hero">
+        <svg viewBox="0 0 24 24" class="brand-mark brand-mark--big" aria-hidden="true"><path d="M12 2l4 7v9l-4 4-4-4V9z" fill="#e2e8f0" stroke="#38bdf8" stroke-width="1.2"/><path d="M8 13l-4 3v3l4-1M16 13l4 3v3l-4-1" fill="none" stroke="#38bdf8" stroke-width="1.2"/></svg>
+        <div>
+          <h1>TallySpace</h1>
+          <p class="lead">An old ship, a small crew, and a loan you can't afford. Haul cargo across the Tally Reach, keep your people alive and paid, and own the ship before the bank takes it back.</p>
+        </div>
+      </header>
+      <div class="step panel"><h2><span class="step-num">1</span> Choose your terms</h2><div id="difficulty-cards" class="setup-grid setup-grid--3"></div></div>
+      <div class="step panel"><h2><span class="step-num">2</span> Who are you?</h2>
+        <div class="setup-row">
+          <label>Captain name <input id="captain-name" placeholder="e.g. Rowan Tally" maxlength="40" autocomplete="off" /></label>
+          <label>Command style <select id="command-style">${Object.keys(COMMAND_STYLES).map((k) => `<option ${k === this.commandStyle ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+        </div>
+        <p id="style-preview" class="subtext"></p>
+        <h3>Background</h3>
         <div id="arch-cards" class="setup-grid"></div>
-        <label>Command style <select id="command-style"><option>Measured</option><option>Aggressive</option><option>Defensive</option><option>Pragmatic</option></select></label>
-        <p id="arch-preview" class="subtext"></p>
       </div>
-      <div class="step"><h3>2. Choose Two Companions</h3><p id="companion-warning" class="warning"></p><div id="companion-cards" class="setup-grid"></div></div>
-      <div class="step"><h3>3. Choose a Starter Ship</h3><div id="ship-cards" class="setup-grid"></div></div>
-      <div class="controls">
-        <button id="start-company" type="button" class="btn-primary">Start Company</button>
-        ${this.onImport ? '<button id="setup-import" type="button" class="btn-secondary">Import Save File</button>' : ''}
+      <div class="step panel"><h2><span class="step-num">3</span> Choose two companions <span id="companion-count" class="tag"></span></h2><div id="companion-cards" class="setup-grid"></div></div>
+      <div class="step panel"><h2><span class="step-num">4</span> Choose your ship</h2><div id="ship-cards" class="setup-grid setup-grid--3"></div></div>
+      <div class="setup-go panel">
+        <p id="setup-summary" class="setup-summary"></p>
+        <div class="controls">
+          <button id="start-company" type="button" class="btn-primary btn-big">Sign the loan &amp; start</button>
+          ${this.onImport ? '<button id="setup-import" type="button" class="btn-ghost">Import a save file</button>' : ''}
+        </div>
+        <p id="setup-warning" class="warning"></p>
       </div>
-      <p id="setup-warning" class="warning"></p>
     </section>`;
     this.bind();
     this.render();
   }
 
   bind() {
-    this.rootEl.querySelector('#command-style').addEventListener('change', (e) => { this.commandStyle = e.target.value; });
-    this.rootEl.querySelector('#setup-import')?.addEventListener('click', () => this.onImport());
-    this.rootEl.querySelector('#start-company').addEventListener('click', () => {
-      const captainName = this.rootEl.querySelector('#captain-name').value.trim();
-      if (!captainName || !this.selectedArchetypeId || this.selectedCompanions.length !== 2 || !this.selectedShipId) {
-        this.rootEl.querySelector('#setup-warning').textContent = 'Complete all choices: name, archetype, two companions, and one ship.';
+    const q = (sel) => this.rootEl.querySelector(sel);
+    q('#command-style').addEventListener('change', (e) => { this.commandStyle = e.target.value; this.render(); });
+    q('#captain-name').addEventListener('input', () => this.renderSummary());
+    q('#setup-import')?.addEventListener('click', () => this.onImport());
+    q('#start-company').addEventListener('click', () => {
+      const captainName = q('#captain-name').value.trim();
+      const missing = [];
+      if (!captainName) missing.push('a name');
+      if (!this.selectedArchetypeId) missing.push('a background');
+      if (this.selectedCompanions.length !== 2) missing.push('two companions');
+      if (!this.selectedShipId) missing.push('a ship');
+      if (missing.length) {
+        q('#setup-warning').textContent = `Still need: ${missing.join(', ')}.`;
         return;
       }
-      this.onStart({ captainName, captainArchetypeId: this.selectedArchetypeId, commandStyle: this.commandStyle, selectedCompanionIds: this.selectedCompanions, selectedStarterShipId: this.selectedShipId });
+      this.onStart({
+        captainName, captainArchetypeId: this.selectedArchetypeId, commandStyle: this.commandStyle,
+        selectedCompanionIds: this.selectedCompanions, selectedStarterShipId: this.selectedShipId, difficulty: this.difficulty
+      });
     });
   }
 
@@ -61,40 +89,68 @@ export default class NewGameUI {
   }
 
   render() {
-    const arch = this.rootEl.querySelector('#arch-cards');
-    arch.innerHTML = '';
-    captainArchetypes.forEach((a) => {
-      arch.appendChild(this.card(`setup-card ${this.selectedArchetypeId === a.id ? 'selected' : ''}`,
-        `<strong>${esc(a.name)}</strong><p>${esc(a.description)}</p><p class="subtext">Traits: ${esc(a.traits.join(', '))}</p>`,
-        () => {
-          this.selectedArchetypeId = a.id;
-          const mods = Object.entries(a.attributeModifiers).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v}`).join(', ');
-          this.rootEl.querySelector('#arch-preview').textContent = `${a.background} (${mods})`;
-          this.render();
-        }));
+    const q = (sel) => this.rootEl.querySelector(sel);
+
+    const dc = q('#difficulty-cards');
+    dc.innerHTML = '';
+    Object.values(DIFFICULTIES).forEach((d) => {
+      dc.appendChild(this.card(`setup-card ${this.difficulty === d.id ? 'selected' : ''}`,
+        `<strong>${esc(d.label)}</strong> <span class="tag">${esc(d.tagline)}</span><p>${esc(d.description)}</p>`,
+        () => { this.difficulty = d.id; this.render(); }));
     });
 
-    const cc = this.rootEl.querySelector('#companion-cards');
+    q('#style-preview').textContent = COMMAND_STYLES[this.commandStyle].summary;
+
+    const arch = q('#arch-cards');
+    arch.innerHTML = '';
+    captainArchetypes.forEach((a) => {
+      const perk = ARCHETYPE_PERKS[a.id];
+      arch.appendChild(this.card(`setup-card ${this.selectedArchetypeId === a.id ? 'selected' : ''}`,
+        `<strong>${esc(a.name)}</strong><p>${esc(a.description)}</p><p class="perk">${esc(perk?.summary ?? '')}</p><p class="subtext">Traits: ${esc(a.traits.join(', '))}</p>`,
+        () => { this.selectedArchetypeId = a.id; this.render(); }));
+    });
+
+    const cc = q('#companion-cards');
     cc.innerHTML = '';
     this.candidates.forEach((c) => {
       const active = this.selectedCompanions.includes(c.id);
       const disabled = !active && this.selectedCompanions.length >= 2;
-      cc.appendChild(this.card(`setup-card ${active ? 'selected' : ''}`,
-        `<strong>${esc(c.name)}</strong><p>${esc(species[c.species]?.name ?? c.species)} • ${esc(c.archetype)}</p><p>${esc(c.rolePreference)} • $${c.wage}/day</p><p class="subtext">Cmd ${c.attributes.command} • Nav ${c.attributes.navigation} • Eng ${c.attributes.engineering}</p><p class="subtext">${esc(c.backstory)}</p>`,
+      cc.appendChild(this.card(`setup-card setup-card--crew ${active ? 'selected' : ''}`,
+        `<div class="setup-crew">${avatar({ ...c, isCaptain: false }, 64)}<div><strong>${esc(c.name)}</strong><p>${esc(species[c.species]?.name ?? c.species)} · ${esc(c.archetype)}</p></div></div>
+        <p>${esc(c.rolePreference)} · ${money(c.wage)}/day</p><p class="skills"><span>CMD <b>${c.attributes.command}</b></span><span>NAV <b>${c.attributes.navigation}</b></span><span>ENG <b>${c.attributes.engineering}</b></span></p>
+        <p class="subtext">${esc(c.traits.join(', '))}. ${esc(c.backstory)}</p>`,
         () => {
           this.selectedCompanions = active ? this.selectedCompanions.filter((id) => id !== c.id) : [...this.selectedCompanions, c.id];
           this.render();
         }, disabled));
     });
-    this.rootEl.querySelector('#companion-warning').textContent = `Selected ${this.selectedCompanions.length}/2`;
+    q('#companion-count').textContent = `${this.selectedCompanions.length}/2`;
 
-    const sc = this.rootEl.querySelector('#ship-cards');
+    const sc = q('#ship-cards');
     sc.innerHTML = '';
+    const d = DIFFICULTIES[this.difficulty];
     starterShips.forEach((s) => {
-      const damaged = Object.entries(s.compartments).filter(([, v]) => v.status !== 'Operational').map(([k, v]) => `${k} ${v.status}`);
-      sc.appendChild(this.card(`setup-card ${this.selectedShipId === s.id ? 'selected' : ''}`,
-        `<strong>${esc(s.name)}</strong><p>${esc(s.hullClass)} — ${esc(s.role)}</p><p>Crew ${s.minCrew}/${s.optimalCrew}/${s.maxCrew} (min/optimal/max) • Fuel ${s.startingFuel}/${s.fuelCapacity} • Cargo ${s.cargoCapacity}</p><p>Quirks: ${esc(s.quirks.join(', '))}</p><p class="subtext">Wear: ${esc(damaged.join(', '))}</p><p class="subtext">Best fit: ${esc(s.bestCareerFit)}</p>`,
+      const principal = loanPrincipalFor(s, this.difficulty);
+      const weekly = amortizedWeeklyPayment(principal, d.apr);
+      const preview = { ...s, templateId: s.id, compartments: Object.fromEntries(Object.entries(s.compartments).map(([k, v]) => [k, v.condition])), integrity: s.compartments.hull.condition };
+      const quirks = s.quirks.map((qk) => `${qk} (${Object.entries(QUIRK_EFFECTS[qk] ?? {}).map(([k, v]) => formatEffect(k, v)).join(', ')})`);
+      sc.appendChild(this.card(`setup-card setup-card--ship ${this.selectedShipId === s.id ? 'selected' : ''}`,
+        `${shipSchematic(preview)}<strong>${esc(s.name)}</strong><p>${esc(s.hullClass)}: ${esc(s.description)}</p>
+        <div class="ship-terms"><span>Loan <b>${money(principal)}</b></span><span>Weekly <b>${money(weekly)}</b></span><span>Job size <b>×${s.contractScale}</b></span></div>
+        <p>Crew ${s.minCrew}–${s.maxCrew} · fuel ${s.fuelCapacity} · ${s.dailyFuel}/day · ${s.utilitySlots} upgrade slots</p>
+        <p class="subtext">${esc(quirks.join('; '))}</p>`,
         () => { this.selectedShipId = s.id; this.render(); }));
     });
+    this.renderSummary();
+  }
+
+  renderSummary() {
+    const q = (sel) => this.rootEl.querySelector(sel);
+    const d = DIFFICULTIES[this.difficulty];
+    const ship = starterShips.find((s) => s.id === this.selectedShipId);
+    const name = q('#captain-name').value.trim() || 'You';
+    if (!ship) { q('#setup-summary').textContent = `${d.label}: start with ${money(d.startCash)}. Pick a ship to see your loan.`; return; }
+    const principal = loanPrincipalFor(ship, this.difficulty);
+    q('#setup-summary').innerHTML = `<strong>${esc(name)}</strong> borrows <strong>${money(principal)}</strong> from Canaan Mutual at ${(d.apr * 100).toFixed(0)}% for the <strong>${esc(ship.name)}</strong>: ${money(amortizedWeeklyPayment(principal, d.apr))} a week for two years, first payment due in 14 days. You start with ${money(d.startCash)}.`;
   }
 }

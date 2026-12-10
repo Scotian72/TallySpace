@@ -3,151 +3,133 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#030712" />
     <title>TallySpace</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23030712'/%3E%3Cpath d='M12 3l4 7v8l-4 3-4-3v-8z' fill='%23e2e8f0' stroke='%2338bdf8'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <main id="new-game-root" class="app"></main>
+
     <main class="app" id="game-shell" hidden>
       <header class="topbar">
-        <h1 id="game-title">TallySpace</h1>
-        <p id="build-status" class="build">Build</p>
+        <div class="brand">
+          <svg viewBox="0 0 24 24" class="brand-mark" aria-hidden="true"><path d="M12 2l4 7v9l-4 4-4-4V9z" fill="#e2e8f0" stroke="#38bdf8" stroke-width="1.4"/><path d="M8 13l-4 3v3l4-1M16 13l-4 0M16 13l4 3v3l-4-1" fill="none" stroke="#38bdf8" stroke-width="1.4"/></svg>
+          <div>
+            <h1 id="game-title">TallySpace</h1>
+            <p id="build-status" class="build">Build</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn-ghost" data-action="save" title="Save now (the game also autosaves)">Save</button>
+          <button type="button" class="btn-ghost" data-action="download" title="Download a save file">Download</button>
+          <button type="button" class="btn-ghost" data-action="import" title="Load a save file">Import</button>
+          <button type="button" class="btn-ghost btn-ghost--danger" data-action="new-game">New Game</button>
+        </div>
       </header>
-      <p id="status-message" class="status">Awaiting command.</p>
-      <div id="alert-banners" class="alert-stack"></div>
-      <p id="player-loop-hint" class="loop-hint"></p>
 
-      <section class="panel action-bar">
-        <div class="controls">
-          <button id="advance-1-day" type="button" class="btn-primary">Advance 1 Day</button>
-          <button id="advance-10-days" type="button" class="btn-primary">Advance 10 Days</button>
-          <span class="spacer"></span>
-          <button id="save-game" type="button" class="btn-secondary">Save</button>
-          <button id="download-save" type="button" class="btn-secondary">Download Save</button>
-          <button id="import-save" type="button" class="btn-secondary">Import Save</button>
-          <button id="new-game" type="button" class="btn-danger">New Game</button>
+      <section id="hud" class="hud" aria-label="Company status"></section>
+
+      <section class="command-strip">
+        <p id="status-message" class="status" role="status" aria-live="polite">Awaiting command.</p>
+        <div class="advance">
+          <button type="button" class="btn-primary" data-action="advance-1" id="advance-1-day">Next Day</button>
+          <button type="button" class="btn-primary btn-primary--alt" data-action="advance-10" id="advance-10-days" title="Advance up to 10 days. Stops when something needs you.">Advance 10 ▸▸</button>
         </div>
       </section>
+      <div id="alert-banners" class="alert-stack"></div>
 
-      <section class="stats">
-        <p><strong>Day</strong> <span id="current-day">1</span></p>
-        <p><strong>Cash</strong> <span id="company-cash">$0</span></p>
-        <p><strong>Ships</strong> <span id="ship-count">0</span></p>
-        <p><strong>Crew</strong> <span id="crew-count">0</span></p>
-      </section>
-
-      <nav class="tabs" id="tabs">
-        <button data-tab="command" class="tab-btn active">Command</button>
-        <button data-tab="missions" class="tab-btn">Missions <span id="missions-badge" class="badge">0</span></button>
-        <button data-tab="ship" class="tab-btn">Ship</button>
-        <button data-tab="crew" class="tab-btn">Crew</button>
-        <button data-tab="map" class="tab-btn">Map</button>
-        <button data-tab="market" class="tab-btn">Finances</button>
-        <button data-tab="log" class="tab-btn">Log</button>
-        <button data-tab="help" class="tab-btn">How to Play</button>
-        <button data-tab="dev-tools" class="tab-btn tab-btn--dev">Dev Tools</button>
+      <nav class="tabs" id="tabs" role="tablist">
+        <button data-tab="bridge" class="tab-btn active" role="tab">Bridge</button>
+        <button data-tab="contracts" class="tab-btn" role="tab">Contracts <span id="contracts-badge" class="badge">0</span></button>
+        <button data-tab="ship" class="tab-btn" role="tab">Ship</button>
+        <button data-tab="crew" class="tab-btn" role="tab">Crew <span id="crew-badge" class="badge">0</span></button>
+        <button data-tab="finances" class="tab-btn" role="tab">Finances</button>
+        <button data-tab="log" class="tab-btn" role="tab">Log</button>
+        <button data-tab="help" class="tab-btn" role="tab">How to Play</button>
+        <button data-tab="dev" class="tab-btn tab-btn--dev" role="tab">Dev</button>
       </nav>
 
-      <section class="panel tab-panel active" data-panel="command">
-        <h2>Command Dashboard</h2>
-        <div class="command-grid">
-          <p><strong>Ship:</strong> <span id="command-ship-name">-</span></p>
-          <p><strong>Location:</strong> <span id="command-location">-</span></p>
-          <p><strong>Captain:</strong> <span id="command-captain">-</span></p>
-          <p><strong>Phase:</strong> <span id="command-mission-phase">IDLE</span></p>
-          <p class="command-state"><strong>Status:</strong> <span id="command-status">IDLE</span></p>
-          <p class="command-state"><strong>Active Contract:</strong> <span id="command-active-contract">None</span></p>
-        </div>
-        <p id="travel-headline" class="travel-headline">Awaiting orders.</p>
-        <p id="travel-eta" class="subtext"></p>
-        <div class="progress"><span id="command-progress-fill"></span></div>
-        <p id="command-progress-label" class="subtext">0% complete</p>
-        <p><strong>Daily cost:</strong> <span id="command-burn">$0/day</span></p>
-        <p><strong>Projection:</strong> <span id="command-projection">No mission selected.</span></p>
-      </section>
+      <section class="tab-panel active" data-panel="bridge" id="panel-bridge"></section>
+      <section class="tab-panel" data-panel="contracts" id="panel-contracts"></section>
+      <section class="tab-panel" data-panel="ship" id="panel-ship"></section>
+      <section class="tab-panel" data-panel="crew" id="panel-crew"></section>
+      <section class="tab-panel" data-panel="finances" id="panel-finances"></section>
+      <section class="tab-panel" data-panel="log" id="panel-log"></section>
 
-      <section class="panel tab-panel" data-panel="missions">
-        <h2>Contract Board</h2>
-        <p class="subtext">Jobs posted at your current station. Accepting a contract launches the ship; it pays out when you arrive.</p>
-        <div class="missions-layout">
-          <ul id="contract-board" class="crew-list"></ul>
-          <div id="mission-briefing" class="mission-briefing"></div>
-        </div>
-      </section>
-
-      <section class="panel tab-panel" data-panel="ship">
-        <h2>Ship Operations</h2>
-        <div class="command-grid">
-          <p><strong>Fuel:</strong> <span id="ship-fuel">0/0</span></p>
-          <p><strong>Docked at:</strong> <span id="ship-location">-</span></p>
-          <p><strong>Readiness:</strong> <span id="ship-readiness">-</span></p>
-          <p><strong>Hull integrity:</strong> <span id="ship-integrity">-</span></p>
-          <p><strong>Crew wages:</strong> <span id="wage-burden">$0/day</span></p>
-          <p><strong>Operation mode:</strong> <select id="ship-mode" title="LOW: slower, cheaper, safer. HIGH: faster voyages and +15% pay, but more fatigue and risk."><option value="LOW">LOW</option><option value="NORMAL" selected>NORMAL</option><option value="HIGH">HIGH</option></select></p>
-        </div>
-        <h3>Compartments <span class="subtext">(★ = critical systems)</span></h3>
-        <div id="ship-compartments" class="mini-bars compartments"></div>
-        <h3>Dockyard</h3>
-        <div class="controls">
-          <button id="refuel-ship" type="button">Refuel</button>
-          <button type="button" data-repair-scope="HULL" data-label="Patch Hull">Patch Hull</button>
-          <button type="button" data-repair-scope="CRITICAL" data-label="Critical Repairs">Critical Repairs</button>
-          <button type="button" data-repair-scope="ALL" data-label="Full Overhaul" class="btn-secondary">Full Overhaul</button>
-          <button id="rest-crew" type="button">Rest Crew</button>
-        </div>
-      </section>
-
-      <section class="panel tab-panel" data-panel="crew"><h2>Crew</h2><ul id="company-crew" class="crew-list"></ul><h3>Recruitment</h3><ul id="recruitment-list" class="crew-list"></ul></section>
-      <section class="panel tab-panel" data-panel="map"><h2>Sector Map</h2><p id="system-description">-</p><h3>Connected systems</h3><ul id="destinations-list" class="crew-list"></ul></section>
-      <section class="panel tab-panel" data-panel="market">
-        <h2>Finances</h2>
-        <p><strong>Daily wages:</strong> <span id="fin-daily-wages">$0/day</span></p>
-        <p><strong>Fuel costs (recent):</strong> <span id="fin-fuel-cost">$0</span></p>
-        <p><strong>Repair costs (recent):</strong> <span id="fin-repair-cost">$0</span></p>
-        <p><strong>Net income (last 10 days):</strong> <span id="fin-net-10">$0</span></p>
-        <p><strong>Projection:</strong> <span id="fin-bankrupt">Stable.</span></p>
-        <div class="controls"><button id="export-data" type="button" class="btn-secondary">Export Report</button><button id="copy-export-json" type="button" class="btn-secondary">Copy Report JSON</button></div>
-      </section>
-      <section class="panel tab-panel" data-panel="log"><h2>Captain's Log</h2><ul id="event-log"></ul></section>
-
-      <section class="panel tab-panel help" data-panel="help">
+      <section class="tab-panel help panel" data-panel="help">
         <h2>How to Play</h2>
-        <p>You run a small, struggling shipping company. Every day costs wages. Contracts are how you earn. Keep the ship flying and the crew willing, and grow your cash.</p>
-        <h3>The core loop</h3>
+        <p class="lead">You own one tired old ship, a small crew, and a very large loan from <strong>Canaan Mutual</strong>. Pay the ship off and it's yours. Miss too many payments and the bank takes it back.</p>
+
+        <div class="help-grid">
+          <div class="help-card">
+            <h3>Win</h3>
+            <p>Pay the ship loan down to zero. You can pay extra any time on the <em>Finances</em> tab. The sooner you finish, the better your career score. After you win you can keep flying in free play.</p>
+          </div>
+          <div class="help-card help-card--bad">
+            <h3>Lose</h3>
+            <p><strong>Repossession:</strong> a loan payment is due every 7 days. Miss three (four on Easy) and the bank takes the ship. Six on-time payments in a row clear one strike.<br/>
+            <strong>Bankruptcy:</strong> stay below your overdraft limit for 7 days and the bank closes the company.</p>
+          </div>
+        </div>
+
+        <h3>The daily loop</h3>
         <ol>
-          <li><strong>Missions tab:</strong> pick a contract and read the briefing: pay, voyage length, success chance, and wages for the trip.</li>
-          <li><strong>Accept &amp; Launch:</strong> the ship departs straight away and burns one jump of fuel.</li>
-          <li><strong>Advance days</strong> until you arrive. The contract resolves on arrival: <em>success</em> pays in full, <em>partial</em> pays 55%, <em>failure</em> pays nothing and damages the hull.</li>
-          <li><strong>Docked again:</strong> refuel, repair and rest the crew, then take the next job. The board only shows jobs posted at your current station.</li>
+          <li><strong>Contracts:</strong> pick a job at the station you're docked at. Each job shows its pay, deposit, length, odds, who decides it and what it really earns after wages and fuel.</li>
+          <li><strong>Accept:</strong> the client pays a 20% deposit and the ship launches immediately.</li>
+          <li><strong>Advance days</strong> until you arrive. Things happen on the way. When an event pops up, choose what to do; the calendar waits for you.</li>
+          <li><strong>On arrival:</strong> <em>success</em> pays in full, <em>partial</em> pays 55%, <em>failure</em> pays only the deposit, damages the hull and can injure crew.</li>
+          <li><strong>Docked:</strong> refuel, repair, rest the crew, hire, buy upgrades at a shipyard, then take the next job.</li>
         </ol>
-        <h3>Things to watch</h3>
+
+        <h3>Contract types</h3>
+        <table class="help-table">
+          <thead><tr><th>Type</th><th>Decided by</th><th>Needs</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>Freight</td><td>Captain's command</td><td>-</td><td>Cargo pods raise the pay.</td></tr>
+            <tr><td>Passenger</td><td>Captain's command</td><td>Life support 60+</td><td>Extra reputation.</td></tr>
+            <tr><td>Survey</td><td>Best navigator</td><td>Sensors 55+</td><td>+50% crew XP.</td></tr>
+            <tr><td>Escort</td><td>Captain's command</td><td>Weapons bay 50+</td><td>Best pay, most damage.</td></tr>
+            <tr><td>Salvage Lead</td><td>Best engineer</td><td>-</td><td>A good haul pays up to 60% extra.</td></tr>
+            <tr><td>Emergency Delivery</td><td>Best navigator</td><td>-</td><td>Short; HIGH mode helps.</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Your ship and crew</h3>
         <ul>
-          <li><strong>Cash:</strong> wages are paid every day, docked or flying. Idle days are lost money.</li>
-          <li><strong>Hull:</strong> below 35% the ship is DAMAGED, and below 20% it can't launch. Failed missions and dangerous systems hurt the hull.</li>
-          <li><strong>Fuel:</strong> each launch burns a jump's worth. Prices differ by station, so fill up where it's cheap.</li>
-          <li><strong>Crew:</strong> high fatigue lowers morale. If morale falls below 10, crew start quitting, and that includes your captain.</li>
-          <li><strong>Risk:</strong> riskier jobs pay more, but a strong captain (Command) is what keeps success odds up.</li>
+          <li><strong>Every day costs money:</strong> wages, dock fees while docked, fuel while flying, and the weekly loan payment. Idle days hurt.</li>
+          <li><strong>Hull:</strong> below 35% the ship is damaged; below 20% it can't launch. Ship systems matter too: a broken weapons bay means no escort jobs.</li>
+          <li><strong>Fuel:</strong> each launch burns fuel, and so does every day in flight. Run dry mid-lane and an emergency tender costs three times the price.</li>
+          <li><strong>Crew:</strong> tired crew lose morale; crew with very low morale quit (you, the founder, never will). Injured crew are off duty until they heal. If payroll bounces, everyone gets unhappy.</li>
+          <li><strong>Traits and backgrounds matter:</strong> a <em>Natural Leader</em> captain improves every contract; a <em>Fixer</em> aboard makes repairs cheaper. The Ship tab lists every bonus you have and where it comes from.</li>
+          <li><strong>Reputation</strong> rises with good work and falls with failures and missed payments. Higher reputation means more and better-paid contracts.</li>
+          <li><strong>Operation mode:</strong> HIGH is faster and pays 10% more but tires the crew, burns fuel and invites trouble. LOW is the reverse.</li>
         </ul>
+
         <h3>Tips</h3>
         <ul>
-          <li>Short, low-risk contracts are the safest way to build cash early.</li>
-          <li><em>Patch Hull</em> is the cheap fix. <em>Full Overhaul</em> repairs every compartment and can empty your account.</li>
-          <li>HIGH mode makes voyages faster and pays 15% more, but tires the crew. LOW mode does the opposite.</li>
-          <li>The game autosaves after every action. Use <em>Download Save</em> to back up or move your company to another device.</li>
+          <li>Your first two weeks are the most dangerous. Take safe, short jobs near New Canaan and keep a cushion for the loan payment.</li>
+          <li>Watch the <em>Expected net</em> number on each contract, not just the pay.</li>
+          <li>Shipyards (New Canaan and Arclight) sell upgrades. Cargo pods and armor plating pay for themselves.</li>
+          <li>The game autosaves after every action. <em>Download</em> makes a backup file you can import on any device.</li>
         </ul>
       </section>
 
-      <section class="panel tab-panel" data-panel="dev-tools">
-        <h2>Dev Tools — Autoplay Bot</h2>
+      <section class="tab-panel panel" data-panel="dev">
+        <h2>Dev Tools: Autoplay Bot</h2>
         <p class="subtext">The bot plays a <strong>copy</strong> of your current game with a fixed seed and checks the game's rules every day. Your real game is not changed.</p>
-        <div class="controls"><button id="run-bot-30" type="button">Simulate 30 Days</button><button id="run-bot-100" type="button">Simulate 100 Days</button><button id="run-bot-365" type="button">Simulate 365 Days</button><button id="export-bot-report" type="button" class="btn-secondary">Export Bot Report</button></div>
-        <p><strong>Result:</strong> <span id="bot-status">Not run yet</span></p>
-        <p><strong>Days simulated:</strong> <span id="bot-day">0</span></p>
-        <p><strong>Last bot action:</strong> <span id="bot-action">-</span></p>
-        <p><strong>Rule failures:</strong> <span id="bot-failure">-</span></p>
-        <div id="bot-summary"></div>
+        <div class="controls">
+          <button type="button" data-action="bot" data-arg="30">Simulate 30 days</button>
+          <button type="button" data-action="bot" data-arg="100">Simulate 100 days</button>
+          <button type="button" data-action="bot" data-arg="365">Simulate 365 days</button>
+          <button type="button" class="btn-secondary" data-action="bot-export">Export bot report</button>
+          <button type="button" class="btn-secondary" data-action="export-report">Export game report</button>
+        </div>
+        <div id="bot-summary" class="bot-summary"><p class="subtext">Not run yet.</p></div>
       </section>
     </main>
+
+    <div id="modal-root" class="modal-root" hidden></div>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>
