@@ -22,6 +22,9 @@ import { newTestGame, newDerelictGame } from './helpers.mjs';
 import * as Derelict from '../src/engine/Derelict.js';
 import * as Course from '../src/engine/Course.js';
 import * as Combat from '../src/engine/Combat.js';
+import * as Trade from '../src/engine/Trade.js';
+import * as Yard from '../src/engine/Shipyard.js';
+import { GOOD_IDS, STATION_TRADE, TRADE_RULES } from '../src/data/trade.js';
 import { TACTICS, ENEMIES } from '../src/data/combat.js';
 import { LANE_PLACES, PLACES, PLACE_KINDS, ENCOUNTERS, APPROACHES } from '../src/data/sectors.js';
 import { DERELICT_RULES, DERELICT_SYSTEMS, LOG_FRAGMENTS } from '../src/data/derelict.js';
@@ -2787,6 +2790,176 @@ test('CB7 encounters start fights, and the bots fight them to the end', () => {
     assert.deepEqual(report.invariantFailures.map((f) => f.reasons).flat(), [], style);
     assert.ok(report.daysCompleted === 200 || /LOST/.test(report.stopReason), `${style} never got stuck (${report.stopReason} day ${report.daysCompleted})`);
   }
+});
+
+test('TR1 every station trades every good; made-here is cheap, needed-here is dear', () => {
+  const g = newTestGame({ seed: 3, shipId: 'old-freighter' });
+  Object.entries(STATION_TRADE).forEach(([id, t]) => {
+    assert.ok(systemById[id], id);
+    assert.ok(t.makes.length && t.needs.length, `${id} makes and needs something`);
+    assert.ok(!t.makes.some((x) => t.needs.includes(x)), `${id} doesn't both make and need a good`);
+    GOOD_IDS.forEach((good) => {
+      assert.ok(Number.isInteger(g.market.stations[id][good].stock), `${id} ${good} stock`);
+      assert.ok(Trade.buyPrice(g, id, good) > Trade.sellPrice(g, id, good), `${id} ${good}: buy above sell`);
+    });
+  });
+  // Every good is made somewhere and needed somewhere.
+  GOOD_IDS.forEach((good) => {
+    assert.ok(Object.values(STATION_TRADE).some((t) => t.makes.includes(good)), `${good} is made somewhere`);
+    assert.ok(Object.values(STATION_TRADE).some((t) => t.needs.includes(good)), `${good} is needed somewhere`);
+  });
+  assert.ok(Trade.usualPrice('vesta-ring', 'food') < Trade.usualPrice('new-canaan', 'food'));
+});
+
+test('TR2 buying pushes the price up, selling pushes it down, and profit is tracked', () => {
+  const g = newTestGame({ seed: 3, shipId: 'old-freighter' });
+  const before = Trade.buyPrice(g, 'new-canaan', 'medicine');
+  const cash = g.company.cash;
+  const r = g.buyGoods('medicine', 40);
+  assert.ok(r.ok, r.message);
+  assert.ok(Trade.buyPrice(g, 'new-canaan', 'medicine') > before, 'price rose');
+  assert.equal(g.market.hold.medicine.qty, 40);
+  assert.equal(Math.round(cash - g.company.cash), g.market.hold.medicine.cost);
+  assert.equal(Trade.holdUsed(g), 40);
+  // Somewhere that needs it pays more than New Canaan charged.
+  g.ship.location = 'vesta-ring';
+  const sellBefore = Trade.sellPrice(g, 'vesta-ring', 'medicine');
+  const s = g.sellGoods('medicine', 'all');
+  assert.ok(s.ok, s.message);
+  assert.ok(Trade.sellPrice(g, 'vesta-ring', 'medicine') < sellBefore, 'price fell');
+  assert.ok(g.stats.trade.profit > 0, `profit ${g.stats.trade.profit}`);
+  assert.equal(g.market.hold.medicine, undefined);
+  assert.ok(g.market.seen['vesta-ring'] && g.market.seen['new-canaan'], 'both prices remembered');
+});
+
+test('TR3 trade needs port, hold space, cash, and a lax station for arms', () => {
+  const g = newTestGame({ seed: 3, shipId: 'old-cutter' });
+  assert.match(g.buyGoods('food', 10_000).message, /only have|hold/);
+  g.company.cash = 50;
+  assert.match(g.buyGoods('food', 10).message, /you have/);
+  g.company.cash = 50_000;
+  assert.match(g.buyGoods('arms', 5).message, /Security is too tight/);
+  g.ship.location = 'wrens-edge';
+  assert.ok(g.buyGoods('arms', 5).ok, 'arms change hands at Wren\'s Edge');
+  assert.ok(g.hasIllegalGoods());
+  g.travel('pale-reef');
+  assert.match(g.sellGoods('arms', 5).message, /Dock first/);
+  assert.equal(Trade.maxBuy(g, 'food'), 0);
+});
+
+test('TR4 cargo jobs need part of the hold empty; trade goods can block them', () => {
+  const g = newTestGame({ seed: 3, shipId: 'old-freighter' });
+  const job = { type: 'Freight' };
+  assert.ok(CONTRACT_TYPES.Freight.usesCargo);
+  assert.equal(Trade.contractHoldBlocker(g, job), null);
+  g.company.cash = 500_000;
+  const room = g.getCargoCapacity();
+  assert.ok(g.buyGoods('parts', Math.min(room - 20, g.market.stations['new-canaan'].parts.stock)).ok);
+  assert.match(Trade.contractHoldBlocker(g, job), /free hold/);
+  assert.equal(Trade.contractHoldBlocker(g, { type: 'Escort' }), null, 'escort work carries no cargo');
+  // Shipyards won't swap a hull with goods aboard.
+  assert.match(Yard.getYardBlocker(g) ?? '', /trade goods/);
+});
+
+test('TR5 the market saves, loads, and survives a bad or missing save', () => {
+  const g = newTestGame({ seed: 8, shipId: 'old-freighter' });
+  g.buyGoods('luxuries', 12);
+  for (let i = 0; i < 5; i += 1) g.advanceDay();
+  const back = roundTrip(g);
+  assert.deepEqual(back.market.hold, g.market.hold);
+  assert.deepEqual(back.market.stations, g.market.stations);
+  assert.deepEqual(back.marketRng.getState(), g.marketRng.getState());
+  back.advanceDay(); g.advanceDay();
+  assert.deepEqual(back.market.stations, g.market.stations, 'same drift after loading');
+  // Old saves have no market: they get a fresh one and an empty hold.
+  const old = JSON.parse(JSON.stringify(g.toSave()));
+  delete old.market;
+  const fresh = GameSession.fromSave(old);
+  assert.deepEqual(fresh.market.hold, {});
+  assert.ok(fresh.market.stations['saltmarsh'].food.stock > 0);
+  // Junk in the hold is dropped or repaired.
+  const bad = JSON.parse(JSON.stringify(g.toSave()));
+  bad.market.hold = { food: { qty: -4, cost: 10 }, unobtainium: { qty: 5, cost: 5 }, water: { qty: 7.8, cost: 'x' } };
+  bad.market.stations['new-canaan'].food = { stock: -50, drift: 9 };
+  const fixed = GameSession.fromSave(bad);
+  assert.deepEqual(Object.keys(fixed.market.hold), ['water']);
+  assert.equal(fixed.market.hold.water.qty, 7);
+  assert.equal(fixed.market.stations['new-canaan'].food.stock, 0);
+  assert.ok(Math.abs(fixed.market.stations['new-canaan'].food.drift) <= TRADE_RULES.driftMax);
+  assert.deepEqual(reachInvariants(fixed), []);
+});
+
+test('TR6 prices drift within bounds and stock recovers after a sell-off', () => {
+  const g = newTestGame({ seed: 4, shipId: 'old-freighter' });
+  g.market.stations['vesta-ring'].medicine.stock = 600;
+  const flooded = Trade.sellPrice(g, 'vesta-ring', 'medicine');
+  for (let i = 0; i < 60; i += 1) Trade.marketDay(g);
+  assert.ok(g.market.stations['vesta-ring'].medicine.stock < 150, `stock ${g.market.stations['vesta-ring'].medicine.stock}`);
+  assert.ok(Trade.sellPrice(g, 'vesta-ring', 'medicine') > flooded);
+  Object.values(g.market.stations).forEach((goods) => Object.values(goods).forEach((st) => {
+    assert.ok(Math.abs(st.drift) <= TRADE_RULES.driftMax + 1e-9);
+    assert.ok(st.stock >= 0);
+  }));
+  // An ore strike makes ore cheap where it hits.
+  const before = Trade.midPrice(g, 'copperhead', 'ore');
+  Reach.forceCondition(g, 'ore-strike', 'copperhead');
+  assert.ok(Trade.midPrice(g, 'copperhead', 'ore') < before * 0.75);
+});
+
+test('TR7 arms get seized: customs at tight stations, Patrol checkpoints; raiders take cargo', () => {
+  let seized = 0;
+  for (let i = 0; i < 40 && !seized; i += 1) {
+    const g = newTestGame({ seed: 100 + i, shipId: 'old-corvette' });
+    g.market.hold.arms = { qty: 10, cost: 3000, since: 1 };
+    const cash = g.company.cash;
+    if (Trade.onArrival(g, 'new-canaan')) {
+      seized += 1;
+      assert.equal(g.market.hold.arms, undefined);
+      assert.ok(g.company.cash < cash && g.heat > 0);
+    }
+  }
+  assert.ok(seized, 'customs found the arms at least once in 40 tries');
+  const g = newTestGame({ seed: 12, shipId: 'old-corvette' });
+  g.market.hold.arms = { qty: 6, cost: 2000, since: 1 };
+  g.market.hold.food = { qty: 20, cost: 700, since: 1 };
+  g.travel('kejik-gate');
+  g.ship.travelPlan.activePoint = 0;
+  startEvent(g, 'wp-patrol');
+  g.chooseEventOption(0);
+  assert.equal(g.market.hold.arms, undefined, 'checkpoint seized the arms');
+  assert.equal(g.market.hold.food.qty, 20, 'and left the food');
+  startEvent(g, 'wp-pirates');
+  const give = g.pendingEvent.options.findIndex((o) => /take the cargo/.test(o.label));
+  assert.ok(give >= 0 && !g.pendingEvent.options[give].disabledReason);
+  g.chooseEventOption(give);
+  assert.equal(Trade.holdUsed(g), 0, 'raiders took the lot');
+});
+
+test('TR8 a convoy at an action point buys your cargo, or sells you theirs', () => {
+  const g = newTestGame({ seed: 12, shipId: 'old-freighter' });
+  g.market.hold.food = { qty: 30, cost: 900, since: 1 };
+  g.travel('vesta-ring');
+  g.ship.travelPlan.activePoint = 0;
+  startEvent(g, 'wp-merchant');
+  let i = g.pendingEvent.options.findIndex((o) => /Sell them your cargo/.test(o.label));
+  assert.ok(i >= 0, 'sell option offered');
+  const cash = g.company.cash;
+  g.chooseEventOption(i);
+  assert.equal(Trade.holdUsed(g), 0);
+  assert.equal(Math.round(g.company.cash - cash), Math.round(30 * 40 * TRADE_RULES.convoyBuys));
+  g.lastEventResult = null;
+  startEvent(g, 'wp-merchant');
+  i = g.pendingEvent.options.findIndex((o) => /Buy their spare/.test(o.label));
+  assert.ok(i >= 0, 'buy option offered when the hold is empty');
+  g.chooseEventOption(i);
+  assert.equal(Trade.holdUsed(g), TRADE_RULES.convoyLot);
+});
+
+test('TR9 the careful bot trades on the side and keeps every rule', () => {
+  const g = newTestGame({ seed: 21, shipId: 'old-freighter' });
+  const report = new AutoplayBot({ snapshot: g.toSave(), seed: 77, style: 'careful' }).run(240);
+  assert.deepEqual(report.invariantFailures.map((f) => f.reasons).flat(), []);
+  assert.ok((report.trades ?? 0) > 0, 'made at least one trade');
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

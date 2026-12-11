@@ -43,6 +43,7 @@
         <button data-tab="bridge" class="tab-btn active" role="tab">Bridge</button>
         <button data-tab="derelict" class="tab-btn" role="tab" hidden>Derelict <span id="derelict-badge" class="badge" hidden>0</span></button>
         <button data-tab="contracts" class="tab-btn" role="tab">Contracts <span id="contracts-badge" class="badge">0</span></button>
+        <button data-tab="market" class="tab-btn" role="tab">Market <span id="market-badge" class="badge" hidden>0</span></button>
         <button data-tab="reach" class="tab-btn" role="tab">Regions <span id="reach-badge" class="badge" hidden>0</span></button>
         <button data-tab="ship" class="tab-btn" role="tab">Ship</button>
         <button data-tab="fleet" class="tab-btn" role="tab">Fleet <span id="fleet-badge" class="badge" hidden>1</span></button>
@@ -57,6 +58,7 @@
       <section class="tab-panel active" data-panel="bridge" id="panel-bridge"></section>
       <section class="tab-panel" data-panel="derelict" id="panel-derelict"></section>
       <section class="tab-panel" data-panel="contracts" id="panel-contracts"></section>
+      <section class="tab-panel" data-panel="market" id="panel-market"></section>
       <section class="tab-panel" data-panel="reach" id="panel-reach"></section>
       <section class="tab-panel" data-panel="ship" id="panel-ship"></section>
       <section class="tab-panel" data-panel="fleet" id="panel-fleet"></section>
@@ -100,6 +102,16 @@
           <li><strong>Fights are round by round.</strong> Pick a tactic each round: close and fire, stand off, target their guns or drive, evade, demand surrender, or break off. Each shows your hit chance and damage, and theirs. Hurt raiders run; a ship that can't run surrenders. Below 25% hull you have to give up.</li>
           <li><strong>When something is there, you decide.</strong> Fight, run, pay or bluff raiders; heave to for the Patrol or run; buy fuel from a convoy, trade news, or rob it; answer a distress call; bring salvage aboard.</li>
           <li><strong>Plot a course.</strong> Click any station on the map, not just a neighbour, to see the route, its days, fuel and dangers. The ship stops at each station overnight and can top up its fuel.</li>
+        </ul>
+
+        <h3>Trade goods</h3>
+        <ul>
+          <li><strong>The Market tab</strong> trades nine goods. Each station makes some (cheap) and needs others (dear): Vesta grows food, Copperhead refines metal, New Canaan makes medicine and parts, and the frontier needs nearly everything.</li>
+          <li><strong>Prices move.</strong> They drift day to day, Reach conditions push them, and so do you: buying a lot raises the price, selling a lot lowers it. Stock recovers over a couple of weeks.</li>
+          <li><strong>You only know what you've seen.</strong> Live prices only where you're docked. The price book remembers every station you've visited, and how long ago.</li>
+          <li><strong>One hold.</strong> Cargo jobs need 40% of the hold empty, so a hold full of goods can cost you work.</li>
+          <li><strong>Arms</strong> only trade where security is 40 or less. Customs at tight stations sometimes search, and a Patrol checkpoint always finds them.</li>
+          <li><strong>On the road</strong> a convoy will buy your cargo or sell you theirs. Raiders who beat you take a third of the hold, or you can hand it over and skip the fight.</li>
         </ul>
 
         <h3>The daily loop</h3>

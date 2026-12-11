@@ -50,6 +50,9 @@ export function finalizeBotReport(report, session) {
   report.shadowJobs = session.stats.shadowJobs ?? 0;
   report.fines = session.stats.fines ?? 0;
   report.fightLine = Object.entries(report.fights ?? {}).map(([k, n]) => `${k[0]}${n}`).join(',');
+  const tr = session.stats.trade ?? {};
+  report.tradeProfit = Math.round(tr.profit ?? 0);
+  report.tradeLine = report.trades ? `${report.trades}x ${Math.round((tr.profit ?? 0) / 1000)}k` : '';
   report.points = `${session.stats.pointsPassed ?? 0}/${session.stats.pointsAvoided ?? 0}`;
   report.approachLine = Object.entries(report.approaches ?? {}).map(([k, n]) => `${k[0]}${n}`).join(',');
   report.kindsLine = Object.entries(report.kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k.split(' ')[0].slice(0, 5)}${n}`).join(',');

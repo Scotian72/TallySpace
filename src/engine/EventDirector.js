@@ -17,6 +17,7 @@ import { ECHO_LINES, raiderThreat } from '../data/waypointEvents.js';
 import { startCombat, estimateFight } from './Combat.js';
 import { threatOf } from './Work.js';
 import { ENEMIES } from '../data/combat.js';
+import * as Trade from './Trade.js';
 
 const eventsById = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
 // Lower than before v3.2: action points on every voyage carry most of the drama now.
@@ -103,7 +104,7 @@ export function startEvent(s, eventId) {
       const odds = opt.check ? getCheckOdds(s, opt.check) : null;
       return {
         label: opt.labelFn ? opt.labelFn({ s, ctx }) : opt.label,
-        hint: opt.hint ?? '',
+        hint: typeof opt.hint === 'function' ? opt.hint({ s, ctx }) : opt.hint ?? '',
         disabledReason,
         check: odds ? { skill: opt.check.skill, chance: odds.chance, who: odds.who } : null
       };
@@ -340,6 +341,18 @@ export function applyEffects(s, fx, ctx) {
     s.ship.crewCount = crew.length;
     changes.push(`${recruit.name} joins the crew`);
   }
+  if (fx.goodsShare) {
+    const lost = Trade.loseGoods(s, fx.goodsShare);
+    if (lost.length) changes.push(`lost ${lost.join(', ')}`);
+  }
+  if (fx.seizeIllegal) {
+    const lost = Trade.loseGoods(s, 1, true);
+    if (lost.length) changes.push(`seized: ${lost.join(', ')}`);
+  }
+  if (fx.convoyTrade) {
+    const done = Trade.convoyTrade(s);
+    if (done) changes.push(done);
+  }
   if (fx.combat && ENEMIES[fx.combat]) {
     const contract = s.ship.activeContract;
     startCombat(s, fx.combat, { threat: combatThreat(s, fx.combat), contract });
@@ -404,6 +417,9 @@ export function estimateOptionValue(s, optionIndex) {
     if (fx.raiseOf) v -= 600;
     if (fx.hireRival) v += 1500;
     if (fx.intel) v += 250;
+    if (fx.goodsShare) v -= Trade.holdValueAtCost(s) * fx.goodsShare;
+    if (fx.seizeIllegal) v -= Object.entries(s.market?.hold ?? {}).filter(([g]) => Trade.isIllegal(g)).reduce((a, [, h]) => a + h.cost, 0);
+    if (fx.convoyTrade) { const o = Trade.convoyOffer(s); v += o.mode === 'sell' ? o.total - o.basis : Math.round(o.total * 0.12); }
     if (fx.combat) v += estimateFight(s, fx.combat, combatThreat(s, fx.combat));
     return v;
   };

@@ -2,6 +2,8 @@
 // starts them when the ship reaches a place where something is waiting.
 // ctx.point is the place's name ("the Static"), ctx.Point the same capitalised.
 import { CONTRACT_TYPES } from './rules.js';
+import * as Trade from '../engine/Trade.js';
+import { GOODS } from './trade.js';
 
 const armed = (s) => (typeof s.ship.compartments.weaponsBay === 'number' ? null : 'No weapons aboard');
 // Average security of the two ends of the lane you're on.
@@ -11,7 +13,8 @@ const laneSecurity = (s) => {
   return (s.securityOf(plan.from) + s.securityOf(plan.to)) / 2;
 };
 export const raiderThreat = (s) => Math.round(30 + (100 - laneSecurity(s)) * 0.45);
-const carryingContraband = (s) => !!CONTRACT_TYPES[s.ship.activeContract?.type]?.illegal;
+const illegalJob = (s) => !!CONTRACT_TYPES[s.ship.activeContract?.type]?.illegal;
+const carryingContraband = (s) => illegalJob(s) || Trade.hasIllegal(s);
 const heat = (s) => s.heat ?? 0;
 
 // Lines from the old Free Fleet band, in order. A thread to pull on later.
@@ -35,6 +38,9 @@ export const WAYPOINT_EVENTS = [
         failure: { fuel: -6, hull: -10, compartment: { engines: -6 } }, failureText: () => 'They catch your drive section with a lucky shot before you get clear.' },
       { label: 'Pay them off', hint: 'Costs money; nobody gets hurt', requires: (s) => (s.company.cash >= 800 + raiderThreat(s) * 25 ? null : 'Not enough cash'),
         effects: (s) => ({ cash: -(800 + raiderThreat(s) * 25), morale: -3 }), text: () => 'You pay. They take it and go. The crew doesn\'t say much for a while.' },
+      { label: 'Open the hold and let them take the cargo', hint: ({ s }) => `Lose your trade goods (about $${Trade.holdValueAtCost(s).toLocaleString()} at cost); nobody gets hurt`,
+        requires: (s) => (Trade.holdUsed(s) ? null : 'No trade goods aboard'),
+        effects: { goodsShare: 1, morale: -2 }, text: () => 'They match course, cut the cargo free and haul it away. Nobody fires a shot.' },
       { label: 'Bluff: claim a Patrol escort is a jump behind', hint: 'Command check', check: { skill: 'command', dc: 64 },
         success: { xp: 15, morale: 4 }, successText: ({ ctx }) => `${ctx.captain} says it flatly enough that they believe it. They're gone in a minute.`,
         failure: { hull: -12, cash: -600 }, failureText: () => 'They don\'t believe a word. They take what they can reach and leave you scorched.' }
@@ -65,11 +71,11 @@ export const WAYPOINT_EVENTS = [
   {
     id: 'wp-patrol', scripted: true, context: 'transit', weight: 0,
     title: ({ ctx }) => `Patrol checkpoint at ${ctx.point}`,
-    text: ({ s, ctx }) => `A Patrol cutter at ${ctx.point} signals you to heave to for inspection.${carryingContraband(s) ? ' The hold has a job in it that would not survive a close look.' : ''}${heat(s) >= 15 ? ' Your record is already on their screen.' : ''}`,
+    text: ({ s, ctx }) => `A Patrol cutter at ${ctx.point} signals you to heave to for inspection.${carryingContraband(s) ? ' The hold has something in it that would not survive a close look.' : ''}${heat(s) >= 15 ? ' Your record is already on their screen.' : ''}`,
     options: [
       { label: 'Heave to and let them look', hint: 'Fine if your record or your cargo is bad',
         effects: (s) => {
-          if (carryingContraband(s)) return { cash: -Math.round(1200 + heat(s) * 40), heat: 12, contractAdj: -40 };
+          if (carryingContraband(s)) return { cash: -Math.round(1200 + heat(s) * 40), heat: 12, ...(illegalJob(s) ? { contractAdj: -40 } : {}), ...(Trade.hasIllegal(s) ? { seizeIllegal: true } : {}) };
           if (heat(s) >= 15) return { cash: -Math.round(heat(s) * 40), heat: -6 };
           return { rep: 1, heat: -2 };
         },
@@ -96,6 +102,10 @@ export const WAYPOINT_EVENTS = [
           return { fuel: units, cash: -units * price };
         },
         text: () => 'Hoses across, money across, and they\'re on their way.' },
+      { label: 'Trade with them', labelFn: ({ s }) => (Trade.convoyOffer(s).mode === 'sell' ? 'Sell them your cargo' : `Buy their spare ${GOODS[Trade.convoyOffer(s).good].short.toLowerCase()}`),
+        hint: ({ s }) => { const o = Trade.convoyOffer(s); return o.mode === 'sell' ? `${o.qty} units for $${o.total.toLocaleString()} (you paid $${o.basis.toLocaleString()}). A fair flat price, no haggling` : `${o.qty} units at $${o.price} each, under most station prices`; },
+        requires: (s) => { const o = Trade.convoyOffer(s); return o.mode === 'buy' && !o.qty ? 'No hold space or cash' : null; },
+        effects: { convoyTrade: true }, text: () => 'Cargo across on a tether line, money across the net. Everyone is happy, or close enough.' },
       { label: 'Swap news about the lanes ahead', hint: 'A clearer forecast for the rest of the trip', effects: { intel: 0.85, morale: 2 }, text: () => 'They tell you what they saw on the way in. Some of it is even true.' },
       { label: 'Rob them', hint: 'A fight with their escort. Piracy: a big payday, a record, and a name', requires: armed,
         effects: { combat: 'convoy' }, text: () => 'You run out the guns and tell the convoy to heave to. Their escort turns to meet you.' },

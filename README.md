@@ -22,7 +22,7 @@ Then open http://localhost:8080.
 2. **Contracts tab:** each job shows pay, deposit, voyage length, odds, who decides it, and the *expected net* after wages and fuel. Accepting pays a 20% deposit and launches the ship. There are 13 kinds of work in five families (Transport, Security, Exploration, Extraction and Shadow), and each station posts the kinds that suit it: bounty hunts on the frontier, mining where there's ore, smuggling and piracy only where the Patrol is thin.
 3. **Advance days.** One turn is one day: do whatever you need while docked, then press Next Day. Every voyage passes **action points**, named places along the lane like the Static or Carrow's Shadow. Your sensors forecast what's waiting at each one as a probability (raiders 64%, quiet 22%...), and you choose how to take it: steady, go around (a day longer), or run dark. When something is there, the game stops for your decision; a fight plays out round by round, picking a tactic each time. Click any station on the map to plot a multi-stop course.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
-5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard.
+5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard. The **Market** tab lets you trade nine goods: buy where a thing is made, sell where it's needed. You see live prices only where you're docked, so the price book shows what you saw last time.
 6. **Regions tab:** two regions of six stations, joined by the Kejik jump gate. Both change while you fly: security drifts, lanes close, fuel runs short, booms come and go. Each station has its own standing with you, and a rival company, Marrow Line, competes for the same work. A $30,000 transit licence opens the Ferrous Shoals, where work pays about 15% more.
 7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
 8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*: six written characters with stories of their own.
@@ -61,6 +61,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
 | `src/engine/Derelict.js`, `src/data/derelict.js` | The derelict start: the orbit timer, systems, parts, the work party, salvage, rescue, scrapping, the recovered logs and the war lore |
 | `src/engine/Course.js`, `src/data/sectors.js`, `src/data/waypointEvents.js` | Courses and action points: named places on every lane, what tends to wait there, sensor scans and honest forecasts, approaches, multi-stop courses, and the encounters at each point |
+| `src/engine/Trade.js`, `src/data/trade.js` | Trade goods: what each station makes and needs, stock and price drift, the hold, buying and selling, the price book, customs and convoys. Has its own random stream. |
 | `src/engine/Combat.js`, `src/data/combat.js` | Turn-based fights: tactics, hit chances and damage from your real ship and crew, surrender and breaking off, outcomes and rewards |
 | `src/engine/Work.js` | New kinds of work: combat rating against threat, prospecting strikes, job wear, and the law (heat, fines, settling with the Patrol) |
 | `src/engine/Growth.js`, `src/data/growth.js` | Growth by doing: practice and potential ceilings, specialties, earned traits, role ratings, market value, raise requests |
@@ -80,6 +81,16 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.4.0: trade goods
+- **Buy low, sell high.** A new **Market** tab trades nine goods: food, water ice, ore, refined metals, machine parts, medical supplies, luxuries, salvaged tech and unlicensed arms. Each station makes some (cheap, plenty of stock) and needs others (dear, short). Vesta grows food, Copperhead refines metal, New Canaan makes medicine and parts, and the frontier needs nearly everything.
+- **Prices move.** Each good drifts at each station, Reach conditions move prices (an ore strike makes ore cheap; a pirate surge makes medicine and arms dear), and you move them yourself: buying a lot pushes the price up and selling a lot pushes it down. Stock recovers over a couple of weeks, so the same run doesn't pay forever.
+- **You only know what you've seen.** Live prices only where you're docked. The **price book** keeps the prices from every station you've visited and how old they are. Each good shows the best place you know to sell it.
+- **One hold.** Trade goods share the hold with the job. A cargo job (freight, salvage, mining) needs 40% of the hold empty, so a full hold of speculation can cost you work. A bigger ship or cargo pods carry more.
+- **Arms** only change hands where security is 40 or lower. Customs at high-security stations sometimes search the hold, and a Patrol checkpoint always finds them: seized, fined, and a mark on your record.
+- **On the road:** a convoy at an action point will buy your cargo at a fair flat price, or sell you some of theirs. Raiders who beat you take a third of the hold, and you can now hand the cargo over to avoid a fight.
+- The Finances ledger has a Trade column, and trade profit is tracked.
+- The careful bot trades on the side, sized so its own selling doesn't kill the price. Balance (careful bot, Normal, one year, 18 careers): 16 of 18 paid off and 1 lost, against 12 paid off and 2 lost with trading turned off. Hard over two years: 15 of 18 paid off (14 in v3.3). The derelict start still rescues 16 of 18, and the reckless bot is unchanged. Trading adds about a sixth to a careful career's income: worth doing, not a replacement for contracts. `BOT_NO_TRADE=1` runs the bot without it. 9 new tests (177 in all).
 
 ### v3.3.0: turn-based combat
 - **Fights are played out, round by round.** Choosing to fight raiders at an action point, rob a convoy, or turn on your bounty target opens the combat screen. Each round you pick a tactic, both ships fire, and the screen shows what's left of each side.

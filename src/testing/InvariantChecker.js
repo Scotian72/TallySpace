@@ -3,6 +3,7 @@ import { POSTS } from '../data/officers.js';
 import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
 import { DERELICT_SYSTEMS, DERELICT_RULES } from '../data/derelict.js';
 import { ENCOUNTERS, APPROACHES, PLACES } from '../data/sectors.js';
+import { GOODS, GOOD_IDS, TRADE_RULES } from '../data/trade.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
 const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
@@ -47,6 +48,7 @@ export function runInvariantChecks(ctx) {
     if (!isFiniteNumber(session.company.cash)) failures.push('Cash is NaN or infinite');
     if (session.ship.travelPlan && session.ship.travelPlan.daysRemaining < 1) failures.push('Voyage has no days remaining but has not docked');
     checkCourse(session, failures);
+    checkMarket(session, failures);
     if ((ship?.historyLog?.length ?? 0) > 100) failures.push('Ship history log is not capped');
     if ((company?.eventLog?.length ?? 0) > 400) failures.push('Captain\'s log is not capped');
     (company?.crew ?? []).forEach((c) => { if (c.level > 10) failures.push(`${c.name} is above the level cap`); });
@@ -169,6 +171,23 @@ function checkFleet(session, failures) {
 }
 
 // Action points and courses (v3.2).
+function checkMarket(session, failures) {
+  const m = session.market;
+  if (!m) { failures.push('No market'); return; }
+  Object.entries(m.hold ?? {}).forEach(([g, h]) => {
+    if (!GOODS[g]) failures.push(`Unknown goods in hold: ${g}`);
+    if (!Number.isInteger(h.qty) || h.qty <= 0) failures.push(`Bad hold quantity for ${g}`);
+    if (!isFiniteNumber(h.cost) || h.cost < 0) failures.push(`Bad cost basis for ${g}`);
+  });
+  const used = Object.values(m.hold ?? {}).reduce((a, h) => a + h.qty, 0);
+  if (used > session.getCargoCapacity()) failures.push(`Trade goods (${used}) overflow the hold (${session.getCargoCapacity()})`);
+  Object.entries(m.stations ?? {}).forEach(([id, goods]) => GOOD_IDS.forEach((g) => {
+    const st = goods[g];
+    if (!st || !Number.isInteger(st.stock) || st.stock < 0) failures.push(`Bad stock of ${g} at ${id}`);
+    else if (Math.abs(st.drift) > TRADE_RULES.driftMax + 1e-9) failures.push(`Price drift out of range for ${g} at ${id}`);
+  }));
+}
+
 function checkCourse(session, failures) {
   const plan = session.ship.travelPlan;
   (plan?.points ?? []).forEach((pt, i) => {

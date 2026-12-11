@@ -20,7 +20,7 @@ export const ENEMIES = {
     gunsFromThreat: 0.9,
     win: { cash: 'bounty', rep: 3, xp: 25, morale: 5 },
     surrender: { cash: 'bounty+', rep: 4, xp: 30, morale: 6 },
-    lose: { cashShare: 0.12, cashMax: 5000, morale: -6 },
+    lose: { cashShare: 0.12, cashMax: 5000, goodsShare: 0.35, morale: -6 },
     blurb: 'They want your cargo, not a fight. Hurt them and they run.'
   },
   convoy: {

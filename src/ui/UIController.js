@@ -9,6 +9,7 @@ import { CONTRACT_TYPES, MODULES, TRAIT_EFFECTS, DIFFICULTIES, LAW, familyOf } f
 import { describeModifierSources, formatEffect } from '../engine/Modifiers.js';
 import { REPAIR_LABELS } from '../engine/GameSession.js';
 import * as Course from '../engine/Course.js';
+import { GOODS, TRADE_RULES } from '../data/trade.js';
 import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js';
 import { avatar, icon, sectorMap, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES } from '../data/shipyard.js';
@@ -258,6 +259,13 @@ export default class UIController {
     const order = s.shipOrder;
     const yardBadge = this.el('yard-badge');
     if (yardBadge) yardBadge.hidden = !(order && s.day >= order.readyDay);
+    const marketBadge = this.el('market-badge');
+    if (marketBadge) {
+      const kinds = Object.keys(s.market?.hold ?? {}).length;
+      marketBadge.hidden = !kinds;
+      marketBadge.textContent = String(kinds);
+      marketBadge.classList.toggle('badge--warn', s.hasIllegalGoods());
+    }
     const reachBadge = this.el('reach-badge');
     if (reachBadge) {
       const conds = s.reach?.conditions ?? [];
@@ -288,6 +296,7 @@ export default class UIController {
       bridge: () => this.renderBridge(s, m),
       derelict: () => this.renderDerelict(s),
       contracts: () => this.renderContracts(s),
+      market: () => this.renderMarket(s),
       reach: () => this.renderReach(s),
       ship: () => this.renderShip(s, m),
       shipyard: () => this.renderShipyard(s),
@@ -1102,6 +1111,65 @@ export default class UIController {
 
   // ------------------------------------------------------------ finances
 
+  // Trade goods (v3.4): live prices where you're docked, remembered prices
+  // everywhere else, and what's in the hold.
+  renderMarket(s) {
+    const v = s.getMarketView();
+    const here = systemById[v.station];
+    const tagChip = (g) => (g.tag === 'makes' ? '<span class="chip chip--good">Made here</span>' : g.tag === 'needs' ? '<span class="chip chip--warn">Needed here</span>' : '');
+    const vsUsual = (price, usual) => {
+      const d = Math.round((price / usual - 1) * 100);
+      return Math.abs(d) < 4 ? '' : `<span class="subtext ${d > 0 ? 'bad' : 'good'}">${d > 0 ? '+' : ''}${d}%</span>`;
+    };
+    const rows = v.goods.map((g) => {
+      const known = g.known ? `${money(g.known.price)} at ${esc(systemById[g.known.id].short)}<span class="subtext"> · ${g.known.age ? `${g.known.age}d ago` : 'today'}</span>` : '<span class="subtext">Not seen yet</span>';
+      const held = g.held ? `<strong>${g.held}</strong><span class="subtext"> @ ${money(g.avgCost)}</span>` : '<span class="subtext">–</span>';
+      const trade = !v.open ? '' : !g.legal ? '<span class="subtext">Not traded openly here</span>' : `
+        <div class="mk-actions">
+          <button class="btn-secondary btn-small" data-action="trade-buy" data-arg="${g.id}|10" ${g.maxBuy >= 10 ? '' : 'disabled'}>Buy 10</button>
+          <button class="btn-secondary btn-small" data-action="trade-buy" data-arg="${g.id}|max" ${g.maxBuy > 0 ? '' : 'disabled'} title="Buy ${g.maxBuy}">Max${g.maxBuy ? ` (${g.maxBuy})` : ''}</button>
+          <button class="btn-secondary btn-small" data-action="trade-sell" data-arg="${g.id}|10" ${g.held >= 10 ? '' : 'disabled'}>Sell 10</button>
+          <button class="btn-primary btn-small" data-action="trade-sell" data-arg="${g.id}|all" ${g.held ? '' : 'disabled'}>Sell all</button>
+        </div>`;
+      return `<tr class="${g.held ? 'mk-held' : ''}">
+        <td><strong>${esc(g.short)}</strong>${g.illegal ? ' <span class="chip chip--bad">Illegal</span>' : ''} ${tagChip(g)}<div class="subtext">${esc(g.blurb)}</div></td>
+        <td data-label="Buy">${v.open && g.legal ? `${money(g.buy)} ${vsUsual(g.buy, g.usual)}<div class="subtext">${g.stock} in stock</div>` : '–'}</td>
+        <td data-label="Sell">${v.open && g.legal ? money(g.sell) : '–'}</td>
+        <td data-label="Aboard">${held}</td>
+        <td data-label="Best known">${known}</td>
+        <td class="mk-act">${trade}</td>
+      </tr>`;
+    }).join('');
+    const seen = Object.entries(s.market.seen).sort((a, b) => b[1].day - a[1].day);
+    const book = seen.length ? `<div class="table-wrap"><table class="ledger mk-book"><thead><tr><th>Station</th><th>Seen</th>${Object.values(GOODS).map((g) => `<th>${esc(g.short)}</th>`).join('')}</tr></thead><tbody>
+      ${seen.map(([id, b]) => `<tr><td>${esc(systemById[id].short)}</td><td>${s.day - b.day ? `${s.day - b.day}d ago` : 'Today'}</td>${Object.keys(GOODS).map((g) => `<td>${b.prices[g] ? `$${b.prices[g]}` : '–'}</td>`).join('')}</tr>`).join('')}
+      </tbody></table></div>` : '<p class="subtext">Dock somewhere to see its prices.</p>';
+    const st = v.stats;
+    const fillPct = v.capacity ? (v.used / v.capacity) * 100 : 0;
+    this.el('panel-market').innerHTML = `
+      <div class="panel">
+        <div class="panel-head"><h2>${icon('cash')} ${v.open ? `Market at ${esc(here.name)}` : 'Trade goods'}</h2>
+          <span class="subtext">${v.open ? `Makes ${v.makes.map((g) => GOODS[g].short.toLowerCase()).join(', ') || 'nothing much'} · needs ${v.needs.map((g) => GOODS[g].short.toLowerCase()).join(', ') || 'nothing much'}` : 'In transit. You trade in port, or with a convoy at an action point.'}</span></div>
+        <div class="mk-hold">
+          <span>Hold</span>${bar(fillPct, { color: 'var(--accent)' })}
+          <b>${v.used} / ${v.capacity}</b>
+          <span class="subtext">${v.reserved ? `${v.reserved} kept for the cargo job · ` : ''}${v.free} free</span>
+        </div>
+        <p class="subtext">Buy where a thing is made, sell where it's needed. Buying a lot pushes the price up and selling a lot pushes it down; stock recovers over a couple of weeks. Cargo jobs need ${Math.round(TRADE_RULES.freightNeedsFree * 100)}% of the hold empty.${s.hasIllegalGoods() ? ' <strong class="bad">Arms aboard: customs at high-security stations, and Patrol checkpoints, will seize them.</strong>' : ''}</p>
+        <div class="table-wrap"><table class="ledger mk-table"><thead><tr><th>Goods</th><th>Buy</th><th>Sell</th><th>Aboard</th><th>Best price you know</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>${icon('route')} Price book</h2><span class="subtext">What things cost when you last docked. Prices drift; old numbers lie.</span></div>
+        ${book}
+        <div class="kv-grid">
+          <div class="kv"><span>Bought</span><strong>${money(st.bought ?? 0)}</strong></div>
+          <div class="kv"><span>Sold</span><strong>${money(st.sold ?? 0)}</strong></div>
+          <div class="kv"><span>Trade profit</span><strong class="${(st.profit ?? 0) >= 0 ? 'good' : 'bad'}">${signed(st.profit ?? 0)}</strong></div>
+          <div class="kv"><span>Best single sale</span><strong>${money(st.best ?? 0)}</strong></div>
+        </div>
+      </div>`;
+  }
+
   renderFinances(s, m) {
     const { loan, company } = s;
     const paidPct = ((loan.principal - loan.balance) / loan.principal) * 100;
@@ -1115,7 +1183,9 @@ export default class UIController {
       const r = s.ledger[d];
       if (!r) continue;
       const spend = r.wages + r.fuel + r.repair + r.loan + r.fees + r.otherExpense;
-      rows.push(`<tr><td>${d}</td><td class="good">${r.income ? money(r.income) : '-'}</td><td>${money(r.wages)}</td><td>${r.fuel ? money(r.fuel) : '-'}</td><td>${r.repair ? money(r.repair) : '-'}</td><td>${r.loan ? money(r.loan) : '-'}</td><td>${money(r.fees + r.otherExpense)}</td><td class="${r.income - spend >= 0 ? 'good' : 'bad'}">${signed(r.income - spend)}</td></tr>`);
+      const trade = (r.tradeSell ?? 0) - (r.tradeBuy ?? 0);
+      const net = r.income - spend + trade;
+      rows.push(`<tr><td>${d}</td><td class="good">${r.income ? money(r.income) : '-'}</td><td>${money(r.wages)}</td><td>${r.fuel ? money(r.fuel) : '-'}</td><td>${r.repair ? money(r.repair) : '-'}</td><td>${r.loan ? money(r.loan) : '-'}</td><td>${money(r.fees + r.otherExpense)}</td><td class="${trade > 0 ? 'good' : ''}">${trade ? signed(trade) : '-'}</td><td class="${net >= 0 ? 'good' : 'bad'}">${signed(net)}</td></tr>`);
     }
     const career = s.getCareer();
     const st = s.stats;
@@ -1160,7 +1230,7 @@ export default class UIController {
             <div class="kv"><span>Spending</span><strong>${money(m.spend10)}</strong></div>
             <div class="kv"><span>Net</span><strong class="${m.net10 >= 0 ? 'good' : 'bad'}">${signed(m.net10)}</strong></div>
           </div>
-          <div class="table-wrap"><table class="ledger"><thead><tr><th>Day</th><th>Income</th><th>Wages</th><th>Fuel</th><th>Repair</th><th>Loan</th><th>Other</th><th>Net</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
+          <div class="table-wrap"><table class="ledger"><thead><tr><th>Day</th><th>Income</th><th>Wages</th><th>Fuel</th><th>Repair</th><th>Loan</th><th>Other</th><th>Trade</th><th>Net</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
         </div>
       </div>
       <div class="fin-grid">

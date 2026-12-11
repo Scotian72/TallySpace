@@ -13,6 +13,8 @@ import { POSTS, POST_IDS } from '../data/officers.js';
 import { createBotReport, finalizeBotReport } from './BotReport.js';
 import * as Derelict from '../engine/Derelict.js';
 import * as Course from '../engine/Course.js';
+import * as Trade from '../engine/Trade.js';
+import { TRADE_RULES } from '../data/trade.js';
 import { raiderThreat } from '../data/waypointEvents.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import { DERELICT_SYSTEMS, DERELICT_RULES, SYSTEM_ORDER } from '../data/derelict.js';
@@ -29,11 +31,12 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful' }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
     this.style = style;
+    this.trade = trade;
     this.uniqueUiIds = uniqueUiIds;
     this.lastAction = 'IDLE';
     this.failureReason = '';
@@ -202,8 +205,12 @@ export default class AutoplayBot {
       }
     }
 
+    const trading = careful && !Derelict.isAdrift(s) && this.trade;
+    this.sellGoods();
     const pick = this.pickBestMission();
     if (pick) {
+      // Accepting launches the ship, so load the trade goods first.
+      if (trading && pick.origin === ship.location) this.buyGoodsFor(pick.destination, pick);
       if (this.act(`ACCEPT_${pick.id}`, s.acceptContract(pick.id)).ok) {
         this.report.missionsAccepted += 1;
         this.report.kinds[pick.type] = (this.report.kinds[pick.type] ?? 0) + 1;
@@ -219,6 +226,7 @@ export default class AutoplayBot {
       const canLaunch = !s.getLaunchBlocker(s.getVoyageFuel(days));
       if (canLaunch && (s.contractBoard.contracts.length === 0 || this.idleDays > 2)) {
         this.idleDays = 0;
+        if (trading) this.buyGoodsFor(next.id);
         this.act(`TRAVEL_${next.id}`, s.travel(next.id));
         return;
       }
@@ -402,6 +410,39 @@ export default class AutoplayBot {
   }
 
   // Cash the careful bot keeps on hand: two loan payments plus two weeks of wages.
+  // Trade on the side: sell anything that shows a profit (or has sat too
+  // long), and fill spare hold with whatever the next stop should want.
+  sellGoods() {
+    const s = this.session;
+    const view = s.getMarketView();
+    const atTarget = this.tradeDest === s.ship.location;
+    view.goods.filter((g) => g.held && g.legal).forEach((g) => {
+      const q = Trade.quote(s, s.ship.location, g.id, g.held, 'sell');
+      const stale = s.day - (s.market.hold[g.id]?.since ?? s.day) > 20;
+      const floor = atTarget ? 0.9 : 1.05;
+      if (q.avg >= g.avgCost * floor || stale || s.company.cash < this.reserve() / 2) this.act(`SELL_${g.id}`, s.sellGoods(g.id, 'all'));
+    });
+    if (!Trade.holdUsed(s)) this.tradeDest = null;
+  }
+
+  // Buy for a known market at the destination, sized so the price walk
+  // there still leaves a margin.
+  buyGoodsFor(dest, contract = null) {
+    const s = this.session;
+    if (!dest || s.ship.travelPlan || Trade.holdUsed(s)) return;
+    const run = Trade.bestRun(s, s.ship.location, dest);
+    if (!run || run.margin / run.buy < 0.15) return;
+    const budget = Math.min(s.company.cash * 0.5, s.company.cash - this.reserve() - 5000);
+    if (budget < run.buy * 10) return;
+    const room = s.getCargoCapacity() - Trade.holdUsed(s) - Trade.reservedFor(s, contract);
+    const keep = Math.floor(Trade.normalStock(dest, run.good) * 2 * (1 - (run.buy * 1.1) / run.sell) / TRADE_RULES.stockImpact);
+    const qty = Math.min(Trade.maxBuy(s, run.good), room, keep, Math.floor(budget / (run.buy * 1.1)));
+    if (qty >= 10) {
+      const r = this.act(`BUY_${run.good}`, s.buyGoods(run.good, qty));
+      if (r.ok) { this.report.trades = (this.report.trades ?? 0) + 1; this.tradeDest = dest; }
+    }
+  }
+
   reserve() {
     const s = this.session;
     return s.loan.weeklyPayment * 2 + (s.dailyWages + s.fleetWages) * 14 + 4000;

@@ -25,6 +25,7 @@ import * as Work from './Work.js';
 import * as Derelict from './Derelict.js';
 import * as Course from './Course.js';
 import * as Combat from './Combat.js';
+import * as Trade from './Trade.js';
 import { REACH_RULES } from '../data/reach.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
@@ -47,7 +48,7 @@ const REPAIR_SCOPES = {
   ALL: () => true
 };
 export const REPAIR_LABELS = { HULL: 'Hull patch', CRITICAL: 'Critical repairs', ALL: 'Full overhaul' };
-const LEDGER_KEYS = ['income', 'wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense'];
+const LEDGER_KEYS = ['income', 'wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense', 'tradeBuy', 'tradeSell'];
 
 const deepCopy = (value) => JSON.parse(JSON.stringify(value));
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -92,6 +93,8 @@ export default class GameSession {
     this.course = null;
     this.echoes = [];
     this.pendingCombat = null;
+    this.market = null;
+    this.marketRng = null;
     this.scenario = 'classic'; // classic (the Canaan Mutual loan) | derelict (the story start)
     this.derelict = null;
     this.pendingReport = null;
@@ -131,6 +134,7 @@ export default class GameSession {
     s.reputation = r.reputation;
     s.ensureLedger(s.day);
     Reach.initReach(s);
+    Trade.initMarket(s);
     r.startupLogMessages.forEach((m) => s.company.logEvent(m, s.day));
     s.generateRecruitmentPool();
     Yard.refreshShipMarket(s);
@@ -214,6 +218,7 @@ export default class GameSession {
     s.fleet = Fleet.deserializeFleet(data.fleet, toCrew);
     Derelict.loadDerelict(s, data.derelict, toCrew);
     Reach.loadReach(s, data.reach);
+    Trade.loadMarket(s, data.market);
     s.fleetNextId = Math.max(s.fleetNextId, s.fleet.length + 1);
     s.company = company;
     s.ship = company.fleet[0];
@@ -267,6 +272,7 @@ export default class GameSession {
       fleet: Fleet.serializeFleet(this),
       fleetNextId: this.fleetNextId,
       reach: Reach.serializeReach(this),
+      market: Trade.serializeMarket(this),
       company: {
         name: company.name,
         cash: company.cash,
@@ -513,6 +519,29 @@ export default class GameSession {
     return r;
   }
   plotCourse(to) { return Course.plotCourse(this, to); }
+
+  // Trade goods (engine/Trade.js).
+  getMarketView() { return Trade.marketView(this); }
+  hasIllegalGoods() { return Trade.hasIllegal(this); }
+  buyGoods(good, qty) {
+    const g = this.guard(); if (g) return g;
+    const n = qty === 'max' ? Trade.maxBuy(this, good) : Math.floor(Number(qty));
+    const why = Trade.buyBlocker(this, good, n);
+    if (why) return this.say(why, false);
+    const r = Trade.buy(this, good, n);
+    const name = Trade.GOODS_NAME(good);
+    return this.say(`Bought ${n} ${name} at ${this.currentSystem.short} for $${r.total.toLocaleString()} ($${r.avg} a unit).`);
+  }
+  sellGoods(good, qty) {
+    const g = this.guard(); if (g) return g;
+    const n = qty === 'all' ? (this.market.hold[good]?.qty ?? 0) : Math.floor(Number(qty));
+    const why = Trade.sellBlocker(this, good, n);
+    if (why) return this.say(why, false);
+    const r = Trade.sell(this, good, n);
+    const name = Trade.GOODS_NAME(good);
+    const pl = r.profit >= 0 ? `$${r.profit.toLocaleString()} profit` : `$${(-r.profit).toLocaleString()} loss`;
+    return this.say(`Sold ${n} ${name} at ${this.currentSystem.short} for $${r.total.toLocaleString()}: ${pl}.`);
+  }
   setCourse(to, opts) {
     const g = this.guard(); if (g) return g;
     if (this.ship.travelPlan) return this.say('Set a course when docked.', false);
@@ -838,6 +867,8 @@ export default class GameSession {
     if (rulesFor.requiresModule && !(this.ship.modules ?? []).includes(rulesFor.requiresModule)) return `Needs a ${MODULES[rulesFor.requiresModule]?.name.toLowerCase() ?? rulesFor.requiresModule} (sold at shipyards).`;
     const law = Work.lawBlocker(this, contract);
     if (law) return law;
+    const hold = Trade.contractHoldBlocker(this, contract);
+    if (hold) return hold;
     const absent = Object.keys(contract.requires ?? {}).find((key) => typeof this.ship.compartments[key] !== 'number');
     if (absent) return `This ship has no ${absent.replace(/([A-Z])/g, ' $1').toLowerCase()}.`;
     const missing = Object.entries(contract.requires ?? {}).find(([key, min]) => (this.ship.compartments[key] ?? 100) < min);
@@ -1043,6 +1074,7 @@ export default class GameSession {
     if (docked && (day % 5 === 0 || this.recruitSystem !== ship.location)) this.generateRecruitmentPool();
     if (docked) this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.runReachDay(this);
+    Trade.marketDay(this);
     if (docked) Yard.refreshShipMarket(this);
     if (this.shipOrder && day === this.shipOrder.readyDay) this.say(`The ${this.shipOrder.name} is finished at ${systemById[this.shipOrder.yard].short}. Dock there to take delivery.`);
 
@@ -1224,6 +1256,7 @@ export default class GameSession {
 
     this.log(`${ship.name} docked at ${destination.short}.`);
     Work.onArrival(this, destination.id);
+    Trade.onArrival(this, destination.id);
     if (ship.activeContract && ship.activeContract.destination === destination.id) {
       const chance = this.getSuccessChance(ship.activeContract);
       const roll = rng.int(1, 100);
@@ -1396,6 +1429,7 @@ export default class GameSession {
     }
     return {
       dailyWages, dockFee, loanDaily, dailyBurn, fleetWages, fleetFees, income10, spend10, net10: income10 - spend10,
+      trade10: this.getRecentSum('tradeSell') - this.getRecentSum('tradeBuy'),
       recentFuelCost: this.getRecentSum('fuel'), recentRepairCost: this.getRecentSum('repair'),
       commandState: this.computeStatus(), progressPercent, headline, eta,
       jumpFuelCost: this.getJumpFuelCost(), dailyFuelBurn: this.getDailyFuelBurn(), fuelCapacity: this.getFuelCapacity(),

@@ -675,3 +675,29 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .cm-log p { margin: 0.2rem 0; }
 .cm-tactics { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
 .cm-odds { display: block; font-size: 0.8rem; color: var(--muted); margin-top: 0.2rem; }
+
+/* v3.4 Market */
+.mk-hold { display: grid; grid-template-columns: auto 1fr auto auto; gap: .6rem; align-items: center; margin: .4rem 0 .6rem; }
+.mk-hold .bar { min-width: 80px; }
+.mk-table td { vertical-align: top; }
+.mk-table td:first-child { min-width: 160px; max-width: 320px; }
+.mk-table td:nth-child(2) .subtext { display: block; }
+.mk-table .subtext { display: inline; }
+.mk-table td:first-child .subtext { display: block; margin-top: .15rem; }
+.mk-held td { background: rgba(96, 165, 250, .07); }
+.mk-actions { display: grid; grid-template-columns: repeat(2, auto); gap: .3rem; justify-content: start; }
+.mk-actions .btn-small, .mk-actions .btn-primary { white-space: nowrap; }
+.mk-book td, .mk-book th { white-space: nowrap; }
+.mk-table td { white-space: normal; }
+.mk-table td:first-child { text-align: left; }
+@media (max-width: 640px) {
+  .mk-hold { grid-template-columns: auto 1fr auto; }
+  .mk-hold .subtext { grid-column: 1 / -1; }
+  .mk-table thead { display: none; }
+  .mk-table, .mk-table tbody { display: block; }
+  .mk-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem .8rem; padding: .6rem 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); }
+  .mk-table td { display: block; padding: 0; border: 0; text-align: left; }
+  .mk-table td:first-child, .mk-table td.mk-act { grid-column: 1 / -1; max-width: none; }
+  .mk-table td[data-label]::before { content: attr(data-label); display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .mk-actions { grid-template-columns: repeat(4, auto); }
+}

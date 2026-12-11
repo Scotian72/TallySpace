@@ -2,6 +2,7 @@
 // calendar waits while you pick a tactic each round. Your side is the real
 // ship: its hull, its weapons bay, its drive, its gunner and pilot. Damage
 // lands on the ship as it happens. No DOM.
+import { holdValueAtCost } from './Trade.js';
 import { TACTICS, ENEMIES, COMBAT_RULES as R } from '../data/combat.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { combatParts, threatOf } from './Work.js';
@@ -282,7 +283,8 @@ export function estimateFight(s, enemyId, threat) {
   const contract = (e.win.contractAdj ?? 0) * 150;
   const damage = (1 - winP) * 25 + 10;
   const repair = s.getRepairQuote('HULL').costPerPoint ?? 60;
-  return winP * (prize + contract) - heatCost - damage * repair - (1 - winP) * 1500;
+  const cargoAtRisk = (e.lose.goodsShare ?? 0) * holdValueAtCost(s);
+  return winP * (prize + contract) - heatCost - damage * repair - (1 - winP) * (1500 + cargoAtRisk);
 }
 
 // ----------------------------------------------------------- saves
