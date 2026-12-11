@@ -114,7 +114,7 @@ export const familyOf = (type) => Object.keys(CONTRACT_FAMILIES).find((f) => CON
 // against the job's threat, which grows with its risk.
 export const COMBAT = {
   weaponBase: { heavy: 60, light: 35, none: 0 },
-  starterWeapons: { 'old-corvette': 45, 'old-freighter': 25, 'old-cutter': 18 },
+  starterWeapons: { 'old-corvette': 45, 'old-freighter': 25, 'old-cutter': 18, skiff: 12, petrel: 52 },
   turretBonus: 15,
   threatBase: 20,
   threatPerRisk: 0.6,
@@ -177,7 +177,16 @@ export const QUIRK_EFFECTS = {
   'Legacy targeting bus': { success_Escort: -4 },
   'High sprint speed': { speedMult: 1.15 },
   'Fragile frame': { damageMult: 1.25 },
-  'Excellent navigation suite': { success_Survey: 6, fuelUseMult: 0.9 }
+  'Excellent navigation suite': { success_Survey: 6, fuelUseMult: 0.9 },
+  // The derelict start (v3.1): the skiff, and the Petrel-class ship you rescue.
+  'Barely holding together': { wearMult: 1.25 },
+  'Nimble': { speedMult: 1.05 },
+  'Heavy armour': { damageMult: 0.7 },
+  'Modular bays': { repairCostMult: 0.9 },
+  'Two-century-old systems': { wearMult: 1.35, repairCostMult: 1.15 },
+  'Hangar bay': { success_Scouting: 4, success_Survey: 3 },
+  'Free Fleet survey suite': { success_Survey: 8, success_Scouting: 5, success_Prospecting: 5 },
+  'Main computer down': { speedMult: 0.95, success: -2 }
 };
 
 // Captain archetype perks (the founder's background).

@@ -121,14 +121,15 @@ Each phase is playable on its own. Saves carry forward.
 | v2.8 | People | **Growth by doing:** practice, potential ceilings, specialties, earned traits, ratings, value, raises (done) |
 | v2.9 | People | Science Officer, Quartermaster and Medic posts; paid training; companion arcs |
 | v3.0 | Work | Contract families: bounty hunting, scouting, prospecting, mining, scrapping, smuggling, piracy; ship combat ratings; the law and heat; a mining rig (done) |
-| v3.1 | Factions | Factions owning stations, faction standing, legal status and bounties on you; piracy |
-| v3.2 | Rivals | Three more rival companies with different styles; contract bidding; rivals that expand |
-| v3.3 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
-| v3.4 | HQ II | Defences, raids, a refinery; the HQ on the map |
-| v3.5 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |
-| v3.6 | Yards | Your own construction yard; bigger slips; build times and costs |
-| v3.7 | Capital ships | Carriers with hangars, small craft and their pilots, capital hulls |
-| v3.8 | Money | Insurance, bonds, going public, the exchange, takeovers |
+| v3.1 | Story | **The derelict start:** you and your best friend, a five-berth skiff, and a Petrel-class warship from the Meridian War to save before her orbit decays (done) |
+| v3.2 | Factions | Factions owning stations, faction standing, legal status and bounties on you; piracy |
+| v3.3 | Rivals | Three more rival companies with different styles; contract bidding; rivals that expand |
+| v3.4 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
+| v3.5 | HQ II | Defences, raids, a refinery; the HQ on the map |
+| v3.6 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |
+| v3.7 | Yards | Your own construction yard; bigger slips; build times and costs |
+| v3.8 | Capital ships | Carriers with hangars, small craft and their pilots, capital hulls |
+| v3.9 | Money | Insurance, bonds, going public, the exchange, takeovers |
 | v4.0 | Colony | Colony-site surveys, charters, founding and growing a colony |
 
 ## 6. What stays true throughout

@@ -7,6 +7,7 @@ import { POSTS } from '../data/officers.js';
 import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
 import { SKILLS, SPECIALTIES } from '../data/growth.js';
 import { CONDITIONS } from '../data/reach.js';
+import { DERELICT_SYSTEMS, DERELICT_SALVAGE, DERELICT_RULES, LOG_FRAGMENTS } from '../data/derelict.js';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const STATUSES = new Set(['playing', 'won', 'freeplay', 'lost']);
@@ -104,7 +105,58 @@ export function validateSave(input) {
     repairs.push('damaged gate licence removed');
   }
   validatePeople(data, repairs);
+  validateDerelict(data, repairs);
   return { data, repairs };
+}
+
+// The derelict start (v3.1). Classic saves have no derelict and load as classic.
+const DERELICT_STATUSES = ['adrift', 'rescued', 'lost', 'scrapped'];
+function validateDerelict(data, repairs) {
+  if (data.scenario !== 'derelict') data.scenario = 'classic';
+  const d = data.derelict;
+  if (d == null) { data.derelict = null; return; }
+  const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  if (!obj(d) || !DERELICT_STATUSES.includes(d.status)) { data.derelict = null; repairs.push('damaged derelict removed'); return; }
+  if (!Number.isInteger(d.deorbitDay)) { d.deorbitDay = data.day + 20; repairs.push('derelict orbit timer reset'); }
+  if (d.status === 'adrift' && d.deorbitDay < data.day) d.deorbitDay = data.day;
+  if (!obj(d.systems)) d.systems = {};
+  Object.entries(DERELICT_SYSTEMS).forEach(([k, sys]) => {
+    const v = obj(d.systems[k]) ? d.systems[k] : {};
+    d.systems[k] = { parts: v.parts === true, work: clamp(isNum(v.work) ? v.work : 0, 0, sys.work) };
+    if (!d.systems[k].parts) d.systems[k].work = 0;
+  });
+  Object.keys(d.systems).forEach((k) => { if (!DERELICT_SYSTEMS[k]) delete d.systems[k]; });
+  if (!obj(d.salvage)) d.salvage = {};
+  Object.keys(DERELICT_SALVAGE).forEach((k) => { if (!['aboard', 'sold'].includes(d.salvage[k])) d.salvage[k] = 'aboard'; });
+  Object.keys(d.salvage).forEach((k) => { if (!DERELICT_SALVAGE[k]) delete d.salvage[k]; });
+  d.boosted = d.boosted === true;
+  d.warned = Array.isArray(d.warned) ? d.warned.filter((w) => Number.isInteger(w)) : [];
+  d.partsSpent = isNum(d.partsSpent) && d.partsSpent > 0 ? Math.round(d.partsSpent) : 0;
+  const known = new Set(LOG_FRAGMENTS.map((f) => f.id));
+  d.fragments = Array.isArray(d.fragments) ? [...new Set(d.fragments.filter((f) => known.has(f)))] : [];
+  if (d.nextFragmentDay != null && !Number.isInteger(d.nextFragmentDay)) d.nextFragmentDay = null;
+  if (d.endedDay != null && !Number.isInteger(d.endedDay)) d.endedDay = null;
+  if (typeof d.skiffName !== 'string') d.skiffName = 'the skiff';
+  const taken = new Set([...data.company.crew, ...(data.fleet ?? []).flatMap((e) => e.crew)].map((c) => c.name));
+  const crew = Array.isArray(d.crew) ? d.crew : [];
+  d.crew = crew.filter((c) => {
+    const ok = obj(c) && typeof c.name === 'string' && obj(c.attributes) && isNum(c.wage) && c.wage >= 0 && !taken.has(c.name);
+    if (ok) taken.add(c.name);
+    return ok;
+  }).slice(0, d.status === 'adrift' ? DERELICT_RULES.partyMax : 0);
+  if (d.crew.length !== crew.length) repairs.push('derelict work party cleaned');
+  d.crew.forEach((c) => {
+    cleanPerson(c);
+    ['morale', 'fatigue', 'loyalty'].forEach((k) => { c[k] = clamp(isNum(c[k]) ? Math.round(c[k]) : 60, 0, 100); });
+    ['command', 'navigation', 'engineering'].forEach((k) => { c.attributes[k] = clamp(isNum(c.attributes[k]) ? Math.round(c.attributes[k]) : 50, 1, 100); });
+    c.injuredDays = Math.max(0, isNum(c.injuredDays) ? Math.round(c.injuredDays) : 0);
+    c.level = Math.max(1, Number.isInteger(c.level) ? c.level : 1);
+    if (c.isFounder) c.isFounder = false;
+    if (c.post) c.post = null;
+    if (c.raiseAsk) c.raiseAsk = null;
+    if (c.characterId) delete c.characterId;
+    if (!Array.isArray(c.traits)) c.traits = [];
+  });
 }
 
 // Officer posts, written characters and company perks (v2.7). Saves from
@@ -147,7 +199,7 @@ function cleanPerson(c) {
     if (r.earned != null) r.earned = Array.isArray(r.earned) ? r.earned.filter((e) => typeof e === 'string') : [];
   }
   if (c.raiseAsk != null && !(obj(c.raiseAsk) && Number.isInteger(c.raiseAsk.day) && isNum(c.raiseAsk.amount) && c.raiseAsk.amount > 0)) c.raiseAsk = null;
-  if (c.raiseAsk && c.isFounder) c.raiseAsk = null;
+  if (c.raiseAsk && (c.isFounder || c.isPartner)) c.raiseAsk = null;
   if (c.raiseRefusals != null && (!Number.isInteger(c.raiseRefusals) || c.raiseRefusals < 0)) c.raiseRefusals = 0;
   if (c.lastRaiseDay != null && !Number.isInteger(c.lastRaiseDay)) delete c.lastRaiseDay;
 }

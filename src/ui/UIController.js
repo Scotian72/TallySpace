@@ -21,6 +21,8 @@ import { postOf, rankOf, daysInPost, officerEffects, officersOf, potentialKnown 
 import { CHARACTER_BY_ID } from '../data/characters.js';
 import { SKILLS, SKILL_LABELS, SKILL_SHORT as SKILL_ABBR } from '../data/growth.js';
 import { roleRatings, bestRole, marketWage, valueLabel, specialtyNames, skillCeiling, practiceProgress } from '../engine/Growth.js';
+import * as Derelict from '../engine/Derelict.js';
+import { DERELICT_RULES, DERELICT_SYSTEMS, SYSTEM_ORDER, DERELICT_SALVAGE, DERELICT_LORE, pronounsOf } from '../data/derelict.js';
 
 export function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -268,9 +270,21 @@ export default class UIController {
       fleetBadge.textContent = String(s.fleet.length + 1);
       fleetBadge.classList.toggle('badge--warn', s.fleet.some((e) => s.fleetStatus(e).code === 'stuck'));
     }
+    const derelictTab = document.querySelector('[data-tab="derelict"]');
+    if (derelictTab) {
+      derelictTab.hidden = !s.derelict;
+      const badge = this.el('derelict-badge');
+      if (badge) {
+        badge.hidden = !Derelict.isAdrift(s);
+        badge.textContent = `${s.derelictDaysLeft}d`;
+        badge.classList.toggle('badge--warn', Derelict.isAdrift(s) && s.derelictDaysLeft <= 15);
+      }
+      if (!s.derelict && this.activeTab === 'derelict') this.showTab('bridge');
+    }
     // Only the visible tab is rebuilt; switching tabs renders the new one.
     const panels = {
       bridge: () => this.renderBridge(s, m),
+      derelict: () => this.renderDerelict(s),
       contracts: () => this.renderContracts(s),
       reach: () => this.renderReach(s),
       ship: () => this.renderShip(s, m),
@@ -290,13 +304,14 @@ export default class UIController {
     const strikes = Array.from({ length: m.strikeLimit }, (_, i) => `<i class="pip ${i < loan.strikes ? 'pip--on' : ''}"></i>`).join('');
     const fuelPct = (ship.fuel / m.fuelCapacity) * 100;
     const avgMorale = Math.round(s.averageMorale());
-    const loanCell = loan.balance > 0
+    const noLoan = s.scenario === 'derelict' && loan.principal === 0;
+    const loanCell = noLoan ? derelictHud(s) : loan.balance > 0
       ? `<span class="hud-value">${money(loan.balance)}</span><span class="hud-sub">${money(Math.min(loan.weeklyPayment, loan.balance))} due ${dueIn <= 0 ? 'today' : `in ${dueIn}d`} <span class="pips" title="Missed payments">${strikes}</span></span>`
       : '<span class="hud-value good">PAID OFF</span><span class="hud-sub">The ship is yours</span>';
     this.el('hud').innerHTML = `
       <div class="hud-cell">${icon('day')}<div><span class="hud-label">Day</span><span class="hud-value">${s.day}</span><span class="hud-sub">${esc(DIFFICULTIES[s.difficulty].label)}</span></div></div>
       <div class="hud-cell ${company.cash < 0 ? 'hud-cell--bad' : ''}">${icon('cash')}<div><span class="hud-label">Cash</span><span class="hud-value">${money(company.cash)}</span><span class="hud-sub">${money(-m.dailyBurn)}/day fixed</span></div></div>
-      <div class="hud-cell ${loan.strikes ? 'hud-cell--warn' : ''}">${icon('loan')}<div><span class="hud-label">Ship loan</span>${loanCell}</div></div>
+      <div class="hud-cell ${loan.strikes || (Derelict.isAdrift(s) && s.derelictDaysLeft <= 10) ? 'hud-cell--warn' : ''}">${icon(noLoan ? 'ship' : 'loan')}<div><span class="hud-label">${noLoan ? (Derelict.isAdrift(s) ? 'The derelict' : 'Owned outright') : 'Ship loan'}</span>${loanCell}</div></div>
       <div class="hud-cell">${icon('rep')}<div><span class="hud-label">Reputation</span><span class="hud-value">${esc(m.reputationTier)}</span>${bar(s.reputation, { color: '#a78bfa' })}${(s.heat ?? 0) >= 1 ? `<span class="hud-sub law law--${s.legalStatus.id}" title="Heat ${Math.round(s.heat)} of 100">${esc(s.legalStatus.label)} · heat ${Math.round(s.heat)}</span>` : ''}</div></div>
       <div class="hud-cell ${fuelPct < 25 ? 'hud-cell--warn' : ''}">${icon('fuel')}<div><span class="hud-label">Fuel</span><span class="hud-value">${ship.fuel}<small>/${m.fuelCapacity}</small></span>${bar(fuelPct, { color: '#38bdf8' })}</div></div>
       <div class="hud-cell ${ship.integrity < 35 ? 'hud-cell--bad' : ''}">${icon('hull')}<div><span class="hud-label">Hull</span><span class="hud-value">${ship.integrity}%</span>${bar(ship.integrity, { color: conditionColor(ship.integrity) })}</div></div>
@@ -364,6 +379,7 @@ export default class UIController {
         ${conditionChips(s, here.id)}
         ${isGateStation(here.id) ? gateCard(s) : ''}
         ${lawCard(s)}
+        ${Derelict.isAdrift(s) ? `<div class="derelict-mini"><strong>The derelict:</strong> ${s.derelictDaysLeft} days until her orbit decays. ${Derelict.requiredLeft(s).length ? `Still to repair: ${esc(Derelict.requiredLeft(s).map((k) => DERELICT_SYSTEMS[k].name.toLowerCase()).join(', '))}.` : 'Everything she needs works.'} <button type="button" class="link-btn" data-action="goto-tab" data-arg="derelict">Derelict ▸</button></div>` : ''}
         <p class="subtext">Your standing here: <strong>${esc(standingLabel(s.standingAt(here.id)))}</strong> (${Math.round(s.standingAt(here.id))})${s.rivalShareAt(here.id) > 0 ? ` · ${esc(RIVAL.name)} has about ${Math.round(s.rivalShareAt(here.id) * 100)}% of the work here` : ''}. <button type="button" class="link-btn" data-action="goto-tab" data-arg="reach">Regions ▸</button></p>
         <div class="quick">
           <button type="button" class="btn-primary" data-action="goto-tab" data-arg="contracts">${jobs} contract${jobs === 1 ? '' : 's'} posted ▸</button>
@@ -395,6 +411,103 @@ export default class UIController {
           <div class="card recent"><h3>Recent log</h3><ul class="log-mini">${recent}</ul></div>
         </div>
       </div>`;
+  }
+
+  // ---------------------------------------------------------- the derelict
+
+  renderDerelict(s) {
+    const el = this.el('panel-derelict');
+    if (!el) return;
+    const d = s.derelict;
+    if (!d) { el.innerHTML = ''; return; }
+    const adrift = d.status === 'adrift';
+    const L = DERELICT_LORE;
+    const atSite = !s.ship.travelPlan && s.ship.location === DERELICT_RULES.station;
+    const logs = Derelict.recoveredLogs(s);
+    const logHtml = logs.length ? `<div class="panel"><h2>Recovered logs</h2><ul class="derelict-logs">${logs.map((f) => `<li><strong>${esc(f.title)}</strong><p>${esc(f.text)}</p></li>`).join('')}</ul>
+      ${Derelict.availableFragments(s).length > logs.length ? '<p class="subtext">The computer is still piecing things together. More may turn up.</p>' : ''}${d.salvage.surveySuite === 'sold' ? '<p class="subtext">Some of the data was in the survey suite you sold.</p>' : ''}</div>` : '';
+    const lore = `<details class="derelict-lore"><summary>${esc(L.shipClass)} · ${esc(L.war)}</summary><p>${esc(L.summary)}</p><p>${esc(L.classBlurb)}</p></details>`;
+
+    if (!adrift) {
+      const heading = { rescued: `The ${s.ship.templateId === 'petrel' ? esc(s.ship.name) : 'derelict'} is yours`, lost: `Lost to ${esc(L.gasGiant)}`, scrapped: 'Stripped for scrap' }[d.status];
+      const text = {
+        rescued: `You brought her out of orbit on day ${d.endedDay}. The ${esc(d.skiffName)} is in her hangar.`,
+        lost: `Her orbit decayed on day ${d.endedDay}. The party got off with $${(d.scrapValue ?? 0).toLocaleString()} in scrap.`,
+        scrapped: `You stripped her on day ${d.endedDay} and sold what was worth taking for $${(d.scrapValue ?? 0).toLocaleString()}.`
+      }[d.status];
+      const blocker = Derelict.computerBlocker(s);
+      const computer = d.status === 'rescued' && !Derelict.systemDone(s, 'computer')
+        ? `<p>Her main computer is still down (slower, and −2% on every job). Any shipyard can restore it.</p><button type="button" data-action="derelict-computer" ${blocker || s.isOver ? 'disabled' : ''}>Restore the main computer (${money(DERELICT_SYSTEMS.computer.parts)})</button>${blocker ? ` <span class="subtext">${esc(blocker)}</span>` : ''}` : '';
+      el.innerHTML = `<div class="panel"><div class="panel-head"><h2>${heading}</h2></div><p>${text}</p>${computer}${lore}</div>${logHtml}`;
+      return;
+    }
+
+    const left = s.derelictDaysLeft;
+    const total = Math.max(1, d.deorbitDay - 1);
+    const wf = Derelict.workforce(s);
+    const job = Derelict.currentJob(s);
+    const workLeft = Derelict.requiredLeft(s).reduce((a, k) => a + DERELICT_SYSTEMS[k].work - d.systems[k].work, 0);
+    const systemsHtml = SYSTEM_ORDER.map((k) => {
+      const sys = DERELICT_SYSTEMS[k];
+      const st = d.systems[k];
+      const done = Derelict.systemDone(s, k);
+      const blocker = Derelict.partsBlocker(s, k);
+      const price = Derelict.partsPrice(s, k);
+      return `<div class="derelict-sys ${done ? 'derelict-sys--done' : ''} ${job === k ? 'derelict-sys--active' : ''}">
+        <div class="derelict-sys__head"><strong>${esc(sys.name)}</strong>${sys.required ? '<span class="tag">Needed to fly</span>' : '<span class="tag tag--world">Optional</span>'}${done ? '<span class="tag tag--good">Working</span>' : job === k ? '<span class="tag tag--gold">Being worked on</span>' : ''}</div>
+        <p class="subtext">${esc(sys.blurb)}</p>
+        <div class="derelict-sys__bar">${bar(st.work, { max: sys.work, color: done ? 'var(--good)' : '#38bdf8' })}<span>${Math.floor(st.work)}/${sys.work} work</span></div>
+        ${st.parts ? (done ? '' : '<span class="subtext">Parts aboard.</span>') : `<button type="button" class="btn-small" data-action="derelict-parts" data-arg="${k}" ${blocker || s.isOver ? 'disabled' : ''}>Buy parts (${money(price)})</button>${blocker ? ` <span class="subtext">${esc(blocker)}</span>` : ''}`}
+      </div>`;
+    }).join('');
+
+    const party = d.crew.map((c, i) => `<li><span>${esc(c.name)} <small class="subtext">ENG ${Math.round(c.effectiveSkill('engineering'))} · ${money(c.wage)}/day</small></span>
+      <span><button type="button" class="chip-btn" data-action="derelict-bring" data-arg="${i}" ${Derelict.bringBlocker(s, c) || s.isOver ? 'disabled' : ''}>Bring aboard</button>
+      <button type="button" class="chip-btn" data-action="derelict-release" data-arg="${i}" ${!atSite || s.isOver ? 'disabled' : ''}>Let go (${money(c.wage * 2)})</button></span></li>`).join('');
+    const skiffCrew = s.company.crew.map((c, i) => (c.isFounder || c === s.ship.captain ? '' : `<button type="button" class="chip-btn" data-action="derelict-send" data-arg="${i}" ${Derelict.sendBlocker(s, c) || s.isOver ? 'disabled' : ''}>Send ${esc(c.name.split(' ')[0])}</button>`)).join('');
+    const recruits = atSite ? s.company.availableCrew.map((c, i) => `<li><span>${esc(c.name)} <small class="subtext">ENG ${c.attributes.engineering} · ${money(Math.max(55, Math.round(c.wage * DERELICT_RULES.partyWageShare)))}/day</small></span>
+      <button type="button" class="chip-btn" data-action="derelict-hire" data-arg="${i}" ${Derelict.partyBlocker(s) || c.characterId || s.isOver ? 'disabled' : ''} ${c.characterId ? 'title="Wants to fly with you, not sit on a wreck"' : ''}>Hire for the party</button></li>`).join('') : '';
+
+    const salvage = Object.entries(DERELICT_SALVAGE).map(([k, item]) => {
+      const blocker = Derelict.sellBlocker(s, k);
+      return `<div class="derelict-salvage"><strong>${esc(item.name)}</strong> <span class="subtext">worth ${money(item.value)}</span>
+        <p class="subtext">${esc(item.keep)}</p>
+        ${d.salvage[k] === 'sold' ? '<span class="tag">Sold</span>' : `<button type="button" class="btn-small btn-secondary" data-action="derelict-sell" data-arg="${k}" ${blocker || s.isOver ? 'disabled' : ''}>Sell (${money(item.value)})</button>${blocker ? ` <span class="subtext">${esc(blocker)}</span>` : ''}`}</div>`;
+    }).join('');
+
+    const rescueBlocker = Derelict.rescueBlocker(s);
+    const crewNow = Derelict.totalCrew(s);
+    const checklist = [
+      ...SYSTEM_ORDER.filter((k) => DERELICT_SYSTEMS[k].required).map((k) => [Derelict.systemDone(s, k), DERELICT_SYSTEMS[k].name]),
+      [crewNow >= DERELICT_RULES.crewToFly, `${DERELICT_RULES.crewToFly} people to fly her (${crewNow} now)`],
+      [atSite, `Docked at ${systemById[DERELICT_RULES.station].short}`]
+    ].map(([ok, label]) => `<li class="${ok ? 'ok' : ''}">${ok ? '✓' : '○'} ${esc(label)}</li>`).join('');
+
+    el.innerHTML = `
+      <div class="panel derelict-head">
+        <div class="panel-head"><h2>The derelict</h2><span class="subtext">In orbit round ${esc(L.moon)}, a moon of ${esc(L.gasGiant)}, near ${esc(systemById[DERELICT_RULES.station].name)} · hull plate "${esc(L.plate)}"</span></div>
+        <div class="derelict-timer ${left <= 10 ? 'derelict-timer--bad' : left <= 20 ? 'derelict-timer--warn' : ''}"><strong>${left}</strong> day${left === 1 ? '' : 's'} until her orbit decays (day ${d.deorbitDay})${d.boosted ? ' · orbit raised once' : ''}
+          ${bar(left, { max: total, color: left <= 10 ? 'var(--bad)' : left <= 20 ? 'var(--warn)' : 'var(--good)' })}</div>
+        <p class="subtext">Work: ${wf} points a day${atSite ? ' (your crew is helping while you\'re docked here)' : ''}. ${workLeft ? `About ${workLeft} points of work left on what she needs${wf ? `: roughly ${Math.ceil(workLeft / wf)} days at this rate, once the parts are aboard` : ''}.` : 'Nothing left to repair that she needs.'}${job ? '' : d.crew.length ? ' <strong>The party has nothing to work on: buy parts.</strong>' : ''}</p>
+        ${lore}
+      </div>
+      <div class="derelict-grid">
+        <div class="panel"><h2>Systems</h2><p class="subtext">Parts sell at ${esc(systemById[DERELICT_RULES.station].short)} and, ${Math.round((1 - DERELICT_RULES.yardPartsDiscount) * 100)}% cheaper, at any shipyard. The party works the systems in this order.</p>${systemsHtml}</div>
+        <div>
+          <div class="panel"><h2>Fly her home</h2><ul class="derelict-check">${checklist}</ul>
+            <button type="button" class="btn-primary" data-action="derelict-rescue" ${rescueBlocker || s.isOver ? 'disabled' : ''}>Take her out of orbit</button>${rescueBlocker ? `<p class="subtext">${esc(rescueBlocker)}</p>` : ''}
+            <p class="subtext">Or give up on her: strip what's worth taking and sell it now for ${money(Derelict.scrapValue(s, 'strip'))}. If her orbit decays first, the party gets off with ${money(Derelict.scrapValue(s, 'deorbit'))} in scrap.</p>
+            <button type="button" class="btn-ghost btn-ghost--danger btn-small" data-action="derelict-strip" ${Derelict.stripBlocker(s) || s.isOver ? 'disabled' : ''}>Strip her for scrap</button></div>
+          <div class="panel"><h2>Work party <span class="tag">${d.crew.length}/${DERELICT_RULES.partyMax}</span></h2>
+            <p class="subtext">They live aboard her and work every day, whether you're here or not. Drift labourers sign on for about ${Math.round(DERELICT_RULES.partyWageShare * 100)}% of ship's pay.</p>
+            ${party ? `<ul class="derelict-list">${party}</ul>` : '<p class="subtext">Nobody aboard her yet.</p>'}
+            ${atSite ? `${skiffCrew ? `<p class="subtext">Send one of your own crew across:</p><div class="chips">${skiffCrew}</div>` : ''}
+              <h3>Hire at ${esc(systemById[DERELICT_RULES.station].short)}</h3>${recruits ? `<ul class="derelict-list">${recruits}</ul>` : '<p class="subtext">No one looking for work today.</p>'}` : `<p class="subtext">Dock at ${esc(systemById[DERELICT_RULES.station].short)} to hire hands, send crew across or bring them back.</p>`}
+          </div>
+          <div class="panel"><h2>Equipment aboard</h2><p class="subtext">Sell it to pay for parts, or keep it for when she flies. Buyers come out from ${esc(systemById[DERELICT_RULES.station].short)}.</p>${salvage}</div>
+        </div>
+      </div>
+      ${logHtml}`;
   }
 
   // ---------------------------------------------------------- contracts
@@ -683,8 +796,8 @@ export default class UIController {
     return `<li class="crew-card ${c.isCaptain ? 'crew-card--captain' : ''} ${c.characterId ? 'crew-card--notable' : ''}">
       <div class="crew-portrait">${avatar(c, 72)}</div>
       <div class="crew-body">
-        <div class="crew-name"><strong>${esc(c.name)}</strong>${c.characterId ? '<span class="tag tag--star" title="Someone worth knowing: they have a story">&#9733;</span>' : ''}${c.isFounder ? '<span class="tag tag--gold">Founder</span>' : ''}${c.isCaptain ? '<span class="tag tag--captain">Captain</span>' : ''}${status}</div>
-        <p class="subtext">${esc(sp)} · ${esc(c.archetype)} · ${esc(c.rolePreference)} · ${c.wage ? `${money(c.wage)}/day` : 'no wage (owner)'}</p>
+        <div class="crew-name"><strong>${esc(c.name)}</strong>${c.characterId ? '<span class="tag tag--star" title="Someone worth knowing: they have a story">&#9733;</span>' : ''}${c.isFounder ? '<span class="tag tag--gold">Founder</span>' : ''}${c.isPartner ? `<span class="tag tag--gold" title="Co-owner: takes no wage and won't quit">Best friend · ${esc(pronounsOf(c).label)}</span>` : ''}${c.isCaptain ? '<span class="tag tag--captain">Captain</span>' : ''}${status}</div>
+        <p class="subtext">${esc(sp)} · ${esc(c.archetype)} · ${esc(c.rolePreference)} · ${c.wage ? `${money(c.wage)}/day` : c.isPartner ? 'no wage (co-owner)' : 'no wage (owner)'}</p>
         <div class="xp" title="${c.level >= MAX_LEVEL ? 'Maximum level' : `${Math.round(c.experience)} of ${c.level * XP_PER_LEVEL} XP to level ${c.level + 1}`}"><span>Lv ${c.level}${c.level >= MAX_LEVEL ? ' · max' : ''}</span>${bar(c.level >= MAX_LEVEL ? 100 : c.experience, { max: c.level * XP_PER_LEVEL, cls: 'bar--xp' })}</div>
         ${this.growthBlock(s, c, index)}
         ${this.officerRow(s, c, index)}
@@ -699,7 +812,7 @@ export default class UIController {
         ${c.milestones?.length ? `<details class="crew-record"><summary>Service record</summary><ul>${c.milestones.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
         <div class="crew-actions">
           ${c.isCaptain ? '' : `<button type="button" data-action="captain" data-arg="${index}" ${s.isOver || !c.isFit ? 'disabled' : ''}>Make captain</button>`}
-          ${c.isFounder ? '' : `<button type="button" class="btn-ghost btn-ghost--danger" data-action="dismiss" data-arg="${index}" ${s.isOver || !docked ? 'disabled' : ''} title="${docked ? `Severance: ${money(c.wage * 3)}` : 'Dock first'}">Let go</button>`}
+          ${c.isFounder || c.isPartner ? '' : `<button type="button" class="btn-ghost btn-ghost--danger" data-action="dismiss" data-arg="${index}" ${s.isOver || !docked ? 'disabled' : ''} title="${docked ? `Severance: ${money(c.wage * 3)}` : 'Dock first'}">Let go</button>`}
         </div>
       </div>
     </li>`;
@@ -719,7 +832,7 @@ export default class UIController {
     const best = bestRole(c);
     const ratings = roleRatings(c).map((r) => `<span class="role-rating ${r.id === best.id ? 'role-rating--best' : ''}" title="${esc(r.name)} rating: ${esc(SKILL_LABELS[r.skill].toLowerCase())} plus 2% for each level of experience">${esc(r.name)} <b>${r.rating}</b></span>`).join('');
     const specs = specialtyNames(c).map((x) => `<span class="tag tag--spec" title="${x.tier === 2 ? '+6' : '+3'}% success on ${esc(x.type)} jobs">${esc(x.name)}</span>`).join('');
-    const worth = c.isFounder ? '' : `<span class="subtext">Worth about ${money(marketWage(c))}/day · ${esc(valueLabel(c))}</span>`;
+    const worth = c.isFounder || c.isPartner ? '' : `<span class="subtext">Worth about ${money(marketWage(c))}/day · ${esc(valueLabel(c))}</span>`;
     const ask = c.raiseAsk ? `<div class="raise-ask">
         <span><strong>Asking for a raise:</strong> ${money(c.raiseAsk.amount)}/day (now ${money(c.wage)}). Answer within ${Math.max(0, 14 - (s.day - c.raiseAsk.day))} days.${(c.raiseRefusals ?? 0) >= 2 ? ' <em>They\'ve been turned down twice already.</em>' : ''}</span>
         <span class="controls"><button type="button" data-action="raise-yes" data-arg="${index}" ${s.isOver ? 'disabled' : ''}>Agree</button><button type="button" class="btn-ghost btn-ghost--danger" data-action="raise-no" data-arg="${index}" ${s.isOver ? 'disabled' : ''}>Refuse</button></span>
@@ -1001,7 +1114,8 @@ export default class UIController {
     const st = s.stats;
     this.el('panel-finances').innerHTML = `
       <div class="fin-grid">
-        <div class="panel loan-card">
+        ${loan.principal === 0 ? `<div class="panel loan-card"><div class="panel-head"><h2>${icon('loan')} No loan</h2></div><p>You owe nobody. Everything you have is paid for${s.ship.hangar ? `, including the ${esc(s.ship.name)}` : ''}.</p></div>` : ''}
+        <div class="panel loan-card" ${loan.principal === 0 ? 'hidden' : ''}>
           <div class="panel-head"><h2>${icon('loan')} Ship loan: ${esc(loan.lender)}</h2><span class="subtext">${(loan.apr * 100).toFixed(0)}% APR · 2-year term</span></div>
           <div class="loan-progress">${bar(paidPct, { color: 'var(--good)', cls: 'bar--big' })}<span>${pct(paidPct)} paid</span></div>
           <div class="kv-grid">
@@ -1186,6 +1300,17 @@ export default class UIController {
   }
 
   victoryModal(s) {
+    if (s.scenario === 'derelict' && s.derelict?.status === 'rescued') {
+      const d = s.derelict;
+      const friend = s.company.crew.find((c) => c.isPartner);
+      return `<div class="modal modal--wide modal--win" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-kicker">${icon('star')} Day ${d.endedDay} · ${Math.max(0, d.deorbitDay - d.endedDay)} days to spare</div>
+      <h2 id="modal-title">She flies</h2>
+      <p class="modal-text">The old reactor takes the load, the thrusters answer, and the ${esc(DERELICT_LORE.shipClass)} ship climbs out of ${esc(DERELICT_LORE.moon)}'s orbit for the first time in two hundred years. ${esc(s.company.crew.length)} of you are aboard${friend ? `, and ${esc(friend.name.split(' ')[0])} hasn't stopped grinning` : ''}. The ${esc(d.skiffName)} rides home in her hangar. Rename her on the Ship tab, refit her bays at a shipyard, and decide what kind of company you want to be.</p>
+      ${this.careerHtml(s.getCareer())}
+      <div class="modal-actions"><button type="button" class="btn-primary" data-action="free-play">Take her out</button><button type="button" class="btn-secondary" data-action="new-game">New career</button></div>
+    </div>`;
+    }
     return `<div class="modal modal--wide modal--win" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-kicker">${icon('star')} Day ${s.loan.paidOffDay}</div>
       <h2 id="modal-title">The ${esc(s.ship.name)} is yours</h2>
@@ -1210,7 +1335,7 @@ export default class UIController {
 
   renderContinueScreen(rootEl, info, { onContinue, onNewGame, onDownload }) {
     const saved = info.savedAt ? new Date(info.savedAt).toLocaleString() : 'unknown time';
-    const status = info.status === 'lost' ? ' · company closed' : info.status === 'won' || info.status === 'freeplay' ? ' · ship paid off' : '';
+    const status = info.status === 'lost' ? ' · company closed' : info.scenario === 'derelict' ? (info.derelict ? ` · derelict ${info.derelict}` : '') : info.status === 'won' || info.status === 'freeplay' ? ' · ship paid off' : '';
     rootEl.innerHTML = `<section class="panel continue-panel">
       <h2>Welcome back, Captain</h2>
       <div class="save-card">
@@ -1297,4 +1422,15 @@ function lawCard(s) {
 function combatTitle(s) {
   const p = s.getCombatParts();
   return `Guns ${p.guns} · armour ${p.armour} · best tactical hand ${p.gunner}. Matters for bounty hunts, piracy and escorts.`;
+}
+
+// v3.1: the HUD's loan cell in the derelict start.
+function derelictHud(s) {
+  const d = s.derelict;
+  if (d?.status === 'adrift') {
+    const left = s.derelictDaysLeft;
+    const todo = Derelict.requiredLeft(s).length;
+    return `<span class="hud-value ${left <= 10 ? 'bad' : ''}">${left} days</span><span class="hud-sub">${todo ? `${todo} system${todo === 1 ? '' : 's'} to fix` : 'ready to fly'}</span>`;
+  }
+  return `<span class="hud-value good">No loan</span><span class="hud-sub">${d?.status === 'rescued' ? `The ${esc(s.ship.name)} is yours` : 'You owe nobody'}</span>`;
 }

@@ -125,7 +125,7 @@ export default class CrewMember {
   // Only someone at rock-bottom morale walks. Loyalty, pay and personality
   // (the quitMult trait effect, e.g. Loyal or Greedy) change the odds.
   shouldQuit(rng, quitMult = 1) {
-    if (this.isFounder || this.morale >= 10) return false;
+    if (this.isFounder || this.isPartner || this.morale >= 10) return false;
     const loyaltyShield = Math.max(0, this.loyalty - 40) * 0.005;
     const greedPressure = Math.max(0, this.greed - 50) * 0.003;
     const quitChance = Math.max(0.05, (0.45 - loyaltyShield + greedPressure) * quitMult);

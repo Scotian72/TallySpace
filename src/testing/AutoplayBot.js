@@ -7,10 +7,12 @@ import { designStats } from '../engine/ShipBuilder.js';
 
 // Upgrade path in free play: the next frame size up.
 const UPGRADE_CLASS = { light: 'concord', medium: 'mule', heavy: 'leviathan' };
-const FRAME_OF_TEMPLATE = { 'old-cutter': 'light', 'old-corvette': 'medium', 'old-freighter': 'heavy' };
+const FRAME_OF_TEMPLATE = { 'old-cutter': 'light', 'old-corvette': 'medium', 'old-freighter': 'heavy', skiff: 'light', petrel: 'medium' };
 import { runInvariantChecks } from './InvariantChecker.js';
 import { POSTS, POST_IDS } from '../data/officers.js';
 import { createBotReport, finalizeBotReport } from './BotReport.js';
+import * as Derelict from '../engine/Derelict.js';
+import { DERELICT_SYSTEMS, DERELICT_RULES, SYSTEM_ORDER } from '../data/derelict.js';
 
 // Module wish list, in the order a careful captain would buy them.
 const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-refit', 'sensor-suite', 'med-bay', 'turret-hardpoint', 'extended-tanks'];
@@ -112,9 +114,11 @@ export default class AutoplayBot {
     if (ship.fuel < s.getFuelCapacity() * 0.75 && company.cash > 500) {
       if (this.act('REFUEL', s.refuel()).ok) this.report.refuelsPerformed += 1;
     }
-    const repairBelow = careful ? 70 : 22;
+    // While the derelict is adrift every credit goes to her: patch only what's needed.
+    const saving = Derelict.isAdrift(s);
+    const repairBelow = careful ? (saving ? 50 : 70) : 22;
     const worstSystem = Math.min(...['hull', 'engines', 'lifeSupport', 'reactor'].map((k) => ship.compartments[k] ?? 100));
-    if ((ship.integrity < repairBelow || (careful && worstSystem < 55)) && company.cash > 2000) {
+    if ((ship.integrity < repairBelow || (careful && worstSystem < (saving ? 40 : 55))) && company.cash > 2000) {
       const budget = careful ? Math.max(3000, company.cash - this.reserve()) : company.cash / 2;
       if (this.act('REPAIR', s.repairShip(careful ? 'CRITICAL' : 'HULL', budget)).ok) this.report.repairsPerformed += 1;
     }
@@ -123,11 +127,12 @@ export default class AutoplayBot {
     }
     if (s.activeCrew().length < (ship.optimalCrew ?? ship.minCrew ?? 1) * (careful ? 0.7 : 0.5) && company.crew.length < ship.maxCrew
       && company.availableCrew.length && company.cash > 3000) {
-      const best = company.availableCrew.map((c, i) => ({ i, v: c.attributes.command + c.attributes.navigation + c.attributes.engineering - c.wage / 4 + (c.characterId ? 40 : 0) }))
+      const best = company.availableCrew.map((c, i) => ({ i, v: c.attributes.command + c.attributes.navigation + c.attributes.engineering - c.wage / (saving ? 1.2 : 4) + (c.characterId ? 40 : 0) }))
         .sort((a, b) => b.v - a.v)[0];
       if (this.act('HIRE', s.hireCrew(best.i)).ok) this.report.hires += 1;
     }
-    if (careful) this.buyModules();
+    if (this.manageDerelict()) return;
+    if (careful && !Derelict.isAdrift(s)) this.buyModules();
     if (careful) this.manageShipyard();
     if (careful) this.manageFleet();
     if (careful) this.manageGate();
@@ -168,6 +173,77 @@ export default class AutoplayBot {
     }
     this.idleDays = (this.idleDays ?? 0) + 1;
     this.lastAction = 'WAIT';
+  }
+
+  // The derelict start: sell what she can spare, buy parts, keep a work party
+  // aboard, fly back to her when there's something to do, and take her home.
+  // Returns true when it used the turn.
+  manageDerelict() {
+    const s = this.session;
+    const d = s.derelict;
+    if (!Derelict.isAdrift(s)) return false;
+    const careful = this.style === 'careful';
+    const at = s.ship.location === DERELICT_RULES.station && !s.ship.travelPlan;
+    const left = s.derelictDaysLeft;
+    // A careful owner keeps about a week of wages back; a reckless one spends to the bone.
+    const reserve = () => (careful ? (s.dailyWages + Derelict.partyWages(s)) * 6 + 1500 : 1500);
+    if (at && !Derelict.rescueBlocker(s)) {
+      if (this.act('RESCUE', s.rescueDerelict()).ok) { this.report.derelict = `rescued@${s.day}`; return true; }
+    }
+    const needParts = SYSTEM_ORDER.filter((k) => DERELICT_SYSTEMS[k].required && !d.systems[k].parts);
+    const partsCost = needParts.reduce((a, k) => a + Derelict.partsPrice(s, k), 0);
+    if (at) {
+      if (d.salvage.labStores === 'aboard') this.act('SELL_LAB', s.sellDerelictSalvage('labStores'));
+      // A careful owner keeps the survey suite unless the parts can't be paid for in time.
+      if (d.salvage.surveySuite === 'aboard' && (!careful || s.company.cash < partsCost + reserve())) this.act('SELL_SUITE', s.sellDerelictSalvage('surveySuite'));
+    }
+    if (!s.ship.travelPlan) {
+      for (const k of needParts) {
+        if (Derelict.partsBlocker(s, k) || s.company.cash - Derelict.partsPrice(s, k) < reserve()) break;
+        this.act(`PARTS_${k}`, s.buyDerelictParts(k));
+      }
+    }
+    if (at) {
+      // Enough hands to finish in time, and enough people to fly her.
+      const workLeft = Object.entries(DERELICT_SYSTEMS).filter(([, sys]) => sys.required).reduce((a, [k, sys]) => a + sys.work - d.systems[k].work, 0);
+      const perDay = workLeft / (DERELICT_RULES.workPerHand * Math.max(3, left - 8));
+      const forWork = Derelict.currentJob(s) ? Math.ceil(perDay) : 0;
+      // Hands to fly her only once the last parts are aboard.
+      const forCrew = !needParts.some((k) => !d.systems[k].parts) && Derelict.requiredLeft(s).length <= 1 ? DERELICT_RULES.crewToFly - s.company.crew.length : 0;
+      const target = Math.min(DERELICT_RULES.partyMax, Math.max(forWork, forCrew));
+      // Nothing to work on and nothing coming soon: pay the party off.
+      if (!Derelict.currentJob(s) && Derelict.requiredLeft(s).length && d.crew.length && s.company.cash < partsCost) {
+        while (d.crew.length) this.act('RELEASE_PARTY', s.releaseFromParty(0));
+      }
+      const lastStep = !Derelict.requiredLeft(s).length;
+      while (d.crew.length < target && s.company.availableCrew.length && s.company.cash > (lastStep ? 500 : reserve() + 2000)) {
+        const best = s.company.availableCrew.map((c, i) => ({ i, c, v: c.attributes.engineering - c.wage / 5 })).filter(({ c }) => !c.characterId).sort((a, b) => b.v - a.v)[0];
+        if (!best || !this.act('HIRE_PARTY', s.hireToParty(best.i)).ok) break;
+      }
+      // Everything works and only hands are missing: wait here for more recruits.
+      // Broke, though, and nobody will sign: go and earn first.
+      if (lastStep && s.company.cash > 1500) { this.lastAction = 'WAIT_DERELICT'; return true; }
+      // When the last system is close, stay and help rather than fly off.
+      if (!Derelict.requiredLeft(s).some((k) => !d.systems[k].parts) && Derelict.requiredLeft(s).length && Derelict.workforce(s) > 0) {
+        const remaining = Derelict.requiredLeft(s).reduce((a, k) => a + DERELICT_SYSTEMS[k].work - d.systems[k].work, 0);
+        if (remaining / Derelict.workforce(s) <= 4 || left <= 6) { this.lastAction = 'WAIT_DERELICT'; return true; }
+      }
+      return false;
+    }
+    // Away: go back to her when there's something only the Drift can do.
+    if (s.ship.activeContract || s.ship.travelPlan) return false;
+    const ready = !Derelict.requiredLeft(s).length && (Derelict.totalCrew(s) >= DERELICT_RULES.crewToFly || s.company.cash > 4000 || left <= 8);
+    const partsAffordable = needParts.length && s.company.cash - Derelict.partsPrice(s, needParts[0]) >= reserve() && !s.currentSystem.yard;
+    const idleParty = d.crew.length && !Derelict.currentJob(s);
+    const nearlyDone = !needParts.length && Derelict.requiredLeft(s).length && left <= 10;
+    if (ready || partsAffordable || nearlyDone || (idleParty && needParts.length && s.company.cash >= Derelict.partsPrice(s, needParts[0]))) {
+      const hop = this.nextHopToward(DERELICT_RULES.station);
+      if (hop && !s.getLaunchBlocker(s.getVoyageFuel(s.getVoyageDays(s.laneDays(s.currentSystem, systemById[hop]))))) {
+        this.act(`TRAVEL_${hop}`, s.travel(hop));
+        return true;
+      }
+    }
+    return false;
   }
 
   // The law: a careful owner settles with the Patrol as soon as the record
@@ -306,7 +382,8 @@ export default class AutoplayBot {
         if (this.style === 'reckless') return { contract: c, score: q.payout };
         const pFail = Math.max(0, 1 - q.chance / 100 - 0.2);
         const score = q.expected - q.wages - q.fuelCost - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
-        return { contract: c, score: score / q.days };
+        const homeward = !Derelict.isAdrift(s) ? 1 : c.destination === DERELICT_RULES.station ? 1.8 : systemById[DERELICT_RULES.station].connectedSystems.includes(c.destination) ? 1 : 0.6;
+        return { contract: c, score: (score / q.days) * (score > 0 ? homeward : 1) };
       })
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score);

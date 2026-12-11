@@ -1,6 +1,7 @@
 import { systemById as SYSTEMS_BY_ID } from '../data/systems.js';
 import { POSTS } from '../data/officers.js';
 import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
+import { DERELICT_SYSTEMS, DERELICT_RULES } from '../data/derelict.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
 const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
@@ -52,9 +53,30 @@ export function runInvariantChecks(ctx) {
     checkFleet(session, failures);
     checkReach(session, failures);
     checkPeople(session, failures);
+    checkDerelict(session, failures);
   }
   if (exportState) ['version', 'day', 'company', 'ships', 'crew', 'eventLog'].forEach((field) => { if (!(field in exportState)) failures.push(`Missing required export field: ${field}`); });
   return failures;
+}
+
+// The derelict start (v3.1).
+function checkDerelict(session, failures) {
+  const d = session.derelict;
+  if (!d) return;
+  if (!['adrift', 'rescued', 'lost', 'scrapped'].includes(d.status)) failures.push(`Derelict has an unknown status: ${d.status}`);
+  Object.entries(DERELICT_SYSTEMS).forEach(([k, sys]) => {
+    const v = d.systems?.[k];
+    if (!v || !isFiniteNumber(v.work) || v.work < 0 || v.work > sys.work) failures.push(`Derelict ${k} work out of range`);
+    if (v && v.work > 0 && !v.parts) failures.push(`Derelict ${k} worked on without parts`);
+  });
+  if (d.status === 'adrift') {
+    if (session.day > d.deorbitDay) failures.push('Derelict is past her deorbit day but still adrift');
+    if (d.crew.length > DERELICT_RULES.partyMax) failures.push('Derelict work party is over its bunks');
+    if (d.crew.some((c) => c.isFounder || c.post)) failures.push('The founder or an officer is on the work party');
+  } else if (d.crew.length) failures.push('A work party is left aboard a derelict that is no longer adrift');
+  const names = [...session.company.crew, ...session.fleet.flatMap((e) => e.crew), ...d.crew].map((c) => c.name);
+  if (new Set(names).size !== names.length) failures.push('Two people in the company share a name (work party included)');
+  if (d.status === 'rescued' && session.ship.templateId === 'skiff' && session.stats.shipsOwned === 2) failures.push('Rescued, but still flying the skiff');
 }
 
 // Officer posts and written characters.

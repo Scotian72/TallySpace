@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version: **v3.0.0**. See [docs/VISION.md](docs/VISION.md) for the long-range plan, [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
+Current version: **v3.1.0**. See [docs/VISION.md](docs/VISION.md) for the long-range plan, [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
 
 ## Run it
 
@@ -16,7 +16,9 @@ Then open http://localhost:8080.
 
 ## How to play (short version)
 
-1. **New Game:** pick a difficulty (the loan terms), name your captain, choose a background, two companions and a starter ship.
+1. **New Game:** choose how it starts.
+   - **The Derelict** (the story start): you and your best friend have sunk everything into a five-berth skiff, and you find a 200-year-old Petrel-class warship in a decaying orbit near Hollow Drift. Buy parts, hire a work party, crew her to eight and fly her out before the orbit decays (75 days on Normal). Rescue her and she's yours, with no loan.
+   - **Canaan Mutual** (classic): pick the loan terms, two companions and a starter ship, then pay the loan off.
 2. **Contracts tab:** each job shows pay, deposit, voyage length, odds, who decides it, and the *expected net* after wages and fuel. Accepting pays a 20% deposit and launches the ship. There are 13 kinds of work in five families (Transport, Security, Exploration, Extraction and Shadow), and each station posts the kinds that suit it: bounty hunts on the frontier, mining where there's ore, smuggling and piracy only where the Patrol is thin.
 3. **Advance days.** Events pop up on the way (distress calls, customs, pirates, crew trouble). Choose what to do; some choices are skill checks.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
@@ -24,7 +26,7 @@ Then open http://localhost:8080.
 6. **Regions tab:** two regions of six stations, joined by the Kejik jump gate. Both change while you fly: security drifts, lanes close, fuel runs short, booms come and go. Each station has its own standing with you, and a rival company, Marrow Line, competes for the same work. A $30,000 transit licence opens the Ferrous Shoals, where work pays about 15% more.
 7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
 8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*: six written characters with stories of their own.
-9. **Win** by paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
+9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -57,6 +59,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Fleet.js` | Fleet ships run by hired captains: buying, crew transfers, standing orders, the daily run, selling, save/load |
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
 | `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
+| `src/engine/Derelict.js`, `src/data/derelict.js` | The derelict start: the orbit timer, systems, parts, the work party, salvage, rescue, scrapping, the recovered logs and the war lore |
 | `src/engine/Work.js` | New kinds of work: combat rating against threat, prospecting strikes, job wear, and the law (heat, fines, settling with the Patrol) |
 | `src/engine/Growth.js`, `src/data/growth.js` | Growth by doing: practice and potential ceilings, specialties, earned traits, role ratings, market value, raise requests |
 | `src/engine/Characters.js`, `src/data/characters.js` | The six written characters: where they wait to be hired, their story beats and events, and what happens to them |
@@ -75,6 +78,23 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.1.0: the derelict start
+- **A new way to begin, and the default.** You and your best friend have put every credit into the *Shoestring*, a five-berth skiff that barely holds together. Out past Hollow Drift you find a Petrel-class survey cruiser in a decaying orbit round Tessel, a moon of the gas giant Carrow. Her main computer is down and every log has been scrubbed.
+- **The lore.** Two hundred years ago the Meridian War ended with the Meridian Free Fleet outnumbered and outbuilt by the Union of Inner Worlds. The Free Fleet's ships were better, but there weren't enough of them, and the survivors withdrew into deep space and were never heard from again. The Patrol still flies the Union's colours.
+- **Your best friend** is a co-owner, not an employee: you name them, choose their pronouns (she, he or they) and their specialty (engineer, pilot or security), which decides their officer post. They draw no wage and never quit. Your company is named for the two of you.
+- **The orbit timer:** 90 days on Easy, 75 on Normal, 62 on Hard. Warnings come at 20, 10 and 3 days. Getting the thrusters working buys 12 more days.
+- **Five systems:** hull seals, life support, reactor, thrusters and drive, and the optional main computer. Each needs parts, bought at Hollow Drift or 15% cheaper at any shipyard, and then work.
+- **The work party** lives aboard her and works every day, whether you're there or not. Hire Drift labourers for about 60% of ship's pay, or send your own crew across. While you're docked at the Drift your skiff's crew helps too. Engineering skill sets the pace. Day labourers don't work for nothing: while your cash is below zero, the best-paid hand walks off each day.
+- **Fly her home** once the four needed systems are fixed, you have eight people between the skiff and the party, and you're docked at Hollow Drift. She's yours: the *Kittiwake*, a Petrel-class with room for 18, heavy armour, modular bays, two-century-old systems, and the smallest hangar bay in the Reach, which carries the *Shoestring*. The hangar gives a bonus on scouting and survey work.
+- **Sell what she carries to pay for parts.** Her survey suite is worth $16,000 and her lab stores $7,000. Kept, the suite gives her +8% on surveys and +5% on scouting and prospecting. It also holds four of the eight log fragments.
+- **Lose her and you get scrap.** If the orbit decays first, the party gets off with what they can carry. You can also give up and strip her early for more.
+- **Eight recovered logs** come back one by one once the main computer (or, after the rescue, a yard) restores her memory. They are plot threads for later: her captain's last orders, why she was left here, a beacon that calls every 211 days, and a lane past Wren's Edge.
+- **Two new events:** scavengers at the wreck while you're away, and a locker the party finds aboard.
+- The career score for the story start counts the rescue (more for days to spare) and each log recovered, and has no loan line.
+- The derelict saves, the validator repairs it, and the invariant checker watches the timer, the work, the party and the rescue.
+- `node tools/run-bot.mjs 150 6 careful normal derelict` runs the story start, with one row per friend specialty.
+- Balance (careful bot, 18 careers each, 150 days): Easy rescued 18, Normal 13 and Hard 12, with no company going bankrupt while she was still in orbit. Over a full year on Normal, one company of 18 went bankrupt after the rescue. The careful bot is a cautious stand-in for a player; the reckless bot, which sells everything aboard at once, rescued 17 of 18. The classic start is unchanged. 11 new tests (151 in all).
 
 ### v3.0.0: new kinds of work
 - **Seven new contract types, 13 in all**, grouped into five families:

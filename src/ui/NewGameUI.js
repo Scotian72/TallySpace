@@ -7,6 +7,7 @@ import { amortizedWeeklyPayment } from '../engine/Loan.js';
 import { formatEffect } from '../engine/Modifiers.js';
 import { esc, money } from './UIController.js';
 import { avatar, shipSchematic } from './art.js';
+import { DERELICT_RULES, DERELICT_LORE, FRIEND_SPECIALTIES, PRONOUNS, SKIFF } from '../data/derelict.js';
 
 export default class NewGameUI {
   constructor({ rootEl, candidates, onStart, onImport }) {
@@ -19,6 +20,8 @@ export default class NewGameUI {
     this.selectedArchetypeId = null;
     this.commandStyle = 'Measured';
     this.difficulty = 'normal';
+    this.scenario = 'derelict';
+    this.friendSpecialty = 'engineer';
   }
 
   mount() {
@@ -27,21 +30,35 @@ export default class NewGameUI {
         <svg viewBox="0 0 24 24" class="brand-mark brand-mark--big" aria-hidden="true"><path d="M12 2l4 7v9l-4 4-4-4V9z" fill="#e2e8f0" stroke="#38bdf8" stroke-width="1.2"/><path d="M8 13l-4 3v3l4-1M16 13l4 3v3l-4-1" fill="none" stroke="#38bdf8" stroke-width="1.2"/></svg>
         <div>
           <h1>TallySpace</h1>
-          <p class="lead">An old ship, a small crew, and a loan you can't afford. Haul cargo across the Tally Reach, keep your people alive and paid, and own the ship before the bank takes it back.</p>
+          <p class="lead">A small ship, a smaller crew, and no money. Take whatever work the Tally Reach offers, keep your people alive and paid, and build a company however you have to.</p>
         </div>
       </header>
-      <div class="step panel"><h2><span class="step-num">1</span> Choose your terms</h2><div id="difficulty-cards" class="setup-grid setup-grid--3"></div></div>
-      <div class="step panel"><h2><span class="step-num">2</span> Who are you?</h2>
+      <div class="step panel"><h2><span class="step-num">1</span> How does it start?</h2><div id="scenario-cards" class="setup-grid setup-grid--2"></div></div>
+      <div class="step panel"><h2><span class="step-num">2</span> Choose your terms</h2><div id="difficulty-cards" class="setup-grid setup-grid--3"></div></div>
+      <div class="step panel"><h2><span class="step-num">3</span> Who are you?</h2>
         <div class="setup-row">
           <label>Captain name <input id="captain-name" placeholder="e.g. Rowan Tally" maxlength="40" autocomplete="off" /></label>
+          <label>Species <select id="captain-species">${Object.values(species).map((sp) => `<option value="${sp.key}">${esc(sp.name)}</option>`).join('')}</select></label>
           <label>Command style <select id="command-style">${Object.keys(COMMAND_STYLES).map((k) => `<option ${k === this.commandStyle ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
         </div>
         <p id="style-preview" class="subtext"></p>
         <h3>Background</h3>
         <div id="arch-cards" class="setup-grid"></div>
       </div>
-      <div class="step panel"><h2><span class="step-num">3</span> Choose two companions <span id="companion-count" class="tag"></span></h2><div id="companion-cards" class="setup-grid"></div></div>
-      <div class="step panel"><h2><span class="step-num">4</span> Choose your ship</h2><div id="ship-cards" class="setup-grid setup-grid--3"></div></div>
+      <div class="step panel" id="step-friend"><h2><span class="step-num">4</span> Your best friend</h2>
+        <p class="subtext">You put every credit you had into the skiff together. Your friend is a partner, not an employee: they take no wage and won't quit on you.</p>
+        <div class="setup-row">
+          <label>Name <input id="friend-name" placeholder="e.g. Juniper Vale" maxlength="40" autocomplete="off" /></label>
+          <label>Pronouns <select id="friend-pronouns">${Object.values(PRONOUNS).map((p) => `<option value="${p.id}">${esc(p.label)}</option>`).join('')}</select></label>
+          <label>Your skiff's name <input id="skiff-name" placeholder="${esc(SKIFF.defaultName)}" maxlength="30" autocomplete="off" /></label>
+        </div>
+        <h3>What they're good at</h3>
+        <div id="friend-cards" class="setup-grid setup-grid--3"></div>
+        <div class="derelict-teaser">${shipSchematic({ templateId: 'petrel', compartments: { bridge: 30, reactor: 5, engines: 10, lifeSupport: 15, cargoBay: 60, crewQuarters: 55, engineeringBay: 40, sensors: 70, weaponsBay: 65, medicalBay: 45, hull: 35 }, integrity: 35 })}
+          <p><strong>What you find.</strong> ${esc(DERELICT_LORE.summary)} ${esc(DERELICT_LORE.classBlurb)}</p></div>
+      </div>
+      <div class="step panel" id="step-companions"><h2><span class="step-num">4</span> Choose two companions <span id="companion-count" class="tag"></span></h2><div id="companion-cards" class="setup-grid"></div></div>
+      <div class="step panel" id="step-ship"><h2><span class="step-num">5</span> Choose your ship</h2><div id="ship-cards" class="setup-grid setup-grid--3"></div></div>
       <div class="setup-go panel">
         <p id="setup-summary" class="setup-summary"></p>
         <div class="controls">
@@ -59,12 +76,25 @@ export default class NewGameUI {
     const q = (sel) => this.rootEl.querySelector(sel);
     q('#command-style').addEventListener('change', (e) => { this.commandStyle = e.target.value; this.render(); });
     q('#captain-name').addEventListener('input', () => this.renderSummary());
+    q('#friend-name').addEventListener('input', () => this.renderSummary());
+    q('#skiff-name').addEventListener('input', () => this.renderSummary());
     q('#setup-import')?.addEventListener('click', () => this.onImport());
     q('#start-company').addEventListener('click', () => {
       const captainName = q('#captain-name').value.trim();
+      const captainSpecies = q('#captain-species').value;
       const missing = [];
       if (!captainName) missing.push('a name');
       if (!this.selectedArchetypeId) missing.push('a background');
+      if (this.scenario === 'derelict') {
+        const friendName = q('#friend-name').value.trim();
+        if (!friendName) missing.push("your friend's name");
+        if (missing.length) { q('#setup-warning').textContent = `Still need: ${missing.join(', ')}.`; return; }
+        this.onStart({
+          scenario: 'derelict', captainName, captainSpecies, captainArchetypeId: this.selectedArchetypeId, commandStyle: this.commandStyle, difficulty: this.difficulty,
+          skiffName: q('#skiff-name').value.trim(), friend: { name: friendName, pronouns: q('#friend-pronouns').value, specialty: this.friendSpecialty }
+        });
+        return;
+      }
       if (this.selectedCompanions.length !== 2) missing.push('two companions');
       if (!this.selectedShipId) missing.push('a ship');
       if (missing.length) {
@@ -72,6 +102,7 @@ export default class NewGameUI {
         return;
       }
       this.onStart({
+        captainSpecies,
         captainName, captainArchetypeId: this.selectedArchetypeId, commandStyle: this.commandStyle,
         selectedCompanionIds: this.selectedCompanions, selectedStarterShipId: this.selectedShipId, difficulty: this.difficulty
       });
@@ -90,13 +121,40 @@ export default class NewGameUI {
 
   render() {
     const q = (sel) => this.rootEl.querySelector(sel);
+    const derelict = this.scenario === 'derelict';
+
+    const scen = q('#scenario-cards');
+    scen.innerHTML = '';
+    [
+      { id: 'derelict', title: 'The Derelict', tag: 'Story start', text: `You and your best friend sank everything into a five-berth skiff that barely flies. Out past Hollow Drift you find a ship from ${DERELICT_LORE.war}, two hundred years adrift, her orbit decaying. Get her flying before she falls and she's yours.` },
+      { id: 'classic', title: 'Canaan Mutual', tag: 'Classic', text: 'An old ship on a two-year bank loan, two companions and a few deckhands. Pay off the loan before the bank takes the ship back.' }
+    ].forEach((o) => {
+      scen.appendChild(this.card(`setup-card ${this.scenario === o.id ? 'selected' : ''}`,
+        `<strong>${esc(o.title)}</strong> <span class="tag">${esc(o.tag)}</span><p>${esc(o.text)}</p>`,
+        () => { this.scenario = o.id; this.render(); }));
+    });
+    q('#step-friend').hidden = !derelict;
+    q('#step-companions').hidden = derelict;
+    q('#step-ship').hidden = derelict;
+    q('#start-company').textContent = derelict ? 'Head out to the derelict' : 'Sign the loan & start';
 
     const dc = q('#difficulty-cards');
     dc.innerHTML = '';
     Object.values(DIFFICULTIES).forEach((d) => {
+      const text = derelict
+        ? `${DERELICT_RULES.timer[d.id]} days before her orbit decays. You start with ${money(DERELICT_RULES.startCash[d.id])}. No loan. ${d.id === 'easy' ? 'Gentler events.' : d.id === 'hard' ? 'Harsher events and a tighter overdraft.' : ''}`
+        : d.description;
       dc.appendChild(this.card(`setup-card ${this.difficulty === d.id ? 'selected' : ''}`,
-        `<strong>${esc(d.label)}</strong> <span class="tag">${esc(d.tagline)}</span><p>${esc(d.description)}</p>`,
+        `<strong>${esc(d.label)}</strong> <span class="tag">${esc(derelict ? { easy: 'More time', normal: 'Tight', hard: 'Desperate' }[d.id] : d.tagline)}</span><p>${esc(text)}</p>`,
         () => { this.difficulty = d.id; this.render(); }));
+    });
+
+    const fc = q('#friend-cards');
+    fc.innerHTML = '';
+    Object.entries(FRIEND_SPECIALTIES).forEach(([id, sp]) => {
+      fc.appendChild(this.card(`setup-card ${this.friendSpecialty === id ? 'selected' : ''}`,
+        `<strong>${esc(sp.label)}</strong><p>${esc(sp.blurb)}</p><p class="skills"><span>CMD <b>${sp.attributes.command}</b></span><span>NAV <b>${sp.attributes.navigation}</b></span><span>ENG <b>${sp.attributes.engineering}</b></span><span>TAC <b>${sp.attributes.tactical}</b></span></p>`,
+        () => { this.friendSpecialty = id; this.render(); }));
     });
 
     q('#style-preview').textContent = COMMAND_STYLES[this.commandStyle].summary;
@@ -147,6 +205,13 @@ export default class NewGameUI {
   renderSummary() {
     const q = (sel) => this.rootEl.querySelector(sel);
     const d = DIFFICULTIES[this.difficulty];
+    if (this.scenario === 'derelict') {
+      const you = q('#captain-name').value.trim() || 'You';
+      const friend = q('#friend-name').value.trim() || 'your best friend';
+      const skiff = q('#skiff-name').value.trim() || SKIFF.defaultName;
+      q('#setup-summary').innerHTML = `<strong>${esc(you)}</strong> and <strong>${esc(friend)}</strong> fly the <strong>${esc(skiff)}</strong> out to Hollow Drift with ${money(DERELICT_RULES.startCash[this.difficulty])} between you. No loan. ${DERELICT_RULES.timer[this.difficulty]} days to make the derelict fly.`;
+      return;
+    }
     const ship = starterShips.find((s) => s.id === this.selectedShipId);
     const name = q('#captain-name').value.trim() || 'You';
     if (!ship) { q('#setup-summary').textContent = `${d.label}: start with ${money(d.startCash)}. Pick a ship to see your loan.`; return; }

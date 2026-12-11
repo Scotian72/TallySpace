@@ -135,6 +135,17 @@ const handlers = {
   captain: (i) => commit(session.assignCaptain(Number(i))),
   'raise-yes': (i) => commit(session.answerRaise(Number(i), true)),
   'settle-patrol': () => commit(session.settleWithPatrol()),
+  'derelict-parts': (k) => commit(session.buyDerelictParts(k)),
+  'derelict-hire': (i) => commit(session.hireToParty(Number(i))),
+  'derelict-send': (i) => commit(session.sendToParty(Number(i))),
+  'derelict-bring': (i) => commit(session.bringAboard(Number(i))),
+  'derelict-release': (i) => commit(session.releaseFromParty(Number(i))),
+  'derelict-sell': (k) => commit(session.sellDerelictSalvage(k)),
+  'derelict-rescue': () => commit(session.rescueDerelict()),
+  'derelict-computer': () => commit(session.restoreDerelictComputer()),
+  'derelict-strip': () => {
+    if (window.confirm('Give up on her? You strip what\'s worth taking and sell it. There\'s no going back.')) commit(session.stripDerelict());
+  },
   'raise-no': (i) => commit(session.answerRaise(Number(i), false)),
   'set-post': (arg) => { const [i, post] = String(arg).split('|'); commit(session.setPost(Number(i), post || null)); },
   'fleet-post': (arg) => { const [id, i, post] = String(arg).split('|'); commit(session.setFleetPost(id, i, post || null)); },
@@ -304,7 +315,9 @@ function showNewGame() {
     onImport: importSave,
     onStart: (setup) => {
       const created = GameSession.newGame({ rng, setup, companionCandidates: candidates });
-      startSession(created, `Welcome aboard, Captain ${setup.captainName}. The first loan payment is due on day ${created.loan.nextDueDay}. Pick a contract to start earning.`);
+      startSession(created, created.scenario === 'derelict'
+        ? `${created.derelictDaysLeft} days until her orbit decays. Earn what you can, buy parts, hire hands at Hollow Drift. See the Derelict tab.`
+        : `Welcome aboard, Captain ${setup.captainName}. The first loan payment is due on day ${created.loan.nextDueDay}. Pick a contract to start earning.`);
     }
   }).mount();
   window.scrollTo(0, 0);

@@ -283,6 +283,23 @@ const LAYOUTS = {
     }
   }
 };
+// The derelict start (v3.1): the skiff and the Petrel-class ship.
+LAYOUTS.skiff = {
+  hull: 'M30 50 L70 34 L150 32 L180 24 L220 28 L240 42 L240 58 L220 72 L180 76 L150 68 L70 66 Z',
+  rooms: {
+    bridge: [44, 44, 26, 12], sensors: [72, 36, 22, 13], weaponsBay: [72, 51, 22, 12], crewQuarters: [96, 36, 20, 13],
+    medicalBay: [96, 51, 20, 12], lifeSupport: [118, 36, 20, 13], cargoBay: [118, 51, 30, 12], engineeringBay: [150, 36, 22, 28],
+    reactor: [174, 32, 22, 36], engines: [198, 32, 38, 36]
+  }
+};
+LAYOUTS.petrel = {
+  hull: 'M4 50 L30 26 L110 20 L130 10 L210 10 L236 22 L262 30 L262 70 L236 78 L210 90 L130 90 L110 80 L30 74 Z',
+  rooms: {
+    bridge: [12, 42, 24, 16], sensors: [38, 28, 26, 20], weaponsBay: [38, 52, 26, 20], crewQuarters: [66, 24, 26, 24],
+    medicalBay: [66, 52, 26, 22], lifeSupport: [94, 24, 24, 24], cargoBay: [94, 52, 50, 24], engineeringBay: [146, 14, 30, 30],
+    reactor: [178, 16, 28, 44], engines: [208, 24, 50, 52]
+  }
+};
 LAYOUTS.bulk = {
   hull: 'M4 34 L18 18 L80 16 L90 10 L230 10 L240 16 L262 22 L262 78 L240 84 L230 90 L90 90 L80 84 L18 82 L4 66 Z',
   rooms: {
@@ -429,7 +446,9 @@ export function shipProfile(design, { condition = null, label = '', seed = 'ship
 export const STARTER_LOOKS = {
   'old-freighter': { frame: 'heavy', drive: 'economy', hold: 'expanded', armor: 'standard', sensors: 'basic', hardpoints: 'light', quarters: 'bunks' },
   'old-corvette': { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'nav', hardpoints: 'heavy', quarters: 'standard' },
-  'old-cutter': { frame: 'light', drive: 'sprint', hold: 'standard', armor: 'light', sensors: 'array', hardpoints: 'light', quarters: 'standard' }
+  'old-cutter': { frame: 'light', drive: 'sprint', hold: 'standard', armor: 'light', sensors: 'array', hardpoints: 'light', quarters: 'standard' },
+  skiff: { frame: 'light', drive: 'economy', hold: 'standard', armor: 'light', sensors: 'basic', hardpoints: 'none', quarters: 'bunks' },
+  petrel: { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'array', hardpoints: 'heavy', quarters: 'standard' }
 };
 export function shipLook(ship) { return ship.design ?? STARTER_LOOKS[ship.templateId] ?? STARTER_LOOKS['old-corvette']; }
 

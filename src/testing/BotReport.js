@@ -44,6 +44,8 @@ export function finalizeBotReport(report, session) {
   const career = session.getCareer();
   report.score = career.score;
   report.grade = career.grade;
+  const d = session.derelict;
+  report.derelict = d ? `${d.status}${d.endedDay ? `@${d.endedDay}` : ` ${Math.max(0, d.deorbitDay - session.day)}d left`}${d.status === 'rescued' ? ` (${d.deorbitDay - d.endedDay} spare)` : ''} suite:${d.salvage.surveySuite[0]}` : null;
   report.heat = Math.round(session.heat ?? 0);
   report.shadowJobs = session.stats.shadowJobs ?? 0;
   report.fines = session.stats.fines ?? 0;

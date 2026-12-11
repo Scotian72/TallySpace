@@ -521,3 +521,36 @@ EVENTS.push(
 
 // Character story beats (data/characters.js) are scripted events too.
 EVENTS.push(...CHARACTER_EVENTS);
+
+// ---- v3.1: the derelict start.
+const derelictAdrift = (s) => s.derelict?.status === 'adrift';
+EVENTS.push(
+  {
+    id: 'derelict-scavengers',
+    context: 'any',
+    weight: 9,
+    condition: (s) => derelictAdrift(s) && s.derelict.crew.length >= 1 && s.ship.location !== 'hollow-drift',
+    title: 'Company at the Wreck',
+    text: ({ s }) => `The work party calls on the long-range set. A scavenger tug has matched orbit with the derelict and is shining lights into her open bays. ${s.derelict?.crew?.[0]?.name ?? 'The foreman'} wants to know what to do.`,
+    options: [
+      { label: 'Tell the party to seal the airlocks and stare them down', hint: 'Command check', check: { skill: 'command', dc: 56 },
+        success: { xp: 10 }, successText: () => 'The party seals every hatch and keeps the floodlights on the tug. After an hour of it the scavengers decide there are easier wrecks.',
+        failure: { derelictWork: -8 }, failureText: () => 'The scavengers get a cutting crew into a side bay before they leave. They take a junction box and a day\'s worth of the party\'s work with it.' },
+      { label: 'Wire them $1,500 to go and find another wreck', hint: '$1,500', requires: (s) => (s.company.cash >= 1500 ? null : 'Needs $1,500'), effects: { cash: -1500 }, text: () => 'The money arrives, the tug leaves. Nobody on the party likes it, but nobody gets hurt.' },
+      { label: 'Let them take the lab stores and go', hint: 'Lose the science lab stores', requires: (s) => (s.derelict?.salvage?.labStores === 'aboard' ? null : 'The lab stores are already gone'),
+        effects: { derelictLose: 'labStores' }, text: () => 'The scavengers load the old lab cases onto the tug, wave, and burn away. The party goes back to work.' }
+    ]
+  },
+  {
+    id: 'derelict-locker',
+    context: 'docked',
+    weight: 8,
+    condition: (s) => derelictAdrift(s) && s.derelict.crew.length >= 1 && s.ship.location === 'hollow-drift',
+    title: 'A Sealed Locker',
+    text: () => 'Cutting through a jammed bulkhead, the work party finds a crew locker that was sealed two hundred years ago: a Free Fleet service medal, a hand-drawn star chart, and a bundle of letters nobody ever sent.',
+    options: [
+      { label: 'Sell the medal to a collector at the Drift', hint: '+$2,500', effects: { cash: 2500 }, text: () => 'A collector at the Drift pays well and asks too many questions. You keep the letters.' },
+      { label: 'Leave it all aboard: it belongs to her', hint: 'The party works harder', effects: { derelictWork: 6, morale: 4 }, text: () => 'You put the medal back in the locker and close it. The work party doesn\'t say much, but they work late that night.' }
+    ]
+  }
+);

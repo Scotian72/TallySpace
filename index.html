@@ -41,6 +41,7 @@
 
       <nav class="tabs" id="tabs" role="tablist">
         <button data-tab="bridge" class="tab-btn active" role="tab">Bridge</button>
+        <button data-tab="derelict" class="tab-btn" role="tab" hidden>Derelict <span id="derelict-badge" class="badge" hidden>0</span></button>
         <button data-tab="contracts" class="tab-btn" role="tab">Contracts <span id="contracts-badge" class="badge">0</span></button>
         <button data-tab="reach" class="tab-btn" role="tab">Regions <span id="reach-badge" class="badge" hidden>0</span></button>
         <button data-tab="ship" class="tab-btn" role="tab">Ship</button>
@@ -54,6 +55,7 @@
       </nav>
 
       <section class="tab-panel active" data-panel="bridge" id="panel-bridge"></section>
+      <section class="tab-panel" data-panel="derelict" id="panel-derelict"></section>
       <section class="tab-panel" data-panel="contracts" id="panel-contracts"></section>
       <section class="tab-panel" data-panel="reach" id="panel-reach"></section>
       <section class="tab-panel" data-panel="ship" id="panel-ship"></section>
@@ -65,12 +67,12 @@
 
       <section class="tab-panel help panel" data-panel="help">
         <h2>How to Play</h2>
-        <p class="lead">You own one tired old ship, a small crew, and a very large loan from <strong>Canaan Mutual</strong>. Pay the ship off and it's yours. Miss too many payments and the bank takes it back.</p>
+        <p class="lead">There are two ways to start. In the <strong>derelict</strong> start you and your best friend race an orbit timer to save an abandoned warship. In the <strong>classic</strong> start you own one tired old ship, a small crew, and a very large loan from <strong>Canaan Mutual</strong>: pay the ship off and it's yours, miss too many payments and the bank takes it back.</p>
 
         <div class="help-grid">
           <div class="help-card">
             <h3>Win</h3>
-            <p>Pay the ship loan down to zero. You can pay extra any time on the <em>Finances</em> tab. The sooner you finish, the better your career score. After you win you can keep flying in free play.</p>
+            <p><strong>Derelict start:</strong> fly the derelict out of orbit before it decays. <strong>Classic:</strong> pay the ship loan down to zero. You can pay extra any time on the <em>Finances</em> tab. The sooner you finish, the better your career score. After you win you can keep flying in free play.</p>
           </div>
           <div class="help-card help-card--bad">
             <h3>Lose</h3>
@@ -78,6 +80,16 @@
             <strong>Bankruptcy:</strong> stay below your overdraft limit for 7 days and the bank closes the company. Any overdraft costs a little interest every day.</p>
           </div>
         </div>
+
+        <h3>The derelict start</h3>
+        <ul>
+          <li><strong>The story start.</strong> You and your best friend sank every credit into the <em>Shoestring</em>, a five-berth skiff. Near Hollow Drift you find a Petrel-class ship from the Meridian War, two hundred years old, in a decaying orbit. Fix her and fly her out before the orbit decays (90 days on Easy, 75 on Normal, 62 on Hard) and she's yours. There's no loan.</li>
+          <li><strong>Systems and parts.</strong> Hull seals, life support, the reactor and the thrusters all need parts and then work. The main computer is optional. Parts are sold at Hollow Drift, and 15% cheaper at any shipyard. Fixing the thrusters buys 12 more days.</li>
+          <li><strong>The work party.</strong> People you hire or send aboard her work every day while you take contracts to pay for parts. Engineers work fastest. Your skiff's crew helps while you're docked at the Drift.</li>
+          <li><strong>Flying her home</strong> takes the four needed systems, eight people between the skiff and the party, and being docked at Hollow Drift. The <em>Shoestring</em> rides in her hangar.</li>
+          <li><strong>Money is tight.</strong> Selling her survey suite or lab stores pays for parts, but the suite would make her a fine survey ship, and part of her memory is in it.</li>
+          <li><strong>If she's lost</strong> you keep flying the skiff with whatever scrap the party saves. You can also strip her early for more.</li>
+        </ul>
 
         <h3>The daily loop</h3>
         <ol>

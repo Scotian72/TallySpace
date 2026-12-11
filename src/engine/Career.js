@@ -6,6 +6,7 @@ import { RIVAL } from '../data/reach.js';
 import { CHARACTER_BY_ID } from '../data/characters.js';
 import { rankOf } from './Officers.js';
 import { legalStatus } from './Work.js';
+import { DERELICT_LORE } from '../data/derelict.js';
 
 const DIFFICULTY_WEIGHT = { easy: 0.8, normal: 1, hard: 1.3 };
 const GRADES = [
@@ -32,11 +33,20 @@ export function computeCareer(s) {
     { label: `Reputation (${reputationTier(s.reputation)})`, value: s.reputation * 3 },
     { label: 'Successful contracts', value: st.missionsSucceeded * 4 },
     ...(st.fleetJobs?.succeeded ? [{ label: 'Fleet contracts delivered', value: st.fleetJobs.succeeded * 2 }] : []),
-    { label: 'Missed loan payments', value: -s.loan.missedPayments * 25 },
+    ...(s.scenario === 'derelict' && !s.loan.missedPayments ? [] : [{ label: 'Missed loan payments', value: -s.loan.missedPayments * 25 }]),
     { label: 'Crew who quit', value: -st.crewQuit * 8 }
   ];
-  const payoffDay = s.stats.payoffCareer?.day ?? s.loan.paidOffDay;
-  if (payoffDay) lines.push({ label: `First ship paid off on day ${payoffDay}`, value: 200 + Math.max(0, Math.round((LOAN_TERM_WEEKS * 7 - payoffDay) / 2)) });
+  const d = s.derelict;
+  if (s.scenario === 'derelict') {
+    // The story start: rescuing her is the win, like paying off the loan.
+    if (d?.status === 'rescued') lines.push({ label: `Rescued the ${DERELICT_LORE.shipClass} on day ${d.endedDay} with ${Math.max(0, d.deorbitDay - d.endedDay)} days to spare`, value: 220 + Math.max(0, d.deorbitDay - d.endedDay) * 3 });
+    else if (d?.status === 'lost') lines.push({ label: `Lost the derelict to ${DERELICT_LORE.gasGiant} (day ${d.endedDay})`, value: 0 });
+    else if (d?.status === 'scrapped') lines.push({ label: `Stripped the derelict for scrap (day ${d.endedDay})`, value: 0 });
+    if (d?.fragments?.length) lines.push({ label: `Logs recovered from her computer (${d.fragments.length})`, value: d.fragments.length * 5 });
+  } else {
+    const payoffDay = s.stats.payoffCareer?.day ?? s.loan.paidOffDay;
+    if (payoffDay) lines.push({ label: `First ship paid off on day ${payoffDay}`, value: 200 + Math.max(0, Math.round((LOAN_TERM_WEEKS * 7 - payoffDay) / 2)) });
+  }
   const rival = s.reach?.rival;
   if (rival?.status === 'gone') {
     const label = { bought: `Bought out ${RIVAL.name}`, hired: `Hired ${RIVAL.owner} after ${RIVAL.name} closed`, folded: `Outlasted ${RIVAL.name}` }[rival.outcome] ?? `Outlasted ${RIVAL.name}`;

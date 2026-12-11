@@ -20,3 +20,11 @@ export function newTestGame({ seed = 1234, shipId = 'old-corvette', archetypeId 
     }
   });
 }
+
+// Builds a game with the derelict story start, as the New Game screen does.
+export function newDerelictGame({ seed = 1234, archetypeId = captainArchetypes[1].id, difficulty = 'normal', commandStyle = 'Measured', friend = { name: 'Juniper Vale', pronouns: 'she', specialty: 'engineer' }, skiffName = '' } = {}) {
+  return GameSession.newGame({
+    rng: new RNG(seed),
+    setup: { scenario: 'derelict', captainName: 'Test Captain', captainArchetypeId: archetypeId, commandStyle, difficulty, friend, skiffName }
+  });
+}

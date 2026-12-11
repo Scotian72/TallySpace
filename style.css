@@ -590,3 +590,34 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .law-card.law--wanted, .law-card.law--notorious { border-color: #b91c1c; background: rgba(127, 29, 29, 0.22); }
 .law-card.law--clean { border-color: #334155; background: transparent; }
 .law-card p { margin: 4px 0 8px; }
+
+/* v3.1 — the derelict start */
+.setup-grid--2 { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.derelict-teaser { display: grid; grid-template-columns: minmax(0, 260px) 1fr; gap: 0.8rem; align-items: center; margin-top: 0.8rem; padding: 0.6rem; border: 1px dashed #334155; border-radius: 8px; }
+.derelict-teaser svg { width: 100%; height: auto; }
+@media (max-width: 640px) { .derelict-teaser { grid-template-columns: 1fr; } }
+.derelict-mini { margin: 10px 0; padding: 8px 12px; border: 1px solid #0e7490; border-radius: 8px; background: rgba(8, 145, 178, 0.12); }
+.derelict-timer { margin: 6px 0 10px; font-size: 1rem; }
+.derelict-timer strong { font-size: 1.6rem; margin-right: 4px; }
+.derelict-timer--warn strong { color: var(--warn); }
+.derelict-timer--bad strong { color: var(--bad); }
+.derelict-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1rem; }
+@media (max-width: 900px) { .derelict-grid { grid-template-columns: 1fr; } }
+.derelict-sys { padding: 10px 0; border-top: 1px solid #1e293b; }
+.derelict-sys:first-of-type { border-top: 0; }
+.derelict-sys__head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.derelict-sys__bar { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; margin: 4px 0 6px; font-size: 0.85rem; }
+.derelict-sys--active { background: rgba(56, 189, 248, 0.06); border-radius: 6px; padding-left: 8px; padding-right: 8px; }
+.derelict-sys--done .derelict-sys__head strong { color: var(--good); }
+.derelict-check { list-style: none; padding: 0; margin: 0 0 10px; }
+.derelict-check li { padding: 2px 0; color: #94a3b8; }
+.derelict-check li.ok { color: var(--good); }
+.derelict-list { list-style: none; padding: 0; margin: 6px 0; }
+.derelict-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; align-items: center; padding: 4px 0; border-top: 1px solid #1e293b; }
+.derelict-salvage { padding: 8px 0; border-top: 1px solid #1e293b; }
+.derelict-salvage p { margin: 4px 0; }
+.derelict-logs { list-style: none; padding: 0; }
+.derelict-logs li { padding: 8px 0; border-top: 1px solid #1e293b; }
+.derelict-logs p { margin: 4px 0 0; font-style: italic; color: #cbd5e1; }
+.derelict-lore summary { cursor: pointer; color: #7dd3fc; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }

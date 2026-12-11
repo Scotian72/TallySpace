@@ -163,7 +163,7 @@ export function valueLabel(c) {
 // Raise requests on your own ship. One open request per person.
 export function checkRaises(s) {
   s.company.crew.forEach((c) => {
-    if (c.isFounder || c.raiseAsk || !c.isFit) return;
+    if (c.isFounder || c.isPartner || c.raiseAsk || !c.isFit) return;
     if (s.day - (c.joinedDay ?? 1) < G.raiseFirstAfterDays) return;
     if (c.lastRaiseDay != null && s.day - c.lastRaiseDay < G.raiseEveryDays) return;
     const worth = marketWage(c);

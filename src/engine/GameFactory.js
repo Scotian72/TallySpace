@@ -6,6 +6,8 @@ import { createLoan } from './Loan.js';
 import { captainArchetypesById } from '../data/captainArchetypes.js';
 import { starterShipsById } from '../data/starterShips.js';
 import { DIFFICULTIES, ARCHETYPE_PERKS, STARTING_REPUTATION } from '../data/rules.js';
+import { DERELICT_RULES, DERELICT_LORE, FRIEND_SPECIALTIES, PRONOUNS, SKIFF } from '../data/derelict.js';
+import { species } from '../data/species.js';
 
 // What the bank lends you for a given hull and difficulty.
 export function loanPrincipalFor(shipTemplate, difficulty = 'normal') {
@@ -15,7 +17,7 @@ export function loanPrincipalFor(shipTemplate, difficulty = 'normal') {
 
 export function createGameFromSetup({
   rng, crewGenerator, systemsById, day = 1, captainName, captainArchetypeId, commandStyle,
-  selectedCompanionIds, selectedStarterShipId, companionCandidates, difficulty = 'normal'
+  selectedCompanionIds, selectedStarterShipId, companionCandidates, difficulty = 'normal', captainSpecies = 'human'
 }) {
   const archetype = captainArchetypesById[captainArchetypeId];
   const shipTemplate = starterShipsById[selectedStarterShipId];
@@ -25,7 +27,7 @@ export function createGameFromSetup({
 
   const mods = archetype.attributeModifiers;
   const founder = new CrewMember({
-    name: captainName.trim(), archetype: archetype.name, traits: [...archetype.traits], rolePreference: 'command',
+    name: captainName.trim(), species: species[captainSpecies] ? captainSpecies : 'human', archetype: archetype.name, traits: [...archetype.traits], rolePreference: 'command',
     attributes: { command: 58 + (mods.command ?? 0), navigation: 52 + (mods.navigation ?? 0), engineering: 52 + (mods.engineering ?? 0), tactical: 48 + (mods.tactical ?? 0) },
     wage: 0, morale: 78, loyalty: 100, fatigue: 10, discipline: 70, personalHistory: archetype.background
   });
@@ -83,6 +85,82 @@ export function createGameFromSetup({
       `${company.name} registered at New Canaan Station with $${company.cash.toLocaleString()} in the account.`,
       `Canaan Mutual financed the ${ship.name}: $${principal.toLocaleString()} at ${(diff.apr * 100).toFixed(0)}% APR, $${loan.weeklyPayment.toLocaleString()} due every 7 days from day ${loan.nextDueDay}.`,
       `Captain ${founder.name} took command (${archetype.name}, ${commandStyle}).`
+    ]
+  };
+}
+
+// ------------------------------------------------------------ the derelict start
+// You and your best friend, a five-berth skiff, no loan, very little money,
+// docked at Hollow Drift with a derelict in orbit nearby. See Derelict.js.
+export function createDerelictGameFromSetup({
+  rng, systemsById, day = 1, captainName, captainArchetypeId, commandStyle = 'Measured', captainSpecies = 'human',
+  difficulty = 'normal', skiffName = '', friend = {}
+}) {
+  const archetype = captainArchetypesById[captainArchetypeId] ?? Object.values(captainArchetypesById)[0];
+  const startCash = DERELICT_RULES.startCash[difficulty] ?? DERELICT_RULES.startCash.normal;
+  const friendName = (friend.name ?? '').trim() || 'Sam Okafor';
+  const company = new Company({ name: `${captainName.trim().split(/\s+/).pop()} & ${friendName.split(/\s+/).pop()}`, startingCash: startCash });
+  const contractBoard = new ContractBoard({ rng, systemsById });
+  const station = DERELICT_RULES.station;
+
+  const mods = archetype.attributeModifiers;
+  const founder = new CrewMember({
+    name: captainName.trim(), species: species[captainSpecies] ? captainSpecies : 'human', archetype: archetype.name, traits: [...archetype.traits], rolePreference: 'command',
+    attributes: { command: 58 + (mods.command ?? 0), navigation: 52 + (mods.navigation ?? 0), engineering: 52 + (mods.engineering ?? 0), tactical: 48 + (mods.tactical ?? 0) },
+    wage: 0, morale: 80, loyalty: 100, fatigue: 10, discipline: 70, personalHistory: archetype.background
+  });
+  founder.isFounder = true;
+  founder.setCaptainStatus(true);
+  founder.commandStyle = commandStyle;
+  founder.captainArchetypeId = archetype.id;
+
+  const spec = FRIEND_SPECIALTIES[friend.specialty] ?? FRIEND_SPECIALTIES.engineer;
+  const mate = new CrewMember({
+    name: friendName, species: species[friend.species] ? friend.species : 'human', archetype: `Best friend · ${spec.label}`, traits: ['Loyal'],
+    rolePreference: spec.post === 'pilot' ? 'navigation' : spec.post === 'security' ? 'tactical' : 'engineering',
+    attributes: { ...spec.attributes }, wage: 0, morale: 80, loyalty: 100, fatigue: 10, discipline: 65,
+    personalHistory: `Put in half the money for the ${skiffName.trim() || SKIFF.defaultName}. Has known ${captainName.trim().split(/\s+/)[0]} longer than anyone.`
+  });
+  mate.isPartner = true;
+  mate.pronouns = PRONOUNS[friend.pronouns] ? friend.pronouns : 'they';
+  mate.baseWage = 0;
+  mate.hiddenPotential = Math.max(mate.hiddenPotential ?? 60, 78);
+  mate.joinedDay = day;
+
+  const t = SKIFF;
+  const ship = new Ship({ name: skiffName.trim() || t.defaultName, fuel: t.startingFuel, fuelCapacity: t.fuelCapacity, dailyFuelConsumption: t.dailyFuel, location: station });
+  Object.assign(ship, {
+    registry: t.registry, hullClass: t.hullClass, templateId: t.id, role: t.role,
+    minCrew: t.minCrew, maxCrew: t.maxCrew, optimalCrew: t.optimalCrew,
+    cargoCapacity: t.cargoCapacity, utilitySlots: t.utilitySlots, shipValue: t.shipValue, contractScale: t.contractScale,
+    quirks: [...t.quirks], acquiredDay: day
+  });
+  ship.compartments = { ...t.compartments };
+  ship.integrity = ship.compartments.hull;
+  ship.assignCaptain(founder);
+
+  company.addShip(ship);
+  company.addCrewMember(founder);
+  company.addCrewMember(mate);
+  if (spec.post) { mate.post = spec.post; mate.postDays = { [spec.post]: 0 }; }
+  ship.crewCount = company.crew.length;
+
+  // No loan: everything you had went into the skiff.
+  const loan = { ...createLoan({ principal: 0, apr: 0, startDay: day }), lender: 'nobody', nextDueDay: Number.MAX_SAFE_INTEGER };
+  const reputation = Math.max(0, STARTING_REPUTATION + (ARCHETYPE_PERKS[archetype.id]?.startRep ?? 0));
+  contractBoard.refreshContracts(day, station, { reputation });
+  const L = DERELICT_LORE;
+  const first = captainName.trim().split(/\s+/)[0];
+  const p = PRONOUNS[mate.pronouns];
+
+  return {
+    company, starterShip: ship, contractBoard, loan, reputation,
+    setupChoices: { scenario: 'derelict', captainArchetypeId: archetype.id, commandStyle, difficulty, captainSpecies, skiffName: ship.name, friend: { name: friendName, pronouns: mate.pronouns, specialty: friend.specialty ?? 'engineer' } },
+    startupLogMessages: [
+      `${first} and ${friendName.split(/\s+/)[0]} put every credit they had into the ${ship.name}, a five-berth skiff that barely flies, and went out to see what was out there. $${startCash.toLocaleString()} left in the account.`,
+      `Sensors pick up a hull in orbit round ${L.moon}, a moon of the gas giant ${L.gasGiant}, a day out from ${systemsById[station].name}.`,
+      `She's a ${L.shipClass} ship from ${L.war}, two hundred years adrift: 18 berths, heavy armour, a hangar bay, and a survey suite still bolted to her spine. The hull plate reads "${L.plate}". Her crew abandoned her and scrubbed every log.`,
+      `Her orbit is decaying. ${friendName.split(/\s+/)[0]} works it out: about ${DERELICT_RULES.timer[difficulty] ?? DERELICT_RULES.timer.normal} days. Salvage law is simple: get her flying and she's yours. ${p.Subj} ${p.is === 'are' ? 'are' : 'is'} already making a list of parts.`
     ]
   };
 }

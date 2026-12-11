@@ -1,6 +1,8 @@
 // Picks choice events, works out skill-check odds, and applies outcomes.
 // A pending event pauses the calendar until the player chooses an option.
 import { EVENTS } from '../data/events.js';
+import { currentJob } from './Derelict.js';
+import { DERELICT_SYSTEMS, DERELICT_SALVAGE } from '../data/derelict.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { modValue } from './Modifiers.js';
 import * as Reach from './Reach.js';
@@ -207,6 +209,21 @@ export function applyEffects(s, fx, ctx) {
     const d = addHeat(s, fx.heat);
     changes.push(`heat ${d >= 0 ? '+' : ''}${Math.round(d)}`);
   }
+  if (fx.derelictWork && s.derelict?.status === 'adrift') {
+    // Work gained or lost on the derelict, on the system being worked (or the last one with parts).
+    const key = currentJob(s) ?? Object.keys(s.derelict.systems).reverse().find((k) => s.derelict.systems[k].parts && s.derelict.systems[k].work > 0);
+    if (key) {
+      const sys = s.derelict.systems[key];
+      const before = sys.work;
+      sys.work = Math.max(0, Math.min(DERELICT_SYSTEMS[key].work - (fx.derelictWork > 0 ? 0.1 : 0), sys.work + fx.derelictWork));
+      const d = Math.round(sys.work - before);
+      if (d) changes.push(`${DERELICT_SYSTEMS[key].name.toLowerCase()} work ${d > 0 ? '+' : ''}${d}`);
+    }
+  }
+  if (fx.derelictLose && s.derelict?.salvage?.[fx.derelictLose] === 'aboard') {
+    s.derelict.salvage[fx.derelictLose] = 'sold';
+    changes.push(`lost the ${DERELICT_SALVAGE[fx.derelictLose].name.toLowerCase()}`);
+  }
   if (fx.contractAdj && s.ship.activeContract) {
     s.ship.activeContract.successAdj = (s.ship.activeContract.successAdj ?? 0) + fx.contractAdj;
     changes.push(`job odds ${fx.contractAdj > 0 ? '+' : ''}${fx.contractAdj}%`);
@@ -338,6 +355,8 @@ export function estimateOptionValue(s, optionIndex) {
     if (fx.character?.leaves) v -= 3000;
     v -= (fx.heat ?? 0) * 150;
     v += (fx.contractAdj ?? 0) * 150;
+    v += (fx.derelictWork ?? 0) * 400;
+    if (fx.derelictLose) v -= DERELICT_SALVAGE[fx.derelictLose]?.value ?? 0;
     v += (fx.character?.loyalty ?? 0) * 40 + (fx.character?.morale ?? 0) * 20 + (fx.standingRegion?.amount ?? 0) * 300 + (fx.perk ? 2000 : 0);
     if (fx.raiseOf) v -= 600;
     if (fx.hireRival) v += 1500;

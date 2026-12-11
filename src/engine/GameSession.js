@@ -7,7 +7,7 @@ import Ship, { OPERATION_MODES } from './Ship.js';
 import CrewMember, { MAX_LEVEL } from './CrewMember.js';
 import ContractBoard from './ContractBoard.js';
 import CrewGenerator from './CrewGenerator.js';
-import { createGameFromSetup } from './GameFactory.js';
+import { createGameFromSetup, createDerelictGameFromSetup } from './GameFactory.js';
 import { createLoan, weeksRemaining } from './Loan.js';
 import { computeShipModifiers, modValue, personalEffects } from './Modifiers.js';
 import { maybeTriggerEvent, resolveEvent, startEvent } from './EventDirector.js';
@@ -22,6 +22,7 @@ import * as Officers from './Officers.js';
 import * as Characters from './Characters.js';
 import * as Growth from './Growth.js';
 import * as Work from './Work.js';
+import * as Derelict from './Derelict.js';
 import { REACH_RULES } from '../data/reach.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
@@ -86,6 +87,8 @@ export default class GameSession {
     this.characters = {};
     this.perks = [];
     this.heat = 0;
+    this.scenario = 'classic'; // classic (the Canaan Mutual loan) | derelict (the story start)
+    this.derelict = null;
     this.pendingReport = null;
     this.lastEventResult = null;
     this.eventHistory = [];
@@ -106,7 +109,14 @@ export default class GameSession {
 
   static newGame({ rng = new RNG(makeSeed()), setup, companionCandidates }) {
     const s = new GameSession({ rng });
-    const r = createGameFromSetup({ rng, crewGenerator: s.crewGenerator, systemsById: systemById, day: 1, ...setup, companionCandidates });
+    const derelict = setup?.scenario === 'derelict';
+    const r = derelict
+      ? createDerelictGameFromSetup({ rng, systemsById: systemById, day: 1, ...setup })
+      : createGameFromSetup({ rng, crewGenerator: s.crewGenerator, systemsById: systemById, day: 1, ...setup, companionCandidates });
+    if (derelict) {
+      s.scenario = 'derelict';
+      s.derelict = Derelict.createDerelict({ difficulty: r.setupChoices.difficulty, day: 1, skiffName: r.starterShip.name });
+    }
     s.company = r.company;
     s.ship = r.starterShip;
     s.contractBoard = r.contractBoard;
@@ -156,6 +166,7 @@ export default class GameSession {
       gateLicence: data.gateLicence ?? null,
       characters: deepCopy(data.characters ?? {}),
       heat: data.heat ?? 0,
+      scenario: data.scenario === 'derelict' ? 'derelict' : 'classic',
       perks: [...(data.perks ?? [])],
       lastRestDay: data.lastRestDay ?? 0,
       recruitSystem: data.recruitSystem ?? null,
@@ -193,6 +204,7 @@ export default class GameSession {
     board.nextId = data.contractBoard.nextId ?? board.contracts.length + 1;
 
     s.fleet = Fleet.deserializeFleet(data.fleet, toCrew);
+    Derelict.loadDerelict(s, data.derelict, toCrew);
     Reach.loadReach(s, data.reach);
     s.fleetNextId = Math.max(s.fleetNextId, s.fleet.length + 1);
     s.company = company;
@@ -232,6 +244,8 @@ export default class GameSession {
       gateLicence: this.gateLicence,
       characters: deepCopy(this.characters),
       heat: this.heat,
+      scenario: this.scenario,
+      derelict: Derelict.serializeDerelict(this),
       perks: [...this.perks],
       lastRestDay: this.lastRestDay,
       recruitSystem: this.recruitSystem,
@@ -274,6 +288,8 @@ export default class GameSession {
       loanBalance: raw?.loan?.balance ?? null,
       status: raw?.status ?? 'playing',
       difficulty: raw?.difficulty ?? 'normal',
+      scenario: raw?.scenario ?? 'classic',
+      derelict: raw?.derelict?.status ?? null,
       fleetSize: Array.isArray(raw?.fleet) ? raw.fleet.length : 0,
       savedAt: raw?.savedAt ?? null
     };
@@ -536,6 +552,7 @@ export default class GameSession {
     const c = this.company.crew[index];
     if (!c) return { ok: false, message: 'Crew member not found.' };
     if (c.isFounder) return this.say("You can't fire yourself.", false);
+    if (c.isPartner) return this.say(`${c.name} owns half the company. You'd have to buy them out, and you can't afford your best friend.`, false);
     if (this.ship.travelPlan) return this.say(`You can't put ${c.name} off the ship mid-lane: dock first.`, false);
     const severance = c.wage * 3;
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
@@ -901,7 +918,34 @@ export default class GameSession {
   continueFreePlay() {
     if (this.status !== 'won') return { ok: false, message: '' };
     this.status = 'freeplay';
+    if (this.scenario === 'derelict') return this.say(`The ${this.ship.name} is yours. Refit her for whatever you want to be.`);
     return this.say('You own the ship outright. Keep flying: every credit is yours now.');
+  }
+
+  // ------------------------------------------------------- the derelict
+
+  get derelictDaysLeft() { return Derelict.daysLeft(this); }
+  derelictAction(r) { if (r.ok) this.ship.crewCount = this.company.crew.length; return this.say(r.message, r.ok); }
+  buyDerelictParts(key) { const g = this.guard(); if (g) return g; return this.derelictAction(Derelict.buyParts(this, key)); }
+  hireToParty(index) { const g = this.guard(); if (g) return g; return this.derelictAction(Derelict.hireToParty(this, index)); }
+  sendToParty(index) { const g = this.guard(); if (g) return g; return this.derelictAction(Derelict.sendToParty(this, index)); }
+  bringAboard(index) { const g = this.guard(); if (g) return g; return this.derelictAction(Derelict.bringAboard(this, index)); }
+  releaseFromParty(index) { const g = this.guard(); if (g) return g; return this.derelictAction(Derelict.releaseFromParty(this, index)); }
+  sellDerelictSalvage(key) { const g = this.guard(); if (g) return g; return this.derelictAction(Derelict.sellSalvage(this, key)); }
+  stripDerelict() { const g = this.guard(); if (g) return g; return this.derelictAction(Derelict.strip(this)); }
+  restoreDerelictComputer() { const g = this.guard(); if (g) return g; return this.derelictAction(Derelict.restoreComputer(this)); }
+
+  // Fly her home. In the derelict start this is the win, like paying off the loan.
+  rescueDerelict() {
+    const g = this.guard(); if (g) return g;
+    const r = Derelict.rescue(this);
+    if (!r.ok) return this.say(r.message, false);
+    if (this.status === 'playing') {
+      this.status = 'won';
+      const career = computeCareer(this);
+      this.stats.payoffCareer = { day: this.day, score: career.score, grade: career.grade, title: career.title, rescue: true };
+    }
+    return this.say(r.message);
   }
 
   // --------------------------------------------------------- daily tick
@@ -926,7 +970,7 @@ export default class GameSession {
   // Recruits belong to a station: a fresh batch every 5 days while docked,
   // and a new one whenever you dock somewhere else.
   generateRecruitmentPool() {
-    const existing = new Set([...[...this.company.crew, ...this.fleet.flatMap((e) => e.crew)].map((c) => c.name), ...Characters.characterNames()]);
+    const existing = new Set([...[...this.company.crew, ...this.fleet.flatMap((e) => e.crew), ...(this.derelict?.crew ?? [])].map((c) => c.name), ...Characters.characterNames()]);
     this.company.availableCrew = this.crewGenerator.generateUniqueBatch(5, existing).slice(0, 5);
     this.recruitSystem = this.ship.location;
     Characters.addToPool(this);
@@ -967,7 +1011,7 @@ export default class GameSession {
     }
 
     // Payroll, and what happens when it bounces.
-    const wages = this.dailyWages + this.fleetWages;
+    const wages = this.dailyWages + this.fleetWages + Derelict.partyWages(this);
     company.cash -= wages;
     this.trackFinance({ wages });
     if (company.cash < 0 && wages > 0) {
@@ -1032,6 +1076,7 @@ export default class GameSession {
     Officers.officerDay(this, company.crew, ship, (c, xp, focus) => this.grantXp(c, xp, focus));
     Growth.dailyGrowth(this, company.crew, ship, !docked);
     Work.lawDay(this);
+    Derelict.derelictDay(this);
     Growth.checkRaises(this);
     Fleet.runFleetDay(this);
     this.reconcileCharacters();
@@ -1181,7 +1226,7 @@ export default class GameSession {
     if (this.loan.balance > 0.5 || this.loan.paidOffDay) return;
     this.loan.balance = 0;
     this.loan.paidOffDay = this.day;
-    if (this.status === 'playing') {
+    if (this.status === 'playing' && this.scenario !== 'derelict') {
       this.status = 'won';
       const career = computeCareer(this);
       this.stats.payoffCareer = { day: this.day, score: career.score, grade: career.grade, title: career.title };

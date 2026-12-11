@@ -18,7 +18,9 @@ import { systemById, laneDays } from '../src/data/systems.js';
 import CrewMember, { MAX_LEVEL } from '../src/engine/CrewMember.js';
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
-import { newTestGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame } from './helpers.mjs';
+import * as Derelict from '../src/engine/Derelict.js';
+import { DERELICT_RULES, DERELICT_SYSTEMS, LOG_FRAGMENTS } from '../src/data/derelict.js';
 import { runInvariantChecks } from '../src/testing/InvariantChecker.js';
 import { FLEET_RULES } from '../src/data/shipyard.js';
 import { validateSave } from '../src/engine/SaveValidator.js';
@@ -2173,6 +2175,280 @@ test('WK10 careful and reckless bots keep every rule with the new work', () => {
     assert.deepEqual(report.invariantFailures.map((f) => f.reasons).flat(), [], style);
     if (style === 'careful') assert.equal(report.shadowJobs, 0, 'the careful bot stays legal');
   }
+});
+
+// ------------------------------------------------------------ v3.1 the derelict start
+const drInvariants = (g) => runInvariantChecks({ day: g.day, company: g.company, ship: g.ship, systemsById: systemById, contracts: g.contractBoard.contracts, session: g, phase: 'IDLE' });
+// A derelict game with money, docked at Hollow Drift.
+function atTheWreck(opts = {}) {
+  const g = newDerelictGame(opts);
+  g.company.cash = opts.cash ?? 200000;
+  return g;
+}
+// Every part bought and every needed system worked to done.
+function allFixed(g, { computer = false } = {}) {
+  Object.entries(DERELICT_SYSTEMS).forEach(([k, sys]) => {
+    if (!sys.required && !computer) return;
+    g.derelict.systems[k] = { parts: true, work: sys.work };
+  });
+}
+const hireParty = (g, n) => { for (let i = 0; i < n; i += 1) { if (!g.company.availableCrew.length) g.generateRecruitmentPool(); const idx = g.company.availableCrew.findIndex((c) => !c.characterId); assert.equal(g.hireToParty(idx).ok, true); } };
+
+test('DR1 the derelict start: you, your best friend, a skiff, no loan and a clock', () => {
+  const g = newDerelictGame({ difficulty: 'hard', friend: { name: 'Juniper Vale', pronouns: 'they', specialty: 'pilot' }, skiffName: 'Long Odds' });
+  assert.equal(g.scenario, 'derelict');
+  assert.equal(g.ship.name, 'Long Odds');
+  assert.equal(g.ship.templateId, 'skiff');
+  assert.equal(g.ship.maxCrew, 5);
+  assert.equal(g.ship.location, DERELICT_RULES.station);
+  assert.equal(g.loan.principal, 0);
+  assert.equal(g.loan.balance, 0);
+  assert.equal(g.company.cash, DERELICT_RULES.startCash.hard);
+  assert.equal(g.derelict.status, 'adrift');
+  assert.equal(g.derelict.deorbitDay, 1 + DERELICT_RULES.timer.hard);
+  assert.equal(g.company.crew.length, 2);
+  const friend = g.company.crew.find((c) => c.isPartner);
+  assert.equal(friend.name, 'Juniper Vale');
+  assert.equal(friend.pronouns, 'they');
+  assert.equal(friend.post, 'pilot');
+  assert.equal(friend.wage, 0);
+  assert.ok(g.company.eventLog.some((l) => /Petrel-class/.test(l)));
+  assert.deepEqual(drInvariants(g), []);
+  const classic = newTestGame();
+  assert.equal(classic.scenario, 'classic');
+  assert.equal(classic.derelict, null);
+  assert.ok(classic.loan.balance > 0);
+});
+
+test('DR2 parts sell at Hollow Drift and, cheaper, at shipyards; nowhere else', () => {
+  const g = atTheWreck();
+  const full = Derelict.partsPrice(g, 'reactor');
+  assert.equal(full, DERELICT_SYSTEMS.reactor.parts);
+  assert.equal(g.buyDerelictParts('reactor').ok, true);
+  assert.equal(g.derelict.systems.reactor.parts, true);
+  assert.equal(g.buyDerelictParts('reactor').ok, false, 'bought twice');
+  g.ship.location = 'vesta-ring';
+  assert.match(Derelict.partsBlocker(g, 'drive'), /shipyards/);
+  g.ship.location = 'new-canaan';
+  assert.ok(Derelict.partsPrice(g, 'drive') < DERELICT_SYSTEMS.drive.parts);
+  const cash = g.company.cash;
+  assert.equal(g.buyDerelictParts('drive').ok, true);
+  assert.equal(cash - g.company.cash, Derelict.partsPrice(g, 'drive'));
+  g.company.cash = 100;
+  assert.match(Derelict.partsBlocker(g, 'lifeSupport'), /Needs/);
+});
+
+test('DR3 the work party: hired at the Drift for less, sent across, brought back or let go', () => {
+  const g = atTheWreck();
+  const c = g.company.availableCrew.find((x) => !x.characterId);
+  const idx = g.company.availableCrew.indexOf(c);
+  const asked = c.wage;
+  assert.equal(g.hireToParty(idx).ok, true);
+  assert.ok(g.derelict.crew[0].wage < asked);
+  hireParty(g, DERELICT_RULES.partyMax - 1);
+  assert.match(Derelict.partyBlocker(g), /bunks/);
+  assert.equal(g.releaseFromParty(0).ok, true);
+  assert.equal(g.releaseFromParty(0).ok, true);
+  // A skiff hand goes across, then comes back.
+  g.generateRecruitmentPool();
+  g.hireCrew(g.company.availableCrew.findIndex((x) => !x.characterId));
+  const hand = g.company.crew.findIndex((x) => !x.isFounder && !x.isPartner);
+  assert.equal(g.sendToParty(hand).ok, true);
+  assert.equal(g.company.crew.length, 2);
+  assert.match(Derelict.sendBlocker(g, g.company.crew[1]), /needs 2 aboard/);
+  assert.equal(g.bringAboard(g.derelict.crew.length - 1).ok, true);
+  assert.equal(g.company.crew.length, 3);
+  // Written characters want to fly, not sit on a wreck.
+  const star = Object.assign(Object.create(Object.getPrototypeOf(g.company.availableCrew[0])), g.company.availableCrew[0], { characterId: 'juno' });
+  g.company.availableCrew.push(star);
+  g.releaseFromParty(0);
+  assert.match(g.hireToParty(g.company.availableCrew.length - 1).message, /fly with you/);
+  // Away from the Drift nothing moves.
+  g.ship.location = 'vesta-ring';
+  assert.match(Derelict.partyBlocker(g), /signs on/);
+  assert.deepEqual(drInvariants(g), []);
+});
+
+test('DR4 work needs parts, goes on while you are away, and the drive buys time once', () => {
+  const g = atTheWreck();
+  hireParty(g, 3);
+  g.ship.location = 'vesta-ring';
+  play(g, 3);
+  assert.equal(Object.values(g.derelict.systems).reduce((a, v) => a + v.work, 0), 0, 'no parts, no work');
+  g.derelict.systems.hullSeals.parts = true;
+  g.derelict.systems.drive.parts = true;
+  const before = g.derelict.deorbitDay;
+  Derelict.derelictDay(g);
+  assert.ok(g.derelict.systems.hullSeals.work > 0, 'the party works while you are away');
+  for (let i = 0; i < 60 && !Derelict.systemDone(g, 'drive'); i += 1) Derelict.derelictDay(g);
+  assert.ok(Derelict.systemDone(g, 'hullSeals') && Derelict.systemDone(g, 'drive'));
+  assert.equal(g.derelict.deorbitDay, before + DERELICT_RULES.orbitBoostDays);
+  g.derelict.systems.drive.work = 0;
+  for (let i = 0; i < 60 && !Derelict.systemDone(g, 'drive'); i += 1) Derelict.derelictDay(g);
+  assert.equal(g.derelict.deorbitDay, before + DERELICT_RULES.orbitBoostDays, 'only once');
+  // Your own crew helps while you're docked at the Drift.
+  const away = Derelict.workforce(g);
+  g.ship.location = DERELICT_RULES.station;
+  assert.ok(Derelict.workforce(g) > away);
+});
+
+test('DR5 the computer gives up its logs; sell the survey suite and half of them go with it', () => {
+  const g = atTheWreck();
+  hireParty(g, 2);
+  g.derelict.systems.computer = { parts: true, work: DERELICT_SYSTEMS.computer.work - 0.5 };
+  for (let i = 0; i < 40; i += 1) { g.day += 1; Derelict.derelictDay(g); }
+  assert.equal(g.derelict.fragments.length, LOG_FRAGMENTS.length, 'every log, a few days apart');
+  assert.ok(g.company.eventLog.some((l) => /Recovered log/.test(l)));
+  const h = atTheWreck();
+  assert.equal(h.sellDerelictSalvage('surveySuite').ok, true);
+  assert.equal(h.sellDerelictSalvage('surveySuite').ok, false);
+  hireParty(h, 2);
+  h.derelict.systems.computer = { parts: true, work: DERELICT_SYSTEMS.computer.work - 0.5 };
+  for (let i = 0; i < 40; i += 1) { h.day += 1; Derelict.derelictDay(h); }
+  assert.equal(h.derelict.fragments.length, LOG_FRAGMENTS.filter((f) => f.source === 'computer').length);
+});
+
+test('DR6 rescue: she becomes the flagship, the skiff goes in her hangar, and that wins the start', () => {
+  const g = atTheWreck();
+  assert.match(g.rescueDerelict().message, /Still to repair/);
+  allFixed(g);
+  assert.match(Derelict.rescueBlocker(g), /8 people/);
+  hireParty(g, DERELICT_RULES.crewToFly - g.company.crew.length);
+  g.ship.location = 'vesta-ring';
+  assert.match(Derelict.rescueBlocker(g), /Dock at/);
+  g.ship.location = DERELICT_RULES.station;
+  const skiff = g.ship.name;
+  const r = g.rescueDerelict();
+  assert.equal(r.ok, true, r.message);
+  assert.equal(g.status, 'won');
+  assert.equal(g.ship.templateId, 'petrel');
+  assert.equal(g.ship.maxCrew, 18);
+  assert.equal(g.ship.hangar.name, skiff);
+  assert.ok(g.ship.quirks.includes('Hangar bay') && g.ship.quirks.includes('Free Fleet survey suite') && g.ship.quirks.includes('Main computer down'));
+  assert.equal(g.company.crew.length, DERELICT_RULES.crewToFly);
+  assert.equal(g.derelict.crew.length, 0);
+  assert.equal(g.ship.captain, g.founder);
+  assert.ok(g.stats.payoffCareer?.rescue);
+  assert.ok(computeCareer(g).lines.some((l) => /Rescued/.test(l.label)));
+  assert.ok(g.getSuccessChance({ ...jobOf(g, 'Survey') }) > 0);
+  assert.equal(g.continueFreePlay().ok, true);
+  assert.deepEqual(drInvariants(g), []);
+  // Restore the computer later, at a yard.
+  g.ship.location = 'new-canaan';
+  assert.equal(g.restoreDerelictComputer().ok, true);
+  assert.ok(!g.ship.quirks.includes('Main computer down'));
+  // A loan paid off later is not a second win.
+  g.loan = { ...g.loan, principal: 1000, balance: 1, paidOffDay: null };
+  g.loan.balance = 0;
+  g.checkLoanPaidOff();
+  assert.equal(g.status, 'freeplay');
+});
+
+test('DR7 run out of time and she burns; give up early and she pays more as scrap', () => {
+  const g = atTheWreck({ cash: 20000 });
+  hireParty(g, 7);
+  g.buyDerelictParts('hullSeals');
+  const cash = g.company.cash;
+  g.day = g.derelict.deorbitDay - 1;
+  g.advanceDay();
+  while (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((o) => !o.disabledReason));
+  assert.equal(g.derelict.status, 'lost');
+  assert.equal(g.status, 'freeplay', 'not game over: you keep flying the skiff');
+  assert.ok(g.company.crew.length <= g.ship.maxCrew);
+  assert.equal(g.derelict.crew.length, 0);
+  assert.ok(g.company.cash > cash - 7 * 400, 'scrap paid out');
+  assert.deepEqual(drInvariants(g), []);
+  const h = atTheWreck();
+  h.buyDerelictParts('hullSeals');
+  assert.ok(Derelict.scrapValue(h, 'strip') > Derelict.scrapValue(h, 'deorbit'));
+  assert.equal(h.stripDerelict().ok, true);
+  assert.equal(h.derelict.status, 'scrapped');
+  assert.equal(h.buyDerelictParts('reactor').ok, false);
+});
+
+test('DR8 your best friend takes no wage, never asks for a raise, never quits and cannot be fired', () => {
+  const g = newDerelictGame();
+  const i = g.company.crew.findIndex((c) => c.isPartner);
+  const f = g.company.crew[i];
+  f.morale = 0;
+  f.loyalty = 0;
+  for (let n = 0; n < 50; n += 1) assert.equal(f.shouldQuit(g.rng), false);
+  assert.equal(g.dismissCrew(i).ok, false);
+  f.attributes.engineering = 95;
+  g.day = 400;
+  Growth.checkRaises(g);
+  assert.equal(f.raiseAsk ?? null, null);
+  f.experience = 99999;
+  f.gainExperience?.(0, g.rng);
+  assert.equal(f.wage, 0);
+});
+
+test('DR9 the derelict saves exactly, and the validator repairs a damaged one', () => {
+  const g = atTheWreck();
+  hireParty(g, 3);
+  g.buyDerelictParts('hullSeals');
+  g.sellDerelictSalvage('labStores');
+  play(g, 6);
+  const loaded = roundTrip(g);
+  assert.deepEqual(strip(loaded.toSave()), strip(g.toSave()));
+  assert.equal(loaded.derelict.crew.length, 3);
+  assert.ok(loaded.derelict.crew[0].effectiveSkill('engineering') > 0, 'party members load as crew');
+  const raw = JSON.parse(JSON.stringify(g.toSave()));
+  raw.derelict.systems.reactor = { parts: false, work: 999 };
+  raw.derelict.systems.hullSeals.work = 999;
+  raw.derelict.fragments = ['made-up', 'maint', 'maint'];
+  raw.derelict.salvage.surveySuite = 'stolen';
+  raw.derelict.crew.push(...Array.from({ length: 10 }, (_, n) => ({ ...raw.derelict.crew[0], name: `Extra ${n}` })));
+  raw.scenario = 'nonsense';
+  const fixed = GameSession.fromSave(raw);
+  assert.equal(fixed.derelict.systems.reactor.work, 0);
+  assert.equal(fixed.derelict.systems.hullSeals.work, DERELICT_SYSTEMS.hullSeals.work);
+  assert.deepEqual(fixed.derelict.fragments, ['maint']);
+  assert.equal(fixed.derelict.salvage.surveySuite, 'aboard');
+  assert.equal(fixed.derelict.crew.length, DERELICT_RULES.partyMax);
+  assert.equal(fixed.scenario, 'classic');
+  const broken = JSON.parse(JSON.stringify(g.toSave()));
+  broken.derelict = { status: 'floating' };
+  assert.equal(GameSession.fromSave(broken).derelict, null);
+  assert.deepEqual(drInvariants(fixed), []);
+});
+
+test('DR10 the derelict events resolve; bots play the start and keep every rule', () => {
+  for (const id of ['derelict-scavengers', 'derelict-locker']) {
+    const event = EVENTS.find((e) => e.id === id);
+    for (let i = 0; i < event.options.length; i += 1) {
+      const g = atTheWreck();
+      hireParty(g, 2);
+      g.buyDerelictParts('hullSeals');
+      Derelict.derelictDay(g);
+      if (id === 'derelict-scavengers') g.ship.location = 'vesta-ring';
+      assert.equal(Boolean(event.condition(g)), true, `${id} condition`);
+      startEvent(g, id);
+      if (g.pendingEvent.options[i].disabledReason) continue;
+      assert.equal(g.chooseEventOption(i).ok, true);
+      assert.deepEqual(drInvariants(g), []);
+    }
+  }
+  for (const style of ['careful', 'reckless']) {
+    const g = newDerelictGame({ seed: 1000, difficulty: 'easy' });
+    const report = new AutoplayBot({ snapshot: g.toSave(), seed: 5000, style }).run(240);
+    assert.deepEqual(report.invariantFailures.map((f) => f.reasons).flat(), [], style);
+    assert.match(report.derelict ?? '', /rescued/, `${style} bot rescued her on Easy`);
+  }
+});
+
+test('DR11 an unpaid work party walks off, best-paid first', () => {
+  const g = newDerelictGame({ seed: 41 });
+  g.company.cash = 20000;
+  assert.ok(g.hireToParty(0).ok); assert.ok(g.hireToParty(0).ok);
+  const top = Math.max(...g.derelict.crew.map((c) => c.wage));
+  g.company.cash = -50;
+  Derelict.derelictDay(g);
+  assert.equal(g.derelict.crew.length, 1);
+  assert.ok(g.derelict.crew[0].wage <= top);
+  g.company.cash = 100;
+  Derelict.derelictDay(g);
+  assert.equal(g.derelict.crew.length, 1);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
