@@ -579,3 +579,14 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .raise-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem; margin: 0.4rem 0; padding: 0.45rem 0.6rem; border: 1px solid #a16207; border-radius: 8px; background: rgba(161, 98, 7, 0.1); font-size: 0.82rem; }
 .raise-ask .controls { display: flex; gap: 0.4rem; }
 @media (max-width: 420px) { .skill-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* v3.0 — new kinds of work and the law */
+.tag--family { border-color: #334155; color: #94a3b8; }
+.tag--illegal { border-color: #be123c; color: #fecdd3; background: #3f0a1a; font-weight: 600; }
+.law { display: block; font-weight: 600; }
+.law--suspect { color: var(--warn); }
+.law--wanted, .law--notorious { color: #fca5a5; }
+.law-card { margin: 10px 0; padding: 10px 12px; border: 1px solid #b45309; border-radius: 8px; background: rgba(120, 53, 15, 0.18); }
+.law-card.law--wanted, .law-card.law--notorious { border-color: #b91c1c; background: rgba(127, 29, 29, 0.22); }
+.law-card.law--clean { border-color: #334155; background: transparent; }
+.law-card p { margin: 4px 0 8px; }

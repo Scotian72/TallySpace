@@ -133,6 +133,7 @@ export default class AutoplayBot {
     if (careful) this.manageGate();
     if (careful) this.manageOfficers();
     this.manageRaises(careful);
+    if (careful) this.manageLaw();
 
     // A finished ship waiting at a yard: fly back for it before taking more work.
     const order = s.shipOrder;
@@ -146,7 +147,10 @@ export default class AutoplayBot {
 
     const pick = this.pickBestMission();
     if (pick) {
-      if (this.act(`ACCEPT_${pick.id}`, s.acceptContract(pick.id)).ok) this.report.missionsAccepted += 1;
+      if (this.act(`ACCEPT_${pick.id}`, s.acceptContract(pick.id)).ok) {
+        this.report.missionsAccepted += 1;
+        this.report.kinds[pick.type] = (this.report.kinds[pick.type] ?? 0) + 1;
+      }
       return;
     }
     // Nothing worth taking here: head somewhere with work (a yard if we're
@@ -164,6 +168,15 @@ export default class AutoplayBot {
     }
     this.idleDays = (this.idleDays ?? 0) + 1;
     this.lastAction = 'WAIT';
+  }
+
+  // The law: a careful owner settles with the Patrol as soon as the record
+  // is anything but clean and the station can take the payment.
+  manageLaw() {
+    const s = this.session;
+    if ((s.heat ?? 0) < 5 || s.getSettleBlocker()) return;
+    if (s.company.cash - s.getSettleCost() < this.reserve()) return;
+    this.act('SETTLE', s.settleWithPatrol());
   }
 
   // Raises: a careful owner pays officers and anyone worth keeping when the
@@ -288,7 +301,7 @@ export default class AutoplayBot {
     const repairRate = s.getRepairQuote('HULL').costPerPoint;
     const scored = s.contractBoard.contracts
       .map((c) => ({ c, q: s.getContractQuote(c) }))
-      .filter(({ q }) => !q.blocker)
+      .filter(({ q }) => !q.blocker && (this.style === 'reckless' || !q.illegal))
       .map(({ c, q }) => {
         if (this.style === 'reckless') return { contract: c, score: q.payout };
         const pFail = Math.max(0, 1 - q.chance / 100 - 0.2);

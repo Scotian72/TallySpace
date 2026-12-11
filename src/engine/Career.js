@@ -5,6 +5,7 @@ import { SHIPYARD_RULES } from '../data/shipyard.js';
 import { RIVAL } from '../data/reach.js';
 import { CHARACTER_BY_ID } from '../data/characters.js';
 import { rankOf } from './Officers.js';
+import { legalStatus } from './Work.js';
 
 const DIFFICULTY_WEIGHT = { easy: 0.8, normal: 1, hard: 1.3 };
 const GRADES = [
@@ -46,6 +47,11 @@ export function computeCareer(s) {
   if (finished.length) lines.push({ label: `Stories seen through (${finished.map(([id]) => CHARACTER_BY_ID[id].name.split(' ')[0]).join(', ')})`, value: finished.length * 15 });
   const veterans = [...s.company.crew, ...(s.fleet ?? []).flatMap((e) => e.crew)].filter((c) => c.post && rankOf(c).id === 'veteran');
   if (veterans.length) lines.push({ label: `Veteran officers (${veterans.length})`, value: veterans.length * 10 });
+  // The law: shadow work pays, but the record follows you.
+  if (st.shadowJobs) lines.push({ label: `Shadow jobs run (${st.shadowJobs})`, value: 0 });
+  if (st.fines) lines.push({ label: `Fines paid ($${Math.round(st.fines).toLocaleString()})`, value: -Math.round(st.fines / 1000) });
+  const law = legalStatus(s);
+  if (law.id === 'wanted' || law.id === 'notorious') lines.push({ label: `Ended ${law.label.toLowerCase()} by the Patrol`, value: law.id === 'notorious' ? -60 : -30 });
   if (s.status === 'lost') lines.push({ label: 'Lost the company', value: -150 });
   const raw = lines.reduce((a, l) => a + l.value, 0);
   const weight = DIFFICULTY_WEIGHT[s.difficulty] ?? 1;

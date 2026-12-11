@@ -17,13 +17,15 @@ import * as Regions from './Regions.js';
 import * as Officers from './Officers.js';
 import * as Characters from './Characters.js';
 import * as Growth from './Growth.js';
+import * as Work from './Work.js';
 import { RIVAL, REACH_RULES } from '../data/reach.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const deepCopy = (value) => JSON.parse(JSON.stringify(value));
 const withArticle = (word) => `${/^[AEIOU]/i.test(word) ? 'an' : 'a'} ${word}`;
 
-export const FOCUS_OPTIONS = ['any', ...CONTRACT_TYPE_NAMES];
+// Fleet captains won't take illegal work.
+export const FOCUS_OPTIONS = ['any', ...CONTRACT_TYPE_NAMES.filter((t) => !CONTRACT_TYPES[t].illegal)];
 export const RISK_POLICIES = {
   careful: { label: 'Careful', minChance: 70, blurb: 'Only jobs with 70%+ odds.' },
   steady: { label: 'Steady', minChance: 55, blurb: 'Jobs with 55%+ odds.' },
@@ -610,6 +612,8 @@ function portDay(s, entry, view) {
 export function evaluateOffer(s, entry, view, contract) {
   const { ship, orders } = entry;
   if (orders.focus !== 'any' && contract.type !== orders.focus) return null;
+  if (CONTRACT_TYPES[contract.type]?.illegal || Work.lawBlocker(s, contract)) return null;
+  if (view.getContractBlocker(contract)?.startsWith('Needs a ')) return null;
   const fit = entry.crew.filter((c) => c.isFit).length;
   if (fit < Math.min(contract.requiredCrewMinimum, ship.maxCrew ?? Infinity)) return null;
   const unmet = Object.entries(contract.requires ?? {}).some(([k, min]) => typeof ship.compartments[k] !== 'number' || ship.compartments[k] < min);
@@ -725,7 +729,8 @@ function resolveFleetContract(s, entry, view, mods) {
   s.stats.fleetJobs = s.stats.fleetJobs ?? { succeeded: 0, partial: 0, failed: 0 };
   if (result === 'SUCCESS') {
     let payout = view.getContractPayout(contract);
-    if (rules.salvageBonus) payout *= 1 + rng.next() * rules.salvageBonus;
+    payout *= Work.successBonus(rules, rng).mult;
+    Work.jobWear(ship, rules, rng);
     payout = Math.round(payout);
     earn(s, entry, Math.max(0, payout - (contract.advance ?? 0)));
     fit.forEach((c) => { view.grantXp(c, rng.int(25, 45) * rules.xpMult); c.morale = clamp(c.morale + rng.int(2, 6)); });

@@ -5,7 +5,7 @@ import { systems, systemById, systemsIn } from '../data/systems.js';
 import { REGIONS, GATES, GATE_RULES } from '../data/regions.js';
 import { gateBlocker, tollBlocker, isGateLane, isGateStation, regionOf } from '../engine/Regions.js';
 import { species } from '../data/species.js';
-import { CONTRACT_TYPES, MODULES, TRAIT_EFFECTS, DIFFICULTIES } from '../data/rules.js';
+import { CONTRACT_TYPES, MODULES, TRAIT_EFFECTS, DIFFICULTIES, LAW, familyOf } from '../data/rules.js';
 import { describeModifierSources, formatEffect } from '../engine/Modifiers.js';
 import { REPAIR_LABELS } from '../engine/GameSession.js';
 import { avatar, icon, sectorMap, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
@@ -297,7 +297,7 @@ export default class UIController {
       <div class="hud-cell">${icon('day')}<div><span class="hud-label">Day</span><span class="hud-value">${s.day}</span><span class="hud-sub">${esc(DIFFICULTIES[s.difficulty].label)}</span></div></div>
       <div class="hud-cell ${company.cash < 0 ? 'hud-cell--bad' : ''}">${icon('cash')}<div><span class="hud-label">Cash</span><span class="hud-value">${money(company.cash)}</span><span class="hud-sub">${money(-m.dailyBurn)}/day fixed</span></div></div>
       <div class="hud-cell ${loan.strikes ? 'hud-cell--warn' : ''}">${icon('loan')}<div><span class="hud-label">Ship loan</span>${loanCell}</div></div>
-      <div class="hud-cell">${icon('rep')}<div><span class="hud-label">Reputation</span><span class="hud-value">${esc(m.reputationTier)}</span>${bar(s.reputation, { color: '#a78bfa' })}</div></div>
+      <div class="hud-cell">${icon('rep')}<div><span class="hud-label">Reputation</span><span class="hud-value">${esc(m.reputationTier)}</span>${bar(s.reputation, { color: '#a78bfa' })}${(s.heat ?? 0) >= 1 ? `<span class="hud-sub law law--${s.legalStatus.id}" title="Heat ${Math.round(s.heat)} of 100">${esc(s.legalStatus.label)} · heat ${Math.round(s.heat)}</span>` : ''}</div></div>
       <div class="hud-cell ${fuelPct < 25 ? 'hud-cell--warn' : ''}">${icon('fuel')}<div><span class="hud-label">Fuel</span><span class="hud-value">${ship.fuel}<small>/${m.fuelCapacity}</small></span>${bar(fuelPct, { color: '#38bdf8' })}</div></div>
       <div class="hud-cell ${ship.integrity < 35 ? 'hud-cell--bad' : ''}">${icon('hull')}<div><span class="hud-label">Hull</span><span class="hud-value">${ship.integrity}%</span>${bar(ship.integrity, { color: conditionColor(ship.integrity) })}</div></div>
       <div class="hud-cell">${icon('crew')}<div><span class="hud-label">Crew</span><span class="hud-value">${s.activeCrew().length}<small>/${company.crew.length} fit</small></span>${bar(avgMorale, { color: conditionColor(avgMorale) })}</div></div>`;
@@ -363,6 +363,7 @@ export default class UIController {
         <p>${esc(here.description)}</p>
         ${conditionChips(s, here.id)}
         ${isGateStation(here.id) ? gateCard(s) : ''}
+        ${lawCard(s)}
         <p class="subtext">Your standing here: <strong>${esc(standingLabel(s.standingAt(here.id)))}</strong> (${Math.round(s.standingAt(here.id))})${s.rivalShareAt(here.id) > 0 ? ` · ${esc(RIVAL.name)} has about ${Math.round(s.rivalShareAt(here.id) * 100)}% of the work here` : ''}. <button type="button" class="link-btn" data-action="goto-tab" data-arg="reach">Regions ▸</button></p>
         <div class="quick">
           <button type="button" class="btn-primary" data-action="goto-tab" data-arg="contracts">${jobs} contract${jobs === 1 ? '' : 's'} posted ▸</button>
@@ -413,7 +414,7 @@ export default class UIController {
         return `<span class="tag ${ok ? '' : 'tag--bad'}">${esc(COMPARTMENT_LABELS[k] ?? k)} ${v}+ (${ship.compartments[k]})</span>`;
       }).join('');
       return `<li class="contract ${q.blocker ? 'contract--blocked' : ''}">
-        <div class="contract-head">${typeBadge(c.type)}${c.premium ? '<span class="tag tag--gold">Premium</span>' : ''}${riskTag(c.risk)}<span class="contract-dest">${icon('route')} ${esc(systemById[c.destination].short)}</span></div>
+        <div class="contract-head">${typeBadge(c.type)}<span class="tag tag--family">${esc(familyOf(c.type))}</span>${q.illegal ? '<span class="tag tag--illegal" title="Against the law: no reputation, and the Patrol notices">Illegal</span>' : ''}${c.premium ? '<span class="tag tag--gold">Premium</span>' : ''}${riskTag(c.risk)}<span class="contract-dest">${icon('route')} ${esc(systemById[c.destination].short)}</span></div>
         <p class="contract-desc">${esc(c.description)} <span class="subtext">${esc(rules.blurb)}</span></p>
         ${(c.notes ?? []).length || q.toll ? `<div class="contract-reqs">${q.toll ? `<span class="tag tag--gate">Through the gate to ${esc(REGIONS[regionOf(c.destination)].short)} · toll ${money(q.toll)}</span>` : ''}${(c.notes ?? []).map((n) => `<span class="tag tag--world">${esc(n)}</span>`).join('')}</div>` : ''}
         <div class="contract-stats">
@@ -423,6 +424,7 @@ export default class UIController {
           <div><span>Exp. net</span><strong class="${net >= 0 ? 'good' : 'bad'}">${signed(net)}</strong><small>costs ${money(q.wages + q.fuelCost + (q.toll ?? 0))}${q.toll ? ' incl. toll' : ''}</small></div>
         </div>
         ${reqs ? `<div class="contract-reqs">${reqs}</div>` : ''}
+        ${workNotes(s, c, q)}
         <div class="contract-foot"><span class="subtext">Expires day ${c.expiryDay} · needs ${Math.min(c.requiredCrewMinimum, s.ship.maxCrew ?? 99)} fit crew</span>
           <button type="button" class="btn-primary" data-action="accept" data-arg="${esc(c.id)}" ${q.blocker || s.isOver ? 'disabled' : ''}>Accept &amp; launch</button></div>
         ${q.blocker ? `<p class="warning">${esc(q.blocker)}</p>` : ''}
@@ -481,6 +483,7 @@ export default class UIController {
             <div><span>Cargo</span><strong>${s.getCargoCapacity()}</strong></div>
             <div><span>Crew</span><strong>${s.company.crew.length} (min ${ship.minCrew}, max ${ship.maxCrew})</strong></div>
             <div><span>Upgrades</span><strong>${slotsUsed}/${ship.utilitySlots} slots</strong></div>
+            <div title="${esc(combatTitle(s))}"><span>Combat rating</span><strong>${s.getCombatRating()}</strong></div>
           </div>
           <label class="mode-select">Operation mode
             <select data-action="set-mode" ${ship.travelPlan ? 'disabled title="Locked in until you dock"' : ''}>${['LOW', 'NORMAL', 'HIGH'].map((mode) => `<option value="${mode}" ${ship.operationMode === mode ? 'selected' : ''}>${mode}</option>`).join('')}</select>
@@ -1261,4 +1264,37 @@ export default class UIController {
         <div class="kv"><span>Rule failures</span><strong class="${report.invariantFailures.length ? 'bad' : 'good'}">${esc(report.invariantFailures[0]?.reasons.join(' | ') || 'none')}</strong></div>
       </div>`;
   }
+}
+
+// v3.0: what's different about this kind of work.
+function workNotes(s, c, q) {
+  const rules = CONTRACT_TYPES[c.type] ?? {};
+  const notes = [];
+  if (q.combat) {
+    const edge = q.combat.rating - q.combat.threat;
+    notes.push(`<span class="tag ${edge >= 0 ? 'tag--good' : 'tag--bad'}" title="Your combat rating against the expected opposition. Each point of difference moves the odds.">Combat ${q.combat.rating} vs threat ${q.combat.threat}</span>`);
+  }
+  if (q.illegal && q.heat) notes.push(`<span class="tag tag--illegal" title="Heat added to your record">Heat +${q.heat.SUCCESS} clean · +${q.heat.FAILURE} if it goes wrong</span>`);
+  if (rules.standingHit) notes.push(`<span class="tag tag--bad">Standing here ${rules.standingHit}</span>`);
+  if (rules.strike) notes.push(`<span class="tag tag--world">${Math.round(rules.strike.chance * 100)}% chance of a strike: +${Math.round(rules.strike.bonus * 100)}% pay</span>`);
+  if (rules.requiresModule) notes.push(`<span class="tag ${s.hasModule(rules.requiresModule) ? '' : 'tag--bad'}">Needs ${esc(MODULES[rules.requiresModule]?.name ?? rules.requiresModule)}</span>`);
+  if (rules.wear) notes.push('<span class="tag" title="Hard work wears the ship whatever the result">Wears the ship</span>');
+  return notes.length ? `<div class="contract-reqs">${notes.join('')}</div>` : '';
+}
+
+function lawCard(s) {
+  const heat = Math.round(s.heat ?? 0);
+  if (heat < 1) return '';
+  const st = s.legalStatus;
+  const blocker = s.getSettleBlocker();
+  const cost = s.getSettleCost();
+  const what = { clean: 'A few marks on file. They fade on their own.', suspect: 'Patrol cutters look twice at you. It fades with time.', wanted: `Respectable clients won't hire you, and high-security stations (${LAW.highSecurity}+) fine you on arrival.`, notorious: 'Every Patrol cutter in the Reach knows your hull. Respectable work is closed to you.' }[st.id];
+  return `<div class="law-card law--${st.id}"><strong>Patrol record: ${esc(st.label)}</strong> <span class="subtext">heat ${heat}/100, fading ${LAW.decayPerDay}/day</span>
+    <p class="subtext">${esc(what)}</p>
+    <button type="button" data-action="settle-patrol" ${blocker || s.isOver ? 'disabled' : ''}>Settle with the Patrol (${money(cost)})</button>${blocker ? ` <span class="subtext">${esc(blocker)}</span>` : ''}</div>`;
+}
+
+function combatTitle(s) {
+  const p = s.getCombatParts();
+  return `Guns ${p.guns} · armour ${p.armour} · best tactical hand ${p.gunner}. Matters for bounty hunts, piracy and escorts.`;
 }

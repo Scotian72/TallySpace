@@ -440,5 +440,84 @@ export const EVENTS = [
   }
 ];
 
+// ---- v3.0: events for the new kinds of work.
+const onJob = (...types) => (s) => types.includes(s.ship.activeContract?.type) && s.ship.travelPlan?.daysRemaining >= 2;
+EVENTS.push(
+  {
+    id: 'customs-sweep',
+    context: 'transit',
+    weight: 14,
+    condition: onJob('Smuggling'),
+    title: 'Customs Sweep',
+    text: ({ ctx }) => `A Patrol customs cutter lights you up on the lane to ${ctx.dest}. "Heave to for inspection." The cargo you're carrying is under the deck plates of the hold, and not very far under.`,
+    options: [
+      { label: 'Dump the cargo before they board', hint: 'No trouble with the law; the job is mostly lost', effects: { contractAdj: -45 }, text: () => 'The crates go out the lock and tumble off into the dark. The inspectors find a clean, empty hold and a crew that looks very bored.' },
+      { label: 'Bluff it out', hint: 'Command check', check: { skill: 'command', dc: 60 },
+        success: { xp: 15 }, successText: ({ ctx }) => `${ctx.captain} meets the inspectors at the lock with the manifest, coffee and a lot of patience. They look at the paperwork, not the deck plates.`,
+        failure: { heat: 15, cash: -2500, contractAdj: -35 }, failureText: () => 'One of the inspectors taps a deck plate and smiles. The cargo is seized and you\'re fined on the spot.' },
+      { label: 'Run for it', hint: 'Navigation check; the Patrol will remember', check: { skill: 'navigation', dc: 64 },
+        success: { heat: 6, fuel: -6 }, successText: ({ ctx }) => `${ctx.navigator} kills the transponder and dives into the debris shadow. The cutter loses you, and writes down your hull number.`,
+        failure: { heat: 20, hull: -8, contractAdj: -40 }, failureText: () => 'The cutter is faster than it looks. A disabling shot scorches the hull, and the cargo goes out the lock while they close in.' }
+    ]
+  },
+  {
+    id: 'target-turns',
+    context: 'transit',
+    weight: 14,
+    condition: onJob('Bounty Hunt'),
+    title: 'The Target Turns',
+    text: ({ ctx }) => `Your bounty knows someone is coming. Halfway to ${ctx.dest} a ship drops out of a sensor shadow with its guns already hot.`,
+    options: [
+      { label: 'Fight', hint: 'Tactical check; win and the job is half done', check: { skill: 'tactical', dc: 60 },
+        success: { contractAdj: 15, xp: 25 }, successText: ({ ctx }) => `${ctx.captain} turns into the attack instead of away from it. Two hits on their drive and the target is limping. Now it's a chase you'll win.`,
+        failure: { hull: -10, injure: { who: 'crewA', days: [2, 6] }, contractAdj: -10 }, failureText: ({ ctx }) => `They hit first and hit hard. ${ctx.crewA} is hurt when a panel blows, and the target slips away to lick its wounds. You'll have to find it again.` },
+      { label: 'Break off and track them', hint: 'Safer; the hunt gets harder', effects: { contractAdj: -8, fuel: -4 }, text: () => 'You pull back out of range and follow the drive trail. It costs fuel and time, and the target knows you\'re there.' }
+    ]
+  },
+  {
+    id: 'rich-seam',
+    context: 'transit',
+    weight: 12,
+    condition: onJob('Mining', 'Prospecting'),
+    title: 'A Better Seam',
+    text: ({ ctx }) => `${ctx.engineer} comes up from the hold with an assay strip and a look you've learned to like. "There's a richer seam a few kilometres down-rock. It's in a fracture zone. It could pay double. It could also cave in on the cutting head."`,
+    options: [
+      { label: 'Follow the seam', hint: 'Engineering check', check: { skill: 'engineering', dc: 58 },
+        success: { contractAdj: 10, cash: 2500, xp: 15 }, successText: ({ ctx }) => `${ctx.engineer} reads the fracture lines like a map and the cutting head goes straight through to the good stuff. The hopper fills fast.`,
+        failure: { compartment: { cargoBay: -8 }, contractAdj: -10 }, failureText: () => 'The rock shifts. The cutting head is buried for a day and the hopper is dented. You get it back out, eventually.' },
+      { label: 'Stick to the safe claim', effects: { xp: 5 }, text: () => 'Steady work, steady ore. Nobody gets hurt.' }
+    ]
+  },
+  {
+    id: 'hunters-come',
+    context: 'transit',
+    weight: 10,
+    condition: (s) => (s.heat ?? 0) >= 40 && s.ship.travelPlan?.daysRemaining >= 2,
+    title: 'Bounty Hunters',
+    text: () => 'Your name is on a board somewhere. A pair of fast ships with no transponders fall in behind you and hail on an open channel: "Heave to. Nobody has to get hurt. We only want the bounty."',
+    options: [
+      { label: 'Fight them off', hint: 'Tactical check', check: { skill: 'tactical', dc: 62 },
+        success: { xp: 25, cash: 1500 }, successText: ({ ctx }) => `${ctx.captain} lets them close, then opens up. One limps away; the other surrenders its cargo pod to be let go.`,
+        failure: { hull: -14, injure: { who: 'crewA', days: [3, 7] } }, failureText: ({ ctx }) => `They knew what they were doing. ${ctx.crewA} is hurt and the hull is torn open before you break away.` },
+      { label: 'Pay them to go away', hint: '$3,000', requires: (s) => (s.company.cash >= 3000 ? null : 'Needs $3,000'), effects: { cash: -3000 }, text: () => 'Bounty hunters are business people. For three thousand they remember they were looking for someone else.' },
+      { label: 'Run', hint: 'Navigation check', check: { skill: 'navigation', dc: 62 },
+        success: { fuel: -8 }, successText: ({ ctx }) => `${ctx.navigator} burns hard into the nearest debris field and loses them.`,
+        failure: { hull: -9, fuel: -8 }, failureText: () => 'They are faster. You take a few hits before you reach the station\'s guns.' }
+    ]
+  },
+  {
+    id: 'piracy-witness',
+    context: 'docked',
+    weight: 6,
+    condition: (s) => (s.heat ?? 0) >= 15 && (s.reach?.stations?.[s.ship.location]?.security ?? s.currentSystem.security) >= 50,
+    title: 'Someone Recognises the Ship',
+    text: ({ ctx }) => `A dock worker at ${ctx.here} stops and stares at your hull number, then walks quickly towards the harbourmaster's office.`,
+    options: [
+      { label: 'Leave a generous tip with the harbourmaster', hint: '$1,500; lowers heat', requires: (s) => (s.company.cash >= 1500 ? null : 'Needs $1,500'), effects: { cash: -1500, heat: -8 }, text: () => 'The harbourmaster decides the dock worker was mistaken. It happens all the time.' },
+      { label: 'Do nothing', effects: { heat: 4 }, text: () => 'Nothing happens today. A report gets filed somewhere, though.' }
+    ]
+  }
+);
+
 // Character story beats (data/characters.js) are scripted events too.
 EVENTS.push(...CHARACTER_EVENTS);

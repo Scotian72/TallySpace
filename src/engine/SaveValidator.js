@@ -39,6 +39,8 @@ export function validateSave(input) {
   if (!DIFFICULTIES[data.difficulty]) { data.difficulty = 'normal'; repairs.push('unknown difficulty set to normal'); }
   if (!isNum(data.reputation)) { data.reputation = 20; repairs.push('reputation reset'); }
   data.reputation = clamp(Math.round(data.reputation), 0, 100);
+  if (data.heat !== undefined && !isNum(data.heat)) repairs.push('legal heat reset');
+  data.heat = isNum(data.heat) ? clamp(data.heat, 0, 100) : 0;
 
   const ship = data.ships[0];
   if (!systemById[ship.location]) fail(`Ship is at an unknown location (${ship.location}).`);

@@ -7,6 +7,7 @@ import * as Reach from './Reach.js';
 import { systemById } from '../data/systems.js';
 import { applyCharacterEffect, crewOf } from './Characters.js';
 import { practise } from './Growth.js';
+import { addHeat } from './Work.js';
 import { PERKS } from '../data/characters.js';
 import { RIVAL } from '../data/reach.js';
 
@@ -202,6 +203,14 @@ export function applyEffects(s, fx, ctx) {
     const d = Reach.changeStanding(s, here, fx.standing);
     if (d) changes.push(`standing at ${systemById[here]?.short ?? here} ${d > 0 ? '+' : ''}${Math.round(d)}`);
   }
+  if (fx.heat) {
+    const d = addHeat(s, fx.heat);
+    changes.push(`heat ${d >= 0 ? '+' : ''}${Math.round(d)}`);
+  }
+  if (fx.contractAdj && s.ship.activeContract) {
+    s.ship.activeContract.successAdj = (s.ship.activeContract.successAdj ?? 0) + fx.contractAdj;
+    changes.push(`job odds ${fx.contractAdj > 0 ? '+' : ''}${fx.contractAdj}%`);
+  }
   if (fx.standingRegion) {
     const { region, amount } = fx.standingRegion;
     Object.keys(s.reach?.stations ?? {}).filter((id) => systemById[id]?.region === region).forEach((id) => Reach.changeStanding(s, id, amount));
@@ -327,6 +336,8 @@ export function estimateOptionValue(s, optionIndex) {
     v += (fx.standingAt?.amount ?? 0) * 80 + (fx.standing ?? 0) * 120 - (fx.rivalStrength ?? 0) * 150 + (fx.rivalRelation ?? 0) * 15;
     if (fx.loseCrew) v -= 2500;
     if (fx.character?.leaves) v -= 3000;
+    v -= (fx.heat ?? 0) * 150;
+    v += (fx.contractAdj ?? 0) * 150;
     v += (fx.character?.loyalty ?? 0) * 40 + (fx.character?.morale ?? 0) * 20 + (fx.standingRegion?.amount ?? 0) * 300 + (fx.perk ? 2000 : 0);
     if (fx.raiseOf) v -= 600;
     if (fx.hireRival) v += 1500;

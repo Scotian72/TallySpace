@@ -32,6 +32,7 @@ export function runInvariantChecks(ctx) {
   if (session) {
     if (!isFiniteNumber(session.loan?.balance) || session.loan.balance < 0) failures.push('Loan balance must be a non-negative number');
     if (session.reputation < 0 || session.reputation > 100) failures.push(`Reputation out of range: ${session.reputation}`);
+    if (!isFiniteNumber(session.heat) || session.heat < 0 || session.heat > 100) failures.push(`Legal heat out of range: ${session.heat}`);
     (company?.crew ?? []).forEach((c) => {
       if (c.morale < 0 || c.morale > 100 || c.fatigue < 0 || c.fatigue > 100) failures.push(`${c.name} has morale/fatigue out of range`);
       if (c.injuredDays < 0) failures.push(`${c.name} has negative injury days`);

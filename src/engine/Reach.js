@@ -4,7 +4,8 @@
 // without reshuffling every other roll in the game.
 import RNG from './RNG.js';
 import { REACH_RULES as R, RIVAL, RIVAL_REACH, CONDITIONS } from '../data/reach.js';
-import { CONTRACT_TYPE_NAMES } from '../data/rules.js';
+import { CONTRACT_TYPE_NAMES, CONTRACT_TYPES } from '../data/rules.js';
+const BOOM_TYPES = CONTRACT_TYPE_NAMES.filter((t) => !CONTRACT_TYPES[t].illegal && !CONTRACT_TYPES[t].requiresModule);
 import { systems, systemById } from '../data/systems.js';
 import { REGIONS, GATE_RULES } from '../data/regions.js';
 import { gateBlocker } from './Regions.js';
@@ -264,7 +265,7 @@ function startCondition(s, rng, forcedType = null, forcedTarget = null) {
     const target = forcedTarget ?? rng.pick(options);
     if (!target) return null;
     cond.station = target;
-    if (def.boom) cond.data.type = rng.pick(CONTRACT_TYPE_NAMES);
+    if (def.boom) cond.data.type = rng.pick(BOOM_TYPES);
     news(s, def.start(short(target), cond.data), def.tone);
   } else {
     const taken = new Set(st.conditions.filter((c) => c.lane).map((c) => c.lane));

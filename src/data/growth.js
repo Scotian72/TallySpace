@@ -59,9 +59,9 @@ export const GROWTH_RULES = {
 
 // Which jobs each officer post works on, beyond the skill that decides them.
 export const POST_JOBS = {
-  pilot: ['Survey', 'Emergency Delivery'],
-  engineer: ['Salvage Lead'],
-  security: ['Escort']
+  pilot: ['Survey', 'Emergency Delivery', 'Scouting', 'Smuggling'],
+  engineer: ['Salvage Lead', 'Mining', 'Scrapping', 'Prospecting'],
+  security: ['Escort', 'Bounty Hunt', 'Piracy']
 };
 
 // Names for specialties by contract type: [first tier, second tier].
@@ -71,7 +71,14 @@ export const SPECIALTIES = {
   Survey: ['Surveyor', 'Master Surveyor'],
   Escort: ['Convoy Hand', 'Convoy Veteran'],
   'Salvage Lead': ['Salvager', 'Master Salvager'],
-  'Emergency Delivery': ['Fast Runner', 'Blockade Runner']
+  'Emergency Delivery': ['Fast Runner', 'Blockade Runner'],
+  'Bounty Hunt': ['Tracker', 'Bounty Hunter'],
+  Scouting: ['Scout', 'Pathfinder'],
+  Prospecting: ['Prospector', 'Rockhound'],
+  Mining: ['Miner', 'Master Miner'],
+  Scrapping: ['Breaker', 'Master Breaker'],
+  Smuggling: ['Runner', 'Ghost'],
+  Piracy: ['Raider', 'Corsair']
 };
 
 // Traits people earn (or lose) through what happens to them. Each rule is

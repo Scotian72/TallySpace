@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version: **v2.8.0**. See [docs/VISION.md](docs/VISION.md) for the long-range plan, [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
+Current version: **v3.0.0**. See [docs/VISION.md](docs/VISION.md) for the long-range plan, [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
 
 ## Run it
 
@@ -17,7 +17,7 @@ Then open http://localhost:8080.
 ## How to play (short version)
 
 1. **New Game:** pick a difficulty (the loan terms), name your captain, choose a background, two companions and a starter ship.
-2. **Contracts tab:** each job shows pay, deposit, voyage length, odds, who decides it, and the *expected net* after wages and fuel. Accepting pays a 20% deposit and launches the ship.
+2. **Contracts tab:** each job shows pay, deposit, voyage length, odds, who decides it, and the *expected net* after wages and fuel. Accepting pays a 20% deposit and launches the ship. There are 13 kinds of work in five families (Transport, Security, Exploration, Extraction and Shadow), and each station posts the kinds that suit it: bounty hunts on the frontier, mining where there's ore, smuggling and piracy only where the Patrol is thin.
 3. **Advance days.** Events pop up on the way (distress calls, customs, pirates, crew trouble). Choose what to do; some choices are skill checks.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard.
@@ -57,6 +57,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Fleet.js` | Fleet ships run by hired captains: buying, crew transfers, standing orders, the daily run, selling, save/load |
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
 | `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
+| `src/engine/Work.js` | New kinds of work: combat rating against threat, prospecting strikes, job wear, and the law (heat, fines, settling with the Patrol) |
 | `src/engine/Growth.js`, `src/data/growth.js` | Growth by doing: practice and potential ceilings, specialties, earned traits, role ratings, market value, raise requests |
 | `src/engine/Characters.js`, `src/data/characters.js` | The six written characters: where they wait to be hired, their story beats and events, and what happens to them |
 | `src/engine/Regions.js`, `src/data/regions.js` | Regions and jump gates: region of each station, the transit licence, tolls |
@@ -74,6 +75,27 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.0.0: new kinds of work
+- **Seven new contract types, 13 in all**, grouped into five families:
+  - **Security:** Escort and **Bounty Hunt** (tactical; needs a working weapons bay; pays well; extra reputation).
+  - **Exploration:** Survey, **Scouting** (navigation; offered everywhere) and **Prospecting** (engineering; a 25% chance of a strike worth +120%).
+  - **Extraction:** Salvage, **Mining** (needs the new $22,000 Mining Rig; pay scales with the hold; wears the cargo and engineering bays) and **Scrapping** (low risk, low pay, wears the cargo bay).
+  - **Shadow:** **Smuggling** (+60% pay) and **Piracy** (double pay; costs reputation and standing at the station).
+  - Each station posts the kinds that suit it. Smuggling only appears where security is 40 or below, piracy at 25 or below, bounty hunts at 75 or below. Mining and scrapping appear only at stations with ore or wrecks.
+- **Combat rating.** Every ship now has a combat rating (0–100) from its guns and their condition, its armour and hull, and its best tactical hand. Bounty hunts and piracy set it against the job's threat, and escorts count it at half weight. Contract cards show "Combat 48 vs threat 75"; the Ship tab shows the breakdown. A turret hardpoint adds 15 points of guns.
+- **The law.** Shadow work adds *heat* to your Patrol record:
+  - Smuggling adds +3 if it goes clean, +25 if you're caught. Piracy adds +22.
+  - Heat fades by 0.35 a day. The record goes Clean, then Suspect (15), Wanted (40), Notorious (70).
+  - A wanted ship loses passenger and escort work, and is boarded and fined when it docks at a station with security 70 or more.
+  - A Patrol office at a station with security 80+ will clear your record for $150 per point of heat.
+  - Caught smugglers are fined 30% of the job's pay. Shadow jobs never earn reputation.
+- **Five new events:** a customs sweep on a smuggling run, a bounty target who turns to fight, a rich seam, Patrol hunters when you're wanted, and a dock worker who recognises your hull when you have a record.
+- **Fleet captains won't take shadow work,** and won't take jobs their ship lacks the equipment for. Fleet orders can focus on any of the 11 legal kinds of work.
+- **Specialties for every kind of work:** Tracker and Bounty Hunter, Scout and Pathfinder, Prospector and Rockhound, Miner and Master Miner, Breaker and Master Breaker, Runner and Ghost, Raider and Corsair.
+- The career score counts shadow jobs, fines paid, and ending the game wanted or notorious.
+- Heat saves, the validator repairs it, and the invariant checker keeps it between 0 and 100.
+- Balance: the careful bot stays legal and paid off 18 of 18 Normal careers and 16 of 18 Hard ones (v2.8: 17 of 18) with no rule failures. It now takes bounty hunts, scouting and scrapping alongside the old work. The reckless bot runs shadow jobs and ends with fines and a record. 10 new tests (140 in all).
 
 ### v2.8.0: growth by doing
 - **Skills grow with practice.**

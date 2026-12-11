@@ -10,8 +10,17 @@ const TYPE_FLAVOR = {
   Survey: ['a gravity anomaly', 'an uncharted debris field', 'a dead beacon', 'a new jump corridor', 'a comet trail'],
   Escort: ['an ore convoy', 'a medical transport', 'a colony tender', 'a bonded cargo hauler'],
   'Salvage Lead': ['a gutted freighter', 'a lost mining drone swarm', 'an abandoned relay station', 'a wrecked yacht'],
-  'Emergency Delivery': ['antivenom', 'a replacement reactor core', 'transplant organs', 'a coolant pump', 'emergency rations']
+  'Emergency Delivery': ['antivenom', 'a replacement reactor core', 'transplant organs', 'a coolant pump', 'emergency rations'],
+  'Bounty Hunt': ['a claim jumper with a price on her head', 'a deserter who stole a patrol cutter', 'a slaver crew', 'a fence who sold out his partners', 'a pirate captain called the Widow'],
+  Scouting: ['a missing ore barge', 'a rumoured pirate den', 'a shorter lane through the debris', 'a beacon that started transmitting again', 'a rival survey team'],
+  Prospecting: ['a nickel-iron cluster', 'an ice moonlet', 'a cobalt seam on a dead rock', 'rare-earth sands', 'a platinum-group anomaly'],
+  Mining: ['an iron claim', 'a water-ice field', 'a copper vein', 'a cobalt claim', 'a titanium sands lease'],
+  Scrapping: ['a decommissioned ore carrier', 'a burned-out freighter', 'a scrapped patrol cutter', 'an old station module', 'a hulk nobody claims'],
+  Smuggling: ['untaxed medicine', 'unregistered weapons parts', 'stim cartridges', 'a passenger with no papers', 'bonded liquor'],
+  Piracy: ['a lightly escorted ore barge', 'a Consortium payroll courier', 'a freighter running alone', 'a yacht with a careless owner']
 };
+// How often each kind of work turns up where it's offered.
+const TYPE_WEIGHT = { Smuggling: 0.6, Piracy: 0.45, Mining: 0.9, Scrapping: 0.9, Prospecting: 0.8, 'Bounty Hunt': 0.8, Scouting: 0.8 };
 
 export default class ContractBoard {
   constructor({ rng, systemsById }) {
@@ -38,7 +47,7 @@ export default class ContractBoard {
 
   generateContract(day, origin, reputation = 20, world = null) {
     const destination = this.systemsById[this.rng.pick(world ? world.destinations(origin) : origin.connectedSystems)];
-    let type = this.rng.next() < 0.4 ? origin.contractBias : this.rng.pick(CONTRACT_TYPE_NAMES);
+    let type = this.rng.next() < 0.4 ? origin.contractBias : this.pickType(origin, world);
     const boom = world?.boomType(origin.id);
     if (boom && type !== boom && this.rng.next() < 0.35) type = boom;
     const rules = CONTRACT_TYPES[type];
@@ -69,6 +78,16 @@ export default class ContractBoard {
     };
   }
 
+  // A weighted pick among the kinds of work posted at this station.
+  pickType(origin, world) {
+    const security = world ? world.security(origin.id) : origin.security;
+    const types = CONTRACT_TYPE_NAMES.filter((t) => !CONTRACT_TYPES[t].offered || CONTRACT_TYPES[t].offered(origin, security));
+    const total = types.reduce((a, t) => a + (TYPE_WEIGHT[t] ?? 1), 0);
+    let roll = this.rng.next() * total;
+    for (const t of types) { roll -= TYPE_WEIGHT[t] ?? 1; if (roll <= 0) return t; }
+    return types[types.length - 1];
+  }
+
   acceptContract(contractId) {
     const idx = this.contracts.findIndex((c) => c.id === contractId);
     if (idx < 0) return null;
@@ -84,6 +103,13 @@ function describe(type, cargo, origin, destination) {
     case 'Escort': return `Escort ${cargo} to ${to}.`;
     case 'Salvage Lead': return `Recover ${cargo} near ${to}.`;
     case 'Emergency Delivery': return `Rush ${cargo} to ${to}.`;
+    case 'Bounty Hunt': return `Bring in ${cargo}, last seen near ${to}.`;
+    case 'Scouting': return `Find ${cargo} out past ${to} and report back.`;
+    case 'Prospecting': return `Prospect ${cargo} on the way to ${to}.`;
+    case 'Mining': return `Work ${cargo} and deliver the ore to ${to}.`;
+    case 'Scrapping': return `Break up ${cargo} and sell the metal at ${to}.`;
+    case 'Smuggling': return `Get ${cargo} to ${to} without customs noticing.`;
+    case 'Piracy': return `Take ${cargo} on the lane to ${to}.`;
     default: return `Haul ${cargo} to ${to}.`;
   }
 }

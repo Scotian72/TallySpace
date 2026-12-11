@@ -54,7 +54,86 @@ export const CONTRACT_TYPES = {
   'Emergency Delivery': {
     skill: 'navigation', payMult: 1.25, days: [1, 3], highModeBonus: 8, xpMult: 1, damageMult: 1,
     blurb: 'Rush job. Short and well paid; HIGH mode helps.'
+  },
+  // ---- v3.0: new kinds of work. `family` groups them on the board;
+  // `offered(origin, security)` says where they're posted; `combat` jobs add
+  // the ship's combat rating against the job's threat; `illegal` jobs bring
+  // heat with the Patrol (see LAW below) and no reputation.
+  'Bounty Hunt': {
+    family: 'Security', skill: 'tactical', payMult: 1.32, days: [2, 6], riskShift: 15, requires: { weaponsBay: 55 }, combat: true, xpMult: 1.3, damageMult: 1.5, repBonus: 1,
+    offered: (o, sec) => sec <= 75,
+    blurb: 'Bring in a named target who would rather not come. Tactical decides it; weapons bay at 55+; your combat rating matters.'
+  },
+  Scouting: {
+    family: 'Exploration', skill: 'navigation', payMult: 1.08, days: [2, 5], requires: { sensors: 50 }, highModeBonus: 5, xpMult: 1.2, damageMult: 0.8,
+    offered: () => true,
+    blurb: 'Find something and report back: a lost ship, a pirate den, a shorter lane. Navigation decides it; sensors at 50+.'
+  },
+  Prospecting: {
+    family: 'Exploration', skill: 'engineering', payMult: 0.8, days: [3, 7], requires: { sensors: 60 }, strike: { chance: 0.25, bonus: 1.2 }, xpMult: 1.3, damageMult: 0.9,
+    offered: (o, sec) => sec <= 55 || o.region === 'shoals',
+    blurb: 'Look for ore bodies for a mining syndicate. A finder\'s fee, and one strike in four sells for more than double. Engineering reads the assays; sensors at 60+.'
+  },
+  Mining: {
+    family: 'Extraction', skill: 'engineering', payMult: 1.02, days: [4, 8], usesCargo: true, requiresModule: 'mining-rig', salvageBonus: 0.5, wear: { cargoBay: [1, 4], engineeringBay: [0, 3] }, xpMult: 1.1, damageMult: 0.9,
+    offered: (o) => MINING_SITES.has(o.id),
+    blurb: 'Cut ore from a claim and haul it in. Needs a mining rig; pay scales with the hold and the grade. Hard on the cargo bay.'
+  },
+  Scrapping: {
+    family: 'Extraction', skill: 'engineering', payMult: 0.85, days: [3, 6], usesCargo: true, riskShift: -12, requires: { cargoBay: 50 }, wear: { cargoBay: [0, 3] }, xpMult: 1, damageMult: 0.7,
+    offered: (o) => SCRAP_SITES.has(o.id),
+    blurb: 'Break up a hulk for metal. Low risk, steady pay that scales with the hold.'
+  },
+  Smuggling: {
+    family: 'Shadow', skill: 'navigation', payMult: 1.6, days: [2, 5], illegal: true, rep: 0, heat: { SUCCESS: 3, PARTIAL: 10, FAILURE: 25 }, caughtFine: 0.3, xpMult: 1.1, damageMult: 0.9,
+    offered: (o, sec) => sec <= 40,
+    blurb: 'Carry something past customs. Very well paid. If you\'re caught you\'re fined and the Patrol remembers you.'
+  },
+  Piracy: {
+    family: 'Shadow', skill: 'tactical', payMult: 2.0, days: [2, 4], riskShift: 20, requires: { weaponsBay: 60 }, combat: true, illegal: true, rep: -3, heat: { SUCCESS: 22, PARTIAL: 15, FAILURE: 12 }, standingHit: -8, xpMult: 1.2, damageMult: 1.7,
+    offered: (o, sec) => sec <= 25,
+    blurb: 'Take a cargo ship\'s hold at gunpoint. The best money there is, and the fastest way to be wanted.'
   }
+};
+
+// Where ore and scrap work is posted.
+export const MINING_SITES = new Set(['hollow-drift', 'blackline-expanse', 'arclight-yard', 'copperhead', 'pale-reef', 'wrens-edge', 'saltmarsh']);
+export const SCRAP_SITES = new Set(['arclight-yard', 'hollow-drift', 'new-canaan', 'pale-reef', 'halvorsen-deep', 'copperhead']);
+
+// Families of work, for the board and the guide.
+export const CONTRACT_FAMILIES = {
+  Transport: ['Freight', 'Passenger', 'Emergency Delivery'],
+  Security: ['Escort', 'Bounty Hunt'],
+  Exploration: ['Survey', 'Scouting', 'Prospecting'],
+  Extraction: ['Salvage Lead', 'Mining', 'Scrapping'],
+  Shadow: ['Smuggling', 'Piracy']
+};
+export const familyOf = (type) => Object.keys(CONTRACT_FAMILIES).find((f) => CONTRACT_FAMILIES[f].includes(type)) ?? 'Transport';
+
+// Combat: the ship's rating (weapons, armour and the best tactical hand)
+// against the job's threat, which grows with its risk.
+export const COMBAT = {
+  weaponBase: { heavy: 60, light: 35, none: 0 },
+  starterWeapons: { 'old-corvette': 45, 'old-freighter': 25, 'old-cutter': 18 },
+  turretBonus: 15,
+  threatBase: 20,
+  threatPerRisk: 0.6,
+  oddsPerPoint: 0.4,     // per point of rating above or below the threat
+  escortWeight: 0.5      // escorts are mostly about deterrence
+};
+
+// The law. Heat is how much the Patrol wants a word with you, 0-100.
+export const LAW = {
+  decayPerDay: 0.35,
+  suspect: 15,
+  wanted: 40,
+  notorious: 70,
+  highSecurity: 70,          // stations where the Patrol boards wanted ships
+  finePerHeat: 80,
+  fineHeatDrop: 15,
+  settlePerHeat: 150,        // clearing your name at a Patrol office
+  settleAtSecurity: 80,
+  respectableTypes: ['Passenger', 'Escort']   // won't hire a wanted ship
 };
 // Posted pay = (base + days × (perDay + risk × perDayRisk)) × type × reputation.
 // Pay is mostly per day, so short rush jobs aren't a money printer. Bigger
@@ -84,7 +163,8 @@ export const MODULES = {
   'med-bay': { name: 'Medical Bay Upgrade', price: 9000, effects: { healMult: 2, restMult: 1.3 }, blurb: 'Injuries heal twice as fast; rest works better.' },
   'sensor-suite': { name: 'Sensor Suite', price: 12000, effects: { success_Survey: 10, eventCheck: 5, incidentMult: 0.85 }, blurb: '+10% survey success, better event checks, fewer incidents.' },
   'crew-refit': { name: 'Crew Quarters Refit', price: 8000, effects: { fatigueMult: 0.85 }, blurb: 'Crew tire 15% slower.' },
-  'turret-hardpoint': { name: 'Turret Hardpoint', price: 13000, effects: { success_Escort: 12, eventCheck: 2 }, blurb: '+12% escort success and a better answer to pirates.' }
+  'turret-hardpoint': { name: 'Turret Hardpoint', price: 13000, effects: { success_Escort: 12, eventCheck: 2 }, blurb: '+12% escort success, a better answer to pirates, and +15 combat rating.' },
+  'mining-rig': { name: 'Mining Rig', price: 22000, effects: { 'success_Mining': 4 }, blurb: 'Cutting lasers and an ore hopper. Needed for mining contracts.' }
 };
 
 // Starter-ship quirks finally do something.

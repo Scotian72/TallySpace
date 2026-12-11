@@ -4,11 +4,11 @@ Where the game stands after v2.1.0 (see [AUDIT.md](AUDIT.md) for the 87 open aud
 
 ---
 
-## 1. Where things stand (v2.8.0)
+## 1. Where things stand (v3.0.0)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
-v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 added the Shipyard: used ships, ship design, trade-ins and financing. v2.3 added the fleet: up to three more ships run by hired captains under your standing orders. v2.4 gives those captains a voice: radio calls, temperaments, trust, and choices that come back weeks later. v2.5 makes the Reach a living place: drifting security, conditions on stations and lanes, standing at each station, and a rival company, Marrow Line. v2.6 opens a second region, the Ferrous Shoals, through the Kejik jump gate. v2.7 gives the crew somewhere to go: officer posts with ranks, mentoring and visible potential, and six written characters whose stories move on while they serve. v2.8 makes people grow by doing the work: practice, potential ceilings, specialties, earned traits, role ratings, market value and raises. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
+v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 added the Shipyard: used ships, ship design, trade-ins and financing. v2.3 added the fleet: up to three more ships run by hired captains under your standing orders. v2.4 gives those captains a voice: radio calls, temperaments, trust, and choices that come back weeks later. v2.5 makes the Reach a living place: drifting security, conditions on stations and lanes, standing at each station, and a rival company, Marrow Line. v2.6 opens a second region, the Ferrous Shoals, through the Kejik jump gate. v2.7 gives the crew somewhere to go: officer posts with ranks, mentoring and visible potential, and six written characters whose stories move on while they serve. v2.8 makes people grow by doing the work: practice, potential ceilings, specialties, earned traits, role ratings, market value and raises. v3.0 adds new kinds of work: bounty hunting, scouting, prospecting, mining, scrapping, smuggling and piracy, with a combat rating and a Patrol record. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
 
 **Done**
 - Stakes: ship loan with weekly payments, win on payoff, lose to repossession or bankruptcy, three difficulties, career score.
@@ -26,7 +26,7 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 3. **The first two weeks are the riskiest.** About 1 in 7 careful bot runs on Normal still lose early to a run of failed jobs. Human players can react to the warnings, but watch this in playtesting.
 4. **Your own ship's events don't remember.** Fleet radio calls have follow-ups (v2.4), but the flagship's 28 events are still mostly one-off (the Marrow Line events do build on your history with Dessa). And you can't swap ships to fly a different one yourself.
 5. **Events per system/faction.** Events are picked from one global pool; systems don't have their own flavour yet.
-6. **Regions are similar under the skin.** The Shoals have their own prices, events and pay, but the same contract types. A third region could bring something new: trade goods, passenger lines with schedules, or a faction war.
+6. **Regions are similar under the skin.** The Shoals have their own prices, events and pay. Since v3.0 the kinds of work differ by station (mining, piracy, bounty hunts), but there are no trade goods or factions yet. A third region could bring something new: trade goods, passenger lines with schedules, or a faction war.
 
 ---
 

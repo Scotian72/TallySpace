@@ -21,6 +21,7 @@ import * as Regions from './Regions.js';
 import * as Officers from './Officers.js';
 import * as Characters from './Characters.js';
 import * as Growth from './Growth.js';
+import * as Work from './Work.js';
 import { REACH_RULES } from '../data/reach.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
@@ -84,6 +85,7 @@ export default class GameSession {
     this.gateLicence = null;
     this.characters = {};
     this.perks = [];
+    this.heat = 0;
     this.pendingReport = null;
     this.lastEventResult = null;
     this.eventHistory = [];
@@ -153,6 +155,7 @@ export default class GameSession {
       portHoldUntil: data.portHoldUntil ?? 0,
       gateLicence: data.gateLicence ?? null,
       characters: deepCopy(data.characters ?? {}),
+      heat: data.heat ?? 0,
       perks: [...(data.perks ?? [])],
       lastRestDay: data.lastRestDay ?? 0,
       recruitSystem: data.recruitSystem ?? null,
@@ -228,6 +231,7 @@ export default class GameSession {
       portHoldUntil: this.portHoldUntil,
       gateLicence: this.gateLicence,
       characters: deepCopy(this.characters),
+      heat: this.heat,
       perks: [...this.perks],
       lastRestDay: this.lastRestDay,
       recruitSystem: this.recruitSystem,
@@ -459,6 +463,18 @@ export default class GameSession {
       this.founder?.setCaptainStatus(true);
     }
     this.ship.crewCount = this.company.crew.length;
+  }
+
+  // The law: your standing with the Patrol.
+  get legalStatus() { return Work.legalStatus(this); }
+  getSettleBlocker() { return Work.settleBlocker(this); }
+  getSettleCost() { return Work.settleCost(this); }
+  getCombatRating() { return Work.combatRating(this); }
+  getCombatParts() { return Work.combatParts(this); }
+  settleWithPatrol() {
+    const g = this.guard(); if (g) return g;
+    const r = Work.settle(this);
+    return this.say(r.message, r.ok);
   }
 
   // A crew member who asked for a raise gets an answer.
@@ -727,6 +743,7 @@ export default class GameSession {
     const captainCmd = this.ship.captain?.effectiveSkill('command') ?? 40;
     let chance = 80 - contract.risk * 0.55 + (value - 55) * 0.45 + (captainCmd - 55) * 0.2 + (this.reputation - 20) * 0.06;
     chance += modValue(mods, 'success') + modValue(mods, `success_${contract.type}`);
+    chance += Work.combatOdds(this, contract) + (contract.successAdj ?? 0);
     if (rules.highModeBonus && (this.ship.travelPlan?.mode ?? this.ship.operationMode) === 'HIGH') chance += rules.highModeBonus;
     Object.entries(contract.requires ?? {}).forEach(([key, min]) => {
       const cond = this.ship.compartments[key] ?? 100;
@@ -755,6 +772,10 @@ export default class GameSession {
     // Never ask for more hands than the ship can berth.
     const needed = Math.min(contract.requiredCrewMinimum, this.ship.maxCrew ?? Infinity);
     if (this.activeCrew().length < needed) return `Needs ${needed} fit crew.`;
+    const rulesFor = CONTRACT_TYPES[contract.type] ?? {};
+    if (rulesFor.requiresModule && !(this.ship.modules ?? []).includes(rulesFor.requiresModule)) return `Needs a ${MODULES[rulesFor.requiresModule]?.name.toLowerCase() ?? rulesFor.requiresModule} (sold at shipyards).`;
+    const law = Work.lawBlocker(this, contract);
+    if (law) return law;
     const absent = Object.keys(contract.requires ?? {}).find((key) => typeof this.ship.compartments[key] !== 'number');
     if (absent) return `This ship has no ${absent.replace(/([A-Z])/g, ' $1').toLowerCase()}.`;
     const missing = Object.entries(contract.requires ?? {}).find(([key, min]) => (this.ship.compartments[key] ?? 100) < min);
@@ -778,7 +799,9 @@ export default class GameSession {
     const advance = Math.round(payout * ADVANCE_SHARE);
     const expected = Math.round(payout * (chance / 100 + 0.55 * pPartial) + advance * pFail);
     const { skill, actor } = this.getContractSkill(contract);
-    return { days, payout, advance, chance, fuel, fuelCost, wages, toll, expected, profitIfSuccess: payout - wages - fuelCost - toll, skill, actor: actor?.name ?? 'nobody', blocker: this.getContractBlocker(contract) };
+    const rules = CONTRACT_TYPES[contract.type] ?? {};
+    const combat = rules.combat || contract.type === 'Escort' ? { rating: Work.combatRating(this), threat: Work.threatOf(contract) } : null;
+    return { days, payout, advance, chance, fuel, fuelCost, wages, toll, expected, profitIfSuccess: payout - wages - fuelCost - toll, skill, actor: actor?.name ?? 'nobody', blocker: this.getContractBlocker(contract), combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
   }
 
   acceptContract(contractId) {
@@ -802,16 +825,16 @@ export default class GameSession {
     const contract = ship.activeContract;
     if (!contract) return;
     const decider = this.getContractSkill(contract).actor;
+    const lawNote = Work.afterIllegalJob(this, contract, result, this.getContractPayout(contract));
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     if (result === 'SUCCESS') {
       const launchMode = OPERATION_MODES[ship.travelPlan?.mode] ?? ship.getOperationModeModifiers();
       let payout = this.getContractPayout(contract) * launchMode.payoutMultiplier;
-      let extra = '';
-      if (rules.salvageBonus) {
-        const bonus = rng.next() * rules.salvageBonus;
-        payout *= 1 + bonus;
-        if (bonus > 0.2) extra = ` A rich haul: +${Math.round(bonus * 100)}%.`;
-      }
+      const bonus = Work.successBonus(rules, rng);
+      payout *= bonus.mult;
+      const extra = bonus.note + lawNote;
+      Work.jobWear(ship, rules, rng);
+      if (rules.standingHit) Reach.changeStanding(this, contract.destination, rules.standingHit);
       payout = Math.round(payout);
       const due = Math.max(0, payout - (contract.advance ?? 0));
       company.cash += due;
@@ -820,7 +843,7 @@ export default class GameSession {
         this.grantXp(c, rng.int(25, 45) * rules.xpMult);
         c.morale = clamp(c.morale + rng.int(2, 6));
       });
-      this.changeReputation(2 + (rules.repBonus ?? 0));
+      this.changeReputation(rules.rep ?? 2 + (rules.repBonus ?? 0));
       this.stats.missionsSucceeded += 1;
       this.say(`Contract complete: ${contract.type}. Paid $${payout.toLocaleString()} in total ($${due.toLocaleString()} on delivery).${extra}`);
     } else if (result === 'PARTIAL') {
@@ -832,9 +855,10 @@ export default class GameSession {
       // A rough job still teaches something.
       this.activeCrew().forEach((c) => this.grantXp(c, rng.int(8, 16) * rules.xpMult));
       if (rng.int(1, 100) <= 35) ship.applyCompartmentDamage('engines', rng.int(1, 4));
-      this.changeReputation(1);
+      Work.jobWear(ship, rules, rng);
+      if (!rules.illegal) this.changeReputation(1);
       this.stats.missionsPartial += 1;
-      this.say(`Contract partial: ${contract.type}. Paid 55%: $${due.toLocaleString()} on top of the deposit. Crew fatigue up.`);
+      this.say(`Contract partial: ${contract.type}. Paid 55%: $${due.toLocaleString()} on top of the deposit. Crew fatigue up.${lawNote}`);
     } else {
       const damage = ship.applyDamage(rng.int(4, 14) * rules.damageMult * this.mod('damageMult'));
       company.crew.forEach((c) => { c.morale = clamp(c.morale - Math.max(1, rng.int(3, 9) - Math.round(c.resolve / 30))); });
@@ -846,13 +870,13 @@ export default class GameSession {
       }
       this.changeReputation(-4);
       this.stats.missionsFailed += 1;
-      this.say(`Contract failed: ${contract.type}. Only the deposit is paid. Hull integrity -${damage}.${injuryNote}`, false);
+      this.say(`Contract failed: ${contract.type}. Only the deposit is paid. Hull integrity -${damage}.${injuryNote}${lawNote}`, false);
     }
     Growth.contractGrowth(this, company.crew, ship, contract, result, decider);
     ship.totalMissionsCompleted += 1;
     ship.historyLog.unshift(`Day ${this.day}: ${contract.type} resolved as ${result}.`);
     if (ship.historyLog.length > HISTORY_KEPT) ship.historyLog.length = HISTORY_KEPT;
-    Reach.onContractResolved(this, contract, result);
+    if (!rules.illegal) Reach.onContractResolved(this, contract, result);
     ship.activeContract = null;
   }
 
@@ -1007,6 +1031,7 @@ export default class GameSession {
     this.processSpeciesFriction();
     Officers.officerDay(this, company.crew, ship, (c, xp, focus) => this.grantXp(c, xp, focus));
     Growth.dailyGrowth(this, company.crew, ship, !docked);
+    Work.lawDay(this);
     Growth.checkRaises(this);
     Fleet.runFleetDay(this);
     this.reconcileCharacters();
@@ -1099,6 +1124,7 @@ export default class GameSession {
     }
 
     this.log(`${ship.name} docked at ${destination.short}.`);
+    Work.onArrival(this, destination.id);
     if (ship.activeContract && ship.activeContract.destination === destination.id) {
       const chance = this.getSuccessChance(ship.activeContract);
       const roll = rng.int(1, 100);

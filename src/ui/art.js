@@ -434,7 +434,8 @@ export const STARTER_LOOKS = {
 export function shipLook(ship) { return ship.design ?? STARTER_LOOKS[ship.templateId] ?? STARTER_LOOKS['old-corvette']; }
 
 // Mini contract-type badges.
-const TYPE_COLORS = { Freight: '#38bdf8', Passenger: '#a78bfa', Survey: '#34d399', Escort: '#f87171', 'Salvage Lead': '#f59e0b', 'Emergency Delivery': '#f472b6' };
+const TYPE_COLORS = { Freight: '#38bdf8', Passenger: '#a78bfa', Survey: '#34d399', Escort: '#f87171', 'Salvage Lead': '#f59e0b', 'Emergency Delivery': '#f472b6',
+  'Bounty Hunt': '#ef4444', Scouting: '#2dd4bf', Prospecting: '#a3e635', Mining: '#eab308', Scrapping: '#fb923c', Smuggling: '#c084fc', Piracy: '#dc2626' };
 export function typeBadge(type) {
   return `<span class="type-badge" style="--type:${TYPE_COLORS[type] ?? '#94a3b8'}">${attr(type)}</span>`;
 }

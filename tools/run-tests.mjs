@@ -9,7 +9,9 @@ import { startEvent } from '../src/engine/EventDirector.js';
 import { amortizedWeeklyPayment } from '../src/engine/Loan.js';
 import { EVENTS } from '../src/data/events.js';
 import { generateCompanionCandidates } from '../src/data/companionTemplates.js';
-import { DIFFICULTIES, MODULES, TRAIT_EFFECTS } from '../src/data/rules.js';
+import { DIFFICULTIES, MODULES, TRAIT_EFFECTS, CONTRACT_TYPES } from '../src/data/rules.js';
+import * as Work from '../src/engine/Work.js';
+import { FOCUS_OPTIONS, evaluateOffer, fleetView } from '../src/engine/Fleet.js';
 import { traits as TRAIT_LIST } from '../src/data/traits.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
 import { systemById, laneDays } from '../src/data/systems.js';
@@ -1978,7 +1980,7 @@ test('GR8 growth saves exactly, the validator cleans it, and a long career keeps
   const raw = JSON.parse(JSON.stringify(g.toSave()));
   const rc = raw.company.crew.find((x) => x.name === c.name);
   rc.practice = { navigation: -4, charisma: 9 };
-  rc.specialties = { Survey: 7, Smuggling: 1 };
+  rc.specialties = { Survey: 7, Knitting: 1 };
   rc.record = { wins: 'many', jobs: [] };
   rc.raiseAsk = { day: 'soon' };
   raw.company.crew[0].raiseAsk = { day: 1, amount: 500 };
@@ -2004,6 +2006,175 @@ const uiLoadErrors = [];
 for (const mod of ['../src/ui/UIController.js', '../src/ui/NewGameUI.js', '../src/ui/art.js']) {
   try { await import(mod); } catch (error) { uiLoadErrors.push(`${mod}: ${error.message}`); }
 }
+// ------------------------------------------------------------ v3.0 new kinds of work
+const typesPostedAt = (g, stationId, n = 400) => {
+  const seen = new Set();
+  for (let i = 0; i < n; i += 1) seen.add(g.contractBoard.generateContract(g.day, systemById[stationId], 50, null).type);
+  return seen;
+};
+const wkInvariants = (g) => runInvariantChecks({ day: g.day, company: g.company, ship: g.ship, systemsById: systemById, contracts: g.contractBoard.contracts, session: g, phase: 'IDLE' });
+
+test('WK1 each kind of work is posted only where it belongs', () => {
+  const g = newTestGame();
+  const canaan = typesPostedAt(g, 'new-canaan');
+  for (const t of ['Smuggling', 'Piracy', 'Bounty Hunt', 'Mining', 'Prospecting']) assert.ok(!canaan.has(t), `${t} posted at New Canaan (security 90)`);
+  assert.ok(canaan.has('Scouting') && canaan.has('Scrapping'));
+  const wrens = typesPostedAt(g, 'wrens-edge');
+  for (const t of ['Smuggling', 'Piracy', 'Bounty Hunt', 'Mining', 'Prospecting', 'Scouting']) assert.ok(wrens.has(t), `${t} never posted at Wren's Edge`);
+  const hollow = typesPostedAt(g, 'hollow-drift');
+  assert.ok(hollow.has('Mining') && hollow.has('Smuggling') && !hollow.has('Piracy'));
+});
+
+test('WK2 mining needs a rig, and the rig makes it pay', () => {
+  const g = newTestGame();
+  const job = { ...jobOf(g, 'Mining') };
+  assert.match(g.getContractBlocker(job) ?? '', /mining rig/i);
+  g.ship.location = 'new-canaan';
+  g.company.cash = 100000;
+  g.ship.modules = [];
+  assert.equal(g.buyModule('mining-rig').ok, true);
+  assert.ok(!/mining rig/i.test(g.getContractBlocker(job) ?? ''));
+  const before = g.ship.compartments.cargoBay;
+  const cash = g.company.cash;
+  finishJob(g, 'Mining', 'SUCCESS');
+  assert.ok(g.company.cash > cash);
+  assert.ok(g.ship.compartments.cargoBay <= before, 'mining wears the cargo bay');
+  assert.deepEqual(wkInvariants(g), []);
+});
+
+test('WK3 combat odds follow combat rating against the threat', () => {
+  const g = newTestGame();
+  const hunt = { ...jobOf(g, 'Bounty Hunt'), risk: 60 };
+  const freight = { ...jobOf(g, 'Freight'), risk: 60 };
+  const base = g.getSuccessChance(hunt);
+  const freightBase = g.getSuccessChance(freight);
+  g.ship.compartments.weaponsBay = 20;
+  assert.ok(g.getSuccessChance(hunt) < base, 'damaged guns lower bounty odds');
+  assert.equal(g.getSuccessChance(freight), freightBase, 'freight ignores guns');
+  g.ship.compartments.weaponsBay = 100;
+  g.ship.modules = ['turret-hardpoint'];
+  assert.ok(g.getCombatRating() > 0 && g.getCombatParts().guns > 0);
+  const q = g.getContractQuote(hunt);
+  assert.ok(q.combat && q.combat.threat === Math.round(20 + 60 * 0.6));
+  assert.equal(g.getContractQuote(freight).combat, null);
+});
+
+test('WK4 prospecting strikes sometimes; scrapping and mining wear the ship', () => {
+  const g = newTestGame();
+  const rules = CONTRACT_TYPES.Prospecting;
+  let strikes = 0;
+  for (let i = 0; i < 400; i += 1) if (Work.successBonus(rules, g.rng).mult > 1) strikes += 1;
+  assert.ok(strikes > 60 && strikes < 140, `strikes ${strikes}/400`);
+  assert.equal(Work.successBonus(CONTRACT_TYPES.Freight, g.rng).mult, 1);
+  g.ship.compartments.cargoBay = 90;
+  for (let i = 0; i < 10; i += 1) Work.jobWear(g.ship, CONTRACT_TYPES.Mining, g.rng);
+  assert.ok(g.ship.compartments.cargoBay < 90);
+});
+
+test('WK5 smuggling and piracy pay well, add heat, earn no reputation, and fine you when caught', () => {
+  const g = newTestGame();
+  g.ship.compartments.weaponsBay = 100;
+  const rep = g.reputation;
+  finishJob(g, 'Smuggling', 'SUCCESS');
+  assert.equal(g.reputation, rep, 'smuggling earns no reputation');
+  assert.equal(g.heat, 3);
+  finishJob(g, 'Piracy', 'SUCCESS');
+  assert.ok(g.reputation < rep, 'piracy costs reputation');
+  assert.equal(g.heat, 25);
+  assert.equal(g.legalStatus.id, 'suspect');
+  const fines = g.stats.fines ?? 0;
+  const cash = g.company.cash;
+  finishJob(g, 'Smuggling', 'FAILURE');
+  assert.ok((g.stats.fines ?? 0) > fines && g.company.cash < cash, 'caught smugglers are fined');
+  assert.equal(g.legalStatus.id, 'wanted');
+  assert.equal(g.stats.shadowJobs, 3);
+  assert.ok(computeCareer(g).lines.some((l) => /wanted/i.test(l.label)));
+  assert.ok(CONTRACT_TYPES.Piracy.payMult > CONTRACT_TYPES.Freight.payMult * 1.5);
+});
+
+test('WK6 a wanted ship loses respectable work, is fined at safe stations, cools off, and can settle', () => {
+  const g = newTestGame();
+  g.heat = 50;
+  assert.match(g.getContractBlocker(jobOf(g, 'Passenger')) ?? '', /wanted/i);
+  assert.ok(!/wanted/i.test(g.getContractBlocker(jobOf(g, 'Freight')) ?? ''));
+  const cash = g.company.cash;
+  assert.equal(Work.onArrival(g, 'hollow-drift'), null, 'no boarding at a frontier station');
+  assert.ok(Work.onArrival(g, 'new-canaan'));
+  assert.ok(g.company.cash < cash && g.heat === 35);
+  Work.lawDay(g);
+  assert.ok(g.heat < 35);
+  g.ship.location = 'hollow-drift';
+  assert.match(g.getSettleBlocker(), /security 80/);
+  g.ship.location = 'new-canaan';
+  g.company.cash = 50000;
+  const cost = g.getSettleCost();
+  assert.equal(g.settleWithPatrol().ok, true);
+  assert.equal(g.heat, 0);
+  assert.equal(g.company.cash, 50000 - cost);
+  assert.equal(g.settleWithPatrol().ok, false);
+});
+
+test('WK7 the new events fire on their jobs and resolve cleanly', () => {
+  const byType = { 'customs-sweep': 'Smuggling', 'target-turns': 'Bounty Hunt', 'rich-seam': 'Mining', 'hunters-come': 'Freight', 'piracy-witness': 'Freight' };
+  for (const [id, type] of Object.entries(byType)) {
+    const event = EVENTS.find((e) => e.id === id);
+    assert.ok(event, id);
+    for (let i = 0; i < event.options.length; i += 1) {
+      const g = newTestGame({ seed: 70 + i });
+      g.acceptContract(firstAcceptable(g).id);
+      g.ship.activeContract = { ...g.ship.activeContract, type };
+      g.ship.travelPlan.daysRemaining = Math.max(2, g.ship.travelPlan.daysRemaining);
+      g.heat = 45;
+      if (event.condition) assert.equal(Boolean(event.condition(g)) || id === 'piracy-witness', true, `${id} condition`);
+      startEvent(g, id);
+      const view = g.pendingEvent.options[i];
+      if (view.disabledReason) continue;
+      const r = g.chooseEventOption(i);
+      assert.equal(r.ok, true, `${id} option ${i}: ${r.message}`);
+      assert.ok(g.heat >= 0 && g.heat <= 100);
+    }
+  }
+});
+
+test('WK8 fleet ships never take shadow work', () => {
+  assert.ok(!FOCUS_OPTIONS.includes('Smuggling') && !FOCUS_OPTIONS.includes('Piracy'));
+  assert.ok(FOCUS_OPTIONS.includes('Bounty Hunt') && FOCUS_OPTIONS.includes('Scouting'));
+  const { g, e: entry } = fleetGame();
+  entry.ship.compartments.weaponsBay = 100;
+  const view = fleetView(g, entry);
+  const offer = (type) => ({ ...jobOf(g, type), destination: 'kejik-gate', risk: 10, payout: 40000, durationDays: 3, requiredCrewMinimum: 1 });
+  assert.ok(evaluateOffer(g, entry, view, offer('Freight')), 'a fat freight job is taken');
+  for (const type of ['Smuggling', 'Piracy']) assert.equal(evaluateOffer(g, entry, view, offer(type)), null, `${type} accepted by the fleet`);
+});
+
+test('WK9 heat saves exactly and the validator repairs it', () => {
+  const g = newTestGame();
+  g.heat = 42.5;
+  play(g, 3);
+  const loaded = roundTrip(g);
+  assert.equal(loaded.heat, g.heat);
+  assert.deepEqual(strip(loaded.toSave()), strip(g.toSave()));
+  const raw = JSON.parse(JSON.stringify(g.toSave()));
+  raw.heat = 'lots';
+  assert.equal(GameSession.fromSave(raw).heat, 0);
+  const raw2 = JSON.parse(JSON.stringify(g.toSave()));
+  raw2.heat = 900;
+  assert.equal(GameSession.fromSave(raw2).heat, 100);
+  const raw3 = JSON.parse(JSON.stringify(g.toSave()));
+  delete raw3.heat;
+  assert.equal(GameSession.fromSave(raw3).heat, 0);
+});
+
+test('WK10 careful and reckless bots keep every rule with the new work', () => {
+  for (const style of ['careful', 'reckless']) {
+    const g = newTestGame({ seed: 31 });
+    const bot = new AutoplayBot({ snapshot: g.toSave(), seed: 31, style });
+    const report = bot.run(300);
+    assert.deepEqual(report.invariantFailures.map((f) => f.reasons).flat(), [], style);
+    if (style === 'careful') assert.equal(report.shadowJobs, 0, 'the careful bot stays legal');
+  }
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;

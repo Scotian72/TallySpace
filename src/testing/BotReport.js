@@ -4,7 +4,7 @@ export function createBotReport(seed, daysRequested, session) {
     startDay: session?.day ?? 1, startCash: session?.company?.cash ?? 0, startStats: { s: session?.stats?.missionsSucceeded ?? 0, p: session?.stats?.missionsPartial ?? 0, f: session?.stats?.missionsFailed ?? 0 },
     finalCash: 0, finalFuel: 0, finalIntegrity: 0, finalLocation: '', finalCrew: 0, lowestCash: session?.company?.cash ?? 0,
     missionsAccepted: 0, missionsSucceeded: 0, missionsPartial: 0, missionsFailed: 0, totalMissionsCompleted: 0,
-    careerXP: 0, repairsPerformed: 0, restsPerformed: 0, refuelsPerformed: 0, crewQuit: 0, hires: 0, modulesBought: 0, shipsBought: 0, fleetBought: 0, eventsResolved: 0,
+    careerXP: 0, repairsPerformed: 0, restsPerformed: 0, refuelsPerformed: 0, crewQuit: 0, hires: 0, modulesBought: 0, shipsBought: 0, fleetBought: 0, eventsResolved: 0, kinds: {},
     status: 'playing', endReason: null, paidOffDay: null, loanBalance: 0, reputation: 0, score: 0, grade: '',
     warnings: [], invariantFailures: [], last50EventLogEntries: []
   };
@@ -44,6 +44,10 @@ export function finalizeBotReport(report, session) {
   const career = session.getCareer();
   report.score = career.score;
   report.grade = career.grade;
+  report.heat = Math.round(session.heat ?? 0);
+  report.shadowJobs = session.stats.shadowJobs ?? 0;
+  report.fines = session.stats.fines ?? 0;
+  report.kindsLine = Object.entries(report.kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k.split(' ')[0].slice(0, 5)}${n}`).join(',');
   report.last50EventLogEntries = company.eventLog.slice(0, 50);
   report.warnings = report.warnings.slice(-50);
   return report;
