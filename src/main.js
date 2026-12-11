@@ -109,7 +109,7 @@ function advance(count) {
     if (!session.canAdvance()) break;
     const wasMoving = Boolean(session.ship.travelPlan);
     session.advanceDay();
-    if (session.pendingEvent || session.pendingReport || !session.canAdvance()) break;
+    if (session.pendingEvent || session.pendingFleetCall || session.pendingReport || !session.canAdvance()) break;
     if (session.lastMessage) break;
     if (wasMoving && !session.ship.travelPlan) break;
     if (cash >= 0 && session.company.cash < 0) { session.lastMessage = 'Cash went negative: stopping so you can react.'; break; }
@@ -117,6 +117,7 @@ function advance(count) {
   const days = session.day - start;
   let message = session.lastMessage;
   if (session.pendingEvent) message = `${session.pendingEvent.title}: your call, Captain.`;
+  else if (session.pendingFleetCall) message = `Radio call from the ${session.pendingFleetCall.ship}: ${session.pendingFleetCall.title}.`;
   else if (!message && !session.ship.travelPlan) message = `Docked at ${session.currentSystem.name}. ${session.contractBoard.contracts.length} contract(s) on the board.`;
   commit({ message: `${days ? `Day ${session.day}. ` : ''}${message}`.trim() });
 }
@@ -207,6 +208,7 @@ const handlers = {
   },
   'pay-loan': (amount) => commit(session.payLoanExtra(Number(amount))),
   'event-choice': (i) => commit(session.chooseEventOption(Number(i))),
+  'fleet-call-choice': (i) => commit(session.chooseFleetCallOption(Number(i))),
   'dismiss-result': () => { session.lastEventResult = null; render(); },
   'dismiss-report': () => commit(session.dismissReport()),
   'free-play': () => commit(session.continueFreePlay()),

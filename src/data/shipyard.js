@@ -125,5 +125,13 @@ export const FLEET_RULES = {
   cashReserve: 5000,      // captains don't spend company money on extras below this balance
   repShare: 0.5,          // fleet jobs move company reputation half as much as yours
   reportsKept: 30,
-  severanceDays: 3        // wages paid to fleet crew laid off when their ship is sold, as for your own crew
+  severanceDays: 3,       // wages paid to fleet crew laid off when their ship is sold, as for your own crew
+  // Radio calls from fleet captains (data/fleetCalls.js)
+  callChance: 0.025,      // daily chance per fleet ship with a captain, outside the cooldown
+  callCooldown: 14,       // days between calls from the same ship
+  trustStart: 50,         // a new captain's trust in you
+  trustedAt: 70,          // trusted captains run their ship a little better (+3% job odds)
+  resignAt: 15,           // a captain whose trust falls this low resigns at the next port
+  memoriesKept: 8,        // lines kept in each captain's record
+  followUpExpiry: 60      // a follow-up call that can't happen this many days after it's due is dropped
 };

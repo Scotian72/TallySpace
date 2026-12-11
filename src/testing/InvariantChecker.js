@@ -72,4 +72,12 @@ function checkFleet(session, failures) {
   });
   if (new Set(everyone).size !== everyone.length) failures.push('A crew member is on two ships at once');
   if (fleet.length > 3) failures.push('Fleet larger than the operator licence');
+  fleet.forEach((e) => e.crew.forEach((c) => {
+    const r = c.captainRecord;
+    if (r && (!isFiniteNumber(r.trust) || r.trust < 0 || r.trust > 100)) failures.push(`${c.name}: captain trust out of range`);
+  }));
+  const pc = session.pendingFleetCall;
+  if (pc && !fleet.some((e) => e.id === pc.entryId)) failures.push('Radio call from a ship that is not in the fleet');
+  if (pc && session.pendingEvent) failures.push('A radio call and a ship event are both waiting');
+  (session.fleetFollowUps ?? []).forEach((f) => { if (!fleet.some((e) => e.id === f.entryId)) failures.push(`Follow-up ${f.id} for a ship that is gone`); });
 }

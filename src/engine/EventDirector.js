@@ -50,7 +50,7 @@ export function getCheckOdds(s, check) {
 }
 
 export function maybeTriggerEvent(s, context) {
-  if (s.pendingEvent || s.status === 'lost') return null;
+  if (s.pendingEvent || s.pendingFleetCall || s.status === 'lost') return null;
   const chance = context === 'transit' ? TRANSIT_CHANCE : DOCKED_CHANCE;
   if (s.rng.next() >= chance) return null;
   const recent = (s.eventHistory ?? []).slice(-RECENT_WINDOW);

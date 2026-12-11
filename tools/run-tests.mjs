@@ -20,6 +20,8 @@ import { newTestGame } from './helpers.mjs';
 import { runInvariantChecks } from '../src/testing/InvariantChecker.js';
 import { FLEET_RULES } from '../src/data/shipyard.js';
 import { validateSave } from '../src/engine/SaveValidator.js';
+import { startFleetCall, captainRecord } from '../src/engine/FleetCalls.js';
+import { FLEET_CALLS, temperamentOf } from '../src/data/fleetCalls.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -27,12 +29,14 @@ const strip = (save) => ({ ...save, savedAt: null });
 const firstAcceptable = (g) => g.contractBoard.contracts.find((c) => !g.getContractBlocker(c));
 const roundTrip = (g) => GameSession.fromSave(JSON.parse(JSON.stringify(g.toSave())));
 
-// Advances n days, answering any event with its first available option.
+// Advances n days, answering any event with its first available option and
+// any fleet radio call with the captain's recommendation.
 function play(g, days) {
   const target = g.day + days;
   let guard = 0;
   while (g.day < target && g.status !== 'lost' && guard++ < days * 5) {
     if (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((o) => !o.disabledReason));
+    else if (g.pendingFleetCall) g.chooseFleetCallOption(g.pendingFleetCall.recommended);
     else if (g.status === 'won') g.continueFreePlay();
     else g.advanceDay();
   }
@@ -1071,6 +1075,142 @@ test('FL11 fleet crew are on the payroll and in the daily burn', () => {
   g.advanceDay();
   assert.equal(g.stats.lifetime.wages - ledgerBefore, g.dailyWages + m.fleetWages);
   assert.ok(g.company.cash < cash);
+});
+
+// ------------------------------------------------------- fleet radio calls
+const dockedFleet = () => {
+  const r = fleetGame();
+  r.g.setFleetOrder(r.e.id, 'hold', 'true');
+  return r;
+};
+const underway = (e) => { e.ship.travelPlan = { from: 'new-canaan', to: 'kejik-gate', daysRemaining: 3, totalDays: 3, mode: 'NORMAL' }; };
+const otherOption = (pc) => pc.options.findIndex((o, i) => i !== pc.recommended && !o.disabledReason);
+
+test('FL12 a radio call pauses the calendar, saves exactly, and backing the captain builds trust', () => {
+  const { g, e } = dockedFleet();
+  const pc = startFleetCall(g, e, 'sealed-cargo');
+  assert.ok(pc && g.pendingFleetCall);
+  assert.equal(g.canAdvance(), false);
+  const day = g.day;
+  g.advanceDay();
+  assert.equal(g.day, day, 'the calendar waits for the answer');
+  const loaded = roundTrip(g);
+  assert.deepEqual(strip(loaded.toSave()), strip(g.toSave()));
+  const trust = captainRecord(e.ship.captain).trust;
+  assert.ok(g.chooseFleetCallOption(pc.recommended).ok);
+  const rec = e.ship.captain.captainRecord;
+  assert.equal(rec.trust, trust + 4);
+  assert.equal(rec.backed, 1);
+  assert.match(rec.memories[0], /you backed them/);
+  assert.equal(g.pendingFleetCall, null);
+  assert.ok(g.lastEventResult.changes.some((c) => /trust \+4/.test(c)));
+  assert.equal(g.canAdvance(), true);
+});
+
+test('FL13 overruling costs trust, and a captain who loses faith resigns at the next port', () => {
+  const { g, e } = dockedFleet();
+  const captain = e.ship.captain;
+  captainRecord(captain, g.day, e.id).trust = 18;
+  const pc = startFleetCall(g, e, 'sealed-cargo');
+  const pick = otherOption(pc);
+  g.chooseFleetCallOption(pick);
+  assert.ok(captain.captainRecord.trust <= FLEET_RULES.resignAt);
+  assert.equal(captain.captainRecord.overruled, 1);
+  assert.equal(captain.resigning, true);
+  g.lastEventResult = null;
+  g.advanceDay();
+  assert.ok(!e.crew.includes(captain), 'the captain left');
+  assert.notEqual(e.ship.captain, captain);
+  assert.ok(e.reports.some((r) => r.includes(`${captain.name} resigned`)));
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FL14 some answers come back weeks later, and selling the ship drops them', () => {
+  const { g, e } = dockedFleet();
+  startFleetCall(g, e, 'sealed-cargo');
+  g.chooseFleetCallOption(0); // take the money
+  g.lastEventResult = null;
+  assert.equal(g.fleetFollowUps.length, 1);
+  const f = g.fleetFollowUps[0];
+  assert.equal(f.id, 'sealed-cargo-traced');
+  assert.ok(f.dueDay >= g.day + 18 && f.dueDay <= g.day + 40);
+  f.dueDay = g.day + 1;
+  e.lastCallDay = -99;
+  g.advanceDay();
+  assert.equal(g.pendingFleetCall?.id, 'sealed-cargo-traced');
+  assert.match(g.pendingFleetCall.text, new RegExp(`day ${f.origin.day}`));
+  assert.equal(g.fleetFollowUps.length, 0);
+
+  const second = dockedFleet();
+  startFleetCall(second.g, second.e, 'sealed-cargo');
+  second.g.chooseFleetCallOption(0);
+  assert.equal(second.g.fleetFollowUps.length, 1);
+  assert.ok(second.g.sellFleetShip(second.e.id).ok);
+  assert.equal(second.g.fleetFollowUps.length, 0);
+});
+
+test('FL15 "captain decides" settles calls without stopping you, and builds trust slowly', () => {
+  const { g, e } = dockedFleet();
+  g.setFleetOrder(e.id, 'calls', 'captain');
+  const trust = captainRecord(e.ship.captain).trust;
+  assert.equal(startFleetCall(g, e, 'fleet-crew-dispute'), null);
+  assert.equal(g.pendingFleetCall, null);
+  assert.equal(g.lastEventResult, null);
+  assert.equal(e.ship.captain.captainRecord.delegated, 1);
+  assert.equal(e.ship.captain.captainRecord.trust, trust + 1);
+  assert.match(e.reports[0], /Captain Wants Someone Off/);
+  assert.ok(g.company.eventLog.some((l) => String(l).includes('decided')));
+});
+
+test('FL16 a trusted captain gets +3% job odds on their own ship only', () => {
+  const { g, e } = dockedFleet();
+  const contract = g.contractBoard.contracts[0];
+  const view = g.fleetView(e);
+  const flagBefore = g.getSuccessChance(contract);
+  const before = view.getSuccessChance(contract);
+  captainRecord(e.ship.captain).trust = FLEET_RULES.trustedAt;
+  assert.equal(view.getSuccessChance(contract), Math.min(95, before + 3));
+  assert.equal(g.getSuccessChance(contract), flagBefore);
+});
+
+test('FL17 every call has a sensible recommendation for every temperament, even when broke', () => {
+  const temperaments = { careful: ['Cautious'], bold: ['Reckless'], principled: ['Idealist'] };
+  FLEET_CALLS.forEach((call) => {
+    Object.entries(temperaments).forEach(([temper, traits]) => {
+      const { g, e } = dockedFleet();
+      g.company.cash = 0;
+      e.ship.captain.traits = traits;
+      assert.equal(temperamentOf(e.ship.captain), temper);
+      if (call.context === 'transit') underway(e);
+      if (call.id === 'client-renegotiate') e.ship.activeContract = { ...g.contractBoard.contracts[0], destination: 'kejik-gate', advance: 0 };
+      const origin = call.followUpOnly ? { day: 1, here: 'Kejik Gate', captain: e.ship.captain.name } : null;
+      const pc = startFleetCall(g, e, call.id, origin);
+      assert.ok(pc, `${call.id} did not start`);
+      assert.ok(pc.recommended >= 0 && !pc.options[pc.recommended].disabledReason, `${call.id}/${temper}: recommendation unavailable`);
+      const def = call.options[pc.recommended];
+      const anyMatch = call.options.some((o, i) => (o.rec ?? []).includes(temper) && !pc.options[i].disabledReason);
+      if (anyMatch) assert.ok((def.rec ?? []).includes(temper), `${call.id}/${temper}: recommends against type`);
+      assert.doesNotMatch(pc.text, /undefined|NaN|null/, `${call.id} text`);
+      const r = g.chooseFleetCallOption(pc.recommended);
+      assert.ok(r.ok, `${call.id}/${temper}: ${r.message}`);
+      assert.doesNotMatch(`${r.message} ${r.changes.join(' ')}`, /undefined|NaN/, `${call.id} outcome`);
+      assert.deepEqual(fleetInvariants(g), [], `${call.id}/${temper}`);
+    });
+  });
+});
+
+test('FL18 a saved radio call for a ship that is gone is dropped on load', () => {
+  const { g, e } = dockedFleet();
+  startFleetCall(g, e, 'sealed-cargo');
+  const raw = JSON.parse(JSON.stringify(g.toSave()));
+  raw.pendingFleetCall.entryId = 'FS-99';
+  raw.fleetFollowUps = [{ id: 'toll-again', entryId: 'FS-99', dueDay: 5, origin: {} }, 'junk'];
+  const { repairs } = validateSave(raw);
+  assert.ok(repairs.some((r) => /radio call/.test(r)));
+  const loaded = GameSession.fromSave(raw);
+  assert.equal(loaded.pendingFleetCall, null);
+  assert.deepEqual(loaded.fleetFollowUps, []);
+  assert.equal(loaded.canAdvance(), true);
 });
 
 let failed = 0;

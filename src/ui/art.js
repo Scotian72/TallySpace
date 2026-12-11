@@ -49,6 +49,7 @@ const ICON_PATHS = {
   forward: '<path d="M4 5l8 7-8 7zM12 5l8 7-8 7z"/>',
   save: '<path d="M5 3h11l4 4v14H4V4a1 1 0 0 1 1-1z"/><path d="M8 3v5h7V3M8 21v-6h8v6"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  radio: '<path d="M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7"/><circle cx="12" cy="12" r="1.5"/>',
   module: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16M4 9h5M4 15h5M14 9h3M14 13h3"/>'
 };
 

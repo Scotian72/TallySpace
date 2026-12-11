@@ -483,3 +483,14 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
   .fleet-crew { grid-template-columns: 36px minmax(0, 1fr); }
   .fleet-crew .controls { grid-column: 1 / -1; justify-content: flex-start; }
 }
+
+/* Fleet radio calls and captains */
+.modal--radio { border-color: #1e4a7a; }
+.radio-from { display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0 0.2rem; }
+.radio-from > div { display: flex; flex-direction: column; }
+.event-option--rec { border-color: var(--accent); }
+.chip--rec { background: rgba(56, 189, 248, 0.15); color: var(--accent); border-color: rgba(56, 189, 248, 0.4); font-size: 0.72rem; }
+.captain-record { display: grid; gap: 0.35rem; }
+.captain-record p { margin: 0; }
+.trust-row { display: grid; grid-template-columns: 7rem 1fr 2.5rem; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
+.trust-row b { text-align: right; }

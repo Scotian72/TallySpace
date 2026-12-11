@@ -128,6 +128,14 @@ function validateFleet(data, repairs) {
       if (!Array.isArray(c.traits)) c.traits = [];
     });
     if (ship.captainIndex != null && !e.crew[ship.captainIndex]) ship.captainIndex = null;
+    e.crew.forEach((c) => {
+      const r = c.captainRecord;
+      if (r == null) return;
+      if (typeof r !== 'object') { delete c.captainRecord; return; }
+      r.trust = clamp(isNum(r.trust) ? r.trust : 50, 0, 100);
+      ['since', 'calls', 'backed', 'overruled', 'delegated', 'jobs'].forEach((k) => { r[k] = isNum(r[k]) ? Math.max(0, Math.round(r[k])) : 0; });
+      r.memories = Array.isArray(r.memories) ? r.memories.filter((m) => typeof m === 'string').slice(0, 8) : [];
+    });
     if (!Array.isArray(e.reports)) e.reports = [];
     ['totals', 'quarterStart'].forEach((k) => {
       const t = e[k] ?? {};
@@ -135,4 +143,15 @@ function validateFleet(data, repairs) {
     });
     return true;
   });
+  // Radio calls waiting for an answer, and follow-ups, must point at a ship
+  // that still exists.
+  const ids = new Set(data.fleet.map((e) => e.id));
+  const pc = data.pendingFleetCall;
+  if (pc != null && !(pc && typeof pc === 'object' && ids.has(pc.entryId) && Array.isArray(pc.options) && pc.options.length
+    && Number.isInteger(pc.recommended) && pc.options[pc.recommended] && !pc.options[pc.recommended].disabledReason)) {
+    data.pendingFleetCall = null;
+    repairs.push('unanswered radio call dropped');
+  }
+  if (data.fleetFollowUps != null && !Array.isArray(data.fleetFollowUps)) { data.fleetFollowUps = []; repairs.push('damaged follow-up list removed'); }
+  data.fleetFollowUps = (data.fleetFollowUps ?? []).filter((f) => f && typeof f.id === 'string' && ids.has(f.entryId) && isNum(f.dueDay) && f.origin && typeof f.origin === 'object');
 }

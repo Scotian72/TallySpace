@@ -11,6 +11,7 @@ import { getYardBlocker, getShipMarket } from './Shipyard.js';
 import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES, CONTRACT_ADVANCE_SHARE, DIFFICULTIES } from '../data/rules.js';
 import { FLEET_RULES as F, SHIPYARD_RULES as R, SHIP_CLASSES } from '../data/shipyard.js';
 import { systemById, laneDays } from '../data/systems.js';
+import { maybeFleetCall, handleResignation, pruneFollowUps, captainRecord } from './FleetCalls.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const deepCopy = (value) => JSON.parse(JSON.stringify(value));
@@ -28,9 +29,13 @@ export const STAFFING = {
   manual: { label: 'I hire', blurb: 'Nobody is hired unless you do it.' }
 };
 export const REPAIR_THRESHOLDS = [40, 50, 60, 70, 80];
+export const CALL_POLICIES = {
+  ask: { label: 'Radio me', blurb: 'The captain radios in hard decisions for you to make.' },
+  captain: { label: 'Captain decides', blurb: 'The captain makes the call and reports back. Builds trust slowly.' }
+};
 
 export function defaultOrders() {
-  return { focus: 'any', risk: 'steady', repairBelow: 60, staffing: 'lean', hold: false, sendTo: null };
+  return { focus: 'any', risk: 'steady', repairBelow: 60, staffing: 'lean', hold: false, sendTo: null, calls: 'ask' };
 }
 
 function normalizeOrders(raw = {}) {
@@ -41,6 +46,7 @@ function normalizeOrders(raw = {}) {
   if (!STAFFING[o.staffing]) o.staffing = 'lean';
   o.hold = Boolean(o.hold);
   if (o.sendTo && !systemById[o.sendTo]) o.sendTo = null;
+  if (!CALL_POLICIES[o.calls]) o.calls = 'ask';
   return o;
 }
 
@@ -74,42 +80,48 @@ function newEntry(s, ship) {
     totals: { income: 0, costs: 0 },
     quarterStart: { income: 0, costs: 0 },
     jobs: { succeeded: 0, partial: 0, failed: 0 },
-    acquiredDay: s.day
+    acquiredDay: s.day,
+    lastCallDay: null,
+    callHistory: [],
+    holdUntil: 0
   };
 }
 
-function report(s, entry, message, toLog = true) {
+export function report(s, entry, message, toLog = true) {
   entry.reports.unshift(`Day ${s.day}: ${message}`);
   if (entry.reports.length > F.reportsKept) entry.reports.length = F.reportsKept;
   if (toLog) s.log(`${entry.ship.name}: ${message}`);
 }
 
-function spend(s, entry, amount, key) {
+export function spend(s, entry, amount, key) {
   if (amount <= 0) return;
   s.company.cash -= amount;
   s.trackFinance({ [key]: amount });
   entry.totals.costs += amount;
 }
 
-function earn(s, entry, amount) {
+export function earn(s, entry, amount) {
   if (amount <= 0) return;
   s.company.cash += amount;
   s.trackFinance({ income: amount });
   entry.totals.income += amount;
 }
 
-function setCaptain(entry, c) {
-  entry.crew.forEach((m) => m.setCaptainStatus(false));
+function setCaptain(s, entry, c) {
+  entry.crew.forEach((m) => { m.setCaptainStatus(false); if (m !== c) delete m.resigning; });
   entry.ship.assignCaptain(c ?? null);
-  if (c) c.setCaptainStatus(true);
+  if (!c) return;
+  c.setCaptainStatus(true);
+  const rec = captainRecord(c, s.day, entry.id);
+  if (rec.shipId !== entry.id) { rec.shipId = entry.id; rec.since = s.day; }
 }
 
 // The most senior fit hand takes command when the captain leaves.
-function promoteCaptain(s, entry) {
+export function promoteCaptain(s, entry) {
   const fit = entry.crew.filter((c) => c.isFit);
-  if (!fit.length) { setCaptain(entry, null); return null; }
+  if (!fit.length) { setCaptain(s, entry, null); return null; }
   const best = fit.reduce((a, c) => (c.effectiveSkill('command') > a.effectiveSkill('command') ? c : a));
-  setCaptain(entry, best);
+  setCaptain(s, entry, best);
   return best;
 }
 
@@ -137,6 +149,7 @@ export function fleetStatus(s, entry) {
   const blocker = workBlocker(s, entry);
   if (blocker) return { code: 'stuck', text: `At ${here}. ${blocker}` };
   if (entry.orders.hold) return { code: 'hold', text: `Holding at ${here} on your orders` };
+  if ((entry.holdUntil ?? 0) > s.day) return { code: 'hold', text: `Held at ${here} for ${entry.holdUntil - s.day} more day(s)` };
   return { code: 'looking', text: `At ${here}, looking for work` };
 }
 
@@ -265,7 +278,7 @@ export function transferToFleet(s, entryId, crewIndex) {
   s.ship.crewCount = s.company.crew.length;
   entry.ship.crewCount = entry.crew.length;
   const promoted = !entry.ship.captain && c.isFit;
-  if (promoted) setCaptain(entry, c);
+  if (promoted) setCaptain(s, entry, c);
   report(s, entry, `${c.name} came aboard from the ${s.ship.name}${promoted ? ' and takes command' : ''}.`, false);
   return s.say(`${c.name} moves to the ${entry.ship.name}${promoted ? ' as captain' : ''}.`);
 }
@@ -281,6 +294,7 @@ export function transferToFlagship(s, entryId, crewIndex) {
   entry.crew.splice(crewIndex, 1);
   const wasCaptain = entry.ship.captain === c;
   c.setCaptainStatus(false);
+  delete c.resigning;
   s.company.crew.push(c);
   s.ship.crewCount = s.company.crew.length;
   entry.ship.crewCount = entry.crew.length;
@@ -301,7 +315,7 @@ export function appointFleetCaptain(s, entryId, crewIndex) {
   if (!c) return s.say('Crew member not found.', false);
   if (!c.isFit) return s.say(`${c.name} is injured and can't take command yet.`, false);
   if (entry.ship.captain === c) return { ok: true, message: `${c.name} already commands the ${entry.ship.name}.` };
-  setCaptain(entry, c);
+  setCaptain(s, entry, c);
   report(s, entry, `${c.name} takes command on your orders.`, false);
   return s.say(`${c.name} now commands the ${entry.ship.name}.`);
 }
@@ -321,7 +335,7 @@ export function hireToFleet(s, entryId, recruitIndex) {
   entry.ship.crewCount = entry.crew.length;
   s.stats.hires += 1;
   const promoted = !entry.ship.captain && candidate.isFit;
-  if (promoted) setCaptain(entry, candidate);
+  if (promoted) setCaptain(s, entry, candidate);
   report(s, entry, `Signed on ${candidate.name} (${candidate.archetype})${promoted ? ' as captain' : ''}.`, false);
   return s.say(`Hired ${candidate.name} for the ${entry.ship.name}${promoted ? ' as her captain' : ''}: signing bonus $${candidate.wage}.`);
 }
@@ -362,6 +376,10 @@ export function setFleetOrder(s, entryId, field, value) {
       o.hold = false;
       return s.say(`${name}: fly to ${systemById[value].short} and wait there.`);
     }
+    case 'calls':
+      if (!CALL_POLICIES[value]) return s.say('Unknown radio order.', false);
+      o.calls = value;
+      return s.say(`${name}: ${CALL_POLICIES[value].blurb}`);
     default:
       return s.say('Unknown order.', false);
   }
@@ -415,6 +433,7 @@ export function sellFleetShip(s, entryId) {
   }
   if (q.severance > 0) { s.company.cash -= q.severance; s.trackFinance({ otherExpense: q.severance }); }
   s.fleet = s.fleet.filter((e) => e !== entry);
+  pruneFollowUps(s);
   const parts = [`Sold the ${entry.ship.name} for $${q.value.toLocaleString()}`];
   if (q.toLender > 0) parts.push(`$${q.toLender.toLocaleString()} went to ${s.loan.lender}`);
   if (movers.length) parts.push(`${movers.map((c) => c.name).join(', ')} joined your crew`);
@@ -428,6 +447,7 @@ export function sellFleetShip(s, entryId) {
 
 export function runFleetDay(s) {
   if (!s.fleet?.length || s.isOver) return;
+  pruneFollowUps(s);
   s.fleet.forEach((entry) => fleetDay(s, entry));
 }
 
@@ -442,8 +462,10 @@ function fleetDay(s, entry) {
   crewDay(s, entry, mods, docked);
   const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult');
   if (s.rng.next() < wearChance) ship.applyCompartmentDamage(s.rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']), s.rng.int(1, 3));
+  if (docked) handleResignation(s, entry);
   if (docked) portDay(s, entry, view);
   else travelDay(s, entry, view, mods);
+  maybeFleetCall(s, entry);
 }
 
 function crewDay(s, entry, mods, docked) {
@@ -521,6 +543,7 @@ function portDay(s, entry, view) {
   }
 
   if (workBlocker(s, entry)) return;
+  if ((entry.holdUntil ?? 0) > s.day) return;
 
   if (orders.sendTo && orders.sendTo !== ship.location) {
     const hop = nextHop(ship.location, orders.sendTo);
@@ -668,6 +691,7 @@ function resolveFleetContract(s, entry, view, mods) {
     fit.forEach((c) => { view.grantXp(c, rng.int(25, 45) * rules.xpMult); c.morale = clamp(c.morale + rng.int(2, 6)); });
     s.changeReputation((2 + (rules.repBonus ?? 0)) * F.repShare);
     entry.jobs.succeeded += 1;
+    if (ship.captain) captainRecord(ship.captain, s.day, entry.id).jobs += 1;
     s.stats.fleetJobs.succeeded += 1;
     report(s, entry, `${contract.type} to ${to} delivered: $${payout.toLocaleString()} in total.`);
   } else if (result === 'PARTIAL') {
@@ -748,7 +772,10 @@ export function serializeFleet(s) {
       totals: { ...e.totals },
       quarterStart: { ...e.quarterStart },
       jobs: { ...e.jobs },
-      acquiredDay: e.acquiredDay
+      acquiredDay: e.acquiredDay,
+      lastCallDay: e.lastCallDay ?? null,
+      callHistory: [...(e.callHistory ?? [])],
+      holdUntil: e.holdUntil ?? 0
     };
   });
 }
@@ -771,7 +798,10 @@ export function deserializeFleet(list, toCrew) {
       totals: { income: 0, costs: 0, ...raw.totals },
       quarterStart: { income: 0, costs: 0, ...raw.quarterStart },
       jobs: { succeeded: 0, partial: 0, failed: 0, ...raw.jobs },
-      acquiredDay: raw.acquiredDay ?? 1
+      acquiredDay: raw.acquiredDay ?? 1,
+      lastCallDay: Number.isFinite(raw.lastCallDay) ? raw.lastCallDay : null,
+      callHistory: Array.isArray(raw.callHistory) ? raw.callHistory.filter((id) => typeof id === 'string').slice(-6) : [],
+      holdUntil: Number.isFinite(raw.holdUntil) ? raw.holdUntil : 0
     };
   });
 }

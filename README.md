@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version: **v2.3.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
+Current version: **v2.4.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
 
 ## Run it
 
@@ -36,7 +36,7 @@ The full guide is in the in-game **How to Play** tab.
 ## Developer tools
 
 ```bash
-npm test                                   # 85 engine tests (Node 18+, no installs)
+npm test                                   # 92 engine tests (Node 18+, no installs)
 npm run bot                                # careful bot: 730 days × 5 runs per ship
 node tools/run-bot.mjs 730 6 reckless      # reckless bot (should lose more often)
 node tools/run-bot.mjs 730 4 careful hard  # days, runs, style, difficulty
@@ -53,6 +53,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Modifiers.js` | Combines quirks, upgrades, background, command style and crew traits into one set of bonuses |
 | `src/engine/Loan.js`, `Career.js` | Loan maths and the end-of-career score |
 | `src/engine/Fleet.js` | Fleet ships run by hired captains: buying, crew transfers, standing orders, the daily run, selling, save/load |
+| `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
 | `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
 | `src/engine/*` | Ship, crew, company, contract board, RNG, new-game factory |
 | `src/data/rules.js` | **All balance numbers**: difficulties, contract types, upgrades, quirk/trait/perk effects |
@@ -66,6 +67,14 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v2.4.0: captains who call home
+- **Radio calls.** Fleet captains radio in decisions they won't make alone. There are 14 calls: distress calls, pirate tolls, sealed cargo, salvage finds, crew disputes, injured hands, clients who want a better price, raises and rival job offers. The calendar waits for your answer.
+- **Temperaments.** Each captain is *by the book*, an *opportunist* or *principled*, set by their traits and background, and recommends the option that fits.
+- **Trust.** Backing your captain builds trust; overruling costs it, and more if it goes wrong. Trusted captains (70+) get +3% odds on every job; a captain at 15 or less resigns at the next port. Each captain's record shows time in command, jobs, calls backed and overruled, and the moments they remember.
+- **Consequences that come back.** Four follow-up calls arrive weeks later: customs traces the sealed cargo, the reported broker's friends sabotage the ship, the rescued miners come looking for you, and pirates you paid come back for more.
+- **Captain decides:** a standing order that lets the captain answer for you. It never stops the calendar and builds trust slowly.
+- Fleet ships only; campaign balance is unchanged (the bot's Normal and Hard payoff rates are identical to v2.3). 7 new tests (92 in all).
 
 ### v2.3.0: the fleet
 - **Run more than one ship.** At a yard, choose *Add to fleet* on a used ship or a finished build: you keep flying your own ship and the new one joins your fleet. The operator licence allows four ships in all.

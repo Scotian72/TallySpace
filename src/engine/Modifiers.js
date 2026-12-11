@@ -2,7 +2,10 @@
 // quirks, installed modules, the founder's background and command style, and
 // the traits of fit crew aboard. See data/rules.js for the key list.
 import { MODULES, QUIRK_EFFECTS, ARCHETYPE_PERKS, COMMAND_STYLES, TRAIT_EFFECTS } from '../data/rules.js';
-import { COMPONENTS } from '../data/shipyard.js';
+import { COMPONENTS, FLEET_RULES } from '../data/shipyard.js';
+
+const TRUSTED_CAPTAIN = { success: 3 };
+const trustedCaptain = (session) => session.isFleetView && (session.ship.captain?.captainRecord?.trust ?? 0) >= FLEET_RULES.trustedAt;
 
 // A ship's design components (built ships only; starter hulls use quirks).
 function componentRows(ship) {
@@ -33,6 +36,7 @@ export function computeShipModifiers(session) {
     mergeEffects(mods, ARCHETYPE_PERKS[session.setupChoices?.captainArchetypeId]?.effects);
     mergeEffects(mods, COMMAND_STYLES[session.setupChoices?.commandStyle]?.effects);
   }
+  if (trustedCaptain(session)) mergeEffects(mods, TRUSTED_CAPTAIN);
   session.activeCrew().forEach((c) => {
     c.traits.forEach((t) => {
       mergeEffects(mods, TRAIT_EFFECTS[t]?.ship);
@@ -59,6 +63,7 @@ export function describeModifierSources(session) {
   if (perk) rows.push({ source: 'Founder background', effects: perk.effects, summary: perk.summary });
   const style = session.isFleetView ? null : COMMAND_STYLES[session.setupChoices?.commandStyle];
   if (style) rows.push({ source: `Command style: ${session.setupChoices.commandStyle}`, effects: style.effects, summary: style.summary });
+  if (trustedCaptain(session)) rows.push({ source: `Trusted captain: ${ship.captain.name}`, effects: TRUSTED_CAPTAIN, summary: '+3% job odds' });
   session.activeCrew().forEach((c) => c.traits.forEach((t) => {
     const fx = TRAIT_EFFECTS[t];
     if (fx?.ship) rows.push({ source: `${c.name}: ${t}`, effects: fx.ship });

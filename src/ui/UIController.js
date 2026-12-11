@@ -10,7 +10,8 @@ import { avatar, icon, sectorMap, shipSchematic, shipProfile, shipLook, typeBadg
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES } from '../data/shipyard.js';
 import { DEFAULT_DESIGN, designStats, designOptions, averageCondition, tradeInValue } from '../engine/ShipBuilder.js';
 import { MAX_LEVEL, XP_PER_LEVEL } from '../engine/CrewMember.js';
-import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS } from '../engine/Fleet.js';
+import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES } from '../engine/Fleet.js';
+import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js';
 import { FLEET_RULES } from '../data/shipyard.js';
 
 export function esc(value) {
@@ -717,12 +718,15 @@ export default class UIController {
         <label>Repair below${select('repairBelow', REPAIR_THRESHOLDS.map((n) => [n, `${n}%`]), orders.repairBelow)}</label>
         <label>Crew${select('staffing', Object.entries(STAFFING).map(([k, p]) => [k, p.label]), orders.staffing)}</label>
         <label>Fly to${select('sendTo', destinations, orders.sendTo ?? '')}</label>
+        <label>Radio calls${select('calls', Object.entries(CALL_POLICIES).map(([k, p]) => [k, p.label]), orders.calls ?? 'ask')}</label>
       </div>
       <div class="controls">
         <button type="button" class="btn-secondary" data-action="fleet-hold" data-arg="${esc(e.id)}|${orders.hold ? 'false' : 'true'}" ${s.isOver ? 'disabled' : ''}>${orders.hold ? 'Back to work' : 'Hold position'}</button>
         <button type="button" class="btn-ghost btn-ghost--danger" data-action="fleet-sell" data-arg="${esc(e.id)}" ${sale.blocker ? `disabled title="${esc(sale.blocker)}"` : ''}>Sell (${money(sale.value)})</button>
       </div>
       ${sale.blocker && docked ? `<p class="subtext">${esc(sale.blocker)}</p>` : ''}
+
+      ${this.captainHtml(s, e)}
 
       <h3>Crew</h3>
       ${crewRows ? `<ul class="fleet-crew-list">${crewRows}</ul>` : '<p class="subtext">Nobody aboard.</p>'}
@@ -734,6 +738,23 @@ export default class UIController {
       <h3>Reports</h3>
       <ul class="fleet-reports">${e.reports.slice(0, 6).map((r) => `<li>${esc(r)}</li>`).join('') || '<li class="subtext">Nothing yet.</li>'}</ul>
     </li>`;
+  }
+
+  captainHtml(s, e) {
+    const c = e.ship.captain;
+    if (!c) return '';
+    const rec = c.captainRecord;
+    const temper = TEMPERAMENTS[temperamentOf(c)];
+    const trust = Math.round(rec?.trust ?? FLEET_RULES.trustStart);
+    const trustColor = trust >= FLEET_RULES.trustedAt ? 'var(--good)' : trust > FLEET_RULES.resignAt + 10 ? 'var(--accent)' : 'var(--bad)';
+    return `<h3>Captain ${esc(c.name)}</h3>
+      <div class="captain-record">
+        <p class="subtext"><strong>${esc(temper.label)}.</strong> ${esc(temper.blurb)}</p>
+        <div class="trust-row"><span>Trust in you</span>${bar(trust, { color: trustColor })}<b>${trust}</b></div>
+        <p class="subtext">${esc(trustLabel(trust))}${trust >= FLEET_RULES.trustedAt ? ': +3% job odds on this ship' : ''}${c.resigning ? ' · <strong class="bad">resigning at the next port</strong>' : ''}</p>
+        ${rec ? `<p class="subtext">In command since day ${rec.since} · ${rec.jobs} job(s) delivered · ${rec.calls} radio call(s): ${rec.backed} backed, ${rec.overruled} overruled${rec.delegated ? `, ${rec.delegated} left to them` : ''}</p>` : ''}
+        ${rec?.memories?.length ? `<ul class="fleet-reports">${rec.memories.slice(0, 4).map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
+      </div>`;
   }
 
   // ------------------------------------------------------------ finances
@@ -855,6 +876,7 @@ export default class UIController {
     else if (s.status === 'won') html = this.victoryModal(s);
     else if (s.pendingEvent) html = this.eventModal(s);
     else if (s.lastEventResult) html = this.resultModal(s.lastEventResult);
+    else if (s.pendingFleetCall) html = this.fleetCallModal(s);
     else if (s.pendingReport) html = this.reportModal(s.pendingReport);
     root.hidden = !html;
     // Compare with what we last rendered (not root.innerHTML, which the
@@ -879,6 +901,28 @@ export default class UIController {
       <h2 id="modal-title">${esc(e.title)}</h2>
       <p class="modal-text">${esc(e.text)}</p>
       <div class="event-options">${options}</div>
+    </div>`;
+  }
+
+  fleetCallModal(s) {
+    const c = s.pendingFleetCall;
+    const entry = s.getFleetShip(c.entryId);
+    const captain = entry?.crew.find((m) => m.name === c.captain);
+    const temper = TEMPERAMENTS[c.temperament];
+    const rec = captain?.captainRecord;
+    const options = c.options.map((o, i) => `<button type="button" class="event-option${o.recommended ? ' event-option--rec' : ''}" data-action="fleet-call-choice" data-arg="${i}" ${o.disabledReason ? 'disabled' : ''}>
+      <span class="event-option__label">${esc(o.label)}${o.recommended ? ` <span class="chip chip--rec">${esc(c.captain.split(' ')[0])}'s call</span>` : ''}</span>
+      ${o.hint && !(o.check && /check$/i.test(o.hint)) ? `<span class="event-option__hint">${esc(o.hint)}</span>` : ''}
+      ${o.check ? `<span class="event-option__check">${icon('dice')} ${esc(titleCase(o.check.skill))} check · ${esc(o.check.who)}${o.check.owner ? ' (you)' : ''} · <b class="${chanceClass(o.check.chance)}">${o.check.chance}%</b></span>` : ''}
+      ${o.disabledReason ? `<span class="event-option__why">${esc(o.disabledReason)}</span>` : ''}
+    </button>`).join('');
+    return `<div class="modal modal--radio" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-kicker">${icon('radio')} Radio · Day ${c.day} · ${esc(c.ship)} ${esc(c.where)}</div>
+      <h2 id="modal-title">${esc(c.title)}</h2>
+      <div class="radio-from">${captain ? avatar(captain, 40) : ''}<div><strong>Captain ${esc(c.captain)}</strong><span class="subtext">${esc(temper?.label ?? '')}${rec ? ` · ${esc(trustLabel(rec.trust))} (trust ${Math.round(rec.trust)})` : ''}</span></div></div>
+      <p class="modal-text">${esc(c.text)}</p>
+      <div class="event-options">${options}</div>
+      <p class="subtext">Backing your captain's call builds trust. Overruling costs some, and more if it goes wrong. A trusted captain (${FLEET_RULES.trustedAt}+) runs the ship better; one who stops trusting you (${FLEET_RULES.resignAt} or less) quits.</p>
     </div>`;
   }
 

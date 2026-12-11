@@ -89,7 +89,7 @@ and scores lower.
 | 36 | Balance | Reputation hits 100 in every long career, so tiers stop meaning anything. | **Fixed (v2.2)** — gains are halved from reputation 60 and quartered from 80, and reputation above 50 fades by 1 every 10 days. Test R1. |
 | 37 | Balance | Escort dominates contract choice (46% of jobs in 4-year runs); **Survey is almost never taken (1 job in 815)**. | **Fixed (v2.2)** — Survey pays ×1.2 with ×1.4 XP; Escort pay is ×1.18. In 2-year careful runs the job mix is Escort 37%, Freight 19%, Survey 13%, Emergency 13%, Passenger 12%, Salvage 6% (was Escort 46%, Survey under 1%). |
 
-## P2 — Medium (63 found, 49 fixed, 1 partly, 13 open)
+## P2 — Medium (63 found, 49 fixed, 5 partly, 9 open)
 
 | # | Area | Finding | Status |
 |---|---|---|---|
@@ -140,13 +140,13 @@ and scores lower.
 | 82 | Contracts | Required crew minimum ignores the ship's max crew. | **Fixed (v2.2)** — the crew requirement is capped at the ship's berths, both in the check and on the card. Test F2. |
 | 83 | Events | "Operate aboard" (medical emergency) is an engineering check: there's no medical skill. | **Fixed (v2.2)** — a fit Frontier Medic aboard adds +15 to "Operate aboard"; the hint says so. |
 | 84 | Events | Only 18 events; in a two-year career the same ones repeat often. | **Open** — content |
-| 85 | Events | No event chains or consequences that come back later (the miners you rescued, the dealer you crossed). | **Open** — good fit for multi-book style continuity |
+| 85 | Events | No event chains or consequences that come back later (the miners you rescued, the dealer you crossed). | **Partly (v2.4)** — fleet radio calls have follow-ups weeks later (sealed cargo traced by customs, a broker's friends, rescued miners, pirates who come back). The flagship's own events are still one-off. |
 | 86 | Events | Docked events can fire on the day you planned to launch, with no way to defer. | **Open** — by design (the calendar waits), but noted |
 | 87 | Crew | `resolve` is worked out once when hired and never changes, even as loyalty moves. | **Fixed (v2.2)** — resolve is recomputed daily from loyalty and discipline. |
-| 88 | Crew | No pay negotiation or raises asked for; wages only move on level-ups. | **Open** |
-| 89 | Crew | Crew have no memory of events (who you sided with in a dispute). | **Open** — relationship ledger idea |
+| 88 | Crew | No pay negotiation or raises asked for; wages only move on level-ups. | **Partly (v2.4)** — fleet captains ask for raises (and get poached by rivals). Your own crew still only get raises on level-ups. |
+| 89 | Crew | Crew have no memory of events (who you sided with in a dispute). | **Partly (v2.4)** — fleet captains keep a record of how you treated their calls, and trust moves with it. Your own crew still forget. |
 | 90 | Crew | Captain archetype stats like negotiation, tactical, salvage and discipline are set but never used. | **Open** |
-| 91 | Crew | `tactical` and `resolve` base attributes on crew archetypes are unused. | **Open** |
+| 91 | Crew | `tactical` and `resolve` base attributes on crew archetypes are unused. | **Partly (v2.4)** — `tactical` is used for fleet ships' fight checks in radio calls; `resolve` already shapes morale loss. Still unused elsewhere. |
 | 92 | Crew | Companions get a random species regardless of name or story. | **Open** |
 | 93 | Ship | Ship value never depreciates with age or jumps. | **Fixed (v2.2)** — book value falls 4% a year from purchase (floor 50%), with jumps (floor 75%) and with average condition. Used for trade-ins and net worth. |
 | 94 | Ship | Arrival incident risk uses the captain's command but not the navigator. | **Fixed (v2.2)** — arrival incident risk uses both the captain's command and the best navigator, and the mode the ship launched in. |
@@ -157,7 +157,7 @@ and scores lower.
 | 99 | UI | No "are you sure" when advancing 10 days with a loan payment you can't cover. | **Fixed (v2.2)** — Advance 10 asks first when a loan payment you can't cover falls in the next 10 days. |
 | 100 | Saves | No checksum: a hand-edited save that passes validation loads with any numbers. | **Open** — fine for a single-player game; validation blocks the dangerous cases |
 
-## P3 — Low (60 found, 11 fixed, 1 partly, 48 open)
+## P3 — Low (60 found, 11 fixed, 2 partly, 47 open)
 
 | # | Area | Finding | Status |
 |---|---|---|---|
@@ -189,7 +189,7 @@ and scores lower.
 | 126 | UI | Long system names wrap awkwardly on the smallest phones. | **Open** |
 | 127 | Content | Contract descriptions use a small flavour list per type. | **Open** |
 | 128 | Content | Station descriptions don't change as your reputation grows. | **Open** |
-| 129 | Content | No named rival company or recurring characters. | **Open** — strong candidate for continuity across careers |
+| 129 | Content | No named rival company or recurring characters. | **Partly (v2.4)** — fleet captains now have temperaments, a record and a relationship with you. No named rival company yet. |
 | 130 | Content | Crew backstories are one line and never develop. | **Open** |
 | 131 | Content | No crew milestones (first level-up, 100th jump) in the log. | **Open** |
 | 132 | Content | No ending variations beyond win/repossessed/bankrupt. | **Open** |
@@ -230,9 +230,9 @@ and scores lower.
 |---|---|---|---|---|
 | P0 | 15 | 15 | 0 | 0 |
 | P1 | 22 | 20 | 2 | 0 |
-| P2 | 63 | 49 | 1 | 13 |
-| P3 | 60 | 11 | 1 | 48 |
-| **All** | **160** | **95** | **4** | **61** |
+| P2 | 63 | 49 | 5 | 9 |
+| P3 | 60 | 11 | 2 | 47 |
+| **All** | **160** | **95** | **9** | **56** |
 
 Every P0 is fixed. Of the P1s, reputation saturation and the contract-type mix were fixed in v2.2 together with a
 bot balance pass; free-play money is partly answered by the Shipyard (bigger ships are a real cost) and fully only
@@ -240,7 +240,7 @@ by a fleet.
 
 ## Suggested next pass
 
-1. **Fleet stories (#85, #129):** fleet captains who radio in decisions and build a history with you.
-2. **Event chains and recurring characters (#85, #89).** These give a career the kind of continuity a series of books has.
+1. **Event chains for your own ship, and a named rival (#85, #129).** Fleet calls now have follow-ups; the flagship's events should too.
+2. **Recurring characters and crew memory (#89, #130).** These give a career the kind of continuity a series of books has.
 3. **Early-game swing (#74):** a few heavy-freighter starts are still repossessed before day 120.
 4. **Accessibility leftovers (#107, #108, #109).**

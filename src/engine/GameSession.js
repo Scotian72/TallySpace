@@ -15,6 +15,7 @@ import { computeCareer } from './Career.js';
 import { validateSave } from './SaveValidator.js';
 import * as Yard from './Shipyard.js';
 import * as Fleet from './Fleet.js';
+import { resolveFleetCall } from './FleetCalls.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
 import { systems, systemById, laneDays } from '../data/systems.js';
@@ -70,6 +71,8 @@ export default class GameSession {
     this.ledger = {};
     this.stats = emptyStats();
     this.pendingEvent = null;
+    this.pendingFleetCall = null;
+    this.fleetFollowUps = [];
     this.pendingReport = null;
     this.lastEventResult = null;
     this.eventHistory = [];
@@ -130,6 +133,8 @@ export default class GameSession {
       reputation: data.reputation,
       stats: { ...emptyStats(), ...deepCopy(data.stats ?? {}) },
       pendingEvent: deepCopy(data.pendingEvent ?? null),
+      pendingFleetCall: deepCopy(data.pendingFleetCall ?? null),
+      fleetFollowUps: deepCopy(data.fleetFollowUps ?? []),
       pendingReport: deepCopy(data.pendingReport ?? null),
       eventHistory: [...(data.eventHistory ?? [])],
       overdraftDays: data.overdraftDays ?? 0,
@@ -199,6 +204,8 @@ export default class GameSession {
       reputation: this.reputation,
       stats: deepCopy(this.stats),
       pendingEvent: deepCopy(this.pendingEvent),
+      pendingFleetCall: deepCopy(this.pendingFleetCall),
+      fleetFollowUps: deepCopy(this.fleetFollowUps),
       pendingReport: deepCopy(this.pendingReport),
       eventHistory: [...this.eventHistory],
       overdraftDays: this.overdraftDays,
@@ -405,6 +412,7 @@ export default class GameSession {
   guard() {
     if (this.isOver) return { ok: false, message: 'The company is closed. Start a new game.' };
     if (this.pendingEvent) return { ok: false, message: 'Something needs your decision first.' };
+    if (this.pendingFleetCall) return { ok: false, message: `The ${this.pendingFleetCall.ship} is waiting for your answer.` };
     return null;
   }
 
@@ -758,6 +766,13 @@ export default class GameSession {
     return result;
   }
 
+  chooseFleetCallOption(index) {
+    if (!this.pendingFleetCall) return { ok: false, message: 'No radio call waiting.' };
+    const result = resolveFleetCall(this, Number(index));
+    if (result.ok) this.lastMessage = result.message;
+    return result;
+  }
+
   dismissReport() { this.pendingReport = null; return { ok: true, message: '' }; }
 
   continueFreePlay() {
@@ -776,7 +791,7 @@ export default class GameSession {
     return this.day;
   }
 
-  canAdvance() { return !this.isOver && !this.pendingEvent && this.status !== 'won'; }
+  canAdvance() { return !this.isOver && !this.pendingEvent && !this.pendingFleetCall && this.status !== 'won'; }
 
   advanceDay() {
     if (!this.canAdvance()) return this.day;
@@ -1032,6 +1047,7 @@ export default class GameSession {
     this.status = 'lost';
     this.endReason = reason;
     this.pendingEvent = null;
+    this.pendingFleetCall = null;
     this.say(message, false);
   }
 
@@ -1070,7 +1086,7 @@ export default class GameSession {
   computeStatus() {
     const { ship } = this;
     if (this.status === 'lost') return 'CLOSED';
-    if (this.pendingEvent) return 'DECISION';
+    if (this.pendingEvent || this.pendingFleetCall) return 'DECISION';
     if (ship.travelPlan) return ship.activeContract ? 'ON CONTRACT' : 'TRAVELING';
     if (ship.integrity < 20) return 'GROUNDED';
     if (ship.integrity < 35) return 'DAMAGED';

@@ -56,6 +56,8 @@ export default class AutoplayBot {
       }
       if (s.pendingReport) s.dismissReport();
       if (s.pendingEvent) { this.resolveEvent(); continue; }
+      // Fleet radio calls: the bot backs its captain.
+      if (s.pendingFleetCall) { s.chooseFleetCallOption(s.pendingFleetCall.recommended); s.lastEventResult = null; continue; }
       this.takeActions();
       const prevDay = s.day;
       s.advanceDay();
