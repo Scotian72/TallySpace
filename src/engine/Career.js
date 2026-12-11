@@ -3,6 +3,8 @@ import { LOAN_TERM_WEEKS, reputationTier } from '../data/rules.js';
 import { shipBookValue, moduleResaleValue, tradeInValue } from './ShipBuilder.js';
 import { SHIPYARD_RULES } from '../data/shipyard.js';
 import { RIVAL } from '../data/reach.js';
+import { CHARACTER_BY_ID } from '../data/characters.js';
+import { rankOf } from './Officers.js';
 
 const DIFFICULTY_WEIGHT = { easy: 0.8, normal: 1, hard: 1.3 };
 const GRADES = [
@@ -39,6 +41,11 @@ export function computeCareer(s) {
     const label = { bought: `Bought out ${RIVAL.name}`, hired: `Hired ${RIVAL.owner} after ${RIVAL.name} closed`, folded: `Outlasted ${RIVAL.name}` }[rival.outcome] ?? `Outlasted ${RIVAL.name}`;
     lines.push({ label: `${label} (day ${rival.goneDay ?? '?'})`, value: rival.outcome === 'bought' ? 120 : 100 });
   }
+  // People: written stories seen through, and officers who made Veteran.
+  const finished = Object.entries(s.characters ?? {}).filter(([id, st]) => st.status === 'aboard' && st.stage >= (CHARACTER_BY_ID[id]?.beats.length ?? Infinity));
+  if (finished.length) lines.push({ label: `Stories seen through (${finished.map(([id]) => CHARACTER_BY_ID[id].name.split(' ')[0]).join(', ')})`, value: finished.length * 15 });
+  const veterans = [...s.company.crew, ...(s.fleet ?? []).flatMap((e) => e.crew)].filter((c) => c.post && rankOf(c).id === 'veteran');
+  if (veterans.length) lines.push({ label: `Veteran officers (${veterans.length})`, value: veterans.length * 10 });
   if (s.status === 'lost') lines.push({ label: 'Lost the company', value: -150 });
   const raw = lines.reduce((a, l) => a + l.value, 0);
   const weight = DIFFICULTY_WEIGHT[s.difficulty] ?? 1;

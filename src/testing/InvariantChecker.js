@@ -1,4 +1,6 @@
 import { systemById as SYSTEMS_BY_ID } from '../data/systems.js';
+import { POSTS } from '../data/officers.js';
+import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
 const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
@@ -48,9 +50,34 @@ export function runInvariantChecks(ctx) {
     if (new Set(names).size !== names.length) failures.push('Two crew members share a name');
     checkFleet(session, failures);
     checkReach(session, failures);
+    checkPeople(session, failures);
   }
   if (exportState) ['version', 'day', 'company', 'ships', 'crew', 'eventLog'].forEach((field) => { if (!(field in exportState)) failures.push(`Missing required export field: ${field}`); });
   return failures;
+}
+
+// Officer posts and written characters.
+function checkPeople(session, failures) {
+  const ships = [{ name: session.ship.name, crew: session.company.crew, captain: session.ship.captain }, ...(session.fleet ?? []).map((e) => ({ name: e.ship.name, crew: e.crew, captain: e.ship.captain }))];
+  const ids = [];
+  ships.forEach((sh) => {
+    const held = sh.crew.filter((c) => c.post).map((c) => c.post);
+    if (new Set(held).size !== held.length) failures.push(`${sh.name}: two officers hold one post`);
+    held.forEach((p) => { if (!POSTS[p]) failures.push(`${sh.name}: unknown post ${p}`); });
+    if (sh.captain?.post) failures.push(`${sh.name}: the captain holds an officer post`);
+    sh.crew.forEach((c) => {
+      if (!c.characterId) return;
+      ids.push(c.characterId);
+      const st = session.characters?.[c.characterId];
+      if (!st) failures.push(`${c.name} has no story state`);
+      else if (st.status !== 'aboard') failures.push(`${c.name} is aboard but their story says they left`);
+    });
+  });
+  (session.company.availableCrew ?? []).forEach((c) => { if (c.characterId) { ids.push(c.characterId); if (session.characters?.[c.characterId]) failures.push(`${c.name} is for hire but was already hired`); } });
+  if (new Set(ids).size !== ids.length) failures.push('A written character is in two places at once');
+  ids.forEach((id) => { if (!CHARACTER_BY_ID[id]) failures.push(`Unknown character ${id}`); });
+  Object.values(session.characters ?? {}).forEach((st) => { if (!Number.isInteger(st.stage) || st.stage < 0) failures.push('Story stage out of range'); });
+  (session.perks ?? []).forEach((p) => { if (!PERKS[p]) failures.push(`Unknown perk ${p}`); });
 }
 
 // The living Reach and Marrow Line.

@@ -9,6 +9,7 @@ import { designStats } from '../engine/ShipBuilder.js';
 const UPGRADE_CLASS = { light: 'concord', medium: 'mule', heavy: 'leviathan' };
 const FRAME_OF_TEMPLATE = { 'old-cutter': 'light', 'old-corvette': 'medium', 'old-freighter': 'heavy' };
 import { runInvariantChecks } from './InvariantChecker.js';
+import { POSTS, POST_IDS } from '../data/officers.js';
 import { createBotReport, finalizeBotReport } from './BotReport.js';
 
 // Module wish list, in the order a careful captain would buy them.
@@ -122,7 +123,7 @@ export default class AutoplayBot {
     }
     if (s.activeCrew().length < (ship.optimalCrew ?? ship.minCrew ?? 1) * (careful ? 0.7 : 0.5) && company.crew.length < ship.maxCrew
       && company.availableCrew.length && company.cash > 3000) {
-      const best = company.availableCrew.map((c, i) => ({ i, v: c.attributes.command + c.attributes.navigation + c.attributes.engineering - c.wage / 4 }))
+      const best = company.availableCrew.map((c, i) => ({ i, v: c.attributes.command + c.attributes.navigation + c.attributes.engineering - c.wage / 4 + (c.characterId ? 40 : 0) }))
         .sort((a, b) => b.v - a.v)[0];
       if (this.act('HIRE', s.hireCrew(best.i)).ok) this.report.hires += 1;
     }
@@ -130,6 +131,7 @@ export default class AutoplayBot {
     if (careful) this.manageShipyard();
     if (careful) this.manageFleet();
     if (careful) this.manageGate();
+    if (careful) this.manageOfficers();
 
     // A finished ship waiting at a yard: fly back for it before taking more work.
     const order = s.shipOrder;
@@ -161,6 +163,20 @@ export default class AutoplayBot {
     }
     this.idleDays = (this.idleDays ?? 0) + 1;
     this.lastAction = 'WAIT';
+  }
+
+  // Fill empty officer posts with the best-suited hand, on every ship.
+  manageOfficers() {
+    const s = this.session;
+    const fill = (crew, ship, set) => POST_IDS.forEach((postId) => {
+      if (crew.some((c) => c.post === postId)) return;
+      const skill = POSTS[postId].skill;
+      const best = crew.map((c, i) => ({ c, i })).filter(({ c }) => !c.post && c !== ship.captain && c.isFit && (c.attributes[skill] ?? 0) >= 50)
+        .sort((a, b) => b.c.attributes[skill] - a.c.attributes[skill])[0];
+      if (best) set(best.i, postId);
+    });
+    fill(s.company.crew, s.ship, (i, p) => this.act('SET_POST', s.setPost(i, p)));
+    (s.fleet ?? []).forEach((e) => fill(e.crew, e.ship, (i, p) => this.act('FLEET_POST', s.setFleetPost(e.id, i, p))));
   }
 
   // In free play with money in the bank, a careful captain licenses the gate

@@ -133,6 +133,8 @@ const handlers = {
   },
   hire: (i) => commit(session.hireCrew(Number(i))),
   captain: (i) => commit(session.assignCaptain(Number(i))),
+  'set-post': (arg) => { const [i, post] = String(arg).split('|'); commit(session.setPost(Number(i), post || null)); },
+  'fleet-post': (arg) => { const [id, i, post] = String(arg).split('|'); commit(session.setFleetPost(id, i, post || null)); },
   dismiss: (i) => {
     const c = session.company.crew[Number(i)];
     if (c && window.confirm(`Let ${c.name} go? Severance is $${(c.wage * 3).toLocaleString()} and the crew won't like it.`)) commit(session.dismissCrew(Number(i)));

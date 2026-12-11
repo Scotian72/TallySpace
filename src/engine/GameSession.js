@@ -18,6 +18,8 @@ import * as Fleet from './Fleet.js';
 import { resolveFleetCall } from './FleetCalls.js';
 import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
+import * as Officers from './Officers.js';
+import * as Characters from './Characters.js';
 import { REACH_RULES } from '../data/reach.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
@@ -79,6 +81,8 @@ export default class GameSession {
     this.reach = null;
     this.reachRng = null;
     this.gateLicence = null;
+    this.characters = {};
+    this.perks = [];
     this.pendingReport = null;
     this.lastEventResult = null;
     this.eventHistory = [];
@@ -147,6 +151,8 @@ export default class GameSession {
       overdraftDays: data.overdraftDays ?? 0,
       portHoldUntil: data.portHoldUntil ?? 0,
       gateLicence: data.gateLicence ?? null,
+      characters: deepCopy(data.characters ?? {}),
+      perks: [...(data.perks ?? [])],
       lastRestDay: data.lastRestDay ?? 0,
       recruitSystem: data.recruitSystem ?? null,
       lastEventResult: deepCopy(data.lastEventResult ?? null),
@@ -220,6 +226,8 @@ export default class GameSession {
       overdraftDays: this.overdraftDays,
       portHoldUntil: this.portHoldUntil,
       gateLicence: this.gateLicence,
+      characters: deepCopy(this.characters),
+      perks: [...this.perks],
       lastRestDay: this.lastRestDay,
       recruitSystem: this.recruitSystem,
       lastEventResult: deepCopy(this.lastEventResult),
@@ -428,9 +436,36 @@ export default class GameSession {
     return this.reputation - before;
   }
 
-  grantXp(crewMember, amount) {
+  // Officers grow in their post's skill; `focus` overrides (mentoring).
+  grantXp(crewMember, amount, focus = null) {
     const mult = this.mod('xpMult') * modValue(personalEffects(crewMember), 'xpMult');
-    crewMember.gainExperience(amount * mult, this.rng).forEach((e) => this.log(`${crewMember.name} reached level ${e.level}; ${e.stat} +${e.gain}.`));
+    const skill = focus ?? Officers.postOf(crewMember)?.skill ?? null;
+    crewMember.gainExperience(amount * mult, this.rng, skill).forEach((e) => {
+      this.log(`${crewMember.name} reached level ${e.level}; ${e.stat} +${e.gain}.`);
+      if (e.level === 5 || e.level === 10) Officers.noteMilestone(this, crewMember, `reached level ${e.level}.`, false);
+    });
+  }
+
+  // Takes someone off your ship for good: the captain's chair and their post
+  // are handed back, and a written character's story ends.
+  removeCrewMember(c) {
+    const i = this.company.crew.indexOf(c);
+    if (i < 0) return;
+    this.company.crew.splice(i, 1);
+    c.post = null;
+    if (this.ship.captain === c) {
+      this.ship.assignCaptain(this.founder);
+      this.founder?.setCaptainStatus(true);
+    }
+    this.ship.crewCount = this.company.crew.length;
+  }
+
+  // Officer posts on your own ship.
+  setPost(index, postId) {
+    const g = this.guard(); if (g) return g;
+    const c = this.company.crew[index];
+    const r = Officers.assignPost(this, this.company.crew, c, postId || null, this.ship);
+    return this.say(r.message, r.ok);
   }
 
   injureCrew(crewMember, days) {
@@ -438,6 +473,7 @@ export default class GameSession {
     const durability = 1 - (crewMember.speciesModifiers?.durability ?? 0) * 0.5;
     const scaled = Math.max(1, Math.round(days * Math.min(1.5, personal) * durability));
     crewMember.injuredDays = Math.max(crewMember.injuredDays, scaled);
+    crewMember.offDutyReason = null;
     this.stats.injuries += 1;
     this.log(`${crewMember.name} injured — off duty for ${scaled} day(s).`);
     return scaled;
@@ -460,6 +496,7 @@ export default class GameSession {
     if (this.company.crew.length >= this.ship.maxCrew) return this.say('Cannot hire: every bunk is taken.', false);
     if (this.company.cash < candidate.wage) return this.say(`Cannot hire ${candidate.name}: insufficient cash.`, false);
     const hired = this.company.hireCandidate(index);
+    Characters.onHired(this, hired);
     this.ship.crewCount = this.company.crew.length;
     this.trackFinance({ otherExpense: hired.wage });
     this.stats.hires += 1;
@@ -479,6 +516,7 @@ export default class GameSession {
     this.company.cash -= severance;
     this.trackFinance({ otherExpense: severance });
     this.company.crew.splice(index, 1);
+    c.post = null;
     if (this.ship.captain === c) this.ship.assignCaptain(this.founder);
     if (this.founder && this.ship.captain === this.founder) this.founder.setCaptainStatus(true);
     this.company.crew.forEach((m) => { m.morale = clamp(m.morale - 2); });
@@ -495,7 +533,9 @@ export default class GameSession {
     this.company.crew.forEach((m) => m.setCaptainStatus(false));
     c.setCaptainStatus(true);
     this.ship.assignCaptain(c);
-    return this.say(`${c.name} now has the captain's chair.`);
+    const was = Officers.postOf(c);
+    c.post = null;
+    return this.say(`${c.name} now has the captain's chair.${was ? ` The ${was.name}'s post is open.` : ''}`);
   }
 
   restCrew() {
@@ -644,6 +684,7 @@ export default class GameSession {
   transferToFlagship(id, index) { return Fleet.transferToFlagship(this, id, Number(index)); }
   appointFleetCaptain(id, index) { return Fleet.appointFleetCaptain(this, id, Number(index)); }
   hireToFleet(id, index) { return Fleet.hireToFleet(this, id, Number(index)); }
+  setFleetPost(id, index, postId) { return Fleet.setFleetPost(this, id, Number(index), postId); }
   setFleetOrder(id, field, value) { return Fleet.setFleetOrder(this, id, field, value); }
   renameFleetShip(id, name) { return Fleet.renameFleetShip(this, id, name); }
   getFleetSaleQuote(entry) { return Fleet.getFleetSaleQuote(this, entry); }
@@ -848,9 +889,10 @@ export default class GameSession {
   // Recruits belong to a station: a fresh batch every 5 days while docked,
   // and a new one whenever you dock somewhere else.
   generateRecruitmentPool() {
-    const existing = new Set([...this.company.crew, ...this.fleet.flatMap((e) => e.crew)].map((c) => c.name));
+    const existing = new Set([...[...this.company.crew, ...this.fleet.flatMap((e) => e.crew)].map((c) => c.name), ...Characters.characterNames()]);
     this.company.availableCrew = this.crewGenerator.generateUniqueBatch(5, existing).slice(0, 5);
     this.recruitSystem = this.ship.location;
+    Characters.addToPool(this);
   }
 
   getCrewEfficiency() {
@@ -915,11 +957,12 @@ export default class GameSession {
         fatigueMoraleMult: modValue(personal, 'fatigueMoraleMult')
       });
       if (c.injuredDays > 0) {
-        c.injuredDays = Math.max(0, c.injuredDays - healPerDay);
-        if (c.injuredDays === 0) this.log(`${c.name} is back on duty.`);
+        c.injuredDays = Math.max(0, c.injuredDays - (c.offDutyReason ? 1 : healPerDay));
+        if (c.injuredDays === 0) { this.log(`${c.name} is back on duty.`); c.offDutyReason = null; }
       }
       if (c.shouldQuit(rng, modValue(personal, 'quitMult'))) {
         if (ship.captain === c) ship.assignCaptain(null);
+        c.post = null;
         this.stats.crewQuit += 1;
         this.log(`${c.name} quit. Low morale and too little pay.`);
         return false;
@@ -949,10 +992,13 @@ export default class GameSession {
       this.wearLog = {};
     }
     this.processSpeciesFriction();
+    Officers.officerDay(this, company.crew, ship, (c, xp, focus) => this.grantXp(c, xp, focus));
     Fleet.runFleetDay(this);
+    this.reconcileCharacters();
 
     if (!docked) this.processTravelDay(mods);
     else if (Reach.rivalOfferDue(this)) startEvent(this, 'rival-folding');
+    else if (!this.pendingEvent && !this.pendingFleetCall && this.storyBeat('docked')) { /* a character's story moved on */ }
     else maybeTriggerEvent(this, 'docked');
 
     this.processLoan();
@@ -960,6 +1006,28 @@ export default class GameSession {
     this.stats.peakCash = Math.max(this.stats.peakCash, company.cash);
     if (company.cash < 0) this.stats.daysInDebt += 1;
     if (day % QUARTER_DAYS === 0 && !this.isOver) this.closeQuarter();
+  }
+
+  // Starts the next story beat for a character aboard, if one is due.
+  storyBeat(context) {
+    if (this.pendingEvent || this.pendingFleetCall || this.isOver) return false;
+    const id = Characters.dueBeat(this, context);
+    if (!id) return false;
+    startEvent(this, id);
+    return true;
+  }
+
+  // A character who is no longer on any company ship (quit, let go, laid off
+  // with a fleet ship) has left: their story ends.
+  reconcileCharacters() {
+    const aboard = new Set([...this.company.crew, ...this.fleet.flatMap((e) => e.crew)].map((c) => c.characterId).filter(Boolean));
+    Object.entries(this.characters ?? {}).forEach(([id, st]) => {
+      if (st.status === 'aboard' && !aboard.has(id)) {
+        st.status = 'left';
+        st.leftDay = this.day;
+        Characters.storyNote(this, id, 'Left the company.');
+      }
+    });
   }
 
   processSpeciesFriction() {
@@ -995,7 +1063,7 @@ export default class GameSession {
 
     // Events happen between stations, never on the arrival day: their delays
     // and bonuses need a voyage left to act on.
-    if (plan.daysRemaining > 1) maybeTriggerEvent(this, 'transit');
+    if (plan.daysRemaining > 1 && !this.pendingEvent && !this.pendingFleetCall && !this.storyBeat('transit')) maybeTriggerEvent(this, 'transit');
     plan.daysRemaining -= 1;
     if (plan.daysRemaining > 0) return;
 
@@ -1026,6 +1094,9 @@ export default class GameSession {
     Reach.rivalWorksBoard(this, REACH_RULES.arrivalSnipe);
     if (this.recruitSystem !== ship.location) this.generateRecruitmentPool();
     Yard.refreshShipMarket(this);
+    // A busy ship rarely spends a whole day in port: in-port story beats can
+    // also start the moment you tie up.
+    this.storyBeat('docked');
   }
 
   // Weekly loan payment. Three missed payments (four on Easy) and the bank

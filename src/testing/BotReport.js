@@ -38,6 +38,8 @@ export function finalizeBotReport(report, session) {
   report.rivalSnipes = session.stats.rivalSnipes ?? 0;
   report.gateJumps = session.stats.gateJumps ?? 0;
   report.licensed = Boolean(session.gateLicence);
+  report.characters = Object.entries(session.characters ?? {}).map(([id, st]) => `${id}:${st.stage}${st.status === 'left' ? 'x' : ''}`).join(',');
+  report.officers = [...session.company.crew, ...(session.fleet ?? []).flatMap((e) => e.crew)].filter((c) => c.post).map((c) => `${c.post[0]}${Math.min(999, c.postDays?.[c.post] ?? 0)}`).join(',');
   report.reputation = session.reputation;
   const career = session.getCareer();
   report.score = career.score;

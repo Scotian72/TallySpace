@@ -3,6 +3,8 @@
 // (an out-of-range morale, a missing founder flag) are repaired and listed.
 import { systemById } from '../data/systems.js';
 import { DIFFICULTIES } from '../data/rules.js';
+import { POSTS } from '../data/officers.js';
+import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
 import { CONDITIONS } from '../data/reach.js';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -98,7 +100,72 @@ export function validateSave(input) {
     data.gateLicence = null;
     repairs.push('damaged gate licence removed');
   }
+  validatePeople(data, repairs);
   return { data, repairs };
+}
+
+// Officer posts, written characters and company perks (v2.7). Saves from
+// before v2.7 have none of these and load with empty ones.
+function cleanPerson(c) {
+  // Before v2.7 the founder, companions and deckhands had no tactical skill.
+  const a = c.attributes;
+  a.tactical = isNum(a.tactical) ? clamp(Math.round(a.tactical), 1, 100) : clamp(Math.round(((a.command ?? 50) + (a.navigation ?? 50)) / 2) - 5, 1, 100);
+  if (c.post != null && !POSTS[c.post]) c.post = null;
+  if (c.postDays != null) {
+    if (typeof c.postDays !== 'object' || Array.isArray(c.postDays)) c.postDays = {};
+    Object.keys(c.postDays).forEach((k) => {
+      if (!POSTS[k] || !isNum(c.postDays[k]) || c.postDays[k] < 0) delete c.postDays[k];
+      else c.postDays[k] = Math.round(c.postDays[k]);
+    });
+  }
+  if (c.milestones != null) c.milestones = Array.isArray(c.milestones) ? c.milestones.filter((m) => typeof m === 'string').slice(0, 8) : [];
+  if (c.joinedDay != null && !Number.isInteger(c.joinedDay)) delete c.joinedDay;
+  if (c.characterId != null && !CHARACTER_BY_ID[c.characterId]) delete c.characterId;
+  if (c.offDutyReason != null && typeof c.offDutyReason !== 'string') c.offDutyReason = null;
+}
+
+function validatePeople(data, repairs) {
+  const ships = [{ crew: data.company.crew, captainIndex: data.ships[0].captainIndex }, ...(data.fleet ?? []).map((e) => ({ crew: e.crew, captainIndex: e.ship.captainIndex }))];
+  const seen = new Set();
+  ships.forEach(({ crew, captainIndex }) => {
+    const held = new Set();
+    crew.forEach((c, i) => {
+      cleanPerson(c);
+      if (c.post && (i === captainIndex || held.has(c.post))) { c.post = null; repairs.push(`${c.name}: post cleared`); }
+      if (c.post) held.add(c.post);
+      if (c.characterId) {
+        if (seen.has(c.characterId)) { delete c.characterId; repairs.push(`${c.name}: duplicate character removed`); }
+        else seen.add(c.characterId);
+      }
+    });
+  });
+  data.company.availableCrew = data.company.availableCrew.filter((c) => c && typeof c.name === 'string' && c.attributes && (!c.characterId || (CHARACTER_BY_ID[c.characterId] && !seen.has(c.characterId))));
+  data.company.availableCrew.forEach((c) => { if (c.post) c.post = null; if (c.characterId) seen.add(c.characterId); });
+
+  const raw = data.characters;
+  const chars = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    Object.entries(raw).forEach(([id, st]) => {
+      const def = CHARACTER_BY_ID[id];
+      if (!def || !st || typeof st !== 'object') { repairs.push(`story state ${id} removed`); return; }
+      chars[id] = {
+        stage: Number.isInteger(st.stage) ? Math.max(0, Math.min(def.beats.length, st.stage)) : 0,
+        joinedDay: Number.isInteger(st.joinedDay) ? st.joinedDay : 1,
+        lastBeatDay: Number.isInteger(st.lastBeatDay) ? st.lastBeatDay : 1,
+        flags: st.flags && typeof st.flags === 'object' && !Array.isArray(st.flags) ? Object.fromEntries(Object.entries(st.flags).filter(([, v]) => v === true)) : {},
+        story: Array.isArray(st.story) ? st.story.filter((t) => typeof t === 'string').slice(0, 12) : [],
+        status: st.status === 'left' ? 'left' : 'aboard'
+      };
+      if (Number.isInteger(st.leftDay)) chars[id].leftDay = st.leftDay;
+    });
+  }
+  // A hired character always has a story; one listed as aboard must be.
+  const aboard = new Set(ships.flatMap((x) => x.crew).map((c) => c.characterId).filter(Boolean));
+  aboard.forEach((id) => { if (!chars[id]) { chars[id] = { stage: 0, joinedDay: 1, lastBeatDay: 1, flags: {}, story: [], status: 'aboard' }; repairs.push(`story state for ${id} rebuilt`); } });
+  Object.entries(chars).forEach(([id, st]) => { if (st.status === 'aboard' && !aboard.has(id)) st.status = 'left'; });
+  data.company.availableCrew = data.company.availableCrew.filter((c) => !c.characterId || !chars[c.characterId]);
+  data.characters = chars;
+  data.perks = Array.isArray(data.perks) ? [...new Set(data.perks.filter((p) => PERKS[p]))] : [];
 }
 
 // The living Reach. A save from before v2.5 has none and gets a fresh one on

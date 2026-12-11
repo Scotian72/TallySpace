@@ -4,9 +4,9 @@ Where the game stands after v2.1.0 (see [AUDIT.md](AUDIT.md) for the 87 open aud
 
 ---
 
-## 1. Where things stand (v2.6.0)
+## 1. Where things stand (v2.7.0)
 
-v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 added the Shipyard: used ships, ship design, trade-ins and financing. v2.3 added the fleet: up to three more ships run by hired captains under your standing orders. v2.4 gives those captains a voice: radio calls, temperaments, trust, and choices that come back weeks later. v2.5 makes the Reach a living place: drifting security, conditions on stations and lanes, standing at each station, and a rival company, Marrow Line. v2.6 opens a second region, the Ferrous Shoals, through the Kejik jump gate. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
+v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 added the Shipyard: used ships, ship design, trade-ins and financing. v2.3 added the fleet: up to three more ships run by hired captains under your standing orders. v2.4 gives those captains a voice: radio calls, temperaments, trust, and choices that come back weeks later. v2.5 makes the Reach a living place: drifting security, conditions on stations and lanes, standing at each station, and a rival company, Marrow Line. v2.6 opens a second region, the Ferrous Shoals, through the Kejik jump gate. v2.7 gives the crew somewhere to go: officer posts with ranks, mentoring and visible potential, and six written characters whose stories move on while they serve. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
 
 **Done**
 - Stakes: ship loan with weekly payments, win on payoff, lose to repossession or bankruptcy, three difficulties, career score.
@@ -38,12 +38,12 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 - ~~A second region through a jump gate~~ (done in v2.6).
 - **A third region** with its own rules (see gap 6), and Marrow Line following you through the gate if they grow strong enough.
 - **Take command:** swap which ship you fly when two are docked together.
-- **Officer slots** with real roles (navigator, chief engineer, quartermaster).
+- ~~Officer slots with real roles~~ (done in v2.7: Pilot, Chief Engineer, Security Chief). Next: a **quartermaster** (cargo and pay) and a **medic** post.
 - **Bigger money sinks:** hull refits that raise max condition, crew training, station property.
 
 ### Phase 4b: Story that builds over time
 This is where the multi-book approach fits: a captain and crew who carry forward.
-- **Authored crew arcs:** a companion's past catches up with them; the Corporate Defector's old firm sends a debt collector. Each arc is a chain of events with flags in the save.
+- ~~Authored crew arcs~~ (done in v2.7: six characters, 15 story beats, flags in the save). Next: arcs for the starting companions, and for the founder's background (the Corporate Defector's old firm sends a debt collector).
 - **Crew relationships:** pairs build trust or friction (the species friction system becomes per-person).
 - ~~Standing per station~~ (done in v2.5). Next: **factions** that own several stations, which unlock or close contracts and events.
 - **"Book 2" campaigns:** start a new career with one veteran from a finished one.

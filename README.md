@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version: **v2.6.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
+Current version: **v2.7.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
 
 ## Run it
 
@@ -23,7 +23,8 @@ Then open http://localhost:8080.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard.
 6. **Regions tab:** two regions of six stations, joined by the Kejik jump gate. Both change while you fly: security drifts, lanes close, fuel runs short, booms come and go. Each station has its own standing with you, and a rival company, Marrow Line, competes for the same work. A $30,000 transit licence opens the Ferrous Shoals, where work pays about 15% more.
 7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
-8. **Win** by paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
+8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*: six written characters with stories of their own.
+9. **Win** by paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -55,13 +56,15 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Loan.js`, `Career.js` | Loan maths and the end-of-career score |
 | `src/engine/Fleet.js` | Fleet ships run by hired captains: buying, crew transfers, standing orders, the daily run, selling, save/load |
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
+| `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
+| `src/engine/Characters.js`, `src/data/characters.js` | The six written characters: where they wait to be hired, their story beats and events, and what happens to them |
 | `src/engine/Regions.js`, `src/data/regions.js` | Regions and jump gates: region of each station, the transit licence, tolls |
 | `src/engine/Reach.js`, `src/data/reach.js` | The living Reach: drifting security, station and lane conditions, station standing, news, and Marrow Line, the rival company. Has its own random stream. |
 | `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
 | `src/engine/*` | Ship, crew, company, contract board, RNG, new-game factory |
 | `src/data/rules.js` | **All balance numbers**: difficulties, contract types, upgrades, quirk/trait/perk effects |
 | `src/data/shipyard.js` | Frames, components, named ship classes, used-ship quirks and yard rules |
-| `src/data/events.js` | The 28 choice events (text, options, checks, outcomes) |
+| `src/data/events.js` | The 28 choice events (text, options, checks, outcomes), plus the 15 character beats from `characters.js` |
 | `src/data/*` | Stations (with region and map positions), ships, species, archetypes, names |
 | `src/ui/art.js` | Procedural SVG: sector map, ship schematics and side profiles, crew portraits, icons |
 | `src/ui/*` | DOM rendering (`UIController`) and the new-game screen |
@@ -70,6 +73,19 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v2.7.0: officers, growth and people worth knowing
+- **Officer posts on every ship:** Pilot (navigation: speed, fuel, survey and emergency jobs), Chief Engineer (engineering: wear, repair cost, salvage) and Security Chief (tactical: incidents, hull damage, escorts). One officer per post; the captain holds none. The effect scales with the officer's skill (nothing below 46) and their rank.
+- **Rank from time in post:** Acting (half effect), Seasoned after 20 days (full), Veteran after 120 (+40%). Officers grow in their post's skill when they level.
+- **Mentoring:** a Seasoned or Veteran officer teaches the crew member weakest in their skill, a few XP a day, faster for people with more potential.
+- **Potential you can see:** after a month aboard, each crew member's potential shows (Steady, Promising, Gifted, Exceptional).
+- **Service records:** rank-ups, levels 5 and 10, potential, and long-service milestones on every crew card.
+- **Everyone has a tactical skill now** (TAC on the card). Old saves work one out from command and navigation.
+- **Six people worth knowing**, each waiting at one station until you hire them: Juno Okafor (a washed-out Patrol pilot, Kejik Gate), Teodor Brannock (a brilliant engineer who drinks, Arclight Yard), Mira Hale (who isn't really called Hale, Lantern Gate), Nadia Voss (an ex-Patrol security officer with a blacklist, Hollow Drift), Pip Sandoval (sixteen, no skills, enormous potential, Vesta Ring) and Old Hask (a rock-folk navigator, eighty-eight, Wren's Edge). Each has two or three story beats that come after enough days aboard, some only in the right place. Choices set flags that change later beats; people can change, leave for good, or give the company something lasting (Hask's charts).
+- Stories move on only while the character serves on your own ship; they pause on fleet ships.
+- **Career score:** +15 for each story seen through, +10 for each Veteran officer.
+- Fleet ships have posts too (set by radio from the Fleet tab). Careful bots fill posts automatically.
+- Balance: well-run posts are a real but modest boost. Careful bots paid off 18 of 18 Normal careers (16 of 18 in v2.6) and 16 of 18 Hard ones (the same as v2.6), with no rule failures. 11 new tests (121 in all), including every option of every character event, a save validator for posts and stories, and a 300-day bot career with characters aboard.
 
 ### v2.6.0: the Ferrous Shoals
 - **A second region** beyond Kejik Gate: Lantern Gate, Halvorsen Deep (a shipyard), Saltmarsh Colony, Copperhead Refinery, the Pale Reef and Wren's Edge, on eight lanes of their own. Twelve stations in all.

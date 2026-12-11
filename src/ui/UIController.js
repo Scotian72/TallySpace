@@ -16,6 +16,9 @@ import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIE
 import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js';
 import { REACH_RULES, RIVAL, CONDITIONS, standingLabel, relationLabel, rivalMood } from '../data/reach.js';
 import { FLEET_RULES } from '../data/shipyard.js';
+import { POSTS, POST_IDS, OFFICER_RULES, potentialLabel } from '../data/officers.js';
+import { postOf, rankOf, daysInPost, officerEffects, officersOf, potentialKnown } from '../engine/Officers.js';
+import { CHARACTER_BY_ID } from '../data/characters.js';
 
 export function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -205,6 +208,8 @@ export default class UIController {
       return;
     }
     if (action === 'fleet-order') { this.onAction('fleet-order', `${target.dataset.ship}|${target.dataset.field}|${arg}`); return; }
+    if (action === 'set-post') { this.onAction('set-post', `${target.dataset.index}|${arg}`); return; }
+    if (action === 'fleet-post') { this.onAction('fleet-post', `${target.dataset.ship}|${target.dataset.index}|${arg}`); return; }
     if (action === 'map-clear') { this.mapSelection = null; this.onAction('render'); return; }
     if (action === 'map-region') { this.mapRegion = arg; this.onAction('render'); return; }
     if (action === 'pay-custom') {
@@ -667,15 +672,17 @@ export default class UIController {
       const desc = fx ? Object.entries({ ...fx.ship, ...fx.captain, ...fx.self }).map(([k, v]) => formatEffect(k, v)).join(', ') + (fx.captain ? ' (as captain)' : '') : 'Flavor only';
       return `<span class="tag ${fx ? 'tag--trait' : ''}" title="${esc(desc)}">${esc(t)}</span>`;
     }).join('');
-    const status = c.injuredDays > 0 ? `<span class="tag tag--bad">${icon('injury')} Injured ${c.injuredDays}d</span>` : c.fatigue >= 80 ? '<span class="tag tag--warn">Exhausted</span>' : c.morale <= 20 && !c.isFounder ? '<span class="tag tag--bad">Might quit</span>' : '';
+    const status = c.injuredDays > 0 ? (c.offDutyReason ? `<span class="tag tag--warn">Off duty: ${esc(c.offDutyReason)} ${c.injuredDays}d</span>` : `<span class="tag tag--bad">${icon('injury')} Injured ${c.injuredDays}d</span>`) : c.fatigue >= 80 ? '<span class="tag tag--warn">Exhausted</span>' : c.morale <= 20 && !c.isFounder ? '<span class="tag tag--bad">Might quit</span>' : '';
     const docked = !s.ship.travelPlan;
-    return `<li class="crew-card ${c.isCaptain ? 'crew-card--captain' : ''}">
+    const story = c.characterId ? s.characters?.[c.characterId] : null;
+    return `<li class="crew-card ${c.isCaptain ? 'crew-card--captain' : ''} ${c.characterId ? 'crew-card--notable' : ''}">
       <div class="crew-portrait">${avatar(c, 72)}</div>
       <div class="crew-body">
-        <div class="crew-name"><strong>${esc(c.name)}</strong>${c.isFounder ? '<span class="tag tag--gold">Founder</span>' : ''}${c.isCaptain ? '<span class="tag tag--captain">Captain</span>' : ''}${status}</div>
+        <div class="crew-name"><strong>${esc(c.name)}</strong>${c.characterId ? '<span class="tag tag--star" title="Someone worth knowing: they have a story">&#9733;</span>' : ''}${c.isFounder ? '<span class="tag tag--gold">Founder</span>' : ''}${c.isCaptain ? '<span class="tag tag--captain">Captain</span>' : ''}${status}</div>
         <p class="subtext">${esc(sp)} · ${esc(c.archetype)} · ${esc(c.rolePreference)} · ${c.wage ? `${money(c.wage)}/day` : 'no wage (owner)'}</p>
         <div class="xp" title="${c.level >= MAX_LEVEL ? 'Maximum level' : `${Math.round(c.experience)} of ${c.level * XP_PER_LEVEL} XP to level ${c.level + 1}`}"><span>Lv ${c.level}${c.level >= MAX_LEVEL ? ' · max' : ''}</span>${bar(c.level >= MAX_LEVEL ? 100 : c.experience, { max: c.level * XP_PER_LEVEL, cls: 'bar--xp' })}</div>
-        <div class="skills"><span>CMD <b>${c.attributes.command}</b></span><span>NAV <b>${c.attributes.navigation}</b></span><span>ENG <b>${c.attributes.engineering}</b></span></div>
+        <div class="skills"><span>CMD <b>${c.attributes.command}</b></span><span>NAV <b>${c.attributes.navigation}</b></span><span>ENG <b>${c.attributes.engineering}</b></span><span>TAC <b>${c.attributes.tactical ?? '–'}</b></span></div>
+        ${this.officerRow(s, c, index)}
         <div class="crew-bars">
           <label>Morale ${c.morale}</label>${bar(c.morale, { color: conditionColor(c.morale) })}
           <label>Fatigue ${c.fatigue}</label>${bar(c.fatigue, { color: c.fatigue >= 70 ? 'var(--bad)' : c.fatigue >= 45 ? 'var(--warn)' : 'var(--good)' })}
@@ -683,6 +690,8 @@ export default class UIController {
         </div>
         <div class="tags">${traitTags}</div>
         ${c.personalHistory ? `<p class="crew-history">${esc(c.personalHistory)}</p>` : ''}
+        ${story?.story?.length ? `<details class="crew-record"><summary>Their story so far</summary><ul>${story.story.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
+        ${c.milestones?.length ? `<details class="crew-record"><summary>Service record</summary><ul>${c.milestones.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
         <div class="crew-actions">
           ${c.isCaptain ? '' : `<button type="button" data-action="captain" data-arg="${index}" ${s.isOver || !c.isFit ? 'disabled' : ''}>Make captain</button>`}
           ${c.isFounder ? '' : `<button type="button" class="btn-ghost btn-ghost--danger" data-action="dismiss" data-arg="${index}" ${s.isOver || !docked ? 'disabled' : ''} title="${docked ? `Severance: ${money(c.wage * 3)}` : 'Dock first'}">Let go</button>`}
@@ -691,17 +700,47 @@ export default class UIController {
     </li>`;
   }
 
+  // Post, rank, mentoring and potential for one crew member.
+  officerRow(s, c, index) {
+    const post = postOf(c);
+    const crew = s.company.crew;
+    const pick = c.isCaptain
+      ? '<span class="subtext">The captain holds no other post.</span>'
+      : `<label class="post-pick">Post <select data-action="set-post" data-index="${index}" ${s.isOver ? 'disabled' : ''}>
+          <option value="">None</option>
+          ${POST_IDS.map((id) => { const h = crew.find((x) => x.post === id && x !== c); return `<option value="${id}" ${c.post === id ? 'selected' : ''}>${esc(POSTS[id].name)}${h ? ` (replaces ${esc(h.name.split(' ')[0])})` : ''}</option>`; }).join('')}
+        </select></label>`;
+    let rank = '';
+    if (post) {
+      const r = rankOf(c);
+      const fx = officerEffects(c);
+      const fxText = Object.entries(fx).map(([k, v]) => formatEffect(k, v)).join(', ');
+      const next = r.id === 'acting' ? `Seasoned in ${20 - daysInPost(c)} days` : r.id === 'seasoned' ? `Veteran in ${120 - daysInPost(c)} days` : 'Veteran';
+      const green = !fxText && c.isFit ? ` · needs ${post.skill.slice(0, 3).toUpperCase()} ${OFFICER_RULES.skillFloor + 1}+ to help` : '';
+      rank = `<span class="tag tag--rank" title="${esc(fxText || 'No effect yet')}">${esc(r.name)} ${esc(post.name)} · ${daysInPost(c)}d</span><span class="subtext">${esc(fxText || 'no effect yet')}${green} · ${esc(next)}</span>`;
+    }
+    const teacher = officersOf(crew).find((o) => o.apprentice === c.name);
+    const learning = teacher ? `<span class="subtext">Learning ${esc(postOf(teacher).skill)} from ${esc(teacher.name)}</span>` : '';
+    const teaching = c.apprentice ? `<span class="subtext">Teaching ${esc(c.apprentice)}</span>` : '';
+    const potential = c.isFounder ? '' : potentialKnown(s, c)
+      ? `<span class="tag tag--potential" title="How far they could grow">Potential: ${esc(potentialLabel(c.hiddenPotential ?? 50))}</span>`
+      : `<span class="subtext" title="You'll know after a month aboard">Potential: not known yet</span>`;
+    return `<div class="officer-row">${pick}${potential}${rank}${teaching}${learning}</div>`;
+  }
+
   renderCrew(s, m) {
     const { company, ship } = s;
     const docked = !ship.travelPlan;
+    const posts = POST_IDS.map((id) => { const h = company.crew.find((c) => c.post === id); return `<span class="post-sum ${h ? '' : 'post-sum--open'}">${esc(POSTS[id].name)}: ${h ? `${esc(h.name)} <small>${esc(rankOf(h).name)}</small>` : 'open'}</span>`; }).join('');
     const crew = company.crew.map((c, i) => this.crewCard(s, c, i)).join('');
     const full = company.crew.length >= ship.maxCrew;
-    const recruits = company.availableCrew.map((c, i) => `<li class="recruit">
+    const recruits = company.availableCrew.map((c, i) => `<li class="recruit ${c.characterId ? 'recruit--notable' : ''}">
       ${avatar(c, 56)}
       <div class="crew-body">
-        <div class="crew-name"><strong>${esc(c.name)}</strong></div>
+        <div class="crew-name"><strong>${esc(c.name)}</strong>${c.characterId ? '<span class="tag tag--star">&#9733; Worth knowing</span>' : ''}</div>
+        ${c.pitch ? `<p class="recruit-pitch">${esc(c.pitch)}</p>` : ''}
         <p class="subtext">${esc(species[c.species]?.name ?? 'Human')} · ${esc(c.archetype)} · ${esc(c.rolePreference)}</p>
-        <div class="skills"><span>CMD <b>${c.attributes.command}</b></span><span>NAV <b>${c.attributes.navigation}</b></span><span>ENG <b>${c.attributes.engineering}</b></span></div>
+        <div class="skills"><span>CMD <b>${c.attributes.command}</b></span><span>NAV <b>${c.attributes.navigation}</b></span><span>ENG <b>${c.attributes.engineering}</b></span><span>TAC <b>${c.attributes.tactical ?? '–'}</b></span></div>
         <div class="tags">${c.traits.map((t) => `<span class="tag ${TRAIT_EFFECTS[t] ? 'tag--trait' : ''}">${esc(t)}</span>`).join('')}</div>
       </div>
       <button type="button" data-action="hire" data-arg="${i}" ${full || !docked || s.isOver || company.cash < c.wage ? 'disabled' : ''}>Hire<small>${money(c.wage)}/day</small></button>
@@ -711,6 +750,8 @@ export default class UIController {
         <div class="panel-head"><h2>Crew</h2>
           <div class="controls"><span class="subtext">Payroll ${money(s.dailyWages)}/day · avg fatigue ${Math.round(s.averageFatigue())}</span>
           <button type="button" data-action="rest" ${!docked || s.isOver || s.lastRestDay === s.day ? 'disabled' : ''}>Shore leave<small>${money(m.restCost)}</small></button></div></div>
+        <p class="subtext posts-help">Officer posts: a Pilot, a Chief Engineer and a Security Chief each help the whole ship, more as they gain skill and time in the post. After 20 days an officer is Seasoned and starts teaching the crew member weakest in their skill.</p>
+        <div class="post-summary">${posts}</div>
         <ul class="crew-list">${crew}</ul>
       </div>
       <div class="panel">
@@ -765,9 +806,10 @@ export default class UIController {
     const destinations = [['', 'Nowhere: keep working'], ...systems.filter((sys) => sys.region === 'reach' || s.hasGateLicence()).map((sys) => [sys.id, `${sys.name}${sys.region !== 'reach' ? ' (the Shoals)' : ''}`])];
     const crewRows = e.crew.map((c, i) => `<li class="fleet-crew">
       ${avatar(c, 36)}
-      <div><strong>${esc(c.name)}</strong>${ship.captain === c ? ' <span class="chip">Captain</span>' : ''}${!c.isFit ? ' <span class="chip chip--bad">Injured</span>' : ''}
+      <div><strong>${esc(c.name)}</strong>${c.characterId ? ' <span class="tag tag--star" title="Their story waits until they serve on your own ship">&#9733;</span>' : ''}${ship.captain === c ? ' <span class="chip">Captain</span>' : ''}${postOf(c) ? ` <span class="chip">${esc(rankOf(c).name)} ${esc(postOf(c).name)}</span>` : ''}${!c.isFit ? ' <span class="chip chip--bad">Injured</span>' : ''}
         <div class="subtext">${esc(c.archetype)} · Lv ${c.level} · CMD ${Math.round(c.effectiveSkill('command'))} · NAV ${Math.round(c.effectiveSkill('navigation'))} · ENG ${Math.round(c.effectiveSkill('engineering'))} · ${money(c.wage)}/day · morale ${Math.round(c.morale)}</div></div>
       <div class="controls">
+        ${ship.captain !== c ? `<select data-action="fleet-post" data-ship="${esc(e.id)}" data-index="${i}" aria-label="Post for ${esc(c.name)}" ${s.isOver ? 'disabled' : ''}><option value="">No post</option>${POST_IDS.map((id) => `<option value="${id}" ${c.post === id ? 'selected' : ''}>${esc(POSTS[id].name)}</option>`).join('')}</select>` : ''}
         ${ship.captain !== c ? `<button type="button" class="btn-ghost" data-action="fleet-captain" data-arg="${esc(e.id)}|${i}" ${!c.isFit || s.isOver ? 'disabled' : ''}>Make captain</button>` : ''}
         ${meet ? `<button type="button" class="btn-ghost" data-action="fleet-transfer-out" data-arg="${esc(e.id)}|${i}" ${s.company.crew.length >= s.ship.maxCrew ? 'disabled title="No free bunk on your ship"' : ''}>To your ship</button>` : ''}
       </div>

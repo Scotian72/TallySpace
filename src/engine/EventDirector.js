@@ -5,6 +5,8 @@ import { DIFFICULTIES } from '../data/rules.js';
 import { modValue } from './Modifiers.js';
 import * as Reach from './Reach.js';
 import { systemById } from '../data/systems.js';
+import { applyCharacterEffect, crewOf } from './Characters.js';
+import { PERKS } from '../data/characters.js';
 import { RIVAL } from '../data/reach.js';
 
 const eventsById = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
@@ -48,7 +50,9 @@ export function buildContext(s) {
 // captain; engineering and navigation to the best fit crew member.
 export function getCheckOdds(s, check) {
   const mods = s.getModifiers();
-  const actor = check.skill === 'command' ? s.ship.captain ?? s.getBestCrew('command') : s.getBestCrew(check.skill);
+  // A character check is made by that character, if they're aboard and fit.
+  const own = check.character ? crewOf(s, check.character) : null;
+  const actor = own?.isFit ? own : check.skill === 'command' ? s.ship.captain ?? s.getBestCrew('command') : s.getBestCrew(check.skill);
   const skill = actor ? actor.effectiveSkill(check.skill) : 30;
   const bonus = typeof check.bonus === 'function' ? check.bonus(s) : check.bonus ?? 0;
   const chance = Math.round(50 + (skill - check.dc) * 1.5 + modValue(mods, 'eventCheck') + bonus);
@@ -195,6 +199,16 @@ export function applyEffects(s, fx, ctx) {
     const d = Reach.changeStanding(s, here, fx.standing);
     if (d) changes.push(`standing at ${systemById[here]?.short ?? here} ${d > 0 ? '+' : ''}${Math.round(d)}`);
   }
+  if (fx.standingRegion) {
+    const { region, amount } = fx.standingRegion;
+    Object.keys(s.reach?.stations ?? {}).filter((id) => systemById[id]?.region === region).forEach((id) => Reach.changeStanding(s, id, amount));
+    changes.push(`standing across ${region === 'shoals' ? 'the Shoals' : 'the Reach'} ${amount > 0 ? '+' : ''}${amount}`);
+  }
+  if (fx.perk && PERKS[fx.perk] && !(s.perks ?? []).includes(fx.perk)) {
+    s.perks = [...(s.perks ?? []), fx.perk];
+    changes.push(PERKS[fx.perk].name);
+  }
+  if (fx.character) applyCharacterEffect(s, fx.character, changes);
   if (fx.standingAt) {
     const { id, amount } = fx.standingAt;
     const d = Reach.changeStanding(s, id, amount);
@@ -220,8 +234,7 @@ export function applyEffects(s, fx, ctx) {
   if (fx.loseCrew) {
     const c = findCrew(s, ctx, fx.loseCrew);
     if (c && !c.isFounder && c !== s.ship.captain) {
-      crew.splice(crew.indexOf(c), 1);
-      s.ship.crewCount = s.company.crew.length;
+      s.removeCrewMember(c);
       s.stats.crewQuit += 1;
       changes.push(`${c.name} leaves`);
     }
@@ -310,6 +323,8 @@ export function estimateOptionValue(s, optionIndex) {
     if (fx.idle) v -= s.dailyWages;
     v += (fx.standingAt?.amount ?? 0) * 80 + (fx.standing ?? 0) * 120 - (fx.rivalStrength ?? 0) * 150 + (fx.rivalRelation ?? 0) * 15;
     if (fx.loseCrew) v -= 2500;
+    if (fx.character?.leaves) v -= 3000;
+    v += (fx.character?.loyalty ?? 0) * 40 + (fx.character?.morale ?? 0) * 20 + (fx.standingRegion?.amount ?? 0) * 300 + (fx.perk ? 2000 : 0);
     if (fx.raiseOf) v -= 600;
     if (fx.hireRival) v += 1500;
     return v;

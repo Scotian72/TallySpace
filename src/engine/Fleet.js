@@ -14,6 +14,8 @@ import { systemById, laneDays } from '../data/systems.js';
 import { maybeFleetCall, handleResignation, pruneFollowUps, captainRecord } from './FleetCalls.js';
 import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
+import * as Officers from './Officers.js';
+import * as Characters from './Characters.js';
 import { RIVAL, REACH_RULES } from '../data/reach.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -115,6 +117,7 @@ function setCaptain(s, entry, c) {
   entry.ship.assignCaptain(c ?? null);
   if (!c) return;
   c.setCaptainStatus(true);
+  c.post = null;
   const rec = captainRecord(c, s.day, entry.id);
   if (rec.shipId !== entry.id) { rec.shipId = entry.id; rec.since = s.day; }
 }
@@ -277,6 +280,7 @@ export function transferToFleet(s, entryId, crewIndex) {
     s.founder?.setCaptainStatus(true);
   }
   c.setCaptainStatus(false);
+  c.post = null;
   entry.crew.push(c);
   s.ship.crewCount = s.company.crew.length;
   entry.ship.crewCount = entry.crew.length;
@@ -297,6 +301,7 @@ export function transferToFlagship(s, entryId, crewIndex) {
   entry.crew.splice(crewIndex, 1);
   const wasCaptain = entry.ship.captain === c;
   c.setCaptainStatus(false);
+  c.post = null;
   delete c.resigning;
   s.company.crew.push(c);
   s.ship.crewCount = s.company.crew.length;
@@ -335,12 +340,23 @@ export function hireToFleet(s, entryId, recruitIndex) {
   s.company.availableCrew.splice(recruitIndex, 1);
   spend(s, entry, candidate.wage, 'otherExpense');
   entry.crew.push(candidate);
+  Characters.onHired(s, candidate);
   entry.ship.crewCount = entry.crew.length;
   s.stats.hires += 1;
   const promoted = !entry.ship.captain && candidate.isFit;
   if (promoted) setCaptain(s, entry, candidate);
   report(s, entry, `Signed on ${candidate.name} (${candidate.archetype})${promoted ? ' as captain' : ''}.`, false);
   return s.say(`Hired ${candidate.name} for the ${entry.ship.name}${promoted ? ' as her captain' : ''}: signing bonus $${candidate.wage}.`);
+}
+
+// Officer posts on a fleet ship, set by radio.
+export function setFleetPost(s, entryId, crewIndex, postId) {
+  const g = s.guard(); if (g) return g;
+  const entry = getFleetShip(s, entryId);
+  if (!entry) return s.say('That ship is no longer in your fleet.', false);
+  const r = Officers.assignPost(s, entry.crew, entry.crew[crewIndex], postId || null, entry.ship);
+  if (r.ok) report(s, entry, r.message, false);
+  return s.say(r.message, r.ok);
 }
 
 export function setFleetOrder(s, entryId, field, value) {
@@ -464,6 +480,7 @@ function fleetDay(s, entry) {
   entry.totals.costs += entry.crew.reduce((a, c) => a + c.wage, 0);
   if (docked) spend(s, entry, systemById[ship.location].dockFee ?? 0, 'fees');
   crewDay(s, entry, mods, docked);
+  Officers.officerDay(s, entry.crew, ship, (c, xp, focus) => view.grantXp(c, xp, focus), { toLog: false });
   const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult');
   if (s.rng.next() < wearChance) ship.applyCompartmentDamage(s.rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']), s.rng.int(1, 3));
   if (docked) handleResignation(s, entry);
@@ -486,9 +503,13 @@ function crewDay(s, entry, mods, docked) {
       shipIntegrity: ship.integrity,
       fatigueMoraleMult: modValue(personal, 'fatigueMoraleMult')
     });
-    if (c.injuredDays > 0) c.injuredDays = Math.max(0, c.injuredDays - healPerDay);
+    if (c.injuredDays > 0) {
+      c.injuredDays = Math.max(0, c.injuredDays - (c.offDutyReason ? 1 : healPerDay));
+      if (c.injuredDays === 0) c.offDutyReason = null;
+    }
     if (c.shouldQuit(rng, modValue(personal, 'quitMult'))) {
       s.stats.crewQuit += 1;
+      c.post = null;
       report(s, entry, `${c.name} quit. Low morale and too little pay.`);
       return false;
     }

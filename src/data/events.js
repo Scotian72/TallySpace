@@ -23,6 +23,8 @@
 //
 // `scripted: true` events never fire at random; the game starts them itself.
 
+import { CHARACTER_EVENTS } from './characters.js';
+
 const rivalActive = (s) => s.reach?.rival && s.reach.rival.status !== 'gone';
 const cashAtLeast = (n) => (s) => (s.company.cash >= n ? null : `Needs $${n.toLocaleString()}`);
 // Where the ship is, or is headed: Shoals events only happen beyond the gate.
@@ -437,3 +439,6 @@ export const EVENTS = [
     ]
   }
 ];
+
+// Character story beats (data/characters.js) are scripted events too.
+EVENTS.push(...CHARACTER_EVENTS);

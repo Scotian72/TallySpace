@@ -132,18 +132,20 @@ export default class CrewMember {
 
   // Each level raises the person's main skill (less once it's already high)
   // and asks for a raise of 4% of their hiring wage. The founder draws no wage.
-  gainExperience(amount, rng) {
+  // `focus` names the skill that grows instead: an officer grows in their
+  // post's skill, an apprentice in their mentor's.
+  gainExperience(amount, rng, focus = null) {
     const levelUps = [];
     if (this.level >= MAX_LEVEL) return levelUps;
     this.experience += Math.max(0, Math.round(amount));
     while (this.level < MAX_LEVEL && this.experience >= this.level * XP_PER_LEVEL) {
       this.experience -= this.level * XP_PER_LEVEL;
       this.level += 1;
-      const stat = this.rolePreference === 'navigation'
+      const stat = focus ?? (this.rolePreference === 'navigation'
         ? 'navigation'
         : this.rolePreference === 'engineering'
           ? 'engineering'
-          : 'command';
+          : 'command');
       const current = this.attributes[stat] ?? 50;
       const raw = rng.int(1, 3) + Math.round(this.hiddenPotential / 50);
       const gain = current >= 85 ? 1 : current >= 75 ? Math.max(1, raw - 1) : raw;

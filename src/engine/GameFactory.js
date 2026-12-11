@@ -26,7 +26,7 @@ export function createGameFromSetup({
   const mods = archetype.attributeModifiers;
   const founder = new CrewMember({
     name: captainName.trim(), archetype: archetype.name, traits: [...archetype.traits], rolePreference: 'command',
-    attributes: { command: 58 + (mods.command ?? 0), navigation: 52 + (mods.navigation ?? 0), engineering: 52 + (mods.engineering ?? 0) },
+    attributes: { command: 58 + (mods.command ?? 0), navigation: 52 + (mods.navigation ?? 0), engineering: 52 + (mods.engineering ?? 0), tactical: 48 + (mods.tactical ?? 0) },
     wage: 0, morale: 78, loyalty: 100, fatigue: 10, discipline: 70, personalHistory: archetype.background
   });
   founder.isFounder = true;
@@ -65,6 +65,7 @@ export function createGameFromSetup({
     hand.wage = rng.int(105, 130);
     hand.baseWage = hand.wage;
     hand.attributes = { command: rng.int(38, 52), navigation: rng.int(40, 55), engineering: rng.int(40, 55) };
+    hand.attributes.tactical = Math.round((hand.attributes.command + hand.attributes.navigation) / 2) - 2;
     hand.rolePreference = 'operations';
     company.addCrewMember(hand);
   }

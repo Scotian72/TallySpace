@@ -126,6 +126,8 @@ export const TRAIT_EFFECTS = {
   Risky: { ship: { payoutMult: 1.03, incidentMult: 1.05 } },
   Cautious: { ship: { incidentMult: 0.92, payoutMult: 0.98 } },
   Fixer: { ship: { repairCostMult: 0.92 } },
+  Mentor: { ship: { xpMult: 1.1 } },
+  Steadfast: { ship: { damageMult: 0.95 } },
   'Systems Thinker': { ship: { wearMult: 0.9 } },
   Resourceful: { ship: { repairCostMult: 0.95 } },
   Routewise: { ship: { fuelUseMult: 0.95 } },

@@ -89,7 +89,7 @@ and scores lower.
 | 36 | Balance | Reputation hits 100 in every long career, so tiers stop meaning anything. | **Fixed (v2.2)** — gains are halved from reputation 60 and quartered from 80, and reputation above 50 fades by 1 every 10 days. Test R1. |
 | 37 | Balance | Escort dominates contract choice (46% of jobs in 4-year runs); **Survey is almost never taken (1 job in 815)**. | **Fixed (v2.2)** — Survey pays ×1.2 with ×1.4 XP; Escort pay is ×1.18. In 2-year careful runs the job mix is Escort 37%, Freight 19%, Survey 13%, Emergency 13%, Passenger 12%, Salvage 6% (was Escort 46%, Survey under 1%). |
 
-## P2 — Medium (63 found, 49 fixed, 5 partly, 9 open)
+## P2 — Medium (63 found, 50 fixed, 4 partly, 9 open)
 
 | # | Area | Finding | Status |
 |---|---|---|---|
@@ -143,10 +143,10 @@ and scores lower.
 | 85 | Events | No event chains or consequences that come back later (the miners you rescued, the dealer you crossed). | **Partly (v2.4)** — fleet radio calls have follow-ups weeks later (sealed cargo traced by customs, a broker's friends, rescued miners, pirates who come back). The flagship's own events are still one-off. |
 | 86 | Events | Docked events can fire on the day you planned to launch, with no way to defer. | **Open** — by design (the calendar waits), but noted |
 | 87 | Crew | `resolve` is worked out once when hired and never changes, even as loyalty moves. | **Fixed (v2.2)** — resolve is recomputed daily from loyalty and discipline. |
-| 88 | Crew | No pay negotiation or raises asked for; wages only move on level-ups. | **Partly (v2.4)** — fleet captains ask for raises (and get poached by rivals). Your own crew still only get raises on level-ups. |
-| 89 | Crew | Crew have no memory of events (who you sided with in a dispute). | **Partly (v2.4)** — fleet captains keep a record of how you treated their calls, and trust moves with it. Your own crew still forget. |
+| 88 | Crew | No pay negotiation or raises asked for; wages only move on level-ups. | **Partly (v2.4, v2.7)** — fleet captains ask for raises (and get poached by rivals). In v2.7 some written characters' stories turn on pay (offer Juno a raise to stay). Ordinary crew still only get raises on level-ups. |
+| 89 | Crew | Crew have no memory of events (who you sided with in a dispute). | **Partly (v2.4, v2.7)** — fleet captains keep a record of how you treated their calls. In v2.7 the six written characters remember: their story flags carry choices forward (cover for Teo once and it shapes how his last beat goes), and every crew member keeps a service record. Ordinary crew still don't remember individual events. |
 | 90 | Crew | Captain archetype stats like negotiation, tactical, salvage and discipline are set but never used. | **Open** |
-| 91 | Crew | `tactical` and `resolve` base attributes on crew archetypes are unused. | **Partly (v2.4)** — `tactical` is used for fleet ships' fight checks in radio calls; `resolve` already shapes morale loss. Still unused elsewhere. |
+| 91 | Crew | `tactical` and `resolve` base attributes on crew archetypes are unused. | **Fixed (v2.7)** — everyone now has a `tactical` skill (old saves get one worked out from command and navigation). It decides the Security Chief's effect, fleet fight checks, claim jumpers in the Shoals and Nadia Voss's story. `resolve` shapes morale loss. |
 | 92 | Crew | Companions get a random species regardless of name or story. | **Open** |
 | 93 | Ship | Ship value never depreciates with age or jumps. | **Fixed (v2.2)** — book value falls 4% a year from purchase (floor 50%), with jumps (floor 75%) and with average condition. Used for trade-ins and net worth. |
 | 94 | Ship | Arrival incident risk uses the captain's command but not the navigator. | **Fixed (v2.2)** — arrival incident risk uses both the captain's command and the best navigator, and the mode the ship launched in. |
@@ -157,7 +157,7 @@ and scores lower.
 | 99 | UI | No "are you sure" when advancing 10 days with a loan payment you can't cover. | **Fixed (v2.2)** — Advance 10 asks first when a loan payment you can't cover falls in the next 10 days. |
 | 100 | Saves | No checksum: a hand-edited save that passes validation loads with any numbers. | **Open** — fine for a single-player game; validation blocks the dangerous cases |
 
-## P3 — Low (60 found, 14 fixed, 1 partly, 45 open)
+## P3 — Low (60 found, 16 fixed, 2 partly, 42 open)
 
 | # | Area | Finding | Status |
 |---|---|---|---|
@@ -190,13 +190,13 @@ and scores lower.
 | 127 | Content | Contract descriptions use a small flavour list per type. | **Open** |
 | 128 | Content | Station descriptions don't change as your reputation grows. | **Open** |
 | 129 | Content | No named rival company or recurring characters. | **Fixed (v2.5)** — Marrow Line Haulage and its owner Dessa Marrow compete for your work, appear in six events, grow or shrink with your results, and can be bought out, hired or outlasted (tests RE3–RE5). Fleet captains (v2.4) are recurring characters too. |
-| 130 | Content | Crew backstories are one line and never develop. | **Open** |
-| 131 | Content | No crew milestones (first level-up, 100th jump) in the log. | **Open** |
+| 130 | Content | Crew backstories are one line and never develop. | **Partly (v2.7)** — six written characters (Juno, Teo, Mira, Nadia, Pip and Old Hask) have stories that move on in beats while they serve aboard, with choices that change them. Ordinary crew keep a one-line history plus a service record. |
+| 131 | Content | No crew milestones (first level-up, 100th jump) in the log. | **Fixed (v2.7)** — a service record on every crew card: rank-ups in a post, levels 5 and 10, potential revealed after 30 days, and 100/365/730 days with the company (the long ones go in the log). |
 | 132 | Content | No ending variations beyond win/repossessed/bankrupt. | **Open** |
 | 133 | Systems | No cargo market or trade goods: income is only from contracts. | **Open** |
 | 134 | Systems | No second ship or fleet; `company.fleet` is always one ship. | **Fixed (v2.3)** — up to three fleet ships run by hired captains, with standing orders, crew transfers, financing on the company loan and sale at a yard (tests FL1–FL11). Before that, v2.2 had: you can now buy used ships, design and order new ones, and trade in the old one (one ship at a time). A fleet of several ships is still open. |
 | 135 | Systems | No ship insurance as a choice against failure damage. | **Open** |
-| 136 | Systems | No training: skills only grow through XP. | **Open** |
+| 136 | Systems | No training: skills only grow through XP. | **Fixed (v2.7)** — mentoring: a Seasoned or Veteran officer teaches the crew member weakest in their skill (3 XP a day, more for high potential), and that XP grows the officer's skill, not the learner's usual one. Officers themselves grow in their post's skill. |
 | 137 | Systems | No time-of-year or lane conditions (storms, blockades). | **Fixed (v2.5)** — seven station and lane conditions (pirate surges, patrol sweeps, fuel shortages, booms, customs crackdowns, ion storms, blockades) plus drifting security (tests RE1, RE2, RE6, RE7). No seasons. |
 | 138 | Systems | Reputation is one number; no per-faction or per-station standing. | **Fixed (v2.5)** — each station has its own standing that moves pay and the number of jobs posted, and makes you a preferred carrier at 70+ (test RE3). Factions are still to come. |
 | 139 | Systems | No contract deadlines with late penalties; a delay never costs pay. | **Open** |
@@ -230,9 +230,9 @@ and scores lower.
 |---|---|---|---|---|
 | P0 | 15 | 15 | 0 | 0 |
 | P1 | 22 | 20 | 2 | 0 |
-| P2 | 63 | 49 | 5 | 9 |
-| P3 | 60 | 14 | 1 | 45 |
-| **All** | **160** | **98** | **8** | **54** |
+| P2 | 63 | 50 | 4 | 9 |
+| P3 | 60 | 16 | 2 | 42 |
+| **All** | **160** | **101** | **8** | **51** |
 
 Every P0 is fixed. Of the P1s, reputation saturation and the contract-type mix were fixed in v2.2 together with a
 bot balance pass; free-play money is partly answered by the Shipyard (bigger ships are a real cost) and fully only

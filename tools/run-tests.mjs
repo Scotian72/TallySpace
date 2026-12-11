@@ -28,6 +28,10 @@ import { computeCareer } from '../src/engine/Career.js';
 import * as Regions from '../src/engine/Regions.js';
 import { REGIONS, GATE_RULES } from '../src/data/regions.js';
 import { systemsIn } from '../src/data/systems.js';
+import * as Officers from '../src/engine/Officers.js';
+import * as Characters from '../src/engine/Characters.js';
+import { CHARACTER_BY_ID, CHARACTER_EVENTS, PERKS } from '../src/data/characters.js';
+import { describeModifierSources } from '../src/engine/Modifiers.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -624,9 +628,12 @@ test('A10 a v2.0 save with runaway levels and wages is normalized on load', () =
 
 test('A11 morale settles instead of drifting to 100 over a long career', () => {
   const r = new AutoplayBot({ snapshot: newTestGame({ seed: 202, shipId: 'old-cutter' }).toSave(), seed: 902 });
-  r.run(400);
+  // Averaged over the last 60 days: one reading can land just after shore leave.
+  r.run(340);
+  let sum = 0;
+  for (let d = 0; d < 60; d += 1) { r.run(1); sum += r.session.averageMorale(); }
   const s = r.session;
-  assert.ok(s.averageMorale() < 92, `avg morale ${s.averageMorale()}`);
+  assert.ok(sum / 60 < 88, `avg morale ${Math.round(sum / 60)}`);
   assert.ok(s.company.crew.some((c) => !c.isFounder && c.loyalty < 100), 'loyalty should not all max out');
   assert.ok(s.company.crew.every((c) => c.level <= MAX_LEVEL));
 });
@@ -1575,6 +1582,255 @@ test('RG8 the validator drops a damaged licence; a bot career in the Shoals keep
   assert.ok(report.missionsSucceeded >= 8, `${report.missionsSucceeded} jobs`);
   const visited = new Set(bot.session.company.eventLog.join(' ').match(/Halvorsen|Saltmarsh|Copperhead|Pale Reef|Wren's Edge/g) ?? []);
   assert.ok(visited.size >= 3, `visited ${[...visited]}`);
+});
+
+// ------------------------------------------------------------ v2.7 officers and characters
+const peopleInvariants = (g) => runInvariantChecks({ day: g.day, company: g.company, ship: g.ship, systemsById: systemById, contracts: g.contractBoard.contracts, session: g, phase: 'IDLE' });
+// Signs a written character straight onto the flagship (test shortcut).
+function signOn(g, id) {
+  const c = Characters.makeCandidate(CHARACTER_BY_ID[id]);
+  g.company.addCrewMember(c);
+  Characters.onHired(g, c);
+  g.ship.crewCount = g.company.crew.length;
+  return c;
+}
+const hand = (g, attrs = {}) => {
+  const c = new CrewMember({ name: `Hand ${g.company.crew.length}`, attributes: { command: 50, navigation: 50, engineering: 50, tactical: 50, ...attrs } });
+  g.company.addCrewMember(c);
+  c.joinedDay = g.day;
+  g.ship.crewCount = g.company.crew.length;
+  return c;
+};
+
+test('CH1 an officer\'s effect grows with skill and rank, and stops when they are off duty', () => {
+  const g = newTestGame();
+  const c = hand(g, { navigation: 85 });
+  c.post = 'pilot';
+  assert.equal(Officers.rankOf(c).id, 'acting');
+  assert.equal(Officers.officerEffects(c).speedMult, 1.03);
+  c.postDays = { pilot: 20 };
+  assert.equal(Officers.rankOf(c).id, 'seasoned');
+  assert.equal(Officers.officerEffects(c).speedMult, 1.06);
+  c.postDays = { pilot: 120 };
+  assert.equal(Officers.rankOf(c).id, 'veteran');
+  assert.ok(Officers.officerEffects(c).speedMult > 1.08 && Officers.officerEffects(c).fuelUseMult < 0.9);
+  c.attributes.navigation = 45;
+  assert.deepEqual(Officers.officerEffects(c), {}, 'too green to help');
+  c.attributes.navigation = 85;
+  c.injuredDays = 3;
+  assert.deepEqual(Officers.officerEffects(c), {}, 'off duty');
+});
+
+test('CH2 one officer per post, one post each, never the captain; the ship feels it', () => {
+  const g = newTestGame();
+  const a = hand(g, { navigation: 80 });
+  const b = hand(g, { navigation: 70 });
+  const ia = g.company.crew.indexOf(a);
+  const ib = g.company.crew.indexOf(b);
+  const before = g.mod('fuelUseMult');
+  assert.equal(g.setPost(ia, 'pilot').ok, true);
+  assert.ok(g.mod('fuelUseMult') < before, 'pilot saves fuel');
+  assert.ok(describeModifierSources(g).some((r) => /Acting Pilot: Hand/.test(r.source)));
+  assert.match(g.setPost(ib, 'pilot').message, /replacing/);
+  assert.equal(a.post, null);
+  assert.equal(b.post, 'pilot');
+  assert.equal(g.setPost(ib, 'engineer').ok, true);
+  assert.equal(b.post, 'engineer', 'one post at a time');
+  assert.equal(g.setPost(g.company.crew.indexOf(g.ship.captain), 'security').ok, false);
+  assert.equal(g.setPost(ia, 'admiral').ok, false);
+  g.setPost(ia, 'security');
+  g.assignCaptain(ia);
+  assert.equal(a.post, null, 'taking the chair gives up the post');
+  assert.deepEqual(peopleInvariants(g), []);
+});
+
+test('CH3 time in post brings rank; a seasoned officer teaches the weakest hand their skill', () => {
+  const g = newTestGame();
+  const officer = hand(g, { engineering: 82 });
+  officer.level = 4;
+  const learner = hand(g, { engineering: 20 });
+  g.setPost(g.company.crew.indexOf(officer), 'engineer');
+  officer.postDays = { engineer: 19 };
+  const xp0 = learner.experience;
+  const eng0 = learner.attributes.engineering;
+  quietDays(g, 1);
+  assert.equal(Officers.rankOf(officer).id, 'seasoned');
+  assert.ok(officer.milestones?.[0]?.includes('Seasoned Chief Engineer'));
+  quietDays(g, 80);
+  assert.equal(officer.apprentice, learner.name);
+  assert.ok(learner.experience > xp0 || learner.level > 1, 'apprentice gains XP');
+  assert.ok(learner.attributes.engineering > eng0, 'and grows in engineering');
+  assert.ok(Officers.potentialKnown(g, learner));
+});
+
+test('CH4 written characters wait at their own station, only from their day, and only once', () => {
+  const g = newTestGame();
+  g.ship.location = 'arclight-yard';
+  g.generateRecruitmentPool();
+  const pool = g.company.availableCrew;
+  assert.equal(pool.length, 5);
+  assert.equal(pool[0].characterId, 'teo');
+  assert.ok(pool[0].pitch.length > 20);
+  g.ship.location = 'kejik-gate';
+  g.day = 5;
+  g.generateRecruitmentPool();
+  assert.ok(!g.company.availableCrew.some((c) => c.characterId), 'Juno is not there yet');
+  g.day = 8;
+  g.generateRecruitmentPool();
+  assert.equal(g.company.availableCrew[0].characterId, 'juno');
+  g.company.cash = 50000;
+  const i = g.company.availableCrew.findIndex((c) => c.characterId === 'juno');
+  assert.equal(g.hireCrew(i).ok, true);
+  assert.equal(g.characters.juno.status, 'aboard');
+  assert.equal(Characters.crewOf(g, 'juno').joinedDay, 8);
+  g.generateRecruitmentPool();
+  assert.ok(!g.company.availableCrew.some((c) => c.characterId === 'juno'));
+  assert.ok(!g.company.availableCrew.some((c) => c.name === 'Juno Okafor'), 'no random namesake');
+  assert.deepEqual(peopleInvariants(g), []);
+});
+
+test('CH5 story beats come in order, wait their turn, skip what didn\'t happen, and can come back', () => {
+  const g = newTestGame();
+  signOn(g, 'teo');
+  assert.equal(Characters.dueBeat(g, 'docked'), null);
+  g.day += 25;
+  assert.equal(Characters.dueBeat(g, 'transit'), 'teo-watch');
+  assert.equal(Characters.dueBeat(g, 'docked'), null, 'the next beat waits');
+  g.day += 40;
+  assert.equal(Characters.dueBeat(g, 'transit'), null, 'the clinic beat is docked-only');
+  assert.equal(Characters.dueBeat(g, 'docked'), 'teo-clinic');
+  // Juno's last beat only happens if she was cleared.
+  g.characters.teo.stage = 3;
+  signOn(g, 'juno');
+  g.characters.juno.stage = 2;
+  g.day += 100;
+  assert.equal(Characters.dueBeat(g, 'docked'), null);
+  assert.equal(g.characters.juno.stage, 3, 'skipped');
+  // Hask's search comes back if you say not now.
+  signOn(g, 'hask');
+  g.characters.hask.stage = 1;
+  g.characters.hask.lastBeatDay = g.day - 30;
+  g.ship.location = 'pale-reef';
+  assert.equal(Characters.dueBeat(g, 'docked'), 'hask-reef');
+  startEvent(g, 'hask-reef');
+  assert.equal(g.chooseEventOption(1).ok, true);
+  assert.equal(g.characters.hask.stage, 1, 'back to waiting');
+});
+
+test('CH6 every character event and option resolves cleanly, success and failure alike', () => {
+  const ids = Object.keys(CHARACTER_BY_ID);
+  let resolved = 0;
+  CHARACTER_EVENTS.forEach((ev) => ev.options.forEach((opt, i) => {
+    for (let seed = 1; seed <= (opt.check ? 6 : 1); seed += 1) {
+      const g = newTestGame({ seed });
+      g.company.cash = 60000;
+      ids.forEach((id) => signOn(g, id));
+      g.ship.location = ev.id.startsWith('hask-reef') ? 'pale-reef' : g.ship.location;
+      startEvent(g, ev.id);
+      const p = g.pendingEvent;
+      assert.ok(!/undefined|NaN/.test(p.text + p.title), `${ev.id} text`);
+      if (p.options[i].disabledReason) continue;
+      const r = g.chooseEventOption(i);
+      assert.equal(r.ok, true, `${ev.id}[${i}]`);
+      assert.ok(!/undefined|NaN/.test(r.message), `${ev.id}[${i}]: ${r.message}`);
+      assert.ok(Number.isFinite(g.company.cash));
+      g.company.crew.forEach((c) => Object.values(c.attributes).forEach((v) => assert.ok(Number.isFinite(v), `${c.name} attr`)));
+      g.reconcileCharacters();
+      assert.deepEqual(peopleInvariants(g).filter((f) => !/max crew/.test(f)), [], `${ev.id}[${i}]`);
+      resolved += 1;
+    }
+  }));
+  assert.ok(CHARACTER_EVENTS.length >= 15 && resolved > 60, `${resolved}`);
+});
+
+test('CH7 a character who leaves is gone for good; one you let go ends their story', () => {
+  const g = newTestGame();
+  const juno = signOn(g, 'juno');
+  g.setPost(g.company.crew.indexOf(juno), 'pilot');
+  startEvent(g, 'juno-wings');
+  g.chooseEventOption(0);
+  assert.equal(Characters.crewOf(g, 'juno'), null);
+  assert.equal(g.characters.juno.status, 'left');
+  assert.equal(juno.post, null);
+  assert.ok(Characters.storyFinished(g, 'juno'));
+  g.ship.location = 'kejik-gate';
+  g.generateRecruitmentPool();
+  assert.ok(!g.company.availableCrew.some((c) => c.characterId === 'juno'), 'she does not come back');
+  const teo = signOn(g, 'teo');
+  g.dismissCrew(g.company.crew.indexOf(teo));
+  quietDays(g, 1);
+  assert.equal(g.characters.teo.status, 'left');
+  assert.deepEqual(peopleInvariants(g), []);
+});
+
+test('CH8 a company perk from a story adds its effect for good', () => {
+  const g = newTestGame();
+  const before = g.mod('success_Survey');
+  signOn(g, 'hask');
+  g.ship.location = 'pale-reef';
+  for (let seed = 1; seed < 40 && !g.perks.includes('hask-charts'); seed += 1) {
+    g.rng.setState({ seed, state: seed });
+    startEvent(g, 'hask-reef');
+    g.chooseEventOption(0);
+  }
+  assert.ok(g.perks.includes('hask-charts'));
+  assert.equal(g.mod('success_Survey'), before + PERKS['hask-charts'].effects.success_Survey);
+  assert.ok(describeModifierSources(g).some((r) => r.source === PERKS['hask-charts'].name));
+  assert.deepEqual(roundTrip(g).perks, ['hask-charts']);
+});
+
+test('CH9 posts and stories save exactly; the validator repairs damaged ones', () => {
+  const g = newTestGame();
+  const teo = signOn(g, 'teo');
+  g.setPost(g.company.crew.indexOf(teo), 'engineer');
+  quietDays(g, 30);
+  assert.deepEqual(strip(roundTrip(g).toSave()), strip(g.toSave()));
+  const raw = JSON.parse(JSON.stringify(g.toSave()));
+  const crew = raw.company.crew;
+  crew[0].post = 'admiral';
+  crew[raw.ships[0].captainIndex].post = 'pilot';
+  crew[1].post = 'engineer';
+  crew[2].characterId = 'teo';
+  raw.characters.teo.stage = 'lots';
+  raw.characters.ghost = { stage: 1 };
+  raw.perks = ['hask-charts', 'free-money', 'hask-charts'];
+  const { repairs } = validateSave(raw);
+  assert.ok(repairs.length >= 3, repairs.join('; '));
+  const loaded = GameSession.fromSave(raw);
+  assert.deepEqual(loaded.perks, ['hask-charts']);
+  assert.equal(loaded.characters.ghost, undefined);
+  assert.equal(loaded.characters.teo.stage, 0);
+  assert.deepEqual(peopleInvariants(loaded), []);
+});
+
+test('CH10 fleet ships have officers too; their stories pause until they come home', () => {
+  const { g, e } = fleetGame();
+  const best = e.crew.findIndex((c) => c !== e.ship.captain);
+  if (best < 0) { assert.ok(g.hireToFleet(e.id, 0).ok); }
+  const i = e.crew.findIndex((c) => c !== e.ship.captain);
+  assert.equal(g.setFleetPost(e.id, i, 'security').ok, true);
+  assert.equal(g.setFleetPost(e.id, e.crew.indexOf(e.ship.captain), 'pilot').ok, false);
+  const before = e.crew[i].postDays.security ?? 0;
+  quietDays(g, 3);
+  if (e.crew[i]?.post) assert.ok(e.crew[i].postDays.security > before);
+  const nadia = Characters.makeCandidate(CHARACTER_BY_ID.nadia);
+  e.crew.push(nadia);
+  Characters.onHired(g, nadia);
+  g.characters.nadia.lastBeatDay -= 200;
+  assert.equal(Characters.dueBeat(g, 'docked'), null, 'no beats on a fleet ship');
+  assert.deepEqual(fleetInvariants(g).filter((f) => !/max crew/.test(f)), [], fleetInvariants(g).join('; '));
+});
+
+test('CH11 a bot career with characters aboard keeps every rule and moves their stories on', () => {
+  const g = newTestGame({ seed: 31 });
+  ['teo', 'pip'].forEach((id) => signOn(g, id));
+  const bot = new AutoplayBot({ snapshot: g.toSave(), seed: 31 });
+  const report = bot.run(300);
+  assert.deepEqual(report.invariantFailures.map((f) => `${f.day}: ${f.reasons.join('; ')}`), []);
+  const s = bot.session;
+  assert.ok(Object.values(s.characters).some((st) => st.stage >= 2), JSON.stringify(s.characters));
+  assert.ok(s.company.crew.filter((c) => c.post).length >= 2, 'posts filled');
+  assert.ok(computeCareer(s).lines.length >= 6);
 });
 
 let failed = 0;
