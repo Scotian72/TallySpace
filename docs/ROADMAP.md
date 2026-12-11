@@ -1,0 +1,99 @@
+# TallySpace Roadmap
+
+Where the game stands after v2.1.0 (see [AUDIT.md](AUDIT.md) for the 87 open audit items), what to build next and in what order, which existing games to study for each piece, and the visual assets needed.
+
+---
+
+## 1. Where things stand (v3.5.0)
+
+The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 added the Shipyard: used ships, ship design, trade-ins and financing. v2.3 added the fleet: up to three more ships run by hired captains under your standing orders. v2.4 gives those captains a voice: radio calls, temperaments, trust, and choices that come back weeks later. v2.5 makes the Reach a living place: drifting security, conditions on stations and lanes, standing at each station, and a rival company, Marrow Line. v2.6 opens a second region, the Ferrous Shoals, through the Kejik jump gate. v2.7 gives the crew somewhere to go: officer posts with ranks, mentoring and visible potential, and six written characters whose stories move on while they serve. v2.8 makes people grow by doing the work: practice, potential ceilings, specialties, earned traits, role ratings, market value and raises. v3.0 adds new kinds of work: bounty hunting, scouting, prospecting, mining, scrapping, smuggling and piracy, with a combat rating and a Patrol record. v3.1 adds a story start: you and your best friend race an orbit timer to rescue a Petrel-class warship from the Meridian War, which becomes your ship. v3.2 turns every voyage into a route with action points: named places, sensor forecasts as probabilities, a choice of approach, encounters with real options, and multi-stop courses. v3.3 plays fights out round by round, with seven tactics and the odds on screen. v3.4 adds trade goods: buy where a thing is made, sell where it's needed, with prices that drift and that your own trading moves. v3.5 adds factions: three powers own the stations, your standing with each matters, and twice in a career they fight over a station and you can choose a side. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
+
+**Done**
+- Stakes: ship loan with weekly payments, win on payoff, lose to repossession or bankruptcy, three difficulties, career score.
+- Economy: daily fuel burn, dock fees, contract deposits, hull-class pay scale, bounced payroll, wage rises.
+- Contract types with their own skill, ship-system requirements and rules. Reputation tiers.
+- Every quirk, background, command style and most traits now have effects (`src/data/rules.js`).
+- 18 choice events with skill checks (`src/data/events.js`), injuries, quarterly reports.
+- 8 shipyard upgrades in utility slots.
+- **Shipyard (v2.2):** four frames and six component slots to design a ship, seven named classes, used ships with history and quirks at the two yards, trade-in with depreciation, financing that carries your payment record, custom builds with a deposit and build time.
+- Visuals: sector map, ship schematics per layout, procedural side profiles for every design, procedural crew portraits, icon set, HUD and dialogs.
+
+**Known gaps**
+1. **Late-game snowball.** Upgrading to a bigger ship is now a real cost, but a careful player still ends year three with $0.6–2.5M. A fleet is the next answer.
+2. **Morale** now settles toward a resting point set by loyalty (v2.1); watch it in playtesting.
+3. **The first two weeks are the riskiest.** About 1 in 7 careful bot runs on Normal still lose early to a run of failed jobs. Human players can react to the warnings, but watch this in playtesting.
+4. **Your own ship's events don't remember.** Fleet radio calls have follow-ups (v2.4), but the flagship's 28 events are still mostly one-off (the Marrow Line events do build on your history with Dessa). And you can't swap ships to fly a different one yourself.
+5. **Events per system/faction.** Events are picked from one global pool; systems don't have their own flavour yet.
+6. **Regions are similar under the skin.** The Shoals have their own prices, events and pay. Since v3.0 the kinds of work differ by station (mining, piracy, bounty hunts), but there are no trade goods or factions yet. A third region could bring something new: trade goods, passenger lines with schedules, or a faction war.
+
+---
+
+## 2. Plan
+
+### Phase 5: Growth (next)
+- ~~Buy, design and trade in ships~~ (done in v2.2).
+- ~~Run a second ship with its own hired captain~~ (done in v2.3).
+- ~~Fleet stories: radio calls, temperaments, trust, follow-ups~~ (done in v2.4).
+- ~~A living Reach and a rival company~~ (done in v2.5).
+- ~~A second region through a jump gate~~ (done in v2.6).
+- **A third region** with its own rules (see gap 6), and Marrow Line following you through the gate if they grow strong enough.
+- **Take command:** swap which ship you fly when two are docked together.
+- ~~Officer slots with real roles~~ (done in v2.7: Pilot, Chief Engineer, Security Chief). Next: a **quartermaster** (cargo and pay) and a **medic** post.
+- **Bigger money sinks:** hull refits that raise max condition, crew training, station property.
+
+### Phase 4b: Story that builds over time
+This is where the multi-book approach fits: a captain and crew who carry forward.
+- ~~Authored crew arcs~~ (done in v2.7: six characters, 15 story beats, flags in the save). Next: arcs for the starting companions, and for the founder's background (the Corporate Defector's old firm sends a debt collector).
+- **Crew relationships:** pairs build trust or friction (the species friction system becomes per-person).
+- ~~Standing per station~~ (done in v2.5). Next: **factions** that own several stations, which unlock or close contracts and events.
+- **"Book 2" campaigns:** start a new career with one veteran from a finished one.
+
+### Phase 6: Quality & delivery
+- GitHub Action running `npm test` and a short bot run on every PR.
+- PWA manifest and offline cache, so it can be installed on a phone or tablet.
+- Sound (CC0 sets such as Kenney): click, payout, alert, launch, arrive.
+- Accessibility follow-up: screen-reader pass on the map and dialogs.
+
+---
+
+## 3. Games to study (and what to borrow)
+
+| Game | Why it's relevant | Borrow |
+|---|---|---|
+| **Star Traders: Frontiers** | The closest match: a crew-driven space career with contracts, reputation and a ship you nurse along | Crew job roles, contact/reputation system, how it presents contract risk |
+| **Starsector** | The best fuel/supplies/upkeep economy in the genre | Supplies as a daily cost, "combat readiness" as a fatigue analogue, the bar/contract board UI |
+| **FTL: Faster Than Light** | Ship rooms/compartments and jump-to-jump events | Ship schematic visuals, short event cards with 2–3 choices, tension per jump |
+| **Out There** | Resource triangle (fuel / oxygen / hull) on a phone-sized UI | Minimal resource HUD, very readable star map |
+| **Ostranauts** | A grounded, realistic take: debt, ship maintenance, crew needs | Loan/debt pressure, maintenance as a constant drain, realistic system wear |
+| **The Banner Saga** | Caravan morale and supplies, plus story choices that carry forward | Morale as a resource that decisions spend, consequences across chapters |
+| **RimWorld** | A "storyteller" that paces events from colony state | An event director that pushes harder when you're rich and eases off when you're struggling |
+| **Football Manager / Out of the Park Baseball** | Management-sim UX you already know from the TallyLax work | Inbox-style news, "continue until something happens", staff/crew attribute cards, season reviews |
+
+Common thread: **readable numbers, a few meaningful choices per day, and consequences that carry forward.** TallySpace already has the numbers. Phases 2 and 4 add the consequences.
+
+---
+
+## 4. Design assets needed
+
+Style: flat vector on the current dark navy UI (`#020617` / `#0f172a`), cyan accent `#38bdf8`, status colours green / amber / red. Everything as **SVG** so it stays sharp and tiny. Most of it can be generated in code, so no artist is required for v1.
+
+| # | Asset | Count | Format / size | How to make it |
+|---|---|---|---|---|
+| 1 | Logo / wordmark + favicon | 1 + 1 | SVG; favicon 32 & 180 px PNG | Hand-made SVG |
+| 2 | Sector map | 1 (data-driven) | Inline SVG, responsive | **Code**: add `x,y` to each system in `systems.js` and draw nodes and lanes |
+| 3 | System icons/badges | 6 (one per system) | SVG 48 px | Code or hand-made: station silhouette + security ring |
+| 4 | Ship side profiles | 3 (freighter, corvette, cutter) | SVG ~320×120 | Hand-made or commissioned; used on new-game and command screens |
+| 5 | Ship schematics (rooms) | 3 | SVG ~480×200, 11 rooms each with an `id` per compartment | Hand-made outline; code colours each room by condition |
+| 6 | Resource icons | 8: cash, fuel, hull, morale, fatigue, loyalty, crew, day | SVG 20 px, single colour | Icon set (e.g. Lucide/Tabler, MIT) or hand-made |
+| 7 | Contract-type icons | 6: Freight, Passenger, Survey, Escort, Salvage Lead, Emergency Delivery | SVG 24 px | Same icon set |
+| 8 | Compartment icons | 11 | SVG 16 px | Same icon set |
+| 9 | Operation-mode icons | 3: LOW / NORMAL / HIGH | SVG 16 px | Gauge glyphs |
+| 10 | Crew avatars | Procedural: 6 species × role colour × archetype accessory | SVG 64 px, layered | **Code**: base head shape per species + uniform colour per role + accessory per archetype |
+| 11 | Captain archetype portraits | 6 | SVG/PNG 160 px | Commission or AI-assisted (check licence) |
+| 12 | Event card art (Phase 4) | ~10 to start | PNG/WebP 600×300 | Commission or AI-assisted; reused across events |
+| 13 | Station backdrops | 6 | WebP 1200×300, under 80 KB | Optional polish |
+| 14 | UI sounds (optional) | 5: click, payout, alert, launch, arrive | OGG under 20 KB | Free libraries (e.g. Kenney, CC0) |
+
+**Built in code (`src/ui/art.js`):** items 1 (mark + favicon), 2, 4 (procedural side profiles, v2.2), 5, 6, 7 (as coloured type badges) and 10. Still open: archetype portraits (11), event art (12), station backdrops (13) and sounds (14).

@@ -1,5 +1,6 @@
 import { species } from '../data/species.js';
 import CrewMember from './CrewMember.js';
+import { FIRST_NAMES, LAST_NAMES, HISTORIES } from '../data/names.js';
 
 
 const speciesRollTable = [
@@ -11,13 +12,7 @@ const speciesRollTable = [
   { key: 'rock', weight: 3 }
 ];
 
-const histories = [
-  'Ran courier routes through disputed lanes and knows every shortcut beacon.',
-  'Worked station-side logistics before signing onto independent ships.',
-  'Survived a failed salvage venture and is hungry for a comeback.',
-  'Left a corporate posting after whistleblowing on procurement fraud.',
-  'Grew up in transfer docks and treats every ship like home.'
-];
+
 
 export default class CrewGenerator {
   constructor({ rng, archetypes, traits }) {
@@ -38,7 +33,7 @@ export default class CrewGenerator {
 
   generateCandidate() {
     const archetype = this.rng.pick(this.archetypes);
-    const name = this.rng.pick(archetype.names);
+    const name = `${this.rng.pick(FIRST_NAMES)} ${this.rng.pick(LAST_NAMES)}`;
     const attributes = Object.fromEntries(
       Object.entries(archetype.baseAttributes).map(([key, base]) => [key, Math.max(1, Math.min(100, base + this.rng.int(-10, 10)))])
     );
@@ -67,7 +62,7 @@ export default class CrewGenerator {
       wage,
       traits,
       archetype: archetype.name,
-      personalHistory: this.rng.pick(histories),
+      personalHistory: this.rng.pick(HISTORIES),
       rolePreference,
       riskTolerance: this.rng.int(20, 90),
       discipline: this.rng.int(30, 90),

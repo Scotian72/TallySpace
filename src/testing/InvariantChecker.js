@@ -1,8 +1,16 @@
+import { systemById as SYSTEMS_BY_ID } from '../data/systems.js';
+import { POSTS } from '../data/officers.js';
+import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
+import { DERELICT_SYSTEMS, DERELICT_RULES } from '../data/derelict.js';
+import { ENCOUNTERS, APPROACHES, PLACES } from '../data/sectors.js';
+import { GOODS, GOOD_IDS, TRADE_RULES } from '../data/trade.js';
+import { FACTIONS, FACTION_IDS, CRISES, CRISIS_IDS } from '../data/factions.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
+const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
 
 export function runInvariantChecks(ctx) {
-  const { day, prevDay, company, ship, systemsById, contracts, uniqueUiIds = [], activeMissionDays = 0, exportState = null } = ctx;
+  const { day, prevDay, company, ship, systemsById, contracts, uniqueUiIds = [], activeMissionDays = 0, exportState = null, session = null } = ctx;
   const failures = [];
   if (typeof prevDay === 'number' && day !== prevDay + 1) failures.push(`Day increment invalid: expected ${prevDay + 1}, got ${day}`);
   if (!isFiniteNumber(company?.cash)) failures.push('Cash must be a finite number');
@@ -12,13 +20,211 @@ export function runInvariantChecks(ctx) {
   if ((company?.crew?.length ?? 0) > (ship?.maxCrew ?? Number.MAX_SAFE_INTEGER)) failures.push('Crew exceeds max crew');
   const phase = ship?.activeContract ? (ship?.travelPlan ? 'EN_ROUTE' : 'ACCEPTED') : 'IDLE';
   if (!VALID_MISSION_PHASES.has(phase)) failures.push(`Invalid mission phase: ${phase}`);
+  if (ship?.activeContract && !ship?.travelPlan) failures.push('Active contract has no voyage (contract can never resolve)');
+  if (ship?.compartments?.hull !== ship?.integrity) failures.push(`Hull compartment (${ship?.compartments?.hull}) out of sync with integrity (${ship?.integrity})`);
   if (ship?.activeContract && activeMissionDays > 45) failures.push('Active mission appears stuck too long');
-  const resolvedCount = (ship?.historyLog ?? []).filter((entry) => String(entry).includes('resolved as')).length;
-  if ((ship?.totalMissionsCompleted ?? 0) !== resolvedCount) failures.push('totalMissionsCompleted mismatch with history log');
+  // The history log is capped, so count against the session's mission stats.
+  if (session) {
+    const st = session.stats;
+    const onThisShip = st.missionsSucceeded + st.missionsPartial + st.missionsFailed - (st.missionsOnEarlierShips ?? 0);
+    if ((ship?.totalMissionsCompleted ?? 0) !== onThisShip) failures.push('totalMissionsCompleted mismatch with mission stats');
+  } else if ((ship?.historyLog?.length ?? 0) > 100) failures.push('Ship history log is not capped');
   if (ship?.travelPlan && (!ship.travelPlan.to || !ship.travelPlan.from)) failures.push('travelState missing required route fields');
   if (!systemsById?.[ship?.location]) failures.push(`Invalid ship location: ${ship?.location}`);
   (contracts ?? []).forEach((contract) => { if (!systemsById?.[contract.origin] || !systemsById?.[contract.destination]) failures.push(`Contract ${contract.id} has invalid origin/destination`); });
   if (uniqueUiIds.length) failures.push(`Duplicate UI IDs detected: ${uniqueUiIds.join(', ')}`);
+  if (session) {
+    if (!isFiniteNumber(session.loan?.balance) || session.loan.balance < 0) failures.push('Loan balance must be a non-negative number');
+    if (session.reputation < 0 || session.reputation > 100) failures.push(`Reputation out of range: ${session.reputation}`);
+    if (!isFiniteNumber(session.heat) || session.heat < 0 || session.heat > 100) failures.push(`Legal heat out of range: ${session.heat}`);
+    (company?.crew ?? []).forEach((c) => {
+      if (c.morale < 0 || c.morale > 100 || c.fatigue < 0 || c.fatigue > 100) failures.push(`${c.name} has morale/fatigue out of range`);
+      if (c.injuredDays < 0) failures.push(`${c.name} has negative injury days`);
+    });
+    if (company?.crew?.filter((c) => c.isFounder).length !== 1) failures.push('Exactly one founder must be aboard');
+    if (!ship?.captain || !company.crew.includes(ship.captain)) failures.push('Captain must be a current crew member');
+    if (Object.values(ship?.compartments ?? {}).some((v) => v < 0 || v > 100)) failures.push('Compartment out of 0-100 range');
+    if ((ship?.modules?.length ?? 0) > (ship?.utilitySlots ?? 0)) failures.push('More modules than utility slots');
+    if (ship?.fuel > session.getFuelCapacity()) failures.push('Fuel above capacity');
+    if (!isFiniteNumber(session.company.cash)) failures.push('Cash is NaN or infinite');
+    if (session.ship.travelPlan && session.ship.travelPlan.daysRemaining < 1) failures.push('Voyage has no days remaining but has not docked');
+    checkCourse(session, failures);
+    checkMarket(session, failures);
+    checkFactions(session, failures);
+    if ((ship?.historyLog?.length ?? 0) > 100) failures.push('Ship history log is not capped');
+    if ((company?.eventLog?.length ?? 0) > 400) failures.push('Captain\'s log is not capped');
+    (company?.crew ?? []).forEach((c) => { if (c.level > 10) failures.push(`${c.name} is above the level cap`); });
+    const names = (company?.crew ?? []).map((c) => c.name);
+    if (new Set(names).size !== names.length) failures.push('Two crew members share a name');
+    checkFleet(session, failures);
+    checkReach(session, failures);
+    checkPeople(session, failures);
+    checkDerelict(session, failures);
+  }
   if (exportState) ['version', 'day', 'company', 'ships', 'crew', 'eventLog'].forEach((field) => { if (!(field in exportState)) failures.push(`Missing required export field: ${field}`); });
   return failures;
+}
+
+// The derelict start (v3.1).
+function checkDerelict(session, failures) {
+  const d = session.derelict;
+  if (!d) return;
+  if (!['adrift', 'rescued', 'lost', 'scrapped'].includes(d.status)) failures.push(`Derelict has an unknown status: ${d.status}`);
+  Object.entries(DERELICT_SYSTEMS).forEach(([k, sys]) => {
+    const v = d.systems?.[k];
+    if (!v || !isFiniteNumber(v.work) || v.work < 0 || v.work > sys.work) failures.push(`Derelict ${k} work out of range`);
+    if (v && v.work > 0 && !v.parts) failures.push(`Derelict ${k} worked on without parts`);
+  });
+  if (d.status === 'adrift') {
+    if (session.day > d.deorbitDay) failures.push('Derelict is past her deorbit day but still adrift');
+    if (d.crew.length > DERELICT_RULES.partyMax) failures.push('Derelict work party is over its bunks');
+    if (d.crew.some((c) => c.isFounder || c.post)) failures.push('The founder or an officer is on the work party');
+  } else if (d.crew.length) failures.push('A work party is left aboard a derelict that is no longer adrift');
+  const names = [...session.company.crew, ...session.fleet.flatMap((e) => e.crew), ...d.crew].map((c) => c.name);
+  if (new Set(names).size !== names.length) failures.push('Two people in the company share a name (work party included)');
+  if (d.status === 'rescued' && session.ship.templateId === 'skiff' && session.stats.shipsOwned === 2) failures.push('Rescued, but still flying the skiff');
+}
+
+// Officer posts and written characters.
+function checkPeople(session, failures) {
+  const ships = [{ name: session.ship.name, crew: session.company.crew, captain: session.ship.captain }, ...(session.fleet ?? []).map((e) => ({ name: e.ship.name, crew: e.crew, captain: e.ship.captain }))];
+  const ids = [];
+  ships.forEach((sh) => {
+    const held = sh.crew.filter((c) => c.post).map((c) => c.post);
+    if (new Set(held).size !== held.length) failures.push(`${sh.name}: two officers hold one post`);
+    held.forEach((p) => { if (!POSTS[p]) failures.push(`${sh.name}: unknown post ${p}`); });
+    if (sh.captain?.post) failures.push(`${sh.name}: the captain holds an officer post`);
+    sh.crew.forEach((c) => {
+      if (!c.characterId) return;
+      ids.push(c.characterId);
+      const st = session.characters?.[c.characterId];
+      if (!st) failures.push(`${c.name} has no story state`);
+      else if (st.status !== 'aboard') failures.push(`${c.name} is aboard but their story says they left`);
+    });
+  });
+  (session.company.availableCrew ?? []).forEach((c) => { if (c.characterId) { ids.push(c.characterId); if (session.characters?.[c.characterId]) failures.push(`${c.name} is for hire but was already hired`); } });
+  if (new Set(ids).size !== ids.length) failures.push('A written character is in two places at once');
+  ids.forEach((id) => { if (!CHARACTER_BY_ID[id]) failures.push(`Unknown character ${id}`); });
+  Object.values(session.characters ?? {}).forEach((st) => { if (!Number.isInteger(st.stage) || st.stage < 0) failures.push('Story stage out of range'); });
+  (session.perks ?? []).forEach((p) => { if (!PERKS[p]) failures.push(`Unknown perk ${p}`); });
+  // Growth by doing.
+  ships.forEach((sh) => sh.crew.forEach((c) => {
+    ['command', 'navigation', 'engineering', 'tactical'].forEach((k) => {
+      const v = c.attributes[k];
+      if (v != null && (!Number.isFinite(v) || v < 1 || v > 100)) failures.push(`${c.name}: ${k} out of range (${v})`);
+    });
+    Object.values(c.practice ?? {}).forEach((v) => { if (!Number.isFinite(v) || v < 0) failures.push(`${c.name}: bad practice points`); });
+    if (c.raiseAsk && (c.isFounder || !Number.isFinite(c.raiseAsk.amount))) failures.push(`${c.name}: bad raise request`);
+    if (!Number.isFinite(c.wage) || c.wage < 0) failures.push(`${c.name}: bad wage`);
+  }));
+}
+
+// The living Reach and Marrow Line.
+function checkReach(session, failures) {
+  const r = session.reach;
+  if (!r) { failures.push('Reach state missing'); return; }
+  Object.entries(r.stations).forEach(([id, st]) => {
+    if (!systemsByIdOf(id)) failures.push(`Reach has an unknown station ${id}`);
+    if (!isFiniteNumber(st.standing) || st.standing < 0 || st.standing > 100) failures.push(`Standing at ${id} out of range: ${st.standing}`);
+    if (!isFiniteNumber(st.pressure)) failures.push(`Pressure at ${id} is not a number`);
+    const sec = session.securityOf(id);
+    if (sec < 5 || sec > 95) failures.push(`Security at ${id} out of range: ${sec}`);
+  });
+  r.conditions.forEach((c) => {
+    if (!isFiniteNumber(c.until) || c.until < session.day) failures.push(`Condition ${c.id} has expired but is still active`);
+  });
+  if (r.conditions.filter((c) => c.type === 'blockade').length > 1) failures.push('More than one blockade at once');
+  const v = r.rival;
+  if (v.strength < 0 || v.strength > 100) failures.push(`Rival strength out of range: ${v.strength}`);
+  if (v.relation < -100 || v.relation > 100) failures.push(`Rival relation out of range: ${v.relation}`);
+  if (v.status === 'gone' && !v.outcome) failures.push('Rival is gone with no outcome');
+}
+
+// Fleet ships run by hired captains.
+function checkFleet(session, failures) {
+  const fleet = session.fleet ?? [];
+  const everyone = [...session.company.crew];
+  fleet.forEach((e) => {
+    const { ship } = e;
+    const tag = `Fleet ${ship?.name ?? e.id}`;
+    if (!isFiniteNumber(ship.fuel) || ship.fuel < 0) failures.push(`${tag}: fuel invalid`);
+    if (ship.compartments.hull !== ship.integrity) failures.push(`${tag}: hull out of sync`);
+    if (Object.values(ship.compartments).some((v) => !isFiniteNumber(v) || v < 0 || v > 100)) failures.push(`${tag}: compartment out of range`);
+    if (e.crew.length > ship.maxCrew) failures.push(`${tag}: crew exceeds berths`);
+    if (ship.captain && !e.crew.includes(ship.captain)) failures.push(`${tag}: captain is not aboard`);
+    if (e.crew.some((c) => c.isFounder)) failures.push(`${tag}: the founder is aboard a fleet ship`);
+    if (ship.activeContract && !ship.travelPlan) failures.push(`${tag}: contract with no voyage`);
+    if (ship.travelPlan && ship.travelPlan.daysRemaining < 1) failures.push(`${tag}: voyage never docked`);
+    if (ship.travelPlan && ship.travelPlan.daysRemaining > 60) failures.push(`${tag}: voyage stuck`);
+    if (!isFiniteNumber(e.totals.income) || !isFiniteNumber(e.totals.costs)) failures.push(`${tag}: ledger is not a number`);
+    e.crew.forEach((c) => { if (c.morale < 0 || c.morale > 100 || c.fatigue < 0 || c.fatigue > 100) failures.push(`${tag}: ${c.name} morale/fatigue out of range`); });
+    everyone.push(...e.crew);
+  });
+  if (new Set(everyone).size !== everyone.length) failures.push('A crew member is on two ships at once');
+  if (fleet.length > 3) failures.push('Fleet larger than the operator licence');
+  fleet.forEach((e) => e.crew.forEach((c) => {
+    const r = c.captainRecord;
+    if (r && (!isFiniteNumber(r.trust) || r.trust < 0 || r.trust > 100)) failures.push(`${c.name}: captain trust out of range`);
+  }));
+  const pc = session.pendingFleetCall;
+  if (pc && !fleet.some((e) => e.id === pc.entryId)) failures.push('Radio call from a ship that is not in the fleet');
+  if (pc && session.pendingEvent) failures.push('A radio call and a ship event are both waiting');
+  (session.fleetFollowUps ?? []).forEach((f) => { if (!fleet.some((e) => e.id === f.entryId)) failures.push(`Follow-up ${f.id} for a ship that is gone`); });
+}
+
+// Action points and courses (v3.2).
+function checkFactions(session, failures) {
+  const f = session.factions;
+  if (!f) { failures.push('No factions'); return; }
+  FACTION_IDS.forEach((id) => {
+    const v = f.standing?.[id];
+    if (!isFiniteNumber(v) || v < 0 || v > 100) failures.push(`Faction standing out of range: ${id}`);
+  });
+  Object.entries(f.owners ?? {}).forEach(([st, owner]) => { if (!SYSTEMS_BY_ID[st] || !FACTIONS[owner]) failures.push(`Bad station owner ${st}: ${owner}`); });
+  CRISIS_IDS.forEach((id) => {
+    const c = f.crises?.[id];
+    if (!c || !['waiting', 'open', 'over'].includes(c.status)) { failures.push(`Bad crisis state: ${id}`); return; }
+    if (c.balance < -100 || c.balance > 100) failures.push(`Crisis balance out of range: ${id}`);
+    if (c.side && !CRISES[id].sides.includes(c.side)) failures.push(`Crisis side invalid: ${id}`);
+    if (c.status === 'over' && !CRISES[id].sides.includes(c.winner)) failures.push(`Crisis over with no winner: ${id}`);
+    if (c.status === 'open' && !(c.ends > c.start)) failures.push(`Open crisis has no end: ${id}`);
+  });
+}
+
+function checkMarket(session, failures) {
+  const m = session.market;
+  if (!m) { failures.push('No market'); return; }
+  Object.entries(m.hold ?? {}).forEach(([g, h]) => {
+    if (!GOODS[g]) failures.push(`Unknown goods in hold: ${g}`);
+    if (!Number.isInteger(h.qty) || h.qty <= 0) failures.push(`Bad hold quantity for ${g}`);
+    if (!isFiniteNumber(h.cost) || h.cost < 0) failures.push(`Bad cost basis for ${g}`);
+  });
+  const used = Object.values(m.hold ?? {}).reduce((a, h) => a + h.qty, 0);
+  if (used > session.getCargoCapacity()) failures.push(`Trade goods (${used}) overflow the hold (${session.getCargoCapacity()})`);
+  Object.entries(m.stations ?? {}).forEach(([id, goods]) => GOOD_IDS.forEach((g) => {
+    const st = goods[g];
+    if (!st || !Number.isInteger(st.stock) || st.stock < 0) failures.push(`Bad stock of ${g} at ${id}`);
+    else if (Math.abs(st.drift) > TRADE_RULES.driftMax + 1e-9) failures.push(`Price drift out of range for ${g} at ${id}`);
+  }));
+}
+
+function checkCourse(session, failures) {
+  const plan = session.ship.travelPlan;
+  (plan?.points ?? []).forEach((pt, i) => {
+    if (!ENCOUNTERS[pt.truth] || !PLACES[pt.place]) failures.push(`Action point ${i} is unknown`);
+    if (pt.day < 1 || pt.day > plan.totalDays) failures.push(`Action point ${i} is off the voyage`);
+    if (!APPROACHES[pt.approach]) failures.push(`Action point ${i} has a bad approach`);
+    if (pt.readings.length > 6 || pt.readings.some((r) => !ENCOUNTERS[r.t] || !(r.a > 0 && r.a < 1))) failures.push(`Action point ${i} has bad sensor readings`);
+  });
+  if ((plan?.points?.length ?? 0) > 3) failures.push('Too many action points on one voyage');
+  if (plan && plan.totalDays < plan.daysRemaining) failures.push('Voyage has more days left than its length');
+  const c = session.course;
+  if (c && (!SYSTEMS_BY_ID[c.to] || c.stops.some((id) => !SYSTEMS_BY_ID[id]))) failures.push('Course has an unknown station');
+  if (c && session.ship.activeContract) failures.push('Course set while on a contract');
+  const f = session.pendingCombat;
+  if (f) {
+    if (session.pendingEvent) failures.push('A fight and an event at once');
+    if (!(f.enemyHull >= 0 && f.enemyHull <= 100) || !(f.enemyGuns >= 0) || !(f.enemyDrive >= 0 && f.enemyDrive <= 100)) failures.push('Fight state out of range');
+    if (f.round < 1 || f.round > 8) failures.push('Fight round out of range');
+  }
 }

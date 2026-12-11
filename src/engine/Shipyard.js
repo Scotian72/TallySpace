@@ -1,0 +1,208 @@
+// The shipyard: a used-ship market at each yard station, custom builds, trade-ins and
+// ship financing. Rules (Canaan Mutual's terms):
+//   - You trade your current ship in. Its value first pays off what you still
+//     owe on it; whatever is left over (equity) counts toward the new ship.
+//   - The bank wants 10% of the price up front, in cash or equity, and won't
+//     lend to a company with more than one missed payment on its record.
+//   - A new loan starts on the usual two-year schedule. Missed-payment strikes
+//     follow you: it's the same bank.
+//   - Custom builds take a 10% deposit when ordered and are delivered at the
+//     yard that built them; take delivery while docked there.
+import { createLoan } from './Loan.js';
+import { buildShip, designPrice, designStats, normalizeDesign, sanitizeShipName, tradeInValue } from './ShipBuilder.js';
+import * as Trade from './Trade.js';
+import { SHIP_CLASSES, SHIPYARD_RULES as R, USED_QUIRKS_BAD, USED_QUIRKS_GOOD, SHIP_NAME_PARTS } from '../data/shipyard.js';
+import { DIFFICULTIES, MODULES } from '../data/rules.js';
+import { systemById } from '../data/systems.js';
+
+const CLASS_IDS = Object.keys(SHIP_CLASSES);
+
+function registryNumber(rng) { return `NC-${rng.int(1000, 9999)}`; }
+
+function usedListing(s, systemId, index) {
+  const { rng } = s;
+  const classId = rng.pick(CLASS_IDS);
+  const cls = SHIP_CLASSES[classId];
+  const ageYears = rng.int(4, 26);
+  const condition = Math.max(48, Math.min(94, Math.round(94 - ageYears * 1.4 + rng.int(-6, 6))));
+  const quirks = [];
+  if (ageYears > 10 && rng.next() < 0.4 + ageYears / 60) quirks.push(rng.pick(USED_QUIRKS_BAD));
+  if (rng.next() < 0.3) quirks.push(rng.pick(USED_QUIRKS_GOOD.filter((q) => !quirks.includes(q))));
+  const newPrice = designPrice(cls.design);
+  const price = Math.round((newPrice * Math.max(0.38, 1 - 0.032 * ageYears) * (0.55 + 0.45 * condition / 100)) / 500) * 500;
+  const name = `${rng.pick(SHIP_NAME_PARTS.first)} ${rng.pick(SHIP_NAME_PARTS.second)}`;
+  return { id: `U-${systemId}-${s.day}-${index}`, classId, name, ageYears, condition, quirks, price, registry: registryNumber(rng) };
+}
+
+// Restocks the yard you're docked at every 30 days. Called by the daily tick
+// (never by the UI), so looking at the market never changes the game.
+export function refreshShipMarket(s) {
+  const here = s.ship.location;
+  if (s.ship.travelPlan || !systemById[here]?.yard) return;
+  s.shipMarket = s.shipMarket ?? {};
+  const market = s.shipMarket[here];
+  if (!market || s.day - market.day >= R.marketRefreshDays) {
+    s.shipMarket[here] = { day: s.day, listings: Array.from({ length: R.listingsPerYard }, (_, i) => usedListing(s, here, i)) };
+  }
+}
+
+export function getShipMarket(s) {
+  if (s.ship.travelPlan || !s.currentSystem.yard) return [];
+  return s.shipMarket?.[s.ship.location]?.listings ?? [];
+}
+
+export function getYardBlocker(s) {
+  if (s.isOver) return 'The company is closed.';
+  if (s.pendingEvent) return 'Deal with the current situation first.';
+  if (s.ship.travelPlan) return 'Dock at a shipyard first.';
+  if (!s.currentSystem.yard) return 'No shipyard here: New Canaan and Arclight Yard sell ships.';
+  if (s.ship.activeContract) return 'Finish your contract first.';
+  if (Trade.holdUsed(s)) return 'Sell the trade goods in the hold first.';
+  return null;
+}
+
+// The deal for a ship at `price`, of which `paid` is already paid (a deposit).
+export function quoteShip(s, { price, paid = 0, maxCrew = Infinity }) {
+  const tradeIn = tradeInValue(s.ship, s.day);
+  const owed = Math.max(0, Math.ceil(s.loan.balance));
+  const equity = tradeIn - owed;
+  const due = price - paid;
+  const cashOutright = Math.max(0, due - equity);
+  const cashBack = Math.max(0, equity - due); // a trade-in worth more than the new ship
+  const downPayment = Math.max(0, Math.round(price * R.downPayment) - paid - Math.max(0, equity)) + Math.max(0, -equity);
+  const principal = Math.max(0, due - equity - downPayment);
+  const loan = principal > 0 ? createLoan({ principal, apr: DIFFICULTIES[s.difficulty].apr, startDay: s.day }) : null;
+  let blocker = getYardBlocker(s);
+  if (!blocker && s.company.crew.length > maxCrew) blocker = `Your ${s.company.crew.length} crew won't fit in ${maxCrew} bunks.`;
+  const financeBlocker = blocker
+    ?? (s.loan.strikes > R.maxStrikesToFinance ? `${s.loan.lender} won't lend with ${s.loan.strikes} missed payments on your record.` : null)
+    ?? (s.company.cash < downPayment ? `Needs $${downPayment.toLocaleString()} down (you have $${Math.max(0, s.company.cash).toLocaleString()}).` : null);
+  const outrightBlocker = blocker ?? (s.company.cash < cashOutright ? `Needs $${cashOutright.toLocaleString()} in cash.` : null);
+  return {
+    price, paid, tradeIn, owed, equity, due, cashOutright, cashBack, downPayment, principal,
+    weeklyPayment: loan?.weeklyPayment ?? 0, blocker, financeBlocker, outrightBlocker
+  };
+}
+
+// Swaps the company onto a new ship and settles the money.
+function completePurchase(s, newShip, quote, financed, label) {
+  const old = s.ship;
+  const cashSpent = financed ? quote.downPayment : quote.cashOutright;
+  s.company.cash -= cashSpent;
+  s.trackFinance({ otherExpense: Math.max(0, cashSpent) });
+  if (quote.cashBack > 0) { s.company.cash += quote.cashBack; s.trackFinance({ income: quote.cashBack }); }
+  // The trade-in clears what was owed on the old ship.
+  const prior = s.loan;
+  const strikes = prior.strikes;
+  const missed = prior.missedPayments;
+  if (financed && quote.principal > 0) {
+    s.loan = { ...createLoan({ principal: quote.principal, apr: DIFFICULTIES[s.difficulty].apr, startDay: s.day }), strikes, missedPayments: missed, onTimeStreak: prior.onTimeStreak };
+  } else {
+    // Owned outright. If this clears the original loan, checkLoanPaidOff below
+    // records the payoff (and wins the game if it was still running).
+    s.loan = { ...prior, balance: 0 };
+  }
+  newShip.captain = old.captain;
+  newShip.location = old.location;
+  newShip.jumps = 0;
+  newShip.historyLog = [`Day ${s.day}: ${label}. Traded in the ${old.name}.`];
+  s.company.fleet[0] = newShip;
+  s.ship = newShip;
+  s.ship.crewCount = s.company.crew.length;
+  s.stats.shipsOwned = (s.stats.shipsOwned ?? 1) + 1;
+  s.stats.missionsOnEarlierShips = s.stats.missionsSucceeded + s.stats.missionsPartial + s.stats.missionsFailed;
+  s.say(`${label}: the ${newShip.name} (${newShip.hullClass}) is yours. The ${old.name} went in trade for $${quote.tradeIn.toLocaleString()}.${quote.principal > 0 && financed ? ` New loan $${quote.principal.toLocaleString()} at $${s.loan.weeklyPayment.toLocaleString()} a week, first payment day ${s.loan.nextDueDay}.` : ' Paid in full.'}`);
+  s.checkLoanPaidOff();
+  return { ok: true, message: s.lastMessage };
+}
+
+export function buyUsedShip(s, listingId, financed = true) {
+  const g = s.guard(); if (g) return g;
+  const listing = getShipMarket(s).find((l) => l.id === listingId);
+  const cls = listing ? SHIP_CLASSES[listing.classId] : null;
+  if (!listing || !cls) return s.say('That ship has already been sold.', false);
+  const stats = designStats(cls.design);
+  const quote = quoteShip(s, { price: listing.price, maxCrew: stats.maxCrew });
+  const blocker = financed ? quote.financeBlocker : quote.outrightBlocker;
+  if (blocker) return s.say(`Can't buy the ${listing.name}: ${blocker}`, false);
+  const ship = buildShip({
+    design: cls.design, name: listing.name, registry: listing.registry, condition: listing.condition, quirks: listing.quirks,
+    location: s.ship.location, classId: listing.classId, value: listing.price, ageYears: listing.ageYears, day: s.day, rng: s.rng
+  });
+  s.shipMarket[s.ship.location].listings = s.shipMarket[s.ship.location].listings.filter((l) => l.id !== listingId);
+  return completePurchase(s, ship, quote, financed, `Bought the used ${cls.name}`);
+}
+
+export function orderShip(s, design, name) {
+  const g = s.guard(); if (g) return g;
+  const blocker = getYardBlocker(s);
+  if (blocker) return s.say(`Can't order a ship: ${blocker}`, false);
+  if (s.shipOrder) return s.say(`The yard is already building the ${s.shipOrder.name}.`, false);
+  const d = normalizeDesign(design);
+  const stats = designStats(d);
+  const deposit = Math.round(stats.price * R.orderDeposit);
+  if (s.company.cash < deposit) return s.say(`The yard wants a $${deposit.toLocaleString()} deposit to start building.`, false);
+  s.company.cash -= deposit;
+  s.trackFinance({ otherExpense: deposit });
+  const shipName = sanitizeShipName(name, 'New Venture');
+  s.shipOrder = { design: d, name: shipName, price: stats.price, deposit, yard: s.ship.location, orderedDay: s.day, readyDay: s.day + stats.buildDays, registry: registryNumber(s.rng) };
+  return s.say(`Ordered the ${shipName} at ${s.currentSystem.short}: $${stats.price.toLocaleString()}, $${deposit.toLocaleString()} deposit paid. Ready on day ${s.shipOrder.readyDay}.`);
+}
+
+export function cancelShipOrder(s) {
+  const g = s.guard(); if (g) return g;
+  const order = s.shipOrder;
+  if (!order) return { ok: false, message: 'No ship on order.' };
+  const refund = Math.round(order.deposit * R.cancelRefund);
+  s.company.cash += refund;
+  s.trackFinance({ income: refund });
+  s.shipOrder = null;
+  return s.say(`Cancelled the ${order.name}. The yard kept half the deposit and refunded $${refund.toLocaleString()}.`);
+}
+
+export function getDeliveryQuote(s) {
+  const order = s.shipOrder;
+  if (!order) return null;
+  const quote = quoteShip(s, { price: order.price, paid: order.deposit, maxCrew: designStats(order.design).maxCrew });
+  let blocker = null;
+  if (s.day < order.readyDay) blocker = `Still being built: ready on day ${order.readyDay}.`;
+  else if (s.ship.location !== order.yard || s.ship.travelPlan) blocker = `Dock at ${systemById[order.yard].short} to take delivery.`;
+  return { ...quote, order, blocker: blocker ?? quote.blocker, financeBlocker: blocker ?? quote.financeBlocker, outrightBlocker: blocker ?? quote.outrightBlocker };
+}
+
+export function takeDelivery(s, financed = true) {
+  const g = s.guard(); if (g) return g;
+  const quote = getDeliveryQuote(s);
+  if (!quote) return { ok: false, message: 'No ship on order.' };
+  const blocker = financed ? quote.financeBlocker : quote.outrightBlocker;
+  if (blocker) return s.say(`Can't take delivery: ${blocker}`, false);
+  const { order } = quote;
+  const ship = buildShip({ design: order.design, name: order.name, registry: order.registry, location: order.yard, value: order.price, day: s.day });
+  ship.fuel = ship.fuelCapacity;
+  s.shipOrder = null;
+  return completePurchase(s, ship, quote, financed, `Took delivery of the ${order.name}`);
+}
+
+export function sellModule(s, id) {
+  const g = s.guard(); if (g) return g;
+  if (!s.hasModule(id)) return s.say('That module is not installed.', false);
+  if (s.ship.travelPlan || !s.currentSystem.yard) return s.say('Modules come out at a shipyard.', false);
+  const cargoAfter = s.getCargoCapacity() - (MODULES[id]?.effects?.cargo ?? 0);
+  if (Trade.holdUsed(s) > cargoAfter) return s.say(`The hold would be too small for the trade goods aboard. Sell some first.`, false);
+  const value = Math.round((MODULES[id]?.price ?? 0) * R.moduleResale);
+  s.ship.modules = s.ship.modules.filter((m) => m !== id);
+  s.company.cash += value;
+  s.trackFinance({ income: value });
+  if (id === 'extended-tanks') s.ship.fuel = Math.min(s.ship.fuel, s.getFuelCapacity());
+  return s.say(`Removed the ${MODULES[id].name} and sold it for $${value.toLocaleString()}.`);
+}
+
+export function renameShip(s, name) {
+  const clean = sanitizeShipName(name, '');
+  if (!clean) return s.say('Give the ship a name (letters, numbers, spaces).', false);
+  const old = s.ship.name;
+  if (clean === old) return { ok: true, message: 'Same name.' };
+  s.ship.name = clean;
+  s.ship.historyLog.unshift(`Day ${s.day}: Renamed from ${old}.`);
+  return s.say(`The ${old} is now the ${clean}. The crew paints the new name on the bow.`);
+}

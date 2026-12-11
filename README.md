@@ -1,0 +1,279 @@
+# TallySpace
+
+A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
+
+Current version: **v3.3.0**. See [docs/VISION.md](docs/VISION.md) for the long-range plan, [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
+
+## Run it
+
+No build step and no dependencies. ES modules need to be served over HTTP, not opened as a file:
+
+```bash
+python3 -m http.server 8080
+```
+
+Then open http://localhost:8080.
+
+## How to play (short version)
+
+1. **New Game:** choose how it starts.
+   - **The Derelict** (the story start): you and your best friend have sunk everything into a five-berth skiff, and you find a 200-year-old Petrel-class warship in a decaying orbit near Hollow Drift. Buy parts, hire a work party, crew her to eight and fly her out before the orbit decays (75 days on Normal). Rescue her and she's yours, with no loan.
+   - **Canaan Mutual** (classic): pick the loan terms, two companions and a starter ship, then pay the loan off.
+2. **Contracts tab:** each job shows pay, deposit, voyage length, odds, who decides it, and the *expected net* after wages and fuel. Accepting pays a 20% deposit and launches the ship. There are 13 kinds of work in five families (Transport, Security, Exploration, Extraction and Shadow), and each station posts the kinds that suit it: bounty hunts on the frontier, mining where there's ore, smuggling and piracy only where the Patrol is thin.
+3. **Advance days.** One turn is one day: do whatever you need while docked, then press Next Day. Every voyage passes **action points**, named places along the lane like the Static or Carrow's Shadow. Your sensors forecast what's waiting at each one as a probability (raiders 64%, quiet 22%...), and you choose how to take it: steady, go around (a day longer), or run dark. When something is there, the game stops for your decision; a fight plays out round by round, picking a tactic each time. Click any station on the map to plot a multi-stop course.
+4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
+5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard. The **Market** tab lets you trade nine goods: buy where a thing is made, sell where it's needed. You see live prices only where you're docked, so the price book shows what you saw last time.
+6. **Regions tab:** two regions of six stations, joined by the Kejik jump gate. Both change while you fly: security drifts, lanes close, fuel runs short, booms come and go. Each station has its own standing with you, and a rival company, Marrow Line, competes for the same work. A $30,000 transit licence opens the Ferrous Shoals, where work pays about 15% more. Three factions own the stations (the Union, the Halvorsen Consortium and the Freeholds). Your standing with each moves pay, prices and customs, and twice in a career they fight over a station and ask you to pick a side.
+7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
+8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*: six written characters with stories of their own.
+9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
+
+The full guide is in the in-game **How to Play** tab.
+
+## Saving
+
+- The game **autosaves after every action** (browser localStorage). Reloading the page shows a **Continue** screen.
+- **Download** / **Import** move a company between browsers or devices.
+- v1.1 saves load automatically: the ship gets a Normal-difficulty loan and the game carries on.
+- Each new game gets its own random seed. The seed and RNG state are stored in the save, so a loaded game continues exactly where it left off.
+
+## Developer tools
+
+```bash
+npm test                                   # 110 engine tests (Node 18+, no installs)
+npm run bot                                # careful bot: 730 days × 5 runs per ship
+node tools/run-bot.mjs 730 6 reckless      # reckless bot (should lose more often)
+node tools/run-bot.mjs 730 4 careful hard  # days, runs, style, difficulty
+```
+
+In the browser, the **Dev** tab runs the same bot on a *copy* of your current game (fixed seed, reproducible) and reports rule failures.
+
+## Code layout
+
+| Path | What lives there |
+|---|---|
+| `src/engine/GameSession.js` | Game state, player actions, the daily tick, loan, win/lose, save/load and migration. No DOM. |
+| `src/engine/EventDirector.js` | Picks choice events, works out skill-check odds, applies outcomes |
+| `src/engine/Modifiers.js` | Combines quirks, upgrades, background, command style and crew traits into one set of bonuses |
+| `src/engine/Loan.js`, `Career.js` | Loan maths and the end-of-career score |
+| `src/engine/Fleet.js` | Fleet ships run by hired captains: buying, crew transfers, standing orders, the daily run, selling, save/load |
+| `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
+| `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
+| `src/engine/Derelict.js`, `src/data/derelict.js` | The derelict start: the orbit timer, systems, parts, the work party, salvage, rescue, scrapping, the recovered logs and the war lore |
+| `src/engine/Course.js`, `src/data/sectors.js`, `src/data/waypointEvents.js` | Courses and action points: named places on every lane, what tends to wait there, sensor scans and honest forecasts, approaches, multi-stop courses, and the encounters at each point |
+| `src/engine/Factions.js`, `src/data/factions.js` | Factions: who owns each station, standing with each power and what it changes, the two conflicts (sides, balance, outcomes) and their events. Has its own random stream. |
+| `src/engine/Trade.js`, `src/data/trade.js` | Trade goods: what each station makes and needs, stock and price drift, the hold, buying and selling, the price book, customs and convoys. Has its own random stream. |
+| `src/engine/Combat.js`, `src/data/combat.js` | Turn-based fights: tactics, hit chances and damage from your real ship and crew, surrender and breaking off, outcomes and rewards |
+| `src/engine/Work.js` | New kinds of work: combat rating against threat, prospecting strikes, job wear, and the law (heat, fines, settling with the Patrol) |
+| `src/engine/Growth.js`, `src/data/growth.js` | Growth by doing: practice and potential ceilings, specialties, earned traits, role ratings, market value, raise requests |
+| `src/engine/Characters.js`, `src/data/characters.js` | The six written characters: where they wait to be hired, their story beats and events, and what happens to them |
+| `src/engine/Regions.js`, `src/data/regions.js` | Regions and jump gates: region of each station, the transit licence, tolls |
+| `src/engine/Reach.js`, `src/data/reach.js` | The living Reach: drifting security, station and lane conditions, station standing, news, and Marrow Line, the rival company. Has its own random stream. |
+| `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
+| `src/engine/*` | Ship, crew, company, contract board, RNG, new-game factory |
+| `src/data/rules.js` | **All balance numbers**: difficulties, contract types, upgrades, quirk/trait/perk effects |
+| `src/data/shipyard.js` | Frames, components, named ship classes, used-ship quirks and yard rules |
+| `src/data/events.js` | The 28 choice events (text, options, checks, outcomes), plus the 15 character beats from `characters.js` |
+| `src/data/*` | Stations (with region and map positions), ships, species, archetypes, names |
+| `src/ui/art.js` | Procedural SVG: sector map, ship schematics and side profiles, crew portraits, icons |
+| `src/ui/*` | DOM rendering (`UIController`) and the new-game screen |
+| `src/main.js` | Wires the UI to a `GameSession`: screens, autosave, import/export |
+| `src/testing/*` | Autoplay bot (careful/reckless), invariant checker, bot report |
+| `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
+
+## Changelog
+
+### v3.5.0: factions with sides
+- **Three powers own the stations.** The Union of Inner Worlds won the Meridian War and runs the Patrol, the customs rings and the bank. The Halvorsen Consortium owns the ore and most of the Shoals' cutters. The Freeholds are the independent stations of the old Drift Compact. Each station shows its owner on the Regions tab.
+- **Standing with each.** Jobs delivered at either end raise standing with the owners. Shadow work and robbing convoys cost you with the Union. Beating raiders on a lane and selling a station what it needs help. High standing slowly fades back toward the middle.
+- **Standing changes things.** Pay on jobs from their stations (up to ±15%), market prices (up to ±8%), an extra job posted for allies, double dock fees and fewer jobs where they're hostile. Union standing also sets how often customs search your hold.
+- **Two conflicts, and you can pick a side.** Around day 50–70 the Consortium tries to buy Copperhead. Around day 95–115 the Union tries to register Hollow Drift and the Blackline camps. Dock in that region and you're asked to take a side or stay out. Once you've picked one, every job you run for it in that region pushes the balance, and a moment partway through (a blockade, a raid gone wrong) can push it a long way. Left alone, the side with the money usually wins, but not always.
+- **The winner takes the station.** A Consortium Copperhead has dearer fuel and tighter docks; a free one sells fuel cheap. A registered Hollow Drift is safer, with a Patrol station in the middle and no more arms trade; a free one stays a little lawless. Backing the winners pays $6,000 and standing; the losers remember. Both show on your career score.
+- Faction events can have more than one paragraph now, and every event's text shows its paragraph breaks.
+- Balance (careful bot, 18 careers each): Normal one year 16 of 18 paid off and none lost; Hard two years 14 of 18; the derelict start rescued 17 of 18. Left alone, Copperhead sold in most careers; the bot usually backed the Union in the Drift, which won 23 of 32. A morale test now averages three careers instead of trusting one. 9 new tests (186 in all).
+
+### v3.4.0: trade goods
+- **Buy low, sell high.** A new **Market** tab trades nine goods: food, water ice, ore, refined metals, machine parts, medical supplies, luxuries, salvaged tech and unlicensed arms. Each station makes some (cheap, plenty of stock) and needs others (dear, short). Vesta grows food, Copperhead refines metal, New Canaan makes medicine and parts, and the frontier needs nearly everything.
+- **Prices move.** Each good drifts at each station, Reach conditions move prices (an ore strike makes ore cheap; a pirate surge makes medicine and arms dear), and you move them yourself: buying a lot pushes the price up and selling a lot pushes it down. Stock recovers over a couple of weeks, so the same run doesn't pay forever.
+- **You only know what you've seen.** Live prices only where you're docked. The **price book** keeps the prices from every station you've visited and how old they are. Each good shows the best place you know to sell it.
+- **One hold.** Trade goods share the hold with the job. A cargo job (freight, salvage, mining) needs 40% of the hold empty, so a full hold of speculation can cost you work. A bigger ship or cargo pods carry more.
+- **Arms** only change hands where security is 40 or lower. Customs at high-security stations sometimes search the hold, and a Patrol checkpoint always finds them: seized, fined, and a mark on your record.
+- **On the road:** a convoy at an action point will buy your cargo at a fair flat price, or sell you some of theirs. Raiders who beat you take a third of the hold, and you can now hand the cargo over to avoid a fight.
+- The Finances ledger has a Trade column, and trade profit is tracked.
+- The careful bot trades on the side, sized so its own selling doesn't kill the price. Balance (careful bot, Normal, one year, 18 careers): 16 of 18 paid off and 1 lost, against 12 paid off and 2 lost with trading turned off. Hard over two years: 15 of 18 paid off (14 in v3.3). The derelict start still rescues 16 of 18, and the reckless bot is unchanged. Trading adds about a sixth to a careful career's income: worth doing, not a replacement for contracts. `BOT_NO_TRADE=1` runs the bot without it. 9 new tests (177 in all).
+
+### v3.3.0: turn-based combat
+- **Fights are played out, round by round.** Choosing to fight raiders at an action point, rob a convoy, or turn on your bounty target opens the combat screen. Each round you pick a tactic, both ships fire, and the screen shows what's left of each side.
+- **Seven tactics:** *Close and fire* (both sides hit more often and harder), *Stand off and fire* (less damage both ways; good sensors help you aim), *Target their guns* (they hit back weaker), *Target their drive* (a ship that can't run has to surrender), *Evasive* (your pilot keeps you alive), *Demand surrender* (a command check that gets easier as they're hurt), and *Break off* (a navigation check, easier at long range or once their drive is damaged).
+- **Every number is on the screen:** your hit chance and damage range for each tactic, theirs back at you, and the odds of a surrender or a getaway.
+- **Your side is your real ship.** Guns come from the weapons bay and hardpoints, armour from plating and hull, hit chance from your best gunner, dodging and running from your best pilot, surrender demands from your captain. Damage lands on the hull as it happens, hits can damage the weapons bay, drive or sensor array, and crew can be hurt. Gunners and pilots learn from it.
+- **How a fight ends:** they break and run (raiders pay a Patrol bounty), they surrender (more), you get away, nobody wins after eight rounds, or your hull drops below 25% and you give up (raiders take 12% of your cash, up to $5,000).
+- **Three kinds of enemy:** raiders (threat from the lane's security), a convoy's escort (plunder, and a mark on your record), and a bounty target (win and the job is as good as done).
+- A fight blocks the calendar like any decision, and saves mid-round.
+- The careful bot weighs damage out against damage in, takes a cheap surrender, and leaves when it's losing. The reckless bot closes and shoots.
+- Balance (careful bot, 18 careers each, two years): Normal paid off 17 of 18 and Hard 14 of 18. None of the lost careers had a fight; they lost money the usual ways. The derelict start rescued 16 of 18. The reckless bot, which fights every raider with whatever ship it has, now loses most careers. 7 new tests (168 in all).
+
+### v3.2.0: courses and action points
+- **Every voyage passes action points.** Each lane has named places along it, 22 in all, each of a kind: traffic lanes, rock belts, ion fields, wreck fields, open dark and the gate throat. A short hop passes one point, a long job up to three. What waits at each point is decided when you launch and kept hidden.
+- **What can be there:** raiders, debris, an ion storm, a Patrol checkpoint, a trader convoy, a distress beacon, drifting salvage, or nothing at all. The kind of place sets the odds. Security at either end, pirate surges, patrol sweeps, lane storms, booms and your own record move them.
+- **Sensors give a probability scale.** Every day your sensors scan the points in range and report a contact. Better sensors see further ahead (one to three days) and are right more often (about 60% to 93%). The forecast is the honest probability given every contact so far, so two contacts that agree count for more than one, and a cheap array can be fooled. Sensor score comes from the array's condition, your best navigator, and gear: the Navigation suite, Survey array and Sensor Suite module, the Free Fleet survey suite (+18) and the Kittiwake's hangar (+6). A test checks that forecasts come true about as often as they say.
+- **Choose how to take each point:** *Steady* (deal with whatever is there), *Go around* (a day longer; usually misses it, better with a good navigator), or *Run dark* (ships often miss you, rocks and storms don't, and a patrol that spots you will wonder why). You can change your mind until you get there.
+- **Eight encounters with real choices.** Fight raiders, run, pay them off or bluff. Thread debris or crawl through it. Ride out an ion storm or push through. Heave to for a Patrol inspection, run, or bribe (contraband gets found). Buy fuel from a convoy, swap news for a clearer forecast ahead, or rob them. Answer a distress call or relay it and fly on. Bring drifting salvage aboard. And, once you own the Kittiwake, a signal on an old Free Fleet band that comes back as you travel.
+- **Plot a course anywhere.** Click any station on the map to see the quickest open route: each hop, its days, fuel and tolls, and the places you'll pass, coloured by danger. The ship docks at each stop for the night, can top up its fuel, and leaves in the morning. Take a contract or fly somewhere by hand and the course ends.
+- **The map shows the route** and the action points on your lane, coloured by danger.
+- Random events on the lane are rarer (16% a day to 10%), since action points now carry most of the drama.
+- Saves keep every point, contact and approach; the validator repairs damaged ones and the invariant checker watches them.
+- The careful bot reads the forecasts: it goes around raiders it can't beat and runs dark past patrols when its record or cargo won't stand a look.
+- Balance (careful bot, 18 careers each, two years): Normal paid off 18 of 18 and Hard 15 of 18, with 3 lost (v3.1: 16 of 18 paid off on Hard). The derelict start on Normal rescued 16 of 18. The reckless bot, which fights every raider it meets, loses more than before (9 of 18 in a year, up from 3). 10 new tests (161 in all).
+
+### v3.1.0: the derelict start
+- **A new way to begin, and the default.** You and your best friend have put every credit into the *Shoestring*, a five-berth skiff that barely holds together. Out past Hollow Drift you find a Petrel-class survey cruiser in a decaying orbit round Tessel, a moon of the gas giant Carrow. Her main computer is down and every log has been scrubbed.
+- **The lore.** Two hundred years ago the Meridian War ended with the Meridian Free Fleet outnumbered and outbuilt by the Union of Inner Worlds. The Free Fleet's ships were better, but there weren't enough of them, and the survivors withdrew into deep space and were never heard from again. The Patrol still flies the Union's colours.
+- **Your best friend** is a co-owner, not an employee: you name them, choose their pronouns (she, he or they) and their specialty (engineer, pilot or security), which decides their officer post. They draw no wage and never quit. Your company is named for the two of you.
+- **The orbit timer:** 90 days on Easy, 75 on Normal, 62 on Hard. Warnings come at 20, 10 and 3 days. Getting the thrusters working buys 12 more days.
+- **Five systems:** hull seals, life support, reactor, thrusters and drive, and the optional main computer. Each needs parts, bought at Hollow Drift or 15% cheaper at any shipyard, and then work.
+- **The work party** lives aboard her and works every day, whether you're there or not. Hire Drift labourers for about 60% of ship's pay, or send your own crew across. While you're docked at the Drift your skiff's crew helps too. Engineering skill sets the pace. Day labourers don't work for nothing: while your cash is below zero, the best-paid hand walks off each day.
+- **Fly her home** once the four needed systems are fixed, you have eight people between the skiff and the party, and you're docked at Hollow Drift. She's yours: the *Kittiwake*, a Petrel-class with room for 18, heavy armour, modular bays, two-century-old systems, and the smallest hangar bay in the Reach, which carries the *Shoestring*. The hangar gives a bonus on scouting and survey work.
+- **Sell what she carries to pay for parts.** Her survey suite is worth $16,000 and her lab stores $7,000. Kept, the suite gives her +8% on surveys and +5% on scouting and prospecting. It also holds four of the eight log fragments.
+- **Lose her and you get scrap.** If the orbit decays first, the party gets off with what they can carry. You can also give up and strip her early for more.
+- **Eight recovered logs** come back one by one once the main computer (or, after the rescue, a yard) restores her memory. They are plot threads for later: her captain's last orders, why she was left here, a beacon that calls every 211 days, and a lane past Wren's Edge.
+- **Two new events:** scavengers at the wreck while you're away, and a locker the party finds aboard.
+- The career score for the story start counts the rescue (more for days to spare) and each log recovered, and has no loan line.
+- The derelict saves, the validator repairs it, and the invariant checker watches the timer, the work, the party and the rescue.
+- `node tools/run-bot.mjs 150 6 careful normal derelict` runs the story start, with one row per friend specialty.
+- Balance (careful bot, 18 careers each, 150 days): Easy rescued 18, Normal 13 and Hard 12, with no company going bankrupt while she was still in orbit. Over a full year on Normal, one company of 18 went bankrupt after the rescue. The careful bot is a cautious stand-in for a player; the reckless bot, which sells everything aboard at once, rescued 17 of 18. The classic start is unchanged. 11 new tests (151 in all).
+
+### v3.0.0: new kinds of work
+- **Seven new contract types, 13 in all**, grouped into five families:
+  - **Security:** Escort and **Bounty Hunt** (tactical; needs a working weapons bay; pays well; extra reputation).
+  - **Exploration:** Survey, **Scouting** (navigation; offered everywhere) and **Prospecting** (engineering; a 25% chance of a strike worth +120%).
+  - **Extraction:** Salvage, **Mining** (needs the new $22,000 Mining Rig; pay scales with the hold; wears the cargo and engineering bays) and **Scrapping** (low risk, low pay, wears the cargo bay).
+  - **Shadow:** **Smuggling** (+60% pay) and **Piracy** (double pay; costs reputation and standing at the station).
+  - Each station posts the kinds that suit it. Smuggling only appears where security is 40 or below, piracy at 25 or below, bounty hunts at 75 or below. Mining and scrapping appear only at stations with ore or wrecks.
+- **Combat rating.** Every ship now has a combat rating (0–100) from its guns and their condition, its armour and hull, and its best tactical hand. Bounty hunts and piracy set it against the job's threat, and escorts count it at half weight. Contract cards show "Combat 48 vs threat 75"; the Ship tab shows the breakdown. A turret hardpoint adds 15 points of guns.
+- **The law.** Shadow work adds *heat* to your Patrol record:
+  - Smuggling adds +3 if it goes clean, +25 if you're caught. Piracy adds +22.
+  - Heat fades by 0.35 a day. The record goes Clean, then Suspect (15), Wanted (40), Notorious (70).
+  - A wanted ship loses passenger and escort work, and is boarded and fined when it docks at a station with security 70 or more.
+  - A Patrol office at a station with security 80+ will clear your record for $150 per point of heat.
+  - Caught smugglers are fined 30% of the job's pay. Shadow jobs never earn reputation.
+- **Five new events:** a customs sweep on a smuggling run, a bounty target who turns to fight, a rich seam, Patrol hunters when you're wanted, and a dock worker who recognises your hull when you have a record.
+- **Fleet captains won't take shadow work,** and won't take jobs their ship lacks the equipment for. Fleet orders can focus on any of the 11 legal kinds of work.
+- **Specialties for every kind of work:** Tracker and Bounty Hunter, Scout and Pathfinder, Prospector and Rockhound, Miner and Master Miner, Breaker and Master Breaker, Runner and Ghost, Raider and Corsair.
+- The career score counts shadow jobs, fines paid, and ending the game wanted or notorious.
+- Heat saves, the validator repairs it, and the invariant checker keeps it between 0 and 100.
+- Balance: the careful bot stays legal and paid off 18 of 18 Normal careers and 16 of 18 Hard ones (v2.8: 17 of 18) with no rule failures. It now takes bounty hunts, scouting and scrapping alongside the old work. The reckless bot runs shadow jobs and ends with fines and a record. 10 new tests (140 in all).
+
+### v2.8.0: growth by doing
+- **Skills grow with practice.**
+  - Whoever decides a job practises that skill (5 points for a success, 3 otherwise).
+  - An officer whose post fits the job (a Pilot on a survey) learns from it too.
+  - The captain learns leadership from every job and every day in command.
+  - Officers practise their post's skill every day, more in flight than in port.
+  - Whoever makes an event's skill check learns from it, pass or fail.
+  - Practice turns into skill points more slowly as skill rises.
+- **Potential is a real ceiling now** (55 + 0.45 × potential), for practice and level-ups alike. Exceptional people can reach the high 90s; ordinary ones top out in the high 70s.
+- **Specialties** come from a record of jobs done: 6 successful jobs of one type gives the first tier (+3% on that type), 15 the second (+6%). For example Surveyor, then Master Surveyor; Convoy Hand, then Convoy Veteran.
+- **Earned traits:** time, hard knocks and good work change people. Calm after 450 flight days; Hard to Kill after three injuries; Routewise after 20 piloting wins; Steadfast after 20 rough jobs; Mentor after 150 days of teaching; Natural Leader after 50 wins in command. Claustrophobic and Reckless can fade.
+- **Role ratings and value:** every crew member and recruit shows Captain, Pilot, Engineer and Security ratings, their best role, and what they're worth per day ("A bargain", "Fair pay", "Paid well").
+- **Raises:** people worth a lot more than their pay ask for one. Refuse three times and they leave for a better offer.
+- Everything saves, the validator cleans damaged growth data, and the invariant checker watches skills, practice and raises.
+- A new test loads the UI modules, after a duplicate name in the crew screen slipped past the engine tests during development.
+- Balance: careful bots paid off 18 of 18 Normal careers and 17 of 18 Hard ones, with no rule failures. Raises are a real cost: the bots end two-year careers with less cash than in v2.7. 9 new tests (130 in all).
+
+### v2.7.0: officers, growth and people worth knowing
+- **Officer posts on every ship:** Pilot (navigation: speed, fuel, survey and emergency jobs), Chief Engineer (engineering: wear, repair cost, salvage) and Security Chief (tactical: incidents, hull damage, escorts). One officer per post; the captain holds none. The effect scales with the officer's skill (nothing below 46) and their rank.
+- **Rank from time in post:** Acting (half effect), Seasoned after 20 days (full), Veteran after 120 (+40%). Officers grow in their post's skill when they level.
+- **Mentoring:** a Seasoned or Veteran officer teaches the crew member weakest in their skill, a few XP a day, faster for people with more potential.
+- **Potential you can see:** after a month aboard, each crew member's potential shows (Steady, Promising, Gifted, Exceptional).
+- **Service records:** rank-ups, levels 5 and 10, potential, and long-service milestones on every crew card.
+- **Everyone has a tactical skill now** (TAC on the card). Old saves work one out from command and navigation.
+- **Six people worth knowing**, each waiting at one station until you hire them: Juno Okafor (a washed-out Patrol pilot, Kejik Gate), Teodor Brannock (a brilliant engineer who drinks, Arclight Yard), Mira Hale (who isn't really called Hale, Lantern Gate), Nadia Voss (an ex-Patrol security officer with a blacklist, Hollow Drift), Pip Sandoval (sixteen, no skills, enormous potential, Vesta Ring) and Old Hask (a rock-folk navigator, eighty-eight, Wren's Edge). Each has two or three story beats that come after enough days aboard, some only in the right place. Choices set flags that change later beats; people can change, leave for good, or give the company something lasting (Hask's charts).
+- Stories move on only while the character serves on your own ship; they pause on fleet ships.
+- **Career score:** +15 for each story seen through, +10 for each Veteran officer.
+- Fleet ships have posts too (set by radio from the Fleet tab). Careful bots fill posts automatically.
+- Balance: well-run posts are a real but modest boost. Careful bots paid off 18 of 18 Normal careers (16 of 18 in v2.6) and 16 of 18 Hard ones (the same as v2.6), with no rule failures. 11 new tests (121 in all), including every option of every character event, a save validator for posts and stories, and a 300-day bot career with characters aboard.
+
+### v2.6.0: the Ferrous Shoals
+- **A second region** beyond Kejik Gate: Lantern Gate, Halvorsen Deep (a shipyard), Saltmarsh Colony, Copperhead Refinery, the Pale Reef and Wren's Edge, on eight lanes of their own. Twelve stations in all.
+- **The gate.** A Kejik Gate Authority transit licence ($30,000, reputation 30+, sold at either gate station) covers the whole company. Each jump takes a day and pays a toll ($250 times the hull's size). Without a licence the gate lane is closed to you, the board and the fleet; with one, gate jobs appear on the board with the toll shown.
+- **A different economy.** Work that starts in the Shoals pays 15% more. You start there as a stranger (standing 25, 30 at Lantern Gate). Fuel is dear except at Copperhead. A new condition, the ore strike, happens only in the Shoals. Marrow Line has little presence there.
+- **Four Shoals events:** a Consortium cutter that wants to inspect you, a fever at Saltmarsh, a ninety-year-old colony ship with its passenger list still readable, and prospectors facing claim jumpers (a *tactical* check).
+- **Map:** buttons switch between the two region maps; the gate appears as a portal at the map's edge (locked until you hold a licence), and the ship is drawn going through it. The Reach tab is now **Regions**, grouped by region. Fleet ships can be ordered beyond the gate once you're licensed.
+- Old saves load with the Shoals added and no licence. Balance: the bot's payoff rates are unchanged within noise (Normal 4/6, 6/6, 6/6; Hard 5/6, 6/6, 5/6). Careful bots buy the licence in free play. 8 new tests (110 in all), including a 240-day bot career inside the Shoals.
+
+
+### v2.5.0: the living Reach and Marrow Line
+- **Security drifts.** Pirates slowly press the frontier stations (security below 50) and patrols hold the safe ones. Escort jobs you or your fleet deliver push security back up; Survey jobs help a little. A monthly news line reports the station that has moved most.
+- **Conditions.** Seven kinds come and go: pirate surges, patrol sweeps, fuel shortages, booms, customs crackdowns, ion storms and blockades. They change security, fuel prices, pay for some job types and voyage length, and a blockade closes a lane to you, the contract board and your fleet. At most three run at once.
+- **Station standing.** Every station keeps its own standing with you (New Canaan starts at 50, Arclight 30, the rest 40). Results move it; pay moves with it; preferred carriers (70+) get an extra job and the best one is held for them.
+- **Marrow Line Haulage**, owned by Dessa Marrow, works out of Arclight Yard. They take the best job off the board in proportion to their strength against your standing, from you and from your fleet. Your deliveries weaken them and your failures help them. They buy and sell ships monthly. If they fall to 15 strength they start to go under, and you choose how it ends: buy their client book ($40,000), hire Dessa, or let them fold. Each ending adds a line to your career score.
+- **Six new events** (24 in all): a price war, a Marrow Line ship in distress, Dessa offering one of your crew a job, sabotage, a truce, and the folding.
+- **New Reach tab** with each station's live security, standing, Marrow Line's share and fuel, the lane conditions, the rival's card and the news. The map shows closed and slow lanes and marks stations with conditions; contract cards show the pay notes.
+- The Reach has its own random stream, so it doesn't reshuffle other rolls. Saves from v2.4 get a fresh Reach. Balance: the bot's payoff rates are in line with v2.4 (Normal 6/6, 6/6, 4/6; Hard 5/6, 5/6, 4/6 over two years). 10 new tests (102 in all).
+
+
+### v2.4.0: captains who call home
+- **Radio calls.** Fleet captains radio in decisions they won't make alone. There are 14 calls: distress calls, pirate tolls, sealed cargo, salvage finds, crew disputes, injured hands, clients who want a better price, raises and rival job offers. The calendar waits for your answer.
+- **Temperaments.** Each captain is *by the book*, an *opportunist* or *principled*, set by their traits and background, and recommends the option that fits.
+- **Trust.** Backing your captain builds trust; overruling costs it, and more if it goes wrong. Trusted captains (70+) get +3% odds on every job; a captain at 15 or less resigns at the next port. Each captain's record shows time in command, jobs, calls backed and overruled, and the moments they remember.
+- **Consequences that come back.** Four follow-up calls arrive weeks later: customs traces the sealed cargo, the reported broker's friends sabotage the ship, the rescued miners come looking for you, and pirates you paid come back for more.
+- **Captain decides:** a standing order that lets the captain answer for you. It never stops the calendar and builds trust slowly.
+- Fleet ships only; campaign balance is unchanged (the bot's Normal and Hard payoff rates are identical to v2.3). 7 new tests (92 in all).
+
+### v2.3.0: the fleet
+- **Run more than one ship.** At a yard, choose *Add to fleet* on a used ship or a finished build: you keep flying your own ship and the new one joins your fleet. The operator licence allows four ships in all.
+- **Hired captains.** Send one of your crew across or hire from the station when both ships are docked together. The captain finds jobs, buys fuel and repairs, pays for shore leave, hires hands and moves on when a station has no work. Fleet ships play by the same rules as yours: their odds come from their own captain, crew and hull.
+- **Standing orders** per ship: contract type, risk (careful, steady or bold), repair threshold, crew level, hold position, or fly to a station and wait.
+- **The money is real.** Fleet payroll and dock fees are paid every day; financing a fleet ship adds it to your loan and spreads the total over a new term; selling pays the bank first and lays off crew who have no bunk on your ship. The Fleet tab and the quarterly report show what each ship earns.
+- Fleet jobs count for half the reputation of your own and add to your career score. Fleet ships add to your net worth.
+- The autoplay bot buys a fleet ship in free play once it has spare cash. Over three years a fleet ship earned between $27k and $550k above its own running costs. The fleet uses no randomness until you own a ship, so campaign balance is unchanged.
+- 11 new fleet tests (85 in all); saves validate fleet entries and drop damaged ones without losing the rest of the game.
+
+### v2.2.0: the Shipyard
+- **New Shipyard tab** at New Canaan and Arclight Yard. Each yard has three used ships for sale (new stock every 30 days), each with an age, a condition, a quirk and a history.
+- **Design your own ship.** Pick a frame (light, medium, heavy or bulk) and six parts: drive, hold, armour, sensors, hardpoints and quarters. Every part changes speed, fuel, cargo, crew berths, hull damage or contract odds, and the Ship tab lists where each bonus comes from. Start from one of seven named classes (Kestrel courier, Pathfinder, Warden frigate, Concord liner, Mule hauler, Bastion, Leviathan) or build from scratch. Builds take 2–5 weeks and a 10% deposit.
+- **Trade-ins and financing.** Your ship is worth 60% of a book value that falls with age, jumps and condition; upgrades come back at half price. Canaan Mutual finances the rest with 10% down and won't lend with more than one missed payment on record. Your payment history carries over to the new loan.
+- **Ship side profiles:** every hull is drawn from its design (length, nozzles, pods, plating, dishes, turrets, wear). Unarmed ships have no weapons bay and can't take escort jobs or fight pirates.
+- **Sell upgrades** for half their price, and **rename** your ship.
+- **Balance:** reputation gains slow down above 60 and fade without work above 50; overdrafts cost daily interest; Survey pays more and Escort less (Survey went from under 1% of jobs to 13%); the navigator now helps avoid arrival incidents; a fit medic helps in a medical emergency.
+- **Interface:** only the visible tab is redrawn; the crew card shows XP progress and the level cap; refuel shows what you can afford; confirmations before a long-odds job and before advancing 10 days into a payment you can't make; a warning when launching with little spare fuel; arrow-key tab navigation and proper tab roles; reduced-motion support; save files named after the company.
+- 22 more audit items fixed and 4 more partly fixed (94 of 160 fixed, 5 partly). 74 engine tests.
+
+### v2.1.0: audit and hardening
+A full audit of v2.0 found 160 issues; v2.1 fixes 72 of them, including all 15 critical ones. Details: [docs/AUDIT.md](docs/AUDIT.md).
+- **Critical fixes:** an invalid extra loan payment could mark the ship as paid off on day 1; damaged or hostile saves could load and crash or spread NaN; import replaced your game without asking; two tabs on one company overwrote each other.
+- **Saves are validated on load.** Dangerous problems are rejected with a clear message, small ones (a missing founder flag, out-of-range values) are repaired and listed, and prototype keys are stripped.
+- **Exploits closed:** the operation mode is locked from launch to docking (no switching to HIGH on the last day for the pay bonus); shore leave is once a day; no hiring or firing mid-lane; injured crew can't take command; severance can't push you past the overdraft limit.
+- **Events** only happen between stations, never on the arrival day, so their delays and bonuses actually apply.
+- **XP and pay:** crew levels stop at 10, skill counts to 100 on the job, high skills grow more slowly, and raises are 4% of the hiring wage per level instead of compounding. Old saves are rescaled.
+- **Morale and loyalty** settle toward a resting point instead of climbing to 100, so morale matters for contract odds again.
+- **Systems that did nothing now work:** species role bonuses (avian navigators, rock-based engineers), 16 flavour-only traits, and unused species traits.
+- **Recruits belong to a station**, contracts are never shorter than their lane, a stowaway can't share a name with the crew, and partial jobs give a little XP.
+- **UI:** dialogs no longer rebuild on every render; Escape closes results; focus stays in dialogs; the `N` shortcut ignores modifier keys; controls that can't be used in transit are disabled; the career grade at payoff is kept in free play.
+- Capped logs (same size in memory and in saves), lighter bot runs, stronger invariants, dead code removed. 61 engine tests.
+
+### v2.0.0: a complete game
+- **A goal and a way to lose.** The ship is financed by Canaan Mutual. Weekly payments on a two-year loan; pay it off to win (with a career grade from S to D), then keep flying in free play. Three missed payments and the ship is repossessed; a week past your overdraft limit and the company is closed. Easy, Normal and Hard set the loan, interest, starting cash and event severity.
+- **18 choice events** pause the calendar: distress beacons, customs, pirates, coolant leaks, crew disputes, stowaways, medical emergencies and more. Options can be skill checks with the odds and the crew member shown.
+- **Contract types play differently.** Each is decided by a different skill (captain's command, best navigator or best engineer), some need a working ship system (weapons bay for escorts), and each has its own pay, length, damage and reputation rules. Clients pay a 20% deposit. Bigger hulls get bigger jobs.
+- **Reputation** (Unknown → Renowned) raises pay and the number of jobs offered.
+- **Everything on the character sheet now does something:** ship quirks, captain backgrounds, command styles and 21 crew traits feed one modifier system, listed on the Ship tab.
+- **Shipyard upgrades:** eight modules (cargo pods, armor, engine tune, sensor suite and more) in limited slots.
+- **Crew:** injuries and healing, a founder captain who never quits and draws no wage, dismissals with severance, bounced payroll, wage rises with level, 2,500 name combinations.
+- **Running costs:** daily fuel burn in flight (emergency tenders if you run dry), dock fees, quarterly reports.
+- **New interface:** status HUD, bridge with an interactive SVG sector map, per-hull ship schematics coloured by damage, procedural crew portraits by species, contract cards with expected net profit, finances with loan controls and a 10-day ledger, event/result/report/victory/game-over dialogs. Works on phones.
+- **Balance** tuned with the bot: careful play pays the loan off in roughly 200–550 days on Normal; reckless play loses about a quarter of the time.
+- Save format v3 with automatic migration from v1.1 saves. 40 engine tests.
+
+
+### v1.1.0
+- **Save/load works.** Full round-trip of the game state, including the RNG. Continue screen on reload, autosave, download/import save files, and a clear error for corrupt or old saves.
+- **Unique games.** Every new game gets a random seed. The RNG was replaced with mulberry32 (exact 32-bit math, reproducible).
+- **Damage fix.** Failed contracts and travel incidents damaged the hull 1.5× the logged amount. They now apply once, and integrity always mirrors the hull compartment (new ships started out of sync).
+- **Repair fix.** Repairs could spend more cash than you had. Spending is now capped. Three real repair scopes (Patch Hull, Critical Repairs, Full Overhaul) with prices shown on the buttons.
+- **Contracts honour their length.** Accepting a contract launches the voyage for its `durationDays` (adjusted by operation mode) and it resolves on arrival. No more travelling elsewhere and leaving a contract unresolved forever. The contract board only lists jobs at your current station. Payouts were rebalanced as a day rate to match the real voyage length.
+- **Bot fixes.** It runs on a sandbox copy and never touches your game. The "mission stuck" counter resets per mission (it used to raise false failures after about 45 total mission days). It plays by expected profit and reports mission outcomes.
+- **Performance.** One render per action instead of one per log line. Advance 10 Days stops early when something important happens.
+- Game logic moved out of `main.js` into `GameSession`, so it can run headless in Node.
+- HTML escaping for names and log text, a How to Play tab, and a version number defined in one place.

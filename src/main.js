@@ -1,673 +1,414 @@
-import RNG from './engine/RNG.js';
-import GameLoop from './engine/GameLoop.js';
-import Company from './engine/Company.js';
-import EventSystem from './engine/EventSystem.js';
-import ContractBoard from './engine/ContractBoard.js';
-import { GAME_VERSION } from './constants.js';
-import { systems, systemById } from './data/systems.js';
+// Browser entry point: wires the page to a GameSession. All game rules live in
+// src/engine; this file only handles screens, saving, and input.
+import GameSession from './engine/GameSession.js';
+import RNG, { makeSeed } from './engine/RNG.js';
+import { GAME_VERSION, SAVE_KEY, LEGACY_SAVE_KEYS, OBSOLETE_SAVE_KEYS, BOT_SEED } from './constants.js';
 import UIController from './ui/UIController.js';
-import { species } from './data/species.js';
 import NewGameUI from './ui/NewGameUI.js';
 import { generateCompanionCandidates } from './data/companionTemplates.js';
-import { createGameFromSetup } from './engine/GameFactory.js';
-import CrewGenerator from './engine/CrewGenerator.js';
-import { crewArchetypes } from './data/crewArchetypes.js';
-import { traits } from './data/traits.js';
 import AutoplayBot from './testing/AutoplayBot.js';
 
-const rng = new RNG(424242);
-const crewGenerator = new CrewGenerator({ rng, archetypes: crewArchetypes, traits });
-const eventSystem = new EventSystem();
 const ui = new UIController();
-let contractBoard = null;
-let company = null;
-let starterShip = null;
-let setupChoices = null;
-let selectedContractId = null;
-let autoplayBot = null;
+const rootEl = document.getElementById('new-game-root');
+const shellEl = document.getElementById('game-shell');
+let session = null;
 let latestBotReport = null;
 let duplicateUiIds = [];
+let legacyCleared = false;
+// A random id per open tab, written into each save, so two tabs playing the
+// same company notice each other instead of silently overwriting saves.
+const TAB_ID = Math.random().toString(36).slice(2);
 
-const gameLoop = new GameLoop({ onDayAdvance(day) { runDailySimulation(day); render(); } });
-const financeLedger = new Map();
+// ------------------------------------------------------------ persistence
 
-function ensureLedger(day) {
-  if (!financeLedger.has(day)) {
-    financeLedger.set(day, { income: 0, wages: 0, fuel: 0, repair: 0, otherExpense: 0 });
+function storage() {
+  try { return window.localStorage; } catch { return null; }
+}
+
+// Newest save first; falls back to an older key (v1.1 saves migrate on load).
+function readSave() {
+  const store = storage();
+  if (!store) return null;
+  for (const key of [SAVE_KEY, ...LEGACY_SAVE_KEYS]) {
+    const raw = store.getItem(key);
+    if (raw) return JSON.parse(raw);
   }
-  return financeLedger.get(day);
+  return null;
 }
 
-function trackFinance(day, { income = 0, wages = 0, fuel = 0, repair = 0, otherExpense = 0 } = {}) {
-  const row = ensureLedger(day);
-  row.income += income;
-  row.wages += wages;
-  row.fuel += fuel;
-  row.repair += repair;
-  row.otherExpense += otherExpense;
-}
-
-function getRecentSum(key, window = 10) {
-  let total = 0;
-  const fromDay = Math.max(1, gameLoop.day - window + 1);
-  for (let day = fromDay; day <= gameLoop.day; day += 1) {
-    total += financeLedger.get(day)?.[key] ?? 0;
-  }
-  return total;
-}
-
-function computeStatus(ship) {
-  if (ship.integrity < 35) return 'DAMAGED';
-  if (company.crew.length < starterShip.minCrew) return 'LOW CREW';
-  if (ship.fuel <= 0) return 'NO FUEL';
-  if (ship.travelPlan) return 'TRAVELING';
-  if (ship.activeContract) return 'ON CONTRACT';
-  return 'IDLE';
-}
-
-function buildAlerts() {
-  const alerts = [];
-  const dailyBurn = company.crew.reduce((sum, c) => sum + c.wage, 0);
-  const avgMorale = company.crew.length ? Math.round(company.crew.reduce((sum, c) => sum + c.morale, 0) / company.crew.length) : 0;
-  const highFatigue = company.crew.some((crew) => crew.fatigue >= 80);
-  const topContract = contractBoard.contracts.find((c) => c.id === selectedContractId);
-
-  if (!starterShip.activeContract) alerts.push({ level: 'critical', label: '🔴 CRITICAL', message: `No active contract — losing $${dailyBurn}/day` });
-  if (!starterShip.captain) alerts.push({ level: 'critical', label: '🔴 CRITICAL', message: 'No captain assigned' });
-  if (starterShip.fuel <= 0) alerts.push({ level: 'critical', label: '🔴 CRITICAL', message: 'Fuel depleted — ship stranded' });
-  if (highFatigue) alerts.push({ level: 'warning', label: '🟡 WARNING', message: 'Crew fatigue high' });
-  if (avgMorale <= 42) alerts.push({ level: 'warning', label: '🟡 WARNING', message: 'Morale dropping' });
-  if (topContract && topContract.risk >= 70) alerts.push({ level: 'warning', label: '🟡 WARNING', message: 'High risk contract selected' });
-
-  const latest = company.eventLog[0] ?? '';
-  if (latest.includes('Contract complete')) alerts.push({ level: 'info', label: '🟢 INFO', message: 'Contract completed successfully' });
-  if (latest.includes('reached level')) alerts.push({ level: 'info', label: '🟢 INFO', message: 'Crew leveled up' });
-
-  if (!alerts.length) alerts.push({ level: 'info', label: '🟢 INFO', message: 'Systems stable — ready for next move' });
-  return alerts.slice(0, 4);
-}
-
-function getMetrics() {
-  const dailyWages = company.crew.reduce((sum, c) => sum + c.wage, 0);
-  const dailyFuel = Math.round(starterShip.dailyFuelConsumption * (starterShip.fuel > 0 ? 4 : 0));
-  const maintenance = Math.round((100 - starterShip.integrity) * 4);
-  const dailyBurn = dailyWages + dailyFuel + maintenance;
-  const netIncome10Days = getRecentSum('income') - getRecentSum('wages') - getRecentSum('fuel') - getRecentSum('repair') - getRecentSum('otherExpense');
-  const recentFuelCost = getRecentSum('fuel');
-  const recentRepairCost = getRecentSum('repair');
-
-  const currentSystem = systemById[starterShip.location];
-  const selectedContract = contractBoard.contracts.find((contract) => contract.id === selectedContractId);
-  const commandState = computeStatus(starterShip);
-
-  let progressPercent = 0;
-  let travelHeadline = 'Awaiting orders.';
-  let travelEta = '';
-  if (starterShip.travelPlan) {
-    const destination = systemById[starterShip.travelPlan.to];
-    progressPercent = ((starterShip.travelPlan.totalDays - starterShip.travelPlan.daysRemaining) / starterShip.travelPlan.totalDays) * 100;
-    travelHeadline = `EN ROUTE TO ${destination.name.toUpperCase()}`;
-    travelEta = `ETA: ${starterShip.travelPlan.daysRemaining} day(s)`;
-  } else if (starterShip.activeContract) {
-    const destination = systemById[starterShip.activeContract.destination];
-    const total = starterShip.activeContract.durationDays;
-    const remaining = starterShip.travelPlan?.daysRemaining ?? total;
-    progressPercent = ((total - remaining) / total) * 100;
-    travelHeadline = `MISSION TARGET: ${destination.name.toUpperCase()}`;
-    travelEta = `Contract window: ${remaining} day(s) estimated`;
-  } else if (selectedContract) {
-    const destination = systemById[selectedContract.destination];
-    travelHeadline = `MISSION PREP: ${currentSystem.name} → ${destination.name}`;
-    travelEta = `Estimated: ${selectedContract.durationDays} day(s)`;
-  }
-
-  let netProjection = `You are losing money (-$${dailyBurn.toLocaleString()}/day)`;
-  let netProjectionType = 'warn';
-  if (starterShip.activeContract) {
-    const projectedProfit = starterShip.activeContract.payout - (dailyBurn * starterShip.activeContract.durationDays);
-    if (projectedProfit >= 0) {
-      netProjection = `This contract will net +$${projectedProfit.toLocaleString()} profit`;
-      netProjectionType = 'good';
-    } else {
-      netProjection = `This contract will lose -$${Math.abs(projectedProfit).toLocaleString()}`;
-    }
-  }
-
-  const dailyNetEstimate = Math.max(1, dailyBurn + Math.round((recentFuelCost + recentRepairCost) / 10));
-  const bankruptcyDays = company.cash > 0 ? Math.floor(company.cash / dailyNetEstimate) : 0;
-  const bankruptProjection = company.cash <= 0
-    ? 'Bankrupt now — immediate action required.'
-    : `At current rate: bankrupt in ${bankruptcyDays} days`;
-
-  return {
-    dailyWages,
-    dailyBurn,
-    recentFuelCost,
-    recentRepairCost,
-    netIncome10Days,
-    bankruptProjection,
-    commandState,
-    dailyFuel,
-    maintenance,
-    progressPercent,
-    travelHeadline,
-    travelEta,
-    netProjection,
-    netProjectionType,
-    alerts: buildAlerts()
-  };
-}
-
-
-function getCrewPoolData() {
-  const pools = { engineering: [], navigation: [], command: [] };
-  company.crew.forEach((crew) => {
-    const bestRole = crew.attributes.engineering >= crew.attributes.navigation && crew.attributes.engineering >= crew.attributes.command
-      ? 'engineering'
-      : crew.attributes.navigation >= crew.attributes.command
-        ? 'navigation'
-        : 'command';
-    pools[bestRole].push(crew);
-  });
-
-  return Object.entries(pools).map(([name, members]) => {
-    const speciesBreakdown = members.reduce((acc, member) => {
-      const key = member.species ?? 'human';
-      acc[key] = (acc[key] ?? 0) + 1;
-      return acc;
-    }, {});
-    const weightedModifiers = {};
-    members.forEach((member) => {
-      const mods = member.speciesModifiers ?? {};
-      Object.entries(mods).forEach(([key, value]) => {
-        weightedModifiers[key] = (weightedModifiers[key] ?? 0) + value / Math.max(1, members.length);
-      });
-    });
-    return { name, count: members.length, speciesBreakdown, weightedModifiers };
-  });
-}
-
-
-function getCrewEfficiency() {
-  const optimal = Math.max(starterShip.minCrew, 1);
-  const levelVsOptimal = Math.min(1.2, company.crew.length / optimal);
-  const moraleFactor = company.crew.length ? company.crew.reduce((a,c)=>a+c.morale,0)/(company.crew.length*100) : 0;
-  const fatigueFactor = company.crew.length ? 1 - (company.crew.reduce((a,c)=>a+c.fatigue,0)/(company.crew.length*130)) : 0;
-  const speciesFactor = company.crew.length ? company.crew.reduce((a,c)=> a + (1 + ((c.speciesModifiers.performanceConsistency ?? 0) + (c.speciesModifiers.damageControl ?? 0))/4),0)/company.crew.length : 1;
-  return Math.max(0.3, Number((levelVsOptimal * moraleFactor * fatigueFactor * speciesFactor).toFixed(2)));
-}
-
-function processSpeciesFriction(day) {
-  const crewSpecies = new Set(company.crew.map((c) => c.species));
-  if (crewSpecies.has('mammalian') && crewSpecies.has('reptilian') && rng.int(1, 100) <= 10) {
-    company.crew.forEach((c) => { c.morale = Math.max(0, c.morale - 1); });
-    eventSystem.emitLog(company, 'Minor crew friction: mammalian and reptilian teams clashed.', day);
-  }
-  if (crewSpecies.has('reptilian') && crewSpecies.has('avian') && rng.int(1, 100) <= 8) {
-    company.crew.forEach((c) => { c.morale = Math.max(0, c.morale - 1); });
-    eventSystem.emitLog(company, 'Minor distrust reported between reptilian and avian crew.', day);
-  }
-  if (crewSpecies.has('amphibian') && starterShip.integrity < 70 && rng.int(1, 100) <= 18) {
-    company.crew.filter((c) => c.species === 'amphibian').forEach((c) => { c.morale = Math.max(0, c.morale - 2); });
-    eventSystem.emitLog(company, 'Amphibian crew morale dipped due to poor ship condition.', day);
+function writeSave() {
+  if (!session) return false;
+  try {
+    storage()?.setItem(SAVE_KEY, JSON.stringify({ ...session.toSave(), tabId: TAB_ID }));
+    // Once the game is saved under the current key, older copies are redundant.
+    if (!legacyCleared) { LEGACY_SAVE_KEYS.forEach((key) => storage()?.removeItem(key)); legacyCleared = true; }
+    return true;
+  } catch (error) {
+    ui.setStatus(`Autosave failed: ${error.message}`);
+    return false;
   }
 }
 
-function setStatus(message) { ui.setStatus(message); }
-function log(message) { eventSystem.emitLog(company, message, gameLoop.day); setStatus(message); }
-
-function render() {
-  ui.renderState({ day: gameLoop.day, company, systemsById: systemById, contracts: contractBoard.contracts, metrics: getMetrics(), selectedContractId });
+function clearSave() {
+  try { [SAVE_KEY, ...LEGACY_SAVE_KEYS].forEach((key) => storage()?.removeItem(key)); } catch { /* storage unavailable */ }
 }
 
-function generateRecruitmentPool(day) {
-  const count = 5;
-  const existingNames = new Set(company.crew.map((crew) => crew.name));
-  company.availableCrew = crewGenerator.generateUniqueBatch(count, existingNames).slice(0, 5);
-  eventSystem.emitLog(company, `Recruitment pool refreshed with ${company.availableCrew.length} candidates.`, day);
-}
-
-function assignCaptain(crewMember) {
-  if (!crewMember) return;
-  company.crew.forEach((member) => member.setCaptainStatus(false));
-  crewMember.setCaptainStatus(true);
-  starterShip.assignCaptain(crewMember);
-  log(`${crewMember.name} assigned as captain.`);
-}
-
-function hireCrew(index) {
-  const candidate = company.availableCrew[index];
-  if (!candidate) return;
-  if (company.crew.length >= starterShip.maxCrew) return log('Cannot hire: crew capacity reached');
-  if (company.cash < candidate.wage) return log(`Cannot hire ${candidate.name}: insufficient cash.`);
-  const hiredCrew = company.hireCandidate(index);
-  trackFinance(gameLoop.day, { otherExpense: hiredCrew.wage });
-  log(`Hired ${hiredCrew.name} (${hiredCrew.archetype}, ${species[hiredCrew.species]?.name ?? 'Human'}) for $${hiredCrew.wage}.`);
-  render();
-}
-
-function restCrew() {
-  if (!company.crew.length) return;
-  const restCost = Math.round(company.crew.reduce((sum, c) => sum + c.wage, 0) * 0.65);
-  if (company.cash < restCost) return log(`Cannot rest crew: need $${restCost} and have $${company.cash}.`);
-  company.cash -= restCost;
-  trackFinance(gameLoop.day, { otherExpense: restCost });
-  company.crew.forEach((crewMember) => {
-    crewMember.rest(rng);
-    if (crewMember.species === 'mammalian') eventSystem.emitLog(company, 'Mammalian crew morale improved after rest.', gameLoop.day);
-  });
-  log(`Crew rested. Cost $${restCost}.`);
-  render();
-}
-
-function getCurrentSystem() { return systemById[starterShip.location]; }
-
-function refuelShip() {
-  const system = getCurrentSystem();
-  const missingFuel = starterShip.fuelCapacity - starterShip.fuel;
-  if (missingFuel <= 0) return log(`${starterShip.name} fuel tanks already full.`);
-  const affordableFuel = Math.floor(company.cash / system.fuelPrice);
-  const fuelToBuy = Math.min(missingFuel, affordableFuel);
-  if (fuelToBuy <= 0) return log(`Cannot refuel: fuel price is $${system.fuelPrice} and cash is $${company.cash}.`);
-  company.cash -= fuelToBuy * system.fuelPrice;
-  starterShip.refuel(fuelToBuy);
-  const spend = fuelToBuy * system.fuelPrice;
-  trackFinance(gameLoop.day, { fuel: spend });
-  log(`Refueled ${starterShip.name} by ${fuelToBuy} at ${system.name} for $${spend}.`);
-  render();
-}
-
-function repairShip() {
-  const system = getCurrentSystem();
-  const totalDamage = Object.values(starterShip.compartments).reduce((a,v)=>a+(100-v),0);
-  if (totalDamage <= 0) return log('Ship compartments already fully repaired.');
-  const engineer = company.crew.reduce((best,c)=> c.attributes.engineering>(best?.attributes.engineering??0)?c:best, null);
-  const eff = Math.max(0.7, Math.min(1.5, (engineer?.attributes.engineering ?? 45)/70 * (company.crewEfficiency ?? 1)));
-  const pointCost = Math.round(140 * system.repairCostModifier);
-  const affordable = Math.floor(company.cash / pointCost);
-  const repairPoints = Math.min(totalDamage, Math.round(affordable * eff));
-  if (repairPoints <= 0) return log('Cannot repair: insufficient cash for yard rates.');
-  const restored = starterShip.repairCompartments(repairPoints);
-  const cost = restored * pointCost;
-  company.cash -= cost;
-  trackFinance(gameLoop.day, { repair: cost });
-  log(`Perform Repairs: restored ${restored} compartment points at ${system.name} for $${cost}.`);
-  render();
-}
-
-function changeShipMode(mode) {
-  if (starterShip.setOperationMode(mode)) {
-    log(`${starterShip.name} operation mode set to ${mode}.`);
-  }
-  render();
-}
-
-function startTravel(destinationId) {
-  const from = getCurrentSystem();
-  const to = systemById[destinationId];
-  if (!to || !from.connectedSystems.includes(destinationId)) return log('Travel denied: destination is not connected.');
-  if (!starterShip.captain) return log(`${starterShip.name} cannot travel: no captain.`);
-  if (starterShip.fuel <= 0) return log(`${starterShip.name} cannot travel: no fuel.`);
-  if (starterShip.integrity < 20) return log(`${starterShip.name} cannot travel: ship is too damaged.`);
-
-  if (company.crew.length < starterShip.minCrew) return log('Ship cannot launch: insufficient crew');
-  const navSkill = Math.max(...company.crew.map((c) => c.attributes.navigation));
-  const navigator = company.crew.reduce((best,c)=> c.attributes.navigation>(best?.attributes.navigation??0)?c:best, null);
-  const navOfficerBonus = navigator ? Math.max(0, (navigator.attributes.navigation-55)/30) : 0;
-  const damagePenalty = (100 - starterShip.compartments.engines) / 20;
-  const quirkPenalty = starterShip.quirks.includes('Fuel Inefficient') ? 1.2 : 1;
-  const fuelCost = Math.max(5, Math.round((12 - (navSkill - 50) / 12 + damagePenalty) * quirkPenalty * (1 - navOfficerBonus)));
-  if (starterShip.fuel < fuelCost) return log(`${starterShip.name} cannot travel: requires ${fuelCost} fuel.`);
-
-  const baseDays = rng.int(1, 3);
-  const speed = starterShip.getOperationModeModifiers().speedMultiplier;
-  const days = Math.max(1, Math.ceil(baseDays / speed));
-  starterShip.fuel = Math.max(0, starterShip.fuel - fuelCost);
-  starterShip.travelPlan = { from: starterShip.location, to: destinationId, daysRemaining: days, totalDays: days };
-  log(`${starterShip.name} departed ${from.name} for ${to.name}. ETA ${days} day(s).`);
-  render();
-}
-
-function selectContract(contractId) {
-  selectedContractId = contractId;
-  const contract = contractBoard.contracts.find((item) => item.id === contractId);
-  if (contract) {
-    log(`Mission selected: ${contract.type} to ${systemById[contract.destination].name}.`);
-  }
-  render();
-}
-
-function acceptContract(contractId) {
-  if (starterShip.activeContract) return log('Cannot accept contract: ship already has an active contract.');
-  if (!starterShip.captain) return log('Cannot accept contract: assign a captain first.');
-  const contract = contractBoard.contracts.find((item) => item.id === contractId);
-  if (!contract) return log('Contract no longer available.');
-  if (company.crew.length < contract.requiredCrewMinimum) return log(`Contract blocked: need ${contract.requiredCrewMinimum} crew.`);
-  if (starterShip.fuel < contract.requiredFuelMinimum) return log(`Contract blocked: need at least ${contract.requiredFuelMinimum} fuel.`);
-  if (starterShip.location !== contract.origin) return log('Contract blocked: ship is not at contract origin.');
-
-  starterShip.activeContract = contractBoard.acceptContract(contractId);
-  selectedContractId = null;
-  log(`Contract accepted: ${starterShip.activeContract.type} to ${systemById[starterShip.activeContract.destination].name}.`);
-  render();
-}
-
-function resolveContract(result) {
-  const contract = starterShip.activeContract;
-  if (!contract) return;
-  if (result === 'SUCCESS') {
-    const payoutBoost = starterShip.getOperationModeModifiers().payoutMultiplier;
-    const recklessBonus = company.crew.some((c) => c.traits.includes('Reckless')) ? 1.05 : 1;
-    const cautiousPenalty = company.crew.some((c) => c.traits.includes('Cautious')) ? 0.97 : 1;
-    const payout = Math.round(contract.payout * payoutBoost * recklessBonus * cautiousPenalty);
-    company.cash += payout;
-    trackFinance(gameLoop.day, { income: payout });
-    company.crew.forEach((crew) => {
-      const levelUps = crew.gainExperience(rng.int(25, 45), rng);
-      crew.morale = Math.min(100, crew.morale + rng.int(2, 6));
-      levelUps.forEach((entry) => eventSystem.emitLog(company, `${crew.name} reached level ${entry.level}; ${entry.stat} +${entry.gain}.`, gameLoop.day));
-    });
-    log(`Contract complete: ${contract.type}. Earned $${payout}.`);
-  } else if (result === 'PARTIAL') {
-    const payout = Math.round(contract.payout * 0.55);
-    company.cash += payout;
-    trackFinance(gameLoop.day, { income: payout });
-    company.crew.forEach((crew) => { crew.fatigue = Math.min(100, crew.fatigue + rng.int(4, 10)); });
-    if (rng.int(1,100)<=35) starterShip.applyCompartmentDamage('engines', rng.int(1,4));
-    log(`Contract partial: ${contract.type}. Earned $${payout}. Crew fatigue increased.`);
-  } else {
-    const damage = rng.int(4, 14);
-    starterShip.applyDamage(damage);
-    starterShip.applyCompartmentDamage('hull', Math.max(1, Math.floor(damage/2)));
-    company.crew.forEach((crew) => {
-      const moraleLoss = Math.max(1, rng.int(3, 9) - Math.round(crew.resolve / 30));
-      crew.morale = Math.max(0, crew.morale - moraleLoss);
-    });
-    log(`Contract failed: ${contract.type}. Integrity -${damage}. Crew injury report pending.`);
-  }
-  starterShip.totalMissionsCompleted += 1;
-  starterShip.historyLog.unshift(`Day ${gameLoop.day}: ${contract.type} resolved as ${result}.`);
-  starterShip.activeContract = null;
-}
-
-function processTravelDay() {
-  if (!starterShip.travelPlan) return;
-  const transitNarratives = ['Routine transit', 'Minor system fluctuation', 'Crew tension rising'];
-  const narrative = transitNarratives[rng.int(0, transitNarratives.length - 1)];
-  eventSystem.emitLog(company, `${narrative}.`, gameLoop.day);
-
-  if (rng.int(1, 100) <= 22) {
-    const eventRoll = rng.int(1, 3);
-    if (eventRoll === 1) {
-      const moraleShift = rng.int(-4, 3);
-      company.crew.forEach((c) => { c.morale = Math.max(0, Math.min(100, c.morale + moraleShift)); });
-      eventSystem.emitLog(company, `Minor event: morale shift ${moraleShift >= 0 ? '+' : ''}${moraleShift}.`, gameLoop.day);
-    } else if (eventRoll === 2) {
-      const fatigueSpike = rng.int(4, 10);
-      company.crew.forEach((c) => { c.fatigue = Math.min(100, c.fatigue + fatigueSpike); });
-      eventSystem.emitLog(company, `Minor event: fatigue spike +${fatigueSpike}.`, gameLoop.day);
-    } else {
-      const repairNeed = rng.int(1, 4);
-      starterShip.applyDamage(repairNeed);
-      eventSystem.emitLog(company, `Minor event: systems wear, integrity -${repairNeed}.`, gameLoop.day);
-    }
-  }
-
-  starterShip.travelPlan.daysRemaining -= 1;
-  if (starterShip.travelPlan.daysRemaining > 0) return;
-
-  const destination = systemById[starterShip.travelPlan.to];
-  starterShip.location = starterShip.travelPlan.to;
-
-  const riskBase = Math.max(5, 100 - destination.security);
-  const capCommand = starterShip.captain?.attributes.command ?? 50;
-  const captainMitigation = (capCommand - 50) / 3;
-  const integrityPenalty = Math.max(0, (80 - starterShip.integrity) * 0.6);
-  const recklessPenalty = company.crew.some((c) => c.traits.includes('Reckless')) ? 8 : 0;
-  const cautiousBonus = company.crew.some((c) => c.traits.includes('Cautious')) ? -8 : 0;
-  const modeRisk = (starterShip.getOperationModeModifiers().riskMultiplier - 1) * 15;
-  const risk = Math.max(3, riskBase + integrityPenalty + recklessPenalty + cautiousBonus + modeRisk - captainMitigation);
-
-  if (rng.int(1, 100) <= risk) {
-    const damage = rng.int(2, 10);
-    starterShip.applyDamage(damage);
-    starterShip.applyCompartmentDamage('hull', Math.max(1, Math.floor(damage/2)));
-    eventSystem.emitLog(company, `Travel incident en route to ${destination.name}: integrity -${damage}.`, gameLoop.day);
-  }
-
-  eventSystem.emitLog(company, `${starterShip.name} arrived at ${destination.name}.`, gameLoop.day);
-  if (starterShip.activeContract && starterShip.activeContract.destination === destination.id) {
-    const successChance = Math.max(20, 90 - starterShip.activeContract.risk + Math.round(capCommand / 5));
-    const roll = rng.int(1,100);
-    const result = roll <= successChance ? 'SUCCESS' : roll <= successChance + 20 ? 'PARTIAL' : 'FAILURE';
-    resolveContract(result);
-  }
-
-  starterShip.travelPlan = null;
-}
-
-const SAVE_KEY = 'tallyspace.v1.save';
-
-function saveGame() {
-  localStorage.setItem(SAVE_KEY, createSaveJson());
-  log('Game saved to local storage.');
-}
-
-function loadGame() {
-  const payload = localStorage.getItem(SAVE_KEY);
-  if (!payload) return log('No save found in local storage.');
-  log('Save found. Reloading session from latest save.');
-  location.reload();
-}
-
-function resetSave() {
-  localStorage.removeItem(SAVE_KEY);
-  log('Saved game data cleared.');
-}
-
-function openDevToolsPanel() {
-  document.querySelector('[data-tab="dev-tools"]')?.click();
-  log('Dev Tools tab opened.');
-}
-
-function updateBotStatus() {
-  ui.setBotStatus(autoplayBot?.getStatus?.() ?? { isRunning: false, day: latestBotReport?.daysCompleted ?? 0, lastAction: 'IDLE', failureReason: latestBotReport?.stopReason ?? '' });
-}
-
-function runBot(days) {
-  if (!autoplayBot) return;
-  const report = autoplayBot.run(days);
-  latestBotReport = report;
-  updateBotStatus();
-  log(`Autoplay bot completed ${report.daysCompleted}/${days} days. Stop reason: ${report.stopReason}.`);
-  render();
-}
-
-function stopBot() {
-  autoplayBot?.stop();
-  updateBotStatus();
-  log('Autoplay bot stop requested.');
-}
-
-function exportBotReport() {
-  if (!latestBotReport) return log('No bot report available yet.');
-  downloadExport(JSON.stringify(latestBotReport, null, 2));
-  log('Bot report exported.');
-}
-
-function setupNewGameFlow() {
-  if (company.eventLog.length > 3) {
-    const proceed = window.confirm('Start a new game? Unsaved progress will be lost.');
-    if (!proceed) return log('New game canceled.');
-  }
-  localStorage.removeItem(SAVE_KEY);
-  location.reload();
-}
-
-function serializeGameState() {
-  const captain = starterShip?.captain;
-  return {
-    version: GAME_VERSION,
-    day: gameLoop.day,
-    playerCharacter: captain ? { name: captain.name, archetype: captain.archetype, commandStyle: captain.commandStyle ?? setupChoices?.commandStyle ?? 'Measured', attributes: { ...captain.attributes }, traits: [...captain.traits], background: captain.personalHistory ?? '' } : null,
-    selectedStarterShipId: setupChoices?.selectedStarterShipId ?? null,
-    setupChoices,
-    currentSystem: starterShip.location,
-    systems,
-    currentContracts: contractBoard.contracts,
-    activeContracts: company.fleet.map((ship) => ({ ship: ship.name, contract: ship.activeContract })),
-    company: { cash: company.cash, ships: company.fleet.length, crew: company.crew.length, crewPools: getCrewPoolData(), crewEfficiency: company.crewEfficiency ?? 0, speciesModifiersApplied: company.crew.map((c)=>({name:c.name,species:c.species,mods:c.speciesModifiers})) },
-    crew: company.crew.map((c) => ({
-      name: c.name, archetype: c.archetype, traits: c.traits, experience: c.experience, level: c.level, personalHistory: c.personalHistory,
-      rolePreference: c.rolePreference, riskTolerance: c.riskTolerance, discipline: c.discipline, greed: c.greed, hiddenPotential: c.hiddenPotential,
-      attributes: { ...c.attributes }, morale: c.morale, fatigue: c.fatigue, loyalty: c.loyalty, wage: c.wage, isCaptain: c.isCaptain,
-      species: c.species, speciesModifiers: c.speciesModifiers
-    })),
-    ships: company.fleet.map((ship) => ({
-      name: ship.name, location: ship.location, fuel: ship.fuel, fuelCapacity: ship.fuelCapacity, integrity: ship.integrity,
-      captainAssignment: ship.captain?.name ?? null, operationMode: ship.operationMode, activeContract: ship.activeContract, readiness: ship.getReadiness(), historyLog: ship.historyLog, quirks: ship.quirks, compartments: ship.compartments, totalMissionsCompleted: ship.totalMissionsCompleted, totalDamageTaken: ship.totalDamageTaken, repairsPerformed: ship.repairsPerformed, crewDeaths: ship.crewDeaths
-    })),
-    eventLog: company.eventLog.slice(0, 300)
-  };
-}
-
-function createSaveJson() { return JSON.stringify(serializeGameState(), null, 2); }
-
-function downloadExport(saveJson) {
-  const blob = new Blob([saveJson], { type: 'application/json' });
+function downloadJson(json, filename) {
+  const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'tallyspace_save.json';
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
 }
 
-function exportData() {
-  const saveJson = createSaveJson();
-  downloadExport(saveJson);
-  log('Game state exported to tallyspace_save.json.');
+function saveFileName(s) {
+  const slug = (s.company?.name ?? 'company').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return `tallyspace_${slug || 'company'}_day${s.day}.json`;
 }
 
-async function copyExportData() {
-  const saveJson = createSaveJson();
-  try {
-    await navigator.clipboard.writeText(saveJson);
-    log('Copied export JSON');
-  } catch {
-    downloadExport(saveJson);
-    log('Clipboard failed — export downloaded');
-  }
-}
-
-function runDailySimulation(day) {
-  ensureLedger(day);
-  if (day % 5 === 0) generateRecruitmentPool(day);
-  contractBoard.refreshContracts(day, starterShip.location);
-
-  const wagesToday = company.crew.reduce((sum, crewMember) => sum + crewMember.wage, 0);
-  company.cash -= wagesToday;
-  trackFinance(day, { wages: wagesToday });
-  eventSystem.emitLog(company, `Paid crew wages: $${wagesToday}.`, day);
-
-  const shipCanOperate = starterShip.fuel > 0 && Boolean(starterShip.captain);
-  company.crew = company.crew.filter((crewMember) => {
-    crewMember.updateDaily(rng, {
-      fatigueRange: [2, 6],
-      fatigueMultiplier: starterShip.getOperationModeModifiers().fatigueMultiplier,
-      isOperating: shipCanOperate,
-      moralePenaltyMultiplier: starterShip.fuel > 0 ? 1 : 1.8,
-      shipIntegrity: starterShip.integrity,
-      role: crewMember.rolePreference
+function pickSaveFile() {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      // A real save is well under 1 MB; refuse anything huge before parsing it.
+      if (file && file.size > 5 * 1024 * 1024) { window.alert('That file is too large to be a TallySpace save.'); resolve(null); return; }
+      resolve(file ? await file.text() : null);
     });
-    if (crewMember.species === 'reptilian' && crewMember.fatigue >= 70 && rng.int(1, 100) <= 8) eventSystem.emitLog(company, 'Reptilian crew maintained stable performance under stress.', day);
-    if (crewMember.species === 'avian' && crewMember.rolePreference === 'navigation' && rng.int(1, 100) <= 8) eventSystem.emitLog(company, 'Avian navigator improved route efficiency.', day);
-    if (crewMember.species === 'rock' && starterShip.integrity < 60 && rng.int(1, 100) <= 10) eventSystem.emitLog(company, 'Rock-based crew contained structural damage effectively.', day);
-    if (crewMember.shouldQuit(rng)) {
-      if (crewMember.isCaptain) starterShip.assignCaptain(null);
-      eventSystem.emitLog(company, `${crewMember.name} quit due to low morale and pay pressure.`, day);
-      return false;
-    }
-    return true;
+    input.click();
   });
+}
 
-  const crewEfficiency = getCrewEfficiency();
-  company.crewEfficiency = crewEfficiency;
-  if (crewEfficiency < 0.7) eventSystem.emitLog(company, 'Crew efficiency reduced by fatigue/morale pressure.', day);
-  if (company.crew.some((c)=>c.fatigue>=90)) eventSystem.emitLog(company, 'Crew fatigue critical warning.', day);
-  if (company.crew.some((c)=>c.morale<=12)) eventSystem.emitLog(company, 'Desertion warning: morale collapse risk detected.', day);
-  if (rng.int(1,100)<=18) {
-    const parts = ['engines','lifeSupport','sensors'];
-    const part = parts[rng.int(0,parts.length-1)];
-    const wear = starterShip.applyCompartmentDamage(part, rng.int(1,3));
-    eventSystem.emitLog(company, `Daily wear: ${part} degraded by ${wear}.`, day);
+// ------------------------------------------------------------- actions
+
+function render() {
+  if (session) ui.render(session);
+}
+
+// Every player action goes through here: one status update, one autosave,
+// one render.
+function commit(result) {
+  if (result?.message) ui.setStatus(result.message);
+  writeSave();
+  render();
+}
+
+// Advances up to `count` days, stopping early whenever something needs the
+// player: an event, a docking, a contract result, a warning, or game end.
+function advance(count) {
+  const start = session.day;
+  const cash = session.company.cash;
+  session.lastMessage = '';
+  for (let i = 0; i < count; i += 1) {
+    if (!session.canAdvance()) break;
+    const wasMoving = Boolean(session.ship.travelPlan);
+    session.advanceDay();
+    if (session.pendingEvent || session.pendingFleetCall || session.pendingReport || !session.canAdvance()) break;
+    if (session.lastMessage) break;
+    if (wasMoving && !session.ship.travelPlan) break;
+    if (cash >= 0 && session.company.cash < 0) { session.lastMessage = 'Cash went negative: stopping so you can react.'; break; }
   }
-  processSpeciesFriction(day);
-  processTravelDay();
+  const days = session.day - start;
+  let message = session.lastMessage;
+  if (session.pendingCombat) message = `Fight: ${session.pendingCombat.name}. Your call, Captain.`;
+  else if (session.pendingEvent) message = `${session.pendingEvent.title}: your call, Captain.`;
+  else if (session.pendingFleetCall) message = `Radio call from the ${session.pendingFleetCall.ship}: ${session.pendingFleetCall.title}.`;
+  else if (!message && !session.ship.travelPlan) message = `Docked at ${session.currentSystem.name}. ${session.contractBoard.contracts.length} contract(s) on the board.`;
+  commit({ message: `${days ? `Day ${session.day}. ` : ''}${message}`.trim() });
 }
 
-function initFromSetup(payload){
-  const root=document.getElementById('new-game-root');
-  const shell=document.getElementById('game-shell');
-  const result=createGameFromSetup({rng,systemsById:systemById,...payload,companionCandidates:window.__newGameCandidates||[]});
-  company=result.company; starterShip=result.starterShip; contractBoard=result.contractBoard; setupChoices=result.setupChoices;
-  (result.startupLogMessages ?? []).forEach((message) => eventSystem.emitLog(company, message, gameLoop.day));
-  root.hidden=true; shell.hidden=false;
-  ui.setTitle(`TallySpace Simulation — ${GAME_VERSION}`);
-  ensureLedger(gameLoop.day);
-  ui.bindAdvanceHandlers(() => gameLoop.advanceDay(), () => gameLoop.advanceDays(10));
-  ui.bindCrewActions({ onHire: hireCrew, onAssignCaptain: (index) => assignCaptain(company.crew[index]) });
-  ui.bindShipActions({ onRestCrew: restCrew, onChangeShipMode: changeShipMode, onRefuelShip: refuelShip, onRepairShip: repairShip, onTravel: startTravel });
-  ui.bindContractActions({ onSelectContract: selectContract, onAcceptContract: acceptContract });
-  ui.bindExportActions({ onExportData: exportData, onCopyExportData: copyExportData });
-  ui.bindDevToolsActions({ onRunBot30: () => runBot(30), onRunBot100: () => runBot(100), onRunBot365: () => runBot(365), onExportBotReport: exportBotReport, onStopBot: stopBot });
-  document.getElementById('save-game')?.addEventListener('click', saveGame);
-  document.getElementById('load-game')?.addEventListener('click', loadGame);
-  document.getElementById('reset-save')?.addEventListener('click', resetSave);
-  autoplayBot = new AutoplayBot({
-    rngSeed: 424242, gameLoop, company, ship: starterShip,
-    getState: () => ({ company, ship: starterShip, contracts: contractBoard.contracts, systemsById: systemById, uniqueUiIds: duplicateUiIds, actions: { refuelShip, repairShip, restCrew, acceptContract, startTravel } }),
-    serializeGameState
+const handlers = {
+  render: () => render(),
+  'advance-1': () => advance(1),
+  'advance-10': () => {
+    const loan = session.loan;
+    const due = loan.balance > 0 && loan.nextDueDay - session.day <= 10 && session.company.cash < Math.min(loan.weeklyPayment, loan.balance);
+    if (due && !window.confirm(`A $${loan.weeklyPayment.toLocaleString()} loan payment is due on day ${loan.nextDueDay} and you can't cover it yet. Advance anyway?`)) return;
+    advance(10);
+  },
+  hire: (i) => commit(session.hireCrew(Number(i))),
+  captain: (i) => commit(session.assignCaptain(Number(i))),
+  'raise-yes': (i) => commit(session.answerRaise(Number(i), true)),
+  'settle-patrol': () => commit(session.settleWithPatrol()),
+  'derelict-parts': (k) => commit(session.buyDerelictParts(k)),
+  'derelict-hire': (i) => commit(session.hireToParty(Number(i))),
+  'derelict-send': (i) => commit(session.sendToParty(Number(i))),
+  'derelict-bring': (i) => commit(session.bringAboard(Number(i))),
+  'derelict-release': (i) => commit(session.releaseFromParty(Number(i))),
+  'derelict-sell': (k) => commit(session.sellDerelictSalvage(k)),
+  'derelict-rescue': () => commit(session.rescueDerelict()),
+  'derelict-computer': () => commit(session.restoreDerelictComputer()),
+  'derelict-strip': () => {
+    if (window.confirm('Give up on her? You strip what\'s worth taking and sell it. There\'s no going back.')) commit(session.stripDerelict());
+  },
+  'raise-no': (i) => commit(session.answerRaise(Number(i), false)),
+  'set-post': (arg) => { const [i, post] = String(arg).split('|'); commit(session.setPost(Number(i), post || null)); },
+  'fleet-post': (arg) => { const [id, i, post] = String(arg).split('|'); commit(session.setFleetPost(id, i, post || null)); },
+  dismiss: (i) => {
+    const c = session.company.crew[Number(i)];
+    if (c && window.confirm(`Let ${c.name} go? Severance is $${(c.wage * 3).toLocaleString()} and the crew won't like it.`)) commit(session.dismissCrew(Number(i)));
+  },
+  rest: () => commit(session.restCrew()),
+  refuel: () => commit(session.refuel()),
+  'buy-licence': () => commit(session.buyGateLicence()),
+  repair: (scope) => commit(session.repairShip(scope)),
+  'set-mode': (mode) => commit(session.setShipMode(mode)),
+  travel: (id) => { ui.mapSelection = null; commit(session.travel(id)); },
+  'set-course': (id) => {
+    const topUp = document.getElementById('course-topup')?.checked !== false;
+    ui.mapSelection = null;
+    commit(session.setCourse(id, { topUp }));
+  },
+  'cancel-course': () => commit(session.cancelCourse()),
+  combat: (tactic) => commit(session.combatRound(tactic)),
+  approach: (arg) => { const [i, a] = String(arg).split('|'); commit(session.setApproach(Number(i), a)); },
+  accept: (id) => {
+    const contract = session.contractBoard.contracts.find((c) => c.id === id);
+    const chance = contract ? session.getSuccessChance(contract) : 100;
+    if (chance < 50 && !window.confirm(`Only a ${chance}% chance of success. A failure pays just the deposit and can damage the ship. Accept anyway?`)) return;
+    const r = session.acceptContract(id);
+    if (r.ok) ui.showTab('bridge');
+    commit(r);
+  },
+  'buy-module': (id) => commit(session.buyModule(id)),
+  'trade-buy': (arg) => {
+    const [good, qty] = String(arg).split('|');
+    commit(session.buyGoods(good, qty === 'max' ? 'max' : Number(qty)));
+  },
+  'trade-sell': (arg) => {
+    const [good, qty] = String(arg).split('|');
+    commit(session.sellGoods(good, qty === 'all' ? 'all' : Number(qty)));
+  },
+  'sell-module': (id) => {
+    if (window.confirm('Remove this module and sell it for half what it cost?')) commit(session.sellModule(id));
+  },
+  'buy-ship': (arg) => {
+    const [id, how] = String(arg).split('|');
+    const listing = session.getShipMarket().find((l) => l.id === id);
+    if (listing && window.confirm(`Buy the ${listing.name} for $${listing.price.toLocaleString()} and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay cash.' : 'Canaan Mutual finances the rest.'}`)) commit(session.buyUsedShip(id, how !== 'cash'));
+  },
+  'order-ship': ({ design, name }) => commit(session.orderShip(design, name)),
+  'cancel-order': () => {
+    if (window.confirm('Cancel the build? The yard keeps half the deposit.')) commit(session.cancelShipOrder());
+  },
+  'take-delivery': (arg) => {
+    const how = String(arg).split('|')[1];
+    if (window.confirm(`Take delivery and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay the balance in cash.' : 'Canaan Mutual finances the balance.'}`)) commit(session.takeDelivery(how !== 'cash'));
+  },
+  'fleet-buy': (arg) => {
+    const [id, how] = String(arg).split('|');
+    const listing = session.getShipMarket().find((l) => l.id === id);
+    if (listing && window.confirm(`Add the ${listing.name} to your fleet for $${listing.price.toLocaleString()}? You keep the ${session.ship.name}. ${how === 'cash' ? 'You pay cash.' : 'The balance goes on your Canaan Mutual loan.'}`)) commit(session.buyUsedForFleet(id, how !== 'cash'));
+  },
+  'fleet-delivery': (arg) => {
+    const how = String(arg).split('|')[1];
+    if (window.confirm(`Take delivery and add her to your fleet? You keep the ${session.ship.name}. ${how === 'cash' ? 'You pay the balance in cash.' : 'The balance goes on your Canaan Mutual loan.'}`)) commit(session.takeDeliveryToFleet(how !== 'cash'));
+  },
+  'fleet-order': (arg) => {
+    const [id, field, value] = String(arg).split('|');
+    commit(session.setFleetOrder(id, field, value));
+  },
+  'fleet-hold': (arg) => {
+    const [id, value] = String(arg).split('|');
+    commit(session.setFleetOrder(id, 'hold', value));
+  },
+  'fleet-captain': (arg) => { const [id, i] = String(arg).split('|'); commit(session.appointFleetCaptain(id, i)); },
+  'fleet-transfer-in': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFleet(id, i)); },
+  'fleet-transfer-out': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFlagship(id, i)); },
+  'fleet-hire': (arg) => { const [id, i] = String(arg).split('|'); commit(session.hireToFleet(id, i)); },
+  'fleet-rename': (id) => {
+    const entry = session.getFleetShip(id);
+    const name = entry && window.prompt('New name for this ship:', entry.ship.name);
+    if (name != null && entry) commit(session.renameFleetShip(id, name));
+  },
+  'fleet-sell': (id) => {
+    const entry = session.getFleetShip(id);
+    if (!entry) return;
+    const q = session.getFleetSaleQuote(entry);
+    const parts = [`Sell the ${entry.ship.name} to the yard for $${q.value.toLocaleString()}?`];
+    if (q.toLender) parts.push(`$${q.toLender.toLocaleString()} goes to Canaan Mutual first.`);
+    if (q.laidOff) parts.push(`${q.laidOff} crew have no bunk on your ship and will be laid off ($${q.severance.toLocaleString()} severance).`);
+    if (window.confirm(parts.join(' '))) commit(session.sellFleetShip(id));
+  },
+  'rename-ship': () => {
+    const name = window.prompt('New name for your ship:', session.ship.name);
+    if (name != null) commit(session.renameShip(name));
+  },
+  'pay-loan': (amount) => commit(session.payLoanExtra(Number(amount))),
+  'event-choice': (i) => commit(session.chooseEventOption(Number(i))),
+  'fleet-call-choice': (i) => commit(session.chooseFleetCallOption(Number(i))),
+  'dismiss-result': () => { session.lastEventResult = null; render(); },
+  'dismiss-report': () => commit(session.dismissReport()),
+  'free-play': () => commit(session.continueFreePlay()),
+  'close-modal': () => { ui.endModalClosed = true; render(); },
+  save: () => { if (writeSave()) ui.setStatus(`Game saved (day ${session.day}). The game also autosaves after every action.`); },
+  download: () => {
+    downloadJson(JSON.stringify(session.toSave(), null, 2), saveFileName(session));
+    ui.setStatus('Save file downloaded. Use Import to load it on any device.');
+  },
+  import: () => importSave(),
+  'new-game': () => requestNewGame(),
+  'export-report': () => {
+    downloadJson(JSON.stringify(session.exportReport(), null, 2), 'tallyspace_report.json');
+    ui.setStatus('Game report exported to tallyspace_report.json.');
+  },
+  bot: (days) => runBot(Number(days)),
+  'bot-export': () => {
+    if (!latestBotReport) return ui.setStatus('Run the bot first.');
+    downloadJson(JSON.stringify(latestBotReport, null, 2), 'tallyspace_bot_report.json');
+    return ui.setStatus('Bot report exported.');
+  }
+};
+
+function onAction(action, arg) {
+  if (!session && action !== 'import') return;
+  handlers[action]?.(arg);
+}
+
+async function importSave() {
+  const text = await pickSaveFile();
+  if (!text) return;
+  try {
+    const loaded = GameSession.fromSave(JSON.parse(text));
+    if (session && session.status !== 'lost' && !window.confirm(`Replace your current game (day ${session.day}) with the imported save (day ${loaded.day})? Download your current game first if you want to keep it.`)) return;
+    startSession(loaded, `Imported save: day ${loaded.day}.${repairNote(loaded)}`);
+  } catch (error) {
+    ui.setStatus(`Import failed: ${error.message}`);
+    window.alert(`Could not import that file:\n${error.message}`);
+  }
+}
+
+function repairNote(loaded) {
+  return loaded.saveRepairs?.length ? ` Repaired: ${loaded.saveRepairs.join(', ')}.` : '';
+}
+
+function requestNewGame() {
+  const over = session?.status === 'lost';
+  if (!over && !window.confirm('Start a new game? Your current company will be deleted. (Use Download first if you want to keep it.)')) return;
+  clearSave();
+  session = null;
+  showNewGame();
+}
+
+// The bot plays a copy of the current game; your game is untouched.
+function runBot(days) {
+  const bot = new AutoplayBot({ snapshot: session.toSave(), seed: BOT_SEED, uniqueUiIds: duplicateUiIds });
+  latestBotReport = bot.run(days);
+  ui.setBotReport(latestBotReport);
+  ui.setStatus(`Bot simulated ${latestBotReport.daysCompleted}/${days} days on a copy of your game: ${latestBotReport.stopReason}.`);
+}
+
+// ---------------------------------------------------------------- screens
+
+function startSession(newSession, message) {
+  session = newSession;
+  ui.endModalClosed = false;
+  ui.mapSelection = null;
+  rootEl.hidden = true;
+  shellEl.hidden = false;
+  ui.setTitle(session.company.name);
+  ui.showTab('bridge');
+  writeSave();
+  render();
+  ui.setStatus(message);
+}
+
+function showNewGame() {
+  rootEl.hidden = false;
+  shellEl.hidden = true;
+  document.getElementById('modal-root').hidden = true;
+  document.title = 'TallySpace';
+  const rng = new RNG(makeSeed());
+  const candidates = generateCompanionCandidates(rng, 5);
+  new NewGameUI({
+    rootEl,
+    candidates,
+    onImport: importSave,
+    onStart: (setup) => {
+      const created = GameSession.newGame({ rng, setup, companionCandidates: candidates });
+      startSession(created, created.scenario === 'derelict'
+        ? `${created.derelictDaysLeft} days until her orbit decays. Earn what you can, buy parts, hire hands at Hollow Drift. See the Derelict tab.`
+        : `Welcome aboard, Captain ${setup.captainName}. The first loan payment is due on day ${created.loan.nextDueDay}. Pick a contract to start earning.`);
+    }
+  }).mount();
+  window.scrollTo(0, 0);
+}
+
+function showContinue(save) {
+  const info = GameSession.describeSave(save);
+  rootEl.hidden = false;
+  shellEl.hidden = true;
+  ui.renderContinueScreen(rootEl, info, {
+    onContinue: () => {
+      try {
+        const loaded = GameSession.fromSave(save);
+        const migrated = save.saveVersion !== loaded.toSave().saveVersion;
+        startSession(loaded, migrated
+          ? `Save upgraded to ${GAME_VERSION}. Canaan Mutual now holds a loan on your ship: pay it off to win.`
+          : `Welcome back. Resumed day ${loaded.day}.${repairNote(loaded)}`);
+      } catch (error) {
+        showLoadError(error);
+      }
+    },
+    onNewGame: () => {
+      if (!window.confirm('Delete this saved company and start over?')) return;
+      clearSave();
+      showNewGame();
+    },
+    onDownload: () => downloadJson(JSON.stringify(save, null, 2), `tallyspace_save_day${save.day}.json`)
   });
-  updateBotStatus();
-  render(); saveGame();
 }
 
+function showLoadError(error) {
+  rootEl.hidden = false;
+  shellEl.hidden = true;
+  ui.renderLoadError(rootEl, error.message, {
+    onNewGame: () => { clearSave(); showNewGame(); },
+    onImport: importSave
+  });
+}
 
 function validateUniqueIds() {
-  const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
-  const counts = ids.reduce((acc, id) => {
-    acc[id] = (acc[id] ?? 0) + 1;
-    return acc;
-  }, {});
-  const duplicates = Object.entries(counts).filter(([, count]) => count > 1).map(([id]) => id);
-  duplicateUiIds = duplicates;
-  if (duplicates.length) {
-    console.warn('Duplicate IDs detected:', duplicates);
-    ui.setStatus('UI integrity warning: duplicate element IDs detected.');
-  }
-  return duplicates;
+  const counts = {};
+  document.querySelectorAll('[id]').forEach((el) => { counts[el.id] = (counts[el.id] ?? 0) + 1; });
+  duplicateUiIds = Object.entries(counts).filter(([, n]) => n > 1).map(([id]) => id);
+  if (duplicateUiIds.length) console.warn('Duplicate IDs detected:', duplicateUiIds);
 }
 
 function bootstrap() {
-  eventSystem.subscribe(() => render());
+  ui.setBuild(GAME_VERSION);
+  ui.bind(onAction);
   validateUniqueIds();
-  const root=document.getElementById('new-game-root');
-  const shell=document.getElementById('game-shell');
-  const hasSave=Boolean(localStorage.getItem(SAVE_KEY));
-  if(hasSave){
-    root.hidden=false; shell.hidden=true;
-    root.innerHTML=`<section class='panel'><h2>Saved game detected. Reset or continue current session.</h2><div class='controls'><button id='continue-session'>Continue Current Session</button><button id='reset-session'>Reset Save</button></div></section>`;
-    document.getElementById('continue-session').addEventListener('click',()=>{localStorage.removeItem(SAVE_KEY); location.reload();});
-    document.getElementById('reset-session').addEventListener('click',()=>{localStorage.removeItem(SAVE_KEY); location.reload();});
+  try { OBSOLETE_SAVE_KEYS.forEach((key) => storage()?.removeItem(key)); } catch { /* ignore */ }
+  // Another tab saved over this game: stop autosaving here so the two don't
+  // keep overwriting each other.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== SAVE_KEY || !session || !e.newValue) return;
+    try {
+      if (JSON.parse(e.newValue).tabId === TAB_ID) return;
+    } catch { return; }
+    session = null;
+    rootEl.hidden = false;
+    shellEl.hidden = true;
+    document.getElementById('modal-root').hidden = true;
+    ui.renderNotice(rootEl, 'Opened in another tab', 'This company is being played in another tab or window, which just saved. This tab has stopped autosaving so the two games don\'t overwrite each other.', 'Reload to continue from the latest save', () => window.location.reload());
+  });
+
+  let save = null;
+  try {
+    save = readSave();
+  } catch (error) {
+    showLoadError(new Error(`Saved game is corrupted (${error.message}).`));
     return;
   }
-  root.hidden=false; shell.hidden=true;
-  const candidates=generateCompanionCandidates(rng,5); window.__newGameCandidates=candidates;
-  const newGameUI=new NewGameUI({rootEl:root,candidates,onStart:initFromSetup});
-  newGameUI.mount();
+  if (save) showContinue(save);
+  else showNewGame();
 }
 
 bootstrap();

@@ -1,3 +1,7 @@
+// Captain's log entries kept in memory and in the save (same limit for both,
+// so a reloaded game shows exactly the log it was saved with).
+export const LOG_LIMIT = 400;
+
 export default class Company {
   constructor({ name, startingCash = 100000 }) {
     this.name = name;
@@ -44,7 +48,7 @@ export default class Company {
   logEvent(message, day) {
     const entry = `Day ${day}: ${message}`;
     this.eventLog.unshift(entry);
-    this.eventLog = this.eventLog.slice(0, 500);
+    if (this.eventLog.length > LOG_LIMIT) this.eventLog.length = LOG_LIMIT;
     return entry;
   }
 }

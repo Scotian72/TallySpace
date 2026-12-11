@@ -1,4 +1,26 @@
-const CONTRACT_TYPES = ['Freight', 'Passenger', 'Survey', 'Escort', 'Salvage Lead', 'Emergency Delivery'];
+// The local contract board. Jobs are posted at a station and only appear
+// while you're docked there. Posted pay depends on risk, length, type and
+// your reputation; ship-specific bonuses (cargo, modules) apply on top.
+import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES, CONTRACT_PAY as PAY } from '../data/rules.js';
+import { laneDays } from '../data/systems.js';
+
+const TYPE_FLAVOR = {
+  Freight: ['machine parts', 'hydroponic stock', 'reactor shielding', 'medical supplies', 'water ice', 'prefab habitat panels'],
+  Passenger: ['contract workers', 'a family relocating', 'a survey team', 'pilgrims', 'a touring band', 'station inspectors'],
+  Survey: ['a gravity anomaly', 'an uncharted debris field', 'a dead beacon', 'a new jump corridor', 'a comet trail'],
+  Escort: ['an ore convoy', 'a medical transport', 'a colony tender', 'a bonded cargo hauler'],
+  'Salvage Lead': ['a gutted freighter', 'a lost mining drone swarm', 'an abandoned relay station', 'a wrecked yacht'],
+  'Emergency Delivery': ['antivenom', 'a replacement reactor core', 'transplant organs', 'a coolant pump', 'emergency rations'],
+  'Bounty Hunt': ['a claim jumper with a price on her head', 'a deserter who stole a patrol cutter', 'a slaver crew', 'a fence who sold out his partners', 'a pirate captain called the Widow'],
+  Scouting: ['a missing ore barge', 'a rumoured pirate den', 'a shorter lane through the debris', 'a beacon that started transmitting again', 'a rival survey team'],
+  Prospecting: ['a nickel-iron cluster', 'an ice moonlet', 'a cobalt seam on a dead rock', 'rare-earth sands', 'a platinum-group anomaly'],
+  Mining: ['an iron claim', 'a water-ice field', 'a copper vein', 'a cobalt claim', 'a titanium sands lease'],
+  Scrapping: ['a decommissioned ore carrier', 'a burned-out freighter', 'a scrapped patrol cutter', 'an old station module', 'a hulk nobody claims'],
+  Smuggling: ['untaxed medicine', 'unregistered weapons parts', 'stim cartridges', 'a passenger with no papers', 'bonded liquor'],
+  Piracy: ['a lightly escorted ore barge', 'a Consortium payroll courier', 'a freighter running alone', 'a yacht with a careless owner']
+};
+// How often each kind of work turns up where it's offered.
+const TYPE_WEIGHT = { Smuggling: 0.6, Piracy: 0.45, Mining: 0.9, Scrapping: 0.9, Prospecting: 0.8, 'Bounty Hunt': 0.8, Scouting: 0.8 };
 
 export default class ContractBoard {
   constructor({ rng, systemsById }) {
@@ -9,39 +31,35 @@ export default class ContractBoard {
     this.nextId = 1;
   }
 
-  refreshContracts(day, originSystemId) {
-    this.contracts = this.contracts.filter((contract) => contract.expiryDay >= day);
-    if (day - this.lastRefreshDay < 5 && this.contracts.length >= 3) {
-      return;
-    }
-
+  // `world` (optional) is the living Reach: open lanes, current security,
+  // booms, and pay changes from standing and conditions. See engine/Reach.js.
+  refreshContracts(day, originSystemId, { reputation = 20, world = null } = {}) {
+    this.contracts = this.contracts.filter((c) => c.expiryDay >= day && c.origin === originSystemId);
+    if (day - this.lastRefreshDay < 5 && this.contracts.length >= 3) return;
     const origin = this.systemsById[originSystemId];
-    if (!origin) {
-      return;
-    }
-
+    if (!origin) return;
     this.lastRefreshDay = day;
-    const targetCount = this.rng.int(3, 6);
+    // Better-known carriers get offered more work.
+    const targetCount = this.rng.int(3, 5) + (reputation >= 40 ? 1 : 0) + (reputation >= 70 ? 1 : 0) + (world?.boardDelta(origin.id) ?? 0);
     const needed = Math.max(0, targetCount - this.contracts.length);
-
-    for (let i = 0; i < needed; i += 1) {
-      this.contracts.push(this.generateContract(day, origin));
-    }
+    for (let i = 0; i < needed; i += 1) this.contracts.push(this.generateContract(day, origin, reputation, world));
   }
 
-  generateContract(day, origin) {
-    const destinationId = this.rng.pick(origin.connectedSystems);
-    const destination = this.systemsById[destinationId];
-    const riskBase = Math.max(5, 100 - destination.security);
-    const riskVariance = this.rng.int(-8, 12);
-    const risk = Math.max(5, Math.min(95, riskBase + riskVariance));
-    const durationDays = this.rng.int(2, 7);
-    const type = this.pickType(origin.contractBias);
-    const payout = Math.round((1800 + risk * 45 + durationDays * 350) * (1 + this.rng.int(-8, 10) / 100));
-    const requiredCrewMinimum = Math.max(2, Math.round(risk / 25));
-    const requiredFuelMinimum = Math.max(8, 6 + durationDays * 3 + Math.round(risk / 15));
-    const expiryDay = day + this.rng.int(4, 9);
-
+  generateContract(day, origin, reputation = 20, world = null) {
+    const destination = this.systemsById[this.rng.pick(world ? world.destinations(origin) : origin.connectedSystems)];
+    let type = this.rng.next() < 0.4 ? origin.contractBias : this.pickType(origin, world);
+    const boom = world?.boomType(origin.id);
+    if (boom && type !== boom && this.rng.next() < 0.35) type = boom;
+    const rules = CONTRACT_TYPES[type];
+    const security = world ? world.security(destination.id) : destination.security;
+    const risk = Math.max(5, Math.min(95, Math.max(5, 100 - security) + this.rng.int(-8, 12) + (rules.riskShift ?? 0)));
+    // A job can't be shorter than the lane it flies.
+    const durationDays = Math.max(laneDays(origin, destination), this.rng.int(rules.days[0], rules.days[1]));
+    const repMult = PAY.repBase + reputation * PAY.repSlope;
+    const premium = reputation >= 50 && this.rng.next() < 0.2;
+    const local = world ? world.pay(origin.id, destination.id, type) : { mult: 1, notes: [] };
+    const payout = Math.round((PAY.base + durationDays * (PAY.perDay + risk * PAY.perDayRisk)) * rules.payMult * repMult * (premium ? 1.2 : 1) * local.mult * (1 + this.rng.int(-8, 10) / 100));
+    const cargo = this.rng.pick(TYPE_FLAVOR[type]);
     return {
       id: `CT-${this.nextId++}`,
       type,
@@ -50,27 +68,48 @@ export default class ContractBoard {
       payout,
       durationDays,
       risk,
-      requiredCrewMinimum,
-      requiredFuelMinimum,
-      expiryDay,
-      description: `${type} contract from ${origin.name} to ${destination.name}.`
+      premium,
+      requiredCrewMinimum: Math.max(2, Math.round(risk / 25)),
+      requires: rules.requires ?? {},
+      expiryDay: day + this.rng.int(4, 9),
+      cargo,
+      notes: local.notes,
+      description: describe(type, cargo, origin, destination)
     };
   }
 
-  pickType(bias) {
-    if (this.rng.next() < 0.45) {
-      return bias;
-    }
-    return this.rng.pick(CONTRACT_TYPES);
+  // A weighted pick among the kinds of work posted at this station.
+  pickType(origin, world) {
+    const security = world ? world.security(origin.id) : origin.security;
+    const types = CONTRACT_TYPE_NAMES.filter((t) => !CONTRACT_TYPES[t].offered || CONTRACT_TYPES[t].offered(origin, security));
+    const total = types.reduce((a, t) => a + (TYPE_WEIGHT[t] ?? 1), 0);
+    let roll = this.rng.next() * total;
+    for (const t of types) { roll -= TYPE_WEIGHT[t] ?? 1; if (roll <= 0) return t; }
+    return types[types.length - 1];
   }
 
   acceptContract(contractId) {
-    const idx = this.contracts.findIndex((contract) => contract.id === contractId);
-    if (idx < 0) {
-      return null;
-    }
+    const idx = this.contracts.findIndex((c) => c.id === contractId);
+    if (idx < 0) return null;
+    return this.contracts.splice(idx, 1)[0];
+  }
+}
 
-    const [contract] = this.contracts.splice(idx, 1);
-    return contract;
+function describe(type, cargo, origin, destination) {
+  const to = destination.short ?? destination.name;
+  switch (type) {
+    case 'Passenger': return `Carry ${cargo} to ${to}.`;
+    case 'Survey': return `Chart ${cargo} on the way to ${to}.`;
+    case 'Escort': return `Escort ${cargo} to ${to}.`;
+    case 'Salvage Lead': return `Recover ${cargo} near ${to}.`;
+    case 'Emergency Delivery': return `Rush ${cargo} to ${to}.`;
+    case 'Bounty Hunt': return `Bring in ${cargo}, last seen near ${to}.`;
+    case 'Scouting': return `Find ${cargo} out past ${to} and report back.`;
+    case 'Prospecting': return `Prospect ${cargo} on the way to ${to}.`;
+    case 'Mining': return `Work ${cargo} and deliver the ore to ${to}.`;
+    case 'Scrapping': return `Break up ${cargo} and sell the metal at ${to}.`;
+    case 'Smuggling': return `Get ${cargo} to ${to} without customs noticing.`;
+    case 'Piracy': return `Take ${cargo} on the lane to ${to}.`;
+    default: return `Haul ${cargo} to ${to}.`;
   }
 }

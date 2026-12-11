@@ -1,52 +1,485 @@
-import { runInvariantChecks } from './InvariantChecker.js';
-import { createBotReport, finalizeBotReport } from './BotReport.js';
+import GameSession from '../engine/GameSession.js';
+import { estimateOptionValue } from '../engine/EventDirector.js';
+import { systemById } from '../data/systems.js';
+import { MODULES } from '../data/rules.js';
+import { SHIP_CLASSES } from '../data/shipyard.js';
+import { designStats } from '../engine/ShipBuilder.js';
 
+// Upgrade path in free play: the next frame size up.
+const UPGRADE_CLASS = { light: 'concord', medium: 'mule', heavy: 'leviathan' };
+const FRAME_OF_TEMPLATE = { 'old-cutter': 'light', 'old-corvette': 'medium', 'old-freighter': 'heavy', skiff: 'light', petrel: 'medium' };
+import { runInvariantChecks } from './InvariantChecker.js';
+import { POSTS, POST_IDS } from '../data/officers.js';
+import { createBotReport, finalizeBotReport } from './BotReport.js';
+import * as Derelict from '../engine/Derelict.js';
+import * as Course from '../engine/Course.js';
+import * as Trade from '../engine/Trade.js';
+import { TRADE_RULES } from '../data/trade.js';
+import { raiderThreat } from '../data/waypointEvents.js';
+import { CONTRACT_TYPES } from '../data/rules.js';
+import { DERELICT_SYSTEMS, DERELICT_RULES, SYSTEM_ORDER } from '../data/derelict.js';
+
+// Module wish list, in the order a careful captain would buy them.
+const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-refit', 'sensor-suite', 'med-bay', 'turret-hardpoint', 'extended-tanks'];
+
+// The bot plays a SANDBOX copy of a game: it is built from a save snapshot,
+// reseeded so runs are reproducible, and never touches the player's session.
+//
+// style 'careful'  — a sensible player: keeps the ship repaired, rests the
+//                     crew, makes extra loan payments, buys upgrades.
+// style 'reckless' — takes the best-paying job every time in HIGH mode and
+//                     only fixes things when the ship can't launch. Used to
+//                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor(ctx) { this.ctx = ctx; this.isRunning = false; this.shouldStop = false; this.lastAction = 'IDLE'; this.failureReason = ''; this.report = null; this.activeMissionDays = 0; }
-  getStatus() { return { isRunning: this.isRunning, day: this.report?.daysCompleted ?? 0, lastAction: this.lastAction, failureReason: this.failureReason }; }
-  stop(reason = 'STOPPED_BY_USER') { this.shouldStop = true; this.failureReason = reason; }
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true }) {
+    this.session = GameSession.fromSave(snapshot);
+    this.session.rng.setState({ seed, state: seed });
+    this.seed = seed;
+    this.style = style;
+    this.trade = trade;
+    this.uniqueUiIds = uniqueUiIds;
+    this.lastAction = 'IDLE';
+    this.failureReason = '';
+    this.activeMissionDays = 0;
+    this.idleDays = 0;
+    this.report = null;
+  }
+
+  getStatus() {
+    return { isRunning: false, day: this.report?.daysCompleted ?? 0, lastAction: this.lastAction, failureReason: this.failureReason };
+  }
 
   run(daysRequested = 30) {
-    const { gameLoop, company, ship, rngSeed } = this.ctx;
-    this.report = createBotReport(rngSeed, daysRequested); this.isRunning = true; this.shouldStop = false; let prevDay = gameLoop.day;
-    for (let i = 0; i < daysRequested; i += 1) {
-      if (this.shouldStop) break;
-      this.takeAction();
-      gameLoop.advanceDay();
+    const s = this.session;
+    this.report = createBotReport(this.seed, daysRequested, s);
+    this.report.style = this.style;
+    let guard = 0;
+    while (this.report.daysCompleted < daysRequested && guard < daysRequested * 6) {
+      guard += 1;
+      if (s.status === 'lost') break;
+      if (s.status === 'won') {
+        const career = s.getCareer();
+        this.report.payoffScore = career.score;
+        this.report.payoffGrade = career.grade;
+        s.continueFreePlay();
+      }
+      if (s.pendingReport) s.dismissReport();
+      if (s.pendingEvent) { this.resolveEvent(); continue; }
+      if (s.pendingCombat) { this.fight(); continue; }
+      // Fleet radio calls: the bot backs its captain.
+      if (s.pendingFleetCall) { s.chooseFleetCallOption(s.pendingFleetCall.recommended); s.lastEventResult = null; continue; }
+      this.takeActions();
+      const prevDay = s.day;
+      s.advanceDay();
+      if (s.day === prevDay) continue; // an event fired before the day could tick
       this.report.daysCompleted += 1;
-      const failures = runInvariantChecks({ ...this.ctx.getState(), day: gameLoop.day, prevDay, activeMissionDays: this.activeMissionDays, exportState: this.ctx.serializeGameState() });
-      prevDay = gameLoop.day;
-      if (failures.length) { this.report.invariantFailures.push({ day: gameLoop.day, reasons: failures, snapshot: this.ctx.serializeGameState() }); this.failureReason = failures[0]; break; }
+      this.report.lowestCash = Math.min(this.report.lowestCash, s.company.cash);
+      this.activeMissionDays = s.ship.activeContract ? this.activeMissionDays + 1 : 0;
+      // The full export is only built when something has gone wrong.
+      const failures = runInvariantChecks({
+        day: s.day, prevDay, company: s.company, ship: s.ship, systemsById: systemById, contracts: s.contractBoard.contracts,
+        uniqueUiIds: this.uniqueUiIds, activeMissionDays: this.activeMissionDays, session: s
+      });
+      if (failures.length) {
+        this.report.invariantFailures.push({ day: s.day, reasons: failures, snapshot: s.exportReport() });
+        this.failureReason = failures[0];
+        break;
+      }
     }
-    this.report.stopReason = this.failureReason || (this.shouldStop ? 'STOPPED_BY_USER' : 'COMPLETED');
-    finalizeBotReport(this.report, { company, ship });
-    this.isRunning = false;
-    return this.report;
+    if (s.status === 'won') s.continueFreePlay();
+    this.report.stopReason = this.failureReason || (s.status === 'lost' ? `LOST_${s.endReason}`.toUpperCase() : 'COMPLETED');
+    return finalizeBotReport(this.report, s);
   }
 
-  takeAction() {
-    const { ship, contracts, systemsById, actions, company } = this.ctx.getState();
-    if (ship.travelPlan || ship.activeContract) { this.lastAction = 'ADVANCE_DAY'; this.activeMissionDays += ship.activeContract ? 1 : 0; return; }
-    if (ship.fuel < Math.max(12, Math.round(ship.fuelCapacity * 0.2)) && company.cash > 0) { actions.refuelShip(); this.report.refuelsPerformed += 1; this.lastAction = 'REFUEL'; return; }
-    const damage = Object.values(ship.compartments ?? {}).reduce((sum, v) => sum + (100 - v), 0);
-    if (damage > 35 && company.cash > 0) { actions.repairShip(); this.report.repairsPerformed += 1; this.lastAction = 'REPAIR'; return; }
-    const avgFatigue = company.crew.length ? company.crew.reduce((s, c) => s + c.fatigue, 0) / company.crew.length : 0;
-    if (avgFatigue >= 75 && company.cash > 0) { actions.restCrew(); this.report.restsPerformed += 1; this.lastAction = 'REST'; return; }
-    const pick = this.pickBestMission(contracts, ship, company);
-    if (pick) { actions.acceptContract(pick.id); this.report.missionsAccepted += 1; this.lastAction = `ACCEPT_${pick.id}`; return; }
-    const currentSystem = systemsById[ship.location];
-    const next = (currentSystem?.connectedSystems ?? []).map((id) => systemsById[id]).sort((a, b) => b.security - a.security)[0];
-    if (next && ship.fuel > 10) { actions.startTravel(next.id); this.lastAction = `TRAVEL_${next.id}`; return; }
-    this.lastAction = 'NO_OP';
+  act(name, result) {
+    this.lastAction = name;
+    if (result && !result.ok) this.report.warnings.push(`Day ${this.session.day}: ${name} rejected — ${result.message}`);
+    return result;
   }
 
-  pickBestMission(contracts, ship, company) {
-    const criticalCash = company.cash < 2500;
-    const scored = (contracts ?? []).map((c) => {
-      if (ship.location !== c.origin || company.crew.length < c.requiredCrewMinimum || ship.fuel < c.requiredFuelMinimum) return null;
-      const score = (criticalCash ? c.payout / 80 : c.payout / 140) - (criticalCash ? c.risk / 10 : c.risk / 4) - (c.durationDays * 4) + (ship.integrity >= 60 ? 12 : -20);
-      return { contract: c, score };
-    }).filter(Boolean).sort((a, b) => b.score - a.score);
+  resolveEvent() {
+    const s = this.session;
+    const options = s.pendingEvent.options.map((_, i) => i);
+    const pick = this.style === 'reckless'
+      ? options.find((i) => !s.pendingEvent.options[i].disabledReason)
+      : options.sort((a, b) => estimateOptionValue(s, b) - estimateOptionValue(s, a))[0];
+    this.report.eventsResolved += 1;
+    this.act('EVENT', s.chooseEventOption(pick));
+  }
+
+  // One round of a fight. The careful bot weighs damage out against damage in,
+  // takes a surrender when it's offered cheaply, and leaves when it's losing.
+  // The reckless bot closes and shoots.
+  fight() {
+    const s = this.session;
+    const v = s.getCombatView();
+    const t = Object.fromEntries(v.tactics.map((x) => [x.id, x]));
+    const avg = (r) => (r ? (r[0] + r[1]) / 2 : 0);
+    let pick;
+    if (this.style === 'reckless') pick = t.close.disabled ? 'run' : 'close';
+    else {
+      const net = (x) => (x.hit ?? 0) / 100 * avg(x.damage) - (x.incoming / 100) * avg(x.incomingDamage) * 1.3;
+      const best = ['close', 'standoff', 'guns', 'evade'].filter((id) => !t[id].disabled).sort((a, b) => net(t[b]) - net(t[a]))[0];
+      const losing = !best || net(t[best]) < 0;
+      if (t.hail.chance >= 60) pick = 'hail';
+      else if (s.ship.integrity <= 45 || (losing && v.round >= 2)) pick = t.run.chance >= 35 ? 'run' : t.hail.chance >= 30 ? 'hail' : 'evade';
+      else if (v.enemy === 'bounty' && v.enemyDrive >= 40 && !t.drive.disabled) pick = 'drive';
+      else if (v.round === 1 && v.enemyGuns > v.me.guns && !t.guns.disabled) pick = 'guns';
+      else pick = best ?? 'run';
+    }
+    this.report.fightRounds = (this.report.fightRounds ?? 0) + 1;
+    const r = this.act(`FIGHT_${pick}`, s.combatRound(pick));
+    if (r.over) { this.report.fights = this.report.fights ?? {}; this.report.fights[r.outcome] = (this.report.fights[r.outcome] ?? 0) + 1; s.lastEventResult = null; }
+  }
+
+  // Read the forecast for each action point ahead and pick how to take it.
+  // The careful bot goes around raiders it can't beat and runs dark past
+  // patrols when its record or its cargo won't stand a look.
+  planApproaches() {
+    const s = this.session;
+    if (this.style !== 'careful') return;
+    const contraband = !!CONTRACT_TYPES[s.ship.activeContract?.type]?.illegal;
+    (s.ship.travelPlan.points ?? []).forEach((pt, i) => {
+      if (pt.done) return;
+      const pirates = Course.chanceOf(pt, 'pirates');
+      const patrol = Course.chanceOf(pt, 'patrol');
+      let want = 'steady';
+      if (pirates >= 0.35 && s.getCombatRating() < raiderThreat(s) + 10) want = 'around';
+      else if (patrol >= 0.4 && ((s.heat ?? 0) >= 15 || contraband)) want = 'dark';
+      else if (pirates >= 0.35) want = 'dark';
+      if (pt.approach !== want) {
+        s.setApproach(i, want);
+        this.report.approaches = this.report.approaches ?? {};
+        this.report.approaches[want] = (this.report.approaches[want] ?? 0) + 1;
+      }
+    });
+  }
+
+  // Several housekeeping actions can happen on the same day; launching ends the turn.
+  takeActions() {
+    const s = this.session;
+    const { ship, company } = s;
+    const careful = this.style === 'careful';
+    if (ship.travelPlan) { this.planApproaches(); this.lastAction = 'ADVANCE_DAY'; return; }
+    if (s.portHoldUntil > s.day) { this.lastAction = 'WAIT'; return; }
+
+    s.setShipMode(careful ? 'NORMAL' : 'HIGH');
+    if (careful) this.manageLoan();
+
+    if (ship.fuel < s.getFuelCapacity() * 0.75 && company.cash > 500) {
+      if (this.act('REFUEL', s.refuel()).ok) this.report.refuelsPerformed += 1;
+    }
+    // While the derelict is adrift every credit goes to her: patch only what's needed.
+    const saving = Derelict.isAdrift(s);
+    const repairBelow = careful ? (saving ? 50 : 70) : 22;
+    const worstSystem = Math.min(...['hull', 'engines', 'lifeSupport', 'reactor'].map((k) => ship.compartments[k] ?? 100));
+    if ((ship.integrity < repairBelow || (careful && worstSystem < (saving ? 40 : 55))) && company.cash > 2000) {
+      const budget = careful ? Math.max(3000, company.cash - this.reserve()) : company.cash / 2;
+      if (this.act('REPAIR', s.repairShip(careful ? 'CRITICAL' : 'HULL', budget)).ok) this.report.repairsPerformed += 1;
+    }
+    if (s.averageFatigue() >= (careful ? 55 : 85) && company.cash > s.getRestCost()) {
+      if (this.act('REST', s.restCrew()).ok) this.report.restsPerformed += 1;
+    }
+    if (s.activeCrew().length < (ship.optimalCrew ?? ship.minCrew ?? 1) * (careful ? 0.7 : 0.5) && company.crew.length < ship.maxCrew
+      && company.availableCrew.length && company.cash > 3000) {
+      const best = company.availableCrew.map((c, i) => ({ i, v: c.attributes.command + c.attributes.navigation + c.attributes.engineering - c.wage / (saving ? 1.2 : 4) + (c.characterId ? 40 : 0) }))
+        .sort((a, b) => b.v - a.v)[0];
+      if (this.act('HIRE', s.hireCrew(best.i)).ok) this.report.hires += 1;
+    }
+    if (this.manageDerelict()) return;
+    if (careful && !Derelict.isAdrift(s)) this.buyModules();
+    if (careful) this.manageShipyard();
+    if (careful) this.manageFleet();
+    if (careful) this.manageGate();
+    if (careful) this.manageOfficers();
+    this.manageRaises(careful);
+    if (careful) this.manageLaw();
+
+    // A finished ship waiting at a yard: fly back for it before taking more work.
+    const order = s.shipOrder;
+    if (careful && order && s.day >= order.readyDay && !ship.activeContract && ship.location !== order.yard) {
+      const hop = this.nextHopToward(order.yard);
+      if (hop && !s.getLaunchBlocker(s.getVoyageFuel(s.getVoyageDays(s.laneDays(s.currentSystem, systemById[hop]))))) {
+        this.act(`TRAVEL_${hop}`, s.travel(hop));
+        return;
+      }
+    }
+
+    const trading = careful && !Derelict.isAdrift(s) && this.trade;
+    this.sellGoods();
+    const pick = this.pickBestMission();
+    if (pick) {
+      // Accepting launches the ship, so load the trade goods first.
+      if (trading && pick.origin === ship.location) this.buyGoodsFor(pick.destination, pick);
+      if (this.act(`ACCEPT_${pick.id}`, s.acceptContract(pick.id)).ok) {
+        this.report.missionsAccepted += 1;
+        this.report.kinds[pick.type] = (this.report.kinds[pick.type] ?? 0) + 1;
+      }
+      return;
+    }
+    // Nothing worth taking here: head somewhere with work (a yard if we're
+    // saving for an upgrade), unless sitting tight is cheaper.
+    const options = (s.currentSystem?.connectedSystems ?? []).filter((id) => s.laneOpen(s.ship.location, id)).map((id) => systemById[id]);
+    const next = options.sort((a, b) => s.securityOf(b.id) - s.securityOf(a.id) + (b.yard ? 10 : 0) - (a.yard ? 10 : 0))[0];
+    if (next && !ship.activeContract) {
+      const days = s.voyageDaysFor(next.id, s.laneDays(s.currentSystem, next));
+      const canLaunch = !s.getLaunchBlocker(s.getVoyageFuel(days));
+      if (canLaunch && (s.contractBoard.contracts.length === 0 || this.idleDays > 2)) {
+        this.idleDays = 0;
+        if (trading) this.buyGoodsFor(next.id);
+        this.act(`TRAVEL_${next.id}`, s.travel(next.id));
+        return;
+      }
+    }
+    this.idleDays = (this.idleDays ?? 0) + 1;
+    this.lastAction = 'WAIT';
+  }
+
+  // The derelict start: sell what she can spare, buy parts, keep a work party
+  // aboard, fly back to her when there's something to do, and take her home.
+  // Returns true when it used the turn.
+  manageDerelict() {
+    const s = this.session;
+    const d = s.derelict;
+    if (!Derelict.isAdrift(s)) return false;
+    const careful = this.style === 'careful';
+    const at = s.ship.location === DERELICT_RULES.station && !s.ship.travelPlan;
+    const left = s.derelictDaysLeft;
+    // A careful owner keeps about a week of wages back; a reckless one spends to the bone.
+    const reserve = () => (careful ? (s.dailyWages + Derelict.partyWages(s)) * 6 + 1500 : 1500);
+    if (at && !Derelict.rescueBlocker(s)) {
+      if (this.act('RESCUE', s.rescueDerelict()).ok) { this.report.derelict = `rescued@${s.day}`; return true; }
+    }
+    const needParts = SYSTEM_ORDER.filter((k) => DERELICT_SYSTEMS[k].required && !d.systems[k].parts);
+    const partsCost = needParts.reduce((a, k) => a + Derelict.partsPrice(s, k), 0);
+    if (at) {
+      if (d.salvage.labStores === 'aboard') this.act('SELL_LAB', s.sellDerelictSalvage('labStores'));
+      // A careful owner keeps the survey suite unless the parts can't be paid for in time.
+      if (d.salvage.surveySuite === 'aboard' && (!careful || s.company.cash < partsCost + reserve())) this.act('SELL_SUITE', s.sellDerelictSalvage('surveySuite'));
+    }
+    if (!s.ship.travelPlan) {
+      for (const k of needParts) {
+        if (Derelict.partsBlocker(s, k) || s.company.cash - Derelict.partsPrice(s, k) < reserve()) break;
+        this.act(`PARTS_${k}`, s.buyDerelictParts(k));
+      }
+    }
+    if (at) {
+      // Enough hands to finish in time, and enough people to fly her.
+      const workLeft = Object.entries(DERELICT_SYSTEMS).filter(([, sys]) => sys.required).reduce((a, [k, sys]) => a + sys.work - d.systems[k].work, 0);
+      const perDay = workLeft / (DERELICT_RULES.workPerHand * Math.max(3, left - 8));
+      const forWork = Derelict.currentJob(s) ? Math.ceil(perDay) : 0;
+      // Hands to fly her only once the last parts are aboard.
+      const forCrew = !needParts.some((k) => !d.systems[k].parts) && Derelict.requiredLeft(s).length <= 1 ? DERELICT_RULES.crewToFly - s.company.crew.length : 0;
+      const target = Math.min(DERELICT_RULES.partyMax, Math.max(forWork, forCrew));
+      // Nothing to work on and nothing coming soon: pay the party off.
+      if (!Derelict.currentJob(s) && Derelict.requiredLeft(s).length && d.crew.length && s.company.cash < partsCost) {
+        while (d.crew.length) this.act('RELEASE_PARTY', s.releaseFromParty(0));
+      }
+      const lastStep = !Derelict.requiredLeft(s).length;
+      while (d.crew.length < target && s.company.availableCrew.length && s.company.cash > (lastStep ? 500 : reserve() + 2000)) {
+        const best = s.company.availableCrew.map((c, i) => ({ i, c, v: c.attributes.engineering - c.wage / 5 })).filter(({ c }) => !c.characterId).sort((a, b) => b.v - a.v)[0];
+        if (!best || !this.act('HIRE_PARTY', s.hireToParty(best.i)).ok) break;
+      }
+      // Everything works and only hands are missing: wait here for more recruits.
+      // Broke, though, and nobody will sign: go and earn first.
+      if (lastStep && s.company.cash > 1500) { this.lastAction = 'WAIT_DERELICT'; return true; }
+      // When the last system is close, stay and help rather than fly off.
+      if (!Derelict.requiredLeft(s).some((k) => !d.systems[k].parts) && Derelict.requiredLeft(s).length && Derelict.workforce(s) > 0) {
+        const remaining = Derelict.requiredLeft(s).reduce((a, k) => a + DERELICT_SYSTEMS[k].work - d.systems[k].work, 0);
+        if (remaining / Derelict.workforce(s) <= 4 || left <= 6) { this.lastAction = 'WAIT_DERELICT'; return true; }
+      }
+      return false;
+    }
+    // Away: go back to her when there's something only the Drift can do.
+    if (s.ship.activeContract || s.ship.travelPlan) return false;
+    const ready = !Derelict.requiredLeft(s).length && (Derelict.totalCrew(s) >= DERELICT_RULES.crewToFly || s.company.cash > 4000 || left <= 8);
+    const partsAffordable = needParts.length && s.company.cash - Derelict.partsPrice(s, needParts[0]) >= reserve() && !s.currentSystem.yard;
+    const idleParty = d.crew.length && !Derelict.currentJob(s);
+    const nearlyDone = !needParts.length && Derelict.requiredLeft(s).length && left <= 10;
+    if (ready || partsAffordable || nearlyDone || (idleParty && needParts.length && s.company.cash >= Derelict.partsPrice(s, needParts[0]))) {
+      const hop = this.nextHopToward(DERELICT_RULES.station);
+      if (hop && !s.getLaunchBlocker(s.getVoyageFuel(s.getVoyageDays(s.laneDays(s.currentSystem, systemById[hop]))))) {
+        this.act(`TRAVEL_${hop}`, s.travel(hop));
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // The law: a careful owner settles with the Patrol as soon as the record
+  // is anything but clean and the station can take the payment.
+  manageLaw() {
+    const s = this.session;
+    if ((s.heat ?? 0) < 5 || s.getSettleBlocker()) return;
+    if (s.company.cash - s.getSettleCost() < this.reserve()) return;
+    this.act('SETTLE', s.settleWithPatrol());
+  }
+
+  // Raises: a careful owner pays officers and anyone worth keeping when the
+  // money is there; a reckless one says no.
+  manageRaises(careful) {
+    const s = this.session;
+    [...s.company.crew].forEach((c) => {
+      if (!c.raiseAsk) return;
+      const i = s.company.crew.indexOf(c);
+      const agree = careful && s.company.cash > 25000 && (Boolean(c.post) || c === s.ship.captain || c.characterId || (c.raiseRefusals ?? 0) >= 2);
+      this.act(agree ? 'RAISE_YES' : 'RAISE_NO', s.answerRaise(i, agree));
+      this.report.raises = (this.report.raises ?? 0) + (agree ? 1 : 0);
+      this.report.raisesRefused = (this.report.raisesRefused ?? 0) + (agree ? 0 : 1);
+    });
+  }
+
+  // Fill empty officer posts with the best-suited hand, on every ship.
+  manageOfficers() {
+    const s = this.session;
+    const fill = (crew, ship, set) => POST_IDS.forEach((postId) => {
+      if (crew.some((c) => c.post === postId)) return;
+      const skill = POSTS[postId].skill;
+      const best = crew.map((c, i) => ({ c, i })).filter(({ c }) => !c.post && c !== ship.captain && c.isFit && (c.attributes[skill] ?? 0) >= 50)
+        .sort((a, b) => b.c.attributes[skill] - a.c.attributes[skill])[0];
+      if (best) set(best.i, postId);
+    });
+    fill(s.company.crew, s.ship, (i, p) => this.act('SET_POST', s.setPost(i, p)));
+    (s.fleet ?? []).forEach((e) => fill(e.crew, e.ship, (i, p) => this.act('FLEET_POST', s.setFleetPost(e.id, i, p))));
+  }
+
+  // In free play with money in the bank, a careful captain licenses the gate
+  // when passing through and lets the work take the ship into the Shoals.
+  manageGate() {
+    const s = this.session;
+    if (s.status !== 'freeplay' || s.hasGateLicence() || s.company.cash < 150000) return;
+    if (!s.getLicenceBlocker()) this.act('BUY_GATE_LICENCE', s.buyGateLicence());
+  }
+
+  // Once the first ship is paid off, a careful captain orders the next size
+  // up, flies the old ship while it's built, then takes delivery on finance.
+  manageShipyard() {
+    const s = this.session;
+    if (s.status !== 'freeplay' || !s.currentSystem.yard) return;
+    if (s.shipOrder) {
+      const q = s.getDeliveryQuote();
+      if (!q.financeBlocker && this.act('TAKE_DELIVERY', s.takeDelivery(true)).ok) this.report.shipsBought = (this.report.shipsBought ?? 0) + 1;
+      return;
+    }
+    if (s.loan.balance > 0) return;
+    const frame = s.ship.design?.frame ?? FRAME_OF_TEMPLATE[s.ship.templateId];
+    const classId = UPGRADE_CLASS[frame];
+    if (!classId) return;
+    const stats = designStats(SHIP_CLASSES[classId].design);
+    if (s.company.crew.length > stats.maxCrew) return;
+    if (s.company.cash < stats.price * 0.35 + this.reserve()) return;
+    this.act(`ORDER_${classId}`, s.orderShip(SHIP_CLASSES[classId].design, `${s.company.name.split(' ')[0]} ${classId}`));
+  }
+
+  // First lane on the shortest-hop route to `targetId` (breadth-first over the lane map).
+  nextHopToward(targetId) {
+    const start = this.session.ship.location;
+    const prev = { [start]: null };
+    const queue = [start];
+    while (queue.length) {
+      const id = queue.shift();
+      if (id === targetId) break;
+      for (const next of systemById[id]?.connectedSystems ?? []) {
+        if (next in prev || !this.session.laneOpen(id, next)) continue;
+        prev[next] = id;
+        queue.push(next);
+      }
+    }
+    if (!(targetId in prev) || targetId === start) return null;
+    let hop = targetId;
+    while (prev[hop] !== start) hop = prev[hop];
+    return hop;
+  }
+
+  // Once the loan is clear and there's money to spare, a careful owner buys a
+  // used ship for the fleet with cash and hires a captain for it.
+  manageFleet() {
+    const s = this.session;
+    if (s.status !== 'freeplay' || s.ship.travelPlan) return;
+    if (s.currentSystem.yard && !s.shipOrder && s.loan.balance <= 0 && s.fleet.length < 2) {
+      const listing = s.getShipMarket().slice().sort((a, b) => b.condition - a.condition)[0];
+      if (listing && s.company.cash >= listing.price + this.reserve() + 60000
+        && this.act('FLEET_BUY', s.buyUsedForFleet(listing.id, false)).ok) this.report.fleetBought = (this.report.fleetBought ?? 0) + 1;
+    }
+    // Any fleet ship alongside without a captain gets one from the local recruits.
+    s.fleet.forEach((e) => {
+      if (e.ship.captain || !s.canMeetFleetShip(e) || s.recruitSystem !== s.ship.location) return;
+      const best = s.company.availableCrew.map((c, i) => ({ i, v: c.attributes.command - c.wage / 10 })).sort((a, b) => b.v - a.v)[0];
+      if (best && this.act('FLEET_HIRE', s.hireToFleet(e.id, best.i)).ok) this.report.hires += 1;
+    });
+  }
+
+  // Cash the careful bot keeps on hand: two loan payments plus two weeks of wages.
+  // Trade on the side: sell anything that shows a profit (or has sat too
+  // long), and fill spare hold with whatever the next stop should want.
+  sellGoods() {
+    const s = this.session;
+    const view = s.getMarketView();
+    const atTarget = this.tradeDest === s.ship.location;
+    view.goods.filter((g) => g.held && g.legal).forEach((g) => {
+      const q = Trade.quote(s, s.ship.location, g.id, g.held, 'sell');
+      const stale = s.day - (s.market.hold[g.id]?.since ?? s.day) > 20;
+      const floor = atTarget ? 0.9 : 1.05;
+      if (q.avg >= g.avgCost * floor || stale || s.company.cash < this.reserve() / 2) this.act(`SELL_${g.id}`, s.sellGoods(g.id, 'all'));
+    });
+    if (!Trade.holdUsed(s)) this.tradeDest = null;
+  }
+
+  // Buy for a known market at the destination, sized so the price walk
+  // there still leaves a margin.
+  buyGoodsFor(dest, contract = null) {
+    const s = this.session;
+    if (!dest || s.ship.travelPlan || Trade.holdUsed(s)) return;
+    const run = Trade.bestRun(s, s.ship.location, dest);
+    if (!run || run.margin / run.buy < 0.15) return;
+    const budget = Math.min(s.company.cash * 0.5, s.company.cash - this.reserve() - 5000);
+    if (budget < run.buy * 10) return;
+    const room = s.getCargoCapacity() - Trade.holdUsed(s) - Trade.reservedFor(s, contract);
+    const keep = Math.floor(Trade.normalStock(dest, run.good) * 2 * (1 - (run.buy * 1.1) / run.sell) / TRADE_RULES.stockImpact);
+    const qty = Math.min(Trade.maxBuy(s, run.good), room, keep, Math.floor(budget / (run.buy * 1.1)));
+    if (qty >= 10) {
+      const r = this.act(`BUY_${run.good}`, s.buyGoods(run.good, qty));
+      if (r.ok) { this.report.trades = (this.report.trades ?? 0) + 1; this.tradeDest = dest; }
+    }
+  }
+
+  reserve() {
+    const s = this.session;
+    return s.loan.weeklyPayment * 2 + (s.dailyWages + s.fleetWages) * 14 + 4000;
+  }
+
+  manageLoan() {
+    const s = this.session;
+    if (s.loan.balance <= 0) return;
+    const spare = s.company.cash - this.reserve() - 25000;
+    if (spare > 5000) this.act('PAY_LOAN', s.payLoanExtra(spare));
+  }
+
+  buyModules() {
+    const s = this.session;
+    if (!s.currentSystem.yard) return;
+    for (const id of MODULE_PRIORITY) {
+      if (s.hasModule(id) || s.getModuleBlocker(id)) continue;
+      if (s.company.cash - MODULES[id].price < this.reserve() + 10000) return;
+      if (this.act(`BUY_${id}`, s.buyModule(id)).ok) this.report.modulesBought += 1;
+    }
+  }
+
+  pickBestMission() {
+    const s = this.session;
+    const repairRate = s.getRepairQuote('HULL').costPerPoint;
+    const scored = s.contractBoard.contracts
+      .map((c) => ({ c, q: s.getContractQuote(c) }))
+      .filter(({ q }) => !q.blocker && (this.style === 'reckless' || !q.illegal))
+      .map(({ c, q }) => {
+        if (this.style === 'reckless') return { contract: c, score: q.payout };
+        const pFail = Math.max(0, 1 - q.chance / 100 - 0.2);
+        const score = q.expected - q.wages - q.fuelCost - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
+        const homeward = !Derelict.isAdrift(s) ? 1 : c.destination === DERELICT_RULES.station ? 1.8 : systemById[DERELICT_RULES.station].connectedSystems.includes(c.destination) ? 1 : 0.6;
+        return { contract: c, score: (score / q.days) * (score > 0 ? homeward : 1) };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score);
     return scored[0]?.contract ?? null;
   }
 }

@@ -1,0 +1,137 @@
+// Ship design data: hull frames, the components a yard can fit, and the named
+// classes that turn up on the used market. A ship is a frame plus one option
+// for each component slot. Frames set the size of the ship (crew, fuel, slots,
+// how big a job it's offered); components trade speed, fuel, armour, cargo
+// and comfort against each other and against price.
+//
+// Component `effects` use the same modifier keys as rules.js and apply while
+// you own the ship. `stats` change the ship's numbers when it's built.
+
+export const FRAMES = {
+  light: {
+    id: 'light', name: 'Light frame', blurb: 'Courier and scout size. Cheap to run, small jobs.',
+    price: 118000, buildDays: 14, layout: 'old-cutter', length: 150,
+    minCrew: 2, optimalCrew: 4, maxCrew: 6, utilitySlots: 3, fuelCapacity: 85, dailyFuel: 3, cargoCapacity: 70, contractScale: 0.85
+  },
+  medium: {
+    id: 'medium', name: 'Medium frame', blurb: 'The all-rounder. Escort, passenger and mixed work.',
+    price: 162000, buildDays: 21, layout: 'old-corvette', length: 195,
+    minCrew: 3, optimalCrew: 6, maxCrew: 9, utilitySlots: 4, fuelCapacity: 100, dailyFuel: 4, cargoCapacity: 140, contractScale: 1.15
+  },
+  heavy: {
+    id: 'heavy', name: 'Heavy frame', blurb: 'A proper freighter. Big holds and big contracts.',
+    price: 218000, buildDays: 28, layout: 'old-freighter', length: 235,
+    minCrew: 4, optimalCrew: 8, maxCrew: 12, utilitySlots: 4, fuelCapacity: 125, dailyFuel: 5, cargoCapacity: 240, contractScale: 1.6
+  },
+  bulk: {
+    id: 'bulk', name: 'Bulk frame', blurb: 'A deep-space workhorse. The biggest jobs in the Reach, and the biggest payroll.',
+    price: 318000, buildDays: 35, layout: 'bulk', length: 275,
+    minCrew: 6, optimalCrew: 11, maxCrew: 16, utilitySlots: 5, fuelCapacity: 165, dailyFuel: 7, cargoCapacity: 380, contractScale: 2.15
+  }
+};
+
+export const COMPONENTS = {
+  drive: {
+    label: 'Drive',
+    options: {
+      economy: { name: 'Economy drive', price: 0, effects: { fuelUseMult: 0.85, speedMult: 0.92 }, blurb: '15% less fuel, 8% slower.' },
+      standard: { name: 'Standard drive', price: 16000, effects: {}, blurb: 'No surprises.' },
+      sprint: { name: 'Sprint drive', price: 38000, effects: { speedMult: 1.15, fuelUseMult: 1.1 }, blurb: '15% faster, 10% thirstier.' }
+    }
+  },
+  hold: {
+    label: 'Hold',
+    options: {
+      standard: { name: 'Standard hold', price: 0, effects: {}, blurb: 'The frame\'s normal cargo space.' },
+      expanded: { name: 'Expanded hold', price: 26000, effects: { cargo: 80, speedMult: 0.97 }, blurb: '+80 cargo (freight and salvage pay more), a little slower.' },
+      cabins: { name: 'Passenger cabins', price: 22000, effects: { cargo: -40, success_Passenger: 8 }, blurb: '+8% passenger success, less cargo.' }
+    }
+  },
+  armor: {
+    label: 'Armour',
+    options: {
+      light: { name: 'Light plating', price: 0, effects: { damageMult: 1.15, speedMult: 1.03 }, blurb: '15% more hull damage, 3% faster.' },
+      standard: { name: 'Standard plating', price: 15000, effects: {}, blurb: 'Yard standard.' },
+      heavy: { name: 'Heavy plating', price: 42000, effects: { damageMult: 0.75, speedMult: 0.95 }, blurb: '25% less hull damage, 5% slower.' }
+    }
+  },
+  sensors: {
+    label: 'Sensors',
+    options: {
+      basic: { name: 'Basic sensors', price: 0, effects: { success_Survey: -4 }, blurb: 'Enough to dock. Weak at survey work and short-sighted on the lanes.' },
+      nav: { name: 'Navigation suite', price: 18000, effects: { success_Survey: 6, fuelUseMult: 0.95, scan: 10 }, blurb: '+6% survey success, 5% less fuel, sharper forecasts.' },
+      array: { name: 'Survey array', price: 40000, effects: { success_Survey: 14, eventCheck: 3, incidentMult: 0.9, scan: 22 }, blurb: '+14% survey success, better event checks, fewer incidents, the best forecasts.' }
+    }
+  },
+  hardpoints: {
+    label: 'Hardpoints',
+    options: {
+      none: { name: 'No weapons', price: 0, effects: {}, noWeapons: true, blurb: 'No weapons bay: escort jobs are off the table.' },
+      light: { name: 'Light turret', price: 16000, effects: {}, blurb: 'Enough to take escort work.' },
+      heavy: { name: 'Twin turrets', price: 46000, effects: { success_Escort: 10, eventCheck: 2 }, blurb: '+10% escort success; pirates think twice.' }
+    }
+  },
+  quarters: {
+    label: 'Quarters',
+    options: {
+      bunks: { name: 'Bunk rooms', price: 0, effects: { fatigueMult: 1.08 }, stats: { maxCrew: 2 }, blurb: '+2 bunks, crew tire 8% faster.' },
+      standard: { name: 'Standard quarters', price: 10000, effects: {}, blurb: 'A door that closes.' },
+      comfort: { name: 'Comfort quarters', price: 28000, effects: { fatigueMult: 0.88, success_Passenger: 4 }, stats: { maxCrew: -1 }, blurb: 'Crew tire 12% slower, passengers notice. One fewer bunk.' }
+    }
+  }
+};
+
+export const COMPONENT_SLOTS = Object.keys(COMPONENTS);
+
+// Named classes: yard presets in the designer, and what turns up used.
+export const SHIP_CLASSES = {
+  kestrel: { name: 'Kestrel-class courier', maker: 'Aster Reach Labs', design: { frame: 'light', drive: 'sprint', hold: 'standard', armor: 'light', sensors: 'nav', hardpoints: 'none', quarters: 'standard' }, blurb: 'Fast, light and thirsty. Built for rush jobs.' },
+  pathfinder: { name: 'Pathfinder survey ship', maker: 'Kejik Survey Office', design: { frame: 'light', drive: 'economy', hold: 'standard', armor: 'standard', sensors: 'array', hardpoints: 'none', quarters: 'comfort' }, blurb: 'Long legs, good eyes. Blackline survey crews swear by them.' },
+  warden: { name: 'Warden-class frigate', maker: 'Kestral Defense Yards', design: { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'basic', hardpoints: 'heavy', quarters: 'bunks' }, blurb: 'A retired patrol hull. Made for escort work.' },
+  concord: { name: 'Concord liner', maker: 'Vesta Shipwrights', design: { frame: 'medium', drive: 'standard', hold: 'cabins', armor: 'standard', sensors: 'nav', hardpoints: 'light', quarters: 'comfort' }, blurb: 'Passenger service with real beds.' },
+  mule: { name: 'Mule-class hauler', maker: 'Vega Heavyworks', design: { frame: 'heavy', drive: 'economy', hold: 'expanded', armor: 'standard', sensors: 'basic', hardpoints: 'light', quarters: 'bunks' }, blurb: 'Slow, ugly and profitable.' },
+  bastion: { name: 'Bastion armed freighter', maker: 'Vega Heavyworks', design: { frame: 'heavy', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'nav', hardpoints: 'heavy', quarters: 'standard' }, blurb: 'Freight that can look after itself.' },
+  leviathan: { name: 'Leviathan bulk carrier', maker: 'Canaan Orbital Works', design: { frame: 'bulk', drive: 'economy', hold: 'expanded', armor: 'standard', sensors: 'nav', hardpoints: 'light', quarters: 'bunks' }, blurb: 'The largest hull a private company can register in the Reach.' }
+};
+
+// Quirks a used ship can come with. Older hulls lean to the bad ones.
+export const USED_QUIRKS_GOOD = ['Reliable armor', 'Excellent navigation suite', 'High sprint speed'];
+export const USED_QUIRKS_BAD = ['Maintenance hungry', 'Slow acceleration', 'Tight berthing', 'Fragile frame', 'Legacy targeting bus'];
+
+// Name pieces for used ships already on the register.
+export const SHIP_NAME_PARTS = {
+  first: ['Quiet', 'Long', 'Iron', 'Salt', 'Patient', 'Lucky', 'Second', 'Hollow', 'Bright', 'Old', 'Stubborn', 'Far'],
+  second: ['Harbor', 'Margin', 'Tally', 'Promise', 'Errand', 'Lantern', 'Meridian', 'Ledger', 'Comet', 'Anchor', 'Courage', 'Wake']
+};
+
+export const SHIPYARD_RULES = {
+  downPayment: 0.1,      // the bank wants 10% of the price in cash or trade-in equity
+  orderDeposit: 0.1,     // non-refundable share paid when a build is ordered
+  cancelRefund: 0.5,     // share of the deposit returned if you cancel
+  maxStrikesToFinance: 1, // more missed payments than this and the bank won't lend
+  tradeInShare: 0.6,     // trade-in value as a share of the hull's book value
+  moduleResale: 0.5,     // modules sell for half what they cost
+  listingsPerYard: 3,
+  marketRefreshDays: 30
+};
+
+// Running more than one ship. You fly the flagship; each fleet ship has a
+// hired captain who works under your standing orders.
+export const FLEET_RULES = {
+  maxShips: 3,            // fleet ships besides your own (Canaan Mutual's operator licence covers four hulls)
+  offersPerDay: 3,        // brokers' jobs a fleet captain looks at each day in port
+  idleDaysBeforeMoving: 4, // days without a suitable job before the captain tries the next station
+  leaveFatigue: 55,       // average fatigue at which a captain pays for shore leave
+  cashReserve: 5000,      // captains don't spend company money on extras below this balance
+  repShare: 0.5,          // fleet jobs move company reputation half as much as yours
+  reportsKept: 30,
+  severanceDays: 3,       // wages paid to fleet crew laid off when their ship is sold, as for your own crew
+  // Radio calls from fleet captains (data/fleetCalls.js)
+  callChance: 0.025,      // daily chance per fleet ship with a captain, outside the cooldown
+  callCooldown: 14,       // days between calls from the same ship
+  trustStart: 50,         // a new captain's trust in you
+  trustedAt: 70,          // trusted captains run their ship a little better (+3% job odds)
+  resignAt: 15,           // a captain whose trust falls this low resigns at the next port
+  memoriesKept: 8,        // lines kept in each captain's record
+  followUpExpiry: 60      // a follow-up call that can't happen this many days after it's due is dropped
+};
