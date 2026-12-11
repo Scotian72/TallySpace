@@ -1,6 +1,6 @@
 // End-of-career scoring, shown on the victory and game-over screens.
 import { LOAN_TERM_WEEKS, reputationTier } from '../data/rules.js';
-import { shipBookValue, moduleResaleValue } from './ShipBuilder.js';
+import { shipBookValue, moduleResaleValue, tradeInValue } from './ShipBuilder.js';
 import { SHIPYARD_RULES } from '../data/shipyard.js';
 
 const DIFFICULTY_WEIGHT = { easy: 0.8, normal: 1, hard: 1.3 };
@@ -16,7 +16,8 @@ export function computeNetWorth(s) {
   // What the ship and modules would fetch at a yard today.
   const shipValue = Math.round(shipBookValue(s.ship, s.day) * SHIPYARD_RULES.tradeInShare);
   const moduleValue = moduleResaleValue(s.ship);
-  return { cash: s.company.cash, loan: s.loan.balance, shipValue, moduleValue, total: s.company.cash - s.loan.balance + shipValue + moduleValue };
+  const fleetValue = (s.fleet ?? []).reduce((a, e) => a + tradeInValue(e.ship, s.day), 0);
+  return { cash: s.company.cash, loan: s.loan.balance, shipValue, moduleValue, fleetValue, total: s.company.cash - s.loan.balance + shipValue + moduleValue + fleetValue };
 }
 
 export function computeCareer(s) {
@@ -26,6 +27,7 @@ export function computeCareer(s) {
     { label: 'Net worth', value: Math.round(worth.total / 1000) },
     { label: `Reputation (${reputationTier(s.reputation)})`, value: s.reputation * 3 },
     { label: 'Successful contracts', value: st.missionsSucceeded * 4 },
+    ...(st.fleetJobs?.succeeded ? [{ label: 'Fleet contracts delivered', value: st.fleetJobs.succeeded * 2 }] : []),
     { label: 'Missed loan payments', value: -s.loan.missedPayments * 25 },
     { label: 'Crew who quit', value: -st.crewQuit * 8 }
   ];

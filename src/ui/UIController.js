@@ -10,6 +10,8 @@ import { avatar, icon, sectorMap, shipSchematic, shipProfile, shipLook, typeBadg
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES } from '../data/shipyard.js';
 import { DEFAULT_DESIGN, designStats, designOptions, averageCondition, tradeInValue } from '../engine/ShipBuilder.js';
 import { MAX_LEVEL, XP_PER_LEVEL } from '../engine/CrewMember.js';
+import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS } from '../engine/Fleet.js';
+import { FLEET_RULES } from '../data/shipyard.js';
 
 export function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -144,6 +146,7 @@ export default class UIController {
       this.onAction('order-ship', { design: { ...this.design }, name: this.designName });
       return;
     }
+    if (action === 'fleet-order') { this.onAction('fleet-order', `${target.dataset.ship}|${target.dataset.field}|${arg}`); return; }
     if (action === 'map-clear') { this.mapSelection = null; this.onAction('render'); return; }
     if (action === 'pay-custom') {
       const input = document.getElementById('pay-extra-amount');
@@ -185,12 +188,19 @@ export default class UIController {
     const order = s.shipOrder;
     const yardBadge = this.el('yard-badge');
     if (yardBadge) yardBadge.hidden = !(order && s.day >= order.readyDay);
+    const fleetBadge = this.el('fleet-badge');
+    if (fleetBadge) {
+      fleetBadge.hidden = !s.fleet.length;
+      fleetBadge.textContent = String(s.fleet.length + 1);
+      fleetBadge.classList.toggle('badge--warn', s.fleet.some((e) => s.fleetStatus(e).code === 'stuck'));
+    }
     // Only the visible tab is rebuilt; switching tabs renders the new one.
     const panels = {
       bridge: () => this.renderBridge(s, m),
       contracts: () => this.renderContracts(s),
       ship: () => this.renderShip(s, m),
       shipyard: () => this.renderShipyard(s),
+      fleet: () => this.renderFleet(s, m),
       crew: () => this.renderCrew(s, m),
       finances: () => this.renderFinances(s, m),
       log: () => this.renderLog(s)
@@ -435,6 +445,23 @@ export default class UIController {
     </div>`;
   }
 
+  fleetDealHtml(q, { action, arg }) {
+    const loanNote = q.principal > 0
+      ? `${money(q.downPayment)} down; ${money(q.principal)} goes on your loan, which becomes ${money(q.newBalance)} at ${money(q.weeklyPayment)}/week${q.currentWeekly ? ` (now ${money(q.currentWeekly)})` : ''}`
+      : 'Nothing to borrow';
+    const blocked = q.financeBlocker && q.outrightBlocker;
+    return `<details class="fleet-deal">
+      <summary>Or keep your ship and add this one to your fleet</summary>
+      <div class="kv"><span>Cash to own it outright</span><strong>${money(q.due)}</strong></div>
+      <p class="subtext">${esc(loanNote)}. A hired captain runs it under your orders.</p>
+      <div class="controls">
+        <button type="button" class="btn-secondary" data-action="${action}" data-arg="${esc(arg)}|finance" ${q.financeBlocker ? 'disabled' : ''}>Add to fleet: finance</button>
+        <button type="button" class="btn-secondary" data-action="${action}" data-arg="${esc(arg)}|cash" ${q.outrightBlocker ? 'disabled' : ''}>Add to fleet: pay cash</button>
+      </div>
+      ${blocked ? `<p class="subtext warn-text">${esc(q.financeBlocker === q.outrightBlocker ? q.financeBlocker : `${q.financeBlocker} ${q.outrightBlocker}`)}</p>` : q.financeBlocker ? `<p class="subtext">Finance: ${esc(q.financeBlocker)}</p>` : ''}
+    </details>`;
+  }
+
   statLine(stats) {
     const pctDelta = (v, invert = false) => { const p = Math.round((v - 1) * 100); if (!p) return 'standard'; const good = invert ? p < 0 : p > 0; return `<span class="${good ? 'good' : 'bad'}">${p > 0 ? '+' : ''}${p}%</span>`; };
     return `<div class="ship-facts ship-facts--compact">
@@ -484,6 +511,7 @@ export default class UIController {
           <div>${shipProfile(o.design, { label: o.name, seed: o.name })}${bar(progress, { cls: 'bar--progress' })}</div>
           <div>
             ${this.dealHtml(dq, { action: 'take-delivery', arg: 'order', cashLabel: 'Take delivery, pay cash' })}
+            ${this.fleetDealHtml(s.getFleetDeliveryQuote(), { action: 'fleet-delivery', arg: 'order' })}
             <div class="controls"><button type="button" class="btn-ghost btn-ghost--danger" data-action="cancel-order">Cancel order (refund ${money(o.deposit * SHIPYARD_RULES.cancelRefund)})</button></div>
           </div>
         </div>
@@ -503,6 +531,7 @@ export default class UIController {
         ${l.quirks.length ? `<div class="tags">${l.quirks.map((qk) => `<span class="tag">${esc(qk)}</span>`).join('')}</div>` : ''}
         ${this.statLine(stats)}
         ${this.dealHtml(q, { action: 'buy-ship', arg: l.id })}
+        ${this.fleetDealHtml(s.quoteFleetShip({ price: l.price }), { action: 'fleet-buy', arg: l.id })}
       </li>`;
     }).join('');
     const market = `<div class="panel">
@@ -603,6 +632,108 @@ export default class UIController {
         <div class="panel-head"><h2>Recruits at ${esc(systemById[s.recruitSystem ?? ship.location]?.short ?? s.currentSystem.short)}</h2><span class="subtext">${docked ? `Bunks ${company.crew.length}/${ship.maxCrew} · signing bonus is one day's wage · new faces every 5 days` : 'In transit: dock to hire. The next station has its own recruits.'}</span></div>
         <ul class="recruits">${recruits || '<li class="subtext">Nobody looking for work right now.</li>'}</ul>
       </div>`;
+  }
+
+
+  // --------------------------------------------------------------- fleet
+
+  renderFleet(s, m) {
+    const { ship } = s;
+    const fleetIncome = s.fleet.reduce((a, e) => a + e.totals.income - e.quarterStart.income, 0);
+    const fleetCosts = s.fleet.reduce((a, e) => a + e.totals.costs - e.quarterStart.costs, 0);
+    const room = FLEET_RULES.maxShips - s.fleet.length;
+    const flagship = `<li class="fleet-card fleet-card--flag">
+      ${shipProfile(shipLook(ship), { condition: averageCondition(ship) * 100, label: ship.name, seed: ship.name })}
+      <div class="fleet-card__head"><div><strong>${esc(ship.name)}</strong> <span class="chip chip--you">You</span></div><span class="subtext">${esc(ship.hullClass ?? '')}</span></div>
+      <p class="subtext">${esc(m.headline)}${m.eta ? ` · ${esc(m.eta)}` : ''}</p>
+      <div class="ship-facts ship-facts--compact">
+        <div><span>Hull</span><strong>${pct(ship.integrity)}</strong></div>
+        <div><span>Fuel</span><strong>${ship.fuel}/${m.fuelCapacity}</strong></div>
+        <div><span>Crew</span><strong>${s.company.crew.length}/${ship.maxCrew}</strong></div>
+      </div>
+    </li>`;
+    const cards = s.fleet.map((e) => this.fleetCard(s, e)).join('');
+    this.el('panel-fleet').innerHTML = `
+      <div class="panel">
+        <div class="panel-head"><h2>${icon('ship')} Fleet</h2><span class="subtext">${s.fleet.length + 1} of ${FLEET_RULES.maxShips + 1} ships your operator licence allows</span></div>
+        <div class="kv-grid">
+          <div class="kv"><span>Fleet payroll</span><strong>${money(m.fleetWages)}/day</strong></div>
+          <div class="kv"><span>Fleet this quarter</span><strong class="${fleetIncome - fleetCosts >= 0 ? 'good' : 'bad'}">${signed(fleetIncome - fleetCosts)}</strong></div>
+          <div class="kv"><span>Fleet contracts</span><strong>${s.stats.fleetJobs ? `${s.stats.fleetJobs.succeeded} ✓ · ${s.stats.fleetJobs.partial} ½ · ${s.stats.fleetJobs.failed} ✗` : '–'}</strong></div>
+        </div>
+        <p class="subtext">You fly your own ship. Each fleet ship has a captain you appoint, who finds work, buys fuel and repairs on the company account and follows your standing orders. Fleet jobs count for half as much reputation as yours. Their wages and running costs come out of the same account, and anything financed is added to your loan.</p>
+        ${s.fleet.length ? '' : `<p>${room > 0 ? 'No fleet ships yet. At New Canaan or Arclight Yard, open the <button type="button" class="link-btn" data-action="goto-tab" data-arg="shipyard">Shipyard</button> and choose <em>Add to fleet</em> on a used ship or a finished build.' : ''}</p>`}
+      </div>
+      <ul class="fleet-list">${flagship}${cards}</ul>`;
+  }
+
+  fleetCard(s, e) {
+    const { ship, orders } = e;
+    const status = s.fleetStatus(e);
+    const view = s.fleetView(e);
+    const meet = s.canMeetFleetShip(e);
+    const docked = !ship.travelPlan;
+    const quarter = (e.totals.income - e.quarterStart.income) - (e.totals.costs - e.quarterStart.costs);
+    const life = e.totals.income - e.totals.costs;
+    const morale = e.crew.length ? Math.round(e.crew.reduce((a, c) => a + c.morale, 0) / e.crew.length) : 0;
+    const select = (field, options, current) => `<select data-action="fleet-order" data-ship="${esc(e.id)}" data-field="${field}" ${s.isOver ? 'disabled' : ''}>${options.map(([v, label]) => `<option value="${esc(v)}" ${String(current) === String(v) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+    const destinations = [['', 'Nowhere: keep working'], ...systems.map((sys) => [sys.id, sys.name])];
+    const crewRows = e.crew.map((c, i) => `<li class="fleet-crew">
+      ${avatar(c, 36)}
+      <div><strong>${esc(c.name)}</strong>${ship.captain === c ? ' <span class="chip">Captain</span>' : ''}${!c.isFit ? ' <span class="chip chip--bad">Injured</span>' : ''}
+        <div class="subtext">${esc(c.archetype)} · Lv ${c.level} · CMD ${Math.round(c.effectiveSkill('command'))} · NAV ${Math.round(c.effectiveSkill('navigation'))} · ENG ${Math.round(c.effectiveSkill('engineering'))} · ${money(c.wage)}/day · morale ${Math.round(c.morale)}</div></div>
+      <div class="controls">
+        ${ship.captain !== c ? `<button type="button" class="btn-ghost" data-action="fleet-captain" data-arg="${esc(e.id)}|${i}" ${!c.isFit || s.isOver ? 'disabled' : ''}>Make captain</button>` : ''}
+        ${meet ? `<button type="button" class="btn-ghost" data-action="fleet-transfer-out" data-arg="${esc(e.id)}|${i}" ${s.company.crew.length >= s.ship.maxCrew ? 'disabled title="No free bunk on your ship"' : ''}>To your ship</button>` : ''}
+      </div>
+    </li>`).join('');
+    const full = e.crew.length >= ship.maxCrew;
+    const fromFlagship = meet ? s.company.crew.map((c, i) => (c.isFounder ? '' : `<button type="button" class="chip-btn" data-action="fleet-transfer-in" data-arg="${esc(e.id)}|${i}" ${full ? 'disabled' : ''}>${esc(c.name)} <small>CMD ${Math.round(c.effectiveSkill('command'))}</small></button>`)).join('') : '';
+    const recruitsHere = meet && s.recruitSystem === ship.location ? s.company.availableCrew.map((c, i) => `<button type="button" class="chip-btn" data-action="fleet-hire" data-arg="${esc(e.id)}|${i}" ${full || s.company.cash < c.wage ? 'disabled' : ''}>${esc(c.name)} <small>${esc(c.archetype)} · CMD ${c.attributes.command} · ${money(c.wage)}/day</small></button>`).join('') : '';
+    const sale = s.getFleetSaleQuote(e);
+    const vital = ['hull', 'engines', 'lifeSupport', 'reactor'].filter((k) => typeof ship.compartments[k] === 'number');
+    return `<li class="fleet-card">
+      ${shipProfile(shipLook(ship), { condition: averageCondition(ship) * 100, label: ship.name, seed: ship.name })}
+      <div class="fleet-card__head"><div><strong>${esc(ship.name)}</strong> <button type="button" class="link-btn" data-action="fleet-rename" data-arg="${esc(e.id)}">Rename</button></div><span class="subtext">${esc(ship.hullClass ?? '')}</span></div>
+      <p class="fleet-status fleet-status--${status.code}">${esc(status.text)}</p>
+      ${ship.travelPlan ? bar(((ship.travelPlan.totalDays - ship.travelPlan.daysRemaining) / ship.travelPlan.totalDays) * 100, { cls: 'bar--progress' }) : ''}
+      <div class="ship-facts ship-facts--compact">
+        <div><span>Captain</span><strong>${ship.captain ? esc(ship.captain.name) : '<span class="bad">None</span>'}</strong></div>
+        <div><span>Crew</span><strong>${e.crew.length} (min ${ship.minCrew}, max ${ship.maxCrew})</strong></div>
+        <div><span>Morale</span><strong>${e.crew.length ? morale : '–'}</strong></div>
+        <div><span>Fuel</span><strong>${ship.fuel}/${view.getFuelCapacity()}</strong></div>
+        <div><span>Payroll</span><strong>${money(e.crew.reduce((a, c) => a + c.wage, 0))}/day</strong></div>
+        <div><span>Jobs</span><strong>${e.jobs.succeeded} ✓ · ${e.jobs.partial} ½ · ${e.jobs.failed} ✗</strong></div>
+        <div><span>This quarter</span><strong class="${quarter >= 0 ? 'good' : 'bad'}">${signed(quarter)}</strong></div>
+        <div><span>Since joining</span><strong class="${life >= 0 ? 'good' : 'bad'}">${signed(life)}</strong></div>
+        <div><span>Worth at a yard</span><strong>${money(sale.value)}</strong></div>
+      </div>
+      <div class="fleet-systems">${vital.map((k) => `<div><span>${esc(COMPARTMENT_LABELS[k] ?? titleCase(k))}</span>${bar(ship.compartments[k], { color: conditionColor(ship.compartments[k]) })}<b>${ship.compartments[k]}%</b></div>`).join('')}</div>
+
+      <h3>Standing orders</h3>
+      <div class="fleet-orders">
+        <label>Work${select('focus', FOCUS_OPTIONS.map((f) => [f, f === 'any' ? 'Any contract' : `${f} only`]), orders.focus)}</label>
+        <label>Risk${select('risk', Object.entries(RISK_POLICIES).map(([k, p]) => [k, `${p.label} (${p.minChance}%+ odds)`]), orders.risk)}</label>
+        <label>Repair below${select('repairBelow', REPAIR_THRESHOLDS.map((n) => [n, `${n}%`]), orders.repairBelow)}</label>
+        <label>Crew${select('staffing', Object.entries(STAFFING).map(([k, p]) => [k, p.label]), orders.staffing)}</label>
+        <label>Fly to${select('sendTo', destinations, orders.sendTo ?? '')}</label>
+      </div>
+      <div class="controls">
+        <button type="button" class="btn-secondary" data-action="fleet-hold" data-arg="${esc(e.id)}|${orders.hold ? 'false' : 'true'}" ${s.isOver ? 'disabled' : ''}>${orders.hold ? 'Back to work' : 'Hold position'}</button>
+        <button type="button" class="btn-ghost btn-ghost--danger" data-action="fleet-sell" data-arg="${esc(e.id)}" ${sale.blocker ? `disabled title="${esc(sale.blocker)}"` : ''}>Sell (${money(sale.value)})</button>
+      </div>
+      ${sale.blocker && docked ? `<p class="subtext">${esc(sale.blocker)}</p>` : ''}
+
+      <h3>Crew</h3>
+      ${crewRows ? `<ul class="fleet-crew-list">${crewRows}</ul>` : '<p class="subtext">Nobody aboard.</p>'}
+      ${meet ? `<div class="fleet-swap">
+        ${fromFlagship ? `<p class="subtext">Send across from the ${esc(s.ship.name)}:</p><div class="chip-row">${fromFlagship}</div>` : ''}
+        ${recruitsHere ? `<p class="subtext">Hire at ${esc(s.currentSystem.short)} (signing bonus is one day's wage):</p><div class="chip-row">${recruitsHere}</div>` : ''}
+      </div>` : `<p class="subtext">Crew can change ships, and you can hire for her, when both ships are docked at the same station. ${orders.staffing === 'manual' ? '' : 'Her captain hires local hands to the crew level you set.'}</p>`}
+
+      <h3>Reports</h3>
+      <ul class="fleet-reports">${e.reports.slice(0, 6).map((r) => `<li>${esc(r)}</li>`).join('') || '<li class="subtext">Nothing yet.</li>'}</ul>
+    </li>`;
   }
 
   // ------------------------------------------------------------ finances
@@ -777,6 +908,7 @@ export default class UIController {
           <div class="kv"><span>Loan balance</span><strong>${money(r.loan.from)} → ${money(r.loan.to)}</strong></div></div>
         <div><h3>Operations</h3>
           <div class="kv"><span>Contracts</span><strong>${r.missions.succeeded} ✓ · ${r.missions.partial} ½ · ${r.missions.failed} ✗</strong></div>
+          ${(r.fleet ?? []).map((f) => `<div class="kv"><span>${esc(f.name)} (fleet)</span><strong class="${f.income - f.costs >= 0 ? 'good' : 'bad'}">${signed(f.income - f.costs)}</strong></div>`).join('')}
           <div class="kv"><span>Reputation</span><strong>${r.reputation.from} → ${r.reputation.to}</strong></div>
           ${r.joined.length ? `<div class="kv"><span>Joined</span><strong>${esc(r.joined.join(', '))}</strong></div>` : ''}
           ${r.left.length ? `<div class="kv"><span>Left</span><strong class="bad">${esc(r.left.join(', '))}</strong></div>` : ''}

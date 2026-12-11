@@ -114,3 +114,16 @@ export const SHIPYARD_RULES = {
   listingsPerYard: 3,
   marketRefreshDays: 30
 };
+
+// Running more than one ship. You fly the flagship; each fleet ship has a
+// hired captain who works under your standing orders.
+export const FLEET_RULES = {
+  maxShips: 3,            // fleet ships besides your own (Canaan Mutual's operator licence covers four hulls)
+  offersPerDay: 3,        // brokers' jobs a fleet captain looks at each day in port
+  idleDaysBeforeMoving: 4, // days without a suitable job before the captain tries the next station
+  leaveFatigue: 55,       // average fatigue at which a captain pays for shore leave
+  cashReserve: 5000,      // captains don't spend company money on extras below this balance
+  repShare: 0.5,          // fleet jobs move company reputation half as much as yours
+  reportsKept: 30,
+  severanceDays: 3        // wages paid to fleet crew laid off when their ship is sold, as for your own crew
+};

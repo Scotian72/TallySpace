@@ -448,3 +448,38 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
   .ship-profile .flame, .flame { animation: none; }
   .modal { animation: none !important; }
 }
+
+/* Fleet */
+.badge--warn { background: #78350f; color: #fde68a; }
+.fleet-list { list-style: none; margin: 0; padding: 0; display: grid; align-items: start; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 14px; }
+.fleet-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fleet-card--flag { border-color: #0e7490; }
+.fleet-card h3 { margin: 8px 0 0; font-size: 0.95rem; }
+.fleet-card__head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.chip--you { background: #0e7490; border-color: #22d3ee; color: #ecfeff; }
+.chip--bad { border-color: var(--bad); color: #fca5a5; }
+.fleet-status { margin: 0; font-weight: 600; }
+.fleet-status--contract, .fleet-status--transit { color: #7dd3fc; }
+.fleet-status--looking { color: var(--good); }
+.fleet-status--hold { color: #cbd5e1; }
+.fleet-status--stuck { color: var(--warn); }
+.fleet-systems { display: grid; gap: 4px; }
+.fleet-systems > div { display: grid; grid-template-columns: 7.5em 1fr 3em; align-items: center; gap: 8px; font-size: 0.85rem; }
+.fleet-systems b { text-align: right; font-weight: 600; }
+.fleet-orders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 8px; }
+.fleet-orders label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--muted, #94a3b8); }
+.fleet-orders select { width: 100%; min-width: 0; }
+.fleet-crew-list, .fleet-reports { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fleet-crew { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.fleet-crew .controls { flex-wrap: wrap; justify-content: flex-end; }
+.fleet-reports li { font-size: 0.85rem; color: #cbd5e1; border-left: 2px solid var(--line-2, #334155); padding-left: 8px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-btn { border-radius: 999px; padding: 4px 12px; font-size: 0.85rem; }
+.chip-btn small { display: inline; opacity: 0.75; margin-left: 4px; }
+.fleet-deal { border-top: 1px dashed var(--line); padding-top: 8px; }
+.fleet-deal summary { cursor: pointer; color: #7dd3fc; font-size: 0.9rem; }
+.fleet-deal[open] summary { margin-bottom: 6px; }
+@media (max-width: 520px) {
+  .fleet-crew { grid-template-columns: 36px minmax(0, 1fr); }
+  .fleet-crew .controls { grid-column: 1 / -1; justify-content: flex-start; }
+}

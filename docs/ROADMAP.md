@@ -4,9 +4,9 @@ Where the game stands after v2.1.0 (see [AUDIT.md](AUDIT.md) for the 87 open aud
 
 ---
 
-## 1. Where things stand (v2.2.0)
+## 1. Where things stand (v2.3.0)
 
-v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 adds the Shipyard: used ships, ship design, trade-ins and financing. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
+v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 added the Shipyard: used ships, ship design, trade-ins and financing. v2.3 adds the fleet: up to three more ships run by hired captains under your standing orders. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
 
 **Done**
 - Stakes: ship loan with weekly payments, win on payoff, lose to repossession or bankruptcy, three difficulties, career score.
@@ -22,7 +22,7 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 1. **Late-game snowball.** Upgrading to a bigger ship is now a real cost, but a careful player still ends year three with $0.6–2.5M. A fleet is the next answer.
 2. **Morale** now settles toward a resting point set by loyalty (v2.1); watch it in playtesting.
 3. **The first two weeks are the riskiest.** About 1 in 7 careful bot runs on Normal still lose early to a run of failed jobs. Human players can react to the warnings, but watch this in playtesting.
-4. **One ship at a time.** You can change ships, but not run two.
+4. **Fleet ships are hands-off.** Captains handle their own trouble; there are no choice events for fleet ships yet, and you can't swap ships to fly a different one yourself.
 5. **Events per system/faction.** Events are picked from one global pool; systems don't have their own flavour yet.
 
 ---
@@ -31,7 +31,9 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 
 ### Phase 5: Growth (next)
 - ~~Buy, design and trade in ships~~ (done in v2.2).
-- **Run a second ship** with its own hired captain and contracts. The free-play goal: grow a fleet.
+- ~~Run a second ship with its own hired captain~~ (done in v2.3).
+- **Fleet stories:** a fleet captain radios in a decision now and then (a distress call, a dispute, a too-good-to-be-true cargo), and captains build a track record and a relationship with you.
+- **Take command:** swap which ship you fly when two are docked together.
 - **Officer slots** with real roles (navigator, chief engineer, quartermaster).
 - **Bigger money sinks:** hull refits that raise max condition, crew training, station property.
 

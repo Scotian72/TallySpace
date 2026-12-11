@@ -43,6 +43,7 @@
         <button data-tab="bridge" class="tab-btn active" role="tab">Bridge</button>
         <button data-tab="contracts" class="tab-btn" role="tab">Contracts <span id="contracts-badge" class="badge">0</span></button>
         <button data-tab="ship" class="tab-btn" role="tab">Ship</button>
+        <button data-tab="fleet" class="tab-btn" role="tab">Fleet <span id="fleet-badge" class="badge" hidden>1</span></button>
         <button data-tab="shipyard" class="tab-btn" role="tab">Shipyard <span id="yard-badge" class="badge" hidden>!</span></button>
         <button data-tab="crew" class="tab-btn" role="tab">Crew <span id="crew-badge" class="badge">0</span></button>
         <button data-tab="finances" class="tab-btn" role="tab">Finances</button>
@@ -54,6 +55,7 @@
       <section class="tab-panel active" data-panel="bridge" id="panel-bridge"></section>
       <section class="tab-panel" data-panel="contracts" id="panel-contracts"></section>
       <section class="tab-panel" data-panel="ship" id="panel-ship"></section>
+      <section class="tab-panel" data-panel="fleet" id="panel-fleet"></section>
       <section class="tab-panel" data-panel="shipyard" id="panel-shipyard"></section>
       <section class="tab-panel" data-panel="crew" id="panel-crew"></section>
       <section class="tab-panel" data-panel="finances" id="panel-finances"></section>
@@ -117,6 +119,16 @@
           <li><strong>Finance or pay cash.</strong> Canaan Mutual wants 10% of the price down (cash or trade-in equity) and won't lend to anyone with more than one missed payment on record. Your payment record carries over to the new loan.</li>
           <li><strong>Custom builds</strong> take two to five weeks and a 10% deposit. Keep flying your old ship while it's built, then dock at the same yard to take delivery. Cancelling refunds half the deposit.</li>
           <li>You can also rename your ship, or remove an upgrade and sell it for half what it cost.</li>
+        </ul>
+
+        <h3>Running a fleet</h3>
+        <ul>
+          <li><strong>Keep your ship and add another.</strong> On a used ship or a finished build, open <em>Add to fleet</em>. Pay cash, or put the balance on your Canaan Mutual loan: the whole debt is then spread over a new two-year term, so the weekly payment goes up. Your operator licence covers four ships: yours and three more.</li>
+          <li><strong>Every fleet ship needs a captain.</strong> When your ship is docked next to hers, send one of your own crew across or hire from the station's recruits. Whoever comes aboard first takes command, and you can name a different captain by radio at any time. You, the founder, always stay with your own ship.</li>
+          <li><strong>Standing orders</strong> (Fleet tab): what work to take (any, or one contract type), how much risk (careful 70%+ odds, steady 55%+, bold 35%+), when to repair, and how to crew her (the captain hires to the minimum, to a full crew, or not at all). <em>Hold position</em> keeps her in port; <em>Fly to</em> sends her to a station to wait for you.</li>
+          <li><strong>Captains run the ship day to day.</strong> They pick jobs from the local brokers, buy fuel and repairs and pay for shore leave on the company account, and move on if a station has no work. Fleet ships use the same odds as yours, set by their captain, crew and hull. Your background and command style don't travel with them. Fleet jobs move your reputation half as much as your own.</li>
+          <li><strong>Fleet costs are your costs.</strong> Their wages and dock fees are on the company payroll every day, so a fleet ship sitting idle loses money. The Fleet tab shows each ship's earnings and costs this quarter and since she joined.</li>
+          <li><strong>Selling:</strong> fleet ships are sold at a shipyard. Canaan Mutual is paid first, because the loan is secured on every hull you own. Her crew move to your ship if there are free bunks; the rest are laid off with three days' wages.</li>
         </ul>
 
         <h3>Tips</h3>

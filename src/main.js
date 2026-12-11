@@ -166,6 +166,41 @@ const handlers = {
     const how = String(arg).split('|')[1];
     if (window.confirm(`Take delivery and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay the balance in cash.' : 'Canaan Mutual finances the balance.'}`)) commit(session.takeDelivery(how !== 'cash'));
   },
+  'fleet-buy': (arg) => {
+    const [id, how] = String(arg).split('|');
+    const listing = session.getShipMarket().find((l) => l.id === id);
+    if (listing && window.confirm(`Add the ${listing.name} to your fleet for $${listing.price.toLocaleString()}? You keep the ${session.ship.name}. ${how === 'cash' ? 'You pay cash.' : 'The balance goes on your Canaan Mutual loan.'}`)) commit(session.buyUsedForFleet(id, how !== 'cash'));
+  },
+  'fleet-delivery': (arg) => {
+    const how = String(arg).split('|')[1];
+    if (window.confirm(`Take delivery and add her to your fleet? You keep the ${session.ship.name}. ${how === 'cash' ? 'You pay the balance in cash.' : 'The balance goes on your Canaan Mutual loan.'}`)) commit(session.takeDeliveryToFleet(how !== 'cash'));
+  },
+  'fleet-order': (arg) => {
+    const [id, field, value] = String(arg).split('|');
+    commit(session.setFleetOrder(id, field, value));
+  },
+  'fleet-hold': (arg) => {
+    const [id, value] = String(arg).split('|');
+    commit(session.setFleetOrder(id, 'hold', value));
+  },
+  'fleet-captain': (arg) => { const [id, i] = String(arg).split('|'); commit(session.appointFleetCaptain(id, i)); },
+  'fleet-transfer-in': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFleet(id, i)); },
+  'fleet-transfer-out': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFlagship(id, i)); },
+  'fleet-hire': (arg) => { const [id, i] = String(arg).split('|'); commit(session.hireToFleet(id, i)); },
+  'fleet-rename': (id) => {
+    const entry = session.getFleetShip(id);
+    const name = entry && window.prompt('New name for this ship:', entry.ship.name);
+    if (name != null && entry) commit(session.renameFleetShip(id, name));
+  },
+  'fleet-sell': (id) => {
+    const entry = session.getFleetShip(id);
+    if (!entry) return;
+    const q = session.getFleetSaleQuote(entry);
+    const parts = [`Sell the ${entry.ship.name} to the yard for $${q.value.toLocaleString()}?`];
+    if (q.toLender) parts.push(`$${q.toLender.toLocaleString()} goes to Canaan Mutual first.`);
+    if (q.laidOff) parts.push(`${q.laidOff} crew have no bunk on your ship and will be laid off ($${q.severance.toLocaleString()} severance).`);
+    if (window.confirm(parts.join(' '))) commit(session.sellFleetShip(id));
+  },
   'rename-ship': () => {
     const name = window.prompt('New name for your ship:', session.ship.name);
     if (name != null) commit(session.renameShip(name));

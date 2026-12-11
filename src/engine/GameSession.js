@@ -14,6 +14,7 @@ import { maybeTriggerEvent, resolveEvent } from './EventDirector.js';
 import { computeCareer } from './Career.js';
 import { validateSave } from './SaveValidator.js';
 import * as Yard from './Shipyard.js';
+import * as Fleet from './Fleet.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
 import { systems, systemById, laneDays } from '../data/systems.js';
@@ -22,12 +23,11 @@ import { crewArchetypes } from '../data/crewArchetypes.js';
 import { traits } from '../data/traits.js';
 import { starterShips } from '../data/starterShips.js';
 import {
-  DIFFICULTIES, CONTRACT_TYPES, MODULES, BANKRUPTCY_GRACE_DAYS, STARTING_REPUTATION, reputationTier
+  DIFFICULTIES, CONTRACT_TYPES, MODULES, BANKRUPTCY_GRACE_DAYS, STARTING_REPUTATION, CONTRACT_ADVANCE_SHARE as ADVANCE_SHARE, reputationTier
 } from '../data/rules.js';
 
 const LEDGER_DAYS_KEPT = 30;
 const HISTORY_KEPT = 100; // ship history lines kept
-const ADVANCE_SHARE = 0.2; // deposit paid when a contract is accepted
 const QUARTER_DAYS = 90;
 const CRITICAL_SYSTEMS = ['hull', 'engines', 'lifeSupport', 'reactor'];
 const REPAIR_SCOPES = {
@@ -82,6 +82,8 @@ export default class GameSession {
     this.shipMarket = {};
     this.shipOrder = null;
     this.wearLog = {};
+    this.fleet = []; // ships run by hired captains (see Fleet.js); this.ship is yours
+    this.fleetNextId = 1;
   }
 
   // ------------------------------------------------------------- creation
@@ -138,6 +140,7 @@ export default class GameSession {
       shipMarket: deepCopy(data.shipMarket ?? {}),
       shipOrder: data.shipOrder ? { ...deepCopy(data.shipOrder), design: normalizeDesign(data.shipOrder.design) } : null,
       wearLog: deepCopy(data.wearLog ?? {}),
+      fleetNextId: data.fleetNextId ?? 1,
       saveRepairs: repairs
     });
 
@@ -166,6 +169,8 @@ export default class GameSession {
     board.lastRefreshDay = data.contractBoard.lastRefreshDay ?? 0;
     board.nextId = data.contractBoard.nextId ?? board.contracts.length + 1;
 
+    s.fleet = Fleet.deserializeFleet(data.fleet, toCrew);
+    s.fleetNextId = Math.max(s.fleetNextId, s.fleet.length + 1);
     s.company = company;
     s.ship = company.fleet[0];
     s.contractBoard = board;
@@ -204,6 +209,8 @@ export default class GameSession {
       shipMarket: deepCopy(this.shipMarket),
       shipOrder: deepCopy(this.shipOrder),
       wearLog: deepCopy(this.wearLog),
+      fleet: Fleet.serializeFleet(this),
+      fleetNextId: this.fleetNextId,
       company: {
         name: company.name,
         cash: company.cash,
@@ -236,6 +243,7 @@ export default class GameSession {
       loanBalance: raw?.loan?.balance ?? null,
       status: raw?.status ?? 'playing',
       difficulty: raw?.difficulty ?? 'normal',
+      fleetSize: Array.isArray(raw?.fleet) ? raw.fleet.length : 0,
       savedAt: raw?.savedAt ?? null
     };
   }
@@ -276,7 +284,9 @@ export default class GameSession {
   }
 
   get currentSystem() { return systemById[this.ship.location]; }
+  // Your own ship's payroll. Fleet crews are paid too: see fleetWages.
   get dailyWages() { return this.company.crew.reduce((sum, c) => sum + c.wage, 0); }
+  get fleetWages() { return Fleet.fleetWages(this); }
   get isOver() { return this.status === 'lost'; }
   get founder() { return this.company.crew.find((c) => c.isFounder) ?? null; }
 
@@ -572,6 +582,24 @@ export default class GameSession {
   // ------------------------------------------------------------ shipyard
 
   getShipMarket() { return Yard.getShipMarket(this); }
+
+  // Fleet (ships run by hired captains).
+  quoteFleetShip(args) { return Fleet.quoteFleetShip(this, args); }
+  buyUsedForFleet(id, financed = true) { return Fleet.buyUsedForFleet(this, id, financed); }
+  getFleetDeliveryQuote() { return Fleet.getFleetDeliveryQuote(this); }
+  takeDeliveryToFleet(financed = true) { return Fleet.takeDeliveryToFleet(this, financed); }
+  getFleetShip(id) { return Fleet.getFleetShip(this, id); }
+  fleetStatus(entry) { return Fleet.fleetStatus(this, entry); }
+  fleetView(entry) { return Fleet.fleetView(this, entry); }
+  canMeetFleetShip(entry) { return Fleet.canMeet(this, entry); }
+  transferToFleet(id, index) { return Fleet.transferToFleet(this, id, Number(index)); }
+  transferToFlagship(id, index) { return Fleet.transferToFlagship(this, id, Number(index)); }
+  appointFleetCaptain(id, index) { return Fleet.appointFleetCaptain(this, id, Number(index)); }
+  hireToFleet(id, index) { return Fleet.hireToFleet(this, id, Number(index)); }
+  setFleetOrder(id, field, value) { return Fleet.setFleetOrder(this, id, field, value); }
+  renameFleetShip(id, name) { return Fleet.renameFleetShip(this, id, name); }
+  getFleetSaleQuote(entry) { return Fleet.getFleetSaleQuote(this, entry); }
+  sellFleetShip(id) { return Fleet.sellFleetShip(this, id); }
   getYardBlocker() { return Yard.getYardBlocker(this); }
   quoteShip(args) { return Yard.quoteShip(this, args); }
   buyUsedShip(id, financed = true) { return Yard.buyUsedShip(this, id, financed); }
@@ -760,7 +788,7 @@ export default class GameSession {
   // Recruits belong to a station: a fresh batch every 5 days while docked,
   // and a new one whenever you dock somewhere else.
   generateRecruitmentPool() {
-    const existing = new Set(this.company.crew.map((c) => c.name));
+    const existing = new Set([...this.company.crew, ...this.fleet.flatMap((e) => e.crew)].map((c) => c.name));
     this.company.availableCrew = this.crewGenerator.generateUniqueBatch(5, existing).slice(0, 5);
     this.recruitSystem = this.ship.location;
   }
@@ -799,11 +827,11 @@ export default class GameSession {
     }
 
     // Payroll, and what happens when it bounces.
-    const wages = this.dailyWages;
+    const wages = this.dailyWages + this.fleetWages;
     company.cash -= wages;
     this.trackFinance({ wages });
     if (company.cash < 0 && wages > 0) {
-      company.crew.forEach((c) => { if (!c.isFounder) { c.morale = clamp(c.morale - 3); c.loyalty = clamp(c.loyalty - 1); } });
+      [...company.crew, ...this.fleet.flatMap((e) => e.crew)].forEach((c) => { if (!c.isFounder) { c.morale = clamp(c.morale - 3); c.loyalty = clamp(c.loyalty - 1); } });
       this.log(`Payroll bounced ($${wages}). The crew is not happy.`);
     }
     if (docked) {
@@ -860,6 +888,7 @@ export default class GameSession {
       this.wearLog = {};
     }
     this.processSpeciesFriction();
+    Fleet.runFleetDay(this);
 
     if (!docked) this.processTravelDay(mods);
     else maybeTriggerEvent(this, 'docked');
@@ -1029,7 +1058,8 @@ export default class GameSession {
       loan: { from: start.loanBalance, to: now.loanBalance },
       cash: { from: start.cash, to: now.cash },
       joined: now.crew.filter((n) => !start.crew.includes(n)),
-      left: start.crew.filter((n) => !now.crew.includes(n))
+      left: start.crew.filter((n) => !now.crew.includes(n)),
+      fleet: Fleet.closeFleetQuarter(this)
     };
     this.stats.quarterStart = now;
     this.log(`Quarter ${this.pendingReport.quarter} closed.`);
@@ -1074,7 +1104,9 @@ export default class GameSession {
     const dailyWages = this.dailyWages;
     const dockFee = ship.travelPlan ? 0 : this.currentSystem.dockFee ?? 0;
     const loanDaily = this.loan.balance > 0 ? Math.round(this.loan.weeklyPayment / 7) : 0;
-    const dailyBurn = dailyWages + dockFee + loanDaily;
+    const fleetWages = this.fleetWages;
+    const fleetFees = Fleet.fleetDockFees(this);
+    const dailyBurn = dailyWages + dockFee + loanDaily + fleetWages + fleetFees;
     const income10 = this.getRecentSum('income');
     const spend10 = ['wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense'].reduce((s, k) => s + this.getRecentSum(k), 0);
 
@@ -1088,7 +1120,7 @@ export default class GameSession {
       eta = `Arrives in ${plan.daysRemaining} day(s)`;
     }
     return {
-      dailyWages, dockFee, loanDaily, dailyBurn, income10, spend10, net10: income10 - spend10,
+      dailyWages, dockFee, loanDaily, dailyBurn, fleetWages, fleetFees, income10, spend10, net10: income10 - spend10,
       recentFuelCost: this.getRecentSum('fuel'), recentRepairCost: this.getRecentSum('repair'),
       commandState: this.computeStatus(), progressPercent, headline, eta,
       jumpFuelCost: this.getJumpFuelCost(), dailyFuelBurn: this.getDailyFuelBurn(), fuelCapacity: this.getFuelCapacity(),

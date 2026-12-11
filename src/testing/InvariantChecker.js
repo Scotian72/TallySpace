@@ -44,7 +44,32 @@ export function runInvariantChecks(ctx) {
     (company?.crew ?? []).forEach((c) => { if (c.level > 10) failures.push(`${c.name} is above the level cap`); });
     const names = (company?.crew ?? []).map((c) => c.name);
     if (new Set(names).size !== names.length) failures.push('Two crew members share a name');
+    checkFleet(session, failures);
   }
   if (exportState) ['version', 'day', 'company', 'ships', 'crew', 'eventLog'].forEach((field) => { if (!(field in exportState)) failures.push(`Missing required export field: ${field}`); });
   return failures;
+}
+
+// Fleet ships run by hired captains.
+function checkFleet(session, failures) {
+  const fleet = session.fleet ?? [];
+  const everyone = [...session.company.crew];
+  fleet.forEach((e) => {
+    const { ship } = e;
+    const tag = `Fleet ${ship?.name ?? e.id}`;
+    if (!isFiniteNumber(ship.fuel) || ship.fuel < 0) failures.push(`${tag}: fuel invalid`);
+    if (ship.compartments.hull !== ship.integrity) failures.push(`${tag}: hull out of sync`);
+    if (Object.values(ship.compartments).some((v) => !isFiniteNumber(v) || v < 0 || v > 100)) failures.push(`${tag}: compartment out of range`);
+    if (e.crew.length > ship.maxCrew) failures.push(`${tag}: crew exceeds berths`);
+    if (ship.captain && !e.crew.includes(ship.captain)) failures.push(`${tag}: captain is not aboard`);
+    if (e.crew.some((c) => c.isFounder)) failures.push(`${tag}: the founder is aboard a fleet ship`);
+    if (ship.activeContract && !ship.travelPlan) failures.push(`${tag}: contract with no voyage`);
+    if (ship.travelPlan && ship.travelPlan.daysRemaining < 1) failures.push(`${tag}: voyage never docked`);
+    if (ship.travelPlan && ship.travelPlan.daysRemaining > 60) failures.push(`${tag}: voyage stuck`);
+    if (!isFiniteNumber(e.totals.income) || !isFiniteNumber(e.totals.costs)) failures.push(`${tag}: ledger is not a number`);
+    e.crew.forEach((c) => { if (c.morale < 0 || c.morale > 100 || c.fatigue < 0 || c.fatigue > 100) failures.push(`${tag}: ${c.name} morale/fatigue out of range`); });
+    everyone.push(...e.crew);
+  });
+  if (new Set(everyone).size !== everyone.length) failures.push('A crew member is on two ships at once');
+  if (fleet.length > 3) failures.push('Fleet larger than the operator licence');
 }

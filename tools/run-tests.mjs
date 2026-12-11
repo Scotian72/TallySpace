@@ -17,6 +17,9 @@ import CrewMember, { MAX_LEVEL } from '../src/engine/CrewMember.js';
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { newTestGame } from './helpers.mjs';
+import { runInvariantChecks } from '../src/testing/InvariantChecker.js';
+import { FLEET_RULES } from '../src/data/shipyard.js';
+import { validateSave } from '../src/engine/SaveValidator.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -895,6 +898,179 @@ test('F2 a contract never asks for more crew than the ship can berth', () => {
   assert.doesNotMatch(g.getContractBlocker(c) ?? '', /fit crew/);
   g.ship.maxCrew = fit + 1;
   assert.match(g.getContractBlocker(c) ?? '', /fit crew/);
+});
+
+// --------------------------------------------------------------- fleet
+// A rich company at New Canaan with one fleet ship bought for cash.
+function fleetGame({ cash = 900000, crewIt = true } = {}) {
+  const g = newTestGame();
+  g.company.cash = cash;
+  const listing = g.getShipMarket()[0];
+  const r = g.buyUsedForFleet(listing.id, false);
+  assert.ok(r.ok, r.message);
+  const e = g.fleet[0];
+  if (crewIt) assert.ok(g.hireToFleet(e.id, 0).ok);
+  return { g, e, listing };
+}
+const fleetInvariants = (g) => runInvariantChecks({ day: g.day, company: g.company, ship: g.ship, systemsById: systemById, contracts: g.contractBoard.contracts, session: g, phase: 'IDLE' });
+
+test('FL1 adding a ship to the fleet keeps yours; financing adds to the loan over a fresh term', () => {
+  const g = newTestGame();
+  g.company.cash = 100000;
+  const flagship = g.ship;
+  const listing = g.getShipMarket()[0];
+  const owed = Math.ceil(g.loan.balance);
+  const q = g.quoteFleetShip({ price: listing.price });
+  assert.equal(q.downPayment, Math.round(listing.price * 0.1));
+  assert.equal(q.newBalance, owed + listing.price - q.downPayment);
+  const due = g.loan.nextDueDay;
+  assert.ok(g.buyUsedForFleet(listing.id, true).ok);
+  assert.equal(g.ship, flagship, 'you keep flying your own ship');
+  assert.equal(g.fleet.length, 1);
+  assert.equal(Math.ceil(g.loan.balance), q.newBalance);
+  assert.equal(g.loan.weeklyPayment, amortizedWeeklyPayment(q.newBalance, DIFFICULTIES.normal.apr));
+  assert.equal(g.loan.nextDueDay, due, 'an existing loan keeps its payment date');
+  assert.equal(g.fleet[0].ship.captain, null);
+  assert.match(g.fleetStatus(g.fleet[0]).text, /captain/);
+});
+
+test('FL2 the operator licence caps the fleet, and the bank checks your record', () => {
+  const g = newTestGame();
+  g.company.cash = 5_000_000;
+  for (let i = 0; i < FLEET_RULES.maxShips; i += 1) {
+    if (!g.getShipMarket().length) { g.shipMarket = {}; g.day += 31; g.runDailySimulation(); }
+    assert.ok(g.buyUsedForFleet(g.getShipMarket()[0].id, false).ok);
+  }
+  g.shipMarket = {}; g.day += 31; g.runDailySimulation();
+  const q = g.quoteFleetShip({ price: g.getShipMarket()[0].price });
+  assert.match(q.outrightBlocker, /licence/);
+  const g2 = newTestGame();
+  g2.loan.strikes = 2;
+  assert.match(g2.quoteFleetShip({ price: 100000 }).financeBlocker, /won't lend/);
+});
+
+test('FL3 a crewed fleet ship finds work, earns money and keeps the books straight', () => {
+  const { g, e } = fleetGame();
+  play(g, 150);
+  assert.ok(e.jobs.succeeded + e.jobs.partial + e.jobs.failed >= 5, `only ${JSON.stringify(e.jobs)} jobs`);
+  assert.ok(e.totals.income > 0 && e.totals.costs > 0);
+  assert.equal(g.stats.fleetJobs.succeeded, e.jobs.succeeded);
+  assert.ok(e.crew.length >= e.ship.minCrew, 'the captain hired up to the minimum');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FL4 a fleet ship saves and loads exactly, captain included', () => {
+  const { g } = fleetGame();
+  play(g, 40);
+  g.setFleetOrder(g.fleet[0].id, 'risk', 'bold');
+  const g2 = roundTrip(g);
+  assert.deepEqual(strip(g2.toSave()), strip(g.toSave()));
+  const e2 = g2.fleet[0];
+  assert.ok(e2.crew.includes(e2.ship.captain));
+  assert.equal(e2.orders.risk, 'bold');
+  play(g, 20); play(g2, 20);
+  assert.deepEqual(strip(g2.toSave()), strip(g.toSave()), 'same future after loading');
+});
+
+test('FL5 crew change ships only when both are docked together; the founder stays aboard', () => {
+  const { g, e } = fleetGame({ crewIt: false });
+  const founderIndex = g.company.crew.findIndex((c) => c.isFounder);
+  assert.equal(g.transferToFleet(e.id, founderIndex).ok, false);
+  const mateIndex = g.company.crew.findIndex((c) => !c.isFounder);
+  const mate = g.company.crew[mateIndex];
+  g.assignCaptain(mateIndex);
+  assert.ok(g.transferToFleet(e.id, mateIndex).ok);
+  assert.equal(e.ship.captain, mate, 'first aboard takes command');
+  assert.equal(g.ship.captain, g.founder, 'you take your own chair back');
+  assert.ok(g.transferToFlagship(e.id, 0).ok);
+  assert.equal(e.ship.captain, null);
+  g.travel('kejik-gate');
+  assert.equal(g.transferToFleet(e.id, g.company.crew.findIndex((c) => !c.isFounder)).ok, false);
+});
+
+test('FL6 standing orders: hold stays in port, fly-to goes there and waits, focus limits the work', () => {
+  const { g, e } = fleetGame();
+  g.setFleetOrder(e.id, 'hold', 'true');
+  play(g, 10);
+  assert.equal(e.ship.location, 'new-canaan');
+  assert.equal(e.jobs.succeeded + e.jobs.partial + e.jobs.failed, 0);
+  assert.ok(g.setFleetOrder(e.id, 'sendTo', 'arclight-yard').ok);
+  play(g, 20);
+  assert.equal(e.ship.location, 'arclight-yard');
+  assert.equal(e.orders.hold, true);
+  assert.equal(e.orders.sendTo, null);
+  g.setFleetOrder(e.id, 'focus', 'Freight');
+  g.setFleetOrder(e.id, 'hold', 'false');
+  play(g, 80);
+  const types = e.ship.historyLog.filter((h) => h.includes('resolved')).map((h) => h.split(': ')[1].split(' resolved')[0]);
+  assert.ok(types.length > 0, 'took some freight');
+  assert.ok(types.every((t) => t === 'Freight'), types.join(','));
+});
+
+test('FL7 selling pays the bank first, brings crew home if there is room, and lays off the rest', () => {
+  const { g, e } = fleetGame();
+  g.setFleetOrder(e.id, 'hold', 'true');
+  g.setFleetOrder(e.id, 'staffing', 'full');
+  play(g, 2);
+  g.loan.balance = 20000;
+  const crewBefore = g.company.crew.length;
+  const q = g.getFleetSaleQuote(e);
+  assert.equal(q.blocker, null);
+  assert.equal(q.toLender, 20000);
+  const cash = g.company.cash;
+  assert.ok(g.sellFleetShip(e.id).ok);
+  assert.equal(g.fleet.length, 0);
+  assert.equal(g.loan.balance, 0);
+  assert.equal(g.company.crew.length, Math.min(g.ship.maxCrew, crewBefore + e.crew.length));
+  assert.equal(Math.round(g.company.cash), Math.round(cash + q.value - q.toLender - q.severance));
+});
+
+test('FL8 your background and command style stay with you, not the fleet', () => {
+  const { g, e } = fleetGame();
+  const mine = g.getModifiers();
+  const theirs = g.fleetView(e).getModifiers();
+  const g2 = newTestGame();
+  g2.setupChoices = { ...g2.setupChoices, captainArchetypeId: null, commandStyle: null };
+  // Same ship and crew as the fleet ship, but with no founder perks at all.
+  const bare = Object.assign(Object.create(g2), { ship: e.ship, company: Object.assign(Object.create(g2.company), { crew: e.crew }) }).getModifiers();
+  assert.deepEqual(theirs, bare);
+  assert.notDeepEqual(mine, theirs);
+});
+
+test('FL9 a damaged fleet entry is dropped on load and the rest of the save still loads', () => {
+  const { g } = fleetGame();
+  const raw = JSON.parse(JSON.stringify(g.toSave()));
+  raw.fleet.push({ id: 'FS-99', ship: { name: 'Broken', location: 'nowhere', fuel: 'x' }, crew: [] });
+  const { data, repairs } = validateSave(raw);
+  assert.equal(data.fleet.length, 1);
+  assert.ok(repairs.some((r) => /fleet ship 2/.test(r)));
+  assert.equal(GameSession.fromSave(raw).fleet.length, 1);
+});
+
+test('FL10 a finished build can join the fleet instead of replacing your ship', () => {
+  const g = newTestGame();
+  g.company.cash = 900000;
+  assert.ok(g.orderShip(SHIP_CLASSES.kestrel.design, 'Little Sister').ok);
+  g.day = g.shipOrder.readyDay;
+  const flagship = g.ship;
+  assert.ok(g.takeDeliveryToFleet(false).ok);
+  assert.equal(g.ship, flagship);
+  assert.equal(g.fleet[0].ship.name, 'Little Sister');
+  assert.equal(g.fleet[0].ship.fuel, g.fleet[0].ship.fuelCapacity);
+  assert.equal(g.shipOrder, null);
+});
+
+test('FL11 fleet crew are on the payroll and in the daily burn', () => {
+  const { g, e } = fleetGame();
+  const m = g.getMetrics();
+  assert.equal(m.fleetWages, e.crew.reduce((a, c) => a + c.wage, 0));
+  const cash = g.company.cash;
+  g.setFleetOrder(e.id, 'hold', 'true');
+  g.setFleetOrder(e.id, 'staffing', 'manual');
+  const ledgerBefore = g.stats.lifetime.wages;
+  g.advanceDay();
+  assert.equal(g.stats.lifetime.wages - ledgerBefore, g.dailyWages + m.fleetWages);
+  assert.ok(g.company.cash < cash);
 });
 
 let failed = 0;

@@ -28,8 +28,11 @@ export function computeShipModifiers(session) {
   (ship.quirks ?? []).forEach((q) => mergeEffects(mods, QUIRK_EFFECTS[q]));
   componentRows(ship).forEach((o) => mergeEffects(mods, o.effects));
   (ship.modules ?? []).forEach((id) => mergeEffects(mods, MODULES[id]?.effects));
-  mergeEffects(mods, ARCHETYPE_PERKS[session.setupChoices?.captainArchetypeId]?.effects);
-  mergeEffects(mods, COMMAND_STYLES[session.setupChoices?.commandStyle]?.effects);
+  // Your background and command style travel with you, not with fleet ships.
+  if (!session.isFleetView) {
+    mergeEffects(mods, ARCHETYPE_PERKS[session.setupChoices?.captainArchetypeId]?.effects);
+    mergeEffects(mods, COMMAND_STYLES[session.setupChoices?.commandStyle]?.effects);
+  }
   session.activeCrew().forEach((c) => {
     c.traits.forEach((t) => {
       mergeEffects(mods, TRAIT_EFFECTS[t]?.ship);
@@ -52,9 +55,9 @@ export function describeModifierSources(session) {
   (ship.quirks ?? []).forEach((q) => QUIRK_EFFECTS[q] && rows.push({ source: `Hull quirk: ${q}`, effects: QUIRK_EFFECTS[q] }));
   componentRows(ship).forEach((o) => Object.keys(o.effects).length && rows.push({ source: `Design: ${o.name}`, effects: o.effects }));
   (ship.modules ?? []).forEach((id) => MODULES[id] && rows.push({ source: `Module: ${MODULES[id].name}`, effects: MODULES[id].effects }));
-  const perk = ARCHETYPE_PERKS[session.setupChoices?.captainArchetypeId];
+  const perk = session.isFleetView ? null : ARCHETYPE_PERKS[session.setupChoices?.captainArchetypeId];
   if (perk) rows.push({ source: 'Founder background', effects: perk.effects, summary: perk.summary });
-  const style = COMMAND_STYLES[session.setupChoices?.commandStyle];
+  const style = session.isFleetView ? null : COMMAND_STYLES[session.setupChoices?.commandStyle];
   if (style) rows.push({ source: `Command style: ${session.setupChoices.commandStyle}`, effects: style.effects, summary: style.summary });
   session.activeCrew().forEach((c) => c.traits.forEach((t) => {
     const fx = TRAIT_EFFECTS[t];

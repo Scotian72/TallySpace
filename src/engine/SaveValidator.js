@@ -91,5 +91,48 @@ export function validateSave(input) {
     });
   } else data.shipMarket = {};
   data.contractBoard.contracts = data.contractBoard.contracts.filter((c) => c && systemById[c.origin] && systemById[c.destination] && isNum(c.payout));
+  validateFleet(data, repairs);
   return { data, repairs };
+}
+
+// Fleet ships run by hired captains. A damaged entry is dropped rather than
+// failing the whole save: your own ship and company still load.
+function validateFleet(data, repairs) {
+  if (data.fleet == null) { data.fleet = []; return; }
+  if (!Array.isArray(data.fleet)) { data.fleet = []; repairs.push('damaged fleet list removed'); return; }
+  const seen = new Set();
+  data.fleet = data.fleet.filter((e, i) => {
+    const ship = e?.ship;
+    const ok = e && typeof e.id === 'string' && !seen.has(e.id) && ship && typeof ship === 'object'
+      && systemById[ship.location] && isNum(ship.fuel) && ship.compartments && typeof ship.compartments === 'object'
+      && Object.values(ship.compartments).every(isNum) && Array.isArray(e.crew)
+      && e.crew.every((c) => c && typeof c.name === 'string' && c.attributes && typeof c.attributes === 'object' && isNum(c.wage) && c.wage >= 0);
+    if (!ok) { repairs.push(`damaged fleet ship ${i + 1} removed`); return false; }
+    seen.add(e.id);
+    ship.fuel = Math.max(0, ship.fuel);
+    Object.keys(ship.compartments).forEach((k) => { ship.compartments[k] = clamp(Math.round(ship.compartments[k]), 0, 100); });
+    if (isNum(ship.compartments.hull)) ship.integrity = ship.compartments.hull;
+    const p = ship.travelPlan;
+    if (p && (!systemById[p.from] || !systemById[p.to] || !Number.isInteger(p.daysRemaining) || p.daysRemaining < 1)) {
+      ship.travelPlan = null;
+      ship.activeContract = null;
+      repairs.push(`${ship.name ?? 'fleet ship'}: broken voyage cleared`);
+    }
+    if (ship.activeContract && !ship.travelPlan) ship.activeContract = null;
+    e.crew.forEach((c) => {
+      ['morale', 'fatigue', 'loyalty'].forEach((k) => { c[k] = clamp(isNum(c[k]) ? Math.round(c[k]) : 60, 0, 100); });
+      ['command', 'navigation', 'engineering'].forEach((k) => { c.attributes[k] = clamp(isNum(c.attributes[k]) ? Math.round(c.attributes[k]) : 50, 1, 100); });
+      c.injuredDays = Math.max(0, isNum(c.injuredDays) ? Math.round(c.injuredDays) : 0);
+      c.level = Math.max(1, Number.isInteger(c.level) ? c.level : 1);
+      c.isFounder = false; // the founder always flies the flagship
+      if (!Array.isArray(c.traits)) c.traits = [];
+    });
+    if (ship.captainIndex != null && !e.crew[ship.captainIndex]) ship.captainIndex = null;
+    if (!Array.isArray(e.reports)) e.reports = [];
+    ['totals', 'quarterStart'].forEach((k) => {
+      const t = e[k] ?? {};
+      e[k] = { income: isNum(t.income) ? t.income : 0, costs: isNum(t.costs) ? t.costs : 0 };
+    });
+    return true;
+  });
 }

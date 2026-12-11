@@ -59,6 +59,9 @@ export const CONTRACT_TYPES = {
 // Posted pay = (base + days × (perDay + risk × perDayRisk)) × type × reputation.
 // Pay is mostly per day, so short rush jobs aren't a money printer. Bigger
 // hulls are offered bigger jobs (each starter ship has a contractScale).
+// Share of a contract's pay the client hands over as a deposit on acceptance.
+export const CONTRACT_ADVANCE_SHARE = 0.2;
+
 export const CONTRACT_PAY = { base: 300, perDay: 860, perDayRisk: 14, repBase: 0.9, repSlope: 1 / 400 };
 
 export const CONTRACT_TYPE_NAMES = Object.keys(CONTRACT_TYPES);

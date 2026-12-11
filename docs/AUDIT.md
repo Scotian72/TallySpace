@@ -85,7 +85,7 @@ and scores lower.
 | 32 | Save | The log was 500 lines in memory but 300 in the save, so a reloaded game didn't match the one you saved. | **Fixed** — one limit (400) for both (A15) |
 | 33 | Save | v2.0 saves with runaway levels and compounding wages. | **Fixed** — normalized on load (A10) |
 | 34 | Score | In free play the career score grew without limit; the grade stopped meaning "how well you paid off the ship". | **Fixed** — the grade at payoff is stored and shown in Finances (A18). The running score still grows (see 35). |
-| 35 | Balance | Free play snowballs: $0.4–1.1M after two years, $1.3–3.3M after four. Nothing late-game costs money. | **Partly (v2.2)** — the Shipyard is a large late-game sink: bigger hulls cost $160k–$420k, used ships trade in at 60% of a depreciating book value, and a new loan comes with them. Careful bots now spend most free-play money on one or two upgrades and earn more with them. A fleet (more than one ship at once) would close it. |
+| 35 | Balance | Free play snowballs: $0.4–1.1M after two years, $1.3–3.3M after four. Nothing late-game costs money. | **Partly (v2.3)** — fleet ships (v2.3) give free-play money a long-term use: each costs $100k+, carries a daily payroll and pays back in about a year. Cash still grows for a careful player. Before that, the Shipyard (v2.2) was a large late-game sink: bigger hulls cost $160k–$420k, used ships trade in at 60% of a depreciating book value, and a new loan comes with them. Careful bots now spend most free-play money on one or two upgrades and earn more with them. A fleet (more than one ship at once) would close it. |
 | 36 | Balance | Reputation hits 100 in every long career, so tiers stop meaning anything. | **Fixed (v2.2)** — gains are halved from reputation 60 and quartered from 80, and reputation above 50 fades by 1 every 10 days. Test R1. |
 | 37 | Balance | Escort dominates contract choice (46% of jobs in 4-year runs); **Survey is almost never taken (1 job in 815)**. | **Fixed (v2.2)** — Survey pays ×1.2 with ×1.4 XP; Escort pay is ×1.18. In 2-year careful runs the job mix is Escort 37%, Freight 19%, Survey 13%, Emergency 13%, Passenger 12%, Salvage 6% (was Escort 46%, Survey under 1%). |
 
@@ -157,7 +157,7 @@ and scores lower.
 | 99 | UI | No "are you sure" when advancing 10 days with a loan payment you can't cover. | **Fixed (v2.2)** — Advance 10 asks first when a loan payment you can't cover falls in the next 10 days. |
 | 100 | Saves | No checksum: a hand-edited save that passes validation loads with any numbers. | **Open** — fine for a single-player game; validation blocks the dangerous cases |
 
-## P3 — Low (60 found, 10 fixed, 2 partly, 48 open)
+## P3 — Low (60 found, 11 fixed, 1 partly, 48 open)
 
 | # | Area | Finding | Status |
 |---|---|---|---|
@@ -194,7 +194,7 @@ and scores lower.
 | 131 | Content | No crew milestones (first level-up, 100th jump) in the log. | **Open** |
 | 132 | Content | No ending variations beyond win/repossessed/bankrupt. | **Open** |
 | 133 | Systems | No cargo market or trade goods: income is only from contracts. | **Open** |
-| 134 | Systems | No second ship or fleet; `company.fleet` is always one ship. | **Partly (v2.2)** — you can now buy used ships, design and order new ones, and trade in the old one (one ship at a time). A fleet of several ships is still open. |
+| 134 | Systems | No second ship or fleet; `company.fleet` is always one ship. | **Fixed (v2.3)** — up to three fleet ships run by hired captains, with standing orders, crew transfers, financing on the company loan and sale at a yard (tests FL1–FL11). Before that, v2.2 had: you can now buy used ships, design and order new ones, and trade in the old one (one ship at a time). A fleet of several ships is still open. |
 | 135 | Systems | No ship insurance as a choice against failure damage. | **Open** |
 | 136 | Systems | No training: skills only grow through XP. | **Open** |
 | 137 | Systems | No time-of-year or lane conditions (storms, blockades). | **Open** |
@@ -231,8 +231,8 @@ and scores lower.
 | P0 | 15 | 15 | 0 | 0 |
 | P1 | 22 | 20 | 2 | 0 |
 | P2 | 63 | 49 | 1 | 13 |
-| P3 | 60 | 10 | 2 | 48 |
-| **All** | **160** | **94** | **5** | **61** |
+| P3 | 60 | 11 | 1 | 48 |
+| **All** | **160** | **95** | **4** | **61** |
 
 Every P0 is fixed. Of the P1s, reputation saturation and the contract-type mix were fixed in v2.2 together with a
 bot balance pass; free-play money is partly answered by the Shipyard (bigger ships are a real cost) and fully only
@@ -240,7 +240,7 @@ by a fleet.
 
 ## Suggested next pass
 
-1. **A small fleet (#35, #134):** a second ship flown by a hired captain, so free-play money has somewhere to go.
-2. **Event chains and recurring characters (#85, #89, #129).** These give a career the kind of continuity a series of books has.
+1. **Fleet stories (#85, #129):** fleet captains who radio in decisions and build a history with you.
+2. **Event chains and recurring characters (#85, #89).** These give a career the kind of continuity a series of books has.
 3. **Early-game swing (#74):** a few heavy-freighter starts are still repossessed before day 120.
 4. **Accessibility leftovers (#107, #108, #109).**

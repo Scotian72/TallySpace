@@ -126,6 +126,7 @@ export default class AutoplayBot {
     }
     if (careful) this.buyModules();
     if (careful) this.manageShipyard();
+    if (careful) this.manageFleet();
 
     // A finished ship waiting at a yard: fly back for it before taking more work.
     const order = s.shipOrder;
@@ -199,10 +200,28 @@ export default class AutoplayBot {
     return hop;
   }
 
+  // Once the loan is clear and there's money to spare, a careful owner buys a
+  // used ship for the fleet with cash and hires a captain for it.
+  manageFleet() {
+    const s = this.session;
+    if (s.status !== 'freeplay' || s.ship.travelPlan) return;
+    if (s.currentSystem.yard && !s.shipOrder && s.loan.balance <= 0 && s.fleet.length < 2) {
+      const listing = s.getShipMarket().slice().sort((a, b) => b.condition - a.condition)[0];
+      if (listing && s.company.cash >= listing.price + this.reserve() + 60000
+        && this.act('FLEET_BUY', s.buyUsedForFleet(listing.id, false)).ok) this.report.fleetBought = (this.report.fleetBought ?? 0) + 1;
+    }
+    // Any fleet ship alongside without a captain gets one from the local recruits.
+    s.fleet.forEach((e) => {
+      if (e.ship.captain || !s.canMeetFleetShip(e) || s.recruitSystem !== s.ship.location) return;
+      const best = s.company.availableCrew.map((c, i) => ({ i, v: c.attributes.command - c.wage / 10 })).sort((a, b) => b.v - a.v)[0];
+      if (best && this.act('FLEET_HIRE', s.hireToFleet(e.id, best.i)).ok) this.report.hires += 1;
+    });
+  }
+
   // Cash the careful bot keeps on hand: two loan payments plus two weeks of wages.
   reserve() {
     const s = this.session;
-    return s.loan.weeklyPayment * 2 + s.dailyWages * 14 + 4000;
+    return s.loan.weeklyPayment * 2 + (s.dailyWages + s.fleetWages) * 14 + 4000;
   }
 
   manageLoan() {

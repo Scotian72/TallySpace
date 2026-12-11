@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version: **v2.2.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
+Current version: **v2.3.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
 
 ## Run it
 
@@ -21,7 +21,7 @@ Then open http://localhost:8080.
 3. **Advance days.** Events pop up on the way (distress calls, customs, pirates, crew trouble). Choose what to do; some choices are skill checks.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard.
-6. **Shipyard tab** (New Canaan and Arclight Yard): buy a used ship, or design your own and have it built. Your current ship goes in trade.
+6. **Shipyard tab** (New Canaan and Arclight Yard): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
 7. **Win** by paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
 
 The full guide is in the in-game **How to Play** tab.
@@ -36,7 +36,7 @@ The full guide is in the in-game **How to Play** tab.
 ## Developer tools
 
 ```bash
-npm test                                   # 74 engine tests (Node 18+, no installs)
+npm test                                   # 85 engine tests (Node 18+, no installs)
 npm run bot                                # careful bot: 730 days × 5 runs per ship
 node tools/run-bot.mjs 730 6 reckless      # reckless bot (should lose more often)
 node tools/run-bot.mjs 730 4 careful hard  # days, runs, style, difficulty
@@ -52,6 +52,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/EventDirector.js` | Picks choice events, works out skill-check odds, applies outcomes |
 | `src/engine/Modifiers.js` | Combines quirks, upgrades, background, command style and crew traits into one set of bonuses |
 | `src/engine/Loan.js`, `Career.js` | Loan maths and the end-of-career score |
+| `src/engine/Fleet.js` | Fleet ships run by hired captains: buying, crew transfers, standing orders, the daily run, selling, save/load |
 | `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
 | `src/engine/*` | Ship, crew, company, contract board, RNG, new-game factory |
 | `src/data/rules.js` | **All balance numbers**: difficulties, contract types, upgrades, quirk/trait/perk effects |
@@ -65,6 +66,15 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v2.3.0: the fleet
+- **Run more than one ship.** At a yard, choose *Add to fleet* on a used ship or a finished build: you keep flying your own ship and the new one joins your fleet. The operator licence allows four ships in all.
+- **Hired captains.** Send one of your crew across or hire from the station when both ships are docked together. The captain finds jobs, buys fuel and repairs, pays for shore leave, hires hands and moves on when a station has no work. Fleet ships play by the same rules as yours: their odds come from their own captain, crew and hull.
+- **Standing orders** per ship: contract type, risk (careful, steady or bold), repair threshold, crew level, hold position, or fly to a station and wait.
+- **The money is real.** Fleet payroll and dock fees are paid every day; financing a fleet ship adds it to your loan and spreads the total over a new term; selling pays the bank first and lays off crew who have no bunk on your ship. The Fleet tab and the quarterly report show what each ship earns.
+- Fleet jobs count for half the reputation of your own and add to your career score. Fleet ships add to your net worth.
+- The autoplay bot buys a fleet ship in free play once it has spare cash. Over three years a fleet ship earned between $27k and $550k above its own running costs. The fleet uses no randomness until you own a ship, so campaign balance is unchanged.
+- 11 new fleet tests (85 in all); saves validate fleet entries and drop damaged ones without losing the rest of the game.
 
 ### v2.2.0: the Shipyard
 - **New Shipyard tab** at New Canaan and Arclight Yard. Each yard has three used ships for sale (new stock every 30 days), each with an age, a condition, a quirk and a history.
