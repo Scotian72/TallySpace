@@ -469,9 +469,8 @@ EVENTS.push(
     title: 'The Target Turns',
     text: ({ ctx }) => `Your bounty knows someone is coming. Halfway to ${ctx.dest} a ship drops out of a sensor shadow with its guns already hot.`,
     options: [
-      { label: 'Fight', hint: 'Tactical check; win and the job is half done', check: { skill: 'tactical', dc: 60 },
-        success: { contractAdj: 15, xp: 25 }, successText: ({ ctx }) => `${ctx.captain} turns into the attack instead of away from it. Two hits on their drive and the target is limping. Now it's a chase you'll win.`,
-        failure: { hull: -10, injure: { who: 'crewA', days: [2, 6] }, contractAdj: -10 }, failureText: ({ ctx }) => `They hit first and hit hard. ${ctx.crewA} is hurt when a panel blows, and the target slips away to lick its wounds. You'll have to find it again.` },
+      { label: 'Fight', hint: 'A fight, round by round. Cripple their drive and the job is as good as done', requires: (s) => (typeof s.ship.compartments.weaponsBay === 'number' ? null : 'No weapons aboard'),
+        effects: { combat: 'bounty' }, text: ({ ctx }) => `${ctx.captain} turns into the attack instead of away from it.` },
       { label: 'Break off and track them', hint: 'Safer; the hunt gets harder', effects: { contractAdj: -8, fuel: -4 }, text: () => 'You pull back out of range and follow the drive trail. It costs fuel and time, and the target knows you\'re there.' }
     ]
   },

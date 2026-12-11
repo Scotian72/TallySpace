@@ -24,6 +24,7 @@ import * as Growth from './Growth.js';
 import * as Work from './Work.js';
 import * as Derelict from './Derelict.js';
 import * as Course from './Course.js';
+import * as Combat from './Combat.js';
 import { REACH_RULES } from '../data/reach.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
@@ -90,6 +91,7 @@ export default class GameSession {
     this.heat = 0;
     this.course = null;
     this.echoes = [];
+    this.pendingCombat = null;
     this.scenario = 'classic'; // classic (the Canaan Mutual loan) | derelict (the story start)
     this.derelict = null;
     this.pendingReport = null;
@@ -170,6 +172,7 @@ export default class GameSession {
       characters: deepCopy(data.characters ?? {}),
       heat: data.heat ?? 0,
       course: data.course ?? null,
+      pendingCombat: data.pendingCombat ?? null,
       echoes: data.echoes ?? [],
       scenario: data.scenario === 'derelict' ? 'derelict' : 'classic',
       perks: [...(data.perks ?? [])],
@@ -250,6 +253,7 @@ export default class GameSession {
       characters: deepCopy(this.characters),
       heat: this.heat,
       course: this.course,
+      pendingCombat: this.pendingCombat,
       echoes: this.echoes,
       scenario: this.scenario,
       derelict: Derelict.serializeDerelict(this),
@@ -415,7 +419,7 @@ export default class GameSession {
   getLaunchBlocker(fuelNeeded) {
     const { ship } = this;
     if (this.isOver) return 'The company is closed.';
-    if (this.pendingEvent) return 'Deal with the current situation first.';
+    if (this.pendingEvent || this.pendingCombat) return 'Deal with the current situation first.';
     if (ship.travelPlan) return `${ship.name} is already in transit.`;
     if (this.portHoldUntil > this.day) return `Grounded by the dock strike until day ${this.portHoldUntil}.`;
     if (!ship.captain) return 'No captain assigned.';
@@ -501,6 +505,13 @@ export default class GameSession {
 
   // Courses and action points (engine/Course.js).
   getSensorProfile() { return Course.sensorProfile(this); }
+  // Fights (engine/Combat.js).
+  getCombatView() { return Combat.combatView(this); }
+  combatRound(tactic) {
+    const r = Combat.combatRound(this, tactic);
+    if (r.ok) this.lastMessage = r.message;
+    return r;
+  }
   plotCourse(to) { return Course.plotCourse(this, to); }
   setCourse(to, opts) {
     const g = this.guard(); if (g) return g;
@@ -559,6 +570,7 @@ export default class GameSession {
   guard() {
     if (this.isOver) return { ok: false, message: 'The company is closed. Start a new game.' };
     if (this.pendingEvent) return { ok: false, message: 'Something needs your decision first.' };
+    if (this.pendingCombat) return { ok: false, message: 'Finish the fight first.' };
     if (this.pendingFleetCall) return { ok: false, message: `The ${this.pendingFleetCall.ship} is waiting for your answer.` };
     return null;
   }
@@ -992,7 +1004,7 @@ export default class GameSession {
     return this.day;
   }
 
-  canAdvance() { return !this.isOver && !this.pendingEvent && !this.pendingFleetCall && this.status !== 'won'; }
+  canAdvance() { return !this.isOver && !this.pendingEvent && !this.pendingCombat && !this.pendingFleetCall && this.status !== 'won'; }
 
   advanceDay() {
     if (!this.canAdvance()) return this.day;

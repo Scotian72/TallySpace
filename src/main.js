@@ -116,7 +116,8 @@ function advance(count) {
   }
   const days = session.day - start;
   let message = session.lastMessage;
-  if (session.pendingEvent) message = `${session.pendingEvent.title}: your call, Captain.`;
+  if (session.pendingCombat) message = `Fight: ${session.pendingCombat.name}. Your call, Captain.`;
+  else if (session.pendingEvent) message = `${session.pendingEvent.title}: your call, Captain.`;
   else if (session.pendingFleetCall) message = `Radio call from the ${session.pendingFleetCall.ship}: ${session.pendingFleetCall.title}.`;
   else if (!message && !session.ship.travelPlan) message = `Docked at ${session.currentSystem.name}. ${session.contractBoard.contracts.length} contract(s) on the board.`;
   commit({ message: `${days ? `Day ${session.day}. ` : ''}${message}`.trim() });
@@ -165,6 +166,7 @@ const handlers = {
     commit(session.setCourse(id, { topUp }));
   },
   'cancel-course': () => commit(session.cancelCourse()),
+  combat: (tactic) => commit(session.combatRound(tactic)),
   approach: (arg) => { const [i, a] = String(arg).split('|'); commit(session.setApproach(Number(i), a)); },
   accept: (id) => {
     const contract = session.contractBoard.contracts.find((c) => c.id === id);

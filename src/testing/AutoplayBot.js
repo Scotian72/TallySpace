@@ -62,6 +62,7 @@ export default class AutoplayBot {
       }
       if (s.pendingReport) s.dismissReport();
       if (s.pendingEvent) { this.resolveEvent(); continue; }
+      if (s.pendingCombat) { this.fight(); continue; }
       // Fleet radio calls: the bot backs its captain.
       if (s.pendingFleetCall) { s.chooseFleetCallOption(s.pendingFleetCall.recommended); s.lastEventResult = null; continue; }
       this.takeActions();
@@ -101,6 +102,31 @@ export default class AutoplayBot {
       : options.sort((a, b) => estimateOptionValue(s, b) - estimateOptionValue(s, a))[0];
     this.report.eventsResolved += 1;
     this.act('EVENT', s.chooseEventOption(pick));
+  }
+
+  // One round of a fight. The careful bot weighs damage out against damage in,
+  // takes a surrender when it's offered cheaply, and leaves when it's losing.
+  // The reckless bot closes and shoots.
+  fight() {
+    const s = this.session;
+    const v = s.getCombatView();
+    const t = Object.fromEntries(v.tactics.map((x) => [x.id, x]));
+    const avg = (r) => (r ? (r[0] + r[1]) / 2 : 0);
+    let pick;
+    if (this.style === 'reckless') pick = t.close.disabled ? 'run' : 'close';
+    else {
+      const net = (x) => (x.hit ?? 0) / 100 * avg(x.damage) - (x.incoming / 100) * avg(x.incomingDamage) * 1.3;
+      const best = ['close', 'standoff', 'guns', 'evade'].filter((id) => !t[id].disabled).sort((a, b) => net(t[b]) - net(t[a]))[0];
+      const losing = !best || net(t[best]) < 0;
+      if (t.hail.chance >= 60) pick = 'hail';
+      else if (s.ship.integrity <= 45 || (losing && v.round >= 2)) pick = t.run.chance >= 35 ? 'run' : t.hail.chance >= 30 ? 'hail' : 'evade';
+      else if (v.enemy === 'bounty' && v.enemyDrive >= 40 && !t.drive.disabled) pick = 'drive';
+      else if (v.round === 1 && v.enemyGuns > v.me.guns && !t.guns.disabled) pick = 'guns';
+      else pick = best ?? 'run';
+    }
+    this.report.fightRounds = (this.report.fightRounds ?? 0) + 1;
+    const r = this.act(`FIGHT_${pick}`, s.combatRound(pick));
+    if (r.over) { this.report.fights = this.report.fights ?? {}; this.report.fights[r.outcome] = (this.report.fights[r.outcome] ?? 0) + 1; s.lastEventResult = null; }
   }
 
   // Read the forecast for each action point ahead and pick how to take it.

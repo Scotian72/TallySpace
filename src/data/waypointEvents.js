@@ -11,7 +11,6 @@ const laneSecurity = (s) => {
   return (s.securityOf(plan.from) + s.securityOf(plan.to)) / 2;
 };
 export const raiderThreat = (s) => Math.round(30 + (100 - laneSecurity(s)) * 0.45);
-const fightBonus = (threat) => (s) => Math.round((s.getCombatRating() - threat(s)) / 1.5);
 const carryingContraband = (s) => !!CONTRACT_TYPES[s.ship.activeContract?.type]?.illegal;
 const heat = (s) => s.heat ?? 0;
 
@@ -29,11 +28,8 @@ export const WAYPOINT_EVENTS = [
     title: ({ ctx }) => `Raiders at ${ctx.point}`,
     text: ({ s, ctx }) => `Two hulls come out from behind cover at ${ctx.point}, running without transponders. Threat ${raiderThreat(s)} against your combat rating ${s.getCombatRating()}. A voice on the open channel: "Cut your drive and open the hold."`,
     options: [
-      { label: 'Fight', hint: 'Tactical check; your combat rating against theirs', requires: armed, check: { skill: 'tactical', dc: 52, bonus: fightBonus(raiderThreat) },
-        success: (s) => ({ cash: 800 + raiderThreat(s) * 25, rep: 3, xp: 25, morale: 5, hull: -4 }),
-        successText: () => 'They didn\'t expect you to shoot back. One breaks off trailing vapour; the other follows. The Patrol pays a bounty on the sensor logs.',
-        failure: { hull: -16, compartment: { weaponsBay: -8 }, injure: { who: 'random', days: [3, 6] }, morale: -4 },
-        failureText: () => 'You drive them off in the end, but they rake the hull first and somebody goes to the medical bay.' },
+      { label: 'Fight', hint: 'A fight, round by round. Win and the Patrol pays a bounty', requires: armed,
+        effects: { combat: 'raiders' }, text: () => 'You bring the guns up and turn to meet them.' },
       { label: 'Run for it', hint: 'Navigation check; a faster ship helps', check: { skill: 'navigation', dc: 58, bonus: (s) => Math.round((s.getSpeed() - 1) * 40) },
         success: { fuel: -6, xp: 15, morale: 2 }, successText: ({ ctx }) => `${ctx.navigator} throws her into the rocks and out the far side. Expensive on fuel. Worth it.`,
         failure: { fuel: -6, hull: -10, compartment: { engines: -6 } }, failureText: () => 'They catch your drive section with a lucky shot before you get clear.' },
@@ -101,10 +97,8 @@ export const WAYPOINT_EVENTS = [
         },
         text: () => 'Hoses across, money across, and they\'re on their way.' },
       { label: 'Swap news about the lanes ahead', hint: 'A clearer forecast for the rest of the trip', effects: { intel: 0.85, morale: 2 }, text: () => 'They tell you what they saw on the way in. Some of it is even true.' },
-      { label: 'Rob them', hint: 'Tactical check. Piracy: a big payday, a record, and a name', requires: armed, check: { skill: 'tactical', dc: 50, bonus: fightBonus(() => 38) },
-        success: (s) => ({ cash: 3000 + Math.round(s.getCargoCapacity() * 12), heat: 22, rep: -4, morale: -2, xp: 15 }),
-        successText: () => 'The escort folds after one pass. You take what fits and leave them their air. The crew is quieter than the money deserves.',
-        failure: { hull: -12, heat: 12, rep: -3 }, failureText: () => 'The escort is better than it looked. You break off with nothing but damage and a record.' },
+      { label: 'Rob them', hint: 'A fight with their escort. Piracy: a big payday, a record, and a name', requires: armed,
+        effects: { combat: 'convoy' }, text: () => 'You run out the guns and tell the convoy to heave to. Their escort turns to meet you.' },
       { label: 'Wave and fly on', hint: 'Nothing', effects: {}, text: () => 'A wave across the dark, and they\'re gone.' }
     ]
   },

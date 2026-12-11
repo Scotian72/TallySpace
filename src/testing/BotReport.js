@@ -49,6 +49,7 @@ export function finalizeBotReport(report, session) {
   report.heat = Math.round(session.heat ?? 0);
   report.shadowJobs = session.stats.shadowJobs ?? 0;
   report.fines = session.stats.fines ?? 0;
+  report.fightLine = Object.entries(report.fights ?? {}).map(([k, n]) => `${k[0]}${n}`).join(',');
   report.points = `${session.stats.pointsPassed ?? 0}/${session.stats.pointsAvoided ?? 0}`;
   report.approachLine = Object.entries(report.approaches ?? {}).map(([k, n]) => `${k[0]}${n}`).join(',');
   report.kindsLine = Object.entries(report.kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k.split(' ')[0].slice(0, 5)}${n}`).join(',');

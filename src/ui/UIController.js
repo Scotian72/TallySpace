@@ -1218,6 +1218,7 @@ export default class UIController {
     let html = '';
     if (s.status === 'lost') html = this.endModalClosed ? '' : this.gameOverModal(s);
     else if (s.status === 'won') html = this.victoryModal(s);
+    else if (s.pendingCombat) html = this.combatModal(s);
     else if (s.pendingEvent) html = this.eventModal(s);
     else if (s.lastEventResult) html = this.resultModal(s.lastEventResult);
     else if (s.pendingFleetCall) html = this.fleetCallModal(s);
@@ -1230,6 +1231,41 @@ export default class UIController {
       root.innerHTML = html;
       root.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
     }
+  }
+
+  // A fight, one round at a time (v3.3).
+  combatModal(s) {
+    const v = s.getCombatView();
+    const meter = (label, value, max = 100, cls = '') => `<div class="cm-meter"><span>${esc(label)}</span><div class="bar ${cls}"><span style="width:${Math.max(0, Math.min(100, (value / max) * 100)).toFixed(0)}%"></span></div><b>${Math.round(value)}</b></div>`;
+    const stakes = v.enemyInfo.win.cash === 'bounty' ? `Win: about ${money(v.stakes.bounty)} in bounty (more if they surrender).`
+      : v.enemyInfo.win.cash === 'plunder' ? `Win: about ${money(v.stakes.plunder)} in cargo, and a mark on your record.`
+      : v.enemyInfo.win.contractAdj ? 'Win: the job is as good as done. Lose them and it gets harder.' : '';
+    const tactics = v.tactics.map((t) => {
+      const odds = t.hit !== null
+        ? `Hit <b class="${chanceClass(t.hit)}">${t.hit}%</b> for ${t.damage[0]}–${t.damage[1]}`
+        : `Chance <b class="${chanceClass(t.chance)}">${t.chance}%</b>`;
+      return `<button type="button" class="event-option cm-tactic" data-action="combat" data-arg="${t.id}" ${t.disabled ? 'disabled' : ''} title="${esc(t.blurb)}">
+        <span class="event-option__label">${esc(t.label)}</span>
+        <span class="event-option__hint">${esc(t.blurb)}</span>
+        <span class="cm-odds">${odds} · incoming ${t.incoming}% for ${t.incomingDamage[0]}–${t.incomingDamage[1]}${t.id === 'hail' || t.id === 'run' ? ' if it fails' : ''}</span>
+        ${t.disabled ? `<span class="event-option__why">${esc(t.disabled)}</span>` : ''}
+      </button>`;
+    }).join('');
+    return `<div class="modal modal--wide modal--combat" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-kicker">${icon('route')} Fight · round ${v.round} of 8 · ${v.range === 'close' ? 'close range' : 'long range'}</div>
+      <h2 id="modal-title">${esc(v.name)} <span class="subtext">${esc(v.ships)} · threat ${v.threat}</span></h2>
+      <div class="cm-sides">
+        <div class="cm-side"><h3>${esc(s.ship.name)}</h3>
+          ${meter('Hull', v.me.hull, 100, v.me.hull <= 40 ? 'bar--bad' : '')}${meter('Guns', v.me.guns, 75)}${meter('Drive', v.me.drive)}
+          <p class="subtext">Gunner ${esc(v.me.gunnerName)} (${Math.round(v.me.gunner)}) · pilot ${esc(v.me.pilotName)} (${Math.round(v.me.pilot)}) · armour ${v.me.armour}</p></div>
+        <div class="cm-side cm-side--them"><h3>Them</h3>
+          ${meter('Hull', v.enemyHull, 100, v.enemyHull <= ENEMY_BREAK_HINT ? 'bar--bad' : '')}${meter('Guns', v.enemyGuns, 75)}${meter('Drive', v.enemyDrive)}
+          <p class="subtext">${esc(v.enemyInfo.blurb)}</p></div>
+      </div>
+      <div class="cm-log">${v.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>
+      ${stakes ? `<p class="subtext">${esc(stakes)} Below ${25}% hull you have to give up.</p>` : ''}
+      <div class="event-options cm-tactics">${tactics}</div>
+    </div>`;
   }
 
   eventModal(s) {
@@ -1535,3 +1571,4 @@ function pointMarks(s) {
   });
 }
 const capFirst = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+const ENEMY_BREAK_HINT = 40;

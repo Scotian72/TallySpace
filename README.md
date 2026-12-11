@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version: **v3.2.0**. See [docs/VISION.md](docs/VISION.md) for the long-range plan, [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
+Current version: **v3.3.0**. See [docs/VISION.md](docs/VISION.md) for the long-range plan, [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
 
 ## Run it
 
@@ -20,7 +20,7 @@ Then open http://localhost:8080.
    - **The Derelict** (the story start): you and your best friend have sunk everything into a five-berth skiff, and you find a 200-year-old Petrel-class warship in a decaying orbit near Hollow Drift. Buy parts, hire a work party, crew her to eight and fly her out before the orbit decays (75 days on Normal). Rescue her and she's yours, with no loan.
    - **Canaan Mutual** (classic): pick the loan terms, two companions and a starter ship, then pay the loan off.
 2. **Contracts tab:** each job shows pay, deposit, voyage length, odds, who decides it, and the *expected net* after wages and fuel. Accepting pays a 20% deposit and launches the ship. There are 13 kinds of work in five families (Transport, Security, Exploration, Extraction and Shadow), and each station posts the kinds that suit it: bounty hunts on the frontier, mining where there's ore, smuggling and piracy only where the Patrol is thin.
-3. **Advance days.** One turn is one day: do whatever you need while docked, then press Next Day. Every voyage passes **action points**, named places along the lane like the Static or Carrow's Shadow. Your sensors forecast what's waiting at each one as a probability (raiders 64%, quiet 22%...), and you choose how to take it: steady, go around (a day longer), or run dark. When something is there, the game stops for your decision. Click any station on the map to plot a multi-stop course.
+3. **Advance days.** One turn is one day: do whatever you need while docked, then press Next Day. Every voyage passes **action points**, named places along the lane like the Static or Carrow's Shadow. Your sensors forecast what's waiting at each one as a probability (raiders 64%, quiet 22%...), and you choose how to take it: steady, go around (a day longer), or run dark. When something is there, the game stops for your decision; a fight plays out round by round, picking a tactic each time. Click any station on the map to plot a multi-stop course.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard.
 6. **Regions tab:** two regions of six stations, joined by the Kejik jump gate. Both change while you fly: security drifts, lanes close, fuel runs short, booms come and go. Each station has its own standing with you, and a rival company, Marrow Line, competes for the same work. A $30,000 transit licence opens the Ferrous Shoals, where work pays about 15% more.
@@ -61,6 +61,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
 | `src/engine/Derelict.js`, `src/data/derelict.js` | The derelict start: the orbit timer, systems, parts, the work party, salvage, rescue, scrapping, the recovered logs and the war lore |
 | `src/engine/Course.js`, `src/data/sectors.js`, `src/data/waypointEvents.js` | Courses and action points: named places on every lane, what tends to wait there, sensor scans and honest forecasts, approaches, multi-stop courses, and the encounters at each point |
+| `src/engine/Combat.js`, `src/data/combat.js` | Turn-based fights: tactics, hit chances and damage from your real ship and crew, surrender and breaking off, outcomes and rewards |
 | `src/engine/Work.js` | New kinds of work: combat rating against threat, prospecting strikes, job wear, and the law (heat, fines, settling with the Patrol) |
 | `src/engine/Growth.js`, `src/data/growth.js` | Growth by doing: practice and potential ceilings, specialties, earned traits, role ratings, market value, raise requests |
 | `src/engine/Characters.js`, `src/data/characters.js` | The six written characters: where they wait to be hired, their story beats and events, and what happens to them |
@@ -79,6 +80,17 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.3.0: turn-based combat
+- **Fights are played out, round by round.** Choosing to fight raiders at an action point, rob a convoy, or turn on your bounty target opens the combat screen. Each round you pick a tactic, both ships fire, and the screen shows what's left of each side.
+- **Seven tactics:** *Close and fire* (both sides hit more often and harder), *Stand off and fire* (less damage both ways; good sensors help you aim), *Target their guns* (they hit back weaker), *Target their drive* (a ship that can't run has to surrender), *Evasive* (your pilot keeps you alive), *Demand surrender* (a command check that gets easier as they're hurt), and *Break off* (a navigation check, easier at long range or once their drive is damaged).
+- **Every number is on the screen:** your hit chance and damage range for each tactic, theirs back at you, and the odds of a surrender or a getaway.
+- **Your side is your real ship.** Guns come from the weapons bay and hardpoints, armour from plating and hull, hit chance from your best gunner, dodging and running from your best pilot, surrender demands from your captain. Damage lands on the hull as it happens, hits can damage the weapons bay, drive or sensor array, and crew can be hurt. Gunners and pilots learn from it.
+- **How a fight ends:** they break and run (raiders pay a Patrol bounty), they surrender (more), you get away, nobody wins after eight rounds, or your hull drops below 25% and you give up (raiders take 12% of your cash, up to $5,000).
+- **Three kinds of enemy:** raiders (threat from the lane's security), a convoy's escort (plunder, and a mark on your record), and a bounty target (win and the job is as good as done).
+- A fight blocks the calendar like any decision, and saves mid-round.
+- The careful bot weighs damage out against damage in, takes a cheap surrender, and leaves when it's losing. The reckless bot closes and shoots.
+- Balance (careful bot, 18 careers each, two years): Normal paid off 17 of 18 and Hard 14 of 18. None of the lost careers had a fight; they lost money the usual ways. The derelict start rescued 16 of 18. The reckless bot, which fights every raider with whatever ship it has, now loses most careers. 7 new tests (168 in all).
 
 ### v3.2.0: courses and action points
 - **Every voyage passes action points.** Each lane has named places along it, 22 in all, each of a kind: traffic lanes, rock belts, ion fields, wreck fields, open dark and the gate throat. A short hop passes one point, a long job up to three. What waits at each point is decided when you launch and kept hidden.

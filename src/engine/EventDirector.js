@@ -13,7 +13,10 @@ import { addHeat } from './Work.js';
 import { PERKS } from '../data/characters.js';
 import { RIVAL } from '../data/reach.js';
 import { PLACES } from '../data/sectors.js';
-import { ECHO_LINES } from '../data/waypointEvents.js';
+import { ECHO_LINES, raiderThreat } from '../data/waypointEvents.js';
+import { startCombat, estimateFight } from './Combat.js';
+import { threatOf } from './Work.js';
+import { ENEMIES } from '../data/combat.js';
 
 const eventsById = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
 // Lower than before v3.2: action points on every voyage carry most of the drama now.
@@ -143,7 +146,9 @@ export function resolveEvent(s, optionIndex) {
   s.pendingEvent = null;
   s.stats.eventsResolved += 1;
   s.log(`${pending.title}: ${view.label}${outcome ? ` (${outcome})` : ''}. ${text}`);
-  s.lastEventResult = { title: pending.title, choice: view.label, outcome, text, changes };
+  // A choice that starts a fight goes straight to the fight; its story opens it.
+  if (s.pendingCombat) s.pendingCombat.lines = [text, ...s.pendingCombat.lines];
+  else s.lastEventResult = { title: pending.title, choice: view.label, outcome, text, changes };
   return { ok: true, message: text, outcome, changes };
 }
 
@@ -154,6 +159,13 @@ function findCrew(s, ctx, who) {
 }
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
+
+// How dangerous the other side is in a fight an event starts.
+export function combatThreat(s, enemy) {
+  if (enemy === 'raiders') return raiderThreat(s);
+  if (enemy === 'bounty' && s.ship.activeContract) return threatOf(s.ship.activeContract);
+  return 40;
+}
 
 // Applies an outcome and returns short labels for the result screen.
 export function applyEffects(s, fx, ctx) {
@@ -328,6 +340,11 @@ export function applyEffects(s, fx, ctx) {
     s.ship.crewCount = crew.length;
     changes.push(`${recruit.name} joins the crew`);
   }
+  if (fx.combat && ENEMIES[fx.combat]) {
+    const contract = s.ship.activeContract;
+    startCombat(s, fx.combat, { threat: combatThreat(s, fx.combat), contract });
+    changes.push('a fight');
+  }
   if (fx.intel && s.ship.travelPlan?.points) {
     // Someone who has just flown the lane tells you what they saw.
     let told = 0;
@@ -387,6 +404,7 @@ export function estimateOptionValue(s, optionIndex) {
     if (fx.raiseOf) v -= 600;
     if (fx.hireRival) v += 1500;
     if (fx.intel) v += 250;
+    if (fx.combat) v += estimateFight(s, fx.combat, combatThreat(s, fx.combat));
     return v;
   };
   if (option.check) {

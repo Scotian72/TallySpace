@@ -123,7 +123,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.0 | Work | Contract families: bounty hunting, scouting, prospecting, mining, scrapping, smuggling, piracy; ship combat ratings; the law and heat; a mining rig (done) |
 | v3.1 | Story | **The derelict start:** you and your best friend, a five-berth skiff, and a Petrel-class warship from the Meridian War to save before her orbit decays (done) |
 | v3.2 | Travel | **Courses and action points:** named places on every lane, sensor forecasts as probabilities, approaches, encounters, multi-stop courses (done) |
-| v3.3 | Combat | A turn-based combat screen: tactics each round against raiders, convoys and bounty targets |
+| v3.3 | Combat | **A turn-based combat screen:** seven tactics each round against raiders, convoy escorts and bounty targets (done) |
 | v3.4 | Trade | Trade goods with supply and demand at each station; buying and selling anywhere, including convoys at action points |
 | v3.5 | Factions | Factions owning stations, faction standing, sides to choose; legal status with each |
 | v3.6 | Rivals | Three more rival companies with different styles; contract bidding; rivals that expand |

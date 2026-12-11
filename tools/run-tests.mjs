@@ -21,6 +21,8 @@ import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { newTestGame, newDerelictGame } from './helpers.mjs';
 import * as Derelict from '../src/engine/Derelict.js';
 import * as Course from '../src/engine/Course.js';
+import * as Combat from '../src/engine/Combat.js';
+import { TACTICS, ENEMIES } from '../src/data/combat.js';
 import { LANE_PLACES, PLACES, PLACE_KINDS, ENCOUNTERS, APPROACHES } from '../src/data/sectors.js';
 import { DERELICT_RULES, DERELICT_SYSTEMS, LOG_FRAGMENTS } from '../src/data/derelict.js';
 import { runInvariantChecks } from '../src/testing/InvariantChecker.js';
@@ -2642,6 +2644,148 @@ test('CS10 bots read the forecasts and keep every rule on courses', () => {
     const report = new AutoplayBot({ snapshot: g.toSave(), seed: 4242, style }).run(150);
     assert.deepEqual(report.invariantFailures.map((f) => f.reasons).flat(), [], style);
     assert.ok(report.points && Number(report.points.split('/')[0]) > 10, `${style} met action points (${report.points})`);
+  }
+});
+
+// ------------------------------------------------------------- v3.3 combat
+function inFight(enemy = 'raiders', { seed = 3, shipId, threat = 55 } = {}) {
+  const g = newTestGame({ seed, shipId });
+  g.company.cash = 30000;
+  g.travel('kejik-gate');
+  Combat.startCombat(g, enemy, { threat, contract: g.ship.activeContract });
+  return g;
+}
+
+test('CB1 every tactic shows honest odds; no guns means no shooting', () => {
+  const g = inFight();
+  const v = g.getCombatView();
+  assert.deepEqual(v.tactics.map((t) => t.id), Object.keys(TACTICS));
+  v.tactics.forEach((t) => {
+    if (t.hit !== null) assert.ok(t.hit >= 10 && t.hit <= 95 && t.damage[0] <= t.damage[1], t.id);
+    else assert.ok(t.chance >= 3 && t.chance <= 95, t.id);
+    assert.ok(t.incoming >= 8 && t.incoming <= 90 && t.incomingDamage[0] >= 0, t.id);
+  });
+  const close = v.tactics.find((t) => t.id === 'close');
+  const far = v.tactics.find((t) => t.id === 'standoff');
+  assert.ok(close.hit > far.hit && close.incoming > far.incoming, 'close range cuts both ways');
+  assert.ok(v.tactics.find((t) => t.id === 'evade').incoming < close.incoming);
+  g.ship.compartments.weaponsBay = 0;
+  const w = g.getCombatView();
+  assert.ok(w.tactics.filter((t) => t.hit !== null).every((t) => t.disabled));
+  assert.equal(g.combatRound('close').ok, false);
+  assert.equal(g.combatRound('run').ok, true);
+});
+
+test('CB2 a fight blocks the calendar and everything else until it ends', () => {
+  const g = inFight();
+  const day = g.day;
+  g.advanceDay();
+  assert.equal(g.day, day);
+  assert.equal(g.canAdvance(), false);
+  assert.equal(g.refuel().ok, false);
+  for (let i = 0; i < 12 && g.pendingCombat; i += 1) g.combatRound('close');
+  assert.equal(g.pendingCombat, null);
+  assert.ok(g.canAdvance());
+});
+
+test('CB3 every fight ends within eight rounds, whatever you do, and keeps every rule', () => {
+  const ids = Object.keys(TACTICS);
+  const outcomes = {};
+  for (let seed = 1; seed <= 60; seed += 1) {
+    for (const enemy of Object.keys(ENEMIES)) {
+      const g = inFight(enemy, { seed, threat: 30 + (seed % 5) * 10 });
+      let rounds = 0;
+      while (g.pendingCombat && rounds < 20) {
+        const r = g.combatRound(ids[(seed + rounds) % ids.length]);
+        if (!r.ok) g.combatRound('run');
+        rounds += 1;
+        assert.deepEqual(drInvariants(g), [], `${enemy} seed ${seed}`);
+        if (r.over) outcomes[r.outcome] = (outcomes[r.outcome] ?? 0) + 1;
+      }
+      assert.equal(g.pendingCombat, null, `${enemy} seed ${seed} ended`);
+      assert.ok(rounds <= 9);
+      assert.ok(Number.isFinite(g.company.cash) && g.ship.integrity >= 0);
+    }
+  }
+  ['won', 'surrendered', 'fled'].forEach((o) => assert.ok(outcomes[o] > 0, `some fights end ${o}`));
+});
+
+test('CB4 the stakes: bounties for raiders, plunder and a record for robbery, a better job for a bounty', () => {
+  const g = inFight('raiders', { threat: 50 });
+  const cash = g.company.cash; const rep = g.reputation;
+  g.rng.int = (lo) => lo;               // every roll succeeds
+  g.combatRound('hail');
+  assert.equal(g.company.cash, cash + Math.round((800 + 50 * 25) * 1.4));
+  assert.ok(g.reputation > rep);
+  const h = inFight('convoy');
+  const heat = h.heat;
+  h.rng.int = (lo) => lo;
+  h.combatRound('hail');
+  assert.ok(h.heat > heat + 15 && h.company.cash > 30000);
+  const b = newTestGame({ seed: 5 });
+  b.travel('kejik-gate');
+  b.ship.activeContract = { id: 'x', type: 'Bounty Hunt', payout: 9000, risk: 50, destination: 'kejik-gate', durationDays: 3 };
+  Combat.startCombat(b, 'bounty', { threat: 50, contract: b.ship.activeContract });
+  b.rng.int = (lo) => lo;
+  b.combatRound('hail');
+  assert.ok(b.ship.activeContract.successAdj >= 30);
+  const lose = inFight('raiders', { threat: 75 });
+  lose.ship.applyDamage(70);
+  let mine = true;                       // your rolls fail, theirs land
+  lose.rng.int = (lo, hi) => (hi === 100 ? ((mine = !mine) ? 1 : 100) : lo);
+  lose.rng.next = () => 0.99;
+  const before = lose.company.cash;
+  for (let i = 0; i < 10 && lose.pendingCombat; i += 1) lose.combatRound('hail');
+  assert.ok(lose.company.cash < before, 'beaten raiders\' victims pay');
+});
+
+test('CB5 a fight saves mid-round exactly; the validator repairs a damaged one', () => {
+  const g = inFight('convoy');
+  g.combatRound('close');
+  if (!g.pendingCombat) return;
+  const loaded = roundTrip(g);
+  assert.deepEqual(strip(loaded.toSave()), strip(g.toSave()));
+  const raw = JSON.parse(JSON.stringify(g.toSave()));
+  Object.assign(raw.pendingCombat, { enemyHull: 400, round: -3, enemyDrive: 'x' });
+  const fixed = GameSession.fromSave(raw);
+  assert.ok(fixed.pendingCombat.enemyHull <= 100 && fixed.pendingCombat.round >= 1 && fixed.pendingCombat.enemyDrive === 100);
+  raw.pendingCombat.enemy = 'space-whale';
+  assert.equal(GameSession.fromSave(raw).pendingCombat, null);
+});
+
+test('CB6 a real warship beats raiders far more often than an old freighter', () => {
+  const winRate = (shipId) => {
+    let wins = 0;
+    for (let seed = 1; seed <= 80; seed += 1) {
+      const g = inFight('raiders', { seed, shipId, threat: 55 });
+      for (let i = 0; i < 10 && g.pendingCombat; i += 1) {
+        const r = g.combatRound('close');
+        if (r.over && ['won', 'surrendered'].includes(r.outcome)) wins += 1;
+      }
+    }
+    return wins / 80;
+  };
+  const corvette = winRate('old-corvette');
+  const freighter = winRate('old-freighter');
+  assert.ok(corvette > freighter + 0.2, `corvette ${corvette} vs freighter ${freighter}`);
+});
+
+test('CB7 encounters start fights, and the bots fight them to the end', () => {
+  for (const [id, label, enemy] of [['wp-pirates', 'Fight', 'raiders'], ['wp-merchant', 'Rob them', 'convoy']]) {
+    const g = newTestGame({ seed: 12, shipId: 'old-corvette' });
+    g.travel('kejik-gate');
+    g.ship.travelPlan.activePoint = 0;
+    startEvent(g, id);
+    const i = g.pendingEvent.options.findIndex((o) => o.label === label);
+    g.chooseEventOption(i);
+    assert.equal(g.pendingCombat?.enemy, enemy, id);
+    assert.equal(g.lastEventResult, null, 'the fight comes before any result screen');
+  }
+  for (const style of ['careful', 'reckless']) {
+    const g = newTestGame({ seed: 31, shipId: 'old-corvette' });
+    const report = new AutoplayBot({ snapshot: g.toSave(), seed: 99, style }).run(200);
+    assert.deepEqual(report.invariantFailures.map((f) => f.reasons).flat(), [], style);
+    assert.ok(report.daysCompleted === 200 || /LOST/.test(report.stopReason), `${style} never got stuck (${report.stopReason} day ${report.daysCompleted})`);
   }
 });
 

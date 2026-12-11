@@ -182,4 +182,10 @@ function checkCourse(session, failures) {
   const c = session.course;
   if (c && (!SYSTEMS_BY_ID[c.to] || c.stops.some((id) => !SYSTEMS_BY_ID[id]))) failures.push('Course has an unknown station');
   if (c && session.ship.activeContract) failures.push('Course set while on a contract');
+  const f = session.pendingCombat;
+  if (f) {
+    if (session.pendingEvent) failures.push('A fight and an event at once');
+    if (!(f.enemyHull >= 0 && f.enemyHull <= 100) || !(f.enemyGuns >= 0) || !(f.enemyDrive >= 0 && f.enemyDrive <= 100)) failures.push('Fight state out of range');
+    if (f.round < 1 || f.round > 8) failures.push('Fight round out of range');
+  }
 }
