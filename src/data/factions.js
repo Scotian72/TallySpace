@@ -6,7 +6,7 @@
 export const FACTIONS = {
   union: {
     name: 'Union of Inner Worlds', short: 'the Union', label: 'Union', color: '#60a5fa',
-    blurb: 'Won the Meridian War forty years ago and has run the Reach ever since. The Patrol is theirs, and so are the customs rings and the bank. Order, paperwork, and a long memory for anyone who breaks either.',
+    blurb: 'Won the Meridian War two hundred years ago and has run the Reach ever since. The Patrol is theirs, and so are the customs rings and the bank. Order, paperwork, and a long memory for anyone who breaks either.',
     start: 50, derelictStart: 45
   },
   consortium: {

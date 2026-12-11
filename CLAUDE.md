@@ -1,0 +1,201 @@
+# CLAUDE.md: guide for continuing TallySpace
+
+Claude Code loads this file at the start of every session in this repository. It holds what a new session needs to pick up the work: who it's for, how the game is built, how to change it safely, the plan, and what's still open.
+
+---
+
+## 1. The owner and what they want
+
+- **Who:** a YA novelist and parent who builds apps for their son's sports teams and loves sports and space management sims. Their other big project is **TallyLax Box Lacrosse President**, a youth lacrosse manager.
+- **Style they value:** consistency. Plot threads that build over time. Characters who are relatable, flawed and likeable. Systems grounded in how things really work. Plain, clear writing.
+- **Their vision for TallySpace:** a company sim with free rein. Run a ship and then a company. Hire people who grow by doing. Take contracts of every kind, build an HQ and spaceport, design ships on a point budget, and deal with factions, rival companies and money (stocks). Capital ships carrying small craft. A colony as the stretch goal.
+- **Inspirations:** Privateer, Wing Commander, Star Control, Starflight, Elite, FTL, Mount & Blade. Borrow their *mechanics* only. Never recreate a specific existing game (names, characters, art, levels or look).
+- **How they work:** they ask big, open requests ("build the next part", "audit and fix 160 things") and trust Claude to plan, build, test and report. Report honestly, including what got worse. Use **they/them** for the owner.
+
+## 2. Where the code lives and how to reach it
+
+- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.5.0).
+  - Draft PR **#19** into `main`: https://github.com/Scotian72/TallySpace/pull/19
+  - PRs #15 and #17 (Codex) target the old `main` and conflict; recommend closing them.
+- **Download a zip:** https://github.com/Scotian72/TallySpace/archive/refs/heads/claude/laughing-einstein-hjoy9f.zip
+- **Ways to work on it with Claude Code:**
+  - **Claude Code on the web / mobile app** (claude.ai/code): start a cloud session on this repo and branch. The container is temporary, so commit and push before it ends.
+  - **Claude Code CLI or desktop app on your computer:**
+    ```bash
+    git clone https://github.com/Scotian72/TallySpace.git
+    ```
+    ```bash
+    cd TallySpace && git checkout claude/laughing-einstein-hjoy9f
+    ```
+    ```bash
+    claude
+    ```
+  - **VS Code / JetBrains extensions:** same local clone; they read this file too.
+- **Run the game:** no build step and no dependencies. ES modules need HTTP, not `file://`:
+  ```bash
+  python3 -m http.server 8080
+  ```
+  Then open http://localhost:8080. Saves live in the browser's localStorage (`SAVE_KEY` in `src/constants.js`); Download and Import move a save between machines.
+
+## 3. Commands
+
+| Command | What it does |
+|---|---|
+| `npm test` | Runs `tools/run-tests.mjs`: 186 tests, plain Node, no framework. Must stay green. |
+| `node tools/run-bot.mjs <days> <runs> <careful\|reckless> <easy\|normal\|hard> [classic\|derelict]` | Autoplay bot sweep over all three starter ships. Prints one line per career and an average. Exits 1 on any invariant failure. |
+| `BOT_NO_TRADE=1 node tools/run-bot.mjs ...` | The same sweep with bot trading off, for comparison. |
+
+**Baseline sweeps to compare against (v3.5.0, 18 careers each):**
+
+| Sweep | Result |
+|---|---|
+| `365 6 careful normal` | 16 paid off, 0 lost |
+| `730 6 careful hard` | 14 paid off |
+| `150 6 careful normal derelict` | 17 rescued |
+| `365 6 reckless normal` | about 12 lost (expected: it fights every raider) |
+
+The bot's output line shows:
+- `fights[w,s,f,b,d]`: fights won, surrendered, fled, beaten, drawn.
+- `pts passed/avoided`: action points passed and avoided.
+- `trade[...]`: trades made and trade profit.
+- `fac[U.. C.. F.. cop:.. bla:..]`: faction standings and how each conflict ended.
+
+**Browser checks:** Playwright and Chromium are preinstalled in cloud sessions. Serve the files through `context.route` interception rather than a background server, and check at 1280 and 390 px wide for 0 console errors and 0 horizontal overflow.
+
+## 4. Architecture
+
+- **The engine has no DOM.** `src/engine/GameSession.js` holds all state and player actions. The UI (`src/ui/UIController.js`, `src/main.js`) only renders and calls session methods. This is what lets the bot and the tests play the whole game.
+- **Balance numbers live in `src/data/*`**. Engines read them, so tune there first.
+- **Each system is a pair: engine plus data.**
+
+| System | Engine | Data |
+|---|---|---|
+| Loan, win/lose, career score | `GameSession`, `Loan`, `Career` | `rules.js` |
+| Contracts and kinds of work | `ContractBoard`, `Work` | `rules.js` |
+| Events | `EventDirector` | `events.js` (+ `waypointEvents.js`, `factions.js`, `characters.js` beats) |
+| Courses and action points (v3.2) | `Course` | `sectors.js`, `waypointEvents.js` |
+| Combat (v3.3) | `Combat` | `combat.js` |
+| Trade goods (v3.4) | `Trade` | `trade.js` |
+| Factions and conflicts (v3.5) | `Factions` | `factions.js` |
+| Living Reach, rival Marrow Line | `Reach` | `reach.js` |
+| Regions and the jump gate | `Regions` | `regions.js`, `systems.js` |
+| Fleet and captains' radio calls | `Fleet`, `FleetCalls` | `fleetCalls.js`, `shipyard.js` |
+| Shipyard and ship design | `Shipyard`, `ShipBuilder` | `shipyard.js` |
+| Officers, growth, characters | `Officers`, `Growth`, `Characters` | `officers.js`, `growth.js`, `characters.js` |
+| Derelict story start (v3.1) | `Derelict` | `derelict.js` |
+
+- **Randomness:** `RNG.js` (mulberry32, its state is saved). Reach, Market and Factions each have **their own random stream**, so adding a world system never reshuffles the others.
+- **Events are data.** Option fields:
+  - `requires(s)`: returns a reason string when the option is disabled.
+  - `check {skill, dc, bonus}`: a skill check, with `success`/`failure` effects.
+  - `effects`: an object or a function.
+  - `hint` and `title` can be functions.
+  - `labelFn` sets the label at run time.
+
+  `scripted: true` events never fire at random. Effect keys are handled in `applyEffects` in `EventDirector.js`.
+- **Turn model:** one turn is one day. Docked actions are free; then Next Day. `pendingEvent`, `pendingCombat` and `pendingFleetCall` stop the clock until answered (`canAdvance`, `guard`).
+
+### Checklist for adding a system (follow it every time)
+
+1. Data file plus engine module, with no DOM.
+2. State on the session: init in `newGame`, load in `fromSave` (sanitise everything; old saves must load), and serialize in `toSave`. `SAVE_VERSION` is 3. New fields are optional with defaults, and `SaveValidator.js` cleans nested data.
+3. Invariants in `src/testing/InvariantChecker.js`.
+4. Bot behaviour in `src/testing/AutoplayBot.js`, plus a field in `BotReport.js` and a column in `run-bot.mjs`.
+5. UI: a tab or panel, at both 1280 and 390 px.
+6. Tests in `tools/run-tests.mjs`, named with a two-letter prefix and a number (`TR1…`, `FA1…`), placed before "UI modules load".
+7. Docs:
+   - README how-to-play, code layout and changelog
+   - the `index.html` How to Play section
+   - `docs/VISION.md` table
+   - `docs/ROADMAP.md` "Where things stand"
+8. Bump `GAME_VERSION` in `src/constants.js`.
+9. Run the bot sweeps, compare with the baseline above, and report honestly.
+10. Commit, push, and update the PR body.
+
+**Gotchas already hit:**
+- Write long edit scripts to a scratch file and run them with Python; huge inline heredocs get blocked.
+- `-0` vs `0` breaks strict deep-equal after a save round trip, so normalise with `|| 0`.
+- `modValue` returns 0 by default for additive keys and 1 for `...Mult` keys.
+- Accepting a contract launches the ship at once, so the bot must buy cargo first.
+
+## 5. Git and PR rules
+
+- Commit on the session's assigned branch, then push with retries: `git push -u origin <branch>`. Never force-push someone else's work.
+- Commit messages end with the attribution lines the session gives you. Never put model names in commits, PRs or code.
+- Keep the owner's email and personal details out of anything pushed or sent to an outside service.
+
+## 6. The world (keep it consistent)
+
+- **History:** **the Meridian War ended two hundred years ago.**
+  - **The Union of Inner Worlds** won and runs the Reach: the Patrol, customs and the bank (Canaan Mutual).
+  - **The Meridian Free Fleet** lost and left on **the Long Withdrawal**, past the Shoals.
+  - Their echo is a **thread to pull on later**: the Kittiwake's old Free Fleet band (`ECHO_LINES`, `s.echoes`).
+- **The derelict:** a Petrel-class warship, true name **Kittiwake**, in orbit around **Tessel**, a moon of the gas giant **Carrow**, near Hollow Drift.
+- **Regions:**
+  - **The Tally Reach:** New Canaan, Kejik Gate, Arclight Yard, Hollow Drift, Vesta Ring, Blackline Expanse.
+  - **The Ferrous Shoals,** through the Kejik gate: Lantern Gate, Halvorsen Deep, Saltmarsh, Copperhead, Pale Reef, Wren's Edge.
+- **Factions (v3.5):**
+  - **The Union:** New Canaan, Kejik, Arclight, Vesta, Lantern Gate.
+  - **The Halvorsen Consortium:** Halvorsen Deep, the Saltmarsh charter. Chair: **Ingrid Halvorsen**.
+  - **The Freeholds:** the independent stations of the old Drift Compact (Hollow Drift, Blackline, Copperhead, Pale Reef, Wren's Edge).
+- **The two conflicts:**
+  - **The Copperhead question:** the Consortium tries to buy Copperhead. **Tamsin Rook** speaks for Copperhead.
+  - **The Drift registration:** **Commissioner Adaeze Okafor** of the Reach Patrol tries to register Hollow Drift. Its mid-conflict event is the raid at **Camp Seven**.
+  - Outcomes are saved in `s.factions.crises`, so later stories can refer back to them.
+- **Rival company:** **Marrow Line**, owned by **Dessa Marrow**, home port Arclight Yard.
+- **Written characters (pronouns):**
+
+| Character | Pronouns | Waits at |
+|---|---|---|
+| Juno Okafor | she | Kejik Gate |
+| Teodor "Teo" Brannock | he | Arclight Yard |
+| Mira Hale | she | Lantern Gate |
+| Nadia Voss | she | Hollow Drift |
+| Pip Sandoval | they | Vesta Ring |
+| Old Hask | he | Wren's Edge |
+
+  Mira is secretly Mira *Halvorsen*, Ingrid's family.
+- **Open naming question:** Juno **Okafor** and Commissioner Adaeze **Okafor** share a surname. Either make them related on purpose (a good plot thread) or rename one. Ask the owner.
+
+## 7. What's built (version history)
+
+- **v1.1:** save fixes.
+- **v2.0:** a complete game: loan, events, upgrades, visuals.
+- **v2.1:** a 160-item audit.
+- **v2.2:** Shipyard.
+- **v2.3:** fleet.
+- **v2.4:** captains' radio calls.
+- **v2.5:** the living Reach and Marrow Line.
+- **v2.6:** the Ferrous Shoals.
+- **v2.7:** officers and written characters.
+- **v2.8:** growth by doing.
+- **v3.0:** new kinds of work and the law (heat).
+- **v3.1:** the derelict story start.
+- **v3.2:** courses, action points, sensor forecasts.
+- **v3.3:** turn-based combat.
+- **v3.4:** trade goods.
+- **v3.5:** factions with sides.
+
+Details are in the README changelog.
+
+## 8. What's next
+
+The phased plan is `docs/VISION.md` §5; the near-term notes are `docs/ROADMAP.md`. In order:
+
+- **v3.6 Rivals:** three more rival companies with different styles, contract bidding, rivals that expand. They could align with factions.
+- **v3.7 / v3.8 HQ:** a leased berth, then an outpost (warehouse, repair, quarters, academy), then defences, raids and a refinery.
+- **v3.9 Design 2.0:** point-budget ship design, hull classes, interior layout, skins.
+- **v3.10 Yards:** your own construction yard.
+- **v3.11 Capital ships:** carriers with hangars, small craft and pilots.
+- **v3.12 Money:** insurance, bonds, going public, takeovers.
+- **v4.0 Colony.**
+- **v2.9 (skipped so far):** Science Officer, Quartermaster and Medic posts, paid training, companion arcs.
+
+## 9. Known issues and ideas
+
+- **Level-10 XP pacing:** crew reach the level cap too fast in long careers. Still open; look at XP gains in `Growth.js` and `CrewMember.js` against `XP_PER_LEVEL`.
+- **Reckless bot:** loses most careers since v3.3, because it fights every raider. That's intended, but watch for it creeping into careful play.
+- **Copperhead:** left alone, the Consortium wins about 80% of the time (`drift` and `noise` in `CRISES`). Fine for now, but there could be more ways for a player to help Copperhead.
+- **Free Fleet echo thread:** set up in v3.2 and waiting for a payoff (a later story arc, perhaps tied to the Long Withdrawal and the colony goal).
+- **More conflicts:** the crisis engine in `Factions.js` is generic, so a new conflict is mostly data plus events.
+- **Contract cards:** could show the faction of each end.
