@@ -4,9 +4,9 @@ Where the game stands after v2.1.0 (see [AUDIT.md](AUDIT.md) for the 87 open aud
 
 ---
 
-## 1. Where things stand (v2.3.0)
+## 1. Where things stand (v2.5.0)
 
-v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 added the Shipyard: used ships, ship design, trade-ins and financing. v2.3 added the fleet: up to three more ships run by hired captains under your standing orders. v2.4 gives those captains a voice: radio calls, temperaments, trust, and choices that come back weeks later. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
+v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 added the Shipyard: used ships, ship design, trade-ins and financing. v2.3 added the fleet: up to three more ships run by hired captains under your standing orders. v2.4 gives those captains a voice: radio calls, temperaments, trust, and choices that come back weeks later. v2.5 makes the Reach a living place: drifting security, conditions on stations and lanes, standing at each station, and a rival company, Marrow Line. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
 
 **Done**
 - Stakes: ship loan with weekly payments, win on payoff, lose to repossession or bankruptcy, three difficulties, career score.
@@ -22,8 +22,9 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 1. **Late-game snowball.** Upgrading to a bigger ship is now a real cost, but a careful player still ends year three with $0.6–2.5M. A fleet is the next answer.
 2. **Morale** now settles toward a resting point set by loyalty (v2.1); watch it in playtesting.
 3. **The first two weeks are the riskiest.** About 1 in 7 careful bot runs on Normal still lose early to a run of failed jobs. Human players can react to the warnings, but watch this in playtesting.
-4. **Your own ship's events don't remember.** Fleet radio calls have follow-ups (v2.4), but the flagship's 18 events are still one-off. And you can't swap ships to fly a different one yourself.
+4. **Your own ship's events don't remember.** Fleet radio calls have follow-ups (v2.4), but the flagship's 24 events are still mostly one-off (the Marrow Line events do build on your history with Dessa). And you can't swap ships to fly a different one yourself.
 5. **Events per system/faction.** Events are picked from one global pool; systems don't have their own flavour yet.
+6. **One small region.** The Reach is six stations on eight lanes. With conditions and a rival it now changes, but there is nowhere new to go.
 
 ---
 
@@ -33,6 +34,8 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 - ~~Buy, design and trade in ships~~ (done in v2.2).
 - ~~Run a second ship with its own hired captain~~ (done in v2.3).
 - ~~Fleet stories: radio calls, temperaments, trust, follow-ups~~ (done in v2.4).
+- ~~A living Reach and a rival company~~ (done in v2.5).
+- **A second region:** a jump gate (licence or toll) to a new cluster of stations with its own factions, contract mix and risks.
 - **Take command:** swap which ship you fly when two are docked together.
 - **Officer slots** with real roles (navigator, chief engineer, quartermaster).
 - **Bigger money sinks:** hull refits that raise max condition, crew training, station property.
@@ -41,7 +44,7 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 This is where the multi-book approach fits: a captain and crew who carry forward.
 - **Authored crew arcs:** a companion's past catches up with them; the Corporate Defector's old firm sends a debt collector. Each arc is a chain of events with flags in the save.
 - **Crew relationships:** pairs build trust or friction (the species friction system becomes per-person).
-- **Faction reputation per system**, which unlocks or closes contracts and events.
+- ~~Standing per station~~ (done in v2.5). Next: **factions** that own several stations, which unlock or close contracts and events.
 - **"Book 2" campaigns:** start a new career with one veteran from a finished one.
 
 ### Phase 6: Quality & delivery

@@ -157,7 +157,7 @@ and scores lower.
 | 99 | UI | No "are you sure" when advancing 10 days with a loan payment you can't cover. | **Fixed (v2.2)** — Advance 10 asks first when a loan payment you can't cover falls in the next 10 days. |
 | 100 | Saves | No checksum: a hand-edited save that passes validation loads with any numbers. | **Open** — fine for a single-player game; validation blocks the dangerous cases |
 
-## P3 — Low (60 found, 11 fixed, 2 partly, 47 open)
+## P3 — Low (60 found, 14 fixed, 1 partly, 45 open)
 
 | # | Area | Finding | Status |
 |---|---|---|---|
@@ -189,7 +189,7 @@ and scores lower.
 | 126 | UI | Long system names wrap awkwardly on the smallest phones. | **Open** |
 | 127 | Content | Contract descriptions use a small flavour list per type. | **Open** |
 | 128 | Content | Station descriptions don't change as your reputation grows. | **Open** |
-| 129 | Content | No named rival company or recurring characters. | **Partly (v2.4)** — fleet captains now have temperaments, a record and a relationship with you. No named rival company yet. |
+| 129 | Content | No named rival company or recurring characters. | **Fixed (v2.5)** — Marrow Line Haulage and its owner Dessa Marrow compete for your work, appear in six events, grow or shrink with your results, and can be bought out, hired or outlasted (tests RE3–RE5). Fleet captains (v2.4) are recurring characters too. |
 | 130 | Content | Crew backstories are one line and never develop. | **Open** |
 | 131 | Content | No crew milestones (first level-up, 100th jump) in the log. | **Open** |
 | 132 | Content | No ending variations beyond win/repossessed/bankrupt. | **Open** |
@@ -197,8 +197,8 @@ and scores lower.
 | 134 | Systems | No second ship or fleet; `company.fleet` is always one ship. | **Fixed (v2.3)** — up to three fleet ships run by hired captains, with standing orders, crew transfers, financing on the company loan and sale at a yard (tests FL1–FL11). Before that, v2.2 had: you can now buy used ships, design and order new ones, and trade in the old one (one ship at a time). A fleet of several ships is still open. |
 | 135 | Systems | No ship insurance as a choice against failure damage. | **Open** |
 | 136 | Systems | No training: skills only grow through XP. | **Open** |
-| 137 | Systems | No time-of-year or lane conditions (storms, blockades). | **Open** |
-| 138 | Systems | Reputation is one number; no per-faction or per-station standing. | **Open** |
+| 137 | Systems | No time-of-year or lane conditions (storms, blockades). | **Fixed (v2.5)** — seven station and lane conditions (pirate surges, patrol sweeps, fuel shortages, booms, customs crackdowns, ion storms, blockades) plus drifting security (tests RE1, RE2, RE6, RE7). No seasons. |
+| 138 | Systems | Reputation is one number; no per-faction or per-station standing. | **Fixed (v2.5)** — each station has its own standing that moves pay and the number of jobs posted, and makes you a preferred carrier at 70+ (test RE3). Factions are still to come. |
 | 139 | Systems | No contract deadlines with late penalties; a delay never costs pay. | **Open** |
 | 140 | Engine | `exportReport()` includes every system and the full log; large for a debug file. | **Open** |
 | 141 | Engine | `computeStatus()` and the HUD status overlap with `buildAlerts()`. | **Open** |
@@ -231,8 +231,8 @@ and scores lower.
 | P0 | 15 | 15 | 0 | 0 |
 | P1 | 22 | 20 | 2 | 0 |
 | P2 | 63 | 49 | 5 | 9 |
-| P3 | 60 | 11 | 2 | 47 |
-| **All** | **160** | **95** | **9** | **56** |
+| P3 | 60 | 14 | 1 | 45 |
+| **All** | **160** | **98** | **8** | **54** |
 
 Every P0 is fixed. Of the P1s, reputation saturation and the contract-type mix were fixed in v2.2 together with a
 bot balance pass; free-play money is partly answered by the Shipyard (bigger ships are a real cost) and fully only

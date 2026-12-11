@@ -170,7 +170,9 @@ export function securityColor(sec) {
 }
 
 // `canTravelTo` lists systems the player can click to fly to right now.
-export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null }) {
+// `world` (optional) is the living Reach: current security and fuel, closed
+// or slow lanes, and condition marks per station.
+export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null }) {
   const lanes = new Set();
   let laneSvg = '';
   systems.forEach((a) => a.connectedSystems.forEach((id) => {
@@ -179,7 +181,9 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     lanes.add(key);
     const b = systemById[id];
     const active = ship.travelPlan && [ship.travelPlan.from, ship.travelPlan.to].sort().join('|') === key;
-    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="lane ${active ? 'lane--active' : ''}"/>`;
+    const state = world?.lane(a.id, id);
+    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="lane ${active ? 'lane--active' : ''} ${state ? `lane--${state}` : ''}"/>`;
+    if (state === 'closed') laneSvg += `<text x="${((a.x + b.x) / 2).toFixed(0)}" y="${((a.y + b.y) / 2 + 4).toFixed(0)}" class="lane-mark">✕</text>`;
   }));
 
   let nodes = '';
@@ -187,7 +191,9 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     const here = !ship.travelPlan && ship.location === s.id;
     const target = ship.travelPlan?.to === s.id;
     const clickable = canTravelTo.includes(s.id);
-    const color = securityColor(s.security);
+    const sec = world ? world.security(s.id) : s.security;
+    const color = securityColor(sec);
+    const marks = world ? world.marks(s.id) : [];
     const hl = highlight === s.id || destinationHint === s.id;
     nodes += `<g class="node ${clickable ? 'node--click' : ''}" ${clickable ? `data-travel="${s.id}" tabindex="0" role="button" aria-label="Fly to ${attr(s.name)}"` : ''} transform="translate(${s.x} ${s.y})">
       <circle r="26" fill="${color}" opacity="0.07"/>
@@ -196,7 +202,8 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
       <circle r="4.5" fill="${color}"/>
       ${s.yard ? `<g transform="translate(9 -20)"><rect x="0" y="0" width="16" height="13" rx="3" fill="#0b1224" stroke="#f59e0b"/><path d="M3 10V6l3 1.5V6l3 1.5V4l4 2v4z" fill="#f59e0b"/></g>` : ''}
       <text y="30" class="node-label">${attr(s.short ?? s.name)}</text>
-      <text y="42" class="node-sub">SEC ${s.security} · ⛽ $${s.fuelPrice}</text>
+      <text y="42" class="node-sub">SEC ${sec} · ⛽ $${world ? world.fuel(s.id) : s.fuelPrice}</text>
+      ${marks.length ? `<g transform="translate(-30 4)"><title>${attr(marks.map((m) => m.label).join(', '))}</title><circle r="7" fill="#0b1224" stroke="${marks.some((m) => m.tone === 'bad') ? '#f97316' : '#22c55e'}" stroke-width="2"/><text y="3.5" class="node-mark">!</text></g>` : ''}
     </g>`;
   });
 

@@ -10,12 +10,14 @@ import CrewGenerator from './CrewGenerator.js';
 import { createGameFromSetup } from './GameFactory.js';
 import { createLoan, weeksRemaining } from './Loan.js';
 import { computeShipModifiers, modValue, personalEffects } from './Modifiers.js';
-import { maybeTriggerEvent, resolveEvent } from './EventDirector.js';
+import { maybeTriggerEvent, resolveEvent, startEvent } from './EventDirector.js';
 import { computeCareer } from './Career.js';
 import { validateSave } from './SaveValidator.js';
 import * as Yard from './Shipyard.js';
 import * as Fleet from './Fleet.js';
 import { resolveFleetCall } from './FleetCalls.js';
+import * as Reach from './Reach.js';
+import { REACH_RULES } from '../data/reach.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
 import { systems, systemById, laneDays } from '../data/systems.js';
@@ -73,6 +75,8 @@ export default class GameSession {
     this.pendingEvent = null;
     this.pendingFleetCall = null;
     this.fleetFollowUps = [];
+    this.reach = null;
+    this.reachRng = null;
     this.pendingReport = null;
     this.lastEventResult = null;
     this.eventHistory = [];
@@ -102,6 +106,7 @@ export default class GameSession {
     s.loan = r.loan;
     s.reputation = r.reputation;
     s.ensureLedger(s.day);
+    Reach.initReach(s);
     r.startupLogMessages.forEach((m) => s.company.logEvent(m, s.day));
     s.generateRecruitmentPool();
     Yard.refreshShipMarket(s);
@@ -175,6 +180,7 @@ export default class GameSession {
     board.nextId = data.contractBoard.nextId ?? board.contracts.length + 1;
 
     s.fleet = Fleet.deserializeFleet(data.fleet, toCrew);
+    Reach.loadReach(s, data.reach);
     s.fleetNextId = Math.max(s.fleetNextId, s.fleet.length + 1);
     s.company = company;
     s.ship = company.fleet[0];
@@ -218,6 +224,7 @@ export default class GameSession {
       wearLog: deepCopy(this.wearLog),
       fleet: Fleet.serializeFleet(this),
       fleetNextId: this.fleetNextId,
+      reach: Reach.serializeReach(this),
       company: {
         name: company.name,
         cash: company.cash,
@@ -344,6 +351,17 @@ export default class GameSession {
   }
 
   getVoyageDays(baseDays) { return Math.max(1, Math.ceil(baseDays / this.getSpeed())); }
+  // Voyage time to a neighbour including the Reach: storms, inspections.
+  voyageDaysFor(to, baseDays) { return this.getVoyageDays(baseDays) + Reach.travelDelay(this, this.ship.location, to); }
+
+  // The living Reach, as the rest of the game sees it.
+  securityOf(id) { return Reach.securityOf(this, id); }
+  fuelPriceAt(id) { return Reach.fuelPriceOf(this, id); }
+  standingAt(id) { return Reach.standingOf(this, id); }
+  rivalShareAt(id) { return Reach.rivalShare(this, id); }
+  laneOpen(a, b) { return Reach.laneOpen(this, a, b); }
+  conditionsAt(id) { return Reach.conditionsAt(this, id); }
+  conditionsOnLane(a, b) { return Reach.conditionsOnLane(this, a, b); }
   getVoyageFuel(days) { return this.getJumpFuelCost() + days * this.getDailyFuelBurn(); }
 
   getLaunchBlocker(fuelNeeded) {
@@ -361,7 +379,7 @@ export default class GameSession {
 
   launch({ to, baseDays, contractId = null }) {
     const fuelCost = this.getJumpFuelCost();
-    const days = this.getVoyageDays(baseDays);
+    const days = this.voyageDaysFor(to, baseDays);
     this.ship.fuel = Math.max(0, this.ship.fuel - fuelCost);
     this.ship.travelPlan = { from: this.ship.location, to, daysRemaining: days, totalDays: days, contractId, mode: this.ship.operationMode };
     this.ship.jumps = (this.ship.jumps ?? 0) + 1;
@@ -487,9 +505,10 @@ export default class GameSession {
     const missing = this.getFuelCapacity() - this.ship.fuel;
     if (this.ship.travelPlan) return this.say('Cannot refuel while in transit.', false);
     if (missing <= 0) return this.say('Fuel tanks already full.', false);
-    const units = Math.min(missing, Math.floor(Math.max(0, this.company.cash) / system.fuelPrice));
-    if (units <= 0) return this.say(`Cannot refuel: fuel is $${system.fuelPrice}/unit and cash is $${this.company.cash}.`, false);
-    const spend = units * system.fuelPrice;
+    const price = this.fuelPriceAt(system.id);
+    const units = Math.min(missing, Math.floor(Math.max(0, this.company.cash) / price));
+    if (units <= 0) return this.say(`Cannot refuel: fuel is $${price}/unit and cash is $${this.company.cash}.`, false);
+    const spend = units * price;
     this.company.cash -= spend;
     this.ship.refuel(units, this.getFuelCapacity());
     this.trackFinance({ fuel: spend });
@@ -577,8 +596,9 @@ export default class GameSession {
     const to = systemById[destinationId];
     if (this.ship.activeContract) return this.say('Finish the active contract first.', false);
     if (!to || !from.connectedSystems.includes(destinationId)) return this.say('No lane connects those systems.', false);
+    if (!Reach.laneOpen(this, from.id, destinationId)) return this.say(`The lane to ${to.short} is blockaded until day ${Reach.laneBlockedUntil(this, from.id, destinationId) + 1}.`, false);
     const baseDays = this.laneDays(from, to);
-    const blocker = this.getLaunchBlocker(this.getVoyageFuel(this.getVoyageDays(baseDays)));
+    const blocker = this.getLaunchBlocker(this.getVoyageFuel(this.voyageDaysFor(destinationId, baseDays)));
     if (blocker) return this.say(blocker, false);
     const { days, fuelCost } = this.launch({ to: destinationId, baseDays });
     return this.say(`Departed ${from.short} for ${to.short}. ETA ${days} day(s); ${fuelCost} fuel burned on departure.${this.fuelMarginNote()}`);
@@ -667,15 +687,16 @@ export default class GameSession {
     if (absent) return `This ship has no ${absent.replace(/([A-Z])/g, ' $1').toLowerCase()}.`;
     const missing = Object.entries(contract.requires ?? {}).find(([key, min]) => (this.ship.compartments[key] ?? 100) < min);
     if (missing) return `Needs ${missing[0].replace(/([A-Z])/g, ' $1').toLowerCase()} at ${missing[1]}+ (now ${this.ship.compartments[missing[0]]}).`;
-    return this.getLaunchBlocker(this.getVoyageFuel(this.getVoyageDays(contract.durationDays)));
+    if (!Reach.laneOpen(this, contract.origin, contract.destination)) return `The lane to ${systemById[contract.destination].short} is blockaded until day ${Reach.laneBlockedUntil(this, contract.origin, contract.destination) + 1}.`;
+    return this.getLaunchBlocker(this.getVoyageFuel(this.voyageDaysFor(contract.destination, contract.durationDays)));
   }
 
   getContractQuote(contract) {
-    const days = this.getVoyageDays(contract.durationDays);
+    const days = this.voyageDaysFor(contract.destination, contract.durationDays);
     const payout = this.getContractPayout(contract);
     const chance = this.getSuccessChance(contract);
     const fuel = this.getVoyageFuel(days);
-    const fuelCost = fuel * this.currentSystem.fuelPrice;
+    const fuelCost = fuel * this.fuelPriceAt(this.ship.location);
     const wages = this.dailyWages * days;
     const pPartial = Math.min(0.2, 1 - chance / 100);
     const pFail = Math.max(0, 1 - chance / 100 - pPartial);
@@ -754,6 +775,7 @@ export default class GameSession {
     ship.totalMissionsCompleted += 1;
     ship.historyLog.unshift(`Day ${this.day}: ${contract.type} resolved as ${result}.`);
     if (ship.historyLog.length > HISTORY_KEPT) ship.historyLog.length = HISTORY_KEPT;
+    Reach.onContractResolved(this, contract, result);
     ship.activeContract = null;
   }
 
@@ -824,7 +846,8 @@ export default class GameSession {
     const mods = this.getModifiers();
     this.ensureLedger(day);
     if (docked && (day % 5 === 0 || this.recruitSystem !== ship.location)) this.generateRecruitmentPool();
-    if (docked) this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation });
+    if (docked) this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
+    Reach.runReachDay(this);
     if (docked) Yard.refreshShipMarket(this);
     if (this.shipOrder && day === this.shipOrder.readyDay) this.say(`The ${this.shipOrder.name} is finished at ${systemById[this.shipOrder.yard].short}. Dock there to take delivery.`);
 
@@ -906,6 +929,7 @@ export default class GameSession {
     Fleet.runFleetDay(this);
 
     if (!docked) this.processTravelDay(mods);
+    else if (Reach.rivalOfferDue(this)) startEvent(this, 'rival-folding');
     else maybeTriggerEvent(this, 'docked');
 
     this.processLoan();
@@ -938,7 +962,7 @@ export default class GameSession {
     if (ship.fuel >= burn) {
       ship.fuel -= burn;
     } else {
-      const price = Math.round(this.currentSystem.fuelPrice * 3);
+      const price = Math.round(this.fuelPriceAt(this.ship.location) * 3);
       const units = 15;
       ship.fuel = Math.max(0, ship.fuel + units - burn);
       company.cash -= units * price;
@@ -959,7 +983,7 @@ export default class GameSession {
     const capCommand = ship.captain?.effectiveSkill('command') ?? 50;
     const navSkill = this.getBestCrew('navigation')?.effectiveSkill('navigation') ?? 50;
     const risk = Math.max(3,
-      (Math.max(5, 100 - destination.security) * 0.6
+      (Math.max(5, 100 - this.securityOf(destination.id)) * 0.6
         + Math.max(0, (70 - ship.integrity) * 0.5)
         + (OPERATION_MODES[plan.mode]?.riskMultiplier ?? ship.getOperationModeModifiers().riskMultiplier) * 15 - 15
         - (capCommand - 50) / 5 - (navSkill - 50) / 5) * modValue(mods, 'incidentMult'));
@@ -975,7 +999,8 @@ export default class GameSession {
       this.resolveContract(roll <= chance ? 'SUCCESS' : roll <= chance + 20 ? 'PARTIAL' : 'FAILURE');
     }
     ship.travelPlan = null;
-    this.contractBoard.refreshContracts(this.day, ship.location, { reputation: this.reputation });
+    this.contractBoard.refreshContracts(this.day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
+    Reach.rivalWorksBoard(this, REACH_RULES.arrivalSnipe);
     if (this.recruitSystem !== ship.location) this.generateRecruitmentPool();
     Yard.refreshShipMarket(this);
   }

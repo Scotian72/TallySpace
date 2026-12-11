@@ -3,6 +3,7 @@
 // (an out-of-range morale, a missing founder flag) are repaired and listed.
 import { systemById } from '../data/systems.js';
 import { DIFFICULTIES } from '../data/rules.js';
+import { CONDITIONS } from '../data/reach.js';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const STATUSES = new Set(['playing', 'won', 'freeplay', 'lost']);
@@ -92,7 +93,52 @@ export function validateSave(input) {
   } else data.shipMarket = {};
   data.contractBoard.contracts = data.contractBoard.contracts.filter((c) => c && systemById[c.origin] && systemById[c.destination] && isNum(c.payout));
   validateFleet(data, repairs);
+  validateReach(data, repairs);
   return { data, repairs };
+}
+
+// The living Reach. A save from before v2.5 has none and gets a fresh one on
+// load; a damaged one is cleaned field by field rather than failing the save.
+const RIVAL_STATUSES = new Set(['active', 'struggling', 'gone']);
+const RIVAL_OUTCOMES = new Set(['bought', 'hired', 'folded']);
+function validateReach(data, repairs) {
+  if (data.reach == null) return;
+  const r = data.reach;
+  if (typeof r !== 'object' || Array.isArray(r)) { delete data.reach; repairs.push('damaged Reach state replaced with a fresh one'); return; }
+  if (!r.stations || typeof r.stations !== 'object') { r.stations = {}; repairs.push('Reach stations reset'); }
+  Object.keys(r.stations).forEach((id) => {
+    const st = r.stations[id];
+    if (!systemById[id] || !st || typeof st !== 'object') { delete r.stations[id]; return; }
+    st.pressure = clamp(isNum(st.pressure) ? st.pressure : 0, -40, 40);
+    st.standing = clamp(isNum(st.standing) ? st.standing : 40, 0, 100);
+  });
+  const before = Array.isArray(r.conditions) ? r.conditions.length : 0;
+  let blockades = 0;
+  r.conditions = (Array.isArray(r.conditions) ? r.conditions : []).filter((c) => {
+    const def = c && CONDITIONS[c.type];
+    if (!def || !isNum(c.until) || typeof c.id !== 'string') return false;
+    if (def.kind === 'station' ? !systemById[c.station] : !(typeof c.lane === 'string' && c.lane.split('|').every((id) => systemById[id]))) return false;
+    if (def.closed && ++blockades > 1) return false;
+    if (!c.data || typeof c.data !== 'object') c.data = {};
+    return true;
+  });
+  if (r.conditions.length !== before) repairs.push('damaged Reach conditions removed');
+  r.news = (Array.isArray(r.news) ? r.news : []).filter((n) => n && typeof n.text === 'string' && isNum(n.day));
+  if (!Number.isInteger(r.nextId) || r.nextId < 1) r.nextId = 1 + r.conditions.length;
+  if (!r.rng || !isNum(r.rng.seed)) { r.rng = { seed: (data.rng.seed ^ 0x9e3779b9) >>> 0 }; repairs.push('Reach random stream reset'); }
+  if (!isNum(r.rng.state)) r.rng.state = r.rng.seed;
+  if (r.rival != null) {
+    const v = r.rival;
+    if (typeof v !== 'object') { delete r.rival; repairs.push('rival company state reset'); return; }
+    v.strength = clamp(isNum(v.strength) ? v.strength : 55, 0, 100);
+    v.relation = clamp(isNum(v.relation) ? v.relation : 0, -100, 100);
+    v.ships = clamp(Number.isInteger(v.ships) ? v.ships : 2, 0, 9);
+    if (!RIVAL_STATUSES.has(v.status)) v.status = 'active';
+    if (v.outcome != null && !RIVAL_OUTCOMES.has(v.outcome)) v.outcome = 'folded';
+    if (v.status === 'gone' && !v.outcome) v.outcome = 'folded';
+    if (!Array.isArray(v.history)) v.history = [];
+    v.history = v.history.filter((h) => typeof h === 'string');
+  }
 }
 
 // Fleet ships run by hired captains. A damaged entry is dropped rather than

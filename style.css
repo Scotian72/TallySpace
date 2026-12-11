@@ -494,3 +494,34 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .captain-record p { margin: 0; }
 .trust-row { display: grid; grid-template-columns: 7rem 1fr 2.5rem; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
 .trust-row b { text-align: right; }
+
+/* ---------- v2.5 the living Reach ---------- */
+.chip--good { border-color: var(--good); color: #86efac; }
+.chip--info { border-color: #38bdf8; color: #bae6fd; }
+.tag--world { border-color: #0e7490; color: #a5f3fc; }
+.lane--closed { stroke: #ef4444; stroke-width: 2.5; stroke-dasharray: 3 4; }
+.lane--slow { stroke: #f59e0b; stroke-width: 2.5; stroke-dasharray: 6 3; }
+.lane-mark { fill: #fca5a5; font-size: 13px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #030712; stroke-width: 3px; }
+.node-mark { fill: #e2e8f0; font-size: 10px; font-weight: 800; text-anchor: middle; }
+.reach-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1rem; }
+.reach-stations { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
+.reach-station { background: var(--panel); border: 1px solid var(--line-2, #334155); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; min-width: 0; }
+.reach-station--here { border-color: #22d3ee; }
+.reach-station__head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.reach-station .subtext { margin: 0; }
+.reach-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 2.2rem; gap: 8px; align-items: center; font-size: 0.85rem; }
+.reach-row b { text-align: right; }
+.reach-news, .reach-lanes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.reach-news li { font-size: 0.85rem; color: #cbd5e1; border-left: 3px solid #334155; padding-left: 8px; }
+.reach-news .news--bad { border-left-color: var(--bad); }
+.reach-news .news--good { border-left-color: var(--good); }
+.reach-news .news--rival { border-left-color: #c084fc; }
+.reach-lanes li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.9rem; }
+.rival { border-color: #6b21a8; }
+@media (max-width: 760px) {
+  .reach-grid { grid-template-columns: 1fr; }
+  .reach-row { grid-template-columns: 6.5rem minmax(0, 1fr) 2rem; }
+}
+.map-legend .legend-lane { width: 16px; height: 0; border-radius: 0; background: none; border-top: 2px dashed; }
+.map-legend .legend-lane--closed { border-color: #ef4444; }
+.map-legend .legend-lane--slow { border-color: #f59e0b; }

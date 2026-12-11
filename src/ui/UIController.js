@@ -12,6 +12,7 @@ import { DEFAULT_DESIGN, designStats, designOptions, averageCondition, tradeInVa
 import { MAX_LEVEL, XP_PER_LEVEL } from '../engine/CrewMember.js';
 import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES } from '../engine/Fleet.js';
 import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js';
+import { REACH_RULES, RIVAL, CONDITIONS, standingLabel, relationLabel, rivalMood } from '../data/reach.js';
 import { FLEET_RULES } from '../data/shipyard.js';
 
 export function esc(value) {
@@ -28,9 +29,37 @@ function bar(value, { max = 100, color = null, cls = '' } = {}) {
   return `<span class="bar ${cls}"><span style="width:${w.toFixed(1)}%;${color ? `background:${color}` : ''}"></span></span>`;
 }
 
+// What the map needs to know about the living Reach right now.
+function mapWorld(s) {
+  return {
+    security: (id) => s.securityOf(id),
+    fuel: (id) => s.fuelPriceAt(id),
+    lane: (a, b) => {
+      const conds = s.conditionsOnLane(a, b);
+      if (conds.some((c) => CONDITIONS[c.type].closed)) return 'closed';
+      return conds.length ? 'slow' : null;
+    },
+    marks: (id) => s.conditionsAt(id).map((c) => ({ label: CONDITIONS[c.type].label, tone: CONDITIONS[c.type].tone }))
+  };
+}
+
+// Chips for the conditions at a station (and on the lane from `from`).
+function conditionChips(s, id, from = null) {
+  const items = s.conditionsAt(id).map((c) => ({ c, where: '' }));
+  if (from) s.conditionsOnLane(from, id).forEach((c) => items.push({ c, where: ' on this lane' }));
+  if (!items.length) return '';
+  return `<div class="chip-row">${items.map(({ c, where }) => {
+    const def = CONDITIONS[c.type];
+    const label = def.boom ? `${c.data?.type ?? ''} boom` : def.label;
+    return `<span class="chip chip--${def.tone}" title="Until day ${c.until}">${esc(label)}${esc(where)} · to day ${c.until}</span>`;
+  }).join('')}</div>`;
+}
+
+const signedPct = (x) => `${x >= 0 ? '+' : ''}${Math.round(x * 100)}%`;
+
 // "Refuel ($1,240)", or what you can actually afford when cash is short.
 function refuelLabel(s, m, short = false) {
-  const price = s.currentSystem.fuelPrice;
+  const price = s.fuelPriceAt(s.ship.location);
   const missing = Math.max(0, m.fuelCapacity - s.ship.fuel);
   const affordable = Math.min(missing, Math.floor(Math.max(0, s.company.cash) / price));
   const text = affordable < missing ? `${affordable} of ${missing} units, ${money(affordable * price)}` : money(missing * price);
@@ -189,6 +218,14 @@ export default class UIController {
     const order = s.shipOrder;
     const yardBadge = this.el('yard-badge');
     if (yardBadge) yardBadge.hidden = !(order && s.day >= order.readyDay);
+    const reachBadge = this.el('reach-badge');
+    if (reachBadge) {
+      const conds = s.reach?.conditions ?? [];
+      reachBadge.hidden = !conds.length;
+      reachBadge.textContent = String(conds.length);
+      const near = new Set([s.ship.location, ...(s.currentSystem?.connectedSystems ?? [])]);
+      reachBadge.classList.toggle('badge--warn', conds.some((c) => CONDITIONS[c.type].tone === 'bad' && (c.station ? near.has(c.station) : c.lane.split('|').includes(s.ship.location))));
+    }
     const fleetBadge = this.el('fleet-badge');
     if (fleetBadge) {
       fleetBadge.hidden = !s.fleet.length;
@@ -199,6 +236,7 @@ export default class UIController {
     const panels = {
       bridge: () => this.renderBridge(s, m),
       contracts: () => this.renderContracts(s),
+      reach: () => this.renderReach(s),
       ship: () => this.renderShip(s, m),
       shipyard: () => this.renderShipyard(s),
       fleet: () => this.renderFleet(s, m),
@@ -239,19 +277,20 @@ export default class UIController {
     const { ship } = s;
     const docked = !ship.travelPlan;
     const here = s.currentSystem;
-    const canTravelTo = docked && !s.isOver && !s.pendingEvent ? here.connectedSystems : [];
+    const canTravelTo = docked && !s.isOver && !s.pendingEvent ? here.connectedSystems.filter((id) => s.laneOpen(here.id, id)) : [];
     if (this.mapSelection && !canTravelTo.includes(this.mapSelection)) this.mapSelection = null;
     const progress = ship.travelPlan ? (ship.travelPlan.totalDays - ship.travelPlan.daysRemaining + 0.5) / ship.travelPlan.totalDays : 0;
-    const map = sectorMap({ systems, systemById, ship, progress, canTravelTo, highlight: this.mapSelection });
+    const map = sectorMap({ systems, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s) });
 
     let travelPanel = '';
     if (this.mapSelection) {
       const to = systemById[this.mapSelection];
-      const days = s.getVoyageDays(s.laneDays(here, to));
+      const days = s.voyageDaysFor(to.id, s.laneDays(here, to));
       const fuel = s.getVoyageFuel(days);
       const blocker = ship.activeContract ? 'On a contract.' : s.getLaunchBlocker(fuel);
       travelPanel = `<div class="map-travel">
-        <div><strong>${esc(to.name)}</strong> <span class="subtext">security ${to.security} · fuel $${to.fuelPrice} · dock $${to.dockFee}/day${to.yard ? ' · shipyard' : ''}</span>
+        <div><strong>${esc(to.name)}</strong> <span class="subtext">security ${s.securityOf(to.id)} · fuel $${s.fuelPriceAt(to.id)} · dock $${to.dockFee}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}</span>
+        ${conditionChips(s, to.id, here.id)}
         <p class="map-travel__desc">${esc(to.description)}</p>
         <p>Empty run: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages. No pay.</p></div>
         <div class="map-travel__btns"><button type="button" class="btn-primary" data-action="travel" data-arg="${to.id}" ${blocker ? 'disabled' : ''}>Fly to ${esc(to.short)}</button>
@@ -275,8 +314,10 @@ export default class UIController {
     } else {
       const jobs = s.contractBoard.contracts.length;
       voyage = `<div class="card voyage">
-        <div class="voyage-head">${icon('ship')}<div><h3>Docked at ${esc(here.name)}</h3><p class="subtext">Security ${here.security} · fuel $${here.fuelPrice}/unit · dock fee $${here.dockFee}/day${here.yard ? ' · shipyard' : ''}</p></div></div>
+        <div class="voyage-head">${icon('ship')}<div><h3>Docked at ${esc(here.name)}</h3><p class="subtext">Security ${s.securityOf(here.id)} · fuel $${s.fuelPriceAt(here.id)}/unit · dock fee $${here.dockFee}/day${here.yard ? ' · shipyard' : ''}</p></div></div>
         <p>${esc(here.description)}</p>
+        ${conditionChips(s, here.id)}
+        <p class="subtext">Your standing here: <strong>${esc(standingLabel(s.standingAt(here.id)))}</strong> (${Math.round(s.standingAt(here.id))})${s.rivalShareAt(here.id) > 0 ? ` · ${esc(RIVAL.name)} has about ${Math.round(s.rivalShareAt(here.id) * 100)}% of the work here` : ''}. <button type="button" class="link-btn" data-action="goto-tab" data-arg="reach">The Reach ▸</button></p>
         <div class="quick">
           <button type="button" class="btn-primary" data-action="goto-tab" data-arg="contracts">${jobs} contract${jobs === 1 ? '' : 's'} posted ▸</button>
           <button type="button" data-action="refuel" ${ship.fuel >= m.fuelCapacity || s.isOver ? 'disabled' : ''}>${refuelLabel(s, m)}</button>
@@ -293,7 +334,7 @@ export default class UIController {
         <div class="bridge-map panel">
           ${map}
           ${travelPanel}
-          <div class="map-legend"><span><i style="background:${securityColor(90)}"></i>safe</span><span><i style="background:${securityColor(50)}"></i>contested</span><span><i style="background:${securityColor(35)}"></i>risky</span><span><i style="background:${securityColor(10)}"></i>lawless</span><span><i class="legend-yard"></i>shipyard</span></div>
+          <div class="map-legend"><span><i style="background:${securityColor(90)}"></i>safe</span><span><i style="background:${securityColor(50)}"></i>contested</span><span><i style="background:${securityColor(35)}"></i>risky</span><span><i style="background:${securityColor(10)}"></i>lawless</span><span><i class="legend-yard"></i>shipyard</span><span><i class="legend-lane legend-lane--closed"></i>lane closed</span><span><i class="legend-lane legend-lane--slow"></i>lane slow</span></div>
         </div>
         <div class="bridge-side">
           ${voyage}
@@ -326,6 +367,7 @@ export default class UIController {
       return `<li class="contract ${q.blocker ? 'contract--blocked' : ''}">
         <div class="contract-head">${typeBadge(c.type)}${c.premium ? '<span class="tag tag--gold">Premium</span>' : ''}${riskTag(c.risk)}<span class="contract-dest">${icon('route')} ${esc(systemById[c.destination].short)}</span></div>
         <p class="contract-desc">${esc(c.description)} <span class="subtext">${esc(rules.blurb)}</span></p>
+        ${(c.notes ?? []).length ? `<div class="contract-reqs">${c.notes.map((n) => `<span class="tag tag--world">${esc(n)}</span>`).join('')}</div>` : ''}
         <div class="contract-stats">
           <div><span>Pay</span><strong>${money(q.payout)}</strong><small>${money(q.advance)} up front</small></div>
           <div><span>Voyage</span><strong>${q.days} day${q.days === 1 ? '' : 's'}</strong><small>${q.fuel} fuel</small></div>
@@ -341,6 +383,7 @@ export default class UIController {
     this.el('panel-contracts').innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Contract Board: ${esc(s.currentSystem.name)}</h2><span class="subtext">Mode: ${esc(ship.operationMode)} · reputation ${s.reputation} (${esc(s.getMetrics().reputationTier)})</span></div>
       <p class="subtext">Jobs posted at this station. New ones appear every few days; higher reputation brings more and better-paid work. <em>Expected net</em> weighs the odds against wages and fuel for the trip.</p>
+      <p class="subtext">Standing here: <strong>${esc(standingLabel(s.standingAt(s.ship.location)))}</strong> (${Math.round(s.standingAt(s.ship.location))}), pay ${signedPct((s.standingAt(s.ship.location) - 50) * REACH_RULES.payPerPoint)}.${s.rivalShareAt(s.ship.location) > 0 ? ` ${esc(RIVAL.name)} works these brokers too (about ${Math.round(s.rivalShareAt(s.ship.location) * 100)}% of the work) and may take the best job if you wait${s.standingAt(s.ship.location) >= REACH_RULES.preferredAt ? ', but as a preferred carrier the best one is held for you' : ''}.` : ''}</p>
       ${cards ? `<ul class="contracts">${cards}</ul>` : '<p>No jobs posted right now. Wait a day or two, or fly somewhere else.</p>'}
     </div>`;
   }
@@ -406,7 +449,7 @@ export default class UIController {
           <h3>Dockyard ${docked ? `at ${esc(here.short)}` : '<span class="subtext">(dock to use)</span>'}</h3>
           <p class="subtext">Repair rate here: ${money(m.repairQuotes.HULL.costPerPoint)} per point${m.repairQuotes.HULL.engineer ? `, with ${esc(m.repairQuotes.HULL.engineer.name)} supervising` : ''}.</p>
           <div class="controls">
-            <button type="button" data-action="refuel" ${!docked || ship.fuel >= m.fuelCapacity || s.isOver ? 'disabled' : ''}>Refuel<small>${refuelLabel(s, m, true)} at $${here.fuelPrice}/unit</small></button>
+            <button type="button" data-action="refuel" ${!docked || ship.fuel >= m.fuelCapacity || s.isOver ? 'disabled' : ''}>Refuel<small>${refuelLabel(s, m, true)} at $${s.fuelPriceAt(here.id)}/unit</small></button>
             ${repairBtns}
           </div>
         </div>
@@ -755,6 +798,60 @@ export default class UIController {
         ${rec ? `<p class="subtext">In command since day ${rec.since} · ${rec.jobs} job(s) delivered · ${rec.calls} radio call(s): ${rec.backed} backed, ${rec.overruled} overruled${rec.delegated ? `, ${rec.delegated} left to them` : ''}</p>` : ''}
         ${rec?.memories?.length ? `<ul class="fleet-reports">${rec.memories.slice(0, 4).map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
       </div>`;
+  }
+
+  // -------------------------------------------------------------- reach
+
+  renderReach(s) {
+    const r = s.reach.rival;
+    const stations = systems.map((sys) => {
+      const sec = s.securityOf(sys.id);
+      const delta = sec - sys.security;
+      const standing = Math.round(s.standingAt(sys.id));
+      const share = Math.round(s.rivalShareAt(sys.id) * 100);
+      const here = !s.ship.travelPlan && s.ship.location === sys.id;
+      return `<li class="reach-station${here ? ' reach-station--here' : ''}">
+        <div class="reach-station__head"><strong>${esc(sys.name)}</strong>${here ? ' <span class="chip chip--you">You</span>' : ''}${sys.yard ? ' <span class="chip">Shipyard</span>' : ''}${sys.id === RIVAL.home && r.status !== 'gone' ? ` <span class="chip chip--bad">${esc(RIVAL.name)} home</span>` : ''}</div>
+        <div class="reach-row"><span>Security</span>${bar(sec, { color: securityColor(sec) })}<b>${sec}</b></div>
+        <p class="subtext">${delta === 0 ? `Normal for ${esc(sys.short)}.` : `${delta > 0 ? '+' : ''}${delta} from normal (${sys.security}).`}${sys.security < REACH_RULES.pirateLine ? ' Pirates press here; Escort work pushes them back.' : ''}</p>
+        <div class="reach-row"><span>Your standing</span>${bar(standing, { color: standing >= REACH_RULES.preferredAt ? 'var(--good)' : standing < REACH_RULES.distrustedBelow ? 'var(--bad)' : 'var(--accent)' })}<b>${standing}</b></div>
+        <p class="subtext">${esc(standingLabel(standing))} · pay ${signedPct((standing - 50) * REACH_RULES.payPerPoint)}${standing >= REACH_RULES.preferredAt ? ' · an extra job posted, and the best one held for you' : standing < REACH_RULES.distrustedBelow ? ' · one fewer job posted' : ''}</p>
+        <div class="kv"><span>${esc(RIVAL.name)}'s share</span><strong>${r.status === 'gone' ? '–' : `${share}%`}</strong></div>
+        <div class="kv"><span>Fuel</span><strong>$${s.fuelPriceAt(sys.id)}/unit</strong></div>
+        ${conditionChips(s, sys.id)}
+      </li>`;
+    }).join('');
+    const lanes = (s.reach.conditions ?? []).filter((c) => c.lane).map((c) => {
+      const [a, b] = c.lane.split('|').map((id) => systemById[id].short);
+      return `<li><span class="chip chip--${CONDITIONS[c.type].tone}">${esc(CONDITIONS[c.type].label)}</span> ${esc(a)} – ${esc(b)} <span class="subtext">until day ${c.until}</span></li>`;
+    }).join('');
+    const outcome = { bought: `You bought ${RIVAL.full}'s client book on day ${r.goneDay}.`, hired: `${RIVAL.full} closed on day ${r.goneDay}. ${RIVAL.owner} flies for you now.`, folded: `${RIVAL.full} folded on day ${r.goneDay}.` };
+    const rel = Math.round(r.relation);
+    const rival = `<div class="panel rival">
+      <div class="panel-head"><h2>${icon('warning')} ${esc(RIVAL.full)}</h2><span class="subtext">${r.status === 'gone' ? 'Out of business' : esc(rivalMood(r.strength))}</span></div>
+      <p class="subtext">${esc(RIVAL.founded)}</p>
+      ${r.status === 'gone' ? `<p><strong>${esc(outcome[r.outcome] ?? outcome.folded)}</strong></p>` : `
+      <div class="reach-row"><span>Strength</span>${bar(r.strength, { color: r.strength >= 70 ? 'var(--bad)' : r.strength >= 40 ? 'var(--accent)' : 'var(--good)' })}<b>${Math.round(r.strength)}</b></div>
+      <div class="kv-grid">
+        <div class="kv"><span>Ships</span><strong>${r.ships}</strong></div>
+        <div class="kv"><span>${esc(RIVAL.owner)}</span><strong>${esc(relationLabel(rel))} (${rel > 0 ? '+' : ''}${rel})</strong></div>
+        <div class="kv"><span>Jobs they've taken from you</span><strong>${s.stats.rivalSnipes ?? 0}</strong></div>
+      </div>
+      <p class="subtext">${esc(RIVAL.name)} competes for work in proportion to their strength against your standing at each station, strongest around ${esc(systemById[RIVAL.home].short)}. Every job you deliver where they compete weakens them; every job you fail helps them. Below ${REACH_RULES.strugglingBelow} they start to go under${r.status === 'struggling' ? ', <strong>and they are going under now</strong>' : ''}.</p>`}
+      ${r.history.length ? `<ul class="fleet-reports">${r.history.slice(0, 5).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
+    </div>`;
+    const newsHtml = (s.reach.news ?? []).slice(0, 12).map((n) => `<li class="news news--${n.tone}"><span class="subtext">Day ${n.day}</span> ${esc(n.text)}</li>`).join('');
+    this.el('panel-reach').innerHTML = `
+      <div class="panel">
+        <div class="panel-head"><h2>${icon('route')} The Reach</h2><span class="subtext">${systems.length} stations · ${new Set(systems.flatMap((x) => x.connectedSystems.map((n) => [x.id, n].sort().join('|')))).size} lanes</span></div>
+        <p class="subtext">The Reach changes while you fly. Security drifts, pirates press the frontier stations, tankers run late, booms come and go, and lanes close. Each station remembers how you've done there: deliver well and its brokers pay a little more and hold the best work for you.</p>
+        ${lanes ? `<h3>Lanes</h3><ul class="reach-lanes">${lanes}</ul>` : ''}
+      </div>
+      <div class="reach-grid">
+        <div class="panel"><h3>Reach news</h3><ul class="reach-news">${newsHtml || '<li class="subtext">Quiet so far.</li>'}</ul></div>
+        ${rival}
+      </div>
+      <ul class="reach-stations">${stations}</ul>`;
   }
 
   // ------------------------------------------------------------ finances

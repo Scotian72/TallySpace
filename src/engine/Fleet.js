@@ -12,6 +12,8 @@ import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES, CONTRACT_ADVANCE_SHARE, DIFFICULTI
 import { FLEET_RULES as F, SHIPYARD_RULES as R, SHIP_CLASSES } from '../data/shipyard.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { maybeFleetCall, handleResignation, pruneFollowUps, captainRecord } from './FleetCalls.js';
+import * as Reach from './Reach.js';
+import { RIVAL, REACH_RULES } from '../data/reach.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const deepCopy = (value) => JSON.parse(JSON.stringify(value));
@@ -546,7 +548,7 @@ function portDay(s, entry, view) {
   if ((entry.holdUntil ?? 0) > s.day) return;
 
   if (orders.sendTo && orders.sendTo !== ship.location) {
-    const hop = nextHop(ship.location, orders.sendTo);
+    const hop = nextHop(ship.location, orders.sendTo, (a, b) => Reach.laneOpen(s, a, b));
     if (hop && depart(s, entry, view, hop, null, laneDays(here, systemById[hop]))) {
       report(s, entry, `Leaving ${here.short} for ${systemById[hop].short}${hop === orders.sendTo ? '' : ` on the way to ${systemById[orders.sendTo].short}`}.`, false);
     }
@@ -554,8 +556,15 @@ function portDay(s, entry, view) {
   }
   if (orders.hold) return;
 
-  // Work the brokers for a job that fits the orders.
-  const offers = Array.from({ length: F.offersPerDay }, () => s.contractBoard.generateContract(s.day, here, s.reputation));
+  // Work the brokers for a job that fits the orders. Marrow Line works the
+  // same brokers and sometimes gets there first.
+  const world = Reach.contractWorld(s);
+  const offers = Array.from({ length: F.offersPerDay }, () => s.contractBoard.generateContract(s.day, here, s.reputation, world));
+  if (s.reachRng.next() < Reach.rivalShare(s, here.id) * REACH_RULES.snipeChance) {
+    const best = offers.reduce((a, c) => (c.payout > a.payout ? c : a));
+    offers.splice(offers.indexOf(best), 1);
+    report(s, entry, `${RIVAL.name} beat her to the ${best.type} job to ${systemById[best.destination].short}.`, false);
+  }
   const best = offers.map((c) => evaluateOffer(s, entry, view, c)).filter(Boolean).sort((a, b) => b.perDay - a.perDay)[0];
   if (best) {
     if (depart(s, entry, view, best.contract.destination, best.contract, best.contract.durationDays)) {
@@ -565,7 +574,7 @@ function portDay(s, entry, view) {
   }
   entry.idleDays += 1;
   if (entry.idleDays >= F.idleDaysBeforeMoving) {
-    const next = rng.pick(here.connectedSystems);
+    const next = rng.pick(Reach.openNeighbours(s, here.id).length ? Reach.openNeighbours(s, here.id) : here.connectedSystems);
     if (depart(s, entry, view, next, null, laneDays(here, systemById[next]))) {
       report(s, entry, `No suitable work at ${here.short} for ${entry.idleDays} days. Trying ${systemById[next].short}.`);
     }
@@ -588,7 +597,7 @@ export function evaluateOffer(s, entry, view, contract) {
   const pPartial = Math.min(0.2, 1 - chance / 100);
   const pFail = Math.max(0, 1 - chance / 100 - pPartial);
   const advance = Math.round(payout * CONTRACT_ADVANCE_SHARE);
-  const costs = view.getVoyageFuel(days) * systemById[ship.location].fuelPrice + view.dailyWages * days;
+  const costs = view.getVoyageFuel(days) * Reach.fuelPriceOf(s, ship.location) + view.dailyWages * days;
   const net = payout * (chance / 100 + 0.55 * pPartial) + advance * pFail - costs;
   if (net <= 0) return null;
   return { contract, chance, days, payout, net: Math.round(net), perDay: net / days };
@@ -598,20 +607,22 @@ export function evaluateOffer(s, entry, view, contract) {
 function depart(s, entry, view, to, contract, baseDays) {
   const { ship } = entry;
   const here = systemById[ship.location];
-  const days = view.getVoyageDays(baseDays);
+  if (!Reach.laneOpen(s, ship.location, to)) return false;
+  const days = view.voyageDaysFor(to, baseDays);
+  const price = Reach.fuelPriceOf(s, ship.location);
   const need = view.getVoyageFuel(days) + view.getDailyFuelBurn() * 2;
   const room = view.getFuelCapacity() - ship.fuel;
   if (room > 0) {
     const minimum = Math.max(0, Math.min(room, need - ship.fuel));
-    const units = s.company.cash - F.cashReserve > room * here.fuelPrice ? room : minimum;
+    const units = s.company.cash - F.cashReserve > room * price ? room : minimum;
     const limit = DIFFICULTIES[s.difficulty].creditLimit;
-    if (units > 0 && s.company.cash - units * here.fuelPrice < -limit) {
+    if (units > 0 && s.company.cash - units * price < -limit) {
       if (entry.idleDays % 5 === 0) report(s, entry, `Can't buy fuel at ${here.short}: the company account is over its limit.`);
       entry.idleDays += 1;
       return false;
     }
     ship.refuel(units, view.getFuelCapacity());
-    spend(s, entry, units * here.fuelPrice, 'fuel');
+    spend(s, entry, units * price, 'fuel');
   }
   if (ship.fuel < view.getVoyageFuel(days)) return false;
   ship.fuel = Math.max(0, ship.fuel - view.getJumpFuelCost());
@@ -634,7 +645,7 @@ function travelDay(s, entry, view, mods) {
   if (ship.fuel >= burn) {
     ship.fuel -= burn;
   } else {
-    const price = Math.round(systemById[plan.from].fuelPrice * 3);
+    const price = Math.round(Reach.fuelPriceOf(s, plan.from) * 3);
     ship.fuel = Math.max(0, ship.fuel + 15 - burn);
     spend(s, entry, 15 * price, 'fuel');
     report(s, entry, `Ran dry mid-lane: emergency tender, $${(15 * price).toLocaleString()}.`);
@@ -657,7 +668,7 @@ function travelDay(s, entry, view, mods) {
   ship.location = plan.to;
   const capCommand = ship.captain?.effectiveSkill('command') ?? 50;
   const navSkill = view.getBestCrew('navigation')?.effectiveSkill('navigation') ?? 50;
-  const risk = Math.max(3, (Math.max(5, 100 - destination.security) * 0.6 + Math.max(0, (70 - ship.integrity) * 0.5)
+  const risk = Math.max(3, (Math.max(5, 100 - Reach.securityOf(s, destination.id)) * 0.6 + Math.max(0, (70 - ship.integrity) * 0.5)
     - (capCommand - 50) / 5 - (navSkill - 50) / 5) * modValue(mods, 'incidentMult'));
   if (rng.int(1, 100) <= risk) {
     const damage = ship.applyDamage(rng.int(2, 9) * modValue(mods, 'damageMult'));
@@ -718,6 +729,7 @@ function resolveFleetContract(s, entry, view, mods) {
     s.stats.fleetJobs.failed += 1;
     report(s, entry, `${contract.type} to ${to} failed: deposit only, hull -${damage}.${hurt}`);
   }
+  Reach.onContractResolved(s, contract, result, { fleet: true });
   ship.totalMissionsCompleted += 1;
   ship.historyLog.unshift(`Day ${s.day}: ${contract.type} resolved as ${result}.`);
   if (ship.historyLog.length > 100) ship.historyLog.length = 100;
@@ -725,7 +737,7 @@ function resolveFleetContract(s, entry, view, mods) {
 }
 
 // First lane on the fewest-jumps route (breadth-first over the lane map).
-export function nextHop(from, to) {
+export function nextHop(from, to, isOpen = () => true) {
   if (from === to) return null;
   const prev = { [from]: null };
   const queue = [from];
@@ -733,7 +745,7 @@ export function nextHop(from, to) {
     const id = queue.shift();
     if (id === to) break;
     (systemById[id]?.connectedSystems ?? []).forEach((n) => {
-      if (n in prev) return;
+      if (n in prev || !isOpen(id, n)) return;
       prev[n] = id;
       queue.push(n);
     });

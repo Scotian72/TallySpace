@@ -2,6 +2,7 @@
 import { LOAN_TERM_WEEKS, reputationTier } from '../data/rules.js';
 import { shipBookValue, moduleResaleValue, tradeInValue } from './ShipBuilder.js';
 import { SHIPYARD_RULES } from '../data/shipyard.js';
+import { RIVAL } from '../data/reach.js';
 
 const DIFFICULTY_WEIGHT = { easy: 0.8, normal: 1, hard: 1.3 };
 const GRADES = [
@@ -33,6 +34,11 @@ export function computeCareer(s) {
   ];
   const payoffDay = s.stats.payoffCareer?.day ?? s.loan.paidOffDay;
   if (payoffDay) lines.push({ label: `First ship paid off on day ${payoffDay}`, value: 200 + Math.max(0, Math.round((LOAN_TERM_WEEKS * 7 - payoffDay) / 2)) });
+  const rival = s.reach?.rival;
+  if (rival?.status === 'gone') {
+    const label = { bought: `Bought out ${RIVAL.name}`, hired: `Hired ${RIVAL.owner} after ${RIVAL.name} closed`, folded: `Outlasted ${RIVAL.name}` }[rival.outcome] ?? `Outlasted ${RIVAL.name}`;
+    lines.push({ label: `${label} (day ${rival.goneDay ?? '?'})`, value: rival.outcome === 'bought' ? 120 : 100 });
+  }
   if (s.status === 'lost') lines.push({ label: 'Lost the company', value: -150 });
   const raw = lines.reduce((a, l) => a + l.value, 0);
   const weight = DIFFICULTY_WEIGHT[s.difficulty] ?? 1;

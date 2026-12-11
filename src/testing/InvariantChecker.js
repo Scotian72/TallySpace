@@ -1,5 +1,7 @@
+import { systemById as SYSTEMS_BY_ID } from '../data/systems.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
+const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
 
 export function runInvariantChecks(ctx) {
   const { day, prevDay, company, ship, systemsById, contracts, uniqueUiIds = [], activeMissionDays = 0, exportState = null, session = null } = ctx;
@@ -45,9 +47,31 @@ export function runInvariantChecks(ctx) {
     const names = (company?.crew ?? []).map((c) => c.name);
     if (new Set(names).size !== names.length) failures.push('Two crew members share a name');
     checkFleet(session, failures);
+    checkReach(session, failures);
   }
   if (exportState) ['version', 'day', 'company', 'ships', 'crew', 'eventLog'].forEach((field) => { if (!(field in exportState)) failures.push(`Missing required export field: ${field}`); });
   return failures;
+}
+
+// The living Reach and Marrow Line.
+function checkReach(session, failures) {
+  const r = session.reach;
+  if (!r) { failures.push('Reach state missing'); return; }
+  Object.entries(r.stations).forEach(([id, st]) => {
+    if (!systemsByIdOf(id)) failures.push(`Reach has an unknown station ${id}`);
+    if (!isFiniteNumber(st.standing) || st.standing < 0 || st.standing > 100) failures.push(`Standing at ${id} out of range: ${st.standing}`);
+    if (!isFiniteNumber(st.pressure)) failures.push(`Pressure at ${id} is not a number`);
+    const sec = session.securityOf(id);
+    if (sec < 5 || sec > 95) failures.push(`Security at ${id} out of range: ${sec}`);
+  });
+  r.conditions.forEach((c) => {
+    if (!isFiniteNumber(c.until) || c.until < session.day) failures.push(`Condition ${c.id} has expired but is still active`);
+  });
+  if (r.conditions.filter((c) => c.type === 'blockade').length > 1) failures.push('More than one blockade at once');
+  const v = r.rival;
+  if (v.strength < 0 || v.strength > 100) failures.push(`Rival strength out of range: ${v.strength}`);
+  if (v.relation < -100 || v.relation > 100) failures.push(`Rival relation out of range: ${v.relation}`);
+  if (v.status === 'gone' && !v.outcome) failures.push('Rival is gone with no outcome');
 }
 
 // Fleet ships run by hired captains.

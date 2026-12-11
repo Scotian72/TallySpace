@@ -3,6 +3,8 @@
 import { EVENTS } from '../data/events.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { modValue } from './Modifiers.js';
+import * as Reach from './Reach.js';
+import { RIVAL } from '../data/reach.js';
 
 const eventsById = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
 const TRANSIT_CHANCE = 0.16;
@@ -34,7 +36,10 @@ export function buildContext(s) {
     navigator: navigator?.name ?? 'Your navigator',
     here: s.currentSystem.short ?? s.currentSystem.name,
     dest: s.travelDestination()?.short ?? null,
-    contract: s.ship.activeContract?.type ?? null
+    contract: s.ship.activeContract?.type ?? null,
+    rival: RIVAL.name,
+    rivalOwner: RIVAL.owner,
+    rivalShip: RIVAL.shipNames[s.day % Math.max(1, Math.min(s.reach?.rival?.ships ?? 2, RIVAL.shipNames.length))]
   };
 }
 
@@ -54,7 +59,7 @@ export function maybeTriggerEvent(s, context) {
   const chance = context === 'transit' ? TRANSIT_CHANCE : DOCKED_CHANCE;
   if (s.rng.next() >= chance) return null;
   const recent = (s.eventHistory ?? []).slice(-RECENT_WINDOW);
-  const candidates = EVENTS.filter((e) => (e.context === context || e.context === 'any')
+  const candidates = EVENTS.filter((e) => !e.scripted && (e.context === context || e.context === 'any')
     && !recent.includes(e.id)
     && (!e.condition || e.condition(s)));
   if (!candidates.length) return null;
@@ -178,7 +183,63 @@ export function applyEffects(s, fx, ctx) {
     c.morale = clamp(c.morale + amount);
     changes.push(`${c.name} morale ${amount > 0 ? '+' : ''}${amount}`);
   });
-  if (fx.rep) { const d = s.changeReputation(fx.rep); changes.push(`reputation ${d >= 0 ? '+' : ''}${d}`); }
+  if (fx.rep) {
+    const d = s.changeReputation(fx.rep);
+    changes.push(`reputation ${d >= 0 ? '+' : ''}${d}`);
+    // What happens at a station is remembered there.
+    Reach.changeStanding(s, s.ship.travelPlan?.to ?? s.ship.location, fx.rep);
+  }
+  if (fx.standing) {
+    const here = s.ship.travelPlan?.to ?? s.ship.location;
+    const d = Reach.changeStanding(s, here, fx.standing);
+    if (d) changes.push(`standing at ${s.currentSystem.short} ${d > 0 ? '+' : ''}${Math.round(d)}`);
+  }
+  if (fx.rivalStrength) {
+    if (fx.rivalStrength > 0) Reach.helpRival(s, fx.rivalStrength); else Reach.hurtRival(s, -fx.rivalStrength);
+    changes.push(`${RIVAL.name} ${fx.rivalStrength > 0 ? 'stronger' : 'weaker'}`);
+  }
+  if (fx.rivalRelation) {
+    const d = Reach.changeRelation(s, fx.rivalRelation);
+    if (d) changes.push(`${RIVAL.owner} ${d > 0 ? '+' : ''}${d}`);
+  }
+  if (fx.raiseOf) {
+    const c = findCrew(s, ctx, fx.raiseOf.who);
+    if (c && !c.isFounder) {
+      c.wage = Math.round(c.wage * (1 + fx.raiseOf.pct / 100));
+      c.baseWage = Math.round((c.baseWage ?? c.wage) * (1 + fx.raiseOf.pct / 100));
+      c.loyalty = clamp(c.loyalty + 10);
+      changes.push(`${c.name} now earns $${c.wage}/day`);
+    }
+  }
+  if (fx.loseCrew) {
+    const c = findCrew(s, ctx, fx.loseCrew);
+    if (c && !c.isFounder && c !== s.ship.captain) {
+      crew.splice(crew.indexOf(c), 1);
+      s.ship.crewCount = s.company.crew.length;
+      s.stats.crewQuit += 1;
+      changes.push(`${c.name} leaves`);
+    }
+  }
+  if (fx.hireRival && s.company.crew.length < s.ship.maxCrew) {
+    const taken = new Set([...s.company.crew, ...s.company.availableCrew].map((c) => c.name));
+    const dessa = s.crewGenerator.generateUniqueBatch(1, taken)[0];
+    if (dessa) {
+      Object.assign(dessa, {
+        name: RIVAL.owner, archetype: 'Veteran Pilot', wage: 260, baseWage: 260, morale: 70, loyalty: 60,
+        traits: ['Natural Leader', 'Greedy'],
+        personalHistory: `Built ${RIVAL.full} from one salvaged hauler at Arclight Yard, and lost it to you.`
+      });
+      dessa.attributes = { ...dessa.attributes, command: 78, navigation: 80, engineering: 62, tactical: 60, resolve: 72 };
+      s.company.addCrewMember(dessa);
+      s.ship.crewCount = s.company.crew.length;
+      changes.push(`${RIVAL.owner} joins the crew`);
+    }
+  }
+  if (fx.rivalOutcome) {
+    Reach.retireRival(s, fx.rivalOutcome);
+    if (fx.rivalOutcome === 'bought') Reach.changeStanding(s, RIVAL.home, 10);
+    changes.push(`${RIVAL.name} is gone`);
+  }
   if (fx.xp) {
     s.activeCrew().forEach((c) => s.grantXp(c, fx.xp));
     changes.push(`+${fx.xp} XP each`);
@@ -227,7 +288,7 @@ export function estimateOptionValue(s, optionIndex) {
   const option = event.options[optionIndex];
   if (pending.options[optionIndex].disabledReason) return -Infinity;
   const repairRate = s.getRepairQuote('HULL').costPerPoint;
-  const fuelPrice = s.currentSystem.fuelPrice;
+  const fuelPrice = s.fuelPriceAt(s.ship.location);
   const crewCount = Math.max(1, s.company.crew.length);
   const value = (fx) => {
     if (!fx) return 0;
@@ -241,6 +302,10 @@ export function estimateOptionValue(s, optionIndex) {
     if (fx.recruit) v += 300;
     if (fx.payoutMult && s.ship.activeContract) v += s.ship.activeContract.payout * (fx.payoutMult - 1);
     if (fx.idle) v -= s.dailyWages;
+    v += (fx.standing ?? 0) * 120 - (fx.rivalStrength ?? 0) * 150 + (fx.rivalRelation ?? 0) * 15;
+    if (fx.loseCrew) v -= 2500;
+    if (fx.raiseOf) v -= 600;
+    if (fx.hireRival) v += 1500;
     return v;
   };
   if (option.check) {

@@ -42,6 +42,7 @@
       <nav class="tabs" id="tabs" role="tablist">
         <button data-tab="bridge" class="tab-btn active" role="tab">Bridge</button>
         <button data-tab="contracts" class="tab-btn" role="tab">Contracts <span id="contracts-badge" class="badge">0</span></button>
+        <button data-tab="reach" class="tab-btn" role="tab">Reach <span id="reach-badge" class="badge" hidden>0</span></button>
         <button data-tab="ship" class="tab-btn" role="tab">Ship</button>
         <button data-tab="fleet" class="tab-btn" role="tab">Fleet <span id="fleet-badge" class="badge" hidden>1</span></button>
         <button data-tab="shipyard" class="tab-btn" role="tab">Shipyard <span id="yard-badge" class="badge" hidden>!</span></button>
@@ -54,6 +55,7 @@
 
       <section class="tab-panel active" data-panel="bridge" id="panel-bridge"></section>
       <section class="tab-panel" data-panel="contracts" id="panel-contracts"></section>
+      <section class="tab-panel" data-panel="reach" id="panel-reach"></section>
       <section class="tab-panel" data-panel="ship" id="panel-ship"></section>
       <section class="tab-panel" data-panel="fleet" id="panel-fleet"></section>
       <section class="tab-panel" data-panel="shipyard" id="panel-shipyard"></section>
@@ -133,6 +135,22 @@
           <li><strong>Trust.</strong> Backing your captain's call builds their trust in you; overruling them costs some, and more if it goes wrong. A trusted captain (70+) gets 3% better odds on every job. A captain whose trust falls to 15 resigns at the next port. Each captain keeps a record: jobs delivered, calls backed and overruled, and the moments that stuck.</li>
           <li><strong>Choices come back.</strong> Some answers return weeks later: the miners you rescued find the ship, customs traces a cargo you didn't open, pirates you paid come back for more.</li>
           <li>Set <em>Radio calls</em> to <em>Captain decides</em> and the captain makes the call themselves and reports it in the ship's log. That builds trust slowly and never stops the calendar.</li>
+        </ul>
+
+        <h3>The living Reach</h3>
+        <ul>
+          <li><strong>Six stations, eight lanes.</strong> New Canaan, Kejik Gate, Arclight Yard, Hollow Drift, Vesta Ring and Blackline Expanse, one to three days apart. The <em>Reach</em> tab shows every station as it is today.</li>
+          <li><strong>Security drifts.</strong> At the frontier stations (Hollow Drift, Vesta Ring, Blackline) pirates press in over time and security slowly falls. Every Escort job you deliver there pushes it back up; Survey work helps a little. Lower security means riskier jobs.</li>
+          <li><strong>Things happen.</strong> Pirate surges (security down, Escort pay up), patrol sweeps, fuel shortages (fuel up 60%), booms (more work of one type, 20% better pay), customs crackdowns (a day's delay), ion storms (a lane takes a day longer) and blockades (a lane closes for a few days). The map marks them, and the Reach tab keeps the news.</li>
+          <li><strong>Standing.</strong> Each station remembers how you've done there. Deliveries raise it, failures cost more. Pay moves about 1% for every 10 points away from 50. At 70+ you are a <em>preferred carrier</em>: one more job is posted and the best one is held for you. Below 20 the brokers post one fewer. High standing slowly fades if you stay away.</li>
+        </ul>
+
+        <h3>Marrow Line</h3>
+        <ul>
+          <li><strong>Your rival.</strong> Marrow Line Haulage runs two ships out of Arclight Yard. Its owner, Dessa Marrow, doesn't turn down work and doesn't like competition.</li>
+          <li><strong>They take work.</strong> Marrow Line's share at a station depends on their strength against your standing there. While you wait in port, and when you arrive, they may take the best-paying job off the board (or the second best, if you're a preferred carrier there). They take work from your fleet ships too.</li>
+          <li><strong>You can beat them.</strong> Every job you deliver where they compete weakens them; every job you fail helps them. Strong, they buy more ships. Weak, they sell them. If they fall low enough they start missing payroll, and Dessa asks to meet you: buy their client book, offer her a job, or let them fold.</li>
+          <li><strong>It's personal, a bit.</strong> Some events involve Marrow Line: a price war, one of their ships in distress, an offer to your crew, sabotage, a truce. How you treat Dessa changes how hard she competes, and whether she'd ever work for you.</li>
         </ul>
 
         <h3>Tips</h3>

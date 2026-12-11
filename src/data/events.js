@@ -17,6 +17,14 @@
 // Effect keys: cash, fuel, hull, compartment{key:delta}, morale, fatigue,
 //   loyalty, moraleOf{who,amount}, rep, xp, delay, injure{who,days:[a,b]},
 //   recruit, payoutMult, heal
+// Reach and rival keys: standing (current station), rivalStrength,
+//   rivalRelation, loseCrew (who), raiseOf{who,pct}, rivalOutcome
+//   ('bought'|'hired'|'folded'), hireRival
+//
+// `scripted: true` events never fire at random; the game starts them itself.
+
+const rivalActive = (s) => s.reach?.rival && s.reach.rival.status !== 'gone';
+const cashAtLeast = (n) => (s) => (s.company.cash >= n ? null : `Needs $${n.toLocaleString()}`);
 
 export const EVENTS = [
   {
@@ -258,6 +266,109 @@ export const EVENTS = [
       { label: 'Approve and pay the tab', hint: '$600', requires: (s) => (s.company.cash >= 600 ? null : 'Not enough cash'), effects: { cash: -600, fatigue: -15, morale: 6 }, text: () => 'One good night ashore and the crew comes back recharged.' },
       { label: 'Approve, no tab', hint: 'Free, smaller boost', effects: { fatigue: -8, morale: 2 }, text: () => 'They go out on their own credit and come back in reasonable shape.' },
       { label: 'Deny it', hint: 'Morale drops', effects: { morale: -6 }, text: () => '"Not this time." You can feel the temperature drop.' }
+    ]
+  },
+  // ------------------------------------------------------ Marrow Line
+  {
+    id: 'rival-undercut',
+    context: 'docked',
+    weight: 6,
+    condition: (s) => rivalActive(s) && s.rivalShareAt(s.ship.location) >= 0.3,
+    title: 'Undercut',
+    text: ({ ctx }) => `The brokers at ${ctx.here} tell you ${ctx.rival} has been quoting 15% under your rates. ${ctx.rivalOwner} is in the bar on the concourse, by the look of it waiting for you.`,
+    options: [
+      { label: 'Cut your rates to match', hint: '-$1,500 in thinner margins; standing here', effects: { cash: -1500, standing: 6, rivalStrength: -5 },
+        text: ({ ctx }) => `You match them, job for job. The brokers at ${ctx.here} notice who blinked last.` },
+      { label: 'Hold your rates', hint: 'Lose some standing here', effects: { standing: -3, rivalStrength: 3 },
+        text: ({ ctx }) => `You keep your prices. ${ctx.rival} picks up a few of your regulars at ${ctx.here}.` },
+      { label: `Go and talk to her`, hint: 'Command check', check: { skill: 'command', dc: 58 },
+        success: { rivalRelation: 15, standing: 2 }, successText: ({ ctx }) => `You and ${ctx.rivalOwner} agree the Reach is big enough if neither of you starts a price war. She almost smiles.`,
+        failure: { rivalRelation: -12 }, failureText: ({ ctx }) => `${ctx.rivalOwner} hears you out, then tells you exactly where you can take your rates.` }
+    ]
+  },
+  {
+    id: 'rival-distress',
+    context: 'transit',
+    weight: 5,
+    condition: (s) => rivalActive(s),
+    title: 'Marrow Line in Trouble',
+    text: ({ ctx }) => `The ${ctx.rivalShip}, one of ${ctx.rival}'s haulers, is drifting on your lane with a cracked reactor shield. Her captain is asking anyone in range for a tow.`,
+    options: [
+      { label: 'Tow her in', hint: 'Fuel and a day', effects: { fuel: -8, delay: 1, rivalRelation: 25, rep: 3, morale: 3 },
+        text: ({ ctx }) => `You tow the ${ctx.rivalShip} to the lane beacon. ${ctx.rivalOwner} sends a message the next day: "I owe you one." She doesn't sound happy about it.` },
+      { label: 'Call it in to traffic control', effects: { rivalRelation: 5 },
+        text: () => 'Traffic control sends a tug. It takes them a day and a half.' },
+      { label: 'Claim salvage rights', hint: 'Engineering check; legal, but they will remember', check: { skill: 'engineering', dc: 60 },
+        success: { cash: 4500, rivalRelation: -35, rep: -4, rivalStrength: -6 }, successText: ({ ctx }) => `Disabled ships are fair game under Reach salvage law. You strip $4,500 of parts from the ${ctx.rivalShip} before the tug arrives.`,
+        failure: { hull: -6, rivalRelation: -25, rep: -3 }, failureText: ({ ctx }) => `The ${ctx.rivalShip}'s crew are still aboard and armed. You back off with a scorched hull and a reputation.` }
+    ]
+  },
+  {
+    id: 'rival-poach',
+    context: 'docked',
+    weight: 4,
+    condition: (s) => rivalActive(s) && s.company.crew.filter((c) => !c.isFounder).length >= 3,
+    title: 'A Better Offer',
+    text: ({ ctx }) => `${ctx.rivalOwner} has offered ${ctx.crewA} a job on a newer ship for better money. ${ctx.crewA} came to you before answering.`,
+    options: [
+      { label: 'Match it', hint: '+15% wage', effects: { raiseOf: { who: 'crewA', pct: 15 }, moraleOf: [{ who: 'crewA', amount: 8 }] },
+        text: ({ ctx }) => `${ctx.crewA} stays. ${ctx.rival} will have to find someone else.` },
+      { label: 'Remind them what Marrow Line is like', hint: 'Command check', check: { skill: 'command', dc: 60 },
+        success: { moraleOf: [{ who: 'crewA', amount: 5 }] }, successText: ({ ctx }) => `${ctx.crewA} thinks about the stories from Arclight, the unpaid crews and the double shifts, and stays.`,
+        failure: { loseCrew: 'crewA', rivalStrength: 3 }, failureText: ({ ctx }) => `${ctx.crewA} takes the job. The goodbye in the galley is awkward.` },
+      { label: 'Wish them well', effects: { loseCrew: 'crewA', rivalStrength: 3, morale: -2 },
+        text: ({ ctx }) => `${ctx.crewA} packs a bag and walks over to the Marrow Line berth.` }
+    ]
+  },
+  {
+    id: 'rival-sabotage',
+    context: 'docked',
+    weight: 6,
+    condition: (s) => rivalActive(s) && s.reach.rival.relation <= -30,
+    title: 'Cut Lines',
+    text: ({ ctx }) => `${ctx.engineer} finds a fuel line cut clean through overnight. The dock camera shows someone in a ${ctx.rival} jacket.`,
+    options: [
+      { label: 'Report it to station security', hint: 'Marrow Line pays for it', effects: { compartment: { engines: -4 }, rep: 2, standing: 3, rivalStrength: -8, rivalRelation: -5 },
+        text: ({ ctx }) => `Security fines ${ctx.rival} and bans the dockhand. The brokers at ${ctx.here} hear about it by lunchtime.` },
+      { label: 'Pay them back in kind', hint: 'Your reputation suffers', effects: { cash: -800, rep: -5, rivalStrength: -10, rivalRelation: -25 },
+        text: ({ ctx }) => `$800 buys a dockhand who "loses" ${ctx.rival}'s fuel order. Nobody can prove anything, and everybody knows.` },
+      { label: 'Confront Dessa Marrow', hint: 'Command check: end it, or make it worse', check: { skill: 'command', dc: 62 },
+        success: { compartment: { engines: -4 }, rivalRelation: 25 }, successText: ({ ctx }) => `${ctx.rivalOwner} swears she didn't order it, fires the dockhand in front of you, and pays for the line. It's the closest thing to an apology you'll get.`,
+        failure: { compartment: { engines: -4 }, rivalRelation: -10 }, failureText: ({ ctx }) => `${ctx.rivalOwner} laughs in your face. "Prove it."` },
+      { label: 'Fix it quietly', effects: { compartment: { engines: -8 } },
+        text: ({ ctx }) => `${ctx.engineer} splices the line and says nothing. You start locking the service hatches.` }
+    ]
+  },
+  {
+    id: 'rival-truce',
+    context: 'docked',
+    weight: 5,
+    condition: (s) => rivalActive(s) && s.reach.rival.relation >= 25,
+    title: 'A Joint Run',
+    text: ({ ctx }) => `${ctx.rivalOwner} has a convoy contract too big for ${ctx.rival} alone and proposes splitting it with you: your ship flies the second leg, she keeps the client.`,
+    options: [
+      { label: 'Take the work', hint: '+$5,000', effects: { cash: 5000, rivalRelation: 10, rivalStrength: 3, standing: 2 },
+        text: ({ ctx }) => `It goes smoothly. ${ctx.rivalOwner} pays on time, which is more than some clients manage.` },
+      { label: 'Decline politely', effects: { rivalRelation: -5 },
+        text: ({ ctx }) => `${ctx.rivalOwner} shrugs. "Your loss."` }
+    ]
+  },
+  {
+    id: 'rival-folding',
+    context: 'docked',
+    weight: 0,
+    scripted: true,
+    condition: (s) => s.reach?.rival?.status === 'struggling',
+    title: 'Marrow Line Is Going Under',
+    text: ({ ctx }) => `${ctx.rivalOwner} asks to meet you at ${ctx.here}. ${ctx.rival} is weeks from folding: two crews unpaid, one ship left that the bank wants back. "I'd rather it went to someone who'll use it than to the scrapyard."`,
+    options: [
+      { label: `Buy Marrow Line's contracts`, hint: '$40,000: their regular clients become yours', requires: cashAtLeast(40000), effects: { cash: -40000, rep: 5, standing: 8, rivalOutcome: 'bought' },
+        text: ({ ctx }) => `You sign for ${ctx.rival}'s client book and pay off her crews. ${ctx.rivalOwner} shakes your hand on the way out, and doesn't look back.` },
+      { label: `Offer ${'her'} a job`, hint: 'She joins your crew', requires: (s) => (s.company.crew.length >= s.ship.maxCrew ? 'No free bunk aboard' : s.reach.rival.relation <= -40 ? 'She would never work for you' : null),
+        effects: { hireRival: true, rivalOutcome: 'hired', morale: 2 },
+        text: ({ ctx }) => `${ctx.rivalOwner} looks at you for a long time. "Fine. But I'm not making the coffee." She moves her kit aboard that night.` },
+      { label: 'Let them fold', effects: { rivalOutcome: 'folded', standing: 3 },
+        text: ({ ctx }) => `You tell ${ctx.rivalOwner} you can't help. ${ctx.rival} is gone within the week.` }
     ]
   }
 ];

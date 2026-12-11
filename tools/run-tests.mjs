@@ -22,6 +22,9 @@ import { FLEET_RULES } from '../src/data/shipyard.js';
 import { validateSave } from '../src/engine/SaveValidator.js';
 import { startFleetCall, captainRecord } from '../src/engine/FleetCalls.js';
 import { FLEET_CALLS, temperamentOf } from '../src/data/fleetCalls.js';
+import * as Reach from '../src/engine/Reach.js';
+import { REACH_RULES, RIVAL } from '../src/data/reach.js';
+import { computeCareer } from '../src/engine/Career.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -1211,6 +1214,209 @@ test('FL18 a saved radio call for a ship that is gone is dropped on load', () =>
   assert.equal(loaded.pendingFleetCall, null);
   assert.deepEqual(loaded.fleetFollowUps, []);
   assert.equal(loaded.canAdvance(), true);
+});
+
+// -------------------------------------------------------------- the Reach
+const reachInvariants = (g) => runInvariantChecks({ day: g.day, company: g.company, ship: g.ship, systemsById: systemById, contracts: g.contractBoard.contracts, session: g, phase: 'IDLE' });
+// Advance docked days without the rival or random conditions getting in the way.
+function quietDays(g, n) {
+  g.reach.rival.strength = Math.max(g.reach.rival.strength, 40);
+  play(g, n);
+}
+
+test('RE1 a blockade closes the lane for travel and contracts, then opens again', () => {
+  const g = newTestGame();
+  const lane = Reach.laneKey('new-canaan', 'kejik-gate');
+  const c = Reach.forceCondition(g, 'blockade', lane);
+  assert.ok(c && c.lane === lane);
+  assert.equal(g.laneOpen('new-canaan', 'kejik-gate'), false);
+  const r = g.travel('kejik-gate');
+  assert.equal(r.ok, false);
+  assert.match(r.message, /blockaded until day/);
+  const job = { ...g.contractBoard.contracts[0], origin: 'new-canaan', destination: 'kejik-gate' };
+  assert.match(g.getContractBlocker(job), /blockaded/);
+  assert.ok(!Reach.openNeighbours(g, 'new-canaan').includes('kejik-gate'));
+  assert.ok(Reach.contractWorld(g).destinations(systemById['new-canaan']).every((id) => id !== 'kejik-gate'), 'no new jobs down a closed lane');
+  quietDays(g, c.until - g.day + 1);
+  assert.equal(g.laneOpen('new-canaan', 'kejik-gate'), true);
+  assert.ok(g.reach.news.some((n) => /open again/.test(n.text)));
+});
+
+test('RE2 a pirate surge cuts security and lifts Escort pay; a fuel shortage raises the refuel price', () => {
+  const g = newTestGame();
+  const before = g.securityOf('kejik-gate');
+  Reach.forceCondition(g, 'pirate-surge', 'kejik-gate');
+  assert.equal(g.securityOf('kejik-gate'), Math.max(5, before - 20));
+  const world = Reach.contractWorld(g);
+  const plain = world.pay('new-canaan', 'kejik-gate', 'Freight').mult;
+  const escort = world.pay('new-canaan', 'kejik-gate', 'Escort');
+  assert.ok(Math.abs(escort.mult / plain - 1.2) < 1e-9);
+  assert.match(escort.notes[0], /Pirate surge at .*\+20% pay/);
+
+  const base = systemById['new-canaan'].fuelPrice;
+  Reach.forceCondition(g, 'fuel-shortage', 'new-canaan');
+  assert.equal(g.fuelPriceAt('new-canaan'), Math.round(base * 1.6));
+  g.ship.fuel = 0;
+  const cash = g.company.cash;
+  const r = g.refuel();
+  assert.ok(r.ok, r.message);
+  const units = g.ship.fuel;
+  assert.equal(cash - g.company.cash, units * Math.round(base * 1.6));
+});
+
+test('RE3 standing moves with results and changes pay; a preferred carrier keeps the best job', () => {
+  const g = newTestGame();
+  const job = { origin: 'new-canaan', destination: 'vesta-ring', type: 'Freight' };
+  const s0 = g.standingAt('vesta-ring');
+  Reach.onContractResolved(g, job, 'SUCCESS');
+  assert.ok(g.standingAt('vesta-ring') > s0);
+  const s1 = g.standingAt('vesta-ring');
+  Reach.onContractResolved(g, job, 'FAILURE');
+  assert.equal(g.standingAt('vesta-ring'), s1 + REACH_RULES.standingOnFailure);
+  g.reach.stations['new-canaan'].standing = 90;
+  const high = Reach.contractWorld(g).pay('new-canaan', 'vesta-ring', 'Freight').mult;
+  g.reach.stations['new-canaan'].standing = 10;
+  const low = Reach.contractWorld(g).pay('new-canaan', 'vesta-ring', 'Freight').mult;
+  assert.ok(Math.abs(high - low - 80 * REACH_RULES.payPerPoint) < 1e-9);
+  assert.equal(Reach.contractWorld(g).boardDelta('new-canaan'), -1);
+
+  for (const [standing, keepsBest] of [[90, true], [30, false]]) {
+    const h = newTestGame();
+    h.reach.stations['new-canaan'].standing = standing;
+    assert.ok(h.contractBoard.contracts.length >= 3);
+    const best = [...h.contractBoard.contracts].sort((a, b) => b.payout - a.payout)[0];
+    const taken = Reach.rivalWorksBoard(h, 1e6);
+    assert.ok(taken, 'the rival takes a job');
+    assert.equal(h.contractBoard.contracts.includes(best), keepsBest);
+    assert.equal(h.stats.rivalSnipes, 1);
+  }
+});
+
+test('RE4 your deliveries weaken Marrow Line; a struggling rival offers a buyout that ends their story', () => {
+  const g = newTestGame();
+  const start = g.reach.rival.strength;
+  for (let i = 0; i < 10; i += 1) Reach.onContractResolved(g, { origin: 'new-canaan', destination: 'arclight-yard', type: 'Freight' }, 'SUCCESS');
+  assert.ok(g.reach.rival.strength < start - 1.5, `${start} → ${g.reach.rival.strength}`);
+  Reach.onContractResolved(g, { origin: 'new-canaan', destination: 'arclight-yard', type: 'Freight' }, 'FAILURE');
+  g.reach.rival.strength = REACH_RULES.strugglingBelow - 1;
+  g.company.cash = 100000;
+  let guard = 0;
+  while (!g.pendingEvent && guard++ < 20) g.advanceDay();
+  assert.equal(g.reach.rival.status, 'struggling');
+  assert.equal(g.pendingEvent?.id, 'rival-folding');
+  const i = g.pendingEvent.options.findIndex((o) => /Buy/.test(o.label));
+  assert.ok(!g.pendingEvent.options[i].disabledReason);
+  g.chooseEventOption(i);
+  assert.equal(g.reach.rival.status, 'gone');
+  assert.equal(g.reach.rival.outcome, 'bought');
+  assert.equal(Reach.rivalShare(g, 'arclight-yard'), 0);
+  assert.equal(Reach.rivalWorksBoard(g, 1e6), null, 'a gone rival takes no work');
+  assert.ok(computeCareer(g).lines.some((l) => /Bought out Marrow Line/.test(l.label)));
+  play(g, 40);
+  assert.ok(!g.pendingEvent || g.pendingEvent.id !== 'rival-folding', 'the offer comes once');
+  assert.deepEqual(reachInvariants(g), []);
+});
+
+test('RE5 hiring Dessa Marrow puts her in your crew', () => {
+  const g = newTestGame();
+  g.ship.maxCrew = Math.max(g.ship.maxCrew, g.company.crew.length + 1);
+  g.reach.rival.status = 'struggling';
+  startEvent(g, 'rival-folding');
+  const i = g.pendingEvent.options.findIndex((o) => /job/.test(o.label));
+  assert.equal(g.pendingEvent.options[i].disabledReason ?? null, null);
+  g.chooseEventOption(i);
+  const dessa = g.company.crew.find((c) => c.name === RIVAL.owner);
+  assert.ok(dessa, 'Dessa joined');
+  assert.ok(dessa.traits.includes('Natural Leader'));
+  assert.equal(g.reach.rival.outcome, 'hired');
+  assert.ok(computeCareer(g).lines.some((l) => /Hired Dessa Marrow/.test(l.label)));
+  const loaded = roundTrip(g);
+  assert.ok(loaded.company.crew.some((c) => c.name === RIVAL.owner));
+  // A bitter rival won't take the job.
+  const h = newTestGame();
+  h.reach.rival.status = 'struggling';
+  h.reach.rival.relation = -60;
+  startEvent(h, 'rival-folding');
+  assert.match(h.pendingEvent.options.find((o) => /job/.test(o.label)).disabledReason, /never/);
+});
+
+test('RE6 Escort work lifts security at a frontier station; neglect lets it drift down', () => {
+  const g = newTestGame();
+  const st = g.reach.stations['blackline-expanse'];
+  assert.equal(st.pressure, 0);
+  for (let i = 0; i < 100; i += 1) Reach.runReachDay(g);
+  assert.ok(st.pressure < -7, `pressure ${st.pressure}`);
+  assert.equal(g.reach.stations['new-canaan'].pressure, 0, 'safe stations stay put');
+  const p = st.pressure;
+  Reach.onContractResolved(g, { origin: 'hollow-drift', destination: 'blackline-expanse', type: 'Escort' }, 'SUCCESS');
+  assert.equal(st.pressure, Math.min(REACH_RULES.pressureCeiling, p + REACH_RULES.escortLift));
+  assert.ok(g.securityOf('blackline-expanse') >= 5);
+});
+
+test('RE7 storms and customs crackdowns add a day to the voyage', () => {
+  const g = newTestGame();
+  const base = g.laneDays(systemById['new-canaan'], systemById['kejik-gate']);
+  const normal = g.voyageDaysFor('kejik-gate', base);
+  Reach.forceCondition(g, 'lane-storm', Reach.laneKey('new-canaan', 'kejik-gate'));
+  assert.equal(g.voyageDaysFor('kejik-gate', base), normal + 1);
+  Reach.forceCondition(g, 'customs-crackdown', 'kejik-gate');
+  assert.equal(g.voyageDaysFor('kejik-gate', base), normal + 2);
+  const r = g.travel('kejik-gate');
+  assert.ok(r.ok, r.message);
+  assert.equal(g.ship.travelPlan.totalDays, normal + 2);
+});
+
+test('RE8 the save validator cleans a damaged Reach; old saves get a fresh one', () => {
+  const g = newTestGame();
+  Reach.forceCondition(g, 'blockade', Reach.laneKey('new-canaan', 'kejik-gate'));
+  const raw = JSON.parse(JSON.stringify(g.toSave()));
+  raw.reach.stations['new-canaan'].standing = 500;
+  raw.reach.stations['nowhere'] = { standing: 1, pressure: 0 };
+  raw.reach.conditions.push({ id: 'RC-9', type: 'dragons', station: 'new-canaan', until: 99 });
+  raw.reach.conditions.push({ id: 'RC-10', type: 'blockade', lane: Reach.laneKey('vesta-ring', 'new-canaan'), until: 99 });
+  raw.reach.rival.strength = 'lots';
+  raw.reach.rival.relation = -900;
+  raw.reach.news.push(null);
+  const { repairs } = validateSave(raw);
+  assert.ok(repairs.some((r) => /conditions/.test(r)));
+  const loaded = GameSession.fromSave(raw);
+  assert.equal(loaded.standingAt('new-canaan'), 100);
+  assert.equal(loaded.reach.conditions.length, 1, 'unknown types and a second blockade dropped');
+  assert.equal(loaded.reach.rival.relation, -100);
+  assert.ok(!('nowhere' in loaded.reach.stations));
+  assert.deepEqual(reachInvariants(loaded), []);
+
+  const old = JSON.parse(JSON.stringify(g.toSave()));
+  delete old.reach;
+  const fresh = GameSession.fromSave(old);
+  assert.equal(fresh.reach.rival.status, 'active');
+  assert.equal(fresh.standingAt('new-canaan'), REACH_RULES.homeStanding);
+  const junk = JSON.parse(JSON.stringify(g.toSave()));
+  junk.reach = 'junk';
+  assert.ok(validateSave(junk).repairs.some((r) => /Reach/.test(r)));
+  assert.equal(GameSession.fromSave(junk).reach.conditions.length, 0);
+});
+
+test('RE9 the Reach round-trips through a save and keeps changing the same way', () => {
+  const g = newTestGame({ seed: 4242 });
+  play(g, 90);
+  Reach.forceCondition(g, 'boom', 'vesta-ring');
+  const copy = roundTrip(g);
+  assert.deepEqual(strip(copy.toSave()), strip(g.toSave()));
+  play(g, 60);
+  play(copy, 60);
+  assert.deepEqual(strip(copy.toSave()).reach, strip(g.toSave()).reach);
+  assert.deepEqual(reachInvariants(g), []);
+  assert.ok(g.reach.news.length > 1);
+});
+
+test('RE10 a long bot career keeps the Reach and Marrow Line in range', () => {
+  const g = newTestGame({ seed: 99, shipId: 'old-freighter' });
+  const bot = new AutoplayBot({ snapshot: g.toSave(), seed: 5 });
+  const report = bot.run(300);
+  assert.deepEqual(report.invariantFailures.map((f) => `${f.day}: ${f.reasons.join('; ')}`), []);
+  assert.ok(bot.session.reach.news.length > 3);
+  assert.deepEqual(reachInvariants(bot.session), []);
 });
 
 let failed = 0;

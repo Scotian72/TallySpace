@@ -147,10 +147,10 @@ export default class AutoplayBot {
     }
     // Nothing worth taking here: head somewhere with work (a yard if we're
     // saving for an upgrade), unless sitting tight is cheaper.
-    const options = (s.currentSystem?.connectedSystems ?? []).map((id) => systemById[id]);
-    const next = options.sort((a, b) => b.security - a.security + (b.yard ? 10 : 0) - (a.yard ? 10 : 0))[0];
+    const options = (s.currentSystem?.connectedSystems ?? []).filter((id) => s.laneOpen(s.ship.location, id)).map((id) => systemById[id]);
+    const next = options.sort((a, b) => s.securityOf(b.id) - s.securityOf(a.id) + (b.yard ? 10 : 0) - (a.yard ? 10 : 0))[0];
     if (next && !ship.activeContract) {
-      const days = s.getVoyageDays(s.laneDays(s.currentSystem, next));
+      const days = s.voyageDaysFor(next.id, s.laneDays(s.currentSystem, next));
       const canLaunch = !s.getLaunchBlocker(s.getVoyageFuel(days));
       if (canLaunch && (s.contractBoard.contracts.length === 0 || this.idleDays > 2)) {
         this.idleDays = 0;
@@ -191,7 +191,7 @@ export default class AutoplayBot {
       const id = queue.shift();
       if (id === targetId) break;
       for (const next of systemById[id]?.connectedSystems ?? []) {
-        if (next in prev) continue;
+        if (next in prev || !this.session.laneOpen(id, next)) continue;
         prev[next] = id;
         queue.push(next);
       }

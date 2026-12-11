@@ -6,6 +6,7 @@ import { FLEET_RULES as F } from '../data/shipyard.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
 import { modValue } from './Modifiers.js';
+import { securityOf } from './Reach.js';
 import { fleetView, getFleetShip, report, spend, earn, promoteCaptain } from './Fleet.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -46,7 +47,7 @@ function buildContext(s, entry, origin) {
     here: from.short,
     dest: to?.short ?? null,
     contract: ship.activeContract?.type ?? null,
-    lowSecurity: Math.min(from.security, to?.security ?? 100) < 50,
+    lowSecurity: Math.min(securityOf(s, from.id), to ? securityOf(s, to.id) : 100) < 50,
     reason: s.rng.pick(DISPUTE_REASONS),
     origin: origin ?? null
   };

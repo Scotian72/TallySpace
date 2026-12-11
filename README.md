@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version: **v2.4.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
+Current version: **v2.5.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
 
 ## Run it
 
@@ -21,8 +21,9 @@ Then open http://localhost:8080.
 3. **Advance days.** Events pop up on the way (distress calls, customs, pirates, crew trouble). Choose what to do; some choices are skill checks.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard.
-6. **Shipyard tab** (New Canaan and Arclight Yard): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
-7. **Win** by paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
+6. **Reach tab:** the Reach changes while you fly. Security drifts, lanes close, fuel runs short, booms come and go. Each station has its own standing with you, and a rival company, Marrow Line, competes for the same work.
+7. **Shipyard tab** (New Canaan and Arclight Yard): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
+8. **Win** by paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -36,7 +37,7 @@ The full guide is in the in-game **How to Play** tab.
 ## Developer tools
 
 ```bash
-npm test                                   # 92 engine tests (Node 18+, no installs)
+npm test                                   # 102 engine tests (Node 18+, no installs)
 npm run bot                                # careful bot: 730 days × 5 runs per ship
 node tools/run-bot.mjs 730 6 reckless      # reckless bot (should lose more often)
 node tools/run-bot.mjs 730 4 careful hard  # days, runs, style, difficulty
@@ -54,11 +55,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Loan.js`, `Career.js` | Loan maths and the end-of-career score |
 | `src/engine/Fleet.js` | Fleet ships run by hired captains: buying, crew transfers, standing orders, the daily run, selling, save/load |
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
+| `src/engine/Reach.js`, `src/data/reach.js` | The living Reach: drifting security, station and lane conditions, station standing, news, and Marrow Line, the rival company. Has its own random stream. |
 | `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
 | `src/engine/*` | Ship, crew, company, contract board, RNG, new-game factory |
 | `src/data/rules.js` | **All balance numbers**: difficulties, contract types, upgrades, quirk/trait/perk effects |
 | `src/data/shipyard.js` | Frames, components, named ship classes, used-ship quirks and yard rules |
-| `src/data/events.js` | The 18 choice events (text, options, checks, outcomes) |
+| `src/data/events.js` | The 24 choice events (text, options, checks, outcomes) |
 | `src/data/*` | Systems (with map positions), ships, species, archetypes, names |
 | `src/ui/art.js` | Procedural SVG: sector map, ship schematics and side profiles, crew portraits, icons |
 | `src/ui/*` | DOM rendering (`UIController`) and the new-game screen |
@@ -67,6 +69,16 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v2.5.0: the living Reach and Marrow Line
+- **Security drifts.** Pirates slowly press the frontier stations (security below 50) and patrols hold the safe ones. Escort jobs you or your fleet deliver push security back up; Survey jobs help a little. A monthly news line reports the station that has moved most.
+- **Conditions.** Seven kinds come and go: pirate surges, patrol sweeps, fuel shortages, booms, customs crackdowns, ion storms and blockades. They change security, fuel prices, pay for some job types and voyage length, and a blockade closes a lane to you, the contract board and your fleet. At most three run at once.
+- **Station standing.** Every station keeps its own standing with you (New Canaan starts at 50, Arclight 30, the rest 40). Results move it; pay moves with it; preferred carriers (70+) get an extra job and the best one is held for them.
+- **Marrow Line Haulage**, owned by Dessa Marrow, works out of Arclight Yard. They take the best job off the board in proportion to their strength against your standing, from you and from your fleet. Your deliveries weaken them and your failures help them. They buy and sell ships monthly. If they fall to 15 strength they start to go under, and you choose how it ends: buy their client book ($40,000), hire Dessa, or let them fold. Each ending adds a line to your career score.
+- **Six new events** (24 in all): a price war, a Marrow Line ship in distress, Dessa offering one of your crew a job, sabotage, a truce, and the folding.
+- **New Reach tab** with each station's live security, standing, Marrow Line's share and fuel, the lane conditions, the rival's card and the news. The map shows closed and slow lanes and marks stations with conditions; contract cards show the pay notes.
+- The Reach has its own random stream, so it doesn't reshuffle other rolls. Saves from v2.4 get a fresh Reach. Balance: the bot's payoff rates are in line with v2.4 (Normal 6/6, 6/6, 4/6; Hard 5/6, 5/6, 4/6 over two years). 10 new tests (102 in all).
+
 
 ### v2.4.0: captains who call home
 - **Radio calls.** Fleet captains radio in decisions they won't make alone. There are 14 calls: distress calls, pirate tolls, sealed cargo, salvage finds, crew disputes, injured hands, clients who want a better price, raises and rival job offers. The calendar waits for your answer.

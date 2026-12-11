@@ -22,28 +22,34 @@ export default class ContractBoard {
     this.nextId = 1;
   }
 
-  refreshContracts(day, originSystemId, { reputation = 20 } = {}) {
+  // `world` (optional) is the living Reach: open lanes, current security,
+  // booms, and pay changes from standing and conditions. See engine/Reach.js.
+  refreshContracts(day, originSystemId, { reputation = 20, world = null } = {}) {
     this.contracts = this.contracts.filter((c) => c.expiryDay >= day && c.origin === originSystemId);
     if (day - this.lastRefreshDay < 5 && this.contracts.length >= 3) return;
     const origin = this.systemsById[originSystemId];
     if (!origin) return;
     this.lastRefreshDay = day;
     // Better-known carriers get offered more work.
-    const targetCount = this.rng.int(3, 5) + (reputation >= 40 ? 1 : 0) + (reputation >= 70 ? 1 : 0);
+    const targetCount = this.rng.int(3, 5) + (reputation >= 40 ? 1 : 0) + (reputation >= 70 ? 1 : 0) + (world?.boardDelta(origin.id) ?? 0);
     const needed = Math.max(0, targetCount - this.contracts.length);
-    for (let i = 0; i < needed; i += 1) this.contracts.push(this.generateContract(day, origin, reputation));
+    for (let i = 0; i < needed; i += 1) this.contracts.push(this.generateContract(day, origin, reputation, world));
   }
 
-  generateContract(day, origin, reputation = 20) {
-    const destination = this.systemsById[this.rng.pick(origin.connectedSystems)];
-    const type = this.rng.next() < 0.4 ? origin.contractBias : this.rng.pick(CONTRACT_TYPE_NAMES);
+  generateContract(day, origin, reputation = 20, world = null) {
+    const destination = this.systemsById[this.rng.pick(world ? world.destinations(origin) : origin.connectedSystems)];
+    let type = this.rng.next() < 0.4 ? origin.contractBias : this.rng.pick(CONTRACT_TYPE_NAMES);
+    const boom = world?.boomType(origin.id);
+    if (boom && type !== boom && this.rng.next() < 0.35) type = boom;
     const rules = CONTRACT_TYPES[type];
-    const risk = Math.max(5, Math.min(95, Math.max(5, 100 - destination.security) + this.rng.int(-8, 12) + (rules.riskShift ?? 0)));
+    const security = world ? world.security(destination.id) : destination.security;
+    const risk = Math.max(5, Math.min(95, Math.max(5, 100 - security) + this.rng.int(-8, 12) + (rules.riskShift ?? 0)));
     // A job can't be shorter than the lane it flies.
     const durationDays = Math.max(laneDays(origin, destination), this.rng.int(rules.days[0], rules.days[1]));
     const repMult = PAY.repBase + reputation * PAY.repSlope;
     const premium = reputation >= 50 && this.rng.next() < 0.2;
-    const payout = Math.round((PAY.base + durationDays * (PAY.perDay + risk * PAY.perDayRisk)) * rules.payMult * repMult * (premium ? 1.2 : 1) * (1 + this.rng.int(-8, 10) / 100));
+    const local = world ? world.pay(origin.id, destination.id, type) : { mult: 1, notes: [] };
+    const payout = Math.round((PAY.base + durationDays * (PAY.perDay + risk * PAY.perDayRisk)) * rules.payMult * repMult * (premium ? 1.2 : 1) * local.mult * (1 + this.rng.int(-8, 10) / 100));
     const cargo = this.rng.pick(TYPE_FLAVOR[type]);
     return {
       id: `CT-${this.nextId++}`,
@@ -58,6 +64,7 @@ export default class ContractBoard {
       requires: rules.requires ?? {},
       expiryDay: day + this.rng.int(4, 9),
       cargo,
+      notes: local.notes,
       description: describe(type, cargo, origin, destination)
     };
   }
