@@ -32,6 +32,7 @@ import * as Officers from '../src/engine/Officers.js';
 import * as Characters from '../src/engine/Characters.js';
 import { CHARACTER_BY_ID, CHARACTER_EVENTS, PERKS } from '../src/data/characters.js';
 import { describeModifierSources } from '../src/engine/Modifiers.js';
+import * as Growth from '../src/engine/Growth.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -1832,6 +1833,178 @@ test('CH11 a bot career with characters aboard keeps every rule and moves their 
   assert.ok(s.company.crew.filter((c) => c.post).length >= 2, 'posts filled');
   assert.ok(computeCareer(s).lines.length >= 6);
 });
+
+// ------------------------------------------------------------ v2.8 growth by doing
+const jobOf = (g, type) => ({ ...g.contractBoard.contracts[0], id: 'T1', type, origin: g.ship.location, destination: g.ship.location, advance: 0, requires: {} });
+function finishJob(g, type, result) {
+  g.ship.activeContract = jobOf(g, type);
+  g.resolveContract(result);
+}
+
+test('GR1 practice becomes skill, slower the better someone is, and stops at their potential', () => {
+  const g = newTestGame();
+  const c = hand(g, { navigation: 40 });
+  c.hiddenPotential = 50;
+  assert.equal(Growth.skillCeiling(c), 78);
+  assert.equal(Growth.practise(g, c, 'navigation', 12), 1);
+  assert.equal(c.attributes.navigation, 41);
+  assert.ok(Growth.practiceCost(85) > Growth.practiceCost(70) && Growth.practiceCost(70) > Growth.practiceCost(40));
+  c.attributes.navigation = 77;
+  Growth.practise(g, c, 'navigation', 500);
+  assert.equal(c.attributes.navigation, 78, 'stops at the ceiling');
+  assert.equal(Growth.practise(g, c, 'navigation', 100), 0);
+  assert.equal(Growth.practise(g, c, 'charisma', 100), 0, 'only working skills');
+});
+
+test('GR2 doing the job teaches it: the decider, the officer on the job and the captain all learn', () => {
+  const g = newTestGame();
+  const pilot = hand(g, { navigation: 70 });
+  g.company.crew.forEach((c) => { if (c !== pilot && c.attributes.navigation > 60) c.attributes.navigation = 40; });
+  g.setPost(g.company.crew.indexOf(pilot), 'pilot');
+  const cap = g.ship.captain;
+  finishJob(g, 'Survey', 'SUCCESS');
+  assert.ok(pilot.practice.navigation >= 5 + 2 - 0.01, `pilot practice ${JSON.stringify(pilot.practice)}`);
+  assert.ok((cap.practice?.command ?? 0) >= 3 || cap.attributes.command >= Growth.skillCeiling(cap), 'captain learns leadership');
+  assert.equal(pilot.record.decidedWins.navigation, 1);
+  for (let i = 0; i < 5; i += 1) finishJob(g, 'Survey', 'SUCCESS');
+  assert.equal(pilot.specialties.Survey, 1);
+  assert.ok(pilot.milestones.some((m) => /Surveyor/.test(m)));
+  const before = g.mod('success_Survey');
+  pilot.specialties.Survey = 2;
+  assert.equal(g.mod('success_Survey'), before + 3);
+  assert.ok(describeModifierSources(g).some((r) => /Master Surveyor/.test(r.source)));
+  finishJob(g, 'Freight', 'FAILURE');
+  assert.equal(pilot.record.rough, 1, 'bad jobs are remembered too');
+});
+
+test('GR3 whoever makes an event\'s skill check learns from it, pass or fail', () => {
+  const g = newTestGame();
+  startEvent(g, 'crew-dispute');
+  const i = g.pendingEvent.options.findIndex((o) => o.check);
+  const ev = EVENTS.find((e) => e.id === 'crew-dispute');
+  const skill = ev.options[i].check.skill;
+  const who = g.company.crew.find((c) => c.name === g.pendingEvent.options[i].check.who);
+  const p0 = who.practice?.[skill] ?? 0;
+  const a0 = who.attributes[skill];
+  g.chooseEventOption(i);
+  assert.ok((who.practice?.[skill] ?? 0) > p0 || who.attributes[skill] > a0 || a0 >= Growth.skillCeiling(who));
+});
+
+test('GR4 officers practise every day, more in flight; time and hard knocks earn traits', () => {
+  const g = newTestGame();
+  const eng = hand(g, { engineering: 60 });
+  eng.post = 'engineer';
+  Growth.dailyGrowth(g, g.company.crew, g.ship, false);
+  const port = eng.practice.engineering;
+  Growth.dailyGrowth(g, g.company.crew, g.ship, true);
+  assert.ok(eng.practice.engineering - port > port, 'a flight day teaches more than a port day');
+  eng.traits = ['Claustrophobic'];
+  eng.record.flightDays = 449;
+  Growth.dailyGrowth(g, g.company.crew, g.ship, true);
+  assert.ok(eng.traits.includes('Calm') && !eng.traits.includes('Claustrophobic'), eng.traits.join(','));
+  const tough = hand(g);
+  for (let k = 0; k < 3; k += 1) { g.injureCrew(tough, 1); tough.injuredDays = 0; }
+  Growth.earnTraits(g, tough);
+  assert.ok(tough.traits.includes('Hard to Kill'));
+  const before = tough.traits.length;
+  Growth.earnTraits(g, tough);
+  assert.equal(tough.traits.length, before, 'earned once');
+});
+
+test('GR5 levelling up never takes a skill past what someone could become', () => {
+  const c = new CrewMember({ name: 'Low Ceiling', attributes: { command: 50, navigation: 68, engineering: 50, tactical: 50 }, rolePreference: 'navigation', hiddenPotential: 20 });
+  assert.equal(Math.round(55 + 0.45 * 20), 64);
+  c.gainExperience(5400, new RNG(3));
+  assert.equal(c.level, MAX_LEVEL);
+  assert.equal(c.attributes.navigation, 68, 'already past their ceiling: no more growth');
+  const high = new CrewMember({ name: 'High Ceiling', attributes: { command: 50, navigation: 60, engineering: 50, tactical: 50 }, rolePreference: 'navigation', hiddenPotential: 95 });
+  high.gainExperience(5400, new RNG(3));
+  assert.ok(high.attributes.navigation > 70);
+});
+
+test('GR6 role ratings and market value follow skill, level and specialties', () => {
+  const juno = Characters.makeCandidate(CHARACTER_BY_ID.juno);
+  assert.equal(Growth.bestRole(juno).id, 'pilot');
+  assert.equal(Growth.bestRole(juno).rating, 63);
+  const v0 = Growth.marketWage(juno);
+  juno.attributes.navigation = 80;
+  assert.ok(Growth.marketWage(juno) > v0 + 60);
+  juno.specialties = { Survey: 2 };
+  assert.ok(Growth.marketWage(juno) >= v0 + 60 + 16);
+  juno.level = 6;
+  assert.ok(Growth.roleRatings(juno).find((r) => r.id === 'pilot').rating > 80);
+  assert.equal(Growth.valueLabel(juno), 'A bargain');
+});
+
+test('GR7 people worth more than they\'re paid ask for a raise; say no too often and they leave', () => {
+  const g = newTestGame();
+  const ace = hand(g, { navigation: 88 });
+  ace.wage = 120; ace.baseWage = 120; ace.joinedDay = g.day - 61;
+  Growth.checkRaises(g);
+  assert.ok(ace.raiseAsk && ace.raiseAsk.amount > 120);
+  assert.ok(!g.founder.raiseAsk);
+  const i = g.company.crew.indexOf(ace);
+  const m0 = ace.morale;
+  assert.equal(g.answerRaise(i, true).ok, true);
+  assert.ok(ace.wage > 120 && ace.morale > m0);
+  const agreed = ace.wage;
+  ace.gainExperience(ace.level * 120, g.rng);
+  assert.ok(ace.wage > agreed, 'level raises build on the new pay');
+  // Refusals.
+  const cheap = hand(g, { engineering: 90 });
+  cheap.wage = 110; cheap.baseWage = 110; cheap.joinedDay = 1;
+  for (let k = 0; k < 3 && g.company.crew.includes(cheap); k += 1) {
+    cheap.raiseAsk = { day: g.day, amount: 200 };
+    g.answerRaise(g.company.crew.indexOf(cheap), false);
+  }
+  assert.ok(!g.company.crew.includes(cheap), 'took a better offer');
+  // Ignoring a request counts as no.
+  const waiting = hand(g);
+  waiting.raiseAsk = { day: g.day - 14, amount: 150 };
+  const l0 = waiting.loyalty;
+  Growth.checkRaises(g);
+  assert.equal(waiting.raiseAsk, null);
+  assert.ok(waiting.loyalty < l0);
+  assert.deepEqual(peopleInvariants(g), []);
+});
+
+test('GR8 growth saves exactly, the validator cleans it, and a long career keeps every rule', () => {
+  const g = newTestGame();
+  const c = hand(g, { navigation: 60 });
+  g.setPost(g.company.crew.indexOf(c), 'pilot');
+  for (let i = 0; i < 7; i += 1) finishJob(g, 'Survey', 'SUCCESS');
+  c.raiseAsk = { day: g.day, amount: 222 };
+  assert.deepEqual(strip(roundTrip(g).toSave()), strip(g.toSave()));
+  const raw = JSON.parse(JSON.stringify(g.toSave()));
+  const rc = raw.company.crew.find((x) => x.name === c.name);
+  rc.practice = { navigation: -4, charisma: 9 };
+  rc.specialties = { Survey: 7, Smuggling: 1 };
+  rc.record = { wins: 'many', jobs: [] };
+  rc.raiseAsk = { day: 'soon' };
+  raw.company.crew[0].raiseAsk = { day: 1, amount: 500 };
+  const loaded = GameSession.fromSave(raw);
+  const lc = loaded.company.crew.find((x) => x.name === c.name);
+  assert.deepEqual(lc.practice, {});
+  assert.deepEqual(lc.specialties, { Survey: 2 });
+  assert.equal(lc.record.wins, 0);
+  assert.equal(lc.raiseAsk, null);
+  assert.equal(loaded.founder.raiseAsk, null);
+  assert.deepEqual(peopleInvariants(loaded), []);
+  const bot = new AutoplayBot({ snapshot: newTestGame({ seed: 8 }).toSave(), seed: 8 });
+  const report = bot.run(400);
+  assert.deepEqual(report.invariantFailures.map((f) => `${f.day}: ${f.reasons.join('; ')}`), []);
+  const crew = bot.session.company.crew;
+  assert.ok(crew.some((x) => Object.keys(x.specialties ?? {}).length), 'someone earned a specialty');
+  assert.ok(crew.some((x) => (x.record?.decidedWins?.navigation ?? 0) + (x.record?.captainWins ?? 0) > 10));
+});
+
+// The UI can't run without a browser, but its modules must at least load:
+// this catches duplicate names and syntax errors the engine tests can't see.
+const uiLoadErrors = [];
+for (const mod of ['../src/ui/UIController.js', '../src/ui/NewGameUI.js', '../src/ui/art.js']) {
+  try { await import(mod); } catch (error) { uiLoadErrors.push(`${mod}: ${error.message}`); }
+}
+test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;
 for (const { name, fn } of tests) {

@@ -20,6 +20,7 @@ import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
 import * as Officers from './Officers.js';
 import * as Characters from './Characters.js';
+import * as Growth from './Growth.js';
 import { REACH_RULES } from '../data/reach.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
@@ -441,7 +442,7 @@ export default class GameSession {
     const mult = this.mod('xpMult') * modValue(personalEffects(crewMember), 'xpMult');
     const skill = focus ?? Officers.postOf(crewMember)?.skill ?? null;
     crewMember.gainExperience(amount * mult, this.rng, skill).forEach((e) => {
-      this.log(`${crewMember.name} reached level ${e.level}; ${e.stat} +${e.gain}.`);
+      this.log(`${crewMember.name} reached level ${e.level}${e.gain ? `; ${e.stat} +${e.gain}` : ''}.`);
       if (e.level === 5 || e.level === 10) Officers.noteMilestone(this, crewMember, `reached level ${e.level}.`, false);
     });
   }
@@ -460,6 +461,15 @@ export default class GameSession {
     this.ship.crewCount = this.company.crew.length;
   }
 
+  // A crew member who asked for a raise gets an answer.
+  answerRaise(index, agree) {
+    const g = this.guard(); if (g) return g;
+    const c = this.company.crew[index];
+    if (!c) return this.say('Crew member not found.', false);
+    const r = Growth.answerRaise(this, c, Boolean(agree));
+    return this.say(r.message, r.ok && agree);
+  }
+
   // Officer posts on your own ship.
   setPost(index, postId) {
     const g = this.guard(); if (g) return g;
@@ -474,6 +484,7 @@ export default class GameSession {
     const scaled = Math.max(1, Math.round(days * Math.min(1.5, personal) * durability));
     crewMember.injuredDays = Math.max(crewMember.injuredDays, scaled);
     crewMember.offDutyReason = null;
+    Growth.noteInjury(crewMember);
     this.stats.injuries += 1;
     this.log(`${crewMember.name} injured — off duty for ${scaled} day(s).`);
     return scaled;
@@ -790,6 +801,7 @@ export default class GameSession {
     const { rng, company, ship } = this;
     const contract = ship.activeContract;
     if (!contract) return;
+    const decider = this.getContractSkill(contract).actor;
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     if (result === 'SUCCESS') {
       const launchMode = OPERATION_MODES[ship.travelPlan?.mode] ?? ship.getOperationModeModifiers();
@@ -836,6 +848,7 @@ export default class GameSession {
       this.stats.missionsFailed += 1;
       this.say(`Contract failed: ${contract.type}. Only the deposit is paid. Hull integrity -${damage}.${injuryNote}`, false);
     }
+    Growth.contractGrowth(this, company.crew, ship, contract, result, decider);
     ship.totalMissionsCompleted += 1;
     ship.historyLog.unshift(`Day ${this.day}: ${contract.type} resolved as ${result}.`);
     if (ship.historyLog.length > HISTORY_KEPT) ship.historyLog.length = HISTORY_KEPT;
@@ -993,6 +1006,8 @@ export default class GameSession {
     }
     this.processSpeciesFriction();
     Officers.officerDay(this, company.crew, ship, (c, xp, focus) => this.grantXp(c, xp, focus));
+    Growth.dailyGrowth(this, company.crew, ship, !docked);
+    Growth.checkRaises(this);
     Fleet.runFleetDay(this);
     this.reconcileCharacters();
 

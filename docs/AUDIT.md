@@ -89,7 +89,7 @@ and scores lower.
 | 36 | Balance | Reputation hits 100 in every long career, so tiers stop meaning anything. | **Fixed (v2.2)** — gains are halved from reputation 60 and quartered from 80, and reputation above 50 fades by 1 every 10 days. Test R1. |
 | 37 | Balance | Escort dominates contract choice (46% of jobs in 4-year runs); **Survey is almost never taken (1 job in 815)**. | **Fixed (v2.2)** — Survey pays ×1.2 with ×1.4 XP; Escort pay is ×1.18. In 2-year careful runs the job mix is Escort 37%, Freight 19%, Survey 13%, Emergency 13%, Passenger 12%, Salvage 6% (was Escort 46%, Survey under 1%). |
 
-## P2 — Medium (63 found, 50 fixed, 4 partly, 9 open)
+## P2 — Medium (63 found, 51 fixed, 3 partly, 9 open)
 
 | # | Area | Finding | Status |
 |---|---|---|---|
@@ -143,7 +143,7 @@ and scores lower.
 | 85 | Events | No event chains or consequences that come back later (the miners you rescued, the dealer you crossed). | **Partly (v2.4)** — fleet radio calls have follow-ups weeks later (sealed cargo traced by customs, a broker's friends, rescued miners, pirates who come back). The flagship's own events are still one-off. |
 | 86 | Events | Docked events can fire on the day you planned to launch, with no way to defer. | **Open** — by design (the calendar waits), but noted |
 | 87 | Crew | `resolve` is worked out once when hired and never changes, even as loyalty moves. | **Fixed (v2.2)** — resolve is recomputed daily from loyalty and discipline. |
-| 88 | Crew | No pay negotiation or raises asked for; wages only move on level-ups. | **Partly (v2.4, v2.7)** — fleet captains ask for raises (and get poached by rivals). In v2.7 some written characters' stories turn on pay (offer Juno a raise to stay). Ordinary crew still only get raises on level-ups. |
+| 88 | Crew | No pay negotiation or raises asked for; wages only move on level-ups. | **Fixed (v2.8)** — crew worth at least a quarter more than they're paid ask for a raise (greedier people ask sooner). You agree or refuse; ignoring it for 14 days counts as no. Refused three times while worth 40% more than their pay, they leave for a better offer. Fleet captains still negotiate by radio. |
 | 89 | Crew | Crew have no memory of events (who you sided with in a dispute). | **Partly (v2.4, v2.7)** — fleet captains keep a record of how you treated their calls. In v2.7 the six written characters remember: their story flags carry choices forward (cover for Teo once and it shapes how his last beat goes), and every crew member keeps a service record. Ordinary crew still don't remember individual events. |
 | 90 | Crew | Captain archetype stats like negotiation, tactical, salvage and discipline are set but never used. | **Open** |
 | 91 | Crew | `tactical` and `resolve` base attributes on crew archetypes are unused. | **Fixed (v2.7)** — everyone now has a `tactical` skill (old saves get one worked out from command and navigation). It decides the Security Chief's effect, fleet fight checks, claim jumpers in the Shoals and Nadia Voss's story. `resolve` shapes morale loss. |
@@ -230,9 +230,9 @@ and scores lower.
 |---|---|---|---|---|
 | P0 | 15 | 15 | 0 | 0 |
 | P1 | 22 | 20 | 2 | 0 |
-| P2 | 63 | 50 | 4 | 9 |
+| P2 | 63 | 51 | 3 | 9 |
 | P3 | 60 | 16 | 2 | 42 |
-| **All** | **160** | **101** | **8** | **51** |
+| **All** | **160** | **102** | **7** | **51** |
 
 Every P0 is fixed. Of the P1s, reputation saturation and the contract-type mix were fixed in v2.2 together with a
 bot balance pass; free-play money is partly answered by the Shipyard (bigger ships are a real cost) and fully only

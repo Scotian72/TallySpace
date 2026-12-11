@@ -16,6 +16,7 @@ import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
 import * as Officers from './Officers.js';
 import * as Characters from './Characters.js';
+import * as Growth from './Growth.js';
 import { RIVAL, REACH_RULES } from '../data/reach.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -481,6 +482,7 @@ function fleetDay(s, entry) {
   if (docked) spend(s, entry, systemById[ship.location].dockFee ?? 0, 'fees');
   crewDay(s, entry, mods, docked);
   Officers.officerDay(s, entry.crew, ship, (c, xp, focus) => view.grantXp(c, xp, focus), { toLog: false });
+  Growth.dailyGrowth(s, entry.crew, ship, !docked, { toLog: false });
   const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult');
   if (s.rng.next() < wearChance) ship.applyCompartmentDamage(s.rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']), s.rng.int(1, 3));
   if (docked) handleResignation(s, entry);
@@ -715,6 +717,7 @@ function resolveFleetContract(s, entry, view, mods) {
   const contract = ship.activeContract;
   const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
   const chance = view.getSuccessChance(contract);
+  const decider = view.getContractSkill(contract).actor;
   const roll = rng.int(1, 100);
   const result = roll <= chance ? 'SUCCESS' : roll <= chance + 20 ? 'PARTIAL' : 'FAILURE';
   const to = systemById[contract.destination].short;
@@ -747,6 +750,7 @@ function resolveFleetContract(s, entry, view, mods) {
     const victim = rng.pick(fit);
     if (victim && rng.next() < 0.3 * modValue(mods, 'injuryMult') * modValue(personalEffects(victim), 'injuryMult')) {
       victim.injuredDays = Math.max(victim.injuredDays, rng.int(2, 6));
+      Growth.noteInjury(victim);
       s.stats.injuries += 1;
       hurt = ` ${victim.name} was hurt.`;
     }
@@ -755,6 +759,7 @@ function resolveFleetContract(s, entry, view, mods) {
     s.stats.fleetJobs.failed += 1;
     report(s, entry, `${contract.type} to ${to} failed: deposit only, hull -${damage}.${hurt}`);
   }
+  Growth.contractGrowth(s, entry.crew, ship, contract, result, decider, { toLog: false });
   Reach.onContractResolved(s, contract, result, { fleet: true });
   ship.totalMissionsCompleted += 1;
   ship.historyLog.unshift(`Day ${s.day}: ${contract.type} resolved as ${result}.`);

@@ -132,6 +132,7 @@ export default class AutoplayBot {
     if (careful) this.manageFleet();
     if (careful) this.manageGate();
     if (careful) this.manageOfficers();
+    this.manageRaises(careful);
 
     // A finished ship waiting at a yard: fly back for it before taking more work.
     const order = s.shipOrder;
@@ -163,6 +164,20 @@ export default class AutoplayBot {
     }
     this.idleDays = (this.idleDays ?? 0) + 1;
     this.lastAction = 'WAIT';
+  }
+
+  // Raises: a careful owner pays officers and anyone worth keeping when the
+  // money is there; a reckless one says no.
+  manageRaises(careful) {
+    const s = this.session;
+    [...s.company.crew].forEach((c) => {
+      if (!c.raiseAsk) return;
+      const i = s.company.crew.indexOf(c);
+      const agree = careful && s.company.cash > 25000 && (Boolean(c.post) || c === s.ship.captain || c.characterId || (c.raiseRefusals ?? 0) >= 2);
+      this.act(agree ? 'RAISE_YES' : 'RAISE_NO', s.answerRaise(i, agree));
+      this.report.raises = (this.report.raises ?? 0) + (agree ? 1 : 0);
+      this.report.raisesRefused = (this.report.raisesRefused ?? 0) + (agree ? 0 : 1);
+    });
   }
 
   // Fill empty officer posts with the best-suited hand, on every ship.

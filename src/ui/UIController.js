@@ -19,6 +19,8 @@ import { FLEET_RULES } from '../data/shipyard.js';
 import { POSTS, POST_IDS, OFFICER_RULES, potentialLabel } from '../data/officers.js';
 import { postOf, rankOf, daysInPost, officerEffects, officersOf, potentialKnown } from '../engine/Officers.js';
 import { CHARACTER_BY_ID } from '../data/characters.js';
+import { SKILLS, SKILL_LABELS, SKILL_SHORT as SKILL_ABBR } from '../data/growth.js';
+import { roleRatings, bestRole, marketWage, valueLabel, specialtyNames, skillCeiling, practiceProgress } from '../engine/Growth.js';
 
 export function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -681,7 +683,7 @@ export default class UIController {
         <div class="crew-name"><strong>${esc(c.name)}</strong>${c.characterId ? '<span class="tag tag--star" title="Someone worth knowing: they have a story">&#9733;</span>' : ''}${c.isFounder ? '<span class="tag tag--gold">Founder</span>' : ''}${c.isCaptain ? '<span class="tag tag--captain">Captain</span>' : ''}${status}</div>
         <p class="subtext">${esc(sp)} · ${esc(c.archetype)} · ${esc(c.rolePreference)} · ${c.wage ? `${money(c.wage)}/day` : 'no wage (owner)'}</p>
         <div class="xp" title="${c.level >= MAX_LEVEL ? 'Maximum level' : `${Math.round(c.experience)} of ${c.level * XP_PER_LEVEL} XP to level ${c.level + 1}`}"><span>Lv ${c.level}${c.level >= MAX_LEVEL ? ' · max' : ''}</span>${bar(c.level >= MAX_LEVEL ? 100 : c.experience, { max: c.level * XP_PER_LEVEL, cls: 'bar--xp' })}</div>
-        <div class="skills"><span>CMD <b>${c.attributes.command}</b></span><span>NAV <b>${c.attributes.navigation}</b></span><span>ENG <b>${c.attributes.engineering}</b></span><span>TAC <b>${c.attributes.tactical ?? '–'}</b></span></div>
+        ${this.growthBlock(s, c, index)}
         ${this.officerRow(s, c, index)}
         <div class="crew-bars">
           <label>Morale ${c.morale}</label>${bar(c.morale, { color: conditionColor(c.morale) })}
@@ -698,6 +700,31 @@ export default class UIController {
         </div>
       </div>
     </li>`;
+  }
+
+  // Skills with practice towards the next point, role ratings, value,
+  // specialties and any raise request.
+  growthBlock(s, c, index) {
+    const known = potentialKnown(s, c);
+    const cap = skillCeiling(c);
+    const skills = SKILLS.map((k) => {
+      const v = c.attributes[k] ?? 0;
+      const atCap = known && v >= cap;
+      return `<div class="skill-line" title="${esc(SKILL_LABELS[k])}: ${v}${known ? ` · can reach about ${Math.max(cap, v)}` : ''}${atCap ? ' (at their peak)' : ` · ${Math.round(practiceProgress(c, k) * 100)}% to the next point`}">
+        <span class="skill-name">${SKILL_ABBR[k]}</span><b>${v}</b>${bar(atCap ? 100 : practiceProgress(c, k) * 100, { cls: atCap ? 'bar--peak' : 'bar--practice' })}</div>`;
+    }).join('');
+    const best = bestRole(c);
+    const ratings = roleRatings(c).map((r) => `<span class="role-rating ${r.id === best.id ? 'role-rating--best' : ''}" title="${esc(r.name)} rating: ${esc(SKILL_LABELS[r.skill].toLowerCase())} plus 2% for each level of experience">${esc(r.name)} <b>${r.rating}</b></span>`).join('');
+    const specs = specialtyNames(c).map((x) => `<span class="tag tag--spec" title="${x.tier === 2 ? '+6' : '+3'}% success on ${esc(x.type)} jobs">${esc(x.name)}</span>`).join('');
+    const worth = c.isFounder ? '' : `<span class="subtext">Worth about ${money(marketWage(c))}/day · ${esc(valueLabel(c))}</span>`;
+    const ask = c.raiseAsk ? `<div class="raise-ask">
+        <span><strong>Asking for a raise:</strong> ${money(c.raiseAsk.amount)}/day (now ${money(c.wage)}). Answer within ${Math.max(0, 14 - (s.day - c.raiseAsk.day))} days.${(c.raiseRefusals ?? 0) >= 2 ? ' <em>They\'ve been turned down twice already.</em>' : ''}</span>
+        <span class="controls"><button type="button" data-action="raise-yes" data-arg="${index}" ${s.isOver ? 'disabled' : ''}>Agree</button><button type="button" class="btn-ghost btn-ghost--danger" data-action="raise-no" data-arg="${index}" ${s.isOver ? 'disabled' : ''}>Refuse</button></span>
+      </div>` : '';
+    return `<div class="skill-grid">${skills}</div>
+      <div class="role-ratings">${ratings}</div>
+      ${specs || worth ? `<div class="officer-row">${specs}${worth}</div>` : ''}
+      ${ask}`;
   }
 
   // Post, rank, mentoring and potential for one crew member.
@@ -741,6 +768,7 @@ export default class UIController {
         ${c.pitch ? `<p class="recruit-pitch">${esc(c.pitch)}</p>` : ''}
         <p class="subtext">${esc(species[c.species]?.name ?? 'Human')} · ${esc(c.archetype)} · ${esc(c.rolePreference)}</p>
         <div class="skills"><span>CMD <b>${c.attributes.command}</b></span><span>NAV <b>${c.attributes.navigation}</b></span><span>ENG <b>${c.attributes.engineering}</b></span><span>TAC <b>${c.attributes.tactical ?? '–'}</b></span></div>
+        <p class="subtext">Best as ${esc(bestRole(c).name)} (${bestRole(c).rating}) · worth about ${money(marketWage(c))}/day · <span class="${marketWage(c) >= c.wage * 1.2 ? 'good' : ''}">${esc(valueLabel(c))}</span></p>
         <div class="tags">${c.traits.map((t) => `<span class="tag ${TRAIT_EFFECTS[t] ? 'tag--trait' : ''}">${esc(t)}</span>`).join('')}</div>
       </div>
       <button type="button" data-action="hire" data-arg="${i}" ${full || !docked || s.isOver || company.cash < c.wage ? 'disabled' : ''}>Hire<small>${money(c.wage)}/day</small></button>

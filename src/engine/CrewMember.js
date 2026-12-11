@@ -5,6 +5,8 @@ export const XP_PER_LEVEL = 120;
 const LEVEL_EFFECT = 0.02;  // +2% effectiveness per level above 1
 const RAISE_PER_LEVEL = 0.04; // +4% of the hiring wage per level (not compounding)
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
+// Potential sets how far anyone's skills can grow (see data/growth.js).
+const CEILING = (potential) => Math.round(55 + 0.45 * (potential ?? 50));
 
 export default class CrewMember {
   constructor({
@@ -148,7 +150,8 @@ export default class CrewMember {
           : 'command');
       const current = this.attributes[stat] ?? 50;
       const raw = rng.int(1, 3) + Math.round(this.hiddenPotential / 50);
-      const gain = current >= 85 ? 1 : current >= 75 ? Math.max(1, raw - 1) : raw;
+      const cap = CEILING(this.hiddenPotential);
+      const gain = current >= cap ? 0 : Math.min(cap - current, current >= 85 ? 1 : current >= 75 ? Math.max(1, raw - 1) : raw);
       this.attributes[stat] = Math.min(100, current + gain);
       if (!this.isFounder) this.wage = Math.round((this.baseWage ?? this.wage) * (1 + RAISE_PER_LEVEL * (this.level - 1)));
       levelUps.push({ level: this.level, stat, gain: this.attributes[stat] - current });

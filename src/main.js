@@ -133,6 +133,8 @@ const handlers = {
   },
   hire: (i) => commit(session.hireCrew(Number(i))),
   captain: (i) => commit(session.assignCaptain(Number(i))),
+  'raise-yes': (i) => commit(session.answerRaise(Number(i), true)),
+  'raise-no': (i) => commit(session.answerRaise(Number(i), false)),
   'set-post': (arg) => { const [i, post] = String(arg).split('|'); commit(session.setPost(Number(i), post || null)); },
   'fleet-post': (arg) => { const [id, i, post] = String(arg).split('|'); commit(session.setFleetPost(id, i, post || null)); },
   dismiss: (i) => {

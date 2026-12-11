@@ -4,9 +4,11 @@ Where the game stands after v2.1.0 (see [AUDIT.md](AUDIT.md) for the 87 open aud
 
 ---
 
-## 1. Where things stand (v2.7.0)
+## 1. Where things stand (v2.8.0)
 
-v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 added the Shipyard: used ships, ship design, trade-ins and financing. v2.3 added the fleet: up to three more ships run by hired captains under your standing orders. v2.4 gives those captains a voice: radio calls, temperaments, trust, and choices that come back weeks later. v2.5 makes the Reach a living place: drifting security, conditions on stations and lanes, standing at each station, and a rival company, Marrow Line. v2.6 opens a second region, the Ferrous Shoals, through the Kejik jump gate. v2.7 gives the crew somewhere to go: officer posts with ranks, mentoring and visible potential, and six written characters whose stories move on while they serve. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
+The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 added the Shipyard: used ships, ship design, trade-ins and financing. v2.3 added the fleet: up to three more ships run by hired captains under your standing orders. v2.4 gives those captains a voice: radio calls, temperaments, trust, and choices that come back weeks later. v2.5 makes the Reach a living place: drifting security, conditions on stations and lanes, standing at each station, and a rival company, Marrow Line. v2.6 opens a second region, the Ferrous Shoals, through the Kejik jump gate. v2.7 gives the crew somewhere to go: officer posts with ranks, mentoring and visible potential, and six written characters whose stories move on while they serve. v2.8 makes people grow by doing the work: practice, potential ceilings, specialties, earned traits, role ratings, market value and raises. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
 
 **Done**
 - Stakes: ship loan with weekly payments, win on payoff, lose to repossession or bankruptcy, three difficulties, career score.

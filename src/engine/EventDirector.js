@@ -6,6 +6,7 @@ import { modValue } from './Modifiers.js';
 import * as Reach from './Reach.js';
 import { systemById } from '../data/systems.js';
 import { applyCharacterEffect, crewOf } from './Characters.js';
+import { practise } from './Growth.js';
 import { PERKS } from '../data/characters.js';
 import { RIVAL } from '../data/reach.js';
 
@@ -56,7 +57,7 @@ export function getCheckOdds(s, check) {
   const skill = actor ? actor.effectiveSkill(check.skill) : 30;
   const bonus = typeof check.bonus === 'function' ? check.bonus(s) : check.bonus ?? 0;
   const chance = Math.round(50 + (skill - check.dc) * 1.5 + modValue(mods, 'eventCheck') + bonus);
-  return { chance: Math.max(10, Math.min(95, chance)), who: actor?.name ?? 'Nobody' };
+  return { chance: Math.max(10, Math.min(95, chance)), who: actor?.name ?? 'Nobody', actor };
 }
 
 export function maybeTriggerEvent(s, context) {
@@ -115,9 +116,11 @@ export function resolveEvent(s, optionIndex) {
   let outcome = null;
   if (option.check) {
     // Re-roll the odds now: crew state may have changed since it was shown.
-    const { chance } = getCheckOdds(s, option.check);
+    const { chance, actor } = getCheckOdds(s, option.check);
     const passed = s.rng.int(1, 100) <= chance;
     outcome = passed ? 'success' : 'failure';
+    // Whoever made the call learns from it, either way.
+    if (actor && s.company.crew.includes(actor)) practise(s, actor, option.check.skill, passed ? 3 : 2);
     effects = passed ? option.success : option.failure;
     text = (passed ? option.successText : option.failureText)({ s, ctx });
   } else {

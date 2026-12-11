@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version: **v2.7.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
+Current version: **v2.8.0**. See [docs/VISION.md](docs/VISION.md) for the long-range plan, [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
 
 ## Run it
 
@@ -57,6 +57,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Fleet.js` | Fleet ships run by hired captains: buying, crew transfers, standing orders, the daily run, selling, save/load |
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
 | `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
+| `src/engine/Growth.js`, `src/data/growth.js` | Growth by doing: practice and potential ceilings, specialties, earned traits, role ratings, market value, raise requests |
 | `src/engine/Characters.js`, `src/data/characters.js` | The six written characters: where they wait to be hired, their story beats and events, and what happens to them |
 | `src/engine/Regions.js`, `src/data/regions.js` | Regions and jump gates: region of each station, the transit licence, tolls |
 | `src/engine/Reach.js`, `src/data/reach.js` | The living Reach: drifting security, station and lane conditions, station standing, news, and Marrow Line, the rival company. Has its own random stream. |
@@ -73,6 +74,23 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v2.8.0: growth by doing
+- **Skills grow with practice.**
+  - Whoever decides a job practises that skill (5 points for a success, 3 otherwise).
+  - An officer whose post fits the job (a Pilot on a survey) learns from it too.
+  - The captain learns leadership from every job and every day in command.
+  - Officers practise their post's skill every day, more in flight than in port.
+  - Whoever makes an event's skill check learns from it, pass or fail.
+  - Practice turns into skill points more slowly as skill rises.
+- **Potential is a real ceiling now** (55 + 0.45 × potential), for practice and level-ups alike. Exceptional people can reach the high 90s; ordinary ones top out in the high 70s.
+- **Specialties** come from a record of jobs done: 6 successful jobs of one type gives the first tier (+3% on that type), 15 the second (+6%). For example Surveyor, then Master Surveyor; Convoy Hand, then Convoy Veteran.
+- **Earned traits:** time, hard knocks and good work change people. Calm after 450 flight days; Hard to Kill after three injuries; Routewise after 20 piloting wins; Steadfast after 20 rough jobs; Mentor after 150 days of teaching; Natural Leader after 50 wins in command. Claustrophobic and Reckless can fade.
+- **Role ratings and value:** every crew member and recruit shows Captain, Pilot, Engineer and Security ratings, their best role, and what they're worth per day ("A bargain", "Fair pay", "Paid well").
+- **Raises:** people worth a lot more than their pay ask for one. Refuse three times and they leave for a better offer.
+- Everything saves, the validator cleans damaged growth data, and the invariant checker watches skills, practice and raises.
+- A new test loads the UI modules, after a duplicate name in the crew screen slipped past the engine tests during development.
+- Balance: careful bots paid off 18 of 18 Normal careers and 17 of 18 Hard ones, with no rule failures. Raises are a real cost: the bots end two-year careers with less cash than in v2.7. 9 new tests (130 in all).
 
 ### v2.7.0: officers, growth and people worth knowing
 - **Officer posts on every ship:** Pilot (navigation: speed, fuel, survey and emergency jobs), Chief Engineer (engineering: wear, repair cost, salvage) and Security Chief (tactical: incidents, hull damage, escorts). One officer per post; the captain holds none. The effect scales with the officer's skill (nothing below 46) and their rank.

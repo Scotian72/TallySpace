@@ -2,6 +2,7 @@
 // recommendation, skill checks, outcomes, trust, and follow-up calls.
 // A pending call pauses the calendar the same way a choice event does.
 import { FLEET_CALLS, fleetCallsById, TEMPERAMENTS, temperamentOf, DISPUTE_REASONS } from '../data/fleetCalls.js';
+import { noteInjury } from './Growth.js';
 import { FLEET_RULES as F } from '../data/shipyard.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
@@ -239,6 +240,7 @@ function applyFleetEffects(s, entry, fx, ctx, rec) {
     if (c) {
       const days = s.rng.int(fx.injure.days[0], fx.injure.days[1]);
       c.injuredDays = Math.max(c.injuredDays, days);
+      noteInjury(c);
       s.stats.injuries += 1;
       changes.push(`${c.name} injured ${days} days`);
     }

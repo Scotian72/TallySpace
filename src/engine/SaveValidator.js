@@ -5,6 +5,7 @@ import { systemById } from '../data/systems.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { POSTS } from '../data/officers.js';
 import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
+import { SKILLS, SPECIALTIES } from '../data/growth.js';
 import { CONDITIONS } from '../data/reach.js';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -122,6 +123,31 @@ function cleanPerson(c) {
   if (c.joinedDay != null && !Number.isInteger(c.joinedDay)) delete c.joinedDay;
   if (c.characterId != null && !CHARACTER_BY_ID[c.characterId]) delete c.characterId;
   if (c.offDutyReason != null && typeof c.offDutyReason !== 'string') c.offDutyReason = null;
+  // Growth by doing (v2.8).
+  const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  if (c.practice != null) {
+    if (!obj(c.practice)) c.practice = {};
+    Object.keys(c.practice).forEach((k) => { if (!SKILLS.includes(k) || !isNum(c.practice[k]) || c.practice[k] < 0) delete c.practice[k]; });
+  }
+  if (c.specialties != null) {
+    if (!obj(c.specialties)) c.specialties = {};
+    Object.keys(c.specialties).forEach((k) => { const t = c.specialties[k]; if (!SPECIALTIES[k] || !Number.isInteger(t) || t < 1) delete c.specialties[k]; else c.specialties[k] = Math.min(2, t); });
+  }
+  if (c.record != null) {
+    if (!obj(c.record)) c.record = {};
+    const r = c.record;
+    ['wins', 'rough', 'flightDays', 'injuries', 'mentorDays', 'captainWins'].forEach((k) => { if (r[k] != null && (!isNum(r[k]) || r[k] < 0)) r[k] = 0; });
+    ['decidedWins', 'jobs'].forEach((k) => {
+      if (r[k] == null) return;
+      if (!obj(r[k])) r[k] = {};
+      Object.keys(r[k]).forEach((j) => { if (!isNum(r[k][j]) || r[k][j] < 0) delete r[k][j]; });
+    });
+    if (r.earned != null) r.earned = Array.isArray(r.earned) ? r.earned.filter((e) => typeof e === 'string') : [];
+  }
+  if (c.raiseAsk != null && !(obj(c.raiseAsk) && Number.isInteger(c.raiseAsk.day) && isNum(c.raiseAsk.amount) && c.raiseAsk.amount > 0)) c.raiseAsk = null;
+  if (c.raiseAsk && c.isFounder) c.raiseAsk = null;
+  if (c.raiseRefusals != null && (!Number.isInteger(c.raiseRefusals) || c.raiseRefusals < 0)) c.raiseRefusals = 0;
+  if (c.lastRaiseDay != null && !Number.isInteger(c.lastRaiseDay)) delete c.lastRaiseDay;
 }
 
 function validatePeople(data, repairs) {

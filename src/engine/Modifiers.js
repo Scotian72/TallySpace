@@ -5,6 +5,7 @@ import { MODULES, QUIRK_EFFECTS, ARCHETYPE_PERKS, COMMAND_STYLES, TRAIT_EFFECTS 
 import { COMPONENTS, FLEET_RULES } from '../data/shipyard.js';
 import { officerEffects, postOf, rankOf } from './Officers.js';
 import { perkEffects } from './Characters.js';
+import { specialtyEffects, specialtyNames } from './Growth.js';
 
 const TRUSTED_CAPTAIN = { success: 3 };
 const trustedCaptain = (session) => session.isFleetView && (session.ship.captain?.captainRecord?.trust ?? 0) >= FLEET_RULES.trustedAt;
@@ -41,6 +42,7 @@ export function computeShipModifiers(session) {
   if (trustedCaptain(session)) mergeEffects(mods, TRUSTED_CAPTAIN);
   perkEffects(session).forEach((p) => mergeEffects(mods, p.effects));
   session.activeCrew().forEach((c) => mergeEffects(mods, officerEffects(c)));
+  session.activeCrew().forEach((c) => mergeEffects(mods, specialtyEffects(c)));
   session.activeCrew().forEach((c) => {
     c.traits.forEach((t) => {
       mergeEffects(mods, TRAIT_EFFECTS[t]?.ship);
@@ -72,6 +74,10 @@ export function describeModifierSources(session) {
   session.activeCrew().forEach((c) => {
     const fx = officerEffects(c);
     if (Object.keys(fx).length) rows.push({ source: `${rankOf(c).name} ${postOf(c).name}: ${c.name}`, effects: fx });
+  });
+  session.activeCrew().forEach((c) => {
+    const fx = specialtyEffects(c);
+    if (Object.keys(fx).length) rows.push({ source: `${c.name}: ${specialtyNames(c).map((x) => x.name).join(', ')}`, effects: fx });
   });
   session.activeCrew().forEach((c) => c.traits.forEach((t) => {
     const fx = TRAIT_EFFECTS[t];

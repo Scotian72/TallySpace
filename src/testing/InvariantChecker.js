@@ -78,6 +78,16 @@ function checkPeople(session, failures) {
   ids.forEach((id) => { if (!CHARACTER_BY_ID[id]) failures.push(`Unknown character ${id}`); });
   Object.values(session.characters ?? {}).forEach((st) => { if (!Number.isInteger(st.stage) || st.stage < 0) failures.push('Story stage out of range'); });
   (session.perks ?? []).forEach((p) => { if (!PERKS[p]) failures.push(`Unknown perk ${p}`); });
+  // Growth by doing.
+  ships.forEach((sh) => sh.crew.forEach((c) => {
+    ['command', 'navigation', 'engineering', 'tactical'].forEach((k) => {
+      const v = c.attributes[k];
+      if (v != null && (!Number.isFinite(v) || v < 1 || v > 100)) failures.push(`${c.name}: ${k} out of range (${v})`);
+    });
+    Object.values(c.practice ?? {}).forEach((v) => { if (!Number.isFinite(v) || v < 0) failures.push(`${c.name}: bad practice points`); });
+    if (c.raiseAsk && (c.isFounder || !Number.isFinite(c.raiseAsk.amount))) failures.push(`${c.name}: bad raise request`);
+    if (!Number.isFinite(c.wage) || c.wage < 0) failures.push(`${c.name}: bad wage`);
+  }));
 }
 
 // The living Reach and Marrow Line.

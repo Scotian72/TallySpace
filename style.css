@@ -563,3 +563,19 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .post-sum small { color: #7dd3fc; }
 .post-sum--open { border-style: dashed; border-color: #475569; color: #94a3b8; }
 .posts-help { margin: 0 0 0.4rem; }
+
+/* ---------- v2.8 growth by doing ---------- */
+.skill-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.2rem 0.6rem; margin: 0.35rem 0; }
+.skill-line { font-size: 0.8rem; color: var(--muted); cursor: help; }
+.skill-line b { color: #e2e8f0; margin-left: 0.25rem; font-size: 0.9rem; }
+.skill-line .bar { height: 4px; margin-top: 0.15rem; }
+.bar--practice > span { background: #38bdf8; }
+.bar--peak > span { background: #a16207; }
+.role-ratings { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.25rem 0; }
+.role-rating { font-size: 0.75rem; padding: 0.05rem 0.45rem; border-radius: 6px; background: #1e293b; color: #94a3b8; }
+.role-rating b { color: #e2e8f0; }
+.role-rating--best { background: #0c4a6e; color: #bae6fd; }
+.tag--spec { border-color: #a16207; color: #fde68a; cursor: help; }
+.raise-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem; margin: 0.4rem 0; padding: 0.45rem 0.6rem; border: 1px solid #a16207; border-radius: 8px; background: rgba(161, 98, 7, 0.1); font-size: 0.82rem; }
+.raise-ask .controls { display: flex; gap: 0.4rem; }
+@media (max-width: 420px) { .skill-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
