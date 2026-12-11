@@ -484,7 +484,7 @@ export default class UIController {
     const tradeIn = tradeInValue(ship, s.day);
     const owed = Math.max(0, Math.ceil(s.loan.balance));
     const intro = `<div class="panel">
-      <div class="panel-head"><h2>${icon('yard')} Shipyard ${atYard ? `at ${esc(s.currentSystem.short)}` : ''}</h2><span class="subtext">Buy a used hull, or design and order your own. Your current ship goes in trade.</span></div>
+      <div class="panel-head"><h2>${icon('yard')} Shipyard ${atYard ? `at ${esc(s.currentSystem.short)}` : ''}</h2><span class="subtext">Buy a used hull or design your own. Trade in your ship, or keep it and add the new one to your fleet.</span></div>
       <div class="yard-current">
         ${shipProfile(shipLook(ship), { condition: averageCondition(ship) * 100, label: ship.name, seed: ship.name })}
         <div>
