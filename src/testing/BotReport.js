@@ -36,6 +36,8 @@ export function finalizeBotReport(report, session) {
   const rival = session.reach?.rival;
   report.rival = rival ? (rival.status === 'gone' ? `${rival.outcome}@${rival.goneDay}` : `${rival.status} ${Math.round(rival.strength)}`) : '-';
   report.rivalSnipes = session.stats.rivalSnipes ?? 0;
+  report.gateJumps = session.stats.gateJumps ?? 0;
+  report.licensed = Boolean(session.gateLicence);
   report.reputation = session.reputation;
   const career = session.getCareer();
   report.score = career.score;

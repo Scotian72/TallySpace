@@ -139,6 +139,7 @@ const handlers = {
   },
   rest: () => commit(session.restCrew()),
   refuel: () => commit(session.refuel()),
+  'buy-licence': () => commit(session.buyGateLicence()),
   repair: (scope) => commit(session.repairShip(scope)),
   'set-mode': (mode) => commit(session.setShipMode(mode)),
   travel: (id) => { ui.mapSelection = null; commit(session.travel(id)); },

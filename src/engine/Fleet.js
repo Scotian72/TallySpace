@@ -13,6 +13,7 @@ import { FLEET_RULES as F, SHIPYARD_RULES as R, SHIP_CLASSES } from '../data/shi
 import { systemById, laneDays } from '../data/systems.js';
 import { maybeFleetCall, handleResignation, pruneFollowUps, captainRecord } from './FleetCalls.js';
 import * as Reach from './Reach.js';
+import * as Regions from './Regions.js';
 import { RIVAL, REACH_RULES } from '../data/reach.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -373,6 +374,7 @@ export function setFleetOrder(s, entryId, field, value) {
     case 'sendTo': {
       if (!value) { o.sendTo = null; return s.say(`${name}: no destination.`); }
       if (!systemById[value]) return s.say('Unknown destination.', false);
+      if (systemById[value].region !== systemById[entry.ship.travelPlan?.to ?? entry.ship.location].region && !Regions.hasLicence(s)) return s.say(`${systemById[value].short} is beyond the gate: buy a transit licence first.`, false);
       if (value === entry.ship.location && !entry.ship.travelPlan) { o.sendTo = null; o.hold = true; return s.say(`${name} is already at ${systemById[value].short}: holding there.`); }
       o.sendTo = value;
       o.hold = false;
@@ -597,7 +599,7 @@ export function evaluateOffer(s, entry, view, contract) {
   const pPartial = Math.min(0.2, 1 - chance / 100);
   const pFail = Math.max(0, 1 - chance / 100 - pPartial);
   const advance = Math.round(payout * CONTRACT_ADVANCE_SHARE);
-  const costs = view.getVoyageFuel(days) * Reach.fuelPriceOf(s, ship.location) + view.dailyWages * days;
+  const costs = view.getVoyageFuel(days) * Reach.fuelPriceOf(s, ship.location) + view.dailyWages * days + Regions.tollFor(s, ship.location, contract.destination, ship);
   const net = payout * (chance / 100 + 0.55 * pPartial) + advance * pFail - costs;
   if (net <= 0) return null;
   return { contract, chance, days, payout, net: Math.round(net), perDay: net / days };
@@ -608,6 +610,7 @@ function depart(s, entry, view, to, contract, baseDays) {
   const { ship } = entry;
   const here = systemById[ship.location];
   if (!Reach.laneOpen(s, ship.location, to)) return false;
+  if (Regions.tollBlocker(s, ship.location, to, ship)) return false;
   const days = view.voyageDaysFor(to, baseDays);
   const price = Reach.fuelPriceOf(s, ship.location);
   const need = view.getVoyageFuel(days) + view.getDailyFuelBurn() * 2;
@@ -626,6 +629,8 @@ function depart(s, entry, view, to, contract, baseDays) {
   }
   if (ship.fuel < view.getVoyageFuel(days)) return false;
   ship.fuel = Math.max(0, ship.fuel - view.getJumpFuelCost());
+  const toll = Regions.tollFor(s, ship.location, to, ship);
+  if (toll) spend(s, entry, toll, 'otherExpense');
   ship.travelPlan = { from: ship.location, to, daysRemaining: days, totalDays: days, contractId: contract?.id ?? null, mode: 'NORMAL' };
   ship.jumps = (ship.jumps ?? 0) + 1;
   if (contract) {

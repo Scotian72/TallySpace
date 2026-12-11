@@ -6,6 +6,8 @@ import RNG from './RNG.js';
 import { REACH_RULES as R, RIVAL, RIVAL_REACH, CONDITIONS } from '../data/reach.js';
 import { CONTRACT_TYPE_NAMES } from '../data/rules.js';
 import { systems, systemById } from '../data/systems.js';
+import { REGIONS, GATE_RULES } from '../data/regions.js';
+import { gateBlocker } from './Regions.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 export const laneKey = (a, b) => [a, b].sort().join('|');
@@ -13,10 +15,19 @@ const short = (id) => systemById[id]?.short ?? id;
 
 // ------------------------------------------------------------ state
 
+// New Canaan knows you; Marrow Line's home doesn't like you; beyond the gate
+// nobody has heard of you.
+function startingStanding(sys) {
+  if (sys.id === 'new-canaan') return R.homeStanding;
+  if (sys.id === RIVAL.home) return R.rivalHomeStanding;
+  if (sys.id === 'lantern-gate') return GATE_RULES.shoalsGateStanding;
+  return REGIONS[sys.region]?.startStanding ?? R.standingStart;
+}
+
 function freshState(seed) {
   const stations = Object.fromEntries(systems.map((sys) => [sys.id, {
     pressure: 0,
-    standing: sys.id === 'new-canaan' ? R.homeStanding : sys.id === RIVAL.home ? R.rivalHomeStanding : R.standingStart
+    standing: startingStanding(sys)
   }]));
   return {
     stations,
@@ -78,7 +89,8 @@ export function fuelPriceOf(s, id) {
   return Math.round((sys?.fuelPrice ?? 70) * mult);
 }
 
-export const laneOpen = (s, a, b) => !conditionsOnLane(s, a, b).some((c) => CONDITIONS[c.type].closed);
+// Closed by a blockade, or a gate jump without a licence.
+export const laneOpen = (s, a, b) => !conditionsOnLane(s, a, b).some((c) => CONDITIONS[c.type].closed) && !gateBlocker(s, a, b);
 export const openNeighbours = (s, id) => (systemById[id]?.connectedSystems ?? []).filter((n) => laneOpen(s, id, n));
 
 export function laneBlockedUntil(s, a, b) {
@@ -107,6 +119,7 @@ export function changeStanding(s, id, delta) {
 
 function rivalWeight(id) {
   if (id === RIVAL.home) return RIVAL_REACH.home;
+  if (systemById[id]?.region !== systemById[RIVAL.home].region) return RIVAL_REACH.otherRegion;
   return systemById[RIVAL.home].connectedSystems.includes(id) ? RIVAL_REACH.near : RIVAL_REACH.far;
 }
 
@@ -127,7 +140,8 @@ export function contractWorld(s) {
     boomType: (id) => conditionsAt(s, id).find((c) => CONDITIONS[c.type].boom)?.data?.type ?? null,
     boardDelta: (id) => (standingOf(s, id) >= R.preferredAt ? 1 : standingOf(s, id) < R.distrustedBelow ? -1 : 0),
     pay: (originId, destId, type) => {
-      let mult = 1 + (standingOf(s, originId) - 50) * R.payPerPoint;
+      // The Shoals pay a frontier premium on work that starts there.
+      let mult = (1 + (standingOf(s, originId) - 50) * R.payPerPoint) * (REGIONS[systemById[originId]?.region]?.payMult ?? 1);
       const notes = [];
       [originId, destId].forEach((id) => conditionsAt(s, id).forEach((c) => {
         const def = CONDITIONS[c.type];

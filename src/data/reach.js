@@ -57,7 +57,7 @@ export const RIVAL = {
 };
 
 // How strongly the rival competes at each station: home, next door, further out.
-export const RIVAL_REACH = { home: 1.4, near: 1, far: 0.7 };
+export const RIVAL_REACH = { home: 1.4, near: 1, far: 0.7, otherRegion: 0.12 };
 
 // Conditions. `kind` is 'station' or 'lane'. Station conditions can move
 // security, fuel price, voyage time and pay for some job types (when the
@@ -93,10 +93,17 @@ export const CONDITIONS = {
   },
   'customs-crackdown': {
     kind: 'station', label: 'Customs crackdown', tone: 'bad', weight: 3, days: [6, 12],
-    canHit: (sys) => ['kejik-gate', 'new-canaan', 'vesta-ring'].includes(sys.id),
+    canHit: (sys) => ['kejik-gate', 'new-canaan', 'vesta-ring', 'lantern-gate', 'halvorsen-deep'].includes(sys.id),
     extraDays: 1, pay: { Passenger: 1.1, Freight: 1.05 },
     start: (n) => `Customs at ${n} are inspecting every arrival. Expect a day's delay; clean carriers are paid a little more.`,
     end: (n) => `The customs crackdown at ${n} is over.`
+  },
+  'ore-strike': {
+    kind: 'station', label: 'Ore strike', tone: 'good', weight: 3, days: [10, 18],
+    canHit: (sys) => sys.region === 'shoals' && sys.id !== 'lantern-gate',
+    pay: { Freight: 1.25, 'Salvage Lead': 1.15 },
+    start: (n) => `Prospectors have hit a rich seam near ${n}. Ore haulers are paid 25% more there, salvage crews 15%.`,
+    end: (n) => `The ore rush at ${n} has settled down.`
   },
   blockade: {
     kind: 'lane', label: 'Blockade', tone: 'bad', weight: 2, days: [4, 8],

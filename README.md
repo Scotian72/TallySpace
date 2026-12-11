@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version: **v2.5.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
+Current version: **v2.6.0**. See [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
 
 ## Run it
 
@@ -21,8 +21,8 @@ Then open http://localhost:8080.
 3. **Advance days.** Events pop up on the way (distress calls, customs, pirates, crew trouble). Choose what to do; some choices are skill checks.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard.
-6. **Reach tab:** the Reach changes while you fly. Security drifts, lanes close, fuel runs short, booms come and go. Each station has its own standing with you, and a rival company, Marrow Line, competes for the same work.
-7. **Shipyard tab** (New Canaan and Arclight Yard): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
+6. **Regions tab:** two regions of six stations, joined by the Kejik jump gate. Both change while you fly: security drifts, lanes close, fuel runs short, booms come and go. Each station has its own standing with you, and a rival company, Marrow Line, competes for the same work. A $30,000 transit licence opens the Ferrous Shoals, where work pays about 15% more.
+7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
 8. **Win** by paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
 
 The full guide is in the in-game **How to Play** tab.
@@ -37,7 +37,7 @@ The full guide is in the in-game **How to Play** tab.
 ## Developer tools
 
 ```bash
-npm test                                   # 102 engine tests (Node 18+, no installs)
+npm test                                   # 110 engine tests (Node 18+, no installs)
 npm run bot                                # careful bot: 730 days × 5 runs per ship
 node tools/run-bot.mjs 730 6 reckless      # reckless bot (should lose more often)
 node tools/run-bot.mjs 730 4 careful hard  # days, runs, style, difficulty
@@ -55,13 +55,14 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Loan.js`, `Career.js` | Loan maths and the end-of-career score |
 | `src/engine/Fleet.js` | Fleet ships run by hired captains: buying, crew transfers, standing orders, the daily run, selling, save/load |
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
+| `src/engine/Regions.js`, `src/data/regions.js` | Regions and jump gates: region of each station, the transit licence, tolls |
 | `src/engine/Reach.js`, `src/data/reach.js` | The living Reach: drifting security, station and lane conditions, station standing, news, and Marrow Line, the rival company. Has its own random stream. |
 | `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
 | `src/engine/*` | Ship, crew, company, contract board, RNG, new-game factory |
 | `src/data/rules.js` | **All balance numbers**: difficulties, contract types, upgrades, quirk/trait/perk effects |
 | `src/data/shipyard.js` | Frames, components, named ship classes, used-ship quirks and yard rules |
-| `src/data/events.js` | The 24 choice events (text, options, checks, outcomes) |
-| `src/data/*` | Systems (with map positions), ships, species, archetypes, names |
+| `src/data/events.js` | The 28 choice events (text, options, checks, outcomes) |
+| `src/data/*` | Stations (with region and map positions), ships, species, archetypes, names |
 | `src/ui/art.js` | Procedural SVG: sector map, ship schematics and side profiles, crew portraits, icons |
 | `src/ui/*` | DOM rendering (`UIController`) and the new-game screen |
 | `src/main.js` | Wires the UI to a `GameSession`: screens, autosave, import/export |
@@ -69,6 +70,15 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v2.6.0: the Ferrous Shoals
+- **A second region** beyond Kejik Gate: Lantern Gate, Halvorsen Deep (a shipyard), Saltmarsh Colony, Copperhead Refinery, the Pale Reef and Wren's Edge, on eight lanes of their own. Twelve stations in all.
+- **The gate.** A Kejik Gate Authority transit licence ($30,000, reputation 30+, sold at either gate station) covers the whole company. Each jump takes a day and pays a toll ($250 times the hull's size). Without a licence the gate lane is closed to you, the board and the fleet; with one, gate jobs appear on the board with the toll shown.
+- **A different economy.** Work that starts in the Shoals pays 15% more. You start there as a stranger (standing 25, 30 at Lantern Gate). Fuel is dear except at Copperhead. A new condition, the ore strike, happens only in the Shoals. Marrow Line has little presence there.
+- **Four Shoals events:** a Consortium cutter that wants to inspect you, a fever at Saltmarsh, a ninety-year-old colony ship with its passenger list still readable, and prospectors facing claim jumpers (a *tactical* check).
+- **Map:** buttons switch between the two region maps; the gate appears as a portal at the map's edge (locked until you hold a licence), and the ship is drawn going through it. The Reach tab is now **Regions**, grouped by region. Fleet ships can be ordered beyond the gate once you're licensed.
+- Old saves load with the Shoals added and no licence. Balance: the bot's payoff rates are unchanged within noise (Normal 4/6, 6/6, 6/6; Hard 5/6, 6/6, 5/6). Careful bots buy the licence in free play. 8 new tests (110 in all), including a 240-day bot career inside the Shoals.
+
 
 ### v2.5.0: the living Reach and Marrow Line
 - **Security drifts.** Pirates slowly press the frontier stations (security below 50) and patrols hold the safe ones. Escort jobs you or your fleet deliver push security back up; Survey jobs help a little. A monthly news line reports the station that has moved most.

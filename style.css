@@ -525,3 +525,21 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .map-legend .legend-lane { width: 16px; height: 0; border-radius: 0; background: none; border-top: 2px dashed; }
 .map-legend .legend-lane--closed { border-color: #ef4444; }
 .map-legend .legend-lane--slow { border-color: #f59e0b; }
+
+/* ---------- v2.6 regions and the gate ---------- */
+.map-regions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.map-region-btn { padding: 4px 12px; border-radius: 999px; font-size: 0.85rem; background: var(--panel-2); border: 1px solid var(--line-2, #334155); color: #cbd5e1; min-height: 32px; }
+.map-region-btn.active { border-color: #a78bfa; color: #ede9fe; background: #2e1065; }
+.map-note { margin: 6px 0 0; }
+.lane--gate { stroke: #a78bfa; stroke-width: 2.5; stroke-dasharray: 2 5; }
+.gate-node--locked circle:first-of-type { stroke: #64748b; }
+.gate-label { fill: #c4b5fd; }
+.gate-spin { transform-origin: 0 0; animation: gate-spin 6s linear infinite; }
+@keyframes gate-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .gate-spin { animation: none; } }
+.map-legend .legend-gate { width: 9px; height: 9px; border-radius: 50%; border: 2px solid #a78bfa; background: transparent; }
+.chip--gate, .tag--gate { border-color: #7c3aed; color: #ddd6fe; }
+.gate-card { margin: 8px 0; }
+.card--inset { background: var(--panel-2); border: 1px solid #4c1d95; border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; justify-items: start; }
+.region-block { margin-top: 1.25rem; }
+.region-head h2 { font-size: 1.15rem; }

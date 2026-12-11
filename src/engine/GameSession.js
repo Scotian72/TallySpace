@@ -17,6 +17,7 @@ import * as Yard from './Shipyard.js';
 import * as Fleet from './Fleet.js';
 import { resolveFleetCall } from './FleetCalls.js';
 import * as Reach from './Reach.js';
+import * as Regions from './Regions.js';
 import { REACH_RULES } from '../data/reach.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
@@ -77,6 +78,7 @@ export default class GameSession {
     this.fleetFollowUps = [];
     this.reach = null;
     this.reachRng = null;
+    this.gateLicence = null;
     this.pendingReport = null;
     this.lastEventResult = null;
     this.eventHistory = [];
@@ -144,6 +146,7 @@ export default class GameSession {
       eventHistory: [...(data.eventHistory ?? [])],
       overdraftDays: data.overdraftDays ?? 0,
       portHoldUntil: data.portHoldUntil ?? 0,
+      gateLicence: data.gateLicence ?? null,
       lastRestDay: data.lastRestDay ?? 0,
       recruitSystem: data.recruitSystem ?? null,
       lastEventResult: deepCopy(data.lastEventResult ?? null),
@@ -216,6 +219,7 @@ export default class GameSession {
       eventHistory: [...this.eventHistory],
       overdraftDays: this.overdraftDays,
       portHoldUntil: this.portHoldUntil,
+      gateLicence: this.gateLicence,
       lastRestDay: this.lastRestDay,
       recruitSystem: this.recruitSystem,
       lastEventResult: deepCopy(this.lastEventResult),
@@ -360,6 +364,14 @@ export default class GameSession {
   standingAt(id) { return Reach.standingOf(this, id); }
   rivalShareAt(id) { return Reach.rivalShare(this, id); }
   laneOpen(a, b) { return Reach.laneOpen(this, a, b); }
+
+  // Regions and the gate.
+  get region() { return Regions.shipRegion(this); }
+  regionOf(id) { return Regions.regionOf(id); }
+  hasGateLicence() { return Regions.hasLicence(this); }
+  gateTollTo(to) { return Regions.tollFor(this, this.ship.location, to); }
+  getLicenceBlocker() { return Regions.licenceBlocker(this); }
+  buyGateLicence() { const g = this.guard(); if (g) return g; const r = Regions.buyLicence(this); return this.say(r.message, r.ok); }
   conditionsAt(id) { return Reach.conditionsAt(this, id); }
   conditionsOnLane(a, b) { return Reach.conditionsOnLane(this, a, b); }
   getVoyageFuel(days) { return this.getJumpFuelCost() + days * this.getDailyFuelBurn(); }
@@ -380,11 +392,17 @@ export default class GameSession {
   launch({ to, baseDays, contractId = null }) {
     const fuelCost = this.getJumpFuelCost();
     const days = this.voyageDaysFor(to, baseDays);
+    const toll = Regions.tollFor(this, this.ship.location, to);
+    if (toll) {
+      this.company.cash -= toll;
+      this.trackFinance({ otherExpense: toll });
+      this.stats.gateJumps = (this.stats.gateJumps ?? 0) + 1;
+    }
     this.ship.fuel = Math.max(0, this.ship.fuel - fuelCost);
     this.ship.travelPlan = { from: this.ship.location, to, daysRemaining: days, totalDays: days, contractId, mode: this.ship.operationMode };
     this.ship.jumps = (this.ship.jumps ?? 0) + 1;
     this.stats.jumps += 1;
-    return { days, fuelCost };
+    return { days, fuelCost, toll };
   }
 
   // A warning added to launch messages when the tank leaves little room for a delay.
@@ -596,12 +614,14 @@ export default class GameSession {
     const to = systemById[destinationId];
     if (this.ship.activeContract) return this.say('Finish the active contract first.', false);
     if (!to || !from.connectedSystems.includes(destinationId)) return this.say('No lane connects those systems.', false);
+    const gate = Regions.gateBlocker(this, from.id, destinationId) ?? Regions.tollBlocker(this, from.id, destinationId);
+    if (gate) return this.say(gate, false);
     if (!Reach.laneOpen(this, from.id, destinationId)) return this.say(`The lane to ${to.short} is blockaded until day ${Reach.laneBlockedUntil(this, from.id, destinationId) + 1}.`, false);
     const baseDays = this.laneDays(from, to);
     const blocker = this.getLaunchBlocker(this.getVoyageFuel(this.voyageDaysFor(destinationId, baseDays)));
     if (blocker) return this.say(blocker, false);
-    const { days, fuelCost } = this.launch({ to: destinationId, baseDays });
-    return this.say(`Departed ${from.short} for ${to.short}. ETA ${days} day(s); ${fuelCost} fuel burned on departure.${this.fuelMarginNote()}`);
+    const { days, fuelCost, toll } = this.launch({ to: destinationId, baseDays });
+    return this.say(`Departed ${from.short} for ${to.short}. ETA ${days} day(s); ${fuelCost} fuel burned on departure.${toll ? ` Gate toll $${toll.toLocaleString()}.` : ''}${this.fuelMarginNote()}`);
   }
 
   // Travel time between neighbours scales with map distance (1–3 days).
@@ -687,6 +707,8 @@ export default class GameSession {
     if (absent) return `This ship has no ${absent.replace(/([A-Z])/g, ' $1').toLowerCase()}.`;
     const missing = Object.entries(contract.requires ?? {}).find(([key, min]) => (this.ship.compartments[key] ?? 100) < min);
     if (missing) return `Needs ${missing[0].replace(/([A-Z])/g, ' $1').toLowerCase()} at ${missing[1]}+ (now ${this.ship.compartments[missing[0]]}).`;
+    const gate = Regions.gateBlocker(this, contract.origin, contract.destination) ?? Regions.tollBlocker(this, contract.origin, contract.destination);
+    if (gate) return gate;
     if (!Reach.laneOpen(this, contract.origin, contract.destination)) return `The lane to ${systemById[contract.destination].short} is blockaded until day ${Reach.laneBlockedUntil(this, contract.origin, contract.destination) + 1}.`;
     return this.getLaunchBlocker(this.getVoyageFuel(this.voyageDaysFor(contract.destination, contract.durationDays)));
   }
@@ -698,12 +720,13 @@ export default class GameSession {
     const fuel = this.getVoyageFuel(days);
     const fuelCost = fuel * this.fuelPriceAt(this.ship.location);
     const wages = this.dailyWages * days;
+    const toll = Regions.tollFor(this, contract.origin, contract.destination);
     const pPartial = Math.min(0.2, 1 - chance / 100);
     const pFail = Math.max(0, 1 - chance / 100 - pPartial);
     const advance = Math.round(payout * ADVANCE_SHARE);
     const expected = Math.round(payout * (chance / 100 + 0.55 * pPartial) + advance * pFail);
     const { skill, actor } = this.getContractSkill(contract);
-    return { days, payout, advance, chance, fuel, fuelCost, wages, expected, profitIfSuccess: payout - wages - fuelCost, skill, actor: actor?.name ?? 'nobody', blocker: this.getContractBlocker(contract) };
+    return { days, payout, advance, chance, fuel, fuelCost, wages, toll, expected, profitIfSuccess: payout - wages - fuelCost - toll, skill, actor: actor?.name ?? 'nobody', blocker: this.getContractBlocker(contract) };
   }
 
   acceptContract(contractId) {
@@ -718,8 +741,8 @@ export default class GameSession {
     this.trackFinance({ income: active.advance });
     this.ship.activeContract = active;
     this.selectedContractId = null;
-    const { days, fuelCost } = this.launch({ to: contract.destination, baseDays: contract.durationDays, contractId });
-    return this.say(`Contract accepted: ${contract.type} to ${systemById[contract.destination].short}. $${active.advance.toLocaleString()} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.${this.fuelMarginNote()}`);
+    const { days, fuelCost, toll } = this.launch({ to: contract.destination, baseDays: contract.durationDays, contractId });
+    return this.say(`Contract accepted: ${contract.type} to ${systemById[contract.destination].short}. $${active.advance.toLocaleString()} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll $${toll.toLocaleString()}.` : ''}${this.fuelMarginNote()}`);
   }
 
   resolveContract(result) {

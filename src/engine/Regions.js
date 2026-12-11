@@ -1,0 +1,64 @@
+// Regions and jump gates: which region a station is in, whether a lane is a
+// gate jump, the company's transit licence, and the toll on each jump.
+// One licence covers every ship the company owns, fleet ships included.
+import { REGIONS, GATES, GATE_RULES as G } from '../data/regions.js';
+import { systemById } from '../data/systems.js';
+import { DIFFICULTIES } from '../data/rules.js';
+
+export const regionOf = (id) => systemById[id]?.region ?? 'reach';
+export const regionInfo = (id) => REGIONS[regionOf(id)];
+
+export function gateBetween(a, b) {
+  return GATES.find((g) => (g.a === a && g.b === b) || (g.a === b && g.b === a)) ?? null;
+}
+export const isGateLane = (a, b) => Boolean(gateBetween(a, b));
+export const isGateStation = (id) => GATES.some((g) => g.a === id || g.b === id);
+export const hasLicence = (s) => Boolean(s.gateLicence);
+
+// The region the ship is in: where it's docked, or where it's headed.
+export function shipRegion(s, ship = s.ship) {
+  return regionOf(ship.travelPlan?.to ?? ship.location);
+}
+
+// Why this lane can't be used, or null. Only gate lanes have a licence rule.
+export function gateBlocker(s, a, b) {
+  const gate = gateBetween(a, b);
+  if (!gate || hasLicence(s)) return null;
+  return `Jumping to ${systemById[b]?.short ?? b} needs a ${gate.authority} transit licence. Buy one at ${systemById[gate.a].short} or ${systemById[gate.b].short}.`;
+}
+
+// Toll for one ship through the gate: bigger hulls pay more.
+export function gateToll(ship) {
+  return Math.round(G.tollBase * (ship?.contractScale ?? 1));
+}
+export const tollFor = (s, from, to, ship = s.ship) => (isGateLane(from, to) ? gateToll(ship) : 0);
+
+// Cash check for a jump: the toll may not take you past the overdraft limit.
+export function tollBlocker(s, from, to, ship = s.ship) {
+  const toll = tollFor(s, from, to, ship);
+  if (!toll) return null;
+  const limit = DIFFICULTIES[s.difficulty]?.creditLimit ?? 0;
+  return s.company.cash - toll < -limit ? `The gate toll is $${toll.toLocaleString()} and the company account can't cover it.` : null;
+}
+
+export function licenceBlocker(s) {
+  if (hasLicence(s)) return 'You already hold a transit licence.';
+  if (s.ship.travelPlan) return 'The Gate Authority office is on the station: dock first.';
+  if (!isGateStation(s.ship.location)) return `Licences are sold at ${GATES.map((g) => `${systemById[g.a].short} or ${systemById[g.b].short}`).join(', ')}.`;
+  if (s.reputation < G.licenceMinRep) return `The Authority licenses established carriers only: reputation ${G.licenceMinRep} needed (you have ${s.reputation}).`;
+  if (s.company.cash < G.licencePrice) return `The licence costs $${G.licencePrice.toLocaleString()}.`;
+  return null;
+}
+
+export function buyLicence(s) {
+  const blocker = licenceBlocker(s);
+  if (blocker) return { ok: false, message: blocker };
+  s.company.cash -= G.licencePrice;
+  s.trackFinance({ otherExpense: G.licencePrice });
+  s.gateLicence = { day: s.day };
+  const gate = GATES[0];
+  s.log(`Bought a ${gate.authority} transit licence for $${G.licencePrice.toLocaleString()}. The Ferrous Shoals are open to the whole company.`);
+  return { ok: true, message: `Licensed. Every ship in your company can now jump the gate (toll $${gateToll(s.ship).toLocaleString()} a jump for this hull).` };
+}
+
+export { REGIONS, GATES, G as GATE_RULES };

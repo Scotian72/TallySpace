@@ -172,10 +172,15 @@ export function securityColor(sec) {
 // `canTravelTo` lists systems the player can click to fly to right now.
 // `world` (optional) is the living Reach: current security and fuel, closed
 // or slow lanes, and condition marks per station.
-export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null }) {
+// `systems` are the stations of one region. `gates` are that region's jump
+// gates: { station, to, x, y, label, locked } drawn as a portal at the edge.
+// `region` = { name, nebula: [colour, colour] } for the backdrop.
+export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null }) {
   const lanes = new Set();
+  const visible = new Set(systems.map((x) => x.id));
   let laneSvg = '';
   systems.forEach((a) => a.connectedSystems.forEach((id) => {
+    if (!visible.has(id)) return;
     const key = [a.id, id].sort().join('|');
     if (lanes.has(key)) return;
     lanes.add(key);
@@ -187,6 +192,22 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
   }));
 
   let nodes = '';
+  gates.forEach((g) => {
+    const a = systemById[g.station];
+    const active = ship.travelPlan && [ship.travelPlan.from, ship.travelPlan.to].sort().join('|') === [g.station, g.to].sort().join('|');
+    const state = world?.lane(g.station, g.to);
+    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${g.x}" y2="${g.y}" class="lane lane--gate ${active ? 'lane--active' : ''} ${state === 'closed' ? 'lane--closed' : ''}"/>`;
+    const clickable = canTravelTo.includes(g.to);
+    const hl = highlight === g.to;
+    nodes += `<g class="node gate-node ${clickable ? 'node--click' : ''} ${g.locked ? 'gate-node--locked' : ''}" ${clickable ? `data-travel="${g.to}" tabindex="0" role="button" aria-label="${attr(g.label)}"` : ''} transform="translate(${g.x} ${g.y})">
+      <title>${attr(g.label)}${g.locked ? ' (transit licence needed)' : ''}</title>
+      ${hl ? '<circle r="20" fill="none" stroke="#fde047" stroke-width="2" stroke-dasharray="4 3"/>' : ''}
+      <circle r="13" fill="#0b1224" stroke="#a78bfa" stroke-width="2.5"/>
+      <circle r="7" fill="none" stroke="#c4b5fd" stroke-width="1.5" stroke-dasharray="3 2" class="gate-spin"/>
+      ${g.locked ? '<path d="M-3 1h6v5h-6z M-2 1v-2a2 2 0 0 1 4 0v2" fill="none" stroke="#e2e8f0" stroke-width="1.3"/>' : ''}
+      <text y="${g.y < 60 ? 28 : -18}" x="${g.x < 60 ? 6 : 0}" class="node-sub gate-label" style="text-anchor:${g.x < 60 ? 'start' : 'middle'}">${attr(g.label)}</text>
+    </g>`;
+  });
   systems.forEach((s) => {
     const here = !ship.travelPlan && ship.location === s.id;
     const target = ship.travelPlan?.to === s.id;
@@ -209,21 +230,24 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
 
   let shipSvg = '';
   const plan = ship.travelPlan;
-  const from = systemById[plan ? plan.from : ship.location];
-  const to = plan ? systemById[plan.to] : from;
+  // Off-map ends of a gate jump are drawn at the portal.
+  const point = (id, other) => (visible.has(id) ? systemById[id] : gates.find((g) => g.to === id && g.station === other) ?? null);
+  const from = point(plan ? plan.from : ship.location, plan?.to);
+  const to = plan ? point(plan.to, plan.from) : from;
   const t = plan ? Math.max(0.04, Math.min(0.96, progress)) : 0;
-  const x = from.x + (to.x - from.x) * t;
-  const y = from.y + (to.y - from.y) * t;
-  const angle = plan ? (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI + 90 : -45;
+  const x = from && to ? from.x + (to.x - from.x) * t : 0;
+  const y = from && to ? from.y + (to.y - from.y) * t : 0;
+  const angle = plan && from && to ? (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI + 90 : -45;
   const offset = plan ? '' : 'translate(-22 -22)';
-  shipSvg = `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) ${offset} rotate(${angle.toFixed(1)})" class="map-ship">
+  if (from && to) shipSvg = `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) ${offset} rotate(${angle.toFixed(1)})" class="map-ship">
     <path d="M0 -10 L6 6 L0 3 L-6 6 Z" fill="#e2e8f0" stroke="#38bdf8" stroke-width="1.5"/>
     ${plan ? '<path d="M-2 6 L0 13 L2 6" fill="#f97316" class="flame"/>' : ''}
   </g>`;
 
-  return `<svg class="sector-map" viewBox="0 0 600 380" role="img" aria-label="Sector map of the Tally Reach">
-    <defs><radialGradient id="neb1" cx="0.7" cy="0.3" r="0.6"><stop offset="0" stop-color="#7c3aed" stop-opacity="0.22"/><stop offset="1" stop-color="#7c3aed" stop-opacity="0"/></radialGradient>
-    <radialGradient id="neb2" cx="0.2" cy="0.8" r="0.5"><stop offset="0" stop-color="#0ea5e9" stop-opacity="0.18"/><stop offset="1" stop-color="#0ea5e9" stop-opacity="0"/></radialGradient></defs>
+  const [n1, n2] = region?.nebula ?? ['#7c3aed', '#0ea5e9'];
+  return `<svg class="sector-map" viewBox="0 0 600 380" role="img" aria-label="Sector map of ${attr(region?.name ?? 'the Tally Reach')}">
+    <defs><radialGradient id="neb1" cx="0.7" cy="0.3" r="0.6"><stop offset="0" stop-color="${n1}" stop-opacity="0.22"/><stop offset="1" stop-color="${n1}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="neb2" cx="0.2" cy="0.8" r="0.5"><stop offset="0" stop-color="${n2}" stop-opacity="0.18"/><stop offset="1" stop-color="${n2}" stop-opacity="0"/></radialGradient></defs>
     <rect width="600" height="380" fill="#030712"/>
     <rect width="600" height="380" fill="url(#neb1)"/><rect width="600" height="380" fill="url(#neb2)"/>
     ${starfield(600, 380, 140, 7)}

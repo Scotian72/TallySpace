@@ -19,12 +19,16 @@
 //   recruit, payoutMult, heal
 // Reach and rival keys: standing (current station), rivalStrength,
 //   rivalRelation, loseCrew (who), raiseOf{who,pct}, rivalOutcome
-//   ('bought'|'hired'|'folded'), hireRival
+//   ('bought'|'hired'|'folded'), hireRival, standingAt{id,amount} (a named station)
 //
 // `scripted: true` events never fire at random; the game starts them itself.
 
 const rivalActive = (s) => s.reach?.rival && s.reach.rival.status !== 'gone';
 const cashAtLeast = (n) => (s) => (s.company.cash >= n ? null : `Needs $${n.toLocaleString()}`);
+// Where the ship is, or is headed: Shoals events only happen beyond the gate.
+const inShoals = (s) => s.region === 'shoals';
+const at = (...ids) => (s) => !s.ship.travelPlan && ids.includes(s.ship.location);
+const headingTo = (...ids) => (s) => Boolean(s.ship.travelPlan) && ids.includes(s.ship.travelPlan.to);
 
 export const EVENTS = [
   {
@@ -369,6 +373,67 @@ export const EVENTS = [
         text: ({ ctx }) => `${ctx.rivalOwner} looks at you for a long time. "Fine. But I'm not making the coffee." She moves her kit aboard that night.` },
       { label: 'Let them fold', effects: { rivalOutcome: 'folded', standing: 3 },
         text: ({ ctx }) => `You tell ${ctx.rivalOwner} you can't help. ${ctx.rival} is gone within the week.` }
+    ]
+  },
+  // ------------------------------------------------ the Ferrous Shoals
+  {
+    id: 'consortium-inspection',
+    context: 'transit',
+    weight: 7,
+    condition: (s) => inShoals(s) && Boolean(s.ship.activeContract),
+    title: 'Consortium Cutter',
+    text: ({ ctx }) => `A Halvorsen Consortium patrol cutter matches course and asks to see your ore manifests. You aren't carrying ore. They want to look anyway. In the Shoals the Consortium is the closest thing to the law, and everyone knows it.`,
+    options: [
+      { label: 'Let them board', hint: 'Lose a day; the Consortium remembers cooperative carriers', effects: { delay: 1, standing: 2, fatigue: 2 }, text: () => 'Two inspectors spend a day opening crates and leave a Consortium clearance sticker on the airlock. It might help.' },
+      { label: 'Cite the gate treaty', hint: 'Command check: Consortium cutters have no authority over transit traffic', check: { skill: 'command', dc: 64 },
+        success: { rep: 2, morale: 3 }, successText: ({ ctx }) => `${ctx.captain} reads them the treaty clause, word for word. The cutter peels away. The crew enjoys that more than they should.`,
+        failure: { delay: 2, standing: -3, cash: -800 }, failureText: () => 'They impound you for two days for "obstruction" and fine you $800. The treaty is real. So is their cutter.' },
+      { label: 'Pay the inspection fee', hint: '$500', requires: cashAtLeast(500), effects: { cash: -500 }, text: () => 'A $500 "inspection waiver" and they wave you on. Nobody writes a receipt.' }
+    ]
+  },
+  {
+    id: 'saltmarsh-fever',
+    context: 'docked',
+    weight: 6,
+    condition: (s) => inShoals(s) && !s.ship.travelPlan && s.ship.location !== 'saltmarsh',
+    title: 'Fever at Saltmarsh',
+    text: ({ ctx }) => `A broadcast from Saltmarsh Colony: a fever is going through the children's ward and the colony's supply run is two weeks out. A medic at ${ctx.here} has crates of antiviral ready, if someone will fly them there for cost.`,
+    options: [
+      { label: 'Fly the medicine for cost', hint: '$1,200 of your own fuel and time; Saltmarsh will not forget', requires: cashAtLeast(1200), effects: { cash: -1200, rep: 4, morale: 6, standingAt: { id: 'saltmarsh', amount: 15 } },
+        text: () => 'You make the run on your own account. At Saltmarsh they meet the ship at the airlock, and somebody\'s grandmother insists on feeding your whole crew.' },
+      { label: 'Fund another carrier', hint: '$600 toward a hired run', requires: cashAtLeast(600), effects: { cash: -600, rep: 1, standingAt: { id: 'saltmarsh', amount: 5 } }, text: () => 'You put money toward a charter. The medicine gets there. Your name is on the list of donors, near the bottom.' },
+      { label: "It's not your problem", hint: 'The crew heard the broadcast too', effects: { morale: -5 }, text: () => 'Nobody argues. Nobody talks much, either.' }
+    ]
+  },
+  {
+    id: 'reef-names',
+    context: 'transit',
+    weight: 6,
+    condition: (s) => headingTo('pale-reef', 'wrens-edge', 'copperhead')(s) && (s.ship.travelPlan.from === 'pale-reef' || s.ship.travelPlan.to === 'pale-reef'),
+    title: 'A Ship With Names',
+    text: ({ ctx }) => `${ctx.navigator} picks up an intact hull drifting off the Pale Reef: a colony transport from the first fleet, ninety years dead. Her name plate is readable. So is the passenger list, etched by the door, the way they did it then.`,
+    options: [
+      { label: 'Salvage her', hint: 'Engineering check; good money, and the families will hear', check: { skill: 'engineering', dc: 60 },
+        success: { cash: 3800, standingAt: { id: 'pale-reef', amount: -6 }, morale: -2 }, successText: ({ ctx }) => `${ctx.engineer} strips a reactor housing worth $3,800. It's legal. It doesn't feel it.`,
+        failure: { hull: -6, injure: { who: 'engineer', days: [2, 4] } }, failureText: ({ ctx }) => `Ninety-year-old bulkheads don't hold. ${ctx.engineer} is hurt getting out.` },
+      { label: 'Copy the passenger list for the families', hint: 'Lose a day; the Reef families keep a registry', effects: { delay: 1, rep: 3, morale: 4, standingAt: { id: 'pale-reef', amount: 12 } },
+        text: () => 'It takes a day to photograph every name. At the Reef registry an old man finds his grandmother on it, and sits down on the floor.' },
+      { label: 'Log the position and move on', effects: {}, text: () => 'You file the coordinates with the Reef registry and keep course.' }
+    ]
+  },
+  {
+    id: 'claim-jumpers',
+    context: 'docked',
+    weight: 6,
+    condition: at('copperhead', 'wrens-edge'),
+    title: 'Claim Jumpers',
+    text: ({ ctx }) => `Two prospectors at ${ctx.here} have a registered claim and a problem: a crew with guns is on the way to take it. They can't pay much, but they'll give you a share of the first barge if you'll sit on the claim until the Consortium registrar arrives.`,
+    options: [
+      { label: 'Sit on the claim', hint: 'Tactical check; a share of the ore if it holds', check: { skill: 'tactical', dc: 62 },
+        success: { cash: 4200, rep: 3, xp: 20, standing: 6 }, successText: ({ ctx }) => `${ctx.captain} parks the ship over the claim with the running lights on and the weapons bay open. The jumpers think better of it. The prospectors pay you $4,200 from the first barge.`,
+        failure: { hull: -9, injure: { who: 'crewA', days: [2, 5] }, standing: -2 }, failureText: ({ ctx }) => `They don't think better of it. ${ctx.crewA} is hurt in the exchange and the hull is scarred. The registrar arrives the next day, too late.` },
+      { label: 'Sell them a ride out instead', hint: 'Safe; a small fee', effects: { cash: 600, standing: 1 }, text: () => "You fly the prospectors to safety for $600. They'll file again somewhere else." },
+      { label: 'Stay out of it', effects: { standing: -1 }, text: () => 'You keep the ship docked. The prospectors find someone else, or they don\'t.' }
     ]
   }
 ];

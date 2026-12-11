@@ -94,6 +94,10 @@ export function validateSave(input) {
   data.contractBoard.contracts = data.contractBoard.contracts.filter((c) => c && systemById[c.origin] && systemById[c.destination] && isNum(c.payout));
   validateFleet(data, repairs);
   validateReach(data, repairs);
+  if (data.gateLicence != null && !(typeof data.gateLicence === 'object' && Number.isInteger(data.gateLicence.day))) {
+    data.gateLicence = null;
+    repairs.push('damaged gate licence removed');
+  }
   return { data, repairs };
 }
 

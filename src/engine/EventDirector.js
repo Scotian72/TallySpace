@@ -4,6 +4,7 @@ import { EVENTS } from '../data/events.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { modValue } from './Modifiers.js';
 import * as Reach from './Reach.js';
+import { systemById } from '../data/systems.js';
 import { RIVAL } from '../data/reach.js';
 
 const eventsById = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
@@ -192,7 +193,12 @@ export function applyEffects(s, fx, ctx) {
   if (fx.standing) {
     const here = s.ship.travelPlan?.to ?? s.ship.location;
     const d = Reach.changeStanding(s, here, fx.standing);
-    if (d) changes.push(`standing at ${s.currentSystem.short} ${d > 0 ? '+' : ''}${Math.round(d)}`);
+    if (d) changes.push(`standing at ${systemById[here]?.short ?? here} ${d > 0 ? '+' : ''}${Math.round(d)}`);
+  }
+  if (fx.standingAt) {
+    const { id, amount } = fx.standingAt;
+    const d = Reach.changeStanding(s, id, amount);
+    if (d) changes.push(`standing at ${systemById[id]?.short ?? id} ${d > 0 ? '+' : ''}${Math.round(d)}`);
   }
   if (fx.rivalStrength) {
     if (fx.rivalStrength > 0) Reach.helpRival(s, fx.rivalStrength); else Reach.hurtRival(s, -fx.rivalStrength);
@@ -302,7 +308,7 @@ export function estimateOptionValue(s, optionIndex) {
     if (fx.recruit) v += 300;
     if (fx.payoutMult && s.ship.activeContract) v += s.ship.activeContract.payout * (fx.payoutMult - 1);
     if (fx.idle) v -= s.dailyWages;
-    v += (fx.standing ?? 0) * 120 - (fx.rivalStrength ?? 0) * 150 + (fx.rivalRelation ?? 0) * 15;
+    v += (fx.standingAt?.amount ?? 0) * 80 + (fx.standing ?? 0) * 120 - (fx.rivalStrength ?? 0) * 150 + (fx.rivalRelation ?? 0) * 15;
     if (fx.loseCrew) v -= 2500;
     if (fx.raiseOf) v -= 600;
     if (fx.hireRival) v += 1500;

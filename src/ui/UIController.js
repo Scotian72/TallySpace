@@ -1,7 +1,9 @@
 // Renders a GameSession into the page. Buttons carry data-action attributes;
 // one delegated listener hands them to main.js, which calls the engine,
 // autosaves and re-renders. Nothing here changes game state directly.
-import { systems, systemById } from '../data/systems.js';
+import { systems, systemById, systemsIn } from '../data/systems.js';
+import { REGIONS, GATES, GATE_RULES } from '../data/regions.js';
+import { gateBlocker, tollBlocker, isGateLane, isGateStation, regionOf } from '../engine/Regions.js';
 import { species } from '../data/species.js';
 import { CONTRACT_TYPES, MODULES, TRAIT_EFFECTS, DIFFICULTIES } from '../data/rules.js';
 import { describeModifierSources, formatEffect } from '../engine/Modifiers.js';
@@ -27,6 +29,31 @@ const titleCase = (key) => key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c
 function bar(value, { max = 100, color = null, cls = '' } = {}) {
   const w = Math.max(0, Math.min(100, (value / max) * 100));
   return `<span class="bar ${cls}"><span style="width:${w.toFixed(1)}%;${color ? `background:${color}` : ''}"></span></span>`;
+}
+
+// Jump-gate portals on one region's map.
+function mapGates(s, region) {
+  return GATES.flatMap((g) => [[g.a, g.b], [g.b, g.a]])
+    .filter(([station]) => regionOf(station) === region)
+    .map(([station, to]) => {
+      const gate = GATES.find((x) => x.portal[station]);
+      const p = gate.portal[station];
+      return { station, to, x: p.x, y: p.y, label: p.label, locked: !s.hasGateLicence() };
+    });
+}
+
+// The Gate Authority desk at a gate station.
+function gateCard(s) {
+  const gate = GATES[0];
+  if (s.hasGateLicence()) {
+    return `<p class="subtext gate-card">${icon('route')} Transit licence held since day ${s.gateLicence.day}. Gate toll for this hull: <strong>${money(s.gateTollTo(gate.a === s.ship.location ? gate.b : gate.a))}</strong> a jump.</p>`;
+  }
+  const blocker = s.getLicenceBlocker();
+  return `<div class="gate-card card--inset">
+    <strong>${esc(gate.authority)}</strong>
+    <p class="subtext">The gate to ${esc(REGIONS[regionOf(gate.a === s.ship.location ? gate.b : gate.a)].name)} is open to licensed carriers. A licence costs ${money(GATE_RULES.licencePrice)}, needs reputation ${GATE_RULES.licenceMinRep}, and covers every ship you own. Each jump then pays a toll (bigger hulls pay more).</p>
+    <button type="button" data-action="buy-licence" ${blocker ? 'disabled' : ''}>Buy transit licence (${money(GATE_RULES.licencePrice)})</button>${blocker ? ` <span class="subtext">${esc(blocker)}</span>` : ''}
+  </div>`;
 }
 
 // What the map needs to know about the living Reach right now.
@@ -80,6 +107,7 @@ export default class UIController {
     this.el = (id) => document.getElementById(id);
     this.activeTab = 'bridge';
     this.mapSelection = null;
+    this.mapRegion = null; // null: follow the ship
     this.onAction = () => {};
     this.endModalClosed = false;
     this.modalHtml = '';
@@ -178,6 +206,7 @@ export default class UIController {
     }
     if (action === 'fleet-order') { this.onAction('fleet-order', `${target.dataset.ship}|${target.dataset.field}|${arg}`); return; }
     if (action === 'map-clear') { this.mapSelection = null; this.onAction('render'); return; }
+    if (action === 'map-region') { this.mapRegion = arg; this.onAction('render'); return; }
     if (action === 'pay-custom') {
       const input = document.getElementById('pay-extra-amount');
       const raw = (input?.value ?? '').trim();
@@ -277,24 +306,33 @@ export default class UIController {
     const { ship } = s;
     const docked = !ship.travelPlan;
     const here = s.currentSystem;
-    const canTravelTo = docked && !s.isOver && !s.pendingEvent ? here.connectedSystems.filter((id) => s.laneOpen(here.id, id)) : [];
+    // A gate stays selectable without a licence, so the travel panel can say why.
+    const canTravelTo = docked && !s.isOver && !s.pendingEvent ? here.connectedSystems.filter((id) => s.laneOpen(here.id, id) || isGateLane(here.id, id)) : [];
     if (this.mapSelection && !canTravelTo.includes(this.mapSelection)) this.mapSelection = null;
     const progress = ship.travelPlan ? (ship.travelPlan.totalDays - ship.travelPlan.daysRemaining + 0.5) / ship.travelPlan.totalDays : 0;
-    const map = sectorMap({ systems, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s) });
+    const shipRegion = s.region;
+    if (this.mapRegion === shipRegion) this.mapRegion = null;
+    const viewRegion = this.mapRegion ?? shipRegion;
+    const map = sectorMap({ systems: systemsIn(viewRegion), systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion), region: REGIONS[viewRegion] });
+    const regionTabs = `<div class="map-regions" role="group" aria-label="Region map">${Object.values(REGIONS).map((r) => `<button type="button" class="map-region-btn ${r.id === viewRegion ? 'active' : ''}" data-action="map-region" data-arg="${r.id}" aria-pressed="${r.id === viewRegion}">${esc(r.name)}${r.id === shipRegion ? ' <span class="chip chip--you">You</span>' : ''}</button>`).join('')}</div>`;
 
     let travelPanel = '';
     if (this.mapSelection) {
       const to = systemById[this.mapSelection];
       const days = s.voyageDaysFor(to.id, s.laneDays(here, to));
       const fuel = s.getVoyageFuel(days);
-      const blocker = ship.activeContract ? 'On a contract.' : s.getLaunchBlocker(fuel);
+      const gate = isGateLane(here.id, to.id);
+      const toll = s.gateTollTo(to.id);
+      const blocker = ship.activeContract ? 'On a contract.' : gateBlocker(s, here.id, to.id) ?? tollBlocker(s, here.id, to.id) ?? s.getLaunchBlocker(fuel);
+      const licenceBtn = gate && !s.hasGateLicence() ? `<button type="button" data-action="buy-licence" ${s.getLicenceBlocker() ? 'disabled' : ''}>Buy transit licence (${money(GATE_RULES.licencePrice)})</button>` : '';
       travelPanel = `<div class="map-travel">
-        <div><strong>${esc(to.name)}</strong> <span class="subtext">security ${s.securityOf(to.id)} · fuel $${s.fuelPriceAt(to.id)} · dock $${to.dockFee}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}</span>
+        <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">Gate jump to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · fuel $${s.fuelPriceAt(to.id)} · dock $${to.dockFee}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}</span>
         ${conditionChips(s, to.id, here.id)}
         <p class="map-travel__desc">${esc(to.description)}</p>
-        <p>Empty run: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages. No pay.</p></div>
+        <p>Empty run: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages${toll ? `, ${money(toll)} gate toll` : ''}. No pay.</p></div>
         <div class="map-travel__btns"><button type="button" class="btn-primary" data-action="travel" data-arg="${to.id}" ${blocker ? 'disabled' : ''}>Fly to ${esc(to.short)}</button>
-        <button type="button" class="btn-ghost" data-action="map-clear">Cancel</button>${blocker ? `<p class="warning">${esc(blocker)}</p>` : ''}</div>
+        ${licenceBtn}
+        <button type="button" class="btn-ghost" data-action="map-clear">Cancel</button>${blocker ? `<p class="warning">${esc(blocker)}</p>` : ''}${licenceBtn && s.getLicenceBlocker() ? `<p class="subtext">${esc(s.getLicenceBlocker())}</p>` : ''}</div>
       </div>`;
     }
 
@@ -314,17 +352,18 @@ export default class UIController {
     } else {
       const jobs = s.contractBoard.contracts.length;
       voyage = `<div class="card voyage">
-        <div class="voyage-head">${icon('ship')}<div><h3>Docked at ${esc(here.name)}</h3><p class="subtext">Security ${s.securityOf(here.id)} · fuel $${s.fuelPriceAt(here.id)}/unit · dock fee $${here.dockFee}/day${here.yard ? ' · shipyard' : ''}</p></div></div>
+        <div class="voyage-head">${icon('ship')}<div><h3>Docked at ${esc(here.name)}</h3><p class="subtext">${esc(REGIONS[here.region].name)} · Security ${s.securityOf(here.id)} · fuel $${s.fuelPriceAt(here.id)}/unit · dock fee $${here.dockFee}/day${here.yard ? ' · shipyard' : ''}</p></div></div>
         <p>${esc(here.description)}</p>
         ${conditionChips(s, here.id)}
-        <p class="subtext">Your standing here: <strong>${esc(standingLabel(s.standingAt(here.id)))}</strong> (${Math.round(s.standingAt(here.id))})${s.rivalShareAt(here.id) > 0 ? ` · ${esc(RIVAL.name)} has about ${Math.round(s.rivalShareAt(here.id) * 100)}% of the work here` : ''}. <button type="button" class="link-btn" data-action="goto-tab" data-arg="reach">The Reach ▸</button></p>
+        ${isGateStation(here.id) ? gateCard(s) : ''}
+        <p class="subtext">Your standing here: <strong>${esc(standingLabel(s.standingAt(here.id)))}</strong> (${Math.round(s.standingAt(here.id))})${s.rivalShareAt(here.id) > 0 ? ` · ${esc(RIVAL.name)} has about ${Math.round(s.rivalShareAt(here.id) * 100)}% of the work here` : ''}. <button type="button" class="link-btn" data-action="goto-tab" data-arg="reach">Regions ▸</button></p>
         <div class="quick">
           <button type="button" class="btn-primary" data-action="goto-tab" data-arg="contracts">${jobs} contract${jobs === 1 ? '' : 's'} posted ▸</button>
           <button type="button" data-action="refuel" ${ship.fuel >= m.fuelCapacity || s.isOver ? 'disabled' : ''}>${refuelLabel(s, m)}</button>
           <button type="button" data-action="repair" data-arg="HULL" ${m.repairQuotes.HULL.damage === 0 || s.isOver ? 'disabled' : ''}>Patch hull (${money(m.repairQuotes.HULL.fullCost)})</button>
           <button type="button" data-action="rest" ${s.isOver || s.lastRestDay === s.day ? 'disabled' : ''} title="${s.lastRestDay === s.day ? 'Already had shore leave today' : 'Once a day'}">Shore leave (${money(m.restCost)})</button>
         </div>
-        <p class="subtext">Click a connected system on the map to fly there without a contract.</p>
+        <p class="subtext">Click a connected station on the map to fly there without a contract.</p>
       </div>`;
     }
 
@@ -332,9 +371,11 @@ export default class UIController {
     this.el('panel-bridge').innerHTML = `
       <div class="bridge">
         <div class="bridge-map panel">
+          ${regionTabs}
           ${map}
+          ${viewRegion !== shipRegion ? `<p class="subtext map-note">Viewing ${esc(REGIONS[viewRegion].name)}. Your ship is in ${esc(REGIONS[shipRegion].name)}.</p>` : ''}
           ${travelPanel}
-          <div class="map-legend"><span><i style="background:${securityColor(90)}"></i>safe</span><span><i style="background:${securityColor(50)}"></i>contested</span><span><i style="background:${securityColor(35)}"></i>risky</span><span><i style="background:${securityColor(10)}"></i>lawless</span><span><i class="legend-yard"></i>shipyard</span><span><i class="legend-lane legend-lane--closed"></i>lane closed</span><span><i class="legend-lane legend-lane--slow"></i>lane slow</span></div>
+          <div class="map-legend"><span><i style="background:${securityColor(90)}"></i>safe</span><span><i style="background:${securityColor(50)}"></i>contested</span><span><i style="background:${securityColor(35)}"></i>risky</span><span><i style="background:${securityColor(10)}"></i>lawless</span><span><i class="legend-yard"></i>shipyard</span><span><i class="legend-lane legend-lane--closed"></i>lane closed</span><span><i class="legend-lane legend-lane--slow"></i>lane slow</span><span><i class="legend-gate"></i>jump gate</span></div>
         </div>
         <div class="bridge-side">
           ${voyage}
@@ -359,7 +400,7 @@ export default class UIController {
     const quotes = s.contractBoard.contracts.map((c) => ({ c, q: s.getContractQuote(c) }));
     const cards = quotes.map(({ c, q }) => {
       const rules = CONTRACT_TYPES[c.type];
-      const net = q.expected - q.wages - q.fuelCost;
+      const net = q.expected - q.wages - q.fuelCost - (q.toll ?? 0);
       const reqs = Object.entries(c.requires ?? {}).map(([k, v]) => {
         const ok = (ship.compartments[k] ?? 100) >= v;
         return `<span class="tag ${ok ? '' : 'tag--bad'}">${esc(COMPARTMENT_LABELS[k] ?? k)} ${v}+ (${ship.compartments[k]})</span>`;
@@ -367,12 +408,12 @@ export default class UIController {
       return `<li class="contract ${q.blocker ? 'contract--blocked' : ''}">
         <div class="contract-head">${typeBadge(c.type)}${c.premium ? '<span class="tag tag--gold">Premium</span>' : ''}${riskTag(c.risk)}<span class="contract-dest">${icon('route')} ${esc(systemById[c.destination].short)}</span></div>
         <p class="contract-desc">${esc(c.description)} <span class="subtext">${esc(rules.blurb)}</span></p>
-        ${(c.notes ?? []).length ? `<div class="contract-reqs">${c.notes.map((n) => `<span class="tag tag--world">${esc(n)}</span>`).join('')}</div>` : ''}
+        ${(c.notes ?? []).length || q.toll ? `<div class="contract-reqs">${q.toll ? `<span class="tag tag--gate">Through the gate to ${esc(REGIONS[regionOf(c.destination)].short)} · toll ${money(q.toll)}</span>` : ''}${(c.notes ?? []).map((n) => `<span class="tag tag--world">${esc(n)}</span>`).join('')}</div>` : ''}
         <div class="contract-stats">
           <div><span>Pay</span><strong>${money(q.payout)}</strong><small>${money(q.advance)} up front</small></div>
           <div><span>Voyage</span><strong>${q.days} day${q.days === 1 ? '' : 's'}</strong><small>${q.fuel} fuel</small></div>
           <div><span>Odds</span><strong class="${chanceClass(q.chance)}">${q.chance}%</strong><small>${esc(SKILL_SHORT[q.skill] ?? q.skill)}: ${esc(q.actor.split(' ')[0])}</small></div>
-          <div><span>Exp. net</span><strong class="${net >= 0 ? 'good' : 'bad'}">${signed(net)}</strong><small>costs ${money(q.wages + q.fuelCost)}</small></div>
+          <div><span>Exp. net</span><strong class="${net >= 0 ? 'good' : 'bad'}">${signed(net)}</strong><small>costs ${money(q.wages + q.fuelCost + (q.toll ?? 0))}${q.toll ? ' incl. toll' : ''}</small></div>
         </div>
         ${reqs ? `<div class="contract-reqs">${reqs}</div>` : ''}
         <div class="contract-foot"><span class="subtext">Expires day ${c.expiryDay} · needs ${Math.min(c.requiredCrewMinimum, s.ship.maxCrew ?? 99)} fit crew</span>
@@ -721,7 +762,7 @@ export default class UIController {
     const life = e.totals.income - e.totals.costs;
     const morale = e.crew.length ? Math.round(e.crew.reduce((a, c) => a + c.morale, 0) / e.crew.length) : 0;
     const select = (field, options, current) => `<select data-action="fleet-order" data-ship="${esc(e.id)}" data-field="${field}" ${s.isOver ? 'disabled' : ''}>${options.map(([v, label]) => `<option value="${esc(v)}" ${String(current) === String(v) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
-    const destinations = [['', 'Nowhere: keep working'], ...systems.map((sys) => [sys.id, sys.name])];
+    const destinations = [['', 'Nowhere: keep working'], ...systems.filter((sys) => sys.region === 'reach' || s.hasGateLicence()).map((sys) => [sys.id, `${sys.name}${sys.region !== 'reach' ? ' (the Shoals)' : ''}`])];
     const crewRows = e.crew.map((c, i) => `<li class="fleet-crew">
       ${avatar(c, 36)}
       <div><strong>${esc(c.name)}</strong>${ship.captain === c ? ' <span class="chip">Captain</span>' : ''}${!c.isFit ? ' <span class="chip chip--bad">Injured</span>' : ''}
@@ -804,7 +845,7 @@ export default class UIController {
 
   renderReach(s) {
     const r = s.reach.rival;
-    const stations = systems.map((sys) => {
+    const stationCard = (sys) => {
       const sec = s.securityOf(sys.id);
       const delta = sec - sys.security;
       const standing = Math.round(s.standingAt(sys.id));
@@ -820,6 +861,18 @@ export default class UIController {
         <div class="kv"><span>Fuel</span><strong>$${s.fuelPriceAt(sys.id)}/unit</strong></div>
         ${conditionChips(s, sys.id)}
       </li>`;
+    };
+    const laneCount = (list) => new Set(list.flatMap((x) => x.connectedSystems.filter((n) => systemById[n].region === x.region).map((n) => [x.id, n].sort().join('|')))).size;
+    const regionBlocks = Object.values(REGIONS).map((reg) => {
+      const list = systemsIn(reg.id);
+      const locked = reg.id !== 'reach' && !s.hasGateLicence();
+      const gate = GATES[0];
+      return `<section class="region-block">
+        <div class="panel-head region-head"><h2>${esc(reg.name)}</h2><span class="subtext">${list.length} stations · ${laneCount(list)} lanes${reg.payMult !== 1 ? ` · pay ${signedPct(reg.payMult - 1)}` : ''}${reg.id === s.region ? ' · <span class="chip chip--you">You are here</span>' : ''}</span></div>
+        <p class="subtext">${esc(reg.description)}</p>
+        ${locked ? `<p class="warning">Beyond the gate. A ${esc(gate.authority)} transit licence (${money(GATE_RULES.licencePrice)}, reputation ${GATE_RULES.licenceMinRep}+) is sold at ${esc(systemById[gate.a].short)} and ${esc(systemById[gate.b].short)}.</p>` : ''}
+        <ul class="reach-stations">${list.map(stationCard).join('')}</ul>
+      </section>`;
     }).join('');
     const lanes = (s.reach.conditions ?? []).filter((c) => c.lane).map((c) => {
       const [a, b] = c.lane.split('|').map((id) => systemById[id].short);
@@ -843,15 +896,15 @@ export default class UIController {
     const newsHtml = (s.reach.news ?? []).slice(0, 12).map((n) => `<li class="news news--${n.tone}"><span class="subtext">Day ${n.day}</span> ${esc(n.text)}</li>`).join('');
     this.el('panel-reach').innerHTML = `
       <div class="panel">
-        <div class="panel-head"><h2>${icon('route')} The Reach</h2><span class="subtext">${systems.length} stations · ${new Set(systems.flatMap((x) => x.connectedSystems.map((n) => [x.id, n].sort().join('|')))).size} lanes</span></div>
-        <p class="subtext">The Reach changes while you fly. Security drifts, pirates press the frontier stations, tankers run late, booms come and go, and lanes close. Each station remembers how you've done there: deliver well and its brokers pay a little more and hold the best work for you.</p>
+        <div class="panel-head"><h2>${icon('route')} Regions</h2><span class="subtext">${systems.length} stations in ${Object.keys(REGIONS).length} regions · ${laneCount(systems)} lanes and ${GATES.length} jump gate</span></div>
+        <p class="subtext">Both regions change while you fly. Security drifts, pirates press the frontier stations, tankers run late, booms come and go, and lanes close. Each station remembers how you've done there: deliver well and its brokers pay a little more and hold the best work for you.</p>
         ${lanes ? `<h3>Lanes</h3><ul class="reach-lanes">${lanes}</ul>` : ''}
       </div>
       <div class="reach-grid">
-        <div class="panel"><h3>Reach news</h3><ul class="reach-news">${newsHtml || '<li class="subtext">Quiet so far.</li>'}</ul></div>
+        <div class="panel"><h3>News</h3><ul class="reach-news">${newsHtml || '<li class="subtext">Quiet so far.</li>'}</ul></div>
         ${rival}
       </div>
-      <ul class="reach-stations">${stations}</ul>`;
+      ${regionBlocks}`;
   }
 
   // ------------------------------------------------------------ finances

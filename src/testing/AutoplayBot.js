@@ -129,6 +129,7 @@ export default class AutoplayBot {
     if (careful) this.buyModules();
     if (careful) this.manageShipyard();
     if (careful) this.manageFleet();
+    if (careful) this.manageGate();
 
     // A finished ship waiting at a yard: fly back for it before taking more work.
     const order = s.shipOrder;
@@ -160,6 +161,14 @@ export default class AutoplayBot {
     }
     this.idleDays = (this.idleDays ?? 0) + 1;
     this.lastAction = 'WAIT';
+  }
+
+  // In free play with money in the bank, a careful captain licenses the gate
+  // when passing through and lets the work take the ship into the Shoals.
+  manageGate() {
+    const s = this.session;
+    if (s.status !== 'freeplay' || s.hasGateLicence() || s.company.cash < 150000) return;
+    if (!s.getLicenceBlocker()) this.act('BUY_GATE_LICENCE', s.buyGateLicence());
   }
 
   // Once the first ship is paid off, a careful captain orders the next size

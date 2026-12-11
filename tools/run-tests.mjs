@@ -25,6 +25,9 @@ import { FLEET_CALLS, temperamentOf } from '../src/data/fleetCalls.js';
 import * as Reach from '../src/engine/Reach.js';
 import { REACH_RULES, RIVAL } from '../src/data/reach.js';
 import { computeCareer } from '../src/engine/Career.js';
+import * as Regions from '../src/engine/Regions.js';
+import { REGIONS, GATE_RULES } from '../src/data/regions.js';
+import { systemsIn } from '../src/data/systems.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -1417,6 +1420,161 @@ test('RE10 a long bot career keeps the Reach and Marrow Line in range', () => {
   assert.deepEqual(report.invariantFailures.map((f) => `${f.day}: ${f.reasons.join('; ')}`), []);
   assert.ok(bot.session.reach.news.length > 3);
   assert.deepEqual(reachInvariants(bot.session), []);
+});
+
+// -------------------------------------------------------------- regions
+// A company docked at Kejik Gate with the money and name for a licence.
+function atTheGate({ licence = true } = {}) {
+  const g = newTestGame();
+  g.ship.location = 'kejik-gate';
+  g.reputation = 40;
+  g.company.cash = 60000;
+  g.contractBoard.refreshContracts(g.day, 'kejik-gate', { reputation: g.reputation, world: Reach.contractWorld(g) });
+  if (licence) assert.ok(g.buyGateLicence().ok);
+  return g;
+}
+
+test('RG1 two regions of six stations each, joined by one gate lane that takes a day', () => {
+  assert.equal(systemsIn('reach').length, 6);
+  assert.equal(systemsIn('shoals').length, 6);
+  assert.ok(Regions.isGateLane('kejik-gate', 'lantern-gate'));
+  assert.equal(laneDays(systemById['kejik-gate'], systemById['lantern-gate']), 1);
+  // Every Shoals station can be reached from New Canaan through the gate.
+  const seen = new Set(['new-canaan']);
+  const queue = ['new-canaan'];
+  while (queue.length) systemById[queue.shift()].connectedSystems.forEach((n) => { if (!seen.has(n)) { seen.add(n); queue.push(n); } });
+  assert.equal(seen.size, 12);
+});
+
+test('RG2 without a licence the gate is closed to travel, contracts and the board', () => {
+  const g = atTheGate({ licence: false });
+  const r = g.travel('lantern-gate');
+  assert.equal(r.ok, false);
+  assert.match(r.message, /transit licence/);
+  assert.ok(!Reach.openNeighbours(g, 'kejik-gate').includes('lantern-gate'));
+  assert.ok(g.contractBoard.contracts.every((c) => systemById[c.destination].region === 'reach'));
+  const job = { ...g.contractBoard.contracts[0], destination: 'lantern-gate' };
+  assert.match(g.getContractBlocker(job), /transit licence/);
+});
+
+test('RG3 the licence needs the gate office, a name and the money; then it covers the company', () => {
+  const g = newTestGame();
+  g.company.cash = 60000;
+  assert.match(g.getLicenceBlocker(), /sold at/);
+  g.ship.location = 'kejik-gate';
+  g.reputation = 10;
+  assert.match(g.getLicenceBlocker(), /reputation/);
+  g.reputation = 40;
+  g.company.cash = 1000;
+  assert.match(g.getLicenceBlocker(), /costs/);
+  g.company.cash = 60000;
+  assert.ok(g.buyGateLicence().ok);
+  assert.equal(g.company.cash, 60000 - GATE_RULES.licencePrice);
+  assert.equal(g.buyGateLicence().ok, false, 'one licence is enough');
+  assert.deepEqual(roundTrip(g).gateLicence, { day: g.day });
+});
+
+test('RG4 a licensed jump pays the toll, takes a day and lands in the Shoals', () => {
+  const g = atTheGate();
+  const cash = g.company.cash;
+  const toll = Regions.gateToll(g.ship);
+  assert.equal(g.gateTollTo('lantern-gate'), toll);
+  assert.equal(g.gateTollTo('hollow-drift'), 0);
+  const r = g.travel('lantern-gate');
+  assert.ok(r.ok, r.message);
+  assert.match(r.message, /Gate toll/);
+  assert.equal(g.company.cash, cash - toll);
+  assert.equal(g.region, 'shoals');
+  play(g, g.ship.travelPlan.daysRemaining);
+  assert.equal(g.ship.location, 'lantern-gate');
+  assert.equal(g.stats.gateJumps, 1);
+  assert.ok(g.contractBoard.contracts.length >= 3);
+  assert.ok(g.contractBoard.contracts.every((c) => c.origin === 'lantern-gate'));
+  assert.ok(g.company.availableCrew.length > 0, 'recruits beyond the gate');
+});
+
+test('RG5 the Shoals pay 15% more, start you as a stranger, and Marrow Line is barely there', () => {
+  const g = newTestGame();
+  assert.equal(g.standingAt('halvorsen-deep'), REGIONS.shoals.startStanding);
+  assert.equal(g.standingAt('lantern-gate'), GATE_RULES.shoalsGateStanding);
+  g.reach.stations['halvorsen-deep'].standing = 50;
+  g.reach.stations['new-canaan'].standing = 50;
+  const w = Reach.contractWorld(g);
+  assert.ok(Math.abs(w.pay('halvorsen-deep', 'copperhead', 'Freight').mult - 1.15) < 1e-9);
+  assert.ok(Math.abs(w.pay('new-canaan', 'vesta-ring', 'Freight').mult - 1) < 1e-9);
+  assert.ok(g.rivalShareAt('copperhead') < g.rivalShareAt('vesta-ring') / 2);
+  // A save from before v2.6 gets the Shoals stations with stranger standing.
+  const raw = JSON.parse(JSON.stringify(g.toSave()));
+  ['lantern-gate', 'halvorsen-deep', 'saltmarsh', 'copperhead', 'pale-reef', 'wrens-edge'].forEach((id) => delete raw.reach.stations[id]);
+  delete raw.gateLicence;
+  const old = GameSession.fromSave(raw);
+  assert.equal(old.standingAt('saltmarsh'), REGIONS.shoals.startStanding);
+  assert.equal(old.hasGateLicence(), false);
+});
+
+test('RG6 ore strikes only hit the Shoals; Shoals events only happen beyond the gate', () => {
+  const g = newTestGame();
+  for (let i = 0; i < 6; i += 1) {
+    const c = Reach.forceCondition(g, 'ore-strike');
+    if (c) assert.equal(systemById[c.station].region, 'shoals');
+  }
+  const shoalsEvents = ['consortium-inspection', 'saltmarsh-fever', 'reef-names', 'claim-jumpers'];
+  const conds = Object.fromEntries(EVENTS.filter((e) => shoalsEvents.includes(e.id)).map((e) => [e.id, e.condition]));
+  const h = newTestGame();
+  shoalsEvents.forEach((id) => assert.equal(conds[id](h), false, `${id} in the Reach`));
+  h.ship.location = 'copperhead';
+  assert.equal(conds['claim-jumpers'](h), true);
+  assert.equal(conds['saltmarsh-fever'](h), true);
+  // Each Shoals event resolves cleanly with every option.
+  shoalsEvents.forEach((id) => {
+    const ev = EVENTS.find((e) => e.id === id);
+    ev.options.forEach((_, i) => {
+      const k = newTestGame();
+      k.company.cash = 20000;
+      k.ship.location = 'copperhead';
+      startEvent(k, id);
+      if (k.pendingEvent.options[i].disabledReason) return;
+      const r = k.chooseEventOption(i);
+      assert.ok(r.ok, `${id}/${i}: ${r.message}`);
+      assert.doesNotMatch(JSON.stringify(k.lastEventResult ?? {}), /undefined|NaN/, `${id}/${i}`);
+    });
+  });
+});
+
+test('RG7 a fleet ship crosses the gate on orders only with a licence, and pays its toll', () => {
+  const { g, e } = fleetGame();
+  g.ship.location = e.ship.location = 'kejik-gate';
+  const refused = g.setFleetOrder(e.id, 'sendTo', 'halvorsen-deep');
+  assert.equal(refused.ok, false);
+  assert.match(refused.message, /licence/);
+  g.reputation = 40;
+  assert.ok(g.buyGateLicence().ok);
+  assert.ok(g.setFleetOrder(e.id, 'sendTo', 'halvorsen-deep').ok);
+  const costs = e.totals.costs;
+  play(g, 12);
+  assert.equal(e.ship.location, 'halvorsen-deep');
+  assert.ok(e.totals.costs - costs >= Regions.gateToll(e.ship), 'toll on the fleet books');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('RG8 the validator drops a damaged licence; a bot career in the Shoals keeps every rule', () => {
+  const g = atTheGate();
+  const raw = JSON.parse(JSON.stringify(g.toSave()));
+  raw.gateLicence = 'yes';
+  assert.ok(validateSave(raw).repairs.some((r) => /licence/.test(r)));
+  assert.equal(GameSession.fromSave(raw).hasGateLicence(), false);
+  g.travel('lantern-gate');
+  play(g, 2);
+  assert.equal(g.region, 'shoals');
+  // Test-only: take the licence away so the bot has to make a living in the Shoals.
+  g.gateLicence = null;
+  const bot = new AutoplayBot({ snapshot: g.toSave(), seed: 11 });
+  const report = bot.run(240);
+  assert.deepEqual(report.invariantFailures.map((f) => `${f.day}: ${f.reasons.join('; ')}`), []);
+  assert.equal(bot.session.region, 'shoals');
+  assert.ok(report.missionsSucceeded >= 8, `${report.missionsSucceeded} jobs`);
+  const visited = new Set(bot.session.company.eventLog.join(' ').match(/Halvorsen|Saltmarsh|Copperhead|Pale Reef|Wren's Edge/g) ?? []);
+  assert.ok(visited.size >= 3, `visited ${[...visited]}`);
 });
 
 let failed = 0;
