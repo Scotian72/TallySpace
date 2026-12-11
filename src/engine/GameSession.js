@@ -26,6 +26,7 @@ import * as Derelict from './Derelict.js';
 import * as Course from './Course.js';
 import * as Combat from './Combat.js';
 import * as Trade from './Trade.js';
+import * as Factions from './Factions.js';
 import { REACH_RULES } from '../data/reach.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
@@ -94,6 +95,8 @@ export default class GameSession {
     this.echoes = [];
     this.pendingCombat = null;
     this.market = null;
+    this.factions = null;
+    this.factionRng = null;
     this.marketRng = null;
     this.scenario = 'classic'; // classic (the Canaan Mutual loan) | derelict (the story start)
     this.derelict = null;
@@ -135,6 +138,7 @@ export default class GameSession {
     s.ensureLedger(s.day);
     Reach.initReach(s);
     Trade.initMarket(s);
+    Factions.initFactions(s);
     r.startupLogMessages.forEach((m) => s.company.logEvent(m, s.day));
     s.generateRecruitmentPool();
     Yard.refreshShipMarket(s);
@@ -219,6 +223,7 @@ export default class GameSession {
     Derelict.loadDerelict(s, data.derelict, toCrew);
     Reach.loadReach(s, data.reach);
     Trade.loadMarket(s, data.market);
+    Factions.loadFactions(s, data.factions);
     s.fleetNextId = Math.max(s.fleetNextId, s.fleet.length + 1);
     s.company = company;
     s.ship = company.fleet[0];
@@ -273,6 +278,7 @@ export default class GameSession {
       fleetNextId: this.fleetNextId,
       reach: Reach.serializeReach(this),
       market: Trade.serializeMarket(this),
+      factions: Factions.serializeFactions(this),
       company: {
         name: company.name,
         cash: company.cash,
@@ -522,6 +528,13 @@ export default class GameSession {
 
   // Trade goods (engine/Trade.js).
   getMarketView() { return Trade.marketView(this); }
+
+  // Factions (engine/Factions.js).
+  getFactionView() { return Factions.factionView(this); }
+  getCrisisView() { return Factions.crisisView(this); }
+  factionOf(id) { return Factions.ownerOf(this, id); }
+  getCustomsMult() { return Factions.lawMult(this); }
+  getDockFee(id = this.ship.location) { return Math.round((systemById[id]?.dockFee ?? 0) * Factions.feeMult(this, id)); }
   hasIllegalGoods() { return Trade.hasIllegal(this); }
   buyGoods(good, qty) {
     const g = this.guard(); if (g) return g;
@@ -971,6 +984,7 @@ export default class GameSession {
     ship.historyLog.unshift(`Day ${this.day}: ${contract.type} resolved as ${result}.`);
     if (ship.historyLog.length > HISTORY_KEPT) ship.historyLog.length = HISTORY_KEPT;
     if (!rules.illegal) Reach.onContractResolved(this, contract, result);
+    Factions.onContractResolved(this, contract, result);
     ship.activeContract = null;
   }
 
@@ -1075,6 +1089,7 @@ export default class GameSession {
     if (docked) this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.runReachDay(this);
     Trade.marketDay(this);
+    Factions.factionDay(this);
     if (docked) Yard.refreshShipMarket(this);
     if (this.shipOrder && day === this.shipOrder.readyDay) this.say(`The ${this.shipOrder.name} is finished at ${systemById[this.shipOrder.yard].short}. Dock there to take delivery.`);
 
@@ -1100,7 +1115,7 @@ export default class GameSession {
       this.log(`Payroll bounced ($${wages}). The crew is not happy.`);
     }
     if (docked) {
-      const fee = this.currentSystem.dockFee ?? 0;
+      const fee = this.getDockFee();
       company.cash -= fee;
       this.trackFinance({ fees: fee });
     }
@@ -1164,6 +1179,7 @@ export default class GameSession {
 
     if (!docked) this.processTravelDay(mods);
     else if (Reach.rivalOfferDue(this)) startEvent(this, 'rival-folding');
+    else if (!this.pendingEvent && !this.pendingFleetCall && this.factionBeat()) { /* the factions want an answer */ }
     else if (!this.pendingEvent && !this.pendingFleetCall && this.storyBeat('docked')) { /* a character's story moved on */ }
     else maybeTriggerEvent(this, 'docked');
 
@@ -1175,6 +1191,13 @@ export default class GameSession {
   }
 
   // Starts the next story beat for a character aboard, if one is due.
+  factionBeat() {
+    const id = Factions.dueEvent(this);
+    if (!id) return false;
+    startEvent(this, id);
+    return true;
+  }
+
   storyBeat(context) {
     if (this.pendingEvent || this.pendingFleetCall || this.isOver) return false;
     const id = Characters.dueBeat(this, context);
@@ -1267,9 +1290,9 @@ export default class GameSession {
     Reach.rivalWorksBoard(this, REACH_RULES.arrivalSnipe);
     if (this.recruitSystem !== ship.location) this.generateRecruitmentPool();
     Yard.refreshShipMarket(this);
-    // A busy ship rarely spends a whole day in port: in-port story beats can
-    // also start the moment you tie up.
-    this.storyBeat('docked');
+    // A busy ship rarely spends a whole day in port: in-port story beats and
+    // faction business can also start the moment you tie up.
+    if (!this.storyBeat('docked')) this.factionBeat();
   }
 
   // Weekly loan payment. Three missed payments (four on Easy) and the bank
@@ -1398,7 +1421,7 @@ export default class GameSession {
     else if (company.cash < 0) alerts.push({ level: 'critical', message: `In debt: $${Math.abs(company.cash).toLocaleString()} of $${limit.toLocaleString()} overdraft used` });
     if (loan.balance > 0 && dueIn <= 2 && company.cash < Math.min(loan.weeklyPayment, loan.balance)) alerts.push({ level: 'critical', message: `Loan payment of $${loan.weeklyPayment.toLocaleString()} due in ${dueIn} day(s) — not enough cash` });
     if (loan.strikes > 0) alerts.push({ level: 'warning', message: `${loan.strikes} missed payment strike(s) — ${DIFFICULTIES[this.difficulty].strikeLimit} and the bank takes the ship` });
-    if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing $${(this.dailyWages + (this.currentSystem.dockFee ?? 0)).toLocaleString()}/day` });
+    if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing $${(this.dailyWages + this.getDockFee()).toLocaleString()}/day` });
     if (ship.integrity < 35) alerts.push({ level: 'critical', message: `Hull at ${ship.integrity}% — ${ship.integrity < 20 ? 'cannot launch' : 'repair soon'}` });
     if (company.crew.some((c) => c.fatigue >= 80)) alerts.push({ level: 'warning', message: 'Crew exhausted — give them shore leave' });
     if (company.crew.some((c) => !c.isFounder && c.morale <= 20)) alerts.push({ level: 'warning', message: 'Someone is close to quitting' });
@@ -1410,7 +1433,7 @@ export default class GameSession {
   getMetrics() {
     const { ship, company } = this;
     const dailyWages = this.dailyWages;
-    const dockFee = ship.travelPlan ? 0 : this.currentSystem.dockFee ?? 0;
+    const dockFee = ship.travelPlan ? 0 : this.getDockFee();
     const loanDaily = this.loan.balance > 0 ? Math.round(this.loan.weeklyPayment / 7) : 0;
     const fleetWages = this.fleetWages;
     const fleetFees = Fleet.fleetDockFees(this);

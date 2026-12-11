@@ -53,6 +53,11 @@ export function finalizeBotReport(report, session) {
   const tr = session.stats.trade ?? {};
   report.tradeProfit = Math.round(tr.profit ?? 0);
   report.tradeLine = report.trades ? `${report.trades}x ${Math.round((tr.profit ?? 0) / 1000)}k` : '';
+  const fac = session.factions;
+  report.factionLine = fac ? [
+    Object.entries(fac.standing).map(([k, v]) => `${k[0].toUpperCase()}${Math.round(v)}`).join(' '),
+    ...Object.entries(fac.crises).filter(([, c]) => c.status !== 'waiting').map(([id, c]) => `${id.slice(0, 3)}:${c.status === 'over' ? c.winner[0].toUpperCase() : 'open'}${c.side ? `/${c.side[0]}` : ''}`)
+  ].join(' ') : '';
   report.points = `${session.stats.pointsPassed ?? 0}/${session.stats.pointsAvoided ?? 0}`;
   report.approachLine = Object.entries(report.approaches ?? {}).map(([k, n]) => `${k[0]}${n}`).join(',');
   report.kindsLine = Object.entries(report.kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k.split(' ')[0].slice(0, 5)}${n}`).join(',');

@@ -25,6 +25,7 @@
 
 import { CHARACTER_EVENTS } from './characters.js';
 import { WAYPOINT_EVENTS } from './waypointEvents.js';
+import { FACTION_EVENTS } from './factions.js';
 
 const rivalActive = (s) => s.reach?.rival && s.reach.rival.status !== 'gone';
 const cashAtLeast = (n) => (s) => (s.company.cash >= n ? null : `Needs $${n.toLocaleString()}`);
@@ -556,4 +557,4 @@ EVENTS.push(
 );
 
 // Action-point encounters on a course (see engine/Course.js).
-EVENTS.push(...WAYPOINT_EVENTS);
+EVENTS.push(...WAYPOINT_EVENTS, ...FACTION_EVENTS);

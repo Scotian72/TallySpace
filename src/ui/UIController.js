@@ -10,6 +10,7 @@ import { describeModifierSources, formatEffect } from '../engine/Modifiers.js';
 import { REPAIR_LABELS } from '../engine/GameSession.js';
 import * as Course from '../engine/Course.js';
 import { GOODS, TRADE_RULES } from '../data/trade.js';
+import { FACTIONS, FACTION_RULES } from '../data/factions.js';
 import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js';
 import { avatar, icon, sectorMap, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES } from '../data/shipyard.js';
@@ -35,6 +36,8 @@ const signed = (n) => `${n >= 0 ? '+' : '-'}$${Math.abs(Math.round(n)).toLocaleS
 const pct = (n) => `${Math.round(n)}%`;
 const SKILL_SHORT = { command: 'Cmd', navigation: 'Nav', engineering: 'Eng' };
 const titleCase = (key) => key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
+
+const factionChip = (f) => (f ? ` <span class="chip chip--faction" style="--fc:${FACTIONS[f].color}">${esc(FACTIONS[f].label)}</span>` : '');
 
 function bar(value, { max = 100, color = null, cls = '' } = {}) {
   const w = Math.max(0, Math.min(100, (value / max) * 100));
@@ -1054,7 +1057,7 @@ export default class UIController {
       const share = Math.round(s.rivalShareAt(sys.id) * 100);
       const here = !s.ship.travelPlan && s.ship.location === sys.id;
       return `<li class="reach-station${here ? ' reach-station--here' : ''}">
-        <div class="reach-station__head"><strong>${esc(sys.name)}</strong>${here ? ' <span class="chip chip--you">You</span>' : ''}${sys.yard ? ' <span class="chip">Shipyard</span>' : ''}${sys.id === RIVAL.home && r.status !== 'gone' ? ` <span class="chip chip--bad">${esc(RIVAL.name)} home</span>` : ''}</div>
+        <div class="reach-station__head"><strong>${esc(sys.name)}</strong>${factionChip(s.factionOf(sys.id))}${here ? ' <span class="chip chip--you">You</span>' : ''}${sys.yard ? ' <span class="chip">Shipyard</span>' : ''}${sys.id === RIVAL.home && r.status !== 'gone' ? ` <span class="chip chip--bad">${esc(RIVAL.name)} home</span>` : ''}</div>
         <div class="reach-row"><span>Security</span>${bar(sec, { color: securityColor(sec) })}<b>${sec}</b></div>
         <p class="subtext">${delta === 0 ? `Normal for ${esc(sys.short)}.` : `${delta > 0 ? '+' : ''}${delta} from normal (${sys.security}).`}${sys.security < REACH_RULES.pirateLine ? ' Pirates press here; Escort work pushes them back.' : ''}</p>
         <div class="reach-row"><span>Your standing</span>${bar(standing, { color: standing >= REACH_RULES.preferredAt ? 'var(--good)' : standing < REACH_RULES.distrustedBelow ? 'var(--bad)' : 'var(--accent)' })}<b>${standing}</b></div>
@@ -1097,6 +1100,7 @@ export default class UIController {
     </div>`;
     const newsHtml = (s.reach.news ?? []).slice(0, 12).map((n) => `<li class="news news--${n.tone}"><span class="subtext">Day ${n.day}</span> ${esc(n.text)}</li>`).join('');
     this.el('panel-reach').innerHTML = `
+      ${this.factionsHtml(s)}
       <div class="panel">
         <div class="panel-head"><h2>${icon('route')} Regions</h2><span class="subtext">${systems.length} stations in ${Object.keys(REGIONS).length} regions · ${laneCount(systems)} lanes and ${GATES.length} jump gate</span></div>
         <p class="subtext">Both regions change while you fly. Security drifts, pirates press the frontier stations, tankers run late, booms come and go, and lanes close. Each station remembers how you've done there: deliver well and its brokers pay a little more and hold the best work for you.</p>
@@ -1110,6 +1114,44 @@ export default class UIController {
   }
 
   // ------------------------------------------------------------ finances
+
+  // Factions (v3.5): standing with each power and the conflicts between them.
+  factionsHtml(s) {
+    const cards = s.getFactionView().map((f) => {
+      const effects = [
+        f.pay ? `jobs from their stations pay ${f.pay > 0 ? '+' : ''}${f.pay}%` : 'jobs pay the going rate',
+        f.trade ? `${f.trade > 0 ? 'better' : 'worse'} prices in their markets (${f.trade > 0 ? '+' : ''}${f.trade}%)` : null,
+        f.hostile ? '<span class="bad">double dock fees and fewer jobs</span>' : f.ally ? '<span class="good">an extra job posted at each station</span>' : null,
+        f.id === 'union' ? `customs search ${Math.round(s.getCustomsMult() * 100)}% as often` : null
+      ].filter(Boolean).join(' · ');
+      return `<li class="faction" style="--fc:${f.color}">
+        <div class="faction__head"><strong>${esc(f.name)}</strong> <span class="chip">${esc(f.label)}</span></div>
+        <div class="reach-row"><span>Standing</span>${bar(f.standing, { color: f.color })}<b>${Math.round(f.standing)}</b></div>
+        <p class="subtext">${esc(f.blurb)}</p>
+        <p class="subtext">${effects}</p>
+        <div class="faction__stations">${f.stations.map((id) => `<span class="chip">${esc(systemById[id].short)}</span>`).join('')}</div>
+      </li>`;
+    }).join('');
+    const crises = s.getCrisisView().filter((c) => c.status !== 'waiting').map((c) => {
+      const [a, b] = c.sides;
+      const lean = (c.balance + 100) / 2;
+      const status = c.status === 'open'
+        ? `${c.daysLeft} days left · ${c.side ? `you back ${esc(FACTIONS[c.side].short)}` : c.offered ? 'you stayed out' : `go to the ${c.region === 'shoals' ? 'Shoals' : 'Reach'} to get involved`}`
+        : `Over: ${esc(FACTIONS[c.winner].short)} won${c.side ? `, and you backed ${c.side === c.winner ? 'them' : esc(FACTIONS[c.side].short)}` : ''}`;
+      return `<li class="crisis${c.status === 'over' ? ' crisis--over' : ''}">
+        <div class="faction__head"><strong>${esc(c.title)}</strong> <span class="chip ${c.status === 'open' ? 'chip--warn' : ''}">${c.status === 'open' ? 'Under way' : 'Settled'}</span></div>
+        <div class="crisis__tug"><span style="color:${FACTIONS[b].color}">${esc(FACTIONS[b].label)}</span>
+          <span class="crisis__bar" style="background:linear-gradient(90deg, ${FACTIONS[b].color}66, rgba(148,163,184,.15) 50%, ${FACTIONS[a].color}66)"><span class="crisis__mark" style="left:${lean.toFixed(1)}%"></span></span>
+          <span style="color:${FACTIONS[a].color}">${esc(FACTIONS[a].label)}</span></div>
+        <p class="subtext">${status}</p>
+      </li>`;
+    }).join('');
+    return `<div class="panel">
+        <div class="panel-head"><h2>${icon('star')} Factions</h2><span class="subtext">Three powers own the stations. Work for them and they notice; take sides and they remember.</span></div>
+        <ul class="faction-list">${cards}</ul>
+        ${crises ? `<h3>Conflicts</h3><ul class="faction-list">${crises}</ul>` : '<p class="subtext">The powers are quiet, for now. It won\'t last.</p>'}
+      </div>`;
+  }
 
   // Trade goods (v3.4): live prices where you're docked, remembered prices
   // everywhere else, and what's in the hold.
@@ -1349,7 +1391,7 @@ export default class UIController {
     return `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-kicker">${icon(s.ship.travelPlan ? 'route' : 'ship')} Day ${e.day} · ${s.ship.travelPlan ? `en route to ${esc(systemById[s.ship.travelPlan.to].short)}` : `docked at ${esc(s.currentSystem.short)}`}</div>
       <h2 id="modal-title">${esc(e.title)}</h2>
-      <p class="modal-text">${esc(e.text)}</p>
+      ${String(e.text).split(/\n\n+/).map((para) => `<p class="modal-text">${esc(para)}</p>`).join('')}
       <div class="event-options">${options}</div>
     </div>`;
   }

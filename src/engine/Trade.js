@@ -7,6 +7,7 @@ import { GOODS, GOOD_IDS, STATION_TRADE, TRADE_RULES as T } from '../data/trade.
 import { systems, systemById } from '../data/systems.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import { conditionsAt, securityOf } from './Reach.js';
+import * as Factions from './Factions.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const round2 = (v) => Math.round(v * 1000) / 1000 || 0; // never -0, which a save turns into 0
@@ -108,8 +109,8 @@ function midAt(s, station, good, stock) {
 export function midPrice(s, station, good) {
   return Math.round(midAt(s, station, good, s.market.stations[station]?.[good]?.stock ?? normalStock(station, good)));
 }
-export const buyPrice = (s, station, good) => Math.max(1, Math.round(midPrice(s, station, good) * (1 + T.spread / 2)));
-export const sellPrice = (s, station, good) => Math.max(1, Math.round(midPrice(s, station, good) * (1 - T.spread / 2)));
+export const buyPrice = (s, station, good) => Math.max(1, Math.round(midPrice(s, station, good) * (1 + T.spread / 2 - Factions.tradeEdge(s, station))));
+export const sellPrice = (s, station, good) => Math.max(1, Math.round(midPrice(s, station, good) * (1 - T.spread / 2 + Factions.tradeEdge(s, station))));
 
 // What anyone reading a trade guide would expect: no drift, normal stock.
 export const usualPrice = (station, good) => Math.round(GOODS[good].base * tagMult(tagOf(station, good)));
@@ -120,9 +121,11 @@ export function quote(s, station, good, qty, side) {
   if (!st || qty <= 0) return { total: 0, avg: 0 };
   let stock = st.stock;
   let total = 0;
+  // Friends of the station's owners get a little better prices.
+  const edge = Factions.tradeEdge(s, station);
   for (let i = 0; i < qty; i += 1) {
     const mid = midAt(s, station, good, stock);
-    total += side === 'buy' ? mid * (1 + T.spread / 2) : mid * (1 - T.spread / 2);
+    total += side === 'buy' ? mid * (1 + T.spread / 2 - edge) : mid * (1 - T.spread / 2 + edge);
     stock += side === 'buy' ? -1 : 1;
   }
   total = Math.round(total);
@@ -225,6 +228,7 @@ export function sell(s, good, qty) {
   s.trackFinance?.({ tradeSell: total });
   const tr = s.stats.trade ?? {};
   s.stats.trade = { ...tr, sold: (tr.sold ?? 0) + total, profit: (tr.profit ?? 0) + total - basis, best: Math.max(tr.best ?? 0, total - basis) };
+  if (tagOf(station, good) === 'needs') Factions.onRelief(s, station, qty);
   see(s, station);
   return { total, avg, profit: total - basis };
 }
@@ -272,7 +276,7 @@ export function marketDay(s) {
 export function onArrival(s, station) {
   see(s, station);
   if (!hasIllegal(s) || securityOf(s, station) < T.customsMinSecurity) return null;
-  if (s.marketRng.next() >= T.customsChance) return null;
+  if (s.marketRng.next() >= T.customsChance * Factions.lawMult(s)) return null;
   const value = Object.entries(s.market.hold).filter(([g]) => GOODS[g].illegal).reduce((a, [g, h]) => a + h.qty * GOODS[g].base, 0);
   const fine = Math.round(value * T.customsFineShare);
   const lost = loseGoods(s, 1, true);
@@ -280,6 +284,7 @@ export function onArrival(s, station) {
   s.trackFinance?.({ fees: fine });
   s.heat = (s.heat ?? 0) + T.customsHeat;
   s.stats.fines = (s.stats.fines ?? 0) + fine;
+  Factions.onCustomsSeized(s);
   const msg = `Customs at ${systemById[station].short} searched the hold and seized ${lost.join(', ')}. Fined $${fine.toLocaleString()}.`;
   s.log(msg);
   return msg;

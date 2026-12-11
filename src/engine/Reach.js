@@ -9,10 +9,13 @@ const BOOM_TYPES = CONTRACT_TYPE_NAMES.filter((t) => !CONTRACT_TYPES[t].illegal 
 import { systems, systemById } from '../data/systems.js';
 import { REGIONS, GATE_RULES } from '../data/regions.js';
 import { gateBlocker } from './Regions.js';
+import * as Factions from './Factions.js';
+import { FACTIONS } from '../data/factions.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 export const laneKey = (a, b) => [a, b].sort().join('|');
 const short = (id) => systemById[id]?.short ?? id;
+const FACTIONS_LABEL = (s, id) => FACTIONS[Factions.ownerOf(s, id)]?.label ?? 'Local';
 
 // ------------------------------------------------------------ state
 
@@ -81,13 +84,13 @@ export function securityOf(s, id) {
   if (!sys) return 50;
   const st = s.reach?.stations[id];
   const shift = conditionsAt(s, id).reduce((a, c) => a + (CONDITIONS[c.type].securityShift ?? 0), 0);
-  return Math.round(clamp(sys.security + (st?.pressure ?? 0) + shift, 5, 95));
+  return Math.round(clamp(sys.security + (st?.pressure ?? 0) + shift + Factions.securityShift(s, id), 5, 95));
 }
 
 export function fuelPriceOf(s, id) {
   const sys = systemById[id];
   const mult = conditionsAt(s, id).reduce((a, c) => a * (CONDITIONS[c.type].fuelMult ?? 1), 1);
-  return Math.round((sys?.fuelPrice ?? 70) * mult);
+  return Math.round((sys?.fuelPrice ?? 70) * mult * Factions.fuelMult(s, id));
 }
 
 // Closed by a blockade, or a gate jump without a licence.
@@ -139,11 +142,16 @@ export function contractWorld(s) {
     destinations: (origin) => openNeighbours(s, origin.id).length ? openNeighbours(s, origin.id) : origin.connectedSystems,
     security: (id) => securityOf(s, id),
     boomType: (id) => conditionsAt(s, id).find((c) => CONDITIONS[c.type].boom)?.data?.type ?? null,
-    boardDelta: (id) => (standingOf(s, id) >= R.preferredAt ? 1 : standingOf(s, id) < R.distrustedBelow ? -1 : 0),
+    boardDelta: (id) => (standingOf(s, id) >= R.preferredAt ? 1 : standingOf(s, id) < R.distrustedBelow ? -1 : 0) + Factions.boardDelta(s, id),
     pay: (originId, destId, type) => {
       // The Shoals pay a frontier premium on work that starts there.
       let mult = (1 + (standingOf(s, originId) - 50) * R.payPerPoint) * (REGIONS[systemById[originId]?.region]?.payMult ?? 1);
       const notes = [];
+      const fm = Factions.payMult(s, originId);
+      if (Math.abs(fm - 1) >= 0.01) {
+        mult *= fm;
+        notes.push(`${FACTIONS_LABEL(s, originId)} standing: ${fm > 1 ? '+' : ''}${Math.round((fm - 1) * 100)}% pay`);
+      }
       [originId, destId].forEach((id) => conditionsAt(s, id).forEach((c) => {
         const def = CONDITIONS[c.type];
         const m = def.pay?.[type] ?? (def.boom && c.data?.type === type && id === originId ? def.boomPay : 1);

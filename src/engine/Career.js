@@ -6,6 +6,7 @@ import { RIVAL } from '../data/reach.js';
 import { CHARACTER_BY_ID } from '../data/characters.js';
 import { rankOf } from './Officers.js';
 import { legalStatus } from './Work.js';
+import { careerLines as factionLines } from './Factions.js';
 import { DERELICT_LORE } from '../data/derelict.js';
 
 const DIFFICULTY_WEIGHT = { easy: 0.8, normal: 1, hard: 1.3 };
@@ -62,6 +63,7 @@ export function computeCareer(s) {
   if (st.fines) lines.push({ label: `Fines paid ($${Math.round(st.fines).toLocaleString()})`, value: -Math.round(st.fines / 1000) });
   const law = legalStatus(s);
   if (law.id === 'wanted' || law.id === 'notorious') lines.push({ label: `Ended ${law.label.toLowerCase()} by the Patrol`, value: law.id === 'notorious' ? -60 : -30 });
+  lines.push(...factionLines(s));
   if (s.status === 'lost') lines.push({ label: 'Lost the company', value: -150 });
   const raw = lines.reduce((a, l) => a + l.value, 0);
   const weight = DIFFICULTY_WEIGHT[s.difficulty] ?? 1;

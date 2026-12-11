@@ -13,6 +13,7 @@ import { FLEET_RULES as F, SHIPYARD_RULES as R, SHIP_CLASSES } from '../data/shi
 import { systemById, laneDays } from '../data/systems.js';
 import { maybeFleetCall, handleResignation, pruneFollowUps, captainRecord } from './FleetCalls.js';
 import * as Reach from './Reach.js';
+import * as Factions from './Factions.js';
 import * as Regions from './Regions.js';
 import * as Officers from './Officers.js';
 import * as Characters from './Characters.js';
@@ -766,6 +767,7 @@ function resolveFleetContract(s, entry, view, mods) {
   }
   Growth.contractGrowth(s, entry.crew, ship, contract, result, decider, { toLog: false });
   Reach.onContractResolved(s, contract, result, { fleet: true });
+  Factions.onContractResolved(s, contract, result, { fleet: true });
   ship.totalMissionsCompleted += 1;
   ship.historyLog.unshift(`Day ${s.day}: ${contract.type} resolved as ${result}.`);
   if (ship.historyLog.length > 100) ship.historyLog.length = 100;

@@ -18,6 +18,7 @@ import { startCombat, estimateFight } from './Combat.js';
 import { threatOf } from './Work.js';
 import { ENEMIES } from '../data/combat.js';
 import * as Trade from './Trade.js';
+import * as Factions from './Factions.js';
 
 const eventsById = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
 // Lower than before v3.2: action points on every voyage carry most of the drama now.
@@ -349,6 +350,7 @@ export function applyEffects(s, fx, ctx) {
     const lost = Trade.loseGoods(s, 1, true);
     if (lost.length) changes.push(`seized: ${lost.join(', ')}`);
   }
+  if (fx.faction || fx.crisisSide || fx.crisisPush) Factions.applyFx(s, fx, changes);
   if (fx.convoyTrade) {
     const done = Trade.convoyTrade(s);
     if (done) changes.push(done);
@@ -419,6 +421,7 @@ export function estimateOptionValue(s, optionIndex) {
     if (fx.intel) v += 250;
     if (fx.goodsShare) v -= Trade.holdValueAtCost(s) * fx.goodsShare;
     if (fx.seizeIllegal) v -= Object.entries(s.market?.hold ?? {}).filter(([g]) => Trade.isIllegal(g)).reduce((a, [, h]) => a + h.cost, 0);
+    v += Factions.estimateFx(fx);
     if (fx.convoyTrade) { const o = Trade.convoyOffer(s); v += o.mode === 'sell' ? o.total - o.basis : Math.round(o.total * 0.12); }
     if (fx.combat) v += estimateFight(s, fx.combat, combatThreat(s, fx.combat));
     return v;

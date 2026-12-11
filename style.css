@@ -701,3 +701,16 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
   .mk-table td[data-label]::before { content: attr(data-label); display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
   .mk-actions { grid-template-columns: repeat(4, auto); }
 }
+
+/* v3.5 Factions */
+.faction-list { list-style: none; padding: 0; margin: .4rem 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.faction, .crisis { background: var(--panel); border: 1px solid var(--line-2, #334155); border-left: 3px solid var(--fc, var(--accent)); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; min-width: 0; }
+.crisis { border-left-color: var(--warn); }
+.crisis--over { border-left-color: var(--line-2, #334155); opacity: .85; }
+.faction .subtext, .crisis .subtext { margin: 0; }
+.faction__head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.faction__stations { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip--faction { border-color: var(--fc); color: var(--fc); }
+.crisis__tug { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: .8rem; font-weight: 600; }
+.crisis__bar { position: relative; height: 8px; border-radius: 4px; }
+.crisis__mark { position: absolute; top: -3px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--text, #e5e7eb); }

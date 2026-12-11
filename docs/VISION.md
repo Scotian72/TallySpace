@@ -125,7 +125,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.2 | Travel | **Courses and action points:** named places on every lane, sensor forecasts as probabilities, approaches, encounters, multi-stop courses (done) |
 | v3.3 | Combat | **A turn-based combat screen:** seven tactics each round against raiders, convoy escorts and bounty targets (done) |
 | v3.4 | Trade | **Trade goods:** nine goods, what each station makes and needs, drifting prices you move yourself, a price book of what you've seen, one shared hold, customs and convoys (done) |
-| v3.5 | Factions | Factions owning stations, faction standing, sides to choose; legal status with each |
+| v3.5 | Factions | **Factions:** the Union, the Consortium and the Freeholds own the stations; standing with each moves pay, prices, fees and customs; two conflicts where you choose a side and the winner takes a station (done) |
 | v3.6 | Rivals | Three more rival companies with different styles; contract bidding; rivals that expand |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |

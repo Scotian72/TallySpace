@@ -4,6 +4,7 @@ import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
 import { DERELICT_SYSTEMS, DERELICT_RULES } from '../data/derelict.js';
 import { ENCOUNTERS, APPROACHES, PLACES } from '../data/sectors.js';
 import { GOODS, GOOD_IDS, TRADE_RULES } from '../data/trade.js';
+import { FACTIONS, FACTION_IDS, CRISES, CRISIS_IDS } from '../data/factions.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
 const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
@@ -49,6 +50,7 @@ export function runInvariantChecks(ctx) {
     if (session.ship.travelPlan && session.ship.travelPlan.daysRemaining < 1) failures.push('Voyage has no days remaining but has not docked');
     checkCourse(session, failures);
     checkMarket(session, failures);
+    checkFactions(session, failures);
     if ((ship?.historyLog?.length ?? 0) > 100) failures.push('Ship history log is not capped');
     if ((company?.eventLog?.length ?? 0) > 400) failures.push('Captain\'s log is not capped');
     (company?.crew ?? []).forEach((c) => { if (c.level > 10) failures.push(`${c.name} is above the level cap`); });
@@ -171,6 +173,24 @@ function checkFleet(session, failures) {
 }
 
 // Action points and courses (v3.2).
+function checkFactions(session, failures) {
+  const f = session.factions;
+  if (!f) { failures.push('No factions'); return; }
+  FACTION_IDS.forEach((id) => {
+    const v = f.standing?.[id];
+    if (!isFiniteNumber(v) || v < 0 || v > 100) failures.push(`Faction standing out of range: ${id}`);
+  });
+  Object.entries(f.owners ?? {}).forEach(([st, owner]) => { if (!SYSTEMS_BY_ID[st] || !FACTIONS[owner]) failures.push(`Bad station owner ${st}: ${owner}`); });
+  CRISIS_IDS.forEach((id) => {
+    const c = f.crises?.[id];
+    if (!c || !['waiting', 'open', 'over'].includes(c.status)) { failures.push(`Bad crisis state: ${id}`); return; }
+    if (c.balance < -100 || c.balance > 100) failures.push(`Crisis balance out of range: ${id}`);
+    if (c.side && !CRISES[id].sides.includes(c.side)) failures.push(`Crisis side invalid: ${id}`);
+    if (c.status === 'over' && !CRISES[id].sides.includes(c.winner)) failures.push(`Crisis over with no winner: ${id}`);
+    if (c.status === 'open' && !(c.ends > c.start)) failures.push(`Open crisis has no end: ${id}`);
+  });
+}
+
 function checkMarket(session, failures) {
   const m = session.market;
   if (!m) { failures.push('No market'); return; }

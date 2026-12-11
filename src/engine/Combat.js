@@ -3,6 +3,7 @@
 // ship: its hull, its weapons bay, its drive, its gunner and pilot. Damage
 // lands on the ship as it happens. No DOM.
 import { holdValueAtCost } from './Trade.js';
+import { onFight } from './Factions.js';
 import { TACTICS, ENEMIES, COMBAT_RULES as R } from '../data/combat.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { combatParts, threatOf } from './Work.js';
@@ -259,6 +260,7 @@ function finish(s, outcome, lines) {
   if (hullLost > 0) changes.unshift(`hull -${hullLost} in the fight`);
   s.stats.fights = s.stats.fights ?? { won: 0, surrendered: 0, fled: 0, beaten: 0, drawn: 0 };
   s.stats.fights[outcome] = (s.stats.fights[outcome] ?? 0) + 1;
+  onFight(s, c.enemy, outcome);
   const text = `${lines.join(' ')} ${OUTCOME_TEXT[outcome]}`;
   s.log(`Fight with ${c.name}: ${OUTCOME_TEXT[outcome].toLowerCase()} (${c.round} round${c.round > 1 ? 's' : ''}).`);
   s.lastEventResult = {
