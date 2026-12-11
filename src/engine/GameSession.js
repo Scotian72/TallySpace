@@ -23,6 +23,7 @@ import * as Characters from './Characters.js';
 import * as Growth from './Growth.js';
 import * as Work from './Work.js';
 import * as Derelict from './Derelict.js';
+import * as Course from './Course.js';
 import { REACH_RULES } from '../data/reach.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
@@ -87,6 +88,8 @@ export default class GameSession {
     this.characters = {};
     this.perks = [];
     this.heat = 0;
+    this.course = null;
+    this.echoes = [];
     this.scenario = 'classic'; // classic (the Canaan Mutual loan) | derelict (the story start)
     this.derelict = null;
     this.pendingReport = null;
@@ -166,6 +169,8 @@ export default class GameSession {
       gateLicence: data.gateLicence ?? null,
       characters: deepCopy(data.characters ?? {}),
       heat: data.heat ?? 0,
+      course: data.course ?? null,
+      echoes: data.echoes ?? [],
       scenario: data.scenario === 'derelict' ? 'derelict' : 'classic',
       perks: [...(data.perks ?? [])],
       lastRestDay: data.lastRestDay ?? 0,
@@ -244,6 +249,8 @@ export default class GameSession {
       gateLicence: this.gateLicence,
       characters: deepCopy(this.characters),
       heat: this.heat,
+      course: this.course,
+      echoes: this.echoes,
       scenario: this.scenario,
       derelict: Derelict.serializeDerelict(this),
       perks: [...this.perks],
@@ -429,6 +436,10 @@ export default class GameSession {
     }
     this.ship.fuel = Math.max(0, this.ship.fuel - fuelCost);
     this.ship.travelPlan = { from: this.ship.location, to, daysRemaining: days, totalDays: days, contractId, mode: this.ship.operationMode };
+    // Action points along the way, and a first look at them.
+    this.ship.travelPlan.points = Course.buildPoints(this, this.ship.location, to, days);
+    this.ship.travelPlan.activePoint = null;
+    Course.scanAhead(this);
     this.ship.jumps = (this.ship.jumps ?? 0) + 1;
     this.stats.jumps += 1;
     return { days, fuelCost, toll };
@@ -487,6 +498,27 @@ export default class GameSession {
   getSettleCost() { return Work.settleCost(this); }
   getCombatRating() { return Work.combatRating(this); }
   getCombatParts() { return Work.combatParts(this); }
+
+  // Courses and action points (engine/Course.js).
+  getSensorProfile() { return Course.sensorProfile(this); }
+  plotCourse(to) { return Course.plotCourse(this, to); }
+  setCourse(to, opts) {
+    const g = this.guard(); if (g) return g;
+    if (this.ship.travelPlan) return this.say('Set a course when docked.', false);
+    const r = Course.setCourse(this, to, opts);
+    if (!r.ok) return this.say(r.message, false);
+    // The first hop leaves now.
+    const go = Course.continueCourse(this);
+    if (go && !go.ok) return { ok: false, message: go.message };
+    return this.say(`${r.message} ${go?.message ?? ''}`.trim());
+  }
+  cancelCourse() { const r = Course.cancelCourse(this); return this.say(r.message, r.ok); }
+  setApproach(index, approach) {
+    if (this.isOver) return { ok: false, message: 'The company is closed.' };
+    const r = Course.setApproach(this, index, approach);
+    this.lastMessage = r.message;
+    return r;
+  }
   settleWithPatrol() {
     const g = this.guard(); if (g) return g;
     const r = Work.settle(this);
@@ -692,8 +724,9 @@ export default class GameSession {
     return { ok: true, message: this.lastMessage };
   }
 
-  travel(destinationId) {
+  travel(destinationId, { fromCourse = false } = {}) {
     const g = this.guard(); if (g) return g;
+    if (!fromCourse && this.course) this.course = null;
     const from = this.currentSystem;
     const to = systemById[destinationId];
     if (this.ship.activeContract) return this.say('Finish the active contract first.', false);
@@ -833,6 +866,7 @@ export default class GameSession {
     this.trackFinance({ income: active.advance });
     this.ship.activeContract = active;
     this.selectedContractId = null;
+    this.course = null;
     const { days, fuelCost, toll } = this.launch({ to: contract.destination, baseDays: contract.durationDays, contractId });
     return this.say(`Contract accepted: ${contract.type} to ${systemById[contract.destination].short}. $${active.advance.toLocaleString()} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll $${toll.toLocaleString()}.` : ''}${this.fuelMarginNote()}`);
   }
@@ -961,6 +995,9 @@ export default class GameSession {
   canAdvance() { return !this.isOver && !this.pendingEvent && !this.pendingFleetCall && this.status !== 'won'; }
 
   advanceDay() {
+    if (!this.canAdvance()) return this.day;
+    // On a course, the next hop leaves at the start of the day.
+    if (this.course && !this.ship.travelPlan) Course.continueCourse(this);
     if (!this.canAdvance()) return this.day;
     this.day += 1;
     this.runDailySimulation();
@@ -1148,7 +1185,12 @@ export default class GameSession {
 
     // Events happen between stations, never on the arrival day: their delays
     // and bonuses need a voyage left to act on.
-    if (plan.daysRemaining > 1 && !this.pendingEvent && !this.pendingFleetCall && !this.storyBeat('transit')) maybeTriggerEvent(this, 'transit');
+    // Sensors look ahead; then any action point due today.
+    Course.scanAhead(this);
+    const pointEvent = !this.pendingFleetCall && Course.resolvePointsToday(this);
+    // Something on final approach holds the ship a day.
+    if (pointEvent && plan.daysRemaining <= 1) return;
+    if (!pointEvent && plan.daysRemaining > 1 && !this.pendingEvent && !this.pendingFleetCall && !this.storyBeat('transit')) maybeTriggerEvent(this, 'transit');
     plan.daysRemaining -= 1;
     if (plan.daysRemaining > 0) return;
 

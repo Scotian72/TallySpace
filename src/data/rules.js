@@ -161,7 +161,7 @@ export const MODULES = {
   'engine-tune': { name: 'Engine Tune', price: 14000, effects: { speedMult: 1.15, fuelUseMult: 0.92 }, blurb: 'Voyages about 15% faster and 8% less fuel.' },
   'armor-plating': { name: 'Armor Plating', price: 15000, effects: { damageMult: 0.65 }, blurb: 'Hull damage cut by 35%.' },
   'med-bay': { name: 'Medical Bay Upgrade', price: 9000, effects: { healMult: 2, restMult: 1.3 }, blurb: 'Injuries heal twice as fast; rest works better.' },
-  'sensor-suite': { name: 'Sensor Suite', price: 12000, effects: { success_Survey: 10, eventCheck: 5, incidentMult: 0.85 }, blurb: '+10% survey success, better event checks, fewer incidents.' },
+  'sensor-suite': { name: 'Sensor Suite', price: 12000, effects: { success_Survey: 10, eventCheck: 5, incidentMult: 0.85, scan: 15 }, blurb: '+10% survey success, better event checks, fewer incidents, sharper forecasts.' },
   'crew-refit': { name: 'Crew Quarters Refit', price: 8000, effects: { fatigueMult: 0.85 }, blurb: 'Crew tire 15% slower.' },
   'turret-hardpoint': { name: 'Turret Hardpoint', price: 13000, effects: { success_Escort: 12, eventCheck: 2 }, blurb: '+12% escort success, a better answer to pirates, and +15 combat rating.' },
   'mining-rig': { name: 'Mining Rig', price: 22000, effects: { 'success_Mining': 4 }, blurb: 'Cutting lasers and an ore hopper. Needed for mining contracts.' }
@@ -184,9 +184,9 @@ export const QUIRK_EFFECTS = {
   'Heavy armour': { damageMult: 0.7 },
   'Modular bays': { repairCostMult: 0.9 },
   'Two-century-old systems': { wearMult: 1.35, repairCostMult: 1.15 },
-  'Hangar bay': { success_Scouting: 4, success_Survey: 3 },
-  'Free Fleet survey suite': { success_Survey: 8, success_Scouting: 5, success_Prospecting: 5 },
-  'Main computer down': { speedMult: 0.95, success: -2 }
+  'Hangar bay': { success_Scouting: 4, success_Survey: 3, scan: 6 },
+  'Free Fleet survey suite': { success_Survey: 8, success_Scouting: 5, success_Prospecting: 5, scan: 18 },
+  'Main computer down': { speedMult: 0.95, success: -2, scan: -8 }
 };
 
 // Captain archetype perks (the founder's background).

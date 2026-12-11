@@ -24,6 +24,7 @@
 // `scripted: true` events never fire at random; the game starts them itself.
 
 import { CHARACTER_EVENTS } from './characters.js';
+import { WAYPOINT_EVENTS } from './waypointEvents.js';
 
 const rivalActive = (s) => s.reach?.rival && s.reach.rival.status !== 'gone';
 const cashAtLeast = (n) => (s) => (s.company.cash >= n ? null : `Needs $${n.toLocaleString()}`);
@@ -554,3 +555,6 @@ EVENTS.push(
     ]
   }
 );
+
+// Action-point encounters on a course (see engine/Course.js).
+EVENTS.push(...WAYPOINT_EVENTS);

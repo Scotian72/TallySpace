@@ -12,6 +12,9 @@ import { runInvariantChecks } from './InvariantChecker.js';
 import { POSTS, POST_IDS } from '../data/officers.js';
 import { createBotReport, finalizeBotReport } from './BotReport.js';
 import * as Derelict from '../engine/Derelict.js';
+import * as Course from '../engine/Course.js';
+import { raiderThreat } from '../data/waypointEvents.js';
+import { CONTRACT_TYPES } from '../data/rules.js';
 import { DERELICT_SYSTEMS, DERELICT_RULES, SYSTEM_ORDER } from '../data/derelict.js';
 
 // Module wish list, in the order a careful captain would buy them.
@@ -100,12 +103,35 @@ export default class AutoplayBot {
     this.act('EVENT', s.chooseEventOption(pick));
   }
 
+  // Read the forecast for each action point ahead and pick how to take it.
+  // The careful bot goes around raiders it can't beat and runs dark past
+  // patrols when its record or its cargo won't stand a look.
+  planApproaches() {
+    const s = this.session;
+    if (this.style !== 'careful') return;
+    const contraband = !!CONTRACT_TYPES[s.ship.activeContract?.type]?.illegal;
+    (s.ship.travelPlan.points ?? []).forEach((pt, i) => {
+      if (pt.done) return;
+      const pirates = Course.chanceOf(pt, 'pirates');
+      const patrol = Course.chanceOf(pt, 'patrol');
+      let want = 'steady';
+      if (pirates >= 0.35 && s.getCombatRating() < raiderThreat(s) + 10) want = 'around';
+      else if (patrol >= 0.4 && ((s.heat ?? 0) >= 15 || contraband)) want = 'dark';
+      else if (pirates >= 0.35) want = 'dark';
+      if (pt.approach !== want) {
+        s.setApproach(i, want);
+        this.report.approaches = this.report.approaches ?? {};
+        this.report.approaches[want] = (this.report.approaches[want] ?? 0) + 1;
+      }
+    });
+  }
+
   // Several housekeeping actions can happen on the same day; launching ends the turn.
   takeActions() {
     const s = this.session;
     const { ship, company } = s;
     const careful = this.style === 'careful';
-    if (ship.travelPlan) { this.lastAction = 'ADVANCE_DAY'; return; }
+    if (ship.travelPlan) { this.planApproaches(); this.lastAction = 'ADVANCE_DAY'; return; }
     if (s.portHoldUntil > s.day) { this.lastAction = 'WAIT'; return; }
 
     s.setShipMode(careful ? 'NORMAL' : 'HIGH');

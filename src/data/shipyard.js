@@ -58,9 +58,9 @@ export const COMPONENTS = {
   sensors: {
     label: 'Sensors',
     options: {
-      basic: { name: 'Basic sensors', price: 0, effects: { success_Survey: -4 }, blurb: 'Enough to dock. Weak at survey work.' },
-      nav: { name: 'Navigation suite', price: 18000, effects: { success_Survey: 6, fuelUseMult: 0.95 }, blurb: '+6% survey success, 5% less fuel.' },
-      array: { name: 'Survey array', price: 40000, effects: { success_Survey: 14, eventCheck: 3, incidentMult: 0.9 }, blurb: '+14% survey success, better event checks, fewer incidents.' }
+      basic: { name: 'Basic sensors', price: 0, effects: { success_Survey: -4 }, blurb: 'Enough to dock. Weak at survey work and short-sighted on the lanes.' },
+      nav: { name: 'Navigation suite', price: 18000, effects: { success_Survey: 6, fuelUseMult: 0.95, scan: 10 }, blurb: '+6% survey success, 5% less fuel, sharper forecasts.' },
+      array: { name: 'Survey array', price: 40000, effects: { success_Survey: 14, eventCheck: 3, incidentMult: 0.9, scan: 22 }, blurb: '+14% survey success, better event checks, fewer incidents, the best forecasts.' }
     }
   },
   hardpoints: {

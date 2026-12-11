@@ -7,6 +7,7 @@ import { POSTS } from '../data/officers.js';
 import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
 import { SKILLS, SPECIALTIES } from '../data/growth.js';
 import { CONDITIONS } from '../data/reach.js';
+import { cleanPoints } from './Course.js';
 import { DERELICT_SYSTEMS, DERELICT_SALVAGE, DERELICT_RULES, LOG_FRAGMENTS } from '../data/derelict.js';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -57,7 +58,21 @@ export function validateSave(input) {
   if (ship.travelPlan) {
     const p = ship.travelPlan;
     if (!systemById[p.from] || !systemById[p.to] || !Number.isInteger(p.daysRemaining) || p.daysRemaining < 1) fail('Ship has a broken voyage plan.');
+    if (!Number.isInteger(p.totalDays) || p.totalDays < p.daysRemaining) { p.totalDays = p.daysRemaining; repairs.push('voyage length repaired'); }
+    // Action points (v3.2): older saves have none, which is fine.
+    const before = Array.isArray(p.points) ? p.points.length : 0;
+    p.points = cleanPoints(p.points, p.totalDays);
+    if (p.points.length !== before && before) repairs.push('damaged action points dropped');
+    if (!Number.isInteger(p.activePoint) || !p.points[p.activePoint]) p.activePoint = null;
   }
+  // A course is a list of stations still to reach.
+  if (data.course) {
+    const c = data.course;
+    const ok = c && systemById[c.to] && Array.isArray(c.stops) && c.stops.every((id) => systemById[id]) && !ship.activeContract;
+    if (!ok) { data.course = null; repairs.push('broken course cleared'); }
+    else data.course = { to: c.to, stops: c.stops.slice(0, 20), topUp: c.topUp !== false };
+  } else data.course = null;
+  data.echoes = Array.isArray(data.echoes) ? data.echoes.filter((e) => e && isNum(e.day)).slice(-20) : [];
   if (ship.activeContract && !ship.travelPlan) { ship.activeContract = null; repairs.push('orphaned contract cleared'); }
   if (Array.isArray(ship.historyLog) && ship.historyLog.length > 100) ship.historyLog.length = 100;
 

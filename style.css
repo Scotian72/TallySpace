@@ -621,3 +621,41 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .derelict-logs p { margin: 4px 0 0; font-style: italic; color: #cbd5e1; }
 .derelict-lore summary { cursor: pointer; color: #7dd3fc; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---------------------------------------------------- v3.2 courses and action points */
+.lane--route { stroke: var(--gold); stroke-width: 2.5; stroke-dasharray: 3 5; opacity: 0.9; }
+.ap rect { stroke: #0b1224; stroke-width: 1.5; }
+.ap--good rect { fill: var(--good); }
+.ap--warn rect { fill: var(--warn); }
+.ap--bad rect { fill: var(--bad); }
+.ap--done rect { fill: var(--dim); }
+.chip--warn { border-color: var(--warn); color: #fcd34d; }
+.map-travel--course { border-color: #854d0e; }
+.map-travel--course > div:first-child { flex: 1 1 22rem; min-width: 0; }
+.course-legs { margin: 0.5rem 0; padding-left: 1.2rem; display: grid; gap: 0.4rem; }
+.course-places { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.2rem; }
+.check { display: inline-flex; gap: 0.4rem; align-items: center; font-size: 0.9rem; color: var(--muted); }
+.lane-preview { margin-top: 0.5rem; display: grid; gap: 0.4rem; }
+.lane-place { display: grid; grid-template-columns: 1.4rem 1fr; column-gap: 0.4rem; align-items: baseline; }
+.lane-place .fc { grid-column: 2; }
+.place-kind { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 1px solid var(--line-2); color: var(--accent); font-size: 0.8rem; }
+.fc { display: grid; gap: 0.2rem; margin: 0.25rem 0; min-width: 0; }
+.fc-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line); }
+.fc-seg { display: block; height: 100%; }
+.fc-seg.fc--good { background: #15803d; }
+.fc-seg.fc-quiet { background: #334155; }
+.fc-seg.fc--neutral { background: #0369a1; }
+.fc-seg.fc--bad { background: #b91c1c; }
+.fc-names { display: flex; flex-wrap: wrap; gap: 0.2rem 0.7rem; font-size: 0.8rem; }
+.fc-name.fc--good { color: #86efac; }
+.fc-name.fc--neutral { color: #7dd3fc; }
+.fc-name.fc--bad { color: #fca5a5; }
+.route { margin-top: 0.8rem; border-top: 1px solid var(--line); padding-top: 0.6rem; }
+.route h4 { margin: 0 0 0.3rem; }
+.route-points { list-style: none; padding: 0; margin: 0.4rem 0; display: grid; gap: 0.6rem; }
+.rp { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); gap: 0.5rem; align-items: start; }
+.rp--done { opacity: 0.6; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; margin-top: 0.2rem; }
+.seg-btn { border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 0.3rem 0.6rem; font-size: 0.82rem; }
+.seg-btn + .seg-btn { border-left: 1px solid var(--line-2); }
+.seg-btn.active { background: var(--accent-2); color: #fff; }

@@ -12,9 +12,12 @@ import { practise } from './Growth.js';
 import { addHeat } from './Work.js';
 import { PERKS } from '../data/characters.js';
 import { RIVAL } from '../data/reach.js';
+import { PLACES } from '../data/sectors.js';
+import { ECHO_LINES } from '../data/waypointEvents.js';
 
 const eventsById = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
-const TRANSIT_CHANCE = 0.16;
+// Lower than before v3.2: action points on every voyage carry most of the drama now.
+const TRANSIT_CHANCE = 0.1;
 const DOCKED_CHANCE = 0.05;
 const RECENT_WINDOW = 5;
 
@@ -35,7 +38,11 @@ export function buildContext(s) {
   const crewB = pickDistinct(s.rng, castPool, [crewA]);
   const engineer = s.getBestCrew('engineering');
   const navigator = s.getBestCrew('navigation');
+  const plan = s.ship.travelPlan;
+  const point = PLACES[plan?.points?.[plan.activePoint]?.place]?.name ?? 'the lane';
   return {
+    point,
+    Point: point[0].toUpperCase() + point.slice(1),
     captain: s.ship.captain?.name ?? 'The captain',
     crewA: crewA?.name ?? 'A crew member',
     crewB: crewB?.name ?? crewA?.name ?? 'A crew member',
@@ -85,7 +92,7 @@ export function startEvent(s, eventId) {
   s.pendingEvent = {
     id: event.id,
     day: s.day,
-    title: event.title,
+    title: typeof event.title === 'function' ? event.title({ s, ctx }) : event.title,
     text: event.text({ s, ctx }),
     ctx,
     options: event.options.map((opt) => {
@@ -100,7 +107,7 @@ export function startEvent(s, eventId) {
     })
   };
   s.eventHistory = [...(s.eventHistory ?? []), event.id].slice(-20);
-  s.log(`Event: ${event.title}.`);
+  s.log(`Event: ${s.pendingEvent.title}.`);
   return s.pendingEvent;
 }
 
@@ -321,6 +328,25 @@ export function applyEffects(s, fx, ctx) {
     s.ship.crewCount = crew.length;
     changes.push(`${recruit.name} joins the crew`);
   }
+  if (fx.intel && s.ship.travelPlan?.points) {
+    // Someone who has just flown the lane tells you what they saw.
+    let told = 0;
+    s.ship.travelPlan.points.forEach((pt) => {
+      if (pt.done || pt.readings.length >= 6) return;
+      let t = pt.truth;
+      if (s.rng.next() >= fx.intel) {
+        const others = Object.keys(pt.weights).filter((k) => k !== pt.truth);
+        if (others.length) t = s.rng.pick(others);
+      }
+      pt.readings.push({ t, a: fx.intel });
+      told += 1;
+    });
+    if (told) changes.push(`news on ${told} point${told > 1 ? 's' : ''} ahead`);
+  }
+  if (fx.echo) {
+    s.echoes = [...(s.echoes ?? []), { day: s.day, choice: fx.echo, line: ECHO_LINES[Math.min(ECHO_LINES.length - 1, (s.echoes ?? []).length)] }].slice(-20);
+    changes.push(fx.echo === 'answered' ? 'you answered' : 'signal recorded');
+  }
   if (fx.payoutMult && s.ship.activeContract) {
     const c = s.ship.activeContract;
     c.bonusMult = (c.bonusMult ?? 1) * fx.payoutMult;
@@ -360,6 +386,7 @@ export function estimateOptionValue(s, optionIndex) {
     v += (fx.character?.loyalty ?? 0) * 40 + (fx.character?.morale ?? 0) * 20 + (fx.standingRegion?.amount ?? 0) * 300 + (fx.perk ? 2000 : 0);
     if (fx.raiseOf) v -= 600;
     if (fx.hireRival) v += 1500;
+    if (fx.intel) v += 250;
     return v;
   };
   if (option.check) {

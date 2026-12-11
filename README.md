@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version: **v3.1.0**. See [docs/VISION.md](docs/VISION.md) for the long-range plan, [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
+Current version: **v3.2.0**. See [docs/VISION.md](docs/VISION.md) for the long-range plan, [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
 
 ## Run it
 
@@ -20,7 +20,7 @@ Then open http://localhost:8080.
    - **The Derelict** (the story start): you and your best friend have sunk everything into a five-berth skiff, and you find a 200-year-old Petrel-class warship in a decaying orbit near Hollow Drift. Buy parts, hire a work party, crew her to eight and fly her out before the orbit decays (75 days on Normal). Rescue her and she's yours, with no loan.
    - **Canaan Mutual** (classic): pick the loan terms, two companions and a starter ship, then pay the loan off.
 2. **Contracts tab:** each job shows pay, deposit, voyage length, odds, who decides it, and the *expected net* after wages and fuel. Accepting pays a 20% deposit and launches the ship. There are 13 kinds of work in five families (Transport, Security, Exploration, Extraction and Shadow), and each station posts the kinds that suit it: bounty hunts on the frontier, mining where there's ore, smuggling and piracy only where the Patrol is thin.
-3. **Advance days.** Events pop up on the way (distress calls, customs, pirates, crew trouble). Choose what to do; some choices are skill checks.
+3. **Advance days.** One turn is one day: do whatever you need while docked, then press Next Day. Every voyage passes **action points**, named places along the lane like the Static or Carrow's Shadow. Your sensors forecast what's waiting at each one as a probability (raiders 64%, quiet 22%...), and you choose how to take it: steady, go around (a day longer), or run dark. When something is there, the game stops for your decision. Click any station on the map to plot a multi-stop course.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard.
 6. **Regions tab:** two regions of six stations, joined by the Kejik jump gate. Both change while you fly: security drifts, lanes close, fuel runs short, booms come and go. Each station has its own standing with you, and a rival company, Marrow Line, competes for the same work. A $30,000 transit licence opens the Ferrous Shoals, where work pays about 15% more.
@@ -60,6 +60,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
 | `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
 | `src/engine/Derelict.js`, `src/data/derelict.js` | The derelict start: the orbit timer, systems, parts, the work party, salvage, rescue, scrapping, the recovered logs and the war lore |
+| `src/engine/Course.js`, `src/data/sectors.js`, `src/data/waypointEvents.js` | Courses and action points: named places on every lane, what tends to wait there, sensor scans and honest forecasts, approaches, multi-stop courses, and the encounters at each point |
 | `src/engine/Work.js` | New kinds of work: combat rating against threat, prospecting strikes, job wear, and the law (heat, fines, settling with the Patrol) |
 | `src/engine/Growth.js`, `src/data/growth.js` | Growth by doing: practice and potential ceilings, specialties, earned traits, role ratings, market value, raise requests |
 | `src/engine/Characters.js`, `src/data/characters.js` | The six written characters: where they wait to be hired, their story beats and events, and what happens to them |
@@ -78,6 +79,19 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.2.0: courses and action points
+- **Every voyage passes action points.** Each lane has named places along it, 22 in all, each of a kind: traffic lanes, rock belts, ion fields, wreck fields, open dark and the gate throat. A short hop passes one point, a long job up to three. What waits at each point is decided when you launch and kept hidden.
+- **What can be there:** raiders, debris, an ion storm, a Patrol checkpoint, a trader convoy, a distress beacon, drifting salvage, or nothing at all. The kind of place sets the odds. Security at either end, pirate surges, patrol sweeps, lane storms, booms and your own record move them.
+- **Sensors give a probability scale.** Every day your sensors scan the points in range and report a contact. Better sensors see further ahead (one to three days) and are right more often (about 60% to 93%). The forecast is the honest probability given every contact so far, so two contacts that agree count for more than one, and a cheap array can be fooled. Sensor score comes from the array's condition, your best navigator, and gear: the Navigation suite, Survey array and Sensor Suite module, the Free Fleet survey suite (+18) and the Kittiwake's hangar (+6). A test checks that forecasts come true about as often as they say.
+- **Choose how to take each point:** *Steady* (deal with whatever is there), *Go around* (a day longer; usually misses it, better with a good navigator), or *Run dark* (ships often miss you, rocks and storms don't, and a patrol that spots you will wonder why). You can change your mind until you get there.
+- **Eight encounters with real choices.** Fight raiders, run, pay them off or bluff. Thread debris or crawl through it. Ride out an ion storm or push through. Heave to for a Patrol inspection, run, or bribe (contraband gets found). Buy fuel from a convoy, swap news for a clearer forecast ahead, or rob them. Answer a distress call or relay it and fly on. Bring drifting salvage aboard. And, once you own the Kittiwake, a signal on an old Free Fleet band that comes back as you travel.
+- **Plot a course anywhere.** Click any station on the map to see the quickest open route: each hop, its days, fuel and tolls, and the places you'll pass, coloured by danger. The ship docks at each stop for the night, can top up its fuel, and leaves in the morning. Take a contract or fly somewhere by hand and the course ends.
+- **The map shows the route** and the action points on your lane, coloured by danger.
+- Random events on the lane are rarer (16% a day to 10%), since action points now carry most of the drama.
+- Saves keep every point, contact and approach; the validator repairs damaged ones and the invariant checker watches them.
+- The careful bot reads the forecasts: it goes around raiders it can't beat and runs dark past patrols when its record or cargo won't stand a look.
+- Balance (careful bot, 18 careers each, two years): Normal paid off 18 of 18 and Hard 15 of 18, with 3 lost (v3.1: 16 of 18 paid off on Hard). The derelict start on Normal rescued 16 of 18. The reckless bot, which fights every raider it meets, loses more than before (9 of 18 in a year, up from 3). 10 new tests (161 in all).
 
 ### v3.1.0: the derelict start
 - **A new way to begin, and the default.** You and your best friend have put every credit into the *Shoestring*, a five-berth skiff that barely holds together. Out past Hollow Drift you find a Petrel-class survey cruiser in a decaying orbit round Tessel, a moon of the gas giant Carrow. Her main computer is down and every log has been scrubbed.

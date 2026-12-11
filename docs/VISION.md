@@ -122,14 +122,17 @@ Each phase is playable on its own. Saves carry forward.
 | v2.9 | People | Science Officer, Quartermaster and Medic posts; paid training; companion arcs |
 | v3.0 | Work | Contract families: bounty hunting, scouting, prospecting, mining, scrapping, smuggling, piracy; ship combat ratings; the law and heat; a mining rig (done) |
 | v3.1 | Story | **The derelict start:** you and your best friend, a five-berth skiff, and a Petrel-class warship from the Meridian War to save before her orbit decays (done) |
-| v3.2 | Factions | Factions owning stations, faction standing, legal status and bounties on you; piracy |
-| v3.3 | Rivals | Three more rival companies with different styles; contract bidding; rivals that expand |
-| v3.4 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
-| v3.5 | HQ II | Defences, raids, a refinery; the HQ on the map |
-| v3.6 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |
-| v3.7 | Yards | Your own construction yard; bigger slips; build times and costs |
-| v3.8 | Capital ships | Carriers with hangars, small craft and their pilots, capital hulls |
-| v3.9 | Money | Insurance, bonds, going public, the exchange, takeovers |
+| v3.2 | Travel | **Courses and action points:** named places on every lane, sensor forecasts as probabilities, approaches, encounters, multi-stop courses (done) |
+| v3.3 | Combat | A turn-based combat screen: tactics each round against raiders, convoys and bounty targets |
+| v3.4 | Trade | Trade goods with supply and demand at each station; buying and selling anywhere, including convoys at action points |
+| v3.5 | Factions | Factions owning stations, faction standing, sides to choose; legal status with each |
+| v3.6 | Rivals | Three more rival companies with different styles; contract bidding; rivals that expand |
+| v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
+| v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
+| v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |
+| v3.10 | Yards | Your own construction yard; bigger slips; build times and costs |
+| v3.11 | Capital ships | Carriers with hangars, small craft and their pilots, capital hulls |
+| v3.12 | Money | Insurance, bonds, going public, the exchange, takeovers |
 | v4.0 | Colony | Colony-site surveys, charters, founding and growing a colony |
 
 ## 6. What stays true throughout

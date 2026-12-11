@@ -20,6 +20,8 @@ import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { newTestGame, newDerelictGame } from './helpers.mjs';
 import * as Derelict from '../src/engine/Derelict.js';
+import * as Course from '../src/engine/Course.js';
+import { LANE_PLACES, PLACES, PLACE_KINDS, ENCOUNTERS, APPROACHES } from '../src/data/sectors.js';
 import { DERELICT_RULES, DERELICT_SYSTEMS, LOG_FRAGMENTS } from '../src/data/derelict.js';
 import { runInvariantChecks } from '../src/testing/InvariantChecker.js';
 import { FLEET_RULES } from '../src/data/shipyard.js';
@@ -117,7 +119,10 @@ test('a v1.1 save migrates: same day, cash and voyage, plus a loan and reputatio
   const g = GameSession.fromSave(old);
   assert.equal(g.day, old.day);
   assert.equal(g.company.cash, old.company.cash);
-  assert.deepEqual(g.ship.travelPlan, old.ships[0].travelPlan);
+  // v3.2 adds empty action-point fields to an old voyage; the voyage itself is unchanged.
+  const { points, activePoint, ...voyage } = g.ship.travelPlan;
+  assert.deepEqual(voyage, old.ships[0].travelPlan);
+  assert.deepEqual(points, []);
   assert.ok(g.loan.balance > 0);
   assert.equal(g.difficulty, 'normal');
   assert.equal(g.company.crew.filter((c) => c.isFounder).length, 1);
@@ -556,7 +561,8 @@ test('A4 transit events never fire on the arrival day', () => {
       g.advanceDay();
       if (g.pendingEvent) {
         events += 1;
-        assert.ok(before > 1 && g.ship.travelPlan, `seed ${seed}: event fired on the arrival day`);
+        // An action point on final approach holds the ship a day instead of docking.
+        assert.ok(g.ship.travelPlan && (before > 1 || g.ship.travelPlan.points?.some((pt) => pt.done && pt.outcome !== 'avoided')), `seed ${seed}: event fired on the arrival day`);
         g.chooseEventOption(g.pendingEvent.options.findIndex((o) => !o.disabledReason));
       }
     }
@@ -2449,6 +2455,194 @@ test('DR11 an unpaid work party walks off, best-paid first', () => {
   g.company.cash = 100;
   Derelict.derelictDay(g);
   assert.equal(g.derelict.crew.length, 1);
+});
+
+// ------------------------------------------------- v3.2 courses and action points
+const fresh = (seed = 7) => { const g = newTestGame({ seed }); g.company.cash = 80000; return g; };
+
+test('CS1 action points fall on the voyage, never the arrival day of a longer hop', () => {
+  assert.deepEqual(Course.pointDays(1), [1]);
+  assert.deepEqual(Course.pointDays(2), [1]);
+  assert.deepEqual(Course.pointDays(3), [1, 2]);
+  assert.deepEqual(Course.pointDays(4), [2, 3]);
+  for (let d = 2; d <= 12; d += 1) {
+    const days = Course.pointDays(d);
+    assert.ok(days.length >= 1 && days.length <= 3, `${d}: count`);
+    assert.ok(days.every((x, i) => x >= 1 && x < d && (i === 0 || x > days[i - 1])), `${d}: ${days}`);
+  }
+});
+
+test('CS2 every lane has named places, and every place has a kind and odds', () => {
+  Object.values(systemById).forEach((a) => a.connectedSystems.forEach((b) => {
+    const places = Course.lanePlaces(a.id, b);
+    assert.ok(places.length >= 1 && !places.includes('open-lane'), `${a.id}>${b}`);
+    assert.deepEqual(Course.lanePlaces(b, a.id), [...places].reverse());
+  }));
+  LANE_PLACES.forEach(([a, b]) => assert.ok(systemById[a].connectedSystems.includes(b), `${a}|${b} is a real lane`));
+  Object.entries(PLACES).forEach(([id, p]) => assert.ok(PLACE_KINDS[p.kind], id));
+  Object.values(PLACE_KINDS).forEach((k) => Object.keys(k.weights).forEach((t) => assert.ok(ENCOUNTERS[t], t)));
+  Object.values(ENCOUNTERS).forEach((e) => assert.ok(!e.event || EVENTS.some((x) => x.id === e.event && x.scripted), e.event));
+});
+
+test('CS3 the forecast is a probability: priors with no contacts, sharper with better sensors', () => {
+  const pt = { weights: { quiet: 50, pirates: 20, debris: 30 }, readings: [] };
+  const prior = Course.forecast(pt);
+  assert.ok(Math.abs(prior.reduce((a, f) => a + f.p, 0) - 1) < 1e-9);
+  assert.ok(Math.abs(Course.chanceOf(pt, 'pirates') - 0.2) < 1e-9);
+  const weak = Course.chanceOf({ ...pt, readings: [{ t: 'pirates', a: 0.55 }] }, 'pirates');
+  const strong = Course.chanceOf({ ...pt, readings: [{ t: 'pirates', a: 0.9 }] }, 'pirates');
+  const twice = Course.chanceOf({ ...pt, readings: [{ t: 'pirates', a: 0.9 }, { t: 'pirates', a: 0.9 }] }, 'pirates');
+  assert.ok(0.2 < weak && weak < strong && strong < twice && twice < 1, `${weak} ${strong} ${twice}`);
+  const mixed = Course.forecast({ ...pt, readings: [{ t: 'pirates', a: 0.7 }, { t: 'quiet', a: 0.7 }] });
+  assert.ok(Math.abs(mixed.reduce((a, f) => a + f.p, 0) - 1) < 1e-9);
+});
+
+test('CS4 forecasts are honest: what they say happens about that often', () => {
+  const g = fresh(11);
+  const buckets = Array.from({ length: 5 }, () => ({ said: 0, n: 0, hit: 0 }));
+  for (let i = 0; i < 1500; i += 1) {
+    const pts = Course.buildPoints(g, 'kejik-gate', 'blackline-expanse', 5);
+    g.ship.travelPlan = { from: 'kejik-gate', to: 'blackline-expanse', daysRemaining: 5, totalDays: 5, points: pts };
+    g.day += 1;
+    Course.scanAhead(g);
+    pts.forEach((pt) => Course.forecast(pt).forEach((f) => {
+      const b = buckets[Math.min(4, Math.floor(f.p * 5))];
+      b.said += f.p; b.n += 1; b.hit += f.type === pt.truth ? 1 : 0;
+    }));
+  }
+  g.ship.travelPlan = null;
+  buckets.filter((b) => b.n > 200).forEach((b) => assert.ok(Math.abs(b.said / b.n - b.hit / b.n) < 0.06, `said ${(b.said / b.n).toFixed(2)} happened ${(b.hit / b.n).toFixed(2)}`));
+});
+
+test('CS5 approaches: going around costs a day and usually misses it; running dark only fools ships', () => {
+  let missed = 0; let darkShip = 0; let darkRock = 0;
+  for (let seed = 1; seed <= 80; seed += 1) {
+    const g = fresh(seed);
+    g.travel('kejik-gate');
+    const plan = g.ship.travelPlan;
+    plan.points[0].truth = 'pirates';
+    plan.points[0].approach = 'around';
+    const before = plan.totalDays;
+    Course.resolvePointsToday(g);
+    assert.equal(plan.totalDays, before + 1);
+    if (!g.pendingEvent) missed += 1; else g.pendingEvent = null;
+    const h = fresh(seed);
+    h.travel('kejik-gate');
+    const p2 = h.ship.travelPlan.points[0];
+    p2.truth = seed % 2 ? 'pirates' : 'debris';
+    p2.approach = 'dark';
+    Course.resolvePointsToday(h);
+    if (!h.pendingEvent) { if (seed % 2) darkShip += 1; else darkRock += 1; }
+  }
+  assert.ok(missed >= 55, `around missed ${missed}/80`);
+  assert.ok(darkShip >= 22, `dark slipped ships ${darkShip}/40`);
+  assert.equal(darkRock, 0, 'rocks don\'t care how quiet you are');
+  const g = fresh(3);
+  g.travel('kejik-gate');
+  g.rng.next = () => 0.99;
+  Object.assign(g.ship.travelPlan.points[0], { truth: 'patrol', approach: 'dark' });
+  const heat = g.heat;
+  Course.resolvePointsToday(g);
+  assert.ok(g.heat > heat, 'a patrol that spots you running dark wonders why');
+});
+
+test('CS6 courses: the quickest open route, refuelling on the way; travel or a contract cancels it', () => {
+  const g = fresh(5);
+  const plot = g.plotCourse('blackline-expanse');
+  assert.ok(plot.ok);
+  assert.deepEqual(plot.stops, ['kejik-gate', 'blackline-expanse']);
+  g.reach.conditions.push({ type: 'blockade', lane: Reach.laneKey('kejik-gate', 'blackline-expanse'), until: g.day + 30 });
+  const detour = g.plotCourse('blackline-expanse');
+  assert.ok(detour.ok);
+  assert.ok(!detour.legs.some((l) => Reach.laneKey(l.from, l.to) === Reach.laneKey('kejik-gate', 'blackline-expanse')), 'avoids the blockade');
+  assert.ok(detour.days >= plot.days);
+  g.reach.conditions = g.reach.conditions.filter((c) => c.type !== 'blockade');
+  g.ship.fuel = 12;
+  assert.equal(g.setCourse('blackline-expanse').ok, true);
+  for (let i = 0; i < 30 && (g.ship.travelPlan || g.course); i += 1) {
+    if (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((o) => !o.disabledReason));
+    g.advanceDay();
+    assert.deepEqual(drInvariants(g), []);
+  }
+  assert.equal(g.ship.location, 'blackline-expanse');
+  assert.equal(g.course, null);
+  const h = fresh(6);
+  h.setCourse('blackline-expanse');
+  for (let i = 0; i < 6 && h.ship.travelPlan; i += 1) { if (h.pendingEvent) h.chooseEventOption(h.pendingEvent.options.findIndex((o) => !o.disabledReason)); h.advanceDay(); }
+  if (h.course) {
+    if (h.pendingEvent) h.chooseEventOption(h.pendingEvent.options.findIndex((o) => !o.disabledReason));
+    const c = h.contractBoard.contracts.find((x) => !h.getContractBlocker(x));
+    if (c) { h.acceptContract(c.id); assert.equal(h.course, null); }
+  }
+  const k = fresh(8);
+  k.setCourse('blackline-expanse');
+  while (k.ship.travelPlan) { if (k.pendingEvent) k.chooseEventOption(k.pendingEvent.options.findIndex((o) => !o.disabledReason)); else k.advanceDay(); }
+  if (k.course && !k.pendingEvent) { k.travel('new-canaan'); assert.equal(k.course, null); }
+});
+
+test('CS7 action points and courses save exactly; the validator repairs damaged ones', () => {
+  const g = fresh(9);
+  g.setCourse('blackline-expanse');
+  g.setApproach(0, 'dark');
+  const loaded = roundTrip(g);
+  assert.deepEqual(strip(loaded.toSave()), strip(g.toSave()));
+  assert.equal(loaded.ship.travelPlan.points[0].approach, 'dark');
+  const raw = JSON.parse(JSON.stringify(g.toSave()));
+  const p = raw.ships[0].travelPlan;
+  p.points.push({ day: 1, place: 'nowhere', truth: 'pirates', weights: {} }, { day: 99, place: 'the-static', truth: 'ion', weights: { ion: 3, dragons: 9 }, readings: [{ t: 'dragons', a: 5 }, { t: 'ion', a: 0.7 }], approach: 'teleport' });
+  raw.course = { to: 'atlantis', stops: ['kejik-gate'] };
+  const fixed = GameSession.fromSave(raw);
+  const pts = fixed.ship.travelPlan.points;
+  assert.ok(pts.every((pt) => PLACES[pt.place] && pt.day <= fixed.ship.travelPlan.totalDays && APPROACHES[pt.approach]));
+  assert.ok(pts.every((pt) => pt.readings.every((r) => ENCOUNTERS[r.t] && r.a < 1)));
+  assert.equal(fixed.course, null);
+  assert.deepEqual(drInvariants(fixed), []);
+});
+
+test('CS8 every action-point encounter resolves for every option', () => {
+  const ids = Object.values(ENCOUNTERS).map((e) => e.event).filter(Boolean);
+  ids.forEach((id) => {
+    const event = EVENTS.find((e) => e.id === id);
+    event.options.forEach((_, i) => {
+      for (const setup of ['clean', 'wanted']) {
+        const g = fresh(20 + i);
+        if (setup === 'wanted') { g.heat = 45; g.company.cash = 300; }
+        g.travel('kejik-gate');
+        g.ship.travelPlan.activePoint = 0;
+        startEvent(g, id);
+        assert.ok(!/undefined|NaN/.test(g.pendingEvent.title + g.pendingEvent.text), `${id} text`);
+        if (g.pendingEvent.options[i].disabledReason) { g.pendingEvent = null; continue; }
+        const r = g.chooseEventOption(i);
+        assert.equal(r.ok, true, `${id} option ${i}`);
+        assert.ok(!/undefined|NaN/.test(r.message), `${id} option ${i} text`);
+        assert.deepEqual(drInvariants(g), [], `${id} ${i}`);
+      }
+    });
+  });
+});
+
+test('CS9 better sensors see further and more truly; the survey suite and a hangar help', () => {
+  const g = fresh(2);
+  const base = g.getSensorProfile();
+  g.ship.modules = [...(g.ship.modules ?? []), 'sensor-suite'];
+  g.ship.utilitySlots = Math.max(g.ship.utilitySlots, g.ship.modules.length);
+  const better = g.getSensorProfile();
+  assert.ok(better.score > base.score && better.accuracyFar > base.accuracyFar);
+  g.ship.compartments.sensors = 10;
+  assert.ok(g.getSensorProfile().score < better.score, 'a broken array sees less');
+  const d = newDerelictGame({ seed: 4 });
+  const before = d.getSensorProfile().score;
+  d.ship.quirks = [...d.ship.quirks, 'Free Fleet survey suite', 'Hangar bay'];
+  assert.ok(d.getSensorProfile().score >= before + 20);
+});
+
+test('CS10 bots read the forecasts and keep every rule on courses', () => {
+  for (const style of ['careful', 'reckless']) {
+    const g = newTestGame({ seed: 77 });
+    const report = new AutoplayBot({ snapshot: g.toSave(), seed: 4242, style }).run(150);
+    assert.deepEqual(report.invariantFailures.map((f) => f.reasons).flat(), [], style);
+    assert.ok(report.points && Number(report.points.split('/')[0]) > 10, `${style} met action points (${report.points})`);
+  }
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

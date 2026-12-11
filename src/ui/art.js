@@ -175,7 +175,7 @@ export function securityColor(sec) {
 // `systems` are the stations of one region. `gates` are that region's jump
 // gates: { station, to, x, y, label, locked } drawn as a portal at the edge.
 // `region` = { name, nebula: [colour, colour] } for the backdrop.
-export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null }) {
+export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, route = [], points = [] }) {
   const lanes = new Set();
   const visible = new Set(systems.map((x) => x.id));
   let laneSvg = '';
@@ -187,7 +187,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     const b = systemById[id];
     const active = ship.travelPlan && [ship.travelPlan.from, ship.travelPlan.to].sort().join('|') === key;
     const state = world?.lane(a.id, id);
-    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="lane ${active ? 'lane--active' : ''} ${state ? `lane--${state}` : ''}"/>`;
+    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="lane ${active ? 'lane--active' : ''} ${route.includes(key) ? 'lane--route' : ''} ${state ? `lane--${state}` : ''}"/>`;
     if (state === 'closed') laneSvg += `<text x="${((a.x + b.x) / 2).toFixed(0)}" y="${((a.y + b.y) / 2 + 4).toFixed(0)}" class="lane-mark">✕</text>`;
   }));
 
@@ -238,6 +238,14 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
   const x = from && to ? from.x + (to.x - from.x) * t : 0;
   const y = from && to ? from.y + (to.y - from.y) * t : 0;
   const angle = plan && from && to ? (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI + 90 : -45;
+  // Action points along the lane you're flying.
+  if (plan && from && to) {
+    points.forEach((pt) => {
+      const px = from.x + (to.x - from.x) * pt.t;
+      const py = from.y + (to.y - from.y) * pt.t;
+      laneSvg += `<g class="ap ap--${pt.tone}" transform="translate(${px.toFixed(1)} ${py.toFixed(1)})"><title>${attr(pt.label)}</title><rect x="-4.5" y="-4.5" width="9" height="9" transform="rotate(45)"/></g>`;
+    });
+  }
   const offset = plan ? '' : 'translate(-22 -22)';
   if (from && to) shipSvg = `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) ${offset} rotate(${angle.toFixed(1)})" class="map-ship">
     <path d="M0 -10 L6 6 L0 3 L-6 6 Z" fill="#e2e8f0" stroke="#38bdf8" stroke-width="1.5"/>

@@ -2,6 +2,7 @@ import { systemById as SYSTEMS_BY_ID } from '../data/systems.js';
 import { POSTS } from '../data/officers.js';
 import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
 import { DERELICT_SYSTEMS, DERELICT_RULES } from '../data/derelict.js';
+import { ENCOUNTERS, APPROACHES, PLACES } from '../data/sectors.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
 const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
@@ -45,6 +46,7 @@ export function runInvariantChecks(ctx) {
     if (ship?.fuel > session.getFuelCapacity()) failures.push('Fuel above capacity');
     if (!isFiniteNumber(session.company.cash)) failures.push('Cash is NaN or infinite');
     if (session.ship.travelPlan && session.ship.travelPlan.daysRemaining < 1) failures.push('Voyage has no days remaining but has not docked');
+    checkCourse(session, failures);
     if ((ship?.historyLog?.length ?? 0) > 100) failures.push('Ship history log is not capped');
     if ((company?.eventLog?.length ?? 0) > 400) failures.push('Captain\'s log is not capped');
     (company?.crew ?? []).forEach((c) => { if (c.level > 10) failures.push(`${c.name} is above the level cap`); });
@@ -164,4 +166,20 @@ function checkFleet(session, failures) {
   if (pc && !fleet.some((e) => e.id === pc.entryId)) failures.push('Radio call from a ship that is not in the fleet');
   if (pc && session.pendingEvent) failures.push('A radio call and a ship event are both waiting');
   (session.fleetFollowUps ?? []).forEach((f) => { if (!fleet.some((e) => e.id === f.entryId)) failures.push(`Follow-up ${f.id} for a ship that is gone`); });
+}
+
+// Action points and courses (v3.2).
+function checkCourse(session, failures) {
+  const plan = session.ship.travelPlan;
+  (plan?.points ?? []).forEach((pt, i) => {
+    if (!ENCOUNTERS[pt.truth] || !PLACES[pt.place]) failures.push(`Action point ${i} is unknown`);
+    if (pt.day < 1 || pt.day > plan.totalDays) failures.push(`Action point ${i} is off the voyage`);
+    if (!APPROACHES[pt.approach]) failures.push(`Action point ${i} has a bad approach`);
+    if (pt.readings.length > 6 || pt.readings.some((r) => !ENCOUNTERS[r.t] || !(r.a > 0 && r.a < 1))) failures.push(`Action point ${i} has bad sensor readings`);
+  });
+  if ((plan?.points?.length ?? 0) > 3) failures.push('Too many action points on one voyage');
+  if (plan && plan.totalDays < plan.daysRemaining) failures.push('Voyage has more days left than its length');
+  const c = session.course;
+  if (c && (!SYSTEMS_BY_ID[c.to] || c.stops.some((id) => !SYSTEMS_BY_ID[id]))) failures.push('Course has an unknown station');
+  if (c && session.ship.activeContract) failures.push('Course set while on a contract');
 }

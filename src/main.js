@@ -159,6 +159,13 @@ const handlers = {
   repair: (scope) => commit(session.repairShip(scope)),
   'set-mode': (mode) => commit(session.setShipMode(mode)),
   travel: (id) => { ui.mapSelection = null; commit(session.travel(id)); },
+  'set-course': (id) => {
+    const topUp = document.getElementById('course-topup')?.checked !== false;
+    ui.mapSelection = null;
+    commit(session.setCourse(id, { topUp }));
+  },
+  'cancel-course': () => commit(session.cancelCourse()),
+  approach: (arg) => { const [i, a] = String(arg).split('|'); commit(session.setApproach(Number(i), a)); },
   accept: (id) => {
     const contract = session.contractBoard.contracts.find((c) => c.id === id);
     const chance = contract ? session.getSuccessChance(contract) : 100;
