@@ -175,7 +175,7 @@ export function securityColor(sec) {
 // `systems` are the stations of one region. `gates` are that region's jump
 // gates: { station, to, x, y, label, locked } drawn as a portal at the edge.
 // `region` = { name, nebula: [colour, colour] } for the backdrop.
-export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, route = [], points = [] }) {
+export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, route = [], points = [], fleet = [], serviceLane = null }) {
   const lanes = new Set();
   const visible = new Set(systems.map((x) => x.id));
   let laneSvg = '';
@@ -187,7 +187,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     const b = systemById[id];
     const active = ship.travelPlan && [ship.travelPlan.from, ship.travelPlan.to].sort().join('|') === key;
     const state = world?.lane(a.id, id);
-    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="lane ${active ? 'lane--active' : ''} ${route.includes(key) ? 'lane--route' : ''} ${state ? `lane--${state}` : ''}"/>`;
+    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="lane ${serviceLane === key ? 'lane--service' : ''} ${active ? 'lane--active' : ''} ${route.includes(key) ? 'lane--route' : ''} ${state ? `lane--${state}` : ''}"/>`;
     if (state === 'closed') laneSvg += `<text x="${((a.x + b.x) / 2).toFixed(0)}" y="${((a.y + b.y) / 2 + 4).toFixed(0)}" class="lane-mark">✕</text>`;
   }));
 
@@ -196,7 +196,8 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     const a = systemById[g.station];
     const active = ship.travelPlan && [ship.travelPlan.from, ship.travelPlan.to].sort().join('|') === [g.station, g.to].sort().join('|');
     const state = world?.lane(g.station, g.to);
-    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${g.x}" y2="${g.y}" class="lane lane--gate ${active ? 'lane--active' : ''} ${state === 'closed' ? 'lane--closed' : ''}"/>`;
+    const plotted = route.includes([g.station, g.to].sort().join('|'));
+    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${g.x}" y2="${g.y}" class="lane lane--gate ${active ? 'lane--active' : ''} ${plotted ? 'lane--route' : ''} ${state === 'closed' ? 'lane--closed' : ''}"/>`;
     const clickable = canTravelTo.includes(g.to);
     const hl = highlight === g.to;
     nodes += `<g class="node gate-node ${clickable ? 'node--click' : ''} ${g.locked ? 'gate-node--locked' : ''}" ${clickable ? `data-travel="${g.to}" tabindex="0" role="button" aria-label="${attr(g.label)}"` : ''} transform="translate(${g.x} ${g.y})">
@@ -252,6 +253,20 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     ${plan ? '<path d="M-2 6 L0 13 L2 6" fill="#f97316" class="flame"/>' : ''}
   </g>`;
 
+  const fleetSvg = fleet.map(({ ship: other, assigned }, index) => {
+    const flight = other.travelPlan;
+    const origin = point(flight?.from ?? other.location, flight?.to);
+    const arrival = flight ? point(flight.to, flight.from) : origin;
+    if (!origin || !arrival) return '';
+    const fraction = flight ? Math.min(0.96, (flight.totalDays - flight.daysRemaining + 0.5) / flight.totalDays) : 0;
+    const x = origin.x + (arrival.x - origin.x) * fraction + (flight ? 10 : 22 + index * 10);
+    const y = origin.y + (arrival.y - origin.y) * fraction - 18;
+    return `<g class="map-fleet" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" role="img" aria-label="${attr(other.name)}${assigned ? ', scheduled service ship' : ', fleet ship'}">
+      <title>${attr(other.name)}${assigned ? ' · scheduled service' : ' · fleet'}</title>
+      <path d="M0 -6 L5 4 L0 2 L-5 4 Z" fill="${assigned ? '#fcd34d' : '#a5b4fc'}" stroke="#0f172a" stroke-width="1"/>
+    </g>`;
+  }).join('');
+
   const [n1, n2] = region?.nebula ?? ['#7c3aed', '#0ea5e9'];
   return `<svg class="sector-map" viewBox="0 0 600 380" role="img" aria-label="Sector map of ${attr(region?.name ?? 'the Tally Reach')}">
     <defs><radialGradient id="neb1" cx="0.7" cy="0.3" r="0.6"><stop offset="0" stop-color="${n1}" stop-opacity="0.22"/><stop offset="1" stop-color="${n1}" stop-opacity="0"/></radialGradient>
@@ -259,7 +274,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     <rect width="600" height="380" fill="#030712"/>
     <rect width="600" height="380" fill="url(#neb1)"/><rect width="600" height="380" fill="url(#neb2)"/>
     ${starfield(600, 380, 140, 7)}
-    ${laneSvg}${nodes}${shipSvg}
+    ${laneSvg}${nodes}${shipSvg}${fleetSvg}
   </svg>`;
 }
 

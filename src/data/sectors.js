@@ -1,6 +1,7 @@
 // The space between stations. Every lane passes named places, and each place
 // has a kind that decides what tends to turn up there. A voyage stops at
 // action points along the way; sensors forecast what waits at each one.
+import { FRONTIER_PLACES, FRONTIER_LANES } from './frontierChart.js';
 
 // Kinds of place, and the odds of each encounter there (weights; 'quiet'
 // means nothing happens). Security, conditions and heat shift them in play.
@@ -15,6 +16,10 @@ export const PLACE_KINDS = {
     weights: { quiet: 36, salvage: 25, debris: 15, pirates: 11, distress: 8, patrol: 5 } },
   deep: { label: 'Open dark', icon: '·', blurb: 'Nothing for days. Help is a long way off.',
     weights: { quiet: 58, distress: 12, pirates: 8, salvage: 10, merchant: 10, echo: 2 } },
+  ice: { label: 'Ice field', icon: '❄', blurb: 'Poor visibility around loose ice and tanker crews.',
+    weights: { quiet: 38, debris: 28, merchant: 15, distress: 11, salvage: 8 } },
+  signal: { label: 'Relay range', icon: '⌁', blurb: 'Old receivers pick up distress calls, salvage sweeps, and stray transmissions.',
+    weights: { quiet: 42, distress: 20, salvage: 15, merchant: 10, ion: 4, echo: 9 } },
   gate: { label: 'Gate transit', icon: '◎', blurb: 'The gate throat: customs on both sides and a queue in between.',
     weights: { quiet: 56, patrol: 34, merchant: 10 } }
 };
@@ -57,7 +62,8 @@ export const PLACES = {
   'slag-drift': { name: 'Slag Drift', kind: 'belt' },
   'the-hum': { name: 'the Hum', kind: 'ion' },
   'edge-dark': { name: 'Edge Dark', kind: 'deep' },
-  'open-lane': { name: 'open space', kind: 'deep' }
+  'open-lane': { name: 'open space', kind: 'deep' },
+  ...FRONTIER_PLACES
 };
 
 // Places along each lane, listed from the first station to the second.
@@ -78,7 +84,8 @@ export const LANE_PLACES = [
   ['saltmarsh', 'copperhead', ['cold-mile', 'slag-drift']],
   ['copperhead', 'pale-reef', ['rubble-sea', 'bone-shoals']],
   ['copperhead', 'wrens-edge', ['slag-drift', 'the-hum', 'edge-dark']],
-  ['pale-reef', 'wrens-edge', ['bone-shoals', 'edge-dark']]
+  ['pale-reef', 'wrens-edge', ['bone-shoals', 'edge-dark']],
+  ...FRONTIER_LANES
 ];
 
 // How you take an action point. Set ahead of time; it can change until you're there.

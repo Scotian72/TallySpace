@@ -54,7 +54,7 @@ export default class NewGameUI {
         </div>
         <h3>What they're good at</h3>
         <div id="friend-cards" class="setup-grid setup-grid--3"></div>
-        <div class="derelict-teaser">${shipSchematic({ templateId: 'petrel', compartments: { bridge: 30, reactor: 5, engines: 10, lifeSupport: 15, cargoBay: 60, crewQuarters: 55, engineeringBay: 40, sensors: 70, weaponsBay: 65, medicalBay: 45, hull: 35 }, integrity: 35 })}
+        <div class="derelict-teaser">${shipSchematic({ name: 'the derelict Petrel', templateId: 'petrel', compartments: { bridge: 30, reactor: 5, engines: 10, lifeSupport: 15, cargoBay: 60, crewQuarters: 55, engineeringBay: 40, sensors: 70, weaponsBay: 65, medicalBay: 45, hull: 35 }, integrity: 35 })}
           <p><strong>What you find.</strong> ${esc(DERELICT_LORE.summary)} ${esc(DERELICT_LORE.classBlurb)}</p></div>
       </div>
       <div class="step panel" id="step-companions"><h2><span class="step-num">4</span> Choose two companions <span id="companion-count" class="tag"></span></h2><div id="companion-cards" class="setup-grid"></div></div>

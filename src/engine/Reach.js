@@ -7,7 +7,7 @@ import { REACH_RULES as R, RIVAL, RIVAL_REACH, CONDITIONS } from '../data/reach.
 import { CONTRACT_TYPE_NAMES, CONTRACT_TYPES } from '../data/rules.js';
 const BOOM_TYPES = CONTRACT_TYPE_NAMES.filter((t) => !CONTRACT_TYPES[t].illegal && !CONTRACT_TYPES[t].requiresModule);
 import { systems, systemById } from '../data/systems.js';
-import { REGIONS, GATE_RULES } from '../data/regions.js';
+import { REGIONS, CORE_REGIONS, GATE_RULES } from '../data/regions.js';
 import { gateBlocker } from './Regions.js';
 import * as Factions from './Factions.js';
 import { FACTIONS } from '../data/factions.js';
@@ -16,6 +16,12 @@ const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 export const laneKey = (a, b) => [a, b].sort().join('|');
 const short = (id) => systemById[id]?.short ?? id;
 const FACTIONS_LABEL = (s, id) => FACTIONS[Factions.ownerOf(s, id)]?.label ?? 'Local';
+const coreStations = systems.filter((sys) => CORE_REGIONS.includes(sys.region));
+
+function operatingStations(s) {
+  const region = s.currentSystem?.region ?? 'reach';
+  return CORE_REGIONS.includes(region) ? coreStations : systems.filter((sys) => sys.region === region);
+}
 
 // ------------------------------------------------------------ state
 
@@ -123,6 +129,7 @@ export function changeStanding(s, id, delta) {
 
 function rivalWeight(id) {
   if (id === RIVAL.home) return RIVAL_REACH.home;
+  if (!CORE_REGIONS.includes(systemById[id]?.region)) return 0;
   if (systemById[id]?.region !== systemById[RIVAL.home].region) return RIVAL_REACH.otherRegion;
   return systemById[RIVAL.home].connectedSystems.includes(id) ? RIVAL_REACH.near : RIVAL_REACH.far;
 }
@@ -212,6 +219,11 @@ function rivalNote(s, text) {
   if (r.history.length > 12) r.history.length = 12;
 }
 
+export function recordRivalService(s, text) {
+  rivalNote(s, text);
+  news(s, text, 'info');
+}
+
 // Ends the rival's story: 'bought' (you bought their book), 'hired' (Dessa
 // works for you now) or 'folded'.
 export function retireRival(s, outcome) {
@@ -269,7 +281,7 @@ function startCondition(s, rng, forcedType = null, forcedTarget = null) {
   const cond = { id: `RC-${st.nextId++}`, type, from: s.day, until: s.day + rng.int(def.days[0], def.days[1]) - 1, data: {} };
   if (def.kind === 'station') {
     const taken = new Set(st.conditions.filter((c) => c.station).map((c) => c.station));
-    const options = systems.filter((sys) => !taken.has(sys.id) && def.canHit(sys, securityOf(s, sys.id))).map((sys) => sys.id);
+    const options = operatingStations(s).filter((sys) => !taken.has(sys.id) && def.canHit(sys, securityOf(s, sys.id))).map((sys) => sys.id);
     const target = forcedTarget ?? rng.pick(options);
     if (!target) return null;
     cond.station = target;
@@ -277,7 +289,11 @@ function startCondition(s, rng, forcedType = null, forcedTarget = null) {
     news(s, def.start(short(target), cond.data), def.tone);
   } else {
     const taken = new Set(st.conditions.filter((c) => c.lane).map((c) => c.lane));
-    const lanes = [...new Set(systems.flatMap((sys) => sys.connectedSystems.map((n) => laneKey(sys.id, n))))].filter((k) => !taken.has(k));
+    const operating = operatingStations(s);
+    const core = operating === coreStations;
+    const lanes = [...new Set(operating.flatMap((sys) => sys.connectedSystems
+      .filter((n) => !core || CORE_REGIONS.includes(systemById[n].region))
+      .map((n) => laneKey(sys.id, n))))].filter((k) => !taken.has(k));
     const target = forcedTarget ?? rng.pick(lanes);
     if (!target) return null;
     cond.lane = target;
@@ -294,7 +310,7 @@ export function forceCondition(s, type, target) {
 
 // Once a month, a line on the station whose security has moved most.
 function securityReport(s) {
-  const moved = systems.map((sys) => ({ sys, now: securityOf(s, sys.id), delta: securityOf(s, sys.id) - sys.security }))
+  const moved = operatingStations(s).map((sys) => ({ sys, now: securityOf(s, sys.id), delta: securityOf(s, sys.id) - sys.security }))
     .filter((x) => Math.abs(x.delta) >= 5).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))[0];
   if (!moved) return;
   news(s, moved.delta < 0

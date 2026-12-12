@@ -14,7 +14,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 ## 2. Where the code lives and how to reach it
 
-- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.5.0).
+- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.0).
   - Draft PR **#19** into `main`: https://github.com/Scotian72/TallySpace/pull/19
   - PRs #15 and #17 (Codex) target the old `main` and conflict; recommend closing them.
 - **Download a zip:** https://github.com/Scotian72/TallySpace/archive/refs/heads/claude/laughing-einstein-hjoy9f.zip
@@ -41,7 +41,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 | Command | What it does |
 |---|---|
-| `npm test` | Runs `tools/run-tests.mjs`: 186 tests, plain Node, no framework. Must stay green. |
+| `npm test` | Runs `tools/run-tests.mjs`: 199 tests, plain Node, no framework. Must stay green. |
 | `node tools/run-bot.mjs <days> <runs> <careful\|reckless> <easy\|normal\|hard> [classic\|derelict]` | Autoplay bot sweep over all three starter ships. Prints one line per career and an average. Exits 1 on any invariant failure. |
 | `BOT_NO_TRADE=1 node tools/run-bot.mjs ...` | The same sweep with bot trading off, for comparison. |
 
@@ -54,11 +54,14 @@ Claude Code loads this file at the start of every session in this repository. It
 | `150 6 careful normal derelict` | 17 rescued |
 | `365 6 reckless normal` | about 12 lost (expected: it fights every raider) |
 
+**V3.6 sweeps** use the same seeds and equal the four opening outcomes above. In two-year careful Normal Classic careers, 18 of 18 proved the Arclight route. In one-year careful Derelict careers, all 18 proved the route, including the captain who continued after losing the wreck. A one-year Normal Classic career proved the route in six of 18 runs.
+
 The bot's output line shows:
 - `fights[w,s,f,b,d]`: fights won, surrendered, fled, beaten, drawn.
 - `pts passed/avoided`: action points passed and avoided.
 - `trade[...]`: trades made and trade profit.
 - `fac[U.. C.. F.. cop:.. bla:..]`: faction standings and how each conflict ended.
+- `route[1w/0l 1 terms first@...]`: bids won and lost, terms proven, and the day the first scheduled route was established.
 
 **Browser checks:** Playwright and Chromium are preinstalled in cloud sessions. Serve the files through `context.route` interception rather than a background server, and check at 1280 and 390 px wide for 0 console errors and 0 horizontal overflow.
 
@@ -77,8 +80,10 @@ The bot's output line shows:
 | Combat (v3.3) | `Combat` | `combat.js` |
 | Trade goods (v3.4) | `Trade` | `trade.js` |
 | Factions and conflicts (v3.5) | `Factions` | `factions.js` |
+| Regular routes and bids (v3.6) | `ServiceRoutes`, `Fleet` | `serviceRoutes.js` |
 | Living Reach, rival Marrow Line | `Reach` | `reach.js` |
 | Regions and the jump gate | `Regions` | `regions.js`, `systems.js` |
+| Frontier atlas and named areas (v3.6) | `Regions`, `Course`, `Trade` | `frontierChart.js` |
 | Fleet and captains' radio calls | `Fleet`, `FleetCalls` | `fleetCalls.js`, `shipyard.js` |
 | Shipyard and ship design | `Shipyard`, `ShipBuilder` | `shipyard.js` |
 | Officers, growth, characters | `Officers`, `Growth`, `Characters` | `officers.js`, `growth.js`, `characters.js` |
@@ -134,6 +139,7 @@ The bot's output line shows:
 - **Regions:**
   - **The Tally Reach:** New Canaan, Kejik Gate, Arclight Yard, Hollow Drift, Vesta Ring, Blackline Expanse.
   - **The Ferrous Shoals,** through the Kejik gate: Lantern Gate, Halvorsen Deep, Saltmarsh, Copperhead, Pale Reef, Wren's Edge.
+- **The frontier beyond the Shoals:** Pilgrim Chain, Cinder Belt, Glasswake, Charter Marches, Quiet Meridian, and Longward. The last two border charted sections of the old withdrawal corridor. The civilian records leave the Free Fleet's final destination unresolved.
 - **Factions (v3.5):**
   - **The Union:** New Canaan, Kejik, Arclight, Vesta, Lantern Gate.
   - **The Halvorsen Consortium:** Halvorsen Deep, the Saltmarsh charter. Chair: **Ingrid Halvorsen**.
@@ -175,6 +181,7 @@ The bot's output line shows:
 - **v3.3:** turn-based combat.
 - **v3.4:** trade goods.
 - **v3.5:** factions with sides.
+- **v3.6:** the Arclight Supply Run, Marrow Line bidding and standby, and an atlas of eight regions with 48 stations.
 
 Details are in the README changelog.
 
@@ -182,7 +189,7 @@ Details are in the README changelog.
 
 The phased plan is `docs/VISION.md` §5; the near-term notes are `docs/ROADMAP.md`. In order:
 
-- **v3.6 Rivals:** three more rival companies with different styles, contract bidding, rivals that expand. They could align with factions.
+- **Next depth pass:** [100-item follow-up backlog](docs/FIX-BACKLOG.md). Start with onboarding, scheduled-route feedback, and Copperhead access. Other rivals can use more scheduled markets as they are built.
 - **v3.7 / v3.8 HQ:** a leased berth, then an outpost (warehouse, repair, quarters, academy), then defences, raids and a refinery.
 - **v3.9 Design 2.0:** point-budget ship design, hull classes, interior layout, skins.
 - **v3.10 Yards:** your own construction yard.

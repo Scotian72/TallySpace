@@ -6,6 +6,7 @@
 //   repairCostMult, incidentMult, healMult, xpMult, restMult, injuryMult,
 //   success (all contracts), success_<Type> (one contract type),
 //   eventCheck (choice-event skill checks), cargo, fuelCap, quitMult (self only)
+import { FRONTIER_STATIONS } from './frontierChart.js';
 
 export const DIFFICULTIES = {
   easy: {
@@ -97,8 +98,10 @@ export const CONTRACT_TYPES = {
 };
 
 // Where ore and scrap work is posted.
-export const MINING_SITES = new Set(['hollow-drift', 'blackline-expanse', 'arclight-yard', 'copperhead', 'pale-reef', 'wrens-edge', 'saltmarsh']);
-export const SCRAP_SITES = new Set(['arclight-yard', 'hollow-drift', 'new-canaan', 'pale-reef', 'halvorsen-deep', 'copperhead']);
+export const MINING_SITES = new Set(['hollow-drift', 'blackline-expanse', 'arclight-yard', 'copperhead', 'pale-reef', 'wrens-edge', 'saltmarsh',
+  ...FRONTIER_STATIONS.filter((station) => station.market.makes.includes('ore')).map((station) => station.id)]);
+export const SCRAP_SITES = new Set(['arclight-yard', 'hollow-drift', 'new-canaan', 'pale-reef', 'halvorsen-deep', 'copperhead',
+  ...FRONTIER_STATIONS.filter((station) => station.market.makes.includes('salvage') && (station.yard || station.security < 45)).map((station) => station.id)]);
 
 // Families of work, for the board and the guide.
 export const CONTRACT_FAMILIES = {

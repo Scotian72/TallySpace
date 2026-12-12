@@ -93,14 +93,15 @@ export const CONDITIONS = {
   },
   'customs-crackdown': {
     kind: 'station', label: 'Customs crackdown', tone: 'bad', weight: 3, days: [6, 12],
-    canHit: (sys) => ['kejik-gate', 'new-canaan', 'vesta-ring', 'lantern-gate', 'halvorsen-deep'].includes(sys.id),
+    canHit: (sys) => ['kejik-gate', 'new-canaan', 'vesta-ring', 'lantern-gate', 'halvorsen-deep'].includes(sys.id)
+      || (sys.owner === 'union' && sys.security >= 70),
     extraDays: 1, pay: { Passenger: 1.1, Freight: 1.05 },
     start: (n) => `Customs at ${n} are inspecting every arrival. Expect a day's delay; clean carriers are paid a little more.`,
     end: (n) => `The customs crackdown at ${n} is over.`
   },
   'ore-strike': {
     kind: 'station', label: 'Ore strike', tone: 'good', weight: 3, days: [10, 18],
-    canHit: (sys) => sys.region === 'shoals' && sys.id !== 'lantern-gate',
+    canHit: (sys) => (sys.region === 'shoals' && sys.id !== 'lantern-gate') || sys.market?.makes.includes('ore'),
     pay: { Freight: 1.25, 'Salvage Lead': 1.15 },
     start: (n) => `Prospectors have hit a rich seam near ${n}. Ore haulers are paid 25% more there, salvage crews 15%.`,
     end: (n) => `The ore rush at ${n} has settled down.`

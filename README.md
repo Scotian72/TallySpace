@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version: **v3.3.0**. See [docs/VISION.md](docs/VISION.md) for the long-range plan, [docs/ROADMAP.md](docs/ROADMAP.md) for what's next and [docs/AUDIT.md](docs/AUDIT.md) for the 160-item audit.
+Current version **v3.6.0**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
 
 ## Run it
 
@@ -23,10 +23,11 @@ Then open http://localhost:8080.
 3. **Advance days.** One turn is one day: do whatever you need while docked, then press Next Day. Every voyage passes **action points**, named places along the lane like the Static or Carrow's Shadow. Your sensors forecast what's waiting at each one as a probability (raiders 64%, quiet 22%...), and you choose how to take it: steady, go around (a day longer), or run dark. When something is there, the game stops for your decision; a fight plays out round by round, picking a tactic each time. Click any station on the map to plot a multi-stop course.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard. The **Market** tab lets you trade nine goods: buy where a thing is made, sell where it's needed. You see live prices only where you're docked, so the price book shows what you saw last time.
-6. **Regions tab:** two regions of six stations, joined by the Kejik jump gate. Both change while you fly: security drifts, lanes close, fuel runs short, booms come and go. Each station has its own standing with you, and a rival company, Marrow Line, competes for the same work. A $30,000 transit licence opens the Ferrous Shoals, where work pays about 15% more. Three factions own the stations (the Union, the Halvorsen Consortium and the Freeholds). Your standing with each moves pay, prices and customs, and twice in a career they fight over a station and ask you to pick a side.
+6. **Explore the atlas.** Open **Atlas** on the Bridge to browse eight regions and their gates. Open a sector chart to see local stations, shipyards, fuel, and named areas along each lane. The **Regions** tab shows station standing, faction ownership, local news, and conflicts. A $30,000 company transit licence opens the gate network.
 7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
 8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*: six written characters with stories of their own.
 9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
+10. **Open a regular route.** After the opening, add a second ship, give it a captain, and open the Arclight Supply Run in **Fleet**. At reputation 32 you can bid against Marrow Line for ten sailings between New Canaan and Arclight. Deliver six on time to qualify for renewal and earn the one-time $8,000 establishment bonus.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -40,7 +41,7 @@ The full guide is in the in-game **How to Play** tab.
 ## Developer tools
 
 ```bash
-npm test                                   # 110 engine tests (Node 18+, no installs)
+npm test                                   # 199 regression tests (Node 18+, no installs)
 npm run bot                                # careful bot: 730 days × 5 runs per ship
 node tools/run-bot.mjs 730 6 reckless      # reckless bot (should lose more often)
 node tools/run-bot.mjs 730 4 careful hard  # days, runs, style, difficulty
@@ -57,6 +58,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Modifiers.js` | Combines quirks, upgrades, background, command style and crew traits into one set of bonuses |
 | `src/engine/Loan.js`, `Career.js` | Loan maths and the end-of-career score |
 | `src/engine/Fleet.js` | Fleet ships run by hired captains: buying, crew transfers, standing orders, the daily run, selling, save/load |
+| `src/engine/ServiceRoutes.js`, `src/data/serviceRoutes.js` | Regular service tenders, agreed rates, sailings, standby, fees, renewal and the first company route |
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
 | `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
 | `src/engine/Derelict.js`, `src/data/derelict.js` | The derelict start: the orbit timer, systems, parts, the work party, salvage, rescue, scrapping, the recovered logs and the war lore |
@@ -75,6 +77,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/data/shipyard.js` | Frames, components, named ship classes, used-ship quirks and yard rules |
 | `src/data/events.js` | The 28 choice events (text, options, checks, outcomes), plus the 15 character beats from `characters.js` |
 | `src/data/*` | Stations (with region and map positions), ships, species, archetypes, names |
+| `src/data/frontierChart.js` | Frontier stations, market profiles, gate exits, local lanes, and named areas |
 | `src/ui/art.js` | Procedural SVG: sector map, ship schematics and side profiles, crew portraits, icons |
 | `src/ui/*` | DOM rendering (`UIController`) and the new-game screen |
 | `src/main.js` | Wires the UI to a `GameSession`: screens, autosave, import/export |
@@ -82,6 +85,14 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.0 — Marrow Line and scheduled freight
+
+- Prove a regular fleet route after the opening. The New Canaan Dock Cooperative needs ten departures, one every four days, to move supplies and refurbished equipment on the Arclight lane.
+- Choose discount, standard, or priority service. Bids weigh your reputation, station standing, captain, hull and service record against Marrow Line's offer. The agreed freight rate stays fixed for the term.
+- Assigned captains reposition and sail the route while you fly the flagship. Reassign a substitute between sailings, pay Marrow Line for standby cover when you need it, or withdraw for a fee. Fleet and Regions keep the tender and service results.
+- Contract forecasts now include the successful payout adjustment for ship mode and the derelict setup schematic has a readable name.
+- The Bridge atlas connects the Reach and Shoals to six new regions. The full chart has 48 stations and 80 lanes, including ten jump gates. Sector charts expose named areas, markets, shipyards, fuel, and security. They track visited ports and show fleet ships and the active supply lane.
 
 ### v3.5.0: factions with sides
 - **Three powers own the stations.** The Union of Inner Worlds won the Meridian War and runs the Patrol, the customs rings and the bank. The Halvorsen Consortium owns the ore and most of the Shoals' cutters. The Freeholds are the independent stations of the old Drift Compact. Each station shows its owner on the Regions tab.

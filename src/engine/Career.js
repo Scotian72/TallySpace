@@ -8,6 +8,7 @@ import { rankOf } from './Officers.js';
 import { legalStatus } from './Work.js';
 import { careerLines as factionLines } from './Factions.js';
 import { DERELICT_LORE } from '../data/derelict.js';
+import { SERVICE_ROUTE } from '../data/serviceRoutes.js';
 
 const DIFFICULTY_WEIGHT = { easy: 0.8, normal: 1, hard: 1.3 };
 const GRADES = [
@@ -52,6 +53,9 @@ export function computeCareer(s) {
   if (rival?.status === 'gone') {
     const label = { bought: `Bought out ${RIVAL.name}`, hired: `Hired ${RIVAL.owner} after ${RIVAL.name} closed`, folded: `Outlasted ${RIVAL.name}` }[rival.outcome] ?? `Outlasted ${RIVAL.name}`;
     lines.push({ label: `${label} (day ${rival.goneDay ?? '?'})`, value: rival.outcome === 'bought' ? 120 : 100 });
+  }
+  if (s.serviceBook?.firstProvenDay) {
+    lines.push({ label: `Established the ${SERVICE_ROUTE.name} (day ${s.serviceBook.firstProvenDay})`, value: SERVICE_ROUTE.careerScore });
   }
   // People: written stories seen through, and officers who made Veteran.
   const finished = Object.entries(s.characters ?? {}).filter(([id, st]) => st.status === 'aboard' && st.stage >= (CHARACTER_BY_ID[id]?.beats.length ?? Infinity));

@@ -6,6 +6,7 @@ import { GAME_VERSION, SAVE_KEY, LEGACY_SAVE_KEYS, OBSOLETE_SAVE_KEYS, BOT_SEED 
 import UIController from './ui/UIController.js';
 import NewGameUI from './ui/NewGameUI.js';
 import { generateCompanionCandidates } from './data/companionTemplates.js';
+import { SERVICE_ROUTE } from './data/serviceRoutes.js';
 import AutoplayBot from './testing/AutoplayBot.js';
 
 const ui = new UIController();
@@ -219,6 +220,17 @@ const handlers = {
     commit(session.setFleetOrder(id, 'hold', value));
   },
   'fleet-captain': (arg) => { const [id, i] = String(arg).split('|'); commit(session.appointFleetCaptain(id, i)); },
+  'service-bid': (arg) => {
+    const [id, terms] = String(arg).split('|');
+    commit(session.bidForService(id, terms));
+  },
+  'service-reassign': (id) => commit(session.reassignService(id)),
+  'service-cover': () => commit(session.reserveServiceCover()),
+  'service-withdraw': () => {
+    if (window.confirm('Withdraw from the supply run and pay $' + SERVICE_ROUTE.withdrawalFee.toLocaleString() + ' in service credits?')) {
+      commit(session.withdrawService());
+    }
+  },
   'fleet-transfer-in': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFleet(id, i)); },
   'fleet-transfer-out': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFlagship(id, i)); },
   'fleet-hire': (arg) => { const [id, i] = String(arg).split('|'); commit(session.hireToFleet(id, i)); },
@@ -310,6 +322,8 @@ function startSession(newSession, message) {
   session = newSession;
   ui.endModalClosed = false;
   ui.mapSelection = null;
+  ui.mapRegion = null;
+  ui.mapOverview = false;
   rootEl.hidden = true;
   shellEl.hidden = false;
   ui.setTitle(session.company.name);

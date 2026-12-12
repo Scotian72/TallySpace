@@ -18,6 +18,7 @@ import { TRADE_RULES } from '../data/trade.js';
 import { raiderThreat } from '../data/waypointEvents.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import { DERELICT_SYSTEMS, DERELICT_RULES, SYSTEM_ORDER } from '../data/derelict.js';
+import { SERVICE_ROUTE } from '../data/serviceRoutes.js';
 
 // Module wish list, in the order a careful captain would buy them.
 const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-refit', 'sensor-suite', 'med-bay', 'turret-hardpoint', 'extended-tanks'];
@@ -190,6 +191,7 @@ export default class AutoplayBot {
     if (careful && !Derelict.isAdrift(s)) this.buyModules();
     if (careful) this.manageShipyard();
     if (careful) this.manageFleet();
+    if (careful) this.manageService();
     if (careful) this.manageGate();
     if (careful) this.manageOfficers();
     this.manageRaises(careful);
@@ -207,7 +209,10 @@ export default class AutoplayBot {
 
     const trading = careful && !Derelict.isAdrift(s) && this.trade;
     this.sellGoods();
-    const pick = this.pickBestMission();
+    const yardHop = careful ? this.serviceYardHop() : null;
+    const yardJob = yardHop ? this.pickBestMission(yardHop) : null;
+    if (yardHop && !yardJob && this.act('TRAVEL_FOR_ROUTE_SHIP', s.travel(yardHop)).ok) return;
+    const pick = yardJob ?? this.pickBestMission();
     if (pick) {
       // Accepting launches the ship, so load the trade goods first.
       if (trading && pick.origin === ship.location) this.buyGoodsFor(pick.destination, pick);
@@ -348,6 +353,7 @@ export default class AutoplayBot {
   manageGate() {
     const s = this.session;
     if (s.status !== 'freeplay' || s.hasGateLicence() || s.company.cash < 150000) return;
+    if (!s.serviceBook.firstProvenDay && !s.serviceBook.active) return;
     if (!s.getLicenceBlocker()) this.act('BUY_GATE_LICENCE', s.buyGateLicence());
   }
 
@@ -361,6 +367,7 @@ export default class AutoplayBot {
       if (!q.financeBlocker && this.act('TAKE_DELIVERY', s.takeDelivery(true)).ok) this.report.shipsBought = (this.report.shipsBought ?? 0) + 1;
       return;
     }
+    if (!s.serviceBook.firstProvenDay) return;
     if (s.loan.balance > 0) return;
     const frame = s.ship.design?.frame ?? FRAME_OF_TEMPLATE[s.ship.templateId];
     const classId = UPGRADE_CLASS[frame];
@@ -396,7 +403,18 @@ export default class AutoplayBot {
   manageFleet() {
     const s = this.session;
     if (s.status !== 'freeplay' || s.ship.travelPlan) return;
-    if (s.currentSystem.yard && !s.shipOrder && s.loan.balance <= 0 && s.fleet.length < 2) {
+    if (!s.fleet.length && !s.serviceBook.firstProvenDay && s.currentSystem.yard && s.region === 'reach'
+      && s.reputation >= SERVICE_ROUTE.minimumReputation) {
+      const listing = s.getShipMarket().filter((ship) => ship.condition >= 65).sort((a, b) => a.price - b.price)[0];
+      if (listing) {
+        const quote = s.quoteFleetShip({ price: listing.price });
+        const reserve = this.reserve() + 12000 + 4 * Math.max(0, quote.weeklyPayment - quote.currentWeekly);
+        if (!quote.financeBlocker && s.company.cash >= quote.downPayment + reserve
+          && this.act('FLEET_ROUTE_BUY', s.buyUsedForFleet(listing.id, true)).ok) {
+          this.report.fleetBought += 1;
+        }
+      }
+    } else if (s.serviceBook.firstProvenDay && s.currentSystem.yard && !s.shipOrder && s.loan.balance <= 0 && s.fleet.length < 2) {
       const listing = s.getShipMarket().slice().sort((a, b) => b.condition - a.condition)[0];
       if (listing && s.company.cash >= listing.price + this.reserve() + 60000
         && this.act('FLEET_BUY', s.buyUsedForFleet(listing.id, false)).ok) this.report.fleetBought = (this.report.fleetBought ?? 0) + 1;
@@ -407,6 +425,38 @@ export default class AutoplayBot {
       const best = s.company.availableCrew.map((c, i) => ({ i, v: c.attributes.command - c.wage / 10 })).sort((a, b) => b.v - a.v)[0];
       if (best && this.act('FLEET_HIRE', s.hireToFleet(e.id, best.i)).ok) this.report.hires += 1;
     });
+  }
+
+  manageService() {
+    const s = this.session;
+    if (s.status !== 'freeplay' || !s.fleet.length || s.company.cash < this.reserve() + 6000) return;
+    const view = s.getServiceView();
+    if (view.active) {
+      const entry = s.getFleetShip(view.active.entryId);
+      if (!view.standbyBlocker && view.nextDeparture <= s.day + 1
+        && (entry.holdUntil > view.nextDeparture + SERVICE_ROUTE.departureGrace
+          || entry.ship.travelPlan?.daysRemaining > view.nextDeparture + SERVICE_ROUTE.departureGrace - s.day)) {
+        this.act('STANDBY_MARROW', s.reserveServiceCover());
+      }
+      return;
+    }
+    if (view.blocker) return;
+    for (const entry of view.candidates) {
+      if (entry.blocker) continue;
+      const term = entry.terms.find((q) => q.key === 'standard' && q.score > q.target)
+        ?? entry.terms.find((q) => q.key === 'discount' && q.score > q.target);
+      if (!term) continue;
+      s.setFleetOrder(entry.id, 'repairBelow', 70);
+      this.act('BID_SUPPLY_RUN', s.bidForService(entry.id, term.key));
+      return;
+    }
+  }
+
+  serviceYardHop() {
+    const s = this.session;
+    if (s.status !== 'freeplay' || s.fleet.length || s.serviceBook.firstProvenDay || s.region !== 'reach'
+      || s.currentSystem.yard || s.reputation < SERVICE_ROUTE.minimumReputation || s.company.cash < this.reserve() + 45000) return null;
+    return this.nextHopToward(SERVICE_ROUTE.ports[0]) ?? this.nextHopToward(SERVICE_ROUTE.ports[1]);
   }
 
   // Cash the careful bot keeps on hand: two loan payments plus two weeks of wages.
@@ -465,10 +515,11 @@ export default class AutoplayBot {
     }
   }
 
-  pickBestMission() {
+  pickBestMission(destination = null) {
     const s = this.session;
     const repairRate = s.getRepairQuote('HULL').costPerPoint;
     const scored = s.contractBoard.contracts
+      .filter((c) => !destination || c.destination === destination)
       .map((c) => ({ c, q: s.getContractQuote(c) }))
       .filter(({ q }) => !q.blocker && (this.style === 'reckless' || !q.illegal))
       .map(({ c, q }) => {

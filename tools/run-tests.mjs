@@ -14,7 +14,7 @@ import * as Work from '../src/engine/Work.js';
 import { FOCUS_OPTIONS, evaluateOffer, fleetView } from '../src/engine/Fleet.js';
 import { traits as TRAIT_LIST } from '../src/data/traits.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
-import { systemById, laneDays } from '../src/data/systems.js';
+import { systems, systemById, laneDays } from '../src/data/systems.js';
 import CrewMember, { MAX_LEVEL } from '../src/engine/CrewMember.js';
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
@@ -25,6 +25,7 @@ import * as Combat from '../src/engine/Combat.js';
 import * as Trade from '../src/engine/Trade.js';
 import * as Yard from '../src/engine/Shipyard.js';
 import { GOOD_IDS, STATION_TRADE, TRADE_RULES } from '../src/data/trade.js';
+import { FRONTIER, FRONTIER_STATIONS, FRONTIER_PLACES } from '../src/data/frontierChart.js';
 import * as Factions from '../src/engine/Factions.js';
 import { FACTIONS, FACTION_IDS, STATION_FACTION, FACTION_RULES, CRISES, CRISIS_IDS } from '../src/data/factions.js';
 import { TACTICS, ENEMIES } from '../src/data/combat.js';
@@ -46,6 +47,7 @@ import * as Characters from '../src/engine/Characters.js';
 import { CHARACTER_BY_ID, CHARACTER_EVENTS, PERKS } from '../src/data/characters.js';
 import { describeModifierSources } from '../src/engine/Modifiers.js';
 import * as Growth from '../src/engine/Growth.js';
+import { BID_TERMS, SERVICE_ROUTE } from '../src/data/serviceRoutes.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -60,6 +62,7 @@ function play(g, days) {
   let guard = 0;
   while (g.day < target && g.status !== 'lost' && guard++ < days * 5) {
     if (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((o) => !o.disabledReason));
+    else if (g.pendingCombat) g.combatRound('run');
     else if (g.pendingFleetCall) g.chooseFleetCallOption(g.pendingFleetCall.recommended);
     else if (g.status === 'won') g.continueFreePlay();
     else g.advanceDay();
@@ -1463,7 +1466,7 @@ function atTheGate({ licence = true } = {}) {
   return g;
 }
 
-test('RG1 two regions of six stations each, joined by one gate lane that takes a day', () => {
+test('RG1 both original regions still have six stations and the Kejik crossing takes a day', () => {
   assert.equal(systemsIn('reach').length, 6);
   assert.equal(systemsIn('shoals').length, 6);
   assert.ok(Regions.isGateLane('kejik-gate', 'lantern-gate'));
@@ -1472,7 +1475,7 @@ test('RG1 two regions of six stations each, joined by one gate lane that takes a
   const seen = new Set(['new-canaan']);
   const queue = ['new-canaan'];
   while (queue.length) systemById[queue.shift()].connectedSystems.forEach((n) => { if (!seen.has(n)) { seen.add(n); queue.push(n); } });
-  assert.equal(seen.size, 12);
+  assert.equal(seen.size, systems.length);
 });
 
 test('RG2 without a licence the gate is closed to travel, contracts and the board', () => {
@@ -3153,6 +3156,264 @@ test('FA9 bots live through both conflicts and keep every rule', () => {
     const s = report.daysCompleted >= 60;
     if (s) assert.ok(/bla:[UF]/.test(report.factionLine), `${style}: the Drift conflict ended (${report.factionLine})`);
   }
+});
+
+// -------------------------------------------------------- scheduled service
+
+function serviceGame() {
+  const { g, e } = fleetGame();
+  assert.ok(g.payLoanExtra(Math.ceil(g.loan.balance)).ok);
+  assert.ok(g.continueFreePlay().ok);
+  g.reputation = 75;
+  e.ship.compartments.hull = e.ship.integrity = 90;
+  e.ship.compartments.engines = e.ship.compartments.lifeSupport = 90;
+  e.ship.captain.attributes.command = 85;
+  g.setFleetOrder(e.id, 'calls', 'captain');
+  return { g, e };
+}
+
+test('SR1 bid forecasts hold until the offer is placed and Marrow can keep the work', () => {
+  const { g, e } = serviceGame();
+  g.reputation = SERVICE_ROUTE.minimumReputation;
+  g.reach.rival.strength = 90;
+  g.reach.stations['new-canaan'].standing = 10;
+  g.reach.stations['arclight-yard'].standing = 10;
+  e.ship.captain.attributes.command = 15;
+  const cash = g.company.cash;
+  const before = JSON.stringify(g.serviceBook);
+  const option = g.getServiceView().candidates[0].terms.find((term) => term.key === 'standard');
+  assert.equal(JSON.stringify(g.serviceBook), before, 'reading bids is free');
+  assert.ok(option.score <= option.target, JSON.stringify(option));
+  assert.equal(g.bidForService(e.id, '__proto__').ok, false);
+  assert.ok(g.bidForService(e.id, 'standard').ok);
+  assert.equal(g.serviceBook.lastBid.won, false);
+  assert.equal(g.serviceBook.bidsLost, 1);
+  assert.equal(g.serviceBook.active, null);
+  assert.equal(g.company.cash, cash);
+  assert.ok(g.reach.rival.strength > 90);
+  assert.equal(g.bidForService(e.id, 'discount').ok, false, 'the client is between tenders');
+});
+
+test('SR2 regular sailings use locked rates and survive a save mid-voyage', () => {
+  const { g, e } = serviceGame();
+  assert.ok(g.bidForService(e.id, 'standard').ok);
+  const active = g.serviceBook.active;
+  assert.equal(active.entryId, e.id);
+  assert.match(g.getFleetSaleQuote(e).blocker, /scheduled service/);
+  assert.equal(g.setFleetOrder(e.id, 'hold', true).ok, false);
+  assert.equal(g.setFleetOrder(e.id, 'sendTo', 'vesta-ring').ok, false);
+  play(g, SERVICE_ROUTE.mobilisationDays);
+  assert.equal(active.slot, 1);
+  assert.equal(active.run.id, e.ship.activeContract.id);
+  assert.equal(e.ship.activeContract.advance, Math.round(BID_TERMS.standard.rate * 0.2));
+  assert.equal(e.ship.travelPlan.to, 'arclight-yard');
+  assert.equal(g.withdrawService().ok, false);
+  const copy = roundTrip(g);
+  assert.deepEqual(strip(copy.toSave()), strip(g.toSave()));
+  play(g, 8);
+  play(copy, 8);
+  assert.deepEqual(strip(copy.toSave()), strip(g.toSave()));
+  assert.ok(active.gross > 0);
+  assert.ok(active.slot >= 2);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('SR3 a missed departure charges the fleet and company once and the schedule continues', () => {
+  const { g, e } = serviceGame();
+  assert.ok(g.bidForService(e.id, 'standard').ok);
+  e.holdUntil = g.serviceBook.active.startDay + SERVICE_ROUTE.departureGrace + 1;
+  play(g, SERVICE_ROUTE.mobilisationDays + SERVICE_ROUTE.departureGrace);
+  assert.equal(g.serviceBook.active.missed, 1);
+  assert.equal(g.serviceBook.active.credits, SERVICE_ROUTE.missedCredit);
+  assert.equal(g.ledger[g.day].fees, SERVICE_ROUTE.missedCredit + systemById[g.ship.location].dockFee + systemById[e.ship.location].dockFee);
+  play(g, SERVICE_ROUTE.interval - SERVICE_ROUTE.departureGrace);
+  assert.equal(g.serviceBook.active.missed, 1);
+  assert.ok(g.serviceBook.active.run);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('SR4 an owner can substitute a ship or withdraw without changing past obligations', () => {
+  const { g, e } = serviceGame();
+  assert.ok(g.bidForService(e.id, 'standard').ok);
+  assert.ok(g.buyUsedForFleet(g.getShipMarket()[0].id, false).ok);
+  const spare = g.fleet[1];
+  assert.equal(g.reassignService(spare.id).ok, false);
+  assert.ok(g.hireToFleet(spare.id, 0).ok);
+  spare.ship.compartments.hull = spare.ship.integrity = 85;
+  const startDay = g.serviceBook.active.startDay;
+  assert.ok(g.reassignService(spare.id).ok);
+  assert.equal(g.serviceBook.active.entryId, spare.id);
+  assert.equal(g.serviceBook.active.startDay, startDay);
+  assert.equal(g.getFleetSaleQuote(e).blocker, null);
+  assert.ok(g.getFleetSaleQuote(spare).blocker);
+  const cash = g.company.cash;
+  assert.ok(g.withdrawService().ok);
+  assert.equal(g.company.cash, cash - SERVICE_ROUTE.withdrawalFee);
+  assert.equal(g.serviceBook.lastTerm.outcome, 'withdrawn');
+  assert.match(g.getServiceView().blocker, /bids again/);
+  assert.equal(g.withdrawService().ok, false);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('SR5 old saves can bid and a damaged assignment clears without charging the player', () => {
+  const { g, e } = serviceGame();
+  const old = g.toSave();
+  delete old.serviceBook;
+  const loaded = GameSession.fromSave(old);
+  assert.equal(loaded.serviceBook.bidsWon, 0);
+  assert.ok(loaded.bidForService(e.id, 'discount').ok);
+  const broken = loaded.toSave();
+  broken.serviceBook.active.entryId = 'missing-ship';
+  const repaired = GameSession.fromSave(broken);
+  assert.equal(repaired.serviceBook.active, null);
+  assert.ok(repaired.saveRepairs.some((repair) => repair.includes('supply run')));
+  assert.equal(repaired.company.cash, g.company.cash);
+  assert.deepEqual(fleetInvariants(repaired), []);
+});
+
+test('SR6 a complete term pays one establishment bonus and leaves a renewable service record', () => {
+  const { g, e } = serviceGame();
+  g.getSuccessChance = () => 100;
+  assert.ok(g.bidForService(e.id, 'standard').ok);
+  for (let i = 0; i < 65 && g.serviceBook.active; i += 1) play(g, 1);
+  assert.equal(g.serviceBook.lastTerm.outcome, 'renewable');
+  assert.equal(g.serviceBook.lastTerm.onTime, SERVICE_ROUTE.sailings);
+  assert.equal(g.serviceBook.lastTerm.gross, SERVICE_ROUTE.sailings * BID_TERMS.standard.rate);
+  assert.equal(e.totals.income, g.serviceBook.lastTerm.gross + SERVICE_ROUTE.firstTermBonus);
+  assert.match(g.getCareer().lines.map((line) => line.label).join(' '), /Established the Arclight Supply Run/);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('SR7 contract quotes honour ship mode without changing the contract deposit', () => {
+  const g = newTestGame();
+  const contract = firstAcceptable(g);
+  const normal = g.getContractQuote(contract);
+  assert.ok(g.setShipMode('LOW').ok);
+  const low = g.getContractQuote(contract);
+  assert.equal(low.payout, Math.round(normal.payout * 0.95));
+  assert.equal(low.advance, normal.advance);
+  assert.ok(g.setShipMode('HIGH').ok);
+  const high = g.getContractQuote(contract);
+  assert.equal(high.payout, Math.round(normal.payout * 1.1));
+  assert.equal(high.advance, normal.advance);
+});
+
+test('SR8 Marrow standby survives a save and covers exactly one missed departure', () => {
+  const { g, e } = serviceGame();
+  assert.ok(g.bidForService(e.id, 'standard').ok);
+  assert.equal(g.reserveServiceCover().ok, false, 'four-day booking window');
+  play(g, SERVICE_ROUTE.mobilisationDays - SERVICE_ROUTE.interval);
+  const cash = g.company.cash;
+  assert.ok(g.reserveServiceCover().ok);
+  assert.equal(g.company.cash, cash - SERVICE_ROUTE.standbyBooking);
+  assert.equal(g.reserveServiceCover().ok, false);
+  const active = g.serviceBook.active;
+  e.holdUntil = active.startDay + SERVICE_ROUTE.departureGrace + 1;
+  const copy = roundTrip(g);
+  assert.equal(copy.serviceBook.active.standby, 0);
+  play(g, SERVICE_ROUTE.interval + SERVICE_ROUTE.departureGrace);
+  play(copy, SERVICE_ROUTE.interval + SERVICE_ROUTE.departureGrace);
+  assert.deepEqual(strip(copy.toSave()), strip(g.toSave()));
+  assert.equal(active.covered, 1);
+  assert.equal(active.missed, 0);
+  assert.equal(active.onTime, 0);
+  assert.equal(active.standby, null);
+  assert.equal(active.credits, SERVICE_ROUTE.standbyBooking + SERVICE_ROUTE.standbySailing);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('SR9 a successful company departure releases standby without paying the sailing fee', () => {
+  const { g } = serviceGame();
+  assert.ok(g.bidForService(g.fleet[0].id, 'standard').ok);
+  play(g, SERVICE_ROUTE.mobilisationDays - SERVICE_ROUTE.interval);
+  assert.ok(g.reserveServiceCover().ok);
+  play(g, SERVICE_ROUTE.interval);
+  const active = g.serviceBook.active;
+  assert.ok(active.run);
+  assert.equal(active.standby, null);
+  assert.equal(active.covered, 0);
+  assert.equal(active.credits, SERVICE_ROUTE.standbyBooking);
+});
+
+test('AT1 the frontier has 36 working stations, 69 named areas and a two-way chart for every lane', () => {
+  assert.equal(FRONTIER.length, 6);
+  assert.equal(FRONTIER_STATIONS.length, 36);
+  assert.equal(Object.keys(FRONTIER_PLACES).length, 69);
+  assert.equal(systems.length, 48);
+  assert.equal(Regions.GATES.length, 10);
+  assert.equal(new Set(systems.map((port) => port.id)).size, systems.length);
+  const laneCount = new Set(systems.flatMap((a) => a.connectedSystems.map((b) => Reach.laneKey(a.id, b)))).size;
+  assert.equal(laneCount, 80);
+  const namedLanes = new Set(LANE_PLACES.map(([a, b]) => Reach.laneKey(a, b)));
+  assert.equal(namedLanes.size, laneCount);
+  for (const port of systems) {
+    assert.ok(FACTIONS[STATION_FACTION[port.id]], port.id);
+    assert.ok(CONTRACT_TYPES[port.contractBias], port.id);
+    assert.ok(STATION_TRADE[port.id], port.id);
+    assert.ok(GOOD_IDS.every((id) => !(STATION_TRADE[port.id].makes.includes(id) && STATION_TRADE[port.id].needs.includes(id))));
+    assert.ok([...STATION_TRADE[port.id].makes, ...STATION_TRADE[port.id].needs].every((id) => GOOD_IDS.includes(id)));
+    for (const neighbor of port.connectedSystems) {
+      assert.ok(systemById[neighbor]?.connectedSystems.includes(port.id), port.id + ' → ' + neighbor);
+      assert.ok(namedLanes.has(Reach.laneKey(port.id, neighbor)));
+      assert.equal(Regions.isGateLane(port.id, neighbor), port.region !== systemById[neighbor].region);
+      const outbound = Course.lanePlaces(port.id, neighbor);
+      assert.ok(outbound.every((id) => PLACE_KINDS[PLACES[id]?.kind]));
+      assert.deepEqual(Course.lanePlaces(neighbor, port.id), [...outbound].reverse());
+    }
+  }
+});
+
+test('AT2 the old transit licence opens every gate, including the two-day Longward crossing', () => {
+  const g = atTheGate({ licence: false });
+  assert.match(g.plotCourse('witness-rock').message, /transit licence/);
+  assert.ok(g.buyGateLicence().ok);
+  const course = g.plotCourse('witness-rock');
+  assert.ok(course.ok, course.message);
+  assert.ok(course.legs.filter((leg) => leg.toll).length >= 4);
+  assert.ok(course.legs.some((leg) => leg.from === 'lantern-vault' && leg.to === 'far-berth' && leg.days >= 2));
+  for (const gate of Regions.GATES) {
+    assert.ok(Reach.laneOpen(g, gate.a, gate.b), gate.id);
+    assert.equal(laneDays(systemById[gate.a], systemById[gate.b]), gate.days, gate.id);
+    assert.equal(g.gateTollTo('lantern-gate'), Regions.gateToll(g.ship));
+  }
+  assert.equal(course.toll, course.legs.reduce((total, leg) => total + leg.toll, 0));
+});
+
+test('AT3 a gate voyage, market and next course leg survive export in the frontier', () => {
+  const g = atTheGate();
+  g.company.cash = 200000;
+  g.ship.location = 'lantern-vault';
+  assert.ok(g.setCourse('last-survey').ok);
+  g.advanceDay();
+  assert.ok(g.ship.travelPlan);
+  assert.equal(g.ship.travelPlan.to, 'far-berth');
+  const copy = roundTrip(g);
+  assert.deepEqual(strip(copy.toSave()), strip(g.toSave()));
+  play(g, 8);
+  play(copy, 8);
+  assert.deepEqual(strip(copy.toSave()), strip(g.toSave()));
+  assert.equal(g.ship.location, 'last-survey');
+  assert.ok(g.market.seen['far-berth']);
+  assert.ok(g.getMarketView().needs.includes('parts'));
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('AT4 older careers acquire the new ports and keep the markets and standings they earned', () => {
+  const g = newTestGame();
+  g.reach.stations['new-canaan'].standing = 72;
+  g.market.stations['new-canaan'].parts.stock = 162;
+  const saved = g.toSave();
+  for (const port of FRONTIER_STATIONS) {
+    delete saved.reach.stations[port.id];
+    delete saved.market.stations[port.id];
+  }
+  const back = GameSession.fromSave(saved);
+  assert.equal(back.standingAt('new-canaan'), 72);
+  assert.equal(back.market.stations['new-canaan'].parts.stock, 162);
+  assert.equal(back.standingAt('ember-wells'), REGIONS['cinder-belt'].startStanding);
+  assert.equal(back.market.stations['ember-wells'].ore.stock, Trade.normalStock('ember-wells', 'ore'));
+  assert.equal(back.factionOf('ember-wells'), 'freeholds');
+  assert.deepEqual(fleetInvariants(back), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

@@ -1,12 +1,16 @@
 // Regions: clusters of stations, each on its own map, joined by jump gates.
 // The Tally Reach is where every career starts. The Ferrous Shoals lie
 // beyond Kejik Gate: a mining frontier that pays better and forgives less.
+import { FRONTIER, FRONTIER_GATES } from './frontierChart.js';
+
+export const CORE_REGIONS = ['reach', 'shoals'];
 
 export const REGIONS = {
   reach: {
     id: 'reach',
     name: 'The Tally Reach',
     short: 'The Reach',
+    atlas: [12, 50],
     payMult: 1,
     blurb: 'Six stations on eight lanes. Canaan Mutual\'s home ground, Marrow Line\'s too.',
     description: 'Where every career starts: a safe hub at New Canaan, a busy gate at Kejik, cheap repairs at Arclight and a frontier that gets rougher the further east you fly.',
@@ -16,12 +20,14 @@ export const REGIONS = {
     id: 'shoals',
     name: 'The Ferrous Shoals',
     short: 'The Shoals',
+    atlas: [31, 50],
     payMult: 1.15,
     startStanding: 25,
     blurb: 'Six stations beyond Kejik Gate. Ore, colonists and wrecks; 15% better pay.',
     description: 'A mining frontier run, more or less, by the Halvorsen Consortium. Work here pays about 15% more than in the Reach, fuel is dear outside the refinery, and nobody beyond the gate knows your name yet.',
     nebula: ['#b45309', '#0f766e']
-  }
+  },
+  ...Object.fromEntries(FRONTIER.map(({ stations, areas, lanes, ...region }) => [region.id, region]))
 };
 
 // Jump gates. `portal` places the gate's exit on each side's map.
@@ -36,7 +42,8 @@ export const GATES = [
       'kejik-gate': { x: 345, y: 26, label: 'Gate to the Shoals' },
       'lantern-gate': { x: 28, y: 64, label: 'Gate to the Reach' }
     }
-  }
+  },
+  ...FRONTIER_GATES
 ];
 
 export const GATE_RULES = {

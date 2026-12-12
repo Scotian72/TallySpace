@@ -36,6 +36,11 @@ export function finalizeBotReport(report, session) {
   const rival = session.reach?.rival;
   report.rival = rival ? (rival.status === 'gone' ? `${rival.outcome}@${rival.goneDay}` : `${rival.status} ${Math.round(rival.strength)}`) : '-';
   report.rivalSnipes = session.stats.rivalSnipes ?? 0;
+  const service = session.serviceBook;
+  report.service = {
+    bidsWon: service.bidsWon, bidsLost: service.bidsLost, firstProvenDay: service.firstProvenDay,
+    termsProven: service.termsProven, onTime: service.active?.onTime ?? service.lastTerm?.onTime ?? 0
+  };
   report.gateJumps = session.stats.gateJumps ?? 0;
   report.licensed = Boolean(session.gateLicence);
   report.characters = Object.entries(session.characters ?? {}).map(([id, st]) => `${id}:${st.stage}${st.status === 'left' ? 'x' : ''}`).join(',');

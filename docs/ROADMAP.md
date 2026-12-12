@@ -1,12 +1,25 @@
 # TallySpace Roadmap
 
-Where the game stands after v2.1.0 (see [AUDIT.md](AUDIT.md) for the 87 open audit items), what to build next and in what order, which existing games to study for each piece, and the visual assets needed.
+The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover company progression, the wider simulation, and delivery. The earlier [v2.1 audit](AUDIT.md) remains available as a historical record.
 
 ---
 
-## 1. Where things stand (v3.5.0)
+## 1. Where things stand (v3.6.0)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6 adds the Arclight Supply Run as the first goal after the opening. You buy and crew a second ship, bid against Marrow Line, and prove the schedule over ten sailings. Dessa can keep the business, lose the bid, or provide paid cover while you recover from a missed departure. Your next step after renewal is to decide how much cash and staff to put into expanding the operation.
+
+The bridge atlas now charts 48 stations across eight regions. Its 80 lanes include ten gates, and the six new regions add 69 named areas to the flight simulator. The company transit licence opens the whole gate network. Every region has a working shipyard and local freight, recruitment, fuel, and trade.
+
+| Frontier region | Why to visit |
+|---|---|
+| Pilgrim Chain | Ferries, medical deliveries, orchard freight |
+| Cinder Belt | Ore extraction, refined metals, cheap fuel |
+| Glasswake | Salvage disputes, sensor work, ion hazards |
+| Charter Marches | Independent berths, components, alternate gate routes |
+| Quiet Meridian | Observatories, survey work, old transmissions |
+| Longward | Cold depots, long crossings, last charted survey camps |
 
 v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 added the Shipyard: used ships, ship design, trade-ins and financing. v2.3 added the fleet: up to three more ships run by hired captains under your standing orders. v2.4 gives those captains a voice: radio calls, temperaments, trust, and choices that come back weeks later. v2.5 makes the Reach a living place: drifting security, conditions on stations and lanes, standing at each station, and a rival company, Marrow Line. v2.6 opens a second region, the Ferrous Shoals, through the Kejik jump gate. v2.7 gives the crew somewhere to go: officer posts with ranks, mentoring and visible potential, and six written characters whose stories move on while they serve. v2.8 makes people grow by doing the work: practice, potential ceilings, specialties, earned traits, role ratings, market value and raises. v3.0 adds new kinds of work: bounty hunting, scouting, prospecting, mining, scrapping, smuggling and piracy, with a combat rating and a Patrol record. v3.1 adds a story start: you and your best friend race an orbit timer to rescue a Petrel-class warship from the Meridian War, which becomes your ship. v3.2 turns every voyage into a route with action points: named places, sensor forecasts as probabilities, a choice of approach, encounters with real options, and multi-stop courses. v3.3 plays fights out round by round, with seven tactics and the odds on screen. v3.4 adds trade goods: buy where a thing is made, sell where it's needed, with prices that drift and that your own trading moves. v3.5 adds factions: three powers own the stations, your standing with each matters, and twice in a career they fight over a station and you can choose a side. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
 
@@ -21,12 +34,12 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 - Visuals: sector map, ship schematics per layout, procedural side profiles for every design, procedural crew portraits, icon set, HUD and dialogs.
 
 **Known gaps**
-1. **Late-game snowball.** Upgrading to a bigger ship is now a real cost, but a careful player still ends year three with $0.6–2.5M. A fleet is the next answer.
+1. **Late-game snowball.** The fleet route gives expansion a concrete purpose. Continued profitability needs testing with leases, additional routes, and bigger operating costs.
 2. **Morale** now settles toward a resting point set by loyalty (v2.1); watch it in playtesting.
-3. **The first two weeks are the riskiest.** About 1 in 7 careful bot runs on Normal still lose early to a run of failed jobs. Human players can react to the warnings, but watch this in playtesting.
+3. **Onboarding and difficulty.** Watch new players choose their first job, read the rescue checklist, and plan payroll. Separate human difficulty from the careful bot's opening success rate.
 4. **Your own ship's events don't remember.** Fleet radio calls have follow-ups (v2.4), but the flagship's 28 events are still mostly one-off (the Marrow Line events do build on your history with Dessa). And you can't swap ships to fly a different one yourself.
 5. **Events per system/faction.** Events are picked from one global pool; systems don't have their own flavour yet.
-6. **Regions are similar under the skin.** The Shoals have their own prices, events and pay. Since v3.0 the kinds of work differ by station (mining, piracy, bounty hunts), but there are no trade goods or factions yet. A third region could bring something new: trade goods, passenger lines with schedules, or a faction war.
+6. **The Shoals arrive later than their first crisis.** Add a Reach-side lead or a later Copperhead window and measure how often each start gets a chance to participate.
 
 ---
 
@@ -35,10 +48,11 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 ### Phase 5: Growth (next)
 - ~~Buy, design and trade in ships~~ (done in v2.2).
 - ~~Run a second ship with its own hired captain~~ (done in v2.3).
+- ~~Give your second ship a regular route and a rival bidder~~ (done in v3.6). Next, test a second scheduled market with a different economic profile.
 - ~~Fleet stories: radio calls, temperaments, trust, follow-ups~~ (done in v2.4).
 - ~~A living Reach and a rival company~~ (done in v2.5).
 - ~~A second region through a jump gate~~ (done in v2.6).
-- **A third region** with its own rules (see gap 6), and Marrow Line following you through the gate if they grow strong enough.
+- **Frontier progression beyond the Shoals.** Build journeys and scheduled markets that use the new geography. Define when Marrow Line or another carrier can expand its operations past the core regions.
 - **Take command:** swap which ship you fly when two are docked together.
 - ~~Officer slots with real roles~~ (done in v2.7: Pilot, Chief Engineer, Security Chief). Next: a **quartermaster** (cargo and pay) and a **medic** post.
 - **Bigger money sinks:** hull refits that raise max condition, crew training, station property.
@@ -47,7 +61,7 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 This is where the multi-book approach fits: a captain and crew who carry forward.
 - ~~Authored crew arcs~~ (done in v2.7: six characters, 15 story beats, flags in the save). Next: arcs for the starting companions, and for the founder's background (the Corporate Defector's old firm sends a debt collector).
 - **Crew relationships:** pairs build trust or friction (the species friction system becomes per-person).
-- ~~Standing per station~~ (done in v2.5). Next: **factions** that own several stations, which unlock or close contracts and events.
+- ~~Standing per station~~ (v2.5) and ~~faction control and crises~~ (v3.5). Next, tie later contracts and crew beats to settled conflicts.
 - **"Book 2" campaigns:** start a new career with one veteran from a finished one.
 
 ### Phase 6: Quality & delivery

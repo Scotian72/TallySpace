@@ -2,6 +2,7 @@
 // You have a standing with each, earned by the work you do at their stations
 // and the sides you take. Twice in a career they come into open conflict over
 // a station, and you can pick a side, or stay out of it.
+import { FRONTIER_STATIONS } from './frontierChart.js';
 
 export const FACTIONS = {
   union: {
@@ -36,7 +37,8 @@ export const STATION_FACTION = {
   'blackline-expanse': 'freeholds',
   'copperhead': 'freeholds',
   'pale-reef': 'freeholds',
-  'wrens-edge': 'freeholds'
+  'wrens-edge': 'freeholds',
+  ...Object.fromEntries(FRONTIER_STATIONS.map(({ id, owner }) => [id, owner]))
 };
 
 export const FACTION_RULES = {

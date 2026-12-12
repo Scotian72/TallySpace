@@ -5,12 +5,15 @@
 import RNG from './RNG.js';
 import { GOODS, GOOD_IDS, STATION_TRADE, TRADE_RULES as T } from '../data/trade.js';
 import { systems, systemById } from '../data/systems.js';
+import { CORE_REGIONS } from '../data/regions.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import { conditionsAt, securityOf } from './Reach.js';
 import * as Factions from './Factions.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const round2 = (v) => Math.round(v * 1000) / 1000 || 0; // never -0, which a save turns into 0
+const coreSystems = systems.filter((system) => CORE_REGIONS.includes(system.region));
+const frontierSystems = systems.filter((system) => !CORE_REGIONS.includes(system.region));
 
 // Reach conditions that move prices at a station.
 export const CONDITION_PRICES = {
@@ -250,9 +253,8 @@ export function loseGoods(s, share, onlyIllegal = false) {
 
 // ------------------------------------------------------------ the days
 
-function driftOnce(s) {
-  const rng = s.marketRng;
-  systems.forEach((sys) => GOOD_IDS.forEach((g) => {
+function driftOnce(s, stations = coreSystems, rng = s.marketRng) {
+  stations.forEach((sys) => GOOD_IDS.forEach((g) => {
     const st = s.market.stations[sys.id][g];
     const normal = normalStock(sys.id, g);
     st.stock = Math.max(0, Math.round(st.stock + (normal - st.stock) * T.restockRate + (rng.next() - 0.5) * normal * 0.04));
@@ -269,6 +271,9 @@ export function see(s, station) {
 export function marketDay(s) {
   if (!s.market) initMarket(s);
   driftOnce(s);
+  // Date-seeded frontier markets leave the saved core market stream intact.
+  const frontierRng = new RNG((s.marketRng.seed ^ 0xba1c1ada ^ Math.imul(s.day, 0x9e3779b9)) >>> 0);
+  driftOnce(s, frontierSystems, frontierRng);
   if (!s.ship.travelPlan) see(s, s.ship.location);
 }
 

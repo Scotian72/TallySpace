@@ -5,6 +5,7 @@ import { DERELICT_SYSTEMS, DERELICT_RULES } from '../data/derelict.js';
 import { ENCOUNTERS, APPROACHES, PLACES } from '../data/sectors.js';
 import { GOODS, GOOD_IDS, TRADE_RULES } from '../data/trade.js';
 import { FACTIONS, FACTION_IDS, CRISES, CRISIS_IDS } from '../data/factions.js';
+import { SERVICE_ROUTE, BID_TERMS } from '../data/serviceRoutes.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
 const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
@@ -51,6 +52,7 @@ export function runInvariantChecks(ctx) {
     checkCourse(session, failures);
     checkMarket(session, failures);
     checkFactions(session, failures);
+    checkService(session, failures);
     if ((ship?.historyLog?.length ?? 0) > 100) failures.push('Ship history log is not capped');
     if ((company?.eventLog?.length ?? 0) > 400) failures.push('Captain\'s log is not capped');
     (company?.crew ?? []).forEach((c) => { if (c.level > 10) failures.push(`${c.name} is above the level cap`); });
@@ -63,6 +65,24 @@ export function runInvariantChecks(ctx) {
   }
   if (exportState) ['version', 'day', 'company', 'ships', 'crew', 'eventLog'].forEach((field) => { if (!(field in exportState)) failures.push(`Missing required export field: ${field}`); });
   return failures;
+}
+
+function checkService(session, failures) {
+  const book = session.serviceBook;
+  if (!book || book.termsProven > book.bidsWon || Boolean(book.firstProvenDay) !== (book.termsProven > 0)) {
+    failures.push('Invalid regular service record');
+    return;
+  }
+  const active = book.active;
+  if (!active) return;
+  const assigned = session.fleet.find((e) => e.id === active.entryId);
+  if (!assigned || !Object.hasOwn(BID_TERMS, active.terms)) failures.push('Scheduled service has no valid ship or terms');
+  const used = active.onTime + active.late + active.partial + active.missed + active.covered + (active.run ? 1 : 0);
+  if (active.slot !== used || used > SERVICE_ROUTE.sailings || used < 0) failures.push('Scheduled service counted a sailing incorrectly');
+  if (active.standby !== null && (active.standby !== active.slot || active.slot >= SERVICE_ROUTE.sailings)) failures.push('Standby is booked for an unavailable sailing');
+  if (active.run && (assigned?.ship.activeContract?.id !== active.run.id || assigned?.ship.travelPlan?.contractId !== active.run.id)) {
+    failures.push('Scheduled sailing is missing its matching fleet voyage');
+  }
 }
 
 // The derelict start (v3.1).

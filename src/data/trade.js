@@ -1,6 +1,7 @@
 // Trade goods (v3.4). Every station makes some things and needs others.
 // Buy where a thing is made, sell where it's needed, and watch the prices:
 // they drift, and they move when you buy or sell a lot at once.
+import { FRONTIER_STATIONS } from './frontierChart.js';
 
 export const GOODS = {
   food: { name: 'Grain and protein', short: 'Food', base: 40, blurb: 'Farm output: grain, algae protein, preserved stock.' },
@@ -29,7 +30,8 @@ export const STATION_TRADE = {
   'saltmarsh': { makes: ['food', 'water'], needs: ['medicine', 'parts'] },
   'copperhead': { makes: ['metals'], needs: ['ore', 'food', 'parts'] },
   'pale-reef': { makes: ['salvage'], needs: ['food', 'water', 'medicine', 'arms'] },
-  'wrens-edge': { makes: ['ore', 'arms'], needs: ['food', 'medicine', 'parts', 'water'] }
+  'wrens-edge': { makes: ['ore', 'arms'], needs: ['food', 'medicine', 'parts', 'water'] },
+  ...Object.fromEntries(FRONTIER_STATIONS.map(({ id, market }) => [id, market]))
 };
 
 export const TRADE_RULES = {

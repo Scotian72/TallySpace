@@ -15,6 +15,7 @@ import { computeCareer } from './Career.js';
 import { validateSave } from './SaveValidator.js';
 import * as Yard from './Shipyard.js';
 import * as Fleet from './Fleet.js';
+import * as ServiceRoutes from './ServiceRoutes.js';
 import { resolveFleetCall } from './FleetCalls.js';
 import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
@@ -113,6 +114,7 @@ export default class GameSession {
     this.shipOrder = null;
     this.wearLog = {};
     this.fleet = []; // ships run by hired captains (see Fleet.js); this.ship is yours
+    this.serviceBook = ServiceRoutes.newServiceBook();
     this.fleetNextId = 1;
   }
 
@@ -220,6 +222,7 @@ export default class GameSession {
     board.nextId = data.contractBoard.nextId ?? board.contracts.length + 1;
 
     s.fleet = Fleet.deserializeFleet(data.fleet, toCrew);
+    s.serviceBook = ServiceRoutes.loadServiceBook(s, data.serviceBook);
     Derelict.loadDerelict(s, data.derelict, toCrew);
     Reach.loadReach(s, data.reach);
     Trade.loadMarket(s, data.market);
@@ -275,6 +278,7 @@ export default class GameSession {
       shipOrder: deepCopy(this.shipOrder),
       wearLog: deepCopy(this.wearLog),
       fleet: Fleet.serializeFleet(this),
+      serviceBook: ServiceRoutes.serializeServiceBook(this),
       fleetNextId: this.fleetNextId,
       reach: Reach.serializeReach(this),
       market: Trade.serializeMarket(this),
@@ -820,6 +824,31 @@ export default class GameSession {
   renameFleetShip(id, name) { return Fleet.renameFleetShip(this, id, name); }
   getFleetSaleQuote(entry) { return Fleet.getFleetSaleQuote(this, entry); }
   sellFleetShip(id) { return Fleet.sellFleetShip(this, id); }
+  getServiceView() { return ServiceRoutes.serviceView(this); }
+
+  bidForService(entryId, terms) {
+    const g = this.guard(); if (g) return g;
+    const result = ServiceRoutes.placeBid(this, entryId, terms);
+    return this.say(result.message, result.ok);
+  }
+
+  reassignService(entryId) {
+    const g = this.guard(); if (g) return g;
+    const result = ServiceRoutes.replaceServiceShip(this, entryId);
+    return this.say(result.message, result.ok);
+  }
+
+  withdrawService() {
+    const g = this.guard(); if (g) return g;
+    const result = ServiceRoutes.withdrawService(this);
+    return this.say(result.message, result.ok);
+  }
+
+  reserveServiceCover() {
+    const g = this.guard(); if (g) return g;
+    const result = ServiceRoutes.reserveServiceCover(this);
+    return this.say(result.message, result.ok);
+  }
   getYardBlocker() { return Yard.getYardBlocker(this); }
   quoteShip(args) { return Yard.quoteShip(this, args); }
   buyUsedShip(id, financed = true) { return Yard.buyUsedShip(this, id, financed); }
@@ -869,6 +898,11 @@ export default class GameSession {
     return Math.round(pay);
   }
 
+  getContractSuccessPayout(contract, base = this.getContractPayout(contract)) {
+    const mode = OPERATION_MODES[this.ship.travelPlan?.mode] ?? this.ship.getOperationModeModifiers();
+    return base * mode.payoutMultiplier;
+  }
+
   getContractBlocker(contract) {
     if (!contract) return 'Contract no longer available.';
     if (this.ship.activeContract) return 'Already on a contract.';
@@ -894,7 +928,8 @@ export default class GameSession {
 
   getContractQuote(contract) {
     const days = this.voyageDaysFor(contract.destination, contract.durationDays);
-    const payout = this.getContractPayout(contract);
+    const base = this.getContractPayout(contract);
+    const payout = Math.round(this.getContractSuccessPayout(contract, base));
     const chance = this.getSuccessChance(contract);
     const fuel = this.getVoyageFuel(days);
     const fuelCost = fuel * this.fuelPriceAt(this.ship.location);
@@ -902,8 +937,8 @@ export default class GameSession {
     const toll = Regions.tollFor(this, contract.origin, contract.destination);
     const pPartial = Math.min(0.2, 1 - chance / 100);
     const pFail = Math.max(0, 1 - chance / 100 - pPartial);
-    const advance = Math.round(payout * ADVANCE_SHARE);
-    const expected = Math.round(payout * (chance / 100 + 0.55 * pPartial) + advance * pFail);
+    const advance = Math.round(base * ADVANCE_SHARE);
+    const expected = Math.round(payout * chance / 100 + Math.round(base * 0.55) * pPartial + advance * pFail);
     const { skill, actor } = this.getContractSkill(contract);
     const rules = CONTRACT_TYPES[contract.type] ?? {};
     const combat = rules.combat || contract.type === 'Escort' ? { rating: Work.combatRating(this), threat: Work.threatOf(contract) } : null;
@@ -935,8 +970,7 @@ export default class GameSession {
     const lawNote = Work.afterIllegalJob(this, contract, result, this.getContractPayout(contract));
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     if (result === 'SUCCESS') {
-      const launchMode = OPERATION_MODES[ship.travelPlan?.mode] ?? ship.getOperationModeModifiers();
-      let payout = this.getContractPayout(contract) * launchMode.payoutMultiplier;
+      let payout = this.getContractSuccessPayout(contract);
       const bonus = Work.successBonus(rules, rng);
       payout *= bonus.mult;
       const extra = bonus.note + lawNote;
@@ -1175,6 +1209,7 @@ export default class GameSession {
     Derelict.derelictDay(this);
     Growth.checkRaises(this);
     Fleet.runFleetDay(this);
+    ServiceRoutes.serviceDay(this);
     this.reconcileCharacters();
 
     if (!docked) this.processTravelDay(mods);
@@ -1478,6 +1513,7 @@ export default class GameSession {
       loan: this.loan,
       career: this.getCareer(),
       stats: this.stats,
+      serviceBook: ServiceRoutes.serializeServiceBook(this),
       setupChoices: this.setupChoices,
       currentSystem: ship.location,
       systems,

@@ -1,8 +1,10 @@
-// Stations, by region (see data/regions.js). The Tally Reach and the Ferrous
-// Shoals each have six stations; Kejik Gate and Lantern Gate join them.
+// Stations by region. The Reach and Shoals form the core of the atlas.
 // x/y place each station on its region's map (viewBox 600 x 380).
 // dockFee is charged per day while docked; yard systems sell ship modules.
-export const systems = [
+import { FRONTIER_STATIONS, FRONTIER_LANES } from './frontierChart.js';
+import { GATES } from './regions.js';
+
+const core = [
   {
     id: 'new-canaan',
     name: 'New Canaan Station',
@@ -186,15 +188,23 @@ export const systems = [
   }
 ];
 
+const links = new Map();
+for (const [from, to] of FRONTIER_LANES) {
+  links.set(from, [...(links.get(from) ?? []), to]);
+  links.set(to, [...(links.get(to) ?? []), from]);
+}
+export const systems = [...core, ...FRONTIER_STATIONS].map((system) => ({
+  ...system, connectedSystems: [...(system.connectedSystems ?? []), ...(links.get(system.id) ?? [])]
+}));
 export const systemById = Object.fromEntries(systems.map((system) => [system.id, system]));
 
 export const systemsIn = (region) => systems.filter((sys) => sys.region === region);
-const GATE_DAYS = 1;
+const gatesByLane = new Map(GATES.flatMap((gate) => [[gate.a + '|' + gate.b, gate], [gate.b + '|' + gate.a, gate]]));
 
 // Days to fly a lane between two neighbouring systems (1–3), from map distance.
-// A gate jump between regions takes a day.
+// Gate corridors can have different transit lengths.
 export function laneDays(from, to) {
-  if (from.region !== to.region) return GATE_DAYS;
+  if (from.region !== to.region) return gatesByLane.get(from.id + '|' + to.id)?.days ?? 1;
   const dist = Math.hypot(from.x - to.x, from.y - to.y);
   return Math.max(1, Math.min(3, Math.round(dist / 110)));
 }

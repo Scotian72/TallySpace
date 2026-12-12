@@ -194,6 +194,9 @@ export function resolvePointsToday(s) {
 export function plotCourse(s, toId) {
   const from = s.ship.location;
   if (!systemById[toId] || toId === from) return { ok: false, message: 'Pick somewhere else.' };
+  if (!Regions.hasLicence(s) && Regions.regionOf(from) !== Regions.regionOf(toId)) {
+    return { ok: false, message: 'This course crosses the gate network. Buy a transit licence at Kejik Gate or another gate terminal.' };
+  }
   const dist = { [from]: 0 };
   const prev = {};
   const open = new Set([from]);

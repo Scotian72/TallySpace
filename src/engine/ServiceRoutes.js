@@ -1,0 +1,331 @@
+import { BID_TERMS, SERVICE_ROUTE as ROUTE } from '../data/serviceRoutes.js';
+import { systemById, laneDays } from '../data/systems.js';
+import { RIVAL } from '../data/reach.js';
+import * as Reach from './Reach.js';
+
+const counts = ['onTime', 'late', 'partial', 'missed', 'covered'];
+const stages = ['renewable', 'lost', 'withdrawn'];
+const hasTerms = (key) => typeof key === 'string' && Object.hasOwn(BID_TERMS, key);
+const number = (value, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) ? Math.max(0, Math.min(value, max)) : 0;
+const routePort = (id) => ROUTE.ports.includes(id);
+
+export function newServiceBook() {
+  return { active: null, lastBid: null, lastTerm: null, bidsWon: 0, bidsLost: 0, termsProven: 0, firstProvenDay: null, nextBidDay: 1 };
+}
+
+function readTerm(raw) {
+  const totals = Object.fromEntries(counts.map((key) => [key, number(raw[key], ROUTE.sailings)]));
+  return { ...totals, gross: number(raw.gross), credits: number(raw.credits) };
+}
+
+const sailingId = (award, slot) => 'SR-' + award + '-' + slot;
+const departureDate = (active) => active.startDay + active.slot * ROUTE.interval;
+const hasRivalCover = (s) => s.reach?.rival?.status !== 'gone' && s.reach?.rival?.ships > 0;
+
+function standbyBlocker(s, active) {
+  if (!active || active.slot >= ROUTE.sailings) return 'There are no more departures to cover.';
+  if (active.standby === active.slot) return 'Marrow Line is already on standby for the next departure.';
+  if (!hasRivalCover(s)) return 'Marrow Line has no ship to put on standby.';
+  if (s.day < departureDate(active) - ROUTE.interval) return 'Reserve cover up to ' + ROUTE.interval + ' days before the scheduled departure.';
+  if (s.company.cash < ROUTE.standbyBooking + ROUTE.standbySailing) return 'Keep enough cash on hand to pay Marrow if they sail.';
+  return null;
+}
+
+export function loadServiceBook(s, raw) {
+  const book = newServiceBook();
+  if (!raw || typeof raw !== 'object') return book;
+  book.bidsWon = number(raw.bidsWon);
+  book.bidsLost = number(raw.bidsLost);
+  book.termsProven = number(raw.termsProven, book.bidsWon);
+  book.firstProvenDay = book.termsProven ? number(raw.firstProvenDay, s.day) || s.day : null;
+  book.nextBidDay = number(raw.nextBidDay, s.day + ROUTE.retryDays) || 1;
+  const last = raw.lastBid;
+  if (last && hasTerms(last.terms) && typeof last.won === 'boolean') {
+    book.lastBid = { day: number(last.day, s.day), terms: last.terms, won: last.won, score: number(last.score, 200), target: number(last.target, 200), rival: last.rival === true };
+  }
+  if (raw.lastTerm && stages.includes(raw.lastTerm.outcome)) {
+    book.lastTerm = { day: number(raw.lastTerm.day, s.day), outcome: raw.lastTerm.outcome, ...readTerm(raw.lastTerm) };
+  }
+  const saved = raw.active;
+  if (!saved) return book;
+
+  const entry = s.fleet.find((ship) => ship.id === saved.entryId);
+  const slot = number(saved.slot, ROUTE.sailings);
+  const startDay = number(saved.startDay, s.day + ROUTE.mobilisationDays);
+  const sums = readTerm(saved);
+  const finished = counts.reduce((total, key) => total + sums[key], 0);
+  if (entry && book.bidsWon && hasTerms(saved.terms) && startDay > 0 && (finished === slot || (slot > 0 && finished === slot - 1))) {
+    const candidate = sailingId(book.bidsWon, slot - 1);
+    const expected = startDay + (slot - 1) * ROUTE.interval + BID_TERMS[saved.terms].transit;
+    const ship = entry.ship;
+    const validRun = finished < slot && saved.run?.id === candidate && ship.activeContract?.id === candidate && ship.activeContract.type === 'Freight'
+      && ship.travelPlan?.contractId === candidate && routePort(ship.travelPlan.from) && routePort(ship.travelPlan.to)
+      && ship.travelPlan.to !== ship.travelPlan.from && ship.activeContract.destination === ship.travelPlan.to
+      && ship.activeContract.origin === ship.travelPlan.from;
+    const run = validRun ? { id: candidate, dueDay: expected } : null;
+    if (finished < slot && !run) {
+      sums.missed += 1;
+      s.saveRepairs.push('unmatched scheduled sailing recorded as missed');
+    }
+    const standby = slot < ROUTE.sailings && saved.standby === slot ? slot : null;
+    book.active = { entryId: entry.id, terms: saved.terms, startDay, slot, run, standby, ...sums };
+  } else {
+    s.saveRepairs.push('invalid supply run assignment cleared');
+  }
+  return book;
+}
+
+export function serializeServiceBook(s) {
+  const book = s.serviceBook;
+  return {
+    ...book,
+    active: book.active ? { ...book.active, run: book.active.run ? { ...book.active.run } : null } : null,
+    lastBid: book.lastBid ? { ...book.lastBid } : null,
+    lastTerm: book.lastTerm ? { ...book.lastTerm } : null
+  };
+}
+
+export function routeAssignment(s, entry) {
+  const active = s.serviceBook?.active;
+  return active?.entryId === entry.id ? active : null;
+}
+
+function eligibleShip(s, entry) {
+  if (!entry) return 'Add a second ship at a shipyard first.';
+  if (entry.ship.travelPlan) return 'Wait until the fleet ship is docked.';
+  const port = systemById[entry.ship.location];
+  if (!port || port.region !== systemById[ROUTE.ports[0]].region) return 'Bring the ship into the Tally Reach first.';
+  if (!entry.ship.captain?.isFit) return 'Appoint a fit captain in the Fleet tab.';
+  if (entry.ship.integrity < 50) return 'Repair the hull to at least 50% before offering this ship.';
+  if (entry.ship.compartments.lifeSupport < 45 || entry.ship.compartments.engines < 45) return 'Repair life support and engines to at least 45%.';
+  if (entry.orders.staffing === 'manual' && entry.crew.filter((crew) => crew.isFit).length < Math.max(2, entry.ship.minCrew)) {
+    return 'Hire enough fit crew or authorise the captain to hire.';
+  }
+  return null;
+}
+
+function tenderBlocker(s) {
+  if (s.status !== 'freeplay') return 'Finish the opening to open a regular company route.';
+  if (s.serviceBook.active) return 'The cooperative already has a ship under contract.';
+  if (s.reputation < ROUTE.minimumReputation) return 'Build company reputation to ' + ROUTE.minimumReputation + ' to bid.';
+  if (s.day < s.serviceBook.nextBidDay) return 'The client takes bids again on day ' + s.serviceBook.nextBidDay + '.';
+  return null;
+}
+
+function offer(s, entry, key) {
+  const terms = BID_TERMS[key];
+  const rival = s.reach?.rival;
+  const competing = Boolean(rival && rival.status !== 'gone');
+  const reliability = Math.min(12, s.serviceBook.termsProven * 6);
+  const standing = ROUTE.ports.reduce((sum, port) => sum + s.standingAt(port), 0) / ROUTE.ports.length;
+  const cap = entry?.ship.captain?.effectiveSkill('command') ?? 0;
+  const score = Math.round(s.reputation * 0.42 + standing * 0.20 + (entry?.ship.integrity ?? 0) * 0.14 + cap * 0.18) + reliability + terms.edge;
+  const incumbent = s.serviceBook.lastBid?.rival && !s.serviceBook.lastBid.won ? 3 : 0;
+  const target = competing ? Math.round(53 + rival.strength * 0.23) + incumbent : 54;
+  const [a, b] = ROUTE.ports;
+  const estimatedTransit = entry ? s.fleetView(entry).getVoyageDays(laneDays(systemById[a], systemById[b])) : null;
+  return { ...terms, key, score, target, competing, estimatedTransit };
+}
+
+export function serviceView(s) {
+  return {
+    ...serializeServiceBook(s),
+    blocker: tenderBlocker(s),
+    nextDeparture: s.serviceBook.active?.slot < ROUTE.sailings ? departureDate(s.serviceBook.active) : null,
+    standbyBlocker: standbyBlocker(s, s.serviceBook.active),
+    candidates: s.fleet.map((entry) => ({
+      id: entry.id, ship: entry.ship.name, blocker: eligibleShip(s, entry),
+      terms: Object.keys(BID_TERMS).map((key) => offer(s, entry, key))
+    }))
+  };
+}
+
+function outcome(text, ok = true) { return { ok, message: text }; }
+
+export function placeBid(s, entryId, key) {
+  if (!hasTerms(key)) return outcome('Choose valid terms for the supply run.', false);
+  const entry = s.fleet.find((e) => e.id === entryId);
+  const blocker = tenderBlocker(s) ?? eligibleShip(s, entry);
+  if (blocker) return outcome(blocker, false);
+  const quote = offer(s, entry, key);
+  const won = quote.score > quote.target;
+  const book = s.serviceBook;
+  book.lastBid = { day: s.day, terms: key, won, score: quote.score, target: quote.target, rival: quote.competing };
+  if (!won) {
+    book.bidsLost += 1;
+    book.nextBidDay = s.day + ROUTE.retryDays;
+    if (quote.competing) {
+      Reach.helpRival(s, 2);
+      Reach.recordRivalService(s, 'Marrow Line kept the Cooperative work. Dessa told the broker she could keep a spare ship on the lane between runs.');
+    }
+    return outcome(quote.competing
+      ? 'Marrow Line took the supply run. The next tender is on day ' + book.nextBidDay + '.'
+      : 'The Cooperative declined the bid. Improve your offer and try again on day ' + book.nextBidDay + '.');
+  }
+
+  book.bidsWon += 1;
+  book.active = { entryId, terms: key, startDay: s.day + ROUTE.mobilisationDays, slot: 0, run: null, standby: null, onTime: 0, late: 0, partial: 0, missed: 0, covered: 0, gross: 0, credits: 0 };
+  Object.assign(entry.orders, { hold: false, sendTo: null });
+  if (quote.competing) {
+    Reach.hurtRival(s, 3);
+    Reach.changeRelation(s, -2);
+    Reach.recordRivalService(s, book.termsProven
+      ? 'Dessa kept her regular cutters on the Arclight brokers’ rota. She’ll be there when the Cooperative tenders again.'
+      : 'Dessa lost the supply tender. “Show me your sixth delivery,” she said. “Anyone can sell the first one.”');
+  }
+  return outcome(entry.ship.name + ' won the ' + ROUTE.name + '. First departure on day ' + book.active.startDay + '.');
+}
+
+export function replaceServiceShip(s, id) {
+  const active = s.serviceBook.active;
+  if (!active) return outcome('There is no route to reassign.', false);
+  if (active.run) return outcome('Wait for the current scheduled sailing to finish.', false);
+  if (active.entryId === id) return outcome('That ship is already assigned.', false);
+  const entry = s.fleet.find((e) => e.id === id);
+  const blocker = eligibleShip(s, entry);
+  if (blocker) return outcome(blocker, false);
+  Object.assign(entry.orders, { hold: false, sendTo: null });
+  active.entryId = entry.id;
+  return outcome(entry.ship.name + ' takes over the route. The departure dates and rates still apply.');
+}
+
+function charge(s, active, amount) {
+  s.company.cash -= amount;
+  s.trackFinance({ fees: amount });
+  active.credits += amount;
+  const entry = s.fleet.find((e) => e.id === active.entryId);
+  if (entry) entry.totals.costs += amount;
+}
+
+export function reserveServiceCover(s) {
+  const active = s.serviceBook.active;
+  const blocker = standbyBlocker(s, active);
+  if (blocker) return outcome(blocker, false);
+  charge(s, active, ROUTE.standbyBooking);
+  active.standby = active.slot;
+  return outcome('Marrow Line is on standby for day ' + departureDate(active) + '. The booking is paid and the sailing fee applies if they take the load.');
+}
+
+function closeTerm(s, active, reason) {
+  const book = s.serviceBook;
+  const proved = reason === 'renewable';
+  const rival = s.reach?.rival;
+  if (proved) {
+    const first = !book.termsProven;
+    if (first) {
+      book.firstProvenDay = s.day;
+      s.company.cash += ROUTE.firstTermBonus;
+      s.trackFinance({ income: ROUTE.firstTermBonus });
+      const entry = s.fleet.find((e) => e.id === active.entryId);
+      if (entry) entry.totals.income += ROUTE.firstTermBonus;
+    }
+    book.termsProven += 1;
+    Reach.hurtRival(s, 4);
+    if (rival && rival.status !== 'gone') {
+      Reach.changeRelation(s, 5);
+      Reach.recordRivalService(s, first
+        ? 'Dessa sent over a dock ledger with your on-time sailings circled. At the bottom: “You ran it. I saw.”'
+        : 'The Cooperative renewed the schedule. Dessa’s office requested the next tender date.');
+    }
+  } else if (rival && rival.status !== 'gone') {
+    Reach.helpRival(s, 3);
+    Reach.recordRivalService(s, 'Marrow Line offered cover after the Cooperative lost its scheduled carrier.');
+  }
+  book.lastTerm = { day: s.day, outcome: reason, ...readTerm(active) };
+  book.active = null;
+  book.nextBidDay = s.day + (proved ? 1 : ROUTE.retryDays);
+  return proved
+    ? 'Regular service established: ' + active.onTime + ' on-time deliveries. The Cooperative will tender another term.'
+    : 'The Cooperative will reopen the supply run on day ' + book.nextBidDay + '.';
+}
+
+export function withdrawService(s) {
+  const active = s.serviceBook.active;
+  if (!active) return outcome('There is no route to withdraw from.', false);
+  if (active.run) return outcome('Deliver the cargo already aboard before withdrawing.', false);
+  charge(s, active, ROUTE.withdrawalFee);
+  return outcome('Withdrew from the supply run and paid $' + ROUTE.withdrawalFee.toLocaleString() + '. ' + closeTerm(s, active, 'withdrawn'));
+}
+
+export function scheduledContract(s, entry) {
+  const active = routeAssignment(s, entry);
+  const here = entry.ship.location;
+  if (!active || active.run || !routePort(here) || active.slot >= ROUTE.sailings) return null;
+  const departure = departureDate(active);
+  if (s.day < departure || s.day > departure + ROUTE.departureGrace) return null;
+  if (entry.crew.filter((c) => c.isFit).length < 2 || !entry.ship.captain?.isFit) return null;
+  if (entry.ship.compartments.lifeSupport < 45 || entry.ship.compartments.engines < 45) return null;
+  const destination = ROUTE.ports.find((port) => port !== here);
+  return {
+    id: sailingId(s.serviceBook.bidsWon, active.slot), type: 'Freight', origin: here, destination,
+    payout: BID_TERMS[active.terms].rate, durationDays: laneDays(systemById[here], systemById[destination]),
+    risk: Math.max(8, Math.round((100 - s.securityOf(destination)) * 0.6)),
+    requiredCrewMinimum: 2, requires: { lifeSupport: 45, engines: 45 },
+    cargo: ROUTE.cargo[ROUTE.ports.indexOf(here)], description: ROUTE.name, expiryDay: departure + ROUTE.departureGrace
+  };
+}
+
+export function departed(s, entry, contract) {
+  const active = routeAssignment(s, entry);
+  if (active.standby === active.slot) {
+    active.standby = null;
+    s.log('The supply ship left on its own. Marrow Line released the standby crew.');
+  }
+  active.run = { id: contract.id, dueDay: departureDate(active) + BID_TERMS[active.terms].transit };
+  active.slot += 1;
+}
+
+export function serviceRate(s, entry, contract) {
+  const active = routeAssignment(s, entry);
+  return active?.run?.id === contract.id ? BID_TERMS[active.terms].rate : null;
+}
+
+export function serviceDelivered(s, entry, contract, result) {
+  const active = routeAssignment(s, entry);
+  if (active?.run?.id !== contract.id) return;
+  const rate = BID_TERMS[active.terms].rate;
+  if (result === 'SUCCESS') {
+    active.gross += rate;
+    if (s.day <= active.run.dueDay) active.onTime += 1;
+    else { active.late += 1; charge(s, active, ROUTE.lateCredit); }
+  } else {
+    if (result === 'PARTIAL') {
+      active.partial += 1;
+      active.gross += Math.round(rate * 0.55);
+      charge(s, active, ROUTE.lateCredit);
+    } else {
+      active.missed += 1;
+      active.gross += contract.advance ?? 0;
+      charge(s, active, ROUTE.missedCredit);
+    }
+  }
+  active.run = null;
+}
+
+export function serviceDay(s) {
+  const active = s.serviceBook.active;
+  if (!active || s.isOver) return;
+  while (active.slot < ROUTE.sailings && s.day >= departureDate(active) + ROUTE.departureGrace) {
+    const standby = active.standby === active.slot;
+    if (standby) active.standby = null;
+    if (standby && hasRivalCover(s) && s.company.cash >= ROUTE.standbySailing && Reach.laneOpen(s, ...ROUTE.ports)) {
+      active.covered += 1;
+      charge(s, active, ROUTE.standbySailing);
+      Reach.changeRelation(s, 3);
+      Reach.helpRival(s, 1);
+      Reach.recordRivalService(s, 'Dessa sent a note with the covered load’s manifest. “Those pumps were due today. We can argue about rates tomorrow.”');
+      s.log('Marrow Line covered the day ' + departureDate(active) + ' sailing. It did not count toward your own on-time target.');
+    } else {
+      s.log(ROUTE.name + ': missed the day ' + departureDate(active) + ' departure. Service credit charged.');
+      active.missed += 1;
+      charge(s, active, ROUTE.missedCredit);
+    }
+    active.slot += 1;
+  }
+  if (active.slot === ROUTE.sailings && !active.run) {
+    const proved = active.onTime >= ROUTE.onTimeTarget;
+    const first = proved && !s.serviceBook.termsProven;
+    const message = closeTerm(s, active, proved ? 'renewable' : 'lost');
+    s.say((first ? 'First regular route proven. $' + ROUTE.firstTermBonus.toLocaleString() + ' completion bonus. ' : '') + message);
+  }
+}
