@@ -1,12 +1,12 @@
 # TallySpace follow-up backlog
 
-100 work items after v3.6. The first two sections are the next playtest priorities. The remaining items cover the existing simulation and the systems in the long-term plan. Each item includes the behavior to verify.
+100 work items identified after v3.6. Completed changes are marked with their release. Each item includes the behavior to verify.
 
 ## Opening and navigation
 
-1. **Put the next action beside the countdown.** Give a new Derelict captain a direct checklist button above the tab grid. At 390 px it must be visible without scrolling.
-2. **Add a Classic first-contract callout.** Highlight one launchable, low-risk contract and show cash runway until the first loan payment. Remove the callout after the first launch.
-3. **Explain missing setup choices earlier.** Show the captain, background, ship, and crew requirements beside the start button. Move focus to the first missing field after an incomplete submission.
+1. **Put the next action beside the countdown.** Give a new Derelict captain a direct checklist button above the tab grid. At 390 px it must be visible without scrolling. **Done in v3.6.1.**
+2. **Add a Classic first-contract callout.** Highlight one launchable, low-risk contract and show cash runway until the first loan payment. Remove the callout after the first launch. **Done in v3.6.1.**
+3. **Explain missing setup choices earlier.** Show the captain, background, ship, and crew requirements beside the start button. Move focus to the first missing field after an incomplete submission. **Done in v3.6.1.**
 4. **Show the real cost of rescuing the derelict.** Put mandatory parts and estimated work-party payroll beside the starting cash. Refresh the estimate after purchases, hires, and changes in repair speed.
 5. **Make the rescue work order editable.** Let players move bought parts to the front of the queue and preview days to life support, engines, and the orbit boost.
 6. **Preview the effects of scrapping her.** State the cash recovered, the fate of the work party, and that the skiff career continues. Verify a cancelled choice preserves the wreck.
@@ -20,7 +20,7 @@
 11. **Compare second-ship cash and finance quotes side by side.** Show the down payment, additional weekly debt, and cash remaining after an estimated payroll reserve.
 12. **Add a buyer's route suitability check to the yard.** Preview likely sailing time, hiring target, and expected fuel and repair pressure before the player commits to a hull.
 13. **Add a service log for all ten legs.** Record scheduled departure, actual departure, arrival, result, and credit. Keep the last completed term available after rebidding.
-14. **Show full route profit.** Separate freight, service credits, payroll, fuel, dock fees, and repairs. Verify repositioning costs are visible and never counted twice.
+14. **Show full route profit.** Separate freight, service credits, payroll, fuel, dock fees, and repairs. Verify repositioning costs are visible and never counted twice. **Done in v3.6.1.**
 15. **Warn before a sailing becomes impossible.** Surface a named blocker and next due date on the Bridge when the assigned ship cannot crew, refuel, or use the lane.
 16. **Define a weather exception in bid terms.** Give the buyer an explicit rule for verified port closures. Test the same closure under firm and flexible terms.
 17. **Compare standby offers from multiple carriers.** Give each available carrier a quote, operating region and capacity. Keep a booked carrier committed until the one reserved slot passes.
@@ -82,9 +82,9 @@
 
 ## Factions, geography, and story
 
-61. **Communicate Copperhead before players can cross the gate.** Give a Reach broker or radio bulletin a dated lead and a way to track the tender or blockade.
-62. **Schedule a later Copperhead participation window.** Use gate access or an early introduction to ensure a normal Classic career gets a meaningful chance to make contact.
-63. **Add a targeted bot sweep for both Copperhead sides.** Force early visits through legitimate funding and travel, then log how deliveries and choices changed the winner.
+61. **Communicate Copperhead before players can cross the gate.** The dispatch alerts a docked captain and Regions shows how long the vote has left. **Done in v3.6.1.**
+62. **Give Reach captains a Copperhead participation window.** Open pledges from the Reach and allow one shipment of relief via Kejik Gate. **Done in v3.6.1.**
+63. **Add a targeted bot sweep for both Copperhead sides.** Answer the dispatch, visit Kejik through normal travel for relief, and record the pledge, relief, winner and final balance. **Done in v3.6.1.**
 64. **Make Copperhead's price effects consistent with ownership.** Update station text, services, and quotes when the refinery sells or holds.
 65. **Use Juno's existing Patrol story at Camp Seven.** Let her prior inquiry or commission decision change how she approaches Adaeze. Save the outcome for later crew events.
 66. **Connect Mira's family to Copperhead without requiring her recruitment.** Keep both versions of the conflict playable and give her an authored consequence if she does serve aboard.

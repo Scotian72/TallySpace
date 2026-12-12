@@ -5,6 +5,9 @@ import * as Reach from './Reach.js';
 
 const counts = ['onTime', 'late', 'partial', 'missed', 'covered'];
 const stages = ['renewable', 'lost', 'withdrawn'];
+const operatingCosts = ['payroll', 'fuel', 'dockFees', 'repairs', 'upkeep', 'serviceFees'];
+const financeKeys = ['freight', 'bonus', 'repositioning', ...operatingCosts];
+const fleetCostCategory = { wages: 'payroll', fuel: 'fuel', fees: 'dockFees', repair: 'repairs', otherExpense: 'upkeep' };
 const hasTerms = (key) => typeof key === 'string' && Object.hasOwn(BID_TERMS, key);
 const number = (value, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) ? Math.max(0, Math.min(value, max)) : 0;
 const routePort = (id) => ROUTE.ports.includes(id);
@@ -16,6 +19,25 @@ export function newServiceBook() {
 function readTerm(raw) {
   const totals = Object.fromEntries(counts.map((key) => [key, number(raw[key], ROUTE.sailings)]));
   return { ...totals, gross: number(raw.gross), credits: number(raw.credits) };
+}
+
+function newAccounts(day, complete = true) {
+  return { fromDay: day, complete, ...Object.fromEntries(financeKeys.map((key) => [key, 0])) };
+}
+
+function loadAccounts(raw, day) {
+  if (!raw || typeof raw !== 'object' || !Number.isSafeInteger(raw.fromDay) || raw.fromDay < 1 || raw.fromDay > day) return null;
+  const accounts = newAccounts(raw.fromDay, raw.complete === true);
+  financeKeys.forEach((key) => { accounts[key] = number(raw[key]); });
+  accounts.repositioning = Math.min(accounts.repositioning, operatingCosts.reduce((sum, key) => sum + accounts[key], 0) - accounts.serviceFees);
+  return accounts;
+}
+
+export function serviceAccounts(term) {
+  const accounts = term?.accounts;
+  if (!accounts) return null;
+  const costs = operatingCosts.reduce((sum, key) => sum + accounts[key], 0);
+  return { ...accounts, costs, margin: accounts.freight - costs };
 }
 
 const sailingId = (award, slot) => 'SR-' + award + '-' + slot;
@@ -44,7 +66,8 @@ export function loadServiceBook(s, raw) {
     book.lastBid = { day: number(last.day, s.day), terms: last.terms, won: last.won, score: number(last.score, 200), target: number(last.target, 200), rival: last.rival === true };
   }
   if (raw.lastTerm && stages.includes(raw.lastTerm.outcome)) {
-    book.lastTerm = { day: number(raw.lastTerm.day, s.day), outcome: raw.lastTerm.outcome, ...readTerm(raw.lastTerm) };
+    const day = number(raw.lastTerm.day, s.day);
+    book.lastTerm = { day, outcome: raw.lastTerm.outcome, ...readTerm(raw.lastTerm), accounts: loadAccounts(raw.lastTerm.accounts, day) };
   }
   const saved = raw.active;
   if (!saved) return book;
@@ -68,7 +91,10 @@ export function loadServiceBook(s, raw) {
       s.saveRepairs.push('unmatched scheduled sailing recorded as missed');
     }
     const standby = slot < ROUTE.sailings && saved.standby === slot ? slot : null;
-    book.active = { entryId: entry.id, terms: saved.terms, startDay, slot, run, standby, ...sums };
+    // Earlier saves know completed freight and service fees. Begin the cash
+    // ledger today since past fuel, wages and repairs cannot be attributed.
+    const accounts = loadAccounts(saved.accounts, s.day) ?? newAccounts(s.day, false);
+    book.active = { entryId: entry.id, terms: saved.terms, startDay, slot, run, standby, ...sums, accounts };
   } else {
     s.saveRepairs.push('invalid supply run assignment cleared');
   }
@@ -79,15 +105,28 @@ export function serializeServiceBook(s) {
   const book = s.serviceBook;
   return {
     ...book,
-    active: book.active ? { ...book.active, run: book.active.run ? { ...book.active.run } : null } : null,
+    active: book.active ? { ...book.active, run: book.active.run ? { ...book.active.run } : null, accounts: { ...book.active.accounts } } : null,
     lastBid: book.lastBid ? { ...book.lastBid } : null,
-    lastTerm: book.lastTerm ? { ...book.lastTerm } : null
+    lastTerm: book.lastTerm ? { ...book.lastTerm, accounts: book.lastTerm.accounts ? { ...book.lastTerm.accounts } : null } : null
   };
 }
 
 export function routeAssignment(s, entry) {
   const active = s.serviceBook?.active;
   return active?.entryId === entry.id ? active : null;
+}
+
+export function recordFleetCost(s, entry, ledgerKey, amount) {
+  const active = routeAssignment(s, entry);
+  const category = fleetCostCategory[ledgerKey];
+  if (!active || !category || amount <= 0) return;
+  active.accounts[category] += amount;
+  if (!routePort(entry.ship.location)) active.accounts.repositioning += amount;
+}
+
+export function recordFreightReceipt(s, entry, amount) {
+  const active = routeAssignment(s, entry);
+  if (active) active.accounts.freight += amount;
 }
 
 function eligibleShip(s, entry) {
@@ -164,7 +203,7 @@ export function placeBid(s, entryId, key) {
   }
 
   book.bidsWon += 1;
-  book.active = { entryId, terms: key, startDay: s.day + ROUTE.mobilisationDays, slot: 0, run: null, standby: null, onTime: 0, late: 0, partial: 0, missed: 0, covered: 0, gross: 0, credits: 0 };
+  book.active = { entryId, terms: key, startDay: s.day + ROUTE.mobilisationDays, slot: 0, run: null, standby: null, onTime: 0, late: 0, partial: 0, missed: 0, covered: 0, gross: 0, credits: 0, accounts: newAccounts(s.day) };
   Object.assign(entry.orders, { hold: false, sendTo: null });
   if (quote.competing) {
     Reach.hurtRival(s, 3);
@@ -193,6 +232,7 @@ function charge(s, active, amount) {
   s.company.cash -= amount;
   s.trackFinance({ fees: amount });
   active.credits += amount;
+  active.accounts.serviceFees += amount;
   const entry = s.fleet.find((e) => e.id === active.entryId);
   if (entry) entry.totals.costs += amount;
 }
@@ -216,6 +256,7 @@ function closeTerm(s, active, reason) {
       book.firstProvenDay = s.day;
       s.company.cash += ROUTE.firstTermBonus;
       s.trackFinance({ income: ROUTE.firstTermBonus });
+      active.accounts.bonus += ROUTE.firstTermBonus;
       const entry = s.fleet.find((e) => e.id === active.entryId);
       if (entry) entry.totals.income += ROUTE.firstTermBonus;
     }
@@ -231,7 +272,7 @@ function closeTerm(s, active, reason) {
     Reach.helpRival(s, 3);
     Reach.recordRivalService(s, 'Marrow Line offered cover after the Cooperative lost its scheduled carrier.');
   }
-  book.lastTerm = { day: s.day, outcome: reason, ...readTerm(active) };
+  book.lastTerm = { day: s.day, outcome: reason, ...readTerm(active), accounts: { ...active.accounts } };
   book.active = null;
   book.nextBidDay = s.day + (proved ? 1 : ROUTE.retryDays);
   return proved

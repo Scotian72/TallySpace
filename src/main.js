@@ -226,6 +226,8 @@ const handlers = {
   },
   'service-reassign': (id) => commit(session.reassignService(id)),
   'service-cover': () => commit(session.reserveServiceCover()),
+  'copperhead-dispatch': () => commit(session.readCopperheadDispatch()),
+  'copperhead-aid': () => commit(session.forwardCopperheadAid()),
   'service-withdraw': () => {
     if (window.confirm('Withdraw from the supply run and pay $' + SERVICE_ROUTE.withdrawalFee.toLocaleString() + ' in service credits?')) {
       commit(session.withdrawService());

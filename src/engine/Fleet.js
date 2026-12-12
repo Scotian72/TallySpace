@@ -109,13 +109,15 @@ export function spend(s, entry, amount, key) {
   s.company.cash -= amount;
   s.trackFinance({ [key]: amount });
   entry.totals.costs += amount;
+  ServiceRoutes.recordFleetCost(s, entry, key, amount);
 }
 
-export function earn(s, entry, amount) {
+export function earn(s, entry, amount, scheduled = false) {
   if (amount <= 0) return;
   s.company.cash += amount;
   s.trackFinance({ income: amount });
   entry.totals.income += amount;
+  if (scheduled) ServiceRoutes.recordFreightReceipt(s, entry, amount);
 }
 
 function setCaptain(s, entry, c) {
@@ -488,7 +490,9 @@ function fleetDay(s, entry) {
   const mods = view.getModifiers();
   const docked = !ship.travelPlan;
   // Wages are paid with the company payroll; this books them to the ship.
-  entry.totals.costs += entry.crew.reduce((a, c) => a + c.wage, 0);
+  const payroll = entry.crew.reduce((a, c) => a + c.wage, 0);
+  entry.totals.costs += payroll;
+  ServiceRoutes.recordFleetCost(s, entry, 'wages', payroll);
   if (docked) spend(s, entry, systemById[ship.location].dockFee ?? 0, 'fees');
   crewDay(s, entry, mods, docked);
   Officers.officerDay(s, entry.crew, ship, (c, xp, focus) => view.grantXp(c, xp, focus), { toLog: false });
@@ -688,7 +692,7 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null) {
   ship.jumps = (ship.jumps ?? 0) + 1;
   if (contract) {
     contract.advance = Math.round((fixedRate ?? view.getContractPayout(contract)) * CONTRACT_ADVANCE_SHARE);
-    earn(s, entry, contract.advance);
+    earn(s, entry, contract.advance, fixedRate !== null);
     ship.activeContract = contract;
   }
   entry.idleDays = 0;
@@ -759,7 +763,7 @@ function resolveFleetContract(s, entry, view, mods) {
     payout *= Work.successBonus(rules, rng).mult;
     Work.jobWear(ship, rules, rng);
     payout = Math.round(payout);
-    earn(s, entry, Math.max(0, payout - (contract.advance ?? 0)));
+    earn(s, entry, Math.max(0, payout - (contract.advance ?? 0)), fixedRate !== null);
     fit.forEach((c) => { view.grantXp(c, rng.int(25, 45) * rules.xpMult); c.morale = clamp(c.morale + rng.int(2, 6)); });
     s.changeReputation((2 + (rules.repBonus ?? 0)) * F.repShare);
     entry.jobs.succeeded += 1;
@@ -768,7 +772,7 @@ function resolveFleetContract(s, entry, view, mods) {
     report(s, entry, `${contract.type} to ${to} delivered: $${payout.toLocaleString()} in total.`);
   } else if (result === 'PARTIAL') {
     const payout = Math.round((fixedRate ?? view.getContractPayout(contract)) * 0.55);
-    earn(s, entry, Math.max(0, payout - (contract.advance ?? 0)));
+    earn(s, entry, Math.max(0, payout - (contract.advance ?? 0)), fixedRate !== null);
     entry.crew.forEach((c) => { c.fatigue = clamp(c.fatigue + rng.int(4, 10)); });
     fit.forEach((c) => view.grantXp(c, rng.int(8, 16) * rules.xpMult));
     s.changeReputation(1 * F.repShare);

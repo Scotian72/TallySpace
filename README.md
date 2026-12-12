@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.0**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
+Current version **v3.6.1**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
 
 ## Run it
 
@@ -85,6 +85,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.1 — First actions, route accounts and Copperhead
+
+- The Derelict countdown opens the repair checklist and estimates the remaining cost of required parts. Classic recommends a legal, profitable-on-average first job and shows the estimated cash left after the first loan payment if you stay docked. New Game identifies missing setup choices and focuses the first one when you try to start.
+- The Arclight Supply Run shows freight received, operating costs and cash margin for the current and last terms. The cost breakdown includes payroll, fuel purchases, dock fees, repairs, upkeep and service fees. Repositioning is included in those costs. Ship purchase, financing and the one-time bonus are outside operating margin. Existing active terms begin with a partial ledger when loaded.
+- Tamsin Rook’s Copperhead dispatch reaches the Tally Reach while the vote is open. Back either side or defer until you reach the Shoals. Freehold supporters can send one $2,800 shipment of refinery spares through a broker at Kejik Gate.
 
 ### v3.6.0 — Marrow Line and scheduled freight
 

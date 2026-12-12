@@ -11,7 +11,7 @@ import { EVENTS } from '../src/data/events.js';
 import { generateCompanionCandidates } from '../src/data/companionTemplates.js';
 import { DIFFICULTIES, MODULES, TRAIT_EFFECTS, CONTRACT_TYPES } from '../src/data/rules.js';
 import * as Work from '../src/engine/Work.js';
-import { FOCUS_OPTIONS, evaluateOffer, fleetView } from '../src/engine/Fleet.js';
+import { FOCUS_OPTIONS, evaluateOffer, fleetView, spend } from '../src/engine/Fleet.js';
 import { traits as TRAIT_LIST } from '../src/data/traits.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
 import { systems, systemById, laneDays } from '../src/data/systems.js';
@@ -48,6 +48,7 @@ import { CHARACTER_BY_ID, CHARACTER_EVENTS, PERKS } from '../src/data/characters
 import { describeModifierSources } from '../src/engine/Modifiers.js';
 import * as Growth from '../src/engine/Growth.js';
 import { BID_TERMS, SERVICE_ROUTE } from '../src/data/serviceRoutes.js';
+import { serviceAccounts } from '../src/engine/ServiceRoutes.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -70,6 +71,21 @@ function play(g, days) {
 }
 
 // ------------------------------------------------------------ save / load
+test('OP1 Classic opening recommends a legal, launchable job and keeps the first launch across saves', () => {
+  const g = newTestGame();
+  const { recommendation, payment, paymentDay, cashAfterPayment } = g.getClassicOpening();
+  assert.ok(recommendation);
+  assert.equal(g.getContractBlocker(recommendation.contract), null);
+  assert.equal(recommendation.quote.illegal, false);
+  assert.ok(recommendation.net > 0);
+  assert.equal(paymentDay, g.loan.nextDueDay);
+  assert.equal(cashAfterPayment, g.company.cash - (g.dailyWages + g.getDockFee()) * (paymentDay - g.day) - payment);
+  assert.ok(g.acceptContract(recommendation.contract.id).ok);
+  assert.equal(g.getClassicOpening(), null);
+  assert.equal(roundTrip(g).stats.firstContractDay, g.day);
+  assert.equal(newDerelictGame().getClassicOpening(), null);
+});
+
 test('save → load → save round-trips exactly', () => {
   const g = newTestGame();
   g.hireCrew(0);
@@ -3160,6 +3176,58 @@ test('FA9 bots live through both conflicts and keep every rule', () => {
 
 // -------------------------------------------------------- scheduled service
 
+test('FA10 the Reach dispatch survives a save and starts the Freehold relief path only once', () => {
+  const g = newTestGame();
+  const state = openCrisis(g, 'copperhead');
+  const balance = state.balance;
+  assert.ok(g.getCopperheadAccess().hasDispatch);
+  assert.ok(g.readCopperheadDispatch().ok);
+  const loaded = roundTrip(g);
+  const crisis = loaded.factions.crises.copperhead;
+  assert.equal(loaded.pendingEvent.id, CRISES.copperhead.reachDispatch);
+  assert.ok(loaded.chooseEventOption(0).ok);
+  assert.equal(crisis.side, 'freeholds');
+  assert.equal(crisis.balance, balance - 8);
+  assert.equal(loaded.readCopperheadDispatch().ok, false);
+  assert.equal(loaded.forwardCopperheadAid().ok, false);
+  loaded.ship.location = 'kejik-gate';
+  assert.equal(loaded.gateLicence, null);
+  loaded.company.cash = CRISES.copperhead.relay.aidCost - 1;
+  assert.equal(loaded.forwardCopperheadAid().ok, false);
+  loaded.company.cash = 10000;
+  assert.ok(loaded.forwardCopperheadAid().ok);
+  assert.equal(crisis.balance, balance - 8 + CRISES.copperhead.relay.aidPush);
+  assert.equal(loaded.company.cash, 10000 - CRISES.copperhead.relay.aidCost);
+  const after = roundTrip(loaded);
+  assert.ok(after.getCopperheadAccess().aidForwarded);
+  assert.equal(after.forwardCopperheadAid().ok, false);
+  assert.equal(after.company.cash, loaded.company.cash);
+});
+
+test('FA11 the Reach dispatch can back the sale or leave the original Shoals offer open', () => {
+  for (const choice of [1, 2]) {
+    const g = newTestGame();
+    const crisis = openCrisis(g, 'copperhead');
+    const balance = crisis.balance;
+    assert.ok(g.readCopperheadDispatch().ok);
+    assert.ok(g.chooseEventOption(choice).ok);
+    assert.equal(crisis.balance, balance + (choice === 1 ? 10 : 0));
+    assert.equal(crisis.side, choice === 1 ? 'consortium' : null);
+    assert.equal(g.getCopperheadAccess().hasDispatch, false);
+    assert.equal(g.getCopperheadAccess().aidOffered, false);
+    g.ship.location = CRISES.copperhead.station;
+    assert.equal(Factions.dueEvent(g), choice === 1 ? null : CRISES.copperhead.open);
+  }
+  const late = newTestGame();
+  const crisis = openCrisis(late, 'copperhead');
+  late.day = crisis.ends - 3;
+  assert.equal(late.readCopperheadDispatch().ok, false);
+  late.day = crisis.ends;
+  Factions.factionDay(late);
+  assert.equal(late.getCopperheadAccess().hasDispatch, false);
+  assert.equal(late.forwardCopperheadAid().ok, false);
+});
+
 function serviceGame() {
   const { g, e } = fleetGame();
   assert.ok(g.payLoanExtra(Math.ceil(g.loan.balance)).ok);
@@ -3274,14 +3342,46 @@ test('SR5 old saves can bid and a damaged assignment clears without charging the
 test('SR6 a complete term pays one establishment bonus and leaves a renewable service record', () => {
   const { g, e } = serviceGame();
   g.getSuccessChance = () => 100;
+  const originalCosts = e.totals.costs;
   assert.ok(g.bidForService(e.id, 'standard').ok);
   for (let i = 0; i < 65 && g.serviceBook.active; i += 1) play(g, 1);
   assert.equal(g.serviceBook.lastTerm.outcome, 'renewable');
   assert.equal(g.serviceBook.lastTerm.onTime, SERVICE_ROUTE.sailings);
   assert.equal(g.serviceBook.lastTerm.gross, SERVICE_ROUTE.sailings * BID_TERMS.standard.rate);
   assert.equal(e.totals.income, g.serviceBook.lastTerm.gross + SERVICE_ROUTE.firstTermBonus);
+  const accounts = serviceAccounts(g.serviceBook.lastTerm);
+  assert.equal(accounts.freight, g.serviceBook.lastTerm.gross);
+  assert.equal(accounts.bonus, SERVICE_ROUTE.firstTermBonus);
+  assert.equal(accounts.costs, e.totals.costs - originalCosts);
+  assert.equal(accounts.margin, accounts.freight - accounts.costs);
+  assert.ok(accounts.payroll > 0 && accounts.fuel > 0 && accounts.dockFees > 0);
+  assert.deepEqual(serviceAccounts(roundTrip(g).serviceBook.lastTerm), accounts);
   assert.match(g.getCareer().lines.map((line) => line.label).join(' '), /Established the Arclight Supply Run/);
   assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('SR10 route costs include repositioning once and old active terms start a partial ledger', () => {
+  const { g, e } = serviceGame();
+  e.ship.location = 'kejik-gate';
+  assert.ok(g.bidForService(e.id, 'standard').ok);
+  const cash = g.company.cash;
+  spend(g, e, 117, 'fuel');
+  assert.equal(g.company.cash, cash - 117);
+  const accounts = serviceAccounts(g.serviceBook.active);
+  assert.deepEqual([accounts.fuel, accounts.repositioning, accounts.costs, accounts.margin], [117, 117, 117, -117]);
+
+  const legacy = g.toSave();
+  delete legacy.serviceBook.active.accounts;
+  const resumed = GameSession.fromSave(legacy);
+  const ship = resumed.getFleetShip(e.id);
+  assert.equal(resumed.company.cash, g.company.cash);
+  assert.equal(serviceAccounts(resumed.serviceBook.active).complete, false);
+  assert.equal(serviceAccounts(resumed.serviceBook.active).fromDay, resumed.day);
+  assert.equal(serviceAccounts(resumed.serviceBook.active).costs, 0);
+  spend(resumed, ship, 55, 'repair');
+  assert.ok(resumed.withdrawService().ok);
+  const closed = serviceAccounts(roundTrip(resumed).serviceBook.lastTerm);
+  assert.deepEqual([closed.complete, closed.repairs, closed.repositioning, closed.costs], [false, 55, 55, 55 + SERVICE_ROUTE.withdrawalFee]);
 });
 
 test('SR7 contract quotes honour ship mode without changing the contract deposit', () => {

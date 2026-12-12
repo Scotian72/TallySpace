@@ -9,8 +9,12 @@ const runs = Number(process.argv[3] ?? 5);
 const style = process.argv[4] ?? 'careful';
 const difficulty = process.argv[5] ?? 'normal';
 const start = process.argv[6] ?? 'classic';
+const copperheadSide = process.env.BOT_COPPERHEAD ?? null;
+if (copperheadSide && !['freeholds', 'consortium'].includes(copperheadSide)) {
+  throw new Error('BOT_COPPERHEAD must be freeholds or consortium.');
+}
 let failures = 0;
-console.log(`${style} bot, ${difficulty}, ${days} days × ${runs} runs per ship\n`);
+console.log(`${style} bot, ${difficulty}, ${days} days × ${runs} runs per ship${copperheadSide ? ` · Copperhead ${copperheadSide}` : ''}\n`);
 const specialties = ['engineer', 'pilot', 'security'];
 for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, name: `Skiff + ${sp}` })) : starterShips) {
   const rows = [];
@@ -18,10 +22,14 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
     const game = start === 'derelict'
       ? newDerelictGame({ seed: 1000 + i, difficulty, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
       : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
-    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE });
+    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
     rows.push(r);
+    if (copperheadSide) {
+      const { side, aid, winner, balance } = r.copperhead;
+      console.log(`  Copperhead #${i} · pledged ${side ?? 'none'} · relief ${aid ? 'sent' : 'none'} · winner ${winner ?? 'pending'} · balance ${balance}`);
+    }
     const pad = (v, n = 8) => String(v).padStart(n);
     console.log(`${ship.name.padEnd(18)} #${i} ${r.stopReason.padEnd(16)} day ${pad(r.startDay + r.daysCompleted, 4)} cash ${pad(r.finalCash)} low ${pad(r.lowestCash)} loan ${pad(r.loanBalance, 7)} paid@${pad(r.paidOffDay ?? '-', 4)} jobs ${r.missionsSucceeded}/${r.missionsPartial}/${r.missionsFailed} rep ${pad(r.reputation, 3)} mods ${r.modulesBought} ships ${r.shipsBought ?? 0} fleet ${r.fleetSize}${r.fleetSize ? ` (${r.fleetJobs.succeeded}/${r.fleetJobs.partial}/${r.fleetJobs.failed}, ${Math.round(r.fleetProfit / 1000)}k, ${r.fleetCalls} calls)` : ''} rival ${r.rival} (took ${r.rivalSnipes}) gate ${r.licensed ? r.gateJumps : '-'} quits ${r.crewQuit} ppl [${r.characters}] off [${r.officers}] work [${r.kindsLine}]${r.derelict ? ` derelict ${r.derelict}` : ''} fights[${r.fightLine ?? ''}] trade[${r.tradeLine ?? ''}] fac[${r.factionLine ?? ''}] route[${r.service.bidsWon}w/${r.service.bidsLost}l ${r.service.termsProven} terms${r.service.firstProvenDay ? ` first@${r.service.firstProvenDay}` : ''}] pts ${r.points}${r.approachLine ? `[${r.approachLine}]` : ''} law ${r.heat}/${r.shadowJobs}/$${r.fines} ${r.grade}${pad(r.score, 5)}${r.payoffGrade ? ` (at payoff ${r.payoffGrade} ${r.payoffScore})` : ''}`);
     if (r.invariantFailures.length) console.log('   ↳', r.invariantFailures[0].reasons.join(' | '));
@@ -30,6 +38,8 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   const paid = rows.filter((r) => r.paidOffDay);
   const lost = rows.filter((r) => r.status === 'lost');
   const proven = rows.filter((r) => r.service.firstProvenDay);
+  const margins = rows.map((r) => r.service.lastAccounts).filter((a) => a?.complete).map((a) => a.margin);
   console.log(`  avg cash ${avg('finalCash')} · paid off ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')} · route proven ${proven.length}/${runs}\n`);
+  if (margins.length) console.log(`  Latest completed route margins · ${margins.filter((v) => v > 0).length}/${margins.length} profitable · average $${Math.round(margins.reduce((sum, value) => sum + value, 0) / margins.length)}\n`);
 }
 process.exit(failures ? 1 : 0);

@@ -4,11 +4,13 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.0)
+## 1. Where things stand (v3.6.1)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
 V3.6 adds the Arclight Supply Run as the first goal after the opening. You buy and crew a second ship, bid against Marrow Line, and prove the schedule over ten sailings. Dessa can keep the business, lose the bid, or provide paid cover while you recover from a missed departure. Your next step after renewal is to decide how much cash and staff to put into expanding the operation.
+
+V3.6.1 gives both opening scenarios a direct next action and adds operating accounts to the Arclight terms. A Reach dispatch and a Kejik Gate relief shipment let players influence the Copperhead vote early in their careers.
 
 The bridge atlas now charts 48 stations across eight regions. Its 80 lanes include ten gates, and the six new regions add 69 named areas to the flight simulator. The company transit licence opens the whole gate network. Every region has a working shipyard and local freight, recruitment, fuel, and trade.
 
@@ -39,7 +41,7 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 3. **Onboarding and difficulty.** Watch new players choose their first job, read the rescue checklist, and plan payroll. Separate human difficulty from the careful bot's opening success rate.
 4. **Your own ship's events don't remember.** Fleet radio calls have follow-ups (v2.4), but the flagship's 28 events are still mostly one-off (the Marrow Line events do build on your history with Dessa). And you can't swap ships to fly a different one yourself.
 5. **Events per system/faction.** Events are picked from one global pool; systems don't have their own flavour yet.
-6. **The Shoals arrive later than their first crisis.** Add a Reach-side lead or a later Copperhead window and measure how often each start gets a chance to participate.
+6. **Copperhead participation.** V3.6.1 opens the vote to Reach captains. Measure how often human players see the dispatch, forward relief and later seek out the Shoals story.
 
 ---
 

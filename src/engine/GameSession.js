@@ -59,7 +59,7 @@ const emptyLedgerRow = () => Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0]));
 function emptyStats() {
   return {
     missionsSucceeded: 0, missionsPartial: 0, missionsFailed: 0, eventsResolved: 0, injuries: 0, crewQuit: 0,
-    hires: 0, jumps: 0, modulesBought: 0, peakCash: 0, daysInDebt: 0,
+    hires: 0, jumps: 0, modulesBought: 0, peakCash: 0, daysInDebt: 0, firstContractDay: null,
     lifetime: Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])),
     quarterStart: null,
     payoffCareer: null
@@ -536,6 +536,22 @@ export default class GameSession {
   // Factions (engine/Factions.js).
   getFactionView() { return Factions.factionView(this); }
   getCrisisView() { return Factions.crisisView(this); }
+  getCopperheadAccess() { return Factions.copperheadAccess(this); }
+
+  readCopperheadDispatch() {
+    const g = this.guard(); if (g) return g;
+    const access = this.getCopperheadAccess();
+    if (!access.hasDispatch) return this.say('There is no new Copperhead dispatch to answer here.', false);
+    this.factions.crises.copperhead.dispatchRead = true;
+    const event = startEvent(this, access.event);
+    return this.say(event.title);
+  }
+
+  forwardCopperheadAid() {
+    const g = this.guard(); if (g) return g;
+    const result = Factions.forwardCopperheadAid(this);
+    return this.say(result.message, result.ok);
+  }
   factionOf(id) { return Factions.ownerOf(this, id); }
   getCustomsMult() { return Factions.lawMult(this); }
   getDockFee(id = this.ship.location) { return Math.round((systemById[id]?.dockFee ?? 0) * Factions.feeMult(this, id)); }
@@ -945,6 +961,23 @@ export default class GameSession {
     return { days, payout, advance, chance, fuel, fuelCost, wages, toll, expected, profitIfSuccess: payout - wages - fuelCost - toll, skill, actor: actor?.name ?? 'nobody', blocker: this.getContractBlocker(contract), combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
   }
 
+  getClassicOpening() {
+    const stats = this.stats;
+    if (this.scenario !== 'classic' || this.status !== 'playing' || this.ship.travelPlan || this.ship.activeContract
+      || stats.firstContractDay || stats.missionsSucceeded + stats.missionsPartial + stats.missionsFailed > 0) return null;
+    const offers = this.contractBoard.contracts.map((contract) => {
+      const quote = this.getContractQuote(contract);
+      return { contract, quote, net: quote.expected - quote.wages - quote.fuelCost - quote.toll };
+    });
+    const recommendation = offers.filter(({ quote, net }) => !quote.blocker && !quote.illegal && net > 0)
+      .sort((a, b) => b.quote.chance - a.quote.chance || a.quote.days - b.quote.days || b.net - a.net)[0] ?? null;
+    const idleCosts = this.dailyWages + this.fleetWages + this.getDockFee() + Fleet.fleetDockFees(this);
+    const paymentDay = this.loan.nextDueDay;
+    const payment = Math.min(this.loan.weeklyPayment, Math.ceil(this.loan.balance));
+    const cashAfterPayment = this.company.cash - idleCosts * Math.max(0, paymentDay - this.day) - payment;
+    return { recommendation, payment, paymentDay, cashAfterPayment };
+  }
+
   acceptContract(contractId) {
     const g = this.guard(); if (g) return g;
     const contract = this.contractBoard.contracts.find((c) => c.id === contractId);
@@ -956,6 +989,7 @@ export default class GameSession {
     this.company.cash += active.advance;
     this.trackFinance({ income: active.advance });
     this.ship.activeContract = active;
+    this.stats.firstContractDay ??= this.day;
     this.selectedContractId = null;
     this.course = null;
     const { days, fuelCost, toll } = this.launch({ to: contract.destination, baseDays: contract.durationDays, contractId });

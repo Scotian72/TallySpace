@@ -37,7 +37,7 @@ export default class NewGameUI {
       <div class="step panel"><h2><span class="step-num">2</span> Choose your terms</h2><div id="difficulty-cards" class="setup-grid setup-grid--3"></div></div>
       <div class="step panel"><h2><span class="step-num">3</span> Who are you?</h2>
         <div class="setup-row">
-          <label>Captain name <input id="captain-name" placeholder="e.g. Rowan Tally" maxlength="40" autocomplete="off" /></label>
+          <label>Captain name <input id="captain-name" placeholder="e.g. Rowan Tally" maxlength="40" autocomplete="off" aria-required="true" /></label>
           <label>Species <select id="captain-species">${Object.values(species).map((sp) => `<option value="${sp.key}">${esc(sp.name)}</option>`).join('')}</select></label>
           <label>Command style <select id="command-style">${Object.keys(COMMAND_STYLES).map((k) => `<option ${k === this.commandStyle ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
         </div>
@@ -48,7 +48,7 @@ export default class NewGameUI {
       <div class="step panel" id="step-friend"><h2><span class="step-num">4</span> Your best friend</h2>
         <p class="subtext">You put every credit you had into the skiff together. Your friend is a partner, not an employee: they take no wage and won't quit on you.</p>
         <div class="setup-row">
-          <label>Name <input id="friend-name" placeholder="e.g. Juniper Vale" maxlength="40" autocomplete="off" /></label>
+          <label>Name <input id="friend-name" placeholder="e.g. Juniper Vale" maxlength="40" autocomplete="off" aria-required="true" /></label>
           <label>Pronouns <select id="friend-pronouns">${Object.values(PRONOUNS).map((p) => `<option value="${p.id}">${esc(p.label)}</option>`).join('')}</select></label>
           <label>Your skiff's name <input id="skiff-name" placeholder="${esc(SKIFF.defaultName)}" maxlength="30" autocomplete="off" /></label>
         </div>
@@ -62,10 +62,10 @@ export default class NewGameUI {
       <div class="setup-go panel">
         <p id="setup-summary" class="setup-summary"></p>
         <div class="controls">
-          <button id="start-company" type="button" class="btn-primary btn-big">Sign the loan &amp; start</button>
+          <button id="start-company" type="button" class="btn-primary btn-big" aria-describedby="setup-warning">Sign the loan &amp; start</button>
           ${this.onImport ? '<button id="setup-import" type="button" class="btn-ghost">Import a save file</button>' : ''}
         </div>
-        <p id="setup-warning" class="warning"></p>
+        <p id="setup-warning" class="warning" role="status"></p>
       </div>
     </section>`;
     this.bind();
@@ -80,25 +80,16 @@ export default class NewGameUI {
     q('#skiff-name').addEventListener('input', () => this.renderSummary());
     q('#setup-import')?.addEventListener('click', () => this.onImport());
     q('#start-company').addEventListener('click', () => {
+      const [missing] = this.missingChoices();
+      if (missing) { q(missing.selector).focus(); return; }
       const captainName = q('#captain-name').value.trim();
       const captainSpecies = q('#captain-species').value;
-      const missing = [];
-      if (!captainName) missing.push('a name');
-      if (!this.selectedArchetypeId) missing.push('a background');
       if (this.scenario === 'derelict') {
         const friendName = q('#friend-name').value.trim();
-        if (!friendName) missing.push("your friend's name");
-        if (missing.length) { q('#setup-warning').textContent = `Still need: ${missing.join(', ')}.`; return; }
         this.onStart({
           scenario: 'derelict', captainName, captainSpecies, captainArchetypeId: this.selectedArchetypeId, commandStyle: this.commandStyle, difficulty: this.difficulty,
           skiffName: q('#skiff-name').value.trim(), friend: { name: friendName, pronouns: q('#friend-pronouns').value, specialty: this.friendSpecialty }
         });
-        return;
-      }
-      if (this.selectedCompanions.length !== 2) missing.push('two companions');
-      if (!this.selectedShipId) missing.push('a ship');
-      if (missing.length) {
-        q('#setup-warning').textContent = `Still need: ${missing.join(', ')}.`;
         return;
       }
       this.onStart({
@@ -109,10 +100,26 @@ export default class NewGameUI {
     });
   }
 
+  missingChoices() {
+    const q = (sel) => this.rootEl.querySelector(sel);
+    const missing = [];
+    if (!q('#captain-name').value.trim()) missing.push({ label: 'captain name', selector: '#captain-name' });
+    if (!this.selectedArchetypeId) missing.push({ label: 'background', selector: '#arch-cards button' });
+    if (this.scenario === 'derelict') {
+      if (!q('#friend-name').value.trim()) missing.push({ label: "your friend's name", selector: '#friend-name' });
+    } else {
+      const remaining = 2 - this.selectedCompanions.length;
+      if (remaining) missing.push({ label: remaining === 1 ? 'one more companion' : 'two companions', selector: '#companion-cards button:not(.selected)' });
+      if (!this.selectedShipId) missing.push({ label: 'ship', selector: '#ship-cards button' });
+    }
+    return missing;
+  }
+
   card(className, html, onClick, disabled = false) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = className;
+    b.setAttribute('aria-pressed', String(b.classList.contains('selected')));
     b.disabled = disabled;
     b.innerHTML = html;
     b.onclick = onClick;
@@ -204,6 +211,10 @@ export default class NewGameUI {
 
   renderSummary() {
     const q = (sel) => this.rootEl.querySelector(sel);
+    const missing = this.missingChoices();
+    const warning = q('#setup-warning');
+    const message = missing.length ? `Still needed · ${missing.map(({ label }) => label).join(', ')}` : '';
+    if (message !== warning.textContent) warning.textContent = message;
     const d = DIFFICULTIES[this.difficulty];
     if (this.scenario === 'derelict') {
       const you = q('#captain-name').value.trim() || 'You';

@@ -19,6 +19,7 @@ import { raiderThreat } from '../data/waypointEvents.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import { DERELICT_SYSTEMS, DERELICT_RULES, SYSTEM_ORDER } from '../data/derelict.js';
 import { SERVICE_ROUTE } from '../data/serviceRoutes.js';
+import { CRISES } from '../data/factions.js';
 
 // Module wish list, in the order a careful captain would buy them.
 const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-refit', 'sensor-suite', 'med-bay', 'turret-hardpoint', 'extended-tanks'];
@@ -32,12 +33,13 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
     this.style = style;
     this.trade = trade;
+    this.copperheadSide = copperheadSide;
     this.uniqueUiIds = uniqueUiIds;
     this.lastAction = 'IDLE';
     this.failureReason = '';
@@ -101,7 +103,9 @@ export default class AutoplayBot {
   resolveEvent() {
     const s = this.session;
     const options = s.pendingEvent.options.map((_, i) => i);
-    const pick = this.style === 'reckless'
+    const pick = s.pendingEvent.id === CRISES.copperhead.reachDispatch && this.copperheadSide
+      ? (this.copperheadSide === 'freeholds' ? 0 : 1)
+      : this.style === 'reckless'
       ? options.find((i) => !s.pendingEvent.options[i].disabledReason)
       : options.sort((a, b) => estimateOptionValue(s, b) - estimateOptionValue(s, a))[0];
     this.report.eventsResolved += 1;
@@ -163,6 +167,8 @@ export default class AutoplayBot {
     const careful = this.style === 'careful';
     if (ship.travelPlan) { this.planApproaches(); this.lastAction = 'ADVANCE_DAY'; return; }
     if (s.portHoldUntil > s.day) { this.lastAction = 'WAIT'; return; }
+    if (this.copperheadSide && s.getCopperheadAccess().hasDispatch
+      && this.act('COPPERHEAD_DISPATCH', s.readCopperheadDispatch()).ok) return;
 
     s.setShipMode(careful ? 'NORMAL' : 'HIGH');
     if (careful) this.manageLoan();
@@ -209,10 +215,11 @@ export default class AutoplayBot {
 
     const trading = careful && !Derelict.isAdrift(s) && this.trade;
     this.sellGoods();
-    const yardHop = careful ? this.serviceYardHop() : null;
-    const yardJob = yardHop ? this.pickBestMission(yardHop) : null;
-    if (yardHop && !yardJob && this.act('TRAVEL_FOR_ROUTE_SHIP', s.travel(yardHop)).ok) return;
-    const pick = yardJob ?? this.pickBestMission();
+    const reliefHop = this.copperheadSide === 'freeholds' ? this.copperheadReliefHop() : null;
+    const targetHop = reliefHop ?? (careful ? this.serviceYardHop() : null);
+    const targetJob = targetHop ? this.pickBestMission(targetHop) : null;
+    if (targetHop && !targetJob && this.act(reliefHop ? 'TRAVEL_FOR_RELIEF' : 'TRAVEL_FOR_ROUTE_SHIP', s.travel(targetHop)).ok) return;
+    const pick = targetJob ?? this.pickBestMission();
     if (pick) {
       // Accepting launches the ship, so load the trade goods first.
       if (trading && pick.origin === ship.location) this.buyGoodsFor(pick.destination, pick);
@@ -238,6 +245,17 @@ export default class AutoplayBot {
     }
     this.idleDays = (this.idleDays ?? 0) + 1;
     this.lastAction = 'WAIT';
+  }
+
+  copperheadReliefHop() {
+    const s = this.session;
+    const access = s.getCopperheadAccess();
+    if (!access.aidOffered || Derelict.isAdrift(s) || s.company.cash < this.reserve() + access.aidCost) return null;
+    if (!access.aidBlocker) {
+      this.act('COPPERHEAD_RELIEF', s.forwardCopperheadAid());
+      return null;
+    }
+    return this.nextHopToward(CRISES.copperhead.relay.station);
   }
 
   // The derelict start: sell what she can spare, buy parts, keep a work party

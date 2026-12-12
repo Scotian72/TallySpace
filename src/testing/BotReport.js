@@ -1,3 +1,5 @@
+import { serviceAccounts } from '../engine/ServiceRoutes.js';
+
 export function createBotReport(seed, daysRequested, session) {
   return {
     seed, daysRequested, daysCompleted: 0, stopReason: 'NOT_STARTED',
@@ -39,7 +41,8 @@ export function finalizeBotReport(report, session) {
   const service = session.serviceBook;
   report.service = {
     bidsWon: service.bidsWon, bidsLost: service.bidsLost, firstProvenDay: service.firstProvenDay,
-    termsProven: service.termsProven, onTime: service.active?.onTime ?? service.lastTerm?.onTime ?? 0
+    termsProven: service.termsProven, onTime: service.active?.onTime ?? service.lastTerm?.onTime ?? 0,
+    lastAccounts: serviceAccounts(service.lastTerm)
   };
   report.gateJumps = session.stats.gateJumps ?? 0;
   report.licensed = Boolean(session.gateLicence);
@@ -59,6 +62,8 @@ export function finalizeBotReport(report, session) {
   report.tradeProfit = Math.round(tr.profit ?? 0);
   report.tradeLine = report.trades ? `${report.trades}x ${Math.round((tr.profit ?? 0) / 1000)}k` : '';
   const fac = session.factions;
+  const copperhead = fac.crises.copperhead;
+  report.copperhead = { side: copperhead.side, winner: copperhead.winner, aid: copperhead.aidForwarded, balance: copperhead.balance };
   report.factionLine = fac ? [
     Object.entries(fac.standing).map(([k, v]) => `${k[0].toUpperCase()}${Math.round(v)}`).join(' '),
     ...Object.entries(fac.crises).filter(([, c]) => c.status !== 'waiting').map(([id, c]) => `${id.slice(0, 3)}:${c.status === 'over' ? c.winner[0].toUpperCase() : 'open'}${c.side ? `/${c.side[0]}` : ''}`)

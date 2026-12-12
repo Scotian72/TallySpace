@@ -15,7 +15,8 @@ const round1 = (v) => Math.round(v * 10) / 10 || 0;
 function freshCrises(rng) {
   return Object.fromEntries(CRISIS_IDS.map((id) => {
     const def = CRISES[id];
-    return [id, { status: 'waiting', startDay: rng.int(def.startDay[0], def.startDay[1]), start: null, ends: null, balance: 0, side: null, offered: false, midShown: false, winner: null, announce: false }];
+    return [id, { status: 'waiting', startDay: rng.int(def.startDay[0], def.startDay[1]), start: null, ends: null, balance: 0, side: null, offered: false, midShown: false, winner: null, announce: false,
+      ...(def.reachDispatch ? { dispatchRead: false, aidForwarded: false } : {}) }];
   }));
 }
 
@@ -53,11 +54,51 @@ export function loadFactions(s, raw) {
     c.side = def.sides.includes(r.side) ? r.side : null;
     c.winner = def.sides.includes(r.winner) ? r.winner : null;
     c.offered = !!r.offered; c.midShown = !!r.midShown; c.announce = !!r.announce;
+    if (def.reachDispatch) {
+      c.dispatchRead = r.dispatchRead === true;
+      c.aidForwarded = r.aidForwarded === true;
+    }
     if (c.status === 'open' && (!Number.isFinite(c.start) || !Number.isFinite(c.ends))) { c.start = s.day ?? 1; c.ends = c.start + def.days; }
-    if (c.status === 'over' && !c.winner) c.winner = c.balance > 0 ? def.sides[0] : def.sides[1];
+    if (c.status === 'over') {
+      if (!c.winner) c.winner = c.balance > 0 ? def.sides[0] : def.sides[1];
+      if (Number.isSafeInteger(r.endDay) && r.endDay >= 1) c.endDay = Math.min(r.endDay, s.day);
+    }
     if (c.status !== 'over') c.announce = false;
   });
   if (raw.rng) s.factionRng.setState(raw.rng);
+}
+
+export function copperheadAccess(s) {
+  const crisis = s.factions.crises.copperhead;
+  const { reachDispatch, relay } = CRISES.copperhead;
+  const open = crisis.status === 'open' && s.day < crisis.ends && !s.isOver;
+  const inReach = systemById[s.ship.location]?.region === 'reach';
+  let aidBlocker = null;
+  if (!open || crisis.side !== 'freeholds') aidBlocker = 'Only carriers backing Copperhead can forward this aid while the vote is open.';
+  else if (crisis.aidForwarded) aidBlocker = 'Your aid is already on a barge.';
+  else if (s.ship.travelPlan || s.ship.location !== relay.station) aidBlocker = 'Dock at Kejik Gate to forward the shipment.';
+  else if (s.company.cash < relay.aidCost) aidBlocker = 'Forwarding costs $' + relay.aidCost.toLocaleString() + '.';
+  return {
+    hasDispatch: open && inReach && !s.ship.travelPlan && !crisis.offered && !crisis.dispatchRead && s.day < crisis.ends - 3,
+    event: reachDispatch,
+    aidOffered: open && crisis.side === 'freeholds' && !crisis.aidForwarded,
+    aidForwarded: crisis.aidForwarded,
+    aidCost: relay.aidCost,
+    aidBlocker
+  };
+}
+
+export function forwardCopperheadAid(s) {
+  const access = copperheadAccess(s);
+  if (access.aidBlocker) return { ok: false, message: access.aidBlocker };
+  const crisis = s.factions.crises.copperhead;
+  crisis.aidForwarded = true;
+  crisis.balance = clamp(round1(crisis.balance + CRISES.copperhead.relay.aidPush), -100, 100);
+  s.company.cash -= access.aidCost;
+  s.trackFinance({ otherExpense: access.aidCost });
+  changeFaction(s, 'freeholds', 3);
+  news(s, 'The Kejik broker booked a relief load for Copperhead. Rook can keep the refinery crews at work.', 'good');
+  return { ok: true, message: 'Kejik booked the spares on a licensed barge. Copperhead gains support before the vote.' };
 }
 
 export function serializeFactions(s) {
@@ -177,6 +218,7 @@ export function applyFx(s, fx, changes) {
     const c = s.factions?.crises?.[id];
     if (c && c.status === 'open' && CRISES[id].sides.includes(side)) {
       c.side = side;
+      c.offered = true;
       changes.push(`sided with ${FACTIONS[side].short}`);
     }
   }

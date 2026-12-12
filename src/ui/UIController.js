@@ -20,6 +20,7 @@ import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIE
 import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js';
 import { REACH_RULES, RIVAL, CONDITIONS, standingLabel, relationLabel, rivalMood } from '../data/reach.js';
 import { BID_TERMS, SERVICE_ROUTE } from '../data/serviceRoutes.js';
+import { serviceAccounts } from '../engine/ServiceRoutes.js';
 import { FLEET_RULES } from '../data/shipyard.js';
 import { POSTS, POST_IDS, OFFICER_RULES, potentialLabel } from '../data/officers.js';
 import { postOf, rankOf, daysInPost, officerEffects, officersOf, potentialKnown } from '../engine/Officers.js';
@@ -255,6 +256,16 @@ export default class UIController {
 
   dispatch(action, arg, target) {
     if (action === 'goto-tab') { this.showTab(arg); return; }
+    if (action === 'opening-derelict' || action === 'opening-contracts') {
+      const tab = action === 'opening-derelict' ? 'derelict' : 'contracts';
+      this.showTab(tab);
+      const heading = document.querySelector(`#panel-${tab} [data-opening-contract]`) ?? document.querySelector(`#panel-${tab} h2`);
+      if (heading) {
+        heading.setAttribute('tabindex', '-1');
+        heading.focus();
+      }
+      return;
+    }
     if (action === 'design-preset') { this.design = { ...SHIP_CLASSES[arg].design }; this.onAction('render'); return; }
     if (action === 'design-part') { this.design = { ...this.design, [target.dataset.slot]: arg }; this.onAction('render'); return; }
     if (action === 'order-ship') {
@@ -304,8 +315,10 @@ export default class UIController {
 
   render(s) {
     const m = s.getMetrics();
+    const classicOpening = s.getClassicOpening();
+    this.renderOpening(s, classicOpening);
     this.renderHud(s, m);
-    this.renderAlerts(m.alerts);
+    this.renderAlerts(m.alerts, s.getCopperheadAccess());
     this.el('contracts-badge').textContent = s.ship.travelPlan ? '–' : String(s.contractBoard.contracts.length);
     this.el('crew-badge').textContent = `${s.activeCrew().length}/${s.company.crew.length}`;
     const blocked = !s.canAdvance();
@@ -350,7 +363,7 @@ export default class UIController {
     const panels = {
       bridge: () => this.renderBridge(s, m),
       derelict: () => this.renderDerelict(s),
-      contracts: () => this.renderContracts(s),
+      contracts: () => this.renderContracts(s, classicOpening?.recommendation?.contract.id),
       market: () => this.renderMarket(s),
       reach: () => this.renderReach(s),
       ship: () => this.renderShip(s, m),
@@ -362,6 +375,28 @@ export default class UIController {
     };
     panels[this.activeTab]?.();
     this.renderModal(s);
+  }
+
+  renderOpening(s, classic) {
+    const el = this.el('opening-guide');
+    const adrift = Derelict.isAdrift(s) && !s.isOver;
+    el.hidden = !adrift && !classic;
+    if (adrift) {
+      const remaining = Derelict.requiredLeft(s);
+      const parts = remaining.filter((key) => !s.derelict.systems[key].parts).reduce((sum, key) => sum + Derelict.partsPrice(s, key), 0);
+      const next = parts ? `Unbought flight parts ${money(parts)} at ${s.currentSystem.yard && !s.ship.travelPlan ? 'yard prices' : 'Hollow Drift prices'}.`
+        : remaining.length ? 'All required parts are bought. Keep the work party on the repairs.' : 'Check crew and docking before you take her out.';
+      el.innerHTML = `<div><strong>Save the derelict · ${s.derelictDaysLeft} days left</strong><p>${next}</p></div>
+        <button type="button" class="btn-primary" data-action="opening-derelict">Open repair checklist</button>`;
+    } else if (classic) {
+      const pick = classic.recommendation;
+      const first = pick ? `Suggested job to ${esc(systemById[pick.contract.destination].short)} · ${pick.quote.chance}% success · ${signed(pick.net)} expected net.` : 'Compare the available jobs before launching.';
+      const runway = classic.cashAfterPayment < 0 ? `${money(-classic.cashAfterPayment)} short if you stay docked.` : `${money(classic.cashAfterPayment)} left if you stay docked.`;
+      el.innerHTML = `<div><strong>Find your first contract</strong><p>${first} First payment ${money(classic.payment)} on day ${classic.paymentDay}. ${runway}</p></div>
+        <button type="button" class="btn-primary" data-action="opening-contracts">${pick ? 'Review suggested job' : 'Open contracts'}</button>`;
+    } else {
+      el.replaceChildren();
+    }
   }
 
   renderHud(s, m) {
@@ -384,8 +419,10 @@ export default class UIController {
       <div class="hud-cell">${icon('crew')}<div><span class="hud-label">Crew</span><span class="hud-value">${s.activeCrew().length}<small>/${company.crew.length} fit</small></span>${bar(avgMorale, { color: conditionColor(avgMorale) })}</div></div>`;
   }
 
-  renderAlerts(alerts) {
-    this.el('alert-banners').innerHTML = alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
+  renderAlerts(alerts, copperhead) {
+    const notice = copperhead.hasDispatch ? `<div class="alert alert--info">${icon('route')}<span>Tamsin Rook has sent a dispatch from Copperhead.</span>
+      <button type="button" class="link-btn" data-action="copperhead-dispatch">Read Copperhead dispatch</button></div>` : '';
+    this.el('alert-banners').innerHTML = notice + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
   }
 
   // ------------------------------------------------------------- bridge
@@ -600,7 +637,7 @@ export default class UIController {
 
   // ---------------------------------------------------------- contracts
 
-  renderContracts(s) {
+  renderContracts(s, suggestedId) {
     const { ship } = s;
     if (ship.travelPlan) {
       this.el('panel-contracts').innerHTML = `<div class="panel"><h2>Contract Board</h2><p class="subtext">You're in transit. The board for ${esc(systemById[ship.travelPlan.to].name)} opens when you dock.</p></div>`;
@@ -614,9 +651,10 @@ export default class UIController {
         const ok = (ship.compartments[k] ?? 100) >= v;
         return `<span class="tag ${ok ? '' : 'tag--bad'}">${esc(COMPARTMENT_LABELS[k] ?? k)} ${v}+ (${ship.compartments[k]})</span>`;
       }).join('');
-      return `<li class="contract ${q.blocker ? 'contract--blocked' : ''}">
+      const suggested = c.id === suggestedId;
+      return `<li class="contract${q.blocker ? ' contract--blocked' : ''}${suggested ? ' contract--suggested' : ''}"${suggested ? ' data-opening-contract aria-label="Suggested first contract"' : ''}>
         <div class="contract-head">${typeBadge(c.type)}<span class="tag tag--family">${esc(familyOf(c.type))}</span>${q.illegal ? '<span class="tag tag--illegal" title="Against the law: no reputation, and the Patrol notices">Illegal</span>' : ''}${c.premium ? '<span class="tag tag--gold">Premium</span>' : ''}${riskTag(c.risk)}<span class="contract-dest">${icon('route')} ${esc(systemById[c.destination].short)}</span></div>
-        <p class="contract-desc">${esc(c.description)} <span class="subtext">${esc(rules.blurb)}</span></p>
+        <p class="contract-desc">${suggested ? '<strong>Suggested first job. </strong>' : ''}${esc(c.description)} <span class="subtext">${esc(rules.blurb)}</span></p>
         ${(c.notes ?? []).length || q.toll ? `<div class="contract-reqs">${q.toll ? `<span class="tag tag--gate">Through the gate to ${esc(REGIONS[regionOf(c.destination)].short)} · toll ${money(q.toll)}</span>` : ''}${(c.notes ?? []).map((n) => `<span class="tag tag--world">${esc(n)}</span>`).join('')}</div>` : ''}
         <div class="contract-stats">
           <div><span>Pay</span><strong>${money(q.payout)}</strong><small>${money(q.advance)} up front</small></div>
@@ -995,6 +1033,29 @@ export default class UIController {
 
   // --------------------------------------------------------------- fleet
 
+  serviceFinances(term, heading) {
+    const accounts = serviceAccounts(term);
+    if (!accounts) return `<p class="subtext">This term recorded ${money(term.gross)} in freight and ${money(term.credits)} in service fees. Full operating costs and margin are unavailable for this term.</p>`;
+    const costs = [
+      ['Payroll', accounts.payroll], ['Fuel purchased', accounts.fuel], ['Dock fees', accounts.dockFees],
+      ['Repairs', accounts.repairs], ['Other running costs', accounts.upkeep], ['Service fees and standby', accounts.serviceFees]
+    ];
+    const fact = (label, value) => `<div class="kv"><span>${label}</span><strong>${money(value)}</strong></div>`;
+    return `<section class="service-candidate" aria-label="${heading}">
+      <h3>${heading}</h3>
+      ${accounts.complete ? '' : `<p class="subtext">Partial record · tracking began on day ${accounts.fromDay}.</p>`}
+      <div class="kv-grid">
+        <div class="kv"><span>Operating margin</span><strong class="${accounts.margin < 0 ? 'bad' : 'good'}">${signed(accounts.margin)}</strong></div>
+        ${fact('Freight received', accounts.freight)}
+        ${fact('Operating costs', accounts.costs)}
+      </div>
+      <details><summary>Cost breakdown</summary><div class="kv-grid">${costs.map(([label, amount]) => fact(label, amount)).join('')}</div>
+        <p class="subtext">${money(accounts.repositioning)} of these costs were incurred getting the ship to a route port.</p>
+      </details>
+      <p class="subtext">Cash received less cash spent. Ship purchase, financing and the establishment bonus are outside this margin.${accounts.bonus ? ` Establishment bonus received: ${money(accounts.bonus)}.` : ''}</p>
+    </section>`;
+  }
+
   servicePanel(s) {
     const route = SERVICE_ROUTE;
     const view = s.getServiceView();
@@ -1014,8 +1075,8 @@ export default class UIController {
           <div class="kv"><span>Current load</span><strong>${active.run ? `Due day ${active.run.dueDay}` : 'No load aboard'}</strong></div>
           <div class="kv"><span>Late / partial / missed</span><strong>${active.late} / ${active.partial} / ${active.missed}</strong></div>
           <div class="kv"><span>Covered by Marrow</span><strong>${active.covered}</strong></div>
-          <div class="kv"><span>Freight / fees</span><strong>${money(active.gross)} / ${money(active.credits)}</strong></div>
         </div>
+        ${this.serviceFinances(active, 'Current term accounts')}
         <p class="subtext">The captain returns along the same lane between the two ports. A departure can slip one day. A late or partial delivery costs ${money(route.lateCredit)}. A failed or missed sailing costs ${money(route.missedCredit)}.</p>
         <div class="controls">
           ${available.map((entry) => `<button type="button" class="btn-secondary" data-action="service-reassign" data-arg="${esc(entry.id)}" ${active.run || s.isOver ? 'disabled' : ''}>Reassign to ${esc(entry.ship)}</button>`).join('')}
@@ -1046,7 +1107,8 @@ export default class UIController {
     }
     const rivalHistory = lastBid ? `<p class="subtext">Day ${lastBid.day} bid: ${lastBid.won ? 'won' : 'declined'} at ${lastBid.score} vs ${lastBid.target}${lastBid.rival ? ` against ${esc(RIVAL.name)}` : ''}.</p>` : '';
     const result = lastTerm ? `<p class="subtext">Last term ended on day ${lastTerm.day}. ${lastTerm.outcome === 'renewable' ? 'Qualified for renewal.' : lastTerm.outcome === 'withdrawn' ? 'Withdrew.' : 'Missed the service target.'}
-      ${lastTerm.onTime} on time, ${lastTerm.late} late, ${lastTerm.partial} partial, ${lastTerm.missed} missed, ${lastTerm.covered} covered. ${money(lastTerm.gross)} in freight and ${money(lastTerm.credits)} in fees.</p>` : '';
+      ${lastTerm.onTime} on time, ${lastTerm.late} late, ${lastTerm.partial} partial, ${lastTerm.missed} missed, ${lastTerm.covered} covered.</p>
+      ${this.serviceFinances(lastTerm, 'Last term accounts')}` : '';
     return `<section class="panel service-panel">
       <div class="panel-head"><h2>${icon('route')} ${esc(route.name)}</h2><span class="subtext">${esc(ports)}</span></div>
       <p>${esc(route.client)} needs a ship for ${route.sailings} sailings, one every ${route.interval} days. ${route.onTimeTarget} on-time deliveries qualify for renewal. ${view.firstProvenDay ? `First term proven on day ${view.firstProvenDay}.` : `First proven term earns ${money(route.firstTermBonus)}.`}</p>
@@ -1251,6 +1313,7 @@ export default class UIController {
 
   // Factions (v3.5): standing with each power and the conflicts between them.
   factionsHtml(s) {
+    const copperhead = s.getCopperheadAccess();
     const cards = s.getFactionView().map((f) => {
       const effects = [
         f.pay ? `jobs from their stations pay ${f.pay > 0 ? '+' : ''}${f.pay}%` : 'jobs pay the going rate',
@@ -1269,15 +1332,23 @@ export default class UIController {
     const crises = s.getCrisisView().filter((c) => c.status !== 'waiting').map((c) => {
       const [a, b] = c.sides;
       const lean = (c.balance + 100) / 2;
+      const isCopperhead = c.id === 'copperhead';
+      const invitation = isCopperhead && copperhead.hasDispatch ? 'a dispatch is waiting in the Reach' : `go to the ${c.region === 'shoals' ? 'Shoals' : 'Reach'} to get involved`;
       const status = c.status === 'open'
-        ? `${c.daysLeft} days left · ${c.side ? `you back ${esc(FACTIONS[c.side].short)}` : c.offered ? 'you stayed out' : `go to the ${c.region === 'shoals' ? 'Shoals' : 'Reach'} to get involved`}`
+        ? `${c.daysLeft} days left · ${c.side ? `you back ${esc(FACTIONS[c.side].short)}` : c.offered ? 'you stayed out' : invitation}`
         : `Over: ${esc(FACTIONS[c.winner].short)} won${c.side ? `, and you backed ${c.side === c.winner ? 'them' : esc(FACTIONS[c.side].short)}` : ''}`;
+      const dispatch = isCopperhead && copperhead.hasDispatch
+        ? '<button type="button" class="btn-secondary" data-action="copperhead-dispatch">Read Copperhead dispatch</button>' : '';
+      const aid = isCopperhead && copperhead.aidOffered ? `<p class="subtext">Send refinery spares through a Kejik broker to bolster Copperhead before the vote.${copperhead.aidBlocker ? ` ${esc(copperhead.aidBlocker)}` : ''}</p>
+        <button type="button" class="btn-secondary" data-action="copperhead-aid" ${copperhead.aidBlocker ? 'disabled' : ''}>Forward relief from Kejik Gate (${money(copperhead.aidCost)})</button>` : '';
       return `<li class="crisis${c.status === 'over' ? ' crisis--over' : ''}">
         <div class="faction__head"><strong>${esc(c.title)}</strong> <span class="chip ${c.status === 'open' ? 'chip--warn' : ''}">${c.status === 'open' ? 'Under way' : 'Settled'}</span></div>
         <div class="crisis__tug"><span style="color:${FACTIONS[b].color}">${esc(FACTIONS[b].label)}</span>
           <span class="crisis__bar" style="background:linear-gradient(90deg, ${FACTIONS[b].color}66, rgba(148,163,184,.15) 50%, ${FACTIONS[a].color}66)"><span class="crisis__mark" style="left:${lean.toFixed(1)}%"></span></span>
           <span style="color:${FACTIONS[a].color}">${esc(FACTIONS[a].label)}</span></div>
         <p class="subtext">${status}</p>
+        ${dispatch}${aid}
+        ${isCopperhead && copperhead.aidForwarded ? '<p class="subtext">Your relief shipment was booked at Kejik Gate.</p>' : ''}
       </li>`;
     }).join('');
     return `<div class="panel">

@@ -88,7 +88,9 @@ export const CRISES = {
     open: 'fx-copperhead-open',
     mid: 'fx-copperhead-blockade',
     end: 'fx-copperhead-end',
-    startNews: 'The Halvorsen Consortium has offered to buy Copperhead outright. Copperhead says it isn\'t for sale.',
+    reachDispatch: 'fx-copperhead-dispatch',
+    relay: { station: 'kejik-gate', aidCost: 2800, aidPush: -16 },
+    startNews: 'The Halvorsen Consortium has offered to buy Copperhead outright. Tamsin Rook has sent a dispatch to Reach brokers asking for help.',
     results: {
       consortium: {
         news: 'Copperhead has sold. The Consortium owns the refinery, the berths and the claims. Fuel there will cost more; the docks will be quieter.',
@@ -134,6 +136,21 @@ const outcomeOf = (s, id) => s.factions?.crises?.[id] ?? {};
 const sidedWith = (s, id) => outcomeOf(s, id).side;
 
 export const FACTION_EVENTS = [
+  {
+    id: CRISES.copperhead.reachDispatch, scripted: true, context: 'docked', weight: 0,
+    title: 'A dispatch from Copperhead',
+    text: () => 'Tamsin Rook sent the same cable to every broker in the Reach. “We can keep the refinery open if the winter spares get here. Ask your gate broker about a bonded load.” The Consortium has sent its own circular. It wants local carriers to file support for the sale before the vote.',
+    options: [
+      { label: 'Pledge support for Copperhead', hint: 'Help their side of the vote now and unlock one relief shipment from Kejik Gate. Freeholds up, Consortium down.',
+        effects: { faction: { freeholds: 6, consortium: -6 }, crisisSide: 'copperhead:freeholds', crisisPush: { copperhead: -8 } },
+        text: () => 'Rook replies with a consignment number. The broker at Kejik Gate can put the spares on his next licensed barge.' },
+      { label: 'File support for the sale', hint: 'Help the Consortium in the vote. Consortium up, Freeholds down.',
+        effects: { faction: { consortium: 6, freeholds: -6 }, crisisSide: 'copperhead:consortium', crisisPush: { copperhead: 10 } },
+        text: () => 'The Consortium puts your company on its list of carriers backing the sale. Rook gets a copy by morning.' },
+      { label: 'Decide later in the Shoals', hint: 'Keep your standing with both sides. You can still hear their offers in the Shoals while the vote is open.',
+        effects: {}, text: () => 'You file the dispatch with the sailing notices. Both offers will be waiting if you get there in time.' }
+    ]
+  },
   {
     id: 'fx-copperhead-open', scripted: true, context: 'docked', weight: 0,
     title: 'The Copperhead offer',

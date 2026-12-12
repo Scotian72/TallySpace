@@ -6,6 +6,7 @@ import { ENCOUNTERS, APPROACHES, PLACES } from '../data/sectors.js';
 import { GOODS, GOOD_IDS, TRADE_RULES } from '../data/trade.js';
 import { FACTIONS, FACTION_IDS, CRISES, CRISIS_IDS } from '../data/factions.js';
 import { SERVICE_ROUTE, BID_TERMS } from '../data/serviceRoutes.js';
+import { serviceAccounts } from '../engine/ServiceRoutes.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
 const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
@@ -74,6 +75,20 @@ function checkService(session, failures) {
     return;
   }
   const active = book.active;
+  for (const term of [active, book.lastTerm].filter(Boolean)) {
+    const accounts = serviceAccounts(term);
+    if (!accounts) {
+      if (term === active) failures.push('Active service has no route accounts');
+      continue;
+    }
+    const { fromDay, complete, freight, serviceFees, repositioning, costs, margin } = accounts;
+    const endDay = term.day ?? session.day;
+    if (!Number.isInteger(fromDay) || fromDay < 1 || fromDay > endDay || [freight, serviceFees, repositioning, costs].some((v) => !Number.isFinite(v) || v < 0)
+      || !Number.isFinite(margin) || repositioning > costs - serviceFees || (complete && serviceFees !== term.credits)) {
+      failures.push('Scheduled service accounts failed to reconcile');
+    }
+    if (complete && !term.run && freight !== term.gross) failures.push('Scheduled service receipts do not match settled freight');
+  }
   if (!active) return;
   const assigned = session.fleet.find((e) => e.id === active.entryId);
   if (!assigned || !Object.hasOwn(BID_TERMS, active.terms)) failures.push('Scheduled service has no valid ship or terms');

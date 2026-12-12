@@ -14,7 +14,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 ## 2. Where the code lives and how to reach it
 
-- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.0).
+- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.1).
   - Draft PR **#19** into `main`: https://github.com/Scotian72/TallySpace/pull/19
   - PRs #15 and #17 (Codex) target the old `main` and conflict; recommend closing them.
 - **Download a zip:** https://github.com/Scotian72/TallySpace/archive/refs/heads/claude/laughing-einstein-hjoy9f.zip
@@ -41,9 +41,10 @@ Claude Code loads this file at the start of every session in this repository. It
 
 | Command | What it does |
 |---|---|
-| `npm test` | Runs `tools/run-tests.mjs`: 199 tests, plain Node, no framework. Must stay green. |
+| `npm test` | Runs `tools/run-tests.mjs`: 203 tests, plain Node, no framework. Must stay green. |
 | `node tools/run-bot.mjs <days> <runs> <careful\|reckless> <easy\|normal\|hard> [classic\|derelict]` | Autoplay bot sweep over all three starter ships. Prints one line per career and an average. Exits 1 on any invariant failure. |
 | `BOT_NO_TRADE=1 node tools/run-bot.mjs ...` | The same sweep with bot trading off, for comparison. |
+| `BOT_COPPERHEAD=freeholds node tools/run-bot.mjs 120 6 careful normal` | Answer the Reach dispatch and seek Kejik relief when the operating reserve allows. Use `consortium` for the sale campaign. In PowerShell, set `$env:BOT_COPPERHEAD` before the command. |
 
 **Baseline sweeps to compare against (v3.5.0, 18 careers each):**
 
@@ -55,6 +56,8 @@ Claude Code loads this file at the start of every session in this repository. It
 | `365 6 reckless normal` | about 12 lost (expected: it fights every raider) |
 
 **V3.6 sweeps** use the same seeds and equal the four opening outcomes above. In two-year careful Normal Classic careers, 18 of 18 proved the Arclight route. In one-year careful Derelict careers, all 18 proved the route, including the captain who continued after losing the wreck. A one-year Normal Classic career proved the route in six of 18 runs.
+
+**V3.6.1 sweeps.** Freeholds won 3 of 18 control careers and 15 of 18 careers where the bot pledged to them. The bot forwarded relief in 17. The Consortium won all 18 when the bot backed its purchase. Across 18 two-year Normal Classic careers, all proved Arclight and 17 had a positive margin in their latest completed term. The bonus is outside that margin.
 
 The bot's output line shows:
 - `fights[w,s,f,b,d]`: fights won, surrendered, fled, beaten, drawn.
@@ -189,7 +192,7 @@ Details are in the README changelog.
 
 The phased plan is `docs/VISION.md` §5; the near-term notes are `docs/ROADMAP.md`. In order:
 
-- **Next depth pass:** [100-item follow-up backlog](docs/FIX-BACKLOG.md). Start with onboarding, scheduled-route feedback, and Copperhead access. Other rivals can use more scheduled markets as they are built.
+- **Next depth pass:** [100-item follow-up backlog](docs/FIX-BACKLOG.md). V3.6.1 shipped the opening prompts, Arclight operating accounts, Copperhead access and targeted bot sweeps. Other rivals can use more scheduled markets as they are built.
 - **v3.7 / v3.8 HQ:** a leased berth, then an outpost (warehouse, repair, quarters, academy), then defences, raids and a refinery.
 - **v3.9 Design 2.0:** point-budget ship design, hull classes, interior layout, skins.
 - **v3.10 Yards:** your own construction yard.
@@ -202,7 +205,7 @@ The phased plan is `docs/VISION.md` §5; the near-term notes are `docs/ROADMAP.m
 
 - **Level-10 XP pacing:** crew reach the level cap too fast in long careers. Still open; look at XP gains in `Growth.js` and `CrewMember.js` against `XP_PER_LEVEL`.
 - **Reckless bot:** loses most careers since v3.3, because it fights every raider. That's intended, but watch for it creeping into careful play.
-- **Copperhead:** left alone, the Consortium wins about 80% of the time (`drift` and `noise` in `CRISES`). Fine for now, but there could be more ways for a player to help Copperhead.
+- **Copperhead:** the Consortium prevailed in 15 of 18 control runs. The Reach dispatch shifts the vote immediately, and a $2,800 Kejik Gate shipment can give the Freeholds additional support. Both are one-time actions.
 - **Free Fleet echo thread:** set up in v3.2 and waiting for a payoff (a later story arc, perhaps tied to the Long Withdrawal and the colony goal).
 - **More conflicts:** the crisis engine in `Factions.js` is generic, so a new conflict is mostly data plus events.
 - **Contract cards:** could show the faction of each end.
