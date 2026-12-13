@@ -14,7 +14,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 ## 2. Where the code lives and how to reach it
 
-- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.2).
+- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.3).
   - Draft PR **#19** into `main`: https://github.com/Scotian72/TallySpace/pull/19
   - PRs #15 and #17 (Codex) target the old `main` and conflict; recommend closing them.
 - **Download a zip:** https://github.com/Scotian72/TallySpace/archive/refs/heads/claude/laughing-einstein-hjoy9f.zip
@@ -41,11 +41,12 @@ Claude Code loads this file at the start of every session in this repository. It
 
 | Command | What it does |
 |---|---|
-| `npm test` | Runs `tools/run-tests.mjs`: 210 tests, plain Node, no framework. Must stay green. |
+| `npm test` | Runs `tools/run-tests.mjs`: 218 tests, plain Node, no framework. Must stay green. |
 | `node tools/run-bot.mjs <days> <runs> <careful\|reckless> <easy\|normal\|hard> [classic\|derelict]` | Autoplay bot sweep over all three starter ships. Prints one line per career and an average. Exits 1 on any invariant failure. |
 | `BOT_NO_TRADE=1 node tools/run-bot.mjs ...` | The same sweep with bot trading off, for comparison. |
 | `BOT_COPPERHEAD=freeholds node tools/run-bot.mjs 120 6 careful normal` | Answer the Reach dispatch and seek Kejik relief when the operating reserve allows. Use `consortium` for the sale campaign. In PowerShell, set `$env:BOT_COPPERHEAD` before the command. |
 | `BOT_PASS_OPPORTUNITIES=1 node tools/run-bot.mjs 365 6 careful normal` | Leave optional offers unanswered and delegate fleet calls. Reports how many opportunities passed. |
+| `BOT_CINDER=haul node tools/run-bot.mjs 120 6 careful normal` | Start the test career at Ember Wells and pursue Cinder tenders. Use `pass` to hand them off and verify independent carrier deliveries. PowerShell uses `$env:BOT_CINDER`. |
 
 **Baseline sweeps to compare against (v3.5.0, 18 careers each):**
 
@@ -61,6 +62,8 @@ Claude Code loads this file at the start of every session in this repository. It
 **V3.6.1 sweeps.** Freeholds won 3 of 18 control careers and 15 of 18 careers where the bot pledged to them. The bot forwarded relief in 17. The Consortium won all 18 when the bot backed its purchase. Across 18 two-year Normal Classic careers, all proved Arclight and 17 had a positive margin in their latest completed term. The bonus is outside that margin.
 
 **V3.6.2 sweeps.** The four standard sweeps matched the opening outcomes above. The 18 Normal Classic careers that let offers pass logged 1,039 missed opportunities. In that sweep, 14 paid off the loan and three lost their careers. The regular careful sweep paid off in 16 careers and lost none.
+
+**V3.6.3 sweeps.** The four standard sweeps matched the opening outcomes above. In 18 Classic careers seeded at Ember Wells for 120 days each, the hauling bot delivered 146 Cinder loads and Windlass delivered another 54. The pass-only bot handed all tenders to Windlass, which delivered 231 loads and filled 114 full yard orders. These targeted runs start in the Belt to exercise the chain.
 
 The bot's output line shows:
 - `fights[w,s,f,b,d]`: fights won, surrendered, fled, beaten, drawn.
@@ -87,6 +90,7 @@ The bot's output line shows:
 | Trade goods (v3.4) | `Trade` | `trade.js` |
 | Factions and conflicts (v3.5) | `Factions` | `factions.js` |
 | Regular routes and bids (v3.6) | `ServiceRoutes`, `Fleet` | `serviceRoutes.js` |
+| Cinder Belt supply chain (v3.6.3) | `SupplyChain`, `Trade` | `supplyChain.js` |
 | Living Reach, rival Marrow Line | `Reach` | `reach.js` |
 | Regions and the jump gate | `Regions` | `regions.js`, `systems.js` |
 | Frontier atlas and named areas (v3.6) | `Regions`, `Course`, `Trade` | `frontierChart.js` |

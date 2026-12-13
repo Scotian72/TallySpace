@@ -49,6 +49,9 @@ import { describeModifierSources } from '../src/engine/Modifiers.js';
 import * as Growth from '../src/engine/Growth.js';
 import { BID_TERMS, SERVICE_ROUTE } from '../src/data/serviceRoutes.js';
 import { serviceAccounts } from '../src/engine/ServiceRoutes.js';
+import { CINDER_CHAIN } from '../src/data/supplyChain.js';
+import { runSupplyChainDay } from '../src/engine/SupplyChain.js';
+import UIController from '../src/ui/UIController.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -3451,7 +3454,7 @@ test('AT1 the frontier has 36 working stations, 69 named areas and a two-way cha
   assert.equal(Regions.GATES.length, 10);
   assert.equal(new Set(systems.map((port) => port.id)).size, systems.length);
   const laneCount = new Set(systems.flatMap((a) => a.connectedSystems.map((b) => Reach.laneKey(a.id, b)))).size;
-  assert.equal(laneCount, 80);
+  assert.equal(laneCount, 81);
   const namedLanes = new Set(LANE_PLACES.map(([a, b]) => Reach.laneKey(a, b)));
   assert.equal(namedLanes.size, laneCount);
   for (const port of systems) {
@@ -3660,6 +3663,193 @@ test('CH7 a radio call can be delegated without imposing a standing order', () =
   assert.equal(record.delegated, delegated + 1);
   assert.equal(e.orders.calls, 'ask');
   assert.equal(g.pendingFleetCall, null);
+});
+
+test('CS11 the Cinder tender uses the normal launch and arrival flow for both legs', () => {
+  let g = newTestGame();
+  const { ore, plates } = CINDER_CHAIN.legs;
+  g.ship.location = ore.from;
+  const offer = g.getSupplyChainView().offer;
+  const qty = CINDER_CHAIN.oreUnits;
+  g.market.hold.food = { qty: g.getCargoCapacity() - qty + 1, cost: 160, since: g.day };
+  assert.match(g.getSupplyChainView().offer.quote.blocker, /free hold/);
+  assert.equal(g.acceptContract(offer.contract.id).ok, false);
+  delete g.market.hold.food;
+  assert.ok(g.acceptContract(offer.contract.id).ok);
+  assert.equal(Trade.reservedFor(g, g.ship.activeContract), qty);
+  assert.equal(g.ship.travelPlan.to, ore.to);
+  assert.equal(g.passSupplyChain(offer.contract.id).ok, false);
+  const raw = g.toSave();
+  g = roundTrip(g);
+  assert.deepEqual(strip(g.toSave()), strip(raw));
+  g.getSuccessChance = () => 100;
+  for (let i = 0; i < 12 && g.ship.travelPlan; i += 1) play(g, 1);
+  assert.equal(g.ship.location, ore.to);
+  assert.equal(g.supplyChain.current.phase, 'processing');
+  play(g, CINDER_CHAIN.smeltDays);
+  const plateOffer = g.getSupplyChainView().offer;
+  assert.equal(plateOffer.contract.origin, plates.from);
+  assert.equal(plateOffer.contract.destination, plates.to);
+  assert.equal(plateOffer.contract.cargoUnits, qty / CINDER_CHAIN.orePerPlate);
+  assert.ok(g.refuel().ok);
+  assert.ok(g.acceptContract(plateOffer.contract.id).ok);
+  for (let i = 0; i < 12 && g.ship.travelPlan; i += 1) play(g, 1);
+  assert.equal(g.ship.location, plates.to);
+  assert.equal(g.supplyChain.playerDeliveries, 2);
+  assert.equal(g.supplyChain.yardOrdersFilled, 1);
+  assert.match(g.getSupplyChainView().reports[0].text, /released 48 machine parts/);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CS12 Windlass takes a passed shipment once and a yard delivery supplies the market', () => {
+  const g = newTestGame();
+  const offer = g.getSupplyChainView().offer.contract;
+  const cash = g.company.cash;
+  assert.ok(g.passSupplyChain(offer.id).ok);
+  assert.equal(g.passSupplyChain(offer.id).ok, false);
+  assert.equal(g.company.cash, cash);
+  const g2 = roundTrip(g);
+  assert.equal(g2.supplyChain.current.phase, 'carrier');
+  assert.equal(g2.getSupplyChainView().reports.filter((report) => /took|passed/.test(report.text)).length, 1);
+  g2.day = g2.supplyChain.current.readyDay;
+  runSupplyChainDay(g2);
+  assert.equal(g2.supplyChain.current.phase, 'processing');
+  assert.equal(g2.getSupplyChainView().offer, null);
+  g2.day += CINDER_CHAIN.smeltDays;
+  runSupplyChainDay(g2);
+  const plates = g2.getSupplyChainView().offer.contract;
+  assert.equal(plates.cargoUnits, 24);
+  const stock = g2.market.stations[plates.destination].parts.stock;
+  const price = Trade.midPrice(g2, plates.destination, 'parts');
+  assert.ok(g2.passSupplyChain(plates.id).ok);
+  g2.day = g2.supplyChain.current.readyDay;
+  runSupplyChainDay(g2);
+  assert.equal(g2.market.stations[plates.destination].parts.stock, stock + 48);
+  assert.ok(Trade.midPrice(g2, plates.destination, 'parts') < price);
+  assert.equal(g2.company.cash, cash);
+  assert.equal(g2.supplyChain.carrierDeliveries, 2);
+  assert.equal(g2.supplyChain.yardOrdersFilled, 1);
+  for (let i = 0; i < 170; i += 1) { g2.day += 1; runSupplyChainDay(g2); }
+  const later = roundTrip(g2);
+  assert.equal(later.supplyChain.watchedBatch, 1);
+  assert.ok(later.supplyChain.batch > 5);
+  assert.match(later.getSupplyChainView().watchedReports[0].text, /Bellows filled 24 of 24/);
+});
+
+test('CS13 an unanswered tender expires into carrier service and a closure can stop the batch', () => {
+  const g = newTestGame();
+  const offer = g.getSupplyChainView().offer.contract;
+  const lane = Reach.laneKey(offer.origin, offer.destination);
+  const closure = Reach.forceCondition(g, 'blockade', lane);
+  closure.until = offer.expiryDay + 25;
+  play(g, CINDER_CHAIN.offerDays);
+  assert.equal(g.getSupplyChainView().offer, null);
+  assert.equal(g.supplyChain.current.phase, 'waiting');
+  assert.match(g.getSupplyChainView().reports[0].text, /tender expired/);
+  assert.equal(g.acceptContract(offer.id).ok, false);
+  play(g, CINDER_CHAIN.blockedPickupDays);
+  assert.equal(g.supplyChain.current, null);
+  assert.equal(g.supplyChain.carrierDeliveries, 0);
+  assert.match(g.getSupplyChainView().reports[0].text, /lost its pickup window.*no ore/);
+  assert.equal(g.supplyChain.yardOrdersFilled, 0);
+});
+
+test('CS14 a late partial ore load pays the fee and gives the mill half its input', () => {
+  const g = newTestGame();
+  g.ship.location = CINDER_CHAIN.legs.ore.from;
+  assert.ok(g.acceptContract(g.getSupplyChainView().offer.contract.id).ok);
+  g.day = g.supplyChain.current.dueDay + 1;
+  g.resolveContract('PARTIAL');
+  g.ship.travelPlan = null;
+  assert.equal(g.ledger[g.day].fees, CINDER_CHAIN.lateFee);
+  assert.equal(g.supplyChain.current.quantity, CINDER_CHAIN.oreUnits / 2);
+  assert.match(g.getSupplyChainView().reports[0].text, /partial load after the deadline/);
+  g.day += CINDER_CHAIN.smeltDays;
+  runSupplyChainDay(g);
+  assert.equal(g.getSupplyChainView().offer.contract.cargoUnits, 12);
+});
+
+test('CS15 returning a manifest hands off replacement freight instead of paying twice', () => {
+  const g = newTestGame();
+  g.ship.location = CINDER_CHAIN.legs.ore.from;
+  const original = g.company.cash;
+  assert.ok(g.acceptContract(g.getSupplyChainView().offer.contract.id).ok);
+  assert.ok(g.abandonContract().ok);
+  assert.equal(g.company.cash, original);
+  assert.equal(g.supplyChain.current.phase, 'carrier');
+  assert.equal(g.ship.activeContract, null);
+  const loaded = roundTrip(g);
+  assert.equal(loaded.ship.travelPlan.contractId, null);
+  assert.match(loaded.getSupplyChainView().reports[1].text, /replacement ore load/);
+  loaded.day = loaded.supplyChain.current.readyDay;
+  runSupplyChainDay(loaded);
+  assert.equal(loaded.supplyChain.carrierDeliveries, 1);
+  assert.equal(loaded.supplyChain.playerDeliveries, 0);
+});
+
+test('CS16 older careers acquire the chain and damaged manifests release the voyage', () => {
+  const g = newTestGame();
+  const old = g.toSave();
+  delete old.supplyChain;
+  const loaded = GameSession.fromSave(old);
+  assert.ok(loaded.getSupplyChainView().offer);
+  assert.equal(loaded.company.cash, g.company.cash);
+  g.ship.location = CINDER_CHAIN.legs.ore.from;
+  assert.ok(g.acceptContract(g.getSupplyChainView().offer.contract.id).ok);
+  const damaged = g.toSave();
+  damaged.supplyChain.current.quantity = 7;
+  const repaired = GameSession.fromSave(damaged);
+  assert.equal(repaired.ship.activeContract, null);
+  assert.equal(repaired.ship.travelPlan.contractId, null);
+  assert.equal(repaired.supplyChain.current.phase, 'waiting');
+  assert.deepEqual(fleetInvariants(repaired), []);
+});
+
+test('CS17 an eligible fleet captain can take the tender while the flagship stays at its own port', () => {
+  const { g, e } = fleetGame();
+  while (e.crew.length < Math.max(e.ship.minCrew, 2)) assert.ok(g.hireToFleet(e.id, 0).ok);
+  const offer = g.getSupplyChainView().offer.contract;
+  assert.equal(g.assignSupplyChain(offer.id, e.id).ok, false);
+  e.ship.location = offer.origin;
+  assert.equal(g.getSupplyChainView().fleet[0].blocker, null);
+  assert.ok(g.assignSupplyChain(offer.id, e.id).ok);
+  assert.equal(g.ship.travelPlan, null);
+  assert.equal(g.supplyChain.current.entryId, e.id);
+  assert.equal(e.totals.income, Math.round(offer.payout * 0.2));
+  assert.equal(g.acceptContract(offer.id).ok, false);
+  const loaded = roundTrip(g);
+  loaded.getSuccessChance = () => 100;
+  const ship = loaded.getFleetShip(e.id);
+  assert.equal(ship.ship.travelPlan.contractId, offer.id);
+  for (let i = 0; i < 10 && ship.ship.travelPlan; i += 1) play(loaded, 1);
+  assert.equal(ship.totals.income, offer.payout);
+  assert.equal(loaded.supplyChain.playerDeliveries, 1);
+  assert.equal(loaded.supplyChain.current.phase, 'processing');
+  assert.equal(loaded.supplyChain.reports[0].shipName, ship.ship.name);
+  assert.deepEqual(fleetInvariants(loaded), []);
+});
+
+test('CS18 the Cinder chart renders launch, handoff, and dispatch tracking from game state', () => {
+  const g = newTestGame();
+  const output = {};
+  const ui = Object.create(UIController.prototype);
+  ui.el = (id) => output[id] ??= {};
+  ui.mapOverview = true;
+  ui.renderBridge(g, g.getMetrics());
+  assert.match(output['panel-bridge'].innerHTML, /View The Cinder Belt[\s\S]*Supply chain/);
+  ui.mapOverview = false;
+  ui.mapRegion = CINDER_CHAIN.region;
+  ui.renderBridge(g, g.getMetrics());
+  assert.match(output['panel-bridge'].innerHTML, /Plan trip to pickup/);
+  g.ship.location = CINDER_CHAIN.legs.ore.from;
+  const offer = g.getSupplyChainView().offer.contract;
+  ui.renderBridge(g, g.getMetrics());
+  assert.match(output['panel-bridge'].innerHTML, /data-action="accept" data-arg="CB-1-ore"\s*>Take shipment/);
+  assert.ok(g.passSupplyChain(offer.id).ok);
+  ui.renderBridge(g, g.getMetrics());
+  assert.match(output['panel-bridge'].innerHTML, /Windlass Freight has the load/);
+  assert.match(output['panel-bridge'].innerHTML, /Windlass Freight, in transit/);
+  assert.match(output['panel-bridge'].innerHTML, /You passed the ore shipment to Windlass Freight/);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

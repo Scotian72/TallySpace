@@ -20,6 +20,7 @@ import { CONTRACT_TYPES } from '../data/rules.js';
 import { DERELICT_SYSTEMS, DERELICT_RULES, SYSTEM_ORDER } from '../data/derelict.js';
 import { SERVICE_ROUTE } from '../data/serviceRoutes.js';
 import { CRISES } from '../data/factions.js';
+import { CINDER_CHAIN } from '../data/supplyChain.js';
 
 // Module wish list, in the order a careful captain would buy them.
 const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-refit', 'sensor-suite', 'med-bay', 'turret-hardpoint', 'extended-tanks'];
@@ -33,7 +34,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -41,6 +42,7 @@ export default class AutoplayBot {
     this.trade = trade;
     this.copperheadSide = copperheadSide;
     this.passOpportunities = passOpportunities;
+    this.cinder = cinder;
     this.uniqueUiIds = uniqueUiIds;
     this.lastAction = 'IDLE';
     this.failureReason = '';
@@ -222,6 +224,7 @@ export default class AutoplayBot {
 
     const trading = careful && !Derelict.isAdrift(s) && this.trade;
     this.sellGoods();
+    if (this.cinder && this.manageCinder()) return;
     const reliefHop = this.copperheadSide === 'freeholds' ? this.copperheadReliefHop() : null;
     const targetHop = reliefHop ?? (careful ? this.serviceYardHop() : null);
     const targetJob = targetHop ? this.pickBestMission(targetHop) : null;
@@ -263,6 +266,28 @@ export default class AutoplayBot {
       return null;
     }
     return this.nextHopToward(CRISES.copperhead.relay.station);
+  }
+
+  manageCinder() {
+    const s = this.session;
+    const { offer, current } = s.getSupplyChainView();
+    if (offer && this.cinder === 'pass') {
+      this.act('PASS_CINDER', s.passSupplyChain(offer.contract.id));
+      return false;
+    }
+    if (offer && s.ship.location === offer.contract.origin && !offer.quote.blocker && offer.quote.chance >= 55) {
+      if (this.act('ACCEPT_CINDER', s.acceptContract(offer.contract.id)).ok) {
+        this.report.missionsAccepted += 1;
+        this.report.kinds.Freight = (this.report.kinds.Freight ?? 0) + 1;
+        return true;
+      }
+    }
+    if (s.region !== CINDER_CHAIN.region || this.cinder !== 'haul') return false;
+    const target = offer?.contract.origin;
+    const hop = target ? this.nextHopToward(target) : null;
+    if (hop && s.day + s.plotCourse(target).days <= offer.contract.expiryDay && this.act('CINDER_PICKUP', s.travel(hop)).ok) return true;
+    // Wait at the refinery for the batch we brought in to come off the rolls.
+    return current?.phase === 'processing' && s.ship.location === CINDER_CHAIN.legs.ore.to && s.company.cash > this.reserve();
   }
 
   // The derelict start: sell what she can spare, buy parts, keep a work party

@@ -95,6 +95,7 @@ export const FRONTIER = [
       ['ember-wells', 'tern-kilns', 'ember-face', 'hot-column', 'tern-formation'],
       ['ember-wells', 'slag-hook', 'rolling-cinders', 'hook-dark'],
       ['tern-kilns', 'slag-hook', 'tern-formation', 'stood-chain', 'hook-dark'],
+      ['tern-kilns', 'bellows-station', 'tern-formation', 'iron-rafts'],
       ['bellows-station', 'slag-hook', 'iron-rafts', 'stood-chain']
     ]
   },

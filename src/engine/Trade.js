@@ -141,7 +141,11 @@ export const holdUsed = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h)
 export const holdValueAtCost = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.cost, 0);
 export const usesCargo = (contract) => !!CONTRACT_TYPES[contract?.type]?.usesCargo;
 // A cargo job takes part of the hold.
-export const reservedFor = (s, contract) => (usesCargo(contract) ? Math.ceil(s.getCargoCapacity() * T.freightNeedsFree) : 0);
+export function reservedFor(s, contract) {
+  if (!usesCargo(contract)) return 0;
+  const units = contract.cargoUnits;
+  return Number.isSafeInteger(units) && units > 0 ? units : Math.ceil(s.getCargoCapacity() * T.freightNeedsFree);
+}
 export const holdFree = (s) => Math.max(0, s.getCargoCapacity() - reservedFor(s, s.ship.activeContract) - holdUsed(s));
 export const isIllegal = (g) => !!GOODS[g]?.illegal;
 export const hasIllegal = (s) => Object.keys(s.market?.hold ?? {}).some((g) => GOODS[g]?.illegal);
@@ -266,6 +270,13 @@ function driftOnce(s, stations = coreSystems, rng = s.marketRng) {
 export function see(s, station) {
   if (!station || !STATION_TRADE[station] || !s.market) return;
   s.market.seen[station] = { day: s.day ?? 1, prices: Object.fromEntries(GOOD_IDS.map((g) => [g, midPrice(s, station, g)])) };
+}
+
+export function receiveStock(s, station, good, quantity) {
+  const stock = s.market.stations[station]?.[good];
+  if (!stock) return;
+  stock.stock = Math.min(2000, stock.stock + quantity);
+  if (!s.ship.travelPlan && s.ship.location === station) see(s, station);
 }
 
 export function marketDay(s) {

@@ -20,6 +20,7 @@ import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIE
 import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js';
 import { REACH_RULES, RIVAL, CONDITIONS, standingLabel, relationLabel, rivalMood } from '../data/reach.js';
 import { BID_TERMS, SERVICE_ROUTE } from '../data/serviceRoutes.js';
+import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
 import { FLEET_RULES } from '../data/shipyard.js';
 import { POSTS, POST_IDS, OFFICER_RULES, potentialLabel } from '../data/officers.js';
@@ -93,7 +94,7 @@ function drawAtlas(s, route) {
     const ports = systemsIn(region.id);
     const visited = ports.filter((p) => s.market.seen[p.id]).length;
     return `<button type="button" class="atlas-node${here ? ' atlas-node--here' : ''}" style="--x:${x}%;--y:${y}%;--system-color:${region.nebula[1]}" data-action="map-region" data-arg="${region.id}" aria-label="View ${esc(region.name)}, ${visited} of ${ports.length} stations visited${here ? ', your region' : ''}">
-      ${esc(region.short.replace(/^The /, ''))}${here ? '<small>Your ship</small>' : visited ? `<small>${visited}/${ports.length} visited</small>` : ''}
+      ${esc(region.short.replace(/^The /, ''))}${here ? '<small>Your ship</small>' : region.id === CINDER_CHAIN.region ? '<small>Supply chain</small>' : visited ? `<small>${visited}/${ports.length} visited</small>` : ''}
     </button>`;
   }).join('');
   return `<div class="atlas-map" role="group" aria-label="Star atlas">
@@ -283,6 +284,13 @@ export default class UIController {
     if (action === 'set-post') { this.onAction('set-post', `${target.dataset.index}|${arg}`); return; }
     if (action === 'fleet-post') { this.onAction('fleet-post', `${target.dataset.ship}|${target.dataset.index}|${arg}`); return; }
     if (action === 'map-clear') { this.mapSelection = null; this.onAction('render'); return; }
+    if (action === 'chain-pickup') {
+      this.selectMapNode(arg);
+      const travel = this.el('panel-bridge').querySelector('.map-travel');
+      travel?.setAttribute('tabindex', '-1');
+      travel?.focus();
+      return;
+    }
     if (action === 'map-view') { this.mapOverview = arg === 'atlas'; this.onAction('render'); return; }
     if (action === 'map-region' && Object.hasOwn(REGIONS, arg)) {
       this.mapRegion = arg;
@@ -438,6 +446,53 @@ export default class UIController {
 
   // ------------------------------------------------------------- bridge
 
+  supplyChainPanel(s, view, canTravelTo) {
+    const { current, offer, nextDay, batch, reports, watchedBatch, watchedReports, fleet } = view;
+    const list = (entries) => `<ul class="chain-log">${entries.map((row) => `<li><span class="subtext">Day ${row.day} · Batch ${row.batch}</span> ${esc(row.text)}</li>`).join('')}</ul>`;
+    let heading = `The yard is between orders. The next ore tender opens on day ${nextDay}.`;
+    let actions = '';
+    if (current) {
+      const from = systemById[current.from].name;
+      const to = systemById[current.to].name;
+      if (current.phase === 'processing') {
+        heading = `Tern Kilns is rolling ${current.quantity} units of ore into ${Math.floor(current.quantity / CINDER_CHAIN.orePerPlate)} plates. The Bellows tender opens on day ${current.readyDay}.`;
+      } else {
+        heading = `${current.quantity} units of ${current.cargo} · ${from} → ${to}`;
+      }
+      if (offer) {
+        const atPickup = s.ship.location === current.from && !s.ship.travelPlan;
+        const { contract, quote } = offer;
+        const canAct = !s.isOver && !s.hasBlockingEvent && !s.pendingCombat && !s.pendingFleetCall;
+        const plan = canTravelTo.includes(current.from) ? `<button type="button" class="btn-primary" data-action="chain-pickup" data-arg="${current.from}">Plan trip to pickup</button>` : '';
+        const pickup = plan ? s.plotCourse(current.from) : null;
+        const pickupNote = pickup?.ok ? ` About ${pickup.days} days to pickup${s.day + pickup.days > contract.expiryDay ? ', after the claim window' : ''}.` : '';
+        const take = `<button type="button" class="btn-primary" data-action="accept" data-arg="${esc(contract.id)}" ${!canAct || quote.blocker ? 'disabled' : ''}>Take shipment &amp; launch</button>`;
+        actions = `<p>Claim by day ${contract.expiryDay} · deliver by day ${current.dueDay} · ${money(quote.payout)} on full delivery</p>
+          <p class="subtext">${atPickup ? `${quote.chance}% success · ${quote.days} days · ${quote.fuel} fuel. ${quote.blocker ? esc(quote.blocker) : ''}` : `Pick up at ${esc(from)}.${pickupNote} `}${money(CINDER_CHAIN.lateFee)} late fee on delivery.</p>
+          <div class="controls">${atPickup ? take : plan}
+          <button type="button" class="btn-secondary" data-action="chain-pass" data-arg="${esc(contract.id)}" ${canAct ? '' : 'disabled'}>Pass to ${esc(CINDER_CHAIN.carrier)}</button></div>
+          ${fleet.length ? `<ul class="chain-fleet">${fleet.map((entry) => `<li>
+            <button type="button" class="btn-secondary" data-action="chain-assign" data-arg="${esc(contract.id)}|${esc(entry.id)}" ${canAct && !entry.blocker ? '' : 'disabled'}>Assign ${esc(entry.name)}</button>
+            <span class="subtext">${entry.blocker ? esc(entry.blocker) : `${entry.chance}% success · ${entry.days} days`}</span></li>`).join('')}</ul>` : ''}
+          <p class="subtext">The broker gives the load to ${esc(CINDER_CHAIN.carrier)} after day ${contract.expiryDay}.</p>`;
+      } else if (current.phase === 'player' || current.phase === 'fleet') {
+        actions = `<p>${esc(current.shipName)} has the load. Delivery is due on day ${current.dueDay}.</p>${current.phase === 'player' ? this.contractExit(s) : ''}`;
+      } else if (current.phase === 'carrier') {
+        actions = `<p>${esc(CINDER_CHAIN.carrier)} has the load. Expected on day ${current.readyDay} · due day ${current.dueDay}.</p>`;
+      } else if (current.phase === 'waiting') {
+        actions = `<p>${esc(CINDER_CHAIN.carrier)} is waiting for the lane to reopen. The pickup window closes on day ${current.waitUntil}.</p>`;
+      }
+    }
+    return `<section class="chain-panel" aria-label="Cinder Belt supply chain">
+      <div class="panel-head"><h2>${icon('route')} Cinder Belt supply chain</h2><span class="subtext">Batch ${batch} · ${esc(CINDER_CHAIN.client)}</span></div>
+      <p class="chain-ports">Ember Wells → Tern Kilns → Bellows Station</p>
+      <p><strong>${esc(heading)}</strong></p>
+      ${actions}
+      ${reports.length ? `<details open><summary>Shipment reports</summary>${list(reports.slice(0, 8))}</details>` : ''}
+      ${watchedReports.length ? `<details open><summary>Your last tracked batch · ${watchedBatch}</summary>${list(watchedReports)}</details>` : ''}
+    </section>`;
+  }
+
   renderBridge(s, m) {
     const { ship } = s;
     const docked = !ship.travelPlan;
@@ -453,9 +508,15 @@ export default class UIController {
     const local = systemsIn(viewRegion);
     const chartedRoute = routeLanes(s, this.mapSelection);
     const serviceLane = s.serviceBook.active ? [...SERVICE_ROUTE.ports].sort().join('|') : null;
+    const chain = !this.mapOverview && viewRegion === CINDER_CHAIN.region ? s.getSupplyChainView() : null;
+    const chainLeg = chain?.current?.phase === 'processing' ? CINDER_CHAIN.legs.plates : chain?.current;
+    const chainLane = chainLeg ? [chainLeg.from, chainLeg.to].sort().join('|') : null;
+    const chainCarrier = chain?.carrierProgress != null ? {
+      ...chainLeg, name: CINDER_CHAIN.carrier, progress: chain.carrierProgress
+    } : null;
     const fleet = s.fleet.map((entry) => ({ ship: entry.ship, assigned: s.serviceBook.active?.entryId === entry.id }));
     const map = this.mapOverview ? drawAtlas(s, chartedRoute)
-      : sectorMap({ systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion), region: REGIONS[viewRegion], route: chartedRoute, points: pointMarks(s), fleet, serviceLane });
+      : sectorMap({ systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion), region: REGIONS[viewRegion], route: chartedRoute, points: pointMarks(s), fleet, serviceLane, chainLane, chainCarrier });
     const regionTabs = `<div class="map-regions" role="group" aria-label="Map controls">
       <button type="button" class="map-region-btn ${this.mapOverview ? 'active' : ''}" data-action="map-view" data-arg="atlas" aria-pressed="${this.mapOverview}">Atlas</button>
       <button type="button" class="map-region-btn ${this.mapOverview ? '' : 'active'}" data-action="map-view" data-arg="sector" aria-pressed="${!this.mapOverview}">Sector chart</button>
@@ -532,6 +593,7 @@ export default class UIController {
           ${map}
           ${this.mapOverview ? '' : `<p class="subtext map-note">${esc(REGIONS[viewRegion].blurb)}${viewRegion !== shipRegion ? ` Your ship is in ${esc(REGIONS[shipRegion].name)}.` : ''}</p>`}
           ${travelPanel}
+          ${chain ? this.supplyChainPanel(s, chain, canTravelTo) : ''}
           ${this.mapOverview ? '' : `<div class="map-legend"><span><i style="background:${securityColor(90)}"></i>safe</span><span><i style="background:${securityColor(50)}"></i>contested</span><span><i style="background:${securityColor(35)}"></i>risky</span><span><i style="background:${securityColor(10)}"></i>lawless</span><span><i class="legend-yard"></i>shipyard</span><span><i class="legend-lane legend-lane--closed"></i>lane closed</span><span><i class="legend-lane legend-lane--slow"></i>lane slow</span><span><i class="legend-gate"></i>jump gate</span></div>
           <details class="chart-stations"><summary>Stations in ${esc(REGIONS[viewRegion].name)}</summary><ul>
             ${local.map((port) => `<li><button type="button" class="link-btn" data-travel="${port.id}" ${canTravelTo.includes(port.id) ? '' : 'disabled'}>${esc(port.name)}</button><span class="subtext">Security ${s.securityOf(port.id)} · fuel ${money(s.fuelPriceAt(port.id))}${port.yard ? ' · shipyard' : ''}</span></li>`).join('')}

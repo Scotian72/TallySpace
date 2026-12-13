@@ -20,6 +20,7 @@ import * as Characters from './Characters.js';
 import * as Growth from './Growth.js';
 import * as Work from './Work.js';
 import * as ServiceRoutes from './ServiceRoutes.js';
+import * as SupplyChain from './SupplyChain.js';
 import { RIVAL, REACH_RULES } from '../data/reach.js';
 import { SERVICE_ROUTE } from '../data/serviceRoutes.js';
 
@@ -148,6 +149,35 @@ export function workBlocker(s, entry) {
   if (fit < (ship.minCrew ?? 1)) return `Needs ${ship.minCrew} fit crew (has ${fit}).`;
   if (ship.integrity < 20) return 'Hull below 20%: waiting for repairs.';
   return null;
+}
+
+export function chainFleetBlocker(s, entry, contract) {
+  if (!entry) return 'That ship is no longer in the fleet.';
+  const { ship } = entry;
+  if (ship.travelPlan || ship.activeContract) return 'The ship is already committed to a voyage.';
+  if (ship.location !== contract.origin) return `Dock at ${systemById[contract.origin].name} to pick up the load.`;
+  if (ServiceRoutes.routeAssignment(s, entry)) return 'This ship is committed to a regular route.';
+  const blocker = workBlocker(s, entry);
+  if (blocker) return blocker;
+  if (!ship.captain.isFit || entry.crew.filter((crew) => crew.isFit).length < contract.requiredCrewMinimum) return 'Needs a fit captain and at least two fit crew.';
+  if (!(ship.compartments.lifeSupport >= contract.requires.lifeSupport)) return 'Repair life support to at least 40%.';
+  if ((entry.holdUntil ?? 0) > s.day) return `The ship is held until day ${entry.holdUntil}.`;
+  if (!Reach.laneOpen(s, contract.origin, contract.destination)) return 'The pickup lane is closed.';
+  const view = fleetView(s, entry);
+  if (view.getCargoCapacity() < contract.cargoUnits) return `Needs room for ${contract.cargoUnits} cargo units.`;
+  const days = view.voyageDaysFor(contract.destination, contract.durationDays);
+  if (view.getVoyageFuel(days) > view.getFuelCapacity()) return 'The ship cannot carry enough fuel for this lane.';
+  return null;
+}
+
+export function sendChainFreight(s, entry, contract) {
+  const blocker = chainFleetBlocker(s, entry, contract);
+  if (blocker) return { ok: false, message: blocker };
+  if (!depart(s, entry, fleetView(s, entry), contract.destination, contract, contract.durationDays)) {
+    return { ok: false, message: 'The captain could not fund fuel for the sailing.' };
+  }
+  SupplyChain.awardChainContract(s, entry);
+  return { ok: true, message: `${entry.ship.name} took the Cinder shipment to ${systemById[contract.destination].name}.` };
 }
 
 export function fleetStatus(s, entry) {
@@ -799,6 +829,7 @@ function resolveFleetContract(s, entry, view, mods) {
   Reach.onContractResolved(s, contract, result, { fleet: true });
   Factions.onContractResolved(s, contract, result, { fleet: true });
   ServiceRoutes.serviceDelivered(s, entry, contract, result);
+  if (SupplyChain.isChainContract(contract)) SupplyChain.finishChainContract(s, contract, result, { entry });
   ship.totalMissionsCompleted += 1;
   ship.historyLog.unshift(`Day ${s.day}: ${contract.type} resolved as ${result}.`);
   if (ship.historyLog.length > 100) ship.historyLog.length = 100;

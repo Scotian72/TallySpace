@@ -203,6 +203,14 @@ select, input {
 .map-travel p { margin: 0.3rem 0 0; font-size: 0.9rem; }
 .map-travel__desc { color: #cbd5e1; }
 .map-travel__btns { display: flex; flex-direction: column; gap: 0.4rem; min-width: 150px; }
+.chain-panel { margin-block: 0.8rem; padding: 0.75rem; border: 1px solid #287776; border-radius: 10px; background: #0b2227; }
+.chain-panel p { margin: 0.45rem 0; }
+.chain-ports { color: #9be6dc; }
+.chain-panel details + details { margin-top: 0.5rem; }
+.chain-log { padding-left: 1.3rem; margin: 0.4rem 0; }
+.chain-log li + li { margin-top: 0.35rem; }
+.chain-fleet { list-style: none; margin: 0.4rem 0; padding: 0; }
+.chain-fleet li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.4rem; }
 
 .voyage-head { display: flex; gap: 0.6rem; align-items: flex-start; margin-bottom: 0.5rem; }
 .voyage-head > .icon { width: 1.6rem; height: 1.6rem; color: var(--accent); }
@@ -698,6 +706,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 
 /* ---------------------------------------------------- v3.2 courses and action points */
 .lane--service { stroke: #eab308; stroke-width: 2.5; opacity: 0.85; }
+.lane--chain { stroke: #5eead4; stroke-width: 3; opacity: 0.9; }
 .lane--route { stroke: var(--gold); stroke-width: 2.5; stroke-dasharray: 3 5; opacity: 0.9; }
 .ap rect { stroke: #0b1224; stroke-width: 1.5; }
 .ap--good rect { fill: var(--good); }

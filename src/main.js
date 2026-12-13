@@ -167,10 +167,16 @@ const handlers = {
     commit(session.setCourse(id, { topUp }));
   },
   'cancel-course': () => commit(session.cancelCourse()),
+  'chain-pass': (id) => commit(session.passSupplyChain(id)),
+  'chain-assign': (arg) => {
+    const [id, entryId] = arg.split('|');
+    commit(session.assignSupplyChain(id, entryId));
+  },
   combat: (tactic) => commit(session.combatRound(tactic)),
   approach: (arg) => { const [i, a] = String(arg).split('|'); commit(session.setApproach(Number(i), a)); },
   accept: (id) => {
-    const contract = session.contractBoard.contracts.find((c) => c.id === id);
+    const chainOffer = id.startsWith('CB-') ? session.getSupplyChainView().offer?.contract : null;
+    const contract = chainOffer?.id === id ? chainOffer : session.contractBoard.contracts.find((c) => c.id === id);
     const chance = contract ? session.getSuccessChance(contract) : 100;
     if (chance < 50 && !window.confirm(`Only a ${chance}% chance of success. A failure pays just the deposit and can damage the ship. Accept anyway?`)) return;
     const r = session.acceptContract(id);

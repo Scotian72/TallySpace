@@ -16,6 +16,7 @@ import { validateSave } from './SaveValidator.js';
 import * as Yard from './Shipyard.js';
 import * as Fleet from './Fleet.js';
 import * as ServiceRoutes from './ServiceRoutes.js';
+import * as SupplyChain from './SupplyChain.js';
 import { resolveFleetCall } from './FleetCalls.js';
 import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
@@ -116,6 +117,7 @@ export default class GameSession {
     this.wearLog = {};
     this.fleet = []; // ships run by hired captains (see Fleet.js); this.ship is yours
     this.serviceBook = ServiceRoutes.newServiceBook();
+    this.supplyChain = SupplyChain.newSupplyChain(this.day);
     this.fleetNextId = 1;
   }
 
@@ -235,6 +237,7 @@ export default class GameSession {
     s.company = company;
     s.ship = company.fleet[0];
     s.contractBoard = board;
+    s.supplyChain = SupplyChain.loadSupplyChain(s, data.supplyChain);
     s.ship.crewCount = company.crew.length;
     s.ship.historyLog = (s.ship.historyLog ?? []).slice(0, HISTORY_KEPT);
     if (!s.stats.quarterStart) s.stats.quarterStart = s.quarterSnapshot();
@@ -283,6 +286,7 @@ export default class GameSession {
       wearLog: deepCopy(this.wearLog),
       fleet: Fleet.serializeFleet(this),
       serviceBook: ServiceRoutes.serializeServiceBook(this),
+      supplyChain: deepCopy(this.supplyChain),
       fleetNextId: this.fleetNextId,
       reach: Reach.serializeReach(this),
       market: Trade.serializeMarket(this),
@@ -924,6 +928,7 @@ export default class GameSession {
   // What this ship would actually be paid: the posted rate scaled to the hull
   // class, plus cargo space and every pay bonus aboard.
   getContractPayout(contract) {
+    if (SupplyChain.isChainContract(contract)) return Math.round(contract.payout * (contract.bonusMult ?? 1));
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     let pay = contract.payout * (this.ship.contractScale ?? 1) * this.mod('payoutMult') * (contract.bonusMult ?? 1);
     if (rules.usesCargo) pay *= this.getCargoFactor();
@@ -931,6 +936,7 @@ export default class GameSession {
   }
 
   getContractSuccessPayout(contract, base = this.getContractPayout(contract)) {
+    if (SupplyChain.isChainContract(contract)) return base;
     const mode = OPERATION_MODES[this.ship.travelPlan?.mode] ?? this.ship.getOperationModeModifiers();
     return base * mode.payoutMultiplier;
   }
@@ -994,16 +1000,49 @@ export default class GameSession {
     return { recommendation, payment, paymentDay, cashAfterPayment };
   }
 
+  getSupplyChainView() {
+    const view = SupplyChain.supplyChainView(this);
+    const offer = view.offer?.contract;
+    const fleet = !offer ? [] : this.fleet.filter((entry) => entry.ship.location === offer.origin).map((entry) => {
+      const blocker = Fleet.chainFleetBlocker(this, entry, offer);
+      const ship = this.fleetView(entry);
+      return {
+        id: entry.id, name: entry.ship.name, blocker,
+        days: blocker ? null : ship.voyageDaysFor(offer.destination, offer.durationDays),
+        chance: blocker ? null : ship.getSuccessChance(offer)
+      };
+    });
+    return { ...view, fleet };
+  }
+
+  assignSupplyChain(id, entryId) {
+    const blocker = this.guard();
+    if (blocker) return blocker;
+    const offer = SupplyChain.chainOffer(this);
+    if (!offer || offer.id !== id) return this.say('That Cinder tender has already moved on.', false);
+    const result = Fleet.sendChainFreight(this, this.getFleetShip(entryId), offer);
+    return this.say(result.message, result.ok);
+  }
+
+  passSupplyChain(id) {
+    const blocker = this.guard();
+    if (blocker) return blocker;
+    const result = SupplyChain.passChainOffer(this, id);
+    return this.say(result.message, result.ok);
+  }
+
   acceptContract(contractId) {
     const g = this.guard(); if (g) return g;
-    const contract = this.contractBoard.contracts.find((c) => c.id === contractId);
+    const offer = SupplyChain.chainOffer(this);
+    const fromChain = offer?.id === contractId && Boolean(offer);
+    const contract = fromChain ? offer : this.contractBoard.contracts.find((c) => c.id === contractId);
     const blocker = this.getContractBlocker(contract);
     if (blocker) return this.say(`Contract blocked: ${blocker}`, false);
     if (letOpportunityPass(this)) {
       const after = this.getContractBlocker(contract);
       if (after) return this.say(`Contract blocked: ${after}`, false);
     }
-    const active = this.contractBoard.acceptContract(contractId);
+    const active = fromChain ? offer : this.contractBoard.acceptContract(contractId);
     // Clients pay a deposit up front; it's yours to keep even if the job fails.
     active.advance = Math.round(this.getContractPayout(active) * ADVANCE_SHARE);
     this.company.cash += active.advance;
@@ -1013,6 +1052,7 @@ export default class GameSession {
     this.selectedContractId = null;
     this.course = null;
     const { days, fuelCost, toll } = this.launch({ to: contract.destination, baseDays: contract.durationDays, contractId });
+    if (fromChain) SupplyChain.awardChainContract(this);
     return this.say(`Contract accepted: ${contract.type} to ${systemById[contract.destination].short}. $${active.advance.toLocaleString()} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll $${toll.toLocaleString()}.` : ''}${this.fuelMarginNote()}`);
   }
 
@@ -1100,6 +1140,7 @@ export default class GameSession {
     if (ship.historyLog.length > HISTORY_KEPT) ship.historyLog.length = HISTORY_KEPT;
     if (!CONTRACT_TYPES[contract.type]?.illegal || abandoned) Reach.onContractResolved(this, contract, result, { abandoned });
     Factions.onContractResolved(this, contract, result, { abandoned });
+    if (SupplyChain.isChainContract(contract)) SupplyChain.finishChainContract(this, contract, result, { abandoned });
     ship.activeContract = null;
   }
 
@@ -1222,6 +1263,7 @@ export default class GameSession {
     if (docked) this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.runReachDay(this);
     Trade.marketDay(this);
+    SupplyChain.runSupplyChainDay(this);
     Factions.factionDay(this);
     if (docked) Yard.refreshShipMarket(this);
     if (this.shipOrder && day === this.shipOrder.readyDay) this.say(`The ${this.shipOrder.name} is finished at ${systemById[this.shipOrder.yard].short}. Dock there to take delivery.`);
@@ -1614,6 +1656,7 @@ export default class GameSession {
       career: this.getCareer(),
       stats: this.stats,
       serviceBook: ServiceRoutes.serializeServiceBook(this),
+      supplyChain: deepCopy(this.supplyChain),
       setupChoices: this.setupChoices,
       currentSystem: ship.location,
       systems,

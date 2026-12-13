@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.2)
+## 1. Where things stand (v3.6.3)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -14,7 +14,9 @@ V3.6.1 gives both opening scenarios a direct next action and adds operating acco
 
 V3.6.2 lets captains walk away from opportunities and pull out of commitments. People act without an answer, and the consequences are recorded in crew histories, port and faction standings, and company accounts.
 
-The bridge atlas now charts 48 stations across eight regions. Its 80 lanes include ten gates, and the six new regions add 69 named areas to the flight simulator. The company transit licence opens the whole gate network. Every region has a working shipyard and local freight, recruitment, fuel, and trade.
+The bridge atlas now charts 48 stations across eight regions. Its 81 lanes include ten gates, and the six frontier regions add 69 named areas to the flight simulator. The company transit licence opens the whole gate network. Every region has a working shipyard and local freight, recruitment, fuel, and trade.
+
+V3.6.3 gives the Cinder Belt a supply chain you can fly and manage from the map. Ore from Ember Wells becomes plates at Tern Kilns. Bellows makes parts from the plates that arrive. Windlass Freight takes tenders you pass or leave open past the deadline. Its shipment reports are visible from the atlas.
 
 | Frontier region | Why to visit |
 |---|---|
@@ -56,7 +58,7 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 - ~~Fleet stories: radio calls, temperaments, trust, follow-ups~~ (done in v2.4).
 - ~~A living Reach and a rival company~~ (done in v2.5).
 - ~~A second region through a jump gate~~ (done in v2.6).
-- **Frontier progression beyond the Shoals.** Build journeys and scheduled markets that use the new geography. Define when Marrow Line or another carrier can expand its operations past the core regions.
+- **Frontier progression beyond the Shoals.** The Cinder Belt now has its first timed supply chain and a local carrier. Build journeys and scheduled markets that use the other sectors.
 - **Take command:** swap which ship you fly when two are docked together.
 - ~~Officer slots with real roles~~ (done in v2.7: Pilot, Chief Engineer, Security Chief). Next: a **quartermaster** (cargo and pay) and a **medic** post.
 - **Bigger money sinks:** hull refits that raise max condition, crew training, station property.

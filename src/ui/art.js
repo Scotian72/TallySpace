@@ -175,7 +175,7 @@ export function securityColor(sec) {
 // `systems` are the stations of one region. `gates` are that region's jump
 // gates: { station, to, x, y, label, locked } drawn as a portal at the edge.
 // `region` = { name, nebula: [colour, colour] } for the backdrop.
-export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, route = [], points = [], fleet = [], serviceLane = null }) {
+export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, route = [], points = [], fleet = [], serviceLane = null, chainLane = null, chainCarrier = null }) {
   const lanes = new Set();
   const visible = new Set(systems.map((x) => x.id));
   let laneSvg = '';
@@ -187,7 +187,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     const b = systemById[id];
     const active = ship.travelPlan && [ship.travelPlan.from, ship.travelPlan.to].sort().join('|') === key;
     const state = world?.lane(a.id, id);
-    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="lane ${serviceLane === key ? 'lane--service' : ''} ${active ? 'lane--active' : ''} ${route.includes(key) ? 'lane--route' : ''} ${state ? `lane--${state}` : ''}"/>`;
+    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="lane ${serviceLane === key ? 'lane--service' : ''} ${chainLane === key ? 'lane--chain' : ''} ${active ? 'lane--active' : ''} ${route.includes(key) ? 'lane--route' : ''} ${state ? `lane--${state}` : ''}"/>`;
     if (state === 'closed') laneSvg += `<text x="${((a.x + b.x) / 2).toFixed(0)}" y="${((a.y + b.y) / 2 + 4).toFixed(0)}" class="lane-mark">✕</text>`;
   }));
 
@@ -267,6 +267,17 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     </g>`;
   }).join('');
 
+  let carrierSvg = '';
+  if (chainCarrier) {
+    const origin = systemById[chainCarrier.from];
+    const arrival = systemById[chainCarrier.to];
+    const x = origin.x + (arrival.x - origin.x) * chainCarrier.progress;
+    const y = origin.y + (arrival.y - origin.y) * chainCarrier.progress;
+    carrierSvg = `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" role="img" aria-label="${attr(chainCarrier.name)}, in transit">
+      <title>${attr(chainCarrier.name)}</title><path d="M0 -7 L7 0 L0 7 L-7 0 Z" fill="#99f6e4" stroke="#134e4a" stroke-width="2"/>
+    </g>`;
+  }
+
   const [n1, n2] = region?.nebula ?? ['#7c3aed', '#0ea5e9'];
   return `<svg class="sector-map" viewBox="0 0 600 380" role="img" aria-label="Sector map of ${attr(region?.name ?? 'the Tally Reach')}">
     <defs><radialGradient id="neb1" cx="0.7" cy="0.3" r="0.6"><stop offset="0" stop-color="${n1}" stop-opacity="0.22"/><stop offset="1" stop-color="${n1}" stop-opacity="0"/></radialGradient>
@@ -274,7 +285,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     <rect width="600" height="380" fill="#030712"/>
     <rect width="600" height="380" fill="url(#neb1)"/><rect width="600" height="380" fill="url(#neb2)"/>
     ${starfield(600, 380, 140, 7)}
-    ${laneSvg}${nodes}${shipSvg}${fleetSvg}
+    ${laneSvg}${nodes}${shipSvg}${fleetSvg}${carrierSvg}
   </svg>`;
 }
 

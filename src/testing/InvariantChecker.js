@@ -7,6 +7,7 @@ import { GOODS, GOOD_IDS, TRADE_RULES } from '../data/trade.js';
 import { FACTIONS, FACTION_IDS, CRISES, CRISIS_IDS } from '../data/factions.js';
 import { SERVICE_ROUTE, BID_TERMS } from '../data/serviceRoutes.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
+import { chainProblems } from '../engine/SupplyChain.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
 const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
@@ -57,6 +58,7 @@ export function runInvariantChecks(ctx) {
     checkMarket(session, failures);
     checkFactions(session, failures);
     checkService(session, failures);
+    failures.push(...chainProblems(session));
     if ((ship?.historyLog?.length ?? 0) > 100) failures.push('Ship history log is not capped');
     if ((company?.eventLog?.length ?? 0) > 400) failures.push('Captain\'s log is not capped');
     (company?.crew ?? []).forEach((c) => { if (c.level > 10) failures.push(`${c.name} is above the level cap`); });

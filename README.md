@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.2**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
+Current version **v3.6.3**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
 
 ## Run it
 
@@ -28,6 +28,7 @@ Then open http://localhost:8080.
 8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*: six written characters with stories of their own.
 9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
 10. **Open a regular route.** After the opening, add a second ship, give it a captain, and open the Arclight Supply Run in **Fleet**. At reputation 32 you can bid against Marrow Line for ten sailings between New Canaan and Arclight. Deliver six on time to qualify for renewal and earn the one-time $8,000 establishment bonus.
+11. **Run a supply chain.** On the Bridge, open **Atlas → Cinder Belt**. Ember Wells posts ore for Tern Kilns. After the kilns process the ore, they post plates for Bellows. Take the shipment at pickup, assign a fleet ship docked there, or pass it to Windlass Freight and follow their progress on the chart.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -41,7 +42,7 @@ The full guide is in the in-game **How to Play** tab.
 ## Developer tools
 
 ```bash
-npm test                                   # 199 regression tests (Node 18+, no installs)
+npm test                                   # 218 regression tests (Node 18+, no installs)
 npm run bot                                # careful bot: 730 days × 5 runs per ship
 node tools/run-bot.mjs 730 6 reckless      # reckless bot (should lose more often)
 node tools/run-bot.mjs 730 4 careful hard  # days, runs, style, difficulty
@@ -59,6 +60,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Loan.js`, `Career.js` | Loan maths and the end-of-career score |
 | `src/engine/Fleet.js` | Fleet ships run by hired captains: buying, crew transfers, standing orders, the daily run, selling, save/load |
 | `src/engine/ServiceRoutes.js`, `src/data/serviceRoutes.js` | Regular service tenders, agreed rates, sailings, standby, fees, renewal and the first company route |
+| `src/engine/SupplyChain.js`, `src/data/supplyChain.js` | The Cinder Belt’s ore and plate tenders, fallback carrier, production and shipment reports |
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
 | `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
 | `src/engine/Derelict.js`, `src/data/derelict.js` | The derelict start: the orbit timer, systems, parts, the work party, salvage, rescue, scrapping, the recovered logs and the war lore |
@@ -85,6 +87,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.3 — Cinder Belt supply chain
+
+- Take either leg from the Cinder Belt chart, or assign a ready fleet ship at pickup. See the pickup, deadline, hold requirement, and pay before committing. A partial delivery produces fewer plates or parts. A late delivery incurs a $900 service fee.
+- Pass an offer to Windlass Freight or let the claim window close. Their marker follows the lane and the shipment report records delivery or a blocked pickup. The chart retains the last batch you handled or passed on, including after new batches open.
+- Tern rolls plates from the ore that arrives. Bellows turns delivered plates into parts sold in its market. The chart adds a direct industrial lane from Tern Kilns to Bellows Station, bringing the atlas to 81 lanes.
 
 ### v3.6.2 — Commitments and consequences
 
