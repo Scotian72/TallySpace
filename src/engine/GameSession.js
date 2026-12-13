@@ -10,7 +10,7 @@ import CrewGenerator from './CrewGenerator.js';
 import { createGameFromSetup, createDerelictGameFromSetup } from './GameFactory.js';
 import { createLoan, weeksRemaining } from './Loan.js';
 import { computeShipModifiers, modValue, personalEffects } from './Modifiers.js';
-import { maybeTriggerEvent, resolveEvent, startEvent } from './EventDirector.js';
+import { maybeTriggerEvent, resolveEvent, startEvent, opportunity, eventOptions, letOpportunityPass } from './EventDirector.js';
 import { computeCareer } from './Career.js';
 import { validateSave } from './SaveValidator.js';
 import * as Yard from './Shipyard.js';
@@ -51,6 +51,7 @@ const REPAIR_SCOPES = {
 };
 export const REPAIR_LABELS = { HULL: 'Hull patch', CRITICAL: 'Critical repairs', ALL: 'Full overhaul' };
 const LEDGER_KEYS = ['income', 'wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense', 'tradeBuy', 'tradeSell'];
+const ABANDON_REPUTATION = 4;
 
 const deepCopy = (value) => JSON.parse(JSON.stringify(value));
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -58,7 +59,7 @@ const emptyLedgerRow = () => Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0]));
 
 function emptyStats() {
   return {
-    missionsSucceeded: 0, missionsPartial: 0, missionsFailed: 0, eventsResolved: 0, injuries: 0, crewQuit: 0,
+    missionsSucceeded: 0, missionsPartial: 0, missionsFailed: 0, missionsAbandoned: 0, eventsResolved: 0, opportunitiesPassed: 0, injuries: 0, crewQuit: 0,
     hires: 0, jumps: 0, modulesBought: 0, peakCash: 0, daysInDebt: 0, firstContractDay: null,
     lifetime: Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])),
     quarterStart: null,
@@ -195,6 +196,9 @@ export default class GameSession {
       fleetNextId: data.fleetNextId ?? 1,
       saveRepairs: repairs
     });
+    const goodCount = (count) => Number.isSafeInteger(count) && count >= 0 ? count : 0;
+    s.stats.opportunitiesPassed = goodCount(s.stats.opportunitiesPassed);
+    s.stats.missionsAbandoned = Math.min(goodCount(s.stats.missionsAbandoned), goodCount(s.stats.missionsFailed));
 
     const toCrew = (r) => {
       const c = Object.assign(new CrewMember({ name: r.name, attributes: {} }), deepCopy(r));
@@ -435,7 +439,7 @@ export default class GameSession {
   getLaunchBlocker(fuelNeeded) {
     const { ship } = this;
     if (this.isOver) return 'The company is closed.';
-    if (this.pendingEvent || this.pendingCombat) return 'Deal with the current situation first.';
+    if (this.hasBlockingEvent || this.pendingCombat) return 'Deal with the current situation first.';
     if (ship.travelPlan) return `${ship.name} is already in transit.`;
     if (this.portHoldUntil > this.day) return `Grounded by the dock strike until day ${this.portHoldUntil}.`;
     if (!ship.captain) return 'No captain assigned.';
@@ -540,6 +544,7 @@ export default class GameSession {
 
   readCopperheadDispatch() {
     const g = this.guard(); if (g) return g;
+    if (this.pendingEvent) return this.say('Review the current opportunity or let it pass first.', false);
     const access = this.getCopperheadAccess();
     if (!access.hasDispatch) return this.say('There is no new Copperhead dispatch to answer here.', false);
     this.factions.crises.copperhead.dispatchRead = true;
@@ -550,6 +555,12 @@ export default class GameSession {
   forwardCopperheadAid() {
     const g = this.guard(); if (g) return g;
     const result = Factions.forwardCopperheadAid(this);
+    return this.say(result.message, result.ok);
+  }
+
+  withdrawCrisisSupport(id) {
+    const g = this.guard(); if (g) return g;
+    const result = Factions.withdrawSupport(this, id);
     return this.say(result.message, result.ok);
   }
   factionOf(id) { return Factions.ownerOf(this, id); }
@@ -631,7 +642,7 @@ export default class GameSession {
 
   guard() {
     if (this.isOver) return { ok: false, message: 'The company is closed. Start a new game.' };
-    if (this.pendingEvent) return { ok: false, message: 'Something needs your decision first.' };
+    if (this.hasBlockingEvent) return { ok: false, message: 'Something needs your decision first.' };
     if (this.pendingCombat) return { ok: false, message: 'Finish the fight first.' };
     if (this.pendingFleetCall) return { ok: false, message: `The ${this.pendingFleetCall.ship} is waiting for your answer.` };
     return null;
@@ -800,7 +811,6 @@ export default class GameSession {
 
   travel(destinationId, { fromCourse = false } = {}) {
     const g = this.guard(); if (g) return g;
-    if (!fromCourse && this.course) this.course = null;
     const from = this.currentSystem;
     const to = systemById[destinationId];
     if (this.ship.activeContract) return this.say('Finish the active contract first.', false);
@@ -809,8 +819,14 @@ export default class GameSession {
     if (gate) return this.say(gate, false);
     if (!Reach.laneOpen(this, from.id, destinationId)) return this.say(`The lane to ${to.short} is blockaded until day ${Reach.laneBlockedUntil(this, from.id, destinationId) + 1}.`, false);
     const baseDays = this.laneDays(from, to);
-    const blocker = this.getLaunchBlocker(this.getVoyageFuel(this.voyageDaysFor(destinationId, baseDays)));
+    const fuelForHop = () => this.getVoyageFuel(this.voyageDaysFor(destinationId, baseDays));
+    const blocker = this.getLaunchBlocker(fuelForHop());
     if (blocker) return this.say(blocker, false);
+    if (letOpportunityPass(this)) {
+      const after = this.getLaunchBlocker(fuelForHop());
+      if (after) return this.say(after, false);
+    }
+    if (!fromCourse && this.course) this.course = null;
     const { days, fuelCost, toll } = this.launch({ to: destinationId, baseDays });
     return this.say(`Departed ${from.short} for ${to.short}. ETA ${days} day(s); ${fuelCost} fuel burned on departure.${toll ? ` Gate toll $${toll.toLocaleString()}.` : ''}${this.fuelMarginNote()}`);
   }
@@ -983,6 +999,10 @@ export default class GameSession {
     const contract = this.contractBoard.contracts.find((c) => c.id === contractId);
     const blocker = this.getContractBlocker(contract);
     if (blocker) return this.say(`Contract blocked: ${blocker}`, false);
+    if (letOpportunityPass(this)) {
+      const after = this.getContractBlocker(contract);
+      if (after) return this.say(`Contract blocked: ${after}`, false);
+    }
     const active = this.contractBoard.acceptContract(contractId);
     // Clients pay a deposit up front; it's yours to keep even if the job fails.
     active.advance = Math.round(this.getContractPayout(active) * ADVANCE_SHARE);
@@ -994,6 +1014,28 @@ export default class GameSession {
     this.course = null;
     const { days, fuelCost, toll } = this.launch({ to: contract.destination, baseDays: contract.durationDays, contractId });
     return this.say(`Contract accepted: ${contract.type} to ${systemById[contract.destination].short}. $${active.advance.toLocaleString()} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll $${toll.toLocaleString()}.` : ''}${this.fuelMarginNote()}`);
+  }
+
+  getContractExit() {
+    const contract = this.ship.activeContract;
+    if (!contract) return null;
+    return { destination: contract.destination, refund: contract.advance ?? 0, reputation: ABANDON_REPUTATION };
+  }
+
+  abandonContract() {
+    const g = this.guard(); if (g) return g;
+    const contract = this.ship.activeContract;
+    const exit = this.getContractExit();
+    if (!exit) return this.say('There is no active contract to abandon.', false);
+    if (this.opportunity?.jobBound) letOpportunityPass(this);
+    this.company.cash -= exit.refund;
+    this.trackFinance({ otherExpense: exit.refund });
+    this.changeReputation(-exit.reputation);
+    this.stats.missionsFailed += 1;
+    this.stats.missionsAbandoned += 1;
+    this.finishContract(contract, 'FAILURE', { abandoned: true });
+    if (this.ship.travelPlan) this.ship.travelPlan.contractId = null;
+    return this.say(`Abandoned ${contract.type} to ${systemById[exit.destination].short} and returned the $${exit.refund.toLocaleString()} deposit. The brokers at both ports have been notified.`);
   }
 
   resolveContract(result) {
@@ -1048,15 +1090,30 @@ export default class GameSession {
       this.say(`Contract failed: ${contract.type}. Only the deposit is paid. Hull integrity -${damage}.${injuryNote}${lawNote}`, false);
     }
     Growth.contractGrowth(this, company.crew, ship, contract, result, decider);
+    this.finishContract(contract, result);
+  }
+
+  finishContract(contract, result, { abandoned = false } = {}) {
+    const { ship } = this;
     ship.totalMissionsCompleted += 1;
-    ship.historyLog.unshift(`Day ${this.day}: ${contract.type} resolved as ${result}.`);
+    ship.historyLog.unshift(`Day ${this.day}: ${contract.type} ${abandoned ? 'abandoned' : `resolved as ${result}`}.`);
     if (ship.historyLog.length > HISTORY_KEPT) ship.historyLog.length = HISTORY_KEPT;
-    if (!rules.illegal) Reach.onContractResolved(this, contract, result);
-    Factions.onContractResolved(this, contract, result);
+    if (!CONTRACT_TYPES[contract.type]?.illegal || abandoned) Reach.onContractResolved(this, contract, result, { abandoned });
+    Factions.onContractResolved(this, contract, result, { abandoned });
     ship.activeContract = null;
   }
 
   // ------------------------------------------------------------ events
+
+  get opportunity() { return opportunity(this); }
+  get hasBlockingEvent() { return Boolean(this.pendingEvent && !this.opportunity); }
+  getEventOptions() { return eventOptions(this); }
+
+  passOpportunity() {
+    const g = this.guard(); if (g) return g;
+    const text = letOpportunityPass(this);
+    return text ? this.say(text) : this.say('There is no open opportunity to let pass.', false);
+  }
 
   chooseEventOption(index) {
     if (!this.pendingEvent) return { ok: false, message: 'Nothing to decide.' };
@@ -1070,6 +1127,12 @@ export default class GameSession {
     const result = resolveFleetCall(this, Number(index));
     if (result.ok) this.lastMessage = result.message;
     return result;
+  }
+
+  delegateFleetCall() {
+    if (!this.pendingFleetCall) return this.say('No radio call waiting.', false);
+    const result = resolveFleetCall(this, this.pendingFleetCall.recommended, { delegated: true });
+    return this.say(result.message, result.ok);
   }
 
   dismissReport() { this.pendingReport = null; return { ok: true, message: '' }; }
@@ -1117,10 +1180,12 @@ export default class GameSession {
     return this.day;
   }
 
-  canAdvance() { return !this.isOver && !this.pendingEvent && !this.pendingCombat && !this.pendingFleetCall && this.status !== 'won'; }
+  canAdvance() { return !this.isOver && !this.hasBlockingEvent && !this.pendingCombat && !this.pendingFleetCall && this.status !== 'won'; }
 
   advanceDay() {
     if (!this.canAdvance()) return this.day;
+    const passed = letOpportunityPass(this);
+    if (passed) this.lastMessage = passed;
     // On a course, the next hop leaves at the start of the day.
     if (this.course && !this.ship.travelPlan) Course.continueCourse(this);
     if (!this.canAdvance()) return this.day;
@@ -1261,6 +1326,7 @@ export default class GameSession {
 
   // Starts the next story beat for a character aboard, if one is due.
   factionBeat() {
+    if (this.pendingEvent || this.pendingFleetCall || this.pendingCombat || this.isOver) return false;
     const id = Factions.dueEvent(this);
     if (!id) return false;
     startEvent(this, id);
@@ -1470,7 +1536,7 @@ export default class GameSession {
   computeStatus() {
     const { ship } = this;
     if (this.status === 'lost') return 'CLOSED';
-    if (this.pendingEvent || this.pendingFleetCall) return 'DECISION';
+    if (this.hasBlockingEvent || this.pendingFleetCall) return 'DECISION';
     if (ship.travelPlan) return ship.activeContract ? 'ON CONTRACT' : 'TRAVELING';
     if (ship.integrity < 20) return 'GROUNDED';
     if (ship.integrity < 35) return 'DAMAGED';

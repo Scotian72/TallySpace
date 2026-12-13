@@ -10,11 +10,12 @@ const style = process.argv[4] ?? 'careful';
 const difficulty = process.argv[5] ?? 'normal';
 const start = process.argv[6] ?? 'classic';
 const copperheadSide = process.env.BOT_COPPERHEAD ?? null;
+const passOpportunities = process.env.BOT_PASS_OPPORTUNITIES === '1';
 if (copperheadSide && !['freeholds', 'consortium'].includes(copperheadSide)) {
   throw new Error('BOT_COPPERHEAD must be freeholds or consortium.');
 }
 let failures = 0;
-console.log(`${style} bot, ${difficulty}, ${days} days × ${runs} runs per ship${copperheadSide ? ` · Copperhead ${copperheadSide}` : ''}\n`);
+console.log(`${style} bot, ${difficulty}, ${days} days × ${runs} runs per ship${copperheadSide ? ` · Copperhead ${copperheadSide}` : ''}${passOpportunities ? ' · lets opportunities pass' : ''}\n`);
 const specialties = ['engineer', 'pilot', 'security'];
 for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, name: `Skiff + ${sp}` })) : starterShips) {
   const rows = [];
@@ -22,7 +23,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
     const game = start === 'derelict'
       ? newDerelictGame({ seed: 1000 + i, difficulty, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
       : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
-    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide });
+    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
     rows.push(r);
@@ -39,6 +40,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   const lost = rows.filter((r) => r.status === 'lost');
   const proven = rows.filter((r) => r.service.firstProvenDay);
   const margins = rows.map((r) => r.service.lastAccounts).filter((a) => a?.complete).map((a) => a.margin);
+  if (passOpportunities) console.log(`  Passed opportunities ${rows.reduce((sum, r) => sum + r.opportunitiesPassed, 0)} · abandoned contracts ${rows.reduce((sum, r) => sum + r.missionsAbandoned, 0)}`);
   console.log(`  avg cash ${avg('finalCash')} · paid off ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')} · route proven ${proven.length}/${runs}\n`);
   if (margins.length) console.log(`  Latest completed route margins · ${margins.filter((v) => v > 0).length}/${margins.length} profitable · average $${Math.round(margins.reduce((sum, value) => sum + value, 0) / margins.length)}\n`);
 }

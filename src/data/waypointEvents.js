@@ -91,6 +91,7 @@ export const WAYPOINT_EVENTS = [
   },
   {
     id: 'wp-merchant', scripted: true, context: 'transit', weight: 0,
+    pass: { option: 4, hint: 'The convoy moves out of trading range.' },
     title: ({ ctx }) => `Convoy at ${ctx.point}`,
     text: ({ ctx }) => `Three slow freighters and one tired escort are crossing ${ctx.point}. Their lead hails you, friendly enough: fuel to sell, news to swap.`,
     options: [
@@ -114,6 +115,7 @@ export const WAYPOINT_EVENTS = [
   },
   {
     id: 'wp-distress', scripted: true, context: 'transit', weight: 0,
+    pass: { option: 1, hint: 'The crew relays the beacon to the Patrol and loses morale.' },
     title: ({ ctx }) => `Distress call at ${ctx.point}`,
     text: ({ ctx }) => `A distress beacon is pulsing somewhere in ${ctx.point}: a small ship, a weak signal, nobody answering voice. Out here a beacon is either somebody in trouble or somebody setting a trap.`,
     options: [
@@ -125,6 +127,7 @@ export const WAYPOINT_EVENTS = [
   },
   {
     id: 'wp-salvage', scripted: true, context: 'transit', weight: 0,
+    pass: { option: 1, hint: 'The pod drops out of reach.' },
     title: ({ ctx }) => `Something drifting at ${ctx.point}`,
     text: ({ ctx }) => `Sensors find a cargo pod drifting in ${ctx.point}, its beacon long dead. No markings anyone can read.`,
     options: [
@@ -136,6 +139,8 @@ export const WAYPOINT_EVENTS = [
   },
   {
     id: 'wp-echo', scripted: true, context: 'transit', weight: 0,
+    pass: { hint: 'The signal goes quiet before you can answer or record it.',
+      text: () => 'The old band falls silent. The log keeps only the time and frequency.' },
     title: () => 'A signal on an old band',
     text: ({ s }) => `Halfway across ${s.ship.travelPlan ? 'the lane' : 'the dark'}, the Kittiwake's old comms core wakes up on its own. ${ECHO_LINES[Math.min(ECHO_LINES.length - 1, (s.echoes ?? []).length)]}`,
     options: [

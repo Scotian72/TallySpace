@@ -14,7 +14,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 ## 2. Where the code lives and how to reach it
 
-- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.1).
+- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.2).
   - Draft PR **#19** into `main`: https://github.com/Scotian72/TallySpace/pull/19
   - PRs #15 and #17 (Codex) target the old `main` and conflict; recommend closing them.
 - **Download a zip:** https://github.com/Scotian72/TallySpace/archive/refs/heads/claude/laughing-einstein-hjoy9f.zip
@@ -41,10 +41,11 @@ Claude Code loads this file at the start of every session in this repository. It
 
 | Command | What it does |
 |---|---|
-| `npm test` | Runs `tools/run-tests.mjs`: 203 tests, plain Node, no framework. Must stay green. |
+| `npm test` | Runs `tools/run-tests.mjs`: 210 tests, plain Node, no framework. Must stay green. |
 | `node tools/run-bot.mjs <days> <runs> <careful\|reckless> <easy\|normal\|hard> [classic\|derelict]` | Autoplay bot sweep over all three starter ships. Prints one line per career and an average. Exits 1 on any invariant failure. |
 | `BOT_NO_TRADE=1 node tools/run-bot.mjs ...` | The same sweep with bot trading off, for comparison. |
 | `BOT_COPPERHEAD=freeholds node tools/run-bot.mjs 120 6 careful normal` | Answer the Reach dispatch and seek Kejik relief when the operating reserve allows. Use `consortium` for the sale campaign. In PowerShell, set `$env:BOT_COPPERHEAD` before the command. |
+| `BOT_PASS_OPPORTUNITIES=1 node tools/run-bot.mjs 365 6 careful normal` | Leave optional offers unanswered and delegate fleet calls. Reports how many opportunities passed. |
 
 **Baseline sweeps to compare against (v3.5.0, 18 careers each):**
 
@@ -58,6 +59,8 @@ Claude Code loads this file at the start of every session in this repository. It
 **V3.6 sweeps** use the same seeds and equal the four opening outcomes above. In two-year careful Normal Classic careers, 18 of 18 proved the Arclight route. In one-year careful Derelict careers, all 18 proved the route, including the captain who continued after losing the wreck. A one-year Normal Classic career proved the route in six of 18 runs.
 
 **V3.6.1 sweeps.** Freeholds won 3 of 18 control careers and 15 of 18 careers where the bot pledged to them. The bot forwarded relief in 17. The Consortium won all 18 when the bot backed its purchase. Across 18 two-year Normal Classic careers, all proved Arclight and 17 had a positive margin in their latest completed term. The bonus is outside that margin.
+
+**V3.6.2 sweeps.** The four standard sweeps matched the opening outcomes above. The 18 Normal Classic careers that let offers pass logged 1,039 missed opportunities. In that sweep, 14 paid off the loan and three lost their careers. The regular careful sweep paid off in 16 careers and lost none.
 
 The bot's output line shows:
 - `fights[w,s,f,b,d]`: fights won, surrendered, fled, beaten, drawn.
@@ -101,7 +104,7 @@ The bot's output line shows:
   - `labelFn` sets the label at run time.
 
   `scripted: true` events never fire at random. Effect keys are handled in `applyEffects` in `EventDirector.js`.
-- **Turn model:** one turn is one day. Docked actions are free; then Next Day. `pendingEvent`, `pendingCombat` and `pendingFleetCall` stop the clock until answered (`canAdvance`, `guard`).
+- **Turn model:** one turn is one day. Docked actions are free, then Next Day. Combat, fleet radio calls and immediate incidents pause the calendar. Events with a `pass` definition can be reviewed or left alone. Their written outcome runs at the next day or departure. A `pass.option` points to an unconditional option, or `pass` supplies its own effects and text.
 
 ### Checklist for adding a system (follow it every time)
 

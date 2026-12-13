@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.1**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
+Current version **v3.6.2**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
 
 ## Run it
 
@@ -85,6 +85,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.2 — Commitments and consequences
+
+- Many port offers, crew requests, faction calls and encounters show up as optional notices. Review one while it is open or keep going. The next day or departure applies its written outcome. Other ships can take an offer, a crew member can walk, and some people remember that you left them waiting. Immediate hazards still call for a response. For a fleet call, you can hand this decision to the ship’s captain.
+- Abandon an active flagship contract through Bridge or Contracts. The deposit goes back, reputation and standing suffer, and the ship continues to its next port. It goes on your record as a failed contract.
+- Withdraw faction support from Regions at the cost of standing and any reward from the result. In Fleet, you can queue or cancel an Arclight withdrawal during a sailing. The fee settles when that cargo has been dealt with. An uncovered departure also costs standing at both route ports.
 
 ### v3.6.1 — First actions, route accounts and Copperhead
 

@@ -1,5 +1,5 @@
 // Picks choice events, works out skill-check odds, and applies outcomes.
-// A pending event pauses the calendar until the player chooses an option.
+// Hazards pause the calendar. Opportunities can expire with a written outcome.
 import { EVENTS } from '../data/events.js';
 import { currentJob } from './Derelict.js';
 import { DERELICT_SYSTEMS, DERELICT_SALVAGE } from '../data/derelict.js';
@@ -27,7 +27,38 @@ const DOCKED_CHANCE = 0.05;
 const RECENT_WINDOW = 5;
 
 export function getEventDefinition(id) {
-  return eventsById[id];
+  return Object.hasOwn(eventsById, id) ? eventsById[id] : null;
+}
+
+export function opportunity(s) {
+  const pending = s.pendingEvent;
+  const event = pending && getEventDefinition(pending.id);
+  if (!event?.pass) return null;
+  return { title: pending.title, hint: event.pass.hint, jobBound: Boolean(event.pass.jobBound) };
+}
+
+export function eventOptions(s) {
+  const pending = s.pendingEvent;
+  if (!pending) return [];
+  const event = getEventDefinition(pending.id);
+  if (!event?.pass) return pending.options;
+  return pending.options.map((view, i) => ({ ...view, disabledReason: event.options[i]?.requires?.(s, pending.ctx) ?? null }));
+}
+
+export function letOpportunityPass(s) {
+  const pending = s.pendingEvent;
+  const event = pending && getEventDefinition(pending.id);
+  const pass = event?.pass;
+  if (!pass) return null;
+  const resolution = Number.isInteger(pass.option) ? event.options[pass.option] : pass;
+  const { ctx } = pending;
+  const effects = typeof resolution.effects === 'function' ? resolution.effects(s, ctx) : resolution.effects;
+  const text = resolution.text({ s, ctx });
+  const changes = applyEffects(s, effects ?? {}, ctx);
+  s.pendingEvent = null;
+  s.stats.opportunitiesPassed += 1;
+  s.log(`${pending.title} passed. ${text}${changes.length ? ` (${changes.join(', ')})` : ''}`);
+  return text;
 }
 
 function pickDistinct(rng, list, exclude = []) {
@@ -119,11 +150,12 @@ export function startEvent(s, eventId) {
 export function resolveEvent(s, optionIndex) {
   const pending = s.pendingEvent;
   if (!pending) return { ok: false, message: 'No event to resolve.' };
-  const event = eventsById[pending.id];
-  const option = event.options[optionIndex];
+  const event = getEventDefinition(pending.id);
+  const option = event?.options[optionIndex];
   const view = pending.options[optionIndex];
   if (!option || !view) return { ok: false, message: 'Unknown option.' };
-  if (view.disabledReason) return { ok: false, message: view.disabledReason };
+  const blocker = event.pass ? option.requires?.(s, pending.ctx) : view.disabledReason;
+  if (blocker) return { ok: false, message: blocker };
 
   const { ctx } = pending;
   let effects;

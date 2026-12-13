@@ -244,7 +244,7 @@ export function cancelCourse(s) {
 // Docked on a course: top up if asked, then take the next hop.
 export function continueCourse(s) {
   const c = s.course;
-  if (!c || s.ship.travelPlan || s.pendingEvent || s.pendingFleetCall || s.isOver) return null;
+  if (!c || s.ship.travelPlan || s.hasBlockingEvent || s.pendingFleetCall || s.isOver) return null;
   if (s.ship.location === c.to || !c.stops.length) { s.course = null; return null; }
   if (c.stops[0] === s.ship.location) c.stops.shift();
   const next = c.stops[0];

@@ -6,7 +6,6 @@ import { GAME_VERSION, SAVE_KEY, LEGACY_SAVE_KEYS, OBSOLETE_SAVE_KEYS, BOT_SEED 
 import UIController from './ui/UIController.js';
 import NewGameUI from './ui/NewGameUI.js';
 import { generateCompanionCandidates } from './data/companionTemplates.js';
-import { SERVICE_ROUTE } from './data/serviceRoutes.js';
 import AutoplayBot from './testing/AutoplayBot.js';
 
 const ui = new UIController();
@@ -118,6 +117,7 @@ function advance(count) {
   const days = session.day - start;
   let message = session.lastMessage;
   if (session.pendingCombat) message = `Fight: ${session.pendingCombat.name}. Your call, Captain.`;
+  else if (session.opportunity) message = `${session.opportunity.title}. Review it or keep going.`;
   else if (session.pendingEvent) message = `${session.pendingEvent.title}: your call, Captain.`;
   else if (session.pendingFleetCall) message = `Radio call from the ${session.pendingFleetCall.ship}: ${session.pendingFleetCall.title}.`;
   else if (!message && !session.ship.travelPlan) message = `Docked at ${session.currentSystem.name}. ${session.contractBoard.contracts.length} contract(s) on the board.`;
@@ -226,13 +226,14 @@ const handlers = {
   },
   'service-reassign': (id) => commit(session.reassignService(id)),
   'service-cover': () => commit(session.reserveServiceCover()),
-  'copperhead-dispatch': () => commit(session.readCopperheadDispatch()),
-  'copperhead-aid': () => commit(session.forwardCopperheadAid()),
-  'service-withdraw': () => {
-    if (window.confirm('Withdraw from the supply run and pay $' + SERVICE_ROUTE.withdrawalFee.toLocaleString() + ' in service credits?')) {
-      commit(session.withdrawService());
-    }
+  'copperhead-dispatch': () => {
+    const result = session.readCopperheadDispatch();
+    if (result.ok) ui.reviewedOpportunity = session.pendingEvent;
+    commit(result);
   },
+  'copperhead-aid': () => commit(session.forwardCopperheadAid()),
+  'withdraw-crisis': (id) => commit(session.withdrawCrisisSupport(id)),
+  'service-withdraw': () => commit(session.withdrawService()),
   'fleet-transfer-in': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFleet(id, i)); },
   'fleet-transfer-out': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFlagship(id, i)); },
   'fleet-hire': (arg) => { const [id, i] = String(arg).split('|'); commit(session.hireToFleet(id, i)); },
@@ -256,7 +257,10 @@ const handlers = {
   },
   'pay-loan': (amount) => commit(session.payLoanExtra(Number(amount))),
   'event-choice': (i) => commit(session.chooseEventOption(Number(i))),
+  'pass-opportunity': () => commit(session.passOpportunity()),
+  'abandon-contract': () => commit(session.abandonContract()),
   'fleet-call-choice': (i) => commit(session.chooseFleetCallOption(Number(i))),
+  'delegate-fleet-call': () => commit(session.delegateFleetCall()),
   'dismiss-result': () => { session.lastEventResult = null; render(); },
   'dismiss-report': () => commit(session.dismissReport()),
   'free-play': () => commit(session.continueFreePlay()),

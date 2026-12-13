@@ -94,7 +94,7 @@ export function loadServiceBook(s, raw) {
     // Earlier saves know completed freight and service fees. Begin the cash
     // ledger today since past fuel, wages and repairs cannot be attributed.
     const accounts = loadAccounts(saved.accounts, s.day) ?? newAccounts(s.day, false);
-    book.active = { entryId: entry.id, terms: saved.terms, startDay, slot, run, standby, ...sums, accounts };
+    book.active = { entryId: entry.id, terms: saved.terms, startDay, slot, run, standby, withdrawAfterRun: Boolean(run && saved.withdrawAfterRun === true), ...sums, accounts };
   } else {
     s.saveRepairs.push('invalid supply run assignment cleared');
   }
@@ -203,7 +203,7 @@ export function placeBid(s, entryId, key) {
   }
 
   book.bidsWon += 1;
-  book.active = { entryId, terms: key, startDay: s.day + ROUTE.mobilisationDays, slot: 0, run: null, standby: null, onTime: 0, late: 0, partial: 0, missed: 0, covered: 0, gross: 0, credits: 0, accounts: newAccounts(s.day) };
+  book.active = { entryId, terms: key, startDay: s.day + ROUTE.mobilisationDays, slot: 0, run: null, standby: null, withdrawAfterRun: false, onTime: 0, late: 0, partial: 0, missed: 0, covered: 0, gross: 0, credits: 0, accounts: newAccounts(s.day) };
   Object.assign(entry.orders, { hold: false, sendTo: null });
   if (quote.competing) {
     Reach.hurtRival(s, 3);
@@ -283,9 +283,18 @@ function closeTerm(s, active, reason) {
 export function withdrawService(s) {
   const active = s.serviceBook.active;
   if (!active) return outcome('There is no route to withdraw from.', false);
-  if (active.run) return outcome('Deliver the cargo already aboard before withdrawing.', false);
+  if (active.run) {
+    active.withdrawAfterRun = !active.withdrawAfterRun;
+    return outcome(active.withdrawAfterRun
+      ? 'Withdrawal queued. The captain will finish the current cargo and the fee is due when that sailing ends.'
+      : 'Withdrawal cancelled. The current schedule continues.');
+  }
+  return outcome(closeWithdrawn(s, active));
+}
+
+function closeWithdrawn(s, active) {
   charge(s, active, ROUTE.withdrawalFee);
-  return outcome('Withdrew from the supply run and paid $' + ROUTE.withdrawalFee.toLocaleString() + '. ' + closeTerm(s, active, 'withdrawn'));
+  return 'Withdrew from the supply run and paid $' + ROUTE.withdrawalFee.toLocaleString() + '. ' + closeTerm(s, active, 'withdrawn');
 }
 
 export function scheduledContract(s, entry) {
@@ -346,6 +355,10 @@ export function serviceDelivered(s, entry, contract, result) {
 export function serviceDay(s) {
   const active = s.serviceBook.active;
   if (!active || s.isOver) return;
+  if (active.withdrawAfterRun) {
+    if (!active.run) s.say(closeWithdrawn(s, active));
+    return;
+  }
   while (active.slot < ROUTE.sailings && s.day >= departureDate(active) + ROUTE.departureGrace) {
     const standby = active.standby === active.slot;
     if (standby) active.standby = null;
@@ -360,6 +373,7 @@ export function serviceDay(s) {
       s.log(ROUTE.name + ': missed the day ' + departureDate(active) + ' departure. Service credit charged.');
       active.missed += 1;
       charge(s, active, ROUTE.missedCredit);
+      ROUTE.ports.forEach((port) => Reach.changeStanding(s, port, ROUTE.missedStanding));
     }
     active.slot += 1;
   }

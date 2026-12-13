@@ -15,7 +15,7 @@ const round1 = (v) => Math.round(v * 10) / 10 || 0;
 function freshCrises(rng) {
   return Object.fromEntries(CRISIS_IDS.map((id) => {
     const def = CRISES[id];
-    return [id, { status: 'waiting', startDay: rng.int(def.startDay[0], def.startDay[1]), start: null, ends: null, balance: 0, side: null, offered: false, midShown: false, winner: null, announce: false,
+    return [id, { status: 'waiting', startDay: rng.int(def.startDay[0], def.startDay[1]), start: null, ends: null, balance: 0, side: null, withdrawn: false, offered: false, midShown: false, winner: null, announce: false,
       ...(def.reachDispatch ? { dispatchRead: false, aidForwarded: false } : {}) }];
   }));
 }
@@ -52,6 +52,7 @@ export function loadFactions(s, raw) {
     ['startDay', 'start', 'ends'].forEach((k) => { if (Number.isFinite(r[k])) c[k] = Math.round(r[k]); });
     if (Number.isFinite(r.balance)) c.balance = clamp(round1(r.balance), -100, 100);
     c.side = def.sides.includes(r.side) ? r.side : null;
+    c.withdrawn = Boolean(c.side && r.withdrawn === true);
     c.winner = def.sides.includes(r.winner) ? r.winner : null;
     c.offered = !!r.offered; c.midShown = !!r.midShown; c.announce = !!r.announce;
     if (def.reachDispatch) {
@@ -72,16 +73,17 @@ export function copperheadAccess(s) {
   const crisis = s.factions.crises.copperhead;
   const { reachDispatch, relay } = CRISES.copperhead;
   const open = crisis.status === 'open' && s.day < crisis.ends && !s.isOver;
+  const backsFreeholds = crisis.side === 'freeholds' && !crisis.withdrawn;
   const inReach = systemById[s.ship.location]?.region === 'reach';
   let aidBlocker = null;
-  if (!open || crisis.side !== 'freeholds') aidBlocker = 'Only carriers backing Copperhead can forward this aid while the vote is open.';
+  if (!open || !backsFreeholds) aidBlocker = 'Only carriers backing Copperhead can forward this aid while the vote is open.';
   else if (crisis.aidForwarded) aidBlocker = 'Your aid is already on a barge.';
   else if (s.ship.travelPlan || s.ship.location !== relay.station) aidBlocker = 'Dock at Kejik Gate to forward the shipment.';
   else if (s.company.cash < relay.aidCost) aidBlocker = 'Forwarding costs $' + relay.aidCost.toLocaleString() + '.';
   return {
     hasDispatch: open && inReach && !s.ship.travelPlan && !crisis.offered && !crisis.dispatchRead && s.day < crisis.ends - 3,
     event: reachDispatch,
-    aidOffered: open && crisis.side === 'freeholds' && !crisis.aidForwarded,
+    aidOffered: open && backsFreeholds && !crisis.aidForwarded,
     aidForwarded: crisis.aidForwarded,
     aidCost: relay.aidCost,
     aidBlocker
@@ -99,6 +101,16 @@ export function forwardCopperheadAid(s) {
   changeFaction(s, 'freeholds', 3);
   news(s, 'The Kejik broker booked a relief load for Copperhead. Rook can keep the refinery crews at work.', 'good');
   return { ok: true, message: 'Kejik booked the spares on a licensed barge. Copperhead gains support before the vote.' };
+}
+
+export function withdrawSupport(s, id) {
+  const crisis = Object.hasOwn(CRISES, id) ? s.factions.crises[id] : null;
+  if (!crisis?.side || crisis.withdrawn || crisis.status !== 'open' || s.day >= crisis.ends) {
+    return { ok: false, message: 'You have no active commitment to withdraw here.' };
+  }
+  crisis.withdrawn = true;
+  changeFaction(s, crisis.side, -F.withdrawStanding);
+  return { ok: true, message: `You withdrew your support for ${FACTIONS[crisis.side].short}. They were counting on you, and your standing fell.` };
 }
 
 export function serializeFactions(s) {
@@ -172,7 +184,7 @@ export function resolveCrisis(s, id) {
   Object.entries(res.security).forEach(([st, v]) => { s.factions.effects.security[st] = (s.factions.effects.security[st] ?? 0) + v; });
   Object.entries(res.fuel).forEach(([st, v]) => { s.factions.effects.fuel[st] = (s.factions.effects.fuel[st] ?? 1) * v; });
   news(s, res.news, 'info');
-  if (c.side) {
+  if (c.side && !c.withdrawn) {
     if (c.side === c.winner) {
       changeFaction(s, c.winner, F.sideWinStanding);
       s.company.cash += F.sideWinCash;
@@ -216,7 +228,7 @@ export function applyFx(s, fx, changes) {
   if (fx.crisisSide) {
     const [id, side] = String(fx.crisisSide).split(':');
     const c = s.factions?.crises?.[id];
-    if (c && c.status === 'open' && CRISES[id].sides.includes(side)) {
+    if (c && c.status === 'open' && !c.withdrawn && CRISES[id].sides.includes(side)) {
       c.side = side;
       c.offered = true;
       changes.push(`sided with ${FACTIONS[side].short}`);
@@ -238,14 +250,17 @@ export function estimateFx(fx) {
 
 // Every job delivered moves the owners of both ends, and the balance of any
 // conflict over them.
-export function onContractResolved(s, contract, result, { fleet = false } = {}) {
+export function onContractResolved(s, contract, result, { fleet = false, abandoned = false } = {}) {
   if (!s.factions) return;
   const share = fleet ? 0.5 : 1;
   const ends = [...new Set([ownerOf(s, contract.origin), ownerOf(s, contract.destination)].filter(Boolean))];
   const illegal = !!CONTRACT_TYPES[contract.type]?.illegal;
-  if (illegal) changeFaction(s, 'union', F.illegalUnion * share);
+  if (illegal && !abandoned) changeFaction(s, 'union', F.illegalUnion * share);
   if (result === 'SUCCESS' && !illegal) ends.forEach((f) => changeFaction(s, f, F.jobSuccess * share));
-  if (result === 'FAILURE') changeFaction(s, ownerOf(s, contract.destination), F.jobFailure * share);
+  if (result === 'FAILURE') {
+    const disappointed = abandoned ? ends : [ownerOf(s, contract.destination)];
+    disappointed.forEach((f) => changeFaction(s, f, F.jobFailure * share));
+  }
   if (result !== 'SUCCESS') return;
   // Politics: work for the side you backed, in that conflict's region, pushes
   // its way. Supplies delivered to the contested station keep it going.
@@ -255,7 +270,7 @@ export function onContractResolved(s, contract, result, { fleet = false } = {}) 
     if (c.status !== 'open') return;
     const [a] = def.sides;
     const sign = (f) => (f === a ? 1 : -1);
-    if (c.side) {
+    if (c.side && !c.withdrawn) {
       const touches = [contract.origin, contract.destination].some((st) => systemById[st]?.region === def.region && ownerOf(s, st) === c.side);
       if (touches) c.balance = clamp(round1(c.balance + sign(c.side) * F.crisisPushPerJob * share), -100, 100);
     }
@@ -311,7 +326,8 @@ export function careerLines(s) {
   CRISIS_IDS.forEach((id) => {
     const c = s.factions?.crises?.[id];
     if (c?.status !== 'over' || !c.side) return;
-    lines.push({ label: `${CRISES[id].title}: ${c.side === c.winner ? 'backed the winners' : 'backed the losing side'}`, value: c.side === c.winner ? 40 : 10 });
+    const role = c.withdrawn ? 'withdrew backing' : c.side === c.winner ? 'backed the winners' : 'backed the losing side';
+    lines.push({ label: `${CRISES[id].title}: ${role}`, value: c.withdrawn ? 0 : c.side === c.winner ? 40 : 10 });
   });
   const allies = FACTION_IDS.filter((f) => standingWith(s, f) >= F.allyAt);
   if (allies.length) lines.push({ label: `Allies of ${allies.map((f) => FACTIONS[f].label).join(', ')}`, value: allies.length * 15 });

@@ -107,9 +107,9 @@ test('a loaded game continues identically to the original (RNG state saved)', ()
 
 test('a pending event survives a save/load and can still be answered', () => {
   const g = newTestGame();
-  startEvent(g, 'crew-dispute');
+  startEvent(g, 'coolant-leak');
   const loaded = roundTrip(g);
-  assert.equal(loaded.pendingEvent.id, 'crew-dispute');
+  assert.equal(loaded.pendingEvent.id, 'coolant-leak');
   assert.equal(loaded.advanceDay(), g.day, 'calendar must stay paused');
   assert.equal(loaded.chooseEventOption(0).ok, true);
   assert.equal(loaded.pendingEvent, null);
@@ -262,7 +262,7 @@ test('every event can be started and every enabled option resolved', () => {
 
 test('a pending event blocks actions until it is answered', () => {
   const g = newTestGame();
-  startEvent(g, 'family-news');
+  startEvent(g, 'coolant-leak');
   assert.equal(g.refuel().ok, false);
   assert.equal(g.acceptContract(g.contractBoard.contracts[0].id).ok, false);
   g.chooseEventOption(0);
@@ -3275,7 +3275,10 @@ test('SR2 regular sailings use locked rates and survive a save mid-voyage', () =
   assert.equal(active.run.id, e.ship.activeContract.id);
   assert.equal(e.ship.activeContract.advance, Math.round(BID_TERMS.standard.rate * 0.2));
   assert.equal(e.ship.travelPlan.to, 'arclight-yard');
-  assert.equal(g.withdrawService().ok, false);
+  assert.ok(g.withdrawService().ok);
+  assert.equal(g.serviceBook.active.withdrawAfterRun, true);
+  assert.ok(g.withdrawService().ok, 'the owner can cancel the queued withdrawal');
+  assert.equal(g.serviceBook.active.withdrawAfterRun, false);
   const copy = roundTrip(g);
   assert.deepEqual(strip(copy.toSave()), strip(g.toSave()));
   play(g, 8);
@@ -3290,9 +3293,14 @@ test('SR3 a missed departure charges the fleet and company once and the schedule
   const { g, e } = serviceGame();
   assert.ok(g.bidForService(e.id, 'standard').ok);
   e.holdUntil = g.serviceBook.active.startDay + SERVICE_ROUTE.departureGrace + 1;
-  play(g, SERVICE_ROUTE.mobilisationDays + SERVICE_ROUTE.departureGrace);
+  play(g, SERVICE_ROUTE.mobilisationDays + SERVICE_ROUTE.departureGrace - 1);
+  if (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((o) => !o.disabledReason));
+  if (g.pendingFleetCall) g.chooseFleetCallOption(g.pendingFleetCall.recommended);
+  SERVICE_ROUTE.ports.forEach((port) => { g.reach.stations[port].standing = 50; });
+  g.advanceDay();
   assert.equal(g.serviceBook.active.missed, 1);
   assert.equal(g.serviceBook.active.credits, SERVICE_ROUTE.missedCredit);
+  SERVICE_ROUTE.ports.forEach((port) => assert.equal(g.standingAt(port), 50 + SERVICE_ROUTE.missedStanding));
   assert.equal(g.ledger[g.day].fees, SERVICE_ROUTE.missedCredit + systemById[g.ship.location].dockFee + systemById[e.ship.location].dockFee);
   play(g, SERVICE_ROUTE.interval - SERVICE_ROUTE.departureGrace);
   assert.equal(g.serviceBook.active.missed, 1);
@@ -3514,6 +3522,144 @@ test('AT4 older careers acquire the new ports and keep the markets and standings
   assert.equal(back.market.stations['ember-wells'].ore.stock, Trade.normalStock('ember-wells', 'ore'));
   assert.equal(back.factionOf('ember-wells'), 'freeholds');
   assert.deepEqual(fleetInvariants(back), []);
+});
+
+test('CH1 a saved opportunity can pass on departure and the brokers remember once', () => {
+  const g = newTestGame();
+  startEvent(g, 'rival-undercut');
+  const resumed = roundTrip(g);
+  const origin = resumed.ship.location;
+  const standing = resumed.standingAt(origin);
+  const day = resumed.day;
+  assert.equal(resumed.hasBlockingEvent, false);
+  assert.ok(resumed.canAdvance());
+  assert.equal(resumed.travel(origin).ok, false);
+  assert.ok(resumed.opportunity, 'a failed departure leaves the choice open');
+  assert.ok(resumed.travel(resumed.currentSystem.connectedSystems[0]).ok);
+  assert.equal(resumed.day, day);
+  assert.equal(resumed.standingAt(origin), standing - 3);
+  assert.equal(resumed.pendingEvent, null);
+  assert.equal(resumed.stats.opportunitiesPassed, 1);
+  assert.equal(resumed.passOpportunity().ok, false);
+  assert.match(resumed.company.eventLog.join(' '), /Undercut passed.*Marrow Line/);
+});
+
+test('CH2 the clock can pass an offer and physical incidents still have to be handled', () => {
+  for (const { id, pass, options } of EVENTS.filter((event) => event.pass)) {
+    const resolution = Number.isInteger(pass.option) ? options[pass.option] : pass;
+    assert.ok(pass.hint && typeof resolution?.text === 'function' && !resolution.requires && !resolution.check, id);
+  }
+  const g = newTestGame();
+  startEvent(g, 'parts-dealer');
+  const day = g.day;
+  g.advanceDay();
+  assert.equal(g.day, day + 1);
+  assert.equal(g.stats.opportunitiesPassed, 1);
+  startEvent(g, 'coolant-leak');
+  assert.equal(g.hasBlockingEvent, true);
+  assert.equal(g.canAdvance(), false);
+  assert.equal(g.passOpportunity().ok, false);
+  assert.ok(g.chooseEventOption(0).ok);
+});
+
+test('CH3 abandoning cargo refunds its deposit and affects both ports without paying on arrival', () => {
+  const g = newTestGame();
+  g.reputation = 40;
+  const contract = firstAcceptable(g);
+  const originStanding = g.standingAt(contract.origin);
+  const destinationStanding = g.standingAt(contract.destination);
+  assert.ok(g.acceptContract(contract.id).ok);
+  const { refund, reputation } = g.getContractExit();
+  const cash = g.company.cash;
+  const hull = g.ship.integrity;
+  startEvent(g, 'rush-bonus');
+  const loaded = roundTrip(g);
+  assert.ok(loaded.abandonContract().ok);
+  assert.equal(loaded.company.cash, cash - refund);
+  assert.equal(loaded.ledger[loaded.day].otherExpense, refund);
+  assert.equal(loaded.reputation, 40 - reputation);
+  assert.equal(loaded.ship.integrity, hull);
+  assert.equal(loaded.standingAt(contract.origin), originStanding + REACH_RULES.standingOnFailure);
+  assert.equal(loaded.standingAt(contract.destination), destinationStanding + REACH_RULES.standingOnFailure);
+  assert.equal(loaded.getContractExit(), null);
+  assert.equal(loaded.pendingEvent, null);
+  assert.equal(loaded.ship.travelPlan.contractId, null);
+  assert.equal(loaded.abandonContract().ok, false);
+  const after = roundTrip(loaded);
+  const income = after.stats.lifetime.income;
+  play(after, after.ship.travelPlan.daysRemaining);
+  assert.equal(after.ship.location, contract.destination);
+  assert.equal(after.stats.missionsFailed, 1);
+  assert.equal(after.stats.missionsAbandoned, 1);
+  assert.equal(after.stats.lifetime.income, income, 'abandoned freight cannot pay out at the dock');
+});
+
+test('CH4 letting a crew decision pass can open a bunk and persist its story', () => {
+  const g = newTestGame();
+  g.company.availableCrew = [Characters.makeCandidate(CHARACTER_BY_ID.pip)];
+  assert.ok(g.hireCrew(0).ok);
+  const count = g.company.crew.length;
+  startEvent(g, 'pip-mother');
+  assert.ok(g.passOpportunity().ok);
+  const loaded = roundTrip(g);
+  assert.equal(loaded.company.crew.length, count - 1);
+  assert.equal(loaded.characters.pip.status, 'left');
+  assert.match(loaded.company.eventLog.join(' '), /Elena takes Pip home/);
+});
+
+test('CH5 political withdrawal costs standing and ends rewards while the world still resolves', () => {
+  const g = newTestGame();
+  openCrisis(g, 'copperhead');
+  assert.ok(g.readCopperheadDispatch().ok);
+  assert.ok(g.chooseEventOption(0).ok);
+  const before = g.factions.standing.freeholds;
+  assert.ok(g.withdrawCrisisSupport('copperhead').ok);
+  assert.equal(g.factions.standing.freeholds, before - FACTION_RULES.withdrawStanding);
+  const resumed = roundTrip(g);
+  const crisis = resumed.factions.crises.copperhead;
+  assert.equal(crisis.side, 'freeholds');
+  assert.equal(crisis.withdrawn, true);
+  assert.equal(resumed.getCopperheadAccess().aidOffered, false);
+  assert.equal(resumed.withdrawCrisisSupport('copperhead').ok, false);
+  const cash = resumed.company.cash;
+  crisis.balance = -30;
+  Factions.resolveCrisis(resumed, 'copperhead');
+  assert.equal(resumed.factionOf('copperhead'), 'freeholds');
+  assert.equal(resumed.company.cash, cash);
+  assert.match(resumed.getCareer().lines.map((line) => line.label).join(' '), /withdrew backing/);
+});
+
+test('CH6 queued Arclight withdrawal survives the sailing and settles its fee once', () => {
+  const { g, e } = serviceGame();
+  assert.ok(g.bidForService(e.id, 'standard').ok);
+  play(g, SERVICE_ROUTE.mobilisationDays);
+  assert.ok(g.serviceBook.active.run);
+  const before = g.company.cash;
+  assert.ok(g.withdrawService().ok);
+  assert.equal(g.company.cash, before);
+  const loaded = roundTrip(g);
+  assert.equal(loaded.serviceBook.active.withdrawAfterRun, true);
+  for (let i = 0; i < 10 && loaded.serviceBook.active; i += 1) play(loaded, 1);
+  const last = loaded.serviceBook.lastTerm;
+  assert.equal(loaded.serviceBook.active, null);
+  assert.equal(last.outcome, 'withdrawn');
+  const sailingFee = last.missed ? SERVICE_ROUTE.missedCredit : last.late || last.partial ? SERVICE_ROUTE.lateCredit : 0;
+  assert.equal(last.credits, SERVICE_ROUTE.withdrawalFee + sailingFee);
+  assert.equal(last.accounts.serviceFees, last.credits);
+  assert.deepEqual(fleetInvariants(loaded), []);
+});
+
+test('CH7 a radio call can be delegated without imposing a standing order', () => {
+  const { g, e } = fleetGame();
+  e.orders.calls = 'ask';
+  startFleetCall(g, e, FLEET_CALLS[0].id);
+  assert.ok(g.pendingFleetCall);
+  const record = captainRecord(e.ship.captain, g.day, e.id);
+  const delegated = record.delegated;
+  assert.ok(g.delegateFleetCall().ok);
+  assert.equal(record.delegated, delegated + 1);
+  assert.equal(e.orders.calls, 'ask');
+  assert.equal(g.pendingFleetCall, null);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

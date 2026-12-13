@@ -28,6 +28,9 @@ export function runInvariantChecks(ctx) {
   // The history log is capped, so count against the session's mission stats.
   if (session) {
     const st = session.stats;
+    if (!Number.isSafeInteger(st.missionsAbandoned) || st.missionsAbandoned < 0 || st.missionsAbandoned > st.missionsFailed) failures.push('Abandoned contracts exceed failed contracts');
+    if (!Number.isSafeInteger(st.opportunitiesPassed) || st.opportunitiesPassed < 0) failures.push('Missed opportunity count is invalid');
+    if (session.opportunity && session.hasBlockingEvent) failures.push('An optional opportunity blocks the ship');
     const onThisShip = st.missionsSucceeded + st.missionsPartial + st.missionsFailed - (st.missionsOnEarlierShips ?? 0);
     if ((ship?.totalMissionsCompleted ?? 0) !== onThisShip) failures.push('totalMissionsCompleted mismatch with mission stats');
   } else if ((ship?.historyLog?.length ?? 0) > 100) failures.push('Ship history log is not capped');
@@ -94,6 +97,7 @@ function checkService(session, failures) {
   if (!assigned || !Object.hasOwn(BID_TERMS, active.terms)) failures.push('Scheduled service has no valid ship or terms');
   const used = active.onTime + active.late + active.partial + active.missed + active.covered + (active.run ? 1 : 0);
   if (active.slot !== used || used > SERVICE_ROUTE.sailings || used < 0) failures.push('Scheduled service counted a sailing incorrectly');
+  if (active.withdrawAfterRun && !active.run) failures.push('Route withdrawal did not close after the sailing');
   if (active.standby !== null && (active.standby !== active.slot || active.slot >= SERVICE_ROUTE.sailings)) failures.push('Standby is booked for an unavailable sailing');
   if (active.run && (assigned?.ship.activeContract?.id !== active.run.id || assigned?.ship.travelPlan?.contractId !== active.run.id)) {
     failures.push('Scheduled sailing is missing its matching fleet voyage');
@@ -221,6 +225,7 @@ function checkFactions(session, failures) {
     if (!c || !['waiting', 'open', 'over'].includes(c.status)) { failures.push(`Bad crisis state: ${id}`); return; }
     if (c.balance < -100 || c.balance > 100) failures.push(`Crisis balance out of range: ${id}`);
     if (c.side && !CRISES[id].sides.includes(c.side)) failures.push(`Crisis side invalid: ${id}`);
+    if (c.withdrawn && !c.side) failures.push(`Crisis withdrawal has no prior commitment: ${id}`);
     if (c.status === 'over' && !CRISES[id].sides.includes(c.winner)) failures.push(`Crisis over with no winner: ${id}`);
     if (c.status === 'open' && !(c.ends > c.start)) failures.push(`Open crisis has no end: ${id}`);
   });

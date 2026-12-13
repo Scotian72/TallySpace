@@ -4,13 +4,15 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.1)
+## 1. Where things stand (v3.6.2)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
 V3.6 adds the Arclight Supply Run as the first goal after the opening. You buy and crew a second ship, bid against Marrow Line, and prove the schedule over ten sailings. Dessa can keep the business, lose the bid, or provide paid cover while you recover from a missed departure. Your next step after renewal is to decide how much cash and staff to put into expanding the operation.
 
 V3.6.1 gives both opening scenarios a direct next action and adds operating accounts to the Arclight terms. A Reach dispatch and a Kejik Gate relief shipment let players influence the Copperhead vote early in their careers.
+
+V3.6.2 lets captains walk away from opportunities and pull out of commitments. People act without an answer, and the consequences are recorded in crew histories, port and faction standings, and company accounts.
 
 The bridge atlas now charts 48 stations across eight regions. Its 80 lanes include ten gates, and the six new regions add 69 named areas to the flight simulator. The company transit licence opens the whole gate network. Every region has a working shipyard and local freight, recruitment, fuel, and trade.
 

@@ -39,7 +39,7 @@
 27. **Make mining a career with its own decisions.** Give a claim selectable extraction effort and visible gear wear. Check that a small ship can enter the trade without getting stuck.
 28. **Carry successful prospecting into later work.** Turn a found deposit into a recorded claim, sale option, or mining lead. Ensure each lead can only be redeemed once.
 29. **Give passenger jobs a manifest and care obligations.** Track berth use, comfort, and delivery consequences. Test the result of rerouting or damaged life support.
-30. **Add a supported contract exit.** Let a captain abandon or transfer a job at the next dock with disclosed fee, standing consequence, and treatment of the original deposit.
+30. **Add a supported contract exit.** A captain can abandon a job, refund the deposit and take the failure on their record. Standing falls at both ports. **Done in v3.6.2.**
 
 ## Trading and finances
 

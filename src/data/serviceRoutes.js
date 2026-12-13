@@ -13,6 +13,7 @@ export const SERVICE_ROUTE = {
   standbyBooking: 300,
   standbySailing: 700,
   missedCredit: 1400,
+  missedStanding: -2,
   lateCredit: 600,
   withdrawalFee: 3200,
   firstTermBonus: 8000,

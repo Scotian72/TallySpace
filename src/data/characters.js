@@ -154,6 +154,7 @@ export const CHARACTER_EVENTS = [
   // ---------------------------------------------------------------- Juno
   {
     id: 'juno-approach', scripted: true, context: 'transit', weight: 0,
+    pass: { option: 1, hint: 'Juno takes the silence as a refusal and loses morale.' },
     title: 'Juno Asks for the Stick',
     text: ({ ctx }) => `A few hours out from ${ctx.dest ?? 'port'}, Juno turns up on the bridge in a clean jumpsuit, which is how you know she's nervous. "Let me fly the approach. I've run it forty times in the sim. I know what you've heard about me."`,
     options: [
@@ -168,6 +169,9 @@ export const CHARACTER_EVENTS = [
   },
   {
     id: 'juno-inquiry', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'Juno misses the inquiry and remembers that you never answered.',
+      effects: { character: { id: 'juno', flag: 'buried', morale: -12, loyalty: -12, story: 'Missed the inquiry. You never answered her.' } },
+      text: () => 'The inquiry went ahead without Juno. She takes the summons off the galley noticeboard herself.' },
     title: 'The Inquiry',
     text: () => 'A Reach Patrol courier finds Juno on the concourse with a summons. The inquiry into her training crash has been reopened: someone finally pulled the flight recorder, and her old instructor is up for promotion. She has to testify at Kejik Gate. She asks, not quite looking at you, whether you would come and speak for her.',
     options: [
@@ -187,6 +191,9 @@ export const CHARACTER_EVENTS = [
   },
   {
     id: 'juno-wings', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'Juno makes her own decision and takes the Patrol berth.',
+      effects: { character: { id: 'juno', leaves: true, story: 'Accepted the Patrol berth without a goodbye.' } },
+      text: () => 'Juno takes the Patrol berth. Her locker is empty when you go to look for her.' },
     title: 'Her Wings Back',
     text: () => 'A letter with a Patrol seal. With her record cleared, Juno Okafor is offered her place back at flight school, and a commission at the end of it. She reads it four times. Then she brings it to you.',
     options: [
@@ -205,6 +212,9 @@ export const CHARACTER_EVENTS = [
   // ----------------------------------------------------------------- Teo
   {
     id: 'teo-watch', scripted: true, context: 'any', weight: 0,
+    pass: { hint: 'The crew remembers who covered the alarm.',
+      effects: { morale: -3, character: { id: 'teo', story: 'Missed an alarm. The watch covered it without hearing from you.' } },
+      text: () => 'The next watch clears the alarm. They remember who had to get out of bed.' },
     title: 'Asleep on Watch',
     text: ({ ctx }) => `The coolant alarm rings for four minutes before anyone answers it. When ${ctx.captain} gets to the engine room, Teo is asleep in the chair with an empty flask by his boot. He fixes the leak in ten minutes, steady as a rock, without meeting anyone's eye.`,
     options: [
@@ -221,6 +231,7 @@ export const CHARACTER_EVENTS = [
   },
   {
     id: 'teo-clinic', scripted: true, context: 'docked', weight: 0,
+    pass: { option: 2, hint: 'Teo misses his chance at the clinic. His morale and loyalty drop.' },
     title: 'Two Weeks',
     text: () => 'Teo asks to talk somewhere private. There is a clinic at New Canaan with a two-week program for spacers. "I\'ve tried before. Last time I had no ship to come back to, so I didn\'t." He wants to know whether his bunk will still be his.',
     options: [
@@ -234,6 +245,9 @@ export const CHARACTER_EVENTS = [
   },
   {
     id: 'teo-after', scripted: true, context: 'any', weight: 0,
+    pass: { hint: 'Teo stops asking you for help. His loyalty and morale drop.',
+      effects: { character: { id: 'teo', loyalty: -12, morale: -12, story: 'Waited for you to talk. You never did.' } },
+      text: () => 'Teo clears his mug from the table. The next time you pass the galley, he is already back on watch.' },
     title: 'Teo, After',
     text: ({ s }) => (flag(s, 'teo', 'refused')
       ? 'Teo has been worse since you told him no. Nothing you could write up: he is just slower, quieter, gone somewhere behind his eyes. One night you find him in the galley, staring at a full flask he hasn\'t opened.'
@@ -250,6 +264,7 @@ export const CHARACTER_EVENTS = [
   // ---------------------------------------------------------------- Mira
   {
     id: 'mira-name', scripted: true, context: 'transit', weight: 0,
+    pass: { option: 0, hint: 'Mira answers the Consortium herself.' },
     title: 'Mira Hale',
     text: ({ ctx }) => `A Consortium cutter hails you and asks, very politely, whether a Mira Halvorsen is aboard. Mira Hale is standing behind ${ctx.captain} on the bridge. She goes white, then very straight. "That's me. Halvorsen. My mother runs the Consortium. I should have told you."`,
     options: [
@@ -266,6 +281,9 @@ export const CHARACTER_EVENTS = [
   },
   {
     id: 'mira-mother', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'The offer expires. The Consortium takes the snub personally.',
+      effects: { standingAt: { id: 'halvorsen-deep', amount: -5 }, character: { id: 'mira', story: 'Her mother withdrew the deal after you left it unanswered.' } },
+      text: () => 'The reservation goes unused. By the time Mira asks about it, her mother has stopped calling.' },
     title: 'Dinner at Halvorsen Deep',
     text: () => 'Ingrid Halvorsen, chair of the Consortium, sends a car for you. Over a very good dinner she offers your company preferred terms at every Consortium dock, if her daughter comes home. "She\'s twenty-two. She thinks running away is the same thing as choosing."',
     options: [
@@ -284,6 +302,9 @@ export const CHARACTER_EVENTS = [
   // --------------------------------------------------------------- Nadia
   {
     id: 'nadia-blacklist', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'Cordite posts the bounty and Nadia loses loyalty.',
+      effects: { character: { id: 'nadia', flag: 'bounty', loyalty: -6, story: 'Cordite posted the bounty while you kept out of it.' } },
+      text: () => 'Cordite files the bounty. Nadia forwards you a copy, with nothing added.' },
     title: 'Breach of Contract',
     text: () => 'A Cordite Security agent finds you at the dock with a tablet. Nadia Voss is in breach of contract: she walked off a job two years ago. The penalty is $6,000. "Or we post it as a bounty. Your call, captain. Hers too, I suppose." Nadia is standing behind you. She doesn\'t say anything.',
     options: [
@@ -303,6 +324,7 @@ export const CHARACTER_EVENTS = [
   },
   {
     id: 'nadia-squad', scripted: true, context: 'transit', weight: 0,
+    pass: { option: 1, hint: 'The crew relays the call. Nadia remembers that you kept flying.' },
     title: 'An Old Squad',
     text: ({ s }) => (flag(s, 'nadia', 'bounty')
       ? 'A ship has been shadowing you for a day. When it finally hails, it is bounty hunters after Nadia, and with them, under guard, is Ari Teller: the other contractor who walked off the Cordite job. "Hand her over and you can have him back," they say.'
@@ -321,6 +343,9 @@ export const CHARACTER_EVENTS = [
   // ----------------------------------------------------------------- Pip
   {
     id: 'pip-pump', scripted: true, context: 'any', weight: 0,
+    pass: { hint: 'A deckhand takes over. Pip gets no training from it.',
+      effects: { character: { id: 'pip', morale: -3, story: 'A deckhand put the pump back together before you came down.' } },
+      text: () => 'The next deckhand on shift reassembles the pump. Pip watches from the doorway.' },
     title: 'Pip Fixed Something',
     text: () => 'Pip has taken the number two fuel pump apart. Nobody asked them to. "It was making a noise," Pip says, holding a part you are fairly sure is important. "I fixed the same kind on the irrigation rigs at home. Mostly the same kind."',
     options: [
@@ -335,6 +360,9 @@ export const CHARACTER_EVENTS = [
   },
   {
     id: 'pip-mother', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'Elena takes Pip home. The berth opens and crew morale falls.',
+      effects: { morale: -4, character: { id: 'pip', leaves: true, story: 'Went home with Elena when the company did not reply.' } },
+      text: () => 'Elena takes Pip home before the gangway closes. Pip leaves the loaned tools in a neat row.' },
     title: 'Elena Sandoval',
     text: () => 'Pip\'s mother has come up from the Vesta farm rings on a cargo shuttle, with a school enrolment form and the look of someone who has rehearsed this conversation. "They\'re sixteen. They should be in school, not hauling crates for a stranger." Pip is standing in the hatchway, pretending not to listen.',
     options: [
@@ -351,6 +379,9 @@ export const CHARACTER_EVENTS = [
   },
   {
     id: 'pip-trade', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'The chance to help Pip pick a trade slips by.',
+      effects: { character: { id: 'pip', story: 'Kept working odd jobs aboard without picking a trade.' } },
+      text: () => 'Pip returns the training prospectus to the broker and goes back to the same odd jobs.' },
     title: 'Pip Picks a Trade',
     text: () => 'Pip has been everywhere on this ship: under the reactor, on the bridge, in the weapons bay with whoever would let them. Tonight they ask you, seriously, what you think they should be.',
     options: [
@@ -363,6 +394,9 @@ export const CHARACTER_EVENTS = [
   // ---------------------------------------------------------------- Hask
   {
     id: 'hask-stories', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'You miss the chance to hear Hask’s story.',
+      effects: { character: { id: 'hask', story: 'Started a story about the Long Patience, then went back to work.' } },
+      text: () => 'The galley empties. Hask folds his old chart and puts it away.' },
     title: 'The Long Patience',
     text: () => 'Old Hask doesn\'t talk much, so when he starts talking in the galley the whole crew stops eating. He was nine when the first colony fleet came through the Shoals. His family\'s ship was the Long Patience. The fleet broke up in a storm off what everyone now calls the Pale Reef. He was in a lifeboat. His family wasn\'t.',
     options: [
@@ -374,6 +408,9 @@ export const CHARACTER_EVENTS = [
   },
   {
     id: 'hask-reef', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'You miss this chance to look for the Long Patience.',
+      effects: { character: { id: 'hask', morale: -5, story: 'Never went looking for the Long Patience with you.' } },
+      text: () => 'The tide of debris turns over the reef. Hask stops bringing up the survey.' },
     title: 'Looking for the Long Patience',
     text: () => 'Docked at the Pale Reef, Hask asks you for a favour, the first one in all the time you have known him. He has charts of the Reef nobody else has, drawn over eighty years. He thinks he knows where the Long Patience lies. He would like to look.',
     options: [

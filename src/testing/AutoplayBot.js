@@ -33,13 +33,14 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
     this.style = style;
     this.trade = trade;
     this.copperheadSide = copperheadSide;
+    this.passOpportunities = passOpportunities;
     this.uniqueUiIds = uniqueUiIds;
     this.lastAction = 'IDLE';
     this.failureReason = '';
@@ -67,10 +68,16 @@ export default class AutoplayBot {
         s.continueFreePlay();
       }
       if (s.pendingReport) s.dismissReport();
-      if (s.pendingEvent) { this.resolveEvent(); continue; }
+      const campaignDispatch = this.copperheadSide && s.pendingEvent?.id === CRISES.copperhead.reachDispatch;
+      if (s.pendingEvent && (s.hasBlockingEvent || !this.passOpportunities || campaignDispatch)) { this.resolveEvent(); continue; }
       if (s.pendingCombat) { this.fight(); continue; }
       // Fleet radio calls: the bot backs its captain.
-      if (s.pendingFleetCall) { s.chooseFleetCallOption(s.pendingFleetCall.recommended); s.lastEventResult = null; continue; }
+      if (s.pendingFleetCall) {
+        if (this.passOpportunities) s.delegateFleetCall();
+        else s.chooseFleetCallOption(s.pendingFleetCall.recommended);
+        s.lastEventResult = null;
+        continue;
+      }
       this.takeActions();
       const prevDay = s.day;
       s.advanceDay();

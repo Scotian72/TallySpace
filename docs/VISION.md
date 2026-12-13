@@ -128,6 +128,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.5 | Factions | **Factions:** the Union, the Consortium and the Freeholds own the stations; standing with each moves pay, prices, fees and customs; two conflicts where you choose a side and the winner takes a station (done) |
 | v3.6 | Rivals and atlas | Marrow Line bids against you for the Arclight Supply Run. A second ship can hold a regular schedule, earn renewal and call on Marrow for standby cover. The atlas charts eight regions and 48 stations. Future carriers and scheduled markets are in the backlog. |
 | v3.6.1 | Opening and operating accounts | Both starts show a next action. Arclight accounts show whether a second ship earns enough to cover its operation. A Reach dispatch and a Kejik broker give early captains a part in the Copperhead vote. |
+| v3.6.2 | Commitments and consequences | Opportunities can pass when a player leaves or waits. Jobs, faction support and regular service can be ended, with consequences for pay and relationships. |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |

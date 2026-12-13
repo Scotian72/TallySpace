@@ -58,6 +58,7 @@ export const FACTION_RULES = {
   reliefMax: 2,
   lawPerPoint: 0.012,       // Union standing scales customs searches: ×0.4 at 100, ×1.6 at 0
   sideWinCash: 6000,
+  withdrawStanding: 6,
   sideWinStanding: 10,
   sideLoseStanding: -8,
   crisisPushPerJob: 4,      // once you've picked a side, each job for it in that region pushes the balance
@@ -133,11 +134,19 @@ export const CRISIS_IDS = Object.keys(CRISES);
 const noted = [{ label: 'Noted', hint: '', effects: {}, text: () => 'The Reach moves on. So do you.' }];
 
 const outcomeOf = (s, id) => s.factions?.crises?.[id] ?? {};
-const sidedWith = (s, id) => outcomeOf(s, id).side;
+const sidedWith = (s, id) => {
+  const crisis = outcomeOf(s, id);
+  return crisis.withdrawn ? null : crisis.side;
+};
+const missedCall = (s, id) => {
+  const side = sidedWith(s, id);
+  return side ? { faction: { [side]: -3 } } : {};
+};
 
 export const FACTION_EVENTS = [
   {
     id: CRISES.copperhead.reachDispatch, scripted: true, context: 'docked', weight: 0,
+    pass: { option: 2, hint: 'You miss the Reach pledge. You can still visit the Shoals before the vote.' },
     title: 'A dispatch from Copperhead',
     text: () => 'Tamsin Rook sent the same cable to every broker in the Reach. “We can keep the refinery open if the winter spares get here. Ask your gate broker about a bonded load.” The Consortium has sent its own circular. It wants local carriers to file support for the sale before the vote.',
     options: [
@@ -153,6 +162,8 @@ export const FACTION_EVENTS = [
   },
   {
     id: 'fx-copperhead-open', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'Both sides move on to other carriers. The vote continues.',
+      text: () => 'The Consortium agent and the barge captain stop waiting. Both take their offers down the row of berths.' },
     title: 'The Copperhead offer',
     text: ({ ctx }) => `The talk on every dock in the Shoals is the same. The Halvorsen Consortium has offered to buy Copperhead outright: refinery, berths and claims. Tamsin Rook, who owns a third of the refinery and speaks for the rest, says Copperhead isn't for sale. The Consortium says everything is, eventually.\n\nBoth sides are hiring carriers. A Consortium agent and a Copperhead barge captain both find ${ctx.captain} in the same afternoon, and both want to know whose side you're on.`,
     options: [
@@ -168,6 +179,9 @@ export const FACTION_EVENTS = [
   },
   {
     id: 'fx-copperhead-blockade', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'The blockade carries on. If the side you backed called you, they remember your silence.',
+      effects: (s) => missedCall(s, 'copperhead'),
+      text: () => 'The barges stay at anchor. By the next traffic report, the ship that took the call already has their thanks.' },
     title: 'Blockade at Copperhead',
     text: ({ s }) => `Consortium cutters have parked across the approach to Copperhead and are turning back ore barges "for inspection." The barge crews are on the open channel, asking any free ship to run their ore out, or at least to stand with them.${sidedWith(s, 'copperhead') === 'consortium' ? ' The Consortium would like you to help with the inspections.' : sidedWith(s, 'copperhead') === 'freeholds' ? ' Rook is asking for you by name.' : ''}`,
     options: [
@@ -185,6 +199,7 @@ export const FACTION_EVENTS = [
   },
   {
     id: 'fx-copperhead-end', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'The result stays in Regions and the news log.', text: () => 'The vote is settled. Business goes on.' },
     title: ({ s }) => (outcomeOf(s, 'copperhead').winner === 'consortium' ? 'Copperhead has sold' : 'Copperhead has held'),
     text: ({ s }) => {
       const c = outcomeOf(s, 'copperhead');
@@ -192,6 +207,7 @@ export const FACTION_EVENTS = [
       const base = c.winner === 'consortium'
         ? 'The vote was close, and then it wasn\'t. Tamsin Rook signed the papers in the bar where Copperhead settles its claims, and the Consortium flag went up over the refinery the next morning.'
         : 'The Consortium withdrew its offer on a Tuesday, with a statement about "long-term value." Copperhead threw a party that used up most of a month\'s fuel and nobody minded.';
+      if (c.withdrawn) return `${base}\n\nYou withdrew your backing before the vote. Rook still remembers your first answer.`;
       if (!c.side) return `${base}\n\nYou stayed out of it. Both sides noticed, and neither will hold it against you for long.`;
       return `${base}\n\n${won ? 'You backed the winning side, and it remembers its friends.' : 'You backed the losing side. The winners remember that too.'}`;
     },
@@ -199,6 +215,8 @@ export const FACTION_EVENTS = [
   },
   {
     id: 'fx-blackline-open', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'The Patrol and the camps find other carriers.',
+      text: () => 'The camps strike your ship from the short list. Okafor’s office marks the invitation unanswered.' },
     title: 'The Drift registration',
     text: ({ ctx }) => `Commissioner Adaeze Okafor of the Reach Patrol has announced that every ship, camp and still in Hollow Drift and the Blackline will be registered, inspected and taxed by the end of the quarter. The Drift camps have never paid anyone for anything, and say they won't start now.\n\nOkafor wants carriers to move her inspectors and their kit. The camps want carriers who will warn them, and keep running what they need. ${ctx.crewA} points out that you can't do both.`,
     options: [
@@ -214,6 +232,9 @@ export const FACTION_EVENTS = [
   },
   {
     id: 'fx-blackline-raid', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'The camp gets help from another ship. The side that asked you remembers.',
+      effects: (s) => missedCall(s, 'blackline'),
+      text: () => 'A Freehold tug heads in while you keep to your own work. The call sign on the rescue bulletin belongs to somebody else.' },
     title: 'The raid at Camp Seven',
     text: ({ s }) => `A Patrol raid on a Hollow Drift camp has gone wrong. A still exploded, a cutter was holed, and forty people are stuck in a camp with a dead air plant. The Patrol wants it sealed off until they've decided who to arrest.${sidedWith(s, 'blackline') === 'union' ? ' Okafor\'s office has asked for your help keeping the cordon.' : sidedWith(s, 'blackline') === 'freeholds' ? ' The camps are asking every friend they have.' : ''}`,
     options: [
@@ -229,6 +250,7 @@ export const FACTION_EVENTS = [
   },
   {
     id: 'fx-blackline-end', scripted: true, context: 'docked', weight: 0,
+    pass: { hint: 'The result stays in Regions and the news log.', text: () => 'The dispute is settled. Business goes on.' },
     title: ({ s }) => (outcomeOf(s, 'blackline').winner === 'union' ? 'Hollow Drift is registered' : 'The Drift stays free'),
     text: ({ s }) => {
       const c = outcomeOf(s, 'blackline');
@@ -236,6 +258,7 @@ export const FACTION_EVENTS = [
       const base = c.winner === 'union'
         ? 'The last camp signed on a Thursday. The Patrol has a station in the middle of Hollow Drift now, bright and clean and full of forms. The lanes are safer. The Drift is quieter, and not all of that is good.'
         : 'Commissioner Okafor has been "reassigned to the inner worlds." The inspectors have gone home, and the camps are exactly as unregistered as they were.';
+      if (c.withdrawn) return `${base}\n\nYou withdrew your backing before it was settled. The side you left remembers.`;
       if (!c.side) return `${base}\n\nYou stayed out of it, and nobody holds it against you.`;
       return `${base}\n\n${won ? 'You were on the side that won. It pays its debts.' : 'You were on the side that lost. That will take a while to live down.'}`;
     },

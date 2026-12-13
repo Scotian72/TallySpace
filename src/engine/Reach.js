@@ -173,7 +173,7 @@ export function contractWorld(s) {
 
 // Every contract delivered, by you or a fleet ship, moves standing, security
 // and the rival.
-export function onContractResolved(s, contract, result, { fleet = false } = {}) {
+export function onContractResolved(s, contract, result, { fleet = false, abandoned = false } = {}) {
   if (!s.reach) return;
   const share = fleet ? 0.5 : 1;
   const dest = contract.destination;
@@ -191,6 +191,7 @@ export function onContractResolved(s, contract, result, { fleet = false } = {}) 
     changeStanding(s, dest, R.standingOnPartial * share);
   } else {
     changeStanding(s, dest, R.standingOnFailure * share);
+    if (abandoned && origin !== dest) changeStanding(s, origin, R.standingOnFailure * share);
     helpRival(s, R.rivalGainPerFailure * share);
   }
 }

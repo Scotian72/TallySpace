@@ -236,7 +236,7 @@ export default class UIController {
       }
       // Escape closes result screens (never a decision that needs an answer).
       if (e.key === 'Escape' && inGame && modalOpen) {
-        const close = document.querySelector('#modal-root [data-action="dismiss-result"], #modal-root [data-action="dismiss-report"], #modal-root [data-action="close-modal"]');
+        const close = document.querySelector('#modal-root [data-action="dismiss-result"], #modal-root [data-action="dismiss-report"], #modal-root [data-action="close-modal"], #modal-root [data-action="close-opportunity"]');
         if (close) { e.preventDefault(); close.click(); }
       }
       // Keep keyboard focus inside an open dialog.
@@ -256,6 +256,12 @@ export default class UIController {
 
   dispatch(action, arg, target) {
     if (action === 'goto-tab') { this.showTab(arg); return; }
+    if (action === 'review-opportunity' || action === 'close-opportunity') {
+      this.reviewedOpportunity = action === 'review-opportunity' ? this.currentOpportunity : null;
+      this.onAction('render');
+      if (action === 'close-opportunity') this.el('alert-banners').querySelector('[data-action="review-opportunity"]')?.focus();
+      return;
+    }
     if (action === 'opening-derelict' || action === 'opening-contracts') {
       const tab = action === 'opening-derelict' ? 'derelict' : 'contracts';
       this.showTab(tab);
@@ -316,9 +322,11 @@ export default class UIController {
   render(s) {
     const m = s.getMetrics();
     const classicOpening = s.getClassicOpening();
+    this.currentOpportunity = s.opportunity ? s.pendingEvent : null;
+    if (this.reviewedOpportunity !== this.currentOpportunity) this.reviewedOpportunity = null;
     this.renderOpening(s, classicOpening);
     this.renderHud(s, m);
-    this.renderAlerts(m.alerts, s.getCopperheadAccess());
+    this.renderAlerts(m.alerts, s.getCopperheadAccess(), s.opportunity);
     this.el('contracts-badge').textContent = s.ship.travelPlan ? '–' : String(s.contractBoard.contracts.length);
     this.el('crew-badge').textContent = `${s.activeCrew().length}/${s.company.crew.length}`;
     const blocked = !s.canAdvance();
@@ -419,10 +427,13 @@ export default class UIController {
       <div class="hud-cell">${icon('crew')}<div><span class="hud-label">Crew</span><span class="hud-value">${s.activeCrew().length}<small>/${company.crew.length} fit</small></span>${bar(avgMorale, { color: conditionColor(avgMorale) })}</div></div>`;
   }
 
-  renderAlerts(alerts, copperhead) {
-    const notice = copperhead.hasDispatch ? `<div class="alert alert--info">${icon('route')}<span>Tamsin Rook has sent a dispatch from Copperhead.</span>
+  renderAlerts(alerts, copperhead, opportunity) {
+    const notice = copperhead.hasDispatch && !opportunity ? `<div class="alert alert--info">${icon('route')}<span>Tamsin Rook has sent a dispatch from Copperhead.</span>
       <button type="button" class="link-btn" data-action="copperhead-dispatch">Read Copperhead dispatch</button></div>` : '';
-    this.el('alert-banners').innerHTML = notice + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
+    const offer = opportunity ? `<div class="alert alert--info opportunity-alert">${icon('route')}
+      <div><strong>${esc(opportunity.title)}</strong><div>${esc(opportunity.hint)} Passes when you advance a day or depart.</div>
+      <button type="button" class="link-btn" data-action="review-opportunity">Review opportunity</button></div></div>` : '';
+    this.el('alert-banners').innerHTML = offer + notice + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
   }
 
   // ------------------------------------------------------------- bridge
@@ -432,7 +443,7 @@ export default class UIController {
     const docked = !ship.travelPlan;
     const here = s.currentSystem;
     // A gate stays selectable without a licence, so the travel panel can say why.
-    const free = docked && !s.isOver && !s.pendingEvent && !ship.activeContract;
+    const free = docked && !s.isOver && !s.hasBlockingEvent && !ship.activeContract;
     const canTravelTo = free ? [...new Set([...systemsIn(this.mapRegion ?? s.region).map((x) => x.id), ...here.connectedSystems.filter((id) => s.laneOpen(here.id, id) || isGateLane(here.id, id))])].filter((id) => id !== here.id) : [];
     if (this.mapSelection && !canTravelTo.includes(this.mapSelection)) this.mapSelection = null;
     const progress = ship.travelPlan ? (ship.travelPlan.totalDays - ship.travelPlan.daysRemaining + 0.5) / ship.travelPlan.totalDays : 0;
@@ -487,7 +498,7 @@ export default class UIController {
         <p class="voyage-days">Day ${plan.totalDays - plan.daysRemaining} of ${plan.totalDays}</p>
         ${c ? `<div class="voyage-contract">${typeBadge(c.type)} <span>${esc(c.description)}</span>
           <div class="kv"><span>On success</span><strong>${money(s.getContractSuccessPayout(c) - (c.advance ?? 0))}</strong></div>
-          <div class="kv"><span>Current odds</span><strong class="${chanceClass(chance)}">${chance}%</strong></div></div>` : '<p class="subtext">No contract: an empty run.</p>'}
+          <div class="kv"><span>Current odds</span><strong class="${chanceClass(chance)}">${chance}%</strong></div></div>${this.contractExit(s)}` : '<p class="subtext">No contract: an empty run.</p>'}
         ${routeCard(s)}
       </div>`;
     } else {
@@ -637,10 +648,19 @@ export default class UIController {
 
   // ---------------------------------------------------------- contracts
 
+  contractExit(s) {
+    const exit = s.getContractExit();
+    if (!exit || s.isOver) return '';
+    return `<details class="contract-exit"><summary>Abandon contract</summary>
+      <p class="subtext">Return the ${money(exit.refund)} deposit, lose up to ${exit.reputation} reputation, and lose standing with the brokers at both ports. Your ship continues to ${esc(systemById[exit.destination].short)}.</p>
+      <button type="button" class="btn-ghost btn-ghost--danger" data-action="abandon-contract">Confirm abandonment</button>
+    </details>`;
+  }
+
   renderContracts(s, suggestedId) {
     const { ship } = s;
     if (ship.travelPlan) {
-      this.el('panel-contracts').innerHTML = `<div class="panel"><h2>Contract Board</h2><p class="subtext">You're in transit. The board for ${esc(systemById[ship.travelPlan.to].name)} opens when you dock.</p></div>`;
+      this.el('panel-contracts').innerHTML = `<div class="panel"><h2>Contract Board</h2><p class="subtext">You're in transit. The board for ${esc(systemById[ship.travelPlan.to].name)} opens when you dock.</p>${this.contractExit(s)}</div>`;
       return;
     }
     const quotes = s.contractBoard.contracts.map((c) => ({ c, q: s.getContractQuote(c) }));
@@ -1071,18 +1091,21 @@ export default class UIController {
         <div class="kv-grid">
           <div class="kv"><span>On time</span><strong>${active.onTime} of ${route.onTimeTarget} needed</strong></div>
           <div class="kv"><span>Sailings accounted for</span><strong>${active.slot - (active.run ? 1 : 0)} of ${route.sailings}</strong></div>
-          <div class="kv"><span>Next departure</span><strong>${view.nextDeparture ? `Day ${view.nextDeparture}` : 'Final sailing dispatched'}</strong></div>
+          <div class="kv"><span>Next departure</span><strong>${active.withdrawAfterRun ? 'Withdrawal queued' : view.nextDeparture ? `Day ${view.nextDeparture}` : 'Final sailing dispatched'}</strong></div>
           <div class="kv"><span>Current load</span><strong>${active.run ? `Due day ${active.run.dueDay}` : 'No load aboard'}</strong></div>
           <div class="kv"><span>Late / partial / missed</span><strong>${active.late} / ${active.partial} / ${active.missed}</strong></div>
           <div class="kv"><span>Covered by Marrow</span><strong>${active.covered}</strong></div>
         </div>
         ${this.serviceFinances(active, 'Current term accounts')}
-        <p class="subtext">The captain returns along the same lane between the two ports. A departure can slip one day. A late or partial delivery costs ${money(route.lateCredit)}. A failed or missed sailing costs ${money(route.missedCredit)}.</p>
+        <p class="subtext">A departure can slip one day. A late or partial delivery costs ${money(route.lateCredit)}. A failed or missed sailing costs ${money(route.missedCredit)}. An uncovered departure also costs standing at both ports.</p>
         <div class="controls">
           ${available.map((entry) => `<button type="button" class="btn-secondary" data-action="service-reassign" data-arg="${esc(entry.id)}" ${active.run || s.isOver ? 'disabled' : ''}>Reassign to ${esc(entry.ship)}</button>`).join('')}
-          <button type="button" class="btn-ghost btn-ghost--danger" data-action="service-withdraw" ${active.run || s.isOver ? 'disabled' : ''}>Withdraw (${money(route.withdrawalFee)})</button>
         </div>
-        ${view.nextDeparture && s.reach.rival.status !== 'gone' ? `<div class="service-candidate">
+        ${s.isOver ? '' : active.withdrawAfterRun ? '<button type="button" class="btn-secondary" data-action="service-withdraw">Cancel queued withdrawal</button>' :
+          `<details><summary>Withdraw${active.run ? ' after this sailing' : ' from the supply run'}</summary>
+          <p class="subtext">Pay ${money(route.withdrawalFee)} and end the term${active.run ? ' once the current sailing is settled' : ' now'}.</p>
+          <button type="button" class="btn-ghost btn-ghost--danger" data-action="service-withdraw">Confirm route withdrawal</button></details>`}
+        ${view.nextDeparture && !active.withdrawAfterRun && s.reach.rival.status !== 'gone' ? `<div class="service-candidate">
           <h3>Standby cover</h3>
           <p class="subtext">Marrow Line can take a missed departure if the lane stays open. Reserve for ${money(route.standbyBooking)} and pay ${money(route.standbySailing)} if they sail. Covered loads do not count toward your on-time target.</p>
           ${view.standbyBlocker ? `<p class="subtext">${esc(view.standbyBlocker)}</p>` : `<button type="button" class="btn-secondary" data-action="service-cover" ${s.isOver ? 'disabled' : ''}>Reserve Marrow standby</button>`}
@@ -1334,20 +1357,24 @@ export default class UIController {
       const lean = (c.balance + 100) / 2;
       const isCopperhead = c.id === 'copperhead';
       const invitation = isCopperhead && copperhead.hasDispatch ? 'a dispatch is waiting in the Reach' : `go to the ${c.region === 'shoals' ? 'Shoals' : 'Reach'} to get involved`;
+      const role = c.withdrawn ? `you withdrew support for ${esc(FACTIONS[c.side].short)}` : c.side ? `you back ${esc(FACTIONS[c.side].short)}` : c.offered ? 'you stayed out' : invitation;
       const status = c.status === 'open'
-        ? `${c.daysLeft} days left · ${c.side ? `you back ${esc(FACTIONS[c.side].short)}` : c.offered ? 'you stayed out' : invitation}`
-        : `Over: ${esc(FACTIONS[c.winner].short)} won${c.side ? `, and you backed ${c.side === c.winner ? 'them' : esc(FACTIONS[c.side].short)}` : ''}`;
-      const dispatch = isCopperhead && copperhead.hasDispatch
+        ? `${c.daysLeft} days left · ${role}`
+        : `Over: ${esc(FACTIONS[c.winner].short)} won${c.withdrawn ? ` · ${role}` : c.side ? `, and you backed ${c.side === c.winner ? 'them' : esc(FACTIONS[c.side].short)}` : ''}`;
+      const dispatch = isCopperhead && copperhead.hasDispatch && !s.pendingEvent
         ? '<button type="button" class="btn-secondary" data-action="copperhead-dispatch">Read Copperhead dispatch</button>' : '';
       const aid = isCopperhead && copperhead.aidOffered ? `<p class="subtext">Send refinery spares through a Kejik broker to bolster Copperhead before the vote.${copperhead.aidBlocker ? ` ${esc(copperhead.aidBlocker)}` : ''}</p>
         <button type="button" class="btn-secondary" data-action="copperhead-aid" ${copperhead.aidBlocker ? 'disabled' : ''}>Forward relief from Kejik Gate (${money(copperhead.aidCost)})</button>` : '';
+      const withdraw = c.status === 'open' && c.side && !c.withdrawn && !s.isOver ? `<details><summary>Withdraw support</summary>
+        <p class="subtext">Lose up to ${FACTION_RULES.withdrawStanding} standing with ${esc(FACTIONS[c.side].short)} and forfeit any reward from the outcome.</p>
+        <button type="button" class="btn-ghost btn-ghost--danger" data-action="withdraw-crisis" data-arg="${c.id}">Confirm withdrawal</button></details>` : '';
       return `<li class="crisis${c.status === 'over' ? ' crisis--over' : ''}">
         <div class="faction__head"><strong>${esc(c.title)}</strong> <span class="chip ${c.status === 'open' ? 'chip--warn' : ''}">${c.status === 'open' ? 'Under way' : 'Settled'}</span></div>
         <div class="crisis__tug"><span style="color:${FACTIONS[b].color}">${esc(FACTIONS[b].label)}</span>
           <span class="crisis__bar" style="background:linear-gradient(90deg, ${FACTIONS[b].color}66, rgba(148,163,184,.15) 50%, ${FACTIONS[a].color}66)"><span class="crisis__mark" style="left:${lean.toFixed(1)}%"></span></span>
           <span style="color:${FACTIONS[a].color}">${esc(FACTIONS[a].label)}</span></div>
         <p class="subtext">${status}</p>
-        ${dispatch}${aid}
+        ${dispatch}${aid}${withdraw}
         ${isCopperhead && copperhead.aidForwarded ? '<p class="subtext">Your relief shipment was booked at Kejik Gate.</p>' : ''}
       </li>`;
     }).join('');
@@ -1536,7 +1563,7 @@ export default class UIController {
     if (s.status === 'lost') html = this.endModalClosed ? '' : this.gameOverModal(s);
     else if (s.status === 'won') html = this.victoryModal(s);
     else if (s.pendingCombat) html = this.combatModal(s);
-    else if (s.pendingEvent) html = this.eventModal(s);
+    else if (s.pendingEvent && (s.hasBlockingEvent || this.reviewedOpportunity === s.pendingEvent)) html = this.eventModal(s);
     else if (s.lastEventResult) html = this.resultModal(s.lastEventResult);
     else if (s.pendingFleetCall) html = this.fleetCallModal(s);
     else if (s.pendingReport) html = this.reportModal(s.pendingReport);
@@ -1587,7 +1614,7 @@ export default class UIController {
 
   eventModal(s) {
     const e = s.pendingEvent;
-    const options = e.options.map((o, i) => `<button type="button" class="event-option" data-action="event-choice" data-arg="${i}" ${o.disabledReason ? 'disabled' : ''}>
+    const options = s.getEventOptions().map((o, i) => `<button type="button" class="event-option" data-action="event-choice" data-arg="${i}" ${o.disabledReason ? 'disabled' : ''}>
       <span class="event-option__label">${esc(o.label)}</span>
       ${o.hint && !(o.check && /check$/i.test(o.hint)) ? `<span class="event-option__hint">${esc(o.hint)}</span>` : ''}
       ${o.check ? `<span class="event-option__check">${icon('dice')} ${esc(titleCase(o.check.skill))} check · ${esc(o.check.who)} · <b class="${chanceClass(o.check.chance)}">${o.check.chance}%</b></span>` : ''}
@@ -1598,6 +1625,9 @@ export default class UIController {
       <h2 id="modal-title">${esc(e.title)}</h2>
       ${String(e.text).split(/\n\n+/).map((para) => `<p class="modal-text">${esc(para)}</p>`).join('')}
       <div class="event-options">${options}</div>
+      ${s.opportunity ? `<p class="subtext">${esc(s.opportunity.hint)}</p><div class="modal-actions">
+        <button type="button" class="btn-secondary" data-action="close-opportunity">Back to ship</button>
+        <button type="button" class="btn-ghost" data-action="pass-opportunity">Let it pass</button></div>` : ''}
     </div>`;
   }
 
@@ -1619,6 +1649,7 @@ export default class UIController {
       <div class="radio-from">${captain ? avatar(captain, 40) : ''}<div><strong>Captain ${esc(c.captain)}</strong><span class="subtext">${esc(temper?.label ?? '')}${rec ? ` · ${esc(trustLabel(rec.trust))} (trust ${Math.round(rec.trust)})` : ''}</span></div></div>
       <p class="modal-text">${esc(c.text)}</p>
       <div class="event-options">${options}</div>
+      <div class="modal-actions"><button type="button" class="btn-secondary" data-action="delegate-fleet-call">Let the captain handle it</button></div>
       <p class="subtext">Backing your captain's call builds trust. Overruling costs some, and more if it goes wrong. A trusted captain (${FLEET_RULES.trustedAt}+) runs the ship better; one who stops trusting you (${FLEET_RULES.resignAt} or less) quits.</p>
     </div>`;
   }

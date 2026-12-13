@@ -37,6 +37,7 @@ const headingTo = (...ids) => (s) => Boolean(s.ship.travelPlan) && ids.includes(
 export const EVENTS = [
   {
     id: 'distress-beacon',
+    pass: { option: 2, hint: 'The crew relays the call and loses morale.' },
     context: 'transit',
     weight: 10,
     title: 'Distress Beacon',
@@ -93,6 +94,7 @@ export const EVENTS = [
   },
   {
     id: 'crew-dispute',
+    pass: { option: 2, hint: 'The dispute goes unresolved and morale falls.' },
     context: 'any',
     weight: 7,
     condition: (s) => s.activeCrew().length >= 3,
@@ -125,6 +127,8 @@ export const EVENTS = [
   },
   {
     id: 'stowaway',
+    pass: { hint: 'The stowaway slips away at the next port. You miss a chance to hire them.',
+      text: () => 'The crew leave out a blanket. At the next berth the blanket is folded and the stowaway is gone.' },
     context: 'transit',
     weight: 5,
     title: 'Stowaway',
@@ -137,6 +141,7 @@ export const EVENTS = [
   },
   {
     id: 'sensor-ghost',
+    pass: { option: 1, hint: 'The contact falls out of sensor range.' },
     context: 'transit',
     weight: 6,
     title: 'Sensor Ghost',
@@ -161,6 +166,9 @@ export const EVENTS = [
   },
   {
     id: 'family-news',
+    pass: { hint: 'The crew member gets no advance and loses morale.',
+      effects: { moraleOf: [{ who: 'crewA', amount: -15 }] },
+      text: ({ ctx }) => `${ctx.crewA} stops checking for a reply and sends what they can home.` },
     context: 'any',
     weight: 5,
     title: 'News from Home',
@@ -186,6 +194,7 @@ export const EVENTS = [
   },
   {
     id: 'derelict',
+    pass: { option: 2, hint: 'The freighter drifts out of reach.' },
     context: 'transit',
     weight: 6,
     title: 'Derelict Freighter',
@@ -213,6 +222,7 @@ export const EVENTS = [
   },
   {
     id: 'rush-bonus',
+    pass: { option: 1, jobBound: true, hint: 'The client drops the bonus and keeps the original delivery terms.' },
     context: 'transit',
     weight: 6,
     condition: (s) => Boolean(s.ship.activeContract) && s.ship.travelPlan?.daysRemaining >= 2,
@@ -238,6 +248,7 @@ export const EVENTS = [
   },
   {
     id: 'old-contact',
+    pass: { hint: 'The broker gives the work to another ship.', text: () => 'The broker booked another ship while you were away.' },
     context: 'docked',
     weight: 5,
     title: 'An Old Contact',
@@ -251,6 +262,7 @@ export const EVENTS = [
   },
   {
     id: 'parts-dealer',
+    pass: { option: 1, hint: 'The dealer sells the parts elsewhere.' },
     context: 'docked',
     weight: 5,
     condition: (s) => s.currentSystem.repairCostModifier >= 1,
@@ -265,6 +277,7 @@ export const EVENTS = [
   },
   {
     id: 'shore-leave',
+    pass: { option: 2, hint: 'The crew loses morale if the request goes unanswered.' },
     context: 'docked',
     weight: 4,
     condition: (s) => s.averageFatigue() >= 45,
@@ -279,6 +292,7 @@ export const EVENTS = [
   // ------------------------------------------------------ Marrow Line
   {
     id: 'rival-undercut',
+    pass: { option: 1, hint: 'Marrow Line picks up customers and your local standing drops.' },
     context: 'docked',
     weight: 6,
     condition: (s) => rivalActive(s) && s.rivalShareAt(s.ship.location) >= 0.3,
@@ -296,6 +310,8 @@ export const EVENTS = [
   },
   {
     id: 'rival-distress',
+    pass: { hint: 'Marrow Line remembers who kept flying.', effects: { rivalRelation: -8, morale: -2 },
+      text: ({ ctx }) => `You leave the ${ctx.rivalShip} to wait on the beacon. Their captain forwards the traffic log to Dessa.` },
     context: 'transit',
     weight: 5,
     condition: (s) => rivalActive(s),
@@ -313,6 +329,7 @@ export const EVENTS = [
   },
   {
     id: 'rival-poach',
+    pass: { option: 2, hint: 'The crew member takes Dessa’s offer.' },
     context: 'docked',
     weight: 4,
     condition: (s) => rivalActive(s) && s.company.crew.filter((c) => !c.isFounder).length >= 3,
@@ -330,6 +347,7 @@ export const EVENTS = [
   },
   {
     id: 'rival-sabotage',
+    pass: { option: 3, hint: 'Your engineer splices the line quietly. The engines take the damage and the culprit gets away.' },
     context: 'docked',
     weight: 6,
     condition: (s) => rivalActive(s) && s.reach.rival.relation <= -30,
@@ -349,6 +367,7 @@ export const EVENTS = [
   },
   {
     id: 'rival-truce',
+    pass: { option: 1, hint: 'Dessa gives the run to someone else and takes the silence personally.' },
     context: 'docked',
     weight: 5,
     condition: (s) => rivalActive(s) && s.reach.rival.relation >= 25,
@@ -363,6 +382,8 @@ export const EVENTS = [
   },
   {
     id: 'rival-folding',
+    pass: { hint: 'Dessa stops waiting for your answer. The company can still fold on its own.',
+      effects: { rivalRelation: -5 }, text: () => 'Dessa leaves the berth without an agreement. The bank still holds the lien on her last ship.' },
     context: 'docked',
     weight: 0,
     scripted: true,
@@ -397,6 +418,7 @@ export const EVENTS = [
   },
   {
     id: 'saltmarsh-fever',
+    pass: { option: 2, hint: 'You miss the relief run and the crew loses morale.' },
     context: 'docked',
     weight: 6,
     condition: (s) => inShoals(s) && !s.ship.travelPlan && s.ship.location !== 'saltmarsh',
@@ -411,6 +433,7 @@ export const EVENTS = [
   },
   {
     id: 'reef-names',
+    pass: { option: 2, hint: 'The crew logs the wreck’s position. No one takes down the names.' },
     context: 'transit',
     weight: 6,
     condition: (s) => headingTo('pale-reef', 'wrens-edge', 'copperhead')(s) && (s.ship.travelPlan.from === 'pale-reef' || s.ship.travelPlan.to === 'pale-reef'),
@@ -427,6 +450,7 @@ export const EVENTS = [
   },
   {
     id: 'claim-jumpers',
+    pass: { option: 2, hint: 'The prospectors fend for themselves. Local standing drops.' },
     context: 'docked',
     weight: 6,
     condition: at('copperhead', 'wrens-edge'),
@@ -437,7 +461,7 @@ export const EVENTS = [
         success: { cash: 4200, rep: 3, xp: 20, standing: 6 }, successText: ({ ctx }) => `${ctx.captain} parks the ship over the claim with the running lights on and the weapons bay open. The jumpers think better of it. The prospectors pay you $4,200 from the first barge.`,
         failure: { hull: -9, injure: { who: 'crewA', days: [2, 5] }, standing: -2 }, failureText: ({ ctx }) => `They don't think better of it. ${ctx.crewA} is hurt in the exchange and the hull is scarred. The registrar arrives the next day, too late.` },
       { label: 'Sell them a ride out instead', hint: 'Safe; a small fee', effects: { cash: 600, standing: 1 }, text: () => "You fly the prospectors to safety for $600. They'll file again somewhere else." },
-      { label: 'Stay out of it', effects: { standing: -1 }, text: () => 'You keep the ship docked. The prospectors find someone else, or they don\'t.' }
+      { label: 'Stay out of it', effects: { standing: -1 }, text: () => 'You leave the claim to the prospectors. They find someone else, or they don\'t.' }
     ]
   }
 ];
@@ -508,6 +532,7 @@ EVENTS.push(
   },
   {
     id: 'piracy-witness',
+    pass: { option: 1, hint: 'The witness files the report. Heat rises.' },
     context: 'docked',
     weight: 6,
     condition: (s) => (s.heat ?? 0) >= 15 && (s.reach?.stations?.[s.ship.location]?.security ?? s.currentSystem.security) >= 50,
@@ -544,6 +569,8 @@ EVENTS.push(
   },
   {
     id: 'derelict-locker',
+    pass: { hint: 'The work party stows the locker while you attend to other work.',
+      text: () => 'The work party closes the locker and puts it back where it belongs.' },
     context: 'docked',
     weight: 8,
     condition: (s) => derelictAdrift(s) && s.derelict.crew.length >= 1 && s.ship.location === 'hollow-drift',

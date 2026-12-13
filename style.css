@@ -164,6 +164,9 @@ select, input {
 .alert--critical { background: #450a0a; border: 1px solid #b91c1c; color: #fecaca; }
 .alert--warning { background: #422006; border: 1px solid #b45309; color: #fde68a; }
 .alert--info { background: #0c1a33; border: 1px solid #1d4ed8; color: #bfdbfe; }
+.opportunity-alert { align-items: flex-start; }
+.opportunity-alert strong { color: #e2e8f0; }
+.opportunity-alert button, .contract-exit { margin-top: 0.4rem; }
 
 /* --------------------------------------------------------------- tabs */
 .tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.2rem 0 0.8rem; border-bottom: 1px solid var(--line); padding-bottom: 0.5rem; }

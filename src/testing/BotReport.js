@@ -3,7 +3,7 @@ import { serviceAccounts } from '../engine/ServiceRoutes.js';
 export function createBotReport(seed, daysRequested, session) {
   return {
     seed, daysRequested, daysCompleted: 0, stopReason: 'NOT_STARTED',
-    startDay: session?.day ?? 1, startCash: session?.company?.cash ?? 0, startStats: { s: session?.stats?.missionsSucceeded ?? 0, p: session?.stats?.missionsPartial ?? 0, f: session?.stats?.missionsFailed ?? 0 },
+    startDay: session?.day ?? 1, startCash: session?.company?.cash ?? 0, startStats: { s: session?.stats?.missionsSucceeded ?? 0, p: session?.stats?.missionsPartial ?? 0, f: session?.stats?.missionsFailed ?? 0, passed: session?.stats?.opportunitiesPassed ?? 0, abandoned: session?.stats?.missionsAbandoned ?? 0 },
     finalCash: 0, finalFuel: 0, finalIntegrity: 0, finalLocation: '', finalCrew: 0, lowestCash: session?.company?.cash ?? 0,
     missionsAccepted: 0, missionsSucceeded: 0, missionsPartial: 0, missionsFailed: 0, totalMissionsCompleted: 0,
     careerXP: 0, repairsPerformed: 0, restsPerformed: 0, refuelsPerformed: 0, crewQuit: 0, hires: 0, modulesBought: 0, shipsBought: 0, fleetBought: 0, eventsResolved: 0, kinds: {},
@@ -24,6 +24,8 @@ export function finalizeBotReport(report, session) {
   report.missionsSucceeded = st.missionsSucceeded - report.startStats.s;
   report.missionsPartial = st.missionsPartial - report.startStats.p;
   report.missionsFailed = st.missionsFailed - report.startStats.f;
+  report.missionsAbandoned = st.missionsAbandoned - report.startStats.abandoned;
+  report.opportunitiesPassed = st.opportunitiesPassed - report.startStats.passed;
   report.totalMissionsCompleted = report.missionsSucceeded + report.missionsPartial + report.missionsFailed;
   report.careerXP = company.crew.reduce((sum, crew) => sum + (crew.experience ?? 0), 0);
   report.crewQuit = session.stats.crewQuit;

@@ -53,7 +53,7 @@ export function getShipMarket(s) {
 
 export function getYardBlocker(s) {
   if (s.isOver) return 'The company is closed.';
-  if (s.pendingEvent) return 'Deal with the current situation first.';
+  if (s.hasBlockingEvent) return 'Deal with the current situation first.';
   if (s.ship.travelPlan) return 'Dock at a shipyard first.';
   if (!s.currentSystem.yard) return 'No shipyard here: New Canaan and Arclight Yard sell ships.';
   if (s.ship.activeContract) return 'Finish your contract first.';
