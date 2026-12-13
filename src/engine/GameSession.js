@@ -1012,7 +1012,24 @@ export default class GameSession {
         chance: blocker ? null : ship.getSuccessChance(offer)
       };
     });
-    return { ...view, fleet };
+    const routeShip = this.getFleetShip(this.supplyChain.oreRouteEntryId);
+    const oreRoute = {
+      assigned: routeShip ? {
+        id: routeShip.id, name: routeShip.ship.name, status: Fleet.oreRouteStatus(this, routeShip).text,
+        payroll: routeShip.crew.reduce((sum, crew) => sum + crew.wage, 0)
+      } : null,
+      candidates: routeShip ? [] : this.fleet.map((entry) => ({
+        id: entry.id, name: entry.ship.name, blocker: Fleet.oreRouteBlocker(this, entry)
+      })),
+      deliveries: this.supplyChain.oreRouteDeliveries
+    };
+    return { ...view, fleet, oreRoute };
+  }
+
+  setCinderOreRoute(entryId, assigned) {
+    const blocker = this.guard();
+    if (blocker) return blocker;
+    return Fleet.setOreRoute(this, entryId, assigned);
   }
 
   assignSupplyChain(id, entryId) {

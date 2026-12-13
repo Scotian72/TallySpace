@@ -14,16 +14,18 @@ const manifestId = (batch, leg) => `CB-${batch}-${leg}`;
 const travelDays = (leg) => laneDays(systemById[CHAIN.legs[leg].from], systemById[CHAIN.legs[leg].to]);
 const inBelt = (s) => systemById[s.ship.location]?.region === CHAIN.region;
 export const isChainContract = (contract) => typeof contract?.id === 'string' && /^CB-\d+-(ore|plates)$/.test(contract.id);
+export const onOreRoute = (s, entry) => Boolean(entry && s.supplyChain?.oreRouteEntryId === entry.id);
 
 function newOffer(day, leg, quantity) {
   const claimBy = day + CHAIN.offerDays;
-  return { leg, quantity, phase: 'offer', claimBy, dueDay: claimBy + travelDays(leg) + CHAIN.deliveryGrace, readyDay: null, waitUntil: null, entryId: null };
+  return { leg, quantity, phase: 'offer', claimBy, dueDay: claimBy + travelDays(leg) + CHAIN.deliveryGrace, readyDay: null, waitUntil: null, entryId: null, regular: false };
 }
 
 export function newSupplyChain(day) {
   return {
     batch: 1, nextDay: null, current: newOffer(day, 'ore', CHAIN.oreUnits), reports: [], watchedBatch: null, watchedReports: [],
-    playerDeliveries: 0, carrierDeliveries: 0, yardOrdersFilled: 0
+    playerDeliveries: 0, carrierDeliveries: 0, yardOrdersFilled: 0,
+    oreRouteEntryId: null, oreRouteDeliveries: 0, firstOreRouteDeliveryDay: null
   };
 }
 
@@ -50,6 +52,10 @@ export function loadSupplyChain(s, raw) {
   book.playerDeliveries = count(raw.playerDeliveries, raw.batch * 2);
   book.carrierDeliveries = count(raw.carrierDeliveries, raw.batch * 2);
   book.yardOrdersFilled = count(raw.yardOrdersFilled, raw.batch);
+  if (typeof raw.oreRouteEntryId === 'string' && raw.oreRouteEntryId !== s.serviceBook.active?.entryId
+    && s.fleet.some((entry) => entry.id === raw.oreRouteEntryId)) book.oreRouteEntryId = raw.oreRouteEntryId;
+  book.oreRouteDeliveries = count(raw.oreRouteDeliveries, Math.min(book.batch, book.playerDeliveries));
+  if (book.oreRouteDeliveries) book.firstOreRouteDeliveryDay = date(raw.firstOreRouteDeliveryDay, s.day) ?? s.day;
   book.reports = loadReports(s, raw.reports, book.batch);
   book.watchedBatch = count(raw.watchedBatch, book.batch) || null;
   book.watchedReports = loadReports(s, raw.watchedReports, book.batch).filter((report) => report.batch === book.watchedBatch);
@@ -64,11 +70,12 @@ export function loadSupplyChain(s, raw) {
     if ((phase !== 'waiting' || waitUntil) && (!['carrier', 'processing'].includes(phase) || readyDay)
       && (phase !== 'processing' || leg === 'ore')) {
       const entryId = phase === 'fleet' && typeof current.entryId === 'string' ? current.entryId : null;
-      book.current = { leg, quantity, phase, claimBy, dueDay, readyDay, waitUntil, entryId };
+      const regular = phase === 'fleet' && leg === 'ore' && current.regular === true;
+      book.current = { leg, quantity, phase, claimBy, dueDay, readyDay, waitUntil, entryId, regular };
       const assigned = assignedShip(s, book.current);
       const keep = assigned && matchesVoyage(assigned, book) ? assigned : null;
       if (['player', 'fleet'].includes(phase) && !keep) {
-        Object.assign(book.current, { phase: 'waiting', readyDay: null, waitUntil: s.day + CHAIN.blockedPickupDays, entryId: null });
+        Object.assign(book.current, { phase: 'waiting', readyDay: null, waitUntil: s.day + CHAIN.blockedPickupDays, entryId: null, regular: false });
       }
       discardUnmatchedContracts(s, keep);
       return book;
@@ -117,9 +124,9 @@ export function chainOffer(s) {
   };
 }
 
-export function awardChainContract(s, entry = null) {
+export function awardChainContract(s, entry = null, regular = false) {
   watchBatch(s.supplyChain);
-  Object.assign(s.supplyChain.current, { phase: entry ? 'fleet' : 'player', entryId: entry?.id ?? null });
+  Object.assign(s.supplyChain.current, { phase: entry ? 'fleet' : 'player', entryId: entry?.id ?? null, regular });
   addReport(s, 'dispatch', entry ? 'fleet' : 'player', undefined, entry?.ship.name);
 }
 
@@ -172,7 +179,7 @@ function dispatchCarrier(s) {
 
 function handoff(s, reason) {
   const current = s.supplyChain.current;
-  Object.assign(current, { phase: 'waiting', waitUntil: s.day + CHAIN.blockedPickupDays, entryId: null });
+  Object.assign(current, { phase: 'waiting', waitUntil: s.day + CHAIN.blockedPickupDays, entryId: null, regular: false });
   addReport(s, reason, 'carrier');
   dispatchCarrier(s);
 }
@@ -203,8 +210,12 @@ function settle(s, actor, outcome, shipName = null) {
   if (!delivered) { closeBatch(s); return; }
   if (actor === 'carrier') book.carrierDeliveries += 1;
   else book.playerDeliveries += 1;
+  if (current.regular) {
+    book.oreRouteDeliveries += 1;
+    book.firstOreRouteDeliveryDay ??= s.day;
+  }
   if (current.leg === 'ore' && delivered >= CHAIN.orePerPlate) {
-    Object.assign(current, { phase: 'processing', quantity: delivered, readyDay: s.day + CHAIN.smeltDays, waitUntil: null, entryId: null });
+    Object.assign(current, { phase: 'processing', quantity: delivered, readyDay: s.day + CHAIN.smeltDays, waitUntil: null, entryId: null, regular: false });
     return;
   }
   if (current.leg === 'plates') {
@@ -281,6 +292,10 @@ export function chainProblems(s) {
   }
   if (reports.length > REPORTS_KEPT || watchedReports.length > REPORTS_KEPT
     || watchedReports.some((report) => report.batch !== watchedBatch)) problems.push('Cinder shipment history is inconsistent');
+  if ((book.oreRouteEntryId !== null && (book.oreRouteEntryId === s.serviceBook.active?.entryId
+    || !s.fleet.some((entry) => onOreRoute(s, entry)))) || (current?.regular && (current.phase !== 'fleet' || current.leg !== 'ore'))
+    || book.oreRouteDeliveries > Math.min(book.batch, book.playerDeliveries)
+    || Boolean(book.firstOreRouteDeliveryDay) !== (book.oreRouteDeliveries > 0)) problems.push('Cinder ore route is inconsistent');
   const assigned = assignedShip(s, current);
   const carriers = [s.ship, ...s.fleet.map((entry) => entry.ship)].filter((ship) => isChainContract(ship.activeContract));
   if (['player', 'fleet'].includes(current?.phase) ? !assigned || carriers.length !== 1 || !matchesVoyage(assigned, book) : carriers.length) {

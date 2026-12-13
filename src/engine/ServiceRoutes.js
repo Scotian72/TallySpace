@@ -2,6 +2,7 @@ import { BID_TERMS, SERVICE_ROUTE as ROUTE } from '../data/serviceRoutes.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { RIVAL } from '../data/reach.js';
 import * as Reach from './Reach.js';
+import { onOreRoute } from './SupplyChain.js';
 
 const counts = ['onTime', 'late', 'partial', 'missed', 'covered'];
 const stages = ['renewable', 'lost', 'withdrawn'];
@@ -131,6 +132,7 @@ export function recordFreightReceipt(s, entry, amount) {
 
 function eligibleShip(s, entry) {
   if (!entry) return 'Add a second ship at a shipyard first.';
+  if (onOreRoute(s, entry)) return 'This ship is assigned to the Cinder Ore Run.';
   if (entry.ship.travelPlan) return 'Wait until the fleet ship is docked.';
   const port = systemById[entry.ship.location];
   if (!port || port.region !== systemById[ROUTE.ports[0]].region) return 'Bring the ship into the Tally Reach first.';

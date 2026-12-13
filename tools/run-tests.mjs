@@ -3852,6 +3852,112 @@ test('CS18 the Cinder chart renders launch, handoff, and dispatch tracking from 
   assert.match(output['panel-bridge'].innerHTML, /You passed the ore shipment to Windlass Freight/);
 });
 
+test('CS19 a standing ore assignment ships successive batches while the flagship works elsewhere', () => {
+  let { g, e } = fleetGame();
+  const { ore, plates } = CINDER_CHAIN.legs;
+  const flagship = g.ship.location;
+  while (e.crew.length < Math.max(e.ship.minCrew, 2)) assert.ok(g.hireToFleet(e.id, 0).ok);
+  e.ship.location = ore.to;
+  assert.ok(g.setCinderOreRoute(e.id, true).ok);
+  const other = g.contractBoard.contracts.find((contract) => !g.getContractBlocker(contract) && !CONTRACT_TYPES[contract.type].illegal);
+  assert.ok(other && g.acceptContract(other.id).ok);
+  g = roundTrip(g);
+  e = g.getFleetShip(e.id);
+  g.getSuccessChance = () => 100;
+  play(g, 1);
+  assert.equal(e.ship.travelPlan?.to, ore.from);
+  assert.equal(e.ship.activeContract, null);
+  assert.notEqual(g.ship.location, ore.from);
+  for (let i = 0; i < 14 && !e.ship.activeContract; i += 1) play(g, 1);
+  assert.equal(e.ship.activeContract?.id, 'CB-1-ore');
+  assert.equal(e.ship.activeContract.payout, CINDER_CHAIN.oreRoute.pay);
+  assert.equal(g.supplyChain.current.regular, true);
+  g = roundTrip(g);
+  e = g.getFleetShip(e.id);
+  g.getSuccessChance = () => 100;
+  for (let i = 0; i < 55 && g.supplyChain.oreRouteDeliveries < 2; i += 1) play(g, 1);
+  assert.ok(g.ship.totalMissionsCompleted > 0);
+  assert.notEqual(g.ship.location, flagship);
+  assert.equal(g.supplyChain.oreRouteDeliveries, 2);
+  assert.ok(g.supplyChain.firstOreRouteDeliveryDay < g.day);
+  assert.equal(g.supplyChain.current.phase, 'processing');
+  assert.equal(e.ship.location, ore.to);
+  const reports = g.supplyChain.reports;
+  assert.ok(reports.some((row) => row.leg === 'plates' && row.kind === 'success' && row.actor === 'carrier'));
+  assert.ok(reports.some((row) => row.kind === 'yard' && row.quantity === CINDER_CHAIN.oreUnits / CINDER_CHAIN.orePerPlate));
+  assert.ok(g.market.stations[plates.to].parts.stock > 0);
+  assert.equal(reports[0].shipName, e.ship.name);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CS20 ending the ore run lets loaded freight settle and releases following work to Windlass', () => {
+  let { g, e } = fleetGame();
+  e.ship.location = CINDER_CHAIN.legs.ore.from;
+  g.getSuccessChance = () => 100;
+  assert.ok(g.setCinderOreRoute(e.id, true).ok);
+  play(g, 1);
+  assert.equal(e.ship.activeContract?.id, 'CB-1-ore');
+  assert.ok(g.setCinderOreRoute(e.id, false).ok);
+  assert.equal(g.setCinderOreRoute(e.id, false).ok, false);
+  g = roundTrip(g);
+  e = g.getFleetShip(e.id);
+  g.getSuccessChance = () => 100;
+  assert.equal(g.supplyChain.oreRouteEntryId, null);
+  play(g, 42);
+  assert.equal(g.supplyChain.oreRouteDeliveries, 1);
+  assert.ok(g.supplyChain.reports.some((row) => row.batch > 1 && row.leg === 'ore' && row.actor === 'carrier'));
+  assert.equal(e.ship.location, CINDER_CHAIN.legs.ore.to);
+  assert.equal(e.ship.travelPlan, null);
+  assert.equal(e.orders.hold, true);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CS21 closed lanes let ore tenders pass without breaking the regular assignment', () => {
+  const { g, e } = fleetGame();
+  const { from, to } = CINDER_CHAIN.legs.ore;
+  while (e.crew.length < Math.max(e.ship.minCrew, 2)) assert.ok(g.hireToFleet(e.id, 0).ok);
+  e.ship.location = from;
+  g.getSuccessChance = () => 100;
+  const closure = Reach.forceCondition(g, 'blockade', Reach.laneKey(from, to));
+  closure.until = g.day + CINDER_CHAIN.offerDays + 2;
+  assert.ok(g.setCinderOreRoute(e.id, true).ok);
+  assert.match(g.getSupplyChainView().oreRoute.assigned.status, /lane is closed/);
+  play(g, CINDER_CHAIN.offerDays);
+  assert.equal(e.ship.activeContract, null);
+  assert.equal(g.supplyChain.current.phase, 'waiting');
+  play(g, 4);
+  assert.ok(g.supplyChain.reports.some((row) => row.leg === 'ore' && row.kind === 'dispatch' && row.actor === 'carrier'));
+  assert.equal(g.supplyChain.oreRouteEntryId, e.id);
+  assert.equal(g.supplyChain.oreRouteDeliveries, 0);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CS22 the map exposes the ore assignment and prevents overlapping route orders', () => {
+  const { g, e } = fleetGame();
+  g.status = 'freeplay';
+  g.reputation = 100;
+  assert.match(g.setCinderOreRoute(e.id, true).message, /transit licence/);
+  g.gateLicence = { day: g.day };
+  const output = {};
+  const ui = Object.create(UIController.prototype);
+  ui.el = (id) => output[id] ??= {};
+  ui.mapRegion = CINDER_CHAIN.region;
+  ui.renderBridge(g, g.getMetrics());
+  assert.match(output['panel-bridge'].innerHTML, /data-action="ore-route-assign"/);
+  assert.ok(g.setCinderOreRoute(e.id, true).ok);
+  assert.equal(g.setCinderOreRoute(e.id, true).ok, false);
+  assert.match(g.bidForService(e.id, 'priority').message, /assigned to the Cinder Ore Run/);
+  assert.match(g.setFleetOrder(e.id, 'hold', true).message, /End the ore assignment/);
+  ui.renderBridge(g, g.getMetrics());
+  assert.match(output['panel-bridge'].innerHTML, /data-action="ore-route-release"/);
+  assert.ok(g.setCinderOreRoute(e.id, false).ok);
+  assert.ok(g.bidForService(e.id, 'priority').ok);
+  assert.match(g.setCinderOreRoute(e.id, true).message, /committed to the Arclight Supply Run/);
+  const damaged = g.toSave();
+  damaged.supplyChain.oreRouteEntryId = e.id;
+  assert.equal(GameSession.fromSave(damaged).supplyChain.oreRouteEntryId, null);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;

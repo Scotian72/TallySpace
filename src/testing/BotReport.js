@@ -46,8 +46,8 @@ export function finalizeBotReport(report, session) {
     termsProven: service.termsProven, onTime: service.active?.onTime ?? service.lastTerm?.onTime ?? 0,
     lastAccounts: serviceAccounts(service.lastTerm)
   };
-  const { playerDeliveries, carrierDeliveries, yardOrdersFilled } = session.supplyChain;
-  report.cinder = { playerDeliveries, carrierDeliveries, yardOrdersFilled };
+  const { playerDeliveries, carrierDeliveries, yardOrdersFilled, oreRouteDeliveries } = session.supplyChain;
+  report.cinder = { playerDeliveries, carrierDeliveries, yardOrdersFilled, oreRouteDeliveries };
   report.gateJumps = session.stats.gateJumps ?? 0;
   report.licensed = Boolean(session.gateLicence);
   report.characters = Object.entries(session.characters ?? {}).map(([id, st]) => `${id}:${st.stage}${st.status === 'left' ? 'x' : ''}`).join(',');

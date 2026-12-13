@@ -12,6 +12,7 @@ export const CINDER_CHAIN = {
   blockedPickupDays: 5,
   restDays: 9,
   lateFee: 900,
+  oreRoute: { name: 'Cinder Ore Run', pay: 24000 },
   legs: {
     ore: { from: 'ember-wells', to: 'tern-kilns', cargo: 'ore', pay: 5600, risk: 18 },
     plates: { from: 'tern-kilns', to: 'bellows-station', cargo: 'rolled plates', pay: 6400, risk: 12 }

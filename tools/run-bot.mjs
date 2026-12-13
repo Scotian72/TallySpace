@@ -14,8 +14,8 @@ const start = process.argv[6] ?? 'classic';
 const copperheadSide = process.env.BOT_COPPERHEAD ?? null;
 const passOpportunities = process.env.BOT_PASS_OPPORTUNITIES === '1';
 const cinder = process.env.BOT_CINDER ?? null;
-if (cinder && (!['haul', 'pass'].includes(cinder) || start !== 'classic')) {
-  throw new Error('BOT_CINDER must be haul or pass and uses the Classic Cinder Belt fixture.');
+if (cinder && (!['haul', 'pass', 'route'].includes(cinder) || start !== 'classic')) {
+  throw new Error('BOT_CINDER must be haul, pass, or route and uses a Classic fixture.');
 }
 if (copperheadSide && !['freeholds', 'consortium'].includes(copperheadSide)) {
   throw new Error('BOT_COPPERHEAD must be freeholds or consortium.');
@@ -30,6 +30,17 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       ? newDerelictGame({ seed: 1000 + i, difficulty, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
       : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
     if (cinder) {
+      if (cinder === 'route') {
+        game.company.cash += 250000;
+        const listing = game.getShipMarket().slice().sort((a, b) => a.price - b.price)[0];
+        const bought = game.buyUsedForFleet(listing.id, false);
+        if (!bought.ok) throw new Error(bought.message);
+        const [entry] = game.fleet;
+        const best = game.company.availableCrew.reduce((best, crew, index, pool) => crew.attributes.command > pool[best].attributes.command ? index : best, 0);
+        const hired = game.hireToFleet(entry.id, best);
+        if (!hired.ok) throw new Error(hired.message);
+        game.setFleetOrder(entry.id, 'calls', 'captain');
+      }
       game.ship.location = CINDER_CHAIN.legs.ore.from;
       game.gateLicence = { day: game.day };
       game.contractBoard.refreshContracts(game.day, game.ship.location, { reputation: game.reputation, world: contractWorld(game) });
@@ -54,7 +65,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   const margins = rows.map((r) => r.service.lastAccounts).filter((a) => a?.complete).map((a) => a.margin);
   if (cinder) {
     const total = (key) => rows.reduce((sum, row) => sum + row.cinder[key], 0);
-    console.log(`  Cinder receipts · player ${total('playerDeliveries')} · Windlass ${total('carrierDeliveries')} · full yard orders ${total('yardOrdersFilled')}`);
+    console.log(`  Cinder receipts · company ${total('playerDeliveries')} · regular ore run ${total('oreRouteDeliveries')} · Windlass ${total('carrierDeliveries')} · full yard orders ${total('yardOrdersFilled')}`);
   }
   if (passOpportunities) console.log(`  Passed opportunities ${rows.reduce((sum, r) => sum + r.opportunitiesPassed, 0)} · abandoned contracts ${rows.reduce((sum, r) => sum + r.missionsAbandoned, 0)}`);
   console.log(`  avg cash ${avg('finalCash')} · paid off ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')} · route proven ${proven.length}/${runs}\n`);

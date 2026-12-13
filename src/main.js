@@ -168,6 +168,8 @@ const handlers = {
   },
   'cancel-course': () => commit(session.cancelCourse()),
   'chain-pass': (id) => commit(session.passSupplyChain(id)),
+  'ore-route-assign': (id) => commit(session.setCinderOreRoute(id, true)),
+  'ore-route-release': (id) => commit(session.setCinderOreRoute(id, false)),
   'chain-assign': (arg) => {
     const [id, entryId] = arg.split('|');
     commit(session.assignSupplyChain(id, entryId));

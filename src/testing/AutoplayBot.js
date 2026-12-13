@@ -270,7 +270,13 @@ export default class AutoplayBot {
 
   manageCinder() {
     const s = this.session;
-    const { offer, current } = s.getSupplyChainView();
+    const { offer, current, oreRoute } = s.getSupplyChainView();
+    if (this.cinder === 'route') {
+      const candidate = oreRoute.candidates.find((entry) => !entry.blocker);
+      if (!oreRoute.assigned && candidate) this.act('ASSIGN_ORE_ROUTE', s.setCinderOreRoute(candidate.id, true));
+      if (offer && current.leg === 'plates') this.act('PASS_CINDER_PLATES', s.passSupplyChain(offer.contract.id));
+      return false;
+    }
     if (offer && this.cinder === 'pass') {
       this.act('PASS_CINDER', s.passSupplyChain(offer.contract.id));
       return false;

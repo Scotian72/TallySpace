@@ -447,7 +447,8 @@ export default class UIController {
   // ------------------------------------------------------------- bridge
 
   supplyChainPanel(s, view, canTravelTo) {
-    const { current, offer, nextDay, batch, reports, watchedBatch, watchedReports, fleet } = view;
+    const { current, offer, nextDay, batch, reports, watchedBatch, watchedReports, fleet, oreRoute } = view;
+    const canAct = !s.isOver && !s.hasBlockingEvent && !s.pendingCombat && !s.pendingFleetCall;
     const list = (entries) => `<ul class="chain-log">${entries.map((row) => `<li><span class="subtext">Day ${row.day} · Batch ${row.batch}</span> ${esc(row.text)}</li>`).join('')}</ul>`;
     let heading = `The yard is between orders. The next ore tender opens on day ${nextDay}.`;
     let actions = '';
@@ -462,7 +463,6 @@ export default class UIController {
       if (offer) {
         const atPickup = s.ship.location === current.from && !s.ship.travelPlan;
         const { contract, quote } = offer;
-        const canAct = !s.isOver && !s.hasBlockingEvent && !s.pendingCombat && !s.pendingFleetCall;
         const plan = canTravelTo.includes(current.from) ? `<button type="button" class="btn-primary" data-action="chain-pickup" data-arg="${current.from}">Plan trip to pickup</button>` : '';
         const pickup = plan ? s.plotCourse(current.from) : null;
         const pickupNote = pickup?.ok ? ` About ${pickup.days} days to pickup${s.day + pickup.days > contract.expiryDay ? ', after the claim window' : ''}.` : '';
@@ -483,9 +483,25 @@ export default class UIController {
         actions = `<p>${esc(CINDER_CHAIN.carrier)} is waiting for the lane to reopen. The pickup window closes on day ${current.waitUntil}.</p>`;
       }
     }
+    const { assigned, candidates, deliveries } = oreRoute;
+    const routeControls = assigned
+      ? `<p><strong>${esc(assigned.name)}</strong> · ${esc(assigned.status)}</p>
+        <button type="button" class="btn-secondary" data-action="ore-route-release" data-arg="${esc(assigned.id)}" ${canAct ? '' : 'disabled'}>End ore assignment</button>
+        <p class="subtext">Payroll ${money(assigned.payroll)}/day. The ship finishes any voyage underway and holds at its next port when released.</p>`
+      : candidates.length ? `<ul class="chain-fleet">${candidates.map((entry) => `<li>
+        <button type="button" class="btn-secondary" data-action="ore-route-assign" data-arg="${esc(entry.id)}" ${canAct && !entry.blocker ? '' : 'disabled'}>Assign ${esc(entry.name)} to ore run</button>
+        ${entry.blocker ? `<span class="subtext">${esc(entry.blocker)}</span>` : ''}</li>`).join('')}</ul>`
+        : `<p>Add a second ship at a shipyard and appoint a captain.</p>
+           <button type="button" class="link-btn" data-action="goto-tab" data-arg="fleet">Open Fleet ▸</button>`;
     return `<section class="chain-panel" aria-label="Cinder Belt supply chain">
       <div class="panel-head"><h2>${icon('route')} Cinder Belt supply chain</h2><span class="subtext">Batch ${batch} · ${esc(CINDER_CHAIN.client)}</span></div>
       <p class="chain-ports">Ember Wells → Tern Kilns → Bellows Station</p>
+      <section class="chain-ore-route" aria-label="${esc(CINDER_CHAIN.oreRoute.name)}">
+        <h3>${esc(CINDER_CHAIN.oreRoute.name)}</h3>
+        <p>The captain collects each available ore tender at Ember Wells, delivers to Tern Kilns, then returns empty. Plate shipments go to a separate tender.</p>
+        <p class="subtext">${money(CINDER_CHAIN.oreRoute.pay)} per full ore delivery on standing orders · ${CINDER_CHAIN.oreUnits} cargo space required${deliveries ? ` · ${deliveries} ore ${deliveries === 1 ? 'delivery' : 'deliveries'} made` : ''}</p>
+        ${routeControls}
+      </section>
       <p><strong>${esc(heading)}</strong></p>
       ${actions}
       ${reports.length ? `<details open><summary>Shipment reports</summary>${list(reports.slice(0, 8))}</details>` : ''}
@@ -507,14 +523,19 @@ export default class UIController {
     const viewRegion = this.mapRegion ?? shipRegion;
     const local = systemsIn(viewRegion);
     const chartedRoute = routeLanes(s, this.mapSelection);
-    const serviceLane = s.serviceBook.active ? [...SERVICE_ROUTE.ports].sort().join('|') : null;
     const chain = !this.mapOverview && viewRegion === CINDER_CHAIN.region ? s.getSupplyChainView() : null;
+    const ore = CINDER_CHAIN.legs.ore;
+    const serviceLane = chain?.oreRoute.assigned ? [ore.from, ore.to].sort().join('|')
+      : s.serviceBook.active ? [...SERVICE_ROUTE.ports].sort().join('|') : null;
     const chainLeg = chain?.current?.phase === 'processing' ? CINDER_CHAIN.legs.plates : chain?.current;
-    const chainLane = chainLeg ? [chainLeg.from, chainLeg.to].sort().join('|') : null;
+    const chainKey = chainLeg ? [chainLeg.from, chainLeg.to].sort().join('|') : null;
+    const chainLane = chainKey === serviceLane ? null : chainKey;
     const chainCarrier = chain?.carrierProgress != null ? {
       ...chainLeg, name: CINDER_CHAIN.carrier, progress: chain.carrierProgress
     } : null;
-    const fleet = s.fleet.map((entry) => ({ ship: entry.ship, assigned: s.serviceBook.active?.entryId === entry.id }));
+    const fleet = s.fleet.map((entry) => ({
+      ship: entry.ship, assigned: s.serviceBook.active?.entryId === entry.id || s.supplyChain.oreRouteEntryId === entry.id
+    }));
     const map = this.mapOverview ? drawAtlas(s, chartedRoute)
       : sectorMap({ systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion), region: REGIONS[viewRegion], route: chartedRoute, points: pointMarks(s), fleet, serviceLane, chainLane, chainCarrier });
     const regionTabs = `<div class="map-regions" role="group" aria-label="Map controls">
@@ -584,9 +605,9 @@ export default class UIController {
 
     const recent = s.company.eventLog.slice(0, 8).map((line) => `<li>${esc(line)}</li>`).join('');
     this.el('panel-bridge').innerHTML = `
-      ${s.status === 'freeplay' && !s.serviceBook.firstProvenDay ? `<div class="panel service-objective"><strong>Company goal</strong>
-        <span>${s.serviceBook.active ? 'Keep the Arclight Supply Run on schedule.' : 'Put a second ship on a regular route.'}</span>
-        <button type="button" class="link-btn" data-action="goto-tab" data-arg="fleet">Fleet &amp; route ▸</button></div>` : ''}
+      ${s.status === 'freeplay' && !s.supplyChain.firstOreRouteDeliveryDay && !s.serviceBook.firstProvenDay ? `<div class="panel service-objective"><strong>Company goal</strong>
+        <span>${s.supplyChain.oreRouteEntryId ? 'Deliver the first ore load on your regular route.' : 'Put a second ship on the Cinder Ore Run.'}</span>
+        <button type="button" class="link-btn" data-action="map-region" data-arg="${CINDER_CHAIN.region}">Open Cinder Belt chart ▸</button></div>` : ''}
       <div class="bridge">
         <div class="bridge-map panel">
           ${regionTabs}
@@ -1218,7 +1239,6 @@ export default class UIController {
     </li>`;
     const cards = s.fleet.map((e) => this.fleetCard(s, e)).join('');
     this.el('panel-fleet').innerHTML = `
-      ${this.servicePanel(s)}
       <div class="panel">
         <div class="panel-head"><h2>${icon('ship')} Fleet</h2><span class="subtext">${s.fleet.length + 1} of ${FLEET_RULES.maxShips + 1} ships your operator licence allows</span></div>
         <div class="kv-grid">
@@ -1227,9 +1247,11 @@ export default class UIController {
           <div class="kv"><span>Fleet contracts</span><strong>${s.stats.fleetJobs ? `${s.stats.fleetJobs.succeeded} ✓ · ${s.stats.fleetJobs.partial} ½ · ${s.stats.fleetJobs.failed} ✗` : '–'}</strong></div>
         </div>
         <p class="subtext">You fly your own ship. Each fleet ship has a captain you appoint, who finds work, buys fuel and repairs on the company account and follows your standing orders. Fleet jobs count for half as much reputation as yours. Their wages and running costs come out of the same account, and anything financed is added to your loan.</p>
+        <button type="button" class="link-btn" data-action="map-region" data-arg="${CINDER_CHAIN.region}">Manage the Cinder Ore Run on the map ▸</button>
         ${s.fleet.length ? '' : `<p>${room > 0 ? 'No fleet ships yet. At New Canaan or Arclight Yard, open the <button type="button" class="link-btn" data-action="goto-tab" data-arg="shipyard">Shipyard</button> and choose <em>Add to fleet</em> on a used ship or a finished build.' : ''}</p>`}
       </div>
-      <ul class="fleet-list">${flagship}${cards}</ul>`;
+      <ul class="fleet-list">${flagship}${cards}</ul>
+      ${this.servicePanel(s)}`;
   }
 
   fleetCard(s, e) {
@@ -1242,7 +1264,9 @@ export default class UIController {
     const life = e.totals.income - e.totals.costs;
     const morale = e.crew.length ? Math.round(e.crew.reduce((a, c) => a + c.morale, 0) / e.crew.length) : 0;
     const onService = s.serviceBook.active?.entryId === e.id;
-    const select = (field, options, current) => `<select data-action="fleet-order" data-ship="${esc(e.id)}" data-field="${field}" ${s.isOver || (onService && ['focus', 'risk', 'sendTo'].includes(field)) ? 'disabled' : ''}>${options.map(([v, label]) => `<option value="${esc(v)}" ${String(current) === String(v) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+    const onOreRoute = s.supplyChain.oreRouteEntryId === e.id;
+    const locksOrder = (field) => ((onService || onOreRoute) && ['focus', 'sendTo'].includes(field)) || (onService && field === 'risk');
+    const select = (field, options, current) => `<select data-action="fleet-order" data-ship="${esc(e.id)}" data-field="${field}" ${s.isOver || locksOrder(field) ? 'disabled' : ''}>${options.map(([v, label]) => `<option value="${esc(v)}" ${String(current) === String(v) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
     const destinations = [['', 'Nowhere: keep working'], ...systems.filter((sys) => sys.region === 'reach' || s.hasGateLicence()).map((sys) => [sys.id, `${sys.name} · ${REGIONS[sys.region].short}`])];
     const crewRows = e.crew.map((c, i) => `<li class="fleet-crew">
       ${avatar(c, 36)}
@@ -1279,6 +1303,7 @@ export default class UIController {
 
       <h3>Standing orders</h3>
       ${onService ? '<p class="subtext">The scheduled route sets this ship’s work and destination. Staffing, maintenance, and radio orders still apply.</p>' : ''}
+      ${onOreRoute ? '<p class="subtext">The Cinder Ore Run sets this ship’s work and destination. Risk, staffing, maintenance, and radio orders still apply.</p>' : ''}
       <div class="fleet-orders">
         <label>Work${select('focus', FOCUS_OPTIONS.map((f) => [f, f === 'any' ? 'Any contract' : `${f} only`]), orders.focus)}</label>
         <label>Risk${select('risk', Object.entries(RISK_POLICIES).map(([k, p]) => [k, `${p.label} (${p.minChance}%+ odds)`]), orders.risk)}</label>
@@ -1288,7 +1313,7 @@ export default class UIController {
         <label>Radio calls${select('calls', Object.entries(CALL_POLICIES).map(([k, p]) => [k, p.label]), orders.calls ?? 'ask')}</label>
       </div>
       <div class="controls">
-        <button type="button" class="btn-secondary" data-action="fleet-hold" data-arg="${esc(e.id)}|${orders.hold ? 'false' : 'true'}" ${s.isOver || onService ? 'disabled' : ''}>${orders.hold ? 'Back to work' : 'Hold position'}</button>
+        <button type="button" class="btn-secondary" data-action="fleet-hold" data-arg="${esc(e.id)}|${orders.hold ? 'false' : 'true'}" ${s.isOver || onService || onOreRoute ? 'disabled' : ''}>${orders.hold ? 'Back to work' : 'Hold position'}</button>
         <button type="button" class="btn-ghost btn-ghost--danger" data-action="fleet-sell" data-arg="${esc(e.id)}" ${sale.blocker ? `disabled title="${esc(sale.blocker)}"` : ''}>Sell (${money(sale.value)})</button>
       </div>
       ${sale.blocker && docked ? `<p class="subtext">${esc(sale.blocker)}</p>` : ''}
