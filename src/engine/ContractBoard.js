@@ -38,6 +38,7 @@ export default class ContractBoard {
     if (day - this.lastRefreshDay < 5 && this.contracts.length >= 3) return;
     const origin = this.systemsById[originSystemId];
     if (!origin) return;
+    if (world && !world.destinations(origin).length) return;
     this.lastRefreshDay = day;
     // Better-known carriers get offered more work.
     const targetCount = this.rng.int(3, 5) + (reputation >= 40 ? 1 : 0) + (reputation >= 70 ? 1 : 0) + (world?.boardDelta(origin.id) ?? 0);

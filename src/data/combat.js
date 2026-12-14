@@ -40,6 +40,14 @@ export const ENEMIES = {
     lose: { contractAdj: -15, morale: -4 },
     fled: { contractAdj: -10 },
     blurb: 'They know you\'re coming for them. Cripple the drive and they\'re yours.'
+  },
+  'orthean-picket': {
+    name: 'Orthean picket', ships: 'a Directorate cutter', evasion: 11, armour: 21, breakAt: 63, morale: 68,
+    gunsFromThreat: 0.9,
+    win: { xp: 20, morale: 3 },
+    surrender: { xp: 25, morale: 4 },
+    lose: { morale: -5 },
+    blurb: 'The cutter rejects the civilian call sign and closes the crossing. Its orders are to turn away anyone without Directorate papers.'
   }
 };
 

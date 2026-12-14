@@ -18,7 +18,9 @@ import { systems, systemById, laneDays } from '../src/data/systems.js';
 import CrewMember, { MAX_LEVEL } from '../src/engine/CrewMember.js';
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newRecoveryGame, newHangarGame, newFlightDeckGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame } from './helpers.mjs';
+import { BORDER, EXCHANGE } from '../src/data/contact.js';
+import * as Contacts from '../src/engine/Contacts.js';
 import { DECK_RULES, SMALL_CRAFT } from '../src/data/smallCraft.js';
 import { ANDROID_PETITION, ROBOT_MODELS } from '../src/data/robotics.js';
 import * as Robotics from '../src/engine/Robotics.js';
@@ -28,7 +30,7 @@ import * as Combat from '../src/engine/Combat.js';
 import * as Trade from '../src/engine/Trade.js';
 import * as Yard from '../src/engine/Shipyard.js';
 import { GOOD_IDS, STATION_TRADE, TRADE_RULES } from '../src/data/trade.js';
-import { FRONTIER, FRONTIER_STATIONS, FRONTIER_PLACES } from '../src/data/frontierChart.js';
+import { CONTACT_REGIONS, FRONTIER, FRONTIER_STATIONS, FRONTIER_PLACES } from '../src/data/frontierChart.js';
 import * as Factions from '../src/engine/Factions.js';
 import { FACTIONS, FACTION_IDS, STATION_FACTION, FACTION_RULES, CRISES, CRISIS_IDS } from '../src/data/factions.js';
 import { TACTICS, ENEMIES } from '../src/data/combat.js';
@@ -3449,15 +3451,16 @@ test('SR9 a successful company departure releases standby without paying the sai
   assert.equal(active.credits, SERVICE_ROUTE.standbyBooking);
 });
 
-test('AT1 the frontier has 36 working stations, 69 named areas and a two-way chart for every lane', () => {
+test('AT1 the atlas has 58 working stations and a two-way chart for every lane', () => {
   assert.equal(FRONTIER.length, 6);
-  assert.equal(FRONTIER_STATIONS.length, 36);
-  assert.equal(Object.keys(FRONTIER_PLACES).length, 69);
-  assert.equal(systems.length, 48);
-  assert.equal(Regions.GATES.length, 10);
+  assert.equal(CONTACT_REGIONS.length, 2);
+  assert.equal(FRONTIER_STATIONS.length, 46);
+  assert.equal(Object.keys(FRONTIER_PLACES).length, 87);
+  assert.equal(systems.length, 58);
+  assert.equal(Regions.GATES.length, 12);
   assert.equal(new Set(systems.map((port) => port.id)).size, systems.length);
   const laneCount = new Set(systems.flatMap((a) => a.connectedSystems.map((b) => Reach.laneKey(a.id, b)))).size;
-  assert.equal(laneCount, 81);
+  assert.equal(laneCount, 97);
   const namedLanes = new Set(LANE_PLACES.map(([a, b]) => Reach.laneKey(a, b)));
   assert.equal(namedLanes.size, laneCount);
   for (const port of systems) {
@@ -3477,7 +3480,7 @@ test('AT1 the frontier has 36 working stations, 69 named areas and a two-way cha
   }
 });
 
-test('AT2 the old transit licence opens every gate, including the two-day Longward crossing', () => {
+test('AT2 the old transit licence opens the established gates, including the two-day Longward crossing', () => {
   const g = atTheGate({ licence: false });
   assert.match(g.plotCourse('witness-rock').message, /transit licence/);
   assert.ok(g.buyGateLicence().ok);
@@ -3486,7 +3489,8 @@ test('AT2 the old transit licence opens every gate, including the two-day Longwa
   assert.ok(course.legs.filter((leg) => leg.toll).length >= 4);
   assert.ok(course.legs.some((leg) => leg.from === 'lantern-vault' && leg.to === 'far-berth' && leg.days >= 2));
   for (const gate of Regions.GATES) {
-    assert.ok(Reach.laneOpen(g, gate.a, gate.b), gate.id);
+    if (Contacts.isContactRegion(systemById[gate.b].region)) assert.match(Regions.gateBlocker(g, gate.a, gate.b), /Confirm the local chart/, gate.id);
+    else assert.ok(Reach.laneOpen(g, gate.a, gate.b), gate.id);
     assert.equal(laneDays(systemById[gate.a], systemById[gate.b]), gate.days, gate.id);
     assert.equal(g.gateTollTo('lantern-gate'), Regions.gateToll(g.ship));
   }
@@ -4656,6 +4660,205 @@ test('RB6 a powered Ward protects a crew member and takes the wear itself during
   assert.equal(g.stats.robotCrewProtected, 1);
   assert.equal(g.getRoboticsView().units[0].condition, 100 - ROBOT_MODELS['ward-1'].coverWear);
   assert.ok(g.company.crew.every((member) => member.isFit));
+});
+
+function sailContact(g, to) {
+  const sailing = g.travel(to);
+  assert.ok(sailing.ok, sailing.message);
+  for (let i = 0; g.ship.travelPlan && i < 16; i += 1) play(g, 1);
+  assert.equal(g.ship.location, to);
+  assert.equal(g.ship.travelPlan, null);
+}
+
+test('CT1 the new charts open at their listening posts and a previous save keeps its old location', () => {
+  const old = newContactGame({ place: 'coldstock' }).toSave();
+  delete old.contacts;
+  let g = GameSession.fromSave(old);
+  assert.equal(g.ship.location, 'coldstock');
+  assert.equal(g.getContactView().border, null);
+  assert.match(g.plotCourse(BORDER.outpost).message, /Confirm the local chart at Last Survey/);
+  assert.ok(!g.getFactionView().some(({ id }) => id === BORDER.faction));
+  assert.ok(!g.getFactionView().find(({ id }) => id === 'freeholds').stations.includes(BORDER.outpost));
+  sailContact(g, BORDER.staging);
+  assert.ok(g.getFactionView().some(({ id }) => id === BORDER.faction));
+  assert.ok(g.getFactionView().find(({ id }) => id === 'freeholds').stations.includes(BORDER.outpost));
+  assert.equal(g.getContactView().border.due, g.day + BORDER.days);
+  g = roundTrip(g);
+  assert.equal(Regions.gateBlocker(g, BORDER.staging, BORDER.outpost), null);
+  assert.match(g.plotCourse('silt-relay').message, /picket/);
+  assert.equal(g.getContactView().exchange, null);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CT2 flying medicine to Dry Beacon settles the tender and changes stock and cash once', () => {
+  let g = newContactGame({ place: BORDER.staging });
+  assert.ok(g.contactAction('listen').ok);
+  assert.ok(g.buyGoods(BORDER.reliefGood, BORDER.reliefUnits).ok);
+  sailContact(g, BORDER.outpost);
+  g = roundTrip(g);
+  const cash = g.company.cash;
+  const stock = g.market.stations[BORDER.outpost][BORDER.reliefGood].stock;
+  assert.ok(g.contactAction('relief').ok);
+  assert.equal(g.company.cash, cash + BORDER.reliefPay);
+  assert.equal(g.market.hold[BORDER.reliefGood], undefined);
+  assert.equal(g.market.stations[BORDER.outpost][BORDER.reliefGood].stock, stock + BORDER.reliefUnits);
+  assert.equal(g.getContactView().border.deliveredBy, 'player');
+  assert.equal(g.contactAction('relief').ok, false);
+  play(g, BORDER.days + 2);
+  assert.equal(g.factionOf(BORDER.outpost), 'freeholds');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CT3 a booked tender keeps Dry Beacon supplied when the player works elsewhere', () => {
+  let g = newContactGame({ place: BORDER.staging });
+  g.contactAction('listen');
+  g.ship.location = 'arclight-yard';
+  const cash = g.company.cash;
+  assert.ok(g.contactAction('courier').ok);
+  assert.equal(g.company.cash, cash - BORDER.courierCost);
+  assert.equal(g.contactAction('courier').ok, false);
+  g = roundTrip(g);
+  play(g, BORDER.courierDays);
+  assert.equal(g.getContactView().border.status, 'held');
+  assert.equal(g.getContactView().border.deliveredBy, 'courier');
+  assert.equal(g.ship.location, 'arclight-yard');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CT4 an ignored crisis changes sovereignty and fuel and permits evacuation throughout the blockade', () => {
+  let g = newContactGame({ place: BORDER.staging });
+  g.contactAction('listen');
+  const due = g.getContactView().border.due;
+  g.ship.location = 'arclight-yard';
+  play(g, due - g.day + 1);
+  const { finished, blockadeUntil } = g.getContactView().border;
+  assert.equal(finished, due + 1);
+  assert.equal(blockadeUntil, finished + BORDER.blockadeDays);
+  assert.equal(g.factionOf(BORDER.outpost), BORDER.faction);
+  assert.equal(Factions.fuelMult(g, BORDER.outpost), 1.45);
+  assert.match(Regions.gateBlocker(g, BORDER.staging, BORDER.outpost), /screening inbound traffic/);
+  assert.equal(Regions.gateBlocker(g, BORDER.outpost, BORDER.staging), null);
+  g = roundTrip(g);
+  assert.equal(g.factionOf(BORDER.outpost), BORDER.faction);
+  play(g, blockadeUntil - g.day);
+  assert.equal(Regions.gateBlocker(g, BORDER.staging, BORDER.outpost), null);
+  assert.equal(g.contactAction('courier').ok, false);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CT5 fighting the picket is a choice and a retreat keeps the charter at the border port', () => {
+  let g = newContactGame({ place: BORDER.staging });
+  g.contactAction('listen');
+  sailContact(g, BORDER.outpost);
+  assert.equal(g.pendingCombat, null);
+  assert.ok(g.contactAction('approach-picket').ok);
+  assert.equal(g.pendingCombat.enemy, BORDER.enemy);
+  g = roundTrip(g);
+  g.rng.int = (low) => low;
+  assert.equal(g.combatRound('run').outcome, 'fled');
+  assert.equal(g.ship.location, BORDER.outpost);
+  assert.equal(g.getContactView().border.cleared, null);
+  assert.equal(Regions.gateBlocker(g, BORDER.outpost, BORDER.staging), null);
+  assert.ok(g.contactAction('approach-picket').ok);
+  g.pendingCombat.enemyHull = 13;
+  assert.equal(g.combatRound('close').outcome, 'surrendered');
+  assert.equal(g.getContactView().border.cleared, g.day);
+  assert.equal(g.contactAction('approach-picket').ok, false);
+  g = roundTrip(g);
+  assert.equal(Regions.gateBlocker(g, BORDER.outpost, 'silt-relay'), null);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CT6 a player can buy parts, fly the first tender, and send the company through the inner lanes', () => {
+  let g = newContactGame();
+  assert.ok(g.buyGoods(EXCHANGE.good, EXCHANGE.units).ok);
+  sailContact(g, EXCHANGE.staging);
+  sailContact(g, EXCHANGE.port);
+  assert.match(Regions.gateBlocker(g, EXCHANGE.port, 'blue-escrow'), /inner-port permit/);
+  const cash = g.company.cash;
+  assert.ok(g.contactAction('first-tender').ok);
+  assert.equal(g.company.cash, cash + EXCHANGE.payout);
+  assert.equal(g.market.hold[EXCHANGE.good], undefined);
+  assert.equal(g.getContactView().exchange.permit, g.day);
+  g = roundTrip(g);
+  assert.equal(g.getContactView().exchange.status, 'player');
+  assert.equal(Regions.gateBlocker(g, EXCHANGE.port, 'blue-escrow'), null);
+  sailContact(g, 'blue-escrow');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CT7 passing the tender names the replacement carrier and its stock arrives after the sailing window', () => {
+  let g = newContactGame({ place: EXCHANGE.staging });
+  assert.ok(g.contactAction('listen').ok);
+  g.ship.location = 'arclight-yard';
+  assert.ok(g.contactAction('pass-tender').ok);
+  assert.equal(g.getContactView().exchange.status, 'rival-en-route');
+  assert.equal(g.contactAction('first-tender').ok, false);
+  const stock = g.market.stations[EXCHANGE.port][EXCHANGE.good].stock;
+  g = roundTrip(g);
+  g.day = g.getContactView().exchange.rivalDue;
+  Contacts.contactDay(g);
+  assert.equal(g.market.stations[EXCHANGE.port][EXCHANGE.good].stock, stock + EXCHANGE.units);
+  assert.equal(g.getContactView().exchange.status, 'rival');
+  assert.equal(g.getContactView().exchange.permit, null);
+  assert.match(g.company.eventLog[0], /Meridian Haulage delivered 20 units of parts/);
+  Contacts.contactDay(g);
+  assert.equal(g.market.stations[EXCHANGE.port][EXCHANGE.good].stock, stock + EXCHANGE.units);
+  assert.equal(g.contactAction('permit').ok, false);
+  g.ship.location = EXCHANGE.port;
+  const cash = g.company.cash;
+  assert.ok(g.contactAction('permit').ok);
+  assert.equal(g.company.cash, cash - EXCHANGE.permitFee);
+  assert.equal(g.contactAction('permit').ok, false);
+  assert.equal(g.getContactView().exchange.permit, g.day);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CT8 a fleet arriving at a relay confirms the chart, and its dispatch respects local permits', () => {
+  const g = newFleetCommandGame({ shipCount: 3 });
+  const [ship] = g.fleet;
+  ship.ship.location = 'archive-berth';
+  assert.match(g.shipDispatchBlocker(ship.id, EXCHANGE.port, 'hold'), /Confirm the local chart/);
+  assert.ok(g.fleetCommandAction('ship-dispatch', ship.id, EXCHANGE.staging, 'hold').ok);
+  for (let i = 0; i < 12 && !g.getContactView().exchange; i += 1) play(g, 1);
+  assert.equal(ship.ship.location, EXCHANGE.staging);
+  assert.ok(g.getContactView().exchange);
+  assert.equal(g.ship.location, 'new-canaan');
+  assert.match(g.shipDispatchBlocker(ship.id, 'blue-escrow', 'hold'), /inner-port permit/);
+  const prior = ship.orders.dispatch;
+  assert.equal(g.setFleetOrder(ship.id, 'sendTo', 'blue-escrow').ok, false);
+  assert.equal(ship.orders.dispatch, prior);
+  assert.ok(g.fleetCommandAction('ship-dispatch', ship.id, EXCHANGE.port, 'hold').ok);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CT9 ignoring the first exchange offer sends its rival in on schedule while the flagship is away', () => {
+  let g = newContactGame({ place: EXCHANGE.staging });
+  g.contactAction('listen');
+  const { due } = g.getContactView().exchange;
+  g.ship.location = 'arclight-yard';
+  play(g, due - g.day + 1);
+  assert.equal(g.getContactView().exchange.status, 'rival-en-route');
+  g = roundTrip(g);
+  play(g, g.getContactView().exchange.rivalDue - g.day);
+  assert.equal(g.getContactView().exchange.status, 'rival');
+  assert.equal(g.ship.location, 'arclight-yard');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CT10 customs at Mooring Nine judge the company by Exchange standing', () => {
+  const g = newContactGame({ place: EXCHANGE.port });
+  Contacts.notePort(g, EXCHANGE.port);
+  g.factions.standing.union = 90;
+  g.factions.standing[EXCHANGE.faction] = 40;
+  assert.ok(Factions.lawMult(g, EXCHANGE.port) > 1);
+  assert.ok(Factions.lawMult(g, 'kejik-gate') < 1);
+  g.market.hold.arms = { qty: 3, cost: 900, since: g.day };
+  g.marketRng.next = () => 0;
+  assert.match(Trade.onArrival(g, EXCHANGE.port), /seized/);
+  assert.equal(g.market.hold.arms, undefined);
+  assert.equal(g.factions.standing[EXCHANGE.faction], 40 + FACTION_RULES.customsSeized);
+  assert.equal(g.factions.standing.union, 90);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

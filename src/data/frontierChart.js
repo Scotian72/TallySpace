@@ -253,6 +253,75 @@ export const FRONTIER = [
   }
 ];
 
+export const CONTACT_REGIONS = [
+  {
+    id: 'red-verge', name: 'The Red Verge', short: 'Red Verge', atlas: [90, 37],
+    payMult: 1.40, startStanding: 18, nebula: ['#802c3b', '#e08b61'],
+    blurb: 'An Orthean picket controls the interior. Dry Beacon is the last civilian berth on the approach.',
+    description: 'The Orthean Directorate claims the territory beyond the survey line. Its first patrol opened fire without a reply to the civilian hails.',
+    stations: [
+      station('dry-beacon', 'Dry Beacon', 'Dry Beacon', 104, 184, 'yard', 'freeholds',
+        ['water', 'salvage'], ['medicine', 'food', 'parts'], 'A civilian repair berth on the edge of Directorate space. Its mechanics keep the casualty ward open between convoy arrivals.', { security: 42 }),
+      station('silt-relay', 'Silt Relay', 'Silt Relay', 255, 87, 'relay', 'orthean',
+        ['water', 'metals'], ['parts', 'medicine'], 'A receiver farm rebroadcasts the Directorate’s restricted-crossing codes across the Verge.', { security: 38 }),
+      station('tally-of-stone', 'Tally of Stone', 'Tally of Stone', 268, 287, 'mine', 'orthean',
+        ['ore', 'metals'], ['food', 'parts', 'water'], 'Mine tenders wait for the patrol clearance bell. Their manifests list production quotas down to the watch.'),
+      station('cairn-shield', 'Cairn Shield', 'Cairn Shield', 460, 95, 'port', 'orthean',
+        ['parts', 'salvage'], ['medicine', 'metals'], 'The hulls tethered outside the station belong to different eras. Yard crews are still fabricating spares for all of them.', { security: 49 }),
+      station('vigil-foundry', 'Vigil Foundry', 'Vigil Foundry', 462, 288, 'yard', 'orthean',
+        ['parts', 'metals'], ['ore', 'medicine', 'water'], 'The Directorate buys engine castings here. Civilian operators keep one repair slip available to anyone who can pay.'),
+    ],
+    areas: [
+      ['beacon-moorings', 'Beacon Moorings', 'traffic'], ['scar-line', 'Scar Line', 'wrecks'],
+      ['silt-baseline', 'Silt Baseline', 'signal'], ['stone-haul', 'Stone Haul', 'belt'],
+      ['broken-register', 'Broken Register', 'signal'], ['cairn-approach', 'Cairn Approach', 'traffic'],
+      ['foundry-dust', 'Foundry Dust', 'ion'], ['closed-watch', 'Closed Watch', 'deep']
+    ],
+    lanes: [
+      ['dry-beacon', 'silt-relay', 'beacon-moorings', 'scar-line', 'silt-baseline'],
+      ['dry-beacon', 'tally-of-stone', 'beacon-moorings', 'stone-haul'],
+      ['silt-relay', 'tally-of-stone', 'silt-baseline', 'broken-register'],
+      ['silt-relay', 'cairn-shield', 'closed-watch', 'cairn-approach'],
+      ['tally-of-stone', 'vigil-foundry', 'stone-haul', 'foundry-dust'],
+      ['cairn-shield', 'vigil-foundry', 'cairn-approach', 'foundry-dust'],
+      ['tally-of-stone', 'cairn-shield', 'broken-register', 'closed-watch']
+    ]
+  },
+  {
+    id: 'tessaran-roads', name: 'The Tessaran Roads', short: 'Tessara', atlas: [72, 90],
+    payMult: 1.30, startStanding: 34, nebula: ['#07527a', '#69c6a6'],
+    blurb: 'Mooring Nine welcomes foreign carriers. The Tessaran Exchange registers permits for the inner ports.',
+    description: 'The Tessaran Exchange keeps its gates open to outsiders who can keep a consignment and honour a written quote.',
+    stations: [
+      station('mooring-nine', 'Mooring Nine', 'Mooring Nine', 108, 172, 'yard', 'tessaran',
+        ['water', 'food'], ['parts', 'medicine', 'metals'], 'A neutral berth with a registry shared by all member ports. Importers inspect a sample from each sealed load before they settle it.', { security: 73 }),
+      station('blue-escrow', 'Blue Escrow', 'Blue Escrow', 255, 83, 'port', 'tessaran',
+        ['luxuries', 'medicine'], ['food', 'parts'], 'Cargo changes hands in bonded berths. Nobody moves a crate until the inspector and both brokers have signed the same bill.'),
+      station('prism-wells', 'Prism Wells', 'Prism Wells', 268, 275, 'refinery', 'tessaran',
+        ['water', 'metals'], ['parts', 'food'], 'The pumps draw water and dissolved metals from deep brine. Crews trade for pressure fittings and replacement seals.'),
+      station('tessara-ring', 'Tessara Inner Ring', 'Tessara Ring', 452, 89, 'yard', 'tessaran',
+        ['parts', 'luxuries'], ['metals', 'food', 'salvage'], 'A habitat ring built alongside a series of old dry docks. Brokers post rates at the beginning of each watch.', { security: 84 }),
+      station('reed-chambers', 'Reed Chambers', 'Reed Chambers', 467, 283, 'clinic', 'tessaran',
+        ['medicine', 'food'], ['water', 'parts'], 'Wide shallow chambers keep a crop of soft-stemmed reeds alive. The growers sell extracts to any clinic with a cold hold.'),
+    ],
+    areas: [
+      ['outer-ledger', 'Outer Ledger', 'traffic'], ['three-weights', 'Three Weights', 'signal'],
+      ['escrow-buoys', 'Escrow Buoys', 'traffic'], ['prism-shoal', 'Prism Shoal', 'ion'],
+      ['brine-trace', 'Brine Trace', 'belt'], ['tessaran-noon', 'Tessaran Noon', 'deep'],
+      ['reed-wakes', 'Reed Wakes', 'ice'], ['ring-beacons', 'Ring Beacons', 'signal']
+    ],
+    lanes: [
+      ['mooring-nine', 'blue-escrow', 'outer-ledger', 'three-weights', 'escrow-buoys'],
+      ['mooring-nine', 'prism-wells', 'outer-ledger', 'prism-shoal'],
+      ['blue-escrow', 'prism-wells', 'escrow-buoys', 'brine-trace'],
+      ['blue-escrow', 'tessara-ring', 'tessaran-noon', 'ring-beacons'],
+      ['prism-wells', 'reed-chambers', 'brine-trace', 'reed-wakes'],
+      ['tessara-ring', 'reed-chambers', 'ring-beacons', 'reed-wakes'],
+      ['blue-escrow', 'reed-chambers', 'tessaran-noon', 'reed-wakes']
+    ]
+  }
+];
+
 function frontierGate(id, a, b, aExit, bExit, days = 1) {
   const [ax, ay, aName] = aExit;
   const [bx, by, bName] = bExit;
@@ -272,15 +341,18 @@ export const FRONTIER_GATES = [
   frontierGate('watch-court', 'sisters-watch', 'debris-court', [551, 327, 'Glasswake'], [195, 25, 'Pilgrim']),
   frontierGate('refraction-signal', 'refraction', 'signal-steps', [541, 59, 'Meridian'], [37, 182, 'Glasswake']),
   frontierGate('row-dawn', 'far-row', 'dawn-gauge', [540, 58, 'Meridian'], [115, 32, 'Charter']),
-  frontierGate('vault-berth', 'lantern-vault', 'far-berth', [549, 73, 'Longward'], [38, 121, 'Meridian'], 2)
+  frontierGate('vault-berth', 'lantern-vault', 'far-berth', [549, 73, 'Longward'], [38, 121, 'Meridian'], 2),
+  frontierGate('survey-beacon', 'last-survey', 'dry-beacon', [559, 36, 'Red Verge'], [32, 134, 'Longward'], 2),
+  frontierGate('line-mooring', 'line-three', 'mooring-nine', [526, 333, 'Tessara'], [34, 125, 'Meridian'], 2)
 ];
 
-export const FRONTIER_STATIONS = FRONTIER.flatMap((region) => region.stations.map((entry) => ({ ...entry, region: region.id })));
+const charted = [...FRONTIER, ...CONTACT_REGIONS];
+export const FRONTIER_STATIONS = charted.flatMap((region) => region.stations.map((entry) => ({ ...entry, region: region.id })));
 export const FRONTIER_LANES = [
-  ...FRONTIER.flatMap(({ lanes }) => lanes.map(([from, to, ...areas]) => [from, to, areas])),
+  ...charted.flatMap(({ lanes }) => lanes.map(([from, to, ...areas]) => [from, to, areas])),
   ...FRONTIER_GATES.map((gate) => [gate.a, gate.b, [gate.place]])
 ];
 export const FRONTIER_PLACES = Object.fromEntries([
-  ...FRONTIER.flatMap(({ areas }) => areas.map(([id, name, kind]) => [id, { name, kind }])),
+  ...charted.flatMap(({ areas }) => areas.map(([id, name, kind]) => [id, { name, kind }])),
   ...FRONTIER_GATES.map((gate) => [gate.place, { name: gate.placeName, kind: 'gate' }])
 ]);

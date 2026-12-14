@@ -6,6 +6,7 @@ import { FACTIONS, FACTION_IDS, STATION_FACTION, FACTION_RULES as F, CRISES, CRI
 import { REACH_RULES } from '../data/reach.js';
 import { systems, systemById } from '../data/systems.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
+import { chartKnown } from './Contacts.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const round1 = (v) => Math.round(v * 10) / 10 || 0;
@@ -130,8 +131,14 @@ export const tradeEdge = (s, id) => (standingAtStation(s, id) - 50) * F.tradePer
 export const isHostile = (s, id) => !!ownerOf(s, id) && standingAtStation(s, id) < F.hostileBelow;
 export const boardDelta = (s, id) => (isHostile(s, id) ? -1 : standingAtStation(s, id) >= F.allyAt ? 1 : 0);
 export const feeMult = (s, id) => (isHostile(s, id) ? 2 : 1);
-// How hard the Union's customs look at you.
-export const lawMult = (s) => clamp(1 - (standingWith(s, 'union') - 50) * F.lawPerPoint, 0.4, 1.6);
+function customsAuthority(s, station) {
+  const owner = ownerOf(s, station);
+  return FACTIONS[owner]?.contactRegion ? owner : 'union';
+}
+
+export function lawMult(s, station = s.ship.travelPlan?.to ?? s.ship.location) {
+  return clamp(1 - (standingWith(s, customsAuthority(s, station)) - 50) * F.lawPerPoint, 0.4, 1.6);
+}
 export const securityShift = (s, id) => s.factions?.effects?.security?.[id] ?? 0;
 export const fuelMult = (s, id) => s.factions?.effects?.fuel?.[id] ?? 1;
 
@@ -290,7 +297,7 @@ export function onFight(s, enemy, outcome) {
   }
 }
 
-export const onCustomsSeized = (s) => changeFaction(s, 'union', F.customsSeized);
+export const onCustomsSeized = (s, station) => changeFaction(s, customsAuthority(s, station), F.customsSeized);
 
 // Bringing a station what it needs counts for something.
 export function onRelief(s, station, qty) {
@@ -301,11 +308,11 @@ export function onRelief(s, station, qty) {
 // ------------------------------------------------------------ views
 
 export function factionView(s) {
-  return FACTION_IDS.map((f) => {
+  return FACTION_IDS.filter((f) => chartKnown(s, FACTIONS[f].contactRegion)).map((f) => {
     const standing = standingWith(s, f);
     return {
       id: f, ...FACTIONS[f], standing, label: factionLabel(standing),
-      stations: stationsOf(s, f),
+      stations: stationsOf(s, f).filter((id) => chartKnown(s, systemById[id].region)),
       pay: Math.round((standing - 50) * F.payPerPoint * 100),
       trade: Math.round((standing - 50) * F.tradePerPoint * 100),
       hostile: standing < F.hostileBelow, ally: standing >= F.allyAt

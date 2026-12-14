@@ -14,6 +14,7 @@ import { loadRelief } from '../engine/FleetRelief.js';
 import { recoveryProblems } from '../engine/ShipRecovery.js';
 import { hangarProblems } from '../engine/Hangar.js';
 import { roboticsProblems } from '../engine/Robotics.js';
+import { contactProblems } from '../engine/Contacts.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
 const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
@@ -69,6 +70,7 @@ export function runInvariantChecks(ctx) {
     failures.push(...recoveryProblems(session));
     failures.push(...hangarProblems(session));
     failures.push(...roboticsProblems(session));
+    failures.push(...contactProblems(session));
     if ((ship?.historyLog?.length ?? 0) > 100) failures.push('Ship history log is not capped');
     if ((company?.eventLog?.length ?? 0) > 400) failures.push('Captain\'s log is not capped');
     (company?.crew ?? []).forEach((c) => { if (c.level > 10) failures.push(`${c.name} is above the level cap`); });

@@ -287,6 +287,8 @@ function finish(s, outcome, lines) {
   s.stats.fights = s.stats.fights ?? { won: 0, surrendered: 0, fled: 0, beaten: 0, drawn: 0 };
   s.stats.fights[outcome] = (s.stats.fights[outcome] ?? 0) + 1;
   onFight(s, c.enemy, outcome);
+  const borderResult = s.recordContactBattle?.(c.enemy, outcome);
+  if (borderResult) changes.push(borderResult);
   const text = `${lines.join(' ')} ${OUTCOME_TEXT[outcome]}`;
   s.log(`Fight with ${c.name}: ${OUTCOME_TEXT[outcome].toLowerCase()} (${c.round} round${c.round > 1 ? 's' : ''}).`);
   s.lastEventResult = {

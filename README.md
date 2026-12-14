@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.9**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
+Current version **v3.6.10**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
 
 ## Run it
 
@@ -23,7 +23,7 @@ Then open http://localhost:8080.
 3. **Advance days.** One turn is one day: do whatever you need while docked, then press Next Day. Every voyage passes **action points**, named places along the lane like the Static or Carrow's Shadow. Your sensors forecast what's waiting at each one as a probability (raiders 64%, quiet 22%...), and you choose how to take it: steady, go around (a day longer), or run dark. When something is there, the game stops for your decision; a fight plays out round by round, picking a tactic each time. Click any station on the map to plot a multi-stop course.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard. The **Market** tab lets you trade nine goods: buy where a thing is made, sell where it's needed. You see live prices only where you're docked, so the price book shows what you saw last time.
-6. **Explore the atlas.** Open **Atlas** on the Bridge to browse eight regions and their gates. Open a sector chart to see local stations, shipyards, fuel, and named areas along each lane. The **Regions** tab shows station standing, faction ownership, local news, and conflicts. A $30,000 company transit licence opens the gate network.
+6. **Explore the atlas.** Open **Atlas** on the Bridge to browse ten regions and their gates. Open a sector chart to see local stations, shipyards, fuel, and named areas along each lane. The **Regions** tab shows station standing, faction ownership, local news, and conflicts. A $30,000 company transit licence opens the established gate network.
 7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
 8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*: six written characters with stories of their own.
 9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
@@ -36,6 +36,7 @@ Then open http://localhost:8080.
 16. **Operate the Kittiwake’s hangar.** The original skiff travels inside the cruiser. At a station, open **Ship → Hangar** to unberth it for independent or fleet orders. When both ships are docked together, recover the skiff and bring its crew aboard the cruiser.
 17. **Fit the Kittiwake’s flight deck.** At a shipyard, open **Ship → Flight deck** to fit two racks and buy a one-seat Flint interceptor or two-seat Gull utility launch. Assign fit crew with Navigation 50 for pilots and Engineering 48 for the Gull’s systems seat. Unberth the craft for local work from the chart, or call them to a rendezvous and recover them for gate travel. Keep them aboard to launch during combat. The Flint can screen the cruiser or make a riskier intercept. The Gull can support targeting and escape or scout a contact on the Bridge while underway.
 18. **Outfit the crew.** At a shipyard, open **Crew → Task robots** to buy a Rig engineering unit or a Ward security unit. The stronger models cost more and require an established reputation. Powered units cost supplies and need service as they wear. Meet android and augmented specialists under **Specialist contracts** at New Canaan and Arclight.
+19. **Confirm the frontier reports.** Dock at Last Survey or Line Three, or send a fleet ship to confirm the corresponding chart. Bring medicine to Dry Beacon or fund a tender while you work elsewhere. At Mooring Nine, deliver the first machine-parts tender for an interior permit, or pass it to Meridian Haulage and apply at the registry after it delivers.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -97,6 +98,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.10 — First contact
+
+- Open two frontier charts with ten stations, sixteen lanes including two new gates, and eighteen named areas. Relay reports verify each border chart. Sector maps show current sovereignty and crossings with local restrictions.
+- The Orthean Directorate can capture Dry Beacon when relief misses its deadline. Incoming traffic from Longward is suspended for five days, and occupation raises fuel prices. Fly relief yourself or book a tender. Confront the Orthean picket from Dry Beacon to open the interior lanes.
+- The Tessaran Exchange opens a market at Mooring Nine. Deliver parts for the first permit or watch Meridian Haulage carry the tender you passed or left unanswered. Ordinary permit applications open after the shipment arrives.
 
 ### v3.6.9 — Robots and specialist crew
 

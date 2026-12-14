@@ -10,6 +10,7 @@ import * as Regions from './Regions.js';
 import { addHeat } from './Work.js';
 import { startEvent } from './EventDirector.js';
 import { modValue } from './Modifiers.js';
+import { destinationAccess } from './Contacts.js';
 import { DECK_RULES } from '../data/smallCraft.js';
 import { sortieReadiness } from './Hangar.js';
 
@@ -235,6 +236,8 @@ export function plotCourse(s, toId) {
   if (!Regions.hasLicence(s) && Regions.regionOf(from) !== Regions.regionOf(toId)) {
     return { ok: false, message: 'This course crosses the gate network. Buy a transit licence at Kejik Gate or another gate terminal.' };
   }
+  const borderBlocker = destinationAccess(s, from, toId);
+  if (borderBlocker) return { ok: false, message: borderBlocker };
   const dist = { [from]: 0 };
   const prev = {};
   const open = new Set([from]);

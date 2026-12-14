@@ -136,6 +136,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.7 | Ship recovery and hangar | Trace a stolen ship through dock reports and registry claims. Carry, deploy and recover the original Kittiwake skiff. |
 | v3.6.8 | Kittiwake flight deck | Assign real pilots to compact craft. Screen the carrier, intercept, scout an upcoming contact, or unberth them for local fleet work. |
 | v3.6.9 | Robots and specialists | Maintain basic or advanced task units and sign contracts with android and augmented crew. A service-lien petition resolves even if the player leaves it alone. |
+| v3.6.10 | First contact | Confirm two new territory charts. A relief deadline can change sovereignty at Dry Beacon, and a rival can win the first tender at Mooring Nine. |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |
@@ -148,9 +149,9 @@ Each phase is playable on its own. Saves carry forward.
 
 The people already living within chartered space remain part of the setting. First contact concerns independent civilizations across the edge of the surveyed map. The atlas should retain both confirmed borders and dated reports about uncharted or contested lanes.
 
-- **Working location beyond Longward.** A hostile power controls fortified crossings and attacks uninvited traffic. It can seize a depot, close a lane or cut a company supply line while the player is away. Independent carriers may reroute, capital ships may intervene, and other captains can decline dangerous assignments. A player can retreat or choose to support the defense.
-- **Working location beyond Quiet Meridian.** Another civilization opens a neutral trading port. Customs, trade permissions and independent brokers determine access to the interior. Its ports and resources create new markets. Competitors can take the available contracts and learn the local routes before the player.
-- Chart sovereignty per system, access per crossing, and confidence in the report. Connect territorial changes to shortages, insurance, patrol and survey jobs, and colony access. The first few systems on either side should let players make a small decision before a region-wide crisis asks for a commitment.
+- **The Red Verge beyond Longward.** The Orthean Directorate holds the interior behind a picket. If relief fails to reach Dry Beacon, the Directorate can seize the depot, delay incoming traffic and raise fuel prices. A carrier can fund relief, fly it personally, challenge the picket, or withdraw to Longward.
+- **The Tessaran Roads beyond Quiet Meridian.** The Exchange admits foreign traffic at Mooring Nine and registers permits for the inner ports. Meridian Haulage can win the first tender while the player works elsewhere. Public permits remain available after the shipment changes hands.
+- Each atlas report tracks whether the chart is confirmed, who controls the stations, and which crossings need permission. Later campaigns can connect those changes to long shortages, insurance, patrols, and colony access.
 
 ## 7. What stays true throughout
 

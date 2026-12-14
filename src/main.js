@@ -135,6 +135,7 @@ const handlers = {
   },
   hire: (i) => commit(session.hireCrew(Number(i))),
   robotics: (arg) => commit(session.roboticsAction(...arg.split('|'))),
+  'first-contact': (action) => commit(session.contactAction(action)),
   'robotics-sell': (id) => {
     const unit = session.getRoboticsView().units.find((item) => item.id === id);
     if (unit?.sale != null && window.confirm(`Sell ${unit.name} for $${unit.sale.toLocaleString()}?`)) {

@@ -22,6 +22,7 @@ import * as ShipRecovery from './ShipRecovery.js';
 import * as Hangar from './Hangar.js';
 import * as CarrierSorties from './CarrierSorties.js';
 import * as Robotics from './Robotics.js';
+import * as Contacts from './Contacts.js';
 import { specialistOf } from '../data/robotics.js';
 import * as ServiceRoutes from './ServiceRoutes.js';
 import * as SupplyChain from './SupplyChain.js';
@@ -94,6 +95,7 @@ export default class GameSession {
     this.ledger = {};
     this.stats = emptyStats();
     this.robotics = Robotics.emptyRobotics();
+    this.contacts = Contacts.newContacts();
     this.pendingEvent = null;
     this.pendingFleetCall = null;
     this.fleetFollowUps = [];
@@ -249,6 +251,8 @@ export default class GameSession {
     s.company = company;
     s.ship = company.fleet[0];
     s.robotics = Robotics.loadRobotics(data.robotics, s.day);
+    s.contacts = Contacts.loadContacts(s, data.contacts);
+    Contacts.applyOccupation(s);
     const signed = [...company.crew, ...s.fleet.flatMap((entry) => entry.crew)].map((crew) => specialistOf(crew)?.id);
     s.robotics.recruited = [...new Set([...s.robotics.recruited, ...signed.filter(Boolean)])];
     s.contractBoard = board;
@@ -283,6 +287,7 @@ export default class GameSession {
       reputation: this.reputation,
       stats: deepCopy(this.stats),
       robotics: deepCopy(this.robotics),
+      contacts: deepCopy(this.contacts),
       pendingEvent: deepCopy(this.pendingEvent),
       pendingFleetCall: deepCopy(this.pendingFleetCall),
       fleetFollowUps: deepCopy(this.fleetFollowUps),
@@ -559,6 +564,8 @@ export default class GameSession {
   getSensorProfile(navigator) { return Course.sensorProfile(this, navigator); }
   // Fights (engine/Combat.js).
   getCombatView() { return Combat.combatView(this); }
+  startContactCombat(enemy, threat) { return Combat.startCombat(this, enemy, { threat }); }
+  recordContactBattle(enemy, outcome) { return Contacts.recordBattle(this, enemy, outcome); }
   launchCombatSortie(id, mission) { return CarrierSorties.launchSortie(this, id, mission); }
   recallCombatSortie(id) { return CarrierSorties.recallSortie(this, id); }
   combatRound(tactic) {
@@ -926,6 +933,8 @@ export default class GameSession {
   getHangarView() { return Hangar.hangarView(this); }
   getFlightDeckView() { return Hangar.deckView(this); }
   getRoboticsView() { return Robotics.roboticsView(this); }
+  getContactView() { return Contacts.contactView(this); }
+  contactAction(action) { return Contacts.contactAction(this, action); }
   roboticsAction(action, id) { return Robotics.roboticsAction(this, action, id); }
   getRobotAssist(skill) { return this.isFleetView ? 0 : Robotics.robotAssist(this, skill); }
   fleetTheftRisk(entry) { return ShipRecovery.theftRisk(this, entry); }
@@ -1399,6 +1408,7 @@ export default class GameSession {
     const docked = !ship.travelPlan;
     const mods = this.getModifiers();
     this.ensureLedger(day);
+    Contacts.contactDay(this);
     if (docked && (day % 5 === 0 || this.recruitSystem !== ship.location)) this.generateRecruitmentPool();
     if (docked) this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.runReachDay(this);
@@ -1610,6 +1620,7 @@ export default class GameSession {
       this.resolveContract(roll <= chance ? 'SUCCESS' : roll <= chance + 20 ? 'PARTIAL' : 'FAILURE');
     }
     ship.travelPlan = null;
+    Contacts.notePort(this, ship.location);
     this.contractBoard.refreshContracts(this.day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.rivalWorksBoard(this, REACH_RULES.arrivalSnipe);
     if (this.recruitSystem !== ship.location) this.generateRecruitmentPool();

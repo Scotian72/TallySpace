@@ -175,7 +175,7 @@ export function securityColor(sec) {
 // `systems` are the stations of one region. `gates` are that region's jump
 // gates: { station, to, x, y, label, locked } drawn as a portal at the edge.
 // `region` = { name, nebula: [colour, colour] } for the backdrop.
-export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, route = [], fleetRoute = [], points = [], fleet = [], serviceLane = null, chainLane = null, chainCarrier = null, recovery = [], dispatch = false }) {
+export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, showOwners = false, route = [], fleetRoute = [], points = [], fleet = [], serviceLane = null, chainLane = null, traffic = [], recovery = [], dispatch = false }) {
   const lanes = new Set();
   const visible = new Set(systems.map((x) => x.id));
   let laneSvg = '';
@@ -197,11 +197,11 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     const active = ship.travelPlan && [ship.travelPlan.from, ship.travelPlan.to].sort().join('|') === [g.station, g.to].sort().join('|');
     const state = world?.lane(g.station, g.to);
     const key = [g.station, g.to].sort().join('|');
-    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${g.x}" y2="${g.y}" class="lane lane--gate ${active ? 'lane--active' : ''} ${route.includes(key) ? 'lane--route' : ''} ${fleetRoute.includes(key) ? 'lane--fleet-route' : ''} ${state === 'closed' ? 'lane--closed' : ''}"/>`;
+    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${g.x}" y2="${g.y}" class="lane lane--gate ${active ? 'lane--active' : ''} ${route.includes(key) ? 'lane--route' : ''} ${fleetRoute.includes(key) ? 'lane--fleet-route' : ''} ${state === 'closed' || state === 'restricted' ? `lane--${state}` : ''}"/>`;
     const clickable = canTravelTo.includes(g.to);
     const hl = highlight === g.to;
     nodes += `<g class="node gate-node ${clickable ? 'node--click' : ''} ${g.locked ? 'gate-node--locked' : ''}" ${clickable ? `data-travel="${g.to}" tabindex="0" role="button" aria-label="${attr(g.label)}"` : ''} transform="translate(${g.x} ${g.y})">
-      <title>${attr(g.label)}${g.locked ? ' (transit licence needed)' : ''}</title>
+      <title>${attr(g.label)}${g.blocker ? ` · ${attr(g.blocker)}` : ''}</title>
       ${hl ? '<circle r="20" fill="none" stroke="#fde047" stroke-width="2" stroke-dasharray="4 3"/>' : ''}
       <circle r="13" fill="#0b1224" stroke="#a78bfa" stroke-width="2.5"/>
       <circle r="7" fill="none" stroke="#c4b5fd" stroke-width="1.5" stroke-dasharray="3 2" class="gate-spin"/>
@@ -216,6 +216,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     const sec = world ? world.security(s.id) : s.security;
     const color = securityColor(sec);
     const marks = world ? world.marks(s.id) : [];
+    const owner = showOwners ? world?.owner?.(s.id) : null;
     const hl = highlight === s.id || destinationHint === s.id;
     nodes += `<g class="node ${clickable ? 'node--click' : ''}" ${clickable ? `data-travel="${s.id}" tabindex="0" role="button" aria-label="${dispatch ? 'Select' : 'Fly to'} ${attr(s.name)}"` : ''} transform="translate(${s.x} ${s.y})">
       <circle r="26" fill="${color}" opacity="0.07"/>
@@ -225,6 +226,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
       ${s.yard ? `<g transform="translate(9 -20)"><rect x="0" y="0" width="16" height="13" rx="3" fill="#0b1224" stroke="#f59e0b"/><path d="M3 10V6l3 1.5V6l3 1.5V4l4 2v4z" fill="#f59e0b"/></g>` : ''}
       <text y="30" class="node-label">${attr(s.short ?? s.name)}</text>
       <text y="42" class="node-sub">SEC ${sec} · ⛽ $${world ? world.fuel(s.id) : s.fuelPrice}</text>
+      ${owner ? `<text y="55" class="node-sub" style="fill:${attr(owner.color)}">${attr(owner.label)}</text>` : ''}
       ${marks.length ? `<g transform="translate(-30 4)"><title>${attr(marks.map((m) => m.label).join(', '))}</title><circle r="7" fill="#0b1224" stroke="${marks.some((m) => m.tone === 'bad') ? '#f97316' : '#22c55e'}" stroke-width="2"/><text y="3.5" class="node-mark">!</text></g>` : ''}
     </g>`;
   });
@@ -280,16 +282,17 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
       <text class="node-mark" y="3">?</text></g>`;
   }).join('');
 
-  let carrierSvg = '';
-  if (chainCarrier) {
-    const origin = systemById[chainCarrier.from];
-    const arrival = systemById[chainCarrier.to];
-    const x = origin.x + (arrival.x - origin.x) * chainCarrier.progress;
-    const y = origin.y + (arrival.y - origin.y) * chainCarrier.progress;
-    carrierSvg = `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" role="img" aria-label="${attr(chainCarrier.name)}, in transit">
-      <title>${attr(chainCarrier.name)}</title><path d="M0 -7 L7 0 L0 7 L-7 0 Z" fill="#99f6e4" stroke="#134e4a" stroke-width="2"/>
+  const carrierSvg = traffic.map(({ from, to, name, progress: transit }) => {
+    const origin = point(from, to);
+    const arrival = point(to, from);
+    if (!origin || !arrival || (!visible.has(from) && transit < 0.5) || (!visible.has(to) && transit > 0.5)) return '';
+    const fraction = visible.has(from) && visible.has(to) ? transit : visible.has(from) ? transit * 2 : (transit - 0.5) * 2;
+    const x = origin.x + (arrival.x - origin.x) * fraction;
+    const y = origin.y + (arrival.y - origin.y) * fraction;
+    return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" role="img" aria-label="${attr(name)}, in transit">
+      <title>${attr(name)}</title><path d="M0 -7 L7 0 L0 7 L-7 0 Z" fill="#99f6e4" stroke="#134e4a" stroke-width="2"/>
     </g>`;
-  }
+  }).join('');
 
   const [n1, n2] = region?.nebula ?? ['#7c3aed', '#0ea5e9'];
   return `<svg class="sector-map" viewBox="0 0 600 380" role="img" aria-label="Sector map of ${attr(region?.name ?? 'the Tally Reach')}">

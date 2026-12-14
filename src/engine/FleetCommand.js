@@ -10,6 +10,7 @@ import * as Work from './Work.js';
 import { holdFree } from './Trade.js';
 import { captainRecord } from './FleetCalls.js';
 import { smallCraftOf } from '../data/smallCraft.js';
+import { destinationAccess } from './Contacts.js';
 
 export const FLAGSHIP = 'flagship';
 export const FLEET_ROLES = { cargo: 'Freight', escort: 'Escort', survey: 'Survey', support: 'Support' };
@@ -142,6 +143,11 @@ export function groupDispatchBlocker(s, group, port, mode) {
   });
   if (crossers.some(({ id }) => smallCraftOf(memberShip(s, id)))) return 'Recover compact craft into the carrier before sending this fleet through a gate.';
   if (crossers.length && !Regions.hasLicence(s)) return 'A company transit licence is required.';
+  for (const { id } of group.members) {
+    const ship = memberShip(s, id);
+    const access = destinationAccess(s, ship.travelPlan?.to ?? ship.location, port);
+    if (access) return access;
+  }
   return null;
 }
 

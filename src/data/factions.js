@@ -19,6 +19,16 @@ export const FACTIONS = {
     name: 'the Freeholds', short: 'the Freeholds', label: 'Freeholds', color: '#34d399',
     blurb: 'Independent stations bound by the old Drift Compact: if one is in trouble, the rest send help. No navy, no bank, and no love for anyone who wants to own them.',
     start: 45, derelictStart: 52
+  },
+  orthean: {
+    name: 'Orthean Directorate', short: 'the Directorate', label: 'Orthean', color: '#f49776',
+    blurb: 'Controls the patrol routes of the Red Verge. Directorate officers deny that there is any public right of transit through their territory.',
+    start: 16, derelictStart: 16, contactRegion: 'red-verge'
+  },
+  tessaran: {
+    name: 'Tessaran Exchange', short: 'the Exchange', label: 'Tessaran', color: '#72d9b6',
+    blurb: 'A federation of ports with a shared registry for deals and disputes. Foreign ships can register at Mooring Nine.',
+    start: 46, derelictStart: 46, contactRegion: 'tessaran-roads'
   }
 };
 

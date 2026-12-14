@@ -9,11 +9,15 @@ import { CORE_REGIONS } from '../data/regions.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import { conditionsAt, securityOf } from './Reach.js';
 import * as Factions from './Factions.js';
+import { CONTACTS } from '../data/contact.js';
+import { chartKnown } from './Contacts.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const round2 = (v) => Math.round(v * 1000) / 1000 || 0; // never -0, which a save turns into 0
 const coreSystems = systems.filter((system) => CORE_REGIONS.includes(system.region));
-const frontierSystems = systems.filter((system) => !CORE_REGIONS.includes(system.region));
+const contactRegions = new Set(CONTACTS.map(({ region }) => region));
+const contactSystems = systems.filter((system) => contactRegions.has(system.region));
+const frontierSystems = systems.filter((system) => !CORE_REGIONS.includes(system.region) && !contactRegions.has(system.region));
 
 // Reach conditions that move prices at a station.
 export const CONDITION_PRICES = {
@@ -224,7 +228,12 @@ export function buy(s, good, qty) {
 
 export function sell(s, good, qty) {
   const station = s.ship.location;
-  const { total, avg } = quote(s, station, good, qty, 'sell');
+  return deliverGoods(s, good, qty, quote(s, station, good, qty, 'sell').total);
+}
+
+// Settle a sale at the spot quote or at a posted tender price.
+export function deliverGoods(s, good, qty, total) {
+  const station = s.ship.location;
   s.market.stations[station][good].stock += qty;
   const h = s.market.hold[good];
   const basis = Math.round(h.cost * qty / h.qty);
@@ -237,7 +246,7 @@ export function sell(s, good, qty) {
   s.stats.trade = { ...tr, sold: (tr.sold ?? 0) + total, profit: (tr.profit ?? 0) + total - basis, best: Math.max(tr.best ?? 0, total - basis) };
   if (tagOf(station, good) === 'needs') Factions.onRelief(s, station, qty);
   see(s, station);
-  return { total, avg, profit: total - basis };
+  return { total, avg: Math.round(total / qty), profit: total - basis };
 }
 
 // Lose a share of everything aboard (raiders, a jettison, a seizure).
@@ -285,6 +294,11 @@ export function marketDay(s) {
   // Date-seeded frontier markets leave the saved core market stream intact.
   const frontierRng = new RNG((s.marketRng.seed ^ 0xba1c1ada ^ Math.imul(s.day, 0x9e3779b9)) >>> 0);
   driftOnce(s, frontierSystems, frontierRng);
+  const surveyed = contactSystems.filter(({ region }) => chartKnown(s, region));
+  if (surveyed.length) {
+    const contactRng = new RNG((s.marketRng.seed ^ 0x73ec124c ^ Math.imul(s.day, 0x9e3779b9)) >>> 0);
+    driftOnce(s, surveyed, contactRng);
+  }
   if (!s.ship.travelPlan) see(s, s.ship.location);
 }
 
@@ -292,7 +306,7 @@ export function marketDay(s) {
 export function onArrival(s, station) {
   see(s, station);
   if (!hasIllegal(s) || securityOf(s, station) < T.customsMinSecurity) return null;
-  if (s.marketRng.next() >= T.customsChance * Factions.lawMult(s)) return null;
+  if (s.marketRng.next() >= T.customsChance * Factions.lawMult(s, station)) return null;
   const value = Object.entries(s.market.hold).filter(([g]) => GOODS[g].illegal).reduce((a, [g, h]) => a + h.qty * GOODS[g].base, 0);
   const fine = Math.round(value * T.customsFineShare);
   const lost = loseGoods(s, 1, true);
@@ -300,7 +314,7 @@ export function onArrival(s, station) {
   s.trackFinance?.({ fees: fine });
   s.heat = (s.heat ?? 0) + T.customsHeat;
   s.stats.fines = (s.stats.fines ?? 0) + fine;
-  Factions.onCustomsSeized(s);
+  Factions.onCustomsSeized(s, station);
   const msg = `Customs at ${systemById[station].short} searched the hold and seized ${lost.join(', ')}. Fined $${fine.toLocaleString()}.`;
   s.log(msg);
   return msg;

@@ -564,6 +564,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .tag--world { border-color: #0e7490; color: #a5f3fc; }
 .lane--closed { stroke: #ef4444; stroke-width: 2.5; stroke-dasharray: 3 4; }
 .lane--slow { stroke: #f59e0b; stroke-width: 2.5; stroke-dasharray: 6 3; }
+.lane--restricted, .lane--gate.lane--restricted { stroke: #f4b66f; stroke-width: 2.5; stroke-dasharray: 7 4; }
 .lane-mark { fill: #fca5a5; font-size: 13px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #030712; stroke-width: 3px; }
 .node-mark { fill: #e2e8f0; font-size: 10px; font-weight: 800; text-anchor: middle; }
 .reach-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1rem; }
@@ -588,6 +589,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .map-legend .legend-lane { width: 16px; height: 0; border-radius: 0; background: none; border-top: 2px dashed; }
 .map-legend .legend-lane--closed { border-color: #ef4444; }
 .map-legend .legend-lane--slow { border-color: #f59e0b; }
+.map-legend .legend-lane--restricted { border-color: #f4b66f; }
 
 /* ---------- v2.6 regions and the gate ---------- */
 .map-regions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
@@ -613,6 +615,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .atlas-line--locked { stroke: #8996b5; stroke-dasharray: 2 5; }
 .atlas-line--slow { stroke: #fbbf24; stroke-dasharray: 4 4; }
 .atlas-line--closed { stroke: #fb7185; stroke-dasharray: 2 5; }
+.atlas-line--restricted { stroke: #f4b66f; stroke-dasharray: 6 4; }
 .atlas-line--route { stroke-width: 3; }
 .atlas-line--open.atlas-line--route { stroke: #67e8f9; }
 .atlas-node {
@@ -633,7 +636,11 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 }
 .atlas-node:hover, .atlas-node:focus-visible { border-color: #f8fafc; background: #24314e; z-index: 1; }
 .atlas-node--here { outline: 2px solid #67e8f9; outline-offset: 2px; }
+.atlas-node--unconfirmed { border-style: dashed; }
 .atlas-node small { display: block; color: #a5f3fc; font-size: 0.75em; }
+.contact-reports { display: grid; gap: 0.6rem; margin-block: 0.75rem; }
+.contact-dispatch { min-width: 0; padding: 0.65rem 0.8rem; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 10px; }
+.contact-dispatch h3, .contact-dispatch p { margin-block: 0.25rem; }
 .chart-stations, .region-stops { margin-top: 0.6rem; }
 .chart-stations summary, .region-stops summary { color: #c7d5ec; cursor: pointer; }
 .chart-stations ul { display: grid; gap: 0.5rem; list-style: none; padding: 0; margin: 0.6rem 0; }

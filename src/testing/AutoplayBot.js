@@ -21,6 +21,7 @@ import { DERELICT_SYSTEMS, DERELICT_RULES, SYSTEM_ORDER } from '../data/derelict
 import { SERVICE_ROUTE } from '../data/serviceRoutes.js';
 import { CRISES } from '../data/factions.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
+import { BORDER, EXCHANGE } from '../data/contact.js';
 
 // Module wish list, in the order a careful captain would buy them.
 const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-refit', 'sensor-suite', 'med-bay', 'turret-hardpoint', 'extended-tanks'];
@@ -34,7 +35,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, exerciseHangar = false, exerciseRobotics = false }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, exerciseHangar = false, exerciseRobotics = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -43,6 +44,7 @@ export default class AutoplayBot {
     this.copperheadSide = copperheadSide;
     this.passOpportunities = passOpportunities;
     this.cinder = cinder;
+    this.contact = contact;
     this.exerciseHangar = exerciseHangar;
     this.exerciseRobotics = exerciseRobotics;
     this.uniqueUiIds = uniqueUiIds;
@@ -221,6 +223,7 @@ export default class AutoplayBot {
       if (this.act('HIRE', s.hireCrew(best.i)).ok) this.report.hires += 1;
     }
     if (this.manageDerelict()) return;
+    if (this.contact && this.handleContact()) return;
     if (this.exerciseHangar && this.manageHangar()) return;
     if (this.exerciseRobotics) this.manageRobotics();
     if (careful && s.getFlightDeckView()?.refit) this.maintainFlightDeck();
@@ -329,6 +332,32 @@ export default class AutoplayBot {
     if (view.petition?.affordable && s.company.cash >= reserve + view.petition.cost) this.act('PAY_SERVICE_LIEN', s.roboticsAction('back-petition'));
     const specialist = view.specialists.find((person) => !person.blocker && s.company.cash >= reserve + person.wage * 30);
     if (specialist) this.act('SIGN_SPECIALIST', s.roboticsAction('hire', specialist.id));
+  }
+
+  handleContact() {
+    const s = this.session;
+    const trade = ['trade', 'pass'].includes(this.contact);
+    const info = trade ? EXCHANGE : BORDER;
+    const view = s.getContactView();
+    const opportunity = trade ? view.exchange : view.border;
+    if (!opportunity && s.ship.location === info.staging) return this.act('CONFIRM_CONTACT', s.contactAction('listen')).ok;
+    if (opportunity?.status !== 'open') return false;
+    if (this.contact === 'pass') return this.act('PASS_EXCHANGE_TENDER', s.contactAction('pass-tender')).ok;
+    if (this.contact === 'wait') return false;
+    if (this.contact === 'courier') {
+      return opportunity.courierBlocker ? false : this.act('BOOK_BORDER_TENDER', s.contactAction('courier')).ok;
+    }
+    const to = trade ? info.port : info.outpost;
+    if (s.ship.location === to) {
+      const blocker = trade ? opportunity.deliveryBlocker : opportunity.reliefBlocker;
+      const action = trade ? 'first-tender' : 'relief';
+      return blocker ? false : this.act('DELIVER_CONTACT_TENDER', s.contactAction(action)).ok;
+    }
+    const good = trade ? info.good : info.reliefGood;
+    const need = (trade ? info.units : info.reliefUnits) - (s.market.hold[good]?.qty ?? 0);
+    if (s.ship.location !== info.staging || !s.laneOpen(info.staging, to) || need > Trade.maxBuy(s, good)) return false;
+    if (need > 0 && !this.act('BUY_CONTACT_CARGO', s.buyGoods(good, need)).ok) return false;
+    return this.act('SAIL_CONTACT_TENDER', s.travel(to)).ok;
   }
 
   recoverStolenShip() {

@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.9)
+## 1. Where things stand (v3.6.10)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -30,6 +30,8 @@ V3.6.8 gives the Kittiwake two more racks. The Flint is a one-seat interceptor. 
 
 V3.6.9 adds four task-robot models and three hireable specialists, including two androids and an augmented engineer. Robots have supply and maintenance costs. People keep ordinary crew contracts. The Arclight service-lien petition goes ahead through the workers' fund if you leave it unanswered.
 
+V3.6.10 adds the Red Verge and the Tessaran Roads. Verify the charts from Last Survey and Line Three. Bring relief to Dry Beacon before the Directorate takes it, and decide whether to confront the border picket. Carry the first parts shipment to Mooring Nine or let Meridian Haulage take it. Company permits govern access to the Exchange's inner ports.
+
 | Frontier region | Why to visit |
 |---|---|
 | Pilgrim Chain | Ferries, medical deliveries, orchard freight |
@@ -38,6 +40,8 @@ V3.6.9 adds four task-robot models and three hireable specialists, including two
 | Charter Marches | Independent berths, components, alternate gate routes |
 | Quiet Meridian | Observatories, survey work, old transmissions |
 | Longward | Cold depots, long crossings, last charted survey camps |
+| Red Verge | Relief work, an Orthean picket and contested control at Dry Beacon |
+| Tessaran Roads | Neutral trade at Mooring Nine, regulated interior crossings and new markets |
 
 v2.0 turned the simulation into a complete game with a goal, a way to lose, events, upgrades and visuals. v2.1 was a 160-item audit. v2.2 added the Shipyard: used ships, ship design, trade-ins and financing. v2.3 added the fleet: up to three more ships run by hired captains under your standing orders. v2.4 gives those captains a voice: radio calls, temperaments, trust, and choices that come back weeks later. v2.5 makes the Reach a living place: drifting security, conditions on stations and lanes, standing at each station, and a rival company, Marrow Line. v2.6 opens a second region, the Ferrous Shoals, through the Kejik jump gate. v2.7 gives the crew somewhere to go: officer posts with ranks, mentoring and visible potential, and six written characters whose stories move on while they serve. v2.8 makes people grow by doing the work: practice, potential ceilings, specialties, earned traits, role ratings, market value and raises. v3.0 adds new kinds of work: bounty hunting, scouting, prospecting, mining, scrapping, smuggling and piracy, with a combat rating and a Patrol record. v3.1 adds a story start: you and your best friend race an orbit timer to rescue a Petrel-class warship from the Meridian War, which becomes your ship. v3.2 turns every voyage into a route with action points: named places, sensor forecasts as probabilities, a choice of approach, encounters with real options, and multi-stop courses. v3.3 plays fights out round by round, with seven tactics and the odds on screen. v3.4 adds trade goods: buy where a thing is made, sell where it's needed, with prices that drift and that your own trading moves. v3.5 adds factions: three powers own the stations, your standing with each matters, and twice in a career they fight over a station and you can choose a side. Phases 2 and 3 of the old plan are done, and most of phases 4 and 5.
 
@@ -71,7 +75,7 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 - ~~A living Reach and a rival company~~ (done in v2.5).
 - ~~A second region through a jump gate~~ (done in v2.6).
 - **Frontier progression beyond the Shoals.** The Cinder Belt now has its first timed supply chain and a local carrier. Build journeys and scheduled markets that use the other sectors.
-- **First contact.** Chart independently governed territory beyond the frontier. Give a hostile border and a trading port different crossing rules and different consequences for waiting. See [first contact and territorial borders](VISION.md#6-first-contact-and-territorial-borders).
+- **Territorial follow-up.** Let later patrol and supply contracts respond to conquest and treaty access. Tie long border disruptions to station inventories, insurance, and colony access. See [first contact and territorial borders](VISION.md#6-first-contact-and-territorial-borders).
 - **Take command:** swap which ship you fly when two are docked together.
 - ~~Officer slots with real roles~~ (done in v2.7: Pilot, Chief Engineer, Security Chief). Next: a **quartermaster** (cargo and pay) and a **medic** post.
 - **Bigger money sinks:** hull refits that raise max condition, crew training, station property.

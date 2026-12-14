@@ -156,3 +156,13 @@ export function newFlightDeckGame({ prepared = false, seed = 1235, difficulty, s
   }
   return game;
 }
+
+// A licensed operator on the frontier, with an empty hold and fuel for the crossings.
+export function newContactGame({ seed = 1234, difficulty, place = 'lantern-vault', shipId } = {}) {
+  const game = newTestGame({ seed, difficulty, shipId });
+  game.ship.location = place;
+  game.ship.fuel = game.getFuelCapacity();
+  game.company.cash = 270000;
+  game.gateLicence = { day: game.day };
+  return game;
+}

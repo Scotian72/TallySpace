@@ -31,6 +31,7 @@ import { maybeStealShip } from './ShipRecovery.js';
 import { REGIONS } from '../data/regions.js';
 import { smallCraftOf, canFlyContract } from '../data/smallCraft.js';
 import { clearSoldCraft, flightCrewBlocker, stowedCraft } from './Hangar.js';
+import { destinationAccess, notePort } from './Contacts.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const deepCopy = (value) => JSON.parse(JSON.stringify(value));
@@ -607,6 +608,8 @@ export function setFleetOrder(s, entryId, field, value) {
         return s.say('Compact craft use the carrier for gate crossings.', false);
       }
       if (systemById[value].region !== systemById[entry.ship.travelPlan?.to ?? entry.ship.location].region && !Regions.hasLicence(s)) return s.say(`${systemById[value].short} is beyond the gate: buy a transit licence first.`, false);
+      const access = destinationAccess(s, entry.ship.travelPlan?.to ?? entry.ship.location, value);
+      if (access) return s.say(access, false);
       o.dispatch = null;
       if (value === entry.ship.location && !entry.ship.travelPlan) { o.sendTo = null; o.hold = true; return s.say(`${name} is already at ${systemById[value].short}: holding there.`); }
       o.sendTo = value;
@@ -642,7 +645,7 @@ export function shipDispatchBlocker(s, entry, port, mode) {
   const from = entry.ship.travelPlan?.to ?? entry.ship.location;
   if (smallCraftOf(entry.ship) && systemById[from].region !== systemById[port].region) return 'Compact craft use the carrier for gate crossings.';
   if (systemById[from].region !== systemById[port].region && !Regions.hasLicence(s)) return 'A company transit licence is required.';
-  return null;
+  return destinationAccess(s, from, port);
 }
 
 export function dispatchShip(s, id, port, mode) {
@@ -1098,6 +1101,7 @@ function travelDay(s, entry, view, mods) {
   }
   if (ship.activeContract && ship.activeContract.destination === destination.id) resolveFleetContract(s, entry, view, mods);
   ship.travelPlan = null;
+  notePort(s, destination.id);
   if (entry.orders.sendTo === ship.location) {
     entry.orders.sendTo = null;
     entry.orders.hold = true;

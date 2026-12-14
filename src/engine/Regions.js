@@ -4,6 +4,7 @@
 import { REGIONS, GATES, GATE_RULES as G } from '../data/regions.js';
 import { systemById } from '../data/systems.js';
 import { DIFFICULTIES } from '../data/rules.js';
+import { destinationAccess } from './Contacts.js';
 
 export const regionOf = (id) => systemById[id]?.region ?? 'reach';
 export const regionInfo = (id) => REGIONS[regionOf(id)];
@@ -20,11 +21,11 @@ export function shipRegion(s, ship = s.ship) {
   return regionOf(ship.travelPlan?.to ?? ship.location);
 }
 
-// Why this lane can't be used, or null. Only gate lanes have a licence rule.
+// Why a crossing can't be used. Gate licences and local clearances are separate.
 export function gateBlocker(s, a, b) {
   const gate = gateBetween(a, b);
-  if (!gate || hasLicence(s)) return null;
-  return `Jumping to ${systemById[b]?.short ?? b} needs a ${gate.authority} transit licence. Buy one at your gate terminal.`;
+  if (gate && !hasLicence(s)) return `Jumping to ${systemById[b]?.short ?? b} needs a ${gate.authority} transit licence. Buy one at your gate terminal.`;
+  return destinationAccess(s, a, b);
 }
 
 // Toll for one ship through the gate: bigger hulls pay more.

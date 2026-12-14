@@ -11,6 +11,7 @@ import { REGIONS, CORE_REGIONS, GATE_RULES } from '../data/regions.js';
 import { gateBlocker } from './Regions.js';
 import * as Factions from './Factions.js';
 import { FACTIONS } from '../data/factions.js';
+import { chartKnown, destinationAccess } from './Contacts.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 export const laneKey = (a, b) => [a, b].sort().join('|');
@@ -146,7 +147,10 @@ export function rivalShare(s, id) {
 // Hooks the contract board uses so posted jobs reflect the Reach as it is.
 export function contractWorld(s) {
   return {
-    destinations: (origin) => openNeighbours(s, origin.id).length ? openNeighbours(s, origin.id) : origin.connectedSystems,
+    destinations: (origin) => {
+      const open = openNeighbours(s, origin.id);
+      return open.length ? open : origin.connectedSystems.filter((to) => !destinationAccess(s, origin.id, to));
+    },
     security: (id) => securityOf(s, id),
     boomType: (id) => conditionsAt(s, id).find((c) => CONDITIONS[c.type].boom)?.data?.type ?? null,
     boardDelta: (id) => (standingOf(s, id) >= R.preferredAt ? 1 : standingOf(s, id) < R.distrustedBelow ? -1 : 0) + Factions.boardDelta(s, id),
@@ -293,7 +297,7 @@ function startCondition(s, rng, forcedType = null, forcedTarget = null) {
     const operating = operatingStations(s);
     const core = operating === coreStations;
     const lanes = [...new Set(operating.flatMap((sys) => sys.connectedSystems
-      .filter((n) => !core || CORE_REGIONS.includes(systemById[n].region))
+      .filter((n) => chartKnown(s, systemById[n].region) && (!core || CORE_REGIONS.includes(systemById[n].region)))
       .map((n) => laneKey(sys.id, n))))].filter((k) => !taken.has(k));
     const target = forcedTarget ?? rng.pick(lanes);
     if (!target) return null;

@@ -2,10 +2,11 @@
 // Plays sandboxed games with the autoplay bot and prints a balance summary.
 import AutoplayBot from '../src/testing/AutoplayBot.js';
 import { starterShips } from '../src/data/starterShips.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newHangarGame, newFlightDeckGame, newRecoveryGame, orderTestFleets } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newHangarGame, newFlightDeckGame, newRecoveryGame, newContactGame, orderTestFleets } from './helpers.mjs';
 import { startCombat } from '../src/engine/Combat.js';
 import { CINDER_CHAIN } from '../src/data/supplyChain.js';
 import { contractWorld } from '../src/engine/Reach.js';
+import { BORDER, EXCHANGE } from '../src/data/contact.js';
 
 const days = Number(process.argv[2] ?? 730);
 const runs = Number(process.argv[3] ?? 5);
@@ -20,6 +21,11 @@ const hangar = process.env.BOT_HANGAR === '1';
 const flightDeck = process.env.BOT_FLIGHT_DECK === '1';
 const robotics = process.env.BOT_ROBOTICS === '1';
 const cinder = process.env.BOT_CINDER ?? null;
+const contact = process.env.BOT_CONTACT ?? null;
+if (contact && (!['trade', 'pass', 'relief', 'courier', 'wait'].includes(contact)
+  || start !== 'classic' || cinder || fullFleets || recovery || robotics)) {
+  throw new Error('BOT_CONTACT takes trade, pass, relief, courier, or wait and uses a separate Classic fixture.');
+}
 if (recovery && (start !== 'classic' || cinder || fullFleets)) throw new Error('BOT_RECOVERY uses a separate Classic fixture.');
 if (hangar && (start !== 'derelict' || cinder || fullFleets || recovery)) throw new Error('BOT_HANGAR uses a separate Derelict fixture.');
 if (flightDeck && (start !== 'derelict' || cinder || fullFleets || recovery || hangar)) throw new Error('BOT_FLIGHT_DECK uses a separate Derelict fixture.');
@@ -38,7 +44,8 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   const rows = [];
   for (let i = 0; i < runs; i += 1) {
     const deckSetup = { seed: 1000 + i, difficulty, specialty: ship.id };
-    const game = flightDeck ? newFlightDeckGame({ ...deckSetup, prepared: true }) : hangar ? newHangarGame(deckSetup) : start === 'derelict'
+    const game = contact ? newContactGame({ seed: 1000 + i, difficulty, shipId: ship.id, place: ['trade', 'pass'].includes(contact) ? EXCHANGE.staging : BORDER.staging })
+      : flightDeck ? newFlightDeckGame({ ...deckSetup, prepared: true }) : hangar ? newHangarGame(deckSetup) : start === 'derelict'
       ? newDerelictGame({ seed: 1000 + i, difficulty, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
       : recovery ? newRecoveryGame({ seed: 1000 + i, shipId: ship.id, difficulty }).game
         : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
@@ -66,7 +73,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       game.contractBoard.refreshContracts(game.day, game.ship.location, { reputation: game.reputation, world: contractWorld(game) });
       game.generateRecruitmentPool();
     }
-    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, exerciseHangar: hangar, exerciseRobotics: robotics });
+    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact, exerciseHangar: hangar, exerciseRobotics: robotics });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
     rows.push(r);
@@ -107,6 +114,10 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       return sum;
     }, { units: 0, dutyDays: 0, repairs: 0, crewProtected: 0, specialists: 0 });
     console.log(`  Robotics · ${totals.units} owned units · ${totals.dutyDays} unit-days on duty · ${totals.repairs} field repairs · ${totals.crewProtected} injuries prevented · ${totals.specialists} specialist contracts`);
+  }
+  if (contact) {
+    const status = (field, value) => rows.filter((row) => row.contacts[field] === value).length;
+    console.log(`  First contact · ${status('verge', 'held')} civilian berths held · ${status('verge', 'occupied')} occupied · ${status('tender', 'player')} player deliveries · ${status('tender', 'rival')} rival deliveries · ${rows.filter((row) => row.contacts.permit).length} company permits`);
   }
   if (passOpportunities) console.log(`  Passed opportunities ${rows.reduce((sum, r) => sum + r.opportunitiesPassed, 0)} · abandoned contracts ${rows.reduce((sum, r) => sum + r.missionsAbandoned, 0)}`);
   console.log(`  avg cash ${avg('finalCash')} · paid off ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')} · route proven ${proven.length}/${runs}\n`);

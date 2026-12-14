@@ -4,6 +4,8 @@
 import { systems, systemById, systemsIn } from '../data/systems.js';
 import { REGIONS, GATES, GATE_RULES } from '../data/regions.js';
 import { gateBlocker, tollBlocker, isGateLane, isGateStation, regionOf } from '../engine/Regions.js';
+import { BORDER, EXCHANGE } from '../data/contact.js';
+import { chartKnown, contactTraffic, destinationAccess, isContactRegion } from '../engine/Contacts.js';
 import { species } from '../data/species.js';
 import { specialistOf } from '../data/robotics.js';
 import { CONTRACT_TYPES, MODULES, TRAIT_EFFECTS, DIFFICULTIES, LAW, familyOf } from '../data/rules.js';
@@ -77,7 +79,8 @@ function mapGates(s, region) {
     .filter(([station]) => regionOf(station) === region)
     .map(([station, to, gate]) => {
       const p = gate.portal[station];
-      return { station, to, x: p.x, y: p.y, label: p.label, locked: !s.hasGateLicence() };
+      const blocker = gateBlocker(s, station, to);
+      return { station, to, x: p.x, y: p.y, label: p.label, locked: Boolean(blocker), blocker };
     });
 }
 
@@ -117,14 +120,16 @@ function drawAtlas(s, route) {
     const here = region.id === s.region;
     const ports = systemsIn(region.id);
     const visited = ports.filter((p) => s.market.seen[p.id]).length;
-    return `<button type="button" class="atlas-node${here ? ' atlas-node--here' : ''}" style="--x:${x}%;--y:${y}%;--system-color:${region.nebula[1]}" data-action="map-region" data-arg="${region.id}" aria-label="View ${esc(region.name)}, ${visited} of ${ports.length} stations visited${here ? ', your region' : ''}">
-      ${esc(region.short.replace(/^The /, ''))}${here ? '<small>Your ship</small>' : region.id === CINDER_CHAIN.region ? '<small>Supply chain</small>' : visited ? `<small>${visited}/${ports.length} visited</small>` : ''}
+    const known = chartKnown(s, region.id);
+    const detail = !known ? 'unconfirmed report' : `${visited} of ${ports.length} stations visited`;
+    return `<button type="button" class="atlas-node${here ? ' atlas-node--here' : ''}${known ? '' : ' atlas-node--unconfirmed'}" style="--x:${x}%;--y:${y}%;--system-color:${region.nebula[1]}" data-action="map-region" data-arg="${region.id}" aria-label="View ${esc(region.name)}, ${detail}${here ? ', your region' : ''}">
+      ${esc(region.short.replace(/^The /, ''))}${here ? '<small>Your ship</small>' : !known ? '<small>Unconfirmed</small>' : region.id === CINDER_CHAIN.region ? '<small>Supply chain</small>' : visited ? `<small>${visited}/${ports.length} visited</small>` : ''}
     </button>`;
   }).join('');
   return `<div class="atlas-map" role="group" aria-label="Star atlas">
     <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">${links}</svg>${buttons}
   </div>
-  <p class="subtext map-note">Select a region to see its stations and local lanes. ${licensed ? 'Bright links mark your plotted gate crossings.' : 'Dashed links require a company transit licence.'}</p>`;
+  <p class="subtext map-note">Select a region to see its chart or the relay that can confirm it. ${licensed ? 'Bright links mark your plotted crossings. Amber links have local restrictions.' : 'Gate crossings require a company transit licence.'}</p>`;
 }
 
 function chartLanes(region) {
@@ -147,8 +152,10 @@ function mapWorld(s) {
     lane: (a, b) => {
       const conds = s.conditionsOnLane(a, b);
       if (conds.some((c) => CONDITIONS[c.type].closed)) return 'closed';
+      if (destinationAccess(s, a, b) || destinationAccess(s, b, a)) return 'restricted';
       return conds.length ? 'slow' : null;
     },
+    owner: (id) => FACTIONS[s.factionOf(id)],
     marks: (id) => s.conditionsAt(id).map((c) => ({ label: CONDITIONS[c.type].label, tone: CONDITIONS[c.type].tone }))
   };
 }
@@ -639,6 +646,44 @@ export default class UIController {
     </ul></div>`;
   }
 
+  firstContactPanel(s, region, atlas) {
+    const { border, exchange } = s.getContactView();
+    const relevant = (info) => atlas || region === info.region || region === regionOf(info.staging);
+    const guarded = Boolean(s.guard());
+    const action = (id, label, blocker = null) => `<button type="button" class="btn-secondary" data-action="first-contact" data-arg="${id}" ${guarded || blocker ? 'disabled' : ''}${blocker ? ` title="${esc(blocker)}"` : ''}>${esc(label)}</button>`;
+    const report = (info) => `<article class="contact-dispatch">
+      <h3>${esc(REGIONS[info.region].short)} · Unconfirmed report</h3>
+      <p>Confirm this chart at ${esc(systemById[info.staging].name)}.</p>
+      ${!s.ship.travelPlan && s.ship.location === info.staging ? action('listen', 'Contact the relay') : ''}
+    </article>`;
+    const borderReport = !relevant(BORDER) ? '' : !border ? report(BORDER) : `<article class="contact-dispatch" aria-label="Dry Beacon dispatch">
+      <div class="panel-head"><h3>Dry Beacon</h3><span class="subtext">${esc(FACTIONS[s.factionOf(BORDER.outpost)].label)} control</span></div>
+      ${border.status === 'open' ? `<p>The civilian berth needs ${BORDER.reliefUnits} units of medicine by day ${border.due}. Without the shipment, the Directorate can take the depot.</p>
+        ${border.courierDue ? `<p>Longward relief tender due day ${border.courierDue}.</p>` : `<div class="controls">
+          ${action('relief', `Deliver medicine · ${money(BORDER.reliefPay)}`, border.reliefBlocker)}
+          ${action('courier', `Hire relief tender · ${money(BORDER.courierCost)}`, border.courierBlocker)}
+        </div>${border.reliefBlocker ? `<p class="subtext">${esc(border.reliefBlocker)}</p>` : ''}
+        ${border.courierBlocker ? `<p class="subtext">${esc(border.courierBlocker)}</p>` : ''}`}`
+        : border.status === 'held' ? `<p>${border.deliveredBy === 'courier' ? 'Your Longward relief tender' : 'Your flagship'} delivered on day ${border.finished}. The civilian berth stayed open.</p>`
+          : `<p>The Directorate captured the depot on day ${border.finished}. ${s.day < border.blockadeUntil ? `Inbound traffic stays closed through day ${border.blockadeUntil - 1}. Outbound flights can still leave for Longward.` : 'The Directorate lifted its inbound screening.'} Depot fuel costs more under occupation.</p>`}
+      ${border.cleared ? `<p class="good">The picket withdrew on day ${border.cleared}. Interior lanes are open.</p>`
+        : `<p class="subtext">The Orthean picket still controls passage to the inner stations. Confronting it from Dry Beacon starts a fight.</p>
+          ${action('approach-picket', 'Confront the picket', border.challengeBlocker)}`}
+    </article>`;
+    const exchangeReport = !relevant(EXCHANGE) ? '' : !exchange ? report(EXCHANGE) : `<article class="contact-dispatch" aria-label="Mooring Nine tender">
+      <div class="panel-head"><h3>Mooring Nine</h3><span class="subtext">${exchange.permit ? 'Inner-port permit held' : 'Neutral port'}</span></div>
+      ${exchange.status === 'open' ? `<p>Deliver ${EXCHANGE.units} units of parts by day ${exchange.due}. The first carrier receives ${money(EXCHANGE.payout)} and an inner-port permit.</p>
+        <div class="controls">${action('first-tender', 'Deliver first shipment', exchange.deliveryBlocker)}
+          ${action('pass-tender', 'Pass to Meridian Haulage')}</div>
+        ${exchange.deliveryBlocker ? `<p class="subtext">${esc(exchange.deliveryBlocker)}</p>` : ''}`
+        : exchange.status === 'rival-en-route' ? `<p>${esc(EXCHANGE.rival)} took the tender. The parts are due at Mooring Nine on day ${exchange.rivalDue}.</p>`
+          : `<p>${exchange.status === 'player' ? 'Your flagship' : esc(EXCHANGE.rival)} delivered ${EXCHANGE.units} units of parts on day ${exchange.delivered}.</p>`}
+      ${exchange.status === 'rival' && !exchange.permit ? `<div class="controls">${action('permit', `Register inner-port permit · ${money(EXCHANGE.permitFee)}`, exchange.permitBlocker)}</div>
+        ${exchange.permitBlocker ? `<p class="subtext">${esc(exchange.permitBlocker)}</p>` : ''}` : ''}
+    </article>`;
+    return borderReport || exchangeReport ? `<section class="contact-reports" aria-label="First contact reports">${borderReport}${exchangeReport}</section>` : '';
+  }
+
   fleetReliefPanel(s) {
     const calls = s.getFleetReliefView();
     if (!calls.length) return '';
@@ -693,7 +738,7 @@ export default class UIController {
     const selectedShip = s.getFleetShip(this.mapDispatch);
     const mapDispatch = (!s.taskFleetFor(this.mapDispatch) && selectedShip) || s.fleetCommand.groups.some(({ id }) => id === this.mapDispatch) ? this.mapDispatch : '';
     const viewedRegion = this.mapRegion ?? s.region;
-    const stations = systemsIn(viewedRegion);
+    const stations = chartKnown(s, viewedRegion) ? systemsIn(viewedRegion) : [];
     const canTravelTo = mapDispatch ? [...new Set([...stations.map(({ id }) => id), ...mapGates(s, viewedRegion).map(({ to }) => to)])]
       : free ? [...new Set([...stations.map(({ id }) => id), ...here.connectedSystems.filter((id) => s.laneOpen(here.id, id) || isGateLane(here.id, id))])].filter((id) => id !== here.id) : [];
     if (this.mapSelection && !canTravelTo.includes(this.mapSelection)) this.mapSelection = null;
@@ -701,7 +746,8 @@ export default class UIController {
     const shipRegion = s.region;
     if (this.mapRegion === shipRegion) this.mapRegion = null;
     const viewRegion = this.mapRegion ?? shipRegion;
-    const local = systemsIn(viewRegion);
+    const known = chartKnown(s, viewRegion);
+    const local = known ? systemsIn(viewRegion) : [];
     const chartedRoute = routeLanes(s, mapDispatch ? null : this.mapSelection);
     const remotePort = this.mapSelection ?? selectedShip?.orders.dispatch?.port ?? s.fleetCommand.groups.find(({ id }) => id === mapDispatch)?.order?.port;
     const remotePlot = mapDispatch && remotePort ? s.previewFleetDispatch(mapDispatch, remotePort) : null;
@@ -720,8 +766,11 @@ export default class UIController {
       ship: entry.ship, assigned: s.serviceBook.active?.entryId === entry.id || s.supplyChain.oreRouteEntryId === entry.id,
       group: s.taskFleetFor(entry.id)?.name, selected: mapDispatch === entry.id || s.taskFleetFor(entry.id)?.id === mapDispatch
     }));
-    const map = this.mapOverview ? drawAtlas(s, chartedRoute)
-      : sectorMap({ systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion), region: REGIONS[viewRegion], route: chartedRoute, fleetRoute: remotePlot?.legs, points: pointMarks(s), fleet, serviceLane, chainLane, chainCarrier, recovery, dispatch: Boolean(mapDispatch) });
+    const map = this.mapOverview ? drawAtlas(s, chartedRoute) : !known ? '' : sectorMap({
+      systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion),
+      region: REGIONS[viewRegion], showOwners: isContactRegion(viewRegion), route: chartedRoute, fleetRoute: remotePlot?.legs, points: pointMarks(s),
+      fleet, serviceLane, chainLane, traffic: [...contactTraffic(s), ...(chainCarrier ? [chainCarrier] : [])], recovery, dispatch: Boolean(mapDispatch)
+    });
     const regionTabs = `<div class="map-regions" role="group" aria-label="Map controls">
       <button type="button" class="map-region-btn ${this.mapOverview ? 'active' : ''}" data-action="map-view" data-arg="atlas" aria-pressed="${this.mapOverview}">Atlas</button>
       <button type="button" class="map-region-btn ${this.mapOverview ? '' : 'active'}" data-action="map-view" data-arg="sector" aria-pressed="${!this.mapOverview}">Sector chart</button>
@@ -744,7 +793,7 @@ export default class UIController {
       const blocker = ship.activeContract ? 'On a contract.' : gateBlocker(s, here.id, to.id) ?? tollBlocker(s, here.id, to.id) ?? s.getLaunchBlocker(fuel);
       const licenceBtn = gate && !s.hasGateLicence() ? `<button type="button" data-action="buy-licence" ${s.getLicenceBlocker() ? 'disabled' : ''}>Buy transit licence (${money(GATE_RULES.licencePrice)})</button>` : '';
       travelPanel = `<div class="map-travel">
-        <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">Gate jump to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · fuel $${s.fuelPriceAt(to.id)} · dock $${to.dockFee}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}</span>
+        <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">Gate jump to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · fuel $${s.fuelPriceAt(to.id)} · dock $${s.getDockFee(to.id)}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}</span>
         ${conditionChips(s, to.id, here.id)}
         <p class="map-travel__desc">${esc(to.description)}</p>
         <p>Empty run: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages${toll ? `, ${money(toll)} gate toll` : ''}. No pay.</p>
@@ -772,7 +821,7 @@ export default class UIController {
     } else {
       const jobs = s.contractBoard.contracts.length;
       voyage = `<div class="card voyage">
-        <div class="voyage-head">${icon('ship')}<div><h3>Docked at ${esc(here.name)}</h3><p class="subtext">${esc(REGIONS[here.region].name)} · Security ${s.securityOf(here.id)} · fuel $${s.fuelPriceAt(here.id)}/unit · dock fee $${here.dockFee}/day${here.yard ? ' · shipyard' : ''}</p></div></div>
+        <div class="voyage-head">${icon('ship')}<div><h3>Docked at ${esc(here.name)}</h3><p class="subtext">${esc(REGIONS[here.region].name)} · Security ${s.securityOf(here.id)} · fuel $${s.fuelPriceAt(here.id)}/unit · dock fee $${s.getDockFee()}/day${here.yard ? ' · shipyard' : ''}</p></div></div>
         <p>${esc(here.description)}</p>
         ${conditionChips(s, here.id)}
         ${isGateStation(here.id) ? gateCard(s) : ''}
@@ -799,12 +848,13 @@ export default class UIController {
       <div class="bridge">
         <div class="bridge-map panel">
           ${regionTabs}
-          ${!this.mapOverview && s.fleet.length ? this.dispatchPanel(s, mapDispatch, this.mapSelection, remotePlot) : ''}
+          ${!this.mapOverview && known && s.fleet.length ? this.dispatchPanel(s, mapDispatch, this.mapSelection, remotePlot) : ''}
           ${map}
-          ${this.mapOverview ? '' : `<p class="subtext map-note">${esc(REGIONS[viewRegion].blurb)}${viewRegion !== shipRegion ? ` Your ship is in ${esc(REGIONS[shipRegion].name)}.` : ''}</p>`}
+          ${this.firstContactPanel(s, viewRegion, this.mapOverview)}
+          ${this.mapOverview || !known ? '' : `<p class="subtext map-note">${esc(REGIONS[viewRegion].blurb)}${viewRegion !== shipRegion ? ` Your ship is in ${esc(REGIONS[shipRegion].name)}.` : ''}</p>`}
           ${travelPanel}
           ${chain ? this.supplyChainPanel(s, chain, canTravelTo) : ''}
-          ${this.mapOverview ? '' : `<div class="map-legend"><span><i style="background:${securityColor(90)}"></i>safe</span><span><i style="background:${securityColor(50)}"></i>contested</span><span><i style="background:${securityColor(35)}"></i>risky</span><span><i style="background:${securityColor(10)}"></i>lawless</span><span><i class="legend-yard"></i>shipyard</span><span><i class="legend-lane legend-lane--closed"></i>lane closed</span><span><i class="legend-lane legend-lane--slow"></i>lane slow</span><span><i class="legend-gate"></i>jump gate</span></div>
+          ${this.mapOverview || !known ? '' : `<div class="map-legend"><span><i style="background:${securityColor(90)}"></i>safe</span><span><i style="background:${securityColor(50)}"></i>contested</span><span><i style="background:${securityColor(35)}"></i>risky</span><span><i style="background:${securityColor(10)}"></i>lawless</span><span><i class="legend-yard"></i>shipyard</span><span><i class="legend-lane legend-lane--closed"></i>lane closed</span><span><i class="legend-lane legend-lane--slow"></i>lane slow</span><span><i class="legend-gate"></i>jump gate</span>${isContactRegion(viewRegion) ? '<span><i class="legend-lane legend-lane--restricted"></i>restricted crossing</span>' : ''}</div>
           <details class="chart-stations"><summary>Stations in ${esc(REGIONS[viewRegion].name)}</summary><ul>
             ${local.map((port) => `<li><button type="button" class="link-btn" data-travel="${port.id}" ${canTravelTo.includes(port.id) ? '' : 'disabled'}>${esc(port.name)}</button><span class="subtext">Security ${s.securityOf(port.id)} · fuel ${money(s.fuelPriceAt(port.id))}${port.yard ? ' · shipyard' : ''}</span></li>`).join('')}
           </ul></details>${serviceLane && viewRegion === 'reach' ? '<p class="subtext map-note">The gold lane and ship mark your scheduled freight service.</p>' : ''}${chartLanes(viewRegion)}`}
@@ -1625,8 +1675,8 @@ export default class UIController {
     const locksOrder = (field) => ((onService || onOreRoute || group) && ['focus', 'sendTo'].includes(field)) || (onService && field === 'risk');
     const select = (field, options, current) => `<select data-action="fleet-order" data-ship="${esc(e.id)}" data-field="${field}" ${s.isOver || locksOrder(field) ? 'disabled' : ''}>${options.map(([v, label]) => `<option value="${esc(v)}" ${String(current) === String(v) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
     const compact = smallCraftOf(ship);
-    const destinations = [['', 'Nowhere: keep working'], ...systems.filter((sys) => compact
-      ? sys.region === systemById[ship.location].region : sys.region === 'reach' || s.hasGateLicence()).map((sys) => [sys.id, `${sys.name} · ${REGIONS[sys.region].short}`])];
+    const destinations = [['', 'Nowhere: keep working'], ...systems.filter((sys) => chartKnown(s, sys.region) && (compact
+      ? sys.region === systemById[ship.location].region : sys.region === 'reach' || s.hasGateLicence())).map((sys) => [sys.id, `${sys.name} · ${REGIONS[sys.region].short}`])];
     const crewRows = e.crew.map((c, i) => `<li class="fleet-crew">
       ${avatar(c, 36)}
       <div><strong>${esc(c.name)}</strong>${c.characterId ? ' <span class="tag tag--star" title="Their story waits until they serve on your own ship">&#9733;</span>' : ''}${ship.captain === c ? ' <span class="chip">Captain</span>' : ''}${postOf(c) ? ` <span class="chip">${esc(rankOf(c).name)} ${esc(postOf(c).name)}</span>` : ''}${!c.isFit ? ' <span class="chip chip--bad">Injured</span>' : ''}
@@ -1738,7 +1788,7 @@ export default class UIController {
       </li>`;
     };
     const laneCount = (list) => new Set(list.flatMap((x) => x.connectedSystems.filter((n) => systemById[n].region === x.region).map((n) => [x.id, n].sort().join('|')))).size;
-    const regionBlocks = Object.values(REGIONS).map((reg) => {
+    const regionBlocks = Object.values(REGIONS).filter((reg) => chartKnown(s, reg.id)).map((reg) => {
       const list = systemsIn(reg.id);
       const locked = reg.id !== 'reach' && !s.hasGateLicence();
       const here = reg.id === s.region;
