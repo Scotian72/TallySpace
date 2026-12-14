@@ -10,7 +10,9 @@ import { CONTRACT_TYPES } from '../data/rules.js';
 import { conditionsAt, securityOf } from './Reach.js';
 import * as Factions from './Factions.js';
 import { CONTACTS } from '../data/contact.js';
+import { DEMAND_ROUTES } from '../data/demand.js';
 import { chartKnown } from './Contacts.js';
+import { activeRoute } from './Demand.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const round2 = (v) => Math.round(v * 1000) / 1000 || 0; // never -0, which a save turns into 0
@@ -18,6 +20,7 @@ const coreSystems = systems.filter((system) => CORE_REGIONS.includes(system.regi
 const contactRegions = new Set(CONTACTS.map(({ region }) => region));
 const contactSystems = systems.filter((system) => contactRegions.has(system.region));
 const frontierSystems = systems.filter((system) => !CORE_REGIONS.includes(system.region) && !contactRegions.has(system.region));
+const managedGoods = new Map(DEMAND_ROUTES.map((route) => [`${route.to}|${route.good}`, route]));
 
 // Reach conditions that move prices at a station.
 export const CONDITION_PRICES = {
@@ -270,7 +273,9 @@ function driftOnce(s, stations = coreSystems, rng = s.marketRng) {
   stations.forEach((sys) => GOOD_IDS.forEach((g) => {
     const st = s.market.stations[sys.id][g];
     const normal = normalStock(sys.id, g);
-    st.stock = Math.max(0, Math.round(st.stock + (normal - st.stock) * T.restockRate + (rng.next() - 0.5) * normal * 0.04));
+    const noise = (rng.next() - 0.5) * normal * 0.04;
+    const route = managedGoods.get(`${sys.id}|${g}`);
+    if (!route || !activeRoute(s, route)) st.stock = Math.max(0, Math.round(st.stock + (normal - st.stock) * T.restockRate + noise));
     st.drift = round2(clamp(st.drift * (1 - T.driftRevert) + (rng.next() * 2 - 1) * T.driftStep, -T.driftMax, T.driftMax));
   }));
 }

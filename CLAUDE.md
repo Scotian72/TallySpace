@@ -14,7 +14,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 ## 2. Where the code lives and how to reach it
 
-- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.10).
+- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.11).
   - Draft PR **#19** into `main`: https://github.com/Scotian72/TallySpace/pull/19
   - PRs #15 and #17 (Codex) target the old `main` and conflict; recommend closing them.
 - **Download a zip:** https://github.com/Scotian72/TallySpace/archive/refs/heads/claude/laughing-einstein-hjoy9f.zip
@@ -54,6 +54,7 @@ Claude Code loads this file at the start of every session in this repository. It
 | `BOT_FLIGHT_DECK=1 node tools/run-bot.mjs 150 12 careful normal derelict` | Start with a crewed flight deck and a raider encounter. Count combat sorties, scouts and craft losses. In PowerShell, set `$env:BOT_FLIGHT_DECK` before the command. |
 | `BOT_ROBOTICS=1 node tools/run-bot.mjs 180 12 careful hard classic` | Fund a Classic career and let the careful bot buy, service, and staff a robot roster and hire specialists. Reports unit-days on duty and specialist contracts. |
 | `BOT_CONTACT=trade node tools/run-bot.mjs 80 8 careful normal classic` | Start at a frontier relay and fly the first Tessaran tender. Use `pass`, `relief`, `courier`, or `wait` for the alternate outcomes. PowerShell uses `$env:BOT_CONTACT`. |
+| `BOT_DEMAND=haul node tools/run-bot.mjs 12 8 careful normal classic` | Start at a Vesta shortage and report the result. Use `hired`, `own`, `escort`, `pass`, or `wait` for the other paths. PowerShell uses `$env:BOT_DEMAND`. |
 
 **Baseline sweeps to compare against (v3.5.0, 18 careers each):**
 
@@ -85,6 +86,8 @@ Claude Code loads this file at the start of every session in this repository. It
 **V3.6.9 robotics balance.** A paired 180-day test ran 36 funded careers per difficulty and policy. On Normal the bot with robotics and specialist hiring paid off 2 loans and lost 5 careers, compared with 14 payoffs and 1 loss in the control. On Hard it paid off 0 and lost 5, compared with 2 payoffs and 1 loss in the control. Equipped careers recorded 1,352 compartment repair points in total, and all 144 runs passed the invariant checks. A scripted combat case verified Ward injury prevention. Chrome verified task-unit purchases, the Arclight petition, hiring, save/reload and field repair.
 
 **V3.6.10 first-contact sweeps.** In five 24-career Normal batches, the bot met every player parts tender and manual relief delivery, funded every courier, and produced the expected rival delivery or occupation in every pass and wait case. A 500-seed Normal/Hard pass covered 31,000 career days with no invariant failures. It recorded 100 manual relief deliveries, 99 player tenders, all 100 delegated tenders and 100 occupations after an unanswered distress call. Careful bot captains opened the interior lanes in 15 of 100 picket fights. Chrome exercised both first-contact branches and rechecked five fleets, 25 hulls and a v3.6.4 Cinder save.
+
+**V3.6.11 shortage sweep.** Across 576 seeded Vesta careers on Normal and Hard, the six bot modes recorded 413 full and 120 partial deliveries, 35 cargo losses, and eight tenders still pending at the end of the 12-day runs. There were no invariant failures. Chrome verified a loaded flagship and save/reload, Marrow Line’s replacement shipment, company escort movement, a paid escort contract, and a Penny Ferry delivery at 390 px. A fresh Classic market opened the first Vesta tender on day 13. With no player intervention, Marrow Line later delivered 40 parts and Vesta’s mid price fell from $214 to $191 on delivery.
 
 The bot's output line shows:
 - `fights[w,s,f,b,d]`: fights won, surrendered, fled, beaten, drawn.
@@ -118,6 +121,7 @@ The bot's output line shows:
 | Kittiwake flight deck (v3.6.8) | `Hangar`, `CarrierSorties`, `Combat`, `Course` | `smallCraft.js` |
 | Task robots and specialist contracts (v3.6.9) | `Robotics`, `GameSession` | `robotics.js` |
 | First contact (v3.6.10) | `Contacts`, `Regions`, `Factions`, `Trade` | `contact.js`, `frontierChart.js`, `combat.js` |
+| Shortages and escorts (v3.6.11) | `Demand`, `Trade`, `Reach`, `Fleet` | `demand.js` |
 | Living Reach, rival Marrow Line | `Reach` | `reach.js` |
 | Regions and the jump gate | `Regions` | `regions.js`, `systems.js` |
 | Frontier atlas and named areas (v3.6) | `Regions`, `Course`, `Trade` | `frontierChart.js` |

@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.10**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
+Current version **v3.6.11**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
 
 ## Run it
 
@@ -19,7 +19,7 @@ Then open http://localhost:8080.
 1. **New Game:** choose how it starts.
    - **The Derelict** (the story start): you and your best friend have sunk everything into a five-berth skiff, and you find a 200-year-old Petrel-class warship in a decaying orbit near Hollow Drift. Buy parts, hire a work party, crew her to eight and fly her out before the orbit decays (75 days on Normal). Rescue her and she's yours, with no loan.
    - **Canaan Mutual** (classic): pick the loan terms, two companions and a starter ship, then pay the loan off.
-2. **Contracts tab:** each job shows pay, deposit, voyage length, odds, who decides it, and the *expected net* after wages and fuel. Accepting pays a 20% deposit and launches the ship. There are 13 kinds of work in five families (Transport, Security, Exploration, Extraction and Shadow), and each station posts the kinds that suit it: bounty hunts on the frontier, mining where there's ore, smuggling and piracy only where the Patrol is thin.
+2. **Contracts tab:** each job shows pay, deposit, voyage length, odds, who decides it, and the *expected net* after wages and fuel. Accepting launches the ship and pays a 20% deposit on ordinary jobs. There are 13 kinds of work in five families (Transport, Security, Exploration, Extraction and Shadow), and each station posts the kinds that suit it: bounty hunts on the frontier, mining where there's ore, smuggling and piracy only where the Patrol is thin.
 3. **Advance days.** One turn is one day: do whatever you need while docked, then press Next Day. Every voyage passes **action points**, named places along the lane like the Static or Carrow's Shadow. Your sensors forecast what's waiting at each one as a probability (raiders 64%, quiet 22%...), and you choose how to take it: steady, go around (a day longer), or run dark. When something is there, the game stops for your decision; a fight plays out round by round, picking a tactic each time. Click any station on the map to plot a multi-stop course.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard. The **Market** tab lets you trade nine goods: buy where a thing is made, sell where it's needed. You see live prices only where you're docked, so the price book shows what you saw last time.
@@ -37,6 +37,7 @@ Then open http://localhost:8080.
 17. **Fit the Kittiwake’s flight deck.** At a shipyard, open **Ship → Flight deck** to fit two racks and buy a one-seat Flint interceptor or two-seat Gull utility launch. Assign fit crew with Navigation 50 for pilots and Engineering 48 for the Gull’s systems seat. Unberth the craft for local work from the chart, or call them to a rendezvous and recover them for gate travel. Keep them aboard to launch during combat. The Flint can screen the cruiser or make a riskier intercept. The Gull can support targeting and escape or scout a contact on the Bridge while underway.
 18. **Outfit the crew.** At a shipyard, open **Crew → Task robots** to buy a Rig engineering unit or a Ward security unit. The stronger models cost more and require an established reputation. Powered units cost supplies and need service as they wear. Meet android and augmented specialists under **Specialist contracts** at New Canaan and Arclight.
 19. **Confirm the frontier reports.** Dock at Last Survey or Line Three, or send a fleet ship to confirm the corresponding chart. Bring medicine to Dry Beacon or fund a tender while you work elsewhere. At Mooring Nine, deliver the first machine-parts tender for an interior permit, or pass it to Meridian Haulage and apply at the registry after it delivers.
+20. **Work a shortage.** On the Bridge, look under **Supply tenders** on the sector chart or Atlas. Dock at the pickup to haul the cargo or escort the carrier. On dangerous runs, you can hire protection or use a ready, armed company ship docked alongside. Pass or let the offer expire to see the replacement carrier sail and how much it delivers.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -78,6 +79,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Course.js`, `src/data/sectors.js`, `src/data/waypointEvents.js` | Courses and action points: named places on every lane, what tends to wait there, sensor scans and honest forecasts, approaches, multi-stop courses, and the encounters at each point |
 | `src/engine/Factions.js`, `src/data/factions.js` | Factions: who owns each station, standing with each power and what it changes, the two conflicts (sides, balance, outcomes) and their events. Has its own random stream. |
 | `src/engine/Trade.js`, `src/data/trade.js` | Trade goods: what each station makes and needs, stock and price drift, the hold, buying and selling, the price book, customs and convoys. Has its own random stream. |
+| `src/engine/Demand.js`, `src/data/demand.js` | Supply consumption, freight and escort tenders, carrier pickups, and market receipts on four lanes. |
 | `src/engine/Combat.js`, `src/data/combat.js` | Turn-based fights: tactics, hit chances and damage from your real ship and crew, surrender and breaking off, outcomes and rewards |
 | `src/engine/Work.js` | New kinds of work: combat rating against threat, prospecting strikes, job wear, and the law (heat, fines, settling with the Patrol) |
 | `src/engine/Growth.js`, `src/data/growth.js` | Growth by doing: practice and potential ceilings, specialties, earned traits, role ratings, market value, raise requests |
@@ -98,6 +100,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.11 — Shortages and escorts
+
+- Four ports use supplies every day and put work out to tender when stock stays low. New Canaan sends parts to Vesta, Little Haven sends medicine to Penny Ferry, Coldstock sends food to Ninefold, and charted Tessaran Roads has a parts run from Tessara Ring to Reed Chambers.
+- Shortages and danger raise the offer. Company reputation and local standing affect access and pay, and reputation affects the deposit. The tender locks in the rate when you accept.
+- Piracy can open a paid escort job or require a freighter to have protection. Hire a ship, take a company escort, or escort the carrier yourself. When you pass or miss the window, track the named carrier and the volume it actually delivers. Incoming cargo replenishes the destination market and eases its spot price.
 
 ### v3.6.10 — First contact
 

@@ -175,7 +175,7 @@ export function securityColor(sec) {
 // `systems` are the stations of one region. `gates` are that region's jump
 // gates: { station, to, x, y, label, locked } drawn as a portal at the edge.
 // `region` = { name, nebula: [colour, colour] } for the backdrop.
-export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, showOwners = false, route = [], fleetRoute = [], points = [], fleet = [], serviceLane = null, chainLane = null, traffic = [], recovery = [], dispatch = false }) {
+export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, showOwners = false, route = [], fleetRoute = [], points = [], fleet = [], serviceLane = null, chainLane = null, traffic = [], tenderLanes = [], recovery = [], dispatch = false }) {
   const lanes = new Set();
   const visible = new Set(systems.map((x) => x.id));
   let laneSvg = '';
@@ -187,7 +187,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     const b = systemById[id];
     const active = ship.travelPlan && [ship.travelPlan.from, ship.travelPlan.to].sort().join('|') === key;
     const state = world?.lane(a.id, id);
-    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="lane ${serviceLane === key ? 'lane--service' : ''} ${chainLane === key ? 'lane--chain' : ''} ${active ? 'lane--active' : ''} ${route.includes(key) ? 'lane--route' : ''} ${fleetRoute.includes(key) ? 'lane--fleet-route' : ''} ${state ? `lane--${state}` : ''}"/>`;
+    laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="lane ${serviceLane === key ? 'lane--service' : ''} ${chainLane === key ? 'lane--chain' : ''} ${tenderLanes.includes(key) ? 'lane--tender' : ''} ${active ? 'lane--active' : ''} ${route.includes(key) ? 'lane--route' : ''} ${fleetRoute.includes(key) ? 'lane--fleet-route' : ''} ${state ? `lane--${state}` : ''}"/>`;
     if (state === 'closed') laneSvg += `<text x="${((a.x + b.x) / 2).toFixed(0)}" y="${((a.y + b.y) / 2 + 4).toFixed(0)}" class="lane-mark">✕</text>`;
   }));
 

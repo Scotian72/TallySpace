@@ -137,6 +137,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.8 | Kittiwake flight deck | Assign real pilots to compact craft. Screen the carrier, intercept, scout an upcoming contact, or unberth them for local fleet work. |
 | v3.6.9 | Robots and specialists | Maintain basic or advanced task units and sign contracts with android and augmented crew. A service-lien petition resolves even if the player leaves it alone. |
 | v3.6.10 | First contact | Confirm two new territory charts. A relief deadline can change sovereignty at Dry Beacon, and a rival can win the first tender at Mooring Nine. |
+| v3.6.11 | Shortages and escorts | Four ports consume supplies and post freight or escort tenders. Player and independent carriers draw from the same supplier stock and deliver into the same markets. |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |

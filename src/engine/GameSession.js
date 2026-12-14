@@ -23,6 +23,7 @@ import * as Hangar from './Hangar.js';
 import * as CarrierSorties from './CarrierSorties.js';
 import * as Robotics from './Robotics.js';
 import * as Contacts from './Contacts.js';
+import * as Demand from './Demand.js';
 import { specialistOf } from '../data/robotics.js';
 import * as ServiceRoutes from './ServiceRoutes.js';
 import * as SupplyChain from './SupplyChain.js';
@@ -96,6 +97,7 @@ export default class GameSession {
     this.stats = emptyStats();
     this.robotics = Robotics.emptyRobotics();
     this.contacts = Contacts.newContacts();
+    this.demand = Demand.newDemand();
     this.pendingEvent = null;
     this.pendingFleetCall = null;
     this.fleetFollowUps = [];
@@ -253,6 +255,7 @@ export default class GameSession {
     s.robotics = Robotics.loadRobotics(data.robotics, s.day);
     s.contacts = Contacts.loadContacts(s, data.contacts);
     Contacts.applyOccupation(s);
+    s.demand = Demand.loadDemand(s, data.demand);
     const signed = [...company.crew, ...s.fleet.flatMap((entry) => entry.crew)].map((crew) => specialistOf(crew)?.id);
     s.robotics.recruited = [...new Set([...s.robotics.recruited, ...signed.filter(Boolean)])];
     s.contractBoard = board;
@@ -288,6 +291,7 @@ export default class GameSession {
       stats: deepCopy(this.stats),
       robotics: deepCopy(this.robotics),
       contacts: deepCopy(this.contacts),
+      demand: deepCopy(this.demand),
       pendingEvent: deepCopy(this.pendingEvent),
       pendingFleetCall: deepCopy(this.pendingFleetCall),
       fleetFollowUps: deepCopy(this.fleetFollowUps),
@@ -935,6 +939,8 @@ export default class GameSession {
   getRoboticsView() { return Robotics.roboticsView(this); }
   getContactView() { return Contacts.contactView(this); }
   contactAction(action) { return Contacts.contactAction(this, action); }
+  getDemandView() { return Demand.demandView(this); }
+  passDemandTender(id) { return Demand.passTender(this, id); }
   roboticsAction(action, id) { return Robotics.roboticsAction(this, action, id); }
   getRobotAssist(skill) { return this.isFleetView ? 0 : Robotics.robotAssist(this, skill); }
   fleetTheftRisk(entry) { return ShipRecovery.theftRisk(this, entry); }
@@ -1042,7 +1048,7 @@ export default class GameSession {
     const captainCmd = this.ship.captain?.effectiveSkill('command') ?? 40;
     let chance = 80 - contract.risk * 0.55 + (value - 55) * 0.45 + (captainCmd - 55) * 0.2 + (this.reputation - 20) * 0.06;
     chance += modValue(mods, 'success') + modValue(mods, `success_${contract.type}`);
-    chance += Work.combatOdds(this, contract) + (contract.successAdj ?? 0);
+    chance += Work.combatOdds(this, contract) + (contract.successAdj ?? 0) + Demand.protectionBonus(this, contract);
     if (rules.highModeBonus && (this.ship.travelPlan?.mode ?? this.ship.operationMode) === 'HIGH') chance += rules.highModeBonus;
     Object.entries(contract.requires ?? {}).forEach(([key, min]) => {
       const cond = this.ship.compartments[key] ?? 100;
@@ -1058,7 +1064,7 @@ export default class GameSession {
   // What this ship would actually be paid: the posted rate scaled to the hull
   // class, plus cargo space and every pay bonus aboard.
   getContractPayout(contract) {
-    if (SupplyChain.isChainContract(contract)) return Math.round(contract.payout * (contract.bonusMult ?? 1));
+    if (SupplyChain.isChainContract(contract) || Demand.isDemandContract(contract)) return Math.round(contract.payout * (contract.bonusMult ?? 1));
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     let pay = contract.payout * (this.ship.contractScale ?? 1) * this.mod('payoutMult') * (contract.bonusMult ?? 1);
     if (rules.usesCargo) pay *= this.getCargoFactor();
@@ -1066,7 +1072,7 @@ export default class GameSession {
   }
 
   getContractSuccessPayout(contract, base = this.getContractPayout(contract)) {
-    if (SupplyChain.isChainContract(contract)) return base;
+    if (SupplyChain.isChainContract(contract) || Demand.isDemandContract(contract)) return base;
     const mode = OPERATION_MODES[this.ship.travelPlan?.mode] ?? this.ship.getOperationModeModifiers();
     return base * mode.payoutMultiplier;
   }
@@ -1107,7 +1113,7 @@ export default class GameSession {
     const robotCost = this.isFleetView ? 0 : Robotics.voyageCost(this, days);
     const pPartial = Math.min(0.2, 1 - chance / 100);
     const pFail = Math.max(0, 1 - chance / 100 - pPartial);
-    const advance = Math.round(base * ADVANCE_SHARE);
+    const advance = Math.round(base * (Demand.isDemandContract(contract) ? Demand.advanceShare(contract) : ADVANCE_SHARE));
     const expected = Math.round(payout * chance / 100 + Math.round(base * 0.55) * pPartial + advance * pFail);
     const { skill, actor } = this.getContractSkill(contract);
     const rules = CONTRACT_TYPES[contract.type] ?? {};
@@ -1180,29 +1186,32 @@ export default class GameSession {
     return this.say(result.message, result.ok);
   }
 
-  acceptContract(contractId) {
+  acceptContract(contractId, support = null) {
     const g = this.guard(); if (g) return g;
     const offer = SupplyChain.chainOffer(this);
     const fromChain = offer?.id === contractId && Boolean(offer);
-    const contract = fromChain ? offer : this.contractBoard.contracts.find((c) => c.id === contractId);
-    const blocker = this.getContractBlocker(contract);
+    let demand = Demand.isDemandContract({ id: contractId }) ? Demand.prepareTender(this, contractId, support) : null;
+    const contract = demand?.contract ?? (fromChain ? offer : this.contractBoard.contracts.find((c) => c.id === contractId));
+    const blocker = demand?.blocker ?? this.getContractBlocker(contract);
     if (blocker) return this.say(`Contract blocked: ${blocker}`, false);
     if (letOpportunityPass(this)) {
-      const after = this.getContractBlocker(contract);
+      if (demand) demand = Demand.prepareTender(this, contractId, support);
+      const after = demand?.blocker ?? this.getContractBlocker(contract);
       if (after) return this.say(`Contract blocked: ${after}`, false);
     }
-    const active = fromChain ? offer : this.contractBoard.acceptContract(contractId);
+    const active = demand?.contract ?? (fromChain ? offer : this.contractBoard.acceptContract(contractId));
     // Clients pay a deposit up front; it's yours to keep even if the job fails.
-    active.advance = Math.round(this.getContractPayout(active) * ADVANCE_SHARE);
+    active.advance = Math.round(this.getContractPayout(active) * (demand ? Demand.advanceShare(active) : ADVANCE_SHARE));
     this.company.cash += active.advance;
     this.trackFinance({ income: active.advance });
     this.ship.activeContract = active;
     this.stats.firstContractDay ??= this.day;
     this.selectedContractId = null;
     this.course = null;
-    const { days, fuelCost, toll } = this.launch({ to: contract.destination, baseDays: contract.durationDays, contractId });
+    const { days, fuelCost, toll } = this.launch({ to: active.destination, baseDays: active.durationDays, contractId });
     if (fromChain) SupplyChain.awardChainContract(this);
-    return this.say(`Contract accepted: ${contract.type} to ${systemById[contract.destination].short}. $${active.advance.toLocaleString()} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll $${toll.toLocaleString()}.` : ''}${this.fuelMarginNote()}`);
+    if (demand) Demand.departTender(this, demand, days);
+    return this.say(`Contract accepted: ${active.type} to ${systemById[active.destination].short}. $${active.advance.toLocaleString()} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll $${toll.toLocaleString()}.` : ''}${this.fuelMarginNote()}`);
   }
 
   getContractExit() {
@@ -1290,6 +1299,7 @@ export default class GameSession {
     if (!CONTRACT_TYPES[contract.type]?.illegal || abandoned) Reach.onContractResolved(this, contract, result, { abandoned });
     Factions.onContractResolved(this, contract, result, { abandoned });
     if (SupplyChain.isChainContract(contract)) SupplyChain.finishChainContract(this, contract, result, { abandoned });
+    if (Demand.isDemandContract(contract)) Demand.finishTender(this, contract, result);
     ship.activeContract = null;
   }
 
@@ -1413,6 +1423,7 @@ export default class GameSession {
     if (docked) this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.runReachDay(this);
     Trade.marketDay(this);
+    Demand.demandDay(this);
     SupplyChain.runSupplyChainDay(this);
     Factions.factionDay(this);
     Robotics.roboticsDay(this);
@@ -1816,6 +1827,7 @@ export default class GameSession {
       stats: this.stats,
       serviceBook: ServiceRoutes.serializeServiceBook(this),
       supplyChain: deepCopy(this.supplyChain),
+      demand: deepCopy(this.demand),
       setupChoices: this.setupChoices,
       fleetCommand: deepCopy(this.fleetCommand),
       payScales: { ...this.payScales },

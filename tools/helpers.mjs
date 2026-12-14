@@ -5,6 +5,10 @@ import { captainArchetypes } from '../src/data/captainArchetypes.js';
 import { TASK_FLEET_RULES } from '../src/data/fleetCommand.js';
 import { maybeStealShip } from '../src/engine/ShipRecovery.js';
 import { DERELICT_RULES, DERELICT_SYSTEMS } from '../src/data/derelict.js';
+import { DEMAND_ROUTES, DEMAND_RULES } from '../src/data/demand.js';
+import { demandDay } from '../src/engine/Demand.js';
+import { forceCondition } from '../src/engine/Reach.js';
+import { notePort } from '../src/engine/Contacts.js';
 
 // Builds a game exactly the way the New Game screen does.
 export function newTestGame({ seed = 1234, shipId = 'old-corvette', archetypeId = captainArchetypes[1].id, difficulty = 'normal', commandStyle = 'Measured' } = {}) {
@@ -164,5 +168,23 @@ export function newContactGame({ seed = 1234, difficulty, place = 'lantern-vault
   game.ship.fuel = game.getFuelCapacity();
   game.company.cash = 270000;
   game.gateLicence = { day: game.day };
+  return game;
+}
+
+export function newDemandGame({ routeId = 'vesta', danger = false, ownEscort = false, seed = 1234, difficulty, shipId } = {}) {
+  const route = DEMAND_ROUTES.find(({ id }) => id === routeId);
+  const game = ownEscort ? newFleetCommandGame({ shipCount: 2, seed, difficulty, shipId }) : newTestGame({ seed, difficulty, shipId });
+  game.day = route.starts;
+  game.reputation = 58;
+  game.company.cash = 250000;
+  game.ship.location = route.from;
+  game.ship.fuel = game.getFuelCapacity();
+  if (route.chart) notePort(game, 'mooring-nine');
+  game.market.stations[route.to][route.good].stock = DEMAND_RULES.reorder + route.draw - 1;
+  if (danger) forceCondition(game, 'pirate-surge', route.to);
+  for (let i = 0; i < DEMAND_RULES.lowDays; i += 1) {
+    demandDay(game);
+    if (i + 1 < DEMAND_RULES.lowDays) game.day += 1;
+  }
   return game;
 }

@@ -18,9 +18,11 @@ import { systems, systemById, laneDays } from '../src/data/systems.js';
 import CrewMember, { MAX_LEVEL } from '../src/engine/CrewMember.js';
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
+import * as Demand from '../src/engine/Demand.js';
+import { DEMAND_ROUTES, DEMAND_RULES } from '../src/data/demand.js';
 import { DECK_RULES, SMALL_CRAFT } from '../src/data/smallCraft.js';
 import { ANDROID_PETITION, ROBOT_MODELS } from '../src/data/robotics.js';
 import * as Robotics from '../src/engine/Robotics.js';
@@ -4859,6 +4861,197 @@ test('CT10 customs at Mooring Nine judge the company by Exchange standing', () =
   assert.equal(g.market.hold.arms, undefined);
   assert.equal(g.factions.standing[EXCHANGE.faction], 40 + FACTION_RULES.customsSeized);
   assert.equal(g.factions.standing.union, 90);
+});
+
+const vesta = (g) => g.getDemandView().find(({ id }) => id === 'vesta');
+const demandStock = (g, route, port = route.to) => g.market.stations[port][route.good];
+
+test('DM1 two low-stock days open a tender, tighter supplies raise the quote, and reputation grants first call', () => {
+  const g = newTestGame();
+  const route = DEMAND_ROUTES[0];
+  g.day = route.starts - 1;
+  demandStock(g, route).stock = DEMAND_RULES.reorder + route.draw - 1;
+  g.reputation = 20;
+  g.advanceDay();
+  assert.equal(vesta(g).stock, DEMAND_RULES.reorder - 1);
+  assert.equal(vesta(g).tender, null);
+  g.advanceDay();
+  const initial = vesta(g);
+  assert.match(initial.routeBlocker, /Preferred carriers/);
+  assert.equal(g.acceptContract(initial.haul.id).ok, false);
+  g.reputation = 72;
+  const preferred = vesta(g);
+  assert.equal(preferred.routeBlocker, null);
+  assert.ok(preferred.haul.payout > initial.haul.payout);
+  assert.ok(preferred.haul.depositRate > initial.haul.depositRate);
+  play(g, 1);
+  assert.ok(vesta(g).haul.payout > preferred.haul.payout);
+  g.reputation = 20;
+  assert.match(vesta(g).routeBlocker, /Preferred carriers/);
+  play(g, 1);
+  assert.equal(vesta(g).routeBlocker, null);
+});
+
+test('DM2 flying parts locks the quote, reserves cargo and tops up the market exactly once after reload', () => {
+  let g = newDemandGame();
+  const route = vesta(g);
+  const supplier = demandStock(g, route, route.from).stock;
+  assert.ok(g.acceptContract(route.haul.id).ok);
+  assert.equal(demandStock(g, route, route.from).stock, supplier - route.qty);
+  assert.equal(Trade.reservedFor(g, g.ship.activeContract), route.qty);
+  assert.equal(g.ship.activeContract.advance, Math.round(route.haul.payout * route.haul.depositRate));
+  g = roundTrip(g);
+  const before = Trade.midPrice(g, route.to, route.good);
+  const stock = demandStock(g, route).stock;
+  g.reputation = 0;
+  assert.equal(g.getContractPayout(g.ship.activeContract), route.haul.payout);
+  g.resolveContract('SUCCESS');
+  assert.equal(demandStock(g, route).stock, stock + route.qty);
+  assert.ok(Trade.midPrice(g, route.to, route.good) < before);
+  assert.equal(vesta(g).receipt.units, route.qty);
+  g.resolveContract('SUCCESS');
+  assert.equal(demandStock(g, route).stock, stock + route.qty);
+  assert.equal(roundTrip(g).demand.vesta.receipt.units, route.qty);
+});
+
+test('DM3 abandoning a tender leaves a shortage, returns the deposit, and damages reputation and standing', () => {
+  const g = newDemandGame();
+  const route = vesta(g);
+  const stock = route.stock;
+  const rep = g.reputation;
+  const standing = g.standingAt(route.to);
+  assert.ok(g.acceptContract(route.haul.id).ok);
+  assert.ok(g.abandonContract().ok);
+  assert.ok(g.reputation < rep);
+  assert.ok(g.standingAt(route.to) < standing);
+  assert.equal(vesta(g).receipt.result, 'lost');
+  assert.equal(demandStock(g, route).stock, stock);
+  assert.equal(g.ship.travelPlan.contractId, null);
+});
+
+test('DM4 passing loads Marrow Line, follows it across reload, and settles its market delivery', () => {
+  let g = newDemandGame();
+  const route = vesta(g);
+  const supplier = demandStock(g, route, route.from).stock;
+  assert.ok(g.passDemandTender(route.id).ok);
+  assert.equal(g.passDemandTender(route.id).ok, false);
+  assert.equal(demandStock(g, route, route.from).stock, supplier - route.qty);
+  assert.equal(Demand.demandTraffic(g, g.getDemandView())[0].name, route.carrier);
+  g = roundTrip(g);
+  const days = vesta(g).tender.due - g.day;
+  play(g, days);
+  assert.equal(vesta(g).receipt.carrier, 'Marrow Line');
+  assert.equal(vesta(g).receipt.result, 'delivered');
+  assert.equal(vesta(g).stock, Math.max(0, route.stock - days * route.draw) + route.qty);
+  assert.equal(Demand.demandTraffic(g, g.getDemandView()).length, 0);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('DM5 an unanswered tender can close into a supplier delay and pays no player cash', () => {
+  let g = newDemandGame();
+  const route = vesta(g);
+  g.day = route.tender.closes + 1;
+  demandStock(g, route, route.from).stock = 0;
+  const cash = g.company.cash;
+  Demand.demandDay(g);
+  assert.equal(vesta(g).tender.phase, 'waiting');
+  g = roundTrip(g);
+  g.day += DEMAND_RULES.delayLimit;
+  Demand.demandDay(g);
+  assert.equal(vesta(g).receipt.result, 'missed');
+  assert.equal(vesta(g).receipt.units, 0);
+  assert.equal(g.company.cash, cash);
+});
+
+test('DM6 piracy can require protection, while hired and company escorts follow separate expense rules', () => {
+  const hired = newDemandGame({ danger: true });
+  const threat = vesta(hired);
+  assert.ok(threat.protectedOnly);
+  assert.match(hired.acceptContract(threat.haul.id).message, /requires an escort/);
+  const startingCash = hired.company.cash;
+  const unprotected = hired.getSuccessChance(threat.haul);
+  assert.ok(hired.acceptContract(threat.haul.id, 'hired').ok);
+  assert.equal(hired.company.cash, startingCash + hired.ship.activeContract.advance - threat.hire);
+  assert.ok(hired.getSuccessChance(hired.ship.activeContract) > unprotected);
+  let own = newDemandGame({ danger: true, ownEscort: true });
+  const route = vesta(own);
+  const [escort] = route.escorts;
+  assert.ok(escort);
+  assert.ok(own.acceptContract(route.haul.id, escort.id).ok);
+  assert.equal(own.getFleetShip(escort.id).ship.travelPlan.to, route.to);
+  own = roundTrip(own);
+  assert.ok(Demand.protectionBonus(own, own.ship.activeContract) > 0);
+  play(own, 10);
+  assert.equal(own.getFleetShip(escort.id).ship.location, route.to);
+  assert.ok(vesta(own).receipt);
+  assert.deepEqual(fleetInvariants(own), []);
+});
+
+test('DM7 an offered escort flies with an independent hauler and a partial result delivers half the load', () => {
+  const g = newDemandGame({ danger: true });
+  const route = vesta(g);
+  assert.ok(g.acceptContract(route.escort.id).ok);
+  assert.equal(Trade.reservedFor(g, g.ship.activeContract), 0);
+  assert.equal(Demand.demandTraffic(g, g.getDemandView())[0].name, 'Marrow Line');
+  const stock = vesta(g).stock;
+  g.resolveContract('PARTIAL');
+  assert.equal(vesta(g).receipt.result, 'partial');
+  assert.equal(vesta(g).receipt.units, route.qty / 2);
+  assert.equal(vesta(g).stock, stock + route.qty / 2);
+});
+
+test('DM8 all four routes connect producers to consumers, and Tessara requires chart and travel access', () => {
+  for (const route of DEMAND_ROUTES) {
+    assert.ok(systemById[route.from].connectedSystems.includes(route.to), route.id);
+    assert.ok(STATION_TRADE[route.from].makes.includes(route.good), route.id);
+    assert.ok(STATION_TRADE[route.to].needs.includes(route.good), route.id);
+  }
+  const g = newTestGame();
+  g.day = 30;
+  assert.ok(!g.getDemandView().some(({ id }) => id === 'tessara'));
+  const frontier = newDemandGame({ routeId: 'tessara' });
+  const tessara = frontier.getDemandView().find(({ id }) => id === 'tessara');
+  assert.match(frontier.acceptContract(tessara.haul.id).message, /inner-port permit/);
+  const pilgrim = newDemandGame({ routeId: 'pilgrim' });
+  const route = pilgrim.getDemandView().find(({ id }) => id === 'pilgrim');
+  assert.ok(pilgrim.passDemandTender(route.id).ok);
+  play(pilgrim, pilgrim.demand.pilgrim.tender.due - pilgrim.day);
+  assert.equal(pilgrim.demand.pilgrim.receipt.carrier, 'Pilgrim Ferry Cooperative');
+  assert.ok(pilgrim.demand.pilgrim.receipt.units > 0);
+});
+
+test('DM9 a blockade holds the passing carrier at source until the lane reopens', () => {
+  const g = newDemandGame();
+  const route = vesta(g);
+  Reach.forceCondition(g, 'blockade', [route.from, route.to].sort().join('|'));
+  const quantity = demandStock(g, route, route.from).stock;
+  assert.match(g.acceptContract(route.haul.id).message, /blockaded/);
+  assert.ok(g.passDemandTender(route.id).ok);
+  assert.equal(vesta(g).tender.phase, 'waiting');
+  assert.equal(demandStock(g, route, route.from).stock, quantity);
+  g.reach.conditions = g.reach.conditions.filter(({ type }) => type !== 'blockade');
+  g.day += 1;
+  Demand.demandDay(g);
+  assert.equal(vesta(g).tender.phase, 'carrier');
+  assert.equal(demandStock(g, route, route.from).stock, quantity - route.qty);
+});
+
+test('DM10 older careers start with an empty tender book and invalid manifests cannot double-settle', () => {
+  const g = newDemandGame();
+  const route = vesta(g);
+  const before = g.toSave();
+  delete before.demand;
+  const older = GameSession.fromSave(before);
+  assert.equal(vesta(older).tender, null);
+  assert.equal(vesta(older).stock, route.stock);
+  assert.ok(g.acceptContract(route.haul.id).ok);
+  const broken = g.toSave();
+  delete broken.demand.vesta.tender;
+  const recovered = GameSession.fromSave(broken);
+  assert.equal(recovered.ship.activeContract, null);
+  assert.equal(recovered.ship.travelPlan.to, route.to);
+  assert.equal(recovered.ship.travelPlan.contractId, null);
+  assert.deepEqual(Demand.demandProblems(recovered), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

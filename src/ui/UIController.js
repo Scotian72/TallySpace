@@ -6,6 +6,7 @@ import { REGIONS, GATES, GATE_RULES } from '../data/regions.js';
 import { gateBlocker, tollBlocker, isGateLane, isGateStation, regionOf } from '../engine/Regions.js';
 import { BORDER, EXCHANGE } from '../data/contact.js';
 import { chartKnown, contactTraffic, destinationAccess, isContactRegion } from '../engine/Contacts.js';
+import { demandTraffic } from '../engine/Demand.js';
 import { species } from '../data/species.js';
 import { specialistOf } from '../data/robotics.js';
 import { CONTRACT_TYPES, MODULES, TRAIT_EFFECTS, DIFFICULTIES, LAW, familyOf } from '../data/rules.js';
@@ -646,6 +647,47 @@ export default class UIController {
     </ul></div>`;
   }
 
+  demandPanel(s, routes, { canTravelTo = [] } = {}) {
+    if (!routes.length) return '';
+    const blocked = Boolean(s.guard());
+    const take = (contract, label, why, support = '') => `<button type="button" class="btn-secondary" data-action="demand-take"
+      data-arg="${esc(contract.id)}|${esc(support)}" ${blocked || why ? 'disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${esc(label)}</button>`;
+    const cards = routes.map((r) => {
+      const { tender, receipt, haul, escort } = r;
+      const name = GOODS[r.good].short.toLowerCase();
+      const receiptText = receipt ? receipt.units
+        ? `${receipt.carrier} delivered ${receipt.units === r.qty ? receipt.units : `${receipt.units} of ${r.qty}`} units.`
+        : `${receipt.carrier} ${receipt.result === 'missed' ? 'missed pickup' : 'lost the shipment'}.` : '';
+      const status = !tender ? r.shortage ? 'Stocks running low' : 'Supplies available'
+        : { open: 'Tender open', waiting: 'Waiting for pickup', player: 'Company shipment', carrier: 'Rival shipment' }[tender.phase];
+      const why = r.routeBlocker ?? r.haulBlocker;
+      const controls = haul && r.atPickup ? `<div class="controls">
+        ${r.protectedOnly ? '' : take(haul, `Haul · ${money(haul.payout)}`, why)}
+        ${take(haul, `Haul with hired escort · ${money(r.hire)} cost`, why ?? (s.company.cash < r.hire ? 'Insufficient cash for the escort.' : null), 'hired')}
+        ${escort ? take(escort, `Escort ${r.carrier} · ${money(escort.payout)}`, r.routeBlocker ?? r.escortBlocker) : ''}
+      </div>
+      ${r.escorts.length ? `<details><summary>Haul with a company escort</summary><div class="controls">
+        ${r.escorts.map((ship) => take(haul, `${ship.name} · about ${money(ship.cost)} in wages and departure costs`, why, ship.id)).join('')}
+      </div></details>` : ''}
+      ${!why ? `<p class="subtext">${money(r.haulQuote.advance)} deposit · ${r.haulQuote.days} days · ${money(Math.max(0, r.haulQuote.payout - r.haulQuote.profitIfSuccess))} estimated costs for your ship, before escort</p>` : ''}
+      ${r.haulBlocker ? `<p class="subtext">${esc(r.haulBlocker)}</p>` : ''}` : '';
+      return `<article class="contact-dispatch demand-route" aria-label="${esc(systemById[r.to].short)} supply tender">
+        <div class="panel-head"><h3>${esc(systemById[r.from].short)} → ${esc(systemById[r.to].short)}</h3><span class="subtext">${esc(status)}</span></div>
+        <p class="subtext">${esc(r.broker)} · ${r.stock} units of ${esc(name)} on hand · uses ${r.draw} per day</p>
+        ${haul ? `<p>${r.qty} units · ${money(haul.payout)} total · ${riskTag(haul.risk)} · offers close day ${tender.closes}</p>
+          ${r.protectedOnly ? '<p class="subtext">The broker requires protection for the freight on this passage.</p>' : ''}
+          ${r.routeBlocker ? `<p class="subtext">${esc(r.routeBlocker)}</p>` : ''}
+          ${controls}
+          <div class="controls">${!r.atPickup && canTravelTo.includes(r.from) ? `<button type="button" class="link-btn" data-action="chain-pickup" data-arg="${esc(r.from)}">Chart the pickup</button>` : ''}
+            <button type="button" class="btn-ghost" data-action="demand-pass" data-arg="${r.id}" ${blocked || r.passBlocker ? 'disabled' : ''}>Pass on shipment</button></div>`
+          : tender?.phase === 'waiting' ? `<p>The broker is waiting for stock or an open passage.</p>`
+            : tender ? `<p>${esc(tender.carrier)} is carrying ${tender.units} units of ${esc(name)}. Expected day ${tender.due}${tender.protection || tender.role === 'escort' ? ' · escorted' : ''}.</p>` : ''}
+        ${receiptText ? `<p class="subtext">Day ${receipt.day} · ${esc(receiptText)}</p>` : ''}
+      </article>`;
+    }).join('');
+    return `<section class="contact-reports demand-reports" aria-label="Supply tenders"><h2>Supply tenders</h2>${cards}</section>`;
+  }
+
   firstContactPanel(s, region, atlas) {
     const { border, exchange } = s.getContactView();
     const relevant = (info) => atlas || region === info.region || region === regionOf(info.staging);
@@ -747,6 +789,8 @@ export default class UIController {
     if (this.mapRegion === shipRegion) this.mapRegion = null;
     const viewRegion = this.mapRegion ?? shipRegion;
     const known = chartKnown(s, viewRegion);
+    const demand = s.getDemandView();
+    const localDemand = demand.filter((route) => this.mapOverview || regionOf(route.from) === viewRegion || regionOf(route.to) === viewRegion);
     const local = known ? systemsIn(viewRegion) : [];
     const chartedRoute = routeLanes(s, mapDispatch ? null : this.mapSelection);
     const remotePort = this.mapSelection ?? selectedShip?.orders.dispatch?.port ?? s.fleetCommand.groups.find(({ id }) => id === mapDispatch)?.order?.port;
@@ -769,7 +813,8 @@ export default class UIController {
     const map = this.mapOverview ? drawAtlas(s, chartedRoute) : !known ? '' : sectorMap({
       systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion),
       region: REGIONS[viewRegion], showOwners: isContactRegion(viewRegion), route: chartedRoute, fleetRoute: remotePlot?.legs, points: pointMarks(s),
-      fleet, serviceLane, chainLane, traffic: [...contactTraffic(s), ...(chainCarrier ? [chainCarrier] : [])], recovery, dispatch: Boolean(mapDispatch)
+      fleet, serviceLane, chainLane, traffic: [...contactTraffic(s), ...demandTraffic(s, localDemand), ...(chainCarrier ? [chainCarrier] : [])],
+      tenderLanes: localDemand.filter(({ tender }) => tender).map(({ from, to }) => [from, to].sort().join('|')), recovery, dispatch: Boolean(mapDispatch)
     });
     const regionTabs = `<div class="map-regions" role="group" aria-label="Map controls">
       <button type="button" class="map-region-btn ${this.mapOverview ? 'active' : ''}" data-action="map-view" data-arg="atlas" aria-pressed="${this.mapOverview}">Atlas</button>
@@ -854,6 +899,8 @@ export default class UIController {
           ${this.mapOverview || !known ? '' : `<p class="subtext map-note">${esc(REGIONS[viewRegion].blurb)}${viewRegion !== shipRegion ? ` Your ship is in ${esc(REGIONS[shipRegion].name)}.` : ''}</p>`}
           ${travelPanel}
           ${chain ? this.supplyChainPanel(s, chain, canTravelTo) : ''}
+          ${this.demandPanel(s, localDemand, { canTravelTo })}
+          ${!this.mapOverview && localDemand.some(({ tender }) => tender) ? '<p class="subtext map-note">Turquoise dashes mark active supply tenders.</p>' : ''}
           ${this.mapOverview || !known ? '' : `<div class="map-legend"><span><i style="background:${securityColor(90)}"></i>safe</span><span><i style="background:${securityColor(50)}"></i>contested</span><span><i style="background:${securityColor(35)}"></i>risky</span><span><i style="background:${securityColor(10)}"></i>lawless</span><span><i class="legend-yard"></i>shipyard</span><span><i class="legend-lane legend-lane--closed"></i>lane closed</span><span><i class="legend-lane legend-lane--slow"></i>lane slow</span><span><i class="legend-gate"></i>jump gate</span>${isContactRegion(viewRegion) ? '<span><i class="legend-lane legend-lane--restricted"></i>restricted crossing</span>' : ''}</div>
           <details class="chart-stations"><summary>Stations in ${esc(REGIONS[viewRegion].name)}</summary><ul>
             ${local.map((port) => `<li><button type="button" class="link-btn" data-travel="${port.id}" ${canTravelTo.includes(port.id) ? '' : 'disabled'}>${esc(port.name)}</button><span class="subtext">Security ${s.securityOf(port.id)} · fuel ${money(s.fuelPriceAt(port.id))}${port.yard ? ' · shipyard' : ''}</span></li>`).join('')}
@@ -985,6 +1032,7 @@ export default class UIController {
       this.el('panel-contracts').innerHTML = `<div class="panel"><h2>Contract Board</h2><p class="subtext">You're in transit. The board for ${esc(systemById[ship.travelPlan.to].name)} opens when you dock.</p>${this.contractExit(s)}</div>`;
       return;
     }
+    const tenders = this.demandPanel(s, s.getDemandView().filter((route) => route.from === ship.location && route.tender?.phase === 'open'));
     const quotes = s.contractBoard.contracts.map((c) => ({ c, q: s.getContractQuote(c) }));
     const cards = quotes.map(({ c, q }) => {
       const rules = CONTRACT_TYPES[c.type];
@@ -1017,7 +1065,8 @@ export default class UIController {
       <div class="panel-head"><h2>Contract Board: ${esc(s.currentSystem.name)}</h2><span class="subtext">Mode: ${esc(ship.operationMode)} · reputation ${s.reputation} (${esc(s.getMetrics().reputationTier)})</span></div>
       <p class="subtext">Jobs posted at this station. New ones appear every few days; higher reputation brings more and better-paid work. <em>Expected net</em> weighs the odds against wages and fuel for the trip.</p>
       <p class="subtext">Standing here: <strong>${esc(standingLabel(s.standingAt(s.ship.location)))}</strong> (${Math.round(s.standingAt(s.ship.location))}), pay ${signedPct((s.standingAt(s.ship.location) - 50) * REACH_RULES.payPerPoint)}.${s.rivalShareAt(s.ship.location) > 0 ? ` ${esc(RIVAL.name)} works these brokers too (about ${Math.round(s.rivalShareAt(s.ship.location) * 100)}% of the work) and may take the best job if you wait${s.standingAt(s.ship.location) >= REACH_RULES.preferredAt ? ', but as a preferred carrier the best one is held for you' : ''}.` : ''}</p>
-      ${cards ? `<ul class="contracts">${cards}</ul>` : '<p>No jobs posted right now. Wait a day or two, or fly somewhere else.</p>'}
+      ${tenders}
+      ${cards ? `<ul class="contracts">${cards}</ul>` : '<p>No regular jobs posted right now.</p>'}
     </div>`;
   }
 

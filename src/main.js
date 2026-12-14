@@ -136,6 +136,13 @@ const handlers = {
   hire: (i) => commit(session.hireCrew(Number(i))),
   robotics: (arg) => commit(session.roboticsAction(...arg.split('|'))),
   'first-contact': (action) => commit(session.contactAction(action)),
+  'demand-pass': (id) => commit(session.passDemandTender(id)),
+  'demand-take': (arg) => {
+    const [id, support] = String(arg).split('|');
+    const result = session.acceptContract(id, support);
+    if (result.ok) ui.showTab('bridge');
+    commit(result);
+  },
   'robotics-sell': (id) => {
     const unit = session.getRoboticsView().units.find((item) => item.id === id);
     if (unit?.sale != null && window.confirm(`Sell ${unit.name} for $${unit.sale.toLocaleString()}?`)) {

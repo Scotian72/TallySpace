@@ -565,6 +565,8 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .lane--closed { stroke: #ef4444; stroke-width: 2.5; stroke-dasharray: 3 4; }
 .lane--slow { stroke: #f59e0b; stroke-width: 2.5; stroke-dasharray: 6 3; }
 .lane--restricted, .lane--gate.lane--restricted { stroke: #f4b66f; stroke-width: 2.5; stroke-dasharray: 7 4; }
+.lane--tender { stroke: #5eead4; stroke-width: 2.25; stroke-dasharray: 5 3; }
+.lane--tender.lane--closed { stroke: #ef4444; }
 .lane-mark { fill: #fca5a5; font-size: 13px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #030712; stroke-width: 3px; }
 .node-mark { fill: #e2e8f0; font-size: 10px; font-weight: 800; text-anchor: middle; }
 .reach-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1rem; }
@@ -641,6 +643,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .contact-reports { display: grid; gap: 0.6rem; margin-block: 0.75rem; }
 .contact-dispatch { min-width: 0; padding: 0.65rem 0.8rem; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 10px; }
 .contact-dispatch h3, .contact-dispatch p { margin-block: 0.25rem; }
+.demand-reports h2 { margin: 0; font-size: 1rem; }
 .chart-stations, .region-stops { margin-top: 0.6rem; }
 .chart-stations summary, .region-stops summary { color: #c7d5ec; cursor: pointer; }
 .chart-stations ul { display: grid; gap: 0.5rem; list-style: none; padding: 0; margin: 0.6rem 0; }

@@ -35,7 +35,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, exerciseHangar = false, exerciseRobotics = false }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, exerciseHangar = false, exerciseRobotics = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -45,6 +45,7 @@ export default class AutoplayBot {
     this.passOpportunities = passOpportunities;
     this.cinder = cinder;
     this.contact = contact;
+    this.demand = demand;
     this.exerciseHangar = exerciseHangar;
     this.exerciseRobotics = exerciseRobotics;
     this.uniqueUiIds = uniqueUiIds;
@@ -223,6 +224,7 @@ export default class AutoplayBot {
       if (this.act('HIRE', s.hireCrew(best.i)).ok) this.report.hires += 1;
     }
     if (this.manageDerelict()) return;
+    if (this.demand && this.handleDemand()) return;
     if (this.contact && this.handleContact()) return;
     if (this.exerciseHangar && this.manageHangar()) return;
     if (this.exerciseRobotics) this.manageRobotics();
@@ -332,6 +334,26 @@ export default class AutoplayBot {
     if (view.petition?.affordable && s.company.cash >= reserve + view.petition.cost) this.act('PAY_SERVICE_LIEN', s.roboticsAction('back-petition'));
     const specialist = view.specialists.find((person) => !person.blocker && s.company.cash >= reserve + person.wage * 30);
     if (specialist) this.act('SIGN_SPECIALIST', s.roboticsAction('hire', specialist.id));
+  }
+
+  handleDemand() {
+    const s = this.session;
+    const route = s.getDemandView().find(({ id }) => id === 'vesta');
+    if (route?.tender?.phase !== 'open' || route.receipt || this.report.demandAction) return false;
+    let result;
+    if (this.demand === 'pass') {
+      if (!route.passBlocker) result = this.act('PASS_SUPPLY_TENDER', s.passDemandTender(route.id));
+    } else {
+      const escort = this.demand === 'escort';
+      const offer = escort ? route.escort : route.haul;
+      const support = escort ? null : this.demand === 'own' ? route.escorts[0]?.id : route.protectedOnly ? 'hired' : null;
+      if (offer && route.atPickup && !route.routeBlocker && !(escort ? route.escortBlocker : route.haulBlocker)
+        && (this.demand !== 'own' || support)) {
+        result = this.act('ACCEPT_SUPPLY_TENDER', s.acceptContract(offer.id, support));
+      }
+    }
+    if (result?.ok) this.report.demandAction = this.demand;
+    return Boolean(result?.ok);
   }
 
   handleContact() {
