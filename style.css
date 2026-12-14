@@ -213,6 +213,16 @@ select, input {
 .dispatch-fields { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; margin-block: 0.5rem; }
 .dispatch-fields label, .command-members label { display: grid; gap: 0.25rem; min-width: min(10rem, 100%); max-width: 100%; font-size: 0.83rem; }
 .dispatch-fields select, .dispatch-fields input, .command-members select { max-width: 100%; min-width: 0; }
+.flight-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); margin-block: 0.75rem; }
+.flight-craft { min-width: 0; padding: 0.8rem; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); }
+.flight-craft h3 { margin: 0.45rem 0; }
+.flight-craft p { margin-block: 0.35rem; }
+.compact-profile { display: block; width: 100%; height: 5.5rem; border-radius: 6px; color: #a0c1d4; background: #111e2a; }
+.combat-flight-deck { border: 1px solid var(--line-2); border-radius: 10px; padding: 0.6rem; margin-block: 0.7rem; }
+.combat-flight-deck h3, .combat-flight-deck p { margin-block: 0.2rem; }
+.combat-flight-deck ul { list-style: none; padding: 0; margin: 0.4rem 0; }
+.combat-flight-deck li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.75rem; padding-block: 0.4rem; }
+.combat-flight-deck li > div { flex: 1 1 13rem; }
 .command-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr)); gap: 0.8rem; margin-top: 0.75rem; }
 .command-fleet h3 { margin: 0; }
 .command-fleet, .command-members li, .dispatch-panel { overflow-wrap: anywhere; }

@@ -1,6 +1,7 @@
 import { systemById } from '../data/systems.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { FLEET_RELIEF_RULES as RULES } from '../data/fleetCommand.js';
+import { smallCraftOf } from '../data/smallCraft.js';
 import * as Fleet from './Fleet.js';
 
 const exact = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -88,6 +89,7 @@ export function bookTender(s, id) {
 
 function helperBlocker(s, entry, helper) {
   if (!helper || helper === entry || helper.rescue) return 'Choose another available ship.';
+  if (smallCraftOf(helper.ship)?.fleetRole === 'escort') return 'An interceptor has no fuel transfer gear.';
   if (s.fleet.some((victim) => victim !== entry && victim.rescue?.helperId === helper.id)) return 'Already responding to another call.';
   return Fleet.shipDispatchBlocker(s, helper, entry.rescue.port, 'hold');
 }

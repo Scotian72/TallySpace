@@ -1,4 +1,5 @@
 import { MAX_DAILY_PAY_RATE, PAY_GRADES } from '../data/fleetCommand.js';
+import { smallCraftOf } from '../data/smallCraft.js';
 
 export function loadPayScales(raw) {
   return Object.fromEntries(Object.keys(PAY_GRADES).map((role) => {
@@ -12,7 +13,7 @@ export function dailyPay(s, crew, ship, entryId = 'flagship', rates = s.payScale
   let floor = rates.crew;
   if (crew === ship.captain) {
     const commandsFleet = s.taskFleetFor(entryId)?.commander === entryId;
-    floor = Math.max(floor, rates.captain, commandsFleet ? rates.commander : 0);
+    floor = Math.max(floor, smallCraftOf(ship) ? rates.pilot : rates.captain, commandsFleet ? rates.commander : 0);
   } else if (crew.post) floor = Math.max(floor, rates.officer, crew.post === 'pilot' ? rates.pilot : 0);
   return Math.max(crew.wage, floor);
 }

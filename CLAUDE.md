@@ -14,7 +14,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 ## 2. Where the code lives and how to reach it
 
-- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.7).
+- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.8).
   - Draft PR **#19** into `main`: https://github.com/Scotian72/TallySpace/pull/19
   - PRs #15 and #17 (Codex) target the old `main` and conflict; recommend closing them.
 - **Download a zip:** https://github.com/Scotian72/TallySpace/archive/refs/heads/claude/laughing-einstein-hjoy9f.zip
@@ -41,7 +41,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 | Command | What it does |
 |---|---|
-| `npm test` | Runs `tools/run-tests.mjs`: 235 tests, plain Node, no framework. Must stay green. |
+| `npm test` | Runs `tools/run-tests.mjs` in plain Node. |
 | `node tools/run-bot.mjs <days> <runs> <careful\|reckless> <easy\|normal\|hard> [classic\|derelict]` | Autoplay bot sweep over all three starter ships. Prints one line per career and an average. Exits 1 on any invariant failure. |
 | `BOT_NO_TRADE=1 node tools/run-bot.mjs ...` | The same sweep with bot trading off, for comparison. |
 | `BOT_COPPERHEAD=freeholds node tools/run-bot.mjs 120 6 careful normal` | Answer the Reach dispatch and seek Kejik relief when the operating reserve allows. Use `consortium` for the sale campaign. In PowerShell, set `$env:BOT_COPPERHEAD` before the command. |
@@ -51,6 +51,7 @@ Claude Code loads this file at the start of every session in this repository. It
 | `BOT_FLEETS=1 node tools/run-bot.mjs 120 6 careful normal` | Seed five charter fleets running bulk freight, patrol and survey work while the flagship handles ordinary contracts. |
 | `BOT_RECOVERY=1 node tools/run-bot.mjs 80 6 careful normal` | Start with a stolen hull and pursue the registry and dock leads through recovery. |
 | `BOT_HANGAR=1 node tools/run-bot.mjs 120 6 careful normal derelict` | Start after recovering the Kittiwake. Carry, unberth and recover its original skiff at another port. |
+| `BOT_FLIGHT_DECK=1 node tools/run-bot.mjs 150 12 careful normal derelict` | Start with a crewed flight deck and a raider encounter. Count combat sorties, scouts and craft losses. In PowerShell, set `$env:BOT_FLIGHT_DECK` before the command. |
 
 **Baseline sweeps to compare against (v3.5.0, 18 careers each):**
 
@@ -76,6 +77,8 @@ Claude Code loads this file at the start of every session in this repository. It
 **V3.6.6 charter sweep.** With per-ship spending caps and company pay floors, the same 90 formations made 2,329 full or partial deliveries and 72 showed a positive operating balance. The lower margins include the higher payroll. Chrome verified a tender restoring a stranded ship, and an exported v3.6.4 save completed the ore and plate chain.
 
 **V3.6.7 recovery and hangar sweeps.** The careful bot reclaimed all 18 seeded stolen hulls and completed all 18 carry, unberth and re-berth cycles in seeded Kittiwake careers. A 240-day Hard charter sweep across 36 funded careers produced 9,337 full or partial deliveries. The initial derelict rescue count stayed at 17 of 18, and its net worth now includes the original skiff.
+
+**V3.6.8 flight-deck sweeps.** Seventy-two seeded Kittiwake careers on Normal and Hard flew 227 combat sorties and 1,028 scouts. The careful bot lost no craft in those runs. A forced-loss regression verifies rack cleanup and crew injuries. Chrome verified buying and staffing both craft, local dispatch and rendezvous, an in-combat save and recall, and scouting from the Bridge.
 
 The bot's output line shows:
 - `fights[w,s,f,b,d]`: fights won, surrendered, fled, beaten, drawn.
@@ -106,6 +109,7 @@ The bot's output line shows:
 | Map dispatch and fleet command (v3.6.5) | `Fleet`, `FleetCommand` | `fleetCommand.js` |
 | Fleet pay and relief (v3.6.6) | `Payroll`, `FleetRelief` | `fleetCommand.js` |
 | Ship recovery and hangar (v3.6.7) | `ShipRecovery`, `Hangar` | `fleetCommand.js`, `derelict.js` |
+| Kittiwake flight deck (v3.6.8) | `Hangar`, `CarrierSorties`, `Combat`, `Course` | `smallCraft.js` |
 | Living Reach, rival Marrow Line | `Reach` | `reach.js` |
 | Regions and the jump gate | `Regions` | `regions.js`, `systems.js` |
 | Frontier atlas and named areas (v3.6) | `Regions`, `Course`, `Trade` | `frontierChart.js` |

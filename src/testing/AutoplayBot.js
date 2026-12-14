@@ -127,13 +127,22 @@ export default class AutoplayBot {
   // The reckless bot closes and shoots.
   fight() {
     const s = this.session;
-    const v = s.getCombatView();
+    let v = s.getCombatView();
+    if (v.round === 1 && (this.style === 'reckless' || v.tactics.find(({ id }) => id === 'hail').chance < 60)) {
+      for (const craft of v.wing.filter((item) => item.status === 'ready' && !item.blocker)) {
+        this.act('LAUNCH_SORTIE', s.launchCombatSortie(craft.id));
+      }
+      v = s.getCombatView();
+    }
     const t = Object.fromEntries(v.tactics.map((x) => [x.id, x]));
     const avg = (r) => (r ? (r[0] + r[1]) / 2 : 0);
     let pick;
     if (this.style === 'reckless') pick = t.close.disabled ? 'run' : 'close';
     else {
-      const net = (x) => (x.hit ?? 0) / 100 * avg(x.damage) - (x.incoming / 100) * avg(x.incomingDamage) * 1.3;
+      const net = (x) => {
+        const wingDamage = x.wingShots.reduce((sum, shot) => sum + (shot.hit / 100) * avg([shot.low, shot.high]), 0);
+        return (x.hit ?? 0) / 100 * avg(x.damage) + wingDamage - (x.incoming / 100) * avg(x.incomingDamage) * 1.3;
+      };
       const best = ['close', 'standoff', 'guns', 'evade'].filter((id) => !t[id].disabled).sort((a, b) => net(t[b]) - net(t[a]))[0];
       const losing = !best || net(t[best]) < 0;
       if (t.hail.chance >= 60) pick = 'hail';
@@ -156,6 +165,8 @@ export default class AutoplayBot {
     const contraband = !!CONTRACT_TYPES[s.ship.activeContract?.type]?.illegal;
     (s.ship.travelPlan.points ?? []).forEach((pt, i) => {
       if (pt.done) return;
+      const scout = Course.gullScoutQuote(s, i);
+      if (scout && !scout.blocker && pt.readings.length < 2) this.act('GULL_SCOUT', s.scoutCourse(i));
       const pirates = Course.chanceOf(pt, 'pirates');
       const patrol = Course.chanceOf(pt, 'patrol');
       let want = 'steady';
@@ -210,6 +221,7 @@ export default class AutoplayBot {
     }
     if (this.manageDerelict()) return;
     if (this.exerciseHangar && this.manageHangar()) return;
+    if (careful && s.getFlightDeckView()?.refit) this.maintainFlightDeck();
     if (careful && !Derelict.isAdrift(s)) this.buyModules();
     if (careful) this.manageShipyard();
     if (careful) this.manageFleet();
@@ -286,6 +298,17 @@ export default class AutoplayBot {
       return true;
     }
     return false;
+  }
+
+  maintainFlightDeck() {
+    const s = this.session;
+    for (const craft of s.getFlightDeckView().craft.filter((item) => item.state === 'berthed')) {
+      if (craft.service?.damage >= 90 && s.company.cash >= this.reserve() + craft.service.cost) {
+        this.act('SERVICE_CRAFT', s.fleetCommandAction('service-craft', craft.id));
+      } else if (craft.fuel < craft.fuelCapacity * 0.4 && craft.transfer > 0) {
+        this.act('TRANSFER_CRAFT_FUEL', s.fleetCommandAction('fuel-craft', craft.id));
+      }
+    }
   }
 
   recoverStolenShip() {

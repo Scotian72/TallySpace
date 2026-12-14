@@ -10,6 +10,8 @@ import * as Regions from './Regions.js';
 import { addHeat } from './Work.js';
 import { startEvent } from './EventDirector.js';
 import { modValue } from './Modifiers.js';
+import { DECK_RULES } from '../data/smallCraft.js';
+import { sortieReadiness } from './Hangar.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const laneTable = new Map();
@@ -77,9 +79,9 @@ export function buildPoints(s, from, to, totalDays) {
 
 // ---------------------------------------------------------------- sensors
 
-export function sensorProfile(s) {
+export function sensorProfile(s, navigator = s.getBestCrew('navigation')) {
   const cond = typeof s.ship.compartments?.sensors === 'number' ? s.ship.compartments.sensors : 60;
-  const nav = s.getBestCrew('navigation')?.effectiveSkill('navigation') ?? 40;
+  const nav = navigator?.effectiveSkill('navigation') ?? 40;
   const gear = modValue(s.getModifiers(), 'scan');
   const score = Math.round(clamp(cond * R.sensorCondWeight + nav * R.sensorNavWeight + gear, 5, 100));
   const range = 1 + R.rangeSteps.filter((x) => score >= x).length;
@@ -111,6 +113,42 @@ export function scanAhead(s) {
     scans += 1;
   });
   return scans;
+}
+
+export function gullScoutQuote(s, index) {
+  const plan = s.ship.travelPlan;
+  const point = plan?.points?.[index];
+  if (!point || point.done) return null;
+  const gulls = (s.ship.hangar?.craft ?? []).filter((item) => item.templateId === 'gull' && item.state === 'berthed');
+  if (!gulls.length) return null;
+  const distance = point.day - progressDay(plan) + 1;
+  const flightBlocker = s.guard()?.message ?? (point.scouted ? 'The Gull has already surveyed this point.'
+    : point.readings.length >= R.maxReadings ? 'The contact log is full.'
+    : distance > DECK_RULES.scoutRange ? `Come within ${DECK_RULES.scoutRange} days of the contact.` : null);
+  const quotes = gulls.map((gull) => {
+    const specialist = s.company.crew.find((member) => member.name === gull.roles.specialist);
+    const accuracy = clamp(0.44 + gull.stored.compartments.sensors * 0.0038
+      + (specialist?.effectiveSkill('engineering') ?? 35) * 0.0014 - (distance - 1) * 0.025, 0.52, 0.94);
+    return { gull, point, accuracy, blocker: flightBlocker ?? sortieReadiness(s, gull), fuel: DECK_RULES.scoutFuel };
+  });
+  return quotes.sort((a, b) => Number(Boolean(a.blocker)) - Number(Boolean(b.blocker)) || b.accuracy - a.accuracy)[0];
+}
+
+export function gullScout(s, index) {
+  const quote = gullScoutQuote(s, index);
+  if (!quote || quote.blocker) return s.say(quote?.blocker ?? 'Choose an upcoming contact and ready a Gull aboard.', false);
+  const { gull, point, accuracy, fuel } = quote;
+  point.readings.push({ t: reading(s.rng, point, accuracy), a: Math.round(accuracy * 1000) / 1000 });
+  point.scouted = true;
+  gull.stored.fuel -= fuel;
+  for (const [role, name] of Object.entries(gull.roles)) {
+    const member = s.company.crew.find((crew) => crew.name === name);
+    member.fatigue = Math.min(100, member.fatigue + DECK_RULES.scoutFatigue);
+    s.grantXp(member, 8, role === 'pilot' ? 'navigation' : 'engineering');
+  }
+  s.stats.wingScouts = (s.stats.wingScouts ?? 0) + 1;
+  const contact = ENCOUNTERS[point.readings.at(-1).t].label;
+  return s.say(`${gull.name} recovered from ${placeName(point.place)}. The crew reports ${contact.toLowerCase()}.`);
 }
 
 // The probability of each kind of encounter, given the odds at the place and
@@ -276,6 +314,7 @@ export function cleanPoints(points, totalDays) {
       truth: pt.truth,
       readings: (Array.isArray(pt.readings) ? pt.readings : []).filter((r) => r && ENCOUNTERS[r.t] && Number.isFinite(r.a)).slice(0, R.maxReadings).map((r) => ({ t: r.t, a: clamp(r.a, 0.01, 0.99) })),
       scannedDay: Number.isFinite(pt.scannedDay) ? pt.scannedDay : 0,
+      ...(pt.scouted === true ? { scouted: true } : {}),
       approach: APPROACHES[pt.approach] ? pt.approach : 'steady',
       done: !!pt.done,
       outcome: pt.outcome ?? null

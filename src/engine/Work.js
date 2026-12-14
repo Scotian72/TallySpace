@@ -3,6 +3,7 @@
 // and, through a fleet view, for fleet ships.
 import { CONTRACT_TYPES, COMBAT, LAW } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
+import { smallCraftOf } from '../data/smallCraft.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
@@ -16,7 +17,7 @@ export function combatParts(s) {
   const hasBay = typeof bay === 'number';
   let guns = 0;
   if (hasBay) {
-    guns = ship.design?.hardpoints ? COMBAT.weaponBase[ship.design.hardpoints] ?? 0 : COMBAT.starterWeapons[ship.templateId] ?? 25;
+    guns = smallCraftOf(ship)?.guns ?? (ship.design?.hardpoints ? COMBAT.weaponBase[ship.design.hardpoints] ?? 0 : COMBAT.starterWeapons[ship.templateId] ?? 25);
     if ((ship.modules ?? []).includes('turret-hardpoint')) guns += COMBAT.turretBonus;
     guns = guns * (bay / 100);
   }

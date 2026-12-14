@@ -18,7 +18,8 @@ import { systems, systemById, laneDays } from '../src/data/systems.js';
 import CrewMember, { MAX_LEVEL } from '../src/engine/CrewMember.js';
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newRecoveryGame, newHangarGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newRecoveryGame, newHangarGame, newFlightDeckGame } from './helpers.mjs';
+import { DECK_RULES, SMALL_CRAFT } from '../src/data/smallCraft.js';
 import * as Derelict from '../src/engine/Derelict.js';
 import * as Course from '../src/engine/Course.js';
 import * as Combat from '../src/engine/Combat.js';
@@ -4317,6 +4318,211 @@ test('FC13 old Kittiwake saves and shipyard trade-ins preserve the skiff hull', 
   assert.equal(g.fleet[0].ship.registry, registry);
   assert.equal(g.getHangarView(), null);
   assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FD1 fitting and staffing a flight deck costs cash and requires three distinct qualified hands', () => {
+  const g = newFlightDeckGame();
+  const cash = g.company.cash;
+  assert.equal(g.fleetCommandAction('buy-craft', 'flint').ok, false);
+  assert.ok(g.fleetCommandAction('refit-deck').ok);
+  assert.equal(g.company.cash, cash - DECK_RULES.price);
+  assert.ok(g.fleetCommandAction('buy-craft', 'flint').ok);
+  assert.ok(g.fleetCommandAction('buy-craft', 'gull').ok);
+  assert.equal(g.fleetCommandAction('buy-craft', 'flint').ok, false);
+  assert.equal(g.fleetCommandAction('launch-craft', 'RC-1').ok, false);
+  assert.equal(g.fleetCommandAction('craft-seat', 'RC-1', 'pilot', g.founder.name).ok, false);
+  const pilot = g.getFlightDeckView().craft[0].assignments[0].candidates.find((member) => !member.blocker);
+  assert.ok(g.fleetCommandAction('craft-seat', 'RC-1', 'pilot', pilot.name).ok);
+  assert.equal(g.fleetCommandAction('craft-seat', 'RC-2', 'pilot', pilot.name).ok, false);
+  assert.equal(g.company.cash, cash - DECK_RULES.price - SMALL_CRAFT.flint.price - SMALL_CRAFT.gull.price);
+  assert.equal(g.getHangarView().state, 'berthed');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FD2 unberthing moves the whole cockpit crew, and recovery preserves names, fuel and accounts', () => {
+  let g = newFlightDeckGame({ prepared: true });
+  const aboard = g.company.crew.length;
+  const rack = g.ship.hangar.craft[1];
+  assert.ok(g.fleetCommandAction('launch-craft', rack.id).ok);
+  let entry = g.getFleetShip(rack.fleetId);
+  const id = entry.id;
+  assert.equal(entry.crew.length, 2);
+  assert.equal(entry.ship.captain.name, rack.roles.pilot);
+  assert.equal(g.company.crew.length, aboard - 2);
+  assert.ok(entry.crew.every((member) => !g.company.crew.includes(member)));
+  assert.equal(g.setFleetOrder(id, 'focus', 'Bounty Hunt').ok, false);
+  assert.ok(g.setFleetOrder(id, 'focus', 'Survey').ok);
+  assert.ok(g.renameFleetShip(id, 'February').ok);
+  entry.ship.fuel -= 9;
+  entry.ship.applyDamage(4);
+  const hull = entry.ship.integrity;
+  const fuel = entry.ship.fuel;
+  g = roundTrip(g);
+  assert.ok(g.fleetCommandAction('recover-craft', rack.id).ok);
+  assert.equal(g.fleet.length, 0);
+  assert.equal(g.company.crew.length, aboard);
+  g = roundTrip(g);
+  assert.ok(g.fleetCommandAction('launch-craft', rack.id).ok);
+  entry = g.getFleetShip(id);
+  assert.equal(entry.ship.name, 'February');
+  assert.equal(entry.ship.fuel, fuel);
+  assert.equal(entry.ship.integrity, hull);
+  assert.equal(entry.orders.focus, 'Survey');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FD3 compact craft can dispatch locally but must both berth or detach before a gate transit', () => {
+  let g = newFlightDeckGame({ prepared: true });
+  g.gateLicence = { day: g.day };
+  g.ship.location = 'kejik-gate';
+  assert.ok(g.fleetCommandAction('launch-craft', 'RC-1').ok);
+  const entry = g.fleet[0];
+  assert.match(g.shipDispatchBlocker(entry.id, 'lantern-gate', 'hold'), /carrier/);
+  assert.ok(g.fleetCommandAction('create', 'Gate Wing').ok);
+  const group = g.fleetCommand.groups[0].id;
+  assert.ok(g.fleetCommandAction('assign', entry.id, group).ok);
+  assert.match(g.groupDispatchBlocker(group, 'lantern-gate', 'hold'), /recover compact craft/i);
+  assert.equal(g.fleetCommandAction('recover-craft', 'RC-1').ok, false);
+  assert.ok(g.fleetCommandAction('assign', entry.id, null).ok);
+  assert.ok(g.fleetCommandAction('recover-craft', 'RC-1').ok);
+  assert.ok(g.travel('lantern-gate').ok);
+  g = roundTrip(g);
+  play(g, g.ship.travelPlan.daysRemaining);
+  assert.equal(g.ship.location, 'lantern-gate');
+  assert.ok(g.fleetCommandAction('launch-craft', 'RC-1').ok);
+  assert.equal(g.getFleetShip(entry.id).ship.location, 'lantern-gate');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FD4 combat sorties spend fuel and support the carrier across a reload and recall', () => {
+  let g = newFlightDeckGame({ prepared: true });
+  Combat.startCombat(g, 'raiders');
+  const before = g.getCombatView();
+  assert.ok(g.launchCombatSortie('RC-1').ok);
+  assert.ok(g.launchCombatSortie('RC-2').ok);
+  assert.equal(g.launchCombatSortie('RC-2').ok, false);
+  assert.equal(g.pendingCombat.round, before.round);
+  g = roundTrip(g);
+  const after = g.getCombatView();
+  const shot = after.tactics.find((tactic) => tactic.id === 'standoff');
+  assert.equal(shot.wingShots.length, 1);
+  assert.ok(after.me.wingCover > 0 && after.me.wingSensors > 0);
+  for (const crew of after.wing.flatMap((row) => row.crew)) assert.ok(![after.me.pilotName, after.me.gunnerName].includes(crew));
+  assert.ok(g.recallCombatSortie('RC-2').ok);
+  assert.equal(g.getCombatView().me.wingSensors, 0);
+  assert.equal(g.getFlightDeckView().craft[1].fuel, SMALL_CRAFT.gull.fuelCapacity - DECK_RULES.launchFuel - 1);
+  g.rng.int = (lo, hi) => hi;
+  assert.ok(g.combatRound('standoff').ok);
+  assert.equal(g.getFlightDeckView().craft[0].fuel, SMALL_CRAFT.flint.fuelCapacity - DECK_RULES.launchFuel - SMALL_CRAFT.flint.combatFuel);
+  assert.ok(g.recallCombatSortie('RC-1').ok);
+  assert.equal(g.getCombatView().me.wingCover, 0);
+  assert.equal(g.launchCombatSortie('RC-1').ok, false);
+});
+
+test('FD5 a destroyed interceptor releases one rack, and its crew return injured', () => {
+  const g = newFlightDeckGame({ prepared: true });
+  const rack = g.ship.hangar.craft[0];
+  const pilot = g.company.crew.find((member) => member.name === rack.roles.pilot);
+  rack.stored.compartments.hull = 30;
+  Combat.startCombat(g, 'bounty', { threat: 95 });
+  g.ship.integrity = 100;
+  g.pendingCombat.enemyGuns = 125;
+  assert.ok(g.launchCombatSortie(rack.id).ok);
+  g.rng.int = (lo, hi) => hi === 100 ? 1 : hi;
+  g.rng.next = () => 0.99;
+  assert.ok(g.combatRound('standoff').ok);
+  assert.equal(g.stats.wingLosses, 1);
+  assert.equal(g.getFlightDeckView().craft.length, 1);
+  assert.ok(!pilot.isFit);
+  assert.equal(g.getCombatView().wing.find((row) => row.id === rack.id).status, 'lost');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FD6 a Gull scout return adds one saved contact and transfers no fuel for a repeat scan', () => {
+  let g = newFlightDeckGame({ prepared: true });
+  assert.ok(g.travel('hollow-drift').ok);
+  const plan = g.ship.travelPlan;
+  const index = plan.points.findIndex((point) => point.day - Course.progressDay(plan) + 1 <= DECK_RULES.scoutRange);
+  assert.ok(index >= 0);
+  const before = Course.forecast(plan.points[index]);
+  assert.ok(g.scoutCourse(index).ok);
+  assert.notDeepEqual(Course.forecast(plan.points[index]), before);
+  g = roundTrip(g);
+  assert.ok(g.ship.travelPlan.points[index].scouted);
+  assert.equal(g.scoutCourse(index).ok, false);
+  assert.equal(g.getFlightDeckView().craft[1].fuel, SMALL_CRAFT.gull.fuelCapacity - DECK_RULES.scoutFuel);
+  assert.equal(g.stats.wingScouts, 1);
+});
+
+test('FD7 yard servicing pays for fuel and repairs, and the slot cannot launch until the next day', () => {
+  const g = newFlightDeckGame({ prepared: true });
+  const rack = g.ship.hangar.craft[0];
+  rack.stored.fuel -= 10;
+  const carrierFuel = g.ship.fuel;
+  assert.ok(g.fleetCommandAction('fuel-craft', rack.id).ok);
+  assert.equal(g.ship.fuel, carrierFuel - 10);
+  const quote = g.getFlightDeckView().craft[0].service;
+  const cash = g.company.cash;
+  assert.ok(g.fleetCommandAction('service-craft', rack.id).ok);
+  assert.equal(g.company.cash, cash - quote.cost);
+  assert.equal(rack.stored.compartments.hull, 100);
+  assert.equal(g.fleetCommandAction('launch-craft', rack.id).ok, false);
+  play(g, 1);
+  assert.ok(g.fleetCommandAction('launch-craft', rack.id).ok);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FD8 a deployed Gull can receive a saved rendezvous order and return alongside the carrier', () => {
+  let g = newFlightDeckGame({ prepared: true });
+  assert.ok(g.fleetCommandAction('launch-craft', 'RC-2').ok);
+  const id = g.fleet[0].id;
+  g.fleet[0].ship.location = 'hollow-drift';
+  assert.equal(g.getFlightDeckView().craft[1].rendezvous.port, 'arclight-yard');
+  assert.ok(g.fleetCommandAction('rendezvous-craft', 'RC-2').ok);
+  assert.equal(g.fleetCommandAction('rendezvous-craft', 'RC-2').ok, false);
+  g = roundTrip(g);
+  assert.equal(g.getFlightDeckView().craft[1].rendezvous.ordered, true);
+  for (let i = 0; i < 12 && !g.canMeetFleetShip(g.getFleetShip(id)); i += 1) play(g, 1);
+  assert.ok(g.fleetCommandAction('recover-craft', 'RC-2').ok);
+  assert.equal(g.getFlightDeckView().craft[1].state, 'berthed');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FD9 trading a carrier checks room for the original skiff and both new craft before paying', () => {
+  const g = newFlightDeckGame({ prepared: true });
+  const names = g.ship.hangar.craft.map(({ name }) => name);
+  g.ship.location = 'new-canaan';
+  g.company.cash = 900000;
+  const listing = { id: 'flight-trade', name: 'Yard Freighter', classId: 'mule', condition: 89, quirks: [], ageYears: 3, price: 200000, registry: 'NC-8888' };
+  const reserve = { ...listing, id: 'reserve', registry: 'NC-9998' };
+  g.shipMarket[g.ship.location] = { day: g.day, listings: [listing, reserve] };
+  assert.ok(g.buyUsedForFleet(reserve.id, false).ok);
+  const cash = g.company.cash;
+  assert.match(g.buyUsedShip(listing.id, false).message, /Free active hull slots/);
+  assert.equal(g.company.cash, cash);
+  assert.equal(g.getFlightDeckView().craft.length, 2);
+  g.reputation = 45;
+  assert.ok(g.fleetCommandAction('charter').ok);
+  assert.ok(g.buyUsedShip(listing.id, false).ok);
+  for (const name of names) assert.ok(g.fleet.some((entry) => entry.ship.name === name));
+  assert.equal(g.fleet.length, 4);
+  assert.equal(g.getFlightDeckView(), null);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FD10 an intercepting Flint trades carrier screening for hit chance and saves its mission', () => {
+  const g = newFlightDeckGame({ prepared: true });
+  Combat.startCombat(g, 'raiders');
+  const intercept = roundTrip(g);
+  assert.equal(intercept.launchCombatSortie('RC-2', 'intercept').ok, false);
+  assert.ok(g.launchCombatSortie('RC-1').ok);
+  assert.ok(intercept.launchCombatSortie('RC-1', 'intercept').ok);
+  const screen = g.getCombatView();
+  const attack = roundTrip(intercept).getCombatView();
+  assert.ok(attack.me.wingCover < screen.me.wingCover);
+  assert.equal(attack.wing[0].mission, 'intercept');
+  assert.ok(attack.tactics.find((t) => t.id === 'close').wingShots[0].hit
+    > screen.tactics.find((t) => t.id === 'close').wingShots[0].hit);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

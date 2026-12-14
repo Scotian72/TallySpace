@@ -8,6 +8,7 @@ import * as Reach from './Reach.js';
 import * as Factions from './Factions.js';
 import { onOreRoute } from './SupplyChain.js';
 import { routeAssignment } from './ServiceRoutes.js';
+import { clearSoldCraft } from './Hangar.js';
 
 const portExists = (id) => Object.hasOwn(systemById, id);
 const stationName = (id) => systemById[id].name;
@@ -82,6 +83,7 @@ export function recoveryDay(s) {
   if (s.isOver) return;
   for (const item of casesFor(s).filter(isOpen)) {
     if (s.day > item.expires) {
+      clearSoldCraft(s, item.hull);
       closeCase(s, item, 'escaped', `${item.name} dropped out of the registry. The recovery window closed.`);
       s.log(item.receipt);
       continue;

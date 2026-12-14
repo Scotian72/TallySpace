@@ -397,6 +397,25 @@ export function shipSchematic(ship) {
 // `condition` (0-100) tints the outline like the schematic does.
 const FRAME_LOOK = { light: { len: 150, h: 30 }, medium: { len: 195, h: 38 }, heavy: { len: 235, h: 46 }, bulk: { len: 275, h: 56 } };
 
+export function smallCraftProfile(spec, label = '') {
+  const flint = (spec?.id ?? spec?.templateId) === 'flint';
+  const body = flint
+    ? `<path fill="#45586b" d="M32 12h31l34 17 40 1 46 16-46 16-40 1-34 17H32l16-24V36z"/>
+      <path fill="#7d8b9b" d="M24 27h83l21 8-21 7H24l6-7zm0 23h83l21 7-21 8H24l6-8z"/>
+      <path fill="#cfa36e" d="M62 16h7l14 8h-6zm0 60h7l14-8h-6z"/>
+      <path fill="#122b3c" stroke="#9fd5e3" d="m110 40 19-3 18 9-18 9-19-3z"/>`
+    : `<path fill="#53687d" d="M37 16h91l46 15 15 15-15 15-46 15H37l-12-14V30z"/>
+      <path fill="#768a9d" d="M26 12h93l10 14-18 5H27l-9-9zm0 68h93l10-14-18-5H27l-9 9z"/>
+      <path fill="#d6a052" d="M86 13h12l8 17H94zm0 66h12l8-17H94z"/>
+      <path fill="#122b3c" stroke="#9fd5e3" d="m129 32 36 9 7 5-7 5-36 9z"/>
+      <path stroke="#9fd5e3" d="M139 35v22m0-11h31"/>`;
+  return `<svg class="compact-profile" viewBox="0 0 210 92" role="img" aria-label="${attr(label)}">
+    <path stroke="#34465a" stroke-dasharray="2 7" d="M0 23h210M0 46h210M0 69h210M52 0v92m53-92v92m53-92v92"/>
+    <path stroke="#59a5be" stroke-width="2" d="M14 42h19m-22 8h22"/>
+    ${body}
+  </svg>`;
+}
+
 export function shipProfile(design, { condition = null, label = '', seed = 'ship' } = {}) {
   const d = design ?? {};
   const look = FRAME_LOOK[d.frame] ?? FRAME_LOOK.medium;

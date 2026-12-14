@@ -10,6 +10,7 @@ import { combatParts, threatOf } from './Work.js';
 import { modValue } from './Modifiers.js';
 import { applyEffects } from './EventDirector.js';
 import { practise } from './Growth.js';
+import * as Sorties from './CarrierSorties.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // Whoever did the shooting or the flying learns from it.
@@ -22,23 +23,32 @@ export const isFighting = (s) => !!s.pendingCombat;
 
 // ------------------------------------------------------------- your side
 
-function mine(s) {
+function combatCrew(s, skill, wing) {
+  if (!wing.away.size) return s.getBestCrew(skill);
+  const remaining = s.activeCrew().filter((crew) => !wing.away.has(crew));
+  return remaining.reduce((best, crew) => !best || crew.effectiveSkill(skill) > best.effectiveSkill(skill) ? crew : best, null);
+}
+
+function mine(s, wing) {
   const parts = combatParts(s);
-  const pilotC = s.getBestCrew('navigation');
+  const pilotC = combatCrew(s, 'navigation', wing);
+  const gunnerC = combatCrew(s, 'tactical', wing);
   const commander = s.ship.captain ?? s.getBestCrew('command');
   return {
     guns: parts.guns,
     armour: parts.armour,
-    gunner: parts.gunner,
+    gunner: Math.round(gunnerC?.effectiveSkill('tactical') ?? 40),
     pilot: pilotC?.effectiveSkill('navigation') ?? 40,
     pilotName: pilotC?.name ?? 'Nobody',
-    gunnerName: s.getBestCrew('tactical')?.name ?? 'Nobody',
+    gunnerName: gunnerC?.name ?? 'Nobody',
     command: commander?.effectiveSkill('command') ?? 40,
     commandName: commander?.name ?? 'Nobody',
     hull: s.ship.integrity,
     drive: typeof s.ship.compartments.engines === 'number' ? s.ship.compartments.engines : 70,
     speed: s.getSpeed(),
-    sensors: s.getSensorProfile().score,
+    sensors: s.getSensorProfile(pilotC).score + wing.sensors,
+    wingCover: wing.cover,
+    wingSensors: wing.sensors,
     damageMult: modValue(s.getModifiers(), 'damageMult')
   };
 }
@@ -93,7 +103,7 @@ function yourDamage(c, me, tactic) {
 function theirHit(c, me, tactic) {
   const H = R.enemyHit;
   const range = tactic === 'close' ? 'close' : tactic === 'standoff' ? 'long' : c.range;
-  let hit = H.base + (c.threat - 50) * H.perThreat + (range === 'close' ? H.close : H.long) - (me.pilot - 50) * H.perPilot;
+  let hit = H.base + (c.threat - 50) * H.perThreat + (range === 'close' ? H.close : H.long) - (me.pilot - 50) * H.perPilot - me.wingCover;
   if (tactic === 'evade') hit += H.evade - (me.pilot - 50) * H.perPilotEvade;
   return clamp(Math.round(hit), H.min, H.max);
 }
@@ -116,27 +126,30 @@ function hailChance(c, me) {
 function runChance(c, me) {
   const slow = c.enemyDrive < 50 ? 30 : 0;
   const lame = me.drive < 50 ? -25 : 0;
-  return clamp(Math.round(40 + (me.pilot - 50) * 0.8 + (me.speed - 1) * 60 + slow + lame + (c.range === 'long' ? 10 : -10)), 5, 95);
+  return clamp(Math.round(40 + (me.pilot - 50) * 0.8 + (me.speed - 1) * 60 + slow + lame + (c.range === 'long' ? 10 : -10)
+    + Math.round(me.wingSensors * 0.7)), 5, 95);
 }
 
 // What each tactic offers this round, for the screen and the bot.
-export function combatView(s) {
+export function combatView(s, wing = Sorties.wingSupport(s)) {
   const c = s.pendingCombat;
   if (!c) return null;
-  const me = mine(s);
+  const me = mine(s, wing);
   const tactics = Object.entries(TACTICS).map(([id, t]) => {
     const fires = !['hail', 'run'].includes(id);
-    const disabled = (fires && me.guns <= 0) ? 'No working guns' : null;
+    const wingShots = Sorties.wingTactic(c, id, wing);
+    const disabled = (fires && me.guns <= 0 && !wingShots.length) ? 'No working guns' : null;
     return {
       id, label: t.label, blurb: t.blurb, disabled,
-      hit: fires ? yourHit(c, me, id) : null,
-      damage: fires ? yourDamage(c, me, id) : null,
+      hit: fires && me.guns > 0 ? yourHit(c, me, id) : null,
+      damage: fires && me.guns > 0 ? yourDamage(c, me, id) : null,
+      wingShots,
       incoming: theirHit(c, me, id),
       incomingDamage: theirDamage(s, c, me, id),
       chance: id === 'hail' ? hailChance(c, me) : id === 'run' ? runChance(c, me) : null
     };
   });
-  return { ...c, me, tactics, enemyInfo: ENEMIES[c.enemy] };
+  return { ...c, me, tactics, wing: Sorties.sortieView(s), enemyInfo: ENEMIES[c.enemy] };
 }
 
 // ------------------------------------------------------------ a round
@@ -147,7 +160,8 @@ export function combatRound(s, tactic) {
   const c = s.pendingCombat;
   if (!c || c.over) return { ok: false, message: 'No fight on.' };
   if (!TACTICS[tactic]) return { ok: false, message: 'Unknown tactic.' };
-  const view = combatView(s);
+  const wing = Sorties.wingSupport(s);
+  const view = combatView(s, wing);
   const opt = view.tactics.find((t) => t.id === tactic);
   if (opt.disabled) return { ok: false, message: opt.disabled };
   const me = view.me;
@@ -156,16 +170,17 @@ export function combatRound(s, tactic) {
   const e = ENEMIES[c.enemy];
   if (tactic === 'close') c.range = 'close';
   if (tactic === 'standoff') c.range = 'long';
+  Sorties.spendSortieRound(wing, lines);
 
   // Your move.
   if (tactic === 'run') {
-    train(s, s.getBestCrew('navigation'), 'navigation', 2);
+    train(s, combatCrew(s, 'navigation', wing), 'navigation', 2);
     if (rng.int(1, 100) <= opt.chance) { lines.push(`${me.pilotName} breaks contact. You're clear.`); return finish(s, 'fled', lines); }
     lines.push(`${me.pilotName} tries to break off, but they stay on you.`);
   } else if (tactic === 'hail') {
     if (rng.int(1, 100) <= opt.chance) { lines.push(`${me.commandName} gives them one chance. They take it: drives cold, guns down.`); return finish(s, 'surrendered', lines); }
     lines.push(`${me.commandName} demands they stand down. The answer is a burst of fire.`);
-  } else {
+  } else if (me.guns > 0) {
     {
       if (rng.int(1, 100) <= opt.hit) {
         const dmg = Math.round(rollRange(rng, opt.damage));
@@ -183,8 +198,9 @@ export function combatRound(s, tactic) {
         }
       } else lines.push(`${me.gunnerName} misses.`);
     }
-    train(s, s.getBestCrew('tactical'), 'tactical', 1);
+    train(s, combatCrew(s, 'tactical', wing), 'tactical', 1);
   }
+  if (c.enemyHull > R.disabledAt) Sorties.wingAttack(s, c, tactic, opt.wingShots, lines);
 
   // Have they had enough?
   if (c.enemyHull <= R.disabledAt) { lines.push('Their ship is dead in space. They signal surrender.'); return finish(s, 'surrendered', lines); }
@@ -209,13 +225,14 @@ export function combatRound(s, tactic) {
         if (key) { const d = s.ship.applyCompartmentDamage(key, Math.round(dmg * 0.6)); where = ` The ${PART_NAMES[key]} takes ${d}.`; }
       }
       if (dmg > R.injuryOver && rng.next() < R.injuryChance) {
-        const who = rng.pick(s.activeCrew().filter((x) => !x.isFounder)) ?? null;
+        const who = rng.pick(s.activeCrew().filter((x) => !x.isFounder && !wing.away.has(x))) ?? null;
         if (who) { const days = s.injureCrew(who, rng.int(2, 5)); if (days) where += ` ${who.name} is hurt (${days} days).`; }
       }
       lines.push(`They hit you: hull -${dealt}.${where}`);
-      if (tactic === 'evade') train(s, s.getBestCrew('navigation'), 'navigation', 1);
+      if (tactic === 'evade') train(s, combatCrew(s, 'navigation', wing), 'navigation', 1);
     } else lines.push(tactic === 'evade' ? `${me.pilotName} slips everything they throw.` : 'Their fire goes wide.');
   } else lines.push('Their guns are silent.');
+  Sorties.wingExposure(s, c, wing, lines);
 
   if (s.ship.integrity <= R.beatenAt) { lines.push('The hull can\'t take any more. You signal that you\'re done.'); return finish(s, 'beaten', lines); }
   c.round += 1;
@@ -254,6 +271,7 @@ function rewards(s, c, outcome) {
 function finish(s, outcome, lines) {
   const c = s.pendingCombat;
   const fx = rewards(s, c, outcome);
+  Sorties.finishSorties(s, lines);
   // A raider's take on a beaten ship isn't scaled again by difficulty.
   const changes = applyEffects(s, fx, {});
   const hullLost = c.startHull - s.ship.integrity;
@@ -309,7 +327,8 @@ export function cleanCombat(c) {
     stakes: { bounty: Math.round(num(c.stakes?.bounty, 0, 1e6, 1500)), plunder: Math.round(num(c.stakes?.plunder, 0, 1e6, 4000)) },
     contractId: c.contractId ?? null,
     lines: (Array.isArray(c.lines) ? c.lines : []).filter((l) => typeof l === 'string').slice(-8),
-    over: false
+    over: false,
+    ...(c.sorties ? { sorties: Sorties.cleanSorties(c.sorties) } : {})
   };
 }
 

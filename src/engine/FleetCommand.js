@@ -9,6 +9,7 @@ import * as Regions from './Regions.js';
 import * as Work from './Work.js';
 import { holdFree } from './Trade.js';
 import { captainRecord } from './FleetCalls.js';
+import { smallCraftOf } from '../data/smallCraft.js';
 
 export const FLAGSHIP = 'flagship';
 export const FLEET_ROLES = { cargo: 'Freight', escort: 'Escort', survey: 'Survey', support: 'Support' };
@@ -103,7 +104,7 @@ export function assignMember(s, memberId, groupId) {
   }
   if (!group) return s.say(`${ship.name} left ${current.name}.`);
   const view = memberView(s, memberId);
-  const role = view.getCargoCapacity() >= 140 ? 'cargo' : view.getCombatRating() >= 35 ? 'escort' : 'survey';
+  const role = smallCraftOf(view.ship)?.fleetRole ?? (view.getCargoCapacity() >= 140 ? 'cargo' : view.getCombatRating() >= 35 ? 'escort' : 'survey');
   group.members.push({ id: memberId, role });
   if (!group.commander && ship.captain) group.commander = memberId;
   const entry = Fleet.getFleetShip(s, memberId);
@@ -135,11 +136,12 @@ export function setGroupOrder(s, id, action, value, memberId) {
 export function groupDispatchBlocker(s, group, port, mode) {
   if (!group?.members.length) return 'Assign at least one ship first.';
   if (!portExists(port) || !valid(DISPATCH_MODES, mode)) return 'Choose a port and arrival order.';
-  const gateNeeded = group.members.some(({ id }) => {
+  const crossers = group.members.filter(({ id }) => {
     const ship = memberShip(s, id);
     return systemById[ship.travelPlan?.to ?? ship.location].region !== systemById[port].region;
   });
-  if (gateNeeded && !Regions.hasLicence(s)) return 'A company transit licence is required.';
+  if (crossers.some(({ id }) => smallCraftOf(memberShip(s, id)))) return 'Recover compact craft into the carrier before sending this fleet through a gate.';
+  if (crossers.length && !Regions.hasLicence(s)) return 'A company transit licence is required.';
   return null;
 }
 
@@ -151,7 +153,7 @@ export function previewDispatch(s, id, port) {
   const paths = identities.map((member) => {
     const ship = memberShip(s, member);
     const from = ship.travelPlan?.to ?? ship.location;
-    const stops = Fleet.fleetCourse(from, port, (a, b) => Reach.laneOpen(s, a, b));
+    const stops = Fleet.fleetCourse(from, port, (a, b) => Fleet.fleetLaneOpen(s, ship, a, b));
     if (!stops) return null;
     const view = memberView(s, member);
     const legs = [];
@@ -198,6 +200,11 @@ function groupTarget(s, group) {
 
 function readyCommander(s, group) {
   return group.commander && memberShip(s, group.commander)?.captain?.isFit;
+}
+
+function formationCanUseLane(s, group, from, to) {
+  return Reach.laneOpen(s, from, to)
+    && (!Regions.isGateLane(from, to) || !group.members.some(({ id }) => smallCraftOf(memberShip(s, id))));
 }
 
 function groupLeg(s, group, to, baseDays) {
@@ -327,7 +334,7 @@ export function sailWithFlagship(s, id) {
   const from = group && dockedTogether(s, group);
   const target = group && groupTarget(s, group);
   if (!from || !target || from === target || group.run || taskFleetFor(s, FLAGSHIP) !== group) return s.say('Gather the fleet with your flagship and set a destination first.', false);
-  const hop = Fleet.nextHop(from, target, (a, b) => Reach.laneOpen(s, a, b));
+  const hop = Fleet.nextHop(from, target, (a, b) => formationCanUseLane(s, group, a, b));
   if (!hop) return s.say(`No open course to ${nameOf(target)}.`, false);
   const leg = groupLeg(s, group, hop, laneDays(systemById[from], systemById[hop]));
   return leg.blocker ? s.say(leg.blocker, false) : launchGroup(s, group, leg);
@@ -368,7 +375,7 @@ function rendezvous(s, group, port) {
     const entry = Fleet.getFleetShip(s, id);
     const from = entry.ship.location;
     if (entry.ship.travelPlan || from === port) continue;
-    const to = Fleet.nextHop(from, port, (a, b) => Reach.laneOpen(s, a, b));
+    const to = Fleet.nextHop(from, port, (a, b) => Fleet.fleetLaneOpen(s, entry.ship, a, b));
     if (!to) continue;
     const plan = Fleet.planFleetLeg(s, entry, to, laneDays(systemById[from], systemById[to]));
     if (plan.blocker || (plan.cost && s.company.cash - plan.cost < -DIFFICULTIES[s.difficulty].creditLimit)) continue;
@@ -392,7 +399,7 @@ export function advanceTaskFleets(s) {
     }
     if (target && target !== from) {
       if (taskFleetFor(s, FLAGSHIP) === group) continue;
-      const hop = Fleet.nextHop(from, target, (a, b) => Reach.laneOpen(s, a, b));
+      const hop = Fleet.nextHop(from, target, (a, b) => formationCanUseLane(s, group, a, b));
       if (hop) {
         const leg = groupLeg(s, group, hop, laneDays(systemById[from], systemById[hop]));
         if (!leg.blocker) launchGroup(s, group, leg, null, { automated: true });

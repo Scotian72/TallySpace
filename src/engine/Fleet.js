@@ -29,6 +29,8 @@ import { dailyPay } from './Payroll.js';
 import { loadRelief, waitForRelief } from './FleetRelief.js';
 import { maybeStealShip } from './ShipRecovery.js';
 import { REGIONS } from '../data/regions.js';
+import { smallCraftOf, canFlyContract } from '../data/smallCraft.js';
+import { clearSoldCraft, flightCrewBlocker, stowedCraft } from './Hangar.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const deepCopy = (value) => JSON.parse(JSON.stringify(value));
@@ -179,7 +181,8 @@ function setCaptain(s, entry, c) {
 export function promoteCaptain(s, entry) {
   const fit = entry.crew.filter((c) => c.isFit);
   if (!fit.length) { setCaptain(s, entry, null); return null; }
-  const best = fit.reduce((a, c) => (c.effectiveSkill('command') > a.effectiveSkill('command') ? c : a));
+  const skill = smallCraftOf(entry.ship) ? 'navigation' : 'command';
+  const best = fit.reduce((a, c) => (c.effectiveSkill(skill) > a.effectiveSkill(skill) ? c : a));
   setCaptain(s, entry, best);
   return best;
 }
@@ -192,8 +195,10 @@ export function workBlocker(s, entry) {
   const fit = entry.crew.filter((c) => c.isFit).length;
   if (fit < (ship.minCrew ?? 1)) return `Needs ${ship.minCrew} fit crew (has ${fit}).`;
   if (ship.integrity < 20) return 'Hull below 20%: waiting for repairs.';
-  return null;
+  return flightCrewBlocker(ship, entry.crew);
 }
+
+export const fleetLaneOpen = (s, ship, from, to) => Reach.laneOpen(s, from, to) && (!smallCraftOf(ship) || !Regions.isGateLane(from, to));
 
 export function chainFleetBlocker(s, entry, contract) {
   if (!entry) return 'That ship is no longer in the fleet.';
@@ -204,6 +209,7 @@ export function chainFleetBlocker(s, entry, contract) {
 
 function chainPickupBlocker(s, entry, contract) {
   const { ship } = entry;
+  if (!canFlyContract(ship, contract.type)) return 'This craft is designed for short local assignments.';
   if (ship.travelPlan || ship.activeContract) return 'The ship is already committed to a voyage.';
   if (ship.location !== contract.origin) return `Dock at ${systemById[contract.origin].name} to pick up the load.`;
   const blocker = workBlocker(s, entry);
@@ -326,7 +332,7 @@ export function fleetStatus(s, entry) {
   if (ServiceRoutes.routeAssignment(s, entry)) return { code: 'route', text: `At ${here}, assigned to the ${SERVICE_ROUTE.name}` };
   const destination = dispatchDestination(entry);
   if (destination) {
-    const hop = nextHop(ship.location, destination, (a, b) => Reach.laneOpen(s, a, b));
+    const hop = nextHop(ship.location, destination, (a, b) => fleetLaneOpen(s, ship, a, b));
     if (hop) {
       const plan = planFleetLeg(s, entry, hop, laneDays(systemById[ship.location], systemById[hop]));
       if (plan.blocker) return { code: 'stuck', text: `At ${here}. ${plan.blocker}` };
@@ -449,6 +455,19 @@ function alongsideBlocker(s, entry) {
 
 export function canMeet(s, entry) { return !alongsideBlocker(s, entry); }
 
+// The hangar validates both the flight crew and the carrier complement before
+// opening the rack. Move the entire crew together, with the pilot in command.
+export function transferFlightCrew(s, entry, crew) {
+  s.company.crew = s.company.crew.filter((member) => !crew.includes(member));
+  for (const member of crew) {
+    member.post = null;
+    entry.crew.push(member);
+  }
+  s.ship.crewCount = s.company.crew.length;
+  entry.ship.crewCount = crew.length;
+  setCaptain(s, entry, crew[0]);
+}
+
 export function transferToFleet(s, entryId, crewIndex) {
   const g = s.guard(); if (g) return g;
   const entry = getFleetShip(s, entryId);
@@ -559,6 +578,7 @@ export function setFleetOrder(s, entryId, field, value) {
   switch (field) {
     case 'focus':
       if (!FOCUS_OPTIONS.includes(value)) return s.say('Unknown contract type.', false);
+      if (value !== 'any' && !canFlyContract(entry.ship, value)) return s.say('This craft does not take that kind of contract.', false);
       o.focus = value;
       return s.say(`${name}: ${value === 'any' ? 'take any work that pays' : `take ${value} jobs only`}.`);
     case 'risk':
@@ -583,6 +603,9 @@ export function setFleetOrder(s, entryId, field, value) {
     case 'sendTo': {
       if (!value) { o.sendTo = null; o.dispatch = null; return s.say(`${name}: no destination.`); }
       if (!systemById[value]) return s.say('Unknown destination.', false);
+      if (smallCraftOf(entry.ship) && systemById[value].region !== systemById[entry.ship.travelPlan?.to ?? entry.ship.location].region) {
+        return s.say('Compact craft use the carrier for gate crossings.', false);
+      }
       if (systemById[value].region !== systemById[entry.ship.travelPlan?.to ?? entry.ship.location].region && !Regions.hasLicence(s)) return s.say(`${systemById[value].short} is beyond the gate: buy a transit licence first.`, false);
       o.dispatch = null;
       if (value === entry.ship.location && !entry.ship.travelPlan) { o.sendTo = null; o.hold = true; return s.say(`${name} is already at ${systemById[value].short}: holding there.`); }
@@ -617,6 +640,7 @@ export function shipDispatchBlocker(s, entry, port, mode) {
   if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry)) return 'End its regular route before redirecting this ship.';
   if (!entry.ship.captain) return 'Appoint a captain first.';
   const from = entry.ship.travelPlan?.to ?? entry.ship.location;
+  if (smallCraftOf(entry.ship) && systemById[from].region !== systemById[port].region) return 'Compact craft use the carrier for gate crossings.';
   if (systemById[from].region !== systemById[port].region && !Regions.hasLicence(s)) return 'A company transit licence is required.';
   return null;
 }
@@ -708,9 +732,7 @@ export function sellFleetShip(s, entryId) {
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
   const q = getFleetSaleQuote(s, entry);
   if (q.blocker) return s.say(`Can't sell the ${entry.ship.name}: ${q.blocker}`, false);
-  if (s.ship.hangar?.fleetId === entry.id && s.ship.hangar.registry === entry.ship.registry) {
-    Object.assign(s.ship.hangar, { state: 'empty', fleetId: null, stored: null, accounts: null });
-  }
+  clearSoldCraft(s, entry);
   const movers = entry.crew.slice(0, q.keep);
   movers.forEach((c) => { c.setCaptainStatus(false); s.company.crew.push(c); });
   s.ship.crewCount = s.company.crew.length;
@@ -889,7 +911,7 @@ function portDay(s, entry, view) {
   if (dispatch?.port === ship.location) dispatch.arrived = true;
   const destination = dispatchDestination(entry) ?? orders.sendTo;
   if (destination && destination !== ship.location) {
-    const hop = nextHop(ship.location, destination, (a, b) => Reach.laneOpen(s, a, b));
+    const hop = nextHop(ship.location, destination, (a, b) => fleetLaneOpen(s, ship, a, b));
     if (hop && depart(s, entry, view, hop, null, laneDays(here, systemById[hop]))) {
       report(s, entry, `Leaving ${here.short} for ${systemById[hop].short}${hop === destination ? '' : ` on the way to ${systemById[destination].short}`}.`, false);
     }
@@ -920,7 +942,7 @@ function portDay(s, entry, view) {
   }
   entry.idleDays += 1;
   if (entry.idleDays >= F.idleDaysBeforeMoving && dispatch?.mode !== 'port') {
-    const open = Reach.openNeighbours(s, here.id);
+    const open = Reach.openNeighbours(s, here.id).filter((id) => fleetLaneOpen(s, ship, here.id, id));
     const region = workRegion(entry);
     const next = rng.pick(region ? open.filter((id) => systemById[id].region === region) : open.length ? open : here.connectedSystems);
     if (!next) return;
@@ -933,6 +955,7 @@ function portDay(s, entry, view) {
 // What a fleet captain thinks a job is worth, or null if the orders rule it out.
 export function evaluateOffer(s, entry, view, contract) {
   const { ship, orders } = entry;
+  if (!canFlyContract(ship, contract.type) || (smallCraftOf(ship) && !fleetLaneOpen(s, ship, ship.location, contract.destination))) return null;
   if (orders.focus !== 'any' && contract.type !== orders.focus) return null;
   const region = workRegion(entry);
   if (region && systemById[contract.destination].region !== region) return null;
@@ -973,7 +996,8 @@ export function planFleetLeg(s, entry, to, baseDays, togetherDays = null) {
   const blocker = workBlocker(s, entry)
     ?? (ship.travelPlan || ship.activeContract ? 'Already committed to another voyage.' : null)
     ?? (entry.holdUntil > s.day ? `Held until day ${entry.holdUntil}.` : null)
-    ?? (!here.connectedSystems.includes(to) || !Reach.laneOpen(s, here.id, to) ? 'No open lane to that port.' : null);
+    ?? (smallCraftOf(ship) && Regions.isGateLane(here.id, to) ? 'Compact craft use the carrier for gate crossings.' : null)
+    ?? (!here.connectedSystems.includes(to) || !fleetLaneOpen(s, ship, here.id, to) ? 'No open lane to that port.' : null);
   if (blocker) return { blocker };
   const days = togetherDays ?? view.voyageDaysFor(to, baseDays);
   const required = view.getVoyageFuel(days);
@@ -1006,7 +1030,7 @@ function beginFleetLeg(entry, view, to, days, contractId = null) {
 function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { ownerApproved = false } = {}) {
   const { ship } = entry;
   const here = systemById[ship.location];
-  if (!Reach.laneOpen(s, ship.location, to)) return false;
+  if (!fleetLaneOpen(s, ship, ship.location, to)) return false;
   if (Regions.tollBlocker(s, ship.location, to, ship)) return false;
   const days = view.voyageDaysFor(to, baseDays);
   const toll = Regions.tollFor(s, ship.location, to, ship);
@@ -1172,8 +1196,7 @@ export function closeFleetQuarter(s) {
     income: e.totals.income - e.quarterStart.income,
     costs: e.totals.costs - e.quarterStart.costs
   }));
-  const bay = s.ship.hangar;
-  if (bay?.state === 'berthed' && bay.accounts) {
+  for (const bay of stowedCraft(s).filter((item) => item.accounts)) {
     const { totals, quarterStart } = bay.accounts;
     const income = totals.income - quarterStart.income;
     const costs = totals.costs - quarterStart.costs;

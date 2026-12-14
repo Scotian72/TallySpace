@@ -14,7 +14,7 @@ import * as Trade from './Trade.js';
 import { SHIP_CLASSES, SHIPYARD_RULES as R, USED_QUIRKS_BAD, USED_QUIRKS_GOOD, SHIP_NAME_PARTS } from '../data/shipyard.js';
 import { DIFFICULTIES, MODULES } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
-import { hasBerthedSkiff, unberthBlocker, unberthSkiff } from './Hangar.js';
+import { offloadForTrade, tradeInFlightDeckBlocker } from './Hangar.js';
 
 const CLASS_IDS = Object.keys(SHIP_CLASSES);
 
@@ -74,7 +74,7 @@ export function quoteShip(s, { price, paid = 0, maxCrew = Infinity }) {
   const principal = Math.max(0, due - equity - downPayment);
   const loan = principal > 0 ? createLoan({ principal, apr: DIFFICULTIES[s.difficulty].apr, startDay: s.day }) : null;
   let blocker = getYardBlocker(s);
-  if (!blocker && hasBerthedSkiff(s)) blocker = unberthBlocker(s);
+  blocker ??= tradeInFlightDeckBlocker(s);
   if (!blocker && s.company.crew.length > maxCrew) blocker = `Your ${s.company.crew.length} crew won't fit in ${maxCrew} bunks.`;
   const financeBlocker = blocker
     ?? (s.loan.strikes > R.maxStrikesToFinance ? `${s.loan.lender} won't lend with ${s.loan.strikes} missed payments on your record.` : null)
@@ -89,10 +89,7 @@ export function quoteShip(s, { price, paid = 0, maxCrew = Infinity }) {
 // Swaps the company onto a new ship and settles the money.
 function completePurchase(s, newShip, quote, financed, label) {
   const old = s.ship;
-  if (hasBerthedSkiff(s)) {
-    const unberthed = unberthSkiff(s);
-    if (!unberthed.ok) return unberthed;
-  }
+  offloadForTrade(s);
   const cashSpent = financed ? quote.downPayment : quote.cashOutright;
   s.company.cash -= cashSpent;
   s.trackFinance({ otherExpense: Math.max(0, cashSpent) });

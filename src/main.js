@@ -184,6 +184,15 @@ const handlers = {
     commit(session.assignSupplyChain(id, entryId));
   },
   combat: (tactic) => commit(session.combatRound(tactic)),
+  'combat-sortie': (arg) => commit(session.launchCombatSortie(...arg.split('|'))),
+  'combat-recall': (id) => commit(session.recallCombatSortie(id)),
+  'gull-scout': (index) => commit(session.scoutCourse(Number(index))),
+  'sell-deck-craft': (id) => {
+    const craft = session.getFlightDeckView()?.craft.find((item) => item.id === id);
+    if (craft?.sale != null && window.confirm(`Sell ${craft.name} and free its rack for $${craft.sale.toLocaleString()}?`)) {
+      commit(session.fleetCommandAction('sell-craft', id));
+    }
+  },
   approach: (arg) => { const [i, a] = String(arg).split('|'); commit(session.setApproach(Number(i), a)); },
   accept: (id) => {
     const chainOffer = id.startsWith('CB-') ? session.getSupplyChainView().offer?.contract : null;

@@ -20,6 +20,7 @@ import * as Payroll from './Payroll.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
 import * as Hangar from './Hangar.js';
+import * as CarrierSorties from './CarrierSorties.js';
 import * as ServiceRoutes from './ServiceRoutes.js';
 import * as SupplyChain from './SupplyChain.js';
 import { resolveFleetCall } from './FleetCalls.js';
@@ -250,6 +251,7 @@ export default class GameSession {
     s.payScales = Payroll.loadPayScales(data.payScales);
     s.shipRecovery = ShipRecovery.loadRecovery(s, data.shipRecovery);
     if (s.ship.hangar) s.ship.hangar = Hangar.loadBay(s, s.ship.hangar);
+    CarrierSorties.reconcileSorties(s);
     s.ship.crewCount = company.crew.length;
     s.ship.historyLog = (s.ship.historyLog ?? []).slice(0, HISTORY_KEPT);
     if (!s.stats.quarterStart) s.stats.quarterStart = s.quarterSnapshot();
@@ -547,15 +549,18 @@ export default class GameSession {
   getCombatParts() { return Work.combatParts(this); }
 
   // Courses and action points (engine/Course.js).
-  getSensorProfile() { return Course.sensorProfile(this); }
+  getSensorProfile(navigator) { return Course.sensorProfile(this, navigator); }
   // Fights (engine/Combat.js).
   getCombatView() { return Combat.combatView(this); }
+  launchCombatSortie(id, mission) { return CarrierSorties.launchSortie(this, id, mission); }
+  recallCombatSortie(id) { return CarrierSorties.recallSortie(this, id); }
   combatRound(tactic) {
     const r = Combat.combatRound(this, tactic);
     if (r.ok) this.lastMessage = r.message;
     return r;
   }
   plotCourse(to) { return Course.plotCourse(this, to); }
+  scoutCourse(index) { return Course.gullScout(this, index); }
 
   // Trade goods (engine/Trade.js).
   getMarketView() { return Trade.marketView(this); }
@@ -903,6 +908,7 @@ export default class GameSession {
   getFleetReliefView() { return FleetRelief.reliefView(this); }
   getShipRecoveryView() { return ShipRecovery.recoveryView(this); }
   getHangarView() { return Hangar.hangarView(this); }
+  getFlightDeckView() { return Hangar.deckView(this); }
   fleetTheftRisk(entry) { return ShipRecovery.theftRisk(this, entry); }
   recordTaskFleetCost(id, cost) { FleetCommand.recordCost(this, id, cost); }
   getShipJobOffers(id) {
@@ -933,7 +939,16 @@ export default class GameSession {
       'relief-flagship': FleetRelief.sendFlagshipFuel,
       'ship-recovery': ShipRecovery.handleRecovery,
       'unberth-skiff': Hangar.unberthSkiff,
-      'berth-skiff': Hangar.berthSkiff
+      'berth-skiff': Hangar.berthSkiff,
+      'refit-deck': Hangar.refitDeck,
+      'buy-craft': Hangar.buyCraft,
+      'craft-seat': Hangar.assignSeat,
+      'launch-craft': Hangar.launchSmallCraft,
+      'recover-craft': Hangar.recoverSmallCraft,
+      'rendezvous-craft': Hangar.rendezvousSmallCraft,
+      'fuel-craft': Hangar.refuelSmallCraft,
+      'service-craft': Hangar.serviceSmallCraft,
+      'sell-craft': Hangar.sellSmallCraft
     };
     return Object.hasOwn(execute, action) ? execute[action](this, ...args) : this.say('Unknown fleet command.', false);
   }

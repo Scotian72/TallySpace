@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.7**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
+Current version **v3.6.8**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
 
 ## Run it
 
@@ -34,6 +34,7 @@ Then open http://localhost:8080.
 14. **Set operating policy.** Give captains a daily spending limit in Fleet or on the chart. A charter unlocks company pay scales in **Finances**. The scales set minimum daily rates by role. Crew who request a raise can accept a counteroffer or leave after repeated refusals. A ship short on fuel can call for help. Send another ship, bring fuel aboard the flagship, or book a tender before the deadline.
 15. **Recover a stolen ship.** A deeply disgruntled captain with independent authority and enough willing crew can steal a hull at an insecure port. Follow the sightings on the chart, file a claim at a secure Union port, and search the docks. Recover the original hull through a seizure or a negotiated return while the trail is warm.
 16. **Operate the Kittiwake’s hangar.** The original skiff travels inside the cruiser. At a station, open **Ship → Hangar** to unberth it for independent or fleet orders. When both ships are docked together, recover the skiff and bring its crew aboard the cruiser.
+17. **Fit the Kittiwake’s flight deck.** At a shipyard, open **Ship → Flight deck** to fit two racks and buy a one-seat Flint interceptor or two-seat Gull utility launch. Assign fit crew with Navigation 50 for pilots and Engineering 48 for the Gull’s systems seat. Unberth the craft for local work from the chart, or call them to a rendezvous and recover them for gate travel. Keep them aboard to launch during combat. The Flint can screen the cruiser or make a riskier intercept. The Gull can support targeting and escape or scout a contact on the Bridge while underway.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -47,7 +48,7 @@ The full guide is in the in-game **How to Play** tab.
 ## Developer tools
 
 ```bash
-npm test                                   # 218 regression tests (Node 18+, no installs)
+npm test                                   # regression tests (Node 18+, no installs)
 npm run bot                                # careful bot: 730 days × 5 runs per ship
 node tools/run-bot.mjs 730 6 reckless      # reckless bot (should lose more often)
 node tools/run-bot.mjs 730 4 careful hard  # days, runs, style, difficulty
@@ -95,6 +96,13 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.8 — Kittiwake flight deck
+
+- Retrofit two compact racks alongside the original skiff berth. Buy a one-seat Flint interceptor for escort and bounty work or a two-seat Gull for survey, salvage, light courier work, and fuel relief.
+- Assign pilots and a Gull systems officer. Unberthed craft count against active hull limits, take local chart orders and fleet assignments, and rendezvous with the carrier to be recovered for gate travel.
+- Launch the Flint to screen or intercept while the Gull provides targeting and exit bearings. Sorties consume fuel, tire crews, risk the hull, and can be recalled. An underway Gull can also return an extra sensor reading on an upcoming route contact.
+- Racks preserve crew assignments, fuel, condition, and operating accounts through saves. Transfer surplus carrier fuel or pay for yard service. A lost craft frees its rack.
 
 ### v3.6.7 — Ship recovery and the Kittiwake’s hangar
 

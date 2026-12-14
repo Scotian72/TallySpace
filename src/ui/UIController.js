@@ -12,7 +12,7 @@ import * as Course from '../engine/Course.js';
 import { GOODS, TRADE_RULES } from '../data/trade.js';
 import { FACTIONS, FACTION_RULES } from '../data/factions.js';
 import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js';
-import { avatar, icon, sectorMap, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
+import { avatar, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { DEFAULT_DESIGN, designStats, designOptions, averageCondition, tradeInValue } from '../engine/ShipBuilder.js';
 import { MAX_LEVEL, XP_PER_LEVEL } from '../engine/CrewMember.js';
@@ -21,6 +21,7 @@ import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js
 import { REACH_RULES, RIVAL, CONDITIONS, standingLabel, relationLabel, rivalMood } from '../data/reach.js';
 import { BID_TERMS, SERVICE_ROUTE } from '../data/serviceRoutes.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
+import { smallCraftOf } from '../data/smallCraft.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
 import { CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_JOBS, MAX_DAILY_PAY_RATE, PAY_GRADES, TASK_FLEET_RULES, operatorHullLimit } from '../data/fleetCommand.js';
 import { FLAGSHIP, FLEET_ROLES } from '../engine/FleetCommand.js';
@@ -353,6 +354,10 @@ export default class UIController {
     }
     if (action === 'fleet-group-setting') {
       this.onAction('fleet-command', { command: 'order', args: [target.dataset.group, target.dataset.field, arg, target.dataset.ship] });
+      return;
+    }
+    if (action === 'flight-seat') {
+      this.onAction('fleet-command', { command: 'craft-seat', args: [target.dataset.craft, target.dataset.role, arg] });
       return;
     }
     if (action === 'set-post') { this.onAction('set-post', `${target.dataset.index}|${arg}`); return; }
@@ -959,6 +964,61 @@ export default class UIController {
 
   // ---------------------------------------------------------------- ship
 
+  flightDeckPanel(s) {
+    const view = s.getFlightDeckView();
+    if (!view) return '';
+    const shop = this.el('panel-ship').querySelector('.flight-shop');
+    const blocked = s.isOver || s.hasBlockingEvent || s.pendingCombat || s.pendingFleetCall;
+    const purchase = view.offers.map((item) => `<article class="flight-craft">
+      ${smallCraftProfile(item, item.name)}
+      <h3>${esc(item.name)}</h3><p>${esc(item.description)}</p>
+      <p class="subtext">${item.seats} ${item.seats === 1 ? 'seat' : 'seats'} · ${esc(item.role)}</p>
+      <button type="button" class="btn-secondary" data-action="fleet-command" data-arg="buy-craft|${item.id}"
+        ${blocked || item.blocker ? 'disabled' : ''}>Buy · ${money(item.price)}</button>
+      ${item.blocker ? `<p class="subtext">${esc(item.blocker)}</p>` : ''}
+    </article>`).join('');
+    const rack = view.craft.map((item) => {
+      const berth = item.state === 'berthed';
+      const spec = smallCraftOf(item);
+      const ready = !item.blocker && !blocked;
+      return `<article class="flight-craft" aria-label="${esc(item.name)}">
+        ${smallCraftProfile(spec, item.name)}
+        <h3>${esc(item.name)}</h3>
+        <p class="subtext">${esc(item.type)} · ${esc(item.registry)} · ${berth ? 'In its rack' : item.port
+          ? `${item.underway ? 'Flying to' : 'Docked at'} ${esc(systemById[item.port].name)}` : 'Away from the company'}</p>
+        ${item.hull !== null ? `<p>Hull ${item.hull}% · Fuel ${item.fuel}/${item.fuelCapacity}</p>` : ''}
+        ${berth ? `<div class="dispatch-fields">
+          ${item.assignments.map(({ role, name, candidates }) => `<label>${role === 'pilot' ? 'Pilot' : 'Systems seat'}
+            <select data-action="flight-seat" data-craft="${esc(item.id)}" data-role="${role}" ${blocked ? 'disabled' : ''}>
+              <option value="">Unassigned</option>${candidates.map((crew) => `<option value="${esc(crew.name)}"
+                ${crew.blocker && crew.name !== name ? 'disabled' : ''} ${crew.name === name ? 'selected' : ''}>${esc(crew.name)}${crew.blocker ? ` · ${esc(crew.blocker)}` : ''}</option>`).join('')}
+            </select></label>`).join('')}
+        </div>` : ''}
+        <div class="controls">
+          <button type="button" class="btn-primary" data-action="fleet-command" data-arg="${berth ? 'launch-craft' : 'recover-craft'}|${esc(item.id)}" ${ready ? '' : 'disabled'}>${berth ? 'Unberth with crew' : 'Recover into rack'}</button>
+          ${berth ? `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="fuel-craft|${esc(item.id)}" ${blocked || !item.transfer ? 'disabled' : ''}>Transfer fuel${item.transfer ? ` · +${item.transfer}` : ''}</button>` : ''}
+          ${item.rendezvous && !item.rendezvous.blocker ? item.rendezvous.ordered
+            ? `<span class="subtext">Rendezvous ordered at ${esc(systemById[item.rendezvous.port].short)}</span>`
+            : `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="rendezvous-craft|${esc(item.id)}" ${blocked ? 'disabled' : ''}>Rendezvous at ${esc(systemById[item.rendezvous.port].short)}</button>` : ''}
+          ${item.fleetId ? `<button type="button" class="btn-ghost" data-action="show-on-chart" data-arg="${esc(item.groupId ?? item.fleetId)}" data-region="${esc(systemById[item.port].region)}">Show on chart</button>` : ''}
+          ${item.service?.cost ? `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="service-craft|${esc(item.id)}" ${blocked || item.service.cost > s.company.cash ? 'disabled' : ''}>Service · ${money(item.service.cost)}</button>` : ''}
+          ${item.sale !== null ? `<button type="button" class="btn-ghost" data-action="sell-deck-craft" data-arg="${esc(item.id)}" ${blocked ? 'disabled' : ''}>Sell · ${money(item.sale)}</button>` : ''}
+        </div>
+        ${item.blocker ? `<p class="subtext">${esc(item.blocker)}${berth && /crew|Pilot|Systems seat/.test(item.blocker)
+          ? ' <button type="button" class="link-btn" data-action="goto-tab" data-arg="crew">View crew</button>' : ''}</p>` : ''}
+      </article>`;
+    }).join('');
+    return `<section class="panel flight-deck" aria-label="Kittiwake flight deck">
+      <div class="panel-head"><h2>Flight deck</h2>${view.refit ? `<span class="subtext">${view.craft.length}/${view.limit} racks reserved</span>` : ''}</div>
+      ${view.refit ? `<p class="subtext">Unberth a crewed craft for local work, or keep it ready in its rack for a combat sortie. Recover craft aboard for gate travel.</p>
+        ${rack ? `<div class="flight-grid">${rack}</div>` : ''}
+        ${view.craft.length < view.limit ? `<details class="flight-shop" ${(shop?.open ?? !view.craft.length) ? 'open' : ''}><summary>Available compact craft</summary><div class="flight-grid">${purchase}</div></details>` : ''}`
+        : `<p>Add two compact racks alongside the skiff berth at a shipyard.</p>
+          <button type="button" class="btn-primary" data-action="fleet-command" data-arg="refit-deck" ${blocked || view.refitBlocker ? 'disabled' : ''}>Fit flight deck · ${money(view.refitCost)}</button>
+          ${view.refitBlocker ? `<p class="subtext">${esc(view.refitBlocker)}</p>` : ''}`}
+    </section>`;
+  }
+
   renderShip(s, m) {
     const { ship } = s;
     const docked = !ship.travelPlan;
@@ -1000,6 +1060,7 @@ export default class UIController {
           ${bay.blocker ? `<p class="subtext">${esc(bay.blocker)}</p>` : bay.state === 'berthed'
             ? '<p class="subtext">The skiff can take independent or fleet orders once you appoint a crew.</p>' : '<p class="subtext">The skiff’s crew comes aboard when you berth it.</p>'}`}
       </section>` : ''}
+      ${this.flightDeckPanel(s)}
       <div class="ship-grid">
         <div class="panel">
           <div class="panel-head"><h2>${esc(ship.name)}</h2><span class="subtext">${esc(ship.registry ?? '')} · ${esc(ship.hullClass ?? '')} <button type="button" class="btn-ghost btn-small" data-action="rename-ship" ${s.isOver ? 'disabled' : ''}>Rename</button></span></div>
@@ -1512,7 +1573,9 @@ export default class UIController {
     const group = s.taskFleetFor(e.id);
     const locksOrder = (field) => ((onService || onOreRoute || group) && ['focus', 'sendTo'].includes(field)) || (onService && field === 'risk');
     const select = (field, options, current) => `<select data-action="fleet-order" data-ship="${esc(e.id)}" data-field="${field}" ${s.isOver || locksOrder(field) ? 'disabled' : ''}>${options.map(([v, label]) => `<option value="${esc(v)}" ${String(current) === String(v) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
-    const destinations = [['', 'Nowhere: keep working'], ...systems.filter((sys) => sys.region === 'reach' || s.hasGateLicence()).map((sys) => [sys.id, `${sys.name} · ${REGIONS[sys.region].short}`])];
+    const compact = smallCraftOf(ship);
+    const destinations = [['', 'Nowhere: keep working'], ...systems.filter((sys) => compact
+      ? sys.region === systemById[ship.location].region : sys.region === 'reach' || s.hasGateLicence()).map((sys) => [sys.id, `${sys.name} · ${REGIONS[sys.region].short}`])];
     const crewRows = e.crew.map((c, i) => `<li class="fleet-crew">
       ${avatar(c, 36)}
       <div><strong>${esc(c.name)}</strong>${c.characterId ? ' <span class="tag tag--star" title="Their story waits until they serve on your own ship">&#9733;</span>' : ''}${ship.captain === c ? ' <span class="chip">Captain</span>' : ''}${postOf(c) ? ` <span class="chip">${esc(rankOf(c).name)} ${esc(postOf(c).name)}</span>` : ''}${!c.isFit ? ' <span class="chip chip--bad">Injured</span>' : ''}
@@ -1530,12 +1593,12 @@ export default class UIController {
     const sale = s.getFleetSaleQuote(e);
     const vital = ['hull', 'engines', 'lifeSupport', 'reactor'].filter((k) => typeof ship.compartments[k] === 'number');
     return `<li class="fleet-card">
-      ${shipProfile(shipLook(ship), { condition: averageCondition(ship) * 100, label: ship.name, seed: ship.name })}
+      ${compact ? smallCraftProfile(compact, ship.name) : shipProfile(shipLook(ship), { condition: averageCondition(ship) * 100, label: ship.name, seed: ship.name })}
       <div class="fleet-card__head"><div><strong>${esc(ship.name)}</strong> <button type="button" class="link-btn" data-action="fleet-rename" data-arg="${esc(e.id)}">Rename</button></div><span class="subtext">${esc(ship.hullClass ?? '')}</span></div>
       <p class="fleet-status fleet-status--${status.code}">${esc(status.text)}</p>
       ${ship.travelPlan ? bar(((ship.travelPlan.totalDays - ship.travelPlan.daysRemaining) / ship.travelPlan.totalDays) * 100, { cls: 'bar--progress' }) : ''}
       <div class="ship-facts ship-facts--compact">
-        <div><span>Captain</span><strong>${ship.captain ? esc(ship.captain.name) : '<span class="bad">None</span>'}</strong></div>
+        <div><span>${compact ? 'Pilot' : 'Captain'}</span><strong>${ship.captain ? esc(ship.captain.name) : '<span class="bad">None</span>'}</strong></div>
         <div><span>Crew</span><strong>${e.crew.length} (min ${ship.minCrew}, max ${ship.maxCrew})</strong></div>
         <div><span>Morale</span><strong>${e.crew.length ? morale : '–'}</strong></div>
         <div><span>Fuel</span><strong>${ship.fuel}/${view.getFuelCapacity()}</strong></div>
@@ -1554,7 +1617,8 @@ export default class UIController {
       <div class="fleet-orders">
         <label>Captain’s authority${select('authority', Object.entries(COMMAND_AUTHORITY).map(([key, item]) => [key, item.label]), orders.authority)}</label>
         <label>Daily spending limit${select('spendLimit', captainSpendOptions(), orders.spendLimit ?? '')}</label>
-        <label>Work${select('focus', FOCUS_OPTIONS.map((f) => [f, f === 'any' ? 'Any contract' : `${f} only`]), orders.focus)}</label>
+        <label>Work${select('focus', FOCUS_OPTIONS.filter((f) => f === 'any' || !compact || compact.contracts.includes(f))
+          .map((f) => [f, f === 'any' ? compact ? 'Any suitable contract' : 'Any contract' : `${f} only`]), orders.focus)}</label>
         <label>Risk${select('risk', Object.entries(RISK_POLICIES).map(([k, p]) => [k, `${p.label} (${p.minChance}%+ odds)`]), orders.risk)}</label>
         <label>Repair below${select('repairBelow', REPAIR_THRESHOLDS.map((n) => [n, `${n}%`]), orders.repairBelow)}</label>
         <label>Crew${select('staffing', Object.entries(STAFFING).map(([k, p]) => [k, p.label]), orders.staffing)}</label>
@@ -1931,16 +1995,28 @@ export default class UIController {
       : v.enemyInfo.win.cash === 'plunder' ? `Win: about ${money(v.stakes.plunder)} in cargo, and a mark on your record.`
       : v.enemyInfo.win.contractAdj ? 'Win: the job is as good as done. Lose them and it gets harder.' : '';
     const tactics = v.tactics.map((t) => {
-      const odds = t.hit !== null
-        ? `Hit <b class="${chanceClass(t.hit)}">${t.hit}%</b> for ${t.damage[0]}–${t.damage[1]}`
-        : `Chance <b class="${chanceClass(t.chance)}">${t.chance}%</b>`;
+      const odds = [];
+      if (t.hit !== null) odds.push(`Hit <b class="${chanceClass(t.hit)}">${t.hit}%</b> for ${t.damage[0]}–${t.damage[1]}`);
+      if (t.chance !== null) odds.push(`Chance <b class="${chanceClass(t.chance)}">${t.chance}%</b>`);
+      for (const shot of t.wingShots) odds.push(`${esc(shot.name)} <b class="${chanceClass(shot.hit)}">${shot.hit}%</b> for ${shot.low}–${shot.high}`);
+      odds.push(`Incoming ${t.incoming}% for ${t.incomingDamage[0]}–${t.incomingDamage[1]}${t.id === 'hail' || t.id === 'run' ? ' if it fails' : ''}`);
       return `<button type="button" class="event-option cm-tactic" data-action="combat" data-arg="${t.id}" ${t.disabled ? 'disabled' : ''} title="${esc(t.blurb)}">
         <span class="event-option__label">${esc(t.label)}</span>
         <span class="event-option__hint">${esc(t.blurb)}</span>
-        <span class="cm-odds">${odds} · incoming ${t.incoming}% for ${t.incomingDamage[0]}–${t.incomingDamage[1]}${t.id === 'hail' || t.id === 'run' ? ' if it fails' : ''}</span>
+        <span class="cm-odds">${odds.join(' · ')}</span>
         ${t.disabled ? `<span class="event-option__why">${esc(t.disabled)}</span>` : ''}
       </button>`;
     }).join('');
+    const sorties = v.wing.map((craft) => `<li>
+      <div><strong>${esc(craft.name)}</strong>
+        <p class="subtext">${craft.status === 'lost' ? 'Lost · crew recovered' : `${craft.status === 'out'
+          ? craft.mission === 'intercept' ? 'Intercepting' : 'Flying' : craft.status === 'landed' ? 'Recovered' : 'In its rack'} · ${craft.hull}% hull · ${craft.fuel} fuel`}</p>
+        ${craft.crew.length ? `<p class="subtext">${esc(craft.crew.join(' · '))}</p>` : ''}</div>
+      ${craft.status === 'ready' ? `<button type="button" class="btn-secondary" data-action="combat-sortie" data-arg="${esc(craft.id)}" ${craft.blocker ? 'disabled' : ''}>${craft.airframe === 'flint' ? 'Launch to screen' : `Launch ${esc(craft.name)}`}</button>
+        ${craft.airframe === 'flint' ? `<button type="button" class="btn-ghost" title="Better attack odds. Less protection for the carrier, more risk to the Flint." data-action="combat-sortie" data-arg="${esc(craft.id)}|intercept" ${craft.blocker ? 'disabled' : ''}>Launch to intercept</button>` : ''}`
+        : craft.status === 'out' ? `<button type="button" class="btn-ghost" data-action="combat-recall" data-arg="${esc(craft.id)}">Recall ${esc(craft.name)}</button>` : ''}
+      ${craft.status === 'ready' && craft.blocker ? `<p class="subtext">${esc(craft.blocker)}</p>` : ''}
+    </li>`).join('');
     return `<div class="modal modal--wide modal--combat" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-kicker">${icon('route')} Fight · round ${v.round} of 8 · ${v.range === 'close' ? 'close range' : 'long range'}</div>
       <h2 id="modal-title">${esc(v.name)} <span class="subtext">${esc(v.ships)} · threat ${v.threat}</span></h2>
@@ -1953,6 +2029,14 @@ export default class UIController {
           <p class="subtext">${esc(v.enemyInfo.blurb)}</p></div>
       </div>
       <div class="cm-log">${v.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>
+      ${sorties ? `<section class="combat-flight-deck" aria-label="Flight deck">
+        <h3>Flight deck</h3><ul>${sorties}</ul>
+        ${v.me.wingCover || v.me.wingSensors ? `<p class="subtext">${[
+          v.wing.some((craft) => craft.airframe === 'flint' && craft.status === 'out' && craft.mission === 'screen') ? 'Flint screening the carrier' : '',
+          v.wing.some((craft) => craft.airframe === 'flint' && craft.status === 'out' && craft.mission === 'intercept') ? 'Flint attacking ahead of the carrier' : '',
+          v.me.wingSensors ? 'Gull improving targeting and escape odds' : ''
+        ].filter(Boolean).join(' · ')}</p>` : ''}
+      </section>` : ''}
       ${stakes ? `<p class="subtext">${esc(stakes)} Below ${25}% hull you have to give up.</p>` : ''}
       <div class="event-options cm-tactics">${tactics}</div>
     </div>`;
@@ -2240,11 +2324,15 @@ function routeCard(s) {
       return `<li class="rp rp--done"><span class="place-kind">${esc(kind.icon)}</span><div><strong>${esc(name)}</strong> <span class="subtext">${esc(kind.label)} · ${esc(out)}</span></div></li>`;
     }
     const scanned = pt.readings.length;
+    const scout = Course.gullScoutQuote(s, i);
     const btns = Object.entries(APPROACHES).map(([id, a]) => `<button type="button" class="seg-btn ${pt.approach === id ? 'active' : ''}" data-action="approach" data-arg="${i}|${id}" aria-pressed="${pt.approach === id}" title="${esc(a.blurb)}">${esc(a.label)}</button>`).join('');
     return `<li class="rp"><span class="place-kind">${esc(kind.icon)}</span><div>
       <strong>${esc(name)}</strong> <span class="subtext">${esc(kind.label)} · ${ahead <= 1 ? 'next' : `in ${ahead} days`} · ${scanned ? `${scanned} sensor contact${scanned > 1 ? 's' : ''}` : 'not scanned yet'}</span>
       ${forecastBar(Course.forecast(pt))}
-      <div class="seg" role="group" aria-label="How to take ${esc(name)}">${btns}</div></div></li>`;
+      <div class="seg" role="group" aria-label="How to take ${esc(name)}">${btns}</div>
+      ${scout ? pt.scouted ? '<p class="subtext">Gull survey received</p>' : `<div class="controls">
+        <button type="button" class="btn-secondary" data-action="gull-scout" data-arg="${i}" ${scout.blocker ? 'disabled' : ''}>Send ${esc(scout.gull.name)} · ${scout.fuel} fuel</button>
+        <span class="subtext">${scout.blocker ? esc(scout.blocker) : `${pc(scout.accuracy)} contact accuracy`}</span></div>` : ''}</div></li>`;
   }).join('');
   const course = s.course ? `<p class="subtext">Course: ${[plan.to, ...s.course.stops].filter((v, i, a) => a.indexOf(v) === i).map((id) => esc(systemById[id].short)).join(' → ')} <button type="button" class="link-btn" data-action="cancel-course">Stop at ${esc(systemById[plan.to].short)}</button></p>` : '';
   return `<div class="route"><h4>On the way</h4>

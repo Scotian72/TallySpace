@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.7)
+## 1. Where things stand (v3.6.8)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -24,7 +24,9 @@ V3.6.5 adds map dispatch and captain authority. Chartered companies can run five
 
 V3.6.6 adds map course previews, captain spending caps, company pay scales, crew counteroffers, and fuel distress calls that continue while the flagship works.
 
-V3.6.7 adds rare captain thefts with a real missing hull, moving leads, and legal or negotiated recovery. The Kittiwake can carry and deploy its original skiff. The next carrier work is dedicated small-craft frames, pilot assignments, and launching craft during fleet combat.
+V3.6.7 adds rare captain thefts with a real missing hull, moving leads, and legal or negotiated recovery. The Kittiwake can carry and deploy its original skiff.
+
+V3.6.8 gives the Kittiwake two more racks. The Flint is a one-seat interceptor. The two-seat Gull scouts route contacts, supports the carrier’s sensors, and handles local survey and rescue work. Deployed craft take map and formation orders in their region. Berth them for gate travel, or launch them in combat while they are aboard.
 
 | Frontier region | Why to visit |
 |---|---|

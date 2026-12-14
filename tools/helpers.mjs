@@ -127,3 +127,32 @@ export function newHangarGame({ seed = 1235, difficulty, specialty } = {}) {
   if (!game.rescueDerelict().ok || !game.continueFreePlay().ok) throw new Error(game.lastMessage);
   return game;
 }
+
+// A rescued carrier at the yard with enough trained hands to test both racks.
+export function newFlightDeckGame({ prepared = false, seed = 1235, difficulty, specialty } = {}) {
+  const game = newHangarGame({ seed, difficulty, specialty });
+  game.ship.location = 'arclight-yard';
+  game.ship.fuel = game.getFuelCapacity();
+  game.ship.compartments.engineeringBay = 85;
+  game.contractBoard.refreshContracts(game.day, game.ship.location, { reputation: game.reputation });
+  game.generateRecruitmentPool();
+  if (!game.hireCrew(0).ok || !game.hireCrew(0).ok) throw new Error(game.lastMessage);
+  const crew = game.company.crew.filter((member) => !member.isFounder && !member.isPartner && member !== game.ship.captain);
+  crew[0].attributes.navigation = 76;
+  crew[0].attributes.tactical = 75;
+  crew[1].attributes.navigation = 74;
+  crew[2].attributes.engineering = 78;
+  for (const member of game.company.crew) {
+    member.fatigue = 0;
+    member.injuredDays = 0;
+  }
+  if (prepared) {
+    for (const args of [
+      ['refit-deck'], ['buy-craft', 'flint'], ['buy-craft', 'gull'],
+      ['craft-seat', 'RC-1', 'pilot', crew[0].name],
+      ['craft-seat', 'RC-2', 'pilot', crew[1].name],
+      ['craft-seat', 'RC-2', 'specialist', crew[2].name]
+    ]) if (!game.fleetCommandAction(...args).ok) throw new Error(game.lastMessage);
+  }
+  return game;
+}
