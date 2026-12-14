@@ -3,6 +3,8 @@ import RNG from '../src/engine/RNG.js';
 import { generateCompanionCandidates } from '../src/data/companionTemplates.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
 import { TASK_FLEET_RULES } from '../src/data/fleetCommand.js';
+import { maybeStealShip } from '../src/engine/ShipRecovery.js';
+import { DERELICT_RULES, DERELICT_SYSTEMS } from '../src/data/derelict.js';
 
 // Builds a game exactly the way the New Game screen does.
 export function newTestGame({ seed = 1234, shipId = 'old-corvette', archetypeId = captainArchetypes[1].id, difficulty = 'normal', commandStyle = 'Measured' } = {}) {
@@ -87,4 +89,41 @@ export function orderTestFleets(game) {
     if (!game.fleetCommandAction('order', id, 'duty', duty).ok
       || !game.fleetCommandAction('group-dispatch', id, game.ship.location, 'sector').ok) throw new Error(game.lastMessage);
   }
+}
+
+export function newRecoveryGame({ seed = 1235, shipId, difficulty } = {}) {
+  const game = newFleetCommandGame({ shipCount: 2, seed, shipId, difficulty });
+  game.day = 75;
+  game.stats.firstContractDay = 2;
+  const [entry] = game.fleet;
+  entry.ship.location = 'hollow-drift';
+  entry.ship.captain.resigning = true;
+  entry.ship.captain.captainRecord.trust = 10;
+  entry.crew.forEach((crew) => Object.assign(crew, { morale: 20, loyalty: 20 }));
+  const roll = game.rng.int;
+  const pick = game.rng.pick;
+  try {
+    game.rng.int = () => 1;
+    game.rng.pick = (ports) => ports.includes('arclight-yard') ? 'arclight-yard' : ports[0];
+    if (!maybeStealShip(game, entry)) throw new Error('Could not seed a real recovery case.');
+  } finally {
+    game.rng.int = roll;
+    game.rng.pick = pick;
+  }
+  return { game, entry };
+}
+
+export function newHangarGame({ seed = 1235, difficulty, specialty } = {}) {
+  const game = newDerelictGame({ seed, difficulty, skiffName: 'Survey Launch', friend: { name: 'Juniper Vale', pronouns: 'she', specialty } });
+  game.company.cash = 250000;
+  for (const [id, system] of Object.entries(DERELICT_SYSTEMS)) {
+    if (system.required) game.derelict.systems[id] = { parts: true, work: system.work };
+  }
+  while (game.derelict.crew.length + game.company.crew.length < DERELICT_RULES.crewToFly) {
+    if (!game.company.availableCrew.length) game.generateRecruitmentPool();
+    if (!game.hireToParty(0).ok) throw new Error(game.lastMessage);
+  }
+  game.ship.applyDamage(4);
+  if (!game.rescueDerelict().ok || !game.continueFreePlay().ok) throw new Error(game.lastMessage);
+  return game;
 }

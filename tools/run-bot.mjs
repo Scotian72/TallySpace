@@ -2,7 +2,7 @@
 // Plays sandboxed games with the autoplay bot and prints a balance summary.
 import AutoplayBot from '../src/testing/AutoplayBot.js';
 import { starterShips } from '../src/data/starterShips.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, orderTestFleets } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newHangarGame, newRecoveryGame, orderTestFleets } from './helpers.mjs';
 import { CINDER_CHAIN } from '../src/data/supplyChain.js';
 import { contractWorld } from '../src/engine/Reach.js';
 
@@ -14,7 +14,11 @@ const start = process.argv[6] ?? 'classic';
 const copperheadSide = process.env.BOT_COPPERHEAD ?? null;
 const passOpportunities = process.env.BOT_PASS_OPPORTUNITIES === '1';
 const fullFleets = process.env.BOT_FLEETS === '1';
+const recovery = process.env.BOT_RECOVERY === '1';
+const hangar = process.env.BOT_HANGAR === '1';
 const cinder = process.env.BOT_CINDER ?? null;
+if (recovery && (start !== 'classic' || cinder || fullFleets)) throw new Error('BOT_RECOVERY uses a separate Classic fixture.');
+if (hangar && (start !== 'derelict' || cinder || fullFleets || recovery)) throw new Error('BOT_HANGAR uses a separate Derelict fixture.');
 if (fullFleets && (start !== 'classic' || cinder)) throw new Error('BOT_FLEETS uses a separate Classic fixture.');
 if (cinder && (!['haul', 'pass', 'route'].includes(cinder) || start !== 'classic')) {
   throw new Error('BOT_CINDER must be haul, pass, or route and uses a Classic fixture.');
@@ -28,9 +32,10 @@ const specialties = ['engineer', 'pilot', 'security'];
 for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, name: `Skiff + ${sp}` })) : starterShips) {
   const rows = [];
   for (let i = 0; i < runs; i += 1) {
-    const game = start === 'derelict'
+    const game = hangar ? newHangarGame({ seed: 1000 + i, difficulty, specialty: ship.id }) : start === 'derelict'
       ? newDerelictGame({ seed: 1000 + i, difficulty, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
-      : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
+      : recovery ? newRecoveryGame({ seed: 1000 + i, shipId: ship.id, difficulty }).game
+        : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
     if (fullFleets) {
       orderTestFleets(game);
       game.setCompanyPayScales({ crew: 135, officer: 175, pilot: 190, captain: 255, commander: 285 });
@@ -53,7 +58,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       game.contractBoard.refreshContracts(game.day, game.ship.location, { reputation: game.reputation, world: contractWorld(game) });
       game.generateRecruitmentPool();
     }
-    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder });
+    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, exerciseHangar: hangar });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
     rows.push(r);
@@ -79,6 +84,8 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
     const delivered = fleets.reduce((sum, fleet) => sum + fleet.delivered, 0);
     console.log(`  Charter fleets · ${fleets.length} groups · ${delivered} full or partial deliveries · ${fleets.filter((fleet) => fleet.income > fleet.costs).length} with a positive operating balance`);
   }
+  if (recovery) console.log(`  Hull recovery · ${rows.reduce((sum, row) => sum + row.fleetRecovered, 0)} recovered from ${rows.reduce((sum, row) => sum + row.fleetThefts, 0)} thefts`);
+  if (hangar) console.log(`  Hangar · ${rows.filter((row) => row.hangarCycles).length}/${rows.length} carried, unberthed and recovered a skiff`);
   if (passOpportunities) console.log(`  Passed opportunities ${rows.reduce((sum, r) => sum + r.opportunitiesPassed, 0)} · abandoned contracts ${rows.reduce((sum, r) => sum + r.missionsAbandoned, 0)}`);
   console.log(`  avg cash ${avg('finalCash')} · paid off ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')} · route proven ${proven.length}/${runs}\n`);
   if (margins.length) console.log(`  Latest completed route margins · ${margins.filter((v) => v > 0).length}/${margins.length} profitable · average $${Math.round(margins.reduce((sum, value) => sum + value, 0) / margins.length)}\n`);

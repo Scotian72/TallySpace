@@ -175,7 +175,7 @@ export function securityColor(sec) {
 // `systems` are the stations of one region. `gates` are that region's jump
 // gates: { station, to, x, y, label, locked } drawn as a portal at the edge.
 // `region` = { name, nebula: [colour, colour] } for the backdrop.
-export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, route = [], fleetRoute = [], points = [], fleet = [], serviceLane = null, chainLane = null, chainCarrier = null, dispatch = false }) {
+export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, route = [], fleetRoute = [], points = [], fleet = [], serviceLane = null, chainLane = null, chainCarrier = null, recovery = [], dispatch = false }) {
   const lanes = new Set();
   const visible = new Set(systems.map((x) => x.id));
   let laneSvg = '';
@@ -273,6 +273,13 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     </g>`;
   }).join('');
 
+  const recoverySvg = recovery.map(({ name, clue }) => {
+    const port = systemById[clue];
+    return `<g transform="translate(${port.x - 18} ${port.y - 18})" role="img" aria-label="Last sighting of ${attr(name)}">
+      <title>Last sighting of ${attr(name)}</title><circle r="7" fill="#54272a" stroke="#fb923c" stroke-width="1.5"/>
+      <text class="node-mark" y="3">?</text></g>`;
+  }).join('');
+
   let carrierSvg = '';
   if (chainCarrier) {
     const origin = systemById[chainCarrier.from];
@@ -291,7 +298,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     <rect width="600" height="380" fill="#030712"/>
     <rect width="600" height="380" fill="url(#neb1)"/><rect width="600" height="380" fill="url(#neb2)"/>
     ${starfield(600, 380, 140, 7)}
-    ${laneSvg}${nodes}${shipSvg}${fleetSvg}${carrierSvg}
+    ${laneSvg}${nodes}${shipSvg}${fleetSvg}${carrierSvg}${recoverySvg}
   </svg>`;
 }
 

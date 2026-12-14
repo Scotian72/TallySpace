@@ -133,6 +133,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.4 | Your first regular route | Put a second ship on the Cinder Ore Run from the map. It ships each available ore tender to Tern and returns while you run the flagship. |
 | v3.6.5 | Fleet command | Dispatch ships and fleets from the map, choose captain authority and ship roles, and run concurrent freight, patrol and survey contracts. A charter allows five formations of five ships each. |
 | v3.6.6 | Fleet operations | Give captains spending limits, set company pay floors, negotiate wages, and send aid to a ship stranded short of fuel. |
+| v3.6.7 | Ship recovery and hangar | Trace a stolen ship through dock reports and registry claims. Carry, deploy and recover the original Kittiwake skiff. |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |

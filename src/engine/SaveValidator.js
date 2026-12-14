@@ -380,3 +380,10 @@ function validateFleet(data, repairs) {
   if (data.fleetFollowUps != null && !Array.isArray(data.fleetFollowUps)) { data.fleetFollowUps = []; repairs.push('damaged follow-up list removed'); }
   data.fleetFollowUps = (data.fleetFollowUps ?? []).filter((f) => f && typeof f.id === 'string' && ids.has(f.entryId) && isNum(f.dueDay) && f.origin && typeof f.origin === 'object');
 }
+
+export function cleanStoredFleetShip(raw) {
+  if (!raw?.ship || raw.ship.travelPlan || raw.ship.activeContract) return null;
+  const data = { fleet: [{ ...raw, ship: { ...raw.ship, captainIndex: null }, crew: [], jobOffers: [], rescue: null }] };
+  validateFleet(data, []);
+  return data.fleet[0] ?? null;
+}

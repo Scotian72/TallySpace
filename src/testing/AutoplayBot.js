@@ -34,7 +34,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, exerciseHangar = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -43,6 +43,7 @@ export default class AutoplayBot {
     this.copperheadSide = copperheadSide;
     this.passOpportunities = passOpportunities;
     this.cinder = cinder;
+    this.exerciseHangar = exerciseHangar;
     this.uniqueUiIds = uniqueUiIds;
     this.lastAction = 'IDLE';
     this.failureReason = '';
@@ -208,6 +209,7 @@ export default class AutoplayBot {
       if (this.act('HIRE', s.hireCrew(best.i)).ok) this.report.hires += 1;
     }
     if (this.manageDerelict()) return;
+    if (this.exerciseHangar && this.manageHangar()) return;
     if (careful && !Derelict.isAdrift(s)) this.buyModules();
     if (careful) this.manageShipyard();
     if (careful) this.manageFleet();
@@ -216,6 +218,7 @@ export default class AutoplayBot {
     if (careful) this.manageOfficers();
     this.manageRaises(careful);
     if (careful) this.manageLaw();
+    if (careful && s.shipRecovery.some((item) => !item.outcome) && this.recoverStolenShip()) return;
 
     // A finished ship waiting at a yard: fly back for it before taking more work.
     const order = s.shipOrder;
@@ -271,6 +274,38 @@ export default class AutoplayBot {
       return null;
     }
     return this.nextHopToward(CRISES.copperhead.relay.station);
+  }
+
+  manageHangar() {
+    const s = this.session;
+    const bay = s.getHangarView();
+    if (!bay || this.report.hangarCycles || s.ship.location === DERELICT_RULES.station || bay.blocker) return false;
+    if (bay.state === 'berthed') return this.act('UNBERTH_SKIFF', s.fleetCommandAction('unberth-skiff')).ok;
+    if (bay.state === 'deployed' && this.act('BERTH_SKIFF', s.fleetCommandAction('berth-skiff')).ok) {
+      this.report.hangarCycles = 1;
+      return true;
+    }
+    return false;
+  }
+
+  recoverStolenShip() {
+    const s = this.session;
+    if (s.company.cash <= this.reserve() + 8000) return false;
+    let item = s.getShipRecoveryView().find((record) => record.actions);
+    if (!item) return false;
+    if (!item.filed && !item.actions.file && this.act('FILE_SHIP_CLAIM', s.fleetCommandAction('ship-recovery', item.id, 'file')).ok) {
+      item = s.getShipRecoveryView().find(({ id }) => id === item.id);
+    }
+    if (!item.located && !item.actions.search && this.act('FOLLOW_SHIP_LEAD', s.fleetCommandAction('ship-recovery', item.id, 'search')).ok) {
+      item = s.getShipRecoveryView().find(({ id }) => id === item.id);
+    }
+    if (item.located) {
+      const method = !item.actions.seizure ? 'seizure' : !item.actions.settlement ? 'settlement' : null;
+      if (method) this.act('RECOVER_SHIP', s.fleetCommandAction('ship-recovery', item.id, method));
+      return false;
+    }
+    const hop = this.nextHopToward(item.clue);
+    return Boolean(hop && this.act('FOLLOW_SHIP_TRAIL', s.travel(hop)).ok);
   }
 
   manageCinder() {

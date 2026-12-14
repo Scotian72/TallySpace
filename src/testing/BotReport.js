@@ -37,6 +37,8 @@ export function finalizeBotReport(report, session) {
   report.fleetJobs = { ...(session.stats.fleetJobs ?? { succeeded: 0, partial: 0, failed: 0 }) };
   report.fleetProfit = (session.fleet ?? []).reduce((a, e) => a + e.totals.income - e.totals.costs, 0);
   report.fleetCalls = session.stats.fleetCalls ?? 0;
+  report.fleetThefts = session.stats.fleetThefts ?? 0;
+  report.fleetRecovered = session.stats.fleetRecovered ?? 0;
   report.fleetCommand = (session.fleetCommand?.groups ?? []).map(({ name, delivered, income, costs }) => ({ name, delivered, income, costs }));
   const rival = session.reach?.rival;
   report.rival = rival ? (rival.status === 'gone' ? `${rival.outcome}@${rival.goneDay}` : `${rival.status} ${Math.round(rival.strength)}`) : '-';

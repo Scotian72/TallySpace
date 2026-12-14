@@ -27,6 +27,7 @@ import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, operatorHullLimit } from '../data/fleetCommand.js';
 import { dailyPay } from './Payroll.js';
 import { loadRelief, waitForRelief } from './FleetRelief.js';
+import { maybeStealShip } from './ShipRecovery.js';
 import { REGIONS } from '../data/regions.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -58,7 +59,7 @@ export function defaultOrders() {
   };
 }
 
-function normalizeOrders(raw = {}) {
+export function normalizeOrders(raw = {}) {
   const o = { ...defaultOrders(), ...raw };
   if (!FOCUS_OPTIONS.includes(o.focus)) o.focus = 'any';
   if (!RISK_POLICIES[o.risk]) o.risk = 'steady';
@@ -94,11 +95,11 @@ export const fleetWages = (s) => s.fleet.reduce((sum, entry) => sum + crewPay(s,
 export const fleetDockFees = (s) => s.fleet.reduce((sum, e) => sum + (e.ship.travelPlan ? 0 : systemById[e.ship.location]?.dockFee ?? 0), 0);
 export const fleetValue = (s) => s.fleet.reduce((sum, e) => sum + tradeInValue(e.ship, s.day), 0);
 
-function newEntry(s, ship) {
+function newEntry(s, ship, preservedId = null) {
   s.fleetNextId = s.fleetNextId ?? 1;
   Object.assign(ship, { captain: null, crewCount: 0, activeContract: null, travelPlan: null, operationMode: 'NORMAL', jumps: ship.jumps ?? 0 });
   return {
-    id: `FS-${s.fleetNextId++}`,
+    id: preservedId ?? `FS-${s.fleetNextId++}`,
     ship,
     crew: [],
     orders: defaultOrders(),
@@ -117,6 +118,15 @@ function newEntry(s, ship) {
     callHistory: [],
     holdUntil: 0
   };
+}
+
+export function addUnberthedShip(s, ship, preservedId, accounts) {
+  const entry = newEntry(s, ship, getFleetShip(s, preservedId) ? null : preservedId);
+  if (accounts) Object.assign(entry, deepCopy(accounts));
+  Object.assign(entry.orders, { hold: true, sendTo: null, dispatch: null });
+  s.fleet.push(entry);
+  report(s, entry, `Unberthed from ${s.ship.name}. Holding alongside for a crew.`, false);
+  return entry;
 }
 
 export function report(s, entry, message, toLog = true) {
@@ -698,6 +708,9 @@ export function sellFleetShip(s, entryId) {
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
   const q = getFleetSaleQuote(s, entry);
   if (q.blocker) return s.say(`Can't sell the ${entry.ship.name}: ${q.blocker}`, false);
+  if (s.ship.hangar?.fleetId === entry.id && s.ship.hangar.registry === entry.ship.registry) {
+    Object.assign(s.ship.hangar, { state: 'empty', fleetId: null, stored: null, accounts: null });
+  }
   const movers = entry.crew.slice(0, q.keep);
   movers.forEach((c) => { c.setCaptainStatus(false); s.company.crew.push(c); });
   s.ship.crewCount = s.company.crew.length;
@@ -746,6 +759,7 @@ function fleetDay(s, entry) {
   if (s.fleetCommand.chartered) Growth.checkRaises(s, entry);
   const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult');
   if (s.rng.next() < wearChance) ship.applyCompartmentDamage(s.rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']), s.rng.int(1, 3));
+  if (docked && maybeStealShip(s, entry)) return;
   if (docked) handleResignation(s, entry);
   if (docked) portDay(s, entry, view);
   else travelDay(s, entry, view, mods);
@@ -1158,6 +1172,14 @@ export function closeFleetQuarter(s) {
     income: e.totals.income - e.quarterStart.income,
     costs: e.totals.costs - e.quarterStart.costs
   }));
+  const bay = s.ship.hangar;
+  if (bay?.state === 'berthed' && bay.accounts) {
+    const { totals, quarterStart } = bay.accounts;
+    const income = totals.income - quarterStart.income;
+    const costs = totals.costs - quarterStart.costs;
+    if (income || costs) rows.push({ name: bay.name, income, costs });
+    bay.accounts.quarterStart = { ...totals };
+  }
   s.fleet.forEach((e) => { e.quarterStart = { ...e.totals }; });
   return rows;
 }

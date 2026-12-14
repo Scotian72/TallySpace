@@ -18,6 +18,8 @@ import * as Fleet from './Fleet.js';
 import * as FleetCommand from './FleetCommand.js';
 import * as Payroll from './Payroll.js';
 import * as FleetRelief from './FleetRelief.js';
+import * as ShipRecovery from './ShipRecovery.js';
+import * as Hangar from './Hangar.js';
 import * as ServiceRoutes from './ServiceRoutes.js';
 import * as SupplyChain from './SupplyChain.js';
 import { resolveFleetCall } from './FleetCalls.js';
@@ -121,6 +123,7 @@ export default class GameSession {
     this.fleet = []; // ships run by hired captains (see Fleet.js); this.ship is yours
     this.fleetCommand = FleetCommand.newFleetCommand();
     this.payScales = Payroll.loadPayScales();
+    this.shipRecovery = [];
     this.serviceBook = ServiceRoutes.newServiceBook();
     this.supplyChain = SupplyChain.newSupplyChain(this.day);
     this.fleetNextId = 1;
@@ -245,6 +248,8 @@ export default class GameSession {
     s.supplyChain = SupplyChain.loadSupplyChain(s, data.supplyChain);
     s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
     s.payScales = Payroll.loadPayScales(data.payScales);
+    s.shipRecovery = ShipRecovery.loadRecovery(s, data.shipRecovery);
+    if (s.ship.hangar) s.ship.hangar = Hangar.loadBay(s, s.ship.hangar);
     s.ship.crewCount = company.crew.length;
     s.ship.historyLog = (s.ship.historyLog ?? []).slice(0, HISTORY_KEPT);
     if (!s.stats.quarterStart) s.stats.quarterStart = s.quarterSnapshot();
@@ -294,6 +299,7 @@ export default class GameSession {
       fleet: Fleet.serializeFleet(this),
       fleetCommand: deepCopy(this.fleetCommand),
       payScales: { ...this.payScales },
+      shipRecovery: deepCopy(this.shipRecovery),
       serviceBook: ServiceRoutes.serializeServiceBook(this),
       supplyChain: deepCopy(this.supplyChain),
       fleetNextId: this.fleetNextId,
@@ -895,6 +901,9 @@ export default class GameSession {
   getFleetCommandView() { return FleetCommand.fleetCommandView(this); }
   previewFleetDispatch(id, port) { return FleetCommand.previewDispatch(this, id, port); }
   getFleetReliefView() { return FleetRelief.reliefView(this); }
+  getShipRecoveryView() { return ShipRecovery.recoveryView(this); }
+  getHangarView() { return Hangar.hangarView(this); }
+  fleetTheftRisk(entry) { return ShipRecovery.theftRisk(this, entry); }
   recordTaskFleetCost(id, cost) { FleetCommand.recordCost(this, id, cost); }
   getShipJobOffers(id) {
     const entry = Fleet.getFleetShip(this, id);
@@ -921,7 +930,10 @@ export default class GameSession {
       'group-job': FleetCommand.launchGroupJob,
       'relief-tender': FleetRelief.bookTender,
       'relief-ship': FleetRelief.sendHelper,
-      'relief-flagship': FleetRelief.sendFlagshipFuel
+      'relief-flagship': FleetRelief.sendFlagshipFuel,
+      'ship-recovery': ShipRecovery.handleRecovery,
+      'unberth-skiff': Hangar.unberthSkiff,
+      'berth-skiff': Hangar.berthSkiff
     };
     return Object.hasOwn(execute, action) ? execute[action](this, ...args) : this.say('Unknown fleet command.', false);
   }
@@ -1455,6 +1467,7 @@ export default class GameSession {
     else maybeTriggerEvent(this, 'docked');
 
     FleetCommand.advanceTaskFleets(this);
+    ShipRecovery.recoveryDay(this);
     this.processLoan();
     this.checkSolvency();
     this.stats.peakCash = Math.max(this.stats.peakCash, company.cash);
@@ -1757,6 +1770,7 @@ export default class GameSession {
       setupChoices: this.setupChoices,
       fleetCommand: deepCopy(this.fleetCommand),
       payScales: { ...this.payScales },
+      shipRecovery: this.getShipRecoveryView(),
       currentSystem: ship.location,
       systems,
       currentContracts: this.contractBoard.contracts,

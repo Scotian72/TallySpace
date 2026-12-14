@@ -44,6 +44,22 @@ export const FLEET_RELIEF_RULES = {
   cooldown: 14
 };
 
+export const SHIP_RECOVERY_RULES = {
+  coolOffDays: 45,
+  moveEveryDays: 5,
+  reportsEveryDays: 4,
+  captainDays: 55,
+  trustLimit: 15,
+  loyaltyLimit: 35,
+  moraleLimit: 35,
+  securityLimit: 55,
+  theftChance: 24,
+  reportFee: 650,
+  seizureFee: 2400,
+  maxActive: 4,
+  maxHistory: 12
+};
+
 export const FLEET_JOBS = {
   convoy: { name: 'Bulk freight convoy', type: 'Freight', payout: 18000, cargo: 160, escorts: 1 },
   patrol: { name: 'Contract patrol', type: 'Escort', payout: 15500, escorts: 2 },

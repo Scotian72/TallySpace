@@ -330,6 +330,15 @@ export default class UIController {
       else this.showTab('bridge');
       return;
     }
+    if (action === 'recovery-chart' && Object.hasOwn(systemById, arg)) {
+      this.mapDispatch = '';
+      this.mapSelection = arg;
+      this.mapOverview = false;
+      this.mapRegion = systemById[arg].region;
+      if (this.activeTab === 'bridge') this.onAction('render');
+      else this.showTab('bridge');
+      return;
+    }
     if (action === 'fleet-create') {
       this.onAction('fleet-command', { command: 'create', args: [this.el('fleet-group-name').value] });
       return;
@@ -638,6 +647,31 @@ export default class UIController {
       </article>`).join('')}</section>`;
   }
 
+  shipRecoveryPanel(s, showHistory = false) {
+    const cases = s.getShipRecoveryView().filter((item) => showHistory || !item.outcome);
+    if (!cases.length) return '';
+    const blocked = s.isOver || s.hasBlockingEvent || s.pendingCombat || s.pendingFleetCall;
+    return `<section class="panel fleet-recovery" aria-label="Ship recovery cases"><h2>${icon('route')} Ship recovery cases</h2>
+      ${cases.map((item) => {
+        const button = (action, label, disabled) => `<button type="button" class="btn-secondary" data-action="fleet-command"
+          data-arg="ship-recovery|${esc(item.id)}|${action}" ${blocked || disabled ? 'disabled' : ''} ${disabled ? `title="${esc(disabled)}"` : ''}>${label}</button>`;
+        return `<article class="command-fleet">
+          <h3>${esc(item.name)} · ${esc(item.captain)}</h3>
+          ${item.outcome ? `<p>${esc(item.receipt)}</p>` : `
+            <p>Last seen at <strong>${esc(systemById[item.clue].name)}</strong> on day ${item.clueDay}. The trail goes cold after day ${item.expires}.</p>
+            <div class="controls">
+              <button type="button" class="btn-secondary" data-action="recovery-chart" data-arg="${esc(item.clue)}">Show last sighting</button>
+              ${item.filed ? '' : button('file', 'File registry claim', item.actions.file)}
+              ${button('search', 'Ask dock agents', item.actions.search)}
+              ${item.located ? button('seizure', `Request seizure · ${money(item.actions.seizurePrice)}`, item.actions.seizure) : ''}
+              ${item.located ? button('settlement', `Negotiate return · ${money(item.actions.settlementPrice)}`, item.actions.settlement) : ''}
+            </div>
+            ${item.filed ? '<p class="subtext">The registry relays new sightings as they come in.</p>' : `<p class="subtext">${esc(item.actions.file ?? 'A filed claim opens registry tracking and a lawful seizure.')}</p>`}
+          `}
+        </article>`;
+      }).join('')}</section>`;
+  }
+
   renderBridge(s, m) {
     const { ship } = s;
     const docked = !ship.travelPlan;
@@ -669,12 +703,13 @@ export default class UIController {
     const chainCarrier = chain?.carrierProgress != null ? {
       ...chainLeg, name: CINDER_CHAIN.carrier, progress: chain.carrierProgress
     } : null;
+    const recovery = s.getShipRecoveryView().filter((item) => !item.outcome && systemById[item.clue].region === viewRegion);
     const fleet = s.fleet.map((entry) => ({
       ship: entry.ship, assigned: s.serviceBook.active?.entryId === entry.id || s.supplyChain.oreRouteEntryId === entry.id,
       group: s.taskFleetFor(entry.id)?.name, selected: mapDispatch === entry.id || s.taskFleetFor(entry.id)?.id === mapDispatch
     }));
     const map = this.mapOverview ? drawAtlas(s, chartedRoute)
-      : sectorMap({ systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion), region: REGIONS[viewRegion], route: chartedRoute, fleetRoute: remotePlot?.legs, points: pointMarks(s), fleet, serviceLane, chainLane, chainCarrier, dispatch: Boolean(mapDispatch) });
+      : sectorMap({ systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion), region: REGIONS[viewRegion], route: chartedRoute, fleetRoute: remotePlot?.legs, points: pointMarks(s), fleet, serviceLane, chainLane, chainCarrier, recovery, dispatch: Boolean(mapDispatch) });
     const regionTabs = `<div class="map-regions" role="group" aria-label="Map controls">
       <button type="button" class="map-region-btn ${this.mapOverview ? 'active' : ''}" data-action="map-view" data-arg="atlas" aria-pressed="${this.mapOverview}">Atlas</button>
       <button type="button" class="map-region-btn ${this.mapOverview ? '' : 'active'}" data-action="map-view" data-arg="sector" aria-pressed="${!this.mapOverview}">Sector chart</button>
@@ -745,6 +780,7 @@ export default class UIController {
     const recent = s.company.eventLog.slice(0, 8).map((line) => `<li>${esc(line)}</li>`).join('');
     this.el('panel-bridge').innerHTML = `
       ${this.fleetReliefPanel(s)}
+      ${this.shipRecoveryPanel(s)}
       ${s.status === 'freeplay' && !s.supplyChain.firstOreRouteDeliveryDay && !s.serviceBook.firstProvenDay ? `<div class="panel service-objective"><strong>Company goal</strong>
         <span>${s.supplyChain.oreRouteEntryId ? 'Deliver the first ore load on your regular route.' : 'Put a second ship on the Cinder Ore Run.'}</span>
         <button type="button" class="link-btn" data-action="map-region" data-arg="${CINDER_CHAIN.region}">Open Cinder Belt chart ▸</button></div>` : ''}
@@ -791,7 +827,7 @@ export default class UIController {
     if (!adrift) {
       const heading = { rescued: `The ${s.ship.templateId === 'petrel' ? esc(s.ship.name) : 'derelict'} is yours`, lost: `Lost to ${esc(L.gasGiant)}`, scrapped: 'Stripped for scrap' }[d.status];
       const text = {
-        rescued: `You brought her out of orbit on day ${d.endedDay}. The ${esc(d.skiffName)} is in her hangar.`,
+        rescued: `You brought her out of orbit on day ${d.endedDay}.${s.getHangarView()?.state === 'berthed' ? ` The ${esc(d.skiffName)} is in her hangar.` : ''}`,
         lost: `Her orbit decayed on day ${d.endedDay}. The party got off with $${(d.scrapValue ?? 0).toLocaleString()} in scrap.`,
         scrapped: `You stripped her on day ${d.endedDay} and sold what was worth taking for $${(d.scrapValue ?? 0).toLocaleString()}.`
       }[d.status];
@@ -927,6 +963,7 @@ export default class UIController {
     const { ship } = s;
     const docked = !ship.travelPlan;
     const here = s.currentSystem;
+    const bay = s.getHangarView();
     const compartments = Object.entries(ship.compartments).sort(([a], [b]) => (a === 'hull' ? -1 : b === 'hull' ? 1 : 0)).map(([k, v]) => `
       <div class="comp-row"><span>${esc(COMPARTMENT_LABELS[k] ?? k)}${['hull', 'engines', 'lifeSupport', 'reactor'].includes(k) ? ' <b title="Critical system">★</b>' : ''}</span>${bar(v, { color: conditionColor(v) })}<span class="comp-val">${v}%</span></div>`).join('');
 
@@ -954,6 +991,15 @@ export default class UIController {
     const modeInfo = { LOW: 'Slower, uses 30% less fuel, crew tire less, fewer incidents, 5% less pay.', NORMAL: 'Standard speed, fuel and risk.', HIGH: '20% faster, 10% more pay, but 50% more fuel, 60% more fatigue and more incidents.' };
 
     this.el('panel-ship').innerHTML = `
+      ${bay ? `<section class="panel hangar-controls" aria-label="Kittiwake hangar">
+        <div class="panel-head"><h2>Hangar</h2><span class="subtext">${bay.state === 'berthed' ? '1/1 berth occupied' : 'Berth open'}</span></div>
+        <p>${bay.state === 'empty' ? 'The skiff was sold.' : `<strong>${esc(bay.name)}</strong> · ${bay.state === 'berthed' ? 'aboard the Kittiwake' : bay.port
+          ? `${bay.underway ? 'en route to' : 'docked at'} ${esc(systemById[bay.port].name)}` : 'away from the company'}`}</p>
+        ${bay.state === 'empty' ? '' : `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="${bay.state === 'berthed' ? 'unberth-skiff' : 'berth-skiff'}"
+          ${bay.blocker || s.isOver ? 'disabled' : ''}>${bay.state === 'berthed' ? 'Unberth skiff' : 'Recover skiff into hangar'}</button>
+          ${bay.blocker ? `<p class="subtext">${esc(bay.blocker)}</p>` : bay.state === 'berthed'
+            ? '<p class="subtext">The skiff can take independent or fleet orders once you appoint a crew.</p>' : '<p class="subtext">The skiff’s crew comes aboard when you berth it.</p>'}`}
+      </section>` : ''}
       <div class="ship-grid">
         <div class="panel">
           <div class="panel-head"><h2>${esc(ship.name)}</h2><span class="subtext">${esc(ship.registry ?? '')} · ${esc(ship.hullClass ?? '')} <button type="button" class="btn-ghost btn-small" data-action="rename-ship" ${s.isOver ? 'disabled' : ''}>Rename</button></span></div>
@@ -1435,6 +1481,7 @@ export default class UIController {
     const cards = s.fleet.map((e) => this.fleetCard(s, e)).join('');
     this.el('panel-fleet').innerHTML = `
       ${this.fleetReliefPanel(s)}
+      ${this.shipRecoveryPanel(s, true)}
       ${this.fleetCommandPanel(s)}
       <div class="panel">
         <div class="panel-head"><h2>${icon('ship')} Ships</h2><span class="subtext">${s.fleet.length + 1} of ${hullCap} ships your operator licence allows</span></div>
@@ -1501,6 +1548,7 @@ export default class UIController {
       <div class="fleet-systems">${vital.map((k) => `<div><span>${esc(COMPARTMENT_LABELS[k] ?? titleCase(k))}</span>${bar(ship.compartments[k], { color: conditionColor(ship.compartments[k]) })}<b>${ship.compartments[k]}%</b></div>`).join('')}</div>
 
       <h3>Standing orders</h3>
+      ${s.fleetTheftRisk(e) ? '<p class="warning">This captain has lost confidence in you, and enough hands side with them to take the ship. Change the captain or reduce their authority before they leave.</p>' : ''}
       ${onService ? '<p class="subtext">The scheduled route sets this ship’s work and destination. Staffing, maintenance, and radio orders still apply.</p>' : ''}
       ${onOreRoute ? '<p class="subtext">The Cinder Ore Run sets this ship’s work and destination. Risk, staffing, maintenance, and radio orders still apply.</p>' : ''}
       <div class="fleet-orders">

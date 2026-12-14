@@ -7,6 +7,7 @@ import Ship from './Ship.js';
 import { DERELICT_RULES as R, DERELICT_SYSTEMS, SYSTEM_ORDER, DERELICT_SALVAGE, PETREL, SKIFF, LOG_FRAGMENTS, DERELICT_LORE } from '../data/derelict.js';
 import { systemById } from '../data/systems.js';
 import { POSTS } from '../data/officers.js';
+import { initialBay } from './Hangar.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 export const STATUSES = ['adrift', 'rescued', 'lost', 'scrapped'];
@@ -304,7 +305,7 @@ export function buildPetrel(s, skiff) {
     registry: `MFF-${s.rng.int(100, 999)}`, hullClass: t.hullClass, templateId: t.templateId, role: t.role,
     minCrew: t.minCrew, maxCrew: t.maxCrew, optimalCrew: t.optimalCrew, cargoCapacity: t.cargoCapacity, utilitySlots: t.utilitySlots,
     shipValue: t.shipValue, contractScale: t.contractScale, quirks, acquiredDay: s.day, jumps: 0,
-    hangar: { name: skiff.name, registry: skiff.registry, templateId: SKIFF.id, hullClass: skiff.hullClass },
+    hangar: initialBay(skiff, s.day),
     historyLog: [`Day ${s.day}: Brought out of orbit round ${DERELICT_LORE.moon} after ${DERELICT_LORE.yearsAgo} years adrift. The ${skiff.name} is in her hangar.`]
   });
   const comps = { ...t.compartments };

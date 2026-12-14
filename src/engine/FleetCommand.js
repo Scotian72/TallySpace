@@ -70,6 +70,13 @@ function releaseMember(s, id) {
   if (entry) Object.assign(entry.orders, { hold: true, sendTo: null, dispatch: null });
 }
 
+export function detachLostShip(s, id) {
+  const group = taskFleetFor(s, id);
+  if (!group) return;
+  group.members = group.members.filter((member) => member.id !== id);
+  if (group.commander === id) group.commander = null;
+}
+
 export function memberBlocker(s, memberId, groupId = null) {
   const current = taskFleetFor(s, memberId);
   const group = groupById(s, groupId);
@@ -267,7 +274,7 @@ function commanderRegion(s, group, port) {
   return null;
 }
 
-function launchGroup(s, group, leg, offer = null) {
+function launchGroup(s, group, leg, offer = null, { automated = false } = {}) {
   if (leg.plans.some(({ id }) => id === FLAGSHIP)) {
     const blocker = s.prepareFlagshipFleetLaunch();
     if (blocker) return s.say(blocker, false);
@@ -290,7 +297,8 @@ function launchGroup(s, group, leg, offer = null) {
     group.lastJobDay = s.day;
     receivePay(s, group, job.advance);
   }
-  return s.say(`${group.name} left ${nameOf(from)} for ${nameOf(to)}${job ? ` on a ${FLEET_JOBS[job.kind].name.toLowerCase()} contract` : ''}. Expected passage: ${days} day(s).`);
+  const message = `${group.name} left ${nameOf(from)} for ${nameOf(to)}${job ? ` on a ${FLEET_JOBS[job.kind].name.toLowerCase()} contract` : ''}. Expected passage: ${days} day(s).`;
+  return automated ? { ok: true, message: s.log(message) } : s.say(message);
 }
 
 function receivePay(s, group, amount) {
@@ -387,7 +395,7 @@ export function advanceTaskFleets(s) {
       const hop = Fleet.nextHop(from, target, (a, b) => Reach.laneOpen(s, a, b));
       if (hop) {
         const leg = groupLeg(s, group, hop, laneDays(systemById[from], systemById[hop]));
-        if (!leg.blocker) launchGroup(s, group, leg);
+        if (!leg.blocker) launchGroup(s, group, leg, null, { automated: true });
       }
       continue;
     }
@@ -398,7 +406,7 @@ export function advanceTaskFleets(s) {
     const { offers } = workCandidates(s, group, from, commanderRegion(s, group, from));
     const offer = offers.filter((candidate) => !candidate.blocker && candidate.net > 0
       && candidate.chance >= Fleet.RISK_POLICIES[lead.orders.risk].minChance).sort((a, b) => b.net / b.days - a.net / a.days)[0];
-    if (offer) launchGroup(s, group, offer.leg, offer);
+    if (offer) launchGroup(s, group, offer.leg, offer, { automated: true });
   }
 }
 

@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.6)
+## 1. Where things stand (v3.6.7)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -22,7 +22,9 @@ V3.6.4 makes the Cinder Ore Run the next company goal after the opening. A capta
 
 V3.6.5 adds map dispatch and captain authority. Chartered companies can run five fleets of five ships with chosen commanders and ship roles. Formations take freight convoy, patrol and survey contracts, occupy the same lane, and settle one group receipt when the last ship docks.
 
-V3.6.6 adds map course previews, captain spending caps, company pay scales, crew counteroffers, and fuel distress calls that continue while the flagship works. The next company systems include ship recovery cases and a playable hangar.
+V3.6.6 adds map course previews, captain spending caps, company pay scales, crew counteroffers, and fuel distress calls that continue while the flagship works.
+
+V3.6.7 adds rare captain thefts with a real missing hull, moving leads, and legal or negotiated recovery. The Kittiwake can carry and deploy its original skiff. The next carrier work is dedicated small-craft frames, pilot assignments, and launching craft during fleet combat.
 
 | Frontier region | Why to visit |
 |---|---|

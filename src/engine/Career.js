@@ -9,6 +9,7 @@ import { legalStatus } from './Work.js';
 import { careerLines as factionLines } from './Factions.js';
 import { DERELICT_LORE } from '../data/derelict.js';
 import { SERVICE_ROUTE } from '../data/serviceRoutes.js';
+import { berthValue } from './Hangar.js';
 
 const DIFFICULTY_WEIGHT = { easy: 0.8, normal: 1, hard: 1.3 };
 const GRADES = [
@@ -23,7 +24,7 @@ export function computeNetWorth(s) {
   // What the ship and modules would fetch at a yard today.
   const shipValue = Math.round(shipBookValue(s.ship, s.day) * SHIPYARD_RULES.tradeInShare);
   const moduleValue = moduleResaleValue(s.ship);
-  const fleetValue = (s.fleet ?? []).reduce((a, e) => a + tradeInValue(e.ship, s.day), 0);
+  const fleetValue = (s.fleet ?? []).reduce((a, e) => a + tradeInValue(e.ship, s.day), berthValue(s));
   return { cash: s.company.cash, loan: s.loan.balance, shipValue, moduleValue, fleetValue, total: s.company.cash - s.loan.balance + shipValue + moduleValue + fleetValue };
 }
 

@@ -346,6 +346,8 @@ function startSession(newSession, message) {
   ui.endModalClosed = false;
   ui.mapSelection = null;
   ui.mapRegion = null;
+  ui.mapDispatch = '';
+  ui.mapArrivalOrder = 'hold';
   ui.mapOverview = false;
   rootEl.hidden = true;
   shellEl.hidden = false;
