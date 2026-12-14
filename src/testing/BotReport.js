@@ -40,6 +40,9 @@ export function finalizeBotReport(report, session) {
   report.fleetThefts = session.stats.fleetThefts ?? 0;
   report.fleetRecovered = session.stats.fleetRecovered ?? 0;
   report.flightDeck = { sorties: st.wingSorties ?? 0, scouts: st.wingScouts ?? 0, losses: st.wingLosses ?? 0 };
+  report.robotics = { units: session.robotics.units.length, dutyDays: st.robotDutyDays ?? 0,
+    repairs: st.robotRepairPoints ?? 0, crewProtected: st.robotCrewProtected ?? 0,
+    specialists: session.robotics.recruited.length, petition: session.robotics.petition?.result ?? null };
   report.fleetCommand = (session.fleetCommand?.groups ?? []).map(({ name, delivered, income, costs }) => ({ name, delivered, income, costs }));
   const rival = session.reach?.rival;
   report.rival = rival ? (rival.status === 'gone' ? `${rival.outcome}@${rival.goneDay}` : `${rival.status} ${Math.round(rival.strength)}`) : '-';

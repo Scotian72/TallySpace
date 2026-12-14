@@ -34,7 +34,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, exerciseHangar = false }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, exerciseHangar = false, exerciseRobotics = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -44,6 +44,7 @@ export default class AutoplayBot {
     this.passOpportunities = passOpportunities;
     this.cinder = cinder;
     this.exerciseHangar = exerciseHangar;
+    this.exerciseRobotics = exerciseRobotics;
     this.uniqueUiIds = uniqueUiIds;
     this.lastAction = 'IDLE';
     this.failureReason = '';
@@ -221,6 +222,7 @@ export default class AutoplayBot {
     }
     if (this.manageDerelict()) return;
     if (this.exerciseHangar && this.manageHangar()) return;
+    if (this.exerciseRobotics) this.manageRobotics();
     if (careful && s.getFlightDeckView()?.refit) this.maintainFlightDeck();
     if (careful && !Derelict.isAdrift(s)) this.buyModules();
     if (careful) this.manageShipyard();
@@ -309,6 +311,24 @@ export default class AutoplayBot {
         this.act('TRANSFER_CRAFT_FUEL', s.fleetCommandAction('fuel-craft', craft.id));
       }
     }
+  }
+
+  manageRobotics() {
+    const s = this.session;
+    const view = s.getRoboticsView();
+    const reserve = this.reserve() + 12000;
+    for (const unit of view.units) {
+      if (unit.condition < 65 && unit.service > 0 && s.company.cash >= reserve + unit.service) {
+        if (this.act('SERVICE_ROBOT', s.roboticsAction('service', unit.id)).ok && !unit.on
+          && s.getRoboticsView().units.find((item) => item.id === unit.id).canToggle) this.act('ASSIGN_ROBOT', s.roboticsAction('toggle', unit.id));
+      }
+    }
+    const model = view.offers.filter((item) => !item.blocker && s.company.cash >= reserve + item.cost
+      && !view.units.some((unit) => unit.skill === item.skill)).sort((a, b) => b.assist - a.assist)[0];
+    if (model && view.units.length < view.racks) this.act('BUY_ROBOT', s.roboticsAction('buy', model.id));
+    if (view.petition?.affordable && s.company.cash >= reserve + view.petition.cost) this.act('PAY_SERVICE_LIEN', s.roboticsAction('back-petition'));
+    const specialist = view.specialists.find((person) => !person.blocker && s.company.cash >= reserve + person.wage * 30);
+    if (specialist) this.act('SIGN_SPECIALIST', s.roboticsAction('hire', specialist.id));
   }
 
   recoverStolenShip() {
@@ -656,7 +676,7 @@ export default class AutoplayBot {
       .map(({ c, q }) => {
         if (this.style === 'reckless') return { contract: c, score: q.payout };
         const pFail = Math.max(0, 1 - q.chance / 100 - 0.2);
-        const score = q.expected - q.wages - q.fuelCost - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
+        const score = q.expected - q.wages - q.fuelCost - q.robotCost - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
         const homeward = !Derelict.isAdrift(s) ? 1 : c.destination === DERELICT_RULES.station ? 1.8 : systemById[DERELICT_RULES.station].connectedSystems.includes(c.destination) ? 1 : 0.6;
         return { contract: c, score: (score / q.days) * (score > 0 ? homeward : 1) };
       })

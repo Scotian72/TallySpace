@@ -11,6 +11,7 @@ import { modValue } from './Modifiers.js';
 import { applyEffects } from './EventDirector.js';
 import { practise } from './Growth.js';
 import * as Sorties from './CarrierSorties.js';
+import { shieldCrewMember } from './Robotics.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // Whoever did the shooting or the flying learns from it.
@@ -37,7 +38,7 @@ function mine(s, wing) {
   return {
     guns: parts.guns,
     armour: parts.armour,
-    gunner: Math.round(gunnerC?.effectiveSkill('tactical') ?? 40),
+    gunner: gunnerC ? Math.round(Math.min(100, gunnerC.effectiveSkill('tactical') + (s.getRobotAssist?.('tactical') ?? 0))) : 40,
     pilot: pilotC?.effectiveSkill('navigation') ?? 40,
     pilotName: pilotC?.name ?? 'Nobody',
     gunnerName: gunnerC?.name ?? 'Nobody',
@@ -226,7 +227,14 @@ export function combatRound(s, tactic) {
       }
       if (dmg > R.injuryOver && rng.next() < R.injuryChance) {
         const who = rng.pick(s.activeCrew().filter((x) => !x.isFounder && !wing.away.has(x))) ?? null;
-        if (who) { const days = s.injureCrew(who, rng.int(2, 5)); if (days) where += ` ${who.name} is hurt (${days} days).`; }
+        if (who) {
+          const protectedCrew = shieldCrewMember(s, who);
+          if (protectedCrew) where += ` ${protectedCrew}`;
+          else {
+            const days = s.injureCrew(who, rng.int(2, 5));
+            if (days) where += ` ${who.name} is hurt (${days} days).`;
+          }
+        }
       }
       lines.push(`They hit you: hull -${dealt}.${where}`);
       if (tactic === 'evade') train(s, combatCrew(s, 'navigation', wing), 'navigation', 1);

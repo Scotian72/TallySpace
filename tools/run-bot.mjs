@@ -18,10 +18,12 @@ const fullFleets = process.env.BOT_FLEETS === '1';
 const recovery = process.env.BOT_RECOVERY === '1';
 const hangar = process.env.BOT_HANGAR === '1';
 const flightDeck = process.env.BOT_FLIGHT_DECK === '1';
+const robotics = process.env.BOT_ROBOTICS === '1';
 const cinder = process.env.BOT_CINDER ?? null;
 if (recovery && (start !== 'classic' || cinder || fullFleets)) throw new Error('BOT_RECOVERY uses a separate Classic fixture.');
 if (hangar && (start !== 'derelict' || cinder || fullFleets || recovery)) throw new Error('BOT_HANGAR uses a separate Derelict fixture.');
 if (flightDeck && (start !== 'derelict' || cinder || fullFleets || recovery || hangar)) throw new Error('BOT_FLIGHT_DECK uses a separate Derelict fixture.');
+if (robotics && (start !== 'classic' || cinder || fullFleets || recovery)) throw new Error('BOT_ROBOTICS uses a separate Classic fixture.');
 if (fullFleets && (start !== 'classic' || cinder)) throw new Error('BOT_FLEETS uses a separate Classic fixture.');
 if (cinder && (!['haul', 'pass', 'route'].includes(cinder) || start !== 'classic')) {
   throw new Error('BOT_CINDER must be haul, pass, or route and uses a Classic fixture.');
@@ -41,6 +43,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       : recovery ? newRecoveryGame({ seed: 1000 + i, shipId: ship.id, difficulty }).game
         : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
     if (flightDeck) startCombat(game, 'raiders', { threat: 40 + (i % 4) * 10 });
+    if (robotics) game.company.cash += 90000;
     if (fullFleets) {
       orderTestFleets(game);
       game.setCompanyPayScales({ crew: 135, officer: 175, pilot: 190, captain: 255, commander: 285 });
@@ -63,7 +66,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       game.contractBoard.refreshContracts(game.day, game.ship.location, { reputation: game.reputation, world: contractWorld(game) });
       game.generateRecruitmentPool();
     }
-    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, exerciseHangar: hangar });
+    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, exerciseHangar: hangar, exerciseRobotics: robotics });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
     rows.push(r);
@@ -97,6 +100,13 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       return sum;
     }, { sorties: 0, scouts: 0, losses: 0 });
     console.log(`  Flight deck · ${totals.sorties} combat sorties · ${totals.scouts} scouts · ${totals.losses} lost craft`);
+  }
+  if (robotics) {
+    const totals = rows.reduce((sum, row) => {
+      for (const key of Object.keys(sum)) sum[key] += row.robotics[key];
+      return sum;
+    }, { units: 0, dutyDays: 0, repairs: 0, crewProtected: 0, specialists: 0 });
+    console.log(`  Robotics · ${totals.units} owned units · ${totals.dutyDays} unit-days on duty · ${totals.repairs} field repairs · ${totals.crewProtected} injuries prevented · ${totals.specialists} specialist contracts`);
   }
   if (passOpportunities) console.log(`  Passed opportunities ${rows.reduce((sum, r) => sum + r.opportunitiesPassed, 0)} · abandoned contracts ${rows.reduce((sum, r) => sum + r.missionsAbandoned, 0)}`);
   console.log(`  avg cash ${avg('finalCash')} · paid off ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')} · route proven ${proven.length}/${runs}\n`);

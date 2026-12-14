@@ -135,6 +135,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.6 | Fleet operations | Give captains spending limits, set company pay floors, negotiate wages, and send aid to a ship stranded short of fuel. |
 | v3.6.7 | Ship recovery and hangar | Trace a stolen ship through dock reports and registry claims. Carry, deploy and recover the original Kittiwake skiff. |
 | v3.6.8 | Kittiwake flight deck | Assign real pilots to compact craft. Screen the carrier, intercept, scout an upcoming contact, or unberth them for local fleet work. |
+| v3.6.9 | Robots and specialists | Maintain basic or advanced task units and sign contracts with android and augmented crew. A service-lien petition resolves even if the player leaves it alone. |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |
@@ -143,7 +144,15 @@ Each phase is playable on its own. Saves carry forward.
 | v3.12 | Money | Insurance, bonds, going public, the exchange, takeovers |
 | v4.0 | Colony | Colony-site surveys, charters, founding and growing a colony |
 
-## 6. What stays true throughout
+## 6. First contact and territorial borders
+
+The people already living within chartered space remain part of the setting. First contact concerns independent civilizations across the edge of the surveyed map. The atlas should retain both confirmed borders and dated reports about uncharted or contested lanes.
+
+- **Working location beyond Longward.** A hostile power controls fortified crossings and attacks uninvited traffic. It can seize a depot, close a lane or cut a company supply line while the player is away. Independent carriers may reroute, capital ships may intervene, and other captains can decline dangerous assignments. A player can retreat or choose to support the defense.
+- **Working location beyond Quiet Meridian.** Another civilization opens a neutral trading port. Customs, trade permissions and independent brokers determine access to the interior. Its ports and resources create new markets. Competitors can take the available contracts and learn the local routes before the player.
+- Chart sovereignty per system, access per crossing, and confidence in the report. Connect territorial changes to shortages, insurance, patrol and survey jobs, and colony access. The first few systems on either side should let players make a small decision before a region-wide crisis asks for a commitment.
+
+## 7. What stays true throughout
 
 - **The game runs without the UI.** The engine has no DOM. The autoplay bot plays every new system for years and the invariant checker watches every rule. Every phase adds tests and bot behaviour before it ships.
 - **Balance is measured.** Every version is swept with the careful and reckless bots on Normal and Hard, and the payoff rates are reported honestly.

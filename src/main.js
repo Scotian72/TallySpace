@@ -134,6 +134,13 @@ const handlers = {
     advance(10);
   },
   hire: (i) => commit(session.hireCrew(Number(i))),
+  robotics: (arg) => commit(session.roboticsAction(...arg.split('|'))),
+  'robotics-sell': (id) => {
+    const unit = session.getRoboticsView().units.find((item) => item.id === id);
+    if (unit?.sale != null && window.confirm(`Sell ${unit.name} for $${unit.sale.toLocaleString()}?`)) {
+      commit(session.roboticsAction('sell', id));
+    }
+  },
   captain: (i) => commit(session.assignCaptain(Number(i))),
   'raise-yes': (i) => commit(session.answerRaise(Number(i), true)),
   'settle-patrol': () => commit(session.settleWithPatrol()),

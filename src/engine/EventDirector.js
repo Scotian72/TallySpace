@@ -100,7 +100,8 @@ export function getCheckOdds(s, check) {
   // A character check is made by that character, if they're aboard and fit.
   const own = check.character ? crewOf(s, check.character) : null;
   const actor = own?.isFit ? own : check.skill === 'command' ? s.ship.captain ?? s.getBestCrew('command') : s.getBestCrew(check.skill);
-  const skill = actor ? actor.effectiveSkill(check.skill) : 30;
+  const assist = check.character ? 0 : s.getRobotAssist?.(check.skill) ?? 0;
+  const skill = actor ? Math.min(100, actor.effectiveSkill(check.skill) + assist) : 30;
   const bonus = typeof check.bonus === 'function' ? check.bonus(s) : check.bonus ?? 0;
   const chance = Math.round(50 + (skill - check.dc) * 1.5 + modValue(mods, 'eventCheck') + bonus);
   return { chance: Math.max(10, Math.min(95, chance)), who: actor?.name ?? 'Nobody', actor };

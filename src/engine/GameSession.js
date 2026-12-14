@@ -21,6 +21,8 @@ import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
 import * as Hangar from './Hangar.js';
 import * as CarrierSorties from './CarrierSorties.js';
+import * as Robotics from './Robotics.js';
+import { specialistOf } from '../data/robotics.js';
 import * as ServiceRoutes from './ServiceRoutes.js';
 import * as SupplyChain from './SupplyChain.js';
 import { resolveFleetCall } from './FleetCalls.js';
@@ -91,6 +93,7 @@ export default class GameSession {
     this.reputation = STARTING_REPUTATION;
     this.ledger = {};
     this.stats = emptyStats();
+    this.robotics = Robotics.emptyRobotics();
     this.pendingEvent = null;
     this.pendingFleetCall = null;
     this.fleetFollowUps = [];
@@ -245,6 +248,9 @@ export default class GameSession {
     s.fleetNextId = Math.max(1, Number.isSafeInteger(s.fleetNextId) ? s.fleetNextId : 1, ...s.fleet.map(({ id }) => Number(id.slice(3)) + 1));
     s.company = company;
     s.ship = company.fleet[0];
+    s.robotics = Robotics.loadRobotics(data.robotics, s.day);
+    const signed = [...company.crew, ...s.fleet.flatMap((entry) => entry.crew)].map((crew) => specialistOf(crew)?.id);
+    s.robotics.recruited = [...new Set([...s.robotics.recruited, ...signed.filter(Boolean)])];
     s.contractBoard = board;
     s.supplyChain = SupplyChain.loadSupplyChain(s, data.supplyChain);
     s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
@@ -276,6 +282,7 @@ export default class GameSession {
       loan: deepCopy(this.loan),
       reputation: this.reputation,
       stats: deepCopy(this.stats),
+      robotics: deepCopy(this.robotics),
       pendingEvent: deepCopy(this.pendingEvent),
       pendingFleetCall: deepCopy(this.pendingFleetCall),
       fleetFollowUps: deepCopy(this.fleetFollowUps),
@@ -696,16 +703,25 @@ export default class GameSession {
     const g = this.guard(); if (g) return g;
     const candidate = this.company.availableCrew[index];
     if (!candidate) return { ok: false, message: 'Candidate no longer available.' };
+    return this.signCrew(candidate, index);
+  }
+
+  signCrew(candidate, poolIndex = null) {
     if (this.ship.travelPlan) return this.say('Recruits sign on at a station: dock first.', false);
     if (this.company.crew.length >= this.ship.maxCrew) return this.say('Cannot hire: every bunk is taken.', false);
     const bonus = this.crewDailyPay(candidate);
     if (this.company.cash < bonus) return this.say(`Cannot hire ${candidate.name}: insufficient cash.`, false);
-    const hired = this.company.hireCandidate(index, bonus);
+    if (poolIndex === null) {
+      this.company.cash -= bonus;
+      this.company.addCrewMember(candidate);
+    } else this.company.hireCandidate(poolIndex, bonus);
+    const hired = candidate;
     Characters.onHired(this, hired);
     this.ship.crewCount = this.company.crew.length;
     this.trackFinance({ otherExpense: bonus });
     this.stats.hires += 1;
-    return this.say(`Hired ${hired.name} (${hired.archetype}, ${species[hired.species]?.name ?? 'Human'}) — signing bonus $${bonus}.`);
+    const identity = specialistOf(hired)?.identity ?? species[hired.species]?.name ?? 'Human';
+    return this.say(`Hired ${hired.name} (${hired.archetype}, ${identity}) — signing bonus $${bonus}.`);
   }
 
   // Letting someone go costs three days' wages as severance and shakes the crew.
@@ -909,6 +925,9 @@ export default class GameSession {
   getShipRecoveryView() { return ShipRecovery.recoveryView(this); }
   getHangarView() { return Hangar.hangarView(this); }
   getFlightDeckView() { return Hangar.deckView(this); }
+  getRoboticsView() { return Robotics.roboticsView(this); }
+  roboticsAction(action, id) { return Robotics.roboticsAction(this, action, id); }
+  getRobotAssist(skill) { return this.isFleetView ? 0 : Robotics.robotAssist(this, skill); }
   fleetTheftRisk(entry) { return ShipRecovery.theftRisk(this, entry); }
   recordTaskFleetCost(id, cost) { FleetCommand.recordCost(this, id, cost); }
   getShipJobOffers(id) {
@@ -1001,7 +1020,8 @@ export default class GameSession {
   getContractSkill(contract) {
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     const actor = rules.skill === 'command' ? this.ship.captain : this.getBestCrew(rules.skill);
-    return { skill: rules.skill, actor, value: actor ? actor.effectiveSkill(rules.skill) : 30 };
+    const value = actor ? Math.min(100, actor.effectiveSkill(rules.skill) + this.getRobotAssist(rules.skill)) : 30;
+    return { skill: rules.skill, actor, value };
   }
 
   // Chance a contract succeeds: risk against the key skill, captain, reputation,
@@ -1075,6 +1095,7 @@ export default class GameSession {
     const fuelCost = fuel * this.fuelPriceAt(this.ship.location);
     const wages = this.dailyWages * days;
     const toll = Regions.tollFor(this, contract.origin, contract.destination);
+    const robotCost = this.isFleetView ? 0 : Robotics.voyageCost(this, days);
     const pPartial = Math.min(0.2, 1 - chance / 100);
     const pFail = Math.max(0, 1 - chance / 100 - pPartial);
     const advance = Math.round(base * ADVANCE_SHARE);
@@ -1082,7 +1103,7 @@ export default class GameSession {
     const { skill, actor } = this.getContractSkill(contract);
     const rules = CONTRACT_TYPES[contract.type] ?? {};
     const combat = rules.combat || contract.type === 'Escort' ? { rating: Work.combatRating(this), threat: Work.threatOf(contract) } : null;
-    return { days, payout, advance, chance, fuel, fuelCost, wages, toll, expected, profitIfSuccess: payout - wages - fuelCost - toll, skill, actor: actor?.name ?? 'nobody', blocker: this.getContractBlocker(contract), combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
+    return { days, payout, advance, chance, fuel, fuelCost, wages, toll, robotCost, expected, profitIfSuccess: payout - wages - fuelCost - toll - robotCost, skill, actor: actor?.name ?? 'nobody', blocker: this.getContractBlocker(contract), combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
   }
 
   getClassicOpening() {
@@ -1091,7 +1112,7 @@ export default class GameSession {
       || stats.firstContractDay || stats.missionsSucceeded + stats.missionsPartial + stats.missionsFailed > 0) return null;
     const offers = this.contractBoard.contracts.map((contract) => {
       const quote = this.getContractQuote(contract);
-      return { contract, quote, net: quote.expected - quote.wages - quote.fuelCost - quote.toll };
+      return { contract, quote, net: quote.expected - quote.wages - quote.fuelCost - quote.toll - quote.robotCost };
     });
     const recommendation = offers.filter(({ quote, net }) => !quote.blocker && !quote.illegal && net > 0)
       .sort((a, b) => b.quote.chance - a.quote.chance || a.quote.days - b.quote.days || b.net - a.net)[0] ?? null;
@@ -1384,6 +1405,7 @@ export default class GameSession {
     Trade.marketDay(this);
     SupplyChain.runSupplyChainDay(this);
     Factions.factionDay(this);
+    Robotics.roboticsDay(this);
     if (docked) Yard.refreshShipMarket(this);
     if (this.shipOrder && day === this.shipOrder.readyDay) this.say(`The ${this.shipOrder.name} is finished at ${systemById[this.shipOrder.yard].short}. Dock there to take delivery.`);
 
@@ -1591,6 +1613,7 @@ export default class GameSession {
     this.contractBoard.refreshContracts(this.day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.rivalWorksBoard(this, REACH_RULES.arrivalSnipe);
     if (this.recruitSystem !== ship.location) this.generateRecruitmentPool();
+    Robotics.notePetition(this);
     Yard.refreshShipMarket(this);
     // A busy ship rarely spends a whole day in port: in-port story beats and
     // faction business can also start the moment you tie up.

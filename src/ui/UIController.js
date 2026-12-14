@@ -5,6 +5,7 @@ import { systems, systemById, systemsIn } from '../data/systems.js';
 import { REGIONS, GATES, GATE_RULES } from '../data/regions.js';
 import { gateBlocker, tollBlocker, isGateLane, isGateStation, regionOf } from '../engine/Regions.js';
 import { species } from '../data/species.js';
+import { specialistOf } from '../data/robotics.js';
 import { CONTRACT_TYPES, MODULES, TRAIT_EFFECTS, DIFFICULTIES, LAW, familyOf } from '../data/rules.js';
 import { describeModifierSources, formatEffect } from '../engine/Modifiers.js';
 import { REPAIR_LABELS } from '../engine/GameSession.js';
@@ -282,6 +283,12 @@ export default class UIController {
 
   dispatch(action, arg, target) {
     if (action === 'goto-tab') { this.showTab(arg); return; }
+    if (action === 'crew-section') {
+      const section = this.el(arg);
+      section?.focus({ preventScroll: true });
+      section?.scrollIntoView({ block: 'start' });
+      return;
+    }
     if (action === 'review-opportunity' || action === 'close-opportunity') {
       this.reviewedOpportunity = action === 'review-opportunity' ? this.currentOpportunity : null;
       this.onAction('render');
@@ -931,7 +938,9 @@ export default class UIController {
     const quotes = s.contractBoard.contracts.map((c) => ({ c, q: s.getContractQuote(c) }));
     const cards = quotes.map(({ c, q }) => {
       const rules = CONTRACT_TYPES[c.type];
-      const net = q.expected - q.wages - q.fuelCost - (q.toll ?? 0);
+      const costs = q.wages + q.fuelCost + q.toll + q.robotCost;
+      const net = q.expected - costs;
+      const extras = [q.toll ? 'toll' : '', q.robotCost ? 'robot supplies' : ''].filter(Boolean);
       const reqs = Object.entries(c.requires ?? {}).map(([k, v]) => {
         const ok = (ship.compartments[k] ?? 100) >= v;
         return `<span class="tag ${ok ? '' : 'tag--bad'}">${esc(COMPARTMENT_LABELS[k] ?? k)} ${v}+ (${ship.compartments[k]})</span>`;
@@ -945,7 +954,7 @@ export default class UIController {
           <div><span>Pay</span><strong>${money(q.payout)}</strong><small>${money(q.advance)} up front</small></div>
           <div><span>Voyage</span><strong>${q.days} day${q.days === 1 ? '' : 's'}</strong><small>${q.fuel} fuel</small></div>
           <div><span>Odds</span><strong class="${chanceClass(q.chance)}">${q.chance}%</strong><small>${esc(SKILL_SHORT[q.skill] ?? q.skill)}: ${esc(q.actor.split(' ')[0])}</small></div>
-          <div><span>Exp. net</span><strong class="${net >= 0 ? 'good' : 'bad'}">${signed(net)}</strong><small>costs ${money(q.wages + q.fuelCost + (q.toll ?? 0))}${q.toll ? ' incl. toll' : ''}</small></div>
+          <div><span>Exp. net</span><strong class="${net >= 0 ? 'good' : 'bad'}">${signed(net)}</strong><small>costs ${money(costs)}${extras.length ? ` incl. ${extras.join(' and ')}` : ''}</small></div>
         </div>
         ${reqs ? `<div class="contract-reqs">${reqs}</div>` : ''}
         ${workNotes(s, c, q)}
@@ -1261,7 +1270,7 @@ export default class UIController {
   // ---------------------------------------------------------------- crew
 
   crewCard(s, c, index) {
-    const sp = species[c.species]?.name ?? 'Human';
+    const sp = specialistOf(c)?.identity ?? species[c.species]?.name ?? 'Human';
     const traitTags = c.traits.map((t) => {
       const fx = TRAIT_EFFECTS[t];
       const desc = fx ? Object.entries({ ...fx.ship, ...fx.captain, ...fx.self }).map(([k, v]) => formatEffect(k, v)).join(', ') + (fx.captain ? ' (as captain)' : '') : 'Flavor only';
@@ -1274,7 +1283,7 @@ export default class UIController {
       <div class="crew-portrait">${avatar(c, 72)}</div>
       <div class="crew-body">
         <div class="crew-name"><strong>${esc(c.name)}</strong>${c.characterId ? '<span class="tag tag--star" title="Someone worth knowing: they have a story">&#9733;</span>' : ''}${c.isFounder ? '<span class="tag tag--gold">Founder</span>' : ''}${c.isPartner ? `<span class="tag tag--gold" title="Co-owner: takes no wage and won't quit">Best friend · ${esc(pronounsOf(c).label)}</span>` : ''}${c.isCaptain ? '<span class="tag tag--captain">Captain</span>' : ''}${status}</div>
-        <p class="subtext">${esc(sp)} · ${esc(c.archetype)} · ${esc(c.rolePreference)} · ${c.wage ? `${money(s.crewDailyPay(c))}/day` : c.isPartner ? 'no wage (co-owner)' : 'no wage (owner)'}</p>
+        <p class="subtext">${esc(sp)}${specialistOf(c) ? ` · ${esc(pronounsOf(c).label)}` : ''} · ${esc(c.archetype)} · ${esc(c.rolePreference)} · ${c.wage ? `${money(s.crewDailyPay(c))}/day` : c.isPartner ? 'no wage (co-owner)' : 'no wage (owner)'}</p>
         <div class="xp" title="${c.level >= MAX_LEVEL ? 'Maximum level' : `${Math.round(c.experience)} of ${c.level * XP_PER_LEVEL} XP to level ${c.level + 1}`}"><span>Lv ${c.level}${c.level >= MAX_LEVEL ? ' · max' : ''}</span>${bar(c.level >= MAX_LEVEL ? 100 : c.experience, { max: c.level * XP_PER_LEVEL, cls: 'bar--xp' })}</div>
         ${this.growthBlock(s, c, index)}
         ${this.officerRow(s, c, index)}
@@ -1344,8 +1353,45 @@ export default class UIController {
     return `<div class="officer-row">${pick}${potential}${rank}${teaching}${learning}</div>`;
   }
 
+  roboticsPanels(s, view) {
+    const disabled = Boolean(s.guard());
+    const shopOpen = this.el('panel-crew').querySelector('.robot-shop')?.open;
+    const robots = view.units.map((unit) => `<li class="robot-card">
+      <div><strong>${esc(unit.name)}</strong> <span class="subtext">${esc(unit.id)} · ${esc(unit.tier)} · ${unit.online ? 'On duty' : 'Standby'}</span>
+        <p class="subtext">${esc(unit.duty)} · ${unit.condition}% condition · up to +${unit.assist} skill</p></div>
+      <div class="controls">
+        <button type="button" class="btn-secondary" data-action="robotics" data-arg="toggle|${esc(unit.id)}" ${disabled || !unit.canToggle ? 'disabled' : ''}>${unit.on ? 'Stand down' : 'Assign to duty'}</button>
+        ${unit.service > 0 ? `<button type="button" class="btn-secondary" data-action="robotics" data-arg="service|${esc(unit.id)}" ${disabled || s.company.cash < unit.service ? 'disabled' : ''}>Service · ${money(unit.service)}</button>` : ''}
+        ${unit.sale !== null ? `<button type="button" class="btn-ghost" data-action="robotics-sell" data-arg="${esc(unit.id)}" ${disabled ? 'disabled' : ''}>Sell · ${money(unit.sale)}</button>` : ''}
+      </div></li>`).join('');
+    const offers = view.offers.map((item) => `<article class="robot-card">
+      <div><h3>${esc(item.name)}</h3><p>${esc(item.description)}</p><p class="subtext">${esc(item.tier)} · +${item.assist} ${esc(item.duty)} skill · ${money(item.daily)}/day underway</p></div>
+      <div><button type="button" class="btn-secondary" data-action="robotics" data-arg="buy|${item.id}" ${disabled || item.blocker ? 'disabled' : ''}>Buy · ${money(item.cost)}</button>
+      ${item.blocker ? `<p class="subtext">${esc(item.blocker)}</p>` : ''}</div>
+    </article>`).join('');
+    const people = view.specialists.map((person) => `<article class="robot-card">
+      <div><h3>${esc(person.name)}</h3><p class="subtext">${esc(person.identity)} · ${esc(person.role)} · ${esc(pronounsOf(person).label)}</p><p>“${esc(person.pitch)}”</p></div>
+      <button type="button" class="btn-secondary" data-action="robotics" data-arg="hire|${person.id}" ${disabled || person.blocker ? 'disabled' : ''}>Sign contract · ${money(person.wage)}/day</button>
+      ${person.blocker ? `<p class="subtext">${esc(person.blocker)}</p>` : ''}
+    </article>`).join('');
+    const petition = view.petition ? `<article class="robot-card">
+      <div><h3>Nacre Sen’s service lien</h3><p>The yard workers are raising the release fee by day ${view.petition.due}. You can cover it now. Nacre will consider her own work offers once the lien is discharged.</p></div>
+      <button type="button" class="btn-secondary" data-action="robotics" data-arg="back-petition" ${disabled || !view.petition.affordable ? 'disabled' : ''}>Pay release fee · ${money(view.petition.cost)}</button>
+    </article>` : '';
+    return `${robots || offers ? `<section class="panel" id="crew-robots" tabindex="-1" aria-label="Task robots">
+      <div class="panel-head"><h2>Task robots</h2><span class="subtext">${view.installed}/${view.racks} duty slots · ${money(view.daily)}/day</span></div>
+      <p class="subtext">A powered unit helps with its specialty. The strongest active unit in each specialty provides the bonus. Units wear down in flight and can be serviced at a yard.</p>
+      ${robots ? `<ul class="robot-list">${robots}</ul>` : ''}
+      ${offers ? `<details class="robot-shop" ${shopOpen ? 'open' : ''}><summary>Available models</summary><div class="flight-grid">${offers}</div></details>` : ''}
+    </section>` : ''}
+    ${people || petition ? `<section class="panel" id="crew-specialists" tabindex="-1" aria-label="Specialist contracts">
+      <h2>Specialist contracts</h2><div class="flight-grid">${people}${petition}</div>
+    </section>` : ''}`;
+  }
+
   renderCrew(s, m) {
     const { company, ship } = s;
+    const robotics = s.getRoboticsView();
     const docked = !ship.travelPlan;
     const posts = POST_IDS.map((id) => { const h = company.crew.find((c) => c.post === id); return `<span class="post-sum ${h ? '' : 'post-sum--open'}">${esc(POSTS[id].name)}: ${h ? `${esc(h.name)} <small>${esc(rankOf(h).name)}</small>` : 'open'}</span>`; }).join('');
     const crew = company.crew.map((c, i) => this.crewCard(s, c, i)).join('');
@@ -1367,6 +1413,10 @@ export default class UIController {
         <div class="panel-head"><h2>Crew</h2>
           <div class="controls"><span class="subtext">Payroll ${money(s.dailyWages)}/day · avg fatigue ${Math.round(s.averageFatigue())}</span>
           <button type="button" data-action="rest" ${!docked || s.isOver || s.lastRestDay === s.day ? 'disabled' : ''}>Shore leave<small>${money(m.restCost)}</small></button></div></div>
+        ${robotics.units.length || robotics.offers.length || robotics.specialists.length || robotics.petition ? `<div class="controls">
+          ${robotics.units.length || robotics.offers.length ? '<button type="button" class="btn-ghost" data-action="crew-section" data-arg="crew-robots">Task robots</button>' : ''}
+          ${robotics.specialists.length || robotics.petition ? '<button type="button" class="btn-ghost" data-action="crew-section" data-arg="crew-specialists">Specialist contracts</button>' : ''}
+        </div>` : ''}
         <p class="subtext posts-help">Officer posts: a Pilot, a Chief Engineer and a Security Chief each help the whole ship, more as they gain skill and time in the post. After 20 days an officer is Seasoned and starts teaching the crew member weakest in their skill.</p>
         <div class="post-summary">${posts}</div>
         <ul class="crew-list">${crew}</ul>
@@ -1374,7 +1424,8 @@ export default class UIController {
       <div class="panel">
         <div class="panel-head"><h2>Recruits at ${esc(systemById[s.recruitSystem ?? ship.location]?.short ?? s.currentSystem.short)}</h2><span class="subtext">${docked ? `Bunks ${company.crew.length}/${ship.maxCrew} · signing bonus is one day's wage · new faces every 5 days` : 'In transit: dock to hire. The next station has its own recruits.'}</span></div>
         <ul class="recruits">${recruits || '<li class="subtext">Nobody looking for work right now.</li>'}</ul>
-      </div>`;
+      </div>
+      ${this.roboticsPanels(s, robotics)}`;
   }
 
 

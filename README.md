@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.8**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
+Current version **v3.6.9**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
 
 ## Run it
 
@@ -35,6 +35,7 @@ Then open http://localhost:8080.
 15. **Recover a stolen ship.** A deeply disgruntled captain with independent authority and enough willing crew can steal a hull at an insecure port. Follow the sightings on the chart, file a claim at a secure Union port, and search the docks. Recover the original hull through a seizure or a negotiated return while the trail is warm.
 16. **Operate the Kittiwake’s hangar.** The original skiff travels inside the cruiser. At a station, open **Ship → Hangar** to unberth it for independent or fleet orders. When both ships are docked together, recover the skiff and bring its crew aboard the cruiser.
 17. **Fit the Kittiwake’s flight deck.** At a shipyard, open **Ship → Flight deck** to fit two racks and buy a one-seat Flint interceptor or two-seat Gull utility launch. Assign fit crew with Navigation 50 for pilots and Engineering 48 for the Gull’s systems seat. Unberth the craft for local work from the chart, or call them to a rendezvous and recover them for gate travel. Keep them aboard to launch during combat. The Flint can screen the cruiser or make a riskier intercept. The Gull can support targeting and escape or scout a contact on the Bridge while underway.
+18. **Outfit the crew.** At a shipyard, open **Crew → Task robots** to buy a Rig engineering unit or a Ward security unit. The stronger models cost more and require an established reputation. Powered units cost supplies and need service as they wear. Meet android and augmented specialists under **Specialist contracts** at New Canaan and Arclight.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -96,6 +97,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.9 — Robots and specialist crew
+
+- Buy basic or advanced Rig engineering and Ward security robots. On duty, a Rig can stabilize worn systems in flight and a Ward can take damage to prevent an injury. A unit's condition affects its contribution, and yards can service or buy used units.
+- Meet Sable Renn, an android security specialist, and Lina Correia, an augmented human engineer. Both join under ordinary crew contracts, with pay, promotions and the ability to leave.
+- At Arclight, help discharge an android navigator’s service lien. Nacre Sen chooses her own employer afterward. If you pass, the yard workers’ fund acts and she looks for work at New Canaan.
 
 ### v3.6.8 — Kittiwake flight deck
 

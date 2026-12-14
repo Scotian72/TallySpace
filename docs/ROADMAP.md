@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.8)
+## 1. Where things stand (v3.6.9)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -27,6 +27,8 @@ V3.6.6 adds map course previews, captain spending caps, company pay scales, crew
 V3.6.7 adds rare captain thefts with a real missing hull, moving leads, and legal or negotiated recovery. The Kittiwake can carry and deploy its original skiff.
 
 V3.6.8 gives the Kittiwake two more racks. The Flint is a one-seat interceptor. The two-seat Gull scouts route contacts, supports the carrier’s sensors, and handles local survey and rescue work. Deployed craft take map and formation orders in their region. Berth them for gate travel, or launch them in combat while they are aboard.
+
+V3.6.9 adds four task-robot models and three hireable specialists, including two androids and an augmented engineer. Robots have supply and maintenance costs. People keep ordinary crew contracts. The Arclight service-lien petition goes ahead through the workers' fund if you leave it unanswered.
 
 | Frontier region | Why to visit |
 |---|---|
@@ -69,6 +71,7 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 - ~~A living Reach and a rival company~~ (done in v2.5).
 - ~~A second region through a jump gate~~ (done in v2.6).
 - **Frontier progression beyond the Shoals.** The Cinder Belt now has its first timed supply chain and a local carrier. Build journeys and scheduled markets that use the other sectors.
+- **First contact.** Chart independently governed territory beyond the frontier. Give a hostile border and a trading port different crossing rules and different consequences for waiting. See [first contact and territorial borders](VISION.md#6-first-contact-and-territorial-borders).
 - **Take command:** swap which ship you fly when two are docked together.
 - ~~Officer slots with real roles~~ (done in v2.7: Pilot, Chief Engineer, Security Chief). Next: a **quartermaster** (cargo and pay) and a **medic** post.
 - **Bigger money sinks:** hull refits that raise max condition, crew training, station property.

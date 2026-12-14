@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import GameSession from '../src/engine/GameSession.js';
 import RNG from '../src/engine/RNG.js';
 import AutoplayBot from '../src/testing/AutoplayBot.js';
-import { startEvent } from '../src/engine/EventDirector.js';
+import { getCheckOdds, startEvent } from '../src/engine/EventDirector.js';
 import { amortizedWeeklyPayment } from '../src/engine/Loan.js';
 import { EVENTS } from '../src/data/events.js';
 import { generateCompanionCandidates } from '../src/data/companionTemplates.js';
@@ -20,6 +20,8 @@ import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { newTestGame, newDerelictGame, newFleetCommandGame, newRecoveryGame, newHangarGame, newFlightDeckGame } from './helpers.mjs';
 import { DECK_RULES, SMALL_CRAFT } from '../src/data/smallCraft.js';
+import { ANDROID_PETITION, ROBOT_MODELS } from '../src/data/robotics.js';
+import * as Robotics from '../src/engine/Robotics.js';
 import * as Derelict from '../src/engine/Derelict.js';
 import * as Course from '../src/engine/Course.js';
 import * as Combat from '../src/engine/Combat.js';
@@ -4523,6 +4525,137 @@ test('FD10 an intercepting Flint trades carrier screening for hit chance and sav
   assert.equal(attack.wing[0].mission, 'intercept');
   assert.ok(attack.tactics.find((t) => t.id === 'close').wingShots[0].hit
     > screen.tactics.find((t) => t.id === 'close').wingShots[0].hit);
+});
+
+test('RB1 a stronger task unit assists its own specialty, with one bonus per specialty and a duty limit', () => {
+  const g = newFlightDeckGame();
+  const cash = g.company.cash;
+  const crew = g.company.crew.length;
+  const military = { skill: 'tactical', dc: 68 };
+  const defenseOdds = getCheckOdds(g, military).chance;
+  assert.equal(g.roboticsAction('buy', 'ward-3').ok, false);
+  assert.ok(g.roboticsAction('buy', 'ward-1').ok);
+  g.reputation = 40;
+  assert.ok(g.roboticsAction('buy', 'ward-3').ok);
+  assert.ok(g.roboticsAction('buy', 'rig-1').ok);
+  assert.equal(g.getRobotAssist('engineering'), 0);
+  assert.equal(g.getRobotAssist('tactical'), ROBOT_MODELS['ward-3'].assist);
+  assert.ok(getCheckOdds(g, military).chance > defenseOdds);
+  assert.equal(g.company.crew.length, crew);
+  assert.equal(g.company.cash, cash - ROBOT_MODELS['ward-1'].cost - ROBOT_MODELS['ward-3'].cost - ROBOT_MODELS['rig-1'].cost);
+  assert.equal(g.roboticsAction('toggle', 'RU-3').ok, false);
+  assert.ok(g.roboticsAction('toggle', 'RU-1').ok);
+  assert.ok(g.roboticsAction('toggle', 'RU-3').ok);
+  assert.equal(g.getRobotAssist('engineering'), 3);
+  assert.equal(g.getRobotAssist('navigation'), 0);
+  const quote = g.getContractQuote(g.contractBoard.contracts[0]);
+  assert.equal(quote.robotCost, quote.days * (ROBOT_MODELS['rig-1'].daily + ROBOT_MODELS['ward-3'].daily));
+  assert.equal(quote.profitIfSuccess, quote.payout - quote.wages - quote.fuelCost - quote.toll - quote.robotCost);
+});
+
+test('RB2 powered robots wear in flight and a yard can service or sell them after reload', () => {
+  let g = newFlightDeckGame();
+  assert.ok(g.roboticsAction('buy', 'rig-1').ok);
+  assert.ok(g.travel('hollow-drift').ok);
+  g = roundTrip(g);
+  const before = g.company.cash;
+  Robotics.roboticsDay(g);
+  assert.equal(g.company.cash, before - ROBOT_MODELS['rig-1'].daily);
+  assert.equal(g.getRoboticsView().units[0].condition, 98);
+  assert.equal(g.roboticsAction('service', 'RU-1').ok, false);
+  g.robotics.units[0].condition = 35;
+  Robotics.roboticsDay(g);
+  assert.equal(g.getRobotAssist('engineering'), 0);
+  assert.equal(g.getRoboticsView().units[0].on, false);
+  for (let i = 0; i < 12 && g.ship.travelPlan; i += 1) play(g, 1);
+  g.ship.location = 'arclight-yard';
+  const { service } = g.getRoboticsView().units[0];
+  const cash = g.company.cash;
+  assert.ok(g.roboticsAction('service', 'RU-1').ok);
+  assert.equal(g.company.cash, cash - service);
+  assert.equal(g.getRoboticsView().units[0].condition, 100);
+  const { sale } = g.getRoboticsView().units[0];
+  assert.ok(g.roboticsAction('sell', 'RU-1').ok);
+  assert.equal(g.company.cash, cash - service + sale);
+  assert.equal(g.getRoboticsView().units.length, 0);
+});
+
+test('RB3 an android and an augmented specialist sign paid contracts and retain identities across load', () => {
+  let g = newFlightDeckGame();
+  assert.ok(g.roboticsAction('hire', 'lina').ok);
+  g.ship.location = 'new-canaan';
+  assert.ok(g.roboticsAction('hire', 'sable').ok);
+  g = roundTrip(g);
+  assert.deepEqual(g.robotics.recruited, ['lina', 'sable']);
+  const sable = g.company.crew.find((crew) => crew.specialistId === 'sable');
+  const lina = g.company.crew.find((crew) => crew.specialistId === 'lina');
+  assert.equal(sable.pronouns, 'they');
+  assert.equal(lina.pronouns, 'she');
+  assert.ok(g.crewDailyPay(sable) >= 220);
+  assert.ok(g.crewDailyPay(lina) >= 205);
+  assert.ok(g.activeCrew().includes(sable));
+  assert.equal(g.roboticsAction('hire', 'sable').ok, false);
+  assert.equal(g.getRoboticsView().units.length, 0);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('RB4 either the player or the workers can discharge the lien, and the android signs separately', () => {
+  let paid = newFlightDeckGame();
+  Robotics.notePetition(paid);
+  const count = paid.company.crew.length;
+  const cash = paid.company.cash;
+  assert.equal(paid.roboticsAction('hire', 'nacre').ok, false);
+  assert.ok(paid.roboticsAction('back-petition').ok);
+  assert.equal(paid.company.cash, cash - ANDROID_PETITION.releaseCost);
+  assert.equal(paid.company.crew.length, count);
+  paid = roundTrip(paid);
+  assert.ok(paid.roboticsAction('hire', 'nacre').ok);
+  assert.equal(paid.company.crew.at(-1).specialistId, 'nacre');
+  assert.ok(paid.crewDailyPay(paid.company.crew.at(-1)) > 0);
+
+  let ignored = newFlightDeckGame();
+  Robotics.notePetition(ignored);
+  const due = ignored.robotics.petition.due;
+  ignored.ship.location = 'new-canaan';
+  ignored = roundTrip(ignored);
+  play(ignored, due - ignored.day + 1);
+  assert.equal(ignored.robotics.petition.result, 'guild');
+  assert.equal(ignored.roboticsAction('back-petition').ok, false);
+  assert.ok(ignored.getRoboticsView().specialists.some((person) => person.id === 'nacre'));
+  assert.ok(ignored.roboticsAction('hire', 'nacre').ok);
+});
+
+test('RB5 an industrial Rig patches the most worn eligible system in flight and never repairs the hull', () => {
+  const g = newFlightDeckGame();
+  g.reputation = 40;
+  assert.ok(g.roboticsAction('buy', 'rig-3').ok);
+  g.ship.compartments.sensors = 54;
+  g.ship.compartments.reactor = 69;
+  const hull = g.ship.integrity;
+  assert.ok(g.travel('hollow-drift').ok);
+  Robotics.roboticsDay(g);
+  assert.equal(g.ship.compartments.sensors, 56);
+  assert.equal(g.ship.compartments.reactor, 69);
+  assert.equal(g.ship.integrity, hull);
+  assert.equal(g.stats.robotRepairPoints, 2);
+  assert.ok(g.roboticsAction('toggle', 'RU-1').ok);
+  Robotics.roboticsDay(g);
+  assert.equal(g.stats.robotRepairPoints, 2);
+});
+
+test('RB6 a powered Ward protects a crew member and takes the wear itself during combat', () => {
+  const g = newFlightDeckGame();
+  assert.ok(g.roboticsAction('buy', 'ward-1').ok);
+  Combat.startCombat(g, 'bounty', { threat: 70 });
+  g.pendingCombat.enemyGuns = 130;
+  const attacks = [100, 1];
+  const outcomes = [0.95, 0.99, 0.01];
+  g.rng.int = (lo) => attacks.shift() ?? lo;
+  g.rng.next = () => outcomes.shift() ?? 0.99;
+  assert.ok(g.combatRound('hail').ok);
+  assert.equal(g.stats.robotCrewProtected, 1);
+  assert.equal(g.getRoboticsView().units[0].condition, 100 - ROBOT_MODELS['ward-1'].coverWear);
+  assert.ok(g.company.crew.every((member) => member.isFit));
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
