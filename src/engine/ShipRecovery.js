@@ -1,3 +1,4 @@
+import { formatTallies } from '../currency.js';
 import { systemById } from '../data/systems.js';
 import { operatorHullLimit, SHIP_RECOVERY_RULES as RULES } from '../data/fleetCommand.js';
 import { cleanStoredFleetShip } from './SaveValidator.js';
@@ -168,7 +169,7 @@ export function handleRecovery(s, id, action) {
   s.fleet.push(entry);
   if (action === 'seizure') s.changeReputation(2);
   s.stats.fleetRecovered = (s.stats.fleetRecovered ?? 0) + 1;
-  const message = `${item.name} recovered at ${stationName(item.location)} for $${cost.toLocaleString()}. It needs a new captain.`;
+  const message = `${item.name} recovered at ${stationName(item.location)} for ${formatTallies(cost)}. It needs a new captain.`;
   closeCase(s, item, action, message);
   return s.say(message);
 }

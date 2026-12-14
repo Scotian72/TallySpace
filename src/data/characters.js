@@ -1,3 +1,4 @@
+import { formatTallies } from '../currency.js';
 // People worth knowing. Six written characters who turn up in the recruit
 // pool at one station and stay there until you hire them. Once aboard your
 // own ship, each one's story moves on in beats: scripted events that fire
@@ -19,7 +20,7 @@
 
 const flag = (s, id, f) => Boolean(s.characters?.[id]?.flags?.[f]);
 const crewOf = (s, id) => s.company.crew.find((c) => c.characterId === id) ?? null;
-const cash = (n) => (s) => (s.company.cash >= n ? null : `Needs $${n.toLocaleString()}`);
+const cash = (n) => (s) => (s.company.cash >= n ? null : `Needs ${formatTallies(n)}`);
 const inRegion = (r) => (s) => s.region === r;
 
 export const CHARACTERS = [
@@ -235,7 +236,7 @@ export const CHARACTER_EVENTS = [
     title: 'Two Weeks',
     text: () => 'Teo asks to talk somewhere private. There is a clinic at New Canaan with a two-week program for spacers. "I\'ve tried before. Last time I had no ship to come back to, so I didn\'t." He wants to know whether his bunk will still be his.',
     options: [
-      { label: 'Keep his bunk and pay for the clinic', hint: '$2,500; off duty for two weeks', requires: cash(2500), effects: { cash: -2500, character: { id: 'teo', offDuty: 14, offDutyReason: 'at the clinic', loyalty: 20, flag: 'clinicPaid', story: 'Went to the clinic at New Canaan. You paid.' } },
+      { label: 'Keep his bunk and pay for the clinic', hint: '2,500 GT; off duty for two weeks', requires: cash(2500), effects: { cash: -2500, character: { id: 'teo', offDuty: 14, offDutyReason: 'at the clinic', loyalty: 20, flag: 'clinicPaid', story: 'Went to the clinic at New Canaan. You paid.' } },
         text: () => 'He doesn\'t say anything. He shakes your hand for slightly too long, and goes.' },
       { label: 'Keep his bunk; he pays his own way', hint: 'Off duty for two weeks', effects: { character: { id: 'teo', offDuty: 14, offDutyReason: 'at the clinic', loyalty: 10, flag: 'clinic', story: 'Went to the clinic at New Canaan. You kept his bunk.' } },
         text: () => '"That\'s more than I\'ve had before," he says.' },
@@ -274,7 +275,7 @@ export const CHARACTER_EVENTS = [
         success: { character: { id: 'mira', loyalty: 8, story: 'You lied to a Consortium cutter for her.' } },
         successText: () => 'The cutter accepts your manifest and peels away. Mira lets out a breath she seems to have been holding for a year.',
         failure: { standingAt: { id: 'halvorsen-deep', amount: -8 }, cash: -1500, character: { id: 'mira', loyalty: 10, story: 'You lied for her and were fined for it.' } },
-        failureText: () => 'They scan the ship, find her, and fine you $1,500 for a false manifest. They don\'t take her. Mira looks at you as if you\'d done something brave.' },
+        failureText: () => 'They scan the ship, find her, and fine you 1,500 GT for a false manifest. They don\'t take her. Mira looks at you as if you\'d done something brave.' },
       { label: 'Hand her over', hint: 'The Consortium will be grateful. The crew will not.', effects: { standingRegion: { region: 'shoals', amount: 6 }, morale: -8, character: { id: 'mira', leaves: true, story: 'Handed over to a Consortium cutter.' } },
         text: () => 'Mira doesn\'t argue. She packs one bag. At the airlock she says, "I liked it here," and that is the worst part.' }
     ]
@@ -306,9 +307,9 @@ export const CHARACTER_EVENTS = [
       effects: { character: { id: 'nadia', flag: 'bounty', loyalty: -6, story: 'Cordite posted the bounty while you kept out of it.' } },
       text: () => 'Cordite files the bounty. Nadia forwards you a copy, with nothing added.' },
     title: 'Breach of Contract',
-    text: () => 'A Cordite Security agent finds you at the dock with a tablet. Nadia Voss is in breach of contract: she walked off a job two years ago. The penalty is $6,000. "Or we post it as a bounty. Your call, captain. Hers too, I suppose." Nadia is standing behind you. She doesn\'t say anything.',
+    text: () => 'A Cordite Security agent finds you at the dock with a tablet. Nadia Voss is in breach of contract: she walked off a job two years ago. The penalty is 6,000 GT. "Or we post it as a bounty. Your call, captain. Hers too, I suppose." Nadia is standing behind you. She doesn\'t say anything.',
     options: [
-      { label: 'Pay it', hint: '$6,000', requires: cash(6000), effects: { cash: -6000, character: { id: 'nadia', loyalty: 25, morale: 10, flag: 'paid', story: 'You paid off her Cordite penalty.' } },
+      { label: 'Pay it', hint: '6,000 GT', requires: cash(6000), effects: { cash: -6000, character: { id: 'nadia', loyalty: 25, morale: 10, flag: 'paid', story: 'You paid off her Cordite penalty.' } },
         text: () => 'You pay. Nadia says nothing until the agent has gone. Then: "I\'ll pay you back." You both know she means more than the money.' },
       { label: 'Call their bluff', hint: 'Command check', check: { skill: 'command', dc: 62 },
         success: { rep: 2, character: { id: 'nadia', loyalty: 12, story: 'You called Cordite\'s bluff. They backed down.' } },
@@ -368,7 +369,7 @@ export const CHARACTER_EVENTS = [
     options: [
       { label: 'Send Pip home to school', effects: { morale: -4, rep: 1, character: { id: 'pip', leaves: true, story: 'Went home to finish school.' } },
         text: () => 'Pip goes. They write every week for a while: long letters, mostly about engines.' },
-      { label: 'Pay for distance schooling', hint: '$2,000', requires: cash(2000), effects: { cash: -2000, character: { id: 'pip', loyalty: 20, morale: 10, flag: 'schooled', story: 'Stayed aboard, studying by correspondence. You paid.' } },
+      { label: 'Pay for distance schooling', hint: '2,000 GT', requires: cash(2000), effects: { cash: -2000, character: { id: 'pip', loyalty: 20, morale: 10, flag: 'schooled', story: 'Stayed aboard, studying by correspondence. You paid.' } },
         text: () => 'Elena reads the course list twice and signs. "They do their lessons," she tells you. "Every one." Pip does.' },
       { label: 'Let Pip decide', hint: 'Command check: convince Elena', check: { skill: 'command', dc: 56 },
         success: { character: { id: 'pip', loyalty: 15, story: 'Chose the ship. Their mother came round, eventually.' } },

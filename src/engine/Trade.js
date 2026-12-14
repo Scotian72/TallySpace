@@ -2,6 +2,7 @@
 // drift in price, and a sense of what's normal. Buying drains stock and
 // raises the price; selling floods it and lowers the price. You only see live
 // prices where you're docked; everywhere else you go on what you saw last.
+import { formatTallies } from '../currency.js';
 import RNG from './RNG.js';
 import { GOODS, GOOD_IDS, STATION_TRADE, TRADE_RULES as T } from '../data/trade.js';
 import { systems, systemById } from '../data/systems.js';
@@ -191,7 +192,7 @@ export function buyBlocker(s, good, qty) {
   if (qty > available) return `They only have ${available} units available to sell.`;
   if (qty > holdFree(s)) return holdFree(s) ? `Only ${holdFree(s)} units of hold free.` : 'The hold is full.';
   const { total } = quote(s, s.ship.location, good, qty, 'buy');
-  if (total > s.company.cash) return `That's $${total.toLocaleString()}; you have $${Math.max(0, Math.round(s.company.cash)).toLocaleString()}.`;
+  if (total > s.company.cash) return `That's ${formatTallies(total)}; you have ${formatTallies(Math.max(0, Math.round(s.company.cash)))}.`;
   return null;
 }
 
@@ -348,7 +349,7 @@ export function onArrival(s, station) {
   s.heat = (s.heat ?? 0) + T.customsHeat;
   s.stats.fines = (s.stats.fines ?? 0) + fine;
   Factions.onCustomsSeized(s, station);
-  const msg = `Customs at ${systemById[station].short} searched the hold and seized ${lost.join(', ')}. Fined $${fine.toLocaleString()}.`;
+  const msg = `Customs at ${systemById[station].short} searched the hold and seized ${lost.join(', ')}. Fined ${formatTallies(fine)}.`;
   s.log(msg);
   return msg;
 }
@@ -425,7 +426,7 @@ export function convoyTrade(s) {
     s.trackFinance?.({ tradeSell: o.total });
     const tr = s.stats.trade ?? {};
     s.stats.trade = { ...tr, sold: (tr.sold ?? 0) + o.total, profit: (tr.profit ?? 0) + o.total - o.basis };
-    return `sold ${o.qty} units to the convoy, +$${o.total.toLocaleString()}`;
+    return `sold ${o.qty} units to the convoy, +${formatTallies(o.total)}`;
   }
   if (!o.qty) return null;
   const h = s.market.hold[o.good] ?? { qty: 0, cost: 0, since: s.day };
@@ -435,5 +436,5 @@ export function convoyTrade(s) {
   s.company.cash -= o.total;
   s.trackFinance?.({ tradeBuy: o.total });
   s.stats.trade = { ...(s.stats.trade ?? {}), bought: (s.stats.trade?.bought ?? 0) + o.total };
-  return `bought ${o.qty} ${GOODS_NAME(o.good)}, -$${o.total.toLocaleString()}`;
+  return `bought ${o.qty} ${GOODS_NAME(o.good)}, -${formatTallies(o.total)}`;
 }

@@ -1,5 +1,6 @@
 // Browser entry point: wires the page to a GameSession. All game rules live in
 // src/engine; this file only handles screens, saving, and input.
+import { formatTallies } from './currency.js';
 import GameSession from './engine/GameSession.js';
 import RNG, { makeSeed } from './engine/RNG.js';
 import { GAME_VERSION, SAVE_KEY, LEGACY_SAVE_KEYS, OBSOLETE_SAVE_KEYS, BOT_SEED } from './constants.js';
@@ -130,7 +131,7 @@ const handlers = {
   'advance-10': () => {
     const loan = session.loan;
     const due = loan.balance > 0 && loan.nextDueDay - session.day <= 10 && session.company.cash < Math.min(loan.weeklyPayment, loan.balance);
-    if (due && !window.confirm(`A $${loan.weeklyPayment.toLocaleString()} loan payment is due on day ${loan.nextDueDay} and you can't cover it yet. Advance anyway?`)) return;
+    if (due && !window.confirm(`A ${formatTallies(loan.weeklyPayment)} loan payment is due on day ${loan.nextDueDay} and you can't cover it yet. Advance anyway?`)) return;
     advance(10);
   },
   hire: (i) => commit(session.hireCrew(Number(i))),
@@ -145,7 +146,7 @@ const handlers = {
   },
   'robotics-sell': (id) => {
     const unit = session.getRoboticsView().units.find((item) => item.id === id);
-    if (unit?.sale != null && window.confirm(`Sell ${unit.name} for $${unit.sale.toLocaleString()}?`)) {
+    if (unit?.sale != null && window.confirm(`Sell ${unit.name} for ${formatTallies(unit.sale)}?`)) {
       commit(session.roboticsAction('sell', id));
     }
   },
@@ -173,7 +174,7 @@ const handlers = {
   'fleet-post': (arg) => { const [id, i, post] = String(arg).split('|'); commit(session.setFleetPost(id, i, post || null)); },
   dismiss: (i) => {
     const c = session.company.crew[Number(i)];
-    if (c && window.confirm(`Let ${c.name} go? Severance is $${(session.crewDailyPay(c) * 3).toLocaleString()} and the crew won't like it.`)) commit(session.dismissCrew(Number(i)));
+    if (c && window.confirm(`Let ${c.name} go? Severance is ${formatTallies((session.crewDailyPay(c) * 3))} and the crew won't like it.`)) commit(session.dismissCrew(Number(i)));
   },
   rest: () => commit(session.restCrew()),
   refuel: () => commit(session.refuel()),
@@ -204,7 +205,7 @@ const handlers = {
   'gull-scout': (index) => commit(session.scoutCourse(Number(index))),
   'sell-deck-craft': (id) => {
     const craft = session.getFlightDeckView()?.craft.find((item) => item.id === id);
-    if (craft?.sale != null && window.confirm(`Sell ${craft.name} and free its rack for $${craft.sale.toLocaleString()}?`)) {
+    if (craft?.sale != null && window.confirm(`Sell ${craft.name} and free its rack for ${formatTallies(craft.sale)}?`)) {
       commit(session.fleetCommandAction('sell-craft', id));
     }
   },
@@ -233,7 +234,7 @@ const handlers = {
   'buy-ship': (arg) => {
     const [id, how] = String(arg).split('|');
     const listing = session.getShipMarket().find((l) => l.id === id);
-    if (listing && window.confirm(`Buy the ${listing.name} for $${listing.price.toLocaleString()} and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay cash.' : 'Canaan Mutual finances the rest.'}`)) commit(session.buyUsedShip(id, how !== 'cash'));
+    if (listing && window.confirm(`Buy the ${listing.name} for ${formatTallies(listing.price)} and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay cash.' : 'Canaan Mutual finances the rest.'}`)) commit(session.buyUsedShip(id, how !== 'cash'));
   },
   'order-ship': ({ design, name }) => commit(session.orderShip(design, name)),
   'cancel-order': () => {
@@ -246,7 +247,7 @@ const handlers = {
   'fleet-buy': (arg) => {
     const [id, how] = String(arg).split('|');
     const listing = session.getShipMarket().find((l) => l.id === id);
-    if (listing && window.confirm(`Add the ${listing.name} to your fleet for $${listing.price.toLocaleString()}? You keep the ${session.ship.name}. ${how === 'cash' ? 'You pay cash.' : 'The balance goes on your Canaan Mutual loan.'}`)) commit(session.buyUsedForFleet(id, how !== 'cash'));
+    if (listing && window.confirm(`Add the ${listing.name} to your fleet for ${formatTallies(listing.price)}? You keep the ${session.ship.name}. ${how === 'cash' ? 'You pay cash.' : 'The balance goes on your Canaan Mutual loan.'}`)) commit(session.buyUsedForFleet(id, how !== 'cash'));
   },
   'fleet-delivery': (arg) => {
     const how = String(arg).split('|')[1];
@@ -287,9 +288,9 @@ const handlers = {
     const entry = session.getFleetShip(id);
     if (!entry) return;
     const q = session.getFleetSaleQuote(entry);
-    const parts = [`Sell the ${entry.ship.name} to the yard for $${q.value.toLocaleString()}?`];
-    if (q.toLender) parts.push(`$${q.toLender.toLocaleString()} goes to Canaan Mutual first.`);
-    if (q.laidOff) parts.push(`${q.laidOff} crew have no bunk on your ship and will be laid off ($${q.severance.toLocaleString()} severance).`);
+    const parts = [`Sell the ${entry.ship.name} to the yard for ${formatTallies(q.value)}?`];
+    if (q.toLender) parts.push(`${formatTallies(q.toLender)} goes to Canaan Mutual first.`);
+    if (q.laidOff) parts.push(`${q.laidOff} crew have no bunk on your ship and will be laid off (${formatTallies(q.severance)} severance).`);
     if (window.confirm(parts.join(' '))) commit(session.sellFleetShip(id));
   },
   'rename-ship': () => {

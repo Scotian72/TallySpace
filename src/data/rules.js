@@ -11,17 +11,17 @@ import { FRONTIER_STATIONS } from './frontierChart.js';
 export const DIFFICULTIES = {
   easy: {
     id: 'easy', label: 'Easy', tagline: 'Friendly bank',
-    description: 'Smaller ship loan at 5% interest, $32k starting cash, four missed payments allowed, gentler events.',
+    description: 'Smaller ship loan at 5% interest, 32k GT starting cash, four missed payments allowed, gentler events.',
     startCash: 32000, loanFactor: 0.65, apr: 0.05, creditLimit: 12000, strikeLimit: 4, eventSeverity: 0.75, overdraftRate: 0.0004
   },
   normal: {
     id: 'normal', label: 'Normal', tagline: 'Standard terms',
-    description: 'Full ship loan at 8% interest, $26k starting cash, three missed payments and the bank takes the ship.',
+    description: 'Full ship loan at 8% interest, 26k GT starting cash, three missed payments and the bank takes the ship.',
     startCash: 26000, loanFactor: 1, apr: 0.08, creditLimit: 8000, strikeLimit: 3, eventSeverity: 1, overdraftRate: 0.0006
   },
   hard: {
     id: 'hard', label: 'Hard', tagline: 'Loan shark',
-    description: 'Oversized loan at 11% interest, $20k starting cash, a thin overdraft, and harsher events.',
+    description: 'Oversized loan at 11% interest, 20k GT starting cash, a thin overdraft, and harsher events.',
     startCash: 20000, loanFactor: 1.25, apr: 0.11, creditLimit: 5000, strikeLimit: 3, eventSeverity: 1.25, overdraftRate: 0.0009
   }
 };
@@ -206,7 +206,7 @@ export const COMMAND_STYLES = {
   Measured: { effects: { fatigueMult: 0.95 }, summary: 'Steady watch rotations: crew tire 5% slower.' },
   Aggressive: { effects: { payoutMult: 1.05, incidentMult: 1.15 }, summary: 'Push hard: +5% pay, 15% more travel incidents.' },
   Defensive: { effects: { damageMult: 0.85, speedMult: 0.95 }, summary: 'Play it safe: 15% less damage, 5% slower voyages.' },
-  Pragmatic: { effects: { repairCostMult: 0.93, fuelUseMult: 0.95 }, summary: 'Watch every credit: cheaper repairs and fuel.' }
+  Pragmatic: { effects: { repairCostMult: 0.93, fuelUseMult: 0.95 }, summary: 'Watch every Galactic Tally: cheaper repairs and fuel.' }
 };
 
 // Traits. `ship` effects apply to the whole ship while that crew member is

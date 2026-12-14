@@ -1,6 +1,7 @@
 // New kinds of work (v3.0): combat ratings, the law (heat), special payouts
 // for mining and prospecting, and wear from hard jobs. Works for the flagship
 // and, through a fleet view, for fleet ships.
+import { formatTallies } from '../currency.js';
 import { CONTRACT_TYPES, COMBAT, LAW } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
 import { smallCraftOf } from '../data/smallCraft.js';
@@ -102,7 +103,7 @@ export function onArrival(s, stationId) {
   s.trackFinance?.({ fees: fine });
   s.heat = Math.max(0, h - LAW.fineHeatDrop);
   s.stats.fines = (s.stats.fines ?? 0) + fine;
-  const msg = `A Patrol boarding party met the ship at ${systemById[stationId].short}. Fined $${fine.toLocaleString()}.`;
+  const msg = `A Patrol boarding party met the ship at ${systemById[stationId].short}. Fined ${formatTallies(fine)}.`;
   s.log(msg);
   return msg;
 }
@@ -119,7 +120,7 @@ export function settleBlocker(s) {
   if (heatOf(s) < 1) return 'Your record is clean.';
   if (s.ship.travelPlan) return 'Dock at a Patrol office first.';
   if ((s.securityOf?.(s.ship.location) ?? 0) < LAW.settleAtSecurity) return 'Only a Patrol office at a well-policed station (security 80+) can clear your record.';
-  if (s.company.cash < settleCost(s)) return `Settling costs $${settleCost(s).toLocaleString()}.`;
+  if (s.company.cash < settleCost(s)) return `Settling costs ${formatTallies(settleCost(s))}.`;
   return null;
 }
 
@@ -130,7 +131,7 @@ export function settle(s) {
   s.company.cash -= cost;
   s.trackFinance?.({ fees: cost });
   s.heat = 0;
-  return { ok: true, message: `You pay $${cost.toLocaleString()} in fines and back duties. Your record is clean.` };
+  return { ok: true, message: `You pay ${formatTallies(cost)} in fines and back duties. Your record is clean.` };
 }
 
 // After an illegal job: heat, fines if caught, and the station remembers.
@@ -145,7 +146,7 @@ export function afterIllegalJob(s, contract, result, payout) {
     s.company.cash -= fine;
     s.trackFinance?.({ fees: fine });
     s.stats.fines = (s.stats.fines ?? 0) + fine;
-    note = ` Caught: fined $${fine.toLocaleString()}.`;
+    note = ` Caught: fined ${formatTallies(fine)}.`;
   }
   return note;
 }

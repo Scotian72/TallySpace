@@ -1,6 +1,7 @@
 // Radio calls from fleet captains: picking a call, the captain's
 // recommendation, skill checks, outcomes, trust, and follow-up calls.
 // A pending call pauses the calendar the same way a choice event does.
+import { formatTallies, formatSignedTallies } from '../currency.js';
 import { FLEET_CALLS, fleetCallsById, TEMPERAMENTS, temperamentOf, DISPUTE_REASONS } from '../data/fleetCalls.js';
 import { noteInjury } from './Growth.js';
 import { FLEET_RULES as F } from '../data/shipyard.js';
@@ -200,7 +201,7 @@ function applyFleetEffects(s, entry, fx, ctx, rec) {
   if (fx.cash) {
     const amount = Math.round(fx.cash < 0 ? fx.cash * severity : fx.cash);
     if (amount >= 0) earn(s, entry, amount); else spend(s, entry, -amount, 'otherExpense');
-    changes.push(`${amount >= 0 ? '+' : '-'}$${Math.abs(amount).toLocaleString()}`);
+    changes.push(formatSignedTallies(amount));
   }
   if (fx.fuel) {
     const before = ship.fuel;
@@ -252,7 +253,7 @@ function applyFleetEffects(s, entry, fx, ctx, rec) {
       spend(s, entry, severance, 'otherExpense');
       entry.crew = entry.crew.filter((m) => m !== c);
       ship.crewCount = entry.crew.length;
-      changes.push(`${c.name} let go ($${severance.toLocaleString()})`);
+      changes.push(`${c.name} let go (${formatTallies(severance)})`);
     }
   }
   if (fx.recruit && entry.crew.length < ship.maxCrew) {
@@ -275,7 +276,7 @@ function applyFleetEffects(s, entry, fx, ctx, rec) {
       captain.wage = Math.round(current * fx.captainWage);
       captain.baseWage = current === contracted ? Math.round(base * fx.captainWage)
         : Math.round(captain.wage / (1 + 0.04 * ((captain.level ?? 1) - 1)));
-      changes.push(`${captain.name} now earns $${captain.wage.toLocaleString()}/day`);
+      changes.push(`${captain.name} now earns ${formatTallies(captain.wage)}/day`);
     }
     if (fx.captainLoyalty) { captain.loyalty = clamp(captain.loyalty + fx.captainLoyalty); changes.push(`${captain.name} loyalty +${fx.captainLoyalty}`); }
     if (fx.captainMorale) { captain.morale = clamp(captain.morale + fx.captainMorale); changes.push(`${captain.name} morale ${fx.captainMorale}`); }

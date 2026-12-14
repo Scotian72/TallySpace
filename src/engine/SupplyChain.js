@@ -1,3 +1,4 @@
+import { formatTallies } from '../currency.js';
 import { CINDER_CHAIN as CHAIN } from '../data/supplyChain.js';
 import { laneDays, systemById } from '../data/systems.js';
 import * as Reach from './Reach.js';
@@ -236,7 +237,7 @@ export function finishChainContract(s, contract, result, { abandoned = false, en
     s.company.cash -= CHAIN.lateFee;
     s.trackFinance({ fees: CHAIN.lateFee });
     if (entry) entry.totals.costs += CHAIN.lateFee;
-    s.log(`The Bellows cooperative charged $${CHAIN.lateFee.toLocaleString()} for the late Cinder shipment.`);
+    s.log(`The Bellows cooperative charged ${formatTallies(CHAIN.lateFee)} for the late Cinder shipment.`);
   }
   settle(s, entry ? 'fleet' : 'player', result, entry?.ship.name);
 }

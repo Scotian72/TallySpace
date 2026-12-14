@@ -1,5 +1,6 @@
 // Picks choice events, works out skill-check odds, and applies outcomes.
 // Hazards pause the calendar. Opportunities can expire with a written outcome.
+import { formatTallies, formatSignedTallies } from '../currency.js';
 import { EVENTS } from '../data/events.js';
 import { currentJob } from './Derelict.js';
 import { DERELICT_SYSTEMS, DERELICT_SALVAGE } from '../data/derelict.js';
@@ -213,7 +214,7 @@ export function applyEffects(s, fx, ctx) {
     const amount = Math.round(fx.cash < 0 ? fx.cash * severity : fx.cash);
     s.company.cash += amount;
     s.trackFinance(amount >= 0 ? { income: amount } : { otherExpense: -amount });
-    changes.push(`${amount >= 0 ? '+' : '-'}$${Math.abs(amount).toLocaleString()}`);
+    changes.push(formatSignedTallies(amount));
   }
   if (fx.fuel) {
     const before = s.ship.fuel;
@@ -311,7 +312,7 @@ export function applyEffects(s, fx, ctx) {
       c.wage = Math.round(c.wage * (1 + fx.raiseOf.pct / 100));
       c.baseWage = Math.round((c.baseWage ?? c.wage) * (1 + fx.raiseOf.pct / 100));
       c.loyalty = clamp(c.loyalty + 10);
-      changes.push(`${c.name} now earns $${c.wage}/day`);
+      changes.push(`${c.name} now earns ${formatTallies(c.wage)}/day`);
     }
   }
   if (fx.loseCrew) {
@@ -420,7 +421,7 @@ export function applyEffects(s, fx, ctx) {
   return changes;
 }
 
-// Rough value of an option for the autoplay bot (dollars-equivalent).
+// Rough value of an option for the autoplay bot (in Galactic Tallies).
 export function estimateOptionValue(s, optionIndex) {
   const pending = s.pendingEvent;
   const event = eventsById[pending.id];

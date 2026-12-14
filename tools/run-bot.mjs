@@ -1,5 +1,6 @@
 // Usage: node tools/run-bot.mjs [days=730] [runsPerShip=5] [style=careful|reckless] [difficulty=normal] [start=classic|derelict]
 // Plays sandboxed games with the autoplay bot and prints a balance summary.
+import { CURRENCY_PLURAL, CURRENCY_CODE, formatTallies } from '../src/currency.js';
 import AutoplayBot from '../src/testing/AutoplayBot.js';
 import { starterShips } from '../src/data/starterShips.js';
 import { newTestGame, newDerelictGame, newFleetCommandGame, newHangarGame, newFlightDeckGame, newRecoveryGame, newContactGame, newDemandGame, orderTestFleets } from './helpers.mjs';
@@ -43,7 +44,7 @@ if (copperheadSide && !['freeholds', 'consortium'].includes(copperheadSide)) {
   throw new Error('BOT_COPPERHEAD must be freeholds or consortium.');
 }
 let failures = 0;
-console.log(`${style} bot, ${difficulty}, ${days} days × ${runs} runs per ship${copperheadSide ? ` · Copperhead ${copperheadSide}` : ''}${passOpportunities ? ' · lets opportunities pass' : ''}\n`);
+console.log(`${style} bot, ${difficulty}, ${days} days × ${runs} runs per ship${copperheadSide ? ` · Copperhead ${copperheadSide}` : ''}${passOpportunities ? ' · lets opportunities pass' : ''}\nAmounts in ${CURRENCY_PLURAL} (${CURRENCY_CODE})\n`);
 const specialties = ['engineer', 'pilot', 'security'];
 for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, name: `Skiff + ${sp}` })) : starterShips) {
   const rows = [];
@@ -89,7 +90,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       console.log(`  Copperhead #${i} · pledged ${side ?? 'none'} · relief ${aid ? 'sent' : 'none'} · winner ${winner ?? 'pending'} · balance ${balance}`);
     }
     const pad = (v, n = 8) => String(v).padStart(n);
-    console.log(`${ship.name.padEnd(18)} #${i} ${r.stopReason.padEnd(16)} day ${pad(r.startDay + r.daysCompleted, 4)} cash ${pad(r.finalCash)} low ${pad(r.lowestCash)} loan ${pad(r.loanBalance, 7)} paid@${pad(r.paidOffDay ?? '-', 4)} jobs ${r.missionsSucceeded}/${r.missionsPartial}/${r.missionsFailed} rep ${pad(r.reputation, 3)} mods ${r.modulesBought} ships ${r.shipsBought ?? 0} fleet ${r.fleetSize}${r.fleetSize ? ` (${r.fleetJobs.succeeded}/${r.fleetJobs.partial}/${r.fleetJobs.failed}, ${Math.round(r.fleetProfit / 1000)}k, ${r.fleetCalls} calls)` : ''} rival ${r.rival} (took ${r.rivalSnipes}) gate ${r.licensed ? r.gateJumps : '-'} quits ${r.crewQuit} ppl [${r.characters}] off [${r.officers}] work [${r.kindsLine}]${r.derelict ? ` derelict ${r.derelict}` : ''} fights[${r.fightLine ?? ''}] trade[${r.tradeLine ?? ''}] fac[${r.factionLine ?? ''}] route[${r.service.bidsWon}w/${r.service.bidsLost}l ${r.service.termsProven} terms${r.service.firstProvenDay ? ` first@${r.service.firstProvenDay}` : ''}] pts ${r.points}${r.approachLine ? `[${r.approachLine}]` : ''} law ${r.heat}/${r.shadowJobs}/$${r.fines} ${r.grade}${pad(r.score, 5)}${r.payoffGrade ? ` (at payoff ${r.payoffGrade} ${r.payoffScore})` : ''}`);
+    console.log(`${ship.name.padEnd(18)} #${i} ${r.stopReason.padEnd(16)} day ${pad(r.startDay + r.daysCompleted, 4)} cash ${pad(r.finalCash)} low ${pad(r.lowestCash)} loan ${pad(r.loanBalance, 7)} paid@${pad(r.paidOffDay ?? '-', 4)} jobs ${r.missionsSucceeded}/${r.missionsPartial}/${r.missionsFailed} rep ${pad(r.reputation, 3)} mods ${r.modulesBought} ships ${r.shipsBought ?? 0} fleet ${r.fleetSize}${r.fleetSize ? ` (${r.fleetJobs.succeeded}/${r.fleetJobs.partial}/${r.fleetJobs.failed}, ${Math.round(r.fleetProfit / 1000)}k, ${r.fleetCalls} calls)` : ''} rival ${r.rival} (took ${r.rivalSnipes}) gate ${r.licensed ? r.gateJumps : '-'} quits ${r.crewQuit} ppl [${r.characters}] off [${r.officers}] work [${r.kindsLine}]${r.derelict ? ` derelict ${r.derelict}` : ''} fights[${r.fightLine ?? ''}] trade[${r.tradeLine ?? ''}] fac[${r.factionLine ?? ''}] route[${r.service.bidsWon}w/${r.service.bidsLost}l ${r.service.termsProven} terms${r.service.firstProvenDay ? ` first@${r.service.firstProvenDay}` : ''}] pts ${r.points}${r.approachLine ? `[${r.approachLine}]` : ''} law ${r.heat}/${r.shadowJobs}/${formatTallies(r.fines)} ${r.grade}${pad(r.score, 5)}${r.payoffGrade ? ` (at payoff ${r.payoffGrade} ${r.payoffScore})` : ''}`);
     if (r.invariantFailures.length) console.log('   ↳', r.invariantFailures[0].reasons.join(' | '));
   }
   const avg = (k) => Math.round(rows.reduce((s, r) => s + (r[k] ?? 0), 0) / rows.length);
@@ -136,6 +137,6 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   }
   if (passOpportunities) console.log(`  Passed opportunities ${rows.reduce((sum, r) => sum + r.opportunitiesPassed, 0)} · abandoned contracts ${rows.reduce((sum, r) => sum + r.missionsAbandoned, 0)}`);
   console.log(`  avg cash ${avg('finalCash')} · paid off ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')} · route proven ${proven.length}/${runs}\n`);
-  if (margins.length) console.log(`  Latest completed route margins · ${margins.filter((v) => v > 0).length}/${margins.length} profitable · average $${Math.round(margins.reduce((sum, value) => sum + value, 0) / margins.length)}\n`);
+  if (margins.length) console.log(`  Latest completed route margins · ${margins.filter((v) => v > 0).length}/${margins.length} profitable · average ${formatTallies(Math.round(margins.reduce((sum, value) => sum + value, 0) / margins.length))}\n`);
 }
 process.exit(failures ? 1 : 0);

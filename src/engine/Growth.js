@@ -1,6 +1,7 @@
 // Growth by doing: practice, skill ceilings, specialties, earned traits,
 // role ratings, market value and raise requests. Works for the flagship and
 // for fleet ships (pass the ship's crew and ship).
+import { formatTallies } from '../currency.js';
 import { SKILLS, ROLES, GROWTH_RULES as G, POST_JOBS, SPECIALTIES, EARNED_TRAITS, SKILL_LABELS } from '../data/growth.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import { postOf, noteMilestone } from './Officers.js';
@@ -174,7 +175,7 @@ export function checkRaises(s, entry = null) {
     if (worth < current * threshold || worth <= current) return;
     const amount = Math.round(current + (worth - current) * G.raiseShare);
     c.raiseAsk = { day: s.day, amount };
-    s.log(`${c.name} asks for a raise${entry ? ` aboard ${entry.ship.name}` : ''}: $${amount}/day (now $${current}). They know what they're worth: about $${worth}.`);
+    s.log(`${c.name} asks for a raise${entry ? ` aboard ${entry.ship.name}` : ''}: ${formatTallies(amount)}/day (now ${formatTallies(current)}). They know what they're worth: about ${formatTallies(worth)}.`);
   });
   crew.forEach((c) => {
     if (c.raiseAsk && s.day - c.raiseAsk.day >= G.raiseAnswerDays) answerRaise(s, c, false, { ignored: true, entry });
@@ -187,11 +188,11 @@ export function answerRaise(s, c, agree, { ignored = false, entry = null, counte
   const current = s.crewDailyPay(c, entry);
   if (counter !== null) {
     if (!Number.isSafeInteger(counter) || counter <= current || counter > ask.amount) {
-      return { ok: false, message: `Offer a whole daily rate above $${current} and up to $${ask.amount}.` };
+      return { ok: false, message: `Offer a whole daily rate above ${formatTallies(current)} and up to ${formatTallies(ask.amount)}.` };
     }
     const share = Math.max(0.3, Math.min(0.85, 0.68 - (c.loyalty - 50) / 250 + ((c.greed ?? 50) - 50) / 300));
     const minimum = current + Math.ceil((ask.amount - current) * share);
-    if (counter < minimum) return { ok: false, message: `${c.name} is holding out for $${minimum}/day. The request stays open.` };
+    if (counter < minimum) return { ok: false, message: `${c.name} is holding out for ${formatTallies(minimum)}/day. The request stays open.` };
   }
   c.raiseAsk = null;
   c.lastRaiseDay = s.day;
@@ -203,7 +204,7 @@ export function answerRaise(s, c, agree, { ignored = false, entry = null, counte
     c.raiseRefusals = 0;
     c.morale = clamp(c.morale + 8);
     c.loyalty = clamp(c.loyalty + 5);
-    return { ok: true, message: `${c.name} accepts and now earns $${s.crewDailyPay(c, entry)}/day.` };
+    return { ok: true, message: `${c.name} accepts and now earns ${formatTallies(s.crewDailyPay(c, entry))}/day.` };
   }
   c.morale = clamp(c.morale - (ignored ? 12 : 10));
   c.loyalty = clamp(c.loyalty - (ignored ? 10 : 8));
@@ -212,11 +213,11 @@ export function answerRaise(s, c, agree, { ignored = false, entry = null, counte
   if (c.raiseRefusals >= G.leaveAfterRefusals && worth >= current * G.leaveIfWorthRatio && !c.isFounder) {
     if (entry) {
       c.leavingForPay = true;
-      return { ok: true, message: s.log(`${c.name} has another offer at $${worth}/day and plans to leave ${entry.ship.name} at the next port.`) };
+      return { ok: true, message: s.log(`${c.name} has another offer at ${formatTallies(worth)}/day and plans to leave ${entry.ship.name} at the next port.`) };
     }
     s.removeCrewMember(c);
     s.stats.crewQuit += 1;
-    const gone = `${c.name} has taken a job with another outfit at $${worth}/day. Three times they asked; three times you said no.`;
+    const gone = `${c.name} has taken a job with another outfit at ${formatTallies(worth)}/day. Three times they asked; three times you said no.`;
     s.log(gone);
     return { ok: true, message: gone, left: true };
   }

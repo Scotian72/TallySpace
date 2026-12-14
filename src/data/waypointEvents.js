@@ -1,6 +1,7 @@
 // What happens at an action point. These are scripted events: the course
 // starts them when the ship reaches a place where something is waiting.
 // ctx.point is the place's name ("the Static"), ctx.Point the same capitalised.
+import { formatTallies } from '../currency.js';
 import { CONTRACT_TYPES } from './rules.js';
 import * as Trade from '../engine/Trade.js';
 import { GOODS } from './trade.js';
@@ -38,7 +39,7 @@ export const WAYPOINT_EVENTS = [
         failure: { fuel: -6, hull: -10, compartment: { engines: -6 } }, failureText: () => 'They catch your drive section with a lucky shot before you get clear.' },
       { label: 'Pay them off', hint: 'Costs money; nobody gets hurt', requires: (s) => (s.company.cash >= 800 + raiderThreat(s) * 25 ? null : 'Not enough cash'),
         effects: (s) => ({ cash: -(800 + raiderThreat(s) * 25), morale: -3 }), text: () => 'You pay. They take it and go. The crew doesn\'t say much for a while.' },
-      { label: 'Open the hold and let them take the cargo', hint: ({ s }) => `Lose your trade goods (about $${Trade.holdValueAtCost(s).toLocaleString()} at cost); nobody gets hurt`,
+      { label: 'Open the hold and let them take the cargo', hint: ({ s }) => `Lose your trade goods (about ${formatTallies(Trade.holdValueAtCost(s))} at cost); nobody gets hurt`,
         requires: (s) => (Trade.holdUsed(s) ? null : 'No trade goods aboard'),
         effects: { goodsShare: 1, morale: -2 }, text: () => 'They match course, cut the cargo free and haul it away. Nobody fires a shot.' },
       { label: 'Bluff: claim a Patrol escort is a jump behind', hint: 'Command check', check: { skill: 'command', dc: 64 },
@@ -84,7 +85,7 @@ export const WAYPOINT_EVENTS = [
       { label: 'Run for it', hint: 'Navigation check; raises your record either way', check: { skill: 'navigation', dc: 60, bonus: (s) => Math.round((s.getSpeed() - 1) * 40) },
         success: { heat: 6, fuel: -4 }, successText: () => 'You\'re over the horizon before the cutter turns. They\'ll have your registry, though.',
         failure: { heat: 14, hull: -8, cash: -1000 }, failureText: () => 'The cutter is faster than it looks. A warning shot, a boarding, a fine and a bigger mark on your record.' },
-      { label: 'Offer a "processing fee"', hint: 'Command check; $800', requires: (s) => (s.company.cash >= 800 ? null : 'Needs $800'), check: { skill: 'command', dc: 55 },
+      { label: 'Offer a "processing fee"', hint: 'Command check; 800 GT', requires: (s) => (s.company.cash >= 800 ? null : 'Needs 800 GT'), check: { skill: 'command', dc: 55 },
         success: { cash: -800 }, successText: () => 'The lieutenant pockets it and finds nothing worth finding.',
         failure: { cash: -800, heat: 10 }, failureText: () => 'Wrong lieutenant. You lose the money and gain a note on your record for trying.' }
     ]
@@ -104,7 +105,7 @@ export const WAYPOINT_EVENTS = [
         },
         text: () => 'Hoses across, money across, and they\'re on their way.' },
       { label: 'Trade with them', labelFn: ({ s }) => (Trade.convoyOffer(s).mode === 'sell' ? 'Sell them your cargo' : `Buy their spare ${GOODS[Trade.convoyOffer(s).good].short.toLowerCase()}`),
-        hint: ({ s }) => { const o = Trade.convoyOffer(s); return o.mode === 'sell' ? `${o.qty} units for $${o.total.toLocaleString()} (you paid $${o.basis.toLocaleString()}). A fair flat price, no haggling` : `${o.qty} units at $${o.price} each, under most station prices`; },
+        hint: ({ s }) => { const o = Trade.convoyOffer(s); return o.mode === 'sell' ? `${o.qty} units for ${formatTallies(o.total)} (you paid ${formatTallies(o.basis)}). A fair flat price, no haggling` : `${o.qty} units at ${formatTallies(o.price)} each, under most station prices`; },
         requires: (s) => { const o = Trade.convoyOffer(s); return o.mode === 'buy' && !o.qty ? 'No hold space or cash' : null; },
         effects: { convoyTrade: true }, text: () => 'Cargo across on a tether line, money across the net. Everyone is happy, or close enough.' },
       { label: 'Swap news about the lanes ahead', hint: 'A clearer forecast for the rest of the trip', effects: { intel: 0.85, morale: 2 }, text: () => 'They tell you what they saw on the way in. Some of it is even true.' },

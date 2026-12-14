@@ -177,7 +177,7 @@ export const FACTION_EVENTS = [
     title: 'The Copperhead offer',
     text: ({ ctx }) => `The talk on every dock in the Shoals is the same. The Halvorsen Consortium has offered to buy Copperhead outright: refinery, berths and claims. Tamsin Rook, who owns a third of the refinery and speaks for the rest, says Copperhead isn't for sale. The Consortium says everything is, eventually.\n\nBoth sides are hiring carriers. A Consortium agent and a Copperhead barge captain both find ${ctx.captain} in the same afternoon, and both want to know whose side you're on.`,
     options: [
-      { label: 'Carry for the Consortium', hint: 'Consortium up, Freeholds down, a $5,000 signing fee. Every job you run for Consortium stations in the Shoals pushes the buyout',
+      { label: 'Carry for the Consortium', hint: 'Consortium up, Freeholds down, a 5,000 GT signing fee. Every job you run for Consortium stations in the Shoals pushes the buyout',
         effects: { faction: { consortium: 8, freeholds: -8 }, cash: 5000, crisisSide: 'copperhead:consortium' },
         text: () => 'You sign. The agent is pleased, and pays on the spot. Word reaches Copperhead before you leave the dock.' },
       { label: 'Run supplies for Copperhead', hint: 'Freeholds up, Consortium down. Every job you run for Freehold stations in the Shoals helps Copperhead hold out',
@@ -230,7 +230,7 @@ export const FACTION_EVENTS = [
     title: 'The Drift registration',
     text: ({ ctx }) => `Commissioner Adaeze Okafor of the Reach Patrol has announced that every ship, camp and still in Hollow Drift and the Blackline will be registered, inspected and taxed by the end of the quarter. The Drift camps have never paid anyone for anything, and say they won't start now.\n\nOkafor wants carriers to move her inspectors and their kit. The camps want carriers who will warn them, and keep running what they need. ${ctx.crewA} points out that you can't do both.`,
     options: [
-      { label: 'Carry the Patrol\'s inspectors', hint: 'Union up, Freeholds down, your record cleaned a little and $4,000. Every job you run for Union stations in the Reach pushes registration',
+      { label: 'Carry the Patrol\'s inspectors', hint: 'Union up, Freeholds down, your record cleaned a little and 4,000 GT. Every job you run for Union stations in the Reach pushes registration',
         effects: { faction: { union: 8, freeholds: -8 }, heat: -10, cash: 4000, crisisSide: 'blackline:union' },
         text: () => 'Okafor\'s office sends a contract and a stack of forms. Your record looks a little cleaner by the end of the week.' },
       { label: 'Stand with the Drift', hint: 'Freeholds up, Union down, and the Patrol will look at you harder. Every job you run for Freehold stations in the Reach helps the camps',

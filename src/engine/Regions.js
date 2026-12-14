@@ -1,6 +1,7 @@
 // Regions and jump gates: which region a station is in, whether a lane is a
 // gate jump, the company's transit licence, and the toll on each jump.
 // One licence covers every ship the company owns, fleet ships included.
+import { formatTallies } from '../currency.js';
 import { REGIONS, GATES, GATE_RULES as G } from '../data/regions.js';
 import { systemById } from '../data/systems.js';
 import { DIFFICULTIES } from '../data/rules.js';
@@ -39,7 +40,7 @@ export function tollBlocker(s, from, to, ship = s.ship) {
   const toll = tollFor(s, from, to, ship);
   if (!toll) return null;
   const limit = DIFFICULTIES[s.difficulty]?.creditLimit ?? 0;
-  return s.company.cash - toll < -limit ? `The gate toll is $${toll.toLocaleString()} and the company account can't cover it.` : null;
+  return s.company.cash - toll < -limit ? `The gate toll is ${formatTallies(toll)} and the company account can't cover it.` : null;
 }
 
 export function licenceBlocker(s) {
@@ -47,7 +48,7 @@ export function licenceBlocker(s) {
   if (s.ship.travelPlan) return 'The Gate Authority office is on the station: dock first.';
   if (!isGateStation(s.ship.location)) return 'Transit licences are sold at jump gate terminals such as Kejik Gate and Lantern Gate.';
   if (s.reputation < G.licenceMinRep) return `The Authority licenses established carriers only: reputation ${G.licenceMinRep} needed (you have ${s.reputation}).`;
-  if (s.company.cash < G.licencePrice) return `The licence costs $${G.licencePrice.toLocaleString()}.`;
+  if (s.company.cash < G.licencePrice) return `The licence costs ${formatTallies(G.licencePrice)}.`;
   return null;
 }
 
@@ -58,8 +59,8 @@ export function buyLicence(s) {
   s.trackFinance({ otherExpense: G.licencePrice });
   s.gateLicence = { day: s.day };
   const gate = GATES[0];
-  s.log(`Bought a ${gate.authority} transit licence for $${G.licencePrice.toLocaleString()}. The gate network is open to the whole company.`);
-  return { ok: true, message: `Licensed. Every ship in your company can now use the gate network (toll $${gateToll(s.ship).toLocaleString()} a jump for this hull).` };
+  s.log(`Bought a ${gate.authority} transit licence for ${formatTallies(G.licencePrice)}. The gate network is open to the whole company.`);
+  return { ok: true, message: `Licensed. Every ship in your company can now use the gate network (toll ${formatTallies(gateToll(s.ship))} a jump for this hull).` };
 }
 
 export { REGIONS, GATES, G as GATE_RULES };

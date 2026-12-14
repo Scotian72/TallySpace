@@ -139,6 +139,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.10 | First contact | Confirm two new territory charts. A relief deadline can change sovereignty at Dry Beacon, and a rival can win the first tender at Mooring Nine. |
 | v3.6.11 | Shortages and escorts | Four ports consume supplies and post freight or escort tenders. Player and independent carriers draw from the same supplier stock and deliver into the same markets. |
 | v3.6.12 | Port and carrier accounts | Brokers must fund jobs, local use earns revenue, suppliers pay for production, and independent carriers finance their voyages. A shortage can persist if the local economy cannot afford to fix it. |
+| v3.6.13 | Galactic Tallies | The Galactic Tally is the standard unit of currency. Amounts in Galactic Tallies use GT. |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |

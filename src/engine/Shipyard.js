@@ -8,6 +8,7 @@
 //     follow you: it's the same bank.
 //   - Custom builds take a 10% deposit when ordered and are delivered at the
 //     yard that built them; take delivery while docked there.
+import { formatTallies } from '../currency.js';
 import { createLoan } from './Loan.js';
 import { buildShip, designPrice, designStats, normalizeDesign, sanitizeShipName, tradeInValue } from './ShipBuilder.js';
 import * as Trade from './Trade.js';
@@ -78,8 +79,8 @@ export function quoteShip(s, { price, paid = 0, maxCrew = Infinity }) {
   if (!blocker && s.company.crew.length > maxCrew) blocker = `Your ${s.company.crew.length} crew won't fit in ${maxCrew} bunks.`;
   const financeBlocker = blocker
     ?? (s.loan.strikes > R.maxStrikesToFinance ? `${s.loan.lender} won't lend with ${s.loan.strikes} missed payments on your record.` : null)
-    ?? (s.company.cash < downPayment ? `Needs $${downPayment.toLocaleString()} down (you have $${Math.max(0, s.company.cash).toLocaleString()}).` : null);
-  const outrightBlocker = blocker ?? (s.company.cash < cashOutright ? `Needs $${cashOutright.toLocaleString()} in cash.` : null);
+    ?? (s.company.cash < downPayment ? `Needs ${formatTallies(downPayment)} down (you have ${formatTallies(Math.max(0, s.company.cash))}).` : null);
+  const outrightBlocker = blocker ?? (s.company.cash < cashOutright ? `Needs ${formatTallies(cashOutright)} in cash.` : null);
   return {
     price, paid, tradeIn, owed, equity, due, cashOutright, cashBack, downPayment, principal,
     weeklyPayment: loan?.weeklyPayment ?? 0, blocker, financeBlocker, outrightBlocker
@@ -114,7 +115,7 @@ function completePurchase(s, newShip, quote, financed, label) {
   s.ship.crewCount = s.company.crew.length;
   s.stats.shipsOwned = (s.stats.shipsOwned ?? 1) + 1;
   s.stats.missionsOnEarlierShips = s.stats.missionsSucceeded + s.stats.missionsPartial + s.stats.missionsFailed;
-  s.say(`${label}: the ${newShip.name} (${newShip.hullClass}) is yours. The ${old.name} went in trade for $${quote.tradeIn.toLocaleString()}.${quote.principal > 0 && financed ? ` New loan $${quote.principal.toLocaleString()} at $${s.loan.weeklyPayment.toLocaleString()} a week, first payment day ${s.loan.nextDueDay}.` : ' Paid in full.'}`);
+  s.say(`${label}: the ${newShip.name} (${newShip.hullClass}) is yours. The ${old.name} went in trade for ${formatTallies(quote.tradeIn)}.${quote.principal > 0 && financed ? ` New loan ${formatTallies(quote.principal)} at ${formatTallies(s.loan.weeklyPayment)} a week, first payment day ${s.loan.nextDueDay}.` : ' Paid in full.'}`);
   s.checkLoanPaidOff();
   return { ok: true, message: s.lastMessage };
 }
@@ -144,12 +145,12 @@ export function orderShip(s, design, name) {
   const d = normalizeDesign(design);
   const stats = designStats(d);
   const deposit = Math.round(stats.price * R.orderDeposit);
-  if (s.company.cash < deposit) return s.say(`The yard wants a $${deposit.toLocaleString()} deposit to start building.`, false);
+  if (s.company.cash < deposit) return s.say(`The yard wants a ${formatTallies(deposit)} deposit to start building.`, false);
   s.company.cash -= deposit;
   s.trackFinance({ otherExpense: deposit });
   const shipName = sanitizeShipName(name, 'New Venture');
   s.shipOrder = { design: d, name: shipName, price: stats.price, deposit, yard: s.ship.location, orderedDay: s.day, readyDay: s.day + stats.buildDays, registry: registryNumber(s.rng) };
-  return s.say(`Ordered the ${shipName} at ${s.currentSystem.short}: $${stats.price.toLocaleString()}, $${deposit.toLocaleString()} deposit paid. Ready on day ${s.shipOrder.readyDay}.`);
+  return s.say(`Ordered the ${shipName} at ${s.currentSystem.short}: ${formatTallies(stats.price)}, ${formatTallies(deposit)} deposit paid. Ready on day ${s.shipOrder.readyDay}.`);
 }
 
 export function cancelShipOrder(s) {
@@ -160,7 +161,7 @@ export function cancelShipOrder(s) {
   s.company.cash += refund;
   s.trackFinance({ income: refund });
   s.shipOrder = null;
-  return s.say(`Cancelled the ${order.name}. The yard kept half the deposit and refunded $${refund.toLocaleString()}.`);
+  return s.say(`Cancelled the ${order.name}. The yard kept half the deposit and refunded ${formatTallies(refund)}.`);
 }
 
 export function getDeliveryQuote(s) {
@@ -197,7 +198,7 @@ export function sellModule(s, id) {
   s.company.cash += value;
   s.trackFinance({ income: value });
   if (id === 'extended-tanks') s.ship.fuel = Math.min(s.ship.fuel, s.getFuelCapacity());
-  return s.say(`Removed the ${MODULES[id].name} and sold it for $${value.toLocaleString()}.`);
+  return s.say(`Removed the ${MODULES[id].name} and sold it for ${formatTallies(value)}.`);
 }
 
 export function renameShip(s, name) {

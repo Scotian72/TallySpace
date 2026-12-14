@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.12)
+## 1. Where things stand (v3.6.13)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -35,6 +35,8 @@ V3.6.10 adds the Red Verge and the Tessaran Roads. Verify the charts from Last S
 V3.6.11 ties four local freight lanes to physical stock. The receiving ports use supplies each day, shortages put jobs on the chart, and actual player or independent deliveries refill the market. Reputation affects early access and terms. Piracy can turn a run into a job for an escort or a convoy with one of your own ships.
 
 V3.6.12 gives the four lanes operating accounts. Ports fund goods and fees before dispatch, earn cash through local use, and run out of purchasing power when deliveries fail or supply dries up. Suppliers pay to replace goods, and independent carriers have to cover fuel, wages and protection. Spot trades for the goods on these routes share the same local accounts.
+
+V3.6.13 establishes the Galactic Tally as the standard unit of currency. Amounts in Galactic Tallies use GT across the game.
 
 | Frontier region | Why to visit |
 |---|---|

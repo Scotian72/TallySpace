@@ -1,3 +1,4 @@
+import { formatTallies } from '../currency.js';
 import Ship from './Ship.js';
 import { SKIFF } from '../data/derelict.js';
 import { MODULES } from '../data/rules.js';
@@ -405,7 +406,7 @@ export function serviceSmallCraft(s, id) {
   bay.stored.fuel += quote.fuel;
   bay.stored.repairsPerformed += Number(quote.damage > 0);
   bay.readyDay = s.day + DECK_RULES.serviceRepairDays;
-  return s.say(`${bay.name} serviced for $${quote.cost.toLocaleString()}. Ready on day ${bay.readyDay}.`);
+  return s.say(`${bay.name} serviced for ${formatTallies(quote.cost)}. Ready on day ${bay.readyDay}.`);
 }
 
 export function sellSmallCraft(s, id) {
@@ -415,7 +416,7 @@ export function sellSmallCraft(s, id) {
   s.company.cash += price;
   s.trackFinance({ income: price });
   s.ship.hangar.craft = s.ship.hangar.craft.filter((item) => item !== bay);
-  return s.say(`Sold ${bay.name} for $${price.toLocaleString()} and freed a rack.`);
+  return s.say(`Sold ${bay.name} for ${formatTallies(price)} and freed a rack.`);
 }
 
 export function deckView(s) {

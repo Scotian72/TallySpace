@@ -3,6 +3,7 @@
 // repairs on the company account and follows your standing orders. Fleet ships
 // play by the same rules as yours: contract odds, pay, fuel, wear and crew
 // morale all come from the GameSession methods, run against the fleet ship.
+import { formatTallies } from '../currency.js';
 import Ship from './Ship.js';
 import { createLoan, amortizedWeeklyPayment } from './Loan.js';
 import { modValue, personalEffects } from './Modifiers.js';
@@ -366,8 +367,8 @@ export function quoteFleetShip(s, { price, paid = 0 }) {
   const blocker = getYardBlocker(s) ?? (s.fleet.length + 1 >= cap ? `Your operator licence covers ${cap} ships. ${s.fleetCommand.chartered ? 'Sell a hull to make room.' : 'Register a fleet charter to operate more.'}` : null);
   const financeBlocker = blocker
     ?? (s.loan.strikes > R.maxStrikesToFinance ? `${s.loan.lender} won't lend with ${s.loan.strikes} missed payments on your record.` : null)
-    ?? (s.company.cash < downPayment ? `Needs $${downPayment.toLocaleString()} down (you have $${Math.max(0, s.company.cash).toLocaleString()}).` : null);
-  const outrightBlocker = blocker ?? (s.company.cash < due ? `Needs $${due.toLocaleString()} in cash.` : null);
+    ?? (s.company.cash < downPayment ? `Needs ${formatTallies(downPayment)} down (you have ${formatTallies(Math.max(0, s.company.cash))}).` : null);
+  const outrightBlocker = blocker ?? (s.company.cash < due ? `Needs ${formatTallies(due)} in cash.` : null);
   return { price, paid, due, downPayment, principal, owed, newBalance, weeklyPayment, currentWeekly, blocker, financeBlocker, outrightBlocker };
 }
 
@@ -399,7 +400,7 @@ function addToFleet(s, ship, quote, financed, label) {
   s.stats.shipsOwned = (s.stats.shipsOwned ?? 1) + 1;
   report(s, entry, `${label}. Joined the fleet at ${systemById[ship.location].short}.`, false);
   const money = financed && quote.principal > 0
-    ? ` $${quote.principal.toLocaleString()} added to your loan: $${s.loan.weeklyPayment.toLocaleString()} a week from now on.`
+    ? ` ${formatTallies(quote.principal)} added to your loan: ${formatTallies(s.loan.weeklyPayment)} a week from now on.`
     : ' Paid in full.';
   return s.say(`${label}: the ${ship.name} joins your fleet.${money} She needs a captain: send one of your crew across or hire one here (Fleet tab).`);
 }
@@ -551,7 +552,7 @@ export function hireToFleet(s, entryId, recruitIndex) {
   const promoted = !entry.ship.captain && candidate.isFit;
   if (promoted) setCaptain(s, entry, candidate);
   report(s, entry, `Signed on ${candidate.name} (${candidate.archetype})${promoted ? ' as captain' : ''}.`, false);
-  return s.say(`Hired ${candidate.name} for the ${entry.ship.name}${promoted ? ' as her captain' : ''}: signing bonus $${bonus}.`);
+  return s.say(`Hired ${candidate.name} for the ${entry.ship.name}${promoted ? ' as her captain' : ''}: signing bonus ${formatTallies(bonus)}.`);
 }
 
 // Officer posts on a fleet ship, set by radio.
@@ -630,7 +631,7 @@ export function setFleetOrder(s, entryId, field, value) {
       const amount = value === '' || value === null ? null : Number(value);
       if (amount !== null && !CAPTAIN_SPENDING_LIMITS.includes(amount)) return s.say('Choose an available daily spending limit.', false);
       o.spendLimit = amount;
-      return s.say(amount === null ? `${name}: no extra cap on captain’s spending.` : `${name}: $${amount.toLocaleString()}/day for routine spending.`);
+      return s.say(amount === null ? `${name}: no extra cap on captain’s spending.` : `${name}: ${formatTallies(amount)}/day for routine spending.`);
     }
     default:
       return s.say('Unknown order.', false);
@@ -750,10 +751,10 @@ export function sellFleetShip(s, entryId) {
   if (q.severance > 0) { s.company.cash -= q.severance; s.trackFinance({ otherExpense: q.severance }); }
   s.fleet = s.fleet.filter((e) => e !== entry);
   pruneFollowUps(s);
-  const parts = [`Sold the ${entry.ship.name} for $${q.value.toLocaleString()}`];
-  if (q.toLender > 0) parts.push(`$${q.toLender.toLocaleString()} went to ${s.loan.lender}`);
+  const parts = [`Sold the ${entry.ship.name} for ${formatTallies(q.value)}`];
+  if (q.toLender > 0) parts.push(`${formatTallies(q.toLender)} went to ${s.loan.lender}`);
   if (movers.length) parts.push(`${movers.map((c) => c.name).join(', ')} joined your crew`);
-  if (q.laidOff) parts.push(`${q.laidOff} laid off with $${q.severance.toLocaleString()} severance`);
+  if (q.laidOff) parts.push(`${q.laidOff} laid off with ${formatTallies(q.severance)} severance`);
   s.say(`${parts.join('; ')}.`);
   s.checkLoanPaidOff();
   return { ok: true, message: s.lastMessage };
@@ -866,7 +867,7 @@ function portDay(s, entry, view) {
       const restored = ship.repairCompartments(points, quote.keys);
       operatingSpend(s, entry, restored * quote.costPerPoint, 'repair');
       ship.repairsPerformed += 1;
-      report(s, entry, `Repaired ${restored} points at ${here.short} for $${(restored * quote.costPerPoint).toLocaleString()}.`, false);
+      report(s, entry, `Repaired ${restored} points at ${here.short} for ${formatTallies((restored * quote.costPerPoint))}.`, false);
     }
   }
 
@@ -939,7 +940,7 @@ function portDay(s, entry, view) {
   const best = ranked[0];
   if (best) {
     if (depart(s, entry, view, best.contract.destination, best.contract, best.contract.durationDays)) {
-      report(s, entry, `Took ${withArticle(best.contract.type)} job to ${systemById[best.contract.destination].short}: $${best.payout.toLocaleString()}, ${best.chance}% odds, ${best.days} day(s).`, false);
+      report(s, entry, `Took ${withArticle(best.contract.type)} job to ${systemById[best.contract.destination].short}: ${formatTallies(best.payout)}, ${best.chance}% odds, ${best.days} day(s).`, false);
     }
     return;
   }
@@ -1073,7 +1074,7 @@ function travelDay(s, entry, view, mods) {
     const price = Math.round(Reach.fuelPriceOf(s, plan.from) * 3);
     ship.fuel = Math.max(0, ship.fuel + 15 - burn);
     spend(s, entry, 15 * price, 'fuel');
-    report(s, entry, `Ran dry mid-lane: emergency tender, $${(15 * price).toLocaleString()}.`);
+    report(s, entry, `Ran dry mid-lane: emergency tender, ${formatTallies((15 * price))}.`);
   }
   // Trouble on the way. Fleet captains handle it themselves.
   if (plan.daysRemaining > 1 && rng.next() < 0.05 * modValue(mods, 'incidentMult')) {
@@ -1133,7 +1134,7 @@ function resolveFleetContract(s, entry, view, mods) {
     entry.jobs.succeeded += 1;
     if (ship.captain) captainRecord(ship.captain, s.day, entry.id).jobs += 1;
     s.stats.fleetJobs.succeeded += 1;
-    report(s, entry, `${contract.type} to ${to} delivered: $${payout.toLocaleString()} in total.`);
+    report(s, entry, `${contract.type} to ${to} delivered: ${formatTallies(payout)} in total.`);
   } else if (result === 'PARTIAL') {
     const payout = Math.round((fixedRate ?? view.getContractPayout(contract)) * 0.55);
     earn(s, entry, Math.max(0, payout - (contract.advance ?? 0)), fixedRate !== null);
@@ -1142,7 +1143,7 @@ function resolveFleetContract(s, entry, view, mods) {
     s.changeReputation(1 * F.repShare);
     entry.jobs.partial += 1;
     s.stats.fleetJobs.partial += 1;
-    report(s, entry, `${contract.type} to ${to} only partly done: $${payout.toLocaleString()} (55%).`);
+    report(s, entry, `${contract.type} to ${to} only partly done: ${formatTallies(payout)} (55%).`);
   } else {
     const damage = ship.applyDamage(rng.int(4, 14) * rules.damageMult * modValue(mods, 'damageMult'));
     entry.crew.forEach((c) => { c.morale = clamp(c.morale - Math.max(1, rng.int(3, 9) - Math.round(c.resolve / 30))); });

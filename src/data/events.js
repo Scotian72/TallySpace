@@ -23,12 +23,13 @@
 //
 // `scripted: true` events never fire at random; the game starts them itself.
 
+import { formatTallies } from '../currency.js';
 import { CHARACTER_EVENTS } from './characters.js';
 import { WAYPOINT_EVENTS } from './waypointEvents.js';
 import { FACTION_EVENTS } from './factions.js';
 
 const rivalActive = (s) => s.reach?.rival && s.reach.rival.status !== 'gone';
-const cashAtLeast = (n) => (s) => (s.company.cash >= n ? null : `Needs $${n.toLocaleString()}`);
+const cashAtLeast = (n) => (s) => (s.company.cash >= n ? null : `Needs ${formatTallies(n)}`);
 // Where the ship is, or is headed: Shoals events only happen beyond the gate.
 const inShoals = (s) => s.region === 'shoals';
 const at = (...ids) => (s) => !s.ship.travelPlan && ids.includes(s.ship.location);
@@ -45,7 +46,7 @@ export const EVENTS = [
     options: [
       { label: 'Answer the call', hint: 'Costs fuel and a day; the Reach will hear about it', effects: { fuel: -6, delay: 1, rep: 5, morale: 4 }, text: () => 'You tow the skiff to safety. The miners send word ahead, and the crew walks a little taller.' },
       { label: 'Strip the skiff for parts', hint: 'Engineering check', check: { skill: 'engineering', dc: 62 },
-        success: { cash: 2200, rep: -2 }, successText: ({ ctx }) => `${ctx.engineer} pulls a working regulator worth $2,200. You leave the miners a beacon relay and a promise to report them. It doesn't feel great.`,
+        success: { cash: 2200, rep: -2 }, successText: ({ ctx }) => `${ctx.engineer} pulls a working regulator worth 2,200 GT. You leave the miners a beacon relay and a promise to report them. It doesn't feel great.`,
         failure: { hull: -5, injure: { who: 'engineer', days: [2, 4] }, rep: -3 }, failureText: ({ ctx }) => `A pressure seal blows. ${ctx.engineer} is hurt and the hull takes a hit. Word gets around that you went looting.` },
       { label: 'Log it and keep course', hint: 'The crew will remember', effects: { morale: -4 }, text: () => 'You relay the coordinates to traffic control and keep going. Nobody says much at dinner.' }
     ]
@@ -61,8 +62,8 @@ export const EVENTS = [
       { label: 'Comply and wait', hint: 'Lose a day', effects: { delay: 1, fatigue: 3 }, text: () => 'They find nothing and wave you on a day later.' },
       { label: 'Talk your way through', hint: 'Command check', check: { skill: 'command', dc: 60 },
         success: { rep: 1 }, successText: ({ ctx }) => `${ctx.captain}'s paperwork is perfect and the inspector is bored. You're cleared in an hour.`,
-        failure: { delay: 2, cash: -600 }, failureText: () => 'The inspector takes it personally. Two days and a $600 "processing fee".' },
-      { label: 'Pay the expedite fee', hint: '$450', requires: (s) => (s.company.cash >= 450 ? null : 'Not enough cash'), effects: { cash: -450 }, text: () => 'A $450 "priority processing" fee gets you waved straight through.' }
+        failure: { delay: 2, cash: -600 }, failureText: () => 'The inspector takes it personally. Two days and a 600 GT "processing fee".' },
+      { label: 'Pay the expedite fee', hint: '450 GT', requires: (s) => (s.company.cash >= 450 ? null : 'Not enough cash'), effects: { cash: -450 }, text: () => 'A 450 GT "priority processing" fee gets you waved straight through.' }
     ]
   },
   {
@@ -121,7 +122,7 @@ export const EVENTS = [
         failure: { fuel: -8, hull: -12, compartment: { engines: -6 } }, failureText: () => 'They catch you anyway and rake the hull before losing interest.' },
       { label: 'Pay the toll', hint: 'Costs money, nobody gets hurt', effects: (s) => ({ cash: -Math.max(800, Math.round((s.ship.activeContract?.payout ?? 6000) * 0.1)), morale: -3 }), text: () => 'You pay. They peel off. The crew is quiet and nobody looks at the cargo hold.' },
       { label: 'Stand and fight', hint: 'Command check; weapons bay and a turret help', requires: (s) => (typeof s.ship.compartments.weaponsBay === 'number' ? null : 'No weapons aboard'), check: { skill: 'command', dc: 72, bonus: (s) => (s.hasModule('turret-hardpoint') ? 15 : 0) + Math.round(((s.ship.compartments.weaponsBay ?? 50) - 60) / 3) },
-        success: { rep: 6, cash: 1500, xp: 25, morale: 6 }, successText: () => 'Two warning shots and they decide you are not worth it. A $1,500 bounty from the lane authority comes through the next day.',
+        success: { rep: 6, cash: 1500, xp: 25, morale: 6 }, successText: () => 'Two warning shots and they decide you are not worth it. A 1,500 GT bounty from the lane authority comes through the next day.',
         failure: { hull: -16, injure: { who: 'random', days: [3, 6] }, morale: -4 }, failureText: () => 'You win, technically. The hull is scorched and someone is in the medical bay.' }
     ]
   },
@@ -135,8 +136,8 @@ export const EVENTS = [
     text: ({ ctx }) => `${ctx.crewA} finds a teenager curled up behind the water recyclers, half-frozen and clutching a toolkit. They say they're good with engines and need to get out of ${ctx.here}.`,
     options: [
       { label: 'Offer them a job', hint: 'Adds a crew member', requires: (s) => (s.company.crew.length < s.ship.maxCrew ? null : 'No bunk free'), effects: { recruit: true, morale: 3 }, text: () => 'You hand them a jumpsuit and put them on the maintenance rota. They work harder than anyone aboard.' },
-      { label: 'Drop them at the next station', hint: 'Small fuel cost, the kind thing to do', effects: { fuel: -2, rep: 2 }, text: () => 'You find them a bunk at the next stop and slip them enough credit for a week. They promise to pay you back.' },
-      { label: 'Turn them in', hint: 'Bounty from station security', effects: { cash: 500, morale: -6 }, text: () => 'Station security pays a $500 finder\'s fee. The crew doesn\'t talk to you for a while.' }
+      { label: 'Drop them at the next station', hint: 'Small fuel cost, the kind thing to do', effects: { fuel: -2, rep: 2 }, text: () => 'You find them a bunk at the next stop and slip them enough Galactic Tallies for a week. They promise to pay you back.' },
+      { label: 'Turn them in', hint: 'Bounty from station security', effects: { cash: 500, morale: -6 }, text: () => 'Station security pays a 500 GT finder\'s fee. The crew doesn\'t talk to you for a while.' }
     ]
   },
   {
@@ -148,7 +149,7 @@ export const EVENTS = [
     text: ({ ctx }) => `Something that isn't on any chart is reflecting your scans: a gravity shadow, maybe an uncharted rock. Survey data like this sells.`,
     options: [
       { label: 'Take readings', hint: 'Navigation check, costs a day', check: { skill: 'navigation', dc: 60, bonus: (s) => (s.hasModule('sensor-suite') ? 12 : 0) },
-        success: { cash: 3200, delay: 1, xp: 15 }, successText: () => 'Clean data on an uncharted rock. The Kejik survey office pays $3,200 for it.',
+        success: { cash: 3200, delay: 1, xp: 15 }, successText: () => 'Clean data on an uncharted rock. The Kejik survey office pays 3,200 GT for it.',
         failure: { delay: 1, fatigue: 4 }, failureText: () => 'A day of scans turns up nothing but noise.' },
       { label: 'Ignore it', hint: 'Nothing happens', effects: {}, text: () => 'Probably nothing. Probably.' }
     ]
@@ -160,7 +161,7 @@ export const EVENTS = [
     title: 'Spoiled Stores',
     text: ({ ctx }) => `A freezer failed overnight. Half your food stores are ruined, and ${ctx.crewB} is already counting meals out loud.`,
     options: [
-      { label: 'Buy from a passing trader', hint: '$900', requires: (s) => (s.company.cash >= 900 ? null : 'Not enough cash'), effects: { cash: -900 }, text: () => 'A hauler sells you crates of noodles and dried fruit at robbery prices. Everyone eats.' },
+      { label: 'Buy from a passing trader', hint: '900 GT', requires: (s) => (s.company.cash >= 900 ? null : 'Not enough cash'), effects: { cash: -900 }, text: () => 'A hauler sells you crates of noodles and dried fruit at robbery prices. Everyone eats.' },
       { label: 'Ration until port', hint: 'Morale and fatigue suffer', effects: { morale: -6, fatigue: 5 }, text: () => 'Half rations. The galley gets very quiet.' }
     ]
   },
@@ -174,8 +175,8 @@ export const EVENTS = [
     title: 'News from Home',
     text: ({ ctx }) => `${ctx.crewA} got a message from home: a parent is sick and the family is short on money. They ask, awkwardly, for an advance on their pay.`,
     options: [
-      { label: 'Send an advance', hint: '$1,200', requires: (s) => (s.company.cash >= 1200 ? null : 'Not enough cash'), effects: { cash: -1200, moraleOf: [{ who: 'crewA', amount: 15 }], loyalty: 3 }, text: ({ ctx }) => `You wire the money. ${ctx.crewA} doesn't say much, but they're first on shift every morning after that.` },
-      { label: 'Cover it as a bonus', hint: '$1,200 and the whole crew notices', requires: (s) => (s.company.cash >= 1200 ? null : 'Not enough cash'), effects: { cash: -1200, morale: 4, moraleOf: [{ who: 'crewA', amount: 12 }] }, text: () => 'You call it a performance bonus. Word gets around the ship and everyone feels it.' },
+      { label: 'Send an advance', hint: '1,200 GT', requires: (s) => (s.company.cash >= 1200 ? null : 'Not enough cash'), effects: { cash: -1200, moraleOf: [{ who: 'crewA', amount: 15 }], loyalty: 3 }, text: ({ ctx }) => `You wire the money. ${ctx.crewA} doesn't say much, but they're first on shift every morning after that.` },
+      { label: 'Cover it as a bonus', hint: '1,200 GT and the whole crew notices', requires: (s) => (s.company.cash >= 1200 ? null : 'Not enough cash'), effects: { cash: -1200, morale: 4, moraleOf: [{ who: 'crewA', amount: 12 }] }, text: () => 'You call it a performance bonus. Word gets around the ship and everyone feels it.' },
       { label: 'Say no', hint: 'They will remember', effects: { moraleOf: [{ who: 'crewA', amount: -15 }] }, text: ({ ctx }) => `"Company can't afford it." ${ctx.crewA} nods and walks away.` }
     ]
   },
@@ -201,7 +202,7 @@ export const EVENTS = [
     text: ({ ctx }) => `A dead freighter tumbles slowly near the lane. No transponder, hull breached, cargo doors open. Whatever happened was a long time ago.`,
     options: [
       { label: 'Send a salvage team', hint: 'Engineering check; someone could get hurt', check: { skill: 'engineering', dc: 66 },
-        success: { cash: 4200, xp: 20 }, successText: ({ ctx }) => `${ctx.engineer}'s team cuts out a sealed crate of reactor parts. That's $4,200 at any yard.`,
+        success: { cash: 4200, xp: 20 }, successText: ({ ctx }) => `${ctx.engineer}'s team cuts out a sealed crate of reactor parts. That's 4,200 GT at any yard.`,
         failure: { injure: { who: 'engineer', days: [3, 7] }, morale: -3 }, failureText: ({ ctx }) => `A strut gives way inside. ${ctx.engineer} comes back with a cracked suit and a broken arm.` },
       { label: 'Report it to the authorities', hint: 'Small reputation gain', effects: { rep: 3 }, text: () => 'You log the wreck with the lane authority. They thank you for doing it the right way.' },
       { label: 'Leave it alone', hint: 'Nothing happens', effects: {}, text: () => 'Some things are better left drifting.' }
@@ -214,7 +215,7 @@ export const EVENTS = [
     title: 'Medical Emergency',
     text: ({ ctx }) => `${ctx.crewB} collapses during a shift: fever, then shaking. The medical bay's scanner says appendix. It needs surgery.`,
     options: [
-      { label: 'Divert to the nearest clinic', hint: 'Lose two days, $700', effects: { delay: 2, cash: -700, injure: { who: 'crewB', days: [2, 3] } }, text: ({ ctx }) => `You burn hard for the nearest clinic. ${ctx.crewB} will be fine after a few days' rest.` },
+      { label: 'Divert to the nearest clinic', hint: 'Lose two days, 700 GT', effects: { delay: 2, cash: -700, injure: { who: 'crewB', days: [2, 3] } }, text: ({ ctx }) => `You burn hard for the nearest clinic. ${ctx.crewB} will be fine after a few days' rest.` },
       { label: 'Operate aboard', hint: 'Medical bay condition and a Frontier Medic aboard help', check: { skill: 'engineering', dc: 70, bonus: (s) => Math.round(((s.ship.compartments.medicalBay ?? 60) - 60) / 2) + (s.hasModule('med-bay') ? 20 : 0) + (s.activeCrew().some((c) => c.archetype === 'Frontier Medic') ? 15 : 0) },
         success: { injure: { who: 'crewB', days: [3, 4] }, loyalty: 4, morale: 3 }, successText: ({ ctx }) => `It isn't pretty, but the auto-surgeon and a steady pair of hands get it done. ${ctx.crewB} is up in four days.`,
         failure: { injure: { who: 'crewB', days: [8, 12] }, morale: -6 }, failureText: ({ ctx }) => `Complications. ${ctx.crewB} pulls through, but it will be a long recovery.` }
@@ -243,7 +244,7 @@ export const EVENTS = [
     text: ({ ctx }) => `The ${ctx.here} dock workers' union calls a strike over safety conditions. Picket lines are up at every berth, including yours.`,
     options: [
       { label: 'Show support', hint: 'Lose a day; dockworkers remember', effects: { rep: 4, morale: 2, delay: 0, idle: 1 }, text: () => 'You bring the picket line coffee and sit tight. A day lost, but the dock crews will load you first for months.' },
-      { label: 'Hire replacement loaders', hint: '$800, reputation hit', requires: (s) => (s.company.cash >= 800 ? null : 'Not enough cash'), effects: { cash: -800, rep: -4 }, text: () => 'You pay scab rates to get loaded. It works, and nobody in this port will forget it.' }
+      { label: 'Hire replacement loaders', hint: '800 GT, reputation hit', requires: (s) => (s.company.cash >= 800 ? null : 'Not enough cash'), effects: { cash: -800, rep: -4 }, text: () => 'You pay scab rates to get loaded. It works, and nobody in this port will forget it.' }
     ]
   },
   {
@@ -256,7 +257,7 @@ export const EVENTS = [
     options: [
       { label: 'Make your pitch', hint: 'Command check', check: { skill: 'command', dc: 58 },
         success: { rep: 6 }, successText: () => 'The broker likes your numbers. Your name is moving up the call lists.',
-        failure: { rep: -1, cash: -150 }, failureText: () => 'You talk too much and the broker leaves early. At least you bought the drinks: $150.' },
+        failure: { rep: -1, cash: -150 }, failureText: () => 'You talk too much and the broker leaves early. At least you bought the drinks: 150 GT.' },
       { label: 'Just catch up', hint: 'Crew morale', effects: { morale: 3 }, text: () => 'You trade old stories until closing. Good for the soul.' }
     ]
   },
@@ -269,7 +270,7 @@ export const EVENTS = [
     title: 'Too-Good Parts Deal',
     text: ({ ctx }) => `A dealer offers engine and hull parts at half the yard price. No receipts, no questions. ${ctx.engineer} thinks they're probably real.`,
     options: [
-      { label: 'Buy them', hint: '$1,800; engineering check on quality', requires: (s) => (s.company.cash >= 1800 ? null : 'Not enough cash'), check: { skill: 'engineering', dc: 55 },
+      { label: 'Buy them', hint: '1,800 GT; engineering check on quality', requires: (s) => (s.company.cash >= 1800 ? null : 'Not enough cash'), check: { skill: 'engineering', dc: 55 },
         success: { cash: -1800, compartment: { engines: 12, hull: 8 } }, successText: ({ ctx }) => `${ctx.engineer} vets every part. They're genuine, and a bargain.`,
         failure: { cash: -1800, compartment: { engines: -4 } }, failureText: () => 'Counterfeit. One of the injectors fails on install and takes a seal with it.' },
       { label: 'Walk away', hint: 'Nothing happens', effects: {}, text: () => 'If it sounds too good to be true...' }
@@ -284,7 +285,7 @@ export const EVENTS = [
     title: 'Shore Leave Request',
     text: ({ ctx }) => `${ctx.crewA} speaks for the crew: they've been flying hard and want a night on the station. It's a fair ask.`,
     options: [
-      { label: 'Approve and pay the tab', hint: '$600', requires: (s) => (s.company.cash >= 600 ? null : 'Not enough cash'), effects: { cash: -600, fatigue: -15, morale: 6 }, text: () => 'One good night ashore and the crew comes back recharged.' },
+      { label: 'Approve and pay the tab', hint: '600 GT', requires: (s) => (s.company.cash >= 600 ? null : 'Not enough cash'), effects: { cash: -600, fatigue: -15, morale: 6 }, text: () => 'One good night ashore and the crew comes back recharged.' },
       { label: 'Approve, no tab', hint: 'Free, smaller boost', effects: { fatigue: -8, morale: 2 }, text: () => 'They go out on their own credit and come back in reasonable shape.' },
       { label: 'Deny it', hint: 'Morale drops', effects: { morale: -6 }, text: () => '"Not this time." You can feel the temperature drop.' }
     ]
@@ -299,7 +300,7 @@ export const EVENTS = [
     title: 'Undercut',
     text: ({ ctx }) => `The brokers at ${ctx.here} tell you ${ctx.rival} has been quoting 15% under your rates. ${ctx.rivalOwner} is in the bar on the concourse, by the look of it waiting for you.`,
     options: [
-      { label: 'Cut your rates to match', hint: '-$1,500 in thinner margins; standing here', effects: { cash: -1500, standing: 6, rivalStrength: -5 },
+      { label: 'Cut your rates to match', hint: '-1,500 GT in thinner margins; standing here', effects: { cash: -1500, standing: 6, rivalStrength: -5 },
         text: ({ ctx }) => `You match them, job for job. The brokers at ${ctx.here} notice who blinked last.` },
       { label: 'Hold your rates', hint: 'Lose some standing here', effects: { standing: -3, rivalStrength: 3 },
         text: ({ ctx }) => `You keep your prices. ${ctx.rival} picks up a few of your regulars at ${ctx.here}.` },
@@ -323,7 +324,7 @@ export const EVENTS = [
       { label: 'Call it in to traffic control', effects: { rivalRelation: 5 },
         text: () => 'Traffic control sends a tug. It takes them a day and a half.' },
       { label: 'Claim salvage rights', hint: 'Engineering check; legal, but they will remember', check: { skill: 'engineering', dc: 60 },
-        success: { cash: 4500, rivalRelation: -35, rep: -4, rivalStrength: -6 }, successText: ({ ctx }) => `Disabled ships are fair game under Reach salvage law. You strip $4,500 of parts from the ${ctx.rivalShip} before the tug arrives.`,
+        success: { cash: 4500, rivalRelation: -35, rep: -4, rivalStrength: -6 }, successText: ({ ctx }) => `Disabled ships are fair game under Reach salvage law. You strip 4,500 GT of parts from the ${ctx.rivalShip} before the tug arrives.`,
         failure: { hull: -6, rivalRelation: -25, rep: -3 }, failureText: ({ ctx }) => `The ${ctx.rivalShip}'s crew are still aboard and armed. You back off with a scorched hull and a reputation.` }
     ]
   },
@@ -357,7 +358,7 @@ export const EVENTS = [
       { label: 'Report it to station security', hint: 'Marrow Line pays for it', effects: { compartment: { engines: -4 }, rep: 2, standing: 3, rivalStrength: -8, rivalRelation: -5 },
         text: ({ ctx }) => `Security fines ${ctx.rival} and bans the dockhand. The brokers at ${ctx.here} hear about it by lunchtime.` },
       { label: 'Pay them back in kind', hint: 'Your reputation suffers', effects: { cash: -800, rep: -5, rivalStrength: -10, rivalRelation: -25 },
-        text: ({ ctx }) => `$800 buys a dockhand who "loses" ${ctx.rival}'s fuel order. Nobody can prove anything, and everybody knows.` },
+        text: ({ ctx }) => `800 GT buys a dockhand who "loses" ${ctx.rival}'s fuel order. Nobody can prove anything, and everybody knows.` },
       { label: 'Confront Dessa Marrow', hint: 'Command check: end it, or make it worse', check: { skill: 'command', dc: 62 },
         success: { compartment: { engines: -4 }, rivalRelation: 25 }, successText: ({ ctx }) => `${ctx.rivalOwner} swears she didn't order it, fires the dockhand in front of you, and pays for the line. It's the closest thing to an apology you'll get.`,
         failure: { compartment: { engines: -4 }, rivalRelation: -10 }, failureText: ({ ctx }) => `${ctx.rivalOwner} laughs in your face. "Prove it."` },
@@ -374,7 +375,7 @@ export const EVENTS = [
     title: 'A Joint Run',
     text: ({ ctx }) => `${ctx.rivalOwner} has a convoy contract too big for ${ctx.rival} alone and proposes splitting it with you: your ship flies the second leg, she keeps the client.`,
     options: [
-      { label: 'Take the work', hint: '+$5,000', effects: { cash: 5000, rivalRelation: 10, rivalStrength: 3, standing: 2 },
+      { label: 'Take the work', hint: '+5,000 GT', effects: { cash: 5000, rivalRelation: 10, rivalStrength: 3, standing: 2 },
         text: ({ ctx }) => `It goes smoothly. ${ctx.rivalOwner} pays on time, which is more than some clients manage.` },
       { label: 'Decline politely', effects: { rivalRelation: -5 },
         text: ({ ctx }) => `${ctx.rivalOwner} shrugs. "Your loss."` }
@@ -391,7 +392,7 @@ export const EVENTS = [
     title: 'Marrow Line Is Going Under',
     text: ({ ctx }) => `${ctx.rivalOwner} asks to meet you at ${ctx.here}. ${ctx.rival} is weeks from folding: two crews unpaid, one ship left that the bank wants back. "I'd rather it went to someone who'll use it than to the scrapyard."`,
     options: [
-      { label: `Buy Marrow Line's contracts`, hint: '$40,000: their regular clients become yours', requires: cashAtLeast(40000), effects: { cash: -40000, rep: 5, standing: 8, rivalOutcome: 'bought' },
+      { label: `Buy Marrow Line's contracts`, hint: '40,000 GT: their regular clients become yours', requires: cashAtLeast(40000), effects: { cash: -40000, rep: 5, standing: 8, rivalOutcome: 'bought' },
         text: ({ ctx }) => `You sign for ${ctx.rival}'s client book and pay off her crews. ${ctx.rivalOwner} shakes your hand on the way out, and doesn't look back.` },
       { label: `Offer ${'her'} a job`, hint: 'She joins your crew', requires: (s) => (s.company.crew.length >= s.ship.maxCrew ? 'No free bunk aboard' : s.reach.rival.relation <= -40 ? 'She would never work for you' : null),
         effects: { hireRival: true, rivalOutcome: 'hired', morale: 2 },
@@ -412,8 +413,8 @@ export const EVENTS = [
       { label: 'Let them board', hint: 'Lose a day; the Consortium remembers cooperative carriers', effects: { delay: 1, standing: 2, fatigue: 2 }, text: () => 'Two inspectors spend a day opening crates and leave a Consortium clearance sticker on the airlock. It might help.' },
       { label: 'Cite the gate treaty', hint: 'Command check: Consortium cutters have no authority over transit traffic', check: { skill: 'command', dc: 64 },
         success: { rep: 2, morale: 3 }, successText: ({ ctx }) => `${ctx.captain} reads them the treaty clause, word for word. The cutter peels away. The crew enjoys that more than they should.`,
-        failure: { delay: 2, standing: -3, cash: -800 }, failureText: () => 'They impound you for two days for "obstruction" and fine you $800. The treaty is real. So is their cutter.' },
-      { label: 'Pay the inspection fee', hint: '$500', requires: cashAtLeast(500), effects: { cash: -500 }, text: () => 'A $500 "inspection waiver" and they wave you on. Nobody writes a receipt.' }
+        failure: { delay: 2, standing: -3, cash: -800 }, failureText: () => 'They impound you for two days for "obstruction" and fine you 800 GT. The treaty is real. So is their cutter.' },
+      { label: 'Pay the inspection fee', hint: '500 GT', requires: cashAtLeast(500), effects: { cash: -500 }, text: () => 'A 500 GT "inspection waiver" and they wave you on. Nobody writes a receipt.' }
     ]
   },
   {
@@ -425,9 +426,9 @@ export const EVENTS = [
     title: 'Fever at Saltmarsh',
     text: ({ ctx }) => `A broadcast from Saltmarsh Colony: a fever is going through the children's ward and the colony's supply run is two weeks out. A medic at ${ctx.here} has crates of antiviral ready, if someone will fly them there for cost.`,
     options: [
-      { label: 'Fly the medicine for cost', hint: '$1,200 of your own fuel and time; Saltmarsh will not forget', requires: cashAtLeast(1200), effects: { cash: -1200, rep: 4, morale: 6, standingAt: { id: 'saltmarsh', amount: 15 } },
+      { label: 'Fly the medicine for cost', hint: '1,200 GT of your own fuel and time; Saltmarsh will not forget', requires: cashAtLeast(1200), effects: { cash: -1200, rep: 4, morale: 6, standingAt: { id: 'saltmarsh', amount: 15 } },
         text: () => 'You make the run on your own account. At Saltmarsh they meet the ship at the airlock, and somebody\'s grandmother insists on feeding your whole crew.' },
-      { label: 'Fund another carrier', hint: '$600 toward a hired run', requires: cashAtLeast(600), effects: { cash: -600, rep: 1, standingAt: { id: 'saltmarsh', amount: 5 } }, text: () => 'You put money toward a charter. The medicine gets there. Your name is on the list of donors, near the bottom.' },
+      { label: 'Fund another carrier', hint: '600 GT toward a hired run', requires: cashAtLeast(600), effects: { cash: -600, rep: 1, standingAt: { id: 'saltmarsh', amount: 5 } }, text: () => 'You put money toward a charter. The medicine gets there. Your name is on the list of donors, near the bottom.' },
       { label: "It's not your problem", hint: 'The crew heard the broadcast too', effects: { morale: -5 }, text: () => 'Nobody argues. Nobody talks much, either.' }
     ]
   },
@@ -441,7 +442,7 @@ export const EVENTS = [
     text: ({ ctx }) => `${ctx.navigator} picks up an intact hull drifting off the Pale Reef: a colony transport from the first fleet, ninety years dead. Her name plate is readable. So is the passenger list, etched by the door, the way they did it then.`,
     options: [
       { label: 'Salvage her', hint: 'Engineering check; good money, and the families will hear', check: { skill: 'engineering', dc: 60 },
-        success: { cash: 3800, standingAt: { id: 'pale-reef', amount: -6 }, morale: -2 }, successText: ({ ctx }) => `${ctx.engineer} strips a reactor housing worth $3,800. It's legal. It doesn't feel it.`,
+        success: { cash: 3800, standingAt: { id: 'pale-reef', amount: -6 }, morale: -2 }, successText: ({ ctx }) => `${ctx.engineer} strips a reactor housing worth 3,800 GT. It's legal. It doesn't feel it.`,
         failure: { hull: -6, injure: { who: 'engineer', days: [2, 4] } }, failureText: ({ ctx }) => `Ninety-year-old bulkheads don't hold. ${ctx.engineer} is hurt getting out.` },
       { label: 'Copy the passenger list for the families', hint: 'Lose a day; the Reef families keep a registry', effects: { delay: 1, rep: 3, morale: 4, standingAt: { id: 'pale-reef', amount: 12 } },
         text: () => 'It takes a day to photograph every name. At the Reef registry an old man finds his grandmother on it, and sits down on the floor.' },
@@ -458,9 +459,9 @@ export const EVENTS = [
     text: ({ ctx }) => `Two prospectors at ${ctx.here} have a registered claim and a problem: a crew with guns is on the way to take it. They can't pay much, but they'll give you a share of the first barge if you'll sit on the claim until the Consortium registrar arrives.`,
     options: [
       { label: 'Sit on the claim', hint: 'Tactical check; a share of the ore if it holds', check: { skill: 'tactical', dc: 62 },
-        success: { cash: 4200, rep: 3, xp: 20, standing: 6 }, successText: ({ ctx }) => `${ctx.captain} parks the ship over the claim with the running lights on and the weapons bay open. The jumpers think better of it. The prospectors pay you $4,200 from the first barge.`,
+        success: { cash: 4200, rep: 3, xp: 20, standing: 6 }, successText: ({ ctx }) => `${ctx.captain} parks the ship over the claim with the running lights on and the weapons bay open. The jumpers think better of it. The prospectors pay you 4,200 GT from the first barge.`,
         failure: { hull: -9, injure: { who: 'crewA', days: [2, 5] }, standing: -2 }, failureText: ({ ctx }) => `They don't think better of it. ${ctx.crewA} is hurt in the exchange and the hull is scarred. The registrar arrives the next day, too late.` },
-      { label: 'Sell them a ride out instead', hint: 'Safe; a small fee', effects: { cash: 600, standing: 1 }, text: () => "You fly the prospectors to safety for $600. They'll file again somewhere else." },
+      { label: 'Sell them a ride out instead', hint: 'Safe; a small fee', effects: { cash: 600, standing: 1 }, text: () => "You fly the prospectors to safety for 600 GT. They'll file again somewhere else." },
       { label: 'Stay out of it', effects: { standing: -1 }, text: () => 'You leave the claim to the prospectors. They find someone else, or they don\'t.' }
     ]
   }
@@ -524,7 +525,7 @@ EVENTS.push(
       { label: 'Fight them off', hint: 'Tactical check', check: { skill: 'tactical', dc: 62 },
         success: { xp: 25, cash: 1500 }, successText: ({ ctx }) => `${ctx.captain} lets them close, then opens up. One limps away; the other surrenders its cargo pod to be let go.`,
         failure: { hull: -14, injure: { who: 'crewA', days: [3, 7] } }, failureText: ({ ctx }) => `They knew what they were doing. ${ctx.crewA} is hurt and the hull is torn open before you break away.` },
-      { label: 'Pay them to go away', hint: '$3,000', requires: (s) => (s.company.cash >= 3000 ? null : 'Needs $3,000'), effects: { cash: -3000 }, text: () => 'Bounty hunters are business people. For three thousand they remember they were looking for someone else.' },
+      { label: 'Pay them to go away', hint: '3,000 GT', requires: (s) => (s.company.cash >= 3000 ? null : 'Needs 3,000 GT'), effects: { cash: -3000 }, text: () => 'Bounty hunters are business people. For three thousand they remember they were looking for someone else.' },
       { label: 'Run', hint: 'Navigation check', check: { skill: 'navigation', dc: 62 },
         success: { fuel: -8 }, successText: ({ ctx }) => `${ctx.navigator} burns hard into the nearest debris field and loses them.`,
         failure: { hull: -9, fuel: -8 }, failureText: () => 'They are faster. You take a few hits before you reach the station\'s guns.' }
@@ -539,7 +540,7 @@ EVENTS.push(
     title: 'Someone Recognises the Ship',
     text: ({ ctx }) => `A dock worker at ${ctx.here} stops and stares at your hull number, then walks quickly towards the harbourmaster's office.`,
     options: [
-      { label: 'Leave a generous tip with the harbourmaster', hint: '$1,500; lowers heat', requires: (s) => (s.company.cash >= 1500 ? null : 'Needs $1,500'), effects: { cash: -1500, heat: -8 }, text: () => 'The harbourmaster decides the dock worker was mistaken. It happens all the time.' },
+      { label: 'Leave a generous tip with the harbourmaster', hint: '1,500 GT; lowers heat', requires: (s) => (s.company.cash >= 1500 ? null : 'Needs 1,500 GT'), effects: { cash: -1500, heat: -8 }, text: () => 'The harbourmaster decides the dock worker was mistaken. It happens all the time.' },
       { label: 'Do nothing', effects: { heat: 4 }, text: () => 'Nothing happens today. A report gets filed somewhere, though.' }
     ]
   }
@@ -562,7 +563,7 @@ EVENTS.push(
       { label: 'Tell the party to seal the airlocks and stare them down', hint: 'Command check', check: { skill: 'command', dc: 56 },
         success: { xp: 10 }, successText: () => 'The party seals every hatch and keeps the floodlights on the tug. After an hour of it the scavengers decide there are easier wrecks.',
         failure: { derelictWork: -8 }, failureText: () => 'The scavengers get a cutting crew into a side bay before they leave. They take a junction box and a day\'s worth of the party\'s work with it.' },
-      { label: 'Wire them $1,500 to go and find another wreck', hint: '$1,500', requires: (s) => (s.company.cash >= 1500 ? null : 'Needs $1,500'), effects: { cash: -1500 }, text: () => 'The money arrives, the tug leaves. Nobody on the party likes it, but nobody gets hurt.' },
+      { label: 'Wire them 1,500 GT to go and find another wreck', hint: '1,500 GT', requires: (s) => (s.company.cash >= 1500 ? null : 'Needs 1,500 GT'), effects: { cash: -1500 }, text: () => 'The money arrives, the tug leaves. Nobody on the party likes it, but nobody gets hurt.' },
       { label: 'Let them take the lab stores and go', hint: 'Lose the science lab stores', requires: (s) => (s.derelict?.salvage?.labStores === 'aboard' ? null : 'The lab stores are already gone'),
         effects: { derelictLose: 'labStores' }, text: () => 'The scavengers load the old lab cases onto the tug, wave, and burn away. The party goes back to work.' }
     ]
@@ -577,7 +578,7 @@ EVENTS.push(
     title: 'A Sealed Locker',
     text: () => 'Cutting through a jammed bulkhead, the work party finds a crew locker that was sealed two hundred years ago: a Free Fleet service medal, a hand-drawn star chart, and a bundle of letters nobody ever sent.',
     options: [
-      { label: 'Sell the medal to a collector at the Drift', hint: '+$2,500', effects: { cash: 2500 }, text: () => 'A collector at the Drift pays well and asks too many questions. You keep the letters.' },
+      { label: 'Sell the medal to a collector at the Drift', hint: '+2,500 GT', effects: { cash: 2500 }, text: () => 'A collector at the Drift pays well and asks too many questions. You keep the letters.' },
       { label: 'Leave it all aboard: it belongs to her', hint: 'The party works harder', effects: { derelictWork: 6, morale: 4 }, text: () => 'You put the medal back in the locker and close it. The work party doesn\'t say much, but they work late that night.' }
     ]
   }

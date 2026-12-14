@@ -1,3 +1,4 @@
+import { formatTallies } from '../currency.js';
 // Procedural SVG art: icons, crew portraits, the sector map, and the ship
 // schematic. Everything is drawn from game state, so there are no image files
 // to ship and every crew member and ship looks consistent between sessions.
@@ -28,7 +29,7 @@ export function conditionColor(value) {
 // ------------------------------------------------------------------ icons
 const ICON_PATHS = {
   day: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-  cash: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.8 0-3 .8-3 2s1.2 1.7 3 2 3 .9 3 2.1-1.3 1.9-3 1.9c-1.5 0-2.6-.6-3-1.6M12 6.5v11"/>',
+  cash: '<circle cx="12" cy="12" r="9"/><path d="M8 8h8m-4 0v8"/>',
   loan: '<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18"/>',
   rep: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.6 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
   fuel: '<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M15 9h2.5a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V8l-3-3M8 7h4"/>',
@@ -225,7 +226,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
       <circle r="4.5" fill="${color}"/>
       ${s.yard ? `<g transform="translate(9 -20)"><rect x="0" y="0" width="16" height="13" rx="3" fill="#0b1224" stroke="#f59e0b"/><path d="M3 10V6l3 1.5V6l3 1.5V4l4 2v4z" fill="#f59e0b"/></g>` : ''}
       <text y="30" class="node-label">${attr(s.short ?? s.name)}</text>
-      <text y="42" class="node-sub">SEC ${sec} · ⛽ $${world ? world.fuel(s.id) : s.fuelPrice}</text>
+      <text y="42" class="node-sub">SEC ${sec} · ⛽ ${formatTallies(world ? world.fuel(s.id) : s.fuelPrice)}</text>
       ${owner ? `<text y="55" class="node-sub" style="fill:${attr(owner.color)}">${attr(owner.label)}</text>` : ''}
       ${marks.length ? `<g transform="translate(-30 4)"><title>${attr(marks.map((m) => m.label).join(', '))}</title><circle r="7" fill="#0b1224" stroke="${marks.some((m) => m.tone === 'bad') ? '#f97316' : '#22c55e'}" stroke-width="2"/><text y="3.5" class="node-mark">!</text></g>` : ''}
     </g>`;

@@ -46,7 +46,7 @@ export default class NewGameUI {
         <div id="arch-cards" class="setup-grid"></div>
       </div>
       <div class="step panel" id="step-friend"><h2><span class="step-num">4</span> Your best friend</h2>
-        <p class="subtext">You put every credit you had into the skiff together. Your friend is a partner, not an employee: they take no wage and won't quit on you.</p>
+        <p class="subtext">You put every Galactic Tally you had into the skiff together. Your friend is a partner, not an employee: they take no wage and won't quit on you.</p>
         <div class="setup-row">
           <label>Name <input id="friend-name" placeholder="e.g. Juniper Vale" maxlength="40" autocomplete="off" aria-required="true" /></label>
           <label>Pronouns <select id="friend-pronouns">${Object.values(PRONOUNS).map((p) => `<option value="${p.id}">${esc(p.label)}</option>`).join('')}</select></label>

@@ -1,3 +1,4 @@
+import { formatTallies } from '../currency.js';
 import { MAX_DAILY_PAY_RATE, PAY_GRADES } from '../data/fleetCommand.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 
@@ -22,10 +23,10 @@ export function setPayScales(s, raw) {
   if (!s.fleetCommand.chartered) return s.say('Register a company fleet charter before setting pay scales.', false);
   const keys = Object.keys(PAY_GRADES);
   if (!raw || !keys.every((key) => Number.isSafeInteger(raw[key]) && raw[key] >= 0 && raw[key] <= MAX_DAILY_PAY_RATE)) {
-    return s.say(`Enter whole daily rates from $0 to $${MAX_DAILY_PAY_RATE.toLocaleString()}.`, false);
+    return s.say(`Enter whole daily rates from 0 GT to ${formatTallies(MAX_DAILY_PAY_RATE)}.`, false);
   }
   const before = s.dailyWages + s.fleetWages;
   s.payScales = loadPayScales(raw);
   const after = s.dailyWages + s.fleetWages;
-  return s.say(`Company pay scales set. Ship payroll is $${after.toLocaleString()}/day${before === after ? '' : ` (was $${before.toLocaleString()}/day)`}.`);
+  return s.say(`Company pay scales set. Ship payroll is ${formatTallies(after)}/day${before === after ? '' : ` (was ${formatTallies(before)}/day)`}.`);
 }

@@ -1,3 +1,4 @@
+import { formatTallies } from '../currency.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { CONTRACT_ADVANCE_SHARE, DIFFICULTIES } from '../data/rules.js';
 import { DISPATCH_MODES, FLEET_JOBS, TASK_FLEET_RULES as RULES } from '../data/fleetCommand.js';
@@ -32,7 +33,7 @@ export function charterBlocker(s) {
   if (s.fleetCommand.chartered) return 'Your company already has a fleet charter.';
   if (s.isOver || s.ship.travelPlan || !s.currentSystem.yard) return 'Register the charter while docked at a shipyard.';
   if (s.reputation < RULES.charterReputation) return `Needs company reputation ${RULES.charterReputation}.`;
-  if (s.company.cash < RULES.charterPrice) return `Needs $${RULES.charterPrice.toLocaleString()} in cash.`;
+  if (s.company.cash < RULES.charterPrice) return `Needs ${formatTallies(RULES.charterPrice)} in cash.`;
   return null;
 }
 
@@ -372,7 +373,7 @@ function settleGroup(s, group) {
   }
   group.receipts.unshift({ day: s.day, kind: job.kind, from, to, paid, result });
   group.receipts.length = Math.min(8, group.receipts.length);
-  s.log(`${group.name}: ${rules.name} to ${nameOf(to)} ${result === 'SUCCESS' ? 'completed' : result === 'PARTIAL' ? 'partly completed' : 'failed'}. $${paid.toLocaleString()} total received.`);
+  s.log(`${group.name}: ${rules.name} to ${nameOf(to)} ${result === 'SUCCESS' ? 'completed' : result === 'PARTIAL' ? 'partly completed' : 'failed'}. ${formatTallies(paid)} total received.`);
 }
 
 function rendezvous(s, group, port) {

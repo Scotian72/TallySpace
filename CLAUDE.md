@@ -14,7 +14,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 ## 2. Where the code lives and how to reach it
 
-- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.12).
+- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.13).
   - Draft PR **#19** into `main`: https://github.com/Scotian72/TallySpace/pull/19
   - PRs #15 and #17 (Codex) target the old `main` and conflict; recommend closing them.
 - **Download a zip:** https://github.com/Scotian72/TallySpace/archive/refs/heads/claude/laughing-einstein-hjoy9f.zip
@@ -87,9 +87,9 @@ Claude Code loads this file at the start of every session in this repository. It
 
 **V3.6.10 first-contact sweeps.** In five 24-career Normal batches, the bot met every player parts tender and manual relief delivery, funded every courier, and produced the expected rival delivery or occupation in every pass and wait case. A 500-seed Normal/Hard pass covered 31,000 career days with no invariant failures. It recorded 100 manual relief deliveries, 99 player tenders, all 100 delegated tenders and 100 occupations after an unanswered distress call. Careful bot captains opened the interior lanes in 15 of 100 picket fights. Chrome exercised both first-contact branches and rechecked five fleets, 25 hulls and a v3.6.4 Cinder save.
 
-**V3.6.11 shortage sweep.** Across 576 seeded Vesta careers on Normal and Hard, the six bot modes recorded 413 full and 120 partial deliveries, 35 cargo losses, and eight tenders still pending at the end of the 12-day runs. There were no invariant failures. Chrome verified a loaded flagship and save/reload, Marrow Line’s replacement shipment, company escort movement, a paid escort contract, and a Penny Ferry delivery at 390 px. A fresh Classic market opened the first Vesta tender on day 13. With no player intervention, Marrow Line later delivered 40 parts and Vesta’s mid price fell from $214 to $191 on delivery.
+**V3.6.11 shortage sweep.** Across 576 seeded Vesta careers on Normal and Hard, the six bot modes recorded 413 full and 120 partial deliveries, 35 cargo losses, and eight tenders still pending at the end of the 12-day runs. There were no invariant failures. Chrome verified a loaded flagship and save/reload, Marrow Line’s replacement shipment, company escort movement, a paid escort contract, and a Penny Ferry delivery at 390 px. A fresh Classic market opened the first Vesta tender on day 13. With no player intervention, Marrow Line later delivered 40 parts and Vesta’s mid price fell from 214 GT to 191 GT on delivery.
 
-**V3.6.12 account sweep.** Ran 216 seeded careers on Normal and Hard. All 36 funded pass runs settled and 30 brought at least some cargo. In the 180-day tests, all 36 normal-funded careers ended with a Vesta delivery on record. Of the 36 Hard careers started with $850 in Vesta’s account and empty shelves, 35 ended unable to fund a full shipment and one recovered enough to record a partial delivery. Chrome verified a three-unit spot sale against the $850 budget, supplier production restarting after a sale, and a reputation-20 captain gaining access to the first natural Vesta tender.
+**V3.6.12 account sweep.** Ran 216 seeded careers on Normal and Hard. All 36 funded pass runs settled and 30 brought at least some cargo. In the 180-day tests, all 36 normal-funded careers ended with a Vesta delivery on record. Of the 36 Hard careers started with 850 GT in Vesta’s account and empty shelves, 35 ended unable to fund a full shipment and one recovered enough to record a partial delivery. Chrome verified a three-unit spot sale against the 850 GT budget, supplier production restarting after a sale, and a reputation-20 captain gaining access to the first natural Vesta tender.
 
 The bot's output line shows:
 - `fights[w,s,f,b,d]`: fights won, surrendered, fled, beaten, drawn.
@@ -175,6 +175,7 @@ The bot's output line shows:
 
 ## 6. The world (keep it consistent)
 
+- **Currency:** one Galactic Tally, multiple Galactic Tallies, abbreviated GT.
 - **History:** **the Meridian War ended two hundred years ago.**
   - **The Union of Inner Worlds** won and runs the Reach: the Patrol, customs and the bank (Canaan Mutual).
   - **The Meridian Free Fleet** lost and left on **the Long Withdrawal**, past the Shoals.
@@ -246,7 +247,7 @@ The phased plan is `docs/VISION.md` §5; the near-term notes are `docs/ROADMAP.m
 
 - **Level-10 XP pacing:** crew reach the level cap too fast in long careers. Still open; look at XP gains in `Growth.js` and `CrewMember.js` against `XP_PER_LEVEL`.
 - **Reckless bot:** loses most careers since v3.3, because it fights every raider. That's intended, but watch for it creeping into careful play.
-- **Copperhead:** the Consortium prevailed in 15 of 18 control runs. The Reach dispatch shifts the vote immediately, and a $2,800 Kejik Gate shipment can give the Freeholds additional support. Both are one-time actions.
+- **Copperhead:** the Consortium prevailed in 15 of 18 control runs. The Reach dispatch shifts the vote immediately, and a 2,800 GT Kejik Gate shipment can give the Freeholds additional support. Both are one-time actions.
 - **Free Fleet echo thread:** set up in v3.2 and waiting for a payoff (a later story arc, perhaps tied to the Long Withdrawal and the colony goal).
 - **More conflicts:** the crisis engine in `Factions.js` is generic, so a new conflict is mostly data plus events.
 - **Contract cards:** could show the faction of each end.

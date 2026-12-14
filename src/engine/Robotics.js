@@ -1,3 +1,4 @@
+import { formatTallies } from '../currency.js';
 import { ANDROID_PETITION as PETITION, ROBOT_MODELS as MODELS, ROBOT_RULES as RULES, SPECIALISTS } from '../data/robotics.js';
 import CrewMember from './CrewMember.js';
 
@@ -92,7 +93,7 @@ function service(s, id) {
   pay(s, cost, 'repair');
   s.recordTaskFleetCost('flagship', cost);
   unit.condition = 100;
-  return s.say(`${MODELS[unit.model].name} serviced for $${cost.toLocaleString()}.`);
+  return s.say(`${MODELS[unit.model].name} serviced for ${formatTallies(cost)}.`);
 }
 
 function sell(s, id) {
@@ -102,7 +103,7 @@ function sell(s, id) {
   s.robotics.units = s.robotics.units.filter((other) => other !== unit);
   s.company.cash += price;
   s.trackFinance({ income: price });
-  return s.say(`Sold ${MODELS[unit.model].name} (${id}) for $${price.toLocaleString()}.`);
+  return s.say(`Sold ${MODELS[unit.model].name} (${id}) for ${formatTallies(price)}.`);
 }
 
 export function notePetition(s) {

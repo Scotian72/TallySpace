@@ -1,3 +1,4 @@
+import { formatTallies } from '../currency.js';
 import { BORDER, CONTACTS, EXCHANGE } from '../data/contact.js';
 import { systemById } from '../data/systems.js';
 import { REACH_RULES } from '../data/reach.js';
@@ -192,7 +193,7 @@ export function contactAction(s, action) {
     if (blocker) return s.say(blocker, false);
     deliverGoods(s, BORDER.reliefGood, BORDER.reliefUnits, BORDER.reliefPay);
     reliefCompleted(s, 'player');
-    return s.say(`Dry Beacon received the medicine and paid $${BORDER.reliefPay.toLocaleString()}.`);
+    return s.say(`Dry Beacon received the medicine and paid ${formatTallies(BORDER.reliefPay)}.`);
   }
   if (action === 'courier') {
     const blocker = courierBlocker(s);
@@ -207,7 +208,7 @@ export function contactAction(s, action) {
     deliverGoods(s, EXCHANGE.good, EXCHANGE.units, EXCHANGE.payout);
     Object.assign(t, { status: 'player', delivered: s.day, permit: s.day });
     report(s, `${s.ship.name} delivered the first shipment of parts to Mooring Nine. The Exchange granted your company access to its inner ports.`, 'good');
-    return s.say(`Shipment accepted. Received $${EXCHANGE.payout.toLocaleString()} and an inner-port permit.`);
+    return s.say(`Shipment accepted. Received ${formatTallies(EXCHANGE.payout)} and an inner-port permit.`);
   }
   if (action === 'pass-tender') {
     if (t?.status !== 'open' || s.day > t.due) return s.say('The first tender has closed.', false);

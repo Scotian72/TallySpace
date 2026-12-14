@@ -1,6 +1,7 @@
 // Renders a GameSession into the page. Buttons carry data-action attributes;
 // one delegated listener hands them to main.js, which calls the engine,
 // autosaves and re-renders. Nothing here changes game state directly.
+import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { systems, systemById, systemsIn } from '../data/systems.js';
 import { REGIONS, GATES, GATE_RULES } from '../data/regions.js';
 import { gateBlocker, tollBlocker, isGateLane, isGateStation, regionOf } from '../engine/Regions.js';
@@ -40,8 +41,7 @@ import { DERELICT_RULES, DERELICT_SYSTEMS, SYSTEM_ORDER, DERELICT_SALVAGE, DEREL
 export function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 }
-export const money = (n) => `${n < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString()}`;
-const signed = (n) => `${n >= 0 ? '+' : '-'}$${Math.abs(Math.round(n)).toLocaleString()}`;
+export { money };
 const pct = (n) => `${Math.round(n)}%`;
 const SKILL_SHORT = { command: 'Cmd', navigation: 'Nav', engineering: 'Eng' };
 const titleCase = (key) => key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
@@ -61,7 +61,7 @@ function crewPayRequest(s, crew, index, entry = null) {
       <button type="button" data-action="crew-pay" data-arg="${arg}|accept" ${disabled}>Agree</button>
       <button type="button" class="btn-ghost btn-ghost--danger" data-action="crew-pay" data-arg="${arg}|refuse" ${disabled}>Refuse</button>
     </div>
-    ${crew.raiseAsk.amount - rate > 1 ? `<div class="dispatch-fields"><label>Counteroffer · $/day
+    ${crew.raiseAsk.amount - rate > 1 ? `<div class="dispatch-fields"><label>Counteroffer · ${CURRENCY_CODE}/day
       <input type="number" min="${rate + 1}" max="${crew.raiseAsk.amount}" step="1" ${disabled}></label>
       <button type="button" data-action="crew-pay" data-arg="${arg}|counter" ${disabled}>Offer</button></div>` : ''}
   </div>`;
@@ -175,7 +175,7 @@ function conditionChips(s, id, from = null) {
 
 const signedPct = (x) => `${x >= 0 ? '+' : ''}${Math.round(x * 100)}%`;
 
-// "Refuel ($1,240)", or what you can actually afford when cash is short.
+// "Refuel (1,240 GT)", or what you can actually afford when cash is short.
 function refuelLabel(s, m, short = false) {
   const price = s.fuelPriceAt(s.ship.location);
   const missing = Math.max(0, m.fuelCapacity - s.ship.fuel);
@@ -521,7 +521,7 @@ export default class UIController {
       : '<span class="hud-value good">PAID OFF</span><span class="hud-sub">The ship is yours</span>';
     this.el('hud').innerHTML = `
       <div class="hud-cell">${icon('day')}<div><span class="hud-label">Day</span><span class="hud-value">${s.day}</span><span class="hud-sub">${esc(DIFFICULTIES[s.difficulty].label)}</span></div></div>
-      <div class="hud-cell ${company.cash < 0 ? 'hud-cell--bad' : ''}">${icon('cash')}<div><span class="hud-label">Cash</span><span class="hud-value">${money(company.cash)}</span><span class="hud-sub">${money(-m.dailyBurn)}/day fixed</span></div></div>
+      <div class="hud-cell ${company.cash < 0 ? 'hud-cell--bad' : ''}">${icon('cash')}<div><span class="hud-label">${CURRENCY_PLURAL}</span><span class="hud-value">${money(company.cash)}</span><span class="hud-sub">${money(-m.dailyBurn)}/day fixed</span></div></div>
       <div class="hud-cell ${loan.strikes || (Derelict.isAdrift(s) && s.derelictDaysLeft <= 10) ? 'hud-cell--warn' : ''}">${icon(noLoan ? 'ship' : 'loan')}<div><span class="hud-label">${noLoan ? (Derelict.isAdrift(s) ? 'The derelict' : 'Owned outright') : 'Ship loan'}</span>${loanCell}</div></div>
       <div class="hud-cell">${icon('rep')}<div><span class="hud-label">Reputation</span><span class="hud-value">${esc(m.reputationTier)}</span>${bar(s.reputation, { color: '#a78bfa' })}${(s.heat ?? 0) >= 1 ? `<span class="hud-sub law law--${s.legalStatus.id}" title="Heat ${Math.round(s.heat)} of 100">${esc(s.legalStatus.label)} · heat ${Math.round(s.heat)}</span>` : ''}</div></div>
       <div class="hud-cell ${fuelPct < 25 ? 'hud-cell--warn' : ''}">${icon('fuel')}<div><span class="hud-label">Fuel</span><span class="hud-value">${ship.fuel}<small>/${m.fuelCapacity}</small></span>${bar(fuelPct, { color: '#38bdf8' })}</div></div>
@@ -840,7 +840,7 @@ export default class UIController {
       const blocker = ship.activeContract ? 'On a contract.' : gateBlocker(s, here.id, to.id) ?? tollBlocker(s, here.id, to.id) ?? s.getLaunchBlocker(fuel);
       const licenceBtn = gate && !s.hasGateLicence() ? `<button type="button" data-action="buy-licence" ${s.getLicenceBlocker() ? 'disabled' : ''}>Buy transit licence (${money(GATE_RULES.licencePrice)})</button>` : '';
       travelPanel = `<div class="map-travel">
-        <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">Gate jump to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · fuel $${s.fuelPriceAt(to.id)} · dock $${s.getDockFee(to.id)}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}</span>
+        <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">Gate jump to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · fuel ${money(s.fuelPriceAt(to.id))} · dock ${money(s.getDockFee(to.id))}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}</span>
         ${conditionChips(s, to.id, here.id)}
         <p class="map-travel__desc">${esc(to.description)}</p>
         <p>Empty run: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages${toll ? `, ${money(toll)} gate toll` : ''}. No pay.</p>
@@ -868,7 +868,7 @@ export default class UIController {
     } else {
       const jobs = s.contractBoard.contracts.length;
       voyage = `<div class="card voyage">
-        <div class="voyage-head">${icon('ship')}<div><h3>Docked at ${esc(here.name)}</h3><p class="subtext">${esc(REGIONS[here.region].name)} · Security ${s.securityOf(here.id)} · fuel $${s.fuelPriceAt(here.id)}/unit · dock fee $${s.getDockFee()}/day${here.yard ? ' · shipyard' : ''}</p></div></div>
+        <div class="voyage-head">${icon('ship')}<div><h3>Docked at ${esc(here.name)}</h3><p class="subtext">${esc(REGIONS[here.region].name)} · Security ${s.securityOf(here.id)} · fuel ${money(s.fuelPriceAt(here.id))}/unit · dock fee ${money(s.getDockFee())}/day${here.yard ? ' · shipyard' : ''}</p></div></div>
         <p>${esc(here.description)}</p>
         ${conditionChips(s, here.id)}
         ${isGateStation(here.id) ? gateCard(s) : ''}
@@ -939,8 +939,8 @@ export default class UIController {
       const heading = { rescued: `The ${s.ship.templateId === 'petrel' ? esc(s.ship.name) : 'derelict'} is yours`, lost: `Lost to ${esc(L.gasGiant)}`, scrapped: 'Stripped for scrap' }[d.status];
       const text = {
         rescued: `You brought her out of orbit on day ${d.endedDay}.${s.getHangarView()?.state === 'berthed' ? ` The ${esc(d.skiffName)} is in her hangar.` : ''}`,
-        lost: `Her orbit decayed on day ${d.endedDay}. The party got off with $${(d.scrapValue ?? 0).toLocaleString()} in scrap.`,
-        scrapped: `You stripped her on day ${d.endedDay} and sold what was worth taking for $${(d.scrapValue ?? 0).toLocaleString()}.`
+        lost: `Her orbit decayed on day ${d.endedDay}. The party got off with ${money(d.scrapValue ?? 0)} in scrap.`,
+        scrapped: `You stripped her on day ${d.endedDay} and sold what was worth taking for ${money(d.scrapValue ?? 0)}.`
       }[d.status];
       const blocker = Derelict.computerBlocker(s);
       const computer = d.status === 'rescued' && !Derelict.systemDone(s, 'computer')
@@ -1200,7 +1200,7 @@ export default class UIController {
           <h3>Dockyard ${docked ? `at ${esc(here.short)}` : '<span class="subtext">(dock to use)</span>'}</h3>
           <p class="subtext">Repair rate here: ${money(m.repairQuotes.HULL.costPerPoint)} per point${m.repairQuotes.HULL.engineer ? `, with ${esc(m.repairQuotes.HULL.engineer.name)} supervising` : ''}.</p>
           <div class="controls">
-            <button type="button" data-action="refuel" ${!docked || ship.fuel >= m.fuelCapacity || s.isOver ? 'disabled' : ''}>Refuel<small>${refuelLabel(s, m, true)} at $${s.fuelPriceAt(here.id)}/unit</small></button>
+            <button type="button" data-action="refuel" ${!docked || ship.fuel >= m.fuelCapacity || s.isOver ? 'disabled' : ''}>Refuel<small>${refuelLabel(s, m, true)} at ${money(s.fuelPriceAt(here.id))}/unit</small></button>
             ${repairBtns}
           </div>
         </div>
@@ -1834,7 +1834,7 @@ export default class UIController {
         <div class="reach-row"><span>Your standing</span>${bar(standing, { color: standing >= REACH_RULES.preferredAt ? 'var(--good)' : standing < REACH_RULES.distrustedBelow ? 'var(--bad)' : 'var(--accent)' })}<b>${standing}</b></div>
         <p class="subtext">${esc(standingLabel(standing))} · pay ${signedPct((standing - 50) * REACH_RULES.payPerPoint)}${standing >= REACH_RULES.preferredAt ? ' · an extra job posted, and the best one held for you' : standing < REACH_RULES.distrustedBelow ? ' · one fewer job posted' : ''}</p>
         <div class="kv"><span>${esc(RIVAL.name)}'s share</span><strong>${r.status === 'gone' ? '–' : `${share}%`}</strong></div>
-        <div class="kv"><span>Fuel</span><strong>$${s.fuelPriceAt(sys.id)}/unit</strong></div>
+        <div class="kv"><span>Fuel</span><strong>${money(s.fuelPriceAt(sys.id))}/unit</strong></div>
         ${conditionChips(s, sys.id)}
       </li>`;
     };
@@ -1971,7 +1971,7 @@ export default class UIController {
     }).join('');
     const seen = Object.entries(s.market.seen).sort((a, b) => b[1].day - a[1].day);
     const book = seen.length ? `<div class="table-wrap"><table class="ledger mk-book"><thead><tr><th>Station</th><th>Seen</th>${Object.values(GOODS).map((g) => `<th>${esc(g.short)}</th>`).join('')}</tr></thead><tbody>
-      ${seen.map(([id, b]) => `<tr><td>${esc(systemById[id].short)}</td><td>${s.day - b.day ? `${s.day - b.day}d ago` : 'Today'}</td>${Object.keys(GOODS).map((g) => `<td>${b.prices[g] ? `$${b.prices[g]}` : '–'}</td>`).join('')}</tr>`).join('')}
+      ${seen.map(([id, b]) => `<tr><td>${esc(systemById[id].short)}</td><td>${s.day - b.day ? `${s.day - b.day}d ago` : 'Today'}</td>${Object.keys(GOODS).map((g) => `<td>${b.prices[g] ? money(b.prices[g]) : '–'}</td>`).join('')}</tr>`).join('')}
       </tbody></table></div>` : '<p class="subtext">Dock somewhere to see its prices.</p>';
     const st = v.stats;
     const fillPct = v.capacity ? (v.used / v.capacity) * 100 : 0;
@@ -2021,8 +2021,8 @@ export default class UIController {
     this.el('panel-finances').innerHTML = `
       ${s.fleetCommand.chartered ? `<section class="panel" id="pay-scales">
         <div class="panel-head"><h2>Company pay scales</h2><span class="subtext">${money(s.dailyWages + s.fleetWages)}/day on ship payroll</span></div>
-        <p class="subtext">Set daily minimums by role. $0 uses the crew member’s contract. A higher contract rate still applies.</p>
-        <div class="dispatch-fields">${Object.entries(PAY_GRADES).map(([key, label]) => `<label>${esc(label)} · $/day
+        <p class="subtext">Set daily minimums by role. 0 GT uses the crew member’s contract. A higher contract rate still applies.</p>
+        <div class="dispatch-fields">${Object.entries(PAY_GRADES).map(([key, label]) => `<label>${esc(label)} · ${CURRENCY_CODE}/day
           <input type="number" min="0" max="${MAX_DAILY_PAY_RATE}" step="1" data-pay-grade="${key}" value="${s.payScales[key]}" ${s.isOver ? 'disabled' : ''}></label>`).join('')}
           <button type="button" class="btn-primary" data-action="pay-scales" ${s.isOver ? 'disabled' : ''}>Set pay scales</button>
         </div></section>` : ''}

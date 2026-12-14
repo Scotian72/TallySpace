@@ -1,6 +1,7 @@
 // Factions (v3.5): who owns each station, your standing with each power, and
 // the two conflicts where you can take a side. Has its own random stream so
 // the world's politics don't reshuffle anything else.
+import { formatTallies } from '../currency.js';
 import RNG from './RNG.js';
 import { FACTIONS, FACTION_IDS, STATION_FACTION, FACTION_RULES as F, CRISES, CRISIS_IDS, factionLabel } from '../data/factions.js';
 import { REACH_RULES } from '../data/reach.js';
@@ -80,7 +81,7 @@ export function copperheadAccess(s) {
   if (!open || !backsFreeholds) aidBlocker = 'Only carriers backing Copperhead can forward this aid while the vote is open.';
   else if (crisis.aidForwarded) aidBlocker = 'Your aid is already on a barge.';
   else if (s.ship.travelPlan || s.ship.location !== relay.station) aidBlocker = 'Dock at Kejik Gate to forward the shipment.';
-  else if (s.company.cash < relay.aidCost) aidBlocker = 'Forwarding costs $' + relay.aidCost.toLocaleString() + '.';
+  else if (s.company.cash < relay.aidCost) aidBlocker = `Forwarding costs ${formatTallies(relay.aidCost)}.`;
   return {
     hasDispatch: open && inReach && !s.ship.travelPlan && !crisis.offered && !crisis.dispatchRead && s.day < crisis.ends - 3,
     event: reachDispatch,
@@ -196,7 +197,7 @@ export function resolveCrisis(s, id) {
       changeFaction(s, c.winner, F.sideWinStanding);
       s.company.cash += F.sideWinCash;
       s.trackFinance?.({ income: F.sideWinCash });
-      s.log(`${FACTIONS[c.winner].label} won ${def.title.toLowerCase()}, and paid its friends: +$${F.sideWinCash.toLocaleString()}.`);
+      s.log(`${FACTIONS[c.winner].label} won ${def.title.toLowerCase()}, and paid its friends: +${formatTallies(F.sideWinCash)}.`);
     } else {
       changeFaction(s, c.winner, F.sideLoseStanding);
       s.log(`${FACTIONS[c.winner].label} won ${def.title.toLowerCase()}. You were on the other side.`);

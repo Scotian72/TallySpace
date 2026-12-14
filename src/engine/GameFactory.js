@@ -1,3 +1,4 @@
+import { formatTallies } from '../currency.js';
 import Company from './Company.js';
 import Ship from './Ship.js';
 import CrewMember from './CrewMember.js';
@@ -82,8 +83,8 @@ export function createGameFromSetup({
     company, starterShip: ship, contractBoard, loan, reputation,
     setupChoices: { captainArchetypeId, selectedCompanionIds, selectedStarterShipId, commandStyle, difficulty },
     startupLogMessages: [
-      `${company.name} registered at New Canaan Station with $${company.cash.toLocaleString()} in the account.`,
-      `Canaan Mutual financed the ${ship.name}: $${principal.toLocaleString()} at ${(diff.apr * 100).toFixed(0)}% APR, $${loan.weeklyPayment.toLocaleString()} due every 7 days from day ${loan.nextDueDay}.`,
+      `${company.name} registered at New Canaan Station with ${formatTallies(company.cash)} in the account.`,
+      `Canaan Mutual financed the ${ship.name}: ${formatTallies(principal)} at ${(diff.apr * 100).toFixed(0)}% APR, ${formatTallies(loan.weeklyPayment)} due every 7 days from day ${loan.nextDueDay}.`,
       `Captain ${founder.name} took command (${archetype.name}, ${commandStyle}).`
     ]
   };
@@ -157,7 +158,7 @@ export function createDerelictGameFromSetup({
     company, starterShip: ship, contractBoard, loan, reputation,
     setupChoices: { scenario: 'derelict', captainArchetypeId: archetype.id, commandStyle, difficulty, captainSpecies, skiffName: ship.name, friend: { name: friendName, pronouns: mate.pronouns, specialty: friend.specialty ?? 'engineer' } },
     startupLogMessages: [
-      `${first} and ${friendName.split(/\s+/)[0]} put every credit they had into the ${ship.name}, a five-berth skiff that barely flies, and went out to see what was out there. $${startCash.toLocaleString()} left in the account.`,
+      `${first} and ${friendName.split(/\s+/)[0]} put every Galactic Tally they had into the ${ship.name}, a five-berth skiff that barely flies, and went out to see what was out there. ${formatTallies(startCash)} left in the account.`,
       `Sensors pick up a hull in orbit round ${L.moon}, a moon of the gas giant ${L.gasGiant}, a day out from ${systemsById[station].name}.`,
       `She's a ${L.shipClass} ship from ${L.war}, two hundred years adrift: 18 berths, heavy armour, a hangar bay, and a survey suite still bolted to her spine. The hull plate reads "${L.plate}". Her crew abandoned her and scrubbed every log.`,
       `Her orbit is decaying. ${friendName.split(/\s+/)[0]} works it out: about ${DERELICT_RULES.timer[difficulty] ?? DERELICT_RULES.timer.normal} days. Salvage law is simple: get her flying and she's yours. ${p.Subj} ${p.is === 'are' ? 'are' : 'is'} already making a list of parts.`

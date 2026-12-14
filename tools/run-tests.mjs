@@ -2,6 +2,7 @@
 // Regression tests for the engine. No dependencies, no browser needed.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { CURRENCY_NAME, CURRENCY_PLURAL, formatTallies, formatSignedTallies } from '../src/currency.js';
 import GameSession from '../src/engine/GameSession.js';
 import RNG from '../src/engine/RNG.js';
 import AutoplayBot from '../src/testing/AutoplayBot.js';
@@ -5197,6 +5198,35 @@ test('EC7 a v3.6.11 shipment finishes at the agreed price when imported without 
   assert.equal(g.company.cash, player + route.haul.payout - deposit);
   assert.equal(vesta(g).funds, route.reserve);
   assert.equal(vesta(g).receipt.units, route.qty);
+});
+
+test('CU1 finances, contract deposits and transactions use Galactic Tallies', () => {
+  const g = newTestGame();
+  const contract = firstAcceptable(g);
+  assert.equal(CURRENCY_NAME, 'Galactic Tally');
+  assert.equal(CURRENCY_PLURAL, 'Galactic Tallies');
+  assert.equal(formatTallies(1), '1 GT');
+  assert.equal(formatSignedTallies(-45), '-45 GT');
+  assert.equal(formatSignedTallies(45), '+45 GT');
+  const before = g.company.cash;
+  const result = g.acceptContract(contract.id);
+  assert.ok(result.ok);
+  assert.ok(result.message.includes(formatTallies(g.ship.activeContract.advance)));
+  assert.equal(g.company.cash, before + g.ship.activeContract.advance);
+});
+
+test('CU2 old saves keep their numeric balances and display saved logs and event copy in GT', () => {
+  const save = newTestGame().toSave();
+  save.gameVersion = 'v3.6.12';
+  save.company.eventLog.unshift('Day 1: Paid $1,200, then earned $600.');
+  save.lastEventResult = { title: 'Broker', choice: 'Pay $50', outcome: null, text: 'The broker takes $50.', changes: ['-$50'] };
+  const imported = GameSession.fromSave(save);
+  assert.equal(imported.company.cash, save.company.cash);
+  assert.deepEqual(imported.loan, save.loan);
+  assert.equal(imported.company.eventLog[0], 'Day 1: Paid 1,200 GT, then earned 600 GT.');
+  assert.equal(imported.lastEventResult.text, 'The broker takes 50 GT.');
+  assert.deepEqual(imported.lastEventResult.changes, ['-50 GT']);
+  assert.deepEqual(roundTrip(imported).lastEventResult, imported.lastEventResult);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

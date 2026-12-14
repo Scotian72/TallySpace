@@ -2,6 +2,7 @@
 // lanes, your standing at each station, a news feed, and Marrow Line, the
 // rival company. The Reach has its own random stream so the world can change
 // without reshuffling every other roll in the game.
+import { formatTallies } from '../currency.js';
 import RNG from './RNG.js';
 import { REACH_RULES as R, RIVAL, RIVAL_REACH, CONDITIONS } from '../data/reach.js';
 import { CONTRACT_TYPE_NAMES, CONTRACT_TYPES } from '../data/rules.js';
@@ -375,7 +376,7 @@ export function rivalWorksBoard(s, mult = 1) {
   if (s.selectedContractId === target.id) s.selectedContractId = null;
   r.strength = clamp(r.strength + R.rivalGainPerSnipe);
   s.stats.rivalSnipes = (s.stats.rivalSnipes ?? 0) + 1;
-  s.log(`${RIVAL.name} took the ${target.type} job to ${short(target.destination)} ($${target.payout.toLocaleString()}) off the board.`);
+  s.log(`${RIVAL.name} took the ${target.type} job to ${short(target.destination)} (${formatTallies(target.payout)}) off the board.`);
   return target;
 }
 

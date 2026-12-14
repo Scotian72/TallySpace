@@ -3,6 +3,7 @@
 // repair the systems she needs to fly, crew her and bring her home before the
 // orbit decays. Rescue her and she's your flagship, with the skiff in her
 // hangar. Run out of time (or give up) and she's scrap.
+import { formatTallies } from '../currency.js';
 import Ship from './Ship.js';
 import { DERELICT_RULES as R, DERELICT_SYSTEMS, SYSTEM_ORDER, DERELICT_SALVAGE, PETREL, SKIFF, LOG_FRAGMENTS, DERELICT_LORE } from '../data/derelict.js';
 import { systemById } from '../data/systems.js';
@@ -57,7 +58,7 @@ export function partsBlocker(s, key) {
   if (s.ship.travelPlan) return 'Dock first.';
   if (!atSite(s) && !systemById[s.ship.location]?.yard) return `Parts sell at ${siteName()} and at shipyards.`;
   const price = partsPrice(s, key);
-  if (s.company.cash < price) return `Needs $${price.toLocaleString()}.`;
+  if (s.company.cash < price) return `Needs ${formatTallies(price)}.`;
   return null;
 }
 
@@ -70,7 +71,7 @@ export function buyParts(s, key) {
   s.derelict.systems[key].parts = true;
   s.derelict.partsSpent += price;
   const where = atSite(s) ? 'ferried across from the Drift' : `shipped out from ${systemById[s.ship.location].short}`;
-  return { ok: true, message: `${DERELICT_SYSTEMS[key].name} parts bought for $${price.toLocaleString()}, ${where}.` };
+  return { ok: true, message: `${DERELICT_SYSTEMS[key].name} parts bought for ${formatTallies(price)}, ${where}.` };
 }
 
 // ------------------------------------------------------------ the work party
@@ -91,7 +92,7 @@ export function hireToParty(s, index) {
   if (!c) return { ok: false, message: 'Candidate no longer available.' };
   if (c.characterId) return { ok: false, message: `${c.name} wants to fly with you, not sit on a wreck. Hire them onto the skiff.` };
   const wage = Math.max(55, Math.round(c.wage * R.partyWageShare));
-  if (s.company.cash < wage) return { ok: false, message: `Can't cover ${c.name}'s $${wage} signing bonus.` };
+  if (s.company.cash < wage) return { ok: false, message: `Can't cover ${c.name}'s ${formatTallies(wage)} signing bonus.` };
   s.company.availableCrew.splice(index, 1);
   c.wage = wage;
   c.baseWage = wage;
@@ -100,7 +101,7 @@ export function hireToParty(s, index) {
   s.trackFinance({ otherExpense: wage });
   s.derelict.crew.push(c);
   s.stats.hires += 1;
-  return { ok: true, message: `${c.name} signs on to the work party at $${wage}/day and takes the shuttle over.` };
+  return { ok: true, message: `${c.name} signs on to the work party at ${formatTallies(wage)}/day and takes the shuttle over.` };
 }
 
 export function sendBlocker(s, c) {
@@ -153,7 +154,7 @@ export function releaseFromParty(s, index) {
   s.derelict.crew.splice(index, 1);
   s.company.cash -= pay;
   s.trackFinance({ wages: pay });
-  return { ok: true, message: `${c.name} takes two days' pay ($${pay}) and goes back to the Drift.` };
+  return { ok: true, message: `${c.name} takes two days' pay (${formatTallies(pay)}) and goes back to the Drift.` };
 }
 
 // ------------------------------------------------------------ daily work
@@ -258,7 +259,7 @@ export function sellSalvage(s, key) {
   s.derelict.salvage[key] = 'sold';
   s.company.cash += item.value;
   s.trackFinance({ income: item.value });
-  return { ok: true, message: `Sold the ${item.name.toLowerCase()} to a Drift dealer for $${item.value.toLocaleString()}.` };
+  return { ok: true, message: `Sold the ${item.name.toLowerCase()} to a Drift dealer for ${formatTallies(item.value)}.` };
 }
 
 // ------------------------------------------------------------ the end of it
@@ -328,7 +329,7 @@ export function computerBlocker(s) {
   if (systemDone(s, 'computer')) return 'The main computer is running.';
   if (s.ship.travelPlan || !systemById[s.ship.location]?.yard) return 'A shipyard can do it.';
   const price = DERELICT_SYSTEMS.computer.parts;
-  if (s.company.cash < price) return `Needs $${price.toLocaleString()}.`;
+  if (s.company.cash < price) return `Needs ${formatTallies(price)}.`;
   return null;
 }
 
@@ -343,7 +344,7 @@ export function restoreComputer(s) {
   s.ship.compartments.bridge = Math.max(s.ship.compartments.bridge, 78);
   s.derelict.nextFragmentDay = s.day;
   s.log('The yard brings her main computer back up. Almost everything is scrubbed, but not quite everything.');
-  return { ok: true, message: `Main computer restored for $${price.toLocaleString()}.` };
+  return { ok: true, message: `Main computer restored for ${formatTallies(price)}.` };
 }
 
 // What the parts and the hull fetch as scrap.
@@ -364,14 +365,14 @@ export function strip(s) {
   if (blocker) return { ok: false, message: blocker };
   const value = scrapValue(s, 'strip');
   endDerelict(s, 'scrapped', value);
-  return { ok: true, message: `You strip her and sell what's worth taking: $${value.toLocaleString()}. The ${s.ship.name} is the whole company now.` };
+  return { ok: true, message: `You strip her and sell what's worth taking: ${formatTallies(value)}. The ${s.ship.name} is the whole company now.` };
 }
 
 // Out of time: the party gets off with what they can carry.
 function deorbit(s) {
   const value = scrapValue(s, 'deorbit');
   endDerelict(s, 'lost', value);
-  s.say(`Her orbit decays. The work party gets off with what they can carry, worth $${value.toLocaleString()} as scrap, and watches her burn into ${DERELICT_LORE.gasGiant}. The ${s.ship.name} is the whole company now.`, false);
+  s.say(`Her orbit decays. The work party gets off with what they can carry, worth ${formatTallies(value)} as scrap, and watches her burn into ${DERELICT_LORE.gasGiant}. The ${s.ship.name} is the whole company now.`, false);
 }
 
 function endDerelict(s, status, value) {

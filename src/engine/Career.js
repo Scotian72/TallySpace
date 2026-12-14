@@ -1,4 +1,5 @@
 // End-of-career scoring, shown on the victory and game-over screens.
+import { formatTallies } from '../currency.js';
 import { LOAN_TERM_WEEKS, reputationTier } from '../data/rules.js';
 import { shipBookValue, moduleResaleValue, tradeInValue } from './ShipBuilder.js';
 import { SHIPYARD_RULES } from '../data/shipyard.js';
@@ -66,7 +67,7 @@ export function computeCareer(s) {
   if (veterans.length) lines.push({ label: `Veteran officers (${veterans.length})`, value: veterans.length * 10 });
   // The law: shadow work pays, but the record follows you.
   if (st.shadowJobs) lines.push({ label: `Shadow jobs run (${st.shadowJobs})`, value: 0 });
-  if (st.fines) lines.push({ label: `Fines paid ($${Math.round(st.fines).toLocaleString()})`, value: -Math.round(st.fines / 1000) });
+  if (st.fines) lines.push({ label: `Fines paid (${formatTallies(Math.round(st.fines))})`, value: -Math.round(st.fines / 1000) });
   const law = legalStatus(s);
   if (law.id === 'wanted' || law.id === 'notorious') lines.push({ label: `Ended ${law.label.toLowerCase()} by the Patrol`, value: law.id === 'notorious' ? -60 : -30 });
   lines.push(...factionLines(s));

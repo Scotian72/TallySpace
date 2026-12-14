@@ -1,3 +1,4 @@
+import { formatTallies as money } from '../currency.js';
 // Radio calls from fleet captains. Now and then a captain hits something they
 // won't decide alone and radios the owner. Each captain has a temperament and
 // recommends the option that fits it; backing or overruling them changes how
@@ -54,9 +55,8 @@ export const DISPUTE_REASONS = [
 ];
 
 const hasWeapons = (e) => typeof e.ship.compartments.weaponsBay === 'number';
-const needCash = (n) => (s) => (s.company.cash >= n ? null : `Needs $${n.toLocaleString()} in the account`);
+const needCash = (n) => (s) => (s.company.cash >= n ? null : `Needs ${money(n)} in the account`);
 const berth = (s, e) => (e.crew.length < e.ship.maxCrew ? null : 'No free bunk aboard');
-const money = (n) => `$${Math.round(n).toLocaleString()}`;
 
 export const FLEET_CALLS = [
   // ---------------------------------------------------------- sealed cargo
@@ -67,7 +67,7 @@ export const FLEET_CALLS = [
     title: 'No Questions Asked',
     text: ({ ctx }) => `A broker on the ${ctx.here} concourse offers ${ctx.captain} a sealed container for the next run. Triple the going rate, no manifest, no questions. ${ctx.captain} radios it in before answering.`,
     options: [
-      { label: 'Take the money', hint: '+$6,500 now', rec: ['bold'],
+      { label: 'Take the money', hint: '+6,500 GT now', rec: ['bold'],
         effects: { cash: 6500, followUp: { id: 'sealed-cargo-traced', days: [18, 40] }, memory: 'carried a sealed container out of {here}' },
         text: ({ ctx }) => `The container goes aboard the ${ctx.ship} without anyone looking inside. The money clears the same afternoon.` },
       { label: 'Open it first', hint: 'Captain\'s command check', check: { skill: 'command', dc: 58 },
@@ -88,13 +88,13 @@ export const FLEET_CALLS = [
     title: 'Customs Remembers',
     text: ({ ctx }) => `Customs traced the sealed container the ${ctx.ship} carried out of ${ctx.origin.here} on day ${ctx.origin.day}. It held unregistered weapons parts. They want an explanation, and the ${ctx.ship} isn't going anywhere until they get one.`,
     options: [
-      { label: 'Pay the fine', hint: '-$5,000', rec: ['careful'], effects: { cash: -5000, rep: -1 },
-        text: ({ ctx }) => `$5,000 and a note on the company file. The ${ctx.ship} is cleared to go.` },
+      { label: 'Pay the fine', hint: '-5,000 GT', rec: ['careful'], effects: { cash: -5000, rep: -1 },
+        text: ({ ctx }) => `5,000 GT and a note on the company file. The ${ctx.ship} is cleared to go.` },
       { label: 'Let the captain talk', hint: 'Captain\'s command check', rec: ['bold'], check: { skill: 'command', dc: 64 },
-        success: { cash: -1200 }, successText: ({ ctx }) => `${ctx.captain} sticks to the paperwork: the container was sealed, the broker swore it was machine parts. The inspector believes it. $1,200 in fees.`,
-        failure: { cash: -8000, rep: -4, delay: 2 }, failureText: () => 'The inspector doesn\'t buy it. $8,000, a mark on your record and two days impounded.' },
+        success: { cash: -1200 }, successText: ({ ctx }) => `${ctx.captain} sticks to the paperwork: the container was sealed, the broker swore it was machine parts. The inspector believes it. 1,200 GT in fees.`,
+        failure: { cash: -8000, rep: -4, delay: 2 }, failureText: () => 'The inspector doesn\'t buy it. 8,000 GT, a mark on your record and two days impounded.' },
       { label: 'Give them the broker', hint: 'Smaller fine, better standing', rec: ['principled'], effects: { cash: -2500, rep: 2 },
-        text: () => 'You hand over everything you know about the broker. The fine drops to $2,500 and customs notes that you cooperated.' }
+        text: () => 'You hand over everything you know about the broker. The fine drops to 2,500 GT and customs notes that you cooperated.' }
     ]
   },
   {
@@ -105,7 +105,7 @@ export const FLEET_CALLS = [
     title: 'The Broker Has Friends',
     text: ({ ctx }) => `The broker the ${ctx.ship} reported at ${ctx.origin.here} has friends. Overnight someone cut a coolant line on her engines, and a fuel order went missing.`,
     options: [
-      { label: 'Hire a dock guard', hint: '-$1,500', rec: ['careful'], requires: needCash(1500), effects: { cash: -1500, compartment: { engines: -4 } },
+      { label: 'Hire a dock guard', hint: '-1,500 GT', rec: ['careful'], requires: needCash(1500), effects: { cash: -1500, compartment: { engines: -4 } },
         text: ({ ctx }) => `A guard watches the ${ctx.ship}'s airlock for the rest of her stay. Nothing else goes wrong.` },
       { label: 'Ask station security to act', hint: 'Your command check', rec: ['principled'], check: { skill: 'command', dc: 55, owner: true },
         success: { rep: 2, morale: 3 }, successText: () => 'Security pulls the dock footage and arrests the man with the cutters. Word gets around that your crews don\'t scare easily.',
@@ -140,7 +140,7 @@ export const FLEET_CALLS = [
     title: 'The Miners Remember',
     text: ({ ctx }) => `The two miners the ${ctx.ship} pulled off a dead skiff on day ${ctx.origin.day} tracked her down at ${ctx.here}. They've brought what they can: some money, and an offer.`,
     options: [
-      { label: 'Take the money', hint: '+$2,000', rec: ['bold', 'careful'], effects: { cash: 2000, morale: -2 },
+      { label: 'Take the money', hint: '+2,000 GT', rec: ['bold', 'careful'], effects: { cash: 2000, morale: -2 },
         text: () => 'It isn\'t much, and it\'s most of what they have. The crew notice.' },
       { label: 'Hire one of them', hint: 'A loyal hand, cheap', requires: berth, effects: { recruit: { archetype: 'Salvage Rat', wage: 115 }, morale: 3 },
         text: ({ ctx }) => `One of them signs on aboard the ${ctx.ship} for a deckhand's wage and won't hear a word against her.` },
@@ -156,15 +156,15 @@ export const FLEET_CALLS = [
     weight: 8,
     condition: (s, e, ctx) => ctx.lowSecurity,
     title: 'Toll on the Lane',
-    text: ({ ctx }) => `A gunship drops out of the dark and hails the ${ctx.ship}: $3,000 to pass, or they take it out of the hull.`,
+    text: ({ ctx }) => `A gunship drops out of the dark and hails the ${ctx.ship}: 3,000 GT to pass, or they take it out of the hull.`,
     options: [
       { label: 'Fight', hint: 'Tactical check by the crew', rec: ['bold'], requires: (s, e) => (hasWeapons(e) ? null : 'No weapons bay'), check: { skill: 'tactical', dc: 60 },
-        success: { rep: 4, cash: 2500, morale: 5, memory: 'fought off a toll gunship' }, successText: () => 'Two hits and the gunship breaks off. The patrol pays a $2,500 bounty for the sensor logs.',
+        success: { rep: 4, cash: 2500, morale: 5, memory: 'fought off a toll gunship' }, successText: () => 'Two hits and the gunship breaks off. The patrol pays a 2,500 GT bounty for the sensor logs.',
         failure: { hull: -18, injure: { who: 'crewA', days: [4, 8] }, morale: -5 }, failureText: ({ ctx }) => `The gunship has better guns. ${ctx.crewA} is hurt and the hull is torn before they get clear.` },
       { label: 'Run for it', hint: 'Navigation check', rec: ['bold', 'principled'], check: { skill: 'navigation', dc: 62 },
         success: { morale: 3 }, successText: () => 'A hard burn into the traffic lane and the gunship loses interest.',
         failure: { hull: -12, morale: -4 }, failureText: () => 'They get a few shots off before she reaches the lane.' },
-      { label: 'Pay the toll', hint: '-$3,000', rec: ['careful'], requires: needCash(3000),
+      { label: 'Pay the toll', hint: '-3,000 GT', rec: ['careful'], requires: needCash(3000),
         effects: { cash: -3000, followUp: { id: 'toll-again', days: [20, 50] }, memory: 'paid a pirate toll' },
         text: ({ ctx }) => `They take the money and wave the ${ctx.ship} through. They also write down her registry.` }
     ]
@@ -175,15 +175,15 @@ export const FLEET_CALLS = [
     context: 'transit',
     weight: 0,
     title: 'They Remember Who Pays',
-    text: ({ ctx }) => `The same gunship finds the ${ctx.ship} again. They remember she paid last time. This time it's $5,000.`,
+    text: ({ ctx }) => `The same gunship finds the ${ctx.ship} again. They remember she paid last time. This time it's 5,000 GT.`,
     options: [
       { label: 'Fight', hint: 'Tactical check by the crew', rec: ['bold'], requires: (s, e) => (hasWeapons(e) ? null : 'No weapons bay'), check: { skill: 'tactical', dc: 62 },
-        success: { rep: 5, cash: 3000, morale: 6 }, successText: () => 'This time the crew are ready. The gunship limps off and the patrol pays $3,000 for the kill report.',
+        success: { rep: 5, cash: 3000, morale: 6 }, successText: () => 'This time the crew are ready. The gunship limps off and the patrol pays 3,000 GT for the kill report.',
         failure: { hull: -20, injure: { who: 'crewA', days: [4, 8] }, morale: -6 }, failureText: ({ ctx }) => `It goes badly. ${ctx.crewA} is hurt and the ship barely makes the lane.` },
       { label: 'Refuse and run', hint: 'Navigation check', rec: ['principled'], check: { skill: 'navigation', dc: 64 },
         success: { morale: 4 }, successText: () => 'She runs, and they don\'t follow. Maybe they\'ll find someone easier.',
         failure: { hull: -14, morale: -4 }, failureText: () => 'They chase her halfway to the beacon, firing all the way.' },
-      { label: 'Pay again', hint: '-$5,000, and they\'ll be back', rec: ['careful'], requires: needCash(5000),
+      { label: 'Pay again', hint: '-5,000 GT, and they\'ll be back', rec: ['careful'], requires: needCash(5000),
         effects: { cash: -5000, morale: -3, followUp: { id: 'toll-again', days: [30, 60] } },
         text: () => 'You pay. The crew start calling it the ship\'s second loan.' }
     ]
@@ -221,8 +221,8 @@ export const FLEET_CALLS = [
     options: [
       { label: 'Agree', hint: '+15% wage', rec: ['careful', 'bold', 'principled'], effects: { captainWage: 1.15, captainLoyalty: 10, raiseAnswered: true, memory: 'got a raise' },
         text: ({ ctx }) => `${ctx.captain} thanks you, and means it.` },
-      { label: 'One-off bonus instead', hint: '-$2,000', requires: needCash(2000), effects: { cash: -2000, captainLoyalty: 3, trust: 3, raiseAnswered: true },
-        text: ({ ctx }) => `${ctx.captain} takes the $2,000. It isn't what they asked for, but it isn't nothing.` },
+      { label: 'One-off bonus instead', hint: '-2,000 GT', requires: needCash(2000), effects: { cash: -2000, captainLoyalty: 3, trust: 3, raiseAnswered: true },
+        text: ({ ctx }) => `${ctx.captain} takes the 2,000 GT. It isn't what they asked for, but it isn't nothing.` },
       { label: 'Say no', effects: { captainMorale: -12, raiseAnswered: true },
         text: ({ ctx }) => `${ctx.captain} says "understood" in the flat voice people use when they've started looking at job boards.` }
     ]
@@ -253,7 +253,7 @@ export const FLEET_CALLS = [
       return Boolean(r) && r.jobs >= 8 && r.trust >= 60 && s.day - (r.lastBonusDay ?? 0) >= 120;
     },
     title: 'A Good Run',
-    text: ({ e, ctx }) => `${ctx.captain} reports the ${ctx.ship}'s best run yet and asks for $250 a head for the crew: ${money(250 * e.crew.length)} in all.`,
+    text: ({ e, ctx }) => `${ctx.captain} reports the ${ctx.ship}'s best run yet and asks for 250 GT a head for the crew: ${money(250 * e.crew.length)} in all.`,
     options: [
       { label: 'Pay it', rec: ['careful', 'bold', 'principled'], requires: (s, e) => needCash(250 * e.crew.length)(s),
         effects: (s, e) => ({ cash: -250 * e.crew.length, morale: 10, bonusPaid: true }),
@@ -287,10 +287,10 @@ export const FLEET_CALLS = [
     text: ({ ctx }) => `Sensors on the ${ctx.ship} pick up a drifting freighter hulk a few hours off the lane. No beacon, no life signs, and a cargo bay that looks intact.`,
     options: [
       { label: 'Claim it', hint: 'Engineering check, a day', rec: ['bold'], check: { skill: 'engineering', dc: 60 },
-        success: { cash: 5500, delay: 1, memory: 'brought in a salvage claim' }, successText: () => 'The cargo is industrial filters, sealed and dry. A salvage buyer pays $5,500 for the lot.',
+        success: { cash: 5500, delay: 1, memory: 'brought in a salvage claim' }, successText: () => 'The cargo is industrial filters, sealed and dry. A salvage buyer pays 5,500 GT for the lot.',
         failure: { hull: -8, delay: 1, injure: { who: 'crewA', days: [3, 6] } }, failureText: ({ ctx }) => `The hulk's hold is unstable. A bulkhead gives way and ${ctx.crewA} is hurt getting out.` },
-      { label: 'Sell the coordinates', hint: '+$900', rec: ['careful'], effects: { cash: 900 },
-        text: () => 'A salvage crew at the next station pays $900 for the location.' },
+      { label: 'Sell the coordinates', hint: '+900 GT', rec: ['careful'], effects: { cash: 900 },
+        text: () => 'A salvage crew at the next station pays 900 GT for the location.' },
       { label: 'Report it as a possible wreck', hint: 'Someone may be looking for it', rec: ['principled'], effects: { rep: 2 },
         text: () => 'Traffic control logs it. A week later, a family in the Reach gets an answer they had stopped expecting.' }
     ]
@@ -303,7 +303,7 @@ export const FLEET_CALLS = [
     title: 'Hurt Aboard',
     text: ({ ctx }) => `${ctx.crewA} was crushed by shifting cargo aboard the ${ctx.ship}. The medic kit can stabilise but not fix it. The nearest clinic is a day off course.`,
     options: [
-      { label: 'Divert to the clinic', hint: 'A day and $900', rec: ['principled', 'careful'], effects: { delay: 1, cash: -900, morale: 4, injure: { who: 'crewA', days: [3, 5] } },
+      { label: 'Divert to the clinic', hint: 'A day and 900 GT', rec: ['principled', 'careful'], effects: { delay: 1, cash: -900, morale: 4, injure: { who: 'crewA', days: [3, 5] } },
         text: ({ ctx }) => `${ctx.crewA} is patched up properly and back on light duty within the week.` },
       { label: 'Keep going', rec: ['bold'], effects: { morale: -6, injure: { who: 'crewA', days: [9, 14] } },
         text: ({ ctx }) => `${ctx.crewA} spends the rest of the trip in a bunk, in a lot of pain. The crew notice who made that call.` }

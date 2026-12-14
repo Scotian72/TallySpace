@@ -1,3 +1,4 @@
+import { formatTallies } from '../currency.js';
 import { BID_TERMS, SERVICE_ROUTE as ROUTE } from '../data/serviceRoutes.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { RIVAL } from '../data/reach.js';
@@ -299,7 +300,7 @@ export function withdrawService(s) {
 
 function closeWithdrawn(s, active) {
   charge(s, active, ROUTE.withdrawalFee);
-  return 'Withdrew from the supply run and paid $' + ROUTE.withdrawalFee.toLocaleString() + '. ' + closeTerm(s, active, 'withdrawn');
+  return `Withdrew from the supply run and paid ${formatTallies(ROUTE.withdrawalFee)}. ${closeTerm(s, active, 'withdrawn')}`;
 }
 
 export function scheduledContract(s, entry) {
@@ -386,6 +387,6 @@ export function serviceDay(s) {
     const proved = active.onTime >= ROUTE.onTimeTarget;
     const first = proved && !s.serviceBook.termsProven;
     const message = closeTerm(s, active, proved ? 'renewable' : 'lost');
-    s.say((first ? 'First regular route proven. $' + ROUTE.firstTermBonus.toLocaleString() + ' completion bonus. ' : '') + message);
+    s.say((first ? `First regular route proven. ${formatTallies(ROUTE.firstTermBonus)} completion bonus. ` : '') + message);
   }
 }

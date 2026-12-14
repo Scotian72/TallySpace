@@ -1,3 +1,4 @@
+import { formatTallies } from '../currency.js';
 import { systemById } from '../data/systems.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { FLEET_RELIEF_RULES as RULES } from '../data/fleetCommand.js';
@@ -69,7 +70,7 @@ export function waitForRelief(s, entry, view, burn) {
   if (s.day > rescue.due) {
     const charge = tenderQuote(s, rescue, RULES.overdueCallout);
     Fleet.spend(s, entry, charge, 'fuel');
-    receiveRelief(s, entry, `The distress window passed. The captain bought emergency fuel for $${charge.toLocaleString()}. The crew lost trust.`, true);
+    receiveRelief(s, entry, `The distress window passed. The captain bought emergency fuel for ${formatTallies(charge)}. The crew lost trust.`, true);
     return false;
   }
   return true;

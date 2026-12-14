@@ -28,7 +28,7 @@ finished. **Open** means found but not done yet; the reason is given.
 |---|---|---|
 | Crew levels | 9–20, no cap | capped at 10, reached around day 360–660 |
 | Best effective skill | 142–157 (above the 100 scale) | 100 max |
-| Highest crew wage | $623/day (5% compounding per level) | $352/day (4% of hiring wage per level, flat) |
+| Highest crew wage | 623 GT/day (5% compounding per level) | 352 GT/day (4% of hiring wage per level, flat) |
 | Average morale | 96–100 for every crew | 73–91 for a well-run ship |
 | Loyalty | 100 for everyone | still high on a well-run ship; natural growth stops at 90 |
 | `payLoanExtra(NaN)` | **won the game** and set cash to NaN | rejected |
@@ -76,7 +76,7 @@ and scores lower.
 | 23 | XP | No level cap: crew reached level 15–20 in four years. | **Fixed** — cap at level 10 (A9) |
 | 24 | XP | Effective skill went past 100 (142–157 measured), making every check and contract a near-certainty. | **Fixed** — skill counts to 100 on the job; levels add +2% effectiveness each (was +3%) (A9) |
 | 25 | XP | Late levels gave full skill gains even at 90+ skill. | **Fixed** — smaller gains above 75 and 85 (A9) |
-| 26 | Economy | Level raises compounded 5% a level: a crew member reached $623/day, 3× their hiring wage. | **Fixed** — +4% of the hiring wage per level, flat; old saves are rescaled (A9, A10) |
+| 26 | Economy | Level raises compounded 5% a level: a crew member reached 623 GT/day, 3× their hiring wage. | **Fixed** — +4% of the hiring wage per level, flat; old saves are rescaled (A9, A10) |
 | 27 | Morale | Morale drifted to 100 for everyone (an upward-biased random walk plus a rested bonus), so the morale penalty and quitting never happened. | **Fixed** — morale now settles toward a resting point set by loyalty and rest (A11) |
 | 28 | Loyalty | Loyalty only ever rose (events) and was 100 for every crew member by year two. | **Partly** — loyalty now follows morale and can fall; on a well-run ship it still climbs high, which is fair, but day-to-day growth stops at 90 |
 | 29 | Species | Species role bonuses (avian navigation, rock-based damage control) never applied: no caller passed a role. The amphibian "off-role" bonus applied to everything. | **Fixed** — contracts, events and fuel use the skill's role (A12) |
@@ -85,7 +85,7 @@ and scores lower.
 | 32 | Save | The log was 500 lines in memory but 300 in the save, so a reloaded game didn't match the one you saved. | **Fixed** — one limit (400) for both (A15) |
 | 33 | Save | v2.0 saves with runaway levels and compounding wages. | **Fixed** — normalized on load (A10) |
 | 34 | Score | In free play the career score grew without limit; the grade stopped meaning "how well you paid off the ship". | **Fixed** — the grade at payoff is stored and shown in Finances (A18). The running score still grows (see 35). |
-| 35 | Balance | Free play snowballs: $0.4–1.1M after two years, $1.3–3.3M after four. Nothing late-game costs money. | **Partly (v2.3)** — fleet ships (v2.3) give free-play money a long-term use: each costs $100k+, carries a daily payroll and pays back in about a year. Cash still grows for a careful player. Before that, the Shipyard (v2.2) was a large late-game sink: bigger hulls cost $160k–$420k, used ships trade in at 60% of a depreciating book value, and a new loan comes with them. Careful bots now spend most free-play money on one or two upgrades and earn more with them. A fleet (more than one ship at once) would close it. |
+| 35 | Balance | Free play snowballs: 0.4–1.1 million GT after two years, 1.3–3.3 million GT after four. Nothing late-game costs money. | **Partly (v2.3)** — fleet ships (v2.3) give free-play money a long-term use: each costs 100,000 GT or more, carries a daily payroll and pays back in about a year. Cash still grows for a careful player. Before that, the Shipyard (v2.2) was a large late-game sink: bigger hulls cost 160,000–420,000 GT, used ships trade in at 60% of a depreciating book value, and a new loan comes with them. Careful bots now spend most free-play money on one or two upgrades and earn more with them. A fleet (more than one ship at once) would close it. |
 | 36 | Balance | Reputation hits 100 in every long career, so tiers stop meaning anything. | **Fixed (v2.2)** — gains are halved from reputation 60 and quartered from 80, and reputation above 50 fades by 1 every 10 days. Test R1. |
 | 37 | Balance | Escort dominates contract choice (46% of jobs in 4-year runs); **Survey is almost never taken (1 job in 815)**. | **Fixed (v2.2)** — Survey pays ×1.2 with ×1.4 XP; Escort pay is ×1.18. In 2-year careful runs the job mix is Escort 37%, Freight 19%, Survey 13%, Emergency 13%, Passenger 12%, Salvage 6% (was Escort 46%, Survey under 1%). |
 
@@ -130,7 +130,7 @@ and scores lower.
 | 72 | Dead code | `Ship.getReadiness()`, `GameSession.selectContract()` and `src/data/ships.js` were unused. | **Fixed** — removed |
 | 73 | Balance | Morale now matters, so crew efficiency is lower and repairs cost a little more than in v2.0. | **Fixed** — rebalanced and measured (careful bot still pays off 16 of 18 on Normal) |
 | 74 | Balance | Early game: 1–2 of 6 careful corvette runs are repossessed before day 100. | **Open** — the corvette's escort-heavy board is swingy early; consider a safer first board at New Canaan |
-| 75 | Economy | No interest on overdraft: sitting at −$7,900 for six days costs nothing extra. | **Fixed (v2.2)** — an overdraft costs daily interest (0.04% / 0.06% / 0.09% a day on Easy / Normal / Hard), shown as fees. Test R2. |
+| 75 | Economy | No interest on overdraft: sitting at −7,900 GT for six days costs nothing extra. | **Fixed (v2.2)** — an overdraft costs daily interest (0.04% / 0.06% / 0.09% a day on Easy / Normal / Hard), shown as fees. Test R2. |
 | 76 | Economy | The founder draws no wage, so a solo founder ship has no payroll at all. | **Open** — design question (owner's draw), noted |
 | 77 | Economy | Running dry mid-lane buys an emergency tender even past the overdraft limit, with no warning before launch. | **Fixed (v2.2)** — launching already needs enough fuel for the whole voyage; the launch message now warns when less than two days of spare fuel remain, so an event delay could mean a tender. Test F1. |
 | 78 | Economy | Extra loan payments don't lower the weekly payment, so only the term shortens. | **Fixed (v2.2)** — the Finances tab explains that extra payments shorten the loan and keep the weekly payment the same. |

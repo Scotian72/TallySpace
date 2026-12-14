@@ -206,7 +206,7 @@ export default class AutoplayBot {
     if (ship.fuel < s.getFuelCapacity() * 0.75 && company.cash > 500) {
       if (this.act('REFUEL', s.refuel()).ok) this.report.refuelsPerformed += 1;
     }
-    // While the derelict is adrift every credit goes to her: patch only what's needed.
+    // While the derelict is adrift every Galactic Tally goes to her: patch only what's needed.
     const saving = Derelict.isAdrift(s);
     const repairBelow = careful ? (saving ? 50 : 70) : 22;
     const worstSystem = Math.min(...['hull', 'engines', 'lifeSupport', 'reactor'].map((k) => ship.compartments[k] ?? 100));

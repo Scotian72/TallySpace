@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.12**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
+Current version **v3.6.13**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
 
 ## Run it
 
@@ -16,6 +16,8 @@ Then open http://localhost:8080.
 
 ## How to play (short version)
 
+The **Galactic Tally** is the standard unit of currency. Amounts in **Galactic Tallies** appear as **GT**.
+
 1. **New Game:** choose how it starts.
    - **The Derelict** (the story start): you and your best friend have sunk everything into a five-berth skiff, and you find a 200-year-old Petrel-class warship in a decaying orbit near Hollow Drift. Buy parts, hire a work party, crew her to eight and fly her out before the orbit decays (75 days on Normal). Rescue her and she's yours, with no loan.
    - **Canaan Mutual** (classic): pick the loan terms, two companions and a starter ship, then pay the loan off.
@@ -23,14 +25,14 @@ Then open http://localhost:8080.
 3. **Advance days.** One turn is one day: do whatever you need while docked, then press Next Day. Every voyage passes **action points**, named places along the lane like the Static or Carrow's Shadow. Your sensors forecast what's waiting at each one as a probability (raiders 64%, quiet 22%...), and you choose how to take it: steady, go around (a day longer), or run dark. When something is there, the game stops for your decision; a fight plays out round by round, picking a tactic each time. Click any station on the map to plot a multi-stop course.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard. The **Market** tab lets you trade nine goods: buy where a thing is made, sell where it's needed. You see live prices only where you're docked, so the price book shows what you saw last time.
-6. **Explore the atlas.** Open **Atlas** on the Bridge to browse ten regions and their gates. Open a sector chart to see local stations, shipyards, fuel, and named areas along each lane. The **Regions** tab shows station standing, faction ownership, local news, and conflicts. A $30,000 company transit licence opens the established gate network.
+6. **Explore the atlas.** Open **Atlas** on the Bridge to browse ten regions and their gates. Open a sector chart to see local stations, shipyards, fuel, and named areas along each lane. The **Regions** tab shows station standing, faction ownership, local news, and conflicts. A 30,000 GT company transit licence opens the established gate network.
 7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
 8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*: six written characters with stories of their own.
 9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
-10. **Open a regular route.** After the opening, add a second ship, give it a captain, and open the Arclight Supply Run in **Fleet**. At reputation 32 you can bid against Marrow Line for ten sailings between New Canaan and Arclight. Deliver six on time to qualify for renewal and earn the one-time $8,000 establishment bonus.
+10. **Open a regular route.** After the opening, add a second ship, give it a captain, and open the Arclight Supply Run in **Fleet**. At reputation 32 you can bid against Marrow Line for ten sailings between New Canaan and Arclight. Deliver six on time to qualify for renewal and earn the one-time 8,000 GT establishment bonus.
 11. **Run a supply chain.** On the Bridge, open **Atlas → Cinder Belt**. Under **Cinder Ore Run**, assign a fleet ship with a captain and room for 48 units. It sails to Ember Wells, takes available ore tenders to Tern Kilns, and returns for the next batch while you fly the flagship. The chart tracks its status and deliveries. Tern still posts plates separately for Bellows. Fly them yourself, assign a free ship at pickup, or pass them to Windlass Freight. If you leave a tender unanswered, Windlass can take it after the claim window.
 12. **Dispatch ships from the chart.** Choose a ship in **Chart orders for**, set what it should do when it arrives, and select a station. Choose whether the captain asks you to approve jobs, works within one sector, or finds work across the licensed network. Existing voyages finish before new dispatch orders take effect.
-13. **Command fleets.** Create a fleet, assign up to five ships, and choose a commander and roles. A $65,000 fleet charter at a shipyard with reputation 40 opens five fleets and 25 hulls. Dispatch from the chart or accept bulk freight, patrol, or survey contracts under **Fleet**. When your flagship is part of a formation, you order its departure yourself.
+13. **Command fleets.** Create a fleet, assign up to five ships, and choose a commander and roles. A 65,000 GT fleet charter at a shipyard with reputation 40 opens five fleets and 25 hulls. Dispatch from the chart or accept bulk freight, patrol, or survey contracts under **Fleet**. When your flagship is part of a formation, you order its departure yourself.
 14. **Set operating policy.** Give captains a daily spending limit in Fleet or on the chart. A charter unlocks company pay scales in **Finances**. The scales set minimum daily rates by role. Crew who request a raise can accept a counteroffer or leave after repeated refusals. A ship short on fuel can call for help. Send another ship, bring fuel aboard the flagship, or book a tender before the deadline.
 15. **Recover a stolen ship.** A deeply disgruntled captain with independent authority and enough willing crew can steal a hull at an insecure port. Follow the sightings on the chart, file a claim at a secure Union port, and search the docks. Recover the original hull through a seizure or a negotiated return while the trail is warm.
 16. **Operate the Kittiwake’s hangar.** The original skiff travels inside the cruiser. At a station, open **Ship → Hangar** to unberth it for independent or fleet orders. When both ships are docked together, recover the skiff and bring its crew aboard the cruiser.
@@ -102,6 +104,10 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 
 ## Changelog
 
+### v3.6.13 — Galactic Tallies
+
+- Prices, pay, balances, and in-game dialogue use Galactic Tallies (GT). Existing saves retain their amounts and show the new denomination.
+
 ### v3.6.12 — Port and carrier accounts
 
 - Brokers pay for cargo and set aside the carrier’s fee before launch, including any rush bonus they may owe. Success, partial delivery, and failure settle from that money. Unused fees return to the broker, and the cost of lost goods stays spent.
@@ -153,11 +159,11 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 ### v3.6.4 — Cinder Ore Run
 
 - Give your second ship a regular ore route from the Cinder Belt chart. The captain repositions, hauls ore, and returns empty for the next tender. Your company's transit licence covers any gate jumps.
-- The regular rate pays $24,000 for a full load and covers reserving the ship between tenders. Fuel, payroll, maintenance, and missed or partial deliveries still affect what you earn. End the assignment any day and the ship holds after its current voyage.
+- The regular rate pays 24,000 GT for a full load and covers reserving the ship between tenders. Fuel, payroll, maintenance, and missed or partial deliveries still affect what you earn. End the assignment any day and the ship holds after its current voyage.
 
 ### v3.6.3 — Cinder Belt supply chain
 
-- Take either leg from the Cinder Belt chart, or assign a ready fleet ship at pickup. See the pickup, deadline, hold requirement, and pay before committing. A partial delivery produces fewer plates or parts. A late delivery incurs a $900 service fee.
+- Take either leg from the Cinder Belt chart, or assign a ready fleet ship at pickup. See the pickup, deadline, hold requirement, and pay before committing. A partial delivery produces fewer plates or parts. A late delivery incurs a 900 GT service fee.
 - Pass an offer to Windlass Freight or let the claim window close. Their marker follows the lane and the shipment report records delivery or a blocked pickup. The chart retains the last batch you handled or passed on, including after new batches open.
 - Tern rolls plates from the ore that arrives. Bellows turns delivered plates into parts sold in its market. The chart adds a direct industrial lane from Tern Kilns to Bellows Station, bringing the atlas to 81 lanes.
 
@@ -171,7 +177,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 
 - The Derelict countdown opens the repair checklist and estimates the remaining cost of required parts. Classic recommends a legal, profitable-on-average first job and shows the estimated cash left after the first loan payment if you stay docked. New Game identifies missing setup choices and focuses the first one when you try to start.
 - The Arclight Supply Run shows freight received, operating costs and cash margin for the current and last terms. The cost breakdown includes payroll, fuel purchases, dock fees, repairs, upkeep and service fees. Repositioning is included in those costs. Ship purchase, financing and the one-time bonus are outside operating margin. Existing active terms begin with a partial ledger when loaded.
-- Tamsin Rook’s Copperhead dispatch reaches the Tally Reach while the vote is open. Back either side or defer until you reach the Shoals. Freehold supporters can send one $2,800 shipment of refinery spares through a broker at Kejik Gate.
+- Tamsin Rook’s Copperhead dispatch reaches the Tally Reach while the vote is open. Back either side or defer until you reach the Shoals. Freehold supporters can send one 2,800 GT shipment of refinery spares through a broker at Kejik Gate.
 
 ### v3.6.0 — Marrow Line and scheduled freight
 
@@ -186,7 +192,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 - **Standing with each.** Jobs delivered at either end raise standing with the owners. Shadow work and robbing convoys cost you with the Union. Beating raiders on a lane and selling a station what it needs help. High standing slowly fades back toward the middle.
 - **Standing changes things.** Pay on jobs from their stations (up to ±15%), market prices (up to ±8%), an extra job posted for allies, double dock fees and fewer jobs where they're hostile. Union standing also sets how often customs search your hold.
 - **Two conflicts, and you can pick a side.** Around day 50–70 the Consortium tries to buy Copperhead. Around day 95–115 the Union tries to register Hollow Drift and the Blackline camps. Dock in that region and you're asked to take a side or stay out. Once you've picked one, every job you run for it in that region pushes the balance, and a moment partway through (a blockade, a raid gone wrong) can push it a long way. Left alone, the side with the money usually wins, but not always.
-- **The winner takes the station.** A Consortium Copperhead has dearer fuel and tighter docks; a free one sells fuel cheap. A registered Hollow Drift is safer, with a Patrol station in the middle and no more arms trade; a free one stays a little lawless. Backing the winners pays $6,000 and standing; the losers remember. Both show on your career score.
+- **The winner takes the station.** A Consortium Copperhead has dearer fuel and tighter docks; a free one sells fuel cheap. A registered Hollow Drift is safer, with a Patrol station in the middle and no more arms trade; a free one stays a little lawless. Backing the winners pays 6,000 GT and standing; the losers remember. Both show on your career score.
 - Faction events can have more than one paragraph now, and every event's text shows its paragraph breaks.
 - Balance (careful bot, 18 careers each): Normal one year 16 of 18 paid off and none lost; Hard two years 14 of 18; the derelict start rescued 17 of 18. Left alone, Copperhead sold in most careers; the bot usually backed the Union in the Drift, which won 23 of 32. A morale test now averages three careers instead of trusting one. 9 new tests (186 in all).
 
@@ -205,7 +211,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 - **Seven tactics:** *Close and fire* (both sides hit more often and harder), *Stand off and fire* (less damage both ways; good sensors help you aim), *Target their guns* (they hit back weaker), *Target their drive* (a ship that can't run has to surrender), *Evasive* (your pilot keeps you alive), *Demand surrender* (a command check that gets easier as they're hurt), and *Break off* (a navigation check, easier at long range or once their drive is damaged).
 - **Every number is on the screen:** your hit chance and damage range for each tactic, theirs back at you, and the odds of a surrender or a getaway.
 - **Your side is your real ship.** Guns come from the weapons bay and hardpoints, armour from plating and hull, hit chance from your best gunner, dodging and running from your best pilot, surrender demands from your captain. Damage lands on the hull as it happens, hits can damage the weapons bay, drive or sensor array, and crew can be hurt. Gunners and pilots learn from it.
-- **How a fight ends:** they break and run (raiders pay a Patrol bounty), they surrender (more), you get away, nobody wins after eight rounds, or your hull drops below 25% and you give up (raiders take 12% of your cash, up to $5,000).
+- **How a fight ends:** they break and run (raiders pay a Patrol bounty), they surrender (more), you get away, nobody wins after eight rounds, or your hull drops below 25% and you give up (raiders take 12% of your cash, up to 5,000 GT).
 - **Three kinds of enemy:** raiders (threat from the lane's security), a convoy's escort (plunder, and a mark on your record), and a bounty target (win and the job is as good as done).
 - A fight blocks the calendar like any decision, and saves mid-round.
 - The careful bot weighs damage out against damage in, takes a cheap surrender, and leaves when it's losing. The reckless bot closes and shoots.
@@ -225,14 +231,14 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 - Balance (careful bot, 18 careers each, two years): Normal paid off 18 of 18 and Hard 15 of 18, with 3 lost (v3.1: 16 of 18 paid off on Hard). The derelict start on Normal rescued 16 of 18. The reckless bot, which fights every raider it meets, loses more than before (9 of 18 in a year, up from 3). 10 new tests (161 in all).
 
 ### v3.1.0: the derelict start
-- **A new way to begin, and the default.** You and your best friend have put every credit into the *Shoestring*, a five-berth skiff that barely holds together. Out past Hollow Drift you find a Petrel-class survey cruiser in a decaying orbit round Tessel, a moon of the gas giant Carrow. Her main computer is down and every log has been scrubbed.
+- **A new way to begin, and the default.** You and your best friend have put every Galactic Tally into the *Shoestring*, a five-berth skiff that barely holds together. Out past Hollow Drift you find a Petrel-class survey cruiser in a decaying orbit round Tessel, a moon of the gas giant Carrow. Her main computer is down and every log has been scrubbed.
 - **The lore.** Two hundred years ago the Meridian War ended with the Meridian Free Fleet outnumbered and outbuilt by the Union of Inner Worlds. The Free Fleet's ships were better, but there weren't enough of them, and the survivors withdrew into deep space and were never heard from again. The Patrol still flies the Union's colours.
 - **Your best friend** is a co-owner, not an employee: you name them, choose their pronouns (she, he or they) and their specialty (engineer, pilot or security), which decides their officer post. They draw no wage and never quit. Your company is named for the two of you.
 - **The orbit timer:** 90 days on Easy, 75 on Normal, 62 on Hard. Warnings come at 20, 10 and 3 days. Getting the thrusters working buys 12 more days.
 - **Five systems:** hull seals, life support, reactor, thrusters and drive, and the optional main computer. Each needs parts, bought at Hollow Drift or 15% cheaper at any shipyard, and then work.
 - **The work party** lives aboard her and works every day, whether you're there or not. Hire Drift labourers for about 60% of ship's pay, or send your own crew across. While you're docked at the Drift your skiff's crew helps too. Engineering skill sets the pace. Day labourers don't work for nothing: while your cash is below zero, the best-paid hand walks off each day.
 - **Fly her home** once the four needed systems are fixed, you have eight people between the skiff and the party, and you're docked at Hollow Drift. She's yours: the *Kittiwake*, a Petrel-class with room for 18, heavy armour, modular bays, two-century-old systems, and the smallest hangar bay in the Reach, which carries the *Shoestring*. The hangar gives a bonus on scouting and survey work.
-- **Sell what she carries to pay for parts.** Her survey suite is worth $16,000 and her lab stores $7,000. Kept, the suite gives her +8% on surveys and +5% on scouting and prospecting. It also holds four of the eight log fragments.
+- **Sell what she carries to pay for parts.** Her survey suite is worth 16,000 GT and her lab stores 7,000 GT. Kept, the suite gives her +8% on surveys and +5% on scouting and prospecting. It also holds four of the eight log fragments.
 - **Lose her and you get scrap.** If the orbit decays first, the party gets off with what they can carry. You can also give up and strip her early for more.
 - **Eight recovered logs** come back one by one once the main computer (or, after the rescue, a yard) restores her memory. They are plot threads for later: her captain's last orders, why she was left here, a beacon that calls every 211 days, and a lane past Wren's Edge.
 - **Two new events:** scavengers at the wreck while you're away, and a locker the party finds aboard.
@@ -245,7 +251,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 - **Seven new contract types, 13 in all**, grouped into five families:
   - **Security:** Escort and **Bounty Hunt** (tactical; needs a working weapons bay; pays well; extra reputation).
   - **Exploration:** Survey, **Scouting** (navigation; offered everywhere) and **Prospecting** (engineering; a 25% chance of a strike worth +120%).
-  - **Extraction:** Salvage, **Mining** (needs the new $22,000 Mining Rig; pay scales with the hold; wears the cargo and engineering bays) and **Scrapping** (low risk, low pay, wears the cargo bay).
+  - **Extraction:** Salvage, **Mining** (needs the new 22,000 GT Mining Rig; pay scales with the hold; wears the cargo and engineering bays) and **Scrapping** (low risk, low pay, wears the cargo bay).
   - **Shadow:** **Smuggling** (+60% pay) and **Piracy** (double pay; costs reputation and standing at the station).
   - Each station posts the kinds that suit it. Smuggling only appears where security is 40 or below, piracy at 25 or below, bounty hunts at 75 or below. Mining and scrapping appear only at stations with ore or wrecks.
 - **Combat rating.** Every ship now has a combat rating (0–100) from its guns and their condition, its armour and hull, and its best tactical hand. Bounty hunts and piracy set it against the job's threat, and escorts count it at half weight. Contract cards show "Combat 48 vs threat 75"; the Ship tab shows the breakdown. A turret hardpoint adds 15 points of guns.
@@ -253,7 +259,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
   - Smuggling adds +3 if it goes clean, +25 if you're caught. Piracy adds +22.
   - Heat fades by 0.35 a day. The record goes Clean, then Suspect (15), Wanted (40), Notorious (70).
   - A wanted ship loses passenger and escort work, and is boarded and fined when it docks at a station with security 70 or more.
-  - A Patrol office at a station with security 80+ will clear your record for $150 per point of heat.
+  - A Patrol office at a station with security 80+ will clear your record for 150 GT per point of heat.
   - Caught smugglers are fined 30% of the job's pay. Shadow jobs never earn reputation.
 - **Five new events:** a customs sweep on a smuggling run, a bounty target who turns to fight, a rich seam, Patrol hunters when you're wanted, and a dock worker who recognises your hull when you have a record.
 - **Fleet captains won't take shadow work,** and won't take jobs their ship lacks the equipment for. Fleet orders can focus on any of the 11 legal kinds of work.
@@ -294,7 +300,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 
 ### v2.6.0: the Ferrous Shoals
 - **A second region** beyond Kejik Gate: Lantern Gate, Halvorsen Deep (a shipyard), Saltmarsh Colony, Copperhead Refinery, the Pale Reef and Wren's Edge, on eight lanes of their own. Twelve stations in all.
-- **The gate.** A Kejik Gate Authority transit licence ($30,000, reputation 30+, sold at either gate station) covers the whole company. Each jump takes a day and pays a toll ($250 times the hull's size). Without a licence the gate lane is closed to you, the board and the fleet; with one, gate jobs appear on the board with the toll shown.
+- **The gate.** A Kejik Gate Authority transit licence (30,000 GT, reputation 30+, sold at either gate station) covers the whole company. Each jump takes a day and pays a toll (250 GT times the hull's size). Without a licence the gate lane is closed to you, the board and the fleet; with one, gate jobs appear on the board with the toll shown.
 - **A different economy.** Work that starts in the Shoals pays 15% more. You start there as a stranger (standing 25, 30 at Lantern Gate). Fuel is dear except at Copperhead. A new condition, the ore strike, happens only in the Shoals. Marrow Line has little presence there.
 - **Four Shoals events:** a Consortium cutter that wants to inspect you, a fever at Saltmarsh, a ninety-year-old colony ship with its passenger list still readable, and prospectors facing claim jumpers (a *tactical* check).
 - **Map:** buttons switch between the two region maps; the gate appears as a portal at the map's edge (locked until you hold a licence), and the ship is drawn going through it. The Reach tab is now **Regions**, grouped by region. Fleet ships can be ordered beyond the gate once you're licensed.
@@ -305,7 +311,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 - **Security drifts.** Pirates slowly press the frontier stations (security below 50) and patrols hold the safe ones. Escort jobs you or your fleet deliver push security back up; Survey jobs help a little. A monthly news line reports the station that has moved most.
 - **Conditions.** Seven kinds come and go: pirate surges, patrol sweeps, fuel shortages, booms, customs crackdowns, ion storms and blockades. They change security, fuel prices, pay for some job types and voyage length, and a blockade closes a lane to you, the contract board and your fleet. At most three run at once.
 - **Station standing.** Every station keeps its own standing with you (New Canaan starts at 50, Arclight 30, the rest 40). Results move it; pay moves with it; preferred carriers (70+) get an extra job and the best one is held for them.
-- **Marrow Line Haulage**, owned by Dessa Marrow, works out of Arclight Yard. They take the best job off the board in proportion to their strength against your standing, from you and from your fleet. Your deliveries weaken them and your failures help them. They buy and sell ships monthly. If they fall to 15 strength they start to go under, and you choose how it ends: buy their client book ($40,000), hire Dessa, or let them fold. Each ending adds a line to your career score.
+- **Marrow Line Haulage**, owned by Dessa Marrow, works out of Arclight Yard. They take the best job off the board in proportion to their strength against your standing, from you and from your fleet. Your deliveries weaken them and your failures help them. They buy and sell ships monthly. If they fall to 15 strength they start to go under, and you choose how it ends: buy their client book (40,000 GT), hire Dessa, or let them fold. Each ending adds a line to your career score.
 - **Six new events** (24 in all): a price war, a Marrow Line ship in distress, Dessa offering one of your crew a job, sabotage, a truce, and the folding.
 - **New Reach tab** with each station's live security, standing, Marrow Line's share and fuel, the lane conditions, the rival's card and the news. The map shows closed and slow lanes and marks stations with conditions; contract cards show the pay notes.
 - The Reach has its own random stream, so it doesn't reshuffle other rolls. Saves from v2.4 get a fresh Reach. Balance: the bot's payoff rates are in line with v2.4 (Normal 6/6, 6/6, 4/6; Hard 5/6, 5/6, 4/6 over two years). 10 new tests (102 in all).
@@ -325,7 +331,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 - **Standing orders** per ship: contract type, risk (careful, steady or bold), repair threshold, crew level, hold position, or fly to a station and wait.
 - **The money is real.** Fleet payroll and dock fees are paid every day; financing a fleet ship adds it to your loan and spreads the total over a new term; selling pays the bank first and lays off crew who have no bunk on your ship. The Fleet tab and the quarterly report show what each ship earns.
 - Fleet jobs count for half the reputation of your own and add to your career score. Fleet ships add to your net worth.
-- The autoplay bot buys a fleet ship in free play once it has spare cash. Over three years a fleet ship earned between $27k and $550k above its own running costs. The fleet uses no randomness until you own a ship, so campaign balance is unchanged.
+- The autoplay bot buys a fleet ship in free play once it has spare cash. Over three years a fleet ship earned between 27k GT and 550k GT above its own running costs. The fleet uses no randomness until you own a ship, so campaign balance is unchanged.
 - 11 new fleet tests (85 in all); saves validate fleet entries and drop damaged ones without losing the rest of the game.
 
 ### v2.2.0: the Shipyard

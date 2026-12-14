@@ -1,6 +1,7 @@
 // GameSession owns the whole simulation: state, rules, player actions, the
 // daily tick, win/lose conditions, and save/load. It never touches the DOM,
 // so the same code runs in the browser, the bot's sandbox, and Node tests.
+import { formatTallies, updateSavedCurrency } from '../currency.js';
 import RNG, { makeSeed } from './RNG.js';
 import Company, { LOG_LIMIT } from './Company.js';
 import Ship, { OPERATION_MODES } from './Ship.js';
@@ -267,6 +268,26 @@ export default class GameSession {
     CarrierSorties.reconcileSorties(s);
     s.ship.crewCount = company.crew.length;
     s.ship.historyLog = (s.ship.historyLog ?? []).slice(0, HISTORY_KEPT);
+    if (data.gameVersion !== GAME_VERSION) {
+      company.eventLog = company.eventLog.map(updateSavedCurrency);
+      for (const entry of s.fleet) entry.reports = entry.reports.map(updateSavedCurrency);
+      for (const prompt of [s.pendingEvent, s.pendingFleetCall]) {
+        if (typeof prompt?.text !== 'string') continue;
+        prompt.text = updateSavedCurrency(prompt.text);
+        for (const option of Array.isArray(prompt.options) ? prompt.options : []) {
+          if (typeof option?.label !== 'string') continue;
+          option.label = updateSavedCurrency(option.label);
+          option.hint = updateSavedCurrency(option.hint);
+          option.disabledReason = updateSavedCurrency(option.disabledReason);
+        }
+      }
+      const result = s.lastEventResult;
+      if (typeof result?.text === 'string') {
+        result.choice = updateSavedCurrency(result.choice);
+        result.text = updateSavedCurrency(result.text);
+        if (Array.isArray(result.changes)) result.changes = result.changes.map(updateSavedCurrency);
+      }
+    }
     if (!s.stats.quarterStart) s.stats.quarterStart = s.quarterSnapshot();
     if (!s.recruitSystem && !s.ship.travelPlan) s.recruitSystem = s.ship.location;
     return s;
@@ -620,7 +641,7 @@ export default class GameSession {
     if (why) return this.say(why, false);
     const r = Trade.buy(this, good, n);
     const name = Trade.GOODS_NAME(good);
-    return this.say(`Bought ${n} ${name} at ${this.currentSystem.short} for $${r.total.toLocaleString()} ($${r.avg} a unit).`);
+    return this.say(`Bought ${n} ${name} at ${this.currentSystem.short} for ${formatTallies(r.total)} (${formatTallies(r.avg)} a unit).`);
   }
   sellGoods(good, qty) {
     const g = this.guard(); if (g) return g;
@@ -630,8 +651,8 @@ export default class GameSession {
     if (why) return this.say(why, false);
     const r = Trade.sell(this, good, n);
     const name = Trade.GOODS_NAME(good);
-    const pl = r.profit >= 0 ? `$${r.profit.toLocaleString()} profit` : `$${(-r.profit).toLocaleString()} loss`;
-    return this.say(`Sold ${n} ${name} at ${this.currentSystem.short} for $${r.total.toLocaleString()}: ${pl}.`);
+    const pl = r.profit >= 0 ? `${formatTallies(r.profit)} profit` : `${formatTallies(-r.profit)} loss`;
+    return this.say(`Sold ${n} ${name} at ${this.currentSystem.short} for ${formatTallies(r.total)}: ${pl}.`);
   }
   setCourse(to, opts) {
     const g = this.guard(); if (g) return g;
@@ -733,7 +754,7 @@ export default class GameSession {
     this.trackFinance({ otherExpense: bonus });
     this.stats.hires += 1;
     const identity = specialistOf(hired)?.identity ?? species[hired.species]?.name ?? 'Human';
-    return this.say(`Hired ${hired.name} (${hired.archetype}, ${identity}) — signing bonus $${bonus}.`);
+    return this.say(`Hired ${hired.name} (${hired.archetype}, ${identity}) — signing bonus ${formatTallies(bonus)}.`);
   }
 
   // Letting someone go costs three days' wages as severance and shakes the crew.
@@ -746,7 +767,7 @@ export default class GameSession {
     if (this.ship.travelPlan) return this.say(`You can't put ${c.name} off the ship mid-lane: dock first.`, false);
     const severance = this.crewDailyPay(c) * 3;
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
-    if (this.company.cash - severance < -limit) return this.say(`Can't afford ${c.name}'s $${severance.toLocaleString()} severance without passing the overdraft limit.`, false);
+    if (this.company.cash - severance < -limit) return this.say(`Can't afford ${c.name}'s ${formatTallies(severance)} severance without passing the overdraft limit.`, false);
     this.company.cash -= severance;
     this.trackFinance({ otherExpense: severance });
     this.company.crew.splice(index, 1);
@@ -755,7 +776,7 @@ export default class GameSession {
     if (this.founder && this.ship.captain === this.founder) this.founder.setCaptainStatus(true);
     this.company.crew.forEach((m) => { m.morale = clamp(m.morale - 2); });
     this.ship.crewCount = this.company.crew.length;
-    return this.say(`${c.name} let go with $${severance} severance. The crew is uneasy.`);
+    return this.say(`${c.name} let go with ${formatTallies(severance)} severance. The crew is uneasy.`);
   }
 
   assignCaptain(index) {
@@ -777,7 +798,7 @@ export default class GameSession {
     if (this.ship.travelPlan) return this.say('Shore leave needs a station: dock first.', false);
     if (this.lastRestDay === this.day) return this.say('The crew already had shore leave today.', false);
     const cost = this.getRestCost();
-    if (this.company.cash < cost) return this.say(`Cannot afford shore leave: need $${cost}.`, false);
+    if (this.company.cash < cost) return this.say(`Cannot afford shore leave: need ${formatTallies(cost)}.`, false);
     this.company.cash -= cost;
     this.lastRestDay = this.day;
     this.trackFinance({ otherExpense: cost });
@@ -786,7 +807,7 @@ export default class GameSession {
       c.rest(this.rng);
       if (restMult > 1) c.fatigue = Math.max(0, Math.round(c.fatigue / restMult));
     });
-    return this.say(`Paid shore leave for the crew: $${cost}. Fatigue down, morale up.`);
+    return this.say(`Paid shore leave for the crew: ${formatTallies(cost)}. Fatigue down, morale up.`);
   }
 
   getRestCost() { return Math.round(this.dailyWages * 0.65) + 150; }
@@ -799,12 +820,12 @@ export default class GameSession {
     if (missing <= 0) return this.say('Fuel tanks already full.', false);
     const price = this.fuelPriceAt(system.id);
     const units = Math.min(missing, Math.floor(Math.max(0, this.company.cash) / price));
-    if (units <= 0) return this.say(`Cannot refuel: fuel is $${price}/unit and cash is $${this.company.cash}.`, false);
+    if (units <= 0) return this.say(`Cannot refuel: fuel is ${formatTallies(price)}/unit and cash is ${formatTallies(this.company.cash)}.`, false);
     const spend = units * price;
     this.company.cash -= spend;
     this.ship.refuel(units, this.getFuelCapacity());
     this.trackFinance({ fuel: spend });
-    return this.say(`Refueled ${units} units at ${system.short ?? system.name} for $${spend.toLocaleString()}.`);
+    return this.say(`Refueled ${units} units at ${system.short ?? system.name} for ${formatTallies(spend)}.`);
   }
 
   getRepairQuote(scope = 'CRITICAL') {
@@ -825,13 +846,13 @@ export default class GameSession {
     const label = REPAIR_LABELS[scope] ?? scope;
     if (quote.damage <= 0) return this.say(`${label}: nothing to repair.`, false);
     const points = Math.min(quote.points, Math.floor(budget / quote.costPerPoint));
-    if (points <= 0) return this.say(`Cannot repair: yard rate is $${quote.costPerPoint}/point.`, false);
+    if (points <= 0) return this.say(`Cannot repair: yard rate is ${formatTallies(quote.costPerPoint)}/point.`, false);
     const restored = this.ship.repairCompartments(points, quote.keys);
     const cost = restored * quote.costPerPoint;
     this.company.cash -= cost;
     this.ship.repairsPerformed += 1;
     this.trackFinance({ repair: cost });
-    return this.say(`${label} at ${this.currentSystem.short}: restored ${restored} points for $${cost.toLocaleString()} ($${quote.costPerPoint}/pt).`);
+    return this.say(`${label} at ${this.currentSystem.short}: restored ${restored} points for ${formatTallies(cost)} (${formatTallies(quote.costPerPoint)}/pt).`);
   }
 
   // The mode is part of the flight plan: it's locked from launch to docking,
@@ -850,7 +871,7 @@ export default class GameSession {
     if (this.ship.travelPlan) return 'Dock at a yard first.';
     if (!this.currentSystem.yard) return 'No shipyard at this station (try New Canaan or Arclight).';
     if ((this.ship.modules ?? []).length >= (this.ship.utilitySlots ?? 3)) return 'No free utility slots.';
-    if (this.company.cash < m.price) return `Costs $${m.price.toLocaleString()}.`;
+    if (this.company.cash < m.price) return `Costs ${formatTallies(m.price)}.`;
     return null;
   }
 
@@ -864,20 +885,20 @@ export default class GameSession {
     this.ship.modules = [...(this.ship.modules ?? []), id];
     this.stats.modulesBought += 1;
     if (id === 'extended-tanks') this.ship.fuel = Math.min(this.ship.fuel, this.getFuelCapacity());
-    return this.say(`${m.name} installed at ${this.currentSystem.short} for $${m.price.toLocaleString()}.`);
+    return this.say(`${m.name} installed at ${this.currentSystem.short} for ${formatTallies(m.price)}.`);
   }
 
   payLoanExtra(amount) {
     const g = this.guard(); if (g) return g;
     if (this.loan.balance <= 0) return this.say('The loan is already paid off.', false);
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) return this.say('Enter a payment amount above $0.', false);
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) return this.say('Enter a payment amount above 0 GT.', false);
     const pay = Math.min(Math.round(amount), Math.ceil(this.loan.balance), Math.max(0, Math.floor(this.company.cash)));
     if (pay <= 0) return this.say('No cash available for an extra payment.', false);
     this.company.cash -= pay;
     this.loan.balance = Math.max(0, this.loan.balance - pay);
     this.loan.paidTotal += pay;
     this.trackFinance({ loan: pay });
-    this.say(`Paid $${pay.toLocaleString()} extra toward the ship loan. Balance: $${Math.round(this.loan.balance).toLocaleString()}.`);
+    this.say(`Paid ${formatTallies(pay)} extra toward the ship loan. Balance: ${formatTallies(Math.round(this.loan.balance))}.`);
     this.checkLoanPaidOff();
     return { ok: true, message: this.lastMessage };
   }
@@ -902,7 +923,7 @@ export default class GameSession {
     }
     if (!fromCourse && this.course) this.course = null;
     const { days, fuelCost, toll } = this.launch({ to: destinationId, baseDays });
-    return this.say(`Departed ${from.short} for ${to.short}. ETA ${days} day(s); ${fuelCost} fuel burned on departure.${toll ? ` Gate toll $${toll.toLocaleString()}.` : ''}${this.fuelMarginNote()}`);
+    return this.say(`Departed ${from.short} for ${to.short}. ETA ${days} day(s); ${fuelCost} fuel burned on departure.${toll ? ` Gate toll ${formatTallies(toll)}.` : ''}${this.fuelMarginNote()}`);
   }
 
   // Travel time between neighbours scales with map distance (1–3 days).
@@ -1213,7 +1234,7 @@ export default class GameSession {
     const { days, fuelCost, toll } = this.launch({ to: active.destination, baseDays: active.durationDays, contractId });
     if (fromChain) SupplyChain.awardChainContract(this);
     if (demand) Demand.departTender(this, demand, days);
-    return this.say(`Contract accepted: ${active.type} to ${systemById[active.destination].short}. $${active.advance.toLocaleString()} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll $${toll.toLocaleString()}.` : ''}${this.fuelMarginNote()}`);
+    return this.say(`Contract accepted: ${active.type} to ${systemById[active.destination].short}. ${formatTallies(active.advance)} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll ${formatTallies(toll)}.` : ''}${this.fuelMarginNote()}`);
   }
 
   getContractExit() {
@@ -1235,7 +1256,7 @@ export default class GameSession {
     this.stats.missionsAbandoned += 1;
     this.finishContract(contract, 'FAILURE', { abandoned: true });
     if (this.ship.travelPlan) this.ship.travelPlan.contractId = null;
-    return this.say(`Abandoned ${contract.type} to ${systemById[exit.destination].short} and returned the $${exit.refund.toLocaleString()} deposit. The brokers at both ports have been notified.`);
+    return this.say(`Abandoned ${contract.type} to ${systemById[exit.destination].short} and returned the ${formatTallies(exit.refund)} deposit. The brokers at both ports have been notified.`);
   }
 
   resolveContract(result) {
@@ -1264,7 +1285,7 @@ export default class GameSession {
       });
       this.changeReputation(rules.rep ?? 2 + (rules.repBonus ?? 0));
       this.stats.missionsSucceeded += 1;
-      this.say(`Contract complete: ${contract.type}. Paid $${payout.toLocaleString()} in total ($${due.toLocaleString()} on delivery).${extra}`);
+      this.say(`Contract complete: ${contract.type}. Paid ${formatTallies(payout)} in total (${formatTallies(due)} on delivery).${extra}`);
     } else if (result === 'PARTIAL') {
       const payout = Math.round(this.getContractPayout(contract) * 0.55);
       const due = Math.max(0, payout - (contract.advance ?? 0));
@@ -1278,7 +1299,7 @@ export default class GameSession {
       Work.jobWear(ship, rules, rng);
       if (!rules.illegal) this.changeReputation(1);
       this.stats.missionsPartial += 1;
-      this.say(`Contract partial: ${contract.type}. Paid 55%: $${due.toLocaleString()} on top of the deposit. Crew fatigue up.${lawNote}`);
+      this.say(`Contract partial: ${contract.type}. Paid 55%: ${formatTallies(due)} on top of the deposit. Crew fatigue up.${lawNote}`);
     } else {
       const damage = ship.applyDamage(rng.int(4, 14) * rules.damageMult * this.mod('damageMult'));
       company.crew.forEach((c) => { c.morale = clamp(c.morale - Math.max(1, rng.int(3, 9) - Math.round(c.resolve / 30))); });
@@ -1346,7 +1367,7 @@ export default class GameSession {
     if (this.status !== 'won') return { ok: false, message: '' };
     this.status = 'freeplay';
     if (this.scenario === 'derelict') return this.say(`The ${this.ship.name} is yours. Refit her for whatever you want to be.`);
-    return this.say('You own the ship outright. Keep flying: every credit is yours now.');
+    return this.say('You own the ship outright. Keep flying: every Galactic Tally is yours now.');
   }
 
   // ------------------------------------------------------- the derelict
@@ -1456,7 +1477,7 @@ export default class GameSession {
     this.recordTaskFleetCost(FleetCommand.FLAGSHIP, flagshipWages);
     if (company.cash < 0 && wages > 0) {
       [...company.crew, ...this.fleet.flatMap((e) => e.crew)].forEach((c) => { if (!c.isFounder) { c.morale = clamp(c.morale - 3); c.loyalty = clamp(c.loyalty - 1); } });
-      this.log(`Payroll bounced ($${wages}). The crew is not happy.`);
+      this.log(`Payroll bounced (${formatTallies(wages)}). The crew is not happy.`);
     }
     if (docked) {
       const fee = this.getDockFee();
@@ -1597,7 +1618,7 @@ export default class GameSession {
       company.cash -= units * price;
       this.trackFinance({ fuel: units * price });
       this.recordTaskFleetCost(FleetCommand.FLAGSHIP, units * price);
-      this.log(`Ran dry mid-lane. Emergency fuel tender: ${units} units at $${price} each.`);
+      this.log(`Ran dry mid-lane. Emergency fuel tender: ${units} units at ${formatTallies(price)} each.`);
     }
 
     // Events happen between stations, never on the arrival day: their delays
@@ -1663,7 +1684,7 @@ export default class GameSession {
       loan.paymentsMade += 1;
       loan.onTimeStreak += 1;
       this.trackFinance({ loan: payment });
-      this.log(`Loan payment $${payment.toLocaleString()} to ${loan.lender}. Balance $${Math.round(loan.balance).toLocaleString()}.`);
+      this.log(`Loan payment ${formatTallies(payment)} to ${loan.lender}. Balance ${formatTallies(Math.round(loan.balance))}.`);
       if (loan.strikes > 0 && loan.onTimeStreak >= 6) {
         loan.strikes -= 1;
         loan.onTimeStreak = 0;
@@ -1677,7 +1698,7 @@ export default class GameSession {
       loan.onTimeStreak = 0;
       this.changeReputation(-5);
       const limit = DIFFICULTIES[this.difficulty].strikeLimit;
-      this.say(`MISSED LOAN PAYMENT ($${payment.toLocaleString()}). Late fee $${fee}. Strike ${loan.strikes} of ${limit}.`, false);
+      this.say(`MISSED LOAN PAYMENT (${formatTallies(payment)}). Late fee ${formatTallies(fee)}. Strike ${loan.strikes} of ${limit}.`, false);
       if (loan.strikes >= limit) this.endGame('repossessed', `${loan.lender} repossessed the ${this.ship.name} after ${loan.strikes} missed payments.`);
     }
     loan.nextDueDay += 7;
@@ -1702,7 +1723,7 @@ export default class GameSession {
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
     if (this.company.cash < -limit) {
       this.overdraftDays += 1;
-      if (this.overdraftDays === 1) this.say(`Over the $${limit.toLocaleString()} overdraft limit. ${BANKRUPTCY_GRACE_DAYS} days to fix it or the bank closes the company.`, false);
+      if (this.overdraftDays === 1) this.say(`Over the ${formatTallies(limit)} overdraft limit. ${BANKRUPTCY_GRACE_DAYS} days to fix it or the bank closes the company.`, false);
       if (this.overdraftDays >= BANKRUPTCY_GRACE_DAYS) this.endGame('bankrupt', `${this.company.name} spent ${BANKRUPTCY_GRACE_DAYS} days past its overdraft limit and was closed by the bank.`);
     } else {
       this.overdraftDays = 0;
@@ -1770,10 +1791,10 @@ export default class GameSession {
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
     const dueIn = loan.nextDueDay - this.day;
     if (this.overdraftDays > 0) alerts.push({ level: 'critical', message: `Over the overdraft limit: ${BANKRUPTCY_GRACE_DAYS - this.overdraftDays} day(s) before the bank closes the company` });
-    else if (company.cash < 0) alerts.push({ level: 'critical', message: `In debt: $${Math.abs(company.cash).toLocaleString()} of $${limit.toLocaleString()} overdraft used` });
-    if (loan.balance > 0 && dueIn <= 2 && company.cash < Math.min(loan.weeklyPayment, loan.balance)) alerts.push({ level: 'critical', message: `Loan payment of $${loan.weeklyPayment.toLocaleString()} due in ${dueIn} day(s) — not enough cash` });
+    else if (company.cash < 0) alerts.push({ level: 'critical', message: `In debt: ${formatTallies(Math.abs(company.cash))} of ${formatTallies(limit)} overdraft used` });
+    if (loan.balance > 0 && dueIn <= 2 && company.cash < Math.min(loan.weeklyPayment, loan.balance)) alerts.push({ level: 'critical', message: `Loan payment of ${formatTallies(loan.weeklyPayment)} due in ${dueIn} day(s) — not enough cash` });
     if (loan.strikes > 0) alerts.push({ level: 'warning', message: `${loan.strikes} missed payment strike(s) — ${DIFFICULTIES[this.difficulty].strikeLimit} and the bank takes the ship` });
-    if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing $${(this.dailyWages + this.getDockFee()).toLocaleString()}/day` });
+    if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing ${formatTallies((this.dailyWages + this.getDockFee()))}/day` });
     if (ship.integrity < 35) alerts.push({ level: 'critical', message: `Hull at ${ship.integrity}% — ${ship.integrity < 20 ? 'cannot launch' : 'repair soon'}` });
     if (company.crew.some((c) => c.fatigue >= 80)) alerts.push({ level: 'warning', message: 'Crew exhausted — give them shore leave' });
     if (company.crew.some((c) => !c.isFounder && c.morale <= 20)) alerts.push({ level: 'warning', message: 'Someone is close to quitting' });
