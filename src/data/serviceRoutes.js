@@ -4,6 +4,11 @@ export const SERVICE_ROUTE = {
   ports: ['new-canaan', 'arclight-yard'],
   cargo: ['sealed medical and life-support supplies', 'refurbished pumps and empty coolant racks'],
   minimumReputation: 32,
+  trialWindow: 8,
+  trialsAgainstIncumbent: 4,
+  trialsOnOpenRoute: 2,
+  trialReliability: 80,
+  trialRequestDays: 5,
   mobilisationDays: 8,
   interval: 4,
   sailings: 10,
@@ -25,3 +30,7 @@ export const BID_TERMS = {
   standard: { label: 'Standard service', rate: 6250, transit: 3, edge: 13 },
   priority: { label: 'Priority service', rate: 7250, transit: 1, edge: 24 }
 };
+
+export const isCorridorTrial = (contract) => ['Freight', 'Emergency Delivery'].includes(contract.type)
+  && SERVICE_ROUTE.ports.includes(contract.origin) && SERVICE_ROUTE.ports.includes(contract.destination)
+  && contract.origin !== contract.destination && typeof contract.id === 'string' && !contract.id.startsWith('SR-');

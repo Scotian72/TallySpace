@@ -46,11 +46,11 @@ export default class ContractBoard {
     for (let i = 0; i < needed; i += 1) this.contracts.push(this.generateContract(day, origin, reputation, world));
   }
 
-  generateContract(day, origin, reputation = 20, world = null) {
-    const destination = this.systemsById[this.rng.pick(world ? world.destinations(origin) : origin.connectedSystems)];
-    let type = this.rng.next() < 0.4 ? origin.contractBias : this.pickType(origin, world);
+  generateContract(day, origin, reputation = 20, world = null, { to, kind } = {}) {
+    const destination = this.systemsById[to ?? this.rng.pick(world ? world.destinations(origin) : origin.connectedSystems)];
+    let type = kind ?? (this.rng.next() < 0.4 ? origin.contractBias : this.pickType(origin, world));
     const boom = world?.boomType(origin.id);
-    if (boom && type !== boom && this.rng.next() < 0.35) type = boom;
+    if (!kind && boom && type !== boom && this.rng.next() < 0.35) type = boom;
     const rules = CONTRACT_TYPES[type];
     const security = world ? world.security(destination.id) : destination.security;
     const risk = Math.max(5, Math.min(95, Math.max(5, 100 - security) + this.rng.int(-8, 12) + (rules.riskShift ?? 0)));

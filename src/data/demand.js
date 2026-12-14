@@ -17,11 +17,12 @@ export const DEMAND_RULES = {
 
 export const CARRIER_RULES = {
   reviewDays: 14, freightOverhead: 1250, escortOverhead: 420, tightCash: 6000, pivotCash: 4600, highRisk: 57,
-  creditDays: 2, bidInterval: 18, bidWindow: 5, termDays: 28, bidRetry: 6, qualification: 2, minimumRep: 28,
+  creditDays: 2, bidInterval: 18, bidWindow: 5, termDays: 28, bidRetry: 6, minimumRep: 28,
+  recordLength: 8, establishedRecord: 6, troubledRecord: 4, vacantRecord: 3, serviceAdvantage: 15,
   requiredOnTime: 2, maximumMisses: 2
 };
 
 export const CARRIER_BIDS = {
-  standard: { label: 'Standard rate', edge: 0, rate: 1 },
-  discount: { label: '12% below standard', edge: 9, rate: 0.88 }
+  standard: { label: 'Match the freight rate', rate: 1 },
+  discount: { label: '12% below the freight rate', rate: 0.88 }
 };

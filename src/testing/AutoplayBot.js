@@ -18,7 +18,7 @@ import { TRADE_RULES } from '../data/trade.js';
 import { raiderThreat } from '../data/waypointEvents.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import { DERELICT_SYSTEMS, DERELICT_RULES, SYSTEM_ORDER } from '../data/derelict.js';
-import { SERVICE_ROUTE } from '../data/serviceRoutes.js';
+import { SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes.js';
 import { CRISES } from '../data/factions.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { BORDER, EXCHANGE } from '../data/contact.js';
@@ -252,6 +252,10 @@ export default class AutoplayBot {
     const trading = careful && !Derelict.isAdrift(s) && this.trade;
     this.sellGoods();
     if (this.cinder && this.manageCinder()) return;
+    if (careful && s.status === 'freeplay' && s.fleet.length && !s.serviceBook.termsProven) {
+      const request = s.getArclightTrialRequest();
+      if (request && !request.blocker && !s.getServiceView().trial.qualified) this.act('REQUEST_ARCLIGHT_TRIAL', s.requestArclightTrial());
+    }
     const reliefHop = this.copperheadSide === 'freeholds' ? this.copperheadReliefHop() : null;
     const targetHop = reliefHop ?? (careful ? this.serviceYardHop() : null);
     const targetJob = targetHop ? this.pickBestMission(targetHop) : null;
@@ -340,7 +344,8 @@ export default class AutoplayBot {
     const s = this.session;
     const route = s.getDemandView().find(({ id }) => id === 'vesta');
     const bidding = this.demand === 'bid';
-    if (bidding && route && !route.competition.blocker && !this.report.demandBid) {
+    const discount = route?.competition.bids.find(({ terms }) => terms === 'discount');
+    if (bidding && route && !route.competition.blocker && !discount?.fundingBlocker && !this.report.demandBid) {
       const result = this.act('BID_SUPPLY_ROUTE', s.bidDemandRoute(route.id, 'discount'));
       if (result.ok) this.report.demandBid = s.demand[route.id].competition.lastBid?.won ? 'won' : 'lost';
     }
@@ -655,8 +660,8 @@ export default class AutoplayBot {
     if (view.blocker) return;
     for (const entry of view.candidates) {
       if (entry.blocker) continue;
-      const term = entry.terms.find((q) => q.key === 'standard' && q.score > q.target)
-        ?? entry.terms.find((q) => q.key === 'discount' && q.score > q.target);
+      const term = entry.terms.find((q) => q.key === 'standard' && !q.blocker && q.score > q.target)
+        ?? entry.terms.find((q) => q.key === 'discount' && !q.blocker && q.score > q.target);
       if (!term) continue;
       s.setFleetOrder(entry.id, 'repairBelow', 70);
       this.act('BID_SUPPLY_RUN', s.bidForService(entry.id, term.key));
@@ -739,7 +744,8 @@ export default class AutoplayBot {
         const pFail = Math.max(0, 1 - q.chance / 100 - 0.2);
         const score = q.expected - q.wages - q.fuelCost - q.robotCost - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
         const homeward = !Derelict.isAdrift(s) ? 1 : c.destination === DERELICT_RULES.station ? 1.8 : systemById[DERELICT_RULES.station].connectedSystems.includes(c.destination) ? 1 : 0.6;
-        return { contract: c, score: (score / q.days) * (score > 0 ? homeward : 1) };
+        const trial = s.status === 'freeplay' && s.fleet.length && !s.serviceBook.termsProven && isCorridorTrial(c);
+        return { contract: c, score: (score / q.days) * (score > 0 ? homeward * (trial ? 1.35 : 1) : 1) };
       })
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score);

@@ -1058,6 +1058,7 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { owne
     contract.advance = Math.round((fixedRate ?? view.getContractPayout(contract)) * CONTRACT_ADVANCE_SHARE);
     earn(s, entry, contract.advance, fixedRate !== null);
     ship.activeContract = contract;
+    ServiceRoutes.trialDeparture(s, contract, days);
   }
   return true;
 }
@@ -1163,6 +1164,7 @@ function resolveFleetContract(s, entry, view, mods) {
   Growth.contractGrowth(s, entry.crew, ship, contract, result, decider, { toLog: false });
   Reach.onContractResolved(s, contract, result, { fleet: true });
   Factions.onContractResolved(s, contract, result, { fleet: true });
+  ServiceRoutes.recordTrial(s, contract, result);
   ServiceRoutes.serviceDelivered(s, entry, contract, result);
   if (SupplyChain.isChainContract(contract)) SupplyChain.finishChainContract(s, contract, result, { entry });
   ship.totalMissionsCompleted += 1;

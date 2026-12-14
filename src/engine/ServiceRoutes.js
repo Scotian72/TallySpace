@@ -1,5 +1,5 @@
 import { formatTallies } from '../currency.js';
-import { BID_TERMS, SERVICE_ROUTE as ROUTE } from '../data/serviceRoutes.js';
+import { BID_TERMS, SERVICE_ROUTE as ROUTE, isCorridorTrial } from '../data/serviceRoutes.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { RIVAL } from '../data/reach.js';
 import * as Reach from './Reach.js';
@@ -16,7 +16,7 @@ const number = (value, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(va
 const routePort = (id) => ROUTE.ports.includes(id);
 
 export function newServiceBook() {
-  return { active: null, lastBid: null, lastTerm: null, bidsWon: 0, bidsLost: 0, termsProven: 0, firstProvenDay: null, nextBidDay: 1 };
+  return { active: null, lastBid: null, lastTerm: null, bidsWon: 0, bidsLost: 0, termsProven: 0, firstProvenDay: null, nextBidDay: 1, trials: [], nextTrialDay: 1 };
 }
 
 function readTerm(raw) {
@@ -46,6 +46,47 @@ export function serviceAccounts(term) {
 const sailingId = (award, slot) => 'SR-' + award + '-' + slot;
 const departureDate = (active) => active.startDay + active.slot * ROUTE.interval;
 const hasRivalCover = (s) => s.reach?.rival?.status !== 'gone' && s.reach?.rival?.ships > 0;
+const healthyIncumbent = (s) => hasRivalCover(s) && s.reach.rival.status === 'active';
+
+export function trialDeparture(s, contract, days) {
+  if (isCorridorTrial(contract)) contract.serviceTrialDue = s.day + days;
+}
+
+export function recordTrial(s, contract, result) {
+  if (!isCorridorTrial(contract) || !Number.isSafeInteger(contract.serviceTrialDue)) return;
+  const onTime = result === 'SUCCESS' && s.day <= contract.serviceTrialDue;
+  s.serviceBook.trials = [...s.serviceBook.trials, onTime].slice(-ROUTE.trialWindow);
+}
+
+function trialView(s) {
+  const { trials, termsProven } = s.serviceBook;
+  const full = trials.filter(Boolean).length;
+  const percentage = trials.length ? Math.round(100 * full / trials.length) : 0;
+  const required = healthyIncumbent(s) ? ROUTE.trialsAgainstIncumbent : ROUTE.trialsOnOpenRoute;
+  return { full, total: trials.length, percentage, required, qualified: Boolean(termsProven || (full >= required && percentage >= ROUTE.trialReliability)) };
+}
+
+export function trialRequest(s) {
+  const here = s.ship.location;
+  if (s.ship.travelPlan || !routePort(here) || s.serviceBook.active || s.serviceBook.termsProven) return null;
+  const to = ROUTE.ports.find((port) => port !== here);
+  const jobs = s.contractBoard.contracts.filter((contract) => contract.origin === here && contract.expiryDay >= s.day);
+  const replacement = jobs.filter(({ type }) => ['Freight', 'Emergency Delivery', 'Passenger'].includes(type)).sort((a, b) => a.payout - b.payout)[0] ?? jobs[0];
+  const blocker = jobs.some(isCorridorTrial) ? 'A qualifying job is already on this board.'
+    : s.day < s.serviceBook.nextTrialDay ? `The broker can arrange another trial on day ${s.serviceBook.nextTrialDay}.`
+      : !s.laneOpen(here, to) ? 'The Arclight lane is closed.' : !replacement ? 'The broker has no current work to reassign.' : null;
+  return { to, replacement, blocker };
+}
+
+export function requestTrial(s) {
+  const request = trialRequest(s);
+  if (!request || request.blocker) return s.say(request?.blocker ?? 'Dock at New Canaan or Arclight to request trial freight.', false);
+  const board = s.contractBoard;
+  const index = board.contracts.indexOf(request.replacement);
+  board.contracts[index] = board.generateContract(s.day, s.currentSystem, s.reputation, Reach.contractWorld(s), { to: request.to, kind: 'Freight' });
+  s.serviceBook.nextTrialDay = s.day + ROUTE.trialRequestDays;
+  return s.say('The Cooperative reassigned one listing to qualifying Arclight trial freight.');
+}
 
 function standbyBlocker(s, active) {
   if (!active || active.slot >= ROUTE.sailings) return 'There are no more departures to cover.';
@@ -59,6 +100,8 @@ function standbyBlocker(s, active) {
 export function loadServiceBook(s, raw) {
   const book = newServiceBook();
   if (!raw || typeof raw !== 'object') return book;
+  if (Array.isArray(raw.trials)) book.trials = raw.trials.filter((value) => typeof value === 'boolean').slice(-ROUTE.trialWindow);
+  book.nextTrialDay = number(raw.nextTrialDay, s.day + ROUTE.trialRequestDays) || 1;
   book.bidsWon = number(raw.bidsWon);
   book.bidsLost = number(raw.bidsLost);
   book.termsProven = number(raw.termsProven, book.bidsWon);
@@ -108,6 +151,7 @@ export function serializeServiceBook(s) {
   const book = s.serviceBook;
   return {
     ...book,
+    trials: [...book.trials],
     active: book.active ? { ...book.active, run: book.active.run ? { ...book.active.run } : null, accounts: { ...book.active.accounts } } : null,
     lastBid: book.lastBid ? { ...book.lastBid } : null,
     lastTerm: book.lastTerm ? { ...book.lastTerm, accounts: book.lastTerm.accounts ? { ...book.lastTerm.accounts } : null } : null
@@ -154,6 +198,8 @@ function tenderBlocker(s) {
   if (s.serviceBook.active) return 'The cooperative already has a ship under contract.';
   if (s.reputation < ROUTE.minimumReputation) return 'Build company reputation to ' + ROUTE.minimumReputation + ' to bid.';
   if (s.day < s.serviceBook.nextBidDay) return 'The client takes bids again on day ' + s.serviceBook.nextBidDay + '.';
+  const trial = trialView(s);
+  if (!trial.qualified) return `Prove the lane first. Complete ${trial.required} on-time freight or emergency jobs between the two ports with at least ${ROUTE.trialReliability}% reliability.`;
   return null;
 }
 
@@ -169,12 +215,17 @@ function offer(s, entry, key) {
   const target = competing ? Math.round(53 + rival.strength * 0.23) + incumbent : 54;
   const [a, b] = ROUTE.ports;
   const estimatedTransit = entry ? s.fleetView(entry).getVoyageDays(laneDays(systemById[a], systemById[b])) : null;
-  return { ...terms, key, score, target, competing, estimatedTransit };
+  const renewing = s.serviceBook.lastTerm?.outcome === 'renewable';
+  const blocker = estimatedTransit > terms.transit ? 'This hull’s typical transit misses the promised schedule.'
+    : key === 'standard' && healthyIncumbent(s) && !renewing
+      ? 'Marrow Line is meeting the standard agreement. Offer a lower price or a faster schedule.' : null;
+  return { ...terms, key, score, target, competing, estimatedTransit, blocker };
 }
 
 export function serviceView(s) {
   return {
     ...serializeServiceBook(s),
+    trial: trialView(s),
     blocker: tenderBlocker(s),
     nextDeparture: s.serviceBook.active?.slot < ROUTE.sailings ? departureDate(s.serviceBook.active) : null,
     standbyBlocker: standbyBlocker(s, s.serviceBook.active),
@@ -190,10 +241,10 @@ function outcome(text, ok = true) { return { ok, message: text }; }
 export function placeBid(s, entryId, key) {
   if (!hasTerms(key)) return outcome('Choose valid terms for the supply run.', false);
   const entry = s.fleet.find((e) => e.id === entryId);
-  const blocker = tenderBlocker(s) ?? eligibleShip(s, entry);
+  const blocker = eligibleShip(s, entry) ?? tenderBlocker(s);
   if (blocker) return outcome(blocker, false);
   const quote = offer(s, entry, key);
-  const won = quote.score > quote.target;
+  const won = !quote.blocker && quote.score > quote.target;
   const book = s.serviceBook;
   book.lastBid = { day: s.day, terms: key, won, score: quote.score, target: quote.target, rival: quote.competing };
   if (!won) {
@@ -203,9 +254,9 @@ export function placeBid(s, entryId, key) {
       Reach.helpRival(s, 2);
       Reach.recordRivalService(s, 'Marrow Line kept the Cooperative work. Dessa told the broker she could keep a spare ship on the lane between runs.');
     }
-    return outcome(quote.competing
+    return outcome(quote.blocker ?? (quote.competing
       ? 'Marrow Line took the supply run. The next tender is on day ' + book.nextBidDay + '.'
-      : 'The Cooperative declined the bid. Improve your offer and try again on day ' + book.nextBidDay + '.');
+      : 'The Cooperative declined the bid. Improve your offer and try again on day ' + book.nextBidDay + '.'));
   }
 
   book.bidsWon += 1;

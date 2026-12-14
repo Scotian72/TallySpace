@@ -962,6 +962,8 @@ export default class GameSession {
   getContactView() { return Contacts.contactView(this); }
   contactAction(action) { return Contacts.contactAction(this, action); }
   getDemandView() { return Demand.demandView(this); }
+  getArclightTrialRequest() { return ServiceRoutes.trialRequest(this); }
+  requestArclightTrial() { return this.guard() ?? ServiceRoutes.requestTrial(this); }
   passDemandTender(id) { return Demand.passTender(this, id); }
   bidDemandRoute(id, terms) { return Demand.bidDemandRoute(this, id, terms); }
   roboticsAction(action, id) { return Robotics.roboticsAction(this, action, id); }
@@ -1233,6 +1235,7 @@ export default class GameSession {
     this.selectedContractId = null;
     this.course = null;
     const { days, fuelCost, toll } = this.launch({ to: active.destination, baseDays: active.durationDays, contractId });
+    ServiceRoutes.trialDeparture(this, active, days);
     if (fromChain) SupplyChain.awardChainContract(this);
     if (demand) Demand.departTender(this, demand, days);
     return this.say(`Contract accepted: ${active.type} to ${systemById[active.destination].short}. ${formatTallies(active.advance)} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll ${formatTallies(toll)}.` : ''}${this.fuelMarginNote()}`);
@@ -1325,6 +1328,7 @@ export default class GameSession {
     if (ship.historyLog.length > HISTORY_KEPT) ship.historyLog.length = HISTORY_KEPT;
     if (!CONTRACT_TYPES[contract.type]?.illegal || abandoned) Reach.onContractResolved(this, contract, result, { abandoned });
     Factions.onContractResolved(this, contract, result, { abandoned });
+    ServiceRoutes.recordTrial(this, contract, result);
     if (SupplyChain.isChainContract(contract)) SupplyChain.finishChainContract(this, contract, result, { abandoned });
     if (Demand.isDemandContract(contract)) Demand.finishTender(this, contract, result, paid);
     ship.activeContract = null;

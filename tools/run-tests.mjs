@@ -56,7 +56,7 @@ import * as Characters from '../src/engine/Characters.js';
 import { CHARACTER_BY_ID, CHARACTER_EVENTS, PERKS } from '../src/data/characters.js';
 import { describeModifierSources } from '../src/engine/Modifiers.js';
 import * as Growth from '../src/engine/Growth.js';
-import { BID_TERMS, SERVICE_ROUTE } from '../src/data/serviceRoutes.js';
+import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../src/data/serviceRoutes.js';
 import { serviceAccounts } from '../src/engine/ServiceRoutes.js';
 import { CINDER_CHAIN } from '../src/data/supplyChain.js';
 import { runSupplyChainDay } from '../src/engine/SupplyChain.js';
@@ -3245,6 +3245,8 @@ function serviceGame() {
   assert.ok(g.payLoanExtra(Math.ceil(g.loan.balance)).ok);
   assert.ok(g.continueFreePlay().ok);
   g.reputation = 75;
+  g.serviceBook.trials = Array(SERVICE_ROUTE.trialsAgainstIncumbent).fill(true);
+  g.reach.rival.status = 'struggling';
   e.ship.compartments.hull = e.ship.integrity = 90;
   e.ship.compartments.engines = e.ship.compartments.lifeSupport = 90;
   e.ship.captain.attributes.command = 85;
@@ -3255,6 +3257,7 @@ function serviceGame() {
 test('SR1 bid forecasts hold until the offer is placed and Marrow can keep the work', () => {
   const { g, e } = serviceGame();
   g.reputation = SERVICE_ROUTE.minimumReputation;
+  g.reach.rival.status = 'active';
   g.reach.rival.strength = 90;
   g.reach.stations['new-canaan'].standing = 10;
   g.reach.stations['arclight-yard'].standing = 10;
@@ -3343,12 +3346,14 @@ test('SR4 an owner can substitute a ship or withdraw without changing past oblig
   assert.deepEqual(fleetInvariants(g), []);
 });
 
-test('SR5 old saves can bid and a damaged assignment clears without charging the player', () => {
+test('SR5 old saves can earn bid eligibility and a damaged assignment clears without charging the player', () => {
   const { g, e } = serviceGame();
   const old = g.toSave();
   delete old.serviceBook;
   const loaded = GameSession.fromSave(old);
   assert.equal(loaded.serviceBook.bidsWon, 0);
+  assert.match(loaded.bidForService(e.id, 'discount').message, /Prove the lane first/);
+  loaded.serviceBook.trials = Array(SERVICE_ROUTE.trialsAgainstIncumbent).fill(true);
   assert.ok(loaded.bidForService(e.id, 'discount').ok);
   const broken = loaded.toSave();
   broken.serviceBook.active.entryId = 'missing-ship';
@@ -3357,6 +3362,46 @@ test('SR5 old saves can bid and a damaged assignment clears without charging the
   assert.ok(repaired.saveRepairs.some((repair) => repair.includes('supply run')));
   assert.equal(repaired.company.cash, g.company.cash);
   assert.deepEqual(fleetInvariants(repaired), []);
+});
+
+test('SR11 Arclight records real corridor freight and a healthy incumbent requires a better offer', () => {
+  const { g, e } = serviceGame();
+  g.reach.rival.status = 'active';
+  g.serviceBook.trials = [];
+  for (let i = 0; i < SERVICE_ROUTE.trialsAgainstIncumbent; i += 1) {
+    const [origin, destination] = SERVICE_ROUTE.ports;
+    g.ship.location = origin;
+    g.ship.fuel = g.getFuelCapacity();
+    g.contractBoard.contracts = [{ id: `CT-${200 + i}`, type: 'Freight', origin, destination, risk: 20,
+      payout: 7000, durationDays: 2, requiredCrewMinimum: 2, expiryDay: g.day + 2 }];
+    assert.ok(g.acceptContract(g.contractBoard.contracts[0].id).ok);
+    g.day = g.ship.activeContract.serviceTrialDue;
+    g.resolveContract('SUCCESS');
+    g.ship.travelPlan = null;
+  }
+  const view = roundTrip(g).getServiceView();
+  assert.equal(view.blocker, null);
+  assert.equal(view.trial.full, SERVICE_ROUTE.trialsAgainstIncumbent);
+  assert.match(view.candidates[0].terms.find(({ key }) => key === 'standard').blocker, /Offer a lower price or a faster schedule/);
+  assert.ok(g.bidForService(e.id, 'discount').ok);
+  assert.equal(g.serviceBook.active?.terms, 'discount');
+});
+
+test('SR12 requesting trial freight reassigns one local listing and cannot reroll the board', () => {
+  const g = newTestGame();
+  const origin = g.ship.location;
+  const otherPort = SERVICE_ROUTE.ports.find((port) => port !== origin);
+  g.contractBoard.contracts = g.contractBoard.contracts.filter((contract) => !isCorridorTrial(contract));
+  const originalCount = g.contractBoard.contracts.length;
+  const cash = g.company.cash;
+  assert.ok(g.requestArclightTrial().ok);
+  assert.equal(g.contractBoard.contracts.length, originalCount);
+  assert.equal(g.company.cash, cash);
+  const invite = g.contractBoard.contracts.find(isCorridorTrial);
+  assert.equal(invite.destination, otherPort);
+  assert.match(g.requestArclightTrial().message, /already on this board/);
+  g.contractBoard.contracts = g.contractBoard.contracts.filter((contract) => contract.id !== invite.id);
+  assert.match(roundTrip(g).requestArclightTrial().message, /another trial on day/);
 });
 
 test('SR6 a complete term pays one establishment bonus and leaves a renewable service record', () => {
@@ -3962,7 +4007,8 @@ test('CS22 the map exposes the ore assignment and prevents overlapping route ord
   ui.renderBridge(g, g.getMetrics());
   assert.match(output['panel-bridge'].innerHTML, /data-action="ore-route-release"/);
   assert.ok(g.setCinderOreRoute(e.id, false).ok);
-  assert.ok(g.bidForService(e.id, 'priority').ok);
+  g.serviceBook.trials = Array(SERVICE_ROUTE.trialsAgainstIncumbent).fill(true);
+  assert.ok(g.bidForService(e.id, 'discount').ok);
   assert.match(g.setCinderOreRoute(e.id, true).message, /committed to the Arclight Supply Run/);
   const damaged = g.toSave();
   damaged.supplyChain.oreRouteEntryId = e.id;
@@ -5257,30 +5303,21 @@ function finishVestaHaul(g, result = 'SUCCESS', due = g.demand.vesta.tender.due)
 
 test('CC1 a company earns its bid on the lane, then hauls under the rate it offered', () => {
   let g = newDemandGame();
-  assert.match(g.bidDemandRoute('vesta', 'discount').message, /2 on-time freight deliveries/);
+  const book = g.demand.vesta.competition;
+  book.record = Array(CARRIER_RULES.establishedRecord - 1).fill(true);
+  assert.match(g.bidDemandRoute('vesta', 'discount').message, /6 on-time loads/);
   assert.ok(g.acceptContract(vesta(g).haul.id).ok);
   finishVestaHaul(g);
-  assert.equal(vesta(g).competition.proof, 1);
-  assert.ok(g.acceptContract(nextVestaOffer(g).haul.id).ok);
-  finishVestaHaul(g);
-  assert.equal(vesta(g).competition.proof, 2);
+  assert.equal(vesta(g).competition.requirements.player.onTime, CARRIER_RULES.establishedRecord);
   assert.match(g.bidDemandRoute('vesta', 'discount').message, /Bids reopen/);
-  let route = vesta(g);
-  const deadline = g.day + 100;
-  while (g.day < deadline && (!route.haul || route.haulBlocker || route.routeBlocker || route.competition.blocker)) {
-    g.day += 1;
-    Demand.demandDay(g);
-    route = vesta(g);
-  }
-  assert.ok(route.haul, 'Expected another funded offer during a bid window');
-  assert.equal(route.competition.blocker, null);
-  const openRate = route.haul.payout;
+  book.bidDay = g.day;
+  const openRate = vesta(g).competition.referenceFee;
   assert.match(g.bidDemandRoute('vesta', 'discount').message, /won first call/);
   g = roundTrip(g);
-  const held = vesta(g);
+  const held = nextVestaOffer(g);
   assert.equal(held.competition.owner, 'company');
   assert.equal(held.competition.terms, CARRIER_BIDS.discount.label);
-  assert.ok(Math.abs(held.haul.payout - openRate * CARRIER_BIDS.discount.rate) <= 10);
+  assert.equal(held.haul.payout, Math.floor(openRate * CARRIER_BIDS.discount.rate));
   assert.ok(g.acceptContract(held.haul.id).ok);
   finishVestaHaul(g);
   assert.equal(vesta(g).competition.onTime, 1);
@@ -5306,7 +5343,7 @@ test('CC3 passing two fundable loads costs first call, while reliable deliveries
   for (const pass of [true, false]) {
     const g = newDemandGame();
     const book = g.demand.vesta.competition;
-    book.proof = 2;
+    book.record = Array(CARRIER_RULES.establishedRecord).fill(true);
     book.bidDay = g.day;
     assert.match(g.bidDemandRoute('vesta', 'discount').message, /won first call/);
     const expiry = book.expiry;
@@ -5371,19 +5408,44 @@ test('CC5 a late or partial delivery does not qualify and a bid can lose to a he
   const g = newDemandGame();
   assert.ok(g.acceptContract(vesta(g).haul.id).ok);
   finishVestaHaul(g, 'SUCCESS', g.demand.vesta.tender.due + 1);
-  assert.equal(vesta(g).competition.proof, 0);
+  assert.equal(vesta(g).competition.requirements.player.onTime, 0);
   assert.ok(g.acceptContract(nextVestaOffer(g).haul.id).ok);
   finishVestaHaul(g, 'PARTIAL');
-  assert.equal(vesta(g).competition.proof, 0);
+  assert.deepEqual(vesta(g).competition.requirements.player, { total: 2, onTime: 0, percentage: 0 });
   const book = g.demand.vesta.competition;
-  book.proof = 2;
+  book.record = Array(CARRIER_RULES.establishedRecord).fill(true);
   book.bidDay = g.day;
-  book.firms.primary.full = 6;
+  book.firms.primary.record = Array(CARRIER_RULES.recordLength).fill(true);
+  g.demand.vesta.accounts.cash = vesta(g).reserve;
   g.reputation = CARRIER_RULES.minimumRep;
-  assert.match(g.bidDemandRoute('vesta', 'standard').message, /kept its current arrangement/);
+  assert.match(g.bidDemandRoute('vesta', 'standard').message, /kept its current carrier/);
   assert.equal(book.owner, 'primary');
   assert.equal(book.lastBid.won, false);
   assert.match(g.bidDemandRoute('vesta', 'discount').message, /Bids reopen/);
+});
+
+test('CC7 a healthy incumbent keeps the work if the cheaper bidder is less reliable', () => {
+  const g = newDemandGame();
+  const book = g.demand.vesta.competition;
+  book.record = [...Array(6).fill(true), false];
+  book.firms.primary.record = Array(8).fill(true);
+  book.bidDay = g.day;
+  assert.equal(vesta(g).competition.blocker, null);
+  assert.match(g.bidDemandRoute('vesta', 'discount').message, /needs at least the incumbent’s reliability/);
+  assert.equal(book.owner, 'primary');
+});
+
+test('CC8 a four-load record can win at the same price when the incumbent is missing work', () => {
+  const g = newDemandGame();
+  const book = g.demand.vesta.competition;
+  book.record = Array(CARRIER_RULES.troubledRecord).fill(true);
+  book.firms.primary.record = [true, false, false];
+  assert.ok(book.bidDay > g.day, 'a broker looking for cover can consider an early bid');
+  const rights = vesta(g).competition;
+  assert.equal(rights.requirements.state, 'troubled');
+  assert.equal(rights.blocker, null);
+  assert.match(g.bidDemandRoute('vesta', 'standard').message, /won first call/);
+  assert.equal(book.fee, rights.referenceFee);
 });
 
 test('CC6 a replacement carrier earns the vacant route by delivering freight', () => {

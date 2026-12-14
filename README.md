@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.14**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
+Current version **v3.6.15**. See the [current game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -29,7 +29,7 @@ The **Galactic Tally** is the standard unit of currency. Amounts in **Galactic T
 7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
 8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*: six written characters with stories of their own.
 9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
-10. **Open a regular route.** After the opening, add a second ship, give it a captain, and open the Arclight Supply Run in **Fleet**. At reputation 32 you can bid against Marrow Line for ten sailings between New Canaan and Arclight. Deliver six on time to qualify for renewal and earn the one-time 8,000 GT establishment bonus.
+10. **Open a regular route.** Build a delivery record on the New Canaan–Arclight lane. The Contracts tab marks freight and emergency work that counts. If none is listed, request Arclight trial freight to reassign one current listing, with a five-day wait between requests. After the opening, add a second ship, give it a captain, and open the Arclight Supply Run in **Fleet**. A healthy Marrow Line makes you compete on price or transit time. Deliver six of the ten scheduled sailings on time to qualify for renewal and earn the one-time 8,000 GT establishment bonus.
 11. **Run a supply chain.** On the Bridge, open **Atlas → Cinder Belt**. Under **Cinder Ore Run**, assign a fleet ship with a captain and room for 48 units. It sails to Ember Wells, takes available ore tenders to Tern Kilns, and returns for the next batch while you fly the flagship. The chart tracks its status and deliveries. Tern still posts plates separately for Bellows. Fly them yourself, assign a free ship at pickup, or pass them to Windlass Freight. If you leave a tender unanswered, Windlass can take it after the claim window.
 12. **Dispatch ships from the chart.** Choose a ship in **Chart orders for**, set what it should do when it arrives, and select a station. Choose whether the captain asks you to approve jobs, works within one sector, or finds work across the licensed network. Existing voyages finish before new dispatch orders take effect.
 13. **Command fleets.** Create a fleet, assign up to five ships, and choose a commander and roles. A 65,000 GT fleet charter at a shipyard with reputation 40 opens five fleets and 25 hulls. Dispatch from the chart or accept bulk freight, patrol, or survey contracts under **Fleet**. When your flagship is part of a formation, you order its departure yourself.
@@ -41,7 +41,7 @@ The **Galactic Tally** is the standard unit of currency. Amounts in **Galactic T
 19. **Confirm the frontier reports.** Dock at Last Survey or Line Three, or send a fleet ship to confirm the corresponding chart. Bring medicine to Dry Beacon or fund a tender while you work elsewhere. At Mooring Nine, deliver the first machine-parts tender for an interior permit, or pass it to Meridian Haulage and apply at the registry after it delivers.
 20. **Work a shortage.** On the Bridge, look under **Supply tenders** on the sector chart or Atlas. Dock at the pickup to haul the cargo or escort the carrier. On dangerous runs, you can hire protection or use a ready, armed company ship docked alongside. Pass or let the offer expire to see the replacement carrier sail and how much it delivers.
 21. **Check the buyer’s funds.** Supply tenders show how much cash the broker has available. If the broker cannot afford a full shipment, the local Market may still be able to buy a few units from your hold. On these four routes, buying at the destination is limited to supplies above the port’s working stock.
-22. **Earn the route.** Open the carrier details on a supply tender. Complete two on-time freight loads and build reputation or local standing to qualify for a bid. Wait for the broker’s review, then bid at the standard rate or offer 12% less for a better chance. Winning gives you first call for 28 days. Keep up with the freight to renew, or release the agreement from the chart.
+22. **Earn the route.** Open a supply tender’s carrier details. Against a healthy incumbent, deliver six loads on time with at least 85% reliability across your last eight attempts. Match the carrier’s rate and beat its reliability by 15 percentage points, or bid 12% below its rate and meet its reliability. A struggling incumbent lowers the requirement to four on-time deliveries and 80%. A vacant route takes three and 75%. Reputation or local standing still matters. A winning rate is locked and gives you first call for 28 days.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -105,6 +105,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.15 — Earn the takeover
+
+- Brokers compare actual freight rates and recent delivery records. A healthy incumbent keeps the agreement when a matching offer brings no measurable improvement. Missed pickups and financial distress can open a route to a challenger with a shorter record.
+- Arclight bids now require a corridor record. A working incumbent’s terms can be challenged by a lower rate or a faster schedule the pledged ship can actually meet.
+- The current game audit covers progression, crew, combat, the map, company finance, and the limits of the economy.
 
 ### v3.6.14 — Route competition
 

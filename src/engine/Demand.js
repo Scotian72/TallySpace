@@ -151,10 +151,12 @@ function makeContract(s, route, tender, role) {
   const reputation = 0.94 + s.reputation * 0.002;
   const goodwill = (1 + (s.standingAt(route.to) - 50) / 500) * Factions.payMult(s, route.to);
   const { competition } = routeState(s, route);
-  const rate = !isEscort && competition.owner === 'company' ? CARRIER_BIDS[competition.terms].rate : 1;
+  const standingTerm = !isEscort && competition.owner === 'company';
+  const rate = standingTerm ? CARRIER_BIDS[competition.terms].rate : 1;
+  const payout = (standingTerm ? competition.fee : null) ?? Math.round(base * reputation * goodwill * rate / 10) * 10;
   return { id: manifestId(route, tender, role), type: isEscort ? 'Escort' : 'Freight', origin: route.from, destination: route.to,
     durationDays: laneDuration(route), requiredCrewMinimum: 2,
-    payout: Math.round(base * reputation * goodwill * rate / 10) * 10, risk, requires: (isEscort ? CONTRACT_TYPES.Escort : CONTRACT_TYPES.Freight).requires,
+    payout, risk, requires: (isEscort ? CONTRACT_TYPES.Escort : CONTRACT_TYPES.Freight).requires,
     depositRate: Math.round(16 + s.reputation * 0.16) / 100, expiryDay: tender.closes, cargoUnits: isEscort ? 0 : route.qty,
     description: isEscort ? `Protect the freighter on the run to ${short(route.to)}.` : `Deliver ${route.qty} units of ${GOODS_NAME(route.good)} to ${short(route.to)}.`
   };
@@ -176,26 +178,34 @@ function escortOptions(s, route, contract) {
 
 const hireCost = (risk) => 900 + risk * 14;
 
+function marketTerms(s, route, risk = riskOf(s, route)) {
+  return { cargo: midPrice(s, route.from, route.good) * route.qty,
+    referenceFee: Math.round(route.base * 0.65 + risk * 16 + shortage(s, route) * 40) };
+}
+
 function planBooking(s, route, risk, player = null, days = laneDuration(route) + Reach.travelDelay(s, route.from, route.to), incumbent = null) {
   const state = routeState(s, route);
+  const market = marketTerms(s, route, risk);
   const npcHauls = !player || player.type === 'Escort';
   const hiresEscort = !player && risk >= RULES.escortAt;
   const terms = {
-    cargo: midPrice(s, route.from, route.good) * route.qty,
+    cargo: market.cargo,
     playerFee: player?.payout ?? 0,
-    carrierFee: npcHauls ? Math.round(route.base * 0.65 + risk * 16 + shortage(s, route) * 40) : 0,
+    carrierFee: npcHauls ? market.referenceFee : 0,
     carrierCost: npcHauls ? days * (640 + s.fuelPriceAt(route.from) * 8) + risk * 24 + (hiresEscort ? hireCost(risk) : 0) : 0
   };
   const firms = npcHauls ? Competition.freightFirms(s, route, state.competition).filter((key) => !incumbent || key === incumbent) : [null];
   let reason = null;
+  let carrierFailed = false;
   for (const key of firms) {
     const booking = { ...terms, carrierAccount: key };
     const blocker = Accounts.fundingBlocker(state.accounts, booking)
       ?? (key ? Competition.freightRiskBlocker(s, route, state, key, risk, Boolean(player)) : null);
     if (!blocker) return { booking, blocker: null };
     reason ??= blocker;
+    if (key && Accounts.canFundBooking(state.accounts, booking)) carrierFailed = true;
   }
-  return { booking: null, blocker: reason ?? 'No freight carrier is available for this run.' };
+  return { booking: null, blocker: reason ?? 'No freight carrier is available for this run.', carrierFailed };
 }
 
 function tenderBooking(s, route, contract = null) {
@@ -323,9 +333,12 @@ function dispatchRival(s, route, tender, incumbent = null) {
   if (laneOrStockBlocker(s, route)) return false;
   const risk = riskOf(s, route);
   const days = laneDuration(route) + Reach.travelDelay(s, route.from, route.to);
-  const { booking } = planBooking(s, route, risk, null, days, incumbent);
-  if (!booking) return false;
   const state = routeState(s, route);
+  const { booking, carrierFailed } = planBooking(s, route, risk, null, days, incumbent);
+  if (!booking) {
+    if (incumbent && carrierFailed) Competition.missedPickup(state.competition, incumbent);
+    return false;
+  }
   loadShipment(s, route, booking);
   if (docked(s, route.from)) see(s, route.from);
   const carrier = Competition.firmName(route, booking.carrierAccount);
@@ -375,7 +388,7 @@ export function bidDemandRoute(s, id, terms) {
   if (guard) return guard;
   const route = Object.hasOwn(byId, id) && byId[id];
   if (!route || !activeRoute(s, route)) return s.say('This route is unavailable.', false);
-  return Competition.placeBid(s, route, routeState(s, route), terms);
+  return Competition.placeBid(s, route, routeState(s, route), terms, marketTerms(s, route));
 }
 
 const productionCost = (route) => Math.ceil(GOODS[route.good].base * 0.56);
@@ -451,7 +464,7 @@ export function demandView(s) {
     const haulQuote = haul && atPickup ? s.getContractQuote(haul) : null;
     return { ...route, carrier: Competition.firmName(route, escortPlan?.booking?.carrierAccount) ?? carrierOf(s, route), tender, receipt, stock, risk, shortage: shortage(s, route), atPickup, haul, escort,
       protectedOnly: risk >= RULES.protectionRequired, hire: hireCost(risk), routeBlocker, passBlocker: open && passBlocker(s, route, open), haulQuote,
-      competition: Competition.competitionView(s, route, state),
+      competition: Competition.competitionView(s, route, state, marketTerms(s, route, risk)),
       funds: accounts.cash, fundingBlocker: !tender && shortage(s, route) && lowDays >= RULES.lowDays ? tenderFundingBlocker(s, route, { opened: s.day, closes: s.day }) : null,
       pickupStock: stockRow(s, route.from, route.good).stock, supplierStalled: accounts.supplier < productionCost(route),
       pickupBlocker: tender?.phase === 'waiting' ? rivalBlocker(s, route) : null,

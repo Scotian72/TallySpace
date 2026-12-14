@@ -138,6 +138,7 @@ const handlers = {
   robotics: (arg) => commit(session.roboticsAction(...arg.split('|'))),
   'first-contact': (action) => commit(session.contactAction(action)),
   'demand-pass': (id) => commit(session.passDemandTender(id)),
+  'arclight-trial': () => commit(session.requestArclightTrial()),
   'demand-bid': (arg) => commit(session.bidDemandRoute(...String(arg).split('|'))),
   'demand-take': (arg) => {
     const [id, support] = String(arg).split('|');

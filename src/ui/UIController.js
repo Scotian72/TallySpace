@@ -24,7 +24,7 @@ import { MAX_LEVEL, XP_PER_LEVEL } from '../engine/CrewMember.js';
 import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES } from '../engine/Fleet.js';
 import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js';
 import { REACH_RULES, RIVAL, CONDITIONS, standingLabel, relationLabel, rivalMood } from '../data/reach.js';
-import { BID_TERMS, SERVICE_ROUTE } from '../data/serviceRoutes.js';
+import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
@@ -693,18 +693,21 @@ export default class UIController {
 
   demandCompetition(route, blocked) {
     const rights = route.competition;
+    const { player, incumbent, required, minimum, state } = rights.requirements;
     const owned = rights.owner === 'company';
     const act = (terms, label, disabled) => `<button type="button" class="btn-secondary" data-action="demand-bid"
-      data-arg="${esc(route.id)}|${terms}" ${blocked || disabled ? 'disabled' : ''}>${esc(label)}</button>`;
+      data-arg="${esc(route.id)}|${terms}" ${disabled ? `title="${esc(disabled)}"` : ''} ${blocked || disabled ? 'disabled' : ''}>${esc(label)}</button>`;
     return `<details>
       <summary>${owned ? 'Your company has first call' : rights.ownerName ? `${esc(rights.ownerName)} has first call`
         : rights.bidDay ? `Route review on day ${rights.bidDay}` : 'Route open to new carriers'}</summary>
-      ${owned ? `<p>${esc(rights.terms)} through day ${rights.expiry} · ${rights.onTime}/${rights.renewAt} on-time loads · ${rights.missed} missed or partial.</p>
+      ${owned ? `<p>${rights.fee ? `${money(rights.fee)} per full load` : esc(rights.terms)} through day ${rights.expiry} · ${rights.onTime}/${rights.renewAt} on-time loads · ${rights.missed} missed, late or partial.</p>
         <div class="controls">${act('release', 'Release first call', false)}</div>`
-        : `<p class="subtext">${Math.min(rights.proof, rights.qualification)}/${rights.qualification} qualifying on-time deliveries${rights.bidDay ? ` · next review day ${rights.bidDay}` : ''}.</p>
+        : `<p class="subtext">Your record ${player.onTime}/${player.total} on time · need ${required} on time and at least ${minimum}%${rights.bidDay ? ` · review day ${rights.bidDay}` : ''}.</p>
+        <p class="subtext">${incumbent ? `Incumbent ${incumbent.percentage}% on time${incumbent.observed < incumbent.total ? ' with prior service included' : ''} · ${state === 'troubled' ? 'broker seeking cover' : 'agreement working'}` : 'No incumbent'} · reference freight rate ${money(rights.referenceFee)} per full load.</p>
         ${rights.blocker ? `<p class="subtext">${esc(rights.blocker)}</p>` : ''}
-        <div class="controls">${rights.bids.map(({ terms, label, score, target }) => act(terms, `Bid · ${label} · score ${score} needs to beat ${target}`, rights.blocker)).join('')}</div>`}
-      ${rights.lastBid ? `<p class="subtext">Day ${rights.lastBid.day} · bid ${rights.lastBid.won ? 'accepted' : 'declined'} · score ${rights.lastBid.score}/${rights.lastBid.target}.</p>` : ''}
+        <ul>${rights.bids.map(({ terms, label, fee, reason, fundingBlocker }) => `<li>${act(terms, `${label} · ${money(fee)}`, rights.blocker ?? fundingBlocker)}
+          ${!rights.blocker && (fundingBlocker || reason) ? ` <span class="subtext">${esc(fundingBlocker ?? reason)}</span>` : ''}</li>`).join('')}</ul>`}
+      ${rights.lastBid ? `<p class="subtext">Day ${rights.lastBid.day} · bid ${rights.lastBid.won ? 'accepted' : 'declined'}${rights.lastBid.reason ? ` · ${esc(rights.lastBid.reason)}` : ''}.</p>` : ''}
       ${rights.update ? `<p class="subtext">Day ${rights.update.day} · ${esc(rights.update.text)}</p>` : ''}
       <ul>${rights.firms.map((firm) => `<li>${esc(firm.name)} · ${{ freight: 'Freight', escort: 'Convoy escorts', closed: 'Closed' }[firm.model]}
         ${firm.model === 'closed' ? '' : ` · ${money(firm.cash)} operating cash${firm.lossPeriods ? ` · ${firm.lossPeriods} unprofitable review${firm.lossPeriods === 1 ? '' : 's'}` : ''}`}</li>`).join('')}</ul>
@@ -1056,6 +1059,10 @@ export default class UIController {
       return;
     }
     const tenders = this.demandPanel(s, s.getDemandView().filter((route) => route.from === ship.location && route.tender?.phase === 'open'));
+    const trial = s.getArclightTrialRequest();
+    const trialControl = trial ? `<div class="controls"><button type="button" class="btn-secondary" data-action="arclight-trial"
+      ${trial.blocker || s.guard() ? 'disabled' : ''}>Request Arclight trial freight</button>
+      <span class="subtext">${esc(trial.blocker ?? 'Reassign one listing to freight that counts toward a regular Arclight bid.')}</span></div>` : '';
     const quotes = s.contractBoard.contracts.map((c) => ({ c, q: s.getContractQuote(c) }));
     const cards = quotes.map(({ c, q }) => {
       const rules = CONTRACT_TYPES[c.type];
@@ -1070,6 +1077,7 @@ export default class UIController {
       return `<li class="contract${q.blocker ? ' contract--blocked' : ''}${suggested ? ' contract--suggested' : ''}"${suggested ? ' data-opening-contract aria-label="Suggested first contract"' : ''}>
         <div class="contract-head">${typeBadge(c.type)}<span class="tag tag--family">${esc(familyOf(c.type))}</span>${q.illegal ? '<span class="tag tag--illegal" title="Against the law: no reputation, and the Patrol notices">Illegal</span>' : ''}${c.premium ? '<span class="tag tag--gold">Premium</span>' : ''}${riskTag(c.risk)}<span class="contract-dest">${icon('route')} ${esc(systemById[c.destination].short)}</span></div>
         <p class="contract-desc">${suggested ? '<strong>Suggested first job. </strong>' : ''}${esc(c.description)} <span class="subtext">${esc(rules.blurb)}</span></p>
+        ${isCorridorTrial(c) ? '<p class="subtext">An on-time delivery counts toward an Arclight Supply Run bid.</p>' : ''}
         ${(c.notes ?? []).length || q.toll ? `<div class="contract-reqs">${q.toll ? `<span class="tag tag--gate">Through the gate to ${esc(REGIONS[regionOf(c.destination)].short)} · toll ${money(q.toll)}</span>` : ''}${(c.notes ?? []).map((n) => `<span class="tag tag--world">${esc(n)}</span>`).join('')}</div>` : ''}
         <div class="contract-stats">
           <div><span>Pay</span><strong>${money(q.payout)}</strong><small>${money(q.advance)} up front</small></div>
@@ -1086,6 +1094,7 @@ export default class UIController {
     }).join('');
     this.el('panel-contracts').innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Contract Board: ${esc(s.currentSystem.name)}</h2><span class="subtext">Mode: ${esc(ship.operationMode)} · reputation ${s.reputation} (${esc(s.getMetrics().reputationTier)})</span></div>
+      ${trialControl}
       <p class="subtext">Jobs posted at this station. New ones appear every few days; higher reputation brings more and better-paid work. <em>Expected net</em> weighs the odds against wages and fuel for the trip.</p>
       <p class="subtext">Standing here: <strong>${esc(standingLabel(s.standingAt(s.ship.location)))}</strong> (${Math.round(s.standingAt(s.ship.location))}), pay ${signedPct((s.standingAt(s.ship.location) - 50) * REACH_RULES.payPerPoint)}.${s.rivalShareAt(s.ship.location) > 0 ? ` ${esc(RIVAL.name)} works these brokers too (about ${Math.round(s.rivalShareAt(s.ship.location) * 100)}% of the work) and may take the best job if you wait${s.standingAt(s.ship.location) >= REACH_RULES.preferredAt ? ', but as a preferred carrier the best one is held for you' : ''}.` : ''}</p>
       ${tenders}
@@ -1623,8 +1632,9 @@ export default class UIController {
               <strong>${esc(term.label)}</strong>
               <span>${money(term.rate)} per sailing</span>
               <span class="subtext">Due ${term.transit} ${term.transit === 1 ? 'day' : 'days'} after scheduled departure · typical transit ${term.estimatedTransit}d</span>
-              <span class="${term.score > term.target ? 'good' : 'subtext'}">${term.score} vs ${term.target} (${esc(term.competing ? RIVAL.name : 'client minimum')})</span>
-              <button type="button" class="btn-secondary" data-action="service-bid" data-arg="${esc(entry.id)}|${esc(term.key)}">Bid · ${esc(term.label)}</button>
+              <span class="${!term.blocker && term.score > term.target ? 'good' : 'subtext'}">${term.score} vs ${term.target} (${esc(term.competing ? RIVAL.name : 'client minimum')})</span>
+              ${term.blocker ? `<span class="subtext">${esc(term.blocker)}</span>` : ''}
+              <button type="button" class="btn-secondary" data-action="service-bid" data-arg="${esc(entry.id)}|${esc(term.key)}" ${term.blocker ? 'disabled' : ''}>Bid · ${esc(term.label)}</button>
             </div>`).join('')}
           </div>`}</section>`).join('')}`;
     }
@@ -1635,6 +1645,7 @@ export default class UIController {
     return `<section class="panel service-panel">
       <div class="panel-head"><h2>${icon('route')} ${esc(route.name)}</h2><span class="subtext">${esc(ports)}</span></div>
       <p>${esc(route.client)} needs a ship for ${route.sailings} sailings, one every ${route.interval} days. ${route.onTimeTarget} on-time deliveries qualify for renewal. ${view.firstProvenDay ? `First term proven on day ${view.firstProvenDay}.` : `First proven term earns ${money(route.firstTermBonus)}.`}</p>
+      ${view.firstProvenDay ? '' : `<p class="subtext">Trial deliveries on this lane ${view.trial.full}/${view.trial.total} on time. The broker uses your last ${route.trialWindow} attempts.</p>`}
       ${body}${rivalHistory}${result}
     </section>`;
   }

@@ -141,6 +141,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.12 | Port and carrier accounts | Brokers must fund jobs, local use earns revenue, suppliers pay for production, and independent carriers finance their voyages. A shortage can persist if the local economy cannot afford to fix it. |
 | v3.6.13 | Galactic Tallies | The Galactic Tally is the standard unit of currency. Amounts in Galactic Tallies use GT. |
 | v3.6.14 | Route competition | Incumbents defend their routes. A proven operator can bid for first call, and companies losing money can switch to convoy protection or close. |
+| v3.6.15 | Competitive route bids | A healthy incumbent keeps the work on a tie. Proven operators can compete on price or better service, and disruption opens a shorter path for new carriers. |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |

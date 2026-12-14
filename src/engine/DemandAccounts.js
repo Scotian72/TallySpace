@@ -38,8 +38,10 @@ export function supplierCashflow(accounts, route, amount) {
   accounts.supplier = Math.min(route.reserve, accounts.supplier + amount);
 }
 
+export const canFundBooking = (accounts, booking) => accounts.cash - RULES.localPurchasesReserve >= booking.cargo + held(booking);
+
 export function fundingBlocker(accounts, booking) {
-  if (accounts.cash - RULES.localPurchasesReserve < booking.cargo + held(booking)) return 'The broker cannot yet fund the cargo and fees.';
+  if (!canFundBooking(accounts, booking)) return 'The broker cannot yet fund the cargo and fees.';
   if (booking.carrierAccount && booking.carrierCost >= booking.carrierFee) return 'The carrier will not sail at a loss.';
   if (booking.carrierAccount && accounts[booking.carrierAccount] < booking.carrierCost) return 'The carrier cannot cover fuel, crew and protection.';
   return null;

@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.14)
+## 1. Where things stand (v3.6.15)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -39,6 +39,8 @@ V3.6.12 gives the four lanes operating accounts. Ports fund goods and fees befor
 V3.6.13 establishes the Galactic Tally as the standard unit of currency. Amounts in Galactic Tallies use GT across the game.
 
 V3.6.14 gives incumbents priority on selected supply loads and lets proven companies bid for the work. Competitors pay operating bills, trim dangerous work when the books turn, and can move into convoy escorting or close. Winning gives the player priority on future loads, with renewal based on delivery performance.
+
+V3.6.15 makes switching carriers depend on a genuine price or service advantage. The four supply lanes benchmark recent deliveries and comparable fees. Arclight requires a corridor record and a credible lower-priced or faster proposal against an active incumbent. The [current game audit](GAME-AUDIT.md) records the progression and economy gaps this exposes.
 
 | Frontier region | Why to visit |
 |---|---|

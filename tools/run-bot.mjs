@@ -8,6 +8,7 @@ import { startCombat } from '../src/engine/Combat.js';
 import { CINDER_CHAIN } from '../src/data/supplyChain.js';
 import { contractWorld } from '../src/engine/Reach.js';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
+import { CARRIER_RULES } from '../src/data/demand.js';
 
 const days = Number(process.argv[2] ?? 730);
 const runs = Number(process.argv[3] ?? 5);
@@ -58,7 +59,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
         : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
     if (flightDeck) startCombat(game, 'raiders', { threat: 40 + (i % 4) * 10 });
     if (demand === 'bid') {
-      game.demand.vesta.competition.proof = 2;
+      game.demand.vesta.competition.record = Array(CARRIER_RULES.establishedRecord).fill(true);
       game.demand.vesta.competition.bidDay = game.day;
     }
     if (demand === 'distress') {
