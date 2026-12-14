@@ -155,48 +155,65 @@ export function marketWage(c) {
   return Math.max(80, Math.round(v));
 }
 
-export function valueLabel(c) {
-  const ratio = marketWage(c) / Math.max(1, c.wage);
+export function valueLabel(c, rate = c.wage) {
+  const ratio = marketWage(c) / Math.max(1, rate);
   return ratio >= 1.2 ? 'A bargain' : ratio >= 0.9 ? 'Fair pay' : 'Paid well';
 }
 
-// Raise requests on your own ship. One open request per person.
-export function checkRaises(s) {
-  s.company.crew.forEach((c) => {
+// One open request per person. Fleet captains negotiate through the radio.
+export function checkRaises(s, entry = null) {
+  const crew = entry?.crew ?? s.company.crew;
+  crew.forEach((c) => {
     if (c.isFounder || c.isPartner || c.raiseAsk || !c.isFit) return;
+    if (entry && (c === entry.ship.captain || c.leavingForPay)) return;
     if (s.day - (c.joinedDay ?? 1) < G.raiseFirstAfterDays) return;
     if (c.lastRaiseDay != null && s.day - c.lastRaiseDay < G.raiseEveryDays) return;
     const worth = marketWage(c);
+    const current = s.crewDailyPay(c, entry);
     const threshold = 1.25 - ((c.greed ?? 50) - 50) / 250;
-    if (worth < c.wage * threshold) return;
-    const amount = Math.round(c.wage + (worth - c.wage) * G.raiseShare);
+    if (worth < current * threshold || worth <= current) return;
+    const amount = Math.round(current + (worth - current) * G.raiseShare);
     c.raiseAsk = { day: s.day, amount };
-    s.log(`${c.name} asks for a raise: $${amount}/day (now $${c.wage}). They know what they're worth: about $${worth}.`);
+    s.log(`${c.name} asks for a raise${entry ? ` aboard ${entry.ship.name}` : ''}: $${amount}/day (now $${current}). They know what they're worth: about $${worth}.`);
   });
-  s.company.crew.forEach((c) => {
-    if (c.raiseAsk && s.day - c.raiseAsk.day >= G.raiseAnswerDays) answerRaise(s, c, false, { ignored: true });
+  crew.forEach((c) => {
+    if (c.raiseAsk && s.day - c.raiseAsk.day >= G.raiseAnswerDays) answerRaise(s, c, false, { ignored: true, entry });
   });
 }
 
-export function answerRaise(s, c, agree, { ignored = false } = {}) {
+export function answerRaise(s, c, agree, { ignored = false, entry = null, counter = null } = {}) {
   const ask = c.raiseAsk;
   if (!ask) return { ok: false, message: `${c?.name ?? 'They'} haven't asked for a raise.` };
+  const current = s.crewDailyPay(c, entry);
+  if (counter !== null) {
+    if (!Number.isSafeInteger(counter) || counter <= current || counter > ask.amount) {
+      return { ok: false, message: `Offer a whole daily rate above $${current} and up to $${ask.amount}.` };
+    }
+    const share = Math.max(0.3, Math.min(0.85, 0.68 - (c.loyalty - 50) / 250 + ((c.greed ?? 50) - 50) / 300));
+    const minimum = current + Math.ceil((ask.amount - current) * share);
+    if (counter < minimum) return { ok: false, message: `${c.name} is holding out for $${minimum}/day. The request stays open.` };
+  }
   c.raiseAsk = null;
   c.lastRaiseDay = s.day;
   if (agree) {
     // Later level-up raises build on the new pay.
-    c.baseWage = Math.round(ask.amount / (1 + 0.04 * ((c.level ?? 1) - 1)));
-    c.wage = ask.amount;
+    const rate = Math.max(c.wage, counter ?? ask.amount);
+    c.baseWage = Math.round(rate / (1 + 0.04 * ((c.level ?? 1) - 1)));
+    c.wage = rate;
     c.raiseRefusals = 0;
     c.morale = clamp(c.morale + 8);
     c.loyalty = clamp(c.loyalty + 5);
-    return { ok: true, message: `${c.name} now earns $${c.wage}/day. They're pleased.` };
+    return { ok: true, message: `${c.name} accepts and now earns $${s.crewDailyPay(c, entry)}/day.` };
   }
   c.morale = clamp(c.morale - (ignored ? 12 : 10));
   c.loyalty = clamp(c.loyalty - (ignored ? 10 : 8));
   c.raiseRefusals = (c.raiseRefusals ?? 0) + 1;
   const worth = marketWage(c);
-  if (c.raiseRefusals >= G.leaveAfterRefusals && worth >= c.wage * G.leaveIfWorthRatio && s.company.crew.includes(c) && !c.isFounder) {
+  if (c.raiseRefusals >= G.leaveAfterRefusals && worth >= current * G.leaveIfWorthRatio && !c.isFounder) {
+    if (entry) {
+      c.leavingForPay = true;
+      return { ok: true, message: s.log(`${c.name} has another offer at $${worth}/day and plans to leave ${entry.ship.name} at the next port.`) };
+    }
     s.removeCrewMember(c);
     s.stats.crewQuit += 1;
     const gone = `${c.name} has taken a job with another outfit at $${worth}/day. Three times they asked; three times you said no.`;

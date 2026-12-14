@@ -14,7 +14,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 ## 2. Where the code lives and how to reach it
 
-- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.5).
+- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.6).
   - Draft PR **#19** into `main`: https://github.com/Scotian72/TallySpace/pull/19
   - PRs #15 and #17 (Codex) target the old `main` and conflict; recommend closing them.
 - **Download a zip:** https://github.com/Scotian72/TallySpace/archive/refs/heads/claude/laughing-einstein-hjoy9f.zip
@@ -41,7 +41,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 | Command | What it does |
 |---|---|
-| `npm test` | Runs `tools/run-tests.mjs`: 226 tests, plain Node, no framework. Must stay green. |
+| `npm test` | Runs `tools/run-tests.mjs`: 231 tests, plain Node, no framework. Must stay green. |
 | `node tools/run-bot.mjs <days> <runs> <careful\|reckless> <easy\|normal\|hard> [classic\|derelict]` | Autoplay bot sweep over all three starter ships. Prints one line per career and an average. Exits 1 on any invariant failure. |
 | `BOT_NO_TRADE=1 node tools/run-bot.mjs ...` | The same sweep with bot trading off, for comparison. |
 | `BOT_COPPERHEAD=freeholds node tools/run-bot.mjs 120 6 careful normal` | Answer the Reach dispatch and seek Kejik relief when the operating reserve allows. Use `consortium` for the sale campaign. In PowerShell, set `$env:BOT_COPPERHEAD` before the command. |
@@ -71,6 +71,8 @@ Claude Code loads this file at the start of every session in this repository. It
 
 **V3.6.5 charter sweep.** Eighteen 120-day careers ran 90 charter fleets concurrently. They made 2,353 full or partial deliveries. Eighty-five fleets had a positive operating balance. The test fixture seeds the ships and working capital. A Chrome playthrough formed five groups from 25 owned hulls and reloaded concurrent convoy and survey jobs in flight.
 
+**V3.6.6 charter sweep.** With per-ship spending caps and company pay floors, the same 90 formations made 2,329 full or partial deliveries and 72 showed a positive operating balance. The lower margins include the higher payroll. Chrome verified a tender restoring a stranded ship, and an exported v3.6.4 save completed the ore and plate chain.
+
 The bot's output line shows:
 - `fights[w,s,f,b,d]`: fights won, surrendered, fled, beaten, drawn.
 - `pts passed/avoided`: action points passed and avoided.
@@ -98,6 +100,7 @@ The bot's output line shows:
 | Regular routes and bids (v3.6) | `ServiceRoutes`, `Fleet` | `serviceRoutes.js` |
 | Cinder Belt supply chain and ore run (v3.6.4) | `SupplyChain`, `Fleet`, `Trade` | `supplyChain.js` |
 | Map dispatch and fleet command (v3.6.5) | `Fleet`, `FleetCommand` | `fleetCommand.js` |
+| Fleet pay and relief (v3.6.6) | `Payroll`, `FleetRelief` | `fleetCommand.js` |
 | Living Reach, rival Marrow Line | `Reach` | `reach.js` |
 | Regions and the jump gate | `Regions` | `regions.js`, `systems.js` |
 | Frontier atlas and named areas (v3.6) | `Regions`, `Course`, `Trade` | `frontierChart.js` |

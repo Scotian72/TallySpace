@@ -9,7 +9,8 @@ import { SERVICE_ROUTE, BID_TERMS } from '../data/serviceRoutes.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
 import { chainProblems } from '../engine/SupplyChain.js';
 import { fleetCommandProblems } from '../engine/FleetCommand.js';
-import { operatorHullLimit } from '../data/fleetCommand.js';
+import { CAPTAIN_SPENDING_LIMITS, MAX_DAILY_PAY_RATE, PAY_GRADES, operatorHullLimit } from '../data/fleetCommand.js';
+import { loadRelief } from '../engine/FleetRelief.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
 const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
@@ -188,6 +189,8 @@ function checkReach(session, failures) {
 function checkFleet(session, failures) {
   const fleet = session.fleet ?? [];
   const everyone = [...session.company.crew];
+  if (Object.keys(PAY_GRADES).some((key) => !Number.isInteger(session.payScales[key]) || session.payScales[key] < 0
+    || session.payScales[key] > MAX_DAILY_PAY_RATE)) failures.push('Invalid company pay scale');
   fleet.forEach((e) => {
     const { ship } = e;
     const tag = `Fleet ${ship?.name ?? e.id}`;
@@ -201,6 +204,9 @@ function checkFleet(session, failures) {
     if (ship.travelPlan && ship.travelPlan.daysRemaining < 1) failures.push(`${tag}: voyage never docked`);
     if (ship.travelPlan && ship.travelPlan.daysRemaining > 60) failures.push(`${tag}: voyage stuck`);
     if (!isFiniteNumber(e.totals.income) || !isFiniteNumber(e.totals.costs)) failures.push(`${tag}: ledger is not a number`);
+    if ((e.orders.spendLimit !== null && !CAPTAIN_SPENDING_LIMITS.includes(e.orders.spendLimit))
+      || !Number.isSafeInteger(e.dailySpend.amount) || e.dailySpend.amount < 0) failures.push(`${tag}: invalid captain spending orders`);
+    if (e.rescue && !loadRelief(e.rescue, ship.travelPlan, session.day)) failures.push(`${tag}: invalid distress call`);
     e.crew.forEach((c) => { if (c.morale < 0 || c.morale > 100 || c.fatigue < 0 || c.fatigue > 100) failures.push(`${tag}: ${c.name} morale/fatigue out of range`); });
     everyone.push(...e.crew);
   });

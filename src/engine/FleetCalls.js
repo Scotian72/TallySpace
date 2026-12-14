@@ -248,7 +248,7 @@ function applyFleetEffects(s, entry, fx, ctx, rec) {
   if (fx.dismiss) {
     const c = byName(ctx[fx.dismiss]);
     if (c && c !== captain) {
-      const severance = c.wage * F.severanceDays;
+      const severance = s.crewDailyPay(c, entry) * F.severanceDays;
       spend(s, entry, severance, 'otherExpense');
       entry.crew = entry.crew.filter((m) => m !== c);
       ship.crewCount = entry.crew.length;
@@ -269,8 +269,12 @@ function applyFleetEffects(s, entry, fx, ctx, rec) {
   }
   if (captain) {
     if (fx.captainWage) {
-      captain.wage = Math.round(captain.wage * fx.captainWage);
-      captain.baseWage = Math.round((captain.baseWage ?? captain.wage) * fx.captainWage);
+      const current = s.crewDailyPay(captain, entry);
+      const base = captain.baseWage ?? captain.wage;
+      const contracted = captain.wage;
+      captain.wage = Math.round(current * fx.captainWage);
+      captain.baseWage = current === contracted ? Math.round(base * fx.captainWage)
+        : Math.round(captain.wage / (1 + 0.04 * ((captain.level ?? 1) - 1)));
       changes.push(`${captain.name} now earns $${captain.wage.toLocaleString()}/day`);
     }
     if (fx.captainLoyalty) { captain.loyalty = clamp(captain.loyalty + fx.captainLoyalty); changes.push(`${captain.name} loyalty +${fx.captainLoyalty}`); }

@@ -22,12 +22,12 @@ import { REACH_RULES, RIVAL, CONDITIONS, standingLabel, relationLabel, rivalMood
 import { BID_TERMS, SERVICE_ROUTE } from '../data/serviceRoutes.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
-import { COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_JOBS, TASK_FLEET_RULES, operatorHullLimit } from '../data/fleetCommand.js';
+import { CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_JOBS, MAX_DAILY_PAY_RATE, PAY_GRADES, TASK_FLEET_RULES, operatorHullLimit } from '../data/fleetCommand.js';
 import { FLAGSHIP, FLEET_ROLES } from '../engine/FleetCommand.js';
 import { POSTS, POST_IDS, OFFICER_RULES, potentialLabel } from '../data/officers.js';
 import { postOf, rankOf, daysInPost, officerEffects, officersOf, potentialKnown } from '../engine/Officers.js';
 import { CHARACTER_BY_ID } from '../data/characters.js';
-import { SKILLS, SKILL_LABELS, SKILL_SHORT as SKILL_ABBR } from '../data/growth.js';
+import { GROWTH_RULES, SKILLS, SKILL_LABELS, SKILL_SHORT as SKILL_ABBR } from '../data/growth.js';
 import { roleRatings, bestRole, marketWage, valueLabel, specialtyNames, skillCeiling, practiceProgress } from '../engine/Growth.js';
 import * as Derelict from '../engine/Derelict.js';
 import { DERELICT_RULES, DERELICT_SYSTEMS, SYSTEM_ORDER, DERELICT_SALVAGE, DERELICT_LORE, pronounsOf } from '../data/derelict.js';
@@ -40,6 +40,27 @@ const signed = (n) => `${n >= 0 ? '+' : '-'}$${Math.abs(Math.round(n)).toLocaleS
 const pct = (n) => `${Math.round(n)}%`;
 const SKILL_SHORT = { command: 'Cmd', navigation: 'Nav', engineering: 'Eng' };
 const titleCase = (key) => key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
+
+const captainSpendOptions = () => [['', 'Company account'], ...CAPTAIN_SPENDING_LIMITS.map((value) => [value, `${money(value)}/day`])];
+
+function crewPayRequest(s, crew, index, entry = null) {
+  if (crew.leavingForPay) return '<p class="warning">Leaving for a better-paying berth at the next port.</p>';
+  if (!crew.raiseAsk) return '';
+  const rate = s.crewDailyPay(crew, entry);
+  const arg = `${esc(entry?.id ?? FLAGSHIP)}|${index}`;
+  const days = Math.max(0, GROWTH_RULES.raiseAnswerDays - (s.day - crew.raiseAsk.day));
+  const disabled = s.isOver ? 'disabled' : '';
+  return `<div class="raise-ask">
+    <p><strong>Raise request</strong> · ${money(crew.raiseAsk.amount)}/day, up from ${money(rate)} · answer within ${days} day(s)${(crew.raiseRefusals ?? 0) >= 2 ? ' · refused twice' : ''}</p>
+    <div class="controls">
+      <button type="button" data-action="crew-pay" data-arg="${arg}|accept" ${disabled}>Agree</button>
+      <button type="button" class="btn-ghost btn-ghost--danger" data-action="crew-pay" data-arg="${arg}|refuse" ${disabled}>Refuse</button>
+    </div>
+    ${crew.raiseAsk.amount - rate > 1 ? `<div class="dispatch-fields"><label>Counteroffer · $/day
+      <input type="number" min="${rate + 1}" max="${crew.raiseAsk.amount}" step="1" ${disabled}></label>
+      <button type="button" data-action="crew-pay" data-arg="${arg}|counter" ${disabled}>Offer</button></div>` : ''}
+  </div>`;
+}
 
 const factionChip = (f) => (f ? ` <span class="chip chip--faction" style="--fc:${FACTIONS[f].color}">${esc(FACTIONS[f].label)}</span>` : '');
 
@@ -284,6 +305,15 @@ export default class UIController {
       return;
     }
     if (action === 'fleet-order') { this.onAction('fleet-order', `${target.dataset.ship}|${target.dataset.field}|${arg}`); return; }
+    if (action === 'pay-scales') {
+      const fields = this.el('pay-scales').querySelectorAll('[data-pay-grade]');
+      this.onAction('pay-scales', Object.fromEntries([...fields].map((field) => [field.dataset.payGrade, field.valueAsNumber])));
+      return;
+    }
+    if (action === 'crew-pay' && arg.endsWith('|counter')) {
+      this.onAction('crew-pay', { args: arg.split('|'), amount: target.closest('.raise-ask').querySelector('input').valueAsNumber });
+      return;
+    }
     if (action === 'map-dispatch-target' || action === 'map-arrival-order') {
       if (action === 'map-dispatch-target') this.mapDispatch = arg;
       else this.mapArrivalOrder = arg;
@@ -306,6 +336,10 @@ export default class UIController {
     }
     if (action === 'fleet-assign') {
       this.onAction('fleet-command', { command: 'assign', args: [target.dataset.ship, arg || null] });
+      return;
+    }
+    if (action === 'relief-ship') {
+      if (arg) this.onAction('fleet-command', { command: 'relief-ship', args: [target.dataset.ship, arg] });
       return;
     }
     if (action === 'fleet-group-setting') {
@@ -540,7 +574,7 @@ export default class UIController {
     </section>`;
   }
 
-  dispatchPanel(s, selected, port) {
+  dispatchPanel(s, selected, port, preview) {
     const modes = Object.entries(DISPATCH_MODES);
     const ship = s.getFleetShip(selected);
     const group = s.fleetCommand.groups.find(({ id }) => id === selected);
@@ -548,7 +582,9 @@ export default class UIController {
     const blocker = port ? ship ? s.shipDispatchBlocker(ship.id, port, this.mapArrivalOrder)
       : group ? s.groupDispatchBlocker(group.id, port, this.mapArrivalOrder) : 'Choose a ship or fleet.' : null;
     const scope = ship ? `<label>Captain’s authority <select data-action="fleet-order" data-ship="${esc(ship.id)}" data-field="authority" ${disabled ? 'disabled' : ''}>
-      ${Object.entries(COMMAND_AUTHORITY).map(([key, item]) => `<option value="${key}" ${ship.orders.authority === key ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></label>` : '';
+      ${Object.entries(COMMAND_AUTHORITY).map(([key, item]) => `<option value="${key}" ${ship.orders.authority === key ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></label>
+      <label>Daily spending limit <select data-action="fleet-order" data-ship="${esc(ship.id)}" data-field="spendLimit" ${disabled ? 'disabled' : ''}>
+      ${captainSpendOptions().map(([value, label]) => `<option value="${value}" ${String(ship.orders.spendLimit ?? '') === String(value) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : '';
     const status = ship ? s.fleetStatus(ship).text : group ? s.getFleetCommandView().groups.find(({ id }) => id === group.id).status : null;
     const currentOrder = ship?.orders.dispatch ?? group?.order;
     return `<section class="dispatch-panel" aria-label="Map orders">
@@ -562,6 +598,8 @@ export default class UIController {
         ${selected ? `<label>On arrival <select data-action="map-arrival-order">${modes.map(([key, label]) => `<option value="${key}" ${this.mapArrivalOrder === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : ''}
       </div>
       ${status ? `<p><strong>${esc(status)}</strong>${currentOrder ? ` <span class="subtext">${esc(systemById[currentOrder.port].short)} · ${esc(DISPATCH_MODES[currentOrder.mode])}</span>` : ''}</p>` : ''}
+      ${preview?.blocked ? '<p class="warning">A ship has no open course. You can leave the order in place while conditions change.</p>' : preview?.days
+        ? `<p class="subtext">Charted passage to ${esc(systemById[port ?? currentOrder.port].short)} · about ${preview.days} sailing day(s).</p>` : ''}
       ${selected ? port ? `<div class="controls"><button type="button" class="btn-primary" data-action="fleet-command"
         data-arg="${ship ? 'ship-dispatch' : 'group-dispatch'}|${esc(selected)}|${esc(port)}|${this.mapArrivalOrder}" ${disabled || blocker ? 'disabled' : ''}>Send to ${esc(systemById[port].short)}</button>
         <button type="button" class="btn-ghost" data-action="map-clear">Clear destination</button></div>
@@ -578,6 +616,26 @@ export default class UIController {
       ${offers.map(({ contract, chance, payout }) => `<li><span>${esc(contract.type)} to ${esc(systemById[contract.destination].short)} · ${money(payout)} · ${chance}% odds · expires day ${contract.expiryDay}</span>
         <button type="button" class="btn-secondary" data-action="fleet-command" data-arg="ship-job|${esc(ship.id)}|${esc(contract.id)}" ${disabled ? 'disabled' : ''}>Approve job</button></li>`).join('')}
     </ul></div>`;
+  }
+
+  fleetReliefPanel(s) {
+    const calls = s.getFleetReliefView();
+    if (!calls.length) return '';
+    const disabled = s.isOver || s.hasBlockingEvent || s.pendingFleetCall || s.pendingCombat;
+    return `<section class="panel fleet-relief" aria-label="Fleet distress calls"><h2>${icon('warning')} Fleet distress calls</h2>
+      ${calls.map((call) => `<article class="command-fleet">
+        <h3>${esc(call.ship)} · ${esc(systemById[call.port].short)}</h3>
+        <p>Holding short of the port. Needs ${call.units} fuel by day ${call.due}.</p>
+        ${call.tenderDay ? `<p class="subtext">Tender booked for day ${call.tenderDay}.</p>` : `
+          ${call.helper ? `<p class="subtext">${esc(call.helper)} is assigned to help.</p>` : ''}
+          <div class="dispatch-fields">
+            <button type="button" class="btn-secondary" data-action="fleet-command" data-arg="relief-tender|${esc(call.id)}" ${disabled || !call.canBook ? 'disabled' : ''}>Book fuel tender · ${money(call.cost)}</button>
+            ${call.flagshipCanHelp ? `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="relief-flagship|${esc(call.id)}" ${disabled ? 'disabled' : ''}>Send fuel from flagship</button>` : ''}
+            ${call.candidates.length ? `<label>Send a ship to help <select data-action="relief-ship" data-ship="${esc(call.id)}" ${disabled ? 'disabled' : ''}>
+              <option value="">Choose a ship</option>${call.candidates.map((candidate) => `<option value="${esc(candidate.id)}">${esc(candidate.name)} · ${esc(candidate.status)}</option>`).join('')}</select></label>` : ''}
+          </div>
+          <p class="subtext">If fuel arrives too late, the captain buys an emergency tender at a higher rate and the crew loses confidence.</p>`}
+      </article>`).join('')}</section>`;
   }
 
   renderBridge(s, m) {
@@ -599,6 +657,8 @@ export default class UIController {
     const viewRegion = this.mapRegion ?? shipRegion;
     const local = systemsIn(viewRegion);
     const chartedRoute = routeLanes(s, mapDispatch ? null : this.mapSelection);
+    const remotePort = this.mapSelection ?? selectedShip?.orders.dispatch?.port ?? s.fleetCommand.groups.find(({ id }) => id === mapDispatch)?.order?.port;
+    const remotePlot = mapDispatch && remotePort ? s.previewFleetDispatch(mapDispatch, remotePort) : null;
     const chain = !this.mapOverview && viewRegion === CINDER_CHAIN.region ? s.getSupplyChainView() : null;
     const ore = CINDER_CHAIN.legs.ore;
     const serviceLane = chain?.oreRoute.assigned ? [ore.from, ore.to].sort().join('|')
@@ -614,7 +674,7 @@ export default class UIController {
       group: s.taskFleetFor(entry.id)?.name, selected: mapDispatch === entry.id || s.taskFleetFor(entry.id)?.id === mapDispatch
     }));
     const map = this.mapOverview ? drawAtlas(s, chartedRoute)
-      : sectorMap({ systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion), region: REGIONS[viewRegion], route: chartedRoute, points: pointMarks(s), fleet, serviceLane, chainLane, chainCarrier, dispatch: Boolean(mapDispatch) });
+      : sectorMap({ systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion), region: REGIONS[viewRegion], route: chartedRoute, fleetRoute: remotePlot?.legs, points: pointMarks(s), fleet, serviceLane, chainLane, chainCarrier, dispatch: Boolean(mapDispatch) });
     const regionTabs = `<div class="map-regions" role="group" aria-label="Map controls">
       <button type="button" class="map-region-btn ${this.mapOverview ? 'active' : ''}" data-action="map-view" data-arg="atlas" aria-pressed="${this.mapOverview}">Atlas</button>
       <button type="button" class="map-region-btn ${this.mapOverview ? '' : 'active'}" data-action="map-view" data-arg="sector" aria-pressed="${!this.mapOverview}">Sector chart</button>
@@ -684,13 +744,14 @@ export default class UIController {
 
     const recent = s.company.eventLog.slice(0, 8).map((line) => `<li>${esc(line)}</li>`).join('');
     this.el('panel-bridge').innerHTML = `
+      ${this.fleetReliefPanel(s)}
       ${s.status === 'freeplay' && !s.supplyChain.firstOreRouteDeliveryDay && !s.serviceBook.firstProvenDay ? `<div class="panel service-objective"><strong>Company goal</strong>
         <span>${s.supplyChain.oreRouteEntryId ? 'Deliver the first ore load on your regular route.' : 'Put a second ship on the Cinder Ore Run.'}</span>
         <button type="button" class="link-btn" data-action="map-region" data-arg="${CINDER_CHAIN.region}">Open Cinder Belt chart ▸</button></div>` : ''}
       <div class="bridge">
         <div class="bridge-map panel">
           ${regionTabs}
-          ${!this.mapOverview && s.fleet.length ? this.dispatchPanel(s, mapDispatch, this.mapSelection) : ''}
+          ${!this.mapOverview && s.fleet.length ? this.dispatchPanel(s, mapDispatch, this.mapSelection, remotePlot) : ''}
           ${map}
           ${this.mapOverview ? '' : `<p class="subtext map-note">${esc(REGIONS[viewRegion].blurb)}${viewRegion !== shipRegion ? ` Your ship is in ${esc(REGIONS[shipRegion].name)}.` : ''}</p>`}
           ${travelPanel}
@@ -1106,7 +1167,7 @@ export default class UIController {
       <div class="crew-portrait">${avatar(c, 72)}</div>
       <div class="crew-body">
         <div class="crew-name"><strong>${esc(c.name)}</strong>${c.characterId ? '<span class="tag tag--star" title="Someone worth knowing: they have a story">&#9733;</span>' : ''}${c.isFounder ? '<span class="tag tag--gold">Founder</span>' : ''}${c.isPartner ? `<span class="tag tag--gold" title="Co-owner: takes no wage and won't quit">Best friend · ${esc(pronounsOf(c).label)}</span>` : ''}${c.isCaptain ? '<span class="tag tag--captain">Captain</span>' : ''}${status}</div>
-        <p class="subtext">${esc(sp)} · ${esc(c.archetype)} · ${esc(c.rolePreference)} · ${c.wage ? `${money(c.wage)}/day` : c.isPartner ? 'no wage (co-owner)' : 'no wage (owner)'}</p>
+        <p class="subtext">${esc(sp)} · ${esc(c.archetype)} · ${esc(c.rolePreference)} · ${c.wage ? `${money(s.crewDailyPay(c))}/day` : c.isPartner ? 'no wage (co-owner)' : 'no wage (owner)'}</p>
         <div class="xp" title="${c.level >= MAX_LEVEL ? 'Maximum level' : `${Math.round(c.experience)} of ${c.level * XP_PER_LEVEL} XP to level ${c.level + 1}`}"><span>Lv ${c.level}${c.level >= MAX_LEVEL ? ' · max' : ''}</span>${bar(c.level >= MAX_LEVEL ? 100 : c.experience, { max: c.level * XP_PER_LEVEL, cls: 'bar--xp' })}</div>
         ${this.growthBlock(s, c, index)}
         ${this.officerRow(s, c, index)}
@@ -1121,7 +1182,7 @@ export default class UIController {
         ${c.milestones?.length ? `<details class="crew-record"><summary>Service record</summary><ul>${c.milestones.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
         <div class="crew-actions">
           ${c.isCaptain ? '' : `<button type="button" data-action="captain" data-arg="${index}" ${s.isOver || !c.isFit ? 'disabled' : ''}>Make captain</button>`}
-          ${c.isFounder || c.isPartner ? '' : `<button type="button" class="btn-ghost btn-ghost--danger" data-action="dismiss" data-arg="${index}" ${s.isOver || !docked ? 'disabled' : ''} title="${docked ? `Severance: ${money(c.wage * 3)}` : 'Dock first'}">Let go</button>`}
+          ${c.isFounder || c.isPartner ? '' : `<button type="button" class="btn-ghost btn-ghost--danger" data-action="dismiss" data-arg="${index}" ${s.isOver || !docked ? 'disabled' : ''} title="${docked ? `Severance: ${money(s.crewDailyPay(c) * 3)}` : 'Dock first'}">Let go</button>`}
         </div>
       </div>
     </li>`;
@@ -1141,15 +1202,11 @@ export default class UIController {
     const best = bestRole(c);
     const ratings = roleRatings(c).map((r) => `<span class="role-rating ${r.id === best.id ? 'role-rating--best' : ''}" title="${esc(r.name)} rating: ${esc(SKILL_LABELS[r.skill].toLowerCase())} plus 2% for each level of experience">${esc(r.name)} <b>${r.rating}</b></span>`).join('');
     const specs = specialtyNames(c).map((x) => `<span class="tag tag--spec" title="${x.tier === 2 ? '+6' : '+3'}% success on ${esc(x.type)} jobs">${esc(x.name)}</span>`).join('');
-    const worth = c.isFounder || c.isPartner ? '' : `<span class="subtext">Worth about ${money(marketWage(c))}/day · ${esc(valueLabel(c))}</span>`;
-    const ask = c.raiseAsk ? `<div class="raise-ask">
-        <span><strong>Asking for a raise:</strong> ${money(c.raiseAsk.amount)}/day (now ${money(c.wage)}). Answer within ${Math.max(0, 14 - (s.day - c.raiseAsk.day))} days.${(c.raiseRefusals ?? 0) >= 2 ? ' <em>They\'ve been turned down twice already.</em>' : ''}</span>
-        <span class="controls"><button type="button" data-action="raise-yes" data-arg="${index}" ${s.isOver ? 'disabled' : ''}>Agree</button><button type="button" class="btn-ghost btn-ghost--danger" data-action="raise-no" data-arg="${index}" ${s.isOver ? 'disabled' : ''}>Refuse</button></span>
-      </div>` : '';
+    const worth = c.isFounder || c.isPartner ? '' : `<span class="subtext">Worth about ${money(marketWage(c))}/day · ${esc(valueLabel(c, s.crewDailyPay(c)))}</span>`;
     return `<div class="skill-grid">${skills}</div>
       <div class="role-ratings">${ratings}</div>
       ${specs || worth ? `<div class="officer-row">${specs}${worth}</div>` : ''}
-      ${ask}`;
+      ${crewPayRequest(s, c, index)}`;
   }
 
   // Post, rank, mentoring and potential for one crew member.
@@ -1196,7 +1253,7 @@ export default class UIController {
         <p class="subtext">Best as ${esc(bestRole(c).name)} (${bestRole(c).rating}) · worth about ${money(marketWage(c))}/day · <span class="${marketWage(c) >= c.wage * 1.2 ? 'good' : ''}">${esc(valueLabel(c))}</span></p>
         <div class="tags">${c.traits.map((t) => `<span class="tag ${TRAIT_EFFECTS[t] ? 'tag--trait' : ''}">${esc(t)}</span>`).join('')}</div>
       </div>
-      <button type="button" data-action="hire" data-arg="${i}" ${full || !docked || s.isOver || company.cash < c.wage ? 'disabled' : ''}>Hire<small>${money(c.wage)}/day</small></button>
+      <button type="button" data-action="hire" data-arg="${i}" ${full || !docked || s.isOver || company.cash < s.crewDailyPay(c) ? 'disabled' : ''}>Hire<small>${money(s.crewDailyPay(c))}/day</small></button>
     </li>`).join('');
     this.el('panel-crew').innerHTML = `
       <div class="panel">
@@ -1377,6 +1434,7 @@ export default class UIController {
     </li>`;
     const cards = s.fleet.map((e) => this.fleetCard(s, e)).join('');
     this.el('panel-fleet').innerHTML = `
+      ${this.fleetReliefPanel(s)}
       ${this.fleetCommandPanel(s)}
       <div class="panel">
         <div class="panel-head"><h2>${icon('ship')} Ships</h2><span class="subtext">${s.fleet.length + 1} of ${hullCap} ships your operator licence allows</span></div>
@@ -1411,7 +1469,8 @@ export default class UIController {
     const crewRows = e.crew.map((c, i) => `<li class="fleet-crew">
       ${avatar(c, 36)}
       <div><strong>${esc(c.name)}</strong>${c.characterId ? ' <span class="tag tag--star" title="Their story waits until they serve on your own ship">&#9733;</span>' : ''}${ship.captain === c ? ' <span class="chip">Captain</span>' : ''}${postOf(c) ? ` <span class="chip">${esc(rankOf(c).name)} ${esc(postOf(c).name)}</span>` : ''}${!c.isFit ? ' <span class="chip chip--bad">Injured</span>' : ''}
-        <div class="subtext">${esc(c.archetype)} · Lv ${c.level} · CMD ${Math.round(c.effectiveSkill('command'))} · NAV ${Math.round(c.effectiveSkill('navigation'))} · ENG ${Math.round(c.effectiveSkill('engineering'))} · ${money(c.wage)}/day · morale ${Math.round(c.morale)}</div></div>
+        <div class="subtext">${esc(c.archetype)} · Lv ${c.level} · CMD ${Math.round(c.effectiveSkill('command'))} · NAV ${Math.round(c.effectiveSkill('navigation'))} · ENG ${Math.round(c.effectiveSkill('engineering'))} · ${money(s.crewDailyPay(c, e))}/day · morale ${Math.round(c.morale)}</div>
+        ${crewPayRequest(s, c, i, e)}</div>
       <div class="controls">
         ${ship.captain !== c ? `<select data-action="fleet-post" data-ship="${esc(e.id)}" data-index="${i}" aria-label="Post for ${esc(c.name)}" ${s.isOver ? 'disabled' : ''}><option value="">No post</option>${POST_IDS.map((id) => `<option value="${id}" ${c.post === id ? 'selected' : ''}>${esc(POSTS[id].name)}</option>`).join('')}</select>` : ''}
         ${ship.captain !== c ? `<button type="button" class="btn-ghost" data-action="fleet-captain" data-arg="${esc(e.id)}|${i}" ${!c.isFit || s.isOver ? 'disabled' : ''}>Make captain</button>` : ''}
@@ -1420,7 +1479,7 @@ export default class UIController {
     </li>`).join('');
     const full = e.crew.length >= ship.maxCrew;
     const fromFlagship = meet ? s.company.crew.map((c, i) => (c.isFounder ? '' : `<button type="button" class="chip-btn" data-action="fleet-transfer-in" data-arg="${esc(e.id)}|${i}" ${full ? 'disabled' : ''}>${esc(c.name)} <small>CMD ${Math.round(c.effectiveSkill('command'))}</small></button>`)).join('') : '';
-    const recruitsHere = meet && s.recruitSystem === ship.location ? s.company.availableCrew.map((c, i) => `<button type="button" class="chip-btn" data-action="fleet-hire" data-arg="${esc(e.id)}|${i}" ${full || s.company.cash < c.wage ? 'disabled' : ''}>${esc(c.name)} <small>${esc(c.archetype)} · CMD ${c.attributes.command} · ${money(c.wage)}/day</small></button>`).join('') : '';
+    const recruitsHere = meet && s.recruitSystem === ship.location ? s.company.availableCrew.map((c, i) => `<button type="button" class="chip-btn" data-action="fleet-hire" data-arg="${esc(e.id)}|${i}" ${full || s.company.cash < s.crewDailyPay(c, e) ? 'disabled' : ''}>${esc(c.name)} <small>${esc(c.archetype)} · CMD ${c.attributes.command} · ${money(s.crewDailyPay(c, e))}/day</small></button>`).join('') : '';
     const sale = s.getFleetSaleQuote(e);
     const vital = ['hull', 'engines', 'lifeSupport', 'reactor'].filter((k) => typeof ship.compartments[k] === 'number');
     return `<li class="fleet-card">
@@ -1433,7 +1492,7 @@ export default class UIController {
         <div><span>Crew</span><strong>${e.crew.length} (min ${ship.minCrew}, max ${ship.maxCrew})</strong></div>
         <div><span>Morale</span><strong>${e.crew.length ? morale : '–'}</strong></div>
         <div><span>Fuel</span><strong>${ship.fuel}/${view.getFuelCapacity()}</strong></div>
-        <div><span>Payroll</span><strong>${money(e.crew.reduce((a, c) => a + c.wage, 0))}/day</strong></div>
+        <div><span>Payroll</span><strong>${money(view.dailyWages)}/day</strong></div>
         <div><span>Jobs</span><strong>${e.jobs.succeeded} ✓ · ${e.jobs.partial} ½ · ${e.jobs.failed} ✗</strong></div>
         <div><span>This quarter</span><strong class="${quarter >= 0 ? 'good' : 'bad'}">${signed(quarter)}</strong></div>
         <div><span>Since joining</span><strong class="${life >= 0 ? 'good' : 'bad'}">${signed(life)}</strong></div>
@@ -1446,6 +1505,7 @@ export default class UIController {
       ${onOreRoute ? '<p class="subtext">The Cinder Ore Run sets this ship’s work and destination. Risk, staffing, maintenance, and radio orders still apply.</p>' : ''}
       <div class="fleet-orders">
         <label>Captain’s authority${select('authority', Object.entries(COMMAND_AUTHORITY).map(([key, item]) => [key, item.label]), orders.authority)}</label>
+        <label>Daily spending limit${select('spendLimit', captainSpendOptions(), orders.spendLimit ?? '')}</label>
         <label>Work${select('focus', FOCUS_OPTIONS.map((f) => [f, f === 'any' ? 'Any contract' : `${f} only`]), orders.focus)}</label>
         <label>Risk${select('risk', Object.entries(RISK_POLICIES).map(([k, p]) => [k, `${p.label} (${p.minChance}%+ odds)`]), orders.risk)}</label>
         <label>Repair below${select('repairBelow', REPAIR_THRESHOLDS.map((n) => [n, `${n}%`]), orders.repairBelow)}</label>
@@ -1453,6 +1513,7 @@ export default class UIController {
         <label>Fly to${select('sendTo', destinations, orders.sendTo ?? '')}</label>
         <label>Radio calls${select('calls', Object.entries(CALL_POLICIES).map(([k, p]) => [k, p.label]), orders.calls ?? 'ask')}</label>
       </div>
+      ${orders.spendLimit === null ? '' : '<p class="subtext">The cap covers routine fuel, gate tolls, hiring, repairs, and leave. Payroll, dock fees, and emergencies are booked separately.</p>'}
       <div class="controls">
         <button type="button" class="btn-secondary" data-action="fleet-hold" data-arg="${esc(e.id)}|${orders.hold ? 'false' : 'true'}" ${s.isOver || onService || onOreRoute || group ? 'disabled' : ''}>${orders.hold ? 'Back to work' : 'Hold position'}</button>
         ${group ? '' : `<button type="button" class="btn-secondary" data-action="show-on-chart" data-arg="${esc(e.id)}" data-region="${esc(systemById[ship.travelPlan?.to ?? ship.location].region)}">Send from chart</button>`}
@@ -1679,7 +1740,7 @@ export default class UIController {
     const paidPct = ((loan.principal - loan.balance) / loan.principal) * 100;
     const dueIn = loan.nextDueDay - s.day;
     // Keep two loan payments and a week of wages back before paying extra.
-    const reserve = loan.weeklyPayment * 2 + s.dailyWages * 7;
+    const reserve = loan.weeklyPayment * 2 + (s.dailyWages + s.fleetWages) * 7;
     const spare = Math.max(0, Math.floor((company.cash - reserve) / 1000) * 1000);
     const canPay = loan.balance > 0 && company.cash > 0 && !s.isOver;
     const rows = [];
@@ -1694,6 +1755,13 @@ export default class UIController {
     const career = s.getCareer();
     const st = s.stats;
     this.el('panel-finances').innerHTML = `
+      ${s.fleetCommand.chartered ? `<section class="panel" id="pay-scales">
+        <div class="panel-head"><h2>Company pay scales</h2><span class="subtext">${money(s.dailyWages + s.fleetWages)}/day on ship payroll</span></div>
+        <p class="subtext">Set daily minimums by role. $0 uses the crew member’s contract. A higher contract rate still applies.</p>
+        <div class="dispatch-fields">${Object.entries(PAY_GRADES).map(([key, label]) => `<label>${esc(label)} · $/day
+          <input type="number" min="0" max="${MAX_DAILY_PAY_RATE}" step="1" data-pay-grade="${key}" value="${s.payScales[key]}" ${s.isOver ? 'disabled' : ''}></label>`).join('')}
+          <button type="button" class="btn-primary" data-action="pay-scales" ${s.isOver ? 'disabled' : ''}>Set pay scales</button>
+        </div></section>` : ''}
       <div class="fin-grid">
         ${loan.principal === 0 ? `<div class="panel loan-card"><div class="panel-head"><h2>${icon('loan')} No loan</h2></div><p>You owe nobody. Everything you have is paid for${s.ship.hangar ? `, including the ${esc(s.ship.name)}` : ''}.</p></div>` : ''}
         <div class="panel loan-card" ${loan.principal === 0 ? 'hidden' : ''}>

@@ -174,6 +174,11 @@ export default class AutoplayBot {
     const s = this.session;
     const { ship, company } = s;
     const careful = this.style === 'careful';
+    if (careful && s.fleet.some((entry) => entry.rescue)) {
+      for (const call of s.getFleetReliefView()) {
+        if (call.canBook && !call.helper) this.act('BOOK_FUEL_RELIEF', s.fleetCommandAction('relief-tender', call.id));
+      }
+    }
     if (ship.travelPlan) { this.planApproaches(); this.lastAction = 'ADVANCE_DAY'; return; }
     if (s.portHoldUntil > s.day) { this.lastAction = 'WAIT'; return; }
     if (this.copperheadSide && s.getCopperheadAccess().hasDispatch
@@ -388,6 +393,18 @@ export default class AutoplayBot {
       this.report.raises = (this.report.raises ?? 0) + (agree ? 1 : 0);
       this.report.raisesRefused = (this.report.raisesRefused ?? 0) + (agree ? 0 : 1);
     });
+    if (!s.fleetCommand.chartered) return;
+    for (const entry of s.fleet) {
+      for (const [index, crew] of entry.crew.entries()) {
+        if (!crew.raiseAsk) continue;
+        const accept = careful && s.company.cash > this.reserve() && (crew.post || crew.characterId || (crew.raiseRefusals ?? 0) >= 2);
+        const decision = accept ? 'accept' : 'refuse';
+        if (this.act('FLEET_PAY', s.crewPayDecision(entry.id, index, decision)).ok) {
+          const key = accept ? 'raises' : 'raisesRefused';
+          this.report[key] = (this.report[key] ?? 0) + 1;
+        }
+      }
+    }
   }
 
   // Fill empty officer posts with the best-suited hand, on every ship.

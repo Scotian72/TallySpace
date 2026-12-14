@@ -22,6 +22,28 @@ export const DISPATCH_MODES = {
   roam: 'Find work across the network'
 };
 
+export const CAPTAIN_SPENDING_LIMITS = [0, 1000, 2500, 5000, 10000];
+
+export const PAY_GRADES = {
+  crew: 'Crew',
+  officer: 'Officers',
+  pilot: 'Pilots',
+  captain: 'Captains',
+  commander: 'Fleet commanders'
+};
+
+export const MAX_DAILY_PAY_RATE = 2500;
+
+export const FLEET_RELIEF_RULES = {
+  responseDays: 5,
+  tenderDays: 1,
+  callout: 1500,
+  overdueCallout: 3800,
+  fuelMarkup: 3,
+  fuelDays: 3,
+  cooldown: 14
+};
+
 export const FLEET_JOBS = {
   convoy: { name: 'Bulk freight convoy', type: 'Freight', payout: 18000, cargo: 160, escorts: 1 },
   patrol: { name: 'Contract patrol', type: 'Escort', payout: 15500, escorts: 2 },

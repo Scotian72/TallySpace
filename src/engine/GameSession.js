@@ -16,6 +16,8 @@ import { validateSave } from './SaveValidator.js';
 import * as Yard from './Shipyard.js';
 import * as Fleet from './Fleet.js';
 import * as FleetCommand from './FleetCommand.js';
+import * as Payroll from './Payroll.js';
+import * as FleetRelief from './FleetRelief.js';
 import * as ServiceRoutes from './ServiceRoutes.js';
 import * as SupplyChain from './SupplyChain.js';
 import { resolveFleetCall } from './FleetCalls.js';
@@ -118,6 +120,7 @@ export default class GameSession {
     this.wearLog = {};
     this.fleet = []; // ships run by hired captains (see Fleet.js); this.ship is yours
     this.fleetCommand = FleetCommand.newFleetCommand();
+    this.payScales = Payroll.loadPayScales();
     this.serviceBook = ServiceRoutes.newServiceBook();
     this.supplyChain = SupplyChain.newSupplyChain(this.day);
     this.fleetNextId = 1;
@@ -229,7 +232,7 @@ export default class GameSession {
     board.lastRefreshDay = data.contractBoard.lastRefreshDay ?? 0;
     board.nextId = data.contractBoard.nextId ?? board.contracts.length + 1;
 
-    s.fleet = Fleet.deserializeFleet(data.fleet, toCrew);
+    s.fleet = Fleet.deserializeFleet(data.fleet, toCrew, s.day);
     s.serviceBook = ServiceRoutes.loadServiceBook(s, data.serviceBook);
     Derelict.loadDerelict(s, data.derelict, toCrew);
     Reach.loadReach(s, data.reach);
@@ -241,6 +244,7 @@ export default class GameSession {
     s.contractBoard = board;
     s.supplyChain = SupplyChain.loadSupplyChain(s, data.supplyChain);
     s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
+    s.payScales = Payroll.loadPayScales(data.payScales);
     s.ship.crewCount = company.crew.length;
     s.ship.historyLog = (s.ship.historyLog ?? []).slice(0, HISTORY_KEPT);
     if (!s.stats.quarterStart) s.stats.quarterStart = s.quarterSnapshot();
@@ -289,6 +293,7 @@ export default class GameSession {
       wearLog: deepCopy(this.wearLog),
       fleet: Fleet.serializeFleet(this),
       fleetCommand: deepCopy(this.fleetCommand),
+      payScales: { ...this.payScales },
       serviceBook: ServiceRoutes.serializeServiceBook(this),
       supplyChain: deepCopy(this.supplyChain),
       fleetNextId: this.fleetNextId,
@@ -371,7 +376,10 @@ export default class GameSession {
 
   get currentSystem() { return systemById[this.ship.location]; }
   // Your own ship's payroll. Fleet crews are paid too: see fleetWages.
-  get dailyWages() { return this.company.crew.reduce((sum, c) => sum + c.wage, 0); }
+  get dailyWages() { return this.company.crew.reduce((sum, crew) => sum + this.crewDailyPay(crew), 0); }
+  crewDailyPay(crew, entry = null) {
+    return Payroll.dailyPay(this, crew, entry?.ship ?? this.ship, entry?.id ?? this.fleetEntryId);
+  }
   get fleetWages() { return Fleet.fleetWages(this); }
   get isOver() { return this.status === 'lost'; }
   get founder() { return this.company.crew.find((c) => c.isFounder) ?? null; }
@@ -627,6 +635,22 @@ export default class GameSession {
     return this.say(r.message, r.ok && agree);
   }
 
+  setCompanyPayScales(rates) {
+    const g = this.guard();
+    return g ?? Payroll.setPayScales(this, rates);
+  }
+
+  crewPayDecision(entryId, index, decision, amount = null) {
+    const g = this.guard();
+    if (g) return g;
+    const entry = entryId === FleetCommand.FLAGSHIP ? null : Fleet.getFleetShip(this, entryId);
+    if (entryId !== FleetCommand.FLAGSHIP && !entry) return this.say('That ship is no longer in the fleet.', false);
+    const crew = (entry?.crew ?? this.company.crew)[Number(index)];
+    if (!crew || !['accept', 'counter', 'refuse'].includes(decision)) return this.say('Choose a crew member and pay decision.', false);
+    const result = Growth.answerRaise(this, crew, decision !== 'refuse', { entry, counter: decision === 'counter' ? Number(amount) : null });
+    return this.say(result.message, result.ok);
+  }
+
   // Officer posts on your own ship.
   setPost(index, postId) {
     const g = this.guard(); if (g) return g;
@@ -663,13 +687,14 @@ export default class GameSession {
     if (!candidate) return { ok: false, message: 'Candidate no longer available.' };
     if (this.ship.travelPlan) return this.say('Recruits sign on at a station: dock first.', false);
     if (this.company.crew.length >= this.ship.maxCrew) return this.say('Cannot hire: every bunk is taken.', false);
-    if (this.company.cash < candidate.wage) return this.say(`Cannot hire ${candidate.name}: insufficient cash.`, false);
-    const hired = this.company.hireCandidate(index);
+    const bonus = this.crewDailyPay(candidate);
+    if (this.company.cash < bonus) return this.say(`Cannot hire ${candidate.name}: insufficient cash.`, false);
+    const hired = this.company.hireCandidate(index, bonus);
     Characters.onHired(this, hired);
     this.ship.crewCount = this.company.crew.length;
-    this.trackFinance({ otherExpense: hired.wage });
+    this.trackFinance({ otherExpense: bonus });
     this.stats.hires += 1;
-    return this.say(`Hired ${hired.name} (${hired.archetype}, ${species[hired.species]?.name ?? 'Human'}) — signing bonus $${hired.wage}.`);
+    return this.say(`Hired ${hired.name} (${hired.archetype}, ${species[hired.species]?.name ?? 'Human'}) — signing bonus $${bonus}.`);
   }
 
   // Letting someone go costs three days' wages as severance and shakes the crew.
@@ -680,7 +705,7 @@ export default class GameSession {
     if (c.isFounder) return this.say("You can't fire yourself.", false);
     if (c.isPartner) return this.say(`${c.name} owns half the company. You'd have to buy them out, and you can't afford your best friend.`, false);
     if (this.ship.travelPlan) return this.say(`You can't put ${c.name} off the ship mid-lane: dock first.`, false);
-    const severance = c.wage * 3;
+    const severance = this.crewDailyPay(c) * 3;
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
     if (this.company.cash - severance < -limit) return this.say(`Can't afford ${c.name}'s $${severance.toLocaleString()} severance without passing the overdraft limit.`, false);
     this.company.cash -= severance;
@@ -868,6 +893,8 @@ export default class GameSession {
   sellFleetShip(id) { return Fleet.sellFleetShip(this, id); }
   taskFleetFor(id) { return FleetCommand.taskFleetFor(this, id); }
   getFleetCommandView() { return FleetCommand.fleetCommandView(this); }
+  previewFleetDispatch(id, port) { return FleetCommand.previewDispatch(this, id, port); }
+  getFleetReliefView() { return FleetRelief.reliefView(this); }
   recordTaskFleetCost(id, cost) { FleetCommand.recordCost(this, id, cost); }
   getShipJobOffers(id) {
     const entry = Fleet.getFleetShip(this, id);
@@ -891,7 +918,10 @@ export default class GameSession {
       'ship-job': Fleet.approveShipJob,
       'group-dispatch': FleetCommand.dispatchGroup,
       'group-sail': FleetCommand.sailWithFlagship,
-      'group-job': FleetCommand.launchGroupJob
+      'group-job': FleetCommand.launchGroupJob,
+      'relief-tender': FleetRelief.bookTender,
+      'relief-ship': FleetRelief.sendHelper,
+      'relief-flagship': FleetRelief.sendFlagshipFuel
     };
     return Object.hasOwn(execute, action) ? execute[action](this, ...args) : this.say('Unknown fleet command.', false);
   }
@@ -1061,7 +1091,7 @@ export default class GameSession {
     const oreRoute = {
       assigned: routeShip ? {
         id: routeShip.id, name: routeShip.ship.name, status: Fleet.oreRouteStatus(this, routeShip).text,
-        payroll: routeShip.crew.reduce((sum, crew) => sum + crew.wage, 0)
+        payroll: Fleet.crewPay(this, routeShip)
       } : null,
       candidates: routeShip ? [] : this.fleet.map((entry) => ({
         id: entry.id, name: entry.ship.name, blocker: Fleet.oreRouteBlocker(this, entry)
@@ -1344,10 +1374,11 @@ export default class GameSession {
     }
 
     // Payroll, and what happens when it bounces.
-    const wages = this.dailyWages + this.fleetWages + Derelict.partyWages(this);
+    const flagshipWages = this.dailyWages;
+    const wages = flagshipWages + this.fleetWages + Derelict.partyWages(this);
     company.cash -= wages;
     this.trackFinance({ wages });
-    this.recordTaskFleetCost(FleetCommand.FLAGSHIP, this.dailyWages);
+    this.recordTaskFleetCost(FleetCommand.FLAGSHIP, flagshipWages);
     if (company.cash < 0 && wages > 0) {
       [...company.crew, ...this.fleet.flatMap((e) => e.crew)].forEach((c) => { if (!c.isFounder) { c.morale = clamp(c.morale - 3); c.loyalty = clamp(c.loyalty - 1); } });
       this.log(`Payroll bounced ($${wages}). The crew is not happy.`);
@@ -1725,6 +1756,7 @@ export default class GameSession {
       supplyChain: deepCopy(this.supplyChain),
       setupChoices: this.setupChoices,
       fleetCommand: deepCopy(this.fleetCommand),
+      payScales: { ...this.payScales },
       currentSystem: ship.location,
       systems,
       currentContracts: this.contractBoard.contracts,

@@ -724,6 +724,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .lane--service.lane--slow { stroke: #f59e0b; }
 .lane--chain { stroke: #5eead4; stroke-width: 3; opacity: 0.9; }
 .lane--route { stroke: var(--gold); stroke-width: 2.5; stroke-dasharray: 3 5; opacity: 0.9; }
+.lane--fleet-route { stroke: #67e8f9; stroke-width: 2.5; stroke-dasharray: 4 4; opacity: 0.9; }
 .ap rect { stroke: #0b1224; stroke-width: 1.5; }
 .ap--good rect { fill: var(--good); }
 .ap--warn rect { fill: var(--warn); }

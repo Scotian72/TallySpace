@@ -31,7 +31,11 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
     const game = start === 'derelict'
       ? newDerelictGame({ seed: 1000 + i, difficulty, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
       : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
-    if (fullFleets) orderTestFleets(game);
+    if (fullFleets) {
+      orderTestFleets(game);
+      game.setCompanyPayScales({ crew: 135, officer: 175, pilot: 190, captain: 255, commander: 285 });
+      for (const entry of game.fleet) game.setFleetOrder(entry.id, 'spendLimit', 5000);
+    }
     if (cinder) {
       if (cinder === 'route') {
         game.company.cash += 250000;

@@ -223,6 +223,7 @@ function cleanPerson(c) {
   if (c.raiseAsk != null && !(obj(c.raiseAsk) && Number.isInteger(c.raiseAsk.day) && isNum(c.raiseAsk.amount) && c.raiseAsk.amount > 0)) c.raiseAsk = null;
   if (c.raiseAsk && (c.isFounder || c.isPartner)) c.raiseAsk = null;
   if (c.raiseRefusals != null && (!Number.isInteger(c.raiseRefusals) || c.raiseRefusals < 0)) c.raiseRefusals = 0;
+  if (c.leavingForPay != null && c.leavingForPay !== true) delete c.leavingForPay;
   if (c.lastRaiseDay != null && !Number.isInteger(c.lastRaiseDay)) delete c.lastRaiseDay;
 }
 

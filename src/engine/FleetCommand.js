@@ -8,6 +8,7 @@ import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
 import * as Work from './Work.js';
 import { holdFree } from './Trade.js';
+import { captainRecord } from './FleetCalls.js';
 
 export const FLAGSHIP = 'flagship';
 export const FLEET_ROLES = { cargo: 'Freight', escort: 'Escort', survey: 'Survey', support: 'Support' };
@@ -133,6 +134,35 @@ export function groupDispatchBlocker(s, group, port, mode) {
   });
   if (gateNeeded && !Regions.hasLicence(s)) return 'A company transit licence is required.';
   return null;
+}
+
+export function previewDispatch(s, id, port) {
+  if (!portExists(port)) return null;
+  const group = groupById(s, id);
+  const identities = group ? group.members.map((member) => member.id) : memberShip(s, id) ? [id] : [];
+  if (!identities.length) return null;
+  const paths = identities.map((member) => {
+    const ship = memberShip(s, member);
+    const from = ship.travelPlan?.to ?? ship.location;
+    const stops = Fleet.fleetCourse(from, port, (a, b) => Reach.laneOpen(s, a, b));
+    if (!stops) return null;
+    const view = memberView(s, member);
+    const legs = [];
+    let days = ship.travelPlan?.daysRemaining ?? 0;
+    let last = from;
+    for (const to of stops) {
+      days += view.getVoyageDays(laneDays(systemById[last], systemById[to])) + Reach.travelDelay(s, last, to);
+      legs.push([last, to].sort().join('|'));
+      last = to;
+    }
+    return { days, legs };
+  });
+  const open = paths.filter(Boolean);
+  return {
+    legs: [...new Set(open.flatMap((path) => path.legs))],
+    days: Math.max(0, ...open.map((path) => path.days)),
+    blocked: paths.length - open.length
+  };
 }
 
 export function dispatchGroup(s, id, port, mode) {
@@ -317,6 +347,7 @@ function settleGroup(s, group) {
     const view = memberView(s, id);
     if (result === 'FAILURE') view.ship.applyDamage(s.rng.int(2, 7));
     else view.company.crew.filter((crew) => crew.isFit).forEach((crew) => view.grantXp(crew, result === 'SUCCESS' ? 35 : 12));
+    if (result === 'SUCCESS' && id !== FLAGSHIP && view.ship.captain) captainRecord(view.ship.captain, s.day, id).jobs += 1;
   }
   group.receipts.unshift({ day: s.day, kind: job.kind, from, to, paid, result });
   group.receipts.length = Math.min(8, group.receipts.length);

@@ -3964,6 +3964,9 @@ test('FC1 map dispatch queues after the current job and can authorize remote wor
   while (e.crew.length < e.ship.minCrew) assert.ok(g.hireToFleet(e.id, 0).ok);
   g.setFleetOrder(e.id, 'risk', 'bold');
   const target = systemById[origin].connectedSystems.find((id) => systemById[id].region === systemById[origin].region);
+  const preview = g.previewFleetDispatch(e.id, target);
+  assert.equal(preview.blocked, 0);
+  assert.ok(preview.days > 0 && preview.legs.length);
   assert.ok(g.fleetCommandAction('ship-dispatch', e.id, target, 'hold').ok);
   play(g, 1);
   assert.equal(e.ship.travelPlan?.to, target);
@@ -3973,6 +3976,7 @@ test('FC1 map dispatch queues after the current job and can authorize remote wor
   e = g.getFleetShip(e.id);
   assert.equal(e.ship.travelPlan.to, target);
   assert.equal(e.orders.dispatch.port, origin);
+  assert.ok(g.previewFleetDispatch(e.id, origin).days > e.ship.travelPlan.daysRemaining);
   for (let n = 0; n < 24 && !g.getShipJobOffers(e.id).length; n += 1) play(g, 1);
   assert.equal(e.ship.location, origin);
   assert.equal(e.ship.travelPlan, null);
@@ -4069,6 +4073,148 @@ test('FC4 the flagship can sail with a fleet and resume separate work on release
   assert.ok(g.fleetCommandAction('assign', 'flagship', null).ok);
   assert.equal(g.taskFleetFor('flagship'), null);
   assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FC5 routine spending respects the saved daily cap and the ship can leave when it is raised', () => {
+  let { g, e } = fleetGame();
+  while (e.crew.length < e.ship.minCrew) assert.ok(g.hireToFleet(e.id, 0).ok);
+  const to = systemById[e.ship.location].connectedSystems[0];
+  e.ship.fuel = 0;
+  assert.ok(g.setFleetOrder(e.id, 'spendLimit', 0).ok);
+  assert.ok(g.fleetCommandAction('ship-dispatch', e.id, to, 'hold').ok);
+  assert.match(g.fleetStatus(e).text, /spending limit/);
+  play(g, 1);
+  assert.equal(e.ship.travelPlan, null);
+  assert.equal(e.ship.fuel, 0);
+  g = roundTrip(g);
+  e = g.getFleetShip(e.id);
+  assert.equal(e.orders.spendLimit, 0);
+  assert.ok(g.setFleetOrder(e.id, 'spendLimit', 2500).ok);
+  play(g, 1);
+  assert.equal(e.ship.travelPlan?.to, to);
+  assert.ok(e.dailySpend.amount > 0 && e.dailySpend.amount <= 2500);
+  assert.ok(e.totals.costs > e.dailySpend.amount, 'Payroll and dock costs are still charged');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FC6 charter pay scales are floors, and company, formation and ship ledgers book the same rates', () => {
+  let g = newFleetCommandGame({ shipCount: 2 });
+  let entry = g.fleet[0];
+  const captain = entry.ship.captain;
+  const contracted = captain.wage;
+  assert.ok(g.fleetCommandAction('create', 'Pay Crew').ok);
+  const { id } = g.fleetCommand.groups[0];
+  assert.ok(g.fleetCommandAction('assign', entry.id, id).ok);
+  assert.ok(g.setCompanyPayScales({ crew: 350, officer: 400, pilot: 450, captain: 500, commander: 650 }).ok);
+  assert.equal(g.crewDailyPay(captain, entry), 650);
+  assert.equal(captain.wage, contracted);
+  assert.equal(g.crewDailyPay(g.founder), 0);
+  const due = g.dailyWages + g.fleetWages;
+  const hire = g.company.availableCrew.findIndex((crew) => crew.wage < 350);
+  assert.ok(hire >= 0);
+  const cash = g.company.cash;
+  assert.ok(g.hireToFleet(entry.id, hire).ok);
+  assert.equal(cash - g.company.cash, 350);
+  g = roundTrip(g);
+  entry = g.fleet[0];
+  assert.equal(g.dailyWages + g.fleetWages, due + 350);
+  const costBefore = g.fleetCommand.groups[0].costs;
+  const shipCostBefore = entry.totals.costs;
+  play(g, 1);
+  assert.equal(g.ledger[g.day].wages, due + 350);
+  assert.equal(g.fleetCommand.groups[0].costs - costBefore, entry.totals.costs - shipCostBefore);
+  assert.equal(g.setCompanyPayScales({ ...g.payScales, pilot: -1 }).ok, false);
+  assert.equal(g.payScales.pilot, 450);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FC7 fleet crew can accept a counteroffer and leave at the next dock after repeated refusals', () => {
+  const g = newFleetCommandGame({ shipCount: 2 });
+  const entry = g.fleet[0];
+  const hand = entry.crew[1];
+  hand.wage = hand.baseWage = 80;
+  hand.raiseAsk = { day: g.day, amount: 180 };
+  assert.equal(g.crewPayDecision(entry.id, 1, 'counter', 85).ok, false);
+  assert.ok(hand.raiseAsk);
+  assert.ok(g.crewPayDecision(entry.id, 1, 'counter', 169).ok);
+  assert.equal(hand.wage, 169);
+  hand.wage = hand.baseWage = 10;
+  hand.raiseRefusals = 2;
+  hand.raiseAsk = { day: g.day, amount: 205 };
+  assert.ok(g.crewPayDecision(entry.id, 1, 'refuse').ok);
+  assert.ok(hand.leavingForPay);
+  play(g, 1);
+  assert.ok(!entry.crew.includes(hand));
+  assert.ok(entry.reports.some((line) => /left for a better-paying berth/.test(line)));
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+function strandedFleetGame() {
+  const g = newFleetCommandGame({ shipCount: 3 });
+  const [entry, helper] = g.fleet;
+  const port = systemById[entry.ship.location].connectedSystems[0];
+  assert.ok(g.setFleetOrder(entry.id, 'calls', 'ask').ok);
+  assert.ok(g.fleetCommandAction('ship-dispatch', entry.id, port, 'hold').ok);
+  play(g, 1);
+  assert.equal(entry.ship.travelPlan.to, port);
+  entry.ship.fuel = 0;
+  play(g, 1);
+  assert.equal(entry.rescue?.port, port);
+  assert.ok(entry.rescue.units > 0);
+  return { g, entry, helper, port };
+}
+
+test('FC8 a real fuel shortage opens a saved distress call without pausing independent work', () => {
+  let { g, entry, port } = strandedFleetGame();
+  assert.ok(g.canAdvance());
+  const day = g.day;
+  const left = entry.ship.travelPlan.daysRemaining;
+  let view = g.getFleetReliefView()[0];
+  const balance = g.company.cash;
+  assert.ok(g.fleetCommandAction('relief-tender', entry.id).ok);
+  assert.equal(g.fleetCommandAction('relief-tender', entry.id).ok, false);
+  assert.equal(balance - g.company.cash, view.cost);
+  g = roundTrip(g);
+  entry = g.fleet[0];
+  view = g.getFleetReliefView()[0];
+  assert.equal(view.tenderDay, day + 1);
+  play(g, 1);
+  assert.equal(entry.rescue, null);
+  assert.ok(entry.ship.travelPlan ? entry.ship.travelPlan.daysRemaining < left : entry.ship.location === port);
+  assert.match(entry.reports.join(' '), /booked tender delivered fuel/);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FC9 a relief ship transfers real fuel and an unanswered call has a higher cost', () => {
+  const { g, entry, helper, port } = strandedFleetGame();
+  helper.ship.location = port;
+  helper.ship.fuel = helper.ship.fuelCapacity;
+  const fuel = helper.ship.fuel;
+  const units = entry.rescue.units;
+  assert.ok(g.fleetCommandAction('relief-ship', entry.id, helper.id).ok);
+  play(g, 1);
+  assert.equal(entry.rescue, null);
+  assert.equal(helper.ship.fuel, fuel - units);
+  assert.match(entry.reports.join(' '), /got fuel to the ship/);
+  const flagship = strandedFleetGame();
+  flagship.g.ship.location = flagship.port;
+  const flagshipFuel = flagship.g.ship.fuel;
+  const transfer = flagship.entry.rescue.units;
+  assert.ok(flagship.g.fleetCommandAction('relief-flagship', flagship.entry.id).ok);
+  assert.equal(flagship.g.ship.fuel, flagshipFuel - transfer);
+  assert.equal(flagship.entry.rescue, null);
+  const ignored = strandedFleetGame();
+  const cap = ignored.entry.ship.captain;
+  const startingTrust = cap.captainRecord.trust;
+  const onTime = ignored.g.getFleetReliefView()[0].cost;
+  const due = ignored.entry.rescue.due;
+  play(ignored.g, due - ignored.g.day);
+  assert.ok(ignored.entry.rescue);
+  play(ignored.g, 1);
+  assert.equal(ignored.entry.rescue, null);
+  assert.equal(cap.captainRecord.trust, startingTrust - 8);
+  assert.ok(ignored.g.ledger[due + 1].fuel > onTime);
+  assert.deepEqual(fleetInvariants(ignored.g), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

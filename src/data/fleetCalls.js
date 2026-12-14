@@ -213,7 +213,11 @@ export const FLEET_CALLS = [
       return Boolean(r) && r.jobs >= 6 && s.day - r.since >= 60 && s.day - (r.lastRaiseDay ?? r.since) >= 120;
     },
     title: 'A Word About Pay',
-    text: ({ s, e, ctx }) => `${ctx.captain} has run the ${ctx.ship} for ${s.day - e.ship.captain.captainRecord.since} days and delivered ${e.ship.captain.captainRecord.jobs} contracts. ${ctx.captain} is asking for a 15% raise, from ${money(e.ship.captain.wage)} to ${money(e.ship.captain.wage * 1.15)} a day.`,
+    text: ({ s, e, ctx }) => {
+      const captain = e.ship.captain;
+      const rate = s.crewDailyPay(captain, e);
+      return `${ctx.captain} has run the ${ctx.ship} for ${s.day - captain.captainRecord.since} days and delivered ${captain.captainRecord.jobs} contracts. ${ctx.captain} is asking for a 15% raise, from ${money(rate)} to ${money(rate * 1.15)} a day.`;
+    },
     options: [
       { label: 'Agree', hint: '+15% wage', rec: ['careful', 'bold', 'principled'], effects: { captainWage: 1.15, captainLoyalty: 10, raiseAnswered: true, memory: 'got a raise' },
         text: ({ ctx }) => `${ctx.captain} thanks you, and means it.` },

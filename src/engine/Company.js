@@ -33,13 +33,14 @@ export default class Company {
     return candidate;
   }
 
-  hireCandidate(index) {
+  hireCandidate(index, signingBonus = null) {
     const candidate = this.availableCrew[index];
-    if (!candidate || this.cash < candidate.wage) {
+    const cost = signingBonus ?? candidate?.wage;
+    if (!candidate || this.cash < cost) {
       return null;
     }
 
-    this.cash -= candidate.wage;
+    this.cash -= cost;
     const hiredCrew = this.removeRecruitmentCandidate(index);
     this.addCrewMember(hiredCrew);
     return hiredCrew;

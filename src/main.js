@@ -149,11 +149,16 @@ const handlers = {
     if (window.confirm('Give up on her? You strip what\'s worth taking and sell it. There\'s no going back.')) commit(session.stripDerelict());
   },
   'raise-no': (i) => commit(session.answerRaise(Number(i), false)),
+  'pay-scales': (rates) => commit(session.setCompanyPayScales(rates)),
+  'crew-pay': (input) => {
+    const [id, index, decision] = typeof input === 'string' ? input.split('|') : input.args;
+    commit(session.crewPayDecision(id, index, decision, typeof input === 'string' ? null : input.amount));
+  },
   'set-post': (arg) => { const [i, post] = String(arg).split('|'); commit(session.setPost(Number(i), post || null)); },
   'fleet-post': (arg) => { const [id, i, post] = String(arg).split('|'); commit(session.setFleetPost(id, i, post || null)); },
   dismiss: (i) => {
     const c = session.company.crew[Number(i)];
-    if (c && window.confirm(`Let ${c.name} go? Severance is $${(c.wage * 3).toLocaleString()} and the crew won't like it.`)) commit(session.dismissCrew(Number(i)));
+    if (c && window.confirm(`Let ${c.name} go? Severance is $${(session.crewDailyPay(c) * 3).toLocaleString()} and the crew won't like it.`)) commit(session.dismissCrew(Number(i)));
   },
   rest: () => commit(session.restCrew()),
   refuel: () => commit(session.refuel()),

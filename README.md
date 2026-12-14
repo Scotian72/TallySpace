@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.5**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
+Current version **v3.6.6**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
 
 ## Run it
 
@@ -31,6 +31,7 @@ Then open http://localhost:8080.
 11. **Run a supply chain.** On the Bridge, open **Atlas → Cinder Belt**. Under **Cinder Ore Run**, assign a fleet ship with a captain and room for 48 units. It sails to Ember Wells, takes available ore tenders to Tern Kilns, and returns for the next batch while you fly the flagship. The chart tracks its status and deliveries. Tern still posts plates separately for Bellows. Fly them yourself, assign a free ship at pickup, or pass them to Windlass Freight. If you leave a tender unanswered, Windlass can take it after the claim window.
 12. **Dispatch ships from the chart.** Choose a ship in **Chart orders for**, set what it should do when it arrives, and select a station. Choose whether the captain asks you to approve jobs, works within one sector, or finds work across the licensed network. Existing voyages finish before new dispatch orders take effect.
 13. **Command fleets.** Create a fleet, assign up to five ships, and choose a commander and roles. A $65,000 fleet charter at a shipyard with reputation 40 opens five fleets and 25 hulls. Dispatch from the chart or accept bulk freight, patrol, or survey contracts under **Fleet**. When your flagship is part of a formation, you order its departure yourself.
+14. **Set operating policy.** Give captains a daily spending limit in Fleet or on the chart. A charter unlocks company pay scales in **Finances**. The scales set minimum daily rates by role. Crew who request a raise can accept a counteroffer or leave after repeated refusals. A ship short on fuel can call for help. Send another ship, bring fuel aboard the flagship, or book a tender before the deadline.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -64,6 +65,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/ServiceRoutes.js`, `src/data/serviceRoutes.js` | Regular service tenders, agreed rates, sailings, standby, fees, renewal and the first company route |
 | `src/engine/SupplyChain.js`, `src/data/supplyChain.js` | The Cinder Belt’s recurring ore assignment, ore and plate tenders, fallback carrier, production and shipment reports |
 | `src/engine/FleetCommand.js`, `src/data/fleetCommand.js` | Fleet charter, assignments and roles, formation travel, group contracts, and fleet receipts |
+| `src/engine/Payroll.js`, `src/engine/FleetRelief.js` | Company wage scales and fuel distress calls with a response deadline |
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
 | `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
 | `src/engine/Derelict.js`, `src/data/derelict.js` | The derelict start: the orbit timer, systems, parts, the work party, salvage, rescue, scrapping, the recovered logs and the war lore |
@@ -90,6 +92,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.6 — Operating policy and distress
+
+- Charts preview dispatch courses. Captains have a configurable daily budget for routine costs.
+- Chartered companies can set pay scales by role in Finances. Existing contract rates carry forward. Crew can ask for a raise, accept a counteroffer, or leave at port.
+- A ship stranded short of fuel can radio for help without stopping the company calendar. Send fuel from another ship or book a tender. A missed response window costs more and damages trust.
 
 ### v3.6.5 — Fleet command
 
