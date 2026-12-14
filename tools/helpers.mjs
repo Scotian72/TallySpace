@@ -171,7 +171,7 @@ export function newContactGame({ seed = 1234, difficulty, place = 'lantern-vault
   return game;
 }
 
-export function newDemandGame({ routeId = 'vesta', danger = false, ownEscort = false, seed = 1234, difficulty, shipId } = {}) {
+export function newDemandGame({ routeId = 'vesta', danger = false, ownEscort = false, underfunded = false, seed = 1234, difficulty, shipId } = {}) {
   const route = DEMAND_ROUTES.find(({ id }) => id === routeId);
   const game = ownEscort ? newFleetCommandGame({ shipCount: 2, seed, difficulty, shipId }) : newTestGame({ seed, difficulty, shipId });
   game.day = route.starts;
@@ -181,6 +181,10 @@ export function newDemandGame({ routeId = 'vesta', danger = false, ownEscort = f
   game.ship.fuel = game.getFuelCapacity();
   if (route.chart) notePort(game, 'mooring-nine');
   game.market.stations[route.to][route.good].stock = DEMAND_RULES.reorder + route.draw - 1;
+  if (underfunded) {
+    game.demand[route.id].accounts.cash = 850;
+    game.market.stations[route.to][route.good].stock = 0;
+  }
   if (danger) forceCondition(game, 'pirate-surge', route.to);
   for (let i = 0; i < DEMAND_RULES.lowDays; i += 1) {
     demandDay(game);

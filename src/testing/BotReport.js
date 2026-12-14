@@ -47,7 +47,9 @@ export function finalizeBotReport(report, session) {
     verge: session.contacts.border?.status ?? null, reliefBy: session.contacts.border?.deliveredBy ?? null,
     tender: session.contacts.exchange?.status ?? null, permit: session.contacts.exchange?.permit ?? null
   };
-  report.demand = Object.fromEntries(Object.entries(session.demand).map(([id, { tender, receipt }]) => [id, { phase: tender?.phase ?? null, receipt }]));
+  const stalls = new Set(session.getDemandView().filter(({ fundingBlocker, pickupBlocker }) => fundingBlocker || pickupBlocker?.includes('fund')).map(({ id }) => id));
+  report.demand = Object.fromEntries(Object.entries(session.demand).map(([id, { tender, receipt, accounts }]) =>
+    [id, { phase: tender?.phase ?? null, receipt, accounts: { ...accounts }, underfunded: stalls.has(id) }]));
   report.fleetCommand = (session.fleetCommand?.groups ?? []).map(({ name, delivered, income, costs }) => ({ name, delivered, income, costs }));
   const rival = session.reach?.rival;
   report.rival = rival ? (rival.status === 'gone' ? `${rival.outcome}@${rival.goneDay}` : `${rival.status} ${Math.round(rival.strength)}`) : '-';

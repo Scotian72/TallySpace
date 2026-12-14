@@ -23,9 +23,9 @@ const robotics = process.env.BOT_ROBOTICS === '1';
 const cinder = process.env.BOT_CINDER ?? null;
 const contact = process.env.BOT_CONTACT ?? null;
 const demand = process.env.BOT_DEMAND ?? null;
-if (demand && (!['haul', 'hired', 'own', 'escort', 'pass', 'wait'].includes(demand)
+if (demand && (!['haul', 'hired', 'own', 'escort', 'pass', 'wait', 'unfunded'].includes(demand)
   || start !== 'classic' || cinder || fullFleets || recovery || robotics || contact)) {
-  throw new Error('BOT_DEMAND takes haul, hired, own, escort, pass, or wait and uses a separate Classic fixture.');
+  throw new Error('BOT_DEMAND takes haul, hired, own, escort, pass, wait, or unfunded and uses a separate Classic fixture.');
 }
 if (contact && (!['trade', 'pass', 'relief', 'courier', 'wait'].includes(contact)
   || start !== 'classic' || cinder || fullFleets || recovery || robotics)) {
@@ -49,7 +49,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   const rows = [];
   for (let i = 0; i < runs; i += 1) {
     const deckSetup = { seed: 1000 + i, difficulty, specialty: ship.id };
-    const game = demand ? newDemandGame({ seed: 1000 + i, difficulty, shipId: ship.id, danger: ['hired', 'own', 'escort'].includes(demand), ownEscort: demand === 'own' })
+    const game = demand ? newDemandGame({ seed: 1000 + i, difficulty, shipId: ship.id, danger: ['hired', 'own', 'escort'].includes(demand), ownEscort: demand === 'own', underfunded: demand === 'unfunded' })
       : contact ? newContactGame({ seed: 1000 + i, difficulty, shipId: ship.id, place: ['trade', 'pass'].includes(contact) ? EXCHANGE.staging : BORDER.staging })
       : flightDeck ? newFlightDeckGame({ ...deckSetup, prepared: true }) : hangar ? newHangarGame(deckSetup) : start === 'derelict'
       ? newDerelictGame({ seed: 1000 + i, difficulty, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
@@ -80,7 +80,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       game.generateRecruitmentPool();
     }
     const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact,
-      demand: demand === 'wait' ? null : demand, exerciseHangar: hangar, exerciseRobotics: robotics });
+      demand: ['wait', 'unfunded'].includes(demand) ? null : demand, exerciseHangar: hangar, exerciseRobotics: robotics });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
     rows.push(r);
@@ -129,7 +129,10 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   if (demand) {
     const count = (status) => rows.filter((row) => row.demand.vesta.receipt?.result === status).length;
     const units = rows.reduce((sum, row) => sum + (row.demand.vesta.receipt?.units ?? 0), 0);
-    console.log(`  Vesta ${demand} · ${rows.filter((row) => row.demandAction).length} acted · ${count('delivered')} full · ${count('partial')} partial · ${count('lost')} lost cargo · ${count('missed')} missed pickup · ${rows.filter((row) => !row.demand.vesta.receipt).length} pending · ${units} units`);
+    console.log(`  Vesta ${demand} · ${rows.filter((row) => row.demandAction).length} acted · ${count('delivered')} full · ${count('partial')} partial · ${count('lost')} lost cargo · ${count('missed')} missed pickup · ${rows.filter((row) => !row.demand.vesta.receipt).length} without receipts · ${units} units`);
+    const accounts = rows.map(({ demand }) => demand.vesta);
+    const brokerAverage = Math.round(accounts.reduce((sum, route) => sum + route.accounts.cash, 0) / accounts.length);
+    console.log(`  Vesta finance · average ${brokerAverage} available · ${accounts.filter(({ underfunded }) => underfunded).length} funding stalls at end`);
   }
   if (passOpportunities) console.log(`  Passed opportunities ${rows.reduce((sum, r) => sum + r.opportunitiesPassed, 0)} · abandoned contracts ${rows.reduce((sum, r) => sum + r.missionsAbandoned, 0)}`);
   console.log(`  avg cash ${avg('finalCash')} · paid off ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')} · route proven ${proven.length}/${runs}\n`);

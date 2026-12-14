@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.11**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
+Current version **v3.6.12**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
 
 ## Run it
 
@@ -38,6 +38,7 @@ Then open http://localhost:8080.
 18. **Outfit the crew.** At a shipyard, open **Crew → Task robots** to buy a Rig engineering unit or a Ward security unit. The stronger models cost more and require an established reputation. Powered units cost supplies and need service as they wear. Meet android and augmented specialists under **Specialist contracts** at New Canaan and Arclight.
 19. **Confirm the frontier reports.** Dock at Last Survey or Line Three, or send a fleet ship to confirm the corresponding chart. Bring medicine to Dry Beacon or fund a tender while you work elsewhere. At Mooring Nine, deliver the first machine-parts tender for an interior permit, or pass it to Meridian Haulage and apply at the registry after it delivers.
 20. **Work a shortage.** On the Bridge, look under **Supply tenders** on the sector chart or Atlas. Dock at the pickup to haul the cargo or escort the carrier. On dangerous runs, you can hire protection or use a ready, armed company ship docked alongside. Pass or let the offer expire to see the replacement carrier sail and how much it delivers.
+21. **Check the buyer’s funds.** Supply tenders show how much cash the broker has available. If the broker cannot afford a full shipment, the local Market may still be able to buy a few units from your hold. On these four routes, buying at the destination is limited to supplies above the port’s working stock.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -79,7 +80,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Course.js`, `src/data/sectors.js`, `src/data/waypointEvents.js` | Courses and action points: named places on every lane, what tends to wait there, sensor scans and honest forecasts, approaches, multi-stop courses, and the encounters at each point |
 | `src/engine/Factions.js`, `src/data/factions.js` | Factions: who owns each station, standing with each power and what it changes, the two conflicts (sides, balance, outcomes) and their events. Has its own random stream. |
 | `src/engine/Trade.js`, `src/data/trade.js` | Trade goods: what each station makes and needs, stock and price drift, the hold, buying and selling, the price book, customs and convoys. Has its own random stream. |
-| `src/engine/Demand.js`, `src/data/demand.js` | Supply consumption, freight and escort tenders, carrier pickups, and market receipts on four lanes. |
+| `src/engine/Demand.js`, `src/engine/DemandAccounts.js`, `src/data/demand.js` | Production and consumption, buyer and carrier cash, freight and escort tenders, and market receipts on four lanes. |
 | `src/engine/Combat.js`, `src/data/combat.js` | Turn-based fights: tactics, hit chances and damage from your real ship and crew, surrender and breaking off, outcomes and rewards |
 | `src/engine/Work.js` | New kinds of work: combat rating against threat, prospecting strikes, job wear, and the law (heat, fines, settling with the Patrol) |
 | `src/engine/Growth.js`, `src/data/growth.js` | Growth by doing: practice and potential ceilings, specialties, earned traits, role ratings, market value, raise requests |
@@ -100,6 +101,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.12 — Port and carrier accounts
+
+- Brokers pay for cargo and set aside the carrier’s fee before launch, including any rush bonus they may owe. Success, partial delivery, and failure settle from that money. Unused fees return to the broker, and the cost of lost goods stays spent.
+- Public freight and escort tenders can stall when the broker is broke. Local services earn cash as they actually use supplies. Independent carriers pay fuel, crew, and hired protection and can decline a trip they cannot afford.
+- Suppliers spend cash to make new stock at a limited daily rate. Spot purchases transfer real money to the supplier, spot sales to the broker are limited by its cash, and essential stock is held back at the receiving port.
 
 ### v3.6.11 — Shortages and escorts
 

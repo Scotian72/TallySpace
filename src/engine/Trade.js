@@ -10,9 +10,9 @@ import { CONTRACT_TYPES } from '../data/rules.js';
 import { conditionsAt, securityOf } from './Reach.js';
 import * as Factions from './Factions.js';
 import { CONTACTS } from '../data/contact.js';
-import { DEMAND_ROUTES } from '../data/demand.js';
+import { DEMAND_RULES } from '../data/demand.js';
 import { chartKnown } from './Contacts.js';
-import { activeRoute } from './Demand.js';
+import { marketRoute, marketAllowance, marketCashflow } from './Demand.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const round2 = (v) => Math.round(v * 1000) / 1000 || 0; // never -0, which a save turns into 0
@@ -20,7 +20,6 @@ const coreSystems = systems.filter((system) => CORE_REGIONS.includes(system.regi
 const contactRegions = new Set(CONTACTS.map(({ region }) => region));
 const contactSystems = systems.filter((system) => contactRegions.has(system.region));
 const frontierSystems = systems.filter((system) => !CORE_REGIONS.includes(system.region) && !contactRegions.has(system.region));
-const managedGoods = new Map(DEMAND_ROUTES.map((route) => [`${route.to}|${route.good}`, route]));
 
 // Reach conditions that move prices at a station.
 export const CONDITION_PRICES = {
@@ -176,14 +175,20 @@ function docked(s) {
   return null;
 }
 
+function offeredStock(s, good) {
+  const station = s.ship.location;
+  const keep = marketRoute(s, station, good)?.to === station ? DEMAND_RULES.reorder : 0;
+  return Math.max(0, s.market.stations[station][good].stock - keep);
+}
+
 export function buyBlocker(s, good, qty) {
   const d = docked(s);
   if (d) return d;
   if (!GOODS[good]) return 'Unknown goods.';
   if (!canTradeHere(s, s.ship.location, good)) return `Nobody here will sell ${GOODS[good].short.toLowerCase()} openly. Security is too tight.`;
   if (!Number.isInteger(qty) || qty <= 0) return 'Pick an amount.';
-  const st = s.market.stations[s.ship.location][good];
-  if (qty > st.stock) return `They only have ${st.stock} units.`;
+  const available = offeredStock(s, good);
+  if (qty > available) return `They only have ${available} units available to sell.`;
   if (qty > holdFree(s)) return holdFree(s) ? `Only ${holdFree(s)} units of hold free.` : 'The hold is full.';
   const { total } = quote(s, s.ship.location, good, qty, 'buy');
   if (total > s.company.cash) return `That's $${total.toLocaleString()}; you have $${Math.max(0, Math.round(s.company.cash)).toLocaleString()}.`;
@@ -198,18 +203,37 @@ export function sellBlocker(s, good, qty) {
   if (!canTradeHere(s, s.ship.location, good)) return `Nobody here will touch ${GOODS[good].short.toLowerCase()}. Security is too tight.`;
   if (!Number.isInteger(qty) || qty <= 0) return 'Pick an amount.';
   if (qty > h.qty) return `You only have ${h.qty}.`;
+  const route = marketRoute(s, s.ship.location, good);
+  if (route && quote(s, s.ship.location, good, qty, 'sell').total > marketAllowance(s, route, s.ship.location)) {
+    const amount = maxSell(s, good);
+    return amount ? `The buyer can pay for up to ${amount} units today.` : 'The buyer cannot afford even one unit today.';
+  }
   return null;
 }
 
 // The most you could buy now: stock, hold, cash.
 export function maxBuy(s, good) {
-  if (docked(s) || !canTradeHere(s, s.ship.location, good)) return 0;
-  const st = s.market.stations[s.ship.location][good];
-  let hi = Math.min(st.stock, holdFree(s));
+  if (docked(s) || !GOODS[good] || !canTradeHere(s, s.ship.location, good)) return 0;
+  let hi = Math.min(offeredStock(s, good), holdFree(s));
   let lo = 0;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
     if (quote(s, s.ship.location, good, mid, 'buy').total <= s.company.cash) lo = mid; else hi = mid - 1;
+  }
+  return lo;
+}
+
+export function maxSell(s, good) {
+  const station = s.ship.location;
+  if (docked(s) || !canTradeHere(s, station, good)) return 0;
+  let hi = s.market.hold[good]?.qty ?? 0;
+  const route = marketRoute(s, station, good);
+  if (!route) return hi;
+  const cash = marketAllowance(s, route, station);
+  let lo = 0;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (quote(s, station, good, mid, 'sell').total <= cash) lo = mid; else hi = mid - 1;
   }
   return lo;
 }
@@ -223,6 +247,8 @@ export function buy(s, good, qty) {
   h.cost += total;
   s.market.hold[good] = h;
   s.company.cash -= total;
+  const route = marketRoute(s, station, good);
+  if (route) marketCashflow(s, route, station, total);
   s.trackFinance?.({ tradeBuy: total });
   s.stats.trade = { ...(s.stats.trade ?? {}), bought: (s.stats.trade?.bought ?? 0) + total };
   see(s, station);
@@ -231,7 +257,10 @@ export function buy(s, good, qty) {
 
 export function sell(s, good, qty) {
   const station = s.ship.location;
-  return deliverGoods(s, good, qty, quote(s, station, good, qty, 'sell').total);
+  const { total } = quote(s, station, good, qty, 'sell');
+  const route = marketRoute(s, station, good);
+  if (route) marketCashflow(s, route, station, -total);
+  return deliverGoods(s, good, qty, total);
 }
 
 // Settle a sale at the spot quote or at a posted tender price.
@@ -274,8 +303,7 @@ function driftOnce(s, stations = coreSystems, rng = s.marketRng) {
     const st = s.market.stations[sys.id][g];
     const normal = normalStock(sys.id, g);
     const noise = (rng.next() - 0.5) * normal * 0.04;
-    const route = managedGoods.get(`${sys.id}|${g}`);
-    if (!route || !activeRoute(s, route)) st.stock = Math.max(0, Math.round(st.stock + (normal - st.stock) * T.restockRate + noise));
+    if (!marketRoute(s, sys.id, g)) st.stock = Math.max(0, Math.round(st.stock + (normal - st.stock) * T.restockRate + noise));
     st.drift = round2(clamp(st.drift * (1 - T.driftRevert) + (rng.next() * 2 - 1) * T.driftStep, -T.driftMax, T.driftMax));
   }));
 }
@@ -333,6 +361,7 @@ export function marketView(s) {
   const goods = GOOD_IDS.map((g) => {
     const legal = canTradeHere(s, here, g);
     const h = s.market.hold[g];
+    const route = marketRoute(s, here, g);
     // Best place you know of to sell it, from what you've seen.
     const known = Object.entries(s.market.seen).filter(([id]) => id !== here && (!GOODS[g].illegal || securityOf(s, id) <= T.illegalMaxSecurity))
       .map(([id, v]) => ({ id, price: Math.round((v.prices[g] ?? 0) * (1 - T.spread / 2)), age: (s.day ?? 1) - v.day }))
@@ -345,6 +374,8 @@ export function marketView(s) {
       usual: usualPrice(here, g),
       held: h?.qty ?? 0, avgCost: h ? Math.round(h.cost / h.qty) : 0,
       maxBuy: open ? maxBuy(s, g) : 0,
+      maxSell: open ? maxSell(s, g) : 0, buyerFunds: open && route ? marketAllowance(s, route, here) : null,
+      offered: open ? offeredStock(s, g) : 0,
       known
     };
   });

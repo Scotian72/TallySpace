@@ -225,7 +225,7 @@ const handlers = {
   },
   'trade-sell': (arg) => {
     const [good, qty] = String(arg).split('|');
-    commit(session.sellGoods(good, qty === 'all' ? 'all' : Number(qty)));
+    commit(session.sellGoods(good, qty === 'all' || qty === 'max' ? qty : Number(qty)));
   },
   'sell-module': (id) => {
     if (window.confirm('Remove this module and sell it for half what it cost?')) commit(session.sellModule(id));

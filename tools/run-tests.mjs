@@ -23,6 +23,7 @@ import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
 import { DEMAND_ROUTES, DEMAND_RULES } from '../src/data/demand.js';
+import { maximumPlayerFee } from '../src/engine/DemandAccounts.js';
 import { DECK_RULES, SMALL_CRAFT } from '../src/data/smallCraft.js';
 import { ANDROID_PETITION, ROBOT_MODELS } from '../src/data/robotics.js';
 import * as Robotics from '../src/engine/Robotics.js';
@@ -5052,6 +5053,150 @@ test('DM10 older careers start with an empty tender book and invalid manifests c
   assert.equal(recovered.ship.travelPlan.to, route.to);
   assert.equal(recovered.ship.travelPlan.contractId, null);
   assert.deepEqual(Demand.demandProblems(recovered), []);
+});
+
+test('EC1 the broker buys goods and sets aside the maximum fee before the flagship departs', () => {
+  let g = newDemandGame();
+  const route = vesta(g);
+  const balance = route.funds;
+  const sourceCash = g.demand.vesta.accounts.supplier;
+  const companyCash = g.company.cash;
+  assert.ok(g.acceptContract(route.haul.id).ok);
+  const { booking } = g.demand.vesta.tender;
+  const paidMaximum = maximumPlayerFee(booking.playerFee);
+  assert.equal(vesta(g).funds, balance - booking.cargo - paidMaximum);
+  assert.equal(g.demand.vesta.accounts.supplier, sourceCash + booking.cargo);
+  g = roundTrip(g);
+  assert.deepEqual(g.demand.vesta.tender.booking, booking);
+  assert.equal(vesta(g).funds, balance - booking.cargo - paidMaximum);
+  g.ship.activeContract.bonusMult = 1.15;
+  g.resolveContract('SUCCESS');
+  assert.equal(g.company.cash, companyCash + paidMaximum);
+  assert.equal(vesta(g).receipt.brokerSpent, booking.cargo + paidMaximum);
+  assert.equal(vesta(g).funds, balance - vesta(g).receipt.brokerSpent);
+});
+
+test('EC2 failure spends the lost cargo and deposit, while abandonment returns the deposit to the broker', () => {
+  for (const abandon of [false, true]) {
+    const g = newDemandGame();
+    const route = vesta(g);
+    const balance = route.funds;
+    const companyCash = g.company.cash;
+    assert.ok(g.acceptContract(route.haul.id).ok);
+    const cargo = g.demand.vesta.tender.booking.cargo;
+    const deposit = g.ship.activeContract.advance;
+    if (abandon) assert.ok(g.abandonContract().ok);
+    else g.resolveContract('FAILURE');
+    const paid = abandon ? 0 : deposit;
+    assert.equal(g.company.cash, companyCash + paid);
+    assert.equal(vesta(g).funds, balance - cargo - paid);
+    assert.equal(vesta(g).receipt.brokerSpent, cargo + paid);
+    assert.equal(vesta(g).stock, route.stock);
+  }
+});
+
+test('EC3 an empty underfunded port earns no revenue by waiting and cannot post an unfunded offer', () => {
+  const g = newDemandGame();
+  const route = vesta(g);
+  const state = g.demand.vesta;
+  state.tender = null;
+  state.accounts.cash = 700;
+  demandStock(g, route).stock = 0;
+  for (let i = 0; i < 30; i += 1) {
+    g.day += 1;
+    Demand.demandDay(g);
+  }
+  assert.equal(vesta(g).funds, 700);
+  assert.equal(vesta(g).tender, null);
+  assert.match(vesta(g).fundingBlocker, /short of funds/);
+  assert.equal(Demand.demandTraffic(g, g.getDemandView()).length, 0);
+  demandStock(g, route).stock = 4;
+  g.day += 1;
+  Demand.demandDay(g);
+  assert.equal(vesta(g).funds, 700 + 4 * route.incomePerUnit);
+  assert.equal(vesta(g).tender, null);
+});
+
+test('EC4 an independent carrier pays to sail, earns its fee on delivery, and can refuse an unaffordable escort', () => {
+  let g = newDemandGame();
+  const route = vesta(g);
+  const buyer = route.funds;
+  const carrier = g.demand.vesta.accounts.primary;
+  assert.ok(g.passDemandTender('vesta').ok);
+  const { booking, due } = g.demand.vesta.tender;
+  assert.equal(vesta(g).funds, buyer - booking.cargo - booking.carrierFee);
+  assert.equal(g.demand.vesta.accounts.primary, carrier - booking.carrierCost);
+  g = roundTrip(g);
+  play(g, due - g.day);
+  assert.equal(vesta(g).receipt.result, 'delivered');
+  assert.equal(vesta(g).receipt.carrierNet, booking.carrierFee - booking.carrierCost);
+  assert.equal(g.demand.vesta.accounts.primary, carrier + vesta(g).receipt.carrierNet);
+
+  const danger = newDemandGame({ danger: true });
+  danger.demand.vesta.accounts.primary = 0;
+  const option = vesta(danger);
+  assert.match(danger.acceptContract(option.escort.id).message, /carrier cannot cover/);
+  assert.match(danger.passDemandTender('vesta').message, /carrier cannot cover/);
+  assert.equal(vesta(danger).tender.phase, 'waiting');
+  assert.equal(danger.demand.vesta.accounts.primary, 0);
+  assert.ok(vesta(danger).pickupBlocker);
+});
+
+test('EC5 the local market buys only what it can afford and holds back its operating stock', () => {
+  const g = newDemandGame();
+  const route = vesta(g);
+  g.ship.location = route.to;
+  g.market.hold.parts = { qty: 12, cost: 1200, since: g.day };
+  const before = g.company.cash;
+  g.demand.vesta.accounts.cash = 850;
+  demandStock(g, route).stock = 0;
+  const canBuy = Trade.maxSell(g, 'parts');
+  assert.ok(canBuy > 0 && canBuy < 12);
+  assert.match(g.sellGoods('parts', 'all').message, /buyer can pay/);
+  assert.equal(Trade.maxBuy(g, 'parts'), 0);
+  const total = Trade.quote(g, route.to, 'parts', canBuy, 'sell').total;
+  assert.ok(g.sellGoods('parts', 'max').ok);
+  assert.equal(vesta(g).funds, 850 - total);
+  assert.equal(g.company.cash, before + total);
+  assert.equal(vesta(g).stock, canBuy);
+  assert.equal(g.market.hold.parts.qty, 12 - canBuy);
+  assert.equal(Trade.maxSell(g, 'parts'), 0);
+  assert.equal(g.buyGoods('parts', 1).ok, false);
+});
+
+test('EC6 suppliers pay per batch, pause when broke, and can restart after a customer buys stock', () => {
+  const g = newDemandGame();
+  const route = vesta(g);
+  const supplier = demandStock(g, route, route.from);
+  supplier.stock = 25;
+  g.demand.vesta.accounts.supplier = 0;
+  play(g, 1);
+  assert.equal(supplier.stock, 25);
+  assert.equal(vesta(g).supplierStalled, true);
+  const paid = Trade.quote(g, route.from, route.good, 12, 'buy').total;
+  assert.ok(g.buyGoods(route.good, 12).ok);
+  assert.equal(g.demand.vesta.accounts.supplier, paid);
+  play(g, 1);
+  assert.equal(supplier.stock, 13 + route.produce);
+  assert.ok(g.demand.vesta.accounts.supplier < paid);
+  assert.ok(g.demand.vesta.accounts.supplier > 0);
+  assert.deepEqual(roundTrip(g).demand.vesta.accounts, g.demand.vesta.accounts);
+});
+
+test('EC7 a v3.6.11 shipment finishes at the agreed price when imported without the new accounts', () => {
+  const previous = newDemandGame();
+  const route = vesta(previous);
+  assert.ok(previous.acceptContract(route.haul.id).ok);
+  const old = previous.toSave();
+  delete old.demand.vesta.accounts;
+  delete old.demand.vesta.tender.booking;
+  const g = GameSession.fromSave(old);
+  const player = g.company.cash;
+  const deposit = g.ship.activeContract.advance;
+  g.resolveContract('SUCCESS');
+  assert.equal(g.company.cash, player + route.haul.payout - deposit);
+  assert.equal(vesta(g).funds, route.reserve);
+  assert.equal(vesta(g).receipt.units, route.qty);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

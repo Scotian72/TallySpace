@@ -668,11 +668,11 @@ export default class AutoplayBot {
     const s = this.session;
     const view = s.getMarketView();
     const atTarget = this.tradeDest === s.ship.location;
-    view.goods.filter((g) => g.held && g.legal).forEach((g) => {
-      const q = Trade.quote(s, s.ship.location, g.id, g.held, 'sell');
+    view.goods.filter((g) => g.maxSell > 0).forEach((g) => {
+      const q = Trade.quote(s, s.ship.location, g.id, g.maxSell, 'sell');
       const stale = s.day - (s.market.hold[g.id]?.since ?? s.day) > 20;
       const floor = atTarget ? 0.9 : 1.05;
-      if (q.avg >= g.avgCost * floor || stale || s.company.cash < this.reserve() / 2) this.act(`SELL_${g.id}`, s.sellGoods(g.id, 'all'));
+      if (q.avg >= g.avgCost * floor || stale || s.company.cash < this.reserve() / 2) this.act(`SELL_${g.id}`, s.sellGoods(g.id, 'max'));
     });
     if (!Trade.holdUsed(s)) this.tradeDest = null;
   }

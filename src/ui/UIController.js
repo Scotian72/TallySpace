@@ -658,7 +658,7 @@ export default class UIController {
       const receiptText = receipt ? receipt.units
         ? `${receipt.carrier} delivered ${receipt.units === r.qty ? receipt.units : `${receipt.units} of ${r.qty}`} units.`
         : `${receipt.carrier} ${receipt.result === 'missed' ? 'missed pickup' : 'lost the shipment'}.` : '';
-      const status = !tender ? r.shortage ? 'Stocks running low' : 'Supplies available'
+      const status = !tender ? r.fundingBlocker ? 'Shortage · funding needed' : r.shortage ? 'Stocks running low' : 'Supplies available'
         : { open: 'Tender open', waiting: 'Waiting for pickup', player: 'Company shipment', carrier: 'Rival shipment' }[tender.phase];
       const why = r.routeBlocker ?? r.haulBlocker;
       const controls = haul && r.atPickup ? `<div class="controls">
@@ -673,16 +673,18 @@ export default class UIController {
       ${r.haulBlocker ? `<p class="subtext">${esc(r.haulBlocker)}</p>` : ''}` : '';
       return `<article class="contact-dispatch demand-route" aria-label="${esc(systemById[r.to].short)} supply tender">
         <div class="panel-head"><h3>${esc(systemById[r.from].short)} → ${esc(systemById[r.to].short)}</h3><span class="subtext">${esc(status)}</span></div>
-        <p class="subtext">${esc(r.broker)} · ${r.stock} units of ${esc(name)} on hand · uses ${r.draw} per day</p>
+        <p class="subtext">${esc(r.broker)} · ${r.stock} units of ${esc(name)} on hand · uses ${r.draw} per day · ${money(r.funds)} available</p>
+        <p class="subtext">${esc(systemById[r.from].short)} has ${r.pickupStock} units at pickup${r.supplierStalled ? ' · production paused for lack of funds' : ''}.</p>
         ${haul ? `<p>${r.qty} units · ${money(haul.payout)} total · ${riskTag(haul.risk)} · offers close day ${tender.closes}</p>
           ${r.protectedOnly ? '<p class="subtext">The broker requires protection for the freight on this passage.</p>' : ''}
           ${r.routeBlocker ? `<p class="subtext">${esc(r.routeBlocker)}</p>` : ''}
           ${controls}
           <div class="controls">${!r.atPickup && canTravelTo.includes(r.from) ? `<button type="button" class="link-btn" data-action="chain-pickup" data-arg="${esc(r.from)}">Chart the pickup</button>` : ''}
             <button type="button" class="btn-ghost" data-action="demand-pass" data-arg="${r.id}" ${blocked || r.passBlocker ? 'disabled' : ''}>Pass on shipment</button></div>`
-          : tender?.phase === 'waiting' ? `<p>The broker is waiting for stock or an open passage.</p>`
+          : tender?.phase === 'waiting' ? `<p>${esc(r.pickupBlocker ?? 'A carrier is arranging pickup.')}</p>`
             : tender ? `<p>${esc(tender.carrier)} is carrying ${tender.units} units of ${esc(name)}. Expected day ${tender.due}${tender.protection || tender.role === 'escort' ? ' · escorted' : ''}.</p>` : ''}
-        ${receiptText ? `<p class="subtext">Day ${receipt.day} · ${esc(receiptText)}</p>` : ''}
+        ${r.fundingBlocker ? `<p>${esc(r.fundingBlocker)} The local market can still buy smaller deliveries it can afford.</p>` : ''}
+        ${receiptText ? `<p class="subtext">Day ${receipt.day} · ${esc(receiptText)}${Number.isInteger(receipt.brokerSpent) ? ` Broker spent ${money(receipt.brokerSpent)}.` : ''}</p>` : ''}
       </article>`;
     }).join('');
     return `<section class="contact-reports demand-reports" aria-label="Supply tenders"><h2>Supply tenders</h2>${cards}</section>`;
@@ -1955,13 +1957,13 @@ export default class UIController {
         <div class="mk-actions">
           <button class="btn-secondary btn-small" data-action="trade-buy" data-arg="${g.id}|10" ${g.maxBuy >= 10 ? '' : 'disabled'}>Buy 10</button>
           <button class="btn-secondary btn-small" data-action="trade-buy" data-arg="${g.id}|max" ${g.maxBuy > 0 ? '' : 'disabled'} title="Buy ${g.maxBuy}">Max${g.maxBuy ? ` (${g.maxBuy})` : ''}</button>
-          <button class="btn-secondary btn-small" data-action="trade-sell" data-arg="${g.id}|10" ${g.held >= 10 ? '' : 'disabled'}>Sell 10</button>
-          <button class="btn-primary btn-small" data-action="trade-sell" data-arg="${g.id}|all" ${g.held ? '' : 'disabled'}>Sell all</button>
+          <button class="btn-secondary btn-small" data-action="trade-sell" data-arg="${g.id}|10" ${g.maxSell >= 10 ? '' : 'disabled'}>Sell 10</button>
+          <button class="btn-primary btn-small" data-action="trade-sell" data-arg="${g.id}|max" ${g.maxSell ? '' : 'disabled'}>${g.maxSell > 0 && g.maxSell < g.held ? `Sell ${g.maxSell}` : 'Sell all'}</button>
         </div>`;
       return `<tr class="${g.held ? 'mk-held' : ''}">
         <td><strong>${esc(g.short)}</strong>${g.illegal ? ' <span class="chip chip--bad">Illegal</span>' : ''} ${tagChip(g)}<div class="subtext">${esc(g.blurb)}</div></td>
-        <td data-label="Buy">${v.open && g.legal ? `${money(g.buy)} ${vsUsual(g.buy, g.usual)}<div class="subtext">${g.stock} in stock</div>` : '–'}</td>
-        <td data-label="Sell">${v.open && g.legal ? money(g.sell) : '–'}</td>
+        <td data-label="Buy">${v.open && g.legal ? `${money(g.buy)} ${vsUsual(g.buy, g.usual)}<div class="subtext">${g.stock} in stock${g.offered < g.stock ? ` · ${g.offered} for sale` : ''}</div>` : '–'}</td>
+        <td data-label="Sell">${v.open && g.legal ? `${money(g.sell)}${g.buyerFunds != null ? `<div class="subtext">${money(g.buyerFunds)} buyer funds</div>` : ''}` : '–'}</td>
         <td data-label="Aboard">${held}</td>
         <td data-label="Best known">${known}</td>
         <td class="mk-act">${trade}</td>

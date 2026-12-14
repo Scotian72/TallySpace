@@ -14,7 +14,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 ## 2. Where the code lives and how to reach it
 
-- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.11).
+- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.12).
   - Draft PR **#19** into `main`: https://github.com/Scotian72/TallySpace/pull/19
   - PRs #15 and #17 (Codex) target the old `main` and conflict; recommend closing them.
 - **Download a zip:** https://github.com/Scotian72/TallySpace/archive/refs/heads/claude/laughing-einstein-hjoy9f.zip
@@ -54,7 +54,7 @@ Claude Code loads this file at the start of every session in this repository. It
 | `BOT_FLIGHT_DECK=1 node tools/run-bot.mjs 150 12 careful normal derelict` | Start with a crewed flight deck and a raider encounter. Count combat sorties, scouts and craft losses. In PowerShell, set `$env:BOT_FLIGHT_DECK` before the command. |
 | `BOT_ROBOTICS=1 node tools/run-bot.mjs 180 12 careful hard classic` | Fund a Classic career and let the careful bot buy, service, and staff a robot roster and hire specialists. Reports unit-days on duty and specialist contracts. |
 | `BOT_CONTACT=trade node tools/run-bot.mjs 80 8 careful normal classic` | Start at a frontier relay and fly the first Tessaran tender. Use `pass`, `relief`, `courier`, or `wait` for the alternate outcomes. PowerShell uses `$env:BOT_CONTACT`. |
-| `BOT_DEMAND=haul node tools/run-bot.mjs 12 8 careful normal classic` | Start at a Vesta shortage and report the result. Use `hired`, `own`, `escort`, `pass`, or `wait` for the other paths. PowerShell uses `$env:BOT_DEMAND`. |
+| `BOT_DEMAND=haul node tools/run-bot.mjs 12 8 careful normal classic` | Start at a Vesta shortage and report the result. Use `hired`, `own`, `escort`, or `pass` to change the shipment. Use `wait` or `unfunded` for longer market tests. PowerShell uses `$env:BOT_DEMAND`. |
 
 **Baseline sweeps to compare against (v3.5.0, 18 careers each):**
 
@@ -89,6 +89,8 @@ Claude Code loads this file at the start of every session in this repository. It
 
 **V3.6.11 shortage sweep.** Across 576 seeded Vesta careers on Normal and Hard, the six bot modes recorded 413 full and 120 partial deliveries, 35 cargo losses, and eight tenders still pending at the end of the 12-day runs. There were no invariant failures. Chrome verified a loaded flagship and save/reload, Marrow Line’s replacement shipment, company escort movement, a paid escort contract, and a Penny Ferry delivery at 390 px. A fresh Classic market opened the first Vesta tender on day 13. With no player intervention, Marrow Line later delivered 40 parts and Vesta’s mid price fell from $214 to $191 on delivery.
 
+**V3.6.12 account sweep.** Ran 216 seeded careers on Normal and Hard. All 36 funded pass runs settled and 30 brought at least some cargo. In the 180-day tests, all 36 normal-funded careers ended with a Vesta delivery on record. Of the 36 Hard careers started with $850 in Vesta’s account and empty shelves, 35 ended unable to fund a full shipment and one recovered enough to record a partial delivery. Chrome verified a three-unit spot sale against the $850 budget, supplier production restarting after a sale, and a reputation-20 captain gaining access to the first natural Vesta tender.
+
 The bot's output line shows:
 - `fights[w,s,f,b,d]`: fights won, surrendered, fled, beaten, drawn.
 - `pts passed/avoided`: action points passed and avoided.
@@ -122,6 +124,7 @@ The bot's output line shows:
 | Task robots and specialist contracts (v3.6.9) | `Robotics`, `GameSession` | `robotics.js` |
 | First contact (v3.6.10) | `Contacts`, `Regions`, `Factions`, `Trade` | `contact.js`, `frontierChart.js`, `combat.js` |
 | Shortages and escorts (v3.6.11) | `Demand`, `Trade`, `Reach`, `Fleet` | `demand.js` |
+| Port and carrier accounts (v3.6.12) | `DemandAccounts`, `Demand`, `Trade` | `demand.js` |
 | Living Reach, rival Marrow Line | `Reach` | `reach.js` |
 | Regions and the jump gate | `Regions` | `regions.js`, `systems.js` |
 | Frontier atlas and named areas (v3.6) | `Regions`, `Course`, `Trade` | `frontierChart.js` |

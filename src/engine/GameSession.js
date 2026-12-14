@@ -624,7 +624,8 @@ export default class GameSession {
   }
   sellGoods(good, qty) {
     const g = this.guard(); if (g) return g;
-    const n = qty === 'all' ? (this.market.hold[good]?.qty ?? 0) : Math.floor(Number(qty));
+    const n = qty === 'max' ? Trade.maxSell(this, good) : qty === 'all' ? (this.market.hold[good]?.qty ?? 0) : Math.floor(Number(qty));
+    if (qty === 'max' && !n && this.market.hold[good]?.qty) return this.say(Trade.sellBlocker(this, good, 1), false);
     const why = Trade.sellBlocker(this, good, n);
     if (why) return this.say(why, false);
     const r = Trade.sell(this, good, n);
@@ -1064,7 +1065,8 @@ export default class GameSession {
   // What this ship would actually be paid: the posted rate scaled to the hull
   // class, plus cargo space and every pay bonus aboard.
   getContractPayout(contract) {
-    if (SupplyChain.isChainContract(contract) || Demand.isDemandContract(contract)) return Math.round(contract.payout * (contract.bonusMult ?? 1));
+    if (Demand.isDemandContract(contract)) return Demand.payout(this, contract);
+    if (SupplyChain.isChainContract(contract)) return Math.round(contract.payout * (contract.bonusMult ?? 1));
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     let pay = contract.payout * (this.ship.contractScale ?? 1) * this.mod('payoutMult') * (contract.bonusMult ?? 1);
     if (rules.usesCargo) pay *= this.getCargoFactor();
@@ -1243,6 +1245,7 @@ export default class GameSession {
     const decider = this.getContractSkill(contract).actor;
     const lawNote = Work.afterIllegalJob(this, contract, result, this.getContractPayout(contract));
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
+    let paid = contract.advance ?? 0;
     if (result === 'SUCCESS') {
       let payout = this.getContractSuccessPayout(contract);
       const bonus = Work.successBonus(rules, rng);
@@ -1252,6 +1255,7 @@ export default class GameSession {
       if (rules.standingHit) Reach.changeStanding(this, contract.destination, rules.standingHit);
       payout = Math.round(payout);
       const due = Math.max(0, payout - (contract.advance ?? 0));
+      paid += due;
       company.cash += due;
       this.trackFinance({ income: due });
       this.activeCrew().forEach((c) => {
@@ -1264,6 +1268,7 @@ export default class GameSession {
     } else if (result === 'PARTIAL') {
       const payout = Math.round(this.getContractPayout(contract) * 0.55);
       const due = Math.max(0, payout - (contract.advance ?? 0));
+      paid += due;
       company.cash += due;
       this.trackFinance({ income: due });
       company.crew.forEach((c) => { c.fatigue = clamp(c.fatigue + rng.int(4, 10)); });
@@ -1288,10 +1293,10 @@ export default class GameSession {
       this.say(`Contract failed: ${contract.type}. Only the deposit is paid. Hull integrity -${damage}.${injuryNote}${lawNote}`, false);
     }
     Growth.contractGrowth(this, company.crew, ship, contract, result, decider);
-    this.finishContract(contract, result);
+    this.finishContract(contract, result, { paid });
   }
 
-  finishContract(contract, result, { abandoned = false } = {}) {
+  finishContract(contract, result, { abandoned = false, paid = 0 } = {}) {
     const { ship } = this;
     ship.totalMissionsCompleted += 1;
     ship.historyLog.unshift(`Day ${this.day}: ${contract.type} ${abandoned ? 'abandoned' : `resolved as ${result}`}.`);
@@ -1299,7 +1304,7 @@ export default class GameSession {
     if (!CONTRACT_TYPES[contract.type]?.illegal || abandoned) Reach.onContractResolved(this, contract, result, { abandoned });
     Factions.onContractResolved(this, contract, result, { abandoned });
     if (SupplyChain.isChainContract(contract)) SupplyChain.finishChainContract(this, contract, result, { abandoned });
-    if (Demand.isDemandContract(contract)) Demand.finishTender(this, contract, result);
+    if (Demand.isDemandContract(contract)) Demand.finishTender(this, contract, result, paid);
     ship.activeContract = null;
   }
 
