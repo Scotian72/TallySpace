@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.4)
+## 1. Where things stand (v3.6.5)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -19,6 +19,8 @@ The bridge atlas now charts 48 stations across eight regions. Its 81 lanes inclu
 V3.6.3 gives the Cinder Belt a supply chain you can fly and manage from the map. Ore from Ember Wells becomes plates at Tern Kilns. Bellows makes parts from the plates that arrive. Windlass Freight takes tenders you pass or leave open past the deadline. Its shipment reports are visible from the atlas.
 
 V3.6.4 makes the Cinder Ore Run the next company goal after the opening. A captain assigned from the Belt chart returns to Ember Wells for each new tender while the flagship works elsewhere. Arclight remains available as a separate bid and scheduled service.
+
+V3.6.5 adds map dispatch and captain authority. Chartered companies can run five fleets of five ships with chosen commanders and ship roles. Formations take freight convoy, patrol and survey contracts, occupy the same lane, and settle one group receipt when the last ship docks. The next company systems are pay bands and negotiation, distress and recovery jobs, and a playable hangar.
 
 | Frontier region | Why to visit |
 |---|---|

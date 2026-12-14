@@ -207,6 +207,18 @@ select, input {
 .chain-panel p { margin: 0.45rem 0; }
 .chain-ore-route { border-block: 1px solid #287776; margin-block: 0.8rem; padding-block: 0.65rem; }
 .chain-ore-route h3 { margin: 0; }
+.dispatch-panel, .command-fleet { min-width: 0; border: 1px solid #28495e; border-radius: 10px; background: #0c1d2b; padding: 0.8rem; }
+.dispatch-panel { margin-block: 0.55rem; }
+.dispatch-panel p, .command-fleet p { margin: 0.45rem 0; }
+.dispatch-fields { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; margin-block: 0.5rem; }
+.dispatch-fields label, .command-members label { display: grid; gap: 0.25rem; min-width: min(10rem, 100%); max-width: 100%; font-size: 0.83rem; }
+.dispatch-fields select, .dispatch-fields input, .command-members select { max-width: 100%; min-width: 0; }
+.command-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr)); gap: 0.8rem; margin-top: 0.75rem; }
+.command-fleet h3 { margin: 0; }
+.command-fleet, .command-members li, .dispatch-panel { overflow-wrap: anywhere; }
+.command-members, .command-jobs ul, .captain-offers ul { list-style: none; padding: 0; margin: 0.45rem 0; }
+.command-members li, .command-jobs li, .captain-offers li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem; align-items: center; padding-block: 0.4rem; border-bottom: 1px solid #223b4f; }
+.command-fleet details { margin-block: 0.5rem; }
 .chain-ports { color: #9be6dc; }
 .chain-panel details + details { margin-top: 0.5rem; }
 .chain-log { padding-left: 1.3rem; margin: 0.4rem 0; }

@@ -6,6 +6,7 @@
 //
 // Component `effects` use the same modifier keys as rules.js and apply while
 // you own the ship. `stats` change the ship's numbers when it's built.
+import { TASK_FLEET_RULES } from './fleetCommand.js';
 
 export const FRAMES = {
   light: {
@@ -118,7 +119,7 @@ export const SHIPYARD_RULES = {
 // Running more than one ship. You fly the flagship; each fleet ship has a
 // hired captain who works under your standing orders.
 export const FLEET_RULES = {
-  maxShips: 3,            // fleet ships besides your own (Canaan Mutual's operator licence covers four hulls)
+  maxShips: TASK_FLEET_RULES.basicHullLimit - 1,
   offersPerDay: 3,        // brokers' jobs a fleet captain looks at each day in port
   idleDaysBeforeMoving: 4, // days without a suitable job before the captain tries the next station
   leaveFatigue: 55,       // average fatigue at which a captain pays for shore leave

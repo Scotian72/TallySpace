@@ -7,6 +7,7 @@ import { POSTS } from '../data/officers.js';
 import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
 import { SKILLS, SPECIALTIES } from '../data/growth.js';
 import { CONDITIONS } from '../data/reach.js';
+import { operatorHullLimit } from '../data/fleetCommand.js';
 import { cleanPoints } from './Course.js';
 import { cleanCombat } from './Combat.js';
 import { DERELICT_SYSTEMS, DERELICT_SALVAGE, DERELICT_RULES, LOG_FRAGMENTS } from '../data/derelict.js';
@@ -321,7 +322,7 @@ function validateFleet(data, repairs) {
   const seen = new Set();
   data.fleet = data.fleet.filter((e, i) => {
     const ship = e?.ship;
-    const ok = e && typeof e.id === 'string' && !seen.has(e.id) && ship && typeof ship === 'object'
+    const ok = e && typeof e.id === 'string' && /^FS-[1-9]\d{0,6}$/.test(e.id) && !seen.has(e.id) && ship && typeof ship === 'object'
       && systemById[ship.location] && isNum(ship.fuel) && ship.compartments && typeof ship.compartments === 'object'
       && Object.values(ship.compartments).every(isNum) && Array.isArray(e.crew)
       && e.crew.every((c) => c && typeof c.name === 'string' && c.attributes && typeof c.attributes === 'object' && isNum(c.wage) && c.wage >= 0);
@@ -361,6 +362,11 @@ function validateFleet(data, repairs) {
     });
     return true;
   });
+  const maxFleetShips = operatorHullLimit(data.fleetCommand?.chartered === true) - 1;
+  if (data.fleet.length > maxFleetShips) {
+    data.fleet = data.fleet.slice(0, maxFleetShips);
+    repairs.push('ships beyond the operator licence removed');
+  }
   // Radio calls waiting for an answer, and follow-ups, must point at a ship
   // that still exists.
   const ids = new Set(data.fleet.map((e) => e.id));

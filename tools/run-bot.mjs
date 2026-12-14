@@ -2,7 +2,7 @@
 // Plays sandboxed games with the autoplay bot and prints a balance summary.
 import AutoplayBot from '../src/testing/AutoplayBot.js';
 import { starterShips } from '../src/data/starterShips.js';
-import { newTestGame, newDerelictGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, orderTestFleets } from './helpers.mjs';
 import { CINDER_CHAIN } from '../src/data/supplyChain.js';
 import { contractWorld } from '../src/engine/Reach.js';
 
@@ -13,7 +13,9 @@ const difficulty = process.argv[5] ?? 'normal';
 const start = process.argv[6] ?? 'classic';
 const copperheadSide = process.env.BOT_COPPERHEAD ?? null;
 const passOpportunities = process.env.BOT_PASS_OPPORTUNITIES === '1';
+const fullFleets = process.env.BOT_FLEETS === '1';
 const cinder = process.env.BOT_CINDER ?? null;
+if (fullFleets && (start !== 'classic' || cinder)) throw new Error('BOT_FLEETS uses a separate Classic fixture.');
 if (cinder && (!['haul', 'pass', 'route'].includes(cinder) || start !== 'classic')) {
   throw new Error('BOT_CINDER must be haul, pass, or route and uses a Classic fixture.');
 }
@@ -28,7 +30,8 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   for (let i = 0; i < runs; i += 1) {
     const game = start === 'derelict'
       ? newDerelictGame({ seed: 1000 + i, difficulty, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
-      : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
+      : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
+    if (fullFleets) orderTestFleets(game);
     if (cinder) {
       if (cinder === 'route') {
         game.company.cash += 250000;
@@ -66,6 +69,11 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   if (cinder) {
     const total = (key) => rows.reduce((sum, row) => sum + row.cinder[key], 0);
     console.log(`  Cinder receipts · company ${total('playerDeliveries')} · regular ore run ${total('oreRouteDeliveries')} · Windlass ${total('carrierDeliveries')} · full yard orders ${total('yardOrdersFilled')}`);
+  }
+  if (fullFleets) {
+    const fleets = rows.flatMap((row) => row.fleetCommand);
+    const delivered = fleets.reduce((sum, fleet) => sum + fleet.delivered, 0);
+    console.log(`  Charter fleets · ${fleets.length} groups · ${delivered} full or partial deliveries · ${fleets.filter((fleet) => fleet.income > fleet.costs).length} with a positive operating balance`);
   }
   if (passOpportunities) console.log(`  Passed opportunities ${rows.reduce((sum, r) => sum + r.opportunitiesPassed, 0)} · abandoned contracts ${rows.reduce((sum, r) => sum + r.missionsAbandoned, 0)}`);
   console.log(`  avg cash ${avg('finalCash')} · paid off ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')} · route proven ${proven.length}/${runs}\n`);

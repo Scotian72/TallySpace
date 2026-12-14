@@ -18,7 +18,7 @@ import { systems, systemById, laneDays } from '../src/data/systems.js';
 import CrewMember, { MAX_LEVEL } from '../src/engine/CrewMember.js';
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
-import { newTestGame, newDerelictGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame } from './helpers.mjs';
 import * as Derelict from '../src/engine/Derelict.js';
 import * as Course from '../src/engine/Course.js';
 import * as Combat from '../src/engine/Combat.js';
@@ -3956,6 +3956,119 @@ test('CS22 the map exposes the ore assignment and prevents overlapping route ord
   const damaged = g.toSave();
   damaged.supplyChain.oreRouteEntryId = e.id;
   assert.equal(GameSession.fromSave(damaged).supplyChain.oreRouteEntryId, null);
+});
+
+test('FC1 map dispatch queues after the current job and can authorize remote work one job at a time', () => {
+  let { g, e } = fleetGame();
+  const origin = e.ship.location;
+  while (e.crew.length < e.ship.minCrew) assert.ok(g.hireToFleet(e.id, 0).ok);
+  g.setFleetOrder(e.id, 'risk', 'bold');
+  const target = systemById[origin].connectedSystems.find((id) => systemById[id].region === systemById[origin].region);
+  assert.ok(g.fleetCommandAction('ship-dispatch', e.id, target, 'hold').ok);
+  play(g, 1);
+  assert.equal(e.ship.travelPlan?.to, target);
+  assert.ok(g.fleetCommandAction('ship-dispatch', e.id, origin, 'port').ok);
+  assert.ok(g.setFleetOrder(e.id, 'authority', 'approval').ok);
+  g = roundTrip(g);
+  e = g.getFleetShip(e.id);
+  assert.equal(e.ship.travelPlan.to, target);
+  assert.equal(e.orders.dispatch.port, origin);
+  for (let n = 0; n < 24 && !g.getShipJobOffers(e.id).length; n += 1) play(g, 1);
+  assert.equal(e.ship.location, origin);
+  assert.equal(e.ship.travelPlan, null);
+  const candidate = g.getShipJobOffers(e.id)[0]?.contract;
+  assert.ok(candidate, 'Captain brought back an offer for approval');
+  g = roundTrip(g);
+  assert.ok(g.fleetCommandAction('ship-job', e.id, candidate.id).ok);
+  assert.equal(g.fleetCommandAction('ship-job', e.id, candidate.id).ok, false);
+  assert.equal(g.ship.travelPlan, null);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FC2 the charter supports five groups of five, and rejects overbooking and duplicate membership', () => {
+  const g = newFleetCommandGame();
+  const ids = ['flagship', ...g.fleet.map(({ id }) => id)];
+  assert.equal(ids.length, 25);
+  for (let i = 0; i < 5; i += 1) {
+    assert.ok(g.fleetCommandAction('create', `Division ${i + 1}`).ok);
+    const group = g.fleetCommand.groups.at(-1);
+    for (const id of ids.slice(i * 5, i * 5 + 5)) assert.ok(g.fleetCommandAction('assign', id, group.id).ok);
+  }
+  const [first, second] = g.fleetCommand.groups;
+  assert.match(g.fleetCommandAction('create', 'Excess').message, /five fleets/);
+  assert.match(g.fleetCommandAction('assign', 'flagship', second.id).message, /five ships/);
+  assert.equal(g.taskFleetFor('flagship'), first);
+  assert.match(g.quoteFleetShip({ price: 2 }).outrightBlocker, /25 ships/);
+  assert.equal(g.getFleetSaleQuote(g.fleet[0]).blocker, 'Remove the ship from its fleet before selling it.');
+  const output = {};
+  const ui = Object.create(UIController.prototype);
+  ui.el = (id) => output[id] ??= {};
+  ui.renderFleet(g, g.getMetrics());
+  assert.match(output['panel-fleet'].innerHTML, /5\/5 fleets/);
+  assert.equal(output['panel-fleet'].innerHTML.match(/class="command-fleet"/g).length, 5);
+  assert.deepEqual(roundTrip(g).fleetCommand, g.fleetCommand);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FC3 a five-ship convoy and a survey fleet run paid work concurrently after a reload', () => {
+  let g = newFleetCommandGame({ shipCount: 8 });
+  const from = g.ship.location;
+  const convoy = g.fleet.slice(0, 5);
+  const survey = g.fleet.slice(5);
+  assert.ok(g.fleetCommandAction('create', 'Heavy Cargo').ok);
+  assert.ok(g.fleetCommandAction('create', 'Survey Office').ok);
+  const [cargoGroup, surveyGroup] = g.fleetCommand.groups;
+  for (const [group, ships] of [[cargoGroup, convoy], [surveyGroup, survey]]) {
+    for (const [i, e] of ships.entries()) {
+      assert.ok(g.fleetCommandAction('assign', e.id, group.id).ok);
+      assert.ok(g.fleetCommandAction('order', group.id, 'role', group === surveyGroup ? 'survey' : i < 3 ? 'cargo' : 'escort', e.id).ok);
+    }
+    assert.ok(g.fleetCommandAction('group-dispatch', group.id, from, 'sector').ok);
+  }
+  assert.ok(g.fleetCommandAction('order', surveyGroup.id, 'duty', 'survey').ok);
+  const cargoOffer = g.getFleetCommandView().groups[0].offers.find((offer) => !offer.blocker);
+  assert.ok(cargoOffer);
+  assert.ok(g.fleetCommandAction('group-job', cargoGroup.id, cargoOffer.to).ok);
+  assert.equal(new Set(convoy.map((entry) => entry.ship.travelPlan.to)).size, 1);
+  assert.equal(g.fleetCommandAction('group-job', cargoGroup.id, cargoOffer.to).ok, false);
+  play(g, 1);
+  assert.ok(g.fleetCommand.groups.every((group) => group.run?.job));
+  assert.equal(g.ship.travelPlan, null);
+  g = roundTrip(g);
+  for (const id of [cargoGroup.id, surveyGroup.id]) assert.ok(g.fleetCommandAction('order', id, 'hold').ok);
+  for (let i = 0; i < 35 && g.fleetCommand.groups.some(({ run }) => run); i += 1) play(g, 1);
+  for (const group of g.fleetCommand.groups) {
+    assert.equal(group.run, null);
+    assert.equal(group.receipts.length, 1);
+    assert.equal(group.income, group.receipts[0].paid);
+    assert.ok(group.costs > 0);
+  }
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FC4 the flagship can sail with a fleet and resume separate work on release', () => {
+  let g = newFleetCommandGame({ shipCount: 3 });
+  const from = g.ship.location;
+  const to = systemById[from].connectedSystems[0];
+  assert.ok(g.fleetCommandAction('create', 'Flag Division').ok);
+  const id = g.fleetCommand.groups[0].id;
+  assert.ok(g.fleetCommandAction('assign', 'flagship', id).ok);
+  const e = g.fleet[0];
+  assert.ok(g.fleetCommandAction('assign', e.id, id).ok);
+  assert.ok(g.fleetCommandAction('group-dispatch', id, to, 'hold').ok);
+  play(g, 1);
+  assert.equal(g.ship.travelPlan, null, 'the flagship waits for the player');
+  assert.ok(g.fleetCommandAction('group-sail', id).ok);
+  assert.equal(g.ship.travelPlan.to, to);
+  assert.equal(g.ship.travelPlan.totalDays, e.ship.travelPlan.totalDays);
+  assert.equal(g.fleetCommandAction('assign', 'flagship', null).ok, false);
+  g = roundTrip(g);
+  for (let i = 0; i < 30 && g.fleetCommand.groups[0].run; i += 1) play(g, 1);
+  assert.equal(g.ship.location, to);
+  assert.equal(g.getFleetShip(e.id).ship.location, to);
+  assert.ok(g.fleetCommandAction('assign', 'flagship', null).ok);
+  assert.equal(g.taskFleetFor('flagship'), null);
+  assert.deepEqual(fleetInvariants(g), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

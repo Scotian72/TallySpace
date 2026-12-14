@@ -132,6 +132,7 @@ export function recordFreightReceipt(s, entry, amount) {
 
 function eligibleShip(s, entry) {
   if (!entry) return 'Add a second ship at a shipyard first.';
+  if (s.taskFleetFor(entry.id)) return 'Remove this ship from its fleet before assigning it to Arclight.';
   if (onOreRoute(s, entry)) return 'This ship is assigned to the Cinder Ore Run.';
   if (entry.ship.travelPlan) return 'Wait until the fleet ship is docked.';
   const port = systemById[entry.ship.location];
@@ -206,7 +207,7 @@ export function placeBid(s, entryId, key) {
 
   book.bidsWon += 1;
   book.active = { entryId, terms: key, startDay: s.day + ROUTE.mobilisationDays, slot: 0, run: null, standby: null, withdrawAfterRun: false, onTime: 0, late: 0, partial: 0, missed: 0, covered: 0, gross: 0, credits: 0, accounts: newAccounts(s.day) };
-  Object.assign(entry.orders, { hold: false, sendTo: null });
+  Object.assign(entry.orders, { hold: false, sendTo: null, dispatch: null });
   if (quote.competing) {
     Reach.hurtRival(s, 3);
     Reach.changeRelation(s, -2);
@@ -225,7 +226,7 @@ export function replaceServiceShip(s, id) {
   const entry = s.fleet.find((e) => e.id === id);
   const blocker = eligibleShip(s, entry);
   if (blocker) return outcome(blocker, false);
-  Object.assign(entry.orders, { hold: false, sendTo: null });
+  Object.assign(entry.orders, { hold: false, sendTo: null, dispatch: null });
   active.entryId = entry.id;
   return outcome(entry.ship.name + ' takes over the route. The departure dates and rates still apply.');
 }

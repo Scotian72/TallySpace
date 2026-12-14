@@ -175,7 +175,7 @@ export function securityColor(sec) {
 // `systems` are the stations of one region. `gates` are that region's jump
 // gates: { station, to, x, y, label, locked } drawn as a portal at the edge.
 // `region` = { name, nebula: [colour, colour] } for the backdrop.
-export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, route = [], points = [], fleet = [], serviceLane = null, chainLane = null, chainCarrier = null }) {
+export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, route = [], points = [], fleet = [], serviceLane = null, chainLane = null, chainCarrier = null, dispatch = false }) {
   const lanes = new Set();
   const visible = new Set(systems.map((x) => x.id));
   let laneSvg = '';
@@ -217,7 +217,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     const color = securityColor(sec);
     const marks = world ? world.marks(s.id) : [];
     const hl = highlight === s.id || destinationHint === s.id;
-    nodes += `<g class="node ${clickable ? 'node--click' : ''}" ${clickable ? `data-travel="${s.id}" tabindex="0" role="button" aria-label="Fly to ${attr(s.name)}"` : ''} transform="translate(${s.x} ${s.y})">
+    nodes += `<g class="node ${clickable ? 'node--click' : ''}" ${clickable ? `data-travel="${s.id}" tabindex="0" role="button" aria-label="${dispatch ? 'Select' : 'Fly to'} ${attr(s.name)}"` : ''} transform="translate(${s.x} ${s.y})">
       <circle r="26" fill="${color}" opacity="0.07"/>
       ${here || target || hl ? `<circle r="20" fill="none" stroke="${here ? '#38bdf8' : '#fde047'}" stroke-width="2" stroke-dasharray="${here ? '0' : '4 3'}" class="${here ? 'pulse' : ''}"/>` : ''}
       <circle r="11" fill="#0b1224" stroke="${color}" stroke-width="3"/>
@@ -253,17 +253,23 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     ${plan ? '<path d="M-2 6 L0 13 L2 6" fill="#f97316" class="flame"/>' : ''}
   </g>`;
 
-  const fleetSvg = fleet.map(({ ship: other, assigned }, index) => {
+  const berths = new Map();
+  const fleetSvg = fleet.map(({ ship: other, assigned, group, selected }) => {
     const flight = other.travelPlan;
     const origin = point(flight?.from ?? other.location, flight?.to);
     const arrival = flight ? point(flight.to, flight.from) : origin;
     if (!origin || !arrival) return '';
     const fraction = flight ? Math.min(0.96, (flight.totalDays - flight.daysRemaining + 0.5) / flight.totalDays) : 0;
-    const x = origin.x + (arrival.x - origin.x) * fraction + (flight ? 10 : 22 + index * 10);
-    const y = origin.y + (arrival.y - origin.y) * fraction - 18;
-    return `<g class="map-fleet" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" role="img" aria-label="${attr(other.name)}${assigned ? ', scheduled service ship' : ', fleet ship'}">
-      <title>${attr(other.name)}${assigned ? ' · scheduled service' : ' · fleet'}</title>
-      <path d="M0 -6 L5 4 L0 2 L-5 4 Z" fill="${assigned ? '#fcd34d' : '#a5b4fc'}" stroke="#0f172a" stroke-width="1"/>
+    const key = flight ? `${flight.from}>${flight.to}` : other.location;
+    const number = berths.get(key) ?? 0;
+    berths.set(key, number + 1);
+    const x = origin.x + (arrival.x - origin.x) * fraction + (flight ? 10 : origin.x > 480 ? -25 : 22) + number % 4 * 8;
+    const y = origin.y + (arrival.y - origin.y) * fraction - 18 - Math.floor(number / 4) * 7;
+    const affiliation = assigned ? 'scheduled service ship' : group ?? 'fleet ship';
+    return `<g class="map-fleet" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" role="img" aria-label="${attr(other.name)}, ${attr(affiliation)}">
+      <title>${attr(other.name)} · ${attr(affiliation)}</title>
+      ${selected ? '<circle r="7" fill="#0f172a" stroke="#7dd3fc" stroke-width="1.5"/>' : ''}
+      <path d="M0 -6 L5 4 L0 2 L-5 4 Z" fill="${assigned ? '#fcd34d' : group ? '#67e8f9' : '#a5b4fc'}" stroke="#0f172a" stroke-width="1"/>
     </g>`;
   }).join('');
 

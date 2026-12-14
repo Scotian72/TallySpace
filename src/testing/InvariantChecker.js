@@ -8,6 +8,8 @@ import { FACTIONS, FACTION_IDS, CRISES, CRISIS_IDS } from '../data/factions.js';
 import { SERVICE_ROUTE, BID_TERMS } from '../data/serviceRoutes.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
 import { chainProblems } from '../engine/SupplyChain.js';
+import { fleetCommandProblems } from '../engine/FleetCommand.js';
+import { operatorHullLimit } from '../data/fleetCommand.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
 const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
@@ -59,6 +61,7 @@ export function runInvariantChecks(ctx) {
     checkFactions(session, failures);
     checkService(session, failures);
     failures.push(...chainProblems(session));
+    failures.push(...fleetCommandProblems(session));
     if ((ship?.historyLog?.length ?? 0) > 100) failures.push('Ship history log is not capped');
     if ((company?.eventLog?.length ?? 0) > 400) failures.push('Captain\'s log is not capped');
     (company?.crew ?? []).forEach((c) => { if (c.level > 10) failures.push(`${c.name} is above the level cap`); });
@@ -202,7 +205,7 @@ function checkFleet(session, failures) {
     everyone.push(...e.crew);
   });
   if (new Set(everyone).size !== everyone.length) failures.push('A crew member is on two ships at once');
-  if (fleet.length > 3) failures.push('Fleet larger than the operator licence');
+  if (fleet.length + 1 > operatorHullLimit(session.fleetCommand.chartered)) failures.push('Fleet larger than the operator licence');
   fleet.forEach((e) => e.crew.forEach((c) => {
     const r = c.captainRecord;
     if (r && (!isFiniteNumber(r.trust) || r.trust < 0 || r.trust > 100)) failures.push(`${c.name}: captain trust out of range`);

@@ -15,6 +15,7 @@ import { computeCareer } from './Career.js';
 import { validateSave } from './SaveValidator.js';
 import * as Yard from './Shipyard.js';
 import * as Fleet from './Fleet.js';
+import * as FleetCommand from './FleetCommand.js';
 import * as ServiceRoutes from './ServiceRoutes.js';
 import * as SupplyChain from './SupplyChain.js';
 import { resolveFleetCall } from './FleetCalls.js';
@@ -116,6 +117,7 @@ export default class GameSession {
     this.shipOrder = null;
     this.wearLog = {};
     this.fleet = []; // ships run by hired captains (see Fleet.js); this.ship is yours
+    this.fleetCommand = FleetCommand.newFleetCommand();
     this.serviceBook = ServiceRoutes.newServiceBook();
     this.supplyChain = SupplyChain.newSupplyChain(this.day);
     this.fleetNextId = 1;
@@ -233,11 +235,12 @@ export default class GameSession {
     Reach.loadReach(s, data.reach);
     Trade.loadMarket(s, data.market);
     Factions.loadFactions(s, data.factions);
-    s.fleetNextId = Math.max(s.fleetNextId, s.fleet.length + 1);
+    s.fleetNextId = Math.max(1, Number.isSafeInteger(s.fleetNextId) ? s.fleetNextId : 1, ...s.fleet.map(({ id }) => Number(id.slice(3)) + 1));
     s.company = company;
     s.ship = company.fleet[0];
     s.contractBoard = board;
     s.supplyChain = SupplyChain.loadSupplyChain(s, data.supplyChain);
+    s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
     s.ship.crewCount = company.crew.length;
     s.ship.historyLog = (s.ship.historyLog ?? []).slice(0, HISTORY_KEPT);
     if (!s.stats.quarterStart) s.stats.quarterStart = s.quarterSnapshot();
@@ -285,6 +288,7 @@ export default class GameSession {
       shipOrder: deepCopy(this.shipOrder),
       wearLog: deepCopy(this.wearLog),
       fleet: Fleet.serializeFleet(this),
+      fleetCommand: deepCopy(this.fleetCommand),
       serviceBook: ServiceRoutes.serializeServiceBook(this),
       supplyChain: deepCopy(this.supplyChain),
       fleetNextId: this.fleetNextId,
@@ -453,13 +457,14 @@ export default class GameSession {
     return null;
   }
 
-  launch({ to, baseDays, contractId = null }) {
+  launch({ to, baseDays, contractId = null, daysOverride = null }) {
     const fuelCost = this.getJumpFuelCost();
-    const days = this.voyageDaysFor(to, baseDays);
+    const days = daysOverride ?? this.voyageDaysFor(to, baseDays);
     const toll = Regions.tollFor(this, this.ship.location, to);
     if (toll) {
       this.company.cash -= toll;
       this.trackFinance({ otherExpense: toll });
+      this.recordTaskFleetCost(FleetCommand.FLAGSHIP, toll);
       this.stats.gateJumps = (this.stats.gateJumps ?? 0) + 1;
     }
     this.ship.fuel = Math.max(0, this.ship.fuel - fuelCost);
@@ -815,6 +820,7 @@ export default class GameSession {
 
   travel(destinationId, { fromCourse = false } = {}) {
     const g = this.guard(); if (g) return g;
+    if (this.taskFleetFor(FleetCommand.FLAGSHIP)?.run) return this.say('Wait for the fleet to finish its current passage.', false);
     const from = this.currentSystem;
     const to = systemById[destinationId];
     if (this.ship.activeContract) return this.say('Finish the active contract first.', false);
@@ -860,6 +866,44 @@ export default class GameSession {
   renameFleetShip(id, name) { return Fleet.renameFleetShip(this, id, name); }
   getFleetSaleQuote(entry) { return Fleet.getFleetSaleQuote(this, entry); }
   sellFleetShip(id) { return Fleet.sellFleetShip(this, id); }
+  taskFleetFor(id) { return FleetCommand.taskFleetFor(this, id); }
+  getFleetCommandView() { return FleetCommand.fleetCommandView(this); }
+  recordTaskFleetCost(id, cost) { FleetCommand.recordCost(this, id, cost); }
+  getShipJobOffers(id) {
+    const entry = Fleet.getFleetShip(this, id);
+    return entry ? Fleet.shipJobOffers(this, entry) : [];
+  }
+  shipDispatchBlocker(id, port, mode) { return Fleet.shipDispatchBlocker(this, Fleet.getFleetShip(this, id), port, mode); }
+  groupDispatchBlocker(id, port, mode) {
+    const group = this.fleetCommand.groups.find((item) => item.id === id);
+    return FleetCommand.groupDispatchBlocker(this, group, port, mode);
+  }
+  fleetCommandAction(action, ...args) {
+    const g = this.guard();
+    if (g) return g;
+    const execute = {
+      charter: FleetCommand.registerCharter,
+      create: FleetCommand.createFleet,
+      disband: FleetCommand.disbandFleet,
+      assign: FleetCommand.assignMember,
+      order: FleetCommand.setGroupOrder,
+      'ship-dispatch': Fleet.dispatchShip,
+      'ship-job': Fleet.approveShipJob,
+      'group-dispatch': FleetCommand.dispatchGroup,
+      'group-sail': FleetCommand.sailWithFlagship,
+      'group-job': FleetCommand.launchGroupJob
+    };
+    return Object.hasOwn(execute, action) ? execute[action](this, ...args) : this.say('Unknown fleet command.', false);
+  }
+  prepareFlagshipFleetLaunch() {
+    const g = this.guard();
+    if (g) return g.message;
+    letOpportunityPass(this);
+    const after = this.guard();
+    if (after) return after.message;
+    this.course = null;
+    return null;
+  }
   getServiceView() { return ServiceRoutes.serviceView(this); }
 
   bidForService(entryId, terms) {
@@ -942,6 +986,7 @@ export default class GameSession {
   }
 
   getContractBlocker(contract) {
+    if (this.taskFleetFor(FleetCommand.FLAGSHIP)?.run) return 'Wait for the fleet to finish its current passage.';
     if (!contract) return 'Contract no longer available.';
     if (this.ship.activeContract) return 'Already on a contract.';
     if (this.ship.location !== contract.origin) return `Ship is not at ${systemById[contract.origin].short}.`;
@@ -1302,6 +1347,7 @@ export default class GameSession {
     const wages = this.dailyWages + this.fleetWages + Derelict.partyWages(this);
     company.cash -= wages;
     this.trackFinance({ wages });
+    this.recordTaskFleetCost(FleetCommand.FLAGSHIP, this.dailyWages);
     if (company.cash < 0 && wages > 0) {
       [...company.crew, ...this.fleet.flatMap((e) => e.crew)].forEach((c) => { if (!c.isFounder) { c.morale = clamp(c.morale - 3); c.loyalty = clamp(c.loyalty - 1); } });
       this.log(`Payroll bounced ($${wages}). The crew is not happy.`);
@@ -1310,6 +1356,7 @@ export default class GameSession {
       const fee = this.getDockFee();
       company.cash -= fee;
       this.trackFinance({ fees: fee });
+      this.recordTaskFleetCost(FleetCommand.FLAGSHIP, fee);
     }
 
     // Crew: fatigue, morale, healing, and quitting.
@@ -1376,6 +1423,7 @@ export default class GameSession {
     else if (!this.pendingEvent && !this.pendingFleetCall && this.storyBeat('docked')) { /* a character's story moved on */ }
     else maybeTriggerEvent(this, 'docked');
 
+    FleetCommand.advanceTaskFleets(this);
     this.processLoan();
     this.checkSolvency();
     this.stats.peakCash = Math.max(this.stats.peakCash, company.cash);
@@ -1441,6 +1489,7 @@ export default class GameSession {
       ship.fuel = Math.max(0, ship.fuel + units - burn);
       company.cash -= units * price;
       this.trackFinance({ fuel: units * price });
+      this.recordTaskFleetCost(FleetCommand.FLAGSHIP, units * price);
       this.log(`Ran dry mid-lane. Emergency fuel tender: ${units} units at $${price} each.`);
     }
 
@@ -1675,6 +1724,7 @@ export default class GameSession {
       serviceBook: ServiceRoutes.serializeServiceBook(this),
       supplyChain: deepCopy(this.supplyChain),
       setupChoices: this.setupChoices,
+      fleetCommand: deepCopy(this.fleetCommand),
       currentSystem: ship.location,
       systems,
       currentContracts: this.contractBoard.contracts,

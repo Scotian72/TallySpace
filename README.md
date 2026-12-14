@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.4**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
+Current version **v3.6.5**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
 
 ## Run it
 
@@ -29,6 +29,8 @@ Then open http://localhost:8080.
 9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
 10. **Open a regular route.** After the opening, add a second ship, give it a captain, and open the Arclight Supply Run in **Fleet**. At reputation 32 you can bid against Marrow Line for ten sailings between New Canaan and Arclight. Deliver six on time to qualify for renewal and earn the one-time $8,000 establishment bonus.
 11. **Run a supply chain.** On the Bridge, open **Atlas → Cinder Belt**. Under **Cinder Ore Run**, assign a fleet ship with a captain and room for 48 units. It sails to Ember Wells, takes available ore tenders to Tern Kilns, and returns for the next batch while you fly the flagship. The chart tracks its status and deliveries. Tern still posts plates separately for Bellows. Fly them yourself, assign a free ship at pickup, or pass them to Windlass Freight. If you leave a tender unanswered, Windlass can take it after the claim window.
+12. **Dispatch ships from the chart.** Choose a ship in **Chart orders for**, set what it should do when it arrives, and select a station. Choose whether the captain asks you to approve jobs, works within one sector, or finds work across the licensed network. Existing voyages finish before new dispatch orders take effect.
+13. **Command fleets.** Create a fleet, assign up to five ships, and choose a commander and roles. A $65,000 fleet charter at a shipyard with reputation 40 opens five fleets and 25 hulls. Dispatch from the chart or accept bulk freight, patrol, or survey contracts under **Fleet**. When your flagship is part of a formation, you order its departure yourself.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -61,6 +63,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Fleet.js` | Fleet ships run by hired captains: buying, crew transfers, standing orders, the daily run, selling, save/load |
 | `src/engine/ServiceRoutes.js`, `src/data/serviceRoutes.js` | Regular service tenders, agreed rates, sailings, standby, fees, renewal and the first company route |
 | `src/engine/SupplyChain.js`, `src/data/supplyChain.js` | The Cinder Belt’s recurring ore assignment, ore and plate tenders, fallback carrier, production and shipment reports |
+| `src/engine/FleetCommand.js`, `src/data/fleetCommand.js` | Fleet charter, assignments and roles, formation travel, group contracts, and fleet receipts |
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
 | `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
 | `src/engine/Derelict.js`, `src/data/derelict.js` | The derelict start: the orbit timer, systems, parts, the work party, salvage, rescue, scrapping, the recovered logs and the war lore |
@@ -87,6 +90,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.5 — Fleet command
+
+- Give a fleet ship a destination on the chart and order it to hold, work from port, work the sector, or roam. Captain authority controls whether jobs need approval and where the captain can look for autonomous work.
+- Charter up to five fleets with five ships each. Choose ship roles and a commander. Bulk freight convoys, patrols and surveys use the formation's actual holds, weapons and sensors. Fleet contracts have separate receipts and operating costs.
+- Your flagship can sail in a fleet and leave it once it docks. The Cinder Ore Run and Arclight service remain individual assignments.
 
 ### v3.6.4 — Cinder Ore Run
 

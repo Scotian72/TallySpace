@@ -13,7 +13,7 @@ import { GOODS, TRADE_RULES } from '../data/trade.js';
 import { FACTIONS, FACTION_RULES } from '../data/factions.js';
 import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js';
 import { avatar, icon, sectorMap, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
-import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES } from '../data/shipyard.js';
+import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { DEFAULT_DESIGN, designStats, designOptions, averageCondition, tradeInValue } from '../engine/ShipBuilder.js';
 import { MAX_LEVEL, XP_PER_LEVEL } from '../engine/CrewMember.js';
 import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES } from '../engine/Fleet.js';
@@ -22,7 +22,8 @@ import { REACH_RULES, RIVAL, CONDITIONS, standingLabel, relationLabel, rivalMood
 import { BID_TERMS, SERVICE_ROUTE } from '../data/serviceRoutes.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
-import { FLEET_RULES } from '../data/shipyard.js';
+import { COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_JOBS, TASK_FLEET_RULES, operatorHullLimit } from '../data/fleetCommand.js';
+import { FLAGSHIP, FLEET_ROLES } from '../engine/FleetCommand.js';
 import { POSTS, POST_IDS, OFFICER_RULES, potentialLabel } from '../data/officers.js';
 import { postOf, rankOf, daysInPost, officerEffects, officersOf, potentialKnown } from '../engine/Officers.js';
 import { CHARACTER_BY_ID } from '../data/characters.js';
@@ -166,6 +167,8 @@ export default class UIController {
     this.el = (id) => document.getElementById(id);
     this.activeTab = 'bridge';
     this.mapSelection = null;
+    this.mapDispatch = '';
+    this.mapArrivalOrder = 'hold';
     this.mapRegion = null; // null: follow the ship
     this.mapOverview = false;
     this.onAction = () => {};
@@ -281,6 +284,34 @@ export default class UIController {
       return;
     }
     if (action === 'fleet-order') { this.onAction('fleet-order', `${target.dataset.ship}|${target.dataset.field}|${arg}`); return; }
+    if (action === 'map-dispatch-target' || action === 'map-arrival-order') {
+      if (action === 'map-dispatch-target') this.mapDispatch = arg;
+      else this.mapArrivalOrder = arg;
+      this.onAction('render');
+      return;
+    }
+    if (action === 'show-on-chart') {
+      this.mapDispatch = arg;
+      this.mapSelection = null;
+      this.mapOverview = false;
+      const nextRegion = target.dataset.region;
+      if (nextRegion) this.mapRegion = nextRegion;
+      if (this.activeTab === 'bridge') this.onAction('render');
+      else this.showTab('bridge');
+      return;
+    }
+    if (action === 'fleet-create') {
+      this.onAction('fleet-command', { command: 'create', args: [this.el('fleet-group-name').value] });
+      return;
+    }
+    if (action === 'fleet-assign') {
+      this.onAction('fleet-command', { command: 'assign', args: [target.dataset.ship, arg || null] });
+      return;
+    }
+    if (action === 'fleet-group-setting') {
+      this.onAction('fleet-command', { command: 'order', args: [target.dataset.group, target.dataset.field, arg, target.dataset.ship] });
+      return;
+    }
     if (action === 'set-post') { this.onAction('set-post', `${target.dataset.index}|${arg}`); return; }
     if (action === 'fleet-post') { this.onAction('fleet-post', `${target.dataset.ship}|${target.dataset.index}|${arg}`); return; }
     if (action === 'map-clear') { this.mapSelection = null; this.onAction('render'); return; }
@@ -509,20 +540,65 @@ export default class UIController {
     </section>`;
   }
 
+  dispatchPanel(s, selected, port) {
+    const modes = Object.entries(DISPATCH_MODES);
+    const ship = s.getFleetShip(selected);
+    const group = s.fleetCommand.groups.find(({ id }) => id === selected);
+    const disabled = s.isOver || s.hasBlockingEvent || s.pendingCombat || s.pendingFleetCall;
+    const blocker = port ? ship ? s.shipDispatchBlocker(ship.id, port, this.mapArrivalOrder)
+      : group ? s.groupDispatchBlocker(group.id, port, this.mapArrivalOrder) : 'Choose a ship or fleet.' : null;
+    const scope = ship ? `<label>Captain’s authority <select data-action="fleet-order" data-ship="${esc(ship.id)}" data-field="authority" ${disabled ? 'disabled' : ''}>
+      ${Object.entries(COMMAND_AUTHORITY).map(([key, item]) => `<option value="${key}" ${ship.orders.authority === key ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></label>` : '';
+    const status = ship ? s.fleetStatus(ship).text : group ? s.getFleetCommandView().groups.find(({ id }) => id === group.id).status : null;
+    const currentOrder = ship?.orders.dispatch ?? group?.order;
+    return `<section class="dispatch-panel" aria-label="Map orders">
+      <div class="dispatch-fields">
+        <label>Chart orders for <select data-action="map-dispatch-target">
+          <option value="">Flagship</option>
+          ${s.fleetCommand.groups.map((item) => `<option value="${esc(item.id)}" ${selected === item.id ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}
+          ${s.fleet.filter((entry) => !s.taskFleetFor(entry.id)).map((entry) => `<option value="${esc(entry.id)}" ${selected === entry.id ? 'selected' : ''}>${esc(entry.ship.name)}</option>`).join('')}
+        </select></label>
+        ${scope}
+        ${selected ? `<label>On arrival <select data-action="map-arrival-order">${modes.map(([key, label]) => `<option value="${key}" ${this.mapArrivalOrder === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : ''}
+      </div>
+      ${status ? `<p><strong>${esc(status)}</strong>${currentOrder ? ` <span class="subtext">${esc(systemById[currentOrder.port].short)} · ${esc(DISPATCH_MODES[currentOrder.mode])}</span>` : ''}</p>` : ''}
+      ${selected ? port ? `<div class="controls"><button type="button" class="btn-primary" data-action="fleet-command"
+        data-arg="${ship ? 'ship-dispatch' : 'group-dispatch'}|${esc(selected)}|${esc(port)}|${this.mapArrivalOrder}" ${disabled || blocker ? 'disabled' : ''}>Send to ${esc(systemById[port].short)}</button>
+        <button type="button" class="btn-ghost" data-action="map-clear">Clear destination</button></div>
+        ${blocker ? `<p class="warning">${esc(blocker)}</p>` : ''}` : '<p class="subtext">Select a station on the chart to give a destination.</p>' : ''}
+      ${ship ? this.shipWorkOffers(s, ship, disabled) : ''}
+      ${group ? '<button type="button" class="link-btn" data-action="goto-tab" data-arg="fleet">Fleet contracts and formation ▸</button>' : ''}
+    </section>`;
+  }
+
+  shipWorkOffers(s, ship, disabled = s.isOver) {
+    const offers = s.getShipJobOffers(ship.id);
+    if (!offers.length) return '';
+    return `<div class="captain-offers"><h3>Jobs for your approval</h3><ul>
+      ${offers.map(({ contract, chance, payout }) => `<li><span>${esc(contract.type)} to ${esc(systemById[contract.destination].short)} · ${money(payout)} · ${chance}% odds · expires day ${contract.expiryDay}</span>
+        <button type="button" class="btn-secondary" data-action="fleet-command" data-arg="ship-job|${esc(ship.id)}|${esc(contract.id)}" ${disabled ? 'disabled' : ''}>Approve job</button></li>`).join('')}
+    </ul></div>`;
+  }
+
   renderBridge(s, m) {
     const { ship } = s;
     const docked = !ship.travelPlan;
     const here = s.currentSystem;
     // A gate stays selectable without a licence, so the travel panel can say why.
-    const free = docked && !s.isOver && !s.hasBlockingEvent && !ship.activeContract;
-    const canTravelTo = free ? [...new Set([...systemsIn(this.mapRegion ?? s.region).map((x) => x.id), ...here.connectedSystems.filter((id) => s.laneOpen(here.id, id) || isGateLane(here.id, id))])].filter((id) => id !== here.id) : [];
+    const free = docked && !s.isOver && !s.hasBlockingEvent && !ship.activeContract && !s.taskFleetFor(FLAGSHIP)?.run;
+    const selectedShip = s.getFleetShip(this.mapDispatch);
+    const mapDispatch = (!s.taskFleetFor(this.mapDispatch) && selectedShip) || s.fleetCommand.groups.some(({ id }) => id === this.mapDispatch) ? this.mapDispatch : '';
+    const viewedRegion = this.mapRegion ?? s.region;
+    const stations = systemsIn(viewedRegion);
+    const canTravelTo = mapDispatch ? [...new Set([...stations.map(({ id }) => id), ...mapGates(s, viewedRegion).map(({ to }) => to)])]
+      : free ? [...new Set([...stations.map(({ id }) => id), ...here.connectedSystems.filter((id) => s.laneOpen(here.id, id) || isGateLane(here.id, id))])].filter((id) => id !== here.id) : [];
     if (this.mapSelection && !canTravelTo.includes(this.mapSelection)) this.mapSelection = null;
     const progress = ship.travelPlan ? (ship.travelPlan.totalDays - ship.travelPlan.daysRemaining + 0.5) / ship.travelPlan.totalDays : 0;
     const shipRegion = s.region;
     if (this.mapRegion === shipRegion) this.mapRegion = null;
     const viewRegion = this.mapRegion ?? shipRegion;
     const local = systemsIn(viewRegion);
-    const chartedRoute = routeLanes(s, this.mapSelection);
+    const chartedRoute = routeLanes(s, mapDispatch ? null : this.mapSelection);
     const chain = !this.mapOverview && viewRegion === CINDER_CHAIN.region ? s.getSupplyChainView() : null;
     const ore = CINDER_CHAIN.legs.ore;
     const serviceLane = chain?.oreRoute.assigned ? [ore.from, ore.to].sort().join('|')
@@ -534,10 +610,11 @@ export default class UIController {
       ...chainLeg, name: CINDER_CHAIN.carrier, progress: chain.carrierProgress
     } : null;
     const fleet = s.fleet.map((entry) => ({
-      ship: entry.ship, assigned: s.serviceBook.active?.entryId === entry.id || s.supplyChain.oreRouteEntryId === entry.id
+      ship: entry.ship, assigned: s.serviceBook.active?.entryId === entry.id || s.supplyChain.oreRouteEntryId === entry.id,
+      group: s.taskFleetFor(entry.id)?.name, selected: mapDispatch === entry.id || s.taskFleetFor(entry.id)?.id === mapDispatch
     }));
     const map = this.mapOverview ? drawAtlas(s, chartedRoute)
-      : sectorMap({ systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion), region: REGIONS[viewRegion], route: chartedRoute, points: pointMarks(s), fleet, serviceLane, chainLane, chainCarrier });
+      : sectorMap({ systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion), region: REGIONS[viewRegion], route: chartedRoute, points: pointMarks(s), fleet, serviceLane, chainLane, chainCarrier, dispatch: Boolean(mapDispatch) });
     const regionTabs = `<div class="map-regions" role="group" aria-label="Map controls">
       <button type="button" class="map-region-btn ${this.mapOverview ? 'active' : ''}" data-action="map-view" data-arg="atlas" aria-pressed="${this.mapOverview}">Atlas</button>
       <button type="button" class="map-region-btn ${this.mapOverview ? '' : 'active'}" data-action="map-view" data-arg="sector" aria-pressed="${!this.mapOverview}">Sector chart</button>
@@ -547,7 +624,9 @@ export default class UIController {
     </div>`;
 
     let travelPanel = '';
-    if (this.mapSelection && !here.connectedSystems.includes(this.mapSelection)) {
+    if (mapDispatch) {
+      travelPanel = '';
+    } else if (this.mapSelection && !here.connectedSystems.includes(this.mapSelection)) {
       travelPanel = coursePanel(s, this.mapSelection);
     } else if (this.mapSelection) {
       const to = systemById[this.mapSelection];
@@ -611,6 +690,7 @@ export default class UIController {
       <div class="bridge">
         <div class="bridge-map panel">
           ${regionTabs}
+          ${!this.mapOverview && s.fleet.length ? this.dispatchPanel(s, mapDispatch, this.mapSelection) : ''}
           ${map}
           ${this.mapOverview ? '' : `<p class="subtext map-note">${esc(REGIONS[viewRegion].blurb)}${viewRegion !== shipRegion ? ` Your ship is in ${esc(REGIONS[shipRegion].name)}.` : ''}</p>`}
           ${travelPanel}
@@ -1222,11 +1302,69 @@ export default class UIController {
     </section>`;
   }
 
+  fleetCommandPanel(s) {
+    const view = s.getFleetCommandView();
+    const disabled = s.isOver || s.hasBlockingEvent || s.pendingCombat || s.pendingFleetCall;
+    const hullById = new Map(view.hulls.map((hull) => [hull.id, hull]));
+    const setting = (group, field, choices, current, member = '') => `<select data-action="fleet-group-setting" data-group="${esc(group.id)}" data-field="${field}" data-ship="${esc(member)}" ${disabled || group.run ? 'disabled' : ''}>
+      ${choices.map(([value, label]) => `<option value="${esc(value)}" ${current === value ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+    const groups = view.groups.map((group) => {
+      const members = group.members.map(({ id, role }) => {
+        const hull = hullById.get(id);
+        return `<li><span><strong>${esc(hull.name)}</strong> · ${hull.underway ? 'En route to ' : ''}${esc(hull.port)}</span>
+          <label>Role for ${esc(hull.name)} ${setting(group, 'role', Object.entries(FLEET_ROLES), role, id)}</label></li>`;
+      }).join('');
+      const leaders = [['', 'Choose a commander'], ...group.members.filter(({ id }) => hullById.get(id).captain).map(({ id }) => [id, `${hullById.get(id).captain} · ${hullById.get(id).name}`])];
+      const lead = s.getFleetShip(group.commander);
+      const offers = group.offers.map((offer) => `<li><span><strong>${esc(systemById[offer.to].short)}</strong> · ${money(offer.payout)} · ${offer.chance}% odds · ${offer.days} day(s)</span>
+        ${offer.blocker ? `<span class="subtext">${esc(offer.blocker)}</span>` : `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="group-job|${esc(group.id)}|${esc(offer.to)}" ${disabled ? 'disabled' : ''}>Take fleet contract</button>`}</li>`).join('');
+      const history = group.receipts.map((item) => `<li>Day ${item.day} · ${esc(FLEET_JOBS[item.kind].name)} to ${esc(systemById[item.to].short)} · ${item.result === 'SUCCESS' ? 'Completed' : item.result === 'PARTIAL' ? 'Partial delivery' : 'Failed'} · ${money(item.paid)}</li>`).join('');
+      return `<section class="command-fleet" aria-label="${esc(group.name)}">
+        <div class="panel-head"><h3>${esc(group.name)}</h3><span class="subtext">${group.members.length}/${TASK_FLEET_RULES.shipsPerGroup} ships</span></div>
+        <p><strong>${esc(group.status)}</strong>${group.order ? ` · ${esc(DISPATCH_MODES[group.order.mode])}` : ''}</p>
+        <div class="dispatch-fields">
+          <label>Commander ${setting(group, 'commander', leaders, group.commander ?? '')}</label>
+          <label>Contract type ${setting(group, 'duty', Object.entries(FLEET_JOBS).map(([key, job]) => [key, job.name]), group.duty)}</label>
+          ${lead ? `<label>Commander’s authority <select data-action="fleet-order" data-ship="${esc(lead.id)}" data-field="authority" ${disabled ? 'disabled' : ''}>
+            ${Object.entries(COMMAND_AUTHORITY).map(([key, item]) => `<option value="${key}" ${lead.orders.authority === key ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></label>` : ''}
+        </div>
+        <ul class="command-members">${members || '<li class="subtext">Assign ships using Fleet assignments.</li>'}</ul>
+        <div class="controls">
+          <button type="button" class="btn-secondary" data-action="show-on-chart" data-arg="${esc(group.id)}" data-region="${esc(systemById[group.from ?? group.run?.from ?? group.order?.port]?.region ?? '')}">Send from chart</button>
+          ${group.maySail ? `<button type="button" class="btn-primary" data-action="fleet-command" data-arg="group-sail|${esc(group.id)}" ${disabled ? 'disabled' : ''}>Sail next leg with flagship</button>` : ''}
+          ${group.order ? `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="order|${esc(group.id)}|hold" ${disabled ? 'disabled' : ''}>Stand down</button>` : ''}
+          ${group.canDisband ? `<button type="button" class="btn-ghost" data-action="fleet-command" data-arg="disband|${esc(group.id)}" ${disabled ? 'disabled' : ''}>Disband fleet</button>` : ''}
+        </div>
+        ${group.hasFlagship && group.target ? '<p class="subtext">If the ships are spread out, fly the flagship to the rendezvous. When docked together, you choose when the fleet sails.</p>' : ''}
+        ${group.from && group.members.length ? `<details class="command-jobs"><summary>Contracts at ${esc(systemById[group.from].short)}</summary>
+          ${offers ? `<ul>${offers}</ul>` : `<p class="subtext">${esc(group.blocked ?? 'The fleet is already committed.')}</p>`}</details>` : ''}
+        <p class="subtext">Receipts ${money(group.income)} · recorded running costs ${money(group.costs)} · balance ${signed(group.income - group.costs)}</p>
+        ${history ? `<details><summary>Recent fleet receipts</summary><ul class="fleet-reports">${history}</ul></details>` : ''}
+      </section>`;
+    }).join('');
+    const roster = view.hulls.map((hull) => `<li><span><strong>${esc(hull.name)}</strong>${hull.id === FLAGSHIP ? ' · Flagship' : ''}</span>
+      <label>Fleet for ${esc(hull.name)} <select data-action="fleet-assign" data-ship="${esc(hull.id)}" ${disabled || hull.blocker ? 'disabled' : ''}>
+        <option value="">Independent</option>
+        ${view.groups.map((group) => `<option value="${esc(group.id)}" ${hull.groupId === group.id ? 'selected' : ''} ${group.id !== hull.groupId && (group.run || group.members.length >= TASK_FLEET_RULES.shipsPerGroup) ? 'disabled' : ''}>${esc(group.name)}</option>`).join('')}
+      </select></label>
+      ${hull.blocker ? `<span class="subtext">${esc(hull.blocker)}</span>` : ''}</li>`).join('');
+    return `<section class="panel fleet-command">
+      <div class="panel-head"><h2>${icon('route')} Fleet command</h2><span class="subtext">${view.groups.length}/${view.groupLimit} fleets</span></div>
+      ${view.chartered ? '' : `<p>Register a company fleet charter at a shipyard to command up to five fleets and 25 ships.</p>
+        <button type="button" class="btn-secondary" data-action="fleet-command" data-arg="charter" ${disabled || view.charterBlocker ? 'disabled' : ''}>Register fleet charter · ${money(TASK_FLEET_RULES.charterPrice)}</button>
+        ${view.charterBlocker ? `<p class="subtext">${esc(view.charterBlocker)}</p>` : ''}`}
+      ${view.groups.length < view.groupLimit ? `<div class="dispatch-fields"><label>Fleet name <input id="fleet-group-name" type="text" maxlength="24"></label>
+        <button type="button" class="btn-primary" data-action="fleet-create" ${disabled ? 'disabled' : ''}>Create fleet</button></div>` : ''}
+      <div class="command-grid">${groups}</div>
+      ${view.groups.length ? `<details class="command-roster" ${this.el('panel-fleet').querySelector?.('.command-roster:not([open])') ? '' : 'open'}><summary>Fleet assignments</summary><ul class="command-members">${roster}</ul></details>` : ''}
+    </section>`;
+  }
+
   renderFleet(s, m) {
     const { ship } = s;
     const fleetIncome = s.fleet.reduce((a, e) => a + e.totals.income - e.quarterStart.income, 0);
     const fleetCosts = s.fleet.reduce((a, e) => a + e.totals.costs - e.quarterStart.costs, 0);
-    const room = FLEET_RULES.maxShips - s.fleet.length;
+    const hullCap = operatorHullLimit(s.fleetCommand.chartered);
     const flagship = `<li class="fleet-card fleet-card--flag">
       ${shipProfile(shipLook(ship), { condition: averageCondition(ship) * 100, label: ship.name, seed: ship.name })}
       <div class="fleet-card__head"><div><strong>${esc(ship.name)}</strong> <span class="chip chip--you">You</span></div><span class="subtext">${esc(ship.hullClass ?? '')}</span></div>
@@ -1239,8 +1377,9 @@ export default class UIController {
     </li>`;
     const cards = s.fleet.map((e) => this.fleetCard(s, e)).join('');
     this.el('panel-fleet').innerHTML = `
+      ${this.fleetCommandPanel(s)}
       <div class="panel">
-        <div class="panel-head"><h2>${icon('ship')} Fleet</h2><span class="subtext">${s.fleet.length + 1} of ${FLEET_RULES.maxShips + 1} ships your operator licence allows</span></div>
+        <div class="panel-head"><h2>${icon('ship')} Ships</h2><span class="subtext">${s.fleet.length + 1} of ${hullCap} ships your operator licence allows</span></div>
         <div class="kv-grid">
           <div class="kv"><span>Fleet payroll</span><strong>${money(m.fleetWages)}/day</strong></div>
           <div class="kv"><span>Fleet this quarter</span><strong class="${fleetIncome - fleetCosts >= 0 ? 'good' : 'bad'}">${signed(fleetIncome - fleetCosts)}</strong></div>
@@ -1248,7 +1387,7 @@ export default class UIController {
         </div>
         <p class="subtext">You fly your own ship. Each fleet ship has a captain you appoint, who finds work, buys fuel and repairs on the company account and follows your standing orders. Fleet jobs count for half as much reputation as yours. Their wages and running costs come out of the same account, and anything financed is added to your loan.</p>
         <button type="button" class="link-btn" data-action="map-region" data-arg="${CINDER_CHAIN.region}">Manage the Cinder Ore Run on the map ▸</button>
-        ${s.fleet.length ? '' : `<p>${room > 0 ? 'No fleet ships yet. At New Canaan or Arclight Yard, open the <button type="button" class="link-btn" data-action="goto-tab" data-arg="shipyard">Shipyard</button> and choose <em>Add to fleet</em> on a used ship or a finished build.' : ''}</p>`}
+        ${s.fleet.length ? '' : '<p>No fleet ships yet. At New Canaan or Arclight Yard, open the <button type="button" class="link-btn" data-action="goto-tab" data-arg="shipyard">Shipyard</button> and choose <em>Add to fleet</em> on a used ship or a finished build.</p>'}
       </div>
       <ul class="fleet-list">${flagship}${cards}</ul>
       ${this.servicePanel(s)}`;
@@ -1265,7 +1404,8 @@ export default class UIController {
     const morale = e.crew.length ? Math.round(e.crew.reduce((a, c) => a + c.morale, 0) / e.crew.length) : 0;
     const onService = s.serviceBook.active?.entryId === e.id;
     const onOreRoute = s.supplyChain.oreRouteEntryId === e.id;
-    const locksOrder = (field) => ((onService || onOreRoute) && ['focus', 'sendTo'].includes(field)) || (onService && field === 'risk');
+    const group = s.taskFleetFor(e.id);
+    const locksOrder = (field) => ((onService || onOreRoute || group) && ['focus', 'sendTo'].includes(field)) || (onService && field === 'risk');
     const select = (field, options, current) => `<select data-action="fleet-order" data-ship="${esc(e.id)}" data-field="${field}" ${s.isOver || locksOrder(field) ? 'disabled' : ''}>${options.map(([v, label]) => `<option value="${esc(v)}" ${String(current) === String(v) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
     const destinations = [['', 'Nowhere: keep working'], ...systems.filter((sys) => sys.region === 'reach' || s.hasGateLicence()).map((sys) => [sys.id, `${sys.name} · ${REGIONS[sys.region].short}`])];
     const crewRows = e.crew.map((c, i) => `<li class="fleet-crew">
@@ -1305,6 +1445,7 @@ export default class UIController {
       ${onService ? '<p class="subtext">The scheduled route sets this ship’s work and destination. Staffing, maintenance, and radio orders still apply.</p>' : ''}
       ${onOreRoute ? '<p class="subtext">The Cinder Ore Run sets this ship’s work and destination. Risk, staffing, maintenance, and radio orders still apply.</p>' : ''}
       <div class="fleet-orders">
+        <label>Captain’s authority${select('authority', Object.entries(COMMAND_AUTHORITY).map(([key, item]) => [key, item.label]), orders.authority)}</label>
         <label>Work${select('focus', FOCUS_OPTIONS.map((f) => [f, f === 'any' ? 'Any contract' : `${f} only`]), orders.focus)}</label>
         <label>Risk${select('risk', Object.entries(RISK_POLICIES).map(([k, p]) => [k, `${p.label} (${p.minChance}%+ odds)`]), orders.risk)}</label>
         <label>Repair below${select('repairBelow', REPAIR_THRESHOLDS.map((n) => [n, `${n}%`]), orders.repairBelow)}</label>
@@ -1313,10 +1454,12 @@ export default class UIController {
         <label>Radio calls${select('calls', Object.entries(CALL_POLICIES).map(([k, p]) => [k, p.label]), orders.calls ?? 'ask')}</label>
       </div>
       <div class="controls">
-        <button type="button" class="btn-secondary" data-action="fleet-hold" data-arg="${esc(e.id)}|${orders.hold ? 'false' : 'true'}" ${s.isOver || onService || onOreRoute ? 'disabled' : ''}>${orders.hold ? 'Back to work' : 'Hold position'}</button>
+        <button type="button" class="btn-secondary" data-action="fleet-hold" data-arg="${esc(e.id)}|${orders.hold ? 'false' : 'true'}" ${s.isOver || onService || onOreRoute || group ? 'disabled' : ''}>${orders.hold ? 'Back to work' : 'Hold position'}</button>
+        ${group ? '' : `<button type="button" class="btn-secondary" data-action="show-on-chart" data-arg="${esc(e.id)}" data-region="${esc(systemById[ship.travelPlan?.to ?? ship.location].region)}">Send from chart</button>`}
         <button type="button" class="btn-ghost btn-ghost--danger" data-action="fleet-sell" data-arg="${esc(e.id)}" ${sale.blocker ? `disabled title="${esc(sale.blocker)}"` : ''}>Sell (${money(sale.value)})</button>
       </div>
       ${sale.blocker && docked ? `<p class="subtext">${esc(sale.blocker)}</p>` : ''}
+      ${this.shipWorkOffers(s, e)}
 
       ${this.captainHtml(s, e)}
 

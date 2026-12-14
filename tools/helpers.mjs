@@ -2,6 +2,7 @@ import GameSession from '../src/engine/GameSession.js';
 import RNG from '../src/engine/RNG.js';
 import { generateCompanionCandidates } from '../src/data/companionTemplates.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
+import { TASK_FLEET_RULES } from '../src/data/fleetCommand.js';
 
 // Builds a game exactly the way the New Game screen does.
 export function newTestGame({ seed = 1234, shipId = 'old-corvette', archetypeId = captainArchetypes[1].id, difficulty = 'normal', commandStyle = 'Measured' } = {}) {
@@ -27,4 +28,63 @@ export function newDerelictGame({ seed = 1234, archetypeId = captainArchetypes[1
     rng: new RNG(seed),
     setup: { scenario: 'derelict', captainName: 'Test Captain', captainArchetypeId: archetypeId, commandStyle, difficulty, friend, skiffName }
   });
+}
+
+// A solvent Classic operator with enough yard stock to exercise concurrent
+// fleets. Only starting resources are seeded. Commands and voyages use the
+// same entry points as a normal career.
+export function newFleetCommandGame({ seed = 1235, difficulty = 'normal', shipId, shipCount = TASK_FLEET_RULES.groupLimit * TASK_FLEET_RULES.shipsPerGroup } = {}) {
+  const game = newTestGame({ seed, difficulty, shipId });
+  game.company.cash = shipCount * 300000 + 300000;
+  game.reputation = 65;
+  game.gateLicence = { day: game.day };
+  if (!game.fleetCommandAction('charter').ok) throw new Error(game.lastMessage);
+  const classes = [
+    'mule', 'mule', 'mule', 'warden', 'warden',
+    'pathfinder', 'pathfinder', 'pathfinder', 'warden', 'warden',
+    'warden', 'warden', 'pathfinder', 'mule', 'mule',
+    'mule', 'mule', 'warden', 'warden', 'pathfinder',
+    'pathfinder', 'pathfinder', 'mule', 'warden'
+  ];
+  for (let index = 0; index < shipCount - 1; index += 1) {
+    const name = `Charter ${String(index + 1).padStart(2, '0')}`;
+    const id = `U-fixture-${index}`;
+    const classId = classes[index];
+    game.shipMarket[game.ship.location] = { day: game.day, listings: [
+      { id, name, classId, condition: 88, quirks: [], ageYears: 3, price: 140000, registry: `NC-${3000 + index}` }
+    ] };
+    if (!game.buyUsedForFleet(id, false).ok) throw new Error(game.lastMessage);
+    const entry = game.fleet.at(-1);
+    while (entry.crew.length < entry.ship.minCrew) {
+      if (!game.company.availableCrew.length) game.generateRecruitmentPool();
+      const pool = game.company.availableCrew;
+      const best = pool.reduce((at, crew, i) => crew.attributes.command > pool[at].attributes.command ? i : at, 0);
+      if (!game.hireToFleet(entry.id, best).ok) throw new Error(game.lastMessage);
+    }
+    game.setFleetOrder(entry.id, 'calls', 'captain');
+    game.setFleetOrder(entry.id, 'risk', 'bold');
+    game.setFleetOrder(entry.id, 'hold', true);
+  }
+  delete game.shipMarket[game.ship.location];
+  return game;
+}
+
+export function orderTestFleets(game) {
+  const formations = [
+    ['convoy', 'cargo', 'cargo', 'cargo', 'escort', 'escort'],
+    ['survey', 'survey', 'survey', 'survey', 'support', 'support'],
+    ['patrol', 'escort', 'escort', 'support', 'support', 'support'],
+    ['convoy', 'cargo', 'cargo', 'escort', 'escort', 'support'],
+    ['survey', 'survey', 'survey', 'support', 'support']
+  ];
+  for (const [index, [duty, ...roles]] of formations.entries()) {
+    if (!game.fleetCommandAction('create', `Charter Division ${index + 1}`).ok) throw new Error(game.lastMessage);
+    const { id } = game.fleetCommand.groups.at(-1);
+    for (const [slot, role] of roles.entries()) {
+      const entry = game.fleet[index * 5 + slot];
+      if (!game.fleetCommandAction('assign', entry.id, id).ok || !game.fleetCommandAction('order', id, 'role', role, entry.id).ok) throw new Error(game.lastMessage);
+    }
+    if (!game.fleetCommandAction('order', id, 'duty', duty).ok
+      || !game.fleetCommandAction('group-dispatch', id, game.ship.location, 'sector').ok) throw new Error(game.lastMessage);
+  }
 }

@@ -24,6 +24,8 @@ import * as SupplyChain from './SupplyChain.js';
 import { RIVAL, REACH_RULES } from '../data/reach.js';
 import { SERVICE_ROUTE } from '../data/serviceRoutes.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
+import { COMMAND_AUTHORITY, DISPATCH_MODES, operatorHullLimit } from '../data/fleetCommand.js';
+import { REGIONS } from '../data/regions.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const deepCopy = (value) => JSON.parse(JSON.stringify(value));
@@ -48,7 +50,10 @@ export const CALL_POLICIES = {
 };
 
 export function defaultOrders() {
-  return { focus: 'any', risk: 'steady', repairBelow: 60, staffing: 'lean', hold: false, sendTo: null, calls: 'ask' };
+  return {
+    focus: 'any', risk: 'steady', repairBelow: 60, staffing: 'lean', hold: false, sendTo: null, calls: 'ask',
+    authority: 'independent', workRegion: null, dispatch: null
+  };
 }
 
 function normalizeOrders(raw = {}) {
@@ -60,6 +65,11 @@ function normalizeOrders(raw = {}) {
   o.hold = Boolean(o.hold);
   if (o.sendTo && !systemById[o.sendTo]) o.sendTo = null;
   if (!CALL_POLICIES[o.calls]) o.calls = 'ask';
+  if (!Object.hasOwn(COMMAND_AUTHORITY, o.authority)) o.authority = 'independent';
+  if (!Object.hasOwn(REGIONS, o.workRegion)) o.workRegion = null;
+  const dispatch = o.dispatch;
+  o.dispatch = dispatch && Object.hasOwn(systemById, dispatch.port) && Object.hasOwn(DISPATCH_MODES, dispatch.mode)
+    ? { port: dispatch.port, mode: dispatch.mode, arrived: dispatch.arrived === true } : null;
   return o;
 }
 
@@ -90,6 +100,7 @@ function newEntry(s, ship) {
     idleDays: 0,
     lastLeaveDay: 0,
     reports: [],
+    jobOffers: [],
     totals: { income: 0, costs: 0 },
     quarterStart: { income: 0, costs: 0 },
     jobs: { succeeded: 0, partial: 0, failed: 0 },
@@ -111,6 +122,7 @@ export function spend(s, entry, amount, key) {
   s.company.cash -= amount;
   s.trackFinance({ [key]: amount });
   entry.totals.costs += amount;
+  s.recordTaskFleetCost(entry.id, amount);
   ServiceRoutes.recordFleetCost(s, entry, key, amount);
 }
 
@@ -154,6 +166,7 @@ export function workBlocker(s, entry) {
 
 export function chainFleetBlocker(s, entry, contract) {
   if (!entry) return 'That ship is no longer in the fleet.';
+  if (s.taskFleetFor(entry.id)) return 'This ship is assigned to a fleet.';
   if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry)) return 'This ship is committed to a regular route.';
   return chainPickupBlocker(s, entry, contract);
 }
@@ -188,6 +201,7 @@ export function sendChainFreight(s, entry, contract) {
 export function oreRouteBlocker(s, entry) {
   if (!entry) return 'That ship is no longer in the fleet.';
   if (s.supplyChain.oreRouteEntryId) return 'A fleet ship is already assigned to the ore run.';
+  if (s.taskFleetFor(entry.id)) return 'This ship is assigned to a fleet.';
   if (ServiceRoutes.routeAssignment(s, entry)) return 'This ship is committed to the Arclight Supply Run.';
   if (fleetView(s, entry).getCargoCapacity() < CINDER_CHAIN.oreUnits) return `Needs room for ${CINDER_CHAIN.oreUnits} cargo units.`;
   if (!entry.ship.captain) return 'Appoint a captain in the Fleet tab first.';
@@ -201,14 +215,14 @@ export function setOreRoute(s, entryId, assigned) {
   if (!assigned) {
     if (!SupplyChain.onOreRoute(s, entry)) return s.say('That ship is no longer assigned to the ore run.', false);
     s.supplyChain.oreRouteEntryId = null;
-    Object.assign(entry.orders, { hold: true, sendTo: null });
+    Object.assign(entry.orders, { hold: true, sendTo: null, dispatch: null });
     const next = entry.ship.travelPlan ? 'It will finish its current voyage, then hold at the destination.' : 'It will hold at its current port.';
     return s.say(`${entry.ship.name} has left the ${CINDER_CHAIN.oreRoute.name}. ${next}`);
   }
   const blocker = oreRouteBlocker(s, entry);
   if (blocker) return s.say(blocker, false);
   s.supplyChain.oreRouteEntryId = entry.id;
-  Object.assign(entry.orders, { hold: false, sendTo: null });
+  Object.assign(entry.orders, { hold: false, sendTo: null, dispatch: null });
   const next = entry.ship.travelPlan ? 'The captain will finish the current voyage first.' : 'The captain will start on the next day.';
   return s.say(`${entry.ship.name} assigned to the ${CINDER_CHAIN.oreRoute.name}. ${next}`);
 }
@@ -272,9 +286,20 @@ export function fleetStatus(s, entry) {
   const here = systemById[ship.location].short;
   const blocker = workBlocker(s, entry);
   if (blocker) return { code: 'stuck', text: `At ${here}. ${blocker}` };
+  const group = s.taskFleetFor(entry.id);
+  if (group) return { code: 'route', text: `At ${here}, serving with ${group.name}.` };
   if (ServiceRoutes.routeAssignment(s, entry)) return { code: 'route', text: `At ${here}, assigned to the ${SERVICE_ROUTE.name}` };
+  const destination = dispatchDestination(entry);
+  if (destination) {
+    const hop = nextHop(ship.location, destination, (a, b) => Reach.laneOpen(s, a, b));
+    return { code: hop ? 'route' : 'stuck', text: `At ${here}. ${hop ? 'Bound for' : 'Waiting for a lane to'} ${systemById[destination].short}.` };
+  }
+  if (entry.orders.dispatch?.mode === 'hold') return { code: 'hold', text: `At ${here}, holding on your orders.` };
   if (entry.orders.hold) return { code: 'hold', text: `Holding at ${here} on your orders` };
   if ((entry.holdUntil ?? 0) > s.day) return { code: 'hold', text: `Held at ${here} for ${entry.holdUntil - s.day} more day(s)` };
+  if (entry.orders.authority === 'approval' && entry.jobOffers.some((offer) => offer.expiryDay >= s.day)) {
+    return { code: 'hold', text: `At ${here}, waiting for you to approve a job.` };
+  }
   return { code: 'looking', text: `At ${here}, looking for work` };
 }
 
@@ -291,7 +316,8 @@ export function quoteFleetShip(s, { price, paid = 0 }) {
   const apr = DIFFICULTIES[s.difficulty].apr;
   const weeklyPayment = principal > 0 ? amortizedWeeklyPayment(newBalance, apr) : 0;
   const currentWeekly = owed > 0 ? s.loan.weeklyPayment : 0;
-  const blocker = getYardBlocker(s) ?? (s.fleet.length >= F.maxShips ? `Your operator licence covers ${F.maxShips + 1} ships, and you have ${F.maxShips + 1}.` : null);
+  const cap = operatorHullLimit(s.fleetCommand.chartered);
+  const blocker = getYardBlocker(s) ?? (s.fleet.length + 1 >= cap ? `Your operator licence covers ${cap} ships. ${s.fleetCommand.chartered ? 'Sell a hull to make room.' : 'Register a fleet charter to operate more.'}` : null);
   const financeBlocker = blocker
     ?? (s.loan.strikes > R.maxStrikesToFinance ? `${s.loan.lender} won't lend with ${s.loan.strikes} missed payments on your record.` : null)
     ?? (s.company.cash < downPayment ? `Needs $${downPayment.toLocaleString()} down (you have $${Math.max(0, s.company.cash).toLocaleString()}).` : null);
@@ -481,6 +507,7 @@ export function setFleetPost(s, entryId, crewIndex, postId) {
 export function setFleetOrder(s, entryId, field, value) {
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
+  if (['hold', 'sendTo'].includes(field) && s.taskFleetFor(entry.id)) return s.say('Give movement orders to the whole fleet from the chart.', false);
   if (['hold', 'sendTo'].includes(field) && ServiceRoutes.routeAssignment(s, entry)) {
     return s.say('Reassign or end the scheduled service before redirecting this ship.', false);
   }
@@ -510,12 +537,14 @@ export function setFleetOrder(s, entryId, field, value) {
       return s.say(`${name}: ${STAFFING[value].blurb}`);
     case 'hold':
       o.hold = value === true || value === 'true';
+      o.dispatch = null;
       if (o.hold) o.sendTo = null;
       return s.say(o.hold ? `${name}: hold position and wait for orders.` : `${name}: back to work.`);
     case 'sendTo': {
-      if (!value) { o.sendTo = null; return s.say(`${name}: no destination.`); }
+      if (!value) { o.sendTo = null; o.dispatch = null; return s.say(`${name}: no destination.`); }
       if (!systemById[value]) return s.say('Unknown destination.', false);
       if (systemById[value].region !== systemById[entry.ship.travelPlan?.to ?? entry.ship.location].region && !Regions.hasLicence(s)) return s.say(`${systemById[value].short} is beyond the gate: buy a transit licence first.`, false);
+      o.dispatch = null;
       if (value === entry.ship.location && !entry.ship.travelPlan) { o.sendTo = null; o.hold = true; return s.say(`${name} is already at ${systemById[value].short}: holding there.`); }
       o.sendTo = value;
       o.hold = false;
@@ -525,9 +554,74 @@ export function setFleetOrder(s, entryId, field, value) {
       if (!CALL_POLICIES[value]) return s.say('Unknown radio order.', false);
       o.calls = value;
       return s.say(`${name}: ${CALL_POLICIES[value].blurb}`);
+    case 'authority':
+      if (!Object.hasOwn(COMMAND_AUTHORITY, value)) return s.say('Choose a valid level of captain authority.', false);
+      o.authority = value;
+      o.workRegion = systemById[o.dispatch?.port ?? entry.ship.travelPlan?.to ?? entry.ship.location].region;
+      entry.jobOffers = [];
+      return s.say(`${name}: ${COMMAND_AUTHORITY[value].description}`);
     default:
       return s.say('Unknown order.', false);
   }
+}
+
+export function shipDispatchBlocker(s, entry, port, mode) {
+  if (!entry || !Object.hasOwn(systemById, port) || !Object.hasOwn(DISPATCH_MODES, mode)) return 'Choose a ship, port and arrival order.';
+  if (s.taskFleetFor(entry.id)) return 'Dispatch the fleet instead of one of its ships.';
+  if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry)) return 'End its regular route before redirecting this ship.';
+  if (!entry.ship.captain) return 'Appoint a captain first.';
+  const from = entry.ship.travelPlan?.to ?? entry.ship.location;
+  if (systemById[from].region !== systemById[port].region && !Regions.hasLicence(s)) return 'A company transit licence is required.';
+  return null;
+}
+
+export function dispatchShip(s, id, port, mode) {
+  const entry = getFleetShip(s, id);
+  const blocker = shipDispatchBlocker(s, entry, port, mode);
+  if (blocker) return s.say(blocker, false);
+  Object.assign(entry.orders, {
+    sendTo: null, hold: false, dispatch: { port, mode, arrived: false }, workRegion: systemById[port].region
+  });
+  entry.idleDays = 0;
+  entry.jobOffers = [];
+  const queued = entry.ship.travelPlan ? ' Queued after the current voyage.' : '';
+  return s.say(`${entry.ship.name} ordered to ${systemById[port].name}. ${DISPATCH_MODES[mode]}.${queued}`);
+}
+
+function dispatchDestination(entry) {
+  const { ship, orders: { dispatch } } = entry;
+  if (!dispatch || ship.location === dispatch.port) return null;
+  if (!dispatch.arrived || dispatch.mode === 'hold' || dispatch.mode === 'port') return dispatch.port;
+  if (dispatch.mode === 'sector' && systemById[ship.location].region !== systemById[dispatch.port].region) return dispatch.port;
+  return null;
+}
+
+function workRegion(entry) {
+  const { authority, workRegion: home, dispatch } = entry.orders;
+  if (authority === 'sector' || dispatch?.mode === 'sector') return home ?? systemById[entry.ship.location].region;
+  return null;
+}
+
+export function shipJobOffers(s, entry) {
+  if (entry.orders.authority !== 'approval' || entry.ship.travelPlan || entry.orders.hold || entry.orders.dispatch?.mode === 'hold'
+    || dispatchDestination(entry) || s.taskFleetFor(entry.id) || ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry)) return [];
+  const view = fleetView(s, entry);
+  return entry.jobOffers.filter((job) => job.expiryDay >= s.day && job.origin === entry.ship.location)
+    .map((job) => evaluateOffer(s, entry, view, job)).filter(Boolean);
+}
+
+export function approveShipJob(s, id, contractId) {
+  const entry = getFleetShip(s, id);
+  const offer = entry && shipJobOffers(s, entry).find(({ contract }) => contract.id === contractId);
+  if (!offer) return s.say('That offer is no longer available.', false);
+  const blocker = workBlocker(s, entry);
+  if (blocker) return s.say(blocker, false);
+  if (entry.holdUntil > s.day) return s.say(`Held until day ${entry.holdUntil}.`, false);
+  const { contract } = offer;
+  if (!depart(s, entry, fleetView(s, entry), contract.destination, contract, contract.durationDays)) return s.say('The ship cannot launch. Check the lane, fuel and company account.', false);
+  entry.jobOffers = [];
+  report(s, entry, `Owner approved ${contract.type} to ${systemById[contract.destination].short}.`);
+  return s.say(`${entry.ship.name} launched for ${systemById[contract.destination].short}.`);
 }
 
 export function renameFleetShip(s, entryId, name) {
@@ -554,6 +648,7 @@ export function getFleetSaleQuote(s, entry) {
   if (s.isOver) blocker = 'The company is closed.';
   else if (ServiceRoutes.routeAssignment(s, entry)) blocker = 'Reassign or end the scheduled service before selling this ship.';
   else if (SupplyChain.onOreRoute(s, entry)) blocker = 'End the ore assignment on the Cinder Belt chart before selling this ship.';
+  else if (s.taskFleetFor(entry.id)) blocker = 'Remove the ship from its fleet before selling it.';
   else if (entry.ship.travelPlan) blocker = `The ${entry.ship.name} is in flight.`;
   else if (!systemById[entry.ship.location].yard) blocker = 'Ships are sold at a shipyard: send her to New Canaan or Arclight Yard.';
   return { value, toLender, cash: value - toLender - severance, keep, laidOff: laidOff.length, severance, blocker };
@@ -606,6 +701,7 @@ function fleetDay(s, entry) {
   // Wages are paid with the company payroll; this books them to the ship.
   const payroll = entry.crew.reduce((a, c) => a + c.wage, 0);
   entry.totals.costs += payroll;
+  s.recordTaskFleetCost(entry.id, payroll);
   ServiceRoutes.recordFleetCost(s, entry, 'wages', payroll);
   if (docked) spend(s, entry, systemById[ship.location].dockFee ?? 0, 'fees');
   crewDay(s, entry, mods, docked);
@@ -703,6 +799,8 @@ function portDay(s, entry, view) {
   if (workBlocker(s, entry)) return;
   if ((entry.holdUntil ?? 0) > s.day) return;
 
+  if (s.taskFleetFor(entry.id)) return;
+
   if (onOreRoute) {
     const { to, days, contract } = oreRouteStatus(s, entry, view);
     if (to && depart(s, entry, view, to, contract, days)) {
@@ -729,14 +827,17 @@ function portDay(s, entry, view) {
     return;
   }
 
-  if (orders.sendTo && orders.sendTo !== ship.location) {
-    const hop = nextHop(ship.location, orders.sendTo, (a, b) => Reach.laneOpen(s, a, b));
+  const dispatch = orders.dispatch;
+  if (dispatch?.port === ship.location) dispatch.arrived = true;
+  const destination = dispatchDestination(entry) ?? orders.sendTo;
+  if (destination && destination !== ship.location) {
+    const hop = nextHop(ship.location, destination, (a, b) => Reach.laneOpen(s, a, b));
     if (hop && depart(s, entry, view, hop, null, laneDays(here, systemById[hop]))) {
-      report(s, entry, `Leaving ${here.short} for ${systemById[hop].short}${hop === orders.sendTo ? '' : ` on the way to ${systemById[orders.sendTo].short}`}.`, false);
+      report(s, entry, `Leaving ${here.short} for ${systemById[hop].short}${hop === destination ? '' : ` on the way to ${systemById[destination].short}`}.`, false);
     }
     return;
   }
-  if (orders.hold) return;
+  if (orders.hold || dispatch?.mode === 'hold') return;
 
   // Work the brokers for a job that fits the orders. Marrow Line works the
   // same brokers and sometimes gets there first.
@@ -747,7 +848,12 @@ function portDay(s, entry, view) {
     offers.splice(offers.indexOf(best), 1);
     report(s, entry, `${RIVAL.name} beat her to the ${best.type} job to ${systemById[best.destination].short}.`, false);
   }
-  const best = offers.map((c) => evaluateOffer(s, entry, view, c)).filter(Boolean).sort((a, b) => b.perDay - a.perDay)[0];
+  const ranked = offers.map((c) => evaluateOffer(s, entry, view, c)).filter(Boolean).sort((a, b) => b.perDay - a.perDay);
+  if (orders.authority === 'approval') {
+    entry.jobOffers = [...entry.jobOffers.filter((offer) => offer.origin === here.id && offer.expiryDay >= s.day), ...ranked.map(({ contract }) => contract)].slice(0, F.offersPerDay);
+    return;
+  }
+  const best = ranked[0];
   if (best) {
     if (depart(s, entry, view, best.contract.destination, best.contract, best.contract.durationDays)) {
       report(s, entry, `Took ${withArticle(best.contract.type)} job to ${systemById[best.contract.destination].short}: $${best.payout.toLocaleString()}, ${best.chance}% odds, ${best.days} day(s).`, false);
@@ -755,8 +861,11 @@ function portDay(s, entry, view) {
     return;
   }
   entry.idleDays += 1;
-  if (entry.idleDays >= F.idleDaysBeforeMoving) {
-    const next = rng.pick(Reach.openNeighbours(s, here.id).length ? Reach.openNeighbours(s, here.id) : here.connectedSystems);
+  if (entry.idleDays >= F.idleDaysBeforeMoving && dispatch?.mode !== 'port') {
+    const open = Reach.openNeighbours(s, here.id);
+    const region = workRegion(entry);
+    const next = rng.pick(region ? open.filter((id) => systemById[id].region === region) : open.length ? open : here.connectedSystems);
+    if (!next) return;
     if (depart(s, entry, view, next, null, laneDays(here, systemById[next]))) {
       report(s, entry, `No suitable work at ${here.short} for ${entry.idleDays} days. Trying ${systemById[next].short}.`);
     }
@@ -767,6 +876,8 @@ function portDay(s, entry, view) {
 export function evaluateOffer(s, entry, view, contract) {
   const { ship, orders } = entry;
   if (orders.focus !== 'any' && contract.type !== orders.focus) return null;
+  const region = workRegion(entry);
+  if (region && systemById[contract.destination].region !== region) return null;
   if (CONTRACT_TYPES[contract.type]?.illegal || Work.lawBlocker(s, contract)) return null;
   if (view.getContractBlocker(contract)?.startsWith('Needs a ')) return null;
   const fit = entry.crew.filter((c) => c.isFit).length;
@@ -795,6 +906,41 @@ function departureFuel(s, entry, view, days) {
   return { price, required, units: s.company.cash - F.cashReserve > room * price ? room : minimum };
 }
 
+export function planFleetLeg(s, entry, to, baseDays, togetherDays = null) {
+  const { ship } = entry;
+  const view = fleetView(s, entry);
+  const here = systemById[ship.location];
+  const blocker = workBlocker(s, entry)
+    ?? (ship.travelPlan || ship.activeContract ? 'Already committed to another voyage.' : null)
+    ?? (entry.holdUntil > s.day ? `Held until day ${entry.holdUntil}.` : null)
+    ?? (!here.connectedSystems.includes(to) || !Reach.laneOpen(s, here.id, to) ? 'No open lane to that port.' : null);
+  if (blocker) return { blocker };
+  const days = togetherDays ?? view.voyageDaysFor(to, baseDays);
+  const required = view.getVoyageFuel(days);
+  const units = Math.max(0, required - ship.fuel);
+  const price = Reach.fuelPriceOf(s, here.id);
+  const toll = Regions.tollFor(s, here.id, to, ship);
+  if (required > view.getFuelCapacity()) return { blocker: 'The tank is too small for this leg.' };
+  return { blocker: null, days, to, units, fuelCost: units * price, toll, cost: units * price + toll };
+}
+
+export function launchFleetLeg(s, entry, plan) {
+  const view = fleetView(s, entry);
+  entry.ship.refuel(plan.units, view.getFuelCapacity());
+  spend(s, entry, plan.fuelCost, 'fuel');
+  spend(s, entry, plan.toll, 'otherExpense');
+  beginFleetLeg(entry, view, plan.to, plan.days);
+  if (plan.toll) s.stats.gateJumps = (s.stats.gateJumps ?? 0) + 1;
+}
+
+function beginFleetLeg(entry, view, to, days, contractId = null) {
+  const { ship } = entry;
+  ship.fuel = Math.max(0, ship.fuel - view.getJumpFuelCost());
+  ship.travelPlan = { from: ship.location, to, daysRemaining: days, totalDays: days, contractId, mode: 'NORMAL' };
+  ship.jumps = (ship.jumps ?? 0) + 1;
+  entry.idleDays = 0;
+}
+
 // Tops up the tank on the company account and launches. False if it can't go.
 function depart(s, entry, view, to, contract, baseDays, fixedRate = null) {
   const { ship } = entry;
@@ -814,17 +960,14 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null) {
     spend(s, entry, units * price, 'fuel');
   }
   if (ship.fuel < required) return false;
-  ship.fuel = Math.max(0, ship.fuel - view.getJumpFuelCost());
   const toll = Regions.tollFor(s, ship.location, to, ship);
   if (toll) spend(s, entry, toll, 'otherExpense');
-  ship.travelPlan = { from: ship.location, to, daysRemaining: days, totalDays: days, contractId: contract?.id ?? null, mode: 'NORMAL' };
-  ship.jumps = (ship.jumps ?? 0) + 1;
+  beginFleetLeg(entry, view, to, days, contract?.id);
   if (contract) {
     contract.advance = Math.round((fixedRate ?? view.getContractPayout(contract)) * CONTRACT_ADVANCE_SHARE);
     earn(s, entry, contract.advance, fixedRate !== null);
     ship.activeContract = contract;
   }
-  entry.idleDays = 0;
   return true;
 }
 
@@ -980,6 +1123,7 @@ export function serializeFleet(s) {
       idleDays: e.idleDays,
       lastLeaveDay: e.lastLeaveDay,
       reports: [...e.reports],
+      jobOffers: deepCopy(e.jobOffers),
       totals: { ...e.totals },
       quarterStart: { ...e.quarterStart },
       jobs: { ...e.jobs },
@@ -1006,6 +1150,7 @@ export function deserializeFleet(list, toCrew) {
       idleDays: raw.idleDays ?? 0,
       lastLeaveDay: raw.lastLeaveDay ?? 0,
       reports: (raw.reports ?? []).slice(0, F.reportsKept),
+      jobOffers: loadJobOffers(raw.jobOffers, ship),
       totals: { income: 0, costs: 0, ...raw.totals },
       quarterStart: { income: 0, costs: 0, ...raw.quarterStart },
       jobs: { succeeded: 0, partial: 0, failed: 0, ...raw.jobs },
@@ -1015,5 +1160,14 @@ export function deserializeFleet(list, toCrew) {
       holdUntil: Number.isFinite(raw.holdUntil) ? raw.holdUntil : 0
     };
   });
+}
+
+function loadJobOffers(raw, ship) {
+  return (Array.isArray(raw) ? raw : []).slice(0, F.offersPerDay).filter((job) => job && /^CT-\d+$/.test(job.id)
+    && job.origin === ship.location && systemById[ship.location].connectedSystems.includes(job.destination)
+    && Object.hasOwn(CONTRACT_TYPES, job.type) && !CONTRACT_TYPES[job.type].illegal
+    && ['payout', 'durationDays', 'risk', 'requiredCrewMinimum', 'expiryDay'].every((key) => Number.isSafeInteger(job[key]) && job[key] > 0)
+    && job.risk <= 95 && job.durationDays <= 19 && job.payout <= 200000)
+    .map((job) => ({ ...job, requires: CONTRACT_TYPES[job.type].requires ?? {} }));
 }
 
