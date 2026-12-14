@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.13)
+## 1. Where things stand (v3.6.14)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -37,6 +37,8 @@ V3.6.11 ties four local freight lanes to physical stock. The receiving ports use
 V3.6.12 gives the four lanes operating accounts. Ports fund goods and fees before dispatch, earn cash through local use, and run out of purchasing power when deliveries fail or supply dries up. Suppliers pay to replace goods, and independent carriers have to cover fuel, wages and protection. Spot trades for the goods on these routes share the same local accounts.
 
 V3.6.13 establishes the Galactic Tally as the standard unit of currency. Amounts in Galactic Tallies use GT across the game.
+
+V3.6.14 gives incumbents priority on selected supply loads and lets proven companies bid for the work. Competitors pay operating bills, trim dangerous work when the books turn, and can move into convoy escorting or close. Winning gives the player priority on future loads, with renewal based on delivery performance.
 
 | Frontier region | Why to visit |
 |---|---|

@@ -140,6 +140,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.11 | Shortages and escorts | Four ports consume supplies and post freight or escort tenders. Player and independent carriers draw from the same supplier stock and deliver into the same markets. |
 | v3.6.12 | Port and carrier accounts | Brokers must fund jobs, local use earns revenue, suppliers pay for production, and independent carriers finance their voyages. A shortage can persist if the local economy cannot afford to fix it. |
 | v3.6.13 | Galactic Tallies | The Galactic Tally is the standard unit of currency. Amounts in Galactic Tallies use GT. |
+| v3.6.14 | Route competition | Incumbents defend their routes. A proven operator can bid for first call, and companies losing money can switch to convoy protection or close. |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |

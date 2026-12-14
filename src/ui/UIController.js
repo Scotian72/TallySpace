@@ -664,7 +664,7 @@ export default class UIController {
       const controls = haul && r.atPickup ? `<div class="controls">
         ${r.protectedOnly ? '' : take(haul, `Haul · ${money(haul.payout)}`, why)}
         ${take(haul, `Haul with hired escort · ${money(r.hire)} cost`, why ?? (s.company.cash < r.hire ? 'Insufficient cash for the escort.' : null), 'hired')}
-        ${escort ? take(escort, `Escort ${r.carrier} · ${money(escort.payout)}`, r.routeBlocker ?? r.escortBlocker) : ''}
+        ${escort ? take(escort, `Escort ${r.carrier ?? 'the freighter'} · ${money(escort.payout)}`, r.escortBlocker) : ''}
       </div>
       ${r.escorts.length ? `<details><summary>Haul with a company escort</summary><div class="controls">
         ${r.escorts.map((ship) => take(haul, `${ship.name} · about ${money(ship.cost)} in wages and departure costs`, why, ship.id)).join('')}
@@ -675,6 +675,7 @@ export default class UIController {
         <div class="panel-head"><h3>${esc(systemById[r.from].short)} → ${esc(systemById[r.to].short)}</h3><span class="subtext">${esc(status)}</span></div>
         <p class="subtext">${esc(r.broker)} · ${r.stock} units of ${esc(name)} on hand · uses ${r.draw} per day · ${money(r.funds)} available</p>
         <p class="subtext">${esc(systemById[r.from].short)} has ${r.pickupStock} units at pickup${r.supplierStalled ? ' · production paused for lack of funds' : ''}.</p>
+        ${this.demandCompetition(r, blocked)}
         ${haul ? `<p>${r.qty} units · ${money(haul.payout)} total · ${riskTag(haul.risk)} · offers close day ${tender.closes}</p>
           ${r.protectedOnly ? '<p class="subtext">The broker requires protection for the freight on this passage.</p>' : ''}
           ${r.routeBlocker ? `<p class="subtext">${esc(r.routeBlocker)}</p>` : ''}
@@ -682,12 +683,32 @@ export default class UIController {
           <div class="controls">${!r.atPickup && canTravelTo.includes(r.from) ? `<button type="button" class="link-btn" data-action="chain-pickup" data-arg="${esc(r.from)}">Chart the pickup</button>` : ''}
             <button type="button" class="btn-ghost" data-action="demand-pass" data-arg="${r.id}" ${blocked || r.passBlocker ? 'disabled' : ''}>Pass on shipment</button></div>`
           : tender?.phase === 'waiting' ? `<p>${esc(r.pickupBlocker ?? 'A carrier is arranging pickup.')}</p>`
-            : tender ? `<p>${esc(tender.carrier)} is carrying ${tender.units} units of ${esc(name)}. Expected day ${tender.due}${tender.protection || tender.role === 'escort' ? ' · escorted' : ''}.</p>` : ''}
+            : tender ? `<p>${esc(tender.carrier)} is carrying ${tender.units} units of ${esc(name)}. Expected day ${tender.due}${tender.escort ? ` · escorted by ${esc(tender.escort)}` : tender.protection || tender.role === 'escort' ? ' · escorted' : ''}.</p>` : ''}
         ${r.fundingBlocker ? `<p>${esc(r.fundingBlocker)} The local market can still buy smaller deliveries it can afford.</p>` : ''}
-        ${receiptText ? `<p class="subtext">Day ${receipt.day} · ${esc(receiptText)}${Number.isInteger(receipt.brokerSpent) ? ` Broker spent ${money(receipt.brokerSpent)}.` : ''}</p>` : ''}
+        ${receiptText ? `<p class="subtext">Day ${receipt.day} · ${esc(receiptText)}${receipt.escort ? ` Escort by ${esc(receipt.escort)}.` : ''}${Number.isInteger(receipt.brokerSpent) ? ` Broker spent ${money(receipt.brokerSpent)}.` : ''}</p>` : ''}
       </article>`;
     }).join('');
     return `<section class="contact-reports demand-reports" aria-label="Supply tenders"><h2>Supply tenders</h2>${cards}</section>`;
+  }
+
+  demandCompetition(route, blocked) {
+    const rights = route.competition;
+    const owned = rights.owner === 'company';
+    const act = (terms, label, disabled) => `<button type="button" class="btn-secondary" data-action="demand-bid"
+      data-arg="${esc(route.id)}|${terms}" ${blocked || disabled ? 'disabled' : ''}>${esc(label)}</button>`;
+    return `<details>
+      <summary>${owned ? 'Your company has first call' : rights.ownerName ? `${esc(rights.ownerName)} has first call`
+        : rights.bidDay ? `Route review on day ${rights.bidDay}` : 'Route open to new carriers'}</summary>
+      ${owned ? `<p>${esc(rights.terms)} through day ${rights.expiry} · ${rights.onTime}/${rights.renewAt} on-time loads · ${rights.missed} missed or partial.</p>
+        <div class="controls">${act('release', 'Release first call', false)}</div>`
+        : `<p class="subtext">${Math.min(rights.proof, rights.qualification)}/${rights.qualification} qualifying on-time deliveries${rights.bidDay ? ` · next review day ${rights.bidDay}` : ''}.</p>
+        ${rights.blocker ? `<p class="subtext">${esc(rights.blocker)}</p>` : ''}
+        <div class="controls">${rights.bids.map(({ terms, label, score, target }) => act(terms, `Bid · ${label} · score ${score} needs to beat ${target}`, rights.blocker)).join('')}</div>`}
+      ${rights.lastBid ? `<p class="subtext">Day ${rights.lastBid.day} · bid ${rights.lastBid.won ? 'accepted' : 'declined'} · score ${rights.lastBid.score}/${rights.lastBid.target}.</p>` : ''}
+      ${rights.update ? `<p class="subtext">Day ${rights.update.day} · ${esc(rights.update.text)}</p>` : ''}
+      <ul>${rights.firms.map((firm) => `<li>${esc(firm.name)} · ${{ freight: 'Freight', escort: 'Convoy escorts', closed: 'Closed' }[firm.model]}
+        ${firm.model === 'closed' ? '' : ` · ${money(firm.cash)} operating cash${firm.lossPeriods ? ` · ${firm.lossPeriods} unprofitable review${firm.lossPeriods === 1 ? '' : 's'}` : ''}`}</li>`).join('')}</ul>
+    </details>`;
   }
 
   firstContactPanel(s, region, atlas) {

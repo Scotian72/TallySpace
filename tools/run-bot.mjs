@@ -24,9 +24,9 @@ const robotics = process.env.BOT_ROBOTICS === '1';
 const cinder = process.env.BOT_CINDER ?? null;
 const contact = process.env.BOT_CONTACT ?? null;
 const demand = process.env.BOT_DEMAND ?? null;
-if (demand && (!['haul', 'hired', 'own', 'escort', 'pass', 'wait', 'unfunded'].includes(demand)
+if (demand && (!['haul', 'hired', 'own', 'escort', 'pass', 'wait', 'unfunded', 'bid', 'distress'].includes(demand)
   || start !== 'classic' || cinder || fullFleets || recovery || robotics || contact)) {
-  throw new Error('BOT_DEMAND takes haul, hired, own, escort, pass, wait, or unfunded and uses a separate Classic fixture.');
+  throw new Error('BOT_DEMAND takes haul, hired, own, escort, pass, wait, unfunded, bid, or distress and uses a separate Classic fixture.');
 }
 if (contact && (!['trade', 'pass', 'relief', 'courier', 'wait'].includes(contact)
   || start !== 'classic' || cinder || fullFleets || recovery || robotics)) {
@@ -57,6 +57,14 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       : recovery ? newRecoveryGame({ seed: 1000 + i, shipId: ship.id, difficulty }).game
         : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
     if (flightDeck) startCombat(game, 'raiders', { threat: 40 + (i % 4) * 10 });
+    if (demand === 'bid') {
+      game.demand.vesta.competition.proof = 2;
+      game.demand.vesta.competition.bidDay = game.day;
+    }
+    if (demand === 'distress') {
+      game.demand.vesta.accounts.primary = 3500;
+      game.demand.vesta.competition.firms.primary.review = game.day + 1;
+    }
     if (robotics) game.company.cash += 90000;
     if (fullFleets) {
       orderTestFleets(game);
@@ -81,7 +89,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       game.generateRecruitmentPool();
     }
     const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact,
-      demand: ['wait', 'unfunded'].includes(demand) ? null : demand, exerciseHangar: hangar, exerciseRobotics: robotics });
+      demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseHangar: hangar, exerciseRobotics: robotics });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
     rows.push(r);
@@ -134,6 +142,9 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
     const accounts = rows.map(({ demand }) => demand.vesta);
     const brokerAverage = Math.round(accounts.reduce((sum, route) => sum + route.accounts.cash, 0) / accounts.length);
     console.log(`  Vesta finance · average ${brokerAverage} available · ${accounts.filter(({ underfunded }) => underfunded).length} funding stalls at end`);
+    if (demand === 'bid' || demand === 'distress' || demand === 'wait') {
+      console.log(`  Vesta competition · ${rows.filter(({ demandBid }) => demandBid === 'won').length} player bids won · ${accounts.filter(({ owner }) => owner === 'company').length} company terms active at end · Marrow Line ${accounts.filter(({ carrierModel }) => carrierModel === 'freight').length} hauling / ${accounts.filter(({ carrierModel }) => carrierModel === 'escort').length} escorting / ${accounts.filter(({ carrierModel }) => carrierModel === 'closed').length} closed · ${accounts.reduce((total, { escortJobs }) => total + escortJobs, 0)} paid escort trips`);
+    }
   }
   if (passOpportunities) console.log(`  Passed opportunities ${rows.reduce((sum, r) => sum + r.opportunitiesPassed, 0)} · abandoned contracts ${rows.reduce((sum, r) => sum + r.missionsAbandoned, 0)}`);
   console.log(`  avg cash ${avg('finalCash')} · paid off ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')} · route proven ${proven.length}/${runs}\n`);

@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.13**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
+Current version **v3.6.14**. See the [long-range vision](docs/VISION.md), [roadmap](docs/ROADMAP.md), and [100-item follow-up backlog](docs/FIX-BACKLOG.md).
 
 ## Run it
 
@@ -41,6 +41,7 @@ The **Galactic Tally** is the standard unit of currency. Amounts in **Galactic T
 19. **Confirm the frontier reports.** Dock at Last Survey or Line Three, or send a fleet ship to confirm the corresponding chart. Bring medicine to Dry Beacon or fund a tender while you work elsewhere. At Mooring Nine, deliver the first machine-parts tender for an interior permit, or pass it to Meridian Haulage and apply at the registry after it delivers.
 20. **Work a shortage.** On the Bridge, look under **Supply tenders** on the sector chart or Atlas. Dock at the pickup to haul the cargo or escort the carrier. On dangerous runs, you can hire protection or use a ready, armed company ship docked alongside. Pass or let the offer expire to see the replacement carrier sail and how much it delivers.
 21. **Check the buyer’s funds.** Supply tenders show how much cash the broker has available. If the broker cannot afford a full shipment, the local Market may still be able to buy a few units from your hold. On these four routes, buying at the destination is limited to supplies above the port’s working stock.
+22. **Earn the route.** Open the carrier details on a supply tender. Complete two on-time freight loads and build reputation or local standing to qualify for a bid. Wait for the broker’s review, then bid at the standard rate or offer 12% less for a better chance. Winning gives you first call for 28 days. Keep up with the freight to renew, or release the agreement from the chart.
 
 The full guide is in the in-game **How to Play** tab.
 
@@ -83,6 +84,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Factions.js`, `src/data/factions.js` | Factions: who owns each station, standing with each power and what it changes, the two conflicts (sides, balance, outcomes) and their events. Has its own random stream. |
 | `src/engine/Trade.js`, `src/data/trade.js` | Trade goods: what each station makes and needs, stock and price drift, the hold, buying and selling, the price book, customs and convoys. Has its own random stream. |
 | `src/engine/Demand.js`, `src/engine/DemandAccounts.js`, `src/data/demand.js` | Production and consumption, buyer and carrier cash, freight and escort tenders, and market receipts on four lanes. |
+| `src/engine/CarrierCompetition.js` | Standing freight rights, delivery records, route bids, and carrier decisions based on operating cash. |
 | `src/engine/Combat.js`, `src/data/combat.js` | Turn-based fights: tactics, hit chances and damage from your real ship and crew, surrender and breaking off, outcomes and rewards |
 | `src/engine/Work.js` | New kinds of work: combat rating against threat, prospecting strikes, job wear, and the law (heat, fines, settling with the Patrol) |
 | `src/engine/Growth.js`, `src/data/growth.js` | Growth by doing: practice and potential ceilings, specialties, earned traits, role ratings, market value, raise requests |
@@ -103,6 +105,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.14 — Route competition
+
+- Brokers reserve some supply loads for established carriers and leave other loads open to independents. Prove your delivery record, then bid against the incumbent for first call. The broker considers your local standing, reputation, offered price, and the incumbent’s record and finances.
+- Rival firms pay operating bills even between runs. They may refuse dangerous work, give up freight and earn money escorting convoys, or close after missing bills. The chart shows who holds first call and why it changed.
+- A standing term gives your company priority on recurring freight. Missed, late, or partial deliveries can cost the agreement. You can release it and take other work.
 
 ### v3.6.13 — Galactic Tallies
 

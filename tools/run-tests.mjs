@@ -23,7 +23,7 @@ import { newTestGame, newDerelictGame, newFleetCommandGame, newRecoveryGame, new
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
-import { DEMAND_ROUTES, DEMAND_RULES } from '../src/data/demand.js';
+import { CARRIER_BIDS, CARRIER_RULES, DEMAND_ROUTES, DEMAND_RULES } from '../src/data/demand.js';
 import { maximumPlayerFee } from '../src/engine/DemandAccounts.js';
 import { DECK_RULES, SMALL_CRAFT } from '../src/data/smallCraft.js';
 import { ANDROID_PETITION, ROBOT_MODELS } from '../src/data/robotics.js';
@@ -5135,6 +5135,7 @@ test('EC4 an independent carrier pays to sail, earns its fee on delivery, and ca
 
   const danger = newDemandGame({ danger: true });
   danger.demand.vesta.accounts.primary = 0;
+  danger.demand.vesta.accounts.replacement = 0;
   const option = vesta(danger);
   assert.match(danger.acceptContract(option.escort.id).message, /carrier cannot cover/);
   assert.match(danger.passDemandTender('vesta').message, /carrier cannot cover/);
@@ -5227,6 +5228,179 @@ test('CU2 old saves keep their numeric balances and display saved logs and event
   assert.equal(imported.lastEventResult.text, 'The broker takes 50 GT.');
   assert.deepEqual(imported.lastEventResult.changes, ['-50 GT']);
   assert.deepEqual(roundTrip(imported).lastEventResult, imported.lastEventResult);
+});
+
+function nextVestaOffer(g, stock = 23) {
+  const route = vesta(g);
+  for (let day = 0; day < 3 && !vesta(g).tender; day += 1) {
+    g.day += 1;
+    Demand.demandDay(g);
+  }
+  if (vesta(g).tender) return vesta(g);
+  demandStock(g, route).stock = stock;
+  g.day = Math.max(g.day + 1, g.demand.vesta.retry);
+  Demand.demandDay(g);
+  g.day += 1;
+  Demand.demandDay(g);
+  return vesta(g);
+}
+
+// Resolve the accepted voyage at the posted arrival date, with a controlled outcome.
+function finishVestaHaul(g, result = 'SUCCESS', due = g.demand.vesta.tender.due) {
+  g.day = due;
+  g.ship.location = 'vesta-ring';
+  g.resolveContract(result);
+  g.ship.travelPlan = null;
+  g.ship.location = 'new-canaan';
+  g.ship.fuel = g.getFuelCapacity();
+}
+
+test('CC1 a company earns its bid on the lane, then hauls under the rate it offered', () => {
+  let g = newDemandGame();
+  assert.match(g.bidDemandRoute('vesta', 'discount').message, /2 on-time freight deliveries/);
+  assert.ok(g.acceptContract(vesta(g).haul.id).ok);
+  finishVestaHaul(g);
+  assert.equal(vesta(g).competition.proof, 1);
+  assert.ok(g.acceptContract(nextVestaOffer(g).haul.id).ok);
+  finishVestaHaul(g);
+  assert.equal(vesta(g).competition.proof, 2);
+  assert.match(g.bidDemandRoute('vesta', 'discount').message, /Bids reopen/);
+  let route = vesta(g);
+  const deadline = g.day + 100;
+  while (g.day < deadline && (!route.haul || route.haulBlocker || route.routeBlocker || route.competition.blocker)) {
+    g.day += 1;
+    Demand.demandDay(g);
+    route = vesta(g);
+  }
+  assert.ok(route.haul, 'Expected another funded offer during a bid window');
+  assert.equal(route.competition.blocker, null);
+  const openRate = route.haul.payout;
+  assert.match(g.bidDemandRoute('vesta', 'discount').message, /won first call/);
+  g = roundTrip(g);
+  const held = vesta(g);
+  assert.equal(held.competition.owner, 'company');
+  assert.equal(held.competition.terms, CARRIER_BIDS.discount.label);
+  assert.ok(Math.abs(held.haul.payout - openRate * CARRIER_BIDS.discount.rate) <= 10);
+  assert.ok(g.acceptContract(held.haul.id).ok);
+  finishVestaHaul(g);
+  assert.equal(vesta(g).competition.onTime, 1);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CC2 the incumbent can claim a reserved load while an ordinary offer stays accessible', () => {
+  const g = newDemandGame();
+  assert.ok(g.acceptContract(vesta(g).haul.id).ok);
+  finishVestaHaul(g);
+  const reserved = nextVestaOffer(g, 53);
+  assert.equal(reserved.tender.reserved, true);
+  assert.match(g.acceptContract(reserved.haul.id).message, /Marrow Line has first call/);
+  g.day += DEMAND_RULES.priorityDays;
+  Demand.demandDay(g);
+  const dispatch = vesta(g);
+  assert.equal(dispatch.tender.phase, 'carrier');
+  assert.equal(dispatch.tender.carrier, 'Marrow Line');
+  assert.equal(dispatch.competition.owner, 'primary');
+});
+
+test('CC3 passing two fundable loads costs first call, while reliable deliveries renew a term', () => {
+  for (const pass of [true, false]) {
+    const g = newDemandGame();
+    const book = g.demand.vesta.competition;
+    book.proof = 2;
+    book.bidDay = g.day;
+    assert.match(g.bidDemandRoute('vesta', 'discount').message, /won first call/);
+    const expiry = book.expiry;
+    for (let i = 0; i < 2; i += 1) {
+      const route = i === 0 ? vesta(g) : nextVestaOffer(g);
+      if (pass) {
+        assert.ok(g.passDemandTender(route.id).ok);
+        const due = vesta(g).tender.due;
+        g.day = due;
+        Demand.demandDay(g);
+      } else {
+        assert.ok(g.acceptContract(route.haul.id).ok);
+        finishVestaHaul(g);
+      }
+    }
+    if (pass) g.day += 1;
+    else g.day = expiry;
+    Demand.demandDay(g);
+    if (pass) {
+      assert.equal(book.owner, null);
+      assert.match(book.update.text, /fell short/);
+    } else {
+      assert.equal(book.owner, 'company');
+      assert.equal(book.expiry, expiry + CARRIER_RULES.termDays);
+      assert.match(book.update.text, /renewed/);
+    }
+  }
+});
+
+test('CC4 a struggling carrier drops freight, earns cash from a real paid escort, and can later close', () => {
+  let g = newDemandGame({ danger: true });
+  const state = g.demand.vesta;
+  state.accounts.primary = 3500;
+  state.competition.firms.primary.review = g.day + 1;
+  g.day += 1;
+  Demand.demandDay(g);
+  assert.equal(state.accounts.primary, 3500 - CARRIER_RULES.freightOverhead);
+  assert.equal(state.competition.firms.primary.model, 'escort');
+  assert.equal(state.competition.owner, null);
+  assert.match(state.competition.update.text, /switched to paid convoy escorts/);
+  const option = vesta(g);
+  assert.equal(option.carrier, 'Vesta Freight Cooperative');
+  const cash = state.accounts.primary;
+  assert.ok(g.acceptContract(option.haul.id, 'hired').ok);
+  assert.equal(state.tender.escort, 'Marrow Line');
+  assert.ok(state.accounts.primary > cash);
+  g = roundTrip(g);
+  finishVestaHaul(g);
+  assert.equal(vesta(g).receipt.escort, 'Marrow Line');
+  g.demand.vesta.accounts.primary = 0;
+  for (let i = 0; i < 2; i += 1) {
+    g.day = g.demand.vesta.competition.firms.primary.review;
+    Demand.demandDay(g);
+  }
+  assert.equal(g.demand.vesta.competition.firms.primary.model, 'closed');
+  assert.equal(g.demand.vesta.accounts.primary, 0);
+  assert.match(vesta(g).competition.update.text, /closed after missing/);
+  assert.deepEqual(Demand.demandProblems(g), []);
+});
+
+test('CC5 a late or partial delivery does not qualify and a bid can lose to a healthy incumbent', () => {
+  const g = newDemandGame();
+  assert.ok(g.acceptContract(vesta(g).haul.id).ok);
+  finishVestaHaul(g, 'SUCCESS', g.demand.vesta.tender.due + 1);
+  assert.equal(vesta(g).competition.proof, 0);
+  assert.ok(g.acceptContract(nextVestaOffer(g).haul.id).ok);
+  finishVestaHaul(g, 'PARTIAL');
+  assert.equal(vesta(g).competition.proof, 0);
+  const book = g.demand.vesta.competition;
+  book.proof = 2;
+  book.bidDay = g.day;
+  book.firms.primary.full = 6;
+  g.reputation = CARRIER_RULES.minimumRep;
+  assert.match(g.bidDemandRoute('vesta', 'standard').message, /kept its current arrangement/);
+  assert.equal(book.owner, 'primary');
+  assert.equal(book.lastBid.won, false);
+  assert.match(g.bidDemandRoute('vesta', 'discount').message, /Bids reopen/);
+});
+
+test('CC6 a replacement carrier earns the vacant route by delivering freight', () => {
+  const g = newDemandGame();
+  Reach.retireRival(g, 'folded');
+  Demand.demandDay(g);
+  const book = g.demand.vesta.competition;
+  assert.equal(book.owner, null);
+  assert.ok(g.passDemandTender('vesta').ok);
+  assert.equal(vesta(g).tender.carrier, 'Vesta Freight Cooperative');
+  g.day = vesta(g).tender.due;
+  Demand.demandDay(g);
+  assert.equal(book.firms.replacement.full, 1);
+  g.day = book.bidDay + CARRIER_RULES.bidInterval;
+  Demand.demandDay(g);
+  assert.equal(book.owner, 'replacement');
+  assert.equal(vesta(g).competition.ownerName, 'Vesta Freight Cooperative');
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

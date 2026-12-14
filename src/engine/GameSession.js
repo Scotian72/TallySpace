@@ -963,6 +963,7 @@ export default class GameSession {
   contactAction(action) { return Contacts.contactAction(this, action); }
   getDemandView() { return Demand.demandView(this); }
   passDemandTender(id) { return Demand.passTender(this, id); }
+  bidDemandRoute(id, terms) { return Demand.bidDemandRoute(this, id, terms); }
   roboticsAction(action, id) { return Robotics.roboticsAction(this, action, id); }
   getRobotAssist(skill) { return this.isFleetView ? 0 : Robotics.robotAssist(this, skill); }
   fleetTheftRisk(entry) { return ShipRecovery.theftRisk(this, entry); }

@@ -1,16 +1,27 @@
 export const DEMAND_ROUTES = [
   { id: 'vesta', from: 'new-canaan', to: 'vesta-ring', good: 'parts', qty: 40, draw: 4,
-    starts: 4, broker: 'Vesta Farm Cooperative', carrier: 'Marrow Line', base: 8000, reserve: 28000, incomePerUnit: 315, produce: 5 },
+    starts: 4, broker: 'Vesta Farm Cooperative', carrier: 'Marrow Line', reliefCarrier: 'Vesta Freight Cooperative', base: 8000, reserve: 28000, incomePerUnit: 315, produce: 5 },
   { id: 'pilgrim', from: 'little-haven', to: 'penny-ferry', good: 'medicine', qty: 28, draw: 3,
-    starts: 18, broker: 'Penny Ferry Aid Station', carrier: 'Pilgrim Ferry Cooperative', base: 8600, reserve: 26000, incomePerUnit: 470, produce: 4 },
+    starts: 18, broker: 'Penny Ferry Aid Station', carrier: 'Pilgrim Ferry Cooperative', reliefCarrier: 'Mercy Medical Freight', base: 8600, reserve: 26000, incomePerUnit: 470, produce: 4 },
   { id: 'longward', from: 'coldstock', to: 'ninefold-signal', good: 'food', qty: 42, draw: 4,
-    starts: 25, broker: 'Ninefold Relay Office', carrier: 'Longward Provisioners', base: 7200, reserve: 23000, incomePerUnit: 245, produce: 5 },
+    starts: 25, broker: 'Ninefold Relay Office', carrier: 'Longward Provisioners', reliefCarrier: 'Far Berth Carriers', base: 7200, reserve: 23000, incomePerUnit: 245, produce: 5 },
   { id: 'tessara', from: 'tessara-ring', to: 'reed-chambers', good: 'parts', qty: 36, draw: 4,
-    starts: 24, broker: 'Reed Chambers Clinic', carrier: 'Reed Cartage', base: 9200, chart: 'tessaran-roads', reserve: 30000, incomePerUnit: 375, produce: 5 }
+    starts: 24, broker: 'Reed Chambers Clinic', carrier: 'Reed Cartage', reliefCarrier: 'Prism Cartage', base: 9200, chart: 'tessaran-roads', reserve: 30000, incomePerUnit: 375, produce: 5 }
 ];
 
 export const DEMAND_RULES = {
   reorder: 54, lowDays: 2, offerDays: 6, priorityDays: 2, priorityRep: 40, priorityStanding: 65,
   delayLimit: 6, retryDays: 3, escortAt: 50, protectionRequired: 62,
   localPurchasesReserve: 1200, carrierOpeningCash: 9500, carrierDeposit: 0.2
+};
+
+export const CARRIER_RULES = {
+  reviewDays: 14, freightOverhead: 1250, escortOverhead: 420, tightCash: 6000, pivotCash: 4600, highRisk: 57,
+  creditDays: 2, bidInterval: 18, bidWindow: 5, termDays: 28, bidRetry: 6, qualification: 2, minimumRep: 28,
+  requiredOnTime: 2, maximumMisses: 2
+};
+
+export const CARRIER_BIDS = {
+  standard: { label: 'Standard rate', edge: 0, rate: 1 },
+  discount: { label: '12% below standard', edge: 9, rate: 0.88 }
 };

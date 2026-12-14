@@ -339,7 +339,17 @@ export default class AutoplayBot {
   handleDemand() {
     const s = this.session;
     const route = s.getDemandView().find(({ id }) => id === 'vesta');
-    if (route?.tender?.phase !== 'open' || route.receipt || this.report.demandAction) return false;
+    const bidding = this.demand === 'bid';
+    if (bidding && route && !route.competition.blocker && !this.report.demandBid) {
+      const result = this.act('BID_SUPPLY_ROUTE', s.bidDemandRoute(route.id, 'discount'));
+      if (result.ok) this.report.demandBid = s.demand[route.id].competition.lastBid?.won ? 'won' : 'lost';
+    }
+    const dedicated = bidding && s.demand.vesta.competition.owner === 'company';
+    if (dedicated && route && s.ship.location === route.to) {
+      if (s.laneOpen(route.to, route.from)) this.act('RETURN_TO_SUPPLY_PICKUP', s.travel(route.from));
+      return true;
+    }
+    if (route?.tender?.phase !== 'open' || (!bidding && (route.receipt || this.report.demandAction))) return dedicated;
     let result;
     if (this.demand === 'pass') {
       if (!route.passBlocker) result = this.act('PASS_SUPPLY_TENDER', s.passDemandTender(route.id));
@@ -347,13 +357,13 @@ export default class AutoplayBot {
       const escort = this.demand === 'escort';
       const offer = escort ? route.escort : route.haul;
       const support = escort ? null : this.demand === 'own' ? route.escorts[0]?.id : route.protectedOnly ? 'hired' : null;
-      if (offer && route.atPickup && !route.routeBlocker && !(escort ? route.escortBlocker : route.haulBlocker)
+      if (offer && route.atPickup && (escort ? !route.escortBlocker : !route.routeBlocker && !route.haulBlocker)
         && (this.demand !== 'own' || support)) {
         result = this.act('ACCEPT_SUPPLY_TENDER', s.acceptContract(offer.id, support));
       }
     }
     if (result?.ok) this.report.demandAction = this.demand;
-    return Boolean(result?.ok);
+    return Boolean(result?.ok) || dedicated;
   }
 
   handleContact() {

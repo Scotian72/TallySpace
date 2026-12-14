@@ -14,7 +14,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 ## 2. Where the code lives and how to reach it
 
-- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.13).
+- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.14).
   - Draft PR **#19** into `main`: https://github.com/Scotian72/TallySpace/pull/19
   - PRs #15 and #17 (Codex) target the old `main` and conflict; recommend closing them.
 - **Download a zip:** https://github.com/Scotian72/TallySpace/archive/refs/heads/claude/laughing-einstein-hjoy9f.zip
@@ -55,6 +55,7 @@ Claude Code loads this file at the start of every session in this repository. It
 | `BOT_ROBOTICS=1 node tools/run-bot.mjs 180 12 careful hard classic` | Fund a Classic career and let the careful bot buy, service, and staff a robot roster and hire specialists. Reports unit-days on duty and specialist contracts. |
 | `BOT_CONTACT=trade node tools/run-bot.mjs 80 8 careful normal classic` | Start at a frontier relay and fly the first Tessaran tender. Use `pass`, `relief`, `courier`, or `wait` for the alternate outcomes. PowerShell uses `$env:BOT_CONTACT`. |
 | `BOT_DEMAND=haul node tools/run-bot.mjs 12 8 careful normal classic` | Start at a Vesta shortage and report the result. Use `hired`, `own`, `escort`, or `pass` to change the shipment. Use `wait` or `unfunded` for longer market tests. PowerShell uses `$env:BOT_DEMAND`. |
+| `BOT_DEMAND=bid node tools/run-bot.mjs 64 12 careful normal classic` | Start with two qualifying Vesta deliveries, bid, and dedicate the flagship to the lane while it holds first call. Use `distress` for a competitor with a low starting balance. |
 
 **Baseline sweeps to compare against (v3.5.0, 18 careers each):**
 
@@ -91,6 +92,8 @@ Claude Code loads this file at the start of every session in this repository. It
 
 **V3.6.12 account sweep.** Ran 216 seeded careers on Normal and Hard. All 36 funded pass runs settled and 30 brought at least some cargo. In the 180-day tests, all 36 normal-funded careers ended with a Vesta delivery on record. Of the 36 Hard careers started with 850 GT in Vesta’s account and empty shelves, 35 ended unable to fund a full shipment and one recovered enough to record a partial delivery. Chrome verified a three-unit spot sale against the 850 GT budget, supplier production restarting after a sale, and a reputation-20 captain gaining access to the first natural Vesta tender.
 
+**V3.6.14 route competition sweep.** Ran 108 seeded careers without invariant failures. All 36 qualified bid fixtures won the initial discount bid. Eleven retained first call through day 69 with the flagship dedicated to the route. Of 36 normal-funded careers with the flagship working elsewhere, 34 Marrow Line offices were still hauling at the end of 180 days and two had switched to escorts. All 36 deliberately distressed Vesta offices closed within 180 days, with three paid escort trips before closure. Chrome verified incumbent pickup, bidding and release at 390 px, a named paid escort after a pivot, and a replacement carrier accepting work after closure.
+
 The bot's output line shows:
 - `fights[w,s,f,b,d]`: fights won, surrendered, fled, beaten, drawn.
 - `pts passed/avoided`: action points passed and avoided.
@@ -125,6 +128,7 @@ The bot's output line shows:
 | First contact (v3.6.10) | `Contacts`, `Regions`, `Factions`, `Trade` | `contact.js`, `frontierChart.js`, `combat.js` |
 | Shortages and escorts (v3.6.11) | `Demand`, `Trade`, `Reach`, `Fleet` | `demand.js` |
 | Port and carrier accounts (v3.6.12) | `DemandAccounts`, `Demand`, `Trade` | `demand.js` |
+| Route competition (v3.6.14) | `CarrierCompetition`, `Demand`, `Reach` | `demand.js` |
 | Living Reach, rival Marrow Line | `Reach` | `reach.js` |
 | Regions and the jump gate | `Regions` | `regions.js`, `systems.js` |
 | Frontier atlas and named areas (v3.6) | `Regions`, `Course`, `Trade` | `frontierChart.js` |
