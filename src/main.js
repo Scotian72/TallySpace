@@ -217,6 +217,7 @@ const handlers = {
     commit(session.assignSupplyChain(id, entryId));
   },
   combat: (tactic) => commit(session.combatRound(tactic)),
+  'flight-restock': (id) => commit(session.restockFlightEquipment(id)),
   'combat-sortie': (arg) => commit(session.launchCombatSortie(...arg.split('|'))),
   'combat-recall': (id) => commit(session.recallCombatSortie(id)),
   'gull-scout': (index) => commit(session.scoutCourse(Number(index))),

@@ -7,6 +7,7 @@ import { POSTS } from '../data/officers.js';
 import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
 import { SKILLS, SPECIALTIES } from '../data/growth.js';
 import { CONDITIONS } from '../data/reach.js';
+import { loadStores } from './FlightEquipment.js';
 import { operatorHullLimit } from '../data/fleetCommand.js';
 import { cleanPoints } from './Course.js';
 import { cleanCombat } from './Combat.js';
@@ -47,6 +48,7 @@ export function validateSave(input) {
   data.heat = isNum(data.heat) ? clamp(data.heat, 0, 100) : 0;
 
   const ship = data.ships[0];
+  data.ships.forEach((hull) => { if (hull && typeof hull === 'object') loadStores(hull); });
   if (!systemById[ship.location]) fail(`Ship is at an unknown location (${ship.location}).`);
   if (!isNum(ship.fuel)) fail('Ship fuel is not a number.');
   ship.fuel = Math.max(0, ship.fuel);
@@ -339,6 +341,7 @@ function validateFleet(data, repairs) {
       repairs.push(`${ship.name ?? 'fleet ship'}: broken voyage cleared`);
     }
     if (ship.activeContract && !ship.travelPlan) ship.activeContract = null;
+    loadStores(ship);
     e.crew.forEach((c) => {
       ['morale', 'fatigue', 'loyalty'].forEach((k) => { c[k] = clamp(isNum(c[k]) ? Math.round(c[k]) : 60, 0, 100); });
       ['command', 'navigation', 'engineering'].forEach((k) => { c.attributes[k] = clamp(isNum(c.attributes[k]) ? Math.round(c.attributes[k]) : 50, 1, 100); });

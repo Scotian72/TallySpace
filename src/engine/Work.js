@@ -4,6 +4,7 @@
 import { formatTallies } from '../currency.js';
 import { CONTRACT_TYPES, COMBAT, LAW } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
+import { stores } from './FlightEquipment.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -18,7 +19,9 @@ export function combatParts(s) {
   const hasBay = typeof bay === 'number';
   let guns = 0;
   if (hasBay) {
-    guns = smallCraftOf(ship)?.guns ?? (ship.design?.hardpoints ? COMBAT.weaponBase[ship.design.hardpoints] ?? 0 : COMBAT.starterWeapons[ship.templateId] ?? 25);
+    const mount = ship.design?.hardpoints;
+    const workingMount = mount === 'missiles' && !stores(ship, 'missiles') ? 'light' : mount;
+    guns = smallCraftOf(ship)?.guns ?? (mount ? COMBAT.weaponBase[workingMount] ?? 0 : COMBAT.starterWeapons[ship.templateId] ?? 25);
     if ((ship.modules ?? []).includes('turret-hardpoint')) guns += COMBAT.turretBonus;
     guns = guns * (bay / 100);
   }

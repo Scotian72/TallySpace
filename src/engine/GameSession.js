@@ -49,6 +49,7 @@ import * as Combat from './Combat.js';
 import * as Trade from './Trade.js';
 import * as Factions from './Factions.js';
 import { REACH_RULES } from '../data/reach.js';
+import * as FlightEquipment from './FlightEquipment.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
 import { systems, systemById, laneDays } from '../data/systems.js';
@@ -621,6 +622,20 @@ export default class GameSession {
   // Courses and action points (engine/Course.js).
   getSensorProfile(navigator) { return Course.sensorProfile(this, navigator); }
   // Fights (engine/Combat.js).
+  getFlightEquipment(ship = this.ship) { return FlightEquipment.equipmentView(this, ship); }
+  restockFlightEquipment(id) {
+    const g = this.guard(); if (g) return g;
+    if (this.pendingEvent) return this.say('Handle the current opportunity before restocking.', false);
+    const entry = id === FleetCommand.FLAGSHIP ? null : this.getFleetShip(id);
+    const ship = id === FleetCommand.FLAGSHIP ? this.ship : entry?.ship;
+    return FlightEquipment.restock(this, ship, (cost) => {
+      if (entry) Fleet.spend(this, entry, cost, 'otherExpense');
+      else {
+        this.company.cash -= cost;
+        this.trackFinance({ otherExpense: cost });
+      }
+    });
+  }
   getCombatView() { return Combat.combatView(this); }
   startContactCombat(enemy, threat) { return Combat.startCombat(this, enemy, { threat }); }
   recordContactBattle(enemy, outcome) { return Contacts.recordBattle(this, enemy, outcome); }
@@ -1159,7 +1174,8 @@ export default class GameSession {
     const needed = Math.min(contract.requiredCrewMinimum, this.ship.maxCrew ?? Infinity);
     if (this.activeCrew().length < needed) return `Needs ${needed} fit crew.`;
     const rulesFor = CONTRACT_TYPES[contract.type] ?? {};
-    if (rulesFor.requiresModule && !(this.ship.modules ?? []).includes(rulesFor.requiresModule)) return `Needs a ${MODULES[rulesFor.requiresModule]?.name.toLowerCase() ?? rulesFor.requiresModule} (sold at shipyards).`;
+    const miningDrones = FlightEquipment.miningDronesReady(this.ship, contract);
+    if (rulesFor.requiresModule && !miningDrones && !this.ship.modules?.includes(rulesFor.requiresModule)) return `Needs a ${MODULES[rulesFor.requiresModule]?.name.toLowerCase() ?? rulesFor.requiresModule} (sold at shipyards) or a stocked mining drone bay.`;
     const law = Work.lawBlocker(this, contract) ?? Characters.jobBlocker(this.company.crew, contract.type);
     if (law) return law;
     const refusal = safetyBlocker(this.company.crew, this.ship, contract, this.day);
@@ -1280,6 +1296,7 @@ export default class GameSession {
     active.advance = Math.round(this.getContractPayout(active) * (demand ? Demand.advanceShare(active) : ADVANCE_SHARE));
     this.company.cash += active.advance;
     this.trackFinance({ income: active.advance });
+    FlightEquipment.useMiningDrones(this.ship, active);
     this.ship.activeContract = active;
     this.stats.firstContractDay ??= this.day;
     this.selectedContractId = null;

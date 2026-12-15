@@ -29,7 +29,7 @@ import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js'
 import { avatar, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { designYardBlocker } from '../engine/Shipyard.js';
-import { DEFAULT_DESIGN, designStats, designOptions, averageCondition, tradeInValue } from '../engine/ShipBuilder.js';
+import { DEFAULT_DESIGN, normalizeDesign, designStats, designOptions, averageCondition, tradeInValue } from '../engine/ShipBuilder.js';
 import { MAX_LEVEL, XP_PER_LEVEL } from '../engine/CrewMember.js';
 import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES } from '../engine/Fleet.js';
 import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js';
@@ -1381,6 +1381,7 @@ export default class UIController {
           <h3>Quirks</h3>
           <div class="tags">${(ship.quirks ?? []).map((q) => `<span class="tag">${esc(q)}</span>`).join('') || '<span class="subtext">None.</span>'}</div>
           ${ship.design ? `<h3>Design</h3><div class="tags">${designOptions(ship.design).map((o) => `<span class="tag tag--trait" title="${esc(o.blurb)}">${esc(o.name)}</span>`).join('')}</div>` : ''}
+          ${this.flightStores(s, ship, FLAGSHIP)}
           <p class="subtext">Want a different ship? See the <button type="button" class="link-btn" data-action="goto-tab" data-arg="shipyard">Shipyard</button>.</p>
         </div>
         <div class="panel">
@@ -1524,7 +1525,7 @@ export default class UIController {
     </div>`;
 
     // Designer.
-    const d = this.design;
+    const d = normalizeDesign(this.design);
     const stats = designStats(d);
     const presets = Object.entries(SHIP_CLASSES).filter(([, c]) => !c.yard || c.yard === s.ship.location).map(([id, c]) => `<button type="button" class="chip" data-action="design-preset" data-arg="${id}">${esc(c.name.replace(/-class| survey ship| liner| armed freighter| bulk carrier/g, ''))}</button>`).join('');
     const frameSelect = `<label>Frame<select data-action="design-part" data-slot="frame">${Object.values(FRAMES).map((f) => `<option value="${f.id}" ${d.frame === f.id ? 'selected' : ''}>${esc(f.name)} (${money(f.price)})${f.yard ? ` · ${esc(systemById[f.yard].short)}` : ''}</option>`).join('')}</select></label>`;
@@ -1540,6 +1541,7 @@ export default class UIController {
           ${shipProfile(d, { label: 'Your design', seed: this.designName || 'design' })}
           <p class="subtext">${esc(FRAMES[d.frame].blurb)}</p>
           ${this.statLine(stats)}
+          ${stats.missileCapacity || stats.droneCapacity ? `<p class="subtext">${[stats.missileCapacity ? stats.missileCapacity + ' missile volleys' : '', stats.droneCapacity ? stats.droneCapacity + ' drone sorties' : ''].filter(Boolean).join(' · ')}</p>` : ''}
           <ul class="design-notes">${notes}</ul>
         </div>
         <div class="designer__form">
@@ -1860,6 +1862,14 @@ export default class UIController {
     </section>`;
   }
 
+  flightStores(s, ship, id) {
+    const gear = s.getFlightEquipment(ship);
+    if (!gear) return '';
+    const stores = [gear.max.missiles ? 'Missile volleys ' + gear.missiles + '/' + gear.max.missiles : '',
+      gear.max.drones ? 'Drone sorties ' + gear.drones + '/' + gear.max.drones : ''].filter(Boolean).join(' · ');
+    return `<p class="subtext">${esc(stores)}</p>${gear.cost ? `<button type="button" class="btn-secondary" data-action="flight-restock" data-arg="${esc(id)}" ${gear.blocker || s.guard() ? 'disabled' : ''}>Replenish stores · ${money(gear.cost)}</button>${gear.blocker ? `<p class="subtext">${esc(gear.blocker)}</p>` : ''}` : ''}`;
+  }
+
   fleetCommandPanel(s) {
     const view = s.getFleetCommandView();
     const disabled = s.isOver || s.hasBlockingEvent || s.pendingCombat || s.pendingFleetCall;
@@ -1887,6 +1897,7 @@ export default class UIController {
             ${Object.entries(COMMAND_AUTHORITY).map(([key, item]) => `<option value="${key}" ${lead.orders.authority === key ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></label>` : ''}
         </div>
         <ul class="command-members">${members || '<li class="subtext">Assign ships using Fleet assignments.</li>'}</ul>
+        ${group.members.length ? `<p class="subtext">Formation · ${group.capabilities.cargo} free cargo · ${group.capabilities.escorts} armed escorts · ${group.capabilities.sensorShips} scanners · ${group.capabilities.labs} field labs · ${group.capabilities.support} support</p>` : ''}
         <div class="controls">
           <button type="button" class="btn-secondary" data-action="show-on-chart" data-arg="${esc(group.id)}" data-region="${esc(systemById[group.from ?? group.run?.from ?? group.order?.port]?.region ?? '')}">Send from chart</button>
           ${group.maySail ? `<button type="button" class="btn-primary" data-action="fleet-command" data-arg="group-sail|${esc(group.id)}" ${disabled ? 'disabled' : ''}>Sail next leg with flagship</button>` : ''}
@@ -1900,7 +1911,7 @@ export default class UIController {
         ${history ? `<details><summary>Recent fleet receipts</summary><ul class="fleet-reports">${history}</ul></details>` : ''}
       </section>`;
     }).join('');
-    const roster = view.hulls.map((hull) => `<li><span><strong>${esc(hull.name)}</strong>${hull.id === FLAGSHIP ? ' · Flagship' : ''}</span>
+    const roster = view.hulls.map((hull) => `<li><span><strong>${esc(hull.name)}</strong>${hull.id === FLAGSHIP ? ' · Flagship' : ''}<br><small class="subtext">${esc(hull.recommended)} fit · ${esc(hull.plating)}</small></span>
       <label>Fleet for ${esc(hull.name)} <select data-action="fleet-assign" data-ship="${esc(hull.id)}" ${disabled || hull.blocker ? 'disabled' : ''}>
         <option value="">Independent</option>
         ${view.groups.map((group) => `<option value="${esc(group.id)}" ${hull.groupId === group.id ? 'selected' : ''} ${group.id !== hull.groupId && (group.run || group.members.length >= TASK_FLEET_RULES.shipsPerGroup) ? 'disabled' : ''}>${esc(group.name)}</option>`).join('')}
@@ -2011,6 +2022,7 @@ export default class UIController {
       </div>
       <div class="fleet-systems">${vital.map((k) => `<div><span>${esc(COMPARTMENT_LABELS[k] ?? titleCase(k))}</span>${bar(ship.compartments[k], { color: conditionColor(ship.compartments[k]) })}<b>${ship.compartments[k]}%</b></div>`).join('')}</div>
 
+      ${this.flightStores(s, ship, e.id)}
       <h3>Standing orders</h3>
       ${s.fleetTheftRisk(e) ? '<p class="warning">This captain has lost confidence in you, and enough hands side with them to take the ship. Change the captain or reduce their authority before they leave.</p>' : ''}
       ${onService ? '<p class="subtext">The scheduled route sets this ship’s work and destination. Staffing, maintenance, and radio orders still apply.</p>' : ''}
@@ -2417,10 +2429,10 @@ export default class UIController {
       : v.enemyInfo.win.contractAdj ? 'Win: the job is as good as done. Lose them and it gets harder.' : '';
     const tactics = v.tactics.map((t) => {
       const odds = [];
-      if (t.hit !== null) odds.push(`Hit <b class="${chanceClass(t.hit)}">${t.hit}%</b> for ${t.damage[0]}–${t.damage[1]}`);
+      if (t.hit !== null) odds.push(`${esc(t.weapon)} <b class="${chanceClass(t.hit)}">${t.hit}%</b> for ${t.damage[0]}–${t.damage[1]}`);
       if (t.chance !== null) odds.push(`Chance <b class="${chanceClass(t.chance)}">${t.chance}%</b>`);
       for (const shot of t.wingShots) odds.push(`${esc(shot.name)} <b class="${chanceClass(shot.hit)}">${shot.hit}%</b> for ${shot.low}–${shot.high}`);
-      odds.push(`Incoming ${t.incoming}% for ${t.incomingDamage[0]}–${t.incomingDamage[1]}${t.id === 'hail' || t.id === 'run' ? ' if it fails' : ''}`);
+      odds.push(`${esc(t.incomingWeapon)} incoming ${t.incoming}% for ${t.incomingDamage[0]}–${t.incomingDamage[1]}${t.id === 'hail' || t.id === 'run' ? ' if it fails' : ''}`);
       return `<button type="button" class="event-option cm-tactic" data-action="combat" data-arg="${t.id}" ${t.disabled ? 'disabled' : ''} title="${esc(t.blurb)}">
         <span class="event-option__label">${esc(t.label)}</span>
         <span class="event-option__hint">${esc(t.blurb)}</span>
@@ -2444,7 +2456,8 @@ export default class UIController {
       <div class="cm-sides">
         <div class="cm-side"><h3>${esc(s.ship.name)}</h3>
           ${meter('Hull', v.me.hull, 100, v.me.hull <= 40 ? 'bar--bad' : '')}${meter('Guns', v.me.guns, 75)}${meter('Drive', v.me.drive)}
-          <p class="subtext">Gunner ${esc(v.me.gunnerName)} (${Math.round(v.me.gunner)}) · pilot ${esc(v.me.pilotName)} (${Math.round(v.me.pilot)}) · armour ${v.me.armour}</p></div>
+          <p class="subtext">Gunner ${esc(v.me.gunnerName)} (${Math.round(v.me.gunner)}) · pilot ${esc(v.me.pilotName)} (${Math.round(v.me.pilot)}) · ${esc(v.me.platingName)}${v.me.jamming ? ' · Guidance jammer active' : ''}</p>
+          ${this.flightStores(s, s.ship, FLAGSHIP)}</div>
         <div class="cm-side cm-side--them"><h3>Them</h3>
           ${meter('Hull', v.enemyHull, 100, v.enemyHull <= ENEMY_BREAK_HINT ? 'bar--bad' : '')}${meter('Guns', v.enemyGuns, 75)}${meter('Drive', v.enemyDrive)}
           <p class="subtext">${esc(v.enemyInfo.blurb)}</p></div>

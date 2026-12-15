@@ -63,5 +63,8 @@ export const SHIP_RECOVERY_RULES = {
 export const FLEET_JOBS = {
   convoy: { name: 'Bulk freight convoy', type: 'Freight', payout: 18000, cargo: 160, escorts: 1 },
   patrol: { name: 'Contract patrol', type: 'Escort', payout: 15500, escorts: 2 },
-  survey: { name: 'Deep survey', type: 'Survey', payout: 17200, sensorShips: 2 }
+  survey: { name: 'Deep survey', type: 'Survey', payout: 17200, sensorShips: 2 },
+  science: { name: 'Field research', type: 'Survey', payout: 19600, sensorShips: 2, lab: true },
+  relief: { name: 'Rescue and repair patrol', type: 'Emergency Delivery', payout: 18200, support: true, cargo: 50 },
+  raid: { name: 'Pirate raid', type: 'Piracy', payout: 26500, escorts: 2, cargo: 70 }
 };

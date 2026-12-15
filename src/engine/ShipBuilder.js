@@ -1,19 +1,20 @@
 // Builds ships from a design (frame + components), prices them, and values
 // them for trade-in. Used by the shipyard, the used-ship market and net worth.
 import Ship from './Ship.js';
+import { maxStores } from './FlightEquipment.js';
 import { mergeEffects } from './Modifiers.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES } from '../data/shipyard.js';
 import { MODULES } from '../data/rules.js';
 
-export const DEFAULT_DESIGN = { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'standard', sensors: 'nav', hardpoints: 'light', quarters: 'standard' };
+export const DEFAULT_DESIGN = { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'standard', sensors: 'nav', hardpoints: 'light', mission: 'empty', quarters: 'standard' };
 const COMPARTMENT_KEYS = ['bridge', 'reactor', 'engines', 'lifeSupport', 'cargoBay', 'crewQuarters', 'engineeringBay', 'sensors', 'weaponsBay', 'medicalBay', 'hull'];
 const DEPRECIATION_PER_YEAR = 0.04;
 
 // Fills gaps and drops unknown options, so a design is always buildable.
 export function normalizeDesign(design = {}) {
-  const out = { frame: FRAMES[design.frame] ? design.frame : DEFAULT_DESIGN.frame };
+  const out = { frame: Object.hasOwn(FRAMES, design?.frame) ? design.frame : DEFAULT_DESIGN.frame };
   COMPONENT_SLOTS.forEach((slot) => {
-    out[slot] = COMPONENTS[slot].options[design[slot]] ? design[slot] : DEFAULT_DESIGN[slot];
+    out[slot] = Object.hasOwn(COMPONENTS[slot].options, design?.[slot]) ? design[slot] : DEFAULT_DESIGN[slot];
   });
   return out;
 }
@@ -45,13 +46,16 @@ export function designStats(design) {
   };
   designOptions(d).forEach((o) => Object.entries(o.stats ?? {}).forEach(([k, v]) => { stats[k] += v; }));
   const fx = designEffects(d);
+  const limits = maxStores({ design: d });
   return {
     ...stats,
     cargoTotal: stats.cargoCapacity + (fx.cargo ?? 0),
     speed: fx.speedMult ?? 1,
     fuelUse: fx.fuelUseMult ?? 1,
     damage: fx.damageMult ?? 1,
-    hasWeapons: !designOptions(d).some((o) => o.noWeapons),
+    hasWeapons: !COMPONENTS.hardpoints.options[d.hardpoints].noWeapons,
+    missileCapacity: limits.missiles,
+    droneCapacity: limits.drones,
     price: designPrice(d),
     buildDays: f.buildDays,
     effects: fx
@@ -87,6 +91,9 @@ export function buildShip({ design, name, registry, condition = 100, quirks = []
   const jitter = () => (rng ? rng.int(-8, 8) : 0);
   ship.compartments = Object.fromEntries(keys.map((k) => [k, Math.max(30, Math.min(100, Math.round(condition + (condition < 100 ? jitter() : 0))))]));
   ship.integrity = ship.compartments.hull;
+  if (stats.missileCapacity || stats.droneCapacity) {
+    ship.ordnance = { missiles: stats.missileCapacity, drones: stats.droneCapacity };
+  }
   return ship;
 }
 

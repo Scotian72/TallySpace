@@ -17,7 +17,7 @@ import { DIFFICULTIES, MODULES } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
 import { offloadForTrade, tradeInFlightDeckBlocker } from './Hangar.js';
 
-const CLASS_IDS = Object.keys(SHIP_CLASSES).filter((id) => !SHIP_CLASSES[id].yard);
+const CLASS_IDS = Object.keys(SHIP_CLASSES).filter((id) => !SHIP_CLASSES[id].yard && !SHIP_CLASSES[id].customOnly);
 
 function registryNumber(rng) { return `NC-${rng.int(1000, 9999)}`; }
 
@@ -140,6 +140,8 @@ export function buyUsedShip(s, listingId, financed = true) {
 
 export function designYardBlocker(design, station) {
   const normalized = normalizeDesign(design);
+  if (normalized.frame === 'light' && ['missiles', 'rail'].includes(normalized.hardpoints)) return 'This mount needs a larger hull than the light frame.';
+  if (normalized.frame === 'ferry' && ['missiles', 'rail'].includes(normalized.hardpoints)) return 'The packet ferry has no mount rated for this weapon.';
   const item = [FRAMES[normalized.frame], ...designOptions(normalized)].find((option) => option.yard && option.yard !== station);
   return item ? `${item.name} is built at ${systemById[item.yard].short}.` : null;
 }

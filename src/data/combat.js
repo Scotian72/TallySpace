@@ -17,7 +17,7 @@ export const TACTICS = {
 export const ENEMIES = {
   raiders: {
     name: 'Raiders', ships: 'two light raiders', evasion: 10, armour: 15, breakAt: 70, morale: 55,
-    gunsFromThreat: 0.9,
+    gunsFromThreat: 0.9, longWeapon: 'missile', plating: 'light',
     win: { cash: 'bounty', rep: 3, xp: 25, morale: 5 },
     surrender: { cash: 'bounty+', rep: 4, xp: 30, morale: 6 },
     lose: { cashShare: 0.12, cashMax: 5000, goodsShare: 0.35, morale: -6 },
@@ -25,7 +25,7 @@ export const ENEMIES = {
   },
   convoy: {
     name: 'Convoy escort', ships: 'a tired escort and three freighters', evasion: 5, armour: 20, breakAt: 65, morale: 45,
-    guns: 38,
+    guns: 38, longWeapon: 'cannon', plating: 'spaced',
     win: { cash: 'plunder', heat: 22, rep: -4, morale: -2, xp: 15 },
     surrender: { cash: 'plunder+', heat: 20, rep: -3, morale: -1, xp: 18 },
     lose: { heat: 12, rep: -3, morale: -4 },
@@ -34,7 +34,7 @@ export const ENEMIES = {
   },
   bounty: {
     name: 'Your bounty', ships: 'one fast, well-armed ship', evasion: 15, armour: 25, breakAt: 60, morale: 65,
-    gunsFromThreat: 0.85,
+    gunsFromThreat: 0.85, longWeapon: 'rail', plating: 'reactive',
     win: { contractAdj: 20, xp: 25, rep: 1 },
     surrender: { contractAdj: 35, xp: 30, rep: 2 },
     lose: { contractAdj: -15, morale: -4 },
@@ -43,7 +43,7 @@ export const ENEMIES = {
   },
   'orthean-picket': {
     name: 'Orthean picket', ships: 'a Directorate cutter', evasion: 11, armour: 21, breakAt: 63, morale: 68,
-    gunsFromThreat: 0.9,
+    gunsFromThreat: 0.9, longWeapon: 'rail', plating: 'heavy',
     win: { xp: 20, morale: 3 },
     surrender: { xp: 25, morale: 4 },
     lose: { morale: -5 },

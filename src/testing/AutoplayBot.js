@@ -148,7 +148,7 @@ export default class AutoplayBot {
         const wingDamage = x.wingShots.reduce((sum, shot) => sum + (shot.hit / 100) * avg([shot.low, shot.high]), 0);
         return (x.hit ?? 0) / 100 * avg(x.damage) + wingDamage - (x.incoming / 100) * avg(x.incomingDamage) * 1.3;
       };
-      const best = ['close', 'standoff', 'guns', 'evade'].filter((id) => !t[id].disabled).sort((a, b) => net(t[b]) - net(t[a]))[0];
+      const best = ['close', 'standoff', 'guns', 'evade', 'drone-strike', 'drone-screen'].filter((id) => t[id] && !t[id].disabled).sort((a, b) => net(t[b]) - net(t[a]))[0];
       const losing = !best || net(t[best]) < 0;
       if (t.hail.chance >= 60) pick = 'hail';
       else if (s.ship.integrity <= 45 || (losing && v.round >= 2)) pick = t.run.chance >= 35 ? 'run' : t.hail.chance >= 30 ? 'hail' : 'evade';
@@ -158,6 +158,7 @@ export default class AutoplayBot {
     }
     this.report.fightRounds = (this.report.fightRounds ?? 0) + 1;
     const r = this.act(`FIGHT_${pick}`, s.combatRound(pick));
+    if (r.ok && pick.startsWith('drone-')) this.report.droneSorties += 1;
     if (r.over) { this.report.fights = this.report.fights ?? {}; this.report.fights[r.outcome] = (this.report.fights[r.outcome] ?? 0) + 1; s.lastEventResult = null; }
   }
 
@@ -232,6 +233,11 @@ export default class AutoplayBot {
     if (this.exerciseRobotics) this.manageRobotics();
     if (careful && s.getFlightDeckView()?.refit) this.maintainFlightDeck();
     if (careful && !Derelict.isAdrift(s)) this.buyModules();
+    const equipment = s.getFlightEquipment();
+    if (equipment && !equipment.blocker && company.cash > this.reserve() + equipment.cost
+      && ((equipment.max.missiles && !equipment.missiles) || (equipment.max.drones && !equipment.drones))) {
+      if (this.act('RESTOCK_FLIGHT', s.restockFlightEquipment('flagship')).ok) this.report.flightRestocks += 1;
+    }
     if (careful) this.manageShipyard();
     if (careful) this.manageFleet();
     if (careful) this.manageService();

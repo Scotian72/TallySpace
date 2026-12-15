@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.24)
+## 1. Where things stand (v3.6.25)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -113,6 +113,10 @@ Public jump gates are maintained routes with tolls and local clearances. A futur
 A gate authority could match a local warrant to a transponder and hail the crew before clearing a departure. Cargo inspections and official holds would vary by jurisdiction. A captain could clear the warrant, use a broker or bribe at a cost, or take a charted unregistered passage that still has fuel and hull limits. Treat a warrant as an active situation with ways to respond even if a gate refuses passage.
 
 Captain calls already have a portrait, ship, location and response choices. Extend that interface for station traffic control and ship-to-ship hails. Use live viewscreens near ports and ships, and dated recordings or relay bursts for distant contacts. A captain out of contact follows standing orders until a relay or port brings them back within reach.
+
+### Fleet fitting and combat
+
+Fleet jobs now distinguish cargo, escort, strike, survey, science and support hulls. Physical plating and electronic countermeasures give ships different strengths against railguns, autocannons and missiles. Drone bays can mine, repair, strike or screen on finite stores. The next combat pass can bring escort groups into the flagship’s battle and let purpose-built carriers operate crewed craft from their own hangars.
 
 ### Governments, navies and illicit markets
 

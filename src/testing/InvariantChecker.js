@@ -15,6 +15,7 @@ import { recoveryProblems } from '../engine/ShipRecovery.js';
 import { hangarProblems } from '../engine/Hangar.js';
 import { roboticsProblems } from '../engine/Robotics.js';
 import { contactProblems } from '../engine/Contacts.js';
+import { maxStores } from '../engine/FlightEquipment.js';
 import { demandProblems } from '../engine/Demand.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
@@ -73,6 +74,13 @@ export function runInvariantChecks(ctx) {
     failures.push(...roboticsProblems(session));
     failures.push(...contactProblems(session));
     failures.push(...demandProblems(session));
+    for (const hull of [ship, ...session.fleet.map((entry) => entry.ship)]) {
+      const capacity = maxStores(hull);
+      for (const [key, max] of Object.entries(capacity)) {
+        const amount = hull.ordnance?.[key] ?? 0;
+        if (!Number.isSafeInteger(amount) || amount < 0 || amount > max) failures.push(hull.name + ': ' + key + ' stores out of range');
+      }
+    }
     if ((ship?.historyLog?.length ?? 0) > 100) failures.push('Ship history log is not capped');
     if ((company?.eventLog?.length ?? 0) > 400) failures.push('Captain\'s log is not capped');
     (company?.crew ?? []).forEach((c) => { if (c.level > 10) failures.push(`${c.name} is above the level cap`); });

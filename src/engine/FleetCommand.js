@@ -2,7 +2,7 @@ import { safetyBlocker } from './CrewSafety.js';
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
 import { systemById, laneDays } from '../data/systems.js';
-import { CONTRACT_ADVANCE_SHARE, DIFFICULTIES } from '../data/rules.js';
+import { CONTRACT_ADVANCE_SHARE, CONTRACT_TYPES, DIFFICULTIES } from '../data/rules.js';
 import { DISPATCH_MODES, FLEET_JOBS, TASK_FLEET_RULES as RULES } from '../data/fleetCommand.js';
 import { sanitizeShipName } from './ShipBuilder.js';
 import * as Fleet from './Fleet.js';
@@ -15,10 +15,11 @@ import * as Work from './Work.js';
 import { holdFree } from './Trade.js';
 import { captainRecord } from './FleetCalls.js';
 import { smallCraftOf } from '../data/smallCraft.js';
+import { droneBlocker, armourName } from './FlightEquipment.js';
 import { destinationAccess } from './Contacts.js';
 
 export const FLAGSHIP = 'flagship';
-export const FLEET_ROLES = { cargo: 'Freight', escort: 'Escort', survey: 'Survey', support: 'Support' };
+export const FLEET_ROLES = { cargo: 'Freight', escort: 'Escort', strike: 'Strike', survey: 'Survey', science: 'Science', support: 'Support' };
 const portExists = (id) => Object.hasOwn(systemById, id);
 const valid = (dictionary, key) => Object.hasOwn(dictionary, key);
 const count = (n, limit = 1e9) => Number.isSafeInteger(n) && n >= 0 && n <= limit ? n : 0;
@@ -110,7 +111,7 @@ export function assignMember(s, memberId, groupId) {
   }
   if (!group) return s.say(`${ship.name} left ${current.name}.`);
   const view = memberView(s, memberId);
-  const role = smallCraftOf(view.ship)?.fleetRole ?? (view.getCargoCapacity() >= 140 ? 'cargo' : view.getCombatRating() >= 35 ? 'escort' : 'survey');
+  const role = suggestedRole(view);
   group.members.push({ id: memberId, role });
   if (!group.commander && ship.captain) group.commander = memberId;
   const entry = Fleet.getFleetShip(s, memberId);
@@ -239,44 +240,65 @@ function groupLeg(s, group, to, baseDays) {
   return { from, to, days, plans, cost, wages, blocker: null };
 }
 
+const isArmed = (role) => role === 'escort' || role === 'strike';
+const isSurvey = (role) => role === 'survey' || role === 'science';
+const missionType = (role, rules) => isArmed(role) && rules.type !== 'Piracy' ? 'Escort' : rules.type;
+
+function suggestedRole(view) {
+  const ship = view.ship;
+  const d = ship.design;
+  if (d?.mission === 'lab') return 'science';
+  if (d?.mission === 'drones' && (d.hardpoints === 'rail' || d.hardpoints === 'missiles')) return 'strike';
+  if (d?.mission === 'drones') return 'support';
+  if (d?.sensors === 'array' || d?.sensors === 'passive') return 'survey';
+  if (d?.hardpoints === 'rail' || d?.hardpoints === 'missiles' || (d?.hardpoints === 'heavy' && view.getCargoCapacity() <= 150)) return 'escort';
+  return smallCraftOf(ship)?.fleetRole ?? (view.getCargoCapacity() >= 140 ? 'cargo' : view.getCombatRating() >= 35 ? 'escort' : 'survey');
+}
+
 function abilities(s, group) {
   return group.members.reduce((all, member) => {
     const view = memberView(s, member.id);
     if (member.role === 'cargo') all.cargo += member.id === FLAGSHIP ? holdFree(s) : Math.max(0, view.getCargoCapacity());
-    if (member.role === 'escort' && view.ship.compartments.weaponsBay >= 40 && Work.combatParts(view).guns > 0) {
+    if (isArmed(member.role) && view.ship.compartments.weaponsBay >= 40 && Work.combatParts(view).guns > 0) {
       all.escorts += 1;
       all.combat += view.getCombatRating();
     }
-    if (member.role === 'survey' && view.ship.compartments.sensors >= 55) {
+    if (isSurvey(member.role) && view.ship.compartments.sensors >= 55) {
       all.sensorShips += 1;
-      all.sensors += view.ship.compartments.sensors;
+      all.sensors += view.ship.compartments.sensors + Math.max(0, view.mod('scan'));
+      if (member.role === 'science' && view.ship.design?.mission === 'lab') all.labs += 1;
     }
+    if (member.role === 'support' && (view.ship.compartments.medicalBay >= 65 || !droneBlocker(view.ship))) all.support += 1;
     return all;
-  }, { cargo: 0, escorts: 0, sensorShips: 0, combat: 0, sensors: 0 });
+  }, { cargo: 0, escorts: 0, sensorShips: 0, combat: 0, sensors: 0, labs: 0, support: 0 });
 }
 
 function jobBlocker(group, capability) {
   const rules = FLEET_JOBS[group.duty];
   if (group.members.length < 2) return 'Fleet contracts need at least two ships.';
   if (rules.cargo && capability.cargo < rules.cargo) return `Assign freight ships with at least ${rules.cargo} free cargo space in total.`;
-  if (rules.escorts && capability.escorts < rules.escorts) return `Assign ${rules.escorts} escort ship(s) with working weapons.`;
-  if (rules.sensorShips && capability.sensorShips < rules.sensorShips) return `Assign ${rules.sensorShips} survey ship(s) with working sensors.`;
+  if (rules.escorts && capability.escorts < rules.escorts) return `Assign ${rules.escorts} escort or strike ships with working weapons.`;
+  if (rules.sensorShips && capability.sensorShips < rules.sensorShips) return `Assign ${rules.sensorShips} survey or science ships with working sensors.`;
+  if (rules.lab && !capability.labs) return 'Assign a science ship with a field laboratory and working sensors.';
+  if (rules.support && !capability.support) return 'Assign a support ship with a working medical bay or a stocked drone bay.';
   return null;
 }
 
 function workCandidates(s, group, from, region = null) {
   const rules = FLEET_JOBS[group.duty];
   const capability = abilities(s, group);
-  const blocked = jobBlocker(group, capability) ?? group.members.map(({ id, role }) => crewJobBlocker(
-    memberView(s, id).company.crew, role === 'escort' ? 'Escort' : rules.type)).find(Boolean);
+  const blocked = jobBlocker(group, capability) ?? Work.lawBlocker(s, rules) ?? group.members.map(({ id, role }) => crewJobBlocker(
+    memberView(s, id).company.crew, missionType(role, rules))).find(Boolean);
   if (blocked) return { offers: [], blocked };
+  if (group.duty === 'raid' && Reach.securityOf(s, from) > 45) return { offers: [], blocked: 'Raid offers are found at ports with security 45 or lower.' };
   if (group.lastJobDay === s.day) return { offers: [], blocked: 'New fleet tenders open tomorrow.' };
   if (!readyCommander(s, group)) return { offers: [], blocked: 'Choose a ship with a fit captain to lead the fleet.' };
   const command = memberShip(s, group.commander).captain.effectiveSkill('command');
   const offers = Reach.openNeighbours(s, from).filter((to) => !region || systemById[to].region === region).map((to) => {
     const baseDays = laneDays(systemById[from], systemById[to]) + 1;
-    const risk = Math.max(10, 100 - Reach.securityOf(s, to));
-    const contribution = group.duty === 'survey' ? Math.min(21, capability.sensors / 10) : Math.min(22, capability.combat / 8);
+    const risk = Math.min(95, Math.max(10, 100 - Reach.securityOf(s, to) + (group.duty === 'raid' ? 18 : 0)));
+    const contribution = rules.sensorShips ? Math.min(21, capability.sensors / 10) + (rules.lab ? 4 : 0)
+      : rules.support ? Math.min(16, capability.support * 8) : Math.min(22, capability.combat / 8);
     const chance = Math.round(Math.max(25, Math.min(95, 52 + command * 0.38 + contribution - risk * 0.48)));
     const payout = rules.payout + baseDays * 2700 + risk * 85 + (rules.cargo ? Math.min(12000, capability.cargo * 16) : 0);
     const leg = groupLeg(s, group, to, baseDays);
@@ -284,7 +306,7 @@ function workCandidates(s, group, from, region = null) {
     const net = Math.round(payout * (chance / 100 + Math.min(0.2, 1 - chance / 100) * 0.55) - (leg.cost ?? 0) - (leg.wages ?? 0));
     const refusal = group.members.map(({ id, role }) => {
       const view = memberView(s, id);
-      return safetyBlocker(view.company.crew, view.ship, { type: role === 'escort' ? 'Escort' : rules.type, risk }, s.day);
+      return safetyBlocker(view.company.crew, view.ship, { type: missionType(role, rules), risk }, s.day);
     }).find(Boolean);
     return { to, chance, payout, days: duration, net, blocker: leg.blocker ?? refusal, leg };
   });
@@ -372,7 +394,14 @@ function settleGroup(s, group) {
   const contract = { type: rules.type, origin: from, destination: to, risk: 100 - Reach.securityOf(s, to) };
   Reach.onContractResolved(s, contract, result, { fleet: true });
   Factions.onContractResolved(s, contract, result, { fleet: true });
-  s.changeReputation(result === 'SUCCESS' ? 2 : result === 'PARTIAL' ? 0 : -2);
+  if (rules.type === 'Piracy') {
+    const before = s.company.cash;
+    const note = Work.afterIllegalJob(s, contract, result, job.payout);
+    group.costs += before - s.company.cash;
+    if (note) s.log(note.trim());
+    if (result === 'SUCCESS') Reach.changeStanding(s, to, CONTRACT_TYPES.Piracy.standingHit);
+    s.changeReputation(result === 'FAILURE' ? -5 : CONTRACT_TYPES.Piracy.rep);
+  } else s.changeReputation(result === 'SUCCESS' ? 2 : result === 'PARTIAL' ? 0 : -2);
   const stats = s.stats.fleetJobs ??= { succeeded: 0, partial: 0, failed: 0 };
   stats[result === 'SUCCESS' ? 'succeeded' : result === 'PARTIAL' ? 'partial' : 'failed'] += 1;
   const companyCrew = new Map([...s.company.crew, ...s.fleet.flatMap((entry) => entry.crew)].map((person) => [person.name, person]));
@@ -447,7 +476,8 @@ export function fleetCommandView(s) {
   const hulls = [{ id: FLAGSHIP, name: s.ship.name }, ...s.fleet.map(({ id, ship }) => ({ id, name: ship.name }))].map((hull) => ({
     ...hull, port: systemById[memberShip(s, hull.id).travelPlan?.to ?? memberShip(s, hull.id).location].name,
     underway: Boolean(memberShip(s, hull.id).travelPlan), groupId: taskFleetFor(s, hull.id)?.id ?? null,
-    captain: memberShip(s, hull.id).captain?.name ?? null, blocker: memberBlocker(s, hull.id)
+    captain: memberShip(s, hull.id).captain?.name ?? null, blocker: memberBlocker(s, hull.id),
+    recommended: FLEET_ROLES[suggestedRole(memberView(s, hull.id))], plating: armourName(memberShip(s, hull.id))
   }));
   return {
     ...s.fleetCommand, hulls, charterBlocker: charterBlocker(s), groupLimit: fleetGroupLimit(s),
@@ -461,7 +491,7 @@ export function fleetCommandView(s) {
       if (group.run) status = `${group.run.job ? FLEET_JOBS[group.run.job.kind].name : 'Fleet passage'} to ${nameOf(group.run.to)} · ${ready}/${group.members.length} docked`;
       else if (target && target !== from) status = `Rendezvous at ${nameOf(target)}`;
       return {
-        ...group, ...work, from, target, status, hasFlagship,
+        ...group, ...work, from, target, status, hasFlagship, capabilities: abilities(s, group),
         maySail: Boolean(hasFlagship && from && target && from !== target && !group.run),
         canDisband: !group.run && !group.members.some(({ id }) => memberShip(s, id).travelPlan)
       };

@@ -399,7 +399,7 @@ export function shipSchematic(ship) {
 // A side view drawn from a ship's design: frame length, drive nozzles, hold
 // pods or cabin windows, armour plates, sensor dishes and turrets all show.
 // `condition` (0-100) tints the outline like the schematic does.
-const FRAME_LOOK = { light: { len: 150, h: 30 }, medium: { len: 195, h: 38 }, heavy: { len: 235, h: 46 }, ferry: { len: 165, h: 32 }, tender: { len: 200, h: 41 }, bulk: { len: 275, h: 56 } };
+const FRAME_LOOK = { light: { len: 150, h: 30 }, medium: { len: 195, h: 38 }, heavy: { len: 235, h: 46 }, ferry: { len: 165, h: 32 }, tender: { len: 200, h: 41 }, flight: { len: 255, h: 54 }, bulk: { len: 275, h: 56 } };
 
 export function smallCraftProfile(spec, label = '') {
   const flint = (spec?.id ?? spec?.templateId) === 'flint';
@@ -449,7 +449,7 @@ export function shipProfile(design, { condition = null, label = '', seed = 'ship
   parts.push(`<path d="M${x0 + nose * 0.45} ${cy - 3} L${x0 + nose + 4} ${top + 5} L${x0 + nose + 14} ${top + 5} L${x0 + nose + 14} ${cy - 3} Z" fill="#38bdf8" fill-opacity="0.55"/>`);
 
   // Armour: extra plates along the belly and spine.
-  if (d.armor === 'heavy') {
+  if (['heavy', 'spaced', 'reactive'].includes(d.armor)) {
     parts.push(`<path d="M${x0 + nose + 8} ${top - 4} H${x1 - 22} L${x1 - 14} ${top} H${x0 + nose + 4} Z" fill="#475569"/>`);
     parts.push(`<path d="M${x0 + nose + 8} ${bot + 4} H${x1 - 22} L${x1 - 14} ${bot} H${x0 + nose + 4} Z" fill="#475569"/>`);
   } else if (d.armor === 'light') {
@@ -488,6 +488,15 @@ export function shipProfile(design, { condition = null, label = '', seed = 'ship
     const tx = x0 + look.len * (0.55 + i * 0.14);
     const ty = (d.armor === 'heavy' ? top - 4 : top);
     parts.push(`<rect x="${tx - 6}" y="${ty - 6}" width="12" height="6" rx="2" fill="#334155" stroke="#f87171"/><path d="M${tx} ${ty - 4} L${tx - 16} ${ty - 9}" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>`);
+  }
+
+  if (d.hardpoints === 'rail') {
+    const x = x0 + look.len * 0.60;
+    parts.push(`<rect x="${x - 34}" y="${top - 9}" width="47" height="5" rx="1" fill="#8491a2" stroke="#cbd5e1"/>`);
+  }
+  if (d.hardpoints === 'missiles' || d.mission === 'drones') {
+    const x = x0 + look.len * (d.hardpoints === 'missiles' ? 0.62 : 0.72);
+    parts.push(`<path d="M${x} ${top + 6} h24 v${look.h - 12} h-24 z" fill="#26374a" stroke="#8295a3" stroke-dasharray="3 2"/>`);
   }
 
   // Drive: nozzles and exhaust.

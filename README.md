@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.24**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.25**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -55,6 +55,14 @@ The full guide is in the in-game **How to Play** tab.
 27. **Answer a lane beacon.** At some distress points you can tow the ship, attempt to evacuate someone, or hand the call to station traffic. A survivor you bring ashore may offer to sign for 14 days, with their own work limits. The ship that answers a relayed call files a later report in the log.
 
 **Walk a station deck.** Dock at Arclight Yard, Hollow Drift, Kejik Gate or Penny Ferry and open **Deck** or choose **Walk** on the Bridge. Click or tap a destination, use the deck controls, or focus the map and walk with the arrows or WASD. Press **E** or **Enter** next to someone to talk. The directory can walk you to a person and start the conversation. Walking leaves the calendar unchanged. At Arclight, you can answer Dessa’s first greeting in the arrival prompt or go meet her at Dispatch.
+
+## Fleet composition and ship fitting
+
+In **Fleet**, assign your ships to a group and choose a commander, contract type and role for each hull. A convoy can take three freighters and two escorts. A research group needs a science ship with a field lab plus a second ship with working sensors. A pirate fleet needs two armed escorts or strike ships, cargo space and a low-security port. Taking raids affects your company’s standing, reputation and legal Heat.
+
+At a **Shipyard**, pick a frame and fit the hold, armour, sensors, weapons and mission bay. Order a Ternwing drone tender, a Beacon laboratory ship, a Breakwater escort, or your own combination. More gear takes cargo room and heavier hulls need more crew and fuel. A finished build can become your flagship or join your fleet.
+
+In a flagship fight, autocannons are stronger close in and railguns favour stand-off range. Guided missiles work at long range and use magazines. Spaced armour absorbs blast damage, powered reactive plates help against rail hits, and jamming interferes with missile guidance. An equipped drone bay can launch a strike, screen, patch damaged systems, or substitute for a rig on a mining contract. Each use draws from the same stores. Replenish them in **Ship** or **Fleet** when the vessel is docked at a shipyard.
 
 ## Direct company work
 
@@ -154,6 +162,11 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.25 — Fleet fitting and conventional combat
+
+- Set science and strike roles alongside freight, escort, survey and support. Research, rescue patrols and pirate raids have their own requirements and receipts. Formation cards show how many hulls and how much gear actually qualify.
+- A flight tender frame and three new design presets add a larger drone magazine, a field lab and a railgun escort. Missile racks and drone bays draw down saved stores. Spaced armour, reactive plates and guidance jammers offer different protection.
 
 ### v3.6.24 — Freight carriers compete across tiers
 

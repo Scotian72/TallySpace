@@ -34,6 +34,11 @@ export const FRAMES = {
     price: 186000, buildDays: 24, layout: 'old-corvette', length: 200,
     minCrew: 3, optimalCrew: 6, maxCrew: 9, utilitySlots: 4, fuelCapacity: 155, dailyFuel: 4, cargoCapacity: 120, contractScale: 1.15
   },
+  flight: {
+    id: 'flight', name: 'Flight tender', blurb: 'Wide equipment decks and a deep drone magazine. Expensive to fuel and crew.',
+    price: 265000, buildDays: 32, layout: 'bulk', length: 255, droneCapacity: 7,
+    minCrew: 5, optimalCrew: 9, maxCrew: 14, utilitySlots: 5, fuelCapacity: 145, dailyFuel: 7, cargoCapacity: 175, contractScale: 1.55
+  },
   bulk: {
     id: 'bulk', name: 'Bulk frame', blurb: 'A deep-space workhorse. The biggest jobs in the Reach, and the biggest payroll.',
     price: 318000, buildDays: 35, layout: 'bulk', length: 275,
@@ -64,7 +69,9 @@ export const COMPONENTS = {
     options: {
       light: { name: 'Light plating', price: 0, effects: { damageMult: 1.15, speedMult: 1.03 }, blurb: '15% more hull damage, 3% faster.' },
       standard: { name: 'Standard plating', price: 15000, effects: {}, blurb: 'Yard standard.' },
-      heavy: { name: 'Heavy plating', price: 42000, effects: { damageMult: 0.75, speedMult: 0.95 }, blurb: '25% less hull damage, 5% slower.' }
+      heavy: { name: 'Heavy plating', price: 42000, effects: { damageMult: 0.75, speedMult: 0.95 }, blurb: '25% less hull damage, 5% slower.' },
+      spaced: { name: 'Spaced armour', price: 35000, effects: { cargo: -12, speedMult: 0.97 }, blurb: 'Excellent against missile blasts and fragments. Takes twelve units of cargo space.' },
+      reactive: { name: 'Electrified reactive plates', price: 52000, effects: { fuelUseMult: 1.08 }, blurb: 'Powered plates help disperse magnetically guided penetrators while the reactor is healthy. Adds 8% fuel use.' }
     }
   },
   sensors: {
@@ -80,8 +87,19 @@ export const COMPONENTS = {
     label: 'Hardpoints',
     options: {
       none: { name: 'No weapons', price: 0, effects: {}, noWeapons: true, blurb: 'No weapons bay: escort jobs are off the table.' },
-      light: { name: 'Light turret', price: 16000, effects: {}, blurb: 'Enough to take escort work.' },
-      heavy: { name: 'Twin turrets', price: 46000, effects: { success_Escort: 10, eventCheck: 2 }, blurb: '+10% escort success; pirates think twice.' }
+      light: { name: 'Autocannon turret', price: 16000, effects: {}, blurb: 'Enough to take escort work.' },
+      heavy: { name: 'Twin autocannons', price: 46000, effects: { success_Escort: 10, eventCheck: 2 }, blurb: '+10% escort success. Strongest up close.' },
+      rail: { name: 'Railgun battery', price: 58000, effects: { cargo: -10, fuelUseMult: 1.06, success_Escort: 8 }, blurb: 'Accurate at stand-off range. Its power hardware takes space and fuel.' },
+      missiles: { name: 'Guided missile rack', price: 51000, effects: { cargo: -16, success_Escort: 6 }, blurb: 'Four strong long-range volleys. Jammers and screening can spoil the guidance. A small gun covers an empty rack or close quarters.' }
+    }
+  },
+  mission: {
+    label: 'Mission bay',
+    options: {
+      empty: { name: 'General storage', price: 0, effects: {}, blurb: 'Leave the bay clear and keep the full hold.' },
+      lab: { name: 'Field laboratory', price: 34000, effects: { cargo: -22, success_Survey: 8, success_Prospecting: 6 }, blurb: 'Runs fleet research when the sensors are working. Costs 22 cargo space.' },
+      drones: { name: 'Multi-role drone bay', price: 46000, effects: { cargo: -32 }, blurb: 'Deploy uncrewed strike, screen, repair or mining sorties from one pool of stores. Flight tenders carry more.' },
+      jammer: { name: 'Electronic warfare bay', price: 32000, effects: { cargo: -15 }, blurb: 'Spoils incoming guided missiles while sensors are working. Adds no protection against direct fire.' }
     }
   },
   quarters: {
@@ -98,6 +116,9 @@ export const COMPONENT_SLOTS = Object.keys(COMPONENTS);
 
 // Named classes: yard presets in the designer, and what turns up used.
 export const SHIP_CLASSES = {
+  ternwing: { name: 'Ternwing drone tender', maker: 'Canaan Orbital Works', design: { frame: 'flight', drive: 'standard', hold: 'standard', armor: 'spaced', sensors: 'nav', hardpoints: 'light', mission: 'drones', quarters: 'standard' }, blurb: 'A military auxiliary that runs a deep rack of uncrewed craft.', customOnly: true },
+  beacon: { name: 'Beacon research ship', maker: 'Kejik Survey Office', design: { frame: 'light', drive: 'economy', hold: 'standard', armor: 'standard', sensors: 'array', hardpoints: 'none', mission: 'lab', quarters: 'standard' }, blurb: 'A quiet, economical laboratory ship with a survey array.', customOnly: true },
+  breakwater: { name: 'Breakwater fleet escort', maker: 'Kestral Defense Yards', design: { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'reactive', sensors: 'nav', hardpoints: 'rail', mission: 'jammer', quarters: 'standard' }, blurb: 'A railgun escort with powered plating and a guidance jammer.', customOnly: true },
   kestrel: { name: 'Kestrel-class courier', maker: 'Aster Reach Labs', design: { frame: 'light', drive: 'sprint', hold: 'standard', armor: 'light', sensors: 'nav', hardpoints: 'none', quarters: 'standard' }, blurb: 'Fast, light and thirsty. Built for rush jobs.' },
   pathfinder: { name: 'Pathfinder survey ship', maker: 'Kejik Survey Office', design: { frame: 'light', drive: 'economy', hold: 'standard', armor: 'standard', sensors: 'array', hardpoints: 'none', quarters: 'comfort' }, blurb: 'Long legs, good eyes. Blackline survey crews swear by them.' },
   warden: { name: 'Warden-class frigate', maker: 'Kestral Defense Yards', design: { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'basic', hardpoints: 'heavy', quarters: 'bunks' }, blurb: 'A retired patrol hull. Made for escort work.' },

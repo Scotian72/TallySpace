@@ -149,6 +149,7 @@ The bot's output line shows:
 | Route competition (v3.6.14) | `CarrierCompetition`, `Demand`, `Reach` | `demand.js` |
 | Connected freight and regional specialities (v3.6.16) | `Demand`, `Trade`, `Reach`, `Shipyard`, `Characters` | `demand.js`, `regions.js`, `shipyard.js`, `characters.js` |
 | Delegated freight and Etta’s rescue (v3.6.17) | `Demand`, `Fleet`, `Characters`, `EventDirector` | `demand.js`, `characters.js` |
+| Fleet fitting and combat (v3.6.25) | `FleetCommand`, `FlightEquipment`, `Combat`, `ShipBuilder` | `fleetCommand.js`, `shipyard.js`, `combat.js` |
 | Competitive freight (v3.6.24) | `CarrierCompetition`, `DemandAccounts`, `CompanyMarket` | `demand.js` carrier tiers, cash, service records and vacancy window |
 | Company registry and crew names (v3.6.23) | `ContractBoard`, `Demand`, `CrewNames` | `companies.js`, existing contract and crew records |
 | Crew debriefs and refusal (v3.6.22) | `CrewSafety`, `CrewJobMemory`, `UIController` | Individual crew records and existing mission results |
@@ -261,6 +262,8 @@ The bot's output line shows:
 - **v3.6:** the Arclight Supply Run, Marrow Line bidding and standby, and an atlas of eight regions with 48 stations.
 
 - **v3.6.24:** the four scheduled supply lanes have three-tier carrier competition. Small firms can earn expansion by running paid trials. Losing first call can lead to escort work or closure, and a player with a delivery record can bid for the vacancy.
+
+- **v3.6.25:** fleets take research, rescue and pirate work. Custom hulls fit labs, railguns, missile racks, jammers and drone bays. Each missile volley or drone sortie spends real stores.
 
 Details are in the README changelog.
 

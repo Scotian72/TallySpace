@@ -11,6 +11,7 @@ import Ship from './Ship.js';
 import { createLoan, amortizedWeeklyPayment } from './Loan.js';
 import { modValue, personalEffects } from './Modifiers.js';
 import { buildShip, tradeInValue, sanitizeShipName } from './ShipBuilder.js';
+import { miningDronesReady, useMiningDrones } from './FlightEquipment.js';
 import { getYardBlocker, getShipMarket } from './Shipyard.js';
 import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES, CONTRACT_ADVANCE_SHARE, DIFFICULTIES } from '../data/rules.js';
 import { FLEET_RULES as F, SHIPYARD_RULES as R, SHIP_CLASSES } from '../data/shipyard.js';
@@ -990,7 +991,8 @@ export function evaluateOffer(s, entry, view, contract) {
   const region = workRegion(entry);
   if (region && systemById[contract.destination].region !== region) return null;
   if (CONTRACT_TYPES[contract.type]?.illegal || Work.lawBlocker(s, contract)) return null;
-  if (view.getContractBlocker(contract)?.startsWith('Needs a ')) return null;
+  const module = CONTRACT_TYPES[contract.type]?.requiresModule;
+  if (module && !ship.modules?.includes(module) && !miningDronesReady(ship, contract)) return null;
   const fit = entry.crew.filter((c) => c.isFit).length;
   if (fit < Math.min(contract.requiredCrewMinimum, ship.maxCrew ?? Infinity)) return null;
   const unmet = Object.entries(contract.requires ?? {}).some(([k, min]) => typeof ship.compartments[k] !== 'number' || ship.compartments[k] < min);
@@ -1076,6 +1078,8 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { owne
   const { ship } = entry;
   const here = systemById[ship.location];
   if (contract && (!companyCanPost(s, contract.companyId, contract.type) || safetyBlocker(entry.crew, ship, contract, s.day))) return false;
+  const module = CONTRACT_TYPES[contract?.type]?.requiresModule;
+  if (module && !ship.modules?.includes(module) && !miningDronesReady(ship, contract)) return false;
   if (!fleetLaneOpen(s, ship, ship.location, to)) return false;
   if (Regions.tollBlocker(s, ship.location, to, ship)) return false;
   const days = view.voyageDaysFor(to, baseDays);
@@ -1099,6 +1103,7 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { owne
   if (contract) {
     contract.advance = Math.round((fixedRate ?? view.getContractPayout(contract)) * CONTRACT_ADVANCE_SHARE);
     earn(s, entry, contract.advance, fixedRate !== null);
+    useMiningDrones(ship, contract);
     ship.activeContract = contract;
     ServiceRoutes.trialDeparture(s, contract, days);
   }

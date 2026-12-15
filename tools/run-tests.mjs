@@ -6242,6 +6242,130 @@ test('TC4 two missed incumbent pickups give the player an open bidding window', 
   assert.match(book.update.text, /missed its delivery commitment/);
 });
 
+test('MF1 a research formation needs real sensors and a lab and can run a funded voyage', () => {
+  let game = newFleetCommandGame({ shipCount: 3 });
+  game.company.cash = 2300000;
+  assert.ok(game.orderShip(SHIP_CLASSES.beacon.design, 'Survey Laboratory').ok);
+  game.day = game.shipOrder.readyDay;
+  assert.ok(game.takeDelivery(false).ok);
+  game.ship.fuel = game.getFuelCapacity();
+  const scout = game.fleet[0];
+  assert.ok(game.fleetCommandAction('create', 'Research Flight').ok);
+  const group = game.fleetCommand.groups[0].id;
+  assert.ok(game.fleetCommandAction('assign', 'flagship', group).ok);
+  assert.ok(game.fleetCommandAction('assign', scout.id, group).ok);
+  assert.ok(game.fleetCommandAction('order', group, 'duty', 'science').ok);
+  assert.equal(game.getFleetCommandView().groups[0].members[0].role, 'science');
+  assert.match(game.getFleetCommandView().groups[0].blocked, /working sensors/);
+  assert.ok(game.fleetCommandAction('order', group, 'role', 'survey', scout.id).ok);
+  assert.equal(game.getFleetCommandView().groups[0].capabilities.labs, 1);
+  const offer = game.getFleetCommandView().groups[0].offers.find((job) => !job.blocker);
+  assert.ok(offer);
+  assert.ok(game.fleetCommandAction('group-job', group, offer.to).ok);
+  game = roundTrip(game);
+  assert.equal(game.fleetCommand.groups[0].run.job.kind, 'science');
+  for (let i = 0; i < 24 && game.fleetCommand.groups[0].run; i++) play(game, 1);
+  assert.equal(game.fleetCommand.groups[0].receipts[0].kind, 'science');
+  assert.deepEqual(fleetInvariants(game), []);
+});
+
+test('MF2 a pirate formation must find an outlaw port and taking the raid leaves a legal record', () => {
+  const game = newFleetCommandGame({ shipCount: 6 });
+  assert.ok(game.fleetCommandAction('create', 'Black Flag').ok);
+  const group = game.fleetCommand.groups[0].id;
+  const ships = [game.fleet[0], game.fleet[3], game.fleet[4]];
+  for (const entry of ships) assert.ok(game.fleetCommandAction('assign', entry.id, group).ok);
+  assert.ok(game.fleetCommandAction('order', group, 'role', 'escort', ships[1].id).ok);
+  assert.ok(game.fleetCommandAction('order', group, 'role', 'strike', ships[2].id).ok);
+  assert.ok(game.fleetCommandAction('order', group, 'duty', 'raid').ok);
+  assert.match(game.getFleetCommandView().groups[0].blocked, /security 45/);
+  for (const entry of ships) {
+    entry.ship.location = 'blackline-expanse';
+    entry.ship.compartments.weaponsBay = 90;
+    entry.ship.fuel = entry.ship.fuelCapacity;
+  }
+  const offer = game.getFleetCommandView().groups[0].offers.find((job) => !job.blocker);
+  assert.ok(offer);
+  assert.ok(game.fleetCommandAction('group-job', group, offer.to).ok);
+  for (let i = 0; i < 25 && game.fleetCommand.groups[0].run; i++) play(game, 1);
+  assert.equal(game.fleetCommand.groups[0].receipts[0].kind, 'raid');
+  assert.equal(game.stats.shadowJobs, 1);
+  assert.ok(game.heat > 0);
+});
+
+test('MF3 drone sorties use saved supplies and missile racks fall back to guns', () => {
+  let game = atYardWithCash(1500000);
+  const fit = { ...SHIP_CLASSES.ternwing.design, hardpoints: 'missiles' };
+  assert.ok(game.orderShip(fit, 'Ternwatch').ok);
+  game.day = game.shipOrder.readyDay;
+  assert.ok(game.takeDelivery(false).ok);
+  game.ship.compartments.engines = 85;
+  Combat.startCombat(game, 'raiders', { threat: 40 });
+  const tactic = (id) => game.getCombatView().tactics.find((entry) => entry.id === id);
+  assert.equal(tactic('close').weapon, 'Autocannons');
+  assert.equal(tactic('standoff').weapon, 'Guided missiles');
+  assert.ok(tactic('drone-screen').incoming < tactic('standoff').incoming);
+  assert.ok(game.combatRound('drone-repair').ok);
+  assert.ok(game.ship.compartments.engines >= 91);
+  assert.equal(game.ship.ordnance.drones, 6);
+  assert.ok(game.combatRound('standoff').ok);
+  assert.equal(game.ship.ordnance.missiles, 3);
+  game = roundTrip(game);
+  assert.equal(game.ship.ordnance.missiles, 3);
+  assert.equal(game.ship.ordnance.drones, 6);
+  game.ship.ordnance.missiles = 0;
+  assert.equal(tactic('standoff').weapon, 'Autocannons');
+  game.pendingCombat = null;
+  const before = game.company.cash;
+  const cost = game.getFlightEquipment().cost;
+  assert.ok(game.restockFlightEquipment('flagship').ok);
+  assert.equal(game.company.cash, before - cost);
+  assert.deepEqual(game.ship.ordnance, { missiles: 4, drones: 7 });
+  assert.equal(game.restockFlightEquipment('flagship').ok, false);
+});
+
+test('MF4 targeted plating and electronic warfare work only against the matching threat', () => {
+  const game = inFight('bounty');
+  const { ship } = game;
+  ship.design = { ...SHIP_CLASSES.breakwater.design, mission: 'empty' };
+  ship.compartments.reactor = 80;
+  const distant = () => game.getCombatView().tactics.find((tactic) => tactic.id === 'standoff');
+  const protectedDamage = distant().incomingDamage;
+  ship.compartments.reactor = 35;
+  assert.ok(distant().incomingDamage[1] > protectedDamage[1]);
+  const railOdds = distant().incoming;
+  ship.design.mission = 'jammer';
+  ship.compartments.sensors = 90;
+  ship.compartments.reactor = 80;
+  assert.equal(distant().incoming, railOdds);
+  game.pendingCombat.enemy = 'raiders';
+  const jammed = distant().incoming;
+  ship.compartments.sensors = 40;
+  assert.ok(distant().incoming > jammed);
+  ship.design.armor = 'spaced';
+  const spaced = distant().incomingDamage;
+  ship.design.armor = 'standard';
+  assert.ok(distant().incomingDamage[1] > spaced[1]);
+});
+
+test('MF5 a mining contract can launch with a drone bay and spends exactly one sortie', () => {
+  const game = atYardWithCash(1700000);
+  const fit = { ...SHIP_CLASSES.warden.design, mission: 'drones' };
+  assert.ok(game.orderShip(fit, 'Core Sample').ok);
+  game.day = game.shipOrder.readyDay;
+  assert.ok(game.takeDelivery(false).ok);
+  game.ship.location = 'arclight-yard';
+  game.ship.fuel = game.getFuelCapacity();
+  const job = game.contractBoard.generateContract(game.day, game.currentSystem, game.reputation, null, { to: 'hollow-drift', kind: 'Mining' });
+  assert.equal(job.type, 'Mining');
+  job.requiredCrewMinimum = 2;
+  game.contractBoard.contracts.push(job);
+  assert.equal(game.getContractBlocker(job), null);
+  assert.ok(game.acceptContract(job.id).ok);
+  assert.equal(game.ship.ordnance.drones, 2);
+  assert.equal(roundTrip(game).ship.ordnance.drones, 2);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;
