@@ -210,7 +210,12 @@ export default class AutoplayBot {
     }
     if (careful) {
       this.manageCrewDebriefs();
-      const call = s.getFleetCombatAlerts().find((item) => item.called && !item.reply && !item.blocker && item.days !== null
+      const calls = s.getFleetCombatAlerts();
+      for (const alert of calls) {
+        const helper = alert.responders.find((unit) => unit.eta <= alert.deadline && unit.days <= 2);
+        if (helper) this.act('DISPATCH_COMBAT_RELIEF', s.fleetCommandAction('combat-relief', alert.id, 'assist', helper.id));
+      }
+      const call = s.getFleetCombatAlerts().find((item) => item.called && !item.reply && !item.assistance && !item.blocker && item.days !== null
         && item.days <= 1 && s.day + item.days <= item.deadline && ship.integrity >= 70 && s.getCombatRating() >= 35);
       if (call && this.act('RESPOND_TO_FLEET', s.fleetCommandAction('combat-relief', call.id, 'respond')).ok && ship.travelPlan) return;
     }

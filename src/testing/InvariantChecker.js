@@ -8,6 +8,7 @@ import { FACTIONS, FACTION_IDS, CRISES, CRISIS_IDS } from '../data/factions.js';
 import { SERVICE_ROUTE, BID_TERMS } from '../data/serviceRoutes.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
 import { chainProblems } from '../engine/SupplyChain.js';
+import { assistanceProblems } from '../engine/CombatRelief.js';
 import { fleetCommandProblems } from '../engine/FleetCommand.js';
 import { CAPTAIN_SPENDING_LIMITS, MAX_DAILY_PAY_RATE, PAY_GRADES, operatorHullLimit } from '../data/fleetCommand.js';
 import { loadRelief } from '../engine/FleetRelief.js';
@@ -69,6 +70,7 @@ export function runInvariantChecks(ctx) {
     checkService(session, failures);
     failures.push(...chainProblems(session));
     failures.push(...fleetCommandProblems(session));
+    failures.push(...assistanceProblems(session));
     failures.push(...recoveryProblems(session));
     failures.push(...hangarProblems(session));
     for (const entry of session.fleet) {

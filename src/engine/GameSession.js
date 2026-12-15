@@ -19,6 +19,7 @@ import * as Yard from './Shipyard.js';
 import * as Fleet from './Fleet.js';
 import * as FleetCommand from './FleetCommand.js';
 import * as RemoteFleetCombat from './RemoteFleetCombat.js';
+import { watchAssistance } from './CombatRelief.js';
 import * as Payroll from './Payroll.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
@@ -1080,7 +1081,7 @@ export default class GameSession {
       'group-dispatch': FleetCommand.dispatchGroup,
       'group-sail': FleetCommand.sailWithFlagship,
       'group-job': FleetCommand.launchGroupJob,
-      'combat-relief': (s, id, choice) => RemoteFleetCombat.answerCall(s, s.fleetCommand.groups.find((group) => group.id === id), choice),
+      'combat-relief': (s, id, choice, responder) => RemoteFleetCombat.answerCall(s, s.fleetCommand.groups.find((group) => group.id === id), choice, responder),
       'relief-tender': FleetRelief.bookTender,
       'relief-ship': FleetRelief.sendHelper,
       'relief-flagship': FleetRelief.sendFlagshipFuel,
@@ -1659,6 +1660,7 @@ export default class GameSession {
     else if (!this.pendingEvent && !this.pendingFleetCall && this.storyBeat('docked')) { /* a character's story moved on */ }
     else maybeTriggerEvent(this, 'docked');
 
+    watchAssistance(this);
     FleetCommand.advanceTaskFleets(this);
     ShipRecovery.recoveryDay(this);
     this.processLoan();

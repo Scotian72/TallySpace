@@ -17,6 +17,7 @@ import { captainRecord } from './FleetCalls.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { droneBlocker, armourName } from './FlightEquipment.js';
 import * as Remote from './RemoteFleetCombat.js';
+import { viewAssistance } from './CombatRelief.js';
 import { destinationAccess } from './Contacts.js';
 
 export const FLAGSHIP = 'flagship';
@@ -206,6 +207,55 @@ export function dispatchGroup(s, id, port, mode) {
   return s.say(`${group.name} ordered to ${systemById[port].name}. ${DISPATCH_MODES[mode]}.${group.run ? ' Queued after the current voyage.' : ''}`);
 }
 
+// Relief can leave immediately from a dock. Subsequent legs use the normal dispatch tick.
+export function reliefRoute(s, id, port, { departNow = true } = {}) {
+  const group = groupById(s, id);
+  const entries = (group ? group.members.map((member) => Fleet.getFleetShip(s, member.id)) : [Fleet.getFleetShip(s, id)]);
+  if (!entries.length || entries.some((entry) => !entry)) return { blocker: 'Choose a responder away from the flagship.' };
+  const gateBlocker = group ? groupDispatchBlocker(s, group, port, 'hold') : Fleet.shipDispatchBlocker(s, entries[0], port, 'hold');
+  if (gateBlocker) return { blocker: gateBlocker };
+  if (group?.run?.job || entries.some((entry) => entry.ship.activeContract)) return { blocker: 'Finish the responder’s current contract first.' };
+  if (group?.run?.contact?.fight || entries.some(({ rescue }) => rescue)) return { blocker: 'Responder is handling its own emergency.' };
+  if (group && !readyCommander(s, group)) return { blocker: 'Appoint a fit fleet commander first.' };
+  const crewIssue = entries.map((entry) => Fleet.workBlocker(s, entry)).find(Boolean);
+  if (crewIssue) return { blocker: crewIssue };
+  const first = entries[0].ship;
+  const from = group?.run?.to ?? first.travelPlan?.to ?? first.location;
+  const underway = Boolean(group?.run || first.travelPlan);
+  if (group && !group.run && dockedTogether(s, group) !== from) return { blocker: 'Gather the responding fleet at one port first.' };
+  const open = (a, b) => group ? formationCanUseLane(s, group, a, b) : Fleet.fleetLaneOpen(s, first, a, b);
+  const course = Fleet.fleetCourse(from, port, open);
+  if (!course) return { blocker: 'No open route to the rendezvous.' };
+  const views = entries.map((entry) => Fleet.fleetView(s, entry));
+  let days = Math.max(...entries.map(({ ship }) => ship.travelPlan?.daysRemaining ?? 0));
+  let last = from;
+  for (const [index, to] of course.entries()) {
+    const base = laneDays(systemById[last], systemById[to]);
+    const legDays = Math.max(...views.map((view) => view.getVoyageDays(base))) + Reach.travelDelay(s, last, to);
+    if (views.some((view) => view.getVoyageFuel(legDays) > view.getFuelCapacity())) return { blocker: 'A responder cannot fuel a leg on this route.' };
+    days += legDays + (underway || index > 0 || !departNow ? 1 : 0);
+    last = to;
+  }
+  let firstLeg = null;
+  if (!underway && course.length) {
+    const base = laneDays(systemById[from], systemById[course[0]]);
+    firstLeg = group ? groupLeg(s, group, course[0], base, 1) : Fleet.planFleetLeg(s, entries[0], course[0], base, null, { reserveDays: 1 });
+    if (firstLeg.blocker) return { blocker: firstLeg.blocker };
+    if (s.company.cash - firstLeg.cost < -DIFFICULTIES[s.difficulty].creditLimit) return { blocker: 'The company cannot cover departure fuel and tolls.' };
+  }
+  return { days, firstLeg, group, entries };
+}
+
+export function dispatchCombatRelief(s, id, port, route) {
+  const ordered = route.group ? dispatchGroup(s, id, port, 'hold') : Fleet.dispatchShip(s, id, port, 'hold');
+  if (!ordered.ok) return ordered;
+  if (route.firstLeg) {
+    if (route.group) launchGroup(s, route.group, route.firstLeg, null, { automated: true });
+    else Fleet.launchFleetLeg(s, route.entries[0], route.firstLeg);
+  }
+  return ordered;
+}
+
 function dockedTogether(s, group) {
   if (!group.members.length) return null;
   const ships = group.members.map(({ id }) => memberShip(s, id));
@@ -231,7 +281,7 @@ function formationCanUseLane(s, group, from, to) {
     && (!Regions.isGateLane(from, to) || !group.members.some(({ id }) => smallCraftOf(memberShip(s, id))));
 }
 
-function groupLeg(s, group, to, baseDays) {
+function groupLeg(s, group, to, baseDays, reserveDays = 0) {
   const from = dockedTogether(s, group);
   if (!from) return { blocker: 'Rendezvous before launching as a fleet.' };
   if (!readyCommander(s, group)) return { blocker: 'Choose a ship with a fit captain to lead the fleet.' };
@@ -239,7 +289,7 @@ function groupLeg(s, group, to, baseDays) {
   const crewed = group.members.map(({ id }) => ({ id, view: memberView(s, id) }));
   const days = Math.max(...crewed.map(({ view }) => view.voyageDaysFor(to, baseDays)));
   const plans = crewed.map(({ id, view }) => {
-    if (id !== FLAGSHIP) return { id, ...Fleet.planFleetLeg(s, Fleet.getFleetShip(s, id), to, baseDays, days) };
+    if (id !== FLAGSHIP) return { id, ...Fleet.planFleetLeg(s, Fleet.getFleetShip(s, id), to, baseDays, days, { reserveDays }) };
     const toll = Regions.tollFor(s, from, to);
     const blocker = s.ship.activeContract ? 'Finish the flagship contract first.' : s.getLaunchBlocker(s.getVoyageFuel(days));
     return { id, blocker, cost: toll };
@@ -511,6 +561,7 @@ export function fleetCommandView(s) {
       else if (target && target !== from) status = `Rendezvous at ${nameOf(target)}`;
       return {
         ...group, ...work, from, target, status, hasFlagship, contact: Remote.contactView(s, group), capabilities: abilities(s, group),
+        battleReports: group.battleReports.map((report) => report.assistance ? { ...report, assistance: viewAssistance(s, report.assistance, report.to) } : report),
         maySail: Boolean(hasFlagship && from && target && from !== target && !group.run),
         canDisband: !group.run && !group.members.some(({ id }) => memberShip(s, id).travelPlan)
       };

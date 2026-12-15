@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.27**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.28**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -74,7 +74,7 @@ A custom flight tender has two compact craft racks. Buy a Flint interceptor or G
 
 In **Fleet**, set each group’s standing combat order to **Break contact**, **Protect the convoy**, or **Stand and fight**. Set an individual ship’s combat order if you want its captain to screen freight, evade, or target enemy systems. The fleet applies those orders when it meets attackers while the flagship is elsewhere. Its guns, armour, available crews, fighters and drone stores are the same ones you fitted at the yard.
 
-An outmatched commander puts a distress call in **Fleet radio** on the Bridge and Fleet screens. The battle advances each day while you keep working. Choose **Plot relief course** or **Send the flagship in** to respond. Your ship can screen the fleet once it reaches the named port while the fight is still active. Choose **Let captain handle it** or leave the call unanswered to let their existing orders play out. Check the formation’s **Battle reports** for the captain’s decision, the outcome, ship damage and whether relief arrived in time. A driven-off fleet stands down when it reaches port, and the contact can cost a contract or reduce its payment.
+An outmatched commander puts a distress call in **Fleet radio** on the Bridge and Fleet screens. The battle advances each day while you keep working. Choose **Plot relief course** or **Send the flagship in** to respond. Use **Relief responder** to send an available ship or another fleet while your flagship keeps its own course. Fleet radio shows the estimated arrival day, updates it as the responder travels, and flags arrivals expected after the combat window. Relief ships screen or fight if they make it in time, then hold at the rendezvous. A late arrival updates the battle report with the actual day. Choose **Let captain handle it** or leave the call unanswered to let their existing orders play out. Check the formation’s **Battle reports** for the captain’s decision, the outcome, ship damage and whether relief arrived in time. A driven-off fleet stands down when it reaches port, and the contact can cost a contract or reduce its payment.
 
 ## Direct company work
 
@@ -174,6 +174,11 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.28 — Dispatch combat relief
+
+- Fleet radio lists available ships and fleets by estimated arrival. Send one to screen the distressed fleet while your flagship stays on its own work. Support joins only after it reaches the rendezvous.
+- Battle reports keep the ordered ETA and actual arrival day. Fleets that are late still reach the rendezvous and update the report. Redirecting the original responder frees the call for another dispatch.
 
 ### v3.6.27 — Remote fleet combat and distress calls
 

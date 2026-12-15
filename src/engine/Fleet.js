@@ -1048,6 +1048,20 @@ export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extr
   return { blocker: null, days, to, units, fuelCost: units * price, toll, cost: units * price + toll };
 }
 
+export function fuelCombatRelief(s, entry, units) {
+  const { ship } = entry;
+  const need = Math.max(0, units - ship.fuel);
+  if (need) {
+    const cost = need * Reach.fuelPriceOf(s, ship.location);
+    if (need + ship.fuel > fleetView(s, entry).getFuelCapacity() || cost > fundsToday(s, entry)
+      || s.company.cash - cost < -DIFFICULTIES[s.difficulty].creditLimit) return false;
+    ship.fuel += need;
+    operatingSpend(s, entry, cost, 'fuel');
+  }
+  ship.fuel -= units;
+  return true;
+}
+
 export function launchFleetLeg(s, entry, plan) {
   const view = fleetView(s, entry);
   entry.ship.refuel(plan.units, view.getFuelCapacity());

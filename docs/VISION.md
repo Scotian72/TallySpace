@@ -148,6 +148,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.25 | Fleet fitting and combat | Research, rescue patrol and pirate fleets qualify through their gear. Yard designs include dedicated labs, drone bays, conventional batteries, physical armour and missile guidance jamming. |
 | v3.6.26 | Formation battles | Ships accompanying the flagship take individual battle orders. Escorts can intercept fire aimed at freighters, and custom flight tenders deploy crewed craft and drones. |
 | v3.6.27 | Remote fleet combat | Captains fight under standing orders, call for help if outmatched, and file a report with damage, relief and contract consequences. |
+| v3.6.28 | Combat relief dispatch | Send an available ship or fleet to a distress call. The live ETA follows its dispatch, and the report records the actual arrival even if the fight ended first. |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |

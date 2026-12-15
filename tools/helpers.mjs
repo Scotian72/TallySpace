@@ -136,6 +136,21 @@ export function newRemoteCombatGame({ seed = 1235, policy = 'engage', weak = tru
   return { game, id, freighterId, escortId, carrierId };
 }
 
+export function newCombatReliefGame({ seed = 1235, type = 'ship' } = {}) {
+  const fixture = newRemoteCombatGame({ seed, policy: type === 'late' ? 'avoid' : 'engage' });
+  const { game } = fixture;
+  const ships = game.fleet.slice(1, 3);
+  let helper = ships[0].id;
+  if (type === 'fleet') {
+    const require = (result) => { if (!result.ok) throw new Error(result.message); };
+    require(game.fleetCommandAction('create', 'Escort Wing'));
+    helper = game.fleetCommand.groups.at(-1).id;
+    for (const entry of ships) require(game.fleetCommandAction('assign', entry.id, helper));
+  }
+  if (type === 'late') ships[0].ship.location = 'blackline-expanse';
+  return { ...fixture, helper, shipIds: ships.map(({ id }) => id) };
+}
+
 export function orderTestFleets(game) {
   const formations = [
     ['convoy', 'cargo', 'cargo', 'cargo', 'escort', 'escort'],

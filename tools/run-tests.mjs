@@ -26,7 +26,7 @@ import { systems, systemById, laneDays } from '../src/data/systems.js';
 import CrewMember, { MAX_LEVEL } from '../src/engine/CrewMember.js';
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationBattleGame, newRemoteCombatGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
@@ -6567,6 +6567,86 @@ test('RB5 two formations fight concurrently and keep separate distress calls and
   assert.equal(g.fleetCommand.groups[1].battleReports[0].to, 'vesta-ring');
   assert.equal(g.stats.fleetCombatCompleted, 2);
   assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('RA1 a nearby ship reaches combat relief while the flagship continues its own course', () => {
+  const { game, id, helper } = newCombatReliefGame();
+  play(game, 1);
+  const quoted = game.getFleetCombatAlerts()[0].responders.find((unit) => unit.id === helper);
+  assert.equal(quoted.kind, 'ship');
+  assert.ok(game.setCourse('vesta-ring').ok);
+  const trip = { ...game.ship.travelPlan };
+  for (const point of trip.points) point.truth = 'quiet';
+  assert.ok(game.fleetCommandAction('combat-relief', id, 'assist', helper).ok);
+  assert.equal(game.ship.travelPlan.to, trip.to);
+  assert.equal(game.ship.travelPlan.daysRemaining, trip.daysRemaining);
+  assert.equal(game.getFleetCombatAlerts()[0].assistance.eta, quoted.eta);
+  assert.equal(game.getFleetCombatAlerts()[0].assistance.days, quoted.days);
+  assert.equal(game.fleetCommandAction('combat-relief', id, 'assist', helper).ok, false);
+  const g = roundTrip(game);
+  for (let day = 0; day < 6 && g.getFleetCombatAlerts().length; day++) play(g, 1);
+  const report = g.fleetCommand.groups[0].battleReports[0];
+  assert.equal(report.reply, 'arrived');
+  assert.equal(report.assistance.arrived, quoted.eta);
+  assert.equal(report.assistance.ships[0].id, helper);
+  assert.equal(g.ship.location, 'vesta-ring');
+  assert.equal(g.getFleetShip(helper).ship.location, 'arclight-yard');
+  assert.equal(g.getFleetShip(helper).orders.dispatch.mode, 'hold');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('RA2 a responding fleet flies together and the report tracks all its ships on arrival', () => {
+  const { game, id, helper, shipIds } = newCombatReliefGame({ type: 'fleet' });
+  play(game, 1);
+  const option = game.getFleetCombatAlerts()[0].responders.find(({ id }) => id === helper);
+  assert.equal(option.kind, 'fleet');
+  assert.ok(game.fleetCommandAction('combat-relief', id, 'assist', helper).ok);
+  assert.ok(shipIds.every((shipId) => game.getFleetShip(shipId).ship.travelPlan.to === 'arclight-yard'));
+  for (let day = 0; day < 6 && game.getFleetCombatAlerts().length; day++) play(game, 1);
+  const report = game.fleetCommand.groups[0].battleReports[0];
+  assert.equal(report.assistance.arrived, option.eta);
+  assert.deepEqual(report.assistance.ships.map(({ id }) => id), shipIds);
+  assert.equal(report.assistance.name, 'Escort Wing');
+  assert.equal(game.ship.location, 'new-canaan');
+  assert.deepEqual(roundTrip(game).fleetCommand.groups[0].battleReports, game.fleetCommand.groups[0].battleReports);
+});
+
+test('RA3 a late responder still reaches the rendezvous and updates the finished battle report', () => {
+  const { game, id, helper } = newCombatReliefGame({ type: 'late' });
+  play(game, 1);
+  const call = game.getFleetCombatAlerts()[0];
+  const option = call.responders.find(({ id }) => id === helper);
+  assert.ok(option.eta > call.deadline);
+  assert.ok(game.fleetCommandAction('combat-relief', id, 'assist', helper).ok);
+  play(game, 1);
+  const g = roundTrip(game);
+  const report = g.fleetCommand.groups[0].battleReports[0];
+  assert.equal(report.reply, 'late');
+  assert.equal(report.assistance.arrived, null);
+  for (let day = 0; day < 14 && !report.assistance.arrived; day++) play(g, 1);
+  assert.ok(report.assistance.arrived > report.day);
+  assert.deepEqual(report.assistance.ships, []);
+  assert.match(g.company.eventLog.join(' '), /arrived for Tern Convoy after the fight had ended/);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('RA4 diverting a relief ship frees the call and updates the ETA when a route is delayed', () => {
+  const { game, id, helper, shipIds } = newCombatReliefGame();
+  play(game, 1);
+  assert.ok(game.fleetCommandAction('combat-relief', id, 'assist', helper).ok);
+  const before = game.getFleetCombatAlerts()[0].assistance.days;
+  const ship = game.getFleetShip(helper).ship;
+  ship.travelPlan.daysRemaining += 1;
+  ship.travelPlan.totalDays += 1;
+  assert.equal(game.getFleetCombatAlerts()[0].assistance.days, before + 1);
+  assert.ok(game.fleetCommandAction('ship-dispatch', helper, 'vesta-ring', 'hold').ok);
+  play(game, 1);
+  const call = game.getFleetCombatAlerts()[0];
+  assert.ok(call.assistance.redirected);
+  const replacement = shipIds[1];
+  assert.ok(game.fleetCommandAction('combat-relief', id, 'assist', replacement).ok);
+  assert.equal(game.getFleetCombatAlerts()[0].assistance.id, replacement);
+  assert.deepEqual(fleetInvariants(game), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

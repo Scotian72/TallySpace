@@ -149,6 +149,7 @@ The bot's output line shows:
 | Route competition (v3.6.14) | `CarrierCompetition`, `Demand`, `Reach` | `demand.js` |
 | Connected freight and regional specialities (v3.6.16) | `Demand`, `Trade`, `Reach`, `Shipyard`, `Characters` | `demand.js`, `regions.js`, `shipyard.js`, `characters.js` |
 | Delegated freight and Etta’s rescue (v3.6.17) | `Demand`, `Fleet`, `Characters`, `EventDirector` | `demand.js`, `characters.js` |
+| Combat relief dispatch (v3.6.28) | `CombatRelief`, `RemoteFleetCombat`, `FleetCommand` | Responder ETA, fleet or ship dispatch and actual arrival in the report |
 | Remote fleet combat (v3.6.27) | `RemoteFleetCombat`, `FleetCommand`, `BattleFormation`, `Combat` | Voyage contacts, standing orders, relief deadlines and battle reports |
 | Formation battles and custom carrier decks (v3.6.26) | `BattleFormation`, `Combat`, `CarrierSorties`, `Hangar` | Battle orders, real hulls, pilot assignments and convoy losses |
 | Fleet fitting and combat (v3.6.25) | `FleetCommand`, `FlightEquipment`, `Combat`, `ShipBuilder` | `fleetCommand.js`, `shipyard.js`, `combat.js` |
@@ -270,6 +271,8 @@ The bot's output line shows:
 - **v3.6.26:** a fleet accompanying the flagship can fight as a formation. Escorts screen freighters, and both flagship and auxiliary flight tenders can use crewed craft and targeted drone orders.
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
+
+- **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
 Details are in the README changelog.
 

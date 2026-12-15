@@ -5,6 +5,7 @@ import { COMBAT_RULES } from '../data/combat.js';
 import * as Combat from './Combat.js';
 import * as Fleet from './Fleet.js';
 import * as Sorties from './CarrierSorties.js';
+import * as Relief from './CombatRelief.js';
 import { battleRoster, orderBlocker } from './BattleFormation.js';
 import { securityOf } from './Reach.js';
 import { isGateLane } from './Regions.js';
@@ -108,9 +109,11 @@ function reliefBlocker(s, group) {
   return null;
 }
 
-export function answerCall(s, group, choice) {
+export function answerCall(s, group, choice, responderId) {
   const contact = group?.run?.contact;
   if (!contact?.fight || !contact.callDay) return s.say('That combat distress call has closed.', false);
+  if (choice === 'assist') return Relief.sendAssistance(s, group, responderId);
+  if (contact.assistance && !contact.assistance.redirected) return s.say('This call already has a ship or fleet responding.', false);
   if (choice === 'delegate') {
     contact.reply = 'delegate';
     return s.say(group.name + ' will continue under its standing order.');
@@ -151,25 +154,27 @@ function assignActions(context, group) {
   const protectedShip = cargo.length ? cargo[(fight.round - 1) % cargo.length] : roster[0];
   const isHostile = inService.has(policy);
   const directives = new Map(group.members.map(({ id, battleOrder }) => [id, battleOrder]));
+  let covering = false;
   for (const record of fight.formation.members) {
     const row = roster.find(({ id }) => id === record.id);
     const damaged = roster.find(({ view }) => ['engines', 'weaponsBay', 'sensors'].some((part) => view.ship.compartments[part] < 62));
     const role = row.role;
-    let order = !isHostile || role === 'cargo' ? 'evade' : 'fire';
+    let order = (!isHostile && !record.relief) || role === 'cargo' ? 'evade' : 'fire';
     let target = null;
-    if (row.id === 'response' || (policy === 'protect' && role === 'escort' && row !== protectedShip)) {
+    if (row.id === 'response' || (record.relief && !covering) || (policy === 'protect' && role === 'escort' && row !== protectedShip)) {
       if (!orderBlocker(row, 'screen', protectedShip)) { order = 'screen'; target = protectedShip; }
     }
-    if (isHostile && target === null && damaged && !orderBlocker(row, 'drone-repair', damaged)) { order = 'drone-repair'; target = damaged; }
+    if ((isHostile || record.relief) && target === null && damaged && !orderBlocker(row, 'drone-repair', damaged)) { order = 'drone-repair'; target = damaged; }
     else if (isHostile && target === null && row !== protectedShip && policy === 'protect' && fight.round === 1
       && !orderBlocker(row, 'drone-screen', protectedShip)) { order = 'drone-screen'; target = protectedShip; }
-    else if (isHostile && target === null && role !== 'cargo' && !orderBlocker(row, 'drone-strike', null)) order = 'drone-strike';
+    else if ((isHostile || record.relief) && target === null && role !== 'cargo' && !orderBlocker(row, 'drone-strike', null)) order = 'drone-strike';
     const directive = directives.get(row.id);
     if (directive) {
       const recipient = directive === 'screen' ? protectedShip : null;
       order = orderBlocker(row, directive, recipient) ? 'hold' : directive;
       target = order === 'screen' ? recipient : null;
     }
+    if (order === 'screen' && target === protectedShip) covering = true;
     Object.assign(record, { order, target: target?.id ?? null });
   }
   const lead = roster[0];
@@ -195,6 +200,8 @@ export function advanceContact(s, group) {
       if (launch.ok) contact.log = linesOf([...(contact.log ?? []), launch.message]);
     }
   }
+  const supporting = Relief.prepareSupportingShips(s, group, contact);
+  contact.fight.formation.members.push(...supporting);
   const { lead, leadScreens, directive } = assignActions(context, group);
   const policy = group.battlePolicy;
   const withdraw = policy === 'avoid' || context.ship.integrity < 36
@@ -211,34 +218,42 @@ export function advanceContact(s, group) {
     contact.rng = context.rng.getState();
     contact.log = linesOf([...(contact.log ?? []), ...contact.fight.lines]);
   }
+  if (supporting.length) {
+    Relief.recordSupportingDamage(s, contact.assistance, supporting);
+    contact.fight.formation.members.splice(-supporting.length);
+  }
   if (reinforcement) contact.fight.formation.members.pop();
 }
 
 function finishContact(s, group, fight, outcome, lines) {
   const { run } = group;
   const contact = run.contact;
-  const reply = contact.helped ? 'arrived' : contact.reply === 'respond' ? 'late' : contact.reply === 'delegate' ? 'delegated' : contact.callDay ? 'unanswered' : 'none';
+  const help = contact.assistance;
+  const reply = contact.helped || help?.arrived ? 'arrived' : contact.reply === 'respond' || help ? 'late'
+    : contact.reply === 'delegate' ? 'delegated' : contact.callDay ? 'unanswered' : 'none';
   if (outcome === 'beaten') {
     if (run.job) run.job.combatLoss = 2;
     group.order = null;
   }
-  const damage = [{ id: contact.lead, startHull: fight.startHull }, ...fight.formation.members.filter(({ id }) => id !== 'response')]
+  const damage = [{ id: contact.lead, startHull: fight.startHull }, ...fight.formation.members.filter(({ id, relief }) => id !== 'response' && !relief)]
     .map(({ id, startHull }) => {
       const { ship } = s.getFleetShip(id);
       return { name: ship.name, lost: Math.max(0, startHull - ship.integrity), hull: ship.integrity };
     });
-  if (contact.helped) damage.push({ name: s.ship.name, lost: Math.max(0, contact.responderHull - s.ship.integrity), hull: s.ship.integrity });
+  if (contact.helped && !help) damage.push({ name: s.ship.name, lost: Math.max(0, contact.responderHull - s.ship.integrity), hull: s.ship.integrity });
   group.battleReports.unshift({
     day: s.day, from: run.from, to: run.to, commander: s.getFleetShip(contact.lead)?.ship.captain?.name ?? 'Duty officer',
     policy: group.battlePolicy, outcome, reply, rounds: Math.min(fight.round, RULES.rounds), damage,
-    log: linesOf([...(contact.log ?? []), ...lines]), loss: run.job?.combatLoss ?? 0
+    log: linesOf([...(contact.log ?? []), ...lines]), loss: run.job?.combatLoss ?? 0,
+    ...(help ? { assistance: help } : {})
   });
   group.battleReports.length = Math.min(RULES.reports, group.battleReports.length);
   delete run.contact;
   s.stats.fleetCombatCompleted = (s.stats.fleetCombatCompleted ?? 0) + 1;
   if (contact.helped) s.stats.fleetCombatRelief = (s.stats.fleetCombatRelief ?? 0) + 1;
   const message = group.name + ' reported from ' + systemById[run.to].short + '. ' + outcomes[outcome] + '.' +
-    (reply === 'unanswered' || reply === 'late' ? ' Relief did not arrive in time.' : reply === 'arrived' ? ' The flagship joined the fight.' : '');
+    (reply === 'unanswered' || reply === 'late' ? ' Relief did not arrive in time.' : contact.helped ? ' ' + (help?.name ?? 'The flagship') + ' joined the fight.'
+      : help?.arrived ? ' ' + help.name + ' reached the rendezvous but could not join the fight.' : '');
   if (run.job) run.job.battleNote = message;
   s.log(message);
   return { ok: true, message, over: true, outcome };
@@ -255,7 +270,9 @@ export function contactView(s, group) {
   const days = dockedHere ? 0 : enRoute ? s.ship.travelPlan.daysRemaining : plot?.ok ? plot.days : null;
   return { port, opened: contact.date, deadline: contact.date + RULES.rounds, round: contact.fight.round, threat: contact.threat,
     called: Boolean(contact.callDay), reply: contact.reply, helped: contact.helped, days,
-    blocker: issue ?? (plot && !plot.ok ? plot.message : null), log: linesOf(contact.fight.lines) };
+    blocker: issue ?? (plot && !plot.ok ? plot.message : null), log: linesOf(contact.fight.lines),
+    assistance: Relief.viewAssistance(s, contact.assistance, port),
+    responders: contact.callDay && !contact.helped && contact.reply !== 'respond' && (!contact.assistance || contact.assistance.redirected) ? Relief.candidates(s, group) : [] };
 }
 
 export function loadContact(raw, s, run, group) {
@@ -281,7 +298,8 @@ export function loadContact(raw, s, run, group) {
     callDay: numberIn(raw.callDay, raw.date, s.day) ? raw.callDay : null,
     helped: numberIn(raw.helped, raw.date, s.day) ? raw.helped : null,
     responderHull: numberIn(raw.responderHull, 0, 100) ? raw.responderHull : s.ship.integrity,
-    reply: ['respond', 'delegate'].includes(raw.reply) ? raw.reply : null };
+    reply: ['respond', 'delegate'].includes(raw.reply) ? raw.reply : null,
+    assistance: Relief.loadAssistance(raw.assistance, s.day) };
 }
 
 export function loadBattleReports(raw, day) {
@@ -290,6 +308,7 @@ export function loadBattleReports(raw, day) {
       && Object.hasOwn(outcomes, item.outcome) && Object.hasOwn(BATTLE_POLICIES, item.policy)
       && ['arrived', 'late', 'delegated', 'unanswered', 'none'].includes(item.reply) && numberIn(item.rounds, 1, RULES.rounds))
     .map((item) => ({ day: item.day, from: item.from, to: item.to, outcome: item.outcome, policy: item.policy, reply: item.reply, rounds: item.rounds,
+      ...(item.assistance ? { assistance: Relief.loadAssistance(item.assistance, day) } : {}),
       loss: numberIn(item.loss, 0, 2) ? item.loss : 0, commander: typeof item.commander === 'string' ? item.commander.slice(0, 140) : 'Duty officer',
       log: linesOf(item.log), damage: (Array.isArray(item.damage) ? item.damage : []).slice(0, 6).filter((row) => row && typeof row.name === 'string'
         && numberIn(row.lost, 0, 100) && numberIn(row.hull, 0, 100)).map(({ name, lost, hull }) => ({ name: name.slice(0, 32), lost, hull })) }));
