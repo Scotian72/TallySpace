@@ -6649,6 +6649,101 @@ test('RA4 diverting a relief ship frees the call and updates the ETA when a rout
   assert.deepEqual(fleetInvariants(game), []);
 });
 
+test('PA1 a sector patrol asks for clearance, survives a reload and records the approved arrival', () => {
+  const { game, id, helper } = newCombatReliefGame({ type: 'fleet' });
+  const original = game.fleetCommand.groups[1];
+  assert.equal(original.patrolResponse, 'ask');
+  assert.ok(game.fleetCommandAction('group-dispatch', helper, 'new-canaan', 'patrol').ok);
+  play(game, 1);
+  const request = game.getFleetCombatAlerts()[0].patrolRequest;
+  assert.equal(request?.id, helper);
+  assert.equal(original.run, null);
+  assert.equal(game.getFleetCombatAlerts()[0].assistance, null);
+  const g = roundTrip(game);
+  assert.deepEqual(g.getFleetCombatAlerts()[0].patrolRequest, request);
+  assert.equal(g.fleetCommandAction('combat-relief', id, 'patrol-approve', 'FG-9').ok, false);
+  assert.ok(g.fleetCommandAction('combat-relief', id, 'patrol-approve', helper).ok);
+  assert.equal(g.getFleetCombatAlerts()[0].patrolRequest, null);
+  assert.equal(g.getFleetCombatAlerts()[0].assistance.eta, request.eta);
+  const resumed = roundTrip(g);
+  for (let day = 0; day < 8 && resumed.fleetCommand.groups[1].order.mode !== 'patrol'; day++) play(resumed, 1);
+  const report = resumed.fleetCommand.groups[0].battleReports[0];
+  assert.equal(report.assistance.authorization, 'approval');
+  assert.equal(report.assistance.arrived, request.eta);
+  assert.equal(report.assistance.ships.length, 2);
+  assert.equal(resumed.fleetCommand.groups[1].order.mode, 'patrol');
+  assert.equal(resumed.fleetCommand.groups[1].patrol.base, 'new-canaan');
+  assert.deepEqual(fleetInvariants(resumed), []);
+});
+
+test('PA2 a captain diverts under standing orders while the flagship stays on its own voyage', () => {
+  const { game, helper } = newCombatReliefGame({ type: 'fleet' });
+  assert.ok(game.fleetCommandAction('group-dispatch', helper, 'new-canaan', 'patrol').ok);
+  assert.ok(game.fleetCommandAction('order', helper, 'patrol-response', 'auto').ok);
+  const g = roundTrip(game);
+  assert.equal(g.fleetCommand.groups[1].patrolResponse, 'auto');
+  assert.ok(g.setCourse('vesta-ring').ok);
+  for (const point of g.ship.travelPlan.points) point.truth = 'quiet';
+  play(g, 1);
+  const contact = g.getFleetCombatAlerts()[0];
+  assert.equal(contact.patrolRequest, null);
+  assert.equal(contact.assistance.id, helper);
+  assert.equal(contact.assistance.authorization, 'auto');
+  assert.equal(g.ship.travelPlan.to, 'vesta-ring');
+  play(g, 6);
+  const report = g.fleetCommand.groups[0].battleReports[0];
+  assert.equal(report.assistance.arrived, contact.assistance.eta);
+  assert.equal(report.assistance.authorization, 'auto');
+  assert.equal(g.ship.location, 'vesta-ring');
+  assert.equal(g.fleetCommand.groups[1].order.mode, 'patrol');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('PA3 declining or ignoring a patrol request lets the fight and the patrol continue', () => {
+  for (const decline of [true, false]) {
+    const { game: g, id, helper } = newCombatReliefGame({ type: 'fleet' });
+    assert.ok(g.fleetCommandAction('group-dispatch', helper, 'new-canaan', 'patrol').ok);
+    play(g, 1);
+    const start = g.day;
+    assert.equal(g.getFleetCombatAlerts()[0].patrolRequest.id, helper);
+    if (decline) assert.ok(g.fleetCommandAction('combat-relief', id, 'patrol-decline', helper).ok);
+    play(g, 5);
+    assert.equal(g.day, start + 5);
+    const patrol = g.fleetCommand.groups[1];
+    for (let day = 0; day < 20 && patrol.patrol.stops < 2; day++) play(g, 1);
+    assert.equal(g.fleetCommand.groups[0].battleReports[0].assistance, undefined);
+    assert.equal(g.fleetCommandAction('combat-relief', id, 'patrol-approve', helper).ok, false);
+    const passages = Object.keys(patrol.patrol.visits);
+    assert.ok(patrol.patrol.stops >= 2, 'completed real trips after the request cleared');
+    assert.ok(passages.length >= 3 && passages.every((id) => systemById[id].region === 'reach'));
+    assert.ok(patrol.costs > 0);
+    assert.equal(patrol.income, 0);
+    assert.ok(g.fleetCommandAction('order', helper, 'hold').ok);
+    play(g, 8);
+    assert.equal(patrol.order, null);
+    assert.equal(patrol.patrol, null);
+    assert.equal(patrol.run, null);
+    assert.deepEqual(fleetInvariants(g), []);
+  }
+});
+
+test('PA4 auto response stays in sector and only patrols already on station can volunteer', () => {
+  for (const base of ['lantern-gate', 'vesta-ring']) {
+    const { game: g, helper, shipIds } = newCombatReliefGame({ type: 'fleet' });
+    if (base === 'lantern-gate') {
+      assert.notEqual(systemById[base].region, 'reach');
+      for (const id of shipIds) g.getFleetShip(id).ship.location = base;
+    }
+    assert.ok(g.fleetCommandAction('group-dispatch', helper, base, 'patrol').ok);
+    assert.ok(g.fleetCommandAction('order', helper, 'patrol-response', 'auto').ok);
+    play(g, 1);
+    const call = g.getFleetCombatAlerts()[0];
+    assert.equal(call.patrolRequest, null);
+    assert.equal(call.assistance, null);
+    assert.equal(g.fleetCommand.groups[1].order.mode, 'patrol');
+  }
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;

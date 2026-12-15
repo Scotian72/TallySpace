@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.28**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.29**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -73,6 +73,8 @@ A custom flight tender has two compact craft racks. Buy a Flint interceptor or G
 ### Letting a captain fight remotely
 
 In **Fleet**, set each group’s standing combat order to **Break contact**, **Protect the convoy**, or **Stand and fight**. Set an individual ship’s combat order if you want its captain to screen freight, evade, or target enemy systems. The fleet applies those orders when it meets attackers while the flagship is elsewhere. Its guns, armour, available crews, fighters and drone stores are the same ones you fitted at the yard.
+
+To keep a fleet on sector patrol, select it on the Bridge chart, choose a port, set **On arrival** to **Patrol this sector**, and choose **Patrol from [port]**. The fleet uses normal fuel and crew wages to make recurring passages within that sector. Set **Patrol distress response** on the chart or in Fleet. **Ask me first** holds the patrol at its next stop for a viable nearby call while you decide in **Fleet radio**. Choose **Approve patrol response** or **Keep patrolling**. **Answer nearby calls** lets the captain dispatch when their fleet can reach an outmatched company fleet in the same sector within the estimated combat window. Battles and your own jobs keep moving while the request is open. The responder resumes patrol when relief duty ends. Choose **Stand down** to end the assignment.
 
 An outmatched commander puts a distress call in **Fleet radio** on the Bridge and Fleet screens. The battle advances each day while you keep working. Choose **Plot relief course** or **Send the flagship in** to respond. Use **Relief responder** to send an available ship or another fleet while your flagship keeps its own course. Fleet radio shows the estimated arrival day, updates it as the responder travels, and flags arrivals expected after the combat window. Relief ships screen or fight if they make it in time, then hold at the rendezvous. A late arrival updates the battle report with the actual day. Choose **Let captain handle it** or leave the call unanswered to let their existing orders play out. Check the formation’s **Battle reports** for the captain’s decision, the outcome, ship damage and whether relief arrived in time. A driven-off fleet stands down when it reaches port, and the contact can cost a contract or reduce its payment.
 
@@ -174,6 +176,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.29 — Sector patrols and response authority
+
+- Assign a remote fleet a patrol base on the Bridge chart. It makes recurring passages along open lanes within that sector.
+- Set each patrol to ask first or answer reachable combat distress calls under standing orders. Fleet radio shows the proposed responder and ETA. The battle report records how the diversion was authorized and when the fleet arrived.
+- Patrols resume after relief, and you can stand them down from Fleet.
 
 ### v3.6.28 — Dispatch combat relief
 

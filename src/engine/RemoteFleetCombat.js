@@ -6,6 +6,7 @@ import * as Combat from './Combat.js';
 import * as Fleet from './Fleet.js';
 import * as Sorties from './CarrierSorties.js';
 import * as Relief from './CombatRelief.js';
+import { standDown } from './FleetCommand.js';
 import { battleRoster, orderBlocker } from './BattleFormation.js';
 import { securityOf } from './Reach.js';
 import { isGateLane } from './Regions.js';
@@ -113,9 +114,13 @@ export function answerCall(s, group, choice, responderId) {
   const contact = group?.run?.contact;
   if (!contact?.fight || !contact.callDay) return s.say('That combat distress call has closed.', false);
   if (choice === 'assist') return Relief.sendAssistance(s, group, responderId);
+  if (choice === 'patrol-approve' || choice === 'patrol-decline') {
+    return Relief.answerPatrolRequest(s, group, responderId, choice === 'patrol-approve');
+  }
   if (contact.assistance && !contact.assistance.redirected) return s.say('This call already has a ship or fleet responding.', false);
   if (choice === 'delegate') {
     contact.reply = 'delegate';
+    delete contact.patrolRequest;
     return s.say(group.name + ' will continue under its standing order.');
   }
   if (choice !== 'respond') return s.say('Choose a response to the combat distress call.', false);
@@ -127,6 +132,7 @@ export function answerCall(s, group, choice, responderId) {
     if (!result.ok) return result;
   }
   contact.reply = 'respond';
+  delete contact.patrolRequest;
   return s.say('Relief ordered for ' + group.name + ' at ' + systemById[port].short + '. The fleet will continue fighting while you travel.');
 }
 
@@ -233,7 +239,7 @@ function finishContact(s, group, fight, outcome, lines) {
     : contact.reply === 'delegate' ? 'delegated' : contact.callDay ? 'unanswered' : 'none';
   if (outcome === 'beaten') {
     if (run.job) run.job.combatLoss = 2;
-    group.order = null;
+    standDown(group);
   }
   const damage = [{ id: contact.lead, startHull: fight.startHull }, ...fight.formation.members.filter(({ id, relief }) => id !== 'response' && !relief)]
     .map(({ id, startHull }) => {
@@ -272,6 +278,7 @@ export function contactView(s, group) {
     called: Boolean(contact.callDay), reply: contact.reply, helped: contact.helped, days,
     blocker: issue ?? (plot && !plot.ok ? plot.message : null), log: linesOf(contact.fight.lines),
     assistance: Relief.viewAssistance(s, contact.assistance, port),
+    patrolRequest: Relief.patrolRequest(s, group),
     responders: contact.callDay && !contact.helped && contact.reply !== 'respond' && (!contact.assistance || contact.assistance.redirected) ? Relief.candidates(s, group) : [] };
 }
 
@@ -299,7 +306,11 @@ export function loadContact(raw, s, run, group) {
     helped: numberIn(raw.helped, raw.date, s.day) ? raw.helped : null,
     responderHull: numberIn(raw.responderHull, 0, 100) ? raw.responderHull : s.ship.integrity,
     reply: ['respond', 'delegate'].includes(raw.reply) ? raw.reply : null,
-    assistance: Relief.loadAssistance(raw.assistance, s.day) };
+    assistance: Relief.loadAssistance(raw.assistance, s.day),
+    ...(typeof raw.patrolRequest === 'string' && /^FG-[1-9]\d{0,6}$/.test(raw.patrolRequest) ? { patrolRequest: raw.patrolRequest } : {}),
+    ...(Array.isArray(raw.patrolDeclined) ? {
+      patrolDeclined: [...new Set(raw.patrolDeclined.slice(0, 5).filter((id) => typeof id === 'string' && /^FG-[1-9]\d{0,6}$/.test(id)))]
+    } : {}) };
 }
 
 export function loadBattleReports(raw, day) {

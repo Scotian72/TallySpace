@@ -3,7 +3,7 @@ import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { CONTRACT_ADVANCE_SHARE, CONTRACT_TYPES, DIFFICULTIES } from '../data/rules.js';
-import { BATTLE_POLICIES, DISPATCH_MODES, FLEET_JOBS, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES as RULES } from '../data/fleetCommand.js';
+import { BATTLE_POLICIES, FLEET_DISPATCH_MODES, FLEET_JOBS, PATROL_RESPONSE, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES as RULES } from '../data/fleetCommand.js';
 import { sanitizeShipName } from './ShipBuilder.js';
 import * as Fleet from './Fleet.js';
 import { fleetAssignment } from './Demand.js';
@@ -17,7 +17,7 @@ import { captainRecord } from './FleetCalls.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { droneBlocker, armourName } from './FlightEquipment.js';
 import * as Remote from './RemoteFleetCombat.js';
-import { viewAssistance } from './CombatRelief.js';
+import { assignedElsewhere, patrolWaitingForApproval, viewAssistance } from './CombatRelief.js';
 import { destinationAccess } from './Contacts.js';
 
 export const FLAGSHIP = 'flagship';
@@ -26,6 +26,7 @@ const portExists = (id) => Object.hasOwn(systemById, id);
 const valid = (dictionary, key) => Object.hasOwn(dictionary, key);
 const count = (n, limit = 1e9) => Number.isSafeInteger(n) && n >= 0 && n <= limit ? n : 0;
 const nameOf = (id) => systemById[id].short;
+const regionOf = (id) => systemById[id]?.region;
 const memberShip = (s, id) => id === FLAGSHIP ? s.ship : Fleet.getFleetShip(s, id)?.ship;
 const memberView = (s, id) => id === FLAGSHIP ? s : Fleet.fleetView(s, Fleet.getFleetShip(s, id));
 const groupById = (s, id) => s.fleetCommand.groups.find((group) => group.id === id);
@@ -61,7 +62,7 @@ export function createFleet(s, rawName) {
   const name = sanitizeShipName(rawName, `Fleet ${Number(id.slice(3))}`);
   s.fleetCommand.groups.push({
     id, name, members: [], commander: null, duty: 'convoy', order: null, run: null, lastJobDay: null,
-    receipts: [], battlePolicy: 'protect', battleReports: [], delivered: 0, income: 0, costs: 0
+    receipts: [], battlePolicy: 'protect', battleReports: [], patrol: null, patrolResponse: 'ask', delivered: 0, income: 0, costs: 0
   });
   return s.say(`${name} formed. Assign ships and choose a commander in Fleet.`);
 }
@@ -85,6 +86,7 @@ export function detachLostShip(s, id) {
   if (!group) return;
   group.members = group.members.filter((member) => member.id !== id);
   if (group.commander === id) group.commander = null;
+  if (!group.members.length && group.patrol) standDown(group);
 }
 
 export function memberBlocker(s, memberId, groupId = null) {
@@ -92,6 +94,7 @@ export function memberBlocker(s, memberId, groupId = null) {
   const group = groupById(s, groupId);
   const ship = memberShip(s, memberId);
   if (!ship || (groupId && !group)) return 'Choose an owned ship and fleet.';
+  if (memberId === FLAGSHIP && group?.patrol) return 'Stand down the sector patrol before adding the flagship.';
   if (current?.run || group?.run) return 'Wait for the current fleet voyage to settle.';
   if (ship.travelPlan || ship.activeContract) return 'Wait until this ship is docked.';
   if (group && group !== current && group.members.length >= RULES.shipsPerGroup) return 'That fleet already has five ships.';
@@ -109,6 +112,7 @@ export function assignMember(s, memberId, groupId) {
   if (current) {
     current.members = current.members.filter((member) => member.id !== memberId);
     if (current.commander === memberId) current.commander = null;
+    if (!current.members.length && current.patrol) standDown(current);
     releaseMember(s, memberId);
   }
   if (!group) return s.say(`${ship.name} left ${current.name}.`);
@@ -124,12 +128,21 @@ export function assignMember(s, memberId, groupId) {
   return s.say(`${ship.name} joined ${group.name}.`);
 }
 
+export function standDown(group) {
+  group.order = null;
+  group.patrol = null;
+}
+
 export function setGroupOrder(s, id, action, value, memberId) {
   const group = groupById(s, id);
   if (!group) return s.say('That fleet no longer exists.', false);
   if (action === 'hold') {
-    group.order = null;
+    standDown(group);
     return s.say(`${group.name} will hold after any voyages underway.`);
+  }
+  if (action === 'patrol-response' && valid(PATROL_RESPONSE, value)) {
+    group.patrolResponse = value;
+    return s.say(group.name + ' patrol response set to “' + PATROL_RESPONSE[value] + '”.');
   }
   if (action === 'battle-policy' && valid(BATTLE_POLICIES, value)) {
     group.battlePolicy = value;
@@ -155,7 +168,11 @@ export function setGroupOrder(s, id, action, value, memberId) {
 
 export function groupDispatchBlocker(s, group, port, mode) {
   if (!group?.members.length) return 'Assign at least one ship first.';
-  if (!portExists(port) || !valid(DISPATCH_MODES, mode)) return 'Choose a port and arrival order.';
+  if (!portExists(port) || !valid(FLEET_DISPATCH_MODES, mode)) return 'Choose a port and arrival order.';
+  if (mode === 'patrol') {
+    if (group.members.some(({ id }) => id === FLAGSHIP)) return 'Assign the patrol to a fleet away from the flagship.';
+    if (!readyCommander(s, group)) return 'Appoint a fit fleet commander first.';
+  }
   const crossers = group.members.filter(({ id }) => {
     const ship = memberShip(s, id);
     return systemById[ship.travelPlan?.to ?? ship.location].region !== systemById[port].region;
@@ -199,16 +216,18 @@ export function previewDispatch(s, id, port) {
   };
 }
 
-export function dispatchGroup(s, id, port, mode) {
+export function dispatchGroup(s, id, port, mode, { relief = false } = {}) {
   const group = groupById(s, id);
   const blocker = groupDispatchBlocker(s, group, port, mode);
   if (blocker) return s.say(blocker, false);
-  group.order = { port, mode, arrived: false };
-  return s.say(`${group.name} ordered to ${systemById[port].name}. ${DISPATCH_MODES[mode]}.${group.run ? ' Queued after the current voyage.' : ''}`);
+  if (!relief) group.patrol = mode === 'patrol' ? { base: port, stops: 0, visits: {} } : null;
+  const arrived = mode === 'patrol' && !group.run && dockedTogether(s, group) === port;
+  group.order = { port, mode, arrived };
+  return s.say(`${group.name} ordered to ${systemById[port].name}. ${FLEET_DISPATCH_MODES[mode]}.${group.run ? ' Queued after the current voyage.' : ''}`);
 }
 
 // Relief can leave immediately from a dock. Subsequent legs use the normal dispatch tick.
-export function reliefRoute(s, id, port, { departNow = true } = {}) {
+export function reliefRoute(s, id, port, { departNow = true, sector = null } = {}) {
   const group = groupById(s, id);
   const entries = (group ? group.members.map((member) => Fleet.getFleetShip(s, member.id)) : [Fleet.getFleetShip(s, id)]);
   if (!entries.length || entries.some((entry) => !entry)) return { blocker: 'Choose a responder away from the flagship.' };
@@ -223,7 +242,8 @@ export function reliefRoute(s, id, port, { departNow = true } = {}) {
   const from = group?.run?.to ?? first.travelPlan?.to ?? first.location;
   const underway = Boolean(group?.run || first.travelPlan);
   if (group && !group.run && dockedTogether(s, group) !== from) return { blocker: 'Gather the responding fleet at one port first.' };
-  const open = (a, b) => group ? formationCanUseLane(s, group, a, b) : Fleet.fleetLaneOpen(s, first, a, b);
+  if (sector && (regionOf(from) !== sector || regionOf(port) !== sector)) return { blocker: 'Outside the assigned patrol sector.' };
+  const open = (a, b) => (!sector || patrolLane(s, a, b, sector)) && (group ? formationCanUseLane(s, group, a, b) : Fleet.fleetLaneOpen(s, first, a, b));
   const course = Fleet.fleetCourse(from, port, open);
   if (!course) return { blocker: 'No open route to the rendezvous.' };
   const views = entries.map((entry) => Fleet.fleetView(s, entry));
@@ -246,9 +266,10 @@ export function reliefRoute(s, id, port, { departNow = true } = {}) {
   return { days, firstLeg, group, entries };
 }
 
-export function dispatchCombatRelief(s, id, port, route) {
-  const ordered = route.group ? dispatchGroup(s, id, port, 'hold') : Fleet.dispatchShip(s, id, port, 'hold');
+export function dispatchCombatRelief(s, id, port, route, sector) {
+  const ordered = route.group ? dispatchGroup(s, id, port, 'hold', { relief: true }) : Fleet.dispatchShip(s, id, port, 'hold');
   if (!ordered.ok) return ordered;
+  if (route.group && sector) route.group.order.sectorOnly = true;
   if (route.firstLeg) {
     if (route.group) launchGroup(s, route.group, route.firstLeg, null, { automated: true });
     else Fleet.launchFleetLeg(s, route.entries[0], route.firstLeg);
@@ -268,7 +289,8 @@ function groupTarget(s, group) {
   if (!order) return null;
   if (!order.arrived || order.mode === 'hold' || order.mode === 'port') return order.port;
   const port = dockedTogether(s, group);
-  if (order.mode === 'sector' && port && systemById[port].region !== systemById[order.port].region) return order.port;
+  if (order.mode === 'patrol' && !port) return order.port;
+  if (['sector', 'patrol'].includes(order.mode) && port && regionOf(port) !== regionOf(order.port)) return order.port;
   return null;
 }
 
@@ -280,6 +302,8 @@ function formationCanUseLane(s, group, from, to) {
   return Reach.laneOpen(s, from, to)
     && (!Regions.isGateLane(from, to) || !group.members.some(({ id }) => smallCraftOf(memberShip(s, id))));
 }
+
+const patrolLane = (s, from, to, sector) => regionOf(from) === sector && regionOf(to) === sector && !destinationAccess(s, from, to);
 
 function groupLeg(s, group, to, baseDays, reserveDays = 0) {
   const from = dockedTogether(s, group);
@@ -381,7 +405,7 @@ function commanderRegion(s, group, port) {
   return null;
 }
 
-function launchGroup(s, group, leg, offer = null, { automated = false } = {}) {
+function launchGroup(s, group, leg, offer = null, { automated = false, patrolBase = null } = {}) {
   if (leg.plans.some(({ id }) => id === FLAGSHIP)) {
     const blocker = s.prepareFlagshipFleetLaunch();
     if (blocker) return s.say(blocker, false);
@@ -400,7 +424,7 @@ function launchGroup(s, group, leg, offer = null, { automated = false } = {}) {
     kind: group.duty, payout: offer.payout, advance: Math.round(offer.payout * CONTRACT_ADVANCE_SHARE), chance: offer.chance,
     witnesses: group.members.map(({ id }) => ({ id, names: memberView(s, id).company.crew.map(({ name }) => name) }))
   } : null;
-  group.run = { from, to, leftOn: s.day, eta: s.day + days, job };
+  group.run = { from, to, leftOn: s.day, eta: s.day + days, job, ...(patrolBase ? { patrolBase } : {}) };
   if (job) {
     group.lastJobDay = s.day;
     receivePay(s, group, job.advance);
@@ -425,6 +449,7 @@ export function launchGroupJob(s, id, to) {
   const group = groupById(s, id);
   const from = group && dockedTogether(s, group);
   if (!from || group.run || !portExists(to)) return s.say('The fleet must be docked together before taking a contract.', false);
+  if (group.patrol) return s.say('Stand down the sector patrol before taking a fleet contract.', false);
   const { offers, blocked } = workCandidates(s, group, from);
   const offer = offers.find((candidate) => candidate.to === to);
   if (!offer || offer.blocker) return s.say(offer?.blocker ?? blocked ?? 'That offer is no longer available.', false);
@@ -446,6 +471,10 @@ function settleGroup(s, group) {
   const { run } = group;
   const { job, from, to } = run;
   group.run = null;
+  if (run.patrolBase && group.patrol?.base === run.patrolBase) {
+    group.patrol.stops += 1;
+    group.patrol.visits[to] = s.day;
+  }
   if (!job) return;
   const rules = FLEET_JOBS[job.kind];
   const chance = Math.max(5, job.chance - Math.max(0, s.day - run.eta) * 4);
@@ -503,6 +532,20 @@ function rendezvous(s, group, port) {
   }
 }
 
+function launchPatrol(s, group, from) {
+  const { base, visits } = group.patrol;
+  const sector = regionOf(base);
+  const ports = Reach.openNeighbours(s, from).filter((to) => patrolLane(s, from, to, sector))
+    .sort((a, b) => (visits[a] ?? 0) - (visits[b] ?? 0) || Reach.securityOf(s, a) - Reach.securityOf(s, b));
+  for (const to of ports) {
+    const leg = groupLeg(s, group, to, laneDays(systemById[from], systemById[to]));
+    if (leg.blocker) continue;
+    visits[from] = s.day;
+    launchGroup(s, group, leg, null, { automated: true, patrolBase: base });
+    return;
+  }
+}
+
 export function advanceTaskFleets(s) {
   if (s.isOver) return;
   for (const group of s.fleetCommand.groups) {
@@ -514,6 +557,11 @@ export function advanceTaskFleets(s) {
       if (from === group.run.to) settleGroup(s, group);
       continue;
     }
+    if (group.patrol && group.order?.mode === 'hold' && !assignedElsewhere(s, group.id)) {
+      const { base } = group.patrol;
+      group.order = { port: base, mode: 'patrol', arrived: regionOf(from) === regionOf(base) };
+      s.log(group.name + ' resumed its sector patrol.');
+    }
     if (!group.order || !group.members.length) continue;
     const target = groupTarget(s, group);
     if (!from) {
@@ -522,7 +570,9 @@ export function advanceTaskFleets(s) {
     }
     if (target && target !== from) {
       if (taskFleetFor(s, FLAGSHIP) === group) continue;
-      const hop = Fleet.nextHop(from, target, (a, b) => formationCanUseLane(s, group, a, b));
+      const sector = group.order.sectorOnly ? regionOf(target) : null;
+      const hop = Fleet.nextHop(from, target, (a, b) => formationCanUseLane(s, group, a, b)
+        && (!sector || patrolLane(s, a, b, sector)));
       if (hop) {
         const leg = groupLeg(s, group, hop, laneDays(systemById[from], systemById[hop]));
         if (!leg.blocker) launchGroup(s, group, leg, null, { automated: true });
@@ -531,6 +581,10 @@ export function advanceTaskFleets(s) {
     }
     group.order.arrived = true;
     if (group.order.mode === 'hold' || taskFleetFor(s, FLAGSHIP) === group) continue;
+    if (group.patrol) {
+      if (!patrolWaitingForApproval(s, group.id)) launchPatrol(s, group, from);
+      continue;
+    }
     const lead = Fleet.getFleetShip(s, group.commander);
     if (!lead || lead.orders.authority === 'approval') continue;
     const { offers } = workCandidates(s, group, from, commanderRegion(s, group, from));
@@ -553,12 +607,13 @@ export function fleetCommandView(s) {
       const from = dockedTogether(s, group);
       const target = groupTarget(s, group);
       const hasFlagship = group.members.some(({ id }) => id === FLAGSHIP);
-      const work = from && !group.run ? workCandidates(s, group, from) : { offers: [], blocked: null };
+      const work = from && !group.run && !group.patrol ? workCandidates(s, group, from) : { offers: [], blocked: null };
       const ready = group.members.filter(({ id }) => !memberShip(s, id).travelPlan && memberShip(s, id).location === group.run?.to).length;
       let status = from ? `Docked at ${nameOf(from)}` : 'Ships are at different ports';
       if (group.run?.contact?.fight) status = `Under fire on approach to ${nameOf(group.run.to)}`;
-      else if (group.run) status = `${group.run.job ? FLEET_JOBS[group.run.job.kind].name : 'Fleet passage'} to ${nameOf(group.run.to)} · ${ready}/${group.members.length} docked`;
+      else if (group.run) status = `${group.run.job ? FLEET_JOBS[group.run.job.kind].name : group.run.patrolBase ? 'Patrol passage' : 'Fleet passage'} to ${nameOf(group.run.to)} · ${ready}/${group.members.length} docked`;
       else if (target && target !== from) status = `Rendezvous at ${nameOf(target)}`;
+      if (from && !group.run && group.patrol && patrolWaitingForApproval(s, group.id)) status = 'Awaiting patrol response approval at ' + nameOf(from);
       return {
         ...group, ...work, from, target, status, hasFlagship, contact: Remote.contactView(s, group), capabilities: abilities(s, group),
         battleReports: group.battleReports.map((report) => report.assistance ? { ...report, assistance: viewAssistance(s, report.assistance, report.to) } : report),
@@ -583,7 +638,8 @@ function readLeg(s, raw, members) {
     const names = job.witnesses.find((entry) => entry?.id === id)?.names;
     return Array.isArray(names) ? [{ id, names: [...new Set(names.filter((name) => typeof name === 'string'))].slice(0, 80) }] : [];
   }) : undefined;
-  return { from: raw.from, to: raw.to, leftOn: raw.leftOn, eta: raw.eta,
+  const patrolBase = !job && portExists(raw.patrolBase) && regionOf(raw.patrolBase) === regionOf(raw.from) && regionOf(raw.from) === regionOf(raw.to) ? raw.patrolBase : null;
+  return { from: raw.from, to: raw.to, leftOn: raw.leftOn, eta: raw.eta, ...(patrolBase ? { patrolBase } : {}),
     job: job ? { kind: job.kind, payout: job.payout, advance: job.advance, chance: job.chance, ...(typeof job.battleNote === 'string' ? { battleNote: job.battleNote.slice(0, 260) } : {}), ...([1, 2].includes(job.combatLoss) ? { combatLoss: job.combatLoss } : {}), ...(witnesses ? { witnesses } : {}) } : null };
 }
 
@@ -606,8 +662,15 @@ export function loadFleetCommand(s, raw) {
         ...(valid(REMOTE_SHIP_ORDERS, member.battleOrder) && member.battleOrder !== 'doctrine' ? { battleOrder: member.battleOrder } : {}) });
     }
     const run = members.length === saved.members?.length ? readLeg(s, saved.run, members) : null;
-    const order = saved.order && portExists(saved.order.port) && valid(DISPATCH_MODES, saved.order.mode) && (!saved.run || run)
+    let order = saved.order && portExists(saved.order.port) && valid(FLEET_DISPATCH_MODES, saved.order.mode) && (!saved.run || run)
       ? { port: saved.order.port, mode: saved.order.mode, arrived: saved.order.arrived === true } : null;
+    const base = order?.mode === 'patrol' ? order.port : order?.mode === 'hold' ? saved.patrol?.base : null;
+    const patrol = members.length && !members.some(({ id }) => id === FLAGSHIP) && portExists(base)
+      ? { base, stops: count(saved.patrol?.stops), visits: Object.fromEntries(Object.keys(systemById)
+        .filter((id) => regionOf(id) === regionOf(base) && count(saved.patrol?.visits?.[id], s.day))
+        .map((id) => [id, saved.patrol.visits[id]])) } : null;
+    if (!patrol && order?.mode === 'patrol') order = null;
+    if (patrol && order.mode === 'hold' && saved.order.sectorOnly === true && regionOf(base) === regionOf(order.port)) order.sectorOnly = true;
     const receipts = (Array.isArray(saved.receipts) ? saved.receipts : []).slice(0, 8).filter((receipt) => receipt
       && count(receipt.day, s.day) && count(receipt.paid, 200000) && valid(FLEET_JOBS, receipt.kind)
       && portExists(receipt.from) && portExists(receipt.to) && ['SUCCESS', 'PARTIAL', 'FAILURE'].includes(receipt.result))
@@ -616,6 +679,7 @@ export function loadFleetCommand(s, raw) {
       id: saved.id, name: sanitizeShipName(saved.name, 'Fleet'), members,
       commander: members.some(({ id }) => id === saved.commander) ? saved.commander : null,
       duty: valid(FLEET_JOBS, saved.duty) ? saved.duty : 'convoy', order, run,
+      patrol, patrolResponse: valid(PATROL_RESPONSE, saved.patrolResponse) ? saved.patrolResponse : 'ask',
       lastJobDay: count(saved.lastJobDay, s.day) || null, receipts,
       battlePolicy: valid(BATTLE_POLICIES, saved.battlePolicy) ? saved.battlePolicy : 'protect', battleReports: Remote.loadBattleReports(saved.battleReports, s.day),
       delivered: count(saved.delivered), income: count(saved.income), costs: count(saved.costs)
@@ -637,6 +701,10 @@ export function fleetCommandProblems(s) {
     || ships.some((id) => !memberShip(s, id) || [s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(id))
     || groups.some((group) => group.members.length > RULES.shipsPerGroup
       || (group.commander !== null && !group.members.some(({ id }) => id === group.commander))
+      || (group.patrol && (!portExists(group.patrol.base) || group.members.some(({ id }) => id === FLAGSHIP)
+        || !['patrol', 'hold'].includes(group.order?.mode)))
+      || (group.order?.mode === 'patrol' && group.patrol?.base !== group.order.port)
+      || !valid(PATROL_RESPONSE, group.patrolResponse)
       || (group.run && !readLeg(s, group.run, group.members))
       || (group.run?.contact?.fight && (group.members.some(({ id }) => id === FLAGSHIP) || !group.members.some(({ id }) => id === group.run.contact.lead)
         || group.run.contact.fight.formation?.id !== group.id)));

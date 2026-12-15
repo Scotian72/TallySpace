@@ -19,7 +19,7 @@ import * as Yard from './Shipyard.js';
 import * as Fleet from './Fleet.js';
 import * as FleetCommand from './FleetCommand.js';
 import * as RemoteFleetCombat from './RemoteFleetCombat.js';
-import { watchAssistance } from './CombatRelief.js';
+import { coordinatePatrolRelief, watchAssistance } from './CombatRelief.js';
 import * as Payroll from './Payroll.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
@@ -1661,6 +1661,7 @@ export default class GameSession {
     else maybeTriggerEvent(this, 'docked');
 
     watchAssistance(this);
+    coordinatePatrolRelief(this);
     FleetCommand.advanceTaskFleets(this);
     ShipRecovery.recoveryDay(this);
     this.processLoan();

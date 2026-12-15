@@ -32,6 +32,9 @@ export const REMOTE_SHIP_ORDERS = {
   doctrine: 'Follow fleet order', hold: 'Hold formation', evade: 'Evade', screen: 'Screen freight', fire: 'Fire on hull', guns: 'Suppress weapons', drive: 'Disable drive'
 };
 
+export const FLEET_DISPATCH_MODES = { ...DISPATCH_MODES, patrol: 'Patrol this sector' };
+export const PATROL_RESPONSE = { ask: 'Ask me first', auto: 'Answer nearby calls' };
+
 export const REMOTE_FIGHT_RULES = { rounds: 4, reports: 6 };
 
 export const CAPTAIN_SPENDING_LIMITS = [0, 1000, 2500, 5000, 10000];

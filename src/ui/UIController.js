@@ -38,7 +38,7 @@ import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes
 import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
-import { BATTLE_POLICIES, CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_JOBS, MAX_DAILY_PAY_RATE, PAY_GRADES, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES, operatorHullLimit } from '../data/fleetCommand.js';
+import { BATTLE_POLICIES, CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_DISPATCH_MODES, FLEET_JOBS, MAX_DAILY_PAY_RATE, PATROL_RESPONSE, PAY_GRADES, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES, operatorHullLimit } from '../data/fleetCommand.js';
 import { FLAGSHIP, FLEET_ROLES } from '../engine/FleetCommand.js';
 import { POSTS, POST_IDS, OFFICER_RULES, potentialLabel } from '../data/officers.js';
 import { postOf, rankOf, daysInPost, officerEffects, officersOf, potentialKnown } from '../engine/Officers.js';
@@ -708,12 +708,13 @@ export default class UIController {
   }
 
   dispatchPanel(s, selected, port, preview) {
-    const modes = Object.entries(DISPATCH_MODES);
     const ship = s.getFleetShip(selected);
     const group = s.fleetCommand.groups.find(({ id }) => id === selected);
+    const modes = group ? FLEET_DISPATCH_MODES : DISPATCH_MODES;
+    const arrivalOrder = Object.hasOwn(modes, this.mapArrivalOrder) ? this.mapArrivalOrder : 'hold';
     const disabled = s.isOver || s.hasBlockingEvent || s.pendingCombat || s.pendingFleetCall;
-    const blocker = port ? ship ? s.shipDispatchBlocker(ship.id, port, this.mapArrivalOrder)
-      : group ? s.groupDispatchBlocker(group.id, port, this.mapArrivalOrder) : 'Choose a ship or fleet.' : null;
+    const blocker = port ? ship ? s.shipDispatchBlocker(ship.id, port, arrivalOrder)
+      : group ? s.groupDispatchBlocker(group.id, port, arrivalOrder) : 'Choose a ship or fleet.' : null;
     const scope = ship ? `<label>Captain’s authority <select data-action="fleet-order" data-ship="${esc(ship.id)}" data-field="authority" ${disabled ? 'disabled' : ''}>
       ${Object.entries(COMMAND_AUTHORITY).map(([key, item]) => `<option value="${key}" ${ship.orders.authority === key ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></label>
       <label>Daily spending limit <select data-action="fleet-order" data-ship="${esc(ship.id)}" data-field="spendLimit" ${disabled ? 'disabled' : ''}>
@@ -728,13 +729,15 @@ export default class UIController {
           ${s.fleet.filter((entry) => !s.taskFleetFor(entry.id)).map((entry) => `<option value="${esc(entry.id)}" ${selected === entry.id ? 'selected' : ''}>${esc(entry.ship.name)}</option>`).join('')}
         </select></label>
         ${scope}
-        ${selected ? `<label>On arrival <select data-action="map-arrival-order">${modes.map(([key, label]) => `<option value="${key}" ${this.mapArrivalOrder === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : ''}
+        ${selected ? `<label>On arrival <select data-action="map-arrival-order">${Object.entries(modes).map(([key, label]) => `<option value="${key}" ${arrivalOrder === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : ''}
+        ${group && (arrivalOrder === 'patrol' || group.patrol) ? `<label>Patrol distress response <select data-action="fleet-group-setting" data-group="${esc(group.id)}" data-field="patrol-response" ${disabled ? 'disabled' : ''}>
+          ${Object.entries(PATROL_RESPONSE).map(([key, label]) => `<option value="${key}" ${group.patrolResponse === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : ''}
       </div>
-      ${status ? `<p><strong>${esc(status)}</strong>${currentOrder ? ` <span class="subtext">${esc(systemById[currentOrder.port].short)} · ${esc(DISPATCH_MODES[currentOrder.mode])}</span>` : ''}</p>` : ''}
+      ${status ? `<p><strong>${esc(status)}</strong>${currentOrder ? ` <span class="subtext">${esc(systemById[currentOrder.port].short)} · ${esc(modes[currentOrder.mode])}</span>` : ''}</p>` : ''}
       ${preview?.blocked ? '<p class="warning">A ship has no open course. You can leave the order in place while conditions change.</p>' : preview?.days
         ? `<p class="subtext">Charted passage to ${esc(systemById[port ?? currentOrder.port].short)} · about ${preview.days} sailing day(s).</p>` : ''}
       ${selected ? port ? `<div class="controls"><button type="button" class="btn-primary" data-action="fleet-command"
-        data-arg="${ship ? 'ship-dispatch' : 'group-dispatch'}|${esc(selected)}|${esc(port)}|${this.mapArrivalOrder}" ${disabled || blocker ? 'disabled' : ''}>Send to ${esc(systemById[port].short)}</button>
+        data-arg="${ship ? 'ship-dispatch' : 'group-dispatch'}|${esc(selected)}|${esc(port)}|${arrivalOrder}" ${disabled || blocker ? 'disabled' : ''}>${arrivalOrder === 'patrol' ? 'Patrol from ' : 'Send to '}${esc(systemById[port].short)}</button>
         <button type="button" class="btn-ghost" data-action="map-clear">Clear destination</button></div>
         ${blocker ? `<p class="warning">${esc(blocker)}</p>` : ''}` : '<p class="subtext">Select a station on the chart to give a destination.</p>' : ''}
       ${ship ? this.shipWorkOffers(s, ship, disabled) : ''}
@@ -922,6 +925,7 @@ export default class UIController {
     return `<section class="panel remote-combat" aria-label="Fleet radio"><h2>Fleet radio</h2>${contacts.map((call) => {
       const port = systemById[call.port];
       const help = call.assistance;
+      const request = call.patrolRequest;
       const dispatched = Boolean(help && !help.redirected);
       const eta = dispatched || call.days === null ? '' : call.days === 0 ? ' · Flagship at the rendezvous' : ' · Flagship ETA ' + call.days + (call.days === 1 ? ' day' : ' days');
       const response = dispatched ? '' : call.helped ? 'Flagship on station' : call.reply === 'respond' ? 'Relief route ordered' : call.reply === 'delegate' ? 'Captain acting under orders' : '';
@@ -930,6 +934,12 @@ export default class UIController {
         <p>Approach to <strong>${esc(port.short)}</strong> · ${esc(BATTLE_POLICIES[call.policy].label)} · threat ${call.threat}</p>
         <p class="subtext">Round ${call.round} · contact can end before day ${call.deadline}${esc(eta)}${response ? ' · ' + esc(response) : ''}</p>
         ${help ? `<p><strong>${esc(help.name)}</strong> · ${help.redirected ? `Redirected on day ${help.redirected}` : help.arrived ? `Arrived on day ${help.arrived}${call.helped ? ' · Joined the fight' : ' · At the rendezvous'}` : help.days !== null ? `ETA day ${s.day + help.days} · ${help.days} ${help.days === 1 ? 'day' : 'days'}${s.day + help.days > call.deadline ? ' · After the combat window' : ''}` : `En route · ${esc(help.delay ?? 'Arrival pending')}`}</p>` : ''}
+        ${help?.authorization ? `<p class="subtext">${help.authorization === 'auto' ? 'Captain answered under standing patrol orders.' : 'Patrol response approved.'}</p>` : ''}
+        ${request ? `<p><strong>${esc(request.name)}</strong> requests clearance to respond · ${request.days ? 'ETA day ' + request.eta : 'At rendezvous'}</p>
+        <div class="controls">
+          <button class="btn-primary" data-action="fleet-command" data-arg="combat-relief|${esc(call.id)}|patrol-approve|${esc(request.id)}" ${disabled ? 'disabled' : ''}>Approve patrol response</button>
+          <button class="btn-ghost" data-action="fleet-command" data-arg="combat-relief|${esc(call.id)}|patrol-decline|${esc(request.id)}" ${disabled ? 'disabled' : ''}>Keep patrolling</button>
+        </div>` : ''}
         ${call.responders.length ? `<div class="dispatch-fields">
           <label>Relief responder<select aria-label="Relief responder for ${esc(call.name)}" ${disabled ? 'disabled' : ''}>
             ${call.responders.map((unit) => `<option value="${esc(unit.id)}">${esc(unit.name)} · ${unit.kind === 'fleet' ? 'Fleet' : 'Ship'} · ${unit.days ? 'ETA day ' + unit.eta + (unit.eta > call.deadline ? ' (after combat window)' : '') : 'At rendezvous'}</option>`).join('')}
@@ -961,6 +971,7 @@ export default class UIController {
       return `<details data-report="${esc(key)}" ${opened.has(key) ? 'open' : ''}>
       <summary>Day ${report.day} · ${esc(systemById[report.to].short)} · ${outcome[report.outcome]}${live}</summary>
       <p>${esc(report.commander)} · ${esc(BATTLE_POLICIES[report.policy].label)} · ${report.rounds} ${report.rounds === 1 ? 'round' : 'rounds'}. ${relief}
+        ${unit?.authorization === 'auto' ? 'Captain answered under standing patrol orders.' : unit?.authorization === 'approval' ? 'Patrol response approved.' : ''}
         ${report.loss ? report.loss === 2 ? 'The convoy contract failed.' : 'The contract can no longer earn full pay.' : ''}</p>
       <ul>${[...report.damage, ...(unit?.ships ?? []).map(({ name, startHull, hull, damage }) => ({ name, hull, lost: Math.max(0, startHull - hull), damage }))].map((row) => `<li>${esc(row.name)} · ${row.hull}% hull${row.damage ? ` · took ${row.damage} damage to hull and systems` : row.lost ? ` · lost ${row.lost}` : ''}</li>`).join('')}</ul>
       ${report.log.length ? `<ul class="subtext">${report.log.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>` : ''}
@@ -1944,7 +1955,7 @@ export default class UIController {
     const view = s.getFleetCommandView();
     const disabled = s.isOver || s.hasBlockingEvent || s.pendingCombat || s.pendingFleetCall;
     const hullById = new Map(view.hulls.map((hull) => [hull.id, hull]));
-    const setting = (group, field, choices, current, member = '') => `<select data-action="fleet-group-setting" data-group="${esc(group.id)}" data-field="${field}" data-ship="${esc(member)}" ${disabled || (group.run && !['battle-policy', 'ship-combat'].includes(field)) ? 'disabled' : ''}>
+    const setting = (group, field, choices, current, member = '') => `<select data-action="fleet-group-setting" data-group="${esc(group.id)}" data-field="${field}" data-ship="${esc(member)}" ${disabled || (group.run && !['battle-policy', 'ship-combat', 'patrol-response'].includes(field)) ? 'disabled' : ''}>
       ${choices.map(([value, label]) => `<option value="${esc(value)}" ${current === value ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
     const groups = view.groups.map((group) => {
       const members = group.members.map(({ id, role, battleOrder }) => {
@@ -1960,11 +1971,13 @@ export default class UIController {
       const history = group.receipts.map((item) => `<li>Day ${item.day} · ${esc(FLEET_JOBS[item.kind].name)} to ${esc(systemById[item.to].short)} · ${item.result === 'SUCCESS' ? 'Completed' : item.result === 'PARTIAL' ? 'Partial delivery' : 'Failed'} · ${money(item.paid)}</li>`).join('');
       return `<section class="command-fleet" aria-label="${esc(group.name)}">
         <div class="panel-head"><h3>${esc(group.name)}</h3><span class="subtext">${group.members.length}/${TASK_FLEET_RULES.shipsPerGroup} ships</span></div>
-        <p><strong>${esc(group.status)}</strong>${group.order ? ` · ${esc(DISPATCH_MODES[group.order.mode])}` : ''}</p>
+        <p><strong>${esc(group.status)}</strong>${group.order ? ` · ${esc(FLEET_DISPATCH_MODES[group.order.mode])}` : ''}</p>
+        ${group.patrol ? `<p class="subtext">${group.order?.mode === 'hold' ? 'Patrol temporarily diverted' : 'Patrol base'} · ${esc(systemById[group.patrol.base].short)} · ${group.patrol.stops} completed patrol passages</p>` : ''}
         <div class="dispatch-fields">
           <label>Commander ${setting(group, 'commander', leaders, group.commander ?? '')}</label>
           <label>Contract type ${setting(group, 'duty', Object.entries(FLEET_JOBS).map(([key, job]) => [key, job.name]), group.duty)}</label>
           <label>Standing combat order ${setting(group, 'battle-policy', Object.entries(BATTLE_POLICIES).map(([key, policy]) => [key, policy.label]), group.battlePolicy)}</label>
+          ${!group.hasFlagship ? `<label>Patrol distress response ${setting(group, 'patrol-response', Object.entries(PATROL_RESPONSE), group.patrolResponse)}</label>` : ''}
           ${lead ? `<label>Commander’s authority <select data-action="fleet-order" data-ship="${esc(lead.id)}" data-field="authority" ${disabled ? 'disabled' : ''}>
             ${Object.entries(COMMAND_AUTHORITY).map(([key, item]) => `<option value="${key}" ${lead.orders.authority === key ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></label>` : ''}
         </div>
@@ -1977,7 +1990,7 @@ export default class UIController {
           ${group.canDisband ? `<button type="button" class="btn-ghost" data-action="fleet-command" data-arg="disband|${esc(group.id)}" ${disabled ? 'disabled' : ''}>Disband fleet</button>` : ''}
         </div>
         ${group.hasFlagship && group.target ? '<p class="subtext">If the ships are spread out, fly the flagship to the rendezvous. When docked together, you choose when the fleet sails.</p>' : ''}
-        ${group.from && group.members.length ? `<details class="command-jobs"><summary>Contracts at ${esc(systemById[group.from].short)}</summary>
+        ${group.from && group.members.length && !group.patrol ? `<details class="command-jobs"><summary>Contracts at ${esc(systemById[group.from].short)}</summary>
           ${offers ? `<ul>${offers}</ul>` : `<p class="subtext">${esc(group.blocked ?? 'The fleet is already committed.')}</p>`}</details>` : ''}
         <p class="subtext">Receipts ${money(group.income)} · recorded running costs ${money(group.costs)} · balance ${signed(group.income - group.costs)}</p>
         ${this.fleetBattleReports(s, group)}

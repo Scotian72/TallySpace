@@ -1,4 +1,6 @@
 import { COMBAT_RULES } from '../data/combat.js';
+import { REMOTE_FIGHT_RULES } from '../data/fleetCommand.js';
+import { systemById } from '../data/systems.js';
 import { droneBlocker } from './FlightEquipment.js';
 import { dispatchCombatRelief, reliefRoute } from './FleetCommand.js';
 import * as Fleet from './Fleet.js';
@@ -23,7 +25,7 @@ const canAssist = (s, entry) => fightingFit(s, entry) && ((entry.ship.compartmen
 
 const ongoing = (order) => order && !order.arrived && !order.redirected;
 
-function assignedElsewhere(s, id) {
+export function assignedElsewhere(s, id) {
   for (const group of s.fleetCommand.groups) {
     if (group.run?.contact?.assistance?.id === id && !group.run.contact.assistance.redirected) return true;
     if (group.battleReports.some((report) => report.assistance?.id === id && ongoing(report.assistance))) return true;
@@ -35,7 +37,7 @@ function reportArchive(s) {
   return s.fleetCommand.groups.flatMap((group) => group.battleReports.map((report) => ({ name: group.name, report })));
 }
 
-function routeForCall(s, group, id) {
+function routeForCall(s, group, id, sector = null) {
   const unit = responder(s, id);
   if (!unit || id === group.id || unit.entries.some((entry) => !entry || group.members.some((member) => member.id === entry.id))) {
     return { blocker: 'Choose a different ship or fleet.' };
@@ -44,7 +46,7 @@ function routeForCall(s, group, id) {
     return { blocker: 'Already responding to another call.' };
   }
   if (!unit.entries.some((entry) => canAssist(s, entry))) return { blocker: 'Needs a fit crew and working weapons or drones.' };
-  return reliefRoute(s, id, group.run.to);
+  return reliefRoute(s, id, group.run.to, { sector });
 }
 
 export function candidates(s, group) {
@@ -57,22 +59,86 @@ export function candidates(s, group) {
   }).sort((a, b) => a.eta - b.eta || a.name.localeCompare(b.name));
 }
 
-export function sendAssistance(s, group, id) {
+export function sendAssistance(s, group, id, authorization = null) {
   const contact = group?.run?.contact;
   if (!contact?.fight || !contact.callDay) return s.say('That combat distress call has closed.', false);
   if (contact.reply === 'respond' || (contact.assistance && !contact.assistance.redirected)) {
     return s.say('This call already has a responder.', false);
   }
-  const route = routeForCall(s, group, id);
+  const sector = authorization ? systemById[group.run.to].region : null;
+  const route = routeForCall(s, group, id, sector);
   if (route.blocker) return s.say(route.blocker, false);
-  const result = dispatchCombatRelief(s, id, group.run.to, route);
+  const result = dispatchCombatRelief(s, id, group.run.to, route, sector);
   if (!result.ok) return result;
   const unit = responder(s, id);
   contact.reply = null;
+  delete contact.patrolRequest;
   s.stats.fleetSupportDispatches = (s.stats.fleetSupportDispatches ?? 0) + 1;
   contact.assistance = { id, name: unit.name, kind: unit.kind, ordered: s.day, eta: s.day + route.days, arrived: route.days === 0 ? s.day : null,
-    redirected: null, ships: [] };
+    redirected: null, ships: [], ...(authorization ? { authorization } : {}) };
+  if (authorization === 'auto') s.log(unit.name + ' answered ' + group.name + ' under standing patrol orders. ETA day ' + contact.assistance.eta + '.');
   return s.say(unit.name + ' dispatched to ' + group.name + ' · estimated arrival day ' + contact.assistance.eta + '.');
+}
+
+function unassignedCall(contact) {
+  return contact?.fight && contact.callDay && !contact.helped && !contact.reply
+    && (!contact.assistance || contact.assistance.redirected);
+}
+
+function patrolQuote(s, group, patrol) {
+  const contact = group.run.contact;
+  if (!patrol?.patrol || patrol.order?.mode !== 'patrol' || !patrol.order.arrived || contact.patrolDeclined?.includes(patrol.id)) return null;
+  const sector = systemById[patrol.patrol.base].region;
+  if (systemById[group.run.to].region !== sector) return null;
+  const route = routeForCall(s, group, patrol.id, sector);
+  const eta = s.day + route.days;
+  if (route.blocker || eta > contact.date + REMOTE_FIGHT_RULES.rounds) return null;
+  return { id: patrol.id, name: patrol.name, eta, days: route.days, policy: patrol.patrolResponse };
+}
+
+export function patrolRequest(s, group) {
+  const contact = group.run?.contact;
+  if (!unassignedCall(contact) || !contact.patrolRequest) return null;
+  const patrol = s.fleetCommand.groups.find(({ id }) => id === contact.patrolRequest);
+  const option = patrolQuote(s, group, patrol);
+  return option?.policy === 'ask' ? option : null;
+}
+
+export function patrolWaitingForApproval(s, id) {
+  return s.fleetCommand.groups.some((group) => group.run?.contact?.patrolRequest === id && patrolRequest(s, group));
+}
+
+export function coordinatePatrolRelief(s) {
+  if (s.isOver) return;
+  const groups = s.fleetCommand.groups;
+  const patrols = groups.filter((group) => group.patrol && group.order?.mode === 'patrol' && group.order.arrived);
+  if (!patrols.length) return;
+  const calls = groups.filter((group) => unassignedCall(group.run?.contact))
+    .sort((a, b) => a.run.contact.date - b.run.contact.date);
+  for (const group of calls) {
+    const contact = group.run.contact;
+    const options = patrols.map((patrol) => patrolQuote(s, group, patrol)).filter(Boolean)
+      .sort((a, b) => a.eta - b.eta || a.id.localeCompare(b.id));
+    const auto = options.find(({ policy }) => policy === 'auto');
+    if (auto && sendAssistance(s, group, auto.id, 'auto').ok) continue;
+    if (patrolRequest(s, group)) continue;
+    delete contact.patrolRequest;
+    const request = options.find(({ id, policy }) => policy === 'ask' && !patrolWaitingForApproval(s, id));
+    if (request) {
+      contact.patrolRequest = request.id;
+      s.log(request.name + ' requests clearance to answer ' + group.name + '. ETA day ' + request.eta + '.');
+    }
+  }
+}
+
+export function answerPatrolRequest(s, group, id, approved) {
+  const request = patrolRequest(s, group);
+  if (!request || request.id !== id) return s.say('That patrol response is no longer available. Check Fleet radio for current options.', false);
+  if (approved) return sendAssistance(s, group, id, 'approval');
+  const contact = group.run.contact;
+  contact.patrolDeclined = [...(contact.patrolDeclined ?? []), id];
+  delete contact.patrolRequest;
+  return s.say(request.name + ' will continue patrolling.');
 }
 
 function watch(s, order, port) {
@@ -104,7 +170,8 @@ export function watchAssistance(s) {
 
 export function viewAssistance(s, order, port) {
   if (!order) return null;
-  const quote = ongoing(order) ? reliefRoute(s, order.id, port, { departNow: false }) : null;
+  const sector = order.authorization ? systemById[port].region : null;
+  const quote = ongoing(order) ? reliefRoute(s, order.id, port, { departNow: false, sector }) : null;
   return { ...order, days: quote && !quote.blocker ? quote.days : null, delay: quote?.blocker ?? null };
 }
 
@@ -164,5 +231,6 @@ export function loadAssistance(raw, day) {
       startDamage: bounded(startDamage, 0, 1e9) ? startDamage : 0, damage: bounded(damage, 0, 1e9) ? damage : 0 }));
   const arrived = bounded(raw.arrived, raw.ordered, day) ? raw.arrived : null;
   return { id: raw.id, name: raw.name.slice(0, 32), kind: raw.id.startsWith('FG') ? 'fleet' : 'ship', ordered: raw.ordered, eta: raw.eta,
-    arrived, redirected: !arrived && bounded(raw.redirected, raw.ordered, day) ? raw.redirected : null, ships };
+    arrived, redirected: !arrived && bounded(raw.redirected, raw.ordered, day) ? raw.redirected : null, ships,
+    ...(raw.id.startsWith('FG-') && ['auto', 'approval'].includes(raw.authorization) ? { authorization: raw.authorization } : {}) };
 }

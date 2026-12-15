@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.28)
+## 1. Where things stand (v3.6.29)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.29 lets remote fleets patrol a sector from a base port. The player controls whether each captain must request approval or can divert to a reachable combat distress call. The fleet returns to patrol after relief, and the combat report records its arrival and authorization.
 
 V3.6 adds the Arclight Supply Run as the first goal after the opening. You buy and crew a second ship, bid against Marrow Line, and prove the schedule over ten sailings. Dessa can keep the business, lose the bid, or provide paid cover while you recover from a missed departure. Your next step after renewal is to decide how much cash and staff to put into expanding the operation.
 
