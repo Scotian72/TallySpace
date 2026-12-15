@@ -807,7 +807,7 @@ function fleetDay(s, entry) {
   if (docked) handleResignation(s, entry);
   if (docked) portDay(s, entry, view);
   else travelDay(s, entry, view, mods);
-  if (!entry.rescue) maybeFleetCall(s, entry);
+  if (!entry.rescue && !s.taskFleetFor(entry.id)?.run?.contact?.fight) maybeFleetCall(s, entry);
 }
 
 function crewDay(s, entry, mods, docked) {
@@ -1117,6 +1117,10 @@ function travelDay(s, entry, view, mods) {
   const { rng } = s;
   const plan = ship.travelPlan;
   const burn = view.getDailyFuelBurn();
+  if (s.taskFleetFor(entry.id)?.run?.contact?.fight) {
+    ship.fuel = Math.max(0, ship.fuel - burn);
+    return;
+  }
   if (waitForRelief(s, entry, view, burn)) return;
   if (ship.fuel >= burn) {
     ship.fuel -= burn;

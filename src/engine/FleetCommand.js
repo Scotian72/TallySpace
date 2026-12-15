@@ -3,7 +3,7 @@ import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { CONTRACT_ADVANCE_SHARE, CONTRACT_TYPES, DIFFICULTIES } from '../data/rules.js';
-import { DISPATCH_MODES, FLEET_JOBS, TASK_FLEET_RULES as RULES } from '../data/fleetCommand.js';
+import { BATTLE_POLICIES, DISPATCH_MODES, FLEET_JOBS, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES as RULES } from '../data/fleetCommand.js';
 import { sanitizeShipName } from './ShipBuilder.js';
 import * as Fleet from './Fleet.js';
 import { fleetAssignment } from './Demand.js';
@@ -16,6 +16,7 @@ import { holdFree } from './Trade.js';
 import { captainRecord } from './FleetCalls.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { droneBlocker, armourName } from './FlightEquipment.js';
+import * as Remote from './RemoteFleetCombat.js';
 import { destinationAccess } from './Contacts.js';
 
 export const FLAGSHIP = 'flagship';
@@ -59,7 +60,7 @@ export function createFleet(s, rawName) {
   const name = sanitizeShipName(rawName, `Fleet ${Number(id.slice(3))}`);
   s.fleetCommand.groups.push({
     id, name, members: [], commander: null, duty: 'convoy', order: null, run: null, lastJobDay: null,
-    receipts: [], delivered: 0, income: 0, costs: 0
+    receipts: [], battlePolicy: 'protect', battleReports: [], delivered: 0, income: 0, costs: 0
   });
   return s.say(`${name} formed. Assign ships and choose a commander in Fleet.`);
 }
@@ -128,6 +129,17 @@ export function setGroupOrder(s, id, action, value, memberId) {
   if (action === 'hold') {
     group.order = null;
     return s.say(`${group.name} will hold after any voyages underway.`);
+  }
+  if (action === 'battle-policy' && valid(BATTLE_POLICIES, value)) {
+    group.battlePolicy = value;
+    return s.say(group.name + ' combat order set to ' + BATTLE_POLICIES[value].label.toLowerCase() + '.');
+  }
+  if (action === 'ship-combat' && valid(REMOTE_SHIP_ORDERS, value)) {
+    const member = group.members.find(({ id }) => id === memberId);
+    if (!member) return s.say('Choose a ship in this fleet.', false);
+    if (value === 'doctrine') delete member.battleOrder;
+    else member.battleOrder = value;
+    return s.say(memberShip(s, member.id).name + ' will ' + REMOTE_SHIP_ORDERS[value].toLowerCase() + '.');
   }
   if (group.run) return s.say('Wait for the current fleet voyage to settle.', false);
   if (action === 'duty' && valid(FLEET_JOBS, value)) group.duty = value;
@@ -343,6 +355,7 @@ function launchGroup(s, group, leg, offer = null, { automated = false } = {}) {
     group.lastJobDay = s.day;
     receivePay(s, group, job.advance);
   }
+  Remote.scheduleContact(s, group);
   const message = `${group.name} left ${nameOf(from)} for ${nameOf(to)}${job ? ` on a ${FLEET_JOBS[job.kind].name.toLowerCase()} contract` : ''}. Expected passage: ${days} day(s).`;
   return automated ? { ok: true, message: s.log(message) } : s.say(message);
 }
@@ -413,6 +426,7 @@ function settleGroup(s, group) {
     const witnesses = manifest ? manifest.names.map((name) => companyCrew.get(name)).filter(Boolean)
       : crew.filter(({ joinedDay }) => joinedDay == null || joinedDay <= run.leftOn);
     const jobMemory = { ...contract, type: rules.name };
+    if (job.battleNote) noteJobMoment(jobMemory, s.day, job.battleNote, crew.filter((person) => witnesses.includes(person)), Boolean(loss));
     if (result === 'FAILURE') {
       const damage = view.ship.applyDamage(s.rng.int(2, 7));
       if (damage > 0) noteJobMoment(jobMemory, s.day, `The fleet job damaged the hull (${damage} points).`, crew.filter((person) => witnesses.includes(person)));
@@ -445,6 +459,8 @@ export function advanceTaskFleets(s) {
     const from = dockedTogether(s, group);
     if (group.run) {
       if (s.pendingCombat?.formation?.id === group.id) continue;
+      if (group.run.contact?.fight) Remote.advanceContact(s, group);
+      if (group.run.contact?.fight) continue;
       if (from === group.run.to) settleGroup(s, group);
       continue;
     }
@@ -490,10 +506,11 @@ export function fleetCommandView(s) {
       const work = from && !group.run ? workCandidates(s, group, from) : { offers: [], blocked: null };
       const ready = group.members.filter(({ id }) => !memberShip(s, id).travelPlan && memberShip(s, id).location === group.run?.to).length;
       let status = from ? `Docked at ${nameOf(from)}` : 'Ships are at different ports';
-      if (group.run) status = `${group.run.job ? FLEET_JOBS[group.run.job.kind].name : 'Fleet passage'} to ${nameOf(group.run.to)} · ${ready}/${group.members.length} docked`;
+      if (group.run?.contact?.fight) status = `Under fire on approach to ${nameOf(group.run.to)}`;
+      else if (group.run) status = `${group.run.job ? FLEET_JOBS[group.run.job.kind].name : 'Fleet passage'} to ${nameOf(group.run.to)} · ${ready}/${group.members.length} docked`;
       else if (target && target !== from) status = `Rendezvous at ${nameOf(target)}`;
       return {
-        ...group, ...work, from, target, status, hasFlagship, capabilities: abilities(s, group),
+        ...group, ...work, from, target, status, hasFlagship, contact: Remote.contactView(s, group), capabilities: abilities(s, group),
         maySail: Boolean(hasFlagship && from && target && from !== target && !group.run),
         canDisband: !group.run && !group.members.some(({ id }) => memberShip(s, id).travelPlan)
       };
@@ -516,7 +533,7 @@ function readLeg(s, raw, members) {
     return Array.isArray(names) ? [{ id, names: [...new Set(names.filter((name) => typeof name === 'string'))].slice(0, 80) }] : [];
   }) : undefined;
   return { from: raw.from, to: raw.to, leftOn: raw.leftOn, eta: raw.eta,
-    job: job ? { kind: job.kind, payout: job.payout, advance: job.advance, chance: job.chance, ...([1, 2].includes(job.combatLoss) ? { combatLoss: job.combatLoss } : {}), ...(witnesses ? { witnesses } : {}) } : null };
+    job: job ? { kind: job.kind, payout: job.payout, advance: job.advance, chance: job.chance, ...(typeof job.battleNote === 'string' ? { battleNote: job.battleNote.slice(0, 260) } : {}), ...([1, 2].includes(job.combatLoss) ? { combatLoss: job.combatLoss } : {}), ...(witnesses ? { witnesses } : {}) } : null };
 }
 
 export function loadFleetCommand(s, raw) {
@@ -534,7 +551,8 @@ export function loadFleetCommand(s, raw) {
       if (!member || memberIds.has(member.id) || !memberShip(s, member.id)
         || [s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(member.id)) continue;
       memberIds.add(member.id);
-      members.push({ id: member.id, role: valid(FLEET_ROLES, member.role) ? member.role : 'support' });
+      members.push({ id: member.id, role: valid(FLEET_ROLES, member.role) ? member.role : 'support',
+        ...(valid(REMOTE_SHIP_ORDERS, member.battleOrder) && member.battleOrder !== 'doctrine' ? { battleOrder: member.battleOrder } : {}) });
     }
     const run = members.length === saved.members?.length ? readLeg(s, saved.run, members) : null;
     const order = saved.order && portExists(saved.order.port) && valid(DISPATCH_MODES, saved.order.mode) && (!saved.run || run)
@@ -548,8 +566,13 @@ export function loadFleetCommand(s, raw) {
       commander: members.some(({ id }) => id === saved.commander) ? saved.commander : null,
       duty: valid(FLEET_JOBS, saved.duty) ? saved.duty : 'convoy', order, run,
       lastJobDay: count(saved.lastJobDay, s.day) || null, receipts,
+      battlePolicy: valid(BATTLE_POLICIES, saved.battlePolicy) ? saved.battlePolicy : 'protect', battleReports: Remote.loadBattleReports(saved.battleReports, s.day),
       delivered: count(saved.delivered), income: count(saved.income), costs: count(saved.costs)
     });
+    if (run && saved.run?.contact) {
+      const contact = Remote.loadContact(saved.run.contact, s, run, book.groups.at(-1));
+      if (contact) run.contact = contact;
+    }
   }
   book.nextId = Math.max(book.nextId, count(raw?.nextId, 9999999));
   return book;
@@ -563,6 +586,8 @@ export function fleetCommandProblems(s) {
     || ships.some((id) => !memberShip(s, id) || [s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(id))
     || groups.some((group) => group.members.length > RULES.shipsPerGroup
       || (group.commander !== null && !group.members.some(({ id }) => id === group.commander))
-      || (group.run && !readLeg(s, group.run, group.members)));
+      || (group.run && !readLeg(s, group.run, group.members))
+      || (group.run?.contact?.fight && (group.members.some(({ id }) => id === FLAGSHIP) || !group.members.some(({ id }) => id === group.run.contact.lead)
+        || group.run.contact.fight.formation?.id !== group.id)));
   return bad ? ['Fleet command assignments or voyages are inconsistent'] : [];
 }

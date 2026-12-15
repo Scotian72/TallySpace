@@ -3,7 +3,7 @@ import { serviceAccounts } from '../engine/ServiceRoutes.js';
 export function createBotReport(seed, daysRequested, session) {
   return {
     seed, daysRequested, daysCompleted: 0, stopReason: 'NOT_STARTED',
-    startDay: session?.day ?? 1, startCash: session?.company?.cash ?? 0, startStats: { s: session?.stats?.missionsSucceeded ?? 0, p: session?.stats?.missionsPartial ?? 0, f: session?.stats?.missionsFailed ?? 0, passed: session?.stats?.opportunitiesPassed ?? 0, abandoned: session?.stats?.missionsAbandoned ?? 0 },
+    startDay: session?.day ?? 1, startCash: session?.company?.cash ?? 0, startStats: { s: session?.stats?.missionsSucceeded ?? 0, p: session?.stats?.missionsPartial ?? 0, f: session?.stats?.missionsFailed ?? 0, passed: session?.stats?.opportunitiesPassed ?? 0, abandoned: session?.stats?.missionsAbandoned ?? 0, fleetBattles: session?.stats?.fleetCombatCompleted ?? 0, fleetDistress: session?.stats?.fleetDistressCalls ?? 0, fleetRelief: session?.stats?.fleetCombatRelief ?? 0 },
     finalCash: 0, finalFuel: 0, finalIntegrity: 0, finalLocation: '', finalCrew: 0, lowestCash: session?.company?.cash ?? 0,
     missionsAccepted: 0, missionsSucceeded: 0, missionsPartial: 0, missionsFailed: 0, totalMissionsCompleted: 0,
     careerXP: 0, repairsPerformed: 0, restsPerformed: 0, refuelsPerformed: 0, droneSorties: 0, flightRestocks: 0, formationBattles: 0, escortedRounds: 0, crewQuit: 0, hires: 0, modulesBought: 0, shipsBought: 0, fleetBought: 0, eventsResolved: 0, kinds: {},
@@ -76,6 +76,9 @@ export function finalizeBotReport(report, session) {
   report.heat = Math.round(session.heat ?? 0);
   report.shadowJobs = session.stats.shadowJobs ?? 0;
   report.fines = session.stats.fines ?? 0;
+  report.remoteBattles = (session.stats.fleetCombatCompleted ?? 0) - report.startStats.fleetBattles;
+  report.remoteDistress = (session.stats.fleetDistressCalls ?? 0) - report.startStats.fleetDistress;
+  report.remoteRelief = (session.stats.fleetCombatRelief ?? 0) - report.startStats.fleetRelief;
   report.fightLine = Object.entries(report.fights ?? {}).map(([k, n]) => `${k[0]}${n}`).join(',');
   const tr = session.stats.trade ?? {};
   report.tradeProfit = Math.round(tr.profit ?? 0);

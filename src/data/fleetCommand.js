@@ -22,6 +22,18 @@ export const DISPATCH_MODES = {
   roam: 'Find work across the network'
 };
 
+export const BATTLE_POLICIES = {
+  avoid: { label: 'Break contact', note: 'Disengage early and preserve the ships.' },
+  protect: { label: 'Protect the convoy', note: 'Screen cargo and withdraw if the formation cannot hold.' },
+  engage: { label: 'Stand and fight', note: 'Commit armed ships until the commander is forced to withdraw.' }
+};
+
+export const REMOTE_SHIP_ORDERS = {
+  doctrine: 'Follow fleet order', hold: 'Hold formation', evade: 'Evade', screen: 'Screen freight', fire: 'Fire on hull', guns: 'Suppress weapons', drive: 'Disable drive'
+};
+
+export const REMOTE_FIGHT_RULES = { rounds: 4, reports: 6 };
+
 export const CAPTAIN_SPENDING_LIMITS = [0, 1000, 2500, 5000, 10000];
 
 export const PAY_GRADES = {

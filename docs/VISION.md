@@ -147,6 +147,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.18 | First meetings and procedural survivors | Arrive at a company or new region and respond to its greeting. Rescue a generated crew member or follow another carrier’s response. |
 | v3.6.25 | Fleet fitting and combat | Research, rescue patrol and pirate fleets qualify through their gear. Yard designs include dedicated labs, drone bays, conventional batteries, physical armour and missile guidance jamming. |
 | v3.6.26 | Formation battles | Ships accompanying the flagship take individual battle orders. Escorts can intercept fire aimed at freighters, and custom flight tenders deploy crewed craft and drones. |
+| v3.6.27 | Remote fleet combat | Captains fight under standing orders, call for help if outmatched, and file a report with damage, relief and contract consequences. |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |

@@ -149,6 +149,7 @@ The bot's output line shows:
 | Route competition (v3.6.14) | `CarrierCompetition`, `Demand`, `Reach` | `demand.js` |
 | Connected freight and regional specialities (v3.6.16) | `Demand`, `Trade`, `Reach`, `Shipyard`, `Characters` | `demand.js`, `regions.js`, `shipyard.js`, `characters.js` |
 | Delegated freight and Etta’s rescue (v3.6.17) | `Demand`, `Fleet`, `Characters`, `EventDirector` | `demand.js`, `characters.js` |
+| Remote fleet combat (v3.6.27) | `RemoteFleetCombat`, `FleetCommand`, `BattleFormation`, `Combat` | Voyage contacts, standing orders, relief deadlines and battle reports |
 | Formation battles and custom carrier decks (v3.6.26) | `BattleFormation`, `Combat`, `CarrierSorties`, `Hangar` | Battle orders, real hulls, pilot assignments and convoy losses |
 | Fleet fitting and combat (v3.6.25) | `FleetCommand`, `FlightEquipment`, `Combat`, `ShipBuilder` | `fleetCommand.js`, `shipyard.js`, `combat.js` |
 | Competitive freight (v3.6.24) | `CarrierCompetition`, `DemandAccounts`, `CompanyMarket` | `demand.js` carrier tiers, cash, service records and vacancy window |
@@ -267,6 +268,8 @@ The bot's output line shows:
 - **v3.6.25:** fleets take research, rescue and pirate work. Custom hulls fit labs, railguns, missile racks, jammers and drone bays. Each missile volley or drone sortie spends real stores.
 
 - **v3.6.26:** a fleet accompanying the flagship can fight as a formation. Escorts screen freighters, and both flagship and auxiliary flight tenders can use crewed craft and targeted drone orders.
+
+- **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
 Details are in the README changelog.
 

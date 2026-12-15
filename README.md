@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.26**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.27**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -69,6 +69,12 @@ In a flagship fight, autocannons are stronger close in and railguns favour stand
 Put the flagship and the other ships in one fleet and sail together. In a fight, choose orders for each ship, then select the flagship’s tactic to resolve the round. Escorts can screen a named freighter and take the fire aimed at it. Ships can hold, evade, fire on the hull, suppress guns, or disable the enemy drive. A losing fight or disabled freighters can spoil the convoy contract even if the other ships make port.
 
 A custom flight tender has two compact craft racks. Buy a Flint interceptor or Gull utility launch and assign crew from that carrier in **Ship** or **Fleet**. Keep enough crew aboard to run the carrier after launch. In battle, the carrier can launch its crewed craft and use a fitted drone bay in the same encounter. Drone screening and repair can target another ship in the formation. Each drone order spends a sortie and resets to Hold. Fighters can screen their own carrier or intercept, then recover as fuel, damage, or orders require.
+
+### Letting a captain fight remotely
+
+In **Fleet**, set each group’s standing combat order to **Break contact**, **Protect the convoy**, or **Stand and fight**. Set an individual ship’s combat order if you want its captain to screen freight, evade, or target enemy systems. The fleet applies those orders when it meets attackers while the flagship is elsewhere. Its guns, armour, available crews, fighters and drone stores are the same ones you fitted at the yard.
+
+An outmatched commander puts a distress call in **Fleet radio** on the Bridge and Fleet screens. The battle advances each day while you keep working. Choose **Plot relief course** or **Send the flagship in** to respond. Your ship can screen the fleet once it reaches the named port while the fight is still active. Choose **Let captain handle it** or leave the call unanswered to let their existing orders play out. Check the formation’s **Battle reports** for the captain’s decision, the outcome, ship damage and whether relief arrived in time. A driven-off fleet stands down when it reaches port, and the contact can cost a contract or reduce its payment.
 
 ## Direct company work
 
@@ -168,6 +174,11 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.27 — Remote fleet combat and distress calls
+
+- Fleets under a hired commander can meet attackers while the flagship is elsewhere. Set a fleet-wide combat posture and individual ship orders, including freight screening, evasion and subsystem fire.
+- A commander who is outmatched sends a call without stopping the calendar. The flagship can fly to the named approach and join in time. If the fight ends first, the fleet reports what happened and carries forward its damage, ammunition use and contract losses.
 
 ### v3.6.26 — Formation battles and custom carrier decks
 

@@ -51,8 +51,9 @@ export function assembleFormation(s) {
 
 export function battleRoster(s) {
   const formation = s.pendingCombat?.formation;
-  return [{ id: 'flagship', role: formation?.leadRole ?? 'support', view: s, startHull: s.pendingCombat?.startHull, order: 'hold', target: null },
+  return [{ id: 'flagship', role: formation?.leadRole ?? 'support', view: s, startHull: s.pendingCombat?.startHull, order: formation?.leadOrder ?? 'hold', target: formation?.leadTarget ?? null },
     ...(formation?.members ?? []).flatMap((record) => {
+      if (record.id === 'response' && s.delegatedCombat?.responder) return [{ ...record, view: s.delegatedCombat.responder }];
       const entry = s.getFleetShip(record.id);
       return entry ? [{ ...record, view: fleetView(s, entry) }] : [];
     })];
@@ -60,6 +61,7 @@ export function battleRoster(s) {
 
 export function carrierContext(s, id) {
   if (id === 'flagship') return s;
+  if (id === 'response') return s.delegatedCombat?.responder ?? null;
   if (!s.pendingCombat?.formation?.members.some((member) => member.id === id)) return null;
   const entry = s.getFleetShip(id);
   return entry ? fleetView(s, entry) : null;
@@ -118,7 +120,7 @@ export function battlePlan(s, wing) {
   // Raiders go after the freight. Other contacts return fire on the lead ship.
   const cargo = roster.filter(({ role, view }) => role === 'cargo' && !disabled(view.ship));
   const intended = raiders && cargo.length ? cargo[(s.pendingCombat.round - 1) % cargo.length] : roster[0];
-  const guard = escorts.filter(({ action, target }) => action === 'screen' && target === intended.id)
+  const guard = roster.filter(({ action, target }) => action === 'screen' && target === intended.id)
     .sort((a, b) => b.view.ship.integrity - a.view.ship.integrity)[0] ?? null;
   const screens = escorts.filter(({ action, target }) => action === 'drone-screen' && (target === intended.id || target === guard?.id));
   return { roster, escorts, intended, guard, target: guard ?? intended, screens };
@@ -157,6 +159,7 @@ export function finishFormation(s, outcome, lines) {
   }
   for (const row of roster.slice(1)) {
     const entry = s.getFleetShip(row.id);
+    if (!entry) continue;
     const damage = row.startHull - entry.ship.integrity;
     if (damage > 0) report(s, entry, 'Formation action against ' + c.name + ' · hull −' + damage + '.', false);
   }

@@ -18,6 +18,7 @@ import { validateSave } from './SaveValidator.js';
 import * as Yard from './Shipyard.js';
 import * as Fleet from './Fleet.js';
 import * as FleetCommand from './FleetCommand.js';
+import * as RemoteFleetCombat from './RemoteFleetCombat.js';
 import * as Payroll from './Payroll.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
@@ -1011,6 +1012,11 @@ export default class GameSession {
   sellFleetShip(id) { return Fleet.sellFleetShip(this, id); }
   taskFleetFor(id) { return FleetCommand.taskFleetFor(this, id); }
   getFleetCommandView() { return FleetCommand.fleetCommandView(this); }
+  getFleetCombatAlerts() {
+    return this.fleetCommand.groups.filter((group) => group.run?.contact?.fight).map((group) => ({
+      id: group.id, name: group.name, policy: group.battlePolicy, ...RemoteFleetCombat.contactView(this, group)
+    }));
+  }
   previewFleetDispatch(id, port) { return FleetCommand.previewDispatch(this, id, port); }
   getFleetReliefView() { return FleetRelief.reliefView(this); }
   getShipRecoveryView() { return ShipRecovery.recoveryView(this); }
@@ -1074,6 +1080,7 @@ export default class GameSession {
       'group-dispatch': FleetCommand.dispatchGroup,
       'group-sail': FleetCommand.sailWithFlagship,
       'group-job': FleetCommand.launchGroupJob,
+      'combat-relief': (s, id, choice) => RemoteFleetCombat.answerCall(s, s.fleetCommand.groups.find((group) => group.id === id), choice),
       'relief-tender': FleetRelief.bookTender,
       'relief-ship': FleetRelief.sendHelper,
       'relief-flagship': FleetRelief.sendFlagshipFuel,
@@ -1641,6 +1648,7 @@ export default class GameSession {
     Work.lawDay(this);
     Derelict.derelictDay(this);
     Growth.checkRaises(this);
+    RemoteFleetCombat.openDueContacts(this);
     Fleet.runFleetDay(this);
     ServiceRoutes.serviceDay(this);
     this.reconcileCharacters();

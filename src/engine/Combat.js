@@ -76,11 +76,10 @@ function mine(s, wing, id = 'flagship') {
 
 // --------------------------------------------------------------- start
 
-export function startCombat(s, enemyId, { threat = 50, contract = null } = {}) {
+export function startCombat(s, enemyId, { threat = 50, contract = null, formation = assembleFormation(s) } = {}) {
   const e = ENEMIES[enemyId];
   if (!e) return null;
   if (s.pendingCombat) return s.pendingCombat;
-  const formation = assembleFormation(s);
   const guns = Math.round(e.guns ?? threat * (e.gunsFromThreat ?? 0.9));
   const bounty = Math.round(800 + threat * 25);
   const plunder = Math.round(3000 + s.getCargoCapacity() * 12);
@@ -177,12 +176,12 @@ export function combatView(s, wing = Sorties.wingSupport(s), plan = s.pendingCom
   const me = mine(s, wing);
   const battle = formationView(plan);
   const incomingSide = plan.target.id === 'flagship' ? me : mine(plan.target.view, wing, plan.target.id);
-  const tactics = Object.entries(combatActions).filter(([id]) => id === 'hold' ? battle : !droneTasks[id] || s.ship.design?.mission === 'drones').map(([id, t]) => {
+  const tactics = Object.entries(combatActions).filter(([id]) => id === 'hold' ? battle || s.delegatedCombat : !droneTasks[id] || s.ship.design?.mission === 'drones').map(([id, t]) => {
     const drone = Object.hasOwn(droneTasks, id);
     const fires = id === 'drone-strike' || (!drone && !pausesFire.has(id) && me.guns > 0);
     const wingShots = Sorties.wingTactic(c, id, wing);
     const disabled = drone ? droneBlocker(s.ship) ?? (id === 'drone-repair' && !repairTargets(s.ship).length ? 'No eligible systems need a patch.' : null)
-      : (!fires && !pausesFire.has(id) && !wingShots.length) ? 'No working guns' : null;
+      : (!fires && id !== 'evade' && !pausesFire.has(id) && !wingShots.length) ? 'No working guns' : null;
     const range = rangeFor(c, id);
     const weapon = playerWeapon(me, id, range);
     const incomingWeapon = enemyWeapon(c, range);
@@ -213,6 +212,7 @@ function hitEnemy(c, damage, tactic) {
 }
 
 function formationActions(s, c, plan, wing, lines) {
+  if (plan.guard?.id === 'flagship') lines.push(s.ship.name + ' moves to screen ' + plan.intended.view.ship.name + '.');
   for (const row of plan.escorts) {
     const { ship } = row.view;
     const action = row.action;
@@ -280,7 +280,7 @@ export function combatRound(s, tactic) {
     lines.push('Repair drones patch ' + restored + ' points of system damage.');
   } else if (tactic === 'run') {
     train(s, combatCrew(s, 'navigation', wing), 'navigation', 2);
-    if (rng.int(1, 100) <= opt.chance) { lines.push(`${me.pilotName} breaks contact. You're clear.`); return finish(s, 'fled', lines); }
+    if (rng.int(1, 100) <= opt.chance) { lines.push(s.delegatedCombat ? `${me.pilotName} breaks contact with the formation.` : `${me.pilotName} breaks contact. You're clear.`); return finish(s, 'fled', lines); }
     lines.push(`${me.pilotName} tries to break off, but they stay on you.`);
   } else if (tactic === 'hail') {
     if (rng.int(1, 100) <= opt.chance) { lines.push(`${me.commandName} gives them one chance. They take it: drives cold, guns down.`); return finish(s, 'surrendered', lines); }
@@ -323,7 +323,7 @@ export function combatRound(s, tactic) {
     if (rng.int(1, 100) <= hit) {
       const damageOdds = fleetTarget ? theirDamage(s, c, side, tactic, weapon) : opt.incomingDamage;
       const dmg = Math.max(1, Math.round(rollRange(rng, damageOdds)));
-      const dealt = ship.applyDamage(fleetTarget ? Math.min(dmg, Math.max(0, ship.integrity - 15)) : dmg);
+      const dealt = ship.applyDamage(fleetTarget || s.delegatedCombat ? Math.min(dmg, Math.max(0, ship.integrity - 15)) : dmg);
       let where = '';
       if (rng.next() < R.compartmentHitChance) {
         const targets = side.poweredPlates && side.plating === 'reactive' ? [...Object.keys(PART_NAMES)] : ['weaponsBay', 'engines', 'sensors'];
@@ -341,8 +341,8 @@ export function combatRound(s, tactic) {
           }
         }
       }
-      lines.push(fleetTarget ? ship.name + ' takes incoming fire: hull −' + dealt + '.' + where : `They hit you: hull -${dealt}.${where}`);
-      if (fleetTarget && ship.integrity <= R.beatenAt) lines.push(ship.name + ' is disabled and drops out of the fight.');
+      lines.push(fleetTarget || s.delegatedCombat ? ship.name + ' takes incoming fire: hull −' + dealt + '.' + where : `They hit you: hull -${dealt}.${where}`);
+      if ((fleetTarget || s.delegatedCombat) && ship.integrity <= R.beatenAt) lines.push(ship.name + ' is disabled and drops out of the fight.');
       if (stance === 'evade' && !fleetTarget) train(s, combatCrew(s, 'navigation', wing), 'navigation', 1);
     } else lines.push(fleetTarget ? 'Incoming fire misses ' + ship.name + '.' : stance === 'evade' ? `${me.pilotName} slips everything they throw.` : 'Their fire goes wide.');
   } else lines.push('Their guns are silent.');
@@ -350,7 +350,7 @@ export function combatRound(s, tactic) {
 
   if (s.ship.integrity <= R.beatenAt) { lines.push('The hull can\'t take any more. You signal that you\'re done.'); return finish(s, 'beaten', lines); }
   c.round += 1;
-  if (c.round > R.maxRounds) { lines.push('Both sides pull apart, too hurt or too tired to go on.'); return finish(s, 'drawn', lines); }
+  if (c.round > (s.delegatedCombat?.rounds ?? R.maxRounds)) { lines.push('Both sides pull apart, too hurt or too tired to go on.'); return finish(s, 'drawn', lines); }
   c.lines = [...lines];
   return { ok: true, message: lines.join(' '), over: false };
 }
@@ -384,9 +384,10 @@ function rewards(s, c, outcome) {
 
 function finish(s, outcome, lines) {
   const c = s.pendingCombat;
-  const fx = rewards(s, c, outcome);
   Sorties.finishSorties(s, lines);
   finishFormation(s, outcome, lines);
+  if (s.delegatedCombat) return s.delegatedCombat.settle(c, outcome, lines);
+  const fx = rewards(s, c, outcome);
   // A raider's take on a beaten ship isn't scaled again by difficulty.
   const changes = applyEffects(s, fx, {});
   const hullLost = c.startHull - s.ship.integrity;

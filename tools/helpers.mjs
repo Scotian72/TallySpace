@@ -114,6 +114,28 @@ export function newFormationBattleGame({ seed = 1235, difficulty, shipId, staged
   return { game, id, freighterId: freighter.id, escortId: escort.id, carrierId: carrier.id };
 }
 
+export function newRemoteCombatGame({ seed = 1235, policy = 'engage', weak = true, threat = 88, dockedAtRelief = false } = {}) {
+  const { game, id, freighterId, escortId, carrierId } = newFormationBattleGame({ seed, staged: true });
+  const require = (result) => { if (!result.ok) throw new Error(result.message); };
+  require(game.fleetCommandAction('assign', 'flagship', null));
+  require(game.fleetCommandAction('order', id, 'commander', freighterId));
+  require(game.fleetCommandAction('order', id, 'battle-policy', policy));
+  require(game.fleetCommandAction('group-job', id, 'arclight-yard'));
+  const group = game.fleetCommand.groups[0];
+  group.run.contact = { opens: game.day + 1, threat, enemy: 'raiders', rng: new RNG(9).getState(),
+    fight: null, date: null, callDay: null, reply: null, helped: null };
+  for (const entry of game.fleet) entry.orders.calls = 'captain';
+  if (weak) {
+    for (const shipId of [freighterId, escortId, carrierId]) {
+      const ship = game.getFleetShip(shipId).ship;
+      ship.compartments.weaponsBay = 10;
+      ship.integrity = ship.compartments.hull = 90;
+    }
+  }
+  if (dockedAtRelief) game.ship.location = 'arclight-yard';
+  return { game, id, freighterId, escortId, carrierId };
+}
+
 export function orderTestFleets(game) {
   const formations = [
     ['convoy', 'cargo', 'cargo', 'cargo', 'escort', 'escort'],
