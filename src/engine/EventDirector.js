@@ -8,7 +8,7 @@ import { DIFFICULTIES } from '../data/rules.js';
 import { modValue } from './Modifiers.js';
 import * as Reach from './Reach.js';
 import { systemById } from '../data/systems.js';
-import { applyCharacterEffect, crewOf } from './Characters.js';
+import { applyCharacterEffect, crewOf, recordRescue } from './Characters.js';
 import { practise } from './Growth.js';
 import { addHeat } from './Work.js';
 import { PERKS } from '../data/characters.js';
@@ -363,6 +363,7 @@ export function applyEffects(s, fx, ctx) {
       if (days) changes.push(`${c.name} injured ${days} days`);
     }
   }
+  if (fx.rescueRecruit && recordRescue(s, fx.rescueRecruit)) changes.push(fx.rescueRecruit === 'rescued' ? 'Etta will meet you at the destination' : 'Distress call relayed');
   if (fx.recruit && crew.length < s.ship.maxCrew) {
     const taken = new Set([...crew, ...s.company.availableCrew].map((c) => c.name));
     const recruit = s.crewGenerator.generateUniqueBatch(1, taken)[0] ?? s.crewGenerator.generateCandidate();

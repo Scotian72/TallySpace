@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.16)
+## 1. Where things stand (v3.6.17)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -43,6 +43,8 @@ V3.6.14 gives incumbents priority on selected supply loads and lets proven compa
 V3.6.15 makes switching carriers depend on a genuine price or service advantage. The four supply lanes benchmark recent deliveries and comparable fees. Arclight requires a corridor record and a credible lower-priced or faster proposal against an active incumbent. The [v3.6.15 game audit](GAME-AUDIT.md) records the progression and economy gaps this exposed.
 
 V3.6.16 connects the four supply lanes through optional factory inputs. The procurement budget and cargo are finite. Trim the load, backhaul to a works, or stay with familiar jobs. Outlying charts list work premiums and locally available ships, fittings, and crew.
+
+V3.6.17 lets an eligible captain run each earned supply lane while the flagship works elsewhere. The route records paid freight, operating costs, empty returns, cargo received and missed pickups. Etta Idris starts with a remembered rescue and a civilian work restriction. Crew relationships and other survivor situations remain future work.
 
 | Frontier region | Why to visit |
 |---|---|

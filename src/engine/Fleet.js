@@ -22,6 +22,7 @@ import * as Growth from './Growth.js';
 import * as Work from './Work.js';
 import * as ServiceRoutes from './ServiceRoutes.js';
 import * as SupplyChain from './SupplyChain.js';
+import * as Demand from './Demand.js';
 import { RIVAL, REACH_RULES } from '../data/reach.js';
 import { SERVICE_ROUTE } from '../data/serviceRoutes.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
@@ -146,6 +147,7 @@ export function spend(s, entry, amount, key) {
   entry.totals.costs += amount;
   s.recordTaskFleetCost(entry.id, amount);
   ServiceRoutes.recordFleetCost(s, entry, key, amount);
+  Demand.recordFleetCost(s, entry, key, amount);
 }
 
 function fundsToday(s, entry) {
@@ -205,7 +207,7 @@ export const fleetLaneOpen = (s, ship, from, to) => Reach.laneOpen(s, from, to) 
 export function chainFleetBlocker(s, entry, contract) {
   if (!entry) return 'That ship is no longer in the fleet.';
   if (s.taskFleetFor(entry.id)) return 'This ship is assigned to a fleet.';
-  if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry)) return 'This ship is committed to a regular route.';
+  if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return 'This ship is committed to a regular route.';
   return chainPickupBlocker(s, entry, contract);
 }
 
@@ -242,6 +244,7 @@ export function oreRouteBlocker(s, entry) {
   if (s.supplyChain.oreRouteEntryId) return 'A fleet ship is already assigned to the ore run.';
   if (s.taskFleetFor(entry.id)) return 'This ship is assigned to a fleet.';
   if (ServiceRoutes.routeAssignment(s, entry)) return 'This ship is committed to the Arclight Supply Run.';
+  if (Demand.fleetAssignment(s, entry)) return 'This ship is committed to an earned supply lane.';
   if (fleetView(s, entry).getCargoCapacity() < CINDER_CHAIN.oreUnits) return `Needs room for ${CINDER_CHAIN.oreUnits} cargo units.`;
   if (!entry.ship.captain) return 'Appoint a captain in the Fleet tab first.';
   const port = systemById[entry.ship.travelPlan?.to ?? entry.ship.location];
@@ -318,6 +321,8 @@ export function oreRouteStatus(s, entry, view = fleetView(s, entry)) {
 export function fleetStatus(s, entry) {
   if (entry.rescue) return { code: 'stuck', text: `Distress near ${systemById[entry.rescue.port].short} · waiting for fuel` };
   if (SupplyChain.onOreRoute(s, entry)) return { code: 'route', text: oreRouteStatus(s, entry).text };
+  const earnedStatus = Demand.assignmentStatus(s, entry);
+  if (earnedStatus) return { code: 'route', text: earnedStatus };
   const { ship } = entry;
   const plan = ship.travelPlan;
   if (plan) {
@@ -569,6 +574,7 @@ export function setFleetOrder(s, entryId, field, value) {
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
   if (['hold', 'sendTo'].includes(field) && s.taskFleetFor(entry.id)) return s.say('Give movement orders to the whole fleet from the chart.', false);
+  if (['hold', 'sendTo', 'focus', 'risk'].includes(field) && Demand.fleetAssignment(s, entry)) return s.say('End the earned freight assignment from its supply card first.', false);
   if (['hold', 'sendTo'].includes(field) && ServiceRoutes.routeAssignment(s, entry)) {
     return s.say('Reassign or end the scheduled service before redirecting this ship.', false);
   }
@@ -641,7 +647,7 @@ export function setFleetOrder(s, entryId, field, value) {
 export function shipDispatchBlocker(s, entry, port, mode) {
   if (!entry || !Object.hasOwn(systemById, port) || !Object.hasOwn(DISPATCH_MODES, mode)) return 'Choose a ship, port and arrival order.';
   if (s.taskFleetFor(entry.id)) return 'Dispatch the fleet instead of one of its ships.';
-  if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry)) return 'End its regular route before redirecting this ship.';
+  if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return 'End its regular route before redirecting this ship.';
   if (!entry.ship.captain) return 'Appoint a captain first.';
   const from = entry.ship.travelPlan?.to ?? entry.ship.location;
   if (smallCraftOf(entry.ship) && systemById[from].region !== systemById[port].region) return 'Compact craft use the carrier for gate crossings.';
@@ -678,7 +684,7 @@ function workRegion(entry) {
 
 export function shipJobOffers(s, entry) {
   if (entry.orders.authority !== 'approval' || entry.ship.travelPlan || entry.orders.hold || entry.orders.dispatch?.mode === 'hold'
-    || dispatchDestination(entry) || s.taskFleetFor(entry.id) || ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry)) return [];
+    || dispatchDestination(entry) || s.taskFleetFor(entry.id) || ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return [];
   const view = fleetView(s, entry);
   return entry.jobOffers.filter((job) => job.expiryDay >= s.day && job.origin === entry.ship.location)
     .map((job) => evaluateOffer(s, entry, view, job)).filter(Boolean);
@@ -721,6 +727,7 @@ export function getFleetSaleQuote(s, entry) {
   let blocker = null;
   if (s.isOver) blocker = 'The company is closed.';
   else if (ServiceRoutes.routeAssignment(s, entry)) blocker = 'Reassign or end the scheduled service before selling this ship.';
+  else if (Demand.fleetAssignment(s, entry)) blocker = 'End the earned freight assignment on the chart before selling this ship.';
   else if (SupplyChain.onOreRoute(s, entry)) blocker = 'End the ore assignment on the Cinder Belt chart before selling this ship.';
   else if (s.taskFleetFor(entry.id)) blocker = 'Remove the ship from its fleet before selling it.';
   else if (entry.ship.travelPlan) blocker = `The ${entry.ship.name} is in flight.`;
@@ -778,6 +785,7 @@ function fleetDay(s, entry) {
   entry.totals.costs += payroll;
   s.recordTaskFleetCost(entry.id, payroll);
   ServiceRoutes.recordFleetCost(s, entry, 'wages', payroll);
+  Demand.recordFleetCost(s, entry, 'wages', payroll);
   if (docked) spend(s, entry, systemById[ship.location].dockFee ?? 0, 'fees');
   crewDay(s, entry, mods, docked);
   Officers.officerDay(s, entry.crew, ship, (c, xp, focus) => view.grantXp(c, xp, focus), { toLog: false });
@@ -838,11 +846,12 @@ function portDay(s, entry, view) {
   const spare = () => Math.min(s.company.cash - F.cashReserve, fundsToday(s, entry));
   const service = ServiceRoutes.routeAssignment(s, entry);
   const onOreRoute = SupplyChain.onOreRoute(s, entry);
+  const earnedRoute = Demand.fleetAssignment(s, entry);
 
   // Staffing: the captain signs on local hands.
   if (ship.captain && orders.staffing !== 'manual') {
     const ordinaryTarget = orders.staffing === 'full' ? (ship.optimalCrew ?? ship.minCrew) : ship.minCrew;
-    const target = Math.max(ordinaryTarget, service || onOreRoute ? 2 : 1);
+    const target = Math.max(ordinaryTarget, service || onOreRoute || earnedRoute ? 2 : 1);
     const missing = Math.min(target, ship.maxCrew) - entry.crew.length;
     if (missing > 0) {
       const names = new Set([...s.company.crew, ...s.fleet.flatMap((e) => e.crew)].map((c) => c.name));
@@ -884,6 +893,11 @@ function portDay(s, entry, view) {
   if ((entry.holdUntil ?? 0) > s.day) return;
 
   if (s.taskFleetFor(entry.id)) return;
+
+  if (earnedRoute) {
+    Demand.dispatchAssigned(s, earnedRoute, entry);
+    return;
+  }
 
   if (onOreRoute) {
     const { to, days, contract } = oreRouteStatus(s, entry, view);
@@ -959,6 +973,7 @@ function portDay(s, entry, view) {
 // What a fleet captain thinks a job is worth, or null if the orders rule it out.
 export function evaluateOffer(s, entry, view, contract) {
   const { ship, orders } = entry;
+  if (Characters.jobBlocker(entry.crew, contract.type)) return null;
   if (!canFlyContract(ship, contract.type) || (smallCraftOf(ship) && !fleetLaneOpen(s, ship, ship.location, contract.destination))) return null;
   if (orders.focus !== 'any' && contract.type !== orders.focus) return null;
   const region = workRegion(entry);
@@ -993,7 +1008,7 @@ function departureFuel(s, entry, view, days, available = Infinity) {
   return { price, required, units: Math.min(want, affordable) };
 }
 
-export function planFleetLeg(s, entry, to, baseDays, togetherDays = null) {
+export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extraCost = 0, reserveDays = 0 } = {}) {
   const { ship } = entry;
   const view = fleetView(s, entry);
   const here = systemById[ship.location];
@@ -1005,11 +1020,16 @@ export function planFleetLeg(s, entry, to, baseDays, togetherDays = null) {
   if (blocker) return { blocker };
   const days = togetherDays ?? view.voyageDaysFor(to, baseDays);
   const required = view.getVoyageFuel(days);
-  const units = Math.max(0, required - ship.fuel);
+  const minimum = Math.max(0, required - ship.fuel);
   const price = Reach.fuelPriceOf(s, here.id);
   const toll = Regions.tollFor(s, here.id, to, ship);
   if (required > view.getFuelCapacity()) return { blocker: 'The tank is too small for this leg.' };
-  if (units * price + toll > fundsToday(s, entry)) return { blocker: 'The captain’s spending limit cannot cover departure.' };
+  const available = fundsToday(s, entry) - toll - extraCost;
+  if (minimum * price > available) return { blocker: 'The captain’s spending limit cannot cover departure.' };
+  // Regular freight buys a reserve when possible. A delay should not automatically need an emergency tender.
+  const budget = Math.min(available, s.company.cash + DIFFICULTIES[s.difficulty].creditLimit - toll - extraCost);
+  const want = Math.min(view.getFuelCapacity(), required + reserveDays * view.getDailyFuelBurn()) - ship.fuel;
+  const units = Math.max(minimum, Math.min(want, Math.floor(budget / price)));
   return { blocker: null, days, to, units, fuelCost: units * price, toll, cost: units * price + toll };
 }
 
@@ -1020,6 +1040,16 @@ export function launchFleetLeg(s, entry, plan) {
   operatingSpend(s, entry, plan.toll, 'otherExpense');
   beginFleetLeg(entry, view, plan.to, plan.days);
   if (plan.toll) s.stats.gateJumps = (s.stats.gateJumps ?? 0) + 1;
+}
+
+export function launchDemandFreight(s, entry, plan, contract, escortCost) {
+  launchFleetLeg(s, entry, plan);
+  if (escortCost) operatingSpend(s, entry, escortCost, 'otherExpense');
+  entry.ship.travelPlan.contractId = contract.id;
+  contract.advance = Math.round(contract.payout * Demand.advanceShare(contract));
+  earn(s, entry, contract.advance);
+  Demand.recordFleetIncome(s, entry, contract.advance);
+  entry.ship.activeContract = contract;
 }
 
 function beginFleetLeg(entry, view, to, days, contractId = null) {
@@ -1103,6 +1133,7 @@ function travelDay(s, entry, view, mods) {
   }
   if (ship.activeContract && ship.activeContract.destination === destination.id) resolveFleetContract(s, entry, view, mods);
   ship.travelPlan = null;
+  Demand.finishAssignmentVoyage(s, entry);
   notePort(s, destination.id);
   if (entry.orders.sendTo === ship.location) {
     entry.orders.sendTo = null;
@@ -1123,13 +1154,16 @@ function resolveFleetContract(s, entry, view, mods) {
   const to = systemById[contract.destination].short;
   const fit = entry.crew.filter((c) => c.isFit);
   const fixedRate = ServiceRoutes.serviceRate(s, entry, contract);
+  const demandFreight = Demand.isDemandContract(contract);
+  let paid = contract.advance ?? 0;
   s.stats.fleetJobs = s.stats.fleetJobs ?? { succeeded: 0, partial: 0, failed: 0 };
   if (result === 'SUCCESS') {
     let payout = fixedRate ?? view.getContractPayout(contract);
     payout *= Work.successBonus(rules, rng).mult;
     Work.jobWear(ship, rules, rng);
     payout = Math.round(payout);
-    earn(s, entry, Math.max(0, payout - (contract.advance ?? 0)), fixedRate !== null);
+    earn(s, entry, Math.max(0, payout - paid), fixedRate !== null);
+    paid = Math.max(paid, payout);
     fit.forEach((c) => { view.grantXp(c, rng.int(25, 45) * rules.xpMult); c.morale = clamp(c.morale + rng.int(2, 6)); });
     s.changeReputation((2 + (rules.repBonus ?? 0)) * F.repShare);
     entry.jobs.succeeded += 1;
@@ -1138,7 +1172,8 @@ function resolveFleetContract(s, entry, view, mods) {
     report(s, entry, `${contract.type} to ${to} delivered: ${formatTallies(payout)} in total.`);
   } else if (result === 'PARTIAL') {
     const payout = Math.round((fixedRate ?? view.getContractPayout(contract)) * 0.55);
-    earn(s, entry, Math.max(0, payout - (contract.advance ?? 0)), fixedRate !== null);
+    earn(s, entry, Math.max(0, payout - paid), fixedRate !== null);
+    paid = Math.max(paid, payout);
     entry.crew.forEach((c) => { c.fatigue = clamp(c.fatigue + rng.int(4, 10)); });
     fit.forEach((c) => view.grantXp(c, rng.int(8, 16) * rules.xpMult));
     s.changeReputation(1 * F.repShare);
@@ -1167,6 +1202,10 @@ function resolveFleetContract(s, entry, view, mods) {
   ServiceRoutes.recordTrial(s, contract, result);
   ServiceRoutes.serviceDelivered(s, entry, contract, result);
   if (SupplyChain.isChainContract(contract)) SupplyChain.finishChainContract(s, contract, result, { entry });
+  if (demandFreight) {
+    Demand.recordFleetIncome(s, entry, paid - (contract.advance ?? 0));
+    Demand.finishTender(s, contract, result, paid, entry);
+  }
   ship.totalMissionsCompleted += 1;
   ship.historyLog.unshift(`Day ${s.day}: ${contract.type} resolved as ${result}.`);
   if (ship.historyLog.length > 100) ship.historyLog.length = 100;

@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.16**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.17**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -47,6 +47,9 @@ The full guide is in the in-game **How to Play** tab.
 
 22. **Work the return leg.** Open **Factory inputs** on the four Supply tenders. Vesta sends food to Little Haven, Penny Ferry sends water to Coldstock, Ninefold sends salvage to Tessara, and Reed sends food to New Canaan. Buy cargo at an exporting port and sell it through Trade at the receiving works. Buyers can run out of cash or storage. If you skip the run, the freight pool buys and ships inputs when it can cover the trip.
 23. **Find specialist work and equipment.** Open **Regional work and outfitting** on the Pilgrim, Longward, or Tessaran sector chart. The chart shows boosted contract types, named recruits, and parts or equipment sold at particular yards. Established local jobs use the same pay rules regardless of how long you stay.
+
+24. **Delegate a lane you earned.** Win first call on one of the four atlas supply lanes, then open its supply card and assign a staffed company freighter. The captain sails to pickup, hauls funded shipments and returns empty. Check cash margin, fuel-adjusted margin and delivery counts on that card or under **Fleet → Earned freight routes**. End the assignment at any time. A ship underway finishes that voyage before holding.
+25. **Answer the Vesta distress relay.** Between days 7 and 28, take your flagship between New Canaan and Vesta Ring. Bringing Etta Idris aboard uses five fuel and a day. She can sign at your destination. Her rescue goes in her story record and her civilian berth agreement rules out escort, bounty and illicit work on the ship she serves.
 
 ## Saving
 
@@ -108,6 +111,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.17 — Earned freight and a rescue off Vesta
+
+- Assign a staffed freighter to any of the four supply lanes after winning first call. It uses the broker’s funded cargo and agreed price. The charter record counts full, late, partial, lost and missed shipments. Other carriers can cover a load you cannot take.
+- Route accounts show fees received, wages, fuel bought, dock fees, repairs and other running costs through relocation, waiting and the empty return. Cash and fuel-adjusted margins are reported separately. The last closed assignment stays on the route card.
+- The Vesta relay can lead to a lasting recruit. Etta Idris remembers who rescued her, and the civilian work boundary follows her when she transfers to a fleet ship. You can also pass her coordinates to a rescue tug.
 
 ### v3.6.16 — Factory inputs and regional specialties
 

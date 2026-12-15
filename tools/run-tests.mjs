@@ -5558,6 +5558,148 @@ test('CC6 a replacement carrier earns the vacant route by delivering freight', (
   assert.equal(vesta(g).competition.ownerName, 'Vesta Freight Cooperative');
 });
 
+function earnFleetSupplyLane(game, id = 'vesta') {
+  const book = game.demand[id].competition;
+  book.bidDay = game.day;
+  book.record = Array(6).fill(true);
+  book.firms.primary.record = Array(8).fill(true);
+  assert.equal(game.bidDemandRoute(id, 'discount').ok, true);
+}
+
+test('DF1 earned standing freight launches on the second ship, survives reload and charges the real broker', () => {
+  let g = newDemandGame({ ownEscort: true });
+  const id = g.fleet[0].id;
+  assert.match(g.assignDemandRoute('vesta', id).message, /Win first call/);
+  earnFleetSupplyLane(g);
+  const ship = g.getFleetShip(id).ship;
+  ship.fuel = 0;
+  const before = { ...g.getFleetShip(id).totals };
+  assert.equal(g.assignDemandRoute('vesta', id).ok, true);
+  assert.match(g.fleetCommandAction('ship-dispatch', id, 'arclight-yard', 'hold').message, /regular route/);
+  assert.equal(g.travel('arclight-yard').ok, true);
+  const terms = g.demand.vesta.competition.fee;
+
+  play(g, 1);
+  assert.equal(g.demand.vesta.tender.shipId, id);
+  assert.equal(g.getFleetShip(id).ship.activeContract.payout, terms);
+  assert.equal(g.ship.activeContract, null);
+  assert.ok(g.demand.vesta.assignment.costs.fuel > 0);
+  assert.ok(g.demand.vesta.assignment.costs.wages > 0);
+  const due = g.demand.vesta.tender.due;
+  g = roundTrip(g);
+  assert.equal(g.demand.vesta.tender.shipId, id);
+  assert.deepEqual(Demand.demandProblems(g), []);
+  const roll = g.rng.int.bind(g.rng);
+  g.rng.int = (min, max) => min === 1 && max === 100 ? 1 : roll(min, max);
+  for (let i = 0; i < 8 && !g.demand.vesta.receipt; i++) play(g, 1);
+  const { receipt, assignment } = g.demand.vesta;
+  assert.ok(receipt, 'the supervised load settles even if traffic delays arrival');
+  assert.equal(receipt.result, 'delivered');
+  assert.equal(receipt.carrier, ship.name);
+  assert.equal(receipt.units, 40);
+  assert.equal(assignment.income, terms);
+  assert.equal(assignment.units, 40);
+  assert.equal(g.demand.vesta.competition.onTime, Number(receipt.day <= due));
+  assert.equal(assignment.late, Number(receipt.day > due));
+  assert.equal(g.ship.location, 'arclight-yard');
+  assert.equal(g.getFleetShip(id).totals.income - before.income, assignment.income);
+  play(g, 1);
+  assert.equal(g.getFleetShip(id).ship.travelPlan.to, 'new-canaan');
+  assert.equal(g.getFleetShip(id).ship.activeContract, null);
+  const view = vesta(g).assignment.current;
+  assert.equal(view.cash, view.income - Object.values(view.costs).reduce((sum, cost) => sum + cost, 0));
+  assert.equal(view.operating, view.cash + (g.getFleetShip(id).ship.fuel - view.openingFuel) * view.fuelPrice);
+  assert.equal(g.getFleetShip(id).totals.costs - before.costs, Object.values(view.costs).reduce((sum, cost) => sum + cost, 0));
+});
+
+test('DF2 an underway assignment finishes its booked load once before closing the saved ledger', () => {
+  let g = newDemandGame({ ownEscort: true });
+  const { id } = g.fleet[0];
+  earnFleetSupplyLane(g);
+  assert.ok(g.assignDemandRoute('vesta', id).ok);
+  play(g, 1);
+  const due = g.demand.vesta.tender.due;
+  assert.ok(g.assignDemandRoute('vesta', 'end').ok);
+  g = roundTrip(g);
+  assert.ok(g.demand.vesta.assignment.stopping);
+  assert.ok(g.getFleetShip(id).ship.activeContract);
+  play(g, due - g.day + 2);
+  const ended = g.demand.vesta.lastAssignment;
+  assert.ok(ended);
+  assert.equal(ended.shipId, id);
+  assert.equal(g.demand.vesta.assignment, null);
+  assert.ok(g.getFleetShip(id).orders.hold);
+  assert.ok(g.demand.vesta.receipt);
+  assert.equal(g.demand.vesta.competition.owner, 'company');
+  assert.equal(ended.income, g.getFleetShip(id).totals.income);
+  assert.deepEqual(roundTrip(g).demand.vesta.lastAssignment, ended);
+});
+
+test('DF3 a spending limit pauses the assigned carrier and the broker can book cover', () => {
+  const g = newDemandGame({ ownEscort: true });
+  const entry = g.fleet[0];
+  entry.ship.fuel = 0;
+  earnFleetSupplyLane(g);
+  assert.ok(g.setFleetOrder(entry.id, 'spendLimit', '0').ok);
+  assert.ok(g.assignDemandRoute('vesta', entry.id).ok);
+  play(g, 1);
+  assert.match(vesta(g).assignment.current.status, /spending limit/);
+  assert.equal(g.demand.vesta.tender.phase, 'open');
+  assert.equal(g.demand.vesta.assignment.income, 0);
+  assert.ok(g.passDemandTender('vesta').ok);
+  assert.equal(g.demand.vesta.assignment.missed, 1);
+  assert.equal(g.demand.vesta.competition.missed, 1);
+  assert.notEqual(g.demand.vesta.tender?.shipId, entry.id);
+});
+
+test('RC1 a rescued technician remembers the crossing, joins at the destination and refuses restricted work after transfer', () => {
+  let g = newFleetCommandGame({ shipCount: 2 });
+  g.day = 7;
+  assert.equal(g.travel('vesta-ring').ok, true);
+  assert.equal(g.pendingEvent.id, 'etta-distress');
+  assert.equal(Characters.availableAt(g, 'vesta-ring').some(({ id }) => id === 'etta'), false);
+  g = roundTrip(g);
+  assert.ok(g.chooseEventOption(0).ok);
+  assert.deepEqual(g.rescueRecruit, { day: 7, port: 'vesta-ring', result: 'rescued' });
+  const arrive = g.ship.travelPlan.daysRemaining;
+  play(g, arrive);
+  assert.equal(g.ship.location, 'vesta-ring');
+  const index = g.company.availableCrew.findIndex((c) => c.characterId === 'etta');
+  assert.ok(index >= 0);
+  assert.ok(g.hireCrew(index).ok);
+  assert.match(g.characters.etta.story.join(' '), /Day 7: .* saved her/);
+  assert.match(g.getContractBlocker({ type: 'Escort', origin: 'vesta-ring', destination: 'new-canaan', requiredCrewMinimum: 1 }), /civilian berth/);
+
+  g = roundTrip(g);
+  const entry = g.fleet[0];
+  entry.ship.location = g.ship.location;
+  const eta = g.company.crew.findIndex((c) => c.characterId === 'etta');
+  assert.ok(g.transferToFleet(entry.id, eta).ok);
+  assert.match(Characters.jobBlocker(entry.crew, 'Bounty Hunt'), /Etta Idris/);
+  assert.equal(Characters.jobBlocker(entry.crew, 'Freight'), null);
+  const offer = { type: 'Escort', origin: 'vesta-ring', destination: 'new-canaan', requiredCrewMinimum: 1, durationDays: 2, payout: 15000, risk: 10 };
+  assert.equal(evaluateOffer(g, entry, fleetView(g, entry), offer), null);
+  assert.match(roundTrip(g).characters.etta.story.join(' '), /Day 7: .* saved her/);
+});
+
+test('RC2 relaying or missing the rescue leaves no recruit and no forced detour', () => {
+  const g = newTestGame();
+  g.day = 7;
+  assert.ok(g.travel('vesta-ring').ok);
+  const length = g.ship.travelPlan.daysRemaining;
+  assert.ok(g.chooseEventOption(1).ok);
+  assert.equal(g.ship.travelPlan.daysRemaining, length);
+  assert.equal(roundTrip(g).rescueRecruit.result, 'relayed');
+  play(g, length);
+  assert.ok(!g.company.availableCrew.some((c) => c.characterId === 'etta'));
+
+  const late = newTestGame();
+  late.day = 29;
+  assert.ok(late.travel('vesta-ring').ok);
+  assert.notEqual(late.pendingEvent?.id, 'etta-distress');
+  assert.equal(late.rescueRecruit, null);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;

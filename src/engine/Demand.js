@@ -1,6 +1,8 @@
 import { CARRIER_BIDS, DEMAND_CONNECTIONS as CONNECTIONS, DEMAND_ROUTES as ROUTES, DEMAND_RULES as RULES } from '../data/demand.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { GOODS } from '../data/trade.js';
+import { DIFFICULTIES } from '../data/rules.js';
+import { smallCraftOf } from '../data/smallCraft.js';
 import { CONDITIONS } from '../data/reach.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import * as Fleet from './Fleet.js';
@@ -14,6 +16,7 @@ import { GOODS_NAME, midPrice, normalStock, quote, receiveStock, see } from './T
 import * as Accounts from './DemandAccounts.js';
 import * as Competition from './CarrierCompetition.js';
 import { combatParts } from './Work.js';
+import { jobBlocker } from './Characters.js';
 import RNG from './RNG.js';
 
 const short = (id) => systemById[id].short;
@@ -97,10 +100,12 @@ function loadInputs(raw, day) {
 }
 
 export const newDemand = () => Object.fromEntries(ROUTES.map((route) =>
-  [route.id, { lowDays: 0, retry: 0, tender: null, receipt: null, inputs: loadInputs(null, 1), accounts: Accounts.openAccounts(route), competition: Competition.newCompetition(route) }]));
+  [route.id, { lowDays: 0, retry: 0, tender: null, receipt: null, inputs: loadInputs(null, 1), accounts: Accounts.openAccounts(route), competition: Competition.newCompetition(route), assignment: null, lastAssignment: null }]));
 
 function matchesVoyage(s, route, tender, role) {
-  const { activeContract, travelPlan } = s.ship;
+  const ship = tender.shipId ? Fleet.getFleetShip(s, tender.shipId)?.ship : s.ship;
+  if (!ship) return false;
+  const { activeContract, travelPlan } = ship;
   const id = manifestId(route, tender, role);
   return activeContract?.id === id && activeContract.origin === route.from && activeContract.destination === route.to
     && activeContract.type === (role === 'escort' ? 'Escort' : 'Freight') && activeContract.cargoUnits === (role === 'escort' ? 0 : route.qty)
@@ -109,6 +114,7 @@ function matchesVoyage(s, route, tender, role) {
 
 export function loadDemand(s, raw) {
   const demand = newDemand();
+  const assigned = new Set();
   for (const route of ROUTES) {
     const state = raw?.[route.id];
     if (!state || typeof state !== 'object') continue;
@@ -116,6 +122,15 @@ export function loadDemand(s, raw) {
     current.inputs = loadInputs(state.inputs, s.day);
     current.accounts = Accounts.loadAccounts(state.accounts, route, null);
     current.competition = Competition.loadCompetition(state.competition, route, s.day);
+    current.lastAssignment = loadAssignment(state.lastAssignment, s.day, true);
+    const assignment = loadAssignment(state.assignment, s.day);
+    const ship = assignment && Fleet.getFleetShip(s, assignment.shipId)?.ship;
+    if (ship && !assigned.has(assignment.shipId)) {
+      current.assignment = assignment;
+      assigned.add(assignment.shipId);
+    } else if (assignment) {
+      current.lastAssignment = { ...assignment, ended: s.day, closingFuel: assignment.openingFuel, reason: 'Assigned ship unavailable.' };
+    }
     if (Number.isSafeInteger(state.lowDays)) current.lowDays = clamp(state.lowDays, 0, RULES.lowDays);
     if (validDay(state.retry)) current.retry = Math.min(state.retry, s.day + RULES.retryDays);
     const receipt = state.receipt;
@@ -138,29 +153,38 @@ export function loadDemand(s, raw) {
       && validDay(tender.due) && tender.due > tender.departed && Number.isSafeInteger(tender.risk) && tender.risk >= 0 && tender.risk <= 100
       && Number.isSafeInteger(tender.units) && tender.units >= 1 && tender.units <= route.qty && typeof tender.carrier === 'string') {
       const role = tender.role === 'escort' ? 'escort' : 'haul';
+      if (tender.shipId && (tender.phase !== 'player' || role !== 'haul' || tender.shipId !== current.assignment?.shipId)) continue;
       if (tender.phase === 'player' && !matchesVoyage(s, route, tender, role)) continue;
       const booking = Accounts.loadBooking(tender.booking, route, tender);
-      if (tender.booking && !booking) continue;
+      if ((tender.booking || tender.shipId) && !booking) continue;
       current.tender = { ...open, departed: tender.departed, due: tender.due, risk: tender.risk, units: tender.units, role,
         carrier: tender.carrier.slice(0, 80), protection: typeof tender.protection === 'string' ? tender.protection.slice(0, 24) : null };
+      if (tender.shipId) current.tender.shipId = tender.shipId;
       if (typeof tender.escort === 'string') current.tender.escort = tender.escort.slice(0, 80);
       if (validDay(tender.term) && tender.term === current.competition.expiry) current.tender.term = tender.term;
       if (booking) {
         current.tender.booking = booking;
         current.accounts = Accounts.loadAccounts(state.accounts, route, booking);
         if (tender.phase === 'player') {
-          s.ship.activeContract.payout = booking.playerFee;
-          s.ship.activeContract.advance = clamp(Math.round(s.ship.activeContract.advance || 0), 0, booking.playerFee);
+          const ship = tender.shipId ? Fleet.getFleetShip(s, tender.shipId).ship : s.ship;
+          ship.activeContract.payout = booking.playerFee;
+          ship.activeContract.advance = clamp(Math.round(ship.activeContract.advance || 0), 0, booking.playerFee);
         }
       }
     }
   }
-  const id = matchContract(s.ship.activeContract?.id)?.[1];
-  if (id && demand[id]?.tender?.phase !== 'player') {
-    s.ship.activeContract = null;
-    if (s.ship.travelPlan) s.ship.travelPlan.contractId = null;
-    s.saveRepairs.push('Unmatched supply tender cleared. The ship will continue to its destination.');
-  }
+  const reconcile = (ship, shipId = null) => {
+    const match = matchContract(ship.activeContract?.id);
+    if (!match) return;
+    const tender = demand[match[1]]?.tender;
+    if (tender?.phase === 'player' && (tender.shipId ?? null) === shipId
+      && ship.activeContract.id === manifestId(byId[match[1]], tender, tender.role)) return;
+    ship.activeContract = null;
+    if (ship.travelPlan) ship.travelPlan.contractId = null;
+    s.saveRepairs.push(`Unmatched supply tender cleared aboard the ${ship.name}. The ship will continue to its destination.`);
+  };
+  reconcile(s.ship);
+  s.fleet.forEach(({ ship, id }) => reconcile(ship, id));
   return demand;
 }
 
@@ -209,8 +233,8 @@ function makeContract(s, route, tender, role) {
 }
 
 function eligibleEscort(s, entry, route) {
-  return entry.ship.location === route.from && !entry.rescue && !s.taskFleetFor(entry.id) && !routeAssignment(s, entry)
-    && !onOreRoute(s, entry) && !entry.orders.sendTo && (!entry.orders.dispatch || (entry.orders.dispatch.port === route.from && entry.orders.dispatch.mode === 'hold'))
+  return entry.ship.location === route.from && !jobBlocker(entry.crew, 'Escort') && !entry.rescue && !s.taskFleetFor(entry.id) && !routeAssignment(s, entry)
+    && !onOreRoute(s, entry) && !fleetAssignment(s, entry) && !entry.orders.sendTo && (!entry.orders.dispatch || (entry.orders.dispatch.port === route.from && entry.orders.dispatch.mode === 'hold'))
     && (entry.ship.compartments.weaponsBay ?? 0) >= 50 && combatParts(Fleet.fleetView(s, entry)).guns >= 18;
 }
 
@@ -345,7 +369,16 @@ function settle(s, route, tender, result, playerPaid = 0) {
   if (tender.escort) state.receipt.escort = tender.escort;
   if (tender.booking?.carrierAccount) Competition.recordFreight(s, state, tender.booking.carrierAccount, payment.carrierNet, result);
   if (tender.phase === 'player' && tender.role === 'haul') {
-    Competition.recordCompanyHaul(state.competition, result === 'delivered' && s.day <= tender.due, tender.term === state.competition.expiry);
+    const onTime = result === 'delivered' && s.day <= tender.due;
+    Competition.recordCompanyHaul(state.competition, onTime, tender.term === state.competition.expiry);
+    if (tender.shipId && state.assignment?.shipId === tender.shipId) {
+      const ledger = state.assignment;
+      ledger.units += units;
+      if (onTime) ledger.onTime += 1;
+      else if (result === 'delivered') ledger.late += 1;
+      else if (result === 'partial') ledger.partial += 1;
+      else ledger.lost += 1;
+    }
   }
   state.tender = null;
   state.lowDays = 0;
@@ -355,12 +388,13 @@ function settle(s, route, tender, result, playerPaid = 0) {
   report(s, text, units ? 'good' : 'bad');
 }
 
-export function finishTender(s, contract, result, paid) {
+export function finishTender(s, contract, result, paid, entry = null) {
   const match = matchContract(contract.id);
   const route = match && byId[match[1]];
   if (!route) return;
   const tender = routeState(s, route).tender;
-  if (tender?.phase !== 'player' || manifestId(route, tender, tender.role) !== contract.id) return;
+  if (tender?.phase !== 'player' || (tender.shipId ?? null) !== (entry?.id ?? null)
+    || manifestId(route, tender, tender.role) !== contract.id) return;
   settle(s, route, tender, result === 'SUCCESS' ? 'delivered' : result === 'PARTIAL' ? 'partial' : 'lost', paid);
   if (s.ship.location === route.to) see(s, route.to);
 }
@@ -426,6 +460,8 @@ function missedCompanyLoad(s, route, tender) {
   const { competition } = routeState(s, route);
   if (competition.owner === 'company' && !laneOrStockBlocker(s, route) && tenderBooking(s, route, makeContract(s, route, tender, 'haul')).booking) {
     Competition.recordCompanyHaul(competition, false, true);
+    const assignment = routeState(s, route).assignment;
+    if (assignment && !assignment.stopping) assignment.missed += 1;
   }
 }
 
@@ -434,7 +470,192 @@ export function bidDemandRoute(s, id, terms) {
   if (guard) return guard;
   const route = Object.hasOwn(byId, id) && byId[id];
   if (!route || !activeRoute(s, route)) return s.say('This route is unavailable.', false);
-  return Competition.placeBid(s, route, routeState(s, route), terms, marketTerms(s, route));
+  const state = routeState(s, route);
+  const result = Competition.placeBid(s, route, state, terms, marketTerms(s, route));
+  if (result.ok && terms === 'release' && state.assignment) endAssignment(s, route, 'First call was released.');
+  return result;
+}
+
+const costKeys = ['wages', 'fuel', 'fees', 'repair', 'otherExpense'];
+
+function loadAssignment(raw, day, closed = false) {
+  if (!raw || !/^FS-\d+$/.test(raw.shipId) || !validDay(raw.started) || raw.started > day) return null;
+  if (closed && (!validDay(raw.ended) || raw.ended < raw.started || raw.ended > day)) return null;
+  const positive = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  const ledger = {
+    shipId: raw.shipId, name: typeof raw.name === 'string' ? raw.name.slice(0, 80) : 'Freighter',
+    started: raw.started, openingFuel: positive(raw.openingFuel), fuelPrice: positive(raw.fuelPrice),
+    income: positive(raw.income), costs: Object.fromEntries(costKeys.map((key) => [key, positive(raw.costs?.[key])])),
+    onTime: positive(raw.onTime), late: positive(raw.late), partial: positive(raw.partial),
+    lost: positive(raw.lost), missed: positive(raw.missed), units: positive(raw.units),
+    stopping: raw.stopping === true,
+    stopReason: typeof raw.stopReason === 'string' ? raw.stopReason.slice(0, 120) : null
+  };
+  if (closed) Object.assign(ledger, { ended: raw.ended, closingFuel: positive(raw.closingFuel), reason: String(raw.reason ?? '').slice(0, 120) });
+  return ledger;
+}
+
+export function fleetAssignment(s, entry) {
+  return entry && ROUTES.find((route) => routeState(s, route)?.assignment?.shipId === entry.id);
+}
+
+export function recordFleetCost(s, entry, key, amount) {
+  const route = fleetAssignment(s, entry);
+  if (!route) return;
+  const { costs } = routeState(s, route).assignment;
+  costs[Object.hasOwn(costs, key) ? key : 'otherExpense'] += amount;
+}
+
+export function recordFleetIncome(s, entry, amount) {
+  const route = fleetAssignment(s, entry);
+  if (route) routeState(s, route).assignment.income += amount;
+}
+
+function assignmentBlocker(s, route, entry) {
+  if (routeState(s, route).competition.owner !== 'company') return 'Win first call on this lane before assigning a ship.';
+  if (routeState(s, route).assignment) return 'A ship is already assigned to this route.';
+  if (!entry) return 'Add a second ship at a shipyard first.';
+  if (smallCraftOf(entry.ship)) return 'This route requires a freighter.';
+  if (s.taskFleetFor(entry.id)) return 'Remove the ship from its fleet first.';
+  if (routeAssignment(s, entry) || onOreRoute(s, entry) || fleetAssignment(s, entry)) return 'This ship already has a regular route.';
+  if (entry.ship.travelPlan || entry.ship.activeContract || entry.rescue) return 'Wait for this ship to dock.';
+  if (!entry.ship.captain?.isFit) return 'Appoint a fit captain first.';
+  const view = Fleet.fleetView(s, entry);
+  if (view.getCargoCapacity() < route.qty) return `This ship needs space for ${route.qty} units.`;
+  if (view.activeCrew().length < Math.max(2, entry.ship.minCrew) && entry.orders.staffing === 'manual') return 'Hire the required crew or let the captain recruit.';
+  if (!Fleet.fleetCourse(entry.ship.location, route.from, (a, b) => Fleet.fleetLaneOpen(s, entry.ship, a, b))) return 'No open course to the pickup under current gate and border rules.';
+  return null;
+}
+
+function endAssignment(s, route, reason) {
+  const state = routeState(s, route);
+  const ledger = state.assignment;
+  const entry = Fleet.getFleetShip(s, ledger.shipId);
+  if (entry?.ship.travelPlan) {
+    ledger.stopping = true;
+    ledger.stopReason ??= reason;
+    return false;
+  }
+  if (entry) Object.assign(entry.orders, { hold: true, sendTo: null, dispatch: null });
+  state.lastAssignment = { ...ledger, ended: s.day, closingFuel: entry?.ship.fuel ?? 0, reason };
+  state.assignment = null;
+  report(s, `${entry?.ship.name ?? ledger.name} ended its freight assignment to ${short(route.to)}. ${reason}`);
+  return true;
+}
+
+export function setAssignment(s, id, shipId) {
+  const guard = s.guard();
+  if (guard) return guard;
+  const route = Object.hasOwn(byId, id) && byId[id];
+  if (!route || !activeRoute(s, route)) return s.say('This supply lane is unavailable.', false);
+  const state = routeState(s, route);
+  if (shipId === 'end') {
+    if (!state.assignment) return s.say('No ship is assigned to this lane.', false);
+    const ended = endAssignment(s, route, 'Assignment ended by the company.');
+    return s.say(ended ? 'Assignment ended. The ship is holding.' : 'The ship will hold after its current voyage.');
+  }
+  const entry = Fleet.getFleetShip(s, shipId);
+  const why = assignmentBlocker(s, route, entry);
+  if (why) return s.say(why, false);
+  state.assignment = loadAssignment({
+    shipId: entry.id, name: entry.ship.name, started: s.day,
+    openingFuel: Math.round(entry.ship.fuel), fuelPrice: s.fuelPriceAt(entry.ship.location)
+  }, s.day);
+  Object.assign(entry.orders, { hold: false, sendTo: null, dispatch: null });
+  entry.jobOffers = [];
+  return s.say(`${entry.ship.name} is assigned to ${short(route.from)} → ${short(route.to)}. The captain will return empty for further loads.`);
+}
+
+export function finishAssignmentVoyage(s, entry) {
+  const route = fleetAssignment(s, entry);
+  if (!route) return;
+  const { assignment } = routeState(s, route);
+  if (assignment.stopping) endAssignment(s, route, assignment.stopReason ?? 'Assignment ended by the company.');
+}
+
+function planAssignedLeg(s, route, entry) {
+  const state = routeState(s, route);
+  const { ship } = entry;
+  if (state.assignment.stopping) return { blocker: 'Holding after the current voyage.' };
+  if (state.competition.owner !== 'company') return { blocker: 'The company no longer holds first call.' };
+  if (ship.travelPlan) {
+    const { to, daysRemaining } = ship.travelPlan;
+    return { blocker: `${ship.activeContract ? 'Hauling to' : 'Flying empty to'} ${short(to)} · ${daysRemaining} day(s).` };
+  }
+  const work = Fleet.workBlocker(s, entry);
+  if (work) return { blocker: work };
+  if (ship.location !== route.from) {
+    const hop = Fleet.nextHop(ship.location, route.from, (a, b) => Fleet.fleetLaneOpen(s, ship, a, b));
+    if (!hop) return { blocker: 'Waiting for an open course to pickup.' };
+    const plan = Fleet.planFleetLeg(s, entry, hop, laneDays(systemById[ship.location], systemById[hop]), null, { reserveDays: 2 });
+    return checkFunds(s, plan, 0);
+  }
+  const { tender } = state;
+  if (!tender || tender.phase !== 'open') return { blocker: tender ? 'Another shipment is underway.' : 'Waiting for the broker to post a funded load.' };
+  const why = baseBlocker(s, route, tender, 'haul');
+  if (why) return { blocker: why };
+  const contract = makeContract(s, route, tender, 'haul');
+  if (Fleet.fleetView(s, entry).getCargoCapacity() < route.qty) return { blocker: `Needs space for ${route.qty} units.` };
+  if (entry.crew.filter((c) => c.isFit).length < 2) return { blocker: 'Needs two fit crew to take the load.' };
+  const escortCost = contract.risk >= RULES.protectionRequired ? hireCost(contract.risk) : 0;
+  const plan = Fleet.planFleetLeg(s, entry, route.to, contract.durationDays, null, { extraCost: escortCost, reserveDays: 2 });
+  const funded = checkFunds(s, plan, escortCost);
+  if (funded.blocker) return funded;
+  const { booking, blocker } = planBooking(s, route, contract.risk, contract, plan.days);
+  return { ...funded, blocker, contract, tender, booking, escortCost };
+}
+
+function checkFunds(s, plan, escortCost) {
+  const blocker = plan.blocker ?? (plan.cost + escortCost > Math.max(0, s.company.cash + DIFFICULTIES[s.difficulty].creditLimit)
+    ? 'The company account cannot cover departure.' : null);
+  return { ...plan, blocker };
+}
+
+export function dispatchAssigned(s, route, entry) {
+  const plan = planAssignedLeg(s, route, entry);
+  if (plan.blocker) return;
+  const { contract, booking, tender, escortCost } = plan;
+  if (!contract) {
+    Fleet.launchFleetLeg(s, entry, plan);
+    Fleet.report(s, entry, `Flying empty to ${short(plan.to)} for the ${short(route.to)} freight route.`, false);
+    return;
+  }
+  const state = routeState(s, route);
+  loadShipment(s, route, booking);
+  if (docked(s, route.from)) see(s, route.from);
+  const escort = escortCost ? Competition.escortFirm(s, route, state, null, contract.risk, plan.days, escortCost) : null;
+  if (escort) {
+    Competition.hireEscort(s, state, escort);
+    tender.escort = escort.name;
+  }
+  Object.assign(tender, { phase: 'player', shipId: entry.id, carrier: entry.ship.name,
+    departed: s.day, due: s.day + plan.days, risk: contract.risk, units: route.qty, role: 'haul',
+    protection: escortCost ? 'hired' : null, booking, term: state.competition.expiry });
+  Fleet.launchDemandFreight(s, entry, plan, contract, escortCost);
+  report(s, `${entry.ship.name} loaded ${route.qty} units of ${GOODS_NAME(route.good)} for ${short(route.to)}. Expected day ${tender.due}.`);
+}
+
+export function assignmentStatus(s, entry) {
+  const route = fleetAssignment(s, entry);
+  return route ? planAssignedLeg(s, route, entry).blocker ?? `Ready for the ${short(route.to)} freight route.` : null;
+}
+
+function assignmentView(s, route, state) {
+  const { assignment, lastAssignment } = state;
+  const entry = assignment && Fleet.getFleetShip(s, assignment.shipId);
+  const accounts = (ledger, fuel) => {
+    if (!ledger) return null;
+    const costs = Object.values(ledger.costs).reduce((sum, amount) => sum + amount, 0);
+    const cash = ledger.income - costs;
+    return { ...ledger, cash, operating: cash + Math.round((fuel - ledger.openingFuel) * ledger.fuelPrice) };
+  };
+  return {
+    current: entry && { ...accounts(assignment, entry.ship.fuel), name: entry.ship.name,
+      status: planAssignedLeg(s, route, entry).blocker ?? (entry.ship.location === route.from ? 'Ready to load on the next day.' : 'Ready to sail empty toward pickup.') },
+    previous: lastAssignment && accounts(lastAssignment, lastAssignment.closingFuel),
+    candidates: state.competition.owner === 'company' && !assignment
+      ? s.fleet.map((entry) => ({ id: entry.id, name: entry.ship.name, blocker: assignmentBlocker(s, route, entry) })) : []
+  };
 }
 
 const productionCost = (route) => Math.ceil(GOODS[route.good].base * 0.56);
@@ -510,6 +731,11 @@ export function demandDay(s) {
     const tender = state.tender;
     const companyHauling = tender?.phase === 'player' && tender.term === state.competition.expiry;
     Competition.review(s, route, state, companyHauling);
+    if (state.assignment) {
+      if (!Fleet.getFleetShip(s, state.assignment.shipId)) endAssignment(s, route, 'Assigned ship unavailable.');
+      else if (state.assignment.stopping) endAssignment(s, route, state.assignment.stopReason ?? 'Assignment ended by the company.');
+      else if (state.competition.owner !== 'company') endAssignment(s, route, 'The broker reopened the route.');
+    }
     connectionDay(s, route, state);
     produceSupplies(s, route, state);
     const stock = stockRow(s, route.to, route.good);
@@ -557,6 +783,7 @@ export function demandView(s) {
   return ROUTES.filter((route) => activeRoute(s, route)).map((route) => {
     const state = routeState(s, route);
     const { tender, receipt, accounts, lowDays } = state;
+    const assignment = assignmentView(s, route, state);
     const link = CONNECTIONS[route.id];
     const source = byId[link.source];
     const connection = !source.chart || chartKnown(s, source.chart)
@@ -570,7 +797,7 @@ export function demandView(s) {
     const routeBlocker = open ? baseBlocker(s, route, open) : null;
     const atPickup = docked(s, route.from);
     const haulQuote = haul && atPickup ? s.getContractQuote(haul) : null;
-    return { ...route, connection, carrier: Competition.firmName(route, escortPlan?.booking?.carrierAccount) ?? carrierOf(s, route), tender, receipt, stock, risk, shortage: shortage(s, route), atPickup, haul, escort,
+    return { ...route, connection, assignment, carrier: Competition.firmName(route, escortPlan?.booking?.carrierAccount) ?? carrierOf(s, route), tender, receipt, stock, risk, shortage: shortage(s, route), atPickup, haul, escort,
       protectedOnly: risk >= RULES.protectionRequired, hire: hireCost(risk), routeBlocker, passBlocker: open && passBlocker(s, route, open), haulQuote,
       competition: Competition.competitionView(s, route, state, marketTerms(s, route, risk)),
       funds: accounts.cash, fundingBlocker: !tender && shortage(s, route) && lowDays >= RULES.lowDays ? tenderFundingBlocker(s, route, { opened: s.day, closes: s.day }) : null,
@@ -600,11 +827,16 @@ export function demandProblems(s) {
     if (competition.owner === 'company' && (!validDay(competition.expiry) || !Object.hasOwn(CARRIER_BIDS, competition.terms))) {
       return [`Invalid standing agreement on ${route.id}`];
     }
-    if (tender?.phase === 'player' && !matchesVoyage(s, route, tender, tender.role)) return [`No matching voyage for ${route.id} tender`];
+    if (tender?.phase === 'player' && (tender.shipId && tender.shipId !== routeState(s, route).assignment?.shipId
+      || !matchesVoyage(s, route, tender, tender.role))) return [`No matching voyage for ${route.id} tender`];
     if (tender?.phase === 'carrier' && (!tender.units || tender.due <= tender.departed)) return [`Invalid carrier shipment on ${route.id}`];
     return [];
   });
   const id = matchContract(s.ship.activeContract?.id)?.[1];
-  if (id && s.demand[id]?.tender?.phase !== 'player') problems.push(`No matching tender for ${id} voyage`);
+  if (id && (s.demand[id]?.tender?.phase !== 'player' || s.demand[id].tender.shipId)) problems.push(`No matching tender for ${id} voyage`);
+  for (const entry of s.fleet) {
+    const routeId = matchContract(entry.ship.activeContract?.id)?.[1];
+    if (routeId && s.demand[routeId]?.tender?.shipId !== entry.id) problems.push(`No matching tender for ${entry.id} on ${routeId}`);
+  }
   return problems;
 }

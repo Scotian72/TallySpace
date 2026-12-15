@@ -4,9 +4,10 @@
 //   { stage, joinedDay, lastBeatDay, flags{}, story[], status }
 // status: 'aboard' (on any company ship) | 'left'.
 import CrewMember from './CrewMember.js';
-import { CHARACTERS, CHARACTER_BY_ID, PERKS } from '../data/characters.js';
+import { CHARACTERS, CHARACTER_BY_ID, PERKS, RESCUE_RECRUIT } from '../data/characters.js';
 import { species } from '../data/species.js';
 import { systemById } from '../data/systems.js';
+import { CONTRACT_TYPES } from '../data/rules.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const short = (id) => systemById[id]?.short ?? id;
@@ -15,9 +16,40 @@ export const characterNames = () => CHARACTERS.map((c) => c.name);
 export const crewOf = (s, id) => s.company.crew.find((c) => c.characterId === id) ?? null;
 export const stateOf = (s, id) => s.characters?.[id] ?? null;
 
+export function loadRescueRecruit(raw, day) {
+  if (!raw || !['rescued', 'relayed'].includes(raw.result) || !RESCUE_RECRUIT.ports.includes(raw.port)
+    || !Number.isSafeInteger(raw.day) || raw.day < RESCUE_RECRUIT.opens || raw.day > Math.min(day, RESCUE_RECRUIT.closes)) return null;
+  return { result: raw.result, port: raw.port, day: raw.day };
+}
+
+export function rescueNotice(s) {
+  return !s.rescueRecruit && s.day >= RESCUE_RECRUIT.opens && s.day <= RESCUE_RECRUIT.closes;
+}
+
+export function rescueContact(s) {
+  const plan = s.ship.travelPlan;
+  return rescueNotice(s) && plan && RESCUE_RECRUIT.ports.includes(plan.from) && RESCUE_RECRUIT.ports.includes(plan.to);
+}
+
+export function recordRescue(s, result) {
+  if (!rescueContact(s)) return false;
+  s.rescueRecruit = { result, port: s.ship.travelPlan.to, day: s.day };
+  return true;
+}
+
+export const jobBoundary = (person) => person?.characterId === RESCUE_RECRUIT.id ? RESCUE_RECRUIT.boundary : null;
+
+export function jobBlocker(crew, type) {
+  if (type !== 'Escort' && type !== 'Bounty Hunt' && !CONTRACT_TYPES[type]?.illegal) return null;
+  const person = crew.find((c) => jobBoundary(c));
+  return person ? `${person.name} refuses this work under her civilian berth agreement.` : null;
+}
+
 // Everyone at this station who hasn't been hired yet.
 export function availableAt(s, stationId) {
-  return CHARACTERS.filter((d) => d.station === stationId && s.day >= (d.from ?? 1) && !stateOf(s, d.id));
+  return CHARACTERS.filter((d) => !stateOf(s, d.id) && (d.id === RESCUE_RECRUIT.id
+    ? s.rescueRecruit?.result === 'rescued' && s.rescueRecruit.port === stationId
+    : d.station === stationId && s.day >= (d.from ?? 1)));
 }
 
 export function makeCandidate(def) {
@@ -59,6 +91,10 @@ export function onHired(s, c) {
   delete c.pitch;
   s.characters = s.characters ?? {};
   s.characters[c.characterId] = { stage: 0, joinedDay: s.day, lastBeatDay: s.day, flags: {}, story: [`Day ${s.day}: Signed on at ${short(s.ship.location)}.`], status: 'aboard' };
+  if (c.characterId === RESCUE_RECRUIT.id && s.rescueRecruit?.result === 'rescued') {
+    c.loyalty = Math.max(c.loyalty, 74);
+    s.characters[c.characterId].story.push(`Day ${s.rescueRecruit.day}: The company saved her from a breached relief cutter on the Vesta lane.`);
+  }
 }
 
 export function storyNote(s, id, text) {

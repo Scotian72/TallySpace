@@ -7,7 +7,8 @@ import { REGIONS, REGIONAL_WORK, GATES, GATE_RULES } from '../data/regions.js';
 import { gateBlocker, tollBlocker, isGateLane, isGateStation, regionOf } from '../engine/Regions.js';
 import { BORDER, EXCHANGE } from '../data/contact.js';
 import { chartKnown, contactTraffic, destinationAccess, isContactRegion } from '../engine/Contacts.js';
-import { demandTraffic } from '../engine/Demand.js';
+import { demandTraffic, fleetAssignment } from '../engine/Demand.js';
+import { jobBoundary, rescueNotice } from '../engine/Characters.js';
 import { species } from '../data/species.js';
 import { specialistOf } from '../data/robotics.js';
 import { CONTRACT_TYPES, MODULES, TRAIT_EFFECTS, DIFFICULTIES, LAW, familyOf } from '../data/rules.js';
@@ -33,7 +34,7 @@ import { CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_JOBS,
 import { FLAGSHIP, FLEET_ROLES } from '../engine/FleetCommand.js';
 import { POSTS, POST_IDS, OFFICER_RULES, potentialLabel } from '../data/officers.js';
 import { postOf, rankOf, daysInPost, officerEffects, officersOf, potentialKnown } from '../engine/Officers.js';
-import { CHARACTERS, CHARACTER_BY_ID } from '../data/characters.js';
+import { CHARACTERS, CHARACTER_BY_ID, RESCUE_RECRUIT } from '../data/characters.js';
 import { GROWTH_RULES, SKILLS, SKILL_LABELS, SKILL_SHORT as SKILL_ABBR } from '../data/growth.js';
 import { roleRatings, bestRole, marketWage, valueLabel, specialtyNames, skillCeiling, practiceProgress } from '../engine/Growth.js';
 import * as Derelict from '../engine/Derelict.js';
@@ -714,6 +715,7 @@ export default class UIController {
           ${connection.receipt ? `<p class="subtext">Day ${connection.receipt.day} · ${esc(connection.receipt.carrier)} delivered ${connection.receipt.units} units · ${connection.added} extra units made to date.</p>` : ''}
         </details>
         ${this.demandCompetition(r, blocked)}
+        ${this.earnedFreight(r, blocked)}
         ${haul ? `<p>${r.qty} units · ${money(haul.payout)} total · ${riskTag(haul.risk)} · offers close day ${tender.closes}</p>
           ${r.protectedOnly ? '<p class="subtext">The broker requires protection for the freight on this passage.</p>' : ''}
           ${r.routeBlocker ? `<p class="subtext">${esc(r.routeBlocker)}</p>` : ''}
@@ -727,6 +729,32 @@ export default class UIController {
       </article>`;
     }).join('');
     return `<section class="contact-reports demand-reports" aria-label="Supply tenders"><h2>Supply tenders</h2>${cards}</section>`;
+  }
+
+  earnedFreight(route, blocked) {
+    const { current, previous, candidates } = route.assignment;
+    if (route.competition.owner !== 'company' && !current && !previous) return '';
+    const fact = (label, value) => `<div class="kv"><span>${label}</span><strong>${money(value)}</strong></div>`;
+    const margin = (label, value) => `<div class="kv"><span>${label}</span><strong class="${value < 0 ? 'bad' : 'good'}">${signed(value)}</strong></div>`;
+    const ledger = (r, title) => `<section class="service-candidate" aria-label="${title}">
+      <h4>${title} · ${esc(r.name)}</h4>
+      <p>${esc(r.status ?? r.reason)} · day ${r.started}${r.ended ? ` to ${r.ended}` : ' onward'}</p>
+      <div class="kv-grid">${margin('Cash margin', r.cash)}${fact('Freight paid', r.income)}${margin('Margin after fuel on hand', r.operating)}</div>
+      <p class="subtext">${r.units} units delivered · ${r.onTime} on time · ${r.late} late · ${r.partial} partial · ${r.lost} lost · ${r.missed} missed</p>
+      <details><summary>Operating costs</summary><div class="kv-grid">
+        ${fact('Payroll', r.costs.wages)}${fact('Fuel purchased', r.costs.fuel)}${fact('Dock fees', r.costs.fees)}
+        ${fact('Repairs', r.costs.repair)}${fact('Escort, tolls and other costs', r.costs.otherExpense)}
+      </div><p class="subtext">Includes waiting and empty returns. The fuel adjustment uses the station price at assignment. Hull purchase and company debt are outside these figures.</p></details>
+    </section>`;
+    return `<div class="earned-freight">
+      ${current ? `${ledger(current, 'Assigned freight')}
+        <button type="button" class="btn-secondary" data-action="demand-assign" data-arg="${route.id}|end" ${blocked || current.stopping ? 'disabled' : ''}>${current.stopping ? 'Ending after this voyage' : 'End ship assignment'}</button>` : ''}
+      ${!current && route.competition.owner === 'company' ? `<div class="controls">${candidates.map(({ id, name, blocker }) => `<button type="button" class="btn-secondary"
+        data-action="demand-assign" data-arg="${route.id}|${esc(id)}" ${blocked || blocker ? 'disabled' : ''} ${blocker ? `title="${esc(blocker)}"` : ''}>Assign ${esc(name)}</button>`).join('')}</div>
+        ${candidates.filter(({ blocker }) => blocker).map(({ name, blocker }) => `<p class="subtext">${esc(name)} · ${esc(blocker)}</p>`).join('')}
+        <p class="subtext">${candidates.length ? 'The captain returns empty for funded loads and hires protection when required. The spending limit still applies.' : 'Add and staff a second ship at a shipyard to delegate this route.'}</p>` : ''}
+      ${previous ? `<details><summary>Last assignment · ${signed(previous.cash)} cash margin</summary>${ledger(previous, 'Last assignment')}</details>` : ''}
+    </div>`;
   }
 
   demandCompetition(route, blocked) {
@@ -962,6 +990,9 @@ export default class UIController {
           ${this.firstContactPanel(s, viewRegion, this.mapOverview)}
           ${this.mapOverview || !known ? '' : `<p class="subtext map-note">${esc(REGIONS[viewRegion].blurb)}${viewRegion !== shipRegion ? ` Your ship is in ${esc(REGIONS[shipRegion].name)}.` : ''}</p>`}
           ${travelPanel}
+          ${rescueNotice(s) && viewRegion === 'reach' ? `<article class="contact-dispatch"><h3>Distress relay on the Vesta lane</h3>
+            <p class="subtext">A relief cutter is failing between New Canaan and Vesta Ring. Travel the lane through day ${RESCUE_RECRUIT.closes} to pick up the signal.</p>
+            <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${ship.location === 'vesta-ring' ? 'new-canaan' : 'vesta-ring'}">Open the lane on the chart</button></article>` : ''}
           ${!this.mapOverview && known ? this.regionalOpportunities(s, viewRegion) : ''}
           ${chain ? this.supplyChainPanel(s, chain, canTravelTo) : ''}
           ${this.demandPanel(s, localDemand, { canTravelTo })}
@@ -1464,6 +1495,7 @@ export default class UIController {
         </div>
         <div class="tags">${traitTags}</div>
         ${c.personalHistory ? `<p class="crew-history">${esc(c.personalHistory)}</p>` : ''}
+        ${jobBoundary(c) ? `<p class="subtext">${esc(jobBoundary(c))}</p>` : ''}
         ${story?.story?.length ? `<details class="crew-record"><summary>Their story so far</summary><ul>${story.story.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
         ${c.milestones?.length ? `<details class="crew-record"><summary>Service record</summary><ul>${c.milestones.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
         <div class="crew-actions">
@@ -1571,6 +1603,7 @@ export default class UIController {
       <div class="crew-body">
         <div class="crew-name"><strong>${esc(c.name)}</strong>${c.characterId ? '<span class="tag tag--star">&#9733; Worth knowing</span>' : ''}</div>
         ${c.pitch ? `<p class="recruit-pitch">${esc(c.pitch)}</p>` : ''}
+        ${jobBoundary(c) ? `<p class="subtext">${esc(jobBoundary(c))}</p>` : ''}
         <p class="subtext">${esc(species[c.species]?.name ?? 'Human')} · ${esc(c.archetype)} · ${esc(c.rolePreference)}</p>
         <div class="skills"><span>CMD <b>${c.attributes.command}</b></span><span>NAV <b>${c.attributes.navigation}</b></span><span>ENG <b>${c.attributes.engineering}</b></span><span>TAC <b>${c.attributes.tactical ?? '–'}</b></span></div>
         <p class="subtext">Best as ${esc(bestRole(c).name)} (${bestRole(c).rating}) · worth about ${money(marketWage(c))}/day · <span class="${marketWage(c) >= c.wage * 1.2 ? 'good' : ''}">${esc(valueLabel(c))}</span></p>
@@ -1763,6 +1796,7 @@ export default class UIController {
       </div>
     </li>`;
     const cards = s.fleet.map((e) => this.fleetCard(s, e)).join('');
+    const earnedRoutes = s.getDemandView().filter((route) => route.assignment.current || route.assignment.previous);
     this.el('panel-fleet').innerHTML = `
       ${this.fleetReliefPanel(s)}
       ${this.shipRecoveryPanel(s, true)}
@@ -1779,7 +1813,8 @@ export default class UIController {
         ${s.fleet.length ? '' : '<p>No fleet ships yet. At New Canaan or Arclight Yard, open the <button type="button" class="link-btn" data-action="goto-tab" data-arg="shipyard">Shipyard</button> and choose <em>Add to fleet</em> on a used ship or a finished build.</p>'}
       </div>
       <ul class="fleet-list">${flagship}${cards}</ul>
-      ${this.servicePanel(s)}`;
+      ${this.servicePanel(s)}
+      ${earnedRoutes.length ? `<div class="panel"><h2>Earned freight routes</h2>${earnedRoutes.map((route) => `<h3>${esc(systemById[route.from].short)} → ${esc(systemById[route.to].short)}</h3>${this.earnedFreight(route, Boolean(s.guard()))}`).join('')}</div>` : ''}`;
   }
 
   fleetCard(s, e) {
@@ -1793,8 +1828,9 @@ export default class UIController {
     const morale = e.crew.length ? Math.round(e.crew.reduce((a, c) => a + c.morale, 0) / e.crew.length) : 0;
     const onService = s.serviceBook.active?.entryId === e.id;
     const onOreRoute = s.supplyChain.oreRouteEntryId === e.id;
+    const onEarnedRoute = fleetAssignment(s, e);
     const group = s.taskFleetFor(e.id);
-    const locksOrder = (field) => ((onService || onOreRoute || group) && ['focus', 'sendTo'].includes(field)) || (onService && field === 'risk');
+    const locksOrder = (field) => ((onService || onOreRoute || onEarnedRoute || group) && ['focus', 'sendTo'].includes(field)) || ((onService || onEarnedRoute) && field === 'risk');
     const select = (field, options, current) => `<select data-action="fleet-order" data-ship="${esc(e.id)}" data-field="${field}" ${s.isOver || locksOrder(field) ? 'disabled' : ''}>${options.map(([v, label]) => `<option value="${esc(v)}" ${String(current) === String(v) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
     const compact = smallCraftOf(ship);
     const destinations = [['', 'Nowhere: keep working'], ...systems.filter((sys) => chartKnown(s, sys.region) && (compact
@@ -1803,6 +1839,7 @@ export default class UIController {
       ${avatar(c, 36)}
       <div><strong>${esc(c.name)}</strong>${c.characterId ? ' <span class="tag tag--star" title="Their story waits until they serve on your own ship">&#9733;</span>' : ''}${ship.captain === c ? ' <span class="chip">Captain</span>' : ''}${postOf(c) ? ` <span class="chip">${esc(rankOf(c).name)} ${esc(postOf(c).name)}</span>` : ''}${!c.isFit ? ' <span class="chip chip--bad">Injured</span>' : ''}
         <div class="subtext">${esc(c.archetype)} · Lv ${c.level} · CMD ${Math.round(c.effectiveSkill('command'))} · NAV ${Math.round(c.effectiveSkill('navigation'))} · ENG ${Math.round(c.effectiveSkill('engineering'))} · ${money(s.crewDailyPay(c, e))}/day · morale ${Math.round(c.morale)}</div>
+        ${jobBoundary(c) ? `<p class="subtext">${esc(jobBoundary(c))}</p><details class="crew-record"><summary>Their story so far</summary><ul>${(s.characters[c.characterId]?.story ?? []).map((note) => `<li>${esc(note)}</li>`).join('')}</ul></details>` : ''}
         ${crewPayRequest(s, c, i, e)}</div>
       <div class="controls">
         ${ship.captain !== c ? `<select data-action="fleet-post" data-ship="${esc(e.id)}" data-index="${i}" aria-label="Post for ${esc(c.name)}" ${s.isOver ? 'disabled' : ''}><option value="">No post</option>${POST_IDS.map((id) => `<option value="${id}" ${c.post === id ? 'selected' : ''}>${esc(POSTS[id].name)}</option>`).join('')}</select>` : ''}
@@ -1812,7 +1849,7 @@ export default class UIController {
     </li>`).join('');
     const full = e.crew.length >= ship.maxCrew;
     const fromFlagship = meet ? s.company.crew.map((c, i) => (c.isFounder ? '' : `<button type="button" class="chip-btn" data-action="fleet-transfer-in" data-arg="${esc(e.id)}|${i}" ${full ? 'disabled' : ''}>${esc(c.name)} <small>CMD ${Math.round(c.effectiveSkill('command'))}</small></button>`)).join('') : '';
-    const recruitsHere = meet && s.recruitSystem === ship.location ? s.company.availableCrew.map((c, i) => `<button type="button" class="chip-btn" data-action="fleet-hire" data-arg="${esc(e.id)}|${i}" ${full || s.company.cash < s.crewDailyPay(c, e) ? 'disabled' : ''}>${esc(c.name)} <small>${esc(c.archetype)} · CMD ${c.attributes.command} · ${money(s.crewDailyPay(c, e))}/day</small></button>`).join('') : '';
+    const recruitsHere = meet && s.recruitSystem === ship.location ? s.company.availableCrew.map((c, i) => `<button type="button" class="chip-btn" data-action="fleet-hire" data-arg="${esc(e.id)}|${i}" ${full || s.company.cash < s.crewDailyPay(c, e) ? 'disabled' : ''} ${jobBoundary(c) ? `title="${esc(jobBoundary(c))}"` : ''}>${esc(c.name)} <small>${jobBoundary(c) ? 'Civilian work only · ' : ''}${esc(c.archetype)} · CMD ${c.attributes.command} · ${money(s.crewDailyPay(c, e))}/day</small></button>`).join('') : '';
     const sale = s.getFleetSaleQuote(e);
     const vital = ['hull', 'engines', 'lifeSupport', 'reactor'].filter((k) => typeof ship.compartments[k] === 'number');
     return `<li class="fleet-card">
@@ -1836,6 +1873,7 @@ export default class UIController {
       <h3>Standing orders</h3>
       ${s.fleetTheftRisk(e) ? '<p class="warning">This captain has lost confidence in you, and enough hands side with them to take the ship. Change the captain or reduce their authority before they leave.</p>' : ''}
       ${onService ? '<p class="subtext">The scheduled route sets this ship’s work and destination. Staffing, maintenance, and radio orders still apply.</p>' : ''}
+      ${onEarnedRoute ? `<p class="subtext">Assigned to <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(regionOf(onEarnedRoute.from))}">${esc(systemById[onEarnedRoute.to].short)} freight</button>.</p>` : ''}
       ${onOreRoute ? '<p class="subtext">The Cinder Ore Run sets this ship’s work and destination. Risk, staffing, maintenance, and radio orders still apply.</p>' : ''}
       <div class="fleet-orders">
         <label>Captain’s authority${select('authority', Object.entries(COMMAND_AUTHORITY).map(([key, item]) => [key, item.label]), orders.authority)}</label>
@@ -1850,8 +1888,8 @@ export default class UIController {
       </div>
       ${orders.spendLimit === null ? '' : '<p class="subtext">The cap covers routine fuel, gate tolls, hiring, repairs, and leave. Payroll, dock fees, and emergencies are booked separately.</p>'}
       <div class="controls">
-        <button type="button" class="btn-secondary" data-action="fleet-hold" data-arg="${esc(e.id)}|${orders.hold ? 'false' : 'true'}" ${s.isOver || onService || onOreRoute || group ? 'disabled' : ''}>${orders.hold ? 'Back to work' : 'Hold position'}</button>
-        ${group ? '' : `<button type="button" class="btn-secondary" data-action="show-on-chart" data-arg="${esc(e.id)}" data-region="${esc(systemById[ship.travelPlan?.to ?? ship.location].region)}">Send from chart</button>`}
+        <button type="button" class="btn-secondary" data-action="fleet-hold" data-arg="${esc(e.id)}|${orders.hold ? 'false' : 'true'}" ${s.isOver || onService || onOreRoute || onEarnedRoute || group ? 'disabled' : ''}>${orders.hold ? 'Back to work' : 'Hold position'}</button>
+        ${group || onEarnedRoute ? '' : `<button type="button" class="btn-secondary" data-action="show-on-chart" data-arg="${esc(e.id)}" data-region="${esc(systemById[ship.travelPlan?.to ?? ship.location].region)}">Send from chart</button>`}
         <button type="button" class="btn-ghost btn-ghost--danger" data-action="fleet-sell" data-arg="${esc(e.id)}" ${sale.blocker ? `disabled title="${esc(sale.blocker)}"` : ''}>Sell (${money(sale.value)})</button>
       </div>
       ${sale.blocker && docked ? `<p class="subtext">${esc(sale.blocker)}</p>` : ''}

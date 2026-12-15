@@ -143,6 +143,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.14 | Route competition | Incumbents defend their routes. A proven operator can bid for first call, and companies losing money can switch to convoy protection or close. |
 | v3.6.15 | Competitive route bids | A healthy incumbent keeps the work on a tie. Proven operators can compete on price or better service, and disruption opens a shorter path for new carriers. |
 | v3.6.16 | Connected freight and regional specialties | Four supply lanes support each other with finite imports. Travel opens specialist work, equipment and crew while local work keeps its value. |
+| v3.6.17 | Earned routes and a lasting rescue | Put a company ship on an earned lane with operating accounts. Rescue a recruit whose experience and work boundaries follow her across the fleet. |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |

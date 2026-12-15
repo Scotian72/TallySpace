@@ -33,6 +33,7 @@ import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
 import * as Officers from './Officers.js';
 import * as Characters from './Characters.js';
+import { RESCUE_RECRUIT } from '../data/characters.js';
 import * as Growth from './Growth.js';
 import * as Work from './Work.js';
 import * as Derelict from './Derelict.js';
@@ -99,6 +100,7 @@ export default class GameSession {
     this.robotics = Robotics.emptyRobotics();
     this.contacts = Contacts.newContacts();
     this.demand = Demand.newDemand();
+    this.rescueRecruit = null;
     this.pendingEvent = null;
     this.pendingFleetCall = null;
     this.fleetFollowUps = [];
@@ -200,6 +202,7 @@ export default class GameSession {
       portHoldUntil: data.portHoldUntil ?? 0,
       gateLicence: data.gateLicence ?? null,
       characters: deepCopy(data.characters ?? {}),
+      rescueRecruit: Characters.loadRescueRecruit(data.rescueRecruit, data.day),
       heat: data.heat ?? 0,
       course: data.course ?? null,
       pendingCombat: data.pendingCombat ?? null,
@@ -313,6 +316,7 @@ export default class GameSession {
       robotics: deepCopy(this.robotics),
       contacts: deepCopy(this.contacts),
       demand: deepCopy(this.demand),
+      rescueRecruit: deepCopy(this.rescueRecruit),
       pendingEvent: deepCopy(this.pendingEvent),
       pendingFleetCall: deepCopy(this.pendingFleetCall),
       fleetFollowUps: deepCopy(this.fleetFollowUps),
@@ -528,6 +532,7 @@ export default class GameSession {
     Course.scanAhead(this);
     this.ship.jumps = (this.ship.jumps ?? 0) + 1;
     this.stats.jumps += 1;
+    if (!this.pendingEvent && !this.pendingFleetCall && Characters.rescueContact(this)) startEvent(this, RESCUE_RECRUIT.event);
     return { days, fuelCost, toll };
   }
 
@@ -776,6 +781,7 @@ export default class GameSession {
     if (this.founder && this.ship.captain === this.founder) this.founder.setCaptainStatus(true);
     this.company.crew.forEach((m) => { m.morale = clamp(m.morale - 2); });
     this.ship.crewCount = this.company.crew.length;
+    this.reconcileCharacters();
     return this.say(`${c.name} let go with ${formatTallies(severance)} severance. The crew is uneasy.`);
   }
 
@@ -966,6 +972,7 @@ export default class GameSession {
   getArclightTrialRequest() { return ServiceRoutes.trialRequest(this); }
   requestArclightTrial() { return this.guard() ?? ServiceRoutes.requestTrial(this); }
   passDemandTender(id) { return Demand.passTender(this, id); }
+  assignDemandRoute(id, ship) { return Demand.setAssignment(this, id, ship); }
   bidDemandRoute(id, terms) { return Demand.bidDemandRoute(this, id, terms); }
   roboticsAction(action, id) { return Robotics.roboticsAction(this, action, id); }
   getRobotAssist(skill) { return this.isFleetView ? 0 : Robotics.robotAssist(this, skill); }
@@ -1114,7 +1121,7 @@ export default class GameSession {
     if (this.activeCrew().length < needed) return `Needs ${needed} fit crew.`;
     const rulesFor = CONTRACT_TYPES[contract.type] ?? {};
     if (rulesFor.requiresModule && !(this.ship.modules ?? []).includes(rulesFor.requiresModule)) return `Needs a ${MODULES[rulesFor.requiresModule]?.name.toLowerCase() ?? rulesFor.requiresModule} (sold at shipyards).`;
-    const law = Work.lawBlocker(this, contract);
+    const law = Work.lawBlocker(this, contract) ?? Characters.jobBlocker(this.company.crew, contract.type);
     if (law) return law;
     const hold = Trade.contractHoldBlocker(this, contract);
     if (hold) return hold;

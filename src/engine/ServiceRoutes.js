@@ -4,6 +4,7 @@ import { systemById, laneDays } from '../data/systems.js';
 import { RIVAL } from '../data/reach.js';
 import * as Reach from './Reach.js';
 import { onOreRoute } from './SupplyChain.js';
+import { fleetAssignment } from './Demand.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 
 const counts = ['onTime', 'late', 'partial', 'missed', 'covered'];
@@ -181,6 +182,7 @@ function eligibleShip(s, entry) {
   if (smallCraftOf(entry.ship)) return 'This route needs a freighter with room for the scheduled loads.';
   if (s.taskFleetFor(entry.id)) return 'Remove this ship from its fleet before assigning it to Arclight.';
   if (onOreRoute(s, entry)) return 'This ship is assigned to the Cinder Ore Run.';
+  if (fleetAssignment(s, entry)) return 'This ship is assigned to an earned supply lane.';
   if (entry.ship.travelPlan) return 'Wait until the fleet ship is docked.';
   const port = systemById[entry.ship.location];
   if (!port || port.region !== systemById[ROUTE.ports[0]].region) return 'Bring the ship into the Tally Reach first.';

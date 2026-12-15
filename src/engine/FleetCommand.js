@@ -4,6 +4,8 @@ import { CONTRACT_ADVANCE_SHARE, DIFFICULTIES } from '../data/rules.js';
 import { DISPATCH_MODES, FLEET_JOBS, TASK_FLEET_RULES as RULES } from '../data/fleetCommand.js';
 import { sanitizeShipName } from './ShipBuilder.js';
 import * as Fleet from './Fleet.js';
+import { fleetAssignment } from './Demand.js';
+import { jobBlocker as crewJobBlocker } from './Characters.js';
 import * as Factions from './Factions.js';
 import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
@@ -88,7 +90,7 @@ export function memberBlocker(s, memberId, groupId = null) {
   if (current?.run || group?.run) return 'Wait for the current fleet voyage to settle.';
   if (ship.travelPlan || ship.activeContract) return 'Wait until this ship is docked.';
   if (group && group !== current && group.members.length >= RULES.shipsPerGroup) return 'That fleet already has five ships.';
-  if (group && [s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(memberId)) return 'Release this ship from its regular route first.';
+  if (group && ([s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(memberId) || fleetAssignment(s, Fleet.getFleetShip(s, memberId)))) return 'Release this ship from its regular route first.';
   return null;
 }
 
@@ -263,7 +265,8 @@ function jobBlocker(group, capability) {
 function workCandidates(s, group, from, region = null) {
   const rules = FLEET_JOBS[group.duty];
   const capability = abilities(s, group);
-  const blocked = jobBlocker(group, capability);
+  const blocked = jobBlocker(group, capability) ?? group.members.map(({ id, role }) => crewJobBlocker(
+    memberView(s, id).company.crew, role === 'escort' ? 'Escort' : rules.type)).find(Boolean);
   if (blocked) return { offers: [], blocked };
   if (group.lastJobDay === s.day) return { offers: [], blocked: 'New fleet tenders open tomorrow.' };
   if (!readyCommander(s, group)) return { offers: [], blocked: 'Choose a ship with a fit captain to lead the fleet.' };

@@ -139,6 +139,7 @@ const handlers = {
   'first-contact': (action) => commit(session.contactAction(action)),
   'demand-pass': (id) => commit(session.passDemandTender(id)),
   'arclight-trial': () => commit(session.requestArclightTrial()),
+  'demand-assign': (arg) => commit(session.assignDemandRoute(...String(arg).split('|'))),
   'demand-bid': (arg) => commit(session.bidDemandRoute(...String(arg).split('|'))),
   'demand-take': (arg) => {
     const [id, support] = String(arg).split('|');

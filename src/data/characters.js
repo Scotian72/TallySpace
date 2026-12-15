@@ -23,6 +23,12 @@ const crewOf = (s, id) => s.company.crew.find((c) => c.characterId === id) ?? nu
 const cash = (n) => (s) => (s.company.cash >= n ? null : `Needs ${formatTallies(n)}`);
 const inRegion = (r) => (s) => s.region === r;
 
+export const RESCUE_RECRUIT = {
+  id: 'etta', ports: ['new-canaan', 'vesta-ring'], opens: 7, closes: 28,
+  event: 'etta-distress', fuel: 5,
+  boundary: 'Civilian work only. Will defend the ship, but refuses escort, bounty hunting and illicit contracts.'
+};
+
 export const CHARACTERS = [
   {
     id: 'juno',
@@ -170,6 +176,21 @@ export const CHARACTERS = [
     personalHistory: 'Spent a decade making films of faint repeaters and selling the charts to pay for repairs. Keeps the recordings even when nobody wants them.',
     pitch: 'A survey navigator who has brought more than one underfuelled ship back. They would like to fly one with a working passive array.',
     beats: []
+  },
+  {
+    id: RESCUE_RECRUIT.id,
+    name: 'Etta Idris',
+    species: 'human',
+    archetype: 'Recovery Technician',
+    station: null,
+    attributes: { command: 48, navigation: 61, engineering: 79, tactical: 34, resolve: 69 },
+    traits: ['Fixer', 'Cautious'],
+    wage: 155,
+    hiddenPotential: 62,
+    rolePreference: 'engineering',
+    personalHistory: 'Repaired the pumps on a relief cutter until a patrol contractor took it into a fight. Her next berth will be aboard a civilian ship.',
+    pitch: 'You got me out. I can keep a cargo ship running, and I’ll defend this crew if I have to. I don’t sign for escort work, bounty jobs or anything off the manifest.',
+    beats: [{ event: 'etta-remembers', after: 9, context: 'docked' }]
   }
 ];
 export const CHARACTER_BY_ID = Object.fromEntries(CHARACTERS.map((c) => [c.id, c]));
@@ -182,6 +203,33 @@ export const PERKS = {
 // ------------------------------------------------------------------ events
 
 export const CHARACTER_EVENTS = [
+  {
+    id: RESCUE_RECRUIT.event, scripted: true, context: 'transit', weight: 0,
+    pass: { option: 1, hint: 'Relay the beacon to a passing rescue tug and keep course.' },
+    title: 'Return Signal',
+    text: () => 'A relief cutter is venting air on the Vesta lane. Etta Idris answers on a suit radio. The people who hired her fitted guns to a medical ship. She was inside a pump cabinet when the shooting started. She can reach the lock if you hold close enough.',
+    options: [
+      { label: 'Match course and take Etta aboard', hint: '5 fuel and one day. Etta will recover at your destination and can talk about a civilian berth there.',
+        requires: (s) => s.ship.fuel >= RESCUE_RECRUIT.fuel ? null : 'The rescue approach needs five units of fuel.',
+        effects: { rescueRecruit: 'rescued', fuel: -RESCUE_RECRUIT.fuel, delay: 1, rep: 1 },
+        text: ({ ctx }) => `You get Etta through the lock. She gives ${ctx.captain} the dead cutter’s call sign so the tug can find it. She asks about work on a civilian ship once the clinic clears her.` },
+      { label: 'Relay her beacon to the rescue tug', hint: 'Keep your fuel and schedule. The tug takes her straight to its own yard.',
+        effects: { rescueRecruit: 'relayed' },
+        text: () => 'A tug answers the relay. Etta reads the coordinates back, twice. By the time you dock, the tug has taken her aboard.' }
+    ]
+  },
+  {
+    id: 'etta-remembers', scripted: true, context: 'docked', weight: 0,
+    pass: { option: 1, hint: 'Etta files the record herself.' },
+    title: 'The Cutter’s Call Sign',
+    text: ({ s }) => `Etta sets an old repair tag on the table. Day ${s.rescueRecruit?.day ?? s.characters.etta?.joinedDay ?? s.day} is written on the back in grease pencil. “The insurer asked me to sign it as a routine reactor loss. Would you sign a correction with me?”`,
+    options: [
+      { label: 'Add the company’s account to the record', hint: 'Etta remembers that you stood behind her.', effects: { character: { id: 'etta', loyalty: 10, morale: 8, flag: 'signedReport', story: 'The captain backed my account of the cutter’s loss.' } },
+        text: () => 'You sign your name below hers. Etta asks for a copy to keep in her bunk.' },
+      { label: 'Give her your log and let her file it', effects: { character: { id: 'etta', story: 'Filed the cutter report herself with the ship’s log attached.' } },
+        text: () => 'She takes the record to the port office herself. The clerk keeps the repair tag in the case file.' }
+    ]
+  },
   // ---------------------------------------------------------------- Juno
   {
     id: 'juno-approach', scripted: true, context: 'transit', weight: 0,
