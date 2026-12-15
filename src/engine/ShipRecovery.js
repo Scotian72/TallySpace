@@ -9,7 +9,7 @@ import * as Reach from './Reach.js';
 import * as Factions from './Factions.js';
 import { onOreRoute } from './SupplyChain.js';
 import { routeAssignment } from './ServiceRoutes.js';
-import { clearSoldCraft } from './Hangar.js';
+import { clearSoldCraft, restoreDeck } from './Hangar.js';
 
 const portExists = (id) => Object.hasOwn(systemById, id);
 const stationName = (id) => systemById[id].name;
@@ -159,6 +159,7 @@ export function handleRecovery(s, id, action) {
   if (blocker) return s.say(blocker, false);
   const [entry] = Fleet.deserializeFleet([item.hull], () => null, s.day);
   entry.ship.location = item.location;
+  restoreDeck(Fleet.fleetView(s, entry));
   entry.ship.historyLog.unshift(`Day ${s.day}: Returned to the company at ${stationName(item.location)}.`);
   entry.ship.historyLog = entry.ship.historyLog.slice(0, 100);
   entry.reports.unshift(`Day ${s.day}: Recovered. Holding at port until you appoint a captain.`);

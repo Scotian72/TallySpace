@@ -35,8 +35,8 @@ export const FRAMES = {
     minCrew: 3, optimalCrew: 6, maxCrew: 9, utilitySlots: 4, fuelCapacity: 155, dailyFuel: 4, cargoCapacity: 120, contractScale: 1.15
   },
   flight: {
-    id: 'flight', name: 'Flight tender', blurb: 'Wide equipment decks and a deep drone magazine. Expensive to fuel and crew.',
-    price: 265000, buildDays: 32, layout: 'bulk', length: 255, droneCapacity: 7,
+    id: 'flight', name: 'Flight tender', blurb: 'Two crewed craft racks and room for a deep drone magazine. Expensive to fuel and crew.',
+    price: 265000, buildDays: 32, layout: 'bulk', length: 255, droneCapacity: 7, flightDeck: true,
     minCrew: 5, optimalCrew: 9, maxCrew: 14, utilitySlots: 5, fuelCapacity: 145, dailyFuel: 7, cargoCapacity: 175, contractScale: 1.55
   },
   bulk: {
@@ -116,7 +116,7 @@ export const COMPONENT_SLOTS = Object.keys(COMPONENTS);
 
 // Named classes: yard presets in the designer, and what turns up used.
 export const SHIP_CLASSES = {
-  ternwing: { name: 'Ternwing drone tender', maker: 'Canaan Orbital Works', design: { frame: 'flight', drive: 'standard', hold: 'standard', armor: 'spaced', sensors: 'nav', hardpoints: 'light', mission: 'drones', quarters: 'standard' }, blurb: 'A military auxiliary that runs a deep rack of uncrewed craft.', customOnly: true },
+  ternwing: { name: 'Ternwing drone tender', maker: 'Canaan Orbital Works', design: { frame: 'flight', drive: 'standard', hold: 'standard', armor: 'spaced', sensors: 'nav', hardpoints: 'light', mission: 'drones', quarters: 'standard' }, blurb: 'An auxiliary carrier with compact fighters and a deep magazine for uncrewed sorties.', customOnly: true },
   beacon: { name: 'Beacon research ship', maker: 'Kejik Survey Office', design: { frame: 'light', drive: 'economy', hold: 'standard', armor: 'standard', sensors: 'array', hardpoints: 'none', mission: 'lab', quarters: 'standard' }, blurb: 'A quiet, economical laboratory ship with a survey array.', customOnly: true },
   breakwater: { name: 'Breakwater fleet escort', maker: 'Kestral Defense Yards', design: { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'reactive', sensors: 'nav', hardpoints: 'rail', mission: 'jammer', quarters: 'standard' }, blurb: 'A railgun escort with powered plating and a guidance jammer.', customOnly: true },
   kestrel: { name: 'Kestrel-class courier', maker: 'Aster Reach Labs', design: { frame: 'light', drive: 'sprint', hold: 'standard', armor: 'light', sensors: 'nav', hardpoints: 'none', quarters: 'standard' }, blurb: 'Fast, light and thirsty. Built for rush jobs.' },

@@ -219,12 +219,18 @@ const handlers = {
   combat: (tactic) => commit(session.combatRound(tactic)),
   'flight-restock': (id) => commit(session.restockFlightEquipment(id)),
   'combat-sortie': (arg) => commit(session.launchCombatSortie(...arg.split('|'))),
-  'combat-recall': (id) => commit(session.recallCombatSortie(id)),
+  'combat-recall': (arg) => commit(session.recallCombatSortie(...arg.split('|'))),
+  'battle-order': ({ id, order, target }) => commit(session.setBattleOrder(id, order, target)),
+  'fleet-deck': (input) => {
+    const [carrier, command, ...args] = typeof input === 'string' ? input.split('|') : [input.carrier, input.command, ...input.args];
+    commit(session.fleetDeckAction(carrier, command, ...args));
+  },
   'gull-scout': (index) => commit(session.scoutCourse(Number(index))),
-  'sell-deck-craft': (id) => {
-    const craft = session.getFlightDeckView()?.craft.find((item) => item.id === id);
+  'sell-deck-craft': (input) => {
+    const [id, carrier = 'flagship'] = input.split('|');
+    const craft = session.getFlightDeckView(carrier)?.craft.find((item) => item.id === id);
     if (craft?.sale != null && window.confirm(`Sell ${craft.name} and free its rack for ${formatTallies(craft.sale)}?`)) {
-      commit(session.fleetCommandAction('sell-craft', id));
+      commit(carrier === 'flagship' ? session.fleetCommandAction('sell-craft', id) : session.fleetDeckAction(carrier, 'sell-craft', id));
     }
   },
   approach: (arg) => { const [i, a] = String(arg).split('|'); commit(session.setApproach(Number(i), a)); },

@@ -3,7 +3,8 @@ import Ship from './Ship.js';
 import { SKIFF } from '../data/derelict.js';
 import { MODULES } from '../data/rules.js';
 import { operatorHullLimit } from '../data/fleetCommand.js';
-import { DECK_RULES, SMALL_CRAFT, smallCraftOf } from '../data/smallCraft.js';
+import { DECK_RULES, SMALL_CRAFT, compactHangar, smallCraftOf } from '../data/smallCraft.js';
+import { FRAMES } from '../data/shipyard.js';
 import { systemById } from '../data/systems.js';
 import { sanitizeShipName, tradeInValue } from './ShipBuilder.js';
 import * as Fleet from './Fleet.js';
@@ -62,23 +63,25 @@ function loadCraft(s, raw, bay) {
 }
 
 export function loadBay(s, raw) {
-  if (s.ship.templateId !== 'petrel' || !raw || raw.templateId !== SKIFF.id) return null;
-  const bay = loadCraft(s, raw, initialBay(raw.stored ?? raw, s.day));
-  bay.refit = raw.refit === true;
+  const compact = FRAMES[s.ship.design?.frame]?.flightDeck === true;
+  if (!compact && (s.ship.templateId !== 'petrel' || raw?.templateId !== SKIFF.id)) return null;
+  const bay = compact ? compactHangar() : loadCraft(s, raw, initialBay(raw.stored ?? raw, s.day));
+  raw ??= {};
+  bay.refit = compact || raw.refit === true;
   const slots = new Set();
-  const registries = new Set([bay.registry]);
+  const registries = new Set(compact ? [] : [bay.registry]);
   const assigned = new Set();
   for (const item of (bay.refit && Array.isArray(raw.craft) ? raw.craft : []).slice(0, DECK_RULES.racks)) {
     const spec = smallCraftOf(item);
     if (!spec || typeof item.id !== 'string' || !/^RC-[1-9]\d{0,6}$/.test(item.id) || slots.has(item.id)) continue;
     const stored = craftRecord(item.stored ?? item, s.day, spec);
-    if (registries.has(stored.registry)) continue;
+    if (registries.has(stored.registry) || (s.isFleetView && item.state !== 'berthed')) continue;
     slots.add(item.id);
     registries.add(stored.registry);
     const roles = {};
     for (const key of spec.seats === 1 ? ['pilot'] : ['pilot', 'specialist']) {
       const name = crewName(item.roles?.[key]);
-      roles[key] = name && !assigned.has(name) ? name : null;
+      roles[key] = name && !assigned.has(name) && (item.state === 'deployed' || s.company.crew.some((person) => person.name === name)) ? name : null;
       if (item.state === 'berthed' && roles[key]) assigned.add(roles[key]);
     }
     bay.craft.push(loadCraft(s, item, {
@@ -95,9 +98,13 @@ export function loadBay(s, raw) {
   return bay;
 }
 
+export function restoreDeck(s) {
+  if (s.ship.hangar || FRAMES[s.ship.design?.frame]?.flightDeck) s.ship.hangar = loadBay(s, s.ship.hangar);
+}
+
 export function carrierCraft(s) {
   const bay = s.ship.hangar;
-  return bay ? [bay, ...(bay.craft ?? [])] : [];
+  return bay?.templateId === 'compact-deck' ? bay.craft : bay ? [bay, ...bay.craft] : [];
 }
 
 export const stowedCraft = (s) => carrierCraft(s).filter(held);
@@ -293,8 +300,12 @@ function purchaseBlocker(s, spec) {
 }
 
 function spend(s, amount, kind = 'otherExpense') {
-  s.company.cash -= amount;
-  s.trackFinance({ [kind]: amount });
+  const owner = s.deckOwner;
+  if (owner) Fleet.spend(owner, owner.getFleetShip(s.fleetEntryId), amount, kind);
+  else {
+    s.company.cash -= amount;
+    s.trackFinance({ [kind]: amount });
+  }
 }
 
 export function refitDeck(s) {
@@ -413,8 +424,12 @@ export function sellSmallCraft(s, id) {
   const bay = rackOf(s, id);
   if (!held(bay) || !atYard(s)) return s.say('Berth the craft at a shipyard before selling it from the hangar.', false);
   const price = tradeInValue({ ...bay.stored, shipValue: craftSpec(bay).shipValue }, s.day);
-  s.company.cash += price;
-  s.trackFinance({ income: price });
+  const owner = s.deckOwner;
+  if (owner) Fleet.earn(owner, owner.getFleetShip(s.fleetEntryId), price);
+  else {
+    s.company.cash += price;
+    s.trackFinance({ income: price });
+  }
   s.ship.hangar.craft = s.ship.hangar.craft.filter((item) => item !== bay);
   return s.say(`Sold ${bay.name} for ${formatTallies(price)} and freed a rack.`);
 }
@@ -440,7 +455,7 @@ export function deckView(s) {
           candidates: s.company.crew.filter((crew) => !crew.isFounder && !crew.isPartner && crew !== s.ship.captain)
             .map((crew) => ({ name: crew.name, blocker: seatBlocker(s, item, crew, role) }))
         })) : [],
-        blocker: held(item) ? unberthBlocker(s, item) ?? readiness(s, item) : berthBlocker(s, entry),
+        blocker: held(item) ? (s.isFleetView ? sortieReadiness(s, item) : unberthBlocker(s, item) ?? readiness(s, item)) : berthBlocker(s, entry),
         transfer: held(item) ? fuelTransfer(s, item) : 0,
         service: held(item) && atYard(s) && item.readyDay <= s.day ? serviceQuote(s, item) : null,
         sale: held(item) && atYard(s) ? tradeInValue({ ...item.stored, shipValue: spec.shipValue }, s.day) : null
@@ -451,7 +466,7 @@ export function deckView(s) {
 
 export function hangarView(s) {
   const bay = s.ship.hangar;
-  if (!bay) return null;
+  if (bay?.templateId !== SKIFF.id) return null;
   const entry = deployedCraft(s, bay);
   return {
     name: entry?.ship.name ?? bay.name, state: bay.state, port: entry?.ship.travelPlan?.to ?? entry?.ship.location ?? null,
@@ -464,6 +479,6 @@ export function hangarProblems(s) {
   if (slots.length > 1 + DECK_RULES.racks || new Set(slots.map(({ registry }) => registry)).size !== slots.length
     || slots.some((bay) => !['berthed', 'deployed', 'empty'].includes(bay.state)
       || (bay.state === 'berthed') !== Boolean(bay.stored)
-      || (bay.state === 'berthed' && deployedCraft(s, bay)))) return ['Kittiwake hangar does not match the fleet roster'];
+      || (bay.state === 'berthed' && deployedCraft(s, bay)))) return [s.ship.name + ' hangar does not match the fleet roster'];
   return [];
 }

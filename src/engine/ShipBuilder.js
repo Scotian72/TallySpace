@@ -1,6 +1,7 @@
 // Builds ships from a design (frame + components), prices them, and values
 // them for trade-in. Used by the shipyard, the used-ship market and net worth.
 import Ship from './Ship.js';
+import { compactHangar } from '../data/smallCraft.js';
 import { maxStores } from './FlightEquipment.js';
 import { mergeEffects } from './Modifiers.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES } from '../data/shipyard.js';
@@ -91,6 +92,7 @@ export function buildShip({ design, name, registry, condition = 100, quirks = []
   const jitter = () => (rng ? rng.int(-8, 8) : 0);
   ship.compartments = Object.fromEntries(keys.map((k) => [k, Math.max(30, Math.min(100, Math.round(condition + (condition < 100 ? jitter() : 0))))]));
   ship.integrity = ship.compartments.hull;
+  if (f.flightDeck) ship.hangar = compactHangar();
   if (stats.missileCapacity || stats.droneCapacity) {
     ship.ordnance = { missiles: stats.missileCapacity, drones: stats.droneCapacity };
   }

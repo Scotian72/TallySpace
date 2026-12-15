@@ -22,6 +22,7 @@ import * as Payroll from './Payroll.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
 import * as Hangar from './Hangar.js';
+import { reconcileFormation, setBattleOrder } from './BattleFormation.js';
 import * as CarrierSorties from './CarrierSorties.js';
 import * as Robotics from './Robotics.js';
 import * as Contacts from './Contacts.js';
@@ -293,7 +294,9 @@ export default class GameSession {
     s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
     s.payScales = Payroll.loadPayScales(data.payScales);
     s.shipRecovery = ShipRecovery.loadRecovery(s, data.shipRecovery);
-    if (s.ship.hangar) s.ship.hangar = Hangar.loadBay(s, s.ship.hangar);
+    Hangar.restoreDeck(s);
+    for (const entry of s.fleet) Hangar.restoreDeck(Fleet.fleetView(s, entry));
+    reconcileFormation(s);
     CarrierSorties.reconcileSorties(s);
     s.ship.crewCount = company.crew.length;
     s.ship.historyLog = (s.ship.historyLog ?? []).slice(0, HISTORY_KEPT);
@@ -639,8 +642,9 @@ export default class GameSession {
   getCombatView() { return Combat.combatView(this); }
   startContactCombat(enemy, threat) { return Combat.startCombat(this, enemy, { threat }); }
   recordContactBattle(enemy, outcome) { return Contacts.recordBattle(this, enemy, outcome); }
-  launchCombatSortie(id, mission) { return CarrierSorties.launchSortie(this, id, mission); }
-  recallCombatSortie(id) { return CarrierSorties.recallSortie(this, id); }
+  launchCombatSortie(id, mission, carrier) { return CarrierSorties.launchSortie(this, id, mission, carrier); }
+  recallCombatSortie(id, carrier) { return CarrierSorties.recallSortie(this, id, carrier); }
+  setBattleOrder(id, order, target) { return setBattleOrder(this, id, order, target); }
   combatRound(tactic) {
     const r = Combat.combatRound(this, tactic);
     if (r.ok) this.lastMessage = r.message;
@@ -1011,7 +1015,25 @@ export default class GameSession {
   getFleetReliefView() { return FleetRelief.reliefView(this); }
   getShipRecoveryView() { return ShipRecovery.recoveryView(this); }
   getHangarView() { return Hangar.hangarView(this); }
-  getFlightDeckView() { return Hangar.deckView(this); }
+  getFlightDeckView(carrier = FleetCommand.FLAGSHIP) {
+    if (carrier === FleetCommand.FLAGSHIP) return Hangar.deckView(this);
+    const entry = this.getFleetShip(carrier);
+    return entry ? Hangar.deckView(this.fleetView(entry)) : null;
+  }
+  fleetDeckAction(carrier, action, ...args) {
+    const g = this.guard(); if (g) return g;
+    const entry = this.getFleetShip(carrier);
+    if (!entry?.ship.hangar) return this.say('That carrier has no flight deck.', false);
+    if (entry.ship.travelPlan || this.taskFleetFor(carrier)?.run) return this.say('Dock the carrier before managing its flight deck.', false);
+    const actions = { 'buy-craft': Hangar.buyCraft, 'craft-seat': Hangar.assignSeat, 'fuel-craft': Hangar.refuelSmallCraft,
+      'service-craft': Hangar.serviceSmallCraft, 'sell-craft': Hangar.sellSmallCraft };
+    if (!Object.hasOwn(actions, action)) return this.say('Invalid flight-deck order.', false);
+    const deck = this.fleetView(entry);
+    deck.deckOwner = this;
+    const result = actions[action](deck, ...args);
+    this.lastMessage = result.message;
+    return result;
+  }
   getRoboticsView() { return Robotics.roboticsView(this); }
   getContactView() { return Contacts.contactView(this); }
   contactAction(action) { return Contacts.contactAction(this, action); }

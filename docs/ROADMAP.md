@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.25)
+## 1. Where things stand (v3.6.26)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -116,7 +116,7 @@ Captain calls already have a portrait, ship, location and response choices. Exte
 
 ### Fleet fitting and combat
 
-Fleet jobs now distinguish cargo, escort, strike, survey, science and support hulls. Physical plating and electronic countermeasures give ships different strengths against railguns, autocannons and missiles. Drone bays can mine, repair, strike or screen on finite stores. The next combat pass can bring escort groups into the flagship’s battle and let purpose-built carriers operate crewed craft from their own hangars.
+Fleet jobs now distinguish cargo, escort, strike, survey, science and support hulls. Physical plating and electronic countermeasures give ships different strengths against railguns, autocannons and missiles. Drone bays can mine, repair, strike or screen on finite stores. Escort groups that sail with the flagship now fight together and screen specific freighters. Custom flight tenders launch and recover fighters from two compact racks. Fleets operating elsewhere resolve combat risk through their contract results.
 
 ### Governments, navies and illicit markets
 

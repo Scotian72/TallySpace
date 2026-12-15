@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.25**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.26**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -63,6 +63,12 @@ In **Fleet**, assign your ships to a group and choose a commander, contract type
 At a **Shipyard**, pick a frame and fit the hold, armour, sensors, weapons and mission bay. Order a Ternwing drone tender, a Beacon laboratory ship, a Breakwater escort, or your own combination. More gear takes cargo room and heavier hulls need more crew and fuel. A finished build can become your flagship or join your fleet.
 
 In a flagship fight, autocannons are stronger close in and railguns favour stand-off range. Guided missiles work at long range and use magazines. Spaced armour absorbs blast damage, powered reactive plates help against rail hits, and jamming interferes with missile guidance. An equipped drone bay can launch a strike, screen, patch damaged systems, or substitute for a rig on a mining contract. Each use draws from the same stores. Replenish them in **Ship** or **Fleet** when the vessel is docked at a shipyard.
+
+### Fighting as a formation
+
+Put the flagship and the other ships in one fleet and sail together. In a fight, choose orders for each ship, then select the flagship’s tactic to resolve the round. Escorts can screen a named freighter and take the fire aimed at it. Ships can hold, evade, fire on the hull, suppress guns, or disable the enemy drive. A losing fight or disabled freighters can spoil the convoy contract even if the other ships make port.
+
+A custom flight tender has two compact craft racks. Buy a Flint interceptor or Gull utility launch and assign crew from that carrier in **Ship** or **Fleet**. Keep enough crew aboard to run the carrier after launch. In battle, the carrier can launch its crewed craft and use a fitted drone bay in the same encounter. Drone screening and repair can target another ship in the formation. Each drone order spends a sortie and resets to Hold. Fighters can screen their own carrier or intercept, then recover as fuel, damage, or orders require.
 
 ## Direct company work
 
@@ -162,6 +168,11 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.26 — Formation battles and custom carrier decks
+
+- Ships accompanying the flagship share the fight. Set each escort’s assignment, watch the enemy pick a freighter, and decide whether to protect it or return fire. Hull and compartment damage stay on the ship, and a broken convoy affects the contract receipt.
+- Flight tenders carry two crewed craft and can fit drones. A custom carrier joining as a fleet ship can launch its own pilots, screen or repair other ships with drones, and keep sortie, crew and formation state through a reload.
 
 ### v3.6.25 — Fleet fitting and conventional combat
 

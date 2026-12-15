@@ -133,11 +133,21 @@ export default class AutoplayBot {
   fight() {
     const s = this.session;
     let v = s.getCombatView();
+    if (v.round === 1 && v.battle) this.report.formationBattles += 1;
     if (v.round === 1 && (this.style === 'reckless' || v.tactics.find(({ id }) => id === 'hail').chance < 60)) {
       for (const craft of v.wing.filter((item) => item.status === 'ready' && !item.blocker)) {
-        this.act('LAUNCH_SORTIE', s.launchCombatSortie(craft.id));
+        this.act('LAUNCH_SORTIE', s.launchCombatSortie(craft.id, 'screen', craft.carrier));
       }
       v = s.getCombatView();
+    }
+    const friend = v.battle?.ships.find((ship) => ship.id === v.battle.intendedId);
+    if (friend && !v.battle.guard && this.style === 'careful') {
+      const carrier = v.battle.ships.find((ship) => ship.id !== 'flagship' && !ship.disabled && ship.options.some(({ id, targets }) =>
+        id === 'drone-screen' && targets.some((target) => target.id === friend.id && !target.issue)));
+      if (carrier) {
+        this.act('SCREEN_FREIGHT', s.setBattleOrder(carrier.id, 'drone-screen', friend.id));
+        v = s.getCombatView();
+      }
     }
     const t = Object.fromEntries(v.tactics.map((x) => [x.id, x]));
     const avg = (r) => (r ? (r[0] + r[1]) / 2 : 0);
@@ -159,6 +169,7 @@ export default class AutoplayBot {
     this.report.fightRounds = (this.report.fightRounds ?? 0) + 1;
     const r = this.act(`FIGHT_${pick}`, s.combatRound(pick));
     if (r.ok && pick.startsWith('drone-')) this.report.droneSorties += 1;
+    if (r.ok && v.battle?.guard) this.report.escortedRounds += 1;
     if (r.over) { this.report.fights = this.report.fights ?? {}; this.report.fights[r.outcome] = (this.report.fights[r.outcome] ?? 0) + 1; s.lastEventResult = null; }
   }
 

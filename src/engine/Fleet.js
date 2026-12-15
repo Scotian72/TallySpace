@@ -36,7 +36,7 @@ import { loadRelief, waitForRelief } from './FleetRelief.js';
 import { maybeStealShip } from './ShipRecovery.js';
 import { REGIONS } from '../data/regions.js';
 import { smallCraftOf, canFlyContract } from '../data/smallCraft.js';
-import { clearSoldCraft, flightCrewBlocker, stowedCraft } from './Hangar.js';
+import { berthValue, clearSoldCraft, flightCrewBlocker, stowedCraft } from './Hangar.js';
 import { destinationAccess, notePort } from './Contacts.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -102,7 +102,8 @@ export const getFleetShip = (s, id) => s.fleet.find((e) => e.id === id) ?? null;
 export const crewPay = (s, entry) => entry.crew.reduce((sum, crew) => sum + dailyPay(s, crew, entry.ship, entry.id), 0);
 export const fleetWages = (s) => s.fleet.reduce((sum, entry) => sum + crewPay(s, entry), 0);
 export const fleetDockFees = (s) => s.fleet.reduce((sum, e) => sum + (e.ship.travelPlan ? 0 : systemById[e.ship.location]?.dockFee ?? 0), 0);
-export const fleetValue = (s) => s.fleet.reduce((sum, e) => sum + tradeInValue(e.ship, s.day), 0);
+export const fleetValue = (s) => s.fleet.reduce((sum, e) => sum + tradeInValue(e.ship, s.day)
+  + (e.ship.hangar ? berthValue(fleetView(s, e)) : 0), 0);
 
 function newEntry(s, ship, preservedId = null) {
   s.fleetNextId = s.fleetNextId ?? 1;
@@ -738,6 +739,7 @@ export function getFleetSaleQuote(s, entry) {
   else if (Demand.fleetAssignment(s, entry)) blocker = 'End the earned freight assignment on the chart before selling this ship.';
   else if (SupplyChain.onOreRoute(s, entry)) blocker = 'End the ore assignment on the Cinder Belt chart before selling this ship.';
   else if (s.taskFleetFor(entry.id)) blocker = 'Remove the ship from its fleet before selling it.';
+  else if (entry.ship.hangar?.craft?.length) blocker = 'Sell the craft from this flight deck before selling the carrier.';
   else if (entry.ship.travelPlan) blocker = `The ${entry.ship.name} is in flight.`;
   else if (!systemById[entry.ship.location].yard) blocker = 'Ships are sold at a shipyard: send her to New Canaan or Arclight Yard.';
   return { value, toLender, cash: value - toLender - severance, keep, laidOff: laidOff.length, severance, blocker };

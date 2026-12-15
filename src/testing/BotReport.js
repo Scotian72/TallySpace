@@ -6,7 +6,7 @@ export function createBotReport(seed, daysRequested, session) {
     startDay: session?.day ?? 1, startCash: session?.company?.cash ?? 0, startStats: { s: session?.stats?.missionsSucceeded ?? 0, p: session?.stats?.missionsPartial ?? 0, f: session?.stats?.missionsFailed ?? 0, passed: session?.stats?.opportunitiesPassed ?? 0, abandoned: session?.stats?.missionsAbandoned ?? 0 },
     finalCash: 0, finalFuel: 0, finalIntegrity: 0, finalLocation: '', finalCrew: 0, lowestCash: session?.company?.cash ?? 0,
     missionsAccepted: 0, missionsSucceeded: 0, missionsPartial: 0, missionsFailed: 0, totalMissionsCompleted: 0,
-    careerXP: 0, repairsPerformed: 0, restsPerformed: 0, refuelsPerformed: 0, droneSorties: 0, flightRestocks: 0, crewQuit: 0, hires: 0, modulesBought: 0, shipsBought: 0, fleetBought: 0, eventsResolved: 0, kinds: {},
+    careerXP: 0, repairsPerformed: 0, restsPerformed: 0, refuelsPerformed: 0, droneSorties: 0, flightRestocks: 0, formationBattles: 0, escortedRounds: 0, crewQuit: 0, hires: 0, modulesBought: 0, shipsBought: 0, fleetBought: 0, eventsResolved: 0, kinds: {},
     status: 'playing', endReason: null, paidOffDay: null, loanBalance: 0, reputation: 0, score: 0, grade: '',
     warnings: [], invariantFailures: [], last50EventLogEntries: []
   };

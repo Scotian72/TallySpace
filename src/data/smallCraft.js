@@ -17,6 +17,8 @@ export const DECK_RULES = {
   scoutFatigue: 12
 };
 
+export const compactHangar = () => ({ templateId: 'compact-deck', refit: true, nextRackId: 1, craft: [] });
+
 export const SMALL_CRAFT = {
   flint: {
     id: 'flint', name: 'Flint interceptor', defaultName: 'Flint', seats: 1, price: 39000,

@@ -8,6 +8,8 @@ import { DERELICT_RULES, DERELICT_SYSTEMS } from '../src/data/derelict.js';
 import { DEMAND_ROUTES, DEMAND_RULES } from '../src/data/demand.js';
 import { demandDay } from '../src/engine/Demand.js';
 import { forceCondition } from '../src/engine/Reach.js';
+import { SHIP_CLASSES } from '../src/data/shipyard.js';
+import { startCombat } from '../src/engine/Combat.js';
 import { notePort } from '../src/engine/Contacts.js';
 
 // Builds a game exactly the way the New Game screen does.
@@ -73,6 +75,43 @@ export function newFleetCommandGame({ seed = 1235, difficulty = 'normal', shipId
   }
   delete game.shipMarket[game.ship.location];
   return game;
+}
+
+export function newFormationBattleGame({ seed = 1235, difficulty, shipId, staged = false } = {}) {
+  const game = newFleetCommandGame({ seed, difficulty, shipId, shipCount: 6 });
+  const require = (result) => { if (!result.ok) throw new Error(result.message); };
+  const [freighter, , , escort] = game.fleet;
+  const design = SHIP_CLASSES.ternwing.design;
+  require(game.orderShip(design, 'Ternwatch'));
+  game.day = game.shipOrder.readyDay;
+  require(game.takeDeliveryToFleet(false));
+  const carrier = game.fleet.at(-1);
+  const station = game.ship.location;
+  game.ship.fuel = game.getFuelCapacity();
+  while (carrier.crew.length < carrier.ship.minCrew + 1) {
+    if (!game.company.availableCrew.length) game.generateRecruitmentPool();
+    require(game.hireToFleet(carrier.id, 0));
+  }
+  const pilot = carrier.crew.find((person) => person !== carrier.ship.captain);
+  pilot.attributes.navigation = 73;
+  pilot.attributes.tactical = 68;
+  if (!staged) {
+    require(game.fleetDeckAction(carrier.id, 'buy-craft', 'flint'));
+    require(game.fleetDeckAction(carrier.id, 'craft-seat', carrier.ship.hangar.craft[0].id, 'pilot', pilot.name));
+  }
+  require(game.fleetCommandAction('create', 'Tern Convoy'));
+  const { id } = game.fleetCommand.groups[0];
+  for (const [ship, role] of [['flagship', 'support'], [freighter.id, 'cargo'], [escort.id, 'escort'], [carrier.id, 'escort']]) {
+    require(game.fleetCommandAction('assign', ship, id));
+    require(game.fleetCommandAction('order', id, 'role', role, ship));
+  }
+  if (!staged) {
+    const first = game.getFleetCommandView().groups[0].offers.find(({ blocker }) => !blocker);
+    if (!first) throw new Error('The formation has no convoy offer at ' + station);
+    require(game.fleetCommandAction('group-job', id, first.to));
+    startCombat(game, 'raiders', { threat: 53 });
+  }
+  return { game, id, freighterId: freighter.id, escortId: escort.id, carrierId: carrier.id };
 }
 
 export function orderTestFleets(game) {

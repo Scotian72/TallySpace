@@ -387,7 +387,8 @@ function settleGroup(s, group) {
   const rules = FLEET_JOBS[job.kind];
   const chance = Math.max(5, job.chance - Math.max(0, s.day - run.eta) * 4);
   const roll = s.rng.int(1, 100);
-  const result = roll <= chance ? 'SUCCESS' : roll <= chance + 20 ? 'PARTIAL' : 'FAILURE';
+  const loss = job.combatLoss ?? 0;
+  const result = loss === 2 ? 'FAILURE' : roll <= chance && !loss ? 'SUCCESS' : roll <= chance + 20 ? 'PARTIAL' : 'FAILURE';
   const paid = result === 'SUCCESS' ? job.payout : result === 'PARTIAL' ? Math.round(job.payout * 0.55) : job.advance;
   receivePay(s, group, paid - job.advance);
   if (result !== 'FAILURE') group.delivered += 1;
@@ -443,6 +444,7 @@ export function advanceTaskFleets(s) {
   for (const group of s.fleetCommand.groups) {
     const from = dockedTogether(s, group);
     if (group.run) {
+      if (s.pendingCombat?.formation?.id === group.id) continue;
       if (from === group.run.to) settleGroup(s, group);
       continue;
     }
@@ -514,7 +516,7 @@ function readLeg(s, raw, members) {
     return Array.isArray(names) ? [{ id, names: [...new Set(names.filter((name) => typeof name === 'string'))].slice(0, 80) }] : [];
   }) : undefined;
   return { from: raw.from, to: raw.to, leftOn: raw.leftOn, eta: raw.eta,
-    job: job ? { kind: job.kind, payout: job.payout, advance: job.advance, chance: job.chance, ...(witnesses ? { witnesses } : {}) } : null };
+    job: job ? { kind: job.kind, payout: job.payout, advance: job.advance, chance: job.chance, ...([1, 2].includes(job.combatLoss) ? { combatLoss: job.combatLoss } : {}), ...(witnesses ? { witnesses } : {}) } : null };
 }
 
 export function loadFleetCommand(s, raw) {

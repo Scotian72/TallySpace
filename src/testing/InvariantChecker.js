@@ -71,6 +71,15 @@ export function runInvariantChecks(ctx) {
     failures.push(...fleetCommandProblems(session));
     failures.push(...recoveryProblems(session));
     failures.push(...hangarProblems(session));
+    for (const entry of session.fleet) {
+      if (entry.ship.hangar) failures.push(...hangarProblems(session.fleetView(entry)));
+    }
+    const fight = session.pendingCombat;
+    if (fight?.formation) {
+      const group = session.taskFleetFor('flagship');
+      const ids = fight.formation.members.map(({ id }) => id);
+      if (group?.id !== fight.formation.id || new Set(ids).size !== ids.length || ids.some((id) => !group.members.some((member) => member.id === id))) failures.push('Combat formation does not match the fleet roster');
+    }
     failures.push(...roboticsProblems(session));
     failures.push(...contactProblems(session));
     failures.push(...demandProblems(session));

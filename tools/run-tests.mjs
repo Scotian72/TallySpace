@@ -26,7 +26,7 @@ import { systems, systemById, laneDays } from '../src/data/systems.js';
 import CrewMember, { MAX_LEVEL } from '../src/engine/CrewMember.js';
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationBattleGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
@@ -6364,6 +6364,105 @@ test('MF5 a mining contract can launch with a drone bay and spends exactly one s
   assert.ok(game.acceptContract(job.id).ok);
   assert.equal(game.ship.ordnance.drones, 2);
   assert.equal(roundTrip(game).ship.ordnance.drones, 2);
+});
+
+test('FB1 raiders target cargo and a screening escort diverts real damage across saves', () => {
+  const { game, freighterId, escortId, carrierId } = newFormationBattleGame();
+  const initial = roundTrip(game);
+  const uncovered = roundTrip(initial);
+  assert.ok(initial.setBattleOrder(carrierId, 'hold').ok);
+  assert.ok(uncovered.setBattleOrder(carrierId, 'hold').ok);
+  assert.ok(uncovered.setBattleOrder(escortId, 'hold').ok);
+  assert.equal(initial.setBattleOrder(escortId, 'screen', escortId).ok, false);
+  assert.ok(initial.setBattleOrder(escortId, 'screen', freighterId).ok);
+  const guarded = roundTrip(initial);
+  const { battle } = guarded.getCombatView();
+  assert.equal(battle.intended, guarded.getFleetShip(freighterId).ship.name);
+  assert.equal(battle.guard, guarded.getFleetShip(escortId).ship.name);
+  const freighter = guarded.getFleetShip(freighterId).ship;
+  const escort = guarded.getFleetShip(escortId).ship;
+  const before = { hull: freighter.integrity, escort: escort.integrity };
+  for (const current of [guarded, uncovered]) {
+    current.rng.int = (lo) => lo;
+    current.rng.next = () => 0.5;
+    assert.ok(current.combatRound('hold').ok);
+  }
+  assert.equal(freighter.integrity, before.hull);
+  assert.ok(escort.integrity < before.escort);
+  assert.ok(uncovered.getFleetShip(freighterId).ship.integrity < before.hull);
+  assert.equal(uncovered.getFleetShip(escortId).ship.integrity, before.escort);
+  assert.deepEqual(fleetInvariants(guarded), []);
+});
+
+test('FB2 an auxiliary carrier launches its crewed fighter and sends drones to another ship', () => {
+  const { game, freighterId, carrierId } = newFormationBattleGame();
+  const carrier = game.getFleetShip(carrierId).ship;
+  assert.equal(carrier.hangar.templateId, 'compact-deck');
+  const fighter = carrier.hangar.craft[0];
+  assert.equal(game.launchCombatSortie(fighter.id, 'intercept', 'flagship').ok, false);
+  assert.ok(game.launchCombatSortie(fighter.id, 'intercept', carrierId).ok);
+  assert.equal(game.launchCombatSortie(fighter.id, 'screen', carrierId).ok, false);
+  game.getFleetShip(freighterId).ship.compartments.engines = 70;
+  assert.ok(game.setBattleOrder(carrierId, 'drone-repair', freighterId).ok);
+  const restored = roundTrip(game);
+  const loadedCarrier = restored.getFleetShip(carrierId).ship;
+  assert.equal(restored.getCombatView().wing.find((flight) => flight.id === fighter.id).status, 'out');
+  assert.equal(restored.getCombatView().wing[0].carrier, carrierId);
+  restored.rng.int = (lo) => lo;
+  restored.rng.next = () => 0.51;
+  assert.ok(restored.combatRound('hold').ok);
+  assert.equal(loadedCarrier.ordnance.drones, 6);
+  assert.equal(loadedCarrier.hangar.craft[0].stored.fuel, SMALL_CRAFT.flint.fuelCapacity - DECK_RULES.launchFuel - SMALL_CRAFT.flint.combatFuel);
+  assert.equal(restored.getFleetShip(freighterId).ship.compartments.engines, 76);
+  assert.ok(restored.pendingCombat.enemyHull < 100);
+  assert.ok(restored.recallCombatSortie(fighter.id, carrierId).ok);
+  assert.equal(restored.getCombatView().battle.ships.find((row) => row.id === carrierId).order, 'hold');
+  assert.ok(restored.combatRound('hold').ok);
+  assert.equal(loadedCarrier.ordnance.drones, 6);
+  assert.deepEqual(fleetInvariants(restored), []);
+});
+
+test('FB3 disabling the only freighter breaks the convoy even after a won battle and reload', () => {
+  const { game, id, freighterId, escortId, carrierId } = newFormationBattleGame();
+  for (const ship of [escortId, carrierId]) assert.ok(game.setBattleOrder(ship, 'hold').ok);
+  const cargo = game.getFleetShip(freighterId).ship;
+  cargo.applyDamage(cargo.integrity - 26);
+  game.rng.int = (lo) => lo;
+  game.rng.next = () => 0.5;
+  assert.ok(game.combatRound('hold').ok);
+  assert.ok(cargo.integrity <= 25);
+  assert.match(game.pendingCombat.lines.join(' '), /disabled and drops out/);
+  game.pendingCombat.enemyHull = 12;
+  assert.ok(game.combatRound('hold').over);
+  const restored = roundTrip(game);
+  const formation = restored.fleetCommand.groups.find((group) => group.id === id);
+  assert.equal(formation.run.job.combatLoss, 2);
+  for (const { id: member } of formation.members) {
+    const ship = member === 'flagship' ? restored.ship : restored.getFleetShip(member).ship;
+    ship.location = formation.run.to;
+    ship.travelPlan = null;
+  }
+  play(restored, 1);
+  assert.equal(formation.receipts[0].result, 'FAILURE');
+});
+
+test('FB4 a custom flight tender from an older save opens a deck, with no craft created', () => {
+  const { game, carrierId } = newFormationBattleGame({ staged: true });
+  delete game.getFleetShip(carrierId).ship.hangar;
+  const restored = roundTrip(game);
+  assert.equal(restored.getFlightDeckView(carrierId).limit, 2);
+  assert.deepEqual(restored.getFlightDeckView(carrierId).craft, []);
+  assert.equal(restored.getHangarView(), null);
+});
+
+test('FB5 a ship alone elsewhere cannot shoot or launch from its carrier deck into this fight', () => {
+  const { game, carrierId, escortId } = newFormationBattleGame({ staged: true });
+  game.getFleetShip(carrierId).ship.location = 'arclight-yard';
+  Combat.startCombat(game, 'raiders', { threat: 55 });
+  assert.ok(game.getCombatView().battle.ships.some(({ id }) => id === escortId));
+  assert.equal(game.getCombatView().battle.ships.some(({ id }) => id === carrierId), false);
+  assert.equal(game.setBattleOrder(carrierId, 'fire').ok, false);
+  assert.equal(game.launchCombatSortie('RC-1', 'intercept', carrierId).ok, false);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

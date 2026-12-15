@@ -18,10 +18,10 @@ function crewForRename(s, roster) {
 // that still select an actual person need to follow a change on the manifest.
 function updateLiveNames(s, oldName, newName) {
   const rename = (name) => name === oldName ? newName : name;
-  for (const bay of s.ship.hangar?.craft ?? []) {
-    for (const role of Object.keys(bay.roles ?? {})) bay.roles[role] = rename(bay.roles[role]);
-  }
   for (const ship of [s.ship, ...s.fleet.map((entry) => entry.ship)]) {
+    for (const bay of ship.hangar?.craft ?? []) {
+      for (const role of Object.keys(bay.roles ?? {})) bay.roles[role] = rename(bay.roles[role]);
+    }
     const active = ship.activeContract;
     if (!active) continue;
     if (Array.isArray(active.crewAtRisk)) active.crewAtRisk = active.crewAtRisk.map(rename);
