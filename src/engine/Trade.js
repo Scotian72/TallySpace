@@ -13,7 +13,7 @@ import * as Factions from './Factions.js';
 import { CONTACTS } from '../data/contact.js';
 import { DEMAND_RULES } from '../data/demand.js';
 import { chartKnown } from './Contacts.js';
-import { marketRoute, marketAllowance, marketCashflow } from './Demand.js';
+import { inputMarket, marketRoute, marketAllowance, marketCashflow, receivePlayerInputs } from './Demand.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const round2 = (v) => Math.round(v * 1000) / 1000 || 0; // never -0, which a save turns into 0
@@ -205,7 +205,10 @@ export function sellBlocker(s, good, qty) {
   if (!Number.isInteger(qty) || qty <= 0) return 'Pick an amount.';
   if (qty > h.qty) return `You only have ${h.qty}.`;
   const route = marketRoute(s, s.ship.location, good);
-  if (route && quote(s, s.ship.location, good, qty, 'sell').total > marketAllowance(s, route, s.ship.location)) {
+  const input = inputMarket(s, s.ship.location, good);
+  if (input && qty > input.room) return `The works can accept ${input.room} more units for production.`;
+  const budget = input?.cash ?? (route ? marketAllowance(s, route, s.ship.location) : Infinity);
+  if (budget !== Infinity && quote(s, s.ship.location, good, qty, 'sell').total > budget) {
     const amount = maxSell(s, good);
     return amount ? `The buyer can pay for up to ${amount} units today.` : 'The buyer cannot afford even one unit today.';
   }
@@ -229,8 +232,10 @@ export function maxSell(s, good) {
   if (docked(s) || !canTradeHere(s, station, good)) return 0;
   let hi = s.market.hold[good]?.qty ?? 0;
   const route = marketRoute(s, station, good);
-  if (!route) return hi;
-  const cash = marketAllowance(s, route, station);
+  const input = inputMarket(s, station, good);
+  if (!route && !input) return hi;
+  const cash = input?.cash ?? marketAllowance(s, route, station);
+  if (input) hi = Math.min(hi, input.room);
   let lo = 0;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
@@ -261,7 +266,12 @@ export function sell(s, good, qty) {
   const { total } = quote(s, station, good, qty, 'sell');
   const route = marketRoute(s, station, good);
   if (route) marketCashflow(s, route, station, -total);
-  return deliverGoods(s, good, qty, total);
+  const receipt = deliverGoods(s, good, qty, total);
+  if (inputMarket(s, station, good)) {
+    receivePlayerInputs(s, station, good, qty, total);
+    see(s, station);
+  }
+  return receipt;
 }
 
 // Settle a sale at the spot quote or at a posted tender price.
@@ -363,6 +373,7 @@ export function marketView(s) {
     const legal = canTradeHere(s, here, g);
     const h = s.market.hold[g];
     const route = marketRoute(s, here, g);
+    const input = inputMarket(s, here, g);
     // Best place you know of to sell it, from what you've seen.
     const known = Object.entries(s.market.seen).filter(([id]) => id !== here && (!GOODS[g].illegal || securityOf(s, id) <= T.illegalMaxSecurity))
       .map(([id, v]) => ({ id, price: Math.round((v.prices[g] ?? 0) * (1 - T.spread / 2)), age: (s.day ?? 1) - v.day }))
@@ -375,7 +386,8 @@ export function marketView(s) {
       usual: usualPrice(here, g),
       held: h?.qty ?? 0, avgCost: h ? Math.round(h.cost / h.qty) : 0,
       maxBuy: open ? maxBuy(s, g) : 0,
-      maxSell: open ? maxSell(s, g) : 0, buyerFunds: open && route ? marketAllowance(s, route, here) : null,
+      maxSell: open ? maxSell(s, g) : 0, buyerFunds: open ? input?.cash ?? (route ? marketAllowance(s, route, here) : null) : null,
+      factoryOrder: open && input ? input.room : null,
       offered: open ? offeredStock(s, g) : 0,
       known
     };

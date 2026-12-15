@@ -399,7 +399,7 @@ export function shipSchematic(ship) {
 // A side view drawn from a ship's design: frame length, drive nozzles, hold
 // pods or cabin windows, armour plates, sensor dishes and turrets all show.
 // `condition` (0-100) tints the outline like the schematic does.
-const FRAME_LOOK = { light: { len: 150, h: 30 }, medium: { len: 195, h: 38 }, heavy: { len: 235, h: 46 }, bulk: { len: 275, h: 56 } };
+const FRAME_LOOK = { light: { len: 150, h: 30 }, medium: { len: 195, h: 38 }, heavy: { len: 235, h: 46 }, ferry: { len: 165, h: 32 }, tender: { len: 200, h: 41 }, bulk: { len: 275, h: 56 } };
 
 export function smallCraftProfile(spec, label = '') {
   const flint = (spec?.id ?? spec?.templateId) === 'flint';

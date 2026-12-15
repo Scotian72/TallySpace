@@ -1,4 +1,4 @@
-import { CARRIER_BIDS, DEMAND_ROUTES as ROUTES, DEMAND_RULES as RULES } from '../data/demand.js';
+import { CARRIER_BIDS, DEMAND_CONNECTIONS as CONNECTIONS, DEMAND_ROUTES as ROUTES, DEMAND_RULES as RULES } from '../data/demand.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { GOODS } from '../data/trade.js';
 import { CONDITIONS } from '../data/reach.js';
@@ -8,8 +8,9 @@ import * as Reach from './Reach.js';
 import * as Factions from './Factions.js';
 import { routeAssignment } from './ServiceRoutes.js';
 import { onOreRoute } from './SupplyChain.js';
-import { chartKnown } from './Contacts.js';
-import { GOODS_NAME, midPrice, normalStock, receiveStock, see } from './Trade.js';
+import { isGateLane } from './Regions.js';
+import { chartKnown, destinationAccess } from './Contacts.js';
+import { GOODS_NAME, midPrice, normalStock, quote, receiveStock, see } from './Trade.js';
 import * as Accounts from './DemandAccounts.js';
 import * as Competition from './CarrierCompetition.js';
 import { combatParts } from './Work.js';
@@ -20,6 +21,10 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const validDay = (v) => Number.isSafeInteger(v) && v > 0;
 const byId = Object.fromEntries(ROUTES.map((route) => [route.id, route]));
 const byMarket = new Map(ROUTES.flatMap((route) => [[`${route.to}|${route.good}`, route], [`${route.from}|${route.good}`, route]]));
+const connectionsByPort = new Map(ROUTES.map((route) => [`${route.from}|${CONNECTIONS[route.id].good}`, route]));
+const connectionLimit = 48;
+const exportLimit = 72;
+const dispatchLot = 24;
 const phases = ['open', 'waiting', 'player', 'carrier'];
 const routeState = (s, route) => s.demand[route.id];
 const stockRow = (s, id, good) => s.market.stations[id][good];
@@ -51,8 +56,48 @@ export function marketCashflow(s, route, station, payment) {
   else Accounts.supplierCashflow(accounts, route, payment);
 }
 
+// Leave enough working cash to produce a standard load and buy back into the lane.
+const inputCash = (route, state) => Math.max(0, state.accounts.supplier - route.qty * productionCost(route));
+const inputRoom = (inputs) => connectionLimit - inputs.stock - (inputs.shipment?.units ?? 0);
+
+export function inputMarket(s, station, good) {
+  const route = connectionsByPort.get(`${station}|${good}`);
+  if (!route || !activeRoute(s, route)) return null;
+  const state = routeState(s, route);
+  return { cash: inputCash(route, state), room: inputRoom(state.inputs) };
+}
+
+export function receivePlayerInputs(s, station, good, units, cost) {
+  const route = connectionsByPort.get(`${station}|${good}`);
+  if (!route || !activeRoute(s, route)) return;
+  const state = routeState(s, route);
+  Accounts.supplierCashflow(state.accounts, route, -cost);
+  stockRow(s, station, good).stock -= units;
+  state.inputs.stock += units;
+  state.inputs.receipt = { day: s.day, units, carrier: s.company.name };
+}
+
+function loadInputs(raw, day) {
+  const inputs = { stock: 0, exports: 0, shipment: null, receipt: null, added: 0 };
+  if (Number.isSafeInteger(raw?.stock)) inputs.stock = clamp(raw.stock, 0, connectionLimit);
+  if (Number.isSafeInteger(raw?.exports)) inputs.exports = clamp(raw.exports, 0, exportLimit);
+  if (Number.isSafeInteger(raw?.added) && raw.added >= 0) inputs.added = raw.added;
+  const shipment = raw?.shipment;
+  if (shipment && shipment.units === dispatchLot && inputs.stock + shipment.units <= connectionLimit
+    && validDay(shipment.due) && shipment.due > day && shipment.due <= day + 365
+    && typeof shipment.carrier === 'string') {
+    inputs.shipment = { units: shipment.units, due: shipment.due, carrier: shipment.carrier.slice(0, 80) };
+  }
+  const receipt = raw?.receipt;
+  if (receipt && validDay(receipt.day) && receipt.day <= day && Number.isSafeInteger(receipt.units)
+    && receipt.units > 0 && receipt.units <= connectionLimit && typeof receipt.carrier === 'string') {
+    inputs.receipt = { day: receipt.day, units: receipt.units, carrier: receipt.carrier.slice(0, 80) };
+  }
+  return inputs;
+}
+
 export const newDemand = () => Object.fromEntries(ROUTES.map((route) =>
-  [route.id, { lowDays: 0, retry: 0, tender: null, receipt: null, accounts: Accounts.openAccounts(route), competition: Competition.newCompetition(route) }]));
+  [route.id, { lowDays: 0, retry: 0, tender: null, receipt: null, inputs: loadInputs(null, 1), accounts: Accounts.openAccounts(route), competition: Competition.newCompetition(route) }]));
 
 function matchesVoyage(s, route, tender, role) {
   const { activeContract, travelPlan } = s.ship;
@@ -68,6 +113,7 @@ export function loadDemand(s, raw) {
     const state = raw?.[route.id];
     if (!state || typeof state !== 'object') continue;
     const current = demand[route.id];
+    current.inputs = loadInputs(state.inputs, s.day);
     current.accounts = Accounts.loadAccounts(state.accounts, route, null);
     current.competition = Competition.loadCompetition(state.competition, route, s.day);
     if (Number.isSafeInteger(state.lowDays)) current.lowDays = clamp(state.lowDays, 0, RULES.lowDays);
@@ -393,14 +439,68 @@ export function bidDemandRoute(s, id, terms) {
 
 const productionCost = (route) => Math.ceil(GOODS[route.good].base * 0.56);
 
-function produceSupplies(s, route, accounts) {
+function produceSupplies(s, route, state) {
+  const { accounts, inputs } = state;
   const supplier = stockRow(s, route.from, route.good);
   const cost = productionCost(route);
-  const units = Math.min(route.produce, Math.floor(accounts.supplier / cost), Math.max(0, normalStock(route.from, route.good) - supplier.stock));
+  const space = Math.max(0, normalStock(route.from, route.good) - supplier.stock);
+  const base = Math.min(route.produce, Math.floor(accounts.supplier / cost), space);
+  const extra = inputs.stock > 0 ? Math.max(0, Math.min(3, space - base, Math.floor(inputCash(route, state) / cost) - base)) : 0;
+  const units = base + extra;
   if (!units) return;
+  if (extra) {
+    inputs.stock -= 1;
+    inputs.added += extra;
+  }
   Accounts.supplierCashflow(accounts, route, -units * cost);
   supplier.stock += units;
   if (docked(s, route.from)) see(s, route.from);
+}
+
+function connectionDay(s, route, state) {
+  const { inputs } = state;
+  if (inputs.shipment) {
+    if (s.day >= inputs.shipment.due) {
+      const { units, carrier } = inputs.shipment;
+      inputs.stock += units;
+      inputs.receipt = { day: s.day, units, carrier };
+      inputs.shipment = null;
+      report(s, `${carrier} delivered ${units} units of ${GOODS_NAME(CONNECTIONS[route.id].good)} to ${short(route.from)} for its ${GOODS_NAME(route.good)} works.`, 'good');
+    }
+    return;
+  }
+  if (inputRoom(inputs) < dispatchLot || inputs.stock > 5) return;
+  const link = CONNECTIONS[route.id];
+  const source = byId[link.source];
+  if (!activeRoute(s, source)) return;
+  const from = source.to;
+  const sourceState = routeState(s, source);
+  const exportStock = stockRow(s, from, link.good);
+  if (sourceState.inputs.exports < dispatchLot || exportStock.stock < dispatchLot) return;
+  // Independent carriers have their own gate licences and Tessaran permits.
+  const stops = Fleet.fleetCourse(from, route.from, (a, b) => {
+    const access = destinationAccess(s, a, b);
+    return (!access || systemById[b].region === 'tessaran-roads' && chartKnown(s, 'tessaran-roads'))
+      && !Reach.conditionsOnLane(s, a, b).some(({ type }) => CONDITIONS[type].closed);
+  });
+  if (!stops) return;
+  let days = 0;
+  let transport = 0;
+  stops.forEach((to, index) => {
+    const start = index ? stops[index - 1] : from;
+    const leg = laneDays(systemById[start], systemById[to]) + Reach.travelDelay(s, start, to);
+    days += leg;
+    // Consolidated freight pays for one part of the carrier's fuel, crew and gate tolls.
+    transport += Math.ceil(leg * (Reach.fuelPriceOf(s, start) * 4 + 350) / 4) + (isGateLane(start, to) ? 350 : 0);
+  });
+  const purchase = quote(s, from, link.good, dispatchLot, 'buy').total;
+  if (purchase + transport > inputCash(route, state)) return;
+  Accounts.supplierCashflow(state.accounts, route, -purchase - transport);
+  Accounts.receiveRevenue(sourceState.accounts, source, sourceState.tender?.booking, purchase);
+  sourceState.inputs.exports -= dispatchLot;
+  exportStock.stock -= dispatchLot;
+  if (docked(s, from)) see(s, from);
+  inputs.shipment = { units: dispatchLot, due: s.day + days, carrier: 'Gate Freight Pool' };
 }
 
 export function demandDay(s) {
@@ -410,11 +510,15 @@ export function demandDay(s) {
     const tender = state.tender;
     const companyHauling = tender?.phase === 'player' && tender.term === state.competition.expiry;
     Competition.review(s, route, state, companyHauling);
-    produceSupplies(s, route, state.accounts);
+    connectionDay(s, route, state);
+    produceSupplies(s, route, state);
     const stock = stockRow(s, route.to, route.good);
     const used = Math.min(stock.stock, route.draw);
     stock.stock -= used;
-    if (used) Accounts.receiveRevenue(state.accounts, route, state.tender?.booking, used * route.incomePerUnit);
+    if (used) {
+      Accounts.receiveRevenue(state.accounts, route, state.tender?.booking, used * route.incomePerUnit);
+      state.inputs.exports = Math.min(exportLimit, state.inputs.exports + used);
+    }
     if (docked(s, route.to)) see(s, route.to);
     if (tender?.phase === 'player') continue;
     if (tender?.phase === 'carrier') {
@@ -453,6 +557,10 @@ export function demandView(s) {
   return ROUTES.filter((route) => activeRoute(s, route)).map((route) => {
     const state = routeState(s, route);
     const { tender, receipt, accounts, lowDays } = state;
+    const link = CONNECTIONS[route.id];
+    const source = byId[link.source];
+    const connection = !source.chart || chartKnown(s, source.chart)
+      ? { ...link, from: source.to, ...state.inputs } : { ...state.inputs, good: link.good };
     const stock = stockRow(s, route.to, route.good).stock;
     const risk = riskOf(s, route);
     const open = tender?.phase === 'open' ? tender : null;
@@ -462,7 +570,7 @@ export function demandView(s) {
     const routeBlocker = open ? baseBlocker(s, route, open) : null;
     const atPickup = docked(s, route.from);
     const haulQuote = haul && atPickup ? s.getContractQuote(haul) : null;
-    return { ...route, carrier: Competition.firmName(route, escortPlan?.booking?.carrierAccount) ?? carrierOf(s, route), tender, receipt, stock, risk, shortage: shortage(s, route), atPickup, haul, escort,
+    return { ...route, connection, carrier: Competition.firmName(route, escortPlan?.booking?.carrierAccount) ?? carrierOf(s, route), tender, receipt, stock, risk, shortage: shortage(s, route), atPickup, haul, escort,
       protectedOnly: risk >= RULES.protectionRequired, hire: hireCost(risk), routeBlocker, passBlocker: open && passBlocker(s, route, open), haulQuote,
       competition: Competition.competitionView(s, route, state, marketTerms(s, route, risk)),
       funds: accounts.cash, fundingBlocker: !tender && shortage(s, route) && lowDays >= RULES.lowDays ? tenderFundingBlocker(s, route, { opened: s.day, closes: s.day }) : null,
@@ -482,7 +590,10 @@ export function demandTraffic(s, view) {
 
 export function demandProblems(s) {
   const problems = ROUTES.flatMap((route) => {
-    const { tender, accounts, competition } = routeState(s, route);
+    const { tender, accounts, competition, inputs } = routeState(s, route);
+    if (inputs.stock < 0 || inputRoom(inputs) < 0 || inputs.exports < 0 || inputs.exports > exportLimit) {
+      return [`Invalid input inventory on ${route.id} supply lane`];
+    }
     const held = Accounts.maximumPlayerFee(tender?.booking?.playerFee ?? 0) + (tender?.booking?.carrierFee ?? 0);
     if (accounts.cash < 0 || accounts.cash + held > route.reserve || accounts.supplier < 0 || accounts.supplier > route.reserve
       || accounts.primary < 0 || accounts.replacement < 0) return [`Unbalanced accounts on ${route.id} supply lane`];

@@ -222,7 +222,7 @@ export const FRONTIER = [
       station('far-berth', 'Far Berth', 'Far Berth', 116, 184, 'gate', 'freeholds',
         ['water', 'parts'], ['food', 'medicine'], 'Berths are booked by the watch so the fuel tenders can come alongside. Most traffic turns back here.'),
       station('coldstock', 'Coldstock Depot', 'Coldstock', 230, 68, 'refinery', 'freeholds',
-        ['water', 'food'], ['parts', 'medicine'], 'They cut water from a chain of quiet rocks, store stock in rock-cut vaults and sell tanker fuel at the desk by the airlock.', { security: 57 }),
+        ['food'], ['parts', 'medicine', 'water'], 'They cut ice for tanker fuel and store food in rock-cut vaults. The vats run better on clean water shipped in from the ferry slips.', { security: 57 }),
       station('drift-anchor', 'Drift Anchor', 'Drift Anchor', 252, 305, 'yard', 'freeholds',
         ['parts', 'salvage'], ['metals', 'food', 'medicine'], 'The only deep repair slip hangs from a retired survey tender. You can see tow lines coiled across the old hangar deck.'),
       station('ninefold-signal', 'Ninefold Signal', 'Ninefold', 379, 208, 'relay', 'freeholds',

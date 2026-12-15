@@ -9,6 +9,14 @@ export const DEMAND_ROUTES = [
     starts: 24, broker: 'Reed Chambers Clinic', carrier: 'Reed Cartage', reliefCarrier: 'Prism Cartage', base: 9200, chart: 'tessaran-roads', reserve: 30000, incomePerUnit: 375, produce: 5 }
 ];
 
+// Each receiver sells a byproduct or local export to the next lane's supplier.
+export const DEMAND_CONNECTIONS = {
+  pilgrim: { source: 'vesta', good: 'food', use: 'Hospital rations free up clinic staff to pack medical stock.' },
+  longward: { source: 'pilgrim', good: 'water', use: 'Ferry water keeps Coldstock’s food vats running during ice cuts.' },
+  tessara: { source: 'longward', good: 'salvage', use: 'Recovered electronics go into the Ring’s refurbished parts.' },
+  vesta: { source: 'tessara', good: 'food', use: 'Reed protein supplies the extra shift at Canaan’s parts works.' }
+};
+
 export const DEMAND_RULES = {
   reorder: 54, lowDays: 2, offerDays: 6, priorityDays: 2, priorityRep: 40, priorityStanding: 65,
   delayLimit: 6, retryDays: 3, escortAt: 50, protectionRequired: 62,

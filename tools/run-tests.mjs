@@ -23,7 +23,7 @@ import { newTestGame, newDerelictGame, newFleetCommandGame, newRecoveryGame, new
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
-import { CARRIER_BIDS, CARRIER_RULES, DEMAND_ROUTES, DEMAND_RULES } from '../src/data/demand.js';
+import { CARRIER_BIDS, CARRIER_RULES, DEMAND_CONNECTIONS, DEMAND_ROUTES, DEMAND_RULES } from '../src/data/demand.js';
 import { maximumPlayerFee } from '../src/engine/DemandAccounts.js';
 import { DECK_RULES, SMALL_CRAFT } from '../src/data/smallCraft.js';
 import { ANDROID_PETITION, ROBOT_MODELS } from '../src/data/robotics.js';
@@ -909,7 +909,13 @@ test('S9 every ship class and frame builds a ship that can fly a full year', () 
   for (const [id, cls] of Object.entries(SHIP_CLASSES)) {
     const g = atYardWithCash(2000000);
     g.loan.balance = 0; g.loan.paidOffDay = 1; g.status = 'freeplay';
-    g.orderShip(cls.design, id);
+    if (cls.yard) {
+      assert.match(g.orderShip(cls.design, id).message, /built at/);
+      g.ship.location = cls.yard;
+      g.gateLicence = { day: g.day };
+      g.generateRecruitmentPool();
+    }
+    assert.equal(g.orderShip(cls.design, id).ok, true);
     g.day = g.shipOrder.readyDay;
     const crewFits = g.company.crew.length <= designStats(cls.design).maxCrew;
     const r = g.takeDelivery(false);
@@ -5066,6 +5072,93 @@ test('DM8 all four routes connect producers to consumers, and Tessara requires c
   play(pilgrim, pilgrim.demand.pilgrim.tender.due - pilgrim.day);
   assert.equal(pilgrim.demand.pilgrim.receipt.carrier, 'Pilgrim Ferry Cooperative');
   assert.ok(pilgrim.demand.pilgrim.receipt.units > 0);
+});
+
+test('DM8a the supply lanes form one export loop and contracted imports debit cash, ship, and add production', () => {
+  const targets = Object.keys(DEMAND_CONNECTIONS);
+  const origins = Object.values(DEMAND_CONNECTIONS).map(({ source }) => source);
+  assert.deepEqual(origins.sort(), targets.sort());
+  let next = 'vesta';
+  const visited = new Set();
+  for (let i = 0; i < targets.length; i++) {
+    visited.add(next);
+    const { source, good } = DEMAND_CONNECTIONS[next];
+    const port = DEMAND_ROUTES.find(({ id }) => id === source).to;
+    assert.ok(STATION_TRADE[port].makes.includes(good));
+    next = source;
+  }
+  assert.equal(visited.size, targets.length);
+  assert.equal(next, 'vesta');
+  let g = newTestGame();
+  g.day = 25;
+  g.demand.vesta.inputs.exports = 24;
+  const supply = g.market.stations['little-haven'].medicine;
+  supply.stock = 100;
+  const cash = g.demand.pilgrim.accounts.supplier;
+  const sourceStock = g.market.stations['vesta-ring'].food.stock;
+  Demand.demandDay(g);
+  const shipment = g.demand.pilgrim.inputs.shipment;
+  assert.ok(shipment?.due > g.day);
+  assert.equal(g.market.stations['vesta-ring'].food.stock, sourceStock - shipment.units);
+  assert.equal(g.demand.pilgrim.inputs.stock, 0);
+  assert.equal(supply.stock, 104, 'baseline production while the input is en route');
+  assert.ok(g.demand.pilgrim.accounts.supplier < cash - 4 * Math.ceil(210 * 0.56));
+  g = roundTrip(g);
+  assert.deepEqual(g.demand.pilgrim.inputs.shipment, shipment);
+  g.day = shipment.due;
+  const before = g.market.stations['little-haven'].medicine.stock;
+  Demand.demandDay(g);
+  assert.equal(g.demand.pilgrim.inputs.receipt.carrier, 'Gate Freight Pool');
+  assert.equal(g.demand.pilgrim.inputs.stock, 23);
+  assert.equal(g.market.stations['little-haven'].medicine.stock - before, 7);
+  assert.equal(g.demand.pilgrim.inputs.added, 3);
+  assert.equal(g.demand.pilgrim.inputs.shipment, null);
+  assert.equal(Demand.demandProblems(g).length, 0);
+});
+
+test('DM8b player market sales fill the same factory reserve and use finite supplier funds', () => {
+  const g = newTestGame();
+  g.day = 35;
+  g.company.cash = 200000;
+  g.ship.location = 'penny-ferry';
+  assert.equal(g.buyGoods('water', 50).ok, true);
+  g.ship.location = 'coldstock';
+  const state = g.demand.longward;
+  const cashBefore = state.accounts.supplier;
+  const stockBefore = g.market.stations.coldstock.water.stock;
+  assert.equal(g.sellGoods('water', 50).ok, false);
+  assert.equal(Trade.maxSell(g, 'water'), 48);
+  const companyBefore = g.company.cash;
+  assert.equal(g.sellGoods('water', 'max').ok, true);
+  assert.equal(cashBefore - state.accounts.supplier, g.company.cash - companyBefore);
+  assert.equal(g.market.stations.coldstock.water.stock, stockBefore);
+  assert.equal(state.inputs.stock, 48);
+  assert.equal(state.inputs.receipt.carrier, g.company.name);
+  assert.equal(g.sellGoods('water', 1).ok, false);
+  assert.deepEqual(roundTrip(g).demand.longward.inputs, state.inputs);
+});
+
+test('DM8c regional rewards depend on what the port offers and never on days spent locally', () => {
+  const g = newTestGame();
+  const board = Reach.contractWorld(g);
+  const base = board.pay('new-canaan', 'vesta-ring', 'Freight');
+  g.day += 90;
+  assert.deepEqual(board.pay('new-canaan', 'vesta-ring', 'Freight'), base);
+  const survey = board.pay('ninefold-signal', 'last-survey', 'Survey');
+  const freight = board.pay('ninefold-signal', 'last-survey', 'Freight');
+  assert.ok(Math.abs(survey.mult / freight.mult - 1.24) < 0.0001);
+  assert.match(survey.notes.join(' '), /Longward survey offices.*24%/);
+  assert.ok(!Characters.availableAt(g, 'new-canaan').some(({ id }) => ['iren', 'sela'].includes(id)));
+  assert.ok(Characters.availableAt(g, 'ninefold-signal').some(({ id }) => id === 'iren'));
+  assert.ok(Characters.availableAt(g, 'penny-ferry').some(({ id }) => id === 'sela'));
+  g.company.cash = 100000;
+  assert.match(g.buyModule('longward-baffles').message, /Drift Anchor/);
+  assert.match(g.orderShip({ ...SHIP_CLASSES.kestrel.design, sensors: 'passive' }, 'Array').message, /Drift Anchor/);
+  assert.ok(!g.getShipMarket().some(({ classId }) => classId === 'baseline'));
+  g.ship.location = 'drift-anchor';
+  assert.equal(g.buyModule('longward-baffles').ok, true);
+  Yard.refreshShipMarket(g);
+  assert.ok(g.getShipMarket().some(({ classId }) => classId === 'baseline'));
 });
 
 test('DM9 a blockade holds the passing carrier at source until the lane reopens', () => {

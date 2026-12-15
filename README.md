@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.15**. See the [current game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.16**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -45,6 +45,9 @@ The **Galactic Tally** is the standard unit of currency. Amounts in **Galactic T
 
 The full guide is in the in-game **How to Play** tab.
 
+22. **Work the return leg.** Open **Factory inputs** on the four Supply tenders. Vesta sends food to Little Haven, Penny Ferry sends water to Coldstock, Ninefold sends salvage to Tessara, and Reed sends food to New Canaan. Buy cargo at an exporting port and sell it through Trade at the receiving works. Buyers can run out of cash or storage. If you skip the run, the freight pool buys and ships inputs when it can cover the trip.
+23. **Find specialist work and equipment.** Open **Regional work and outfitting** on the Pilgrim, Longward, or Tessaran sector chart. The chart shows boosted contract types, named recruits, and parts or equipment sold at particular yards. Established local jobs use the same pay rules regardless of how long you stay.
+
 ## Saving
 
 - The game **autosaves after every action** (browser localStorage). Reloading the page shows a **Continue** screen.
@@ -83,7 +86,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Course.js`, `src/data/sectors.js`, `src/data/waypointEvents.js` | Courses and action points: named places on every lane, what tends to wait there, sensor scans and honest forecasts, approaches, multi-stop courses, and the encounters at each point |
 | `src/engine/Factions.js`, `src/data/factions.js` | Factions: who owns each station, standing with each power and what it changes, the two conflicts (sides, balance, outcomes) and their events. Has its own random stream. |
 | `src/engine/Trade.js`, `src/data/trade.js` | Trade goods: what each station makes and needs, stock and price drift, the hold, buying and selling, the price book, customs and convoys. Has its own random stream. |
-| `src/engine/Demand.js`, `src/engine/DemandAccounts.js`, `src/data/demand.js` | Production and consumption, buyer and carrier cash, freight and escort tenders, and market receipts on four lanes. |
+| `src/engine/Demand.js`, `src/engine/DemandAccounts.js`, `src/data/demand.js` | Production and consumption, buyer and carrier cash, freight and escort tenders, and cross-region factory inputs. |
 | `src/engine/CarrierCompetition.js` | Standing freight rights, delivery records, route bids, and carrier decisions based on operating cash. |
 | `src/engine/Combat.js`, `src/data/combat.js` | Turn-based fights: tactics, hit chances and damage from your real ship and crew, surrender and breaking off, outcomes and rewards |
 | `src/engine/Work.js` | New kinds of work: combat rating against threat, prospecting strikes, job wear, and the law (heat, fines, settling with the Patrol) |
@@ -105,6 +108,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.16 — Factory inputs and regional specialties
+
+- Four supply lanes now buy and sell through a cross-region production loop. Independent shipments cost money, remove export stock, and take time to arrive. Player deliveries compete for the same factory storage and production budget. Base production and local work continue without imports.
+- Pilgrim passenger and emergency contracts pay 18% more, Longward survey and scouting pay 24% more, and Tessaran freight and salvage pay 16% more. These bonuses apply to listed work through the regular contract board and still depend on standing and conditions.
+- Penny Ferry offers the Wayfarer packet ferry, insulated clinic holds and dispatcher Sela Mercer. Drift Anchor sells Baseline survey tenders, Ninefold passive arrays and engine baffles. Hire navigator Iren Vale at Ninefold Signal or fit a Reed Trauma Kit at Tessara Ring.
 
 ### v3.6.15 — Earn the takeover
 

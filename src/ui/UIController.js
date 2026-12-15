@@ -3,7 +3,7 @@
 // autosaves and re-renders. Nothing here changes game state directly.
 import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { systems, systemById, systemsIn } from '../data/systems.js';
-import { REGIONS, GATES, GATE_RULES } from '../data/regions.js';
+import { REGIONS, REGIONAL_WORK, GATES, GATE_RULES } from '../data/regions.js';
 import { gateBlocker, tollBlocker, isGateLane, isGateStation, regionOf } from '../engine/Regions.js';
 import { BORDER, EXCHANGE } from '../data/contact.js';
 import { chartKnown, contactTraffic, destinationAccess, isContactRegion } from '../engine/Contacts.js';
@@ -19,6 +19,7 @@ import { FACTIONS, FACTION_RULES } from '../data/factions.js';
 import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js';
 import { avatar, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
+import { designYardBlocker } from '../engine/Shipyard.js';
 import { DEFAULT_DESIGN, designStats, designOptions, averageCondition, tradeInValue } from '../engine/ShipBuilder.js';
 import { MAX_LEVEL, XP_PER_LEVEL } from '../engine/CrewMember.js';
 import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES } from '../engine/Fleet.js';
@@ -32,7 +33,7 @@ import { CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_JOBS,
 import { FLAGSHIP, FLEET_ROLES } from '../engine/FleetCommand.js';
 import { POSTS, POST_IDS, OFFICER_RULES, potentialLabel } from '../data/officers.js';
 import { postOf, rankOf, daysInPost, officerEffects, officersOf, potentialKnown } from '../engine/Officers.js';
-import { CHARACTER_BY_ID } from '../data/characters.js';
+import { CHARACTERS, CHARACTER_BY_ID } from '../data/characters.js';
 import { GROWTH_RULES, SKILLS, SKILL_LABELS, SKILL_SHORT as SKILL_ABBR } from '../data/growth.js';
 import { roleRatings, bestRole, marketWage, valueLabel, specialtyNames, skillCeiling, practiceProgress } from '../engine/Growth.js';
 import * as Derelict from '../engine/Derelict.js';
@@ -378,6 +379,17 @@ export default class UIController {
     if (action === 'set-post') { this.onAction('set-post', `${target.dataset.index}|${arg}`); return; }
     if (action === 'fleet-post') { this.onAction('fleet-post', `${target.dataset.ship}|${target.dataset.index}|${arg}`); return; }
     if (action === 'map-clear') { this.mapSelection = null; this.onAction('render'); return; }
+    if (action === 'plot-supply-port' && Object.hasOwn(systemById, arg)) {
+      this.mapRegion = regionOf(arg);
+      this.mapOverview = false;
+      this.mapSelection = arg;
+      if (this.activeTab === 'bridge') this.onAction('render');
+      else this.showTab('bridge');
+      const travel = this.el('panel-bridge').querySelector('.map-travel');
+      travel?.setAttribute('tabindex', '-1');
+      travel?.focus();
+      return;
+    }
     if (action === 'chain-pickup') {
       this.selectMapNode(arg);
       const travel = this.el('panel-bridge').querySelector('.map-travel');
@@ -647,13 +659,30 @@ export default class UIController {
     </ul></div>`;
   }
 
+  regionalOpportunities(s, region) {
+    const premium = REGIONAL_WORK[region];
+    if (!premium) return '';
+    const locations = new Map();
+    const add = (port, label) => locations.set(port, [...(locations.get(port) ?? []), label]);
+    Object.values(SHIP_CLASSES).filter(({ yard }) => yard && regionOf(yard) === region).forEach(({ yard, name }) => add(yard, name));
+    Object.values(COMPONENTS).flatMap(({ options }) => Object.values(options))
+      .filter(({ yard }) => yard && regionOf(yard) === region).forEach(({ yard, name }) => add(yard, name));
+    Object.values(MODULES).filter(({ yard }) => yard && regionOf(yard) === region).forEach(({ yard, name }) => add(yard, name));
+    CHARACTERS.filter(({ station, id }) => regionOf(station) === region && !s.characters[id])
+      .forEach(({ station, name, archetype }) => add(station, `${name}, ${archetype.toLowerCase()}`));
+    return `<details class="chart-stations"><summary>Regional work and outfitting</summary>
+      <p class="subtext">${esc(premium.types.join(' and '))} contracts posted here pay a further ${Math.round((premium.rate - 1) * 100)}%. Standing and local conditions still affect quotes.</p>
+      <ul>${[...locations].map(([port, items]) => `<li><button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${port}">${esc(systemById[port].short)}</button> <span class="subtext">${esc(items.join(' · '))}</span></li>`).join('')}</ul>
+    </details>`;
+  }
+
   demandPanel(s, routes, { canTravelTo = [] } = {}) {
     if (!routes.length) return '';
     const blocked = Boolean(s.guard());
     const take = (contract, label, why, support = '') => `<button type="button" class="btn-secondary" data-action="demand-take"
       data-arg="${esc(contract.id)}|${esc(support)}" ${blocked || why ? 'disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${esc(label)}</button>`;
     const cards = routes.map((r) => {
-      const { tender, receipt, haul, escort } = r;
+      const { tender, receipt, haul, escort, connection } = r;
       const name = GOODS[r.good].short.toLowerCase();
       const receiptText = receipt ? receipt.units
         ? `${receipt.carrier} delivered ${receipt.units === r.qty ? receipt.units : `${receipt.units} of ${r.qty}`} units.`
@@ -675,6 +704,15 @@ export default class UIController {
         <div class="panel-head"><h3>${esc(systemById[r.from].short)} → ${esc(systemById[r.to].short)}</h3><span class="subtext">${esc(status)}</span></div>
         <p class="subtext">${esc(r.broker)} · ${r.stock} units of ${esc(name)} on hand · uses ${r.draw} per day · ${money(r.funds)} available</p>
         <p class="subtext">${esc(systemById[r.from].short)} has ${r.pickupStock} units at pickup${r.supplierStalled ? ' · production paused for lack of funds' : ''}.</p>
+        <details>
+          <summary>Factory inputs · ${esc(GOODS[connection.good].short)} · ${connection.stock} reserved</summary>
+          ${connection.from ? `<p class="subtext"><button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(connection.from)}">${esc(systemById[connection.from].short)}</button>
+            sends ${esc(GOODS[connection.good].short.toLowerCase())} to <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(r.from)}">${esc(systemById[r.from].short)}</button>. ${esc(connection.use)}</p>`
+            : '<p class="subtext">The regular export source is beyond your confirmed charts.</p>'}
+          <p class="subtext">Sell this cargo through Trade at the receiving works. An input adds up to three extra units of finished stock when production has room and funds.</p>
+          ${connection.shipment ? `<p>${esc(connection.shipment.carrier)} has ${connection.shipment.units} units inbound for day ${connection.shipment.due}.</p>` : ''}
+          ${connection.receipt ? `<p class="subtext">Day ${connection.receipt.day} · ${esc(connection.receipt.carrier)} delivered ${connection.receipt.units} units · ${connection.added} extra units made to date.</p>` : ''}
+        </details>
         ${this.demandCompetition(r, blocked)}
         ${haul ? `<p>${r.qty} units · ${money(haul.payout)} total · ${riskTag(haul.risk)} · offers close day ${tender.closes}</p>
           ${r.protectedOnly ? '<p class="subtext">The broker requires protection for the freight on this passage.</p>' : ''}
@@ -924,6 +962,7 @@ export default class UIController {
           ${this.firstContactPanel(s, viewRegion, this.mapOverview)}
           ${this.mapOverview || !known ? '' : `<p class="subtext map-note">${esc(REGIONS[viewRegion].blurb)}${viewRegion !== shipRegion ? ` Your ship is in ${esc(REGIONS[shipRegion].name)}.` : ''}</p>`}
           ${travelPanel}
+          ${!this.mapOverview && known ? this.regionalOpportunities(s, viewRegion) : ''}
           ${chain ? this.supplyChainPanel(s, chain, canTravelTo) : ''}
           ${this.demandPanel(s, localDemand, { canTravelTo })}
           ${!this.mapOverview && localDemand.some(({ tender }) => tender) ? '<p class="subtext map-note">Turquoise dashes mark active supply tenders.</p>' : ''}
@@ -1236,7 +1275,7 @@ export default class UIController {
         </div>
       </div>
       <div class="panel">
-        <div class="panel-head"><h2>Shipyard upgrades</h2><span class="subtext">${here.yard && docked ? `${esc(here.short)} has a shipyard.` : 'Sold at New Canaan and Arclight Yard.'} ${slotsUsed}/${ship.utilitySlots} slots used.</span></div>
+        <div class="panel-head"><h2>Shipyard upgrades</h2><span class="subtext">${here.yard && docked ? `${esc(here.short)} has a shipyard.` : 'Dock at a shipyard to install upgrades.'} ${slotsUsed}/${ship.utilitySlots} slots used.</span></div>
         <div class="modules">${modules}</div>
       </div>
       <div class="panel">
@@ -1360,19 +1399,19 @@ export default class UIController {
       </li>`;
     }).join('');
     const market = `<div class="panel">
-      <div class="panel-head"><h2>Used ships</h2><span class="subtext">${atYard ? 'New stock every 30 days.' : 'Dock at New Canaan or Arclight Yard to see what\'s for sale.'}</span></div>
+      <div class="panel-head"><h2>Used ships</h2><span class="subtext">${atYard ? 'New stock every 30 days.' : 'Dock at a shipyard to see what\'s for sale.'}</span></div>
       ${listings ? `<ul class="yard-list">${listings}</ul>` : `<p class="subtext">${atYard ? 'Nothing for sale right now.' : 'Each yard keeps its own listings.'}</p>`}
     </div>`;
 
     // Designer.
     const d = this.design;
     const stats = designStats(d);
-    const presets = Object.entries(SHIP_CLASSES).map(([id, c]) => `<button type="button" class="chip" data-action="design-preset" data-arg="${id}">${esc(c.name.replace(/-class| survey ship| liner| armed freighter| bulk carrier/g, ''))}</button>`).join('');
-    const frameSelect = `<label>Frame<select data-action="design-part" data-slot="frame">${Object.values(FRAMES).map((f) => `<option value="${f.id}" ${d.frame === f.id ? 'selected' : ''}>${esc(f.name)} (${money(f.price)})</option>`).join('')}</select></label>`;
-    const partSelects = COMPONENT_SLOTS.map((slot) => `<label>${esc(COMPONENTS[slot].label)}<select data-action="design-part" data-slot="${slot}">${Object.entries(COMPONENTS[slot].options).map(([id, o]) => `<option value="${id}" ${d[slot] === id ? 'selected' : ''}>${esc(o.name)}${o.price ? ` (+${money(o.price)})` : ''}</option>`).join('')}</select></label>`).join('');
+    const presets = Object.entries(SHIP_CLASSES).filter(([, c]) => !c.yard || c.yard === s.ship.location).map(([id, c]) => `<button type="button" class="chip" data-action="design-preset" data-arg="${id}">${esc(c.name.replace(/-class| survey ship| liner| armed freighter| bulk carrier/g, ''))}</button>`).join('');
+    const frameSelect = `<label>Frame<select data-action="design-part" data-slot="frame">${Object.values(FRAMES).map((f) => `<option value="${f.id}" ${d.frame === f.id ? 'selected' : ''}>${esc(f.name)} (${money(f.price)})${f.yard ? ` · ${esc(systemById[f.yard].short)}` : ''}</option>`).join('')}</select></label>`;
+    const partSelects = COMPONENT_SLOTS.map((slot) => `<label>${esc(COMPONENTS[slot].label)}<select data-action="design-part" data-slot="${slot}">${Object.entries(COMPONENTS[slot].options).map(([id, o]) => `<option value="${id}" ${d[slot] === id ? 'selected' : ''}>${esc(o.name)}${o.price ? ` (+${money(o.price)})` : ''}${o.yard ? ` · ${esc(systemById[o.yard].short)}` : ''}</option>`).join('')}</select></label>`).join('');
     const notes = designOptions(d).map((o) => `<li><strong>${esc(o.name)}</strong>: ${esc(o.blurb)}</li>`).join('');
     const deposit = Math.round(stats.price * SHIPYARD_RULES.orderDeposit);
-    const orderBlocker = yardBlocker ?? (s.shipOrder ? 'You already have a ship on order.' : s.company.cash < deposit ? `Needs a ${money(deposit)} deposit.` : null);
+    const orderBlocker = yardBlocker ?? designYardBlocker(d, s.ship.location) ?? (s.shipOrder ? 'You already have a ship on order.' : s.company.cash < deposit ? `Needs a ${money(deposit)} deposit.` : null);
     const designer = `<div class="panel">
       <div class="panel-head"><h2>Design a ship</h2><span class="subtext">Start from a class, then change any part. Built at the yard where you order it.</span></div>
       <div class="chips">${presets}</div>
@@ -1995,7 +2034,7 @@ export default class UIController {
       return `<tr class="${g.held ? 'mk-held' : ''}">
         <td><strong>${esc(g.short)}</strong>${g.illegal ? ' <span class="chip chip--bad">Illegal</span>' : ''} ${tagChip(g)}<div class="subtext">${esc(g.blurb)}</div></td>
         <td data-label="Buy">${v.open && g.legal ? `${money(g.buy)} ${vsUsual(g.buy, g.usual)}<div class="subtext">${g.stock} in stock${g.offered < g.stock ? ` · ${g.offered} for sale` : ''}</div>` : '–'}</td>
-        <td data-label="Sell">${v.open && g.legal ? `${money(g.sell)}${g.buyerFunds != null ? `<div class="subtext">${money(g.buyerFunds)} buyer funds</div>` : ''}` : '–'}</td>
+        <td data-label="Sell">${v.open && g.legal ? `${money(g.sell)}${g.buyerFunds != null ? `<div class="subtext">${money(g.buyerFunds)} buyer funds</div>` : ''}${g.factoryOrder != null ? `<div class="subtext">Factory takes up to ${g.factoryOrder} units</div>` : ''}` : '–'}</td>
         <td data-label="Aboard">${held}</td>
         <td data-label="Best known">${known}</td>
         <td class="mk-act">${trade}</td>

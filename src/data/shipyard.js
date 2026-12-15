@@ -24,6 +24,16 @@ export const FRAMES = {
     price: 218000, buildDays: 28, layout: 'old-freighter', length: 235,
     minCrew: 4, optimalCrew: 8, maxCrew: 12, utilitySlots: 4, fuelCapacity: 125, dailyFuel: 5, cargoCapacity: 240, contractScale: 1.6
   },
+  ferry: {
+    id: 'ferry', name: 'Packet ferry', yard: 'penny-ferry', blurb: 'A low-payroll passenger packet. Good bunks and a small hold.',
+    price: 130000, buildDays: 17, layout: 'old-cutter', length: 165,
+    minCrew: 2, optimalCrew: 4, maxCrew: 7, utilitySlots: 3, fuelCapacity: 88, dailyFuel: 3, cargoCapacity: 90, contractScale: 0.95
+  },
+  tender: {
+    id: 'tender', name: 'Long-range tender', yard: 'drift-anchor', blurb: 'Extra fuel and berths for work beyond the reliable depots.',
+    price: 186000, buildDays: 24, layout: 'old-corvette', length: 200,
+    minCrew: 3, optimalCrew: 6, maxCrew: 9, utilitySlots: 4, fuelCapacity: 155, dailyFuel: 4, cargoCapacity: 120, contractScale: 1.15
+  },
   bulk: {
     id: 'bulk', name: 'Bulk frame', blurb: 'A deep-space workhorse. The biggest jobs in the Reach, and the biggest payroll.',
     price: 318000, buildDays: 35, layout: 'bulk', length: 275,
@@ -45,6 +55,7 @@ export const COMPONENTS = {
     options: {
       standard: { name: 'Standard hold', price: 0, effects: {}, blurb: 'The frame\'s normal cargo space.' },
       expanded: { name: 'Expanded hold', price: 26000, effects: { cargo: 80, speedMult: 0.97 }, blurb: '+80 cargo (freight and salvage pay more), a little slower.' },
+      coldchain: { name: 'Insulated clinic hold', yard: 'penny-ferry', price: 24000, effects: { cargo: -15, 'success_Emergency Delivery': 10 }, blurb: '+10% emergency delivery success. Insulation takes 15 cargo space.' },
       cabins: { name: 'Passenger cabins', price: 22000, effects: { cargo: -40, success_Passenger: 8 }, blurb: '+8% passenger success, less cargo.' }
     }
   },
@@ -61,6 +72,7 @@ export const COMPONENTS = {
     options: {
       basic: { name: 'Basic sensors', price: 0, effects: { success_Survey: -4 }, blurb: 'Enough to dock. Weak at survey work and short-sighted on the lanes.' },
       nav: { name: 'Navigation suite', price: 18000, effects: { success_Survey: 6, fuelUseMult: 0.95, scan: 10 }, blurb: '+6% survey success, 5% less fuel, sharper forecasts.' },
+      passive: { name: 'Ninefold passive array', yard: 'drift-anchor', price: 46000, effects: { success_Survey: 9, success_Scouting: 8, scan: 24 }, blurb: '+9% survey and +8% scouting success, with a longer forecast range.' },
       array: { name: 'Survey array', price: 40000, effects: { success_Survey: 14, eventCheck: 3, incidentMult: 0.9, scan: 22 }, blurb: '+14% survey success, better event checks, fewer incidents, the best forecasts.' }
     }
   },
@@ -92,6 +104,8 @@ export const SHIP_CLASSES = {
   concord: { name: 'Concord liner', maker: 'Vesta Shipwrights', design: { frame: 'medium', drive: 'standard', hold: 'cabins', armor: 'standard', sensors: 'nav', hardpoints: 'light', quarters: 'comfort' }, blurb: 'Passenger service with real beds.' },
   mule: { name: 'Mule-class hauler', maker: 'Vega Heavyworks', design: { frame: 'heavy', drive: 'economy', hold: 'expanded', armor: 'standard', sensors: 'basic', hardpoints: 'light', quarters: 'bunks' }, blurb: 'Slow, ugly and profitable.' },
   bastion: { name: 'Bastion armed freighter', maker: 'Vega Heavyworks', design: { frame: 'heavy', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'nav', hardpoints: 'heavy', quarters: 'standard' }, blurb: 'Freight that can look after itself.' },
+  wayfarer: { name: 'Wayfarer packet ferry', maker: 'Penny Ferry Cooperative', yard: 'penny-ferry', design: { frame: 'ferry', drive: 'economy', hold: 'cabins', armor: 'standard', sensors: 'nav', hardpoints: 'light', quarters: 'comfort' }, blurb: 'A small passenger boat for thin routes and short payrolls.' },
+  baseline: { name: 'Baseline survey tender', maker: 'Drift Anchor Survey Yard', yard: 'drift-anchor', design: { frame: 'tender', drive: 'economy', hold: 'standard', armor: 'standard', sensors: 'passive', hardpoints: 'light', quarters: 'standard' }, blurb: 'Long legs and passive sensors. Built for survey work far from fuel.' },
   leviathan: { name: 'Leviathan bulk carrier', maker: 'Canaan Orbital Works', design: { frame: 'bulk', drive: 'economy', hold: 'expanded', armor: 'standard', sensors: 'nav', hardpoints: 'light', quarters: 'bunks' }, blurb: 'The largest hull a private company can register in the Reach.' }
 };
 

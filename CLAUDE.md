@@ -14,7 +14,7 @@ Claude Code loads this file at the start of every session in this repository. It
 
 ## 2. Where the code lives and how to reach it
 
-- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (all work up to v3.6.15).
+- **GitHub:** `Scotian72/TallySpace`. Active branch: `claude/laughing-einstein-hjoy9f` (active development branch).
   - Draft PR **#19** into `main`: https://github.com/Scotian72/TallySpace/pull/19
   - PRs #15 and #17 (Codex) target the old `main` and conflict; recommend closing them.
 - **Download a zip:** https://github.com/Scotian72/TallySpace/archive/refs/heads/claude/laughing-einstein-hjoy9f.zip
@@ -96,6 +96,8 @@ Claude Code loads this file at the start of every session in this repository. It
 
 **V3.6.15 audit.** Fresh Normal and Hard Classic runs preserved 15 and 9 payoffs per 18 careers at one year. With trial freight available, 10 Normal and 7 Hard careers recorded qualifying Arclight deliveries and none proved a regular route within the test horizon. All 24 prequalified Vesta fixtures won their discounted bid and 10 held their terms through 92 days. The [game audit](docs/GAME-AUDIT.md) records the full baseline and the remaining progression gaps.
 
+**V3.6.16 connected freight.** The engine suite passed 293 tests. All four factories received two or three budgeted input shipments in each of three 180-day simulations with the chart available and no player deliveries. Chrome verified the Vesta-to–Little Haven course through the gates, a ten-unit player delivery, next-day production and the exclusive Longward tender. The regional chart passed at 390 px without horizontal overflow.
+
 The bot's output line shows:
 - `fights[w,s,f,b,d]`: fights won, surrendered, fled, beaten, drawn.
 - `pts passed/avoided`: action points passed and avoided.
@@ -131,6 +133,7 @@ The bot's output line shows:
 | Shortages and escorts (v3.6.11) | `Demand`, `Trade`, `Reach`, `Fleet` | `demand.js` |
 | Port and carrier accounts (v3.6.12) | `DemandAccounts`, `Demand`, `Trade` | `demand.js` |
 | Route competition (v3.6.14) | `CarrierCompetition`, `Demand`, `Reach` | `demand.js` |
+| Connected freight and regional specialities (v3.6.16) | `Demand`, `Trade`, `Reach`, `Shipyard`, `Characters` | `demand.js`, `regions.js`, `shipyard.js`, `characters.js` |
 | Living Reach, rival Marrow Line | `Reach` | `reach.js` |
 | Regions and the jump gate | `Regions` | `regions.js`, `systems.js` |
 | Frontier atlas and named areas (v3.6) | `Regions`, `Course`, `Trade` | `frontierChart.js` |

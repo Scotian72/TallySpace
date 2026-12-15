@@ -869,6 +869,7 @@ export default class GameSession {
     if (!m) return 'Unknown module.';
     if (this.hasModule(id)) return 'Already installed.';
     if (this.ship.travelPlan) return 'Dock at a yard first.';
+    if (m.yard && m.yard !== this.ship.location) return `Installed at ${systemById[m.yard].short}.`;
     if (!this.currentSystem.yard) return 'No shipyard at this station (try New Canaan or Arclight).';
     if ((this.ship.modules ?? []).length >= (this.ship.utilitySlots ?? 3)) return 'No free utility slots.';
     if (this.company.cash < m.price) return `Costs ${formatTallies(m.price)}.`;
@@ -884,7 +885,7 @@ export default class GameSession {
     this.trackFinance({ otherExpense: m.price });
     this.ship.modules = [...(this.ship.modules ?? []), id];
     this.stats.modulesBought += 1;
-    if (id === 'extended-tanks') this.ship.fuel = Math.min(this.ship.fuel, this.getFuelCapacity());
+    if (m.effects.fuelCap) this.ship.fuel = Math.min(this.ship.fuel, this.getFuelCapacity());
     return this.say(`${m.name} installed at ${this.currentSystem.short} for ${formatTallies(m.price)}.`);
   }
 

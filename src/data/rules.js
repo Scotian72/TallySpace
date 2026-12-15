@@ -167,6 +167,8 @@ export const MODULES = {
   'sensor-suite': { name: 'Sensor Suite', price: 12000, effects: { success_Survey: 10, eventCheck: 5, incidentMult: 0.85, scan: 15 }, blurb: '+10% survey success, better event checks, fewer incidents, sharper forecasts.' },
   'crew-refit': { name: 'Crew Quarters Refit', price: 8000, effects: { fatigueMult: 0.85 }, blurb: 'Crew tire 15% slower.' },
   'turret-hardpoint': { name: 'Turret Hardpoint', price: 13000, effects: { success_Escort: 12, eventCheck: 2 }, blurb: '+12% escort success, a better answer to pirates, and +15 combat rating.' },
+  'reed-trauma-kit': { name: 'Reed Trauma Kit', yard: 'tessara-ring', price: 14500, effects: { healMult: 1.65, 'success_Emergency Delivery': 5 }, blurb: 'Injuries heal 65% faster, with +5% emergency delivery success.' },
+  'longward-baffles': { name: 'Longward Engine Baffles', yard: 'drift-anchor', price: 16500, effects: { fuelUseMult: 0.88, wearMult: 0.9, speedMult: 0.96 }, blurb: '12% less fuel and 10% less wear, at 4% lower speed.' },
   'mining-rig': { name: 'Mining Rig', price: 22000, effects: { 'success_Mining': 4 }, blurb: 'Cutting lasers and an ore hopper. Needed for mining contracts.' }
 };
 

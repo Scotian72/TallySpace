@@ -30,6 +30,12 @@ export const REGIONS = {
   ...Object.fromEntries([...FRONTIER, ...CONTACT_REGIONS].map(({ stations, areas, lanes, ...region }) => [region.id, region]))
 };
 
+export const REGIONAL_WORK = {
+  pilgrim: { types: ['Passenger', 'Emergency Delivery'], rate: 1.18, broker: 'Ferry and clinic network' },
+  longward: { types: ['Survey', 'Scouting'], rate: 1.24, broker: 'Longward survey offices' },
+  'tessaran-roads': { types: ['Freight', 'Salvage Lead'], rate: 1.16, broker: 'Tessaran yard and exchange' }
+};
+
 // Jump gates. `portal` places the gate's exit on each side's map.
 export const GATES = [
   {

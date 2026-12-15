@@ -10,20 +10,21 @@
 //     yard that built them; take delivery while docked there.
 import { formatTallies } from '../currency.js';
 import { createLoan } from './Loan.js';
-import { buildShip, designPrice, designStats, normalizeDesign, sanitizeShipName, tradeInValue } from './ShipBuilder.js';
+import { buildShip, designOptions, designPrice, designStats, normalizeDesign, sanitizeShipName, tradeInValue } from './ShipBuilder.js';
 import * as Trade from './Trade.js';
-import { SHIP_CLASSES, SHIPYARD_RULES as R, USED_QUIRKS_BAD, USED_QUIRKS_GOOD, SHIP_NAME_PARTS } from '../data/shipyard.js';
+import { FRAMES, SHIP_CLASSES, SHIPYARD_RULES as R, USED_QUIRKS_BAD, USED_QUIRKS_GOOD, SHIP_NAME_PARTS } from '../data/shipyard.js';
 import { DIFFICULTIES, MODULES } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
 import { offloadForTrade, tradeInFlightDeckBlocker } from './Hangar.js';
 
-const CLASS_IDS = Object.keys(SHIP_CLASSES);
+const CLASS_IDS = Object.keys(SHIP_CLASSES).filter((id) => !SHIP_CLASSES[id].yard);
 
 function registryNumber(rng) { return `NC-${rng.int(1000, 9999)}`; }
 
 function usedListing(s, systemId, index) {
   const { rng } = s;
-  const classId = rng.pick(CLASS_IDS);
+  const specialty = index === 0 && Object.keys(SHIP_CLASSES).find((id) => SHIP_CLASSES[id].yard === systemId);
+  const classId = specialty || rng.pick(CLASS_IDS);
   const cls = SHIP_CLASSES[classId];
   const ageYears = rng.int(4, 26);
   const condition = Math.max(48, Math.min(94, Math.round(94 - ageYears * 1.4 + rng.int(-6, 6))));
@@ -57,7 +58,7 @@ export function getYardBlocker(s) {
   if (s.isOver) return 'The company is closed.';
   if (s.hasBlockingEvent) return 'Deal with the current situation first.';
   if (s.ship.travelPlan) return 'Dock at a shipyard first.';
-  if (!s.currentSystem.yard) return 'No shipyard here: New Canaan and Arclight Yard sell ships.';
+  if (!s.currentSystem.yard) return 'No shipyard here. The Bridge chart shows which ports have yards.';
   if (s.ship.activeContract) return 'Finish your contract first.';
   if (Trade.holdUsed(s)) return 'Sell the trade goods in the hold first.';
   return null;
@@ -137,9 +138,15 @@ export function buyUsedShip(s, listingId, financed = true) {
   return completePurchase(s, ship, quote, financed, `Bought the used ${cls.name}`);
 }
 
+export function designYardBlocker(design, station) {
+  const normalized = normalizeDesign(design);
+  const item = [FRAMES[normalized.frame], ...designOptions(normalized)].find((option) => option.yard && option.yard !== station);
+  return item ? `${item.name} is built at ${systemById[item.yard].short}.` : null;
+}
+
 export function orderShip(s, design, name) {
   const g = s.guard(); if (g) return g;
-  const blocker = getYardBlocker(s);
+  const blocker = getYardBlocker(s) ?? designYardBlocker(design, s.ship.location);
   if (blocker) return s.say(`Can't order a ship: ${blocker}`, false);
   if (s.shipOrder) return s.say(`The yard is already building the ${s.shipOrder.name}.`, false);
   const d = normalizeDesign(design);

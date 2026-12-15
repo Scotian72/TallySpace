@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.15)
+## 1. Where things stand (v3.6.16)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -40,7 +40,9 @@ V3.6.13 establishes the Galactic Tally as the standard unit of currency. Amounts
 
 V3.6.14 gives incumbents priority on selected supply loads and lets proven companies bid for the work. Competitors pay operating bills, trim dangerous work when the books turn, and can move into convoy escorting or close. Winning gives the player priority on future loads, with renewal based on delivery performance.
 
-V3.6.15 makes switching carriers depend on a genuine price or service advantage. The four supply lanes benchmark recent deliveries and comparable fees. Arclight requires a corridor record and a credible lower-priced or faster proposal against an active incumbent. The [current game audit](GAME-AUDIT.md) records the progression and economy gaps this exposes.
+V3.6.15 makes switching carriers depend on a genuine price or service advantage. The four supply lanes benchmark recent deliveries and comparable fees. Arclight requires a corridor record and a credible lower-priced or faster proposal against an active incumbent. The [v3.6.15 game audit](GAME-AUDIT.md) records the progression and economy gaps this exposed.
+
+V3.6.16 connects the four supply lanes through optional factory inputs. The procurement budget and cargo are finite. Trim the load, backhaul to a works, or stay with familiar jobs. Outlying charts list work premiums and locally available ships, fittings, and crew.
 
 | Frontier region | Why to visit |
 |---|---|
@@ -89,6 +91,14 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 - **Take command:** swap which ship you fly when two are docked together.
 - ~~Officer slots with real roles~~ (done in v2.7: Pilot, Chief Engineer, Security Chief). Next: a **quartermaster** (cargo and pay) and a **medic** post.
 - **Bigger money sinks:** hull refits that raise max condition, crew training, station property.
+
+### Surveying and gate traffic
+
+Public jump gates are maintained routes with tolls and local clearances. A future survey expedition can turn a relay clue into a verified jump point by taking readings on site and testing the passage. The first completed chart could be kept for company use, sold to a broker, or shared to open a rescue or commercial corridor. Passage limits, uncertain exit conditions, and a charted way home give scout crews and sensors work that matters.
+
+A gate authority could match a local warrant to a transponder and hail the crew before clearing a departure. Cargo inspections and official holds would vary by jurisdiction. A captain could clear the warrant, use a broker or bribe at a cost, or take a charted unregistered passage that still has fuel and hull limits. Treat a warrant as an active situation with ways to respond even if a gate refuses passage.
+
+Captain calls already have a portrait, ship, location and response choices. Extend that interface for station traffic control and ship-to-ship hails. Use live viewscreens near ports and ships, and dated recordings or relay bursts for distant contacts. A captain out of contact follows standing orders until a relay or port brings them back within reach.
 
 ### Phase 4b: Story that builds over time
 This is where the multi-book approach fits: a captain and crew who carry forward.

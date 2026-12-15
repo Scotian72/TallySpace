@@ -8,7 +8,7 @@ import { REACH_RULES as R, RIVAL, RIVAL_REACH, CONDITIONS } from '../data/reach.
 import { CONTRACT_TYPE_NAMES, CONTRACT_TYPES } from '../data/rules.js';
 const BOOM_TYPES = CONTRACT_TYPE_NAMES.filter((t) => !CONTRACT_TYPES[t].illegal && !CONTRACT_TYPES[t].requiresModule);
 import { systems, systemById } from '../data/systems.js';
-import { REGIONS, CORE_REGIONS, GATE_RULES } from '../data/regions.js';
+import { REGIONS, REGIONAL_WORK, CORE_REGIONS, GATE_RULES } from '../data/regions.js';
 import { gateBlocker } from './Regions.js';
 import * as Factions from './Factions.js';
 import { FACTIONS } from '../data/factions.js';
@@ -156,9 +156,14 @@ export function contractWorld(s) {
     boomType: (id) => conditionsAt(s, id).find((c) => CONDITIONS[c.type].boom)?.data?.type ?? null,
     boardDelta: (id) => (standingOf(s, id) >= R.preferredAt ? 1 : standingOf(s, id) < R.distrustedBelow ? -1 : 0) + Factions.boardDelta(s, id),
     pay: (originId, destId, type) => {
-      // The Shoals pay a frontier premium on work that starts there.
-      let mult = (1 + (standingOf(s, originId) - 50) * R.payPerPoint) * (REGIONS[systemById[originId]?.region]?.payMult ?? 1);
+      const region = systemById[originId]?.region;
+      let mult = (1 + (standingOf(s, originId) - 50) * R.payPerPoint) * (REGIONS[region]?.payMult ?? 1);
       const notes = [];
+      const premium = REGIONAL_WORK[region];
+      if (premium?.types.includes(type)) {
+        mult *= premium.rate;
+        notes.push(`${premium.broker}: +${Math.round((premium.rate - 1) * 100)}% pay`);
+      }
       const fm = Factions.payMult(s, originId);
       if (Math.abs(fm - 1) >= 0.01) {
         mult *= fm;

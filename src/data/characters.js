@@ -1,5 +1,5 @@
 import { formatTallies } from '../currency.js';
-// People worth knowing. Six written characters who turn up in the recruit
+// Written characters turn up in the recruit
 // pool at one station and stay there until you hire them. Once aboard your
 // own ship, each one's story moves on in beats: scripted events that fire
 // after enough days together (and sometimes only in the right place). Their
@@ -140,6 +140,36 @@ export const CHARACTERS = [
       { event: 'hask-stories', after: 20, context: 'docked' },
       { event: 'hask-reef', after: 20, context: 'docked', when: (s) => s.ship.location === 'pale-reef' }
     ]
+  },
+  {
+    id: 'sela',
+    name: 'Sela Mercer',
+    species: 'human',
+    archetype: 'Gate Technician',
+    station: 'penny-ferry',
+    attributes: { command: 76, navigation: 57, engineering: 71, tactical: 39, resolve: 67 },
+    traits: ['Disciplined', 'Fixer'],
+    wage: 188,
+    hiddenPotential: 65,
+    rolePreference: 'command',
+    personalHistory: 'Signed too few ferries off the slips during a winter fuel shortage. Still has the names of everyone stranded in the waiting room.',
+    pitch: 'A former ferry dispatcher who can run a mixed passenger and freight watch. She wants a ship with enough budget to keep its promises.',
+    beats: []
+  },
+  {
+    id: 'iren',
+    name: 'Iren Vale',
+    species: 'human',
+    archetype: 'Veteran Pilot',
+    station: 'ninefold-signal',
+    attributes: { command: 61, navigation: 87, engineering: 62, tactical: 42, resolve: 73 },
+    traits: ['Cautious', 'Spacer Born'],
+    wage: 208,
+    hiddenPotential: 55,
+    rolePreference: 'navigation',
+    personalHistory: 'Spent a decade making films of faint repeaters and selling the charts to pay for repairs. Keeps the recordings even when nobody wants them.',
+    pitch: 'A survey navigator who has brought more than one underfuelled ship back. They would like to fly one with a working passive array.',
+    beats: []
   }
 ];
 export const CHARACTER_BY_ID = Object.fromEntries(CHARACTERS.map((c) => [c.id, c]));
