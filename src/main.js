@@ -310,6 +310,7 @@ const handlers = {
     if (q.laidOff) parts.push(`${q.laidOff} crew have no bunk on your ship and will be laid off (${formatTallies(q.severance)} severance).`);
     if (window.confirm(parts.join(' '))) commit(session.sellFleetShip(id));
   },
+  'rename-crew': ({ roster, index, name }) => commit(session.renameCrew(roster, index, name)),
   'rename-ship': () => {
     const name = window.prompt('New name for your ship:', session.ship.name);
     if (name != null) commit(session.renameShip(name));

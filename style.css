@@ -884,6 +884,12 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .crew-job-record > li + li { margin-top: .6rem; }
 .crew-job-record p { margin: .2rem 0; }
 .crew-job-record ul { padding-left: 1.05rem; }
+.crew-rename summary { cursor: pointer; color: var(--accent); padding: .25rem .4rem; }
+.crew-rename form { display: flex; flex-wrap: wrap; gap: .35rem; margin: .25rem 0; }
+.crew-rename input { max-width: 100%; }
+.company-registry-list { list-style: none; padding: 0; margin: .4rem 0 .7rem; }
+.company-registry-list li { display: flex; justify-content: space-between; align-items: center; gap: .7rem; padding: .45rem 0; border-bottom: 1px solid var(--border); }
+.company-registry-list small { display: block; color: var(--muted); }
 .company-offer { display: grid; gap: .35rem; }
 .company-offer p, .company-offer h3 { margin: 0; }
 .deck-conversation .company-offer { border-top: 1px solid var(--deck-edge); margin-top: .75rem; padding-top: .75rem; }

@@ -33,6 +33,7 @@ import { resolveFleetCall } from './FleetCalls.js';
 import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
 import * as Officers from './Officers.js';
+import { renameCrew } from './CrewNames.js';
 import { answerCrewReview, safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { dueSurvivorScene, loadSurvivorBond } from './SurvivorBonds.js';
@@ -1096,6 +1097,8 @@ export default class GameSession {
   takeDelivery(financed = true) { return Yard.takeDelivery(this, financed); }
   sellModule(id) { return Yard.sellModule(this, id); }
   renameShip(name) { return Yard.renameShip(this, name); }
+
+  renameCrew(roster, index, name) { return renameCrew(this, roster, index, name); }
 
   // ------------------------------------------------------------ contracts
 

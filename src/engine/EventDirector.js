@@ -347,7 +347,7 @@ export function applyEffects(s, fx, ctx) {
     const dessa = s.crewGenerator.generateUniqueBatch(1, taken)[0];
     if (dessa) {
       Object.assign(dessa, {
-        name: RIVAL.owner, archetype: 'Veteran Pilot', wage: 260, baseWage: 260, morale: 70, loyalty: 60,
+        name: RIVAL.owner, uniqueName: true, archetype: 'Veteran Pilot', wage: 260, baseWage: 260, morale: 70, loyalty: 60,
         traits: ['Natural Leader', 'Greedy'],
         personalHistory: `Built ${RIVAL.full} from one salvaged hauler at Arclight Yard, and lost it to you.`
       });

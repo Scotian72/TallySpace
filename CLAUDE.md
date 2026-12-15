@@ -100,6 +100,8 @@ Claude Code loads this file at the start of every session in this repository. It
 
 **V3.6.17 earned freight and rescue.** All 298 regression tests passed. Chrome won a Vesta bid, assigned the second ship, rescued Etta while the freighter was working, transferred her onto it, and reloaded with the return voyage, operating ledger and civilian work agreement intact. The browser ship was paid 5,399 GT for 40 units but showed a 2,339 GT cash loss once the empty return departed. With the day’s remaining fuel valued at assignment prices the operating estimate was 1,099 GT below zero. In three paired Vesta trials, a light tender with two hands was profitable in two while the larger Mule was profitable in none.
 
+**V3.6.23 company registry and crew names.** Public jobs can have a stable company sponsor selected by sector, work type and reputation without a new source of funds. Ninefold and Reed negotiate from the existing demand books. `CrewNames` updates live name references on hangar seats, voyage witnesses and pending encounters while preserving historical records.
+
 **V3.6.22 crew debriefs.** `CrewSafety` reads new job pressure and the saved answer from each crew record. Supporting someone charges relief cover and builds loyalty. Repeated strain can block risky jobs across flagship, independent ships and formations. Resignation notices follow the person and take effect in port.
 
 **V3.6.21 station decks and crew job records.** Hollow Drift, Kejik Gate and Penny Ferry have port-specific maps and recruiting contacts. Penny Ferry’s clinic quotes direct medical freight at the Little Haven pickup. `CrewJobMemory` saves outcomes and witnessed moments on individual crew records, with a departure manifest for formation contracts.
@@ -147,6 +149,7 @@ The bot's output line shows:
 | Route competition (v3.6.14) | `CarrierCompetition`, `Demand`, `Reach` | `demand.js` |
 | Connected freight and regional specialities (v3.6.16) | `Demand`, `Trade`, `Reach`, `Shipyard`, `Characters` | `demand.js`, `regions.js`, `shipyard.js`, `characters.js` |
 | Delegated freight and Etta’s rescue (v3.6.17) | `Demand`, `Fleet`, `Characters`, `EventDirector` | `demand.js`, `characters.js` |
+| Company registry and crew names (v3.6.23) | `ContractBoard`, `Demand`, `CrewNames` | `companies.js`, existing contract and crew records |
 | Crew debriefs and refusal (v3.6.22) | `CrewSafety`, `CrewJobMemory`, `UIController` | Individual crew records and existing mission results |
 | Regional decks and crew job records (v3.6.21) | `StationDeck`, `CrewJobMemory`, `FleetCommand` | `StationDecks.js`, existing hiring pools and contract results |
 | Vesta company office and dispatch (v3.6.20) | `Demand`, `CompanyWork`, `StationDeck` | `companyOffices.js`, existing Vesta ledger |

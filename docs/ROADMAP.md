@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.22)
+## 1. Where things stand (v3.6.23)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -14,7 +14,7 @@ V3.6.1 gives both opening scenarios a direct next action and adds operating acco
 
 V3.6.2 lets captains walk away from opportunities and pull out of commitments. People act without an answer, and the consequences are recorded in crew histories, port and faction standings, and company accounts.
 
-The bridge atlas now charts 48 stations across eight regions. Its 81 lanes include ten gates, and the six frontier regions add 69 named areas to the flight simulator. The company transit licence opens the whole gate network. Every region has a working shipyard and local freight, recruitment, fuel, and trade.
+The atlas defines 58 stations across ten regions, 97 lanes including 12 jump gates, and 108 named route locations. The Red Verge and Tessaran Roads charts become available through first contact.
 
 V3.6.3 gives the Cinder Belt a supply chain you can fly and manage from the map. Ore from Ember Wells becomes plates at Tern Kilns. Bellows makes parts from the plates that arrive. Windlass Freight takes tenders you pass or leave open past the deadline. Its shipment reports are visible from the atlas.
 
@@ -45,6 +45,8 @@ V3.6.15 makes switching carriers depend on a genuine price or service advantage.
 V3.6.16 connects the four supply lanes through optional factory inputs. The procurement budget and cargo are finite. Trim the load, backhaul to a works, or stay with familiar jobs. Outlying charts list work premiums and locally available ships, fittings, and crew.
 
 V3.6.17 lets an eligible captain run each earned supply lane while the flagship works elsewhere. The route records paid freight, operating costs, empty returns, cargo received and missed pickups. Etta Idris starts with a remembered rescue and a civilian work restriction.
+
+V3.6.23 adds named company clients at local, regional and interregional scale. All four operating supply lanes offer direct office negotiations. Generated crew can be renamed while authored identities stay fixed.
 
 V3.6.22 lets crew bring up rough jobs in a debrief. Support builds loyalty and relieves strain. Bad outcomes and emergencies can build enough strain for a crew member to refuse risky work or give notice.
 

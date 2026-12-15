@@ -1,6 +1,7 @@
 // The local contract board. Jobs are posted at a station and only appear
 // while you're docked there. Posted pay depends on risk, length, type and
 // your reputation; ship-specific bonuses (cargo, modules) apply on top.
+import { companyForJob } from '../data/companies.js';
 import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES, CONTRACT_PAY as PAY } from '../data/rules.js';
 import { laneDays } from '../data/systems.js';
 
@@ -61,8 +62,11 @@ export default class ContractBoard {
     const local = world ? world.pay(origin.id, destination.id, type) : { mult: 1, notes: [] };
     const payout = Math.round((PAY.base + durationDays * (PAY.perDay + risk * PAY.perDayRisk)) * rules.payMult * repMult * (premium ? 1.2 : 1) * local.mult * (1 + this.rng.int(-8, 10) / 100));
     const cargo = this.rng.pick(TYPE_FLAVOR[type]);
+    const serial = this.nextId++;
+    const companyId = companyForJob(serial, origin.region, type, reputation);
     return {
-      id: `CT-${this.nextId++}`,
+      id: `CT-${serial}`,
+      ...(companyId ? { companyId } : {}),
       type,
       origin: origin.id,
       destination: destination.id,

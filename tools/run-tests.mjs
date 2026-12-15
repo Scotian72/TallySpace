@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { crewStrain, reviewOpen, safetyBlocker } from '../src/engine/CrewSafety.js';
 import { noteJobMoment, rememberJob } from '../src/engine/CrewJobMemory.js';
+import { crewNameLocked } from '../src/engine/CrewNames.js';
+import { COMPANIES, COMPANY_BY_ID } from '../src/data/companies.js';
 import { STATION_DECKS } from '../src/ui/StationDecks.js';
 import { beside, deckPath, walkable } from '../src/ui/DeckArt.js';
 import { canVisitDeck } from '../src/ui/StationDeck.js';
@@ -6080,6 +6082,73 @@ test('CR5 a fleet captain can decline dangerous work and answer a debrief over d
   assert.equal(evaluateOffer(g, entry, fleetView(g, entry), { ...offer, risk: 70 }), null);
   assert.ok(g.reviewCrewJob(entry.id, person.name, 'fleet-b', 'backed').ok);
   assert.equal(safetyBlocker(entry.crew, entry.ship, { ...offer, risk: 70 }, g.day), null);
+});
+
+test('CT1 public jobs acquire clients across all three accessible company tiers', () => {
+  const g = newTestGame();
+  const board = g.contractBoard;
+  const origin = g.currentSystem;
+  const tiersFor = (rep) => Array.from({ length: 18 }, () => board.generateContract(g.day, origin, rep, null, { kind: 'Freight' }))
+    .map(({ companyId }) => COMPANY_BY_ID[companyId]?.tier);
+  assert.ok(tiersFor(20).every((tier) => tier === 'local'));
+  assert.deepEqual(new Set(tiersFor(40)), new Set(['local', 'regional']));
+  assert.deepEqual(new Set(tiersFor(70)), new Set(['local', 'regional', 'interregional']));
+  assert.ok(Object.keys(REGIONS).every((region) => COMPANIES.some((company) => company.regions.includes(region))));
+  assert.ok(COMPANIES.every((company) => systemById[company.home]));
+});
+
+test('CT2 the Longward relay takes a negotiated supply booking at Coldstock', () => {
+  let g = newDemandGame({ routeId: 'longward' });
+  const { opened } = g.demand.longward.tender;
+  g.ship.location = 'ninefold-signal';
+  assert.ok(g.negotiateDirect('longward', opened, 'listed').ok);
+  const quote = g.demand.longward.tender.directQuote;
+  g = roundTrip(g);
+  g.ship.location = 'coldstock';
+  assert.ok(g.acceptContract(`DM-longward-${opened}-haul`, null, true).ok);
+  assert.equal(g.ship.activeContract.destination, 'ninefold-signal');
+  assert.equal(g.demand.longward.tender.booking.playerFee, quote.fee);
+});
+
+test('CN1 renaming a flight crew member keeps the berth assignment and old job record after reload', () => {
+  let g = newFlightDeckGame({ prepared: true });
+  const old = g.ship.hangar.craft[0].roles.pilot;
+  const index = g.company.crew.findIndex((person) => person.name === old);
+  const pilot = g.company.crew[index];
+  const job = { id: 'pilot-log', type: 'Freight', origin: 'new-canaan', destination: 'arclight-yard' };
+  rememberJob(g.day, [pilot], g.ship, job, 'SUCCESS');
+  assert.equal(g.renameCrew('flagship', index, 'Juno Okafor').ok, false);
+  const another = g.company.crew.find((person) => person !== pilot);
+  assert.equal(g.renameCrew('flagship', index, another.name.toUpperCase()).ok, false);
+  assert.ok(g.renameCrew('flagship', index, '  Elia   Wren  ').ok);
+  assert.equal(g.company.crew[index], pilot);
+  assert.equal(g.ship.hangar.craft[0].roles.pilot, 'Elia Wren');
+  g = roundTrip(g);
+  assert.equal(g.ship.hangar.craft[0].roles.pilot, 'Elia Wren');
+  assert.equal(g.company.crew.find(({ name }) => name === 'Elia Wren').crewJobs[0].id, 'pilot-log');
+  const teo = g.company.crew.findIndex(({ characterId }) => characterId === 'teo');
+  assert.ok(teo >= 0);
+  assert.equal(g.renameCrew('flagship', teo, 'Different Story').ok, false);
+  assert.ok(crewNameLocked({ name: 'Dessa Marrow' }), 'Dessa keeps her name in earlier saves');
+});
+
+test('CN2 a fleet rename carries witness references forward on live jobs and fleet manifests', () => {
+  const g = newFleetCommandGame({ shipCount: 2 });
+  const entry = g.fleet[0];
+  const person = entry.crew[0];
+  const old = person.name;
+  const trip = { id: 'live-trip', type: 'Freight', origin: entry.ship.location, destination: 'arclight-yard' };
+  noteJobMoment(trip, g.day, 'Called for a fuel tender.', [person], true);
+  entry.ship.activeContract = trip;
+  assert.ok(g.fleetCommandAction('create', 'Name Test').ok);
+  const group = g.fleetCommand.groups[0];
+  group.run = { job: { witnesses: [{ id: entry.id, names: [old] }] } };
+  assert.ok(g.renameCrew(entry.id, 0, 'Sana Pell').ok);
+  assert.deepEqual(group.run.job.witnesses[0].names, ['Sana Pell']);
+  assert.deepEqual(trip.crewAtRisk, ['Sana Pell']);
+  rememberJob(g.day, [person], entry.ship, trip, 'SUCCESS');
+  assert.equal(person.crewJobs[0].pressure, 1);
+  assert.match(person.crewJobs[0].moments[0].text, /fuel tender/);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

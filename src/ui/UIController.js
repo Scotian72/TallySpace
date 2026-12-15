@@ -1,6 +1,7 @@
 // Renders a GameSession into the page. Buttons carry data-action attributes;
 // one delegated listener hands them to main.js, which calls the engine,
 // autosaves and re-renders. Nothing here changes game state directly.
+import { COMPANIES, COMPANY_BY_ID, COMPANY_TIERS } from '../data/companies.js';
 import { companyOffer } from './CompanyWork.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
 import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
@@ -10,6 +11,7 @@ import { gateBlocker, tollBlocker, isGateLane, isGateStation, regionOf } from '.
 import { BORDER, EXCHANGE } from '../data/contact.js';
 import { chartKnown, contactTraffic, destinationAccess, isContactRegion } from '../engine/Contacts.js';
 import { demandTraffic, fleetAssignment } from '../engine/Demand.js';
+import { crewNameLocked } from '../engine/CrewNames.js';
 import { reviewStatement, REVIEW_DAYS, safetyView } from '../engine/CrewSafety.js';
 import { describeCrewJob, jobResponsibility } from '../engine/CrewJobMemory.js';
 import { survivorBondNotes } from '../engine/SurvivorBonds.js';
@@ -266,6 +268,12 @@ export default class UIController {
       e.preventDefault();
       this.dispatch(target.dataset.action, target.dataset.arg, target);
     });
+    document.addEventListener('submit', (e) => {
+      const form = e.target.closest('[data-crew-rename]');
+      if (!form) return;
+      e.preventDefault();
+      this.onAction('rename-crew', { roster: form.dataset.roster, index: Number(form.dataset.index), name: form.elements.crewName.value });
+    });
     document.addEventListener('input', (e) => {
       if (e.target.id === 'design-name') this.designName = e.target.value;
     });
@@ -370,7 +378,7 @@ export default class UIController {
       this.el('company-call')?.focus();
       return;
     }
-    if (action === 'direct-pickup' && Object.hasOwn(systemById, arg)) {
+    if ((action === 'direct-pickup' || action === 'company-port') && Object.hasOwn(systemById, arg)) {
       this.mapDispatch = '';
       this.mapSelection = arg;
       this.mapOverview = false;
@@ -1134,7 +1142,7 @@ export default class UIController {
     }).join('');
 
     const party = d.crew.map((c, i) => `<li><span>${esc(c.name)} <small class="subtext">ENG ${Math.round(c.effectiveSkill('engineering'))} · ${money(c.wage)}/day</small></span>
-      <span><button type="button" class="chip-btn" data-action="derelict-bring" data-arg="${i}" ${Derelict.bringBlocker(s, c) || s.isOver ? 'disabled' : ''}>Bring aboard</button>
+      <span>${this.crewRenameForm(s, c, 'derelict', i)}<button type="button" class="chip-btn" data-action="derelict-bring" data-arg="${i}" ${Derelict.bringBlocker(s, c) || s.isOver ? 'disabled' : ''}>Bring aboard</button>
       <button type="button" class="chip-btn" data-action="derelict-release" data-arg="${i}" ${!atSite || s.isOver ? 'disabled' : ''}>Let go (${money(c.wage * 2)})</button></span></li>`).join('');
     const skiffCrew = s.company.crew.map((c, i) => (c.isFounder || c === s.ship.captain ? '' : `<button type="button" class="chip-btn" data-action="derelict-send" data-arg="${i}" ${Derelict.sendBlocker(s, c) || s.isOver ? 'disabled' : ''}>Send ${esc(c.name.split(' ')[0])}</button>`)).join('');
     const recruits = atSite ? s.company.availableCrew.map((c, i) => `<li><span>${esc(c.name)} <small class="subtext">ENG ${c.attributes.engineering} · ${money(Math.max(55, Math.round(c.wage * DERELICT_RULES.partyWageShare)))}/day</small></span>
@@ -1204,9 +1212,10 @@ export default class UIController {
     const trialControl = trial ? `<div class="controls"><button type="button" class="btn-secondary" data-action="arclight-trial"
       ${trial.blocker || s.guard() ? 'disabled' : ''}>Request Arclight trial freight</button>
       <span class="subtext">${esc(trial.blocker ?? 'Reassign one listing to freight that counts toward a regular Arclight bid.')}</span></div>` : '';
-    const companyCalls = directWork.filter(({ callDay, quote }) => callDay || quote).map((work) => companyOffer(s, work)).join('');
+    const companyCalls = directWork.filter(({ onSite, callDay, quote }) => onSite || callDay || quote).map((work) => companyOffer(s, work)).join('');
     const quotes = s.contractBoard.contracts.map((c) => ({ c, q: s.getContractQuote(c) }));
     const cards = quotes.map(({ c, q }) => {
+      const sponsor = Object.hasOwn(COMPANY_BY_ID, c.companyId) ? COMPANY_BY_ID[c.companyId] : null;
       const rules = CONTRACT_TYPES[c.type];
       const costs = q.wages + q.fuelCost + q.toll + q.robotCost;
       const net = q.expected - costs;
@@ -1219,6 +1228,7 @@ export default class UIController {
       return `<li class="contract${q.blocker ? ' contract--blocked' : ''}${suggested ? ' contract--suggested' : ''}"${suggested ? ' data-opening-contract aria-label="Suggested first contract"' : ''}>
         <div class="contract-head">${typeBadge(c.type)}<span class="tag tag--family">${esc(familyOf(c.type))}</span>${q.illegal ? '<span class="tag tag--illegal" title="Against the law: no reputation, and the Patrol notices">Illegal</span>' : ''}${c.premium ? '<span class="tag tag--gold">Premium</span>' : ''}${riskTag(c.risk)}<span class="contract-dest">${icon('route')} ${esc(systemById[c.destination].short)}</span></div>
         <p class="contract-desc">${suggested ? '<strong>Suggested first job. </strong>' : ''}${esc(c.description)} <span class="subtext">${esc(rules.blurb)}</span></p>
+        ${sponsor ? `<p class="subtext">${esc(sponsor.name)} · ${esc(sponsor.industry)}</p>` : ''}
         ${isCorridorTrial(c) ? '<p class="subtext">An on-time delivery counts toward an Arclight Supply Run bid.</p>' : ''}
         ${(c.notes ?? []).length || q.toll ? `<div class="contract-reqs">${q.toll ? `<span class="tag tag--gate">Through the gate to ${esc(REGIONS[regionOf(c.destination)].short)} · toll ${money(q.toll)}</span>` : ''}${(c.notes ?? []).map((n) => `<span class="tag tag--world">${esc(n)}</span>`).join('')}</div>` : ''}
         <div class="contract-stats">
@@ -1573,6 +1583,16 @@ export default class UIController {
       </li>`).join('')}</ol></details>`;
   }
 
+  crewRenameForm(s, person, roster, index) {
+    if (crewNameLocked(person)) return '';
+    return `<details class="crew-rename">
+      <summary aria-label="Rename ${esc(person.name)}">Rename</summary>
+      <form data-crew-rename data-roster="${esc(roster)}" data-index="${index}">
+        <input type="text" name="crewName" value="${esc(person.name)}" aria-label="New name for ${esc(person.name)}" required maxlength="48">
+        <button type="submit" class="btn-secondary btn-small" ${s.guard() ? 'disabled' : ''}>Save name</button>
+      </form></details>`;
+  }
+
   crewCard(s, c, index) {
     const sp = specialistOf(c)?.identity ?? species[c.species]?.name ?? 'Human';
     const traitTags = c.traits.map((t) => {
@@ -1605,6 +1625,7 @@ export default class UIController {
         ${this.crewJobs(c)}
         ${c.milestones?.length ? `<details class="crew-record"><summary>Service record</summary><ul>${c.milestones.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
         <div class="crew-actions">
+          ${this.crewRenameForm(s, c, 'flagship', index)}
           ${c.isCaptain ? '' : `<button type="button" data-action="captain" data-arg="${index}" ${s.isOver || !c.isFit ? 'disabled' : ''}>Make captain</button>`}
           ${c.isFounder || c.isPartner ? '' : `<button type="button" class="btn-ghost btn-ghost--danger" data-action="dismiss" data-arg="${index}" ${s.isOver || !docked ? 'disabled' : ''} title="${docked ? `Severance: ${money(s.crewDailyPay(c) * 3)}` : 'Dock first'}">Let go</button>`}
         </div>
@@ -1954,6 +1975,7 @@ export default class UIController {
         ${this.crewJobs(c)}
         ${crewPayRequest(s, c, i, e)}</div>
       <div class="controls">
+        ${this.crewRenameForm(s, c, e.id, i)}
         ${ship.captain !== c ? `<select data-action="fleet-post" data-ship="${esc(e.id)}" data-index="${i}" aria-label="Post for ${esc(c.name)}" ${s.isOver ? 'disabled' : ''}><option value="">No post</option>${POST_IDS.map((id) => `<option value="${id}" ${c.post === id ? 'selected' : ''}>${esc(POSTS[id].name)}</option>`).join('')}</select>` : ''}
         ${ship.captain !== c ? `<button type="button" class="btn-ghost" data-action="fleet-captain" data-arg="${esc(e.id)}|${i}" ${!c.isFit || s.isOver ? 'disabled' : ''}>Make captain</button>` : ''}
         ${meet ? `<button type="button" class="btn-ghost" data-action="fleet-transfer-out" data-arg="${esc(e.id)}|${i}" ${s.company.crew.length >= s.ship.maxCrew ? 'disabled title="No free bunk on your ship"' : ''}>To your ship</button>` : ''}
@@ -2040,6 +2062,19 @@ export default class UIController {
 
   // -------------------------------------------------------------- reach
 
+  companyRegistry(s) {
+    const tiers = Object.entries(COMPANY_TIERS).map(([tier, detail]) => {
+      const local = COMPANIES.filter((company) => company.tier === tier && chartKnown(s, regionOf(company.home)));
+      return `<details ${tier === 'local' ? 'open' : ''}><summary>${esc(detail.label)}s · ${local.length}</summary>
+        <ul class="company-registry-list">${local.map((company) => {
+          const home = systemById[company.home];
+          return `<li><span><strong>${esc(company.name)}</strong><small>${esc(company.industry)} · ${esc(home.short)}${company.id === 'marrow' && s.reach.rival.status === 'gone' ? ' · Closed' : ''}</small></span>
+            <button type="button" class="link-btn" data-action="company-port" data-arg="${esc(home.id)}">Show port</button></li>`;
+        }).join('')}</ul></details>`;
+    }).join('');
+    return `<section class="panel company-registry"><h2>Company registry</h2>${tiers}</section>`;
+  }
+
   renderReach(s) {
     const r = s.reach.rival;
     const stationCard = (sys) => {
@@ -2105,6 +2140,7 @@ export default class UIController {
         <div class="panel"><h3>News</h3><ul class="reach-news">${newsHtml || '<li class="subtext">Quiet so far.</li>'}</ul></div>
         ${rival}
       </div>
+      ${this.companyRegistry(s)}
       ${regionBlocks}`;
   }
 

@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.22**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.23**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -62,6 +62,8 @@ Start at the Public Contract Centre or the Contracts tab. At Arclight Yard, the 
 
 You can agree to the listed fee with a 35% departure advance, or counter for an 8% higher fee with the normal advance. The broker checks your record, urgency and its budget. Travel to New Canaan to load by the claim deadline. The terms use the live Vesta shipment. If you pass, the broker tries to find another carrier and logs the outcome. Penny Ferry’s Aid Clinic can use the same direct terms for medicine loaded at Little Haven.
 
+**Company registry.** The Regions tab lists local operators, regional firms and interregional firms across agriculture, medicine, survey, security, mining and logistics. Public contract listings show the sponsoring company. The four supply-lane buyers can negotiate direct jobs at their offices, with the shipment financed by the existing port budget.
+
 ## Finding crew
 
 Generated applicants appear under **Crew** at each port. Their backgrounds shape their skills and wages. The queue changes when you dock somewhere new or on the five-day recruiting cycle. Several ports reliably advertise local professions alongside general applicants. For instance, Arclight has mechanics and salvagers, Penny Ferry has gate technicians and medics, and Ninefold has navigators and gate technicians. To hire, leave a bunk and cover a signing bonus equal to one day’s pay.
@@ -83,6 +85,8 @@ Generated applicants appear under **Crew** at each port. Their backgrounds shape
 At Arclight, Vik Serrat shows the same local applicants at The Coil that you can find in the Crew tab. Nurse Lale Venn can put you in touch with survivors you brought ashore while they are still looking for a berth. The clinic shows what work a survivor is prepared to take. Some distress signals lead to raided ships with a sole survivor. A generated survivor can come aboard with a useful trade or very little experience. If they sign on, time aboard the flagship can bring a conversation about their duties and a later choice about keeping part of their old life close. The crew record stores those decisions.
 
 The specialists panel lists Sable Renn at New Canaan and Lina Correia at Arclight. Nacre Sen can take a paid berth after the Arclight service lien is released by you or the guild. Dessa can join if Marrow Line is failing and relations permit. A stowaway or the miners a fleet captain rescues can also lead to a hire. Written follow-up scenes use time aboard the flagship, and some need the right sector, a particular port, or a prior choice.
+
+**Rename crew.** Use **Rename** on a signed crew member’s card in Crew, Fleet, or the derelict party. The captain and generated crew can take new names. Authored story characters and named specialists keep theirs. A rename follows the crew member’s assignments and record.
 
 ### Jobs served
 
@@ -150,6 +154,11 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.23 — Company tiers and crew names
+
+- The company registry distinguishes local operators, regional firms and interregional firms. Public jobs can show a named company in the relevant industry. Coldstock–Ninefold and Tessara–Reed now join the direct-office paths.
+- Rename generated crew without losing live craft assignments, contract witnesses, or personal records. Written crew and named specialists keep their established names.
 
 ### v3.6.22 — Crew debriefs and trust
 
