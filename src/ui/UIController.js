@@ -1,6 +1,7 @@
 // Renders a GameSession into the page. Buttons carry data-action attributes;
 // one delegated listener hands them to main.js, which calls the engine,
 // autosaves and re-renders. Nothing here changes game state directly.
+import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
 import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { systems, systemById, systemsIn } from '../data/systems.js';
 import { REGIONS, REGIONAL_WORK, GATES, GATE_RULES } from '../data/regions.js';
@@ -210,6 +211,11 @@ export default class UIController {
     this.modalHtml = '';
     this.design = { ...DEFAULT_DESIGN };
     this.designName = '';
+    this.deckGreetingShown = false;
+    this.stationDeck = new StationDeck(this.el('panel-deck'), () => {
+      this.deckGreetingShown = true;
+      this.onAction('render');
+    });
   }
 
   setTitle(text) { this.el('game-title').textContent = text; document.title = `${text} · TallySpace`; }
@@ -294,6 +300,13 @@ export default class UIController {
 
   dispatch(action, arg, target) {
     if (action === 'goto-tab') { this.showTab(arg); return; }
+    if (action === 'meet-on-deck') {
+      this.deckGreetingShown = false;
+      if (this.activeTab === 'deck') this.onAction('render');
+      else this.showTab('deck');
+      if (this.el('modal-root').hidden) this.stationDeck.focus();
+      return;
+    }
     if (action === 'crew-section') {
       const section = this.el(arg);
       section?.focus({ preventScroll: true });
@@ -422,6 +435,11 @@ export default class UIController {
   }
 
   showTab(name) {
+    if (name === 'deck' && this.el('tab-deck')?.hidden) return;
+    if (this.activeTab === 'deck' && name !== 'deck') {
+      this.stationDeck.pause();
+      this.deckGreetingShown = false;
+    }
     const changed = this.activeTab !== name;
     this.activeTab = name;
     document.querySelectorAll('.tab-btn').forEach((b) => {
@@ -483,9 +501,17 @@ export default class UIController {
       }
       if (!s.derelict && this.activeTab === 'derelict') this.showTab('bridge');
     }
+    const deckTab = this.el('tab-deck');
+    deckTab.hidden = !canVisitDeck(s);
+    if (deckTab.hidden) {
+      this.stationDeck.reset();
+      if (this.activeTab === 'deck') return this.showTab('bridge');
+    }
+    if (s.pendingEvent?.id !== MARROW_GREETING) this.deckGreetingShown = false;
     // Only the visible tab is rebuilt; switching tabs renders the new one.
     const panels = {
       bridge: () => this.renderBridge(s, m),
+      deck: () => this.stationDeck.render(s),
       derelict: () => this.renderDerelict(s),
       contracts: () => this.renderContracts(s, classicOpening?.recommendation?.contract.id),
       market: () => this.renderMarket(s),
@@ -972,6 +998,7 @@ export default class UIController {
           <button type="button" data-action="repair" data-arg="HULL" ${m.repairQuotes.HULL.damage === 0 || s.isOver ? 'disabled' : ''}>Patch hull (${money(m.repairQuotes.HULL.fullCost)})</button>
           <button type="button" data-action="rest" ${s.isOver || s.lastRestDay === s.day ? 'disabled' : ''} title="${s.lastRestDay === s.day ? 'Already had shore leave today' : 'Once a day'}">Shore leave (${money(m.restCost)})</button>
         </div>
+        ${canVisitDeck(s) ? '<button type="button" class="btn-secondary" data-action="goto-tab" data-arg="deck">Walk Arclight Yard</button>' : ''}
         <p class="subtext">Click a station on the map: a neighbour to fly there now, anywhere else to plot a course.</p>
       </div>`;
     }
@@ -2240,7 +2267,10 @@ export default class UIController {
     if (s.status === 'lost') html = this.endModalClosed ? '' : this.gameOverModal(s);
     else if (s.status === 'won') html = this.victoryModal(s);
     else if (s.pendingCombat) html = this.combatModal(s);
-    else if (s.pendingEvent && (s.hasBlockingEvent || this.reviewedOpportunity === s.pendingEvent)) html = this.eventModal(s);
+    else if (s.pendingEvent && (s.hasBlockingEvent || this.reviewedOpportunity === s.pendingEvent)) {
+      const onDeck = canVisitDeck(s) && this.activeTab === 'deck' && s.pendingEvent.id === MARROW_GREETING;
+      if (!onDeck || this.deckGreetingShown) html = this.eventModal(s);
+    }
     else if (s.lastEventResult) html = this.resultModal(s.lastEventResult);
     else if (s.pendingFleetCall) html = this.fleetCallModal(s);
     else if (s.pendingReport) html = this.reportModal(s.pendingReport);
@@ -2250,7 +2280,8 @@ export default class UIController {
     if (this.modalHtml !== html) {
       this.modalHtml = html;
       root.innerHTML = html;
-      root.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+      if (html) root.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+      else if (this.activeTab === 'deck') this.stationDeck.focus();
     }
   }
 
@@ -2322,6 +2353,7 @@ export default class UIController {
       <h2 id="modal-title">${esc(e.title)}</h2>
       ${String(e.text).split(/\n\n+/).map((para) => `<p class="modal-text">${esc(para)}</p>`).join('')}
       <div class="event-options">${options}</div>
+      ${e.id === MARROW_GREETING && canVisitDeck(s) && this.activeTab !== 'deck' ? '<div class="modal-actions"><button type="button" class="btn-secondary" data-action="meet-on-deck">Meet Dessa on the deck</button></div>' : ''}
       ${s.opportunity ? `<p class="subtext">${esc(s.opportunity.hint)}</p><div class="modal-actions">
         <button type="button" class="btn-secondary" data-action="close-opportunity">Back to ship</button>
         <button type="button" class="btn-ghost" data-action="pass-opportunity">Let it pass</button></div>` : ''}

@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.18**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.19**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -54,6 +54,8 @@ The full guide is in the in-game **How to Play** tab.
 26. **Make a first contact.** Dock at Arclight Yard, enter the Cinder Belt, or land at Penny Ferry. The first local hail waits for a reply. You can ask about work or sign off without taking a job.
 27. **Answer a lane beacon.** At some distress points you can tow the ship, attempt to evacuate someone, or hand the call to station traffic. A survivor you bring ashore may offer to sign for 14 days, with their own work limits. The ship that answers a relayed call files a later report in the log.
 
+**Walk Arclight Yard.** While docked there, open **Deck** or choose **Walk Arclight Yard** on the Bridge. Click or tap a destination, use the deck controls, or focus the map and walk with the arrows or WASD. Press **E** or **Enter** next to someone to talk. The directory can walk you to a person and start the conversation. Walking leaves the calendar unchanged. You can answer Dessa’s first greeting in the arrival prompt or go meet her at Dispatch.
+
 ## Finding crew
 
 Generated applicants appear under **Crew** at each port. Their backgrounds shape their skills and wages. The queue changes when you dock somewhere new or on the five-day recruiting cycle. Several ports reliably advertise local professions alongside general applicants. For instance, Arclight has mechanics and salvagers, Penny Ferry has gate technicians and medics, and Ninefold has navigators and gate technicians. To hire, leave a bunk and cover a signing bonus equal to one day’s pay.
@@ -61,7 +63,7 @@ Generated applicants appear under **Crew** at each port. Their backgrounds shape
 | Written recruit | Where to meet them | What to expect |
 | --- | --- | --- |
 | Juno Okafor | Kejik Gate from day 8 | A young navigator whose Patrol record can catch up with her. |
-| Teodor Brannock | Arclight Yard | An experienced engineer with hard decisions about drink and treatment. |
+| Teodor Brannock | Arclight Yard repair bay or Crew tab | An experienced engineer with hard decisions about drink and treatment. |
 | Mira Hale | Lantern Gate | A gate technician with history in the Shoals. |
 | Nadia Voss | Hollow Drift from day 25 | An ex-Cordite security specialist who has an unfinished dispute. |
 | Pip Sandoval | Vesta Ring | An eager apprentice who can find a trade or go home. |
@@ -69,6 +71,8 @@ Generated applicants appear under **Crew** at each port. Their backgrounds shape
 | Sela Mercer | Penny Ferry | A ferry dispatcher who cares about keeping written promises to crew. |
 | Iren Vale | Ninefold Signal | A survey navigator who can teach a watch to read signals in the Longward. |
 | Etta Idris | A Vesta lane rescue on days 7–28 | A recovery technician who signs for civilian work. |
+
+At Arclight, Vik Serrat shows the same local applicants at The Coil that you can find in the Crew tab. Nurse Lale Venn can put you in touch with survivors you brought ashore while they are still looking for a berth. The clinic shows what work a survivor is prepared to take.
 
 The specialists panel lists Sable Renn at New Canaan and Lina Correia at Arclight. Nacre Sen can take a paid berth after the Arclight service lien is released by you or the guild. Dessa can join if Marrow Line is failing and relations permit. A stowaway or the miners a fleet captain rescues can also lead to a hire. Written follow-up scenes use time aboard the flagship, and some need the right sector, a particular port, or a prior choice.
 
@@ -132,6 +136,11 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.19 — Arclight public deck
+
+- Walk an original 16-bit-style station interior with keyboard, pointer or touch controls. Meet Dessa and Teo in person, or use the tabs for quick stops.
+- Talk to the dockmaster for fuel, patch the hull at the repair bay, visit the chandlery, take shore leave at The Coil, or use the public contract desk. The deck uses the same port prices, crew, contracts and ship rules as the tabs.
 
 ### v3.6.18 — First meetings and distress recruitment
 

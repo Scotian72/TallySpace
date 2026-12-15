@@ -1,0 +1,284 @@
+import { formatTallies as money } from '../currency.js';
+import { RIVAL } from '../data/reach.js';
+import { jobBoundary } from '../engine/Characters.js';
+import { bestRole } from '../engine/Growth.js';
+import { AIRLOCK, COLUMNS, ROWS, TILE, STOPS, beside, deckPath, paintDeck, stopAt, walkable } from './ArclightArt.js';
+
+export const ARCLIGHT_PORT = 'arclight-yard';
+export const MARROW_GREETING = 'intro-marrow';
+export const canVisitDeck = (s) => s.ship.location === ARCLIGHT_PORT && !s.ship.travelPlan && !s.isOver;
+
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+const DIRECTION = {
+  up: [0, -1], left: [-1, 0], down: [0, 1], right: [1, 0]
+};
+const MOVE_KEYS = {
+  ArrowUp: 'up', w: 'up', ArrowLeft: 'left', a: 'left',
+  ArrowDown: 'down', s: 'down', ArrowRight: 'right', d: 'right'
+};
+
+function stationPeople(s, candidates) {
+  const teo = candidates.some(({ c }) => c.characterId === 'teo');
+  const names = {
+    dessa: s.reach.rival.status === 'gone' ? 'Iona Pell' : RIVAL.owner,
+    teo: teo ? 'Teo Brannock' : 'Ruth Anik',
+    bar: 'Vik Serrat',
+    clinic: 'Nurse Lale Venn',
+    dock: 'Dockmaster Nia Soren',
+    contracts: 'Clerk Em Orlov',
+    market: 'Chandler Evi Chan'
+  };
+  return STOPS.map((stop) => ({ ...stop, name: names[stop.id] }));
+}
+
+function link(label, tab) {
+  return `<button type="button" class="btn-secondary" data-action="goto-tab" data-arg="${tab}">${label}</button>`;
+}
+
+export class StationDeck {
+  constructor(root, onGreeting) {
+    this.root = root;
+    this.onGreeting = onGreeting;
+    this.reset();
+    root.innerHTML = `
+      <header class="deck-head">
+        <div><h2>Arclight Yard</h2><p>Public deck</p></div>
+        <button type="button" data-action="goto-tab" data-arg="bridge">Back to Bridge</button>
+      </header>
+      <div class="deck-layout">
+        <div class="deck-play">
+          <canvas width="${COLUMNS * TILE}" height="${ROWS * TILE}" tabindex="0" aria-label="Arclight Yard walking map" aria-describedby="deck-instructions"></canvas>
+          <div class="deck-controls">
+            <div class="deck-pad" role="group" aria-label="Walk a step">
+              <button type="button" data-step="up" aria-label="Walk up">▲</button>
+              <button type="button" data-step="left" aria-label="Walk left">◀</button>
+              <button type="button" data-step="down" aria-label="Walk down">▼</button>
+              <button type="button" data-step="right" aria-label="Walk right">▶</button>
+            </div>
+            <button type="button" class="deck-talk" disabled>Talk</button>
+          </div>
+          <p id="deck-instructions">Click or tap to walk. Use arrow keys or WASD when the deck has focus. Press E or Enter beside someone to talk.</p>
+        </div>
+        <aside class="deck-aside">
+          <section class="deck-conversation" aria-label="Deck conversation"></section>
+          <nav aria-label="Arclight directory"><ul class="deck-directory"></ul></nav>
+        </aside>
+      </div>`;
+    this.canvas = root.querySelector('canvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.talk = root.querySelector('.deck-talk');
+    this.dialogue = root.querySelector('.deck-conversation');
+    this.directory = root.querySelector('.deck-directory');
+    this.talk.addEventListener('click', () => this.interact(this.nearby()));
+    this.canvas.addEventListener('keydown', (e) => this.onKey(e));
+    this.canvas.addEventListener('click', (e) => this.onMapClick(e));
+    root.addEventListener('click', (e) => {
+      const direction = e.target.closest('[data-step]')?.dataset.step;
+      if (direction) {
+        this.pause();
+        this.move(direction);
+      }
+      const stop = e.target.closest('[data-stop]')?.dataset.stop;
+      if (stop) {
+        const person = this.people.find(({ id }) => id === stop);
+        this.go(person, person);
+      }
+    });
+  }
+
+  pause() {
+    clearTimeout(this.timer);
+  }
+
+  reset() {
+    this.pause();
+    this.player = { ...AIRLOCK, color: '#5cd4de', hair: '#372c4a', facing: 'up', step: 0 };
+    this.speaking = null;
+  }
+
+  focus() {
+    this.canvas.focus({ preventScroll: true });
+  }
+
+  render(s) {
+    this.session = s;
+    this.candidates = s.recruitSystem === ARCLIGHT_PORT ? s.company.availableCrew.map((c, index) => ({ c, index })) : [];
+    this.people = stationPeople(s, this.candidates);
+    const directory = this.people.map((person) => `<li><button type="button" data-stop="${person.id}"><span>${esc(person.room)}</span><small>${esc(person.name)}</small></button></li>`).join('');
+    if (this.directoryHtml !== directory) {
+      this.directoryHtml = directory;
+      this.directory.innerHTML = directory;
+    }
+    this.renderConversation();
+    this.draw();
+  }
+
+  nearby() {
+    const [dx, dy] = DIRECTION[this.player.facing];
+    return this.people.find(({ x, y }) => x === this.player.x + dx && y === this.player.y + dy)
+      ?? this.people.find((person) => beside(this.player, person));
+  }
+
+  draw() {
+    const nearby = this.nearby();
+    if (this.ctx) paintDeck(this.ctx, this.player, this.people, nearby);
+    this.talk.disabled = !nearby;
+    this.talk.textContent = nearby ? `Talk to ${nearby.name}` : 'Talk';
+  }
+
+  move(direction) {
+    const [dx, dy] = DIRECTION[direction];
+    const { x, y, step } = this.player;
+    const next = { x: x + dx, y: y + dy };
+    this.player.facing = direction;
+    if (walkable(next.x, next.y)) {
+      Object.assign(this.player, next, { step: 1 - step });
+      if (this.speaking && !beside(this.player, this.speaking)) {
+        this.speaking = null;
+        this.renderConversation();
+      }
+    }
+    this.draw();
+  }
+
+  onKey(e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const direction = MOVE_KEYS[key];
+    if (direction) {
+      e.preventDefault();
+      this.pause();
+      this.move(direction);
+    } else if ((key === 'e' || key === 'Enter') && !e.repeat) {
+      e.preventDefault();
+      this.pause();
+      this.interact(this.nearby());
+    }
+  }
+
+  onMapClick(e) {
+    const hit = this.canvas.getBoundingClientRect();
+    const x = Math.floor((e.clientX - hit.left) * COLUMNS / hit.width);
+    const y = Math.floor((e.clientY - hit.top) * ROWS / hit.height);
+    const person = stopAt(x, y);
+    this.focus();
+    if (person || walkable(x, y)) this.go({ x, y }, person);
+  }
+
+  go(target, person) {
+    this.pause();
+    const route = deckPath(this.player, target, Boolean(person));
+    let index = 0;
+    const walk = () => {
+      const next = route[index++];
+      if (!next) {
+        if (person && beside(this.player, person)) this.interact(this.people.find(({ id }) => id === person.id));
+        return;
+      }
+      const direction = next.x > this.player.x ? 'right' : next.x < this.player.x ? 'left'
+        : next.y > this.player.y ? 'down' : 'up';
+      this.move(direction);
+      this.timer = setTimeout(walk, 75);
+    };
+    walk();
+  }
+
+  interact(person) {
+    if (!person) return;
+    this.speaking = person;
+    this.renderConversation();
+    if (person.id === 'dessa' && this.session.pendingEvent?.id === MARROW_GREETING) {
+      this.onGreeting();
+    } else {
+      this.dialogue.querySelector('h3')?.focus();
+    }
+  }
+
+  recruitCards(candidates) {
+    const s = this.session;
+    return candidates.map(({ c, index }) => {
+      const pay = s.crewDailyPay(c);
+      const role = bestRole(c);
+      const blocker = s.guard()?.message ?? (s.company.crew.length >= s.ship.maxCrew ? 'Every bunk is taken.'
+        : s.company.cash < pay ? 'Insufficient cash for the signing bonus.' : '');
+      const boundary = jobBoundary(c);
+      return `<li>
+        <strong>${esc(c.name)}</strong><span>${esc(c.archetype)} · ${esc(role.name)} ${role.rating}</span>
+        ${c.pitch || c.rescueMemory ? `<p>${esc(c.pitch ?? c.personalHistory)}</p>` : ''}
+        ${boundary ? `<p>${esc(boundary)}</p>` : ''}
+        ${c.traits.length ? `<span>${esc(c.traits.join(' · '))}</span>` : ''}
+        <span>${money(pay)}/day · ${money(pay)} to sign</span>
+        <button type="button" class="btn-secondary" data-action="hire" data-arg="${index}" ${blocker ? 'disabled' : ''}>Hire ${esc(c.name)}</button>
+        ${blocker ? `<p>${esc(blocker)}</p>` : ''}
+      </li>`;
+    }).join('');
+  }
+
+  renderConversation() {
+    const person = this.people.find(({ id }) => id === this.speaking?.id);
+    const s = this.session;
+    const blocked = Boolean(s.guard());
+    let html;
+    if (!person) {
+      html = '<h3>Airlock to public deck</h3><p>Cross the concourse for public contracts, fuel and supplies. Dispatch and the repair bay are north of it. The bar and clinic are on your way back to the airlock.</p>';
+    } else {
+      let line;
+      let actions = '';
+      let candidates = [];
+      switch (person.id) {
+        case 'dessa':
+          line = s.reach.rival.status === 'gone'
+            ? 'The Marrow office has closed. The Yard posts open freight on the station board.'
+            : 'If Vesta calls, get back to them even when you can’t make the run. They remember who left them standing on the quay.';
+          actions = link('View freight lanes', 'bridge');
+          break;
+        case 'teo': {
+          candidates = this.candidates.filter(({ c }) => c.characterId === 'teo');
+          line = candidates.length
+            ? 'Teodor Brannock. Teo, if we’re going to share a watch. Got anything with an engine that needs looking after?'
+            : 'Teo isn’t taking offers here right now. I can send you through to the yard if you need work on your ship.';
+          const hull = s.getRepairQuote('HULL');
+          actions = link('Shipyard', 'shipyard');
+          if (hull.damage) actions += `<button type="button" data-action="repair" data-arg="HULL" ${blocked || !hull.points ? 'disabled' : ''}>Patch hull (${money(hull.points * hull.costPerPoint)})</button>`;
+          break;
+        }
+        case 'bar': {
+          candidates = this.candidates.filter(({ c }) => !c.characterId && !c.rescueMemory);
+          line = candidates.length ? 'Looking to fill a bunk? These are the people who’ve asked me to put their names up.' : 'Nobody’s left a name with me today.';
+          const rest = s.getRestCost();
+          actions = link('Crew tab', 'crew');
+          actions += `<button type="button" data-action="rest" ${blocked || s.lastRestDay === s.day || s.company.cash < rest ? 'disabled' : ''}>${s.lastRestDay === s.day ? 'Shore leave used today' : `Shore leave (${money(rest)})`}</button>`;
+          break;
+        }
+        case 'clinic':
+          candidates = this.candidates.filter(({ c }) => c.rescueMemory);
+          line = candidates.length
+            ? 'These are the people you brought in who asked about a berth. Ask what work they’re comfortable taking before you sign.'
+            : 'When a pickup asks about work aboard your ship, we’ll leave word here.';
+          break;
+        case 'dock': {
+          line = 'Ship on the berth manifest? I can clear a fuel transfer. Yard handles anything that needs welding.';
+          const capacity = s.getFuelCapacity();
+          const fuel = Math.max(0, capacity - s.ship.fuel);
+          actions = `<button type="button" data-action="refuel" ${blocked || !fuel ? 'disabled' : ''}>${fuel ? `Refuel at ${money(s.fuelPriceAt(ARCLIGHT_PORT))}/unit` : 'Tanks full'}</button>${link('Shipyard', 'shipyard')}`;
+          break;
+        }
+        case 'contracts':
+          line = 'The public board is where most independent crews start. A freight broker might talk terms once they’ve seen you keep a schedule.';
+          actions = link('Public contract board', 'contracts');
+          break;
+        case 'market':
+          line = 'I can show you what’s on the shelves and what we’re paying for cargo. It changes with the last ship in.';
+          actions = link('Open Market', 'market');
+          break;
+      }
+      const heading = `<h3 tabindex="-1">${esc(person.name)}</h3><p class="deck-room">${esc(person.room)}</p>`;
+      const roster = candidates.length ? `<ul class="deck-recruits">${this.recruitCards(candidates)}</ul>` : '';
+      html = `${heading}<p>${esc(line)}</p>${actions ? `<div class="deck-actions">${actions}</div>` : ''}${roster}`;
+    }
+    if (this.conversationHtml !== html) {
+      this.conversationHtml = html;
+      this.dialogue.innerHTML = html;
+    }
+  }
+}

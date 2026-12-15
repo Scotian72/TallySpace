@@ -2,6 +2,8 @@
 // Regression tests for the engine. No dependencies, no browser needed.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { AIRLOCK, STOPS, beside, deckPath, walkable } from '../src/ui/ArclightArt.js';
+import { canVisitDeck } from '../src/ui/StationDeck.js';
 import { CURRENCY_NAME, CURRENCY_PLURAL, formatTallies, formatSignedTallies } from '../src/currency.js';
 import GameSession from '../src/engine/GameSession.js';
 import RNG from '../src/engine/RNG.js';
@@ -5799,6 +5801,30 @@ test('IN4 port recruiting gives local professions a reliable place without repla
   assert.equal(crew.length, 5);
   assert.ok(crew.slice(0, 2).every((c) => ['Gate Technician', 'Frontier Medic'].includes(c.archetype)));
   assert.equal(new Set(crew.map((c) => c.name)).size, 5);
+});
+
+test('AD1 deck paths reach every public counter without walking through an obstruction', () => {
+  for (const start of [AIRLOCK, ...STOPS.flatMap((stop) => deckPath(AIRLOCK, stop, true).slice(-1))]) {
+    for (const stop of STOPS) {
+      const steps = deckPath(start, stop, true);
+      assert.ok(beside(steps.at(-1) ?? start, stop), stop.id);
+      assert.equal(walkable(stop.x, stop.y), false, stop.id);
+      let at = start;
+      for (const next of steps) {
+        assert.ok(beside(at, next) && walkable(next.x, next.y), stop.id);
+        at = next;
+      }
+    }
+  }
+});
+
+test('AD2 the deck is specific to docked Arclight saves', () => {
+  const g = newTestGame();
+  assert.equal(canVisitDeck(g), false);
+  g.ship.location = 'arclight-yard';
+  assert.equal(canVisitDeck(g), true);
+  g.ship.travelPlan = { to: 'new-canaan' };
+  assert.equal(canVisitDeck(g), false);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

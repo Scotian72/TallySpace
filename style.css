@@ -839,3 +839,44 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .crisis__tug { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: .8rem; font-weight: 600; }
 .crisis__bar { position: relative; height: 8px; border-radius: 4px; }
 .crisis__mark { position: absolute; top: -3px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--text, #e5e7eb); }
+
+/* Walkable Arclight Yard */
+#panel-deck { --deck-edge: #354c69; --deck-muted: #b4c5d8; --deck-light: #9fe4de; }
+.deck-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .85rem; }
+.deck-head h2, .deck-head p { margin: 0; }
+.deck-head p, .deck-room { color: var(--deck-light); font-size: .8rem; }
+.deck-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr); gap: 1rem; align-items: start; }
+.deck-play { min-width: 0; }
+.deck-play canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  box-shadow: 0 0 0 1px var(--deck-edge), 0 0 0 4px #101a29;
+  background: #161d2c;
+  image-rendering: pixelated;
+  cursor: crosshair;
+}
+.deck-play canvas:focus-visible { outline: 2px solid var(--deck-light); outline-offset: 4px; }
+.deck-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .85rem 0 .4rem; }
+.deck-pad { display: flex; gap: .22rem; }
+.deck-pad button, .deck-talk { min-width: 2.65rem; min-height: 2.65rem; }
+.deck-pad button { padding: .3rem; }
+#deck-instructions { color: var(--deck-muted); font-size: .84rem; margin: .5rem 0 0; }
+.deck-aside { display: grid; gap: .65rem; min-width: 0; }
+.deck-conversation { background: #172337; border: 1px solid var(--deck-edge); border-left: 3px solid #63b5b6; padding: .85rem; }
+.deck-conversation h3 { margin: 0; color: #edf4fd; font-size: 1.05rem; }
+.deck-conversation p { margin: .55rem 0 0; overflow-wrap: anywhere; }
+.deck-conversation .deck-room { margin-top: .15rem; }
+.deck-actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .7rem; }
+.deck-directory, .deck-recruits { padding: 0; margin: 0; list-style: none; }
+.deck-directory { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; }
+.deck-directory button { display: grid; gap: .13rem; width: 100%; text-align: left; min-height: 2.8rem; padding: .44rem .48rem; }
+.deck-directory small, .deck-recruits span { color: var(--deck-muted); font-size: .78rem; }
+.deck-recruits { display: grid; gap: .35rem; margin-top: .6rem; }
+.deck-recruits li { display: grid; gap: .3rem; border-top: 1px solid var(--deck-edge); padding-top: .6rem; }
+.deck-recruits button { justify-self: start; }
+.deck-recruits p { font-size: .85rem; margin: 0; }
+@media (max-width: 760px) {
+  .deck-layout { grid-template-columns: minmax(0, 1fr); }
+  .deck-head { gap: .55rem; }
+}
