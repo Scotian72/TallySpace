@@ -24,6 +24,7 @@ import * as Hangar from './Hangar.js';
 import * as CarrierSorties from './CarrierSorties.js';
 import * as Robotics from './Robotics.js';
 import * as Contacts from './Contacts.js';
+import * as Distress from './Distress.js';
 import * as Demand from './Demand.js';
 import { specialistOf } from '../data/robotics.js';
 import * as ServiceRoutes from './ServiceRoutes.js';
@@ -34,6 +35,7 @@ import * as Regions from './Regions.js';
 import * as Officers from './Officers.js';
 import * as Characters from './Characters.js';
 import { RESCUE_RECRUIT } from '../data/characters.js';
+import { INTRODUCTIONS } from '../data/introductions.js';
 import * as Growth from './Growth.js';
 import * as Work from './Work.js';
 import * as Derelict from './Derelict.js';
@@ -101,6 +103,9 @@ export default class GameSession {
     this.contacts = Contacts.newContacts();
     this.demand = Demand.newDemand();
     this.rescueRecruit = null;
+    this.introductions = [];
+    this.waypointSurvivors = [];
+    this.distressRelays = [];
     this.pendingEvent = null;
     this.pendingFleetCall = null;
     this.fleetFollowUps = [];
@@ -203,6 +208,9 @@ export default class GameSession {
       gateLicence: data.gateLicence ?? null,
       characters: deepCopy(data.characters ?? {}),
       rescueRecruit: Characters.loadRescueRecruit(data.rescueRecruit, data.day),
+      introductions: Array.isArray(data.introductions) ? [...new Set(data.introductions.filter((id) => INTRODUCTIONS.some((entry) => entry.id === id)))] : [],
+      waypointSurvivors: Characters.loadWaypointSurvivors(data.waypointSurvivors, data.day, data.ships[0].travelPlan),
+      distressRelays: Distress.loadRelays(data.distressRelays, data.day),
       heat: data.heat ?? 0,
       course: data.course ?? null,
       pendingCombat: data.pendingCombat ?? null,
@@ -225,6 +233,11 @@ export default class GameSession {
     const toCrew = (r) => {
       const c = Object.assign(new CrewMember({ name: r.name, attributes: {} }), deepCopy(r));
       // v2.0 saves: wages compounded 5% a level and levels had no cap.
+      if (c.rescueMemory) {
+        const memory = Characters.loadRescueMemory(c.rescueMemory, s.day);
+        if (memory) c.rescueMemory = memory;
+        else delete c.rescueMemory;
+      }
       if (r.baseWage == null) c.baseWage = c.isFounder ? 0 : Math.round(c.wage / 1.05 ** Math.max(0, (r.level ?? 1) - 1));
       if (c.level > MAX_LEVEL) { c.level = MAX_LEVEL; c.experience = 0; }
       if (r.baseWage == null && !c.isFounder) c.wage = Math.round(c.baseWage * (1 + 0.04 * (c.level - 1)));
@@ -317,6 +330,9 @@ export default class GameSession {
       contacts: deepCopy(this.contacts),
       demand: deepCopy(this.demand),
       rescueRecruit: deepCopy(this.rescueRecruit),
+      introductions: [...this.introductions],
+      waypointSurvivors: deepCopy(this.waypointSurvivors),
+      distressRelays: deepCopy(this.distressRelays),
       pendingEvent: deepCopy(this.pendingEvent),
       pendingFleetCall: deepCopy(this.pendingFleetCall),
       fleetFollowUps: deepCopy(this.fleetFollowUps),
@@ -746,6 +762,8 @@ export default class GameSession {
 
   signCrew(candidate, poolIndex = null) {
     if (this.ship.travelPlan) return this.say('Recruits sign on at a station: dock first.', false);
+    const rescueBlocker = Characters.survivorHireBlocker(this, candidate);
+    if (rescueBlocker) return this.say(rescueBlocker, false);
     if (this.company.crew.length >= this.ship.maxCrew) return this.say('Cannot hire: every bunk is taken.', false);
     const bonus = this.crewDailyPay(candidate);
     if (this.company.cash < bonus) return this.say(`Cannot hire ${candidate.name}: insufficient cash.`, false);
@@ -1429,6 +1447,7 @@ export default class GameSession {
     if (this.course && !this.ship.travelPlan) Course.continueCourse(this);
     if (!this.canAdvance()) return this.day;
     this.day += 1;
+    Characters.expireWaypointBerths(this);
     this.runDailySimulation();
     return this.day;
   }
@@ -1437,7 +1456,8 @@ export default class GameSession {
   // and a new one whenever you dock somewhere else.
   generateRecruitmentPool() {
     const existing = new Set([...[...this.company.crew, ...this.fleet.flatMap((e) => e.crew), ...(this.derelict?.crew ?? [])].map((c) => c.name), ...Characters.characterNames()]);
-    this.company.availableCrew = this.crewGenerator.generateUniqueBatch(5, existing).slice(0, 5);
+    Characters.waypointSurvivorNames(this).forEach((name) => existing.add(name));
+    this.company.availableCrew = this.crewGenerator.generateUniqueBatch(5, existing, this.ship.location);
     this.recruitSystem = this.ship.location;
     Characters.addToPool(this);
   }
@@ -1461,6 +1481,7 @@ export default class GameSession {
     if (docked && (day % 5 === 0 || this.recruitSystem !== ship.location)) this.generateRecruitmentPool();
     if (docked) this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.runReachDay(this);
+    Distress.relayDay(this);
     Trade.marketDay(this);
     Demand.demandDay(this);
     SupplyChain.runSupplyChainDay(this);
@@ -1673,12 +1694,24 @@ export default class GameSession {
     Contacts.notePort(this, ship.location);
     this.contractBoard.refreshContracts(this.day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.rivalWorksBoard(this, REACH_RULES.arrivalSnipe);
-    if (this.recruitSystem !== ship.location) this.generateRecruitmentPool();
+    const survivorLanded = Characters.landWaypointSurvivors(this);
+    if (survivorLanded || this.recruitSystem !== ship.location) this.generateRecruitmentPool();
     Robotics.notePetition(this);
     Yard.refreshShipMarket(this);
     // A busy ship rarely spends a whole day in port: in-port story beats and
     // faction business can also start the moment you tie up.
-    if (!this.storyBeat('docked')) this.factionBeat();
+    if (!this.arrivalIntroduction() && !this.storyBeat('docked')) this.factionBeat();
+  }
+
+  arrivalIntroduction() {
+    if (this.pendingEvent || this.pendingCombat || this.isOver) return false;
+    const port = this.currentSystem;
+    const contact = INTRODUCTIONS.find(({ id, port: station, region, eligible }) =>
+      (station === port.id || region === port.region) && !this.introductions.includes(id) && (!eligible || eligible(this)));
+    if (!contact) return false;
+    this.introductions.push(contact.id);
+    startEvent(this, contact.id);
+    return true;
   }
 
   // Weekly loan payment. Three missed payments (four on Easy) and the bank

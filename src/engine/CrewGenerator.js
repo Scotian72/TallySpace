@@ -1,3 +1,4 @@
+import { PORT_RECRUITMENT } from '../data/crewArchetypes.js';
 import { species } from '../data/species.js';
 import CrewMember from './CrewMember.js';
 import { FIRST_NAMES, LAST_NAMES, HISTORIES } from '../data/names.js';
@@ -31,8 +32,9 @@ export default class CrewGenerator {
     return 'human';
   }
 
-  generateCandidate() {
-    const archetype = this.rng.pick(this.archetypes);
+  generateCandidate(professions = null) {
+    const local = professions && this.archetypes.filter(({ name }) => professions.includes(name));
+    const archetype = this.rng.pick(local?.length ? local : this.archetypes);
     const name = `${this.rng.pick(FIRST_NAMES)} ${this.rng.pick(LAST_NAMES)}`;
     const attributes = Object.fromEntries(
       Object.entries(archetype.baseAttributes).map(([key, base]) => [key, Math.max(1, Math.min(100, base + this.rng.int(-10, 10)))])
@@ -77,13 +79,13 @@ export default class CrewGenerator {
     return Array.from({ length: count }, () => this.generateCandidate());
   }
 
-  generateUniqueBatch(count, existingNames = new Set()) {
+  generateUniqueBatch(count, existingNames = new Set(), port = null) {
     const uniqueNames = new Set(existingNames);
     const candidates = [];
     let attempts = 0;
     while (candidates.length < count && attempts < count * 20) {
       attempts += 1;
-      const candidate = this.generateCandidate();
+      const candidate = this.generateCandidate(candidates.length < 2 ? PORT_RECRUITMENT[port] : null);
       if (uniqueNames.has(candidate.name)) continue;
       uniqueNames.add(candidate.name);
       candidates.push(candidate);

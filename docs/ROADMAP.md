@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.17)
+## 1. Where things stand (v3.6.18)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -44,7 +44,9 @@ V3.6.15 makes switching carriers depend on a genuine price or service advantage.
 
 V3.6.16 connects the four supply lanes through optional factory inputs. The procurement budget and cargo are finite. Trim the load, backhaul to a works, or stay with familiar jobs. Outlying charts list work premiums and locally available ships, fittings, and crew.
 
-V3.6.17 lets an eligible captain run each earned supply lane while the flagship works elsewhere. The route records paid freight, operating costs, empty returns, cargo received and missed pickups. Etta Idris starts with a remembered rescue and a civilian work restriction. Crew relationships and other survivor situations remain future work.
+V3.6.17 lets an eligible captain run each earned supply lane while the flagship works elsewhere. The route records paid freight, operating costs, empty returns, cargo received and missed pickups. Etta Idris starts with a remembered rescue and a civilian work restriction.
+
+V3.6.18 adds three first meetings that require a reply without requiring a job. Procedural waypoint rescues can produce retained crew records and short berth offers. Relayed calls get an independent carrier report. Seven local hiring pools now favour regional professions.
 
 | Frontier region | Why to visit |
 |---|---|

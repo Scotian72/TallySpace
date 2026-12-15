@@ -8,6 +8,11 @@ import { CHARACTERS, CHARACTER_BY_ID, PERKS, RESCUE_RECRUIT } from '../data/char
 import { species } from '../data/species.js';
 import { systemById } from '../data/systems.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
+import { crewArchetypes, SURVIVOR_BERTH_DAYS, SURVIVOR_PROFILES, SURVIVOR_TERMS } from '../data/crewArchetypes.js';
+import { traits } from '../data/traits.js';
+import { PLACES } from '../data/sectors.js';
+import CrewGenerator from './CrewGenerator.js';
+import RNG from './RNG.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const short = (id) => systemById[id]?.short ?? id;
@@ -37,12 +42,121 @@ export function recordRescue(s, result) {
   return true;
 }
 
-export const jobBoundary = (person) => person?.characterId === RESCUE_RECRUIT.id ? RESCUE_RECRUIT.boundary : null;
+function boundaryOf(person) {
+  return person?.characterId === RESCUE_RECRUIT.id ? 'civilian' : SURVIVOR_PROFILES[person?.rescueMemory?.profile]?.boundary;
+}
+
+export const jobBoundary = (person) => SURVIVOR_TERMS[boundaryOf(person)] ?? null;
 
 export function jobBlocker(crew, type) {
-  if (type !== 'Escort' && type !== 'Bounty Hunt' && !CONTRACT_TYPES[type]?.illegal) return null;
-  const person = crew.find((c) => jobBoundary(c));
-  return person ? `${person.name} refuses this work under her civilian berth agreement.` : null;
+  const illegal = CONTRACT_TYPES[type]?.illegal;
+  if (!illegal && type !== 'Escort' && type !== 'Bounty Hunt') return null;
+  const person = crew.find((c) => {
+    const boundary = boundaryOf(c);
+    return boundary && (boundary === 'civilian' || illegal);
+  });
+  if (!person) return null;
+  return `${person.name} refuses this work under ${person.characterId === RESCUE_RECRUIT.id ? 'her' : 'their'} ${boundaryOf(person) === 'legal' ? 'licensed work' : 'civilian berth'} agreement.`;
+}
+
+export function loadRescueMemory(raw, day) {
+  if (!raw || !Object.hasOwn(SURVIVOR_PROFILES, raw.profile) || !Object.hasOwn(systemById, raw.from) || !Object.hasOwn(systemById, raw.to)
+    || !systemById[raw.from].connectedSystems.includes(raw.to) || typeof raw.place !== 'string' || !raw.place
+    || !Number.isSafeInteger(raw.day) || raw.day < 1 || raw.day > day) return null;
+  return { day: raw.day, from: raw.from, to: raw.to, profile: raw.profile, place: raw.place.slice(0, 80) };
+}
+
+export function loadWaypointSurvivors(raw, day, travelPlan) {
+  if (!Array.isArray(raw)) return [];
+  const saved = raw.map((entry) => loadWaypointSurvivor(entry, day)).filter((entry) => entry
+    && (entry.landed !== null || (travelPlan?.from === entry.memory.from && travelPlan?.to === entry.memory.to)));
+  const unique = new Map(saved.map((rescue) => [rescue.seed, rescue]));
+  return [...unique.values()];
+}
+
+function loadWaypointSurvivor(raw, day) {
+  const memory = loadRescueMemory(raw?.memory, day);
+  if (!memory || !Number.isSafeInteger(raw.seed) || raw.seed < 1 || raw.seed > 0x7fffffff) return null;
+  const landed = raw.landed;
+  if (landed !== null && (!Number.isSafeInteger(landed) || landed < memory.day || landed > day)) return null;
+  if (landed !== null && day > landed + SURVIVOR_BERTH_DAYS) return null;
+  return { seed: raw.seed, memory, landed };
+}
+
+function survivorCandidate(rescue) {
+  const profile = SURVIVOR_PROFILES[rescue.memory.profile];
+  const generator = new CrewGenerator({ rng: new RNG(rescue.seed), archetypes: crewArchetypes, traits });
+  const candidate = generator.generateCandidate(profile.professions);
+  candidate.loyalty = Math.max(72, candidate.loyalty);
+  candidate.rescueMemory = { ...rescue.memory };
+  candidate.rescueSeed = rescue.seed;
+  candidate.personalHistory = `Rescued from a ${profile.vessel} at ${rescue.memory.place} and taken to ${short(rescue.memory.to)}.`;
+  return candidate;
+}
+
+export function waypointRescueBlocker(s) {
+  if (!s.ship.travelPlan) return 'The distress call is out on the lane.';
+  const passengers = s.waypointSurvivors.filter(({ landed }) => landed === null).length;
+  if (s.company.crew.length + passengers >= s.ship.maxCrew) return 'One free bunk is needed for the survivor.';
+  if (s.ship.fuel < 5) return 'The rescue approach needs five units of fuel.';
+  return null;
+}
+
+export function recordWaypointRescue(s, ctx) {
+  const plan = s.ship.travelPlan;
+  if (!plan || waypointRescueBlocker(s)) return null;
+  const kind = PLACES[plan.points?.[plan.activePoint]?.place]?.kind;
+  const profile = Object.hasOwn(SURVIVOR_PROFILES, kind) ? kind : 'deep';
+  const memory = { day: s.day, from: plan.from, to: plan.to, profile, place: ctx.point };
+  const names = new Set([...characterNames(), ...s.company.crew.map((c) => c.name),
+    ...s.fleet.flatMap((entry) => entry.crew.map((c) => c.name)), ...(s.derelict?.crew ?? []).map((c) => c.name),
+    ...waypointSurvivorNames(s)]);
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const rescue = { seed: s.rng.int(1, 0x7fffffff), landed: null, memory };
+    const candidate = survivorCandidate(rescue);
+    if (names.has(candidate.name)) continue;
+    s.waypointSurvivors.push(rescue);
+    return candidate;
+  }
+  return null;
+}
+
+export function expireWaypointBerths(s) {
+  const expired = s.waypointSurvivors.filter(({ landed }) => landed !== null && s.day > landed + SURVIVOR_BERTH_DAYS);
+  if (!expired.length) return;
+  const seeds = new Set(expired.map(({ seed }) => seed));
+  s.waypointSurvivors = s.waypointSurvivors.filter(({ seed }) => !seeds.has(seed));
+  s.company.availableCrew = s.company.availableCrew.filter((candidate) => !seeds.has(candidate.rescueSeed));
+  expired.forEach((rescue) => s.log(`${survivorCandidate(rescue).name} took another berth at ${short(rescue.memory.to)}.`));
+}
+
+export function landWaypointSurvivors(s) {
+  const arriving = s.waypointSurvivors.filter((rescue) => rescue.landed === null && rescue.memory.to === s.ship.location);
+  arriving.forEach((rescue) => {
+    rescue.landed = s.day;
+    const candidate = survivorCandidate(rescue);
+    s.log(`${candidate.name} goes ashore at ${short(s.ship.location)}. They are open to a berth through day ${s.day + SURVIVOR_BERTH_DAYS}.`);
+  });
+  return arriving.length > 0;
+}
+
+export const waypointSurvivorNames = (s) => s.waypointSurvivors.map((rescue) => survivorCandidate(rescue).name);
+
+export function waypointCandidates(s) {
+  return s.waypointSurvivors.filter((rescue) => rescue.landed !== null && rescue.memory.to === s.ship.location && s.day <= rescue.landed + SURVIVOR_BERTH_DAYS)
+    .map(survivorCandidate);
+}
+
+export function survivorHireBlocker(s, person) {
+  if (!person.rescueMemory) return null;
+  return waypointCandidates(s).some((candidate) => candidate.rescueSeed === person.rescueSeed && candidate.name === person.name)
+    ? null : 'That survivor has already left for another berth.';
+}
+
+export function rescueMemoryLine(person) {
+  const memory = person.rescueMemory;
+  if (!memory) return null;
+  return `Day ${memory.day}: the company pulled them off a ${SURVIVOR_PROFILES[memory.profile].vessel} at ${memory.place}. They signed after reaching ${short(memory.to)}.`;
 }
 
 // Everyone at this station who hasn't been hired yet.
@@ -79,14 +193,20 @@ export function makeCandidate(def) {
 // Put this station's characters at the top of the recruit list.
 export function addToPool(s) {
   const pool = s.company.availableCrew;
+  pool.unshift(...waypointCandidates(s));
   availableAt(s, s.ship.location).forEach((def) => {
     if (!pool.some((c) => c.characterId === def.id)) pool.unshift(makeCandidate(def));
   });
-  while (pool.length > 5 && pool.some((c) => !c.characterId)) pool.splice(pool.map((c) => !c.characterId).lastIndexOf(true), 1);
+  while (pool.length > 5) {
+    const index = pool.findLastIndex((c) => !c.characterId && !c.rescueMemory);
+    if (index < 0) break;
+    pool.splice(index, 1);
+  }
 }
 
 export function onHired(s, c) {
   c.joinedDay = s.day;
+  if (c.rescueMemory) s.waypointSurvivors = s.waypointSurvivors.filter(({ seed }) => seed !== c.rescueSeed);
   if (!c.characterId) return;
   delete c.pitch;
   s.characters = s.characters ?? {};

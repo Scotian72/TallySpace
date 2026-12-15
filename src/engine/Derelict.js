@@ -90,7 +90,7 @@ export function hireToParty(s, index) {
   if (blocker) return { ok: false, message: blocker };
   const c = s.company.availableCrew[index];
   if (!c) return { ok: false, message: 'Candidate no longer available.' };
-  if (c.characterId) return { ok: false, message: `${c.name} wants to fly with you, not sit on a wreck. Hire them onto the skiff.` };
+  if (c.characterId || c.rescueMemory) return { ok: false, message: `${c.name} wants to fly with you, not sit on a wreck. Hire them onto the skiff.` };
   const wage = Math.max(55, Math.round(c.wage * R.partyWageShare));
   if (s.company.cash < wage) return { ok: false, message: `Can't cover ${c.name}'s ${formatTallies(wage)} signing bonus.` };
   s.company.availableCrew.splice(index, 1);

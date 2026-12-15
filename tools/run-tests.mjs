@@ -6,7 +6,7 @@ import { CURRENCY_NAME, CURRENCY_PLURAL, formatTallies, formatSignedTallies } fr
 import GameSession from '../src/engine/GameSession.js';
 import RNG from '../src/engine/RNG.js';
 import AutoplayBot from '../src/testing/AutoplayBot.js';
-import { getCheckOdds, startEvent } from '../src/engine/EventDirector.js';
+import { getCheckOdds, getEventDefinition, startEvent } from '../src/engine/EventDirector.js';
 import { amortizedWeeklyPayment } from '../src/engine/Loan.js';
 import { EVENTS } from '../src/data/events.js';
 import { generateCompanionCandidates } from '../src/data/companionTemplates.js';
@@ -598,9 +598,11 @@ test('A4 transit events never fire on the arrival day', () => {
       const before = g.ship.travelPlan.daysRemaining;
       g.advanceDay();
       if (g.pendingEvent) {
-        events += 1;
-        // An action point on final approach holds the ship a day instead of docking.
-        assert.ok(g.ship.travelPlan && (before > 1 || g.ship.travelPlan.points?.some((pt) => pt.done && pt.outcome !== 'avoided')), `seed ${seed}: event fired on the arrival day`);
+        if (getEventDefinition(g.pendingEvent.id).context === 'transit') {
+          events += 1;
+          // An action point on final approach holds the ship a day instead of docking.
+          assert.ok(g.ship.travelPlan && (before > 1 || g.ship.travelPlan.points?.some((pt) => pt.done && pt.outcome !== 'avoided')), `seed ${seed}: transit event fired on the arrival day`);
+        }
         g.chooseEventOption(g.pendingEvent.options.findIndex((o) => !o.disabledReason));
       }
     }
@@ -4295,6 +4297,7 @@ test('FC10 a stolen hull leaves the payroll and is recovered through a saved reg
   assert.ok(g.travel('arclight-yard').ok);
   for (let i = 0; i < 12 && g.ship.travelPlan; i += 1) play(g, 1);
   assert.equal(g.ship.location, 'arclight-yard');
+  if (g.pendingEvent?.id === 'intro-marrow') assert.ok(g.chooseEventOption(2).ok);
   assert.ok(g.fleetCommandAction('ship-recovery', id, 'search').ok);
   assert.ok(g.fleetCommandAction('ship-recovery', id, 'seizure').ok);
   assert.equal(g.fleetCommandAction('ship-recovery', id, 'seizure').ok, false);
@@ -4332,6 +4335,7 @@ test('FC12 the Kittiwake carries the original skiff through a saved voyage and c
   g = roundTrip(g);
   for (let i = 0; i < 15 && g.ship.travelPlan; i += 1) play(g, 1);
   assert.equal(g.ship.location, 'arclight-yard');
+  if (g.pendingEvent?.id === 'intro-marrow') assert.ok(g.chooseEventOption(2).ok);
   assert.equal(g.getHangarView().state, 'berthed');
   assert.ok(g.fleetCommandAction('unberth-skiff').ok);
   assert.equal(g.fleetCommandAction('unberth-skiff').ok, false);
@@ -5698,6 +5702,103 @@ test('RC2 relaying or missing the rescue leaves no recruit and no forced detour'
   assert.ok(late.travel('vesta-ring').ok);
   assert.notEqual(late.pendingEvent?.id, 'etta-distress');
   assert.equal(late.rescueRecruit, null);
+});
+
+test('IN1 a company’s first meeting pauses at the port, survives reload and never forces a contract', () => {
+  let g = newTestGame();
+  assert.ok(g.travel('arclight-yard').ok);
+  for (let i = 0; i < 12 && g.ship.travelPlan; i++) play(g, 1);
+  assert.equal(g.pendingEvent?.id, 'intro-marrow');
+  assert.equal(g.canAdvance(), false);
+  g = roundTrip(g);
+  assert.deepEqual(g.introductions, ['intro-marrow']);
+  assert.equal(g.pendingEvent?.id, 'intro-marrow');
+  const cash = g.company.cash;
+  const relation = g.reach.rival.relation;
+  assert.ok(g.chooseEventOption(2).ok);
+  assert.equal(g.company.cash, cash);
+  assert.equal(g.reach.rival.relation, relation);
+  assert.equal(g.ship.activeContract, null);
+  assert.equal(g.canAdvance(), true);
+  assert.equal(g.arrivalIntroduction(), false);
+  g.ship.location = 'ember-wells';
+  assert.ok(g.arrivalIntroduction());
+  assert.equal(g.pendingEvent.id, 'intro-cinder');
+  assert.ok(g.chooseEventOption(2).ok);
+  g.ship.location = 'windlass-gate';
+  assert.equal(g.arrivalIntroduction(), false);
+  assert.deepEqual(g.introductions, ['intro-marrow', 'intro-cinder']);
+});
+
+test('IN2 a waypoint survivor has one identity and an employment limit across rescue, arrival and reload', () => {
+  let g = newTestGame();
+  g.company.cash = 200000;
+  assert.ok(g.travel('arclight-yard').ok);
+  const plan = g.ship.travelPlan;
+  plan.activePoint = 0;
+  startEvent(g, 'wp-distress');
+  const roll = g.rng.int.bind(g.rng);
+  g.rng.int = (lo, hi) => lo === 1 && hi === 100 ? 1 : roll(lo, hi);
+  const result = g.chooseEventOption(2);
+  assert.equal(result.outcome, 'success');
+  assert.equal(g.waypointSurvivors.length, 1);
+  const rescued = g.waypointSurvivors[0];
+  assert.equal(rescued.landed, null);
+  assert.equal(rescued.memory.from, 'new-canaan');
+  g = roundTrip(g);
+  assert.deepEqual(g.waypointSurvivors, [rescued]);
+  for (let i = 0; i < 12 && g.ship.travelPlan; i++) play(g, 1);
+  if (g.pendingEvent?.id === 'intro-marrow') assert.ok(g.chooseEventOption(2).ok);
+  assert.equal(g.ship.location, 'arclight-yard');
+  const candidate = g.company.availableCrew.find((c) => c.rescueSeed === rescued.seed);
+  assert.ok(candidate);
+  assert.equal(g.waypointSurvivors[0].landed, g.day);
+  const expired = roundTrip(g);
+  expired.day += 14;
+  play(expired, 1);
+  assert.ok(!expired.waypointSurvivors.some(({ seed }) => seed === rescued.seed));
+  assert.ok(!expired.company.availableCrew.some(({ rescueSeed }) => rescueSeed === rescued.seed));
+  g.generateRecruitmentPool();
+  g = roundTrip(g);
+  const index = g.company.availableCrew.findIndex((c) => c.rescueSeed === rescued.seed);
+  const offer = g.company.availableCrew[index];
+  assert.equal(offer.name, candidate.name);
+  assert.deepEqual(offer.attributes, candidate.attributes);
+  assert.ok(g.hireCrew(index).ok);
+  assert.equal(g.waypointSurvivors.length, 0);
+  const person = roundTrip(g).company.crew.find((c) => c.rescueSeed === rescued.seed);
+  assert.match(Characters.rescueMemoryLine(person), /Day 1: the company pulled them off/);
+  assert.match(Characters.jobBlocker([person], 'Smuggling'), /refuses this work/);
+  assert.equal(Characters.jobBlocker([person], 'Freight'), null);
+});
+
+test('IN3 station traffic can rescue a relayed survivor after the player leaves the call', () => {
+  let g = newTestGame();
+  assert.ok(g.travel('arclight-yard').ok);
+  startEvent(g, 'wp-distress');
+  assert.ok(g.passOpportunity().ok);
+  assert.equal(g.waypointSurvivors.length, 0);
+  const [relay] = g.distressRelays;
+  assert.ok(relay);
+  g = roundTrip(g);
+  assert.deepEqual(g.distressRelays, [relay]);
+  const blocked = roundTrip(g);
+  Reach.forceCondition(blocked, 'blockade', Reach.laneKey(relay.from, relay.to));
+  blocked.reach.conditions.find(({ type }) => type === 'blockade').until = relay.due + 5;
+  play(blocked, relay.due - blocked.day + 3);
+  assert.equal(blocked.distressRelays.length, 0);
+  assert.ok(blocked.reach.news.some(({ text }) => text.includes('fate is unconfirmed')));
+  play(g, relay.due - g.day + 1);
+  assert.equal(g.distressRelays.length, 0);
+  assert.ok(g.reach.news.some(({ text }) => text.includes(relay.carrier) && text.includes('took the survivor aboard')));
+});
+
+test('IN4 port recruiting gives local professions a reliable place without replacing general applicants', () => {
+  const g = newTestGame();
+  const crew = g.crewGenerator.generateUniqueBatch(5, new Set(), 'penny-ferry');
+  assert.equal(crew.length, 5);
+  assert.ok(crew.slice(0, 2).every((c) => ['Gate Technician', 'Frontier Medic'].includes(c.archetype)));
+  assert.equal(new Set(crew.map((c) => c.name)).size, 5);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

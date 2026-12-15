@@ -24,6 +24,7 @@
 // `scripted: true` events never fire at random; the game starts them itself.
 
 import { formatTallies } from '../currency.js';
+import { INTRODUCTION_EVENTS } from './introductions.js';
 import { CHARACTER_EVENTS } from './characters.js';
 import { WAYPOINT_EVENTS } from './waypointEvents.js';
 import { FACTION_EVENTS } from './factions.js';
@@ -585,4 +586,4 @@ EVENTS.push(
 );
 
 // Action-point encounters on a course (see engine/Course.js).
-EVENTS.push(...WAYPOINT_EVENTS, ...FACTION_EVENTS);
+EVENTS.push(...WAYPOINT_EVENTS, ...FACTION_EVENTS, ...INTRODUCTION_EVENTS);

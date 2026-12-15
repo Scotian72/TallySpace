@@ -160,7 +160,7 @@ export const CHARACTERS = [
     rolePreference: 'command',
     personalHistory: 'Signed too few ferries off the slips during a winter fuel shortage. Still has the names of everyone stranded in the waiting room.',
     pitch: 'A former ferry dispatcher who can run a mixed passenger and freight watch. She wants a ship with enough budget to keep its promises.',
-    beats: []
+    beats: [{ event: 'sela-board', after: 12, context: 'docked' }]
   },
   {
     id: 'iren',
@@ -175,7 +175,7 @@ export const CHARACTERS = [
     rolePreference: 'navigation',
     personalHistory: 'Spent a decade making films of faint repeaters and selling the charts to pay for repairs. Keeps the recordings even when nobody wants them.',
     pitch: 'A survey navigator who has brought more than one underfuelled ship back. They would like to fly one with a working passive array.',
-    beats: []
+    beats: [{ event: 'iren-watch', after: 14, context: 'transit', when: inRegion('longward') }]
   },
   {
     id: RESCUE_RECRUIT.id,
@@ -203,6 +203,38 @@ export const PERKS = {
 // ------------------------------------------------------------------ events
 
 export const CHARACTER_EVENTS = [
+  {
+    id: 'sela-board', scripted: true, context: 'docked', weight: 0,
+    pass: { option: 2, hint: 'Sela keeps the berth board for her own watch.' },
+    title: 'The Names on the Board',
+    text: () => 'Sela has ruled a sheet of metal into departures, relief crews and promised berths. “At Penny we crossed names off for fuel we never got. I want the person who makes the promise to own the list.”',
+    options: [
+      { label: 'Put Sela in charge of the board', hint: 'She gains command experience and loyalty.',
+        effects: { character: { id: 'sela', attrs: { command: 2 }, loyalty: 8, story: 'Took responsibility for the company’s berth board.' } },
+        text: () => 'She paints her own name at the bottom so everyone knows where to take a mistake.' },
+      { label: 'Have her teach the next relief watch', hint: 'Crew morale improves and Sela practises.',
+        effects: { morale: 3, character: { id: 'sela', xp: 20, story: 'Showed the relief watch how to keep track of its promises.' } },
+        text: () => 'By the next bell, two hands can take calls without walking the whole ship to find her.' },
+      { label: 'Keep the current watch arrangements',
+        effects: { character: { id: 'sela', story: 'Kept the berth list for her own watch.' } },
+        text: () => 'Sela hangs the list beside her bunk. The next watch keeps its usual roster.' }
+    ]
+  },
+  {
+    id: 'iren-watch', scripted: true, context: 'transit', weight: 0,
+    pass: { option: 1, hint: 'Iren stores the recording and keeps watch.' },
+    title: 'The Quiet Watch',
+    text: () => 'Iren plays two short recordings of the same repeater. One includes a tanker that nobody saw on the display. “I’d like to teach the next watch what the instruments leave out.”',
+    options: [
+      { label: 'Give the next watch a lesson', hint: 'Iren gains navigation skill and the crew practises.',
+        effects: { xp: 10, character: { id: 'iren', attrs: { navigation: 2 }, loyalty: 6, story: 'Taught the crew to listen past the relay noise.' } },
+        text: () => 'Iren puts the youngest hand at the receiver. By the end of the watch they can hear the tanker, too.' },
+      { label: 'Save the recording for shore leave',
+        effects: { character: { id: 'iren', story: 'Filed a tanker’s approach recording for later.' } },
+        text: () => 'Iren labels the reel and slides it into the cabinet.' }
+    ]
+  },
+
   {
     id: RESCUE_RECRUIT.event, scripted: true, context: 'transit', weight: 0,
     pass: { option: 1, hint: 'Relay the beacon to a passing rescue tug and keep course.' },

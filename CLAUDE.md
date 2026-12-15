@@ -100,6 +100,8 @@ Claude Code loads this file at the start of every session in this repository. It
 
 **V3.6.17 earned freight and rescue.** All 298 regression tests passed. Chrome won a Vesta bid, assigned the second ship, rescued Etta while the freighter was working, transferred her onto it, and reloaded with the return voyage, operating ledger and civilian work agreement intact. The browser ship was paid 5,399 GT for 40 units but showed a 2,339 GT cash loss once the empty return departed. With the day’s remaining fuel valued at assignment prices the operating estimate was 1,099 GT below zero. In three paired Vesta trials, a light tender with two hands was profitable in two while the larger Mule was profitable in none.
 
+**V3.6.18 first meetings and generated survivors.** Chrome verified both answers to a distress call at Breaker’s Shelf. One career evacuated and hired Wren Pellegrini at Arclight, then reloaded with their rescue memory and civilian work limit intact. A second career relayed the call and received a named Patrol rescue report. I also verified that Marrow’s initial greeting paused the calendar and could end without a contract or charge.
+
 The bot's output line shows:
 - `fights[w,s,f,b,d]`: fights won, surrendered, fled, beaten, drawn.
 - `pts passed/avoided`: action points passed and avoided.
@@ -137,6 +139,7 @@ The bot's output line shows:
 | Route competition (v3.6.14) | `CarrierCompetition`, `Demand`, `Reach` | `demand.js` |
 | Connected freight and regional specialities (v3.6.16) | `Demand`, `Trade`, `Reach`, `Shipyard`, `Characters` | `demand.js`, `regions.js`, `shipyard.js`, `characters.js` |
 | Delegated freight and Etta’s rescue (v3.6.17) | `Demand`, `Fleet`, `Characters`, `EventDirector` | `demand.js`, `characters.js` |
+| First meetings and procedural survivors (v3.6.18) | `GameSession`, `Characters`, `Distress`, `CrewGenerator` | `introductions.js`, `waypointEvents.js`, `crewArchetypes.js` |
 | Living Reach, rival Marrow Line | `Reach` | `reach.js` |
 | Regions and the jump gate | `Regions` | `regions.js`, `systems.js` |
 | Frontier atlas and named areas (v3.6) | `Regions`, `Course`, `Trade` | `frontierChart.js` |

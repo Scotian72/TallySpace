@@ -4,6 +4,7 @@
 import { formatTallies } from '../currency.js';
 import { CONTRACT_TYPES } from './rules.js';
 import * as Trade from '../engine/Trade.js';
+import { waypointRescueBlocker } from '../engine/Characters.js';
 import { GOODS } from './trade.js';
 
 const armed = (s) => (typeof s.ship.compartments.weaponsBay === 'number' ? null : 'No weapons aboard');
@@ -116,14 +117,20 @@ export const WAYPOINT_EVENTS = [
   },
   {
     id: 'wp-distress', scripted: true, context: 'transit', weight: 0,
-    pass: { option: 1, hint: 'The crew relays the beacon to the Patrol and loses morale.' },
+    pass: { option: 1, hint: 'Station traffic assigns a rescue ship. Your crew would rather have answered.' },
     title: ({ ctx }) => `Distress call at ${ctx.point}`,
     text: ({ ctx }) => `A distress beacon is pulsing somewhere in ${ctx.point}: a small ship, a weak signal, nobody answering voice. Out here a beacon is either somebody in trouble or somebody setting a trap.`,
     options: [
       { label: 'Go in carefully and help', hint: 'Navigation check; good sensors help. A day either way', check: { skill: 'navigation', dc: 50, bonus: (s) => Math.round((s.getSensorProfile().score - 50) / 3) },
         success: { rep: 3, morale: 4, xp: 15, cash: 900, delay: 1 }, successText: () => 'A prospector with a dead reactor and two days of air. You tow them clear and they pay what they can. Word gets around.',
         failure: { hull: -10, delay: 1, rep: 1 }, failureText: () => 'It\'s a lure. Raiders are waiting behind the beacon. You get out with a scorched hull and a story.' },
-      { label: 'Relay it to the Patrol and fly on', hint: 'Somebody else\'s problem', effects: { morale: -2 }, text: () => 'You pass the beacon\'s position to the Patrol. Nobody aboard feels good about it.' }
+      { label: 'Relay it to station traffic and fly on', hint: 'A rescue ship takes the call. Your crew loses a little morale.', effects: { morale: -2, relayDistress: true }, text: () => 'Traffic repeats the coordinates and puts out the call. Your crew leaves the channel open.' },
+      { label: 'Bring a survivor aboard', hint: 'Navigation check · five fuel and a day on success. A survivor may sign at the next port.',
+        requires: waypointRescueBlocker, check: { skill: 'navigation', dc: 52, bonus: (s) => Math.round((s.getSensorProfile().score - 50) / 3) },
+        success: { waypointRescue: true, fuel: -5, delay: 1, rep: 2, morale: 3 },
+        successText: () => 'The lock cycles and a survivor gets through. They ask you to take them ashore before anyone talks work.',
+        failure: { delay: 1, fuel: -2, relayDistress: true },
+        failureText: () => 'The docking collar will not hold. The survivor reads their beacon position back to you, and station traffic sends a tug.' }
     ]
   },
   {

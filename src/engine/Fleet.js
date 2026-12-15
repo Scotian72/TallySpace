@@ -546,6 +546,8 @@ export function hireToFleet(s, entryId, recruitIndex) {
   const candidate = s.company.availableCrew[recruitIndex];
   if (!candidate) return s.say('Candidate no longer available.', false);
   if (entry.crew.length >= entry.ship.maxCrew) return s.say(`The ${entry.ship.name} has no free bunk.`, false);
+  const rescueBlocker = Characters.survivorHireBlocker(s, candidate);
+  if (rescueBlocker) return s.say(rescueBlocker, false);
   const bonus = dailyPay(s, candidate, entry.ship, entry.id);
   if (s.company.cash < bonus) return s.say(`Cannot hire ${candidate.name}: not enough cash for the signing bonus.`, false);
   s.company.availableCrew.splice(recruitIndex, 1);
@@ -855,7 +857,8 @@ function portDay(s, entry, view) {
     const missing = Math.min(target, ship.maxCrew) - entry.crew.length;
     if (missing > 0) {
       const names = new Set([...s.company.crew, ...s.fleet.flatMap((e) => e.crew)].map((c) => c.name));
-      s.crewGenerator.generateUniqueBatch(missing, names).forEach((hand) => {
+      Characters.waypointSurvivorNames(s).forEach((name) => names.add(name));
+      s.crewGenerator.generateUniqueBatch(missing, names, here.id).forEach((hand) => {
         const bonus = dailyPay(s, hand, ship, entry.id);
         if (spare() < bonus) return;
         operatingSpend(s, entry, bonus, 'otherExpense');

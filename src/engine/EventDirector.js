@@ -8,7 +8,7 @@ import { DIFFICULTIES } from '../data/rules.js';
 import { modValue } from './Modifiers.js';
 import * as Reach from './Reach.js';
 import { systemById } from '../data/systems.js';
-import { applyCharacterEffect, crewOf, recordRescue } from './Characters.js';
+import { applyCharacterEffect, crewOf, recordRescue, recordWaypointRescue } from './Characters.js';
 import { practise } from './Growth.js';
 import { addHeat } from './Work.js';
 import { PERKS } from '../data/characters.js';
@@ -20,6 +20,7 @@ import { threatOf } from './Work.js';
 import { ENEMIES } from '../data/combat.js';
 import * as Trade from './Trade.js';
 import * as Factions from './Factions.js';
+import { relayDistress } from './Distress.js';
 
 const eventsById = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
 // Lower than before v3.2: action points on every voyage carry most of the drama now.
@@ -210,6 +211,14 @@ export function applyEffects(s, fx, ctx) {
   const mods = s.getModifiers();
   const crew = s.company.crew;
 
+  if (fx.relayDistress) {
+    const carrier = relayDistress(s, ctx.point);
+    if (carrier) changes.push(`${carrier} took the call`);
+  }
+  if (fx.waypointRescue) {
+    const survivor = recordWaypointRescue(s, ctx);
+    if (survivor) changes.push(`Rescued ${survivor.name} · berth lead at ${ctx.dest}`);
+  }
   if (fx.cash) {
     const amount = Math.round(fx.cash < 0 ? fx.cash * severity : fx.cash);
     s.company.cash += amount;

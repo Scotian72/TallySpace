@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.17**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.18**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -27,7 +27,7 @@ The **Galactic Tally** is the standard unit of currency. Amounts in **Galactic T
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard. The **Market** tab lets you trade nine goods: buy where a thing is made, sell where it's needed. You see live prices only where you're docked, so the price book shows what you saw last time.
 6. **Explore the atlas.** Open **Atlas** on the Bridge to browse ten regions and their gates. Open a sector chart to see local stations, shipyards, fuel, and named areas along each lane. The **Regions** tab shows station standing, faction ownership, local news, and conflicts. A 30,000 GT company transit licence opens the established gate network.
 7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
-8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*: six written characters with stories of their own.
+8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*. The crew directory lists the written characters and where to meet them.
 9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
 10. **Open a regular route.** Build a delivery record on the New Canaan–Arclight lane. The Contracts tab marks freight and emergency work that counts. If none is listed, request Arclight trial freight to reassign one current listing, with a five-day wait between requests. After the opening, add a second ship, give it a captain, and open the Arclight Supply Run in **Fleet**. A healthy Marrow Line makes you compete on price or transit time. Deliver six of the ten scheduled sailings on time to qualify for renewal and earn the one-time 8,000 GT establishment bonus.
 11. **Run a supply chain.** On the Bridge, open **Atlas → Cinder Belt**. Under **Cinder Ore Run**, assign a fleet ship with a captain and room for 48 units. It sails to Ember Wells, takes available ore tenders to Tern Kilns, and returns for the next batch while you fly the flagship. The chart tracks its status and deliveries. Tern still posts plates separately for Bellows. Fly them yourself, assign a free ship at pickup, or pass them to Windlass Freight. If you leave a tender unanswered, Windlass can take it after the claim window.
@@ -50,6 +50,27 @@ The full guide is in the in-game **How to Play** tab.
 
 24. **Delegate a lane you earned.** Win first call on one of the four atlas supply lanes, then open its supply card and assign a staffed company freighter. The captain sails to pickup, hauls funded shipments and returns empty. Check cash margin, fuel-adjusted margin and delivery counts on that card or under **Fleet → Earned freight routes**. End the assignment at any time. A ship underway finishes that voyage before holding.
 25. **Answer the Vesta distress relay.** Between days 7 and 28, take your flagship between New Canaan and Vesta Ring. Bringing Etta Idris aboard uses five fuel and a day. She can sign at your destination. Her rescue goes in her story record and her civilian berth agreement rules out escort, bounty and illicit work on the ship she serves.
+
+26. **Make a first contact.** Dock at Arclight Yard, enter the Cinder Belt, or land at Penny Ferry. The first local hail waits for a reply. You can ask about work or sign off without taking a job.
+27. **Answer a lane beacon.** At some distress points you can tow the ship, attempt to evacuate someone, or hand the call to station traffic. A survivor you bring ashore may offer to sign for 14 days, with their own work limits. The ship that answers a relayed call files a later report in the log.
+
+## Finding crew
+
+Generated applicants appear under **Crew** at each port. Their backgrounds shape their skills and wages. The queue changes when you dock somewhere new or on the five-day recruiting cycle. Several ports reliably advertise local professions alongside general applicants. For instance, Arclight has mechanics and salvagers, Penny Ferry has gate technicians and medics, and Ninefold has navigators and gate technicians. To hire, leave a bunk and cover a signing bonus equal to one day’s pay.
+
+| Written recruit | Where to meet them | What to expect |
+| --- | --- | --- |
+| Juno Okafor | Kejik Gate from day 8 | A young navigator whose Patrol record can catch up with her. |
+| Teodor Brannock | Arclight Yard | An experienced engineer with hard decisions about drink and treatment. |
+| Mira Hale | Lantern Gate | A gate technician with history in the Shoals. |
+| Nadia Voss | Hollow Drift from day 25 | An ex-Cordite security specialist who has an unfinished dispute. |
+| Pip Sandoval | Vesta Ring | An eager apprentice who can find a trade or go home. |
+| Old Hask | Wren’s Edge | A veteran navigator whose past leads back to Pale Reef. |
+| Sela Mercer | Penny Ferry | A ferry dispatcher who cares about keeping written promises to crew. |
+| Iren Vale | Ninefold Signal | A survey navigator who can teach a watch to read signals in the Longward. |
+| Etta Idris | A Vesta lane rescue on days 7–28 | A recovery technician who signs for civilian work. |
+
+The specialists panel lists Sable Renn at New Canaan and Lina Correia at Arclight. Nacre Sen can take a paid berth after the Arclight service lien is released by you or the guild. Dessa can join if Marrow Line is failing and relations permit. A stowaway or the miners a fleet captain rescues can also lead to a hire. Written follow-up scenes use time aboard the flagship, and some need the right sector, a particular port, or a prior choice.
 
 ## Saving
 
@@ -111,6 +132,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.18 — First meetings and distress recruitment
+
+- The first flagship docking at Arclight and Penny Ferry and the first docking in Cinder can bring a guaranteed introduction. Acknowledge the hail, ask for information, or take the local option and carry on with your own plans.
+- Waypoint rescues can produce a generated survivor. The place shapes their profession, and their memory and work limits survive hiring, transfers and reloads. A relayed call gets a later rescue report, with closures able to stop the response.
+- Local professions shape hiring at seven ports. Sela and Iren now each have a short follow-up aboard the flagship.
 
 ### v3.6.17 — Earned freight and a rescue off Vesta
 
