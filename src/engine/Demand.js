@@ -18,6 +18,7 @@ import { GOODS_NAME, midPrice, normalStock, quote, receiveStock, see } from './T
 import * as Accounts from './DemandAccounts.js';
 import * as Competition from './CarrierCompetition.js';
 import { combatParts } from './Work.js';
+import { safetyBlocker } from './CrewSafety.js';
 import { jobBlocker } from './Characters.js';
 import RNG from './RNG.js';
 
@@ -246,7 +247,7 @@ function makeContract(s, route, tender, role) {
 }
 
 function eligibleEscort(s, entry, route) {
-  return entry.ship.location === route.from && !jobBlocker(entry.crew, 'Escort') && !entry.rescue && !s.taskFleetFor(entry.id) && !routeAssignment(s, entry)
+  return entry.ship.location === route.from && !safetyBlocker(entry.crew, entry.ship, { type: 'Escort' }, s.day) && !jobBlocker(entry.crew, 'Escort') && !entry.rescue && !s.taskFleetFor(entry.id) && !routeAssignment(s, entry)
     && !onOreRoute(s, entry) && !fleetAssignment(s, entry) && !entry.orders.sendTo && (!entry.orders.dispatch || (entry.orders.dispatch.port === route.from && entry.orders.dispatch.mode === 'hold'))
     && (entry.ship.compartments.weaponsBay ?? 0) >= 50 && combatParts(Fleet.fleetView(s, entry)).guns >= 18;
 }
@@ -706,6 +707,8 @@ function planAssignedLeg(s, route, entry) {
   const why = baseBlocker(s, route, tender, 'haul');
   if (why) return { blocker: why };
   const contract = makeContract(s, route, tender, 'haul');
+  const refusal = safetyBlocker(entry.crew, ship, contract, s.day);
+  if (refusal) return { blocker: refusal };
   if (Fleet.fleetView(s, entry).getCargoCapacity() < route.qty) return { blocker: `Needs space for ${route.qty} units.` };
   if (entry.crew.filter((c) => c.isFit).length < 2) return { blocker: 'Needs two fit crew to take the load.' };
   const escortCost = contract.risk >= RULES.protectionRequired ? hireCost(contract.risk) : 0;

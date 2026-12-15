@@ -245,7 +245,8 @@ export const CHARACTER_EVENTS = [
       const job = crewOf(s, 'remy')?.crewJobs?.[0];
       if (!job) return 'Remy leaves a blank after-action sheet on the mess table and asks if anyone uses one here.';
       const port = systemById[job.to]?.short ?? job.to;
-      const apart = job.result === 'SUCCESS' ? '“We got it done. I still want to know which parts we’d change.”'
+      const apart = job.response === 'backed' ? '“You put your name beside my account. I’d like to make sure the next shift gets some use out of it.”'
+        : job.result === 'SUCCESS' ? '“We got it done. I still want to know which parts we’d change.”'
         : '“I want to go through where the plan stopped fitting what we had in front of us.”';
       return `Remy has laid out the log for the ${job.type.toLowerCase()} job to ${port}. ${apart}`;
     },

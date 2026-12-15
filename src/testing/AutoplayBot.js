@@ -1,4 +1,5 @@
 import GameSession from '../engine/GameSession.js';
+import { safetyView } from '../engine/CrewSafety.js';
 import { estimateOptionValue } from '../engine/EventDirector.js';
 import { systemById } from '../data/systems.js';
 import { MODULES } from '../data/rules.js';
@@ -195,6 +196,7 @@ export default class AutoplayBot {
         if (call.canBook && !call.helper) this.act('BOOK_FUEL_RELIEF', s.fleetCommandAction('relief-tender', call.id));
       }
     }
+    if (careful) this.manageCrewDebriefs();
     if (ship.travelPlan) { this.planApproaches(); this.lastAction = 'ADVANCE_DAY'; return; }
     if (s.portHoldUntil > s.day) { this.lastAction = 'WAIT'; return; }
     if (this.copperheadSide && s.getCopperheadAccess().hasDispatch
@@ -527,6 +529,22 @@ export default class AutoplayBot {
 
   // Raises: a careful owner pays officers and anyone worth keeping when the
   // money is there; a reckless one says no.
+  manageCrewDebriefs() {
+    const s = this.session;
+    const ships = [{ id: 'flagship', crew: s.company.crew }, ...s.fleet];
+    for (const ship of ships) {
+      const entry = ship.id === 'flagship' ? null : ship;
+      for (const person of ship.crew) {
+        const view = safetyView(s, person, entry);
+        if (!view?.jobs.length) continue;
+        for (const job of view.jobs) {
+          const response = s.company.cash - view.cost >= this.reserve() ? 'backed' : 'heard';
+          this.act('CREW_DEBRIEF', s.reviewCrewJob(ship.id, person.name, job.id, response));
+        }
+      }
+    }
+  }
+
   manageRaises(careful) {
     const s = this.session;
     [...s.company.crew].forEach((c) => {

@@ -315,6 +315,7 @@ const handlers = {
     if (name != null) commit(session.renameShip(name));
   },
   'pay-loan': (amount) => commit(session.payLoanExtra(Number(amount))),
+  'crew-review': ({ ship, name, job, response }) => commit(session.reviewCrewJob(ship, name, job, response)),
   'event-choice': (i) => commit(session.chooseEventOption(Number(i))),
   'pass-opportunity': () => commit(session.passOpportunity()),
   'abandon-contract': () => commit(session.abandonContract()),

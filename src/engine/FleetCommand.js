@@ -1,3 +1,4 @@
+import { safetyBlocker } from './CrewSafety.js';
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
 import { systemById, laneDays } from '../data/systems.js';
@@ -281,7 +282,11 @@ function workCandidates(s, group, from, region = null) {
     const leg = groupLeg(s, group, to, baseDays);
     const duration = leg.days ?? baseDays;
     const net = Math.round(payout * (chance / 100 + Math.min(0.2, 1 - chance / 100) * 0.55) - (leg.cost ?? 0) - (leg.wages ?? 0));
-    return { to, chance, payout, days: duration, net, blocker: leg.blocker, leg };
+    const refusal = group.members.map(({ id, role }) => {
+      const view = memberView(s, id);
+      return safetyBlocker(view.company.crew, view.ship, { type: role === 'escort' ? 'Escort' : rules.type, risk }, s.day);
+    }).find(Boolean);
+    return { to, chance, payout, days: duration, net, blocker: leg.blocker ?? refusal, leg };
   });
   return { offers, blocked: offers.length ? null : 'No open lanes for this fleet’s orders.' };
 }

@@ -3,6 +3,7 @@
 // repairs on the company account and follows your standing orders. Fleet ships
 // play by the same rules as yours: contract odds, pay, fuel, wear and crew
 // morale all come from the GameSession methods, run against the fleet ship.
+import { safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
 import Ship from './Ship.js';
@@ -219,6 +220,8 @@ function chainPickupBlocker(s, entry, contract) {
   if (ship.location !== contract.origin) return `Dock at ${systemById[contract.origin].name} to pick up the load.`;
   const blocker = workBlocker(s, entry);
   if (blocker) return blocker;
+  const refusal = safetyBlocker(entry.crew, ship, contract, s.day);
+  if (refusal) return refusal;
   if (!ship.captain.isFit || entry.crew.filter((crew) => crew.isFit).length < contract.requiredCrewMinimum) return 'Needs a fit captain and at least two fit crew.';
   if (!(ship.compartments.lifeSupport >= contract.requires.lifeSupport)) return 'Repair life support to at least 40%.';
   if ((entry.holdUntil ?? 0) > s.day) return `The ship is held until day ${entry.holdUntil}.`;
@@ -827,10 +830,12 @@ function crewDay(s, entry, mods, docked) {
       c.injuredDays = Math.max(0, c.injuredDays - (c.offDutyReason ? 1 : healPerDay));
       if (c.injuredDays === 0) c.offDutyReason = null;
     }
-    if (c.shouldQuit(rng, modValue(personal, 'quitMult'))) {
+    const safety = safetyUpdate(c, s.day);
+    safetyUpdateLines(c, { ...safety, leaves: docked && safety.leaves }, ship.location, s.day).forEach((line) => report(s, entry, line));
+    if ((docked && safety.leaves) || c.shouldQuit(rng, modValue(personal, 'quitMult'))) {
       s.stats.crewQuit += 1;
       c.post = null;
-      report(s, entry, `${c.name} quit. Low morale and too little pay.`);
+      if (!docked || !safety.leaves) report(s, entry, `${c.name} quit. Low morale and too little pay.`);
       return false;
     }
     return true;
@@ -977,7 +982,7 @@ function portDay(s, entry, view) {
 // What a fleet captain thinks a job is worth, or null if the orders rule it out.
 export function evaluateOffer(s, entry, view, contract) {
   const { ship, orders } = entry;
-  if (Characters.jobBlocker(entry.crew, contract.type)) return null;
+  if (Characters.jobBlocker(entry.crew, contract.type) || safetyBlocker(entry.crew, ship, contract, s.day)) return null;
   if (!canFlyContract(ship, contract.type) || (smallCraftOf(ship) && !fleetLaneOpen(s, ship, ship.location, contract.destination))) return null;
   if (orders.focus !== 'any' && contract.type !== orders.focus) return null;
   const region = workRegion(entry);
@@ -1068,6 +1073,7 @@ function beginFleetLeg(entry, view, to, days, contractId = null) {
 function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { ownerApproved = false } = {}) {
   const { ship } = entry;
   const here = systemById[ship.location];
+  if (contract && safetyBlocker(entry.crew, ship, contract, s.day)) return false;
   if (!fleetLaneOpen(s, ship, ship.location, to)) return false;
   if (Regions.tollBlocker(s, ship.location, to, ship)) return false;
   const days = view.voyageDaysFor(to, baseDays);
@@ -1110,14 +1116,14 @@ function travelDay(s, entry, view, mods) {
     ship.fuel = Math.max(0, ship.fuel + 15 - burn);
     spend(s, entry, 15 * price, 'fuel');
     report(s, entry, `Ran dry mid-lane: emergency tender, ${formatTallies((15 * price))}.`);
-    noteJobMoment(ship.activeContract, s.day, 'Ran out of fuel and waited for an emergency tender.', entry.crew);
+    noteJobMoment(ship.activeContract, s.day, 'Ran out of fuel and waited for an emergency tender.', entry.crew, true);
   }
   // Trouble on the way. Fleet captains handle it themselves.
   if (plan.daysRemaining > 1 && rng.next() < 0.05 * modValue(mods, 'incidentMult')) {
     if (rng.next() < 0.5) {
       const damage = ship.applyDamage(rng.int(2, 7) * modValue(mods, 'damageMult'));
       report(s, entry, `Ran into trouble between stations: hull -${damage}.`, false);
-      if (damage > 0) noteJobMoment(ship.activeContract, s.day, `Damaged the hull between stations (${damage} points).`, entry.crew);
+      if (damage > 0) noteJobMoment(ship.activeContract, s.day, `Damaged the hull between stations (${damage} points).`, entry.crew, damage >= 7);
     } else {
       plan.daysRemaining += 1;
       plan.totalDays += 1;
@@ -1137,6 +1143,7 @@ function travelDay(s, entry, view, mods) {
   if (rng.int(1, 100) <= risk) {
     const damage = ship.applyDamage(rng.int(2, 9) * modValue(mods, 'damageMult'));
     report(s, entry, `Incident on approach to ${destination.short}: hull -${damage}.`, false);
+    if (damage > 0) noteJobMoment(ship.activeContract, s.day, `Damaged the hull on approach to ${destination.short} (${damage} points).`, entry.crew, damage >= 7);
   }
   if (ship.activeContract && ship.activeContract.destination === destination.id) resolveFleetContract(s, entry, view, mods);
   ship.travelPlan = null;
@@ -1197,7 +1204,7 @@ function resolveFleetContract(s, entry, view, mods) {
       Growth.noteInjury(victim);
       s.stats.injuries += 1;
       hurt = ` ${victim.name} was hurt.`;
-      noteJobMoment(contract, s.day, hurt, entry.crew);
+      noteJobMoment(contract, s.day, hurt, [victim], true);
     }
     s.changeReputation(-4 * F.repShare);
     entry.jobs.failed += 1;

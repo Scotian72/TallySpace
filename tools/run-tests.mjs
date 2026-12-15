@@ -2,6 +2,8 @@
 // Regression tests for the engine. No dependencies, no browser needed.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { crewStrain, reviewOpen, safetyBlocker } from '../src/engine/CrewSafety.js';
+import { noteJobMoment, rememberJob } from '../src/engine/CrewJobMemory.js';
 import { STATION_DECKS } from '../src/ui/StationDecks.js';
 import { beside, deckPath, walkable } from '../src/ui/DeckArt.js';
 import { canVisitDeck } from '../src/ui/StationDeck.js';
@@ -5979,6 +5981,105 @@ test('JM2 abandoning a launched contract records the actual outcome for its crew
   const crew = roundTrip(g).company.crew;
   assert.ok(crew.every((person) => person.crewJobs[0].result === 'abandoned'));
   assert.equal(crew.find((person) => person.isCaptain).crewJobs[0].responsibility, 'captain');
+});
+
+test('CR1 a failed job produces a personal review and backing it is saved and charged once', () => {
+  let g = newTestGame();
+  g.company.cash = 140000;
+  const contract = g.contractBoard.generateContract(g.day, g.currentSystem, g.reputation, null, { to: 'arclight-yard', kind: 'Freight' });
+  g.contractBoard.contracts.push(contract);
+  assert.ok(g.acceptContract(contract.id).ok);
+  g.resolveContract('FAILURE');
+  const person = g.company.crew.find((c) => !c.isFounder && !c.isPartner);
+  const job = person.crewJobs[0];
+  const name = person.name;
+  const before = person.loyalty;
+  const cash = g.company.cash;
+  const cost = Math.max(60, g.crewDailyPay(person));
+  assert.equal(job.result, 'FAILURE');
+  assert.ok(reviewOpen(job, g.day));
+  assert.ok(g.reviewCrewJob('flagship', name, job.id, 'backed').ok);
+  assert.equal(person.loyalty, Math.min(100, before + 8));
+  assert.equal(g.company.cash, cash - cost);
+  assert.ok(crewStrain(person, g.day) < job.pressure);
+  g = roundTrip(g);
+  const saved = g.company.crew.find((c) => c.name === name);
+  assert.equal(saved.crewJobs[0].response, 'backed');
+  assert.equal(g.reviewCrewJob('flagship', name, job.id, 'backed').ok, false);
+  assert.equal(g.company.cash, cash - cost);
+});
+
+test('CR2 a crew member can refuse risky work after repeated trouble and still take a safe job', () => {
+  const g = newTestGame();
+  g.day = 9;
+  const person = g.company.crew.find((c) => !c.isFounder && !c.isPartner);
+  person.riskTolerance = 40;
+  person.loyalty = 60;
+  const freight = g.contractBoard.generateContract(g.day, g.currentSystem, g.reputation, null, { to: 'arclight-yard', kind: 'Freight' });
+  rememberJob(g.day - 1, [person], g.ship, { ...freight, id: 'rough-a' }, 'FAILURE');
+  assert.equal(safetyBlocker(g.company.crew, g.ship, { ...freight, risk: 65 }, g.day), null);
+  rememberJob(g.day, [person], g.ship, { ...freight, id: 'rough-b' }, 'FAILURE');
+  assert.match(g.getContractBlocker({ ...freight, risk: 65 }), /refuses risky work/);
+  assert.equal(g.getContractBlocker({ ...freight, risk: 25 }), null);
+  assert.ok(g.reviewCrewJob('flagship', person.name, 'rough-b', 'heard').ok);
+  assert.equal(safetyBlocker(g.company.crew, g.ship, { ...freight, risk: 65 }, g.day), null);
+});
+
+test('CR3 persistent strain gives real notice, then resignation at port, with time to repair trust', () => {
+  let g = newTestGame();
+  g.day = 9;
+  g.company.cash = 150000;
+  const person = g.company.crew.find((c) => !c.isFounder && !c.isPartner);
+  const name = person.name;
+  person.riskTolerance = 40;
+  person.loyalty = 62;
+  person.morale = 90;
+  for (let i = 0; i < 4; i++) {
+    rememberJob(g.day - 4 + i, [person], g.ship, { origin: 'new-canaan', destination: 'arclight-yard', type: 'Freight', id: `run-${i}` }, 'FAILURE');
+  }
+  play(g, 1);
+  assert.equal(person.safetyNoticeDay, g.day + 2);
+  g = roundTrip(g);
+  const withSupport = roundTrip(g);
+  assert.ok(withSupport.reviewCrewJob('flagship', name, 'run-3', 'backed').ok);
+  assert.equal(withSupport.company.crew.find((c) => c.name === name).safetyNoticeDay, undefined);
+  play(withSupport, 3);
+  assert.ok(withSupport.company.crew.some((c) => c.name === name));
+  const before = g.stats.crewQuit;
+  play(g, 2);
+  assert.ok(!g.company.crew.some((c) => c.name === name));
+  assert.equal(g.stats.crewQuit, before + 1);
+  assert.match(g.company.eventLog.join('\n'), /resigned at New Canaan/);
+});
+
+test('CR4 an emergency still matters on a successful job, and a clean abort does not count against the crew', () => {
+  const g = newTestGame();
+  const person = g.company.crew.find((c) => !c.isFounder);
+  const sameShip = [g.founder, person];
+  const job = { id: 'emergency', type: 'Freight', origin: 'new-canaan', destination: 'arclight-yard' };
+  noteJobMoment(job, g.day, 'Emergency fuel tender.', [person], true);
+  rememberJob(g.day, sameShip, g.ship, job, 'SUCCESS');
+  assert.equal(person.crewJobs[0].pressure, 1);
+  assert.equal(g.founder.crewJobs[0].pressure, 0);
+  rememberJob(g.day, [person], g.ship, { ...job, id: 'abort', crewAtRisk: [] }, 'FAILURE', { abandoned: true });
+  assert.equal(person.crewJobs[0].pressure, 0);
+  assert.equal(reviewOpen(person.crewJobs[0], g.day), false);
+});
+
+test('CR5 a fleet captain can decline dangerous work and answer a debrief over dispatch', () => {
+  const g = newFleetCommandGame({ shipCount: 2 });
+  g.day = 7;
+  g.company.cash = 150000;
+  const entry = g.fleet[0];
+  const person = entry.ship.captain;
+  person.loyalty = 55;
+  person.riskTolerance = 40;
+  const from = entry.ship.location;
+  const offer = g.contractBoard.generateContract(g.day, systemById[from], g.reputation, null, { kind: 'Freight' });
+  for (const [id, day] of [['fleet-a', 6], ['fleet-b', 7]]) rememberJob(day, [person], entry.ship, { ...offer, id }, 'FAILURE');
+  assert.equal(evaluateOffer(g, entry, fleetView(g, entry), { ...offer, risk: 70 }), null);
+  assert.ok(g.reviewCrewJob(entry.id, person.name, 'fleet-b', 'backed').ok);
+  assert.equal(safetyBlocker(entry.crew, entry.ship, { ...offer, risk: 70 }, g.day), null);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.21)
+## 1. Where things stand (v3.6.22)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -45,6 +45,8 @@ V3.6.15 makes switching carriers depend on a genuine price or service advantage.
 V3.6.16 connects the four supply lanes through optional factory inputs. The procurement budget and cargo are finite. Trim the load, backhaul to a works, or stay with familiar jobs. Outlying charts list work premiums and locally available ships, fittings, and crew.
 
 V3.6.17 lets an eligible captain run each earned supply lane while the flagship works elsewhere. The route records paid freight, operating costs, empty returns, cargo received and missed pickups. Etta Idris starts with a remembered rescue and a civilian work restriction.
+
+V3.6.22 lets crew bring up rough jobs in a debrief. Support builds loyalty and relieves strain. Bad outcomes and emergencies can build enough strain for a crew member to refuse risky work or give notice.
 
 V3.6.21 opens station decks at Hollow Drift, Kejik Gate and Penny Ferry. Contacts refer regular applicants through taverns, aid clinics and an old Navy post. Penny Ferry has a second direct client. Crew job records retain outcomes and events witnessed aboard the ship and can feed later dialogue.
 

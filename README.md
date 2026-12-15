@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.21**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.22**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -86,7 +86,9 @@ The specialists panel lists Sable Renn at New Canaan and Lina Correia at Arcligh
 
 ### Jobs served
 
-Open **Jobs served** on a crew card to see a person’s eight most recent jobs, the ship and lane, how the job ended, and moments they witnessed, such as an emergency fuel tender or a decision during a waypoint encounter. Records follow the person when you transfer them. Survivors and Remy can bring up actual jobs in later conversations.
+Open **Jobs served** on a crew card to see a person’s eight most recent jobs, the ship and lane, how the job ended, and moments they witnessed, such as an emergency fuel tender or a decision during a waypoint encounter. Records follow the person when you transfer them. Survivors and Remy can bring up actual jobs and the captain’s response in later conversations.
+
+After a rough job, open **Check crew** on the alert or go to **Crew** or **Fleet**. You have four days to reply. Backing someone and paying for relief cover raises loyalty and relieves accumulated strain. Hearing them out helps with the latest job. Dismissing them or letting the request lapse costs loyalty. Crew under repeated strain may refuse risky work, give notice, and leave at a port. Clean jobs and timely debriefs can give them reason to stay. Records from earlier versions remain readable and new jobs build the strain history.
 
 ## Saving
 
@@ -148,6 +150,11 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.22 — Crew debriefs and trust
+
+- Use an after-action debrief to back a crew member after a bad contract, hear their concern, or dismiss it. The response stays in the job record and can come up later in conversation.
+- Repeated failure and witnessed danger make crew wary of risky work. If trouble persists, they give notice and can leave in port. This applies to flagship and fleet crews.
 
 ### v3.6.21 — New station decks and crew job memories
 

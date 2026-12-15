@@ -10,6 +10,7 @@ import { gateBlocker, tollBlocker, isGateLane, isGateStation, regionOf } from '.
 import { BORDER, EXCHANGE } from '../data/contact.js';
 import { chartKnown, contactTraffic, destinationAccess, isContactRegion } from '../engine/Contacts.js';
 import { demandTraffic, fleetAssignment } from '../engine/Demand.js';
+import { reviewStatement, REVIEW_DAYS, safetyView } from '../engine/CrewSafety.js';
 import { describeCrewJob, jobResponsibility } from '../engine/CrewJobMemory.js';
 import { survivorBondNotes } from '../engine/SurvivorBonds.js';
 import { jobBoundary, rescueMemoryLine, rescueNotice } from '../engine/Characters.js';
@@ -303,6 +304,15 @@ export default class UIController {
 
   dispatch(action, arg, target) {
     if (action === 'goto-tab') { this.showTab(arg); return; }
+    if (action === 'open-crew-review') {
+      this.showTab(arg);
+      this.el(`panel-${arg}`).querySelector('[data-safety-panel]')?.focus();
+      return;
+    }
+    if (action === 'crew-review') {
+      this.onAction(action, { ship: target.dataset.ship, name: target.dataset.crew, job: target.dataset.job, response: arg });
+      return;
+    }
     if (action === 'meet-on-deck') {
       this.deckGreetingShown = false;
       if (this.activeTab === 'deck') this.onAction('render');
@@ -477,7 +487,7 @@ export default class UIController {
     this.renderOpening(s, classicOpening);
     this.renderHud(s, m);
     const directWork = s.getDirectWorkView();
-    this.renderAlerts(m.alerts, s.getCopperheadAccess(), s.opportunity, directWork.find(({ callDay, quote, atPickup }) => callDay || (atPickup && quote)));
+    this.renderAlerts(m.alerts, s.getCopperheadAccess(), s.opportunity, directWork.find(({ callDay, quote, atPickup }) => callDay || (atPickup && quote)), s);
     this.el('contracts-badge').textContent = s.ship.travelPlan ? '–' : String(s.contractBoard.contracts.length);
     this.el('crew-badge').textContent = `${s.activeCrew().length}/${s.company.crew.length}`;
     const blocked = !s.canAdvance();
@@ -586,7 +596,7 @@ export default class UIController {
       <div class="hud-cell">${icon('crew')}<div><span class="hud-label">Crew</span><span class="hud-value">${s.activeCrew().length}<small>/${company.crew.length} fit</small></span>${bar(avgMorale, { color: conditionColor(avgMorale) })}</div></div>`;
   }
 
-  renderAlerts(alerts, copperhead, opportunity, companyCall) {
+  renderAlerts(alerts, copperhead, opportunity, companyCall, session) {
     const notice = copperhead.hasDispatch && !opportunity ? `<div class="alert alert--info">${icon('route')}<span>Tamsin Rook has sent a dispatch from Copperhead.</span>
       <button type="button" class="link-btn" data-action="copperhead-dispatch">Read Copperhead dispatch</button></div>` : '';
     const offer = opportunity ? `<div class="alert alert--info opportunity-alert">${icon('route')}
@@ -595,7 +605,20 @@ export default class UIController {
     const incoming = companyCall ? `<div class="alert alert--info">${icon('radio')}
       <span>${esc(companyCall.contact)} · ${esc(companyCall.broker)} · ${companyCall.quote ? 'Agreed terms' : companyCall.urgent ? 'Looking for urgent cover' : 'Calling about a load'}</span>
       <button type="button" class="link-btn" data-action="company-call">Open company dispatch</button></div>` : '';
-    this.el('alert-banners').innerHTML = offer + notice + incoming + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
+    const safety = session && !session.isOver ? [['crew', session.company.crew.map((person) => ({ person }))],
+      ['fleet', session.fleet.flatMap((entry) => entry.crew.map((person) => ({ person, entry })))]] : [];
+    const debriefAlerts = safety.map(([tab, people]) => {
+      const views = people.map(({ person, entry }) => ({ person, view: safetyView(session, person, entry) })).filter(({ view }) => view);
+      if (!views.length) return '';
+      const notices = views.filter(({ view }) => view.notice).map(({ person }) => person.name);
+      const refusals = views.filter(({ view }) => view.refusing).map(({ person }) => person.name);
+      const waiting = views.filter(({ view }) => view.jobs.length).length;
+      const label = notices.length ? `${notices.join(', ')} gave notice.` : refusals.length ? `${refusals.join(', ')} won’t take risky work.`
+        : `${waiting} crew ${waiting === 1 ? 'member wants' : 'members want'} a job debrief.`;
+      return `<div class="alert alert--${notices.length || refusals.length ? 'warning' : 'info'}">${icon('radio')}<span>${esc(label)}</span>
+        <button type="button" class="link-btn" data-action="open-crew-review" data-arg="${tab}">${tab === 'fleet' ? 'Check fleet crew' : 'Check crew'}</button></div>`;
+    }).join('');
+    this.el('alert-banners').innerHTML = offer + notice + incoming + debriefAlerts + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
   }
 
   // ------------------------------------------------------------- bridge
@@ -1519,10 +1542,33 @@ export default class UIController {
 
   // ---------------------------------------------------------------- crew
 
+  crewSafetyPanel(s, person, entry = null) {
+    const view = safetyView(s, person, entry);
+    if (!view) return '';
+    const blocked = Boolean(s.guard());
+    const shipId = entry?.id ?? 'flagship';
+    const action = (job, response, label, disabled = false) => `
+      <button type="button" class="${response === 'dismissed' ? 'btn-ghost' : 'btn-secondary'}" data-action="crew-review" data-arg="${response}"
+        data-ship="${esc(shipId)}" data-crew="${esc(person.name)}" data-job="${esc(job.id)}" ${blocked || disabled ? 'disabled' : ''}>${label}</button>`;
+    const reason = view.reason ? ` The last rough job was ${esc(view.reason.type.toLowerCase())} to ${esc(systemById[view.reason.to]?.short)}.` : '';
+    const notice = view.notice ? `<p class="warning">Plans to leave at a port on or after day ${view.notice}.${reason}</p>`
+      : view.refusing ? `<p class="warning">Refuses risky jobs for now.${reason}</p>` : '';
+    const prompts = view.jobs.map((job) => `<div class="crew-debrief-job">
+      <p><strong>After-action debrief</strong> · ${esc(describeCrewJob(job))}</p>
+      <p class="subtext">${job.moments.length ? `${esc(job.moments.at(-1).text)} ` : ''}Wants a reply by day ${job.day + REVIEW_DAYS}.</p>
+      <div class="controls">
+        ${action(job, 'backed', `Back them and pay for relief · ${money(view.cost)}`, s.company.cash < view.cost)}
+        ${action(job, 'heard', 'Hear them out')}
+        ${action(job, 'dismissed', 'Dismiss their concern')}
+      </div>
+    </div>`).join('');
+    return `<section class="crew-debrief" tabindex="-1" data-safety-panel>${notice}${prompts}</section>`;
+  }
+
   crewJobs(person) {
     if (!person.crewJobs?.length) return '';
     return `<details class="crew-record"><summary>Jobs served</summary><ol class="crew-job-record">${person.crewJobs.map((job) =>
-      `<li><strong>${esc(describeCrewJob(job))}</strong>${jobResponsibility(job) ? `<p>${esc(jobResponsibility(job))}</p>` : ''}
+      `<li><strong>${esc(describeCrewJob(job))}</strong>${jobResponsibility(job) ? `<p>${esc(jobResponsibility(job))}</p>` : ''}${reviewStatement(job) ? `<p>${esc(reviewStatement(job))}</p>` : ''}
         ${job.moments.length ? `<ul>${job.moments.map(({ day, text }) => `<li>Day ${day} · ${esc(text)}</li>`).join('')}</ul>` : ''}
       </li>`).join('')}</ol></details>`;
   }
@@ -1555,6 +1601,7 @@ export default class UIController {
         ${c.personalHistory ? `<p class="crew-history">${esc(c.personalHistory)}</p>` : ''}
         ${jobBoundary(c) ? `<p class="subtext">${esc(jobBoundary(c))}</p>` : ''}
         ${memories.length ? `<details class="crew-record"><summary>Their story so far</summary><ul>${memories.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
+        ${this.crewSafetyPanel(s, c)}
         ${this.crewJobs(c)}
         ${c.milestones?.length ? `<details class="crew-record"><summary>Service record</summary><ul>${c.milestones.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
         <div class="crew-actions">
@@ -1903,6 +1950,7 @@ export default class UIController {
       <div><strong>${esc(c.name)}</strong>${c.characterId ? ' <span class="tag tag--star" title="Their story waits until they serve on your own ship">&#9733;</span>' : ''}${ship.captain === c ? ' <span class="chip">Captain</span>' : ''}${postOf(c) ? ` <span class="chip">${esc(rankOf(c).name)} ${esc(postOf(c).name)}</span>` : ''}${!c.isFit ? ' <span class="chip chip--bad">Injured</span>' : ''}
         <div class="subtext">${esc(c.archetype)} · Lv ${c.level} · CMD ${Math.round(c.effectiveSkill('command'))} · NAV ${Math.round(c.effectiveSkill('navigation'))} · ENG ${Math.round(c.effectiveSkill('engineering'))} · ${money(s.crewDailyPay(c, e))}/day · morale ${Math.round(c.morale)}</div>
         ${jobBoundary(c) ? `<p class="subtext">${esc(jobBoundary(c))}</p><details class="crew-record"><summary>Their story so far</summary><ul>${(s.characters[c.characterId]?.story ?? (c.rescueMemory ? [...survivorBondNotes(c), rescueMemoryLine(c)] : [])).map((note) => `<li>${esc(note)}</li>`).join('')}</ul></details>` : ''}
+        ${this.crewSafetyPanel(s, c, e)}
         ${this.crewJobs(c)}
         ${crewPayRequest(s, c, i, e)}</div>
       <div class="controls">

@@ -33,6 +33,7 @@ import { resolveFleetCall } from './FleetCalls.js';
 import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
 import * as Officers from './Officers.js';
+import { answerCrewReview, safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { dueSurvivorScene, loadSurvivorBond } from './SurvivorBonds.js';
 import * as Characters from './Characters.js';
@@ -243,6 +244,7 @@ export default class GameSession {
       const crewJobs = loadCrewJobs(r.crewJobs, s.day);
       if (crewJobs.length) c.crewJobs = crewJobs;
       else delete c.crewJobs;
+      if (!crewJobs.length || !Number.isSafeInteger(c.safetyNoticeDay) || c.safetyNoticeDay < 1 || c.safetyNoticeDay > s.day + 2) delete c.safetyNoticeDay;
       const bond = loadSurvivorBond(r.rescueBond, s.day, Boolean(c.rescueMemory));
       if (bond) c.rescueBond = bond;
       else delete c.rescueBond;
@@ -761,6 +763,8 @@ export default class GameSession {
     return null;
   }
 
+  reviewCrewJob(shipId, name, jobId, response) { return answerCrewReview(this, shipId, name, jobId, response); }
+
   hireCrew(index) {
     const g = this.guard(); if (g) return g;
     const candidate = this.company.availableCrew[index];
@@ -1153,6 +1157,8 @@ export default class GameSession {
     if (rulesFor.requiresModule && !(this.ship.modules ?? []).includes(rulesFor.requiresModule)) return `Needs a ${MODULES[rulesFor.requiresModule]?.name.toLowerCase() ?? rulesFor.requiresModule} (sold at shipyards).`;
     const law = Work.lawBlocker(this, contract) ?? Characters.jobBlocker(this.company.crew, contract.type);
     if (law) return law;
+    const refusal = safetyBlocker(this.company.crew, this.ship, contract, this.day);
+    if (refusal) return refusal;
     const hold = Trade.contractHoldBlocker(this, contract);
     if (hold) return hold;
     const absent = Object.keys(contract.requires ?? {}).find((key) => typeof this.ship.compartments[key] !== 'number');
@@ -1351,7 +1357,7 @@ export default class GameSession {
       if (victim && rng.next() < 0.3 * this.mod('injuryMult') * modValue(personalEffects(victim), 'injuryMult')) {
         const days = this.injureCrew(victim, rng.int(2, 6));
         injuryNote = ` ${victim.name} hurt (${days} days).`;
-        if (days) noteJobMoment(contract, this.day, injuryNote, company.crew);
+        if (days) noteJobMoment(contract, this.day, injuryNote, [victim], true);
       }
       this.changeReputation(-4);
       this.stats.missionsFailed += 1;
@@ -1552,11 +1558,13 @@ export default class GameSession {
         c.injuredDays = Math.max(0, c.injuredDays - (c.offDutyReason ? 1 : healPerDay));
         if (c.injuredDays === 0) { this.log(`${c.name} is back on duty.`); c.offDutyReason = null; }
       }
-      if (c.shouldQuit(rng, modValue(personal, 'quitMult'))) {
+      const safety = safetyUpdate(c, this.day);
+      safetyUpdateLines(c, { ...safety, leaves: docked && safety.leaves }, ship.location, this.day).forEach((line) => this.log(line));
+      if ((docked && safety.leaves) || c.shouldQuit(rng, modValue(personal, 'quitMult'))) {
         if (ship.captain === c) ship.assignCaptain(null);
         c.post = null;
         this.stats.crewQuit += 1;
-        this.log(`${c.name} quit. Low morale and too little pay.`);
+        if (!docked || !safety.leaves) this.log(`${c.name} quit. Low morale and too little pay.`);
         return false;
       }
       return true;
@@ -1669,7 +1677,7 @@ export default class GameSession {
       this.trackFinance({ fuel: units * price });
       this.recordTaskFleetCost(FleetCommand.FLAGSHIP, units * price);
       this.log(`Ran dry mid-lane. Emergency fuel tender: ${units} units at ${formatTallies(price)} each.`);
-      noteJobMoment(ship.activeContract, this.day, 'Ran out of fuel and waited for an emergency tender.', company.crew);
+      noteJobMoment(ship.activeContract, this.day, 'Ran out of fuel and waited for an emergency tender.', company.crew, true);
     }
 
     // Events happen between stations, never on the arrival day: their delays
@@ -1697,7 +1705,7 @@ export default class GameSession {
     if (rng.int(1, 100) <= risk) {
       const damage = ship.applyDamage(rng.int(2, 9) * modValue(mods, 'damageMult'));
       this.log(`Incident on approach to ${destination.short}: hull -${damage}.`);
-      if (damage > 0) noteJobMoment(ship.activeContract, this.day, `Damaged the hull on approach to ${destination.short} (${damage} points).`, company.crew);
+      if (damage > 0) noteJobMoment(ship.activeContract, this.day, `Damaged the hull on approach to ${destination.short} (${damage} points).`, company.crew, damage >= 7);
     }
 
     this.log(`${ship.name} docked at ${destination.short}.`);

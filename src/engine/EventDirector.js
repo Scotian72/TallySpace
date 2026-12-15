@@ -186,7 +186,8 @@ export function resolveEvent(s, optionIndex) {
   const job = s.ship.activeContract;
   const witnesses = job ? [...s.company.crew] : [];
   const changes = applyEffects(s, effects ?? {}, ctx);
-  noteJobMoment(job, s.day, `${pending.title}. ${text}`, witnesses);
+  const harm = effects && (effects.hull <= -6 || effects.fuel <= -7);
+  noteJobMoment(job, s.day, `${pending.title}. ${text}`, witnesses, Boolean(harm));
 
   s.pendingEvent = null;
   s.stats.eventsResolved += 1;

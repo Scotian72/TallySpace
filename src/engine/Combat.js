@@ -284,7 +284,7 @@ function finish(s, outcome, lines) {
   // A raider's take on a beaten ship isn't scaled again by difficulty.
   const changes = applyEffects(s, fx, {});
   const hullLost = c.startHull - s.ship.integrity;
-  noteJobMoment(s.ship.activeContract, s.day, `Fight with ${c.name}. ${OUTCOME_TEXT[outcome]}${hullLost > 0 ? ` Hull lost ${hullLost} points.` : ''}`, s.company.crew);
+  noteJobMoment(s.ship.activeContract, s.day, `Fight with ${c.name}. ${OUTCOME_TEXT[outcome]}${hullLost > 0 ? ` Hull lost ${hullLost} points.` : ''}`, s.company.crew, hullLost >= 7 || outcome === 'beaten' || outcome === 'fled');
   if (hullLost > 0) changes.unshift(`hull -${hullLost} in the fight`);
   s.stats.fights = s.stats.fights ?? { won: 0, surrendered: 0, fled: 0, beaten: 0, drawn: 0 };
   s.stats.fights[outcome] = (s.stats.fights[outcome] ?? 0) + 1;
