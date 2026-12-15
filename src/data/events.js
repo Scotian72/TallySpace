@@ -25,6 +25,7 @@
 
 import { formatTallies } from '../currency.js';
 import { INTRODUCTION_EVENTS } from './introductions.js';
+import { SURVIVOR_SCENES } from '../engine/SurvivorBonds.js';
 import { CHARACTER_EVENTS } from './characters.js';
 import { WAYPOINT_EVENTS } from './waypointEvents.js';
 import { FACTION_EVENTS } from './factions.js';
@@ -548,7 +549,7 @@ EVENTS.push(
 );
 
 // Character story beats (data/characters.js) are scripted events too.
-EVENTS.push(...CHARACTER_EVENTS);
+EVENTS.push(...CHARACTER_EVENTS, ...SURVIVOR_SCENES);
 
 // ---- v3.1: the derelict start.
 const derelictAdrift = (s) => s.derelict?.status === 'adrift';

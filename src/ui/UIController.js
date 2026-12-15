@@ -1,6 +1,7 @@
 // Renders a GameSession into the page. Buttons carry data-action attributes;
 // one delegated listener hands them to main.js, which calls the engine,
 // autosaves and re-renders. Nothing here changes game state directly.
+import { companyOffer } from './CompanyWork.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
 import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { systems, systemById, systemsIn } from '../data/systems.js';
@@ -9,6 +10,7 @@ import { gateBlocker, tollBlocker, isGateLane, isGateStation, regionOf } from '.
 import { BORDER, EXCHANGE } from '../data/contact.js';
 import { chartKnown, contactTraffic, destinationAccess, isContactRegion } from '../engine/Contacts.js';
 import { demandTraffic, fleetAssignment } from '../engine/Demand.js';
+import { survivorBondNotes } from '../engine/SurvivorBonds.js';
 import { jobBoundary, rescueMemoryLine, rescueNotice } from '../engine/Characters.js';
 import { species } from '../data/species.js';
 import { specialistOf } from '../data/robotics.js';
@@ -352,6 +354,19 @@ export default class UIController {
       this.onAction('render');
       return;
     }
+    if (action === 'company-call') {
+      this.showTab('contracts');
+      this.el('company-call')?.focus();
+      return;
+    }
+    if (action === 'direct-pickup' && Object.hasOwn(systemById, arg)) {
+      this.mapDispatch = '';
+      this.mapSelection = arg;
+      this.mapOverview = false;
+      this.mapRegion = systemById[arg].region;
+      this.showTab('bridge');
+      return;
+    }
     if (action === 'show-on-chart') {
       this.mapDispatch = arg;
       this.mapSelection = null;
@@ -460,7 +475,8 @@ export default class UIController {
     if (this.reviewedOpportunity !== this.currentOpportunity) this.reviewedOpportunity = null;
     this.renderOpening(s, classicOpening);
     this.renderHud(s, m);
-    this.renderAlerts(m.alerts, s.getCopperheadAccess(), s.opportunity);
+    const directWork = s.getDirectWorkView();
+    this.renderAlerts(m.alerts, s.getCopperheadAccess(), s.opportunity, directWork.find(({ callDay, quote, atPickup }) => callDay || (atPickup && quote)));
     this.el('contracts-badge').textContent = s.ship.travelPlan ? '–' : String(s.contractBoard.contracts.length);
     this.el('crew-badge').textContent = `${s.activeCrew().length}/${s.company.crew.length}`;
     const blocked = !s.canAdvance();
@@ -513,7 +529,7 @@ export default class UIController {
       bridge: () => this.renderBridge(s, m),
       deck: () => this.stationDeck.render(s),
       derelict: () => this.renderDerelict(s),
-      contracts: () => this.renderContracts(s, classicOpening?.recommendation?.contract.id),
+      contracts: () => this.renderContracts(s, classicOpening?.recommendation?.contract.id, directWork),
       market: () => this.renderMarket(s),
       reach: () => this.renderReach(s),
       ship: () => this.renderShip(s, m),
@@ -569,13 +585,16 @@ export default class UIController {
       <div class="hud-cell">${icon('crew')}<div><span class="hud-label">Crew</span><span class="hud-value">${s.activeCrew().length}<small>/${company.crew.length} fit</small></span>${bar(avgMorale, { color: conditionColor(avgMorale) })}</div></div>`;
   }
 
-  renderAlerts(alerts, copperhead, opportunity) {
+  renderAlerts(alerts, copperhead, opportunity, companyCall) {
     const notice = copperhead.hasDispatch && !opportunity ? `<div class="alert alert--info">${icon('route')}<span>Tamsin Rook has sent a dispatch from Copperhead.</span>
       <button type="button" class="link-btn" data-action="copperhead-dispatch">Read Copperhead dispatch</button></div>` : '';
     const offer = opportunity ? `<div class="alert alert--info opportunity-alert">${icon('route')}
       <div><strong>${esc(opportunity.title)}</strong><div>${esc(opportunity.hint)} Passes when you advance a day or depart.</div>
       <button type="button" class="link-btn" data-action="review-opportunity">Review opportunity</button></div></div>` : '';
-    this.el('alert-banners').innerHTML = offer + notice + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
+    const incoming = companyCall ? `<div class="alert alert--info">${icon('radio')}
+      <span>${esc(companyCall.contact)} · ${esc(companyCall.broker)} · ${companyCall.quote ? 'Agreed terms' : companyCall.urgent ? 'Looking for urgent cover' : 'Calling about a load'}</span>
+      <button type="button" class="link-btn" data-action="company-call">Open company dispatch</button></div>` : '';
+    this.el('alert-banners').innerHTML = offer + notice + incoming + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
   }
 
   // ------------------------------------------------------------- bridge
@@ -1150,7 +1169,7 @@ export default class UIController {
     </details>`;
   }
 
-  renderContracts(s, suggestedId) {
+  renderContracts(s, suggestedId, directWork = []) {
     const { ship } = s;
     if (ship.travelPlan) {
       this.el('panel-contracts').innerHTML = `<div class="panel"><h2>Contract Board</h2><p class="subtext">You're in transit. The board for ${esc(systemById[ship.travelPlan.to].name)} opens when you dock.</p>${this.contractExit(s)}</div>`;
@@ -1161,6 +1180,7 @@ export default class UIController {
     const trialControl = trial ? `<div class="controls"><button type="button" class="btn-secondary" data-action="arclight-trial"
       ${trial.blocker || s.guard() ? 'disabled' : ''}>Request Arclight trial freight</button>
       <span class="subtext">${esc(trial.blocker ?? 'Reassign one listing to freight that counts toward a regular Arclight bid.')}</span></div>` : '';
+    const companyCalls = directWork.filter(({ callDay, quote }) => callDay || quote).map((work) => companyOffer(s, work)).join('');
     const quotes = s.contractBoard.contracts.map((c) => ({ c, q: s.getContractQuote(c) }));
     const cards = quotes.map(({ c, q }) => {
       const rules = CONTRACT_TYPES[c.type];
@@ -1191,13 +1211,13 @@ export default class UIController {
       </li>`;
     }).join('');
     this.el('panel-contracts').innerHTML = `<div class="panel">
-      <div class="panel-head"><h2>Contract Board: ${esc(s.currentSystem.name)}</h2><span class="subtext">Mode: ${esc(ship.operationMode)} · reputation ${s.reputation} (${esc(s.getMetrics().reputationTier)})</span></div>
+      <div class="panel-head"><h2>Public Contract Centre · ${esc(s.currentSystem.name)}</h2><span class="subtext">Mode: ${esc(ship.operationMode)} · reputation ${s.reputation} (${esc(s.getMetrics().reputationTier)})</span></div>
       ${trialControl}
       <p class="subtext">Jobs posted at this station. New ones appear every few days; higher reputation brings more and better-paid work. <em>Expected net</em> weighs the odds against wages and fuel for the trip.</p>
       <p class="subtext">Standing here: <strong>${esc(standingLabel(s.standingAt(s.ship.location)))}</strong> (${Math.round(s.standingAt(s.ship.location))}), pay ${signedPct((s.standingAt(s.ship.location) - 50) * REACH_RULES.payPerPoint)}.${s.rivalShareAt(s.ship.location) > 0 ? ` ${esc(RIVAL.name)} works these brokers too (about ${Math.round(s.rivalShareAt(s.ship.location) * 100)}% of the work) and may take the best job if you wait${s.standingAt(s.ship.location) >= REACH_RULES.preferredAt ? ', but as a preferred carrier the best one is held for you' : ''}.` : ''}</p>
       ${tenders}
       ${cards ? `<ul class="contracts">${cards}</ul>` : '<p>No regular jobs posted right now.</p>'}
-    </div>`;
+    </div>${companyCalls ? `<section class="panel"><h2>Company dispatch</h2>${companyCalls}</section>` : ''}`;
   }
 
   // ---------------------------------------------------------------- ship
@@ -1508,7 +1528,7 @@ export default class UIController {
     const status = c.injuredDays > 0 ? (c.offDutyReason ? `<span class="tag tag--warn">Off duty: ${esc(c.offDutyReason)} ${c.injuredDays}d</span>` : `<span class="tag tag--bad">${icon('injury')} Injured ${c.injuredDays}d</span>`) : c.fatigue >= 80 ? '<span class="tag tag--warn">Exhausted</span>' : c.morale <= 20 && !c.isFounder ? '<span class="tag tag--bad">Might quit</span>' : '';
     const docked = !s.ship.travelPlan;
     const story = c.characterId ? s.characters?.[c.characterId] : null;
-    const memories = story?.story ?? (c.rescueMemory ? [rescueMemoryLine(c)] : []);
+    const memories = story?.story ?? (c.rescueMemory ? [...survivorBondNotes(c), rescueMemoryLine(c)] : []);
     return `<li class="crew-card ${c.isCaptain ? 'crew-card--captain' : ''} ${c.characterId ? 'crew-card--notable' : ''}">
       <div class="crew-portrait">${avatar(c, 72)}</div>
       <div class="crew-body">
@@ -1872,7 +1892,7 @@ export default class UIController {
       ${avatar(c, 36)}
       <div><strong>${esc(c.name)}</strong>${c.characterId ? ' <span class="tag tag--star" title="Their story waits until they serve on your own ship">&#9733;</span>' : ''}${ship.captain === c ? ' <span class="chip">Captain</span>' : ''}${postOf(c) ? ` <span class="chip">${esc(rankOf(c).name)} ${esc(postOf(c).name)}</span>` : ''}${!c.isFit ? ' <span class="chip chip--bad">Injured</span>' : ''}
         <div class="subtext">${esc(c.archetype)} · Lv ${c.level} · CMD ${Math.round(c.effectiveSkill('command'))} · NAV ${Math.round(c.effectiveSkill('navigation'))} · ENG ${Math.round(c.effectiveSkill('engineering'))} · ${money(s.crewDailyPay(c, e))}/day · morale ${Math.round(c.morale)}</div>
-        ${jobBoundary(c) ? `<p class="subtext">${esc(jobBoundary(c))}</p><details class="crew-record"><summary>Their story so far</summary><ul>${(s.characters[c.characterId]?.story ?? (c.rescueMemory ? [rescueMemoryLine(c)] : [])).map((note) => `<li>${esc(note)}</li>`).join('')}</ul></details>` : ''}
+        ${jobBoundary(c) ? `<p class="subtext">${esc(jobBoundary(c))}</p><details class="crew-record"><summary>Their story so far</summary><ul>${(s.characters[c.characterId]?.story ?? (c.rescueMemory ? [...survivorBondNotes(c), rescueMemoryLine(c)] : [])).map((note) => `<li>${esc(note)}</li>`).join('')}</ul></details>` : ''}
         ${crewPayRequest(s, c, i, e)}</div>
       <div class="controls">
         ${ship.captain !== c ? `<select data-action="fleet-post" data-ship="${esc(e.id)}" data-index="${i}" aria-label="Post for ${esc(c.name)}" ${s.isOver ? 'disabled' : ''}><option value="">No post</option>${POST_IDS.map((id) => `<option value="${id}" ${c.post === id ? 'selected' : ''}>${esc(POSTS[id].name)}</option>`).join('')}</select>` : ''}

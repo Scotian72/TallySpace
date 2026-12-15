@@ -2,10 +2,10 @@ export const TILE = 16;
 
 const PLAN = [
   '########################',
-  '#.........#...#........#',
-  '#.ccc.....#...#..mmmm..#',
-  '#.........#............#',
-  '#.....c................#',
+  '#.....#...#...#........#',
+  '#.ccc.#...#...#..mmmm..#',
+  '#.....#...#............#',
+  '#.....#................#',
   '#................c.....#',
   '####..#####...#####..###',
   '#......................#',
@@ -23,6 +23,7 @@ export const ROWS = PLAN.length;
 export const AIRLOCK = { x: 12, y: 13 };
 
 export const STOPS = [
+  { id: 'office', room: 'Vesta Company Office', x: 8, y: 4, color: '#a8c272', hair: '#695042' },
   { id: 'dessa', room: 'Dispatch', x: 4, y: 4, color: '#d89a47', hair: '#3b2639' },
   { id: 'teo', room: 'Repair Bay', x: 19, y: 4, color: '#588edf', hair: '#b9a499' },
   { id: 'bar', room: 'The Coil Bar', x: 5, y: 12, color: '#e67c61', hair: '#533253' },
@@ -66,6 +67,7 @@ export function deckPath(start, target, approach = false) {
 
 const COLORS = {
   dispatch: ['#41626c', '#354d5c', '#59828a', '#8cd5cc'],
+  office: ['#4b5548', '#394439', '#61715d', '#cbdb9a'],
   repair: ['#3b474f', '#303943', '#566572', '#e7af66'],
   bar: ['#59424e', '#483745', '#77566a', '#ed9b78'],
   clinic: ['#375d5e', '#2a4d51', '#4c7776', '#b0e2bd'],
@@ -73,7 +75,7 @@ const COLORS = {
 };
 
 function palette(x, y) {
-  if (x < 10 && y < 6) return COLORS.dispatch;
+  if (x < 10 && y < 6) return x > 6 ? COLORS.office : COLORS.dispatch;
   if (x > 14 && y < 6) return COLORS.repair;
   if (x < 10 && y > 9) return COLORS.bar;
   if (x > 14 && y > 9) return COLORS.clinic;
@@ -215,6 +217,7 @@ export function paintDeck(ctx, player, people, nearby) {
   PLAN.forEach((row, y) => [...row].forEach((type, x) => tile(ctx, type, x, y)));
   furnishings(ctx);
   sign(ctx, 'DISPATCH', 2, 0, '#9ee3dd');
+  sign(ctx, 'VESTA', 7, 0, '#cbdb9a');
   sign(ctx, 'REPAIR BAY', 17, 0, '#f4c789');
   sign(ctx, 'THE COIL', 1, 9, '#f6ae94');
   sign(ctx, 'CLINIC', 19, 9, '#ade3bd');

@@ -90,6 +90,16 @@ function survivorCandidate(rescue) {
   candidate.loyalty = Math.max(72, candidate.loyalty);
   candidate.rescueMemory = { ...rescue.memory };
   candidate.rescueSeed = rescue.seed;
+  if (rescue.memory.profile === 'raid' && rescue.seed % 3 === 0) {
+    candidate.archetype = 'Rookie Spacer';
+    candidate.rolePreference = 'generalist';
+    candidate.wage = 90;
+    candidate.baseWage = 90;
+    for (const skill of ['command', 'navigation', 'engineering', 'tactical']) {
+      candidate.attributes[skill] = Math.max(18, Math.round(candidate.attributes[skill] * 0.58));
+    }
+    candidate.pitch = 'I was a passenger. I can take a watch if someone shows me what to look for.';
+  }
   candidate.personalHistory = `Rescued from a ${profile.vessel} at ${rescue.memory.place} and taken to ${short(rescue.memory.to)}.`;
   return candidate;
 }
@@ -102,11 +112,11 @@ export function waypointRescueBlocker(s) {
   return null;
 }
 
-export function recordWaypointRescue(s, ctx) {
+export function recordWaypointRescue(s, ctx, profileOverride = null) {
   const plan = s.ship.travelPlan;
   if (!plan || waypointRescueBlocker(s)) return null;
   const kind = PLACES[plan.points?.[plan.activePoint]?.place]?.kind;
-  const profile = Object.hasOwn(SURVIVOR_PROFILES, kind) ? kind : 'deep';
+  const profile = Object.hasOwn(SURVIVOR_PROFILES, profileOverride) ? profileOverride : Object.hasOwn(SURVIVOR_PROFILES, kind) ? kind : 'deep';
   const memory = { day: s.day, from: plan.from, to: plan.to, profile, place: ctx.point };
   const names = new Set([...characterNames(), ...s.company.crew.map((c) => c.name),
     ...s.fleet.flatMap((entry) => entry.crew.map((c) => c.name)), ...(s.derelict?.crew ?? []).map((c) => c.name),

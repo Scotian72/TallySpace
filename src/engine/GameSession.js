@@ -33,6 +33,7 @@ import { resolveFleetCall } from './FleetCalls.js';
 import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
 import * as Officers from './Officers.js';
+import { dueSurvivorScene, loadSurvivorBond } from './SurvivorBonds.js';
 import * as Characters from './Characters.js';
 import { RESCUE_RECRUIT } from '../data/characters.js';
 import { INTRODUCTIONS } from '../data/introductions.js';
@@ -238,6 +239,9 @@ export default class GameSession {
         if (memory) c.rescueMemory = memory;
         else delete c.rescueMemory;
       }
+      const bond = loadSurvivorBond(r.rescueBond, s.day, Boolean(c.rescueMemory));
+      if (bond) c.rescueBond = bond;
+      else delete c.rescueBond;
       if (r.baseWage == null) c.baseWage = c.isFounder ? 0 : Math.round(c.wage / 1.05 ** Math.max(0, (r.level ?? 1) - 1));
       if (c.level > MAX_LEVEL) { c.level = MAX_LEVEL; c.experience = 0; }
       if (r.baseWage == null && !c.isFounder) c.wage = Math.round(c.baseWage * (1 + 0.04 * (c.level - 1)));
@@ -987,9 +991,13 @@ export default class GameSession {
   getContactView() { return Contacts.contactView(this); }
   contactAction(action) { return Contacts.contactAction(this, action); }
   getDemandView() { return Demand.demandView(this); }
+
+  getDirectWorkView() { return Demand.directWorkView(this); }
+
+  negotiateDirect(id, opened, ask) { return Demand.negotiateDirect(this, id, opened, ask); }
   getArclightTrialRequest() { return ServiceRoutes.trialRequest(this); }
   requestArclightTrial() { return this.guard() ?? ServiceRoutes.requestTrial(this); }
-  passDemandTender(id) { return Demand.passTender(this, id); }
+  passDemandTender(id, opened = null) { return Demand.passTender(this, id, opened); }
   assignDemandRoute(id, ship) { return Demand.setAssignment(this, id, ship); }
   bidDemandRoute(id, terms) { return Demand.bidDemandRoute(this, id, terms); }
   roboticsAction(action, id) { return Robotics.roboticsAction(this, action, id); }
@@ -1238,16 +1246,17 @@ export default class GameSession {
     return this.say(result.message, result.ok);
   }
 
-  acceptContract(contractId, support = null) {
+  acceptContract(contractId, support = null, direct = false) {
     const g = this.guard(); if (g) return g;
+    if (direct && !Demand.isDemandContract({ id: contractId })) return this.say('This contract has no direct terms.', false);
     const offer = SupplyChain.chainOffer(this);
     const fromChain = offer?.id === contractId && Boolean(offer);
-    let demand = Demand.isDemandContract({ id: contractId }) ? Demand.prepareTender(this, contractId, support) : null;
+    let demand = Demand.isDemandContract({ id: contractId }) ? Demand.prepareTender(this, contractId, support, direct) : null;
     const contract = demand?.contract ?? (fromChain ? offer : this.contractBoard.contracts.find((c) => c.id === contractId));
     const blocker = demand?.blocker ?? this.getContractBlocker(contract);
     if (blocker) return this.say(`Contract blocked: ${blocker}`, false);
     if (letOpportunityPass(this)) {
-      if (demand) demand = Demand.prepareTender(this, contractId, support);
+      if (demand) demand = Demand.prepareTender(this, contractId, support, direct);
       const after = demand?.blocker ?? this.getContractBlocker(contract);
       if (after) return this.say(`Contract blocked: ${after}`, false);
     }
@@ -1605,8 +1614,9 @@ export default class GameSession {
   storyBeat(context) {
     if (this.pendingEvent || this.pendingFleetCall || this.isOver) return false;
     const id = Characters.dueBeat(this, context);
-    if (!id) return false;
-    startEvent(this, id);
+    const scene = !id && dueSurvivorScene(this, context);
+    if (!id && !scene) return false;
+    startEvent(this, id ?? scene.id, scene?.context);
     return true;
   }
 

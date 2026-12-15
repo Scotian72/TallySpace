@@ -178,6 +178,22 @@ export const CHARACTERS = [
     beats: [{ event: 'iren-watch', after: 14, context: 'transit', when: inRegion('longward') }]
   },
   {
+    id: 'alma',
+    name: 'Alma Jeong',
+    species: 'human',
+    archetype: 'Former Navy Stores Chief',
+    station: 'arclight-yard',
+    from: 6,
+    attributes: { command: 72, navigation: 28, engineering: 52, tactical: 47, resolve: 73 },
+    traits: ['Disciplined', 'Cynical'],
+    wage: 165,
+    hiddenPotential: 55,
+    rolePreference: 'command',
+    personalHistory: 'Kept the naval stores ledgers through two cutbacks. Retired when a captain asked her to record missing rations as delivered.',
+    pitch: 'You’ll find me at the chandlery counting fittings. I can keep a ship supplied if I’m allowed to tell the captain when the books don’t add up.',
+    beats: [{ event: 'alma-short-manifest', after: 8, context: 'docked' }]
+  },
+  {
     id: RESCUE_RECRUIT.id,
     name: 'Etta Idris',
     species: 'human',
@@ -203,6 +219,20 @@ export const PERKS = {
 // ------------------------------------------------------------------ events
 
 export const CHARACTER_EVENTS = [
+  {
+    id: 'alma-short-manifest', scripted: true, context: 'docked', weight: 0,
+    pass: { option: 1, hint: 'Alma logs the count and leaves the books on your desk.' },
+    title: 'One Crate Short',
+    text: () => 'Alma puts an old ration chit beside a miscounted box of filters. “Used to be one of these for every meal we never got. I still keep the first one. Will you sign the numbers I counted or the numbers we were meant to have?”',
+    options: [
+      { label: 'Sign Alma’s count and check the next delivery together', hint: 'Alma gains loyalty and command skill',
+        effects: { character: { id: 'alma', attrs: { command: 2 }, loyalty: 8, story: 'The captain signed my count and helped check the next delivery.' } },
+        text: () => 'She makes two copies. This time the second copy is for the crew noticeboard.' },
+      { label: 'Have Alma log the discrepancy and keep the watch moving',
+        effects: { character: { id: 'alma', story: 'Logged a short delivery and kept her own copy.' } },
+        text: () => 'She files the short count. The old ration chit goes back into her jacket.' }
+    ]
+  },
   {
     id: 'sela-board', scripted: true, context: 'docked', weight: 0,
     pass: { option: 2, hint: 'Sela keeps the berth board for her own watch.' },

@@ -876,6 +876,9 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .deck-recruits li { display: grid; gap: .3rem; border-top: 1px solid var(--deck-edge); padding-top: .6rem; }
 .deck-recruits button { justify-self: start; }
 .deck-recruits p { font-size: .85rem; margin: 0; }
+.company-offer { display: grid; gap: .35rem; }
+.company-offer p, .company-offer h3 { margin: 0; }
+.deck-conversation .company-offer { border-top: 1px solid var(--deck-edge); margin-top: .75rem; padding-top: .75rem; }
 @media (max-width: 760px) {
   .deck-layout { grid-template-columns: minmax(0, 1fr); }
   .deck-head { gap: .55rem; }

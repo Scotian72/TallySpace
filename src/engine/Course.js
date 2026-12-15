@@ -223,7 +223,11 @@ export function resolvePointsToday(s) {
     return false;
   }
   plan.activePoint = index;
-  startEvent(s, enc.event);
+  const kind = PLACES[pt.place]?.kind;
+  const distressVariant = (s.rng.seed ^ Math.imul(s.day + index, 0x9e3779b1)) >>> 0;
+  const raidWreck = pt.truth === 'distress' && ['belt', 'wrecks', 'deep'].includes(kind) && distressVariant % 4 === 0;
+  if (raidWreck) pt.outcome = 'raid-wreck';
+  startEvent(s, raidWreck ? ENCOUNTERS['raid-wreck'].event : enc.event);
   return true;
 }
 

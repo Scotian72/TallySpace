@@ -28,6 +28,7 @@ export const PLACE_KINDS = {
 // running dark; hazards can't. `event` is the scripted event that plays out.
 export const ENCOUNTERS = {
   quiet: { label: 'Nothing', short: 'Quiet', tone: 'good', ship: false, event: null },
+  'raid-wreck': { label: 'Stricken freighter', short: 'Wreck beacon', tone: 'warn', ship: false, event: 'wp-raid-wreck' },
   pirates: { label: 'Raiders', short: 'Raiders', tone: 'bad', ship: true, event: 'wp-pirates' },
   debris: { label: 'Debris', short: 'Debris', tone: 'bad', ship: false, event: 'wp-debris' },
   ion: { label: 'Ion storm', short: 'Ion storm', tone: 'bad', ship: false, event: 'wp-ion' },

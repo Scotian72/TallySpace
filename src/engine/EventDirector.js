@@ -8,6 +8,7 @@ import { DIFFICULTIES } from '../data/rules.js';
 import { modValue } from './Modifiers.js';
 import * as Reach from './Reach.js';
 import { systemById } from '../data/systems.js';
+import { resolveSurvivorBond } from './SurvivorBonds.js';
 import { applyCharacterEffect, crewOf, recordRescue, recordWaypointRescue } from './Characters.js';
 import { practise } from './Growth.js';
 import { addHeat } from './Work.js';
@@ -125,9 +126,9 @@ export function maybeTriggerEvent(s, context) {
 }
 
 // Builds the pending event with all text resolved, so it can be saved.
-export function startEvent(s, eventId) {
+export function startEvent(s, eventId, context = {}) {
   const event = eventsById[eventId];
-  const ctx = buildContext(s);
+  const ctx = { ...buildContext(s), ...context };
   s.pendingEvent = {
     id: event.id,
     day: s.day,
@@ -215,8 +216,9 @@ export function applyEffects(s, fx, ctx) {
     const carrier = relayDistress(s, ctx.point);
     if (carrier) changes.push(`${carrier} took the call`);
   }
+  if (fx.survivorBond) resolveSurvivorBond(s, ctx, fx.survivorBond, changes);
   if (fx.waypointRescue) {
-    const survivor = recordWaypointRescue(s, ctx);
+    const survivor = recordWaypointRescue(s, ctx, fx.waypointRescue);
     if (survivor) changes.push(`Rescued ${survivor.name} · berth lead at ${ctx.dest}`);
   }
   if (fx.cash) {

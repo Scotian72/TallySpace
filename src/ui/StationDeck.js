@@ -1,4 +1,6 @@
 import { formatTallies as money } from '../currency.js';
+import { companyOffer } from './CompanyWork.js';
+import { COMPANY_OFFICES } from '../data/companyOffices.js';
 import { RIVAL } from '../data/reach.js';
 import { jobBoundary } from '../engine/Characters.js';
 import { bestRole } from '../engine/Growth.js';
@@ -20,6 +22,7 @@ const MOVE_KEYS = {
 function stationPeople(s, candidates) {
   const teo = candidates.some(({ c }) => c.characterId === 'teo');
   const names = {
+    office: COMPANY_OFFICES.vesta.contact,
     dessa: s.reach.rival.status === 'gone' ? 'Iona Pell' : RIVAL.owner,
     teo: teo ? 'Teo Brannock' : 'Ruth Anik',
     bar: 'Vik Serrat',
@@ -225,7 +228,12 @@ export class StationDeck {
       let line;
       let actions = '';
       let candidates = [];
+      let offer = '';
       switch (person.id) {
+        case 'office':
+          line = 'The Cooperative buys for Vesta. We load the parts at New Canaan. Tell me what terms you can sail under.';
+          offer = companyOffer(s, s.getDirectWorkView().find(({ id }) => id === 'vesta'), { inOffice: true });
+          break;
         case 'dessa':
           line = s.reach.rival.status === 'gone'
             ? 'The Marrow office has closed. The Yard posts open freight on the station board.'
@@ -268,13 +276,16 @@ export class StationDeck {
           actions = link('Public contract board', 'contracts');
           break;
         case 'market':
-          line = 'I can show you what’s on the shelves and what we’re paying for cargo. It changes with the last ship in.';
+          candidates = this.candidates.filter(({ c }) => c.characterId === 'alma');
+          line = candidates.length
+            ? 'Alma Jeong is at the end of the counter. Navy stores, years ago. Said she’d talk to a captain who lets the crew see the ration books.'
+            : 'I can show you what’s on the shelves and what we’re paying for cargo. It changes with the last ship in.';
           actions = link('Open Market', 'market');
           break;
       }
       const heading = `<h3 tabindex="-1">${esc(person.name)}</h3><p class="deck-room">${esc(person.room)}</p>`;
       const roster = candidates.length ? `<ul class="deck-recruits">${this.recruitCards(candidates)}</ul>` : '';
-      html = `${heading}<p>${esc(line)}</p>${actions ? `<div class="deck-actions">${actions}</div>` : ''}${roster}`;
+      html = `${heading}<p>${esc(line)}</p>${actions ? `<div class="deck-actions">${actions}</div>` : ''}${roster}${offer}`;
     }
     if (this.conversationHtml !== html) {
       this.conversationHtml = html;

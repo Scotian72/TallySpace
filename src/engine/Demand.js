@@ -1,3 +1,5 @@
+import { formatTallies as money } from '../currency.js';
+import { COMPANY_OFFICES, COUNTER_RATE } from '../data/companyOffices.js';
 import { CARRIER_BIDS, DEMAND_CONNECTIONS as CONNECTIONS, DEMAND_ROUTES as ROUTES, DEMAND_RULES as RULES } from '../data/demand.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { GOODS } from '../data/trade.js';
@@ -145,7 +147,18 @@ export function loadDemand(s, raw) {
     if (!tender || !validDay(tender.opened) || tender.opened > s.day || !phases.includes(tender.phase)) continue;
     const open = { opened: tender.opened, phase: tender.phase, closes: tender.opened + RULES.offerDays };
     if (tender.reserved === true) open.reserved = true;
-    if (tender.phase === 'open') current.tender = open;
+    if (tender.phase === 'open') {
+      current.tender = open;
+      if (COMPANY_OFFICES[route.id] && validDay(tender.directCallDay) && tender.directCallDay >= open.opened && tender.directCallDay <= Math.min(open.closes, s.day)) {
+        open.directCallDay = tender.directCallDay;
+      }
+      const quote = tender.directQuote;
+      if (COMPANY_OFFICES[route.id] && quote && validDay(quote.day) && quote.day >= open.opened && quote.day <= Math.min(open.closes, s.day)
+        && Number.isSafeInteger(quote.fee) && quote.fee > 0 && Accounts.maximumPlayerFee(quote.fee) <= route.reserve - RULES.localPurchasesReserve
+        && typeof quote.depositRate === 'number' && quote.depositRate >= 0.16 && quote.depositRate <= 0.35) {
+        open.directQuote = { day: quote.day, fee: quote.fee, depositRate: quote.depositRate };
+      }
+    }
     if (tender.phase === 'waiting' && validDay(tender.since) && tender.since >= tender.opened && tender.since <= s.day) {
       current.tender = { ...open, since: tender.since };
     }
@@ -294,7 +307,97 @@ function baseBlocker(s, route, tender, role) {
     ?? (stockRow(s, route.from, route.good).stock < route.qty ? `The supplier needs ${route.qty} units to load a shipment.` : null);
 }
 
-export function prepareTender(s, id, requestedSupport = null) {
+function directAccess(s, route) {
+  const office = COMPANY_OFFICES[route.id];
+  const onSite = office && docked(s, office.port);
+  const nearPickup = office && (onSite || docked(s, route.from));
+  const trusted = office && (s.reputation >= office.minimumRep || s.standingAt(route.to) >= office.minimumStanding);
+  const urgent = shortage(s, route) >= RULES.reorder / 2;
+  return { office, onSite, nearPickup, trusted, urgent };
+}
+
+function directOfficeBlocker(s, route, tender, access) {
+  const { office, nearPickup, onSite, trusted, urgent } = access;
+  if (!office || !nearPickup) return 'Contact the broker at its office or at the pickup port.';
+  if (!trusted && !urgent && !tender?.directQuote) {
+    return `The office deals directly at reputation ${office.minimumRep} or ${office.minimumStanding} standing at ${short(route.to)}. The public board is open to new carriers.`;
+  }
+  if (!onSite && !tender?.directCallDay && !tender?.directQuote) return 'Visit the company office to discuss this load.';
+  return baseBlocker(s, route, tender, 'haul');
+}
+
+function directCounterBlocker(s, route, tender, access) {
+  if (!access.urgent && !(access.trusted && s.stats.missionsSucceeded >= 3)) {
+    return 'The broker pays extra for urgent cover or a trusted carrier with three completed jobs.';
+  }
+  if (routeState(s, route).competition.owner === 'company') return 'Your standing agreement sets the rate on this load.';
+  const haul = makeContract(s, route, tender, 'haul');
+  const payout = Math.round(haul.payout * COUNTER_RATE);
+  return tenderBooking(s, route, { ...haul, payout }).blocker;
+}
+
+export function directWorkView(s) {
+  const rows = [];
+  for (const route of ROUTES) {
+    if (!COMPANY_OFFICES[route.id]) continue;
+    const { tender, receipt } = routeState(s, route);
+    const access = directAccess(s, route);
+    const call = tender?.phase === 'open' && tender.directCallDay && s.day <= tender.closes;
+    if (!access.onSite && !(access.nearPickup && (call || (tender?.phase === 'open' && tender.directQuote && s.day <= tender.closes)))) continue;
+    const { office, trusted, urgent, onSite } = access;
+    const available = activeRoute(s, route) && tender?.phase === 'open' && s.day <= tender.closes;
+    const unavailable = tender?.phase === 'carrier' ? `${tender.carrier} is hauling this load. Expected at ${short(route.to)} on day ${tender.due}.`
+      : tender?.phase === 'player' ? 'This load is already underway with your company.'
+      : tender?.phase === 'waiting' ? 'The broker is looking for another carrier.' : 'No load is open for direct booking.';
+    const blocker = available ? directOfficeBlocker(s, route, tender, access) : unavailable;
+    const contract = available ? makeContract(s, route, tender, 'haul') : null;
+    const quote = available ? tender.directQuote ?? null : null;
+    const atPickup = docked(s, route.from);
+    const preparation = quote && atPickup && !blocker ? prepareTender(s, contract.id, null, true) : null;
+    const protectedPreparation = quote && atPickup && !blocker && contract.risk >= RULES.protectionRequired
+      ? prepareTender(s, contract.id, 'hired', true) : null;
+    rows.push({ id: route.id, opened: available ? tender.opened : null, broker: route.broker, contact: office.contact, pickup: route.from, destination: route.to,
+      trusted, urgent, onSite, callDay: call ? tender.directCallDay : null, contract, quote, receipt, atPickup, blocker,
+      counterBlocker: !blocker && !quote ? directCounterBlocker(s, route, tender, access) : null,
+      bookingBlocker: preparation?.blocker ?? null,
+      protectedBooking: protectedPreparation ? { blocker: protectedPreparation.blocker, cost: protectedPreparation.cost } : null });
+  }
+  return rows;
+}
+
+export function negotiateDirect(s, id, opened, ask) {
+  const guard = s.guard();
+  if (guard) return guard;
+  const route = Object.hasOwn(byId, id) && byId[id];
+  if (!route || !COMPANY_OFFICES[id] || !activeRoute(s, route) || !['listed', 'counter'].includes(ask)) {
+    return s.say('That broker is unavailable.', false);
+  }
+  const { tender } = routeState(s, route);
+  if (tender?.opened !== opened) return s.say('The broker has moved on from that load.', false);
+  const access = directAccess(s, route);
+  const blocker = directOfficeBlocker(s, route, tender, access) ?? (tender.directQuote ? 'You already agreed terms for this load.' : null);
+  if (blocker) return s.say(blocker, false);
+  const haul = makeContract(s, route, tender, 'haul');
+  const counter = ask === 'counter';
+  const fee = Math.round(haul.payout * (counter ? COUNTER_RATE : 1));
+  const refusal = counter ? directCounterBlocker(s, route, tender, access) : tenderBooking(s, route, haul).blocker;
+  if (refusal) return s.say(refusal, false);
+  const depositRate = counter ? haul.depositRate : 0.35;
+  tender.directQuote = { day: s.day, fee, depositRate };
+  return s.say(`${route.broker} agreed to ${money(fee)} with ${Math.round(depositRate * 100)}% paid on departure. Load at ${short(route.from)} by day ${tender.closes}.`);
+}
+
+function callCarrier(s, route) {
+  if (!COMPANY_OFFICES[route.id] || s.guard() || s.ship.activeContract) return;
+  const { tender } = routeState(s, route);
+  const access = directAccess(s, route);
+  if (!access.nearPickup || !tender || tender.directQuote || tender.directCallDay || (!access.urgent && !access.trusted)) return;
+  if (baseBlocker(s, route, tender, 'haul') || tenderBooking(s, route, makeContract(s, route, tender, 'haul')).blocker) return;
+  tender.directCallDay = s.day;
+  s.log(`${COMPANY_OFFICES[route.id].contact} called from ${route.broker}. ${access.urgent ? 'They need a ship quickly.' : 'They want to discuss a load with you.'} Pickup at ${short(route.from)} by day ${tender.closes}.`);
+}
+
+export function prepareTender(s, id, requestedSupport = null, direct = false) {
   const match = matchContract(id);
   const route = match && byId[match[1]];
   if (!route || !activeRoute(s, route)) return { blocker: 'This tender is unavailable.' };
@@ -302,6 +405,11 @@ export function prepareTender(s, id, requestedSupport = null) {
   const role = match[3];
   if (!tender || manifestId(route, tender, role) !== id) return { blocker: 'This tender has closed.' };
   const contract = makeContract(s, route, tender, role);
+  if (direct) {
+    const quote = role === 'haul' && tender.directQuote;
+    if (!quote) return { blocker: 'Agree on direct terms with the broker first.' };
+    Object.assign(contract, { payout: quote.fee, depositRate: quote.depositRate, description: `${route.broker}, direct booking. ${contract.description}` });
+  }
   const days = s.voyageDaysFor(route.to, contract.durationDays);
   const plan = planBooking(s, route, contract.risk, contract, days);
   const support = requestedSupport || null;
@@ -435,12 +543,15 @@ function dispatchRival(s, route, tender, incumbent = null) {
   return true;
 }
 
-export function passTender(s, id) {
+export function passTender(s, id, opened = null) {
   const guard = s.guard();
   if (guard) return guard;
   const route = Object.hasOwn(byId, id) && byId[id];
   const tender = route && routeState(s, route).tender;
   if (!route) return s.say('This tender is unavailable.', false);
+  if (opened !== null && (tender?.opened !== opened || directOfficeBlocker(s, route, tender, directAccess(s, route)))) {
+    return s.say('That direct offer has already moved on.', false);
+  }
   const blocker = passBlocker(s, route, tender);
   if (blocker) return s.say(blocker, false);
   missedCompanyLoad(s, route, tender);
@@ -776,6 +887,7 @@ export function demandDay(s) {
         report(s, `${route.broker} is short of ${GOODS_NAME(route.good)}. A tender is open at ${short(route.from)} through day ${state.tender.closes}.`);
       }
     }
+    callCarrier(s, route);
   }
 }
 

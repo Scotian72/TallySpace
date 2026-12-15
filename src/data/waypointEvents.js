@@ -134,6 +134,22 @@ export const WAYPOINT_EVENTS = [
     ]
   },
   {
+    id: 'wp-raid-wreck', scripted: true, context: 'transit', weight: 0,
+    title: ({ ctx }) => `One suit beacon at ${ctx.point}`,
+    text: ({ ctx }) => `A freighter at ${ctx.point} has been shot through the cargo doors. Somebody switched the transponder off before they left. One person in a pressure suit is answering on the emergency band.`,
+    pass: { option: 1, hint: 'Station traffic can send someone. The survivor’s suit air is already low.' },
+    options: [
+      { label: 'Bring the survivor aboard', hint: 'Navigation check · five fuel and a day on success',
+        requires: waypointRescueBlocker, check: { skill: 'navigation', dc: 48, bonus: (s) => Math.round((s.getSensorProfile().score - 50) / 3) },
+        success: { waypointRescue: 'raid', fuel: -5, delay: 1, morale: 3, rep: 2 },
+        successText: () => 'You clip their suit line to the rail and the lock closes with both of you inside. They spend the first hour asking who else answered.',
+        failure: { delay: 1, fuel: -2, relayDistress: true },
+        failureText: () => 'The wreck rolls and you have to pull clear. You keep talking until station traffic has a bearing.' },
+      { label: 'Relay the beacon and keep moving', effects: { relayDistress: true, morale: -2 },
+        text: () => 'You pass the suit channel to station traffic. Somebody answers from a tug further up the lane.' }
+    ]
+  },
+  {
     id: 'wp-salvage', scripted: true, context: 'transit', weight: 0,
     pass: { option: 1, hint: 'The pod drops out of reach.' },
     title: ({ ctx }) => `Something drifting at ${ctx.point}`,

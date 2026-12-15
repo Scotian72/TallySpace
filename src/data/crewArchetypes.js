@@ -23,6 +23,7 @@ export const PORT_RECRUITMENT = {
 };
 
 export const SURVIVOR_PROFILES = {
+  raid: { vessel: 'raided freighter', professions: ['Salvage Rat', 'Veteran Pilot', 'Dockside Mechanic'], boundary: 'civilian' },
   belt: { vessel: 'ore tender', professions: ['Salvage Rat', 'Dockside Mechanic'], boundary: 'civilian' },
   wrecks: { vessel: 'salvage tug', professions: ['Salvage Rat', 'Dockside Mechanic'], boundary: 'civilian' },
   ice: { vessel: 'water tanker', professions: ['Dockside Mechanic', 'Veteran Pilot'], boundary: 'legal' },

@@ -100,6 +100,8 @@ Claude Code loads this file at the start of every session in this repository. It
 
 **V3.6.17 earned freight and rescue.** All 298 regression tests passed. Chrome won a Vesta bid, assigned the second ship, rescued Etta while the freighter was working, transferred her onto it, and reloaded with the return voyage, operating ledger and civilian work agreement intact. The browser ship was paid 5,399 GT for 40 units but showed a 2,339 GT cash loss once the empty return departed. With the day’s remaining fuel valued at assignment prices the operating estimate was 1,099 GT below zero. In three paired Vesta trials, a light tender with two hands was profitable in two while the larger Mule was profitable in none.
 
+**V3.6.20 direct work and survivor relationships.** Vesta’s Arclight office gives a one-load quote on the same New Canaan tender the broker uses for the public route. Incoming calls depend on stock, reputation and available funds. Booking uses the existing escrow and can pass to Marrow. Generated distress survivors carry their rescue and decisions about training and keepsakes in the crew save. Alma Jeong can be met at the chandlery.
+
 **V3.6.19 Arclight public deck.** Use the Deck tab or walk from the Bridge while docked. Dessa’s first greeting can open at Dispatch and retains the original event choices. Teo, the bar roster and clinic referrals share the saved hiring pool. Fuel, repairs, shore leave, market and contracts use the normal actions.
 
 **V3.6.18 first meetings and generated survivors.** Chrome verified both answers to a distress call at Breaker’s Shelf. One career evacuated and hired Wren Pellegrini at Arclight, then reloaded with their rescue memory and civilian work limit intact. A second career relayed the call and received a named Patrol rescue report. I also verified that Marrow’s initial greeting paused the calendar and could end without a contract or charge.
@@ -141,6 +143,8 @@ The bot's output line shows:
 | Route competition (v3.6.14) | `CarrierCompetition`, `Demand`, `Reach` | `demand.js` |
 | Connected freight and regional specialities (v3.6.16) | `Demand`, `Trade`, `Reach`, `Shipyard`, `Characters` | `demand.js`, `regions.js`, `shipyard.js`, `characters.js` |
 | Delegated freight and Etta’s rescue (v3.6.17) | `Demand`, `Fleet`, `Characters`, `EventDirector` | `demand.js`, `characters.js` |
+| Vesta company office and dispatch (v3.6.20) | `Demand`, `CompanyWork`, `StationDeck` | `companyOffices.js`, existing Vesta ledger |
+| Survivor relationships (v3.6.20) | `SurvivorBonds`, `Characters`, `Course` | Waypoint rescue data and persistent crew records |
 | Arclight public deck (v3.6.19) | `UIController`, `StationDeck` | `ArclightArt.js`, existing station and crew data |
 | First meetings and procedural survivors (v3.6.18) | `GameSession`, `Characters`, `Distress`, `CrewGenerator` | `introductions.js`, `waypointEvents.js`, `crewArchetypes.js` |
 | Living Reach, rival Marrow Line | `Reach` | `reach.js` |

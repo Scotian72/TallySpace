@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.19**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.20**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -56,6 +56,12 @@ The full guide is in the in-game **How to Play** tab.
 
 **Walk Arclight Yard.** While docked there, open **Deck** or choose **Walk Arclight Yard** on the Bridge. Click or tap a destination, use the deck controls, or focus the map and walk with the arrows or WASD. Press **E** or **Enter** next to someone to talk. The directory can walk you to a person and start the conversation. Walking leaves the calendar unchanged. You can answer Dessa’s first greeting in the arrival prompt or go meet her at Dispatch.
 
+## Direct company work
+
+Start at the Public Contract Centre or the Contracts tab. At Arclight Yard, the **Vesta Company Office** negotiates once you have 35 reputation or 60 standing at Vesta Ring. If farm supplies fall low enough, Leena Saye can call a new crew at Arclight or New Canaan for urgent cover.
+
+You can agree to the listed fee with a 35% departure advance, or counter for an 8% higher fee with the normal advance. The broker checks your record, urgency and its budget. Travel to New Canaan to load by the claim deadline. The terms use the live Vesta shipment. If you pass, the broker tries to find another carrier and logs the outcome.
+
 ## Finding crew
 
 Generated applicants appear under **Crew** at each port. Their backgrounds shape their skills and wages. The queue changes when you dock somewhere new or on the five-day recruiting cycle. Several ports reliably advertise local professions alongside general applicants. For instance, Arclight has mechanics and salvagers, Penny Ferry has gate technicians and medics, and Ninefold has navigators and gate technicians. To hire, leave a bunk and cover a signing bonus equal to one day’s pay.
@@ -64,6 +70,7 @@ Generated applicants appear under **Crew** at each port. Their backgrounds shape
 | --- | --- | --- |
 | Juno Okafor | Kejik Gate from day 8 | A young navigator whose Patrol record can catch up with her. |
 | Teodor Brannock | Arclight Yard repair bay or Crew tab | An experienced engineer with hard decisions about drink and treatment. |
+| Alma Jeong | Arclight Yard chandlery from day 6 or Crew tab | A former navy stores chief who expects the crew to see the books. |
 | Mira Hale | Lantern Gate | A gate technician with history in the Shoals. |
 | Nadia Voss | Hollow Drift from day 25 | An ex-Cordite security specialist who has an unfinished dispute. |
 | Pip Sandoval | Vesta Ring | An eager apprentice who can find a trade or go home. |
@@ -72,7 +79,7 @@ Generated applicants appear under **Crew** at each port. Their backgrounds shape
 | Iren Vale | Ninefold Signal | A survey navigator who can teach a watch to read signals in the Longward. |
 | Etta Idris | A Vesta lane rescue on days 7–28 | A recovery technician who signs for civilian work. |
 
-At Arclight, Vik Serrat shows the same local applicants at The Coil that you can find in the Crew tab. Nurse Lale Venn can put you in touch with survivors you brought ashore while they are still looking for a berth. The clinic shows what work a survivor is prepared to take.
+At Arclight, Vik Serrat shows the same local applicants at The Coil that you can find in the Crew tab. Nurse Lale Venn can put you in touch with survivors you brought ashore while they are still looking for a berth. The clinic shows what work a survivor is prepared to take. Some distress signals lead to raided ships with a sole survivor. A generated survivor can come aboard with a useful trade or very little experience. If they sign on, time aboard the flagship can bring a conversation about their duties and a later choice about keeping part of their old life close. The crew record stores those decisions.
 
 The specialists panel lists Sable Renn at New Canaan and Lina Correia at Arclight. Nacre Sen can take a paid berth after the Arclight service lien is released by you or the guild. Dessa can join if Marrow Line is failing and relations permit. A stowaway or the miners a fleet captain rescues can also lead to a hire. Written follow-up scenes use time aboard the flagship, and some need the right sector, a particular port, or a prior choice.
 
@@ -136,6 +143,11 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.20 — Company dispatch and survivor relationships
+
+- Work the public board, then visit the Vesta office for earned or urgent direct terms. Incoming calls can reach crews at Arclight and New Canaan. Quotes, carrier selection and settlement use the existing shipment ledger.
+- Find generated survivors at raided ships and build a relationship with the person who signs on. Their starting abilities and the decisions the captain makes shape their time aboard. Alma Jeong has her own location and written watch story.
 
 ### v3.6.19 — Arclight public deck
 

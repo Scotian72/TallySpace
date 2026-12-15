@@ -139,6 +139,20 @@ const handlers = {
   'first-contact': (action) => commit(session.contactAction(action)),
   'demand-pass': (id) => commit(session.passDemandTender(id)),
   'arclight-trial': () => commit(session.requestArclightTrial()),
+  'direct-negotiate': (arg) => {
+    const [id, opened, ask] = arg.split('|');
+    commit(session.negotiateDirect(id, Number(opened), ask));
+  },
+  'direct-pass': (arg) => {
+    const [id, opened] = arg.split('|');
+    commit(session.passDemandTender(id, Number(opened)));
+  },
+  'direct-depart': (arg) => {
+    const [id, support] = arg.split('|');
+    const result = session.acceptContract(id, support, true);
+    if (result.ok) ui.showTab('bridge');
+    commit(result);
+  },
   'demand-assign': (arg) => commit(session.assignDemandRoute(...String(arg).split('|'))),
   'demand-bid': (arg) => commit(session.bidDemandRoute(...String(arg).split('|'))),
   'demand-take': (arg) => {

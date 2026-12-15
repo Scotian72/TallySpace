@@ -5827,6 +5827,96 @@ test('AD2 the deck is specific to docked Arclight saves', () => {
   assert.equal(canVisitDeck(g), false);
 });
 
+test('CO1 public work comes first, and earned direct terms survive the trip to pickup', () => {
+  let g = newDemandGame();
+  g.ship.location = 'arclight-yard';
+  g.reputation = 20;
+  delete g.demand.vesta.tender.directCallDay;
+  const { opened } = g.demand.vesta.tender;
+  assert.ok(g.contractBoard.contracts.length);
+  assert.match(g.getDirectWorkView()[0].blocker, /deals directly at reputation/);
+  assert.equal(g.negotiateDirect('vesta', opened, 'listed').ok, false);
+  g.reputation = 40;
+  assert.equal(g.negotiateDirect('vesta', opened, 'counter').ok, false);
+  assert.ok(g.negotiateDirect('vesta', opened, 'listed').ok);
+  const quote = g.demand.vesta.tender.directQuote;
+  assert.equal(quote.depositRate, 0.35);
+  g = roundTrip(g);
+  assert.deepEqual(g.demand.vesta.tender.directQuote, quote);
+  const id = `DM-vesta-${opened}-haul`;
+  assert.equal(g.acceptContract(id, null, true).ok, false);
+  g.ship.location = 'new-canaan';
+  assert.ok(g.acceptContract(id, null, true).ok);
+  assert.equal(g.ship.activeContract.advance, Math.round(quote.fee * quote.depositRate));
+  assert.equal(g.demand.vesta.tender.booking.playerFee, quote.fee);
+  assert.equal(roundTrip(g).ship.activeContract.advance, g.ship.activeContract.advance);
+});
+
+test('CO2 shortage triggers a call, counters respect the budget, and a passed load goes to cover', () => {
+  let g = newDemandGame();
+  g.reputation = 20;
+  delete g.demand.vesta.tender.directCallDay;
+  g.market.stations['vesta-ring'].parts.stock = 20;
+  Demand.demandDay(g);
+  const { tender, accounts } = g.demand.vesta;
+  assert.equal(tender.directCallDay, g.day);
+  assert.match(g.company.eventLog.join(' '), /called from Vesta Farm Cooperative/);
+  const funds = accounts.cash;
+  accounts.cash = 2000;
+  assert.equal(g.negotiateDirect('vesta', tender.opened, 'counter').ok, false);
+  assert.equal(tender.directQuote, undefined);
+  accounts.cash = funds;
+  const base = g.getDirectWorkView()[0].contract.payout;
+  assert.ok(g.negotiateDirect('vesta', tender.opened, 'counter').ok);
+  assert.equal(tender.directQuote.fee, Math.round(base * 1.08));
+  g = roundTrip(g);
+  assert.ok(g.passDemandTender('vesta', tender.opened).ok);
+  assert.equal(g.demand.vesta.tender.phase, 'carrier');
+  assert.equal(g.getDirectWorkView().length, 0);
+  assert.equal(g.acceptContract(`DM-vesta-${tender.opened}-haul`, null, true).ok, false);
+});
+
+test('SB1 a generated trainee remembers who helped them after the rescue', () => {
+  let g = newTestGame({ seed: 1233 });
+  g.company.cash = 200000;
+  assert.ok(g.travel('arclight-yard').ok);
+  const plan = g.ship.travelPlan;
+  Object.assign(plan.points[0], { place: 'breakers-shelf', truth: 'distress', day: Course.progressDay(plan) });
+  assert.ok(Course.resolvePointsToday(g));
+  assert.equal(g.pendingEvent.id, 'wp-raid-wreck');
+  const roll = g.rng.int.bind(g.rng);
+  g.rng.int = (lo, hi) => lo === 1 && hi === 100 ? 1 : lo === 1 && hi === 0x7fffffff ? 303 : roll(lo, hi);
+  assert.equal(g.chooseEventOption(0).outcome, 'success');
+  g = roundTrip(g);
+  for (let i = 0; i < 12 && g.ship.travelPlan; i++) play(g, 1);
+  if (g.pendingEvent?.id === 'intro-marrow') assert.ok(g.chooseEventOption(2).ok);
+  const index = g.company.availableCrew.findIndex((c) => c.rescueSeed === 303);
+  const candidate = g.company.availableCrew[index];
+  assert.equal(candidate.archetype, 'Rookie Spacer');
+  assert.equal(candidate.rescueMemory.profile, 'raid');
+  assert.ok(Object.values(candidate.attributes).some((rating) => rating <= 30));
+  assert.ok(g.hireCrew(index).ok);
+  g.day += 10;
+  assert.ok(g.storyBeat('docked'));
+  assert.equal(g.pendingEvent.ctx.survivor, candidate.name);
+  g = roundTrip(g);
+  const person = g.company.crew.find(({ rescueSeed }) => rescueSeed === 303);
+  const engineering = person.attributes.engineering;
+  assert.ok(g.chooseEventOption(0).ok);
+  assert.equal(person.rescueBond.first, 'mentored');
+  assert.equal(person.attributes.engineering, engineering + 3);
+  g.day += 12;
+  assert.ok(g.storyBeat('docked'));
+  assert.equal(g.pendingEvent.id, 'survivor-suit-tags');
+  assert.ok(g.chooseEventOption(0).ok);
+  g = roundTrip(g);
+  const saved = g.company.crew.find(({ rescueSeed }) => rescueSeed === 303);
+  assert.equal(saved.rescueBond.second, 'kept');
+  assert.equal(saved.name, candidate.name);
+  assert.equal(saved.characterId, undefined);
+  assert.equal(g.storyBeat('docked'), false);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;
