@@ -887,6 +887,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .crew-rename summary { cursor: pointer; color: var(--accent); padding: .25rem .4rem; }
 .crew-rename form { display: flex; flex-wrap: wrap; gap: .35rem; margin: .25rem 0; }
 .crew-rename input { max-width: 100%; }
+.carrier-bids p { margin: .2rem 0 .55rem; }
 .company-registry-list { list-style: none; padding: 0; margin: .4rem 0 .7rem; }
 .company-registry-list li { display: flex; justify-content: space-between; align-items: center; gap: .7rem; padding: .45rem 0; border-bottom: 1px solid var(--border); }
 .company-registry-list small { display: block; color: var(--muted); }

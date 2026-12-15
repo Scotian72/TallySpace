@@ -2,6 +2,7 @@
 // lanes, your standing at each station, a news feed, and Marrow Line, the
 // rival company. The Reach has its own random stream so the world can change
 // without reshuffling every other roll in the game.
+import { companyCanPost } from './CompanyMarket.js';
 import { formatTallies } from '../currency.js';
 import RNG from './RNG.js';
 import { REACH_RULES as R, RIVAL, RIVAL_REACH, CONDITIONS } from '../data/reach.js';
@@ -148,6 +149,7 @@ export function rivalShare(s, id) {
 // Hooks the contract board uses so posted jobs reflect the Reach as it is.
 export function contractWorld(s) {
   return {
+    companyCanPost: (id, type) => companyCanPost(s, id, type),
     destinations: (origin) => {
       const open = openNeighbours(s, origin.id);
       return open.length ? open : origin.connectedSystems.filter((to) => !destinationAccess(s, origin.id, to));

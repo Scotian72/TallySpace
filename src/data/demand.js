@@ -1,12 +1,12 @@
 export const DEMAND_ROUTES = [
   { id: 'vesta', from: 'new-canaan', to: 'vesta-ring', good: 'parts', qty: 40, draw: 4,
-    starts: 4, broker: 'Vesta Farm Cooperative', carrier: 'Marrow Line', reliefCarrier: 'Vesta Freight Cooperative', base: 8000, reserve: 28000, incomePerUnit: 315, produce: 5 },
+    starts: 4, broker: 'Vesta Farm Cooperative', carrier: 'Marrow Line', reliefCarrier: 'Vesta Freight Cooperative', entrant: 'Keelbridge Freight', carrierTiers: ['regional', 'local', 'interregional'], base: 8000, reserve: 28000, incomePerUnit: 315, produce: 5 },
   { id: 'pilgrim', from: 'little-haven', to: 'penny-ferry', good: 'medicine', qty: 28, draw: 3,
-    starts: 18, broker: 'Penny Ferry Aid Station', carrier: 'Pilgrim Ferry Cooperative', reliefCarrier: 'Mercy Medical Freight', base: 8600, reserve: 26000, incomePerUnit: 470, produce: 4 },
+    starts: 18, broker: 'Penny Ferry Aid Station', carrier: 'Pilgrim Ferry Cooperative', reliefCarrier: 'Mercy Medical Freight', entrant: 'Haven Cold Lock Cartage', carrierTiers: ['regional', 'interregional', 'local'], base: 8600, reserve: 26000, incomePerUnit: 470, produce: 4 },
   { id: 'longward', from: 'coldstock', to: 'ninefold-signal', good: 'food', qty: 42, draw: 4,
-    starts: 25, broker: 'Ninefold Relay Office', carrier: 'Longward Provisioners', reliefCarrier: 'Far Berth Carriers', base: 7200, reserve: 23000, incomePerUnit: 245, produce: 5 },
+    starts: 25, broker: 'Ninefold Relay Office', carrier: 'Longward Provisioners', reliefCarrier: 'Far Berth Carriers', entrant: 'Coldstock Ice Yards', carrierTiers: ['interregional', 'regional', 'local'], base: 7200, reserve: 23000, incomePerUnit: 245, produce: 5 },
   { id: 'tessara', from: 'tessara-ring', to: 'reed-chambers', good: 'parts', qty: 36, draw: 4,
-    starts: 24, broker: 'Reed Chambers Clinic', carrier: 'Reed Cartage', reliefCarrier: 'Prism Cartage', base: 9200, chart: 'tessaran-roads', reserve: 30000, incomePerUnit: 375, produce: 5 }
+    starts: 24, broker: 'Reed Chambers Clinic', carrier: 'Reed Cartage', reliefCarrier: 'Prism Cartage', entrant: 'Mooring Nine Couriers', carrierTiers: ['regional', 'interregional', 'local'], base: 9200, chart: 'tessaran-roads', reserve: 30000, incomePerUnit: 375, produce: 5 }
 ];
 
 // Each receiver sells a byproduct or local export to the next lane's supplier.
@@ -21,6 +21,16 @@ export const DEMAND_RULES = {
   reorder: 54, lowDays: 2, offerDays: 6, priorityDays: 2, priorityRep: 40, priorityStanding: 65,
   delayLimit: 6, retryDays: 3, escortAt: 50, protectionRequired: 62,
   localPurchasesReserve: 1200, carrierOpeningCash: 9500, carrierDeposit: 0.2
+};
+
+export const CARRIER_KEYS = ['primary', 'replacement', 'entrant'];
+
+export const CARRIER_TIERS = {
+  local: { label: 'Local operator', openingCash: 6800, freightBill: 800, cost: 0.86, rate: 0.91, risk: -5,
+    expansion: { tier: 'regional', cost: 2500, cash: 9600, deliveries: 2 } },
+  regional: { label: 'Regional firm', openingCash: 9500, freightBill: 1250, cost: 1, rate: 1, risk: 0,
+    expansion: { tier: 'interregional', cost: 4800, cash: 15700, deliveries: 4 } },
+  interregional: { label: 'Interregional firm', openingCash: 14800, freightBill: 2050, cost: 1.15, rate: 1.05, risk: 6 }
 };
 
 export const CARRIER_RULES = {

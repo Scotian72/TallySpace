@@ -1,6 +1,6 @@
 import { formatTallies as money } from '../currency.js';
 import { COMPANY_OFFICES, COUNTER_RATE } from '../data/companyOffices.js';
-import { CARRIER_BIDS, DEMAND_CONNECTIONS as CONNECTIONS, DEMAND_ROUTES as ROUTES, DEMAND_RULES as RULES } from '../data/demand.js';
+import { CARRIER_BIDS, CARRIER_KEYS, DEMAND_CONNECTIONS as CONNECTIONS, DEMAND_ROUTES as ROUTES, DEMAND_RULES as RULES } from '../data/demand.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { GOODS } from '../data/trade.js';
 import { DIFFICULTIES } from '../data/rules.js';
@@ -142,6 +142,7 @@ export function loadDemand(s, raw) {
       current.receipt = { day: receipt.day, result: receipt.result, units: receipt.units, carrier: String(receipt.carrier ?? '').slice(0, 80) };
       if (Number.isSafeInteger(receipt.brokerSpent) && receipt.brokerSpent >= 0) current.receipt.brokerSpent = receipt.brokerSpent;
       if (receipt.carrierNet === null || Number.isSafeInteger(receipt.carrierNet)) current.receipt.carrierNet = receipt.carrierNet;
+      if (receipt.trial === true) current.receipt.trial = true;
       if (typeof receipt.escort === 'string') current.receipt.escort = receipt.escort.slice(0, 80);
     }
     const tender = state.tender;
@@ -173,6 +174,7 @@ export function loadDemand(s, raw) {
       if ((tender.booking || tender.shipId) && !booking) continue;
       current.tender = { ...open, departed: tender.departed, due: tender.due, risk: tender.risk, units: tender.units, role,
         carrier: tender.carrier.slice(0, 80), protection: typeof tender.protection === 'string' ? tender.protection.slice(0, 24) : null };
+      if (tender.trial === true && tender.phase === 'carrier') current.tender.trial = true;
       if (tender.shipId) current.tender.shipId = tender.shipId;
       if (typeof tender.escort === 'string') current.tender.escort = tender.escort.slice(0, 80);
       if (validDay(tender.term) && tender.term === current.competition.expiry) current.tender.term = tender.term;
@@ -262,30 +264,24 @@ function escortOptions(s, route, contract) {
 
 const hireCost = (risk) => 900 + risk * 14;
 
-function marketTerms(s, route, risk = riskOf(s, route)) {
-  return { cargo: midPrice(s, route.from, route.good) * route.qty,
-    referenceFee: Math.round(route.base * 0.65 + risk * 16 + shortage(s, route) * 40) };
+function marketTerms(s, route, risk = riskOf(s, route), days = laneDuration(route) + Reach.travelDelay(s, route.from, route.to), hiresEscort = risk >= RULES.escortAt) {
+  return { cargo: midPrice(s, route.from, route.good) * route.qty, risk,
+    referenceFee: Math.round(route.base * 0.65 + risk * 16 + shortage(s, route) * 40),
+    carrierCost: days * (640 + s.fuelPriceAt(route.from) * 8) + risk * 24 + (hiresEscort ? hireCost(risk) : 0) };
 }
 
 function planBooking(s, route, risk, player = null, days = laneDuration(route) + Reach.travelDelay(s, route.from, route.to), incumbent = null) {
   const state = routeState(s, route);
-  const market = marketTerms(s, route, risk);
   const npcHauls = !player || player.type === 'Escort';
-  const hiresEscort = !player && risk >= RULES.escortAt;
-  const terms = {
-    cargo: market.cargo,
-    playerFee: player?.payout ?? 0,
-    carrierFee: npcHauls ? market.referenceFee : 0,
-    carrierCost: npcHauls ? days * (640 + s.fuelPriceAt(route.from) * 8) + risk * 24 + (hiresEscort ? hireCost(risk) : 0) : 0
-  };
-  const firms = npcHauls ? Competition.freightFirms(s, route, state.competition).filter((key) => !incumbent || key === incumbent) : [null];
+  const market = { ...marketTerms(s, route, risk, days, !player && risk >= RULES.escortAt), playerFee: player?.payout ?? 0 };
+  const firms = npcHauls ? Competition.carrierBids(s, route, state, market, incumbent) : [{ key: null, fee: 0, cost: 0 }];
   let reason = null;
   let carrierFailed = false;
-  for (const key of firms) {
-    const booking = { ...terms, carrierAccount: key };
+  for (const { key, fee, cost, trial } of firms) {
+    const booking = { cargo: market.cargo, playerFee: market.playerFee, carrierAccount: key, carrierFee: fee, carrierCost: cost };
     const blocker = Accounts.fundingBlocker(state.accounts, booking)
       ?? (key ? Competition.freightRiskBlocker(s, route, state, key, risk, Boolean(player)) : null);
-    if (!blocker) return { booking, blocker: null };
+    if (!blocker) return { booking, trial, blocker: null };
     reason ??= blocker;
     if (key && Accounts.canFundBooking(state.accounts, booking)) carrierFailed = true;
   }
@@ -476,6 +472,7 @@ function settle(s, route, tender, result, playerPaid = 0) {
   const payment = Accounts.settleBooking(state.accounts, tender.booking, result, playerPaid);
   state.receipt = { day: s.day, result, units, carrier, ...payment };
   if (tender.escort) state.receipt.escort = tender.escort;
+  if (tender.trial) state.receipt.trial = true;
   if (tender.booking?.carrierAccount) Competition.recordFreight(s, state, tender.booking.carrierAccount, payment.carrierNet, result);
   if (tender.phase === 'player' && tender.role === 'haul') {
     const onTime = result === 'delivered' && s.day <= tender.due;
@@ -523,7 +520,7 @@ function dispatchRival(s, route, tender, incumbent = null) {
   const risk = riskOf(s, route);
   const days = laneDuration(route) + Reach.travelDelay(s, route.from, route.to);
   const state = routeState(s, route);
-  const { booking, carrierFailed } = planBooking(s, route, risk, null, days, incumbent);
+  const { booking, carrierFailed, trial } = planBooking(s, route, risk, null, days, incumbent);
   if (!booking) {
     if (incumbent && carrierFailed) Competition.missedPickup(state.competition, incumbent);
     return false;
@@ -539,8 +536,9 @@ function dispatchRival(s, route, tender, incumbent = null) {
   }
   Object.assign(tender, { phase: 'carrier', carrier, departed: s.day, due: s.day + days, risk, units: route.qty,
     role: 'haul', protection: hiresEscort ? 'hired' : null, booking });
+  if (trial) tender.trial = true;
   delete tender.since;
-  report(s, `${carrier} departed ${short(route.from)} for ${short(route.to)} with ${route.qty} units of ${GOODS_NAME(route.good)}${tender.escort ? ` under escort by ${tender.escort}` : hiresEscort ? ' under escort' : ''}.`);
+  report(s, `${carrier}${trial ? ' won a trial load and' : ''} departed ${short(route.from)} for ${short(route.to)} with ${route.qty} units of ${GOODS_NAME(route.good)}${tender.escort ? ` under escort by ${tender.escort}` : hiresEscort ? ' under escort' : ''}.`);
   return true;
 }
 
@@ -844,7 +842,7 @@ export function demandDay(s) {
     const state = routeState(s, route);
     const tender = state.tender;
     const companyHauling = tender?.phase === 'player' && tender.term === state.competition.expiry;
-    Competition.review(s, route, state, companyHauling);
+    Competition.review(s, route, state, companyHauling, marketTerms(s, route));
     if (state.assignment) {
       if (!Fleet.getFleetShip(s, state.assignment.shipId)) endAssignment(s, route, 'Assigned ship unavailable.');
       else if (state.assignment.stopping) endAssignment(s, route, state.assignment.stopReason ?? 'Assignment ended by the company.');
@@ -938,7 +936,7 @@ export function demandProblems(s) {
     }
     const held = Accounts.maximumPlayerFee(tender?.booking?.playerFee ?? 0) + (tender?.booking?.carrierFee ?? 0);
     if (accounts.cash < 0 || accounts.cash + held > route.reserve || accounts.supplier < 0 || accounts.supplier > route.reserve
-      || accounts.primary < 0 || accounts.replacement < 0) return [`Unbalanced accounts on ${route.id} supply lane`];
+      || CARRIER_KEYS.some((key) => !Number.isSafeInteger(accounts[key]) || accounts[key] < 0)) return [`Unbalanced accounts on ${route.id} supply lane`];
     if (competition.owner === 'company' && (!validDay(competition.expiry) || !Object.hasOwn(CARRIER_BIDS, competition.terms))) {
       return [`Invalid standing agreement on ${route.id}`];
     }

@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.23)
+## 1. Where things stand (v3.6.24)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -96,7 +96,7 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 ### Phase 5: Growth (next)
 - ~~Buy, design and trade in ships~~ (done in v2.2).
 - ~~Run a second ship with its own hired captain~~ (done in v2.3).
-- ~~Give your second ship a regular route and a rival bidder~~ (done in v3.6). Next, test a second scheduled market with a different economic profile.
+- ~~Give your second ship a regular route and a rival bidder~~ (done in v3.6). Local, regional and interregional rivals now compete for first call on four scheduled markets.
 - ~~Fleet stories: radio calls, temperaments, trust, follow-ups~~ (done in v2.4).
 - ~~A living Reach and a rival company~~ (done in v2.5).
 - ~~A second region through a jump gate~~ (done in v2.6).
@@ -113,6 +113,13 @@ Public jump gates are maintained routes with tolls and local clearances. A futur
 A gate authority could match a local warrant to a transponder and hail the crew before clearing a departure. Cargo inspections and official holds would vary by jurisdiction. A captain could clear the warrant, use a broker or bribe at a cost, or take a charted unregistered passage that still has fuel and hull limits. Treat a warrant as an active situation with ways to respond even if a gate refuses passage.
 
 Captain calls already have a portrait, ship, location and response choices. Extend that interface for station traffic control and ship-to-ship hails. Use live viewscreens near ports and ships, and dated recordings or relay bursts for distant contacts. A captain out of contact follows standing orders until a relay or port brings them back within reach.
+
+### Governments, navies and illicit markets
+
+- **Start on Vesta and the Cinder Belt.** Give the Union Patrol and the Freehold ports their own rules, backed by current station ownership. Track permits, fines and warrants by jurisdiction. Show what applies when a captain plots a route across a gate or accepts a contract.
+- **Give police and navies distinct jobs.** Dock customs handle cargo and permits. Patrols enforce warrants and answer distress calls. Navy deployments protect convoys and gates. Use finite operating funds and ships so redeploying a squadron leaves fewer escorts elsewhere. Freehold ports can pool money and hire civilian cover.
+- **Run one illicit chain through the same market.** A named gang or broker buys a restricted good from finite cash and places an offer when its destination stock gets low. Local restrictions, supply and inspection risk affect the premium. Rival carriers can take passed jobs and leave receipts. Seizures, interrupted shipments and unpaid bills can strand the buyer or cause a broker to fold.
+- **Keep the player free to walk away.** Use hails, port contacts and dispatch to offer lawful escort, reporting, smuggling or aid work on the same corridor. Crew limits and memories affect who will agree to carry the load. If the player declines, the parties act with whoever and whatever money they still have.
 
 ### Station facilities and crew sources
 

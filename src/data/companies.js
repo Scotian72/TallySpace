@@ -1,4 +1,4 @@
-import { DEMAND_ROUTES } from './demand.js';
+import { CARRIER_KEYS, DEMAND_ROUTES } from './demand.js';
 import { RIVAL } from './reach.js';
 
 export const COMPANY_TIERS = {
@@ -35,13 +35,27 @@ export const COMPANIES = [
   firm('blue-escrow-freight', 'Blue Escrow Exchange', 'interregional', 'Bonded freight', 'blue-escrow', ['tessaran-roads', 'reach', 'charter-marches', 'red-verge'], ['Freight', 'Escort']),
   firm('mercy-network', 'Mercy Medical Freight', 'interregional', 'Medical logistics', 'little-haven', ['pilgrim-chain', 'reach', 'shoals', 'longward'], ['Emergency Delivery', 'Passenger', 'Escort']),
   firm('glasswake-instruments', 'Glasswake Instruments', 'interregional', 'Navigation and research', 'lens-harbour', ['glasswake', 'quiet-meridian', 'longward', 'cinder-belt'], ['Survey', 'Scouting', 'Salvage Lead', 'Freight']),
+  firm('vesta-coop', 'Vesta Freight Cooperative', 'local', 'Farm freight', 'vesta-ring', ['reach'], ['Freight']),
+  firm('keelbridge', 'Keelbridge Freight', 'interregional', 'Parts and freight', 'new-canaan', ['reach', 'charter-marches'], ['Freight', 'Escort']),
+  firm('haven-cartage', 'Haven Cold Lock Cartage', 'local', 'Cold-chain medicine', 'little-haven', ['pilgrim-chain'], ['Freight', 'Emergency Delivery']),
+  firm('longward-provisions', 'Longward Provisioners', 'interregional', 'Food and remote logistics', 'ninefold-signal', ['longward', 'quiet-meridian'], ['Freight', 'Emergency Delivery']),
+  firm('far-berth-carriers', 'Far Berth Carriers', 'regional', 'Remote port freight', 'far-berth', ['longward'], ['Freight', 'Escort']),
+  firm('prism-cartage', 'Prism Cartage', 'interregional', 'Refurbished parts and freight', 'prism-wells', ['tessaran-roads', 'glasswake'], ['Freight', 'Escort']),
+  firm('mooring-couriers', 'Mooring Nine Couriers', 'local', 'Courier freight', 'mooring-nine', ['tessaran-roads'], ['Freight', 'Passenger']),
   firm('scaffold-materials', 'Scaffold Materials Exchange', 'interregional', 'Industrial supply', 'scaffold-market', ['charter-marches', 'shoals', 'cinder-belt', 'red-verge'], ['Freight', 'Mining', 'Prospecting', 'Scrapping'])
 ];
 
 export const COMPANY_BY_ID = Object.fromEntries(COMPANIES.map((company) => [company.id, company]));
 
-export function companyForJob(serial, region, type, reputation) {
+export const COMPANY_CARRIERS = Object.fromEntries(Object.entries({
+  vesta: ['marrow', 'vesta-coop', 'keelbridge'],
+  pilgrim: ['pilgrim-ferry', 'mercy-network', 'haven-cartage'],
+  longward: ['longward-provisions', 'far-berth-carriers', 'coldstock-yards'],
+  tessara: ['reed-cartage', 'prism-cartage', 'mooring-couriers']
+}).flatMap(([route, ids]) => ids.map((id, i) => [id, { route, key: CARRIER_KEYS[i] }])));
+
+export function companyForJob(serial, region, type, reputation, canPost = () => true) {
   const candidates = COMPANIES.filter((company) => company.regions.includes(region)
-    && company.types.includes(type) && reputation >= COMPANY_TIERS[company.tier].reputation);
+    && company.types.includes(type) && reputation >= COMPANY_TIERS[company.tier].reputation && canPost(company.id, type));
   return candidates.length ? candidates[serial % candidates.length].id : null;
 }

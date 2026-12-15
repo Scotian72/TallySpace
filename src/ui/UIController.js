@@ -1,6 +1,7 @@
 // Renders a GameSession into the page. Buttons carry data-action attributes;
 // one delegated listener hands them to main.js, which calls the engine,
 // autosaves and re-renders. Nothing here changes game state directly.
+import { carrierOperation } from '../engine/CompanyMarket.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_TIERS } from '../data/companies.js';
 import { companyOffer } from './CompanyWork.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
@@ -841,20 +842,26 @@ export default class UIController {
     const owned = rights.owner === 'company';
     const act = (terms, label, disabled) => `<button type="button" class="btn-secondary" data-action="demand-bid"
       data-arg="${esc(route.id)}|${terms}" ${disabled ? `title="${esc(disabled)}"` : ''} ${blocked || disabled ? 'disabled' : ''}>${esc(label)}</button>`;
-    return `<details>
+    return `<details ${state === 'vacant' ? 'open' : ''}>
       <summary>${owned ? 'Your company has first call' : rights.ownerName ? `${esc(rights.ownerName)} has first call`
         : rights.bidDay ? `Route review on day ${rights.bidDay}` : 'Route open to new carriers'}</summary>
       ${owned ? `<p>${rights.fee ? `${money(rights.fee)} per full load` : esc(rights.terms)} through day ${rights.expiry} · ${rights.onTime}/${rights.renewAt} on-time loads · ${rights.missed} missed, late or partial.</p>
         <div class="controls">${act('release', 'Release first call', false)}</div>`
         : `<p class="subtext">Your record ${player.onTime}/${player.total} on time · need ${required} on time and at least ${minimum}%${rights.bidDay ? ` · review day ${rights.bidDay}` : ''}.</p>
         <p class="subtext">${incumbent ? `Incumbent ${incumbent.percentage}% on time${incumbent.observed < incumbent.total ? ' with prior service included' : ''} · ${state === 'troubled' ? 'broker seeking cover' : 'agreement working'}` : 'No incumbent'} · reference freight rate ${money(rights.referenceFee)} per full load.</p>
+        ${rights.applicationsUntil ? `<p class="subtext">The broker is taking bids. Qualified rivals can be awarded the route from day ${rights.applicationsUntil}.</p>` : ''}
         ${rights.blocker ? `<p class="subtext">${esc(rights.blocker)}</p>` : ''}
         <ul>${rights.bids.map(({ terms, label, fee, reason, fundingBlocker }) => `<li>${act(terms, `${label} · ${money(fee)}`, rights.blocker ?? fundingBlocker)}
           ${!rights.blocker && (fundingBlocker || reason) ? ` <span class="subtext">${esc(fundingBlocker ?? reason)}</span>` : ''}</li>`).join('')}</ul>`}
       ${rights.lastBid ? `<p class="subtext">Day ${rights.lastBid.day} · bid ${rights.lastBid.won ? 'accepted' : 'declined'}${rights.lastBid.reason ? ` · ${esc(rights.lastBid.reason)}` : ''}.</p>` : ''}
       ${rights.update ? `<p class="subtext">Day ${rights.update.day} · ${esc(rights.update.text)}</p>` : ''}
-      <ul>${rights.firms.map((firm) => `<li>${esc(firm.name)} · ${{ freight: 'Freight', escort: 'Convoy escorts', closed: 'Closed' }[firm.model]}
-        ${firm.model === 'closed' ? '' : ` · ${money(firm.cash)} operating cash${firm.lossPeriods ? ` · ${firm.lossPeriods} unprofitable review${firm.lossPeriods === 1 ? '' : 's'}` : ''}`}</li>`).join('')}</ul>
+      <ul class="carrier-bids">${rights.firms.map((firm) => `<li>
+        <strong>${esc(firm.name)}</strong> · ${esc(firm.tierLabel)} · ${{ freight: 'Freight', escort: 'Convoy escorts', closed: 'Closed' }[firm.model]}
+        ${firm.active ? ' · First call' : ''}
+        ${firm.model === 'closed' ? '' : `<p class="subtext">${money(firm.cash)} operating cash${firm.model === 'freight' ? ` · ${money(firm.fee)} quoted per load` : ''}
+          · ${firm.full} full loads${firm.invested ? ` · ${money(firm.invested)} invested in expansion` : ''}
+          ${firm.lossPeriods ? ` · ${firm.lossPeriods} unprofitable review${firm.lossPeriods === 1 ? '' : 's'}` : ''}</p>`}
+      </li>`).join('')}</ul>
     </details>`;
   }
 
@@ -2064,11 +2071,12 @@ export default class UIController {
 
   companyRegistry(s) {
     const tiers = Object.entries(COMPANY_TIERS).map(([tier, detail]) => {
-      const local = COMPANIES.filter((company) => company.tier === tier && chartKnown(s, regionOf(company.home)));
+      const local = COMPANIES.map((company) => ({ ...company, operation: carrierOperation(s, company.id) }))
+        .filter((company) => (company.operation?.tier ?? company.tier) === tier && chartKnown(s, regionOf(company.home)));
       return `<details ${tier === 'local' ? 'open' : ''}><summary>${esc(detail.label)}s · ${local.length}</summary>
         <ul class="company-registry-list">${local.map((company) => {
           const home = systemById[company.home];
-          return `<li><span><strong>${esc(company.name)}</strong><small>${esc(company.industry)} · ${esc(home.short)}${company.id === 'marrow' && s.reach.rival.status === 'gone' ? ' · Closed' : ''}</small></span>
+          return `<li><span><strong>${esc(company.name)}</strong><small>${esc(company.industry)} · ${esc(home.short)}${company.operation?.model === 'closed' ? ' · Closed' : company.operation?.holdsRoute ? ' · Holds first call' : company.operation?.model === 'escort' ? ' · Convoy escorts' : ''}</small></span>
             <button type="button" class="link-btn" data-action="company-port" data-arg="${esc(home.id)}">Show port</button></li>`;
         }).join('')}</ul></details>`;
     }).join('');

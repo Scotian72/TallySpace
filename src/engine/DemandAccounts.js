@@ -1,4 +1,4 @@
-import { DEMAND_RULES as RULES } from '../data/demand.js';
+import { CARRIER_KEYS, CARRIER_TIERS, DEMAND_RULES as RULES } from '../data/demand.js';
 
 const deposit = (fee) => Math.round(fee * RULES.carrierDeposit);
 export const maximumPlayerFee = (base) => Math.round(base * 1.15);
@@ -6,11 +6,12 @@ const held = (booking) => maximumPlayerFee(booking?.playerFee ?? 0) + (booking?.
 const validAmount = (amount, limit) => Number.isSafeInteger(amount) && amount >= 0 && amount <= limit;
 
 export function openAccounts(route) {
-  return { cash: route.reserve, supplier: Math.round(route.reserve * 0.75), primary: RULES.carrierOpeningCash, replacement: RULES.carrierOpeningCash };
+  const firms = Object.fromEntries(CARRIER_KEYS.map((key, index) => [key, CARRIER_TIERS[route.carrierTiers[index]].openingCash]));
+  return { cash: route.reserve, supplier: Math.round(route.reserve * 0.75), ...firms };
 }
 
 export function loadBooking(raw, route, tender) {
-  if (!raw || !['primary', 'replacement', null].includes(raw.carrierAccount)) return null;
+  if (!raw || !(raw.carrierAccount === null || CARRIER_KEYS.includes(raw.carrierAccount))) return null;
   for (const key of ['cargo', 'playerFee', 'carrierFee', 'carrierCost']) {
     if (!validAmount(raw[key], route.reserve)) return null;
   }
@@ -24,7 +25,7 @@ export function loadAccounts(raw, route, booking) {
   const accounts = openAccounts(route);
   if (validAmount(raw?.cash, route.reserve)) accounts.cash = Math.min(raw.cash, route.reserve - held(booking));
   if (validAmount(raw?.supplier, route.reserve)) accounts.supplier = raw.supplier;
-  for (const key of ['primary', 'replacement']) {
+  for (const key of CARRIER_KEYS) {
     if (validAmount(raw?.[key], Number.MAX_SAFE_INTEGER)) accounts[key] = raw[key];
   }
   return accounts;

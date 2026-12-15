@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.23**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.24**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -154,6 +154,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.24 — Freight carriers compete across tiers
+
+- Vesta, Pilgrim, Longward and Tessara each have three carriers bidding against the same finite port accounts. Small operators can win lower-risk trial loads and invest the proceeds in moving up a tier. Established firms keep first call while delivering reliably at a competitive rate.
+- Two missed commitments open the route to bids. A rival can earn first call through its delivery record and a stronger quote. Firms that miss their bills can fall back on paid escort work and eventually close. The supply board shows each carrier's tier, quote, cash and on-time loads.
+- Build a record of at least three on-time loads with 75% reliability to apply for a vacant route. Local reputation and the buyer's funds also matter. The buyer holds applications open for 18 days before awarding the vacancy to a qualified NPC. Once you win, assign an eligible fleet ship to run the route.
 
 ### v3.6.23 — Company tiers and crew names
 

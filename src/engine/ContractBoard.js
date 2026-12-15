@@ -35,7 +35,7 @@ export default class ContractBoard {
   // `world` (optional) is the living Reach: open lanes, current security,
   // booms, and pay changes from standing and conditions. See engine/Reach.js.
   refreshContracts(day, originSystemId, { reputation = 20, world = null } = {}) {
-    this.contracts = this.contracts.filter((c) => c.expiryDay >= day && c.origin === originSystemId);
+    this.contracts = this.contracts.filter((c) => c.expiryDay >= day && c.origin === originSystemId && world?.companyCanPost?.(c.companyId, c.type) !== false);
     if (day - this.lastRefreshDay < 5 && this.contracts.length >= 3) return;
     const origin = this.systemsById[originSystemId];
     if (!origin) return;
@@ -63,7 +63,7 @@ export default class ContractBoard {
     const payout = Math.round((PAY.base + durationDays * (PAY.perDay + risk * PAY.perDayRisk)) * rules.payMult * repMult * (premium ? 1.2 : 1) * local.mult * (1 + this.rng.int(-8, 10) / 100));
     const cargo = this.rng.pick(TYPE_FLAVOR[type]);
     const serial = this.nextId++;
-    const companyId = companyForJob(serial, origin.region, type, reputation);
+    const companyId = companyForJob(serial, origin.region, type, reputation, world?.companyCanPost);
     return {
       id: `CT-${serial}`,
       ...(companyId ? { companyId } : {}),

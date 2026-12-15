@@ -1,6 +1,7 @@
 // GameSession owns the whole simulation: state, rules, player actions, the
 // daily tick, win/lose conditions, and save/load. It never touches the DOM,
 // so the same code runs in the browser, the bot's sandbox, and Node tests.
+import { companyCanPost } from './CompanyMarket.js';
 import { formatTallies, updateSavedCurrency } from '../currency.js';
 import RNG, { makeSeed } from './RNG.js';
 import Company, { LOG_LIMIT } from './Company.js';
@@ -1151,6 +1152,7 @@ export default class GameSession {
   getContractBlocker(contract) {
     if (this.taskFleetFor(FleetCommand.FLAGSHIP)?.run) return 'Wait for the fleet to finish its current passage.';
     if (!contract) return 'Contract no longer available.';
+    if (!companyCanPost(this, contract.companyId, contract.type)) return 'The company withdrew this offer after changing operations.';
     if (this.ship.activeContract) return 'Already on a contract.';
     if (this.ship.location !== contract.origin) return `Ship is not at ${systemById[contract.origin].short}.`;
     // Never ask for more hands than the ship can berth.

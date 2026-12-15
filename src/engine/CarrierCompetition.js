@@ -1,19 +1,18 @@
-import { CARRIER_BIDS, CARRIER_RULES as RULES } from '../data/demand.js';
+import { CARRIER_BIDS, CARRIER_KEYS as keys, CARRIER_RULES as RULES, CARRIER_TIERS } from '../data/demand.js';
 import { formatTallies } from '../currency.js';
 import { news } from './Reach.js';
-import { canFundBooking } from './DemandAccounts.js';
+import { canFundBooking, fundingBlocker } from './DemandAccounts.js';
 
-const keys = ['primary', 'replacement'];
 const brokerPrior = [true, true, true, false, true, true];
 export function firmName(route, key) {
-  return key === 'primary' ? route.carrier : key === 'replacement' ? route.reliefCarrier : null;
+  return key === 'primary' ? route.carrier : key === 'replacement' ? route.reliefCarrier : key === 'entrant' ? route.entrant : null;
 }
 
-const newBusiness = (review) => ({ model: 'freight', review, flow: 0, lossPeriods: 0, unpaid: 0, full: 0, missed: 0, escorts: 0, record: [] });
+const newBusiness = (review, tier) => ({ tier, model: 'freight', review, flow: 0, lossPeriods: 0, unpaid: 0, full: 0, missed: 0, escorts: 0, awards: 0, invested: 0, record: [] });
 export const newCompetition = (route) => ({
-  owner: 'primary', bidDay: route.starts + RULES.bidInterval, retry: 0, expiry: null, terms: null, fee: null,
+  owner: 'primary', npcFee: null, npcMissed: 0, bidDay: route.starts + RULES.bidInterval, retry: 0, expiry: null, terms: null, fee: null,
   record: [], onTime: 0, missed: 0, offers: 0, lastBid: null, update: null,
-  firms: { primary: newBusiness(route.starts + RULES.reviewDays), replacement: newBusiness(null) }
+  firms: Object.fromEntries(keys.map((key, index) => [key, newBusiness(key === 'primary' ? route.starts + RULES.reviewDays : null, route.carrierTiers[index])]))
 });
 
 const count = (value, maximum) => Number.isSafeInteger(value) ? Math.max(0, Math.min(maximum, value)) : 0;
@@ -35,6 +34,8 @@ export function loadCompetition(raw, route, day) {
   }
   for (const name of ['onTime', 'missed', 'offers']) book[name] = count(raw[name], Number.MAX_SAFE_INTEGER);
   book.record = readRecord(raw.record);
+  book.npcFee = readFee(raw.npcFee);
+  book.npcMissed = count(raw.npcMissed, RULES.maximumMisses);
   const future = day + RULES.termDays + RULES.bidInterval;
   if (validDate(raw.bidDay, future)) book.bidDay = raw.bidDay;
   if (validDate(raw.retry, future)) book.retry = raw.retry;
@@ -53,9 +54,10 @@ export function loadCompetition(raw, route, day) {
     if (!firm || !['freight', 'escort', 'closed'].includes(firm.model)) continue;
     const review = validDate(firm.review, future) ? firm.review : null;
     const flow = Number.isSafeInteger(firm.flow) && Math.abs(firm.flow) < 1e8 ? firm.flow : 0;
-    book.firms[key] = { model: firm.model, review, flow, lossPeriods: count(firm.lossPeriods, 12),
+    book.firms[key] = { tier: Object.hasOwn(CARRIER_TIERS, firm.tier) ? firm.tier : book.firms[key].tier, model: firm.model, review, flow, lossPeriods: count(firm.lossPeriods, 12),
       unpaid: count(firm.unpaid, RULES.creditDays), full: count(firm.full, Number.MAX_SAFE_INTEGER),
-      missed: count(firm.missed, Number.MAX_SAFE_INTEGER), escorts: count(firm.escorts, Number.MAX_SAFE_INTEGER), record: readRecord(firm.record) };
+      missed: count(firm.missed, Number.MAX_SAFE_INTEGER), escorts: count(firm.escorts, Number.MAX_SAFE_INTEGER),
+      awards: count(firm.awards, Number.MAX_SAFE_INTEGER), invested: count(firm.invested, Number.MAX_SAFE_INTEGER), record: readRecord(firm.record) };
   }
   return book;
 }
@@ -72,6 +74,70 @@ function isTrading(s, route, book, key, model) {
 
 export function freightFirms(s, route, book) {
   return [...new Set([book.owner, ...keys])].filter((key) => isTrading(s, route, book, key, 'freight'));
+}
+
+function carrierRecord(book, key) {
+  const prior = key === 'primary' ? brokerPrior : key === 'replacement' ? [true, true, false, true] : [true, false, true];
+  return reliability([...prior, ...book.firms[key].record].slice(-RULES.recordLength));
+}
+
+export function quoteCarrier(route, book, key, market, { standing = true } = {}) {
+  const firm = book.firms[key];
+  const scale = CARRIER_TIERS[firm.tier];
+  const reliability = carrierRecord(book, key);
+  const openFee = Math.round(market.referenceFee * scale.rate);
+  const fee = (standing && book.owner === key ? book.npcFee : null) ?? openFee;
+  const cost = Math.round(market.carrierCost * scale.cost);
+  return { key, name: firmName(route, key), tier: firm.tier, fee, cost, reliability,
+    score: fee + (100 - reliability.percentage) * (20 + market.risk) - (standing && book.owner === key ? 275 : 0) };
+}
+
+export function carrierBids(s, route, state, market, heldBy = null) {
+  const { competition: book } = state;
+  const trial = !heldBy && !market.playerFee && book.owner !== 'company' && book.offers > 0 && book.offers % 3 === 0 && market.risk <= 45;
+  return freightFirms(s, route, book).filter((key) => !heldBy || key === heldBy).map((key) => {
+    const quote = quoteCarrier(route, book, key, market);
+    const firm = book.firms[key];
+    return { ...quote, trial: trial && key !== book.owner && firm.tier === 'local' && firm.full < 2 && !firm.unpaid && !firm.missed };
+  }).sort((a, b) => Number(b.trial) - Number(a.trial) || a.score - b.score);
+}
+
+function awardNpc(s, route, book, bid) {
+  Object.assign(book, { owner: bid.key, npcFee: bid.fee, npcMissed: 0, bidDay: s.day + RULES.bidInterval });
+  book.firms[bid.key].awards += 1;
+  recordDecision(s, book, `${route.broker} gave ${bid.name} first call based on its deliveries and a ${formatTallies(bid.fee)} rate.`);
+}
+
+function reviewNpcRights(s, route, state, market) {
+  const { competition: book, accounts } = state;
+  if (keys.includes(book.owner) && book.npcMissed >= RULES.maximumMisses && state.tender?.booking?.carrierAccount !== book.owner) {
+    const former = firmName(route, book.owner);
+    vacate(s, book);
+    recordDecision(s, book, `${route.broker} reopened the route after ${former} missed its delivery commitment.`);
+    return;
+  }
+  if (!market || book.owner === 'company') return;
+  const npcHauling = book.owner && state.tender?.booking?.carrierAccount === book.owner;
+  if (npcHauling) return;
+  const vacant = book.owner === null;
+  const opens = vacant ? book.bidDay + RULES.bidInterval : book.bidDay + RULES.bidWindow;
+  if (s.day < opens) return;
+  const incumbent = !vacant && quoteCarrier(route, book, book.owner, market);
+  const eligible = freightFirms(s, route, book).filter((key) => vacant || key !== book.owner)
+    .map((key) => quoteCarrier(route, book, key, market, { standing: false }))
+    .filter((bid) => {
+      const firm = book.firms[bid.key];
+      const observed = reliability(firm.record);
+      if (firm.full < (vacant ? 1 : 3) || observed.percentage < 75) return false;
+      const booking = { cargo: market.cargo, playerFee: 0, carrierFee: bid.fee, carrierCost: bid.cost, carrierAccount: bid.key };
+      if (fundingBlocker(accounts, booking) || freightRiskBlocker(s, route, state, bid.key, market.risk, false)) return false;
+      if (vacant) return true;
+      const comparable = bid.reliability.percentage >= incumbent.reliability.percentage && bid.fee <= incumbent.fee * 0.92;
+      const moreReliable = bid.reliability.percentage >= incumbent.reliability.percentage + RULES.serviceAdvantage && bid.fee <= incumbent.fee;
+      return comparable || moreReliable;
+    }).sort((a, b) => a.score - b.score);
+  if (eligible.length) awardNpc(s, route, book, eligible[0]);
+  else if (!vacant) book.bidDay = s.day + RULES.bidInterval;
 }
 
 export function escortFirm(s, route, state, excluded, risk, days, fee) {
@@ -91,7 +157,8 @@ export function hireEscort(s, state, provider) {
 
 export function freightRiskBlocker(s, route, state, key, risk, coveredByPlayer) {
   const firm = state.competition.firms[key];
-  if ((!firm.lossPeriods && state.accounts[key] >= RULES.tightCash) || risk - (coveredByPlayer ? 15 : 0) <= RULES.highRisk) return null;
+  const profile = CARRIER_TIERS[firm.tier];
+  if ((!firm.lossPeriods && state.accounts[key] >= RULES.tightCash) || risk - (coveredByPlayer ? 15 : 0) <= RULES.highRisk + profile.risk) return null;
   return `${firmName(route, key)} declined this run to protect its cash reserve.`;
 }
 
@@ -102,12 +169,14 @@ export function recordFreight(s, state, key, margin, result) {
   if (result === 'delivered') firm.full += 1;
   else firm.missed += 1;
   firm.record = recordResult(firm.record, result === 'delivered');
+  if (state.competition.owner === key) state.competition.npcMissed = result === 'delivered' ? 0 : Math.min(RULES.maximumMisses, state.competition.npcMissed + 1);
 }
 
 export function missedPickup(book, key) {
   const firm = book.firms[key];
   firm.missed += 1;
   firm.record = recordResult(firm.record, false);
+  if (book.owner === key) book.npcMissed = Math.min(RULES.maximumMisses, book.npcMissed + 1);
 }
 
 export function recordCompanyHaul(book, fullOnTime, underTerm) {
@@ -118,17 +187,19 @@ export function recordCompanyHaul(book, fullOnTime, underTerm) {
 }
 
 function vacate(s, book, days = 0) {
-  Object.assign(book, { owner: null, expiry: null, terms: null, fee: null, bidDay: s.day, retry: s.day + days });
+  Object.assign(book, { owner: null, expiry: null, terms: null, fee: null, npcFee: null, npcMissed: 0, bidDay: s.day, retry: s.day + days });
 }
 
-export function review(s, route, state, companyHauling) {
+export function review(s, route, state, companyHauling, market = null) {
   const book = state.competition;
   for (const key of keys) {
     const firm = book.firms[key];
     if (route.id === 'vesta' && key === 'primary' && s.reach.rival.status === 'gone') firm.model = 'closed';
     const inFlight = state.tender?.booking?.carrierAccount === key;
     if (firm.model !== 'closed' && firm.review && s.day >= firm.review && !inFlight) {
-      const bill = firm.model === 'freight' ? RULES.freightOverhead : RULES.escortOverhead;
+      const scale = CARRIER_TIERS[firm.tier];
+      const profitable = firm.flow >= scale.freightBill;
+      const bill = firm.model === 'freight' ? scale.freightBill : RULES.escortOverhead;
       const paid = Math.min(bill, state.accounts[key]);
       state.accounts[key] -= paid;
       firm.unpaid = paid < bill ? firm.unpaid + 1 : 0;
@@ -145,6 +216,13 @@ export function review(s, route, state, companyHauling) {
         recordDecision(s, book, `${name} dropped freight on this lane and switched to paid convoy escorts. Its cash reserve is ${formatTallies(state.accounts[key])}.`);
       } else if (firm.unpaid) {
         recordDecision(s, book, `${name} missed an operating bill and is running out of cash.`);
+      } else if (firm.model === 'freight' && profitable && scale.expansion && firm.full >= scale.expansion.deliveries
+        && reliability(firm.record).percentage >= 75 && state.accounts[key] >= scale.expansion.cash) {
+        const { cost, tier } = scale.expansion;
+        state.accounts[key] -= cost;
+        firm.invested += cost;
+        firm.tier = tier;
+        recordDecision(s, book, `${name} invested ${formatTallies(cost)} from its freight earnings and grew into a ${CARRIER_TIERS[tier].label.toLowerCase()}.`);
       }
     }
     if (book.owner === key && !isTrading(s, route, book, key, 'freight')) vacate(s, book);
@@ -161,16 +239,7 @@ export function review(s, route, state, companyHauling) {
       recordDecision(s, book, `${route.broker} reopened the route after your company fell short of its delivery commitment.`);
     }
   }
-  if (book.owner === null && s.day >= book.bidDay + RULES.bidInterval) {
-    const next = freightFirms(s, route, book).find((key) => book.firms[key].full > 0);
-    if (next) {
-      book.owner = next;
-      book.bidDay = s.day + RULES.bidInterval;
-      recordDecision(s, book, `${route.broker} gave ${firmName(route, next)} first call based on its deliveries.`);
-    }
-  } else if (keys.includes(book.owner) && s.day >= book.bidDay + RULES.bidWindow) {
-    book.bidDay = s.day + RULES.bidInterval;
-  }
+  reviewNpcRights(s, route, state, market);
 }
 
 function bidRequirements(s, route, state) {
@@ -238,7 +307,7 @@ export function placeBid(s, route, state, terms, market) {
     book.retry = s.day + RULES.bidRetry;
     return s.say(`The broker kept its current carrier. ${quote.reason}`);
   }
-  Object.assign(book, { owner: 'company', terms, fee: quote.fee, expiry: s.day + RULES.termDays, onTime: 0, missed: 0 });
+  Object.assign(book, { owner: 'company', npcFee: null, npcMissed: 0, terms, fee: quote.fee, expiry: s.day + RULES.termDays, onTime: 0, missed: 0 });
   const message = `Your company won first call with ${route.broker} at ${formatTallies(book.fee)} per full load through day ${book.expiry}.`;
   recordDecision(s, book, message);
   return s.say(message);
@@ -248,12 +317,17 @@ export function competitionView(s, route, state, market) {
   const { competition: book, accounts } = state;
   const requirements = bidRequirements(s, route, state);
   return {
+    applicationsUntil: book.owner === null && s.day < book.bidDay + RULES.bidInterval ? book.bidDay + RULES.bidInterval : null,
     owner: book.owner, ownerName: book.owner === 'company' ? s.company.name : firmName(route, book.owner),
     requirements, referenceFee: market.referenceFee, fee: book.fee, bidDay: requirements.state === 'established' ? book.bidDay : null, expiry: book.expiry,
     onTime: book.onTime, missed: book.missed, renewAt: RULES.requiredOnTime, terms: book.terms && CARRIER_BIDS[book.terms].label,
-    update: book.update, lastBid: book.lastBid, blocker: bidBlocker(s, route, book, requirements),
+    update: book.update, lastBid: book.lastBid, npcFee: book.npcFee, blocker: bidBlocker(s, route, book, requirements),
     bids: Object.keys(CARRIER_BIDS).map((terms) => bidQuote(state, terms, requirements, market)),
-    firms: keys.filter((key) => key === 'primary' || book.firms[key].review || book.firms[key].model !== 'freight')
-      .map((key) => ({ name: firmName(route, key), cash: accounts[key], model: book.firms[key].model, lossPeriods: book.firms[key].lossPeriods }))
+    firms: keys.map((key) => {
+      const firm = book.firms[key];
+      const quote = quoteCarrier(route, book, key, market);
+      return { ...quote, tierLabel: CARRIER_TIERS[firm.tier].label, cash: accounts[key], model: firm.model, lossPeriods: firm.lossPeriods,
+        full: firm.full, awards: firm.awards, invested: firm.invested, active: book.owner === key };
+    })
   };
 }

@@ -30,7 +30,8 @@ import { newTestGame, newDerelictGame, newFleetCommandGame, newRecoveryGame, new
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
-import { CARRIER_BIDS, CARRIER_RULES, DEMAND_CONNECTIONS, DEMAND_ROUTES, DEMAND_RULES } from '../src/data/demand.js';
+import { companyCanPost } from '../src/engine/CompanyMarket.js';
+import { CARRIER_BIDS, CARRIER_KEYS, CARRIER_RULES, CARRIER_TIERS, DEMAND_CONNECTIONS, DEMAND_ROUTES, DEMAND_RULES } from '../src/data/demand.js';
 import { maximumPlayerFee } from '../src/engine/DemandAccounts.js';
 import { DECK_RULES, SMALL_CRAFT } from '../src/data/smallCraft.js';
 import { ANDROID_PETITION, ROBOT_MODELS } from '../src/data/robotics.js';
@@ -5288,8 +5289,7 @@ test('EC4 an independent carrier pays to sail, earns its fee on delivery, and ca
   assert.equal(g.demand.vesta.accounts.primary, carrier + vesta(g).receipt.carrierNet);
 
   const danger = newDemandGame({ danger: true });
-  danger.demand.vesta.accounts.primary = 0;
-  danger.demand.vesta.accounts.replacement = 0;
+  for (const key of CARRIER_KEYS) danger.demand.vesta.accounts[key] = 0;
   const option = vesta(danger);
   assert.match(danger.acceptContract(option.escort.id).message, /carrier cannot cover/);
   assert.match(danger.passDemandTender('vesta').message, /carrier cannot cover/);
@@ -6149,6 +6149,97 @@ test('CN2 a fleet rename carries witness references forward on live jobs and fle
   rememberJob(g.day, [person], entry.ship, trip, 'SUCCESS');
   assert.equal(person.crewJobs[0].pressure, 1);
   assert.match(person.crewJobs[0].moments[0].text, /fuel tender/);
+});
+
+test('TC1 a local courier wins paid trial loads and funds its own expansion', () => {
+  let g = newDemandGame({ routeId: 'pilgrim' });
+  const startingCash = g.demand.pilgrim.accounts.entrant;
+  let margin = 0;
+  for (let i = 0; i < 2; i++) {
+    let state = g.demand.pilgrim;
+    if (i) {
+      g.day += 1;
+      state.tender = { phase: 'open', opened: g.day, closes: g.day + DEMAND_RULES.offerDays };
+    }
+    state.competition.offers = 3 * (i + 1);
+    g.market.stations['penny-ferry'].medicine.stock = 20;
+    assert.ok(g.passDemandTender('pilgrim').ok);
+    const { booking, due } = state.tender;
+    assert.equal(booking.carrierAccount, 'entrant');
+    assert.equal(state.tender.trial, true);
+    g = roundTrip(g);
+    state = g.demand.pilgrim;
+    assert.equal(state.tender.trial, true);
+    g.day = due;
+    Demand.demandDay(g);
+    assert.equal(state.receipt.result, 'delivered');
+    assert.equal(state.receipt.trial, true);
+    margin += state.receipt.carrierNet;
+  }
+  const { accounts, competition } = g.demand.pilgrim;
+  g.day = competition.firms.entrant.review;
+  Demand.demandDay(g);
+  const small = CARRIER_TIERS.local;
+  assert.equal(competition.firms.entrant.tier, 'regional');
+  assert.equal(competition.firms.entrant.invested, small.expansion.cost);
+  assert.equal(accounts.entrant, startingCash + margin - small.freightBill - small.expansion.cost);
+  assert.equal(roundTrip(g).demand.pilgrim.competition.firms.entrant.tier, 'regional');
+  assert.deepEqual(Demand.demandProblems(g), []);
+});
+
+test('TC2 a proven local carrier can replace a larger incumbent at a competitive rate', () => {
+  const g = newDemandGame({ routeId: 'longward' });
+  const state = g.demand.longward;
+  const book = state.competition;
+  g.day = book.bidDay + CARRIER_RULES.bidWindow;
+  state.accounts.entrant = 12000;
+  book.firms.entrant.full = 4;
+  book.firms.entrant.record = [true, true, true, true];
+  book.firms.primary.record = [true, false, false, true];
+  book.firms.primary.review = g.day + 5;
+  Demand.demandDay(g);
+  const route = g.getDemandView().find(({ id }) => id === 'longward');
+  assert.equal(route.competition.owner, 'entrant');
+  assert.equal(route.competition.ownerName, 'Coldstock Ice Yards');
+  assert.equal(route.competition.firms.find(({ active }) => active).tier, 'local');
+  assert.match(book.update.text, /first call based on its deliveries/);
+  assert.equal(roundTrip(g).demand.longward.competition.npcFee, book.npcFee);
+});
+
+test('TC3 a larger operator that runs out of cash folds and the player can earn the vacant route', () => {
+  let g = newDemandGame({ routeId: 'longward', ownEscort: true });
+  const state = g.demand.longward;
+  const book = state.competition;
+  state.accounts.primary = 0;
+  for (let i = 0; i < 2; i++) {
+    g.day = book.firms.primary.review;
+    Demand.demandDay(g);
+  }
+  assert.equal(book.firms.primary.model, 'closed');
+  assert.equal(book.owner, null);
+  assert.equal(companyCanPost(g, 'longward-provisions', 'Freight'), false);
+  assert.match(book.update.text, /closed after missing/);
+  book.record = Array(CARRIER_RULES.vacantRecord).fill(true);
+  state.accounts.cash = 23000;
+  assert.match(g.bidDemandRoute('longward', 'standard').message, /won first call/);
+  g = roundTrip(g);
+  const entry = g.fleet[0];
+  entry.ship.location = 'coldstock';
+  assert.ok(g.assignDemandRoute('longward', entry.id).ok);
+  assert.equal(g.demand.longward.assignment.shipId, entry.id);
+  assert.deepEqual(Demand.demandProblems(g), []);
+});
+
+test('TC4 two missed incumbent pickups give the player an open bidding window', () => {
+  const g = newDemandGame();
+  const { competition: book } = g.demand.vesta;
+  book.npcMissed = 2;
+  Demand.demandDay(g);
+  assert.equal(book.owner, null);
+  const route = vesta(g);
+  assert.equal(route.competition.requirements.state, 'vacant');
+  assert.ok(route.competition.applicationsUntil > g.day);
+  assert.match(book.update.text, /missed its delivery commitment/);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

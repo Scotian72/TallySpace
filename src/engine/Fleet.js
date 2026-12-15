@@ -3,6 +3,7 @@
 // repairs on the company account and follows your standing orders. Fleet ships
 // play by the same rules as yours: contract odds, pay, fuel, wear and crew
 // morale all come from the GameSession methods, run against the fleet ship.
+import { companyCanPost } from './CompanyMarket.js';
 import { safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
@@ -982,6 +983,7 @@ function portDay(s, entry, view) {
 // What a fleet captain thinks a job is worth, or null if the orders rule it out.
 export function evaluateOffer(s, entry, view, contract) {
   const { ship, orders } = entry;
+  if (!companyCanPost(s, contract.companyId, contract.type)) return null;
   if (Characters.jobBlocker(entry.crew, contract.type) || safetyBlocker(entry.crew, ship, contract, s.day)) return null;
   if (!canFlyContract(ship, contract.type) || (smallCraftOf(ship) && !fleetLaneOpen(s, ship, ship.location, contract.destination))) return null;
   if (orders.focus !== 'any' && contract.type !== orders.focus) return null;
@@ -1073,7 +1075,7 @@ function beginFleetLeg(entry, view, to, days, contractId = null) {
 function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { ownerApproved = false } = {}) {
   const { ship } = entry;
   const here = systemById[ship.location];
-  if (contract && safetyBlocker(entry.crew, ship, contract, s.day)) return false;
+  if (contract && (!companyCanPost(s, contract.companyId, contract.type) || safetyBlocker(entry.crew, ship, contract, s.day))) return false;
   if (!fleetLaneOpen(s, ship, ship.location, to)) return false;
   if (Regions.tollBlocker(s, ship.location, to, ship)) return false;
   const days = view.voyageDaysFor(to, baseDays);
