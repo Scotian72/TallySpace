@@ -1,3 +1,4 @@
+import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { CONTRACT_ADVANCE_SHARE, DIFFICULTIES } from '../data/rules.js';
@@ -307,7 +308,8 @@ function launchGroup(s, group, leg, offer = null, { automated = false } = {}) {
     } else Fleet.launchFleetLeg(s, Fleet.getFleetShip(s, plan.id), plan);
   }
   const job = offer ? {
-    kind: group.duty, payout: offer.payout, advance: Math.round(offer.payout * CONTRACT_ADVANCE_SHARE), chance: offer.chance
+    kind: group.duty, payout: offer.payout, advance: Math.round(offer.payout * CONTRACT_ADVANCE_SHARE), chance: offer.chance,
+    witnesses: group.members.map(({ id }) => ({ id, names: memberView(s, id).company.crew.map(({ name }) => name) }))
   } : null;
   group.run = { from, to, leftOn: s.day, eta: s.day + days, job };
   if (job) {
@@ -368,10 +370,19 @@ function settleGroup(s, group) {
   s.changeReputation(result === 'SUCCESS' ? 2 : result === 'PARTIAL' ? 0 : -2);
   const stats = s.stats.fleetJobs ??= { succeeded: 0, partial: 0, failed: 0 };
   stats[result === 'SUCCESS' ? 'succeeded' : result === 'PARTIAL' ? 'partial' : 'failed'] += 1;
+  const companyCrew = new Map([...s.company.crew, ...s.fleet.flatMap((entry) => entry.crew)].map((person) => [person.name, person]));
   for (const { id } of group.members) {
     const view = memberView(s, id);
-    if (result === 'FAILURE') view.ship.applyDamage(s.rng.int(2, 7));
-    else view.company.crew.filter((crew) => crew.isFit).forEach((crew) => view.grantXp(crew, result === 'SUCCESS' ? 35 : 12));
+    const crew = view.company.crew;
+    const manifest = job.witnesses?.find((entry) => entry.id === id);
+    const witnesses = manifest ? manifest.names.map((name) => companyCrew.get(name)).filter(Boolean)
+      : crew.filter(({ joinedDay }) => joinedDay == null || joinedDay <= run.leftOn);
+    const jobMemory = { ...contract, type: rules.name };
+    if (result === 'FAILURE') {
+      const damage = view.ship.applyDamage(s.rng.int(2, 7));
+      if (damage > 0) noteJobMoment(jobMemory, s.day, `The fleet job damaged the hull (${damage} points).`, crew.filter((person) => witnesses.includes(person)));
+    } else crew.filter((member) => member.isFit).forEach((member) => view.grantXp(member, result === 'SUCCESS' ? 35 : 12));
+    rememberJob(s.day, witnesses, view.ship, jobMemory, result);
     if (result === 'SUCCESS' && id !== FLAGSHIP && view.ship.captain) captainRecord(view.ship.captain, s.day, id).jobs += 1;
   }
   group.receipts.unshift({ day: s.day, kind: job.kind, from, to, paid, result });
@@ -463,7 +474,12 @@ function readLeg(s, raw, members) {
   const job = raw.job;
   if (job && (!valid(FLEET_JOBS, job.kind) || !count(job.payout, 200000) || !count(job.chance, 95)
     || job.advance !== Math.round(job.payout * CONTRACT_ADVANCE_SHARE))) return null;
-  return { from: raw.from, to: raw.to, leftOn: raw.leftOn, eta: raw.eta, job: job ? { kind: job.kind, payout: job.payout, advance: job.advance, chance: job.chance } : null };
+  const witnesses = Array.isArray(job?.witnesses) ? members.flatMap(({ id }) => {
+    const names = job.witnesses.find((entry) => entry?.id === id)?.names;
+    return Array.isArray(names) ? [{ id, names: [...new Set(names.filter((name) => typeof name === 'string'))].slice(0, 80) }] : [];
+  }) : undefined;
+  return { from: raw.from, to: raw.to, leftOn: raw.leftOn, eta: raw.eta,
+    job: job ? { kind: job.kind, payout: job.payout, advance: job.advance, chance: job.chance, ...(witnesses ? { witnesses } : {}) } : null };
 }
 
 export function loadFleetCommand(s, raw) {

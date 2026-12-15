@@ -33,6 +33,7 @@ import { resolveFleetCall } from './FleetCalls.js';
 import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
 import * as Officers from './Officers.js';
+import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { dueSurvivorScene, loadSurvivorBond } from './SurvivorBonds.js';
 import * as Characters from './Characters.js';
 import { RESCUE_RECRUIT } from '../data/characters.js';
@@ -239,6 +240,9 @@ export default class GameSession {
         if (memory) c.rescueMemory = memory;
         else delete c.rescueMemory;
       }
+      const crewJobs = loadCrewJobs(r.crewJobs, s.day);
+      if (crewJobs.length) c.crewJobs = crewJobs;
+      else delete c.crewJobs;
       const bond = loadSurvivorBond(r.rescueBond, s.day, Boolean(c.rescueMemory));
       if (bond) c.rescueBond = bond;
       else delete c.rescueBond;
@@ -1347,17 +1351,19 @@ export default class GameSession {
       if (victim && rng.next() < 0.3 * this.mod('injuryMult') * modValue(personalEffects(victim), 'injuryMult')) {
         const days = this.injureCrew(victim, rng.int(2, 6));
         injuryNote = ` ${victim.name} hurt (${days} days).`;
+        if (days) noteJobMoment(contract, this.day, injuryNote, company.crew);
       }
       this.changeReputation(-4);
       this.stats.missionsFailed += 1;
       this.say(`Contract failed: ${contract.type}. Only the deposit is paid. Hull integrity -${damage}.${injuryNote}${lawNote}`, false);
     }
     Growth.contractGrowth(this, company.crew, ship, contract, result, decider);
-    this.finishContract(contract, result, { paid });
+    this.finishContract(contract, result, { paid, actor: decider });
   }
 
-  finishContract(contract, result, { abandoned = false, paid = 0 } = {}) {
+  finishContract(contract, result, { abandoned = false, paid = 0, actor = null } = {}) {
     const { ship } = this;
+    rememberJob(this.day, this.company.crew, ship, contract, result, { abandoned, actor });
     ship.totalMissionsCompleted += 1;
     ship.historyLog.unshift(`Day ${this.day}: ${contract.type} ${abandoned ? 'abandoned' : `resolved as ${result}`}.`);
     if (ship.historyLog.length > HISTORY_KEPT) ship.historyLog.length = HISTORY_KEPT;
@@ -1663,6 +1669,7 @@ export default class GameSession {
       this.trackFinance({ fuel: units * price });
       this.recordTaskFleetCost(FleetCommand.FLAGSHIP, units * price);
       this.log(`Ran dry mid-lane. Emergency fuel tender: ${units} units at ${formatTallies(price)} each.`);
+      noteJobMoment(ship.activeContract, this.day, 'Ran out of fuel and waited for an emergency tender.', company.crew);
     }
 
     // Events happen between stations, never on the arrival day: their delays
@@ -1690,6 +1697,7 @@ export default class GameSession {
     if (rng.int(1, 100) <= risk) {
       const damage = ship.applyDamage(rng.int(2, 9) * modValue(mods, 'damageMult'));
       this.log(`Incident on approach to ${destination.short}: hull -${damage}.`);
+      if (damage > 0) noteJobMoment(ship.activeContract, this.day, `Damaged the hull on approach to ${destination.short} (${damage} points).`, company.crew);
     }
 
     this.log(`${ship.name} docked at ${destination.short}.`);

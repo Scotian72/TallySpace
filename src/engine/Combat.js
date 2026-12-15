@@ -2,6 +2,7 @@
 // calendar waits while you pick a tactic each round. Your side is the real
 // ship: its hull, its weapons bay, its drive, its gunner and pilot. Damage
 // lands on the ship as it happens. No DOM.
+import { noteJobMoment } from './CrewJobMemory.js';
 import { holdValueAtCost } from './Trade.js';
 import { onFight } from './Factions.js';
 import { TACTICS, ENEMIES, COMBAT_RULES as R } from '../data/combat.js';
@@ -283,6 +284,7 @@ function finish(s, outcome, lines) {
   // A raider's take on a beaten ship isn't scaled again by difficulty.
   const changes = applyEffects(s, fx, {});
   const hullLost = c.startHull - s.ship.integrity;
+  noteJobMoment(s.ship.activeContract, s.day, `Fight with ${c.name}. ${OUTCOME_TEXT[outcome]}${hullLost > 0 ? ` Hull lost ${hullLost} points.` : ''}`, s.company.crew);
   if (hullLost > 0) changes.unshift(`hull -${hullLost} in the fight`);
   s.stats.fights = s.stats.fights ?? { won: 0, surrendered: 0, fled: 0, beaten: 0, drawn: 0 };
   s.stats.fights[outcome] = (s.stats.fights[outcome] ?? 0) + 1;

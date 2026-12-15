@@ -8,6 +8,7 @@ import { DIFFICULTIES } from '../data/rules.js';
 import { modValue } from './Modifiers.js';
 import * as Reach from './Reach.js';
 import { systemById } from '../data/systems.js';
+import { noteJobMoment } from './CrewJobMemory.js';
 import { resolveSurvivorBond } from './SurvivorBonds.js';
 import { applyCharacterEffect, crewOf, recordRescue, recordWaypointRescue } from './Characters.js';
 import { practise } from './Growth.js';
@@ -57,7 +58,10 @@ export function letOpportunityPass(s) {
   const { ctx } = pending;
   const effects = typeof resolution.effects === 'function' ? resolution.effects(s, ctx) : resolution.effects;
   const text = resolution.text({ s, ctx });
+  const job = s.ship.activeContract;
+  const witnesses = job ? [...s.company.crew] : [];
   const changes = applyEffects(s, effects ?? {}, ctx);
+  noteJobMoment(job, s.day, `${pending.title} passed. ${text}`, witnesses);
   s.pendingEvent = null;
   s.stats.opportunitiesPassed += 1;
   s.log(`${pending.title} passed. ${text}${changes.length ? ` (${changes.join(', ')})` : ''}`);
@@ -179,7 +183,10 @@ export function resolveEvent(s, optionIndex) {
     text = option.text({ s, ctx });
   }
   if (typeof effects === 'function') effects = effects(s, ctx);
+  const job = s.ship.activeContract;
+  const witnesses = job ? [...s.company.crew] : [];
   const changes = applyEffects(s, effects ?? {}, ctx);
+  noteJobMoment(job, s.day, `${pending.title}. ${text}`, witnesses);
 
   s.pendingEvent = null;
   s.stats.eventsResolved += 1;

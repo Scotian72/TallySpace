@@ -14,6 +14,8 @@ export const crewArchetypes = [
 // A couple of working berths shape the local pool. The rest can be anyone.
 export const PORT_RECRUITMENT = {
   'arclight-yard': ['Dockside Mechanic', 'Salvage Rat'],
+  'hollow-drift': ['Salvage Rat', 'Security Contractor'],
+  'kejik-gate': ['Ex-Navy Officer', 'Veteran Pilot'],
   'penny-ferry': ['Gate Technician', 'Frontier Medic'],
   'little-haven': ['Frontier Medic', 'Corporate Clerk'],
   'ember-wells': ['Salvage Rat', 'Dockside Mechanic'],

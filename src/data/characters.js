@@ -18,6 +18,8 @@ import { formatTallies } from '../currency.js';
 // Other keys used here: standingAt{id,amount}, standingRegion{region,amount},
 //   perk (a company perk from PERKS below).
 
+import { systemById } from './systems.js';
+
 const flag = (s, id, f) => Boolean(s.characters?.[id]?.flags?.[f]);
 const crewOf = (s, id) => s.company.crew.find((c) => c.characterId === id) ?? null;
 const cash = (n) => (s) => (s.company.cash >= n ? null : `Needs ${formatTallies(n)}`);
@@ -178,6 +180,22 @@ export const CHARACTERS = [
     beats: [{ event: 'iren-watch', after: 14, context: 'transit', when: inRegion('longward') }]
   },
   {
+    id: 'remy',
+    name: 'Remy Calder',
+    species: 'human',
+    archetype: 'Former Navy Rigging Tech',
+    station: 'kejik-gate',
+    from: 5,
+    attributes: { command: 44, navigation: 58, engineering: 72, tactical: 34, resolve: 67 },
+    traits: ['Disciplined', 'Cautious'],
+    wage: 152,
+    hiddenPotential: 58,
+    rolePreference: 'engineering',
+    personalHistory: 'Worked refueling booms on a navy tender. At Kejik, Remy helps decommission the training rigs and picks up civilian maintenance shifts.',
+    pitch: 'I can rig a fuel line with the lights out. I’d rather sail with people who talk about what went wrong afterwards.',
+    beats: [{ event: 'remy-after-action', after: 3, context: 'docked', when: (s, c) => Boolean(c.crewJobs?.length) }]
+  },
+  {
     id: 'alma',
     name: 'Alma Jeong',
     species: 'human',
@@ -219,6 +237,27 @@ export const PERKS = {
 // ------------------------------------------------------------------ events
 
 export const CHARACTER_EVENTS = [
+  {
+    id: 'remy-after-action', scripted: true, context: 'docked', weight: 0,
+    pass: { option: 1, hint: 'Remy leaves the report on the captain’s desk.' },
+    title: 'Back Through the Run',
+    text: ({ s }) => {
+      const job = crewOf(s, 'remy')?.crewJobs?.[0];
+      if (!job) return 'Remy leaves a blank after-action sheet on the mess table and asks if anyone uses one here.';
+      const port = systemById[job.to]?.short ?? job.to;
+      const apart = job.result === 'SUCCESS' ? '“We got it done. I still want to know which parts we’d change.”'
+        : '“I want to go through where the plan stopped fitting what we had in front of us.”';
+      return `Remy has laid out the log for the ${job.type.toLowerCase()} job to ${port}. ${apart}`;
+    },
+    options: [
+      { label: 'Go through the job with Remy', hint: 'Build loyalty and practice a better rigging routine',
+        effects: { character: { id: 'remy', attrs: { engineering: 2 }, loyalty: 7, story: 'The captain made time to go through a real job together and change our checks.' } },
+        text: () => 'Remy changes a line in the checklist and puts the new copy beside the fuel panel.' },
+      { label: 'Ask them to leave the report for the next watch',
+        effects: { character: { id: 'remy', story: 'Left a report with the next watch after a job.' } },
+        text: () => 'They write down where the log is filed. Whoever takes the next watch can bring their own questions.' }
+    ]
+  },
   {
     id: 'alma-short-manifest', scripted: true, context: 'docked', weight: 0,
     pass: { option: 1, hint: 'Alma logs the count and leaves the books on your desk.' },

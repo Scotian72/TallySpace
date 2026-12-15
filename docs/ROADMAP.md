@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.20)
+## 1. Where things stand (v3.6.21)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -45,6 +45,8 @@ V3.6.15 makes switching carriers depend on a genuine price or service advantage.
 V3.6.16 connects the four supply lanes through optional factory inputs. The procurement budget and cargo are finite. Trim the load, backhaul to a works, or stay with familiar jobs. Outlying charts list work premiums and locally available ships, fittings, and crew.
 
 V3.6.17 lets an eligible captain run each earned supply lane while the flagship works elsewhere. The route records paid freight, operating costs, empty returns, cargo received and missed pickups. Etta Idris starts with a remembered rescue and a civilian work restriction.
+
+V3.6.21 opens station decks at Hollow Drift, Kejik Gate and Penny Ferry. Contacts refer regular applicants through taverns, aid clinics and an old Navy post. Penny Ferry has a second direct client. Crew job records retain outcomes and events witnessed aboard the ship and can feed later dialogue.
 
 V3.6.20 puts a Vesta Farm Cooperative office on Arclight’s deck and allows incoming calls from the buyer. Terms settle through the real Vesta shipment and reserve. Some downed ships now have a generated survivor with two optional follow-up scenes and a lasting record of the captain’s choices.
 
@@ -111,7 +113,7 @@ Captain calls already have a portrait, ship, location and response choices. Exte
 ### Station facilities and crew sources
 
 - **Port services.** Distinguish shipyards and repair docks, cargo distribution, company offices, public contract centres, chandlers and licensed armories. Give each facility a regular contact and connect their actions to the port’s actual services, stock and access rules. A refuelling stop can stay small. Larger ports can support hotels, taverns, recreation halls, clinics, recruiting centres and training bases.
-- **Public work and business relationships.** The Vesta office already quotes direct work based on reputation, local standing or a shortage, with a finite buyer reserve and alternate carriers. Extend the model to buyers in the other lanes. Add referrals from station and crew relationships, and more room to negotiate deadlines and cargo size when the buyer has alternatives.
+- **Public work and business relationships.** The Vesta office already quotes direct work based on reputation, local standing or a shortage, with a finite buyer reserve and alternate carriers. Penny Ferry extends this model to medical cargo that loads at Little Haven. Apply it to other lanes as they get suitable offices and local contacts. Add referrals from station and crew relationships, and more room to negotiate deadlines and cargo size when the buyer has alternatives.
 - **Crew with a place in the world.** Put named people at known places when local conditions allow. Rotate generated applicants through bars and recruitment centres. Look for retired or former navy crew near training facilities, refugees through clinics and lodging, and stowaways during voyage or dockside checks. Track each person’s identity and history through custody, rescue, offers and departure. Give sign-on terms room for wages, work limits, and refusals.
 - **Custody and recruitment.** Give captured people choices and outcomes such as release, exchange, transfer, or a later voluntary berth. Consider ransoms and bribed release where local law and faction behavior support them. In regions with indenture or slavery, enforce legal exposure, crew reactions, reputation and the risk of desertion on coercive choices. Let those systems generate rescue and escape opportunities that move on if the player passes.
 

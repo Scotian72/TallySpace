@@ -1,4 +1,5 @@
 // Recruited waypoint survivors keep these decisions with their crew record.
+import { recallLastJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
 
 export const trainingCost = 240;
@@ -82,7 +83,8 @@ function watchText(s, ctx) {
     : person?.traits.includes('Cautious')
       ? 'They can do the work. It takes them three trips back to the lock before they believe it is sealed. “Can I do the next one with somebody?”'
       : 'They have been taking the worst watch so nobody can say you hired them out of pity. The next shift finds them asleep in their boots.';
-  return `${ctx.survivor} finds you after the watch. ${line}`;
+  const recent = recallLastJob(person);
+  return `${ctx.survivor} finds you after the watch. ${line}${recent ? ` ${recent}` : ''}`;
 }
 
 function keepsakeText(s, ctx) {

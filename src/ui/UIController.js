@@ -10,6 +10,7 @@ import { gateBlocker, tollBlocker, isGateLane, isGateStation, regionOf } from '.
 import { BORDER, EXCHANGE } from '../data/contact.js';
 import { chartKnown, contactTraffic, destinationAccess, isContactRegion } from '../engine/Contacts.js';
 import { demandTraffic, fleetAssignment } from '../engine/Demand.js';
+import { describeCrewJob, jobResponsibility } from '../engine/CrewJobMemory.js';
 import { survivorBondNotes } from '../engine/SurvivorBonds.js';
 import { jobBoundary, rescueMemoryLine, rescueNotice } from '../engine/Characters.js';
 import { species } from '../data/species.js';
@@ -1017,7 +1018,7 @@ export default class UIController {
           <button type="button" data-action="repair" data-arg="HULL" ${m.repairQuotes.HULL.damage === 0 || s.isOver ? 'disabled' : ''}>Patch hull (${money(m.repairQuotes.HULL.fullCost)})</button>
           <button type="button" data-action="rest" ${s.isOver || s.lastRestDay === s.day ? 'disabled' : ''} title="${s.lastRestDay === s.day ? 'Already had shore leave today' : 'Once a day'}">Shore leave (${money(m.restCost)})</button>
         </div>
-        ${canVisitDeck(s) ? '<button type="button" class="btn-secondary" data-action="goto-tab" data-arg="deck">Walk Arclight Yard</button>' : ''}
+        ${canVisitDeck(s) ? `<button type="button" class="btn-secondary" data-action="goto-tab" data-arg="deck">Walk ${esc(here.id === 'arclight-yard' ? here.name : here.short)}</button>` : ''}
         <p class="subtext">Click a station on the map: a neighbour to fly there now, anywhere else to plot a course.</p>
       </div>`;
     }
@@ -1518,6 +1519,14 @@ export default class UIController {
 
   // ---------------------------------------------------------------- crew
 
+  crewJobs(person) {
+    if (!person.crewJobs?.length) return '';
+    return `<details class="crew-record"><summary>Jobs served</summary><ol class="crew-job-record">${person.crewJobs.map((job) =>
+      `<li><strong>${esc(describeCrewJob(job))}</strong>${jobResponsibility(job) ? `<p>${esc(jobResponsibility(job))}</p>` : ''}
+        ${job.moments.length ? `<ul>${job.moments.map(({ day, text }) => `<li>Day ${day} · ${esc(text)}</li>`).join('')}</ul>` : ''}
+      </li>`).join('')}</ol></details>`;
+  }
+
   crewCard(s, c, index) {
     const sp = specialistOf(c)?.identity ?? species[c.species]?.name ?? 'Human';
     const traitTags = c.traits.map((t) => {
@@ -1546,6 +1555,7 @@ export default class UIController {
         ${c.personalHistory ? `<p class="crew-history">${esc(c.personalHistory)}</p>` : ''}
         ${jobBoundary(c) ? `<p class="subtext">${esc(jobBoundary(c))}</p>` : ''}
         ${memories.length ? `<details class="crew-record"><summary>Their story so far</summary><ul>${memories.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
+        ${this.crewJobs(c)}
         ${c.milestones?.length ? `<details class="crew-record"><summary>Service record</summary><ul>${c.milestones.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
         <div class="crew-actions">
           ${c.isCaptain ? '' : `<button type="button" data-action="captain" data-arg="${index}" ${s.isOver || !c.isFit ? 'disabled' : ''}>Make captain</button>`}
@@ -1893,6 +1903,7 @@ export default class UIController {
       <div><strong>${esc(c.name)}</strong>${c.characterId ? ' <span class="tag tag--star" title="Their story waits until they serve on your own ship">&#9733;</span>' : ''}${ship.captain === c ? ' <span class="chip">Captain</span>' : ''}${postOf(c) ? ` <span class="chip">${esc(rankOf(c).name)} ${esc(postOf(c).name)}</span>` : ''}${!c.isFit ? ' <span class="chip chip--bad">Injured</span>' : ''}
         <div class="subtext">${esc(c.archetype)} · Lv ${c.level} · CMD ${Math.round(c.effectiveSkill('command'))} · NAV ${Math.round(c.effectiveSkill('navigation'))} · ENG ${Math.round(c.effectiveSkill('engineering'))} · ${money(s.crewDailyPay(c, e))}/day · morale ${Math.round(c.morale)}</div>
         ${jobBoundary(c) ? `<p class="subtext">${esc(jobBoundary(c))}</p><details class="crew-record"><summary>Their story so far</summary><ul>${(s.characters[c.characterId]?.story ?? (c.rescueMemory ? [...survivorBondNotes(c), rescueMemoryLine(c)] : [])).map((note) => `<li>${esc(note)}</li>`).join('')}</ul></details>` : ''}
+        ${this.crewJobs(c)}
         ${crewPayRequest(s, c, i, e)}</div>
       <div class="controls">
         ${ship.captain !== c ? `<select data-action="fleet-post" data-ship="${esc(e.id)}" data-index="${i}" aria-label="Post for ${esc(c.name)}" ${s.isOver ? 'disabled' : ''}><option value="">No post</option>${POST_IDS.map((id) => `<option value="${id}" ${c.post === id ? 'selected' : ''}>${esc(POSTS[id].name)}</option>`).join('')}</select>` : ''}

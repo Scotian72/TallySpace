@@ -4,11 +4,11 @@ import { COMPANY_OFFICES } from '../data/companyOffices.js';
 import { RIVAL } from '../data/reach.js';
 import { jobBoundary } from '../engine/Characters.js';
 import { bestRole } from '../engine/Growth.js';
-import { AIRLOCK, COLUMNS, ROWS, TILE, STOPS, beside, deckPath, paintDeck, stopAt, walkable } from './ArclightArt.js';
+import { ARCLIGHT_DECK, COLUMNS, ROWS, TILE, STOPS, beside, deckPath, paintDeck, stopAt, walkable } from './DeckArt.js';
+import { STATION_DECKS } from './StationDecks.js';
 
-export const ARCLIGHT_PORT = 'arclight-yard';
 export const MARROW_GREETING = 'intro-marrow';
-export const canVisitDeck = (s) => s.ship.location === ARCLIGHT_PORT && !s.ship.travelPlan && !s.isOver;
+export const canVisitDeck = (s) => Object.hasOwn(STATION_DECKS, s.ship.location) && !s.ship.travelPlan && !s.isOver;
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const DIRECTION = {
@@ -19,7 +19,11 @@ const MOVE_KEYS = {
   ArrowDown: 'down', s: 'down', ArrowRight: 'right', d: 'right'
 };
 
-function stationPeople(s, candidates) {
+function stationPeople(s, candidates, deck) {
+  if (deck !== ARCLIGHT_DECK) return deck.stops.map((stop) => {
+    const speaker = stop.speaker && candidates.find(({ c }) => c.characterId === stop.speaker)?.c;
+    return { ...stop, name: speaker?.name ?? stop.name, greeting: speaker ? stop.presentGreeting : stop.greeting };
+  });
   const teo = candidates.some(({ c }) => c.characterId === 'teo');
   const names = {
     office: COMPANY_OFFICES.vesta.contact,
@@ -42,6 +46,7 @@ export class StationDeck {
   constructor(root, onGreeting) {
     this.root = root;
     this.onGreeting = onGreeting;
+    this.deck = ARCLIGHT_DECK;
     this.reset();
     root.innerHTML = `
       <header class="deck-head">
@@ -95,7 +100,7 @@ export class StationDeck {
 
   reset() {
     this.pause();
-    this.player = { ...AIRLOCK, color: '#5cd4de', hair: '#372c4a', facing: 'up', step: 0 };
+    this.player = { ...this.deck.airlock, color: '#5cd4de', hair: '#372c4a', facing: 'up', step: 0 };
     this.speaking = null;
   }
 
@@ -105,8 +110,21 @@ export class StationDeck {
 
   render(s) {
     this.session = s;
-    this.candidates = s.recruitSystem === ARCLIGHT_PORT ? s.company.availableCrew.map((c, index) => ({ c, index })) : [];
-    this.people = stationPeople(s, this.candidates);
+    const deck = STATION_DECKS[s.ship.location];
+    if (this.deck !== deck) {
+      this.deck = deck;
+      this.reset();
+    }
+    if (this.root.querySelector('h2').textContent !== deck.name) {
+      this.root.querySelector('h2').textContent = deck.name;
+      this.root.querySelector('.deck-head p').textContent = deck.deckName;
+      this.canvas.width = deck.plan[0].length * TILE;
+      this.canvas.height = deck.plan.length * TILE;
+      this.canvas.setAttribute('aria-label', `${deck.name} walking map`);
+      this.directory.parentElement.setAttribute('aria-label', `${deck.name} directory`);
+    }
+    this.candidates = s.recruitSystem === s.ship.location ? s.company.availableCrew.map((c, index) => ({ c, index })) : [];
+    this.people = stationPeople(s, this.candidates, deck);
     const directory = this.people.map((person) => `<li><button type="button" data-stop="${person.id}"><span>${esc(person.room)}</span><small>${esc(person.name)}</small></button></li>`).join('');
     if (this.directoryHtml !== directory) {
       this.directoryHtml = directory;
@@ -124,7 +142,7 @@ export class StationDeck {
 
   draw() {
     const nearby = this.nearby();
-    if (this.ctx) paintDeck(this.ctx, this.player, this.people, nearby);
+    if (this.ctx) paintDeck(this.ctx, this.player, this.people, nearby, this.deck);
     this.talk.disabled = !nearby;
     this.talk.textContent = nearby ? `Talk to ${nearby.name}` : 'Talk';
   }
@@ -134,7 +152,7 @@ export class StationDeck {
     const { x, y, step } = this.player;
     const next = { x: x + dx, y: y + dy };
     this.player.facing = direction;
-    if (walkable(next.x, next.y)) {
+    if (walkable(next.x, next.y, this.deck)) {
       Object.assign(this.player, next, { step: 1 - step });
       if (this.speaking && !beside(this.player, this.speaking)) {
         this.speaking = null;
@@ -161,16 +179,16 @@ export class StationDeck {
 
   onMapClick(e) {
     const hit = this.canvas.getBoundingClientRect();
-    const x = Math.floor((e.clientX - hit.left) * COLUMNS / hit.width);
-    const y = Math.floor((e.clientY - hit.top) * ROWS / hit.height);
-    const person = stopAt(x, y);
+    const x = Math.floor((e.clientX - hit.left) * this.deck.plan[0].length / hit.width);
+    const y = Math.floor((e.clientY - hit.top) * this.deck.plan.length / hit.height);
+    const person = stopAt(x, y, this.deck);
     this.focus();
-    if (person || walkable(x, y)) this.go({ x, y }, person);
+    if (person || walkable(x, y, this.deck)) this.go({ x, y }, person);
   }
 
   go(target, person) {
     this.pause();
-    const route = deckPath(this.player, target, Boolean(person));
+    const route = deckPath(this.player, target, Boolean(person), this.deck);
     let index = 0;
     const walk = () => {
       const next = route[index++];
@@ -223,7 +241,7 @@ export class StationDeck {
     const blocked = Boolean(s.guard());
     let html;
     if (!person) {
-      html = '<h3>Airlock to public deck</h3><p>Cross the concourse for public contracts, fuel and supplies. Dispatch and the repair bay are north of it. The bar and clinic are on your way back to the airlock.</p>';
+      html = `<h3>Airlock to ${esc(this.deck.deckName.toLowerCase())}</h3><p>${esc(this.deck.welcome)}</p>`;
     } else {
       let line;
       let actions = '';
@@ -268,7 +286,7 @@ export class StationDeck {
           line = 'Ship on the berth manifest? I can clear a fuel transfer. Yard handles anything that needs welding.';
           const capacity = s.getFuelCapacity();
           const fuel = Math.max(0, capacity - s.ship.fuel);
-          actions = `<button type="button" data-action="refuel" ${blocked || !fuel ? 'disabled' : ''}>${fuel ? `Refuel at ${money(s.fuelPriceAt(ARCLIGHT_PORT))}/unit` : 'Tanks full'}</button>${link('Shipyard', 'shipyard')}`;
+          actions = `<button type="button" data-action="refuel" ${blocked || !fuel ? 'disabled' : ''}>${fuel ? `Refuel at ${money(s.fuelPriceAt(s.ship.location))}/unit` : 'Tanks full'}</button>${s.currentSystem.yard ? link('Shipyard', 'shipyard') : ''}`;
           break;
         }
         case 'contracts':
@@ -282,6 +300,15 @@ export class StationDeck {
             : 'I can show you what’s on the shelves and what we’re paying for cargo. It changes with the last ship in.';
           actions = link('Open Market', 'market');
           break;
+      }
+      if (this.deck !== ARCLIGHT_DECK) {
+        candidates = this.candidates.filter(({ c }) => {
+          if (c.rescueMemory) return person.pool === 'rescue';
+          if (c.characterId) return person.named?.includes(c.characterId);
+          return person.trades?.includes(c.archetype) || (person.pool === 'general' && !person.except?.includes(c.archetype));
+        });
+        line = person.greeting;
+        if (person.company) offer = companyOffer(s, s.getDirectWorkView().find(({ id }) => id === person.company), { inOffice: true });
       }
       const heading = `<h3 tabindex="-1">${esc(person.name)}</h3><p class="deck-room">${esc(person.room)}</p>`;
       const roster = candidates.length ? `<ul class="deck-recruits">${this.recruitCards(candidates)}</ul>` : '';

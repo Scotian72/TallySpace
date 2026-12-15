@@ -3,6 +3,7 @@
 // repairs on the company account and follows your standing orders. Fleet ships
 // play by the same rules as yours: contract odds, pay, fuel, wear and crew
 // morale all come from the GameSession methods, run against the fleet ship.
+import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
 import Ship from './Ship.js';
 import { createLoan, amortizedWeeklyPayment } from './Loan.js';
@@ -1109,16 +1110,19 @@ function travelDay(s, entry, view, mods) {
     ship.fuel = Math.max(0, ship.fuel + 15 - burn);
     spend(s, entry, 15 * price, 'fuel');
     report(s, entry, `Ran dry mid-lane: emergency tender, ${formatTallies((15 * price))}.`);
+    noteJobMoment(ship.activeContract, s.day, 'Ran out of fuel and waited for an emergency tender.', entry.crew);
   }
   // Trouble on the way. Fleet captains handle it themselves.
   if (plan.daysRemaining > 1 && rng.next() < 0.05 * modValue(mods, 'incidentMult')) {
     if (rng.next() < 0.5) {
       const damage = ship.applyDamage(rng.int(2, 7) * modValue(mods, 'damageMult'));
       report(s, entry, `Ran into trouble between stations: hull -${damage}.`, false);
+      if (damage > 0) noteJobMoment(ship.activeContract, s.day, `Damaged the hull between stations (${damage} points).`, entry.crew);
     } else {
       plan.daysRemaining += 1;
       plan.totalDays += 1;
       report(s, entry, 'Held up a day by traffic control.', false);
+      noteJobMoment(ship.activeContract, s.day, 'Traffic control held the ship for a day.', entry.crew);
     }
   }
   plan.daysRemaining -= 1;
@@ -1193,6 +1197,7 @@ function resolveFleetContract(s, entry, view, mods) {
       Growth.noteInjury(victim);
       s.stats.injuries += 1;
       hurt = ` ${victim.name} was hurt.`;
+      noteJobMoment(contract, s.day, hurt, entry.crew);
     }
     s.changeReputation(-4 * F.repShare);
     entry.jobs.failed += 1;
@@ -1209,6 +1214,7 @@ function resolveFleetContract(s, entry, view, mods) {
     Demand.recordFleetIncome(s, entry, paid - (contract.advance ?? 0));
     Demand.finishTender(s, contract, result, paid, entry);
   }
+  rememberJob(s.day, entry.crew, ship, contract, result, { actor: decider });
   ship.totalMissionsCompleted += 1;
   ship.historyLog.unshift(`Day ${s.day}: ${contract.type} resolved as ${result}.`);
   if (ship.historyLog.length > 100) ship.historyLog.length = 100;

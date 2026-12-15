@@ -33,17 +33,22 @@ export const STOPS = [
   { id: 'market', room: 'Chandlery', x: 21, y: 8, color: '#91b89b', hair: '#705354' }
 ];
 
+export const ARCLIGHT_DECK = {
+  name: 'Arclight Yard', deckName: 'Public deck', plan: PLAN, airlock: AIRLOCK, stops: STOPS,
+  welcome: 'Cross the concourse for public contracts, fuel and supplies. Dispatch and the repair bay are north of it. The bar and clinic are on your way back to the airlock.'
+};
+
 const STEPS = [{ x: 0, y: -1 }, { x: -1, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }];
-const keyOf = ({ x, y }) => y * COLUMNS + x;
 const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 export const beside = (a, b) => distance(a, b) === 1;
-export const stopAt = (x, y) => STOPS.find((stop) => stop.x === x && stop.y === y);
+export const stopAt = (x, y, deck = ARCLIGHT_DECK) => deck.stops.find((stop) => stop.x === x && stop.y === y);
 
-export function walkable(x, y) {
-  return PLAN[y]?.[x] === '.' && !stopAt(x, y);
+export function walkable(x, y, deck = ARCLIGHT_DECK) {
+  return deck.plan[y]?.[x] === '.' && !stopAt(x, y, deck);
 }
 
-export function deckPath(start, target, approach = false) {
+export function deckPath(start, target, approach = false, deck = ARCLIGHT_DECK) {
+  const keyOf = ({ x, y }) => y * deck.plan[0].length + x;
   const queue = [start];
   const parents = new Map([[keyOf(start), null]]);
   for (let i = 0; i < queue.length; i++) {
@@ -56,7 +61,7 @@ export function deckPath(start, target, approach = false) {
     for (const step of STEPS) {
       const next = { x: point.x + step.x, y: point.y + step.y };
       const key = keyOf(next);
-      if (walkable(next.x, next.y) && !parents.has(key)) {
+      if (walkable(next.x, next.y, deck) && !parents.has(key)) {
         parents.set(key, point);
         queue.push(next);
       }
@@ -71,10 +76,17 @@ const COLORS = {
   repair: ['#3b474f', '#303943', '#566572', '#e7af66'],
   bar: ['#59424e', '#483745', '#77566a', '#ed9b78'],
   clinic: ['#375d5e', '#2a4d51', '#4c7776', '#b0e2bd'],
-  hall: ['#394b65', '#2f3d56', '#516582', '#79cfec']
+  hall: ['#394b65', '#2f3d56', '#516582', '#79cfec'],
+  rust: ['#574643', '#443635', '#775750', '#eab787'],
+  navy: ['#3d4767', '#303855', '#5d678e', '#b0bff3'],
+  ferry: ['#3d5261', '#304553', '#5c7986', '#a1d8d5']
 };
 
-function palette(x, y) {
+function palette(x, y, deck) {
+  if (deck.rooms) {
+    const room = deck.rooms.find(({ area: [left, top, right, bottom] }) => x >= left && x <= right && y >= top && y <= bottom);
+    return COLORS[room?.tone ?? deck.floor];
+  }
   if (x < 10 && y < 6) return x > 6 ? COLORS.office : COLORS.dispatch;
   if (x > 14 && y < 6) return COLORS.repair;
   if (x < 10 && y > 9) return COLORS.bar;
@@ -87,10 +99,10 @@ const fill = (ctx, color, x, y, width, height) => {
   ctx.fillRect(x, y, width, height);
 };
 
-function tile(ctx, type, col, row) {
+function tile(ctx, type, col, row, deck) {
   const x = col * TILE;
   const y = row * TILE;
-  const [base, shade, seam, lamp] = palette(col, row);
+  const [base, shade, seam, lamp] = palette(col, row, deck);
   const n = (col * 13 + row * 7) % 11;
   if (type === '#') {
     fill(ctx, '#101725', x, y, TILE, TILE);
@@ -106,7 +118,7 @@ function tile(ctx, type, col, row) {
   fill(ctx, shade, x + 15, y, 1, 15);
   fill(ctx, seam, x + 2, y + 2, 2, 1);
   if (n < 4) fill(ctx, seam, x + 9, y + 11, 3, 1);
-  if ((row === 7 || row === 8) && col > 1 && col < 22) {
+  if (deck === ARCLIGHT_DECK && (row === 7 || row === 8) && col > 1 && col < 22) {
     fill(ctx, '#a4b1b6', x + 1, y + (row === 7 ? 2 : 13), 7, 1);
   }
   if (type === 'c') {
@@ -117,6 +129,25 @@ function tile(ctx, type, col, row) {
     fill(ctx, lamp, x + 4, y + 5, 6, 2);
     fill(ctx, '#171d2b', x + 3, y + 10, 2, 3);
     fill(ctx, '#171d2b', x + 12, y + 10, 2, 3);
+  }
+  if (type === 't') {
+    fill(ctx, '#251f2f', x + 1, y + 7, 14, 8);
+    fill(ctx, seam, x + 1, y + 3, 14, 8);
+    fill(ctx, lamp, x + 5, y + 5, 2, 4);
+    fill(ctx, '#b0a6a1', x + 9, y + 5, 3, 2);
+  }
+  if (type === 'b') {
+    fill(ctx, '#223544', x + 1, y + 4, 14, 11);
+    fill(ctx, '#d6e5d2', x + 2, y + 4, 12, 8);
+    fill(ctx, '#94baad', x + 6, y + 4, 8, 8);
+    fill(ctx, '#546c75', x + 2, y + 13, 12, 1);
+  }
+  if (type === 'r') {
+    fill(ctx, '#202538', x, y, 15, 14);
+    fill(ctx, seam, x + 1, y + 1, 13, 10);
+    fill(ctx, '#181c2d', x + 7, y + 1, 1, 11);
+    fill(ctx, lamp, x + 5, y + 4, 1, 2);
+    fill(ctx, lamp, x + 9, y + 4, 1, 2);
   }
   if (type === 'm') {
     fill(ctx, '#171d2b', x + 1, y + 1, 14, 14);
@@ -185,9 +216,9 @@ function threshold(ctx, col, row, length) {
   }
 }
 
-function airlock(ctx) {
-  const x = AIRLOCK.x * TILE - 11;
-  const y = (AIRLOCK.y + 1) * TILE;
+function airlock(ctx, position) {
+  const x = position.x * TILE - 11;
+  const y = (position.y + 1) * TILE;
   fill(ctx, '#101725', x, y - 1, 38, 17);
   fill(ctx, '#778c9e', x + 2, y + 1, 34, 15);
   fill(ctx, '#4b6077', x + 5, y + 4, 28, 12);
@@ -213,8 +244,7 @@ function sprite(ctx, point, { color, hair, skin = '#dba47f', facing = 'down', st
   fill(ctx, '#f7dea1', x + (facing === 'left' ? 5 : 10), y + 7, 1, 1);
 }
 
-export function paintDeck(ctx, player, people, nearby) {
-  PLAN.forEach((row, y) => [...row].forEach((type, x) => tile(ctx, type, x, y)));
+function paintArclightFixtures(ctx) {
   furnishings(ctx);
   sign(ctx, 'DISPATCH', 2, 0, '#9ee3dd');
   sign(ctx, 'VESTA', 7, 0, '#cbdb9a');
@@ -229,7 +259,17 @@ export function paintDeck(ctx, player, people, nearby) {
   threshold(ctx, 3, 9, 2);
   threshold(ctx, 19, 9, 2);
   threshold(ctx, 11, 13, 3);
-  airlock(ctx);
+}
+
+export function paintDeck(ctx, player, people, nearby, deck = ARCLIGHT_DECK) {
+  deck.plan.forEach((row, y) => [...row].forEach((type, x) => tile(ctx, type, x, y, deck)));
+  if (deck === ARCLIGHT_DECK) paintArclightFixtures(ctx);
+  else {
+    for (const [label, col, row, tone] of deck.signs) sign(ctx, label, col, row, COLORS[tone][3]);
+    for (const door of deck.doors) threshold(ctx, ...door);
+  }
+  if (deck.plan[deck.airlock.y + 1]?.[deck.airlock.x] === '#') airlock(ctx, deck.airlock);
+  else threshold(ctx, deck.airlock.x - 1, deck.airlock.y, 3);
   const walkers = [...people.map((person) => ({ point: person, look: person })), { point: player, look: player }];
   walkers.sort((a, b) => a.point.y - b.point.y);
   walkers.forEach(({ point, look }) => sprite(ctx, point, look));

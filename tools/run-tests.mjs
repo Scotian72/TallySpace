@@ -2,7 +2,8 @@
 // Regression tests for the engine. No dependencies, no browser needed.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AIRLOCK, STOPS, beside, deckPath, walkable } from '../src/ui/ArclightArt.js';
+import { STATION_DECKS } from '../src/ui/StationDecks.js';
+import { beside, deckPath, walkable } from '../src/ui/DeckArt.js';
 import { canVisitDeck } from '../src/ui/StationDeck.js';
 import { CURRENCY_NAME, CURRENCY_PLURAL, formatTallies, formatSignedTallies } from '../src/currency.js';
 import GameSession from '../src/engine/GameSession.js';
@@ -1740,10 +1741,11 @@ test('CH4 written characters wait at their own station, only from their day, and
   g.ship.location = 'kejik-gate';
   g.day = 5;
   g.generateRecruitmentPool();
-  assert.ok(!g.company.availableCrew.some((c) => c.characterId), 'Juno is not there yet');
+  assert.ok(!g.company.availableCrew.some((c) => c.characterId === 'juno'), 'Juno is not there yet');
+  assert.ok(g.company.availableCrew.some((c) => c.characterId === 'remy'), 'Remy is at the old service post');
   g.day = 8;
   g.generateRecruitmentPool();
-  assert.equal(g.company.availableCrew[0].characterId, 'juno');
+  assert.equal(g.company.availableCrew.filter((c) => c.characterId === 'juno').length, 1);
   g.company.cash = 50000;
   const i = g.company.availableCrew.findIndex((c) => c.characterId === 'juno');
   assert.equal(g.hireCrew(i).ok, true);
@@ -4113,6 +4115,9 @@ test('FC3 a five-ship convoy and a survey fleet run paid work concurrently after
     assert.equal(group.receipts.length, 1);
     assert.equal(group.income, group.receipts[0].paid);
     assert.ok(group.costs > 0);
+    for (const { id } of group.members) {
+      assert.ok(g.getFleetShip(id).crew.some((person) => person.crewJobs?.[0].result === group.receipts[0].result));
+    }
   }
   assert.deepEqual(fleetInvariants(g), []);
 });
@@ -5603,6 +5608,8 @@ test('DF1 earned standing freight launches on the second ship, survives reload a
   assert.equal(receipt.result, 'delivered');
   assert.equal(receipt.carrier, ship.name);
   assert.equal(receipt.units, 40);
+  assert.ok(g.getFleetShip(id).crew.every((person) => person.crewJobs?.[0].ship === ship.name));
+  assert.ok(g.company.crew.every((person) => !person.crewJobs?.some((job) => job.ship === ship.name)));
   assert.equal(assignment.income, terms);
   assert.equal(assignment.units, 40);
   assert.equal(g.demand.vesta.competition.onTime, Number(receipt.day <= due));
@@ -5804,25 +5811,32 @@ test('IN4 port recruiting gives local professions a reliable place without repla
 });
 
 test('AD1 deck paths reach every public counter without walking through an obstruction', () => {
-  for (const start of [AIRLOCK, ...STOPS.flatMap((stop) => deckPath(AIRLOCK, stop, true).slice(-1))]) {
-    for (const stop of STOPS) {
-      const steps = deckPath(start, stop, true);
-      assert.ok(beside(steps.at(-1) ?? start, stop), stop.id);
-      assert.equal(walkable(stop.x, stop.y), false, stop.id);
-      let at = start;
-      for (const next of steps) {
-        assert.ok(beside(at, next) && walkable(next.x, next.y), stop.id);
-        at = next;
+  for (const deck of Object.values(STATION_DECKS)) {
+    assert.ok(deck.plan.every((row) => row.length === deck.plan[0].length), deck.name);
+    assert.ok(walkable(deck.airlock.x, deck.airlock.y, deck), deck.name);
+    const starts = [deck.airlock, ...deck.stops.flatMap((stop) => deckPath(deck.airlock, stop, true, deck).slice(-1))];
+    for (const start of starts) {
+      for (const stop of deck.stops) {
+        const steps = deckPath(start, stop, true, deck);
+        assert.ok(beside(steps.at(-1) ?? start, stop), `${deck.name} ${stop.id}`);
+        assert.equal(walkable(stop.x, stop.y, deck), false, stop.id);
+        let at = start;
+        for (const next of steps) {
+          assert.ok(beside(at, next) && walkable(next.x, next.y, deck), stop.id);
+          at = next;
+        }
       }
     }
   }
 });
 
-test('AD2 the deck is specific to docked Arclight saves', () => {
+test('AD2 deck access follows the docked port', () => {
   const g = newTestGame();
   assert.equal(canVisitDeck(g), false);
-  g.ship.location = 'arclight-yard';
-  assert.equal(canVisitDeck(g), true);
+  for (const port of Object.keys(STATION_DECKS)) {
+    g.ship.location = port;
+    assert.equal(canVisitDeck(g), true, port);
+  }
   g.ship.travelPlan = { to: 'new-canaan' };
   assert.equal(canVisitDeck(g), false);
 });
@@ -5876,6 +5890,19 @@ test('CO2 shortage triggers a call, counters respect the budget, and a passed lo
   assert.equal(g.acceptContract(`DM-vesta-${tender.opened}-haul`, null, true).ok, false);
 });
 
+test('CO3 Penny Ferry negotiates medicine for pickup at Little Haven', () => {
+  let g = newDemandGame({ routeId: 'pilgrim' });
+  const { opened } = g.demand.pilgrim.tender;
+  g.ship.location = 'penny-ferry';
+  assert.ok(g.negotiateDirect('pilgrim', opened, 'listed').ok);
+  const quote = g.demand.pilgrim.tender.directQuote;
+  g = roundTrip(g);
+  g.ship.location = 'little-haven';
+  assert.ok(g.acceptContract(`DM-pilgrim-${opened}-haul`, null, true).ok);
+  assert.equal(g.ship.activeContract.destination, 'penny-ferry');
+  assert.equal(g.demand.pilgrim.tender.booking.playerFee, quote.fee);
+});
+
 test('SB1 a generated trainee remembers who helped them after the rescue', () => {
   let g = newTestGame({ seed: 1233 });
   g.company.cash = 200000;
@@ -5915,6 +5942,43 @@ test('SB1 a generated trainee remembers who helped them after the rescue', () =>
   assert.equal(saved.name, candidate.name);
   assert.equal(saved.characterId, undefined);
   assert.equal(g.storyBeat('docked'), false);
+});
+
+test('JM1 crews remember an actual job decision across a mid-voyage save and record the result once', () => {
+  let g = newFleetCommandGame({ shipCount: 2 });
+  const contract = g.contractBoard.generateContract(g.day, g.currentSystem, g.reputation, null, { to: 'arclight-yard', kind: 'Freight' });
+  g.contractBoard.contracts.push(contract);
+  assert.ok(g.acceptContract(contract.id).ok);
+  const plan = g.ship.travelPlan;
+  for (const point of plan.points) point.truth = 'quiet';
+  plan.activePoint = 0;
+  startEvent(g, 'wp-debris');
+  assert.ok(g.chooseEventOption(1).ok);
+  g = roundTrip(g);
+  const roll = g.rng.int.bind(g.rng);
+  g.rng.int = (lo, hi) => lo === 1 && hi === 100 ? 1 : roll(lo, hi);
+  for (let i = 0; i < 12 && g.ship.activeContract; i++) play(g, 1);
+  assert.equal(g.ship.location, 'arclight-yard');
+  const memory = g.company.crew[0].crewJobs[0];
+  assert.equal(memory.result, 'SUCCESS');
+  assert.equal(memory.ship, g.ship.name);
+  assert.equal(memory.to, 'arclight-yard');
+  assert.match(memory.moments.map(({ text }) => text).join(' '), /pick through|crawl through/);
+  assert.ok(g.fleet[0].crew.every((person) => !person.crewJobs?.some(({ to }) => to === 'arclight-yard')));
+  const ui = Object.create(UIController.prototype);
+  assert.match(ui.crewJobs(roundTrip(g).company.crew[0]), /Jobs served/);
+  assert.equal(roundTrip(g).company.crew[0].crewJobs.filter(({ to }) => to === 'arclight-yard').length, 1);
+});
+
+test('JM2 abandoning a launched contract records the actual outcome for its crew', () => {
+  const g = newTestGame();
+  const contract = g.contractBoard.generateContract(g.day, g.currentSystem, g.reputation, null, { to: 'arclight-yard', kind: 'Freight' });
+  g.contractBoard.contracts.push(contract);
+  assert.ok(g.acceptContract(contract.id).ok);
+  assert.ok(g.abandonContract().ok);
+  const crew = roundTrip(g).company.crew;
+  assert.ok(crew.every((person) => person.crewJobs[0].result === 'abandoned'));
+  assert.equal(crew.find((person) => person.isCaptain).crewJobs[0].responsibility, 'captain');
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

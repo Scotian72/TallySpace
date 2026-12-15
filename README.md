@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.20**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.21**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -54,13 +54,13 @@ The full guide is in the in-game **How to Play** tab.
 26. **Make a first contact.** Dock at Arclight Yard, enter the Cinder Belt, or land at Penny Ferry. The first local hail waits for a reply. You can ask about work or sign off without taking a job.
 27. **Answer a lane beacon.** At some distress points you can tow the ship, attempt to evacuate someone, or hand the call to station traffic. A survivor you bring ashore may offer to sign for 14 days, with their own work limits. The ship that answers a relayed call files a later report in the log.
 
-**Walk Arclight Yard.** While docked there, open **Deck** or choose **Walk Arclight Yard** on the Bridge. Click or tap a destination, use the deck controls, or focus the map and walk with the arrows or WASD. Press **E** or **Enter** next to someone to talk. The directory can walk you to a person and start the conversation. Walking leaves the calendar unchanged. You can answer Dessa’s first greeting in the arrival prompt or go meet her at Dispatch.
+**Walk a station deck.** Dock at Arclight Yard, Hollow Drift, Kejik Gate or Penny Ferry and open **Deck** or choose **Walk** on the Bridge. Click or tap a destination, use the deck controls, or focus the map and walk with the arrows or WASD. Press **E** or **Enter** next to someone to talk. The directory can walk you to a person and start the conversation. Walking leaves the calendar unchanged. At Arclight, you can answer Dessa’s first greeting in the arrival prompt or go meet her at Dispatch.
 
 ## Direct company work
 
 Start at the Public Contract Centre or the Contracts tab. At Arclight Yard, the **Vesta Company Office** negotiates once you have 35 reputation or 60 standing at Vesta Ring. If farm supplies fall low enough, Leena Saye can call a new crew at Arclight or New Canaan for urgent cover.
 
-You can agree to the listed fee with a 35% departure advance, or counter for an 8% higher fee with the normal advance. The broker checks your record, urgency and its budget. Travel to New Canaan to load by the claim deadline. The terms use the live Vesta shipment. If you pass, the broker tries to find another carrier and logs the outcome.
+You can agree to the listed fee with a 35% departure advance, or counter for an 8% higher fee with the normal advance. The broker checks your record, urgency and its budget. Travel to New Canaan to load by the claim deadline. The terms use the live Vesta shipment. If you pass, the broker tries to find another carrier and logs the outcome. Penny Ferry’s Aid Clinic can use the same direct terms for medicine loaded at Little Haven.
 
 ## Finding crew
 
@@ -68,20 +68,25 @@ Generated applicants appear under **Crew** at each port. Their backgrounds shape
 
 | Written recruit | Where to meet them | What to expect |
 | --- | --- | --- |
-| Juno Okafor | Kejik Gate from day 8 | A young navigator whose Patrol record can catch up with her. |
+| Juno Okafor | Kejik Gate simulator booth from day 8 | A young navigator whose Patrol record can catch up with her. |
 | Teodor Brannock | Arclight Yard repair bay or Crew tab | An experienced engineer with hard decisions about drink and treatment. |
+| Remy Calder | Kejik Gate’s old Navy post from day 5 | A former rigging tech who asks to debrief a job they actually served on. |
 | Alma Jeong | Arclight Yard chandlery from day 6 or Crew tab | A former navy stores chief who expects the crew to see the books. |
 | Mira Hale | Lantern Gate | A gate technician with history in the Shoals. |
-| Nadia Voss | Hollow Drift from day 25 | An ex-Cordite security specialist who has an unfinished dispute. |
+| Nadia Voss | The Second Shift Tavern at Hollow Drift from day 25 | An ex-Cordite security specialist who has an unfinished dispute. |
 | Pip Sandoval | Vesta Ring | An eager apprentice who can find a trade or go home. |
 | Old Hask | Wren’s Edge | A veteran navigator whose past leads back to Pale Reef. |
-| Sela Mercer | Penny Ferry | A ferry dispatcher who cares about keeping written promises to crew. |
+| Sela Mercer | Penny Ferry Dispatch | A ferry dispatcher who cares about keeping written promises to crew. |
 | Iren Vale | Ninefold Signal | A survey navigator who can teach a watch to read signals in the Longward. |
 | Etta Idris | A Vesta lane rescue on days 7–28 | A recovery technician who signs for civilian work. |
 
 At Arclight, Vik Serrat shows the same local applicants at The Coil that you can find in the Crew tab. Nurse Lale Venn can put you in touch with survivors you brought ashore while they are still looking for a berth. The clinic shows what work a survivor is prepared to take. Some distress signals lead to raided ships with a sole survivor. A generated survivor can come aboard with a useful trade or very little experience. If they sign on, time aboard the flagship can bring a conversation about their duties and a later choice about keeping part of their old life close. The crew record stores those decisions.
 
 The specialists panel lists Sable Renn at New Canaan and Lina Correia at Arclight. Nacre Sen can take a paid berth after the Arclight service lien is released by you or the guild. Dessa can join if Marrow Line is failing and relations permit. A stowaway or the miners a fleet captain rescues can also lead to a hire. Written follow-up scenes use time aboard the flagship, and some need the right sector, a particular port, or a prior choice.
+
+### Jobs served
+
+Open **Jobs served** on a crew card to see a person’s eight most recent jobs, the ship and lane, how the job ended, and moments they witnessed, such as an emergency fuel tender or a decision during a waypoint encounter. Records follow the person when you transfer them. Survivors and Remy can bring up actual jobs in later conversations.
 
 ## Saving
 
@@ -143,6 +148,11 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.21 — New station decks and crew job memories
+
+- Walk the Second Shift Tavern and aid room at Hollow Drift, the old Navy service post and simulator booth at Kejik Gate, and the clinic and ferry dispatch at Penny Ferry. Each venue points to local candidates in the regular crew pool.
+- Penny Ferry’s clinic can negotiate the existing medicine shipment. Person-level crew records remember work on the flagship, independent ships and fleet formations, along with witnessed decisions and their outcomes.
 
 ### v3.6.20 — Company dispatch and survivor relationships
 
