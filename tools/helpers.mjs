@@ -114,6 +114,21 @@ export function newCaptainAuthorityGame({ seed = 1729 } = {}) {
   return fixture;
 }
 
+export function newPersonnelGame() {
+  const game = newFleetCommandGame({ shipCount: 3 });
+  const [from, to] = game.fleet;
+  const index = from.crew.findIndex((person) => person !== from.ship.captain);
+  const hand = from.crew[index];
+  hand.attributes.command = 83;
+  hand.career.watches = 18;
+  hand.career.commandJobs = 7;
+  hand.career.reliability = 75;
+  const renamed = game.renameCrew(from.id, index, 'Béryl Awan');
+  const lease = game.leaseCompanyOffice('new-canaan');
+  if (!renamed.ok || !lease.ok) throw new Error(renamed.ok ? lease.message : renamed.message);
+  return { game, from, to, hand, index };
+}
+
 export function newFormationBattleGame({ seed = 1235, difficulty, shipId, staged = false } = {}) {
   const game = newFleetCommandGame({ seed, difficulty, shipId, shipCount: 6 });
   const require = (result) => { if (!result.ok) throw new Error(result.message); };

@@ -5,6 +5,7 @@ import { carrierOperation } from '../engine/CompanyMarket.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_TIERS } from '../data/companies.js';
 import { companyOffer } from './CompanyWork.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
+import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
 import { ITINERARY_LIMIT, pendingStops } from '../engine/DispatchItinerary.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
 import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
@@ -225,6 +226,7 @@ export default class UIController {
     this.chartQuery = '';
     this.chartCategory = 'all';
     this.chartLookup = null;
+    this.personnel = { query: '', filter: 'all', posting: 'all', offset: 0, selected: null };
     this.contractLeads = new Map();
     this.onAction = () => {};
     this.endModalClosed = false;
@@ -290,6 +292,11 @@ export default class UIController {
     });
     document.addEventListener('input', (e) => {
       if (e.target.id === 'design-name') this.designName = e.target.value;
+      if (e.target.id === 'personnel-query') {
+        this.personnel.query = e.target.value;
+        this.personnel.offset = 0;
+        this.refreshPersonnel();
+      }
       if (e.target.id === 'chart-query') {
         this.chartQuery = e.target.value;
         this.refreshChartResults();
@@ -533,6 +540,23 @@ export default class UIController {
       const travel = this.el('panel-bridge').querySelector('.map-travel');
       travel?.setAttribute('tabindex', '-1');
       travel?.focus();
+      return;
+    }
+    if (action === 'personnel-posting' || action === 'personnel-filter') {
+      this.personnel[action === 'personnel-filter' ? 'filter' : 'posting'] = arg;
+      this.personnel.offset = 0;
+      this.refreshPersonnel();
+      return;
+    }
+    if (action === 'personnel-inspect') {
+      this.personnel.selected = arg;
+      this.refreshPersonnel('personnel-detail');
+      return;
+    }
+    if (action === 'personnel-page') {
+      const step = Number(arg);
+      this.personnel.offset = Math.max(0, this.personnel.offset + step);
+      this.refreshPersonnel(step > 0 ? 'personnel-next' : 'personnel-previous');
       return;
     }
     if (action === 'chart-category') {
@@ -2156,6 +2180,96 @@ export default class UIController {
     </section>` : ''}`;
   }
 
+  personnelPanel(s) {
+    this.personnelSession = s;
+    const state = this.personnel;
+    let data = personnelIndex(s, state);
+    if (state.posting !== 'all' && !data.postings.some(({ id }) => id === state.posting)) {
+      state.posting = 'all';
+      data = personnelIndex(s, state);
+    }
+    const open = this.el('personnel-panel')?.open ?? false;
+    return `<details class="panel personnel-panel" id="personnel-panel" ${open ? 'open' : ''}>
+      <summary>Company personnel <span class="subtext">· ${data.totals.all} people · ${data.postings.length} postings</span></summary>
+      <div class="chart-lookup-controls">
+        <label><span>Find crew</span><input id="personnel-query" type="search" value="${esc(state.query)}" placeholder="Name, ship, port, or specialty" maxlength="80"></label>
+        <label><span>Posting</span><select data-action="personnel-posting">
+          <option value="all">All postings</option>${data.postings.map(({ id, name }) => `<option value="${esc(id)}" ${state.posting === id ? 'selected' : ''}>${esc(name)}</option>`).join('')}
+        </select></label>
+        <label><span>Duty status</span><select data-action="personnel-filter">
+          ${Object.entries(PERSONNEL_FILTERS).map(([id, label]) => `<option value="${id}" ${state.filter === id ? 'selected' : ''}>${esc(label)} (${data.totals[id]})</option>`).join('')}
+        </select></label>
+      </div>
+      <div id="personnel-results">${this.personnelResults(s, data)}</div>
+    </details>`;
+  }
+
+  refreshPersonnel(focus = null) {
+    const results = this.el('personnel-results');
+    if (!results || !this.personnelSession) return;
+    results.innerHTML = this.personnelResults(this.personnelSession, personnelIndex(this.personnelSession, this.personnel));
+    if (focus) {
+      const control = this.el(focus);
+      if (control && !control.disabled) control.focus();
+      else results.querySelector('[data-action="personnel-inspect"]')?.focus();
+    }
+  }
+
+  personnelResults(s, { rows, postings }) {
+    const state = this.personnel;
+    const size = 10;
+    const offset = Math.min(state.offset, Math.max(0, Math.floor((rows.length - 1) / size) * size));
+    state.offset = offset;
+    const selected = rows.find(({ person }) => person.name === state.selected);
+    return `<div class="personnel-grid">
+      <div>
+        <p class="subtext" role="status">${rows.length ? `Showing ${offset + 1}–${Math.min(offset + size, rows.length)} of ${rows.length}` : 'No crew match.'}</p>
+        <ul class="personnel-list">${rows.slice(offset, offset + size).map((row) => `<li>
+          <button type="button" class="link-btn" data-action="personnel-inspect" data-arg="${esc(row.person.name)}"
+            aria-pressed="${state.selected === row.person.name}"><strong>${esc(row.person.name)}</strong>
+            <span class="subtext">${esc(row.ship.name)} · ${esc(row.role)}</span></button>
+          </li>`).join('')}</ul>
+        ${rows.length > size ? `<div class="controls">
+          <button id="personnel-previous" type="button" class="btn-ghost" data-action="personnel-page" data-arg="-10" ${offset === 0 ? 'disabled' : ''}>Previous crew</button>
+          <button id="personnel-next" type="button" class="btn-ghost" data-action="personnel-page" data-arg="10" ${offset + size >= rows.length ? 'disabled' : ''}>Next crew</button>
+        </div>` : ''}
+      </div>
+      ${selected ? this.personnelDetail(s, selected, postings) : ''}
+    </div>`;
+  }
+
+  personnelDetail(s, row, postings) {
+    const { id, index, person, entry, ship, port, role, command, captain, boundary, wage, eta } = row;
+    const ordinary = id !== 'derelict';
+    const disabled = s.guard() ? 'disabled' : '';
+    const berths = ordinary && !person.isFounder && !eta ? postings.filter((posting) => posting.id !== id
+      && posting.id !== 'derelict' && (!person.isPartner || posting.id !== 'office') && !posting.underway
+      && posting.port === ship.location && posting.berths > posting.crew) : [];
+    return `<article id="personnel-detail" tabindex="-1" class="contact-dispatch">
+      <div class="panel-head">${avatar(person, 48)}<h3>${esc(person.name)}</h3></div>
+      <p class="subtext">${esc(role)} · ${esc(ship.name)} · ${money(wage)}/day
+        ${port ? ` · ${eta ? 'En route to ' : ''}${esc(port.short)}${eta ? ` · ETA day ${eta}` : ''}` : ''}</p>
+      <div class="skills"><span>CMD <b>${person.attributes.command}</b></span><span>NAV <b>${person.attributes.navigation}</b></span>
+        <span>ENG <b>${person.attributes.engineering}</b></span><span>TAC <b>${person.attributes.tactical}</b></span></div>
+      <p class="subtext">Morale ${Math.round(person.morale)} · fatigue ${Math.round(person.fatigue)}${!person.isFit ? ` · injured ${person.injuredDays} more day(s)` : ''}</p>
+      ${boundary ? `<p class="subtext">${esc(boundary)}</p>` : ''}
+      ${this.crewExperience(person)}
+      ${entry || id === 'flagship' ? this.officerRow(s, person, index, entry) : ''}
+      ${ordinary ? this.careerProgress(s, person, ship, id, index) : ''}
+      ${this.crewRenameForm(s, person, id, index)}
+      ${entry && !captain ? `<div class="controls">
+        <button type="button" class="btn-secondary" data-action="fleet-captain" data-arg="${esc(id)}|${index}"
+          ${disabled || !person.isFit ? 'disabled' : ''}>${command.ready ? 'Appoint captain' : 'Appoint trial captain'}</button>
+        <button type="button" class="btn-ghost" data-action="fleet-command" data-arg="successor|${esc(id)}|${index}" ${disabled}>Name as deputy</button>
+      </div>` : ''}
+      ${berths.length ? `<div class="crew-transfer"><label><span>Transfer to a co-docked posting</span>
+        <select aria-label="Transfer destination for ${esc(person.name)}">${berths.map((posting) => `<option value="${esc(posting.id)}">${esc(posting.name)} · ${posting.berths - posting.crew} free</option>`).join('')}</select></label>
+        <button type="button" class="btn-secondary" data-action="fleet-transfer-between" data-ship="${esc(id)}" data-index="${index}" ${disabled}>Transfer ${esc(person.name)}</button>
+      </div>` : ''}
+      ${port ? `<button type="button" class="link-btn" data-action="company-port" data-arg="${esc(port.id)}">Show ${esc(port.short)} on chart</button>` : ''}
+    </article>`;
+  }
+
   renderCrew(s, m) {
     const { company, ship } = s;
     const robotics = s.getRoboticsView();
@@ -2182,6 +2296,7 @@ export default class UIController {
       <button type="button" data-action="hire" data-arg="${i}" ${full || !docked || s.isOver || company.cash < s.crewDailyPay(c) ? 'disabled' : ''}>Hire<small>${money(s.crewDailyPay(c))}/day</small></button>
     </li>`).join('');
     this.el('panel-crew').innerHTML = `
+      ${this.personnelPanel(s)}
       <div class="panel">
         <div class="panel-head"><h2>Crew</h2>
           <div class="controls"><span class="subtext">Payroll ${money(s.dailyWages)}/day · avg fatigue ${Math.round(s.averageFatigue())}</span>

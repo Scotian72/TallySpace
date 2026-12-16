@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.47)
+## 1. Where things stand (v3.6.48)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.48 gives owners a company-wide roster for finding, developing and reassigning people across ships, offices and work parties.
 
 V3.6.47 lets ship captains ask to expand or narrow their authority based on paid work and their relationship with the owner. The owner can choose or let the reply window pass.
 

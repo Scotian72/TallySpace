@@ -12,6 +12,7 @@ import { OUTER_DEMAND_ROUTES } from '../src/data/outerDemand.js';
 import { STATION_DECKS } from '../src/ui/StationDecks.js';
 import { OUTER_DECKS } from '../src/ui/OuterDecks.js';
 import { searchMap } from '../src/ui/MapIndex.js';
+import { personnelIndex } from '../src/ui/PersonnelIndex.js';
 import { OUTER_CREW } from '../src/data/outerCrew.js';
 import { beside, deckPath, walkable } from '../src/ui/DeckArt.js';
 import { canVisitDeck } from '../src/ui/StationDeck.js';
@@ -33,7 +34,7 @@ import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.j
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS, OUTER_YARD_MODULES } from '../src/data/outerShipyards.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
@@ -8255,6 +8256,39 @@ test('CA3 captains with the same record ask for wider orders at different levels
   assert.equal(g.fleet[0].ship.captain.captainRecord.trust, 59);
   assert.equal(g.fleet[0].orders.authority, 'approval');
   assert.deepEqual(g.getCaptainRequests(), []);
+});
+
+test('PX1 a company-wide search finds actual ship and shore postings after transfer and save', () => {
+  const { game, from, hand, index } = newPersonnelGame();
+  const initial = personnelIndex(game, { query: 'beryl charter 01', filter: 'command' });
+  assert.deepEqual(initial.rows.map(({ id, person }) => [id, person.name]), [[from.id, hand.name]]);
+  assert.ok(game.transferCrew(from.id, 'office', index).ok);
+  assert.ok(game.crewTraining('office', 0, 'enroll').ok);
+  const g = roundTrip(game);
+  assert.equal(personnelIndex(g, { posting: from.id, query: 'beryl' }).rows.length, 0);
+  const { rows, postings, totals } = personnelIndex(g, { posting: 'office', filter: 'training', query: 'beryl canaan' });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].person.career.watches, 18);
+  assert.equal(rows[0].port.id, 'new-canaan');
+  assert.equal(rows[0].wage, g.crewDailyPay(rows[0].person));
+  assert.equal(postings.find(({ id }) => id === 'office').crew, 1);
+  assert.equal(totals.all, g.company.crew.length + g.fleet.reduce((count, entry) => count + entry.crew.length, 0) + 1);
+});
+
+test('PX2 the personnel view shows the actual ETA and recovery and contract concerns', () => {
+  const { game: g, from, hand } = newPersonnelGame();
+  assert.ok(g.fleetCommandAction('ship-dispatch', from.id, 'arclight-yard', 'hold').ok);
+  play(g, 1);
+  assert.ok(from.ship.travelPlan);
+  hand.fatigue = 85;
+  hand.civilDutiesThrough = g.day + 10;
+  const { rows: tired } = personnelIndex(g, { posting: from.id, filter: 'recovery', query: 'beryl' });
+  const { rows: constrained } = personnelIndex(g, { filter: 'safety', query: 'beryl' });
+  assert.equal(tired.length, 1);
+  assert.equal(tired[0].port.id, 'arclight-yard');
+  assert.equal(tired[0].eta, g.day + from.ship.travelPlan.daysRemaining);
+  assert.equal(tired[0].person, constrained[0].person);
+  assert.ok(personnelIndex(g).postings.find(({ id }) => id === from.id).underway);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
