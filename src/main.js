@@ -310,6 +310,7 @@ const handlers = {
   'service-withdraw': () => commit(session.withdrawService()),
   'fleet-transfer-in': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFleet(id, i)); },
   'fleet-transfer-out': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFlagship(id, i)); },
+  'fleet-transfer-between': ({ from, to, index }) => commit(session.transferCrew(from, to, index)),
   'fleet-hire': (arg) => { const [id, i] = String(arg).split('|'); commit(session.hireToFleet(id, i)); },
   'fleet-rename': (id) => {
     const entry = session.getFleetShip(id);

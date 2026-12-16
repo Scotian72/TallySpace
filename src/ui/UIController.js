@@ -373,6 +373,12 @@ export default class UIController {
       this.onAction('order-ship', { design: { ...this.design }, name: this.designName });
       return;
     }
+    if (action === 'fleet-transfer-between') {
+      const to = target.closest('.crew-transfer').querySelector('select').value;
+      if (to) this.onAction(action, { from: target.dataset.ship, index: Number(target.dataset.index), to });
+      else target.closest('.crew-transfer').querySelector('select').focus();
+      return;
+    }
     if (action === 'fleet-order') { this.onAction('fleet-order', `${target.dataset.ship}|${target.dataset.field}|${arg}`); return; }
     if (action === 'pay-scales') {
       const fields = this.el('pay-scales').querySelectorAll('[data-pay-grade]');
@@ -2020,7 +2026,9 @@ export default class UIController {
         </ul>
         <p class="subtext">${command.ready ? 'Qualified captains add +2% to their ship’s job odds.' : 'Train in leadership, serve as First Officer or take command to build the record.'}</p>
         ${command.xp.length ? `<ul class="crew-job-record">${command.xp.map(({ day, amount, source }) => `<li>Day ${day} · +${amount} XP · ${esc(source)}</li>`).join('')}</ul>` : ''}
-      </details>`;
+      </details>
+      ${command.service?.length ? `<details class="crew-record"><summary>Postings and promotions</summary><ul class="crew-job-record">
+        ${command.service.map(({ day, ship: name, detail }) => `<li>Day ${day} · ${esc(name)} · ${esc(detail)}</li>`).join('')}</ul></details>` : ''}`;
   }
 
   // Post, rank, mentoring and potential for one crew member.
@@ -2359,6 +2367,7 @@ export default class UIController {
     const compact = smallCraftOf(ship);
     const destinations = [['', 'Nowhere: keep working'], ...systems.filter((sys) => chartKnown(s, sys.region) && (compact
       ? sys.region === systemById[ship.location].region : sys.region === 'reach' || s.hasGateLicence())).map((sys) => [sys.id, `${sys.name} · ${REGIONS[sys.region].short}`])];
+    const transferTargets = s.crewTransferDestinations(e.id);
     const crewRows = e.crew.map((c, i) => `<li class="fleet-crew">
       ${avatar(c, 36)}
       <div><strong>${esc(c.name)}</strong>${c.characterId ? ' <span class="tag tag--star" title="Their story waits until they serve on your own ship">&#9733;</span>' : ''}${ship.captain === c ? ' <span class="chip">Captain</span>' : ''}${postOf(c) ? ` <span class="chip">${esc(rankOf(c).name)} ${esc(postOf(c).name)}</span>` : ''}${!c.isFit ? ' <span class="chip chip--bad">Injured</span>' : ''}
@@ -2374,6 +2383,10 @@ export default class UIController {
         ${this.crewRenameForm(s, c, e.id, i)}
         ${ship.captain !== c ? `<button type="button" class="btn-ghost" data-action="fleet-captain" data-arg="${esc(e.id)}|${i}" ${!c.isFit || s.isOver ? 'disabled' : ''}>${commandReadiness(c).ready ? 'Appoint captain' : 'Appoint trial captain'}</button>` : ''}
         ${meet ? `<button type="button" class="btn-ghost" data-action="fleet-transfer-out" data-arg="${esc(e.id)}|${i}" ${s.company.crew.length >= s.ship.maxCrew ? 'disabled title="No free bunk on your ship"' : ''}>To your ship</button>` : ''}
+        ${transferTargets.length ? `<div class="crew-transfer"><label><span>Transfer to</span><select aria-label="Transfer ${esc(c.name)} to">
+          <option value="">Choose ship</option>${transferTargets.map(({ id, name, berths }) => `<option value="${esc(id)}" ${!berths ? 'disabled' : ''}>${esc(name)} · ${berths ? berths + ' free' : 'full'}</option>`).join('')}</select></label>
+          <button type="button" class="btn-secondary" data-action="fleet-transfer-between" data-ship="${esc(e.id)}" data-index="${i}" ${s.guard() || !transferTargets.some(({ berths }) => berths) ? 'disabled' : ''}>Transfer ${esc(c.name)}</button>
+        </div>` : ''}
       </div>
     </li>`).join('');
     const full = e.crew.length >= ship.maxCrew;

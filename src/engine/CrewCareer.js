@@ -21,6 +21,10 @@ export function loadCareer(raw, person, day) {
   data.xp = (Array.isArray(raw?.xp) ? raw.xp : []).slice(0, RULES.xpLogSize)
     .filter((entry) => entry && bounded(entry.day, 1, day) && bounded(entry.amount, 1, 1e6) && typeof entry.source === 'string')
     .map(({ day, amount, source }) => ({ day, amount, source: source.slice(0, 120) }));
+  data.service = (Array.isArray(raw?.service) ? raw.service : []).slice(0, RULES.serviceLogSize)
+    .filter((entry) => entry && bounded(entry.day, 1, day) && typeof entry.ship === 'string' && typeof entry.detail === 'string')
+    .map(({ day, ship, detail }) => ({ day, ship: ship.slice(0, 64), detail: detail.slice(0, 180) }));
+  data.qualifiedOn = bounded(raw?.qualifiedOn, 1, day) ? raw.qualifiedOn : null;
   data.trainedOn = bounded(raw?.trainedOn, 1, day) ? raw.trainedOn : null;
   const last = raw?.lastCommand;
   if (last && bounded(last.day, 1, day) && /^(flagship|FS-[1-9]\d{0,6})$/.test(last.shipId) && typeof last.work === 'string'
@@ -43,6 +47,13 @@ export function recordXp(s, person, amount, source) {
   history.length = Math.min(history.length, RULES.xpLogSize);
 }
 
+export function recordPosting(s, person, ship, detail) {
+  const service = careerOf(person).service ??= [];
+  if (service[0]?.day === s.day && service[0].ship === ship.name && service[0].detail === detail) return;
+  service.unshift({ day: s.day, ship: ship.name, detail });
+  service.length = Math.min(service.length, RULES.serviceLogSize);
+}
+
 export function commandReadiness(person) {
   const career = person?.career ?? newCareer();
   const { skill, watches, jobs, reliability } = RULES.commander;
@@ -55,14 +66,24 @@ export function commandReadiness(person) {
   return { ready: person?.isFit && Object.values(met).every(Boolean), met, ...career, required: RULES.commander };
 }
 
-function noteCommandWork(s, person, result, toLog, command = null) {
+function noteQualification(s, person, ship, before, toLog) {
+  if (before || !commandReadiness(person).ready) return;
+  const career = careerOf(person);
+  if (!career.qualifiedOn) {
+    career.qualifiedOn = s.day;
+    recordPosting(s, person, ship, 'Qualified for independent ship command');
+  }
+  noteMilestone(s, person, 'qualified for independent ship command.', toLog);
+}
+
+function noteCommandWork(s, person, ship, result, toLog, command = null) {
   const before = commandReadiness(person).ready;
   const career = careerOf(person);
   career.commandJobs++;
   if (command) career.lastCommand = { day: s.day, ...command, result, review: null };
   const change = result === 'SUCCESS' ? 3 : result === 'PARTIAL' ? 1 : -2;
   career.reliability = Math.max(0, cap(career.reliability + change, 100));
-  if (!before && commandReadiness(person).ready) noteMilestone(s, person, 'qualified for independent ship command.', toLog);
+  noteQualification(s, person, ship, before, toLog);
 }
 
 export function keepCommandWatch(s, crew, ship, { toLog = true } = {}) {
@@ -72,7 +93,7 @@ export function keepCommandWatch(s, crew, ship, { toLog = true } = {}) {
     if (!person.isFit || (person !== ship.captain && person.post !== 'executive' && !lead)) continue;
     const before = commandReadiness(person).ready;
     careerOf(person).watches++;
-    if (!before && commandReadiness(person).ready) noteMilestone(s, person, 'qualified for independent ship command.', toLog);
+    noteQualification(s, person, ship, before, toLog);
   }
 }
 
@@ -89,8 +110,8 @@ export function jobExperience(s, crew, ship, contract, result, actor, grant, { t
     const xp = (RULES.xpByResult[result] + dutyBonus + (result === 'SUCCESS' ? challenge : challenge / 2)) * rules.xpMult;
     const reason = result === 'SUCCESS' ? 'completed' : result === 'PARTIAL' ? 'partial' : 'lessons from failure';
     grant(person, xp, focus, contract.type + ' · ' + reason);
-    if (onDuty) earnDuty(s, person, RULES.postByResult[result], { toLog });
-    if (command) noteCommandWork(s, person, result, toLog, person === ship.captain ? { shipId, work: contract.type } : null);
+    if (onDuty) earnDuty(s, person, RULES.postByResult[result], { toLog, ship });
+    if (command) noteCommandWork(s, person, ship, result, toLog, person === ship.captain ? { shipId, work: contract.type } : null);
   }
 }
 
@@ -102,9 +123,9 @@ export function rescueExperience(s, view, kind) {
     const focus = person === actor ? skill : person === view.ship.captain ? 'command' : null;
     view.grantXp(person, person === actor ? 18 : 10, focus, 'Public rescue');
     if (focus) Growth.practise(s, person, focus, 3, { toLog: false });
-    if (postOf(person)?.skill === skill) earnDuty(s, person, 2, { toLog: false });
+    if (postOf(person)?.skill === skill) earnDuty(s, person, 2, { toLog: false, ship: view.ship });
     if (person === view.ship.captain || person.post === 'executive') {
-      noteCommandWork(s, person, 'SUCCESS', false, person === view.ship.captain ? { shipId: view.fleetEntryId, work: 'Public rescue' } : null);
+      noteCommandWork(s, person, view.ship, 'SUCCESS', false, person === view.ship.captain ? { shipId: view.fleetEntryId, work: 'Public rescue' } : null);
     }
   }
 }
@@ -179,9 +200,10 @@ export function trainDay(s, crew, ship, grant) {
     career.course = null;
     career.trainedOn = s.day;
     career.courses++;
+    recordPosting(s, person, ship, 'Completed ' + school.name);
     Growth.practise(s, person, school.skill, 10, { toLog: false });
     grant(person, 16, school.skill, 'Completed ' + school.name);
-    if (postOf(person)?.skill === school.skill) earnDuty(s, person, 2);
+    if (postOf(person)?.skill === school.skill) earnDuty(s, person, 2, { ship });
     noteMilestone(s, person, 'completed ' + school.name + ' training in ' + SKILL_LABELS[school.skill].toLowerCase() + '.');
   }
 }

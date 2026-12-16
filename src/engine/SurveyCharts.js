@@ -60,7 +60,7 @@ function recordFix(s, view, site, observer) {
   record.fixes.push({ site, day: s.day, observer: observer.name, ship: view.ship.name });
   view.grantXp(observer, 12, 'navigation', 'Survey fix at ' + PLACES[site].name);
   practise(s, observer, 'navigation', 4, { toLog: false });
-  if (['science', 'pilot'].includes(observer.post)) earnDuty(s, observer, 2, { toLog: false });
+  if (['science', 'pilot'].includes(observer.post)) earnDuty(s, observer, 2, { toLog: false, ship: view.ship });
   s.log(observer.name + ' recorded a survey fix at ' + PLACES[site].name + ' aboard ' + view.ship.name + '.');
   return true;
 }

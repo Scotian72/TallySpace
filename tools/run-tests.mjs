@@ -7370,6 +7370,86 @@ test('IT4 a ship diverted to a real distress call resumes its saved itinerary af
   assert.deepEqual(fleetInvariants(g), []);
 });
 
+test('PS1 remote transfer preserves the person and command trust and fills the old vacancy', () => {
+  let g = newFleetCommandGame({ shipCount: 3 });
+  const [from, to] = g.fleet;
+  const captain = from.ship.captain;
+  const deputyIndex = from.crew.findIndex((person) => person !== captain);
+  const deputy = from.crew[deputyIndex];
+  assert.ok(g.fleetCommandAction('successor', from.id, String(deputyIndex)).ok);
+  captain.captainRecord.trust = 74;
+  captain.career.watches = 12;
+  deputy.mentorStudent = captain.name;
+  deputy.apprentice = captain.name;
+  captain.mentorStudent = deputy.name;
+  const officer = to.ship.captain.name;
+  g.ship.location = 'arclight-yard';
+  assert.equal(g.crewTransferDestinations(from.id)[0].id, to.id);
+  const cash = g.company.cash;
+  const result = g.transferCrew(from.id, to.id, from.crew.indexOf(captain));
+  assert.ok(result.ok, result.message);
+  assert.equal(g.company.cash, cash);
+  assert.equal(g.ship.location, 'arclight-yard');
+  assert.equal(from.ship.captain, deputy);
+  assert.equal(from.successor, null);
+  assert.equal(deputy.mentorStudent, undefined);
+  assert.equal(deputy.apprentice, undefined);
+  assert.equal(captain.mentorStudent, undefined);
+  assert.equal(to.ship.captain.name, officer);
+  assert.equal(to.crew.filter(({ name }) => name === captain.name).length, 1);
+  assert.equal(from.crew.includes(captain), false);
+  g = roundTrip(g);
+  const posted = g.getFleetShip(to.id);
+  const index = posted.crew.findIndex(({ name }) => name === captain.name);
+  const person = posted.crew[index];
+  assert.equal(person.career.watches, 12);
+  assert.equal(person.captainRecord.trust, 74);
+  assert.match(person.career.service[0].detail, /Transferred from Charter 01/);
+  assert.ok(g.appointFleetCaptain(posted.id, index).ok);
+  assert.equal(person.captainRecord.trust, 74);
+  assert.match(person.career.service[0].detail, /Took command/);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('PS2 transfers across different docks or into full cabins leave both rosters intact', () => {
+  const g = newFleetCommandGame({ shipCount: 3 });
+  const [from, to] = g.fleet;
+  const lengths = g.fleet.map(({ crew }) => crew.length);
+  to.ship.location = 'arclight-yard';
+  assert.equal(g.transferCrew(from.id, to.id, 0).ok, false);
+  assert.deepEqual(g.crewTransferDestinations(from.id), []);
+  to.ship.location = from.ship.location;
+  const capacity = to.ship.maxCrew;
+  to.ship.maxCrew = to.crew.length;
+  assert.equal(g.transferCrew(from.id, to.id, 0).ok, false);
+  to.ship.maxCrew = capacity;
+  assert.deepEqual(g.fleet.map(({ crew }) => crew.length), lengths);
+  const flagFounder = g.company.crew.findIndex(({ isFounder }) => isFounder);
+  assert.equal(g.transferCrew('flagship', to.id, flagFounder).ok, false);
+});
+
+test('PS3 duty promotions and command qualification survive reload in a service record', () => {
+  let g = newTestGame();
+  const i = g.company.crew.findIndex((person) => person !== g.ship.captain && person.isFit);
+  const person = g.company.crew[i];
+  assert.ok(g.setPost(i, 'executive').ok);
+  person.postDays.executive = 30;
+  person.dutyCredits.executive = 0;
+  Officers.earnDuty(g, person, 18, { ship: g.ship });
+  assert.ok(person.career.service.some(({ detail }) => detail.startsWith('Promoted to ')));
+  person.attributes.command = 66;
+  person.career.reliability = 60;
+  person.career.commandJobs = 5;
+  person.career.watches = 11;
+  assert.ok(g.travel('arclight-yard').ok);
+  for (const point of g.ship.travelPlan.points) point.truth = 'quiet';
+  play(g, 1);
+  assert.equal(person.career.qualifiedOn, g.day);
+  g = roundTrip(g);
+  assert.ok(g.company.crew[i].career.service.some(({ detail }) => detail.includes('independent ship command')));
+  assert.ok(g.company.crew[i].career.service.some(({ detail }) => detail.includes('First Officer')));
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;

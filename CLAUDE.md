@@ -275,6 +275,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.37:** direct transfers between company ships sharing a dock. Acting appointments, promotions, qualifications, ship command and transfers enter each person's service record.
 - **v3.6.36:** remote ship and fleet itineraries, two to six ordered stops, real check-ins, final work or patrol order, and saved distress diversions.
 - **v3.6.35:** Bridge chart search and saved port pins. Chart lookups respect first contact and survey discovery.
 - **v3.6.34:** six discoverable crossings. Gather two different fixes by sweeping a lane or finishing survey work. File a chart at an appropriate port to add its link to both flagship and fleet routing.

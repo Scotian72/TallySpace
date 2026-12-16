@@ -180,6 +180,7 @@ export function earn(s, entry, amount, scheduled = false) {
 }
 
 function setCaptain(s, entry, c) {
+  const previous = entry.ship.captain;
   entry.crew.forEach((m) => { m.setCaptainStatus(false); if (m !== c) delete m.resigning; });
   entry.ship.assignCaptain(c ?? null);
   if (!c) return;
@@ -188,6 +189,7 @@ function setCaptain(s, entry, c) {
   if (entry.successor === c.name) entry.successor = null;
   const rec = captainRecord(c, s.day, entry.id);
   if (rec.shipId !== entry.id) { rec.shipId = entry.id; rec.since = s.day; }
+  if (previous !== c) CrewCareer.recordPosting(s, c, entry.ship, 'Took command as ' + (CrewCareer.commandReadiness(c).ready ? 'qualified captain' : 'captain on trial'));
 }
 
 // The most senior fit hand takes command when the captain leaves.
@@ -481,62 +483,80 @@ export function transferFlightCrew(s, entry, crew) {
   for (const member of crew) {
     member.post = null;
     entry.crew.push(member);
+    CrewCareer.recordPosting(s, member, entry.ship, 'Flight assignment from ' + s.ship.name);
   }
   s.ship.crewCount = s.company.crew.length;
   entry.ship.crewCount = crew.length;
   setCaptain(s, entry, crew[0]);
 }
 
-export function transferToFleet(s, entryId, crewIndex) {
+function companyRoster(s, id) {
+  if (id === 'flagship') return { ship: s.ship, crew: s.company.crew, entry: null };
+  const entry = getFleetShip(s, id);
+  return entry ? { ship: entry.ship, crew: entry.crew, entry } : null;
+}
+
+export function transferDestinations(s, entryId) {
+  const from = getFleetShip(s, entryId);
+  if (!from || from.ship.travelPlan) return [];
+  return s.fleet.filter((to) => to !== from && !to.ship.travelPlan && to.ship.location === from.ship.location)
+    .map(({ id, ship, crew }) => ({ id, name: ship.name, berths: Math.max(0, ship.maxCrew - crew.length) }));
+}
+
+function releaseShipAssignments(ship, crew, person) {
+  delete person.apprentice;
+  delete person.mentorStudent;
+  for (const mate of crew) {
+    if (mate.apprentice === person.name) delete mate.apprentice;
+    if (mate.mentorStudent === person.name) delete mate.mentorStudent;
+  }
+  for (const craft of ship.hangar?.craft ?? []) {
+    for (const role of Object.keys(craft.roles ?? {})) {
+      if (craft.roles[role] === person.name) craft.roles[role] = null;
+    }
+  }
+}
+
+export function transferBetweenShips(s, fromId, toId, crewIndex) {
   const g = s.guard(); if (g) return g;
-  const entry = getFleetShip(s, entryId);
-  const blocker = alongsideBlocker(s, entry);
-  if (blocker) return s.say(blocker, false);
-  const c = s.company.crew[crewIndex];
-  if (!c) return s.say('Crew member not found.', false);
-  if (c.isFounder) return s.say('You stay with your own ship. Send someone you trust.', false);
-  if (entry.crew.length >= entry.ship.maxCrew) return s.say(`The ${entry.ship.name} has no free bunk.`, false);
-  s.company.crew.splice(crewIndex, 1);
-  if (s.ship.captain === c) {
+  const from = companyRoster(s, fromId);
+  const to = companyRoster(s, toId);
+  if (!from || !to || fromId === toId) return s.say('Choose two different ships in your company.', false);
+  if (from.ship.travelPlan || to.ship.travelPlan || from.ship.location !== to.ship.location) return s.say('Dock both ships at the same port to transfer crew.', false);
+  const person = from.crew[crewIndex];
+  if (!person) return s.say('Crew member not found.', false);
+  if (person.isFounder) return s.say('You stay with your own ship. Send someone you trust.', false);
+  if (to.crew.length >= to.ship.maxCrew) return s.say(`The ${to.ship.name} has no free bunk.`, false);
+
+  const wasCaptain = from.ship.captain === person;
+  from.crew.splice(crewIndex, 1);
+  if (from.entry?.successor === person.name) from.entry.successor = null;
+  releaseShipAssignments(from.ship, from.crew, person);
+  person.setCaptainStatus(false);
+  person.post = null;
+  delete person.resigning;
+  to.crew.push(person);
+  from.ship.crewCount = from.crew.length;
+  to.ship.crewCount = to.crew.length;
+  CrewCareer.recordPosting(s, person, to.ship, 'Transferred from ' + from.ship.name);
+
+  let succession = '';
+  if (wasCaptain && from.entry) {
+    const next = promoteCaptain(s, from.entry);
+    succession = next ? ` ${next.name} takes command of ${from.ship.name}.` : ` ${from.ship.name} has no captain now.`;
+  } else if (wasCaptain) {
     s.ship.assignCaptain(s.founder);
     s.founder?.setCaptainStatus(true);
   }
-  c.setCaptainStatus(false);
-  c.post = null;
-  entry.crew.push(c);
-  s.ship.crewCount = s.company.crew.length;
-  entry.ship.crewCount = entry.crew.length;
-  const promoted = !entry.ship.captain && c.isFit;
-  if (promoted) setCaptain(s, entry, c);
-  report(s, entry, `${c.name} came aboard from the ${s.ship.name}${promoted ? ' and takes command' : ''}.`, false);
-  return s.say(`${c.name} moves to the ${entry.ship.name}${promoted ? ' as captain' : ''}.`);
+  const promoted = to.entry && !to.ship.captain && person.isFit;
+  if (promoted) setCaptain(s, to.entry, person);
+  if (from.entry) report(s, from.entry, `${person.name} transferred to ${to.ship.name}.${succession}`, false);
+  if (to.entry) report(s, to.entry, `${person.name} came aboard from ${from.ship.name}${promoted ? ' and takes command' : ''}.`, false);
+  return s.say(`${person.name} moves to ${to.ship.name}${promoted ? ' as captain' : ''}.${succession}`);
 }
 
-export function transferToFlagship(s, entryId, crewIndex) {
-  const g = s.guard(); if (g) return g;
-  const entry = getFleetShip(s, entryId);
-  const blocker = alongsideBlocker(s, entry);
-  if (blocker) return s.say(blocker, false);
-  const c = entry.crew[crewIndex];
-  if (!c) return s.say('Crew member not found.', false);
-  if (s.company.crew.length >= s.ship.maxCrew) return s.say(`The ${s.ship.name} has no free bunk.`, false);
-  entry.crew.splice(crewIndex, 1);
-  if (entry.successor === c.name) entry.successor = null;
-  const wasCaptain = entry.ship.captain === c;
-  c.setCaptainStatus(false);
-  c.post = null;
-  delete c.resigning;
-  s.company.crew.push(c);
-  s.ship.crewCount = s.company.crew.length;
-  entry.ship.crewCount = entry.crew.length;
-  let note = '';
-  if (wasCaptain) {
-    const next = promoteCaptain(s, entry);
-    note = next ? ` ${next.name} takes command of the ${entry.ship.name}.` : ` The ${entry.ship.name} has no captain now.`;
-  }
-  report(s, entry, `${c.name} left for the ${s.ship.name}.${note}`, false);
-  return s.say(`${c.name} joins you on the ${s.ship.name}.${note}`);
-}
+export const transferToFleet = (s, id, index) => transferBetweenShips(s, 'flagship', id, index);
+export const transferToFlagship = (s, id, index) => transferBetweenShips(s, id, 'flagship', index);
 
 export function reviewCaptain(s, id, decision) {
   const entry = getFleetShip(s, id);
@@ -570,6 +590,7 @@ export function nominateSuccessor(s, id, index) {
   const person = entry.crew[Number(index)];
   if (!person || person === entry.ship.captain) return s.say('Choose another crew member aboard.', false);
   entry.successor = person.name;
+  CrewCareer.recordPosting(s, person, entry.ship, 'Named deputy for the next command vacancy');
   report(s, entry, person.name + ' is designated to take the next vacant command.', false);
   return s.say(person.name + ' is next in command of ' + entry.ship.name + '.');
 }
@@ -603,6 +624,7 @@ export function hireToFleet(s, entryId, recruitIndex) {
   spend(s, entry, bonus, 'otherExpense');
   entry.crew.push(candidate);
   Characters.onHired(s, candidate);
+  CrewCareer.recordPosting(s, candidate, entry.ship, 'Signed on at ' + systemById[entry.ship.location].short);
   entry.ship.crewCount = entry.crew.length;
   s.stats.hires += 1;
   const promoted = !entry.ship.captain && candidate.isFit;
@@ -925,6 +947,8 @@ function portDay(s, entry, view) {
         if (spare() < bonus) return;
         operatingSpend(s, entry, bonus, 'otherExpense');
         entry.crew.push(hand);
+        Characters.onHired(s, hand);
+        CrewCareer.recordPosting(s, hand, ship, 'Signed on at ' + here.short);
         s.stats.hires += 1;
         report(s, entry, `Signed on ${hand.name} (${hand.archetype}) at ${here.short}.`, false);
       });

@@ -616,6 +616,9 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .dispatch-itinerary ol { padding-left: 1.4rem; margin: 0.4rem 0; }
 .dispatch-itinerary li + li { margin-top: 0.3rem; }
 .dispatch-itinerary li button { margin-left: 0.35rem; }
+.crew-transfer { display: flex; align-items: end; flex-wrap: wrap; gap: 0.35rem; }
+.crew-transfer label { display: grid; gap: 0.2rem; min-width: 0; }
+.crew-transfer select { max-width: 100%; }
 .lane-lookup { stroke: #67e8f9; stroke-width: 6; stroke-dasharray: 1 13; stroke-linecap: round; pointer-events: none; }
 .atlas-scroll { overflow-x: auto; max-width: 100%; }
 .atlas-map {

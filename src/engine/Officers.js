@@ -4,6 +4,7 @@
 import { POSTS, RANKS, OFFICER_RULES as O, potentialLabel } from '../data/officers.js';
 import { MAX_LEVEL } from './CrewMember.js';
 import { CAREER_RULES } from '../data/crewCareer.js';
+import { recordPosting } from './CrewCareer.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
@@ -26,7 +27,7 @@ export function officerProgress(c) {
     dutyNeeded: next ? Math.max(0, next.minDuty - duty) : 0 };
 }
 
-export function earnDuty(s, c, credits, { toLog = true, serviceDay = false } = {}) {
+export function earnDuty(s, c, credits, { toLog = true, serviceDay = false, ship = null } = {}) {
   const post = postOf(c);
   if (!post || !c.isFit) return;
   const before = rankOf(c);
@@ -39,7 +40,10 @@ export function earnDuty(s, c, credits, { toLog = true, serviceDay = false } = {
     c.dutyCredits[c.post] = Math.min(300, (c.dutyCredits[c.post] ?? 0) + credits);
   }
   const after = rankOf(c);
-  if (after !== before) noteMilestone(s, c, `now a ${after.name} ${post.name}.`, toLog);
+  if (after !== before) {
+    if (ship) recordPosting(s, c, ship, 'Promoted to ' + after.name + ' ' + post.name);
+    noteMilestone(s, c, `now a ${after.name} ${post.name}.`, toLog);
+  }
 }
 
 // How much of a post's full effect this officer delivers, 0 to 1.4.
@@ -72,15 +76,20 @@ export function assignPost(s, crew, c, postId, ship) {
   if (!postId) {
     if (!c.post) return { ok: true, message: `${c.name} holds no post.` };
     const was = POSTS[c.post].name;
+    recordPosting(s, c, ship, 'Stood down as ' + was);
     c.post = null;
     return { ok: true, message: `${c.name} stands down as ${was}.` };
   }
   const current = holderOf(crew, postId);
   if (current === c) return { ok: true, message: `${c.name} is already ${POSTS[postId].name}.` };
-  if (current) current.post = null;
+  if (current) {
+    current.post = null;
+    recordPosting(s, current, ship, 'Relieved as ' + POSTS[postId].name + ' by ' + c.name);
+  }
   c.post = postId;
   c.postDays = c.postDays ?? {};
   const rank = rankOf(c);
+  recordPosting(s, c, ship, 'Appointed ' + (rank.id === 'acting' ? 'acting ' : '') + POSTS[postId].name);
   return { ok: true, message: `${c.name} is now ${rank.id === 'acting' ? 'acting ' : ''}${POSTS[postId].name}${current ? `, replacing ${current.name}` : ''}.` };
 }
 
@@ -130,7 +139,7 @@ export function officerDay(s, crew, ship, grant, { toLog = true } = {}) {
   const officers = officersOf(crew);
   for (const c of officers) {
     c.apprentice = null;
-    earnDuty(s, c, ship.travelPlan ? CAREER_RULES.dutyPerFlightDay : 0, { toLog, serviceDay: true });
+    earnDuty(s, c, ship.travelPlan ? CAREER_RULES.dutyPerFlightDay : 0, { toLog, serviceDay: true, ship });
   }
   const mentors = [...officers].sort((a, b) => Number(Boolean(b.mentorStudent)) - Number(Boolean(a.mentorStudent)));
   for (const c of mentors) {

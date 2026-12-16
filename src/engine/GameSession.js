@@ -868,6 +868,7 @@ export default class GameSession {
     } else this.company.hireCandidate(poolIndex, bonus);
     const hired = candidate;
     Characters.onHired(this, hired);
+    CrewCareer.recordPosting(this, hired, this.ship, 'Signed on at ' + this.currentSystem.short);
     this.ship.crewCount = this.company.crew.length;
     this.trackFinance({ otherExpense: bonus });
     this.stats.hires += 1;
@@ -1064,6 +1065,8 @@ export default class GameSession {
   canMeetFleetShip(entry) { return Fleet.canMeet(this, entry); }
   transferToFleet(id, index) { return Fleet.transferToFleet(this, id, Number(index)); }
   transferToFlagship(id, index) { return Fleet.transferToFlagship(this, id, Number(index)); }
+  transferCrew(from, to, index) { return Fleet.transferBetweenShips(this, from, to, Number(index)); }
+  crewTransferDestinations(from) { return Fleet.transferDestinations(this, from); }
   appointFleetCaptain(id, index) { return Fleet.appointFleetCaptain(this, id, Number(index)); }
   hireToFleet(id, index) { return Fleet.hireToFleet(this, id, Number(index)); }
   setFleetPost(id, index, postId) { return Fleet.setFleetPost(this, id, Number(index), postId); }
