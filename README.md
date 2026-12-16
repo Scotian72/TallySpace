@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.50**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.51**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.51 — Long Road signal
+
+- Follow the Kittiwake’s old band or open the notebook at Quorum Radio or Archive Berth. Compare an old handshake in the Quiet Meridian with a live response in the Longward. Fly a sweep yourself or bring back evidence from paid survey work.
+- A ship docked at Ninefold can hail the watch from the chart. The crew that did the work earns the record. Choose how to share what the watch tells you, or leave the choice open and keep flying.
 
 ### v3.6.50 — Shore instructors
 

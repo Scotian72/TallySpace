@@ -19,7 +19,7 @@ const illegalJob = (s) => !!CONTRACT_TYPES[s.ship.activeContract?.type]?.illegal
 const carryingContraband = (s) => illegalJob(s) || Trade.hasIllegal(s);
 const heat = (s) => s.heat ?? 0;
 
-// Lines from the old Free Fleet band, in order. A thread to pull on later.
+// Original signals heard on the Free Fleet band before answering the Long Road watch.
 export const ECHO_LINES = [
   'A handshake tone on a band nobody has used in two hundred years. It repeats three times and stops.',
   'The same tone, then a string of numbers the Kittiwake\'s navigation core knows: a heading, out past the charts.',

@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.50)
+## 1. Where things stand (v3.6.51)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.51 gives the old Free Fleet band an optional case. A flagship or survey fleet collects physical signal evidence and a docked company ship can answer from Ninefold.
 
 V3.6.50 lets experienced shore employees coach trainees at the local school. Both people gain practice through attendance and the company pays for the teaching days.
 

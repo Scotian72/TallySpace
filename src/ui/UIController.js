@@ -6,6 +6,7 @@ import { COMPANIES, COMPANY_BY_ID, COMPANY_TIERS } from '../data/companies.js';
 import { companyOffer } from './CompanyWork.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
+import { LONG_ROAD_CALL, LONG_ROAD_RESOLUTIONS } from '../data/longRoad.js';
 import { ITINERARY_LIMIT, pendingStops } from '../engine/DispatchItinerary.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
 import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
@@ -1373,6 +1374,7 @@ export default class UIController {
           ${!this.mapOverview && known && s.fleet.length ? this.dispatchPanel(s, mapDispatch, this.mapSelection, remotePlot) : ''}
           ${map}
           ${this.firstContactPanel(s, viewRegion, this.mapOverview)}
+          ${this.longRoadPanel(s, viewRegion, this.mapOverview)}
           ${this.mapOverview || !known ? '' : `<p class="subtext map-note">${esc(REGIONS[viewRegion].blurb)}${viewRegion !== shipRegion ? ` Your ship is in ${esc(REGIONS[shipRegion].name)}.` : ''}</p>`}
           ${travelPanel}
           ${rescueNotice(s) && viewRegion === 'reach' ? `<article class="contact-dispatch"><h3>Distress relay on the Vesta lane</h3>
@@ -2793,6 +2795,38 @@ export default class UIController {
         }).join('')}</ul></details>`;
     }).join('');
     return `<section class="panel company-registry"><h2>Company registry</h2>${tiers}</section>`;
+  }
+
+  longRoadPanel(s, region, overview) {
+    if (!overview && !['quiet-meridian', 'longward'].includes(region)) return '';
+    const report = s.getLongRoadView();
+    if (!report) return '';
+    const disabled = s.guard() ? 'disabled' : '';
+    const charts = (from, to) => `<button type="button" class="link-btn" data-action="company-port" data-arg="${esc(from)}">
+      ${esc(systemById[from].short)}${to ? ' → ' + esc(systemById[to].short) : ''}</button>`;
+    const open = this.el('long-road-report')?.open || report.canOpen || (report.ready && !report.resolution);
+    return `<details class="contact-dispatch" id="long-road-report" ${open ? 'open' : ''}>
+      <summary>Long Road signal</summary>
+      ${report.canOpen ? `<p>Two receiver records share a Free Fleet call sign. The archive desk can mark their listening lanes on your chart.</p>
+        <button type="button" class="btn-secondary" data-action="long-road" data-arg="open" ${disabled}>Open the archive notebook</button>` : ''}
+      ${report.signals.length ? `<p class="subtext">Compare one archived handshake with one present-day reply. Sweep the listening points in flight or complete survey work on those lanes.</p>
+        <ul class="fleet-reports">${report.signals.filter((signal) => signal.needed || signal.sample).map((signal) =>
+          `<li><strong>${esc(signal.name)}</strong> · ${signal.band === 'archive' ? 'Historic band' : 'Live band'} · ${charts(signal.from, signal.to)}
+          ${signal.sample ? `<br><small class="subtext">Day ${signal.sample.day} · ${esc(signal.sample.observer)} aboard ${esc(signal.sample.ship)}. ${esc(signal.detail)}</small>` : ''}</li>`).join('')}</ul>` : ''}
+      ${report.ready && !report.reply ? `<p class="subtext">Reserve a circuit at ${charts(report.relay)} for ${money(report.fee)}.</p>
+        ${report.ships.length ? `<div class="controls">${report.ships.map(({ id, ship, observer }) =>
+          `<button type="button" class="btn-secondary" data-action="long-road" data-arg="reply|${esc(id)}" ${disabled || s.company.cash < report.fee ? 'disabled' : ''}>
+            Send the hail from ${esc(ship)} · ${esc(observer)}</button>`).join('')}</div>` : '<p class="subtext">Dock a company ship with a fit observer at the relay.</p>'}` : ''}
+      ${report.reply ? `<div class="contact-dispatch__reply">
+        <h4>${esc(LONG_ROAD_CALL.keeper)} · Ninefold watch</h4>
+        <p class="subtext">Day ${report.reply.day} · received by ${esc(report.reply.observer)} aboard ${esc(report.reply.ship)}</p>
+        <p>“${esc(LONG_ROAD_CALL.hail)}”</p><p>“${esc(LONG_ROAD_CALL.reply)}”</p><p>${esc(LONG_ROAD_CALL.history)}</p>
+        ${report.resolution ? `<p class="subtext">Day ${report.resolution.day} · ${esc(LONG_ROAD_RESOLUTIONS[report.resolution.choice].label)}</p>`
+        : `<div class="controls">${Object.entries(LONG_ROAD_RESOLUTIONS).map(([key, action]) =>
+          `<button type="button" class="btn-secondary" data-action="long-road" data-arg="resolve|${key}" ${disabled}>
+            ${esc(action.label)}<small>${esc(action.detail)}</small></button>`).join('')}</div>`}
+        </div>` : ''}
+    </details>`;
   }
 
   patrolSafetyNote(s, region) {

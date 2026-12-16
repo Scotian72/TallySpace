@@ -34,7 +34,7 @@ import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.j
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS, OUTER_YARD_MODULES } from '../src/data/outerShipyards.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newInstructorGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newInstructorGame, newLongRoadGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
@@ -48,6 +48,8 @@ import { ANDROID_PETITION, ROBOT_MODELS } from '../src/data/robotics.js';
 import * as Robotics from '../src/engine/Robotics.js';
 import * as Derelict from '../src/engine/Derelict.js';
 import * as Course from '../src/engine/Course.js';
+import { recordSurveyJob } from '../src/engine/SurveyCharts.js';
+import { LONG_ROAD } from '../src/data/longRoad.js';
 import * as Combat from '../src/engine/Combat.js';
 import * as Trade from '../src/engine/Trade.js';
 import * as Yard from '../src/engine/Shipyard.js';
@@ -8389,6 +8391,70 @@ test('HQ6 a student can finish after the instructor leaves and gains no imaginar
   assert.equal(g.getCompanyOffice().active.lessons, 1);
   assert.equal(g.getCompanyOffice().active.instructor, null);
   assert.deepEqual(fleetInvariants(roundTrip(g)), []);
+});
+
+test('LRD1 two physical sweeps on different relay bands lead to a recorded Ninefold reply', () => {
+  const g = newLongRoadGame();
+  const sail = (to, site = null) => {
+    g.refuel();
+    const launched = g.travel(to);
+    assert.ok(launched.ok, launched.message);
+    if (site) {
+      assert.ok(g.getSurveyOptions().some(({ id }) => id === site));
+      assert.ok(g.sweepSurvey(site).ok);
+      assert.equal(g.sweepSurvey(site).ok, false);
+    }
+    for (const point of g.ship.travelPlan.points) point.truth = 'quiet';
+    play(g, g.ship.travelPlan.daysRemaining);
+    assert.equal(g.ship.location, to);
+  };
+  assert.equal(g.longRoadAction('reply', 'flagship').ok, false);
+  assert.ok(g.longRoadAction('open').ok);
+  sail('signal-steps', 'quorum-gap');
+  assert.equal(g.getLongRoadView().ready, false);
+  sail('dawn-gauge');
+  sail('lantern-vault');
+  sail('far-berth');
+  sail('ninefold-signal', 'nine-receipts');
+  const back = roundTrip(g);
+  assert.ok(back.getLongRoadView().ready);
+  assert.ok(back.getLongRoadView().ships.some(({ id }) => id === 'flagship'));
+  const cash = back.company.cash;
+  assert.ok(back.longRoadAction('reply', 'flagship').ok);
+  assert.equal(back.company.cash, cash - LONG_ROAD.fee);
+  assert.equal(back.longRoadAction('reply', 'flagship').ok, false);
+  const response = roundTrip(back);
+  assert.equal(response.getLongRoadView().reply.ship, response.ship.name);
+  assert.equal(response.getLongRoadView().resolution, null);
+  const standing = response.standingAt('quorum-radio');
+  assert.ok(response.longRoadAction('resolve', 'chart').ok);
+  assert.ok(response.standingAt('quorum-radio') > standing);
+  assert.equal(response.longRoadAction('resolve', 'archive').ok, false);
+  assert.equal(roundTrip(response).getLongRoadView().resolution.choice, 'chart');
+  assert.deepEqual(fleetInvariants(response), []);
+});
+
+test('LRD2 a fleet survey can carry the case and a distant operator can answer from the relay port', () => {
+  const g = newLongRoadGame();
+  const [entry] = g.fleet;
+  assert.ok(g.longRoadAction('open').ok);
+  const view = g.fleetView(entry);
+  const work = (from, to, result) => recordSurveyJob(g, view, { origin: from, destination: to, type: 'Survey' }, result, Course.lanePlaces(from, to));
+  work('signal-steps', 'quorum-radio', 'SUCCESS');
+  work('far-berth', 'ninefold-signal', 'FAILURE');
+  assert.equal(g.getLongRoadView().ready, false);
+  work('far-berth', 'ninefold-signal', 'SUCCESS');
+  assert.ok(g.getLongRoadView().ready);
+  assert.equal(g.getLongRoadView().signals.filter(({ sample }) => sample).length, 2);
+  assert.equal(g.longRoadAction('reply', entry.id).ok, false);
+  entry.ship.location = 'ninefold-signal';
+  assert.ok(g.longRoadAction('reply', entry.id).ok);
+  assert.equal(g.ship.location, 'quorum-radio');
+  assert.equal(g.longRoad.reply.ship, entry.ship.name);
+  const observer = entry.crew.find(({ name }) => name === g.longRoad.reply.observer);
+  assert.ok(observer.career.service.some(({ detail }) => detail.includes('Established contact')));
+  assert.ok(g.longRoadAction('resolve', 'archive').ok);
+  assert.equal(roundTrip(g).getLongRoadView().resolution.choice, 'archive');
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

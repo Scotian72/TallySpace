@@ -6,6 +6,7 @@ import { formatTallies } from '../currency.js';
 import { practise } from './Growth.js';
 import { fieldAssessment } from './CrewCareer.js';
 import { earnDuty } from './Officers.js';
+import { longRoadLead, recordLongRoadSample } from './LongRoad.js';
 
 const surveyJobs = new Set(['Survey', 'Scouting', 'Prospecting']);
 const validDay = (day, max) => Number.isSafeInteger(day) && day >= 1 && day <= max;
@@ -38,8 +39,10 @@ export function loadSurveyCharts(raw, day) {
 }
 
 function observerFor(view) {
+  const crew = view.activeCrew();
+  if (!crew.length) return null;
   const best = view.getBestCrew('navigation');
-  const science = view.activeCrew().find((person) => person.post === 'science');
+  const science = crew.find((person) => person.post === 'science');
   return science && science.effectiveSkill('navigation') >= (best?.effectiveSkill('navigation') ?? 0) - 6 ? science : best;
 }
 
@@ -47,15 +50,19 @@ function canMeasure(view) {
   return (view.ship.compartments.sensors ?? 0) >= RULES.sensorFloor && Boolean(observerFor(view));
 }
 
-function needsFix(s, site) {
+function needsCorridorFix(s, site) {
   const corridor = SURVEY_BY_SITE[site];
   if (!corridor || !Object.hasOwn(SURVEY_BY_SITE, site)) return false;
   const record = recordOf(s, corridor.id);
   return !record?.filed && !record?.fixes.some((fix) => fix.site === site);
 }
 
-function recordFix(s, view, site, observer, manual = false) {
-  if (!needsFix(s, site)) return false;
+function needsFix(s, site) {
+  return needsCorridorFix(s, site) || Boolean(longRoadLead(s, site));
+}
+
+function recordCorridorFix(s, view, site, observer, manual = false) {
+  if (!needsCorridorFix(s, site)) return false;
   const corridor = SURVEY_BY_SITE[site];
   const record = s.surveyCharts.records[corridor.id] ??= { fixes: [], filed: null };
   record.fixes.push({ site, day: s.day, observer: observer.name, ship: view.ship.name });
@@ -66,6 +73,11 @@ function recordFix(s, view, site, observer, manual = false) {
     (...args) => view.grantXp(...args), false);
   s.log(observer.name + ' recorded a survey fix at ' + PLACES[site].name + ' aboard ' + view.ship.name + '.');
   return true;
+}
+
+function recordFix(s, view, site, observer, manual = false) {
+  const corridor = recordCorridorFix(s, view, site, observer, manual);
+  return recordLongRoadSample(s, view, site, observer) || corridor;
 }
 
 export function recordSurveyJob(s, view, contract, result, routeSites) {
@@ -83,7 +95,8 @@ function sweepBlocker(s) {
 
 export function surveyOptions(s, routeSites) {
   return routeSites.filter((site) => needsFix(s, site)).map((site) => ({
-    id: site, name: PLACES[site].name, lead: SURVEY_BY_SITE[site].lead, blocker: sweepBlocker(s), fuel: RULES.scanFuel
+    id: site, name: PLACES[site].name, lead: needsCorridorFix(s, site) ? SURVEY_BY_SITE[site].lead : longRoadLead(s, site),
+    blocker: sweepBlocker(s), fuel: RULES.scanFuel
   }));
 }
 

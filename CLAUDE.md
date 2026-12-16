@@ -218,7 +218,7 @@ The bot's output line shows:
 - **History:** **the Meridian War ended two hundred years ago.**
   - **The Union of Inner Worlds** won and runs the Reach: the Patrol, customs and the bank (Canaan Mutual).
   - **The Meridian Free Fleet** lost and left on **the Long Withdrawal**, past the Shoals.
-  - Their echo is a **thread to pull on later**: the Kittiwake's old Free Fleet band (`ECHO_LINES`, `s.echoes`).
+  - The Kittiwake’s old Free Fleet band (`ECHO_LINES`, `s.echoes`) can lead to the optional Long Road investigation. The reply at Ninefold explains the rescue band and civilian manifests. The fleet’s final destination stays unresolved.
 - **The derelict:** a Petrel-class warship, true name **Kittiwake**, in orbit around **Tessel**, a moon of the gas giant **Carrow**, near Hollow Drift.
 - **Regions:**
   - **The Tally Reach:** New Canaan, Kejik Gate, Arclight Yard, Hollow Drift, Vesta Ring, Blackline Expanse.
@@ -275,6 +275,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.51:** the Long Road signal is an optional playable route across Quiet Meridian and Longward, with real sweep evidence and a saved reply and decision at Ninefold.
 - **v3.6.50:** qualified shore instructors coach actual courses, earn leadership practice and take 80 GT in teaching pay per day of attendance.
 - **v3.6.49:** fleet tenders forecast cash margin, paid jobs and patrol terms retain actual expenses, and remote fleets can hold after two consecutive autonomous losses.
 - **v3.6.48:** company personnel finder with actual location and career readout, command candidates, officer posts, deputies, courses and co-docked transfers.
@@ -319,6 +320,6 @@ The phased plan is `docs/VISION.md` §5; the near-term notes are `docs/ROADMAP.m
 - **Level-10 XP pacing:** crew reach the level cap too fast in long careers. Still open; look at XP gains in `Growth.js` and `CrewMember.js` against `XP_PER_LEVEL`.
 - **Reckless bot:** loses most careers since v3.3, because it fights every raider. That's intended, but watch for it creeping into careful play.
 - **Copperhead:** the Consortium prevailed in 15 of 18 control runs. The Reach dispatch shifts the vote immediately, and a 2,800 GT Kejik Gate shipment can give the Freeholds additional support. Both are one-time actions.
-- **Free Fleet echo thread:** set up in v3.2 and waiting for a payoff (a later story arc, perhaps tied to the Long Withdrawal and the colony goal).
+- **Free Fleet echo thread:** v3.6.51 explains the call sign and the Ninefold watch. The last recorded direction of the withdrawal remains available for a later expedition.
 - **More conflicts:** the crisis engine in `Factions.js` is generic, so a new conflict is mostly data plus events.
 - **Contract cards:** could show the faction of each end.

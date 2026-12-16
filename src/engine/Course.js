@@ -40,7 +40,7 @@ export function placeWeights(s, placeId, from, to) {
   if (w.patrol) w.patrol *= clamp(sec / 60, 0.2, 1.6) * (has('patrol-sweep') || has('customs-crackdown') ? 1.6 : 1) * ((s.heat ?? 0) >= 40 ? 1.4 : 1);
   if (lane.includes('lane-storm')) w.ion = (w.ion ?? 0) * 3 + 20;
   if (w.merchant && has('boom')) w.merchant *= 1.5;
-  if (s.derelict?.status !== 'rescued') delete w.echo;
+  if (s.derelict?.status !== 'rescued' || s.longRoad?.reply) delete w.echo;
   return Object.fromEntries(Object.entries(w).filter(([, v]) => v > 0).map(([k, v]) => [k, Math.round(v * 10) / 10]));
 }
 

@@ -139,6 +139,13 @@ export function newInstructorGame() {
   return { ...fixture, novice };
 }
 
+export function newLongRoadGame() {
+  const game = newFleetCommandGame({ shipCount: 2 });
+  game.ship.location = 'quorum-radio';
+  game.generateRecruitmentPool();
+  return game;
+}
+
 export function newFormationBattleGame({ seed = 1235, difficulty, shipId, staged = false } = {}) {
   const game = newFleetCommandGame({ seed, difficulty, shipId, shipCount: 6 });
   const require = (result) => { if (!result.ok) throw new Error(result.message); };

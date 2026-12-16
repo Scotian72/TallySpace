@@ -51,6 +51,7 @@ import * as Hq from './CompanyHq.js';
 import { buyPortCare } from './PortCare.js';
 import * as FrontierWork from './FrontierWork.js';
 import * as SurveyCharts from './SurveyCharts.js';
+import * as LongRoad from './LongRoad.js';
 import { dueSurvivorScene, loadSurvivorBond } from './SurvivorBonds.js';
 import * as Characters from './Characters.js';
 import { RESCUE_RECRUIT } from '../data/characters.js';
@@ -122,6 +123,7 @@ export default class GameSession {
     this.robotics = Robotics.emptyRobotics();
     this.contacts = Contacts.newContacts();
     this.surveyCharts = SurveyCharts.newSurveyCharts();
+    this.longRoad = LongRoad.newLongRoad();
     this.navigationPins = [];
     this.demand = Demand.newDemand();
     this.patrolContracts = PatrolContracts.newPatrolContracts();
@@ -316,6 +318,7 @@ export default class GameSession {
     s.robotics = Robotics.loadRobotics(data.robotics, s.day);
     s.contacts = Contacts.loadContacts(s, data.contacts);
     s.surveyCharts = SurveyCharts.loadSurveyCharts(data.surveyCharts, s.day);
+    s.longRoad = LongRoad.loadLongRoad(data.longRoad, s.day);
     s.navigationPins = Array.isArray(data.navigationPins) ? [...new Set(data.navigationPins.filter((id) =>
       typeof id === 'string' && Object.hasOwn(systemById, id) && Contacts.chartKnown(s, systemById[id].region)))].slice(0, 32) : [];
     Contacts.applyOccupation(s);
@@ -384,6 +387,7 @@ export default class GameSession {
       robotics: deepCopy(this.robotics),
       contacts: deepCopy(this.contacts),
       surveyCharts: deepCopy(this.surveyCharts),
+      longRoad: deepCopy(this.longRoad),
       navigationPins: [...this.navigationPins],
       demand: deepCopy(this.demand),
       hiringBoard: deepCopy(this.hiringBoard),
@@ -704,6 +708,8 @@ export default class GameSession {
   plotCourse(to) { return Course.plotCourse(this, to); }
   scoutCourse(index) { return Course.gullScout(this, index); }
   getSurveyRegionView(region) { return SurveyCharts.surveyRegionView(this, region); }
+  getLongRoadView() { return LongRoad.longRoadView(this); }
+  longRoadAction(action, value) { return this.guard() ?? LongRoad.longRoadAction(this, action, value); }
   getSurveyOptions() {
     const plan = this.ship.travelPlan;
     return plan ? SurveyCharts.surveyOptions(this, Course.lanePlaces(plan.from, plan.to)) : [];
