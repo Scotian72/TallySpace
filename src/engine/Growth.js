@@ -211,13 +211,15 @@ export function answerRaise(s, c, agree, { ignored = false, entry = null, counte
   c.raiseRefusals = (c.raiseRefusals ?? 0) + 1;
   const worth = marketWage(c);
   if (c.raiseRefusals >= G.leaveAfterRefusals && worth >= current * G.leaveIfWorthRatio && !c.isFounder) {
-    if (entry) {
+    if (entry || s.ship.travelPlan) {
+      const ship = entry?.ship ?? s.ship;
       c.leavingForPay = true;
-      return { ok: true, message: s.log(`${c.name} has another offer at ${formatTallies(worth)}/day and plans to leave ${entry.ship.name} at the next port.`) };
+      return { ok: true, message: s.log(`${c.name} plans to leave ${ship.name} at the next port to look for ${formatTallies(worth)}/day.`) };
     }
+    s.recordCrewDeparture(c, s.ship, 'pay');
     s.removeCrewMember(c);
     s.stats.crewQuit += 1;
-    const gone = `${c.name} has taken a job with another outfit at ${formatTallies(worth)}/day. Three times they asked; three times you said no.`;
+    const gone = `${c.name} left to look for a berth paying ${formatTallies(worth)}/day after three unsuccessful pay talks.`;
     s.log(gone);
     return { ok: true, message: gone, left: true };
   }

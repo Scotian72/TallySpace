@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { crewStrain, reviewOpen, safetyBlocker } from '../src/engine/CrewSafety.js';
+import { advanceDepartures } from '../src/engine/CrewDepartures.js';
 import { noteJobMoment, rememberJob } from '../src/engine/CrewJobMemory.js';
 import { crewNameLocked } from '../src/engine/CrewNames.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_CARRIERS } from '../src/data/companies.js';
@@ -1682,7 +1683,10 @@ function signOn(g, id) {
   return c;
 }
 const hand = (g, attrs = {}) => {
-  const c = new CrewMember({ name: `Hand ${g.company.crew.length}`, attributes: { command: 50, navigation: 50, engineering: 50, tactical: 50, ...attrs } });
+  const names = new Set([...g.company.crew.map(({ name }) => name), ...g.formerCrewNames()]);
+  let number = g.company.crew.length;
+  while (names.has(`Hand ${number}`)) number += 1;
+  const c = new CrewMember({ name: `Hand ${number}`, attributes: { command: 50, navigation: 50, engineering: 50, tactical: 50, ...attrs } });
   g.company.addCrewMember(c);
   c.joinedDay = g.day;
   g.ship.crewCount = g.company.crew.length;
@@ -7856,6 +7860,105 @@ test('OY3 field stations can mount their own kits without stocking general yard 
   assert.ok(g.hasModule(id));
   assert.equal(g.getCargoCapacity(), cargo - 6);
   assert.equal(new Set(Object.values(OUTER_YARD_MODULES).map(({ yard }) => systemById[yard].region)).size, OUTER_REGIONS.length);
+});
+
+test('CRW1 a released named crew member can return with their history and story progress', () => {
+  let g = newTestGame();
+  const def = CHARACTER_BY_ID['outer-loam-crown-graft'];
+  g.ship.location = def.station;
+  const candidate = Characters.makeCandidate(def);
+  candidate.loyalty = 80;
+  assert.ok(g.signCrew(candidate).ok);
+  const originalStory = g.characters[def.id];
+  originalStory.stage = 1;
+  originalStory.flags.firstDuty = true;
+  originalStory.story.push('Completed a watch at Graft House.');
+  candidate.career.watches = 8;
+  candidate.experience = 40;
+  assert.ok(g.dismissCrew(g.company.crew.indexOf(candidate)).ok);
+  const [record] = g.getCrewDepartures();
+  assert.equal(record.port, g.ship.location);
+  assert.equal(g.characters[def.id].status, 'left');
+  assert.equal(g.rehireCrew(record.id, 'flagship').ok, false);
+  g.day = record.opens;
+  g = roundTrip(g);
+  const [ready] = g.getCrewDepartures();
+  const cash = g.company.cash;
+  assert.ok(ready.ready);
+  assert.ok(g.rehireCrew(ready.id, 'flagship').ok);
+  assert.equal(g.company.cash, cash - ready.terms.signing);
+  const returned = g.company.crew.find((person) => person.characterId === def.id);
+  assert.equal(returned.experience, 40);
+  assert.equal(returned.career.watches, 8);
+  assert.equal(g.characters[def.id].stage, 1);
+  assert.equal(g.characters[def.id].flags.firstDuty, true);
+  assert.equal(g.characters[def.id].status, 'aboard');
+  assert.ok(g.characters[def.id].story.some((line) => line.includes('Completed a watch')));
+  assert.equal(g.rehireCrew(record.id, 'flagship').ok, false);
+});
+
+test('CRW2 a crew member who gives notice underway disembarks at the actual destination', () => {
+  let g = newTestGame();
+  const person = g.company.crew.find((member) => member !== g.ship.captain && !member.isFounder);
+  assert.ok(g.travel('arclight-yard').ok);
+  person.leavingAtPort = true;
+  for (const point of g.ship.travelPlan.points) point.truth = 'quiet';
+  g = roundTrip(g);
+  assert.ok(g.company.crew.find(({ name }) => name === person.name)?.leavingAtPort);
+  assert.deepEqual(g.getCrewDepartures(), []);
+  for (let i = 0; i < 10 && g.ship.travelPlan; i++) play(g, 1);
+  const [record] = g.getCrewDepartures();
+  assert.equal(g.ship.location, 'arclight-yard');
+  assert.equal(record.port, 'arclight-yard');
+  assert.equal(record.name, person.name);
+  assert.equal(record.reason, 'morale');
+  assert.ok(!g.company.crew.some(({ name }) => name === person.name));
+});
+
+test('CRW3 a former crew member can accept a remote berth with a temporary civilian-work agreement', () => {
+  let g = newFleetCommandGame({ shipCount: 2 });
+  const [entry] = g.fleet;
+  const person = entry.crew.find((member) => member !== entry.ship.captain);
+  person.loyalty = 80;
+  person.crewJobs = [{ day: g.day, from: 'new-canaan', to: 'arclight-yard', ship: entry.ship.name, type: 'Freight', result: 'FAILURE', pressure: 2, id: 'failed-old-freight', moments: [] }];
+  g.recordCrewDeparture(person, entry.ship, 'safety');
+  entry.crew.splice(entry.crew.indexOf(person), 1);
+  entry.ship.crewCount = entry.crew.length;
+  const [record] = g.getCrewDepartures();
+  g.ship.location = 'arclight-yard';
+  g.day = record.opens;
+  g = roundTrip(g);
+  const [ready] = g.getCrewDepartures();
+  assert.equal(ready.targets[0].id, entry.id);
+  const cash = g.company.cash;
+  assert.ok(g.rehireCrew(ready.id, entry.id).ok);
+  assert.equal(g.company.cash, cash - ready.terms.signing);
+  const returned = g.getFleetShip(entry.id).crew.find(({ name }) => name === person.name);
+  assert.equal(returned.crewJobs[0].id, 'failed-old-freight');
+  assert.equal(returned.civilDutiesThrough, g.day + 13);
+  assert.match(safetyBlocker([returned], g.getFleetShip(entry.id).ship, { type: 'Escort', risk: 45 }, g.day), /civilian duties/);
+  assert.equal(safetyBlocker([returned], g.getFleetShip(entry.id).ship, { type: 'Freight', risk: 30 }, g.day), null);
+  assert.equal(g.ship.location, 'arclight-yard');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CRW4 an expired reunion offer can end with a paid berth at a competing carrier', () => {
+  const g = newTestGame();
+  const index = g.company.crew.findIndex((person) => !person.isFounder && !person.isPartner);
+  const person = g.company.crew[index];
+  person.loyalty = 60;
+  assert.ok(g.dismissCrew(index).ok);
+  const [record] = g.getCrewDepartures();
+  const firm = g.demand.vesta.competition.firms.entrant;
+  firm.review = g.day + 38;
+  g.demand.vesta.accounts.entrant = 27000;
+  g.day = record.closes + 1;
+  advanceDepartures(g);
+  assert.equal(g.getCrewDepartures()[0].employer, 'keelbridge');
+  assert.equal(g.demand.vesta.accounts.entrant, 27000 - person.wage * 3);
+  assert.equal(g.rehireCrew(record.id, 'flagship').ok, false);
+  advanceDepartures(g);
+  assert.equal(g.demand.vesta.accounts.entrant, 27000 - person.wage * 3);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

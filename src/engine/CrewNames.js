@@ -66,7 +66,7 @@ export function renameCrew(s, roster, index, rawName) {
   if (person.name === name) return { ok: true, message: '' };
   const others = [...s.company.crew, ...s.company.availableCrew, ...s.fleet.flatMap((entry) => entry.crew), ...(s.derelict?.crew ?? [])]
     .filter((member) => member !== person).map((member) => member.name);
-  const taken = new Set([...others, ...canonicalNames, ...waypointSurvivorNames(s), ...applicantNames(s)].map(nameKey));
+  const taken = new Set([...others, ...canonicalNames, ...waypointSurvivorNames(s), ...applicantNames(s), ...s.formerCrewNames()].map(nameKey));
   if (taken.has(nameKey(name))) return s.say('That name already belongs to another person.', false);
   const oldName = person.name;
   updateLiveNames(s, oldName, name);

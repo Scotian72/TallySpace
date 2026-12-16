@@ -275,6 +275,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.43:** former crew leave at a physical port, can accept a rival berth or rejoin on new wages and safety terms, and retain their real crew and story records.
 - **v3.6.42:** six outer hull classes with local design options and ten regional upgrade modules. Field workbenches only fit their local kit. Find equipment by name on the Bridge chart.
 - **v3.6.41:** assign a remote ship’s training lead and odds floor. Captains supervise that crew member on suitable solo jobs or scheduled freight and report who did the work.
 - **v3.6.40:** ten outer freight corridors and broker offices, 30 new competing carriers, and ten paid factory import links. The Atlas shows all active corridors with sector links.

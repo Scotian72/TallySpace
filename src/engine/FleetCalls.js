@@ -306,6 +306,8 @@ export function handleResignation(s, entry) {
   if (!c?.resigning || entry.ship.travelPlan) return;
   entry.crew = entry.crew.filter((m) => m !== c);
   c.setCaptainStatus(false);
+  s.recordCrewDeparture(c, entry.ship, 'command');
+  entry.ship.crewCount = entry.crew.length;
   const next = promoteCaptain(s, entry);
   s.stats.crewQuit += 1;
   report(s, entry, `${c.name} resigned: "You hired a captain. Let me be one." ${next ? `${next.name} takes command.` : 'Nobody is left to command her.'}`);

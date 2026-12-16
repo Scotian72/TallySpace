@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.42)
+## 1. Where things stand (v3.6.43)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.43 tracks where former crew actually leave, allows some to return under new terms, and records when another carrier signs them instead.
 
 V3.6.42 adds six outer-yard hulls with six specialist components, plus ten locally fitted upgrades. Routes give companies reasons to visit particular shipyards and service ports as they grow.
 

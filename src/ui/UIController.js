@@ -375,7 +375,7 @@ export default class UIController {
       this.onAction('order-ship', { design: { ...this.design }, name: this.designName });
       return;
     }
-    if (action === 'crew-hiring-board') {
+    if (action === 'crew-hiring-board' || action === 'rehire-crew') {
       const targetShip = target.closest('.recruit').querySelector('select')?.value;
       if (targetShip) this.onAction(action, { id: arg, target: targetShip });
       return;
@@ -2044,7 +2044,9 @@ export default class UIController {
         <button type="button" class="btn-secondary" data-action="crew-training" data-arg="${roster}|${index}|enroll" ${disabled || training.blocker ? 'disabled' : ''}>Enroll ${esc(person.name)}</button>
         ${training.blocker ? `<p class="subtext">${esc(training.blocker)}</p>` : ''}` : '';
     const care = careQuote(s, ship, person);
-    return `${care ? `<div class="crew-training"><button type="button" class="btn-secondary" data-action="crew-care" data-arg="${roster}|${index}" ${disabled || care.blocker ? 'disabled' : ''}>Treat ${esc(person.name)} · ${money(care.fee)}</button>
+    return `${person.leavingAtPort ? '<p class="warning">Plans to leave at the next port.</p>' : ''}
+      ${person.civilDutiesThrough >= s.day ? `<p class="subtext">Civilian duties agreed through day ${person.civilDutiesThrough}.</p>` : ''}
+      ${care ? `<div class="crew-training"><button type="button" class="btn-secondary" data-action="crew-care" data-arg="${roster}|${index}" ${disabled || care.blocker ? 'disabled' : ''}>Treat ${esc(person.name)} · ${money(care.fee)}</button>
       <span class="subtext"> ${care.blocker ? esc(care.blocker) : 'Shorten recovery by ' + care.days + ' day(s).'}</span></div>` : ''}
       ${control ? `<div class="crew-training">${control}</div>` : ''}
       <details class="crew-record"><summary>${command.ready ? 'Qualified for ship command' : ship.captain === person ? 'Captain on trial · Service record' : 'Command readiness and experience'}</summary>
@@ -2143,6 +2145,7 @@ export default class UIController {
     const { company, ship } = s;
     const robotics = s.getRoboticsView();
     const hiring = s.getHiringBoard();
+    const former = s.getCrewDepartures();
     const docked = !ship.travelPlan;
     const posts = POST_IDS.map((id) => { const h = company.crew.find((c) => c.post === id); return `<span class="post-sum ${h ? '' : 'post-sum--open'}">${esc(POSTS[id].name)}: ${h ? `${esc(h.name)} <small>${esc(rankOf(h).name)}</small>` : 'open'}</span>`; }).join('');
     const crew = company.crew.map((c, i) => this.crewCard(s, c, i)).join('');
@@ -2168,7 +2171,8 @@ export default class UIController {
         <div class="panel-head"><h2>Crew</h2>
           <div class="controls"><span class="subtext">Payroll ${money(s.dailyWages)}/day · avg fatigue ${Math.round(s.averageFatigue())}</span>
           <button type="button" data-action="rest" ${!docked || s.isOver || s.lastRestDay === s.day ? 'disabled' : ''}>Shore leave<small>${money(m.restCost)}</small></button></div></div>
-        ${hiring.applicants.length || robotics.units.length || robotics.offers.length || robotics.specialists.length || robotics.petition ? `<div class="controls">
+        ${former.length || hiring.applicants.length || robotics.units.length || robotics.offers.length || robotics.specialists.length || robotics.petition ? `<div class="controls">
+          ${former.length ? '<button type="button" class="btn-ghost" data-action="crew-section" data-arg="crew-departures">Former crew</button>' : ''}
           ${hiring.applicants.length ? '<button type="button" class="btn-ghost" data-action="crew-section" data-arg="crew-hiring-exchange">Hiring exchange</button>' : ''}
           ${robotics.units.length || robotics.offers.length ? '<button type="button" class="btn-ghost" data-action="crew-section" data-arg="crew-robots">Task robots</button>' : ''}
           ${robotics.specialists.length || robotics.petition ? '<button type="button" class="btn-ghost" data-action="crew-section" data-arg="crew-specialists">Specialist contracts</button>' : ''}
@@ -2183,9 +2187,43 @@ export default class UIController {
         <ul class="recruits">${recruits || '<li class="subtext">Nobody looking for work right now.</li>'}</ul>
       </div>
       ${this.hiringExchange(s, hiring)}
+      ${this.formerCrewPanel(s, former)}
       ${this.roboticsPanels(s, robotics)}`;
   }
 
+
+  formerCrewPanel(s, records) {
+    if (!records.length) return '';
+    const active = records.filter(({ outcome }) => !outcome);
+    const history = records.filter(({ outcome }) => outcome).slice(0, 10);
+    const disabled = Boolean(s.guard());
+    return `<section class="panel" id="crew-departures" tabindex="-1">
+      <div class="panel-head"><h2>Former crew</h2>${active.length ? `<span class="subtext">${active.length} still at their departure ports</span>` : ''}</div>
+      ${active.length ? `<ul class="recruits">${active.map((record) => {
+        const station = systemById[record.port];
+        const options = record.targets.filter(({ free }) => free > 0);
+        const status = !record.willing ? 'Declined another berth with your company.'
+          : record.ready ? `Available through day ${record.closes}.` : `Will discuss a berth from day ${record.opens}.`;
+        return `<li class="recruit">${avatar(record.person, 48)}
+          <div class="crew-body">
+            <strong>${esc(record.name)}</strong>
+            <p class="subtext">Day ${record.day} · ${esc(record.label)} · ${esc(station.name)}</p>
+            <p>${esc(status)}</p>
+            ${record.terms ? `<p class="subtext">${money(record.terms.wage)}/day base pay · ${money(record.terms.signing)} signing payment
+              ${record.terms.safeDays ? ` · ${record.terms.safeDays} days of civilian duties` : ''}</p>` : ''}
+          </div>
+          ${record.targets.length ? `<div class="crew-transfer"><label><span>Ship berth</span><select aria-label="Ship for ${esc(record.name)}">${options.map(({ id, name }) =>
+              `<option value="${esc(id)}">${esc(name)}</option>`).join('') || '<option value="">All docked ships are full</option>'}</select></label>
+            <button type="button" class="btn-secondary" data-action="rehire-crew" data-arg="${esc(record.id)}"
+              ${disabled || !options.length || s.company.cash < record.terms.signing ? 'disabled' : ''}>Rehire ${esc(record.name)}</button></div>`
+            : record.willing ? `<button type="button" class="btn-secondary" data-action="company-port" data-arg="${esc(record.port)}">Find ${esc(station.short)}</button>` : ''}
+        </li>`;
+      }).join('')}</ul>` : ''}
+      ${history.length ? `<details ${active.length ? '' : 'open'}><summary>Where people went</summary><ul class="fleet-reports">${history.map((entry) =>
+        `<li>Day ${entry.settled} · ${esc(entry.name)} ${entry.outcome === 'returned' ? 'returned to your company'
+          : entry.employer ? 'signed with ' + esc(COMPANY_BY_ID[entry.employer]?.name ?? 'another carrier') : 'left to look for work elsewhere'}.</li>`).join('')}</ul></details>` : ''}
+    </section>`;
+  }
 
   hiringExchange(s, { applicants, placements }) {
     if (!applicants.length && !placements.length) return '';

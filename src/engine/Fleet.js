@@ -42,6 +42,7 @@ import { smallCraftOf, canFlyContract } from '../data/smallCraft.js';
 import { berthValue, clearSoldCraft, flightCrewBlocker, stowedCraft } from './Hangar.js';
 import { destinationAccess, notePort } from './Contacts.js';
 import { applicantNames } from './CrewHiringBoard.js';
+import { departureReason, moraleDeparture } from './CrewDepartures.js';
 import { checkIn, itineraryOrder, normalizeDispatch, pendingStops } from './DispatchItinerary.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -508,7 +509,7 @@ export function transferDestinations(s, entryId) {
     .map(({ id, ship, crew }) => ({ id, name: ship.name, berths: Math.max(0, ship.maxCrew - crew.length) }));
 }
 
-function releaseShipAssignments(ship, crew, person) {
+export function releaseShipAssignments(ship, crew, person) {
   delete person.apprentice;
   delete person.mentorStudent;
   for (const mate of crew) {
@@ -624,17 +625,17 @@ export function hireToFleet(s, entryId, recruitIndex) {
   return signFleetCrew(s, entry, candidate, { recruitIndex });
 }
 
-export function signFleetCrew(s, entry, candidate, { recruitIndex = null, signing = null } = {}) {
+export function signFleetCrew(s, entry, candidate, { recruitIndex = null, signing = null, returning = false } = {}) {
   if (entry.crew.length >= entry.ship.maxCrew) return s.say(`The ${entry.ship.name} has no free bunk.`, false);
-  const rescueBlocker = Characters.survivorHireBlocker(s, candidate);
+  const rescueBlocker = returning ? null : Characters.survivorHireBlocker(s, candidate);
   if (rescueBlocker) return s.say(rescueBlocker, false);
   const bonus = signing ?? dailyPay(s, candidate, entry.ship, entry.id);
   if (s.company.cash < bonus) return s.say(`Cannot hire ${candidate.name}: not enough cash for the signing bonus.`, false);
   if (recruitIndex !== null) s.company.availableCrew.splice(recruitIndex, 1);
   spend(s, entry, bonus, 'otherExpense');
   entry.crew.push(candidate);
-  Characters.onHired(s, candidate);
-  CrewCareer.recordPosting(s, candidate, entry.ship, 'Signed on at ' + systemById[entry.ship.location].short);
+  Characters.onHired(s, candidate, { returning, port: entry.ship.location });
+  CrewCareer.recordPosting(s, candidate, entry.ship, (returning ? 'Signed on again at ' : 'Signed on at ') + systemById[entry.ship.location].short);
   entry.ship.crewCount = entry.crew.length;
   s.stats.hires += 1;
   const promoted = !entry.ship.captain && candidate.isFit;
@@ -848,7 +849,14 @@ export function sellFleetShip(s, entryId) {
   if (q.blocker) return s.say(`Can't sell the ${entry.ship.name}: ${q.blocker}`, false);
   clearSoldCraft(s, entry);
   const movers = entry.crew.slice(0, q.keep);
-  movers.forEach((c) => { c.setCaptainStatus(false); s.company.crew.push(c); });
+  for (const person of movers) {
+    releaseShipAssignments(entry.ship, entry.crew, person);
+    person.setCaptainStatus(false);
+    person.post = null;
+    s.company.crew.push(person);
+    CrewCareer.recordPosting(s, person, s.ship, 'Transferred when ' + entry.ship.name + ' was sold');
+  }
+  for (const person of entry.crew.slice(q.keep)) s.recordCrewDeparture(person, entry.ship, 'sale');
   s.ship.crewCount = s.company.crew.length;
   s.company.cash += q.value;
   s.trackFinance({ income: q.value });
@@ -913,12 +921,6 @@ function crewDay(s, entry, mods, docked) {
   const { rng } = s;
   const healRate = modValue(mods, 'healMult');
   entry.crew = entry.crew.filter((c) => {
-    if (docked && c.leavingForPay) {
-      s.stats.crewQuit += 1;
-      c.post = null;
-      report(s, entry, `${c.name} left for a better-paying berth.`);
-      return false;
-    }
     const personal = personalEffects(c);
     c.updateDaily(rng, {
       fatigueRange: [2, 6],
@@ -931,10 +933,13 @@ function crewDay(s, entry, mods, docked) {
     c.recoverDay(healRate);
     const safety = safetyUpdate(c, s.day);
     safetyUpdateLines(c, { ...safety, leaves: docked && safety.leaves }, ship.location, s.day).forEach((line) => report(s, entry, line));
-    if ((docked && safety.leaves) || c.shouldQuit(rng, modValue(personal, 'quitMult'))) {
+    moraleDeparture(s, c, docked, modValue(personal, 'quitMult'));
+    const reason = docked ? departureReason(c, s.day) : null;
+    if (reason) {
       s.stats.crewQuit += 1;
-      c.post = null;
-      if (!docked || !safety.leaves) report(s, entry, `${c.name} quit. Low morale and too little pay.`);
+      s.recordCrewDeparture(c, ship, reason);
+      if (!safety.leaves) report(s, entry, reason === 'pay' ? `${c.name} left for a better-paying berth at ${systemById[ship.location].short}.`
+        : `${c.name} left at ${systemById[ship.location].short}.`);
       return false;
     }
     return true;
@@ -966,6 +971,7 @@ function portDay(s, entry, view) {
       const names = new Set([...s.company.crew, ...s.fleet.flatMap((e) => e.crew)].map((c) => c.name));
       Characters.waypointSurvivorNames(s).forEach((name) => names.add(name));
       applicantNames(s).forEach((name) => names.add(name));
+      s.formerCrewNames().forEach((name) => names.add(name));
       s.crewGenerator.generateUniqueBatch(missing, names, here.id).forEach((hand) => {
         const bonus = dailyPay(s, hand, ship, entry.id);
         if (spare() < bonus) return;
@@ -1306,12 +1312,34 @@ function travelDay(s, entry, view, mods) {
   ship.travelPlan = null;
   Demand.finishAssignmentVoyage(s, entry);
   notePort(s, destination.id);
+  if (!s.taskFleetFor(entry.id)?.run) finishFleetDepartures(s, entry);
   checkIn(s, ship.name, entry.orders.dispatch, destination.id);
   if (entry.orders.sendTo === ship.location) {
     entry.orders.sendTo = null;
     entry.orders.hold = true;
     report(s, entry, `Arrived at ${destination.short} as ordered. Holding for you.`);
   }
+}
+
+export function finishFleetDepartures(s, entry) {
+  const ship = entry.ship;
+  if (ship.travelPlan) return;
+  const headcount = entry.crew.length;
+  entry.crew = entry.crew.filter((person) => {
+    const reason = departureReason(person, s.day);
+    if (!reason) return true;
+    s.recordCrewDeparture(person, ship, reason);
+    s.stats.crewQuit += 1;
+    const action = reason === 'pay' ? ' left for a better-paying berth at ' : ' signed off at ';
+    report(s, entry, person.name + action + systemById[ship.location].short + '.');
+    return false;
+  });
+  if (!entry.crew.some(({ name }) => name === entry.orders.trainee)) entry.orders.trainee = null;
+  if (!entry.crew.some(({ name }) => name === entry.successor)) entry.successor = null;
+  ship.crewCount = entry.crew.length;
+  if (!entry.crew.includes(ship.captain)) promoteCaptain(s, entry);
+  handleResignation(s, entry);
+  if (entry.crew.length < headcount) s.reconcileCharacters();
 }
 
 function resolveFleetContract(s, entry, view, mods) {

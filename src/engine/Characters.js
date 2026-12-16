@@ -216,13 +216,21 @@ export function addToPool(s) {
   }
 }
 
-export function onHired(s, c) {
-  c.joinedDay = s.day;
+export function onHired(s, c, { returning = false, port = s.ship.location } = {}) {
+  if (!returning || c.joinedDay == null) c.joinedDay = s.day;
   if (c.rescueMemory) s.waypointSurvivors = s.waypointSurvivors.filter(({ seed }) => seed !== c.rescueSeed);
   if (!c.characterId) return;
   delete c.pitch;
   s.characters = s.characters ?? {};
-  s.characters[c.characterId] = { stage: 0, joinedDay: s.day, lastBeatDay: s.day, flags: {}, story: [`Day ${s.day}: Signed on at ${short(s.ship.location)}.`], status: 'aboard' };
+  const previous = s.characters[c.characterId];
+  if (returning && previous) {
+    previous.status = 'aboard';
+    previous.lastBeatDay = s.day;
+    delete previous.leftDay;
+    storyNote(s, c.characterId, 'Returned to the company at ' + short(port) + '.');
+    return;
+  }
+  s.characters[c.characterId] = { stage: 0, joinedDay: s.day, lastBeatDay: s.day, flags: {}, story: [`Day ${s.day}: Signed on at ${short(port)}.`], status: 'aboard' };
   if (c.characterId === RESCUE_RECRUIT.id && s.rescueRecruit?.result === 'rescued') {
     c.loyalty = Math.max(c.loyalty, 74);
     s.characters[c.characterId].story.push(`Day ${s.rescueRecruit.day}: The company saved her from a breached relief cutter on the Vesta lane.`);

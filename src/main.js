@@ -312,6 +312,7 @@ const handlers = {
   'fleet-transfer-out': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFlagship(id, i)); },
   'fleet-transfer-between': ({ from, to, index }) => commit(session.transferCrew(from, to, index)),
   'crew-hiring-board': ({ id, target }) => commit(session.hireFromBoard(id, target)),
+  'rehire-crew': ({ id, target }) => commit(session.rehireCrew(id, target)),
   'fleet-hire': (arg) => { const [id, i] = String(arg).split('|'); commit(session.hireToFleet(id, i)); },
   'fleet-rename': (id) => {
     const entry = session.getFleetShip(id);

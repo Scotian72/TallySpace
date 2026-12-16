@@ -63,6 +63,8 @@ export function safetyBlocker(crew, ship, contract, day) {
   const type = contract.type;
   const unsafe = contract.risk >= 55 || ship.integrity < 45 || type === 'Escort' || CONTRACT_TYPES[type]?.combat || CONTRACT_TYPES[type]?.illegal;
   if (!unsafe) return null;
+  const agreement = crew.find(({ civilDutiesThrough }) => civilDutiesThrough >= day);
+  if (agreement) return `${agreement.name} agreed to civilian duties through day ${agreement.civilDutiesThrough}. Choose safer work for this ship.`;
   const person = crew.find((member) => crewStrain(member, day) >= refusalAt(member));
   if (!person) return null;
   const last = latestHardJob(person, day);

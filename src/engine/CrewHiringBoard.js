@@ -41,7 +41,7 @@ export function applicantNames(s) {
 
 function reservedNames(s) {
   const crew = [...s.company.crew, ...s.company.availableCrew, ...s.fleet.flatMap(({ crew }) => crew), ...(s.derelict?.crew ?? [])];
-  return new Set([...crew.map(({ name }) => name), ...applicantNames(s), ...characterNames(), ...waypointSurvivorNames(s),
+  return new Set([...crew.map(({ name }) => name), ...applicantNames(s), ...s.formerCrewNames(), ...characterNames(), ...waypointSurvivorNames(s),
     ...SPECIALISTS.map(({ name }) => name)].map((name) => name.normalize('NFC').toLowerCase()));
 }
 
@@ -88,10 +88,9 @@ function archive(s, application, outcome, employer = null, paid = 0) {
   book.placements.length = Math.min(archiveLimit, book.placements.length);
 }
 
-function competingOffer(s, application) {
-  const region = systemById[COMPANY_BY_ID[application.company].home].region;
-  const signing = application.person.wage * signingDays;
-  const employers = COMPANIES.filter((company) => company.id !== application.company && company.regions.includes(region)
+export function placeWithCarrier(s, port, signing, excluded = null) {
+  const region = systemById[port].region;
+  const employers = COMPANIES.filter((company) => company.id !== excluded && company.regions.includes(region)
     && hasCarrier(company.id)).flatMap((company) => {
     const current = carrierOperation(s, company.id);
     if (!current || current.model === 'closed' || current.cash < signing + 1200) return [];
@@ -99,21 +98,24 @@ function competingOffer(s, application) {
     const firm = s.demand[route].competition.firms[key];
     return firm.review ? [{ company, cash: current.cash, route, key, signing }] : [];
   }).sort((a, b) => b.cash - a.cash || a.company.id.localeCompare(b.company.id));
-  return employers[0] ?? null;
+  const best = employers[0];
+  if (!best) return null;
+  s.demand[best.route].accounts[best.key] -= best.signing;
+  return best.company;
 }
 
 export function advanceHiringBoard(s) {
   for (const applicant of s.hiringBoard.applicants.filter(({ closes }) => s.day > closes)) {
-    const offer = competingOffer(s, applicant);
-    if (offer) {
-      s.demand[offer.route].accounts[offer.key] -= offer.signing;
-      archive(s, applicant, 'placed', offer.company.id, offer.signing);
-      s.log(`${applicant.person.name} accepted a berth with ${offer.company.name} for a ${formatTallies(offer.signing)} signing payment.`);
+    const signing = applicant.person.wage * signingDays;
+    const employer = placeWithCarrier(s, COMPANY_BY_ID[applicant.company].home, signing, applicant.company);
+    if (employer) {
+      archive(s, applicant, 'placed', employer.id, signing);
+      s.log(`${applicant.person.name} accepted a berth with ${employer.name} for a ${formatTallies(signing)} signing payment.`);
     } else archive(s, applicant, 'left');
   }
 }
 
-function localHulls(s, port) {
+export function hiringHulls(s, port) {
   return [{ id: 'flagship', ship: s.ship, crew: s.company.crew, entry: null },
     ...s.fleet.map((entry) => ({ id: entry.id, ship: entry.ship, crew: entry.crew, entry }))]
     .filter(({ ship }) => !ship.travelPlan && ship.location === port);
@@ -128,7 +130,7 @@ export function hiringBoardView(s) {
       const port = company.home;
       const person = application.person;
       if (s.day > application.closes || !chartKnown(s, systemById[port].region)) return [];
-      const targets = localHulls(s, port).map(({ id, ship, crew, entry }) => ({
+      const targets = hiringHulls(s, port).map(({ id, ship, crew, entry }) => ({
         id, name: ship.name, free: Math.max(0, ship.maxCrew - crew.length), wages: s.crewDailyPay(person, entry)
       }));
       return [{ ...application, companyName: company.name, port, targets, position: positions[application.role].name,
@@ -141,7 +143,7 @@ export function hireApplicant(s, id, target, sign) {
   const application = s.hiringBoard.applicants.find((item) => item.id === id && s.day <= item.closes);
   if (!application) return s.say('That crew member has left the hiring board.', false);
   const company = COMPANY_BY_ID[application.company];
-  const hull = localHulls(s, company.home).find(({ id }) => id === target);
+  const hull = hiringHulls(s, company.home).find(({ id }) => id === target);
   if (!hull || !chartKnown(s, systemById[company.home].region)) return s.say('Dock the hiring ship at ' + systemById[company.home].short + ' first.', false);
   const signing = application.person.wage * signingDays;
   const result = sign(application.person, hull.entry, signing);

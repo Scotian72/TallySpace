@@ -654,7 +654,13 @@ export function advanceTaskFleets(s) {
       if (s.pendingCombat?.formation?.id === group.id) continue;
       if (group.run.contact?.fight) Remote.advanceContact(s, group);
       if (group.run.contact?.fight) continue;
-      if (from === group.run.to) settleGroup(s, group);
+      if (from === group.run.to) {
+        settleGroup(s, group);
+        for (const { id } of group.members) {
+          if (id === FLAGSHIP) s.finishFlagshipDepartures();
+          else Fleet.finishFleetDepartures(s, Fleet.getFleetShip(s, id));
+        }
+      }
       continue;
     }
     if (group.patrol && group.order?.mode === 'hold' && !group.order.resume && !assignedElsewhere(s, group.id)) {
