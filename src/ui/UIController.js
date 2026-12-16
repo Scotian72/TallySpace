@@ -4,6 +4,7 @@
 import { carrierOperation } from '../engine/CompanyMarket.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_TIERS } from '../data/companies.js';
 import { companyOffer } from './CompanyWork.js';
+import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
 import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { systems, systemById, systemsIn } from '../data/systems.js';
@@ -217,6 +218,9 @@ export default class UIController {
     this.mapArrivalOrder = 'hold';
     this.mapRegion = null; // null: follow the ship
     this.mapOverview = false;
+    this.chartQuery = '';
+    this.chartCategory = 'all';
+    this.chartLookup = null;
     this.contractLeads = new Map();
     this.onAction = () => {};
     this.endModalClosed = false;
@@ -282,6 +286,10 @@ export default class UIController {
     });
     document.addEventListener('input', (e) => {
       if (e.target.id === 'design-name') this.designName = e.target.value;
+      if (e.target.id === 'chart-query') {
+        this.chartQuery = e.target.value;
+        this.refreshChartResults();
+      }
     });
     document.addEventListener('change', (e) => {
       const target = e.target.closest('select[data-action]');
@@ -475,8 +483,36 @@ export default class UIController {
       travel?.focus();
       return;
     }
+    if (action === 'chart-category') {
+      this.chartCategory = Object.hasOwn(MAP_LOOKUPS, arg) ? arg : 'all';
+      this.refreshChartResults();
+      return;
+    }
+    if (action === 'chart-pin') {
+      this.onAction(action, arg);
+      this.el('chart-results')?.querySelector(`[data-action="chart-pin"][data-arg="${arg}"]`)?.focus();
+      if (!this.el('chart-results')?.contains(document.activeElement)) this.el('chart-query')?.focus();
+      return;
+    }
+    if (action === 'chart-lookup' && Object.hasOwn(systemById, arg)) {
+      const other = target.dataset.other;
+      this.chartLookup = { port: arg, other, label: target.dataset.label };
+      this.mapRegion = systemById[arg].region;
+      this.mapOverview = false;
+      this.mapSelection = other ? null : arg;
+      this.onAction('render');
+      this.el('chart-active-location')?.focus();
+      return;
+    }
+    if (action === 'chart-clear') {
+      this.chartLookup = null;
+      this.onAction('render');
+      this.el('chart-query')?.focus();
+      return;
+    }
     if (action === 'map-view') { this.mapOverview = arg === 'atlas'; this.onAction('render'); return; }
     if (action === 'map-region' && Object.hasOwn(REGIONS, arg)) {
+      this.chartLookup = null;
       this.mapRegion = arg;
       this.mapOverview = false;
       if (this.activeTab !== 'bridge') this.showTab('bridge');
@@ -493,6 +529,7 @@ export default class UIController {
   }
 
   selectMapNode(id) {
+    this.chartLookup = null;
     this.mapSelection = id;
     this.onAction('render');
   }
@@ -1080,6 +1117,7 @@ export default class UIController {
   }
 
   renderBridge(s, m) {
+    this.chartSession = s;
     const { ship } = s;
     const docked = !ship.travelPlan;
     const here = s.currentSystem;
@@ -1118,10 +1156,12 @@ export default class UIController {
       ship: entry.ship, assigned: s.serviceBook.active?.entryId === entry.id || s.supplyChain.oreRouteEntryId === entry.id,
       group: s.taskFleetFor(entry.id)?.name, selected: mapDispatch === entry.id || s.taskFleetFor(entry.id)?.id === mapDispatch
     }));
+    const lookup = this.chartLookup;
     const map = this.mapOverview ? drawAtlas(s, chartedRoute) : !known ? '' : sectorMap({
       systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion),
       region: REGIONS[viewRegion], showOwners: isContactRegion(viewRegion), route: chartedRoute, fleetRoute: remotePlot?.legs, points: pointMarks(s),
       fleet, serviceLane, chainLane, traffic: [...contactTraffic(s), ...demandTraffic(s, localDemand), ...(chainCarrier ? [chainCarrier] : [])],
+      destinationHint: lookup?.port, lookupLane: lookup?.other ? [lookup.port, lookup.other].sort().join('|') : null, pins: s.navigationPins,
       tenderLanes: localDemand.filter(({ tender }) => tender).map(({ from, to }) => [from, to].sort().join('|')), recovery, dispatch: Boolean(mapDispatch)
     });
     const regionTabs = `<div class="map-regions" role="group" aria-label="Map controls">
@@ -1203,6 +1243,7 @@ export default class UIController {
       <div class="bridge${this.mapOverview ? ' bridge--atlas' : ''}">
         <div class="bridge-map panel">
           ${regionTabs}
+          ${this.chartLookupPanel(s)}
           ${!this.mapOverview && known && s.fleet.length ? this.dispatchPanel(s, mapDispatch, this.mapSelection, remotePlot) : ''}
           ${map}
           ${this.firstContactPanel(s, viewRegion, this.mapOverview)}
@@ -1230,6 +1271,48 @@ export default class UIController {
           <div class="card recent"><h3>Recent log</h3><ul class="log-mini">${recent}</ul></div>
         </div>
       </div>`;
+  }
+
+  chartLookupPanel(s) {
+    const active = this.chartLookup;
+    const caption = active?.other
+      ? `${systemById[active.port].short} ↔ ${systemById[active.other].short}`
+      : active ? systemById[active.port].name : '';
+    return `<section class="chart-lookup" aria-label="Find on chart">
+      <div class="chart-lookup-controls">
+        <label><span>Find on chart</span><input id="chart-query" type="search" value="${esc(this.chartQuery)}" maxlength="96" autocomplete="off" placeholder="Port, parts, academy…"></label>
+        <label><span>Category</span><select data-action="chart-category">${Object.entries(MAP_LOOKUPS).map(([id, name]) => `<option value="${id}" ${id === this.chartCategory ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
+      </div>
+      <div id="chart-results">${this.chartLookupResults(s)}</div>
+      ${active && !this.mapOverview ? `<div class="chart-location" id="chart-active-location" tabindex="-1">
+        <p><strong>${esc(active.label)}</strong>${caption === active.label ? '' : ` <span class="subtext">${esc(caption)}</span>`}</p>
+        ${active.other ? `<button type="button" class="btn-secondary" data-action="plot-supply-port" data-arg="${esc(active.port)}">Select ${esc(systemById[active.port].short)}</button>
+          <button type="button" class="btn-secondary" data-action="plot-supply-port" data-arg="${esc(active.other)}">Select ${esc(systemById[active.other].short)}</button>` : ''}
+        <button type="button" class="btn-ghost" data-action="chart-clear" aria-label="Clear marked location">Clear mark</button>
+      </div>` : ''}
+    </section>`;
+  }
+
+  chartLookupResults(s) {
+    const { results, total } = searchMap(s, this.chartQuery, this.chartCategory);
+    const browsing = this.chartQuery?.trim() || (this.chartCategory ?? 'all') !== 'all';
+    if (!results.length && !browsing) return '';
+    const count = !browsing ? `${total} pinned ${total === 1 ? 'port' : 'ports'}`
+      : !total ? 'No matches on confirmed charts.'
+      : `${total} ${total === 1 ? 'match' : 'matches'}${total > results.length ? ` · showing ${results.length}. Narrow your search for more specific results.` : ''}`;
+    return `<p class="subtext chart-result-count" role="status">${count}</p>${results.length ? `<ul class="chart-results-list">
+      ${results.map((entry) => `<li>
+        <button type="button" class="chart-result-target" data-action="chart-lookup" data-arg="${esc(entry.port)}" data-other="${esc(entry.other ?? '')}" data-label="${esc(entry.label)}">
+          <strong>${esc(entry.label)}</strong><span class="subtext">${esc(entry.sectorName)}${entry.note ? ` · ${esc(entry.note)}` : ''}</span></button>
+        <button type="button" class="btn-ghost chart-pin" data-action="chart-pin" data-arg="${esc(entry.port)}"
+          aria-pressed="${entry.pinned}" aria-label="Pin ${esc(systemById[entry.port].name)}">${entry.pinned ? '★' : '☆'}</button>
+      </li>`).join('')}
+    </ul>` : ''}`;
+  }
+
+  refreshChartResults() {
+    const results = this.el('chart-results');
+    if (results && this.chartSession) results.innerHTML = this.chartLookupResults(this.chartSession);
   }
 
   // ---------------------------------------------------------- the derelict

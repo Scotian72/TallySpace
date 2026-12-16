@@ -176,7 +176,7 @@ export function securityColor(sec) {
 // `systems` are the stations of one region. `gates` are that region's jump
 // gates: { station, to, x, y, label, locked } drawn as a portal at the edge.
 // `region` = { name, nebula: [colour, colour] } for the backdrop.
-export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, showOwners = false, route = [], fleetRoute = [], points = [], fleet = [], serviceLane = null, chainLane = null, traffic = [], tenderLanes = [], recovery = [], dispatch = false }) {
+export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo = [], highlight = null, destinationHint = null, world = null, gates = [], region = null, showOwners = false, route = [], fleetRoute = [], points = [], fleet = [], serviceLane = null, chainLane = null, traffic = [], tenderLanes = [], recovery = [], dispatch = false, lookupLane = null, pins = [] }) {
   const lanes = new Set();
   const visible = new Set(systems.map((x) => x.id));
   let laneSvg = '';
@@ -189,6 +189,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     const active = ship.travelPlan && [ship.travelPlan.from, ship.travelPlan.to].sort().join('|') === key;
     const state = world?.lane(a.id, id);
     laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="lane ${serviceLane === key ? 'lane--service' : ''} ${chainLane === key ? 'lane--chain' : ''} ${tenderLanes.includes(key) ? 'lane--tender' : ''} ${active ? 'lane--active' : ''} ${route.includes(key) ? 'lane--route' : ''} ${fleetRoute.includes(key) ? 'lane--fleet-route' : ''} ${state ? `lane--${state}` : ''}"/>`;
+    if (lookupLane === key) laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="lane-lookup"/>`;
     if (state === 'closed') laneSvg += `<text x="${((a.x + b.x) / 2).toFixed(0)}" y="${((a.y + b.y) / 2 + 4).toFixed(0)}" class="lane-mark">✕</text>`;
   }));
 
@@ -199,6 +200,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     const state = world?.lane(g.station, g.to);
     const key = [g.station, g.to].sort().join('|');
     laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${g.x}" y2="${g.y}" class="lane lane--gate ${active ? 'lane--active' : ''} ${route.includes(key) ? 'lane--route' : ''} ${fleetRoute.includes(key) ? 'lane--fleet-route' : ''} ${state === 'closed' || state === 'restricted' ? `lane--${state}` : ''}"/>`;
+    if (lookupLane === key) laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${g.x}" y2="${g.y}" class="lane-lookup"/>`;
     const clickable = canTravelTo.includes(g.to);
     const hl = highlight === g.to;
     nodes += `<g class="node gate-node ${clickable ? 'node--click' : ''} ${g.locked ? 'gate-node--locked' : ''}" ${clickable ? `data-travel="${g.to}" tabindex="0" role="button" aria-label="${attr(g.label)}"` : ''} transform="translate(${g.x} ${g.y})">
@@ -224,6 +226,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
       ${here || target || hl ? `<circle r="20" fill="none" stroke="${here ? '#38bdf8' : '#fde047'}" stroke-width="2" stroke-dasharray="${here ? '0' : '4 3'}" class="${here ? 'pulse' : ''}"/>` : ''}
       <circle r="11" fill="#0b1224" stroke="${color}" stroke-width="3"/>
       <circle r="4.5" fill="${color}"/>
+      ${pins.includes(s.id) ? '<path d="m-13 -18 -4 -3 4 -3 4 3z" fill="#fbbf24"><title>Pinned port</title></path>' : ''}
       ${s.yard ? `<g transform="translate(9 -20)"><rect x="0" y="0" width="16" height="13" rx="3" fill="#0b1224" stroke="#f59e0b"/><path d="M3 10V6l3 1.5V6l3 1.5V4l4 2v4z" fill="#f59e0b"/></g>` : ''}
       <text y="30" class="node-label">${attr(s.short ?? s.name)}</text>
       <text y="42" class="node-sub">SEC ${sec} · ⛽ ${formatTallies(world ? world.fuel(s.id) : s.fuelPrice)}</text>

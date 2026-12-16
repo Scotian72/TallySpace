@@ -598,6 +598,21 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .map-regions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .map-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; min-width: 0; }
 .map-picker select { max-width: 100%; color: #e2e8f0; }
+.chart-lookup { margin: 0.25rem 0 0.8rem; }
+.chart-lookup-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.chart-lookup-controls label { display: grid; gap: 0.25rem; min-width: 0; font-size: 0.82rem; }
+.chart-lookup-controls label:first-child { flex: 1 1 13rem; }
+.chart-lookup-controls input, .chart-lookup-controls select { width: 100%; min-width: 0; }
+.chart-result-count { margin-bottom: 0.25rem; }
+.chart-results-list { list-style: none; padding: 0; margin: 0.35rem 0; max-height: 15rem; overflow-y: auto; border: 1px solid var(--line-2); border-radius: 6px; }
+.chart-results-list li { display: flex; align-items: center; }
+.chart-results-list li + li { border-top: 1px solid var(--line); }
+.chart-result-target { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 0.2rem; text-align: left; border: 0; background: transparent; padding: 0.5rem; }
+.chart-result-target:focus-visible, .chart-pin:focus-visible { outline-offset: -2px; }
+.chart-pin { flex-shrink: 0; color: var(--gold); font-size: 1.15rem; min-width: 42px; min-height: 42px; }
+.chart-location { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.5rem; }
+.chart-location p { margin: 0; width: 100%; }
+.lane-lookup { stroke: #67e8f9; stroke-width: 6; stroke-dasharray: 1 13; stroke-linecap: round; pointer-events: none; }
 .atlas-scroll { overflow-x: auto; max-width: 100%; }
 .atlas-map {
   position: relative;

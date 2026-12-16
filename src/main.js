@@ -238,6 +238,7 @@ const handlers = {
   },
   'survey-sweep': (id) => commit(session.sweepSurvey(id)),
   'survey-file': (id) => commit(session.fileSurveyChart(id)),
+  'chart-pin': (id) => commit(session.toggleMapPin(id)),
   approach: (arg) => { const [i, a] = String(arg).split('|'); commit(session.setApproach(Number(i), a)); },
   accept: (arg) => {
     const [id, encodedLead] = String(arg).split('|');

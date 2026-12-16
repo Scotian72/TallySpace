@@ -1,0 +1,79 @@
+import { systems, systemById } from '../data/systems.js';
+import { GATES, REGIONS } from '../data/regions.js';
+import { COMPANIES } from '../data/companies.js';
+import { TRAINING_PORTS } from '../data/crewCareer.js';
+import { GOOD_IDS, GOODS, STATION_TRADE } from '../data/trade.js';
+import { LANE_PLACES, PLACES, PLACE_KINDS } from '../data/sectors.js';
+import { chartKnown } from '../engine/Contacts.js';
+import { gateBetween, gateOnChart } from '../engine/Regions.js';
+
+export const MAP_LOOKUPS = {
+  all: 'All chart entries', port: 'Ports', yard: 'Shipyards', school: 'Training ports',
+  company: 'Companies', market: 'Markets', site: 'Route locations', gate: 'Crossings'
+};
+
+function normalize(value) {
+  return value.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
+}
+
+function item(port, kind, label, keywords, extra = {}) {
+  const sector = REGIONS[systemById[port].region];
+  return {
+    port, kind, label, sector: sector.id, sectorName: sector.short, ...extra,
+    key: normalize(label), text: normalize([label, systemById[port].name, sector.name, ...keywords].join(' '))
+  };
+}
+
+const ports = systems.map((port) => {
+  const academy = TRAINING_PORTS[port.id];
+  const details = [port.yard ? 'Shipyard' : '', academy?.name, port.contractBias].filter(Boolean);
+  return item(port.id, 'port', port.name, [port.short, port.description, ...details], {
+    categories: ['port', ...(port.yard ? ['yard'] : []), ...(academy ? ['school'] : [])],
+    note: details.join(' · ')
+  });
+});
+const companies = COMPANIES.map((company) => item(company.home, 'company', company.name,
+  [company.industry, ...company.types], { note: company.industry }));
+const markets = systems.flatMap((port) => {
+  const { makes = [], needs = [] } = STATION_TRADE[port.id] ?? {};
+  return GOOD_IDS.filter((good) => makes.includes(good) || needs.includes(good)).map((good) => {
+    const trade = makes.includes(good) ? 'Sells' : 'Buys';
+    return item(port.id, 'market', trade + ' ' + GOODS[good].short + ' · ' + port.short,
+      [GOODS[good].name, trade === 'Sells' ? 'producer supplier source' : 'consumer buyer demand'], { note: GOODS[good].name });
+  });
+});
+const sites = LANE_PLACES.flatMap(([from, to, ids]) => ids.map((id) => {
+  const { name, kind } = PLACES[id];
+  return item(from, 'site', name, [systemById[to].name, PLACE_KINDS[kind].label], {
+    other: to, note: systemById[from].short + ' ↔ ' + systemById[to].short
+  });
+}));
+const gates = GATES.map(({ a, b, authority, portal, place, placeName }) => item(a, 'gate',
+  placeName ?? PLACES[place]?.name ?? portal[a].label,
+  [authority, systemById[b].name, portal[a].label, portal[b].label, REGIONS[systemById[b].region].name, 'jump gate'],
+  { other: b, note: systemById[a].short + ' ↔ ' + systemById[b].short }));
+const index = [...ports, ...companies, ...markets, ...sites, ...gates];
+const cap = 16;
+
+export function searchMap(s, value = '', category = 'all') {
+  const phrase = normalize(value);
+  const query = phrase.split(' ').filter(Boolean);
+  const pinned = new Set(s.navigationPins);
+  const found = [];
+  const seen = new Set();
+  for (const entry of index) {
+    if (category !== 'all' && entry.kind !== category && !entry.categories?.includes(category)) continue;
+    if ((!query.length && category === 'all' && !(entry.kind === 'port' && pinned.has(entry.port)))
+      || !query.every((word) => entry.text.includes(word)) || !chartKnown(s, entry.sector)) continue;
+    if (entry.other && (!chartKnown(s, systemById[entry.other].region) || !gateOnChart(s, gateBetween(entry.port, entry.other)))) continue;
+    const identifier = [entry.label, entry.port, entry.other ?? ''].join('|');
+    if (seen.has(identifier)) continue;
+    seen.add(identifier);
+    const relevance = (entry.key === phrase ? 80 : 0)
+      + (pinned.has(entry.port) ? 20 : 0) + (entry.sector === s.region ? 8 : 0)
+      + (entry.kind === 'port' ? 4 : 0) + query.reduce((score, word) => score + (entry.key.includes(word) ? 9 : 0), 0);
+    found.push({ ...entry, relevance, pinned: pinned.has(entry.port) });
+  }
+  found.sort((a, b) => b.relevance - a.relevance || a.label.localeCompare(b.label));
+  return { total: found.length, results: found.slice(0, !query.length && category === 'all' ? 32 : cap) };
+}

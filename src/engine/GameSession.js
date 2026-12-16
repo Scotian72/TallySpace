@@ -116,6 +116,7 @@ export default class GameSession {
     this.robotics = Robotics.emptyRobotics();
     this.contacts = Contacts.newContacts();
     this.surveyCharts = SurveyCharts.newSurveyCharts();
+    this.navigationPins = [];
     this.demand = Demand.newDemand();
     this.rescueRecruit = null;
     this.introductions = [];
@@ -303,6 +304,8 @@ export default class GameSession {
     s.robotics = Robotics.loadRobotics(data.robotics, s.day);
     s.contacts = Contacts.loadContacts(s, data.contacts);
     s.surveyCharts = SurveyCharts.loadSurveyCharts(data.surveyCharts, s.day);
+    s.navigationPins = Array.isArray(data.navigationPins) ? [...new Set(data.navigationPins.filter((id) =>
+      typeof id === 'string' && Object.hasOwn(systemById, id) && Contacts.chartKnown(s, systemById[id].region)))].slice(0, 32) : [];
     Contacts.applyOccupation(s);
     s.demand = Demand.loadDemand(s, data.demand);
     const signed = [...company.crew, ...s.fleet.flatMap((entry) => entry.crew)].map((crew) => specialistOf(crew)?.id);
@@ -364,6 +367,7 @@ export default class GameSession {
       robotics: deepCopy(this.robotics),
       contacts: deepCopy(this.contacts),
       surveyCharts: deepCopy(this.surveyCharts),
+      navigationPins: [...this.navigationPins],
       demand: deepCopy(this.demand),
       rescueRecruit: deepCopy(this.rescueRecruit),
       introductions: [...this.introductions],
@@ -688,6 +692,16 @@ export default class GameSession {
     return this.guard() ?? SurveyCharts.sweepRoute(this, plan ? Course.lanePlaces(plan.from, plan.to) : [], site);
   }
   fileSurveyChart(id) { return this.guard() ?? SurveyCharts.fileSurveyChart(this, id); }
+
+  toggleMapPin(id) {
+    const port = Object.hasOwn(systemById, id) ? systemById[id] : null;
+    if (!port || !Contacts.chartKnown(this, port.region)) return { ok: false, message: 'That port has no confirmed chart.' };
+    const index = this.navigationPins.indexOf(id);
+    if (index >= 0) this.navigationPins.splice(index, 1);
+    else if (this.navigationPins.length < 32) this.navigationPins.push(id);
+    else return { ok: false, message: 'You have 32 pins. Remove a pin to make room.' };
+    return { ok: true, message: `${port.name} ${index >= 0 ? 'removed from' : 'added to'} chart pins.` };
+  }
 
   // Trade goods (engine/Trade.js).
   getMarketView() { return Trade.marketView(this); }

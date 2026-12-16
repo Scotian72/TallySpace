@@ -8,6 +8,7 @@ import { crewNameLocked } from '../src/engine/CrewNames.js';
 import { COMPANIES, COMPANY_BY_ID } from '../src/data/companies.js';
 import { STATION_DECKS } from '../src/ui/StationDecks.js';
 import { OUTER_DECKS } from '../src/ui/OuterDecks.js';
+import { searchMap } from '../src/ui/MapIndex.js';
 import { OUTER_CREW } from '../src/data/outerCrew.js';
 import { beside, deckPath, walkable } from '../src/ui/DeckArt.js';
 import { canVisitDeck } from '../src/ui/StationDeck.js';
@@ -7237,6 +7238,43 @@ test('SC4 a remote survey formation returns evidence without moving the flagship
   assert.ok(record.fixes.some(({ ship }) => g.fleet.some((entry) => entry.ship.name === ship)));
   assert.notEqual(record.fixes[0].ship, g.ship.name);
   assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('MI1 chart lookup finds services and routes without exposing undiscovered contacts or crossings', () => {
+  const g = newTestGame();
+  assert.equal(searchMap(g, 'ARCliGHT yard').results[0].port, 'arclight-yard');
+  assert.ok(searchMap(g, 'arclight', 'yard').results.some((entry) => entry.port === 'arclight-yard'));
+  assert.ok(searchMap(g, 'buys ore arclight', 'market').results.some((entry) => entry.port === 'arclight-yard'));
+  assert.ok(searchMap(g, 'Dispatch School', 'school').results.some((entry) => entry.port === 'new-canaan'));
+  assert.ok(searchMap(g, 'Cold Return', 'site').results.some((entry) => entry.other));
+  assert.equal(searchMap(g, 'dry beacon', 'port').total, 0);
+  Contacts.notePort(g, BORDER.staging);
+  assert.equal(searchMap(g, 'Dry Beacon', 'port').results[0].label, 'Dry Beacon');
+  const { id, name, from, to } = SURVEY_CORRIDORS[0];
+  assert.equal(searchMap(g, name, 'gate').total, 0);
+  g.surveyCharts.records[id] = { filed: g.day };
+  const [crossing] = searchMap(g, name, 'gate').results;
+  assert.equal(crossing.port, from);
+  assert.equal(crossing.other, to);
+});
+
+test('MI2 saved chart pins validate confirmed ports and remain independent of ship actions', () => {
+  let g = newTestGame();
+  const day = g.day;
+  const redVergePort = systemsIn(BORDER.region)[0].id;
+  assert.equal(g.toggleMapPin('__proto__').ok, false);
+  assert.equal(g.toggleMapPin(redVergePort).ok, false);
+  assert.ok(g.toggleMapPin('arclight-yard').ok);
+  assert.equal(g.day, day);
+  assert.deepEqual(searchMap(g, '').results.map(({ port }) => port), ['arclight-yard']);
+  assert.ok(g.toggleMapPin('vesta-ring').ok);
+  g = roundTrip(g);
+  assert.deepEqual(g.navigationPins, ['arclight-yard', 'vesta-ring']);
+  assert.ok(g.toggleMapPin('arclight-yard').ok);
+  assert.deepEqual(g.navigationPins, ['vesta-ring']);
+  const data = g.toSave();
+  data.navigationPins = ['vesta-ring', null, 'vesta-ring', redVergePort, 'unknown'];
+  assert.deepEqual(GameSession.fromSave(data).navigationPins, ['vesta-ring']);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

@@ -275,6 +275,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.35:** Bridge chart search and saved port pins. Chart lookups respect first contact and survey discovery.
 - **v3.6.34:** six discoverable crossings. Gather two different fixes by sweeping a lane or finishing survey work. File a chart at an appropriate port to add its link to both flagship and fleet routing.
 - **v3.6.33:** 348 frontier commissions with a persistent posting book and independent carrier reports. Assign a job lead before taking a public contract to give that crew member actual responsibility and experience.
 - **v3.6.32:** 58 outer decks with contracts, fuel, markets, and named local recruits. Aid stations treat crew, fleet deputies retain their place after a save, and job reviews let you build trust or coach a captain.

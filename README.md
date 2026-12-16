@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.34**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.35**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.35 — Find on chart
+
+- Search the Bridge chart for ports, yards, schools, companies, regular market buyers and sellers, named route locations, and confirmed crossings. Filter by category, then select a result to mark its port or lane.
+- Pin up to 32 ports from the results. Clearing the search shows your pins, and pins travel with the save. The finder respects first-contact and survey chart discoveries.
 
 ### v3.6.34 — Survey discoveries
 
