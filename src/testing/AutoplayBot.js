@@ -11,6 +11,8 @@ const UPGRADE_CLASS = { light: 'concord', medium: 'mule', heavy: 'leviathan' };
 const FRAME_OF_TEMPLATE = { 'old-cutter': 'light', 'old-corvette': 'medium', 'old-freighter': 'heavy', skiff: 'light', petrel: 'medium' };
 import { runInvariantChecks } from './InvariantChecker.js';
 import { POSTS, POST_IDS } from '../data/officers.js';
+import { trainingView, availableCommandReview } from '../engine/CrewCareer.js';
+import { careQuote } from '../engine/PortCare.js';
 import { createBotReport, finalizeBotReport } from './BotReport.js';
 import * as Derelict from '../engine/Derelict.js';
 import * as Course from '../engine/Course.js';
@@ -36,7 +38,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, exerciseHangar = false, exerciseRobotics = false }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -49,6 +51,7 @@ export default class AutoplayBot {
     this.demand = demand;
     this.exerciseHangar = exerciseHangar;
     this.exerciseRobotics = exerciseRobotics;
+    this.exerciseCareer = exerciseCareer;
     this.uniqueUiIds = uniqueUiIds;
     this.lastAction = 'IDLE';
     this.failureReason = '';
@@ -269,6 +272,7 @@ export default class AutoplayBot {
     if (careful) this.manageService();
     if (careful) this.manageGate();
     if (careful) this.manageOfficers();
+    if (this.exerciseCareer && this.manageCareer()) return;
     this.manageRaises(careful);
     if (careful) this.manageLaw();
     if (careful && s.shipRecovery.some((item) => !item.outcome) && this.recoverStolenShip()) return;
@@ -298,7 +302,10 @@ export default class AutoplayBot {
     if (pick) {
       // Accepting launches the ship, so load the trade goods first.
       if (trading && pick.origin === ship.location) this.buyGoodsFor(pick.destination, pick);
-      if (this.act(`ACCEPT_${pick.id}`, s.acceptContract(pick.id)).ok) {
+      const lead = this.exerciseCareer ? this.chooseJobLead(pick) : null;
+      if (this.act(`ACCEPT_${pick.id}`, s.acceptContract(pick.id, null, false, lead)).ok) {
+        if (lead) this.report.delegatedJobLeads++;
+        if (pick.briefId) this.report.localCommissions++;
         this.report.missionsAccepted += 1;
         this.report.kinds[pick.type] = (this.report.kinds[pick.type] ?? 0) + 1;
       }
@@ -599,6 +606,34 @@ export default class AutoplayBot {
         }
       }
     }
+  }
+
+  manageCareer() {
+    const s = this.session;
+    if (s.company.cash < this.reserve() + 2000) return false;
+    for (const entry of s.fleet) {
+      if (availableCommandReview(s, entry)) this.act('COACH_CAPTAIN', s.fleetCommandAction('captain-review', entry.id, 'coached'));
+    }
+    for (const [index, person] of s.company.crew.entries()) {
+      const treatment = careQuote(s, s.ship, person);
+      if (treatment && !treatment.blocker) this.act('TREAT_CREW', s.crewCare('flagship', index));
+    }
+    if (s.company.crew.some((person) => person.career?.course)) {
+      this.lastAction = 'WAIT_FOR_TRAINING';
+      return true;
+    }
+    const candidate = s.company.crew.findIndex((person) => !person.isFounder && !person.career?.courses
+      && person.isFit && !trainingView(s, s.ship, person)?.blocker && trainingView(s, s.ship, person));
+    return candidate >= 0 && this.act('ENROLL_CREW', s.crewTraining('flagship', candidate, 'enroll')).ok;
+  }
+
+  chooseJobLead(contract) {
+    const s = this.session;
+    const normal = s.getContractQuote(contract);
+    const options = s.activeCrew().filter((person) => person.name !== normal.actor
+      && s.getSuccessChance({ ...contract, jobLead: person.name }) >= Math.max(67, normal.chance - 5));
+    options.sort((a, b) => a.career.commandJobs - b.career.commandJobs || b.effectiveSkill(normal.skill) - a.effectiveSkill(normal.skill));
+    return options[0]?.name ?? null;
   }
 
   // Fill empty officer posts with the best-suited hand, on every ship.

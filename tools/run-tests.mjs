@@ -68,6 +68,8 @@ import { describeModifierSources } from '../src/engine/Modifiers.js';
 import * as Growth from '../src/engine/Growth.js';
 import * as CrewCareer from '../src/engine/CrewCareer.js';
 import { TRAINING_PORTS } from '../src/data/crewCareer.js';
+import { OUTER_WORK, BRIEF_CYCLE_DAYS } from '../src/data/outerWork.js';
+import { advanceFrontierWork } from '../src/engine/FrontierWork.js';
 import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../src/data/serviceRoutes.js';
 import { serviceAccounts } from '../src/engine/ServiceRoutes.js';
 import { CINDER_CHAIN } from '../src/data/supplyChain.js';
@@ -7035,6 +7037,104 @@ test('OC5 a newly completed fleet command can be reviewed once for trust and pra
   assert.match(reviewed.career.xp[0].source, /Command review/);
   assert.equal(back.fleetCommandAction('captain-review', entry.id, 'backed').ok, false);
   assert.equal(roundTrip(back).fleetCommandAction('captain-review', entry.id, 'coached').ok, false);
+});
+
+test('FW1 all 348 frontier commissions use playable local lanes, real contract types and distinct briefs', () => {
+  const stations = OUTER_REGIONS.flatMap(({ stations }) => stations.map(({ id }) => id)).sort();
+  assert.deepEqual(Object.keys(OUTER_WORK).sort(), stations);
+  let count = 0;
+  for (const [port, briefs] of Object.entries(OUTER_WORK)) {
+    assert.equal(briefs.length, 6, port);
+    assert.equal(new Set(briefs.map(({ cargo }) => cargo)).size, 6, port);
+    for (const item of briefs) {
+      assert.ok(systemById[port].connectedSystems.includes(item.to), item.id);
+      assert.ok(CONTRACT_TYPES[item.kind], item.id);
+      count++;
+    }
+  }
+  assert.equal(count, 348);
+});
+
+test('FW2 the local commission uses one board slot and rotates on the world calendar', () => {
+  const g = newTestGame();
+  const origin = 'loam-crown-lock';
+  g.ship.location = origin;
+  const refresh = (session) => session.contractBoard.refreshContracts(session.day, origin,
+    { reputation: session.reputation, world: Reach.contractWorld(session) });
+  refresh(g);
+  assert.equal(g.contractBoard.contracts.filter(({ briefId }) => briefId).length, 1);
+  const brief = g.contractBoard.contracts.find(({ briefId }) => briefId);
+  assert.equal(brief.cargo, OUTER_WORK[origin][0].cargo);
+  assert.ok(g.contractBoard.acceptContract(brief.id));
+  const back = roundTrip(g);
+  back.contractBoard.contracts = [];
+  refresh(back);
+  assert.ok(!back.contractBoard.contracts.some(({ briefId }) => briefId), 'same rotation cannot be reissued');
+  back.day += BRIEF_CYCLE_DAYS;
+  back.contractBoard.contracts = [];
+  refresh(back);
+  assert.equal(back.contractBoard.contracts.filter(({ briefId }) => briefId).length, 1);
+  assert.equal(back.contractBoard.contracts.find(({ briefId }) => briefId).cargo, OUTER_WORK[origin][1].cargo);
+});
+
+test('FW3 a chosen job lead changes the quoted actor and retains the assignment when renamed or reloaded', () => {
+  const g = newTestGame();
+  const handToLead = hand(g, { command: 42 });
+  const origin = g.ship.location;
+  const contract = g.contractBoard.generateContract(g.day, g.currentSystem, g.reputation, Reach.contractWorld(g), { to: 'arclight-yard', kind: 'Freight' });
+  g.contractBoard.contracts = [contract];
+  assert.equal(contract.origin, origin);
+  assert.equal(g.getContractQuote({ ...contract, jobLead: handToLead.name }).actor, handToLead.name);
+  assert.ok(g.getSuccessChance({ ...contract, jobLead: handToLead.name }) < g.getSuccessChance(contract));
+  assert.equal(g.acceptContract(contract.id, null, false, 'A stranger').ok, false);
+  assert.ok(g.acceptContract(contract.id, null, false, handToLead.name).ok);
+  assert.ok(g.renameCrew('flagship', g.company.crew.indexOf(handToLead), 'Kaya Watch|Two').ok);
+  for (const point of g.ship.travelPlan.points) point.truth = 'quiet';
+  const back = roundTrip(g);
+  assert.equal(back.ship.activeContract.jobLead, 'Kaya Watch|Two');
+  const chosen = back.company.crew.find(({ name }) => name === 'Kaya Watch|Two');
+  assert.equal(back.getContractSkill(back.ship.activeContract).actor, chosen);
+  chosen.injuredDays = 5;
+  assert.equal(back.getContractSkill(back.ship.activeContract).actor, back.ship.captain, 'a stopped watch hands off to the captain');
+  chosen.injuredDays = 0;
+  const roll = back.rng.int.bind(back.rng);
+  back.rng.int = (min, max) => min === 1 && max === 100 ? 1 : roll(min, max);
+  play(back, back.ship.travelPlan.daysRemaining);
+  assert.equal(chosen.career.commandJobs, 1);
+  assert.ok(chosen.career.watches >= 1);
+  assert.equal(chosen.crewJobs[0].responsibility, 'lead');
+  assert.deepEqual(fleetInvariants(back), []);
+});
+
+test('FW4 a commission stays open when you leave and later goes to a named carrier with a real ETA', () => {
+  const g = newTestGame();
+  const origin = 'loam-crown-lock';
+  g.ship.location = origin;
+  const refresh = (session) => session.contractBoard.refreshContracts(session.day, session.ship.location,
+    { reputation: session.reputation, world: Reach.contractWorld(session) });
+  refresh(g);
+  const offer = g.contractBoard.frontierWork.offers[origin];
+  assert.ok(offer);
+  g.ship.location = 'loam-crown-barley';
+  refresh(g);
+  const back = roundTrip(g);
+  back.ship.location = origin;
+  refresh(back);
+  assert.ok(back.contractBoard.contracts.some(({ id }) => id === offer.id));
+  back.ship.location = 'new-canaan';
+  back.day = offer.expiryDay + 1;
+  const cash = back.company.cash;
+  advanceFrontierWork(back);
+  assert.equal(back.contractBoard.frontierWork.offers[origin], undefined);
+  const live = back.getFrontierWorkReports('loam-crown').find(({ briefId }) => briefId === offer.briefId);
+  assert.ok(live.company && live.due > back.day);
+  assert.equal(live.result, undefined);
+  back.day = live.due;
+  advanceFrontierWork(back);
+  const complete = roundTrip(back).getFrontierWorkReports('loam-crown').find(({ briefId }) => briefId === offer.briefId);
+  assert.equal(complete.carrier, live.carrier);
+  assert.equal(complete.result, 'delivered');
+  assert.equal(back.company.cash, cash);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

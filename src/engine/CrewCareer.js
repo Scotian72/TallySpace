@@ -68,7 +68,8 @@ function noteCommandWork(s, person, result, toLog, command = null) {
 export function keepCommandWatch(s, crew, ship, { toLog = true } = {}) {
   if (!ship.travelPlan) return;
   for (const person of crew) {
-    if (!person.isFit || (person !== ship.captain && person.post !== 'executive')) continue;
+    const lead = ship.activeContract?.jobLead === person.name && CONTRACT_TYPES[ship.activeContract.type]?.skill === 'command';
+    if (!person.isFit || (person !== ship.captain && person.post !== 'executive' && !lead)) continue;
     const before = commandReadiness(person).ready;
     careerOf(person).watches++;
     if (!before && commandReadiness(person).ready) noteMilestone(s, person, 'qualified for independent ship command.', toLog);
@@ -80,7 +81,7 @@ export function jobExperience(s, crew, ship, contract, result, actor, grant, { t
   const challenge = Math.max(0, Math.min(12, Math.round(((contract.risk ?? 25) - 25) / 4)));
   for (const person of crew) {
     if (!person.isFit) continue;
-    const command = person === ship.captain || person.post === 'executive';
+    const command = person === ship.captain || person.post === 'executive' || (person === actor && rules.skill === 'command');
     const post = postOf(person);
     const onDuty = Boolean(post && POST_JOBS[person.post]?.includes(contract.type));
     const focus = person === actor ? rules.skill : onDuty ? post.skill : command ? 'command' : null;

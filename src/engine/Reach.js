@@ -176,6 +176,7 @@ export function rivalShare(s, id) {
 export function contractWorld(s) {
   return {
     companyCanPost: (id, type) => companyCanPost(s, id, type),
+    laneOpen: (a, b) => laneOpen(s, a, b),
     destinations: (origin) => {
       const open = openNeighbours(s, origin.id);
       return open.length ? open : origin.connectedSystems.filter((to) => !destinationAccess(s, origin.id, to));

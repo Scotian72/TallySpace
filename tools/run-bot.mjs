@@ -9,6 +9,8 @@ import { CINDER_CHAIN } from '../src/data/supplyChain.js';
 import { contractWorld } from '../src/engine/Reach.js';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import { CARRIER_RULES } from '../src/data/demand.js';
+import { OUTER_WORK } from '../src/data/outerWork.js';
+import { TRAINING_PORTS } from '../src/data/crewCareer.js';
 
 const days = Number(process.argv[2] ?? 730);
 const runs = Number(process.argv[3] ?? 5);
@@ -27,6 +29,12 @@ const robotics = process.env.BOT_ROBOTICS === '1';
 const cinder = process.env.BOT_CINDER ?? null;
 const contact = process.env.BOT_CONTACT ?? null;
 const demand = process.env.BOT_DEMAND ?? null;
+const frontier = process.env.BOT_FRONTIER ?? null;
+const frontierSchools = Object.keys(TRAINING_PORTS).filter((id) => Object.hasOwn(OUTER_WORK, id));
+if (frontier && (start !== 'classic' || cinder || fullFleets || recovery || demand || contact || hangar || flightDeck
+  || (frontier !== 'all' && !Object.hasOwn(OUTER_WORK, frontier)))) {
+  throw new Error('BOT_FRONTIER takes all or an outer port ID and uses a separate Classic fixture.');
+}
 if (demand && (!['haul', 'hired', 'own', 'escort', 'pass', 'wait', 'unfunded', 'bid', 'distress'].includes(demand)
   || start !== 'classic' || cinder || fullFleets || recovery || robotics || contact)) {
   throw new Error('BOT_DEMAND takes haul, hired, own, escort, pass, wait, unfunded, bid, or distress and uses a separate Classic fixture.');
@@ -59,6 +67,15 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       ? newDerelictGame({ seed: 1000 + i, difficulty, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
       : recovery ? newRecoveryGame({ seed: 1000 + i, shipId: ship.id, difficulty }).game
         : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
+    if (frontier) {
+      game.ship.location = frontier === 'all' ? frontierSchools[i % frontierSchools.length] : frontier;
+      game.company.cash = 165000;
+      game.reputation = 45;
+      game.gateLicence = { day: game.day };
+      game.ship.fuel = game.getFuelCapacity();
+      game.generateRecruitmentPool();
+      game.contractBoard.refreshContracts(game.day, game.ship.location, { reputation: game.reputation, world: contractWorld(game) });
+    }
     if (flightDeck) startCombat(game, 'raiders', { threat: 40 + (i % 4) * 10 });
     if (demand === 'bid') {
       game.demand.vesta.competition.record = Array(CARRIER_RULES.establishedRecord).fill(true);
@@ -97,7 +114,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       game.generateRecruitmentPool();
     }
     const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact,
-      demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseHangar: hangar, exerciseRobotics: robotics });
+      demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier) });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
     rows.push(r);
@@ -106,7 +123,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       console.log(`  Copperhead #${i} · pledged ${side ?? 'none'} · relief ${aid ? 'sent' : 'none'} · winner ${winner ?? 'pending'} · balance ${balance}`);
     }
     const pad = (v, n = 8) => String(v).padStart(n);
-    console.log(`${ship.name.padEnd(18)} #${i} ${r.stopReason.padEnd(16)} day ${pad(r.startDay + r.daysCompleted, 4)} cash ${pad(r.finalCash)} low ${pad(r.lowestCash)} loan ${pad(r.loanBalance, 7)} paid@${pad(r.paidOffDay ?? '-', 4)} jobs ${r.missionsSucceeded}/${r.missionsPartial}/${r.missionsFailed} rep ${pad(r.reputation, 3)} mods ${r.modulesBought} ships ${r.shipsBought ?? 0} fleet ${r.fleetSize}${r.fleetSize ? ` (${r.fleetJobs.succeeded}/${r.fleetJobs.partial}/${r.fleetJobs.failed}, ${Math.round(r.fleetProfit / 1000)}k, ${r.fleetCalls} calls)` : ''} rival ${r.rival} (took ${r.rivalSnipes}) gate ${r.licensed ? r.gateJumps : '-'} quits ${r.crewQuit} ppl [${r.characters}] off [${r.officers}] crew Lv${r.maxCrewLevel} · ${r.commandQualified} command-qualified · ${r.trainingCompleted} courses work [${r.kindsLine}]${r.derelict ? ` derelict ${r.derelict}` : ''} fights[${r.fightLine ?? ''}]${r.droneSorties || r.flightRestocks ? ` drones ${r.droneSorties} · restocks ${r.flightRestocks}` : ''}${r.formationBattles ? ` formations ${r.formationBattles} · screened rounds ${r.escortedRounds}` : ''}${r.remoteBattles || r.remoteDistress ? ` remote battles ${r.remoteBattles} · calls ${r.remoteDistress} · relief ${r.remoteRelief} · dispatched ${r.remoteSupport}` : ''}${patrols || r.publicRescues ? ` public rescues ${r.publicRescues}` : ''} trade[${r.tradeLine ?? ''}] fac[${r.factionLine ?? ''}] route[${r.service.bidsWon}w/${r.service.bidsLost}l ${r.service.termsProven} terms${r.service.firstProvenDay ? ` first@${r.service.firstProvenDay}` : ''}] pts ${r.points}${r.approachLine ? `[${r.approachLine}]` : ''} law ${r.heat}/${r.shadowJobs}/${formatTallies(r.fines)} ${r.grade}${pad(r.score, 5)}${r.payoffGrade ? ` (at payoff ${r.payoffGrade} ${r.payoffScore})` : ''}`);
+    console.log(`${ship.name.padEnd(18)} #${i} ${r.stopReason.padEnd(16)} day ${pad(r.startDay + r.daysCompleted, 4)} cash ${pad(r.finalCash)} low ${pad(r.lowestCash)} loan ${pad(r.loanBalance, 7)} paid@${pad(r.paidOffDay ?? '-', 4)} jobs ${r.missionsSucceeded}/${r.missionsPartial}/${r.missionsFailed} rep ${pad(r.reputation, 3)} mods ${r.modulesBought} ships ${r.shipsBought ?? 0} fleet ${r.fleetSize}${r.fleetSize ? ` (${r.fleetJobs.succeeded}/${r.fleetJobs.partial}/${r.fleetJobs.failed}, ${Math.round(r.fleetProfit / 1000)}k, ${r.fleetCalls} calls)` : ''} rival ${r.rival} (took ${r.rivalSnipes}) gate ${r.licensed ? r.gateJumps : '-'} quits ${r.crewQuit} ppl [${r.characters}] off [${r.officers}] crew Lv${r.maxCrewLevel} · ${r.commandQualified} command-qualified · ${r.trainingCompleted} courses${frontier ? ` · ${r.delegatedJobLeads} job leads · ${r.localCommissions} local commissions` : ''} work [${r.kindsLine}]${r.derelict ? ` derelict ${r.derelict}` : ''} fights[${r.fightLine ?? ''}]${r.droneSorties || r.flightRestocks ? ` drones ${r.droneSorties} · restocks ${r.flightRestocks}` : ''}${r.formationBattles ? ` formations ${r.formationBattles} · screened rounds ${r.escortedRounds}` : ''}${r.remoteBattles || r.remoteDistress ? ` remote battles ${r.remoteBattles} · calls ${r.remoteDistress} · relief ${r.remoteRelief} · dispatched ${r.remoteSupport}` : ''}${patrols || r.publicRescues ? ` public rescues ${r.publicRescues}` : ''} trade[${r.tradeLine ?? ''}] fac[${r.factionLine ?? ''}] route[${r.service.bidsWon}w/${r.service.bidsLost}l ${r.service.termsProven} terms${r.service.firstProvenDay ? ` first@${r.service.firstProvenDay}` : ''}] pts ${r.points}${r.approachLine ? `[${r.approachLine}]` : ''} law ${r.heat}/${r.shadowJobs}/${formatTallies(r.fines)} ${r.grade}${pad(r.score, 5)}${r.payoffGrade ? ` (at payoff ${r.payoffGrade} ${r.payoffScore})` : ''}`);
     if (r.invariantFailures.length) console.log('   ↳', r.invariantFailures[0].reasons.join(' | '));
   }
   const avg = (k) => Math.round(rows.reduce((s, r) => s + (r[k] ?? 0), 0) / rows.length);

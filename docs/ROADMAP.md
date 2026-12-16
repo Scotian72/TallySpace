@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.32)
+## 1. Where things stand (v3.6.33)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.33 gives the outer ports six authored commission briefs apiece. The board rotates through them, and independent carriers can take expired work while you are elsewhere. Choosing the decision-maker on a contract changes the odds and gives that person responsibility and experience.
 
 V3.6.32 makes the 58 outer ports walkable. Each has a named applicant who can take part in a personal job debrief. At aid stations you can pay for faster recovery. Fleet cards support nominated successors and reviews of real jobs.
 

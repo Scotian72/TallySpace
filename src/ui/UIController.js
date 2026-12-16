@@ -216,6 +216,7 @@ export default class UIController {
     this.mapArrivalOrder = 'hold';
     this.mapRegion = null; // null: follow the ship
     this.mapOverview = false;
+    this.contractLeads = new Map();
     this.onAction = () => {};
     this.endModalClosed = false;
     this.modalHtml = '';
@@ -443,6 +444,12 @@ export default class UIController {
     if (action === 'battle-order') {
       const [order, recipient] = arg.split('|');
       this.onAction('battle-order', { id: target.dataset.ship, order, target: recipient });
+      return;
+    }
+    if (action === 'contract-lead') {
+      if (arg) this.contractLeads.set(target.dataset.contract, decodeURIComponent(arg));
+      else this.contractLeads.delete(target.dataset.contract);
+      this.onAction('render');
       return;
     }
     if (action === 'crew-mentor') { this.onAction('crew-mentor', `${target.dataset.roster}|${target.dataset.index}|${arg}`); return; }
@@ -1203,7 +1210,7 @@ export default class UIController {
           ${rescueNotice(s) && viewRegion === 'reach' ? `<article class="contact-dispatch"><h3>Distress relay on the Vesta lane</h3>
             <p class="subtext">A relief cutter is failing between New Canaan and Vesta Ring. Travel the lane through day ${RESCUE_RECRUIT.closes} to pick up the signal.</p>
             <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${ship.location === 'vesta-ring' ? 'new-canaan' : 'vesta-ring'}">Open the lane on the chart</button></article>` : ''}
-          ${!this.mapOverview && known ? this.patrolSafetyNote(s, viewRegion) + this.regionalOpportunities(s, viewRegion) : ''}
+          ${!this.mapOverview && known ? this.patrolSafetyNote(s, viewRegion) + this.regionalOpportunities(s, viewRegion) + this.frontierDispatch(s, viewRegion) : ''}
           ${chain ? this.supplyChainPanel(s, chain, canTravelTo) : ''}
           ${this.demandPanel(s, localDemand, { canTravelTo })}
           ${!this.mapOverview && localDemand.some(({ tender }) => tender) ? '<p class="subtext map-note">Turquoise dashes mark active supply tenders.</p>' : ''}
@@ -1323,6 +1330,15 @@ export default class UIController {
 
   // ---------------------------------------------------------- contracts
 
+  frontierDispatch(s, region) {
+    const reports = s.getFrontierWorkReports(region);
+    if (!reports.length) return '';
+    const text = { delivered: 'Delivered', partial: 'Partly completed', failed: 'Failed', unclaimed: 'No carrier took it', abandoned: 'Abandoned' };
+    return `<details class="chart-stations"><summary>Local commission reports</summary><ul class="fleet-reports">${reports.map((work) =>
+      `<li>${esc(systemById[work.port].short)} → ${esc(systemById[work.to].short)} · ${esc(work.cargo)}
+      <br><span class="subtext">${work.carrier ? esc(work.carrier) + ' · ' : ''}${work.result ? text[work.result] + ' on day ' + work.day : 'In transit · ETA day ' + work.due}</span></li>`).join('')}</ul></details>`;
+  }
+
   contractExit(s) {
     const exit = s.getContractExit();
     if (!exit || s.isOver) return '';
@@ -1344,8 +1360,15 @@ export default class UIController {
       ${trial.blocker || s.guard() ? 'disabled' : ''}>Request Arclight trial freight</button>
       <span class="subtext">${esc(trial.blocker ?? 'Reassign one listing to freight that counts toward a regular Arclight bid.')}</span></div>` : '';
     const companyCalls = directWork.filter(({ onSite, callDay, quote }) => onSite || callDay || quote).map((work) => companyOffer(s, work)).join('');
-    const quotes = s.contractBoard.contracts.map((c) => ({ c, q: s.getContractQuote(c) }));
-    const cards = quotes.map(({ c, q }) => {
+    const crew = s.activeCrew();
+    const posted = new Set(s.contractBoard.contracts.map(({ id }) => id));
+    for (const id of this.contractLeads.keys()) if (!posted.has(id)) this.contractLeads.delete(id);
+    const quotes = s.contractBoard.contracts.map((c) => {
+      const name = this.contractLeads.get(c.id);
+      const lead = crew.find((person) => person.name === name);
+      return { c, q: s.getContractQuote(lead ? { ...c, jobLead: lead.name } : c), lead };
+    });
+    const cards = quotes.map(({ c, q, lead }) => {
       const sponsor = Object.hasOwn(COMPANY_BY_ID, c.companyId) ? COMPANY_BY_ID[c.companyId] : null;
       const rules = CONTRACT_TYPES[c.type];
       const costs = q.wages + q.fuelCost + q.toll + q.robotCost;
@@ -1359,6 +1382,7 @@ export default class UIController {
       return `<li class="contract${q.blocker ? ' contract--blocked' : ''}${suggested ? ' contract--suggested' : ''}"${suggested ? ' data-opening-contract aria-label="Suggested first contract"' : ''}>
         <div class="contract-head">${typeBadge(c.type)}<span class="tag tag--family">${esc(familyOf(c.type))}</span>${q.illegal ? '<span class="tag tag--illegal" title="Against the law: no reputation, and the Patrol notices">Illegal</span>' : ''}${c.premium ? '<span class="tag tag--gold">Premium</span>' : ''}${riskTag(c.risk)}<span class="contract-dest">${icon('route')} ${esc(systemById[c.destination].short)}</span></div>
         <p class="contract-desc">${suggested ? '<strong>Suggested first job. </strong>' : ''}${esc(c.description)} <span class="subtext">${esc(rules.blurb)}</span></p>
+        ${c.briefId ? '<p class="subtext">Local commission</p>' : ''}
         ${sponsor ? `<p class="subtext">${esc(sponsor.name)} · ${esc(sponsor.industry)}</p>` : ''}
         ${isCorridorTrial(c) ? '<p class="subtext">An on-time delivery counts toward an Arclight Supply Run bid.</p>' : ''}
         ${(c.notes ?? []).length || q.toll ? `<div class="contract-reqs">${q.toll ? `<span class="tag tag--gate">Through the gate to ${esc(REGIONS[regionOf(c.destination)].short)} · toll ${money(q.toll)}</span>` : ''}${(c.notes ?? []).map((n) => `<span class="tag tag--world">${esc(n)}</span>`).join('')}</div>` : ''}
@@ -1370,8 +1394,12 @@ export default class UIController {
         </div>
         ${reqs ? `<div class="contract-reqs">${reqs}</div>` : ''}
         ${workNotes(s, c, q)}
+        ${crew.length > 1 && !q.blocker ? `<label class="post-pick">Job lead <select data-action="contract-lead" data-contract="${esc(c.id)}" aria-label="Job lead to ${esc(systemById[c.destination].short)} for ${esc(c.cargo ?? c.type)}" ${s.guard() ? 'disabled' : ''}>
+          <option value="">Usual assignment</option>
+          ${crew.map((person) => `<option value="${esc(encodeURIComponent(person.name))}" ${person === lead ? 'selected' : ''}>${esc(person.name)} · ${person.effectiveSkill(q.skill)} skill</option>`).join('')}
+        </select></label>` : ''}
         <div class="contract-foot"><span class="subtext">Expires day ${c.expiryDay} · needs ${Math.min(c.requiredCrewMinimum, s.ship.maxCrew ?? 99)} fit crew</span>
-          <button type="button" class="btn-primary" data-action="accept" data-arg="${esc(c.id)}" ${q.blocker || s.isOver ? 'disabled' : ''}>Accept &amp; launch</button></div>
+          <button type="button" class="btn-primary" data-action="accept" data-arg="${esc(c.id)}${lead ? '|' + esc(encodeURIComponent(lead.name)) : ''}" ${q.blocker || s.isOver ? 'disabled' : ''}>Accept &amp; launch</button></div>
         ${q.blocker ? `<p class="warning">${esc(q.blocker)}</p>` : ''}
       </li>`;
     }).join('');
@@ -1381,6 +1409,7 @@ export default class UIController {
       <p class="subtext">Jobs posted at this station. New ones appear every few days; higher reputation brings more and better-paid work. <em>Expected net</em> weighs the odds against wages and fuel for the trip.</p>
       <p class="subtext">Standing here: <strong>${esc(standingLabel(s.standingAt(s.ship.location)))}</strong> (${Math.round(s.standingAt(s.ship.location))}), pay ${signedPct((s.standingAt(s.ship.location) - 50) * REACH_RULES.payPerPoint)}.${s.rivalShareAt(s.ship.location) > 0 ? ` ${esc(RIVAL.name)} works these brokers too (about ${Math.round(s.rivalShareAt(s.ship.location) * 100)}% of the work) and may take the best job if you wait${s.standingAt(s.ship.location) >= REACH_RULES.preferredAt ? ', but as a preferred carrier the best one is held for you' : ''}.` : ''}</p>
       ${tenders}
+      ${this.frontierDispatch(s, s.region)}
       ${cards ? `<ul class="contracts">${cards}</ul>` : '<p>No regular jobs posted right now.</p>'}
     </div>${companyCalls ? `<section class="panel"><h2>Company dispatch</h2>${companyCalls}</section>` : ''}`;
   }

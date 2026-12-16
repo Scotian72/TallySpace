@@ -43,6 +43,7 @@ import { answerCrewReview, safetyBlocker, safetyUpdate, safetyUpdateLines } from
 import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import * as CrewCareer from './CrewCareer.js';
 import { buyPortCare } from './PortCare.js';
+import * as FrontierWork from './FrontierWork.js';
 import { dueSurvivorScene, loadSurvivorBond } from './SurvivorBonds.js';
 import * as Characters from './Characters.js';
 import { RESCUE_RECRUIT } from '../data/characters.js';
@@ -285,6 +286,8 @@ export default class GameSession {
     board.contracts = deepCopy(data.contractBoard.contracts ?? []);
     board.lastRefreshDay = data.contractBoard.lastRefreshDay ?? 0;
     board.nextId = data.contractBoard.nextId ?? board.contracts.length + 1;
+    board.loadFrontierCycles(data.contractBoard.frontierCycles, s.day);
+    board.frontierWork = FrontierWork.loadFrontierWork(data.contractBoard.frontierWork, s.day);
 
     s.fleet = Fleet.deserializeFleet(data.fleet, toCrew, s.day);
     s.serviceBook = ServiceRoutes.loadServiceBook(s, data.serviceBook);
@@ -410,6 +413,8 @@ export default class GameSession {
       contractBoard: {
         contracts: deepCopy(this.contractBoard.contracts),
         lastRefreshDay: this.contractBoard.lastRefreshDay,
+        frontierCycles: { ...this.contractBoard.frontierCycles },
+        frontierWork: deepCopy(this.contractBoard.frontierWork),
         nextId: this.contractBoard.nextId
       }
     };
@@ -1048,6 +1053,7 @@ export default class GameSession {
   previewFleetDispatch(id, port) { return FleetCommand.previewDispatch(this, id, port); }
   getPublicDistressView() { return PublicDistress.publicDistressView(this); }
   getPatrolSafety(region) { return Reach.patrolSafety(this, region); }
+  getFrontierWorkReports(region) { return FrontierWork.frontierWorkView(this, region); }
   getFleetReliefView() { return FleetRelief.reliefView(this); }
   getShipRecoveryView() { return ShipRecovery.recoveryView(this); }
   getHangarView() { return Hangar.hangarView(this); }
@@ -1182,7 +1188,8 @@ export default class GameSession {
 
   getContractSkill(contract) {
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
-    const actor = rules.skill === 'command' ? this.ship.captain : this.getBestCrew(rules.skill);
+    const lead = contract.jobLead ? this.activeCrew().find(({ name }) => name === contract.jobLead) : null;
+    const actor = lead ?? (rules.skill === 'command' ? this.ship.captain : this.getBestCrew(rules.skill));
     const value = actor ? Math.min(100, actor.effectiveSkill(rules.skill) + this.getRobotAssist(rules.skill)) : 30;
     return { skill: rules.skill, actor, value };
   }
@@ -1339,21 +1346,25 @@ export default class GameSession {
     return this.say(result.message, result.ok);
   }
 
-  acceptContract(contractId, support = null, direct = false) {
+  acceptContract(contractId, support = null, direct = false, jobLead = null) {
     const g = this.guard(); if (g) return g;
     if (direct && !Demand.isDemandContract({ id: contractId })) return this.say('This contract has no direct terms.', false);
     const offer = SupplyChain.chainOffer(this);
     const fromChain = offer?.id === contractId && Boolean(offer);
     let demand = Demand.isDemandContract({ id: contractId }) ? Demand.prepareTender(this, contractId, support, direct) : null;
     const contract = demand?.contract ?? (fromChain ? offer : this.contractBoard.contracts.find((c) => c.id === contractId));
+    const availableLead = () => !jobLead || this.activeCrew().some(({ name }) => name === jobLead);
+    if (!availableLead()) return this.say('Choose a fit job lead who is aboard.', false);
     const blocker = demand?.blocker ?? this.getContractBlocker(contract);
     if (blocker) return this.say(`Contract blocked: ${blocker}`, false);
     if (letOpportunityPass(this)) {
       if (demand) demand = Demand.prepareTender(this, contractId, support, direct);
+      if (!availableLead()) return this.say('The selected job lead is no longer fit or aboard.', false);
       const after = demand?.blocker ?? this.getContractBlocker(contract);
       if (after) return this.say(`Contract blocked: ${after}`, false);
     }
     const active = demand?.contract ?? (fromChain ? offer : this.contractBoard.acceptContract(contractId));
+    if (jobLead) active.jobLead = jobLead;
     // Clients pay a deposit up front; it's yours to keep even if the job fails.
     active.advance = Math.round(this.getContractPayout(active) * (demand ? Demand.advanceShare(active) : ADVANCE_SHARE));
     this.company.cash += active.advance;
@@ -1397,6 +1408,9 @@ export default class GameSession {
     const contract = ship.activeContract;
     if (!contract) return;
     const decider = this.getContractSkill(contract).actor;
+    if (contract.jobLead && decider?.name !== contract.jobLead && decider) {
+      noteJobMoment(contract, this.day, decider.name + ' took over when ' + contract.jobLead + ' was unavailable.', [decider]);
+    }
     const lawNote = Work.afterIllegalJob(this, contract, result, this.getContractPayout(contract));
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     let paid = contract.advance ?? 0;
@@ -1450,6 +1464,7 @@ export default class GameSession {
   finishContract(contract, result, { abandoned = false, paid = 0, actor = null } = {}) {
     const { ship } = this;
     rememberJob(this.day, this.company.crew, ship, contract, result, { abandoned, actor });
+    FrontierWork.recordFrontierWork(this, contract, result, abandoned);
     ship.totalMissionsCompleted += 1;
     ship.historyLog.unshift(`Day ${this.day}: ${contract.type} ${abandoned ? 'abandoned' : `resolved as ${result}`}.`);
     if (ship.historyLog.length > HISTORY_KEPT) ship.historyLog.length = HISTORY_KEPT;
@@ -1579,6 +1594,7 @@ export default class GameSession {
     const mods = this.getModifiers();
     this.ensureLedger(day);
     Contacts.contactDay(this);
+    FrontierWork.advanceFrontierWork(this);
     if (docked && (day % 5 === 0 || this.recruitSystem !== ship.location)) this.generateRecruitmentPool();
     if (docked) this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.runReachDay(this);

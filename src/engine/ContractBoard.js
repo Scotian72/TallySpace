@@ -4,6 +4,8 @@
 import { companyForJob } from '../data/companies.js';
 import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES, CONTRACT_PAY as PAY } from '../data/rules.js';
 import { laneDays } from '../data/systems.js';
+import { BRIEF_CYCLE_DAYS, OUTER_WORK } from '../data/outerWork.js';
+import { newFrontierWork } from './FrontierWork.js';
 
 const TYPE_FLAVOR = {
   Freight: ['machine parts', 'hydroponic stock', 'reactor shielding', 'medical supplies', 'water ice', 'prefab habitat panels'],
@@ -29,6 +31,8 @@ export default class ContractBoard {
     this.systemsById = systemsById;
     this.contracts = [];
     this.lastRefreshDay = 0;
+    this.frontierCycles = {};
+    this.frontierWork = newFrontierWork();
     this.nextId = 1;
   }
 
@@ -41,13 +45,40 @@ export default class ContractBoard {
     if (!origin) return;
     if (world && !world.destinations(origin).length) return;
     this.lastRefreshDay = day;
+    const listed = this.frontierWork.offers[origin.id];
+    if (listed?.expiryDay >= day && !this.contracts.some(({ id }) => id === listed.id)) this.contracts.unshift(listed);
     // Better-known carriers get offered more work.
     const targetCount = this.rng.int(3, 5) + (reputation >= 40 ? 1 : 0) + (reputation >= 70 ? 1 : 0) + (world?.boardDelta(origin.id) ?? 0);
     const needed = Math.max(0, targetCount - this.contracts.length);
-    for (let i = 0; i < needed; i += 1) this.contracts.push(this.generateContract(day, origin, reputation, world));
+    const featured = needed && this.frontierBrief(day, origin, reputation, world);
+    if (featured) this.contracts.unshift(featured);
+    for (let i = Number(Boolean(featured)); i < needed; i += 1) this.contracts.push(this.generateContract(day, origin, reputation, world));
   }
 
-  generateContract(day, origin, reputation = 20, world = null, { to, kind } = {}) {
+  frontierBrief(day, origin, reputation, world) {
+    const briefs = OUTER_WORK[origin.id];
+    if (!briefs) return null;
+    const cycle = Math.floor((day - 1) / BRIEF_CYCLE_DAYS);
+    if (this.frontierCycles[origin.id] === cycle || this.contracts.some((contract) => contract.briefId)) return null;
+    const start = cycle % briefs.length;
+    const brief = [...briefs.slice(start), ...briefs.slice(0, start)]
+      .find(({ to }) => world?.laneOpen?.(origin.id, to) !== false);
+    if (!brief) return null;
+    const contract = this.generateContract(day, origin, reputation, world, brief);
+    contract.briefId = brief.id;
+    contract.expiryDay = Math.min(contract.expiryDay, (cycle + 1) * BRIEF_CYCLE_DAYS);
+    this.frontierCycles[origin.id] = cycle;
+    this.frontierWork.offers[origin.id] = contract;
+    return contract;
+  }
+
+  loadFrontierCycles(raw, day) {
+    const cycle = Math.floor((day - 1) / BRIEF_CYCLE_DAYS);
+    this.frontierCycles = Object.fromEntries(Object.entries(raw ?? {}).filter(([key, value]) =>
+      Object.hasOwn(OUTER_WORK, key) && Number.isSafeInteger(value) && value >= 0 && value <= cycle));
+  }
+
+  generateContract(day, origin, reputation = 20, world = null, { to, kind, cargo: requestedCargo } = {}) {
     const destination = this.systemsById[to ?? this.rng.pick(world ? world.destinations(origin) : origin.connectedSystems)];
     let type = kind ?? (this.rng.next() < 0.4 ? origin.contractBias : this.pickType(origin, world));
     const boom = world?.boomType(origin.id);
@@ -61,7 +92,7 @@ export default class ContractBoard {
     const premium = reputation >= 50 && this.rng.next() < 0.2;
     const local = world ? world.pay(origin.id, destination.id, type) : { mult: 1, notes: [] };
     const payout = Math.round((PAY.base + durationDays * (PAY.perDay + risk * PAY.perDayRisk)) * rules.payMult * repMult * (premium ? 1.2 : 1) * local.mult * (1 + this.rng.int(-8, 10) / 100));
-    const cargo = this.rng.pick(TYPE_FLAVOR[type]);
+    const cargo = requestedCargo ?? this.rng.pick(TYPE_FLAVOR[type]);
     const serial = this.nextId++;
     const companyId = companyForJob(serial, origin.region, type, reputation, world?.companyCanPost);
     return {
@@ -96,7 +127,9 @@ export default class ContractBoard {
   acceptContract(contractId) {
     const idx = this.contracts.findIndex((c) => c.id === contractId);
     if (idx < 0) return null;
-    return this.contracts.splice(idx, 1)[0];
+    const contract = this.contracts.splice(idx, 1)[0];
+    if (this.frontierWork.offers[contract.origin]?.id === contract.id) delete this.frontierWork.offers[contract.origin];
+    return contract;
   }
 }
 

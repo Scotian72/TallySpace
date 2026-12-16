@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.32**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.33**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -146,6 +146,10 @@ All 58 outer ports have walkable public concourses with contracts, supplies, fue
 
 A dockside school charges tuition once and teaches for three or four days while the ship stays docked. Enroll from a crew card. You can sail or withdraw before completion and keep practice from days already attended. The **Atlas** and **Regional work, outfitting and training** panel show the new sectors and their schools.
 
+Each outer port rotates six locally written commissions into its public contract board. If you leave an offer posted, it can remain available until its deadline. An eligible local carrier can pick it up after the deadline. The region’s **Local commission reports** show its transit and final outcome.
+
+Before launch, use **Job lead** on an ordinary public posting to put a fit crew member in charge of the job’s skill check. The quoted odds update before you commit. The captain still commands the ship. If your lead becomes unable to serve, the usual decision-maker takes over and the handoff goes into the job memory.
+
 Fleet cards let you name a deputy to take the next vacant command. You can also review a recent captain’s job or rescue by radio. Backing their judgement builds trust, while working through the outcome adds command practice.
 
 ## Code layout
@@ -192,6 +196,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.33 — Frontier commissions and job leads
+
+- 348 authored local jobs rotate through the outer port boards. Posted offers persist through visits, and other companies can claim and report them after their deadlines.
+- Assign a job lead before departure. The lead’s skill and actual participation feed the quote, experience, and job memory.
+- Run `BOT_FRONTIER=all node tools/run-bot.mjs 180 10 careful normal classic` to exercise all outer training sectors.
 
 ### v3.6.32 — Outer port decks and command succession
 

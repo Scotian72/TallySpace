@@ -24,6 +24,7 @@ function updateLiveNames(s, oldName, newName) {
     }
     const active = ship.activeContract;
     if (!active) continue;
+    if (active.jobLead === oldName) active.jobLead = newName;
     if (Array.isArray(active.crewAtRisk)) active.crewAtRisk = active.crewAtRisk.map(rename);
     for (const moment of Array.isArray(active.crewMoments) ? active.crewMoments : []) {
       if (Array.isArray(moment?.witnesses)) moment.witnesses = moment.witnesses.map(rename);

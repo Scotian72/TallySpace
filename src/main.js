@@ -237,12 +237,14 @@ const handlers = {
     }
   },
   approach: (arg) => { const [i, a] = String(arg).split('|'); commit(session.setApproach(Number(i), a)); },
-  accept: (id) => {
+  accept: (arg) => {
+    const [id, encodedLead] = String(arg).split('|');
+    const jobLead = encodedLead ? decodeURIComponent(encodedLead) : null;
     const chainOffer = id.startsWith('CB-') ? session.getSupplyChainView().offer?.contract : null;
     const contract = chainOffer?.id === id ? chainOffer : session.contractBoard.contracts.find((c) => c.id === id);
-    const chance = contract ? session.getSuccessChance(contract) : 100;
+    const chance = contract ? session.getSuccessChance(jobLead ? { ...contract, jobLead } : contract) : 100;
     if (chance < 50 && !window.confirm(`Only a ${chance}% chance of success. A failure pays just the deposit and can damage the ship. Accept anyway?`)) return;
-    const r = session.acceptContract(id);
+    const r = session.acceptContract(id, null, false, jobLead);
     if (r.ok) ui.showTab('bridge');
     commit(r);
   },
