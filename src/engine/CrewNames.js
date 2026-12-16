@@ -33,7 +33,11 @@ function updateLiveNames(s, oldName, newName) {
     }
   }
   for (const group of s.fleetCommand.groups) {
-    for (const manifest of group.run?.job?.witnesses ?? []) manifest.names = manifest.names.map(rename);
+    for (const manifest of group.run?.job?.witnesses ?? []) {
+      manifest.names = manifest.names.map(rename);
+      if (manifest.lead) manifest.lead = rename(manifest.lead);
+      if (manifest.supervisor) manifest.supervisor = rename(manifest.supervisor);
+    }
   }
   for (const entry of s.fleet) {
     if (entry.successor === oldName) entry.successor = newName;

@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.44)
+## 1. Where things stand (v3.6.45)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.45 brings supervised leads to fleet tenders, with the actual role and lead on each hull earning relevant crew practice, watches, and memories.
 
 V3.6.44 lets chartered operators lease one of 13 shore offices, post crew to shore, pay rent and wages, and return crewmembers to any company ship docked at the same port.
 

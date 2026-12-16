@@ -77,6 +77,27 @@ export function newFleetCommandGame({ seed = 1235, difficulty = 'normal', shipId
   return game;
 }
 
+export function newFormationTrainingGame({ seed = 1235 } = {}) {
+  const game = newFleetCommandGame({ seed, shipCount: 6 });
+  const cargo = game.fleet[0];
+  const escort = game.fleet[3];
+  const require = (result) => { if (!result.ok) throw new Error(result.message); };
+  require(game.fleetCommandAction('create', 'Canaan Line'));
+  const [{ id }] = game.fleetCommand.groups;
+  for (const [entry, role, skill] of [[cargo, 'cargo', 'command'], [escort, 'escort', 'tactical']]) {
+    require(game.fleetCommandAction('assign', entry.id, id));
+    require(game.fleetCommandAction('order', id, 'role', role, entry.id));
+    const trainee = entry.crew.find((person) => person !== entry.ship.captain);
+    trainee.attributes[skill] = 95;
+    trainee.morale = 90;
+    trainee.fatigue = 0;
+    require(game.setFleetOrder(entry.id, 'trainee', trainee.name));
+    require(game.setFleetOrder(entry.id, 'trainingOdds', 70));
+  }
+  cargo.ship.captain.attributes.command = 95;
+  return { game, cargo, escort, id };
+}
+
 export function newFormationBattleGame({ seed = 1235, difficulty, shipId, staged = false } = {}) {
   const game = newFleetCommandGame({ seed, difficulty, shipId, shipCount: 6 });
   const require = (result) => { if (!result.ok) throw new Error(result.message); };

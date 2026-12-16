@@ -275,6 +275,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.45:** fleet tenders use the selected training leads and separate freight, escort and survey practice. Duty assignments and supervision survive reload.
 - **v3.6.44:** optional company office lease, shore posts, paid rents and wages, discounted courses, co-docked transfers and lease history.
 - **v3.6.43:** former crew leave at a physical port, can accept a rival berth or rejoin on new wages and safety terms, and retain their real crew and story records.
 - **v3.6.42:** six outer hull classes with local design options and ten regional upgrade modules. Field workbenches only fit their local kit. Find equipment by name on the Bridge chart.

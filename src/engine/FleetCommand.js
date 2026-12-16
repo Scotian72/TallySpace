@@ -417,7 +417,13 @@ function groupLeg(s, group, to, baseDays, reserveDays = 0) {
 
 const isArmed = (role) => role === 'escort' || role === 'strike';
 const isSurvey = (role) => role === 'survey' || role === 'science';
-const missionType = (role, rules) => isArmed(role) && rules.type !== 'Piracy' ? 'Escort' : rules.type;
+function missionType(role, rules) {
+  if (rules.type === 'Piracy') return 'Piracy';
+  if (isArmed(role)) return 'Escort';
+  if (isSurvey(role)) return 'Survey';
+  if (role === 'cargo' && rules.cargo && rules.type !== 'Emergency Delivery') return 'Freight';
+  return rules.type;
+}
 
 function suggestedRole(view) {
   const ship = view.ship;
@@ -459,6 +465,41 @@ function jobBlocker(group, capability) {
   return null;
 }
 
+function jobAssignments(s, group, rules) {
+  return group.members.map(({ id, role }) => {
+    const view = memberView(s, id);
+    const contract = { type: missionType(role, rules) };
+    const crew = view.company.crew;
+    const captain = view.ship.captain;
+    const usual = view.getContractSkill(contract);
+    const entry = id === FLAGSHIP ? null : Fleet.getFleetShip(s, id);
+    const trainee = rules.type !== 'Piracy' && captain?.isFit && entry?.orders.trainee
+      ? view.activeCrew().find((person) => person !== captain && person.name === entry.orders.trainee) : null;
+    const endorsement = credentialOdds(crew, contract, usual.actor);
+    const backup = trainee ? view.getContractSkill({ ...contract, jobLead: trainee.name }) : null;
+    const oddsDelta = backup ? (backup.value - usual.value) * 0.18 + credentialOdds(crew, contract, trainee) - endorsement : 0;
+    return {
+      id, type: contract.type, names: crew.map(({ name }) => name), lead: usual.actor?.name ?? null, endorsement,
+      trainee: trainee?.name ?? null, captain: captain?.name ?? null, oddsDelta,
+      floor: trainee ? Math.max(entry.orders.trainingOdds, Fleet.RISK_POLICIES[entry.orders.risk].minChance) : 0
+    };
+  });
+}
+
+function planJobLeads(assignments, rawChance) {
+  const odds = (value) => Math.round(Math.max(25, Math.min(95, value)));
+  let floor = 0;
+  let adjusted = rawChance;
+  const leads = assignments.map(({ id, type, names, lead, trainee, captain, oddsDelta, floor: personalFloor }) => {
+    const nextFloor = Math.max(floor, personalFloor);
+    if (!trainee || odds(adjusted + oddsDelta) < nextFloor) return { id, type, names, lead };
+    floor = nextFloor;
+    adjusted += oddsDelta;
+    return { id, type, names, lead: trainee, supervisor: captain };
+  });
+  return { chance: odds(adjusted), leads };
+}
+
 function workCandidates(s, group, from, region = null) {
   const rules = FLEET_JOBS[group.duty];
   const capability = abilities(s, group);
@@ -469,17 +510,14 @@ function workCandidates(s, group, from, region = null) {
   if (group.lastJobDay === s.day) return { offers: [], blocked: 'New fleet tenders open tomorrow.' };
   if (!readyCommander(s, group)) return { offers: [], blocked: 'Choose a ship with a fit captain to lead the fleet.' };
   const command = memberShip(s, group.commander).captain.effectiveSkill('command');
-  const assessment = { type: rules.type };
-  const endorsement = Math.max(0, ...group.members.map(({ id }) => {
-    const view = memberView(s, id);
-    return credentialOdds(view.company.crew, assessment, view.getContractSkill(assessment).actor);
-  }));
+  const assignments = jobAssignments(s, group, rules);
+  const endorsement = Math.max(0, ...assignments.map((assignment) => assignment.endorsement));
   const offers = Reach.openNeighbours(s, from).filter((to) => !region || systemById[to].region === region).map((to) => {
     const baseDays = laneDays(systemById[from], systemById[to]) + 1;
     const risk = Math.min(95, Math.max(10, 100 - Reach.securityOf(s, to) + (group.duty === 'raid' ? 18 : 0)));
     const contribution = rules.sensorShips ? Math.min(21, capability.sensors / 10) + (rules.lab ? 4 : 0)
       : rules.support ? Math.min(16, capability.support * 8) : Math.min(22, capability.combat / 8);
-    const chance = Math.round(Math.max(25, Math.min(95, 52 + command * 0.38 + contribution + endorsement - risk * 0.48)));
+    const { chance, leads } = planJobLeads(assignments, 52 + command * 0.38 + contribution + endorsement - risk * 0.48);
     const payout = rules.payout + baseDays * 2700 + risk * 85 + (rules.cargo ? Math.min(12000, capability.cargo * 16) : 0);
     const leg = groupLeg(s, group, to, baseDays);
     const duration = leg.days ?? baseDays;
@@ -488,7 +526,7 @@ function workCandidates(s, group, from, region = null) {
       const view = memberView(s, id);
       return safetyBlocker(view.company.crew, view.ship, { type: missionType(role, rules), risk }, s.day);
     }).find(Boolean);
-    return { to, chance, payout, days: duration, net, blocker: leg.blocker ?? refusal, leg };
+    return { to, chance, payout, days: duration, net, risk, leads, blocker: leg.blocker ?? refusal, leg };
   });
   return { offers, blocked: offers.length ? null : 'No open lanes for this fleet’s orders.' };
 }
@@ -507,6 +545,11 @@ function launchGroup(s, group, leg, offer = null, { automated = false, patrolBas
     const baseDays = laneDays(systemById[leg.from], systemById[leg.to]) + (offer ? 1 : 0);
     leg = groupLeg(s, group, leg.to, baseDays);
     if (leg.blocker) return s.say(leg.blocker, false);
+    if (offer) {
+      const { offers } = workCandidates(s, group, leg.from);
+      offer = offers.find(({ to }) => to === leg.to);
+      if (!offer || offer.blocker) return s.say(offer?.blocker ?? 'The fleet tender is no longer available.', false);
+    }
   }
   const { from, to, days } = leg;
   for (const plan of leg.plans) {
@@ -516,7 +559,7 @@ function launchGroup(s, group, leg, offer = null, { automated = false, patrolBas
   }
   const job = offer ? {
     kind: group.duty, payout: offer.payout, advance: Math.round(offer.payout * CONTRACT_ADVANCE_SHARE), chance: offer.chance,
-    witnesses: group.members.map(({ id }) => ({ id, names: memberView(s, id).company.crew.map(({ name }) => name) }))
+    risk: offer.risk, witnesses: offer.leads
   } : null;
   group.run = { from, to, leftOn: s.day, eta: s.day + days, job, ...(patrolBase ? { patrolBase } : {}) };
   if (job) {
@@ -579,7 +622,8 @@ function settleGroup(s, group) {
   const paid = result === 'SUCCESS' ? job.payout : result === 'PARTIAL' ? Math.round(job.payout * 0.55) : job.advance;
   receivePay(s, group, paid - job.advance);
   if (result !== 'FAILURE') group.delivered += 1;
-  const contract = { type: rules.type, origin: from, destination: to, risk: 100 - Reach.securityOf(s, to) };
+  const contract = { id: `${group.id}:${job.kind}:${run.leftOn}`, type: rules.type, origin: from, destination: to,
+    risk: job.risk ?? 100 - Reach.securityOf(s, to) };
   Reach.onContractResolved(s, contract, result, { fleet: true });
   Factions.onContractResolved(s, contract, result, { fleet: true });
   if (rules.type === 'Piracy') {
@@ -592,28 +636,38 @@ function settleGroup(s, group) {
   } else s.changeReputation(result === 'SUCCESS' ? 2 : result === 'PARTIAL' ? 0 : -2);
   const stats = s.stats.fleetJobs ??= { succeeded: 0, partial: 0, failed: 0 };
   stats[result === 'SUCCESS' ? 'succeeded' : result === 'PARTIAL' ? 'partial' : 'failed'] += 1;
-  const companyCrew = new Map([...s.company.crew, ...s.fleet.flatMap((entry) => entry.crew)].map((person) => [person.name, person]));
+  const companyCrew = new Map([...s.company.crew, ...s.fleet.flatMap((entry) => entry.crew), ...(s.officeRoster()?.crew ?? [])]
+    .map((person) => [person.name, person]));
+  const training = [];
   for (const { id, role } of group.members) {
     const view = memberView(s, id);
     const crew = view.company.crew;
     const manifest = job.witnesses?.find((entry) => entry.id === id);
     const witnesses = manifest ? manifest.names.map((name) => companyCrew.get(name)).filter(Boolean)
       : crew.filter(({ joinedDay }) => joinedDay == null || joinedDay <= run.leftOn);
+    const duty = { ...contract, type: manifest?.type ?? missionType(role, rules) };
     const jobMemory = { ...contract, type: rules.name };
+    if (manifest?.supervisor) {
+      const lead = companyCrew.get(manifest.lead);
+      const supervisor = companyCrew.get(manifest.supervisor);
+      noteJobMoment(jobMemory, s.day, `${manifest.supervisor} supervised ${manifest.lead} on ${duty.type.toLowerCase()} duty.`,
+        [lead, supervisor].filter(Boolean));
+      training.push({ ship: view.ship.name, lead: manifest.lead, supervisor: manifest.supervisor, type: duty.type });
+    }
     if (job.battleNote) noteJobMoment(jobMemory, s.day, job.battleNote, crew.filter((person) => witnesses.includes(person)), Boolean(loss));
     if (result === 'FAILURE') {
       const damage = view.ship.applyDamage(s.rng.int(2, 7));
       if (damage > 0) noteJobMoment(jobMemory, s.day, `The fleet job damaged the hull (${damage} points).`, crew.filter((person) => witnesses.includes(person)));
     }
     const participants = crew.filter((person) => witnesses.includes(person));
-    const actor = view.getContractSkill(contract).actor;
-    jobExperience(s, participants, view.ship, contract, result, actor, (...args) => view.grantXp(...args), { toLog: false, shipId: id });
-    contractGrowth(s, participants, view.ship, contract, result, actor, { toLog: false });
-    if (isSurvey(role)) recordSurveyJob(s, view, contract, result, lanePlaces(from, to));
-    rememberJob(s.day, witnesses, view.ship, jobMemory, result);
+    const actor = manifest?.type ? participants.find(({ name }) => name === manifest.lead) : view.getContractSkill(duty).actor;
+    jobExperience(s, participants, view.ship, duty, result, actor, (...args) => view.grantXp(...args), { toLog: false, shipId: id });
+    contractGrowth(s, participants, view.ship, duty, result, actor, { toLog: false });
+    if (isSurvey(role) && rules.type !== 'Piracy') recordSurveyJob(s, view, duty, result, lanePlaces(from, to));
+    rememberJob(s.day, witnesses, view.ship, jobMemory, result, { actor });
     if (result === 'SUCCESS' && id !== FLAGSHIP && view.ship.captain) captainRecord(view.ship.captain, s.day, id).jobs += 1;
   }
-  group.receipts.unshift({ day: s.day, kind: job.kind, from, to, paid, result });
+  group.receipts.unshift({ day: s.day, kind: job.kind, from, to, paid, result, ...(training.length ? { training } : {}) });
   group.receipts.length = Math.min(8, group.receipts.length);
   s.log(`${group.name}: ${rules.name} to ${nameOf(to)} ${result === 'SUCCESS' ? 'completed' : result === 'PARTIAL' ? 'partly completed' : 'failed'}. ${formatTallies(paid)} total received.`);
 }
@@ -744,12 +798,17 @@ function readLeg(s, raw, members) {
   if (job && (!valid(FLEET_JOBS, job.kind) || !count(job.payout, 200000) || !count(job.chance, 95)
     || job.advance !== Math.round(job.payout * CONTRACT_ADVANCE_SHARE))) return null;
   const witnesses = Array.isArray(job?.witnesses) ? members.flatMap(({ id }) => {
-    const names = job.witnesses.find((entry) => entry?.id === id)?.names;
-    return Array.isArray(names) ? [{ id, names: [...new Set(names.filter((name) => typeof name === 'string'))].slice(0, 80) }] : [];
+    const assignment = job.witnesses.find((entry) => entry?.id === id);
+    if (!Array.isArray(assignment?.names)) return [];
+    const names = [...new Set(assignment.names.filter((name) => typeof name === 'string' && name.length <= 96))].slice(0, 80);
+    const lead = names.includes(assignment.lead) ? assignment.lead : null;
+    const supervisor = lead && assignment.supervisor !== lead && names.includes(assignment.supervisor) ? assignment.supervisor : null;
+    const duty = valid(CONTRACT_TYPES, assignment.type) ? { type: assignment.type, lead, ...(supervisor ? { supervisor } : {}) } : {};
+    return [{ id, names, ...duty }];
   }) : undefined;
   const patrolBase = !job && portExists(raw.patrolBase) && regionOf(raw.patrolBase) === regionOf(raw.from) && regionOf(raw.from) === regionOf(raw.to) ? raw.patrolBase : null;
   return { from: raw.from, to: raw.to, leftOn: raw.leftOn, eta: raw.eta, ...(patrolBase ? { patrolBase } : {}),
-    job: job ? { kind: job.kind, payout: job.payout, advance: job.advance, chance: job.chance, ...(typeof job.battleNote === 'string' ? { battleNote: job.battleNote.slice(0, 260) } : {}), ...([1, 2].includes(job.combatLoss) ? { combatLoss: job.combatLoss } : {}), ...(witnesses ? { witnesses } : {}) } : null };
+    job: job ? { kind: job.kind, payout: job.payout, advance: job.advance, chance: job.chance, ...(count(job.risk, 95) ? { risk: job.risk } : {}), ...(typeof job.battleNote === 'string' ? { battleNote: job.battleNote.slice(0, 260) } : {}), ...([1, 2].includes(job.combatLoss) ? { combatLoss: job.combatLoss } : {}), ...(witnesses ? { witnesses } : {}) } : null };
 }
 
 export function loadFleetCommand(s, raw) {
@@ -782,7 +841,12 @@ export function loadFleetCommand(s, raw) {
     const receipts = (Array.isArray(saved.receipts) ? saved.receipts : []).slice(0, 8).filter((receipt) => receipt
       && count(receipt.day, s.day) && count(receipt.paid, 200000) && valid(FLEET_JOBS, receipt.kind)
       && portExists(receipt.from) && portExists(receipt.to) && ['SUCCESS', 'PARTIAL', 'FAILURE'].includes(receipt.result))
-      .map(({ day, kind, from, to, paid, result }) => ({ day, kind, from, to, paid, result }));
+      .map(({ day, kind, from, to, paid, result, training }) => {
+        const crew = (Array.isArray(training) ? training : []).slice(0, RULES.shipsPerGroup).filter((item) => item
+          && valid(CONTRACT_TYPES, item.type) && ['ship', 'lead', 'supervisor'].every((key) => typeof item[key] === 'string' && item[key].length <= 96))
+          .map(({ ship, lead, supervisor, type }) => ({ ship, lead, supervisor, type }));
+        return { day, kind, from, to, paid, result, ...(crew.length ? { training: crew } : {}) };
+      });
     book.groups.push({
       id: saved.id, name: sanitizeShipName(saved.name, 'Fleet'), members,
       commander: members.some(({ id }) => id === saved.commander) ? saved.commander : null,

@@ -2387,11 +2387,16 @@ export default class UIController {
       const leaders = [['', 'Choose a commander'], ...group.members.filter(({ id }) => hullById.get(id).captain).map(({ id }) => [id, `${hullById.get(id).captain} · ${hullById.get(id).name}`])];
       const lead = s.getFleetShip(group.commander);
       const offers = group.offers.map((offer) => `<li><span><strong>${esc(systemById[offer.to].short)}</strong> · ${money(offer.payout)} · ${offer.chance}% odds · ${offer.days} day(s)</span>
+        ${offer.leads.filter(({ supervisor }) => supervisor).map(({ lead, supervisor, type }) => `<span class="subtext">${esc(lead)} leads ${esc(type.toLowerCase())} under ${esc(supervisor)}.</span>`).join('')}
         ${offer.blocker ? `<span class="subtext">${esc(offer.blocker)}</span>` : `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="group-job|${esc(group.id)}|${esc(offer.to)}" ${disabled ? 'disabled' : ''}>Take fleet contract</button>`}</li>`).join('');
-      const history = group.receipts.map((item) => `<li>Day ${item.day} · ${esc(FLEET_JOBS[item.kind].name)} to ${esc(systemById[item.to].short)} · ${item.result === 'SUCCESS' ? 'Completed' : item.result === 'PARTIAL' ? 'Partial delivery' : 'Failed'} · ${money(item.paid)}</li>`).join('');
+      const history = group.receipts.map((item) => `<li>Day ${item.day} · ${esc(FLEET_JOBS[item.kind].name)} to ${esc(systemById[item.to].short)} · ${item.result === 'SUCCESS' ? 'Completed' : item.result === 'PARTIAL' ? 'Partial delivery' : 'Failed'} · ${money(item.paid)}
+        ${item.training?.map(({ ship, lead, supervisor, type }) => `<br><small class="subtext">${esc(ship)} · ${esc(lead)} led ${esc(type.toLowerCase())} under ${esc(supervisor)}.</small>`).join('') ?? ''}</li>`).join('');
+      const activeLeads = group.run?.job?.witnesses?.filter(({ lead, type }) => lead && type) ?? [];
       return `<section class="command-fleet" aria-label="${esc(group.name)}">
         <div class="panel-head"><h3>${esc(group.name)}</h3><span class="subtext">${group.members.length}/${TASK_FLEET_RULES.shipsPerGroup} ships</span></div>
         <p><strong>${esc(group.status)}</strong>${group.order ? ` · ${esc(FLEET_DISPATCH_MODES[group.order.mode])}` : ''}</p>
+        ${activeLeads.length ? `<ul class="fleet-reports" aria-label="Duty leads on this contract">${activeLeads.map(({ id, type, lead, supervisor }) =>
+          `<li>${esc(hullById.get(id).name)} · ${esc(type)} · ${esc(lead)}${supervisor ? ` under ${esc(supervisor)}` : ''}</li>`).join('')}</ul>` : ''}
         ${group.patrol ? `<p class="subtext">${group.order?.mode === 'hold' ? 'Patrol temporarily diverted' : 'Patrol base'} · ${esc(systemById[group.patrol.base].short)} · ${group.patrol.stops} completed patrol passages</p>` : ''}
         <div class="dispatch-fields">
           <label>Commander ${setting(group, 'commander', leaders, group.commander ?? '')}</label>

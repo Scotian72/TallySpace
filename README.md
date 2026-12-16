@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.44**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.45**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.45 — Fleet duty leads
+
+- Fleet tenders list the trainees who can lead each ship’s work under their captain. They use each captain’s standing odds floor. Work can still go ahead with the usual lead when a trainee is unavailable or their odds fall short.
+- Cargo, escort, and survey duties earn experience and qualifications for the work people actually did. Each ship’s lead stays on the manifest through the voyage. Supervision appears in both the crew’s memories and the fleet receipt.
 
 ### v3.6.44 — Company offices
 

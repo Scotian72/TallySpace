@@ -33,7 +33,7 @@ import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.j
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS, OUTER_YARD_MODULES } from '../src/data/outerShipyards.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
@@ -8059,6 +8059,56 @@ test('HQ4 office postings reject company partners and shore vacancies appear in 
   const { results: offices } = searchMap(g, 'canaan commercial offices', 'office');
   assert.ok(offices.some((result) => result.port === 'new-canaan'));
   assert.ok(searchMap(g, 'far bridge industrial offices', 'office').results.some(({ port }) => port === 'blue-terminus-bridge'));
+});
+
+test('FT1 a supervised freighter and its escort earn credit for different duties on the same job', () => {
+  const fixture = newFormationTrainingGame();
+  let g = fixture.game;
+  const { cargo, escort, id } = fixture;
+  const quote = g.getFleetCommandView().groups[0].offers.find((offer) => offer.to === 'arclight-yard' && !offer.blocker);
+  assert.ok(quote);
+  assert.equal(quote.leads.find((item) => item.id === cargo.id).type, 'Freight');
+  assert.equal(quote.leads.find((item) => item.id === escort.id).type, 'Escort');
+  assert.ok(quote.leads.every((item) => item.supervisor));
+  assert.ok(g.fleetCommandAction('group-job', id, quote.to).ok);
+  const trainee = cargo.crew.find(({ name }) => name === cargo.orders.trainee);
+  const escortName = escort.orders.trainee;
+  const initial = trainee.career.watches;
+  assert.ok(g.renameCrew(cargo.id, cargo.crew.indexOf(trainee), 'Sable Mariner').ok);
+  g = roundTrip(g);
+  assert.equal(g.fleetCommand.groups[0].run.job.witnesses.find(({ id }) => id === cargo.id).lead, 'Sable Mariner');
+  for (let i = 0; i < 18 && g.fleetCommand.groups[0].run; i++) play(g, 1);
+  g = roundTrip(g);
+  const [receipt] = g.fleetCommand.groups[0].receipts;
+  assert.ok(receipt.paid > 0);
+  assert.equal(receipt.training.length, 2);
+  assert.equal(receipt.training.find(({ type }) => type === 'Freight').lead, 'Sable Mariner');
+  assert.equal(receipt.training.find(({ type }) => type === 'Escort').lead, escortName);
+  const freightLead = g.getFleetShip(cargo.id).crew.find(({ name }) => name === 'Sable Mariner');
+  const escortLead = g.getFleetShip(escort.id).crew.find(({ name }) => name === escortName);
+  assert.ok(freightLead.career.watches > initial);
+  assert.equal(freightLead.crewJobs[0].responsibility, 'lead');
+  assert.equal(escortLead.crewJobs[0].responsibility, 'lead');
+  assert.ok(escortLead.crewJobs[0].moments.some(({ text }) => text.includes('escort duty')));
+  assert.equal(g.ship.location, 'new-canaan');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('FT2 formation training honors each captain’s risk floor and cannot reprioritize a launched leg', () => {
+  const { game: g, cargo, escort, id } = newFormationTrainingGame();
+  const hand = escort.crew.find(({ name }) => name === escort.orders.trainee);
+  hand.attributes.tactical = 10;
+  cargo.ship.captain.attributes.command = 78;
+  assert.ok(g.setFleetOrder(escort.id, 'trainingOdds', 90).ok);
+  const quote = g.getFleetCommandView().groups[0].offers.find((offer) => offer.to === 'arclight-yard' && !offer.blocker);
+  assert.ok(quote);
+  assert.ok(quote.leads.find((lead) => lead.id === cargo.id).supervisor);
+  assert.equal(quote.leads.find((lead) => lead.id === escort.id).supervisor, undefined);
+  assert.ok(g.fleetCommandAction('group-job', id, quote.to).ok);
+  const saved = g.fleetCommand.groups[0].run.job.witnesses;
+  assert.ok(g.setFleetOrder(cargo.id, 'trainee', null).ok);
+  assert.deepEqual(roundTrip(g).fleetCommand.groups[0].run.job.witnesses, saved);
+  assert.deepEqual(fleetInvariants(g), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

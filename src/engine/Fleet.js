@@ -902,7 +902,7 @@ function fleetDay(s, entry) {
   Demand.recordFleetCost(s, entry, 'wages', payroll);
   if (docked) spend(s, entry, systemById[ship.location].dockFee ?? 0, 'fees');
   crewDay(s, entry, mods, docked);
-  CrewCareer.keepCommandWatch(s, entry.crew, ship, { toLog: false });
+  CrewCareer.keepCommandWatch(s, entry.crew, ship, { toLog: false, shipId: entry.id });
   CrewCareer.trainDay(s, entry.crew, ship, (...args) => view.grantXp(...args));
   Officers.officerDay(s, entry.crew, ship, (c, xp, focus, teacher) => {
     view.grantXp(c, xp, focus, 'Mentored by ' + teacher.name);

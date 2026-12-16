@@ -90,10 +90,12 @@ function noteCommandWork(s, person, ship, result, toLog, command = null) {
   noteQualification(s, person, ship, before, toLog);
 }
 
-export function keepCommandWatch(s, crew, ship, { toLog = true } = {}) {
+export function keepCommandWatch(s, crew, ship, { toLog = true, shipId = 'flagship' } = {}) {
   if (!ship.travelPlan) return;
+  const assignment = s.taskFleetFor(shipId)?.run?.job?.witnesses?.find(({ id }) => id === shipId);
+  const work = ship.activeContract ?? (assignment ? { jobLead: assignment.lead, type: assignment.type } : null);
   for (const person of crew) {
-    const lead = ship.activeContract?.jobLead === person.name && CONTRACT_TYPES[ship.activeContract.type]?.skill === 'command';
+    const lead = work?.jobLead === person.name && CONTRACT_TYPES[work.type]?.skill === 'command';
     if (!person.isFit || (person !== ship.captain && person.post !== 'executive' && !lead)) continue;
     const before = commandReadiness(person).ready;
     careerOf(person).watches++;
