@@ -3,6 +3,7 @@ import { TRAINING_PORTS } from '../data/crewCareer.js';
 import { systemById } from '../data/systems.js';
 import { partyWages } from './Derelict.js';
 import { weeklyLoanBill } from './Loan.js';
+import { inDefault } from './DebtRecovery.js';
 
 export const CASH_RESERVE_DAYS = [0, 7, 14];
 const loanInterval = 7;
@@ -32,8 +33,8 @@ export function cashProjection(s, days = 14) {
     let rent = 0;
     if (balance > 0 && day >= dueDay) {
       const bill = weeklyLoanBill(balance, s.loan.apr, s.loan.weeklyPayment);
-      balance += bill.interest - bill.payment;
-      loan = bill.payment;
+      loan = inDefault(s) ? 0 : bill.payment;
+      balance += bill.interest - loan;
       dueDay = day + loanInterval;
     }
     if (lease && day >= rentDay) {

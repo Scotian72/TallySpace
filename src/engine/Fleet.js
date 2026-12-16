@@ -37,6 +37,11 @@ import { SERVICE_ROUTE } from '../data/serviceRoutes.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DEFAULT_TRAINING_ODDS, DISPATCH_MODES, TRAINING_ODDS_FLOORS, operatorHullLimit } from '../data/fleetCommand.js';
 import { dailyPay } from './Payroll.js';
+import * as Debt from './DebtRecovery.js';
+import { addWageDebt, updateWagePressure } from './WageArrears.js';
+import { RECOVERY_PORTS } from '../data/debtRecovery.js';
+import { detachLostShip } from './FleetCommand.js';
+import { holdUsed } from './Trade.js';
 import { loadRelief, waitForRelief } from './FleetRelief.js';
 import { maybeStealShip } from './ShipRecovery.js';
 import { REGIONS } from '../data/regions.js';
@@ -216,6 +221,8 @@ export function promoteCaptain(s, entry) {
 export function workBlocker(s, entry) {
   const { ship } = entry;
   if (s.isOver) return 'The company is closed.';
+  const impound = Debt.impoundBlocker(s, entry.id, ship);
+  if (impound) return impound;
   if (!ship.captain) return entry.crew.length ? 'No fit crew member to take command.' : 'Needs a captain.';
   const fit = entry.crew.filter((c) => c.isFit).length;
   if (fit < (ship.minCrew ?? 1)) return `Needs ${ship.minCrew} fit crew (has ${fit}).`;
@@ -342,6 +349,8 @@ export function oreRouteStatus(s, entry, view = fleetView(s, entry)) {
 }
 
 export function fleetStatus(s, entry) {
+  const impound = Debt.impoundBlocker(s, entry.id, entry.ship);
+  if (impound) return { code: 'stuck', text: impound };
   if (entry.rescue) return { code: 'stuck', text: `Distress near ${systemById[entry.rescue.port].short} · waiting for fuel` };
   if (SupplyChain.onOreRoute(s, entry)) return { code: 'route', text: oreRouteStatus(s, entry).text };
   const earnedStatus = Demand.assignmentStatus(s, entry);
@@ -394,6 +403,7 @@ export function quoteFleetShip(s, { price, paid = 0 }) {
   const cap = operatorHullLimit(s.fleetCommand.chartered);
   const blocker = getYardBlocker(s) ?? (s.fleet.length + 1 >= cap ? `Your operator licence covers ${cap} ships. ${s.fleetCommand.chartered ? 'Sell a hull to make room.' : 'Register a fleet charter to operate more.'}` : null);
   const financeBlocker = blocker
+    ?? (Debt.inDefault(s) ? 'The lender has suspended new financing during default.' : null)
     ?? (s.loan.strikes > R.maxStrikesToFinance ? `${s.loan.lender} won't lend with ${s.loan.strikes} missed payments on your record.` : null)
     ?? (s.company.cash < downPayment ? `Needs ${formatTallies(downPayment)} down (you have ${formatTallies(Math.max(0, s.company.cash))}).` : null);
   const outrightBlocker = blocker ?? (s.company.cash < due ? `Needs ${formatTallies(due)} in cash.` : null);
@@ -826,9 +836,92 @@ export function renameFleetShip(s, entryId, name) {
   return s.say(`The ${old} is now the ${clean}.`);
 }
 
-export function getFleetSaleQuote(s, entry) {
-  const value = tradeInValue(entry.ship, s.day);
-  const toLender = Math.min(value, Math.max(0, Math.ceil(s.loan.balance)));
+function layOffShipCrew(s, ship, crew, id, payAvailable, reason) {
+  let remaining = payAvailable;
+  for (const person of crew) {
+    const severance = dailyPay(s, person, ship, id) * F.severanceDays;
+    const paid = Math.min(remaining, severance);
+    remaining -= paid;
+    addWageDebt(person, s.day, severance - paid);
+    s.recordCrewDeparture(person, ship, reason);
+  }
+  const paid = payAvailable - remaining;
+  if (paid) {
+    s.company.cash -= paid;
+    s.trackFinance({ otherExpense: paid });
+  }
+}
+
+export function flagshipSurrenderQuote(s) {
+  if (!Debt.inDefault(s) || !RECOVERY_PORTS[s.ship.location]) return null;
+  const { ship } = s;
+  const commonBlocker = ship.travelPlan || ship.activeContract || s.taskFleetFor('flagship')?.run
+    ? 'Finish the flagship’s current voyage first.'
+    : holdUsed(s) ? 'Unload the trade cargo before surrendering the flagship.'
+    : stowedCraft(s).length || ship.hangar?.craft?.length ? 'Clear the flight deck before surrendering the flagship.' : null;
+  const retained = s.company.crew.filter((person) => person.isFounder || person.isPartner);
+  const replacements = s.fleet.filter((entry) => canMeet(s, entry) && !entry.ship.activeContract
+    && !s.taskFleetFor(entry.id) && !ServiceRoutes.routeAssignment(s, entry) && !SupplyChain.onOreRoute(s, entry) && !Demand.fleetAssignment(s, entry)
+    && entry.ship.maxCrew - entry.crew.length >= retained.length);
+  const blocker = commonBlocker ?? (s.fleet.length && !replacements.length
+    ? 'Bring an unassigned company ship alongside with bunks for the founder and partners.' : null);
+  return { ...Debt.assetProceeds(s, tradeInValue(ship, s.day), true), replacements, blocker };
+}
+
+export function surrenderFlagship(s, replacementId) {
+  const quote = flagshipSurrenderQuote(s);
+  if (!quote || quote.blocker) return s.say(quote?.blocker ?? 'Dock at a recovery port during default.', false);
+  const replacement = quote.replacements.find(({ id }) => id === replacementId);
+  if (s.fleet.length && !replacement) return s.say('Choose the replacement ship before handing over the flagship.', false);
+  const old = s.ship;
+  Debt.bookAssetProceeds(s, quote, true);
+  if (!replacement) {
+    for (const person of s.company.crew) s.recordCrewDeparture(person, old, 'surrender');
+    Debt.clearRecoveryHull(s, 'flagship');
+    s.endGame('surrendered', old.name + ' was surrendered. You have handed in your last ship.');
+    return { ok: true, message: s.lastMessage };
+  }
+
+  const openBunks = replacement.ship.maxCrew - replacement.crew.length;
+  const prioritized = [...s.company.crew].sort((a, b) =>
+    Number(b.isFounder || b.isPartner) - Number(a.isFounder || a.isPartner) || b.loyalty - a.loyalty);
+  const moving = prioritized.slice(0, openBunks);
+  const laidOff = prioritized.slice(openBunks);
+  for (const person of moving) {
+    releaseShipAssignments(old, s.company.crew, person);
+    person.setCaptainStatus(false);
+    person.post = null;
+    CrewCareer.recordPosting(s, person, replacement.ship, 'Transferred after surrendering ' + old.name);
+  }
+  layOffShipCrew(s, old, laidOff, 'flagship', Math.max(0, Math.floor(s.company.cash)), 'surrender');
+  detachLostShip(s, 'flagship');
+  clearSoldCraft(s, replacement);
+  const hold = s.debtRecovery.holds[replacement.id];
+  const release = s.debtRecovery.releases[replacement.id];
+  Debt.clearRecoveryHull(s, 'flagship');
+  Debt.clearRecoveryHull(s, replacement.id);
+  if (hold) s.debtRecovery.holds.flagship = hold;
+  if (release) s.debtRecovery.releases.flagship = release;
+  s.fleet = s.fleet.filter((entry) => entry !== replacement);
+  pruneFollowUps(s);
+  s.ship = replacement.ship;
+  s.company.fleet[0] = s.ship;
+  s.company.crew = [...moving, ...replacement.crew];
+  if (!s.ship.captain) {
+    s.ship.assignCaptain(s.founder);
+    s.founder?.setCaptainStatus(true);
+  }
+  s.ship.crewCount = s.company.crew.length;
+  s.course = null;
+  s.selectedContractId = null;
+  s.reconcileCharacters();
+  s.checkLoanPaidOff();
+  return s.say(old.name + ' was surrendered. ' + formatTallies(quote.toLender) + ' credited against the loan. You now fly ' + s.ship.name
+    + (laidOff.length ? ' · ' + laidOff.length + ' crew signed off.' : '.'));
+}
+
+export function getFleetSaleQuote(s, entry, { surrender = false } = {}) {
+  const proceeds = Debt.assetProceeds(s, tradeInValue(entry.ship, s.day), surrender);
   const alongside = canMeet(s, entry);
   const berths = alongside ? Math.max(0, s.ship.maxCrew - s.company.crew.length) : 0;
   const keep = Math.min(berths, entry.crew.length);
@@ -841,19 +934,22 @@ export function getFleetSaleQuote(s, entry) {
   else if (SupplyChain.onOreRoute(s, entry)) blocker = 'End the ore assignment on the Cinder Belt chart before selling this ship.';
   else if (s.taskFleetFor(entry.id)) blocker = 'Remove the ship from its fleet before selling it.';
   else if (entry.ship.hangar?.craft?.length) blocker = 'Sell the craft from this flight deck before selling the carrier.';
-  else if (entry.ship.travelPlan) blocker = `The ${entry.ship.name} is in flight.`;
-  else if (!systemById[entry.ship.location].yard) blocker = 'Ships are sold at a shipyard: send her to New Canaan or Arclight Yard.';
-  return { value, toLender, cash: value - toLender - severance, keep, laidOff: laidOff.length, severance, blocker };
+  else if (entry.ship.travelPlan || entry.ship.activeContract) blocker = `Finish the ${entry.ship.name}’s current voyage first.`;
+  else if (surrender && (!Debt.inDefault(s) || !RECOVERY_PORTS[entry.ship.location])) blocker = 'Surrender collateral at a recovery port during default.';
+  else if (!surrender && !systemById[entry.ship.location].yard) blocker = 'Ships are sold at a shipyard.';
+  const severancePaid = Debt.inDefault(s) ? Math.min(severance, Math.max(0, Math.floor(s.company.cash + proceeds.cash))) : severance;
+  return { ...proceeds, cash: proceeds.cash - severancePaid, keep, laidOff: laidOff.length,
+    severance, severancePaid, unpaidSeverance: severance - severancePaid, blocker };
 }
 
-// The yard buys the ship. Canaan Mutual is paid first, since the company
-// loan is secured on every hull you own.
-export function sellFleetShip(s, entryId) {
+// A bonded sale and a voluntary surrender share the crew and hull handover.
+export function sellFleetShip(s, entryId, { surrender = false } = {}) {
   const g = s.guard(); if (g) return g;
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
-  const q = getFleetSaleQuote(s, entry);
-  if (q.blocker) return s.say(`Can't sell the ${entry.ship.name}: ${q.blocker}`, false);
+  const q = getFleetSaleQuote(s, entry, { surrender });
+  if (q.blocker) return s.say(q.blocker, false);
+  Debt.bookAssetProceeds(s, q, surrender);
   clearSoldCraft(s, entry);
   const movers = entry.crew.slice(0, q.keep);
   for (const person of movers) {
@@ -863,23 +959,18 @@ export function sellFleetShip(s, entryId) {
     s.company.crew.push(person);
     CrewCareer.recordPosting(s, person, s.ship, 'Transferred when ' + entry.ship.name + ' was sold');
   }
-  for (const person of entry.crew.slice(q.keep)) s.recordCrewDeparture(person, entry.ship, 'sale');
+  layOffShipCrew(s, entry.ship, entry.crew.slice(q.keep), entry.id, q.severancePaid, surrender ? 'surrender' : 'sale');
   s.ship.crewCount = s.company.crew.length;
-  s.company.cash += q.value;
-  s.trackFinance({ income: q.value });
-  if (q.toLender > 0) {
-    s.company.cash -= q.toLender;
-    s.loan.balance -= q.toLender;
-    s.loan.paidTotal += q.toLender;
-    s.trackFinance({ loan: q.toLender });
-  }
-  if (q.severance > 0) { s.company.cash -= q.severance; s.trackFinance({ otherExpense: q.severance }); }
+  Debt.clearRecoveryHull(s, entry.id);
   s.fleet = s.fleet.filter((e) => e !== entry);
   pruneFollowUps(s);
-  const parts = [`Sold the ${entry.ship.name} for ${formatTallies(q.value)}`];
+  const parts = [`${surrender ? 'Surrendered' : 'Sold'} the ${entry.ship.name} for ${formatTallies(q.value)}`];
+  if (q.forWages) parts.push(formatTallies(q.forWages) + ' paid outstanding wages');
   if (q.toLender > 0) parts.push(`${formatTallies(q.toLender)} went to ${s.loan.lender}`);
   if (movers.length) parts.push(`${movers.map((c) => c.name).join(', ')} joined your crew`);
-  if (q.laidOff) parts.push(`${q.laidOff} laid off with ${formatTallies(q.severance)} severance`);
+  if (q.laidOff) parts.push(`${q.laidOff} crew signed off`);
+  if (q.severancePaid) parts.push(formatTallies(q.severancePaid) + ' paid in severance');
+  if (q.unpaidSeverance) parts.push(formatTallies(q.unpaidSeverance) + ' added to crew claims');
   s.say(`${parts.join('; ')}.`);
   s.checkLoanPaidOff();
   return { ok: true, message: s.lastMessage };
@@ -906,6 +997,10 @@ function fleetDay(s, entry) {
   ServiceRoutes.recordFleetCost(s, entry, 'wages', payroll);
   Demand.recordFleetCost(s, entry, 'wages', payroll);
   if (docked) spend(s, entry, systemById[ship.location].dockFee ?? 0, 'fees');
+  if (docked) {
+    Debt.inspectHull(s, entry.id, ship);
+    if (maybeMissedWageTheft(s, entry)) return;
+  }
   crewDay(s, entry, mods, docked);
   CrewCareer.keepCommandWatch(s, entry.crew, ship, { toLog: false, shipId: entry.id });
   CrewCareer.trainDay(s, entry.crew, ship, (...args) => view.grantXp(...args));
@@ -939,6 +1034,7 @@ function crewDay(s, entry, mods, docked) {
       fatigueMoraleMult: modValue(personal, 'fatigueMoraleMult')
     });
     c.recoverDay(healRate);
+    updateWagePressure(s, c, { remote: true });
     const safety = safetyUpdate(c, s.day);
     safetyUpdateLines(c, { ...safety, leaves: docked && safety.leaves }, ship.location, s.day).forEach((line) => report(s, entry, line));
     moraleDeparture(s, c, docked, modValue(personal, 'quitMult'));
@@ -1329,9 +1425,11 @@ function travelDay(s, entry, view, mods) {
   }
   if (ship.activeContract && ship.activeContract.destination === destination.id) resolveFleetContract(s, entry, view, mods);
   ship.travelPlan = null;
+  Debt.inspectHull(s, entry.id, ship);
   Demand.finishAssignmentVoyage(s, entry);
   notePort(s, destination.id);
   if (!s.taskFleetFor(entry.id)?.run) finishFleetDepartures(s, entry);
+  if (!s.fleet.includes(entry)) return;
   checkIn(s, ship.name, entry.orders.dispatch, destination.id);
   if (entry.orders.sendTo === ship.location) {
     entry.orders.sendTo = null;
@@ -1340,9 +1438,13 @@ function travelDay(s, entry, view, mods) {
   }
 }
 
+function maybeMissedWageTheft(s, entry) {
+  return entry.ship.captain?.wageArrears?.notice <= s.day && maybeStealShip(s, entry);
+}
+
 export function finishFleetDepartures(s, entry) {
   const ship = entry.ship;
-  if (ship.travelPlan) return;
+  if (ship.travelPlan || maybeMissedWageTheft(s, entry)) return;
   const headcount = entry.crew.length;
   entry.crew = entry.crew.filter((person) => {
     const reason = departureReason(person, s.day);

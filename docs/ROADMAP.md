@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.56)
+## 1. Where things stand (v3.6.57)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.57 makes default playable through port enforcement, shadow contracts, asset sales and surrender, and wage arrears that affect retention and command loyalty.
 
 V3.6.56 adds a one-time lender deferral and exact dockside fuel purchases so a tight week leaves the owner more choices.
 

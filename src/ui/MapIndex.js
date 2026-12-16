@@ -12,10 +12,11 @@ import { chartKnown } from '../engine/Contacts.js';
 import { gateBetween, gateOnChart } from '../engine/Regions.js';
 import { STATION_DECKS } from './StationDecks.js';
 import { liveChartEntries } from './LiveChart.js';
+import { RECOVERY_PORTS, SHADOW_PORTS } from '../data/debtRecovery.js';
 
 export const MAP_LOOKUPS = {
   all: 'All chart entries', live: 'Live work and traffic', services: 'Walkable services', port: 'Ports', yard: 'Shipyards', school: 'Training ports',
-  company: 'Companies', market: 'Markets', equipment: 'Ships and fittings', office: 'Company offices', site: 'Route locations', gate: 'Crossings'
+  company: 'Companies', recovery: 'Recovery and shadow ports', market: 'Markets', equipment: 'Ships and fittings', office: 'Company offices', site: 'Route locations', gate: 'Crossings'
 };
 
 function normalize(value) {
@@ -78,7 +79,14 @@ const serviceKeywords = {
 const services = Object.entries(STATION_DECKS).flatMap(([port, deck]) => deck.stops.map((stop) =>
   item(port, 'services', stop.room, [stop.name, stop.sign, deck.deckName, serviceKeywords[stop.theme ?? stop.id] ?? 'station deck'],
     { note: stop.name, facility: stop.id })));
-const index = [...ports, ...companies, ...markets, ...sites, ...gates, ...equipment, ...offices, ...services];
+const debtPorts = [
+  ...Object.entries(RECOVERY_PORTS).map(([port, { counter, bribe }]) =>
+    item(port, 'recovery', counter, ['default lender debt repossession impound', bribe ? 'bribe' : 'strict'],
+      { note: bribe ? 'Recovery port · informal release available' : 'Recovery port' })),
+  ...Object.entries(SHADOW_PORTS).map(([port, { broker, to }]) =>
+    item(port, 'recovery', broker, ['smuggling smuggler pirate shadow black market', systemById[to].name], { note: 'Shadow broker' }))
+];
+const index = [...ports, ...companies, ...markets, ...sites, ...gates, ...equipment, ...offices, ...services, ...debtPorts];
 const cap = 16;
 
 export function searchMap(s, value = '', category = 'all') {

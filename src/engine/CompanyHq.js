@@ -1,6 +1,7 @@
 import { COMPANY_HQ_SITES, HQ_RULES as RULES } from '../data/companyHq.js';
 import { systemById } from '../data/systems.js';
 import { formatTallies } from '../currency.js';
+import { payCurrentWages, updateWagePressure } from './WageArrears.js';
 import { chartKnown } from './Contacts.js';
 import { commandReadiness, trainDay } from './CrewCareer.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
@@ -150,17 +151,11 @@ export function advanceCompanyHq(s) {
     }
   }
 
-  const wages = payroll(s, lease.crew);
-  s.company.cash -= wages;
-  s.trackFinance({ wages });
-  lease.payroll += wages;
+  lease.payroll += payCurrentWages(s, lease.crew.map((person) => ({ person, wage: s.crewDailyPay(person) })));
   const { ship } = officeRoster(s);
   for (const person of [...lease.crew]) {
     person.updateDaily(s.rng, { isOperating: false, shipIntegrity: 100, fatigueRange: [0, 2] });
-    if (s.company.cash < 0) {
-      person.morale = Math.max(0, person.morale - 3);
-      person.loyalty = Math.max(0, person.loyalty - 1);
-    }
+    updateWagePressure(s, person);
     if (person.recoverDay(RULES.recoveryRate)) s.log(person.name + ' recovered while posted at the company office.');
     moraleDeparture(s, person, true, modValue(personalEffects(person), 'quitMult'));
     const reason = departureReason(person, s.day);
@@ -174,9 +169,7 @@ export function advanceCompanyHq(s) {
   const instructor = onDutyInstructor(lease);
   const taught = trainDay(s, lease.crew, ship, (person, xp, skill, source) => s.grantXp(person, xp, skill, source, { shore: true }), { instructor });
   if (taught) {
-    s.company.cash -= RULES.teachingPay;
-    s.trackFinance({ wages: RULES.teachingPay });
-    lease.payroll += RULES.teachingPay;
+    lease.payroll += payCurrentWages(s, [{ person: instructor, wage: RULES.teachingPay }]);
     lease.lessons++;
   }
 }

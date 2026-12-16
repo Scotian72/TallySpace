@@ -48,6 +48,7 @@ import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes
 import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
+import { RECOVERY_PORTS, SHADOW_PORTS } from '../data/debtRecovery.js';
 import { BATTLE_POLICIES, CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_DISPATCH_MODES, FLEET_JOBS, FLEET_LOSS_POLICIES, MAX_DAILY_PAY_RATE, PATROL_RESPONSE, PAY_GRADES, REMOTE_SHIP_ORDERS, RESCUE_DUTIES, TASK_FLEET_RULES, TRAINING_ODDS_FLOORS, operatorHullLimit } from '../data/fleetCommand.js';
 import { FLAGSHIP, FLEET_ROLES } from '../engine/FleetCommand.js';
 import { POSTS, POST_IDS, OFFICER_RULES, potentialLabel } from '../data/officers.js';
@@ -753,7 +754,7 @@ export default class UIController {
     const avgMorale = Math.round(s.averageMorale());
     const noLoan = s.scenario === 'derelict' && loan.principal === 0;
     const loanCell = noLoan ? derelictHud(s) : loan.balance > 0
-      ? `<span class="hud-value">${money(loan.balance)}</span><span class="hud-sub">${money(Math.min(loan.weeklyPayment, loan.balance))} due ${dueIn <= 0 ? 'today' : `in ${dueIn}d`} <span class="pips" title="Missed payments">${strikes}</span></span>`
+      ? `<span class="hud-value">${money(loan.balance)}</span><span class="hud-sub">${s.debtRecovery.opened ? 'In default' : money(Math.min(loan.weeklyPayment, loan.balance)) + (dueIn <= 0 ? ' due today' : ' due in ' + dueIn + 'd')} <span class="pips" title="Missed payments">${strikes}</span></span>`
       : '<span class="hud-value good">PAID OFF</span><span class="hud-sub">The ship is yours</span>';
     this.el('hud').innerHTML = `
       <div class="hud-cell">${icon('day')}<div><span class="hud-label">Day</span><span class="hud-value">${s.day}</span><span class="hud-sub">${esc(DIFFICULTIES[s.difficulty].label)}</span></div></div>
@@ -1408,6 +1409,10 @@ export default class UIController {
         </div>
         <div class="bridge-side">
           ${voyage}
+          ${s.debtRecovery.opened ? `<div class="card"><h3>Loan in default</h3>
+            ${RECOVERY_PORTS[here.id] && docked ? '<p class="subtext">This port enforces recovery claims.</p>' : ''}
+            ${SHADOW_PORTS[here.id] && docked ? `<p class="subtext">${esc(SHADOW_PORTS[here.id].broker)} posts shadow work here.</p><button type="button" data-action="goto-tab" data-arg="contracts">Open contract board</button>` : ''}
+            <button type="button" class="btn-secondary" data-action="goto-tab" data-arg="finances">Open debt recovery</button></div>` : ''}
           <div class="card ship-mini">
             <div class="ship-mini__head"><strong>${esc(ship.name)}</strong><span class="subtext">${esc(ship.hullClass ?? '')}</span></div>
             ${shipSchematic(ship)}
@@ -1638,6 +1643,7 @@ export default class UIController {
         <div class="contract-head">${typeBadge(c.type)}<span class="tag tag--family">${esc(familyOf(c.type))}</span>${q.illegal ? '<span class="tag tag--illegal" title="Against the law: no reputation, and the Patrol notices">Illegal</span>' : ''}${c.premium ? '<span class="tag tag--gold">Premium</span>' : ''}${riskTag(c.risk)}<span class="contract-dest">${icon('route')} ${esc(systemById[c.destination].short)}</span></div>
         <p class="contract-desc">${suggested ? '<strong>Suggested first job. </strong>' : ''}${esc(c.description)} <span class="subtext">${esc(rules.blurb)}</span></p>
         ${c.briefId ? '<p class="subtext">Local commission</p>' : ''}
+        ${c.shadowBroker ? `<p><strong>Shadow tender · ${esc(c.shadowBroker)}</strong></p>` : ''}
         ${sponsor ? `<p class="subtext">${esc(sponsor.name)} · ${esc(sponsor.industry)}</p>` : ''}
         ${isCorridorTrial(c) ? '<p class="subtext">An on-time delivery counts toward an Arclight Supply Run bid.</p>' : ''}
         ${(c.notes ?? []).length || q.toll ? `<div class="contract-reqs">${q.toll ? `<span class="tag tag--gate">Through the gate to ${esc(REGIONS[regionOf(c.destination)].short)} · toll ${money(q.toll)}</span>` : ''}${(c.notes ?? []).map((n) => `<span class="tag tag--world">${esc(n)}</span>`).join('')}</div>` : ''}
@@ -3143,6 +3149,48 @@ export default class UIController {
     </section>`;
   }
 
+
+  debtRecoveryPanel(s) {
+    const view = s.getDebtRecovery();
+    const wages = s.getWageArrears();
+    if (!view.active && !wages.total) return '';
+    const disabled = Boolean(s.guard());
+    const assetOptions = view.active ? s.fleet.map((entry) => ({ entry, quote: s.getFleetSaleQuote(entry, { surrender: true }) }))
+      .filter(({ entry }) => !entry.ship.travelPlan && RECOVERY_PORTS[entry.ship.location]) : [];
+    const flagship = view.active && s.getFlagshipSurrenderQuote();
+    const available = Math.min(wages.total, Math.max(0, Math.floor(s.company.cash)));
+    return `<section class="panel" aria-label="Debt recovery">
+      <div class="panel-head"><h2>Debt recovery</h2>${view.active ? '<span class="tag tag--bad">Loan in default</span>' : ''}</div>
+      ${view.active ? `<p>${esc(s.loan.lender)} opened the case on day ${view.opened}. Listed recovery ports enforce it from day ${view.enforceOn}. Interest accrues until the case is settled.</p>
+        <button type="button" class="btn-secondary" data-action="debt-action" data-arg="settle" ${disabled || s.company.cash < view.cure ? 'disabled' : ''}>Reinstate loan · ${money(view.cure)}</button>
+        <p class="subtext">Reinstating applies that payment to principal, releases every held ship, and resumes weekly installments.</p>
+        ${view.holds.length ? `<h3>Impounded ships</h3><ul class="fleet-reports">${view.holds.map((hold) => `<li><strong>${esc(hold.name)}</strong>
+          <p class="subtext">${esc(systemById[hold.port].name)} · ${esc(hold.counter)}</p>
+          ${hold.bribe ? `<p class="subtext">A dock contact offers a short clearance. Paying raises Patrol heat. The lender’s claim stays active.</p>
+          <button type="button" class="btn-secondary" data-action="debt-action" data-arg="bribe|${esc(hold.id)}" ${disabled || s.company.cash < hold.bribe ? 'disabled' : ''}>Bribe for release · ${money(hold.bribe)}</button>`
+          : '<p class="subtext">The recovery desk refuses bribes.</p>'}</li>`).join('')}</ul>` : ''}
+        ${assetOptions.length || flagship ? `<details><summary>Surrender a ship</summary>
+          <p class="subtext">The lender credits 85% of the hull’s yard appraisal. You hand over the hull at its current port.</p>
+          ${assetOptions.map(({ entry, quote }) => `<div class="controls"><span>${esc(entry.ship.name)} · ${money(quote.toLender)} loan credit</span>
+            <button type="button" class="btn-ghost btn-ghost--danger" data-action="debt-action" data-arg="surrender|${esc(entry.id)}" ${disabled || quote.blocker ? 'disabled' : ''}>Surrender ${esc(entry.ship.name)}</button>
+            ${quote.blocker ? `<small>${esc(quote.blocker)}</small>` : ''}</div>`).join('')}
+          ${flagship ? `<p>${esc(s.ship.name)} · ${money(flagship.toLender)} loan credit</p>
+            ${flagship.blocker ? `<p class="subtext">${esc(flagship.blocker)}</p>` : flagship.replacements.length
+              ? flagship.replacements.map(({ id, ship }) => `<button type="button" class="btn-ghost btn-ghost--danger" data-action="debt-action" data-arg="surrender|flagship|${esc(id)}" ${disabled ? 'disabled' : ''}>Surrender flagship and take ${esc(ship.name)}</button>`).join('')
+              : `<button type="button" class="btn-ghost btn-ghost--danger" data-action="debt-action" data-arg="surrender|flagship" ${disabled ? 'disabled' : ''}>Surrender last ship and end career</button>`}` : ''}
+          </details>` : ''}
+        <details><summary>Ports during default</summary>
+          <p class="subtext">Recovery ports may hold company ships. Shadow brokers post work for carriers in default.</p>
+          <ul class="fleet-reports">${[...Object.keys(RECOVERY_PORTS), ...Object.keys(SHADOW_PORTS)].map((port) =>
+            `<li><button type="button" class="link-btn" data-action="recovery-chart" data-arg="${esc(port)}">${esc(systemById[port].name)}</button>
+            · ${RECOVERY_PORTS[port] ? 'Recovery port' : esc(SHADOW_PORTS[port].broker)}</li>`).join('')}</ul></details>` : ''}
+      ${wages.total ? `<h3>Outstanding wages · ${money(wages.total)}</h3>
+        <p class="subtext">The company pays its oldest wage and severance claims first. A yard sale during default can reserve up to 20% of its price for the crew.</p>
+        <button type="button" class="btn-secondary" data-action="debt-action" data-arg="wages" ${disabled || !available ? 'disabled' : ''}>Pay ${money(available)} in back wages</button>
+        <details><summary>Crew wage claims</summary><ul class="fleet-reports">${wages.claims.map((row) => `<li>${esc(row.name)} · ${money(row.owed)} since day ${row.since}${row.former ? ' · former crew' : row.notice ? ' · gave notice' : ''}</li>`).join('')}</ul></details>` : ''}
+    </section>`;
+  }
+
   renderFinances(s, m) {
     const { loan, company } = s;
     const paidPct = ((loan.principal - loan.balance) / loan.principal) * 100;
@@ -3171,10 +3219,11 @@ export default class UIController {
           <input type="number" min="0" max="${MAX_DAILY_PAY_RATE}" step="1" data-pay-grade="${key}" value="${s.payScales[key]}" ${s.isOver ? 'disabled' : ''}></label>`).join('')}
           <button type="button" class="btn-primary" data-action="pay-scales" ${s.isOver ? 'disabled' : ''}>Set pay scales</button>
         </div></section>` : ''}
+      ${this.debtRecoveryPanel(s)}
       ${this.cashProjectionPanel(s)}
       ${this.companyOfficePanel(s)}
       <div class="fin-grid">
-        ${loan.principal === 0 ? `<div class="panel loan-card"><div class="panel-head"><h2>${icon('loan')} No loan</h2></div><p>You owe nobody. Everything you have is paid for${s.ship.hangar ? `, including the ${esc(s.ship.name)}` : ''}.</p></div>` : ''}
+        ${loan.principal === 0 ? `<div class="panel loan-card"><div class="panel-head"><h2>${icon('loan')} No loan</h2></div><p>Your ship is owned outright.</p></div>` : ''}
         <div class="panel loan-card" ${loan.principal === 0 ? 'hidden' : ''}>
           <div class="panel-head"><h2>${icon('loan')} Ship loan: ${esc(loan.lender)}</h2><span class="subtext">${(loan.apr * 100).toFixed(0)}% APR · weekly installments</span></div>
           <div class="loan-progress">${bar(paidPct, { color: 'var(--good)', cls: 'bar--big' })}<span>${pct(paidPct)} paid</span></div>
@@ -3182,7 +3231,7 @@ export default class UIController {
             <div class="kv"><span>Balance</span><strong>${money(loan.balance)}</strong></div>
             <div class="kv"><span>Borrowed</span><strong>${money(loan.principal)}</strong></div>
             <div class="kv"><span>Weekly payment</span><strong>${money(loan.weeklyPayment)}</strong></div>
-            <div class="kv"><span>Next due</span><strong>${loan.balance > 0 ? `day ${loan.nextDueDay} (${dueIn <= 0 ? 'today' : `in ${dueIn}d`})` : '-'}</strong></div>
+            <div class="kv"><span>${s.debtRecovery.opened ? 'Next interest charge' : 'Next due'}</span><strong>${loan.balance > 0 ? `day ${loan.nextDueDay} (${dueIn <= 0 ? 'today' : `in ${dueIn}d`})` : '-'}</strong></div>
             <div class="kv"><span>Missed payments</span><strong class="${loan.strikes ? 'bad' : ''}">${loan.strikes}/${m.strikeLimit} strikes</strong></div>
             <div class="kv"><span>On-time streak</span><strong>${loan.onTimeStreak}${loan.strikes ? ' (6 clears a strike)' : ''}</strong></div>
             <div class="kv"><span>Weeks left at this rate</span><strong>${Number.isFinite(m.loanWeeksLeft) ? m.loanWeeksLeft : '∞'}</strong></div>

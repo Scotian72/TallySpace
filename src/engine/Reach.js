@@ -404,10 +404,11 @@ function rivalDay(s, rng) {
 export function rivalWorksBoard(s, mult = 1) {
   const r = s.reach?.rival;
   const board = s.contractBoard?.contracts ?? [];
-  if (!r || r.status === 'gone' || board.length < 3 || s.isOver) return null;
+  const publicJobs = board.filter((job) => !job.shadowBroker);
+  if (!r || r.status === 'gone' || publicJobs.length < 3 || s.isOver) return null;
   const temper = r.relation <= -40 ? 1.5 : r.relation >= 40 ? 0.5 : 1;
   if (s.reachRng.next() >= rivalShare(s, s.ship.location) * R.snipeChance * temper * mult) return null;
-  const ranked = [...board].sort((a, b) => b.payout - a.payout);
+  const ranked = publicJobs.sort((a, b) => b.payout - a.payout);
   const target = standingOf(s, s.ship.location) >= R.preferredAt ? ranked[1] : ranked[0];
   if (!target) return null;
   s.contractBoard.contracts = board.filter((c) => c !== target);

@@ -10,6 +10,9 @@ import * as Factions from './Factions.js';
 import { onOreRoute } from './SupplyChain.js';
 import { routeAssignment } from './ServiceRoutes.js';
 import { clearSoldCraft, restoreDeck } from './Hangar.js';
+import { clearRecoveryHull, impoundBlocker } from './DebtRecovery.js';
+import { recordWageClaim } from './WageArrears.js';
+import { recordPosting } from './CrewCareer.js';
 
 const portExists = (id) => Object.hasOwn(systemById, id);
 const stationName = (id) => systemById[id].name;
@@ -27,16 +30,29 @@ export function theftRisk(s, entry) {
   const captain = ship.captain;
   const record = captain?.captainRecord;
   if (!record || ship.travelPlan || ship.activeContract || !captain.isFit || orders.authority !== 'independent'
-    || s.taskFleetFor(entry.id)?.run || onOreRoute(s, entry) || routeAssignment(s, entry)
-    || record.trust > RULES.trustLimit || captain.loyalty > RULES.loyaltyLimit || captain.morale > RULES.moraleLimit
-    || s.day - record.since < RULES.captainDays || Reach.securityOf(s, ship.location) > RULES.securityLimit) return false;
-  const collaborators = entry.crew.filter((crew) => crew === captain || (crew.isFit && crew.loyalty <= RULES.loyaltyLimit));
-  return collaborators.length >= ship.minCrew && getawayPorts(s, ship.location).length > 0;
+    || impoundBlocker(s, entry.id, ship) || s.taskFleetFor(entry.id)?.run || onOreRoute(s, entry) || routeAssignment(s, entry)
+    || Reach.securityOf(s, ship.location) > RULES.securityLimit) return false;
+  const unpaid = Boolean(captain.wageArrears?.notice);
+  if (unpaid) {
+    if (record.trust > 35 || captain.loyalty > 48 || s.day - record.since < 7) return false;
+  } else if (record.trust > RULES.trustLimit || captain.loyalty > RULES.loyaltyLimit
+    || captain.morale > RULES.moraleLimit || s.day - record.since < RULES.captainDays) return false;
+  return collaborators(entry, unpaid).length >= ship.minCrew && getawayPorts(s, ship.location).length > 0;
+}
+
+function collaborators(entry, unpaid) {
+  return entry.crew.filter((person) => person === entry.ship.captain || (person.isFit
+    && person.loyalty <= (unpaid ? 48 : RULES.loyaltyLimit) && (!unpaid || person.wageArrears)));
 }
 
 export function maybeStealShip(s, entry) {
-  if (!entry.ship.captain?.resigning || casesFor(s).filter(isOpen).length >= RULES.maxActive
-    || !theftRisk(s, entry) || s.rng.int(1, 100) > RULES.theftChance) return false;
+  const captain = entry.ship.captain;
+  const unpaid = Boolean(captain?.wageArrears?.notice && captain.wageArrears.notice <= s.day);
+  if ((!captain?.resigning && !unpaid) || casesFor(s).filter(isOpen).length >= RULES.maxActive || !theftRisk(s, entry)) return false;
+  if (s.rng.int(1, 100) > RULES.theftChance) {
+    if (unpaid) s.log(captain.name + ' failed to take ' + entry.ship.name + ' during a wage dispute.');
+    return false;
+  }
   const { ship } = entry;
   const origin = ship.location;
   const destination = s.rng.pick(getawayPorts(s, origin));
@@ -56,12 +72,32 @@ export function maybeStealShip(s, entry) {
   const cases = [item, ...casesFor(s)];
   const active = cases.filter(isOpen).length;
   s.shipRecovery = [...cases.filter(isOpen), ...cases.filter((record) => !isOpen(record)).slice(0, RULES.maxHistory - active)];
+  if (unpaid) {
+    const mutineers = collaborators(entry, true);
+    for (const person of entry.crew) {
+      if (mutineers.includes(person)) {
+        recordWageClaim(s, person);
+      } else if (Fleet.canMeet(s, entry) && s.company.crew.length < s.ship.maxCrew) {
+        Fleet.releaseShipAssignments(ship, entry.crew, person);
+        person.setCaptainStatus(false);
+        person.post = null;
+        s.company.crew.push(person);
+        recordPosting(s, person, s.ship, 'Stood with the company during the wage dispute');
+      } else {
+        s.recordCrewDeparture(person, ship, 'theft');
+      }
+    }
+    s.ship.crewCount = s.company.crew.length;
+  } else {
+    for (const person of entry.crew) recordWageClaim(s, person);
+  }
+  clearRecoveryHull(s, entry.id);
   detachLostShip(s, entry.id);
   s.fleet = s.fleet.filter((other) => other !== entry);
   s.fleetFollowUps = s.fleetFollowUps.filter((followUp) => followUp.entryId !== entry.id);
   if (s.pendingFleetCall?.entryId === entry.id) s.pendingFleetCall = null;
   s.stats.fleetThefts = (s.stats.fleetThefts ?? 0) + 1;
-  s.log(`${item.captain} stole ${item.name} from ${stationName(origin)}. The registry is open for a recovery claim.`);
+  s.log(`${item.captain} stole ${item.name} from ${stationName(origin)}${unpaid ? ' during a wage dispute' : ''}. The registry is open for a recovery claim.`);
   return true;
 }
 

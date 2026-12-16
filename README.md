@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.56**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.57**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -28,7 +28,7 @@ The **Galactic Tally** is the standard unit of currency. Amounts in **Galactic T
 6. **Explore the atlas.** Open **Atlas** on the Bridge to browse 20 sectors and their gates as you confirm regional charts. Open a sector chart to see local stations, shipyards, fuel, and named areas along each lane. The **Regions** tab shows station standing, faction ownership, local news, and conflicts. A 30,000 GT company transit licence opens the established gate network.
 7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
 8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*. The crew directory lists the written characters and where to meet them.
-9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
+9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Manage default** in Finances if you miss three installments (four on Easy) or stay overdrawn for a week with a ship loan. A company without a secured loan can still close after a week beyond its overdraft limit.
 10. **Open a regular route.** Build a delivery record on the New Canaan–Arclight lane. The Contracts tab marks freight and emergency work that counts. If none is listed, request Arclight trial freight to reassign one current listing, with a five-day wait between requests. After the opening, add a second ship, give it a captain, and open the Arclight Supply Run in **Fleet**. A healthy Marrow Line makes you compete on price or transit time. Deliver six of the ten scheduled sailings on time to qualify for renewal and earn the one-time 8,000 GT establishment bonus.
 11. **Run a supply chain.** On the Bridge, open **Atlas → Cinder Belt**. Under **Cinder Ore Run**, assign a fleet ship with a captain and room for 48 units. It sails to Ember Wells, takes available ore tenders to Tern Kilns, and returns for the next batch while you fly the flagship. The chart tracks its status and deliveries. Tern still posts plates separately for Bellows. Fly them yourself, assign a free ship at pickup, or pass them to Windlass Freight. If you leave a tender unanswered, Windlass can take it after the claim window.
 12. **Dispatch ships from the chart.** Choose a ship in **Chart orders for**, set what it should do when it arrives, and select a station. Choose whether the captain asks you to approve jobs, works within one sector, or finds work across the licensed network. Existing voyages finish before new dispatch orders take effect.
@@ -179,6 +179,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/Demand.js`, `src/engine/DemandAccounts.js`, `src/data/demand.js` | Production and consumption, buyer and carrier cash, freight and escort tenders, and cross-region factory inputs. |
 | `src/engine/CarrierCompetition.js` | Standing freight rights, delivery records, route bids, and carrier decisions based on operating cash. |
 | `src/engine/Combat.js`, `src/data/combat.js` | Turn-based fights: tactics, hit chances and damage from your real ship and crew, surrender and breaking off, outcomes and rewards |
+| `src/engine/DebtRecovery.js`, `src/engine/WageArrears.js` | Default cases, recovery ports, asset settlements, and personal wage claims |
 | `src/engine/Work.js` | New kinds of work: combat rating against threat, prospecting strikes, job wear, and the law (heat, fines, settling with the Patrol) |
 | `src/engine/Growth.js`, `src/data/growth.js` | Growth by doing: practice and potential ceilings, specialties, earned traits, role ratings, market value, raise requests |
 | `src/engine/Characters.js`, `src/data/characters.js` | The six written characters: where they wait to be hired, their story beats and events, and what happens to them |
@@ -198,6 +199,13 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.57 — Loan default and crew arrears
+
+- A default opens a two-day notice. From **Finances → Debt recovery**, track which ships are held, pay to reinstate the loan, or use an informal release at a susceptible port. A bribe buys three days of clearance and adds Patrol heat. New Canaan refuses informal release.
+- Search **Recovery and shadow ports** on the Bridge. Hollow Drift, Blackline, Pale Reef, Wren’s Edge, Ember Wells, and Slag Hook post rotating smuggling work during default.
+- Sell a fleet ship at a yard or surrender collateral at a recovery port at 85% of yard appraisal. During default, a sale reserves up to 20% for unpaid wages. You can surrender a flagship and transfer to an unassigned company ship alongside with room for the founder and partners.
+- Wages the cash account cannot cover become individual claims. In **Finances**, pay the oldest first. Loyalty buys more time before a crew member gives notice. An independent captain with enough unpaid, disloyal crew may attempt to take a ship. Former crew retain what they’re owed.
 
 ### v3.6.56 — Cash pressure at the dock
 

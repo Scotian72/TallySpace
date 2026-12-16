@@ -9,6 +9,7 @@ import { DERELICT_RULES as R, DERELICT_SYSTEMS, SYSTEM_ORDER, DERELICT_SALVAGE, 
 import { systemById } from '../data/systems.js';
 import { POSTS } from '../data/officers.js';
 import { initialBay } from './Hangar.js';
+import { recordWageClaim } from './WageArrears.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 export const STATUSES = ['adrift', 'rescued', 'lost', 'scrapped'];
@@ -152,6 +153,7 @@ export function releaseFromParty(s, index) {
   if (!atSite(s)) return { ok: false, message: `Dock at ${siteName()} first.` };
   const pay = c.wage * 2;
   s.derelict.crew.splice(index, 1);
+  recordWageClaim(s, c);
   s.company.cash -= pay;
   s.trackFinance({ wages: pay });
   return { ok: true, message: `${c.name} takes two days' pay (${formatTallies(pay)}) and goes back to the Drift.` };
@@ -184,6 +186,7 @@ export function derelictDay(s) {
   if (s.company.cash < 0 && d.crew.length) {
     const i = d.crew.reduce((best, c, k) => (c.wage > d.crew[best].wage ? k : best), 0);
     const [gone] = d.crew.splice(i, 1);
+    recordWageClaim(s, gone);
     s.log(`${gone.name} hasn't been paid and takes the next shuttle back to ${siteName()}.`);
   }
   // The party gets tired and a bit down working a cold wreck, and rests in between.
@@ -384,6 +387,7 @@ function endDerelict(s, status, value) {
   d.crew.forEach((c) => {
     if (s.company.crew.length < s.ship.maxCrew) { s.company.crew.push(c); kept.push(c.name); } else {
       const pay = c.wage * 3;
+      recordWageClaim(s, c);
       s.company.cash -= pay;
       s.trackFinance({ wages: pay });
     }

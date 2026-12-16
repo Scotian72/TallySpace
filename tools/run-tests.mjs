@@ -65,6 +65,8 @@ import { runInvariantChecks } from '../src/testing/InvariantChecker.js';
 import { FLEET_RULES } from '../src/data/shipyard.js';
 import { validateSave } from '../src/engine/SaveValidator.js';
 import { startFleetCall, captainRecord } from '../src/engine/FleetCalls.js';
+import { maybeStealShip } from '../src/engine/ShipRecovery.js';
+import { payCurrentWages, updateWagePressure } from '../src/engine/WageArrears.js';
 import { FLEET_CALLS, temperamentOf } from '../src/data/fleetCalls.js';
 import * as Reach from '../src/engine/Reach.js';
 import { REACH_RULES, RIVAL } from '../src/data/reach.js';
@@ -239,7 +241,7 @@ test('weekly loan payments come out of cash on the due day', () => {
   assert.equal(g.loan.nextDueDay, due + 7);
 });
 
-test('missed payments add strikes, and hitting the limit repossesses the ship', () => {
+test('missed payments add strikes and open a recovery case at the limit', () => {
   const g = newTestGame();
   const limit = DIFFICULTIES.normal.strikeLimit;
   for (let i = 0; i < limit; i += 1) {
@@ -249,10 +251,11 @@ test('missed payments add strikes, and hitting the limit repossesses the ship', 
     g.advanceDay();
   }
   assert.equal(g.loan.strikes, limit);
-  assert.equal(g.status, 'lost');
-  assert.equal(g.endReason, 'repossessed');
-  assert.equal(g.advanceDay(), g.day, 'a lost game does not advance');
-  assert.equal(g.refuel().ok, false);
+  assert.equal(g.status, 'playing');
+  assert.equal(g.endReason, null);
+  assert.equal(g.getDebtRecovery().opened, g.day);
+  assert.equal(g.getDebtRecovery().enforceOn, g.day + 2);
+  assert.equal(g.getDebtRecovery().holds.length, 0);
 });
 
 test('paying the loan off wins the game, and free play continues', () => {
@@ -270,9 +273,9 @@ test('paying the loan off wins the game, and free play continues', () => {
   assert.ok(g.day > day);
 });
 
-test('a week past the overdraft limit closes the company', () => {
+test('a week past the overdraft limit closes a company without a secured loan', () => {
   const g = newTestGame();
-  g.loan.nextDueDay = 9999;
+  g.loan.balance = 0;
   g.company.cash = -DIFFICULTIES.normal.creditLimit - 50000;
   play(g, 10);
   assert.equal(g.status, 'lost');
@@ -546,13 +549,13 @@ test('365-day bot runs: no invariant failures, and careful play mostly survives'
       const r = new AutoplayBot({ snapshot: newTestGame({ seed: 200 + i, shipId }).toSave(), seed: 900 + i }).run(365);
       total += 1;
       assert.equal(r.invariantFailures.length, 0, `${shipId}#${i}: ${r.stopReason}`);
-      if (r.stopReason === 'COMPLETED') {
+      if (r.stopReason === 'COMPLETED' && !r.loanInDefault) {
         survived += 1;
         assert.ok(r.totalMissionsCompleted > 20, `${shipId}#${i}: only ${r.totalMissionsCompleted} missions`);
       }
     }
   }
-  assert.ok(survived >= Math.ceil(total * 2 / 3), `only ${survived}/${total} careful runs survived a year`);
+  assert.ok(survived >= Math.ceil(total * 2 / 3), `only ${survived}/${total} careful runs finished a year with a current loan account`);
 });
 
 test('reckless play is punished: lower scores than careful play', () => {
@@ -1743,6 +1746,7 @@ test('CH2 one officer per post, one post each, never the captain; the ship feels
 
 test('CH3 time and duty credits bring rank; a seasoned officer teaches the weakest hand their skill', () => {
   const g = newTestGame();
+  g.company.cash = 150000;
   const officer = hand(g, { engineering: 82 });
   officer.level = 4;
   const learner = hand(g, { engineering: 20 });
@@ -8685,7 +8689,8 @@ test('LD1 a one-time deferral shifts the scheduled bill and capitalizes only the
   loaded.day = quote.resumedOn;
   loaded.company.cash = 0;
   loaded.processLoan();
-  assert.equal(loaded.endReason, 'repossessed');
+  assert.equal(loaded.endReason, null);
+  assert.ok(loaded.getDebtRecovery().active);
 });
 
 test('LD2 refinancing retains the company deferral and valid old saves can still request one', () => {
@@ -8722,6 +8727,231 @@ test('LD3 exact dockside fuel purchases stay within the requested amount and cha
   assert.ok(g.refuel().ok);
   assert.equal(g.ship.fuel, fuel + 11, 'normal refuelling still purchases available stock');
   assert.equal(g.company.cash, 0);
+});
+
+
+function defaultAt(g, port) {
+  g.ship.location = port;
+  g.day = Math.max(g.day, g.loan.nextDueDay);
+  g.loan.nextDueDay = g.day;
+  g.loan.strikes = DIFFICULTIES[g.difficulty].strikeLimit - 1;
+  g.company.cash = 0;
+  g.processLoan();
+  assert.ok(g.getDebtRecovery().active);
+  return g;
+}
+
+test('DB1 a defaulted ship can take a real shadow tender and keep sailing after reload', () => {
+  const g = defaultAt(newTestGame(), 'hollow-drift');
+  assert.ok(searchMap(g, 'smuggling Hollow Drift', 'recovery').results.some(({ port }) => port === 'hollow-drift'));
+  const job = g.contractBoard.contracts.find((job) => job.shadowBroker);
+  assert.equal(job.type, 'Smuggling');
+  assert.equal(job.destination, 'blackline-expanse');
+  assert.ok(g.acceptContract(job.id).ok);
+  assert.equal(g.ship.travelPlan.to, job.destination);
+  const saved = roundTrip(g);
+  assert.equal(saved.ship.activeContract.shadowBroker, 'The Second Shift');
+  play(saved, 4);
+  assert.equal(saved.ship.location, 'blackline-expanse');
+  assert.ok(saved.getDebtRecovery().active);
+  assert.ok(saved.contractBoard.contracts.some((job) => job.shadowBroker === 'Raft Exchange'));
+});
+
+test('DB2 a port impounds real hulls after the notice and a bribe buys temporary release', () => {
+  const g = defaultAt(newTestGame(), 'kejik-gate');
+  assert.equal(g.getDebtRecovery().holds.length, 0);
+  g.day += 2;
+  g.inspectRecoveryHull('flagship', g.ship);
+  g.company.cash = 6000;
+  const loaded = roundTrip(g);
+  assert.match(loaded.travel('hollow-drift').message, /impounded/i);
+  const { bribe } = loaded.getDebtRecovery().holds[0];
+  const loan = loaded.loan.balance;
+  const cash = loaded.company.cash;
+  assert.ok(loaded.debtAction('bribe', 'flagship').ok);
+  assert.equal(loaded.company.cash, cash - bribe);
+  assert.equal(loaded.loan.balance, loan);
+  assert.ok(loaded.heat > 0);
+  assert.equal(loaded.getDebtRecovery().holds.length, 0);
+  assert.ok(!loaded.debtAction('bribe', 'flagship').ok);
+  assert.ok(roundTrip(loaded).travel('hollow-drift').ok);
+  loaded.day += 4;
+  assert.match(loaded.travel('hollow-drift').message, /impounded/i);
+});
+
+test('DB3 a strict recovery desk refuses a bribe and a paid settlement releases every held ship', () => {
+  const g = defaultAt(newFleetCommandGame({ shipCount: 2 }), 'new-canaan');
+  g.day += 2;
+  const [entry] = g.fleet;
+  entry.ship.location = g.ship.location;
+  g.inspectRecoveryHull(entry.id, entry.ship);
+  g.inspectRecoveryHull('flagship', g.ship);
+  assert.equal(g.getDebtRecovery().holds.length, 2);
+  const before = g.loan.balance;
+  const cure = g.getDebtRecovery().cure;
+  g.company.cash = cure + 3;
+  assert.match(g.debtAction('bribe', 'flagship').message, /refuses/);
+  assert.ok(g.debtAction('settle').ok);
+  assert.equal(g.loan.balance, before - cure);
+  assert.equal(g.company.cash, 3);
+  assert.equal(g.loan.nextDueDay, g.day + 7);
+  assert.equal(g.getDebtRecovery().active, false);
+  assert.equal(g.getDebtRecovery().holds.length, 0);
+  assert.deepEqual(fleetInvariants(roundTrip(g)), []);
+});
+
+test('DB4 a yard sale pays protected wage claims and credits the loan exactly once', () => {
+  const g = defaultAt(newFleetCommandGame({ shipCount: 2 }), 'new-canaan');
+  const [entry] = g.fleet;
+  const person = g.company.crew.find(({ isFounder }) => !isFounder);
+  payCurrentWages(g, [{ person, wage: 420 }]);
+  g.company.cash = -2300;
+  const balance = g.loan.balance;
+  const quote = g.getFleetSaleQuote(entry);
+  assert.ok(!quote.blocker);
+  assert.equal(quote.forWages, 420);
+  assert.ok(g.sellFleetShip(entry.id).ok);
+  assert.equal(g.loan.balance, balance - quote.toLender);
+  assert.equal(g.company.cash, -2300 + quote.cash);
+  assert.equal(g.getWageArrears().total, 0);
+  assert.ok(!g.sellFleetShip(entry.id).ok);
+});
+
+test('DB5 surrender credits an auxiliary or transfers command to a docked replacement', () => {
+  const g = defaultAt(newFleetCommandGame({ shipCount: 3 }), 'new-canaan');
+  g.loan.balance = 900000;
+  const [first, second] = g.fleet;
+  const quote = g.getFleetSaleQuote(second, { surrender: true });
+  const founder = g.founder;
+  assert.ok(g.debtAction('surrender', second.id).ok);
+  assert.equal(g.loan.balance, 900000 - quote.toLender);
+  assert.equal(g.getFleetShip(second.id), null);
+  const replacement = g.getFlagshipSurrenderQuote();
+  assert.ok(replacement.replacements.some(({ id }) => id === first.id));
+  assert.ok(g.debtAction('surrender', 'flagship', first.id).ok);
+  assert.equal(g.ship.name, first.ship.name);
+  assert.equal(g.founder, founder);
+  assert.equal(g.fleet.length, 0);
+  assert.equal(g.loan.balance, 900000 - quote.toLender - replacement.toLender);
+  const loaded = roundTrip(g);
+  assert.ok(loaded.getDebtRecovery().active);
+  assert.equal(loaded.debtRecovery.surrendered, 2);
+  assert.deepEqual(fleetInvariants(loaded), []);
+});
+
+test('DB6 unpaid wages follow each crew member and former crew keep their claim', () => {
+  const g = newTestGame();
+  const [impatient, loyal] = g.company.crew.filter(({ isFounder }) => !isFounder);
+  impatient.loyalty = 25;
+  loyal.loyalty = 95;
+  g.company.cash = 80;
+  assert.equal(payCurrentWages(g, [{ person: impatient, wage: 100 }, { person: loyal, wage: 100 }]), 80);
+  assert.equal(g.getWageArrears().total, 120);
+  for (let i = 0; i < 6; i++) {
+    g.day++;
+    updateWagePressure(g, impatient);
+    updateWagePressure(g, loyal);
+  }
+  assert.ok(impatient.wageArrears.notice <= g.day);
+  assert.equal(loyal.wageArrears.notice, null);
+  g.finishFlagshipDepartures();
+  assert.ok(g.company.crew.includes(loyal));
+  assert.ok(!g.company.crew.includes(impatient));
+  const loaded = roundTrip(g);
+  assert.ok(loaded.getWageArrears().claims.some((claim) => claim.name === impatient.name && claim.former));
+  loaded.company.cash = 120;
+  assert.ok(loaded.debtAction('wages').ok);
+  assert.equal(loaded.getWageArrears().total, 0);
+});
+
+test('DB7 a captain with unpaid collaborators can take a ship while a loyal hand stays', () => {
+  const g = newFleetCommandGame({ shipCount: 2 });
+  const [entry] = g.fleet;
+  const port = 'hollow-drift';
+  g.ship.location = entry.ship.location = port;
+  g.day = 20;
+  assert.ok(g.setFleetOrder(entry.id, 'authority', 'independent').ok);
+  const captain = entry.ship.captain;
+  captainRecord(captain).trust = 20;
+  captainRecord(captain).since = 1;
+  g.generateRecruitmentPool();
+  const recruit = g.company.availableCrew.findIndex((person) => !person.characterId);
+  assert.ok(g.hireToFleet(entry.id, recruit).ok);
+  const holdout = entry.crew.at(-1);
+  assert.ok(entry.crew.length > entry.ship.minCrew);
+  for (const person of entry.crew) {
+    person.loyalty = person === holdout ? 90 : 30;
+    person.wageArrears = { owed: 320, since: 14, notice: person === holdout ? null : 20 };
+  }
+  g.rng.int = (min) => min;
+  assert.ok(maybeStealShip(g, entry));
+  assert.ok(g.company.crew.includes(holdout));
+  assert.equal(g.getFleetShip(entry.id), null);
+  assert.equal(g.shipRecovery[0].captain, captain.name);
+  const loaded = roundTrip(g);
+  assert.ok(loaded.getWageArrears().claims.some(({ name, former }) => name === captain.name && former));
+  assert.ok(loaded.getWageArrears().claims.some(({ name, former }) => name === holdout.name && !former));
+});
+
+test('DB8 an older repossessed save loads as an open recovery case with a departure window', () => {
+  const g = newTestGame();
+  g.status = 'lost';
+  g.endReason = 'repossessed';
+  g.loan.strikes = DIFFICULTIES[g.difficulty].strikeLimit;
+  const loaded = roundTrip(g);
+  assert.equal(loaded.isOver, false);
+  assert.equal(loaded.getDebtRecovery().enforceOn, loaded.day + 2);
+  assert.ok(loaded.travel('arclight-yard').ok);
+});
+
+
+test('DB9 severance becomes a former crew claim when surrender proceeds cover only the loan', () => {
+  const g = defaultAt(newFleetCommandGame({ shipCount: 2 }), 'arclight-yard');
+  const [entry] = g.fleet;
+  entry.ship.location = 'new-canaan';
+  const quote = g.getFleetSaleQuote(entry, { surrender: true });
+  assert.ok(quote.severance > 0);
+  assert.equal(quote.severancePaid, 0);
+  assert.equal(quote.unpaidSeverance, quote.severance);
+  assert.ok(g.debtAction('surrender', entry.id).ok);
+  assert.equal(g.company.cash, 0);
+  assert.equal(roundTrip(g).getWageArrears().total, quote.severance);
+});
+
+
+test('DB10 sustained overdraft on a secured loan opens recovery while leaving the ship in play', () => {
+  const g = newTestGame();
+  g.loan.nextDueDay = 9999;
+  g.company.cash = -DIFFICULTIES.normal.creditLimit - 1;
+  play(g, 7);
+  assert.ok(g.getDebtRecovery().active);
+  assert.equal(g.getDebtRecovery().opened, g.day);
+  assert.equal(g.loan.strikes, 0);
+  assert.equal(g.isOver, false);
+  play(g, 7);
+  assert.equal(g.isOver, false);
+  g.company.cash = g.getDebtRecovery().cure;
+  assert.ok(g.debtAction('settle').ok);
+  assert.equal(g.loan.strikes, 0);
+});
+
+test('DB11 an impounded skiff must be released before its carrier can berth it', () => {
+  const g = newHangarGame();
+  g.ship.location = 'arclight-yard';
+  assert.ok(g.fleetCommandAction('unberth-skiff').ok);
+  const [skiff] = g.fleet;
+  Object.assign(g.loan, { principal: 26000, balance: 26000, weeklyPayment: 400, apr: 0.08, paidOffDay: null });
+  defaultAt(g, 'arclight-yard');
+  g.day += 2;
+  g.inspectRecoveryHull(skiff.id, skiff.ship);
+  assert.match(g.fleetCommandAction('berth-skiff').message, /impounded/i);
+  assert.equal(g.getHangarView().state, 'deployed');
+  g.company.cash = 5000;
+  assert.ok(g.debtAction('bribe', skiff.id).ok);
+  assert.ok(g.fleetCommandAction('berth-skiff').ok);
+  assert.equal(g.getHangarView().state, 'berthed');
+  assert.equal(g.debtRecovery.releases[skiff.id], undefined);
+  assert.deepEqual(fleetInvariants(roundTrip(g)), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

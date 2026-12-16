@@ -14,6 +14,8 @@ import { fleetCommandProblems } from '../engine/FleetCommand.js';
 import { CAPTAIN_SPENDING_LIMITS, MAX_DAILY_PAY_RATE, PAY_GRADES, operatorHullLimit } from '../data/fleetCommand.js';
 import { loadRelief } from '../engine/FleetRelief.js';
 import { recoveryProblems } from '../engine/ShipRecovery.js';
+import { debtProblems } from '../engine/DebtRecovery.js';
+import { wageProblems } from '../engine/WageArrears.js';
 import { hangarProblems } from '../engine/Hangar.js';
 import { roboticsProblems } from '../engine/Robotics.js';
 import { contactProblems } from '../engine/Contacts.js';
@@ -76,7 +78,7 @@ export function runInvariantChecks(ctx) {
     failures.push(...chainProblems(session));
     failures.push(...fleetCommandProblems(session));
     failures.push(...assistanceProblems(session), ...publicDistressProblems(session));
-    failures.push(...recoveryProblems(session));
+    failures.push(...recoveryProblems(session), ...debtProblems(session), ...wageProblems(session));
     failures.push(...hangarProblems(session));
     for (const entry of session.fleet) {
       if (entry.ship.hangar) failures.push(...hangarProblems(session.fleetView(entry)));

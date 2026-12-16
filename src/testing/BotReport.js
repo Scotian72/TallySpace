@@ -40,6 +40,10 @@ export function finalizeBotReport(report, session) {
   report.paidOffDay = session.stats.payoffCareer?.day ?? session.loan.paidOffDay;
   report.loanBalance = Math.round(session.loan.balance);
   report.loanDeferralDay = session.loan.deferral?.day ?? null;
+  report.defaults = session.debtRecovery.cases;
+  report.loanInDefault = session.debtRecovery.opened !== null;
+  report.portBribes = session.debtRecovery.bribes;
+  report.wageArrears = session.getWageArrears().total;
   report.fleetSize = session.fleet?.length ?? 0;
   report.fleetJobs = { ...(session.stats.fleetJobs ?? { succeeded: 0, partial: 0, failed: 0 }) };
   report.fleetProfit = (session.fleet ?? []).reduce((a, e) => a + e.totals.income - e.totals.costs, 0);

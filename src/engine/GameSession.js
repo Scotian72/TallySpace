@@ -24,6 +24,8 @@ import * as PublicDistress from './PublicDistress.js';
 import * as PatrolContracts from './PatrolContracts.js';
 import { answerAuthorityRequest, authorityRequest } from './CaptainAuthority.js';
 import * as Payroll from './Payroll.js';
+import * as Debt from './DebtRecovery.js';
+import * as Wages from './WageArrears.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
 import * as Hangar from './Hangar.js';
@@ -132,6 +134,8 @@ export default class GameSession {
     this.crewDepartures = Departures.newDepartures();
     this.companyHq = Hq.newCompanyHq();
     this.cashReserveDays = 0;
+    this.debtRecovery = Debt.newDebtRecovery();
+    this.wageClaims = [];
     this.rescueRecruit = null;
     this.introductions = [];
     this.waypointSurvivors = [];
@@ -270,6 +274,9 @@ export default class GameSession {
         else delete c.rescueMemory;
       }
       c.career = CrewCareer.loadCareer(r.career, c, s.day);
+      const wageArrears = Wages.loadWageArrears(r.wageArrears, s.day);
+      if (wageArrears) c.wageArrears = wageArrears;
+      else delete c.wageArrears;
       if (c.leavingAtPort !== true) delete c.leavingAtPort;
       if (!Number.isSafeInteger(c.civilDutiesThrough) || c.civilDutiesThrough < 1 || c.civilDutiesThrough > s.day + 14) delete c.civilDutiesThrough;
       if (!Number.isFinite(c.recoveryProgress) || c.recoveryProgress <= 0 || c.recoveryProgress >= 1 || !c.injuredDays) delete c.recoveryProgress;
@@ -317,6 +324,13 @@ export default class GameSession {
     s.fleetNextId = Math.max(1, Number.isSafeInteger(s.fleetNextId) ? s.fleetNextId : 1, ...s.fleet.map(({ id }) => Number(id.slice(3)) + 1));
     s.company = company;
     s.ship = company.fleet[0];
+    s.debtRecovery = Debt.loadDebtRecovery(s, data.debtRecovery);
+    s.wageClaims = Wages.loadWageClaims(data.wageClaims, s.day);
+    if (s.status === 'lost' && s.endReason === 'repossessed' && s.loan.balance > 0) {
+      s.status = s.loan.paidOffDay ? 'freeplay' : 'playing';
+      s.endReason = null;
+      Debt.openDefault(s);
+    }
     s.robotics = Robotics.loadRobotics(data.robotics, s.day);
     s.contacts = Contacts.loadContacts(s, data.contacts);
     s.cashReserveDays = CASH_RESERVE_DAYS.includes(data.cashReserveDays) ? data.cashReserveDays : 0;
@@ -397,6 +411,8 @@ export default class GameSession {
       crewDepartures: deepCopy(this.crewDepartures),
       companyHq: deepCopy(this.companyHq),
       cashReserveDays: this.cashReserveDays,
+      debtRecovery: deepCopy(this.debtRecovery),
+      wageClaims: deepCopy(this.wageClaims),
       rescueRecruit: deepCopy(this.rescueRecruit),
       introductions: [...this.introductions],
       waypointSurvivors: deepCopy(this.waypointSurvivors),
@@ -595,6 +611,8 @@ export default class GameSession {
     if (this.isOver) return 'The company is closed.';
     if (this.hasBlockingEvent || this.pendingCombat) return 'Deal with the current situation first.';
     if (ship.travelPlan) return `${ship.name} is already in transit.`;
+    const impound = Debt.impoundBlocker(this, this.fleetEntryId ?? 'flagship', ship);
+    if (impound) return impound;
     if (this.portHoldUntil > this.day) return `Grounded by the dock strike until day ${this.portHoldUntil}.`;
     if (!ship.captain) return 'No captain assigned.';
     if (this.activeCrew().length < (ship.minCrew ?? 1)) return `Need ${ship.minCrew} fit crew (have ${this.activeCrew().length}).`;
@@ -666,6 +684,7 @@ export default class GameSession {
     const i = this.company.crew.indexOf(c);
     if (i < 0) return;
     this.company.crew.splice(i, 1);
+    Wages.recordWageClaim(this, c);
     c.post = null;
     if (this.ship.captain === c) {
       this.ship.assignCaptain(this.founder);
@@ -1058,11 +1077,31 @@ export default class GameSession {
     return { ok: true, message: this.lastMessage };
   }
 
-  getLoanDeferral() { return loanDeferralQuote(this.loan, this.day, this.reputation); }
+  getLoanDeferral() { return Debt.inDefault(this) ? null : loanDeferralQuote(this.loan, this.day, this.reputation); }
+
+  getDebtRecovery() { return Debt.recoveryView(this); }
+  getFlagshipSurrenderQuote() { return Fleet.flagshipSurrenderQuote(this); }
+  getWageArrears() { return Wages.wageArrearsView(this); }
+  getImpoundBlocker(id, ship) { return Debt.impoundBlocker(this, id, ship); }
+  inspectRecoveryHull(id, ship) { Debt.inspectHull(this, id, ship); }
+
+  debtAction(action, id, replacement) {
+    const blocked = this.guard();
+    if (blocked) return blocked;
+    if (action === 'settle') return Debt.settleDefault(this);
+    if (action === 'bribe') return Debt.bribeRelease(this, id);
+    if (action === 'surrender') return id === 'flagship' ? Fleet.surrenderFlagship(this, replacement) : Fleet.sellFleetShip(this, id, { surrender: true });
+    if (action === 'wages') {
+      const paid = Wages.payBackWages(this, this.company.cash);
+      return paid ? this.say('Paid ' + formatTallies(paid) + ' toward outstanding wages.') : this.say('No cash or outstanding wages to pay.', false);
+    }
+    return this.say('Choose a recovery action.', false);
+  }
 
   deferLoanPayment() {
     const blocked = this.guard();
     if (blocked) return blocked;
+    if (Debt.inDefault(this)) return this.say('Use debt recovery to reinstate the loan.', false);
     const quote = this.getLoanDeferral();
     if (!quote || quote.blocker) return this.say(quote?.blocker ?? 'The loan has been paid off.', false);
     const { fee, interest, nextDue, resumedOn } = quote;
@@ -1142,6 +1181,7 @@ export default class GameSession {
   recordCrewDeparture(person, ship, reason) {
     const crew = ship === this.ship ? this.company.crew : this.fleet.find((entry) => entry.ship === ship)?.crew ?? [];
     Fleet.releaseShipAssignments(ship, crew, person);
+    Wages.recordWageClaim(this, person);
     Departures.recordDeparture(this, person, ship, reason);
   }
   rehireCrew(id, target) {
@@ -1155,7 +1195,7 @@ export default class GameSession {
   setFleetPost(id, index, postId) { return Fleet.setFleetPost(this, id, Number(index), postId); }
   setFleetOrder(id, field, value) { return Fleet.setFleetOrder(this, id, field, value); }
   renameFleetShip(id, name) { return Fleet.renameFleetShip(this, id, name); }
-  getFleetSaleQuote(entry) { return Fleet.getFleetSaleQuote(this, entry); }
+  getFleetSaleQuote(entry, options) { return Fleet.getFleetSaleQuote(this, entry, options); }
   sellFleetShip(id) { return Fleet.sellFleetShip(this, id); }
   taskFleetFor(id) { return FleetCommand.taskFleetFor(this, id); }
   getFleetCommandView() { return FleetCommand.fleetCommandView(this); }
@@ -1373,7 +1413,7 @@ export default class GameSession {
     const rulesFor = CONTRACT_TYPES[contract.type] ?? {};
     const miningDrones = FlightEquipment.miningDronesReady(this.ship, contract);
     if (rulesFor.requiresModule && !miningDrones && !this.ship.modules?.includes(rulesFor.requiresModule)) return `Needs a ${MODULES[rulesFor.requiresModule]?.name.toLowerCase() ?? rulesFor.requiresModule} (sold at shipyards) or a stocked mining drone bay.`;
-    const law = Work.lawBlocker(this, contract) ?? Characters.jobBlocker(this.company.crew, contract.type);
+    const law = Debt.defaultContractBlocker(this, contract) ?? Work.lawBlocker(this, contract) ?? Characters.jobBlocker(this.company.crew, contract.type);
     if (law) return law;
     const refusal = safetyBlocker(this.company.crew, this.ship, contract, this.day);
     if (refusal) return refusal;
@@ -1411,7 +1451,7 @@ export default class GameSession {
 
   getClassicOpening() {
     const stats = this.stats;
-    if (this.scenario !== 'classic' || this.status !== 'playing' || this.ship.travelPlan || this.ship.activeContract
+    if (this.scenario !== 'classic' || this.status !== 'playing' || Debt.inDefault(this) || this.ship.travelPlan || this.ship.activeContract
       || stats.firstContractDay || stats.missionsSucceeded + stats.missionsPartial + stats.missionsFailed > 0) return null;
     const offers = this.contractBoard.contracts.map((contract) => {
       const quote = this.getContractQuote(contract);
@@ -1728,7 +1768,11 @@ export default class GameSession {
     Contacts.contactDay(this);
     FrontierWork.advanceFrontierWork(this);
     if (docked && (day % 5 === 0 || this.recruitSystem !== ship.location)) this.generateRecruitmentPool();
-    if (docked) this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
+    if (docked) {
+      Debt.inspectHull(this, 'flagship', ship);
+      this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
+      Debt.shadowOffer(this);
+    }
     Reach.runReachDay(this);
     Distress.relayDay(this);
     Trade.marketDay(this);
@@ -1757,14 +1801,13 @@ export default class GameSession {
 
     // Payroll, and what happens when it bounces.
     const flagshipWages = this.dailyWages;
-    const wages = flagshipWages + this.fleetWages + Derelict.partyWages(this);
-    company.cash -= wages;
-    this.trackFinance({ wages });
+    const wages = [
+      ...company.crew.map((person) => ({ person, wage: this.crewDailyPay(person) })),
+      ...this.fleet.flatMap((entry) => entry.crew.map((person) => ({ person, wage: this.crewDailyPay(person, entry) }))),
+      ...(Derelict.isAdrift(this) ? this.derelict.crew.map((person) => ({ person, wage: person.wage })) : [])
+    ];
+    Wages.payCurrentWages(this, wages);
     this.recordTaskFleetCost(FleetCommand.FLAGSHIP, flagshipWages);
-    if (company.cash < 0 && wages > 0) {
-      [...company.crew, ...this.fleet.flatMap((e) => e.crew)].forEach((c) => { if (!c.isFounder) { c.morale = clamp(c.morale - 3); c.loyalty = clamp(c.loyalty - 1); } });
-      this.log(`Payroll bounced (${formatTallies(wages)}). The crew is not happy.`);
-    }
     if (docked) {
       const fee = this.getDockFee();
       company.cash -= fee;
@@ -1786,6 +1829,7 @@ export default class GameSession {
         fatigueMoraleMult: modValue(personal, 'fatigueMoraleMult')
       });
       if (c.recoverDay(healRate)) this.log(`${c.name} is back on duty.`);
+      Wages.updateWagePressure(this, c);
       const safety = safetyUpdate(c, this.day);
       safetyUpdateLines(c, { ...safety, leaves: docked && safety.leaves }, ship.location, this.day).forEach((line) => this.log(line));
       Departures.moraleDeparture(this, c, docked, modValue(personal, 'quitMult'));
@@ -1972,10 +2016,12 @@ export default class GameSession {
       this.resolveContract(roll <= chance ? 'SUCCESS' : roll <= chance + 20 ? 'PARTIAL' : 'FAILURE');
     }
     ship.travelPlan = null;
+    Debt.inspectHull(this, 'flagship', ship);
     if (!this.taskFleetFor(FleetCommand.FLAGSHIP)?.run) this.finishFlagshipDepartures();
     Contacts.notePort(this, ship.location);
     this.contractBoard.refreshContracts(this.day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.rivalWorksBoard(this, REACH_RULES.arrivalSnipe);
+    Debt.shadowOffer(this);
     const survivorLanded = Characters.landWaypointSurvivors(this);
     if (survivorLanded || this.recruitSystem !== ship.location) this.generateRecruitmentPool();
     Robotics.notePetition(this);
@@ -1996,14 +2042,18 @@ export default class GameSession {
     return true;
   }
 
-  // Weekly loan payment. Three missed payments (four on Easy) and the bank
-  // repossesses the ship. Six on-time payments in a row forgive one strike.
+  // Missed installments can open a recovery case. Interest still accrues
+  // during the case, and six timely payments forgive a strike on an active plan.
   processLoan() {
     const loan = this.loan;
     if (!loan || loan.balance <= 0 || this.day < loan.nextDueDay) return;
     const { interest, payment } = weeklyLoanBill(loan.balance, loan.apr, loan.weeklyPayment);
     loan.balance += interest;
     loan.interestTotal += interest;
+    if (Debt.inDefault(this)) {
+      loan.nextDueDay += 7;
+      return;
+    }
     if (this.company.cash >= payment) {
       this.company.cash -= payment;
       loan.balance -= payment;
@@ -2026,15 +2076,20 @@ export default class GameSession {
       this.changeReputation(-5);
       const limit = DIFFICULTIES[this.difficulty].strikeLimit;
       this.say(`MISSED LOAN PAYMENT (${formatTallies(payment)}). Late fee ${formatTallies(fee)}. Strike ${loan.strikes} of ${limit}.`, false);
-      if (loan.strikes >= limit) this.endGame('repossessed', `${loan.lender} repossessed the ${this.ship.name} after ${loan.strikes} missed payments.`);
+      if (loan.strikes >= limit) {
+        Debt.openDefault(this);
+        Debt.shadowOffer(this);
+      }
     }
     loan.nextDueDay += 7;
     this.checkLoanPaidOff();
   }
 
   checkLoanPaidOff() {
-    if (this.loan.balance > 0.5 || this.loan.paidOffDay) return;
+    if (this.loan.balance > 0.5) return;
     this.loan.balance = 0;
+    Debt.closeDefault(this);
+    if (this.loan.paidOffDay) return;
     this.loan.paidOffDay = this.day;
     if (this.status === 'playing' && this.scenario !== 'derelict') {
       this.status = 'won';
@@ -2046,12 +2101,17 @@ export default class GameSession {
 
   // A company that stays past its overdraft limit for a week goes under.
   checkSolvency() {
-    if (this.isOver) return;
+    if (this.isOver || Debt.inDefault(this)) return;
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
     if (this.company.cash < -limit) {
       this.overdraftDays += 1;
-      if (this.overdraftDays === 1) this.say(`Over the ${formatTallies(limit)} overdraft limit. ${BANKRUPTCY_GRACE_DAYS} days to fix it or the bank closes the company.`, false);
-      if (this.overdraftDays >= BANKRUPTCY_GRACE_DAYS) this.endGame('bankrupt', `${this.company.name} spent ${BANKRUPTCY_GRACE_DAYS} days past its overdraft limit and was closed by the bank.`);
+      if (this.overdraftDays === 1) this.say(`Over the ${formatTallies(limit)} overdraft limit. ${BANKRUPTCY_GRACE_DAYS} days to recover before ${this.loan.balance > 0 ? 'the lender opens a recovery case' : 'the company closes'}.`, false);
+      if (this.overdraftDays >= BANKRUPTCY_GRACE_DAYS) {
+        if (this.loan.balance > 0) {
+          Debt.openDefault(this);
+          Debt.shadowOffer(this);
+        } else this.endGame('bankrupt', `${this.company.name} spent ${BANKRUPTCY_GRACE_DAYS} days past its overdraft limit and was closed by the bank.`);
+      }
     } else {
       this.overdraftDays = 0;
     }
@@ -2103,6 +2163,7 @@ export default class GameSession {
     if (this.status === 'lost') return 'CLOSED';
     if (this.hasBlockingEvent || this.pendingFleetCall) return 'DECISION';
     if (ship.travelPlan) return ship.activeContract ? 'ON CONTRACT' : 'TRAVELING';
+    if (Debt.impoundBlocker(this, 'flagship', ship)) return 'IMPOUNDED';
     if (ship.integrity < 20) return 'GROUNDED';
     if (ship.integrity < 35) return 'DAMAGED';
     if (this.activeCrew().length < (ship.minCrew ?? 1)) return 'LOW CREW';
@@ -2117,9 +2178,10 @@ export default class GameSession {
     const alerts = [];
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
     const dueIn = loan.nextDueDay - this.day;
-    if (this.overdraftDays > 0) alerts.push({ level: 'critical', message: `Over the overdraft limit: ${BANKRUPTCY_GRACE_DAYS - this.overdraftDays} day(s) before the bank closes the company` });
+    if (Debt.inDefault(this)) alerts.push({ level: 'critical', message: Debt.impoundBlocker(this, 'flagship', ship) ?? 'Loan in default. Recovery notices and crew debts are in Finances.' });
+    else if (this.overdraftDays > 0) alerts.push({ level: 'critical', message: `Over the overdraft limit · ${BANKRUPTCY_GRACE_DAYS - this.overdraftDays} days until ${loan.balance > 0 ? 'the lender opens a recovery case' : 'the company closes'}.` });
     else if (company.cash < 0) alerts.push({ level: 'critical', message: `In debt: ${formatTallies(Math.abs(company.cash))} of ${formatTallies(limit)} overdraft used` });
-    if (loan.balance > 0 && dueIn > 0 && dueIn <= 2) {
+    if (!Debt.inDefault(this) && loan.balance > 0 && dueIn > 0 && dueIn <= 2) {
       const [due] = this.getCashProjection(dueIn).rows.slice(-1);
       if (due.cash < 0) {
         const quote = this.getLoanDeferral();
@@ -2127,7 +2189,7 @@ export default class GameSession {
           + (!quote.blocker ? ' Finances has a one-week deferral offer.' : '') });
       }
     }
-    if (loan.strikes > 0) alerts.push({ level: 'warning', message: `${loan.strikes} missed payment strike(s) — ${DIFFICULTIES[this.difficulty].strikeLimit} and the bank takes the ship` });
+    if (!Debt.inDefault(this) && loan.strikes > 0) alerts.push({ level: 'warning', message: `${loan.strikes} missed payment strikes of ${DIFFICULTIES[this.difficulty].strikeLimit} before default.` });
     if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing ${formatTallies((this.dailyWages + this.getDockFee()))}/day` });
     if (ship.integrity < 35) alerts.push({ level: 'critical', message: `Hull at ${ship.integrity}% — ${ship.integrity < 20 ? 'cannot launch' : 'repair soon'}` });
     if (company.crew.some((c) => c.fatigue >= 80)) alerts.push({ level: 'warning', message: 'Crew exhausted — give them shore leave' });
@@ -2141,7 +2203,7 @@ export default class GameSession {
     const { ship, company } = this;
     const dailyWages = this.dailyWages;
     const dockFee = ship.travelPlan ? 0 : this.getDockFee();
-    const loanDaily = this.loan.balance > 0 ? Math.round(this.loan.weeklyPayment / 7) : 0;
+    const loanDaily = this.loan.balance > 0 && !Debt.inDefault(this) ? Math.round(this.loan.weeklyPayment / 7) : 0;
     const fleetWages = this.fleetWages;
     const fleetFees = Fleet.fleetDockFees(this);
     const officeCosts = this.officeDailyCosts;

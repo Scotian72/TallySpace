@@ -9,6 +9,7 @@
 //   - Custom builds take a 10% deposit when ordered and are delivered at the
 //     yard that built them; take delivery while docked there.
 import { formatTallies } from '../currency.js';
+import { inDefault } from './DebtRecovery.js';
 import { createLoan } from './Loan.js';
 import { buildShip, designOptions, designPrice, designStats, normalizeDesign, sanitizeShipName, tradeInValue } from './ShipBuilder.js';
 import * as Trade from './Trade.js';
@@ -79,6 +80,7 @@ export function quoteShip(s, { price, paid = 0, maxCrew = Infinity }) {
   blocker ??= tradeInFlightDeckBlocker(s);
   if (!blocker && s.company.crew.length > maxCrew) blocker = `Your ${s.company.crew.length} crew won't fit in ${maxCrew} bunks.`;
   const financeBlocker = blocker
+    ?? (inDefault(s) ? 'The lender has suspended new financing during default.' : null)
     ?? (s.loan.strikes > R.maxStrikesToFinance ? `${s.loan.lender} won't lend with ${s.loan.strikes} missed payments on your record.` : null)
     ?? (s.company.cash < downPayment ? `Needs ${formatTallies(downPayment)} down (you have ${formatTallies(Math.max(0, s.company.cash))}).` : null);
   const outrightBlocker = blocker ?? (s.company.cash < cashOutright ? `Needs ${formatTallies(cashOutright)} in cash.` : null);

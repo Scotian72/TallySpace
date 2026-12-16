@@ -332,8 +332,11 @@ const handlers = {
     if (!entry) return;
     const q = session.getFleetSaleQuote(entry);
     const parts = [`Sell the ${entry.ship.name} to the yard for ${formatTallies(q.value)}?`];
-    if (q.toLender) parts.push(`${formatTallies(q.toLender)} goes to Canaan Mutual first.`);
-    if (q.laidOff) parts.push(`${q.laidOff} crew have no bunk on your ship and will be laid off (${formatTallies(q.severance)} severance).`);
+    if (q.toLender) parts.push(`${formatTallies(q.toLender)} goes to Canaan Mutual.`);
+    if (q.forWages) parts.push(`${formatTallies(q.forWages)} goes to outstanding crew wages.`);
+    if (q.laidOff) parts.push(`${q.laidOff} crew have no bunk on your ship and will be laid off.`);
+    if (q.severancePaid) parts.push(formatTallies(q.severancePaid) + ' will be paid in severance.');
+    if (q.unpaidSeverance) parts.push(formatTallies(q.unpaidSeverance) + ' in severance will remain owed.');
     if (window.confirm(parts.join(' '))) commit(session.sellFleetShip(id));
   },
   'rename-crew': ({ roster, index, name }) => commit(session.renameCrew(roster, index, name)),
@@ -343,6 +346,10 @@ const handlers = {
   },
   'pay-loan': (amount) => commit(session.payLoanExtra(Number(amount))),
   'defer-loan-payment': () => commit(session.deferLoanPayment()),
+  'debt-action': (arg) => {
+    const [action, id, replacement] = String(arg).split('|');
+    commit(session.debtAction(action, id, replacement));
+  },
   'crew-review': ({ ship, name, job, response }) => commit(session.reviewCrewJob(ship, name, job, response)),
   'event-choice': (i) => commit(session.chooseEventOption(Number(i))),
   'pass-opportunity': () => commit(session.passOpportunity()),

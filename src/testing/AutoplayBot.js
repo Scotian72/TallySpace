@@ -3,6 +3,7 @@ import { safetyView } from '../engine/CrewSafety.js';
 import { estimateOptionValue } from '../engine/EventDirector.js';
 import { systemById } from '../data/systems.js';
 import { MODULES } from '../data/rules.js';
+import { RECOVERY_PORTS, SHADOW_PORTS } from '../data/debtRecovery.js';
 import { SHIP_CLASSES } from '../data/shipyard.js';
 import { designStats } from '../engine/ShipBuilder.js';
 
@@ -231,6 +232,7 @@ export default class AutoplayBot {
         && item.days <= 1 && s.day + item.days <= item.deadline && ship.integrity >= 70 && s.getCombatRating() >= 35);
       if (call && this.act('RESPOND_TO_FLEET', s.fleetCommandAction('combat-relief', call.id, 'respond')).ok && ship.travelPlan) return;
     }
+    if (careful && s.debtRecovery.opened && this.handleDebtRecovery()) return;
     if (ship.travelPlan) {
       if (this.exerciseCareer && ship.fuel >= s.getDailyFuelBurn() * (ship.travelPlan.daysRemaining + 1)) {
         const site = s.getSurveyOptions().find((option) => !option.blocker);
@@ -245,7 +247,7 @@ export default class AutoplayBot {
       && this.act('COPPERHEAD_DISPATCH', s.readCopperheadDispatch()).ok) return;
 
     s.setShipMode(careful ? 'NORMAL' : 'HIGH');
-    if (careful) this.manageLoan();
+    if (careful && !s.debtRecovery.opened) this.manageLoan();
 
     if (ship.fuel < s.getFuelCapacity() * 0.75 && company.cash > 500) {
       const lean = careful && lastStrike && company.cash < this.reserve();
@@ -313,7 +315,7 @@ export default class AutoplayBot {
       if (request && !request.blocker && !s.getServiceView().trial.qualified) this.act('REQUEST_ARCLIGHT_TRIAL', s.requestArclightTrial());
     }
     const reliefHop = this.copperheadSide === 'freeholds' ? this.copperheadReliefHop() : null;
-    const targetHop = reliefHop ?? (careful ? this.serviceYardHop() : null);
+    const targetHop = reliefHop ?? (careful && !s.debtRecovery.opened ? this.serviceYardHop() : null);
     const targetJob = targetHop ? this.pickBestMission(targetHop) : null;
     if (targetHop && !targetJob && this.act(reliefHop ? 'TRAVEL_FOR_RELIEF' : 'TRAVEL_FOR_ROUTE_SHIP', s.travel(targetHop)).ok) return;
     const pick = targetJob ?? this.pickBestMission();
@@ -324,10 +326,16 @@ export default class AutoplayBot {
       if (this.act(`ACCEPT_${pick.id}`, s.acceptContract(pick.id, null, false, lead)).ok) {
         if (lead) this.report.delegatedJobLeads++;
         if (pick.briefId) this.report.localCommissions++;
+        if (pick.shadowBroker) this.report.shadowJobs = (this.report.shadowJobs ?? 0) + 1;
         this.report.missionsAccepted += 1;
         this.report.kinds[pick.type] = (this.report.kinds[pick.type] ?? 0) + 1;
       }
       return;
+    }
+    if (s.debtRecovery.opened && !SHADOW_PORTS[ship.location]) {
+      const hop = Object.keys(SHADOW_PORTS).map((port) => this.nextHopToward(port))
+        .find((nextPort) => nextPort && !RECOVERY_PORTS[nextPort]);
+      if (hop && this.act('FIND_SHADOW_PORT', s.travel(hop)).ok) return;
     }
     // Nothing worth taking here: head somewhere with work (a yard if we're
     // saving for an upgrade), unless sitting tight is cheaper.
@@ -345,6 +353,28 @@ export default class AutoplayBot {
     }
     this.idleDays = (this.idleDays ?? 0) + 1;
     this.lastAction = 'WAIT';
+  }
+
+  handleDebtRecovery() {
+    const s = this.session;
+    const view = s.getDebtRecovery();
+    const shipHeld = view.holds.find((item) => item.id === 'flagship');
+    const cash = s.company.cash;
+    if (cash >= view.cure + (shipHeld ? 0 : 3 * s.dailyWages)) {
+      this.act('REINSTATE_LOAN', s.debtAction('settle'));
+      return false;
+    }
+    if (shipHeld) {
+      const sale = s.fleet.find((entry) => {
+        const quote = s.getFleetSaleQuote(entry);
+        return !quote.blocker && quote.cash > 0;
+      });
+      if (sale && this.act('SELL_COLLATERAL', s.sellFleetShip(sale.id)).ok) return true;
+      if (shipHeld.bribe && cash >= shipHeld.bribe) this.act('PAY_DOCK_CONTACT', s.debtAction('bribe', 'flagship'));
+    }
+    const owed = s.getWageArrears().total;
+    if (owed && s.company.cash >= owed + 5 * s.dailyWages + 2000) this.act('PAY_BACK_WAGES', s.debtAction('wages'));
+    return false;
   }
 
   copperheadReliefHop() {
@@ -847,7 +877,7 @@ export default class AutoplayBot {
     const scored = s.contractBoard.contracts
       .filter((c) => !destination || c.destination === destination)
       .map((c) => ({ c, q: s.getContractQuote(c) }))
-      .filter(({ q }) => !q.blocker && (this.style === 'reckless' || !q.illegal))
+      .filter(({ c, q }) => !q.blocker && (this.style === 'reckless' || !q.illegal || Boolean(s.debtRecovery.opened && c.shadowBroker)))
       .map(({ c, q }) => {
         if (this.style === 'reckless') return { contract: c, score: q.payout };
         const pFail = Math.max(0, 1 - q.chance / 100 - 0.2);

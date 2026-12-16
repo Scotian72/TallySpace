@@ -11,13 +11,16 @@ const reasons = {
   sale: { label: 'Laid off when their ship was sold', wait: 5 },
   morale: { label: 'Resigned over morale', wait: 7 },
   pay: { label: 'Resigned over pay', wait: 8 },
+  arrears: { label: 'Resigned over unpaid wages', wait: 8 },
+  surrender: { label: 'Released when their ship was surrendered', wait: 5 },
+  theft: { label: 'Left ashore when their captain took the ship', wait: 5 },
   safety: { label: 'Resigned after unsafe work', wait: 14 },
   command: { label: 'Resigned from command', wait: 10 }
 };
 const berthWindow = 18;
 const safetyAgreementDays = 14;
 const recordLimit = 48;
-const signingDays = { pay: 4, safety: 4, command: 4 };
+const signingDays = { pay: 4, arrears: 4, safety: 4, command: 4 };
 const validDay = (value, day) => Number.isSafeInteger(value) && value > 0 && value <= day;
 const reasonsInclude = (kind) => typeof kind === 'string' && Object.hasOwn(reasons, kind);
 
@@ -39,6 +42,7 @@ export function moraleDeparture(s, person, docked, quitMult) {
 export function departureReason(person, day) {
   if (person.isFounder || person.isPartner) return null;
   if (person.safetyNoticeDay != null && day >= person.safetyNoticeDay) return 'safety';
+  if (person.wageArrears?.notice && person.wageArrears.notice <= day) return 'arrears';
   if (person.leavingForPay) return 'pay';
   return person.leavingAtPort ? 'morale' : null;
 }

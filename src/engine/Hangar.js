@@ -1,4 +1,5 @@
 import { formatTallies } from '../currency.js';
+import { clearRecoveryHull } from './DebtRecovery.js';
 import Ship from './Ship.js';
 import { SKIFF } from '../data/derelict.js';
 import { MODULES } from '../data/rules.js';
@@ -171,6 +172,8 @@ export function offloadForTrade(s) {
 function berthBlocker(s, entry) {
   if (!entry) return 'That craft is away from the company.';
   if (!Fleet.canMeet(s, entry)) return 'Dock both ships at the same port.';
+  const impound = s.getImpoundBlocker(entry.id, entry.ship);
+  if (impound) return impound;
   if (s.taskFleetFor(entry.id) || s.taskFleetFor('flagship')?.run || onOreRoute(s, entry) || routeAssignment(s, entry)) {
     return 'Release the craft from its fleet or route and finish any formation voyage first.';
   }
@@ -203,6 +206,7 @@ function berth(s, bay) {
     s.company.crew.push(crew);
   }
   s.ship.crewCount = s.company.crew.length;
+  clearRecoveryHull(s, entry.id);
   s.fleet = s.fleet.filter((other) => other !== entry);
   s.fleetFollowUps = s.fleetFollowUps.filter((item) => item.entryId !== entry.id);
   return s.say(`${ship.name} secured in the hangar. Its crew is aboard ${s.ship.name}.`);
