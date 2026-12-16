@@ -33,7 +33,7 @@ import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.j
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS, OUTER_YARD_MODULES } from '../src/data/outerShipyards.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
@@ -8109,6 +8109,78 @@ test('FT2 formation training honors each captain’s risk floor and cannot repri
   assert.ok(g.setFleetOrder(cargo.id, 'trainee', null).ok);
   assert.deepEqual(roundTrip(g).fleetCommand.groups[0].run.job.witnesses, saved);
   assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('SPN1 a funded patrol pays only its first three different physical port check-ins', () => {
+  const { game, helper } = newPatrolContractGame();
+  game.publicDistress.nextBySector.reach = 90;
+  const { sponsor } = game.getFleetCommandView().groups.find(({ id }) => id === helper);
+  assert.equal(sponsor.blocker, null);
+  const cash = game.company.cash;
+  const buyer = game.demand.vesta.accounts.cash;
+  assert.ok(game.fleetCommandAction('patrol-contract', helper, 'sign').ok);
+  assert.equal(game.company.cash, cash, 'Signing does not pay for any work');
+  assert.equal(game.demand.vesta.accounts.cash, buyer - sponsor.budget);
+  const g = roundTrip(game);
+  g.publicDistress.nextBySector.reach = g.day + 30;
+  const term = g.patrolContracts.active.vesta;
+  for (let i = 0; i < 20 && term.visits.length < 3; i++) play(g, 1);
+  assert.equal(term.visits.length, 3);
+  assert.equal(new Set(term.visits.map(({ port }) => port)).size, 3);
+  assert.equal(term.paid, sponsor.stopFee * 3);
+  assert.equal(term.remaining, sponsor.rescueFee);
+  assert.ok(term.visits.every(({ day, port }) => day > term.opened && systemById[port].region === 'reach'));
+  assert.equal(g.fleetCommand.groups.find(({ id }) => id === helper).income, term.paid);
+  assert.deepEqual(fleetInvariants(g), []);
+  play(g, Math.max(1, term.ends + 1 - g.day));
+  assert.equal(g.patrolContracts.active.vesta, undefined);
+  assert.equal(g.getPatrolSponsor('reach').recent.paid, term.paid);
+  assert.equal(roundTrip(g).getPatrolSponsor('reach').recent.remaining, sponsor.rescueFee);
+});
+
+test('SPN2 a successful public rescue draws the promised bonus exactly once', () => {
+  const { game, helper } = newPatrolContractGame();
+  const { rescueFee } = game.getPatrolSponsor('reach');
+  assert.ok(game.fleetCommandAction('patrol-contract', helper, 'sign').ok);
+  play(game, 1);
+  const [call] = game.getPublicDistressView();
+  assert.ok(call.request && call.request.days > 0);
+  assert.ok(game.fleetCommandAction('public-distress', call.id, 'approve', helper).ok);
+  play(game, call.request.days - 1);
+  const g = roundTrip(game);
+  assert.equal(g.patrolContracts.active.vesta.paid, 0);
+  play(g, 1);
+  const report = g.getPublicDistressView().find(({ id }) => id === call.id);
+  assert.equal(report.outcome, 'rescued');
+  assert.equal(report.sponsorPaid, rescueFee);
+  const paid = g.patrolContracts.active.vesta;
+  assert.equal(paid.rescue.ship, call.ship);
+  assert.equal(paid.paid, rescueFee);
+  assert.equal(roundTrip(g).getPublicDistressView().find(({ id }) => id === call.id).sponsorPaid, rescueFee);
+  play(g, 1);
+  assert.equal(paid.paid, rescueFee);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('SPN3 requested funds stay in the broker’s finite account and unused escrow is refunded', () => {
+  const { game: g, helper } = newPatrolContractGame();
+  const route = DEMAND_ROUTES.find(({ id }) => id === 'vesta');
+  const original = g.demand.vesta.accounts.cash;
+  g.demand.vesta.accounts.cash = route.base;
+  assert.match(g.fleetCommandAction('patrol-contract', helper, 'sign').message, /funds for freight/);
+  assert.equal(g.demand.vesta.accounts.cash, route.base);
+  g.demand.vesta.accounts.cash = original;
+  assert.ok(g.fleetCommandAction('patrol-contract', helper, 'sign').ok);
+  const held = g.patrolContracts.active.vesta.remaining;
+  Demand.marketCashflow(g, route, route.to, 15000);
+  assert.equal(g.demand.vesta.accounts.cash + held, route.reserve);
+  const cash = g.company.cash;
+  assert.ok(g.fleetCommandAction('patrol-contract', helper, 'release').ok);
+  assert.equal(g.demand.vesta.accounts.cash, route.reserve);
+  assert.equal(g.company.cash, cash);
+  assert.match(g.fleetCommandAction('patrol-contract', helper, 'sign').message, /reviews patrol coverage/);
+  assert.equal(g.fleetCommand.groups.find(({ id }) => id === helper).order.mode, 'patrol');
+  assert.deepEqual(fleetInvariants(roundTrip(g)), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

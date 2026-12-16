@@ -24,6 +24,7 @@ import { droneBlocker, armourName } from './FlightEquipment.js';
 import * as Remote from './RemoteFleetCombat.js';
 import { assignedElsewhere, patrolWaitingForApproval, reliefInProgress, viewAssistance } from './CombatRelief.js';
 import { destinationAccess } from './Contacts.js';
+import * as PatrolContracts from './PatrolContracts.js';
 import { checkIn, itineraryAccess, itineraryInput, itineraryOrder, normalizeDispatch, pendingStops } from './DispatchItinerary.js';
 
 export const FLAGSHIP = 'flagship';
@@ -454,6 +455,13 @@ function abilities(s, group) {
   }, { cargo: 0, escorts: 0, sensorShips: 0, combat: 0, sensors: 0, labs: 0, support: 0 });
 }
 
+export function patrolContractAction(s, id, choice) {
+  const group = groupById(s, id);
+  if (choice === 'release') return PatrolContracts.releasePatrol(s, id);
+  if (choice === 'sign' && group) return PatrolContracts.signPatrol(s, group, abilities(s, group).escorts);
+  return s.say('Choose a patrol and a broker’s offer.', false);
+}
+
 function jobBlocker(group, capability) {
   const rules = FLEET_JOBS[group.duty];
   if (group.members.length < 2) return 'Fleet contracts need at least two ships.';
@@ -612,6 +620,7 @@ function settleGroup(s, group) {
   if (run.patrolBase && group.patrol?.base === run.patrolBase) {
     group.patrol.stops += 1;
     group.patrol.visits[to] = s.day;
+    PatrolContracts.payPatrolStop(s, group, run, abilities(s, group).escorts);
   }
   if (!job) return;
   const rules = FLEET_JOBS[job.kind];
@@ -777,8 +786,10 @@ export function fleetCommandView(s) {
       else if (group.run) status = `${group.run.job ? FLEET_JOBS[group.run.job.kind].name : group.run.patrolBase ? 'Patrol passage' : 'Fleet passage'} to ${nameOf(group.run.to)} · ${ready}/${group.members.length} docked`;
       else if (target && target !== from) status = `Rendezvous at ${nameOf(target)}`;
       if (from && !group.run && group.patrol && patrolWaitingForApproval(s, group.id)) status = 'Awaiting patrol response approval at ' + nameOf(from);
+      const capabilities = abilities(s, group);
       return {
-        ...group, ...work, from, target, status, hasFlagship, contact: Remote.contactView(s, group), capabilities: abilities(s, group),
+        ...group, ...work, from, target, status, hasFlagship, contact: Remote.contactView(s, group),
+        capabilities, sponsor: PatrolContracts.patrolOffer(s, group, capabilities.escorts),
         battleReports: group.battleReports.map((report) => report.assistance ? { ...report, assistance: viewAssistance(s, report.assistance, report.to) } : report),
         maySail: Boolean(hasFlagship && from && target && from !== target && !group.run),
         canDisband: !group.run && !group.members.some(({ id }) => memberShip(s, id).travelPlan)

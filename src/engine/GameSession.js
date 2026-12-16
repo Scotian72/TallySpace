@@ -21,6 +21,7 @@ import * as FleetCommand from './FleetCommand.js';
 import * as RemoteFleetCombat from './RemoteFleetCombat.js';
 import { coordinatePatrolRelief, watchAssistance } from './CombatRelief.js';
 import * as PublicDistress from './PublicDistress.js';
+import * as PatrolContracts from './PatrolContracts.js';
 import * as Payroll from './Payroll.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
@@ -122,6 +123,7 @@ export default class GameSession {
     this.surveyCharts = SurveyCharts.newSurveyCharts();
     this.navigationPins = [];
     this.demand = Demand.newDemand();
+    this.patrolContracts = PatrolContracts.newPatrolContracts();
     this.hiringBoard = Hiring.newHiringBoard();
     this.crewDepartures = Departures.newDepartures();
     this.companyHq = Hq.newCompanyHq();
@@ -316,6 +318,7 @@ export default class GameSession {
     s.navigationPins = Array.isArray(data.navigationPins) ? [...new Set(data.navigationPins.filter((id) =>
       typeof id === 'string' && Object.hasOwn(systemById, id) && Contacts.chartKnown(s, systemById[id].region)))].slice(0, 32) : [];
     Contacts.applyOccupation(s);
+    s.patrolContracts = PatrolContracts.loadPatrolContracts(data.patrolContracts, s.day);
     s.demand = Demand.loadDemand(s, data.demand);
     s.hiringBoard = Hiring.loadHiringBoard(data.hiringBoard, toCrew, s.day);
     s.crewDepartures = Departures.loadDepartures(data.crewDepartures, s.day, toCrew);
@@ -420,6 +423,7 @@ export default class GameSession {
       supplyChain: deepCopy(this.supplyChain),
       fleetNextId: this.fleetNextId,
       reach: Reach.serializeReach(this),
+      patrolContracts: deepCopy(this.patrolContracts),
       market: Trade.serializeMarket(this),
       factions: Factions.serializeFactions(this),
       company: {
@@ -1123,6 +1127,7 @@ export default class GameSession {
   previewFleetItinerary(id, ports) { return FleetCommand.previewItinerary(this, id, ports); }
   fleetItineraryBlocker(id, ports, mode) { return FleetCommand.itineraryBlocker(this, id, ports, mode); }
   getPublicDistressView() { return PublicDistress.publicDistressView(this); }
+  getPatrolSponsor(region) { return PatrolContracts.patrolSponsor(this, region); }
   getPatrolSafety(region) { return Reach.patrolSafety(this, region); }
   getFrontierWorkReports(region) { return FrontierWork.frontierWorkView(this, region); }
   getFleetReliefView() { return FleetRelief.reliefView(this); }
@@ -1193,6 +1198,7 @@ export default class GameSession {
       'captain-review': Fleet.reviewCaptain,
       'combat-relief': (s, id, choice, responder) => RemoteFleetCombat.answerCall(s, s.fleetCommand.groups.find((group) => group.id === id), choice, responder),
       'public-distress': PublicDistress.publicDistressAction,
+      'patrol-contract': FleetCommand.patrolContractAction,
       'relief-tender': FleetRelief.bookTender,
       'relief-ship': FleetRelief.sendHelper,
       'relief-flagship': FleetRelief.sendFlagshipFuel,
@@ -1795,6 +1801,7 @@ export default class GameSession {
     PublicDistress.watchPublicDistress(this);
     FleetCommand.advanceTaskFleets(this);
     FleetCommand.resumeReliefItineraries(this);
+    PatrolContracts.advancePatrolContracts(this);
     ShipRecovery.recoveryDay(this);
     this.processLoan();
     this.checkSolvency();

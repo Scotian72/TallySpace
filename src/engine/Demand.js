@@ -16,6 +16,7 @@ import { gateBetween, gateOnChart, isGateLane } from './Regions.js';
 import { chartKnown, destinationAccess } from './Contacts.js';
 import { GOODS_NAME, midPrice, normalStock, quote, receiveStock, see } from './Trade.js';
 import * as Accounts from './DemandAccounts.js';
+import { patrolEscrow } from './PatrolContracts.js';
 import * as Competition from './CarrierCompetition.js';
 import { combatParts } from './Work.js';
 import { safetyBlocker } from './CrewSafety.js';
@@ -58,7 +59,7 @@ export const marketAllowance = (s, route, station) => routeState(s, route).accou
 
 export function marketCashflow(s, route, station, payment) {
   const { accounts, tender } = routeState(s, route);
-  if (station === route.to) Accounts.receiveRevenue(accounts, route, tender?.booking, payment);
+  if (station === route.to) Accounts.receiveRevenue(accounts, route, tender?.booking, payment, patrolEscrow(s, route.id));
   else Accounts.supplierCashflow(accounts, route, payment);
 }
 
@@ -123,7 +124,7 @@ export function loadDemand(s, raw) {
     if (!state || typeof state !== 'object') continue;
     const current = demand[route.id];
     current.inputs = loadInputs(state.inputs, s.day);
-    current.accounts = Accounts.loadAccounts(state.accounts, route, null);
+    current.accounts = Accounts.loadAccounts(state.accounts, route, null, patrolEscrow(s, route.id));
     current.competition = Competition.loadCompetition(state.competition, route, s.day);
     current.lastAssignment = loadAssignment(state.lastAssignment, s.day, true);
     const assignment = loadAssignment(state.assignment, s.day);
@@ -180,7 +181,7 @@ export function loadDemand(s, raw) {
       if (validDay(tender.term) && tender.term === current.competition.expiry) current.tender.term = tender.term;
       if (booking) {
         current.tender.booking = booking;
-        current.accounts = Accounts.loadAccounts(state.accounts, route, booking);
+        current.accounts = Accounts.loadAccounts(state.accounts, route, booking, patrolEscrow(s, route.id));
         if (tender.phase === 'player') {
           const ship = tender.shipId ? Fleet.getFleetShip(s, tender.shipId).ship : s.ship;
           ship.activeContract.payout = booking.playerFee;
@@ -829,7 +830,7 @@ function connectionDay(s, route, state) {
   const purchase = quote(s, from, link.good, dispatchLot, 'buy').total;
   if (purchase + transport > inputCash(route, state)) return;
   Accounts.supplierCashflow(state.accounts, route, -purchase - transport);
-  Accounts.receiveRevenue(sourceState.accounts, source, sourceState.tender?.booking, purchase);
+  Accounts.receiveRevenue(sourceState.accounts, source, sourceState.tender?.booking, purchase, patrolEscrow(s, source.id));
   sourceState.inputs.exports -= dispatchLot;
   exportStock.stock -= dispatchLot;
   if (docked(s, from)) see(s, from);
@@ -854,7 +855,7 @@ export function demandDay(s) {
     const used = Math.min(stock.stock, route.draw);
     stock.stock -= used;
     if (used) {
-      Accounts.receiveRevenue(state.accounts, route, state.tender?.booking, used * route.incomePerUnit);
+      Accounts.receiveRevenue(state.accounts, route, state.tender?.booking, used * route.incomePerUnit, patrolEscrow(s, route.id));
       state.inputs.exports = Math.min(exportLimit, state.inputs.exports + used);
     }
     if (docked(s, route.to)) see(s, route.to);
@@ -913,7 +914,7 @@ export function demandView(s) {
     return { ...route, connection, assignment, carrier: Competition.firmName(route, escortPlan?.booking?.carrierAccount) ?? carrierOf(s, route), tender, receipt, stock, risk, shortage: shortage(s, route), atPickup, haul, escort,
       protectedOnly: risk >= RULES.protectionRequired, hire: hireCost(risk), routeBlocker, passBlocker: open && passBlocker(s, route, open), haulQuote,
       competition: Competition.competitionView(s, route, state, marketTerms(s, route, risk)),
-      funds: accounts.cash, fundingBlocker: !tender && shortage(s, route) && lowDays >= RULES.lowDays ? tenderFundingBlocker(s, route, { opened: s.day, closes: s.day }) : null,
+      funds: accounts.cash, patrolHeld: patrolEscrow(s, route.id), fundingBlocker: !tender && shortage(s, route) && lowDays >= RULES.lowDays ? tenderFundingBlocker(s, route, { opened: s.day, closes: s.day }) : null,
       pickupStock: stockRow(s, route.from, route.good).stock, supplierStalled: accounts.supplier < productionCost(route),
       pickupBlocker: tender?.phase === 'waiting' ? rivalBlocker(s, route) : null,
       haulBlocker: haul && (tenderBooking(s, route, haul).blocker ?? haulQuote?.blocker),
@@ -935,7 +936,7 @@ export function demandProblems(s) {
       return [`Invalid input inventory on ${route.id} supply lane`];
     }
     const held = Accounts.maximumPlayerFee(tender?.booking?.playerFee ?? 0) + (tender?.booking?.carrierFee ?? 0);
-    if (accounts.cash < 0 || accounts.cash + held > route.reserve || accounts.supplier < 0 || accounts.supplier > route.reserve
+    if (accounts.cash < 0 || accounts.cash + held + patrolEscrow(s, route.id) > route.reserve || accounts.supplier < 0 || accounts.supplier > route.reserve
       || CARRIER_KEYS.some((key) => !Number.isSafeInteger(accounts[key]) || accounts[key] < 0)) return [`Unbalanced accounts on ${route.id} supply lane`];
     if (competition.owner === 'company' && (!validDay(competition.expiry) || !Object.hasOwn(CARRIER_BIDS, competition.terms))) {
       return [`Invalid standing agreement on ${route.id}`];

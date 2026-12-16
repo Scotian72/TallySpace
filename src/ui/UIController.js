@@ -950,7 +950,7 @@ export default class UIController {
       ${r.haulBlocker ? `<p class="subtext">${esc(r.haulBlocker)}</p>` : ''}` : '';
       return `<article class="contact-dispatch demand-route" aria-label="${esc(systemById[r.to].short)} supply tender">
         <div class="panel-head"><h3>${esc(systemById[r.from].short)} → ${esc(systemById[r.to].short)}</h3><span class="subtext">${esc(status)}</span></div>
-        <p class="subtext">${esc(r.broker)} · ${r.stock} units of ${esc(name)} on hand · uses ${r.draw} per day · ${money(r.funds)} available</p>
+        <p class="subtext">${esc(r.broker)} · ${r.stock} units of ${esc(name)} on hand · uses ${r.draw} per day · ${money(r.funds)} available${r.patrolHeld ? ` · ${money(r.patrolHeld)} reserved for patrol` : ''}</p>
         <p class="subtext">${esc(systemById[r.from].short)} has ${r.pickupStock} units at pickup${r.supplierStalled ? ' · production paused for lack of funds' : ''}.</p>
         <details>
           <summary>Factory inputs · ${esc(GOODS[connection.good].short)} · ${connection.stock} reserved</summary>
@@ -1106,7 +1106,7 @@ export default class UIController {
         : help?.redirected ? ' · Redirected' : help ? ' · Still en route' : '';
       return `<li>Day ${call.closed} · <strong>${esc(call.ship)}</strong> · ${esc(call.owner)} · ${esc(systemById[call.port].short)} · ${outcome}
         ${help ? `<br><small class="subtext">${esc(help.name)} · ${help.authorization === 'auto' ? 'Standing orders' : 'Approved'}${arrival}</small>` : ''}
-        ${call.gain ? `<br><small class="subtext">+${call.gain.security} sector security · +${call.gain.standing} local standing</small>` : ''}</li>`;
+        ${call.gain ? `<br><small class="subtext">+${call.gain.security} sector security · +${call.gain.standing} local standing${call.sponsorPaid ? ` · ${money(call.sponsorPaid)} from patrol sponsor` : ''}</small>` : ''}</li>`;
     }).join('')}</ul></details>` : '');
   }
 
@@ -1352,7 +1352,7 @@ export default class UIController {
           ${rescueNotice(s) && viewRegion === 'reach' ? `<article class="contact-dispatch"><h3>Distress relay on the Vesta lane</h3>
             <p class="subtext">A relief cutter is failing between New Canaan and Vesta Ring. Travel the lane through day ${RESCUE_RECRUIT.closes} to pick up the signal.</p>
             <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${ship.location === 'vesta-ring' ? 'new-canaan' : 'vesta-ring'}">Open the lane on the chart</button></article>` : ''}
-          ${!this.mapOverview && known ? this.patrolSafetyNote(s, viewRegion) + this.regionalOpportunities(s, viewRegion) + this.surveyOpportunities(s, viewRegion) + this.frontierDispatch(s, viewRegion) : ''}
+          ${!this.mapOverview && known ? this.patrolSafetyNote(s, viewRegion) + this.patrolSponsorPanel(s.getPatrolSponsor(viewRegion)) + this.regionalOpportunities(s, viewRegion) + this.surveyOpportunities(s, viewRegion) + this.frontierDispatch(s, viewRegion) : ''}
           ${chain ? this.supplyChainPanel(s, chain, canTravelTo) : ''}
           ${this.mapOverview ? this.atlasFreight(s, localDemand) : this.demandPanel(s, localDemand, { canTravelTo })}
           ${!this.mapOverview && localDemand.some(({ tender }) => tender) ? '<p class="subtext map-note">Turquoise dashes mark active supply tenders.</p>' : ''}
@@ -2371,6 +2371,24 @@ export default class UIController {
     return `<p class="subtext">${esc(stores)}</p>${gear.cost ? `<button type="button" class="btn-secondary" data-action="flight-restock" data-arg="${esc(id)}" ${gear.blocker || s.guard() ? 'disabled' : ''}>Replenish stores · ${money(gear.cost)}</button>${gear.blocker ? `<p class="subtext">${esc(gear.blocker)}</p>` : ''}` : ''}`;
   }
 
+  patrolSponsorPanel(sponsor, group = null, disabled = false) {
+    if (!sponsor) return '';
+    const { active, recent } = sponsor;
+    return `<div class="contact-dispatch">
+      <h4>Patrol sponsor · ${esc(sponsor.broker)}</h4>
+      ${active ? `<p class="subtext">${esc(active.fleet)} · through day ${active.ends} · ${active.visits.length}/${sponsor.stops} paid check-ins ·
+        ${money(active.paid)} paid · ${money(active.remaining)} reserved${active.rescue ? ` · rescued ${esc(active.rescue.ship)}` : ''}</p>`
+      : `<p class="subtext">${sponsor.blocker ? esc(sponsor.blocker) : `${money(sponsor.stopFee)} at each of the first ${sponsor.stops} different ports ·
+        ${money(sponsor.rescueFee)} for the first public rescue · ${sponsor.days} days`}</p>`}
+      ${group && sponsor.forGroup ? `<button type="button" class="btn-ghost" data-action="fleet-command"
+        data-arg="patrol-contract|${esc(group.id)}|release" ${disabled ? 'disabled' : ''}>Release paid term</button>`
+      : group && !active ? `<button type="button" class="btn-secondary" data-action="fleet-command"
+        data-arg="patrol-contract|${esc(group.id)}|sign" ${disabled || sponsor.blocker ? 'disabled' : ''}>Sign paid patrol</button>`
+      : !group ? '<button type="button" class="link-btn" data-action="goto-tab" data-arg="fleet">Open Fleet command</button>' : ''}
+      ${recent ? `<p class="subtext">Last term closed day ${recent.closed} · ${esc(recent.reason)} · ${money(recent.paid)} paid</p>` : ''}
+    </div>`;
+  }
+
   fleetCommandPanel(s) {
     const view = s.getFleetCommandView();
     const disabled = s.isOver || s.hasBlockingEvent || s.pendingCombat || s.pendingFleetCall;
@@ -2398,6 +2416,7 @@ export default class UIController {
         ${activeLeads.length ? `<ul class="fleet-reports" aria-label="Duty leads on this contract">${activeLeads.map(({ id, type, lead, supervisor }) =>
           `<li>${esc(hullById.get(id).name)} · ${esc(type)} · ${esc(lead)}${supervisor ? ` under ${esc(supervisor)}` : ''}</li>`).join('')}</ul>` : ''}
         ${group.patrol ? `<p class="subtext">${group.order?.mode === 'hold' ? 'Patrol temporarily diverted' : 'Patrol base'} · ${esc(systemById[group.patrol.base].short)} · ${group.patrol.stops} completed patrol passages</p>` : ''}
+        ${this.patrolSponsorPanel(group.sponsor, group, disabled)}
         <div class="dispatch-fields">
           <label>Commander ${setting(group, 'commander', leaders, group.commander ?? '')}</label>
           <label>Contract type ${setting(group, 'duty', Object.entries(FLEET_JOBS).map(([key, job]) => [key, job.name]), group.duty)}</label>

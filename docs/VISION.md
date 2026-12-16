@@ -154,6 +154,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.31 | Outer chart and crew careers | Explore ten connected sectors and build an officer corps through work, mentoring and dockside schools. |
 | v3.6.32 | Outer port concourses | Meet a recruit at each outer port, use local services, choose fleet deputies and review the captain’s recent work. |
 | v3.6.33 | Frontier commissions and job leads | Locally written work rotates across the outer ports. Give crew responsibility for the skill check, or let another operator take a job you pass. |
+| v3.6.46 | Commercial patrols | Freight buyers can pay for check-ins and civilian rescues from finite accounts while demand and local security justify spending. |
 | v3.6.45 | Fleet duty leads | Work under supervision on one ship in a formation, with separate cargo, escort, and survey experience. |
 | v3.6.44 | Company office | Lease shore berths, rotate crew off the ships for recovery or training, and pay the actual cost of keeping a company office. |
 | v3.6.43 | Former crew | People who leave go ashore at a real port. Some negotiate a return and remember their earlier time with the company. |

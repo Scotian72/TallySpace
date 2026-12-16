@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.45)
+## 1. Where things stand (v3.6.46)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.46 adds optional paid patrol terms from existing freight buyers. Actual check-ins and civilian rescues release money from the broker’s reserves and appear on the sector chart.
 
 V3.6.45 brings supervised leads to fleet tenders, with the actual role and lead on each hull earning relevant crew practice, watches, and memories.
 

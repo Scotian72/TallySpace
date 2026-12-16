@@ -184,6 +184,16 @@ export function newPublicDistressGame({ seed = 1235, policy = 'ask' } = {}) {
   return fixture;
 }
 
+export function newPatrolContractGame(options = {}) {
+  const fixture = newPublicDistressGame(options);
+  const { game, helper, shipIds } = fixture;
+  for (const id of shipIds) {
+    const result = game.fleetCommandAction('order', helper, 'role', 'escort', id);
+    if (!result.ok) throw new Error(result.message);
+  }
+  return fixture;
+}
+
 export function orderTestFleets(game) {
   const formations = [
     ['convoy', 'cargo', 'cargo', 'cargo', 'escort', 'escort'],

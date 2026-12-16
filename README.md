@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.45**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.46**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.46 — Paid sector patrols
+
+- Freight buyers can sponsor a patrol where security is low enough and their accounts can cover both the patrol and ordinary freight. Start or keep patrolling without a sponsor, or sign a 21-day term once a suitable fleet reaches the sector.
+- The broker reserves a limited payment for the first three distinct port check-ins and the first successful public rescue. Unspent funds return to the broker when the term closes. The map, fleet receipts, and distress reports show what the broker paid.
 
 ### v3.6.45 — Fleet duty leads
 

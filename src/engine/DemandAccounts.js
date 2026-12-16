@@ -21,9 +21,10 @@ export function loadBooking(raw, route, tender) {
   return { cargo: raw.cargo, playerFee: raw.playerFee, carrierFee: raw.carrierFee, carrierCost: raw.carrierCost, carrierAccount: raw.carrierAccount };
 }
 
-export function loadAccounts(raw, route, booking) {
+export function loadAccounts(raw, route, booking, patrol = 0) {
   const accounts = openAccounts(route);
-  if (validAmount(raw?.cash, route.reserve)) accounts.cash = Math.min(raw.cash, route.reserve - held(booking));
+  const balance = validAmount(raw?.cash, route.reserve) ? raw.cash : accounts.cash;
+  accounts.cash = Math.min(balance, Math.max(0, route.reserve - held(booking) - patrol));
   if (validAmount(raw?.supplier, route.reserve)) accounts.supplier = raw.supplier;
   for (const key of CARRIER_KEYS) {
     if (validAmount(raw?.[key], Number.MAX_SAFE_INTEGER)) accounts[key] = raw[key];
@@ -31,8 +32,8 @@ export function loadAccounts(raw, route, booking) {
   return accounts;
 }
 
-export function receiveRevenue(accounts, route, booking, amount) {
-  accounts.cash = Math.min(route.reserve - held(booking), accounts.cash + amount);
+export function receiveRevenue(accounts, route, booking, amount, patrol = 0) {
+  accounts.cash = Math.min(route.reserve - held(booking) - patrol, accounts.cash + amount);
 }
 
 export function supplierCashflow(accounts, route, amount) {

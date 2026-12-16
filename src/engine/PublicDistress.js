@@ -7,6 +7,7 @@ import { companyCanPost } from './CompanyMarket.js';
 import { destinationAccess } from './Contacts.js';
 import * as Relief from './CombatRelief.js';
 import * as Reach from './Reach.js';
+import { payPatrolRescue } from './PatrolContracts.js';
 
 const regions = Object.keys(REGIONS);
 const isFleetId = (id) => typeof id === 'string' && /^FG-[1-9]\d{0,6}$/.test(id);
@@ -66,6 +67,8 @@ function closeCall(s, call, outcome) {
   delete call.patrolRequest;
   if (outcome === 'rescued') {
     call.gain = Reach.recordPatrolRescue(s, call.port);
+    const sponsorPaid = payPatrolRescue(s, call);
+    if (sponsorPaid) call.sponsorPaid = sponsorPaid;
     const message = call.assistance.name + ' brought ' + call.ship + ' safely into ' + systemById[call.port].short + '.';
     s.log(message);
     Reach.news(s, message, 'good');
@@ -139,7 +142,7 @@ export function loadPublicDistress(raw, day) {
       outcome, closed: outcome ? (validDay(item.closed, day) && item.closed >= item.opened ? item.closed : item.deadline) : null,
       ...(!outcome && isFleetId(item.patrolRequest) ? { patrolRequest: item.patrolRequest } : {}),
       ...(Array.isArray(item.patrolDeclined) ? { patrolDeclined: [...new Set(item.patrolDeclined.slice(0, 5).filter(isFleetId))] } : {}),
-      ...(gain && outcome === 'rescued' ? { gain } : {})
+      ...(gain && outcome === 'rescued' ? { gain, ...(Number.isSafeInteger(item.sponsorPaid) && item.sponsorPaid > 0 && item.sponsorPaid <= 5120 ? { sponsorPaid: item.sponsorPaid } : {}) } : {})
     });
     book.nextId = Math.max(book.nextId, Number(item.id.slice(3)) + 1);
   }
