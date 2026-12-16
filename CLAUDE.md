@@ -149,6 +149,7 @@ The bot's output line shows:
 | Route competition (v3.6.14) | `CarrierCompetition`, `Demand`, `Reach` | `demand.js` |
 | Connected freight and regional specialities (v3.6.16) | `Demand`, `Trade`, `Reach`, `Shipyard`, `Characters` | `demand.js`, `regions.js`, `shipyard.js`, `characters.js` |
 | Delegated freight and Etta’s rescue (v3.6.17) | `Demand`, `Fleet`, `Characters`, `EventDirector` | `demand.js`, `characters.js` |
+| Public distress calls (v3.6.30) | `PublicDistress`, `CombatRelief`, `Reach` | Local civilian and company calls, rescue outcomes, sector security and port standing |
 | Sector patrols (v3.6.29) | `FleetCommand`, `CombatRelief`, `RemoteFleetCombat` | Sector assignment, local passages, authorization, and relief reports |
 | Combat relief dispatch (v3.6.28) | `CombatRelief`, `RemoteFleetCombat`, `FleetCommand` | Responder ETA, fleet or ship dispatch and actual arrival in the report |
 | Remote fleet combat (v3.6.27) | `RemoteFleetCombat`, `FleetCommand`, `BattleFormation`, `Combat` | Voyage contacts, standing orders, relief deadlines and battle reports |
@@ -273,6 +274,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.30:** rescue civilian and company ships using your existing patrol permissions. Completed rescues raise sector security and standing at local ports. Security fades between rescues.
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 

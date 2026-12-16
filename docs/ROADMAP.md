@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.29)
+## 1. Where things stand (v3.6.30)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.30 lets sector patrols answer independent civilians and other companies. Rescues add a capped, slowly fading security bonus to the sector and improve standing at its ports. Fleet radio records arrival and the resulting gains.
 
 V3.6.29 lets remote fleets patrol a sector from a base port. The player controls whether each captain must request approval or can divert to a reachable combat distress call. The fleet returns to patrol after relief, and the combat report records its arrival and authorization.
 

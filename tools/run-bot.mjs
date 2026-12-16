@@ -18,6 +18,8 @@ const start = process.argv[6] ?? 'classic';
 const copperheadSide = process.env.BOT_COPPERHEAD ?? null;
 const passOpportunities = process.env.BOT_PASS_OPPORTUNITIES === '1';
 const fullFleets = process.env.BOT_FLEETS === '1';
+const patrols = process.env.BOT_PATROLS === '1';
+if (patrols && !fullFleets) throw new Error('BOT_PATROLS requires BOT_FLEETS=1.');
 const recovery = process.env.BOT_RECOVERY === '1';
 const hangar = process.env.BOT_HANGAR === '1';
 const flightDeck = process.env.BOT_FLIGHT_DECK === '1';
@@ -69,6 +71,11 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
     if (robotics) game.company.cash += 90000;
     if (fullFleets) {
       orderTestFleets(game);
+      if (patrols) {
+        const group = game.fleetCommand.groups[2];
+        const order = game.fleetCommandAction('group-dispatch', group.id, game.ship.location, 'patrol');
+        if (!order.ok) throw new Error(order.message);
+      }
       game.setCompanyPayScales({ crew: 135, officer: 175, pilot: 190, captain: 255, commander: 285 });
       for (const entry of game.fleet) game.setFleetOrder(entry.id, 'spendLimit', 5000);
     }
@@ -99,7 +106,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       console.log(`  Copperhead #${i} · pledged ${side ?? 'none'} · relief ${aid ? 'sent' : 'none'} · winner ${winner ?? 'pending'} · balance ${balance}`);
     }
     const pad = (v, n = 8) => String(v).padStart(n);
-    console.log(`${ship.name.padEnd(18)} #${i} ${r.stopReason.padEnd(16)} day ${pad(r.startDay + r.daysCompleted, 4)} cash ${pad(r.finalCash)} low ${pad(r.lowestCash)} loan ${pad(r.loanBalance, 7)} paid@${pad(r.paidOffDay ?? '-', 4)} jobs ${r.missionsSucceeded}/${r.missionsPartial}/${r.missionsFailed} rep ${pad(r.reputation, 3)} mods ${r.modulesBought} ships ${r.shipsBought ?? 0} fleet ${r.fleetSize}${r.fleetSize ? ` (${r.fleetJobs.succeeded}/${r.fleetJobs.partial}/${r.fleetJobs.failed}, ${Math.round(r.fleetProfit / 1000)}k, ${r.fleetCalls} calls)` : ''} rival ${r.rival} (took ${r.rivalSnipes}) gate ${r.licensed ? r.gateJumps : '-'} quits ${r.crewQuit} ppl [${r.characters}] off [${r.officers}] work [${r.kindsLine}]${r.derelict ? ` derelict ${r.derelict}` : ''} fights[${r.fightLine ?? ''}]${r.droneSorties || r.flightRestocks ? ` drones ${r.droneSorties} · restocks ${r.flightRestocks}` : ''}${r.formationBattles ? ` formations ${r.formationBattles} · screened rounds ${r.escortedRounds}` : ''}${r.remoteBattles || r.remoteDistress ? ` remote battles ${r.remoteBattles} · calls ${r.remoteDistress} · relief ${r.remoteRelief} · dispatched ${r.remoteSupport}` : ''} trade[${r.tradeLine ?? ''}] fac[${r.factionLine ?? ''}] route[${r.service.bidsWon}w/${r.service.bidsLost}l ${r.service.termsProven} terms${r.service.firstProvenDay ? ` first@${r.service.firstProvenDay}` : ''}] pts ${r.points}${r.approachLine ? `[${r.approachLine}]` : ''} law ${r.heat}/${r.shadowJobs}/${formatTallies(r.fines)} ${r.grade}${pad(r.score, 5)}${r.payoffGrade ? ` (at payoff ${r.payoffGrade} ${r.payoffScore})` : ''}`);
+    console.log(`${ship.name.padEnd(18)} #${i} ${r.stopReason.padEnd(16)} day ${pad(r.startDay + r.daysCompleted, 4)} cash ${pad(r.finalCash)} low ${pad(r.lowestCash)} loan ${pad(r.loanBalance, 7)} paid@${pad(r.paidOffDay ?? '-', 4)} jobs ${r.missionsSucceeded}/${r.missionsPartial}/${r.missionsFailed} rep ${pad(r.reputation, 3)} mods ${r.modulesBought} ships ${r.shipsBought ?? 0} fleet ${r.fleetSize}${r.fleetSize ? ` (${r.fleetJobs.succeeded}/${r.fleetJobs.partial}/${r.fleetJobs.failed}, ${Math.round(r.fleetProfit / 1000)}k, ${r.fleetCalls} calls)` : ''} rival ${r.rival} (took ${r.rivalSnipes}) gate ${r.licensed ? r.gateJumps : '-'} quits ${r.crewQuit} ppl [${r.characters}] off [${r.officers}] work [${r.kindsLine}]${r.derelict ? ` derelict ${r.derelict}` : ''} fights[${r.fightLine ?? ''}]${r.droneSorties || r.flightRestocks ? ` drones ${r.droneSorties} · restocks ${r.flightRestocks}` : ''}${r.formationBattles ? ` formations ${r.formationBattles} · screened rounds ${r.escortedRounds}` : ''}${r.remoteBattles || r.remoteDistress ? ` remote battles ${r.remoteBattles} · calls ${r.remoteDistress} · relief ${r.remoteRelief} · dispatched ${r.remoteSupport}` : ''}${patrols || r.publicRescues ? ` public rescues ${r.publicRescues}` : ''} trade[${r.tradeLine ?? ''}] fac[${r.factionLine ?? ''}] route[${r.service.bidsWon}w/${r.service.bidsLost}l ${r.service.termsProven} terms${r.service.firstProvenDay ? ` first@${r.service.firstProvenDay}` : ''}] pts ${r.points}${r.approachLine ? `[${r.approachLine}]` : ''} law ${r.heat}/${r.shadowJobs}/${formatTallies(r.fines)} ${r.grade}${pad(r.score, 5)}${r.payoffGrade ? ` (at payoff ${r.payoffGrade} ${r.payoffScore})` : ''}`);
     if (r.invariantFailures.length) console.log('   ↳', r.invariantFailures[0].reasons.join(' | '));
   }
   const avg = (k) => Math.round(rows.reduce((s, r) => s + (r[k] ?? 0), 0) / rows.length);

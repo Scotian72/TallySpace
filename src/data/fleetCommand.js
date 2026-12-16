@@ -35,6 +35,13 @@ export const REMOTE_SHIP_ORDERS = {
 export const FLEET_DISPATCH_MODES = { ...DISPATCH_MODES, patrol: 'Patrol this sector' };
 export const PATROL_RESPONSE = { ask: 'Ask me first', auto: 'Answer nearby calls' };
 
+export const PUBLIC_DISTRESS = {
+  initialDelay: [2, 4], interval: [8, 12], responseDays: { raiders: 5, drive: 6 }, reports: 12,
+  securityPerRescue: 2.5, securityLimit: 12, securityFade: 0.08, portStanding: 5, sectorStanding: 2,
+  names: ['Salt Finch', 'Morning Weir', 'Common Thread', 'Barge Light', 'Plover', 'Cairn Bell',
+    'Low Lantern', 'Three Lines', 'Foundry Jack', 'Grey Mallow', 'Wayward Post', 'Silver Tern']
+};
+
 export const REMOTE_FIGHT_RULES = { rounds: 4, reports: 6 };
 
 export const CAPTAIN_SPENDING_LIMITS = [0, 1000, 2500, 5000, 10000];

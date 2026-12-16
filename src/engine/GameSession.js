@@ -20,6 +20,7 @@ import * as Fleet from './Fleet.js';
 import * as FleetCommand from './FleetCommand.js';
 import * as RemoteFleetCombat from './RemoteFleetCombat.js';
 import { coordinatePatrolRelief, watchAssistance } from './CombatRelief.js';
+import * as PublicDistress from './PublicDistress.js';
 import * as Payroll from './Payroll.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
@@ -147,6 +148,7 @@ export default class GameSession {
     this.wearLog = {};
     this.fleet = []; // ships run by hired captains (see Fleet.js); this.ship is yours
     this.fleetCommand = FleetCommand.newFleetCommand();
+    this.publicDistress = PublicDistress.newPublicDistress();
     this.payScales = Payroll.loadPayScales();
     this.shipRecovery = [];
     this.serviceBook = ServiceRoutes.newServiceBook();
@@ -294,6 +296,7 @@ export default class GameSession {
     s.contractBoard = board;
     s.supplyChain = SupplyChain.loadSupplyChain(s, data.supplyChain);
     s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
+    s.publicDistress = PublicDistress.loadPublicDistress(data.publicDistress, s.day);
     s.payScales = Payroll.loadPayScales(data.payScales);
     s.shipRecovery = ShipRecovery.loadRecovery(s, data.shipRecovery);
     Hangar.restoreDeck(s);
@@ -375,6 +378,7 @@ export default class GameSession {
       wearLog: deepCopy(this.wearLog),
       fleet: Fleet.serializeFleet(this),
       fleetCommand: deepCopy(this.fleetCommand),
+      publicDistress: deepCopy(this.publicDistress),
       payScales: { ...this.payScales },
       shipRecovery: deepCopy(this.shipRecovery),
       serviceBook: ServiceRoutes.serializeServiceBook(this),
@@ -1019,6 +1023,8 @@ export default class GameSession {
     }));
   }
   previewFleetDispatch(id, port) { return FleetCommand.previewDispatch(this, id, port); }
+  getPublicDistressView() { return PublicDistress.publicDistressView(this); }
+  getPatrolSafety(region) { return Reach.patrolSafety(this, region); }
   getFleetReliefView() { return FleetRelief.reliefView(this); }
   getShipRecoveryView() { return ShipRecovery.recoveryView(this); }
   getHangarView() { return Hangar.hangarView(this); }
@@ -1082,6 +1088,7 @@ export default class GameSession {
       'group-sail': FleetCommand.sailWithFlagship,
       'group-job': FleetCommand.launchGroupJob,
       'combat-relief': (s, id, choice, responder) => RemoteFleetCombat.answerCall(s, s.fleetCommand.groups.find((group) => group.id === id), choice, responder),
+      'public-distress': PublicDistress.publicDistressAction,
       'relief-tender': FleetRelief.bookTender,
       'relief-ship': FleetRelief.sendHelper,
       'relief-flagship': FleetRelief.sendFlagshipFuel,
@@ -1661,7 +1668,9 @@ export default class GameSession {
     else maybeTriggerEvent(this, 'docked');
 
     watchAssistance(this);
+    PublicDistress.openPublicDistress(this);
     coordinatePatrolRelief(this);
+    PublicDistress.watchPublicDistress(this);
     FleetCommand.advanceTaskFleets(this);
     ShipRecovery.recoveryDay(this);
     this.processLoan();

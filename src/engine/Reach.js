@@ -11,6 +11,7 @@ const BOOM_TYPES = CONTRACT_TYPE_NAMES.filter((t) => !CONTRACT_TYPES[t].illegal 
 import { systems, systemById } from '../data/systems.js';
 import { REGIONS, REGIONAL_WORK, CORE_REGIONS, GATE_RULES } from '../data/regions.js';
 import { gateBlocker } from './Regions.js';
+import { PUBLIC_DISTRESS } from '../data/fleetCommand.js';
 import * as Factions from './Factions.js';
 import { FACTIONS } from '../data/factions.js';
 import { chartKnown, destinationAccess } from './Contacts.js';
@@ -44,6 +45,7 @@ function freshState(seed) {
   }]));
   return {
     stations,
+    patrolSafety: {},
     conditions: [],
     news: [],
     nextId: 1,
@@ -67,10 +69,34 @@ export function loadReach(s, raw) {
     ...base,
     ...raw,
     stations: Object.fromEntries(systems.map((sys) => [sys.id, { ...base.stations[sys.id], ...(raw.stations?.[sys.id] ?? {}) }])),
-    rival: { ...base.rival, ...(raw.rival ?? {}) }
+    rival: { ...base.rival, ...(raw.rival ?? {}) },
+    patrolSafety: loadPatrolSafety(raw.patrolSafety)
   };
   s.reachRng = new RNG(s.reach.rng.seed);
   s.reachRng.setState(s.reach.rng);
+}
+
+function loadPatrolSafety(raw) {
+  return Object.fromEntries(Object.keys(REGIONS).flatMap((id) => {
+    const row = raw?.[id];
+    return Number.isFinite(row?.security) && Number.isSafeInteger(row.rescues) && row.rescues > 0
+      ? [[id, { security: clamp(row.security, 0, PUBLIC_DISTRESS.securityLimit), rescues: row.rescues }]] : [];
+  }));
+}
+
+export const patrolSafety = (s, region) => s.reach?.patrolSafety?.[region] ?? null;
+
+export function recordPatrolRescue(s, port) {
+  const { region } = systemById[port];
+  const record = s.reach.patrolSafety[region] ??= { security: 0, rescues: 0 };
+  const previous = record.security;
+  record.security = Math.min(PUBLIC_DISTRESS.securityLimit, Math.round((previous + PUBLIC_DISTRESS.securityPerRescue) * 100) / 100);
+  record.rescues++;
+  const standing = changeStanding(s, port, PUBLIC_DISTRESS.portStanding);
+  for (const sys of systems) {
+    if (sys.region === region && sys.id !== port) changeStanding(s, sys.id, PUBLIC_DISTRESS.sectorStanding);
+  }
+  return { security: Math.round((record.security - previous) * 100) / 100, standing: Math.round(standing * 10) / 10 };
 }
 
 export function serializeReach(s) {
@@ -93,7 +119,7 @@ export function securityOf(s, id) {
   if (!sys) return 50;
   const st = s.reach?.stations[id];
   const shift = conditionsAt(s, id).reduce((a, c) => a + (CONDITIONS[c.type].securityShift ?? 0), 0);
-  return Math.round(clamp(sys.security + (st?.pressure ?? 0) + shift + Factions.securityShift(s, id), 5, 95));
+  return Math.round(clamp(sys.security + (st?.pressure ?? 0) + shift + Factions.securityShift(s, id) + (patrolSafety(s, sys.region)?.security ?? 0), 5, 95));
 }
 
 export function fuelPriceOf(s, id) {
@@ -278,6 +304,10 @@ export function runReachDay(s) {
     p.pressure = Math.round((p.pressure + Math.sign(gap) * Math.min(R.driftPerDay, Math.abs(gap))) * 100) / 100;
     if (p.standing > 55) p.standing = Math.max(55, Math.round((p.standing - R.standingFade) * 100) / 100);
   });
+
+  for (const coverage of Object.values(st.patrolSafety)) {
+    coverage.security = Math.max(0, Math.round((coverage.security - PUBLIC_DISTRESS.securityFade) * 100) / 100);
+  }
 
   if (st.conditions.length < R.maxConditions && rng.next() < R.conditionChance) startCondition(s, rng);
   if (s.day % 30 === 0) securityReport(s);

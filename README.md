@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.29**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.30**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -76,6 +76,8 @@ In **Fleet**, set each group’s standing combat order to **Break contact**, **P
 
 To keep a fleet on sector patrol, select it on the Bridge chart, choose a port, set **On arrival** to **Patrol this sector**, and choose **Patrol from [port]**. The fleet uses normal fuel and crew wages to make recurring passages within that sector. Set **Patrol distress response** on the chart or in Fleet. **Ask me first** holds the patrol at its next stop for a viable nearby call while you decide in **Fleet radio**. Choose **Approve patrol response** or **Keep patrolling**. **Answer nearby calls** lets the captain dispatch when their fleet can reach an outmatched company fleet in the same sector within the estimated combat window. Battles and your own jobs keep moving while the request is open. The responder resumes patrol when relief duty ends. Choose **Stand down** to end the assignment.
 
+Independent ships and active companies also send distress calls near your patrols. Their calls use the same **Patrol distress response** setting. A disabled drive needs a fit ship to bring the caller in. A raider attack needs working weapons or drones for the escort. Fleet radio shows the caller, deadline and the patrol’s ETA. Actual rescues spend fuel and raise your standing at ports across that sector, especially at the arrival port. Repeated rescues build a capped security bonus that lowers raider risk and gradually fades. Find the bonus on the sector chart or in **Regions**, and check **Public rescue reports** in Fleet for results.
+
 An outmatched commander puts a distress call in **Fleet radio** on the Bridge and Fleet screens. The battle advances each day while you keep working. Choose **Plot relief course** or **Send the flagship in** to respond. Use **Relief responder** to send an available ship or another fleet while your flagship keeps its own course. Fleet radio shows the estimated arrival day, updates it as the responder travels, and flags arrivals expected after the combat window. Relief ships screen or fight if they make it in time, then hold at the rendezvous. A late arrival updates the battle report with the actual day. Choose **Let captain handle it** or leave the call unanswered to let their existing orders play out. Check the formation’s **Battle reports** for the captain’s decision, the outcome, ship damage and whether relief arrived in time. A driven-off fleet stands down when it reaches port, and the contact can cost a contract or reduce its payment.
 
 ## Direct company work
@@ -146,6 +148,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/ServiceRoutes.js`, `src/data/serviceRoutes.js` | Regular service tenders, agreed rates, sailings, standby, fees, renewal and the first company route |
 | `src/engine/SupplyChain.js`, `src/data/supplyChain.js` | The Cinder Belt’s recurring ore assignment, ore and plate tenders, fallback carrier, production and shipment reports |
 | `src/engine/FleetCommand.js`, `src/data/fleetCommand.js` | Fleet charter, assignments and roles, formation travel, group contracts, and fleet receipts |
+| `src/engine/PublicDistress.js`, `CombatRelief.js` | Civilian and company distress calls, patrol clearance, dispatch, arrival, rescue reports and local credit |
 | `src/engine/Payroll.js`, `src/engine/FleetRelief.js` | Company wage scales and fuel distress calls with a response deadline |
 | `src/engine/ShipRecovery.js`, `src/engine/Hangar.js` | Missing hulls, registry claims, port leads and recovery, and the Kittiwake’s deployable skiff |
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
@@ -176,6 +179,12 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.30 — Public distress calls and sector safety
+
+- Civilian ships and active companies call nearby patrols for drive failures and raider attacks. Each fleet follows its existing approval or automatic response policy.
+- Successful rescues build sector security and port standing. Arrivals, missed windows, and gains appear in Fleet radio’s public rescue reports.
+- Set `BOT_PATROLS=1` alongside `BOT_FLEETS=1` to simulate a charter with one fleet assigned to public patrol.
 
 ### v3.6.29 — Sector patrols and response authority
 

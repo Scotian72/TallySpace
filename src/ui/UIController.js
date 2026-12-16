@@ -918,14 +918,53 @@ export default class UIController {
     return borderReport || exchangeReport ? `<section class="contact-reports" aria-label="First contact reports">${borderReport}${exchangeReport}</section>` : '';
   }
 
-  fleetCombatPanel(s) {
+  radioPatrolApproval(request, command, id, disabled) {
+    if (!request) return '';
+    const args = (choice) => [command, id, command === 'public-distress' ? choice : 'patrol-' + choice, request.id].join('|');
+    return `<p><strong>${esc(request.name)}</strong> requests clearance to respond · ${request.days ? 'ETA day ' + request.eta : 'At rendezvous'}</p>
+      <div class="controls">
+        <button class="btn-primary" data-action="fleet-command" data-arg="${esc(args('approve'))}" ${disabled ? 'disabled' : ''}>Approve patrol response</button>
+        <button class="btn-ghost" data-action="fleet-command" data-arg="${esc(args('decline'))}" ${disabled ? 'disabled' : ''}>Keep patrolling</button>
+      </div>`;
+  }
+
+  publicDistressRadio(s, calls, disabled, showReports) {
+    const active = calls.filter(({ outcome }) => !outcome);
+    const reports = showReports ? calls.filter(({ outcome }) => outcome) : [];
+    return active.map((call) => {
+      const port = systemById[call.port];
+      const help = call.assistance;
+      const enRoute = help && !help.redirected && !help.arrived;
+      return `<article class="remote-contact" aria-label="${esc(call.ship)} distress">
+        <h3>${esc(call.ship)} <span class="chip chip--bad">${call.kind === 'raiders' ? 'Raider attack' : 'Drive failure'}</span></h3>
+        <p>${esc(call.owner)} · Approaching <strong>${esc(port.short)}</strong>, ${esc(REGIONS[port.region].short)} · Respond by day ${call.deadline}</p>
+        ${help ? `<p><strong>${esc(help.name)}</strong> · ${help.redirected ? 'Redirected' : help.arrived ? 'At rendezvous' : help.days === null
+          ? esc(help.delay ?? 'Arrival pending') : 'ETA day ' + (s.day + help.days) + (s.day + help.days > call.deadline ? ' · After the rescue window' : '')}
+          ${help.authorization === 'auto' ? ' · Captain answered under standing orders' : ' · Patrol response approved'}</p>` : ''}
+        ${this.radioPatrolApproval(call.request, 'public-distress', call.id, disabled)}
+        ${!call.request && !enRoute ? '<p class="subtext">Awaiting a local patrol.</p>' : ''}
+        <div class="controls">${enRoute ? `<button class="btn-secondary" data-action="show-on-chart" data-arg="${esc(help.id)}" data-region="${esc(port.region)}">Track responder on chart</button>`
+          : `<button class="btn-secondary" data-action="recovery-chart" data-arg="${esc(port.id)}">Show rendezvous on chart</button>`}</div>
+      </article>`;
+    }).join('') + (reports.length ? `<details><summary>Public rescue reports</summary><ul class="fleet-reports">${reports.map((call) => {
+      const help = call.assistance;
+      const outcome = call.outcome === 'rescued' ? 'Escorted to safety' : call.outcome === 'failed' ? 'Rescue attempt failed' : 'Rescue window closed';
+      const arrival = help?.arrived ? ' · Arrived day ' + help.arrived + (help.arrived > call.deadline ? ' (too late)' : '')
+        : help?.redirected ? ' · Redirected' : help ? ' · Still en route' : '';
+      return `<li>Day ${call.closed} · <strong>${esc(call.ship)}</strong> · ${esc(call.owner)} · ${esc(systemById[call.port].short)} · ${outcome}
+        ${help ? `<br><small class="subtext">${esc(help.name)} · ${help.authorization === 'auto' ? 'Standing orders' : 'Approved'}${arrival}</small>` : ''}
+        ${call.gain ? `<br><small class="subtext">+${call.gain.security} sector security · +${call.gain.standing} local standing</small>` : ''}</li>`;
+    }).join('')}</ul></details>` : '');
+  }
+
+  fleetCombatPanel(s, showPublicReports = false) {
     const contacts = s.getFleetCombatAlerts();
-    if (!contacts.length) return '';
+    const calls = s.getPublicDistressView();
+    if (!contacts.length && !calls.some((call) => !call.outcome || showPublicReports)) return '';
     const disabled = Boolean(s.guard());
     return `<section class="panel remote-combat" aria-label="Fleet radio"><h2>Fleet radio</h2>${contacts.map((call) => {
       const port = systemById[call.port];
       const help = call.assistance;
-      const request = call.patrolRequest;
       const dispatched = Boolean(help && !help.redirected);
       const eta = dispatched || call.days === null ? '' : call.days === 0 ? ' · Flagship at the rendezvous' : ' · Flagship ETA ' + call.days + (call.days === 1 ? ' day' : ' days');
       const response = dispatched ? '' : call.helped ? 'Flagship on station' : call.reply === 'respond' ? 'Relief route ordered' : call.reply === 'delegate' ? 'Captain acting under orders' : '';
@@ -935,11 +974,7 @@ export default class UIController {
         <p class="subtext">Round ${call.round} · contact can end before day ${call.deadline}${esc(eta)}${response ? ' · ' + esc(response) : ''}</p>
         ${help ? `<p><strong>${esc(help.name)}</strong> · ${help.redirected ? `Redirected on day ${help.redirected}` : help.arrived ? `Arrived on day ${help.arrived}${call.helped ? ' · Joined the fight' : ' · At the rendezvous'}` : help.days !== null ? `ETA day ${s.day + help.days} · ${help.days} ${help.days === 1 ? 'day' : 'days'}${s.day + help.days > call.deadline ? ' · After the combat window' : ''}` : `En route · ${esc(help.delay ?? 'Arrival pending')}`}</p>` : ''}
         ${help?.authorization ? `<p class="subtext">${help.authorization === 'auto' ? 'Captain answered under standing patrol orders.' : 'Patrol response approved.'}</p>` : ''}
-        ${request ? `<p><strong>${esc(request.name)}</strong> requests clearance to respond · ${request.days ? 'ETA day ' + request.eta : 'At rendezvous'}</p>
-        <div class="controls">
-          <button class="btn-primary" data-action="fleet-command" data-arg="combat-relief|${esc(call.id)}|patrol-approve|${esc(request.id)}" ${disabled ? 'disabled' : ''}>Approve patrol response</button>
-          <button class="btn-ghost" data-action="fleet-command" data-arg="combat-relief|${esc(call.id)}|patrol-decline|${esc(request.id)}" ${disabled ? 'disabled' : ''}>Keep patrolling</button>
-        </div>` : ''}
+        ${this.radioPatrolApproval(call.patrolRequest, 'combat-relief', call.id, disabled)}
         ${call.responders.length ? `<div class="dispatch-fields">
           <label>Relief responder<select aria-label="Relief responder for ${esc(call.name)}" ${disabled ? 'disabled' : ''}>
             ${call.responders.map((unit) => `<option value="${esc(unit.id)}">${esc(unit.name)} · ${unit.kind === 'fleet' ? 'Fleet' : 'Ship'} · ${unit.days ? 'ETA day ' + unit.eta + (unit.eta > call.deadline ? ' (after combat window)' : '') : 'At rendezvous'}</option>`).join('')}
@@ -955,7 +990,7 @@ export default class UIController {
         ${call.called && call.blocker && !call.helped && !dispatched ? `<p class="subtext">${esc(call.blocker)}</p>` : ''}
         ${call.log.length ? `<details><summary>Latest transmission</summary><ul>${call.log.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></details>` : ''}
       </article>`;
-    }).join('')}</section>`;
+    }).join('')}${this.publicDistressRadio(s, calls, disabled, showPublicReports)}</section>`;
   }
 
   fleetBattleReports(s, group) {
@@ -1156,7 +1191,7 @@ export default class UIController {
           ${rescueNotice(s) && viewRegion === 'reach' ? `<article class="contact-dispatch"><h3>Distress relay on the Vesta lane</h3>
             <p class="subtext">A relief cutter is failing between New Canaan and Vesta Ring. Travel the lane through day ${RESCUE_RECRUIT.closes} to pick up the signal.</p>
             <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${ship.location === 'vesta-ring' ? 'new-canaan' : 'vesta-ring'}">Open the lane on the chart</button></article>` : ''}
-          ${!this.mapOverview && known ? this.regionalOpportunities(s, viewRegion) : ''}
+          ${!this.mapOverview && known ? this.patrolSafetyNote(s, viewRegion) + this.regionalOpportunities(s, viewRegion) : ''}
           ${chain ? this.supplyChainPanel(s, chain, canTravelTo) : ''}
           ${this.demandPanel(s, localDemand, { canTravelTo })}
           ${!this.mapOverview && localDemand.some(({ tender }) => tender) ? '<p class="subtext map-note">Turquoise dashes mark active supply tenders.</p>' : ''}
@@ -2033,7 +2068,7 @@ export default class UIController {
     const cards = s.fleet.map((e) => this.fleetCard(s, e)).join('');
     const earnedRoutes = s.getDemandView().filter((route) => route.assignment.current || route.assignment.previous);
     this.el('panel-fleet').innerHTML = `
-      ${this.fleetCombatPanel(s)}
+      ${this.fleetCombatPanel(s, true)}
       ${this.fleetReliefPanel(s)}
       ${this.shipRecoveryPanel(s, true)}
       ${this.fleetCommandPanel(s)}
@@ -2183,6 +2218,13 @@ export default class UIController {
     return `<section class="panel company-registry"><h2>Company registry</h2>${tiers}</section>`;
   }
 
+  patrolSafetyNote(s, region) {
+    const record = s.getPatrolSafety(region);
+    if (!record) return '';
+    const security = Math.round(record.security * 10) / 10;
+    return `<p class="subtext">Patrol record · ${record.rescues} public ${record.rescues === 1 ? 'rescue' : 'rescues'}${security ? ' · +' + security + ' sector security' : ''}</p>`;
+  }
+
   renderReach(s) {
     const r = s.reach.rival;
     const stationCard = (sys) => {
@@ -2210,6 +2252,7 @@ export default class UIController {
       return `<section class="region-block">
         <div class="panel-head region-head"><h2>${esc(reg.name)}</h2><span class="subtext">${list.length} stations · ${laneCount(list)} local lanes${reg.payMult !== 1 ? ` · pay ${signedPct(reg.payMult - 1)}` : ''}${here ? ' · <span class="chip chip--you">You are here</span>' : ''}</span></div>
         <p class="subtext">${esc(reg.description)}</p>
+        ${this.patrolSafetyNote(s, reg.id)}
         <button type="button" class="link-btn" data-action="map-region" data-arg="${reg.id}">Open sector chart ▸</button>
         <details class="region-stops" ${here ? 'open' : ''}><summary>Stations ${locked ? '· transit licence required' : ''}</summary>
           <ul class="reach-stations">${list.map(stationCard).join('')}</ul>

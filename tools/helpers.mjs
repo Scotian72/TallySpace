@@ -151,6 +151,18 @@ export function newCombatReliefGame({ seed = 1235, type = 'ship' } = {}) {
   return { ...fixture, helper, shipIds: ships.map(({ id }) => id) };
 }
 
+export function newPublicDistressGame({ seed = 1235, policy = 'ask' } = {}) {
+  const fixture = newCombatReliefGame({ seed, type: 'fleet' });
+  const { game, helper } = fixture;
+  delete game.fleetCommand.groups[0].run.contact;
+  const order = game.fleetCommandAction('group-dispatch', helper, 'new-canaan', 'patrol');
+  if (!order.ok) throw new Error(order.message);
+  const response = game.fleetCommandAction('order', helper, 'patrol-response', policy);
+  if (!response.ok) throw new Error(response.message);
+  game.publicDistress.nextBySector.reach = game.day + 1;
+  return fixture;
+}
+
 export function orderTestFleets(game) {
   const formations = [
     ['convoy', 'cargo', 'cargo', 'cargo', 'escort', 'escort'],

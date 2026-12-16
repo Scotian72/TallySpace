@@ -210,6 +210,11 @@ export default class AutoplayBot {
     }
     if (careful) {
       this.manageCrewDebriefs();
+      if (company.cash > this.reserve()) {
+        for (const call of s.getPublicDistressView()) {
+          if (call.request?.days <= 3) this.act('APPROVE_PUBLIC_RESCUE', s.fleetCommandAction('public-distress', call.id, 'approve', call.request.id));
+        }
+      }
       const calls = s.getFleetCombatAlerts();
       for (const alert of calls) {
         const helper = alert.responders.find((unit) => unit.eta <= alert.deadline && unit.days <= 2);

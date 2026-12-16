@@ -26,7 +26,7 @@ import { systems, systemById, laneDays } from '../src/data/systems.js';
 import CrewMember, { MAX_LEVEL } from '../src/engine/CrewMember.js';
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
@@ -6742,6 +6742,95 @@ test('PA4 auto response stays in sector and only patrols already on station can 
     assert.equal(call.assistance, null);
     assert.equal(g.fleetCommand.groups[1].order.mode, 'patrol');
   }
+});
+
+test('PD1 a company ship is rescued only after the approved patrol actually arrives', () => {
+  const { game, helper } = newPublicDistressGame();
+  play(game, 1);
+  const call = game.getPublicDistressView()[0];
+  assert.equal(call.owner, 'Blue Escrow Exchange');
+  assert.equal(call.request.id, helper);
+  assert.equal(call.assistance, null);
+  assert.equal(game.getPatrolSafety('reach'), null);
+
+  const g = roundTrip(game);
+  assert.deepEqual(g.getPublicDistressView()[0].request, call.request);
+  const portStanding = g.standingAt(call.port);
+  const blacklineStanding = g.standingAt('blackline-expanse');
+  const lanternStanding = g.standingAt('lantern-gate');
+  assert.ok(g.fleetCommandAction('public-distress', call.id, 'approve', helper).ok);
+  assert.equal(g.getPublicDistressView()[0].assistance.eta, call.request.eta);
+  play(g, call.request.days - 1);
+  assert.equal(g.getPatrolSafety('reach'), null);
+  const underway = roundTrip(g);
+  play(underway, 1);
+
+  const report = underway.getPublicDistressView().find(({ id }) => id === call.id);
+  assert.equal(report.outcome, 'rescued');
+  assert.equal(report.assistance.arrived, call.request.eta);
+  assert.equal(report.assistance.authorization, 'approval');
+  assert.equal(report.gain.security, 2.5);
+  assert.ok(underway.standingAt(call.port) > portStanding);
+  assert.ok(underway.standingAt('blackline-expanse') > blacklineStanding);
+  assert.equal(underway.standingAt('lantern-gate'), lanternStanding);
+  assert.equal(underway.getPatrolSafety('shoals'), null);
+  play(underway, 1);
+  assert.equal(underway.fleetCommand.groups[1].order.mode, 'patrol');
+  assert.equal(roundTrip(underway).getPatrolSafety('reach').rescues, 1);
+  assert.deepEqual(fleetInvariants(underway), []);
+});
+
+test('PD2 automatic patrols save company and civilian ships and build up sector security', () => {
+  const { game: g } = newPublicDistressGame({ policy: 'auto' });
+  for (let i = 0; i < 24 && (g.getPatrolSafety('reach')?.rescues ?? 0) < 2; i++) play(g, 1);
+  const rescues = g.getPublicDistressView().filter(({ outcome }) => outcome === 'rescued');
+  assert.ok(rescues.some(({ company }) => company));
+  assert.ok(rescues.some(({ company }) => company === null));
+  assert.ok(rescues.every(({ assistance, deadline }) => assistance.authorization === 'auto' && assistance.arrived <= deadline));
+  const before = g.getPatrolSafety('reach').security;
+  assert.ok(before > 2.5, 'rescues build on previous coverage');
+  const control = roundTrip(g);
+  delete control.reach.patrolSafety.reach;
+  assert.ok(g.securityOf('blackline-expanse') > control.securityOf('blackline-expanse'));
+  assert.equal(g.securityOf('lantern-gate'), control.securityOf('lantern-gate'));
+  assert.ok(g.fleetCommandAction('order', g.fleetCommand.groups[1].id, 'hold').ok);
+  play(g, 5);
+  assert.ok(g.getPatrolSafety('reach').security < before, 'security declines without continued rescues');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('PD3 declined, missed and under-equipped patrol responses give no credit', () => {
+  for (const policy of ['ask', 'auto']) {
+    const { game: g, helper, shipIds } = newPublicDistressGame({ policy });
+    play(g, 1);
+    const call = g.publicDistress.calls[0];
+    if (policy === 'ask') {
+      assert.ok(g.fleetCommandAction('public-distress', call.id, 'decline', helper).ok);
+      assert.equal(g.fleetCommandAction('public-distress', call.id, 'approve', helper).ok, false);
+    } else {
+      assert.equal(call.kind, 'drive');
+      assert.ok(call.assistance?.eta > g.day);
+      for (const id of shipIds) {
+        const ship = g.getFleetShip(id).ship;
+        ship.travelPlan.daysRemaining += 8;
+        ship.travelPlan.totalDays += 8;
+      }
+    }
+    play(g, call.deadline - g.day);
+    assert.equal(g.getPublicDistressView().find(({ id }) => id === call.id).outcome, 'missed');
+    assert.equal(g.getPatrolSafety('reach'), null);
+  }
+
+  const { game: g, shipIds } = newPublicDistressGame({ policy: 'auto' });
+  const port = 'new-canaan';
+  for (const id of shipIds) g.getFleetShip(id).ship.compartments.weaponsBay = 10;
+  g.publicDistress.nextBySector.reach = g.day + 12;
+  g.publicDistress.calls.push({ id: 'PD-1', ship: 'MV Grey Mallow', port, company: null,
+    opened: g.day, deadline: g.day + 5, kind: 'raiders', assistance: null, outcome: null, closed: null });
+  g.publicDistress.nextId = 2;
+  play(g, 1);
+  assert.equal(g.getPublicDistressView()[0].assistance, null);
+  assert.deepEqual(fleetInvariants(g), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
