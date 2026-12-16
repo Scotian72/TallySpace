@@ -896,7 +896,22 @@ export default class UIController {
     </details>`;
   }
 
-  demandPanel(s, routes, { canTravelTo = [] } = {}) {
+  atlasFreight(s, routes) {
+    if (!routes.length) return '';
+    return `<section class="contact-reports demand-reports" aria-label="Freight corridors">
+      <h2>Freight corridors</h2>
+      <ul class="atlas-freight">${routes.map((route) => {
+        const port = systemById[route.to];
+        const status = route.tender?.phase === 'open' ? 'Tender open' : route.tender?.carrier
+          ? `${route.tender.carrier} · due ${route.tender.due}` : route.shortage ? 'Shortage' : 'Stocked';
+        return `<li><button type="button" class="link-btn" data-action="map-region" data-arg="${esc(port.region)}">${esc(systemById[route.from].short)} → ${esc(port.short)}</button>
+          <span class="subtext">${esc(GOODS[route.good].short)} · ${esc(status)}${route.competition.owner === 'company' ? ' · your standing route' : ''}</span></li>`;
+      }).join('')}</ul>
+      <details><summary>All tender controls</summary>${this.demandPanel(s, routes, { heading: false })}</details>
+    </section>`;
+  }
+
+  demandPanel(s, routes, { canTravelTo = [], heading = true } = {}) {
     if (!routes.length) return '';
     const blocked = Boolean(s.guard());
     const take = (contract, label, why, support = '') => `<button type="button" class="btn-secondary" data-action="demand-take"
@@ -947,7 +962,7 @@ export default class UIController {
         ${receiptText ? `<p class="subtext">Day ${receipt.day} · ${esc(receiptText)}${receipt.escort ? ` Escort by ${esc(receipt.escort)}.` : ''}${Number.isInteger(receipt.brokerSpent) ? ` Broker spent ${money(receipt.brokerSpent)}.` : ''}</p>` : ''}
       </article>`;
     }).join('');
-    return `<section class="contact-reports demand-reports" aria-label="Supply tenders"><h2>Supply tenders</h2>${cards}</section>`;
+    return `<section class="contact-reports demand-reports" aria-label="Supply tenders">${heading ? '<h2>Supply tenders</h2>' : ''}${cards}</section>`;
   }
 
   earnedFreight(route, blocked) {
@@ -1326,7 +1341,7 @@ export default class UIController {
             <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${ship.location === 'vesta-ring' ? 'new-canaan' : 'vesta-ring'}">Open the lane on the chart</button></article>` : ''}
           ${!this.mapOverview && known ? this.patrolSafetyNote(s, viewRegion) + this.regionalOpportunities(s, viewRegion) + this.surveyOpportunities(s, viewRegion) + this.frontierDispatch(s, viewRegion) : ''}
           ${chain ? this.supplyChainPanel(s, chain, canTravelTo) : ''}
-          ${this.demandPanel(s, localDemand, { canTravelTo })}
+          ${this.mapOverview ? this.atlasFreight(s, localDemand) : this.demandPanel(s, localDemand, { canTravelTo })}
           ${!this.mapOverview && localDemand.some(({ tender }) => tender) ? '<p class="subtext map-note">Turquoise dashes mark active supply tenders.</p>' : ''}
           ${this.mapOverview || !known ? '' : `<div class="map-legend"><span><i style="background:${securityColor(90)}"></i>safe</span><span><i style="background:${securityColor(50)}"></i>contested</span><span><i style="background:${securityColor(35)}"></i>risky</span><span><i style="background:${securityColor(10)}"></i>lawless</span><span><i class="legend-yard"></i>shipyard</span><span><i class="legend-lane legend-lane--closed"></i>lane closed</span><span><i class="legend-lane legend-lane--slow"></i>lane slow</span><span><i class="legend-gate"></i>jump gate</span>${isContactRegion(viewRegion) ? '<span><i class="legend-lane legend-lane--restricted"></i>restricted crossing</span>' : ''}</div>
           <details class="chart-stations"><summary>Stations in ${esc(REGIONS[viewRegion].name)}</summary><ul>
@@ -2169,9 +2184,17 @@ export default class UIController {
   hiringExchange(s, { applicants, placements }) {
     if (!applicants.length && !placements.length) return '';
     const disabled = Boolean(s.guard());
+    const groups = new Map();
+    for (const entry of applicants) {
+      const region = regionOf(entry.port);
+      if (!groups.has(region)) groups.set(region, []);
+      groups.get(region).push(entry);
+    }
     return `<section class="panel" id="crew-hiring-exchange" tabindex="-1">
       <div class="panel-head"><h2>Hiring exchange</h2><span class="subtext">${applicants.length} current ${applicants.length === 1 ? 'application' : 'applications'}</span></div>
-      ${applicants.length ? `<ul class="recruits">${applicants.map((entry) => {
+      ${[...groups].map(([region, local]) => `<details class="hiring-region" ${groups.size === 1 || local.some(({ targets }) => targets.length) ? 'open' : ''}>
+        <summary>${esc(REGIONS[region].name)} · ${local.length} ${local.length === 1 ? 'applicant' : 'applicants'}</summary>
+        <ul class="recruits">${local.map((entry) => {
         const { id, person, port, closes, signing, targets } = entry;
         return `<li class="recruit">${avatar(person, 52)}
           <div class="crew-body">
@@ -2186,7 +2209,7 @@ export default class UIController {
               ${disabled || !targets.some(({ free }) => free) || s.company.cash < signing ? 'disabled' : ''}>Hire ${esc(person.name)}</button></div>`
             : `<button type="button" class="btn-secondary" data-action="company-port" data-arg="${esc(port)}">Find ${esc(systemById[port].short)}</button>`}
         </li>`;
-      }).join('')}</ul>` : ''}
+      }).join('')}</ul></details>`).join('')}
       ${placements.length ? `<details ${!applicants.length ? 'open' : ''}><summary>Recent placements</summary><ul class="fleet-reports">${placements.slice(0, 8).map((entry) =>
         `<li>Day ${entry.day} · ${esc(entry.name)} ${entry.outcome === 'hired' ? 'joined your company' : entry.employer
           ? 'signed with ' + esc(COMPANY_BY_ID[entry.employer].name) + ' for ' + money(entry.paid) : 'left the port for work elsewhere'}.</li>`).join('')}</ul></details>` : ''}

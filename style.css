@@ -671,6 +671,10 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .contact-dispatch { min-width: 0; padding: 0.65rem 0.8rem; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 10px; }
 .contact-dispatch h3, .contact-dispatch p { margin-block: 0.25rem; }
 .demand-reports h2 { margin: 0; font-size: 1rem; }
+.atlas-freight { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.45rem; padding: 0; margin: 0.55rem 0; }
+.atlas-freight li { display: grid; align-content: start; gap: 0.18rem; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 0.45rem 0.6rem; }
+.atlas-freight button { justify-self: start; text-align: left; }
+.hiring-region + .hiring-region { margin-top: 0.5rem; }
 .chart-stations, .region-stops { margin-top: 0.6rem; }
 .chart-stations summary, .region-stops summary { color: #c7d5ec; cursor: pointer; }
 .chart-stations ul { display: grid; gap: 0.5rem; list-style: none; padding: 0; margin: 0.6rem 0; }

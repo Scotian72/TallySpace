@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.39)
+## 1. Where things stand (v3.6.40)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.40 expands the demand economy from four to 14 freight corridors. Ten outer regions gain funded tenders, dedicated carriers and actual inputs from other supply lanes.
 
 V3.6.39 gives all 13 academies a specific field endorsement. Course graduates prove two relevant duties and bring a small bonus to matching contracts when doing the work.
 

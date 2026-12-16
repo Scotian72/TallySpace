@@ -1,5 +1,6 @@
 import { CARRIER_KEYS, DEMAND_ROUTES } from './demand.js';
 import { RIVAL } from './reach.js';
+import { OUTER_CARRIER_COMPANIES, OUTER_CARRIER_KEYS } from './outerDemand.js';
 
 export const COMPANY_TIERS = {
   local: { label: 'Local operator', reputation: 0 },
@@ -62,17 +63,22 @@ export const COMPANIES = [
   firm('night-key-prospect', 'Night Key Prospectors', 'local', 'Ice and prospecting', 'gloam-tract-key', ['gloam-tract'], ['Prospecting', 'Mining']),
   firm('gloam-survey', 'Gloam Survey Commission', 'regional', 'Navigation research', 'gloam-tract-eye', ['gloam-tract', 'mirror-basin'], ['Survey', 'Prospecting', 'Freight']),
   firm('far-bridge-repair', 'Far Bridge Repair', 'local', 'Field engineering', 'blue-terminus-bridge', ['blue-terminus'], ['Scrapping', 'Freight']),
-  firm('terminus-light', 'Terminus Light Office', 'interregional', 'Search and recovery', 'blue-terminus-proof', ['blue-terminus', 'winter-span', 'signal-reach'], ['Scouting', 'Emergency Delivery', 'Salvage Lead'])
+  firm('terminus-light', 'Terminus Light Office', 'interregional', 'Search and recovery', 'blue-terminus-proof', ['blue-terminus', 'winter-span', 'signal-reach'], ['Scouting', 'Emergency Delivery', 'Salvage Lead']),
+  ...OUTER_CARRIER_COMPANIES
 ];
 
 export const COMPANY_BY_ID = Object.fromEntries(COMPANIES.map((company) => [company.id, company]));
 
-export const COMPANY_CARRIERS = Object.fromEntries(Object.entries({
-  vesta: ['marrow', 'vesta-coop', 'keelbridge'],
-  pilgrim: ['pilgrim-ferry', 'mercy-network', 'haven-cartage'],
-  longward: ['longward-provisions', 'far-berth-carriers', 'coldstock-yards'],
-  tessara: ['reed-cartage', 'prism-cartage', 'mooring-couriers']
-}).flatMap(([route, ids]) => ids.map((id, i) => [id, { route, key: CARRIER_KEYS[i] }])));
+const CARRIER_ROSTERS = [
+  ['vesta', ['marrow', 'vesta-coop', 'keelbridge']],
+  ['pilgrim', ['pilgrim-ferry', 'mercy-network', 'haven-cartage']],
+  ['longward', ['longward-provisions', 'far-berth-carriers', 'coldstock-yards']],
+  ['tessara', ['reed-cartage', 'prism-cartage', 'mooring-couriers']],
+  ...OUTER_CARRIER_KEYS
+];
+
+export const COMPANY_CARRIERS = Object.fromEntries(CARRIER_ROSTERS.flatMap(([route, ids]) =>
+  ids.map((id, index) => [id, { route, key: CARRIER_KEYS[index] }])));
 
 export function companyForJob(serial, region, type, reputation, canPost = () => true) {
   const candidates = COMPANIES.filter((company) => company.regions.includes(region)

@@ -38,7 +38,7 @@ export function loadCompetition(raw, route, day) {
   book.npcFee = readFee(raw.npcFee);
   book.npcMissed = count(raw.npcMissed, RULES.maximumMisses);
   const future = day + RULES.termDays + RULES.bidInterval;
-  if (validDate(raw.bidDay, future)) book.bidDay = raw.bidDay;
+  if (validDate(raw.bidDay, Math.max(future, route.starts + RULES.bidInterval))) book.bidDay = raw.bidDay;
   if (validDate(raw.retry, future)) book.retry = raw.retry;
   if ([...keys, null].includes(raw.owner)) book.owner = raw.owner;
   if (raw.owner === 'company' && validDate(raw.expiry, future) && Object.hasOwn(CARRIER_BIDS, raw.terms)) {
@@ -53,7 +53,7 @@ export function loadCompetition(raw, route, day) {
   for (const key of keys) {
     const firm = raw.firms?.[key];
     if (!firm || !['freight', 'escort', 'closed'].includes(firm.model)) continue;
-    const review = validDate(firm.review, future) ? firm.review : null;
+    const review = validDate(firm.review, Math.max(future, route.starts + RULES.reviewDays)) ? firm.review : null;
     const flow = Number.isSafeInteger(firm.flow) && Math.abs(firm.flow) < 1e8 ? firm.flow : 0;
     book.firms[key] = { tier: Object.hasOwn(CARRIER_TIERS, firm.tier) ? firm.tier : book.firms[key].tier, model: firm.model, review, flow, lossPeriods: count(firm.lossPeriods, 12),
       unpaid: count(firm.unpaid, RULES.creditDays), full: count(firm.full, Number.MAX_SAFE_INTEGER),

@@ -1,5 +1,6 @@
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
 import { commandReadiness } from '../engine/CrewCareer.js';
+import { OUTER_DEMAND_ROUTES } from '../data/outerDemand.js';
 
 const publicRescues = (session) => Object.values(session?.reach?.patrolSafety ?? {}).reduce((sum, region) => sum + region.rescues, 0);
 
@@ -79,6 +80,12 @@ export function finalizeBotReport(report, session) {
   report.surveyFixes = Object.values(session.surveyCharts.records).reduce((sum, record) => sum + record.fixes.length, 0);
   report.surveyCrossings = Object.values(session.surveyCharts.records).filter((record) => record.filed).length;
   report.hiringPlacements = { ...session.hiringBoard.totals };
+  const outerFirms = OUTER_DEMAND_ROUTES.flatMap(({ id }) => Object.values(session.demand[id].competition.firms));
+  report.outerFreight = {
+    npcDeliveries: outerFirms.reduce((sum, firm) => sum + firm.full, 0),
+    closures: outerFirms.filter(({ model }) => model === 'closed').length,
+    pivots: outerFirms.filter(({ model }) => model === 'escort').length
+  };
   report.officers = [...session.company.crew, ...(session.fleet ?? []).flatMap((e) => e.crew)].filter((c) => c.post).map((c) => `${c.post[0]}${Math.min(999, c.postDays?.[c.post] ?? 0)}`).join(',');
   report.reputation = session.reputation;
   const career = session.getCareer();

@@ -5,7 +5,9 @@ import { readFileSync } from 'node:fs';
 import { crewStrain, reviewOpen, safetyBlocker } from '../src/engine/CrewSafety.js';
 import { noteJobMoment, rememberJob } from '../src/engine/CrewJobMemory.js';
 import { crewNameLocked } from '../src/engine/CrewNames.js';
-import { COMPANIES, COMPANY_BY_ID } from '../src/data/companies.js';
+import { COMPANIES, COMPANY_BY_ID, COMPANY_CARRIERS } from '../src/data/companies.js';
+import { COMPANY_OFFICES } from '../src/data/companyOffices.js';
+import { OUTER_DEMAND_ROUTES } from '../src/data/outerDemand.js';
 import { STATION_DECKS } from '../src/ui/StationDecks.js';
 import { OUTER_DECKS } from '../src/ui/OuterDecks.js';
 import { searchMap } from '../src/ui/MapIndex.js';
@@ -5110,9 +5112,9 @@ test('DM8 all four routes connect producers to consumers, and Tessara requires c
   assert.ok(pilgrim.demand.pilgrim.receipt.units > 0);
 });
 
-test('DM8a the supply lanes form one export loop and contracted imports debit cash, ship, and add production', () => {
-  const targets = Object.keys(DEMAND_CONNECTIONS);
-  const origins = Object.values(DEMAND_CONNECTIONS).map(({ source }) => source);
+test('DM8a the original supply lanes retain their export loop and contracted imports debit cash, ship, and add production', () => {
+  const targets = ['vesta', 'pilgrim', 'longward', 'tessara'];
+  const origins = targets.map((id) => DEMAND_CONNECTIONS[id].source);
   assert.deepEqual(origins.sort(), targets.sort());
   let next = 'vesta';
   const visited = new Set();
@@ -5285,7 +5287,7 @@ test('EC3 an empty underfunded port earns no revenue by waiting and cannot post 
   assert.equal(vesta(g).funds, 700);
   assert.equal(vesta(g).tender, null);
   assert.match(vesta(g).fundingBlocker, /short of funds/);
-  assert.equal(Demand.demandTraffic(g, g.getDemandView()).length, 0);
+  assert.equal(Demand.demandTraffic(g, [vesta(g)]).length, 0);
   demandStock(g, route).stock = 4;
   g.day += 1;
   Demand.demandDay(g);
@@ -7616,6 +7618,107 @@ test('EN4 every school offers a searchable endorsement with real legal contract 
     assert.ok(card.jobs.every((type) => CONTRACT_TYPES[type] && !CONTRACT_TYPES[type].illegal));
     assert.ok(searchMap(g, card.title, 'school').results.some((item) => item.port === port));
   }
+});
+
+test('OF1 every outer sector has a real freight corridor, three firms and a connected input market', () => {
+  assert.equal(OUTER_DEMAND_ROUTES.length, OUTER_REGIONS.length);
+  const regions = new Set(OUTER_DEMAND_ROUTES.map(({ region }) => region));
+  assert.equal(regions.size, OUTER_REGIONS.length);
+  const firms = new Set();
+  for (const route of OUTER_DEMAND_ROUTES) {
+    assert.ok(systemById[route.from].connectedSystems.includes(route.to));
+    assert.equal(systemById[route.from].region, route.region);
+    assert.equal(systemById[route.to].region, route.region);
+    assert.ok(STATION_TRADE[route.from].makes.includes(route.good));
+    assert.ok(STATION_TRADE[route.to].needs.includes(route.good));
+    const link = DEMAND_CONNECTIONS[route.id];
+    const source = DEMAND_ROUTES.find(({ id }) => id === link.source);
+    assert.ok(STATION_TRADE[source.to].makes.includes(link.good));
+    assert.ok(STATION_TRADE[route.from].needs.includes(link.good));
+    assert.equal(COMPANY_OFFICES[route.id].port, route.to);
+    const companies = Object.entries(COMPANY_CARRIERS).filter(([, info]) => info.route === route.id);
+    assert.equal(companies.length, 3);
+    for (const [id] of companies) {
+      assert.ok(!firms.has(id));
+      assert.ok(COMPANY_BY_ID[id].regions.includes(route.region));
+      firms.add(id);
+    }
+    let upstream = route.id;
+    const checked = new Set();
+    while (upstream !== 'vesta' && !checked.has(upstream)) {
+      checked.add(upstream);
+      upstream = DEMAND_CONNECTIONS[upstream].source;
+    }
+    assert.equal(upstream, 'vesta');
+  }
+  assert.equal(firms.size, 30);
+});
+
+test('OF2 a passed outer food tender sails under its named carrier and pays from the local accounts', () => {
+  let g = newDemandGame({ routeId: 'loam', seed: 1235 });
+  const route = DEMAND_ROUTES.find(({ id }) => id === 'loam');
+  const before = g.demand.loam.accounts.cash;
+  const pass = g.passDemandTender('loam');
+  assert.ok(pass.ok, pass.message);
+  assert.equal(g.demand.loam.tender.phase, 'carrier');
+  assert.equal(g.demand.loam.tender.carrier, route.carrier);
+  assert.ok(g.demand.loam.accounts.cash < before);
+  g = roundTrip(g);
+  for (let i = 0; i < 12 && !g.demand.loam.receipt; i += 1) play(g, 1);
+  const { receipt } = g.demand.loam;
+  assert.equal(receipt.carrier, route.carrier);
+  assert.ok(receipt.units > 0);
+  assert.ok(receipt.brokerSpent > 0);
+  assert.deepEqual(Demand.demandProblems(g), []);
+});
+
+test('OF3 paid input freight reaches outer works and increases production before the next contract', () => {
+  let g = newTestGame();
+  g.day = 33;
+  const target = g.demand.loam;
+  const supplyPort = 'loam-crown-barley';
+  g.market.stations[supplyPort].food.stock = 70;
+  g.market.stations['basalt-reaches-spine'].water.stock = 120;
+  g.demand.basalt.inputs.exports = 24;
+  const before = target.accounts.supplier;
+  Demand.demandDay(g);
+  const shipment = target.inputs.shipment;
+  assert.ok(shipment && shipment.due > g.day);
+  assert.equal(g.demand.basalt.inputs.exports, DEMAND_ROUTES.find(({ id }) => id === 'basalt').draw);
+  assert.ok(target.accounts.supplier < before);
+  assert.ok(g.market.stations[supplyPort].food.stock >= 70);
+  g = roundTrip(g);
+  g.day = shipment.due;
+  g.market.stations[supplyPort].food.stock = 70;
+  Demand.demandDay(g);
+  assert.equal(g.demand.loam.inputs.receipt.units, shipment.units);
+  assert.ok(g.demand.loam.inputs.added > 0);
+  assert.ok(g.market.stations[supplyPort].food.stock > 70);
+  assert.deepEqual(Demand.demandProblems(g), []);
+});
+
+test('OF4 a proven outer carrier can win a standing term and keep the second ship on it', () => {
+  let g = newDemandGame({ routeId: 'loam', ownEscort: true, seed: 1235 });
+  const route = DEMAND_ROUTES.find(({ id }) => id === 'loam');
+  const entry = g.fleet[0];
+  entry.ship.location = route.from;
+  entry.lastCallDay = g.day + 12;
+  assert.equal(g.assignDemandRoute(route.id, entry.id).ok, false);
+  earnFleetSupplyLane(g, route.id);
+  assert.ok(g.assignDemandRoute(route.id, entry.id).ok);
+  assert.ok(g.travel('loam-crown-lock').ok);
+  for (const point of g.ship.travelPlan.points) point.truth = 'quiet';
+  play(g, 1);
+  assert.equal(g.demand.loam.tender.shipId, entry.id);
+  g = roundTrip(g);
+  const roll = g.rng.int.bind(g.rng);
+  g.rng.int = (min, max) => min === 1 && max === 100 ? 1 : roll(min, max);
+  for (let i = 0; i < 12 && !g.demand.loam.receipt; i++) play(g, 1);
+  assert.equal(g.demand.loam.receipt.carrier, entry.ship.name);
+  assert.equal(g.demand.loam.assignment.units, route.qty);
+  assert.ok(g.demand.loam.assignment.income > 0);
+  assert.equal(g.ship.location, 'loam-crown-lock');
+  assert.deepEqual(Demand.demandProblems(g), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

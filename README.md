@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.39**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.40**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.40 — Outer freight markets
+
+- Each outer sector now has its own freight corridor, three named competing carriers, and a broker office with local reputation terms. That brings the demand economy to 14 commissioned lanes. Factories buy real inputs, customers consume stock, and carriers and brokers pay from finite accounts.
+- Ten supply links connect the new lanes to one another and to Vesta. The Atlas shows current tender status and opens each sector chart for contract, bid, and assignment details. Factory cards show input arrivals and the resulting production gain.
 
 ### v3.6.39 — Field endorsements
 

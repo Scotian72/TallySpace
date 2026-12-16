@@ -12,7 +12,7 @@ import * as Reach from './Reach.js';
 import * as Factions from './Factions.js';
 import { routeAssignment } from './ServiceRoutes.js';
 import { onOreRoute } from './SupplyChain.js';
-import { isGateLane } from './Regions.js';
+import { gateBetween, gateOnChart, isGateLane } from './Regions.js';
 import { chartKnown, destinationAccess } from './Contacts.js';
 import { GOODS_NAME, midPrice, normalStock, quote, receiveStock, see } from './Trade.js';
 import * as Accounts from './DemandAccounts.js';
@@ -813,7 +813,7 @@ function connectionDay(s, route, state) {
   // Independent carriers have their own gate licences and Tessaran permits.
   const stops = Fleet.fleetCourse(from, route.from, (a, b) => {
     const access = destinationAccess(s, a, b);
-    return (!access || systemById[b].region === 'tessaran-roads' && chartKnown(s, 'tessaran-roads'))
+    return gateOnChart(s, gateBetween(a, b)) && (!access || systemById[b].region === 'tessaran-roads' && chartKnown(s, 'tessaran-roads'))
       && !Reach.conditionsOnLane(s, a, b).some(({ type }) => CONDITIONS[type].closed);
   });
   if (!stops) return;

@@ -1,3 +1,5 @@
+import { OUTER_DEMAND_CONNECTIONS, OUTER_DEMAND_ROUTES } from './outerDemand.js';
+
 export const DEMAND_ROUTES = [
   { id: 'vesta', from: 'new-canaan', to: 'vesta-ring', good: 'parts', qty: 40, draw: 4,
     starts: 4, broker: 'Vesta Farm Cooperative', carrier: 'Marrow Line', reliefCarrier: 'Vesta Freight Cooperative', entrant: 'Keelbridge Freight', carrierTiers: ['regional', 'local', 'interregional'], base: 8000, reserve: 28000, incomePerUnit: 315, produce: 5 },
@@ -6,7 +8,8 @@ export const DEMAND_ROUTES = [
   { id: 'longward', from: 'coldstock', to: 'ninefold-signal', good: 'food', qty: 42, draw: 4,
     starts: 25, broker: 'Ninefold Relay Office', carrier: 'Longward Provisioners', reliefCarrier: 'Far Berth Carriers', entrant: 'Coldstock Ice Yards', carrierTiers: ['interregional', 'regional', 'local'], base: 7200, reserve: 23000, incomePerUnit: 245, produce: 5 },
   { id: 'tessara', from: 'tessara-ring', to: 'reed-chambers', good: 'parts', qty: 36, draw: 4,
-    starts: 24, broker: 'Reed Chambers Clinic', carrier: 'Reed Cartage', reliefCarrier: 'Prism Cartage', entrant: 'Mooring Nine Couriers', carrierTiers: ['regional', 'interregional', 'local'], base: 9200, chart: 'tessaran-roads', reserve: 30000, incomePerUnit: 375, produce: 5 }
+    starts: 24, broker: 'Reed Chambers Clinic', carrier: 'Reed Cartage', reliefCarrier: 'Prism Cartage', entrant: 'Mooring Nine Couriers', carrierTiers: ['regional', 'interregional', 'local'], base: 9200, chart: 'tessaran-roads', reserve: 30000, incomePerUnit: 375, produce: 5 },
+  ...OUTER_DEMAND_ROUTES
 ];
 
 // Each receiver sells a byproduct or local export to the next lane's supplier.
@@ -14,7 +17,8 @@ export const DEMAND_CONNECTIONS = {
   pilgrim: { source: 'vesta', good: 'food', use: 'Hospital rations free up clinic staff to pack medical stock.' },
   longward: { source: 'pilgrim', good: 'water', use: 'Ferry water keeps Coldstock’s food vats running during ice cuts.' },
   tessara: { source: 'longward', good: 'salvage', use: 'Recovered electronics go into the Ring’s refurbished parts.' },
-  vesta: { source: 'tessara', good: 'food', use: 'Reed protein supplies the extra shift at Canaan’s parts works.' }
+  vesta: { source: 'tessara', good: 'food', use: 'Reed protein supplies the extra shift at Canaan’s parts works.' },
+  ...OUTER_DEMAND_CONNECTIONS
 };
 
 export const DEMAND_RULES = {
