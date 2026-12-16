@@ -8,7 +8,9 @@ export const SERVICE_ROUTE = {
   trialsAgainstIncumbent: 4,
   trialsOnOpenRoute: 2,
   trialReliability: 80,
-  trialRequestDays: 5,
+  packetTrials: 3,
+  packetReliability: 70,
+  trialRequestDays: 3,
   mobilisationDays: 8,
   interval: 4,
   sailings: 10,
@@ -28,7 +30,8 @@ export const SERVICE_ROUTE = {
 export const BID_TERMS = {
   discount: { label: 'Discount freight', rate: 5000, transit: 3, edge: 26 },
   standard: { label: 'Standard service', rate: 6250, transit: 3, edge: 13 },
-  priority: { label: 'Priority service', rate: 7250, transit: 1, edge: 24 }
+  priority: { label: 'Priority service', rate: 7250, transit: 1, edge: 24 },
+  packet: { label: 'Medical packet service', rate: 3800, transit: 3, edge: 23, cargoUnits: 18, type: 'Emergency Delivery' }
 };
 
 export const isCorridorTrial = (contract) => ['Freight', 'Emergency Delivery'].includes(contract.type)

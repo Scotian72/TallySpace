@@ -8,6 +8,7 @@
 //   eventCheck (choice-event skill checks), cargo, fuelCap, quitMult (self only)
 import { FRONTIER_STATIONS } from './frontierChart.js';
 import { OUTER_YARD_MODULES } from './outerShipyards.js';
+import { RESTRICTED_FITTINGS } from './fittingMarket.js';
 
 export const DIFFICULTIES = {
   easy: {
@@ -171,7 +172,8 @@ export const MODULES = {
   'reed-trauma-kit': { name: 'Reed Trauma Kit', yard: 'tessara-ring', price: 14500, effects: { healMult: 1.65, 'success_Emergency Delivery': 5 }, blurb: 'Injuries heal 65% faster, with +5% emergency delivery success.' },
   'longward-baffles': { name: 'Longward Engine Baffles', yard: 'drift-anchor', price: 16500, effects: { fuelUseMult: 0.88, wearMult: 0.9, speedMult: 0.96 }, blurb: '12% less fuel and 10% less wear, at 4% lower speed.' },
   'mining-rig': { name: 'Mining Rig', price: 22000, effects: { 'success_Mining': 4 }, blurb: 'Cutting lasers and an ore hopper. Needed for mining contracts.' },
-  ...OUTER_YARD_MODULES
+  ...OUTER_YARD_MODULES,
+  ...RESTRICTED_FITTINGS
 };
 
 // Starter-ship quirks finally do something.

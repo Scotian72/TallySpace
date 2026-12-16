@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.58)
+## 1. Where things stand (v3.6.59)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.59 brings route qualification, first command and post-expense accounting onto the Bridge while the opening loan is current. The original skiff can run scheduled medical packets, and utility fitting access now includes legal vendor standing and limited shadow stock. The next business milestone is proving that 3–5 earning ships can sustain expansion toward ten.
 
 V3.6.58 adds a lender-funded recovery cutter with registry sightings, berth checks, a negotiated principal payment, and a breakaway with a hull-damage risk. Three funded pirate warrants use local public boards and deadlines. The [current game audit](GAME-AUDIT-v3.6.58.md) prioritizes a clearer opening, the first profitable second ship, and sharper differences between ports.
 

@@ -8956,6 +8956,112 @@ test('DB11 an impounded skiff must be released before its carrier can berth it',
   assert.deepEqual(fleetInvariants(roundTrip(g)), []);
 });
 
+test('ER1 regular service can be earned while a Classic loan is current', () => {
+  const { g, e } = fleetGame();
+  g.reputation = 70;
+  assert.match(g.getServiceView().blocker, /Prove the lane/);
+  g.serviceBook.trials = Array(SERVICE_ROUTE.trialsAgainstIncumbent).fill(true);
+  assert.equal(g.status, 'playing');
+  assert.ok(g.loan.balance > 0);
+  assert.ok(g.bidForService(e.id, 'discount').ok);
+  assert.equal(g.serviceBook.active.entryId, e.id);
+  assert.deepEqual(fleetInvariants(roundTrip(g)), []);
+});
+
+test('ER2 unberth the original skiff, promote a partner, and operate a medical packet term', () => {
+  const g = newHangarGame();
+  g.ship.location = 'new-canaan';
+  g.reputation = 75;
+  g.serviceBook.trials = Array(SERVICE_ROUTE.trialsAgainstIncumbent).fill(true);
+  assert.ok(g.fleetCommandAction('unberth-skiff').ok);
+  const e = g.fleet[0];
+  const partner = g.company.crew.find((person) => person.isPartner);
+  const cash = g.company.cash;
+  assert.ok(g.appointRouteCaptain(e.id, partner.name).ok);
+  assert.equal(g.company.cash, cash);
+  assert.equal(e.ship.captain, partner);
+  assert.ok(e.ship.captain.captainRecord.memories.some((note) => /first command/.test(note)));
+  assert.match(g.getServiceView().candidates[0].terms.find((t) => t.key === 'discount').blocker, /60 free cargo/);
+  assert.ok(g.bidForService(e.id, 'packet').ok);
+  g.setFleetOrder(e.id, 'calls', 'captain');
+  for (let i = 0; i < 50 && g.serviceBook.active; i += 1) play(g, 1);
+  const term = g.serviceBook.lastTerm;
+  assert.equal(term.ship, e.ship.name);
+  assert.equal(term.captain, partner.name);
+  assert.equal(e.orders.hold, true);
+  const accounts = serviceAccounts(term);
+  assert.equal(accounts.margin, accounts.freight - accounts.costs);
+  assert.ok(accounts.freight > 0 && accounts.payroll > 0);
+  assert.deepEqual(roundTrip(g).serviceBook.lastTerm, term);
+});
+
+test('ER3 the Bridge promotion leaves a fit flagship watch and never charges a signing fee', () => {
+  const { g, e } = fleetGame({ crewIt: false });
+  const hand = g.activeCrew().find((person) => !person.isFounder);
+  for (const person of g.activeCrew().slice(g.ship.minCrew)) person.injuredDays = 2;
+  const cash = g.company.cash;
+  assert.ok(!g.appointRouteCaptain(e.id, hand.name).ok);
+  assert.equal(g.company.cash, cash);
+  g.company.crew.forEach((person) => { person.injuredDays = 0; });
+  assert.ok(g.appointRouteCaptain(e.id, hand.name).ok);
+  assert.equal(g.company.cash, cash);
+  assert.equal(e.ship.captain, hand);
+});
+
+test('ER4 advanced fittings require both relationships or a finite shadow import', () => {
+  const g = newTestGame();
+  g.company.cash = 150000;
+  const id = 'tideglass-receiver';
+  g.ship.location = 'kejik-gate';
+  assert.match(g.getModuleBlocker(id), /Kejik Gate standing 60/);
+  g.reach.stations['kejik-gate'].standing = 65;
+  assert.match(g.getModuleBlocker(id), /Union standing 55/);
+  g.factions.standing.union = 59;
+  assert.equal(g.getModuleBlocker(id), null);
+  g.ship.location = 'blackline-expanse';
+  const price = g.getModuleOffer(id).price;
+  const cash = g.company.cash;
+  assert.ok(g.buyModule(id).ok);
+  assert.equal(g.company.cash, cash - price);
+  assert.ok(g.heat > 0);
+  g.ship.location = 'arclight-yard';
+  assert.ok(g.sellModule(id).ok);
+  const loaded = roundTrip(g);
+  loaded.ship.location = 'blackline-expanse';
+  assert.match(loaded.getModuleBlocker(id), /another unit on day/);
+  assert.ok(!loaded.buyModule(id).ok);
+  loaded.day += 21;
+  assert.equal(loaded.getModuleBlocker(id), null);
+});
+
+test('ER5 a fleet refit uses the owned hull’s slots and supports mining', () => {
+  const { g, e } = fleetGame();
+  g.ship.location = e.ship.location = 'halvorsen-deep';
+  g.reach.stations['halvorsen-deep'].standing = 66;
+  g.factions.standing.consortium = 64;
+  const id = 'halvorsen-recovery-rig';
+  assert.ok(g.fleetModuleAction('install', e.id, id).ok);
+  assert.ok(g.fleet[0].ship.modules.includes(id));
+  assert.ok(!g.hasModule(id));
+  assert.ok(g.fleetView(e).mod('success_Mining') > 0);
+  e.ship.location = 'arclight-yard';
+  assert.ok(!g.fleetModuleAction('sell', e.id, id).ok);
+  g.ship.location = 'arclight-yard';
+  assert.ok(g.fleetModuleAction('sell', e.id, id).ok);
+});
+
+test('ER6 a reliable packet pilot can bid before proving the incumbent bulk run', () => {
+  const { g, e } = fleetGame();
+  g.reputation = 80;
+  g.serviceBook.trials = [true, false, true, true];
+  const view = g.getServiceView();
+  assert.equal(view.trial.qualified, false);
+  assert.equal(view.trial.packetQualified, true);
+  assert.ok(!g.bidForService(e.id, 'discount').ok);
+  assert.ok(g.bidForService(e.id, 'packet').ok);
+  assert.equal(g.serviceBook.active.terms, 'packet');
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

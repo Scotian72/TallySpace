@@ -23,6 +23,7 @@ import { raiderThreat } from '../data/waypointEvents.js';
 import { CONTRACT_TYPES, DIFFICULTIES } from '../data/rules.js';
 import { DERELICT_SYSTEMS, DERELICT_RULES, SYSTEM_ORDER } from '../data/derelict.js';
 import { SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes.js';
+import { operatingEligible } from '../engine/ServiceRoutes.js';
 import { CRISES } from '../data/factions.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { BORDER, EXCHANGE } from '../data/contact.js';
@@ -318,7 +319,7 @@ export default class AutoplayBot {
     const trading = careful && !Derelict.isAdrift(s) && this.trade;
     this.sellGoods();
     if (this.cinder && this.manageCinder()) return;
-    if (careful && s.status === 'freeplay' && s.fleet.length && !s.serviceBook.termsProven) {
+    if (careful && operatingEligible(s) && !s.serviceBook.active && !s.serviceBook.termsProven) {
       const request = s.getArclightTrialRequest();
       if (request && !request.blocker && !s.getServiceView().trial.qualified) this.act('REQUEST_ARCLIGHT_TRIAL', s.requestArclightTrial());
     }
@@ -766,13 +767,17 @@ export default class AutoplayBot {
   // used ship for the fleet with cash and hires a captain for it.
   manageFleet() {
     const s = this.session;
-    if (s.status !== 'freeplay' || s.ship.travelPlan) return;
+    if (!operatingEligible(s) || s.ship.travelPlan) return;
+    const skiff = s.getHangarView();
+    const qualified = s.getServiceView().trial.packetQualified;
+    if (!s.fleet.length && qualified && skiff?.state === 'berthed' && !skiff.blocker && s.activeCrew().length > s.ship.minCrew
+      && s.company.cash >= this.reserve() + 3000) this.act('UNBERTH_ROUTE_SKIFF', s.fleetCommandAction('unberth-skiff'));
     if (!s.fleet.length && !s.serviceBook.firstProvenDay && s.currentSystem.yard && s.region === 'reach'
-      && s.reputation >= SERVICE_ROUTE.minimumReputation) {
+      && qualified && s.reputation >= SERVICE_ROUTE.minimumReputation) {
       const listing = s.getShipMarket().filter((ship) => ship.condition >= 65).sort((a, b) => a.price - b.price)[0];
       if (listing) {
         const quote = s.quoteFleetShip({ price: listing.price });
-        const reserve = this.reserve() + 12000 + 4 * Math.max(0, quote.weeklyPayment - quote.currentWeekly);
+        const reserve = this.reserve() + 4000 + 2 * Math.max(0, quote.weeklyPayment - quote.currentWeekly);
         if (!quote.financeBlocker && s.company.cash >= quote.downPayment + reserve
           && this.act('FLEET_ROUTE_BUY', s.buyUsedForFleet(listing.id, true)).ok) {
           this.report.fleetBought += 1;
@@ -783,7 +788,11 @@ export default class AutoplayBot {
       if (listing && s.company.cash >= listing.price + this.reserve() + 60000
         && this.act('FLEET_BUY', s.buyUsedForFleet(listing.id, false)).ok) this.report.fleetBought = (this.report.fleetBought ?? 0) + 1;
     }
-    // Any fleet ship alongside without a captain gets one from the local recruits.
+    for (const entry of s.getRouteSetup()) {
+      const captain = entry.candidates.find((person) => !person.blocker);
+      if (captain) this.act('PROMOTE_ROUTE_CAPTAIN', s.appointRouteCaptain(entry.id, captain.name));
+    }
+    // Captains unavailable internally are hired from the local recruits.
     s.fleet.forEach((e) => {
       if (e.ship.captain || !s.canMeetFleetShip(e) || s.recruitSystem !== s.ship.location) return;
       const best = s.company.availableCrew.map((c, i) => ({ i, v: c.attributes.command - c.wage / 10 })).sort((a, b) => b.v - a.v)[0];
@@ -793,7 +802,7 @@ export default class AutoplayBot {
 
   manageService() {
     const s = this.session;
-    if (s.status !== 'freeplay' || !s.fleet.length || s.company.cash < this.reserve() + 6000) return;
+    if (!operatingEligible(s) || !s.fleet.length || s.company.cash < this.reserve() + 3000) return;
     const view = s.getServiceView();
     if (view.active) {
       const entry = s.getFleetShip(view.active.entryId);
@@ -808,7 +817,8 @@ export default class AutoplayBot {
     for (const entry of view.candidates) {
       if (entry.blocker) continue;
       const term = entry.terms.find((q) => q.key === 'standard' && !q.blocker && q.score > q.target)
-        ?? entry.terms.find((q) => q.key === 'discount' && !q.blocker && q.score > q.target);
+        ?? entry.terms.find((q) => q.key === 'discount' && !q.blocker && q.score > q.target)
+        ?? entry.terms.find((q) => q.key === 'packet' && !q.blocker && q.score > q.target);
       if (!term) continue;
       s.setFleetOrder(entry.id, 'repairBelow', 70);
       this.act('BID_SUPPLY_RUN', s.bidForService(entry.id, term.key));
@@ -818,8 +828,8 @@ export default class AutoplayBot {
 
   serviceYardHop() {
     const s = this.session;
-    if (s.status !== 'freeplay' || s.fleet.length || s.serviceBook.firstProvenDay || s.region !== 'reach'
-      || s.currentSystem.yard || s.reputation < SERVICE_ROUTE.minimumReputation || s.company.cash < this.reserve() + 45000) return null;
+    if (!operatingEligible(s) || s.serviceBook.firstProvenDay || s.region !== 'reach' || s.serviceBook.active
+      || SERVICE_ROUTE.ports.includes(s.ship.location) || s.company.cash < Math.max(3000, s.dailyWages * 5)) return null;
     return this.nextHopToward(SERVICE_ROUTE.ports[0]) ?? this.nextHopToward(SERVICE_ROUTE.ports[1]);
   }
 
@@ -891,7 +901,7 @@ export default class AutoplayBot {
         const pFail = Math.max(0, 1 - q.chance / 100 - 0.2);
         const score = q.expected - q.wages - q.fuelCost - q.robotCost - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
         const homeward = !Derelict.isAdrift(s) ? 1 : c.destination === DERELICT_RULES.station ? 1.8 : systemById[DERELICT_RULES.station].connectedSystems.includes(c.destination) ? 1 : 0.6;
-        const trial = s.status === 'freeplay' && s.fleet.length && !s.serviceBook.termsProven && isCorridorTrial(c);
+        const trial = operatingEligible(s) && !s.serviceBook.termsProven && !s.serviceBook.active && isCorridorTrial(c);
         return { contract: c, score: (score / q.days) * (score > 0 ? homeward * (trial ? 1.35 : 1) : 1) };
       })
       .filter((x) => x.score > 0)

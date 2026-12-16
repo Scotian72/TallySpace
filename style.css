@@ -517,8 +517,11 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .chip--bad { border-color: var(--bad); color: #fca5a5; }
 .fleet-status { margin: 0; font-weight: 600; }
 .fleet-status--contract, .fleet-status--transit, .fleet-status--route { color: #7dd3fc; }
-.service-objective { display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; align-items: baseline; }
-.service-objective strong { color: var(--accent); }
+.service-objective { display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; align-items: baseline; margin-bottom: 0.5rem; }
+.route-desk { scroll-margin-top: 0.75rem; }
+.route-checks { padding-inline-start: 1.15rem; }
+.route-bid { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem; padding-block: 0.35rem; }
+.route-growth { margin-top: 0.6rem; }
 .service-candidate { margin-block: 0.75rem; }
 .service-candidate h3 { margin: 0 0 0.5rem; }
 .service-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.55rem; }

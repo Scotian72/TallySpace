@@ -275,6 +275,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.59:** the Bridge opens Arclight route qualification, commissioning and the cash ledger during a current loan. The recovered skiff can bid on 18-unit medical packets. Fittings support legal standing requirements, limited shadow stock and alongside refits.
 - **v3.6.58:** a finite lender budget funds a cutter that searches from the last bonded-port registry report. The player can evade its berth checks or negotiate a principal payment. Three public pirate warrants pay fixed escrow for on-time captures. See [the current game audit](docs/GAME-AUDIT-v3.6.58.md).
 - **v3.6.57:** default opens a two-day recovery notice. Recovery ports enforce claims and some allow a temporary paid release. Shadow brokers post smuggling work. Sell or surrender collateral, track crew arrears, and resolve wage disputes or recover a ship taken by its captain.
 - **v3.6.56:** the company can defer one ship payment for a week at a stated cost. Finance forecasts show the new due date. The Ship tab offers exact fuel-unit purchases and the careful bot buys less fuel when cash is tight.

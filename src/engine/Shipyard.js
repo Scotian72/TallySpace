@@ -14,7 +14,7 @@ import { createLoan } from './Loan.js';
 import { buildShip, designOptions, designPrice, designStats, normalizeDesign, sanitizeShipName, tradeInValue } from './ShipBuilder.js';
 import * as Trade from './Trade.js';
 import { FRAMES, SHIP_CLASSES, SHIPYARD_RULES as R, USED_QUIRKS_BAD, USED_QUIRKS_GOOD, SHIP_NAME_PARTS } from '../data/shipyard.js';
-import { DIFFICULTIES, MODULES } from '../data/rules.js';
+import { DIFFICULTIES } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
 import { offloadForTrade, tradeInFlightDeckBlocker } from './Hangar.js';
 
@@ -197,20 +197,6 @@ export function takeDelivery(s, financed = true) {
   ship.fuel = ship.fuelCapacity;
   s.shipOrder = null;
   return completePurchase(s, ship, quote, financed, `Took delivery of the ${order.name}`);
-}
-
-export function sellModule(s, id) {
-  const g = s.guard(); if (g) return g;
-  if (!s.hasModule(id)) return s.say('That module is not installed.', false);
-  if (s.ship.travelPlan || !s.currentSystem.yard) return s.say('Modules come out at a shipyard.', false);
-  const cargoAfter = s.getCargoCapacity() - (MODULES[id]?.effects?.cargo ?? 0);
-  if (Trade.holdUsed(s) > cargoAfter) return s.say(`The hold would be too small for the trade goods aboard. Sell some first.`, false);
-  const value = Math.round((MODULES[id]?.price ?? 0) * R.moduleResale);
-  s.ship.modules = s.ship.modules.filter((m) => m !== id);
-  s.company.cash += value;
-  s.trackFinance({ income: value });
-  if (id === 'extended-tanks') s.ship.fuel = Math.min(s.ship.fuel, s.getFuelCapacity());
-  return s.say(`Removed the ${MODULES[id].name} and sold it for ${formatTallies(value)}.`);
 }
 
 export function renameShip(s, name) {

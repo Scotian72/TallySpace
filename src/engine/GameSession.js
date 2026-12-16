@@ -27,6 +27,7 @@ import * as Payroll from './Payroll.js';
 import * as Debt from './DebtRecovery.js';
 import * as Pursuit from './RecoveryPursuit.js';
 import * as Warrants from './PirateWarrants.js';
+import * as Fittings from './FittingMarket.js';
 import * as Wages from './WageArrears.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
@@ -139,6 +140,7 @@ export default class GameSession {
     this.debtRecovery = Debt.newDebtRecovery();
     this.recoveryPursuit = Pursuit.newPursuit();
     this.pirateWarrants = {};
+    this.shadowFittings = {};
     this.wageClaims = [];
     this.rescueRecruit = null;
     this.introductions = [];
@@ -337,6 +339,7 @@ export default class GameSession {
     }
     s.recoveryPursuit = Pursuit.loadPursuit(s, data.recoveryPursuit);
     s.pirateWarrants = Warrants.loadWarrants(data.pirateWarrants, s.day);
+    s.shadowFittings = Fittings.loadFittings(data.shadowFittings, s.day);
     s.robotics = Robotics.loadRobotics(data.robotics, s.day);
     s.contacts = Contacts.loadContacts(s, data.contacts);
     s.cashReserveDays = CASH_RESERVE_DAYS.includes(data.cashReserveDays) ? data.cashReserveDays : 0;
@@ -420,6 +423,7 @@ export default class GameSession {
       debtRecovery: deepCopy(this.debtRecovery),
       recoveryPursuit: deepCopy(this.recoveryPursuit),
       pirateWarrants: deepCopy(this.pirateWarrants),
+      shadowFittings: { ...this.shadowFittings },
       wageClaims: deepCopy(this.wageClaims),
       rescueRecruit: deepCopy(this.rescueRecruit),
       introductions: [...this.introductions],
@@ -1047,29 +1051,18 @@ export default class GameSession {
     return this.say(`Operation mode set to ${mode}.`);
   }
 
-  getModuleBlocker(id) {
-    const m = MODULES[id];
-    if (!m) return 'Unknown module.';
-    if (this.hasModule(id)) return 'Already installed.';
-    if (this.ship.travelPlan) return 'Dock at a yard first.';
-    if (m.yard && m.yard !== this.ship.location) return `Installed at ${systemById[m.yard].short}.`;
-    if (!this.currentSystem.yard && !m.fieldInstall) return 'Dock at a shipyard for this installation.';
-    if ((this.ship.modules ?? []).length >= (this.ship.utilitySlots ?? 3)) return 'No free utility slots.';
-    if (this.company.cash < m.price) return `Costs ${formatTallies(m.price)}.`;
-    return null;
-  }
+  getModuleOffer(id, entry = null) { return Fittings.moduleOffer(this, id, entry); }
+  getModuleBlocker(id) { return this.getModuleOffer(id).blocker; }
+  buyModule(id) { return this.guard() ?? Fittings.installFitting(this, id); }
 
-  buyModule(id) {
-    const g = this.guard(); if (g) return g;
-    const blocker = this.getModuleBlocker(id);
-    if (blocker) return this.say(`Can't install: ${blocker}`, false);
-    const m = MODULES[id];
-    this.company.cash -= m.price;
-    this.trackFinance({ otherExpense: m.price });
-    this.ship.modules = [...(this.ship.modules ?? []), id];
-    this.stats.modulesBought += 1;
-    if (m.effects.fuelCap) this.ship.fuel = Math.min(this.ship.fuel, this.getFuelCapacity());
-    return this.say(`${m.name} installed at ${this.currentSystem.short} for ${formatTallies(m.price)}.`);
+  fleetModuleAction(action, entryId, id) {
+    const blocked = this.guard();
+    if (blocked) return blocked;
+    const entry = this.getFleetShip(entryId);
+    if (!entry) return this.say('Choose a fleet ship.', false);
+    if (action === 'install') return Fittings.installFitting(this, id, entry);
+    if (action === 'sell') return Fittings.removeFitting(this, id, entry);
+    return this.say('Choose a fitting action.', false);
   }
 
   payLoanExtra(amount) {
@@ -1340,6 +1333,19 @@ export default class GameSession {
   }
   getServiceView() { return ServiceRoutes.serviceView(this); }
 
+  getRouteSetup() {
+    return this.fleet.filter((entry) => !entry.ship.captain && this.canMeetFleetShip(entry)).map((entry) => ({
+      id: entry.id, ship: entry.ship.name,
+      candidates: this.company.crew.filter((person) => !person.isFounder && person.isFit).map((person) => ({
+        name: person.name, command: Math.round(person.effectiveSkill('command')),
+        qualification: CrewCareer.commandReadiness(person).ready ? 'Qualified' : 'Trial command',
+        partner: Boolean(person.isPartner), blocker: Fleet.internalCaptainBlocker(this, entry, person),
+      })).sort((a, b) => Number(b.partner) - Number(a.partner) || b.command - a.command),
+    }));
+  }
+
+  appointRouteCaptain(id, name) { return Fleet.appointFromFlagship(this, id, name); }
+
   bidForService(entryId, terms) {
     const g = this.guard(); if (g) return g;
     const result = ServiceRoutes.placeBid(this, entryId, terms);
@@ -1370,7 +1376,7 @@ export default class GameSession {
   cancelShipOrder() { return Yard.cancelShipOrder(this); }
   getDeliveryQuote() { return Yard.getDeliveryQuote(this); }
   takeDelivery(financed = true) { return Yard.takeDelivery(this, financed); }
-  sellModule(id) { return Yard.sellModule(this, id); }
+  sellModule(id) { return this.guard() ?? Fittings.removeFitting(this, id); }
   renameShip(name) { return Yard.renameShip(this, name); }
 
   renameCrew(roster, index, name) { return renameCrew(this, roster, index, name); }
@@ -1439,7 +1445,7 @@ export default class GameSession {
     if (this.activeCrew().length < needed) return `Needs ${needed} fit crew.`;
     const rulesFor = CONTRACT_TYPES[contract.type] ?? {};
     const miningDrones = FlightEquipment.miningDronesReady(this.ship, contract);
-    if (rulesFor.requiresModule && !miningDrones && !this.ship.modules?.includes(rulesFor.requiresModule)) return `Needs a ${MODULES[rulesFor.requiresModule]?.name.toLowerCase() ?? rulesFor.requiresModule} (sold at shipyards) or a stocked mining drone bay.`;
+    if (rulesFor.requiresModule && !miningDrones && !Fittings.hasEquipment(this.ship, rulesFor.requiresModule)) return `Needs a ${MODULES[rulesFor.requiresModule]?.name.toLowerCase() ?? rulesFor.requiresModule} (sold at shipyards) or a stocked mining drone bay.`;
     const law = Debt.defaultContractBlocker(this, contract) ?? Work.lawBlocker(this, contract) ?? Characters.jobBlocker(this.company.crew, contract.type);
     if (law) return law;
     const refusal = safetyBlocker(this.company.crew, this.ship, contract, this.day);

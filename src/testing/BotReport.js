@@ -44,6 +44,7 @@ export function finalizeBotReport(report, session) {
   report.defaults = session.debtRecovery.cases;
   report.loanInDefault = session.debtRecovery.opened !== null;
   report.portBribes = session.debtRecovery.bribes;
+  report.shadowFittings = Object.keys(session.shadowFittings).length;
   report.lenderPursuit = { ...session.getRecoveryPursuit(), spent: session.recoveryPursuit.spent };
   report.pirateWarrants = warrantReport(session).filter(({ outcome }) => outcome && outcome !== 'expired');
   report.wageArrears = session.getWageArrears().total;
@@ -73,7 +74,8 @@ export function finalizeBotReport(report, session) {
   report.service = {
     bidsWon: service.bidsWon, bidsLost: service.bidsLost, firstProvenDay: service.firstProvenDay,
     termsProven: service.termsProven, onTime: service.active?.onTime ?? service.lastTerm?.onTime ?? 0,
-    lastAccounts: serviceAccounts(service.lastTerm)
+    trials: session.getServiceView().trial,
+    lastAccounts: serviceAccounts(service.lastTerm), activeAccounts: serviceAccounts(service.active)
   };
   const { playerDeliveries, carrierDeliveries, yardOrdersFilled, oreRouteDeliveries } = session.supplyChain;
   report.cinder = { playerDeliveries, carrierDeliveries, yardOrdersFilled, oreRouteDeliveries };

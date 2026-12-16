@@ -42,6 +42,7 @@ import { addWageDebt, updateWagePressure } from './WageArrears.js';
 import { RECOVERY_PORTS } from '../data/debtRecovery.js';
 import { detachLostShip } from './FleetCommand.js';
 import { holdUsed } from './Trade.js';
+import { hasEquipment } from './FittingMarket.js';
 import { loadRelief, waitForRelief } from './FleetRelief.js';
 import { maybeStealShip } from './ShipRecovery.js';
 import { REGIONS } from '../data/regions.js';
@@ -535,6 +536,32 @@ export function releaseShipAssignments(ship, crew, person) {
       if (craft.roles[role] === person.name) craft.roles[role] = null;
     }
   }
+}
+
+export function internalCaptainBlocker(s, entry, person) {
+  if (!entry || entry.ship.captain) return 'Choose a fleet ship with an open captain’s berth.';
+  if (!person || person.isFounder || !person.isFit) return 'Choose a fit crew member who can leave the flagship.';
+  if (s.activeCrew().length <= s.ship.minCrew) return 'Hire another hand first or the flagship will be short of fit crew.';
+  return alongsideBlocker(s, entry);
+}
+
+export function appointFromFlagship(s, entryId, name) {
+  const guard = s.guard();
+  if (guard) return guard;
+  const entry = getFleetShip(s, entryId);
+  const index = s.company.crew.findIndex((member) => member.name === name);
+  const person = s.company.crew[index];
+  const blocker = internalCaptainBlocker(s, entry, person);
+  if (blocker) return s.say(blocker, false);
+  const first = !person.captainRecord;
+  const result = transferBetweenShips(s, 'flagship', entryId, index);
+  if (!result.ok || !first) return result;
+  const record = captainRecord(person, s.day, entryId);
+  const supported = (person.crewJobs ?? []).filter((job) => job.response === 'backed').length;
+  const sharedTrust = Math.min(12, (person.isPartner ? 8 : 0) + supported * 2);
+  record.trust = Math.min(100, record.trust + sharedTrust);
+  if (sharedTrust) record.memories.unshift(`Day ${s.day}: Took a first command after serving aboard the ${s.ship.name}.`);
+  return result;
 }
 
 export function transferBetweenShips(s, fromId, toId, crewIndex) {
@@ -1233,7 +1260,7 @@ export function evaluateOffer(s, entry, view, contract) {
   if (region && systemById[contract.destination].region !== region) return null;
   if (CONTRACT_TYPES[contract.type]?.illegal || Work.lawBlocker(s, contract)) return null;
   const module = CONTRACT_TYPES[contract.type]?.requiresModule;
-  if (module && !ship.modules?.includes(module) && !miningDronesReady(ship, contract)) return null;
+  if (module && !hasEquipment(ship, module) && !miningDronesReady(ship, contract)) return null;
   const fit = entry.crew.filter((c) => c.isFit).length;
   if (fit < Math.min(contract.requiredCrewMinimum, ship.maxCrew ?? Infinity)) return null;
   const unmet = Object.entries(contract.requires ?? {}).some(([k, min]) => typeof ship.compartments[k] !== 'number' || ship.compartments[k] < min);
@@ -1337,7 +1364,7 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { owne
   const here = systemById[ship.location];
   if (contract && (!companyCanPost(s, contract.companyId, contract.type) || safetyBlocker(entry.crew, ship, contract, s.day))) return false;
   const module = CONTRACT_TYPES[contract?.type]?.requiresModule;
-  if (module && !ship.modules?.includes(module) && !miningDronesReady(ship, contract)) return false;
+  if (module && !hasEquipment(ship, module) && !miningDronesReady(ship, contract)) return false;
   if (!fleetLaneOpen(s, ship, ship.location, to)) return false;
   if (Regions.tollBlocker(s, ship.location, to, ship)) return false;
   const days = view.voyageDaysFor(to, baseDays);

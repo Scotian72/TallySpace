@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.58**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.59**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -55,6 +55,14 @@ The full guide is in the in-game **How to Play** tab.
 27. **Answer a lane beacon.** At some distress points you can tow the ship, attempt to evacuate someone, or hand the call to station traffic. A survivor you bring ashore may offer to sign for 14 days, with their own work limits. The ship that answers a relayed call files a later report in the log.
 
 **Walk a station deck.** Dock at Arclight Yard, Hollow Drift, Kejik Gate or Penny Ferry and open **Deck** or choose **Walk** on the Bridge. Click or tap a destination, use the deck controls, or focus the map and walk with the arrows or WASD. Press **E** or **Enter** next to someone to talk. The directory can walk you to a person and start the conversation. Walking leaves the calendar unchanged. At Arclight, you can answer Dessa’s first greeting in the arrival prompt or go meet her at Dispatch.
+
+## Your first regular route
+
+Open **Arclight route desk** on the Bridge. Earn reputation 32 and fly on-time freight or emergency jobs between New Canaan and Arclight. Request a reserved trial from either port if the board lacks a suitable job. Medical packets require three on-time deliveries and 70% reliability. Bulk freight requires 80% reliability and four on-time deliveries while Marrow Line still holds its position. You can bid while the opening loan is current.
+
+At the same berth, promote someone from the flagship for no signing bonus or hire externally from the Fleet tab. Leave enough fit crew on the flagship. A partner or crew member whose previous debriefs you backed brings some trust into their first command. The saved **Shoestring** can unberth, take its own captain and bid for 18-unit medical packets with two fit hands. Ordinary Arclight bulk terms need 60 units of hold. The ship keeps running while you work elsewhere.
+
+The Bridge shows actual receipts, payroll, fuel purchases, berth fees, repairs and service costs. See the [first company route playthrough and business comparison](docs/FIRST-ROUTE-v3.6.59.md). Ship purchases, the shared company loan and the establishment bonus sit outside operating margin. Complete six full on-time deliveries in a ten-sailing term to qualify for renewal. Add hulls toward ten as the business earns, and register a company charter at a yard to unlock five fleets of up to five ships each.
 
 ## Fleet composition and ship fitting
 
@@ -199,6 +207,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.59 — Regular work before payoff
+
+- The Bridge shows the route’s trial record, the bidder’s requirements, ship and captain choices, and actual net operating receipts. Medical packets let the derelict skiff earn its own regular work.
+- Tier 1 fittings are standard. New Tier 2 sensor and mining fittings and a Tier 3 engineering plant require local and faction standing through their legitimate suppliers. Shadow brokers charge a premium, have a 21-day restock and add Patrol heat.
+- Refit owned ships alongside via **Fleet → Fittings**. Sell removable equipment back to yards at trade-in value. On the Derelict start the recovered survey suite and science stores can still be sold to release capital at the cost of their long-term benefits.
 
 ### v3.6.58 — Lender pursuit and pirate warrants
 

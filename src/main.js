@@ -255,6 +255,11 @@ const handlers = {
     commit(r);
   },
   'buy-module': (id) => commit(session.buyModule(id)),
+  'fleet-module': (arg) => {
+    const [action, entryId, id] = String(arg).split('|');
+    if (action === 'sell' && !window.confirm('Remove this fitting and sell it to the yard?')) return;
+    commit(session.fleetModuleAction(action, entryId, id));
+  },
   'trade-buy': (arg) => {
     const [good, qty] = String(arg).split('|');
     commit(session.buyGoods(good, qty === 'max' ? 'max' : Number(qty)));
@@ -264,7 +269,7 @@ const handlers = {
     commit(session.sellGoods(good, qty === 'all' || qty === 'max' ? qty : Number(qty)));
   },
   'sell-module': (id) => {
-    if (window.confirm('Remove this module and sell it for half what it cost?')) commit(session.sellModule(id));
+    if (window.confirm('Remove this module and sell it at the yard’s trade-in price?')) commit(session.sellModule(id));
   },
   'buy-ship': (arg) => {
     const [id, how] = String(arg).split('|');
@@ -297,6 +302,7 @@ const handlers = {
     commit(session.setFleetOrder(id, 'hold', value));
   },
   'fleet-captain': (arg) => { const [id, i] = String(arg).split('|'); commit(session.appointFleetCaptain(id, i)); },
+  'route-captain': (arg) => { const [id, ...name] = String(arg).split('|'); commit(session.appointRouteCaptain(id, name.join('|'))); },
   'service-bid': (arg) => {
     const [id, terms] = String(arg).split('|');
     commit(session.bidForService(id, terms));

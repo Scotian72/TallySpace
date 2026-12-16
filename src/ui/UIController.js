@@ -340,6 +340,12 @@ export default class UIController {
 
   dispatch(action, arg, target) {
     if (action === 'goto-tab') { this.showTab(arg); return; }
+    if (action === 'show-route-desk') {
+      const desk = this.el('route-desk');
+      desk?.scrollIntoView({ block: 'start' });
+      desk?.focus({ preventScroll: true });
+      return;
+    }
     if (action === 'refuel-custom') {
       this.onAction('buy-fuel-units', this.el('refuel-units').value);
       return;
@@ -1279,6 +1285,71 @@ export default class UIController {
     </section>`;
   }
 
+  routeDesk(s, view) {
+    const { active, lastTerm, trial } = view;
+    const book = active ?? lastTerm;
+    const ship = active && s.getFleetShip(active.entryId)?.ship;
+    const accounts = book && this.serviceFinances(book, active ? 'Current term accounts' : 'Last term accounts');
+    const request = s.getArclightTrialRequest();
+    const skiff = s.getHangarView();
+    const disabled = Boolean(s.guard());
+    const captainOptions = s.getRouteSetup();
+    const options = view.candidates.filter(({ blocker }) => !blocker);
+    const charter = s.getFleetCommandView();
+    const owned = s.fleet.length + 1;
+    return `<section class="card route-desk" id="route-desk" tabindex="-1" aria-label="Arclight route desk">
+      <h3>Arclight Supply Run</h3>
+      <p class="subtext">New Canaan ↔ Arclight Yard · ${SERVICE_ROUTE.onTimeTarget} of ${SERVICE_ROUTE.sailings} on time earns renewal.</p>
+      ${active ? `<p><strong>${esc(ship?.name)}</strong> · Captain ${esc(ship?.captain?.name ?? 'unassigned')}<br>
+        ${active.onTime} on time · ${active.slot - (active.run ? 1 : 0)} of ${SERVICE_ROUTE.sailings} sailings settled
+        ${view.nextDeparture ? ` · Next departure day ${view.nextDeparture}` : ''}</p>`
+        : `<ul class="route-checks">
+          <li>${s.reputation >= SERVICE_ROUTE.minimumReputation ? '✓' : '○'} Reputation ${s.reputation} / ${SERVICE_ROUTE.minimumReputation}</li>
+          <li>${trial.qualified ? '✓' : '○'} Bulk freight: ${trial.full} / ${trial.required} on time · ${trial.percentage}% reliability / ${SERVICE_ROUTE.trialReliability}%</li>
+          <li>${trial.packetQualified ? '✓' : '○'} Medical packets: ${trial.full} / ${SERVICE_ROUTE.packetTrials} on time · ${trial.percentage}% reliability / ${SERVICE_ROUTE.packetReliability}%</li>
+          <li>${options.length ? '✓' : '○'} ${options.length ? `${options.length} ship${options.length === 1 ? '' : 's'} ready to offer` : 'A fit second ship and captain'}</li>
+        </ul>
+        ${view.blocker ? `<p class="subtext">${esc(view.blocker)}</p>` : ''}
+        <div class="controls">
+          ${!trial.qualified && request && !request.blocker ? `<button type="button" class="btn-secondary" data-action="arclight-trial" ${disabled ? 'disabled' : ''}>Request trial freight</button>` : ''}
+          ${!trial.qualified && request?.posted.length ? '<button type="button" class="btn-secondary" data-action="goto-tab" data-arg="contracts">Review qualifying jobs</button>' : ''}
+          ${!trial.qualified && !request ? '<button type="button" class="link-btn" data-action="plot-supply-port" data-arg="new-canaan">Plot toward New Canaan</button>' : ''}
+          ${!view.candidates.length ? '<button type="button" class="btn-secondary" data-action="goto-tab" data-arg="shipyard">Shop for a second ship</button>' : ''}
+          ${skiff?.state === 'berthed' ? `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="unberth-skiff" ${disabled || skiff.blocker ? 'disabled' : ''}>Unberth ${esc(skiff.name)}</button>` : ''}
+        </div>
+        ${!trial.qualified && request?.blocker && !request.posted.length ? `<p class="subtext">${esc(request.blocker)}</p>` : ''}
+        ${captainOptions.map(({ id, ship: name, candidates }) => `<details class="service-candidate"><summary>Promote from your crew · ${esc(name)}</summary>
+          <p class="subtext">Transfer at the same berth. There is no signing bonus for an internal appointment.</p>
+          <div class="controls">${candidates.map((person) => `<button type="button" class="btn-secondary" data-action="route-captain" data-arg="${esc(id + '|' + person.name)}"
+            ${disabled || person.blocker ? 'disabled' : ''}>${esc(person.name)} · CMD ${person.command}${person.partner ? ' · Partner' : ''}</button>`).join('')}</div>
+          ${candidates[0]?.blocker ? `<p class="subtext">${esc(candidates[0].blocker)}</p>` : ''}
+        </details>`).join('')}
+        ${view.candidates.filter(({ blocker }) => blocker).map((entry) => `<p class="subtext">${esc(entry.ship)} · ${esc(entry.blocker)}</p>`).join('')}
+        ${!view.blocker && options.map((entry) => `<details class="service-candidate" open><summary>${esc(entry.ship)} · Captain ${esc(entry.captain)}</summary>
+          ${entry.terms.filter((term) => term.key === 'packet' || !term.blocker || term.key === 'discount').map((term) => `<div class="route-bid">
+            <span><strong>${esc(term.label)}</strong> · ${money(term.rate)}/sailing · ${term.cargoUnits} hold<br>
+              ${term.blocker ? esc(term.blocker) : `Your bid ${term.score} · Must beat ${term.target}`}<br>
+              ${term.costs ? `Budget ${money(term.costs.regularCosts)} per sailing for current payroll, fuel and berths${term.costs.handsMissing ? ` · Add pay for ${term.costs.handsMissing} more` : ''}. Repairs and missed loads cost extra.` : ''}</span>
+            ${term.blocker ? '' : `<button type="button" class="btn-secondary" data-action="service-bid" data-arg="${esc(entry.id + '|' + term.key)}" ${disabled ? 'disabled' : ''}>Bid · ${esc(term.label)}</button>`}
+          </div>`).join('')}</details>`).join('') || ''}
+        ${view.candidates.length && !options.length ? '<button type="button" class="link-btn" data-action="goto-tab" data-arg="fleet">Crew and ship orders</button>' : ''}`}
+      ${!active && lastTerm?.ship ? `<p class="subtext">Last term ended day ${lastTerm.day} · ${esc(lastTerm.ship)}${lastTerm.captain ? ` · Captain ${esc(lastTerm.captain)}` : ''}.</p>` : ''}
+      ${accounts || ''}
+      ${book && s.loan.balance > 0 ? `<p class="subtext">Company loan installment · ${money(s.loan.weeklyPayment)}/week.</p>` : ''}
+      <button type="button" class="link-btn" data-action="goto-tab" data-arg="fleet">All route and fleet controls</button>
+      <details class="route-growth"><summary>Grow the company · ${owned} of 10 active ships</summary>
+        <p>Prove the first route before adding more payroll. Aim for 3–5 earning hulls, then 10. A charter allows five fleets of up to five ships each.</p>
+        ${charter.chartered ? '<p class="subtext">Fleet charter registered. Group your ships in Fleet when their crews and margins are ready.</p>'
+          : `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="charter" ${disabled || charter.charterBlocker ? 'disabled' : ''}>Register charter · ${money(TASK_FLEET_RULES.charterPrice)}</button>
+            ${charter.charterBlocker ? `<p class="subtext">${esc(charter.charterBlocker)}</p>` : ''}`}
+        <ul class="subtext route-checks"><li>Freight · Cinder ore haulage and recurring supply tenders. Allow for return legs, fuel and wages.</li>
+          <li>Extraction · Mining at ore ports with a rig or mining drones. Prospecting pays for assays and occasional strikes.</li>
+          <li>Survey · Work chart commissions and sweep lane sites for fixes that can open new crossings.</li>
+          <li>Security · Escort a convoy, take a pirate warrant or put a fleet on paid patrol.</li></ul>
+      </details>
+    </section>`;
+  }
+
   renderBridge(s, m) {
     this.chartSession = s;
     const { ship } = s;
@@ -1399,15 +1470,15 @@ export default class UIController {
       </div>`;
     }
 
+    const routeProgress = s.getServiceView();
     const recent = s.company.eventLog.slice(0, 8).map((line) => `<li>${esc(line)}</li>`).join('');
     this.el('panel-bridge').innerHTML = `
       ${this.fleetCombatPanel(s)}
       ${this.fleetReliefPanel(s)}
       ${this.shipRecoveryPanel(s)}
       ${this.lenderPursuitPanel(s, Boolean(s.getRecoveryPursuit().reports.length && !s.getRecoveryPursuit().hunt))}
-      ${s.status === 'freeplay' && !s.supplyChain.firstOreRouteDeliveryDay && !s.serviceBook.firstProvenDay ? `<div class="panel service-objective"><strong>Company goal</strong>
-        <span>${s.supplyChain.oreRouteEntryId ? 'Deliver the first ore load on your regular route.' : 'Put a second ship on the Cinder Ore Run.'}</span>
-        <button type="button" class="link-btn" data-action="map-region" data-arg="${CINDER_CHAIN.region}">Open Cinder Belt chart ▸</button></div>` : ''}
+      <div class="service-objective"><button type="button" class="link-btn" data-action="show-route-desk">Arclight route desk ▸</button>
+        <span class="subtext">${routeProgress.active ? 'Regular route sailing' : routeProgress.trial.packetQualified ? 'Trial record qualified for service' : `${routeProgress.trial.full}/${routeProgress.trial.required} on-time trials`}</span></div>
       <div class="bridge${this.mapOverview ? ' bridge--atlas' : ''}">
         <div class="bridge-map panel">
           ${regionTabs}
@@ -1431,6 +1502,7 @@ export default class UIController {
           </ul></details>${serviceLane && viewRegion === 'reach' ? '<p class="subtext map-note">The gold lane and ship mark your scheduled freight service.</p>' : ''}${chartLanes(s, viewRegion)}`}
         </div>
         <div class="bridge-side">
+          ${this.routeDesk(s, routeProgress)}
           ${voyage}
           ${s.debtRecovery.opened ? `<div class="card"><h3>Loan in default</h3>
             ${RECOVERY_PORTS[here.id] && docked ? '<p class="subtext">This port enforces recovery claims.</p>' : ''}
@@ -1759,6 +1831,26 @@ export default class UIController {
     </section>`;
   }
 
+  fittingCards(s, entry = null) {
+    const ship = entry?.ship ?? s.ship;
+    const nearby = entry ? s.canMeetFleetShip(entry) : !ship.travelPlan;
+    const catalog = Object.entries(MODULES).map(([id, mod]) => ({ id, mod, quote: s.getModuleOffer(id, entry) }));
+    return catalog.filter(({ quote }) => quote.installed || (nearby && quote.local)).map(({ id, mod, quote }) => {
+      const action = quote.installed ? 'sell' : 'install';
+      const arg = entry ? action + '|' + entry.id + '|' + id : id;
+      const button = entry ? 'fleet-module' : quote.installed ? 'sell-module' : 'buy-module';
+      const blocked = s.guard() || (quote.installed ? (!nearby || !systemById[ship.location].yard) : quote.blocker);
+      return `<div class="module ${quote.installed ? 'module--owned' : ''}">
+        <div class="module-head">${icon('module')}<strong>${esc(mod.name)}</strong>${quote.installed ? '<span class="tag tag--good">Installed</span>' : `<span class="module-price">${money(quote.price)}</span>`}</div>
+        <p class="subtext">Tier ${quote.tier} · ${esc(quote.family ?? 'Utility')}${quote.black && !quote.installed ? ` · Shadow stock · Patrol heat +${quote.heat}` : mod.seller ? ` · ${esc(mod.seller)}` : ''}</p>
+        <p>${esc(mod.blurb)}</p>
+        <button type="button" class="btn-secondary btn-small" data-action="${button}" data-arg="${esc(arg)}" ${blocked ? 'disabled' : ''}>
+          ${quote.installed ? `Remove and sell · ${money(quote.resale)}` : `Install ${esc(mod.name)}`}</button>
+        ${!quote.installed && quote.blocker ? `<p class="subtext">${esc(quote.blocker)}</p>` : ''}
+      </div>`;
+    }).join('');
+  }
+
   renderShip(s, m) {
     const { ship } = s;
     const docked = !ship.travelPlan;
@@ -1776,20 +1868,10 @@ export default class UIController {
 
     const slotsUsed = (ship.modules ?? []).length;
     const fittings = Object.entries(MODULES);
-    const modules = fittings.filter(([id, mod]) => s.hasModule(id) || !mod.yard || mod.yard === here.id).map(([id, mod]) => {
-      const owned = s.hasModule(id);
-      const blocker = owned ? null : s.getModuleBlocker(id);
-      return `<div class="module ${owned ? 'module--owned' : ''}">
-        <div class="module-head">${icon('module')}<strong>${esc(mod.name)}</strong>${owned ? '<span class="tag tag--good">Installed</span>' : `<span class="module-price">${money(mod.price)}</span>`}</div>
-        <p>${esc(mod.blurb)}</p>
-        ${owned
-    ? `<button type="button" class="btn-ghost btn-small" data-action="sell-module" data-arg="${id}" ${!docked || !here.yard || s.isOver ? 'disabled' : ''}>Remove and sell (${money(mod.price * SHIPYARD_RULES.moduleResale)})</button>`
-    : `<button type="button" data-action="buy-module" data-arg="${id}" ${blocker || s.isOver ? 'disabled' : ''}>Install</button>${blocker ? `<p class="subtext">${esc(blocker)}</p>` : ''}`}
-      </div>`;
-    }).join('');
+    const modules = this.fittingCards(s);
 
-    const distantFittings = fittings.filter(([id, mod]) => !s.hasModule(id) && mod.yard && mod.yard !== here.id);
-    const fieldFit = fittings.some(([, mod]) => mod.yard === here.id && mod.fieldInstall);
+    const distantFittings = fittings.filter(([id, mod]) => !s.hasModule(id) && mod.yard && !s.getModuleOffer(id).local);
+    const fieldFit = fittings.some(([, mod]) => (mod.yard === here.id && mod.fieldInstall) || mod.black?.port === here.id);
     const sources = describeModifierSources(s).map((row) => `<li><strong>${esc(row.source)}</strong>: ${Object.entries(row.effects).map(([k, v]) => esc(formatEffect(k, v))).join(', ')}</li>`).join('');
     const modeInfo = { LOW: 'Slower, uses 30% less fuel, crew tire less, fewer incidents, 5% less pay.', NORMAL: 'Standard speed, fuel and risk.', HIGH: '20% faster, 10% more pay, but 50% more fuel, 60% more fatigue and more incidents.' };
 
@@ -1844,10 +1926,10 @@ export default class UIController {
         </div>
       </div>
       <div class="panel">
-        <div class="panel-head"><h2>Ship fittings</h2><span class="subtext">${docked && here.yard ? `${esc(here.short)} shipyard.` : docked && fieldFit ? `Field fittings at ${esc(here.short)}.` : 'Dock for installation.'} ${slotsUsed}/${ship.utilitySlots} slots used.</span></div>
+        <div class="panel-head"><h2>Ship fittings</h2><span class="subtext">${docked && here.yard ? `${esc(here.short)} shipyard.` : docked && fieldFit ? `Field fittings at ${esc(here.short)}.` : 'Dock at a seller for installation.'} ${slotsUsed}/${ship.utilitySlots} slots used.</span></div>
         <div class="modules">${modules}</div>
-        ${distantFittings.length ? `<details class="chart-stations"><summary>Fittings at other ports</summary><ul>${distantFittings.map(([, mod]) =>
-          `<li><span>${esc(mod.name)} · ${money(mod.price)}</span>
+        ${distantFittings.length ? `<details class="chart-stations"><summary>Fittings at other ports</summary><ul>${distantFittings.map(([id, mod]) =>
+          `<li><span>${esc(mod.name)} · Tier ${mod.tier ?? 1} · ${money(mod.price)}${s.getModuleOffer(id).access ? `<br><small>${esc(s.getModuleOffer(id).access)}</small>` : ''}</span>
             <button type="button" class="link-btn" data-action="company-port" data-arg="${esc(mod.yard)}">${esc(systemById[mod.yard].short)}</button></li>`).join('')}</ul></details>` : ''}
       </div>
       <div class="panel">
@@ -1889,7 +1971,7 @@ export default class UIController {
     return `<details class="fleet-deal">
       <summary>Or keep your ship and add this one to your fleet</summary>
       <div class="kv"><span>Cash to own it outright</span><strong>${money(q.due)}</strong></div>
-      <p class="subtext">${esc(loanNote)}. A hired captain runs it under your orders.</p>
+      <p class="subtext">${esc(loanNote)}. Appoint a captain from your crew or hire one at the port.</p>
       <div class="controls">
         <button type="button" class="btn-secondary" data-action="${action}" data-arg="${esc(arg)}|finance" ${q.financeBlocker ? 'disabled' : ''}>Add to fleet: finance</button>
         <button type="button" class="btn-secondary" data-action="${action}" data-arg="${esc(arg)}|cash" ${q.outrightBlocker ? 'disabled' : ''}>Add to fleet: pay cash</button>
@@ -2477,7 +2559,7 @@ export default class UIController {
     if (active) {
       const assigned = s.getFleetShip(active.entryId);
       const terms = BID_TERMS[active.terms];
-      const available = view.candidates.filter((c) => c.id !== active.entryId && !c.blocker);
+      const available = view.replacements;
       body = `
         <p><strong>${esc(assigned?.ship.name)}</strong> · ${esc(terms.label)} · ${money(terms.rate)} per completed sailing</p>
         <div class="kv-grid">
@@ -2513,7 +2595,8 @@ export default class UIController {
           ${entry.blocker ? `<p class="subtext">${esc(entry.blocker)}</p>` : `<div class="service-terms">
             ${entry.terms.map((term) => `<div class="service-term">
               <strong>${esc(term.label)}</strong>
-              <span>${money(term.rate)} per sailing</span>
+              <span>${money(term.rate)} per sailing · ${term.cargoUnits} hold</span>
+              ${term.costs ? `<span class="subtext">Budget ${money(term.costs.regularCosts)} for current payroll, fuel and berths${term.costs.handsMissing ? `, plus pay for ${term.costs.handsMissing} more` : ''}.</span>` : ''}
               <span class="subtext">Due ${term.transit} ${term.transit === 1 ? 'day' : 'days'} after scheduled departure · typical transit ${term.estimatedTransit}d</span>
               <span class="${!term.blocker && term.score > term.target ? 'good' : 'subtext'}">${term.score} vs ${term.target} (${esc(term.competing ? RIVAL.name : 'client minimum')})</span>
               ${term.blocker ? `<span class="subtext">${esc(term.blocker)}</span>` : ''}
@@ -2761,6 +2844,9 @@ export default class UIController {
       </div>
       <div class="fleet-systems">${vital.map((k) => `<div><span>${esc(COMPARTMENT_LABELS[k] ?? titleCase(k))}</span>${bar(ship.compartments[k], { color: conditionColor(ship.compartments[k]) })}<b>${ship.compartments[k]}%</b></div>`).join('')}</div>
 
+      <details class="service-candidate"><summary>Fittings · ${ship.modules?.length ?? 0} / ${ship.utilitySlots} slots</summary>
+        ${meet ? '' : '<p class="subtext">Dock alongside to refit this ship.</p>'}
+        <div class="modules">${this.fittingCards(s, e)}</div></details>
       ${this.flightStores(s, ship, e.id)}
       ${this.flightDeckPanel(s, e.id)}
       <h3>Standing orders</h3>
