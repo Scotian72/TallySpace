@@ -317,6 +317,7 @@ const handlers = {
   'lease-company-office': (port) => commit(session.leaseCompanyOffice(port)),
   'close-company-office': () => commit(session.closeCompanyOffice()),
   'office-instructor': (name) => commit(session.setOfficeInstructor(name)),
+  'cash-reserve': (days) => commit(session.setCashReserveDays(days)),
   'office-transfer': ({ from, to, index }) => commit(session.transferCrew(from, to, index)),
   'fleet-hire': (arg) => { const [id, i] = String(arg).split('|'); commit(session.hireToFleet(id, i)); },
   'fleet-rename': (id) => {

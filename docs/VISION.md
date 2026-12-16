@@ -154,6 +154,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.31 | Outer chart and crew careers | Explore ten connected sectors and build an officer corps through work, mentoring and dockside schools. |
 | v3.6.32 | Outer port concourses | Meet a recruit at each outer port, use local services, choose fleet deputies and review the captain’s recent work. |
 | v3.6.33 | Frontier commissions and job leads | Locally written work rotates across the outer ports. Give crew responsibility for the skill check, or let another operator take a job you pass. |
+| v3.6.53 | Company cash outlook | See upcoming payroll, berth, loan and office charges before choosing how much to reserve against autonomous departures. |
 | v3.6.52 | Regional schools | Train across all 20 sectors and earn qualifications through field duties suited to each local school. |
 | v3.6.51 | Long Road signal | Follow the old Free Fleet radio band through two real survey regions, answer from Ninefold, and decide how to handle the reply. |
 | v3.6.50 | Shore instructors | Give experienced people teaching duties at a leased office. Actual classes develop both teacher and trainee and add a teaching wage. |

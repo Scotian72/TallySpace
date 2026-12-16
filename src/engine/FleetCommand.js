@@ -25,6 +25,7 @@ import * as Remote from './RemoteFleetCombat.js';
 import { assignedElsewhere, patrolWaitingForApproval, reliefInProgress, viewAssistance } from './CombatRelief.js';
 import { destinationAccess } from './Contacts.js';
 import * as PatrolContracts from './PatrolContracts.js';
+import { canSpendOnWork } from './CashPlan.js';
 import { checkIn, itineraryAccess, itineraryInput, itineraryOrder, normalizeDispatch, pendingStops } from './DispatchItinerary.js';
 
 export const FLAGSHIP = 'flagship';
@@ -543,7 +544,8 @@ function workCandidates(s, group, from, region = null) {
       const view = memberView(s, id);
       return safetyBlocker(view.company.crew, view.ship, { type: missionType(role, rules), risk }, s.day);
     }).find(Boolean);
-    return { to, chance, payout, days: duration, net, estimatedCosts, risk, leads, blocker: leg.blocker ?? refusal, leg };
+    return { to, chance, payout, days: duration, net, estimatedCosts, risk, leads,
+      waitingForReserve: !canSpendOnWork(s, leg.cost ?? 0), blocker: leg.blocker ?? refusal, leg };
   });
   return { offers, blocked: offers.length ? null : 'No open lanes for this fleet’s orders.' };
 }
@@ -787,7 +789,7 @@ export function advanceTaskFleets(s) {
     const lead = Fleet.getFleetShip(s, group.commander);
     if (!lead || lead.orders.authority === 'approval') continue;
     const { offers } = workCandidates(s, group, from, commanderRegion(s, group, from));
-    const offer = offers.filter((candidate) => !candidate.blocker && candidate.net > 0
+    const offer = offers.filter((candidate) => !candidate.blocker && !candidate.waitingForReserve && candidate.net > 0
       && candidate.chance >= Fleet.RISK_POLICIES[lead.orders.risk].minChance).sort((a, b) => b.net / b.days - a.net / a.days)[0];
     if (offer) launchGroup(s, group, offer.leg, offer, { automated: true });
   }

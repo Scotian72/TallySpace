@@ -7,6 +7,7 @@ import { companyOffer } from './CompanyWork.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
 import { LONG_ROAD_CALL, LONG_ROAD_RESOLUTIONS } from '../data/longRoad.js';
+import { CASH_RESERVE_DAYS, reserveBalance } from '../engine/CashPlan.js';
 import { ITINERARY_LIMIT, pendingStops } from '../engine/DispatchItinerary.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
 import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
@@ -2527,6 +2528,7 @@ export default class UIController {
       const lead = s.getFleetShip(group.commander);
       const offers = group.offers.map((offer) => `<li><span><strong>${esc(systemById[offer.to].short)}</strong> · ${money(offer.payout)} · ${offer.chance}% odds · ${offer.days} day(s)</span>
         ${offer.blocker ? '' : `<span class="subtext">Quoted fuel, tolls and wages ${money(offer.estimatedCosts)} · expected cash margin ${signed(offer.net)}</span>`}
+        ${offer.waitingForReserve ? '<span class="subtext">Waiting for cash above the reserve before an autonomous launch.</span>' : ''}
         ${offer.leads.filter(({ supervisor }) => supervisor).map(({ lead, supervisor, type }) => `<span class="subtext">${esc(lead)} leads ${esc(type.toLowerCase())} under ${esc(supervisor)}.</span>`).join('')}
         ${offer.blocker ? `<span class="subtext">${esc(offer.blocker)}</span>` : `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="group-job|${esc(group.id)}|${esc(offer.to)}" ${disabled ? 'disabled' : ''}>Take fleet contract</button>`}</li>`).join('');
       const history = group.receipts.map((item) => `<li>Day ${item.day} · ${esc(FLEET_JOBS[item.kind].name)} to ${esc(systemById[item.to].short)} · ${item.result === 'SUCCESS' ? 'Completed' : item.result === 'PARTIAL' ? 'Partial delivery' : 'Failed'} · ${money(item.paid)}
@@ -3095,12 +3097,39 @@ export default class UIController {
         ${money(record.rentPaid)} rent · ${money(record.payroll)} wages · ${money(record.refund)} refunded${record.severance ? ` · ${money(record.severance)} severance` : ''}</li>`).join('')}</ul></details>`;
   }
 
+  cashProjectionPanel(s) {
+    const outlook = s.getCashProjection();
+    const { rows, total, closingCash, earliestGap } = outlook;
+    const reserve = s.cashReserveDays ? s.getCashProjection(s.cashReserveDays).total : 0;
+    return `<section class="panel" aria-label="Company cash outlook">
+      <div class="panel-head"><h2>Cash outlook</h2><span class="subtext">Next 14 days</span></div>
+      <div class="kv-grid">
+        <div class="kv"><span>Cash today</span><strong>${money(s.company.cash)}</strong></div>
+        <div class="kv"><span>Scheduled costs</span><strong>${money(total)}</strong></div>
+        <div class="kv"><span>Cash after scheduled costs</span><strong class="${closingCash < 0 ? 'bad' : ''}">${money(closingCash)}</strong></div>
+      </div>
+      ${earliestGap ? `<p class="warning">The balance drops below zero ${earliestGap === s.day ? 'today' : 'on day ' + earliestGap} at this rate.</p>` : ''}
+      <p class="subtext">Based on current payroll and berth rates, with loan payments and office rent on their due dates. Contract revenue, fuel purchases and repairs change the actual balance.</p>
+      <div class="dispatch-fields"><label>Reserve for new autonomous work
+        <select data-action="cash-reserve" ${s.guard() ? 'disabled' : ''}>
+          ${CASH_RESERVE_DAYS.map((days) => `<option value="${days}" ${days === s.cashReserveDays ? 'selected' : ''}>${days ? days + ' days of costs' : 'Off'}</option>`).join('')}
+        </select></label>
+        ${reserve ? `<span class="subtext">${money(reserve)} reserved · ${money(Math.max(0, s.company.cash - reserve))} above reserve</span>` : ''}
+      </div>
+      <details><summary>Daily bills</summary><div class="table-wrap"><table class="ledger"><thead>
+        <tr><th>Day</th><th>Crew pay</th><th>Berths</th><th>Loan</th><th>Rent</th><th>Cash left</th></tr></thead>
+        <tbody>${rows.map((row) => `<tr><td>${row.day}</td><td>${money(row.wages)}</td><td>${money(row.dockFees)}</td>
+          <td>${money(row.loan)}</td><td>${money(row.rent)}</td><td class="${row.cash < 0 ? 'bad' : ''}">${money(row.cash)}</td></tr>`).join('')}</tbody>
+      </table></div></details>
+    </section>`;
+  }
+
   renderFinances(s, m) {
     const { loan, company } = s;
     const paidPct = ((loan.principal - loan.balance) / loan.principal) * 100;
     const dueIn = loan.nextDueDay - s.day;
     // Keep two loan payments and a week of wages back before paying extra.
-    const reserve = loan.weeklyPayment * 2 + (s.dailyWages + s.fleetWages + s.officeDailyCosts) * 7;
+    const reserve = Math.max(reserveBalance(s), loan.weeklyPayment * 2 + (s.dailyWages + s.fleetWages + s.officeDailyCosts) * 7);
     const spare = Math.max(0, Math.floor((company.cash - reserve) / 1000) * 1000);
     const canPay = loan.balance > 0 && company.cash > 0 && !s.isOver;
     const rows = [];
@@ -3122,6 +3151,7 @@ export default class UIController {
           <input type="number" min="0" max="${MAX_DAILY_PAY_RATE}" step="1" data-pay-grade="${key}" value="${s.payScales[key]}" ${s.isOver ? 'disabled' : ''}></label>`).join('')}
           <button type="button" class="btn-primary" data-action="pay-scales" ${s.isOver ? 'disabled' : ''}>Set pay scales</button>
         </div></section>` : ''}
+      ${this.cashProjectionPanel(s)}
       ${this.companyOfficePanel(s)}
       <div class="fin-grid">
         ${loan.principal === 0 ? `<div class="panel loan-card"><div class="panel-head"><h2>${icon('loan')} No loan</h2></div><p>You owe nobody. Everything you have is paid for${s.ship.hangar ? `, including the ${esc(s.ship.name)}` : ''}.</p></div>` : ''}
@@ -3142,7 +3172,7 @@ export default class UIController {
           <p class="subtext">Extra payments go straight to the balance and cut future interest. The weekly payment stays the same, so you finish sooner rather than paying less each week. Keep enough for the next payments and payroll.</p>
           <div class="controls">
             ${[5000, 10000, 25000].map((a) => `<button type="button" data-action="pay-loan" data-arg="${a}" ${!canPay || company.cash < a ? 'disabled' : ''}>Pay ${money(a)}</button>`).join('')}
-            <button type="button" class="btn-secondary" data-action="pay-loan" data-arg="${spare}" ${!canPay || spare <= 0 ? 'disabled' : ''} title="Everything above two loan payments and a week of wages">Pay ${money(spare)} (spare cash)</button>
+            <button type="button" class="btn-secondary" data-action="pay-loan" data-arg="${spare}" ${!canPay || spare <= 0 ? 'disabled' : ''} title="Cash available above the operating reserve">Pay ${money(spare)} (spare cash)</button>
             ${loan.balance > 0 && company.cash >= loan.balance ? `<button type="button" class="btn-primary" data-action="pay-loan" data-arg="${Math.ceil(loan.balance)}">Pay it off!</button>` : ''}
           </div>
           <div class="controls"><input id="pay-extra-amount" type="number" min="0" step="1000" placeholder="Custom amount" /><button type="button" data-action="pay-custom" ${!canPay ? 'disabled' : ''}>Pay</button></div>

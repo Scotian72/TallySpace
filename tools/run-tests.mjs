@@ -8495,6 +8495,72 @@ test('ACA2 closing an office in financial trouble ends rent and books outstandin
   assert.equal(g.getCrewDepartures()[0].port, 'new-canaan');
 });
 
+test('CFR1 the cash outlook schedules office rent and the last loan bill on their actual dates', () => {
+  const g = newFleetCommandGame({ shipCount: 1 });
+  assert.ok(g.leaseCompanyOffice('new-canaan').ok);
+  const office = g.getCompanyOffice().active;
+  g.loan.nextDueDay = g.day + 2;
+  g.loan.balance = 900;
+  const before = strip(g.toSave());
+  const outlook = g.getCashProjection();
+  assert.equal(outlook.rows.length, 14);
+  assert.deepEqual(strip(g.toSave()), before);
+  const bill = outlook.rows.find(({ day }) => day === g.loan.nextDueDay);
+  assert.equal(bill.loan, 900 + Math.round(900 * (g.loan.apr / 52)));
+  assert.equal(outlook.rows.filter(({ loan }) => loan > 0).length, 1);
+  assert.equal(outlook.rows.find(({ day }) => day === office.nextRent).rent, office.weeklyRent);
+  assert.equal(outlook.total, outlook.rows.reduce((sum, row) => sum + row.wages + row.dockFees + row.loan + row.rent, 0));
+  const loanDay = g.loan.nextDueDay;
+  play(g, 2);
+  assert.equal(g.ledger[loanDay].loan, bill.loan);
+  assert.equal(g.loan.balance, 0);
+});
+
+test('CFR2 an optional cash reserve stops a new autonomous convoy and keeps the offer playable', () => {
+  let { game: g, cargo, escort, id } = newFormationTrainingGame();
+  cargo.ship.fuel = 0;
+  escort.ship.fuel = 0;
+  assert.ok(g.setCashReserveDays(14).ok);
+  g.company.cash = g.getCashProjection(14).total + 50;
+  assert.ok(g.fleetCommandAction('group-dispatch', id, g.ship.location, 'sector').ok);
+  g = roundTrip(g);
+  play(g, 2);
+  assert.equal(g.cashReserveDays, 14);
+  assert.equal(g.fleetCommand.groups[0].run, null);
+  const quote = g.getFleetCommandView().groups[0].offers.find((offer) => offer.waitingForReserve && !offer.blocker);
+  assert.ok(quote);
+  assert.ok(g.fleetCommandAction('group-job', id, quote.to).ok);
+  assert.equal(g.fleetCommand.groups[0].run.job.automatic, false);
+  assert.equal(g.fleetCommand.groups[0].run.to, quote.to);
+  assert.equal(g.cashReserveDays, 14);
+});
+
+test('CFR3 a solo captain holds fuel purchases for the reserve while a specific owner approval can launch', () => {
+  const g = newFleetCommandGame({ shipCount: 2, seed: 1729 });
+  const [entry] = g.fleet;
+  entry.ship.fuel = 0;
+  assert.ok(g.setFleetOrder(entry.id, 'hold', false).ok);
+  assert.ok(g.setFleetOrder(entry.id, 'authority', 'independent').ok);
+  assert.ok(g.setCashReserveDays(7).ok);
+  g.company.cash = g.getCashProjection(7).total + 10;
+  let serial = 9000;
+  g.contractBoard.generateContract = () => ({
+    id: 'CT-' + serial++, type: 'Freight', origin: 'new-canaan', destination: 'arclight-yard',
+    expiryDay: g.day + 5, durationDays: 3, risk: 15, payout: 19000, cargoUnits: 12, requiredCrewMinimum: 1, requires: {}
+  });
+  play(g, 1);
+  assert.equal(entry.ship.travelPlan, null);
+  assert.equal(entry.ship.fuel, 0);
+  assert.ok(entry.reports.some((report) => report.includes('company cash reserve')));
+  assert.ok(g.setFleetOrder(entry.id, 'authority', 'approval').ok);
+  play(g, 1);
+  const available = g.getShipJobOffers(entry.id).find(({ blocker }) => !blocker);
+  assert.ok(available);
+  assert.ok(g.fleetCommandAction('ship-job', entry.id, available.contract.id).ok);
+  assert.equal(entry.ship.travelPlan.to, 'arclight-yard');
+  assert.equal(g.cashReserveDays, 7);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;

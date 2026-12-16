@@ -18,6 +18,7 @@ import { FLEET_RULES as F, SHIPYARD_RULES as R, SHIP_CLASSES } from '../data/shi
 import { systemById, laneDays } from '../data/systems.js';
 import { maybeFleetCall, handleResignation, pruneFollowUps, captainRecord } from './FleetCalls.js';
 import { advanceCaptainAuthority, loadAuthorityReview } from './CaptainAuthority.js';
+import { reserveBalance } from './CashPlan.js';
 import * as CrewCareer from './CrewCareer.js';
 import { recordSurveyJob } from './SurveyCharts.js';
 import { lanePlaces } from './Course.js';
@@ -1078,10 +1079,13 @@ function portDay(s, entry, view) {
     entry.jobOffers = [...entry.jobOffers.filter((offer) => offer.origin === here.id && offer.expiryDay >= s.day), ...ranked.map(({ contract }) => contract)].slice(0, F.offersPerDay);
     return;
   }
-  const best = ranked[0];
-  if (best) {
-    if (depart(s, entry, view, best.contract.destination, best.contract, best.contract.durationDays)) {
-      report(s, entry, `Took ${withArticle(best.contract.type)} job to ${systemById[best.contract.destination].short}: ${formatTallies(best.payout)}, ${best.chance}% odds, ${best.days} day(s).`, false);
+  if (ranked.length) {
+    const offersToTry = s.cashReserveDays ? ranked : ranked.slice(0, 1);
+    for (const offer of offersToTry) {
+      if (depart(s, entry, view, offer.contract.destination, offer.contract, offer.contract.durationDays, null, { protectReserve: true })) {
+        report(s, entry, `Took ${withArticle(offer.contract.type)} job to ${systemById[offer.contract.destination].short}: ${formatTallies(offer.payout)}, ${offer.chance}% odds, ${offer.days} day(s).`, false);
+        break;
+      }
     }
     return;
   }
@@ -1091,7 +1095,7 @@ function portDay(s, entry, view) {
     const region = workRegion(entry);
     const next = rng.pick(region ? open.filter((id) => systemById[id].region === region) : open.length ? open : here.connectedSystems);
     if (!next) return;
-    if (depart(s, entry, view, next, null, laneDays(here, systemById[next]))) {
+    if (depart(s, entry, view, next, null, laneDays(here, systemById[next]), null, { protectReserve: true })) {
       report(s, entry, `No suitable work at ${here.short} for ${entry.idleDays} days. Trying ${systemById[next].short}.`);
     }
   }
@@ -1232,7 +1236,7 @@ function beginFleetLeg(entry, view, to, days, contractId = null) {
 }
 
 // Tops up the tank on the company account and launches. False if it can't go.
-function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { ownerApproved = false } = {}) {
+function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { ownerApproved = false, protectReserve = false } = {}) {
   const { ship } = entry;
   const here = systemById[ship.location];
   if (contract && (!companyCanPost(s, contract.companyId, contract.type) || safetyBlocker(entry.crew, ship, contract, s.day))) return false;
@@ -1242,9 +1246,16 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { owne
   if (Regions.tollBlocker(s, ship.location, to, ship)) return false;
   const days = view.voyageDaysFor(to, baseDays);
   const toll = Regions.tollFor(s, ship.location, to, ship);
-  const available = ownerApproved ? Infinity : fundsToday(s, entry);
+  const budget = ownerApproved ? Infinity : fundsToday(s, entry);
+  const available = protectReserve && s.cashReserveDays ? Math.min(budget, Math.max(0, s.company.cash - reserveBalance(s))) : budget;
   const { price, units, required } = departureFuel(s, entry, view, days, available - toll);
-  if (toll > available || (available !== Infinity && ship.fuel + units < required)) return false;
+  if (toll > available || (available !== Infinity && ship.fuel + units < required)) {
+    if (available < budget && s.day - (entry.reserveNoticeDay ?? -99) >= 5) {
+      entry.reserveNoticeDay = s.day;
+      report(s, entry, 'Waiting for departure funds above the company cash reserve.', false);
+    }
+    return false;
+  }
   const cost = units * price + toll;
   if (cost > 0 && s.company.cash - cost < -DIFFICULTIES[s.difficulty].creditLimit) {
     if (entry.idleDays % 5 === 0) report(s, entry, `Can't cover fuel and tolls at ${here.short}: the company account is over its limit.`);

@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.52)
+## 1. Where things stand (v3.6.53)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.53 forecasts dated charges and lets owners protect a chosen payroll and bills reserve from spending on new autonomous work.
 
 V3.6.52 adds nine schools, nine field endorsements, and nine office locations so every sector has a place to train people and run a shore posting.
 

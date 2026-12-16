@@ -48,6 +48,7 @@ import { credentialOdds } from './CrewCredentials.js';
 import * as Hiring from './CrewHiringBoard.js';
 import * as Departures from './CrewDepartures.js';
 import * as Hq from './CompanyHq.js';
+import { CASH_RESERVE_DAYS, cashProjection, weeklyLoanBill } from './CashPlan.js';
 import { buyPortCare } from './PortCare.js';
 import * as FrontierWork from './FrontierWork.js';
 import * as SurveyCharts from './SurveyCharts.js';
@@ -130,6 +131,7 @@ export default class GameSession {
     this.hiringBoard = Hiring.newHiringBoard();
     this.crewDepartures = Departures.newDepartures();
     this.companyHq = Hq.newCompanyHq();
+    this.cashReserveDays = 0;
     this.rescueRecruit = null;
     this.introductions = [];
     this.waypointSurvivors = [];
@@ -317,6 +319,7 @@ export default class GameSession {
     s.ship = company.fleet[0];
     s.robotics = Robotics.loadRobotics(data.robotics, s.day);
     s.contacts = Contacts.loadContacts(s, data.contacts);
+    s.cashReserveDays = CASH_RESERVE_DAYS.includes(data.cashReserveDays) ? data.cashReserveDays : 0;
     s.surveyCharts = SurveyCharts.loadSurveyCharts(data.surveyCharts, s.day);
     s.longRoad = LongRoad.loadLongRoad(data.longRoad, s.day);
     s.navigationPins = Array.isArray(data.navigationPins) ? [...new Set(data.navigationPins.filter((id) =>
@@ -393,6 +396,7 @@ export default class GameSession {
       hiringBoard: deepCopy(this.hiringBoard),
       crewDepartures: deepCopy(this.crewDepartures),
       companyHq: deepCopy(this.companyHq),
+      cashReserveDays: this.cashReserveDays,
       rescueRecruit: deepCopy(this.rescueRecruit),
       introductions: [...this.introductions],
       waypointSurvivors: deepCopy(this.waypointSurvivors),
@@ -1099,6 +1103,15 @@ export default class GameSession {
   getHiringBoard() { return Hiring.hiringBoardView(this); }
   getCrewDepartures() { return Departures.departuresView(this); }
   getCompanyOffice() { return Hq.officeView(this); }
+  getCashProjection(days = 14) { return cashProjection(this, days); }
+  setCashReserveDays(value) {
+    const guard = this.guard();
+    if (guard) return guard;
+    const days = Number(value);
+    if (!CASH_RESERVE_DAYS.includes(days)) return this.say('Choose seven or fourteen reserve days, or turn the reserve off.', false);
+    this.cashReserveDays = days;
+    return this.say(days ? 'Autonomous jobs will leave ' + days + ' days of fixed costs in the account.' : 'Autonomous jobs will use the normal spending orders.');
+  }
   officeRoster() { return Hq.officeRoster(this); }
   officeCrewNames() { return Hq.officeCrewNames(this); }
   officeTuition(port, fee) { return Hq.officeTuition(this, port, fee); }
@@ -1969,10 +1982,9 @@ export default class GameSession {
   processLoan() {
     const loan = this.loan;
     if (!loan || loan.balance <= 0 || this.day < loan.nextDueDay) return;
-    const interest = Math.round(loan.balance * (loan.apr / 52));
+    const { interest, payment } = weeklyLoanBill(loan.balance, loan.apr, loan.weeklyPayment);
     loan.balance += interest;
     loan.interestTotal += interest;
-    const payment = Math.min(loan.weeklyPayment, loan.balance);
     if (this.company.cash >= payment) {
       this.company.cash -= payment;
       loan.balance -= payment;

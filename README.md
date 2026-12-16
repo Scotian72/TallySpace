@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.52**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.53**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.53 — Company cash outlook
+
+- Finances shows the next 14 days of wages, berth charges, loan installments and rent, with a dated running balance. The outlook uses current operations and scheduled expenses. Earnings and variable running costs still move the account as the company works.
+- Optionally reserve seven or fourteen days of fixed costs before captains spend money on a new autonomous job. You can still take a tender yourself or approve one directly.
 
 ### v3.6.52 — Regional schools
 
