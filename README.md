@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.55**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.56**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -25,7 +25,7 @@ The **Galactic Tally** is the standard unit of currency. Amounts in **Galactic T
 3. **Advance days.** One turn is one day: do whatever you need while docked, then press Next Day. Every voyage passes **action points**, named places along the lane like the Static or Carrow's Shadow. Your sensors forecast what's waiting at each one as a probability (raiders 64%, quiet 22%...), and you choose how to take it: steady, go around (a day longer), or run dark. When something is there, the game stops for your decision; a fight plays out round by round, picking a tactic each time. Click any station on the map to plot a multi-stop course.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard. The **Market** tab lets you trade nine goods: buy where a thing is made, sell where it's needed. You see live prices only where you're docked, so the price book shows what you saw last time.
-6. **Explore the atlas.** Open **Atlas** on the Bridge to browse ten regions and their gates. Open a sector chart to see local stations, shipyards, fuel, and named areas along each lane. The **Regions** tab shows station standing, faction ownership, local news, and conflicts. A 30,000 GT company transit licence opens the established gate network.
+6. **Explore the atlas.** Open **Atlas** on the Bridge to browse 20 sectors and their gates as you confirm regional charts. Open a sector chart to see local stations, shipyards, fuel, and named areas along each lane. The **Regions** tab shows station standing, faction ownership, local news, and conflicts. A 30,000 GT company transit licence opens the established gate network.
 7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
 8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*. The crew directory lists the written characters and where to meet them.
 9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Lose** if you miss three payments or stay past your overdraft limit for a week.
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.56 — Cash pressure at the dock
+
+- **Finances** offers a one-time payment deferral in the four days before an installment. It buys seven more days, adds a fixed quoted fee and regular interest to the balance, and preserves any existing strikes. The cash outlook and bulk advance warnings use the updated date.
+- Buy an exact number of fuel units in **Ship** to keep more working cash between jobs. Standard refueling remains available from the bridge and deck.
 
 ### v3.6.55 — Rescue teams
 

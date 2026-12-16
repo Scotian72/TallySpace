@@ -2,6 +2,22 @@
 // weekly payments. Interest accrues weekly on the remaining balance.
 import { LOAN_TERM_WEEKS } from '../data/rules.js';
 
+export function weeklyLoanBill(balance, annualRate, weeklyPayment) {
+  const interest = Math.round(balance * (annualRate / 52));
+  return { interest, payment: Math.min(weeklyPayment, balance + interest) };
+}
+
+export function loanDeferralQuote(loan, day, reputation) {
+  if (loan.balance <= 0) return null;
+  const { interest, payment } = weeklyLoanBill(loan.balance, loan.apr, loan.weeklyPayment);
+  const nextDue = loan.nextDueDay;
+  const fee = Math.max(100, Math.round(payment * (reputation >= 35 ? 0.07 : 0.10)));
+  const blocker = loan.deferral ? 'The company already used its loan deferral.'
+    : nextDue - day > 4 ? 'This offer opens four days before the next payment.'
+    : nextDue <= day ? 'This payment window has closed.' : null;
+  return { nextDue, resumedOn: nextDue + 7, fee, interest, payment, blocker };
+}
+
 export function amortizedWeeklyPayment(principal, apr, weeks = LOAN_TERM_WEEKS) {
   const r = apr / 52;
   if (r === 0) return Math.ceil(principal / weeks);

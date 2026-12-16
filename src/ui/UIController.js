@@ -339,6 +339,10 @@ export default class UIController {
 
   dispatch(action, arg, target) {
     if (action === 'goto-tab') { this.showTab(arg); return; }
+    if (action === 'refuel-custom') {
+      this.onAction('buy-fuel-units', this.el('refuel-units').value);
+      return;
+    }
     if (action === 'open-crew-review') {
       this.showTab(arg);
       this.el(`panel-${arg}`).querySelector('[data-safety-panel]')?.focus();
@@ -734,7 +738,7 @@ export default class UIController {
       const pick = classic.recommendation;
       const first = pick ? `Suggested job to ${esc(systemById[pick.contract.destination].short)} · ${pick.quote.chance}% success · ${signed(pick.net)} expected net.` : 'Compare the available jobs before launching.';
       const runway = classic.cashAfterPayment < 0 ? `${money(-classic.cashAfterPayment)} short if you stay docked.` : `${money(classic.cashAfterPayment)} left if you stay docked.`;
-      el.innerHTML = `<div><strong>Find your first contract</strong><p>${first} First payment ${money(classic.payment)} on day ${classic.paymentDay}. ${runway}</p></div>
+      el.innerHTML = `<div><strong>Find your first contract</strong><p>${first} Next payment ${money(classic.payment)} on day ${classic.paymentDay}. ${runway}</p></div>
         <button type="button" class="btn-primary" data-action="opening-contracts">${pick ? 'Review suggested job' : 'Open contracts'}</button>`;
     } else {
       el.replaceChildren();
@@ -1804,6 +1808,10 @@ export default class UIController {
             <button type="button" data-action="refuel" ${!docked || ship.fuel >= m.fuelCapacity || s.isOver ? 'disabled' : ''}>Refuel<small>${refuelLabel(s, m, true)} at ${money(s.fuelPriceAt(here.id))}/unit</small></button>
             ${repairBtns}
           </div>
+          ${docked && ship.fuel < m.fuelCapacity ? `<div class="controls">
+            <label>Fuel units <input id="refuel-units" type="number" min="1" step="1" max="${Math.floor(m.fuelCapacity - ship.fuel)}" ${s.isOver ? 'disabled' : ''}></label>
+            <button type="button" class="btn-secondary" data-action="refuel-custom" ${s.isOver ? 'disabled' : ''}>Buy fuel</button>
+          </div>` : ''}
         </div>
       </div>
       <div class="panel">
@@ -3143,6 +3151,7 @@ export default class UIController {
     const reserve = Math.max(reserveBalance(s), loan.weeklyPayment * 2 + (s.dailyWages + s.fleetWages + s.officeDailyCosts) * 7);
     const spare = Math.max(0, Math.floor((company.cash - reserve) / 1000) * 1000);
     const canPay = loan.balance > 0 && company.cash > 0 && !s.isOver;
+    const deferral = s.getLoanDeferral();
     const rows = [];
     for (let d = s.day; d > Math.max(0, s.day - 10); d -= 1) {
       const r = s.ledger[d];
@@ -3167,7 +3176,7 @@ export default class UIController {
       <div class="fin-grid">
         ${loan.principal === 0 ? `<div class="panel loan-card"><div class="panel-head"><h2>${icon('loan')} No loan</h2></div><p>You owe nobody. Everything you have is paid for${s.ship.hangar ? `, including the ${esc(s.ship.name)}` : ''}.</p></div>` : ''}
         <div class="panel loan-card" ${loan.principal === 0 ? 'hidden' : ''}>
-          <div class="panel-head"><h2>${icon('loan')} Ship loan: ${esc(loan.lender)}</h2><span class="subtext">${(loan.apr * 100).toFixed(0)}% APR · 2-year term</span></div>
+          <div class="panel-head"><h2>${icon('loan')} Ship loan: ${esc(loan.lender)}</h2><span class="subtext">${(loan.apr * 100).toFixed(0)}% APR · weekly installments</span></div>
           <div class="loan-progress">${bar(paidPct, { color: 'var(--good)', cls: 'bar--big' })}<span>${pct(paidPct)} paid</span></div>
           <div class="kv-grid">
             <div class="kv"><span>Balance</span><strong>${money(loan.balance)}</strong></div>
@@ -3177,8 +3186,12 @@ export default class UIController {
             <div class="kv"><span>Missed payments</span><strong class="${loan.strikes ? 'bad' : ''}">${loan.strikes}/${m.strikeLimit} strikes</strong></div>
             <div class="kv"><span>On-time streak</span><strong>${loan.onTimeStreak}${loan.strikes ? ' (6 clears a strike)' : ''}</strong></div>
             <div class="kv"><span>Weeks left at this rate</span><strong>${Number.isFinite(m.loanWeeksLeft) ? m.loanWeeksLeft : '∞'}</strong></div>
-            <div class="kv"><span>Interest paid</span><strong>${money(loan.interestTotal)}</strong></div>
+            <div class="kv"><span>Interest charged</span><strong>${money(loan.interestTotal)}</strong></div>
           </div>
+          ${loan.deferral ? `<p class="subtext">Day ${loan.deferral.day} · You used the one-time deferral. ${money(loan.deferral.fee + loan.deferral.interest)} was added to the loan balance.</p>` : ''}
+          ${deferral && !deferral.blocker ? `<h3>Move one payment</h3>
+            <p>The day ${deferral.nextDue} bill of ${money(deferral.payment)} moves to day ${deferral.resumedOn}. The lender will add ${money(deferral.fee)} in fees and ${money(deferral.interest)} in interest to your balance. Existing strikes still count.</p>
+            <button type="button" class="btn-secondary" data-action="defer-loan-payment" ${s.guard() ? 'disabled' : ''}>Defer to day ${deferral.resumedOn}</button>` : ''}
           <h3>Pay extra</h3>
           <p class="subtext">Extra payments go straight to the balance and cut future interest. The weekly payment stays the same, so you finish sooner rather than paying less each week. Keep enough for the next payments and payroll.</p>
           <div class="controls">

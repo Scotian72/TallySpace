@@ -8655,6 +8655,75 @@ test('RT2 relief ship crew boundaries rule out combat and still let other ships 
   assert.equal(game.getPatrolSafety('reach').rescues, 1);
 });
 
+
+test('LD1 a one-time deferral shifts the scheduled bill and capitalizes only the quoted cost', () => {
+  const g = newTestGame();
+  assert.ok(!g.deferLoanPayment().ok);
+  g.day = g.loan.nextDueDay - 1;
+  g.company.cash = 900;
+  g.loan.strikes = 2;
+  const quote = g.getLoanDeferral();
+  const balance = g.loan.balance;
+  const interestTotal = g.loan.interestTotal;
+  assert.ok(!quote.blocker);
+  assert.ok(g.buildAlerts().some(({ message }) => message.includes('one-week deferral')));
+  assert.ok(g.deferLoanPayment().ok);
+  assert.equal(g.company.cash, 900);
+  assert.equal(g.loan.balance, balance + quote.fee + quote.interest);
+  assert.equal(g.loan.interestTotal, interestTotal + quote.interest);
+  assert.equal(g.loan.nextDueDay, quote.resumedOn);
+  assert.equal(g.loan.strikes, 2);
+  assert.ok(!g.deferLoanPayment().ok);
+  const loaded = roundTrip(g);
+  const rows = loaded.getCashProjection().rows;
+  assert.equal(rows.find(({ day }) => day === quote.nextDue).loan, 0);
+  assert.equal(rows.find(({ day }) => day === quote.resumedOn).loan, quote.payment);
+  loaded.day = quote.nextDue;
+  loaded.processLoan();
+  assert.equal(loaded.loan.paymentsMade, 0);
+  assert.equal(loaded.loan.strikes, 2);
+  loaded.day = quote.resumedOn;
+  loaded.company.cash = 0;
+  loaded.processLoan();
+  assert.equal(loaded.endReason, 'repossessed');
+});
+
+test('LD2 refinancing retains the company deferral and valid old saves can still request one', () => {
+  const g = atYardWithCash(60000);
+  g.loan.balance = 40000;
+  g.day = g.loan.nextDueDay - 2;
+  const old = roundTrip(g);
+  assert.ok(!old.getLoanDeferral().blocker);
+  assert.ok(old.deferLoanPayment().ok);
+  const used = { ...old.loan.deferral };
+  assert.ok(old.buyUsedShip(old.getShipMarket()[0].id, true).ok);
+  const upgraded = roundTrip(old);
+  assert.deepEqual(upgraded.loan.deferral, used);
+  assert.match(upgraded.getLoanDeferral().blocker, /already used/);
+  const invalid = upgraded.toSave();
+  invalid.loan.deferral.fee = -1;
+  assert.ok(validateSave(invalid).repairs.some((line) => line.includes('deferral')));
+});
+
+
+test('LD3 exact dockside fuel purchases stay within the requested amount and charge its local price', () => {
+  const g = newTestGame();
+  const price = g.fuelPriceAt(g.ship.location);
+  g.company.cash = price * 11;
+  const fuel = g.ship.fuel;
+  assert.ok(!g.refuel(1.5).ok);
+  assert.ok(!g.refuel(12).ok);
+  assert.equal(g.ship.fuel, fuel);
+  assert.equal(g.company.cash, price * 11);
+  assert.ok(g.refuel(4).ok);
+  assert.equal(g.ship.fuel, fuel + 4);
+  assert.equal(g.company.cash, price * 7);
+  assert.equal(g.ledger[g.day].fuel, price * 4);
+  assert.ok(g.refuel().ok);
+  assert.equal(g.ship.fuel, fuel + 11, 'normal refuelling still purchases available stock');
+  assert.equal(g.company.cash, 0);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;

@@ -19,7 +19,7 @@ import * as Course from '../engine/Course.js';
 import * as Trade from '../engine/Trade.js';
 import { TRADE_RULES } from '../data/trade.js';
 import { raiderThreat } from '../data/waypointEvents.js';
-import { CONTRACT_TYPES } from '../data/rules.js';
+import { CONTRACT_TYPES, DIFFICULTIES } from '../data/rules.js';
 import { DERELICT_SYSTEMS, DERELICT_RULES, SYSTEM_ORDER } from '../data/derelict.js';
 import { SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes.js';
 import { CRISES } from '../data/factions.js';
@@ -206,12 +206,16 @@ export default class AutoplayBot {
     const s = this.session;
     const { ship, company } = s;
     const careful = this.style === 'careful';
+    const lastStrike = s.loan.balance > 0 && s.loan.strikes >= DIFFICULTIES[s.difficulty].strikeLimit - 1;
     if (careful && s.fleet.some((entry) => entry.rescue)) {
       for (const call of s.getFleetReliefView()) {
         if (call.canBook && !call.helper) this.act('BOOK_FUEL_RELIEF', s.fleetCommandAction('relief-tender', call.id));
       }
     }
     if (careful) {
+      const quote = s.getLoanDeferral();
+      if (quote && !quote.blocker && quote.nextDue === s.day + 1 && lastStrike
+        && s.getCashProjection(1).closingCash < 0) this.act('DEFER_LOAN', s.deferLoanPayment());
       this.manageCrewDebriefs();
       if (company.cash > this.reserve()) {
         for (const call of s.getPublicDistressView()) {
@@ -244,7 +248,10 @@ export default class AutoplayBot {
     if (careful) this.manageLoan();
 
     if (ship.fuel < s.getFuelCapacity() * 0.75 && company.cash > 500) {
-      if (this.act('REFUEL', s.refuel()).ok) this.report.refuelsPerformed += 1;
+      const lean = careful && lastStrike && company.cash < this.reserve();
+      const voyageStock = Math.min(s.getFuelCapacity(), s.getVoyageFuel(8));
+      const units = Math.max(0, Math.min(voyageStock - Math.floor(ship.fuel), Math.floor(company.cash / s.fuelPriceAt(ship.location))));
+      if ((!lean || units > 0) && this.act('REFUEL', s.refuel(lean ? units : null)).ok) this.report.refuelsPerformed += 1;
     }
     // While the derelict is adrift every Galactic Tally goes to her: patch only what's needed.
     const saving = Derelict.isAdrift(s);

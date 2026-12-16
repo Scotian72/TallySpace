@@ -101,7 +101,8 @@ function completePurchase(s, newShip, quote, financed, label) {
   const strikes = prior.strikes;
   const missed = prior.missedPayments;
   if (financed && quote.principal > 0) {
-    s.loan = { ...createLoan({ principal: quote.principal, apr: DIFFICULTIES[s.difficulty].apr, startDay: s.day }), strikes, missedPayments: missed, onTimeStreak: prior.onTimeStreak };
+    s.loan = { ...createLoan({ principal: quote.principal, apr: DIFFICULTIES[s.difficulty].apr, startDay: s.day }), strikes, missedPayments: missed,
+      onTimeStreak: prior.onTimeStreak, ...(prior.deferral ? { deferral: prior.deferral } : {}) };
   } else {
     // Owned outright. If this clears the original loan, checkLoanPaidOff below
     // records the payoff (and wins the game if it was still running).

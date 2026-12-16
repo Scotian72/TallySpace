@@ -129,9 +129,10 @@ const handlers = {
   render: () => render(),
   'advance-1': () => advance(1),
   'advance-10': () => {
-    const loan = session.loan;
-    const due = loan.balance > 0 && loan.nextDueDay - session.day <= 10 && session.company.cash < Math.min(loan.weeklyPayment, loan.balance);
-    if (due && !window.confirm(`A ${formatTallies(loan.weeklyPayment)} loan payment is due on day ${loan.nextDueDay} and you can't cover it yet. Advance anyway?`)) return;
+    const shortfall = session.getCashProjection(10).rows.find(({ loan, cash }) => loan > 0 && cash < 0);
+    const deferral = session.getLoanDeferral();
+    const option = deferral && !deferral.blocker ? ' A one-week deferral is available under Finances.' : '';
+    if (shortfall && !window.confirm(`The cash outlook is short for the ${formatTallies(shortfall.loan)} loan payment on day ${shortfall.day}.${option} Advance anyway?`)) return;
     advance(10);
   },
   hire: (i) => commit(session.hireCrew(Number(i))),
@@ -198,6 +199,7 @@ const handlers = {
   },
   rest: () => commit(session.restCrew()),
   refuel: () => commit(session.refuel()),
+  'buy-fuel-units': (amount) => commit(session.refuel(Number(amount))),
   'buy-licence': () => commit(session.buyGateLicence()),
   repair: (scope) => commit(session.repairShip(scope)),
   'set-mode': (mode) => commit(session.setShipMode(mode)),
@@ -340,6 +342,7 @@ const handlers = {
     if (name != null) commit(session.renameShip(name));
   },
   'pay-loan': (amount) => commit(session.payLoanExtra(Number(amount))),
+  'defer-loan-payment': () => commit(session.deferLoanPayment()),
   'crew-review': ({ ship, name, job, response }) => commit(session.reviewCrewJob(ship, name, job, response)),
   'event-choice': (i) => commit(session.chooseEventOption(Number(i))),
   'pass-opportunity': () => commit(session.passOpportunity()),

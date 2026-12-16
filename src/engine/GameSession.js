@@ -10,7 +10,7 @@ import CrewMember, { MAX_LEVEL, XP_PER_LEVEL, xpToNextLevel } from './CrewMember
 import ContractBoard from './ContractBoard.js';
 import CrewGenerator from './CrewGenerator.js';
 import { createGameFromSetup, createDerelictGameFromSetup } from './GameFactory.js';
-import { createLoan, weeksRemaining } from './Loan.js';
+import { createLoan, loanDeferralQuote, weeklyLoanBill, weeksRemaining } from './Loan.js';
 import { computeShipModifiers, modValue, personalEffects } from './Modifiers.js';
 import { maybeTriggerEvent, resolveEvent, startEvent, opportunity, eventOptions, letOpportunityPass } from './EventDirector.js';
 import { computeCareer } from './Career.js';
@@ -48,7 +48,7 @@ import { credentialOdds } from './CrewCredentials.js';
 import * as Hiring from './CrewHiringBoard.js';
 import * as Departures from './CrewDepartures.js';
 import * as Hq from './CompanyHq.js';
-import { CASH_RESERVE_DAYS, cashProjection, weeklyLoanBill } from './CashPlan.js';
+import { CASH_RESERVE_DAYS, cashProjection } from './CashPlan.js';
 import { buyPortCare } from './PortCare.js';
 import * as FrontierWork from './FrontierWork.js';
 import * as SurveyCharts from './SurveyCharts.js';
@@ -963,14 +963,17 @@ export default class GameSession {
 
   getRestCost() { return Math.round(this.dailyWages * 0.65) + 150; }
 
-  refuel() {
+  refuel(requested = null) {
     const g = this.guard(); if (g) return g;
     const system = this.currentSystem;
     const missing = this.getFuelCapacity() - this.ship.fuel;
     if (this.ship.travelPlan) return this.say('Cannot refuel while in transit.', false);
     if (missing <= 0) return this.say('Fuel tanks already full.', false);
     const price = this.fuelPriceAt(system.id);
-    const units = Math.min(missing, Math.floor(Math.max(0, this.company.cash) / price));
+    const available = Math.min(missing, Math.floor(Math.max(0, this.company.cash) / price));
+    if (requested !== null && (!Number.isSafeInteger(requested) || requested <= 0)) return this.say('Enter a whole number of fuel units above zero.', false);
+    if (requested !== null && requested > available) return this.say(`You can buy up to ${Math.floor(available)} fuel units at ${formatTallies(price)}/unit right now.`, false);
+    const units = requested ?? available;
     if (units <= 0) return this.say(`Cannot refuel: fuel is ${formatTallies(price)}/unit and cash is ${formatTallies(this.company.cash)}.`, false);
     const spend = units * price;
     this.company.cash -= spend;
@@ -1053,6 +1056,22 @@ export default class GameSession {
     this.say(`Paid ${formatTallies(pay)} extra toward the ship loan. Balance: ${formatTallies(Math.round(this.loan.balance))}.`);
     this.checkLoanPaidOff();
     return { ok: true, message: this.lastMessage };
+  }
+
+  getLoanDeferral() { return loanDeferralQuote(this.loan, this.day, this.reputation); }
+
+  deferLoanPayment() {
+    const blocked = this.guard();
+    if (blocked) return blocked;
+    const quote = this.getLoanDeferral();
+    if (!quote || quote.blocker) return this.say(quote?.blocker ?? 'The loan has been paid off.', false);
+    const { fee, interest, nextDue, resumedOn } = quote;
+    const loan = this.loan;
+    loan.balance += fee + interest;
+    loan.interestTotal += interest;
+    loan.nextDueDay = resumedOn;
+    loan.deferral = { day: this.day, deferredDay: nextDue, fee, interest };
+    return this.say(`${loan.lender} moved your payment to day ${resumedOn}. ${formatTallies(fee + interest)} in fees and interest was added to the balance.`);
   }
 
   travel(destinationId, { fromCourse = false } = {}) {
@@ -2100,7 +2119,14 @@ export default class GameSession {
     const dueIn = loan.nextDueDay - this.day;
     if (this.overdraftDays > 0) alerts.push({ level: 'critical', message: `Over the overdraft limit: ${BANKRUPTCY_GRACE_DAYS - this.overdraftDays} day(s) before the bank closes the company` });
     else if (company.cash < 0) alerts.push({ level: 'critical', message: `In debt: ${formatTallies(Math.abs(company.cash))} of ${formatTallies(limit)} overdraft used` });
-    if (loan.balance > 0 && dueIn <= 2 && company.cash < Math.min(loan.weeklyPayment, loan.balance)) alerts.push({ level: 'critical', message: `Loan payment of ${formatTallies(loan.weeklyPayment)} due in ${dueIn} day(s) — not enough cash` });
+    if (loan.balance > 0 && dueIn > 0 && dueIn <= 2) {
+      const [due] = this.getCashProjection(dueIn).rows.slice(-1);
+      if (due.cash < 0) {
+        const quote = this.getLoanDeferral();
+        alerts.push({ level: 'critical', message: `Cash is short for the day ${loan.nextDueDay} loan payment.`
+          + (!quote.blocker ? ' Finances has a one-week deferral offer.' : '') });
+      }
+    }
     if (loan.strikes > 0) alerts.push({ level: 'warning', message: `${loan.strikes} missed payment strike(s) — ${DIFFICULTIES[this.difficulty].strikeLimit} and the bank takes the ship` });
     if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing ${formatTallies((this.dailyWages + this.getDockFee()))}/day` });
     if (ship.integrity < 35) alerts.push({ level: 'critical', message: `Hull at ${ship.integrity}% — ${ship.integrity < 20 ? 'cannot launch' : 'repair soon'}` });

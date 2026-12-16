@@ -37,6 +37,14 @@ export function validateSave(input) {
   if (!Array.isArray(data.company.crew) || !data.company.crew.length) fail('Save has no crew.');
   if (!Array.isArray(data.ships) || !data.ships.length) fail('Save has no ship.');
   if (!data.loan || !isNum(data.loan.balance) || data.loan.balance < 0 || !isNum(data.loan.weeklyPayment)) fail('Save has an invalid ship loan.');
+  const deferral = data.loan.deferral;
+  if (deferral && (!Number.isSafeInteger(deferral.day) || deferral.day < 1 || deferral.day > data.day
+    || !Number.isSafeInteger(deferral.deferredDay) || deferral.deferredDay <= deferral.day || deferral.deferredDay > deferral.day + 4
+    || !Number.isSafeInteger(deferral.fee) || deferral.fee < 100
+    || !Number.isSafeInteger(deferral.interest) || deferral.interest < 0)) {
+    delete data.loan.deferral;
+    repairs.push('invalid lender deferral removed');
+  }
   if (!data.rng || !isNum(data.rng.seed)) fail('Save is missing its random seed.');
   if (!isNum(data.rng.state)) { data.rng.state = data.rng.seed; repairs.push('random state reset from seed'); }
 

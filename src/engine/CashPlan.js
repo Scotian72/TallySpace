@@ -2,14 +2,10 @@ import { HQ_RULES } from '../data/companyHq.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
 import { systemById } from '../data/systems.js';
 import { partyWages } from './Derelict.js';
+import { weeklyLoanBill } from './Loan.js';
 
 export const CASH_RESERVE_DAYS = [0, 7, 14];
 const loanInterval = 7;
-
-export function weeklyLoanBill(balance, annualRate, weeklyPayment) {
-  const interest = Math.round(balance * (annualRate / 52));
-  return { interest, payment: Math.min(weeklyPayment, balance + interest) };
-}
 
 export function cashProjection(s, days = 14) {
   const lease = s.companyHq.active;
