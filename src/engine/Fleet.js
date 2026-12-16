@@ -41,6 +41,7 @@ import { REGIONS } from '../data/regions.js';
 import { smallCraftOf, canFlyContract } from '../data/smallCraft.js';
 import { berthValue, clearSoldCraft, flightCrewBlocker, stowedCraft } from './Hangar.js';
 import { destinationAccess, notePort } from './Contacts.js';
+import { checkIn, itineraryOrder, normalizeDispatch, pendingStops } from './DispatchItinerary.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const deepCopy = (value) => JSON.parse(JSON.stringify(value));
@@ -83,9 +84,7 @@ export function normalizeOrders(raw = {}) {
   if (!Object.hasOwn(COMMAND_AUTHORITY, o.authority)) o.authority = 'independent';
   if (!Object.hasOwn(REGIONS, o.workRegion)) o.workRegion = null;
   if (!CAPTAIN_SPENDING_LIMITS.includes(o.spendLimit)) o.spendLimit = null;
-  const dispatch = o.dispatch;
-  o.dispatch = dispatch && Object.hasOwn(systemById, dispatch.port) && Object.hasOwn(DISPATCH_MODES, dispatch.mode)
-    ? { port: dispatch.port, mode: dispatch.mode, arrived: dispatch.arrived === true } : null;
+  o.dispatch = normalizeDispatch(o.dispatch, DISPATCH_MODES);
   return o;
 }
 
@@ -707,6 +706,12 @@ export function shipDispatchBlocker(s, entry, port, mode) {
   return destinationAccess(s, from, port);
 }
 
+export function setShipItinerary(s, entry, ports, mode) {
+  Object.assign(entry.orders, { sendTo: null, hold: false, dispatch: itineraryOrder(ports, mode), workRegion: systemById[ports.at(-1)].region });
+  entry.idleDays = 0;
+  entry.jobOffers = [];
+}
+
 export function dispatchShip(s, id, port, mode) {
   const entry = getFleetShip(s, id);
   const blocker = shipDispatchBlocker(s, entry, port, mode);
@@ -736,6 +741,7 @@ function workRegion(entry) {
 
 export function shipJobOffers(s, entry) {
   if (entry.orders.authority !== 'approval' || entry.ship.travelPlan || entry.orders.hold || entry.orders.dispatch?.mode === 'hold'
+    || pendingStops(entry.orders.dispatch).length
     || dispatchDestination(entry) || s.taskFleetFor(entry.id) || ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return [];
   const view = fleetView(s, entry);
   return entry.jobOffers.filter((job) => job.expiryDay >= s.day && job.origin === entry.ship.location)
@@ -985,7 +991,7 @@ function portDay(s, entry, view) {
   }
 
   const dispatch = orders.dispatch;
-  if (dispatch?.port === ship.location) dispatch.arrived = true;
+  if (dispatch?.port === ship.location && !checkIn(s, ship.name, dispatch, here.id)) dispatch.arrived = true;
   const destination = dispatchDestination(entry) ?? orders.sendTo;
   if (destination && destination !== ship.location) {
     const hop = nextHop(ship.location, destination, (a, b) => fleetLaneOpen(s, ship, a, b));
@@ -1222,6 +1228,7 @@ function travelDay(s, entry, view, mods) {
   ship.travelPlan = null;
   Demand.finishAssignmentVoyage(s, entry);
   notePort(s, destination.id);
+  checkIn(s, ship.name, entry.orders.dispatch, destination.id);
   if (entry.orders.sendTo === ship.location) {
     entry.orders.sendTo = null;
     entry.orders.hold = true;

@@ -16,7 +16,7 @@ function responder(s, id) {
 function willingUnit(s, unit, port) {
   if (!unit?.entries.length || unit.entries.some((entry) => !entry)) return false;
   const dispatch = unit.group ? unit.group.order : unit.entries[0].orders.dispatch;
-  return dispatch?.port === port && dispatch.mode === 'hold'
+  return dispatch?.port === port && dispatch.mode === 'hold' && !dispatch.itinerary
     && (unit.group || !s.taskFleetFor(unit.entries[0].id));
 }
 
@@ -32,6 +32,11 @@ export function assignedElsewhere(s, id) {
     if (group.battleReports.some((report) => report.assistance?.id === id && ongoing(report.assistance))) return true;
   }
   return (s.publicDistress?.calls ?? []).some((call) => call.assistance?.id === id && ongoing(call.assistance));
+}
+
+export function reliefInProgress(s, id) {
+  return assignedElsewhere(s, id) || (s.publicDistress?.calls ?? []).some((call) => !call.outcome
+    && call.assistance?.id === id && !call.assistance.redirected);
 }
 
 function reportArchive(s) {

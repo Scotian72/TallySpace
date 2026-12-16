@@ -7277,6 +7277,99 @@ test('MI2 saved chart pins validate confirmed ports and remain independent of sh
   assert.deepEqual(GameSession.fromSave(data).navigationPins, ['vesta-ring']);
 });
 
+test('IT1 a ship finishes its current leg and checks in at three saved stops in order', () => {
+  let g = newFleetCommandGame({ shipCount: 2 });
+  const [{ id }] = g.fleet;
+  const flagship = g.ship.location;
+  const travel = g.fleetCommandAction('ship-dispatch', id, 'arclight-yard', 'hold');
+  assert.ok(travel.ok, travel.message);
+  play(g, 1);
+  const previous = g.getFleetShip(id).ship.travelPlan.to;
+  const ports = ['vesta-ring', 'kejik-gate', 'new-canaan'];
+  const estimate = g.previewFleetItinerary(id, ports);
+  assert.equal(estimate.blocked, false);
+  assert.ok(estimate.stops.every(({ days }, i) => !i || days > estimate.stops[i - 1].days));
+  const order = g.fleetCommandAction('itinerary', id, ports, 'hold');
+  assert.ok(order.ok, order.message);
+  g = roundTrip(g);
+  assert.equal(g.getFleetShip(id).ship.travelPlan.to, previous);
+  const seen = new Map();
+  for (let i = 0; i < 35 && !g.getFleetShip(id).orders.dispatch.arrived; i += 1) {
+    play(g, 1);
+    const entry = g.getFleetShip(id);
+    const { next } = entry.orders.dispatch.itinerary;
+    if (next && !seen.has(next)) seen.set(next, entry.ship.location);
+    if (next === 1 && !entry.ship.travelPlan) g = roundTrip(g);
+  }
+  const entry = g.getFleetShip(id);
+  assert.deepEqual([...seen.values()], ports);
+  assert.equal(entry.orders.dispatch.itinerary.next, ports.length);
+  assert.equal(entry.orders.dispatch.mode, 'hold');
+  assert.equal(g.ship.location, flagship);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('IT2 a fleet completes its stops before activating the final sector patrol', () => {
+  let g = newFleetCommandGame({ shipCount: 3 });
+  assert.ok(g.fleetCommandAction('create', 'Two Hulls').ok);
+  const [{ id }] = g.fleetCommand.groups;
+  for (const entry of g.fleet) assert.ok(g.fleetCommandAction('assign', entry.id, id).ok);
+  const ports = ['arclight-yard', 'vesta-ring'];
+  assert.ok(g.fleetCommandAction('itinerary', id, ports, 'patrol').ok);
+  assert.equal(g.fleetCommand.groups[0].patrol, null);
+  assert.equal(g.fleetCommandAction('group-job', id, ports[0]).ok, false);
+  for (let i = 0; i < 12 && !g.fleetCommand.groups[0].patrol; i += 1) play(g, 1);
+  assert.equal(g.fleetCommand.groups[0].order.itinerary.next, 1);
+  g = roundTrip(g);
+  assert.equal(g.fleetCommand.groups[0].patrol.base, ports[1]);
+  assert.equal(g.fleetCommand.groups[0].order.arrived, false);
+  for (let i = 0; i < 12 && !g.fleetCommand.groups[0].order.arrived; i += 1) play(g, 1);
+  assert.equal(g.fleetCommand.groups[0].order.itinerary.next, 2);
+  assert.equal(g.fleetCommand.groups[0].order.mode, 'patrol');
+  assert.ok(g.fleet.every(({ ship }) => ship.location === ports[1]));
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('IT3 multi-stop orders respect late gate checks and can be stood down underway', () => {
+  const g = newFleetCommandGame({ shipCount: 2 });
+  const [entry] = g.fleet;
+  g.gateLicence = null;
+  assert.match(g.fleetCommandAction('itinerary', entry.id, ['kejik-gate', 'lantern-gate'], 'hold').message, /licence/i);
+  assert.equal(entry.orders.dispatch, null);
+  assert.equal(g.fleetCommandAction('itinerary', entry.id, ['vesta-ring', 'vesta-ring'], 'hold').ok, false);
+  assert.equal(g.fleetCommandAction('itinerary', entry.id, ['vesta-ring'], 'hold').ok, false);
+  assert.ok(g.fleetCommandAction('itinerary', entry.id, ['arclight-yard', 'vesta-ring'], 'hold').ok);
+  play(g, 1);
+  const originalLeg = { ...entry.ship.travelPlan };
+  assert.ok(originalLeg.to);
+  assert.ok(g.fleetCommandAction('stand-down-itinerary', entry.id).ok);
+  assert.equal(entry.orders.dispatch, null);
+  assert.equal(entry.orders.hold, true);
+  assert.equal(entry.ship.travelPlan.to, originalLeg.to);
+  play(g, 8);
+  assert.equal(entry.ship.location, originalLeg.to);
+  assert.equal(entry.ship.travelPlan, null);
+});
+
+test('IT4 a ship diverted to a real distress call resumes its saved itinerary after the response', () => {
+  const { game, id, helper } = newCombatReliefGame();
+  let g = game;
+  play(g, 1);
+  const order = ['vesta-ring', 'kejik-gate'];
+  assert.ok(g.fleetCommandAction('itinerary', helper, order, 'hold').ok);
+  const result = g.fleetCommandAction('combat-relief', id, 'assist', helper);
+  assert.ok(result.ok, result.message);
+  assert.deepEqual(g.getFleetShip(helper).orders.dispatch.resume.itinerary.ports, order);
+  assert.equal(g.getFleetShip(helper).orders.dispatch.itinerary, undefined);
+  g = roundTrip(g);
+  assert.deepEqual(g.getFleetShip(helper).orders.dispatch.resume.itinerary.ports, order);
+  for (let i = 0; i < 15 && g.getFleetShip(helper).orders.dispatch?.resume; i += 1) play(g, 1);
+  assert.deepEqual(g.getFleetShip(helper).orders.dispatch.itinerary.ports, order);
+  assert.equal(g.getFleetShip(helper).orders.dispatch.port, order[0]);
+  assert.ok(g.company.eventLog.some((line) => line.includes('resumed its itinerary')));
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;

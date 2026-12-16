@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.35)
+## 1. Where things stand (v3.6.36)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.36 adds two- to six-stop remote itineraries, checkpoint reports, final work and patrol orders, and resumption after a distress diversion.
 
 V3.6.35 adds a Bridge chart finder for services, trading, companies, ports, route locations and confirmed gates. Saved port pins make regular destinations quick to find again.
 

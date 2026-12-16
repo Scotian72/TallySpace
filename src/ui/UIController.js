@@ -5,6 +5,7 @@ import { carrierOperation } from '../engine/CompanyMarket.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_TIERS } from '../data/companies.js';
 import { companyOffer } from './CompanyWork.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
+import { ITINERARY_LIMIT, pendingStops } from '../engine/DispatchItinerary.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
 import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { systems, systemById, systemsIn } from '../data/systems.js';
@@ -216,6 +217,7 @@ export default class UIController {
     this.mapSelection = null;
     this.mapDispatch = '';
     this.mapArrivalOrder = 'hold';
+    this.itineraryDraft = [];
     this.mapRegion = null; // null: follow the ship
     this.mapOverview = false;
     this.chartQuery = '';
@@ -382,9 +384,32 @@ export default class UIController {
       return;
     }
     if (action === 'map-dispatch-target' || action === 'map-arrival-order') {
-      if (action === 'map-dispatch-target') this.mapDispatch = arg;
-      else this.mapArrivalOrder = arg;
+      if (action === 'map-dispatch-target') {
+        this.mapDispatch = arg;
+        this.itineraryDraft = [];
+      } else this.mapArrivalOrder = arg;
       this.onAction('render');
+      return;
+    }
+    if (action === 'map-add-stop') {
+      if (this.itineraryDraft.length < ITINERARY_LIMIT && arg !== this.itineraryDraft.at(-1)) this.itineraryDraft.push(arg);
+      this.mapSelection = null;
+      this.onAction('render');
+      this.el('chart-query')?.focus();
+      return;
+    }
+    if (action === 'map-remove-stop' || action === 'map-clear-stops') {
+      if (action === 'map-clear-stops') this.itineraryDraft = [];
+      else this.itineraryDraft.splice(Number(arg), 1);
+      this.onAction('render');
+      this.el('chart-query')?.focus();
+      return;
+    }
+    if (action === 'map-issue-itinerary') {
+      const ports = this.itineraryDraft;
+      this.itineraryDraft = [];
+      this.mapSelection = null;
+      this.onAction('fleet-command', { command: 'itinerary', args: [this.mapDispatch, ports, arg] });
       return;
     }
     if (action === 'company-call') {
@@ -401,6 +426,7 @@ export default class UIController {
       return;
     }
     if (action === 'show-on-chart') {
+      if (this.mapDispatch !== arg) this.itineraryDraft = [];
       this.mapDispatch = arg;
       this.mapSelection = null;
       this.mapOverview = false;
@@ -774,6 +800,7 @@ export default class UIController {
       ${captainSpendOptions().map(([value, label]) => `<option value="${value}" ${String(ship.orders.spendLimit ?? '') === String(value) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : '';
     const status = ship ? s.fleetStatus(ship).text : group ? s.getFleetCommandView().groups.find(({ id }) => id === group.id).status : null;
     const currentOrder = ship?.orders.dispatch ?? group?.order;
+    const draft = selected ? this.itineraryDraft ?? [] : [];
     return `<section class="dispatch-panel" aria-label="Map orders">
       <div class="dispatch-fields">
         <label>Chart orders for <select data-action="map-dispatch-target">
@@ -782,19 +809,47 @@ export default class UIController {
           ${s.fleet.filter((entry) => !s.taskFleetFor(entry.id)).map((entry) => `<option value="${esc(entry.id)}" ${selected === entry.id ? 'selected' : ''}>${esc(entry.ship.name)}</option>`).join('')}
         </select></label>
         ${scope}
-        ${selected ? `<label>On arrival <select data-action="map-arrival-order">${Object.entries(modes).map(([key, label]) => `<option value="${key}" ${arrivalOrder === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : ''}
+        ${selected ? `<label>${draft.length ? 'After final stop' : 'On arrival'} <select data-action="map-arrival-order">${Object.entries(modes).map(([key, label]) => `<option value="${key}" ${arrivalOrder === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : ''}
         ${group && (arrivalOrder === 'patrol' || group.patrol) ? `<label>Patrol distress response <select data-action="fleet-group-setting" data-group="${esc(group.id)}" data-field="patrol-response" ${disabled ? 'disabled' : ''}>
           ${Object.entries(PATROL_RESPONSE).map(([key, label]) => `<option value="${key}" ${group.patrolResponse === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : ''}
       </div>
       ${status ? `<p><strong>${esc(status)}</strong>${currentOrder ? ` <span class="subtext">${esc(systemById[currentOrder.port].short)} · ${esc(modes[currentOrder.mode])}</span>` : ''}</p>` : ''}
-      ${preview?.blocked ? '<p class="warning">A ship has no open course. You can leave the order in place while conditions change.</p>' : preview?.days
-        ? `<p class="subtext">Charted passage to ${esc(systemById[port ?? currentOrder.port].short)} · about ${preview.days} sailing day(s).</p>` : ''}
-      ${selected ? port ? `<div class="controls"><button type="button" class="btn-primary" data-action="fleet-command"
-        data-arg="${ship ? 'ship-dispatch' : 'group-dispatch'}|${esc(selected)}|${esc(port)}|${arrivalOrder}" ${disabled || blocker ? 'disabled' : ''}>${arrivalOrder === 'patrol' ? 'Patrol from ' : 'Send to '}${esc(systemById[port].short)}</button>
+      ${preview && !preview.stops ? preview.blocked ? '<p class="warning">A ship has no open course. You can leave the order in place while conditions change.</p>' : preview.days
+        ? `<p class="subtext">Charted passage to ${esc(systemById[port ?? currentOrder.port].short)} · about ${preview.days} sailing day(s).</p>` : '' : ''}
+      ${selected ? this.itineraryPanel(s, selected, currentOrder, draft, preview, arrivalOrder, disabled) : ''}
+      ${selected && port ? `<div class="controls">
+        ${!draft.length ? `<button type="button" class="btn-primary" data-action="fleet-command"
+          data-arg="${ship ? 'ship-dispatch' : 'group-dispatch'}|${esc(selected)}|${esc(port)}|${arrivalOrder}" ${disabled || blocker ? 'disabled' : ''}>${arrivalOrder === 'patrol' ? 'Patrol from ' : 'Send to '}${esc(systemById[port].short)}</button>` : ''}
+        <button type="button" class="btn-secondary" data-action="map-add-stop" data-arg="${esc(port)}"
+          ${disabled || draft.length >= ITINERARY_LIMIT || draft.at(-1) === port ? 'disabled' : ''}>Add ${esc(systemById[port].short)} as stop</button>
         <button type="button" class="btn-ghost" data-action="map-clear">Clear destination</button></div>
-        ${blocker ? `<p class="warning">${esc(blocker)}</p>` : ''}` : '<p class="subtext">Select a station on the chart to give a destination.</p>' : ''}
+        ${blocker && !draft.length ? `<p class="warning">${esc(blocker)}</p>` : ''}`
+        : selected ? `<p class="subtext">${draft.length ? 'Select the next station on the chart.' : 'Select a station on the chart to give a destination or build an itinerary.'}</p>` : ''}
       ${ship ? this.shipWorkOffers(s, ship, disabled) : ''}
       ${group ? '<button type="button" class="link-btn" data-action="goto-tab" data-arg="fleet">Fleet contracts and formation ▸</button>' : ''}
+    </section>`;
+  }
+
+  itineraryPanel(s, id, order, draft, preview, mode, disabled) {
+    const trip = (order?.resume ?? order)?.itinerary;
+    const blocker = draft.length >= 2 ? s.fleetItineraryBlocker(id, draft, mode) : null;
+    const pending = pendingStops(order?.resume ?? order);
+    if (!draft.length && !trip) return '';
+    const entries = draft.length ? draft : trip.ports;
+    return `<section class="dispatch-itinerary" aria-label="${draft.length ? 'Itinerary draft' : 'Standing itinerary'}">
+      <h3>${draft.length ? 'Itinerary draft' : order?.resume ? 'Itinerary paused for distress response' : pending.length ? 'Standing itinerary' : 'Itinerary completed'}</h3>
+      <ol>${entries.map((port, index) => {
+        const stop = !draft.length && order?.resume ? null : preview?.stops?.[draft.length ? index : index - trip.next];
+        const note = !draft.length && index < trip.next ? 'Checked in'
+          : stop?.blocked ? 'Waiting for open course' : stop?.days != null ? `About ${stop.days} sailing days` : '';
+        return `<li><span>${esc(systemById[port].name)}${note ? ` <span class="subtext">· ${note}</span>` : ''}</span>
+          ${draft.length ? `<button type="button" class="btn-ghost" data-action="map-remove-stop" data-arg="${index}" aria-label="Remove stop ${index + 1} at ${esc(systemById[port].short)}">Remove</button>` : ''}</li>`;
+      }).join('')}</ol>
+      ${draft.length ? `<div class="controls">
+        ${draft.length >= 2 ? `<button type="button" class="btn-primary" data-action="map-issue-itinerary" data-arg="${mode}" ${disabled || blocker ? 'disabled' : ''}>Order ${draft.length} stops</button>` : ''}
+        <button type="button" class="btn-ghost" data-action="map-clear-stops">Clear draft</button></div>
+        ${blocker ? `<p class="warning">${esc(blocker)}</p>` : ''}` : ''}
+      ${pending.length ? `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="stand-down-itinerary|${esc(id)}" ${disabled ? 'disabled' : ''}>${order?.resume ? 'Cancel remaining stops' : 'Stand down itinerary'}</button>` : ''}
     </section>`;
   }
 
@@ -1139,8 +1194,12 @@ export default class UIController {
     const localDemand = demand.filter((route) => this.mapOverview || regionOf(route.from) === viewRegion || regionOf(route.to) === viewRegion);
     const local = known ? systemsIn(viewRegion) : [];
     const chartedRoute = routeLanes(s, mapDispatch ? null : this.mapSelection);
-    const remotePort = this.mapSelection ?? selectedShip?.orders.dispatch?.port ?? s.fleetCommand.groups.find(({ id }) => id === mapDispatch)?.order?.port;
-    const remotePlot = mapDispatch && remotePort ? s.previewFleetDispatch(mapDispatch, remotePort) : null;
+    const standing = selectedShip?.orders.dispatch ?? s.fleetCommand.groups.find(({ id }) => id === mapDispatch)?.order;
+    const draft = this.itineraryDraft ?? [];
+    const planned = draft.length ? draft : pendingStops(standing);
+    const remotePort = this.mapSelection ?? standing?.port;
+    const remotePlot = !mapDispatch ? null : planned.length ? s.previewFleetItinerary(mapDispatch, planned)
+      : remotePort ? s.previewFleetDispatch(mapDispatch, remotePort) : null;
     const chain = !this.mapOverview && viewRegion === CINDER_CHAIN.region ? s.getSupplyChainView() : null;
     const ore = CINDER_CHAIN.legs.ore;
     const serviceLane = chain?.oreRoute.assigned ? [ore.from, ore.to].sort().join('|')

@@ -1079,6 +1079,8 @@ export default class GameSession {
     }));
   }
   previewFleetDispatch(id, port) { return FleetCommand.previewDispatch(this, id, port); }
+  previewFleetItinerary(id, ports) { return FleetCommand.previewItinerary(this, id, ports); }
+  fleetItineraryBlocker(id, ports, mode) { return FleetCommand.itineraryBlocker(this, id, ports, mode); }
   getPublicDistressView() { return PublicDistress.publicDistressView(this); }
   getPatrolSafety(region) { return Reach.patrolSafety(this, region); }
   getFrontierWorkReports(region) { return FrontierWork.frontierWorkView(this, region); }
@@ -1142,6 +1144,8 @@ export default class GameSession {
       'ship-dispatch': Fleet.dispatchShip,
       'ship-job': Fleet.approveShipJob,
       'group-dispatch': FleetCommand.dispatchGroup,
+      'itinerary': FleetCommand.dispatchItinerary,
+      'stand-down-itinerary': FleetCommand.standDownItinerary,
       'group-sail': FleetCommand.sailWithFlagship,
       'group-job': FleetCommand.launchGroupJob,
       'successor': Fleet.nominateSuccessor,
@@ -1740,6 +1744,7 @@ export default class GameSession {
     coordinatePatrolRelief(this);
     PublicDistress.watchPublicDistress(this);
     FleetCommand.advanceTaskFleets(this);
+    FleetCommand.resumeReliefItineraries(this);
     ShipRecovery.recoveryDay(this);
     this.processLoan();
     this.checkSolvency();

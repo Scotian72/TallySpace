@@ -3,7 +3,7 @@ import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { CONTRACT_ADVANCE_SHARE, CONTRACT_TYPES, DIFFICULTIES } from '../data/rules.js';
-import { BATTLE_POLICIES, FLEET_DISPATCH_MODES, FLEET_JOBS, PATROL_RESPONSE, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES as RULES } from '../data/fleetCommand.js';
+import { BATTLE_POLICIES, DISPATCH_MODES, FLEET_DISPATCH_MODES, FLEET_JOBS, PATROL_RESPONSE, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES as RULES } from '../data/fleetCommand.js';
 import { sanitizeShipName } from './ShipBuilder.js';
 import * as Fleet from './Fleet.js';
 import { fleetAssignment } from './Demand.js';
@@ -21,8 +21,9 @@ import { lanePlaces } from './Course.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { droneBlocker, armourName } from './FlightEquipment.js';
 import * as Remote from './RemoteFleetCombat.js';
-import { assignedElsewhere, patrolWaitingForApproval, viewAssistance } from './CombatRelief.js';
+import { assignedElsewhere, patrolWaitingForApproval, reliefInProgress, viewAssistance } from './CombatRelief.js';
 import { destinationAccess } from './Contacts.js';
+import { checkIn, itineraryAccess, itineraryInput, itineraryOrder, normalizeDispatch, pendingStops } from './DispatchItinerary.js';
 
 export const FLAGSHIP = 'flagship';
 export const FLEET_ROLES = { cargo: 'Freight', escort: 'Escort', strike: 'Strike', survey: 'Survey', science: 'Science', support: 'Support' };
@@ -191,19 +192,19 @@ export function groupDispatchBlocker(s, group, port, mode) {
   return null;
 }
 
-export function previewDispatch(s, id, port) {
+export function previewDispatch(s, id, port, fromOverride = null) {
   if (!portExists(port)) return null;
   const group = groupById(s, id);
   const identities = group ? group.members.map((member) => member.id) : memberShip(s, id) ? [id] : [];
   if (!identities.length) return null;
   const paths = identities.map((member) => {
     const ship = memberShip(s, member);
-    const from = ship.travelPlan?.to ?? ship.location;
+    const from = fromOverride ?? ship.travelPlan?.to ?? ship.location;
     const stops = Fleet.fleetCourse(from, port, (a, b) => Fleet.fleetLaneOpen(s, ship, a, b));
     if (!stops) return null;
     const view = memberView(s, member);
     const legs = [];
-    let days = ship.travelPlan?.daysRemaining ?? 0;
+    let days = fromOverride ? 0 : ship.travelPlan?.daysRemaining ?? 0;
     let last = from;
     for (const to of stops) {
       days += view.getVoyageDays(laneDays(systemById[last], systemById[to])) + Reach.travelDelay(s, last, to);
@@ -218,6 +219,69 @@ export function previewDispatch(s, id, port) {
     days: Math.max(0, ...open.map((path) => path.days)),
     blocked: paths.length - open.length
   };
+}
+
+export function previewItinerary(s, id, ports) {
+  const legs = new Set();
+  let sailing = 0;
+  let blocked = false;
+  const stops = ports.map((port, index) => {
+    if (blocked) return { port, days: null };
+    const plot = previewDispatch(s, id, port, ports[index - 1]);
+    if (!plot || plot.blocked) {
+      blocked = true;
+      return { port, days: null, blocked: true };
+    }
+    plot.legs.forEach((leg) => legs.add(leg));
+    sailing += plot.days;
+    return { port, days: sailing };
+  });
+  return { legs: [...legs], days: blocked ? null : sailing, blocked, stops };
+}
+
+export function itineraryBlocker(s, id, ports, mode) {
+  const group = groupById(s, id);
+  const entry = Fleet.getFleetShip(s, id);
+  const invalid = itineraryInput(ports, group ? FLEET_DISPATCH_MODES : DISPATCH_MODES, mode);
+  if (invalid) return invalid;
+  if (!group && !entry) return 'Choose a ship or fleet.';
+  if (group?.members.some(({ id }) => id === FLAGSHIP)) return 'Remove the flagship from this fleet before setting remote stops.';
+  const initial = group ? groupDispatchBlocker(s, group, ports[0], 'hold') : Fleet.shipDispatchBlocker(s, entry, ports[0], 'hold');
+  if (initial) return initial;
+  if (group && !readyCommander(s, group)) return 'Appoint a fit fleet commander first.';
+  const ships = group ? group.members.map(({ id }) => memberShip(s, id)) : [entry.ship];
+  return itineraryAccess(s, ships, ports);
+}
+
+export function dispatchItinerary(s, id, ports, mode) {
+  const blocker = itineraryBlocker(s, id, ports, mode);
+  if (blocker) return s.say(blocker, false);
+  const group = groupById(s, id);
+  const entry = Fleet.getFleetShip(s, id);
+  if (group) {
+    group.patrol = null;
+    group.order = itineraryOrder(ports, mode);
+  } else Fleet.setShipItinerary(s, entry, ports, mode);
+  const name = group?.name ?? entry.ship.name;
+  const queued = group?.run || entry?.ship.travelPlan ? ' Queued after the current voyage.' : '';
+  return s.say(`${name} ordered to make ${ports.length} stops, starting at ${nameOf(ports[0])}.${queued}`);
+}
+
+export function standDownItinerary(s, id) {
+  const group = groupById(s, id);
+  const entry = Fleet.getFleetShip(s, id);
+  const order = group?.order ?? entry?.orders.dispatch;
+  if (order?.resume) {
+    if (group && order.resume.mode === 'patrol') group.patrol = null;
+    delete order.resume;
+    return s.say('Remaining itinerary cancelled. The distress response will continue.');
+  }
+  if (!pendingStops(order).length) return s.say('This command has no pending itinerary.', false);
+  if (group) {
+    group.order = null;
+    group.patrol = null;
+  } else Object.assign(entry.orders, { dispatch: null, sendTo: null, hold: true });
+  return s.say(`${group?.name ?? entry.ship.name} stood down. Any current passage will finish.`);
 }
 
 export function dispatchGroup(s, id, port, mode, { relief = false } = {}) {
@@ -271,14 +335,34 @@ export function reliefRoute(s, id, port, { departNow = true, sector = null } = {
 }
 
 export function dispatchCombatRelief(s, id, port, route, sector) {
+  const previous = route.group?.order ?? route.entries[0].orders.dispatch;
   const ordered = route.group ? dispatchGroup(s, id, port, 'hold', { relief: true }) : Fleet.dispatchShip(s, id, port, 'hold');
   if (!ordered.ok) return ordered;
+  const current = route.group?.order ?? route.entries[0].orders.dispatch;
+  if (pendingStops(previous).length) {
+    current.resume = previous;
+    s.log(`${route.group?.name ?? route.entries[0].ship.name}: itinerary paused for the distress response.`);
+  }
   if (route.group && sector) route.group.order.sectorOnly = true;
   if (route.firstLeg) {
     if (route.group) launchGroup(s, route.group, route.firstLeg, null, { automated: true });
     else Fleet.launchFleetLeg(s, route.entries[0], route.firstLeg);
   }
   return ordered;
+}
+
+export function resumeReliefItineraries(s) {
+  for (const group of s.fleetCommand.groups) {
+    if (!group.order?.resume || reliefInProgress(s, group.id)) continue;
+    group.order = group.order.resume;
+    s.log(`${group.name}: resumed its itinerary toward ${nameOf(group.order.port)}.`);
+  }
+  for (const entry of s.fleet) {
+    if (!entry.orders.dispatch?.resume || reliefInProgress(s, entry.id)) continue;
+    entry.orders.dispatch = entry.orders.dispatch.resume;
+    entry.orders.workRegion = regionOf(entry.orders.dispatch.itinerary.ports.at(-1));
+    s.log(`${entry.ship.name}: resumed its itinerary toward ${nameOf(entry.orders.dispatch.port)}.`);
+  }
 }
 
 function dockedTogether(s, group) {
@@ -454,6 +538,7 @@ export function launchGroupJob(s, id, to) {
   const from = group && dockedTogether(s, group);
   if (!from || group.run || !portExists(to)) return s.say('The fleet must be docked together before taking a contract.', false);
   if (group.patrol) return s.say('Stand down the sector patrol before taking a fleet contract.', false);
+  if (pendingStops(group.order).length) return s.say('Finish or stand down the itinerary before taking a fleet contract.', false);
   const { offers, blocked } = workCandidates(s, group, from);
   const offer = offers.find((candidate) => candidate.to === to);
   if (!offer || offer.blocker) return s.say(offer?.blocker ?? blocked ?? 'That offer is no longer available.', false);
@@ -566,12 +651,15 @@ export function advanceTaskFleets(s) {
       if (from === group.run.to) settleGroup(s, group);
       continue;
     }
-    if (group.patrol && group.order?.mode === 'hold' && !assignedElsewhere(s, group.id)) {
+    if (group.patrol && group.order?.mode === 'hold' && !group.order.resume && !assignedElsewhere(s, group.id)) {
       const { base } = group.patrol;
       group.order = { port: base, mode: 'patrol', arrived: regionOf(from) === regionOf(base) };
       s.log(group.name + ' resumed its sector patrol.');
     }
     if (!group.order || !group.members.length) continue;
+    if (checkIn(s, group.name, group.order, from) && group.order.mode === 'patrol') {
+      group.patrol = { base: group.order.port, stops: 0, visits: {} };
+    }
     const target = groupTarget(s, group);
     if (!from) {
       if (target) rendezvous(s, group, target);
@@ -616,7 +704,7 @@ export function fleetCommandView(s) {
       const from = dockedTogether(s, group);
       const target = groupTarget(s, group);
       const hasFlagship = group.members.some(({ id }) => id === FLAGSHIP);
-      const work = from && !group.run && !group.patrol ? workCandidates(s, group, from) : { offers: [], blocked: null };
+      const work = from && !group.run && !group.patrol && !pendingStops(group.order).length ? workCandidates(s, group, from) : { offers: [], blocked: null };
       const ready = group.members.filter(({ id }) => !memberShip(s, id).travelPlan && memberShip(s, id).location === group.run?.to).length;
       let status = from ? `Docked at ${nameOf(from)}` : 'Ships are at different ports';
       if (group.run?.contact?.fight) status = `Under fire on approach to ${nameOf(group.run.to)}`;
@@ -671,8 +759,7 @@ export function loadFleetCommand(s, raw) {
         ...(valid(REMOTE_SHIP_ORDERS, member.battleOrder) && member.battleOrder !== 'doctrine' ? { battleOrder: member.battleOrder } : {}) });
     }
     const run = members.length === saved.members?.length ? readLeg(s, saved.run, members) : null;
-    let order = saved.order && portExists(saved.order.port) && valid(FLEET_DISPATCH_MODES, saved.order.mode) && (!saved.run || run)
-      ? { port: saved.order.port, mode: saved.order.mode, arrived: saved.order.arrived === true } : null;
+    let order = !saved.run || run ? normalizeDispatch(saved.order, FLEET_DISPATCH_MODES) : null;
     const base = order?.mode === 'patrol' ? order.port : order?.mode === 'hold' ? saved.patrol?.base : null;
     const patrol = members.length && !members.some(({ id }) => id === FLAGSHIP) && portExists(base)
       ? { base, stops: count(saved.patrol?.stops), visits: Object.fromEntries(Object.keys(systemById)

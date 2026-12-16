@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.35**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.36**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.36 — Fleet itineraries
+
+- Pick a remote ship or fleet on the Bridge chart. Select ports and add two to six stops, then choose whether the captain holds, seeks work, or starts a sector patrol after the final check-in.
+- See each stop and approximate sailing time. The crew completes its current voyage first. Stops wait for an open route, persist in the save, and can be stood down while the current leg finishes.
+- Diversion to a distress call pauses the ordered stops. The ship or fleet returns to its itinerary when the response ends, unless you cancel the remaining stops.
 
 ### v3.6.35 — Find on chart
 

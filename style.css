@@ -612,6 +612,10 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .chart-pin { flex-shrink: 0; color: var(--gold); font-size: 1.15rem; min-width: 42px; min-height: 42px; }
 .chart-location { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.5rem; }
 .chart-location p { margin: 0; width: 100%; }
+.dispatch-itinerary { margin: 0.65rem 0; border-left: 2px solid #67e8f9; padding: 0 0.55rem; }
+.dispatch-itinerary ol { padding-left: 1.4rem; margin: 0.4rem 0; }
+.dispatch-itinerary li + li { margin-top: 0.3rem; }
+.dispatch-itinerary li button { margin-left: 0.35rem; }
 .lane-lookup { stroke: #67e8f9; stroke-width: 6; stroke-dasharray: 1 13; stroke-linecap: round; pointer-events: none; }
 .atlas-scroll { overflow-x: auto; max-width: 100%; }
 .atlas-map {
