@@ -7,6 +7,7 @@
 // Component `effects` use the same modifier keys as rules.js and apply while
 // you own the ship. `stats` change the ship's numbers when it's built.
 import { TASK_FLEET_RULES } from './fleetCommand.js';
+import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS } from './outerShipyards.js';
 
 export const FRAMES = {
   light: {
@@ -52,7 +53,8 @@ export const COMPONENTS = {
     options: {
       economy: { name: 'Economy drive', price: 0, effects: { fuelUseMult: 0.85, speedMult: 0.92 }, blurb: '15% less fuel, 8% slower.' },
       standard: { name: 'Standard drive', price: 16000, effects: {}, blurb: 'No surprises.' },
-      sprint: { name: 'Sprint drive', price: 38000, effects: { speedMult: 1.15, fuelUseMult: 1.1 }, blurb: '15% faster, 10% thirstier.' }
+      sprint: { name: 'Sprint drive', price: 38000, effects: { speedMult: 1.15, fuelUseMult: 1.1 }, blurb: '15% faster, 10% thirstier.' },
+      ...OUTER_SHIP_PARTS.drive
     }
   },
   hold: {
@@ -61,7 +63,8 @@ export const COMPONENTS = {
       standard: { name: 'Standard hold', price: 0, effects: {}, blurb: 'The frame\'s normal cargo space.' },
       expanded: { name: 'Expanded hold', price: 26000, effects: { cargo: 80, speedMult: 0.97 }, blurb: '+80 cargo (freight and salvage pay more), a little slower.' },
       coldchain: { name: 'Insulated clinic hold', yard: 'penny-ferry', price: 24000, effects: { cargo: -15, 'success_Emergency Delivery': 10 }, blurb: '+10% emergency delivery success. Insulation takes 15 cargo space.' },
-      cabins: { name: 'Passenger cabins', price: 22000, effects: { cargo: -40, success_Passenger: 8 }, blurb: '+8% passenger success, less cargo.' }
+      cabins: { name: 'Passenger cabins', price: 22000, effects: { cargo: -40, success_Passenger: 8 }, blurb: '+8% passenger success, less cargo.' },
+      ...OUTER_SHIP_PARTS.hold
     }
   },
   armor: {
@@ -80,7 +83,8 @@ export const COMPONENTS = {
       basic: { name: 'Basic sensors', price: 0, effects: { success_Survey: -4 }, blurb: 'Enough to dock. Weak at survey work and short-sighted on the lanes.' },
       nav: { name: 'Navigation suite', price: 18000, effects: { success_Survey: 6, fuelUseMult: 0.95, scan: 10 }, blurb: '+6% survey success, 5% less fuel, sharper forecasts.' },
       passive: { name: 'Ninefold passive array', yard: 'drift-anchor', price: 46000, effects: { success_Survey: 9, success_Scouting: 8, scan: 24 }, blurb: '+9% survey and +8% scouting success, with a longer forecast range.' },
-      array: { name: 'Survey array', price: 40000, effects: { success_Survey: 14, eventCheck: 3, incidentMult: 0.9, scan: 22 }, blurb: '+14% survey success, better event checks, fewer incidents, the best forecasts.' }
+      array: { name: 'Survey array', price: 40000, effects: { success_Survey: 14, eventCheck: 3, incidentMult: 0.9, scan: 22 }, blurb: '+14% survey success, better event checks, fewer incidents, the best forecasts.' },
+      ...OUTER_SHIP_PARTS.sensors
     }
   },
   hardpoints: {
@@ -107,7 +111,8 @@ export const COMPONENTS = {
     options: {
       bunks: { name: 'Bunk rooms', price: 0, effects: { fatigueMult: 1.08 }, stats: { maxCrew: 2 }, blurb: '+2 bunks, crew tire 8% faster.' },
       standard: { name: 'Standard quarters', price: 10000, effects: {}, blurb: 'A door that closes.' },
-      comfort: { name: 'Comfort quarters', price: 28000, effects: { fatigueMult: 0.88, success_Passenger: 4 }, stats: { maxCrew: -1 }, blurb: 'Crew tire 12% slower, passengers notice. One fewer bunk.' }
+      comfort: { name: 'Comfort quarters', price: 28000, effects: { fatigueMult: 0.88, success_Passenger: 4 }, stats: { maxCrew: -1 }, blurb: 'Crew tire 12% slower, passengers notice. One fewer bunk.' },
+      ...OUTER_SHIP_PARTS.quarters
     }
   }
 };
@@ -127,7 +132,8 @@ export const SHIP_CLASSES = {
   bastion: { name: 'Bastion armed freighter', maker: 'Vega Heavyworks', design: { frame: 'heavy', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'nav', hardpoints: 'heavy', quarters: 'standard' }, blurb: 'Freight that can look after itself.' },
   wayfarer: { name: 'Wayfarer packet ferry', maker: 'Penny Ferry Cooperative', yard: 'penny-ferry', design: { frame: 'ferry', drive: 'economy', hold: 'cabins', armor: 'standard', sensors: 'nav', hardpoints: 'light', quarters: 'comfort' }, blurb: 'A small passenger boat for thin routes and short payrolls.' },
   baseline: { name: 'Baseline survey tender', maker: 'Drift Anchor Survey Yard', yard: 'drift-anchor', design: { frame: 'tender', drive: 'economy', hold: 'standard', armor: 'standard', sensors: 'passive', hardpoints: 'light', quarters: 'standard' }, blurb: 'Long legs and passive sensors. Built for survey work far from fuel.' },
-  leviathan: { name: 'Leviathan bulk carrier', maker: 'Canaan Orbital Works', design: { frame: 'bulk', drive: 'economy', hold: 'expanded', armor: 'standard', sensors: 'nav', hardpoints: 'light', quarters: 'bunks' }, blurb: 'The largest hull a private company can register in the Reach.' }
+  leviathan: { name: 'Leviathan bulk carrier', maker: 'Canaan Orbital Works', design: { frame: 'bulk', drive: 'economy', hold: 'expanded', armor: 'standard', sensors: 'nav', hardpoints: 'light', quarters: 'bunks' }, blurb: 'The largest hull a private company can register in the Reach.' },
+  ...OUTER_SHIP_CLASSES
 };
 
 // Quirks a used ship can come with. Older hulls lean to the bad ones.

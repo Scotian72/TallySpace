@@ -31,6 +31,7 @@ import { systems, systemById, laneDays } from '../src/data/systems.js';
 import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.js';
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
+import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS, OUTER_YARD_MODULES } from '../src/data/outerShipyards.js';
 import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
@@ -7797,6 +7798,64 @@ test('TL3 a supervised scheduled freight load keeps its own terms and charges th
   assert.equal(g.company.cash, cash);
   assert.equal(g.getFleetShip(entry.id).ship.activeContract.jobLead, trainee.name);
   assert.deepEqual(Demand.demandProblems(g), []);
+});
+
+test('OY1 six outer yards carry their distinctive hulls with components available at the same yard', () => {
+  assert.equal(Object.keys(OUTER_SHIP_CLASSES).length, 6);
+  for (const [id, ship] of Object.entries(OUTER_SHIP_CLASSES)) {
+    const g = newTestGame();
+    g.ship.location = ship.yard;
+    Yard.refreshShipMarket(g);
+    assert.ok(systemById[ship.yard].yard);
+    assert.equal(g.getShipMarket()[0].classId, id);
+    assert.equal(Yard.designYardBlocker(ship.design, ship.yard), null);
+    assert.ok(Yard.designYardBlocker(ship.design, 'new-canaan').includes(systemById[ship.yard].short));
+    assert.ok(searchMap(g, ship.name, 'equipment').results.some(({ port }) => port === ship.yard));
+  }
+  const parts = Object.values(OUTER_SHIP_PARTS).flatMap((slot) => Object.values(slot));
+  assert.equal(parts.length, 6);
+  assert.ok(parts.every(({ yard }) => systemById[yard].yard));
+});
+
+test('OY2 a used Far Bridge auxiliary keeps its reserve tanks, ordnance and flight deck in the fleet', () => {
+  let g = newTestGame();
+  g.ship.location = 'blue-terminus-bridge';
+  g.company.cash = 800000;
+  Yard.refreshShipMarket(g);
+  const oldShip = g.ship.name;
+  const [listing] = g.getShipMarket();
+  const sale = g.buyUsedForFleet(listing.id, false);
+  assert.ok(sale.ok, sale.message);
+  const [entry] = g.fleet;
+  assert.equal(entry.ship.classId, 'farBridgeAuxiliary');
+  assert.equal(entry.ship.fuelCapacity, FRAMES.flight.fuelCapacity + 38);
+  assert.ok(entry.ship.hangar);
+  assert.ok(entry.ship.ordnance.drones > 0);
+  g = roundTrip(g);
+  assert.equal(g.fleet[0].ship.design.drive, 'bridgeCruise');
+  assert.equal(g.fleet[0].ship.fuelCapacity, 183);
+  assert.equal(g.ship.name, oldShip);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('OY3 field stations can mount their own kits without stocking general yard upgrades', () => {
+  let g = newTestGame();
+  g.company.cash = 100000;
+  const id = 'graft-cold-lock';
+  assert.ok(g.getModuleBlocker(id));
+  const cargo = g.getCargoCapacity();
+  g.ship.location = 'loam-crown-graft';
+  assert.equal(g.currentSystem.yard, undefined);
+  assert.equal(g.getModuleBlocker(id), null);
+  assert.ok(g.getModuleBlocker('cargo-pods'));
+  const cash = g.company.cash;
+  assert.ok(g.buyModule(id).ok);
+  assert.equal(g.company.cash, cash - OUTER_YARD_MODULES[id].price);
+  assert.equal(g.getCargoCapacity(), cargo - 6);
+  g = roundTrip(g);
+  assert.ok(g.hasModule(id));
+  assert.equal(g.getCargoCapacity(), cargo - 6);
+  assert.equal(new Set(Object.values(OUTER_YARD_MODULES).map(({ yard }) => systemById[yard].region)).size, OUTER_REGIONS.length);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

@@ -1687,7 +1687,8 @@ export default class UIController {
     }).join('');
 
     const slotsUsed = (ship.modules ?? []).length;
-    const modules = Object.entries(MODULES).map(([id, mod]) => {
+    const fittings = Object.entries(MODULES);
+    const modules = fittings.filter(([id, mod]) => s.hasModule(id) || !mod.yard || mod.yard === here.id).map(([id, mod]) => {
       const owned = s.hasModule(id);
       const blocker = owned ? null : s.getModuleBlocker(id);
       return `<div class="module ${owned ? 'module--owned' : ''}">
@@ -1699,6 +1700,8 @@ export default class UIController {
       </div>`;
     }).join('');
 
+    const distantFittings = fittings.filter(([id, mod]) => !s.hasModule(id) && mod.yard && mod.yard !== here.id);
+    const fieldFit = fittings.some(([, mod]) => mod.yard === here.id && mod.fieldInstall);
     const sources = describeModifierSources(s).map((row) => `<li><strong>${esc(row.source)}</strong>: ${Object.entries(row.effects).map(([k, v]) => esc(formatEffect(k, v))).join(', ')}</li>`).join('');
     const modeInfo = { LOW: 'Slower, uses 30% less fuel, crew tire less, fewer incidents, 5% less pay.', NORMAL: 'Standard speed, fuel and risk.', HIGH: '20% faster, 10% more pay, but 50% more fuel, 60% more fatigue and more incidents.' };
 
@@ -1749,8 +1752,11 @@ export default class UIController {
         </div>
       </div>
       <div class="panel">
-        <div class="panel-head"><h2>Shipyard upgrades</h2><span class="subtext">${here.yard && docked ? `${esc(here.short)} has a shipyard.` : 'Dock at a shipyard to install upgrades.'} ${slotsUsed}/${ship.utilitySlots} slots used.</span></div>
+        <div class="panel-head"><h2>Ship fittings</h2><span class="subtext">${docked && here.yard ? `${esc(here.short)} shipyard.` : docked && fieldFit ? `Field fittings at ${esc(here.short)}.` : 'Dock for installation.'} ${slotsUsed}/${ship.utilitySlots} slots used.</span></div>
         <div class="modules">${modules}</div>
+        ${distantFittings.length ? `<details class="chart-stations"><summary>Fittings at other ports</summary><ul>${distantFittings.map(([, mod]) =>
+          `<li><span>${esc(mod.name)} · ${money(mod.price)}</span>
+            <button type="button" class="link-btn" data-action="company-port" data-arg="${esc(mod.yard)}">${esc(systemById[mod.yard].short)}</button></li>`).join('')}</ul></details>` : ''}
       </div>
       <div class="panel">
         <h2>Where your bonuses come from</h2>

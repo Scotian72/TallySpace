@@ -3,6 +3,8 @@ import { GATES, REGIONS } from '../data/regions.js';
 import { COMPANIES } from '../data/companies.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
 import { CREDENTIALS } from '../data/crewCredentials.js';
+import { COMPONENTS, SHIP_CLASSES } from '../data/shipyard.js';
+import { MODULES } from '../data/rules.js';
 import { GOOD_IDS, GOODS, STATION_TRADE } from '../data/trade.js';
 import { LANE_PLACES, PLACES, PLACE_KINDS } from '../data/sectors.js';
 import { chartKnown } from '../engine/Contacts.js';
@@ -10,7 +12,7 @@ import { gateBetween, gateOnChart } from '../engine/Regions.js';
 
 export const MAP_LOOKUPS = {
   all: 'All chart entries', port: 'Ports', yard: 'Shipyards', school: 'Training ports',
-  company: 'Companies', market: 'Markets', site: 'Route locations', gate: 'Crossings'
+  company: 'Companies', market: 'Markets', equipment: 'Ships and fittings', site: 'Route locations', gate: 'Crossings'
 };
 
 function normalize(value) {
@@ -53,7 +55,15 @@ const gates = GATES.map(({ a, b, authority, portal, place, placeName }) => item(
   placeName ?? PLACES[place]?.name ?? portal[a].label,
   [authority, systemById[b].name, portal[a].label, portal[b].label, REGIONS[systemById[b].region].name, 'jump gate'],
   { other: b, note: systemById[a].short + ' ↔ ' + systemById[b].short }));
-const index = [...ports, ...companies, ...markets, ...sites, ...gates];
+const equipment = [
+  ...Object.values(SHIP_CLASSES).filter(({ yard }) => yard).map((ship) => item(ship.yard, 'equipment', ship.name,
+    [ship.maker, ship.blurb, 'ship hull yard'], { note: ship.maker })),
+  ...Object.values(COMPONENTS).flatMap(({ label, options }) => Object.values(options).filter(({ yard }) => yard)
+    .map((part) => item(part.yard, 'equipment', part.name, [label, part.blurb, 'component design'], { note: label + ' design option' }))),
+  ...Object.values(MODULES).filter(({ yard }) => yard).map((mod) => item(mod.yard, 'equipment', mod.name,
+    [mod.blurb, 'module upgrade install fitting'], { note: 'Module installation' }))
+];
+const index = [...ports, ...companies, ...markets, ...sites, ...gates, ...equipment];
 const cap = 16;
 
 export function searchMap(s, value = '', category = 'all') {

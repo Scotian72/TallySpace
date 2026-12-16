@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.41**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.42**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.42 — Outer ships and fittings
+
+- Six outer yards stock distinct used hulls and local construction presets. They cover extraction, convoy screening, signals research, passenger work, salvage and a long-range flight auxiliary. Each has a yard-specific component with a visible operating trade-off.
+- Ten local fittings can go on existing ships. Four remote service ports install their own equipment without becoming general shipyards. Find a hull, component, or installation port in the Bridge chart’s Ships and fittings category.
 
 ### v3.6.41 — Supervised fleet work
 

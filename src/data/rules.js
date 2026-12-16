@@ -7,6 +7,7 @@
 //   success (all contracts), success_<Type> (one contract type),
 //   eventCheck (choice-event skill checks), cargo, fuelCap, quitMult (self only)
 import { FRONTIER_STATIONS } from './frontierChart.js';
+import { OUTER_YARD_MODULES } from './outerShipyards.js';
 
 export const DIFFICULTIES = {
   easy: {
@@ -169,7 +170,8 @@ export const MODULES = {
   'turret-hardpoint': { name: 'Turret Hardpoint', price: 13000, effects: { success_Escort: 12, eventCheck: 2 }, blurb: '+12% escort success, a better answer to pirates, and +15 combat rating.' },
   'reed-trauma-kit': { name: 'Reed Trauma Kit', yard: 'tessara-ring', price: 14500, effects: { healMult: 1.65, 'success_Emergency Delivery': 5 }, blurb: 'Injuries heal 65% faster, with +5% emergency delivery success.' },
   'longward-baffles': { name: 'Longward Engine Baffles', yard: 'drift-anchor', price: 16500, effects: { fuelUseMult: 0.88, wearMult: 0.9, speedMult: 0.96 }, blurb: '12% less fuel and 10% less wear, at 4% lower speed.' },
-  'mining-rig': { name: 'Mining Rig', price: 22000, effects: { 'success_Mining': 4 }, blurb: 'Cutting lasers and an ore hopper. Needed for mining contracts.' }
+  'mining-rig': { name: 'Mining Rig', price: 22000, effects: { 'success_Mining': 4 }, blurb: 'Cutting lasers and an ore hopper. Needed for mining contracts.' },
+  ...OUTER_YARD_MODULES
 };
 
 // Starter-ship quirks finally do something.
