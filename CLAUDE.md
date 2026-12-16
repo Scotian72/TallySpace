@@ -275,6 +275,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.52:** 22 schools and offices cover all 20 sectors, with real field endorsements, nine new academy concourses, and Penny Ferry’s training desk.
 - **v3.6.51:** the Long Road signal is an optional playable route across Quiet Meridian and Longward, with real sweep evidence and a saved reply and decision at Ninefold.
 - **v3.6.50:** qualified shore instructors coach actual courses, earn leadership practice and take 80 GT in teaching pay per day of attendance.
 - **v3.6.49:** fleet tenders forecast cash margin, paid jobs and patrol terms retain actual expenses, and remote fleets can hold after two consecutive autonomous losses.

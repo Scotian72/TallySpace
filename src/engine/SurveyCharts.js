@@ -77,7 +77,7 @@ function recordCorridorFix(s, view, site, observer, manual = false) {
 
 function recordFix(s, view, site, observer, manual = false) {
   const corridor = recordCorridorFix(s, view, site, observer, manual);
-  return recordLongRoadSample(s, view, site, observer) || corridor;
+  return recordLongRoadSample(s, view, site, observer, manual) || corridor;
 }
 
 export function recordSurveyJob(s, view, contract, result, routeSites) {

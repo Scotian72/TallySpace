@@ -6,7 +6,6 @@ import { commandReadiness, trainDay } from './CrewCareer.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
 import { SKILL_LABELS } from '../data/growth.js';
 import { departureReason, moraleDeparture } from './CrewDepartures.js';
-import { DIFFICULTIES } from '../data/rules.js';
 import { personalEffects, modValue } from './Modifiers.js';
 
 const maxHistory = 12;
@@ -106,9 +105,6 @@ export function closeOffice(s, reason = 'closed') {
   const rentFromBond = Math.min(lease.deposit, lease.arrears);
   const refund = lease.deposit - rentFromBond;
   const severance = payroll(s, crew) * 3;
-  if (reason === 'closed' && s.company.cash + refund - severance < -DIFFICULTIES[s.difficulty].creditLimit) {
-    return s.say(`Closing now requires ${formatTallies(severance)} in severance. Transfer staff to docked ships or raise cash first.`, false);
-  }
   if (refund) {
     s.company.cash += refund;
     s.trackFinance({ income: refund });
@@ -187,8 +183,10 @@ export function advanceCompanyHq(s) {
 
 export function officeView(s) {
   const lease = s.companyHq.active;
-  const active = lease ? { ...COMPANY_HQ_SITES[lease.port], ...lease, payrollDay: payroll(s, lease.crew),
+  const wages = lease ? payroll(s, lease.crew) : 0;
+  const active = lease ? { ...COMPANY_HQ_SITES[lease.port], ...lease, payrollDay: wages,
     rentDaily: Math.round(lease.weeklyRent / RULES.rentDays), lessonPay: RULES.teachingPay,
+    closeSeverance: wages * 3, closeRefund: Math.max(0, lease.deposit - lease.arrears),
     instructorOptions: lease.crew.map((person) => ({ name: person.name, blocker: instructorBlocker(person, TRAINING_PORTS[lease.port].skill) })) } : null;
   const sites = Object.keys(COMPANY_HQ_SITES).filter((port) => chartKnown(s, systemById[port].region))
     .map((port) => leaseQuote(s, port));

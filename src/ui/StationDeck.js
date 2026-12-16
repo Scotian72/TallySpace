@@ -304,8 +304,10 @@ export class StationDeck {
           actions = link('Open Market', 'market');
           break;
       }
-      if (person.id === 'training') {
-        actions = link('Review crew and training', 'crew');
+      if (person.id === 'training' || (s.ship.location === 'arclight-yard' && person.id === 'dock')
+        || (s.ship.location === 'kejik-gate' && person.id === 'sim')) {
+        actions += link('Review crew and training', 'crew');
+        if (s.officeRoster()?.ship.location === s.ship.location) actions += link('Company office', 'finances');
         actions += s.company.crew.map((member, index) => {
           const school = trainingView(s, s.ship, member);
           if (!school || school.blocker || school.course) return '';

@@ -10,7 +10,8 @@ import { COMPANIES, COMPANY_BY_ID, COMPANY_CARRIERS } from '../src/data/companie
 import { COMPANY_OFFICES } from '../src/data/companyOffices.js';
 import { OUTER_DEMAND_ROUTES } from '../src/data/outerDemand.js';
 import { STATION_DECKS } from '../src/ui/StationDecks.js';
-import { OUTER_DECKS } from '../src/ui/OuterDecks.js';
+import { CAMPUS_DECKS, OUTER_DECKS } from '../src/ui/OuterDecks.js';
+import { COMPANY_HQ_SITES } from '../src/data/companyHq.js';
 import { searchMap } from '../src/ui/MapIndex.js';
 import { personnelIndex } from '../src/ui/PersonnelIndex.js';
 import { OUTER_CREW } from '../src/data/outerCrew.js';
@@ -5867,6 +5868,8 @@ test('AD1 deck paths reach every public counter without walking through an obstr
 
 test('AD2 deck access follows the docked port', () => {
   const g = newTestGame();
+  assert.equal(canVisitDeck(g), true, 'New Canaan has its own academy concourse');
+  g.ship.location = 'blackline-expanse';
   assert.equal(canVisitDeck(g), false);
   for (const port of Object.keys(STATION_DECKS)) {
     g.ship.location = port;
@@ -7624,7 +7627,8 @@ test('EN4 every school offers a searchable endorsement with real legal contract 
   assert.deepEqual(Object.keys(CREDENTIALS).sort(), Object.keys(TRAINING_PORTS).sort());
   for (const [port, card] of Object.entries(CREDENTIALS)) {
     assert.ok(card.jobs.every((type) => CONTRACT_TYPES[type] && !CONTRACT_TYPES[type].illegal));
-    assert.ok(searchMap(g, card.title, 'school').results.some((item) => item.port === port));
+    const charted = !['red-verge', 'tessaran-roads'].includes(systemById[port].region);
+    assert.equal(searchMap(g, card.title, 'school').results.some((item) => item.port === port), charted, port);
   }
 });
 
@@ -8410,12 +8414,17 @@ test('LRD1 two physical sweeps on different relay bands lead to a recorded Ninef
   };
   assert.equal(g.longRoadAction('reply', 'flagship').ok, false);
   assert.ok(g.longRoadAction('open').ok);
+  const navigator = g.getBestCrew('navigation');
+  assert.ok(g.crewTraining('flagship', g.company.crew.indexOf(navigator), 'enroll').ok);
+  play(g, TRAINING_PORTS['quorum-radio'].days);
+  assert.equal(navigator.career.courses, 1);
   sail('signal-steps', 'quorum-gap');
   assert.equal(g.getLongRoadView().ready, false);
   sail('dawn-gauge');
   sail('lantern-vault');
   sail('far-berth');
   sail('ninefold-signal', 'nine-receipts');
+  assert.ok(navigator.career.credentials['quorum-radio'].awarded);
   const back = roundTrip(g);
   assert.ok(back.getLongRoadView().ready);
   assert.ok(back.getLongRoadView().ships.some(({ id }) => id === 'flagship'));
@@ -8455,6 +8464,35 @@ test('LRD2 a fleet survey can carry the case and a distant operator can answer f
   assert.ok(observer.career.service.some(({ detail }) => detail.includes('Established contact')));
   assert.ok(g.longRoadAction('resolve', 'archive').ok);
   assert.equal(roundTrip(g).getLongRoadView().resolution.choice, 'archive');
+});
+
+test('ACA1 every sector has a school and every school has a charter office with shore berths', () => {
+  const regions = new Set(Object.keys(TRAINING_PORTS).map((port) => systemById[port].region));
+  assert.deepEqual([...regions].sort(), Object.keys(REGIONS).sort());
+  assert.deepEqual(Object.keys(COMPANY_HQ_SITES).sort(), Object.keys(TRAINING_PORTS).sort());
+  for (const [port, school] of Object.entries(TRAINING_PORTS)) {
+    assert.ok(STATION_DECKS[port], school.name);
+    assert.ok(COMPANY_HQ_SITES[port].berths > 0);
+    assert.ok(CREDENTIALS[port].jobs.length > 0);
+  }
+  assert.ok(CAMPUS_DECKS['quorum-radio'].stops.some(({ id, room }) => id === 'training' && room === TRAINING_PORTS['quorum-radio'].name));
+  const g = newTestGame();
+  assert.equal(searchMap(g, 'Cairn Transit Watch School', 'school').total, 0);
+  assert.ok(searchMap(g, 'Quorum Receiver School', 'school').results.some(({ port }) => port === 'quorum-radio'));
+});
+
+test('ACA2 closing an office in financial trouble ends rent and books outstanding exit costs', () => {
+  const { game: g, from, index } = newPersonnelGame();
+  assert.ok(g.transferCrew(from.id, 'office', index).ok);
+  const { active } = g.getCompanyOffice();
+  const severance = active.payrollDay * 3;
+  g.company.cash = -100000;
+  const cash = g.company.cash;
+  assert.ok(g.closeCompanyOffice().ok);
+  assert.equal(g.company.cash, cash + active.deposit - severance);
+  assert.equal(g.companyHq.active, null);
+  assert.equal(g.getCompanyOffice().history[0].severance, severance);
+  assert.equal(g.getCrewDepartures()[0].port, 'new-canaan');
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

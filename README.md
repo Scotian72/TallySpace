@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.51**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.52**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.52 — Regional schools
+
+- Nine new campuses bring training and company offices to all 20 sectors. The chart lists each school’s specialty, and its field endorsement takes successful work on jobs that use it. Quorum students can earn field credit on the Long Road sweeps.
+- Nine new walkable concourses serve the academies, including New Canaan’s dispatch school. Penny Ferry retains its landing and adds a training desk. Office lease closeout displays the deposit refund and severance and can proceed while the company is short of cash.
 
 ### v3.6.51 — Long Road signal
 

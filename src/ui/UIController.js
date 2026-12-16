@@ -393,7 +393,9 @@ export default class UIController {
       return;
     }
     if (action === 'close-company-office' && Number(target.dataset.staff) > 0) {
-      if (window.confirm('Close the lease and release the shore crew at this port?')) this.onAction(action);
+      const refund = money(Number(target.dataset.refund));
+      const severance = money(Number(target.dataset.severance));
+      if (window.confirm(`Close this lease and release the shore crew? Deposit refund ${refund}. Severance ${severance}.`)) this.onAction(action);
       return;
     }
     if (action === 'crew-hiring-board' || action === 'rehire-crew') {
@@ -3082,7 +3084,8 @@ export default class UIController {
       </li>`).join('')}</ul>` : ''}
       ${history.length ? this.officeHistory(history) : ''}
       <div class="controls"><button type="button" class="btn-ghost" data-action="close-company-office"
-        data-staff="${active.crew.length}" ${disabled ? 'disabled' : ''}>Close lease${active.crew.length ? ' and release shore crew' : ''}</button></div>
+        data-staff="${active.crew.length}" data-refund="${active.closeRefund}" data-severance="${active.closeSeverance}"
+        ${disabled ? 'disabled' : ''}>Close lease${active.crew.length ? ' and release shore crew' : ''}</button></div>
     </section>`;
   }
 

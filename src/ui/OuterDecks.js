@@ -1,4 +1,7 @@
 import { OUTER_REGIONS } from '../data/frontierChart.js';
+import { REGIONS } from '../data/regions.js';
+import { systemById } from '../data/systems.js';
+import { CHARACTERS } from '../data/characters.js';
 import { FIRST_NAMES, LAST_NAMES } from '../data/names.js';
 import { COMPANIES } from '../data/companies.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
@@ -42,7 +45,7 @@ function profile(port, companies, locationName) {
   const academy = TRAINING_PORTS[port];
   if (academy) return {
     id: 'training', room: academy.name, sign: 'SCHOOL', theme: 'navy',
-    greeting: 'Keep your ship docked for the course. A crew member can attend between watches, and we keep a record of the days they finish.'
+    greeting: 'Shipboard students attend while docked. Crews posted ashore here can finish their course while their ship flies.'
   };
   if (companies.length) return {
     id: 'directory', room: companies[0].name, sign: 'OFFICE', theme: 'office',
@@ -67,7 +70,7 @@ function sites(station, companies) {
       greeting: 'I can show you the latest stock. Goods marked wanted can go straight to the receiving works.' },
     { id: 'bar', room: station.short + ' Canteen', sign: 'CANTEEN', theme: 'bar', pool: 'general',
       greeting: 'The gap between shifts is the best time to hear who’s looking for a berth. There’s a bench free by the heater.' },
-    { ...specialist, named: ['outer-' + station.id], trades: PORT_RECRUITMENT[station.id] },
+    { ...specialist, named: CHARACTERS.filter(({ station: port }) => port === station.id).map(({ id }) => id), trades: PORT_RECRUITMENT[station.id] },
     clinic ? { id: 'clinic', room: station.short + ' Aid Station', sign: 'CLINIC', theme: 'clinic', pool: 'rescue',
       greeting: 'Bring me anyone still off duty after the last crossing. I can do a short treatment while you wait at the dock.' }
       : { id: 'clinic', room: station.short + ' Welfare Desk', sign: 'WELFARE', theme: 'clinic', pool: 'rescue',
@@ -75,7 +78,7 @@ function sites(station, companies) {
   ];
 }
 
-function publicDeck(station, regionIndex, index) {
+function publicDeck(station, regionIndex, index, deckName = 'Public Concourse') {
   const motif = index % plans.length;
   const companies = COMPANIES.filter(({ home }) => home === station.id);
   const points = sites(station, companies);
@@ -86,7 +89,7 @@ function publicDeck(station, regionIndex, index) {
     return { ...point, x, y, color, hair, name, care: point.sign === 'CLINIC' };
   });
   return {
-    name: station.name, deckName: 'Public Concourse', welcome: station.description,
+    name: station.name, deckName, welcome: station.description,
     plan: plans[motif], airlock: { x: 11, y: 7 }, floor: floorTones[regionIndex % floorTones.length],
     rooms: rooms.map((room, i) => ({ ...room, tone: points[i].theme })),
     signs: points.map((point, i) => [point.sign, i % 3 * 8 + 1, i < 3 ? 0 : 9, point.theme]),
@@ -98,3 +101,9 @@ function publicDeck(station, regionIndex, index) {
 export const OUTER_DECKS = Object.fromEntries(OUTER_REGIONS.flatMap(({ stations }, regionIndex) =>
   stations.map((station) => ({ station, regionIndex })))
   .map(({ station, regionIndex }, index) => [station.id, publicDeck(station, regionIndex, index)]));
+
+const handBuilt = new Set(['arclight-yard', 'kejik-gate', 'penny-ferry']);
+const chartOrder = Object.keys(REGIONS);
+export const CAMPUS_DECKS = Object.fromEntries(Object.keys(TRAINING_PORTS)
+  .filter((port) => !handBuilt.has(port) && !OUTER_DECKS[port])
+  .map((port, index) => [port, publicDeck(systemById[port], chartOrder.indexOf(systemById[port].region), 58 + index, 'Academy Concourse')]));

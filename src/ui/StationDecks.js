@@ -1,8 +1,9 @@
 import { ARCLIGHT_DECK } from './DeckArt.js';
-import { OUTER_DECKS } from './OuterDecks.js';
+import { CAMPUS_DECKS, OUTER_DECKS } from './OuterDecks.js';
 
 export const STATION_DECKS = {
   ...OUTER_DECKS,
+  ...CAMPUS_DECKS,
   'arclight-yard': ARCLIGHT_DECK,
   'hollow-drift': {
     name: 'Hollow Drift', deckName: 'Tank Concourse',
@@ -111,6 +112,8 @@ export const STATION_DECKS = {
       { id: 'clinic', room: 'Penny Ferry Aid Clinic', name: 'Nurse Kit Anwar', x: 6, y: 3, color: '#99c4a6', hair: '#3e4e56',
         trades: ['Frontier Medic'], pool: 'rescue', company: 'pilgrim',
         greeting: 'The ward takes people off the ferries and off the distress tugs. I keep the list of medics between berths, too. Ask them what work they’ll take.' },
+      { id: 'training', room: 'Ferry Ward Training Pier', name: 'Instructor Farah Savoie', x: 8, y: 3, color: '#91b5d1', hair: '#394451',
+        greeting: 'On a patient transfer, the first officer runs the handoff. We practice with the ward crew before anyone takes a stretcher down the ramp.' },
       { id: 'ferry', room: 'Ferry Dispatch', name: 'Dispatcher Len Fong', x: 16, y: 3, color: '#cbb273', hair: '#4c3453',
         named: ['sela'], speaker: 'sela', trades: ['Gate Technician'], greeting: 'Most of our deckhands already have a rota. The gate techs on the loose sheet are taking offers.',
         presentGreeting: 'Sela Mercer. I’ve still got a copy of the old departures board. Tell me how your company keeps a berth open when the fuel tender is late.' },

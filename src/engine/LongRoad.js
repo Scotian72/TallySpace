@@ -5,7 +5,7 @@ import { formatTallies } from '../currency.js';
 import { chartKnown } from './Contacts.js';
 import { changeFaction } from './Factions.js';
 import { changeStanding } from './Reach.js';
-import { recordPosting } from './CrewCareer.js';
+import { fieldAssessment, recordPosting } from './CrewCareer.js';
 
 const validDay = (day, max) => Number.isSafeInteger(day) && day > 0 && day <= max;
 const clues = Object.keys(ROUTE.sites);
@@ -22,12 +22,14 @@ export function longRoadLead(s, site) {
   return confirmed(s.longRoad, clue.band) ? null : clue.lead;
 }
 
-export function recordLongRoadSample(s, view, site, observer) {
+export function recordLongRoadSample(s, view, site, observer, manual = false) {
   if (!longRoadLead(s, site)) return false;
   s.longRoad.started ??= s.day;
   s.longRoad.samples[site] = { day: s.day, observer: observer.name, ship: view.ship.name };
   view.grantXp(observer, 12, 'navigation', 'Compared a Long Road signal at ' + PLACES[site].name);
   recordPosting(s, observer, view.ship, 'Recorded the Long Road signal at ' + PLACES[site].name);
+  if (manual) fieldAssessment(s, view.ship, observer,
+    { kind: 'sweep', detail: site, key: 'survey:' + site, action: 'Long Road bearings at ' + PLACES[site].name }, (...args) => view.grantXp(...args), false);
   s.log(observer.name + ' recorded a Long Road signal at ' + PLACES[site].name + ' aboard ' + view.ship.name + '.');
   return true;
 }
