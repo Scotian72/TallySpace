@@ -35,6 +35,8 @@ import { DEFAULT_DESIGN, normalizeDesign, designStats, designOptions, averageCon
 import { MAX_LEVEL, xpToNextLevel } from '../engine/CrewMember.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
 import { availableCommandReview, commandReadiness, trainingView } from '../engine/CrewCareer.js';
+import { credentialView } from '../engine/CrewCredentials.js';
+import { FIELD_ASSESSMENT } from '../data/crewCredentials.js';
 import { careQuote } from '../engine/PortCare.js';
 import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES } from '../engine/Fleet.js';
 import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js';
@@ -2011,11 +2013,13 @@ export default class UIController {
     const command = commandReadiness(person);
     const { required, met } = command;
     const training = trainingView(s, ship, person);
+    const credentials = credentialView(person);
     const disabled = Boolean(s.guard());
     const control = training?.course
       ? `<p><strong>${esc(training.name)}</strong> · ${training.course.attended}/${training.days} attendance days</p>
         <button type="button" class="btn-secondary" data-action="crew-training" data-arg="${roster}|${index}|leave" ${disabled ? 'disabled' : ''}>Leave course</button>`
       : training ? `<p><strong>${esc(training.name)}</strong> · ${esc(SKILL_LABELS[training.skill])} · ${training.days} days docked · ${money(training.fee)}</p>
+        ${training.credential && !credentials.some(({ school }) => school === training.port) ? `<p class="subtext">Field endorsement in ${esc(training.credential.title)} after training and qualifying work.</p>` : ''}
         <button type="button" class="btn-secondary" data-action="crew-training" data-arg="${roster}|${index}|enroll" ${disabled || training.blocker ? 'disabled' : ''}>Enroll ${esc(person.name)}</button>
         ${training.blocker ? `<p class="subtext">${esc(training.blocker)}</p>` : ''}` : '';
     const care = careQuote(s, ship, person);
@@ -2032,6 +2036,11 @@ export default class UIController {
         <p class="subtext">${command.ready ? 'Qualified captains add +2% to their ship’s job odds.' : 'Train in leadership, serve as First Officer or take command to build the record.'}</p>
         ${command.xp.length ? `<ul class="crew-job-record">${command.xp.map(({ day, amount, source }) => `<li>Day ${day} · +${amount} XP · ${esc(source)}</li>`).join('')}</ul>` : ''}
       </details>
+      ${credentials.length ? `<details class="crew-record"><summary>Field endorsements</summary><ul class="crew-job-record">
+        ${credentials.map((card) => `<li><strong>${esc(card.title)}</strong> · ${card.awarded
+          ? `Awarded day ${card.awarded} · +${FIELD_ASSESSMENT.odds} percentage points when responsible for ${esc(card.jobs.join(' or '))}`
+          : `${card.fieldwork.length}/${FIELD_ASSESSMENT.required} successful duties · lead or work the officer post for ${esc(card.jobs.join(' or '))}${card.sweep ? ', or record a survey fix' : ''}${card.rescue ? ', or handle a matching public rescue' : ''}`}</li>`).join('')}
+      </ul></details>` : ''}
       ${command.service?.length ? `<details class="crew-record"><summary>Postings and promotions</summary><ul class="crew-job-record">
         ${command.service.map(({ day, ship: name, detail }) => `<li>Day ${day} · ${esc(name)} · ${esc(detail)}</li>`).join('')}</ul></details>` : ''}`;
   }

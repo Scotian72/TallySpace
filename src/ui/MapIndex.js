@@ -2,6 +2,7 @@ import { systems, systemById } from '../data/systems.js';
 import { GATES, REGIONS } from '../data/regions.js';
 import { COMPANIES } from '../data/companies.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
+import { CREDENTIALS } from '../data/crewCredentials.js';
 import { GOOD_IDS, GOODS, STATION_TRADE } from '../data/trade.js';
 import { LANE_PLACES, PLACES, PLACE_KINDS } from '../data/sectors.js';
 import { chartKnown } from '../engine/Contacts.js';
@@ -26,7 +27,7 @@ function item(port, kind, label, keywords, extra = {}) {
 
 const ports = systems.map((port) => {
   const academy = TRAINING_PORTS[port.id];
-  const details = [port.yard ? 'Shipyard' : '', academy?.name, port.contractBias].filter(Boolean);
+  const details = [port.yard ? 'Shipyard' : '', academy?.name, CREDENTIALS[port.id]?.title, port.contractBias].filter(Boolean);
   return item(port.id, 'port', port.name, [port.short, port.description, ...details], {
     categories: ['port', ...(port.yard ? ['yard'] : []), ...(academy ? ['school'] : [])],
     note: details.join(' · ')

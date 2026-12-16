@@ -3,6 +3,9 @@ import { SKILLS, SKILL_LABELS, POST_JOBS } from '../data/growth.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import { formatTallies } from '../currency.js';
 import { MAX_LEVEL } from './CrewMember.js';
+import { CREDENTIALS, FIELD_ASSESSMENT } from '../data/crewCredentials.js';
+import { systemById } from '../data/systems.js';
+import { loadCredentials, noteFieldwork, startFieldAssessment } from './CrewCredentials.js';
 import * as Growth from './Growth.js';
 import { earnDuty, noteMilestone, postOf } from './Officers.js';
 
@@ -25,6 +28,7 @@ export function loadCareer(raw, person, day) {
     .filter((entry) => entry && bounded(entry.day, 1, day) && typeof entry.ship === 'string' && typeof entry.detail === 'string')
     .map(({ day, ship, detail }) => ({ day, ship: ship.slice(0, 64), detail: detail.slice(0, 180) }));
   data.qualifiedOn = bounded(raw?.qualifiedOn, 1, day) ? raw.qualifiedOn : null;
+  data.credentials = loadCredentials(raw?.credentials, data.service, day);
   data.trainedOn = bounded(raw?.trainedOn, 1, day) ? raw.trainedOn : null;
   const last = raw?.lastCommand;
   if (last && bounded(last.day, 1, day) && /^(flagship|FS-[1-9]\d{0,6})$/.test(last.shipId) && typeof last.work === 'string'
@@ -97,6 +101,14 @@ export function keepCommandWatch(s, crew, ship, { toLog = true } = {}) {
   }
 }
 
+export function fieldAssessment(s, ship, person, activity, grant, toLog = true) {
+  for (const card of noteFieldwork(s, person, activity)) {
+    recordPosting(s, person, ship, 'Earned ' + card.title + ' endorsement');
+    noteMilestone(s, person, 'earned the ' + card.title + ' endorsement.', toLog);
+    grant(person, FIELD_ASSESSMENT.xp, TRAINING_PORTS[card.school].skill, 'Endorsement · ' + card.title);
+  }
+}
+
 export function jobExperience(s, crew, ship, contract, result, actor, grant, { toLog = true, shipId = 'flagship' } = {}) {
   const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
   const challenge = Math.max(0, Math.min(12, Math.round(((contract.risk ?? 25) - 25) / 4)));
@@ -111,6 +123,12 @@ export function jobExperience(s, crew, ship, contract, result, actor, grant, { t
     const reason = result === 'SUCCESS' ? 'completed' : result === 'PARTIAL' ? 'partial' : 'lessons from failure';
     grant(person, xp, focus, contract.type + ' · ' + reason);
     if (onDuty) earnDuty(s, person, RULES.postByResult[result], { toLog, ship });
+    if (result === 'SUCCESS' && (person === actor || onDuty)) {
+      const destination = systemById[contract.destination]?.short;
+      fieldAssessment(s, ship, person, { kind: 'job', detail: contract.type,
+        key: `job:${contract.id ?? [shipId, contract.origin, contract.destination, s.day].join(':')}`,
+        action: contract.type + (destination ? ' to ' + destination : '') }, grant, toLog);
+    }
     if (command) noteCommandWork(s, person, ship, result, toLog, person === ship.captain ? { shipId, work: contract.type } : null);
   }
 }
@@ -124,6 +142,12 @@ export function rescueExperience(s, view, kind) {
     view.grantXp(person, person === actor ? 18 : 10, focus, 'Public rescue');
     if (focus) Growth.practise(s, person, focus, 3, { toLog: false });
     if (postOf(person)?.skill === skill) earnDuty(s, person, 2, { toLog: false, ship: view.ship });
+    if (person === actor || person === view.ship.captain || postOf(person)?.skill === skill) {
+      fieldAssessment(s, view.ship, person, { kind: 'rescue', detail: kind,
+        key: `rescue:${view.fleetEntryId ?? 'flagship'}:${kind}:${s.day}`,
+        action: kind === 'raiders' ? 'Protected a civilian ship' : 'Recovered a disabled civilian ship' },
+      (...args) => view.grantXp(...args), false);
+    }
     if (person === view.ship.captain || person.post === 'executive') {
       noteCommandWork(s, person, view.ship, 'SUCCESS', false, person === view.ship.captain ? { shipId: view.fleetEntryId, work: 'Public rescue' } : null);
     }
@@ -153,7 +177,7 @@ export function trainingView(s, ship, person) {
   const port = course?.port ?? ship.location;
   const school = TRAINING_PORTS[port];
   if (!school || (!course && ship.travelPlan)) return null;
-  return { ...school, port, course, blocker: trainingBlocker(s, ship, person) };
+  return { ...school, port, course, credential: CREDENTIALS[port], blocker: trainingBlocker(s, ship, person) };
 }
 
 export function trainingAction(s, roster, index, action) {
@@ -201,6 +225,7 @@ export function trainDay(s, crew, ship, grant) {
     career.trainedOn = s.day;
     career.courses++;
     recordPosting(s, person, ship, 'Completed ' + school.name);
+    startFieldAssessment(person, course.port, s.day);
     Growth.practise(s, person, school.skill, 10, { toLog: false });
     grant(person, 16, school.skill, 'Completed ' + school.name);
     if (postOf(person)?.skill === school.skill) earnDuty(s, person, 2, { ship });

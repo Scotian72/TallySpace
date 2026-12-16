@@ -275,6 +275,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.39:** 13 academy endorsements. Train, log two qualifying successful duties, then use the credential on matching jobs. Crew and chart search show the relevant programs.
 - **v3.6.38:** carrier changes put former employees on local hiring boards for a limited time. Hire aboard a docked company ship or read who signed them after the deadline.
 - **v3.6.37:** direct transfers between company ships sharing a dock. Acting appointments, promotions, qualifications, ship command and transfers enter each person's service record.
 - **v3.6.36:** remote ship and fleet itineraries, two to six ordered stops, real check-ins, final work or patrol order, and saved distress diversions.

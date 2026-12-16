@@ -15,6 +15,7 @@ import * as Work from './Work.js';
 import { holdFree } from './Trade.js';
 import { captainRecord } from './FleetCalls.js';
 import { jobExperience } from './CrewCareer.js';
+import { credentialOdds } from './CrewCredentials.js';
 import { contractGrowth } from './Growth.js';
 import { recordSurveyJob } from './SurveyCharts.js';
 import { lanePlaces } from './Course.js';
@@ -468,12 +469,17 @@ function workCandidates(s, group, from, region = null) {
   if (group.lastJobDay === s.day) return { offers: [], blocked: 'New fleet tenders open tomorrow.' };
   if (!readyCommander(s, group)) return { offers: [], blocked: 'Choose a ship with a fit captain to lead the fleet.' };
   const command = memberShip(s, group.commander).captain.effectiveSkill('command');
+  const assessment = { type: rules.type };
+  const endorsement = Math.max(0, ...group.members.map(({ id }) => {
+    const view = memberView(s, id);
+    return credentialOdds(view.company.crew, assessment, view.getContractSkill(assessment).actor);
+  }));
   const offers = Reach.openNeighbours(s, from).filter((to) => !region || systemById[to].region === region).map((to) => {
     const baseDays = laneDays(systemById[from], systemById[to]) + 1;
     const risk = Math.min(95, Math.max(10, 100 - Reach.securityOf(s, to) + (group.duty === 'raid' ? 18 : 0)));
     const contribution = rules.sensorShips ? Math.min(21, capability.sensors / 10) + (rules.lab ? 4 : 0)
       : rules.support ? Math.min(16, capability.support * 8) : Math.min(22, capability.combat / 8);
-    const chance = Math.round(Math.max(25, Math.min(95, 52 + command * 0.38 + contribution - risk * 0.48)));
+    const chance = Math.round(Math.max(25, Math.min(95, 52 + command * 0.38 + contribution + endorsement - risk * 0.48)));
     const payout = rules.payout + baseDays * 2700 + risk * 85 + (rules.cargo ? Math.min(12000, capability.cargo * 16) : 0);
     const leg = groupLeg(s, group, to, baseDays);
     const duration = leg.days ?? baseDays;

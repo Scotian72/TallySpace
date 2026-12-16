@@ -74,6 +74,7 @@ export function finalizeBotReport(report, session) {
   const roster = [...session.company.crew, ...(session.fleet ?? []).flatMap(({ crew }) => crew)];
   report.commandQualified = roster.filter((person) => commandReadiness(person).ready).length;
   report.trainingCompleted = roster.reduce((sum, person) => sum + (person.career?.courses ?? 0), 0);
+  report.endorsements = roster.reduce((sum, person) => sum + Object.values(person.career?.credentials ?? {}).filter(({ awarded }) => awarded).length, 0);
   report.maxCrewLevel = Math.max(0, ...roster.map(({ level }) => level));
   report.surveyFixes = Object.values(session.surveyCharts.records).reduce((sum, record) => sum + record.fixes.length, 0);
   report.surveyCrossings = Object.values(session.surveyCharts.records).filter((record) => record.filed).length;

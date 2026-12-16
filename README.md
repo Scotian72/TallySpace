@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.38**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.39**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.39 — Field endorsements
+
+- Each of the 13 schools offers an endorsement with specific field duties. Finish the course and prove it on two successful jobs where you lead or work the relevant post. Survey and rescue schools can accept documented field fixes or public rescues where relevant.
+- Endorsements follow a crew member between ships. One qualified lead or officer adds two percentage points to the odds on a matching contract, including a formation job. The Crew tab shows school, training and field progress.
 
 ### v3.6.38 — Carrier hiring exchange
 

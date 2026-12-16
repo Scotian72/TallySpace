@@ -71,6 +71,8 @@ import { describeModifierSources } from '../src/engine/Modifiers.js';
 import * as Growth from '../src/engine/Growth.js';
 import * as CrewCareer from '../src/engine/CrewCareer.js';
 import { TRAINING_PORTS } from '../src/data/crewCareer.js';
+import { CREDENTIALS, FIELD_ASSESSMENT } from '../src/data/crewCredentials.js';
+import { credentialOdds, startFieldAssessment } from '../src/engine/CrewCredentials.js';
 import { OUTER_WORK, BRIEF_CYCLE_DAYS } from '../src/data/outerWork.js';
 import { SURVEY_CORRIDORS, isSurveyCharted } from '../src/data/surveyRoutes.js';
 import { advanceFrontierWork } from '../src/engine/FrontierWork.js';
@@ -7535,6 +7537,85 @@ test('HB3 failed cash and berth checks keep an applicant available without charg
   assert.equal(g.getHiringBoard().applicants[0].id, offer.id);
   assert.ok(g.hireFromBoard(offer.id, 'flagship').ok);
   assert.equal(g.company.cash, 500);
+});
+
+test('EN1 a school graduate earns an endorsement only after distinct work in an assigned role', () => {
+  let g = newTestGame();
+  const index = g.company.crew.findIndex((person) => person !== g.ship.captain && person.isFit);
+  assert.ok(g.setPost(index, 'quartermaster').ok);
+  assert.ok(g.crewTraining('flagship', index, 'enroll').ok);
+  play(g, TRAINING_PORTS['new-canaan'].days);
+  const before = g.company.crew[index].career.credentials['new-canaan'];
+  assert.equal(before.fieldwork.length, 0);
+  assert.equal(before.awarded, null);
+
+  const freight = { id: 'proof-first', type: 'Freight', risk: 60, origin: 'new-canaan', destination: 'arclight-yard' };
+  const act = (contract, outcome, crew = g.company.crew) => CrewCareer.jobExperience(g, crew, g.ship, contract, outcome, g.ship.captain, (...args) => g.grantXp(...args));
+  act(freight, 'PARTIAL');
+  assert.equal(before.fieldwork.length, 0);
+  act({ ...freight, id: 'unrelated', type: 'Scouting' }, 'SUCCESS');
+  assert.equal(before.fieldwork.length, 0);
+  act(freight, 'SUCCESS');
+  act(freight, 'SUCCESS');
+  assert.equal(before.fieldwork.length, 1);
+  g = roundTrip(g);
+  const person = g.company.crew[index];
+  act({ ...freight, id: 'proof-second', origin: 'arclight-yard', destination: 'vesta-ring' }, 'SUCCESS');
+  const endorsement = person.career.credentials['new-canaan'];
+  assert.equal(endorsement.awarded, g.day);
+  assert.equal(endorsement.fieldwork.length, FIELD_ASSESSMENT.required);
+  assert.ok(person.career.service.some(({ detail }) => detail.includes('Civil Freight Dispatch')));
+  assert.equal(credentialOdds(g.company.crew, freight, g.ship.captain), FIELD_ASSESSMENT.odds);
+  person.post = null;
+  assert.equal(credentialOdds(g.company.crew, freight, g.ship.captain), 0);
+});
+
+test('EN2 qualified specialists affect the quoted job odds only for appropriate work', () => {
+  const g = newTestGame();
+  const person = g.ship.captain;
+  startFieldAssessment(person, 'new-canaan', g.day);
+  const freight = { type: 'Freight', risk: 65 };
+  const survey = { type: 'Survey', risk: 65 };
+  const odds = g.getSuccessChance(freight);
+  const offTopic = g.getSuccessChance(survey);
+  const assessment = (key) => CrewCareer.fieldAssessment(g, g.ship, person, {
+    kind: 'job', detail: 'Freight', key, action: 'Delivered freight'
+  }, () => {});
+  assessment('delivery-a');
+  assessment('delivery-b');
+  assert.equal(g.getSuccessChance(freight), odds + FIELD_ASSESSMENT.odds);
+  assert.equal(g.getSuccessChance(survey), offTopic);
+  person.injuredDays = 2;
+  assert.equal(credentialOdds(g.company.crew, freight, person), 0);
+  assert.equal(credentialOdds(g.company.crew, { type: 'Smuggling' }, person), 0);
+});
+
+test('EN3 survey and rescue endorsements accept the matching field outcomes once', () => {
+  const g = newTestGame();
+  const person = g.ship.captain;
+  startFieldAssessment(person, 'mirror-basin-facet', g.day);
+  startFieldAssessment(person, 'winter-span-blanket', g.day);
+  const result = (kind, detail, key) => CrewCareer.fieldAssessment(g, g.ship, person, { kind, detail, key, action: detail }, () => {});
+  result('sweep', 'Cold Return', 'survey-first');
+  result('sweep', 'Cold Return', 'survey-first');
+  result('rescue', 'raiders', 'raiders');
+  result('rescue', 'drive', 'recovered-first');
+  assert.equal(person.career.credentials['mirror-basin-facet'].fieldwork.length, 1);
+  assert.equal(person.career.credentials['winter-span-blanket'].fieldwork.length, 1);
+  result('sweep', 'Shadow Register', 'survey-second');
+  result('rescue', 'drive', 'recovered-second');
+  const copy = roundTrip(g).ship.captain;
+  assert.equal(copy.career.credentials['mirror-basin-facet'].awarded, g.day);
+  assert.equal(copy.career.credentials['winter-span-blanket'].awarded, g.day);
+});
+
+test('EN4 every school offers a searchable endorsement with real legal contract duties', () => {
+  const g = newTestGame();
+  assert.deepEqual(Object.keys(CREDENTIALS).sort(), Object.keys(TRAINING_PORTS).sort());
+  for (const [port, card] of Object.entries(CREDENTIALS)) {
+    assert.ok(card.jobs.every((type) => CONTRACT_TYPES[type] && !CONTRACT_TYPES[type].illegal));
+    assert.ok(searchMap(g, card.title, 'school').results.some((item) => item.port === port));
+  }
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

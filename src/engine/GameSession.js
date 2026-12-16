@@ -42,6 +42,7 @@ import { renameCrew } from './CrewNames.js';
 import { answerCrewReview, safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import * as CrewCareer from './CrewCareer.js';
+import { credentialOdds } from './CrewCredentials.js';
 import * as Hiring from './CrewHiringBoard.js';
 import { buyPortCare } from './PortCare.js';
 import * as FrontierWork from './FrontierWork.js';
@@ -1243,10 +1244,11 @@ export default class GameSession {
   getSuccessChance(contract) {
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     const mods = this.getModifiers();
-    const { value } = this.getContractSkill(contract);
+    const { value, actor } = this.getContractSkill(contract);
     const captainCmd = this.ship.captain?.effectiveSkill('command') ?? 40;
     let chance = 80 - contract.risk * 0.55 + (value - 55) * 0.45 + (captainCmd - 55) * 0.2 + (this.reputation - 20) * 0.06;
     chance += modValue(mods, 'success') + modValue(mods, `success_${contract.type}`);
+    chance += credentialOdds(this.company.crew, contract, actor);
     chance += Work.combatOdds(this, contract) + (contract.successAdj ?? 0) + Demand.protectionBonus(this, contract);
     if (rules.highModeBonus && (this.ship.travelPlan?.mode ?? this.ship.operationMode) === 'HIGH') chance += rules.highModeBonus;
     Object.entries(contract.requires ?? {}).forEach(([key, min]) => {

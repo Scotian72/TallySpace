@@ -4,6 +4,7 @@ import { systemById } from '../data/systems.js';
 import { PLACES } from '../data/sectors.js';
 import { formatTallies } from '../currency.js';
 import { practise } from './Growth.js';
+import { fieldAssessment } from './CrewCareer.js';
 import { earnDuty } from './Officers.js';
 
 const surveyJobs = new Set(['Survey', 'Scouting', 'Prospecting']);
@@ -53,7 +54,7 @@ function needsFix(s, site) {
   return !record?.filed && !record?.fixes.some((fix) => fix.site === site);
 }
 
-function recordFix(s, view, site, observer) {
+function recordFix(s, view, site, observer, manual = false) {
   if (!needsFix(s, site)) return false;
   const corridor = SURVEY_BY_SITE[site];
   const record = s.surveyCharts.records[corridor.id] ??= { fixes: [], filed: null };
@@ -61,6 +62,8 @@ function recordFix(s, view, site, observer) {
   view.grantXp(observer, 12, 'navigation', 'Survey fix at ' + PLACES[site].name);
   practise(s, observer, 'navigation', 4, { toLog: false });
   if (['science', 'pilot'].includes(observer.post)) earnDuty(s, observer, 2, { toLog: false, ship: view.ship });
+  if (manual) fieldAssessment(s, view.ship, observer, { kind: 'sweep', detail: site, key: 'survey:' + site, action: 'Survey fix at ' + PLACES[site].name },
+    (...args) => view.grantXp(...args), false);
   s.log(observer.name + ' recorded a survey fix at ' + PLACES[site].name + ' aboard ' + view.ship.name + '.');
   return true;
 }
@@ -87,7 +90,7 @@ export function surveyOptions(s, routeSites) {
 export function sweepRoute(s, routeSites, site) {
   const target = surveyOptions(s, routeSites).find(({ id }) => id === site);
   if (!target || target.blocker) return s.say(target?.blocker ?? 'Choose a survey site on the current passage.', false);
-  if (!recordFix(s, s, site, observerFor(s))) return s.say('This survey fix is already recorded.', false);
+  if (!recordFix(s, s, site, observerFor(s), true)) return s.say('This survey fix is already recorded.', false);
   s.ship.fuel -= RULES.scanFuel;
   s.surveyCharts.lastSweep = s.day;
   return s.say('Survey fix recorded at ' + target.name + '.');
