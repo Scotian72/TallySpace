@@ -23,7 +23,7 @@ import { FOCUS_OPTIONS, evaluateOffer, fleetView, spend } from '../src/engine/Fl
 import { traits as TRAIT_LIST } from '../src/data/traits.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
 import { systems, systemById, laneDays } from '../src/data/systems.js';
-import CrewMember, { MAX_LEVEL } from '../src/engine/CrewMember.js';
+import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.js';
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
@@ -42,7 +42,7 @@ import * as Combat from '../src/engine/Combat.js';
 import * as Trade from '../src/engine/Trade.js';
 import * as Yard from '../src/engine/Shipyard.js';
 import { GOOD_IDS, STATION_TRADE, TRADE_RULES } from '../src/data/trade.js';
-import { CONTACT_REGIONS, FRONTIER, FRONTIER_STATIONS, FRONTIER_PLACES } from '../src/data/frontierChart.js';
+import { CONTACT_REGIONS, FRONTIER, FRONTIER_STATIONS, FRONTIER_PLACES, OUTER_REGIONS } from '../src/data/frontierChart.js';
 import * as Factions from '../src/engine/Factions.js';
 import { FACTIONS, FACTION_IDS, STATION_FACTION, FACTION_RULES, CRISES, CRISIS_IDS } from '../src/data/factions.js';
 import { TACTICS, ENEMIES } from '../src/data/combat.js';
@@ -64,6 +64,8 @@ import * as Characters from '../src/engine/Characters.js';
 import { CHARACTER_BY_ID, CHARACTER_EVENTS, PERKS } from '../src/data/characters.js';
 import { describeModifierSources } from '../src/engine/Modifiers.js';
 import * as Growth from '../src/engine/Growth.js';
+import * as CrewCareer from '../src/engine/CrewCareer.js';
+import { TRAINING_PORTS } from '../src/data/crewCareer.js';
 import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../src/data/serviceRoutes.js';
 import { serviceAccounts } from '../src/engine/ServiceRoutes.js';
 import { CINDER_CHAIN } from '../src/data/supplyChain.js';
@@ -1681,9 +1683,11 @@ test('CH1 an officer\'s effect grows with skill and rank, and stops when they ar
   assert.equal(Officers.rankOf(c).id, 'acting');
   assert.equal(Officers.officerEffects(c).speedMult, 1.03);
   c.postDays = { pilot: 20 };
+  c.dutyCredits.pilot = 8;
   assert.equal(Officers.rankOf(c).id, 'seasoned');
   assert.equal(Officers.officerEffects(c).speedMult, 1.06);
   c.postDays = { pilot: 120 };
+  c.dutyCredits.pilot = 32;
   assert.equal(Officers.rankOf(c).id, 'veteran');
   assert.ok(Officers.officerEffects(c).speedMult > 1.08 && Officers.officerEffects(c).fuelUseMult < 0.9);
   c.attributes.navigation = 45;
@@ -1716,13 +1720,14 @@ test('CH2 one officer per post, one post each, never the captain; the ship feels
   assert.deepEqual(peopleInvariants(g), []);
 });
 
-test('CH3 time in post brings rank; a seasoned officer teaches the weakest hand their skill', () => {
+test('CH3 time and duty credits bring rank; a seasoned officer teaches the weakest hand their skill', () => {
   const g = newTestGame();
   const officer = hand(g, { engineering: 82 });
   officer.level = 4;
   const learner = hand(g, { engineering: 20 });
   g.setPost(g.company.crew.indexOf(officer), 'engineer');
   officer.postDays = { engineer: 19 };
+  officer.dutyCredits.engineer = 8;
   const xp0 = learner.experience;
   const eng0 = learner.attributes.engineering;
   quietDays(g, 1);
@@ -1987,6 +1992,8 @@ test('GR5 levelling up never takes a skill past what someone could become', () =
   const c = new CrewMember({ name: 'Low Ceiling', attributes: { command: 50, navigation: 68, engineering: 50, tactical: 50 }, rolePreference: 'navigation', hiddenPotential: 20 });
   assert.equal(Math.round(55 + 0.45 * 20), 64);
   c.gainExperience(5400, new RNG(3));
+  assert.ok(c.level < MAX_LEVEL, 'senior levels take longer than v3.6.30');
+  c.gainExperience(5000, new RNG(3));
   assert.equal(c.level, MAX_LEVEL);
   assert.equal(c.attributes.navigation, 68, 'already past their ceiling: no more growth');
   const high = new CrewMember({ name: 'High Ceiling', attributes: { command: 50, navigation: 60, engineering: 50, tactical: 50 }, rolePreference: 'navigation', hiddenPotential: 95 });
@@ -3517,16 +3524,19 @@ test('SR9 a successful company departure releases standby without paying the sai
   assert.equal(active.credits, SERVICE_ROUTE.standbyBooking);
 });
 
-test('AT1 the atlas has 58 working stations and a two-way chart for every lane', () => {
+test('AT1 the atlas has 116 working stations and a two-way chart for every lane', () => {
   assert.equal(FRONTIER.length, 6);
   assert.equal(CONTACT_REGIONS.length, 2);
-  assert.equal(FRONTIER_STATIONS.length, 46);
-  assert.equal(Object.keys(FRONTIER_PLACES).length, 87);
-  assert.equal(systems.length, 58);
-  assert.equal(Regions.GATES.length, 12);
+  assert.equal(OUTER_REGIONS.length, 10);
+  assert.equal(Object.keys(REGIONS).length, 20);
+  assert.equal(FRONTIER_STATIONS.length, 104);
+  assert.equal(Object.keys(FRONTIER_PLACES).length, 195);
+  assert.equal(systems.length, 116);
+  assert.equal(Object.keys(PLACES).length, 217);
+  assert.equal(Regions.GATES.length, 24);
   assert.equal(new Set(systems.map((port) => port.id)).size, systems.length);
   const laneCount = new Set(systems.flatMap((a) => a.connectedSystems.map((b) => Reach.laneKey(a.id, b)))).size;
-  assert.equal(laneCount, 97);
+  assert.equal(laneCount, 194);
   const namedLanes = new Set(LANE_PLACES.map(([a, b]) => Reach.laneKey(a, b)));
   assert.equal(namedLanes.size, laneCount);
   for (const port of systems) {
@@ -5588,6 +5598,7 @@ test('DF1 earned standing freight launches on the second ship, survives reload a
   earnFleetSupplyLane(g);
   const ship = g.getFleetShip(id).ship;
   ship.fuel = 0;
+  g.getFleetShip(id).lastCallDay = g.day + 8;
   const before = { ...g.getFleetShip(id).totals };
   assert.equal(g.assignDemandRoute('vesta', id).ok, true);
   assert.match(g.fleetCommandAction('ship-dispatch', id, 'arclight-yard', 'hold').message, /regular route/);
@@ -6831,6 +6842,102 @@ test('PD3 declined, missed and under-equipped patrol responses give no credit', 
   play(g, 1);
   assert.equal(g.getPublicDistressView()[0].assistance, null);
   assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CD1 only relevant work earns duty and rank, and first-officer service qualifies for command', () => {
+  const g = newTestGame();
+  const person = hand(g, { command: 74 });
+  assert.ok(g.setPost(g.company.crew.indexOf(person), 'executive').ok);
+  person.postDays = { executive: 22 };
+  assert.equal(Officers.rankOf(person).id, 'acting', 'time docked alone does not certify duty');
+  const contract = { type: 'Freight', risk: 40 };
+  const grant = (...args) => g.grantXp(...args);
+  g.ship.travelPlan = { from: 'new-canaan', to: 'kejik-gate' };
+  for (let i = 0; i < 12; i++) CrewCareer.keepCommandWatch(g, g.company.crew, g.ship);
+  g.ship.travelPlan = null;
+  for (let i = 0; i < 4; i++) CrewCareer.jobExperience(g, g.company.crew, g.ship, contract, 'SUCCESS', person, grant);
+  assert.equal(Officers.rankOf(person).id, 'seasoned');
+  assert.equal(CrewCareer.commandReadiness(person).ready, false);
+  CrewCareer.jobExperience(g, g.company.crew, g.ship, contract, 'PARTIAL', person, grant);
+  assert.equal(CrewCareer.commandReadiness(person).ready, true);
+  assert.match(person.career.xp[0].source, /Freight/);
+  const back = roundTrip(g);
+  const restored = back.company.crew.find(({ name }) => name === person.name);
+  assert.equal(CrewCareer.commandReadiness(restored).ready, true);
+  assert.ok(back.assignCaptain(back.company.crew.indexOf(restored)).ok);
+  assert.equal(restored.post, null);
+  assert.match(describeModifierSources(back).find(({ source }) => source.includes('Qualified captain')).source, /Hand/);
+  assert.deepEqual(peopleInvariants(back), []);
+});
+
+test('CD2 dockside training charges once, resumes from a save, and can be left without locking the ship', () => {
+  const g = newTestGame();
+  const c = hand(g, { command: 62 });
+  const index = g.company.crew.indexOf(c);
+  const { days, fee } = TRAINING_PORTS['new-canaan'];
+  const before = g.company.cash;
+  assert.ok(g.crewTraining('flagship', index, 'enroll').ok);
+  assert.equal(g.company.cash, before - fee);
+  assert.equal(g.crewTraining('flagship', index, 'enroll').ok, false);
+  quietDays(g, 1);
+  const back = roundTrip(g);
+  assert.equal(back.company.crew[index].career.course.attended, 1);
+  quietDays(back, days - 1);
+  const trained = back.company.crew[index];
+  assert.equal(trained.career.course, null);
+  assert.equal(trained.career.courses, 1);
+  assert.match(trained.career.xp[0].source, /Completed Canaan/);
+  assert.equal(back.crewTraining('flagship', index, 'enroll').ok, false);
+  const fresh = newTestGame();
+  const student = hand(fresh, { command: 52 });
+  assert.ok(fresh.crewTraining('flagship', fresh.company.crew.indexOf(student), 'enroll').ok);
+  assert.ok(fresh.setCourse('arclight-yard').ok);
+  play(fresh, 1);
+  assert.equal(student.career.course, null);
+  assert.equal(student.career.courses, 0);
+});
+
+test('CD3 a mentor can be assigned to a specific trainee and the assignment follows crew renaming', () => {
+  const g = newTestGame();
+  const teacher = hand(g, { engineering: 82 });
+  teacher.postDays = { engineer: 20 };
+  teacher.dutyCredits.engineer = 10;
+  const learner = hand(g, { engineering: 30 });
+  const chosen = hand(g, { engineering: 40 });
+  const teacherId = g.company.crew.indexOf(teacher);
+  const learnerId = g.company.crew.indexOf(chosen);
+  assert.ok(g.setPost(teacherId, 'engineer').ok);
+  assert.ok(g.setCrewMentor('flagship', teacherId, learnerId).ok);
+  assert.ok(g.renameCrew('flagship', learnerId, 'Ash Ward').ok);
+  quietDays(g, 1);
+  assert.equal(teacher.apprentice, 'Ash Ward');
+  assert.match(chosen.career.xp[0].source, /Mentored by/);
+  assert.notEqual(teacher.apprentice, learner.name);
+});
+
+test('CD4 existing commissioned officers retain rank and progress from the smaller map', () => {
+  const g = newTestGame();
+  const c = hand(g, { tactical: 76 });
+  assert.ok(g.setPost(g.company.crew.indexOf(c), 'security').ok);
+  c.postDays = { security: 140 };
+  c.level = 7;
+  c.experience = 420;
+  const save = g.toSave();
+  save.gameVersion = 'v3.6.30';
+  delete save.company.crew.at(-1).dutyCredits;
+  delete save.company.crew.at(-1).career;
+  for (const { stations } of OUTER_REGIONS) {
+    for (const port of stations) {
+      delete save.reach.stations[port.id];
+      delete save.market.stations[port.id];
+    }
+  }
+  const back = GameSession.fromSave(save);
+  assert.equal(Officers.rankOf(back.company.crew.at(-1)).id, 'veteran');
+  assert.equal(back.company.crew.at(-1).level, 7);
+  assert.equal(back.company.crew.at(-1).experience, xpToNextLevel(7) / 2);
+  assert.ok(back.market.stations['blue-terminus-bridge'].parts);
+  assert.deepEqual(fleetInvariants(back), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

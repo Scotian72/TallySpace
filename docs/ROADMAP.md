@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.30)
+## 1. Where things stand (v3.6.31)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.31 doubles the atlas to 20 regions, 116 stations and 194 lanes, with 217 named places on the routes. Outer sectors add local operators, job premiums and training ports. Crew earn XP from actual assignments, are promoted on duty and service, and can build a command record as First Officers before taking a ship.
 
 V3.6.30 lets sector patrols answer independent civilians and other companies. Rescues add a capped, slowly fading security bonus to the sector and improve standing at its ports. Fleet radio records arrival and the resulting gains.
 
@@ -18,7 +20,7 @@ V3.6.1 gives both opening scenarios a direct next action and adds operating acco
 
 V3.6.2 lets captains walk away from opportunities and pull out of commitments. People act without an answer, and the consequences are recorded in crew histories, port and faction standings, and company accounts.
 
-The atlas defines 58 stations across ten regions, 97 lanes including 12 jump gates, and 108 named route locations. The Red Verge and Tessaran Roads charts become available through first contact.
+The original ten regions had 58 stations and 97 lanes, including 12 gates. The Red Verge and Tessaran Roads charts still become available through first contact.
 
 V3.6.3 gives the Cinder Belt a supply chain you can fly and manage from the map. Ore from Ember Wells becomes plates at Tern Kilns. Bellows makes parts from the plates that arrive. Windlass Freight takes tenders you pass or leave open past the deadline. Its shipment reports are visible from the atlas.
 

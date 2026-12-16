@@ -61,7 +61,11 @@ export const GROWTH_RULES = {
 export const POST_JOBS = {
   pilot: ['Survey', 'Emergency Delivery', 'Scouting', 'Smuggling'],
   engineer: ['Salvage Lead', 'Mining', 'Scrapping', 'Prospecting'],
-  security: ['Escort', 'Bounty Hunt', 'Piracy']
+  security: ['Escort', 'Bounty Hunt', 'Piracy'],
+  executive: ['Freight', 'Passenger', 'Escort', 'Emergency Delivery'],
+  science: ['Survey', 'Scouting', 'Prospecting', 'Salvage Lead'],
+  quartermaster: ['Freight', 'Passenger', 'Mining'],
+  medic: ['Emergency Delivery', 'Passenger']
 };
 
 // Names for specialties by contract type: [first tier, second tier].

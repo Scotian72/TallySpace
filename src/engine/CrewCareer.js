@@ -1,0 +1,185 @@
+import { CAREER_RULES as RULES, TRAINING_PORTS, newCareer } from '../data/crewCareer.js';
+import { SKILLS, SKILL_LABELS, POST_JOBS } from '../data/growth.js';
+import { CONTRACT_TYPES } from '../data/rules.js';
+import { formatTallies } from '../currency.js';
+import { MAX_LEVEL } from './CrewMember.js';
+import * as Growth from './Growth.js';
+import { earnDuty, noteMilestone, postOf } from './Officers.js';
+
+const cap = (value, max) => Math.min(value, max);
+const bounded = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
+const careerOf = (person) => person.career ??= newCareer();
+
+export function loadCareer(raw, person, day) {
+  const legacyJobs = Number.isFinite(person.record?.captainWins) ? Math.max(0, Math.floor(person.record.captainWins)) : 0;
+  const legacyWatches = Number.isFinite(person.record?.flightDays) ? Math.min(legacyJobs * 4, Math.max(0, Math.floor(person.record.flightDays))) : 0;
+  const data = newCareer();
+  data.watches = bounded(raw?.watches, 0, 1e8) ? raw.watches : legacyWatches;
+  data.commandJobs = bounded(raw?.commandJobs, 0, 1e8) ? raw.commandJobs : legacyJobs;
+  data.reliability = bounded(raw?.reliability, 0, 100) ? raw.reliability : Math.min(65, 50 + 2 * legacyJobs);
+  data.courses = bounded(raw?.courses, 0, 1e8) ? raw.courses : 0;
+  data.xp = (Array.isArray(raw?.xp) ? raw.xp : []).slice(0, RULES.xpLogSize)
+    .filter((entry) => entry && bounded(entry.day, 1, day) && bounded(entry.amount, 1, 1e6) && typeof entry.source === 'string')
+    .map(({ day, amount, source }) => ({ day, amount, source: source.slice(0, 120) }));
+  data.trainedOn = bounded(raw?.trainedOn, 1, day) ? raw.trainedOn : null;
+  const course = raw?.course;
+  if (course && Object.hasOwn(TRAINING_PORTS, course.port) && bounded(course.started, 1, day)
+    && bounded(course.attended, 0, TRAINING_PORTS[course.port].days - 1)) {
+    data.course = { port: course.port, started: course.started, attended: course.attended };
+  }
+  return data;
+}
+
+export function recordXp(s, person, amount, source) {
+  if (person.level >= MAX_LEVEL || !source || !Number.isFinite(amount) || amount <= 0) return;
+  const history = careerOf(person).xp;
+  history.unshift({ day: s.day, amount, source });
+  history.length = Math.min(history.length, RULES.xpLogSize);
+}
+
+export function commandReadiness(person) {
+  const career = person?.career ?? newCareer();
+  const { skill, watches, jobs, reliability } = RULES.commander;
+  const met = {
+    skill: (person?.attributes.command ?? 0) >= skill,
+    watches: career.watches >= watches,
+    jobs: career.commandJobs >= jobs,
+    reliability: career.reliability >= reliability
+  };
+  return { ready: person?.isFit && Object.values(met).every(Boolean), met, ...career, required: RULES.commander };
+}
+
+function noteCommandWork(s, person, result, toLog) {
+  const before = commandReadiness(person).ready;
+  const career = careerOf(person);
+  career.commandJobs++;
+  const change = result === 'SUCCESS' ? 3 : result === 'PARTIAL' ? 1 : -2;
+  career.reliability = Math.max(0, cap(career.reliability + change, 100));
+  if (!before && commandReadiness(person).ready) noteMilestone(s, person, 'qualified for independent ship command.', toLog);
+}
+
+export function keepCommandWatch(s, crew, ship, { toLog = true } = {}) {
+  if (!ship.travelPlan) return;
+  for (const person of crew) {
+    if (!person.isFit || (person !== ship.captain && person.post !== 'executive')) continue;
+    const before = commandReadiness(person).ready;
+    careerOf(person).watches++;
+    if (!before && commandReadiness(person).ready) noteMilestone(s, person, 'qualified for independent ship command.', toLog);
+  }
+}
+
+export function jobExperience(s, crew, ship, contract, result, actor, grant, { toLog = true } = {}) {
+  const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
+  const challenge = Math.max(0, Math.min(12, Math.round(((contract.risk ?? 25) - 25) / 4)));
+  for (const person of crew) {
+    if (!person.isFit) continue;
+    const command = person === ship.captain || person.post === 'executive';
+    const post = postOf(person);
+    const onDuty = Boolean(post && POST_JOBS[person.post]?.includes(contract.type));
+    const focus = person === actor ? rules.skill : onDuty ? post.skill : command ? 'command' : null;
+    const dutyBonus = (person === actor ? 8 : 0) + (onDuty ? 5 : 0) + (command ? 3 : 0);
+    const xp = (RULES.xpByResult[result] + dutyBonus + (result === 'SUCCESS' ? challenge : challenge / 2)) * rules.xpMult;
+    const reason = result === 'SUCCESS' ? 'completed' : result === 'PARTIAL' ? 'partial' : 'lessons from failure';
+    grant(person, xp, focus, contract.type + ' · ' + reason);
+    if (onDuty) earnDuty(s, person, RULES.postByResult[result], { toLog });
+    if (command) noteCommandWork(s, person, result, toLog);
+  }
+}
+
+export function rescueExperience(s, view, kind) {
+  const skill = kind === 'raiders' ? 'tactical' : 'engineering';
+  const crew = view.activeCrew();
+  const actor = view.getBestCrew(skill);
+  for (const person of crew) {
+    const focus = person === actor ? skill : person === view.ship.captain ? 'command' : null;
+    view.grantXp(person, person === actor ? 18 : 10, focus, 'Public rescue');
+    if (focus) Growth.practise(s, person, focus, 3, { toLog: false });
+    if (postOf(person)?.skill === skill) earnDuty(s, person, 2, { toLog: false });
+    if (person === view.ship.captain || person.post === 'executive') noteCommandWork(s, person, 'SUCCESS', false);
+  }
+}
+
+function trainingBlocker(s, ship, person) {
+  if (ship.travelPlan) return 'Dock at a training port first.';
+  const school = TRAINING_PORTS[ship.location];
+  if (!school) return 'There is no school at this port.';
+  if (!person.isFit) return 'Wait until they are fit for duty.';
+  if (person.career?.course) return 'They are already attending a course.';
+  const next = (person.career?.trainedOn ?? -RULES.recessDays) + RULES.recessDays;
+  if (s.day < next) return 'They can take another course from day ' + next + '.';
+  if (s.company.cash < school.fee) return 'The company cannot cover tuition.';
+  return null;
+}
+
+export function trainingView(s, ship, person) {
+  const course = person.career?.course;
+  const port = course?.port ?? ship.location;
+  const school = TRAINING_PORTS[port];
+  if (!school || (!course && ship.travelPlan)) return null;
+  return { ...school, port, course, blocker: trainingBlocker(s, ship, person) };
+}
+
+export function trainingAction(s, roster, index, action) {
+  const entry = roster === 'flagship' ? null : s.getFleetShip(roster);
+  if (roster !== 'flagship' && !entry) return s.say('That ship is no longer in the fleet.', false);
+  const crew = entry?.crew ?? s.company.crew;
+  const person = crew[Number(index)];
+  if (!person) return s.say('Choose a crew member.', false);
+  const ship = entry?.ship ?? s.ship;
+  if (action === 'leave' && person.career?.course) {
+    person.career.course = null;
+    return s.say(person.name + ' left the course and kept the practice already earned.');
+  }
+  if (action !== 'enroll') return s.say('Choose whether to start or leave the course.', false);
+  const issue = trainingBlocker(s, ship, person);
+  if (issue) return s.say(issue, false);
+  const school = TRAINING_PORTS[ship.location];
+  s.company.cash -= school.fee;
+  s.trackFinance({ otherExpense: school.fee });
+  if (entry) {
+    entry.totals.costs += school.fee;
+    s.recordTaskFleetCost(entry.id, school.fee);
+  }
+  careerOf(person).course = { port: ship.location, started: s.day, attended: 0 };
+  return s.say(person.name + ' enrolled at ' + school.name + ' for ' + formatTallies(school.fee) + '.');
+}
+
+export function trainDay(s, crew, ship, grant) {
+  for (const person of crew) {
+    const course = person.career?.course;
+    if (!course || s.day <= course.started) continue;
+    if (ship.travelPlan || ship.location !== course.port) {
+      person.career.course = null;
+      s.log(person.name + ' left training when ' + ship.name + ' departed.');
+      continue;
+    }
+    if (!person.isFit) continue;
+    const school = TRAINING_PORTS[course.port];
+    course.attended++;
+    Growth.practise(s, person, school.skill, 4, { toLog: false });
+    grant(person, 6, school.skill, school.name);
+    if (course.attended < school.days) continue;
+    const career = person.career;
+    career.course = null;
+    career.trainedOn = s.day;
+    career.courses++;
+    Growth.practise(s, person, school.skill, 10, { toLog: false });
+    grant(person, 16, school.skill, 'Completed ' + school.name);
+    if (postOf(person)?.skill === school.skill) earnDuty(s, person, 2);
+    noteMilestone(s, person, 'completed ' + school.name + ' training in ' + SKILL_LABELS[school.skill].toLowerCase() + '.');
+  }
+}
+
+export function mentorAction(s, roster, teacher, student, setStudent) {
+  const entry = roster === 'flagship' ? null : s.getFleetShip(roster);
+  if (roster !== 'flagship' && !entry) return s.say('That ship is no longer in the fleet.', false);
+  const crew = entry?.crew ?? s.company.crew;
+  const apprentice = student === '' ? '' : crew[Number(student)]?.name;
+  if (apprentice === undefined) return s.say('Choose a trainee.', false);
+  const result = setStudent(crew, crew[Number(teacher)], entry?.ship ?? s.ship, apprentice);
+  return s.say(result.message, result.ok);
+}
+
+export function xpFocus(person, ship, focus) {
+  return SKILLS.includes(focus) ? focus : postOf(person)?.skill ?? (person === ship.captain ? 'command' : null);
+}

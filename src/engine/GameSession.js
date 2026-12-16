@@ -6,7 +6,7 @@ import { formatTallies, updateSavedCurrency } from '../currency.js';
 import RNG, { makeSeed } from './RNG.js';
 import Company, { LOG_LIMIT } from './Company.js';
 import Ship, { OPERATION_MODES } from './Ship.js';
-import CrewMember, { MAX_LEVEL } from './CrewMember.js';
+import CrewMember, { MAX_LEVEL, XP_PER_LEVEL, xpToNextLevel } from './CrewMember.js';
 import ContractBoard from './ContractBoard.js';
 import CrewGenerator from './CrewGenerator.js';
 import { createGameFromSetup, createDerelictGameFromSetup } from './GameFactory.js';
@@ -41,6 +41,7 @@ import * as Officers from './Officers.js';
 import { renameCrew } from './CrewNames.js';
 import { answerCrewReview, safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
+import * as CrewCareer from './CrewCareer.js';
 import { dueSurvivorScene, loadSurvivorBond } from './SurvivorBonds.js';
 import * as Characters from './Characters.js';
 import { RESCUE_RECRUIT } from '../data/characters.js';
@@ -249,6 +250,7 @@ export default class GameSession {
         if (memory) c.rescueMemory = memory;
         else delete c.rescueMemory;
       }
+      c.career = CrewCareer.loadCareer(r.career, c, s.day);
       const crewJobs = loadCrewJobs(r.crewJobs, s.day);
       if (crewJobs.length) c.crewJobs = crewJobs;
       else delete c.crewJobs;
@@ -257,7 +259,10 @@ export default class GameSession {
       if (bond) c.rescueBond = bond;
       else delete c.rescueBond;
       if (r.baseWage == null) c.baseWage = c.isFounder ? 0 : Math.round(c.wage / 1.05 ** Math.max(0, (r.level ?? 1) - 1));
-      if (c.level > MAX_LEVEL) { c.level = MAX_LEVEL; c.experience = 0; }
+      if (c.level >= MAX_LEVEL) { c.level = MAX_LEVEL; c.experience = 0; }
+      else if (data.gameVersion !== GAME_VERSION && r.career == null && Number.isFinite(c.experience)) {
+        c.experience = Math.round(c.experience * xpToNextLevel(c.level) / (c.level * XP_PER_LEVEL));
+      }
       if (r.baseWage == null && !c.isFounder) c.wage = Math.round(c.baseWage * (1 + 0.04 * (c.level - 1)));
       return c;
     };
@@ -598,10 +603,13 @@ export default class GameSession {
   }
 
   // Officers grow in their post's skill; `focus` overrides (mentoring).
-  grantXp(crewMember, amount, focus = null) {
+  grantXp(crewMember, amount, focus = null, source = 'Shipboard experience') {
     const mult = this.mod('xpMult') * modValue(personalEffects(crewMember), 'xpMult');
-    const skill = focus ?? Officers.postOf(crewMember)?.skill ?? null;
-    crewMember.gainExperience(amount * mult, this.rng, skill).forEach((e) => {
+    const xp = Math.max(0, Math.round(amount * mult));
+    if (!Number.isFinite(xp) || xp === 0) return;
+    CrewCareer.recordXp(this, crewMember, xp, source);
+    const skill = CrewCareer.xpFocus(crewMember, this.ship, focus);
+    crewMember.gainExperience(xp, this.rng, skill).forEach((e) => {
       this.log(`${crewMember.name} reached level ${e.level}${e.gain ? `; ${e.stat} +${e.gain}` : ''}.`);
       if (e.level === 5 || e.level === 10) Officers.noteMilestone(this, crewMember, `reached level ${e.level}.`, false);
     });
@@ -747,6 +755,14 @@ export default class GameSession {
   setCompanyPayScales(rates) {
     const g = this.guard();
     return g ?? Payroll.setPayScales(this, rates);
+  }
+
+  crewTraining(roster, index, action) {
+    return this.guard() ?? CrewCareer.trainingAction(this, roster, index, action);
+  }
+
+  setCrewMentor(roster, teacher, student) {
+    return this.guard() ?? CrewCareer.mentorAction(this, roster, teacher, student, Officers.setMentorStudent);
   }
 
   crewPayDecision(entryId, index, decision, amount = null) {
@@ -1387,10 +1403,7 @@ export default class GameSession {
       paid += due;
       company.cash += due;
       this.trackFinance({ income: due });
-      this.activeCrew().forEach((c) => {
-        this.grantXp(c, rng.int(25, 45) * rules.xpMult);
-        c.morale = clamp(c.morale + rng.int(2, 6));
-      });
+      this.activeCrew().forEach((c) => { c.morale = clamp(c.morale + rng.int(2, 6)); });
       this.changeReputation(rules.rep ?? 2 + (rules.repBonus ?? 0));
       this.stats.missionsSucceeded += 1;
       this.say(`Contract complete: ${contract.type}. Paid ${formatTallies(payout)} in total (${formatTallies(due)} on delivery).${extra}`);
@@ -1401,8 +1414,6 @@ export default class GameSession {
       company.cash += due;
       this.trackFinance({ income: due });
       company.crew.forEach((c) => { c.fatigue = clamp(c.fatigue + rng.int(4, 10)); });
-      // A rough job still teaches something.
-      this.activeCrew().forEach((c) => this.grantXp(c, rng.int(8, 16) * rules.xpMult));
       if (rng.int(1, 100) <= 35) ship.applyCompartmentDamage('engines', rng.int(1, 4));
       Work.jobWear(ship, rules, rng);
       if (!rules.illegal) this.changeReputation(1);
@@ -1422,6 +1433,7 @@ export default class GameSession {
       this.stats.missionsFailed += 1;
       this.say(`Contract failed: ${contract.type}. Only the deposit is paid. Hull integrity -${damage}.${injuryNote}${lawNote}`, false);
     }
+    CrewCareer.jobExperience(this, company.crew, ship, contract, result, decider, (...args) => this.grantXp(...args));
     Growth.contractGrowth(this, company.crew, ship, contract, result, decider);
     this.finishContract(contract, result, { paid, actor: decider });
   }
@@ -1651,7 +1663,12 @@ export default class GameSession {
       this.wearLog = {};
     }
     this.processSpeciesFriction();
-    Officers.officerDay(this, company.crew, ship, (c, xp, focus) => this.grantXp(c, xp, focus));
+    CrewCareer.keepCommandWatch(this, company.crew, ship);
+    CrewCareer.trainDay(this, company.crew, ship, (...args) => this.grantXp(...args));
+    Officers.officerDay(this, company.crew, ship, (c, xp, focus, teacher) => {
+      this.grantXp(c, xp, focus, 'Mentored by ' + teacher.name);
+      Growth.practise(this, c, focus, 1, { toLog: false });
+    });
     Growth.dailyGrowth(this, company.crew, ship, !docked);
     Work.lawDay(this);
     Derelict.derelictDay(this);

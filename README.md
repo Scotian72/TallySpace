@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.30**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.31**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -136,6 +136,14 @@ node tools/run-bot.mjs 730 4 careful hard  # days, runs, style, difficulty
 
 In the browser, the **Dev** tab runs the same bot on a *copy* of your current game (fixed seed, reproducible) and reports rule failures.
 
+## Crew development and the outer chart
+
+Work produces experience suited to the person doing it. The decision-maker and officers working a relevant job earn extra XP. Partial and failed jobs still teach something. Later levels take longer to earn. **Crew** and **Fleet** show the actual XP sources.
+
+You can appoint officers and trial captains from day one. Officer promotions require time in post and duty credits from sailing, relevant jobs, or completed courses. A Seasoned or Veteran officer can mentor a crew member you choose. First Officers and serving captains earn command watches in flight and build a reliability record on jobs. Qualified captains improve their ship’s job odds. A fleet captain’s trust in you still depends on how you handle their radio calls and decisions.
+
+A dockside school charges tuition once and teaches for three or four days while the ship stays docked. Enroll from a crew card. You can sail or withdraw before completion and keep practice from days already attended. The **Atlas** and **Regional work, outfitting and training** panel show the new sectors and their schools.
+
 ## Code layout
 
 | Path | What lives there |
@@ -152,6 +160,7 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `src/engine/Payroll.js`, `src/engine/FleetRelief.js` | Company wage scales and fuel distress calls with a response deadline |
 | `src/engine/ShipRecovery.js`, `src/engine/Hangar.js` | Missing hulls, registry claims, port leads and recovery, and the Kittiwake’s deployable skiff |
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
+| `src/engine/CrewCareer.js`, `src/data/crewCareer.js` | Apprentices, duty-based experience, command records and paid training ports |
 | `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
 | `src/engine/Derelict.js`, `src/data/derelict.js` | The derelict start: the orbit timer, systems, parts, the work party, salvage, rescue, scrapping, the recovered logs and the war lore |
 | `src/engine/Course.js`, `src/data/sectors.js`, `src/data/waypointEvents.js` | Courses and action points: named places on every lane, what tends to wait there, sensor scans and honest forecasts, approaches, multi-stop courses, and the encounters at each point |
@@ -179,6 +188,13 @@ In the browser, the **Dev** tab runs the same bot on a *copy* of your current ga
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.31 — Outer chart and crew careers
+
+- Twenty regions, 116 working stations, 194 lanes, 24 gates and 217 named route locations. Ten outer sectors have functioning markets, public work and local recruitment.
+- First Officer, Science Officer, Quartermaster and Medic posts join the three existing posts. Qualifying for promotion takes duty as well as time served.
+- A job’s actual outcome and the member’s role determine experience. Schooling and chosen mentors support a career, and First Officers can earn qualifications before taking command.
+- Existing saves retain their commissioned ranks, levels and fractional XP progress. New ports and markets appear automatically.
 
 ### v3.6.30 — Public distress calls and sector safety
 

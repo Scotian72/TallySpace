@@ -4,6 +4,7 @@ import { systemById } from '../data/systems.js';
 import { droneBlocker } from './FlightEquipment.js';
 import { dispatchCombatRelief, reliefRoute } from './FleetCommand.js';
 import * as Fleet from './Fleet.js';
+import { rescueExperience } from './CrewCareer.js';
 
 function responder(s, id) {
   const group = s.fleetCommand.groups.find((item) => item.id === id);
@@ -218,8 +219,11 @@ export function escortPublicShip(s, call) {
   const ready = call.kind === 'drive' ? fightingFit : canAssist;
   return unit.entries.some((entry) => {
     if (entry.ship.travelPlan || entry.ship.location !== call.port || !ready(s, entry)) return false;
-    const burn = Fleet.fleetView(s, entry).getDailyFuelBurn();
-    return Fleet.fuelReliefOperation(s, entry, Math.max(2, Math.round(burn * 0.5)));
+    const view = Fleet.fleetView(s, entry);
+    const burn = view.getDailyFuelBurn();
+    if (!Fleet.fuelReliefOperation(s, entry, Math.max(2, Math.round(burn * 0.5)))) return false;
+    rescueExperience(s, view, call.kind);
+    return true;
   });
 }
 

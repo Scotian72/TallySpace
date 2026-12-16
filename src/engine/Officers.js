@@ -3,6 +3,7 @@
 // fleet view, on fleet ships: anything that takes `crew` takes either.
 import { POSTS, RANKS, OFFICER_RULES as O, potentialLabel } from '../data/officers.js';
 import { MAX_LEVEL } from './CrewMember.js';
+import { CAREER_RULES } from '../data/crewCareer.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
@@ -11,7 +12,34 @@ export const daysInPost = (c, post = c?.post) => (post ? c.postDays?.[post] ?? 0
 
 export function rankOf(c, post = c?.post) {
   const days = daysInPost(c, post);
-  return [...RANKS].reverse().find((r) => days >= r.minDays) ?? RANKS[0];
+  const duty = c?.dutyCredits?.[post] ?? 0;
+  return [...RANKS].reverse().find((r) => days >= r.minDays && duty >= r.minDuty) ?? RANKS[0];
+}
+
+export function officerProgress(c) {
+  if (!postOf(c)) return null;
+  const rank = rankOf(c);
+  const next = RANKS[RANKS.indexOf(rank) + 1] ?? null;
+  const days = daysInPost(c);
+  const duty = c.dutyCredits?.[c.post] ?? 0;
+  return { rank, next, days, duty, daysNeeded: next ? Math.max(0, next.minDays - days) : 0,
+    dutyNeeded: next ? Math.max(0, next.minDuty - duty) : 0 };
+}
+
+export function earnDuty(s, c, credits, { toLog = true, serviceDay = false } = {}) {
+  const post = postOf(c);
+  if (!post || !c.isFit) return;
+  const before = rankOf(c);
+  if (serviceDay) {
+    c.postDays ??= {};
+    c.postDays[c.post] = daysInPost(c) + 1;
+  }
+  if (credits > 0) {
+    c.dutyCredits ??= {};
+    c.dutyCredits[c.post] = Math.min(300, (c.dutyCredits[c.post] ?? 0) + credits);
+  }
+  const after = rankOf(c);
+  if (after !== before) noteMilestone(s, c, `now a ${after.name} ${post.name}.`, toLog);
 }
 
 // How much of a post's full effect this officer delivers, 0 to 1.4.
@@ -38,7 +66,8 @@ export const holderOf = (crew, postId) => crew.find((c) => c.post === postId) ??
 // One officer per post, one post per person; the captain holds none.
 export function assignPost(s, crew, c, postId, ship) {
   if (!c) return { ok: false, message: 'Crew member not found.' };
-  if (postId && !POSTS[postId]) return { ok: false, message: 'Unknown post.' };
+  if (postId && !Object.hasOwn(POSTS, postId)) return { ok: false, message: 'Unknown post.' };
+  if (postId && !c.isFit) return { ok: false, message: c.name + ' is off duty until they recover.' };
   if (postId && ship.captain === c) return { ok: false, message: `${c.name} is the captain: the captain holds no other post.` };
   if (!postId) {
     if (!c.post) return { ok: true, message: `${c.name} holds no post.` };
@@ -55,15 +84,37 @@ export function assignPost(s, crew, c, postId, ship) {
   return { ok: true, message: `${c.name} is now ${rank.id === 'acting' ? 'acting ' : ''}${POSTS[postId].name}${current ? `, replacing ${current.name}` : ''}.` };
 }
 
-// Who a Seasoned or Veteran officer teaches: the fit crew member without a
-// post who is weakest in the officer's skill and below the officer's level.
-export function apprenticeOf(crew, officer, ship) {
+// A mentor can train a fitter person of the same level if they know that
+// specialty better. Senior trainees can still gain practice beyond max XP.
+export function mentorshipOptions(crew, officer, ship) {
   const post = postOf(officer);
-  if (!post || !officer.isFit || rankOf(officer).id === 'acting') return null;
-  const taken = new Set(officersOf(crew).map((o) => o.apprentice).filter(Boolean));
-  return crew
-    .filter((c) => c !== officer && c.isFit && !c.post && c !== ship.captain && !c.isFounder && c.level < Math.min(officer.level + 1, MAX_LEVEL) && !taken.has(c.name))
-    .sort((a, b) => (a.attributes[post.skill] ?? 0) - (b.attributes[post.skill] ?? 0) || a.name.localeCompare(b.name))[0] ?? null;
+  if (!post || !officer.isFit || rankOf(officer).id === 'acting') return [];
+  const skill = post.skill;
+  return crew.filter((c) => c !== officer && c.isFit && !c.post && c !== ship.captain && !c.isFounder
+    && (c.level < Math.min(officer.level + 1, MAX_LEVEL) || c.attributes[skill] < officer.attributes[skill] - 4))
+    .sort((a, b) => a.attributes[skill] - b.attributes[skill] || a.name.localeCompare(b.name));
+}
+
+export function apprenticeOf(crew, officer, ship) {
+  const taken = new Set(officersOf(crew).map((person) => person.apprentice).filter(Boolean));
+  const options = mentorshipOptions(crew, officer, ship).filter((person) => !taken.has(person.name));
+  return officer.mentorStudent ? options.find(({ name }) => name === officer.mentorStudent) ?? null : options[0] ?? null;
+}
+
+export function setMentorStudent(crew, officer, ship, name) {
+  if (!postOf(officer)) return { ok: false, message: 'Choose an officer with a post.' };
+  if (!name) {
+    delete officer.mentorStudent;
+    return { ok: true, message: officer.name + ' will choose a trainee as needed.' };
+  }
+  if (!mentorshipOptions(crew, officer, ship).some((person) => person.name === name)) {
+    return { ok: false, message: 'Choose a fit trainee aboard who can benefit from this officer’s instruction.' };
+  }
+  if (crew.some((person) => person !== officer && postOf(person) && person.mentorStudent === name)) {
+    return { ok: false, message: name + ' already has an assigned mentor.' };
+  }
+  officer.mentorStudent = name;
+  return { ok: true, message: officer.name + ' will mentor ' + name + '.' };
 }
 
 export function noteMilestone(s, c, text, toLog = true) {
@@ -76,20 +127,18 @@ export function noteMilestone(s, c, text, toLog = true) {
 // The daily tick for one ship's crew: time in post, rank-ups, mentoring,
 // potential and long-service milestones. `grant(c, xp, focus)` adds XP.
 export function officerDay(s, crew, ship, grant, { toLog = true } = {}) {
-  officersOf(crew).forEach((c) => { c.apprentice = null; });
-  officersOf(crew).forEach((c) => {
-    if (!c.isFit) return;
-    const before = rankOf(c);
-    c.postDays = c.postDays ?? {};
-    c.postDays[c.post] = (c.postDays[c.post] ?? 0) + 1;
-    const after = rankOf(c);
-    if (after !== before) noteMilestone(s, c, `now a ${after.name} ${POSTS[c.post].name}.`, toLog);
+  const officers = officersOf(crew);
+  for (const c of officers) {
+    c.apprentice = null;
+    earnDuty(s, c, ship.travelPlan ? CAREER_RULES.dutyPerFlightDay : 0, { toLog, serviceDay: true });
+  }
+  const mentors = [...officers].sort((a, b) => Number(Boolean(b.mentorStudent)) - Number(Boolean(a.mentorStudent)));
+  for (const c of mentors) {
     const apprentice = apprenticeOf(crew, c, ship);
-    if (apprentice) {
-      c.apprentice = apprentice.name;
-      grant(apprentice, O.mentorXpPerDay * (0.6 + (apprentice.hiddenPotential ?? 50) / 100), POSTS[c.post].skill);
-    }
-  });
+    if (!apprentice || (ship.travelPlan && apprentice.fatigue > 85)) continue;
+    c.apprentice = apprentice.name;
+    grant(apprentice, O.mentorXpPerDay * (0.6 + (apprentice.hiddenPotential ?? 50) / 100), POSTS[c.post].skill, c);
+  }
   crew.forEach((c) => {
     const aboard = s.day - (c.joinedDay ?? 1);
     if (aboard === O.potentialRevealDays && !c.isFounder) noteMilestone(s, c, `after a month aboard, you can see what they could become: ${potentialLabel(c.hiddenPotential ?? 50).toLowerCase()}.`, false);

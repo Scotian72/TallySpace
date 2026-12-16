@@ -1,3 +1,5 @@
+import { outerGates, outerRegions } from './outerChart.js';
+
 // Beyond the Ferrous Shoals. Station services, local markets, and the places
 // met in flight are authored here so the charts and the simulation agree.
 
@@ -23,7 +25,7 @@ const station = (id, name, short, x, y, service, owner, makes, needs, descriptio
 
 export const FRONTIER = [
   {
-    id: 'pilgrim-chain', name: 'The Pilgrim Chain', short: 'Pilgrim', atlas: [53, 17],
+    id: 'pilgrim-chain', name: 'The Pilgrim Chain', short: 'Pilgrim', atlas: [31, 18],
     payMult: 1.18, startStanding: 28, nebula: ['#0369a1', '#047857'],
     blurb: 'Passenger ferries, hospital runs and the orchards that feed the crossing.',
     description: 'Six small ports share a ferry timetable. The sick and the travelling keep the corridor busy, and spare refrigeration parts are always welcome.',
@@ -61,7 +63,7 @@ export const FRONTIER = [
     ]
   },
   {
-    id: 'cinder-belt', name: 'The Cinder Belt', short: 'Cinder', atlas: [52, 48],
+    id: 'cinder-belt', name: 'The Cinder Belt', short: 'Cinder', atlas: [32, 44],
     payMult: 1.22, startStanding: 24, nebula: ['#b45309', '#9f1239'],
     blurb: 'Ore, cheap refinery fuel and worn industrial hardware.',
     description: 'Ore shuttles and tanker crews make their money between the kilns. Cheap fuel draws traffic through working belts where stray rock and slag are regular hazards.',
@@ -100,7 +102,7 @@ export const FRONTIER = [
     ]
   },
   {
-    id: 'glasswake', name: 'The Glasswake', short: 'Glasswake', atlas: [50, 80],
+    id: 'glasswake', name: 'The Glasswake', short: 'Glasswake', atlas: [32, 76],
     payMult: 1.28, startStanding: 21, nebula: ['#4338ca', '#0891b2'],
     blurb: 'Ion fields, salvage courts and instruments that disagree with one another.',
     description: 'Survey baselines run through charged dust and old wreck fields. A careful sensor operator and a second route around the weather are worth their wages.',
@@ -138,7 +140,7 @@ export const FRONTIER = [
     ]
   },
   {
-    id: 'charter-marches', name: 'The Charter Marches', short: 'Charter', atlas: [73, 29],
+    id: 'charter-marches', name: 'The Charter Marches', short: 'Charter', atlas: [43, 30],
     payMult: 1.24, startStanding: 27, nebula: ['#0f766e', '#a16207'],
     blurb: 'Independent berths, construction markets and competing transit charters.',
     description: 'Freehold dock syndicates move metal and prefab sections between growing settlements. Gate crossings make the Marches a useful way around trouble elsewhere.',
@@ -176,7 +178,7 @@ export const FRONTIER = [
     ]
   },
   {
-    id: 'quiet-meridian', name: 'The Quiet Meridian', short: 'Meridian', atlas: [72, 72],
+    id: 'quiet-meridian', name: 'The Quiet Meridian', short: 'Meridian', atlas: [46, 65],
     payMult: 1.30, startStanding: 22, nebula: ['#4c1d95', '#0e7490'],
     blurb: 'Deep-space observatories, disputed bearings and long-haul repair work.',
     description: 'Chartmakers watch the former withdrawal corridor from civilian relays. Their records disagree about where the last military transmissions came from.',
@@ -214,7 +216,7 @@ export const FRONTIER = [
     ]
   },
   {
-    id: 'longward', name: 'The Longward', short: 'Longward', atlas: [90, 66],
+    id: 'longward', name: 'The Longward', short: 'Longward', atlas: [78, 68],
     payMult: 1.34, startStanding: 20, nebula: ['#1e3a8a', '#7e22ce'],
     blurb: 'Cold stores, survey camps and a road built from old transit records.',
     description: 'Small depots keep crews and instruments alive along a cold frontier. The last charted berths are useful staging points for a future expedition beyond the established route.',
@@ -255,7 +257,7 @@ export const FRONTIER = [
 
 export const CONTACT_REGIONS = [
   {
-    id: 'red-verge', name: 'The Red Verge', short: 'Red Verge', atlas: [90, 37],
+    id: 'red-verge', name: 'The Red Verge', short: 'Red Verge', atlas: [92, 26],
     payMult: 1.40, startStanding: 18, nebula: ['#802c3b', '#e08b61'],
     blurb: 'An Orthean picket controls the interior. Dry Beacon is the last civilian berth on the approach.',
     description: 'The Orthean Directorate claims the territory beyond the survey line. Its first patrol opened fire without a reply to the civilian hails.',
@@ -288,7 +290,7 @@ export const CONTACT_REGIONS = [
     ]
   },
   {
-    id: 'tessaran-roads', name: 'The Tessaran Roads', short: 'Tessara', atlas: [72, 90],
+    id: 'tessaran-roads', name: 'The Tessaran Roads', short: 'Tessara', atlas: [76, 89],
     payMult: 1.30, startStanding: 34, nebula: ['#07527a', '#69c6a6'],
     blurb: 'Mooring Nine welcomes foreign carriers. The Tessaran Exchange registers permits for the inner ports.',
     description: 'The Tessaran Exchange keeps its gates open to outsiders who can keep a consignment and honour a written quote.',
@@ -332,6 +334,8 @@ function frontierGate(id, a, b, aExit, bExit, days = 1) {
   };
 }
 
+export const OUTER_REGIONS = outerRegions(station);
+
 export const FRONTIER_GATES = [
   frontierGate('lantern-mercy', 'lantern-gate', 'mercy-relay', [99, 38, 'Pilgrim'], [33, 112, 'Shoals']),
   frontierGate('wren-windlass', 'wrens-edge', 'windlass-gate', [565, 279, 'Cinder'], [40, 110, 'Shoals']),
@@ -343,10 +347,11 @@ export const FRONTIER_GATES = [
   frontierGate('row-dawn', 'far-row', 'dawn-gauge', [540, 58, 'Meridian'], [115, 32, 'Charter']),
   frontierGate('vault-berth', 'lantern-vault', 'far-berth', [549, 73, 'Longward'], [38, 121, 'Meridian'], 2),
   frontierGate('survey-beacon', 'last-survey', 'dry-beacon', [559, 36, 'Red Verge'], [32, 134, 'Longward'], 2),
-  frontierGate('line-mooring', 'line-three', 'mooring-nine', [526, 333, 'Tessara'], [34, 125, 'Meridian'], 2)
+  frontierGate('line-mooring', 'line-three', 'mooring-nine', [526, 333, 'Tessara'], [34, 125, 'Meridian'], 2),
+  ...outerGates(frontierGate)
 ];
 
-const charted = [...FRONTIER, ...CONTACT_REGIONS];
+const charted = [...FRONTIER, ...CONTACT_REGIONS, ...OUTER_REGIONS];
 export const FRONTIER_STATIONS = charted.flatMap((region) => region.stations.map((entry) => ({ ...entry, region: region.id })));
 export const FRONTIER_LANES = [
   ...charted.flatMap(({ lanes }) => lanes.map(([from, to, ...areas]) => [from, to, areas])),

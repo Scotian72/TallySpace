@@ -42,7 +42,27 @@ export const COMPANIES = [
   firm('far-berth-carriers', 'Far Berth Carriers', 'regional', 'Remote port freight', 'far-berth', ['longward'], ['Freight', 'Escort']),
   firm('prism-cartage', 'Prism Cartage', 'interregional', 'Refurbished parts and freight', 'prism-wells', ['tessaran-roads', 'glasswake'], ['Freight', 'Escort']),
   firm('mooring-couriers', 'Mooring Nine Couriers', 'local', 'Courier freight', 'mooring-nine', ['tessaran-roads'], ['Freight', 'Passenger']),
-  firm('scaffold-materials', 'Scaffold Materials Exchange', 'interregional', 'Industrial supply', 'scaffold-market', ['charter-marches', 'shoals', 'cinder-belt', 'red-verge'], ['Freight', 'Mining', 'Prospecting', 'Scrapping'])
+  firm('scaffold-materials', 'Scaffold Materials Exchange', 'interregional', 'Industrial supply', 'scaffold-market', ['charter-marches', 'shoals', 'cinder-belt', 'red-verge'], ['Freight', 'Mining', 'Prospecting', 'Scrapping']),
+  firm('bushel-carriage', 'Bushel Carriage', 'local', 'Grain freight', 'loam-crown-bushel', ['loam-crown'], ['Freight', 'Passenger']),
+  firm('crown-water', 'Crown Water Board', 'regional', 'Irrigation', 'loam-crown-silt', ['loam-crown', 'juniper-sound'], ['Freight', 'Emergency Delivery']),
+  firm('ash-vane-cartage', 'Ash Vane Cartage', 'local', 'Ore shuttle', 'basalt-reaches-ash', ['basalt-reaches'], ['Mining', 'Freight']),
+  firm('basalt-lease', 'Basalt Lease Exchange', 'regional', 'Industrial refining', 'basalt-reaches-rill', ['basalt-reaches', 'cinder-belt'], ['Prospecting', 'Freight']),
+  firm('facet-services', 'Facet Instrument Services', 'local', 'Survey instruments', 'mirror-basin-facet', ['mirror-basin'], ['Survey', 'Scouting']),
+  firm('basin-union', 'Basin Instrument Union', 'regional', 'Field research', 'mirror-basin-lattice', ['mirror-basin', 'glasswake', 'gloam-tract'], ['Survey', 'Salvage Lead', 'Freight']),
+  firm('cord-ferries', 'Cord Quay Ferries', 'local', 'Passenger ferries', 'anchor-fens-cord', ['anchor-fens'], ['Passenger', 'Freight']),
+  firm('fens-tow', 'Fens Tow Association', 'regional', 'Convoy towing and escort', 'anchor-fens-fender', ['anchor-fens', 'charter-marches', 'juniper-sound'], ['Escort', 'Freight']),
+  firm('breadboard-service', 'Breadboard Receiver Service', 'local', 'Radio repairs', 'signal-reach-breadboard', ['signal-reach'], ['Scouting', 'Freight']),
+  firm('keepers-accord', 'Relay Keepers’ Accord', 'regional', 'Communications', 'signal-reach-watch', ['signal-reach', 'quiet-meridian', 'gloam-tract'], ['Scouting', 'Salvage Lead', 'Emergency Delivery']),
+  firm('waxblock-service', 'Waxblock Flight Service', 'local', 'Cold weather transport', 'winter-span-wax', ['winter-span'], ['Passenger', 'Emergency Delivery']),
+  firm('winter-prov', 'Winter Provisioning Board', 'regional', 'Fuel and provisions', 'winter-span-hearth', ['winter-span', 'longward', 'blue-terminus'], ['Freight', 'Emergency Delivery']),
+  firm('east-wind-passenger', 'East Wind Passage', 'local', 'Ferry and relocation', 'juniper-sound-wind', ['juniper-sound'], ['Passenger', 'Freight']),
+  firm('juniper-aid', 'Juniper Mutual Aid Council', 'regional', 'Medical logistics', 'juniper-sound-post', ['juniper-sound', 'loam-crown'], ['Emergency Delivery', 'Passenger']),
+  firm('bent-keel-refit', 'Bent Keel Refit', 'local', 'Ship fitting and salvage', 'iron-choir-keel', ['iron-choir'], ['Salvage Lead', 'Scrapping']),
+  firm('choir-salvage', 'Choir Salvage Board', 'regional', 'Salvaged metals', 'iron-choir-brace', ['iron-choir', 'basalt-reaches'], ['Salvage Lead', 'Escort', 'Freight']),
+  firm('night-key-prospect', 'Night Key Prospectors', 'local', 'Ice and prospecting', 'gloam-tract-key', ['gloam-tract'], ['Prospecting', 'Mining']),
+  firm('gloam-survey', 'Gloam Survey Commission', 'regional', 'Navigation research', 'gloam-tract-eye', ['gloam-tract', 'mirror-basin'], ['Survey', 'Prospecting', 'Freight']),
+  firm('far-bridge-repair', 'Far Bridge Repair', 'local', 'Field engineering', 'blue-terminus-bridge', ['blue-terminus'], ['Scrapping', 'Freight']),
+  firm('terminus-light', 'Terminus Light Office', 'interregional', 'Search and recovery', 'blue-terminus-proof', ['blue-terminus', 'winter-span', 'signal-reach'], ['Scouting', 'Emergency Delivery', 'Salvage Lead'])
 ];
 
 export const COMPANY_BY_ID = Object.fromEntries(COMPANIES.map((company) => [company.id, company]));

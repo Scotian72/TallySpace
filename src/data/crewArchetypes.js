@@ -21,7 +21,17 @@ export const PORT_RECRUITMENT = {
   'ember-wells': ['Salvage Rat', 'Dockside Mechanic'],
   'coldstock': ['Dockside Mechanic', 'Salvage Rat'],
   'ninefold-signal': ['Veteran Pilot', 'Gate Technician'],
-  'last-survey': ['Veteran Pilot', 'Salvage Rat']
+  'last-survey': ['Veteran Pilot', 'Salvage Rat'],
+  'loam-crown-graft': ['Frontier Medic', 'Corporate Clerk'],
+  'basalt-reaches-anvil': ['Dockside Mechanic', 'Salvage Rat'],
+  'mirror-basin-facet': ['Gate Technician', 'Veteran Pilot'],
+  'anchor-fens-fender': ['Ex-Navy Officer', 'Security Contractor'],
+  'signal-reach-breadboard': ['Dockside Mechanic', 'Gate Technician'],
+  'winter-span-blanket': ['Frontier Medic', 'Veteran Pilot'],
+  'juniper-sound-school': ['Veteran Pilot', 'Rookie Spacer'],
+  'iron-choir-keel': ['Salvage Rat', 'Dockside Mechanic'],
+  'gloam-tract-eye': ['Gate Technician', 'Salvage Rat'],
+  'blue-terminus-bridge': ['Dockside Mechanic', 'Ex-Navy Officer']
 };
 
 export const SURVIVOR_PROFILES = {

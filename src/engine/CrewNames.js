@@ -32,6 +32,11 @@ function updateLiveNames(s, oldName, newName) {
   for (const group of s.fleetCommand.groups) {
     for (const manifest of group.run?.job?.witnesses ?? []) manifest.names = manifest.names.map(rename);
   }
+  const roster = [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)];
+  for (const person of roster) {
+    if (person.mentorStudent === oldName) person.mentorStudent = newName;
+    if (person.apprentice === oldName) person.apprentice = newName;
+  }
   const ctx = s.pendingEvent?.ctx;
   for (const key of ['captain', 'crewA', 'crewB', 'engineer', 'navigator', 'survivor']) {
     if (ctx?.[key] === oldName) ctx[key] = newName;

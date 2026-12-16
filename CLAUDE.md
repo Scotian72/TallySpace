@@ -168,6 +168,7 @@ The bot's output line shows:
 | Frontier atlas and named areas (v3.6) | `Regions`, `Course`, `Trade` | `frontierChart.js` |
 | Fleet and captains' radio calls | `Fleet`, `FleetCalls` | `fleetCalls.js`, `shipyard.js` |
 | Shipyard and ship design | `Shipyard`, `ShipBuilder` | `shipyard.js` |
+| Outer chart and crew careers (v3.6.31) | `outerChart`, `CrewCareer`, `Officers` | Ten outer sectors, local operator and training data, duty credit, targeted XP and command qualification |
 | Officers, growth, characters | `Officers`, `Growth`, `Characters` | `officers.js`, `growth.js`, `characters.js` |
 | Derelict story start (v3.1) | `Derelict` | `derelict.js` |
 
@@ -274,6 +275,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.31:** 20 regions, 116 working stations, 194 lanes, 24 gates and 217 named route places. Officer duty earns rank, roles and outcomes award XP, schools create training opportunities, and First Officers can qualify for command before being appointed.
 - **v3.6.30:** rescue civilian and company ships using your existing patrol permissions. Completed rescues raise sector security and standing at local ports. Security fades between rescues.
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.

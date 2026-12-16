@@ -1,4 +1,5 @@
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
+import { commandReadiness } from '../engine/CrewCareer.js';
 
 const publicRescues = (session) => Object.values(session?.reach?.patrolSafety ?? {}).reduce((sum, region) => sum + region.rescues, 0);
 
@@ -69,6 +70,10 @@ export function finalizeBotReport(report, session) {
   report.gateJumps = session.stats.gateJumps ?? 0;
   report.licensed = Boolean(session.gateLicence);
   report.characters = Object.entries(session.characters ?? {}).map(([id, st]) => `${id}:${st.stage}${st.status === 'left' ? 'x' : ''}`).join(',');
+  const roster = [...session.company.crew, ...(session.fleet ?? []).flatMap(({ crew }) => crew)];
+  report.commandQualified = roster.filter((person) => commandReadiness(person).ready).length;
+  report.trainingCompleted = roster.reduce((sum, person) => sum + (person.career?.courses ?? 0), 0);
+  report.maxCrewLevel = Math.max(0, ...roster.map(({ level }) => level));
   report.officers = [...session.company.crew, ...(session.fleet ?? []).flatMap((e) => e.crew)].filter((c) => c.post).map((c) => `${c.post[0]}${Math.min(999, c.postDays?.[c.post] ?? 0)}`).join(',');
   report.reputation = session.reputation;
   const career = session.getCareer();

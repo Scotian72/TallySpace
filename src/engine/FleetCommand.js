@@ -14,6 +14,8 @@ import * as Regions from './Regions.js';
 import * as Work from './Work.js';
 import { holdFree } from './Trade.js';
 import { captainRecord } from './FleetCalls.js';
+import { jobExperience } from './CrewCareer.js';
+import { contractGrowth } from './Growth.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { droneBlocker, armourName } from './FlightEquipment.js';
 import * as Remote from './RemoteFleetCombat.js';
@@ -509,7 +511,11 @@ function settleGroup(s, group) {
     if (result === 'FAILURE') {
       const damage = view.ship.applyDamage(s.rng.int(2, 7));
       if (damage > 0) noteJobMoment(jobMemory, s.day, `The fleet job damaged the hull (${damage} points).`, crew.filter((person) => witnesses.includes(person)));
-    } else crew.filter((member) => member.isFit).forEach((member) => view.grantXp(member, result === 'SUCCESS' ? 35 : 12));
+    }
+    const participants = crew.filter((person) => witnesses.includes(person));
+    const actor = view.getContractSkill(contract).actor;
+    jobExperience(s, participants, view.ship, contract, result, actor, (...args) => view.grantXp(...args), { toLog: false });
+    contractGrowth(s, participants, view.ship, contract, result, actor, { toLog: false });
     rememberJob(s.day, witnesses, view.ship, jobMemory, result);
     if (result === 'SUCCESS' && id !== FLAGSHIP && view.ship.captain) captainRecord(view.ship.captain, s.day, id).jobs += 1;
   }

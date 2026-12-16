@@ -17,6 +17,7 @@ import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES, CONTRACT_ADVANCE_SHARE, DIFFICULTI
 import { FLEET_RULES as F, SHIPYARD_RULES as R, SHIP_CLASSES } from '../data/shipyard.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { maybeFleetCall, handleResignation, pruneFollowUps, captainRecord } from './FleetCalls.js';
+import * as CrewCareer from './CrewCareer.js';
 import * as Reach from './Reach.js';
 import * as Factions from './Factions.js';
 import * as Regions from './Regions.js';
@@ -191,7 +192,8 @@ export function promoteCaptain(s, entry) {
   const fit = entry.crew.filter((c) => c.isFit);
   if (!fit.length) { setCaptain(s, entry, null); return null; }
   const skill = smallCraftOf(entry.ship) ? 'navigation' : 'command';
-  const best = fit.reduce((a, c) => (c.effectiveSkill(skill) > a.effectiveSkill(skill) ? c : a));
+  const score = (person) => person.effectiveSkill(skill) + (skill === 'command' && CrewCareer.commandReadiness(person).ready ? 12 : 0);
+  const best = fit.reduce((a, c) => (score(c) > score(a) ? c : a));
   setCaptain(s, entry, best);
   return best;
 }
@@ -798,7 +800,12 @@ function fleetDay(s, entry) {
   Demand.recordFleetCost(s, entry, 'wages', payroll);
   if (docked) spend(s, entry, systemById[ship.location].dockFee ?? 0, 'fees');
   crewDay(s, entry, mods, docked);
-  Officers.officerDay(s, entry.crew, ship, (c, xp, focus) => view.grantXp(c, xp, focus), { toLog: false });
+  CrewCareer.keepCommandWatch(s, entry.crew, ship, { toLog: false });
+  CrewCareer.trainDay(s, entry.crew, ship, (...args) => view.grantXp(...args));
+  Officers.officerDay(s, entry.crew, ship, (c, xp, focus, teacher) => {
+    view.grantXp(c, xp, focus, 'Mentored by ' + teacher.name);
+    Growth.practise(s, c, focus, 1, { toLog: false });
+  }, { toLog: false });
   Growth.dailyGrowth(s, entry.crew, ship, !docked, { toLog: false });
   if (s.fleetCommand.chartered) Growth.checkRaises(s, entry);
   const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult');
@@ -1205,7 +1212,7 @@ function resolveFleetContract(s, entry, view, mods) {
     payout = Math.round(payout);
     earn(s, entry, Math.max(0, payout - paid), fixedRate !== null);
     paid = Math.max(paid, payout);
-    fit.forEach((c) => { view.grantXp(c, rng.int(25, 45) * rules.xpMult); c.morale = clamp(c.morale + rng.int(2, 6)); });
+    fit.forEach((c) => { c.morale = clamp(c.morale + rng.int(2, 6)); });
     s.changeReputation((2 + (rules.repBonus ?? 0)) * F.repShare);
     entry.jobs.succeeded += 1;
     if (ship.captain) captainRecord(ship.captain, s.day, entry.id).jobs += 1;
@@ -1216,7 +1223,6 @@ function resolveFleetContract(s, entry, view, mods) {
     earn(s, entry, Math.max(0, payout - paid), fixedRate !== null);
     paid = Math.max(paid, payout);
     entry.crew.forEach((c) => { c.fatigue = clamp(c.fatigue + rng.int(4, 10)); });
-    fit.forEach((c) => view.grantXp(c, rng.int(8, 16) * rules.xpMult));
     s.changeReputation(1 * F.repShare);
     entry.jobs.partial += 1;
     s.stats.fleetJobs.partial += 1;
@@ -1238,6 +1244,7 @@ function resolveFleetContract(s, entry, view, mods) {
     s.stats.fleetJobs.failed += 1;
     report(s, entry, `${contract.type} to ${to} failed: deposit only, hull -${damage}.${hurt}`);
   }
+  CrewCareer.jobExperience(s, entry.crew, ship, contract, result, decider, (...args) => view.grantXp(...args), { toLog: false });
   Growth.contractGrowth(s, entry.crew, ship, contract, result, decider, { toLog: false });
   Reach.onContractResolved(s, contract, result, { fleet: true });
   Factions.onContractResolved(s, contract, result, { fleet: true });

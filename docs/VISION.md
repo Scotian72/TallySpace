@@ -151,6 +151,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.28 | Combat relief dispatch | Send an available ship or fleet to a distress call. The live ETA follows its dispatch, and the report records the actual arrival even if the fight ended first. |
 | v3.6.29 | Sector patrols | Give a fleet a sector to patrol and let its captain request clearance or answer nearby combat distress calls under standing orders. |
 | v3.6.30 | Public rescues | Answer civilians and other operators. Successful patrol rescues build a safer sector and improve your company’s standing at its ports. |
+| v3.6.31 | Outer chart and crew careers | Explore ten connected sectors and build an officer corps through work, mentoring and dockside schools. |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |

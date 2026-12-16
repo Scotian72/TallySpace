@@ -1,7 +1,10 @@
+import { newCareer } from '../data/crewCareer.js';
+
 // Level cap and per-level bonuses. Levels add a little effectiveness and a
 // skill point or two, but a level-10 veteran is still bounded by 100 skill.
 export const MAX_LEVEL = 10;
 export const XP_PER_LEVEL = 120;
+export const xpToNextLevel = (level) => level * XP_PER_LEVEL + Math.max(0, level - 3) ** 2 * 35;
 const LEVEL_EFFECT = 0.02;  // +2% effectiveness per level above 1
 const RAISE_PER_LEVEL = 0.04; // +4% of the hiring wage per level (not compounding)
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -40,6 +43,8 @@ export default class CrewMember {
     this.archetype = archetype;
     this.experience = experience;
     this.level = level;
+    this.dutyCredits = {};
+    this.career = newCareer();
     this.personalHistory = personalHistory;
     this.rolePreference = rolePreference;
     this.riskTolerance = riskTolerance;
@@ -103,6 +108,7 @@ export default class CrewMember {
     if (!this.isFounder) {
       if (this.morale >= 78 && this.loyalty < 90 && rng.next() < 0.05) this.loyalty = clamp(this.loyalty + 1);
       else if (this.morale <= 35 && rng.next() < 0.15) this.loyalty = clamp(this.loyalty - 1);
+      else if (this.loyalty > 95 && this.morale < 70) this.loyalty -= 1;
     }
   }
 
@@ -140,14 +146,10 @@ export default class CrewMember {
     const levelUps = [];
     if (this.level >= MAX_LEVEL) return levelUps;
     this.experience += Math.max(0, Math.round(amount));
-    while (this.level < MAX_LEVEL && this.experience >= this.level * XP_PER_LEVEL) {
-      this.experience -= this.level * XP_PER_LEVEL;
+    while (this.level < MAX_LEVEL && this.experience >= xpToNextLevel(this.level)) {
+      this.experience -= xpToNextLevel(this.level);
       this.level += 1;
-      const stat = focus ?? (this.rolePreference === 'navigation'
-        ? 'navigation'
-        : this.rolePreference === 'engineering'
-          ? 'engineering'
-          : 'command');
+      const stat = focus ?? (['navigation', 'engineering', 'tactical'].includes(this.rolePreference) ? this.rolePreference : 'command');
       const current = this.attributes[stat] ?? 50;
       const raw = rng.int(1, 3) + Math.round(this.hiddenPotential / 50);
       const cap = CEILING(this.hiddenPotential);

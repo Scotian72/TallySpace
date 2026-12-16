@@ -3,7 +3,7 @@
 // (an out-of-range morale, a missing founder flag) are repaired and listed.
 import { systemById } from '../data/systems.js';
 import { DIFFICULTIES } from '../data/rules.js';
-import { POSTS } from '../data/officers.js';
+import { POSTS, RANKS } from '../data/officers.js';
 import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
 import { SKILLS, SPECIALTIES } from '../data/growth.js';
 import { CONDITIONS } from '../data/reach.js';
@@ -197,6 +197,17 @@ function cleanPerson(c) {
       else c.postDays[k] = Math.round(c.postDays[k]);
     });
   }
+  if (c.dutyCredits == null) {
+    // Older careers earned rank from calendar time. Preserve the rank they
+    // already held, then require evidence for the next promotion.
+    c.dutyCredits = Object.fromEntries(Object.entries(c.postDays ?? {}).map(([post, days]) =>
+      [post, [...RANKS].reverse().find((rank) => days >= rank.minDays)?.minDuty ?? 0]));
+  } else {
+    c.dutyCredits = Object.fromEntries(Object.entries(c.dutyCredits).filter(([post, credit]) =>
+      Object.hasOwn(POSTS, post) && isNum(credit) && credit >= 0).map(([post, credit]) => [post, clamp(credit, 0, 300)]));
+  }
+  if (typeof c.mentorStudent !== 'string' || !c.mentorStudent.trim()) delete c.mentorStudent;
+  else c.mentorStudent = c.mentorStudent.slice(0, 96);
   if (c.milestones != null) c.milestones = Array.isArray(c.milestones) ? c.milestones.filter((m) => typeof m === 'string').slice(0, 8) : [];
   if (c.joinedDay != null && !Number.isInteger(c.joinedDay)) delete c.joinedDay;
   if (c.characterId != null && !CHARACTER_BY_ID[c.characterId]) delete c.characterId;
