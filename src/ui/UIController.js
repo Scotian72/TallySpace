@@ -375,6 +375,19 @@ export default class UIController {
       this.onAction('order-ship', { design: { ...this.design }, name: this.designName });
       return;
     }
+    if (action === 'office-transfer') {
+      const selected = target.closest('.office-transfer').querySelector('select').value;
+      if (!selected) return;
+      if (arg === 'to-office') {
+        const [from, index] = selected.split('|');
+        this.onAction(action, { from, to: 'office', index: Number(index) });
+      } else this.onAction(action, { from: 'office', to: selected, index: Number(arg) });
+      return;
+    }
+    if (action === 'close-company-office' && Number(target.dataset.staff) > 0) {
+      if (window.confirm('Close the lease and release the shore crew at this port?')) this.onAction(action);
+      return;
+    }
     if (action === 'crew-hiring-board' || action === 'rehire-crew') {
       const targetShip = target.closest('.recruit').querySelector('select')?.value;
       if (targetShip) this.onAction(action, { id: arg, target: targetShip });
@@ -2043,7 +2056,7 @@ export default class UIController {
         ${training.credential && !credentials.some(({ school }) => school === training.port) ? `<p class="subtext">Field endorsement in ${esc(training.credential.title)} after training and qualifying work.</p>` : ''}
         <button type="button" class="btn-secondary" data-action="crew-training" data-arg="${roster}|${index}|enroll" ${disabled || training.blocker ? 'disabled' : ''}>Enroll ${esc(person.name)}</button>
         ${training.blocker ? `<p class="subtext">${esc(training.blocker)}</p>` : ''}` : '';
-    const care = careQuote(s, ship, person);
+    const care = roster === 'office' ? null : careQuote(s, ship, person);
     return `${person.leavingAtPort ? '<p class="warning">Plans to leave at the next port.</p>' : ''}
       ${person.civilDutiesThrough >= s.day ? `<p class="subtext">Civilian duties agreed through day ${person.civilDutiesThrough}.</p>` : ''}
       ${care ? `<div class="crew-training"><button type="button" class="btn-secondary" data-action="crew-care" data-arg="${roster}|${index}" ${disabled || care.blocker ? 'disabled' : ''}>Treat ${esc(person.name)} · ${money(care.fee)}</button>
@@ -2800,12 +2813,80 @@ export default class UIController {
       </div>`;
   }
 
+  companyOfficePanel(s) {
+    const { active, sites, here, history } = s.getCompanyOffice();
+    const disabled = Boolean(s.guard());
+    if (!active) return `<section class="panel" id="company-office">
+      <div class="panel-head"><h2>Company office</h2></div>
+      ${here ? `<div class="kv-grid">
+        <div class="kv"><span>Local office</span><strong>${esc(here.name)}</strong></div>
+        <div class="kv"><span>Shore berths</span><strong>${here.berths}</strong></div>
+        <div class="kv"><span>Weekly rent</span><strong>${money(here.weeklyRent)}</strong></div>
+        <div class="kv"><span>Deposit and first week</span><strong>${money(here.due)}</strong></div>
+      </div>
+      <button type="button" class="btn-secondary" data-action="lease-company-office" data-arg="${esc(here.port)}"
+        ${disabled || here.blocker ? 'disabled' : ''}>Lease this office</button>
+      ${here.blocker ? `<p class="subtext">${esc(here.blocker)}</p>` : ''}` : ''}
+      <details ${here ? '' : 'open'}><summary>Office locations</summary><ul class="chart-stations">
+        ${sites.map((site) => `<li><button type="button" class="link-btn" data-action="company-port" data-arg="${esc(site.port)}">${esc(site.name)}</button>
+          <span class="subtext"> · ${money(site.weeklyRent)}/week · ${site.berths} shore berths</span></li>`).join('')}
+      </ul></details>
+      ${history.length ? this.officeHistory(history) : ''}
+    </section>`;
+
+    const port = systemById[active.port];
+    const officeShip = s.officeRoster().ship;
+    const ships = [{ id: FLAGSHIP, ship: s.ship, crew: s.company.crew }, ...s.fleet].filter(({ ship }) =>
+      !ship.travelPlan && ship.location === active.port);
+    const berths = ships.filter(({ ship, crew }) => crew.length < ship.maxCrew);
+    const shoreFree = active.berths - active.crew.length;
+    const available = ships.flatMap(({ id, ship, crew }) => crew.map((person, index) => person.isFounder || person.isPartner ? ''
+      : `<option value="${esc(id)}|${index}">${esc(person.name)} · ${esc(ship.name)}</option>`)).join('');
+    return `<section class="panel" id="company-office">
+      <div class="panel-head"><h2>Company office</h2><strong>${esc(active.name)}</strong></div>
+      <div class="kv-grid">
+        <div class="kv"><span>Shore berths</span><strong>${active.crew.length}/${active.berths}</strong></div>
+        <div class="kv"><span>Shore payroll</span><strong>${money(active.payrollDay)}/day</strong></div>
+        <div class="kv"><span>Rent due day ${active.nextRent}</span><strong>${money(active.weeklyRent + active.arrears)}</strong></div>
+        <div class="kv"><span>Deposit held</span><strong>${money(active.deposit)}</strong></div>
+      </div>
+      ${active.missed ? `<p class="warning">${money(active.arrears)} rent overdue. A second unpaid bill ends the lease.</p>`
+        : '<p class="subtext">Crews stationed ashore recover faster. Courses here receive 20% off tuition while rent is current.</p>'}
+      ${available ? `<div class="crew-transfer office-transfer"><label><span>Post crew ashore</span>
+        <select aria-label="Crew to post ashore">${available}</select></label>
+        <button type="button" class="btn-secondary" data-action="office-transfer" data-arg="to-office"
+          ${disabled || shoreFree <= 0 ? 'disabled' : ''}>Post ashore</button></div>`
+        : `<button type="button" class="btn-secondary" data-action="company-port" data-arg="${esc(port.id)}">Show ${esc(port.short)} on chart</button>`}
+      ${active.crew.length ? `<ul class="recruits">${active.crew.map((person, index) => `<li class="recruit">
+        ${avatar(person, 46)}
+        <div class="crew-body"><strong>${esc(person.name)}</strong><p class="subtext">${money(s.crewDailyPay(person))}/day · fatigue ${Math.round(person.fatigue)}</p>
+          ${this.crewExperience(person)}
+          ${this.careerProgress(s, person, officeShip, 'office', index)}
+          ${this.crewRenameForm(s, person, 'office', index)}
+        </div>
+        ${berths.length ? `<div class="crew-transfer office-transfer"><label><span>Ship assignment</span>
+          <select aria-label="Ship for ${esc(person.name)}">${berths.map(({ id, ship }) => `<option value="${esc(id)}">${esc(ship.name)}</option>`).join('')}</select></label>
+          <button type="button" class="btn-secondary" data-action="office-transfer" data-arg="${index}"
+            ${disabled ? 'disabled' : ''}>Return ${esc(person.name)} to ship</button></div>` : ''}
+      </li>`).join('')}</ul>` : ''}
+      ${history.length ? this.officeHistory(history) : ''}
+      <div class="controls"><button type="button" class="btn-ghost" data-action="close-company-office"
+        data-staff="${active.crew.length}" ${disabled ? 'disabled' : ''}>Close lease${active.crew.length ? ' and release shore crew' : ''}</button></div>
+    </section>`;
+  }
+
+  officeHistory(history) {
+    return `<details><summary>Office lease history</summary><ul class="fleet-reports">${history.map((record) =>
+      `<li>${esc(systemById[record.port].short)} · days ${record.opened}–${record.day} · ${record.reason === 'evicted' ? 'lease ended for unpaid rent' : 'lease closed'} ·
+        ${money(record.rentPaid)} rent · ${money(record.payroll)} wages · ${money(record.refund)} refunded${record.severance ? ` · ${money(record.severance)} severance` : ''}</li>`).join('')}</ul></details>`;
+  }
+
   renderFinances(s, m) {
     const { loan, company } = s;
     const paidPct = ((loan.principal - loan.balance) / loan.principal) * 100;
     const dueIn = loan.nextDueDay - s.day;
     // Keep two loan payments and a week of wages back before paying extra.
-    const reserve = loan.weeklyPayment * 2 + (s.dailyWages + s.fleetWages) * 7;
+    const reserve = loan.weeklyPayment * 2 + (s.dailyWages + s.fleetWages + s.officeDailyCosts) * 7;
     const spare = Math.max(0, Math.floor((company.cash - reserve) / 1000) * 1000);
     const canPay = loan.balance > 0 && company.cash > 0 && !s.isOver;
     const rows = [];
@@ -2827,6 +2908,7 @@ export default class UIController {
           <input type="number" min="0" max="${MAX_DAILY_PAY_RATE}" step="1" data-pay-grade="${key}" value="${s.payScales[key]}" ${s.isOver ? 'disabled' : ''}></label>`).join('')}
           <button type="button" class="btn-primary" data-action="pay-scales" ${s.isOver ? 'disabled' : ''}>Set pay scales</button>
         </div></section>` : ''}
+      ${this.companyOfficePanel(s)}
       <div class="fin-grid">
         ${loan.principal === 0 ? `<div class="panel loan-card"><div class="panel-head"><h2>${icon('loan')} No loan</h2></div><p>You owe nobody. Everything you have is paid for${s.ship.hangar ? `, including the ${esc(s.ship.name)}` : ''}.</p></div>` : ''}
         <div class="panel loan-card" ${loan.principal === 0 ? 'hidden' : ''}>
@@ -2859,6 +2941,7 @@ export default class UIController {
             <div class="kv"><span>Loan (per day)</span><strong>${money(m.loanDaily)}/day</strong></div>
             <div class="kv"><span>Fuel in flight</span><strong>${m.dailyFuelBurn} units/day</strong></div>
             <div class="kv"><span>Fixed burn</span><strong class="bad">${money(m.dailyBurn)}/day</strong></div>
+            ${m.officeCosts ? `<div class="kv"><span>Office running costs</span><strong>${money(m.officeCosts)}/day</strong></div>` : ''}
             <div class="kv"><span>Overdraft limit</span><strong>${money(-m.creditLimit)}</strong></div>
           </div>
           <h3>Last 10 days</h3>

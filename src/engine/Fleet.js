@@ -498,6 +498,7 @@ export function transferFlightCrew(s, entry, crew) {
 
 function companyRoster(s, id) {
   if (id === 'flagship') return { ship: s.ship, crew: s.company.crew, entry: null };
+  if (id === 'office') return s.officeRoster();
   const entry = getFleetShip(s, id);
   return entry ? { ship: entry.ship, crew: entry.crew, entry } : null;
 }
@@ -527,11 +528,13 @@ export function transferBetweenShips(s, fromId, toId, crewIndex) {
   const g = s.guard(); if (g) return g;
   const from = companyRoster(s, fromId);
   const to = companyRoster(s, toId);
-  if (!from || !to || fromId === toId) return s.say('Choose two different ships in your company.', false);
-  if (from.ship.travelPlan || to.ship.travelPlan || from.ship.location !== to.ship.location) return s.say('Dock both ships at the same port to transfer crew.', false);
+  if (!from || !to || fromId === toId) return s.say('Choose two different company postings.', false);
+  if (from.ship.travelPlan || to.ship.travelPlan || from.ship.location !== to.ship.location) return s.say('Both postings must be at the same port to transfer crew.', false);
   const person = from.crew[crewIndex];
   if (!person) return s.say('Crew member not found.', false);
   if (person.isFounder) return s.say('You stay with your own ship. Send someone you trust.', false);
+  if (toId === 'office' && person.isPartner) return s.say(`${person.name} is a company partner. Choose an employee for this shore posting.`, false);
+  if ((fromId === 'office' || toId === 'office') && departureReason(person, s.day)) return s.say(`${person.name} has already decided to leave the company.`, false);
   if (to.crew.length >= to.ship.maxCrew) return s.say(`The ${to.ship.name} has no free bunk.`, false);
 
   const wasCaptain = from.ship.captain === person;
@@ -972,6 +975,7 @@ function portDay(s, entry, view) {
       Characters.waypointSurvivorNames(s).forEach((name) => names.add(name));
       applicantNames(s).forEach((name) => names.add(name));
       s.formerCrewNames().forEach((name) => names.add(name));
+      s.officeCrewNames().forEach((name) => names.add(name));
       s.crewGenerator.generateUniqueBatch(missing, names, here.id).forEach((hand) => {
         const bonus = dailyPay(s, hand, ship, entry.id);
         if (spare() < bonus) return;

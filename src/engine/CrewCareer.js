@@ -168,7 +168,7 @@ function trainingBlocker(s, ship, person) {
   if (person.career?.course) return 'They are already attending a course.';
   const next = (person.career?.trainedOn ?? -RULES.recessDays) + RULES.recessDays;
   if (s.day < next) return 'They can take another course from day ' + next + '.';
-  if (s.company.cash < school.fee) return 'The company cannot cover tuition.';
+  if (s.company.cash < s.officeTuition(ship.location, school.fee)) return 'The company cannot cover tuition.';
   return null;
 }
 
@@ -177,16 +177,17 @@ export function trainingView(s, ship, person) {
   const port = course?.port ?? ship.location;
   const school = TRAINING_PORTS[port];
   if (!school || (!course && ship.travelPlan)) return null;
-  return { ...school, port, course, credential: CREDENTIALS[port], blocker: trainingBlocker(s, ship, person) };
+  return { ...school, fee: s.officeTuition(port, school.fee), port, course, credential: CREDENTIALS[port], blocker: trainingBlocker(s, ship, person) };
 }
 
 export function trainingAction(s, roster, index, action) {
-  const entry = roster === 'flagship' ? null : s.getFleetShip(roster);
-  if (roster !== 'flagship' && !entry) return s.say('That ship is no longer in the fleet.', false);
-  const crew = entry?.crew ?? s.company.crew;
+  const office = roster === 'office' ? s.officeRoster() : null;
+  const entry = roster === 'flagship' || roster === 'office' ? null : s.getFleetShip(roster);
+  if (roster !== 'flagship' && !entry && !office) return s.say('That ship or office is unavailable.', false);
+  const crew = office?.crew ?? entry?.crew ?? s.company.crew;
   const person = crew[Number(index)];
   if (!person) return s.say('Choose a crew member.', false);
-  const ship = entry?.ship ?? s.ship;
+  const ship = office?.ship ?? entry?.ship ?? s.ship;
   if (action === 'leave' && person.career?.course) {
     person.career.course = null;
     return s.say(person.name + ' left the course and kept the practice already earned.');
@@ -195,14 +196,15 @@ export function trainingAction(s, roster, index, action) {
   const issue = trainingBlocker(s, ship, person);
   if (issue) return s.say(issue, false);
   const school = TRAINING_PORTS[ship.location];
-  s.company.cash -= school.fee;
-  s.trackFinance({ otherExpense: school.fee });
+  const fee = s.officeTuition(ship.location, school.fee);
+  s.company.cash -= fee;
+  s.trackFinance({ otherExpense: fee });
   if (entry) {
-    entry.totals.costs += school.fee;
-    s.recordTaskFleetCost(entry.id, school.fee);
+    entry.totals.costs += fee;
+    s.recordTaskFleetCost(entry.id, fee);
   }
   careerOf(person).course = { port: ship.location, started: s.day, attended: 0 };
-  return s.say(person.name + ' enrolled at ' + school.name + ' for ' + formatTallies(school.fee) + '.');
+  return s.say(person.name + ' enrolled at ' + school.name + ' for ' + formatTallies(fee) + '.');
 }
 
 export function trainDay(s, crew, ship, grant) {

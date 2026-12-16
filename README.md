@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.43**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.44**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.44 — Company offices
+
+- Sign an optional office lease at one of 13 training ports after registering a company charter. Finances shows the deposit, weekly bills, shore wages, and lease history. The chart finder lists office sites in confirmed sectors.
+- Post crew ashore from any ship docked at the office and assign them back to a docked hull with a free berth. Shore duty gives them time to recover and attend courses at reduced tuition. Two unpaid rent bills end the lease. Crew released when an office closes receive severance and go ashore at that port.
 
 ### v3.6.43 — Former crew
 

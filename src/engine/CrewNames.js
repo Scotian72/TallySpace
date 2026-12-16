@@ -12,6 +12,7 @@ export const crewNameLocked = (person) => Boolean(person?.uniqueName || person?.
 function crewForRename(s, roster) {
   if (roster === 'flagship') return s.company.crew;
   if (roster === 'derelict') return s.derelict?.crew ?? [];
+  if (roster === 'office') return s.officeRoster()?.crew ?? [];
   return s.getFleetShip(roster)?.crew ?? [];
 }
 
@@ -38,7 +39,7 @@ function updateLiveNames(s, oldName, newName) {
     if (entry.successor === oldName) entry.successor = newName;
     if (entry.orders.trainee === oldName) entry.orders.trainee = newName;
   }
-  const roster = [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)];
+  const roster = [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew), ...(s.officeRoster()?.crew ?? [])];
   for (const person of roster) {
     if (person.mentorStudent === oldName) person.mentorStudent = newName;
     if (person.apprentice === oldName) person.apprentice = newName;
@@ -64,7 +65,7 @@ export function renameCrew(s, roster, index, rawName) {
     return s.say('Enter a crew name of 1–48 printable characters.', false);
   }
   if (person.name === name) return { ok: true, message: '' };
-  const others = [...s.company.crew, ...s.company.availableCrew, ...s.fleet.flatMap((entry) => entry.crew), ...(s.derelict?.crew ?? [])]
+  const others = [...s.company.crew, ...s.company.availableCrew, ...s.fleet.flatMap((entry) => entry.crew), ...(s.derelict?.crew ?? []), ...(s.officeRoster()?.crew ?? [])]
     .filter((member) => member !== person).map((member) => member.name);
   const taken = new Set([...others, ...canonicalNames, ...waypointSurvivorNames(s), ...applicantNames(s), ...s.formerCrewNames()].map(nameKey));
   if (taken.has(nameKey(name))) return s.say('That name already belongs to another person.', false);

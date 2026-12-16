@@ -7961,6 +7961,106 @@ test('CRW4 an expired reunion offer can end with a paid berth at a competing car
   assert.equal(g.demand.vesta.accounts.entrant, 27000 - person.wage * 3);
 });
 
+test('HQ1 an optional chartered shore office collects rent and returns an unused deposit', () => {
+  const beginner = newTestGame();
+  assert.equal(beginner.leaseCompanyOffice('new-canaan').ok, false);
+  let g = newFleetCommandGame({ shipCount: 1 });
+  const quote = g.getCompanyOffice().here;
+  const cash = g.company.cash;
+  assert.ok(g.leaseCompanyOffice(quote.port).ok);
+  assert.equal(g.company.cash, cash - quote.due);
+  assert.equal(g.leaseCompanyOffice(quote.port).ok, false);
+  assert.equal(g.officeDailyCosts, Math.round(quote.weeklyRent / 7));
+  g = roundTrip(g);
+  const due = g.getCompanyOffice().active.nextRent;
+  assert.equal(due, g.day + 7);
+  play(g, 7);
+  assert.equal(g.day, due);
+  assert.equal(g.getCompanyOffice().active.rentPaid, quote.weeklyRent * 2);
+  const beforeClose = g.company.cash;
+  assert.ok(g.closeCompanyOffice().ok);
+  assert.equal(g.company.cash, beforeClose + quote.deposit);
+  assert.equal(g.getCompanyOffice().active, null);
+  assert.equal(roundTrip(g).getCompanyOffice().history[0].refund, quote.deposit);
+});
+
+test('HQ2 a remote crew member can study ashore while both ships are free to work', () => {
+  let g = newFleetCommandGame({ shipCount: 2 });
+  const [entry] = g.fleet;
+  const index = entry.crew.findIndex((person) => entry.ship.captain !== person);
+  assert.ok(index >= 0);
+  const person = entry.crew[index];
+  const { name } = person;
+  person.career.watches = 6;
+  assert.ok(g.leaseCompanyOffice('new-canaan').ok);
+  g.ship.location = 'arclight-yard';
+  assert.ok(g.transferCrew(entry.id, 'office', index).ok);
+  assert.equal(g.transferCrew('office', 'flagship', 0).ok, false);
+  assert.equal(g.officeRoster().crew[0], person);
+  assert.equal(g.officeDailyCosts, g.crewDailyPay(person) + Math.round(g.getCompanyOffice().active.weeklyRent / 7));
+  const { fee, days } = TRAINING_PORTS['new-canaan'];
+  const cash = g.company.cash;
+  assert.ok(g.crewTraining('office', 0, 'enroll').ok);
+  assert.equal(g.company.cash, cash - Math.round(fee * 0.8));
+  g = roundTrip(g);
+  assert.equal(g.officeRoster().crew[0].career.course.attended, 0);
+  play(g, days);
+  const student = g.officeRoster().crew[0];
+  assert.equal(student.name, name);
+  assert.equal(student.career.watches, 6);
+  assert.equal(student.career.courses, 1);
+  assert.ok(student.career.course === null);
+  assert.ok(g.getCompanyOffice().active.payroll > 0);
+  assert.ok(g.transferCrew('office', entry.id, 0).ok);
+  assert.strictEqual(g.getFleetShip(entry.id).crew.find((member) => member.name === name), student);
+  assert.equal(g.ship.location, 'arclight-yard');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('HQ3 a second unpaid rent bill uses the bond and leaves a real port record for staff', () => {
+  const g = newFleetCommandGame({ shipCount: 2 });
+  const [entry] = g.fleet;
+  const index = entry.crew.findIndex((person) => entry.ship.captain !== person);
+  assert.ok(g.leaseCompanyOffice('new-canaan').ok);
+  assert.ok(g.transferCrew(entry.id, 'office', index).ok);
+  const patient = g.officeRoster().crew[0];
+  const staffCost = g.crewDailyPay(patient);
+  const cash = g.company.cash;
+  const invoice = g.getCompanyOffice().active;
+  assert.ok(invoice.deposit > 0);
+  g.day = invoice.nextRent - 1;
+  g.company.cash = 0;
+  play(g, 1);
+  assert.equal(g.getCompanyOffice().active.missed, 1);
+  assert.equal(g.officeTuition(invoice.port, 1000), 1000);
+  g.day = g.getCompanyOffice().active.nextRent - 1;
+  g.company.cash = 0;
+  play(g, 1);
+  assert.equal(g.getCompanyOffice().active, null);
+  const [closed] = g.getCompanyOffice().history;
+  assert.equal(closed.reason, 'evicted');
+  assert.equal(closed.refund, 0);
+  assert.equal(closed.rentPaid, invoice.weeklyRent * 3);
+  assert.equal(closed.severance, staffCost * 3);
+  assert.ok(g.company.cash <= -closed.severance);
+  assert.ok(cash > 0);
+  assert.ok(g.getCrewDepartures().some((record) => record.name === patient.name && record.port === invoice.port));
+  assert.deepEqual(fleetInvariants(roundTrip(g)), []);
+});
+
+test('HQ4 office postings reject company partners and shore vacancies appear in chart search', () => {
+  const g = newFleetCommandGame({ shipCount: 1 });
+  const partner = g.company.crew.findIndex((person) => !person.isFounder);
+  assert.ok(partner >= 0);
+  g.company.crew[partner].isPartner = true;
+  assert.ok(g.leaseCompanyOffice('new-canaan').ok);
+  assert.equal(g.transferCrew('flagship', 'office', partner).ok, false);
+  assert.equal(g.officeRoster().crew.length, 0);
+  const { results: offices } = searchMap(g, 'canaan commercial offices', 'office');
+  assert.ok(offices.some((result) => result.port === 'new-canaan'));
+  assert.ok(searchMap(g, 'far bridge industrial offices', 'office').results.some(({ port }) => port === 'blue-terminus-bridge'));
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;

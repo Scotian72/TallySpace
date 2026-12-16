@@ -814,7 +814,7 @@ export default class AutoplayBot {
 
   reserve() {
     const s = this.session;
-    return s.loan.weeklyPayment * 2 + (s.dailyWages + s.fleetWages) * 14 + 4000;
+    return s.loan.weeklyPayment * 2 + (s.dailyWages + s.fleetWages + s.officeDailyCosts) * 14 + 4000;
   }
 
   manageLoan() {

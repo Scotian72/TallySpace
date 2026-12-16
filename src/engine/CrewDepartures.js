@@ -159,7 +159,7 @@ export function loadDepartures(raw, day, toCrew) {
 export function departureProblems(s) {
   const cases = s.crewDepartures.cases;
   const active = cases.filter(({ outcome }) => !outcome);
-  const aboard = new Set([...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)].map(({ name }) => name));
+  const aboard = new Set([...s.company.crew.map(({ name }) => name), ...s.fleet.flatMap(({ crew }) => crew.map(({ name }) => name)), ...s.officeCrewNames()]);
   if (new Set(cases.map(({ id }) => id)).size !== cases.length || active.some(({ name }) => aboard.has(name))) {
     return ['Former crew records conflict with a current roster or each other'];
   }

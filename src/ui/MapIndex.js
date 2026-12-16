@@ -5,6 +5,7 @@ import { TRAINING_PORTS } from '../data/crewCareer.js';
 import { CREDENTIALS } from '../data/crewCredentials.js';
 import { COMPONENTS, SHIP_CLASSES } from '../data/shipyard.js';
 import { MODULES } from '../data/rules.js';
+import { COMPANY_HQ_SITES } from '../data/companyHq.js';
 import { GOOD_IDS, GOODS, STATION_TRADE } from '../data/trade.js';
 import { LANE_PLACES, PLACES, PLACE_KINDS } from '../data/sectors.js';
 import { chartKnown } from '../engine/Contacts.js';
@@ -12,7 +13,7 @@ import { gateBetween, gateOnChart } from '../engine/Regions.js';
 
 export const MAP_LOOKUPS = {
   all: 'All chart entries', port: 'Ports', yard: 'Shipyards', school: 'Training ports',
-  company: 'Companies', market: 'Markets', equipment: 'Ships and fittings', site: 'Route locations', gate: 'Crossings'
+  company: 'Companies', market: 'Markets', equipment: 'Ships and fittings', office: 'Company offices', site: 'Route locations', gate: 'Crossings'
 };
 
 function normalize(value) {
@@ -63,7 +64,9 @@ const equipment = [
   ...Object.values(MODULES).filter(({ yard }) => yard).map((mod) => item(mod.yard, 'equipment', mod.name,
     [mod.blurb, 'module upgrade install fitting'], { note: 'Module installation' }))
 ];
-const index = [...ports, ...companies, ...markets, ...sites, ...gates, ...equipment];
+const offices = Object.entries(COMPANY_HQ_SITES).map(([port, site]) => item(port, 'office', site.name,
+  ['company lease headquarters shore staff'], { note: site.berths + ' shore berths' }));
+const index = [...ports, ...companies, ...markets, ...sites, ...gates, ...equipment, ...offices];
 const cap = 16;
 
 export function searchMap(s, value = '', category = 'all') {

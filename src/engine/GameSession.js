@@ -45,6 +45,7 @@ import * as CrewCareer from './CrewCareer.js';
 import { credentialOdds } from './CrewCredentials.js';
 import * as Hiring from './CrewHiringBoard.js';
 import * as Departures from './CrewDepartures.js';
+import * as Hq from './CompanyHq.js';
 import { buyPortCare } from './PortCare.js';
 import * as FrontierWork from './FrontierWork.js';
 import * as SurveyCharts from './SurveyCharts.js';
@@ -123,6 +124,7 @@ export default class GameSession {
     this.demand = Demand.newDemand();
     this.hiringBoard = Hiring.newHiringBoard();
     this.crewDepartures = Departures.newDepartures();
+    this.companyHq = Hq.newCompanyHq();
     this.rescueRecruit = null;
     this.introductions = [];
     this.waypointSurvivors = [];
@@ -322,6 +324,8 @@ export default class GameSession {
     s.contractBoard = board;
     s.supplyChain = SupplyChain.loadSupplyChain(s, data.supplyChain);
     s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
+    if (s.fleetCommand.chartered) s.companyHq = Hq.loadCompanyHq(data.companyHq, s.day, toCrew,
+      [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)].map(({ name }) => name));
     s.publicDistress = PublicDistress.loadPublicDistress(data.publicDistress, s.day);
     s.payScales = Payroll.loadPayScales(data.payScales);
     s.shipRecovery = ShipRecovery.loadRecovery(s, data.shipRecovery);
@@ -380,6 +384,7 @@ export default class GameSession {
       demand: deepCopy(this.demand),
       hiringBoard: deepCopy(this.hiringBoard),
       crewDepartures: deepCopy(this.crewDepartures),
+      companyHq: deepCopy(this.companyHq),
       rescueRecruit: deepCopy(this.rescueRecruit),
       introductions: [...this.introductions],
       waypointSurvivors: deepCopy(this.waypointSurvivors),
@@ -496,6 +501,7 @@ export default class GameSession {
   get currentSystem() { return systemById[this.ship.location]; }
   // Your own ship's payroll. Fleet crews are paid too: see fleetWages.
   get dailyWages() { return this.company.crew.reduce((sum, crew) => sum + this.crewDailyPay(crew), 0); }
+  get officeDailyCosts() { return Hq.officeDailyCosts(this); }
   crewDailyPay(crew, entry = null) {
     return Payroll.dailyPay(this, crew, entry?.ship ?? this.ship, entry?.id ?? this.fleetEntryId);
   }
@@ -630,8 +636,8 @@ export default class GameSession {
   }
 
   // Officers grow in their post's skill; `focus` overrides (mentoring).
-  grantXp(crewMember, amount, focus = null, source = 'Shipboard experience') {
-    const mult = this.mod('xpMult') * modValue(personalEffects(crewMember), 'xpMult');
+  grantXp(crewMember, amount, focus = null, source = 'Shipboard experience', { shore = false } = {}) {
+    const mult = (shore ? 1 : this.mod('xpMult')) * modValue(personalEffects(crewMember), 'xpMult');
     const xp = Math.max(0, Math.round(amount * mult));
     if (!Number.isFinite(xp) || xp === 0) return;
     CrewCareer.recordXp(this, crewMember, xp, source);
@@ -642,8 +648,7 @@ export default class GameSession {
     });
   }
 
-  // Takes someone off your ship for good: the captain's chair and their post
-  // are handed back, and a written character's story ends.
+  // Release the shipboard post when a member leaves the flagship.
   removeCrewMember(c) {
     const i = this.company.crew.indexOf(c);
     if (i < 0) return;
@@ -1082,6 +1087,12 @@ export default class GameSession {
   hireToFleet(id, index) { return Fleet.hireToFleet(this, id, Number(index)); }
   getHiringBoard() { return Hiring.hiringBoardView(this); }
   getCrewDepartures() { return Departures.departuresView(this); }
+  getCompanyOffice() { return Hq.officeView(this); }
+  officeRoster() { return Hq.officeRoster(this); }
+  officeCrewNames() { return Hq.officeCrewNames(this); }
+  officeTuition(port, fee) { return Hq.officeTuition(this, port, fee); }
+  leaseCompanyOffice(port) { return this.guard() ?? Hq.leaseOffice(this, port); }
+  closeCompanyOffice() { return this.guard() ?? Hq.closeOffice(this); }
   formerCrewNames() { return Departures.formerCrewNames(this); }
   recordCrewDeparture(person, ship, reason) {
     const crew = ship === this.ship ? this.company.crew : this.fleet.find((entry) => entry.ship === ship)?.crew ?? [];
@@ -1354,7 +1365,7 @@ export default class GameSession {
     });
     const recommendation = offers.filter(({ quote, net }) => !quote.blocker && !quote.illegal && net > 0)
       .sort((a, b) => b.quote.chance - a.quote.chance || a.quote.days - b.quote.days || b.net - a.net)[0] ?? null;
-    const idleCosts = this.dailyWages + this.fleetWages + this.getDockFee() + Fleet.fleetDockFees(this);
+    const idleCosts = this.dailyWages + this.fleetWages + this.getDockFee() + Fleet.fleetDockFees(this) + this.officeDailyCosts;
     const paymentDay = this.loan.nextDueDay;
     const payment = Math.min(this.loan.weeklyPayment, Math.ceil(this.loan.balance));
     const cashAfterPayment = this.company.cash - idleCosts * Math.max(0, paymentDay - this.day) - payment;
@@ -1639,6 +1650,7 @@ export default class GameSession {
     Characters.waypointSurvivorNames(this).forEach((name) => existing.add(name));
     Hiring.applicantNames(this).forEach((name) => existing.add(name));
     this.formerCrewNames().forEach((name) => existing.add(name));
+    this.officeCrewNames().forEach((name) => existing.add(name));
     this.company.availableCrew = this.crewGenerator.generateUniqueBatch(5, existing, this.ship.location);
     this.recruitSystem = this.ship.location;
     Characters.addToPool(this);
@@ -1669,6 +1681,7 @@ export default class GameSession {
     Demand.demandDay(this);
     Hiring.advanceHiringBoard(this);
     Departures.advanceDepartures(this);
+    Hq.advanceCompanyHq(this);
     SupplyChain.runSupplyChainDay(this);
     Factions.factionDay(this);
     Robotics.roboticsDay(this);
@@ -1823,7 +1836,8 @@ export default class GameSession {
 
   // Keep a named character’s record so a later return can pick up their story.
   reconcileCharacters() {
-    const aboard = new Set([...this.company.crew, ...this.fleet.flatMap((e) => e.crew)].map((c) => c.characterId).filter(Boolean));
+    const aboard = new Set([...this.company.crew, ...this.fleet.flatMap((e) => e.crew), ...(this.officeRoster()?.crew ?? [])]
+      .map((c) => c.characterId).filter(Boolean));
     Object.entries(this.characters ?? {}).forEach(([id, st]) => {
       if (st.status === 'aboard' && !aboard.has(id)) {
         st.status = 'left';
@@ -2069,7 +2083,8 @@ export default class GameSession {
     const loanDaily = this.loan.balance > 0 ? Math.round(this.loan.weeklyPayment / 7) : 0;
     const fleetWages = this.fleetWages;
     const fleetFees = Fleet.fleetDockFees(this);
-    const dailyBurn = dailyWages + dockFee + loanDaily + fleetWages + fleetFees;
+    const officeCosts = this.officeDailyCosts;
+    const dailyBurn = dailyWages + dockFee + loanDaily + fleetWages + fleetFees + officeCosts;
     const income10 = this.getRecentSum('income');
     const spend10 = ['wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense'].reduce((s, k) => s + this.getRecentSum(k), 0);
 
@@ -2083,7 +2098,7 @@ export default class GameSession {
       eta = `Arrives in ${plan.daysRemaining} day(s)`;
     }
     return {
-      dailyWages, dockFee, loanDaily, dailyBurn, fleetWages, fleetFees, income10, spend10, net10: income10 - spend10,
+      dailyWages, dockFee, loanDaily, dailyBurn, fleetWages, fleetFees, officeCosts, income10, spend10, net10: income10 - spend10,
       trade10: this.getRecentSum('tradeSell') - this.getRecentSum('tradeBuy'),
       recentFuelCost: this.getRecentSum('fuel'), recentRepairCost: this.getRecentSum('repair'),
       commandState: this.computeStatus(), progressPercent, headline, eta,
