@@ -7721,6 +7721,84 @@ test('OF4 a proven outer carrier can win a standing term and keep the second shi
   assert.deepEqual(Demand.demandProblems(g), []);
 });
 
+function trainingAssignmentGame() {
+  const g = newFleetCommandGame({ shipCount: 2 });
+  const [entry] = g.fleet;
+  const trainee = entry.crew.find((person) => person !== entry.ship.captain);
+  trainee.attributes.command = 91;
+  trainee.morale = 95;
+  trainee.fatigue = 0;
+  assert.ok(g.setFleetOrder(entry.id, 'hold', false).ok);
+  assert.ok(g.setFleetOrder(entry.id, 'authority', 'approval').ok);
+  assert.ok(g.setFleetOrder(entry.id, 'trainee', trainee.name).ok);
+  assert.ok(g.setFleetOrder(entry.id, 'trainingOdds', 70).ok);
+  const contract = { id: 'supervised-work', type: 'Freight', origin: entry.ship.location, destination: 'arclight-yard', risk: 15,
+    durationDays: 2, payout: 14000, expiryDay: g.day + 5, craft: null, cargoUnits: 10, requiredCrewMinimum: 1, requires: {} };
+  entry.jobOffers = [contract];
+  return { g, entry, trainee, contract };
+}
+
+test('TL1 an approved assignment follows the named trainee through rename, launch, reload and actual results', () => {
+  const { g: original, entry, trainee, contract } = trainingAssignmentGame();
+  let g = original;
+  const index = entry.crew.indexOf(trainee);
+  assert.ok(g.renameCrew(entry.id, index, 'Sela Training Lead').ok);
+  const [quote] = g.getShipJobOffers(entry.id);
+  assert.equal(quote.contract.jobLead, 'Sela Training Lead');
+  assert.equal(quote.contract.coachedLead, true);
+  assert.ok(quote.chance >= 70);
+  assert.ok(g.fleetCommandAction('ship-job', entry.id, contract.id).ok);
+  g = roundTrip(g);
+  const loaded = g.getFleetShip(entry.id);
+  assert.equal(loaded.orders.trainee, 'Sela Training Lead');
+  assert.equal(loaded.ship.activeContract.jobLead, 'Sela Training Lead');
+  const roll = g.rng.int.bind(g.rng);
+  g.rng.int = (min, max) => min === 1 && max === 100 ? 1 : roll(min, max);
+  play(g, 6);
+  const person = loaded.crew[index];
+  const memory = person.crewJobs.find(({ type }) => type === 'Freight');
+  assert.equal(memory.responsibility, 'lead');
+  assert.ok(memory.moments.some(({ text }) => text.includes('supervised Sela Training Lead')));
+  assert.ok(person.career.xp.some(({ source }) => source.includes('Freight')));
+  assert.ok(person.career.watches > 0);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('TL2 raising the training floor keeps the regular offer and leaves the usual lead in charge', () => {
+  const { g, entry, trainee, contract } = trainingAssignmentGame();
+  assert.equal(g.getShipJobOffers(entry.id)[0].contract.jobLead, trainee.name);
+  trainee.attributes.command = 25;
+  assert.ok(g.setFleetOrder(entry.id, 'trainingOdds', 90).ok);
+  const [quote] = g.getShipJobOffers(entry.id);
+  assert.ok(quote?.chance);
+  assert.equal(quote.contract.coachedLead, undefined);
+  assert.ok(g.fleetCommandAction('ship-job', entry.id, contract.id).ok);
+  assert.equal(entry.ship.activeContract.coachedLead, undefined);
+  assert.equal(entry.orders.trainee, trainee.name);
+});
+
+test('TL3 a supervised scheduled freight load keeps its own terms and charges the broker once', () => {
+  let g = newDemandGame({ routeId: 'loam', ownEscort: true, seed: 1235 });
+  const [entry] = g.fleet;
+  entry.ship.location = 'loam-crown-barley';
+  const trainee = entry.crew.find((person) => person !== entry.ship.captain);
+  trainee.attributes.command = 95;
+  trainee.morale = 95;
+  trainee.fatigue = 0;
+  assert.ok(g.setFleetOrder(entry.id, 'trainee', trainee.name).ok);
+  assert.ok(g.setFleetOrder(entry.id, 'trainingOdds', 70).ok);
+  earnFleetSupplyLane(g, 'loam');
+  assert.ok(g.assignDemandRoute('loam', entry.id).ok);
+  play(g, 1);
+  assert.equal(entry.ship.activeContract.jobLead, trainee.name);
+  assert.equal(entry.ship.activeContract.payout, g.demand.loam.competition.fee);
+  const cash = g.company.cash;
+  g = roundTrip(g);
+  assert.equal(g.company.cash, cash);
+  assert.equal(g.getFleetShip(entry.id).ship.activeContract.jobLead, trainee.name);
+  assert.deepEqual(Demand.demandProblems(g), []);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;

@@ -45,7 +45,7 @@ import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes
 import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
-import { BATTLE_POLICIES, CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_DISPATCH_MODES, FLEET_JOBS, MAX_DAILY_PAY_RATE, PATROL_RESPONSE, PAY_GRADES, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES, operatorHullLimit } from '../data/fleetCommand.js';
+import { BATTLE_POLICIES, CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_DISPATCH_MODES, FLEET_JOBS, MAX_DAILY_PAY_RATE, PATROL_RESPONSE, PAY_GRADES, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES, TRAINING_ODDS_FLOORS, operatorHullLimit } from '../data/fleetCommand.js';
 import { FLAGSHIP, FLEET_ROLES } from '../engine/FleetCommand.js';
 import { POSTS, POST_IDS, OFFICER_RULES, potentialLabel } from '../data/officers.js';
 import { postOf, rankOf, officerProgress, officerEffects, officersOf, potentialKnown, mentorshipOptions } from '../engine/Officers.js';
@@ -870,7 +870,7 @@ export default class UIController {
     const offers = s.getShipJobOffers(ship.id);
     if (!offers.length) return '';
     return `<div class="captain-offers"><h3>Jobs for your approval</h3><ul>
-      ${offers.map(({ contract, chance, payout }) => `<li><span>${esc(contract.type)} to ${esc(systemById[contract.destination].short)} · ${money(payout)} · ${chance}% odds · expires day ${contract.expiryDay}</span>
+      ${offers.map(({ contract, chance, payout }) => `<li><span>${esc(contract.type)} to ${esc(systemById[contract.destination].short)} · ${money(payout)} · ${chance}% odds · expires day ${contract.expiryDay}${contract.coachedLead ? ` · ${esc(contract.jobLead)} leads with the captain supervising` : ''}</span>
         <button type="button" class="btn-secondary" data-action="fleet-command" data-arg="ship-job|${esc(ship.id)}|${esc(contract.id)}" ${disabled ? 'disabled' : ''}>Approve job</button></li>`).join('')}
     </ul></div>`;
   }
@@ -2494,9 +2494,13 @@ export default class UIController {
         <label>Risk${select('risk', Object.entries(RISK_POLICIES).map(([k, p]) => [k, `${p.label} (${p.minChance}%+ odds)`]), orders.risk)}</label>
         <label>Repair below${select('repairBelow', REPAIR_THRESHOLDS.map((n) => [n, `${n}%`]), orders.repairBelow)}</label>
         <label>Crew${select('staffing', Object.entries(STAFFING).map(([k, p]) => [k, p.label]), orders.staffing)}</label>
+        ${e.crew.some((person) => person !== ship.captain) ? `<label>Training lead${select('trainee',
+          [['', 'Usual job lead'], ...e.crew.filter((person) => person !== ship.captain).map((person) => [person.name, person.name])], orders.trainee ?? '')}</label>` : ''}
+        ${orders.trainee ? `<label>Minimum trainee odds${select('trainingOdds', TRAINING_ODDS_FLOORS.map((value) => [value, value + '%']), orders.trainingOdds)}</label>` : ''}
         <label>Fly to${select('sendTo', destinations, orders.sendTo ?? '')}</label>
         <label>Radio calls${select('calls', Object.entries(CALL_POLICIES).map(([k, p]) => [k, p.label]), orders.calls ?? 'ask')}</label>
       </div>
+      ${orders.trainee ? '<p class="subtext">The captain supervises the trainee on solo jobs and scheduled freight when the job meets both odds limits.</p>' : ''}
       ${orders.spendLimit === null ? '' : '<p class="subtext">The cap covers routine fuel, gate tolls, hiring, repairs, and leave. Payroll, dock fees, and emergencies are booked separately.</p>'}
       <div class="controls">
         <button type="button" class="btn-secondary" data-action="fleet-hold" data-arg="${esc(e.id)}|${orders.hold ? 'false' : 'true'}" ${s.isOver || onService || onOreRoute || onEarnedRoute || group ? 'disabled' : ''}>${orders.hold ? 'Back to work' : 'Hold position'}</button>

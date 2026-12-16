@@ -275,6 +275,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.41:** assign a remote ship’s training lead and odds floor. Captains supervise that crew member on suitable solo jobs or scheduled freight and report who did the work.
 - **v3.6.40:** ten outer freight corridors and broker offices, 30 new competing carriers, and ten paid factory import links. The Atlas shows all active corridors with sector links.
 - **v3.6.39:** 13 academy endorsements. Train, log two qualifying successful duties, then use the credential on matching jobs. Crew and chart search show the relevant programs.
 - **v3.6.38:** carrier changes put former employees on local hiring boards for a limited time. Hire aboard a docked company ship or read who signed them after the deadline.

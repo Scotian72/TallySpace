@@ -33,7 +33,7 @@ import * as Demand from './Demand.js';
 import { RIVAL, REACH_RULES } from '../data/reach.js';
 import { SERVICE_ROUTE } from '../data/serviceRoutes.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
-import { CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, operatorHullLimit } from '../data/fleetCommand.js';
+import { CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DEFAULT_TRAINING_ODDS, DISPATCH_MODES, TRAINING_ODDS_FLOORS, operatorHullLimit } from '../data/fleetCommand.js';
 import { dailyPay } from './Payroll.js';
 import { loadRelief, waitForRelief } from './FleetRelief.js';
 import { maybeStealShip } from './ShipRecovery.js';
@@ -69,7 +69,8 @@ export const CALL_POLICIES = {
 export function defaultOrders() {
   return {
     focus: 'any', risk: 'steady', repairBelow: 60, staffing: 'lean', hold: false, sendTo: null, calls: 'ask',
-    authority: 'independent', workRegion: null, dispatch: null, spendLimit: null
+    authority: 'independent', workRegion: null, dispatch: null, spendLimit: null,
+    trainee: null, trainingOdds: DEFAULT_TRAINING_ODDS
   };
 }
 
@@ -86,6 +87,8 @@ export function normalizeOrders(raw = {}) {
   if (!Object.hasOwn(REGIONS, o.workRegion)) o.workRegion = null;
   if (!CAPTAIN_SPENDING_LIMITS.includes(o.spendLimit)) o.spendLimit = null;
   o.dispatch = normalizeDispatch(o.dispatch, DISPATCH_MODES);
+  if (typeof o.trainee !== 'string' || !o.trainee || Array.from(o.trainee).length > 48) o.trainee = null;
+  if (!TRAINING_ODDS_FLOORS.includes(o.trainingOdds)) o.trainingOdds = DEFAULT_TRAINING_ODDS;
   return o;
 }
 
@@ -188,6 +191,7 @@ function setCaptain(s, entry, c) {
   c.setCaptainStatus(true);
   c.post = null;
   if (entry.successor === c.name) entry.successor = null;
+  if (entry.orders.trainee === c.name) entry.orders.trainee = null;
   const rec = captainRecord(c, s.day, entry.id);
   if (rec.shipId !== entry.id) { rec.shipId = entry.id; rec.since = s.day; }
   if (previous !== c) CrewCareer.recordPosting(s, c, entry.ship, 'Took command as ' + (CrewCareer.commandReadiness(c).ready ? 'qualified captain' : 'captain on trial'));
@@ -532,6 +536,7 @@ export function transferBetweenShips(s, fromId, toId, crewIndex) {
   const wasCaptain = from.ship.captain === person;
   from.crew.splice(crewIndex, 1);
   if (from.entry?.successor === person.name) from.entry.successor = null;
+  if (from.entry?.orders.trainee === person.name) from.entry.orders.trainee = null;
   releaseShipAssignments(from.ship, from.crew, person);
   person.setCaptainStatus(false);
   person.post = null;
@@ -711,6 +716,18 @@ export function setFleetOrder(s, entryId, field, value) {
       o.workRegion = systemById[o.dispatch?.port ?? entry.ship.travelPlan?.to ?? entry.ship.location].region;
       entry.jobOffers = [];
       return s.say(`${name}: ${COMMAND_AUTHORITY[value].description}`);
+    case 'trainee': {
+      const trainee = value && entry.crew.find((person) => person.name === value && person !== entry.ship.captain);
+      if (value && !trainee) return s.say('Choose a crew member aboard to train.', false);
+      o.trainee = trainee?.name ?? null;
+      return s.say(trainee ? `${name}: give ${trainee.name} the lead when the odds support it.` : `${name}: use the usual job leads.`);
+    }
+    case 'trainingOdds': {
+      const minimum = Number(value);
+      if (!TRAINING_ODDS_FLOORS.includes(minimum)) return s.say('Choose an available training odds floor.', false);
+      o.trainingOdds = minimum;
+      return s.say(`${name}: trainees may lead when their quoted odds meet ${minimum}% or the captain’s risk floor, whichever is higher.`);
+    }
     case 'spendLimit': {
       const amount = value === '' || value === null ? null : Number(value);
       if (amount !== null && !CAPTAIN_SPENDING_LIMITS.includes(amount)) return s.say('Choose an available daily spending limit.', false);
@@ -923,6 +940,7 @@ function crewDay(s, entry, mods, docked) {
     return true;
   });
   if (entry.successor && !entry.crew.some((person) => person.name === entry.successor)) entry.successor = null;
+  if (entry.orders.trainee && !entry.crew.some((person) => person.name === entry.orders.trainee)) entry.orders.trainee = null;
   if (!ship.captain || !entry.crew.includes(ship.captain)) {
     const next = promoteCaptain(s, entry);
     if (next) report(s, entry, `${next.name} takes command.`);
@@ -1065,6 +1083,31 @@ function portDay(s, entry, view) {
   }
 }
 
+function chooseTrainingLead(entry, view, contract) {
+  let work = contract;
+  if (work.coachedLead) {
+    work = { ...contract };
+    delete work.jobLead;
+    delete work.coachedLead;
+  }
+  if (!entry.orders.trainee || work.jobLead || !entry.ship.captain?.isFit || CONTRACT_TYPES[work.type]?.illegal) return work;
+  const trainee = entry.crew.find((person) => person.name === entry.orders.trainee && person !== entry.ship.captain && person.isFit);
+  if (!trainee) return work;
+  const coached = { ...work, jobLead: trainee.name, coachedLead: true };
+  const floor = Math.max(entry.orders.trainingOdds, RISK_POLICIES[entry.orders.risk].minChance);
+  return view.getSuccessChance(coached) >= floor ? coached : work;
+}
+
+function reportTrainingLead(s, entry, contract) {
+  if (!contract.coachedLead) return;
+  const captain = entry.ship.captain;
+  const trainee = entry.crew.find(({ name }) => name === contract.jobLead);
+  if (!captain || !trainee) return;
+  const line = captain.name + ' supervised ' + trainee.name + ' on the ' + contract.type + ' job.';
+  noteJobMoment(contract, s.day, line, [captain, trainee]);
+  report(s, entry, trainee.name + ' took the lead under ' + captain.name + '’s supervision.', false);
+}
+
 // What a fleet captain thinks a job is worth, or null if the orders rule it out.
 export function evaluateOffer(s, entry, view, contract) {
   const { ship, orders } = entry;
@@ -1083,6 +1126,7 @@ export function evaluateOffer(s, entry, view, contract) {
   if (unmet) return null;
   const days = view.getVoyageDays(contract.durationDays);
   if (view.getVoyageFuel(days) > view.getFuelCapacity()) return null;
+  contract = chooseTrainingLead(entry, view, contract);
   const chance = view.getSuccessChance(contract);
   if (chance < RISK_POLICIES[orders.risk].minChance) return null;
   const payout = view.getContractPayout(contract);
@@ -1154,6 +1198,7 @@ export function launchFleetLeg(s, entry, plan) {
 }
 
 export function launchDemandFreight(s, entry, plan, contract, escortCost) {
+  contract = chooseTrainingLead(entry, fleetView(s, entry), contract);
   launchFleetLeg(s, entry, plan);
   if (escortCost) operatingSpend(s, entry, escortCost, 'otherExpense');
   entry.ship.travelPlan.contractId = contract.id;
@@ -1161,6 +1206,7 @@ export function launchDemandFreight(s, entry, plan, contract, escortCost) {
   earn(s, entry, contract.advance);
   Demand.recordFleetIncome(s, entry, contract.advance);
   entry.ship.activeContract = contract;
+  reportTrainingLead(s, entry, contract);
 }
 
 function beginFleetLeg(entry, view, to, days, contractId = null) {
@@ -1197,12 +1243,14 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { owne
   }
   if (ship.fuel < required) return false;
   if (toll) operatingSpend(s, entry, toll, 'otherExpense');
+  if (contract) contract = chooseTrainingLead(entry, view, contract);
   beginFleetLeg(entry, view, to, days, contract?.id);
   if (contract) {
     contract.advance = Math.round((fixedRate ?? view.getContractPayout(contract)) * CONTRACT_ADVANCE_SHARE);
     earn(s, entry, contract.advance, fixedRate !== null);
     useMiningDrones(ship, contract);
     ship.activeContract = contract;
+    reportTrainingLead(s, entry, contract);
     ServiceRoutes.trialDeparture(s, contract, days);
   }
   return true;
@@ -1416,11 +1464,13 @@ export function deserializeFleet(list, toCrew, day) {
     const ship = Object.assign(new Ship({ name: fields.name }), fields);
     ship.captain = Number.isInteger(captainIndex) ? crew[captainIndex] ?? null : null;
     ship.crewCount = crew.length;
+    const orders = normalizeOrders(raw.orders);
+    if (!crew.some((person) => person !== ship.captain && person.name === orders.trainee)) orders.trainee = null;
     return {
       id: raw.id,
       ship,
       crew,
-      orders: normalizeOrders(raw.orders),
+      orders,
       successor: crew.some((person) => person !== ship.captain && person.name === raw.successor) ? raw.successor : null,
       idleDays: raw.idleDays ?? 0,
       lastLeaveDay: raw.lastLeaveDay ?? 0,

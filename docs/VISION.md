@@ -154,6 +154,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.31 | Outer chart and crew careers | Explore ten connected sectors and build an officer corps through work, mentoring and dockside schools. |
 | v3.6.32 | Outer port concourses | Meet a recruit at each outer port, use local services, choose fleet deputies and review the captain’s recent work. |
 | v3.6.33 | Frontier commissions and job leads | Locally written work rotates across the outer ports. Give crew responsibility for the skill check, or let another operator take a job you pass. |
+| v3.6.41 | Supervised fleet work | Captains let a chosen crew member lead an eligible job, within the owner’s odds policy, to build real command practice and field credit. |
 | v3.6.40 | Outer freight markets | Fourteen competitive freight corridors with real cargo, finite accounts, connected factories and operators from local outfits to interregional carriers. |
 | v3.6.39 | Field endorsements | Each school combines classroom practice and two relevant completed duties for a portable crew endorsement. |
 | v3.6.38 | Hiring exchange | Recruit people displaced by real carrier closures and pivots. Their prior work carries forward, and other companies can sign them first. |
