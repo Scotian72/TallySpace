@@ -8561,6 +8561,52 @@ test('CFR3 a solo captain holds fuel purchases for the reserve while a specific 
   assert.equal(g.cashReserveDays, 7);
 });
 
+
+test('LC1 the chart finds staffed rooms by destination, services and attendant without leaking contacts', () => {
+  const g = newTestGame();
+  const school = searchMap(g, 'Quorum Receiver School', 'services').results.find(({ port }) => port === 'quorum-radio');
+  assert.equal(school.facility, 'training');
+  assert.equal(school.note, 'Tobin Lindqvist');
+  assert.ok(searchMap(g, 'Hollow Drift canteen', 'services').results.some(({ port, facility }) => port === 'hollow-drift' && facility === 'bar'));
+  assert.equal(searchMap(g, 'Cairn Transit Watch School', 'services').total, 0);
+  assert.equal(searchMap(g, 'Cold Thread', 'live').total, 0);
+});
+
+test('LC2 live chart reads distress and booked freight as the real state changes', () => {
+  let g = newDemandGame();
+  assert.ok(searchMap(g, 'Vesta freight', 'live').results.some(({ note }) => note.includes('open through day')));
+  const pass = g.passDemandTender('vesta');
+  assert.ok(pass.ok, pass.message);
+  const { carrier } = g.demand.vesta.tender;
+  const before = strip(g.toSave());
+  assert.ok(searchMap(g, carrier, 'live').results.some(({ note }) => note.includes('underway')));
+  assert.deepEqual(strip(g.toSave()), before, 'search does not advance time, spend Tallies, or change the save');
+  g = roundTrip(g);
+  for (let i = 0; i < 12 && !g.demand.vesta.receipt; i++) play(g, 1);
+  assert.ok(searchMap(g, 'Vesta freight', 'live').results.some(({ note, label }) => label.includes('report') && note.includes(carrier)));
+  const { game } = newPublicDistressGame({ policy: 'ask' });
+  play(game, 1);
+  const [call] = game.getPublicDistressView();
+  assert.ok(searchMap(game, call.ship, 'live').results.some(({ note }) => note.includes('Response window closes')));
+});
+
+test('LC3 the chart follows actual Windlass shipments and Bellows market receipts', () => {
+  const g = newTestGame();
+  g.ship.location = CINDER_CHAIN.legs.ore.from;
+  assert.ok(g.passSupplyChain(g.getSupplyChainView().offer.contract.id).ok);
+  g.day = g.supplyChain.current.readyDay;
+  runSupplyChainDay(g);
+  g.day += CINDER_CHAIN.smeltDays;
+  runSupplyChainDay(g);
+  assert.ok(g.passSupplyChain(g.getSupplyChainView().offer.contract.id).ok);
+  assert.ok(searchMap(g, 'Windlass rolled plates', 'live').results.some(({ note }) => note.includes('Windlass Freight underway')));
+  g.day = g.supplyChain.current.readyDay;
+  runSupplyChainDay(g);
+  const { results } = searchMap(roundTrip(g), 'Cinder batch', 'live');
+  assert.ok(results.some(({ note }) => note.includes('Windlass Freight · 24 units delivered')));
+  assert.ok(results.some(({ note }) => note.includes('48 machine parts stocked')));
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;

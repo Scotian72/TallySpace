@@ -576,12 +576,21 @@ export default class UIController {
     }
     if (action === 'chart-lookup' && Object.hasOwn(systemById, arg)) {
       const other = target.dataset.other;
-      this.chartLookup = { port: arg, other, label: target.dataset.label };
+      this.chartLookup = { port: arg, other, label: target.dataset.label, facility: target.dataset.facility };
       this.mapRegion = systemById[arg].region;
       this.mapOverview = false;
       this.mapSelection = other ? null : arg;
       this.onAction('render');
       this.el('chart-active-location')?.focus();
+      return;
+    }
+    if (action === 'walk-facility') {
+      const s = this.chartSession;
+      const active = this.chartLookup;
+      if (s && active?.facility === arg && active.port === s.ship.location && canVisitDeck(s)) {
+        this.showTab('deck');
+        if (this.activeTab === 'deck') this.stationDeck.visitStop(arg);
+      }
       return;
     }
     if (action === 'chart-clear') {
@@ -1411,7 +1420,7 @@ export default class UIController {
       : active ? systemById[active.port].name : '';
     return `<section class="chart-lookup" aria-label="Find on chart">
       <div class="chart-lookup-controls">
-        <label><span>Find on chart</span><input id="chart-query" type="search" value="${esc(this.chartQuery)}" maxlength="96" autocomplete="off" placeholder="Port, parts, academy…"></label>
+        <label><span>Find on chart</span><input id="chart-query" type="search" value="${esc(this.chartQuery)}" maxlength="96" autocomplete="off" placeholder="Port, parts, service, or job…"></label>
         <label><span>Category</span><select data-action="chart-category">${Object.entries(MAP_LOOKUPS).map(([id, name]) => `<option value="${id}" ${id === this.chartCategory ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
       </div>
       <div id="chart-results">${this.chartLookupResults(s)}</div>
@@ -1419,6 +1428,7 @@ export default class UIController {
         <p><strong>${esc(active.label)}</strong>${caption === active.label ? '' : ` <span class="subtext">${esc(caption)}</span>`}</p>
         ${active.other ? `<button type="button" class="btn-secondary" data-action="plot-supply-port" data-arg="${esc(active.port)}">Select ${esc(systemById[active.port].short)}</button>
           <button type="button" class="btn-secondary" data-action="plot-supply-port" data-arg="${esc(active.other)}">Select ${esc(systemById[active.other].short)}</button>` : ''}
+        ${active.facility && active.port === s.ship.location && canVisitDeck(s) ? `<button type="button" class="btn-secondary" data-action="walk-facility" data-arg="${esc(active.facility)}">Walk to ${esc(active.label)}</button>` : ''}
         <button type="button" class="btn-ghost" data-action="chart-clear" aria-label="Clear marked location">Clear mark</button>
       </div>` : ''}
     </section>`;
@@ -1433,7 +1443,7 @@ export default class UIController {
       : `${total} ${total === 1 ? 'match' : 'matches'}${total > results.length ? ` · showing ${results.length}. Narrow your search for more specific results.` : ''}`;
     return `<p class="subtext chart-result-count" role="status">${count}</p>${results.length ? `<ul class="chart-results-list">
       ${results.map((entry) => `<li>
-        <button type="button" class="chart-result-target" data-action="chart-lookup" data-arg="${esc(entry.port)}" data-other="${esc(entry.other ?? '')}" data-label="${esc(entry.label)}">
+        <button type="button" class="chart-result-target" data-action="chart-lookup" data-arg="${esc(entry.port)}" data-other="${esc(entry.other ?? '')}" data-label="${esc(entry.label)}" data-facility="${esc(entry.facility ?? '')}">
           <strong>${esc(entry.label)}</strong><span class="subtext">${esc(entry.sectorName)}${entry.note ? ` · ${esc(entry.note)}` : ''}</span></button>
         <button type="button" class="btn-ghost chart-pin" data-action="chart-pin" data-arg="${esc(entry.port)}"
           aria-pressed="${entry.pinned}" aria-label="Pin ${esc(systemById[entry.port].name)}">${entry.pinned ? '★' : '☆'}</button>

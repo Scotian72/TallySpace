@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.53**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.54**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.54 — Live chart directory
+
+- Use **Walkable services** to find a room by service, station, or attendant. At that station, select the result and walk to the room from the chart.
+- Use **Live work and traffic** to see open and booked freight, civilian rescue calls, funded patrols, and recent delivery reports. Cinder Belt results list the carrier, delivered units, and the machine parts Bellows received.
 
 ### v3.6.53 — Company cash outlook
 

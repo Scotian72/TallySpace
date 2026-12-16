@@ -10,9 +10,11 @@ import { GOOD_IDS, GOODS, STATION_TRADE } from '../data/trade.js';
 import { LANE_PLACES, PLACES, PLACE_KINDS } from '../data/sectors.js';
 import { chartKnown } from '../engine/Contacts.js';
 import { gateBetween, gateOnChart } from '../engine/Regions.js';
+import { STATION_DECKS } from './StationDecks.js';
+import { liveChartEntries } from './LiveChart.js';
 
 export const MAP_LOOKUPS = {
-  all: 'All chart entries', port: 'Ports', yard: 'Shipyards', school: 'Training ports',
+  all: 'All chart entries', live: 'Live work and traffic', services: 'Walkable services', port: 'Ports', yard: 'Shipyards', school: 'Training ports',
   company: 'Companies', market: 'Markets', equipment: 'Ships and fittings', office: 'Company offices', site: 'Route locations', gate: 'Crossings'
 };
 
@@ -66,7 +68,17 @@ const equipment = [
 ];
 const offices = Object.entries(COMPANY_HQ_SITES).map(([port, site]) => item(port, 'office', site.name,
   ['company lease headquarters shore staff'], { note: site.berths + ' shore berths' }));
-const index = [...ports, ...companies, ...markets, ...sites, ...gates, ...equipment, ...offices];
+const serviceKeywords = {
+  dispatch: 'public contract centre dispatch jobs tenders', repair: 'fuel repair dock shipyard',
+  navy: 'training academy school navy recruitment', bar: 'tavern bar canteen recreation recruits',
+  clinic: 'clinic health aid hospital treatment rescue', office: 'office broker company cargo market',
+  contracts: 'public contract centre dispatch jobs tenders', dock: 'fuel repair dock shipyard',
+  training: 'training academy school', sim: 'training simulator school'
+};
+const services = Object.entries(STATION_DECKS).flatMap(([port, deck]) => deck.stops.map((stop) =>
+  item(port, 'services', stop.room, [stop.name, stop.sign, deck.deckName, serviceKeywords[stop.theme ?? stop.id] ?? 'station deck'],
+    { note: stop.name, facility: stop.id })));
+const index = [...ports, ...companies, ...markets, ...sites, ...gates, ...equipment, ...offices, ...services];
 const cap = 16;
 
 export function searchMap(s, value = '', category = 'all') {
@@ -75,7 +87,9 @@ export function searchMap(s, value = '', category = 'all') {
   const pinned = new Set(s.navigationPins);
   const found = [];
   const seen = new Set();
-  for (const entry of index) {
+  const live = category === 'live' || (category === 'all' && query.length)
+    ? liveChartEntries(s).map(({ port, other, label, keywords, priority, note }) => item(port, 'live', label, keywords, { other, priority, note })) : [];
+  for (const entry of [...index, ...live]) {
     if (category !== 'all' && entry.kind !== category && !entry.categories?.includes(category)) continue;
     if ((!query.length && category === 'all' && !(entry.kind === 'port' && pinned.has(entry.port)))
       || !query.every((word) => entry.text.includes(word)) || !chartKnown(s, entry.sector)) continue;
@@ -83,7 +97,7 @@ export function searchMap(s, value = '', category = 'all') {
     const identifier = [entry.label, entry.port, entry.other ?? ''].join('|');
     if (seen.has(identifier)) continue;
     seen.add(identifier);
-    const relevance = (entry.key === phrase ? 80 : 0)
+    const relevance = (entry.priority ?? 0) + (entry.key === phrase ? 80 : 0)
       + (pinned.has(entry.port) ? 20 : 0) + (entry.sector === s.region ? 8 : 0)
       + (entry.kind === 'port' ? 4 : 0) + query.reduce((score, word) => score + (entry.key.includes(word) ? 9 : 0), 0);
     found.push({ ...entry, relevance, pinned: pinned.has(entry.port) });

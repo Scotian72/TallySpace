@@ -90,15 +90,17 @@ export class StationDeck {
         this.move(direction);
       }
       const stop = e.target.closest('[data-stop]')?.dataset.stop;
-      if (stop) {
-        const person = this.people.find(({ id }) => id === stop);
-        this.go(person, person);
-      }
+      if (stop) this.visitStop(stop);
     });
   }
 
   pause() {
     clearTimeout(this.timer);
+  }
+
+  visitStop(id) {
+    const person = this.people?.find((item) => item.id === id);
+    if (person) this.go(person, person);
   }
 
   reset() {
