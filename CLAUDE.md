@@ -275,6 +275,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.55:** qualified crews in relief formations split recovery and cover duties according to their hull, fleet role, crew boundaries, and fuel. Both credited crews and the lead captain's review are saved.
 - **v3.6.54:** chart search finds staffed deck facilities and live freight, civilian rescue, and sponsored patrol activity. Recent reports use recorded carriers, arrivals, and stock deliveries.
 - **v3.6.53:** dated 14-day company cash outlook and an optional one- or two-week floor for spending on new autonomous work. Manual orders still use the ordinary funding rules.
 - **v3.6.52:** 22 schools and offices cover all 20 sectors, with real field endorsements, nine new academy concourses, and Penny Ferry’s training desk.

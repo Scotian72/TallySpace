@@ -1,10 +1,11 @@
 import { COMBAT_RULES } from '../data/combat.js';
-import { REMOTE_FIGHT_RULES } from '../data/fleetCommand.js';
+import { REMOTE_FIGHT_RULES, RESCUE_DUTIES } from '../data/fleetCommand.js';
 import { systemById } from '../data/systems.js';
 import { droneBlocker } from './FlightEquipment.js';
 import { dispatchCombatRelief, reliefRoute } from './FleetCommand.js';
 import * as Fleet from './Fleet.js';
 import { rescueExperience } from './CrewCareer.js';
+import { safetyBlocker } from './CrewSafety.js';
 
 function responder(s, id) {
   const group = s.fleetCommand.groups.find((item) => item.id === id);
@@ -24,6 +25,9 @@ const fightingFit = (s, entry) => entry.ship.captain?.isFit && entry.ship.integr
 const canAssist = (s, entry) => fightingFit(s, entry) && ((entry.ship.compartments.weaponsBay >= 25 && Fleet.fleetView(s, entry).getCombatParts().guns > 0)
   || (entry.ship.design?.mission === 'drones' && !droneBlocker(entry.ship)));
 
+const canProtectCivilian = (s, entry) => canAssist(s, entry)
+  && !safetyBlocker(entry.crew, entry.ship, { type: 'Escort' }, s.day);
+const publicFit = (s, entry, kind) => kind === 'drive' ? fightingFit(s, entry) : canProtectCivilian(s, entry);
 const ongoing = (order) => order && !order.arrived && !order.redirected;
 
 export function assignedElsewhere(s, id) {
@@ -51,9 +55,8 @@ function routeForSignal(s, { group, port, kind }, id, sector = null) {
   if (assignedElsewhere(s, id) || unit.entries.some((entry) => s.fleet.some((ship) => ship.rescue?.helperId === entry.id))) {
     return { blocker: 'Already responding to another call.' };
   }
-  const ready = kind === 'drive' ? fightingFit : canAssist;
-  if (!unit.entries.some((entry) => ready(s, entry))) return {
-    blocker: kind === 'drive' ? 'Needs a fit crew and a working hull.' : 'Needs a fit crew and working weapons or drones.'
+  if (!unit.entries.some((entry) => kind ? publicFit(s, entry, kind) : canAssist(s, entry))) return {
+    blocker: kind === 'drive' ? 'Needs a fit crew and a working hull.' : 'Needs a willing crew and working weapons or drones.'
   };
   return reliefRoute(s, id, port, { sector });
 }
@@ -217,19 +220,43 @@ export function viewAssistance(s, order, port) {
   return { ...order, days: quote && !quote.blocker ? quote.days : null, delay: quote?.blocker ?? null };
 }
 
-// Escorted callers reach port once a fit responder has fuel to take them in.
+function workRescue(s, call, member, duty) {
+  const { view, entry: { id, ship } } = member;
+  const specialist = view.getBestCrew(RESCUE_DUTIES[duty].skill)?.name;
+  call.assistance.ships.push({ id, name: ship.name, startHull: ship.integrity, hull: ship.integrity,
+    startDamage: ship.totalDamageTaken, damage: 0, duty, specialist });
+  rescueExperience(s, view, call, duty);
+}
+
+// The best available lead takes the call. A formation with the right second
+// hull can cover the rescue using fuel already in its tank.
 export function escortPublicShip(s, call) {
   const unit = responder(s, call.assistance.id);
   if (!willingUnit(s, unit, call.port) || unit.group?.run?.contact?.fight) return false;
-  const ready = call.kind === 'drive' ? fightingFit : canAssist;
-  return unit.entries.some((entry) => {
-    if (entry.ship.travelPlan || entry.ship.location !== call.port || !ready(s, entry)) return false;
-    const view = Fleet.fleetView(s, entry);
-    const burn = view.getDailyFuelBurn();
-    if (!Fleet.fuelReliefOperation(s, entry, Math.max(2, Math.round(burn * 0.5)))) return false;
-    rescueExperience(s, view, call.kind);
-    return true;
+  const disabled = call.kind === 'drive';
+  const primaryDuty = disabled ? 'tow' : 'screen';
+  const supportDuty = disabled ? 'guard' : 'standby';
+  const skill = RESCUE_DUTIES[primaryDuty].skill;
+  const ships = unit.entries.filter(({ ship }) => !ship.travelPlan && ship.location === call.port).map((entry) => ({
+    entry, view: Fleet.fleetView(s, entry), role: unit.group?.members.find(({ id }) => id === entry.id)?.role
+  }));
+  const roleFits = ({ role }) => disabled ? role === 'support' : ['escort', 'strike'].includes(role);
+  const crewSkill = ({ view }) => view.getBestCrew(skill)?.effectiveSkill(skill) ?? 0;
+  const ranked = ships.filter(({ entry }) => publicFit(s, entry, call.kind))
+    .sort((a, b) => Number(roleFits(b)) - Number(roleFits(a)) || crewSkill(b) - crewSkill(a));
+  const lead = ranked.find(({ entry, view }) => Fleet.fuelReliefOperation(s, entry, Math.max(2, Math.round(view.getDailyFuelBurn() * 0.5))));
+  if (!lead) return false;
+  workRescue(s, call, lead, primaryDuty);
+  const support = ships.find(({ entry, role, view }) => {
+    if (entry === lead.entry) return false;
+    const assigned = disabled ? ['escort', 'strike'].includes(role) && canProtectCivilian(s, entry) : role === 'support' && fightingFit(s, entry);
+    if (!assigned) return false;
+    const dailyBurn = view.getDailyFuelBurn();
+    const fuel = Math.max(1, Math.round(dailyBurn * 0.25));
+    return entry.ship.fuel >= dailyBurn + fuel && Fleet.fuelReliefOperation(s, entry, fuel);
   });
+  if (support) workRescue(s, call, support, supportDuty);
+  return true;
 }
 
 // The responder only enters combat once it has physically reached the approach.
@@ -285,8 +312,9 @@ export function loadAssistance(raw, day) {
   const ships = (Array.isArray(raw.ships) ? raw.ships : []).slice(0, 5)
     .filter((ship) => ship && /^FS-[1-9]\d{0,6}$/.test(ship.id) && typeof ship.name === 'string'
       && bounded(ship.startHull, 0, 100) && bounded(ship.hull, 0, 100))
-    .map(({ id, name, startHull, hull, startDamage, damage }) => ({ id, name: name.slice(0, 32), startHull, hull,
-      startDamage: bounded(startDamage, 0, 1e9) ? startDamage : 0, damage: bounded(damage, 0, 1e9) ? damage : 0 }));
+    .map(({ id, name, startHull, hull, startDamage, damage, duty, specialist }) => ({ id, name: name.slice(0, 32), startHull, hull,
+      startDamage: bounded(startDamage, 0, 1e9) ? startDamage : 0, damage: bounded(damage, 0, 1e9) ? damage : 0,
+      ...(Object.hasOwn(RESCUE_DUTIES, duty) ? { duty, specialist: typeof specialist === 'string' ? specialist.slice(0, 80) : null } : {}) }));
   const arrived = bounded(raw.arrived, raw.ordered, day) ? raw.arrived : null;
   return { id: raw.id, name: raw.name.slice(0, 32), kind: raw.id.startsWith('FG') ? 'fleet' : 'ship', ordered: raw.ordered, eta: raw.eta,
     arrived, redirected: !arrived && bounded(raw.redirected, raw.ordered, day) ? raw.redirected : null, ships,

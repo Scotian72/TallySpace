@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.54)
+## 1. Where things stand (v3.6.55)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.55 gives civilian rescue formations separate recovery and cover duties, records crew service, and respects their agreements about combat assignments.
 
 V3.6.54 turns the chart lookup into a directory for walkable facilities and recent freight, distress, and patrol activity.
 

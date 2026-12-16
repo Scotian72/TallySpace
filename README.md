@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.54**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.55**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.55 — Rescue teams
+
+- A staffed **Support** ship can lead recovery of a disabled civilian vessel while an armed **Escort** or **Strike** hull guards the operation. Against raiders, the armed ship takes the lead and a Support ship can stand by to recover survivors.
+- A relief ship works only after it reaches the rendezvous. A cover ship needs spare fuel, and crews with civilian-duty agreements stay out of combat. The report records each participating hull and specialist. The lead captain earns a review the owner can back or use for coaching.
 
 ### v3.6.54 — Live chart directory
 

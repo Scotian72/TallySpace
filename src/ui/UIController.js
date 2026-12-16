@@ -48,7 +48,7 @@ import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes
 import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
-import { BATTLE_POLICIES, CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_DISPATCH_MODES, FLEET_JOBS, FLEET_LOSS_POLICIES, MAX_DAILY_PAY_RATE, PATROL_RESPONSE, PAY_GRADES, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES, TRAINING_ODDS_FLOORS, operatorHullLimit } from '../data/fleetCommand.js';
+import { BATTLE_POLICIES, CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_DISPATCH_MODES, FLEET_JOBS, FLEET_LOSS_POLICIES, MAX_DAILY_PAY_RATE, PATROL_RESPONSE, PAY_GRADES, REMOTE_SHIP_ORDERS, RESCUE_DUTIES, TASK_FLEET_RULES, TRAINING_ODDS_FLOORS, operatorHullLimit } from '../data/fleetCommand.js';
 import { FLAGSHIP, FLEET_ROLES } from '../engine/FleetCommand.js';
 import { POSTS, POST_IDS, OFFICER_RULES, potentialLabel } from '../data/officers.js';
 import { postOf, rankOf, officerProgress, officerEffects, officersOf, potentialKnown, mentorshipOptions } from '../engine/Officers.js';
@@ -1145,6 +1145,7 @@ export default class UIController {
         : help?.redirected ? ' · Redirected' : help ? ' · Still en route' : '';
       return `<li>Day ${call.closed} · <strong>${esc(call.ship)}</strong> · ${esc(call.owner)} · ${esc(systemById[call.port].short)} · ${outcome}
         ${help ? `<br><small class="subtext">${esc(help.name)} · ${help.authorization === 'auto' ? 'Standing orders' : 'Approved'}${arrival}</small>` : ''}
+        ${help?.ships.filter(({ duty }) => duty).map(({ name, duty, specialist }) => `<br><small class="subtext">${esc(name)} · ${esc(RESCUE_DUTIES[duty].label)}${specialist ? ' · ' + esc(specialist) : ''}</small>`).join('') ?? ''}
         ${call.gain ? `<br><small class="subtext">+${call.gain.security} sector security · +${call.gain.standing} local standing${call.sponsorPaid ? ` · ${money(call.sponsorPaid)} from patrol sponsor` : ''}</small>` : ''}</li>`;
     }).join('')}</ul></details>` : '');
   }

@@ -1,4 +1,5 @@
 import { CAREER_RULES as RULES, TRAINING_PORTS, newCareer } from '../data/crewCareer.js';
+import { RESCUE_DUTIES } from '../data/fleetCommand.js';
 import { SKILLS, SKILL_LABELS, POST_JOBS } from '../data/growth.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import { formatTallies } from '../currency.js';
@@ -135,23 +136,25 @@ export function jobExperience(s, crew, ship, contract, result, actor, grant, { t
   }
 }
 
-export function rescueExperience(s, view, kind) {
-  const skill = kind === 'raiders' ? 'tactical' : 'engineering';
-  const crew = view.activeCrew();
+export function rescueExperience(s, view, call, duty) {
+  const { skill, label } = RESCUE_DUTIES[duty];
+  const lead = duty === 'tow' || duty === 'screen';
+  const source = lead ? 'Public rescue' : 'Rescue support';
   const actor = view.getBestCrew(skill);
-  for (const person of crew) {
-    const focus = person === actor ? skill : person === view.ship.captain ? 'command' : null;
-    view.grantXp(person, person === actor ? 18 : 10, focus, 'Public rescue');
-    if (focus) Growth.practise(s, person, focus, 3, { toLog: false });
-    if (postOf(person)?.skill === skill) earnDuty(s, person, 2, { toLog: false, ship: view.ship });
-    if (person === actor || person === view.ship.captain || postOf(person)?.skill === skill) {
-      fieldAssessment(s, view.ship, person, { kind: 'rescue', detail: kind,
-        key: `rescue:${view.fleetEntryId ?? 'flagship'}:${kind}:${s.day}`,
-        action: kind === 'raiders' ? 'Protected a civilian ship' : 'Recovered a disabled civilian ship' },
-      (...args) => view.grantXp(...args), false);
+  for (const person of view.activeCrew()) {
+    const captain = person === view.ship.captain;
+    const officer = postOf(person)?.skill === skill;
+    const focus = person === actor || officer ? skill : captain ? 'command' : null;
+    view.grantXp(person, (person === actor ? 18 : 10) * (lead ? 1 : 0.5), focus, source);
+    if (focus) Growth.practise(s, person, focus, lead ? 3 : 2, { toLog: false });
+    if (officer) earnDuty(s, person, lead ? 2 : 1, { toLog: false, ship: view.ship });
+    if (focus || captain) recordPosting(s, person, view.ship, label + ' · ' + call.ship);
+    if (lead && (person === actor || captain || officer)) {
+      fieldAssessment(s, view.ship, person, { kind: 'rescue', detail: call.kind, key: 'rescue:' + call.id,
+        action: label + ' · ' + call.ship }, (...args) => view.grantXp(...args), false);
     }
-    if (person === view.ship.captain || person.post === 'executive') {
-      noteCommandWork(s, person, view.ship, 'SUCCESS', false, person === view.ship.captain ? { shipId: view.fleetEntryId, work: 'Public rescue' } : null);
+    if (lead && (captain || person.post === 'executive')) {
+      noteCommandWork(s, person, view.ship, 'SUCCESS', false, captain ? { shipId: view.fleetEntryId, work: source } : null);
     }
   }
 }

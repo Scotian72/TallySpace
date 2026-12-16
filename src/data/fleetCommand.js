@@ -42,6 +42,13 @@ export const PUBLIC_DISTRESS = {
     'Low Lantern', 'Three Lines', 'Foundry Jack', 'Grey Mallow', 'Wayward Post', 'Silver Tern']
 };
 
+export const RESCUE_DUTIES = {
+  tow: { label: 'Recovered the disabled ship', skill: 'engineering' },
+  screen: { label: 'Screened the civilian ship', skill: 'tactical' },
+  guard: { label: 'Guarded the recovery', skill: 'tactical' },
+  standby: { label: 'Stood by to recover survivors', skill: 'engineering' }
+};
+
 export const REMOTE_FIGHT_RULES = { rounds: 4, reports: 6 };
 
 export const FLEET_LOSS_POLICIES = { continue: 'Keep working', review: 'Hold after two consecutive losses' };

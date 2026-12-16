@@ -8607,6 +8607,54 @@ test('LC3 the chart follows actual Windlass shipments and Bellows market receipt
   assert.ok(results.some(({ note }) => note.includes('48 machine parts stocked')));
 });
 
+
+function rescuePair() {
+  const { game, helper, shipIds: [escort, support] } = newPublicDistressGame();
+  assert.ok(game.fleetCommandAction('order', helper, 'role', 'escort', escort).ok);
+  assert.ok(game.fleetCommandAction('order', helper, 'role', 'support', support).ok);
+  play(game, 1);
+  return { game, helper, escort, support, call: game.publicDistress.calls[0] };
+}
+
+test('RT1 a rescue assigns actual tow and guard duties once and saves both crews’ service', () => {
+  const { game, helper, escort, support, call } = rescuePair();
+  call.kind = 'drive';
+  assert.ok(game.fleetCommandAction('public-distress', call.id, 'approve', helper).ok);
+  play(game, call.assistance.eta - game.day);
+  assert.equal(call.outcome, 'rescued');
+  assert.deepEqual(call.assistance.ships.map(({ id, duty }) => [id, duty]), [[support, 'tow'], [escort, 'guard']]);
+  assert.equal(game.getPatrolSafety('reach').rescues, 1);
+  const saved = roundTrip(game);
+  const report = saved.getPublicDistressView().find(({ id }) => id === call.id);
+  assert.deepEqual(report.assistance.ships, call.assistance.ships);
+  for (const { id, duty, specialist } of report.assistance.ships) {
+    const person = saved.getFleetShip(id).crew.find(({ name }) => name === specialist);
+    assert.ok(person.career.service.some(({ detail }) => detail.includes(call.ship)));
+    assert.ok(person.career.xp.some(({ source }) => source === (duty === 'tow' ? 'Public rescue' : 'Rescue support')));
+  }
+  const commander = saved.getFleetShip(support).ship.captain;
+  const trust = captainRecord(commander).trust;
+  assert.ok(saved.fleetCommandAction('captain-review', support, 'backed').ok);
+  assert.equal(captainRecord(commander).trust, Math.min(100, trust + 4));
+  assert.ok(!saved.fleetCommandAction('captain-review', support, 'backed').ok);
+  assert.deepEqual(fleetInvariants(saved), []);
+});
+
+test('RT2 relief ship crew boundaries rule out combat and still let other ships protect the caller', () => {
+  const { game, helper, escort, support, call } = rescuePair();
+  call.kind = 'raiders';
+  const escortEntry = game.getFleetShip(escort);
+  const supportEntry = game.getFleetShip(support);
+  escortEntry.crew[0].civilDutiesThrough = game.day + 10;
+  supportEntry.ship.compartments.weaponsBay = 94;
+  assert.ok(game.fleetCommandAction('public-distress', call.id, 'approve', helper).ok);
+  play(game, call.assistance.eta - game.day);
+  assert.equal(call.outcome, 'rescued');
+  assert.deepEqual(call.assistance.ships.map(({ id, duty }) => [id, duty]), [[support, 'screen']]);
+  assert.ok(escortEntry.crew.every((person) => !person.career.service.some(({ detail }) => detail.includes(call.ship))));
+  assert.equal(game.getPatrolSafety('reach').rescues, 1);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 let failed = 0;
