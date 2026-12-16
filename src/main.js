@@ -302,6 +302,7 @@ const handlers = {
     commit(session.setFleetOrder(id, 'hold', value));
   },
   'fleet-captain': (arg) => { const [id, i] = String(arg).split('|'); commit(session.appointFleetCaptain(id, i)); },
+  mining: (arg) => { const [action, id, value] = String(arg).split('|'); commit(session.miningAction(action, id, value)); },
   'route-captain': (arg) => { const [id, ...name] = String(arg).split('|'); commit(session.appointRouteCaptain(id, name.join('|'))); },
   'service-bid': (arg) => {
     const [id, terms] = String(arg).split('|');

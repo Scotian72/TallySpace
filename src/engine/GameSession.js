@@ -28,6 +28,8 @@ import * as Debt from './DebtRecovery.js';
 import * as Pursuit from './RecoveryPursuit.js';
 import * as Warrants from './PirateWarrants.js';
 import * as Fittings from './FittingMarket.js';
+import * as Mining from './Mining.js';
+import { MINING_RULES } from '../data/mining.js';
 import * as Wages from './WageArrears.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
@@ -183,6 +185,7 @@ export default class GameSession {
     this.shipRecovery = [];
     this.serviceBook = ServiceRoutes.newServiceBook();
     this.supplyChain = SupplyChain.newSupplyChain(this.day);
+    this.mining = Mining.newMining();
     this.fleetNextId = 1;
   }
 
@@ -356,6 +359,7 @@ export default class GameSession {
     s.robotics.recruited = [...new Set([...s.robotics.recruited, ...signed.filter(Boolean)])];
     s.contractBoard = board;
     s.supplyChain = SupplyChain.loadSupplyChain(s, data.supplyChain);
+    s.mining = Mining.loadMining(s, data.mining);
     s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
     if (s.fleetCommand.chartered) s.companyHq = Hq.loadCompanyHq(data.companyHq, s.day, toCrew,
       [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)].map(({ name }) => name));
@@ -458,6 +462,7 @@ export default class GameSession {
       shipRecovery: deepCopy(this.shipRecovery),
       serviceBook: ServiceRoutes.serializeServiceBook(this),
       supplyChain: deepCopy(this.supplyChain),
+      mining: deepCopy(this.mining),
       fleetNextId: this.fleetNextId,
       reach: Reach.serializeReach(this),
       patrolContracts: deepCopy(this.patrolContracts),
@@ -598,7 +603,10 @@ export default class GameSession {
 
   getVoyageDays(baseDays) { return Math.max(1, Math.ceil(baseDays / this.getSpeed())); }
   // Voyage time to a neighbour including the Reach: storms, inspections.
-  voyageDaysFor(to, baseDays) { return this.getVoyageDays(baseDays) + Reach.travelDelay(this, this.ship.location, to); }
+  voyageDaysFor(to, baseDays) {
+    return this.getVoyageDays(baseDays) + Reach.travelDelay(this, this.ship.location, to)
+      + (Mining.carriedByPlayer(this) ? MINING_RULES.loadedDelay : 0);
+  }
 
   // The living Reach, as the rest of the game sees it.
   securityOf(id) { return Reach.securityOf(this, id); }
@@ -627,6 +635,8 @@ export default class GameSession {
     if (impound) return impound;
     const pursuit = this.isFleetView ? null : Pursuit.pursuitBlocker(this);
     if (pursuit) return pursuit;
+    const mining = Mining.manualLaunchBlocker(this);
+    if (mining) return mining;
     if (this.portHoldUntil > this.day) return `Grounded by the dock strike until day ${this.portHoldUntil}.`;
     if (!ship.captain) return 'No captain assigned.';
     if (this.activeCrew().length < (ship.minCrew ?? 1)) return `Need ${ship.minCrew} fit crew (have ${this.activeCrew().length}).`;
@@ -642,6 +652,7 @@ export default class GameSession {
     if (toll) {
       this.company.cash -= toll;
       this.trackFinance({ otherExpense: toll });
+      Mining.recordFlagshipCost(this, 'other', toll);
       this.recordTaskFleetCost(FleetCommand.FLAGSHIP, toll);
       this.stats.gateJumps = (this.stats.gateJumps ?? 0) + 1;
     }
@@ -650,6 +661,7 @@ export default class GameSession {
     // Action points along the way, and a first look at them.
     this.ship.travelPlan.points = Course.buildPoints(this, this.ship.location, to, days);
     this.ship.travelPlan.activePoint = null;
+    Mining.coverManualLaunch(this);
     Course.scanAhead(this);
     this.ship.jumps = (this.ship.jumps ?? 0) + 1;
     this.stats.jumps += 1;
@@ -986,6 +998,7 @@ export default class GameSession {
     this.company.cash -= cost;
     this.lastRestDay = this.day;
     this.trackFinance({ otherExpense: cost });
+    Mining.recordFlagshipCost(this, 'other', cost);
     const restMult = this.mod('restMult');
     this.company.crew.forEach((c) => {
       c.rest(this.rng);
@@ -1012,6 +1025,7 @@ export default class GameSession {
     this.company.cash -= spend;
     this.ship.refuel(units, this.getFuelCapacity());
     this.trackFinance({ fuel: spend });
+    Mining.recordFlagshipCost(this, 'fuel', spend);
     return this.say(`Refueled ${units} units at ${system.short ?? system.name} for ${formatTallies(spend)}.`);
   }
 
@@ -1039,6 +1053,7 @@ export default class GameSession {
     this.company.cash -= cost;
     this.ship.repairsPerformed += 1;
     this.trackFinance({ repair: cost });
+    Mining.recordFlagshipCost(this, 'repair', cost);
     return this.say(`${label} at ${this.currentSystem.short}: restored ${restored} points for ${formatTallies(cost)} (${formatTallies(quote.costPerPoint)}/pt).`);
   }
 
@@ -1332,6 +1347,14 @@ export default class GameSession {
     return null;
   }
   getServiceView() { return ServiceRoutes.serviceView(this); }
+  getMiningView(region = this.region) { return Mining.miningView(this, region); }
+  getMiningCargo() { return Mining.carriedByPlayer(this); }
+  getMiningAssignment(id) { return Mining.fleetClaim(this, id); }
+  getOtherRegularDuty(id) {
+    const entry = this.getFleetShip(id);
+    return entry && (ServiceRoutes.routeAssignment(this, entry) || SupplyChain.onOreRoute(this, entry) || Demand.fleetAssignment(this, entry));
+  }
+  miningAction(action, id, arg) { return this.guard() ?? Mining.miningAction(this, action, id, arg); }
 
   getRouteSetup() {
     return this.fleet.filter((entry) => !entry.ship.captain && this.canMeetFleetShip(entry)).map((entry) => ({
@@ -1847,11 +1870,13 @@ export default class GameSession {
       ...(Derelict.isAdrift(this) ? this.derelict.crew.map((person) => ({ person, wage: person.wage })) : [])
     ];
     Wages.payCurrentWages(this, wages);
+    Mining.recordFlagshipCost(this, 'payroll', flagshipWages);
     this.recordTaskFleetCost(FleetCommand.FLAGSHIP, flagshipWages);
     if (docked) {
       const fee = this.getDockFee();
       company.cash -= fee;
       this.trackFinance({ fees: fee });
+      Mining.recordFlagshipCost(this, 'dock', fee);
       this.recordTaskFleetCost(FleetCommand.FLAGSHIP, fee);
     }
 
@@ -1918,6 +1943,7 @@ export default class GameSession {
     Growth.checkRaises(this);
     RemoteFleetCombat.openDueContacts(this);
     Fleet.runFleetDay(this);
+    Mining.miningDay(this);
     ServiceRoutes.serviceDay(this);
     this.reconcileCharacters();
 
@@ -2006,6 +2032,7 @@ export default class GameSession {
     const { rng, company, ship } = this;
     const plan = ship.travelPlan;
 
+    Mining.checkRaid(this);
     // Cruise fuel; running dry means an expensive emergency tender.
     const burn = this.getDailyFuelBurn();
     if (ship.fuel >= burn) {
@@ -2016,6 +2043,7 @@ export default class GameSession {
       ship.fuel = Math.max(0, ship.fuel + units - burn);
       company.cash -= units * price;
       this.trackFinance({ fuel: units * price });
+      Mining.recordFlagshipCost(this, 'fuel', units * price);
       this.recordTaskFleetCost(FleetCommand.FLAGSHIP, units * price);
       this.log(`Ran dry mid-lane. Emergency fuel tender: ${units} units at ${formatTallies(price)} each.`);
       noteJobMoment(ship.activeContract, this.day, 'Ran out of fuel and waited for an emergency tender.', company.crew, true);
@@ -2294,6 +2322,7 @@ export default class GameSession {
       stats: this.stats,
       serviceBook: ServiceRoutes.serializeServiceBook(this),
       supplyChain: deepCopy(this.supplyChain),
+      mining: deepCopy(this.mining),
       demand: deepCopy(this.demand),
       setupChoices: this.setupChoices,
       fleetCommand: deepCopy(this.fleetCommand),

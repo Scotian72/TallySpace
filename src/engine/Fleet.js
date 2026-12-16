@@ -43,6 +43,7 @@ import { RECOVERY_PORTS } from '../data/debtRecovery.js';
 import { detachLostShip } from './FleetCommand.js';
 import { holdUsed } from './Trade.js';
 import { hasEquipment } from './FittingMarket.js';
+import * as Mining from './Mining.js';
 import { loadRelief, waitForRelief } from './FleetRelief.js';
 import { maybeStealShip } from './ShipRecovery.js';
 import { REGIONS } from '../data/regions.js';
@@ -170,15 +171,16 @@ export function spend(s, entry, amount, key) {
   s.recordTaskFleetCost(entry.id, amount);
   ServiceRoutes.recordFleetCost(s, entry, key, amount);
   Demand.recordFleetCost(s, entry, key, amount);
+  Mining.recordFleetCost(s, entry, key, amount);
 }
 
-function fundsToday(s, entry) {
+export function fundsToday(s, entry) {
   if (entry.orders.spendLimit === null) return Infinity;
   const used = entry.dailySpend.day === s.day ? entry.dailySpend.amount : 0;
   return Math.max(0, entry.orders.spendLimit - used);
 }
 
-function operatingSpend(s, entry, amount, key) {
+export function operatingSpend(s, entry, amount, key) {
   if (amount <= 0) return;
   if (entry.dailySpend.day !== s.day) entry.dailySpend = { day: s.day, amount: 0 };
   entry.dailySpend.amount += amount;
@@ -235,6 +237,7 @@ export const fleetLaneOpen = (s, ship, from, to) => Reach.laneOpen(s, from, to) 
 
 export function chainFleetBlocker(s, entry, contract) {
   if (!entry) return 'That ship is no longer in the fleet.';
+  if (s.getMiningAssignment(entry.id)) return 'Release the mining assignment first.';
   if (s.taskFleetFor(entry.id)) return 'This ship is assigned to a fleet.';
   if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return 'This ship is committed to a regular route.';
   return chainPickupBlocker(s, entry, contract);
@@ -273,6 +276,7 @@ export function sendChainFreight(s, entry, contract) {
 export function oreRouteBlocker(s, entry) {
   if (!entry) return 'That ship is no longer in the fleet.';
   if (s.supplyChain.oreRouteEntryId) return 'A fleet ship is already assigned to the ore run.';
+  if (s.getMiningAssignment(entry.id)) return 'Release the mining assignment first.';
   if (s.taskFleetFor(entry.id)) return 'This ship is assigned to a fleet.';
   if (ServiceRoutes.routeAssignment(s, entry)) return 'This ship is committed to the Arclight Supply Run.';
   if (Demand.fleetAssignment(s, entry)) return 'This ship is committed to an earned supply lane.';
@@ -701,6 +705,7 @@ export function setFleetPost(s, entryId, crewIndex, postId) {
 export function setFleetOrder(s, entryId, field, value) {
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
+  if (['hold', 'sendTo', 'focus'].includes(field) && s.getMiningAssignment(entry.id)) return s.say('Change or release the mining assignment from its claim card.', false);
   if (['hold', 'sendTo'].includes(field) && s.taskFleetFor(entry.id)) return s.say('Give movement orders to the whole fleet from the chart.', false);
   if (['hold', 'sendTo', 'focus', 'risk'].includes(field) && Demand.fleetAssignment(s, entry)) return s.say('End the earned freight assignment from its supply card first.', false);
   if (['hold', 'sendTo'].includes(field) && ServiceRoutes.routeAssignment(s, entry)) {
@@ -787,6 +792,7 @@ export function setFleetOrder(s, entryId, field, value) {
 export function shipDispatchBlocker(s, entry, port, mode) {
   if (!entry || !Object.hasOwn(systemById, port) || !Object.hasOwn(DISPATCH_MODES, mode)) return 'Choose a ship, port and arrival order.';
   if (s.taskFleetFor(entry.id)) return 'Dispatch the fleet instead of one of its ships.';
+  if (s.getMiningAssignment(entry.id)) return 'Release the mining assignment first.';
   if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return 'End its regular route before redirecting this ship.';
   if (!entry.ship.captain) return 'Appoint a captain first.';
   const from = entry.ship.travelPlan?.to ?? entry.ship.location;
@@ -831,7 +837,7 @@ function workRegion(entry) {
 export function shipJobOffers(s, entry) {
   if (entry.orders.authority !== 'approval' || entry.ship.travelPlan || entry.orders.hold || entry.orders.dispatch?.mode === 'hold'
     || pendingStops(entry.orders.dispatch).length
-    || dispatchDestination(entry) || s.taskFleetFor(entry.id) || ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return [];
+    || dispatchDestination(entry) || s.taskFleetFor(entry.id) || s.getMiningAssignment(entry.id) || ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return [];
   const view = fleetView(s, entry);
   return entry.jobOffers.filter((job) => job.expiryDay >= s.day && job.origin === entry.ship.location)
     .map((job) => evaluateOffer(s, entry, view, job)).filter(Boolean);
@@ -888,7 +894,7 @@ export function flagshipSurrenderQuote(s) {
     : stowedCraft(s).length || ship.hangar?.craft?.length ? 'Clear the flight deck before surrendering the flagship.' : null;
   const retained = s.company.crew.filter((person) => person.isFounder || person.isPartner);
   const replacements = s.fleet.filter((entry) => canMeet(s, entry) && !entry.ship.activeContract
-    && !s.taskFleetFor(entry.id) && !ServiceRoutes.routeAssignment(s, entry) && !SupplyChain.onOreRoute(s, entry) && !Demand.fleetAssignment(s, entry)
+    && !s.taskFleetFor(entry.id) && !s.getMiningAssignment(entry.id) && !ServiceRoutes.routeAssignment(s, entry) && !SupplyChain.onOreRoute(s, entry) && !Demand.fleetAssignment(s, entry)
     && entry.ship.maxCrew - entry.crew.length >= retained.length);
   const blocker = commonBlocker ?? (s.fleet.length && !replacements.length
     ? 'Bring an unassigned company ship alongside with bunks for the founder and partners.' : null);
@@ -957,6 +963,7 @@ export function getFleetSaleQuote(s, entry, { surrender = false } = {}) {
   let blocker = null;
   if (s.isOver) blocker = 'The company is closed.';
   else if (ServiceRoutes.routeAssignment(s, entry)) blocker = 'Reassign or end the scheduled service before selling this ship.';
+  else if (s.getMiningAssignment(entry.id)) blocker = 'Release the mining assignment on the chart before selling this ship.';
   else if (Demand.fleetAssignment(s, entry)) blocker = 'End the earned freight assignment on the chart before selling this ship.';
   else if (SupplyChain.onOreRoute(s, entry)) blocker = 'End the ore assignment on the Cinder Belt chart before selling this ship.';
   else if (s.taskFleetFor(entry.id)) blocker = 'Remove the ship from its fleet before selling it.';
@@ -1023,6 +1030,7 @@ function fleetDay(s, entry) {
   s.recordTaskFleetCost(entry.id, payroll);
   ServiceRoutes.recordFleetCost(s, entry, 'wages', payroll);
   Demand.recordFleetCost(s, entry, 'wages', payroll);
+  Mining.recordFleetCost(s, entry, 'wages', payroll);
   if (docked) spend(s, entry, systemById[ship.location].dockFee ?? 0, 'fees');
   if (docked) {
     Debt.inspectHull(s, entry.id, ship);
@@ -1092,11 +1100,12 @@ function portDay(s, entry, view) {
   const service = ServiceRoutes.routeAssignment(s, entry);
   const onOreRoute = SupplyChain.onOreRoute(s, entry);
   const earnedRoute = Demand.fleetAssignment(s, entry);
+  const mine = s.getMiningAssignment(entry.id);
 
   // Staffing: the captain signs on local hands.
   if (ship.captain && orders.staffing !== 'manual') {
     const ordinaryTarget = orders.staffing === 'full' ? (ship.optimalCrew ?? ship.minCrew) : ship.minCrew;
-    const target = Math.max(ordinaryTarget, service || onOreRoute || earnedRoute ? 2 : 1);
+    const target = Math.max(ordinaryTarget, service || onOreRoute || earnedRoute || mine ? 2 : 1);
     const missing = Math.min(target, ship.maxCrew) - entry.crew.length;
     if (missing > 0) {
       const names = new Set([...s.company.crew, ...s.fleet.flatMap((e) => e.crew)].map((c) => c.name));
@@ -1144,6 +1153,7 @@ function portDay(s, entry, view) {
   if ((entry.holdUntil ?? 0) > s.day) return;
 
   if (s.taskFleetFor(entry.id)) return;
+  if (mine && Mining.runMineShip(s, entry, view)) return;
 
   if (earnedRoute) {
     Demand.dispatchAssigned(s, earnedRoute, entry);
@@ -1414,6 +1424,7 @@ function travelDay(s, entry, view, mods) {
     return;
   }
   if (waitForRelief(s, entry, view, burn)) return;
+  Mining.checkRaid(s, entry);
   if (ship.fuel >= burn) {
     ship.fuel -= burn;
   } else {

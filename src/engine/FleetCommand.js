@@ -107,7 +107,7 @@ export function memberBlocker(s, memberId, groupId = null) {
   if (current?.run || group?.run) return 'Wait for the current fleet voyage to settle.';
   if (ship.travelPlan || ship.activeContract) return 'Wait until this ship is docked.';
   if (group && group !== current && group.members.length >= RULES.shipsPerGroup) return 'That fleet already has five ships.';
-  if (group && ([s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(memberId) || fleetAssignment(s, Fleet.getFleetShip(s, memberId)))) return 'Release this ship from its regular route first.';
+  if (group && ([s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(memberId) || fleetAssignment(s, Fleet.getFleetShip(s, memberId)) || s.getMiningAssignment(memberId))) return 'Release this ship from its regular route first.';
   return null;
 }
 
@@ -866,7 +866,7 @@ export function loadFleetCommand(s, raw) {
     const members = [];
     for (const member of (Array.isArray(saved.members) ? saved.members : []).slice(0, RULES.shipsPerGroup)) {
       if (!member || memberIds.has(member.id) || !memberShip(s, member.id)
-        || [s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(member.id)) continue;
+        || [s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(member.id) || s.getMiningAssignment(member.id)) continue;
       memberIds.add(member.id);
       members.push({ id: member.id, role: valid(FLEET_ROLES, member.role) ? member.role : 'support',
         ...(valid(REMOTE_SHIP_ORDERS, member.battleOrder) && member.battleOrder !== 'doctrine' ? { battleOrder: member.battleOrder } : {}) });
@@ -916,7 +916,7 @@ export function fleetCommandProblems(s) {
   const ships = groups.flatMap((group) => group.members.map(({ id }) => id));
   const bad = groups.length > fleetGroupLimit(s) || new Set(groups.map(({ id }) => id)).size !== groups.length
     || ships.length !== new Set(ships).size
-    || ships.some((id) => !memberShip(s, id) || [s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(id))
+    || ships.some((id) => !memberShip(s, id) || [s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(id) || s.getMiningAssignment(id))
     || groups.some((group) => group.members.length > RULES.shipsPerGroup
       || (group.commander !== null && !group.members.some(({ id }) => id === group.commander))
       || (group.patrol && (!portExists(group.patrol.base) || group.members.some(({ id }) => id === FLAGSHIP)

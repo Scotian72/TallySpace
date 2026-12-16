@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.59**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.60**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -63,6 +63,15 @@ Open **Arclight route desk** on the Bridge. Earn reputation 32 and fly on-time f
 At the same berth, promote someone from the flagship for no signing bonus or hire externally from the Fleet tab. Leave enough fit crew on the flagship. A partner or crew member whose previous debriefs you backed brings some trust into their first command. The saved **Shoestring** can unberth, take its own captain and bid for 18-unit medical packets with two fit hands. Ordinary Arclight bulk terms need 60 units of hold. The ship keeps running while you work elsewhere.
 
 The Bridge shows actual receipts, payroll, fuel purchases, berth fees, repairs and service costs. See the [first company route playthrough and business comparison](docs/FIRST-ROUTE-v3.6.59.md). Ship purchases, the shared company loan and the establishment bonus sit outside operating margin. Complete six full on-time deliveries in a ten-sailing term to qualify for renewal. Add hulls toward ten as the business earns, and register a company charter at a yard to unlock five fleets of up to five ships each.
+
+## Own and work a mining claim
+
+Open **Mining claims** on the Bridge’s sector chart. Dock at a prospect, run an assay with working sensors, and pay to register it. There are 16 distinct fields in 12 regions, including early work in the Reach. The assay reveals grade and the remaining ore. A rig or stocked mining drone bay opens a two-day cutting shift. Any ore cut can be left in the claim depot.
+
+- **Work it yourself.** Load ore from the depot into your hold, fly it to a regional refinery and sell through the claim card or Market. Assayed ore counts against cargo space. The refinery buys only what it can afford and fit in its feed bin.
+- **Send a captain.** Give a fitted fleet ship a captain, dispatch it into the region and assign it from the claim card. It batches shifts into loads suited to its hold, hauls them to the selected refinery and returns for more. Change buyers when docked, or return unsold ore to the depot and release the ship.
+- **Pay for protection when it earns its keep.** An ore load adds a day to transit. Raiders can steal concentrate and damage the hull. A hired escort costs 1,050 GT per loaded crossing and usually fights them off. Safer sectors lower the risk.
+- **Read the mine accounts.** The ledger tracks sales, registration, payroll, fuel purchased, dock fees, repairs, supplies and escorts. Refineries turn stored ore into market stock and use finite export orders to fund purchases. See the [mining playthrough](docs/MINING-PLAYTHROUGH-v3.6.60.md).
 
 ## Fleet composition and ship fitting
 
@@ -207,6 +216,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.60 — Mining claims and refinery buyers
+
+- Survey and register 16 finite deposits, cut and ship ore yourself, or commission a captain for repeated shipments. Assayed concentrate takes up physical cargo space and can be sold from the refinery market.
+- Fourteen refineries track cash, feed space, metal or parts output, and finite export orders. The claim card records physical losses, escort charges and an operating ledger.
 
 ### v3.6.59 — Regular work before payoff
 

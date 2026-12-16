@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.59)
+## 1. Where things stand (v3.6.60)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.60 makes mineral deposits a persistent business. Survey 16 fields in 12 regions, work them by hand or through an assigned captain, and sell to fourteen refineries whose feed and order balances can fill or run out. Loaded ore ships lose time and face raiders. Escort, repair and purchase costs show in the claim ledger. The [mining playthrough](MINING-PLAYTHROUGH-v3.6.60.md) includes a matched escorted and unescorted run.
 
 V3.6.59 brings route qualification, first command and post-expense accounting onto the Bridge while the opening loan is current. The original skiff can run scheduled medical packets, and utility fitting access now includes legal vendor standing and limited shadow stock. The next business milestone is proving that 3–5 earning ships can sustain expansion toward ten.
 

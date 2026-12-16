@@ -36,7 +36,9 @@ export function placeWeights(s, placeId, from, to) {
   const at = [...Reach.conditionsAt(s, from), ...Reach.conditionsAt(s, to)].map((c) => c.type);
   const lane = Reach.conditionsOnLane(s, from, to).map((c) => c.type);
   const has = (t) => at.includes(t);
-  if (w.pirates) w.pirates *= clamp((100 - sec) / 50, 0.2, 2) * (has('pirate-surge') ? 1.8 : 1) * (has('patrol-sweep') ? 0.5 : 1);
+  // Loaded mining legs use the claim's raid roll and actual ore losses.
+  if (s.getMiningCargo?.()) delete w.pirates;
+  else if (w.pirates) w.pirates *= clamp((100 - sec) / 50, 0.2, 2) * (has('pirate-surge') ? 1.8 : 1) * (has('patrol-sweep') ? 0.5 : 1);
   if (w.patrol) w.patrol *= clamp(sec / 60, 0.2, 1.6) * (has('patrol-sweep') || has('customs-crackdown') ? 1.6 : 1) * ((s.heat ?? 0) >= 40 ? 1.4 : 1);
   if (lane.includes('lane-storm')) w.ion = (w.ion ?? 0) * 3 + 20;
   if (w.merchant && has('boom')) w.merchant *= 1.5;

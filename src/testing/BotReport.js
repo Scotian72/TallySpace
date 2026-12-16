@@ -79,6 +79,16 @@ export function finalizeBotReport(report, session) {
   };
   const { playerDeliveries, carrierDeliveries, yardOrdersFilled, oreRouteDeliveries } = session.supplyChain;
   report.cinder = { playerDeliveries, carrierDeliveries, yardOrdersFilled, oreRouteDeliveries };
+  report.mining = Object.values(session.mining.claims).reduce((out, claim) => {
+    out.sold += claim.sold;
+    out.lost += claim.lost;
+    out.receipts += claim.manual.receipts + claim.fleet.receipts;
+    out.costs += claim.setup;
+    for (const account of [claim.manual, claim.fleet]) {
+      out.costs += Object.entries(account).reduce((cost, [key, value]) => key === 'receipts' ? cost : cost + value, 0);
+    }
+    return out;
+  }, { sold: 0, lost: 0, receipts: 0, costs: 0 });
   report.gateJumps = session.stats.gateJumps ?? 0;
   report.licensed = Boolean(session.gateLicence);
   report.characters = Object.entries(session.characters ?? {}).map(([id, st]) => `${id}:${st.stage}${st.status === 'left' ? 'x' : ''}`).join(',');

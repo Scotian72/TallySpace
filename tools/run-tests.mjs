@@ -2,6 +2,8 @@
 // Regression tests for the engine. No dependencies, no browser needed.
 import assert from 'node:assert/strict';
 import * as Pursuit from '../src/engine/RecoveryPursuit.js';
+import * as Mining from '../src/engine/Mining.js';
+import { ORE_FIELDS, ORE_REFINERIES } from '../src/data/mining.js';
 import * as Warrants from '../src/engine/PirateWarrants.js';
 import { readFileSync } from 'node:fs';
 import { crewStrain, reviewOpen, safetyBlocker } from '../src/engine/CrewSafety.js';
@@ -9060,6 +9062,139 @@ test('ER6 a reliable packet pilot can bid before proving the incumbent bulk run'
   assert.ok(!g.bidForService(e.id, 'discount').ok);
   assert.ok(g.bidForService(e.id, 'packet').ok);
   assert.equal(g.serviceBook.active.terms, 'packet');
+});
+
+function miningGame({ fleet = false } = {}) {
+  const g = fleet ? newFleetCommandGame({ shipCount: 2 }) : newTestGame();
+  g.day = 8;
+  g.ship.location = 'ember-wells';
+  g.ship.modules = ['mining-rig'];
+  g.ship.fuel = g.getFuelCapacity();
+  g.company.cash = 50000;
+  const entry = g.fleet[0];
+  if (entry) {
+    entry.ship.location = 'ember-wells';
+    entry.ship.modules = ['mining-rig'];
+    entry.orders.calls = 'captain';
+  }
+  return g;
+}
+
+function mineEmber(g) {
+  assert.ok(!g.miningAction('claim', 'ember').ok);
+  assert.ok(g.miningAction('survey', 'ember').ok);
+  assert.ok(!g.miningAction('claim', 'ember').ok);
+  g.day += 1;
+  assert.ok(g.miningAction('claim', 'ember').ok);
+}
+
+test('MX1 every prospect has a regional buyer and surveyed reserves are finite and saved', () => {
+  const regions = new Set();
+  for (const field of Object.values(ORE_FIELDS)) {
+    assert.ok(ORE_REFINERIES[field.refinery]);
+    assert.equal(systemById[field.port].region, systemById[field.refinery].region);
+    regions.add(systemById[field.port].region);
+  }
+  assert.ok(regions.size >= 10);
+  const g = miningGame();
+  mineEmber(g);
+  assert.match(g.miningAction('claim', 'ember').message, /already/);
+  const loaded = roundTrip(g);
+  assert.equal(loaded.getMiningView().find(({ id }) => id === 'ember').remaining, ORE_FIELDS.ember.reserve);
+  assert.equal(loaded.mining.claims.ember.setup, 1260);
+});
+
+test('MX2 a flagship can cut, load, sell and supply the refinery by hand', () => {
+  const g = miningGame();
+  mineEmber(g);
+  assert.ok(g.miningAction('cut', 'ember').ok);
+  assert.match(g.getLaunchBlocker(0), /extraction shift/);
+  g.day += 2;
+  Mining.miningDay(g);
+  assert.ok(g.miningAction('load', 'ember').ok);
+  const qty = g.getMiningCargo();
+  assert.ok(qty > 0);
+  assert.equal(g.getMarketView().used, qty);
+  const save = roundTrip(g);
+  assert.equal(save.getMiningCargo(), qty);
+  assert.ok(!save.miningAction('sell', 'ember').ok);
+  save.ship.location = 'tern-kilns';
+  const currentStock = save.market.stations['tern-kilns'].metals.stock;
+  assert.ok(save.miningAction('sell', 'ember').ok);
+  const kiln = save.mining.kilns['tern-kilns'];
+  assert.equal(kiln.feed, qty);
+  assert.equal(save.getMiningCargo(), 0);
+  const paid = save.mining.claims.ember.manual.receipts;
+  assert.equal(kiln.cash, ORE_REFINERIES['tern-kilns'].cash - paid);
+  Mining.miningDay(save);
+  assert.ok(kiln.feed < qty);
+  assert.ok(save.market.stations['tern-kilns'].metals.stock > currentStock);
+  assert.ok(!save.miningAction('sell', 'ember').ok);
+});
+
+test('MX3 a commissioned miner batches shipments, pays escort costs and survives an in-transit reload', () => {
+  let g = miningGame({ fleet: true });
+  mineEmber(g);
+  const id = g.fleet[0].id;
+  assert.ok(g.miningAction('assign', 'ember', id).ok);
+  assert.ok(!g.fleetCommandAction('ship-dispatch', id, 'tern-kilns', 'hold').ok);
+  assert.ok(g.miningAction('fleet-cover', 'ember').ok);
+  for (let i = 0; i < 18 && !g.fleet[0].ship.travelPlan; i++) play(g, 1);
+  const load = g.mining.claims.ember.assignment.cargo;
+  assert.ok(load >= 100, 'the hauler batches more than one cutting shift');
+  assert.equal(g.mining.claims.ember.fleet.escort, 1050);
+  g = roundTrip(g);
+  assert.equal(g.mining.claims.ember.assignment.cargo, load);
+  for (let i = 0; i < 12 && !g.mining.claims.ember.sold; i++) play(g, 1);
+  const claim = g.mining.claims.ember;
+  assert.ok(claim.sold > 0 && claim.fleet.receipts > 0 && claim.fleet.payroll > 0);
+  assert.ok(g.mining.kilns['tern-kilns'].received >= claim.sold);
+  assert.deepEqual(Mining.miningProblems(g), []);
+});
+
+test('MX4 the same pirate interception costs ore without an escort and cannot be repeated on reload', () => {
+  for (const hired of [false, true]) {
+    const g = miningGame();
+    mineEmber(g);
+    assert.ok(g.miningAction('cut', 'ember').ok);
+    g.day += 2;
+    Mining.miningDay(g);
+    assert.ok(g.miningAction('load', 'ember').ok);
+    const qty = g.getMiningCargo();
+    if (hired) assert.ok(g.miningAction('cover', 'ember').ok);
+    assert.ok(g.travel('tern-kilns').ok);
+    g.ship.travelPlan.daysRemaining = 1;
+    g.rng.int = () => 10;
+    Mining.checkRaid(g);
+    const lost = hired ? 0 : Math.ceil(qty * 0.38);
+    assert.equal(g.getMiningCargo(), qty - lost);
+    assert.equal(g.mining.claims.ember.lost, lost);
+    const loaded = roundTrip(g);
+    loaded.rng.int = () => 10;
+    Mining.checkRaid(loaded);
+    assert.equal(loaded.getMiningCargo(), qty - lost);
+    assert.equal(loaded.mining.claims.ember.lost, lost);
+    assert.equal(loaded.mining.claims.ember.manual.escort, hired ? 1050 : 0);
+  }
+});
+
+test('MX5 full or insolvent refineries reject ore without paying or consuming it', () => {
+  const g = miningGame();
+  mineEmber(g);
+  assert.ok(g.miningAction('cut', 'ember').ok);
+  g.day += 2;
+  Mining.miningDay(g);
+  assert.ok(g.miningAction('load', 'ember').ok);
+  const qty = g.getMiningCargo();
+  g.ship.location = 'tern-kilns';
+  g.mining.kilns['tern-kilns'] = { cash: 100000, feed: 240, orders: 0, output: 0, received: 0 };
+  const cash = g.company.cash;
+  assert.ok(!g.miningAction('sell', 'ember').ok);
+  g.mining.kilns['tern-kilns'].feed = 0;
+  g.mining.kilns['tern-kilns'].cash = 0;
+  assert.ok(!g.miningAction('sell', 'ember').ok);
+  assert.equal(g.company.cash, cash);
+  assert.equal(g.getMiningCargo(), qty);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

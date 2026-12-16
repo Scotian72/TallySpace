@@ -157,6 +157,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.57 | Loan recovery | Fly through default, manage port holds, settle with the lender, and pay individual crew claims. |
 | v3.6.58 | Pursuit and warrants | Track a lender’s cutter by registry reports and run sponsor-funded pirate hunts. |
 | v3.6.59 | First company route | Earn a regular service during the loan, commission a captain from your own crew, run light packets with the skiff, and buy gated utility fittings. |
+| v3.6.60 | Mining operations | Survey finite deposits, choose manual or delegated extraction, move assayed ore with optional escort, and sell to working refineries. |
 | v3.6.56 | Tight weeks | Preserve working cash with a priced one-time deferral or a smaller fuel purchase. The company still owes the full balance. |
 | v3.6.55 | Rescue teams | Officers and crew build a duty record from actual recovery, screening, and guard assignments. |
 | v3.6.54 | Live chart directory | Find local services, open work, carrier departures and recent deliveries from the map. |

@@ -40,7 +40,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -49,6 +49,7 @@ export default class AutoplayBot {
     this.copperheadSide = copperheadSide;
     this.passOpportunities = passOpportunities;
     this.cinder = cinder;
+    this.mining = mining;
     this.contact = contact;
     this.demand = demand;
     this.exerciseHangar = exerciseHangar;
@@ -209,6 +210,7 @@ export default class AutoplayBot {
     const { ship, company } = s;
     const careful = this.style === 'careful';
     const lastStrike = s.loan.balance > 0 && s.loan.strikes >= DIFFICULTIES[s.difficulty].strikeLimit - 1;
+    if (this.mining && !ship.travelPlan && this.manageMining()) return;
     if (careful && s.fleet.some((entry) => entry.rescue)) {
       for (const call of s.getFleetReliefView()) {
         if (call.canBook && !call.helper) this.act('BOOK_FUEL_RELIEF', s.fleetCommandAction('relief-tender', call.id));
@@ -513,6 +515,48 @@ export default class AutoplayBot {
     }
     const hop = this.nextHopToward(item.clue);
     return Boolean(hop && this.act('FOLLOW_SHIP_TRAIL', s.travel(hop)).ok);
+  }
+
+  manageMining() {
+    const s = this.session;
+    const site = s.getMiningView('cinder-belt').find(({ id }) => id === 'ember');
+    const order = (kind, value) => this.act('MINE_' + kind.toUpperCase(), s.miningAction(kind, 'ember', value));
+    if (!site.scan && site.atSite) {
+      order('survey');
+      return true;
+    }
+    if (!site.scanReady) return true;
+    if (!site.permit && site.atSite) {
+      order('claim');
+      return true;
+    }
+    if (this.mining !== 'solo') {
+      if (!site.assignment) {
+        const candidate = site.candidates.find(({ blocker }) => !blocker);
+        if (candidate) {
+          order('assign', candidate.id);
+          if (this.mining === 'escort') order('fleet-cover');
+        }
+      }
+      return false;
+    }
+    if (site.hand?.ready) return true;
+    if (site.buyerHere?.units) {
+      order('sell');
+      return true;
+    }
+    const port = site.hand?.cargo ? site.refinery : site.port;
+    if (s.ship.location !== port) {
+      if (s.ship.fuel < 28 && s.company.cash > 1000) this.act('MINE_FUEL', s.refuel());
+      const hop = this.nextHopToward(port);
+      if (hop && !s.getLaunchBlocker(s.getVoyageFuel(s.voyageDaysFor(hop, s.laneDays(s.currentSystem, systemById[hop]))))) this.act('MINE_TRANSIT', s.travel(hop));
+      return true;
+    }
+    if (site.atSite && site.stock && site.capacity) {
+      order('load');
+      order('cover');
+    } else if (site.atSite && site.remaining > 0 && !site.rig && s.company.cash >= 525) order('cut');
+    return true;
   }
 
   manageCinder() {

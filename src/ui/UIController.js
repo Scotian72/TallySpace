@@ -46,6 +46,7 @@ import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js
 import { REACH_RULES, RIVAL, CONDITIONS, standingLabel, relationLabel, rivalMood } from '../data/reach.js';
 import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
+import { MINING_RULES, ORE_FIELDS } from '../data/mining.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
 import { RECOVERY_PORTS, SHADOW_PORTS } from '../data/debtRecovery.js';
@@ -340,6 +341,10 @@ export default class UIController {
 
   dispatch(action, arg, target) {
     if (action === 'goto-tab') { this.showTab(arg); return; }
+    if (action === 'show-mining-claims') {
+      this.el('mining-chart')?.scrollIntoView({ block: 'start' });
+      return;
+    }
     if (action === 'show-route-desk') {
       const desk = this.el('route-desk');
       desk?.scrollIntoView({ block: 'start' });
@@ -1285,6 +1290,78 @@ export default class UIController {
     </section>`;
   }
 
+  miningPanel(s, region, market = false) {
+    const fields = s.getMiningView(region).filter((field) => !market || field.hand);
+    if (!fields.length) return '';
+    const blocked = Boolean(s.guard());
+    const port = (id) => `<button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(id)}">${esc(systemById[id].short)}</button>`;
+    const line = (name, value) => `<div><dt>${name}</dt><dd>${money(value)}</dd></div>`;
+    const accounts = (claim) => `<dl class="mine-accounts">
+      ${line('Sales', claim.manual.receipts + claim.fleet.receipts)}
+      ${line('Survey and permit', claim.setup)}
+      ${line('Payroll', claim.manual.payroll + claim.fleet.payroll)}
+      ${line('Fuel bought', claim.manual.fuel + claim.fleet.fuel)}
+      ${line('Dock fees', claim.manual.dock + claim.fleet.dock)}
+      ${line('Repairs', claim.manual.repair + claim.fleet.repair)}
+      ${line('Cutting supplies', claim.manual.supplies + claim.fleet.supplies)}
+      ${line('Escorts', claim.manual.escort + claim.fleet.escort)}
+      ${line('Other running costs', claim.manual.other + claim.fleet.other)}
+      <div><dt>Net after expenses</dt><dd>${signed(claim.manual.net + claim.fleet.net - claim.setup)}</dd></div>
+    </dl>`;
+    return `<section class="panel mining-panel" ${market ? '' : 'id="mining-chart"'} aria-label="${market ? 'Claim ore aboard' : 'Mining claims'}">
+      <div class="panel-head"><h2>${market ? 'Claim ore aboard' : 'Mining claims'}</h2></div>
+      ${market ? '' : '<p class="subtext">Survey from the prospect berth, register the claim, then work it yourself or commission a captain. Loaded crossings take an extra day.</p>'}
+      ${fields.map((claim) => {
+        const { id, hand, assignment, buyerHere } = claim;
+        const command = (action, label, disabled = false, value = '') =>
+          `<button type="button" class="btn-secondary btn-small" data-action="mining" data-arg="${esc(action + '|' + id + '|' + value)}" ${blocked || disabled ? 'disabled' : ''}>${esc(label)}</button>`;
+        return `<details class="mine-card" ${claim.permit || claim.atSite || hand ? 'open' : ''}>
+          <summary>${esc(claim.name)} · ${claim.permit ? 'Company claim' : claim.scanReady ? 'Surveyed' : claim.scan ? 'Survey pending' : 'Unsurveyed'}</summary>
+          <p class="subtext">Prospect berth ${port(claim.port)} · Default buyer ${port(claim.refinery)}</p>
+          ${claim.scanReady ? `<p>Grade ${claim.grade} · ${claim.remaining} units uncut · ${claim.stock} stored at the claim · ${claim.sold} sold · ${claim.lost} lost</p>` : ''}
+          ${!claim.scan ? command('survey', 'Survey deposit · 180 GT and 4 fuel', !claim.atSite)
+            : !claim.scanReady ? `<p>Assay due day ${claim.scan}.</p>`
+              : !claim.permit ? command('claim', 'Register claim · ' + money(claim.permitFee), !claim.atSite) : ''}
+          ${claim.permit ? `<div class="mine-columns">
+            <section><h3>Work it yourself</h3>
+              ${hand?.ready ? `<p>Extraction shift ends day ${hand.ready}.</p>`
+                : hand?.cargo ? `<p>${hand.cargo} units aboard your ship · ${hand.hired ? 'Escort requested' : 'No hired escort'}</p>` : ''}
+              <div class="controls">
+                ${hand?.ready ? command('stop', 'Cancel shift') : command('cut', 'Start extraction · ' + money(MINING_RULES.shiftCost),
+                  !claim.atSite || Boolean(claim.rig || hand?.cargo || claim.hasOtherLoad) || claim.remaining === 0 || claim.stock >= MINING_RULES.yardLimit)}
+                ${!hand?.ready && claim.atSite ? command('load', 'Load ore from depot', !claim.stock || !claim.capacity || claim.hasOtherLoad) : ''}
+                ${hand?.cargo && claim.docked ? command('cover', hand.hired ? 'Sail without hired escort' : 'Hire escort per loaded leg · ' + money(MINING_RULES.escortPrice)) : ''}
+                ${hand?.cargo && claim.atSite ? command('unload', 'Return ore to depot') : ''}
+                ${buyerHere ? command('sell', buyerHere.units ? `Sell ${buyerHere.units} ore · ${money(buyerHere.total)}` : 'Refinery unable to buy today', !buyerHere.units) : ''}
+              </div>
+              ${claim.rig && claim.atSite && !hand?.ready ? `<p class="subtext">${esc(claim.rig)}</p>` : ''}
+            </section>
+            <section><h3>Assign a mining ship</h3>
+              ${assignment ? `<p>${esc(assignment.ship)} · Captain ${esc(assignment.captain ?? 'unassigned')} · ${assignment.cargo} ore aboard</p>
+                <p class="subtext">${assignment.eta ? `Arrival on day ${assignment.eta}` : assignment.ready ? `Cutting until day ${assignment.ready}` : 'Docked'}
+                  · Buyer ${port(assignment.destination)}</p>
+                <div class="controls">${command('fleet-cover', assignment.hired ? 'Remove standing escort' : 'Hire escort on loaded crossings · ' + money(MINING_RULES.escortPrice))}
+                  ${assignment.cargo && !assignment.canRelease ? command('return-load', 'Return load to claim and hold', Boolean(assignment.eta)) : ''}
+                  ${command('release', 'Release mining ship', !assignment.canRelease)}</div>
+                  ${claim.outlets.filter((offer) => offer.port !== assignment.destination).map((offer) => command('buyer', `Use ${systemById[offer.port].short} as buyer`, Boolean(assignment.eta), offer.port)).join(' ')}`
+                : claim.candidates.length ? `<ul class="fleet-reports">${claim.candidates.map((ship) => `<li>${esc(ship.name)}${ship.captain ? ' · Captain ' + esc(ship.captain) : ''}
+                  ${ship.blocker ? `<small> · ${esc(ship.blocker)}</small>` : command('assign', 'Assign ' + ship.name, false, ship.id)}</li>`).join('')}</ul>`
+                  : '<p class="subtext">Bring a rigged second ship into the region and appoint a captain in Fleet.</p>'}
+            </section>
+          </div>
+          <details><summary>Refinery orders and stock</summary><ul class="fleet-reports">
+            ${claim.outlets.map((offer) => `<li>${port(offer.port)} · pays ${money(offer.price)}/unit · ${offer.room} units of bin space · ${money(offer.cash)} to buy
+              <p class="subtext">${offer.feed}/${offer.capacity} ore in feed · ${offer.received} delivered · ${offer.output} ${esc(offer.product)} produced · ${money(offer.orders)} of export orders remain</p></li>`).join('')}
+          </ul></details>
+          <details open><summary>Mine accounts</summary>${accounts(claim)}
+            <p class="subtext">Manual net ${signed(claim.manual.net)} · fleet net ${signed(claim.fleet.net)} · shared claims ${money(claim.setup)}. Fuel is booked when bought. Hull purchase, refits and company loan payments sit outside the operating ledger.</p>
+          </details>
+          ${claim.reports.length ? `<details><summary>Shift and delivery reports</summary><ul class="fleet-reports">${claim.reports.map((note) => `<li>${esc(note)}</li>`).join('')}</ul></details>` : ''}` : ''}
+        </details>`;
+      }).join('')}
+    </section>`;
+  }
+
   routeDesk(s, view) {
     const { active, lastTerm, trial } = view;
     const book = active ?? lastTerm;
@@ -1427,7 +1504,7 @@ export default class UIController {
         <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">Gate jump to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · fuel ${money(s.fuelPriceAt(to.id))} · dock ${money(s.getDockFee(to.id))}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}</span>
         ${conditionChips(s, to.id, here.id)}
         <p class="map-travel__desc">${esc(to.description)}</p>
-        <p>Empty run: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages${toll ? `, ${money(toll)} gate toll` : ''}. No pay.</p>
+        <p>${s.getMiningCargo() ? `Ore passage · ${s.getMiningCargo()} ore aboard` : 'Empty run'}: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages${toll ? `, ${money(toll)} gate toll` : ''}.${s.getMiningCargo() ? ' Your buyer pays only for ore received.' : ' No pay.'}</p>
         ${lanePreview(s, here.id, to.id)}</div>
         <div class="map-travel__btns"><button type="button" class="btn-primary" data-action="travel" data-arg="${to.id}" ${blocker ? 'disabled' : ''}>Fly to ${esc(to.short)}</button>
         ${licenceBtn}
@@ -1478,6 +1555,7 @@ export default class UIController {
       ${this.shipRecoveryPanel(s)}
       ${this.lenderPursuitPanel(s, Boolean(s.getRecoveryPursuit().reports.length && !s.getRecoveryPursuit().hunt))}
       <div class="service-objective"><button type="button" class="link-btn" data-action="show-route-desk">Arclight route desk ▸</button>
+        ${!this.mapOverview && known && Object.values(ORE_FIELDS).some((field) => regionOf(field.port) === viewRegion) ? '<button type="button" class="link-btn" data-action="show-mining-claims">Mining claims ▸</button>' : ''}
         <span class="subtext">${routeProgress.active ? 'Regular route sailing' : routeProgress.trial.packetQualified ? 'Trial record qualified for service' : `${routeProgress.trial.full}/${routeProgress.trial.required} on-time trials`}</span></div>
       <div class="bridge${this.mapOverview ? ' bridge--atlas' : ''}">
         <div class="bridge-map panel">
@@ -1493,6 +1571,7 @@ export default class UIController {
             <p class="subtext">A relief cutter is failing between New Canaan and Vesta Ring. Travel the lane through day ${RESCUE_RECRUIT.closes} to pick up the signal.</p>
             <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${ship.location === 'vesta-ring' ? 'new-canaan' : 'vesta-ring'}">Open the lane on the chart</button></article>` : ''}
           ${!this.mapOverview && known ? this.patrolSafetyNote(s, viewRegion) + this.patrolSponsorPanel(s.getPatrolSponsor(viewRegion)) + this.regionalOpportunities(s, viewRegion) + this.surveyOpportunities(s, viewRegion) + this.frontierDispatch(s, viewRegion) : ''}
+          ${!this.mapOverview && known ? this.miningPanel(s, viewRegion) : ''}
           ${chain ? this.supplyChainPanel(s, chain, canTravelTo) : ''}
           ${this.mapOverview ? this.atlasFreight(s, localDemand) : this.demandPanel(s, localDemand, { canTravelTo })}
           ${!this.mapOverview && localDemand.some(({ tender }) => tender) ? '<p class="subtext map-note">Turquoise dashes mark active supply tenders.</p>' : ''}
@@ -2790,11 +2869,12 @@ export default class UIController {
     const quarter = (e.totals.income - e.quarterStart.income) - (e.totals.costs - e.quarterStart.costs);
     const life = e.totals.income - e.totals.costs;
     const morale = e.crew.length ? Math.round(e.crew.reduce((a, c) => a + c.morale, 0) / e.crew.length) : 0;
+    const mine = s.getMiningAssignment(e.id);
     const onService = s.serviceBook.active?.entryId === e.id;
     const onOreRoute = s.supplyChain.oreRouteEntryId === e.id;
     const onEarnedRoute = fleetAssignment(s, e);
     const group = s.taskFleetFor(e.id);
-    const locksOrder = (field) => ((onService || onOreRoute || onEarnedRoute || group) && ['focus', 'sendTo'].includes(field)) || ((onService || onEarnedRoute) && field === 'risk');
+    const locksOrder = (field) => ((mine || onService || onOreRoute || onEarnedRoute || group) && ['focus', 'sendTo'].includes(field)) || ((onService || onEarnedRoute) && field === 'risk');
     const select = (field, options, current) => `<select data-action="fleet-order" data-ship="${esc(e.id)}" data-field="${field}" ${s.isOver || locksOrder(field) ? 'disabled' : ''}>${options.map(([v, label]) => `<option value="${esc(v)}" ${String(current) === String(v) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
     const compact = smallCraftOf(ship);
     const destinations = [['', 'Nowhere: keep working'], ...systems.filter((sys) => chartKnown(s, sys.region) && (compact
@@ -2851,6 +2931,7 @@ export default class UIController {
       ${this.flightDeckPanel(s, e.id)}
       <h3>Standing orders</h3>
       ${s.fleetTheftRisk(e) ? '<p class="warning">This captain has lost confidence in you, and enough hands side with them to take the ship. Change the captain or reduce their authority before they leave.</p>' : ''}
+      ${mine ? `<p class="subtext">Mining <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(regionOf(ORE_FIELDS[mine].port))}">${esc(ORE_FIELDS[mine].name)}</button>.</p>` : ''}
       ${onService ? '<p class="subtext">The scheduled route sets this ship’s work and destination. Staffing, maintenance, and radio orders still apply.</p>' : ''}
       ${onEarnedRoute ? `<p class="subtext">Assigned to <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(regionOf(onEarnedRoute.from))}">${esc(systemById[onEarnedRoute.to].short)} freight</button>.</p>` : ''}
       ${onOreRoute ? '<p class="subtext">The Cinder Ore Run sets this ship’s work and destination. Risk, staffing, maintenance, and radio orders still apply.</p>' : ''}
@@ -3133,6 +3214,7 @@ export default class UIController {
     const st = v.stats;
     const fillPct = v.capacity ? (v.used / v.capacity) * 100 : 0;
     this.el('panel-market').innerHTML = `
+      ${s.getMiningCargo() ? this.miningPanel(s, s.region, true) || '<p class="panel">Your assayed ore has a buyer in the region where you mined it.</p>' : ''}
       <div class="panel">
         <div class="panel-head"><h2>${icon('cash')} ${v.open ? `Market at ${esc(here.name)}` : 'Trade goods'}</h2>
           <span class="subtext">${v.open ? `Makes ${v.makes.map((g) => GOODS[g].short.toLowerCase()).join(', ') || 'nothing much'} · needs ${v.needs.map((g) => GOODS[g].short.toLowerCase()).join(', ') || 'nothing much'}` : 'In transit. You trade in port, or with a convoy at an action point.'}</span></div>

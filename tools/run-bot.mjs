@@ -27,10 +27,14 @@ const hangar = process.env.BOT_HANGAR === '1';
 const flightDeck = process.env.BOT_FLIGHT_DECK === '1';
 const robotics = process.env.BOT_ROBOTICS === '1';
 const cinder = process.env.BOT_CINDER ?? null;
+const mining = process.env.BOT_MINING ?? null;
 const contact = process.env.BOT_CONTACT ?? null;
 const demand = process.env.BOT_DEMAND ?? null;
 const frontier = process.env.BOT_FRONTIER ?? null;
 const frontierSchools = Object.keys(TRAINING_PORTS).filter((id) => Object.hasOwn(OUTER_WORK, id));
+if (mining && (!['escort', 'bare', 'solo'].includes(mining) || start !== 'classic' || cinder || fullFleets || recovery || demand || contact || frontier || robotics)) {
+  throw new Error('BOT_MINING takes escort, bare, or solo and uses a separate Classic fixture.');
+}
 if (frontier && (start !== 'classic' || cinder || fullFleets || recovery || demand || contact || hangar || flightDeck
   || (frontier !== 'all' && !Object.hasOwn(OUTER_WORK, frontier)))) {
   throw new Error('BOT_FRONTIER takes all or an outer port ID and uses a separate Classic fixture.');
@@ -61,12 +65,28 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   const rows = [];
   for (let i = 0; i < runs; i += 1) {
     const deckSetup = { seed: 1000 + i, difficulty, specialty: ship.id };
-    const game = demand ? newDemandGame({ seed: 1000 + i, difficulty, shipId: ship.id, danger: ['hired', 'own', 'escort'].includes(demand), ownEscort: demand === 'own', underfunded: demand === 'unfunded' })
+    const game = mining && mining !== 'solo' ? newFleetCommandGame({ seed: 1000 + i, difficulty, shipId: ship.id, shipCount: 2 }) : demand ? newDemandGame({ seed: 1000 + i, difficulty, shipId: ship.id, danger: ['hired', 'own', 'escort'].includes(demand), ownEscort: demand === 'own', underfunded: demand === 'unfunded' })
       : contact ? newContactGame({ seed: 1000 + i, difficulty, shipId: ship.id, place: ['trade', 'pass'].includes(contact) ? EXCHANGE.staging : BORDER.staging })
       : flightDeck ? newFlightDeckGame({ ...deckSetup, prepared: true }) : hangar ? newHangarGame(deckSetup) : start === 'derelict'
       ? newDerelictGame({ seed: 1000 + i, difficulty, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
       : recovery ? newRecoveryGame({ seed: 1000 + i, shipId: ship.id, difficulty }).game
         : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
+    if (mining) {
+      game.day = 8;
+      game.ship.location = 'ember-wells';
+      game.ship.modules = ['mining-rig'];
+      game.ship.fuel = game.getFuelCapacity();
+      game.company.cash = 70000;
+      game.loan.balance = 0;
+      game.status = 'freeplay';
+      game.introductions.push('intro-marrow');
+      const miner = game.fleet[0];
+      if (miner) {
+        miner.ship.location = 'ember-wells';
+        miner.ship.modules = ['mining-rig'];
+        miner.orders.calls = 'captain';
+      }
+    }
     if (frontier) {
       game.ship.location = frontier === 'all' ? frontierSchools[i % frontierSchools.length] : frontier;
       game.company.cash = 165000;
@@ -113,7 +133,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       game.contractBoard.refreshContracts(game.day, game.ship.location, { reputation: game.reputation, world: contractWorld(game) });
       game.generateRecruitmentPool();
     }
-    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact,
+    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact, mining,
       demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier) });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
@@ -134,6 +154,10 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   if (openDefaults || reopened) console.log(`  Loan recovery · ${openDefaults}/${runs} cases still open · ${reopened}/${runs} companies closed a case and ended current`);
   const proven = rows.filter((r) => r.service.firstProvenDay);
   const margins = rows.map((r) => r.service.lastAccounts).filter((a) => a?.complete).map((a) => a.margin);
+  if (mining) {
+    const total = (key) => rows.reduce((sum, row) => sum + row.mining[key], 0);
+    console.log(`  Mining ${mining} · ${total('sold')} ore sold · ${total('lost')} lost · ${formatTallies(total('receipts'))} sales · ${formatTallies(total('costs'))} expenses · ${formatTallies(total('receipts') - total('costs'))} net`);
+  }
   if (cinder) {
     const total = (key) => rows.reduce((sum, row) => sum + row.cinder[key], 0);
     console.log(`  Cinder receipts · company ${total('playerDeliveries')} · regular ore run ${total('oreRouteDeliveries')} · Windlass ${total('carrierDeliveries')} · full yard orders ${total('yardOrdersFilled')}`);
