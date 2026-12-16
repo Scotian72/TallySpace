@@ -42,6 +42,7 @@ import { renameCrew } from './CrewNames.js';
 import { answerCrewReview, safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import * as CrewCareer from './CrewCareer.js';
+import * as Hiring from './CrewHiringBoard.js';
 import { buyPortCare } from './PortCare.js';
 import * as FrontierWork from './FrontierWork.js';
 import * as SurveyCharts from './SurveyCharts.js';
@@ -118,6 +119,7 @@ export default class GameSession {
     this.surveyCharts = SurveyCharts.newSurveyCharts();
     this.navigationPins = [];
     this.demand = Demand.newDemand();
+    this.hiringBoard = Hiring.newHiringBoard();
     this.rescueRecruit = null;
     this.introductions = [];
     this.waypointSurvivors = [];
@@ -308,6 +310,7 @@ export default class GameSession {
       typeof id === 'string' && Object.hasOwn(systemById, id) && Contacts.chartKnown(s, systemById[id].region)))].slice(0, 32) : [];
     Contacts.applyOccupation(s);
     s.demand = Demand.loadDemand(s, data.demand);
+    s.hiringBoard = Hiring.loadHiringBoard(data.hiringBoard, toCrew, s.day);
     const signed = [...company.crew, ...s.fleet.flatMap((entry) => entry.crew)].map((crew) => specialistOf(crew)?.id);
     s.robotics.recruited = [...new Set([...s.robotics.recruited, ...signed.filter(Boolean)])];
     s.contractBoard = board;
@@ -369,6 +372,7 @@ export default class GameSession {
       surveyCharts: deepCopy(this.surveyCharts),
       navigationPins: [...this.navigationPins],
       demand: deepCopy(this.demand),
+      hiringBoard: deepCopy(this.hiringBoard),
       rescueRecruit: deepCopy(this.rescueRecruit),
       introductions: [...this.introductions],
       waypointSurvivors: deepCopy(this.waypointSurvivors),
@@ -855,12 +859,12 @@ export default class GameSession {
     return this.signCrew(candidate, index);
   }
 
-  signCrew(candidate, poolIndex = null) {
+  signCrew(candidate, poolIndex = null, signing = null) {
     if (this.ship.travelPlan) return this.say('Recruits sign on at a station: dock first.', false);
     const rescueBlocker = Characters.survivorHireBlocker(this, candidate);
     if (rescueBlocker) return this.say(rescueBlocker, false);
     if (this.company.crew.length >= this.ship.maxCrew) return this.say('Cannot hire: every bunk is taken.', false);
-    const bonus = this.crewDailyPay(candidate);
+    const bonus = signing ?? this.crewDailyPay(candidate);
     if (this.company.cash < bonus) return this.say(`Cannot hire ${candidate.name}: insufficient cash.`, false);
     if (poolIndex === null) {
       this.company.cash -= bonus;
@@ -1069,6 +1073,11 @@ export default class GameSession {
   crewTransferDestinations(from) { return Fleet.transferDestinations(this, from); }
   appointFleetCaptain(id, index) { return Fleet.appointFleetCaptain(this, id, Number(index)); }
   hireToFleet(id, index) { return Fleet.hireToFleet(this, id, Number(index)); }
+  getHiringBoard() { return Hiring.hiringBoardView(this); }
+  hireFromBoard(id, target) {
+    return this.guard() ?? Hiring.hireApplicant(this, id, target, (person, entry, signing) => entry
+      ? Fleet.signFleetCrew(this, entry, person, { signing }) : this.signCrew(person, null, signing));
+  }
   setFleetPost(id, index, postId) { return Fleet.setFleetPost(this, id, Number(index), postId); }
   setFleetOrder(id, field, value) { return Fleet.setFleetOrder(this, id, field, value); }
   renameFleetShip(id, name) { return Fleet.renameFleetShip(this, id, name); }
@@ -1609,6 +1618,7 @@ export default class GameSession {
   generateRecruitmentPool() {
     const existing = new Set([...[...this.company.crew, ...this.fleet.flatMap((e) => e.crew), ...(this.derelict?.crew ?? [])].map((c) => c.name), ...Characters.characterNames()]);
     Characters.waypointSurvivorNames(this).forEach((name) => existing.add(name));
+    Hiring.applicantNames(this).forEach((name) => existing.add(name));
     this.company.availableCrew = this.crewGenerator.generateUniqueBatch(5, existing, this.ship.location);
     this.recruitSystem = this.ship.location;
     Characters.addToPool(this);
@@ -1637,6 +1647,7 @@ export default class GameSession {
     Distress.relayDay(this);
     Trade.marketDay(this);
     Demand.demandDay(this);
+    Hiring.advanceHiringBoard(this);
     SupplyChain.runSupplyChainDay(this);
     Factions.factionDay(this);
     Robotics.roboticsDay(this);

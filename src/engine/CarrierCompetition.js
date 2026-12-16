@@ -2,6 +2,7 @@ import { CARRIER_BIDS, CARRIER_KEYS as keys, CARRIER_RULES as RULES, CARRIER_TIE
 import { formatTallies } from '../currency.js';
 import { news } from './Reach.js';
 import { canFundBooking, fundingBlocker } from './DemandAccounts.js';
+import { carrierStaffReleased } from './CrewHiringBoard.js';
 
 const brokerPrior = [true, true, true, false, true, true];
 export function firmName(route, key) {
@@ -194,6 +195,7 @@ export function review(s, route, state, companyHauling, market = null) {
   const book = state.competition;
   for (const key of keys) {
     const firm = book.firms[key];
+    const previousModel = firm.model;
     if (route.id === 'vesta' && key === 'primary' && s.reach.rival.status === 'gone') firm.model = 'closed';
     const inFlight = state.tender?.booking?.carrierAccount === key;
     if (firm.model !== 'closed' && firm.review && s.day >= firm.review && !inFlight) {
@@ -225,6 +227,7 @@ export function review(s, route, state, companyHauling, market = null) {
         recordDecision(s, book, `${name} invested ${formatTallies(cost)} from its freight earnings and grew into a ${CARRIER_TIERS[tier].label.toLowerCase()}.`);
       }
     }
+    if (firm.model !== previousModel) carrierStaffReleased(s, route, key, firm.tier, firm.model);
     if (book.owner === key && !isTrading(s, route, book, key, 'freight')) vacate(s, book);
   }
   if (book.owner === 'company' && !companyHauling && (s.day >= book.expiry || book.missed >= RULES.maximumMisses)) {

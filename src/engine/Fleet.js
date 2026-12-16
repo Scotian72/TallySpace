@@ -41,6 +41,7 @@ import { REGIONS } from '../data/regions.js';
 import { smallCraftOf, canFlyContract } from '../data/smallCraft.js';
 import { berthValue, clearSoldCraft, flightCrewBlocker, stowedCraft } from './Hangar.js';
 import { destinationAccess, notePort } from './Contacts.js';
+import { applicantNames } from './CrewHiringBoard.js';
 import { checkIn, itineraryOrder, normalizeDispatch, pendingStops } from './DispatchItinerary.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -615,12 +616,16 @@ export function hireToFleet(s, entryId, recruitIndex) {
   if (blocker) return s.say(blocker, false);
   const candidate = s.company.availableCrew[recruitIndex];
   if (!candidate) return s.say('Candidate no longer available.', false);
+  return signFleetCrew(s, entry, candidate, { recruitIndex });
+}
+
+export function signFleetCrew(s, entry, candidate, { recruitIndex = null, signing = null } = {}) {
   if (entry.crew.length >= entry.ship.maxCrew) return s.say(`The ${entry.ship.name} has no free bunk.`, false);
   const rescueBlocker = Characters.survivorHireBlocker(s, candidate);
   if (rescueBlocker) return s.say(rescueBlocker, false);
-  const bonus = dailyPay(s, candidate, entry.ship, entry.id);
+  const bonus = signing ?? dailyPay(s, candidate, entry.ship, entry.id);
   if (s.company.cash < bonus) return s.say(`Cannot hire ${candidate.name}: not enough cash for the signing bonus.`, false);
-  s.company.availableCrew.splice(recruitIndex, 1);
+  if (recruitIndex !== null) s.company.availableCrew.splice(recruitIndex, 1);
   spend(s, entry, bonus, 'otherExpense');
   entry.crew.push(candidate);
   Characters.onHired(s, candidate);
@@ -942,6 +947,7 @@ function portDay(s, entry, view) {
     if (missing > 0) {
       const names = new Set([...s.company.crew, ...s.fleet.flatMap((e) => e.crew)].map((c) => c.name));
       Characters.waypointSurvivorNames(s).forEach((name) => names.add(name));
+      applicantNames(s).forEach((name) => names.add(name));
       s.crewGenerator.generateUniqueBatch(missing, names, here.id).forEach((hand) => {
         const bonus = dailyPay(s, hand, ship, entry.id);
         if (spare() < bonus) return;

@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.37)
+## 1. Where things stand (v3.6.38)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.38 connects the carrier economy to recruitment. Closures and business changes put experienced crew into a local hiring exchange for a limited time. Their placements use real signing payments and can go to the player or another carrier.
 
 V3.6.37 makes co-located company ships exchange crew directly, including captain succession, and keeps a personnel history of postings, training and promotions.
 

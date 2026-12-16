@@ -373,6 +373,11 @@ export default class UIController {
       this.onAction('order-ship', { design: { ...this.design }, name: this.designName });
       return;
     }
+    if (action === 'crew-hiring-board') {
+      const targetShip = target.closest('.recruit').querySelector('select')?.value;
+      if (targetShip) this.onAction(action, { id: arg, target: targetShip });
+      return;
+    }
     if (action === 'fleet-transfer-between') {
       const to = target.closest('.crew-transfer').querySelector('select').value;
       if (to) this.onAction(action, { from: target.dataset.ship, index: Number(target.dataset.index), to });
@@ -2107,6 +2112,7 @@ export default class UIController {
   renderCrew(s, m) {
     const { company, ship } = s;
     const robotics = s.getRoboticsView();
+    const hiring = s.getHiringBoard();
     const docked = !ship.travelPlan;
     const posts = POST_IDS.map((id) => { const h = company.crew.find((c) => c.post === id); return `<span class="post-sum ${h ? '' : 'post-sum--open'}">${esc(POSTS[id].name)}: ${h ? `${esc(h.name)} <small>${esc(rankOf(h).name)}</small>` : 'open'}</span>`; }).join('');
     const crew = company.crew.map((c, i) => this.crewCard(s, c, i)).join('');
@@ -2132,11 +2138,12 @@ export default class UIController {
         <div class="panel-head"><h2>Crew</h2>
           <div class="controls"><span class="subtext">Payroll ${money(s.dailyWages)}/day · avg fatigue ${Math.round(s.averageFatigue())}</span>
           <button type="button" data-action="rest" ${!docked || s.isOver || s.lastRestDay === s.day ? 'disabled' : ''}>Shore leave<small>${money(m.restCost)}</small></button></div></div>
-        ${robotics.units.length || robotics.offers.length || robotics.specialists.length || robotics.petition ? `<div class="controls">
+        ${hiring.applicants.length || robotics.units.length || robotics.offers.length || robotics.specialists.length || robotics.petition ? `<div class="controls">
+          ${hiring.applicants.length ? '<button type="button" class="btn-ghost" data-action="crew-section" data-arg="crew-hiring-exchange">Hiring exchange</button>' : ''}
           ${robotics.units.length || robotics.offers.length ? '<button type="button" class="btn-ghost" data-action="crew-section" data-arg="crew-robots">Task robots</button>' : ''}
           ${robotics.specialists.length || robotics.petition ? '<button type="button" class="btn-ghost" data-action="crew-section" data-arg="crew-specialists">Specialist contracts</button>' : ''}
         </div>` : ''}
-        <p class="subtext posts-help">Officer posts: a Pilot, a Chief Engineer and a Security Chief each help the whole ship, more as they gain skill and time in the post. After 20 days an officer is Seasoned and starts teaching the crew member weakest in their skill.</p>
+        <p class="subtext posts-help">Officers help the whole ship. Time in post and relevant duties earn rank. An experienced officer can mentor another crew member in their specialty.</p>
         <div class="post-summary">${posts}</div>
         <ul class="crew-list">${crew}</ul>
       </div>
@@ -2145,9 +2152,37 @@ export default class UIController {
         ${docked && PORT_RECRUITMENT[ship.location] ? `<p class="subtext">Often recruiting here · ${esc(PORT_RECRUITMENT[ship.location].join(' or '))}</p>` : ''}
         <ul class="recruits">${recruits || '<li class="subtext">Nobody looking for work right now.</li>'}</ul>
       </div>
+      ${this.hiringExchange(s, hiring)}
       ${this.roboticsPanels(s, robotics)}`;
   }
 
+
+  hiringExchange(s, { applicants, placements }) {
+    if (!applicants.length && !placements.length) return '';
+    const disabled = Boolean(s.guard());
+    return `<section class="panel" id="crew-hiring-exchange" tabindex="-1">
+      <div class="panel-head"><h2>Hiring exchange</h2><span class="subtext">${applicants.length} current ${applicants.length === 1 ? 'application' : 'applications'}</span></div>
+      ${applicants.length ? `<ul class="recruits">${applicants.map((entry) => {
+        const { id, person, port, closes, signing, targets } = entry;
+        return `<li class="recruit">${avatar(person, 52)}
+          <div class="crew-body">
+            <div class="crew-name"><strong>${esc(person.name)}</strong><span class="chip">Lv ${person.level}</span></div>
+            <p class="recruit-pitch">${esc(person.personalHistory)}</p>
+            <div class="skills"><span>CMD <b>${person.attributes.command}</b></span><span>NAV <b>${person.attributes.navigation}</b></span><span>ENG <b>${person.attributes.engineering}</b></span><span>TAC <b>${person.attributes.tactical}</b></span></div>
+            <p class="subtext">${esc(systemById[port].name)} · through day ${closes} · ${money(signing)} signing bonus</p>
+          </div>
+          ${targets.length ? `<div class="crew-transfer"><label><span>Ship berth</span><select aria-label="Ship for ${esc(person.name)}">${targets.filter(({ free }) => free).map(({ id, name, wages }) =>
+            `<option value="${esc(id)}">${esc(name)} · ${money(wages)}/day</option>`).join('') || '<option value="">All docked ships are full</option>'}</select></label>
+            <button type="button" class="btn-secondary" data-action="crew-hiring-board" data-arg="${esc(id)}"
+              ${disabled || !targets.some(({ free }) => free) || s.company.cash < signing ? 'disabled' : ''}>Hire ${esc(person.name)}</button></div>`
+            : `<button type="button" class="btn-secondary" data-action="company-port" data-arg="${esc(port)}">Find ${esc(systemById[port].short)}</button>`}
+        </li>`;
+      }).join('')}</ul>` : ''}
+      ${placements.length ? `<details ${!applicants.length ? 'open' : ''}><summary>Recent placements</summary><ul class="fleet-reports">${placements.slice(0, 8).map((entry) =>
+        `<li>Day ${entry.day} · ${esc(entry.name)} ${entry.outcome === 'hired' ? 'joined your company' : entry.employer
+          ? 'signed with ' + esc(COMPANY_BY_ID[entry.employer].name) + ' for ' + money(entry.paid) : 'left the port for work elsewhere'}.</li>`).join('')}</ul></details>` : ''}
+    </section>`;
+  }
 
   // --------------------------------------------------------------- fleet
 

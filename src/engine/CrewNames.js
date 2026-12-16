@@ -2,6 +2,7 @@ import { CHARACTERS } from '../data/characters.js';
 import { RIVAL } from '../data/reach.js';
 import { SPECIALISTS } from '../data/robotics.js';
 import { waypointSurvivorNames } from './Characters.js';
+import { applicantNames } from './CrewHiringBoard.js';
 
 const canonicalNames = [...CHARACTERS.map(({ name }) => name), ...SPECIALISTS.map(({ name }) => name), RIVAL.owner];
 const nameKey = (name) => name.normalize('NFC').toLowerCase();
@@ -62,7 +63,7 @@ export function renameCrew(s, roster, index, rawName) {
   if (person.name === name) return { ok: true, message: '' };
   const others = [...s.company.crew, ...s.company.availableCrew, ...s.fleet.flatMap((entry) => entry.crew), ...(s.derelict?.crew ?? [])]
     .filter((member) => member !== person).map((member) => member.name);
-  const taken = new Set([...others, ...canonicalNames, ...waypointSurvivorNames(s)].map(nameKey));
+  const taken = new Set([...others, ...canonicalNames, ...waypointSurvivorNames(s), ...applicantNames(s)].map(nameKey));
   if (taken.has(nameKey(name))) return s.say('That name already belongs to another person.', false);
   const oldName = person.name;
   updateLiveNames(s, oldName, name);

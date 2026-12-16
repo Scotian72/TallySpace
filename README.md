@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.37**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.38**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.38 — Carrier hiring exchange
+
+- A carrier that drops freight or closes its office releases actual applicants. The crew exchange shows each former job, work history, role strengths, port, deadline, wages, and signing payment. Assign a free berth on any company ship docked there.
+- Applicants leave after their deadline. A funded rival can take them and pay from its operating account. Otherwise they move on. Placements record who signed and the applicant's former company enters their personnel file.
 
 ### v3.6.37 — Crew postings
 

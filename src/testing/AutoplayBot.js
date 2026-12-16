@@ -258,10 +258,13 @@ export default class AutoplayBot {
       if (this.act('REST', s.restCrew()).ok) this.report.restsPerformed += 1;
     }
     if (s.activeCrew().length < (ship.optimalCrew ?? ship.minCrew ?? 1) * (careful ? 0.7 : 0.5) && company.crew.length < ship.maxCrew
-      && company.availableCrew.length && company.cash > 3000) {
+      && company.cash > 3000) {
+      const applicant = this.exerciseCareer && !saving ? s.getHiringBoard().applicants.find(({ port, signing }) =>
+        port === ship.location && company.cash >= this.reserve() + signing) : null;
       const best = company.availableCrew.map((c, i) => ({ i, v: c.attributes.command + c.attributes.navigation + c.attributes.engineering - c.wage / (saving ? 1.2 : 4) + (c.characterId ? 40 : 0) }))
         .sort((a, b) => b.v - a.v)[0];
-      if (this.act('HIRE', s.hireCrew(best.i)).ok) this.report.hires += 1;
+      if (applicant && this.act('HIRE_EXCHANGE', s.hireFromBoard(applicant.id, 'flagship')).ok) this.report.hires += 1;
+      else if (best && this.act('HIRE', s.hireCrew(best.i)).ok) this.report.hires += 1;
     }
     if (this.manageDerelict()) return;
     if (this.demand && this.handleDemand()) return;
