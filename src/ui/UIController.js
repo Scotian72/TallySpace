@@ -46,7 +46,7 @@ import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes
 import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
-import { BATTLE_POLICIES, CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_DISPATCH_MODES, FLEET_JOBS, MAX_DAILY_PAY_RATE, PATROL_RESPONSE, PAY_GRADES, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES, TRAINING_ODDS_FLOORS, operatorHullLimit } from '../data/fleetCommand.js';
+import { BATTLE_POLICIES, CAPTAIN_SPENDING_LIMITS, COMMAND_AUTHORITY, DISPATCH_MODES, FLEET_DISPATCH_MODES, FLEET_JOBS, FLEET_LOSS_POLICIES, MAX_DAILY_PAY_RATE, PATROL_RESPONSE, PAY_GRADES, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES, TRAINING_ODDS_FLOORS, operatorHullLimit } from '../data/fleetCommand.js';
 import { FLAGSHIP, FLEET_ROLES } from '../engine/FleetCommand.js';
 import { POSTS, POST_IDS, OFFICER_RULES, potentialLabel } from '../data/officers.js';
 import { postOf, rankOf, officerProgress, officerEffects, officersOf, potentialKnown, mentorshipOptions } from '../engine/Officers.js';
@@ -2494,7 +2494,7 @@ export default class UIController {
     return `<div class="contact-dispatch">
       <h4>Patrol sponsor · ${esc(sponsor.broker)}</h4>
       ${active ? `<p class="subtext">${esc(active.fleet)} · through day ${active.ends} · ${active.visits.length}/${sponsor.stops} paid check-ins ·
-        ${money(active.paid)} paid · ${money(active.remaining)} reserved${active.rescue ? ` · rescued ${esc(active.rescue.ship)}` : ''}</p>`
+        ${money(active.paid)} paid · ${money(active.remaining)} reserved · ${money(active.runningCost)} spent by the fleet${active.rescue ? ` · rescued ${esc(active.rescue.ship)}` : ''}</p>`
       : `<p class="subtext">${sponsor.blocker ? esc(sponsor.blocker) : `${money(sponsor.stopFee)} at each of the first ${sponsor.stops} different ports ·
         ${money(sponsor.rescueFee)} for the first public rescue · ${sponsor.days} days`}</p>`}
       ${group && sponsor.forGroup ? `<button type="button" class="btn-ghost" data-action="fleet-command"
@@ -2502,7 +2502,7 @@ export default class UIController {
       : group && !active ? `<button type="button" class="btn-secondary" data-action="fleet-command"
         data-arg="patrol-contract|${esc(group.id)}|sign" ${disabled || sponsor.blocker ? 'disabled' : ''}>Sign paid patrol</button>`
       : !group ? '<button type="button" class="link-btn" data-action="goto-tab" data-arg="fleet">Open Fleet command</button>' : ''}
-      ${recent ? `<p class="subtext">Last term closed day ${recent.closed} · ${esc(recent.reason)} · ${money(recent.paid)} paid</p>` : ''}
+      ${recent ? `<p class="subtext">Last term closed day ${recent.closed} · ${esc(recent.reason)} · ${money(recent.paid)} paid · ${money(recent.runningCost)} fleet costs</p>` : ''}
     </div>`;
   }
 
@@ -2510,7 +2510,7 @@ export default class UIController {
     const view = s.getFleetCommandView();
     const disabled = s.isOver || s.hasBlockingEvent || s.pendingCombat || s.pendingFleetCall;
     const hullById = new Map(view.hulls.map((hull) => [hull.id, hull]));
-    const setting = (group, field, choices, current, member = '') => `<select data-action="fleet-group-setting" data-group="${esc(group.id)}" data-field="${field}" data-ship="${esc(member)}" ${disabled || (group.run && !['battle-policy', 'ship-combat', 'patrol-response'].includes(field)) ? 'disabled' : ''}>
+    const setting = (group, field, choices, current, member = '') => `<select data-action="fleet-group-setting" data-group="${esc(group.id)}" data-field="${field}" data-ship="${esc(member)}" ${disabled || (group.run && !['battle-policy', 'ship-combat', 'patrol-response', 'loss-policy'].includes(field)) ? 'disabled' : ''}>
       ${choices.map(([value, label]) => `<option value="${esc(value)}" ${current === value ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
     const groups = view.groups.map((group) => {
       const members = group.members.map(({ id, role, battleOrder }) => {
@@ -2522,9 +2522,11 @@ export default class UIController {
       const leaders = [['', 'Choose a commander'], ...group.members.filter(({ id }) => hullById.get(id).captain).map(({ id }) => [id, `${hullById.get(id).captain} · ${hullById.get(id).name}`])];
       const lead = s.getFleetShip(group.commander);
       const offers = group.offers.map((offer) => `<li><span><strong>${esc(systemById[offer.to].short)}</strong> · ${money(offer.payout)} · ${offer.chance}% odds · ${offer.days} day(s)</span>
+        ${offer.blocker ? '' : `<span class="subtext">Quoted fuel, tolls and wages ${money(offer.estimatedCosts)} · expected cash margin ${signed(offer.net)}</span>`}
         ${offer.leads.filter(({ supervisor }) => supervisor).map(({ lead, supervisor, type }) => `<span class="subtext">${esc(lead)} leads ${esc(type.toLowerCase())} under ${esc(supervisor)}.</span>`).join('')}
         ${offer.blocker ? `<span class="subtext">${esc(offer.blocker)}</span>` : `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="group-job|${esc(group.id)}|${esc(offer.to)}" ${disabled ? 'disabled' : ''}>Take fleet contract</button>`}</li>`).join('');
       const history = group.receipts.map((item) => `<li>Day ${item.day} · ${esc(FLEET_JOBS[item.kind].name)} to ${esc(systemById[item.to].short)} · ${item.result === 'SUCCESS' ? 'Completed' : item.result === 'PARTIAL' ? 'Partial delivery' : 'Failed'} · ${money(item.paid)}
+        ${item.runningCost == null ? '' : `<br><small class="subtext">Recorded voyage costs ${money(item.runningCost)} · cash margin ${signed(item.paid - item.runningCost)}${item.runningCost !== item.estimatedCosts ? ` · quoted costs ${money(item.estimatedCosts)}` : ''}</small>`}
         ${item.training?.map(({ ship, lead, supervisor, type }) => `<br><small class="subtext">${esc(ship)} · ${esc(lead)} led ${esc(type.toLowerCase())} under ${esc(supervisor)}.</small>`).join('') ?? ''}</li>`).join('');
       const activeLeads = group.run?.job?.witnesses?.filter(({ lead, type }) => lead && type) ?? [];
       return `<section class="command-fleet" aria-label="${esc(group.name)}">
@@ -2534,9 +2536,11 @@ export default class UIController {
           `<li>${esc(hullById.get(id).name)} · ${esc(type)} · ${esc(lead)}${supervisor ? ` under ${esc(supervisor)}` : ''}</li>`).join('')}</ul>` : ''}
         ${group.patrol ? `<p class="subtext">${group.order?.mode === 'hold' ? 'Patrol temporarily diverted' : 'Patrol base'} · ${esc(systemById[group.patrol.base].short)} · ${group.patrol.stops} completed patrol passages</p>` : ''}
         ${this.patrolSponsorPanel(group.sponsor, group, disabled)}
+        ${!group.order && group.lastLossReview ? `<p class="subtext">Held at ${esc(systemById[group.lastLossReview.port].short)} on day ${group.lastLossReview.day} after two jobs lost money. Send the fleet from the chart when you’re ready.</p>` : ''}
         <div class="dispatch-fields">
           <label>Commander ${setting(group, 'commander', leaders, group.commander ?? '')}</label>
           <label>Contract type ${setting(group, 'duty', Object.entries(FLEET_JOBS).map(([key, job]) => [key, job.name]), group.duty)}</label>
+          ${!group.hasFlagship ? `<label>Autonomous losses ${setting(group, 'loss-policy', Object.entries(FLEET_LOSS_POLICIES), group.lossPolicy)}</label>` : ''}
           <label>Standing combat order ${setting(group, 'battle-policy', Object.entries(BATTLE_POLICIES).map(([key, policy]) => [key, policy.label]), group.battlePolicy)}</label>
           ${!group.hasFlagship ? `<label>Patrol distress response ${setting(group, 'patrol-response', Object.entries(PATROL_RESPONSE), group.patrolResponse)}</label>` : ''}
           ${lead ? `<label>Commander’s authority <select data-action="fleet-order" data-ship="${esc(lead.id)}" data-field="authority" ${disabled ? 'disabled' : ''}>

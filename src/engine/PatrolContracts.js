@@ -62,7 +62,7 @@ export function signPatrol(s, group, escorts) {
   const { lane, stopFee, rescueFee, budget } = offer;
   s.demand[lane].accounts.cash -= budget;
   s.patrolContracts.active[lane] = { lane, group: group.id, fleet: group.name, opened: s.day, ends: s.day + rules.days,
-    stopFee, rescueFee, requiresEscort: offer.security < rules.escortBelow, remaining: budget, paid: 0, visits: [], rescue: null };
+    stopFee, rescueFee, requiresEscort: offer.security < rules.escortBelow, remaining: budget, paid: 0, runningCost: 0, visits: [], rescue: null };
   return s.say(offer.broker + ' set aside ' + formatTallies(budget) + ' for ' + group.name + ' through day ' + (s.day + rules.days) + '.');
 }
 
@@ -72,6 +72,12 @@ function pay(s, item, group, amount) {
   group.income += amount;
   s.company.cash += amount;
   s.trackFinance({ income: amount });
+}
+
+export function recordPatrolCosts(s, groupId, amount) {
+  if (!(amount > 0) || !s.patrolContracts) return;
+  const term = Object.values(s.patrolContracts.active).find(({ group }) => group === groupId);
+  if (term) term.runningCost += amount;
 }
 
 function live(s, group, port) {
@@ -143,7 +149,8 @@ function loadTerm(raw, day) {
   const remaining = raw.stopFee * (rules.stops - visits.length) + (rescue ? 0 : raw.rescueFee);
   if (raw.paid !== paid || raw.remaining !== remaining) return null;
   return { lane: lane.id, group: raw.group, fleet: raw.fleet.slice(0, 48), opened: raw.opened, ends: raw.ends, stopFee: raw.stopFee,
-    rescueFee: raw.rescueFee, requiresEscort: raw.requiresEscort === true, visits, rescue, paid, remaining };
+    rescueFee: raw.rescueFee, requiresEscort: raw.requiresEscort === true, visits, rescue, paid, remaining,
+    runningCost: Number.isSafeInteger(raw.runningCost) && raw.runningCost >= 0 ? raw.runningCost : 0 };
 }
 
 export function loadPatrolContracts(raw, day) {

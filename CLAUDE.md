@@ -275,6 +275,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.49:** fleet tenders forecast cash margin, paid jobs and patrol terms retain actual expenses, and remote fleets can hold after two consecutive autonomous losses.
 - **v3.6.48:** company personnel finder with actual location and career readout, command candidates, officer posts, deputies, courses and co-docked transfers.
 - **v3.6.47:** captains request more or less work authority based on actual results, their temperament and their trust in the player. Requests expire without pausing the calendar.
 - **v3.6.46:** commercial patrol terms use funded broker accounts, three physical check-ins and one successful civilian rescue per term. Unspent funds return to the buyer.

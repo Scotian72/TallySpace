@@ -8130,6 +8130,7 @@ test('SPN1 a funded patrol pays only its first three different physical port che
   assert.equal(new Set(term.visits.map(({ port }) => port)).size, 3);
   assert.equal(term.paid, sponsor.stopFee * 3);
   assert.equal(term.remaining, sponsor.rescueFee);
+  assert.ok(term.runningCost > 0);
   assert.ok(term.visits.every(({ day, port }) => day > term.opened && systemById[port].region === 'reach'));
   assert.equal(g.fleetCommand.groups.find(({ id }) => id === helper).income, term.paid);
   assert.deepEqual(fleetInvariants(g), []);
@@ -8289,6 +8290,59 @@ test('PX2 the personnel view shows the actual ETA and recovery and contract conc
   assert.equal(tired[0].eta, g.day + from.ship.travelPlan.daysRemaining);
   assert.equal(tired[0].person, constrained[0].person);
   assert.ok(personnelIndex(g).postings.find(({ id }) => id === from.id).underway);
+});
+
+test('FGM1 a fleet receipt keeps the forecast and actual voyage costs through a mid-voyage reload', () => {
+  const { game, id } = newFormationTrainingGame({ seed: 1729 });
+  const group = game.fleetCommand.groups[0];
+  const quote = game.getFleetCommandView().groups[0].offers.find((offer) => offer.to === 'arclight-yard' && !offer.blocker);
+  assert.ok(quote?.estimatedCosts > 0);
+  assert.ok(quote.net < quote.payout);
+  const start = group.costs;
+  assert.ok(game.fleetCommandAction('group-job', id, quote.to).ok);
+  let g = roundTrip(game);
+  assert.equal(g.fleetCommand.groups[0].run.job.departureCosts, start);
+  for (let i = 0; i < 16 && g.fleetCommand.groups[0].run; i++) play(g, 1);
+  const ledger = g.fleetCommand.groups[0];
+  const [receipt] = ledger.receipts;
+  assert.ok(receipt.runningCost > 0);
+  assert.equal(receipt.runningCost, ledger.costs - start);
+  assert.equal(receipt.estimatedCosts, quote.estimatedCosts);
+  assert.equal(receipt.paid, ledger.income);
+  assert.equal(receipt.automatic, false);
+  g = roundTrip(g);
+  assert.deepEqual(g.fleetCommand.groups[0].receipts[0], receipt);
+});
+
+test('FGM2 an opted-in loss review holds an autonomous fleet after its second losing job', () => {
+  let { game: g, id } = newFormationTrainingGame({ seed: 1729 });
+  assert.ok(g.setCompanyPayScales({ crew: 400, officer: 420, pilot: 420, captain: 500, commander: 600 }).ok);
+  assert.ok(g.fleetCommandAction('order', id, 'loss-policy', 'review').ok);
+  assert.ok(g.fleetCommandAction('group-dispatch', id, 'new-canaan', 'sector').ok);
+  let group = g.fleetCommand.groups[0];
+  for (let loss = 1; loss <= 2; loss++) {
+    for (let i = 0; i < 12 && !group.run?.job; i++) play(g, 1);
+    assert.ok(group.run?.job.automatic);
+    group.run.job.combatLoss = 2;
+    for (let i = 0; i < 12 && group.run; i++) play(g, 1);
+    assert.equal(group.receipts.length, loss);
+    assert.ok(group.receipts[0].runningCost > group.receipts[0].paid);
+    if (loss === 1) {
+      assert.equal(group.order.mode, 'sector');
+      assert.equal(group.lastLossReview, null);
+      g = roundTrip(g);
+      group = g.fleetCommand.groups[0];
+    }
+  }
+  assert.equal(group.order, null);
+  assert.equal(group.lastLossReview.day, g.day);
+  const arrival = group.lastLossReview.port;
+  assert.deepEqual(fleetInvariants(roundTrip(g)), []);
+  play(g, 4);
+  assert.equal(group.run, null);
+  assert.ok(g.fleetCommandAction('group-dispatch', id, arrival, 'sector').ok);
+  assert.equal(group.order.mode, 'sector');
+  assert.deepEqual(fleetInvariants(g), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

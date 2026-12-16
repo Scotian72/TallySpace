@@ -154,6 +154,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.31 | Outer chart and crew careers | Explore ten connected sectors and build an officer corps through work, mentoring and dockside schools. |
 | v3.6.32 | Outer port concourses | Meet a recruit at each outer port, use local services, choose fleet deputies and review the captain’s recent work. |
 | v3.6.33 | Frontier commissions and job leads | Locally written work rotates across the outer ports. Give crew responsibility for the skill check, or let another operator take a job you pass. |
+| v3.6.49 | Fleet cash margins | Compare expected cash margins with actual receipts, and choose when autonomous fleets pause for an owner’s review. |
 | v3.6.48 | Company personnel | Find people across postings, compare command readiness, and move them between company ships and shore offices. |
 | v3.6.47 | Captain authority requests | Strong performances and failures can prompt real requests for different operating orders. The player decides how much responsibility to give. |
 | v3.6.46 | Commercial patrols | Freight buyers can pay for check-ins and civilian rescues from finite accounts while demand and local security justify spending. |

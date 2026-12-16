@@ -3,7 +3,7 @@ import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { CONTRACT_ADVANCE_SHARE, CONTRACT_TYPES, DIFFICULTIES } from '../data/rules.js';
-import { BATTLE_POLICIES, DISPATCH_MODES, FLEET_DISPATCH_MODES, FLEET_JOBS, PATROL_RESPONSE, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES as RULES } from '../data/fleetCommand.js';
+import { BATTLE_POLICIES, DISPATCH_MODES, FLEET_DISPATCH_MODES, FLEET_JOBS, FLEET_LOSS_POLICIES, PATROL_RESPONSE, REMOTE_SHIP_ORDERS, TASK_FLEET_RULES as RULES } from '../data/fleetCommand.js';
 import { sanitizeShipName } from './ShipBuilder.js';
 import * as Fleet from './Fleet.js';
 import { fleetAssignment } from './Demand.js';
@@ -69,7 +69,8 @@ export function createFleet(s, rawName) {
   const name = sanitizeShipName(rawName, `Fleet ${Number(id.slice(3))}`);
   s.fleetCommand.groups.push({
     id, name, members: [], commander: null, duty: 'convoy', order: null, run: null, lastJobDay: null,
-    receipts: [], battlePolicy: 'protect', battleReports: [], patrol: null, patrolResponse: 'ask', delivered: 0, income: 0, costs: 0
+    receipts: [], battlePolicy: 'protect', battleReports: [], patrol: null, patrolResponse: 'ask', delivered: 0, income: 0, costs: 0,
+    lossPolicy: 'continue', lastLossReview: null
   });
   return s.say(`${name} formed. Assign ships and choose a commander in Fleet.`);
 }
@@ -150,6 +151,10 @@ export function setGroupOrder(s, id, action, value, memberId) {
   if (action === 'patrol-response' && valid(PATROL_RESPONSE, value)) {
     group.patrolResponse = value;
     return s.say(group.name + ' patrol response set to “' + PATROL_RESPONSE[value] + '”.');
+  }
+  if (action === 'loss-policy' && valid(FLEET_LOSS_POLICIES, value)) {
+    group.lossPolicy = value;
+    return s.say(group.name + ' · ' + FLEET_LOSS_POLICIES[value] + '.');
   }
   if (action === 'battle-policy' && valid(BATTLE_POLICIES, value)) {
     group.battlePolicy = value;
@@ -529,12 +534,16 @@ function workCandidates(s, group, from, region = null) {
     const payout = rules.payout + baseDays * 2700 + risk * 85 + (rules.cargo ? Math.min(12000, capability.cargo * 16) : 0);
     const leg = groupLeg(s, group, to, baseDays);
     const duration = leg.days ?? baseDays;
-    const net = Math.round(payout * (chance / 100 + Math.min(0.2, 1 - chance / 100) * 0.55) - (leg.cost ?? 0) - (leg.wages ?? 0));
+    const collectPartial = Math.min(20, 100 - chance);
+    const collectAdvance = 100 - chance - collectPartial;
+    const estimatedCosts = (leg.cost ?? 0) + (leg.wages ?? 0);
+    const weightedReceipt = (payout * (chance + collectPartial * 0.55) + Math.round(payout * CONTRACT_ADVANCE_SHARE) * collectAdvance) / 100;
+    const net = Math.round(weightedReceipt - estimatedCosts);
     const refusal = group.members.map(({ id, role }) => {
       const view = memberView(s, id);
       return safetyBlocker(view.company.crew, view.ship, { type: missionType(role, rules), risk }, s.day);
     }).find(Boolean);
-    return { to, chance, payout, days: duration, net, risk, leads, blocker: leg.blocker ?? refusal, leg };
+    return { to, chance, payout, days: duration, net, estimatedCosts, risk, leads, blocker: leg.blocker ?? refusal, leg };
   });
   return { offers, blocked: offers.length ? null : 'No open lanes for this fleet’s orders.' };
 }
@@ -560,6 +569,7 @@ function launchGroup(s, group, leg, offer = null, { automated = false, patrolBas
     }
   }
   const { from, to, days } = leg;
+  const departureCosts = group.costs;
   for (const plan of leg.plans) {
     if (plan.id === FLAGSHIP) {
       s.launch({ to, daysOverride: days });
@@ -567,7 +577,7 @@ function launchGroup(s, group, leg, offer = null, { automated = false, patrolBas
   }
   const job = offer ? {
     kind: group.duty, payout: offer.payout, advance: Math.round(offer.payout * CONTRACT_ADVANCE_SHARE), chance: offer.chance,
-    risk: offer.risk, witnesses: offer.leads
+    risk: offer.risk, witnesses: offer.leads, departureCosts, estimatedCosts: offer.estimatedCosts, automatic: automated
   } : null;
   group.run = { from, to, leftOn: s.day, eta: s.day + days, job, ...(patrolBase ? { patrolBase } : {}) };
   if (job) {
@@ -587,7 +597,9 @@ function receivePay(s, group, amount) {
 
 export function recordCost(s, shipId, cost) {
   const group = taskFleetFor(s, shipId);
-  if (group) group.costs += cost;
+  if (!group) return;
+  group.costs += cost;
+  PatrolContracts.recordPatrolCosts(s, group.id, cost);
 }
 
 export function launchGroupJob(s, id, to) {
@@ -611,6 +623,17 @@ export function sailWithFlagship(s, id) {
   if (!hop) return s.say(`No open course to ${nameOf(target)}.`, false);
   const leg = groupLeg(s, group, hop, laneDays(systemById[from], systemById[hop]));
   return leg.blocker ? s.say(leg.blocker, false) : launchGroup(s, group, leg);
+}
+
+function reviewLosses(s, group) {
+  if (group.lossPolicy !== 'review' || !group.order) return;
+  const [latest, previous] = group.receipts;
+  const since = group.lastLossReview?.day ?? 0;
+  if (![latest, previous].every((receipt) => receipt?.automatic && receipt.day > since && receipt.runningCost > receipt.paid)) return;
+  group.lastLossReview = { day: s.day, port: latest.to };
+  standDown(group);
+  const loss = latest.runningCost + previous.runningCost - latest.paid - previous.paid;
+  s.log(group.name + ' is holding at ' + nameOf(latest.to) + ' after two jobs lost ' + formatTallies(loss) + ' in total.');
 }
 
 function settleGroup(s, group) {
@@ -676,8 +699,12 @@ function settleGroup(s, group) {
     rememberJob(s.day, witnesses, view.ship, jobMemory, result, { actor });
     if (result === 'SUCCESS' && id !== FLAGSHIP && view.ship.captain) captainRecord(view.ship.captain, s.day, id).jobs += 1;
   }
-  group.receipts.unshift({ day: s.day, kind: job.kind, from, to, paid, result, ...(training.length ? { training } : {}) });
+  const measured = job.departureCosts != null ? {
+    runningCost: Math.max(0, group.costs - job.departureCosts), estimatedCosts: job.estimatedCosts, automatic: job.automatic === true
+  } : {};
+  group.receipts.unshift({ day: s.day, kind: job.kind, from, to, paid, result, ...measured, ...(training.length ? { training } : {}) });
   group.receipts.length = Math.min(8, group.receipts.length);
+  reviewLosses(s, group);
   s.log(`${group.name}: ${rules.name} to ${nameOf(to)} ${result === 'SUCCESS' ? 'completed' : result === 'PARTIAL' ? 'partly completed' : 'failed'}. ${formatTallies(paid)} total received.`);
 }
 
@@ -819,7 +846,9 @@ function readLeg(s, raw, members) {
   }) : undefined;
   const patrolBase = !job && portExists(raw.patrolBase) && regionOf(raw.patrolBase) === regionOf(raw.from) && regionOf(raw.from) === regionOf(raw.to) ? raw.patrolBase : null;
   return { from: raw.from, to: raw.to, leftOn: raw.leftOn, eta: raw.eta, ...(patrolBase ? { patrolBase } : {}),
-    job: job ? { kind: job.kind, payout: job.payout, advance: job.advance, chance: job.chance, ...(count(job.risk, 95) ? { risk: job.risk } : {}), ...(typeof job.battleNote === 'string' ? { battleNote: job.battleNote.slice(0, 260) } : {}), ...([1, 2].includes(job.combatLoss) ? { combatLoss: job.combatLoss } : {}), ...(witnesses ? { witnesses } : {}) } : null };
+    job: job ? { kind: job.kind, payout: job.payout, advance: job.advance, chance: job.chance, ...(count(job.risk, 95) ? { risk: job.risk } : {}),
+      ...(Number.isSafeInteger(job.departureCosts) && job.departureCosts >= 0 ? { departureCosts: job.departureCosts,
+        estimatedCosts: count(job.estimatedCosts), automatic: job.automatic === true } : {}), ...(typeof job.battleNote === 'string' ? { battleNote: job.battleNote.slice(0, 260) } : {}), ...([1, 2].includes(job.combatLoss) ? { combatLoss: job.combatLoss } : {}), ...(witnesses ? { witnesses } : {}) } : null };
 }
 
 export function loadFleetCommand(s, raw) {
@@ -852,11 +881,12 @@ export function loadFleetCommand(s, raw) {
     const receipts = (Array.isArray(saved.receipts) ? saved.receipts : []).slice(0, 8).filter((receipt) => receipt
       && count(receipt.day, s.day) && count(receipt.paid, 200000) && valid(FLEET_JOBS, receipt.kind)
       && portExists(receipt.from) && portExists(receipt.to) && ['SUCCESS', 'PARTIAL', 'FAILURE'].includes(receipt.result))
-      .map(({ day, kind, from, to, paid, result, training }) => {
+      .map(({ day, kind, from, to, paid, result, training, runningCost, estimatedCosts, automatic }) => {
         const crew = (Array.isArray(training) ? training : []).slice(0, RULES.shipsPerGroup).filter((item) => item
           && valid(CONTRACT_TYPES, item.type) && ['ship', 'lead', 'supervisor'].every((key) => typeof item[key] === 'string' && item[key].length <= 96))
           .map(({ ship, lead, supervisor, type }) => ({ ship, lead, supervisor, type }));
-        return { day, kind, from, to, paid, result, ...(crew.length ? { training: crew } : {}) };
+        const measured = Number.isSafeInteger(runningCost) && runningCost >= 0 ? { runningCost, estimatedCosts: count(estimatedCosts), automatic: automatic === true } : {};
+        return { day, kind, from, to, paid, result, ...measured, ...(crew.length ? { training: crew } : {}) };
       });
     book.groups.push({
       id: saved.id, name: sanitizeShipName(saved.name, 'Fleet'), members,
@@ -864,6 +894,9 @@ export function loadFleetCommand(s, raw) {
       duty: valid(FLEET_JOBS, saved.duty) ? saved.duty : 'convoy', order, run,
       patrol, patrolResponse: valid(PATROL_RESPONSE, saved.patrolResponse) ? saved.patrolResponse : 'ask',
       lastJobDay: count(saved.lastJobDay, s.day) || null, receipts,
+      lossPolicy: valid(FLEET_LOSS_POLICIES, saved.lossPolicy) ? saved.lossPolicy : 'continue',
+      lastLossReview: count(saved.lastLossReview?.day, s.day) && portExists(saved.lastLossReview?.port)
+        ? { day: saved.lastLossReview.day, port: saved.lastLossReview.port } : null,
       battlePolicy: valid(BATTLE_POLICIES, saved.battlePolicy) ? saved.battlePolicy : 'protect', battleReports: Remote.loadBattleReports(saved.battleReports, s.day),
       delivered: count(saved.delivered), income: count(saved.income), costs: count(saved.costs)
     });
