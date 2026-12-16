@@ -1,4 +1,4 @@
-export const HQ_RULES = { rentDays: 7, depositWeeks: 2, missedRentLimit: 2, tuitionRate: 0.8, recoveryRate: 1.35 };
+export const HQ_RULES = { rentDays: 7, depositWeeks: 2, missedRentLimit: 2, tuitionRate: 0.8, recoveryRate: 1.35, instructorSkill: 68, instructorLevel: 4, teachingPay: 80 };
 
 export const COMPANY_HQ_SITES = {
   'new-canaan': { name: 'Canaan Commercial Offices', weeklyRent: 2200, berths: 8 },

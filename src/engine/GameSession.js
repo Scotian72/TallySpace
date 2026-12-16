@@ -1098,6 +1098,8 @@ export default class GameSession {
   officeTuition(port, fee) { return Hq.officeTuition(this, port, fee); }
   leaseCompanyOffice(port) { return this.guard() ?? Hq.leaseOffice(this, port); }
   closeCompanyOffice() { return this.guard() ?? Hq.closeOffice(this); }
+  setOfficeInstructor(name) { return this.guard() ?? Hq.setOfficeInstructor(this, name); }
+  detachOfficeInstructor(person) { Hq.detachOfficeInstructor(this, person); }
   formerCrewNames() { return Departures.formerCrewNames(this); }
   recordCrewDeparture(person, ship, reason) {
     const crew = ship === this.ship ? this.company.crew : this.fleet.find((entry) => entry.ship === ship)?.crew ?? [];

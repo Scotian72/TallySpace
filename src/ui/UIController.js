@@ -3028,6 +3028,12 @@ export default class UIController {
         <button type="button" class="btn-secondary" data-action="office-transfer" data-arg="to-office"
           ${disabled || shoreFree <= 0 ? 'disabled' : ''}>Post ashore</button></div>`
         : `<button type="button" class="btn-secondary" data-action="company-port" data-arg="${esc(port.id)}">Show ${esc(port.short)} on chart</button>`}
+      ${active.instructorOptions.length ? `<div class="crew-transfer office-transfer"><label><span>Shore instructor</span>
+        <select data-action="office-instructor" ${disabled ? 'disabled' : ''}>
+          <option value="">Use regular classes</option>${active.instructorOptions.map(({ name, blocker }) => `<option value="${esc(name)}"
+            ${active.instructor === name ? 'selected' : ''} ${blocker && active.instructor !== name ? 'disabled' : ''}>${esc(name)}${blocker ? ` · ${esc(blocker)}` : ''}</option>`).join('')}
+        </select></label>
+        <span class="subtext">${money(active.lessonPay)} per day teaching · ${active.lessons} teaching day(s) this lease</span></div>` : ''}
       ${active.crew.length ? `<ul class="recruits">${active.crew.map((person, index) => `<li class="recruit">
         ${avatar(person, 46)}
         <div class="crew-body"><strong>${esc(person.name)}</strong><p class="subtext">${money(s.crewDailyPay(person))}/day · fatigue ${Math.round(person.fatigue)}</p>

@@ -34,7 +34,7 @@ import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.j
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS, OUTER_YARD_MODULES } from '../src/data/outerShipyards.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newInstructorGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
@@ -8343,6 +8343,52 @@ test('FGM2 an opted-in loss review holds an autonomous fleet after its second lo
   assert.ok(g.fleetCommandAction('group-dispatch', id, arrival, 'sector').ok);
   assert.equal(group.order.mode, 'sector');
   assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('HQ5 a shore instructor earns pay and experience only when an enrolled student attends', () => {
+  const { game, hand, novice, from } = newInstructorGame();
+  assert.equal(game.setOfficeInstructor(novice.name).ok, false);
+  assert.ok(game.setOfficeInstructor(hand.name).ok);
+  const fixed = game.officeDailyCosts;
+  play(game, 1);
+  assert.equal(game.getCompanyOffice().active.lessons, 0);
+  const teacher = game.officeRoster().crew[0];
+  assert.ok(game.renameCrew('office', 0, 'Béryl Ash').ok);
+  assert.ok(game.crewTraining('office', 1, 'enroll').ok);
+  assert.equal(game.getCompanyOffice().active.instructor, 'Béryl Ash');
+  assert.equal(game.officeDailyCosts - fixed, 80);
+  const g = roundTrip(game);
+  assert.equal(g.officeRoster().crew[0].name, teacher.name);
+  assert.equal(g.getCompanyOffice().active.instructor, 'Béryl Ash');
+  const openingPayroll = g.getCompanyOffice().active.payroll;
+  const totalPerDay = g.getCompanyOffice().active.payrollDay + 80;
+  const days = TRAINING_PORTS['new-canaan'].days;
+  play(g, days);
+  const { active } = g.getCompanyOffice();
+  assert.equal(active.lessons, days);
+  assert.equal(active.payroll - openingPayroll, totalPerDay * days);
+  assert.equal(g.officeDailyCosts, fixed);
+  assert.equal(active.crew[1].career.courses, 1);
+  assert.ok(active.crew[1].career.xp.some(({ source }) => source.includes('coached by Béryl Ash')));
+  assert.ok(active.crew[0].career.xp.some(({ source }) => source === 'Coached a shore class'));
+  assert.ok(active.crew[0].career.service.some(({ detail }) => detail.includes(novice.name)));
+  assert.ok(g.transferCrew('office', from.id, 0).ok);
+  assert.equal(g.getCompanyOffice().active.instructor, null);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('HQ6 a student can finish after the instructor leaves and gains no imaginary lesson', () => {
+  const { game: g, hand, from } = newInstructorGame();
+  assert.ok(g.setOfficeInstructor(hand.name).ok);
+  assert.ok(g.crewTraining('office', 1, 'enroll').ok);
+  play(g, 1);
+  assert.equal(g.getCompanyOffice().active.lessons, 1);
+  assert.ok(g.transferCrew('office', from.id, 0).ok);
+  play(g, TRAINING_PORTS['new-canaan'].days - 1);
+  assert.equal(g.officeRoster().crew[0].career.courses, 1);
+  assert.equal(g.getCompanyOffice().active.lessons, 1);
+  assert.equal(g.getCompanyOffice().active.instructor, null);
+  assert.deepEqual(fleetInvariants(roundTrip(g)), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

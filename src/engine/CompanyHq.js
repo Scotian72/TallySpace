@@ -2,7 +2,9 @@ import { COMPANY_HQ_SITES, HQ_RULES as RULES } from '../data/companyHq.js';
 import { systemById } from '../data/systems.js';
 import { formatTallies } from '../currency.js';
 import { chartKnown } from './Contacts.js';
-import { trainDay } from './CrewCareer.js';
+import { commandReadiness, trainDay } from './CrewCareer.js';
+import { TRAINING_PORTS } from '../data/crewCareer.js';
+import { SKILL_LABELS } from '../data/growth.js';
 import { departureReason, moraleDeparture } from './CrewDepartures.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { personalEffects, modValue } from './Modifiers.js';
@@ -26,9 +28,45 @@ export function officeCrewNames(s) {
   return (s.companyHq?.active?.crew ?? []).map(({ name }) => name);
 }
 
+function instructorBlocker(person, skill) {
+  if (!person?.isFit) return 'Wait until this person is fit.';
+  if (person.career?.course) return 'They are attending a course.';
+  if ((person.attributes[skill] ?? 0) < RULES.instructorSkill) return SKILL_LABELS[skill] + ' ' + RULES.instructorSkill + ' is needed to teach.';
+  const endorsed = Object.entries(person.career?.credentials ?? {}).some(([port, card]) => card.awarded && TRAINING_PORTS[port]?.skill === skill);
+  const experienced = person.level >= RULES.instructorLevel || (skill === 'command' && commandReadiness(person).ready);
+  return endorsed || experienced ? null : 'Needs relevant field certification or an experienced service record.';
+}
+
+function onDutyInstructor(lease) {
+  const person = lease.crew.find(({ name }) => name === lease.instructor);
+  return person && !lease.missed && !instructorBlocker(person, TRAINING_PORTS[lease.port].skill) ? person : null;
+}
+
+export function setOfficeInstructor(s, name) {
+  const lease = s.companyHq.active;
+  if (!lease) return s.say('Lease an office first.', false);
+  if (!name) {
+    lease.instructor = null;
+    return s.say('The office will use the school’s regular classes.');
+  }
+  const person = lease.crew.find((member) => member.name === name);
+  if (!person) return s.say('Choose a crew member posted to this office.', false);
+  const blocker = instructorBlocker(person, TRAINING_PORTS[lease.port].skill);
+  if (blocker) return s.say(blocker, false);
+  lease.instructor = person.name;
+  return s.say(person.name + ' will coach classes at ' + TRAINING_PORTS[lease.port].name + '.');
+}
+
+export function detachOfficeInstructor(s, person) {
+  const lease = s.companyHq.active;
+  if (lease?.instructor === person.name) lease.instructor = null;
+}
+
 export function officeDailyCosts(s) {
   const active = s.companyHq?.active;
-  return active ? payroll(s, active.crew) + Math.round(active.weeklyRent / RULES.rentDays) : 0;
+  if (!active) return 0;
+  const teaching = onDutyInstructor(active) && active.crew.some((person) => person.isFit && person.career?.course);
+  return payroll(s, active.crew) + Math.round(active.weeklyRent / RULES.rentDays) + (teaching ? RULES.teachingPay : 0);
 }
 
 export function officeTuition(s, port, fee) {
@@ -56,7 +94,7 @@ export function leaseOffice(s, port) {
   s.trackFinance({ otherExpense: quote.due });
   s.companyHq.active = {
     port, opened: s.day, nextRent: s.day + RULES.rentDays, weeklyRent: quote.weeklyRent, deposit: quote.deposit,
-    rentPaid: quote.weeklyRent, payroll: 0, missed: 0, arrears: 0, crew: []
+    rentPaid: quote.weeklyRent, payroll: 0, missed: 0, arrears: 0, crew: [], instructor: null, lessons: 0
   };
   return s.say(`Opened ${quote.name} with ${quote.berths} shore berths. First week paid, rent due again on day ${s.day + RULES.rentDays}.`);
 }
@@ -133,16 +171,25 @@ export function advanceCompanyHq(s) {
     if (reason) {
       s.recordCrewDeparture(person, ship, reason);
       lease.crew.splice(lease.crew.indexOf(person), 1);
+      detachOfficeInstructor(s, person);
       s.log(`${person.name} left the company at ${systemById[lease.port].short}.`);
     }
   }
-  trainDay(s, lease.crew, ship, (person, xp, skill, source) => s.grantXp(person, xp, skill, source, { shore: true }));
+  const instructor = onDutyInstructor(lease);
+  const taught = trainDay(s, lease.crew, ship, (person, xp, skill, source) => s.grantXp(person, xp, skill, source, { shore: true }), { instructor });
+  if (taught) {
+    s.company.cash -= RULES.teachingPay;
+    s.trackFinance({ wages: RULES.teachingPay });
+    lease.payroll += RULES.teachingPay;
+    lease.lessons++;
+  }
 }
 
 export function officeView(s) {
   const lease = s.companyHq.active;
   const active = lease ? { ...COMPANY_HQ_SITES[lease.port], ...lease, payrollDay: payroll(s, lease.crew),
-    rentDaily: Math.round(lease.weeklyRent / RULES.rentDays) } : null;
+    rentDaily: Math.round(lease.weeklyRent / RULES.rentDays), lessonPay: RULES.teachingPay,
+    instructorOptions: lease.crew.map((person) => ({ name: person.name, blocker: instructorBlocker(person, TRAINING_PORTS[lease.port].skill) })) } : null;
   const sites = Object.keys(COMPANY_HQ_SITES).filter((port) => chartKnown(s, systemById[port].region))
     .map((port) => leaseQuote(s, port));
   return { active, sites, here: sites.find(({ port }) => port === s.ship.location) ?? null, history: s.companyHq.history };
@@ -160,7 +207,8 @@ export function officeProblems(s) {
     }
     names.add(person.name);
   }
-  if (!validDay(lease.opened, s.day) || !validDay(lease.nextRent, s.day + RULES.rentDays)
+  if ((lease.instructor && !lease.crew.some(({ name }) => name === lease.instructor)) || lease.lessons > s.day - lease.opened
+    || !validDay(lease.opened, s.day) || !validDay(lease.nextRent, s.day + RULES.rentDays)
     || lease.missed >= RULES.missedRentLimit || lease.arrears !== lease.missed * lease.weeklyRent || lease.deposit > lease.weeklyRent * RULES.depositWeeks) {
     return ['Invalid company office rent schedule or deposit'];
   }
@@ -187,7 +235,9 @@ export function loadCompanyHq(raw, day, toCrew, onboardNames) {
     const missed = Math.min(RULES.missedRentLimit - 1, amount(saved.missed));
     book.active = { port: saved.port, opened: saved.opened, nextRent: saved.nextRent,
       weeklyRent, deposit: Math.min(weeklyRent * RULES.depositWeeks, amount(saved.deposit)),
-      rentPaid: amount(saved.rentPaid), payroll: amount(saved.payroll), missed, arrears: weeklyRent * missed, crew };
+      rentPaid: amount(saved.rentPaid), payroll: amount(saved.payroll), missed, arrears: weeklyRent * missed, crew,
+      instructor: crew.some(({ name }) => name === saved.instructor) ? saved.instructor : null,
+      lessons: Math.min(day - saved.opened, amount(saved.lessons)) };
   }
   book.history = (Array.isArray(raw?.history) ? raw.history : []).slice(0, maxHistory).filter((record) => record && validSite(record.port)
     && validDay(record.day, day) && validDay(record.opened, record.day) && ['closed', 'evicted'].includes(record.reason))

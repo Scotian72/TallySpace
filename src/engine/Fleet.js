@@ -540,6 +540,7 @@ export function transferBetweenShips(s, fromId, toId, crewIndex) {
   if (to.crew.length >= to.ship.maxCrew) return s.say(`The ${to.ship.name} has no free bunk.`, false);
 
   const wasCaptain = from.ship.captain === person;
+  if (fromId === 'office') s.detachOfficeInstructor(person);
   from.crew.splice(crewIndex, 1);
   if (from.entry?.successor === person.name) from.entry.successor = null;
   if (from.entry?.orders.trainee === person.name) from.entry.orders.trainee = null;

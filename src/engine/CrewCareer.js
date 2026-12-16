@@ -209,7 +209,8 @@ export function trainingAction(s, roster, index, action) {
   return s.say(person.name + ' enrolled at ' + school.name + ' for ' + formatTallies(fee) + '.');
 }
 
-export function trainDay(s, crew, ship, grant) {
+export function trainDay(s, crew, ship, grant, { instructor = null } = {}) {
+  let taught = false;
   for (const person of crew) {
     const course = person.career?.course;
     if (!course || s.day <= course.started) continue;
@@ -221,20 +222,28 @@ export function trainDay(s, crew, ship, grant) {
     if (!person.isFit) continue;
     const school = TRAINING_PORTS[course.port];
     course.attended++;
-    Growth.practise(s, person, school.skill, 4, { toLog: false });
-    grant(person, 6, school.skill, school.name);
+    const coached = instructor && instructor !== person;
+    if (coached) taught = true;
+    Growth.practise(s, person, school.skill, coached ? 7 : 4, { toLog: false });
+    grant(person, coached ? 8 : 6, school.skill, coached ? school.name + ' · coached by ' + instructor.name : school.name);
     if (course.attended < school.days) continue;
     const career = person.career;
     career.course = null;
     career.trainedOn = s.day;
     career.courses++;
     recordPosting(s, person, ship, 'Completed ' + school.name);
+    if (coached) recordPosting(s, instructor, ship, 'Taught ' + person.name + ' at ' + school.name);
     startFieldAssessment(person, course.port, s.day);
     Growth.practise(s, person, school.skill, 10, { toLog: false });
     grant(person, 16, school.skill, 'Completed ' + school.name);
     if (postOf(person)?.skill === school.skill) earnDuty(s, person, 2, { ship });
     noteMilestone(s, person, 'completed ' + school.name + ' training in ' + SKILL_LABELS[school.skill].toLowerCase() + '.');
   }
+  if (taught) {
+    Growth.practise(s, instructor, 'command', 2, { toLog: false });
+    grant(instructor, 4, 'command', 'Coached a shore class');
+  }
+  return taught;
 }
 
 export function mentorAction(s, roster, teacher, student, setStudent) {

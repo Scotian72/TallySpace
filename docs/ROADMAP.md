@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.49)
+## 1. Where things stand (v3.6.50)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.50 lets experienced shore employees coach trainees at the local school. Both people gain practice through attendance and the company pays for the teaching days.
 
 V3.6.49 shows projected and actual fleet cash margins and gives commanders an optional loss-review policy that holds the fleet after two losing tenders.
 

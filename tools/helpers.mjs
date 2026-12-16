@@ -129,6 +129,16 @@ export function newPersonnelGame() {
   return { game, from, to, hand, index };
 }
 
+export function newInstructorGame() {
+  const fixture = newPersonnelGame();
+  const { game, from, hand, index } = fixture;
+  const novice = from.crew.find((person) => person !== from.ship.captain && person !== hand);
+  const sendTeacher = game.transferCrew(from.id, 'office', index);
+  const sendStudent = game.transferCrew(from.id, 'office', from.crew.indexOf(novice));
+  if (!sendTeacher.ok || !sendStudent.ok) throw new Error(sendTeacher.ok ? sendStudent.message : sendTeacher.message);
+  return { ...fixture, novice };
+}
+
 export function newFormationBattleGame({ seed = 1235, difficulty, shipId, staged = false } = {}) {
   const game = newFleetCommandGame({ seed, difficulty, shipId, shipCount: 6 });
   const require = (result) => { if (!result.ok) throw new Error(result.message); };
