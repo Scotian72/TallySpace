@@ -346,6 +346,7 @@ const handlers = {
   },
   'pay-loan': (amount) => commit(session.payLoanExtra(Number(amount))),
   'defer-loan-payment': () => commit(session.deferLoanPayment()),
+  'pursuit-action': (action) => commit(session.respondToPursuit(action)),
   'debt-action': (arg) => {
     const [action, id, replacement] = String(arg).split('|');
     commit(session.debtAction(action, id, replacement));

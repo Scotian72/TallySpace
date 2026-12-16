@@ -233,6 +233,14 @@ export default class AutoplayBot {
       if (call && this.act('RESPOND_TO_FLEET', s.fleetCommandAction('combat-relief', call.id, 'respond')).ok && ship.travelPlan) return;
     }
     if (careful && s.debtRecovery.opened && this.handleDebtRecovery()) return;
+    const pursuit = s.getRecoveryPursuit().offer;
+    if (pursuit) {
+      if (careful && s.company.cash >= pursuit.payment + s.dailyWages) {
+        this.act('RECALL_RECOVERY_CUTTER', s.respondToPursuit('negotiate'));
+      } else if (!pursuit.clamped && !s.getImpoundBlocker('flagship', ship)) {
+        this.act('BREAK_CONTACT', s.respondToPursuit('evade'));
+      }
+    }
     if (ship.travelPlan) {
       if (this.exerciseCareer && ship.fuel >= s.getDailyFuelBurn() * (ship.travelPlan.daysRemaining + 1)) {
         const site = s.getSurveyOptions().find((option) => !option.blocker);

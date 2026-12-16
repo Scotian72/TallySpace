@@ -1257,6 +1257,28 @@ export default class UIController {
       }).join('')}</section>`;
   }
 
+  lenderPursuitPanel(s, showHistory = false) {
+    const { sighting, hunt, offer, reports } = s.getRecoveryPursuit();
+    if (!sighting && !hunt && (!showHistory || !reports.length)) return '';
+    const portLink = (id) => `<button type="button" class="link-btn" data-action="recovery-chart" data-arg="${esc(id)}">${esc(systemById[id].short)}</button>`;
+    const blocked = Boolean(s.guard());
+    return `<section class="panel" aria-label="Lender pursuit">
+      <div class="panel-head"><h2>Lender pursuit</h2>${hunt ? '<span class="tag tag--bad">Warrant active</span>' : ''}</div>
+      ${sighting ? `<p>Last verified sighting · ${portLink(sighting.port)} · Day ${sighting.day} · ${esc(sighting.registry)}</p>` : ''}
+      ${hunt ? `<p>${hunt.leg ? `Recovery cutter en route to ${portLink(hunt.leg.to)} · ETA day ${hunt.leg.eta}`
+        : hunt.mobilizes ? `Recovery cutter mobilizing at ${portLink(hunt.port)} · Starts day ${hunt.mobilizes}`
+          : `Recovery cutter reported at ${portLink(hunt.port)}`} · Warrant through day ${hunt.expires}</p>` : ''}
+      ${offer ? `<p><strong>${offer.clamped ? 'The cutter blocked your berth.' : 'The cutter is challenging your departure.'}</strong>
+        A stand-down pays down principal. To clear the bank’s default, reinstate the loan in Finances.</p>
+        <div class="controls">
+          <button type="button" class="btn-secondary" data-action="pursuit-action" data-arg="negotiate" ${blocked || s.company.cash < offer.payment ? 'disabled' : ''}>Negotiate stand-down · ${money(offer.payment)}</button>
+          <button type="button" class="btn-secondary" data-action="pursuit-action" data-arg="evade" ${blocked || offer.clamped || s.getImpoundBlocker('flagship', s.ship) ? 'disabled' : ''}>Break contact · ${offer.chance}%</button>
+        </div>` : ''}
+      ${reports.length ? `<details${showHistory ? ' open' : ''}><summary>Cutter reports</summary>
+        <ul class="fleet-reports">${reports.map((item) => `<li>${esc(item)}</li>`).join('')}</ul></details>` : ''}
+    </section>`;
+  }
+
   renderBridge(s, m) {
     this.chartSession = s;
     const { ship } = s;
@@ -1382,6 +1404,7 @@ export default class UIController {
       ${this.fleetCombatPanel(s)}
       ${this.fleetReliefPanel(s)}
       ${this.shipRecoveryPanel(s)}
+      ${this.lenderPursuitPanel(s, Boolean(s.getRecoveryPursuit().reports.length && !s.getRecoveryPursuit().hunt))}
       ${s.status === 'freeplay' && !s.supplyChain.firstOreRouteDeliveryDay && !s.serviceBook.firstProvenDay ? `<div class="panel service-objective"><strong>Company goal</strong>
         <span>${s.supplyChain.oreRouteEntryId ? 'Deliver the first ore load on your regular route.' : 'Put a second ship on the Cinder Ore Run.'}</span>
         <button type="button" class="link-btn" data-action="map-region" data-arg="${CINDER_CHAIN.region}">Open Cinder Belt chart ▸</button></div>` : ''}
@@ -3220,6 +3243,7 @@ export default class UIController {
           <button type="button" class="btn-primary" data-action="pay-scales" ${s.isOver ? 'disabled' : ''}>Set pay scales</button>
         </div></section>` : ''}
       ${this.debtRecoveryPanel(s)}
+      ${this.lenderPursuitPanel(s, true)}
       ${this.cashProjectionPanel(s)}
       ${this.companyOfficePanel(s)}
       <div class="fin-grid">

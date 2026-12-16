@@ -15,6 +15,7 @@ import { PUBLIC_DISTRESS } from '../data/fleetCommand.js';
 import * as Factions from './Factions.js';
 import { FACTIONS } from '../data/factions.js';
 import { chartKnown } from './Contacts.js';
+import { isWarrant } from './PirateWarrants.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 export const laneKey = (a, b) => [a, b].sort().join('|');
@@ -404,7 +405,7 @@ function rivalDay(s, rng) {
 export function rivalWorksBoard(s, mult = 1) {
   const r = s.reach?.rival;
   const board = s.contractBoard?.contracts ?? [];
-  const publicJobs = board.filter((job) => !job.shadowBroker);
+  const publicJobs = board.filter((job) => !job.shadowBroker && !isWarrant(job));
   if (!r || r.status === 'gone' || publicJobs.length < 3 || s.isOver) return null;
   const temper = r.relation <= -40 ? 1.5 : r.relation >= 40 ? 0.5 : 1;
   if (s.reachRng.next() >= rivalShare(s, s.ship.location) * R.snipeChance * temper * mult) return null;

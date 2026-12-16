@@ -25,6 +25,8 @@ import * as PatrolContracts from './PatrolContracts.js';
 import { answerAuthorityRequest, authorityRequest } from './CaptainAuthority.js';
 import * as Payroll from './Payroll.js';
 import * as Debt from './DebtRecovery.js';
+import * as Pursuit from './RecoveryPursuit.js';
+import * as Warrants from './PirateWarrants.js';
 import * as Wages from './WageArrears.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
@@ -135,6 +137,8 @@ export default class GameSession {
     this.companyHq = Hq.newCompanyHq();
     this.cashReserveDays = 0;
     this.debtRecovery = Debt.newDebtRecovery();
+    this.recoveryPursuit = Pursuit.newPursuit();
+    this.pirateWarrants = {};
     this.wageClaims = [];
     this.rescueRecruit = null;
     this.introductions = [];
@@ -331,6 +335,8 @@ export default class GameSession {
       s.endReason = null;
       Debt.openDefault(s);
     }
+    s.recoveryPursuit = Pursuit.loadPursuit(s, data.recoveryPursuit);
+    s.pirateWarrants = Warrants.loadWarrants(data.pirateWarrants, s.day);
     s.robotics = Robotics.loadRobotics(data.robotics, s.day);
     s.contacts = Contacts.loadContacts(s, data.contacts);
     s.cashReserveDays = CASH_RESERVE_DAYS.includes(data.cashReserveDays) ? data.cashReserveDays : 0;
@@ -412,6 +418,8 @@ export default class GameSession {
       companyHq: deepCopy(this.companyHq),
       cashReserveDays: this.cashReserveDays,
       debtRecovery: deepCopy(this.debtRecovery),
+      recoveryPursuit: deepCopy(this.recoveryPursuit),
+      pirateWarrants: deepCopy(this.pirateWarrants),
       wageClaims: deepCopy(this.wageClaims),
       rescueRecruit: deepCopy(this.rescueRecruit),
       introductions: [...this.introductions],
@@ -613,6 +621,8 @@ export default class GameSession {
     if (ship.travelPlan) return `${ship.name} is already in transit.`;
     const impound = Debt.impoundBlocker(this, this.fleetEntryId ?? 'flagship', ship);
     if (impound) return impound;
+    const pursuit = this.isFleetView ? null : Pursuit.pursuitBlocker(this);
+    if (pursuit) return pursuit;
     if (this.portHoldUntil > this.day) return `Grounded by the dock strike until day ${this.portHoldUntil}.`;
     if (!ship.captain) return 'No captain assigned.';
     if (this.activeCrew().length < (ship.minCrew ?? 1)) return `Need ${ship.minCrew} fit crew (have ${this.activeCrew().length}).`;
@@ -1080,6 +1090,9 @@ export default class GameSession {
   getLoanDeferral() { return Debt.inDefault(this) ? null : loanDeferralQuote(this.loan, this.day, this.reputation); }
 
   getDebtRecovery() { return Debt.recoveryView(this); }
+  getRecoveryPursuit() { return Pursuit.pursuitView(this); }
+
+  respondToPursuit(action) { return this.guard() ?? Pursuit.pursuitAction(this, action); }
   getFlagshipSurrenderQuote() { return Fleet.flagshipSurrenderQuote(this); }
   getWageArrears() { return Wages.wageArrearsView(this); }
   getImpoundBlocker(id, ship) { return Debt.impoundBlocker(this, id, ship); }
@@ -1088,8 +1101,19 @@ export default class GameSession {
   debtAction(action, id, replacement) {
     const blocked = this.guard();
     if (blocked) return blocked;
-    if (action === 'settle') return Debt.settleDefault(this);
-    if (action === 'bribe') return Debt.bribeRelease(this, id);
+    if (action === 'settle') {
+      const result = Debt.settleDefault(this);
+      Pursuit.syncCase(this);
+      return result;
+    }
+    if (action === 'bribe') {
+      const result = Debt.bribeRelease(this, id);
+      if (result.ok && id === 'flagship') {
+        Pursuit.recordSighting(this);
+        Pursuit.pursuitDay(this);
+      }
+      return result;
+    }
     if (action === 'surrender') return id === 'flagship' ? Fleet.surrenderFlagship(this, replacement) : Fleet.sellFleetShip(this, id, { surrender: true });
     if (action === 'wages') {
       const paid = Wages.payBackWages(this, this.company.cash);
@@ -1387,6 +1411,7 @@ export default class GameSession {
   // What this ship would actually be paid: the posted rate scaled to the hull
   // class, plus cargo space and every pay bonus aboard.
   getContractPayout(contract) {
+    if (Warrants.isWarrant(contract)) return Warrants.rewardFor(contract);
     if (Demand.isDemandContract(contract)) return Demand.payout(this, contract);
     if (SupplyChain.isChainContract(contract)) return Math.round(contract.payout * (contract.bonusMult ?? 1));
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
@@ -1396,7 +1421,7 @@ export default class GameSession {
   }
 
   getContractSuccessPayout(contract, base = this.getContractPayout(contract)) {
-    if (SupplyChain.isChainContract(contract) || Demand.isDemandContract(contract)) return base;
+    if (Warrants.isWarrant(contract) || SupplyChain.isChainContract(contract) || Demand.isDemandContract(contract)) return base;
     const mode = OPERATION_MODES[this.ship.travelPlan?.mode] ?? this.ship.getOperationModeModifiers();
     return base * mode.payoutMultiplier;
   }
@@ -1404,6 +1429,8 @@ export default class GameSession {
   getContractBlocker(contract) {
     if (this.taskFleetFor(FleetCommand.FLAGSHIP)?.run) return 'Wait for the fleet to finish its current passage.';
     if (!contract) return 'Contract no longer available.';
+    const warrant = Warrants.warrantBlocker(this, contract);
+    if (warrant) return warrant;
     if (!companyCanPost(this, contract.companyId, contract.type)) return 'The company withdrew this offer after changing operations.';
     if (this.ship.activeContract) return 'Already on a contract.';
     if (this.ship.location !== contract.origin) return `Ship is not at ${systemById[contract.origin].short}.`;
@@ -1441,8 +1468,10 @@ export default class GameSession {
     const robotCost = this.isFleetView ? 0 : Robotics.voyageCost(this, days);
     const pPartial = Math.min(0.2, 1 - chance / 100);
     const pFail = Math.max(0, 1 - chance / 100 - pPartial);
-    const advance = Math.round(base * (Demand.isDemandContract(contract) ? Demand.advanceShare(contract) : ADVANCE_SHARE));
-    const expected = Math.round(payout * chance / 100 + Math.round(base * 0.55) * pPartial + advance * pFail);
+    const warrant = Warrants.isWarrant(contract);
+    const advance = warrant ? 0 : Math.round(base * (Demand.isDemandContract(contract) ? Demand.advanceShare(contract) : ADVANCE_SHARE));
+    const partial = warrant ? 0 : Math.round(base * 0.55);
+    const expected = Math.round(payout * chance / 100 + partial * pPartial + advance * pFail);
     const { skill, actor } = this.getContractSkill(contract);
     const rules = CONTRACT_TYPES[contract.type] ?? {};
     const combat = rules.combat || contract.type === 'Escort' ? { rating: Work.combatRating(this), threat: Work.threatOf(contract) } : null;
@@ -1534,7 +1563,8 @@ export default class GameSession {
     const active = demand?.contract ?? (fromChain ? offer : this.contractBoard.acceptContract(contractId));
     if (jobLead) active.jobLead = jobLead;
     // Clients pay a deposit up front; it's yours to keep even if the job fails.
-    active.advance = Math.round(this.getContractPayout(active) * (demand ? Demand.advanceShare(active) : ADVANCE_SHARE));
+    const warrant = Warrants.isWarrant(active);
+    active.advance = warrant ? 0 : Math.round(this.getContractPayout(active) * (demand ? Demand.advanceShare(active) : ADVANCE_SHARE));
     this.company.cash += active.advance;
     this.trackFinance({ income: active.advance });
     FlightEquipment.useMiningDrones(this.ship, active);
@@ -1546,7 +1576,8 @@ export default class GameSession {
     ServiceRoutes.trialDeparture(this, active, days);
     if (fromChain) SupplyChain.awardChainContract(this);
     if (demand) Demand.departTender(this, demand, days);
-    return this.say(`Contract accepted: ${active.type} to ${systemById[active.destination].short}. ${formatTallies(active.advance)} deposit received. Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll ${formatTallies(toll)}.` : ''}${this.fuelMarginNote()}`);
+    const terms = warrant ? 'Escrow releases on confirmed capture.' : `${formatTallies(active.advance)} deposit received.`;
+    return this.say(`Contract accepted: ${active.type} to ${systemById[active.destination].short}. ${terms} Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll ${formatTallies(toll)}.` : ''}${this.fuelMarginNote()}`);
   }
 
   getContractExit() {
@@ -1575,6 +1606,8 @@ export default class GameSession {
     const { rng, company, ship } = this;
     const contract = ship.activeContract;
     if (!contract) return;
+    const warrant = Warrants.isWarrant(contract);
+    result = Warrants.arrivalResult(this, contract, result);
     const decider = this.getContractSkill(contract).actor;
     if (contract.jobLead && decider?.name !== contract.jobLead && decider) {
       noteJobMoment(contract, this.day, decider.name + ' took over when ' + contract.jobLead + ' was unavailable.', [decider]);
@@ -1584,7 +1617,7 @@ export default class GameSession {
     let paid = contract.advance ?? 0;
     if (result === 'SUCCESS') {
       let payout = this.getContractSuccessPayout(contract);
-      const bonus = Work.successBonus(rules, rng);
+      const bonus = warrant ? { mult: 1, note: '' } : Work.successBonus(rules, rng);
       payout *= bonus.mult;
       const extra = bonus.note + lawNote;
       Work.jobWear(ship, rules, rng);
@@ -1599,7 +1632,7 @@ export default class GameSession {
       this.stats.missionsSucceeded += 1;
       this.say(`Contract complete: ${contract.type}. Paid ${formatTallies(payout)} in total (${formatTallies(due)} on delivery).${extra}`);
     } else if (result === 'PARTIAL') {
-      const payout = Math.round(this.getContractPayout(contract) * 0.55);
+      const payout = warrant ? 0 : Math.round(this.getContractPayout(contract) * 0.55);
       const due = Math.max(0, payout - (contract.advance ?? 0));
       paid += due;
       company.cash += due;
@@ -1609,7 +1642,7 @@ export default class GameSession {
       Work.jobWear(ship, rules, rng);
       if (!rules.illegal) this.changeReputation(1);
       this.stats.missionsPartial += 1;
-      this.say(`Contract partial: ${contract.type}. Paid 55%: ${formatTallies(due)} on top of the deposit. Crew fatigue up.${lawNote}`);
+      if (!warrant) this.say(`Contract partial: ${contract.type}. Paid 55%: ${formatTallies(due)} on top of the deposit. Crew fatigue up.${lawNote}`);
     } else {
       const damage = ship.applyDamage(rng.int(4, 14) * rules.damageMult * this.mod('damageMult'));
       company.crew.forEach((c) => { c.morale = clamp(c.morale - Math.max(1, rng.int(3, 9) - Math.round(c.resolve / 30))); });
@@ -1633,6 +1666,7 @@ export default class GameSession {
     const { ship } = this;
     rememberJob(this.day, this.company.crew, ship, contract, result, { abandoned, actor });
     FrontierWork.recordFrontierWork(this, contract, result, abandoned);
+    Warrants.finishWarrant(this, contract, result, abandoned);
     if (!abandoned) SurveyCharts.recordSurveyJob(this, this, contract, result, Course.lanePlaces(contract.origin, contract.destination));
     ship.totalMissionsCompleted += 1;
     ship.historyLog.unshift(`Day ${this.day}: ${contract.type} ${abandoned ? 'abandoned' : `resolved as ${result}`}.`);
@@ -1897,6 +1931,8 @@ export default class GameSession {
     ShipRecovery.recoveryDay(this);
     this.processLoan();
     this.checkSolvency();
+    Pursuit.pursuitDay(this);
+    Warrants.refreshWarrants(this);
     this.stats.peakCash = Math.max(this.stats.peakCash, company.cash);
     if (company.cash < 0) this.stats.daysInDebt += 1;
     if (day % QUARTER_DAYS === 0 && !this.isOver) this.closeQuarter();
@@ -2017,6 +2053,7 @@ export default class GameSession {
     }
     ship.travelPlan = null;
     Debt.inspectHull(this, 'flagship', ship);
+    Pursuit.recordSighting(this);
     if (!this.taskFleetFor(FleetCommand.FLAGSHIP)?.run) this.finishFlagshipDepartures();
     Contacts.notePort(this, ship.location);
     this.contractBoard.refreshContracts(this.day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
@@ -2089,6 +2126,7 @@ export default class GameSession {
     if (this.loan.balance > 0.5) return;
     this.loan.balance = 0;
     Debt.closeDefault(this);
+    Pursuit.syncCase(this);
     if (this.loan.paidOffDay) return;
     this.loan.paidOffDay = this.day;
     if (this.status === 'playing' && this.scenario !== 'derelict') {
@@ -2257,6 +2295,8 @@ export default class GameSession {
       shipRecovery: this.getShipRecoveryView(),
       currentSystem: ship.location,
       systems,
+      lenderPursuit: { ...this.getRecoveryPursuit(), spent: this.recoveryPursuit.spent },
+      pirateWarrants: Warrants.warrantReport(this),
       currentContracts: this.contractBoard.contracts,
       company: { name: company.name, cash: company.cash, crew: company.crew.length, crewEfficiency: company.crewEfficiency ?? 0 },
       crew: company.crew.map((c) => ({

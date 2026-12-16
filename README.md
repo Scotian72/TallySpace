@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.57**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.58**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -199,6 +199,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.58 — Lender pursuit and pirate warrants
+
+- During default, a bonded port can report the flagship’s registry and yard value. The lender hires when expected recovery covers the cost and money remains in its pursuit budget. The cutter searches from the last verified port and travels open lanes within that region.
+- Use **Lender pursuit** on the Bridge or in Finances to see the sighting, reported ETA and expiry. Leave for a port that shares no recovery reports, attempt a breakaway at a berth check, or negotiate a stand-down that pays down loan principal. An outstanding default still gives bonded ports impound authority.
+- Arclight, Halvorsen and Slag Hook post timed pirate warrants. The sponsor holds a fixed reward in escrow until a confirmed capture. A missed deadline, abandoned hunt or escaped target returns the reward to the sponsor.
 
 ### v3.6.57 — Loan default and crew arrears
 

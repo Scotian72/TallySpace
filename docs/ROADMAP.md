@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.57)
+## 1. Where things stand (v3.6.58)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.58 adds a lender-funded recovery cutter with registry sightings, berth checks, a negotiated principal payment, and a breakaway with a hull-damage risk. Three funded pirate warrants use local public boards and deadlines. The [current game audit](GAME-AUDIT-v3.6.58.md) prioritizes a clearer opening, the first profitable second ship, and sharper differences between ports.
 
 V3.6.57 makes default playable through port enforcement, shadow contracts, asset sales and surrender, and wage arrears that affect retention and command loyalty.
 

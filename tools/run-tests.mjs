@@ -1,6 +1,8 @@
 // Usage: node tools/run-tests.mjs   (or: npm test)
 // Regression tests for the engine. No dependencies, no browser needed.
 import assert from 'node:assert/strict';
+import * as Pursuit from '../src/engine/RecoveryPursuit.js';
+import * as Warrants from '../src/engine/PirateWarrants.js';
 import { readFileSync } from 'node:fs';
 import { crewStrain, reviewOpen, safetyBlocker } from '../src/engine/CrewSafety.js';
 import { advanceDepartures } from '../src/engine/CrewDepartures.js';
@@ -8955,6 +8957,169 @@ test('DB11 an impounded skiff must be released before its carrier can berth it',
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
+
+test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {
+  const g = defaultAt(newTestGame(), 'hollow-drift');
+  g.day += 2;
+  Pursuit.pursuitDay(g);
+  assert.equal(g.getRecoveryPursuit().hunt, null);
+  g.ship.location = 'arclight-yard';
+  Pursuit.recordSighting(g);
+  const balance = g.loan.balance;
+  g.loan.balance = 18000;
+  g.ship.location = 'blackline-expanse';
+  Pursuit.pursuitDay(g);
+  assert.equal(g.getRecoveryPursuit().hunt, null);
+  g.loan.balance = balance;
+  g.recoveryPursuit.spent = 30000;
+  Pursuit.pursuitDay(g);
+  assert.equal(g.getRecoveryPursuit().hunt, null);
+  g.recoveryPursuit.spent = 0;
+  Pursuit.pursuitDay(g);
+  assert.equal(g.getRecoveryPursuit().hunt.port, 'arclight-yard');
+  assert.equal(g.recoveryPursuit.spent, 2400);
+  assert.equal(g.getRecoveryPursuit().offer, null);
+});
+
+function hunterAfterBribe() {
+  const g = defaultAt(newTestGame(), 'arclight-yard');
+  g.day += 2;
+  g.company.cash = 18000;
+  assert.ok(g.debtAction('bribe', 'flagship').ok);
+  assert.equal(g.getRecoveryPursuit().hunt.port, 'arclight-yard');
+  assert.equal(g.getRecoveryPursuit().offer, null);
+  return g;
+}
+
+test('PH2 the cutter travels from the last report and expires while the player stays off the registry', () => {
+  const g = hunterAfterBribe();
+  g.ship.location = 'blackline-expanse';
+  const start = g.day;
+  g.day += 2;
+  Pursuit.recordSighting(g);
+  Pursuit.pursuitDay(g);
+  const { sighting, hunt } = g.getRecoveryPursuit();
+  assert.equal(sighting.day, start);
+  assert.equal(hunt.leg.to, 'hollow-drift');
+  assert.ok(hunt.leg.eta > g.day);
+  const loaded = GameSession.fromSave(g.toSave());
+  assert.deepEqual(loaded.getRecoveryPursuit().hunt, hunt);
+  loaded.day = hunt.leg.eta;
+  Pursuit.pursuitDay(loaded);
+  assert.equal(loaded.getRecoveryPursuit().hunt.port, 'hollow-drift');
+  assert.equal(loaded.getRecoveryPursuit().offer, null);
+  loaded.day = hunt.expires + 1;
+  Pursuit.pursuitDay(loaded);
+  assert.equal(loaded.getRecoveryPursuit().hunt, null);
+  assert.equal(loaded.recoveryPursuit.spent, 2400);
+  assert.ok(loaded.getRecoveryPursuit().reports.some((r) => /expire/.test(r)));
+});
+
+test('PH3 a physical contact blocks departure and one negotiated payment reduces the balance', () => {
+  const g = hunterAfterBribe();
+  g.ship.location = 'hollow-drift';
+  g.day += 2;
+  Pursuit.pursuitDay(g);
+  g.day = g.getRecoveryPursuit().hunt.leg.eta;
+  Pursuit.pursuitDay(g);
+  const loaded = GameSession.fromSave(g.toSave());
+  const payment = loaded.getRecoveryPursuit().offer.payment;
+  const { balance } = loaded.loan;
+  const cash = loaded.company.cash;
+  assert.match(loaded.getLaunchBlocker(0), /recovery cutter/);
+  assert.ok(loaded.respondToPursuit('negotiate').ok);
+  assert.equal(loaded.loan.balance, balance - payment);
+  assert.equal(loaded.company.cash, cash - payment);
+  assert.equal(loaded.getRecoveryPursuit().hunt, null);
+  assert.ok(loaded.getDebtRecovery().active);
+  assert.ok(!loaded.respondToPursuit('negotiate').ok);
+  assert.doesNotMatch(loaded.getLaunchBlocker(0) ?? '', /recovery cutter/);
+});
+
+test('PH4 failed breakaway cannot be spammed and the loan cure releases the cutter', () => {
+  const g = hunterAfterBribe();
+  g.day += 2;
+  g.rng.int = () => 100;
+  assert.ok(!g.getRecoveryPursuit().offer.clamped);
+  g.respondToPursuit('evade');
+  assert.ok(g.getRecoveryPursuit().offer.clamped);
+  const loaded = GameSession.fromSave(g.toSave());
+  assert.ok(loaded.getRecoveryPursuit().offer.clamped);
+  assert.ok(!loaded.respondToPursuit('evade').ok);
+  assert.ok(loaded.debtAction('settle').ok);
+  assert.equal(loaded.getRecoveryPursuit().hunt, null);
+  assert.equal(loaded.getDebtRecovery().active, false);
+});
+
+test('PH5 a named pirate warrant pays its one escrow only for a timely capture', () => {
+  for (const scenario of ['success', 'late', 'partial']) {
+    const g = newTestGame();
+    g.ship.location = 'arclight-yard';
+    g.ship.fuel = g.getFuelCapacity();
+    g.day = 10;
+    Warrants.refreshWarrants(g);
+    const job = g.contractBoard.contracts.find(({ id }) => id === 'PW-COPPER');
+    assert.equal(g.getContractQuote(job).payout, 6400);
+    assert.ok(g.acceptContract(job.id).ok);
+    assert.equal(g.ship.activeContract.advance, 0);
+    if (scenario === 'late') g.day = job.expiryDay + 1;
+    const cash = g.company.cash;
+    g.resolveContract(scenario === 'partial' ? 'PARTIAL' : 'SUCCESS');
+    assert.equal(g.company.cash, cash + (scenario === 'success' ? 6400 : 0));
+    const loaded = GameSession.fromSave(g.toSave());
+    assert.equal(Warrants.warrantReport(loaded)[0].disbursed, scenario === 'success' ? 6400 : 0);
+    loaded.ship.travelPlan = null;
+    Warrants.refreshWarrants(loaded);
+    assert.ok(!loaded.contractBoard.contracts.some(({ id }) => id === job.id));
+  }
+});
+
+test('PH6 a newer registry report redirects the cutter after its current hop', () => {
+  const g = hunterAfterBribe();
+  g.ship.location = 'blackline-expanse';
+  g.day += 2;
+  Pursuit.pursuitDay(g);
+  const firstLeg = g.getRecoveryPursuit().hunt.leg;
+  assert.equal(firstLeg.to, 'hollow-drift');
+  g.day += 1;
+  g.ship.location = 'kejik-gate';
+  Pursuit.recordSighting(g);
+  g.ship.location = 'blackline-expanse';
+  Pursuit.pursuitDay(g);
+  assert.deepEqual(g.getRecoveryPursuit().hunt.leg, firstLeg);
+  g.day = firstLeg.eta;
+  Pursuit.pursuitDay(g);
+  const loaded = GameSession.fromSave(g.toSave());
+  assert.equal(loaded.getRecoveryPursuit().sighting.port, 'kejik-gate');
+  assert.equal(loaded.getRecoveryPursuit().hunt.port, 'hollow-drift');
+  loaded.day += 2;
+  Pursuit.pursuitDay(loaded);
+  assert.equal(loaded.getRecoveryPursuit().hunt.leg.to, 'kejik-gate');
+});
+
+test('PH7 custody pays the reserved reward once after a harbor clearance expires', () => {
+  const g = hunterAfterBribe();
+  g.day += 4;
+  assert.match(g.getImpoundBlocker('flagship', g.ship), /impounded/);
+  g.inspectRecoveryHull('flagship', g.ship);
+  Pursuit.pursuitDay(g);
+  assert.equal(g.recoveryPursuit.spent, 9600);
+  assert.equal(g.getRecoveryPursuit().hunt, null);
+  Pursuit.pursuitDay(g);
+  assert.equal(g.recoveryPursuit.spent, 9600);
+});
+
+test('PH8 a successful breakaway releases the berth without paying principal', () => {
+  const g = hunterAfterBribe();
+  const balance = g.loan.balance;
+  g.day += 2;
+  g.rng.int = () => 1;
+  assert.match(g.getLaunchBlocker(0), /recovery cutter/);
+  assert.ok(g.respondToPursuit('evade').ok);
+  assert.equal(g.loan.balance, balance);
+  assert.equal(g.recoveryPursuit.spent, 2400);
+  assert.equal(g.getLaunchBlocker(0), null);
+});
 
 let failed = 0;
 for (const { name, fn } of tests) {

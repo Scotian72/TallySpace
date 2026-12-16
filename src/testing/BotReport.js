@@ -1,3 +1,4 @@
+import { warrantReport } from '../engine/PirateWarrants.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
 import { commandReadiness } from '../engine/CrewCareer.js';
 import { OUTER_DEMAND_ROUTES } from '../data/outerDemand.js';
@@ -43,6 +44,8 @@ export function finalizeBotReport(report, session) {
   report.defaults = session.debtRecovery.cases;
   report.loanInDefault = session.debtRecovery.opened !== null;
   report.portBribes = session.debtRecovery.bribes;
+  report.lenderPursuit = { ...session.getRecoveryPursuit(), spent: session.recoveryPursuit.spent };
+  report.pirateWarrants = warrantReport(session).filter(({ outcome }) => outcome && outcome !== 'expired');
   report.wageArrears = session.getWageArrears().total;
   report.fleetSize = session.fleet?.length ?? 0;
   report.fleetJobs = { ...(session.stats.fleetJobs ?? { succeeded: 0, partial: 0, failed: 0 }) };
