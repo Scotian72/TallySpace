@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.60**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.61**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -71,6 +71,7 @@ Open **Mining claims** on the Bridge’s sector chart. Dock at a prospect, run a
 - **Work it yourself.** Load ore from the depot into your hold, fly it to a regional refinery and sell through the claim card or Market. Assayed ore counts against cargo space. The refinery buys only what it can afford and fit in its feed bin.
 - **Send a captain.** Give a fitted fleet ship a captain, dispatch it into the region and assign it from the claim card. It batches shifts into loads suited to its hold, hauls them to the selected refinery and returns for more. Change buyers when docked, or return unsold ore to the depot and release the ship.
 - **Pay for protection when it earns its keep.** An ore load adds a day to transit. Raiders can steal concentrate and damage the hull. A hired escort costs 1,050 GT per loaded crossing and usually fights them off. Safer sectors lower the risk.
+- **Assign a company escort.** On the claim card, assign a rigged miner first, then open **Assign a company escort** and choose an available armed ship and captain. They rendezvous and travel together while your flagship takes other jobs. Your company pays the escort crew even while the mine builds a load.
 - **Read the mine accounts.** The ledger tracks sales, registration, payroll, fuel purchased, dock fees, repairs, supplies and escorts. Refineries turn stored ore into market stock and use finite export orders to fund purchases. See the [mining playthrough](docs/MINING-PLAYTHROUGH-v3.6.60.md).
 
 ## Fleet composition and ship fitting
@@ -216,6 +217,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.61 — Company escorts for mining claims
+
+- Assign an armed fleet ship and captain to escort a mining ship from the claim on the sector chart. The escort meets the miner and shares its loaded and return voyages. If pirates attack, the captain defends the miner and reports damage and cargo lost.
+- The claim shows the escort’s payroll, fuel, fees and repairs separately from the miner’s expenses and the hired escort charge. See the [browser cost comparison](docs/MINING-ESCORTS-v3.6.61.md).
 
 ### v3.6.60 — Mining claims and refinery buyers
 

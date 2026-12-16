@@ -1015,15 +1015,17 @@ export function sellFleetShip(s, entryId, { surrender = false } = {}) {
 export function runFleetDay(s) {
   if (!s.fleet?.length || s.isOver) return;
   pruneFollowUps(s);
-  s.fleet.forEach((entry) => fleetDay(s, entry));
+  const underway = new Set(s.fleet.filter(({ ship }) => ship.travelPlan).map(({ id }) => id));
+  s.fleet.forEach((entry) => fleetDay(s, entry, underway.has(entry.id)));
   s.fleet.forEach((entry) => advanceCaptainAuthority(s, entry));
 }
 
-function fleetDay(s, entry) {
+function fleetDay(s, entry, wasUnderway) {
   const { ship } = entry;
   const view = fleetView(s, entry);
   const mods = view.getModifiers();
   const docked = !ship.travelPlan;
+  const justLaunched = !wasUnderway && Mining.onMiningConvoy(s, entry);
   // Wages are paid with the company payroll; this books them to the ship.
   const payroll = crewPay(s, entry);
   entry.totals.costs += payroll;
@@ -1031,7 +1033,7 @@ function fleetDay(s, entry) {
   ServiceRoutes.recordFleetCost(s, entry, 'wages', payroll);
   Demand.recordFleetCost(s, entry, 'wages', payroll);
   Mining.recordFleetCost(s, entry, 'wages', payroll);
-  if (docked) spend(s, entry, systemById[ship.location].dockFee ?? 0, 'fees');
+  if (docked || justLaunched) spend(s, entry, systemById[ship.location].dockFee ?? 0, 'fees');
   if (docked) {
     Debt.inspectHull(s, entry.id, ship);
     if (maybeMissedWageTheft(s, entry)) return;
@@ -1050,8 +1052,8 @@ function fleetDay(s, entry) {
   if (docked && maybeStealShip(s, entry)) return;
   if (docked) handleResignation(s, entry);
   if (docked) portDay(s, entry, view);
-  else travelDay(s, entry, view, mods);
-  if (!entry.rescue && !s.taskFleetFor(entry.id)?.run?.contact?.fight) maybeFleetCall(s, entry);
+  else if (!justLaunched) travelDay(s, entry, view, mods);
+  if (!entry.rescue && !Mining.onMiningConvoy(s, entry) && !s.taskFleetFor(entry.id)?.run?.contact?.fight) maybeFleetCall(s, entry);
 }
 
 function crewDay(s, entry, mods, docked) {
@@ -1423,7 +1425,8 @@ function travelDay(s, entry, view, mods) {
     ship.fuel = Math.max(0, ship.fuel - burn);
     return;
   }
-  if (waitForRelief(s, entry, view, burn)) return;
+  const convoy = Mining.onMiningConvoy(s, entry);
+  if (!convoy && waitForRelief(s, entry, view, burn)) return;
   Mining.checkRaid(s, entry);
   if (ship.fuel >= burn) {
     ship.fuel -= burn;
@@ -1434,8 +1437,8 @@ function travelDay(s, entry, view, mods) {
     report(s, entry, `Ran dry mid-lane: emergency tender, ${formatTallies((15 * price))}.`);
     noteJobMoment(ship.activeContract, s.day, 'Ran out of fuel and waited for an emergency tender.', entry.crew, true);
   }
-  // Trouble on the way. Fleet captains handle it themselves.
-  if (plan.daysRemaining > 1 && rng.next() < 0.05 * modValue(mods, 'incidentMult')) {
+  // Independent incidents would move the paired ships onto different clocks.
+  if (!convoy && plan.daysRemaining > 1 && rng.next() < 0.05 * modValue(mods, 'incidentMult')) {
     if (rng.next() < 0.5) {
       const damage = ship.applyDamage(rng.int(2, 7) * modValue(mods, 'damageMult'));
       report(s, entry, `Ran into trouble between stations: hull -${damage}.`, false);

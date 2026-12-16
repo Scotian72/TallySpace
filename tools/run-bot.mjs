@@ -3,7 +3,7 @@
 import { CURRENCY_PLURAL, CURRENCY_CODE, formatTallies } from '../src/currency.js';
 import AutoplayBot from '../src/testing/AutoplayBot.js';
 import { starterShips } from '../src/data/starterShips.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newHangarGame, newFlightDeckGame, newRecoveryGame, newContactGame, newDemandGame, orderTestFleets } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newHangarGame, newFlightDeckGame, newRecoveryGame, newContactGame, newDemandGame, newMiningEscortGame, orderTestFleets } from './helpers.mjs';
 import { startCombat } from '../src/engine/Combat.js';
 import { CINDER_CHAIN } from '../src/data/supplyChain.js';
 import { contractWorld } from '../src/engine/Reach.js';
@@ -32,8 +32,8 @@ const contact = process.env.BOT_CONTACT ?? null;
 const demand = process.env.BOT_DEMAND ?? null;
 const frontier = process.env.BOT_FRONTIER ?? null;
 const frontierSchools = Object.keys(TRAINING_PORTS).filter((id) => Object.hasOwn(OUTER_WORK, id));
-if (mining && (!['escort', 'bare', 'solo'].includes(mining) || start !== 'classic' || cinder || fullFleets || recovery || demand || contact || frontier || robotics)) {
-  throw new Error('BOT_MINING takes escort, bare, or solo and uses a separate Classic fixture.');
+if (mining && (!['escort', 'bare', 'solo', 'own'].includes(mining) || start !== 'classic' || cinder || fullFleets || recovery || demand || contact || frontier || robotics)) {
+  throw new Error('BOT_MINING takes own, escort, bare, or solo and uses a separate Classic fixture.');
 }
 if (frontier && (start !== 'classic' || cinder || fullFleets || recovery || demand || contact || hangar || flightDeck
   || (frontier !== 'all' && !Object.hasOwn(OUTER_WORK, frontier)))) {
@@ -65,13 +65,14 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   const rows = [];
   for (let i = 0; i < runs; i += 1) {
     const deckSetup = { seed: 1000 + i, difficulty, specialty: ship.id };
-    const game = mining && mining !== 'solo' ? newFleetCommandGame({ seed: 1000 + i, difficulty, shipId: ship.id, shipCount: 2 }) : demand ? newDemandGame({ seed: 1000 + i, difficulty, shipId: ship.id, danger: ['hired', 'own', 'escort'].includes(demand), ownEscort: demand === 'own', underfunded: demand === 'unfunded' })
+    const game = mining === 'own' ? newMiningEscortGame({ seed: 1000 + i, difficulty, shipId: ship.id })
+      : mining && mining !== 'solo' ? newFleetCommandGame({ seed: 1000 + i, difficulty, shipId: ship.id, shipCount: 2 }) : demand ? newDemandGame({ seed: 1000 + i, difficulty, shipId: ship.id, danger: ['hired', 'own', 'escort'].includes(demand), ownEscort: demand === 'own', underfunded: demand === 'unfunded' })
       : contact ? newContactGame({ seed: 1000 + i, difficulty, shipId: ship.id, place: ['trade', 'pass'].includes(contact) ? EXCHANGE.staging : BORDER.staging })
       : flightDeck ? newFlightDeckGame({ ...deckSetup, prepared: true }) : hangar ? newHangarGame(deckSetup) : start === 'derelict'
       ? newDerelictGame({ seed: 1000 + i, difficulty, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
       : recovery ? newRecoveryGame({ seed: 1000 + i, shipId: ship.id, difficulty }).game
         : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
-    if (mining) {
+    if (mining && mining !== 'own') {
       game.day = 8;
       game.ship.location = 'ember-wells';
       game.ship.modules = ['mining-rig'];

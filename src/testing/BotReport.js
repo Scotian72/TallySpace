@@ -84,7 +84,7 @@ export function finalizeBotReport(report, session) {
     out.lost += claim.lost;
     out.receipts += claim.manual.receipts + claim.fleet.receipts;
     out.costs += claim.setup;
-    for (const account of [claim.manual, claim.fleet]) {
+    for (const account of [claim.manual, claim.fleet, claim.companyEscort]) {
       out.costs += Object.entries(account).reduce((cost, [key, value]) => key === 'receipts' ? cost : cost + value, 0);
     }
     return out;

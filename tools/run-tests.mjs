@@ -39,7 +39,7 @@ import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.j
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS, OUTER_YARD_MODULES } from '../src/data/outerShipyards.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newInstructorGame, newLongRoadGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newInstructorGame, newLongRoadGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame, newMiningEscortGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
@@ -9195,6 +9195,63 @@ test('MX5 full or insolvent refineries reject ore without paying or consuming it
   assert.ok(!g.miningAction('sell', 'ember').ok);
   assert.equal(g.company.cash, cash);
   assert.equal(g.getMiningCargo(), qty);
+});
+
+function miningConvoyGame() {
+  const g = newMiningEscortGame();
+  mineEmber(g);
+  const [miner, escort] = g.fleet;
+  assert.ok(g.miningAction('assign', 'ember', miner.id).ok);
+  assert.ok(!g.miningAction('assign-escort', 'ember', miner.id).ok);
+  assert.ok(g.miningAction('assign-escort', 'ember', escort.id).ok);
+  return { g, miner, escort };
+}
+
+function reachMiningConvoy(g, limit = 26) {
+  for (let i = 0; i < limit && !g.mining.claims.ember.assignment.convoy; i++) play(g, 1);
+  assert.ok(g.mining.claims.ember.assignment.convoy, 'a real convoy departed');
+}
+
+test('MX6 a company escort rendezvouses, shares the miner’s clock and books its own expenses', () => {
+  const { g, miner, escort } = miningConvoyGame();
+  escort.ship.location = 'slag-hook';
+  assert.ok(!g.fleetCommandAction('ship-dispatch', escort.id, 'tern-kilns', 'hold').ok);
+  g.fleet.reverse();
+  reachMiningConvoy(g);
+  assert.equal(miner.ship.travelPlan.from, 'ember-wells');
+  assert.equal(escort.ship.travelPlan.from, 'ember-wells');
+  assert.equal(miner.ship.travelPlan.to, escort.ship.travelPlan.to);
+  assert.equal(miner.ship.travelPlan.daysRemaining, escort.ship.travelPlan.daysRemaining);
+  assert.ok(!g.miningAction('release-escort', 'ember').ok);
+  const loaded = roundTrip(g);
+  assert.equal(loaded.getMiningAssignment(escort.id), 'ember');
+  assert.equal(loaded.mining.claims.ember.assignment.escortId, escort.id);
+  for (let i = 0; i < 12 && !loaded.mining.claims.ember.sold; i++) play(loaded, 1);
+  const book = loaded.mining.claims.ember;
+  assert.ok(book.sold > 0 && book.companyEscort.fuel > 0 && book.companyEscort.payroll > 0 && book.companyEscort.dock > 0);
+  assert.equal(book.fleet.escort, 0);
+  assert.ok(loaded.miningAction('release-escort', 'ember').ok);
+  assert.equal(loaded.getMiningAssignment(escort.id), null);
+  assert.deepEqual(Mining.miningProblems(loaded), []);
+});
+
+test('MX7 company guns intercept ore raiders and the screen damage survives reload', () => {
+  const { g, miner, escort } = miningConvoyGame();
+  reachMiningConvoy(g);
+  const holder = g.mining.claims.ember.assignment;
+  const qty = holder.cargo;
+  const hull = escort.ship.integrity;
+  miner.ship.travelPlan.daysRemaining = 1;
+  escort.ship.travelPlan.daysRemaining = 1;
+  g.rng.int = () => 18;
+  Mining.checkRaid(g, miner);
+  assert.equal(qty, holder.cargo);
+  assert.ok(escort.ship.integrity < hull);
+  assert.match(g.mining.claims.ember.reports[0], /Kiln Watch intercepted ore raiders/);
+  const loaded = roundTrip(g);
+  Mining.checkRaid(loaded, loaded.getFleetShip(miner.id));
+  assert.equal(loaded.getFleetShip(escort.id).ship.integrity, escort.ship.integrity);
+  assert.equal(loaded.mining.claims.ember.assignment.cargo, qty);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

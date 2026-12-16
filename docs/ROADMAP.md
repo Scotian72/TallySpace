@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.60)
+## 1. Where things stand (v3.6.61)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.61 adds a company escort to the mining claim. The two captains rendezvous, move together and handle pirates offscreen, and the claim records the escort’s actual operating costs. The [browser comparison](MINING-ESCORTS-v3.6.61.md) covers the first load in both runs.
 
 V3.6.60 makes mineral deposits a persistent business. Survey 16 fields in 12 regions, work them by hand or through an assigned captain, and sell to fourteen refineries whose feed and order balances can fill or run out. Loaded ore ships lose time and face raiders. Escort, repair and purchase costs show in the claim ledger. The [mining playthrough](MINING-PLAYTHROUGH-v3.6.60.md) includes a matched escorted and unescorted run.
 

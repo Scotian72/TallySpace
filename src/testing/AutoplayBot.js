@@ -520,6 +520,7 @@ export default class AutoplayBot {
   manageMining() {
     const s = this.session;
     const site = s.getMiningView('cinder-belt').find(({ id }) => id === 'ember');
+    if (!site) return false;
     const order = (kind, value) => this.act('MINE_' + kind.toUpperCase(), s.miningAction(kind, 'ember', value));
     if (!site.scan && site.atSite) {
       order('survey');
@@ -536,6 +537,10 @@ export default class AutoplayBot {
         if (candidate) {
           order('assign', candidate.id);
           if (this.mining === 'escort') order('fleet-cover');
+          if (this.mining === 'own') {
+            const escort = s.getMiningView('cinder-belt').find(({ id }) => id === 'ember').escorts.find(({ blocker }) => !blocker);
+            if (escort) order('assign-escort', escort.id);
+          }
         }
       }
       return false;

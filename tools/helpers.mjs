@@ -7,7 +7,7 @@ import { maybeStealShip } from '../src/engine/ShipRecovery.js';
 import { DERELICT_RULES, DERELICT_SYSTEMS } from '../src/data/derelict.js';
 import { DEMAND_ROUTES, DEMAND_RULES } from '../src/data/demand.js';
 import { demandDay } from '../src/engine/Demand.js';
-import { forceCondition } from '../src/engine/Reach.js';
+import { contractWorld, forceCondition } from '../src/engine/Reach.js';
 import { SHIP_CLASSES } from '../src/data/shipyard.js';
 import { startCombat } from '../src/engine/Combat.js';
 import { notePort } from '../src/engine/Contacts.js';
@@ -41,6 +41,46 @@ export function newDerelictGame({ seed = 1234, archetypeId = captainArchetypes[1
 // A solvent Classic operator with enough yard stock to exercise concurrent
 // fleets. Only starting resources are seeded. Commands and voyages use the
 // same entry points as a normal career.
+export function newMiningEscortGame({ seed = 1234, difficulty = 'normal', shipId } = {}) {
+  const game = newFleetCommandGame({ seed, difficulty, shipId, shipCount: 2 });
+  const yard = game.ship.location;
+  game.shipMarket[yard] = { day: game.day, listings: [
+    { id: 'U-screen-test', name: 'Kiln Watch', classId: 'warden', condition: 86, quirks: [], ageYears: 3, price: 140000, registry: 'NC-5301' },
+  ] };
+  const bought = game.buyUsedForFleet('U-screen-test', false);
+  if (!bought.ok) throw new Error(bought.message);
+  const escort = game.fleet.at(-1);
+  while (escort.crew.length < escort.ship.minCrew) {
+    if (!game.company.availableCrew.length) game.generateRecruitmentPool();
+    const pool = game.company.availableCrew;
+    const index = pool.reduce((best, person, at) => person.attributes.tactical > pool[best].attributes.tactical ? at : best, 0);
+    const hired = game.hireToFleet(escort.id, index);
+    if (!hired.ok) throw new Error(hired.message);
+  }
+  game.setFleetOrder(escort.id, 'calls', 'captain');
+  game.setFleetOrder(escort.id, 'hold', true);
+  game.setFleetOrder(escort.id, 'repairBelow', 80);
+  escort.ship.compartments.hull = 83;
+  escort.ship.integrity = 83;
+  const miner = game.fleet[0];
+  miner.ship.modules = ['mining-rig'];
+  for (const entry of game.fleet) {
+    entry.ship.location = 'ember-wells';
+    entry.ship.fuel = 8;
+  }
+  game.day = 8;
+  game.ship.location = 'ember-wells';
+  game.ship.fuel = game.getFuelCapacity();
+  game.company.cash = 65000;
+  game.loan.balance = 0;
+  game.status = 'freeplay';
+  game.reputation = 42;
+  game.introductions.push('intro-marrow');
+  game.generateRecruitmentPool();
+  game.contractBoard.refreshContracts(game.day, game.ship.location, { reputation: game.reputation, world: contractWorld(game) });
+  return game;
+}
+
 export function newFleetCommandGame({ seed = 1235, difficulty = 'normal', shipId, shipCount = TASK_FLEET_RULES.groupLimit * TASK_FLEET_RULES.shipsPerGroup } = {}) {
   const game = newTestGame({ seed, difficulty, shipId });
   game.company.cash = shipCount * 300000 + 300000;

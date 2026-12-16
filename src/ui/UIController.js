@@ -1304,9 +1304,10 @@ export default class UIController {
       ${line('Dock fees', claim.manual.dock + claim.fleet.dock)}
       ${line('Repairs', claim.manual.repair + claim.fleet.repair)}
       ${line('Cutting supplies', claim.manual.supplies + claim.fleet.supplies)}
-      ${line('Escorts', claim.manual.escort + claim.fleet.escort)}
+      ${line('Hired escorts', claim.manual.escort + claim.fleet.escort)}
+      ${line('Company escort', claim.companyEscort.costs)}
       ${line('Other running costs', claim.manual.other + claim.fleet.other)}
-      <div><dt>Net after expenses</dt><dd>${signed(claim.manual.net + claim.fleet.net - claim.setup)}</dd></div>
+      <div><dt>Net after expenses</dt><dd>${signed(claim.manual.net + claim.fleet.net - claim.companyEscort.costs - claim.setup)}</dd></div>
     </dl>`;
     return `<section class="panel mining-panel" ${market ? '' : 'id="mining-chart"'} aria-label="${market ? 'Claim ore aboard' : 'Mining claims'}">
       <div class="panel-head"><h2>${market ? 'Claim ore aboard' : 'Mining claims'}</h2></div>
@@ -1340,10 +1341,18 @@ export default class UIController {
               ${assignment ? `<p>${esc(assignment.ship)} · Captain ${esc(assignment.captain ?? 'unassigned')} · ${assignment.cargo} ore aboard</p>
                 <p class="subtext">${assignment.eta ? `Arrival on day ${assignment.eta}` : assignment.ready ? `Cutting until day ${assignment.ready}` : 'Docked'}
                   · Buyer ${port(assignment.destination)}</p>
-                <div class="controls">${command('fleet-cover', assignment.hired ? 'Remove standing escort' : 'Hire escort on loaded crossings · ' + money(MINING_RULES.escortPrice))}
+                ${assignment.escort ? `<p><strong>Company escort · ${esc(assignment.escort.name)}</strong> · Captain ${esc(assignment.escort.captain ?? 'unassigned')}<br>
+                  ${esc(assignment.escort.status)} · ${money(assignment.escort.wages)}/day payroll</p>
+                  ${assignment.escort.blocker ? `<p class="subtext">${esc(assignment.escort.blocker)}</p>` : ''}` : ''}
+                <div class="controls">${assignment.escort ? command('release-escort', 'Release company escort', Boolean(assignment.convoy))
+                  : command('fleet-cover', assignment.hired ? 'Remove standing escort' : 'Hire escort on loaded crossings · ' + money(MINING_RULES.escortPrice))}
                   ${assignment.cargo && !assignment.canRelease ? command('return-load', 'Return load to claim and hold', Boolean(assignment.eta)) : ''}
                   ${command('release', 'Release mining ship', !assignment.canRelease)}</div>
-                  ${claim.outlets.filter((offer) => offer.port !== assignment.destination).map((offer) => command('buyer', `Use ${systemById[offer.port].short} as buyer`, Boolean(assignment.eta), offer.port)).join(' ')}`
+                  ${claim.outlets.filter((offer) => offer.port !== assignment.destination).map((offer) => command('buyer', `Use ${systemById[offer.port].short} as buyer`, Boolean(assignment.eta), offer.port)).join(' ')}
+                  ${!assignment.escort && claim.escorts.length ? `<details><summary>Assign a company escort</summary>
+                    <p class="subtext">Your escort rendezvouses with the miner and joins both legs. The claim pays its crew while it waits for ore and books fuel, docking and repairs as incurred. Hired protection costs ${money(MINING_RULES.escortPrice)} per loaded crossing.</p>
+                    <ul class="fleet-reports">${claim.escorts.map((unit) => `<li>${esc(unit.name)}${unit.captain ? ' · Captain ' + esc(unit.captain) : ''} · ${money(unit.wages)}/day payroll
+                      ${unit.blocker ? `<small> · ${esc(unit.blocker)}</small>` : command('assign-escort', 'Escort with ' + unit.name, Boolean(assignment.eta), unit.id)}</li>`).join('')}</ul></details>` : ''}`
                 : claim.candidates.length ? `<ul class="fleet-reports">${claim.candidates.map((ship) => `<li>${esc(ship.name)}${ship.captain ? ' · Captain ' + esc(ship.captain) : ''}
                   ${ship.blocker ? `<small> · ${esc(ship.blocker)}</small>` : command('assign', 'Assign ' + ship.name, false, ship.id)}</li>`).join('')}</ul>`
                   : '<p class="subtext">Bring a rigged second ship into the region and appoint a captain in Fleet.</p>'}
@@ -1354,7 +1363,10 @@ export default class UIController {
               <p class="subtext">${offer.feed}/${offer.capacity} ore in feed · ${offer.received} delivered · ${offer.output} ${esc(offer.product)} produced · ${money(offer.orders)} of export orders remain</p></li>`).join('')}
           </ul></details>
           <details open><summary>Mine accounts</summary>${accounts(claim)}
-            <p class="subtext">Manual net ${signed(claim.manual.net)} · fleet net ${signed(claim.fleet.net)} · shared claims ${money(claim.setup)}. Fuel is booked when bought. Hull purchase, refits and company loan payments sit outside the operating ledger.</p>
+            ${claim.companyEscort.costs ? `<details><summary>Company escort costs · ${money(claim.companyEscort.costs)}</summary>
+              <dl class="mine-accounts">${line('Escort payroll', claim.companyEscort.payroll)}${line('Escort fuel bought', claim.companyEscort.fuel)}
+              ${line('Escort dock fees', claim.companyEscort.dock)}${line('Escort repairs', claim.companyEscort.repair)}${line('Other escort costs', claim.companyEscort.other)}</dl></details>` : ''}
+            <p class="subtext">Manual net ${signed(claim.manual.net)} · fleet net ${signed(claim.fleet.net - claim.companyEscort.costs)} · survey and permit ${money(claim.setup)}. Fuel is booked when bought. Hull purchase, refits and company loan payments sit outside the operating ledger.</p>
           </details>
           ${claim.reports.length ? `<details><summary>Shift and delivery reports</summary><ul class="fleet-reports">${claim.reports.map((note) => `<li>${esc(note)}</li>`).join('')}</ul></details>` : ''}` : ''}
         </details>`;
@@ -2931,7 +2943,7 @@ export default class UIController {
       ${this.flightDeckPanel(s, e.id)}
       <h3>Standing orders</h3>
       ${s.fleetTheftRisk(e) ? '<p class="warning">This captain has lost confidence in you, and enough hands side with them to take the ship. Change the captain or reduce their authority before they leave.</p>' : ''}
-      ${mine ? `<p class="subtext">Mining <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(regionOf(ORE_FIELDS[mine].port))}">${esc(ORE_FIELDS[mine].name)}</button>.</p>` : ''}
+      ${mine ? `<p class="subtext">${s.isMiningEscort(e.id) ? 'Escorting' : 'Mining'} <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(regionOf(ORE_FIELDS[mine].port))}">${esc(ORE_FIELDS[mine].name)}</button>.</p>` : ''}
       ${onService ? '<p class="subtext">The scheduled route sets this ship’s work and destination. Staffing, maintenance, and radio orders still apply.</p>' : ''}
       ${onEarnedRoute ? `<p class="subtext">Assigned to <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(regionOf(onEarnedRoute.from))}">${esc(systemById[onEarnedRoute.to].short)} freight</button>.</p>` : ''}
       ${onOreRoute ? '<p class="subtext">The Cinder Ore Run sets this ship’s work and destination. Risk, staffing, maintenance, and radio orders still apply.</p>' : ''}

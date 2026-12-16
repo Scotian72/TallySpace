@@ -1350,6 +1350,7 @@ export default class GameSession {
   getMiningView(region = this.region) { return Mining.miningView(this, region); }
   getMiningCargo() { return Mining.carriedByPlayer(this); }
   getMiningAssignment(id) { return Mining.fleetClaim(this, id); }
+  isMiningEscort(id) { return Mining.isCompanyEscort(this, id); }
   getOtherRegularDuty(id) {
     const entry = this.getFleetShip(id);
     return entry && (ServiceRoutes.routeAssignment(this, entry) || SupplyChain.onOreRoute(this, entry) || Demand.fleetAssignment(this, entry));
