@@ -640,8 +640,10 @@ export default class UIController {
     const fleetBadge = this.el('fleet-badge');
     if (fleetBadge) {
       fleetBadge.hidden = !s.fleet.length;
+      const requests = s.getCaptainRequests().length;
       fleetBadge.textContent = String(s.fleet.length + 1);
-      fleetBadge.classList.toggle('badge--warn', s.fleet.some((e) => s.fleetStatus(e).code === 'stuck'));
+      fleetBadge.title = requests ? requests + (requests === 1 ? ' captain request' : ' captain requests') : '';
+      fleetBadge.classList.toggle('badge--warn', requests > 0 || s.fleet.some((e) => s.fleetStatus(e).code === 'stuck'));
     }
     const derelictTab = document.querySelector('[data-tab="derelict"]');
     if (derelictTab) {
@@ -2459,6 +2461,31 @@ export default class UIController {
     </section>`;
   }
 
+  captainRequestsPanel(s) {
+    const requests = s.getCaptainRequests();
+    const recent = s.fleet.map(({ authorityReview }) => authorityReview).filter((review) => review?.closed && s.day - review.closed <= 7)
+      .sort((a, b) => b.closed - a.closed).slice(0, 5);
+    if (!requests.length && !recent.length) return '';
+    const outcomes = { approved: 'Authority changed', declined: 'Orders kept', expired: 'Reply window closed', superseded: 'Orders set separately' };
+    const disabled = s.guard() ? 'disabled' : '';
+    return `<section class="panel" aria-label="Captain requests">
+      <div class="panel-head"><h2>Captain requests</h2><span class="subtext">${requests.length} awaiting reply</span></div>
+      ${requests.map((request) => `<article class="contact-dispatch">
+        <h3>${esc(request.captain)} · ${esc(request.ship)}</h3>
+        <p class="subtext">Day ${request.sourceDay} · ${esc(request.work)} · ${request.widened ? 'completed' : 'failed'}.
+          ${request.widened ? 'Requesting wider work authority.' : 'Requesting a smaller operating area or more oversight.'}</p>
+        <p>${esc(COMMAND_AUTHORITY[request.prior].label)} → <strong>${esc(COMMAND_AUTHORITY[request.target].label)}</strong></p>
+        <div class="controls">
+          <button type="button" class="btn-secondary" data-action="fleet-command" data-arg="captain-authority|${esc(request.id)}|approve" ${disabled}>Approve authority request</button>
+          <button type="button" class="btn-ghost" data-action="fleet-command" data-arg="captain-authority|${esc(request.id)}|decline" ${disabled}>Keep current authority</button>
+        </div>
+        <p class="subtext">Reply through day ${request.expires}.</p>
+      </article>`).join('')}
+      ${recent.length ? `<details ${requests.length ? '' : 'open'}><summary>Recent replies and missed requests</summary><ul class="fleet-reports">${recent.map((request) =>
+        `<li>Day ${request.closed} · ${esc(request.captain)} · ${esc(outcomes[request.result])} · ${esc(COMMAND_AUTHORITY[request.target].label)}</li>`).join('')}</ul></details>` : ''}
+    </section>`;
+  }
+
   renderFleet(s, m) {
     const { ship } = s;
     const fleetIncome = s.fleet.reduce((a, e) => a + e.totals.income - e.quarterStart.income, 0);
@@ -2479,6 +2506,7 @@ export default class UIController {
     this.el('panel-fleet').innerHTML = `
       ${this.fleetCombatPanel(s, true)}
       ${this.fleetReliefPanel(s)}
+      ${this.captainRequestsPanel(s)}
       ${this.shipRecoveryPanel(s, true)}
       ${this.fleetCommandPanel(s)}
       <div class="panel">

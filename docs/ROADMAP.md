@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.46)
+## 1. Where things stand (v3.6.47)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.47 lets ship captains ask to expand or narrow their authority based on paid work and their relationship with the owner. The owner can choose or let the reply window pass.
 
 V3.6.46 adds optional paid patrol terms from existing freight buyers. Actual check-ins and civilian rescues release money from the broker’s reserves and appear on the sector chart.
 

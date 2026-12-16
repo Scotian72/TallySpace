@@ -17,6 +17,7 @@ import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES, CONTRACT_ADVANCE_SHARE, DIFFICULTI
 import { FLEET_RULES as F, SHIPYARD_RULES as R, SHIP_CLASSES } from '../data/shipyard.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { maybeFleetCall, handleResignation, pruneFollowUps, captainRecord } from './FleetCalls.js';
+import { advanceCaptainAuthority, loadAuthorityReview } from './CaptainAuthority.js';
 import * as CrewCareer from './CrewCareer.js';
 import { recordSurveyJob } from './SurveyCharts.js';
 import { lanePlaces } from './Course.js';
@@ -134,6 +135,7 @@ function newEntry(s, ship, preservedId = null) {
     acquiredDay: s.day,
     lastCallDay: null,
     callHistory: [],
+    authorityReview: null,
     holdUntil: 0
   };
 }
@@ -887,6 +889,7 @@ export function runFleetDay(s) {
   if (!s.fleet?.length || s.isOver) return;
   pruneFollowUps(s);
   s.fleet.forEach((entry) => fleetDay(s, entry));
+  s.fleet.forEach((entry) => advanceCaptainAuthority(s, entry));
 }
 
 function fleetDay(s, entry) {
@@ -1484,6 +1487,7 @@ export function serializeFleet(s) {
       acquiredDay: e.acquiredDay,
       lastCallDay: e.lastCallDay ?? null,
       callHistory: [...(e.callHistory ?? [])],
+      authorityReview: e.authorityReview ? { ...e.authorityReview } : null,
       holdUntil: e.holdUntil ?? 0
     };
   });
@@ -1520,6 +1524,7 @@ export function deserializeFleet(list, toCrew, day) {
       acquiredDay: raw.acquiredDay ?? 1,
       lastCallDay: Number.isFinite(raw.lastCallDay) ? raw.lastCallDay : null,
       callHistory: Array.isArray(raw.callHistory) ? raw.callHistory.filter((id) => typeof id === 'string').slice(-6) : [],
+      authorityReview: raw.authorityReview?.captain === ship.captain?.name ? loadAuthorityReview(raw.authorityReview, day) : null,
       holdUntil: Number.isFinite(raw.holdUntil) ? raw.holdUntil : 0
     };
   });

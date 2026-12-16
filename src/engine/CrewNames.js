@@ -42,6 +42,7 @@ function updateLiveNames(s, oldName, newName) {
   for (const entry of s.fleet) {
     if (entry.successor === oldName) entry.successor = newName;
     if (entry.orders.trainee === oldName) entry.orders.trainee = newName;
+    if (entry.authorityReview?.captain === oldName) entry.authorityReview.captain = newName;
   }
   const roster = [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew), ...(s.officeRoster()?.crew ?? [])];
   for (const person of roster) {

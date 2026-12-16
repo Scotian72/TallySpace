@@ -22,6 +22,7 @@ import * as RemoteFleetCombat from './RemoteFleetCombat.js';
 import { coordinatePatrolRelief, watchAssistance } from './CombatRelief.js';
 import * as PublicDistress from './PublicDistress.js';
 import * as PatrolContracts from './PatrolContracts.js';
+import { answerAuthorityRequest, authorityRequest } from './CaptainAuthority.js';
 import * as Payroll from './Payroll.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
@@ -1128,6 +1129,12 @@ export default class GameSession {
   fleetItineraryBlocker(id, ports, mode) { return FleetCommand.itineraryBlocker(this, id, ports, mode); }
   getPublicDistressView() { return PublicDistress.publicDistressView(this); }
   getPatrolSponsor(region) { return PatrolContracts.patrolSponsor(this, region); }
+  getCaptainRequests() {
+    return this.fleet.flatMap((entry) => {
+      const request = authorityRequest(this, entry);
+      return request ? [{ ...request, id: entry.id, ship: entry.ship.name }] : [];
+    });
+  }
   getPatrolSafety(region) { return Reach.patrolSafety(this, region); }
   getFrontierWorkReports(region) { return FrontierWork.frontierWorkView(this, region); }
   getFleetReliefView() { return FleetRelief.reliefView(this); }
@@ -1199,6 +1206,7 @@ export default class GameSession {
       'combat-relief': (s, id, choice, responder) => RemoteFleetCombat.answerCall(s, s.fleetCommand.groups.find((group) => group.id === id), choice, responder),
       'public-distress': PublicDistress.publicDistressAction,
       'patrol-contract': FleetCommand.patrolContractAction,
+      'captain-authority': answerAuthorityRequest,
       'relief-tender': FleetRelief.bookTender,
       'relief-ship': FleetRelief.sendHelper,
       'relief-flagship': FleetRelief.sendFlagshipFuel,

@@ -98,6 +98,22 @@ export function newFormationTrainingGame({ seed = 1235 } = {}) {
   return { game, cargo, escort, id };
 }
 
+export function newCaptainAuthorityGame({ seed = 1729 } = {}) {
+  const fixture = newFormationTrainingGame({ seed });
+  const { game, cargo, id } = fixture;
+  const captain = cargo.ship.captain;
+  captain.career.watches = 16;
+  captain.career.commandJobs = 5;
+  captain.career.reliability = 73;
+  captain.captainRecord.jobs = 4;
+  captain.captainRecord.trust = 76;
+  const pick = game.fleetCommandAction('order', id, 'commander', cargo.id);
+  if (!pick.ok) throw new Error(pick.message);
+  const order = game.setFleetOrder(cargo.id, 'authority', 'approval');
+  if (!order.ok) throw new Error(order.message);
+  return fixture;
+}
+
 export function newFormationBattleGame({ seed = 1235, difficulty, shipId, staged = false } = {}) {
   const game = newFleetCommandGame({ seed, difficulty, shipId, shipCount: 6 });
   const require = (result) => { if (!result.ok) throw new Error(result.message); };

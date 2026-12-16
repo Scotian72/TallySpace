@@ -33,7 +33,7 @@ import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.j
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS, OUTER_YARD_MODULES } from '../src/data/outerShipyards.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
@@ -8181,6 +8181,80 @@ test('SPN3 requested funds stay in the broker’s finite account and unused escr
   assert.match(g.fleetCommandAction('patrol-contract', helper, 'sign').message, /reviews patrol coverage/);
   assert.equal(g.fleetCommand.groups.find(({ id }) => id === helper).order.mode, 'patrol');
   assert.deepEqual(fleetInvariants(roundTrip(g)), []);
+});
+
+test('CA1 a qualified captain can request more authority after a real convoy delivery', () => {
+  const fixture = newCaptainAuthorityGame();
+  let g = fixture.game;
+  const { cargo, id } = fixture;
+  assert.deepEqual(g.getCaptainRequests(), []);
+  const quote = g.getFleetCommandView().groups[0].offers.find((offer) => offer.to === 'arclight-yard' && !offer.blocker);
+  assert.ok(quote && g.fleetCommandAction('group-job', id, quote.to).ok);
+  for (let i = 0; i < 10 && !g.getCaptainRequests().length; i++) play(g, 1);
+  const [request] = g.getCaptainRequests();
+  assert.equal(request?.prior, 'approval');
+  assert.equal(request.target, 'sector');
+  assert.equal(request.work, 'Freight');
+  assert.equal(g.fleetCommand.groups[0].receipts[0].result, 'SUCCESS');
+  const index = cargo.crew.indexOf(cargo.ship.captain);
+  assert.ok(g.renameCrew(cargo.id, index, 'Cory Wayfinder').ok);
+  g = roundTrip(g);
+  const entry = g.getFleetShip(cargo.id);
+  assert.equal(g.getCaptainRequests()[0].captain, 'Cory Wayfinder');
+  const trust = entry.ship.captain.captainRecord.trust;
+  assert.ok(g.fleetCommandAction('captain-authority', entry.id, 'approve').ok);
+  assert.equal(entry.orders.authority, 'sector');
+  assert.equal(entry.ship.captain.captainRecord.trust, trust + 4);
+  assert.deepEqual(g.getCaptainRequests(), []);
+  assert.equal(g.fleetCommandAction('captain-authority', entry.id, 'approve').ok, false);
+  assert.ok(roundTrip(g).getFleetShip(entry.id).ship.captain.career.service
+    .some(({ detail }) => detail.includes('captain’s request accepted')));
+});
+
+test('CA2 unattended requests expire while time and other work continue', () => {
+  const g = newFleetCommandGame({ shipCount: 2 });
+  const [entry] = g.fleet;
+  const person = entry.ship.captain;
+  person.career.lastCommand = { day: g.day, shipId: entry.id, work: 'Salvage', result: 'FAILURE', review: null };
+  assert.ok(g.setFleetOrder(entry.id, 'authority', 'independent').ok);
+  play(g, 1);
+  const [request] = g.getCaptainRequests();
+  assert.equal(request.target, 'sector');
+  const time = g.day;
+  const trust = person.captainRecord.trust;
+  assert.equal(g.guard(), null);
+  play(g, request.expires + 1 - g.day);
+  const back = roundTrip(g);
+  const settled = back.getFleetShip(entry.id);
+  assert.ok(back.day > time);
+  assert.equal(settled.orders.authority, 'independent');
+  assert.equal(settled.authorityReview.result, 'expired');
+  assert.equal(settled.ship.captain.captainRecord.trust, trust - 2);
+  assert.equal(back.fleetCommandAction('captain-authority', entry.id, 'approve').ok, false);
+  assert.deepEqual(back.getCaptainRequests(), []);
+});
+
+test('CA3 captains with the same record ask for wider orders at different levels of trust', () => {
+  const g = newFleetCommandGame({ shipCount: 3 });
+  for (const [index, entry] of g.fleet.entries()) {
+    const captain = entry.ship.captain;
+    captain.traits = [index ? 'Cautious' : 'Reckless'];
+    captain.attributes.command = 85;
+    captain.career.watches = 16;
+    captain.career.commandJobs = 5;
+    captain.career.reliability = 70;
+    captain.captainRecord.jobs = 5;
+    captain.captainRecord.trust = 60;
+    captain.career.lastCommand = { day: g.day, shipId: entry.id, work: 'Freight', result: 'SUCCESS', review: null };
+    assert.ok(g.setFleetOrder(entry.id, 'authority', 'approval').ok);
+  }
+  play(g, 1);
+  const requests = g.getCaptainRequests();
+  assert.deepEqual(requests.map(({ id }) => id), [g.fleet[0].id]);
+  assert.ok(g.fleetCommandAction('captain-authority', g.fleet[0].id, 'decline').ok);
+  assert.equal(g.fleet[0].ship.captain.captainRecord.trust, 59);
+  assert.equal(g.fleet[0].orders.authority, 'approval');
+  assert.deepEqual(g.getCaptainRequests(), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

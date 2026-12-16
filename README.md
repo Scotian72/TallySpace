@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.46**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.47**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -198,6 +198,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.47 — Captain authority requests
+
+- Captains with a record of successful command can ask to take jobs with wider authority. Their temperament and trust in the owner affect when they ask. A failed operation can prompt a captain to ask for narrower orders.
+- Replies are optional and time-limited. Approve a request to change future work authority, or keep the current orders. A missed reply leaves the orders in place and goes in the captain’s record. The fleet keeps working while requests wait.
 
 ### v3.6.46 — Paid sector patrols
 
