@@ -75,6 +75,8 @@ export function finalizeBotReport(report, session) {
   report.commandQualified = roster.filter((person) => commandReadiness(person).ready).length;
   report.trainingCompleted = roster.reduce((sum, person) => sum + (person.career?.courses ?? 0), 0);
   report.maxCrewLevel = Math.max(0, ...roster.map(({ level }) => level));
+  report.surveyFixes = Object.values(session.surveyCharts.records).reduce((sum, record) => sum + record.fixes.length, 0);
+  report.surveyCrossings = Object.values(session.surveyCharts.records).filter((record) => record.filed).length;
   report.officers = [...session.company.crew, ...(session.fleet ?? []).flatMap((e) => e.crew)].filter((c) => c.post).map((c) => `${c.post[0]}${Math.min(999, c.postDays?.[c.post] ?? 0)}`).join(',');
   report.reputation = session.reputation;
   const career = session.getCareer();

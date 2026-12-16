@@ -1,0 +1,128 @@
+import { SURVEY_BY_ID, SURVEY_BY_SITE, SURVEY_CORRIDORS, SURVEY_RULES as RULES } from '../data/surveyRoutes.js';
+import { TRAINING_PORTS } from '../data/crewCareer.js';
+import { systemById } from '../data/systems.js';
+import { PLACES } from '../data/sectors.js';
+import { formatTallies } from '../currency.js';
+import { practise } from './Growth.js';
+import { earnDuty } from './Officers.js';
+
+const surveyJobs = new Set(['Survey', 'Scouting', 'Prospecting']);
+const validDay = (day, max) => Number.isSafeInteger(day) && day >= 1 && day <= max;
+const recordOf = (s, id) => s.surveyCharts.records[id] ?? null;
+const regionOf = (port) => systemById[port].region;
+
+export function newSurveyCharts() {
+  return { records: {}, lastSweep: null };
+}
+
+export function loadSurveyCharts(raw, day) {
+  const book = newSurveyCharts();
+  book.lastSweep = validDay(raw?.lastSweep, day) ? raw.lastSweep : null;
+  for (const corridor of SURVEY_CORRIDORS) {
+    const record = raw?.records?.[corridor.id];
+    if (!Array.isArray(record?.fixes)) continue;
+    const seen = new Set();
+    const fixes = [];
+    for (const fix of record.fixes.slice(0, corridor.sites.length)) {
+      if (!corridor.sites.includes(fix?.site) || seen.has(fix.site) || !validDay(fix.day, day)
+        || typeof fix.observer !== 'string' || typeof fix.ship !== 'string') continue;
+      seen.add(fix.site);
+      fixes.push({ site: fix.site, day: fix.day, observer: fix.observer.slice(0, 96), ship: fix.ship.slice(0, 90) });
+    }
+    if (!fixes.length) continue;
+    const filed = fixes.length >= RULES.fixesRequired && validDay(record.filed, day) && fixes.every((fix) => fix.day <= record.filed) ? record.filed : null;
+    book.records[corridor.id] = { fixes, filed };
+  }
+  return book;
+}
+
+function observerFor(view) {
+  const best = view.getBestCrew('navigation');
+  const science = view.activeCrew().find((person) => person.post === 'science');
+  return science && science.effectiveSkill('navigation') >= (best?.effectiveSkill('navigation') ?? 0) - 6 ? science : best;
+}
+
+function canMeasure(view) {
+  return (view.ship.compartments.sensors ?? 0) >= RULES.sensorFloor && Boolean(observerFor(view));
+}
+
+function needsFix(s, site) {
+  const corridor = SURVEY_BY_SITE[site];
+  if (!corridor || !Object.hasOwn(SURVEY_BY_SITE, site)) return false;
+  const record = recordOf(s, corridor.id);
+  return !record?.filed && !record?.fixes.some((fix) => fix.site === site);
+}
+
+function recordFix(s, view, site, observer) {
+  if (!needsFix(s, site)) return false;
+  const corridor = SURVEY_BY_SITE[site];
+  const record = s.surveyCharts.records[corridor.id] ??= { fixes: [], filed: null };
+  record.fixes.push({ site, day: s.day, observer: observer.name, ship: view.ship.name });
+  view.grantXp(observer, 12, 'navigation', 'Survey fix at ' + PLACES[site].name);
+  practise(s, observer, 'navigation', 4, { toLog: false });
+  if (['science', 'pilot'].includes(observer.post)) earnDuty(s, observer, 2, { toLog: false });
+  s.log(observer.name + ' recorded a survey fix at ' + PLACES[site].name + ' aboard ' + view.ship.name + '.');
+  return true;
+}
+
+export function recordSurveyJob(s, view, contract, result, routeSites) {
+  if (result !== 'SUCCESS' || !surveyJobs.has(contract.type) || !routeSites.some((site) => needsFix(s, site)) || !canMeasure(view)) return;
+  const observer = observerFor(view);
+  for (const site of routeSites) recordFix(s, view, site, observer);
+}
+
+function sweepBlocker(s) {
+  if (!canMeasure(s)) return 'Needs working sensors at ' + RULES.sensorFloor + '% and a fit observer.';
+  if (s.surveyCharts.lastSweep === s.day) return 'The survey crew has already swept this passage today.';
+  if (s.ship.fuel < RULES.scanFuel) return 'Needs ' + RULES.scanFuel + ' fuel for the sensor sweep.';
+  return null;
+}
+
+export function surveyOptions(s, routeSites) {
+  return routeSites.filter((site) => needsFix(s, site)).map((site) => ({
+    id: site, name: PLACES[site].name, lead: SURVEY_BY_SITE[site].lead, blocker: sweepBlocker(s), fuel: RULES.scanFuel
+  }));
+}
+
+export function sweepRoute(s, routeSites, site) {
+  const target = surveyOptions(s, routeSites).find(({ id }) => id === site);
+  if (!target || target.blocker) return s.say(target?.blocker ?? 'Choose a survey site on the current passage.', false);
+  if (!recordFix(s, s, site, observerFor(s))) return s.say('This survey fix is already recorded.', false);
+  s.ship.fuel -= RULES.scanFuel;
+  s.surveyCharts.lastSweep = s.day;
+  return s.say('Survey fix recorded at ' + target.name + '.');
+}
+
+function filingBlocker(s, corridor) {
+  const record = recordOf(s, corridor.id);
+  if (record?.filed) return 'This crossing is already on the chart.';
+  if ((record?.fixes.length ?? 0) < RULES.fixesRequired) return 'Needs ' + RULES.fixesRequired + ' distinct survey fixes.';
+  if (s.ship.travelPlan) return 'Dock at a local survey or gate office first.';
+  const { from, to } = corridor;
+  const port = s.ship.location;
+  if (port !== from && port !== to && !(TRAINING_PORTS[port] && [regionOf(from), regionOf(to)].includes(regionOf(port)))) {
+    return 'File the chart at a suitable training port or corridor terminal in this area.';
+  }
+  return s.company.cash < RULES.filingFee ? 'The company cannot cover the chart fee.' : null;
+}
+
+export function fileSurveyChart(s, id) {
+  const corridor = Object.hasOwn(SURVEY_BY_ID, id) ? SURVEY_BY_ID[id] : null;
+  if (!corridor) return s.say('Choose an unresolved corridor.', false);
+  const blocker = filingBlocker(s, corridor);
+  if (blocker) return s.say(blocker, false);
+  s.company.cash -= RULES.filingFee;
+  s.trackFinance({ otherExpense: RULES.filingFee });
+  recordOf(s, id).filed = s.day;
+  return s.say(corridor.name + ' charted. The crossing between ' + systemById[corridor.from].short
+    + ' and ' + systemById[corridor.to].short + ' is available to your ships.');
+}
+
+export function surveyRegionView(s, region) {
+  return SURVEY_CORRIDORS.filter(({ from, to }) => regionOf(from) === region || regionOf(to) === region).map((corridor) => {
+    const record = recordOf(s, corridor.id);
+    const local = regionOf(corridor.from) === region ? corridor.from : corridor.to;
+    return { ...corridor, local, fixes: record?.fixes ?? [], filed: record?.filed ?? null, fee: RULES.filingFee,
+      needed: RULES.fixesRequired, blocker: filingBlocker(s, corridor) };
+  });
+}

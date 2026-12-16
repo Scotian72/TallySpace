@@ -44,6 +44,7 @@ import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import * as CrewCareer from './CrewCareer.js';
 import { buyPortCare } from './PortCare.js';
 import * as FrontierWork from './FrontierWork.js';
+import * as SurveyCharts from './SurveyCharts.js';
 import { dueSurvivorScene, loadSurvivorBond } from './SurvivorBonds.js';
 import * as Characters from './Characters.js';
 import { RESCUE_RECRUIT } from '../data/characters.js';
@@ -114,6 +115,7 @@ export default class GameSession {
     this.stats = emptyStats();
     this.robotics = Robotics.emptyRobotics();
     this.contacts = Contacts.newContacts();
+    this.surveyCharts = SurveyCharts.newSurveyCharts();
     this.demand = Demand.newDemand();
     this.rescueRecruit = null;
     this.introductions = [];
@@ -300,6 +302,7 @@ export default class GameSession {
     s.ship = company.fleet[0];
     s.robotics = Robotics.loadRobotics(data.robotics, s.day);
     s.contacts = Contacts.loadContacts(s, data.contacts);
+    s.surveyCharts = SurveyCharts.loadSurveyCharts(data.surveyCharts, s.day);
     Contacts.applyOccupation(s);
     s.demand = Demand.loadDemand(s, data.demand);
     const signed = [...company.crew, ...s.fleet.flatMap((entry) => entry.crew)].map((crew) => specialistOf(crew)?.id);
@@ -360,6 +363,7 @@ export default class GameSession {
       stats: deepCopy(this.stats),
       robotics: deepCopy(this.robotics),
       contacts: deepCopy(this.contacts),
+      surveyCharts: deepCopy(this.surveyCharts),
       demand: deepCopy(this.demand),
       rescueRecruit: deepCopy(this.rescueRecruit),
       introductions: [...this.introductions],
@@ -674,6 +678,16 @@ export default class GameSession {
   }
   plotCourse(to) { return Course.plotCourse(this, to); }
   scoutCourse(index) { return Course.gullScout(this, index); }
+  getSurveyRegionView(region) { return SurveyCharts.surveyRegionView(this, region); }
+  getSurveyOptions() {
+    const plan = this.ship.travelPlan;
+    return plan ? SurveyCharts.surveyOptions(this, Course.lanePlaces(plan.from, plan.to)) : [];
+  }
+  sweepSurvey(site) {
+    const plan = this.ship.travelPlan;
+    return this.guard() ?? SurveyCharts.sweepRoute(this, plan ? Course.lanePlaces(plan.from, plan.to) : [], site);
+  }
+  fileSurveyChart(id) { return this.guard() ?? SurveyCharts.fileSurveyChart(this, id); }
 
   // Trade goods (engine/Trade.js).
   getMarketView() { return Trade.marketView(this); }
@@ -1465,6 +1479,7 @@ export default class GameSession {
     const { ship } = this;
     rememberJob(this.day, this.company.crew, ship, contract, result, { abandoned, actor });
     FrontierWork.recordFrontierWork(this, contract, result, abandoned);
+    if (!abandoned) SurveyCharts.recordSurveyJob(this, this, contract, result, Course.lanePlaces(contract.origin, contract.destination));
     ship.totalMissionsCompleted += 1;
     ship.historyLog.unshift(`Day ${this.day}: ${contract.type} ${abandoned ? 'abandoned' : `resolved as ${result}`}.`);
     if (ship.historyLog.length > HISTORY_KEPT) ship.historyLog.length = HISTORY_KEPT;

@@ -227,7 +227,15 @@ export default class AutoplayBot {
         && item.days <= 1 && s.day + item.days <= item.deadline && ship.integrity >= 70 && s.getCombatRating() >= 35);
       if (call && this.act('RESPOND_TO_FLEET', s.fleetCommandAction('combat-relief', call.id, 'respond')).ok && ship.travelPlan) return;
     }
-    if (ship.travelPlan) { this.planApproaches(); this.lastAction = 'ADVANCE_DAY'; return; }
+    if (ship.travelPlan) {
+      if (this.exerciseCareer && ship.fuel >= s.getDailyFuelBurn() * (ship.travelPlan.daysRemaining + 1)) {
+        const site = s.getSurveyOptions().find((option) => !option.blocker);
+        if (site) this.act('SWEEP_SURVEY_SITE', s.sweepSurvey(site.id));
+      }
+      this.planApproaches();
+      this.lastAction = 'ADVANCE_DAY';
+      return;
+    }
     if (s.portHoldUntil > s.day) { this.lastAction = 'WAIT'; return; }
     if (this.copperheadSide && s.getCopperheadAccess().hasDispatch
       && this.act('COPPERHEAD_DISPATCH', s.readCopperheadDispatch()).ok) return;
@@ -611,6 +619,9 @@ export default class AutoplayBot {
   manageCareer() {
     const s = this.session;
     if (s.company.cash < this.reserve() + 2000) return false;
+    for (const corridor of s.getSurveyRegionView(s.region)) {
+      if (!corridor.blocker) this.act('FILE_SURVEY_CHART', s.fileSurveyChart(corridor.id));
+    }
     for (const entry of s.fleet) {
       if (availableCommandReview(s, entry)) this.act('COACH_CAPTAIN', s.fleetCommandAction('captain-review', entry.id, 'coached'));
     }
@@ -622,8 +633,11 @@ export default class AutoplayBot {
       this.lastAction = 'WAIT_FOR_TRAINING';
       return true;
     }
-    const candidate = s.company.crew.findIndex((person) => !person.isFounder && !person.career?.courses
-      && person.isFit && !trainingView(s, s.ship, person)?.blocker && trainingView(s, s.ship, person));
+    const candidate = s.company.crew.findIndex((person) => {
+      if (person.isFounder || person.career?.courses || !person.isFit) return false;
+      const school = trainingView(s, s.ship, person);
+      return school && !school.blocker;
+    });
     return candidate >= 0 && this.act('ENROLL_CREW', s.crewTraining('flagship', candidate, 'enroll')).ok;
   }
 

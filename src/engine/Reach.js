@@ -14,7 +14,7 @@ import { gateBlocker } from './Regions.js';
 import { PUBLIC_DISTRESS } from '../data/fleetCommand.js';
 import * as Factions from './Factions.js';
 import { FACTIONS } from '../data/factions.js';
-import { chartKnown, destinationAccess } from './Contacts.js';
+import { chartKnown } from './Contacts.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 export const laneKey = (a, b) => [a, b].sort().join('|');
@@ -179,7 +179,7 @@ export function contractWorld(s) {
     laneOpen: (a, b) => laneOpen(s, a, b),
     destinations: (origin) => {
       const open = openNeighbours(s, origin.id);
-      return open.length ? open : origin.connectedSystems.filter((to) => !destinationAccess(s, origin.id, to));
+      return open.length ? open : origin.connectedSystems.filter((to) => !gateBlocker(s, origin.id, to));
     },
     security: (id) => securityOf(s, id),
     boomType: (id) => conditionsAt(s, id).find((c) => CONDITIONS[c.type].boom)?.data?.type ?? null,

@@ -69,6 +69,7 @@ import * as Growth from '../src/engine/Growth.js';
 import * as CrewCareer from '../src/engine/CrewCareer.js';
 import { TRAINING_PORTS } from '../src/data/crewCareer.js';
 import { OUTER_WORK, BRIEF_CYCLE_DAYS } from '../src/data/outerWork.js';
+import { SURVEY_CORRIDORS, isSurveyCharted } from '../src/data/surveyRoutes.js';
 import { advanceFrontierWork } from '../src/engine/FrontierWork.js';
 import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../src/data/serviceRoutes.js';
 import { serviceAccounts } from '../src/engine/ServiceRoutes.js';
@@ -3534,13 +3535,13 @@ test('AT1 the atlas has 116 working stations and a two-way chart for every lane'
   assert.equal(OUTER_REGIONS.length, 10);
   assert.equal(Object.keys(REGIONS).length, 20);
   assert.equal(FRONTIER_STATIONS.length, 104);
-  assert.equal(Object.keys(FRONTIER_PLACES).length, 195);
+  assert.equal(Object.keys(FRONTIER_PLACES).length, 201);
   assert.equal(systems.length, 116);
-  assert.equal(Object.keys(PLACES).length, 217);
-  assert.equal(Regions.GATES.length, 24);
+  assert.equal(Object.keys(PLACES).length, 223);
+  assert.equal(Regions.GATES.length, 30);
   assert.equal(new Set(systems.map((port) => port.id)).size, systems.length);
   const laneCount = new Set(systems.flatMap((a) => a.connectedSystems.map((b) => Reach.laneKey(a.id, b)))).size;
-  assert.equal(laneCount, 194);
+  assert.equal(laneCount, 200);
   const namedLanes = new Set(LANE_PLACES.map(([a, b]) => Reach.laneKey(a, b)));
   assert.equal(namedLanes.size, laneCount);
   for (const port of systems) {
@@ -3568,7 +3569,7 @@ test('AT2 the old transit licence opens the established gates, including the two
   assert.ok(course.ok, course.message);
   assert.ok(course.legs.filter((leg) => leg.toll).length >= 4);
   assert.ok(course.legs.some((leg) => leg.from === 'lantern-vault' && leg.to === 'far-berth' && leg.days >= 2));
-  for (const gate of Regions.GATES) {
+  for (const gate of Regions.GATES.filter((entry) => !entry.survey)) {
     if (Contacts.isContactRegion(systemById[gate.b].region)) assert.match(Regions.gateBlocker(g, gate.a, gate.b), /Confirm the local chart/, gate.id);
     else assert.ok(Reach.laneOpen(g, gate.a, gate.b), gate.id);
     assert.equal(laneDays(systemById[gate.a], systemById[gate.b]), gate.days, gate.id);
@@ -7135,6 +7136,107 @@ test('FW4 a commission stays open when you leave and later goes to a named carri
   assert.equal(complete.carrier, live.carrier);
   assert.equal(complete.result, 'delivered');
   assert.equal(back.company.cash, cash);
+});
+
+test('SC1 manual survey fixes lead to a real crossing for the player and company fleets', () => {
+  let g = newFleetCommandGame({ shipCount: 2 });
+  const corridor = SURVEY_CORRIDORS.find(({ id }) => id === 'cold-thread');
+  const id = g.fleet[0].id;
+  g.ship.location = 'mirror-basin-veil';
+  g.ship.compartments.sensors = 90;
+  g.fleet[0].ship.location = corridor.from;
+  assert.ok(g.gateLicence);
+  assert.equal(g.laneOpen(corridor.from, corridor.to), false);
+  assert.equal(g.fileSurveyChart(corridor.id).ok, false);
+
+  const leg = (port, site = null) => {
+    assert.ok(g.travel(port).ok);
+    for (const point of g.ship.travelPlan.points) point.truth = 'quiet';
+    if (site) {
+      assert.ok(g.getSurveyOptions().some((entry) => entry.id === site));
+      const fuel = g.ship.fuel;
+      assert.ok(g.sweepSurvey(site).ok);
+      assert.equal(g.ship.fuel, fuel - 2);
+      assert.equal(g.sweepSurvey(site).ok, false);
+    }
+    play(g, g.ship.travelPlan.daysRemaining);
+    assert.equal(g.ship.location, port);
+  };
+  leg(corridor.from, 'mirror-basin-cold-return');
+  g = roundTrip(g);
+  assert.equal(g.surveyCharts.records[corridor.id].fixes.length, 1);
+  leg('mirror-basin-speculum', 'mirror-basin-shadow-register');
+  leg(corridor.from);
+  const funds = g.company.cash;
+  assert.ok(g.fileSurveyChart(corridor.id).ok);
+  assert.equal(g.company.cash, funds - 650);
+  assert.equal(g.fileSurveyChart(corridor.id).ok, false);
+  g = roundTrip(g);
+  assert.ok(isSurveyCharted(g, corridor.id));
+  assert.ok(g.laneOpen(corridor.from, corridor.to));
+  assert.ok(g.fleetCommandAction('ship-dispatch', id, corridor.to, 'hold').ok);
+  play(g, 1);
+  assert.equal(g.getFleetShip(id).ship.travelPlan?.to, corridor.to);
+  assert.equal(g.plotCourse(corridor.to).stops[0], corridor.to);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('SC2 a completed survey contract gives credit along the actual flown lane', () => {
+  const g = newTestGame();
+  g.ship.location = 'signal-reach-phase';
+  g.ship.compartments.sensors = 90;
+  const contract = g.contractBoard.generateContract(g.day, g.currentSystem, g.reputation, Reach.contractWorld(g),
+    { to: 'signal-reach-cable', kind: 'Survey' });
+  g.contractBoard.contracts = [contract];
+  assert.ok(g.acceptContract(contract.id).ok);
+  g.ship.travelPlan.points.forEach((point) => { point.truth = 'quiet'; });
+  const integer = g.rng.int.bind(g.rng);
+  g.rng.int = (min, max) => min === 1 && max === 100 ? 1 : integer(min, max);
+  play(g, g.ship.travelPlan.daysRemaining);
+  const record = g.surveyCharts.records['keepers-loop'];
+  assert.ok(record?.fixes.some(({ site }) => site === 'signal-reach-dead-receiver'));
+  assert.equal(record.filed, null);
+  const participant = g.company.crew.find(({ name }) => name === record.fixes[0].observer);
+  assert.ok(participant?.career.xp.some(({ source }) => source.includes('Survey fix')));
+  assert.deepEqual(roundTrip(g).surveyCharts, g.surveyCharts);
+});
+
+test('SC3 all undiscovered corridors have actual measurement sites and cannot replace licensed transit', () => {
+  const g = newTestGame();
+  for (const { id, from, to, sites } of SURVEY_CORRIDORS) {
+    assert.equal(new Set(sites).size, 3);
+    assert.ok(sites.every((site) => PLACES[site]));
+    assert.ok(systemById[from].connectedSystems.includes(to));
+    assert.ok(!Regions.gateOnChart(g, Regions.gateBetween(from, to)));
+    assert.match(Regions.gateBlocker(g, from, to), /survey chart/);
+    g.surveyCharts.records[id] = { filed: g.day };
+    assert.match(Regions.gateBlocker(g, from, to), /transit licence/);
+  }
+});
+
+test('SC4 a remote survey formation returns evidence without moving the flagship', () => {
+  const g = newFleetCommandGame({ shipCount: 3 });
+  const start = g.ship.location;
+  assert.ok(g.fleetCommandAction('create', 'Array Survey').ok);
+  const { id } = g.fleetCommand.groups[0];
+  for (const entry of g.fleet) {
+    entry.ship.location = 'signal-reach-phase';
+    entry.ship.compartments.sensors = 90;
+    assert.ok(g.fleetCommandAction('assign', entry.id, id).ok);
+    assert.ok(g.fleetCommandAction('order', id, 'role', 'survey', entry.id).ok);
+  }
+  assert.ok(g.fleetCommandAction('order', id, 'duty', 'survey').ok);
+  const result = g.fleetCommandAction('group-job', id, 'signal-reach-cable');
+  assert.ok(result.ok, result.message);
+  delete g.fleetCommand.groups[0].run.contact;
+  const roll = g.rng.int.bind(g.rng);
+  g.rng.int = (min, max) => min === 1 && max === 100 ? 1 : roll(min, max);
+  for (let i = 0; i < 8 && g.fleetCommand.groups[0].run; i++) play(g, 1);
+  assert.equal(g.ship.location, start);
+  const record = g.surveyCharts.records['keepers-loop'];
+  assert.ok(record.fixes.some(({ ship }) => g.fleet.some((entry) => entry.ship.name === ship)));
+  assert.notEqual(record.fixes[0].ship, g.ship.name);
+  assert.deepEqual(fleetInvariants(g), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

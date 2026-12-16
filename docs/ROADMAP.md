@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.33)
+## 1. Where things stand (v3.6.34)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.34 adds six survey-only shortcuts that stay off the chart until filed. Manual survey sweeps and paid survey work, including remote fleet survey contracts, credit their observers and uncover the same crossings.
 
 V3.6.33 gives the outer ports six authored commission briefs apiece. The board rotates through them, and independent carriers can take expired work while you are elsewhere. Choosing the decision-maker on a contract changes the odds and gives that person responsibility and experience.
 

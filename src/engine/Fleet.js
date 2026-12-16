@@ -18,6 +18,8 @@ import { FLEET_RULES as F, SHIPYARD_RULES as R, SHIP_CLASSES } from '../data/shi
 import { systemById, laneDays } from '../data/systems.js';
 import { maybeFleetCall, handleResignation, pruneFollowUps, captainRecord } from './FleetCalls.js';
 import * as CrewCareer from './CrewCareer.js';
+import { recordSurveyJob } from './SurveyCharts.js';
+import { lanePlaces } from './Course.js';
 import * as Reach from './Reach.js';
 import * as Factions from './Factions.js';
 import * as Regions from './Regions.js';
@@ -1283,6 +1285,7 @@ function resolveFleetContract(s, entry, view, mods) {
   }
   CrewCareer.jobExperience(s, entry.crew, ship, contract, result, decider, (...args) => view.grantXp(...args), { toLog: false, shipId: entry.id });
   Growth.contractGrowth(s, entry.crew, ship, contract, result, decider, { toLog: false });
+  recordSurveyJob(s, view, contract, result, lanePlaces(contract.origin, contract.destination));
   Reach.onContractResolved(s, contract, result, { fleet: true });
   Factions.onContractResolved(s, contract, result, { fleet: true });
   ServiceRoutes.recordTrial(s, contract, result);

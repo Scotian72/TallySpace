@@ -154,6 +154,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.31 | Outer chart and crew careers | Explore ten connected sectors and build an officer corps through work, mentoring and dockside schools. |
 | v3.6.32 | Outer port concourses | Meet a recruit at each outer port, use local services, choose fleet deputies and review the captain’s recent work. |
 | v3.6.33 | Frontier commissions and job leads | Locally written work rotates across the outer ports. Give crew responsibility for the skill check, or let another operator take a job you pass. |
+| v3.6.34 | Survey crossings | Collect field evidence in person or with a survey fleet. File a chart to open a new shortcut for the company. |
 | v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |

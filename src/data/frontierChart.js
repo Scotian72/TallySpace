@@ -1,4 +1,5 @@
 import { outerGates, outerRegions } from './outerChart.js';
+import { SURVEY_CORRIDORS } from './surveyRoutes.js';
 
 // Beyond the Ferrous Shoals. Station services, local markets, and the places
 // met in flight are authored here so the charts and the simulation agree.
@@ -348,7 +349,10 @@ export const FRONTIER_GATES = [
   frontierGate('vault-berth', 'lantern-vault', 'far-berth', [549, 73, 'Longward'], [38, 121, 'Meridian'], 2),
   frontierGate('survey-beacon', 'last-survey', 'dry-beacon', [559, 36, 'Red Verge'], [32, 134, 'Longward'], 2),
   frontierGate('line-mooring', 'line-three', 'mooring-nine', [526, 333, 'Tessara'], [34, 125, 'Meridian'], 2),
-  ...outerGates(frontierGate)
+  ...outerGates(frontierGate),
+  ...SURVEY_CORRIDORS.map(({ id, name, from, to, exits, days }) => ({
+    ...frontierGate(id, from, to, ...exits, days), survey: true, placeName: name
+  }))
 ];
 
 const charted = [...FRONTIER, ...CONTACT_REGIONS, ...OUTER_REGIONS];

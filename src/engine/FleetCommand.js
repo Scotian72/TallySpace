@@ -16,6 +16,8 @@ import { holdFree } from './Trade.js';
 import { captainRecord } from './FleetCalls.js';
 import { jobExperience } from './CrewCareer.js';
 import { contractGrowth } from './Growth.js';
+import { recordSurveyJob } from './SurveyCharts.js';
+import { lanePlaces } from './Course.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { droneBlocker, armourName } from './FlightEquipment.js';
 import * as Remote from './RemoteFleetCombat.js';
@@ -500,7 +502,7 @@ function settleGroup(s, group) {
   const stats = s.stats.fleetJobs ??= { succeeded: 0, partial: 0, failed: 0 };
   stats[result === 'SUCCESS' ? 'succeeded' : result === 'PARTIAL' ? 'partial' : 'failed'] += 1;
   const companyCrew = new Map([...s.company.crew, ...s.fleet.flatMap((entry) => entry.crew)].map((person) => [person.name, person]));
-  for (const { id } of group.members) {
+  for (const { id, role } of group.members) {
     const view = memberView(s, id);
     const crew = view.company.crew;
     const manifest = job.witnesses?.find((entry) => entry.id === id);
@@ -516,6 +518,7 @@ function settleGroup(s, group) {
     const actor = view.getContractSkill(contract).actor;
     jobExperience(s, participants, view.ship, contract, result, actor, (...args) => view.grantXp(...args), { toLog: false, shipId: id });
     contractGrowth(s, participants, view.ship, contract, result, actor, { toLog: false });
+    if (isSurvey(role)) recordSurveyJob(s, view, contract, result, lanePlaces(from, to));
     rememberJob(s.day, witnesses, view.ship, jobMemory, result);
     if (result === 'SUCCESS' && id !== FLAGSHIP && view.ship.captain) captainRecord(view.ship.captain, s.day, id).jobs += 1;
   }

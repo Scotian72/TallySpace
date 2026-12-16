@@ -6,6 +6,7 @@ import { REGIONS, GATES, GATE_RULES as G } from '../data/regions.js';
 import { systemById } from '../data/systems.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { destinationAccess } from './Contacts.js';
+import { isSurveyCharted } from '../data/surveyRoutes.js';
 
 export const regionOf = (id) => systemById[id]?.region ?? 'reach';
 export const regionInfo = (id) => REGIONS[regionOf(id)];
@@ -16,6 +17,7 @@ export function gateBetween(a, b) {
 export const isGateLane = (a, b) => Boolean(gateBetween(a, b));
 export const isGateStation = (id) => GATES.some((g) => g.a === id || g.b === id);
 export const hasLicence = (s) => Boolean(s.gateLicence);
+export const gateOnChart = (s, gate) => !gate?.survey || isSurveyCharted(s, gate.id);
 
 // The region the ship is in: where it's docked, or where it's headed.
 export function shipRegion(s, ship = s.ship) {
@@ -25,6 +27,7 @@ export function shipRegion(s, ship = s.ship) {
 // Why a crossing can't be used. Gate licences and local clearances are separate.
 export function gateBlocker(s, a, b) {
   const gate = gateBetween(a, b);
+  if (!gateOnChart(s, gate)) return 'This crossing needs a filed survey chart.';
   if (gate && !hasLicence(s)) return `Jumping to ${systemById[b]?.short ?? b} needs a ${gate.authority} transit licence. Buy one at your gate terminal.`;
   return destinationAccess(s, a, b);
 }
@@ -46,7 +49,7 @@ export function tollBlocker(s, from, to, ship = s.ship) {
 export function licenceBlocker(s) {
   if (hasLicence(s)) return 'You already hold a transit licence.';
   if (s.ship.travelPlan) return 'The Gate Authority office is on the station: dock first.';
-  if (!isGateStation(s.ship.location)) return 'Transit licences are sold at jump gate terminals such as Kejik Gate and Lantern Gate.';
+  if (!GATES.some((gate) => (gate.a === s.ship.location || gate.b === s.ship.location) && gateOnChart(s, gate))) return 'Transit licences are sold at jump gate terminals such as Kejik Gate and Lantern Gate.';
   if (s.reputation < G.licenceMinRep) return `The Authority licenses established carriers only: reputation ${G.licenceMinRep} needed (you have ${s.reputation}).`;
   if (s.company.cash < G.licencePrice) return `The licence costs ${formatTallies(G.licencePrice)}.`;
   return null;

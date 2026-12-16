@@ -623,6 +623,8 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .atlas-line--restricted { stroke: #f4b66f; stroke-dasharray: 6 4; }
 .atlas-line--route { stroke-width: 3; }
 .atlas-line--open.atlas-line--route { stroke: #67e8f9; }
+.atlas-line--survey.atlas-line--open { stroke: #c4b5fd; stroke-dasharray: 5 3; }
+.atlas-line--survey.atlas-line--route { stroke-width: 3; }
 .atlas-node {
   position: absolute;
   left: var(--x);

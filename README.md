@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.33**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.34**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -148,6 +148,8 @@ A dockside school charges tuition once and teaches for three or four days while 
 
 Each outer port rotates six locally written commissions into its public contract board. If you leave an offer posted, it can remain available until its deadline. An eligible local carrier can pick it up after the deadline. The region’s **Local commission reports** show its transit and final outcome.
 
+On the Bridge, open **Survey leads and filed crossings** in an outer sector. Sweep a listed site while sailing its lane, or complete survey work there with working sensors. After collecting two distinct fixes, file the chart at a local training port or corridor terminal. Course plots and remote fleet orders can then use the crossing under your company’s transit licence.
+
 Before launch, use **Job lead** on an ordinary public posting to put a fit crew member in charge of the job’s skill check. The quoted odds update before you commit. The captain still commands the ship. If your lead becomes unable to serve, the usual decision-maker takes over and the handoff goes into the job memory.
 
 Fleet cards let you name a deputy to take the next vacant command. You can also review a recent captain’s job or rescue by radio. Backing their judgement builds trust, while working through the outcome adds command practice.
@@ -196,6 +198,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.34 — Survey discoveries
+
+- Six additional crossings can be discovered through manual sweeps, successful survey contracts, or remote survey formations. Each needs two distinct fixes before you can file the chart.
+- Science Officers and pilots receive duty credit for recorded fixes. The chart shows the observer, site, and day for each fix. The six new lanes only become available to course plotting after filing.
+- The game now has 116 ports across 20 regions, 200 lanes including six discoverable crossings, and 223 named route locations.
 
 ### v3.6.33 — Frontier commissions and job leads
 
