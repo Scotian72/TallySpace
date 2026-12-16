@@ -7,7 +7,7 @@ export const CAREER_RULES = {
   commander: { skill: 55, watches: 12, jobs: 5, reliability: 58 }
 };
 
-export const newCareer = () => ({ watches: 0, commandJobs: 0, reliability: 50, xp: [], courses: 0, trainedOn: null, course: null });
+export const newCareer = () => ({ watches: 0, commandJobs: 0, reliability: 50, xp: [], courses: 0, trainedOn: null, course: null, lastCommand: null });
 
 export const TRAINING_PORTS = {
   'new-canaan': { name: 'Canaan Dispatch School', skill: 'command', days: 3, fee: 900 },

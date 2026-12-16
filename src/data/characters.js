@@ -19,6 +19,7 @@ import { formatTallies } from '../currency.js';
 //   perk (a company perk from PERKS below).
 
 import { systemById } from './systems.js';
+import { OUTER_CREW, OUTER_CREW_EVENTS } from './outerCrew.js';
 
 const flag = (s, id, f) => Boolean(s.characters?.[id]?.flags?.[f]);
 const crewOf = (s, id) => s.company.crew.find((c) => c.characterId === id) ?? null;
@@ -225,7 +226,8 @@ export const CHARACTERS = [
     personalHistory: 'Repaired the pumps on a relief cutter until a patrol contractor took it into a fight. Her next berth will be aboard a civilian ship.',
     pitch: 'You got me out. I can keep a cargo ship running, and I’ll defend this crew if I have to. I don’t sign for escort work, bounty jobs or anything off the manifest.',
     beats: [{ event: 'etta-remembers', after: 9, context: 'docked' }]
-  }
+  },
+  ...OUTER_CREW
 ];
 export const CHARACTER_BY_ID = Object.fromEntries(CHARACTERS.map((c) => [c.id, c]));
 
@@ -603,5 +605,6 @@ export const CHARACTER_EVENTS = [
       { label: 'Not now', hint: 'He will ask again next time you dock here', effects: { character: { id: 'hask', repeat: true, story: 'Asked to search the Reef. You said not now.' } },
         text: () => '"Next time," he says, and goes back to his charts.' }
     ]
-  }
+  },
+  ...OUTER_CREW_EVENTS
 ];

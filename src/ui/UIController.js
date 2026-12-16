@@ -32,7 +32,8 @@ import { designYardBlocker } from '../engine/Shipyard.js';
 import { DEFAULT_DESIGN, normalizeDesign, designStats, designOptions, averageCondition, tradeInValue } from '../engine/ShipBuilder.js';
 import { MAX_LEVEL, xpToNextLevel } from '../engine/CrewMember.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
-import { commandReadiness, trainingView } from '../engine/CrewCareer.js';
+import { availableCommandReview, commandReadiness, trainingView } from '../engine/CrewCareer.js';
+import { careQuote } from '../engine/PortCare.js';
 import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES } from '../engine/Fleet.js';
 import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js';
 import { REACH_RULES, RIVAL, CONDITIONS, standingLabel, relationLabel, rivalMood } from '../data/reach.js';
@@ -423,6 +424,10 @@ export default class UIController {
     }
     if (action === 'relief-ship') {
       if (arg) this.onAction('fleet-command', { command: 'relief-ship', args: [target.dataset.ship, arg] });
+      return;
+    }
+    if (action === 'fleet-successor') {
+      this.onAction('fleet-command', { command: 'successor', args: [target.dataset.ship, arg] });
       return;
     }
     if (action === 'fleet-group-setting') {
@@ -1740,7 +1745,7 @@ export default class UIController {
       <div class="crew-portrait">${avatar(c, 72)}</div>
       <div class="crew-body">
         <div class="crew-name"><strong>${esc(c.name)}</strong>${c.characterId ? '<span class="tag tag--star" title="Someone worth knowing: they have a story">&#9733;</span>' : ''}${c.isFounder ? '<span class="tag tag--gold">Founder</span>' : ''}${c.isPartner ? `<span class="tag tag--gold" title="Co-owner: takes no wage and won't quit">Best friend · ${esc(pronounsOf(c).label)}</span>` : ''}${c.isCaptain ? '<span class="tag tag--captain">Captain</span>' : ''}${status}</div>
-        <p class="subtext">${esc(sp)}${specialistOf(c) ? ` · ${esc(pronounsOf(c).label)}` : ''} · ${esc(c.archetype)} · ${esc(c.rolePreference)} · ${c.wage ? `${money(s.crewDailyPay(c))}/day` : c.isPartner ? 'no wage (co-owner)' : 'no wage (owner)'}</p>
+        <p class="subtext">${esc(sp)}${specialistOf(c) || c.pronouns ? ` · ${esc(pronounsOf(c).label)}` : ''} · ${esc(c.archetype)} · ${esc(c.rolePreference)} · ${c.wage ? `${money(s.crewDailyPay(c))}/day` : c.isPartner ? 'no wage (co-owner)' : 'no wage (owner)'}</p>
         ${this.crewExperience(c)}
         ${this.careerProgress(s, c, s.ship, 'flagship', index)}
         ${this.growthBlock(s, c, index)}
@@ -1805,7 +1810,10 @@ export default class UIController {
       : training ? `<p><strong>${esc(training.name)}</strong> · ${esc(SKILL_LABELS[training.skill])} · ${training.days} days docked · ${money(training.fee)}</p>
         <button type="button" class="btn-secondary" data-action="crew-training" data-arg="${roster}|${index}|enroll" ${disabled || training.blocker ? 'disabled' : ''}>Enroll ${esc(person.name)}</button>
         ${training.blocker ? `<p class="subtext">${esc(training.blocker)}</p>` : ''}` : '';
-    return `${control ? `<div class="crew-training">${control}</div>` : ''}
+    const care = careQuote(s, ship, person);
+    return `${care ? `<div class="crew-training"><button type="button" class="btn-secondary" data-action="crew-care" data-arg="${roster}|${index}" ${disabled || care.blocker ? 'disabled' : ''}>Treat ${esc(person.name)} · ${money(care.fee)}</button>
+      <span class="subtext"> ${care.blocker ? esc(care.blocker) : 'Shorten recovery by ' + care.days + ' day(s).'}</span></div>` : ''}
+      ${control ? `<div class="crew-training">${control}</div>` : ''}
       <details class="crew-record"><summary>${command.ready ? 'Qualified for ship command' : ship.captain === person ? 'Captain on trial · Service record' : 'Command readiness and experience'}</summary>
         <ul class="career-checklist">
           <li>${met.skill ? '✓ ' : ''}Leadership ${person.attributes.command}/${required.skill}</li>
@@ -2222,6 +2230,10 @@ export default class UIController {
       ${this.shipWorkOffers(s, e)}
 
       ${this.captainHtml(s, e)}
+      ${e.crew.some((person) => person !== ship.captain) ? `<label class="post-pick">Next in command <select data-action="fleet-successor" data-ship="${esc(e.id)}" aria-label="Next in command of ${esc(ship.name)}" ${s.guard() ? 'disabled' : ''}>
+        <option value="">Use ordinary succession</option>
+        ${e.crew.map((person, index) => person === ship.captain ? '' : `<option value="${index}" ${e.successor === person.name ? 'selected' : ''}>${esc(person.name)}${commandReadiness(person).ready ? ' · qualified' : ' · trial'}</option>`).join('')}
+      </select></label>` : ''}
 
       <h3>Crew</h3>
       ${crewRows ? `<ul class="fleet-crew-list">${crewRows}</ul>` : '<p class="subtext">Nobody aboard.</p>'}
@@ -2239,6 +2251,7 @@ export default class UIController {
     const c = e.ship.captain;
     if (!c) return '';
     const rec = c.captainRecord;
+    const review = availableCommandReview(s, e);
     const temper = TEMPERAMENTS[temperamentOf(c)];
     const trust = Math.round(rec?.trust ?? FLEET_RULES.trustStart);
     const trustColor = trust >= FLEET_RULES.trustedAt ? 'var(--good)' : trust > FLEET_RULES.resignAt + 10 ? 'var(--accent)' : 'var(--bad)';
@@ -2248,6 +2261,11 @@ export default class UIController {
         <div class="trust-row"><span>Trust in you</span>${bar(trust, { color: trustColor })}<b>${trust}</b></div>
         <p class="subtext">${esc(trustLabel(trust))}${trust >= FLEET_RULES.trustedAt ? ': +3% job odds on this ship' : ''}${c.resigning ? ' · <strong class="bad">resigning at the next port</strong>' : ''}</p>
         ${rec ? `<p class="subtext">In command since day ${rec.since} · ${rec.jobs} job(s) delivered · ${rec.calls} radio call(s): ${rec.backed} backed, ${rec.overruled} overruled${rec.delegated ? `, ${rec.delegated} left to them` : ''}</p>` : ''}
+        ${review ? `<p class="subtext">Review day ${review.day} · ${esc(review.work)} · ${esc(review.result.toLowerCase())}</p>
+          <div class="controls">
+            <button type="button" class="btn-secondary" data-action="fleet-command" data-arg="captain-review|${esc(e.id)}|backed" ${s.guard() ? 'disabled' : ''}>Back their judgement</button>
+            <button type="button" class="btn-secondary" data-action="fleet-command" data-arg="captain-review|${esc(e.id)}|coached" ${s.guard() ? 'disabled' : ''}>Review what to improve</button>
+          </div>` : ''}
         ${rec?.memories?.length ? `<ul class="fleet-reports">${rec.memories.slice(0, 4).map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
       </div>`;
   }

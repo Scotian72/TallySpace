@@ -187,6 +187,7 @@ const handlers = {
     const [id, index, decision] = typeof input === 'string' ? input.split('|') : input.args;
     commit(session.crewPayDecision(id, index, decision, typeof input === 'string' ? null : input.amount));
   },
+  'crew-care': (arg) => { const [roster, index] = String(arg).split('|'); commit(session.crewCare(roster, index)); },
   'crew-training': (arg) => { const [roster, index, action] = String(arg).split('|'); commit(session.crewTraining(roster, index, action)); },
   'crew-mentor': (arg) => { const [roster, teacher, student] = String(arg).split('|'); commit(session.setCrewMentor(roster, teacher, student)); },
   'set-post': (arg) => { const [i, post] = String(arg).split('|'); commit(session.setPost(Number(i), post || null)); },

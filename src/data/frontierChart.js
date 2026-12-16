@@ -20,7 +20,7 @@ const services = {
 
 // Each station adds jurisdiction, a market, and a trading reason to visit.
 const station = (id, name, short, x, y, service, owner, makes, needs, description, overrides = {}) => ({
-  ...services[service], ...overrides, id, name, short, x, y, owner, market: { makes, needs }, description
+  ...services[service], ...overrides, id, name, short, x, y, service, owner, market: { makes, needs }, description
 });
 
 export const FRONTIER = [

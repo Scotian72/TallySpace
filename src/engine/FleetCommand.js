@@ -514,7 +514,7 @@ function settleGroup(s, group) {
     }
     const participants = crew.filter((person) => witnesses.includes(person));
     const actor = view.getContractSkill(contract).actor;
-    jobExperience(s, participants, view.ship, contract, result, actor, (...args) => view.grantXp(...args), { toLog: false });
+    jobExperience(s, participants, view.ship, contract, result, actor, (...args) => view.grantXp(...args), { toLog: false, shipId: id });
     contractGrowth(s, participants, view.ship, contract, result, actor, { toLog: false });
     rememberJob(s.day, witnesses, view.ship, jobMemory, result);
     if (result === 'SUCCESS' && id !== FLAGSHIP && view.ship.captain) captainRecord(view.ship.captain, s.day, id).jobs += 1;

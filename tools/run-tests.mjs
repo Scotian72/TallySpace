@@ -7,6 +7,8 @@ import { noteJobMoment, rememberJob } from '../src/engine/CrewJobMemory.js';
 import { crewNameLocked } from '../src/engine/CrewNames.js';
 import { COMPANIES, COMPANY_BY_ID } from '../src/data/companies.js';
 import { STATION_DECKS } from '../src/ui/StationDecks.js';
+import { OUTER_DECKS } from '../src/ui/OuterDecks.js';
+import { OUTER_CREW } from '../src/data/outerCrew.js';
 import { beside, deckPath, walkable } from '../src/ui/DeckArt.js';
 import { canVisitDeck } from '../src/ui/StationDeck.js';
 import { CURRENCY_NAME, CURRENCY_PLURAL, formatTallies, formatSignedTallies } from '../src/currency.js';
@@ -1796,13 +1798,13 @@ test('CH5 story beats come in order, wait their turn, skip what didn\'t happen, 
 });
 
 test('CH6 every character event and option resolves cleanly, success and failure alike', () => {
-  const ids = Object.keys(CHARACTER_BY_ID);
+  const ids = Object.keys(CHARACTER_BY_ID).filter((id) => !id.startsWith('outer-'));
   let resolved = 0;
   CHARACTER_EVENTS.forEach((ev) => ev.options.forEach((opt, i) => {
     for (let seed = 1; seed <= (opt.check ? 6 : 1); seed += 1) {
       const g = newTestGame({ seed });
       g.company.cash = 60000;
-      ids.forEach((id) => signOn(g, id));
+      (ev.participant ? [ev.participant] : ids).forEach((id) => signOn(g, id));
       g.ship.location = ev.id.startsWith('hask-reef') ? 'pale-reef' : g.ship.location;
       startEvent(g, ev.id);
       const p = g.pendingEvent;
@@ -6938,6 +6940,101 @@ test('CD4 existing commissioned officers retain rank and progress from the small
   assert.equal(back.company.crew.at(-1).experience, xpToNextLevel(7) / 2);
   assert.ok(back.market.stations['blue-terminus-bridge'].parts);
   assert.deepEqual(fleetInvariants(back), []);
+});
+
+test('OC1 every outer station has a walkable public deck and a permanent local applicant', () => {
+  const stations = OUTER_REGIONS.flatMap(({ stations }) => stations.map(({ id }) => id)).sort();
+  assert.deepEqual(Object.keys(OUTER_DECKS).sort(), stations);
+  assert.deepEqual(OUTER_CREW.map(({ station }) => station).sort(), stations);
+  assert.equal(new Set(OUTER_CREW.map(({ name }) => name)).size, stations.length);
+  for (const person of OUTER_CREW) {
+    const { stops } = OUTER_DECKS[person.station];
+    assert.ok(stops.some(({ named }) => named?.includes(person.id)), person.station);
+    assert.ok(stops.some(({ id }) => id === 'dock') && stops.some(({ id }) => id === 'contracts'), person.station);
+  }
+});
+
+test('OC2 a named frontier medic keeps their identity, terms and personal watch story after hiring', () => {
+  const g = newTestGame();
+  g.ship.location = 'winter-span-blanket';
+  g.generateRecruitmentPool();
+  const index = g.company.availableCrew.findIndex(({ name }) => name === 'Noemi Werth');
+  assert.ok(index >= 0);
+  assert.ok(g.hireCrew(index).ok);
+  const person = g.company.crew.at(-1);
+  assert.equal(person.pronouns, 'she');
+  assert.match(Characters.jobBlocker([person], 'Escort'), /civilian berth/);
+  assert.equal(g.renameCrew('flagship', g.company.crew.length - 1, 'Somebody Else').ok, false);
+  g.day += 6;
+  assert.equal(Characters.dueBeat(g, 'docked'), null);
+  person.crewJobs = [{ id: 'J-medic', day: g.day, from: 'winter-span-blanket', to: 'winter-span-wax',
+    ship: g.ship.name, type: 'Emergency Delivery', result: 'SUCCESS', moments: [] }];
+  const id = Characters.dueBeat(g, 'docked');
+  assert.equal(id, 'outer-winter-span-blanket-watch');
+  startEvent(g, id);
+  assert.match(g.pendingEvent.text, /Noemi/);
+  const loyalty = person.loyalty;
+  assert.ok(g.chooseEventOption(0).ok);
+  assert.ok(person.loyalty > loyalty);
+  assert.match(person.career.xp[0].source, /debrief/);
+  assert.equal(roundTrip(g).characters[person.characterId].stage, 1);
+});
+
+test('OC3 clinic treatment and a Medic’s fractional recovery are tangible and persist', () => {
+  const g = newTestGame();
+  const patient = g.company.crew[1];
+  patient.injuredDays = 7;
+  assert.ok(g.crewCare('flagship', 1).ok === false, 'New Canaan has no public aid counter');
+  g.ship.location = 'winter-span-blanket';
+  const before = g.company.cash;
+  assert.ok(g.crewCare('flagship', 1).ok);
+  assert.equal(g.company.cash, before - 615);
+  assert.equal(patient.injuredDays, 4);
+  assert.equal(g.crewCare('flagship', 1).ok, false);
+  assert.equal(roundTrip(g).crewCare('flagship', 1).ok, false);
+  patient.recoverDay(1.2);
+  assert.equal(patient.recoveryProgress, 0.2);
+  const back = roundTrip(g);
+  assert.equal(back.company.crew[1].recoveryProgress, 0.2);
+  for (let i = 0; i < 3; i++) back.company.crew[1].recoverDay(1.2);
+  assert.equal(back.company.crew[1].injuredDays, 0);
+});
+
+test('OC4 a saved deputy takes a vacant fleet command ahead of a more experienced candidate', () => {
+  const g = newFleetCommandGame({ shipCount: 2 });
+  const entry = g.fleet[0];
+  assert.ok(entry.crew.length >= 2);
+  const deputy = entry.crew.at(-1);
+  const last = entry.crew.indexOf(deputy);
+  assert.notEqual(deputy, entry.ship.captain);
+  assert.ok(g.fleetCommandAction('successor', entry.id, String(last)).ok);
+  assert.ok(g.renameCrew(entry.id, last, 'Tavi Watch').ok);
+  const restored = roundTrip(g);
+  const e = restored.getFleetShip(entry.id);
+  assert.equal(e.successor, 'Tavi Watch');
+  restored.ship.maxCrew = restored.company.crew.length + 1;
+  assert.ok(restored.transferToFlagship(e.id, e.crew.indexOf(e.ship.captain)).ok);
+  assert.equal(e.ship.captain.name, 'Tavi Watch');
+  assert.equal(e.successor, null);
+  assert.deepEqual(fleetInvariants(restored), []);
+});
+
+test('OC5 a newly completed fleet command can be reviewed once for trust and practice', () => {
+  const g = newFleetCommandGame({ shipCount: 2 });
+  const entry = g.fleet[0];
+  const captain = entry.ship.captain;
+  const trust = captainRecord(captain).trust;
+  assert.equal(g.fleetCommandAction('captain-review', entry.id, 'coached').ok, false);
+  const view = g.fleetView(entry);
+  CrewCareer.jobExperience(g, entry.crew, entry.ship, { type: 'Freight', risk: 31 }, 'SUCCESS', captain,
+    (...args) => view.grantXp(...args), { shipId: entry.id });
+  const back = roundTrip(g);
+  assert.ok(back.fleetCommandAction('captain-review', entry.id, 'coached').ok);
+  const reviewed = back.getFleetShip(entry.id).ship.captain;
+  assert.equal(reviewed.captainRecord.trust, trust + 2);
+  assert.match(reviewed.career.xp[0].source, /Command review/);
+  assert.equal(back.fleetCommandAction('captain-review', entry.id, 'backed').ok, false);
+  assert.equal(roundTrip(back).fleetCommandAction('captain-review', entry.id, 'coached').ok, false);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

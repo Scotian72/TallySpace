@@ -4,6 +4,9 @@ import { COMPANY_OFFICES } from '../data/companyOffices.js';
 import { RIVAL } from '../data/reach.js';
 import { jobBoundary } from '../engine/Characters.js';
 import { bestRole } from '../engine/Growth.js';
+import { careQuote } from '../engine/PortCare.js';
+import { trainingView } from '../engine/CrewCareer.js';
+import { pronounsOf } from '../data/derelict.js';
 import { ARCLIGHT_DECK, COLUMNS, ROWS, TILE, STOPS, beside, deckPath, paintDeck, stopAt, walkable } from './DeckArt.js';
 import { STATION_DECKS } from './StationDecks.js';
 
@@ -224,7 +227,7 @@ export class StationDeck {
         : s.company.cash < pay ? 'Insufficient cash for the signing bonus.' : '');
       const boundary = jobBoundary(c);
       return `<li>
-        <strong>${esc(c.name)}</strong><span>${esc(c.archetype)} · ${esc(role.name)} ${role.rating}</span>
+        <strong>${esc(c.name)}</strong><span>${c.pronouns ? esc(pronounsOf(c).label) + ' · ' : ''}${esc(c.archetype)} · ${esc(role.name)} ${role.rating}</span>
         ${c.pitch || c.rescueMemory ? `<p>${esc(c.pitch ?? c.personalHistory)}</p>` : ''}
         ${boundary ? `<p>${esc(boundary)}</p>` : ''}
         ${c.traits.length ? `<span>${esc(c.traits.join(' · '))}</span>` : ''}
@@ -301,6 +304,23 @@ export class StationDeck {
           actions = link('Open Market', 'market');
           break;
       }
+      if (person.id === 'training') {
+        actions = link('Review crew and training', 'crew');
+        actions += s.company.crew.map((member, index) => {
+          const school = trainingView(s, s.ship, member);
+          if (!school || school.blocker || school.course) return '';
+          return `<button type="button" data-action="crew-training" data-arg="flagship|${index}|enroll" ${blocked ? 'disabled' : ''}>Enroll ${esc(member.name)} (${money(school.fee)})</button>`;
+        }).join('');
+      }
+      if (person.id === 'clinic') {
+        const care = s.company.crew.map((member, index) => {
+          const quote = careQuote(s, s.ship, member);
+          return quote ? `<button type="button" data-action="crew-care" data-arg="flagship|${index}" ${blocked || quote.blocker ? 'disabled' : ''}
+            ${quote.blocker ? 'title="' + esc(quote.blocker) + '"' : ''}>Treat ${esc(member.name)} · ${money(quote.fee)}</button>` : '';
+        }).join('');
+        actions += care;
+      }
+      if (person.id === 'directory') actions += link('Public contract board', 'contracts') + link('Company registry', 'reach');
       if (this.deck !== ARCLIGHT_DECK) {
         candidates = this.candidates.filter(({ c }) => {
           if (c.rescueMemory) return person.pool === 'rescue';

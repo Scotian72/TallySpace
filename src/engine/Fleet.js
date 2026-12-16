@@ -115,6 +115,7 @@ function newEntry(s, ship, preservedId = null) {
     crew: [],
     orders: defaultOrders(),
     idleDays: 0,
+    successor: null,
     lastLeaveDay: 0,
     reports: [],
     jobOffers: [],
@@ -183,6 +184,7 @@ function setCaptain(s, entry, c) {
   if (!c) return;
   c.setCaptainStatus(true);
   c.post = null;
+  if (entry.successor === c.name) entry.successor = null;
   const rec = captainRecord(c, s.day, entry.id);
   if (rec.shipId !== entry.id) { rec.shipId = entry.id; rec.since = s.day; }
 }
@@ -193,7 +195,7 @@ export function promoteCaptain(s, entry) {
   if (!fit.length) { setCaptain(s, entry, null); return null; }
   const skill = smallCraftOf(entry.ship) ? 'navigation' : 'command';
   const score = (person) => person.effectiveSkill(skill) + (skill === 'command' && CrewCareer.commandReadiness(person).ready ? 12 : 0);
-  const best = fit.reduce((a, c) => (score(c) > score(a) ? c : a));
+  const best = fit.find((person) => person.name === entry.successor) ?? fit.reduce((a, c) => (score(c) > score(a) ? c : a));
   setCaptain(s, entry, best);
   return best;
 }
@@ -518,6 +520,7 @@ export function transferToFlagship(s, entryId, crewIndex) {
   if (!c) return s.say('Crew member not found.', false);
   if (s.company.crew.length >= s.ship.maxCrew) return s.say(`The ${s.ship.name} has no free bunk.`, false);
   entry.crew.splice(crewIndex, 1);
+  if (entry.successor === c.name) entry.successor = null;
   const wasCaptain = entry.ship.captain === c;
   c.setCaptainStatus(false);
   c.post = null;
@@ -532,6 +535,42 @@ export function transferToFlagship(s, entryId, crewIndex) {
   }
   report(s, entry, `${c.name} left for the ${s.ship.name}.${note}`, false);
   return s.say(`${c.name} joins you on the ${s.ship.name}.${note}`);
+}
+
+export function reviewCaptain(s, id, decision) {
+  const entry = getFleetShip(s, id);
+  const operation = CrewCareer.availableCommandReview(s, entry);
+  if (!operation || !['backed', 'coached'].includes(decision)) return s.say('There is no fresh command decision to review.', false);
+  const captain = entry.ship.captain;
+  const rec = captainRecord(captain, s.day, entry.id);
+  operation.review = decision;
+  const gain = decision === 'backed' ? 4 : 2;
+  rec.trust = Math.min(100, rec.trust + gain);
+  if (decision === 'coached') {
+    Growth.practise(s, captain, 'command', 5);
+    fleetView(s, entry).grantXp(captain, 8, 'command', 'Command review');
+  }
+  const line = captain.name + (decision === 'backed' ? ': you backed their judgement on ' : ': you reviewed the outcome of ')
+    + operation.work.toLowerCase() + ' (day ' + operation.day + ').';
+  rec.memories.unshift('Day ' + s.day + ': ' + line);
+  rec.memories.length = Math.min(rec.memories.length, F.memoriesKept);
+  report(s, entry, line, false);
+  return s.say(line);
+}
+
+// A deputy is the player's first choice when a permanent vacancy opens.
+export function nominateSuccessor(s, id, index) {
+  const entry = getFleetShip(s, id);
+  if (!entry) return s.say('That ship is no longer in the fleet.', false);
+  if (index === '') {
+    entry.successor = null;
+    return s.say(entry.ship.name + ' will use its ordinary succession order.');
+  }
+  const person = entry.crew[Number(index)];
+  if (!person || person === entry.ship.captain) return s.say('Choose another crew member aboard.', false);
+  entry.successor = person.name;
+  report(s, entry, person.name + ' is designated to take the next vacant command.', false);
+  return s.say(person.name + ' is next in command of ' + entry.ship.name + '.');
 }
 
 // Orders by radio: you can name a new captain from anywhere.
@@ -820,7 +859,7 @@ function fleetDay(s, entry) {
 function crewDay(s, entry, mods, docked) {
   const { ship } = entry;
   const { rng } = s;
-  const healPerDay = modValue(mods, 'healMult') >= 2 ? 2 : 1;
+  const healRate = modValue(mods, 'healMult');
   entry.crew = entry.crew.filter((c) => {
     if (docked && c.leavingForPay) {
       s.stats.crewQuit += 1;
@@ -837,10 +876,7 @@ function crewDay(s, entry, mods, docked) {
       shipIntegrity: ship.integrity,
       fatigueMoraleMult: modValue(personal, 'fatigueMoraleMult')
     });
-    if (c.injuredDays > 0) {
-      c.injuredDays = Math.max(0, c.injuredDays - (c.offDutyReason ? 1 : healPerDay));
-      if (c.injuredDays === 0) c.offDutyReason = null;
-    }
+    c.recoverDay(healRate);
     const safety = safetyUpdate(c, s.day);
     safetyUpdateLines(c, { ...safety, leaves: docked && safety.leaves }, ship.location, s.day).forEach((line) => report(s, entry, line));
     if ((docked && safety.leaves) || c.shouldQuit(rng, modValue(personal, 'quitMult'))) {
@@ -851,6 +887,7 @@ function crewDay(s, entry, mods, docked) {
     }
     return true;
   });
+  if (entry.successor && !entry.crew.some((person) => person.name === entry.successor)) entry.successor = null;
   if (!ship.captain || !entry.crew.includes(ship.captain)) {
     const next = promoteCaptain(s, entry);
     if (next) report(s, entry, `${next.name} takes command.`);
@@ -1244,7 +1281,7 @@ function resolveFleetContract(s, entry, view, mods) {
     s.stats.fleetJobs.failed += 1;
     report(s, entry, `${contract.type} to ${to} failed: deposit only, hull -${damage}.${hurt}`);
   }
-  CrewCareer.jobExperience(s, entry.crew, ship, contract, result, decider, (...args) => view.grantXp(...args), { toLog: false });
+  CrewCareer.jobExperience(s, entry.crew, ship, contract, result, decider, (...args) => view.grantXp(...args), { toLog: false, shipId: entry.id });
   Growth.contractGrowth(s, entry.crew, ship, contract, result, decider, { toLog: false });
   Reach.onContractResolved(s, contract, result, { fleet: true });
   Factions.onContractResolved(s, contract, result, { fleet: true });
@@ -1313,6 +1350,7 @@ export function serializeFleet(s) {
       ship: { ...deepCopy(ship), captainIndex: captain ? e.crew.indexOf(captain) : null },
       crew: e.crew.map((c) => deepCopy(c)),
       orders: { ...e.orders },
+      successor: e.successor ?? null,
       idleDays: e.idleDays,
       lastLeaveDay: e.lastLeaveDay,
       reports: [...e.reports],
@@ -1343,6 +1381,7 @@ export function deserializeFleet(list, toCrew, day) {
       ship,
       crew,
       orders: normalizeOrders(raw.orders),
+      successor: crew.some((person) => person !== ship.captain && person.name === raw.successor) ? raw.successor : null,
       idleDays: raw.idleDays ?? 0,
       lastLeaveDay: raw.lastLeaveDay ?? 0,
       reports: (raw.reports ?? []).slice(0, F.reportsKept),

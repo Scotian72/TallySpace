@@ -1,6 +1,8 @@
 import { ARCLIGHT_DECK } from './DeckArt.js';
+import { OUTER_DECKS } from './OuterDecks.js';
 
 export const STATION_DECKS = {
+  ...OUTER_DECKS,
   'arclight-yard': ARCLIGHT_DECK,
   'hollow-drift': {
     name: 'Hollow Drift', deckName: 'Tank Concourse',

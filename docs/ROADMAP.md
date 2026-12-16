@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.31)
+## 1. Where things stand (v3.6.32)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.32 makes the 58 outer ports walkable. Each has a named applicant who can take part in a personal job debrief. At aid stations you can pay for faster recovery. Fleet cards support nominated successors and reviews of real jobs.
 
 V3.6.31 doubles the atlas to 20 regions, 116 stations and 194 lanes, with 217 named places on the routes. Outer sectors add local operators, job premiums and training ports. Crew earn XP from actual assignments, are promoted on duty and service, and can build a command record as First Officers before taking a ship.
 

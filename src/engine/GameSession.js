@@ -42,6 +42,7 @@ import { renameCrew } from './CrewNames.js';
 import { answerCrewReview, safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import * as CrewCareer from './CrewCareer.js';
+import { buyPortCare } from './PortCare.js';
 import { dueSurvivorScene, loadSurvivorBond } from './SurvivorBonds.js';
 import * as Characters from './Characters.js';
 import { RESCUE_RECRUIT } from '../data/characters.js';
@@ -251,6 +252,8 @@ export default class GameSession {
         else delete c.rescueMemory;
       }
       c.career = CrewCareer.loadCareer(r.career, c, s.day);
+      if (!Number.isFinite(c.recoveryProgress) || c.recoveryProgress <= 0 || c.recoveryProgress >= 1 || !c.injuredDays) delete c.recoveryProgress;
+      if (!Number.isSafeInteger(c.lastClinicDay) || c.lastClinicDay < 1 || c.lastClinicDay > s.day) delete c.lastClinicDay;
       const crewJobs = loadCrewJobs(r.crewJobs, s.day);
       if (crewJobs.length) c.crewJobs = crewJobs;
       else delete c.crewJobs;
@@ -757,6 +760,10 @@ export default class GameSession {
     return g ?? Payroll.setPayScales(this, rates);
   }
 
+  crewCare(roster, index) {
+    return this.guard() ?? buyPortCare(this, roster, index);
+  }
+
   crewTraining(roster, index, action) {
     return this.guard() ?? CrewCareer.trainingAction(this, roster, index, action);
   }
@@ -1103,6 +1110,8 @@ export default class GameSession {
       'group-dispatch': FleetCommand.dispatchGroup,
       'group-sail': FleetCommand.sailWithFlagship,
       'group-job': FleetCommand.launchGroupJob,
+      'successor': Fleet.nominateSuccessor,
+      'captain-review': Fleet.reviewCaptain,
       'combat-relief': (s, id, choice, responder) => RemoteFleetCombat.answerCall(s, s.fleetCommand.groups.find((group) => group.id === id), choice, responder),
       'public-distress': PublicDistress.publicDistressAction,
       'relief-tender': FleetRelief.bookTender,
@@ -1614,7 +1623,7 @@ export default class GameSession {
 
     // Crew: fatigue, morale, healing, and quitting.
     const modeFatigue = ship.getOperationModeModifiers().fatigueMultiplier;
-    const healPerDay = modValue(mods, 'healMult') >= 2 ? 2 : 1;
+    const healRate = modValue(mods, 'healMult');
     company.crew = company.crew.filter((c) => {
       const personal = personalEffects(c);
       c.updateDaily(rng, {
@@ -1625,10 +1634,7 @@ export default class GameSession {
         shipIntegrity: ship.integrity,
         fatigueMoraleMult: modValue(personal, 'fatigueMoraleMult')
       });
-      if (c.injuredDays > 0) {
-        c.injuredDays = Math.max(0, c.injuredDays - (c.offDutyReason ? 1 : healPerDay));
-        if (c.injuredDays === 0) { this.log(`${c.name} is back on duty.`); c.offDutyReason = null; }
-      }
+      if (c.recoverDay(healRate)) this.log(`${c.name} is back on duty.`);
       const safety = safetyUpdate(c, this.day);
       safetyUpdateLines(c, { ...safety, leaves: docked && safety.leaves }, ship.location, this.day).forEach((line) => this.log(line));
       if ((docked && safety.leaves) || c.shouldQuit(rng, modValue(personal, 'quitMult'))) {

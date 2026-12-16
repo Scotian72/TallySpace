@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.31**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.32**. See the [v3.6.15 game audit](docs/GAME-AUDIT.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -142,7 +142,11 @@ Work produces experience suited to the person doing it. The decision-maker and o
 
 You can appoint officers and trial captains from day one. Officer promotions require time in post and duty credits from sailing, relevant jobs, or completed courses. A Seasoned or Veteran officer can mentor a crew member you choose. First Officers and serving captains earn command watches in flight and build a reliability record on jobs. Qualified captains improve their ship’s job odds. A fleet captain’s trust in you still depends on how you handle their radio calls and decisions.
 
+All 58 outer ports have walkable public concourses with contracts, supplies, fuel, recruitment and locally available services. Each has a named applicant with their own skills, terms and a personal watch conversation after serving a job. Aid stations can treat injuries for a fee. Medics also improve recovery on board.
+
 A dockside school charges tuition once and teaches for three or four days while the ship stays docked. Enroll from a crew card. You can sail or withdraw before completion and keep practice from days already attended. The **Atlas** and **Regional work, outfitting and training** panel show the new sectors and their schools.
+
+Fleet cards let you name a deputy to take the next vacant command. You can also review a recent captain’s job or rescue by radio. Backing their judgement builds trust, while working through the outcome adds command practice.
 
 ## Code layout
 
@@ -188,6 +192,12 @@ A dockside school charges tuition once and teaches for three or four days while 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.32 — Outer port decks and command succession
+
+- Walk the 58 outer port concourses, meet a named recruit at each, and use their public services. Each recruit can bring up an optional job debrief tied to their background.
+- Get paid treatment at an aid station, and accumulate the Medic’s fractional recovery bonus in flight.
+- Designate a deputy, or back and coach a captain after an actual command assignment.
 
 ### v3.6.31 — Outer chart and crew careers
 

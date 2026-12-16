@@ -112,6 +112,17 @@ export default class CrewMember {
     }
   }
 
+  recoverDay(rate) {
+    if (this.injuredDays <= 0) return false;
+    const recovery = this.offDutyReason ? 1 : Math.round(((this.recoveryProgress ?? 0) + Math.max(1, rate)) * 100) / 100;
+    this.injuredDays = Math.max(0, this.injuredDays - Math.floor(recovery));
+    if (!this.injuredDays || this.offDutyReason || recovery % 1 === 0) delete this.recoveryProgress;
+    else this.recoveryProgress = Math.round((recovery % 1) * 100) / 100;
+    if (this.injuredDays) return false;
+    this.offDutyReason = null;
+    return true;
+  }
+
   // Where morale settles when nothing much is happening.
   moraleTarget() {
     const restBonus = this.fatigue <= 35 ? 6 : this.fatigue >= 70 ? -6 : 0;

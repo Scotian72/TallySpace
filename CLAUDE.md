@@ -275,6 +275,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.32:** 58 outer decks with contracts, fuel, markets, and named local recruits. Aid stations treat crew, fleet deputies retain their place after a save, and job reviews let you build trust or coach a captain.
 - **v3.6.31:** 20 regions, 116 working stations, 194 lanes, 24 gates and 217 named route places. Officer duty earns rank, roles and outcomes award XP, schools create training opportunities, and First Officers can qualify for command before being appointed.
 - **v3.6.30:** rescue civilian and company ships using your existing patrol permissions. Completed rescues raise sector security and standing at local ports. Security fades between rescues.
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.

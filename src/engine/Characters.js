@@ -43,7 +43,8 @@ export function recordRescue(s, result) {
 }
 
 function boundaryOf(person) {
-  return person?.characterId === RESCUE_RECRUIT.id ? 'civilian' : SURVIVOR_PROFILES[person?.rescueMemory?.profile]?.boundary;
+  return person?.characterId === RESCUE_RECRUIT.id ? 'civilian'
+    : CHARACTER_BY_ID[person?.characterId]?.terms || SURVIVOR_PROFILES[person?.rescueMemory?.profile]?.boundary;
 }
 
 export const jobBoundary = (person) => SURVIVOR_TERMS[boundaryOf(person)] ?? null;
@@ -196,6 +197,7 @@ export function makeCandidate(def) {
     speciesModifiers: species[def.species]?.modifiers ?? {}
   });
   c.characterId = def.id;
+  if (def.pronouns) c.pronouns = def.pronouns;
   c.pitch = def.pitch;
   return c;
 }
@@ -277,7 +279,7 @@ export function applyCharacterEffect(s, fx, changes) {
     c.wage = Math.round(c.wage * fx.wageMult);
     changes.push(`${c.name} wage ${c.wage}/day`);
   }
-  if (fx.xp) s.grantXp(c, fx.xp);
+  if (fx.xp) s.grantXp(c, fx.xp, null, 'Personal service debrief');
   if (fx.offDuty) {
     c.injuredDays = Math.max(c.injuredDays, fx.offDuty);
     c.offDutyReason = fx.offDutyReason ?? null;
