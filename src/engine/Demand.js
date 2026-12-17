@@ -12,7 +12,7 @@ import * as Reach from './Reach.js';
 import * as Factions from './Factions.js';
 import { routeAssignment } from './ServiceRoutes.js';
 import { onOreRoute } from './SupplyChain.js';
-import { gateBetween, gateOnChart, isGateLane } from './Regions.js';
+import { gateBetween, gateOnChart, isGateLane, tollFor } from './Regions.js';
 import { chartKnown, destinationAccess } from './Contacts.js';
 import { GOODS_NAME, midPrice, normalStock, quote, receiveStock, see } from './Trade.js';
 import * as Accounts from './DemandAccounts.js';
@@ -412,13 +412,15 @@ export function prepareTender(s, id, requestedSupport = null, direct = false) {
   const plan = planBooking(s, route, contract.risk, contract, days);
   const support = requestedSupport || null;
   const cost = support === 'hired' ? hireCost(contract.risk) : 0;
+  const oreEscort = s.mining.hand?.hired ? s.getMiningEscortQuote(route.to, days)?.fee ?? 0 : 0;
   const fleet = support && support !== 'hired' ? escortOptions(s, route, contract).find(({ id }) => id === support) : null;
   const blocker = baseBlocker(s, route, tender, role)
     ?? (role === 'escort' && (support || contract.risk < RULES.escortAt) ? 'The broker has no escort slot open.' : null)
     ?? plan.blocker
     ?? (role === 'haul' && contract.risk >= RULES.protectionRequired && !support ? 'The broker requires an escort on this route.' : null)
     ?? (support && support !== 'hired' && !fleet ? 'That escort must be ready at the pickup port.' : null)
-    ?? (s.company.cash < cost + (fleet?.plan.cost ?? 0) && support ? 'The account cannot cover escort departure.' : null)
+    ?? (support && s.company.cash < cost + (fleet?.plan.cost ?? 0) + oreEscort + (oreEscort ? tollFor(s, contract.origin, route.to) : 0)
+      ? 'The account cannot cover escort departure.' : null)
     ?? s.getContractBlocker(contract);
   return { route, tender, contract, support, cost, fleet, booking: plan.booking, blocker };
 }

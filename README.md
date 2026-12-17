@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.61**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.62**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -70,7 +70,7 @@ Open **Mining claims** on the Bridge’s sector chart. Dock at a prospect, run a
 
 - **Work it yourself.** Load ore from the depot into your hold, fly it to a regional refinery and sell through the claim card or Market. Assayed ore counts against cargo space. The refinery buys only what it can afford and fit in its feed bin.
 - **Send a captain.** Give a fitted fleet ship a captain, dispatch it into the region and assign it from the claim card. It batches shifts into loads suited to its hold, hauls them to the selected refinery and returns for more. Change buyers when docked, or return unsold ore to the depot and release the ship.
-- **Pay for protection when it earns its keep.** An ore load adds a day to transit. Raiders can steal concentrate and damage the hull. A hired escort costs 1,050 GT per loaded crossing and usually fights them off. Safer sectors lower the risk.
+- **Pay for protection when it earns its keep.** An ore load adds a day to transit. Raiders can steal concentrate and damage the hull. Hired escorts quote each loaded passage using travel time, local fuel prices, gate fees and pirate risk. You pay on departure and the quote appears on the chart. Safer sectors lower the risk.
 - **Assign a company escort.** On the claim card, assign a rigged miner first, then open **Assign a company escort** and choose an available armed ship and captain. They rendezvous and travel together while your flagship takes other jobs. Your company pays the escort crew even while the mine builds a load.
 - **Read the mine accounts.** The ledger tracks sales, registration, payroll, fuel purchased, dock fees, repairs, supplies and escorts. Refineries turn stored ore into market stock and use finite export orders to fund purchases. See the [mining playthrough](docs/MINING-PLAYTHROUGH-v3.6.60.md).
 
@@ -217,6 +217,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.62 — Mining protection rates
+
+- Hired protection charges for each loaded passage. The quote includes crew, fuel, any gate fee, a risk allowance and a margin. The claim and chart show the rate and the raid risk. A ship with standing coverage waits when the company cannot pay for it.
+- Mining captains can ship a full lot or start the next shift as soon as a cut finishes. A Normal Ember Face browser run paid 2,125 GT for escort, sold 136 ore and showed 2,127 GT of profit at the day-20 ledger check, including the survey and permit.
 
 ### v3.6.61 — Company escorts for mining claims
 

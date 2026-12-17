@@ -157,7 +157,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   const margins = rows.map((r) => r.service.lastAccounts).filter((a) => a?.complete).map((a) => a.margin);
   if (mining) {
     const total = (key) => rows.reduce((sum, row) => sum + row.mining[key], 0);
-    console.log(`  Mining ${mining} · ${total('sold')} ore sold · ${total('lost')} lost · ${formatTallies(total('receipts'))} sales · ${formatTallies(total('costs'))} expenses · ${formatTallies(total('receipts') - total('costs'))} net`);
+    console.log(`  Mining ${mining} · ${total('sold')} ore sold · ${total('lost')} lost · ${formatTallies(total('receipts'))} sales · ${formatTallies(total('costs'))} expenses (${formatTallies(total('hired'))} hired protection) · ${formatTallies(total('receipts') - total('costs'))} net`);
   }
   if (cinder) {
     const total = (key) => rows.reduce((sum, row) => sum + row.cinder[key], 0);

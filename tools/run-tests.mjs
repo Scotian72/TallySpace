@@ -9142,7 +9142,7 @@ test('MX3 a commissioned miner batches shipments, pays escort costs and survives
   for (let i = 0; i < 18 && !g.fleet[0].ship.travelPlan; i++) play(g, 1);
   const load = g.mining.claims.ember.assignment.cargo;
   assert.ok(load >= 100, 'the hauler batches more than one cutting shift');
-  assert.equal(g.mining.claims.ember.fleet.escort, 1050);
+  assert.ok(g.mining.claims.ember.fleet.escort > 1050);
   g = roundTrip(g);
   assert.equal(g.mining.claims.ember.assignment.cargo, load);
   for (let i = 0; i < 12 && !g.mining.claims.ember.sold; i++) play(g, 1);
@@ -9162,7 +9162,10 @@ test('MX4 the same pirate interception costs ore without an escort and cannot be
     assert.ok(g.miningAction('load', 'ember').ok);
     const qty = g.getMiningCargo();
     if (hired) assert.ok(g.miningAction('cover', 'ember').ok);
-    assert.ok(g.travel('tern-kilns').ok);
+    const to = 'tern-kilns';
+    const days = g.voyageDaysFor(to, g.laneDays(g.currentSystem, systemById[to]));
+    const fee = hired ? g.getMiningEscortQuote(to, days).fee : 0;
+    assert.ok(g.travel(to).ok);
     g.ship.travelPlan.daysRemaining = 1;
     g.rng.int = () => 10;
     Mining.checkRaid(g);
@@ -9174,7 +9177,7 @@ test('MX4 the same pirate interception costs ore without an escort and cannot be
     Mining.checkRaid(loaded);
     assert.equal(loaded.getMiningCargo(), qty - lost);
     assert.equal(loaded.mining.claims.ember.lost, lost);
-    assert.equal(loaded.mining.claims.ember.manual.escort, hired ? 1050 : 0);
+    assert.equal(loaded.mining.claims.ember.manual.escort, fee);
   }
 });
 
@@ -9252,6 +9255,34 @@ test('MX7 company guns intercept ore raiders and the screen damage survives relo
   Mining.checkRaid(loaded, loaded.getFleetShip(miner.id));
   assert.equal(loaded.getFleetShip(escort.id).ship.integrity, escort.ship.integrity);
   assert.equal(loaded.mining.claims.ember.assignment.cargo, qty);
+});
+
+test('MX8 hired protection quotes the lane, accounts for risk and refuses unfunded departures', () => {
+  const g = miningGame();
+  mineEmber(g);
+  assert.ok(g.miningAction('cut', 'ember').ok);
+  g.day += 2;
+  Mining.miningDay(g);
+  assert.ok(g.miningAction('load', 'ember').ok);
+  assert.ok(g.miningAction('cover', 'ember').ok);
+  const to = 'tern-kilns';
+  const days = g.voyageDaysFor(to, g.laneDays(g.currentSystem, systemById[to]));
+  const calm = g.getMiningEscortQuote(to, days);
+  assert.ok(g.getMiningEscortQuote(to, days + 1).fee > calm.fee);
+  g.reach.conditions.push({ type: 'pirate-surge', station: to, until: g.day + 10 });
+  const highRisk = g.getMiningEscortQuote(to, days);
+  assert.ok(highRisk.chance > calm.chance && highRisk.fee > calm.fee);
+  assert.ok(highRisk.fee < g.getMiningCargo() * 60, 'coverage still leaves most sale proceeds');
+  g.company.cash = highRisk.fee - 1;
+  assert.match(g.travel(to).message, /cannot pay/i);
+  assert.equal(g.ship.travelPlan, null);
+  assert.equal(g.mining.claims.ember.manual.escort, 0);
+  g.company.cash += 1;
+  assert.ok(g.travel(to).ok);
+  assert.equal(g.company.cash, 0);
+  const save = roundTrip(g);
+  assert.equal(save.mining.claims.ember.manual.escort, highRisk.fee);
+  assert.equal(save.mining.hand.leg.covered, true);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

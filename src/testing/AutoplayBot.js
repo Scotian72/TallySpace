@@ -554,7 +554,10 @@ export default class AutoplayBot {
     if (s.ship.location !== port) {
       if (s.ship.fuel < 28 && s.company.cash > 1000) this.act('MINE_FUEL', s.refuel());
       const hop = this.nextHopToward(port);
-      if (hop && !s.getLaunchBlocker(s.getVoyageFuel(s.voyageDaysFor(hop, s.laneDays(s.currentSystem, systemById[hop]))))) this.act('MINE_TRANSIT', s.travel(hop));
+      if (hop) {
+        const days = s.voyageDaysFor(hop, s.laneDays(s.currentSystem, systemById[hop]));
+        if (!s.getLaunchBlocker(s.getVoyageFuel(days), hop, days)) this.act('MINE_TRANSIT', s.travel(hop));
+      }
       return true;
     }
     if (site.atSite && site.stock && site.capacity) {

@@ -1331,7 +1331,7 @@ export default class UIController {
                 ${hand?.ready ? command('stop', 'Cancel shift') : command('cut', 'Start extraction · ' + money(MINING_RULES.shiftCost),
                   !claim.atSite || Boolean(claim.rig || hand?.cargo || claim.hasOtherLoad) || claim.remaining === 0 || claim.stock >= MINING_RULES.yardLimit)}
                 ${!hand?.ready && claim.atSite ? command('load', 'Load ore from depot', !claim.stock || !claim.capacity || claim.hasOtherLoad) : ''}
-                ${hand?.cargo && claim.docked ? command('cover', hand.hired ? 'Sail without hired escort' : 'Hire escort per loaded leg · ' + money(MINING_RULES.escortPrice)) : ''}
+                ${hand?.cargo && claim.docked ? command('cover', hand.hired ? 'Sail without hired escort' : 'Book escorts on loaded passages') : ''}
                 ${hand?.cargo && claim.atSite ? command('unload', 'Return ore to depot') : ''}
                 ${buyerHere ? command('sell', buyerHere.units ? `Sell ${buyerHere.units} ore · ${money(buyerHere.total)}` : 'Refinery unable to buy today', !buyerHere.units) : ''}
               </div>
@@ -1344,13 +1344,14 @@ export default class UIController {
                 ${assignment.escort ? `<p><strong>Company escort · ${esc(assignment.escort.name)}</strong> · Captain ${esc(assignment.escort.captain ?? 'unassigned')}<br>
                   ${esc(assignment.escort.status)} · ${money(assignment.escort.wages)}/day payroll</p>
                   ${assignment.escort.blocker ? `<p class="subtext">${esc(assignment.escort.blocker)}</p>` : ''}` : ''}
+                ${assignment.hiredQuote ? `<p class="subtext">Hired quote to ${port(assignment.hiredQuote.to)} · ${money(assignment.hiredQuote.fee)} for ${assignment.hiredQuote.days} days · ${assignment.hiredQuote.chance}% raid risk</p>` : ''}
                 <div class="controls">${assignment.escort ? command('release-escort', 'Release company escort', Boolean(assignment.convoy))
-                  : command('fleet-cover', assignment.hired ? 'Remove standing escort' : 'Hire escort on loaded crossings · ' + money(MINING_RULES.escortPrice))}
+                  : command('fleet-cover', assignment.hired ? 'Remove standing escort' : 'Hire escort on loaded crossings')}
                   ${assignment.cargo && !assignment.canRelease ? command('return-load', 'Return load to claim and hold', Boolean(assignment.eta)) : ''}
                   ${command('release', 'Release mining ship', !assignment.canRelease)}</div>
                   ${claim.outlets.filter((offer) => offer.port !== assignment.destination).map((offer) => command('buyer', `Use ${systemById[offer.port].short} as buyer`, Boolean(assignment.eta), offer.port)).join(' ')}
                   ${!assignment.escort && claim.escorts.length ? `<details><summary>Assign a company escort</summary>
-                    <p class="subtext">Your escort rendezvouses with the miner and joins both legs. The claim pays its crew while it waits for ore and books fuel, docking and repairs as incurred. Hired protection costs ${money(MINING_RULES.escortPrice)} per loaded crossing.</p>
+                    <p class="subtext">Your escort joins both legs. The claim ledger includes standby wages, fuel, docking and repairs. Hire by the loaded passage to pay only when ore is moving.</p>
                     <ul class="fleet-reports">${claim.escorts.map((unit) => `<li>${esc(unit.name)}${unit.captain ? ' · Captain ' + esc(unit.captain) : ''} · ${money(unit.wages)}/day payroll
                       ${unit.blocker ? `<small> · ${esc(unit.blocker)}</small>` : command('assign-escort', 'Escort with ' + unit.name, Boolean(assignment.eta), unit.id)}</li>`).join('')}</ul></details>` : ''}`
                 : claim.candidates.length ? `<ul class="fleet-reports">${claim.candidates.map((ship) => `<li>${esc(ship.name)}${ship.captain ? ' · Captain ' + esc(ship.captain) : ''}
@@ -1510,13 +1511,15 @@ export default class UIController {
       const fuel = s.getVoyageFuel(days);
       const gate = isGateLane(here.id, to.id);
       const toll = s.gateTollTo(to.id);
-      const blocker = ship.activeContract ? 'On a contract.' : gateBlocker(s, here.id, to.id) ?? tollBlocker(s, here.id, to.id) ?? s.getLaunchBlocker(fuel);
+      const escort = s.getMiningEscortQuote(to.id, days);
+      const blocker = ship.activeContract ? 'On a contract.' : gateBlocker(s, here.id, to.id) ?? tollBlocker(s, here.id, to.id) ?? s.getLaunchBlocker(fuel, to.id, days);
       const licenceBtn = gate && !s.hasGateLicence() ? `<button type="button" data-action="buy-licence" ${s.getLicenceBlocker() ? 'disabled' : ''}>Buy transit licence (${money(GATE_RULES.licencePrice)})</button>` : '';
       travelPanel = `<div class="map-travel">
         <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">Gate jump to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · fuel ${money(s.fuelPriceAt(to.id))} · dock ${money(s.getDockFee(to.id))}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}</span>
         ${conditionChips(s, to.id, here.id)}
         <p class="map-travel__desc">${esc(to.description)}</p>
         <p>${s.getMiningCargo() ? `Ore passage · ${s.getMiningCargo()} ore aboard` : 'Empty run'}: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages${toll ? `, ${money(toll)} gate toll` : ''}.${s.getMiningCargo() ? ' Your buyer pays only for ore received.' : ' No pay.'}</p>
+        ${escort ? `<p class="subtext">Hired ore escort · ${money(escort.fee)} for this passage · ${escort.chance}% raid risk. Choose cover on the mining claim.</p>` : ''}
         ${lanePreview(s, here.id, to.id)}</div>
         <div class="map-travel__btns"><button type="button" class="btn-primary" data-action="travel" data-arg="${to.id}" ${blocker ? 'disabled' : ''}>Fly to ${esc(to.short)}</button>
         ${licenceBtn}

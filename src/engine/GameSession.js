@@ -626,7 +626,7 @@ export default class GameSession {
   conditionsOnLane(a, b) { return Reach.conditionsOnLane(this, a, b); }
   getVoyageFuel(days) { return this.getJumpFuelCost() + days * this.getDailyFuelBurn(); }
 
-  getLaunchBlocker(fuelNeeded) {
+  getLaunchBlocker(fuelNeeded, to, days) {
     const { ship } = this;
     if (this.isOver) return 'The company is closed.';
     if (this.hasBlockingEvent || this.pendingCombat) return 'Deal with the current situation first.';
@@ -635,7 +635,7 @@ export default class GameSession {
     if (impound) return impound;
     const pursuit = this.isFleetView ? null : Pursuit.pursuitBlocker(this);
     if (pursuit) return pursuit;
-    const mining = Mining.manualLaunchBlocker(this);
+    const mining = Mining.manualLaunchBlocker(this, to, days);
     if (mining) return mining;
     if (this.portHoldUntil > this.day) return `Grounded by the dock strike until day ${this.portHoldUntil}.`;
     if (!ship.captain) return 'No captain assigned.';
@@ -1156,11 +1156,14 @@ export default class GameSession {
     if (gate) return this.say(gate, false);
     if (!Reach.laneOpen(this, from.id, destinationId)) return this.say(`The lane to ${to.short} is blockaded until day ${Reach.laneBlockedUntil(this, from.id, destinationId) + 1}.`, false);
     const baseDays = this.laneDays(from, to);
-    const fuelForHop = () => this.getVoyageFuel(this.voyageDaysFor(destinationId, baseDays));
-    const blocker = this.getLaunchBlocker(fuelForHop());
+    const blockerForHop = () => {
+      const days = this.voyageDaysFor(destinationId, baseDays);
+      return this.getLaunchBlocker(this.getVoyageFuel(days), destinationId, days);
+    };
+    const blocker = blockerForHop();
     if (blocker) return this.say(blocker, false);
     if (letOpportunityPass(this)) {
-      const after = this.getLaunchBlocker(fuelForHop());
+      const after = blockerForHop();
       if (after) return this.say(after, false);
     }
     if (!fromCourse && this.course) this.course = null;
@@ -1349,6 +1352,7 @@ export default class GameSession {
   getServiceView() { return ServiceRoutes.serviceView(this); }
   getMiningView(region = this.region) { return Mining.miningView(this, region); }
   getMiningCargo() { return Mining.carriedByPlayer(this); }
+  getMiningEscortQuote(to, days) { return Mining.manualEscortQuote(this, to, days); }
   getMiningAssignment(id) { return Mining.fleetClaim(this, id); }
   isMiningEscort(id) { return Mining.isCompanyEscort(this, id); }
   getOtherRegularDuty(id) {
@@ -1483,7 +1487,8 @@ export default class GameSession {
     const gate = Regions.gateBlocker(this, contract.origin, contract.destination) ?? Regions.tollBlocker(this, contract.origin, contract.destination);
     if (gate) return gate;
     if (!Reach.laneOpen(this, contract.origin, contract.destination)) return `The lane to ${systemById[contract.destination].short} is blockaded until day ${Reach.laneBlockedUntil(this, contract.origin, contract.destination) + 1}.`;
-    return this.getLaunchBlocker(this.getVoyageFuel(this.voyageDaysFor(contract.destination, contract.durationDays)));
+    const days = this.voyageDaysFor(contract.destination, contract.durationDays);
+    return this.getLaunchBlocker(this.getVoyageFuel(days), contract.destination, days);
   }
 
   getContractQuote(contract) {

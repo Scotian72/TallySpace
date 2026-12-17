@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.61)
+## 1. Where things stand (v3.6.62)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.62 prices hired mining escorts by voyage length, fuel, tolls and danger, with a margin for the operator. Mining captains can ship or start another cut as soon as a shift ends. An 18-career Normal sweep over 60 days per policy recorded 104,683 GT of total mine profit with hired cover and 79,311 GT without it. A fleet with a dedicated Warden frigate remained expensive to maintain.
 
 V3.6.61 adds a company escort to the mining claim. The two captains rendezvous, move together and handle pirates offscreen, and the claim records the escort’s actual operating costs. The [browser comparison](MINING-ESCORTS-v3.6.61.md) covers the first load in both runs.
 

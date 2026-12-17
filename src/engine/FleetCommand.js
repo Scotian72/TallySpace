@@ -411,8 +411,9 @@ function groupLeg(s, group, to, baseDays, reserveDays = 0) {
   const plans = crewed.map(({ id, view }) => {
     if (id !== FLAGSHIP) return { id, ...Fleet.planFleetLeg(s, Fleet.getFleetShip(s, id), to, baseDays, days, { reserveDays }) };
     const toll = Regions.tollFor(s, from, to);
-    const blocker = s.ship.activeContract ? 'Finish the flagship contract first.' : s.getLaunchBlocker(s.getVoyageFuel(days));
-    return { id, blocker, cost: toll };
+    const blocker = s.ship.activeContract ? 'Finish the flagship contract first.' : s.getLaunchBlocker(s.getVoyageFuel(days), to, days);
+    const escort = s.mining.hand?.hired ? s.getMiningEscortQuote(to, days)?.fee ?? 0 : 0;
+    return { id, blocker, cost: toll + escort };
   });
   const held = plans.find((plan) => plan.blocker);
   if (held) return { blocker: `${memberShip(s, held.id).name}: ${held.blocker}` };
