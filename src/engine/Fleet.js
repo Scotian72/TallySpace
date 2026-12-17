@@ -21,6 +21,7 @@ import { advanceCaptainAuthority, loadAuthorityReview } from './CaptainAuthority
 import { reserveBalance } from './CashPlan.js';
 import * as CrewCareer from './CrewCareer.js';
 import { recordSurveyJob } from './SurveyCharts.js';
+import * as SurveyExpeditions from './SurveyExpeditions.js';
 import { lanePlaces } from './Course.js';
 import * as Reach from './Reach.js';
 import * as Factions from './Factions.js';
@@ -172,6 +173,7 @@ export function spend(s, entry, amount, key) {
   ServiceRoutes.recordFleetCost(s, entry, key, amount);
   Demand.recordFleetCost(s, entry, key, amount);
   Mining.recordFleetCost(s, entry, key, amount);
+  SurveyExpeditions.recordCost(s, entry, amount);
 }
 
 export function fundsToday(s, entry) {
@@ -237,6 +239,7 @@ export const fleetLaneOpen = (s, ship, from, to) => Reach.laneOpen(s, from, to) 
 
 export function chainFleetBlocker(s, entry, contract) {
   if (!entry) return 'That ship is no longer in the fleet.';
+  if (s.getSurveyAssignment(entry.id)) return 'Recall the survey expedition first.';
   if (s.getMiningAssignment(entry.id)) return 'Release the mining assignment first.';
   if (s.taskFleetFor(entry.id)) return 'This ship is assigned to a fleet.';
   if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return 'This ship is committed to a regular route.';
@@ -276,6 +279,7 @@ export function sendChainFreight(s, entry, contract) {
 export function oreRouteBlocker(s, entry) {
   if (!entry) return 'That ship is no longer in the fleet.';
   if (s.supplyChain.oreRouteEntryId) return 'A fleet ship is already assigned to the ore run.';
+  if (s.getSurveyAssignment(entry.id)) return 'Recall the survey expedition first.';
   if (s.getMiningAssignment(entry.id)) return 'Release the mining assignment first.';
   if (s.taskFleetFor(entry.id)) return 'This ship is assigned to a fleet.';
   if (ServiceRoutes.routeAssignment(s, entry)) return 'This ship is committed to the Arclight Supply Run.';
@@ -705,6 +709,7 @@ export function setFleetPost(s, entryId, crewIndex, postId) {
 export function setFleetOrder(s, entryId, field, value) {
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
+  if (['hold', 'sendTo', 'focus'].includes(field) && s.getSurveyAssignment(entry.id)) return s.say('Recall the survey expedition first.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getMiningAssignment(entry.id)) return s.say('Change or release the mining assignment from its claim card.', false);
   if (['hold', 'sendTo'].includes(field) && s.taskFleetFor(entry.id)) return s.say('Give movement orders to the whole fleet from the chart.', false);
   if (['hold', 'sendTo', 'focus', 'risk'].includes(field) && Demand.fleetAssignment(s, entry)) return s.say('End the earned freight assignment from its supply card first.', false);
@@ -792,6 +797,7 @@ export function setFleetOrder(s, entryId, field, value) {
 export function shipDispatchBlocker(s, entry, port, mode) {
   if (!entry || !Object.hasOwn(systemById, port) || !Object.hasOwn(DISPATCH_MODES, mode)) return 'Choose a ship, port and arrival order.';
   if (s.taskFleetFor(entry.id)) return 'Dispatch the fleet instead of one of its ships.';
+  if (s.getSurveyAssignment(entry.id)) return 'Recall the survey expedition first.';
   if (s.getMiningAssignment(entry.id)) return 'Release the mining assignment first.';
   if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return 'End its regular route before redirecting this ship.';
   if (!entry.ship.captain) return 'Appoint a captain first.';
@@ -837,7 +843,7 @@ function workRegion(entry) {
 export function shipJobOffers(s, entry) {
   if (entry.orders.authority !== 'approval' || entry.ship.travelPlan || entry.orders.hold || entry.orders.dispatch?.mode === 'hold'
     || pendingStops(entry.orders.dispatch).length
-    || dispatchDestination(entry) || s.taskFleetFor(entry.id) || s.getMiningAssignment(entry.id) || ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return [];
+    || dispatchDestination(entry) || s.taskFleetFor(entry.id) || s.getSurveyAssignment(entry.id) || s.getMiningAssignment(entry.id) || ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return [];
   const view = fleetView(s, entry);
   return entry.jobOffers.filter((job) => job.expiryDay >= s.day && job.origin === entry.ship.location)
     .map((job) => evaluateOffer(s, entry, view, job)).filter(Boolean);
@@ -894,7 +900,7 @@ export function flagshipSurrenderQuote(s) {
     : stowedCraft(s).length || ship.hangar?.craft?.length ? 'Clear the flight deck before surrendering the flagship.' : null;
   const retained = s.company.crew.filter((person) => person.isFounder || person.isPartner);
   const replacements = s.fleet.filter((entry) => canMeet(s, entry) && !entry.ship.activeContract
-    && !s.taskFleetFor(entry.id) && !s.getMiningAssignment(entry.id) && !ServiceRoutes.routeAssignment(s, entry) && !SupplyChain.onOreRoute(s, entry) && !Demand.fleetAssignment(s, entry)
+    && !s.taskFleetFor(entry.id) && !s.getSurveyAssignment(entry.id) && !s.getMiningAssignment(entry.id) && !ServiceRoutes.routeAssignment(s, entry) && !SupplyChain.onOreRoute(s, entry) && !Demand.fleetAssignment(s, entry)
     && entry.ship.maxCrew - entry.crew.length >= retained.length);
   const blocker = commonBlocker ?? (s.fleet.length && !replacements.length
     ? 'Bring an unassigned company ship alongside with bunks for the founder and partners.' : null);
@@ -963,6 +969,7 @@ export function getFleetSaleQuote(s, entry, { surrender = false } = {}) {
   let blocker = null;
   if (s.isOver) blocker = 'The company is closed.';
   else if (ServiceRoutes.routeAssignment(s, entry)) blocker = 'Reassign or end the scheduled service before selling this ship.';
+  else if (s.getSurveyAssignment(entry.id)) blocker = 'Recall the survey expedition before selling this ship.';
   else if (s.getMiningAssignment(entry.id)) blocker = 'Release the mining assignment on the chart before selling this ship.';
   else if (Demand.fleetAssignment(s, entry)) blocker = 'End the earned freight assignment on the chart before selling this ship.';
   else if (SupplyChain.onOreRoute(s, entry)) blocker = 'End the ore assignment on the Cinder Belt chart before selling this ship.';
@@ -1033,6 +1040,7 @@ function fleetDay(s, entry, wasUnderway) {
   ServiceRoutes.recordFleetCost(s, entry, 'wages', payroll);
   Demand.recordFleetCost(s, entry, 'wages', payroll);
   Mining.recordFleetCost(s, entry, 'wages', payroll);
+  SurveyExpeditions.recordCost(s, entry, payroll);
   if (docked || justLaunched) spend(s, entry, systemById[ship.location].dockFee ?? 0, 'fees');
   if (docked) {
     Debt.inspectHull(s, entry.id, ship);
@@ -1151,6 +1159,7 @@ function portDay(s, entry, view) {
     report(s, entry, `Shore leave at ${here.short}.`, false);
   }
 
+  if (SurveyExpeditions.workDay(s, entry, view)) return;
   if (workBlocker(s, entry)) return;
   if ((entry.holdUntil ?? 0) > s.day) return;
 
@@ -1302,7 +1311,7 @@ function departureFuel(s, entry, view, days, available = Infinity) {
   return { price, required, units: Math.min(want, affordable) };
 }
 
-export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extraCost = 0, reserveDays = 0 } = {}) {
+export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extraCost = 0, reserveDays = 0, requiredFuel = 0 } = {}) {
   const { ship } = entry;
   const view = fleetView(s, entry);
   const here = systemById[ship.location];
@@ -1313,7 +1322,7 @@ export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extr
     ?? (!here.connectedSystems.includes(to) || !fleetLaneOpen(s, ship, here.id, to) ? 'No open lane to that port.' : null);
   if (blocker) return { blocker };
   const days = togetherDays ?? view.voyageDaysFor(to, baseDays);
-  const required = view.getVoyageFuel(days);
+  const required = view.getVoyageFuel(days) + requiredFuel;
   const minimum = Math.max(0, required - ship.fuel);
   const price = Reach.fuelPriceOf(s, here.id);
   const toll = Regions.tollFor(s, here.id, to, ship);
@@ -1465,6 +1474,7 @@ function travelDay(s, entry, view, mods) {
     if (damage > 0) noteJobMoment(ship.activeContract, s.day, `Damaged the hull on approach to ${destination.short} (${damage} points).`, entry.crew, damage >= 7);
   }
   if (ship.activeContract && ship.activeContract.destination === destination.id) resolveFleetContract(s, entry, view, mods);
+  SurveyExpeditions.arrived(s, entry, view, plan);
   ship.travelPlan = null;
   Debt.inspectHull(s, entry.id, ship);
   Demand.finishAssignmentVoyage(s, entry);

@@ -85,6 +85,32 @@ export function newMiningEscortGame({ seed = 1234, difficulty = 'normal', shipId
   return game;
 }
 
+export function newSurveyExpeditionGame({ seed = 1234, difficulty = 'normal', shipId } = {}) {
+  const game = newFleetCommandGame({ seed, difficulty, shipId, shipCount: 1 });
+  const yard = game.ship.location;
+  game.shipMarket[yard] = { day: game.day, listings: [
+    { id: 'U-survey-fixture', name: 'Glass Tern', classId: 'pathfinder', condition: 88, quirks: [], ageYears: 4, price: 130000, registry: 'NC-6620' }
+  ] };
+  const check = (result) => { if (!result.ok) throw new Error(result.message); };
+  check(game.buyUsedForFleet('U-survey-fixture', false));
+  const entry = game.fleet[0];
+  while (entry.crew.length < entry.ship.minCrew) {
+    if (!game.company.availableCrew.length) game.generateRecruitmentPool();
+    check(game.hireToFleet(entry.id, 0));
+  }
+  check(game.setFleetOrder(entry.id, 'calls', 'captain'));
+  check(game.setFleetOrder(entry.id, 'hold', true));
+  entry.ship.location = 'ember-wells';
+  entry.ship.fuel = 12;
+  game.day = 12;
+  game.status = 'freeplay';
+  game.company.cash = 50000;
+  game.loan.balance = 0;
+  game.introductions.push('intro-marrow');
+  game.contractBoard.refreshContracts(game.day, game.ship.location, { reputation: game.reputation, world: contractWorld(game) });
+  return game;
+}
+
 export function newMiningPatrolGame({ seed = 1234, difficulty = 'normal', shipId, miners = 2, patrol = true } = {}) {
   const game = newFleetCommandGame({ seed, difficulty, shipId, shipCount: miners + 1 });
   const claims = ['ember', 'cinders', 'hook'].slice(0, miners);

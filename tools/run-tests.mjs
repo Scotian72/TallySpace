@@ -39,7 +39,7 @@ import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.j
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS, OUTER_YARD_MODULES } from '../src/data/outerShipyards.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newInstructorGame, newLongRoadGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame, newMiningEscortGame, newMiningPatrolGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newInstructorGame, newLongRoadGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame, newMiningEscortGame, newMiningPatrolGame, newSurveyExpeditionGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
@@ -3559,13 +3559,13 @@ test('AT1 the atlas has 116 working stations and a two-way chart for every lane'
   assert.equal(OUTER_REGIONS.length, 10);
   assert.equal(Object.keys(REGIONS).length, 20);
   assert.equal(FRONTIER_STATIONS.length, 104);
-  assert.equal(Object.keys(FRONTIER_PLACES).length, 201);
+  assert.equal(Object.keys(FRONTIER_PLACES).length, 202);
   assert.equal(systems.length, 116);
-  assert.equal(Object.keys(PLACES).length, 223);
-  assert.equal(Regions.GATES.length, 30);
+  assert.equal(Object.keys(PLACES).length, 224);
+  assert.equal(Regions.GATES.length, 31);
   assert.equal(new Set(systems.map((port) => port.id)).size, systems.length);
   const laneCount = new Set(systems.flatMap((a) => a.connectedSystems.map((b) => Reach.laneKey(a.id, b)))).size;
-  assert.equal(laneCount, 200);
+  assert.equal(laneCount, 201);
   const namedLanes = new Set(LANE_PLACES.map(([a, b]) => Reach.laneKey(a, b)));
   assert.equal(namedLanes.size, laneCount);
   for (const port of systems) {
@@ -7263,6 +7263,51 @@ test('SC4 a remote survey formation returns evidence without moving the flagship
   assert.ok(record.fixes.some(({ ship }) => g.fleet.some((entry) => entry.ship.name === ship)));
   assert.notEqual(record.fixes[0].ship, g.ship.name);
   assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('SC5 a scout surveys the Bellows Spur and files it while the flagship keeps its own location', () => {
+  let g = newSurveyExpeditionGame();
+  const id = 'bellows-spur';
+  const shipId = g.fleet[0].id;
+  const flagshipPort = g.ship.location;
+  assert.ok(g.fleetCommandAction('survey-expedition', 'start', id, 'cinder-belt', shipId).ok);
+  assert.match(g.fleetCommandAction('ship-dispatch', shipId, 'tern-kilns', 'hold').message, /Recall/);
+  for (let i = 0; i < 6 && !g.surveyCharts.expeditions[id].leg; i++) play(g, 1);
+  assert.ok(g.surveyCharts.expeditions[id].leg);
+  const underway = g.surveyCharts.expeditions[id];
+  assert.deepEqual(roundTrip(g).surveyCharts.expeditions[id], underway);
+  g = roundTrip(g);
+  for (let i = 0; i < 32 && !isSurveyCharted(g, id); i++) play(g, 1);
+  assert.ok(isSurveyCharted(g, id));
+  const { fixes, filed } = g.surveyCharts.records[id];
+  assert.equal(fixes.length, 2);
+  assert.ok(fixes.some(({ site }) => site === 'slag-rain'));
+  assert.ok(fixes.every(({ ship }) => ship === 'Glass Tern'));
+  assert.equal(g.ship.location, flagshipPort);
+  assert.equal(g.fleet[0].ship.location, 'bellows-station');
+  assert.equal(g.surveyCharts.expeditions[id].outcome, 'filed');
+  assert.ok(g.surveyCharts.expeditions[id].cost > 650);
+  assert.equal(g.getSurveyAssignment(shipId), null);
+  assert.equal(g.laneOpen('bellows-station', 'penny-ferry'), true);
+  assert.equal(roundTrip(g).surveyCharts.records[id].filed, filed);
+});
+
+test('SC6 recalling a remote scout preserves earlier fixes and drops its pending scan', () => {
+  let g = newSurveyExpeditionGame();
+  const id = 'bellows-spur';
+  const shipId = g.fleet[0].id;
+  assert.ok(g.fleetCommandAction('survey-expedition', 'start', id, 'cinder-belt', shipId).ok);
+  assert.equal(g.fleetCommandAction('survey-expedition', 'start', id, 'cinder-belt', shipId).ok, false);
+  for (let i = 0; i < 20 && !(g.surveyCharts.records[id]?.fixes.length === 1 && g.surveyCharts.expeditions[id].leg); i++) play(g, 1);
+  assert.equal(g.surveyCharts.records[id].fixes.length, 1);
+  assert.ok(g.surveyCharts.expeditions[id].leg);
+  assert.ok(g.fleetCommandAction('survey-expedition', 'recall', id, 'cinder-belt').ok);
+  g = roundTrip(g);
+  play(g, 8);
+  assert.equal(g.surveyCharts.records[id].fixes.length, 1);
+  assert.equal(g.surveyCharts.expeditions[id].outcome, 'recalled');
+  assert.equal(g.surveyCharts.expeditions[id].leg, null);
+  assert.equal(g.fleet[0].orders.hold, true);
 });
 
 test('MI1 chart lookup finds services and routes without exposing undiscovered contacts or crossings', () => {

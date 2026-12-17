@@ -351,6 +351,7 @@ export function checkRaid(s, entry = null) {
 
 function assignmentBlocker(s, id, entry) {
   if (!entry) return 'Choose an owned fleet ship.';
+  if (s.getSurveyAssignment(entry.id)) return 'Recall the survey expedition first.';
   if (fleetClaim(s, entry.id) || s.taskFleetFor(entry.id) || s.getOtherRegularDuty(entry.id)
     || entry.rescue || entry.ship.travelPlan || entry.ship.activeContract) return 'Release the ship from its current work and dock first.';
   if (systemById[entry.ship.location].region !== systemById[ORE_FIELDS[id].port].region) return 'Dispatch the ship into this region first.';
@@ -369,6 +370,7 @@ function hopWithin(s, entry, port) {
 
 function escortBlocker(s, id, entry) {
   if (!entry) return 'Choose an owned fleet ship.';
+  if (s.getSurveyAssignment(entry.id)) return 'Recall the survey expedition first.';
   if (fleetClaim(s, entry.id) || s.taskFleetFor(entry.id) || s.getOtherRegularDuty(entry.id)
     || entry.rescue || entry.ship.travelPlan || entry.ship.activeContract) return 'Release the ship from its current work and dock first.';
   if (systemById[entry.ship.location].region !== systemById[ORE_FIELDS[id].port].region) return 'Dispatch the escort into this region first.';

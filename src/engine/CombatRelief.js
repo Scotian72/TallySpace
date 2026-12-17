@@ -53,6 +53,7 @@ function routeForSignal(s, { group, port, kind }, id, sector = null) {
   if (!unit || id === group?.id || unit.entries.some((entry) => !entry || group?.members.some((member) => member.id === entry.id))) {
     return { blocker: 'Choose a different ship or fleet.' };
   }
+  if (unit.entries.some((entry) => s.getSurveyAssignment(entry.id))) return { blocker: 'Recall the survey expedition first.' };
   if (assignedElsewhere(s, id) || unit.entries.some((entry) => s.fleet.some((ship) => ship.rescue?.helperId === entry.id))) {
     return { blocker: 'Already responding to another call.' };
   }

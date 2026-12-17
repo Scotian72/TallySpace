@@ -60,6 +60,7 @@ import { CASH_RESERVE_DAYS, cashProjection } from './CashPlan.js';
 import { buyPortCare } from './PortCare.js';
 import * as FrontierWork from './FrontierWork.js';
 import * as SurveyCharts from './SurveyCharts.js';
+import * as SurveyExpeditions from './SurveyExpeditions.js';
 import * as LongRoad from './LongRoad.js';
 import { dueSurvivorScene, loadSurvivorBond } from './SurvivorBonds.js';
 import * as Characters from './Characters.js';
@@ -362,6 +363,7 @@ export default class GameSession {
     s.supplyChain = SupplyChain.loadSupplyChain(s, data.supplyChain);
     s.mining = Mining.loadMining(s, data.mining);
     s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
+    SurveyExpeditions.restoreExpeditions(s, data.surveyCharts?.expeditions);
     if (s.fleetCommand.chartered) s.companyHq = Hq.loadCompanyHq(data.companyHq, s.day, toCrew,
       [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)].map(({ name }) => name));
     s.publicDistress = PublicDistress.loadPublicDistress(data.publicDistress, s.day);
@@ -757,7 +759,10 @@ export default class GameSession {
   }
   plotCourse(to) { return Course.plotCourse(this, to); }
   scoutCourse(index) { return Course.gullScout(this, index); }
-  getSurveyRegionView(region) { return SurveyCharts.surveyRegionView(this, region); }
+  getSurveyRegionView(region) { return SurveyCharts.surveyRegionView(this, region).map((corridor) => ({
+    ...corridor, expedition: SurveyExpeditions.expeditionView(this, corridor, region)
+  })); }
+  getSurveyAssignment(shipId) { return SurveyExpeditions.assignment(this, shipId); }
   getLongRoadView() { return LongRoad.longRoadView(this); }
   longRoadAction(action, value) { return this.guard() ?? LongRoad.longRoadAction(this, action, value); }
   getSurveyOptions() {
@@ -1323,6 +1328,7 @@ export default class GameSession {
       'public-distress': PublicDistress.publicDistressAction,
       'patrol-contract': FleetCommand.patrolContractAction,
       'mining-watch': MiningPatrol.patrolAction,
+      'survey-expedition': SurveyExpeditions.expeditionAction,
       'captain-authority': answerAuthorityRequest,
       'relief-tender': FleetRelief.bookTender,
       'relief-ship': FleetRelief.sendHelper,
@@ -1952,6 +1958,7 @@ export default class GameSession {
     Growth.checkRaises(this);
     RemoteFleetCombat.openDueContacts(this);
     Fleet.runFleetDay(this);
+    SurveyExpeditions.closeLost(this);
     Mining.miningDay(this);
     ServiceRoutes.serviceDay(this);
     this.reconcileCharacters();

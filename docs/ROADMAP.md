@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.63)
+## 1. Where things stand (v3.6.64)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.64 adds independent survey expeditions for the seven crossing leads. A crewed scout flies measurements while the flagship works, then files at the local terminal. The new Bellows Spur connects the Cinder Belt to Penny Ferry. A browser playthrough filed the crossing and flew it, and all 36 targeted Normal and Hard careers filed the chart within 40 days.
 
 V3.6.63 lets a sector mining patrol share protection across several company mining ships. An operating-cost comparison around Tern favoured hired cover for one miner. With two miners sharing a light patrol, the watch cost less than the hire quotes on the approaches it covered. The [playthrough and benchmark](MINING-PATROL-v3.6.63.md) record the response limit and the effect of adding a third miner.
 
@@ -178,7 +180,7 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 
 ### Surveying and gate traffic
 
-Public jump gates are maintained routes with tolls and local clearances. A future survey expedition can turn a relay clue into a verified jump point by taking readings on site and testing the passage. The first completed chart could be kept for company use, sold to a broker, or shared to open a rescue or commercial corridor. Passage limits, uncertain exit conditions, and a charted way home give scout crews and sensors work that matters.
+Public jump gates are maintained routes with tolls and local clearances. Scouts can now turn a relay clue into a filed crossing by physically taking two readings and submitting the chart at a terminal. A future expedition can add uncertain exits and a separate test passage. The first completed chart could be kept for company use, sold to a broker, or shared to open a rescue or commercial corridor. Passage limits, uncertain exit conditions, and a charted way home give scout crews and sensors work that matters.
 
 A gate authority could match a local warrant to a transponder and hail the crew before clearing a departure. Cargo inspections and official holds would vary by jurisdiction. A captain could clear the warrant, use a broker or bribe at a cost, or take a charted unregistered passage that still has fuel and hull limits. Treat a warrant as an active situation with ways to respond even if a gate refuses passage.
 

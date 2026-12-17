@@ -209,6 +209,7 @@ export function routeLoadBlocker(s, entry, key) {
 function eligibleShip(s, entry) {
   if (!entry) return 'Add a second ship at a shipyard first.';
   if (s.taskFleetFor(entry.id)) return 'Remove this ship from its fleet before assigning it to Arclight.';
+  if (s.getSurveyAssignment(entry.id)) return 'Recall its survey expedition first.';
   if (s.getMiningAssignment(entry.id)) return 'Release its mining assignment first.';
   if (onOreRoute(s, entry)) return 'This ship is assigned to the Cinder Ore Run.';
   if (fleetAssignment(s, entry)) return 'This ship is assigned to an earned supply lane.';

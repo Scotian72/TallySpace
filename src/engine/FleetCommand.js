@@ -108,6 +108,7 @@ export function memberBlocker(s, memberId, groupId = null) {
   if (current?.run || group?.run) return 'Wait for the current fleet voyage to settle.';
   if (ship.travelPlan || ship.activeContract) return 'Wait until this ship is docked.';
   if (group && group !== current && group.members.length >= RULES.shipsPerGroup) return 'That fleet already has five ships.';
+  if (group && s.getSurveyAssignment(memberId)) return 'Recall the survey expedition before adding this ship.';
   if (group && ([s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(memberId) || fleetAssignment(s, Fleet.getFleetShip(s, memberId)) || s.getMiningAssignment(memberId))) return 'Release this ship from its regular route first.';
   return null;
 }

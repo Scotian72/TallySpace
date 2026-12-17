@@ -2,6 +2,12 @@ export const SURVEY_RULES = { fixesRequired: 2, sensorFloor: 50, scanFuel: 2, fi
 
 export const SURVEY_CORRIDORS = [
   {
+    id: 'bellows-spur', name: 'Bellows Spur', from: 'bellows-station', to: 'penny-ferry', days: 2,
+    exits: [[559, 233, 'Penny Ferry'], [434, 199, 'Bellows']],
+    sites: ['slag-rain', 'tern-formation', 'ferry-crossing'],
+    lead: 'The Bellows yard and a ferry pilot heard the same departure ping a watch apart.'
+  },
+  {
     id: 'cold-thread', name: 'Cold Thread', from: 'mirror-basin-umbra', to: 'winter-span-shelf', days: 2,
     exits: [[570, 318, 'Winter Span'], [526, 202, 'Mirror Basin']],
     sites: ['mirror-basin-cold-return', 'mirror-basin-shadow-register', 'winter-span-sheared-shelf'],

@@ -174,7 +174,7 @@ function berthBlocker(s, entry) {
   if (!Fleet.canMeet(s, entry)) return 'Dock both ships at the same port.';
   const impound = s.getImpoundBlocker(entry.id, entry.ship);
   if (impound) return impound;
-  if (s.taskFleetFor(entry.id) || s.taskFleetFor('flagship')?.run || onOreRoute(s, entry) || routeAssignment(s, entry) || s.getMiningAssignment(entry.id)) {
+  if (s.taskFleetFor(entry.id) || s.taskFleetFor('flagship')?.run || onOreRoute(s, entry) || routeAssignment(s, entry) || s.getSurveyAssignment(entry.id) || s.getMiningAssignment(entry.id)) {
     return 'Release the craft from its fleet or route and finish any formation voyage first.';
   }
   if (s.company.crew.length + entry.crew.length > s.ship.maxCrew) return `Free enough bunks on ${s.ship.name} for the returning crew.`;

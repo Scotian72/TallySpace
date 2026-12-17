@@ -1778,15 +1778,25 @@ export default class UIController {
       <div class="controls">${scans.map((site) => `<button type="button" class="btn-secondary" data-action="survey-sweep" data-arg="${esc(site.id)}"
         ${disabled || site.blocker ? 'disabled' : ''} ${site.blocker ? 'title="' + esc(site.blocker) + '"' : ''}>Sweep ${esc(site.name)} · ${site.fuel} fuel</button>`).join('')}</div>
       ${scans[0].blocker ? `<p class="subtext">${esc(scans[0].blocker)}</p>` : ''}</section>` : ''}
-      ${work.length ? `<details class="chart-stations"><summary>Survey leads and filed crossings</summary>
+      ${work.length ? `<details class="chart-stations" ${work.some(({ expedition }) => expedition.record && !expedition.record.outcome) ? 'open' : ''}><summary>Survey leads and filed crossings</summary>
       <ul class="fleet-reports">${work.map((corridor) => {
         const known = corridor.filed;
+        const { record, locations, candidates } = corridor.expedition;
+        const active = record && !record.outcome;
+        const expeditionOrder = (action, label, ship = '', issue = '') => `<button type="button" class="btn-secondary btn-small" data-action="fleet-command"
+          data-arg="${esc(['survey-expedition', action, corridor.id, region, ship].join('|'))}" ${disabled || issue ? 'disabled' : ''}>${esc(label)}</button>`;
         const goal = known ? systemById[corridor.to === corridor.local ? corridor.from : corridor.to].short : null;
         const localSchool = Object.keys(TRAINING_PORTS).find((port) => regionOf(port) === region);
         const offices = [corridor.local, localSchool].filter((port, index, all) => port && all.indexOf(port) === index);
         return `<li><strong>${known ? esc(corridor.name) : 'Unverified lead near ' + esc(systemById[corridor.local].short)}</strong>
           <p class="subtext">${known ? 'Crossing to ' + esc(goal) + ' · filed day ' + corridor.filed : esc(corridor.lead) + ' · ' + corridor.fixes.length + ' fixes recorded'}</p>
           ${corridor.fixes.length ? `<ul>${corridor.fixes.map((fix) => `<li class="subtext">${esc(Course.placeName(fix.site))} · ${esc(fix.observer)} · day ${fix.day}</li>`).join('')}</ul>` : ''}
+          ${record ? `<p><strong>${esc(record.ship)}</strong> · ${active ? esc(record.note) : esc({ filed: 'Chart filed', recalled: 'Recalled', lost: 'Ship left the roster' }[record.outcome])}
+            ${record.eta ? ' · ETA day ' + record.eta : ''} · ${money(record.cost)} spent</p>${active ? expeditionOrder('recall', 'Recall survey ship') : ''}` : ''}
+          ${!known && locations.length ? `<p class="subtext">Unmeasured here · ${locations.map(esc).join(', ')}</p>` : ''}
+          ${!known && !active && candidates.length ? `<p class="subtext">Dispatch a scout to take the readings and pay the ${money(corridor.fee)} filing fee at the local terminal.</p>
+            <ul class="fleet-reports">${candidates.map(({ id, name, blocker }) => `<li>${expeditionOrder('start', 'Survey with ' + name, id, blocker)} ${blocker ? esc(blocker) : ''}</li>`).join('')}</ul>`
+            : !known && !active ? '<p class="subtext">Bring a crewed scout into this sector to delegate the lead.</p>' : ''}
           ${!known ? `<p class="subtext">Collect ${corridor.needed} distinct fixes by sweeping nearby lanes or completing survey work. File at ${offices.map((port) => esc(systemById[port].short)).join(' or ')}.</p>
             ${corridor.fixes.length >= corridor.needed ? `<button type="button" class="btn-secondary" data-action="survey-file" data-arg="${esc(corridor.id)}" ${disabled || corridor.blocker ? 'disabled' : ''}>File crossing chart · ${money(corridor.fee)}</button>
               ${corridor.blocker ? `<p class="subtext">${esc(corridor.blocker)}</p>` : ''}` : ''}` : ''}
@@ -2900,6 +2910,7 @@ export default class UIController {
     const life = e.totals.income - e.totals.costs;
     const morale = e.crew.length ? Math.round(e.crew.reduce((a, c) => a + c.morale, 0) / e.crew.length) : 0;
     const mine = s.getMiningAssignment(e.id);
+    const survey = s.getSurveyAssignment(e.id);
     const onService = s.serviceBook.active?.entryId === e.id;
     const onOreRoute = s.supplyChain.oreRouteEntryId === e.id;
     const onEarnedRoute = fleetAssignment(s, e);
@@ -2961,6 +2972,7 @@ export default class UIController {
       ${this.flightDeckPanel(s, e.id)}
       <h3>Standing orders</h3>
       ${s.fleetTheftRisk(e) ? '<p class="warning">This captain has lost confidence in you, and enough hands side with them to take the ship. Change the captain or reduce their authority before they leave.</p>' : ''}
+      ${survey ? '<p class="subtext">Assigned to a survey expedition. Orders and recall are under Survey leads on the Bridge.</p>' : ''}
       ${mine ? `<p class="subtext">${s.isMiningEscort(e.id) ? 'Escorting' : 'Mining'} <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(regionOf(ORE_FIELDS[mine].port))}">${esc(ORE_FIELDS[mine].name)}</button>.</p>` : ''}
       ${onService ? '<p class="subtext">The scheduled route sets this ship’s work and destination. Staffing, maintenance, and radio orders still apply.</p>' : ''}
       ${onEarnedRoute ? `<p class="subtext">Assigned to <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(regionOf(onEarnedRoute.from))}">${esc(systemById[onEarnedRoute.to].short)} freight</button>.</p>` : ''}

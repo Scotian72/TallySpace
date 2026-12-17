@@ -251,7 +251,7 @@ function makeContract(s, route, tender, role) {
 
 function eligibleEscort(s, entry, route) {
   return entry.ship.location === route.from && !safetyBlocker(entry.crew, entry.ship, { type: 'Escort' }, s.day) && !jobBlocker(entry.crew, 'Escort') && !entry.rescue && !s.taskFleetFor(entry.id) && !routeAssignment(s, entry)
-    && !onOreRoute(s, entry) && !fleetAssignment(s, entry) && !s.getMiningAssignment(entry.id) && !entry.orders.sendTo && (!entry.orders.dispatch || (entry.orders.dispatch.port === route.from && entry.orders.dispatch.mode === 'hold'))
+    && !onOreRoute(s, entry) && !fleetAssignment(s, entry) && !s.getMiningAssignment(entry.id) && !s.getSurveyAssignment(entry.id) && !entry.orders.sendTo && (!entry.orders.dispatch || (entry.orders.dispatch.port === route.from && entry.orders.dispatch.mode === 'hold'))
     && (entry.ship.compartments.weaponsBay ?? 0) >= 50 && combatParts(Fleet.fleetView(s, entry)).guns >= 18;
 }
 
@@ -630,7 +630,7 @@ function assignmentBlocker(s, route, entry) {
   if (!entry) return 'Add a second ship at a shipyard first.';
   if (smallCraftOf(entry.ship)) return 'This route requires a freighter.';
   if (s.taskFleetFor(entry.id)) return 'Remove the ship from its fleet first.';
-  if (routeAssignment(s, entry) || onOreRoute(s, entry) || fleetAssignment(s, entry) || s.getMiningAssignment(entry.id)) return 'This ship already has a regular assignment.';
+  if (routeAssignment(s, entry) || onOreRoute(s, entry) || fleetAssignment(s, entry) || s.getMiningAssignment(entry.id) || s.getSurveyAssignment(entry.id)) return 'This ship already has a regular assignment.';
   if (entry.ship.travelPlan || entry.ship.activeContract || entry.rescue) return 'Wait for this ship to dock.';
   if (!entry.ship.captain?.isFit) return 'Appoint a fit captain first.';
   const view = Fleet.fleetView(s, entry);

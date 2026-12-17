@@ -14,7 +14,7 @@ const recordOf = (s, id) => s.surveyCharts.records[id] ?? null;
 const regionOf = (port) => systemById[port].region;
 
 export function newSurveyCharts() {
-  return { records: {}, lastSweep: null };
+  return { records: {}, lastSweep: null, expeditions: {} };
 }
 
 export function loadSurveyCharts(raw, day) {
@@ -46,11 +46,11 @@ function observerFor(view) {
   return science && science.effectiveSkill('navigation') >= (best?.effectiveSkill('navigation') ?? 0) - 6 ? science : best;
 }
 
-function canMeasure(view) {
+export function canMeasure(view) {
   return (view.ship.compartments.sensors ?? 0) >= RULES.sensorFloor && Boolean(observerFor(view));
 }
 
-function needsCorridorFix(s, site) {
+export function needsCorridorFix(s, site) {
   const corridor = SURVEY_BY_SITE[site];
   if (!corridor || !Object.hasOwn(SURVEY_BY_SITE, site)) return false;
   const record = recordOf(s, corridor.id);
@@ -109,26 +109,32 @@ export function sweepRoute(s, routeSites, site) {
   return s.say('Survey fix recorded at ' + target.name + '.');
 }
 
-function filingBlocker(s, corridor) {
+export function expeditionFix(s, view, site) {
+  return canMeasure(view) && recordCorridorFix(s, view, site, observerFor(view), true);
+}
+
+function filingBlocker(s, corridor, view = s) {
   const record = recordOf(s, corridor.id);
   if (record?.filed) return 'This crossing is already on the chart.';
   if ((record?.fixes.length ?? 0) < RULES.fixesRequired) return 'Needs ' + RULES.fixesRequired + ' distinct survey fixes.';
-  if (s.ship.travelPlan) return 'Dock at a local survey or gate office first.';
+  if (view.ship.travelPlan) return 'Dock at a local survey or gate office first.';
   const { from, to } = corridor;
-  const port = s.ship.location;
+  const port = view.ship.location;
   if (port !== from && port !== to && !(TRAINING_PORTS[port] && [regionOf(from), regionOf(to)].includes(regionOf(port)))) {
     return 'File the chart at a suitable training port or corridor terminal in this area.';
   }
   return s.company.cash < RULES.filingFee ? 'The company cannot cover the chart fee.' : null;
 }
 
-export function fileSurveyChart(s, id) {
+export function fileSurveyChart(s, id, view = s, pay = (fee) => {
+  s.company.cash -= fee;
+  s.trackFinance({ otherExpense: fee });
+}) {
   const corridor = Object.hasOwn(SURVEY_BY_ID, id) ? SURVEY_BY_ID[id] : null;
   if (!corridor) return s.say('Choose an unresolved corridor.', false);
-  const blocker = filingBlocker(s, corridor);
+  const blocker = filingBlocker(s, corridor, view);
   if (blocker) return s.say(blocker, false);
-  s.company.cash -= RULES.filingFee;
-  s.trackFinance({ otherExpense: RULES.filingFee });
+  pay(RULES.filingFee);
   recordOf(s, id).filed = s.day;
   return s.say(corridor.name + ' charted. The crossing between ' + systemById[corridor.from].short
     + ' and ' + systemById[corridor.to].short + ' is available to your ships.');
