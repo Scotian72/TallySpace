@@ -1296,6 +1296,8 @@ export default class UIController {
     const blocked = Boolean(s.guard());
     const port = (id) => `<button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(id)}">${esc(systemById[id].short)}</button>`;
     const line = (name, value) => `<div><dt>${name}</dt><dd>${money(value)}</dd></div>`;
+    const patrol = market ? null : s.getMiningPatrol(region);
+    const watchOrder = (action, label, id = '', issue = null) => `<button type="button" class="btn-secondary btn-small" data-action="fleet-command" data-arg="${esc(`mining-watch|${action}|${region}|${id}`)}" ${blocked || issue ? 'disabled' : ''}>${esc(label)}</button>`;
     const accounts = (claim) => `<dl class="mine-accounts">
       ${line('Sales', claim.manual.receipts + claim.fleet.receipts)}
       ${line('Survey and permit', claim.setup)}
@@ -1307,11 +1309,24 @@ export default class UIController {
       ${line('Hired escorts', claim.manual.escort + claim.fleet.escort)}
       ${line('Company escort', claim.companyEscort.costs)}
       ${line('Other running costs', claim.manual.other + claim.fleet.other)}
-      <div><dt>Net after expenses</dt><dd>${signed(claim.manual.net + claim.fleet.net - claim.companyEscort.costs - claim.setup)}</dd></div>
+      <div><dt>${patrol?.costs ? 'Net before shared patrol' : 'Net after expenses'}</dt><dd>${signed(claim.manual.net + claim.fleet.net - claim.companyEscort.costs - claim.setup)}</dd></div>
     </dl>`;
     return `<section class="panel mining-panel" ${market ? '' : 'id="mining-chart"'} aria-label="${market ? 'Claim ore aboard' : 'Mining claims'}">
       <div class="panel-head"><h2>${market ? 'Claim ore aboard' : 'Mining claims'}</h2></div>
       ${market ? '' : '<p class="subtext">Survey from the prospect berth, register the claim, then work it yourself or commission a captain. Loaded crossings take an extra day.</p>'}
+      ${patrol ? `<details class="mine-card" ${patrol.active ? 'open' : ''}>
+        <summary>Company mining patrol${patrol.active ? ' · ' + esc(patrol.name) : ''}</summary>
+        <p class="subtext">Give an armed fleet a sector patrol order, then post it here to guard the lanes into its base. It can scramble once a day and stays on mining duty during general distress calls. An existing hired or dedicated escort keeps its assignment.</p>
+        ${patrol.base ? `<p>${esc(patrol.status)} · ${port(patrol.base)} · ${patrol.covered}/${patrol.eligible} crossings covered · ${patrol.ships.length} ships served · ${patrol.repelled}/${patrol.raids} raids repelled</p>
+          <dl class="mine-accounts">${line('Patrol payroll', patrol.accounts.payroll)}${line('Fuel bought', patrol.accounts.fuel)}${line('Dock fees', patrol.accounts.dock)}
+            ${line('Repairs', patrol.accounts.repair)}${line('Other expenses', patrol.accounts.other)}${line('Total watch cost', patrol.costs)}${line('Hire quotes for covered crossings', patrol.quotes)}
+            <div><dt>Savings against those quotes</dt><dd>${signed(patrol.difference)}</dd></div></dl>
+          <p class="subtext">${esc(patrol.comparison)}. This account covers the sector watch, including standby. Hull purchases and ore lost stay outside the protection comparison.</p>
+          ${patrol.groupId ? watchOrder('release', 'End mining watch') : ''}` : ''}
+        ${patrol.candidates.length ? `<ul class="fleet-reports">${patrol.candidates.filter(({ id }) => !patrol.active || id !== patrol.groupId).map(({ id, name, base, blocker }) =>
+          `<li>${esc(name)} · ${port(base)} ${watchOrder('assign', 'Protect mining with ' + name, id, blocker)} ${blocker ? esc(blocker) : ''}</li>`).join('')}</ul>`
+          : '<p class="subtext">No sector patrol has a base here yet.</p>'}
+      </details>` : ''}
       ${fields.map((claim) => {
         const { id, hand, assignment, buyerHere } = claim;
         const command = (action, label, disabled = false, value = '') =>

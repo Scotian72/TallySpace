@@ -39,7 +39,7 @@ import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.j
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS, OUTER_YARD_MODULES } from '../src/data/outerShipyards.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newInstructorGame, newLongRoadGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame, newMiningEscortGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newInstructorGame, newLongRoadGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame, newMiningEscortGame, newMiningPatrolGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
@@ -9283,6 +9283,70 @@ test('MX8 hired protection quotes the lane, accounts for risk and refuses unfund
   const save = roundTrip(g);
   assert.equal(save.mining.claims.ember.manual.escort, highRisk.fee);
   assert.equal(save.mining.hand.leg.covered, true);
+});
+
+test('MX9 one mining patrol protects multiple ships, pays to scramble and can only answer once per day', () => {
+  const g = newMiningPatrolGame({ miners: 2 });
+  const group = g.fleetCommand.groups[0];
+  const [first, second, escort] = g.fleet;
+  assert.ok(g.miningAction('assign', 'ember', first.id).ok);
+  assert.ok(g.miningAction('assign', 'cinders', second.id).ok);
+  assert.ok(g.miningAction('buyer', 'cinders', 'tern-kilns').ok);
+  assert.ok(g.fleetCommandAction('mining-watch', 'assign', 'cinder-belt', group.id).ok);
+  for (let i = 0; i < 18 && !(first.ship.travelPlan && second.ship.travelPlan); i++) play(g, 1);
+  assert.ok(first.ship.travelPlan && second.ship.travelPlan);
+  assert.equal(escort.ship.location, 'tern-kilns');
+  assert.equal(escort.ship.travelPlan, null);
+  const a = g.mining.claims.ember.assignment;
+  const b = g.mining.claims.cinders.assignment;
+  assert.equal(a.leg.to, 'tern-kilns');
+  assert.equal(b.leg.to, 'tern-kilns');
+  const watch = g.mining.patrols['cinder-belt'];
+  assert.ok(watch.accounts.payroll > 0 && watch.accounts.dock > 0);
+  first.ship.travelPlan.daysRemaining = 1;
+  second.ship.travelPlan.daysRemaining = 1;
+  g.rng.int = () => 18;
+  const firstLoad = a.cargo;
+  const secondLoad = b.cargo;
+  Mining.checkRaid(g, first);
+  assert.equal(a.cargo, firstLoad);
+  assert.ok(watch.accounts.fuel > 0);
+  assert.equal(watch.repelled, 1);
+  const saved = roundTrip(g);
+  saved.rng.int = () => 18;
+  Mining.checkRaid(saved, saved.getFleetShip(second.id));
+  assert.ok(saved.mining.claims.cinders.assignment.cargo < secondLoad, 'the patrol has already scrambled today');
+  assert.equal(saved.getMiningPatrol('cinder-belt').repelled, 1);
+  assert.equal(saved.getMiningPatrol('cinder-belt').covered, 1);
+  assert.equal(saved.getMiningPatrol('cinder-belt').eligible, 2);
+  assert.deepEqual(Mining.miningProblems(saved), []);
+});
+
+test('MX10 watch credits only covered approaches and preserves expenses after stand-down', () => {
+  const g = newMiningPatrolGame({ miners: 2 });
+  const group = g.fleetCommand.groups[0];
+  const [first, second] = g.fleet;
+  assert.ok(g.miningAction('assign', 'ember', first.id).ok);
+  assert.ok(g.miningAction('assign', 'cinders', second.id).ok);
+  assert.ok(g.miningAction('buyer', 'cinders', 'tern-kilns').ok);
+  assert.ok(g.fleetCommandAction('mining-watch', 'assign', 'cinder-belt', group.id).ok);
+  for (let i = 0; i < 18 && !(first.ship.travelPlan && second.ship.travelPlan); i++) play(g, 1);
+  const watch = g.mining.patrols['cinder-belt'];
+  const claims = g.mining.claims;
+  for (const [entry, claim] of [[first, claims.ember], [second, claims.cinders]]) {
+    entry.ship.travelPlan.daysRemaining = 1;
+    g.rng.int = () => 99;
+    Mining.checkRaid(g, entry);
+    assert.equal(claim.fleet.escort, 0);
+  }
+  assert.equal(watch.covered, 2);
+  assert.equal(watch.quotes, claims.ember.assignment.leg.quote + claims.cinders.assignment.leg.quote);
+  assert.equal(watch.ships.length, 2);
+  assert.ok(g.fleetCommandAction('mining-watch', 'release', 'cinder-belt').ok);
+  const saved = roundTrip(g);
+  assert.equal(saved.getMiningPatrol('cinder-belt').active, false);
+  assert.equal(saved.getMiningPatrol('cinder-belt').covered, 2);
+  assert.ok(saved.getMiningPatrol('cinder-belt').costs > 0);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

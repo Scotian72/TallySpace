@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.62)
+## 1. Where things stand (v3.6.63)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.63 lets a sector mining patrol share protection across several company mining ships. An operating-cost comparison around Tern favoured hired cover for one miner. With two miners sharing a light patrol, the watch cost less than the hire quotes on the approaches it covered. The [playthrough and benchmark](MINING-PATROL-v3.6.63.md) record the response limit and the effect of adding a third miner.
 
 V3.6.62 prices hired mining escorts by voyage length, fuel, tolls and danger, with a margin for the operator. Mining captains can ship or start another cut as soon as a shift ends. An 18-career Normal sweep over 60 days per policy recorded 104,683 GT of total mine profit with hired cover and 79,311 GT without it. A fleet with a dedicated Warden frigate remained expensive to maintain.
 

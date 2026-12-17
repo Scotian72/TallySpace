@@ -160,6 +160,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.60 | Mining operations | Survey finite deposits, choose manual or delegated extraction, move assayed ore with optional escort, and sell to working refineries. |
 | v3.6.61 | Company mining escorts | Assign an armed company ship and captain to a claim convoy. Read raid results and compare the convoy’s running costs with the hired fee. |
 | v3.6.62 | Mining protection rates | Compare risk-based passage quotes with the actual cost of running company escorts. |
+| v3.6.63 | Shared mining patrols | Post an armed company patrol at a port. It protects company mining ships on the approaches and records actual expenses against hire quotes. |
 | v3.6.56 | Tight weeks | Preserve working cash with a priced one-time deferral or a smaller fuel purchase. The company still owes the full balance. |
 | v3.6.55 | Rescue teams | Officers and crew build a duty record from actual recovery, screening, and guard assignments. |
 | v3.6.54 | Live chart directory | Find local services, open work, carrier departures and recent deliveries from the map. |

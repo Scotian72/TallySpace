@@ -25,6 +25,7 @@ import * as Remote from './RemoteFleetCombat.js';
 import { assignedElsewhere, patrolWaitingForApproval, reliefInProgress, viewAssistance } from './CombatRelief.js';
 import { destinationAccess } from './Contacts.js';
 import * as PatrolContracts from './PatrolContracts.js';
+import { watchBase } from './MiningPatrol.js';
 import { canSpendOnWork } from './CashPlan.js';
 import { checkIn, itineraryAccess, itineraryInput, itineraryOrder, normalizeDispatch, pendingStops } from './DispatchItinerary.js';
 
@@ -384,6 +385,8 @@ function groupTarget(s, group) {
   const { order } = group;
   if (!order) return null;
   if (!order.arrived || order.mode === 'hold' || order.mode === 'port') return order.port;
+  const watch = watchBase(s, group);
+  if (watch) return watch;
   const port = dockedTogether(s, group);
   if (order.mode === 'patrol' && !port) return order.port;
   if (['sector', 'patrol'].includes(order.mode) && port && regionOf(port) !== regionOf(order.port)) return order.port;
@@ -784,7 +787,7 @@ export function advanceTaskFleets(s) {
     group.order.arrived = true;
     if (group.order.mode === 'hold' || taskFleetFor(s, FLAGSHIP) === group) continue;
     if (group.patrol) {
-      if (!patrolWaitingForApproval(s, group.id)) launchPatrol(s, group, from);
+      if (!watchBase(s, group) && !patrolWaitingForApproval(s, group.id)) launchPatrol(s, group, from);
       continue;
     }
     const lead = Fleet.getFleetShip(s, group.commander);

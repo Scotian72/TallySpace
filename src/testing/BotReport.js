@@ -90,6 +90,11 @@ export function finalizeBotReport(report, session) {
     }
     return out;
   }, { sold: 0, lost: 0, receipts: 0, costs: 0, hired: 0 });
+  report.miningWatch = Object.values(session.mining.patrols).reduce((out, watch) => {
+    out.cost += Object.values(watch.accounts).reduce((sum, value) => sum + value, 0);
+    for (const field of ['eligible', 'covered', 'quotes', 'raids', 'repelled']) out[field] += watch[field];
+    return out;
+  }, { cost: 0, eligible: 0, covered: 0, quotes: 0, raids: 0, repelled: 0 });
   report.gateJumps = session.stats.gateJumps ?? 0;
   report.licensed = Boolean(session.gateLicence);
   report.characters = Object.entries(session.characters ?? {}).map(([id, st]) => `${id}:${st.stage}${st.status === 'left' ? 'x' : ''}`).join(',');

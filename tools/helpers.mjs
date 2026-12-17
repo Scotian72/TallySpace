@@ -1,4 +1,8 @@
 import GameSession from '../src/engine/GameSession.js';
+import Ship from '../src/engine/Ship.js';
+import { addUnberthedShip } from '../src/engine/Fleet.js';
+import { SMALL_CRAFT } from '../src/data/smallCraft.js';
+import { MINING_RULES, ORE_FIELDS } from '../src/data/mining.js';
 import RNG from '../src/engine/RNG.js';
 import { generateCompanionCandidates } from '../src/data/companionTemplates.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
@@ -77,6 +81,52 @@ export function newMiningEscortGame({ seed = 1234, difficulty = 'normal', shipId
   game.reputation = 42;
   game.introductions.push('intro-marrow');
   game.generateRecruitmentPool();
+  game.contractBoard.refreshContracts(game.day, game.ship.location, { reputation: game.reputation, world: contractWorld(game) });
+  return game;
+}
+
+export function newMiningPatrolGame({ seed = 1234, difficulty = 'normal', shipId, miners = 2, patrol = true } = {}) {
+  const game = newFleetCommandGame({ seed, difficulty, shipId, shipCount: miners + 1 });
+  const claims = ['ember', 'cinders', 'hook'].slice(0, miners);
+  const requireOrder = (result) => { if (!result.ok) throw new Error(result.message); };
+  game.day = 8;
+  game.loan.balance = 0;
+  game.status = 'freeplay';
+  game.company.cash = 180000;
+  game.introductions.push('intro-marrow');
+  for (let i = 0; i < claims.length; i += 1) {
+    const id = claims[i];
+    const port = ORE_FIELDS[id].port;
+    const { ship } = game.fleet[i];
+    ship.location = port;
+    ship.modules = ['mining-rig'];
+    game.ship.location = port;
+    game.ship.fuel = game.getFuelCapacity();
+    requireOrder(game.miningAction('survey', id));
+    game.day += MINING_RULES.scanDays;
+    requireOrder(game.miningAction('claim', id));
+  }
+  game.day = 12;
+  game.ship.location = 'tern-kilns';
+  game.ship.fuel = game.getFuelCapacity();
+  game.generateRecruitmentPool();
+  if (patrol) {
+    const spec = SMALL_CRAFT.flint;
+    const ship = new Ship({ name: 'Tern Watch', location: 'tern-kilns', fuel: 0, fuelCapacity: spec.fuelCapacity,
+      dailyFuelConsumption: spec.dailyFuel, integrity: spec.compartments.hull });
+    Object.assign(ship, { registry: 'NC-6401-R1', hullClass: spec.name, role: spec.role, templateId: spec.id, layout: spec.layout,
+      minCrew: spec.seats, maxCrew: spec.seats, optimalCrew: spec.seats, compartments: { ...spec.compartments },
+      shipValue: spec.shipValue, utilitySlots: spec.utilitySlots, cargoCapacity: spec.cargoCapacity, contractScale: spec.contractScale });
+    const entry = addUnberthedShip(game, ship);
+    const pilot = game.company.availableCrew[0];
+    Object.assign(pilot.attributes, { navigation: 76, tactical: 76 });
+    requireOrder(game.hireToFleet(entry.id, 0));
+    requireOrder(game.setFleetOrder(entry.id, 'calls', 'captain'));
+    requireOrder(game.fleetCommandAction('create', 'Tern Approach Patrol'));
+    const group = game.fleetCommand.groups[0];
+    requireOrder(game.fleetCommandAction('assign', entry.id, group.id));
+    requireOrder(game.fleetCommandAction('group-dispatch', group.id, 'tern-kilns', 'patrol'));
+  }
   game.contractBoard.refreshContracts(game.day, game.ship.location, { reputation: game.reputation, world: contractWorld(game) });
   return game;
 }

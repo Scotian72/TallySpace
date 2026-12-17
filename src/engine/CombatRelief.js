@@ -6,6 +6,7 @@ import { dispatchCombatRelief, reliefRoute } from './FleetCommand.js';
 import * as Fleet from './Fleet.js';
 import { rescueExperience } from './CrewCareer.js';
 import { safetyBlocker } from './CrewSafety.js';
+import { watchBase } from './MiningPatrol.js';
 
 function responder(s, id) {
   const group = s.fleetCommand.groups.find((item) => item.id === id);
@@ -117,7 +118,8 @@ function isOpenPublicCall(call) {
 }
 
 function patrolQuote(s, signal, patrol) {
-  if (!patrol?.patrol || patrol.order?.mode !== 'patrol' || !patrol.order.arrived || signal.state.patrolDeclined?.includes(patrol.id)) return null;
+  if (!patrol?.patrol || patrol.order?.mode !== 'patrol' || !patrol.order.arrived || watchBase(s, patrol)
+    || signal.state.patrolDeclined?.includes(patrol.id)) return null;
   const sector = systemById[patrol.patrol.base].region;
   if (systemById[signal.port].region !== sector) return null;
   const route = routeForSignal(s, signal, patrol.id, sector);

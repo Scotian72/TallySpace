@@ -14,7 +14,8 @@ import * as Reach from './Reach.js';
 import { tollFor } from './Regions.js';
 import { holdFree, receiveStock } from './Trade.js';
 import { standingWith, ownerOf } from './Factions.js';
-import { combatParts, combatRating } from './Work.js';
+import { combatRating } from './Work.js';
+import * as Patrol from './MiningPatrol.js';
 
 const short = (id) => systemById[id].short;
 const own = (table, key) => Object.hasOwn(table, key);
@@ -24,7 +25,7 @@ const costKeys = { wages: 'payroll', fuel: 'fuel', fees: 'dock', repair: 'repair
 const account = (raw) => Object.fromEntries(moneyKeys.map((key) => [key, booked(raw?.[key])]));
 const job = { type: 'Mining' };
 
-export const newMining = () => ({ claims: {}, kilns: {}, hand: null });
+export const newMining = () => ({ claims: {}, kilns: {}, hand: null, patrols: {} });
 
 function emptyClaim() {
   return { scan: 0, permit: 0, stock: 0, sold: 0, lost: 0, setup: 0, assignment: null,
@@ -61,11 +62,13 @@ const remaining = (s, id, claim) => Math.max(0, ORE_FIELDS[id].reserve - extract
 
 function loadLeg(raw, ship) {
   return raw && ship.travelPlan && raw.from === ship.travelPlan.from && raw.to === ship.travelPlan.to
-    ? { from: raw.from, to: raw.to, covered: raw.covered === true, checked: raw.checked === true } : null;
+    ? { from: raw.from, to: raw.to, covered: raw.covered === true, checked: raw.checked === true,
+      ...(raw.quote === undefined ? {} : { quote: booked(raw.quote) }) } : null;
 }
 
 export function loadMining(s, raw) {
   const book = newMining();
+  book.patrols = Patrol.loadPatrols(raw?.patrols, s.day);
   const used = new Set();
   for (const [id, field] of Object.entries(ORE_FIELDS)) {
     const saved = raw?.claims?.[id];
@@ -146,6 +149,7 @@ function pay(s, claim, channel, category, amount) {
 export function recordFleetCost(s, entry, ledgerKey, amount) {
   const id = fleetClaim(s, entry.id);
   const category = costKeys[ledgerKey];
+  if (category) Patrol.recordCost(s, entry, category, amount);
   if (id && category) {
     const claim = s.mining.claims[id];
     const ledger = claim.assignment.escortId === entry.id ? claim.companyEscort : claim.fleet;
@@ -289,9 +293,9 @@ export function coverManualLaunch(s) {
   const hand = s.mining.hand;
   if (!hand?.cargo) return;
   const { from, to, totalDays } = s.ship.travelPlan;
-  const quote = hand.hired ? manualEscortQuote(s, to, totalDays) : null;
-  hand.leg = { from, to, checked: false, covered: Boolean(quote) };
-  if (quote) {
+  const quote = manualEscortQuote(s, to, totalDays);
+  hand.leg = { from, to, checked: false, covered: hand.hired, quote: quote.fee };
+  if (hand.hired) {
     const claim = s.mining.claims[hand.id];
     pay(s, claim, 'manual', 'escort', quote.fee);
     report(s, claim, `Hired escort to ${short(to)} for ${formatTallies(quote.fee)}.`);
@@ -310,16 +314,24 @@ export function checkRaid(s, entry = null) {
   const field = ORE_FIELDS[id];
   const { security, chance } = raidPressure(s, id, leg.from, leg.to);
   const roll = s.rng.int(1, 100);
-  if (roll > chance) return;
-  const escort = entry && convoyEscort(s, holder, leg);
+  const raided = roll <= chance;
+  if (!leg.covered && !holder.escortId) leg.quote ??= hiredQuote(s, id, leg.from, leg.to, ship.travelPlan.totalDays).fee;
+  const patrol = !leg.covered && !holder.escortId ? Patrol.coverCrossing(s, leg, entry?.id ?? 'flagship', raided) : null;
+  if (!raided) return;
+  if (patrol?.blocker) report(s, claim, patrol.blocker);
+  const escort = patrol?.entry ?? (entry && convoyEscort(s, holder, leg));
   if (escort) {
     const view = s.fleetView(escort);
-    const threat = 33 + field.hazard * 0.35 - security * 0.15;
+    const threat = 33 + field.hazard * 0.35 - security * 0.15 + (patrol?.entry ? 8 : 0);
     const defence = Math.max(24, Math.min(94, Math.round(78 + combatRating(view) - threat)));
-    const success = s.rng.int(1, 100) <= defence;
-    const damage = escort.ship.applyDamage(success ? 6 : 10);
+    const exchange = s.rng.int(1, 100);
+    const success = exchange <= defence;
+    const screenDamage = patrol?.entry ? (exchange > defence - 20 ? 4 : 0) : 6;
+    const damage = escort.ship.applyDamage(success ? screenDamage : 10);
     if (success) {
-      report(s, claim, `${escort.ship.name} intercepted ore raiders, kept all ${holder.cargo} units aboard ${ship.name}, and took ${damage} hull damage.`);
+      if (patrol?.entry) patrol.watch.repelled += 1;
+      const screen = patrol?.entry ? `${escort.ship.name} scrambled from ${short(patrol.watch.base)} and` : escort.ship.name;
+      report(s, claim, `${screen} intercepted ore raiders and kept all ${holder.cargo} units aboard ${ship.name}.${damage ? ` The escort took ${damage} hull damage.` : ''}`);
       return;
     }
     report(s, claim, `${escort.ship.name} took ${damage} hull damage as raiders broke through its screen.`);
@@ -355,25 +367,18 @@ function hopWithin(s, entry, port) {
     systemById[b].region === sector && Fleet.fleetLaneOpen(s, ship, a, b))?.[0] ?? null;
 }
 
-function escortReadiness(s, entry) {
-  const view = s.fleetView(entry);
-  return Fleet.workBlocker(s, entry)
-    ?? jobBlocker(entry.crew, 'Escort') ?? safetyBlocker(entry.crew, entry.ship, { type: 'Escort' }, s.day)
-    ?? ((entry.ship.compartments.weaponsBay ?? 0) < 50 || combatParts(view).guns < 18 ? 'Needs an armed hull with a working weapons bay.' : null);
-}
-
 function escortBlocker(s, id, entry) {
   if (!entry) return 'Choose an owned fleet ship.';
   if (fleetClaim(s, entry.id) || s.taskFleetFor(entry.id) || s.getOtherRegularDuty(entry.id)
     || entry.rescue || entry.ship.travelPlan || entry.ship.activeContract) return 'Release the ship from its current work and dock first.';
   if (systemById[entry.ship.location].region !== systemById[ORE_FIELDS[id].port].region) return 'Dispatch the escort into this region first.';
-  return escortReadiness(s, entry);
+  return Patrol.escortReadiness(s, entry);
 }
 
 function convoyEscort(s, holder, leg) {
   const escort = s.getFleetShip(holder.escortId);
   const convoy = holder.convoy;
-  if (!escort || !convoy || convoy.from !== leg.from || convoy.to !== leg.to || escortReadiness(s, escort)) return null;
+  if (!escort || !convoy || convoy.from !== leg.from || convoy.to !== leg.to || Patrol.escortReadiness(s, escort)) return null;
   const plan = escort.ship.travelPlan;
   return (plan?.from === leg.from && plan?.to === leg.to)
     || (!plan && s.day === convoy.arrives && escort.ship.location === leg.to) ? escort : null;
@@ -392,11 +397,12 @@ function launch(s, id, entry, holder, to, qty = 0) {
   if (!hop) return;
   const laden = Boolean(qty || holder.cargo);
   const escort = s.getFleetShip(holder.escortId);
-  if (holder.escortId && (!escort || escort.ship.location !== ship.location || escort.ship.travelPlan || escortReadiness(s, escort))) return;
+  if (holder.escortId && (!escort || escort.ship.location !== ship.location || escort.ship.travelPlan || Patrol.escortReadiness(s, escort))) return;
   const base = laneDays(systemById[ship.location], systemById[hop]);
   const days = base + (laden ? RULES.loadedDelay : 0);
   const voyage = s.fleetView(entry).voyageDaysFor(hop, days);
-  const fee = laden && holder.hired && !escort ? hiredQuote(s, id, ship.location, hop, voyage).fee : 0;
+  const quote = laden ? hiredQuote(s, id, ship.location, hop, voyage).fee : 0;
+  const fee = holder.hired && !escort ? quote : 0;
   const together = escort ? Math.max(voyage, s.fleetView(escort).voyageDaysFor(hop, base)) : null;
   const plan = Fleet.planFleetLeg(s, entry, hop, days, together, { extraCost: fee, reserveDays: 1 });
   const screen = escort && Fleet.planFleetLeg(s, escort, hop, base, together, { reserveDays: 1 });
@@ -417,7 +423,7 @@ function launch(s, id, entry, holder, to, qty = 0) {
     claim.fleet.other -= fee;
     claim.fleet.escort += fee;
   }
-  holder.leg = laden ? { from: ship.location, to: hop, checked: false, covered: Boolean(fee) } : null;
+  holder.leg = laden ? { from: ship.location, to: hop, checked: false, covered: Boolean(fee), quote } : null;
   const protection = escort ? `${escort.ship.name} is screening the load.` : fee ? `Hired escort to ${short(hop)} for ${formatTallies(fee)}.` : 'Running without escort.';
   if (laden) report(s, claim, `${ship.name} is hauling ${holder.cargo} ore toward ${short(to)}. ${protection}`);
   else if (!holder.ready) Fleet.report(s, entry, `Heading to ${field.name} to work the claim.`, false);
@@ -425,7 +431,7 @@ function launch(s, id, entry, holder, to, qty = 0) {
 
 function joinMiningShip(s, escort, holder) {
   const miner = s.getFleetShip(holder.shipId);
-  if (!miner || miner.ship.travelPlan || miner.ship.location === escort.ship.location || escortReadiness(s, escort)) return;
+  if (!miner || miner.ship.travelPlan || miner.ship.location === escort.ship.location || Patrol.escortReadiness(s, escort)) return;
   const hop = hopWithin(s, escort, miner.ship.location);
   if (!hop) return;
   const base = laneDays(systemById[escort.ship.location], systemById[hop]);
@@ -695,7 +701,7 @@ function escortView(s, holder) {
   const plan = ship.travelPlan;
   const status = plan ? `${holder.convoy ? 'In convoy' : 'Rendezvous'} · ${short(plan.to)} · ETA day ${s.day + plan.daysRemaining}`
     : ship.location === miner?.location ? `Alongside at ${short(ship.location)}` : `Waiting at ${short(ship.location)}`;
-  return { name: ship.name, captain: ship.captain?.name, status, wages: Fleet.crewPay(s, escort), blocker: escortReadiness(s, escort) };
+  return { name: ship.name, captain: ship.captain?.name, status, wages: Fleet.crewPay(s, escort), blocker: Patrol.escortReadiness(s, escort) };
 }
 
 export function miningProblems(s) {
@@ -705,5 +711,8 @@ export function miningProblems(s) {
     || Object.entries(claims).some(([id, claim]) => extracted(s, id, claim) > ORE_FIELDS[id].reserve)
     || Object.entries(kilns).some(([port, state]) => state.feed > ORE_REFINERIES[port].bin || state.cash < 0 || state.orders < 0)
     || (hand && !claims[hand.id]?.permit);
-  return invalid ? ['Invalid mining reserve, cargo, assignment, or refinery accounts'] : [];
+  return [
+    ...(invalid ? ['Invalid mining reserve, cargo, assignment, or refinery accounts'] : []),
+    ...(Patrol.patrolProblems(s) ? ['Invalid mining patrol accounts or crossing totals'] : []),
+  ];
 }

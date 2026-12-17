@@ -29,6 +29,7 @@ import * as Pursuit from './RecoveryPursuit.js';
 import * as Warrants from './PirateWarrants.js';
 import * as Fittings from './FittingMarket.js';
 import * as Mining from './Mining.js';
+import * as MiningPatrol from './MiningPatrol.js';
 import { MINING_RULES } from '../data/mining.js';
 import * as Wages from './WageArrears.js';
 import * as FleetRelief from './FleetRelief.js';
@@ -1321,6 +1322,7 @@ export default class GameSession {
       'combat-relief': (s, id, choice, responder) => RemoteFleetCombat.answerCall(s, s.fleetCommand.groups.find((group) => group.id === id), choice, responder),
       'public-distress': PublicDistress.publicDistressAction,
       'patrol-contract': FleetCommand.patrolContractAction,
+      'mining-watch': MiningPatrol.patrolAction,
       'captain-authority': answerAuthorityRequest,
       'relief-tender': FleetRelief.bookTender,
       'relief-ship': FleetRelief.sendHelper,
@@ -1352,6 +1354,7 @@ export default class GameSession {
   getServiceView() { return ServiceRoutes.serviceView(this); }
   getMiningView(region = this.region) { return Mining.miningView(this, region); }
   getMiningCargo() { return Mining.carriedByPlayer(this); }
+  getMiningPatrol(region) { return MiningPatrol.patrolView(this, region); }
   getMiningEscortQuote(to, days) { return Mining.manualEscortQuote(this, to, days); }
   getMiningAssignment(id) { return Mining.fleetClaim(this, id); }
   isMiningEscort(id) { return Mining.isCompanyEscort(this, id); }

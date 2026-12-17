@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.62**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.63**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -72,6 +72,7 @@ Open **Mining claims** on the Bridge’s sector chart. Dock at a prospect, run a
 - **Send a captain.** Give a fitted fleet ship a captain, dispatch it into the region and assign it from the claim card. It batches shifts into loads suited to its hold, hauls them to the selected refinery and returns for more. Change buyers when docked, or return unsold ore to the depot and release the ship.
 - **Pay for protection when it earns its keep.** An ore load adds a day to transit. Raiders can steal concentrate and damage the hull. Hired escorts quote each loaded passage using travel time, local fuel prices, gate fees and pirate risk. You pay on departure and the quote appears on the chart. Safer sectors lower the risk.
 - **Assign a company escort.** On the claim card, assign a rigged miner first, then open **Assign a company escort** and choose an available armed ship and captain. They rendezvous and travel together while your flagship takes other jobs. Your company pays the escort crew even while the mine builds a load.
+- **Share a mining patrol.** Give a crewed, armed fleet a sector patrol order at a busy port. On **Bridge → Mining claims → Company mining patrol**, select that fleet to watch the lanes into its base. Company mining ships can share its protection. The watch can scramble once a day and shows what it spent against hire quotes for the crossings it covered.
 - **Read the mine accounts.** The ledger tracks sales, registration, payroll, fuel purchased, dock fees, repairs, supplies and escorts. Refineries turn stored ore into market stock and use finite export orders to fund purchases. See the [mining playthrough](docs/MINING-PLAYTHROUGH-v3.6.60.md).
 
 ## Fleet composition and ship fitting
@@ -217,6 +218,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.63 — Shared mining patrols
+
+- An armed sector patrol can watch the approaches to its base and protect several company mining ships. It scrambles once a day, spends fuel when it answers, and can take damage. Keep hired or dedicated escorts for shipments that need their own protection.
+- The sector ledger records standby payroll, fuel, dock fees and repairs once, regardless of the number of mining ships. See the [browser playthrough and break-even test](docs/MINING-PATROL-v3.6.63.md).
 
 ### v3.6.62 — Mining protection rates
 

@@ -1,6 +1,7 @@
 import { DEMAND_ROUTES, DEMAND_RULES } from '../data/demand.js';
 import { systemById } from '../data/systems.js';
 import { formatTallies } from '../currency.js';
+import { watchBase } from './MiningPatrol.js';
 import { chartKnown } from './Contacts.js';
 import { securityOf, standingOf } from './Reach.js';
 
@@ -47,6 +48,7 @@ export function patrolOffer(s, group, escorts) {
   if (forGroup) return quote;
   quote.blocker = sponsor.active ? 'The broker already has a signed patrol.'
     : Object.values(s.patrolContracts.active).some((item) => item.group === group.id) ? 'Release the fleet’s earlier paid term first.'
+    : watchBase(s, group) ? 'End the mining watch before taking a paid patrol term.'
     : sponsor.blocker ?? (!group.order?.arrived || group.order.mode !== 'patrol' ? 'Reach this sector and start the patrol first.'
       : standingOf(s, sponsor.port) + Math.floor(s.reputation / 8) < rules.minStanding
         ? 'Build standing at ' + systemById[sponsor.port].short + ' or improve your company reputation.'
