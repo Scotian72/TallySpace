@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.64**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.65**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -167,7 +167,7 @@ A dockside school charges tuition once and teaches for three or four days while 
 
 Each outer port rotates six locally written commissions into its public contract board. If you leave an offer posted, it can remain available until its deadline. An eligible local carrier can pick it up after the deadline. The region’s **Local commission reports** show its transit and final outcome.
 
-On the Bridge, open **Survey leads and filed crossings** in the target sector. Sweep a listed site yourself, complete survey work there with working sensors, or dispatch a crewed scout already in that sector. The scout flies the actual measurement legs, collects two distinct fixes, and files the chart at the local terminal for 650 GT. The lead shows its ETA and costs. Recall the scout to hold at its next port and keep the fixes it already took. Course plots and remote fleet orders can use the crossing once the company has a transit licence.
+On the Bridge, open **Survey leads and filed crossings** in the target sector. Sweep a listed site yourself, complete survey work there with working sensors, or dispatch a crewed scout already in that sector. The scout flies the actual measurement legs, collects two distinct fixes, and files the chart at the local terminal for 650 GT. The lead shows its ETA and costs. Recall the scout to hold at its next port and keep the fixes it already took. Course plots and remote fleet orders can use a maintained crossing once the company has a transit licence. For an unmaintained expedition, use the expedition panel at its staging port. Ashfall currently takes an independently flown flagship.
 
 Before launch, use **Job lead** on an ordinary public posting to put a fit crew member in charge of the job’s skill check. The quoted odds update before you commit. The captain still commands the ship. If your lead becomes unable to serve, the usual decision-maker takes over and the handoff goes into the job memory.
 
@@ -218,6 +218,13 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.65 — Beyond Far Berth
+
+- File Ashfall Bearing in Longward, then provision the flagship at Far Berth. The jump opens Ashfall Verge, four explorable systems beyond the maintained network. The return estimate accounts for the route home and the sealed fuel reserve takes real cargo space.
+- Food and water go down each day away. Bring parts for field repairs and medicine for injuries. The Dead Repeater has one recoverable fuel cache. A paid tow can bring a stranded ship back from orbit in three days.
+- The Pale Vault salvage is finite. Raiders can hold the site, and a named recovery crew takes it if you wait past their arrival. Survey Stillwater Moon or Rook Shelf and pin a candidate for a future base.
+- The browser run used a prepared Ashfall Bearing save, spent 3,607 GT on stores and auxiliary fuel, avoided a raider contact, marked Stillwater, and returned to Far Berth. Last Watch Expedition later stripped Pale Vault.
 
 ### v3.6.64 — Survey expeditions
 

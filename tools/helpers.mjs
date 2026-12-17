@@ -2,6 +2,7 @@ import GameSession from '../src/engine/GameSession.js';
 import Ship from '../src/engine/Ship.js';
 import { addUnberthedShip } from '../src/engine/Fleet.js';
 import { SMALL_CRAFT } from '../src/data/smallCraft.js';
+import { ASHFALL } from '../src/data/ashfall.js';
 import { MINING_RULES, ORE_FIELDS } from '../src/data/mining.js';
 import RNG from '../src/engine/RNG.js';
 import { generateCompanionCandidates } from '../src/data/companionTemplates.js';
@@ -83,6 +84,23 @@ export function newMiningEscortGame({ seed = 1234, difficulty = 'normal', shipId
   game.generateRecruitmentPool();
   game.contractBoard.refreshContracts(game.day, game.ship.location, { reputation: game.reputation, world: contractWorld(game) });
   return game;
+}
+
+export function newAshfallGame({ seed = 1234, difficulty = 'normal', shipId, charted = true } = {}) {
+  const g = newTestGame({ seed, difficulty, shipId });
+  g.day = 12;
+  g.ship.location = ASHFALL.staging;
+  g.ship.fuel = g.getFuelCapacity();
+  g.company.cash = 60000;
+  g.status = 'freeplay';
+  g.loan.balance = 0;
+  g.gateLicence = { day: g.day };
+  g.introductions.push('intro-marrow');
+  if (charted) g.surveyCharts.records[ASHFALL.crossing] = { filed: g.day,
+    fixes: ['pressure-keel', 'cold-shoal'].map((site) => ({ site, day: g.day, observer: g.ship.captain.name, ship: g.ship.name })) };
+  g.generateRecruitmentPool();
+  g.contractBoard.refreshContracts(g.day, g.ship.location, { reputation: g.reputation, world: contractWorld(g) });
+  return g;
 }
 
 export function newSurveyExpeditionGame({ seed = 1234, difficulty = 'normal', shipId } = {}) {

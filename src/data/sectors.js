@@ -6,6 +6,8 @@ import { FRONTIER_PLACES, FRONTIER_LANES } from './frontierChart.js';
 // Kinds of place, and the odds of each encounter there (weights; 'quiet'
 // means nothing happens). Security, conditions and heat shift them in play.
 export const PLACE_KINDS = {
+  wild: { label: 'Unmaintained space', icon: '·', blurb: 'Raider pickets and wreck traffic far beyond the Patrol.',
+    weights: { quiet: 38, pirates: 28, debris: 12, ion: 7, salvage: 8 } },
   traffic: { label: 'Traffic lane', icon: '⇄', blurb: 'Busy and watched. Patrols, convoys, and little else.',
     weights: { quiet: 52, patrol: 22, merchant: 20, pirates: 3, debris: 4, distress: 3 } },
   belt: { label: 'Rock belt', icon: '◌', blurb: 'Loose rock and slow ice. Good cover for anyone who wants it.',

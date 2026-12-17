@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.64)
+## 1. Where things stand (v3.6.65)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.65 opens Ashfall Verge beyond Far Berth. Four unserviced systems bring the atlas to 120 locations across 21 regions. The expedition consumes food and water, needs a return fuel plan, and gives rival crews a timetable to claim finite salvage. You can survey and pin Stillwater Moon or Rook Shelf for future construction.
 
 V3.6.64 adds independent survey expeditions for the seven crossing leads. A crewed scout flies measurements while the flagship works, then files at the local terminal. The new Bellows Spur connects the Cinder Belt to Penny Ferry. A browser playthrough filed the crossing and flew it, and all 36 targeted Normal and Hard careers filed the chart within 40 days.
 

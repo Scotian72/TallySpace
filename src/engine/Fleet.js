@@ -235,7 +235,7 @@ export function workBlocker(s, entry) {
   return flightCrewBlocker(ship, entry.crew);
 }
 
-export const fleetLaneOpen = (s, ship, from, to) => Reach.laneOpen(s, from, to) && (!smallCraftOf(ship) || !Regions.isGateLane(from, to));
+export const fleetLaneOpen = (s, ship, from, to) => !systemById[from]?.wild && !systemById[to]?.wild && Reach.laneOpen(s, from, to) && (!smallCraftOf(ship) || !Regions.isGateLane(from, to));
 
 export function chainFleetBlocker(s, entry, contract) {
   if (!entry) return 'That ship is no longer in the fleet.';
@@ -802,6 +802,7 @@ export function shipDispatchBlocker(s, entry, port, mode) {
   if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return 'End its regular route before redirecting this ship.';
   if (!entry.ship.captain) return 'Appoint a captain first.';
   const from = entry.ship.travelPlan?.to ?? entry.ship.location;
+  if (systemById[port].wild) return 'Only the flagship can carry supplies into Ashfall.';
   if (smallCraftOf(entry.ship) && systemById[from].region !== systemById[port].region) return 'Compact craft use the carrier for gate crossings.';
   if (systemById[from].region !== systemById[port].region && !Regions.hasLicence(s)) return 'A company transit licence is required.';
   return destinationAccess(s, from, port);

@@ -61,6 +61,7 @@ import { buyPortCare } from './PortCare.js';
 import * as FrontierWork from './FrontierWork.js';
 import * as SurveyCharts from './SurveyCharts.js';
 import * as SurveyExpeditions from './SurveyExpeditions.js';
+import * as Ashfall from './Ashfall.js';
 import * as LongRoad from './LongRoad.js';
 import { dueSurvivorScene, loadSurvivorBond } from './SurvivorBonds.js';
 import * as Characters from './Characters.js';
@@ -133,6 +134,7 @@ export default class GameSession {
     this.robotics = Robotics.emptyRobotics();
     this.contacts = Contacts.newContacts();
     this.surveyCharts = SurveyCharts.newSurveyCharts();
+    this.ashfall = Ashfall.newAshfall();
     this.longRoad = LongRoad.newLongRoad();
     this.navigationPins = [];
     this.demand = Demand.newDemand();
@@ -349,6 +351,7 @@ export default class GameSession {
     s.contacts = Contacts.loadContacts(s, data.contacts);
     s.cashReserveDays = CASH_RESERVE_DAYS.includes(data.cashReserveDays) ? data.cashReserveDays : 0;
     s.surveyCharts = SurveyCharts.loadSurveyCharts(data.surveyCharts, s.day);
+    s.ashfall = Ashfall.loadAshfall(data.ashfall, s);
     s.longRoad = LongRoad.loadLongRoad(data.longRoad, s.day);
     s.navigationPins = Array.isArray(data.navigationPins) ? [...new Set(data.navigationPins.filter((id) =>
       typeof id === 'string' && Object.hasOwn(systemById, id) && Contacts.chartKnown(s, systemById[id].region)))].slice(0, 32) : [];
@@ -420,6 +423,7 @@ export default class GameSession {
       robotics: deepCopy(this.robotics),
       contacts: deepCopy(this.contacts),
       surveyCharts: deepCopy(this.surveyCharts),
+      ashfall: deepCopy(this.ashfall),
       longRoad: deepCopy(this.longRoad),
       navigationPins: [...this.navigationPins],
       demand: deepCopy(this.demand),
@@ -640,6 +644,10 @@ export default class GameSession {
     if (pursuit) return pursuit;
     const mining = Mining.manualLaunchBlocker(this, to, days);
     if (mining) return mining;
+    if (!this.isFleetView) {
+      const expedition = Ashfall.launchBlocker(this, to, days, fuelNeeded);
+      if (expedition) return expedition;
+    }
     if (this.portHoldUntil > this.day) return `Grounded by the dock strike until day ${this.portHoldUntil}.`;
     if (!ship.captain) return 'No captain assigned.';
     if (this.activeCrew().length < (ship.minCrew ?? 1)) return `Need ${ship.minCrew} fit crew (have ${this.activeCrew().length}).`;
@@ -755,6 +763,7 @@ export default class GameSession {
   combatRound(tactic) {
     const r = Combat.combatRound(this, tactic);
     if (r.ok) this.lastMessage = r.message;
+    if (r.over) Ashfall.settleAmbush(this, r.outcome);
     return r;
   }
   plotCourse(to) { return Course.plotCourse(this, to); }
@@ -764,6 +773,9 @@ export default class GameSession {
   })); }
   getSurveyAssignment(shipId) { return SurveyExpeditions.assignment(this, shipId); }
   getLongRoadView() { return LongRoad.longRoadView(this); }
+  getAshfallView() { return Ashfall.ashfallView(this); }
+  getExpeditionFuelCargo() { return Ashfall.fuelCargo(this); }
+  ashfallAction(action) { return this.guard() ?? Ashfall.ashfallAction(this, action); }
   longRoadAction(action, value) { return this.guard() ?? LongRoad.longRoadAction(this, action, value); }
   getSurveyOptions() {
     const plan = this.ship.travelPlan;
@@ -938,6 +950,7 @@ export default class GameSession {
   }
 
   signCrew(candidate, poolIndex = null, signing = null, { returning = false } = {}) {
+    if (this.currentSystem.wild) return this.say('There is no crew office here.', false);
     if (this.ship.travelPlan) return this.say('Recruits sign on at a station: dock first.', false);
     const rescueBlocker = returning ? null : Characters.survivorHireBlocker(this, candidate);
     if (rescueBlocker) return this.say(rescueBlocker, false);
@@ -997,6 +1010,7 @@ export default class GameSession {
 
   restCrew() {
     const g = this.guard(); if (g) return g;
+    if (this.currentSystem.wild) return this.say('There is no shore leave at this approach.', false);
     if (this.ship.travelPlan) return this.say('Shore leave needs a station: dock first.', false);
     if (this.lastRestDay === this.day) return this.say('The crew already had shore leave today.', false);
     const cost = this.getRestCost();
@@ -1020,6 +1034,7 @@ export default class GameSession {
     const system = this.currentSystem;
     const missing = this.getFuelCapacity() - this.ship.fuel;
     if (this.ship.travelPlan) return this.say('Cannot refuel while in transit.', false);
+    if (system.wild) return this.say('There is no fuel depot here. Transfer fuel from the sealed reserve or look for a cache.', false);
     if (missing <= 0) return this.say('Fuel tanks already full.', false);
     const price = this.fuelPriceAt(system.id);
     const available = Math.min(missing, Math.floor(Math.max(0, this.company.cash) / price));
@@ -1048,6 +1063,7 @@ export default class GameSession {
   repairShip(scope = 'CRITICAL', budget = Infinity) {
     const g = this.guard(); if (g) return g;
     if (this.ship.travelPlan) return this.say('Cannot use yard repairs while in transit.', false);
+    if (this.currentSystem.wild) return this.say('There are no repair facilities here. Use field repairs with parts from the hold.', false);
     if (!REPAIR_SCOPES[scope]) return { ok: false, message: `Unknown repair scope ${scope}.` };
     const quote = this.getRepairQuote(scope);
     const label = REPAIR_LABELS[scope] ?? scope;
@@ -1818,6 +1834,11 @@ export default class GameSession {
   // Recruits belong to a station: a fresh batch every 5 days while docked,
   // and a new one whenever you dock somewhere else.
   generateRecruitmentPool() {
+    if (this.currentSystem.wild) {
+      this.company.availableCrew = [];
+      this.recruitSystem = this.ship.location;
+      return;
+    }
     const existing = new Set([...[...this.company.crew, ...this.fleet.flatMap((e) => e.crew), ...(this.derelict?.crew ?? [])].map((c) => c.name), ...Characters.characterNames()]);
     Characters.waypointSurvivorNames(this).forEach((name) => existing.add(name));
     Hiring.applicantNames(this).forEach((name) => existing.add(name));
@@ -1843,6 +1864,7 @@ export default class GameSession {
     const docked = !ship.travelPlan;
     const mods = this.getModifiers();
     this.ensureLedger(day);
+    Ashfall.advanceAshfall(this);
     Contacts.contactDay(this);
     FrontierWork.advanceFrontierWork(this);
     if (docked && (day % 5 === 0 || this.recruitSystem !== ship.location)) this.generateRecruitmentPool();
@@ -1964,10 +1986,12 @@ export default class GameSession {
     this.reconcileCharacters();
 
     if (!docked) this.processTravelDay(mods);
-    else if (Reach.rivalOfferDue(this)) startEvent(this, 'rival-folding');
-    else if (!this.pendingEvent && !this.pendingFleetCall && this.factionBeat()) { /* the factions want an answer */ }
-    else if (!this.pendingEvent && !this.pendingFleetCall && this.storyBeat('docked')) { /* a character's story moved on */ }
-    else maybeTriggerEvent(this, 'docked');
+    else if (!this.currentSystem.wild) {
+      if (Reach.rivalOfferDue(this)) startEvent(this, 'rival-folding');
+      else if (!this.pendingEvent && !this.pendingFleetCall && this.factionBeat()) { /* the factions want an answer */ }
+      else if (!this.pendingEvent && !this.pendingFleetCall && this.storyBeat('docked')) { /* a character's story moved on */ }
+      else maybeTriggerEvent(this, 'docked');
+    }
 
     watchAssistance(this);
     PublicDistress.openPublicDistress(this);
@@ -2053,7 +2077,7 @@ export default class GameSession {
     const burn = this.getDailyFuelBurn();
     if (ship.fuel >= burn) {
       ship.fuel -= burn;
-    } else {
+    } else if (!Ashfall.emergencyFuel(this, burn)) {
       const price = Math.round(this.fuelPriceAt(this.ship.location) * 3);
       const units = 15;
       ship.fuel = Math.max(0, ship.fuel + units - burn);
@@ -2064,6 +2088,8 @@ export default class GameSession {
       this.log(`Ran dry mid-lane. Emergency fuel tender: ${units} units at ${formatTallies(price)} each.`);
       noteJobMoment(ship.activeContract, this.day, 'Ran out of fuel and waited for an emergency tender.', company.crew, true);
     }
+
+    if (this.isOver) return;
 
     // Events happen between stations, never on the arrival day: their delays
     // and bonuses need a voyage left to act on.
@@ -2093,7 +2119,7 @@ export default class GameSession {
       if (damage > 0) noteJobMoment(ship.activeContract, this.day, `Damaged the hull on approach to ${destination.short} (${damage} points).`, company.crew, damage >= 7);
     }
 
-    this.log(`${ship.name} docked at ${destination.short}.`);
+    this.log(`${ship.name} ${destination.wild ? 'took up orbit' : 'docked'} at ${destination.short}.`);
     Work.onArrival(this, destination.id);
     Trade.onArrival(this, destination.id);
     if (ship.activeContract && ship.activeContract.destination === destination.id) {
@@ -2105,6 +2131,7 @@ export default class GameSession {
     Debt.inspectHull(this, 'flagship', ship);
     Pursuit.recordSighting(this);
     if (!this.taskFleetFor(FleetCommand.FLAGSHIP)?.run) this.finishFlagshipDepartures();
+    Ashfall.noteArrival(this, ship.location, plan.from);
     Contacts.notePort(this, ship.location);
     this.contractBoard.refreshContracts(this.day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.rivalWorksBoard(this, REACH_RULES.arrivalSnipe);
@@ -2115,7 +2142,7 @@ export default class GameSession {
     Yard.refreshShipMarket(this);
     // A busy ship rarely spends a whole day in port: in-port story beats and
     // faction business can also start the moment you tie up.
-    if (!this.arrivalIntroduction() && !this.storyBeat('docked')) this.factionBeat();
+    if (!destination.wild && !this.arrivalIntroduction() && !this.storyBeat('docked')) this.factionBeat();
   }
 
   arrivalIntroduction() {

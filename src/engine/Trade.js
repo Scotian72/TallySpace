@@ -144,7 +144,7 @@ export function quote(s, station, good, qty, side) {
 
 // ------------------------------------------------------------ the hold
 
-export const holdUsed = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.qty, 0) + (s.getMiningCargo?.() ?? 0);
+export const holdUsed = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.qty, 0) + (s.getMiningCargo?.() ?? 0) + (s.getExpeditionFuelCargo?.() ?? 0);
 export const holdValueAtCost = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.cost, 0);
 export const usesCargo = (contract) => !!CONTRACT_TYPES[contract?.type]?.usesCargo;
 // A cargo job takes part of the hold.
@@ -172,7 +172,7 @@ export function heldValue(s, station) {
 
 function docked(s) {
   if (s.ship.travelPlan) return 'Trade happens in port. Dock first.';
-  if (!STATION_TRADE[s.ship.location]) return 'Nobody trades here.';
+  if (systemById[s.ship.location]?.wild || !STATION_TRADE[s.ship.location]) return 'Nobody trades here.';
   return null;
 }
 
@@ -292,6 +292,24 @@ export function deliverGoods(s, good, qty, total) {
   return { total, avg: Math.round(total / qty), profit: total - basis };
 }
 
+export function consumeCargo(s, good, qty) {
+  const row = s.market.hold[good];
+  const used = Math.min(qty, row?.qty ?? 0);
+  if (used <= 0) return 0;
+  row.cost -= Math.round(row.cost * used / row.qty);
+  row.qty -= used;
+  if (row.qty <= 0) delete s.market.hold[good];
+  return used;
+}
+
+export function recoverCargo(s, good, qty) {
+  const recovered = Math.min(qty, holdFree(s));
+  if (recovered <= 0) return 0;
+  const row = s.market.hold[good] ??= { qty: 0, cost: 0, since: s.day };
+  row.qty += recovered;
+  return recovered;
+}
+
 // Lose a share of everything aboard (raiders, a jettison, a seizure).
 export function loseGoods(s, share, onlyIllegal = false) {
   const lost = [];
@@ -299,10 +317,8 @@ export function loseGoods(s, share, onlyIllegal = false) {
     if (onlyIllegal && !GOODS[g].illegal) return;
     const n = share >= 1 ? h.qty : Math.floor(h.qty * share);
     if (n <= 0) return;
-    h.cost -= Math.round(h.cost * n / h.qty);
-    h.qty -= n;
+    consumeCargo(s, g, n);
     lost.push(`${n} ${GOODS[g].short.toLowerCase()}`);
-    if (h.qty <= 0) delete s.market.hold[g];
   });
   return lost;
 }

@@ -1,7 +1,7 @@
 // Regions: clusters of stations, each on its own map, joined by jump gates.
 // The Tally Reach is where every career starts. The Ferrous Shoals lie
 // beyond Kejik Gate: a mining frontier that pays better and forgives less.
-import { CONTACT_REGIONS, FRONTIER, FRONTIER_GATES, OUTER_REGIONS } from './frontierChart.js';
+import { ASHFALL_REGION, CONTACT_REGIONS, FRONTIER, FRONTIER_GATES, OUTER_REGIONS } from './frontierChart.js';
 
 export const CORE_REGIONS = ['reach', 'shoals'];
 
@@ -27,7 +27,7 @@ export const REGIONS = {
     description: 'A mining frontier run, more or less, by the Halvorsen Consortium. Work here pays about 15% more than in the Reach, fuel is dear outside the refinery, and nobody beyond the gate knows your name yet.',
     nebula: ['#b45309', '#0f766e']
   },
-  ...Object.fromEntries([...FRONTIER, ...CONTACT_REGIONS, ...OUTER_REGIONS].map(({ stations, areas, lanes, ...region }) => [region.id, region]))
+  ...Object.fromEntries([...FRONTIER, ...CONTACT_REGIONS, ...OUTER_REGIONS, ASHFALL_REGION].map(({ stations, areas, lanes, ...region }) => [region.id, region]))
 };
 
 export const REGIONAL_WORK = {

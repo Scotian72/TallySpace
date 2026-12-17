@@ -28,7 +28,7 @@ export function shipRegion(s, ship = s.ship) {
 export function gateBlocker(s, a, b) {
   const gate = gateBetween(a, b);
   if (!gateOnChart(s, gate)) return 'This crossing needs a filed survey chart.';
-  if (gate && !hasLicence(s)) return `Jumping to ${systemById[b]?.short ?? b} needs a ${gate.authority} transit licence. Buy one at your gate terminal.`;
+  if (gate && !gate.wild && !hasLicence(s)) return `Jumping to ${systemById[b]?.short ?? b} needs a ${gate.authority} transit licence. Buy one at your gate terminal.`;
   return destinationAccess(s, a, b);
 }
 
@@ -36,7 +36,10 @@ export function gateBlocker(s, a, b) {
 export function gateToll(ship) {
   return Math.round(G.tollBase * (ship?.contractScale ?? 1));
 }
-export const tollFor = (s, from, to, ship = s.ship) => (isGateLane(from, to) ? gateToll(ship) : 0);
+export const tollFor = (s, from, to, ship = s.ship) => {
+  const gate = gateBetween(from, to);
+  return gate && !gate.wild ? gateToll(ship) : 0;
+};
 
 // Cash check for a jump: the toll may not take you past the overdraft limit.
 export function tollBlocker(s, from, to, ship = s.ship) {

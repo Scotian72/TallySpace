@@ -1559,19 +1559,19 @@ export default class UIController {
     } else {
       const jobs = s.contractBoard.contracts.length;
       voyage = `<div class="card voyage">
-        <div class="voyage-head">${icon('ship')}<div><h3>Docked at ${esc(here.name)}</h3><p class="subtext">${esc(REGIONS[here.region].name)} · Security ${s.securityOf(here.id)} · fuel ${money(s.fuelPriceAt(here.id))}/unit · dock fee ${money(s.getDockFee())}/day${here.yard ? ' · shipyard' : ''}</p></div></div>
+        <div class="voyage-head">${icon('ship')}<div><h3>${here.wild ? 'Holding at ' : 'Docked at '}${esc(here.name)}</h3><p class="subtext">${esc(REGIONS[here.region].name)} · Security ${s.securityOf(here.id)}${here.wild ? ' · No port services' : ` · fuel ${money(s.fuelPriceAt(here.id))}/unit · dock fee ${money(s.getDockFee())}/day${here.yard ? ' · shipyard' : ''}`}</p></div></div>
         <p>${esc(here.description)}</p>
         ${conditionChips(s, here.id)}
-        ${isGateStation(here.id) ? gateCard(s) : ''}
+        ${!here.wild && isGateStation(here.id) ? gateCard(s) : ''}
         ${lawCard(s)}
         ${Derelict.isAdrift(s) ? `<div class="derelict-mini"><strong>The derelict:</strong> ${s.derelictDaysLeft} days until her orbit decays. ${Derelict.requiredLeft(s).length ? `Still to repair: ${esc(Derelict.requiredLeft(s).map((k) => DERELICT_SYSTEMS[k].name.toLowerCase()).join(', '))}.` : 'Everything she needs works.'} <button type="button" class="link-btn" data-action="goto-tab" data-arg="derelict">Derelict ▸</button></div>` : ''}
         <p class="subtext">Your standing here: <strong>${esc(standingLabel(s.standingAt(here.id)))}</strong> (${Math.round(s.standingAt(here.id))})${s.rivalShareAt(here.id) > 0 ? ` · ${esc(RIVAL.name)} has about ${Math.round(s.rivalShareAt(here.id) * 100)}% of the work here` : ''}. <button type="button" class="link-btn" data-action="goto-tab" data-arg="reach">Regions ▸</button></p>
-        <div class="quick">
+        ${here.wild ? '' : `<div class="quick">
           <button type="button" class="btn-primary" data-action="goto-tab" data-arg="contracts">${jobs} contract${jobs === 1 ? '' : 's'} posted ▸</button>
           <button type="button" data-action="refuel" ${ship.fuel >= m.fuelCapacity || s.isOver ? 'disabled' : ''}>${refuelLabel(s, m)}</button>
           <button type="button" data-action="repair" data-arg="HULL" ${m.repairQuotes.HULL.damage === 0 || s.isOver ? 'disabled' : ''}>Patch hull (${money(m.repairQuotes.HULL.fullCost)})</button>
           <button type="button" data-action="rest" ${s.isOver || s.lastRestDay === s.day ? 'disabled' : ''} title="${s.lastRestDay === s.day ? 'Already had shore leave today' : 'Once a day'}">Shore leave (${money(m.restCost)})</button>
-        </div>
+        </div>`}
         ${canVisitDeck(s) ? `<button type="button" class="btn-secondary" data-action="goto-tab" data-arg="deck">Walk ${esc(here.id === 'arclight-yard' ? here.name : here.short)}</button>` : ''}
         <p class="subtext">Click a station on the map: a neighbour to fly there now, anywhere else to plot a course.</p>
       </div>`;
@@ -1583,6 +1583,7 @@ export default class UIController {
       ${this.fleetCombatPanel(s)}
       ${this.fleetReliefPanel(s)}
       ${this.shipRecoveryPanel(s)}
+      ${this.ashfallPanel(s)}
       ${this.lenderPursuitPanel(s, Boolean(s.getRecoveryPursuit().reports.length && !s.getRecoveryPursuit().hunt))}
       <div class="service-objective"><button type="button" class="link-btn" data-action="show-route-desk">Arclight route desk ▸</button>
         ${!this.mapOverview && known && Object.values(ORE_FIELDS).some((field) => regionOf(field.port) === viewRegion) ? '<button type="button" class="link-btn" data-action="show-mining-claims">Mining claims ▸</button>' : ''}
@@ -1768,6 +1769,43 @@ export default class UIController {
   }
 
   // ---------------------------------------------------------- contracts
+
+  ashfallPanel(s) {
+    const view = s.getAshfallView();
+    if (!view) return '';
+    const blocked = Boolean(s.guard());
+    const order = (id, text, issue = false) => `<button type="button" class="btn-secondary" data-action="ashfall" data-arg="${id}" ${blocked || issue || view.tow ? 'disabled' : ''}>${esc(text)}</button>`;
+    const base = view.base ? `<p>Future base candidate · <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(view.base)}">${esc(systemById[view.base].name)}</button> · surveyed day ${view.surveyed[view.base]}.</p>` : '';
+    if (!view.atHome && !view.out) return `<section class="panel" aria-label="Ashfall expedition"><h2>Ashfall expedition</h2>${base}</section>`;
+    const wreck = view.wreck === 'rival' ? view.rival + ' stripped Pale Vault.'
+      : view.wreck === 'raiders' ? 'Raiders stripped Pale Vault.'
+      : view.wreck === 'player' ? 'Your crew recovered the Pale Vault cargo.'
+      : view.rivalDue ? view.rival + ' is expected at Pale Vault on day ' + view.rivalDue + '.' : '';
+    return `<section class="panel contact-dispatch" aria-label="Ashfall expedition">
+      <h2>Ashfall expedition</h2>
+      <p>${view.stores.food} food · ${view.stores.water} water · ${view.stores.parts} parts · ${view.stores.medicine} medicine · ${view.reserve} sealed fuel</p>
+      <p class="subtext">Stores cover ${view.daysOfStores} days at this crew size.${view.home ? ' Estimated return to Far Berth: ' + view.home.days + ' days and ' + view.home.fuel + ' fuel from ' + (view.orbit ? 'this approach' : view.out ? 'your present course' : 'the Dead Repeater') + '.' : ''} Ashfall has no regular refuelling, repair or trading services.</p>
+      ${wreck ? `<p>${esc(wreck)}</p>` : ''}${base}
+      ${view.atHome ? `<div class="controls">${order('pack', 'Pack expedition stores · ' + money(view.pack.fee), view.pack.blocker)}
+        ${order('reserve', 'Seal auxiliary fuel · ' + money(view.fuelOrder.fee), view.fuelOrder.blocker)}
+        ${view.chart ? `<button type="button" class="btn-primary" data-action="travel" data-arg="${esc(view.destination)}" ${blocked || view.jumpBlocker ? 'disabled' : ''}>Jump to Ashfall Verge · ${view.days} days</button>` : ''}</div>
+        ${view.pack.blocker ? `<p class="subtext">${esc(view.pack.blocker)}</p>` : ''}
+        ${!view.chart ? '<p>File Ashfall Bearing under Survey leads to get a jump vector.</p>' : view.jumpBlocker ? `<p class="warning">${esc(view.jumpBlocker)}</p>` : ''}` : ''}
+      ${view.orbit ? `<div class="controls">
+        ${view.reserve > 0 ? order('transfer', 'Transfer auxiliary fuel', s.ship.fuel >= s.getFuelCapacity()) : ''}
+        ${view.cache ? order('cache', 'Drain the repeater fuel cache') : ''}
+        ${order('patch', 'Patch hull with two parts', !view.patch)}
+        ${view.treat ? order('treat', 'Treat injured crew') : ''}
+        ${view.salvage ? order('salvage', 'Recover Pale Vault cargo · ' + view.cargoToSalvage + ' spaces') : ''}
+      </div>
+      ${view.study ? `<p><strong>${esc(view.study.name)}</strong></p>
+        ${view.surveyed[view.port] ? `<p>${esc(view.study.report)}</p>${order('mark', view.base === view.port ? 'Marked for a future base' : 'Mark as a future base site', view.base === view.port)}`
+          : `${order('survey', 'Survey site · 2 fuel and 1 part', view.study.blocker)}
+            ${view.study.blocker ? `<p class="subtext">${esc(view.study.blocker)}</p>` : ''}`}` : ''}
+      ${view.tow ? `<p>Recovery tender due day ${view.tow}.</p>`
+        : `<details><summary>Emergency recovery</summary><p>Return to Far Berth in three days. The tender can make the hull safe for the tow.</p>${order('tow', 'Call recovery tender · ' + money(view.towFee), view.towBlocker)}</details>`}` : ''}
+    </section>`;
+  }
 
   surveyOpportunities(s, region) {
     const work = s.getSurveyRegionView(region);
@@ -3764,7 +3802,7 @@ export default class UIController {
   }
 
   gameOverModal(s) {
-    const headline = s.endReason === 'repossessed' ? 'The bank took the ship' : 'The company is closed';
+    const headline = s.endReason === 'repossessed' ? 'The bank took the ship' : s.endReason === 'stranded' ? 'Stranded beyond Far Berth' : 'The company is closed';
     return `<div class="modal modal--wide modal--lose" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-kicker">${icon('warning')} Day ${s.day}</div>
       <h2 id="modal-title">${headline}</h2>

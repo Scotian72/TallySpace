@@ -3,7 +3,7 @@
 import { CURRENCY_PLURAL, CURRENCY_CODE, formatTallies } from '../src/currency.js';
 import AutoplayBot from '../src/testing/AutoplayBot.js';
 import { starterShips } from '../src/data/starterShips.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newHangarGame, newFlightDeckGame, newRecoveryGame, newContactGame, newDemandGame, newMiningEscortGame, newMiningPatrolGame, newSurveyExpeditionGame, orderTestFleets } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newHangarGame, newFlightDeckGame, newRecoveryGame, newContactGame, newDemandGame, newMiningEscortGame, newMiningPatrolGame, newSurveyExpeditionGame, newAshfallGame, orderTestFleets } from './helpers.mjs';
 import { startCombat } from '../src/engine/Combat.js';
 import { CINDER_CHAIN } from '../src/data/supplyChain.js';
 import { contractWorld } from '../src/engine/Reach.js';
@@ -28,14 +28,16 @@ const flightDeck = process.env.BOT_FLIGHT_DECK === '1';
 const robotics = process.env.BOT_ROBOTICS === '1';
 const cinder = process.env.BOT_CINDER ?? null;
 const survey = process.env.BOT_SURVEY === '1';
+const ashfall = process.env.BOT_ASHFALL === '1';
 const mining = process.env.BOT_MINING ?? null;
 const miningWatch = mining === 'watch' || mining === 'watch-hire';
 const miners = Number(process.env.BOT_MINERS ?? 2);
 const contact = process.env.BOT_CONTACT ?? null;
 const demand = process.env.BOT_DEMAND ?? null;
 const frontier = process.env.BOT_FRONTIER ?? null;
-if (survey && (start !== 'classic' || mining || cinder || fullFleets || recovery || contact || demand || frontier || hangar || flightDeck || robotics)) {
-  throw new Error('BOT_SURVEY=1 uses a separate Classic fixture.');
+if (ashfall && survey) throw new Error('Choose one expedition test mode.');
+if ((survey || ashfall) && (start !== 'classic' || mining || cinder || fullFleets || recovery || contact || demand || frontier || hangar || flightDeck || robotics)) {
+  throw new Error('Expedition sweeps use their own Classic fixture.');
 }
 const frontierSchools = Object.keys(TRAINING_PORTS).filter((id) => Object.hasOwn(OUTER_WORK, id));
 if (mining && (!['escort', 'bare', 'solo', 'own', 'watch', 'watch-hire'].includes(mining) || start !== 'classic' || cinder || fullFleets || recovery || demand || contact || frontier || robotics)) {
@@ -72,7 +74,8 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   const rows = [];
   for (let i = 0; i < runs; i += 1) {
     const deckSetup = { seed: 1000 + i, difficulty, specialty: ship.id };
-    const game = survey ? newSurveyExpeditionGame({ seed: 1000 + i, difficulty, shipId: ship.id })
+    const game = ashfall ? newAshfallGame({ seed: 1000 + i, difficulty, shipId: ship.id })
+      : survey ? newSurveyExpeditionGame({ seed: 1000 + i, difficulty, shipId: ship.id })
       : miningWatch ? newMiningPatrolGame({ seed: 1000 + i, difficulty, shipId: ship.id, miners, patrol: mining === 'watch' })
       : mining === 'own' ? newMiningEscortGame({ seed: 1000 + i, difficulty, shipId: ship.id })
       : mining && mining !== 'solo' ? newFleetCommandGame({ seed: 1000 + i, difficulty, shipId: ship.id, shipCount: 2 }) : demand ? newDemandGame({ seed: 1000 + i, difficulty, shipId: ship.id, danger: ['hired', 'own', 'escort'].includes(demand), ownEscort: demand === 'own', underfunded: demand === 'unfunded' })
@@ -157,7 +160,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       game.contractBoard.refreshContracts(game.day, game.ship.location, { reputation: game.reputation, world: contractWorld(game) });
       game.generateRecruitmentPool();
     }
-    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact, mining: miningWatch ? null : mining,
+    const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact, ashfall, mining: miningWatch ? null : mining,
       demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier) });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
@@ -181,6 +184,10 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   if (mining) {
     const total = (key) => rows.reduce((sum, row) => sum + row.mining[key], 0);
     console.log(`  Mining ${mining} · ${total('sold')} ore sold · ${total('lost')} lost · ${formatTallies(total('receipts'))} sales · ${formatTallies(total('costs'))} expenses (${formatTallies(total('hired'))} hired protection) · ${formatTallies(total('receipts') - total('costs'))} net`);
+  }
+  if (ashfall) {
+    const outcomes = rows.map(({ ashfall: result }) => result);
+    console.log(`  Ashfall · ${outcomes.filter(({ reached }) => reached).length}/${runs} reached · ${outcomes.filter(({ base }) => base).length} marked a site · ${outcomes.filter(({ returned }) => returned).length} returned · ${outcomes.reduce((sum, result) => sum + result.shortageDays, 0)} days short on supplies`);
   }
   if (survey) {
     const runs = rows.flatMap(({ surveyExpeditions }) => surveyExpeditions);

@@ -179,8 +179,9 @@ export function contractWorld(s) {
     companyCanPost: (id, type) => companyCanPost(s, id, type),
     laneOpen: (a, b) => laneOpen(s, a, b),
     destinations: (origin) => {
-      const open = openNeighbours(s, origin.id);
-      return open.length ? open : origin.connectedSystems.filter((to) => !gateBlocker(s, origin.id, to));
+      if (origin.wild) return [];
+      const open = openNeighbours(s, origin.id).filter((to) => !systemById[to].wild);
+      return open.length ? open : origin.connectedSystems.filter((to) => !systemById[to].wild && !gateBlocker(s, origin.id, to));
     },
     security: (id) => securityOf(s, id),
     boomType: (id) => conditionsAt(s, id).find((c) => CONDITIONS[c.type].boom)?.data?.type ?? null,

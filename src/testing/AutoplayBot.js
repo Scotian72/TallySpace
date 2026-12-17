@@ -2,6 +2,7 @@ import GameSession from '../engine/GameSession.js';
 import { safetyView } from '../engine/CrewSafety.js';
 import { estimateOptionValue } from '../engine/EventDirector.js';
 import { systemById } from '../data/systems.js';
+import { ASHFALL } from '../data/ashfall.js';
 import { MODULES } from '../data/rules.js';
 import { RECOVERY_PORTS, SHADOW_PORTS } from '../data/debtRecovery.js';
 import { SHIP_CLASSES } from '../data/shipyard.js';
@@ -40,7 +41,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, ashfall = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -50,6 +51,7 @@ export default class AutoplayBot {
     this.passOpportunities = passOpportunities;
     this.cinder = cinder;
     this.mining = mining;
+    this.ashfall = ashfall;
     this.contact = contact;
     this.demand = demand;
     this.exerciseHangar = exerciseHangar;
@@ -208,6 +210,11 @@ export default class AutoplayBot {
   takeActions() {
     const s = this.session;
     const { ship, company } = s;
+    if (this.ashfall && !s.ashfall.returned) {
+      if (ship.travelPlan) this.planApproaches();
+      else this.manageAshfall();
+      return;
+    }
     const careful = this.style === 'careful';
     const lastStrike = s.loan.balance > 0 && s.loan.strikes >= DIFFICULTIES[s.difficulty].strikeLimit - 1;
     if (this.mining && !ship.travelPlan && this.manageMining()) return;
@@ -515,6 +522,31 @@ export default class AutoplayBot {
     }
     const hop = this.nextHopToward(item.clue);
     return Boolean(hop && this.act('FOLLOW_SHIP_TRAIL', s.travel(hop)).ok);
+  }
+
+  manageAshfall() {
+    const s = this.session;
+    const view = s.getAshfallView();
+    if (!view || view.tow) return;
+    const { staging, entry, spring } = ASHFALL;
+    const action = (id) => this.act('ASHFALL_' + id.toUpperCase(), s.ashfallAction(id));
+    if (view.atHome) {
+      if (!view.pack.blocker) action('pack');
+      if (!view.fuelOrder.blocker) action('reserve');
+      if (s.ship.fuel < s.getFuelCapacity()) this.act('ASHFALL_REFUEL', s.refuel());
+      this.act('ASHFALL_JUMP', s.travel(entry));
+      return;
+    }
+    if (view.cache && s.getFuelCapacity() - s.ship.fuel >= 12) action('cache');
+    if (view.reserve && (s.ship.fuel < view.home.fuel + 12)) action('transfer');
+    if (view.patch && s.ship.integrity < 65) action('patch');
+    if (view.treat) action('treat');
+    if (view.port === spring && !s.ashfall.base) {
+      if (!view.study.blocker) action('survey');
+      if (s.ashfall.surveyed[spring]) action('mark');
+    }
+    const destination = view.port !== entry ? entry : s.ashfall.surveyed[spring] || s.ship.integrity < 38 || view.daysOfStores <= 6 ? staging : spring;
+    if (!this.act('ASHFALL_TRAVEL', s.travel(destination)).ok && !view.towBlocker) action('tow');
   }
 
   manageMining() {

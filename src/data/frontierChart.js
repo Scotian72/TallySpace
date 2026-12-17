@@ -1,5 +1,6 @@
 import { outerGates, outerRegions } from './outerChart.js';
 import { SURVEY_CORRIDORS } from './surveyRoutes.js';
+import { ASHFALL, ASHFALL_SITES } from './ashfall.js';
 
 // Beyond the Ferrous Shoals. Station services, local markets, and the places
 // met in flight are authored here so the charts and the simulation agree.
@@ -337,6 +338,32 @@ function frontierGate(id, a, b, aExit, bExit, days = 1) {
 
 export const OUTER_REGIONS = outerRegions(station);
 
+const unserviced = (id, name, short, x, y, security, description) => station(
+  id, name, short, x, y, 'wreck', 'freeholds', [], [], description, { wild: true, security, dockFee: 0 }
+);
+export const ASHFALL_REGION = {
+  id: ASHFALL.region, name: 'Ashfall Verge', short: 'Ashfall', atlas: [65, 4], wild: true,
+  startStanding: 0, payMult: 1, nebula: ['#632b28', '#272d4d'],
+  blurb: 'Unmaintained crossings, abandoned hulls and worlds with no berths.',
+  description: 'Far Berth is the only way back into the maintained network. Bring stores and enough fuel to return. The loudest signals here draw salvage crews and raiders.',
+  stations: [
+    unserviced(ASHFALL.entry, 'Dead Repeater', 'Repeater', 105, 181, 22, 'A silent transponder marks the jump back to Far Berth. A sealed reserve tank still hangs beneath its aerial.'),
+    unserviced(ASHFALL.wreck, 'Pale Vault', 'Pale Vault', 287, 68, 9, 'A broken convoy is shedding cargo in slow rotation. The transponders of other recovery crews appear and vanish.'),
+    unserviced(ASHFALL.spring, ASHFALL_SITES[ASHFALL.spring].name, 'Stillwater', 313, 277, 18, 'A cold moon with dark terraces below the dust line.'),
+    unserviced(ASHFALL.shelf, ASHFALL_SITES[ASHFALL.shelf].name, 'Rook Shelf', 491, 171, 13, 'A spread of metallic rock in a steep orbit. No beacon has been erected.')
+  ],
+  areas: [
+    ['ashfall-dust', 'Repeater Dust', 'wild'], ['ashfall-tugs', 'Broken Tugs', 'wild'],
+    ['ashfall-shadow', 'Stillwater Shadow', 'wild'], ['ashfall-rim', 'Rook Rim', 'wild']
+  ],
+  lanes: [
+    [ASHFALL.entry, ASHFALL.wreck, 'ashfall-dust', 'ashfall-tugs'],
+    [ASHFALL.entry, ASHFALL.spring, 'ashfall-dust', 'ashfall-shadow'],
+    [ASHFALL.wreck, ASHFALL.shelf, 'ashfall-tugs', 'ashfall-rim'],
+    [ASHFALL.spring, ASHFALL.shelf, 'ashfall-shadow', 'ashfall-rim']
+  ]
+};
+
 export const FRONTIER_GATES = [
   frontierGate('lantern-mercy', 'lantern-gate', 'mercy-relay', [99, 38, 'Pilgrim'], [33, 112, 'Shoals']),
   frontierGate('wren-windlass', 'wrens-edge', 'windlass-gate', [565, 279, 'Cinder'], [40, 110, 'Shoals']),
@@ -350,12 +377,12 @@ export const FRONTIER_GATES = [
   frontierGate('survey-beacon', 'last-survey', 'dry-beacon', [559, 36, 'Red Verge'], [32, 134, 'Longward'], 2),
   frontierGate('line-mooring', 'line-three', 'mooring-nine', [526, 333, 'Tessara'], [34, 125, 'Meridian'], 2),
   ...outerGates(frontierGate),
-  ...SURVEY_CORRIDORS.map(({ id, name, from, to, exits, days }) => ({
-    ...frontierGate(id, from, to, ...exits, days), survey: true, placeName: name
+  ...SURVEY_CORRIDORS.map(({ id, name, from, to, exits, days, wild }) => ({
+    ...frontierGate(id, from, to, ...exits, days), survey: true, placeName: name, ...(wild ? { wild: true } : {})
   }))
 ];
 
-const charted = [...FRONTIER, ...CONTACT_REGIONS, ...OUTER_REGIONS];
+const charted = [...FRONTIER, ...CONTACT_REGIONS, ...OUTER_REGIONS, ASHFALL_REGION];
 export const FRONTIER_STATIONS = charted.flatMap((region) => region.stations.map((entry) => ({ ...entry, region: region.id })));
 export const FRONTIER_LANES = [
   ...charted.flatMap(({ lanes }) => lanes.map(([from, to, ...areas]) => [from, to, areas])),
@@ -363,5 +390,5 @@ export const FRONTIER_LANES = [
 ];
 export const FRONTIER_PLACES = Object.fromEntries([
   ...charted.flatMap(({ areas }) => areas.map(([id, name, kind]) => [id, { name, kind }])),
-  ...FRONTIER_GATES.map((gate) => [gate.place, { name: gate.placeName, kind: 'gate' }])
+  ...FRONTIER_GATES.map((gate) => [gate.place, { name: gate.placeName, kind: gate.wild ? 'wild' : 'gate' }])
 ]);
