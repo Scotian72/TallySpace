@@ -239,7 +239,7 @@ export function resolvePointsToday(s) {
 export function plotCourse(s, toId) {
   const from = s.ship.location;
   if (!systemById[toId] || toId === from) return { ok: false, message: 'Pick somewhere else.' };
-  if (!Regions.hasLicence(s) && Regions.regionOf(from) !== Regions.regionOf(toId)) {
+  if (!Regions.hasLicence(s) && Regions.regionOf(from) !== Regions.regionOf(toId) && !Regions.gateBetween(from, toId)?.wild) {
     return { ok: false, message: 'This course crosses the gate network. Buy a transit licence at Kejik Gate or another gate terminal.' };
   }
   const borderBlocker = destinationAccess(s, from, toId);

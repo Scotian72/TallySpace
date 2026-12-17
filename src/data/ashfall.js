@@ -3,8 +3,7 @@
 export const ASHFALL = {
   region: 'ashfall-verge', crossing: 'ashfall-bearing', staging: 'far-berth', entry: 'ashfall-echo',
   wreck: 'ashfall-wreck', spring: 'ashfall-spring', shelf: 'ashfall-shelf',
-  packedDays: 16, returnBuffer: 2, reserveFuel: 16, fuelPerBerth: 4,
-  repairParts: 2, repairPoints: 10, salvageUnits: 28, towFee: 14000
+  packedDays: 16, salvageUnits: 28, towFee: 14000
 };
 
 export const ASHFALL_SITES = {

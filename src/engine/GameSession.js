@@ -61,7 +61,7 @@ import { buyPortCare } from './PortCare.js';
 import * as FrontierWork from './FrontierWork.js';
 import * as SurveyCharts from './SurveyCharts.js';
 import * as SurveyExpeditions from './SurveyExpeditions.js';
-import * as Ashfall from './Ashfall.js';
+import * as Uncharted from './Uncharted.js';
 import * as LongRoad from './LongRoad.js';
 import { dueSurvivorScene, loadSurvivorBond } from './SurvivorBonds.js';
 import * as Characters from './Characters.js';
@@ -134,7 +134,7 @@ export default class GameSession {
     this.robotics = Robotics.emptyRobotics();
     this.contacts = Contacts.newContacts();
     this.surveyCharts = SurveyCharts.newSurveyCharts();
-    this.ashfall = Ashfall.newAshfall();
+    this.uncharted = Uncharted.newUncharted();
     this.longRoad = LongRoad.newLongRoad();
     this.navigationPins = [];
     this.demand = Demand.newDemand();
@@ -351,7 +351,7 @@ export default class GameSession {
     s.contacts = Contacts.loadContacts(s, data.contacts);
     s.cashReserveDays = CASH_RESERVE_DAYS.includes(data.cashReserveDays) ? data.cashReserveDays : 0;
     s.surveyCharts = SurveyCharts.loadSurveyCharts(data.surveyCharts, s.day);
-    s.ashfall = Ashfall.loadAshfall(data.ashfall, s);
+    s.uncharted = Uncharted.loadUncharted(data.uncharted, data.ashfall, s);
     s.longRoad = LongRoad.loadLongRoad(data.longRoad, s.day);
     s.navigationPins = Array.isArray(data.navigationPins) ? [...new Set(data.navigationPins.filter((id) =>
       typeof id === 'string' && Object.hasOwn(systemById, id) && Contacts.chartKnown(s, systemById[id].region)))].slice(0, 32) : [];
@@ -423,7 +423,7 @@ export default class GameSession {
       robotics: deepCopy(this.robotics),
       contacts: deepCopy(this.contacts),
       surveyCharts: deepCopy(this.surveyCharts),
-      ashfall: deepCopy(this.ashfall),
+      uncharted: deepCopy(this.uncharted),
       longRoad: deepCopy(this.longRoad),
       navigationPins: [...this.navigationPins],
       demand: deepCopy(this.demand),
@@ -645,7 +645,7 @@ export default class GameSession {
     const mining = Mining.manualLaunchBlocker(this, to, days);
     if (mining) return mining;
     if (!this.isFleetView) {
-      const expedition = Ashfall.launchBlocker(this, to, days, fuelNeeded);
+      const expedition = Uncharted.launchBlocker(this, to, days, fuelNeeded);
       if (expedition) return expedition;
     }
     if (this.portHoldUntil > this.day) return `Grounded by the dock strike until day ${this.portHoldUntil}.`;
@@ -685,7 +685,9 @@ export default class GameSession {
     const plan = this.ship.travelPlan;
     if (!plan) return '';
     const burn = this.getDailyFuelBurn();
-    const spare = this.ship.fuel - plan.daysRemaining * burn;
+    const wildLeg = Uncharted.isWildLeg(plan.from, plan.to);
+    const spare = this.ship.fuel + (wildLeg ? this.uncharted.reserve : 0) - plan.daysRemaining * burn;
+    if (wildLeg && spare < burn * 2) return ` Fuel is tight: ${Math.max(0, spare)} spare on arrival. A delay can exhaust both tanks.`;
     return spare < burn * 2 ? ` Fuel is tight: ${Math.max(0, Math.floor(spare))} spare on arrival, so a delay could mean an emergency tender at three times the price.` : '';
   }
 
@@ -763,7 +765,7 @@ export default class GameSession {
   combatRound(tactic) {
     const r = Combat.combatRound(this, tactic);
     if (r.ok) this.lastMessage = r.message;
-    if (r.over) Ashfall.settleAmbush(this, r.outcome);
+    if (r.over) Uncharted.settleAmbush(this, r.outcome);
     return r;
   }
   plotCourse(to) { return Course.plotCourse(this, to); }
@@ -773,9 +775,9 @@ export default class GameSession {
   })); }
   getSurveyAssignment(shipId) { return SurveyExpeditions.assignment(this, shipId); }
   getLongRoadView() { return LongRoad.longRoadView(this); }
-  getAshfallView() { return Ashfall.ashfallView(this); }
-  getExpeditionFuelCargo() { return Ashfall.fuelCargo(this); }
-  ashfallAction(action) { return this.guard() ?? Ashfall.ashfallAction(this, action); }
+  getTerritoryView() { return Uncharted.territoryView(this); }
+  getExpeditionFuelCargo() { return Uncharted.fuelCargo(this); }
+  territoryAction(action) { return this.guard() ?? Uncharted.territoryAction(this, action); }
   longRoadAction(action, value) { return this.guard() ?? LongRoad.longRoadAction(this, action, value); }
   getSurveyOptions() {
     const plan = this.ship.travelPlan;
@@ -1864,7 +1866,7 @@ export default class GameSession {
     const docked = !ship.travelPlan;
     const mods = this.getModifiers();
     this.ensureLedger(day);
-    Ashfall.advanceAshfall(this);
+    Uncharted.advanceUncharted(this);
     Contacts.contactDay(this);
     FrontierWork.advanceFrontierWork(this);
     if (docked && (day % 5 === 0 || this.recruitSystem !== ship.location)) this.generateRecruitmentPool();
@@ -2077,7 +2079,7 @@ export default class GameSession {
     const burn = this.getDailyFuelBurn();
     if (ship.fuel >= burn) {
       ship.fuel -= burn;
-    } else if (!Ashfall.emergencyFuel(this, burn)) {
+    } else if (!Uncharted.emergencyFuel(this, burn)) {
       const price = Math.round(this.fuelPriceAt(this.ship.location) * 3);
       const units = 15;
       ship.fuel = Math.max(0, ship.fuel + units - burn);
@@ -2131,7 +2133,7 @@ export default class GameSession {
     Debt.inspectHull(this, 'flagship', ship);
     Pursuit.recordSighting(this);
     if (!this.taskFleetFor(FleetCommand.FLAGSHIP)?.run) this.finishFlagshipDepartures();
-    Ashfall.noteArrival(this, ship.location, plan.from);
+    Uncharted.noteArrival(this, ship.location, plan.from);
     Contacts.notePort(this, ship.location);
     this.contractBoard.refreshContracts(this.day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.rivalWorksBoard(this, REACH_RULES.arrivalSnipe);
@@ -2327,7 +2329,7 @@ export default class GameSession {
     const spend10 = ['wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense'].reduce((s, k) => s + this.getRecentSum(k), 0);
 
     let progressPercent = 0;
-    let headline = `Docked at ${this.currentSystem.name}`;
+    let headline = `${this.currentSystem.wild ? 'Holding at' : 'Docked at'} ${this.currentSystem.name}`;
     let eta = '';
     if (ship.travelPlan) {
       const plan = ship.travelPlan;

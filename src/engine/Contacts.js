@@ -1,5 +1,5 @@
 import { formatTallies } from '../currency.js';
-import { ASHFALL } from '../data/ashfall.js';
+import { UNCHARTED_BY_REGION } from '../data/uncharted.js';
 import { BORDER, CONTACTS, EXCHANGE } from '../data/contact.js';
 import { systemById } from '../data/systems.js';
 import { REACH_RULES } from '../data/reach.js';
@@ -46,7 +46,7 @@ export function loadContacts(s, raw) {
 
 export const isContactRegion = (id) => CONTACTS.some(({ region }) => region === id);
 export function chartKnown(s, region) {
-  if (region === ASHFALL.region) return Boolean(s.ashfall?.charted);
+  if (Object.hasOwn(UNCHARTED_BY_REGION, region)) return Boolean(s.uncharted?.regions[region]?.charted);
   if (region === BORDER.region) return Boolean(border(s));
   if (region === EXCHANGE.region) return Boolean(exchange(s));
   return true;

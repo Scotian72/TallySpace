@@ -39,7 +39,7 @@ import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.j
 import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS, OUTER_YARD_MODULES } from '../src/data/outerShipyards.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newInstructorGame, newLongRoadGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame, newMiningEscortGame, newMiningPatrolGame, newSurveyExpeditionGame, newAshfallGame } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newInstructorGame, newLongRoadGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame, newMiningEscortGame, newMiningPatrolGame, newSurveyExpeditionGame, newAshfallGame, newTerritoryGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
@@ -60,6 +60,7 @@ import * as Trade from '../src/engine/Trade.js';
 import * as Yard from '../src/engine/Shipyard.js';
 import { GOOD_IDS, STATION_TRADE, TRADE_RULES } from '../src/data/trade.js';
 import { ASHFALL } from '../src/data/ashfall.js';
+import { UNCHARTED } from '../src/data/uncharted.js';
 import { CONTACT_REGIONS, FRONTIER, FRONTIER_STATIONS, FRONTIER_PLACES, OUTER_REGIONS } from '../src/data/frontierChart.js';
 import * as Factions from '../src/engine/Factions.js';
 import { FACTIONS, FACTION_IDS, STATION_FACTION, FACTION_RULES, CRISES, CRISIS_IDS } from '../src/data/factions.js';
@@ -3560,19 +3561,19 @@ test('SR9 a successful company departure releases standby without paying the sai
   assert.equal(active.credits, SERVICE_ROUTE.standbyBooking);
 });
 
-test('AT1 the atlas has 120 approach points and a two-way chart for every lane', () => {
+test('AT1 the atlas has 132 approach points and a two-way chart for every lane', () => {
   assert.equal(FRONTIER.length, 6);
   assert.equal(CONTACT_REGIONS.length, 2);
   assert.equal(OUTER_REGIONS.length, 10);
-  assert.equal(Object.keys(REGIONS).length, 21);
-  assert.equal(FRONTIER_STATIONS.length, 108);
-  assert.equal(Object.keys(FRONTIER_PLACES).length, 207);
-  assert.equal(systems.length, 120);
-  assert.equal(Object.keys(PLACES).length, 229);
-  assert.equal(Regions.GATES.length, 32);
+  assert.equal(Object.keys(REGIONS).length, 24);
+  assert.equal(FRONTIER_STATIONS.length, 120);
+  assert.equal(Object.keys(FRONTIER_PLACES).length, 223);
+  assert.equal(systems.length, 132);
+  assert.equal(Object.keys(PLACES).length, 245);
+  assert.equal(Regions.GATES.length, 35);
   assert.equal(new Set(systems.map((port) => port.id)).size, systems.length);
   const laneCount = new Set(systems.flatMap((a) => a.connectedSystems.map((b) => Reach.laneKey(a.id, b)))).size;
-  assert.equal(laneCount, 206);
+  assert.equal(laneCount, 221);
   const namedLanes = new Set(LANE_PLACES.map(([a, b]) => Reach.laneKey(a, b)));
   assert.equal(namedLanes.size, laneCount);
   for (const port of systems) {
@@ -7243,7 +7244,7 @@ test('SC3 every undiscovered corridor needs readings and maintained gates still 
     assert.ok(!Regions.gateOnChart(g, Regions.gateBetween(from, to)));
     assert.match(Regions.gateBlocker(g, from, to), /survey chart/);
     g.surveyCharts.records[id] = { filed: g.day };
-    if (id === ASHFALL.crossing) assert.equal(Regions.gateBlocker(g, from, to), null);
+    if (Regions.gateBetween(from, to).wild) assert.equal(Regions.gateBlocker(g, from, to), null);
     else assert.match(Regions.gateBlocker(g, from, to), /transit licence/);
   }
 });
@@ -9402,8 +9403,9 @@ test('MX10 watch credits only covered approaches and preserves expenses after st
   assert.ok(saved.getMiningPatrol('cinder-belt').costs > 0);
 });
 
-function ashfallVoyage(g, to) {
-  assert.ok(g.travel(to).ok, g.lastMessage);
+function unchartedVoyage(g, to) {
+  const result = g.travel(to);
+  assert.ok(result.ok, result.message);
   // Leave event outcomes to their own tests. Verify navigation and the exact supply clock.
   for (const point of g.ship.travelPlan.points) point.truth = 'quiet';
   for (let i = 0; i < 12 && g.ship.travelPlan; i++) play(g, 1);
@@ -9417,88 +9419,168 @@ test('AV1 a supplied jump reveals Ashfall and a surveyed base candidate survives
   g.surveyCharts.records[ASHFALL.crossing] = { filed: g.day, fixes: ['pressure-keel', 'cold-shoal']
     .map((site) => ({ day: g.day, site, observer: 'Observer', ship: g.ship.name })) };
   assert.match(g.travel(ASHFALL.entry).message, /food and .*water/);
-  assert.ok(g.ashfallAction('pack').ok);
-  assert.ok(g.ashfallAction('reserve').ok);
+  assert.ok(g.territoryAction('pack').ok);
+  assert.ok(g.territoryAction('reserve').ok);
   assert.equal(g.getExpeditionFuelCargo(), 4);
   const packed = g.market.hold.food.qty;
   const jumped = g.day;
   assert.equal(Contacts.chartKnown(g, ASHFALL.region), false);
-  ashfallVoyage(g, ASHFALL.entry);
+  unchartedVoyage(g, ASHFALL.entry);
   assert.equal(Contacts.chartKnown(g, ASHFALL.region), true);
   assert.equal(g.market.hold.food.qty, packed - (g.day - jumped));
   assert.equal(g.refuel().ok, false);
   assert.equal(g.contractBoard.contracts.length, 0);
-  assert.ok(g.ashfallAction('cache').ok);
-  assert.equal(g.ashfallAction('cache').ok, false);
-  ashfallVoyage(g, ASHFALL.spring);
-  assert.equal(g.ashfallAction('mark').ok, false);
-  assert.ok(g.ashfallAction('survey').ok);
-  assert.ok(g.ashfallAction('mark').ok);
-  assert.ok(g.ashfallAction('transfer').ok);
-  ashfallVoyage(g, ASHFALL.entry);
-  ashfallVoyage(g, ASHFALL.staging);
+  assert.ok(g.territoryAction('cache').ok);
+  assert.equal(g.territoryAction('cache').ok, false);
+  unchartedVoyage(g, ASHFALL.spring);
+  assert.equal(g.territoryAction('mark').ok, false);
+  assert.ok(g.territoryAction('survey').ok);
+  assert.ok(g.territoryAction('mark').ok);
+  assert.ok(g.territoryAction('transfer').ok);
+  unchartedVoyage(g, ASHFALL.entry);
+  unchartedVoyage(g, ASHFALL.staging);
   g = roundTrip(g);
-  assert.equal(g.ashfall.base, ASHFALL.spring);
+  assert.equal(g.uncharted.regions[ASHFALL.region].base, ASHFALL.spring);
   assert.ok(g.navigationPins.includes(ASHFALL.spring));
-  assert.ok(g.ashfall.surveyed[ASHFALL.spring]);
+  assert.ok(g.uncharted.regions[ASHFALL.region].surveyed[ASHFALL.spring]);
 });
 
 test('AV2 the rival reaches the wreck while the flagship waits and cannot be paid twice', () => {
   let g = newAshfallGame();
   play(g, 1);
-  assert.ok(g.ashfall.rival && g.ashfall.rivalDue > g.day);
+  assert.ok(g.uncharted.regions[ASHFALL.region].rival && g.uncharted.regions[ASHFALL.region].rivalDue > g.day);
   g = roundTrip(g);
-  play(g, g.ashfall.rivalDue - g.day);
-  assert.equal(g.ashfall.wreck, 'rival');
+  play(g, g.uncharted.regions[ASHFALL.region].rivalDue - g.day);
+  assert.equal(g.uncharted.regions[ASHFALL.region].wreck, 'rival');
   assert.equal(g.company.eventLog.filter((line) => line.includes('stripped the recoverable cargo')).length, 1);
   g.ship.location = ASHFALL.wreck;
-  assert.equal(g.ashfallAction('salvage').ok, false);
+  assert.equal(g.territoryAction('salvage').ok, false);
   play(g, 2);
   assert.equal(g.company.eventLog.filter((line) => line.includes('stripped the recoverable cargo')).length, 1);
 });
 
 test('AV3 a Pale Vault ambush survives reload and field repairs and paid towing use finite resources', () => {
   let g = newAshfallGame();
-  assert.ok(g.ashfallAction('pack').ok);
-  ashfallVoyage(g, ASHFALL.entry);
-  ashfallVoyage(g, ASHFALL.wreck);
+  assert.ok(g.territoryAction('pack').ok);
+  unchartedVoyage(g, ASHFALL.entry);
+  unchartedVoyage(g, ASHFALL.wreck);
   const parts = g.market.hold.parts.qty;
   g.ship.applyDamage(15);
-  assert.ok(g.ashfallAction('patch').ok);
+  assert.ok(g.territoryAction('patch').ok);
   assert.equal(g.market.hold.parts.qty, parts - 2);
-  assert.ok(g.ashfallAction('salvage').ok);
+  assert.ok(g.territoryAction('salvage').ok);
   assert.equal(g.pendingCombat.enemy, 'raiders');
   g = roundTrip(g);
-  assert.equal(g.ashfall.ambush, 'engaged');
+  assert.equal(g.uncharted.regions[ASHFALL.region].ambush, 'engaged');
   g.rng.int = () => 1;
   assert.equal(g.combatRound('run').outcome, 'fled');
-  assert.equal(g.ashfall.wreck, 'raiders');
-  assert.equal(g.ashfallAction('salvage').ok, false);
+  assert.equal(g.uncharted.regions[ASHFALL.region].wreck, 'raiders');
+  assert.equal(g.territoryAction('salvage').ok, false);
   const cash = g.company.cash;
-  assert.ok(g.ashfallAction('tow').ok);
+  assert.ok(g.territoryAction('tow').ok);
   assert.equal(g.company.cash, cash - ASHFALL.towFee);
-  assert.equal(g.ashfallAction('tow').ok, false);
+  assert.equal(g.territoryAction('tow').ok, false);
   assert.equal(g.travel(ASHFALL.entry).ok, false);
   play(g, 3);
   assert.equal(g.ship.location, ASHFALL.staging);
-  assert.equal(g.ashfall.tow, null);
+  assert.equal(g.uncharted.regions[ASHFALL.region].tow, null);
 });
 
 test('AV4 expedition fuel falls back to the sealed tank instead of a mid-lane tanker', () => {
   const g = newAshfallGame();
-  assert.ok(g.ashfallAction('pack').ok);
-  assert.ok(g.ashfallAction('reserve').ok);
+  assert.ok(g.territoryAction('pack').ok);
+  assert.ok(g.territoryAction('reserve').ok);
   assert.ok(g.travel(ASHFALL.entry).ok);
   g.ship.fuel = 0;
-  const stored = g.ashfall.reserve;
+  const stored = g.uncharted.reserve;
   const burn = g.getDailyFuelBurn();
   for (const point of g.ship.travelPlan.points) point.truth = 'quiet';
   play(g, 1);
-  assert.equal(g.ashfall.reserve, stored - burn);
+  assert.equal(g.uncharted.reserve, stored - burn);
   assert.equal(g.ship.fuel, 0);
-  g.ashfall.reserve = 0;
+  g.uncharted.reserve = 0;
   play(g, 1);
   assert.equal(g.endReason, 'stranded');
+});
+
+test('AV5 each new territory supports a supplied round trip and a lasting site assessment', () => {
+  for (const spec of UNCHARTED.slice(1)) {
+    let g = newTerritoryGame({ territory: spec.id });
+    const [candidate] = Object.keys(spec.sites);
+    assert.equal(Contacts.chartKnown(g, spec.id), false);
+    assert.match(g.travel(spec.entry).message, /food and .*water/);
+    assert.ok(g.territoryAction('pack').ok, spec.name);
+    assert.ok(g.territoryAction('reserve').ok, spec.name);
+    unchartedVoyage(g, spec.entry);
+    assert.equal(Contacts.chartKnown(g, spec.id), true);
+    for (const { id } of UNCHARTED.filter(({ id }) => id !== spec.id)) {
+      assert.equal(Contacts.chartKnown(g, id), false);
+    }
+    assert.equal(g.getTerritoryView().active.cache, spec.cacheFuel > 0);
+    assert.equal(g.refuel().ok, false);
+    assert.equal(g.contractBoard.contracts.length, 0);
+    unchartedVoyage(g, candidate);
+    const survey = g.territoryAction('survey');
+    assert.ok(survey.ok, survey.message);
+    assert.ok(g.territoryAction('mark').ok);
+    assert.ok(g.navigationPins.includes(candidate));
+    g.territoryAction('transfer');
+    unchartedVoyage(g, spec.entry);
+    unchartedVoyage(g, spec.staging);
+    g = roundTrip(g);
+    assert.ok(g.uncharted.regions[spec.id].returned);
+    const [report] = g.getTerritoryView().candidates;
+    assert.equal(report.id, candidate);
+    assert.equal(report.water, spec.sites[candidate].water);
+    assert.deepEqual(report.needs, spec.sites[candidate].needs);
+    assert.ok(report.survey.day < g.day);
+    assert.ok(report.survey.observer);
+  }
+});
+
+test('AV7 every new bearing can be filed using two real sweeps on the maintained side', () => {
+  for (const spec of UNCHARTED.slice(1)) {
+    const g = newTerritoryGame({ territory: spec.id, charted: false });
+    assert.equal(g.fileSurveyChart(spec.crossing).ok, false);
+    for (const site of spec.bearing.sites.slice(0, 2)) {
+      const neighbor = systemById[spec.staging].connectedSystems.find((port) =>
+        !systemById[port].wild && Course.lanePlaces(spec.staging, port).includes(site));
+      assert.ok(neighbor, site);
+      assert.ok(g.refuel().ok || g.ship.fuel === g.getFuelCapacity());
+      assert.ok(g.travel(neighbor).ok);
+      assert.ok(g.sweepSurvey(site).ok, site);
+      for (const point of g.ship.travelPlan.points) point.truth = 'quiet';
+      play(g, g.ship.travelPlan.daysRemaining);
+      if (g.pendingEvent) play(g, 1);
+      g.refuel();
+      unchartedVoyage(g, spec.staging);
+      if (g.pendingEvent) play(g, 1);
+    }
+    assert.equal(g.surveyCharts.records[spec.crossing].fixes.length, 2);
+    assert.ok(g.fileSurveyChart(spec.crossing).ok);
+    assert.equal(Contacts.chartKnown(g, spec.id), false);
+  }
+});
+
+test('AV6 legacy Ashfall retains its dossier, stripped wreck and cargo reserve on migration', () => {
+  const g = newAshfallGame();
+  const save = g.toSave();
+  delete save.uncharted;
+  save.ashfall = {
+    charted: g.day - 3, returned: g.day, reserve: 7, cacheUsed: true, wreck: 'rival',
+    surveyed: { [ASHFALL.spring]: g.day - 1 }, base: ASHFALL.spring
+  };
+  const restored = GameSession.fromSave(save);
+  const state = restored.uncharted.regions[ASHFALL.region];
+  assert.equal(state.wreck, 'rival');
+  assert.equal(state.returned, g.day);
+  assert.equal(state.cacheUsed, true);
+  assert.equal(restored.getExpeditionFuelCargo(), 2);
+  const [report] = restored.getTerritoryView().candidates;
+  assert.equal(report.id, ASHFALL.spring);
+  assert.equal(report.survey.day, g.day - 1);
+  assert.equal(report.water, 'Buried ice');
+  for (const { id } of UNCHARTED.slice(1)) assert.equal(Contacts.chartKnown(restored, id), false);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

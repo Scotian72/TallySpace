@@ -1,14 +1,11 @@
-import { ASHFALL } from './ashfall.js';
+import { UNCHARTED } from './uncharted.js';
 
 export const SURVEY_RULES = { fixesRequired: 2, sensorFloor: 50, scanFuel: 2, filingFee: 650 };
 
 export const SURVEY_CORRIDORS = [
-  {
-    id: ASHFALL.crossing, name: 'Ashfall Bearing', from: ASHFALL.staging, to: ASHFALL.entry, days: 3, wild: true,
-    exits: [[38, 290, 'Ashfall'], [64, 183, 'Far Berth']],
-    sites: ['pressure-keel', 'cold-shoal', 'ashfall-dust'],
-    lead: 'Two Longward watches heard an echo from beyond the maintained network. Survey it before committing to a jump.'
-  },
+  ...UNCHARTED.map(({ crossing, staging, entry, bearing }) => ({
+    id: crossing, from: staging, to: entry, wild: true, ...bearing
+  })),
   {
     id: 'bellows-spur', name: 'Bellows Spur', from: 'bellows-station', to: 'penny-ferry', days: 2,
     exits: [[559, 233, 'Penny Ferry'], [434, 199, 'Bellows']],

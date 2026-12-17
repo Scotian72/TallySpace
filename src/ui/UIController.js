@@ -112,41 +112,46 @@ function mapGates(s, region) {
 function gateCard(s) {
   const from = s.ship.location;
   const gates = GATES.filter((gate) => (gate.a === from || gate.b === from) && gateOnChart(s, gate));
-  if (!gates.length) return '';
-  const destinations = gates.map((gate) => {
-    const dest = systemById[gate.a === from ? gate.b : gate.a];
+  const destination = (gate) => systemById[gate.a === from ? gate.b : gate.a];
+  const describe = (gate) => {
+    const dest = destination(gate);
     return `${dest.short} in ${REGIONS[dest.region].name} (${gate.days} ${gate.days === 1 ? 'day' : 'days'})`;
-  });
+  };
+  const wild = gates.filter((gate) => gate.wild);
+  const maintained = gates.filter((gate) => !gate.wild);
+  const unmaintained = wild.length ? `<p class="subtext gate-card">${icon('route')} Unmaintained jump to ${esc(wild.map(describe).join(' and '))}. No licence or toll.</p>` : '';
+  if (!maintained.length) return unmaintained;
+  const connections = esc(maintained.map(describe).join(' and '));
   if (s.hasGateLicence()) {
-    const neighbor = gates[0].a === from ? gates[0].b : gates[0].a;
-    return `<p class="subtext gate-card">${icon('route')} Gate connections to ${esc(destinations.join(' and '))}. Transit licence held. ${money(s.gateTollTo(neighbor))} a jump for this hull.</p>`;
+    return `<p class="subtext gate-card">${icon('route')} Gate connections to ${connections}. Transit licence held. ${money(s.gateTollTo(destination(maintained[0]).id))} a jump for this hull.</p>${unmaintained}`;
   }
   const blocker = s.getLicenceBlocker();
   return `<div class="gate-card card--inset">
-    <strong>${esc(gates[0].authority)}</strong>
-    <p class="subtext">Connects to ${esc(destinations.join(' and '))}. A ${money(GATE_RULES.licencePrice)} transit licence requires reputation ${GATE_RULES.licenceMinRep} and covers every ship and jump gate. Each jump carries a toll.</p>
+    <strong>${esc(maintained[0].authority)}</strong>
+    <p class="subtext">Connects to ${connections}. A ${money(GATE_RULES.licencePrice)} transit licence requires reputation ${GATE_RULES.licenceMinRep} and covers every ship and maintained gate. Each maintained jump carries a toll.</p>
     <button type="button" data-action="buy-licence" ${blocker ? 'disabled' : ''}>Buy transit licence (${money(GATE_RULES.licencePrice)})</button>${blocker ? ` <span class="subtext">${esc(blocker)}</span>` : ''}
-  </div>`;
+  </div>${unmaintained}`;
 }
 
 function drawAtlas(s, route) {
   const world = mapWorld(s);
   const licensed = s.hasGateLicence();
-  const links = GATES.filter((gate) => gateOnChart(s, gate)).map(({ a, b, survey }) => {
+  const visible = (region) => !REGIONS[region].wild || chartKnown(s, region);
+  const links = GATES.filter((gate) => gateOnChart(s, gate) && visible(regionOf(gate.a)) && visible(regionOf(gate.b))).map(({ a, b, survey, wild }) => {
     const [x1, y1] = REGIONS[regionOf(a)].atlas;
     const [x2, y2] = REGIONS[regionOf(b)].atlas;
     const condition = world.lane(a, b);
-    const kind = !licensed ? 'locked' : condition ?? 'open';
+    const kind = !licensed && !wild ? 'locked' : condition ?? 'open';
     const selected = route.includes([a, b].sort().join('|'));
     return `<line class="atlas-line atlas-line--${kind}${survey ? ' atlas-line--survey' : ''}${selected ? ' atlas-line--route' : ''}" vector-effect="non-scaling-stroke" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`;
   }).join('');
-  const buttons = Object.values(REGIONS).map((region) => {
+  const buttons = Object.values(REGIONS).filter(({ id }) => visible(id)).map((region) => {
     const [x, y] = region.atlas;
     const here = region.id === s.region;
     const ports = systemsIn(region.id);
     const visited = ports.filter((p) => s.market.seen[p.id]).length;
     const known = chartKnown(s, region.id);
-    const detail = !known ? 'unconfirmed report' : `${visited} of ${ports.length} stations visited`;
+    const detail = !known ? 'unconfirmed report' : `${visited} of ${ports.length} ${region.wild ? 'sites' : 'stations'} visited`;
     return `<button type="button" class="atlas-node${here ? ' atlas-node--here' : ''}${known ? '' : ' atlas-node--unconfirmed'}" style="--x:${x}%;--y:${y}%;--system-color:${region.nebula[1]}" data-action="map-region" data-arg="${region.id}" aria-label="View ${esc(region.name)}, ${detail}${here ? ', your region' : ''}">
       ${esc(region.short.replace(/^The /, ''))}${here ? '<small>Your ship</small>' : !known ? '<small>Unconfirmed</small>' : region.id === CINDER_CHAIN.region ? '<small>Supply chain</small>' : visited ? `<small>${visited}/${ports.length} visited</small>` : ''}
     </button>`;
@@ -1511,7 +1516,7 @@ export default class UIController {
       <button type="button" class="map-region-btn ${this.mapOverview ? 'active' : ''}" data-action="map-view" data-arg="atlas" aria-pressed="${this.mapOverview}">Atlas</button>
       <button type="button" class="map-region-btn ${this.mapOverview ? '' : 'active'}" data-action="map-view" data-arg="sector" aria-pressed="${!this.mapOverview}">Sector chart</button>
       ${this.mapOverview ? '' : `<label class="map-picker"><span>Region</span><select data-action="map-region">
-        ${Object.values(REGIONS).map((r) => `<option value="${r.id}" ${r.id === viewRegion ? 'selected' : ''}>${esc(r.name)}${r.id === shipRegion ? ' · your ship' : ''}</option>`).join('')}
+        ${Object.values(REGIONS).filter((r) => !r.wild || chartKnown(s, r.id)).map((r) => `<option value="${r.id}" ${r.id === viewRegion ? 'selected' : ''}>${esc(r.name)}${r.id === shipRegion ? ' · your ship' : ''}</option>`).join('')}
       </select></label>`}
     </div>`;
 
@@ -1528,9 +1533,10 @@ export default class UIController {
       const toll = s.gateTollTo(to.id);
       const escort = s.getMiningEscortQuote(to.id, days);
       const blocker = ship.activeContract ? 'On a contract.' : gateBlocker(s, here.id, to.id) ?? tollBlocker(s, here.id, to.id) ?? s.getLaunchBlocker(fuel, to.id, days);
-      const licenceBtn = gate && !s.hasGateLicence() ? `<button type="button" data-action="buy-licence" ${s.getLicenceBlocker() ? 'disabled' : ''}>Buy transit licence (${money(GATE_RULES.licencePrice)})</button>` : '';
+      const wildGate = gateBetween(here.id, to.id)?.wild;
+      const licenceBtn = gate && !wildGate && !s.hasGateLicence() ? `<button type="button" data-action="buy-licence" ${s.getLicenceBlocker() ? 'disabled' : ''}>Buy transit licence (${money(GATE_RULES.licencePrice)})</button>` : '';
       travelPanel = `<div class="map-travel">
-        <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">Gate jump to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · fuel ${money(s.fuelPriceAt(to.id))} · dock ${money(s.getDockFee(to.id))}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}</span>
+        <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">${wildGate ? 'Unmaintained jump' : 'Gate jump'} to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · ${to.wild ? 'no port services' : `fuel ${money(s.fuelPriceAt(to.id))} · dock ${money(s.getDockFee(to.id))}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}`}</span>
         ${conditionChips(s, to.id, here.id)}
         <p class="map-travel__desc">${esc(to.description)}</p>
         <p>${s.getMiningCargo() ? `Ore passage · ${s.getMiningCargo()} ore aboard` : 'Empty run'}: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages${toll ? `, ${money(toll)} gate toll` : ''}.${s.getMiningCargo() ? ' Your buyer pays only for ore received.' : ' No pay.'}</p>
@@ -1583,7 +1589,7 @@ export default class UIController {
       ${this.fleetCombatPanel(s)}
       ${this.fleetReliefPanel(s)}
       ${this.shipRecoveryPanel(s)}
-      ${this.ashfallPanel(s)}
+      ${this.territoryPanel(s)}
       ${this.lenderPursuitPanel(s, Boolean(s.getRecoveryPursuit().reports.length && !s.getRecoveryPursuit().hunt))}
       <div class="service-objective"><button type="button" class="link-btn" data-action="show-route-desk">Arclight route desk ▸</button>
         ${!this.mapOverview && known && Object.values(ORE_FIELDS).some((field) => regionOf(field.port) === viewRegion) ? '<button type="button" class="link-btn" data-action="show-mining-claims">Mining claims ▸</button>' : ''}
@@ -1607,7 +1613,7 @@ export default class UIController {
           ${this.mapOverview ? this.atlasFreight(s, localDemand) : this.demandPanel(s, localDemand, { canTravelTo })}
           ${!this.mapOverview && localDemand.some(({ tender }) => tender) ? '<p class="subtext map-note">Turquoise dashes mark active supply tenders.</p>' : ''}
           ${this.mapOverview || !known ? '' : `<div class="map-legend"><span><i style="background:${securityColor(90)}"></i>safe</span><span><i style="background:${securityColor(50)}"></i>contested</span><span><i style="background:${securityColor(35)}"></i>risky</span><span><i style="background:${securityColor(10)}"></i>lawless</span><span><i class="legend-yard"></i>shipyard</span><span><i class="legend-lane legend-lane--closed"></i>lane closed</span><span><i class="legend-lane legend-lane--slow"></i>lane slow</span><span><i class="legend-gate"></i>jump gate</span>${isContactRegion(viewRegion) ? '<span><i class="legend-lane legend-lane--restricted"></i>restricted crossing</span>' : ''}</div>
-          <details class="chart-stations"><summary>Stations in ${esc(REGIONS[viewRegion].name)}</summary><ul>
+          <details class="chart-stations"><summary>${REGIONS[viewRegion].wild ? 'Sites' : 'Stations'} in ${esc(REGIONS[viewRegion].name)}</summary><ul>
             ${local.map((port) => `<li><button type="button" class="link-btn" data-travel="${port.id}" ${canTravelTo.includes(port.id) ? '' : 'disabled'}>${esc(port.name)}</button><span class="subtext">Security ${s.securityOf(port.id)} · fuel ${money(s.fuelPriceAt(port.id))}${port.yard ? ' · shipyard' : ''}</span></li>`).join('')}
           </ul></details>${serviceLane && viewRegion === 'reach' ? '<p class="subtext map-note">The gold lane and ship mark your scheduled freight service.</p>' : ''}${chartLanes(s, viewRegion)}`}
         </div>
@@ -1770,40 +1776,50 @@ export default class UIController {
 
   // ---------------------------------------------------------- contracts
 
-  ashfallPanel(s) {
-    const view = s.getAshfallView();
-    if (!view) return '';
+  territoryPanel(s) {
+    const { active: view, candidates } = s.getTerritoryView();
+    const needs = (site) => site.needs.map((good) => GOODS[good].short.toLowerCase()).join(', ');
+    const reports = candidates.length ? `<details class="chart-stations"><summary>Future base shortlist</summary><ul class="fleet-reports">${candidates.map((site) => `<li>
+      <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(site.id)}">${esc(site.name)}</button> · ${esc(site.region)}
+      <p class="subtext">${esc(site.water)} · ${esc(site.material)} · ${esc(site.approach)}</p>
+      <p>Likely imports · ${esc(needs(site))}</p>
+      <p class="subtext">Surveyed day ${site.survey.day}${site.survey.observer ? ' by ' + esc(site.survey.observer) : ''}</p></li>`).join('')}</ul></details>` : '';
+    if (!view) return reports ? `<section class="panel" aria-label="Uncharted expeditions">${reports}</section>` : '';
     const blocked = Boolean(s.guard());
-    const order = (id, text, issue = false) => `<button type="button" class="btn-secondary" data-action="ashfall" data-arg="${id}" ${blocked || issue || view.tow ? 'disabled' : ''}>${esc(text)}</button>`;
-    const base = view.base ? `<p>Future base candidate · <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(view.base)}">${esc(systemById[view.base].name)}</button> · surveyed day ${view.surveyed[view.base]}.</p>` : '';
-    if (!view.atHome && !view.out) return `<section class="panel" aria-label="Ashfall expedition"><h2>Ashfall expedition</h2>${base}</section>`;
-    const wreck = view.wreck === 'rival' ? view.rival + ' stripped Pale Vault.'
-      : view.wreck === 'raiders' ? 'Raiders stripped Pale Vault.'
-      : view.wreck === 'player' ? 'Your crew recovered the Pale Vault cargo.'
-      : view.rivalDue ? view.rival + ' is expected at Pale Vault on day ' + view.rivalDue + '.' : '';
-    return `<section class="panel contact-dispatch" aria-label="Ashfall expedition">
-      <h2>Ashfall expedition</h2>
+    const order = (id, text, issue = false) => `<button type="button" class="btn-secondary" data-action="territory-expedition" data-arg="${id}" ${blocked || issue || view.tow ? 'disabled' : ''}>${esc(text)}</button>`;
+    const staging = systemById[view.staging].short;
+    const fuelMargin = view.home ? s.ship.fuel + view.reserve - view.home.fuel : null;
+    const returnTight = view.away && fuelMargin !== null && fuelMargin < s.getDailyFuelBurn() * 2;
+    const wreckPort = systemById[view.wreckPort].short;
+    const wreck = view.wreck === 'rival' ? `${view.rival ?? 'A recovery crew'} stripped ${wreckPort}.`
+      : view.wreck === 'raiders' ? `Raiders stripped ${wreckPort}.`
+      : view.wreck === 'player' ? `Your crew recovered the cargo from ${wreckPort}.`
+      : view.rivalDue ? `${view.rival} is expected at ${wreckPort} on day ${view.rivalDue}.` : '';
+    return `<section class="panel contact-dispatch" aria-label="${esc(view.name)} expedition">
+      <h2>${esc(view.name)} expedition</h2>
       <p>${view.stores.food} food · ${view.stores.water} water · ${view.stores.parts} parts · ${view.stores.medicine} medicine · ${view.reserve} sealed fuel</p>
-      <p class="subtext">Stores cover ${view.daysOfStores} days at this crew size.${view.home ? ' Estimated return to Far Berth: ' + view.home.days + ' days and ' + view.home.fuel + ' fuel from ' + (view.orbit ? 'this approach' : view.out ? 'your present course' : 'the Dead Repeater') + '.' : ''} Ashfall has no regular refuelling, repair or trading services.</p>
-      ${wreck ? `<p>${esc(wreck)}</p>` : ''}${base}
+      <p class="subtext">Stores cover ${view.daysOfStores} days at this crew size.${view.home ? ` Return to ${esc(staging)} takes about ${view.home.days} days and ${view.home.fuel} fuel${view.atHome ? ' from the entry beacon' : ''}.` : ''} This territory has no regular refuelling, repair or trading services.</p>
+      ${returnTight ? `<p class="warning">${fuelMargin < 0 ? `Estimated fuel shortfall for the return · ${-fuelMargin} units.` : `Fuel margin for the return · ${fuelMargin} units before delays.`}</p>` : ''}
+      ${wreck ? `<p>${esc(wreck)}</p>` : ''}${reports}
       ${view.atHome ? `<div class="controls">${order('pack', 'Pack expedition stores · ' + money(view.pack.fee), view.pack.blocker)}
         ${order('reserve', 'Seal auxiliary fuel · ' + money(view.fuelOrder.fee), view.fuelOrder.blocker)}
-        ${view.chart ? `<button type="button" class="btn-primary" data-action="travel" data-arg="${esc(view.destination)}" ${blocked || view.jumpBlocker ? 'disabled' : ''}>Jump to Ashfall Verge · ${view.days} days</button>` : ''}</div>
+        ${view.chart ? `<button type="button" class="btn-primary" data-action="travel" data-arg="${esc(view.entry)}" ${blocked || view.jumpBlocker ? 'disabled' : ''}>Jump to ${esc(view.name)} · ${view.days} days</button>` : ''}</div>
         ${view.pack.blocker ? `<p class="subtext">${esc(view.pack.blocker)}</p>` : ''}
-        ${!view.chart ? '<p>File Ashfall Bearing under Survey leads to get a jump vector.</p>' : view.jumpBlocker ? `<p class="warning">${esc(view.jumpBlocker)}</p>` : ''}` : ''}
+        ${view.fuelOrder.blocker ? `<p class="subtext">${esc(view.fuelOrder.blocker)}</p>` : ''}
+        ${!view.chart ? `<p>File ${esc(view.bearing.name)} under Survey leads to get a jump vector.</p>` : view.jumpBlocker ? `<p class="warning">${esc(view.jumpBlocker)}</p>` : ''}` : ''}
       ${view.orbit ? `<div class="controls">
         ${view.reserve > 0 ? order('transfer', 'Transfer auxiliary fuel', s.ship.fuel >= s.getFuelCapacity()) : ''}
-        ${view.cache ? order('cache', 'Drain the repeater fuel cache') : ''}
+        ${view.cache ? order('cache', 'Drain the fuel cache') : ''}
         ${order('patch', 'Patch hull with two parts', !view.patch)}
         ${view.treat ? order('treat', 'Treat injured crew') : ''}
-        ${view.salvage ? order('salvage', 'Recover Pale Vault cargo · ' + view.cargoToSalvage + ' spaces') : ''}
+        ${view.salvage ? order('salvage', `Recover ${wreckPort} cargo · ${view.salvageUnits} spaces`) : ''}
       </div>
       ${view.study ? `<p><strong>${esc(view.study.name)}</strong></p>
-        ${view.surveyed[view.port] ? `<p>${esc(view.study.report)}</p>${order('mark', view.base === view.port ? 'Marked for a future base' : 'Mark as a future base site', view.base === view.port)}`
+        ${view.surveyed[view.port] ? `<p>${esc(view.study.report)}</p><p class="subtext">${esc(view.study.water)} · ${esc(view.study.material)} · ${esc(view.study.approach)}. Likely imports include ${esc(needs(view.study))}.</p>${order('mark', view.base === view.port ? 'Marked for a future base' : 'Mark as a future base site', view.base === view.port)}`
           : `${order('survey', 'Survey site · 2 fuel and 1 part', view.study.blocker)}
             ${view.study.blocker ? `<p class="subtext">${esc(view.study.blocker)}</p>` : ''}`}` : ''}
       ${view.tow ? `<p>Recovery tender due day ${view.tow}.</p>`
-        : `<details><summary>Emergency recovery</summary><p>Return to Far Berth in three days. The tender can make the hull safe for the tow.</p>${order('tow', 'Call recovery tender · ' + money(view.towFee), view.towBlocker)}</details>`}` : ''}
+        : `<details><summary>Emergency recovery</summary><p>Return to ${esc(staging)} in three days. The tender can make the hull safe for the tow.</p>${order('tow', 'Call recovery tender · ' + money(view.towFee), view.towBlocker)}</details>`}` : ''}
     </section>`;
   }
 
@@ -3802,7 +3818,7 @@ export default class UIController {
   }
 
   gameOverModal(s) {
-    const headline = s.endReason === 'repossessed' ? 'The bank took the ship' : s.endReason === 'stranded' ? 'Stranded beyond Far Berth' : 'The company is closed';
+    const headline = s.endReason === 'repossessed' ? 'The bank took the ship' : s.endReason === 'stranded' ? 'Stranded beyond the maintained routes' : 'The company is closed';
     return `<div class="modal modal--wide modal--lose" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-kicker">${icon('warning')} Day ${s.day}</div>
       <h2 id="modal-title">${headline}</h2>

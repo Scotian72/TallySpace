@@ -184,7 +184,7 @@ export function setGroupOrder(s, id, action, value, memberId) {
 export function groupDispatchBlocker(s, group, port, mode) {
   if (!group?.members.length) return 'Assign at least one ship first.';
   if (!portExists(port) || !valid(FLEET_DISPATCH_MODES, mode)) return 'Choose a port and arrival order.';
-  if (systemById[port].wild) return 'Only an independent flagship can carry supplies into Ashfall.';
+  if (systemById[port].wild) return 'Only an independent flagship can provision a voyage into uncharted space.';
   if (mode === 'patrol') {
     if (group.members.some(({ id }) => id === FLAGSHIP)) return 'Assign the patrol to a fleet away from the flagship.';
     if (!readyCommander(s, group)) return 'Appoint a fit fleet commander first.';

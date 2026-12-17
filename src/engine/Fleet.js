@@ -802,7 +802,7 @@ export function shipDispatchBlocker(s, entry, port, mode) {
   if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return 'End its regular route before redirecting this ship.';
   if (!entry.ship.captain) return 'Appoint a captain first.';
   const from = entry.ship.travelPlan?.to ?? entry.ship.location;
-  if (systemById[port].wild) return 'Only the flagship can carry supplies into Ashfall.';
+  if (systemById[port].wild) return 'Only the flagship can provision a voyage into uncharted space.';
   if (smallCraftOf(entry.ship) && systemById[from].region !== systemById[port].region) return 'Compact craft use the carrier for gate crossings.';
   if (systemById[from].region !== systemById[port].region && !Regions.hasLicence(s)) return 'A company transit licence is required.';
   return destinationAccess(s, from, port);

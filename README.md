@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.65**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.66**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -167,7 +167,16 @@ A dockside school charges tuition once and teaches for three or four days while 
 
 Each outer port rotates six locally written commissions into its public contract board. If you leave an offer posted, it can remain available until its deadline. An eligible local carrier can pick it up after the deadline. The region’s **Local commission reports** show its transit and final outcome.
 
-On the Bridge, open **Survey leads and filed crossings** in the target sector. Sweep a listed site yourself, complete survey work there with working sensors, or dispatch a crewed scout already in that sector. The scout flies the actual measurement legs, collects two distinct fixes, and files the chart at the local terminal for 650 GT. The lead shows its ETA and costs. Recall the scout to hold at its next port and keep the fixes it already took. Course plots and remote fleet orders can use a maintained crossing once the company has a transit licence. For an unmaintained expedition, use the expedition panel at its staging port. Ashfall currently takes an independently flown flagship.
+On the Bridge, open **Survey leads and filed crossings** in the target sector. Sweep a listed site yourself, complete survey work there with working sensors, or dispatch a crewed scout already in that sector. The scout flies the actual measurement legs, collects two distinct fixes, and files the chart at the local terminal for 650 GT. The lead shows its ETA and costs. Recall the scout to hold at its next port and keep the fixes it already took. Course plots and remote fleet orders can use a maintained crossing once the company has a transit licence. Unmaintained crossings take an independently flown flagship. Use the Bridge expedition panel at its staging port and check that actual food, water and fuel will last through the return. The atlas adds each territory after your first arrival.
+
+| Uncharted territory | Staging port and bearing | What to look for |
+|---|---|---|
+| Ashfall Verge | Far Berth · Ashfall Bearing | Buried ice at Stillwater Moon or an easier landing at Rook Shelf |
+| Cinder Veil | Slag Hook · Veil Drift | Salt ice at Silt Basin or iron and cobalt at Hammer Ridge. Raiders watch the visible approaches. |
+| Vesper Static | Refraction Array · Vesper Thread | Sheltered caverns or industrial salts. Expect ion weather and carry all your fuel. |
+| Rime Expanse | Last Proof · Rime Passage | Deep clean ice at Frostwell or metal at Cinder Moraine. The crossing is four days before hull speed and route conditions. |
+
+Survey a site in orbit with working sensors, 2 fuel and 1 part. Mark a preferred site to pin it and keep its water, materials, approach and likely imports in the **Future base shortlist** on the Bridge.
 
 Before launch, use **Job lead** on an ordinary public posting to put a fit crew member in charge of the job’s skill check. The quoted odds update before you commit. The captain still commands the ship. If your lead becomes unable to serve, the usual decision-maker takes over and the handoff goes into the job memory.
 
@@ -218,6 +227,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.66 — Unmarked territories
+
+- Added Cinder Veil, Vesper Static and Rime Expanse. The atlas now has 132 locations across 24 regions, with 12 new approaches, six future base sites and three survey crossings. The wild regions have independent rival salvage races, local hazards and finite recovery options.
+- Existing Ashfall saves keep their fuel, records and pins. The shortlist records who surveyed each selected site, its water and materials, approach hazards, and likely imports.
+- A browser run from a prepared chart at Slag Hook spent 3,740 GT on stores and reserve fuel. The crew evaded raiders, surveyed Silt Basin and returned on day 20. The shortlist and pin remained after reloading at phone width. In 108 automated runs on Normal and Hard, all ships reached their intended territory, 106 marked a site and 95 returned. The other 13 ships ran out of fuel.
 
 ### v3.6.65 — Beyond Far Berth
 

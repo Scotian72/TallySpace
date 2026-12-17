@@ -106,9 +106,9 @@ Today's designer picks a frame and one part per slot, priced in money. Design 2.
 - **The exchange:** rival companies are listed. Buy their shares; with a majority, take them over (their ships, crews and contracts become yours). They can try the same on you.
 
 ### 4.8 The colony (stretch goal)
-- A **colony-site survey** finds a world worth settling.
+- A **colony-site survey** finds a world worth settling. The uncharted territory shortlist already records water, workable materials and landing conditions, as well as likely imports.
 - A **charter** from a faction (or none, at your own risk).
-- **Colonist contracts** to bring people, plus supplies, a habitat, power and defence.
+- **Colonist contracts** to bring people, plus supplies, a habitat, power and defence. Early stations can grow as their sponsors pay for those deliveries. Price supply jobs against the local stock, the sponsor’s remaining budget, and the real cost of fuel, delays and escorts.
 - The colony grows population and **industries** (farming, mining, a shipyard). It pays you, needs protecting, and becomes a faction in its own right: your little empire.
 
 ## 5. Phased plan
@@ -162,6 +162,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.62 | Mining protection rates | Compare risk-based passage quotes with the actual cost of running company escorts. |
 | v3.6.63 | Shared mining patrols | Post an armed company patrol at a port. It protects company mining ships on the approaches and records actual expenses against hire quotes. |
 | v3.6.64 | Independent survey expeditions | Assign a scout to a lead, read the crew’s fixes and costs, and open the Bellows Spur to Penny Ferry. |
+| v3.6.66 | Unmarked territories | Chart three more wild territories, compare six future base sites and save likely import needs. |
 | v3.6.65 | Ashfall Verge | Provision a flagship for a jump beyond Far Berth. Race salvage crews or survey and pin a site for a future base. |
 | v3.6.56 | Tight weeks | Preserve working cash with a priced one-time deferral or a smaller fuel purchase. The company still owes the full balance. |
 | v3.6.55 | Rescue teams | Officers and crew build a duty record from actual recovery, screening, and guard assignments. |

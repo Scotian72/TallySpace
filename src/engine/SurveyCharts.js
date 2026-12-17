@@ -136,8 +136,9 @@ export function fileSurveyChart(s, id, view = s, pay = (fee) => {
   if (blocker) return s.say(blocker, false);
   pay(RULES.filingFee);
   recordOf(s, id).filed = s.day;
+  const access = systemById[corridor.to].wild ? ' is available to an independently flown flagship.' : ' is available to your ships.';
   return s.say(corridor.name + ' charted. The crossing between ' + systemById[corridor.from].short
-    + ' and ' + systemById[corridor.to].short + ' is available to your ships.');
+    + ' and ' + systemById[corridor.to].short + access);
 }
 
 export function surveyRegionView(s, region) {

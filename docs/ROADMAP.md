@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.65)
+## 1. Where things stand (v3.6.66)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.66 adds Cinder Veil, Vesper Static and Rime Expanse, bringing the atlas to 132 locations across 24 regions. Each opens from two survey fixes and a supplied jump. Six new sites have assessments of water, materials, approach and likely imports. The next frontier phase can use those reports to seed development and funded supply jobs.
 
 V3.6.65 opens Ashfall Verge beyond Far Berth. Four unserviced systems bring the atlas to 120 locations across 21 regions. The expedition consumes food and water, needs a return fuel plan, and gives rival crews a timetable to claim finite salvage. You can survey and pin Stillwater Moon or Rook Shelf for future construction.
 

@@ -241,7 +241,7 @@ const handlers = {
   'survey-sweep': (id) => commit(session.sweepSurvey(id)),
   'long-road': (arg) => { const [action, value] = String(arg).split('|'); commit(session.longRoadAction(action, value)); },
   'survey-file': (id) => commit(session.fileSurveyChart(id)),
-  'ashfall': (action) => commit(session.ashfallAction(action)),
+  'territory-expedition': (action) => commit(session.territoryAction(action)),
   'chart-pin': (id) => commit(session.toggleMapPin(id)),
   approach: (arg) => { const [i, a] = String(arg).split('|'); commit(session.setApproach(Number(i), a)); },
   accept: (arg) => {
