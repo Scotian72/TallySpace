@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.66**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.67**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -176,6 +176,8 @@ On the Bridge, open **Survey leads and filed crossings** in the target sector. S
 | Vesper Static | Refraction Array · Vesper Thread | Sheltered caverns or industrial salts. Expect ion weather and carry all your fuel. |
 | Rime Expanse | Last Proof · Rime Passage | Deep clean ice at Frostwell or metal at Cinder Moraine. The crossing is four days before hull speed and route conditions. |
 
+Three days after the first arrival at Pivot Beacon, **Pivot Research Station** starts running its lab and posting parts tenders. From **Bridge → Supply tenders**, take a 32-unit load at Slag Hook, provide paid escort, or pass and follow the rival’s delivery. If you carry your own parts to Pivot, the lab can buy a smaller lot from its remaining budget. Company escorts bring their own return fuel and make your convoy sail at the slower ship’s pace.
+
 Survey a site in orbit with working sensors, 2 fuel and 1 part. Mark a preferred site to pin it and keep its water, materials, approach and likely imports in the **Future base shortlist** on the Bridge.
 
 Before launch, use **Job lead** on an ordinary public posting to put a fit crew member in charge of the job’s skill check. The quoted odds update before you commit. The captain still commands the ship. If your lead becomes unable to serve, the usual decision-maker takes over and the handoff goes into the job memory.
@@ -227,6 +229,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.67 — Pivot Research Station
+
+- The lab opens at the first beacon in Cinder Veil after discovery. It spends actual parts and operating cash. A finite sponsor fund pays for days of research. Short supplies stop the work and an empty budget can stop tenders.
+- Haul for the station, sell a smaller parts lot directly, escort its freighter, or pass so a rival can take the load. The Bridge compares hired cover with your ship’s estimated round-trip costs. A ready ship can escort independently or as the escort in the flagship’s fleet.
+- In the fresh-career trial, the company’s third ship saved 79 GT per completed trip as an escort on the tested lane. As an independent contractor it made 16,725 GT over 28 days before loan payments. See the [comparison and cash receipts](docs/PIVOT-STATION-v3.6.67.md).
 
 ### v3.6.66 — Unmarked territories
 

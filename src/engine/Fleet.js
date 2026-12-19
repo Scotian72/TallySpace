@@ -373,6 +373,9 @@ export function fleetStatus(s, entry) {
       : { code: 'transit', text: `Flying to ${to}: arrives in ${plan.daysRemaining} day(s)` };
   }
   const here = systemById[ship.location].short;
+  const returnLeg = Demand.frontierReturnQuote(s, entry);
+  if (returnLeg) return returnLeg.blocker ? { code: 'stuck', text: `At ${here}. ${returnLeg.blocker}` }
+    : { code: 'route', text: `At ${here}. Returning to ${systemById[returnLeg.to].short} on the next watch.` };
   const blocker = workBlocker(s, entry);
   if (blocker) return { code: 'stuck', text: `At ${here}. ${blocker}` };
   const group = s.taskFleetFor(entry.id);
@@ -427,6 +430,7 @@ function financeIntoLoan(s, principal) {
   const fresh = createLoan({ principal: balance, apr: DIFFICULTIES[s.difficulty].apr, startDay: s.day });
   s.loan = {
     ...prior,
+    lender: owed > 0 ? prior.lender : fresh.lender,
     principal: balance,
     balance,
     apr: fresh.apr,
@@ -1107,6 +1111,7 @@ function portDay(s, entry, view) {
   const { ship, orders } = entry;
   const { rng } = s;
   const here = systemById[ship.location];
+  if (here.wild) return Demand.returnFrontierShip(s, entry);
   const spare = () => Math.min(s.company.cash - F.cashReserve, fundsToday(s, entry));
   const service = ServiceRoutes.routeAssignment(s, entry);
   const onOreRoute = SupplyChain.onOreRoute(s, entry);
@@ -1312,15 +1317,17 @@ function departureFuel(s, entry, view, days, available = Infinity) {
   return { price, required, units: Math.min(want, affordable) };
 }
 
-export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extraCost = 0, reserveDays = 0, requiredFuel = 0 } = {}) {
+export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extraCost = 0, reserveDays = 0, requiredFuel = 0, frontier = false } = {}) {
   const { ship } = entry;
   const view = fleetView(s, entry);
   const here = systemById[ship.location];
+  const open = frontier && Demand.frontierPassage(s, here.id, to)
+    ? Reach.laneOpen(s, here.id, to) : fleetLaneOpen(s, ship, here.id, to);
   const blocker = workBlocker(s, entry)
     ?? (ship.travelPlan || ship.activeContract ? 'Already committed to another voyage.' : null)
     ?? (entry.holdUntil > s.day ? `Held until day ${entry.holdUntil}.` : null)
     ?? (smallCraftOf(ship) && Regions.isGateLane(here.id, to) ? 'Compact craft use the carrier for gate crossings.' : null)
-    ?? (!here.connectedSystems.includes(to) || !fleetLaneOpen(s, ship, here.id, to) ? 'No open lane to that port.' : null);
+    ?? (!here.connectedSystems.includes(to) || !open ? 'No open lane to that port.' : null);
   if (blocker) return { blocker };
   const days = togetherDays ?? view.voyageDaysFor(to, baseDays);
   const required = view.getVoyageFuel(days) + requiredFuel;
@@ -1328,6 +1335,8 @@ export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extr
   const price = Reach.fuelPriceOf(s, here.id);
   const toll = Regions.tollFor(s, here.id, to, ship);
   if (required > view.getFuelCapacity()) return { blocker: 'The tank is too small for this leg.' };
+  if (here.wild && minimum) return { blocker: `Needs ${minimum} more fuel to get home. There is no depot at this approach.` };
+  if (here.wild) return { blocker: null, days, to, units: 0, fuelCost: 0, toll: 0, cost: 0 };
   const available = fundsToday(s, entry) - toll - extraCost;
   if (minimum * price > available) return { blocker: 'The captain’s spending limit cannot cover departure.' };
   // Regular freight buys a reserve when possible. A delay should not automatically need an emergency tender.
@@ -1448,7 +1457,7 @@ function travelDay(s, entry, view, mods) {
     noteJobMoment(ship.activeContract, s.day, 'Ran out of fuel and waited for an emergency tender.', entry.crew, true);
   }
   // Independent incidents would move the paired ships onto different clocks.
-  if (!convoy && plan.daysRemaining > 1 && rng.next() < 0.05 * modValue(mods, 'incidentMult')) {
+  if (!convoy && !Demand.frontierPassage(s, plan.from, plan.to) && plan.daysRemaining > 1 && rng.next() < 0.05 * modValue(mods, 'incidentMult')) {
     if (rng.next() < 0.5) {
       const damage = ship.applyDamage(rng.int(2, 7) * modValue(mods, 'damageMult'));
       report(s, entry, `Ran into trouble between stations: hull -${damage}.`, false);

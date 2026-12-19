@@ -6,7 +6,7 @@ const held = (booking) => maximumPlayerFee(booking?.playerFee ?? 0) + (booking?.
 const validAmount = (amount, limit) => Number.isSafeInteger(amount) && amount >= 0 && amount <= limit;
 
 export function openAccounts(route) {
-  const firms = Object.fromEntries(CARRIER_KEYS.map((key, index) => [key, CARRIER_TIERS[route.carrierTiers[index]].openingCash]));
+  const firms = Object.fromEntries(CARRIER_KEYS.map((key, index) => [key, route.frontier?.carrierCash[index] ?? CARRIER_TIERS[route.carrierTiers[index]].openingCash]));
   return { cash: route.reserve, supplier: Math.round(route.reserve * 0.75), ...firms };
 }
 

@@ -6,7 +6,7 @@ import { chartKnown } from './Contacts.js';
 import { securityOf, standingOf } from './Reach.js';
 
 const rules = { days: 21, stops: 3, reviewDelay: 5, worstSecurity: 72, escortBelow: 52, minStanding: 42, maxFee: 3200, history: 18 };
-const lanes = Object.fromEntries(DEMAND_ROUTES.map((route) => [route.id, { ...route, region: systemById[route.to].region }]));
+const lanes = Object.fromEntries(DEMAND_ROUTES.filter(({ frontier }) => !frontier).map((route) => [route.id, { ...route, region: systemById[route.to].region }]));
 const laneFor = (region) => Object.values(lanes).find((lane) => lane.region === region);
 const regionOf = (port) => systemById[port]?.region;
 const validDay = (day, max) => Number.isSafeInteger(day) && day >= 1 && day <= max;

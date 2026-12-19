@@ -44,7 +44,7 @@ import { BORDER, EXCHANGE } from '../src/data/contact.js';
 import * as Contacts from '../src/engine/Contacts.js';
 import * as Demand from '../src/engine/Demand.js';
 import { companyCanPost } from '../src/engine/CompanyMarket.js';
-import { CARRIER_BIDS, CARRIER_KEYS, CARRIER_RULES, CARRIER_TIERS, DEMAND_CONNECTIONS, DEMAND_ROUTES, DEMAND_RULES } from '../src/data/demand.js';
+import { CARRIER_BIDS, CARRIER_KEYS, CARRIER_RULES, CARRIER_TIERS, DEMAND_CONNECTIONS, DEMAND_ROUTES, DEMAND_RULES, PIVOT_SUPPLY } from '../src/data/demand.js';
 import { maximumPlayerFee } from '../src/engine/DemandAccounts.js';
 import { review as reviewCarrier } from '../src/engine/CarrierCompetition.js';
 import { advanceHiringBoard } from '../src/engine/CrewHiringBoard.js';
@@ -2892,7 +2892,8 @@ test('TR1 staffed ports trade goods and unserviced approaches have no market', (
   Object.entries(STATION_TRADE).forEach(([id, t]) => {
     assert.ok(systemById[id], id);
     if (systemById[id].wild) {
-      assert.equal(t.makes.length + t.needs.length, 0);
+      assert.equal(t.makes.length, 0);
+      assert.deepEqual(t.needs, id === PIVOT_SUPPLY.to ? [PIVOT_SUPPLY.good] : []);
       g.ship.location = id;
       assert.match(Trade.buyBlocker(g, 'food', 1), /Nobody trades/);
       return;
@@ -9581,6 +9582,115 @@ test('AV6 legacy Ashfall retains its dossier, stripped wreck and cargo reserve o
   assert.equal(report.survey.day, g.day - 1);
   assert.equal(report.water, 'Buried ice');
   for (const { id } of UNCHARTED.slice(1)) assert.equal(Contacts.chartKnown(restored, id), false);
+});
+
+test('PV1 Pivot opens after a real first arrival, and passed freight reserves funds and replenishes stock after reload', () => {
+  const { id, to, from, chart, qty, good, draw } = PIVOT_SUPPLY;
+  let g = newTerritoryGame({ territory: chart });
+  const route = () => g.getDemandView().find((entry) => entry.id === id);
+  assert.equal(route(), undefined);
+  assert.ok(g.territoryAction('pack').ok);
+  assert.ok(g.territoryAction('reserve').ok);
+  unchartedVoyage(g, to);
+  assert.equal(route(), undefined);
+  unchartedVoyage(g, from);
+  for (let i = 0; !route()?.tender && i < 8; i++) play(g, 1);
+  const before = { stock: route().stock, funds: route().funds, trade: g.market.stations[from][good].stock };
+  assert.ok(g.passDemandTender(id).ok);
+  assert.equal(route().tender.carrier, 'Veil Relay Freight');
+  assert.equal(g.market.stations[from][good].stock, before.trade - qty);
+  assert.ok(route().funds < before.funds);
+  const days = route().tender.due - g.day;
+  g = roundTrip(g);
+  play(g, days);
+  assert.equal(route().receipt.carrier, 'Veil Relay Freight');
+  assert.equal(route().receipt.escort, 'Red Winch Recovery');
+  assert.ok(route().receipt.brokerSpent > 0);
+  assert.ok(route().receipt.units > 0);
+  assert.equal(route().stock, Math.max(0, before.stock - draw * days) + route().receipt.units);
+  assert.deepEqual(roundTrip(g).demand[id], g.demand[id]);
+});
+
+test('PV2 an unfunded Pivot shortage idles the lab and cannot create a shipment', () => {
+  const { id, to, chart, good } = PIVOT_SUPPLY;
+  const g = newTerritoryGame({ territory: chart });
+  g.uncharted.regions[chart].charted = g.day;
+  play(g, 4);
+  const state = g.demand[id];
+  state.tender = null;
+  state.accounts.cash = 0;
+  state.station.research = 0;
+  g.market.stations[to][good].stock = 0;
+  play(g, 10);
+  const route = g.getDemandView().find((entry) => entry.id === id);
+  assert.ok(route.fundingBlocker);
+  assert.equal(state.station.offline, 10);
+  assert.equal(route.stock, 0);
+  assert.equal(state.tender, null);
+  assert.equal(state.accounts.cash, 0);
+});
+
+test('PV4 Pivot buys a spot delivery from station cash and limits the trade to parts', () => {
+  const { id, from, to, chart, good } = PIVOT_SUPPLY;
+  const g = newTerritoryGame({ territory: chart });
+  assert.equal(g.ship.location, from);
+  assert.ok(g.territoryAction('pack').ok);
+  assert.ok(g.buyGoods(good, 5).ok);
+  unchartedVoyage(g, to);
+  assert.equal(g.sellGoods(good, 5).ok, false);
+  play(g, 3);
+  const route = g.getDemandView().find((entry) => entry.id === id);
+  assert.ok(route.station.opened);
+  assert.equal(g.sellGoods('food', 1).ok, false);
+  assert.equal(g.buyGoods(good, 1).ok, false);
+  const cash = g.company.cash;
+  const funds = g.demand[id].accounts.cash;
+  assert.ok(g.sellGoods(good, 5).ok);
+  assert.equal(g.market.stations[to][good].stock, route.stock + 5);
+  assert.equal(g.demand[id].accounts.cash, funds - (g.company.cash - cash));
+});
+
+test('PV3 a slower escort in the flagship fleet carries return fuel and can move back to an independent order', () => {
+  const { id, to, from, chart, qty } = PIVOT_SUPPLY;
+  let g = newFleetCommandGame({ seed: 1234, shipCount: 3 });
+  const escortId = g.fleet[1].id;
+  const escort = () => g.getFleetShip(escortId);
+  g.ship.location = from;
+  escort().ship.location = from;
+  escort().ship.operationMode = 'LOW';
+  const staged = newTerritoryGame({ territory: chart });
+  const bearing = staged.surveyCharts.records['veil-drift'];
+  g.surveyCharts.records['veil-drift'] = { filed: g.day, fixes: bearing.fixes.map((fix) => ({ ...fix, day: g.day })) };
+  g.uncharted.regions[chart].charted = g.day;
+  assert.ok(g.fleetCommandAction('create', 'Field Escort').ok);
+  const groupId = g.fleetCommand.groups[0].id;
+  assert.ok(g.fleetCommandAction('assign', 'flagship', groupId).ok);
+  assert.ok(g.fleetCommandAction('assign', escortId, groupId).ok);
+  assert.ok(g.fleetCommandAction('order', groupId, 'role', 'escort', escortId).ok);
+  play(g, 4);
+  assert.ok(g.territoryAction('pack').ok);
+  assert.ok(g.territoryAction('reserve').ok);
+  g.refuel();
+  const route = g.getDemandView().find((entry) => entry.id === id);
+  const quote = route.escorts.find((entry) => entry.id === escortId);
+  assert.ok(quote?.homeDays);
+  const booking = g.acceptContract(route.haul.id, escortId);
+  assert.ok(booking.ok, booking.message);
+  assert.equal(g.ship.travelPlan.daysRemaining, quote.outDays);
+  assert.equal(escort().ship.travelPlan.daysRemaining, quote.outDays);
+  const escortName = escort().ship.name;
+  g = roundTrip(g);
+  for (const point of g.ship.travelPlan.points) point.truth = 'quiet';
+  for (let i = 0; (g.ship.travelPlan || escort().ship.travelPlan || escort().ship.location !== from) && i < 18; i++) play(g, 1);
+  assert.equal(g.ship.location, to);
+  assert.equal(escort().ship.location, from);
+  assert.equal(escort().ship.travelPlan, null);
+  assert.equal(g.demand[id].receipt.escort, escortName);
+  assert.ok(g.demand[id].receipt.units <= qty);
+  assert.ok(g.fleetCommandAction('assign', escortId, null).ok);
+  assert.ok(g.fleetCommandAction('ship-dispatch', escortId, 'tern-kilns', 'sector').ok);
+  assert.equal(g.getFleetShip(escortId).orders.dispatch.mode, 'sector');
+  assert.deepEqual(fleetInvariants(g), []);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

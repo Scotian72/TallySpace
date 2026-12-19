@@ -81,7 +81,7 @@ export const FRONTIER = [
       station('bellows-station', 'Bellows Station', 'Bellows', 385, 218, 'yard', 'consortium',
         ['parts', 'salvage'], ['metals', 'food'], 'Used ore cutters arrive with clocks full of dust. The yard strips them for useful parts or puts them back in service.'),
       station('slag-hook', 'Slag Hook', 'Slag Hook', 489, 309, 'freeport', 'freeholds',
-        ['salvage', 'arms'], ['water', 'medicine', 'food'], 'Independent tug crews have lashed their docks to a dead furnace ship. An escort berth is easier to find than an honest fuel gauge.'),
+        ['salvage', 'arms', 'parts'], ['water', 'medicine', 'food'], 'Independent tug crews and parts rebuilders share a dead furnace ship. An escort berth is easier to find than an honest fuel gauge.'),
     ],
     areas: [
       ['windlass-marker', 'Windlass Marker', 'traffic'], ['rolling-cinders', 'Rolling Cinders', 'belt'],
@@ -339,7 +339,7 @@ function frontierGate(id, a, b, aExit, bExit, days = 1) {
 export const OUTER_REGIONS = outerRegions(station);
 
 const unserviced = (id, name, short, x, y, security, description) => station(
-  id, name, short, x, y, 'wreck', 'freeholds', [], [], description, { wild: true, security, dockFee: 0 }
+  id, name, short, x, y, 'wreck', 'freeholds', [], id === 'veil-pivot' ? ['parts'] : [], description, { wild: true, security, dockFee: 0 }
 );
 export const UNCHARTED_REGIONS = UNCHARTED.map(({ id, name, short, atlas, nebula, blurb, description, approaches, areas, lanes }) => ({
   id, name, short, atlas, nebula, blurb, description, areas, lanes, wild: true, startStanding: 0, payMult: 1,

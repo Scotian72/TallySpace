@@ -121,7 +121,10 @@ function advance(count) {
   else if (session.opportunity) message = `${session.opportunity.title}. Review it or keep going.`;
   else if (session.pendingEvent) message = `${session.pendingEvent.title}: your call, Captain.`;
   else if (session.pendingFleetCall) message = `Radio call from the ${session.pendingFleetCall.ship}: ${session.pendingFleetCall.title}.`;
-  else if (!message && !session.ship.travelPlan) message = `Docked at ${session.currentSystem.name}. ${session.contractBoard.contracts.length} contract(s) on the board.`;
+  else if (!message && !session.ship.travelPlan) {
+    const location = session.currentSystem;
+    message = location.wild ? `Holding at ${location.name}.` : `Docked at ${location.name}. ${session.contractBoard.contracts.length} contract(s) on the board.`;
+  }
   commit({ message: `${days ? `Day ${session.day}. ` : ''}${message}`.trim() });
 }
 

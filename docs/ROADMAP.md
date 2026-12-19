@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.66)
+## 1. Where things stand (v3.6.67)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.67 staffs Pivot Research Station after first contact at the Cinder Veil beacon. The lab uses parts and pays from working cash backed by a finite research fund. You can haul, escort, sell a small lot, or let rivals ship the tender. The [fresh-career trial](PIVOT-STATION-v3.6.67.md) compared a third hull dedicated to escort with a captain taking independent contracts.
 
 V3.6.66 adds Cinder Veil, Vesper Static and Rime Expanse, bringing the atlas to 132 locations across 24 regions. Each opens from two survey fixes and a supplied jump. Six new sites have assessments of water, materials, approach and likely imports. The next frontier phase can use those reports to seed development and funded supply jobs.
 

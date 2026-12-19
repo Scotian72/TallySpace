@@ -64,6 +64,10 @@ export const COMPANIES = [
   firm('gloam-survey', 'Gloam Survey Commission', 'regional', 'Navigation research', 'gloam-tract-eye', ['gloam-tract', 'mirror-basin'], ['Survey', 'Prospecting', 'Freight']),
   firm('far-bridge-repair', 'Far Bridge Repair', 'local', 'Field engineering', 'blue-terminus-bridge', ['blue-terminus'], ['Scrapping', 'Freight']),
   firm('terminus-light', 'Terminus Light Office', 'interregional', 'Search and recovery', 'blue-terminus-proof', ['blue-terminus', 'winter-span', 'signal-reach'], ['Scouting', 'Emergency Delivery', 'Salvage Lead']),
+  firm('pivot-research', buyer('pivot'), 'local', 'Frontier research', 'veil-pivot', ['cinder-veil']),
+  firm('veil-relay', 'Veil Relay Freight', 'regional', 'Frontier logistics', 'slag-hook', ['cinder-veil']),
+  firm('red-winch', 'Red Winch Recovery', 'local', 'Recovery and escort', 'slag-hook', ['cinder-veil']),
+  firm('hearthline', 'Hearthline Logistics', 'interregional', 'Expedition supplies', 'slag-hook', ['cinder-veil']),
   ...OUTER_CARRIER_COMPANIES
 ];
 
@@ -74,6 +78,7 @@ const CARRIER_ROSTERS = [
   ['pilgrim', ['pilgrim-ferry', 'mercy-network', 'haven-cartage']],
   ['longward', ['longward-provisions', 'far-berth-carriers', 'coldstock-yards']],
   ['tessara', ['reed-cartage', 'prism-cartage', 'mooring-couriers']],
+  ['pivot', ['veil-relay', 'red-winch', 'hearthline']],
   ...OUTER_CARRIER_KEYS
 ];
 

@@ -1000,11 +1000,13 @@ export default class UIController {
       const why = r.routeBlocker ?? r.haulBlocker;
       const controls = haul && r.atPickup ? `<div class="controls">
         ${r.protectedOnly ? '' : take(haul, `Haul · ${money(haul.payout)}`, why)}
-        ${take(haul, `Haul with hired escort · ${money(r.hire)} cost`, why ?? (s.company.cash < r.hire ? 'Insufficient cash for the escort.' : null), 'hired')}
+        ${take(haul, `Haul with hired escort · ${money(r.hire)} cost`, why ?? r.hireBlocker ?? (s.company.cash < r.hire ? 'Insufficient cash for the escort.' : null), 'hired')}
         ${escort ? take(escort, `Escort ${r.carrier ?? 'the freighter'} · ${money(escort.payout)}`, r.escortBlocker) : ''}
       </div>
       ${r.escorts.length ? `<details><summary>Haul with a company escort</summary><div class="controls">
-        ${r.escorts.map((ship) => take(haul, `${ship.name} · about ${money(ship.cost)} in wages and departure costs`, why, ship.id)).join('')}
+         ${r.escorts.map((ship) => take(haul, `${ship.name} · about ${money(ship.cost)} ${ship.homeDays ? `round trip · ${ship.outDays} days outbound` : 'in wages and departure costs'}`, why, ship.id)).join('')}
+        ${r.station && !r.hireBlocker ? `<p class="subtext">${r.escorts.map((ship) => `${esc(ship.name)} · ${money(Math.abs(r.hire - ship.cost))} ${r.hire >= ship.cost ? 'less' : 'more'} per trip than hired cover`).join('<br>')}</p>` : ''}
+        ${r.station ? `<p class="subtext">The round-trip estimate includes fuel, wages and provisions. It excludes repairs, idle payroll, purchase costs and other jobs the ship could take.</p>` : ''}
       </div></details>` : ''}
       ${!why ? `<p class="subtext">${money(r.haulQuote.advance)} deposit · ${r.haulQuote.days} days · ${money(Math.max(0, r.haulQuote.payout - r.haulQuote.profitIfSuccess))} estimated costs for your ship, before escort</p>` : ''}
       ${r.haulBlocker ? `<p class="subtext">${esc(r.haulBlocker)}</p>` : ''}` : '';
@@ -1012,7 +1014,9 @@ export default class UIController {
         <div class="panel-head"><h3>${esc(systemById[r.from].short)} → ${esc(systemById[r.to].short)}</h3><span class="subtext">${esc(status)}</span></div>
         <p class="subtext">${esc(r.broker)} · ${r.stock} units of ${esc(name)} on hand · uses ${r.draw} per day · ${money(r.funds)} available${r.patrolHeld ? ` · ${money(r.patrolHeld)} reserved for patrol` : ''}</p>
         <p class="subtext">${esc(systemById[r.from].short)} has ${r.pickupStock} units at pickup${r.supplierStalled ? ' · production paused for lack of funds' : ''}.</p>
-        <details>
+        ${r.station ? `<p class="subtext">Lab ${r.stock < r.draw ? 'short on parts' : 'operational'} · ${money(r.station.research)} left in the sponsor’s research fund · ${r.station.workDays} staffed workdays · ${r.station.offline} days short of parts.</p>
+          ${r.to === s.ship.location && !s.ship.travelPlan ? '<button type="button" class="link-btn" data-action="goto-tab" data-arg="market">Sell parts to the lab</button>' : ''}` : ''}
+        ${connection ? `<details>
           <summary>Factory inputs · ${esc(GOODS[connection.good].short)} · ${connection.stock} reserved</summary>
           ${connection.from ? `<p class="subtext"><button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(connection.from)}">${esc(systemById[connection.from].short)}</button>
             sends ${esc(GOODS[connection.good].short.toLowerCase())} to <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(r.from)}">${esc(systemById[r.from].short)}</button>. ${esc(connection.use)}</p>`
@@ -1020,7 +1024,7 @@ export default class UIController {
           <p class="subtext">Sell this cargo through Trade at the receiving works. An input adds up to three extra units of finished stock when production has room and funds.</p>
           ${connection.shipment ? `<p>${esc(connection.shipment.carrier)} has ${connection.shipment.units} units inbound for day ${connection.shipment.due}.</p>` : ''}
           ${connection.receipt ? `<p class="subtext">Day ${connection.receipt.day} · ${esc(connection.receipt.carrier)} delivered ${connection.receipt.units} units · ${connection.added} extra units made to date.</p>` : ''}
-        </details>
+        </details>` : ''}
         ${this.demandCompetition(r, blocked)}
         ${this.earnedFreight(r, blocked)}
         ${haul ? `<p>${r.qty} units · ${money(haul.payout)} total · ${riskTag(haul.risk)} · offers close day ${tender.closes}</p>
@@ -1031,7 +1035,7 @@ export default class UIController {
             <button type="button" class="btn-ghost" data-action="demand-pass" data-arg="${r.id}" ${blocked || r.passBlocker ? 'disabled' : ''}>Pass on shipment</button></div>`
           : tender?.phase === 'waiting' ? `<p>${esc(r.pickupBlocker ?? 'A carrier is arranging pickup.')}</p>`
             : tender ? `<p>${esc(tender.carrier)} is carrying ${tender.units} units of ${esc(name)}. Expected day ${tender.due}${tender.escort ? ` · escorted by ${esc(tender.escort)}` : tender.protection || tender.role === 'escort' ? ' · escorted' : ''}.</p>` : ''}
-        ${r.fundingBlocker ? `<p>${esc(r.fundingBlocker)} The local market can still buy smaller deliveries it can afford.</p>` : ''}
+        ${r.fundingBlocker ? `<p>${esc(r.fundingBlocker)} ${r.station ? 'The lab uses its remaining stock while the sponsor has no funded load.' : 'The local market can still buy smaller deliveries it can afford.'}</p>` : ''}
         ${receiptText ? `<p class="subtext">Day ${receipt.day} · ${esc(receiptText)}${receipt.escort ? ` Escort by ${esc(receipt.escort)}.` : ''}${Number.isInteger(receipt.brokerSpent) ? ` Broker spent ${money(receipt.brokerSpent)}.` : ''}</p>` : ''}
       </article>`;
     }).join('');
@@ -1565,7 +1569,7 @@ export default class UIController {
     } else {
       const jobs = s.contractBoard.contracts.length;
       voyage = `<div class="card voyage">
-        <div class="voyage-head">${icon('ship')}<div><h3>${here.wild ? 'Holding at ' : 'Docked at '}${esc(here.name)}</h3><p class="subtext">${esc(REGIONS[here.region].name)} · Security ${s.securityOf(here.id)}${here.wild ? ' · No port services' : ` · fuel ${money(s.fuelPriceAt(here.id))}/unit · dock fee ${money(s.getDockFee())}/day${here.yard ? ' · shipyard' : ''}`}</p></div></div>
+        <div class="voyage-head">${icon('ship')}<div><h3>${here.wild ? 'Holding at ' : 'Docked at '}${esc(here.name)}</h3><p class="subtext">${esc(REGIONS[here.region].name)} · Security ${s.securityOf(here.id)}${here.wild ? ' · ' + (demand.some((r) => r.station?.opened && r.to === here.id) ? 'Research station · parts purchases only' : 'No port services') : ` · fuel ${money(s.fuelPriceAt(here.id))}/unit · dock fee ${money(s.getDockFee())}/day${here.yard ? ' · shipyard' : ''}`}</p></div></div>
         <p>${esc(here.description)}</p>
         ${conditionChips(s, here.id)}
         ${!here.wild && isGateStation(here.id) ? gateCard(s) : ''}
@@ -1798,7 +1802,7 @@ export default class UIController {
     return `<section class="panel contact-dispatch" aria-label="${esc(view.name)} expedition">
       <h2>${esc(view.name)} expedition</h2>
       <p>${view.stores.food} food · ${view.stores.water} water · ${view.stores.parts} parts · ${view.stores.medicine} medicine · ${view.reserve} sealed fuel</p>
-      <p class="subtext">Stores cover ${view.daysOfStores} days at this crew size.${view.home ? ` Return to ${esc(staging)} takes about ${view.home.days} days and ${view.home.fuel} fuel${view.atHome ? ' from the entry beacon' : ''}.` : ''} This territory has no regular refuelling, repair or trading services.</p>
+      <p class="subtext">Stores cover ${view.daysOfStores} days at this crew size.${view.home ? ` Return to ${esc(staging)} takes about ${view.home.days} days and ${view.home.fuel} fuel${view.atHome ? ' from the entry beacon' : ''}.` : ''} Bring return fuel and field repair supplies.</p>
       ${returnTight ? `<p class="warning">${fuelMargin < 0 ? `Estimated fuel shortfall for the return · ${-fuelMargin} units.` : `Fuel margin for the return · ${fuelMargin} units before delays.`}</p>` : ''}
       ${wreck ? `<p>${esc(wreck)}</p>` : ''}${reports}
       ${view.atHome ? `<div class="controls">${order('pack', 'Pack expedition stores · ' + money(view.pack.fee), view.pack.blocker)}
@@ -3284,26 +3288,26 @@ export default class UIController {
       const d = Math.round((price / usual - 1) * 100);
       return Math.abs(d) < 4 ? '' : `<span class="subtext ${d > 0 ? 'bad' : 'good'}">${d > 0 ? '+' : ''}${d}%</span>`;
     };
-    const rows = v.goods.map((g) => {
+    const rows = v.goods.filter((g) => !v.spotGood || g.id === v.spotGood).map((g) => {
       const known = g.known ? `${money(g.known.price)} at ${esc(systemById[g.known.id].short)}<span class="subtext"> · ${g.known.age ? `${g.known.age}d ago` : 'today'}</span>` : '<span class="subtext">Not seen yet</span>';
       const held = g.held ? `<strong>${g.held}</strong><span class="subtext"> @ ${money(g.avgCost)}</span>` : '<span class="subtext">–</span>';
       const trade = !v.open ? '' : !g.legal ? '<span class="subtext">Not traded openly here</span>' : `
         <div class="mk-actions">
-          <button class="btn-secondary btn-small" data-action="trade-buy" data-arg="${g.id}|10" ${g.maxBuy >= 10 ? '' : 'disabled'}>Buy 10</button>
-          <button class="btn-secondary btn-small" data-action="trade-buy" data-arg="${g.id}|max" ${g.maxBuy > 0 ? '' : 'disabled'} title="Buy ${g.maxBuy}">Max${g.maxBuy ? ` (${g.maxBuy})` : ''}</button>
+          ${v.spotGood ? '' : `<button class="btn-secondary btn-small" data-action="trade-buy" data-arg="${g.id}|10" ${g.maxBuy >= 10 ? '' : 'disabled'}>Buy 10</button>
+          <button class="btn-secondary btn-small" data-action="trade-buy" data-arg="${g.id}|max" ${g.maxBuy > 0 ? '' : 'disabled'} title="Buy ${g.maxBuy}">Max${g.maxBuy ? ` (${g.maxBuy})` : ''}</button>`}
           <button class="btn-secondary btn-small" data-action="trade-sell" data-arg="${g.id}|10" ${g.maxSell >= 10 ? '' : 'disabled'}>Sell 10</button>
           <button class="btn-primary btn-small" data-action="trade-sell" data-arg="${g.id}|max" ${g.maxSell ? '' : 'disabled'}>${g.maxSell > 0 && g.maxSell < g.held ? `Sell ${g.maxSell}` : 'Sell all'}</button>
         </div>`;
       return `<tr class="${g.held ? 'mk-held' : ''}">
         <td><strong>${esc(g.short)}</strong>${g.illegal ? ' <span class="chip chip--bad">Illegal</span>' : ''} ${tagChip(g)}<div class="subtext">${esc(g.blurb)}</div></td>
-        <td data-label="Buy">${v.open && g.legal ? `${money(g.buy)} ${vsUsual(g.buy, g.usual)}<div class="subtext">${g.stock} in stock${g.offered < g.stock ? ` · ${g.offered} for sale` : ''}</div>` : '–'}</td>
-        <td data-label="Sell">${v.open && g.legal ? `${money(g.sell)}${g.buyerFunds != null ? `<div class="subtext">${money(g.buyerFunds)} buyer funds</div>` : ''}${g.factoryOrder != null ? `<div class="subtext">Factory takes up to ${g.factoryOrder} units</div>` : ''}` : '–'}</td>
+        <td data-label="Buy">${g.buy != null ? `${money(g.buy)} ${vsUsual(g.buy, g.usual)}<div class="subtext">${g.stock} in stock${g.offered < g.stock ? ` · ${g.offered} for sale` : ''}</div>` : '–'}</td>
+        <td data-label="Sell">${g.sell != null ? `${money(g.sell)}${g.buyerFunds != null ? `<div class="subtext">${money(g.buyerFunds)} buyer funds</div>` : ''}${g.factoryOrder != null ? `<div class="subtext">Factory takes up to ${g.factoryOrder} units</div>` : ''}` : '–'}</td>
         <td data-label="Aboard">${held}</td>
         <td data-label="Best known">${known}</td>
         <td class="mk-act">${trade}</td>
       </tr>`;
     }).join('');
-    const seen = Object.entries(s.market.seen).sort((a, b) => b[1].day - a[1].day);
+    const seen = Object.entries(s.market.seen).filter(([id, row]) => !systemById[id].wild && Object.keys(row.prices).length).sort((a, b) => b[1].day - a[1].day);
     const book = seen.length ? `<div class="table-wrap"><table class="ledger mk-book"><thead><tr><th>Station</th><th>Seen</th>${Object.values(GOODS).map((g) => `<th>${esc(g.short)}</th>`).join('')}</tr></thead><tbody>
       ${seen.map(([id, b]) => `<tr><td>${esc(systemById[id].short)}</td><td>${s.day - b.day ? `${s.day - b.day}d ago` : 'Today'}</td>${Object.keys(GOODS).map((g) => `<td>${b.prices[g] ? money(b.prices[g]) : '–'}</td>`).join('')}</tr>`).join('')}
       </tbody></table></div>` : '<p class="subtext">Dock somewhere to see its prices.</p>';
@@ -3312,14 +3316,14 @@ export default class UIController {
     this.el('panel-market').innerHTML = `
       ${s.getMiningCargo() ? this.miningPanel(s, s.region, true) || '<p class="panel">Your assayed ore has a buyer in the region where you mined it.</p>' : ''}
       <div class="panel">
-        <div class="panel-head"><h2>${icon('cash')} ${v.open ? `Market at ${esc(here.name)}` : 'Trade goods'}</h2>
-          <span class="subtext">${v.open ? `Makes ${v.makes.map((g) => GOODS[g].short.toLowerCase()).join(', ') || 'nothing much'} · needs ${v.needs.map((g) => GOODS[g].short.toLowerCase()).join(', ') || 'nothing much'}` : 'In transit. You trade in port, or with a convoy at an action point.'}</span></div>
+        <div class="panel-head"><h2>${icon('cash')} ${v.spotGood ? 'Pivot Research Station supply desk' : v.open ? `Market at ${esc(here.name)}` : 'Trade goods'}</h2>
+          <span class="subtext">${v.spotGood ? 'Parts purchases' : v.open ? `Makes ${v.makes.map((g) => GOODS[g].short.toLowerCase()).join(', ') || 'nothing much'} · needs ${v.needs.map((g) => GOODS[g].short.toLowerCase()).join(', ') || 'nothing much'}` : here.wild && !s.ship.travelPlan ? 'There is no trading desk at this approach.' : 'In transit. You trade in port, or with a convoy at an action point.'}</span></div>
         <div class="mk-hold">
           <span>Hold</span>${bar(fillPct, { color: 'var(--accent)' })}
           <b>${v.used} / ${v.capacity}</b>
           <span class="subtext">${v.reserved ? `${v.reserved} kept for the cargo job · ` : ''}${v.free} free</span>
         </div>
-        <p class="subtext">Buy where a thing is made, sell where it's needed. Buying a lot pushes the price up and selling a lot pushes it down; stock recovers over a couple of weeks. Cargo jobs need ${Math.round(TRADE_RULES.freightNeedsFree * 100)}% of the hold empty.${s.hasIllegalGoods() ? ' <strong class="bad">Arms aboard: customs at high-security stations, and Patrol checkpoints, will seize them.</strong>' : ''}</p>
+        <p class="subtext">${v.spotGood ? 'The lab buys parts from its operating budget when there is room in its stores. Keep enough aboard for your return.' : `Buy where a thing is made, sell where it's needed. Large trades move prices. Cargo jobs need ${Math.round(TRADE_RULES.freightNeedsFree * 100)}% of the hold empty.`}${s.hasIllegalGoods() ? ' <strong class="bad">Arms aboard: customs at high-security stations, and Patrol checkpoints, will seize them.</strong>' : ''}</p>
         <div class="table-wrap"><table class="ledger mk-table"><thead><tr><th>Goods</th><th>Buy</th><th>Sell</th><th>Aboard</th><th>Best price you know</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       </div>
       <div class="panel">

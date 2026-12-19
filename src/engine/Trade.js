@@ -11,7 +11,7 @@ import { CONTRACT_TYPES } from '../data/rules.js';
 import { conditionsAt, securityOf } from './Reach.js';
 import * as Factions from './Factions.js';
 import { CONTACTS } from '../data/contact.js';
-import { DEMAND_RULES } from '../data/demand.js';
+import { DEMAND_RULES, PIVOT_SUPPLY } from '../data/demand.js';
 import { chartKnown } from './Contacts.js';
 import { inputMarket, marketRoute, marketAllowance, marketCashflow, receivePlayerInputs } from './Demand.js';
 
@@ -170,9 +170,16 @@ export function heldValue(s, station) {
 
 // ------------------------------------------------------------ actions
 
-function docked(s) {
+const frontierBuyer = (s, station, good = PIVOT_SUPPLY.good) => {
+  const route = marketRoute(s, station, good);
+  return route?.frontier && route.to === station ? route : null;
+};
+const frontierRoom = (s, route) => route.frontier.reorder + route.qty - s.market.stations[route.to][route.good].stock;
+
+function docked(s, good, side = 'sell') {
   if (s.ship.travelPlan) return 'Trade happens in port. Dock first.';
-  if (systemById[s.ship.location]?.wild || !STATION_TRADE[s.ship.location]) return 'Nobody trades here.';
+  const station = s.ship.location;
+  if ((systemById[station]?.wild && !(side === 'sell' && frontierBuyer(s, station, good))) || !STATION_TRADE[station]) return 'Nobody trades these goods here.';
   return null;
 }
 
@@ -183,7 +190,7 @@ function offeredStock(s, good) {
 }
 
 export function buyBlocker(s, good, qty) {
-  const d = docked(s);
+  const d = docked(s, good, 'buy');
   if (d) return d;
   if (!GOODS[good]) return 'Unknown goods.';
   if (!canTradeHere(s, s.ship.location, good)) return `Nobody here will sell ${GOODS[good].short.toLowerCase()} openly. Security is too tight.`;
@@ -197,7 +204,7 @@ export function buyBlocker(s, good, qty) {
 }
 
 export function sellBlocker(s, good, qty) {
-  const d = docked(s);
+  const d = docked(s, good);
   if (d) return d;
   const h = s.market.hold[good];
   if (!h) return 'None aboard.';
@@ -206,6 +213,8 @@ export function sellBlocker(s, good, qty) {
   if (qty > h.qty) return `You only have ${h.qty}.`;
   const route = marketRoute(s, s.ship.location, good);
   const input = inputMarket(s, s.ship.location, good);
+  const buyer = frontierBuyer(s, s.ship.location, good);
+  if (buyer && qty > frontierRoom(s, buyer)) return `The lab has room for ${Math.max(0, frontierRoom(s, buyer))} more units.`;
   if (input && qty > input.room) return `The works can accept ${input.room} more units for production.`;
   const budget = input?.cash ?? (route ? marketAllowance(s, route, s.ship.location) : Infinity);
   if (budget !== Infinity && quote(s, s.ship.location, good, qty, 'sell').total > budget) {
@@ -217,7 +226,7 @@ export function sellBlocker(s, good, qty) {
 
 // The most you could buy now: stock, hold, cash.
 export function maxBuy(s, good) {
-  if (docked(s) || !GOODS[good] || !canTradeHere(s, s.ship.location, good)) return 0;
+  if (docked(s, good, 'buy') || !GOODS[good] || !canTradeHere(s, s.ship.location, good)) return 0;
   let hi = Math.min(offeredStock(s, good), holdFree(s));
   let lo = 0;
   while (lo < hi) {
@@ -229,13 +238,15 @@ export function maxBuy(s, good) {
 
 export function maxSell(s, good) {
   const station = s.ship.location;
-  if (docked(s) || !canTradeHere(s, station, good)) return 0;
+  if (docked(s, good) || !canTradeHere(s, station, good)) return 0;
   let hi = s.market.hold[good]?.qty ?? 0;
   const route = marketRoute(s, station, good);
   const input = inputMarket(s, station, good);
   if (!route && !input) return hi;
   const cash = input?.cash ?? marketAllowance(s, route, station);
   if (input) hi = Math.min(hi, input.room);
+  const buyer = frontierBuyer(s, station, good);
+  if (buyer) hi = Math.max(0, Math.min(hi, frontierRoom(s, buyer)));
   let lo = 0;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
@@ -338,7 +349,8 @@ function driftOnce(s, stations = coreSystems, rng = s.marketRng) {
 // Remember today's prices where you are.
 export function see(s, station) {
   if (!station || !STATION_TRADE[station] || !s.market) return;
-  s.market.seen[station] = { day: s.day ?? 1, prices: Object.fromEntries(GOOD_IDS.map((g) => [g, midPrice(s, station, g)])) };
+  const tradeGoods = systemById[station].wild ? GOOD_IDS.filter((good) => frontierBuyer(s, station, good)) : GOOD_IDS;
+  s.market.seen[station] = { day: s.day ?? 1, prices: Object.fromEntries(tradeGoods.map((g) => [g, midPrice(s, station, g)])) };
 }
 
 export function receiveStock(s, station, good, quantity) {
@@ -391,25 +403,25 @@ export function marketView(s) {
     const route = marketRoute(s, here, g);
     const input = inputMarket(s, here, g);
     // Best place you know of to sell it, from what you've seen.
-    const known = Object.entries(s.market.seen).filter(([id]) => id !== here && (!GOODS[g].illegal || securityOf(s, id) <= T.illegalMaxSecurity))
+    const known = Object.entries(s.market.seen).filter(([id]) => id !== here && (!systemById[id].wild || frontierBuyer(s, id, g)) && (!GOODS[g].illegal || securityOf(s, id) <= T.illegalMaxSecurity))
       .map(([id, v]) => ({ id, price: Math.round((v.prices[g] ?? 0) * (1 - T.spread / 2)), age: (s.day ?? 1) - v.day }))
       .filter((k) => k.price > 0).sort((a, b) => b.price - a.price)[0] ?? null;
     return {
       id: g, name: GOODS[g].name, short: GOODS[g].short, blurb: GOODS[g].blurb, illegal: !!GOODS[g].illegal,
       tag: tagOf(here, g), legal, stock: s.market.stations[here]?.[g]?.stock ?? 0,
-      buy: open && legal ? buyPrice(s, here, g) : null,
-      sell: open && legal ? sellPrice(s, here, g) : null,
+      buy: legal && !docked(s, g, 'buy') ? buyPrice(s, here, g) : null,
+      sell: legal && !docked(s, g) ? sellPrice(s, here, g) : null,
       usual: usualPrice(here, g),
       held: h?.qty ?? 0, avgCost: h ? Math.round(h.cost / h.qty) : 0,
       maxBuy: open ? maxBuy(s, g) : 0,
       maxSell: open ? maxSell(s, g) : 0, buyerFunds: open ? input?.cash ?? (route ? marketAllowance(s, route, here) : null) : null,
       factoryOrder: open && input ? input.room : null,
-      offered: open ? offeredStock(s, g) : 0,
+      offered: docked(s, g, 'buy') ? 0 : offeredStock(s, g),
       known
     };
   });
   return {
-    open, station: here, goods,
+    open, station: here, goods, spotGood: open && frontierBuyer(s, here)?.good,
     capacity: s.getCargoCapacity(), used: holdUsed(s), reserved: reservedFor(s, s.ship.activeContract), free: holdFree(s),
     makes: STATION_TRADE[here]?.makes ?? [], needs: STATION_TRADE[here]?.needs ?? [],
     stats: s.stats.trade ?? {}

@@ -1,5 +1,13 @@
 import { OUTER_DEMAND_CONNECTIONS, OUTER_DEMAND_ROUTES } from './outerDemand.js';
 
+export const PIVOT_SUPPLY = {
+  id: 'pivot', from: 'slag-hook', to: 'veil-pivot', good: 'parts', qty: 32, draw: 3, starts: 1,
+  chart: 'cinder-veil', broker: 'Pivot Research Station', carrier: 'Veil Relay Freight',
+  reliefCarrier: 'Red Winch Recovery', entrant: 'Hearthline Logistics', carrierTiers: ['regional', 'local', 'interregional'],
+  base: 14200, reserve: 46000, incomePerUnit: 430, produce: 4,
+  frontier: { setupDays: 3, startingStock: 14, reorder: 24, researchFund: 154800, escortPremium: 3200, escortProvider: 'replacement', carrierCash: [17200, 11800, 20500] }
+};
+
 export const DEMAND_ROUTES = [
   { id: 'vesta', from: 'new-canaan', to: 'vesta-ring', good: 'parts', qty: 40, draw: 4,
     starts: 4, broker: 'Vesta Farm Cooperative', carrier: 'Marrow Line', reliefCarrier: 'Vesta Freight Cooperative', entrant: 'Keelbridge Freight', carrierTiers: ['regional', 'local', 'interregional'], base: 8000, reserve: 28000, incomePerUnit: 315, produce: 5 },
@@ -9,7 +17,8 @@ export const DEMAND_ROUTES = [
     starts: 25, broker: 'Ninefold Relay Office', carrier: 'Longward Provisioners', reliefCarrier: 'Far Berth Carriers', entrant: 'Coldstock Ice Yards', carrierTiers: ['interregional', 'regional', 'local'], base: 7200, reserve: 23000, incomePerUnit: 245, produce: 5 },
   { id: 'tessara', from: 'tessara-ring', to: 'reed-chambers', good: 'parts', qty: 36, draw: 4,
     starts: 24, broker: 'Reed Chambers Clinic', carrier: 'Reed Cartage', reliefCarrier: 'Prism Cartage', entrant: 'Mooring Nine Couriers', carrierTiers: ['regional', 'interregional', 'local'], base: 9200, chart: 'tessaran-roads', reserve: 30000, incomePerUnit: 375, produce: 5 },
-  ...OUTER_DEMAND_ROUTES
+  ...OUTER_DEMAND_ROUTES,
+  PIVOT_SUPPLY
 ];
 
 // Each receiver sells a byproduct or local export to the next lane's supplier.

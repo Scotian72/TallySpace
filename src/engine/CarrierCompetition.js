@@ -9,11 +9,11 @@ export function firmName(route, key) {
   return key === 'primary' ? route.carrier : key === 'replacement' ? route.reliefCarrier : key === 'entrant' ? route.entrant : null;
 }
 
-const newBusiness = (review, tier) => ({ tier, model: 'freight', review, flow: 0, lossPeriods: 0, unpaid: 0, full: 0, missed: 0, escorts: 0, awards: 0, invested: 0, record: [] });
+const newBusiness = (review, tier, model = 'freight') => ({ tier, model, review, flow: 0, lossPeriods: 0, unpaid: 0, full: 0, missed: 0, escorts: 0, awards: 0, invested: 0, record: [] });
 export const newCompetition = (route) => ({
   owner: 'primary', npcFee: null, npcMissed: 0, bidDay: route.starts + RULES.bidInterval, retry: 0, expiry: null, terms: null, fee: null,
   record: [], onTime: 0, missed: 0, offers: 0, lastBid: null, update: null,
-  firms: Object.fromEntries(keys.map((key, index) => [key, newBusiness(key === 'primary' ? route.starts + RULES.reviewDays : null, route.carrierTiers[index])]))
+  firms: Object.fromEntries(keys.map((key, index) => [key, newBusiness(key === 'primary' ? route.starts + RULES.reviewDays : null, route.carrierTiers[index], key === route.frontier?.escortProvider ? 'escort' : 'freight')]))
 });
 
 const count = (value, maximum) => Number.isSafeInteger(value) ? Math.max(0, Math.min(maximum, value)) : 0;

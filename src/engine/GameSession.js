@@ -1634,7 +1634,7 @@ export default class GameSession {
     this.stats.firstContractDay ??= this.day;
     this.selectedContractId = null;
     this.course = null;
-    const { days, fuelCost, toll } = this.launch({ to: active.destination, baseDays: active.durationDays, contractId });
+    const { days, fuelCost, toll } = this.launch({ to: active.destination, baseDays: active.durationDays, contractId, daysOverride: demand?.days ?? null });
     ServiceRoutes.trialDeparture(this, active, days);
     if (fromChain) SupplyChain.awardChainContract(this);
     if (demand) Demand.departTender(this, demand, days);
