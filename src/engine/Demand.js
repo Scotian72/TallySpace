@@ -312,6 +312,7 @@ function escortOptions(s, route, contract) {
 }
 
 const hireCost = (route, risk) => 900 + risk * 14 + (route.frontier?.escortPremium ?? 0);
+export const HIRED_ESCORT_BONUS = 13;
 
 function marketTerms(s, route, risk = riskOf(s, route), days = laneDuration(route) + Reach.travelDelay(s, route.from, route.to), hiresEscort = risk >= RULES.escortAt) {
   return { cargo: midPrice(s, route.from, route.good) * route.qty, risk,
@@ -353,6 +354,19 @@ function passBlocker(s, route, tender, role) {
 function baseBlocker(s, route, tender, role) {
   return passBlocker(s, route, tender, role)
     ?? (stockRow(s, route.from, route.good).stock < route.qty ? `The supplier needs ${route.qty} units to load a shipment.` : null);
+}
+
+// A yard can price a local public tender without booking the load.
+export function yardTenders(s, port) {
+  return ROUTES.flatMap((route) => {
+    if (route.from !== port || route.frontier || !activeRoute(s, route)) return [];
+    const { tender } = routeState(s, route);
+    if (tender?.phase !== 'open' || tender.closes < s.day) return [];
+    const contract = makeContract(s, route, tender, 'haul');
+    const blocker = baseBlocker(s, route, tender, 'haul') ?? tenderBooking(s, route, contract).blocker;
+    const hire = contract.risk >= RULES.protectionRequired ? hireCost(route, contract.risk) : 0;
+    return [{ contract, blocker, hire, source: route.broker }];
+  });
 }
 
 function directAccess(s, route) {
@@ -517,7 +531,7 @@ export function protectionBonus(s, contract) {
   const match = matchContract(contract?.id);
   const tender = match && s.demand?.[match[1]]?.tender;
   if (!tender || tender.phase !== 'player' || !tender.protection || tender.opened !== Number(match[2])) return 0;
-  if (tender.protection === 'hired') return 13;
+  if (tender.protection === 'hired') return HIRED_ESCORT_BONUS;
   const ship = s.getFleetShip(tender.protection)?.ship;
   if (!ship) return 0;
   const together = ship.travelPlan?.to === contract.destination && ship.travelPlan.daysRemaining <= (s.ship.travelPlan?.daysRemaining ?? 0) + 1;

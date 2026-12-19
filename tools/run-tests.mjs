@@ -59,6 +59,7 @@ import { LONG_ROAD } from '../src/data/longRoad.js';
 import * as Combat from '../src/engine/Combat.js';
 import * as Trade from '../src/engine/Trade.js';
 import * as Yard from '../src/engine/Shipyard.js';
+import { yardComparison } from '../src/engine/YardComparison.js';
 import { GOOD_IDS, STATION_TRADE, TRADE_RULES } from '../src/data/trade.js';
 import { ASHFALL } from '../src/data/ashfall.js';
 import { UNCHARTED } from '../src/data/uncharted.js';
@@ -9901,6 +9902,68 @@ test('SD2 probes make a portable real survey fix without burning sweep fuel', ()
   g = roundTrip(g);
   assert.equal(g.ship.ordnance.probes, 3);
   assert.equal(g.surveyCharts.records[corridor.id].fixes.length, 1);
+});
+
+test('YC1 a fresh career prices the empty return on a live posting without changing the save', () => {
+  const g = newTestGame({ seed: 1001 });
+  const freight = g.contractBoard.contracts.find(({ cargo }) => cargo === 'water ice');
+  const snapshot = { ...g.toSave(), savedAt: null };
+  const options = { contractId: freight.id, selection: 'kestrel' };
+  const view = yardComparison(g, options);
+  assert.equal(view.offer.contract, freight);
+  assert.equal(view.quotes.length, 2);
+  for (const q of view.quotes) {
+    assert.equal(q.blocker, null);
+    assert.equal(q.back.stops.at(-1), freight.origin);
+    assert.equal(q.costs.returnFuel, q.back.fuel * g.fuelPriceAt(freight.destination));
+    assert.equal(q.costs.payroll, q.dailyPay * (q.out.days + q.back.days + 1));
+    assert.equal(q.costs.tolls, q.out.toll + q.back.toll);
+    assert.equal(q.operatingNet, q.out.expected - q.expenses);
+    assert.ok(q.operatingNet < 0 && q.operatingNet + q.returnExpenses > 0);
+    assert.equal(q.finance.weekly, g.quoteFleetShip({ price: q.price }).weeklyPayment);
+    assert.equal(q.financedNet, q.operatingNet - Math.round(q.finance.addedWeekly * q.days / 7));
+  }
+  assert.notEqual(view.quotes[0].operatingNet, view.quotes[1].operatingNet);
+  assert.deepEqual({ ...g.toSave(), savedAt: null }, snapshot);
+  assert.deepEqual(yardComparison(roundTrip(g), options), view);
+});
+
+test('YC2 compare a pinned fit and a used hull against the same escort job', () => {
+  const g = newTestGame({ seed: 1001 });
+  const { id } = g.contractBoard.contracts.find(({ type }) => type === 'Escort');
+  const listing = { id: 'used-warden', name: 'Dry Dock', classId: 'warden', condition: 56, price: 87000, quirks: [], ageYears: 12 };
+  g.shipMarket[g.ship.location] = { day: g.day, listings: [listing] };
+  const pinned = { design: SHIP_CLASSES.kestrel.design, name: 'Pinned courier' };
+  const view = yardComparison(g, { contractId: id, alternate: pinned, selection: 'pinned' });
+  assert.match(view.quotes[1].blocker, /no weapons bay/);
+  assert.equal(view.quotes[0].blocker, null);
+  const used = yardComparison(g, { contractId: id, selection: listing.id }).quotes[1];
+  const ref = yardComparison(g, { contractId: id, selection: 'warden' }).quotes[1];
+  assert.equal(used.price, listing.price);
+  assert.equal(used.blocker, null);
+  assert.ok(used.out.chance < ref.out.chance);
+  assert.ok(used.finance.weekly < ref.finance.weekly);
+
+  const overpowered = { reactor: 'compact', drive: 'sprint', armor: 'reactive', hardpoints: 'rail', mission: 'drones' };
+  assert.match(yardComparison(g, { contractId: id, design: overpowered }).quotes[0].blocker, /draws.*power/);
+  g.day = g.contractBoard.contracts.find((c) => c.id === id).expiryDay + 1;
+  assert.ok(yardComparison(g, { contractId: id }).offers.every(({ contract }) => contract.id !== id));
+});
+
+test('YC3 the comparison prices live required escort hire and respects a shutdown lane', () => {
+  const g = newDemandGame({ danger: true });
+  const v = vesta(g);
+  const options = { contractId: v.haul.id };
+  assert.ok(v.protectedOnly);
+  const forecast = yardComparison(g, options);
+  assert.equal(forecast.offer.contract.id, v.haul.id);
+  assert.equal(forecast.quotes[0].costs.escort, v.hire);
+  assert.equal(forecast.quotes[0].out.payout, v.haul.payout);
+  const book = { ...g.toSave(), savedAt: null };
+  assert.deepEqual(yardComparison(g, options), forecast);
+  assert.deepEqual({ ...g.toSave(), savedAt: null }, book);
+  Reach.forceCondition(g, 'blockade', Reach.laneKey(v.from, v.to));
+  assert.match(yardComparison(g, options).quotes[0].blocker, /lane|closed|blockade/i);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

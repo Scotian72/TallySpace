@@ -236,7 +236,7 @@ export function resolvePointsToday(s) {
 // --------------------------------------------------------------- courses
 
 // The quickest way there through open lanes, with fuel and tolls.
-export function plotCourse(s, toId) {
+export function plotCourse(s, toId, canUseLane = (a, b) => Reach.laneOpen(s, a, b)) {
   const from = s.ship.location;
   if (!systemById[toId] || toId === from) return { ok: false, message: 'Pick somewhere else.' };
   if (!Regions.hasLicence(s) && Regions.regionOf(from) !== Regions.regionOf(toId) && !Regions.gateBetween(from, toId)?.wild) {
@@ -254,7 +254,7 @@ export function plotCourse(s, toId) {
     seen.add(u);
     if (u === toId) break;
     (systemById[u].connectedSystems ?? []).forEach((v) => {
-      if (seen.has(v) || !Reach.laneOpen(s, u, v)) return;
+      if (seen.has(v) || !canUseLane(u, v)) return;
       const d = dist[u] + s.getVoyageDays(laneDays(systemById[u], systemById[v])) + Reach.travelDelay(s, u, v);
       if (dist[v] === undefined || d < dist[v]) { dist[v] = d; prev[v] = u; open.add(v); }
     });

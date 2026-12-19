@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.68)
+## 1. Where things stand (v3.6.69)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.69 gives the shipyard a live contract comparison for custom and used builds. It includes the empty return, shows fit blockers, and quotes both operating margin and the effect of adding the hull to the company loan. Repairs and time waiting for work remain outside the forecast.
 
 V3.6.68 connects Kiln Anchorage, Pipeside Gardens and Charfield Relay to the Cinder Belt. A rented office can staff a dispatch desk and supply a berth project. Construction turns delivered materials into a depot, a station and a private shipyard. Eight structural slots, reactor reserve, component refits and finite probes now affect designed ships. The [growth audit](FLEET-GROWTH-v3.6.68.md) records the fresh career and staged fleets.
 

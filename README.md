@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.68**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.69**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -98,6 +98,12 @@ To keep a fleet on sector patrol, select it on the Bridge chart, choose a port, 
 Independent ships and active companies also send distress calls near your patrols. Their calls use the same **Patrol distress response** setting. A disabled drive needs a fit ship to bring the caller in. A raider attack needs working weapons or drones for the escort. Fleet radio shows the caller, deadline and the patrol’s ETA. Actual rescues spend fuel and raise your standing at ports across that sector, especially at the arrival port. Repeated rescues build a capped security bonus that lowers raider risk and gradually fades. Find the bonus on the sector chart or in **Regions**, and check **Public rescue reports** in Fleet for results.
 
 An outmatched commander puts a distress call in **Fleet radio** on the Bridge and Fleet screens. The battle advances each day while you keep working. Choose **Plot relief course** or **Send the flagship in** to respond. Use **Relief responder** to send an available ship or another fleet while your flagship keeps its own course. Fleet radio shows the estimated arrival day, updates it as the responder travels, and flags arrivals expected after the combat window. Relief ships screen or fight if they make it in time, then hold at the rendezvous. A late arrival updates the battle report with the actual day. Choose **Let captain handle it** or leave the call unanswered to let their existing orders play out. Check the formation’s **Battle reports** for the captain’s decision, the outcome, ship damage and whether relief arrived in time. A driven-off fleet stands down when it reaches port, and the contact can cost a contract or reduce its payment.
+
+## Compare ship builds against live work
+
+In **Shipyard → Compare builds on live contracts**, choose a local public contract or an open supply tender on a serviced route. Compare your draft to a preset, a used listing, or a second custom fit saved with **Pin this build for comparison**. A quote uses today's posting, traffic restrictions and fuel prices. The design needs to fit the work, carry the load and find a fuel-feasible way back. The margin includes the empty return, one turnaround day, payroll, fuel, tolls, berths, and any required hired escort. Expand **Route and expenses** to see what the return changes and **Financing as an additional ship** to see the payment.
+
+The forecast uses a new crew at the local median listed wage plus company pay floors. Used hulls are quoted at their advertised condition. It leaves out repairs, random incidents, time between jobs and future return cargo. Job availability and financing can change before delivery.
 
 ## Headquarters and private shipyard
 
@@ -223,6 +229,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/Regions.js`, `src/data/regions.js` | Regions and jump gates: region of each station, the transit licence, tolls |
 | `src/engine/Reach.js`, `src/data/reach.js` | The living Reach: drifting security, station and lane conditions, station standing, news, and Marrow Line, the rival company. Has its own random stream. |
 | `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
+| `src/engine/YardComparison.js` | Live contract fit and round-trip economics for draft and used builds |
 | `src/engine/*` | Ship, crew, company, contract board, RNG, new-game factory |
 | `src/data/rules.js` | **All balance numbers**: difficulties, contract types, upgrades, quirk/trait/perk effects |
 | `src/data/shipyard.js` | Frames, components, named ship classes, used-ship quirks and yard rules |
@@ -236,6 +243,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.69 — Live shipyard contract comparisons
+
+- Compare custom fits, class presets and used hulls on the same active contract. See fit restrictions, expected and full-success profit, empty return expenses and the added weekly loan payment. At the New Canaan yard in a fresh browser career, a Vesta freight quote moved from +2,110 GT outbound to −747 GT after returning. A second posted job was flown to Arclight and back on the starter ship.
 
 ### v3.6.68 — Headquarters and ship design
 

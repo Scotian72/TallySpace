@@ -2,7 +2,7 @@ import { COMPONENTS, FRAMES } from '../data/shipyard.js';
 import { supportsPoweredEquipment } from './ShipPower.js';
 import { formatTallies } from '../currency.js';
 
-const prices = { missiles: 480, drones: 320, probes: 180 };
+export const storePrices = { missiles: 480, drones: 320, probes: 180 };
 export const droneTasks = {
   'drone-strike': { label: 'Launch strike drones', blurb: 'Send an armed sortie instead of firing the main battery.' },
   'drone-screen': { label: 'Launch screening drones', blurb: 'Screen this round. Strong against guided missiles, limited against direct fire.' },
@@ -44,7 +44,7 @@ export function useMiningDrones(ship, contract) {
 export function equipmentView(s, ship) {
   const max = maxStores(ship);
   if (!Object.values(max).some(Boolean)) return null;
-  const cost = Object.entries(max).reduce((sum, [key, capacity]) => sum + (capacity - stores(ship, key)) * prices[key], 0);
+  const cost = Object.entries(max).reduce((sum, [key, capacity]) => sum + (capacity - stores(ship, key)) * storePrices[key], 0);
   const blocker = ship.travelPlan || ship.activeContract ? 'Finish the voyage before restocking.'
     : !s.hasShipyard(ship.location) ? 'Restock at a shipyard.'
     : !cost ? 'Stores full.' : s.company.cash < cost ? 'Company cash is too low.' : null;

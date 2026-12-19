@@ -1516,6 +1516,16 @@ export default class GameSession {
     if (!companyCanPost(this, contract.companyId, contract.type)) return 'The company withdrew this offer after changing operations.';
     if (this.ship.activeContract) return 'Already on a contract.';
     if (this.ship.location !== contract.origin) return `Ship is not at ${systemById[contract.origin].short}.`;
+    const fit = this.getContractFitBlocker(contract);
+    if (fit) return fit;
+    const gate = Regions.gateBlocker(this, contract.origin, contract.destination) ?? Regions.tollBlocker(this, contract.origin, contract.destination);
+    if (gate) return gate;
+    if (!Reach.laneOpen(this, contract.origin, contract.destination)) return `The lane to ${systemById[contract.destination].short} is blockaded until day ${Reach.laneBlockedUntil(this, contract.origin, contract.destination) + 1}.`;
+    const days = this.voyageDaysFor(contract.destination, contract.durationDays);
+    return this.getLaunchBlocker(this.getVoyageFuel(days), contract.destination, days);
+  }
+
+  getContractFitBlocker(contract) {
     // Never ask for more hands than the ship can berth.
     const needed = Math.min(contract.requiredCrewMinimum, this.ship.maxCrew ?? Infinity);
     if (this.activeCrew().length < needed) return `Needs ${needed} fit crew.`;
@@ -1532,14 +1542,10 @@ export default class GameSession {
     if (absent) return `This ship has no ${absent.replace(/([A-Z])/g, ' $1').toLowerCase()}.`;
     const missing = Object.entries(contract.requires ?? {}).find(([key, min]) => (this.ship.compartments[key] ?? 100) < min);
     if (missing) return `Needs ${missing[0].replace(/([A-Z])/g, ' $1').toLowerCase()} at ${missing[1]}+ (now ${this.ship.compartments[missing[0]]}).`;
-    const gate = Regions.gateBlocker(this, contract.origin, contract.destination) ?? Regions.tollBlocker(this, contract.origin, contract.destination);
-    if (gate) return gate;
-    if (!Reach.laneOpen(this, contract.origin, contract.destination)) return `The lane to ${systemById[contract.destination].short} is blockaded until day ${Reach.laneBlockedUntil(this, contract.origin, contract.destination) + 1}.`;
-    const days = this.voyageDaysFor(contract.destination, contract.durationDays);
-    return this.getLaunchBlocker(this.getVoyageFuel(days), contract.destination, days);
+    return null;
   }
 
-  getContractQuote(contract) {
+  getContractEconomics(contract) {
     const days = this.voyageDaysFor(contract.destination, contract.durationDays);
     const base = this.getContractPayout(contract);
     const payout = Math.round(this.getContractSuccessPayout(contract, base));
@@ -1558,7 +1564,11 @@ export default class GameSession {
     const { skill, actor } = this.getContractSkill(contract);
     const rules = CONTRACT_TYPES[contract.type] ?? {};
     const combat = rules.combat || contract.type === 'Escort' ? { rating: Work.combatRating(this), threat: Work.threatOf(contract) } : null;
-    return { days, payout, advance, chance, fuel, fuelCost, wages, toll, robotCost, expected, profitIfSuccess: payout - wages - fuelCost - toll - robotCost, skill, actor: actor?.name ?? 'nobody', blocker: this.getContractBlocker(contract), combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
+    return { days, payout, advance, chance, fuel, fuelCost, wages, toll, robotCost, expected, profitIfSuccess: payout - wages - fuelCost - toll - robotCost, skill, actor: actor?.name ?? 'nobody', combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
+  }
+
+  getContractQuote(contract) {
+    return { ...this.getContractEconomics(contract), blocker: this.getContractBlocker(contract) };
   }
 
   getClassicOpening() {

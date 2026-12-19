@@ -168,6 +168,7 @@ The bot's output line shows:
 | Frontier atlas and named areas (v3.6) | `Regions`, `Course`, `Trade` | `frontierChart.js` |
 | Fleet and captains' radio calls | `Fleet`, `FleetCalls` | `fleetCalls.js`, `shipyard.js` |
 | Shipyard and ship design | `Shipyard`, `ShipBuilder` | `shipyard.js` |
+| Ship-to-job forecasts | `YardComparison` | Live postings, fittings, local fuel and loan rules |
 | Outer chart and crew careers (v3.6.31) | `outerChart`, `CrewCareer`, `Officers` | Ten outer sectors, local operator and training data, duty credit, targeted XP and command qualification |
 | Officers, growth, characters | `Officers`, `Growth`, `Characters` | `officers.js`, `growth.js`, `characters.js` |
 | Derelict story start (v3.1) | `Derelict` | `derelict.js` |
@@ -275,6 +276,7 @@ The bot's output line shows:
 
 - **v3.6.27:** hired commanders fight away from the flagship. Their distress calls leave the calendar running, and fleet reports track damaged hulls, contract losses and whether the flagship reached the sector in time.
 
+- **v3.6.69** adds read-only live contract comparisons in Shipyard. The forecast uses the same fit, payout and route rules as play. It models a fresh crew, the empty return, a turnaround day and the payment for an added hull. It never advances the clock, draws the RNG or reserves a contract. The YC tests verify that a quote preserves the save.
 - **v3.6.68:** Kiln Anchorage adds rentable company space, delegated dispatch and a materials-driven path from depot to owned station and shipyard. `CompanyDevelopment.js` handles cargo and upkeep. `OfficeDesk.js` enforces owner authority, forecasts and reserve. The designer and refit quotes share power and fit checks. `ShipPower.js` governs equipment, and probes use the existing survey-fix book. Run `node tools/run-fleet-growth.mjs 2 10 45 3` and `node tools/run-fleet-growth.mjs 11 25 35 2` to reproduce the [growth audit](docs/FLEET-GROWTH-v3.6.68.md).
 - **v3.6.67:** Pivot Research Station is the first staffed site in Cinder Veil. The lab uses three parts per day, has 46,000 GT of working cash, and earns from a finite sponsor account. Supply tenders reuse the existing demand escrow, carrier competition, and delivery receipts. The parts desk can buy smaller lots. An eligible company escort brings both legs’ fuel, follows the slower passage quoted, and returns to Slag Hook. A fresh Derelict career built its third ship on day 263. [Results](docs/PIVOT-STATION-v3.6.67.md) cover the two owned convoy trips, hired cover and independent contracts.
 - **v3.6.66:** Slag Hook, Refraction Array and Last Proof stage jumps to Cinder Veil, Vesper Static and Rime Expanse. `src/data/uncharted.js` defines approaches, survey leads, salvage competitors and candidate profiles. `src/engine/Uncharted.js` manages supplies, return plans and per-region saves. Use `BOT_TERRITORY=cinder-veil`, `vesper-static`, or `rime-expanse` with `node tools/run-bot.mjs 40 6 careful hard`. `BOT_ASHFALL=1` still works. Across Normal and Hard, 95 of 108 runs returned, including all 36 from Cinder Veil. Fuel losses concentrated in the heavy starter at the two farther destinations.

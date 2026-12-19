@@ -164,6 +164,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.64 | Independent survey expeditions | Assign a scout to a lead, read the crew’s fixes and costs, and open the Bellows Spur to Penny Ferry. |
 | v3.6.67 | Pivot Research Station | Staff the first frontier lab and connect funded shortages, rival freight and flexible company escort. |
 | v3.6.68 | Headquarters and ship design | Staff a rented office, build Kiln Anchorage, commission modular ships and test fleet growth through 25 hulls. |
+| v3.6.69 | Ship-to-job comparisons | Test a purchase against live work and price the empty return before adding another hull. |
 | v3.6.66 | Unmarked territories | Chart three more wild territories, compare six future base sites and save likely import needs. |
 | v3.6.65 | Ashfall Verge | Provision a flagship for a jump beyond Far Berth. Race salvage crews or survey and pin a site for a future base. |
 | v3.6.56 | Tight weeks | Preserve working cash with a priced one-time deferral or a smaller fuel purchase. The company still owes the full balance. |

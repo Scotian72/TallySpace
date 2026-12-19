@@ -34,6 +34,7 @@ import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js'
 import { avatar, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { designYardBlocker } from '../engine/Shipyard.js';
+import { yardComparison } from '../engine/YardComparison.js';
 import { DEFAULT_DESIGN, normalizeDesign, designStats, designOptions, averageCondition, shipAge, tradeInValue } from '../engine/ShipBuilder.js';
 import { MAX_LEVEL, xpToNextLevel } from '../engine/CrewMember.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
@@ -399,8 +400,29 @@ export default class UIController {
       return;
     }
     if (action === 'design-preset') { this.design = { ...SHIP_CLASSES[arg].design }; this.onAction('render'); return; }
+    if (action === 'yard-compare-contract' || action === 'yard-compare-build') {
+      if (action === 'yard-compare-contract') this.yardContract = arg;
+      else this.yardCompareTo = arg;
+      this.onAction('render');
+      this.el(target.id)?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === 'yard-pin-build') {
+      const design = normalizeDesign(this.design);
+      this.yardPinned = { design, name: 'Pinned · ' + (this.designName.trim() || FRAMES[design.frame].name) };
+      this.yardCompareTo = 'pinned';
+      this.onAction('render');
+      this.el('yard-compare-build')?.focus();
+      return;
+    }
     if (action === 'refit-part') { this.refitSelection = arg; this.onAction('render'); return; }
-    if (action === 'design-part') { this.design = { ...this.design, [target.dataset.slot]: arg }; this.onAction('render'); return; }
+    if (action === 'design-part') {
+      const { slot } = target.dataset;
+      this.design = { ...this.design, [slot]: arg };
+      this.onAction('render');
+      this.el('panel-shipyard').querySelector(`select[data-slot="${slot}"]`)?.focus({ preventScroll: true });
+      return;
+    }
     if (action === 'order-ship') {
       this.designName = document.getElementById('design-name')?.value ?? '';
       this.onAction('order-ship', { design: { ...this.design }, name: this.designName });
@@ -2181,6 +2203,65 @@ export default class UIController {
     </div>`;
   }
 
+  yardComparisonPanel(s, design) {
+    const view = yardComparison(s, { design, alternate: this.yardPinned, selection: this.yardCompareTo, contractId: this.yardContract });
+    if (!view) return '';
+    const { offer, offers, compareTo, presets, market, quotes, wage } = view;
+    const option = (id, selected, label) => `<option value="${esc(id)}"${id === selected ? ' selected' : ''}>${esc(label)}</option>`;
+    const moneyRow = (label, value) => `<div class="kv"><span>${label}</span><strong>${money(value)}</strong></div>`;
+    const netRow = (label, value) => `<div class="kv"><span>${label}</span><strong class="${value < 0 ? 'bad' : 'good'}">${signed(value)}</strong></div>`;
+    const report = quotes.map((q) => `<article class="yard-compare__quote">
+      <h3>${esc(q.name)}</h3>
+      <p class="subtext">${money(q.price)} purchase · ${q.crew} projected crew at ${money(q.dailyPay)}/day</p>
+      ${q.blocker ? `<p class="warning">${esc(q.blocker)}</p>` : `
+        <p class="subtext">Outbound ${q.out.days}d · return ${q.back.days}d · turnaround 1d · ${q.out.chance}% full success</p>
+        ${moneyRow('Full payout', q.out.payout)}
+        ${moneyRow('Expected payout', q.out.expected)}
+        ${moneyRow('Round-trip expenses', q.expenses)}
+        ${netRow('Expected operating profit', q.operatingNet)}
+        ${netRow('Profit on full success', q.successNet)}
+        <details>
+          <summary>Route and expenses</summary>
+          <p class="subtext">Return ${[q.back.legs[0].from, ...q.back.stops].map((port) => esc(systemById[port].short)).join(' → ')}.</p>
+          ${netRow('Expected profit before return', q.operatingNet + q.returnExpenses)}
+          ${moneyRow('Turnaround and return cost', q.returnExpenses)}
+          ${moneyRow('Fuel outbound', q.costs.outboundFuel)}
+          ${moneyRow('Fuel returning empty', q.costs.returnFuel)}
+          ${moneyRow('Payroll', q.costs.payroll)}
+          ${moneyRow('Tolls', q.costs.tolls)}
+          ${moneyRow('Docking', q.costs.berths)}
+          ${q.costs.escort ? moneyRow('Market escort hire', q.costs.escort) : ''}
+          ${q.costs.supplies ? moneyRow('Replacement drone sortie', q.costs.supplies) : ''}
+        </details>`}
+      <details>
+        <summary>Financing as an additional ship</summary>
+        ${moneyRow('Down payment', q.finance.down)}
+        ${moneyRow('New company payment per week', q.finance.weekly)}
+        ${moneyRow('Added payment per week', q.finance.addedWeekly)}
+        ${q.blocker ? '' : netRow('Expected profit after added payment', q.financedNet)}
+        ${q.finance.blocker ? `<p class="subtext">${esc(q.finance.blocker)}</p>` : ''}
+      </details>
+    </article>`).join('');
+    return `<section class="panel" aria-labelledby="yard-compare-title">
+      <h2 id="yard-compare-title">Compare builds on live contracts</h2>
+      ${!offer ? '<p>There are no posted contracts at this yard today.</p>' : `
+        <div class="yard-compare__grid designer__form">
+          <label>Posted contract<select id="yard-compare-contract" data-action="yard-compare-contract">${offers.map(({ contract }) =>
+            option(contract.id, offer.contract.id, contract.type + ' · ' + contract.description)).join('')}</select></label>
+          <label>Compare with<select id="yard-compare-build" data-action="yard-compare-build">
+            ${this.yardPinned ? option('pinned', compareTo, this.yardPinned.name) : ''}
+            <optgroup label="Custom presets">${presets.map(([id, spec]) => option(id, compareTo, spec.name)).join('')}</optgroup>
+            ${market.length ? `<optgroup label="Used ships at this yard">${market.map((ship) => option(ship.id, compareTo, ship.name + ' · ' + SHIP_CLASSES[ship.classId].name)).join('')}</optgroup>` : ''}
+          </select></label>
+        </div>
+        <p class="subtext">${esc(offer.source)} · Posted through day ${offer.contract.expiryDay}. This is a quote for today’s work. The offer can expire before delivery.</p>
+        ${offer.hire ? `<p class="subtext">This quote includes hired cover at ${money(offer.hire)}.</p>` : ''}
+        ${offer.contract.cargoUnits ? '<p class="subtext">A fleet ship needs the standing route to run tenders.</p>' : ''}
+        <div class="yard-compare__grid">${report}</div>
+        <p class="subtext">Forecast assumes a fresh crew at ${money(wage)}/day per hand before company pay scales, an empty hold and no return cargo. Repairs, incidents and time between jobs can change what you keep.</p>`}
+    </section>`;
+  }
+
   renderShipyard(s) {
     const { ship } = s;
     const yardBlocker = s.getYardBlocker();
@@ -2273,6 +2354,7 @@ export default class UIController {
           <div class="kv"><span>Build time</span><strong>${stats.buildDays} days</strong></div>
           <div class="kv"><span>Deposit now</span><strong>${money(deposit)}</strong></div>
           <button type="button" class="btn-primary" data-action="order-ship" ${orderBlocker ? 'disabled' : ''}>Order this ship</button>
+          ${atYard ? '<button type="button" class="btn-secondary" data-action="yard-pin-build">Pin this build for comparison</button>' : ''}
           ${orderBlocker ? `<p class="subtext">${esc(orderBlocker)}</p>` : '<p class="subtext">You keep flying your current ship while it\'s built. When it\'s ready, dock here to trade in and take delivery.</p>'}
         </div>
       </div>
@@ -2291,7 +2373,7 @@ export default class UIController {
       ${refit ? `<p class="subtext">${refit.cargo} cargo · ${refit.stats.maxCrew} bunks · ${refit.stats.power.demand}/${refit.stats.power.capacity} power${refit.blocker ? ' · ' + esc(refit.blocker) : ''}</p>` : ''}
     </div>` : '';
 
-    this.el('panel-shipyard').innerHTML = intro + orderHtml + market + refitHtml + designer;
+    this.el('panel-shipyard').innerHTML = intro + orderHtml + designer + this.yardComparisonPanel(s, d) + market + refitHtml;
   }
 
   // ---------------------------------------------------------------- crew
