@@ -7,6 +7,8 @@ import { practise } from './Growth.js';
 import { fieldAssessment } from './CrewCareer.js';
 import { earnDuty } from './Officers.js';
 import { longRoadLead, recordLongRoadSample } from './LongRoad.js';
+import { maxStores, spendStore, stores } from './FlightEquipment.js';
+import { supportsPoweredEquipment } from './ShipPower.js';
 
 const surveyJobs = new Set(['Survey', 'Scouting', 'Prospecting']);
 const validDay = (day, max) => Number.isSafeInteger(day) && day >= 1 && day <= max;
@@ -93,20 +95,34 @@ function sweepBlocker(s) {
   return null;
 }
 
+function probeBlocker(s) {
+  if (!stores(s.ship, 'probes')) return 'No probes aboard. Restock at a shipyard.';
+  if ((s.ship.compartments.sensors ?? 0) < 35 || !supportsPoweredEquipment(s.ship) || !observerFor(s)) {
+    return 'A probe needs sensors at 35%, a fit observer and enough reactor output.';
+  }
+  return null;
+}
+
 export function surveyOptions(s, routeSites) {
   return routeSites.filter((site) => needsFix(s, site)).map((site) => ({
     id: site, name: PLACES[site].name, lead: needsCorridorFix(s, site) ? SURVEY_BY_SITE[site].lead : longRoadLead(s, site),
-    blocker: sweepBlocker(s), fuel: RULES.scanFuel
+    blocker: sweepBlocker(s), fuel: RULES.scanFuel,
+    probe: maxStores(s.ship).probes ? { blocker: probeBlocker(s), units: stores(s.ship, 'probes') } : null
   }));
 }
 
-export function sweepRoute(s, routeSites, site) {
+export function sweepRoute(s, routeSites, site, probe = false) {
   const target = surveyOptions(s, routeSites).find(({ id }) => id === site);
-  if (!target || target.blocker) return s.say(target?.blocker ?? 'Choose a survey site on the current passage.', false);
+  if (!target) return s.say('Choose an unresolved survey site on the current passage.', false);
+  const blocker = probe ? target.probe?.blocker ?? (target.probe ? null : 'This hull has no survey probe rack.') : target.blocker;
+  if (blocker) return s.say(blocker, false);
   if (!recordFix(s, s, site, observerFor(s), true)) return s.say('This survey fix is already recorded.', false);
-  s.ship.fuel -= RULES.scanFuel;
-  s.surveyCharts.lastSweep = s.day;
-  return s.say('Survey fix recorded at ' + target.name + '.');
+  if (probe) spendStore(s.ship, 'probes');
+  else {
+    s.ship.fuel -= RULES.scanFuel;
+    s.surveyCharts.lastSweep = s.day;
+  }
+  return s.say((probe ? 'Probe returned a survey fix at ' : 'Survey fix recorded at ') + target.name + '.');
 }
 
 export function expeditionFix(s, view, site) {

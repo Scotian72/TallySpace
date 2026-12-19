@@ -64,6 +64,14 @@ export const COMPANIES = [
   firm('gloam-survey', 'Gloam Survey Commission', 'regional', 'Navigation research', 'gloam-tract-eye', ['gloam-tract', 'mirror-basin'], ['Survey', 'Prospecting', 'Freight']),
   firm('far-bridge-repair', 'Far Bridge Repair', 'local', 'Field engineering', 'blue-terminus-bridge', ['blue-terminus'], ['Scrapping', 'Freight']),
   firm('terminus-light', 'Terminus Light Office', 'interregional', 'Search and recovery', 'blue-terminus-proof', ['blue-terminus', 'winter-span', 'signal-reach'], ['Scouting', 'Emergency Delivery', 'Salvage Lead']),
+  firm('anchorage-kitchens', buyer('kilnfood'), 'local', 'Construction catering', 'cinder-anchorage', ['cinder-belt'], ['Freight', 'Emergency Delivery']),
+  firm('pipe-gardens', 'Pipe Garden Freight', 'local', 'Food freight', 'cinder-pipeside', ['cinder-belt']),
+  firm('kiln-workboat', 'Kiln Workboat Union', 'regional', 'Worksite freight and cover', 'cinder-anchorage', ['cinder-belt']),
+  firm('sinter-foods', 'Sinter Line Foods', 'interregional', 'Contract provisioning', 'furnace-nine', ['cinder-belt']),
+  firm('furnace-feed', buyer('charore'), 'local', 'Ore processing', 'furnace-nine', ['cinder-belt'], ['Mining', 'Freight']),
+  firm('charfield-cutters', 'Charfield Cutters', 'local', 'Ore haulage', 'cinder-charfield', ['cinder-belt']),
+  firm('gritwake', 'Gritwake Haulage', 'regional', 'Bulk ore and escort', 'cinder-charfield', ['cinder-belt']),
+  firm('belt-smelter', 'Belt Smelter Logistics', 'interregional', 'Industrial freight', 'furnace-nine', ['cinder-belt']),
   firm('pivot-research', buyer('pivot'), 'local', 'Frontier research', 'veil-pivot', ['cinder-veil']),
   firm('veil-relay', 'Veil Relay Freight', 'regional', 'Frontier logistics', 'slag-hook', ['cinder-veil']),
   firm('red-winch', 'Red Winch Recovery', 'local', 'Recovery and escort', 'slag-hook', ['cinder-veil']),
@@ -78,6 +86,8 @@ const CARRIER_ROSTERS = [
   ['pilgrim', ['pilgrim-ferry', 'mercy-network', 'haven-cartage']],
   ['longward', ['longward-provisions', 'far-berth-carriers', 'coldstock-yards']],
   ['tessara', ['reed-cartage', 'prism-cartage', 'mooring-couriers']],
+  ['kilnfood', ['pipe-gardens', 'kiln-workboat', 'sinter-foods']],
+  ['charore', ['charfield-cutters', 'gritwake', 'belt-smelter']],
   ['pivot', ['veil-relay', 'red-winch', 'hearthline']],
   ...OUTER_CARRIER_KEYS
 ];

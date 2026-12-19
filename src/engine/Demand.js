@@ -288,7 +288,7 @@ function eligibleEscort(s, entry, route) {
   const available = !group || (route.frontier && group === s.taskFleetFor('flagship') && !group.order && !group.run && !group.patrol
     && group.members.find(({ id }) => id === entry.id)?.role === 'escort');
   return entry.ship.location === route.from && available && !safetyBlocker(entry.crew, entry.ship, { type: 'Escort' }, s.day)
-    && !jobBlocker(entry.crew, 'Escort') && !entry.rescue && !routeAssignment(s, entry)
+    && !jobBlocker(entry.crew, 'Escort') && !entry.rescue && !s.getDevelopmentAssignment(entry.id) && !routeAssignment(s, entry)
     && !onOreRoute(s, entry) && !fleetAssignment(s, entry) && !s.getMiningAssignment(entry.id) && !s.getSurveyAssignment(entry.id) && !entry.orders.sendTo && (!entry.orders.dispatch || (entry.orders.dispatch.port === route.from && entry.orders.dispatch.mode === 'hold'))
     && (entry.ship.compartments.weaponsBay ?? 0) >= 50 && combatParts(Fleet.fleetView(s, entry)).guns >= 18;
 }
@@ -680,13 +680,13 @@ export function recordFleetIncome(s, entry, amount) {
   if (route) routeState(s, route).assignment.income += amount;
 }
 
-function assignmentBlocker(s, route, entry) {
-  if (routeState(s, route).competition.owner !== 'company') return 'Win first call on this lane before assigning a ship.';
+function assignmentBlocker(s, route, entry, { bidding = false } = {}) {
+  if (!bidding && routeState(s, route).competition.owner !== 'company') return 'Win first call on this lane before assigning a ship.';
   if (routeState(s, route).assignment) return 'A ship is already assigned to this route.';
   if (!entry) return 'Add a second ship at a shipyard first.';
   if (smallCraftOf(entry.ship)) return 'This route requires a freighter.';
   if (s.taskFleetFor(entry.id)) return 'Remove the ship from its fleet first.';
-  if (routeAssignment(s, entry) || onOreRoute(s, entry) || fleetAssignment(s, entry) || s.getMiningAssignment(entry.id) || s.getSurveyAssignment(entry.id)) return 'This ship already has a regular assignment.';
+  if (s.getOtherRegularDuty(entry.id) || s.getMiningAssignment(entry.id) || s.getSurveyAssignment(entry.id)) return 'This ship already has a regular assignment.';
   if (entry.ship.travelPlan || entry.ship.activeContract || entry.rescue) return 'Wait for this ship to dock.';
   if (!entry.ship.captain?.isFit) return 'Appoint a fit captain first.';
   const view = Fleet.fleetView(s, entry);
@@ -733,6 +733,55 @@ export function setAssignment(s, id, shipId) {
   Object.assign(entry.orders, { hold: false, sendTo: null, dispatch: null });
   entry.jobOffers = [];
   return s.say(`${entry.ship.name} is assigned to ${short(route.from)} → ${short(route.to)}. The captain will return empty for further loads.`);
+}
+
+export function officeBidQuote(s, routeId, entryId) {
+  const route = Object.hasOwn(byId, routeId) ? byId[routeId] : null;
+  const entry = Fleet.getFleetShip(s, entryId);
+  if (!route || !activeRoute(s, route)) return { blocker: 'The route is unavailable.' };
+  const state = routeState(s, route);
+  if (state.competition.owner === 'company') return { blocker: 'First call already held by the company.' };
+  const blocked = assignmentBlocker(s, route, entry, { bidding: true });
+  if (blocked) return { blocker: blocked };
+  if (entry.ship.location !== route.from) return { blocker: 'Hold the nominated freighter at pickup.' };
+  if (state.tender && ['player', 'carrier'].includes(state.tender.phase)) return { blocker: 'Waiting for the current booking to settle.' };
+  const market = marketTerms(s, route);
+  const competition = Competition.competitionView(s, route, state, market);
+  if (competition.blocker) return { blocker: competition.blocker };
+  const bid = competition.bids.filter(({ reason, fundingBlocker }) => !reason && !fundingBlocker)
+    .sort((a, b) => b.fee - a.fee)[0];
+  if (!bid) return { blocker: 'No winning rate within the broker’s budget.' };
+  const view = Fleet.fleetView(s, entry);
+  const cargo = makeContract(s, route, { opened: s.day, closes: s.day + 1 }, 'haul');
+  const refusal = jobBlocker(entry.crew, 'Freight') ?? safetyBlocker(entry.crew, entry.ship, cargo, s.day);
+  if (refusal) return { blocker: refusal };
+  if (view.activeCrew().length < 2 || Object.entries(cargo.requires ?? {}).some(([key, need]) => (entry.ship.compartments[key] ?? 0) < need))
+    return { blocker: 'The freighter needs crew and working cargo systems.' };
+  const out = view.voyageDaysFor(route.to, laneDuration(route));
+  const back = view.getVoyageDays(laneDuration(route)) + Reach.travelDelay(s, route.to, route.from);
+  const coverage = cargo.risk >= RULES.protectionRequired ? hireCost(route, cargo.risk) : 0;
+  const provider = coverage && route.frontier ? Competition.escortFirm(s, route, state, null, cargo.risk, out, coverage) : true;
+  if (!provider) return { blocker: 'No escort company can cover the passage.' };
+  const requiredFuel = route.frontier ? view.getVoyageFuel(back + 2) : 0;
+  const plan = Fleet.planFleetLeg(s, entry, route.to, laneDuration(route), out, { requiredFuel, extraCost: coverage, frontier: Boolean(route.frontier) });
+  if (plan.blocker) return { blocker: plan.blocker };
+  const reservePrice = s.fuelPriceAt(route.frontier ? route.from : route.to);
+  const fuel = view.getVoyageFuel(out) * s.fuelPriceAt(route.from) + view.getVoyageFuel(back) * reservePrice;
+  const wages = Fleet.crewPay(s, entry) * (out + back + 1);
+  const fees = tollFor(s, route.from, route.to, entry.ship) + tollFor(s, route.to, route.from, entry.ship)
+    + s.getFleetDockFee(route.from) + s.getFleetDockFee(route.to);
+  const provisions = route.frontier ? Math.ceil(entry.crew.length / 4) * (out + back + 2) * 65 : 0;
+  const chance = Math.min(96, view.getSuccessChance(cargo) + (coverage ? 13 : 0));
+  const partial = Math.min(20, 100 - chance);
+  const advance = 100 - chance - partial;
+  const expected = bid.fee * (chance + partial * 0.55 + advance * cargo.depositRate) / 100;
+  const net = Math.round(expected - fuel - wages - fees - coverage - provisions);
+  return { net, chance, days: out + back + 1, departure: plan.cost + coverage + provisions, fee: bid.fee, broker: route.broker,
+    launch: () => {
+      const result = bidDemandRoute(s, route.id, bid.terms);
+      if (!result.ok || state.competition.owner !== 'company') return result;
+      return setAssignment(s, route.id, entry.id);
+    } };
 }
 
 export function finishAssignmentVoyage(s, entry) {

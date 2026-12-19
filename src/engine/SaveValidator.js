@@ -2,6 +2,7 @@
 // corrupt the numbers is rejected with a clear message; small, safe problems
 // (an out-of-range morale, a missing founder flag) are repaired and listed.
 import { systemById } from '../data/systems.js';
+import { COMPANY_SITE } from '../data/companyDevelopment.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { POSTS, RANKS } from '../data/officers.js';
 import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
@@ -118,7 +119,10 @@ export function validateSave(input) {
     data.contractBoard = { contracts: [], lastRefreshDay: 0, nextId: 1 };
     repairs.push('contract board rebuilt');
   }
-  if (data.shipOrder && (!systemById[data.shipOrder.yard]?.yard || !isNum(data.shipOrder.price) || !isNum(data.shipOrder.deposit) || !Number.isInteger(data.shipOrder.readyDay))) {
+  const order = data.shipOrder;
+  const projectYard = order?.yard === COMPANY_SITE.port && data.development?.stage === COMPANY_SITE.work.length
+    && Number.isSafeInteger(data.development.filed) && data.development.filed > 0 && data.development.filed <= data.day;
+  if (order && (!(systemById[order.yard]?.yard || projectYard) || !isNum(order.price) || !isNum(order.deposit) || !Number.isInteger(order.readyDay))) {
     data.shipOrder = null;
     repairs.push('damaged ship order removed');
   }

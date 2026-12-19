@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.67)
+## 1. Where things stand (v3.6.68)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.68 connects Kiln Anchorage, Pipeside Gardens and Charfield Relay to the Cinder Belt. A rented office can staff a dispatch desk and supply a berth project. Construction turns delivered materials into a depot, a station and a private shipyard. Eight structural slots, reactor reserve, component refits and finite probes now affect designed ships. The [growth audit](FLEET-GROWTH-v3.6.68.md) records the fresh career and staged fleets.
 
 V3.6.67 staffs Pivot Research Station after first contact at the Cinder Veil beacon. The lab uses parts and pays from working cash backed by a finite research fund. You can haul, escort, sell a small lot, or let rivals ship the tender. The [fresh-career trial](PIVOT-STATION-v3.6.67.md) compared a third hull dedicated to escort with a captain taking independent contracts.
 
@@ -170,6 +172,13 @@ v2.0 turned the simulation into a complete game with a goal, a way to lose, even
 ---
 
 ## 2. Plan
+
+### Ship operations and inhabited frontiers
+
+1. Make the designer show effective job performance, local component availability and operating cost for each fit. Split missiles, gun ammunition, decoys and drone spares into separate replenishment choices. Connect age and maintenance to overhaul decisions. Add safe lay-up, crew reassignment and a dismantling order for decommissioning old hulls.
+2. Extend expedition supplies into company depots and regular deep-space operations. Give ships and stations independent reserves for water, food, medical supplies, materials and fuel. Quote the return leg and resupply before an autonomous captain leaves. Keep short serviced routes simple.
+3. Give the Kiln Anchorage project a portable version tied to a surveyed candidate. Preserve landmark sites and events. Generate the rest from a saved sector seed once a survey publishes it, including a return corridor, resources, hazards and other claimants. Add an orbital building site and a surface settlement with production orders, imports and finite operating budgets.
+4. Give factions, rivals and the player the same territorial ledgers for claims, settlement supply, defence and trade. Create practical objectives for a hauler, survey company, private navy or pirate haven. Fleet limits should increase only after larger headquarters can cover staffing and supply across several sectors.
 
 ### Phase 5: Growth (next)
 - ~~Buy, design and trade in ships~~ (done in v2.2).

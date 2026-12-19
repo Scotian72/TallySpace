@@ -18,6 +18,14 @@ export const DEMAND_ROUTES = [
   { id: 'tessara', from: 'tessara-ring', to: 'reed-chambers', good: 'parts', qty: 36, draw: 4,
     starts: 24, broker: 'Reed Chambers Clinic', carrier: 'Reed Cartage', reliefCarrier: 'Prism Cartage', entrant: 'Mooring Nine Couriers', carrierTiers: ['regional', 'interregional', 'local'], base: 9200, chart: 'tessaran-roads', reserve: 30000, incomePerUnit: 375, produce: 5 },
   ...OUTER_DEMAND_ROUTES,
+  { id: 'kilnfood', from: 'cinder-pipeside', to: 'cinder-anchorage', good: 'food', qty: 36, draw: 4,
+    starts: 15, broker: 'Anchorage Shift Kitchens', carrier: 'Pipe Garden Freight', reliefCarrier: 'Kiln Workboat Union',
+    entrant: 'Sinter Line Foods', carrierTiers: ['local', 'regional', 'interregional'],
+    base: 7400, reserve: 26000, incomePerUnit: 238, produce: 5 },
+  { id: 'charore', from: 'cinder-charfield', to: 'furnace-nine', good: 'ore', qty: 48, draw: 5,
+    starts: 20, broker: 'Furnace Nine Feed Office', carrier: 'Charfield Cutters', reliefCarrier: 'Gritwake Haulage',
+    entrant: 'Belt Smelter Logistics', carrierTiers: ['local', 'regional', 'interregional'],
+    base: 8400, reserve: 32000, incomePerUnit: 225, produce: 6 },
   PIVOT_SUPPLY
 ];
 
@@ -27,7 +35,9 @@ export const DEMAND_CONNECTIONS = {
   longward: { source: 'pilgrim', good: 'water', use: 'Ferry water keeps Coldstock’s food vats running during ice cuts.' },
   tessara: { source: 'longward', good: 'salvage', use: 'Recovered electronics go into the Ring’s refurbished parts.' },
   vesta: { source: 'tessara', good: 'food', use: 'Reed protein supplies the extra shift at Canaan’s parts works.' },
-  ...OUTER_DEMAND_CONNECTIONS
+  ...OUTER_DEMAND_CONNECTIONS,
+  kilnfood: { source: 'charore', good: 'metals', use: 'Furnace plates line replacement grow beds at Pipeside.' },
+  charore: { source: 'kilnfood', good: 'water', use: 'Anchorage reclaimed water cools the ore screens at Charfield.' }
 };
 
 export const DEMAND_RULES = {

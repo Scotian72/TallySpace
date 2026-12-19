@@ -48,7 +48,7 @@ export function newFleetCommand() {
 
 export function charterBlocker(s) {
   if (s.fleetCommand.chartered) return 'Your company already has a fleet charter.';
-  if (s.isOver || s.ship.travelPlan || !s.currentSystem.yard) return 'Register the charter while docked at a shipyard.';
+  if (s.isOver || s.ship.travelPlan || !s.hasShipyard()) return 'Register the charter while docked at a shipyard.';
   if (s.reputation < RULES.charterReputation) return `Needs company reputation ${RULES.charterReputation}.`;
   if (s.company.cash < RULES.charterPrice) return `Needs ${formatTallies(RULES.charterPrice)} in cash.`;
   return null;
@@ -109,6 +109,7 @@ export function memberBlocker(s, memberId, groupId = null) {
   if (ship.travelPlan || ship.activeContract) return 'Wait until this ship is docked.';
   if (group && group !== current && group.members.length >= RULES.shipsPerGroup) return 'That fleet already has five ships.';
   if (group && s.getSurveyAssignment(memberId)) return 'Recall the survey expedition before adding this ship.';
+  if (group && s.getDevelopmentAssignment(memberId)) return 'Release the project supplier before adding this ship.';
   if (group && ([s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(memberId) || fleetAssignment(s, Fleet.getFleetShip(s, memberId)) || s.getMiningAssignment(memberId))) return 'Release this ship from its regular route first.';
   return null;
 }
@@ -543,7 +544,9 @@ function workCandidates(s, group, from, region = null) {
     const duration = leg.days ?? baseDays;
     const collectPartial = Math.min(20, 100 - chance);
     const collectAdvance = 100 - chance - collectPartial;
-    const estimatedCosts = (leg.cost ?? 0) + (leg.wages ?? 0);
+    const voyageFuel = (leg.plans ?? []).reduce((sum, plan) => sum
+      + memberView(s, plan.id).getVoyageFuel(duration) * s.fuelPriceAt(from) + (plan.toll ?? 0), 0);
+    const estimatedCosts = voyageFuel + (leg.wages ?? 0);
     const weightedReceipt = (payout * (chance + collectPartial * 0.55) + Math.round(payout * CONTRACT_ADVANCE_SHARE) * collectAdvance) / 100;
     const net = Math.round(weightedReceipt - estimatedCosts);
     const refusal = group.members.map(({ id, role }) => {
@@ -620,6 +623,41 @@ export function launchGroupJob(s, id, to) {
   const offer = offers.find((candidate) => candidate.to === to);
   if (!offer || offer.blocker) return s.say(offer?.blocker ?? blocked ?? 'That offer is no longer available.', false);
   return launchGroup(s, group, offer.leg, offer);
+}
+
+export function deskOffers(s, id, reserveFloor) {
+  const group = groupById(s, id);
+  if (!group || group.run || group.patrol || !group.order || !group.order.arrived || group.order.mode === 'hold'
+    || pendingStops(group.order).length || taskFleetFor(s, FLAGSHIP) === group) return [];
+  const lead = Fleet.getFleetShip(s, group.commander);
+  const from = dockedTogether(s, group);
+  if (!from || !lead || lead.orders.authority !== 'approval') return [];
+  return workCandidates(s, group, from, commanderRegion(s, group, from)).offers
+    .filter((offer) => !offer.blocker && s.company.cash - offer.leg.cost >= reserveFloor
+      && offer.chance >= Fleet.RISK_POLICIES[lead.orders.risk].minChance)
+    .map((offer) => ({ ...offer, label: group.name, launch: () => launchGroup(s, group, offer.leg, offer, { automated: true }) }));
+}
+
+export function fillDeskBerth(s, id, role) {
+  const group = groupById(s, id);
+  if (!group || group.members.length >= RULES.shipsPerGroup) return { ok: false, closed: true, message: 'That formation has no open seat.' };
+  if (group.run || group.patrol || pendingStops(group.order).length) return { ok: false };
+  const port = dockedTogether(s, group);
+  if (!port) return { ok: false };
+  const candidates = s.fleet.filter((entry) => entry.ship.location === port && !taskFleetFor(s, entry.id) && !entry.rescue
+    && !entry.orders.sendTo && (!entry.orders.dispatch || entry.orders.dispatch.mode === 'hold')
+    && !Fleet.workBlocker(s, entry) && !memberBlocker(s, entry.id, id));
+  const fit = (entry) => {
+    const caps = abilities(s, { members: [{ id: entry.id, role }] });
+    return { cargo: caps.cargo >= 48 ? caps.cargo : 0, escort: caps.combat, survey: caps.sensors, support: caps.support }[role];
+  };
+  const option = candidates.map((entry) => ({ entry, score: fit(entry) / Math.max(1, Fleet.crewPay(s, entry)) }))
+    .filter(({ score }) => score > 0).sort((a, b) => b.score - a.score)[0];
+  if (!option) return { ok: false };
+  const { entry } = option;
+  const result = assignMember(s, entry.id, id);
+  if (result.ok) group.members.find((member) => member.id === entry.id).role = role;
+  return result.ok ? { ok: true, message: entry.ship.name + ' joined ' + group.name + ' as ' + role + '.' } : result;
 }
 
 export function sailWithFlagship(s, id) {

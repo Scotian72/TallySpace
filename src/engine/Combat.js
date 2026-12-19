@@ -13,6 +13,7 @@ import { applyEffects } from './EventDirector.js';
 import { practise } from './Growth.js';
 import * as Sorties from './CarrierSorties.js';
 import { assembleFormation, battlePlan, cleanFormation, finishFormation, formationView, orderBlocker } from './BattleFormation.js';
+import { supportsPoweredEquipment } from './ShipPower.js';
 import { armourFactor, armourName, droneBlocker, droneTasks, jammerReady, repairTargets, spendStore, stores } from './FlightEquipment.js';
 import { shieldCrewMember } from './Robotics.js';
 
@@ -53,7 +54,7 @@ function mine(s, wing, id = 'flagship') {
     mount: s.ship.design?.hardpoints,
     plating: s.ship.design?.armor,
     platingName: armourName(s.ship),
-    poweredPlates: s.ship.compartments.reactor >= 55,
+    poweredPlates: s.ship.compartments.reactor >= 55 && supportsPoweredEquipment(s.ship),
     jamming: jammerReady(s.ship),
     missiles: stores(s.ship, 'missiles'),
     drones: stores(s.ship, 'drones'),

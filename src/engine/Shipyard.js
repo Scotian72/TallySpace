@@ -13,7 +13,8 @@ import { inDefault } from './DebtRecovery.js';
 import { createLoan } from './Loan.js';
 import { buildShip, designOptions, designPrice, designStats, normalizeDesign, sanitizeShipName, tradeInValue } from './ShipBuilder.js';
 import * as Trade from './Trade.js';
-import { FRAMES, SHIP_CLASSES, SHIPYARD_RULES as R, USED_QUIRKS_BAD, USED_QUIRKS_GOOD, SHIP_NAME_PARTS } from '../data/shipyard.js';
+import { loadStores } from './FlightEquipment.js';
+import { COMPONENTS, FRAMES, SHIP_CLASSES, SHIPYARD_RULES as R, USED_QUIRKS_BAD, USED_QUIRKS_GOOD, SHIP_NAME_PARTS } from '../data/shipyard.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
 import { offloadForTrade, tradeInFlightDeckBlocker } from './Hangar.js';
@@ -55,13 +56,13 @@ export function getShipMarket(s) {
   return s.shipMarket?.[s.ship.location]?.listings ?? [];
 }
 
-export function getYardBlocker(s) {
+export function getYardBlocker(s, { keepsShip = false } = {}) {
   if (s.isOver) return 'The company is closed.';
   if (s.hasBlockingEvent) return 'Deal with the current situation first.';
   if (s.ship.travelPlan) return 'Dock at a shipyard first.';
-  if (!s.currentSystem.yard) return 'No shipyard here. The Bridge chart shows which ports have yards.';
+  if (!s.hasShipyard()) return 'No shipyard here. The Bridge chart shows which ports have yards.';
   if (s.ship.activeContract) return 'Finish your contract first.';
-  if (Trade.holdUsed(s)) return 'Sell the trade goods in the hold first.';
+  if (!keepsShip && Trade.holdUsed(s)) return 'Sell the trade goods in the hold first.';
   return null;
 }
 
@@ -141,17 +142,72 @@ export function buyUsedShip(s, listingId, financed = true) {
   return completePurchase(s, ship, quote, financed, `Bought the used ${cls.name}`);
 }
 
-export function designYardBlocker(design, station) {
-  const normalized = normalizeDesign(design);
+function designFitBlocker(normalized) {
   if (normalized.frame === 'light' && ['missiles', 'rail'].includes(normalized.hardpoints)) return 'This mount needs a larger hull than the light frame.';
   if (normalized.frame === 'ferry' && ['missiles', 'rail'].includes(normalized.hardpoints)) return 'The packet ferry has no mount rated for this weapon.';
-  const item = [FRAMES[normalized.frame], ...designOptions(normalized)].find((option) => option.yard && option.yard !== station);
-  return item ? `${item.name} is built at ${systemById[item.yard].short}.` : null;
+  const power = designStats(normalized).power;
+  if (power.margin < 0) return `The design draws ${power.demand} power. The plant supplies ${power.capacity}.`;
+  return null;
+}
+
+function partYardBlocker(option, station) {
+  return option.yard && option.yard !== station ? `${option.name} is built at ${systemById[option.yard].short}.` : null;
+}
+
+export function designYardBlocker(design, station) {
+  const normalized = normalizeDesign(design);
+  return designFitBlocker(normalized)
+    ?? [FRAMES[normalized.frame], ...designOptions(normalized)].map((part) => partYardBlocker(part, station)).find(Boolean)
+    ?? null;
+}
+
+export function quoteYardRefit(s, slot, part) {
+  const options = Object.hasOwn(COMPONENTS, slot) ? COMPONENTS[slot].options : {};
+  const old = s.ship.design ? normalizeDesign(s.ship.design) : null;
+  if (!old || !Object.hasOwn(options, part) || old[slot] === part) return { blocker: 'Select a different component for this hull.' };
+  const selected = options[part];
+  const previous = options[old[slot]];
+  const design = { ...old, [slot]: part };
+  const stats = designStats(design);
+  const cargo = Math.max(0, s.getCargoCapacity() + stats.cargoTotal - designStats(old).cargoTotal);
+  const price = 2500 + Math.max(0, selected.price - Math.round(previous.price * 0.35));
+  const blocker = getYardBlocker(s, { keepsShip: true })
+    ?? partYardBlocker(selected, s.ship.location)
+    ?? designFitBlocker(design)
+    ?? (s.company.crew.length > stats.maxCrew ? 'The crew needs more bunks.' : null)
+    ?? (Trade.holdUsed(s) > cargo ? 'Unload the excess cargo before changing this component.' : null)
+    ?? (s.company.cash < price ? 'The company cannot cover this refit.' : null);
+  return { blocker, design, price, stats, cargo, valueChange: selected.price - previous.price, name: selected.name };
+}
+
+const refitCompartment = { reactor: 'reactor', drive: 'engines', sensors: 'sensors', hardpoints: 'weaponsBay' };
+
+export function refitShip(s, slot, part) {
+  const g = s.guard(); if (g) return g;
+  const quote = quoteYardRefit(s, slot, part);
+  if (quote.blocker) return s.say(quote.blocker, false);
+  const { ship } = s;
+  const { stats } = quote;
+  s.company.cash -= quote.price;
+  s.trackFinance({ otherExpense: quote.price });
+  Object.assign(ship, {
+    design: quote.design, minCrew: stats.minCrew, optimalCrew: stats.optimalCrew, maxCrew: stats.maxCrew,
+    cargoCapacity: stats.cargoCapacity, fuelCapacity: stats.fuelCapacity,
+    dailyFuelConsumption: stats.dailyFuel,
+    shipValue: Math.max(0, ship.shipValue + Math.min(quote.price, quote.valueChange))
+  });
+  ship.fuel = Math.min(ship.fuel, s.getFuelCapacity());
+  const compartment = refitCompartment[slot];
+  if (slot === 'hardpoints' && !stats.hasWeapons) delete ship.compartments.weaponsBay;
+  else if (compartment) ship.compartments[compartment] = 100;
+  loadStores(ship);
+  ship.historyLog.unshift('Day ' + s.day + ': Installed ' + quote.name + ' at ' + s.currentSystem.short + '.');
+  return s.say('Installed ' + quote.name + ' for ' + formatTallies(quote.price) + '.');
 }
 
 export function orderShip(s, design, name) {
   const g = s.guard(); if (g) return g;
-  const blocker = getYardBlocker(s) ?? designYardBlocker(design, s.ship.location);
+  const blocker = getYardBlocker(s, { keepsShip: true }) ?? designYardBlocker(design, s.ship.location);
   if (blocker) return s.say(`Can't order a ship: ${blocker}`, false);
   if (s.shipOrder) return s.say(`The yard is already building the ${s.shipOrder.name}.`, false);
   const d = normalizeDesign(design);

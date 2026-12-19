@@ -1,8 +1,8 @@
 import { COMPONENTS, FRAMES } from '../data/shipyard.js';
-import { systemById } from '../data/systems.js';
+import { supportsPoweredEquipment } from './ShipPower.js';
 import { formatTallies } from '../currency.js';
 
-const prices = { missiles: 480, drones: 320 };
+const prices = { missiles: 480, drones: 320, probes: 180 };
 export const droneTasks = {
   'drone-strike': { label: 'Launch strike drones', blurb: 'Send an armed sortie instead of firing the main battery.' },
   'drone-screen': { label: 'Launch screening drones', blurb: 'Screen this round. Strong against guided missiles, limited against direct fire.' },
@@ -11,14 +11,15 @@ export const droneTasks = {
 
 export function maxStores(ship) {
   return { missiles: ship.design?.hardpoints === 'missiles' ? 4 : 0,
-    drones: ship.design?.mission === 'drones' ? FRAMES[ship.design.frame]?.droneCapacity ?? 3 : 0 };
+    drones: ship.design?.mission === 'drones' ? FRAMES[ship.design.frame]?.droneCapacity ?? 3 : 0,
+    ...(ship.design?.mission === 'probes' ? { probes: ship.design.frame === 'tender' ? 6 : 4 } : {}) };
 }
 
 export function loadStores(ship) {
   const max = maxStores(ship);
-  if (!max.missiles && !max.drones) { delete ship.ordnance; return; }
+  if (!Object.values(max).some(Boolean)) { delete ship.ordnance; return; }
   const clean = (key) => Number.isInteger(ship.ordnance?.[key]) ? Math.min(max[key], Math.max(0, ship.ordnance[key])) : 0;
-  ship.ordnance = { missiles: clean('missiles'), drones: clean('drones') };
+  ship.ordnance = Object.fromEntries(Object.keys(max).map((key) => [key, clean(key)]));
 }
 
 export const stores = (ship, key) => ship.ordnance?.[key] ?? 0;
@@ -30,7 +31,7 @@ export function repairTargets(ship) {
 
 export function droneBlocker(ship) {
   if (!stores(ship, 'drones')) return 'No drone sortie stores left.';
-  if ((ship.compartments.reactor ?? 0) < 40 || (ship.compartments.engines ?? 0) < 25) return 'The drone bay needs a working reactor and manoeuvring drive.';
+  if (!supportsPoweredEquipment(ship) || (ship.compartments.reactor ?? 0) < 40 || (ship.compartments.engines ?? 0) < 25) return 'The drone bay needs a working reactor and manoeuvring drive.';
   return null;
 }
 
@@ -42,20 +43,20 @@ export function useMiningDrones(ship, contract) {
 
 export function equipmentView(s, ship) {
   const max = maxStores(ship);
-  if (!max.missiles && !max.drones) return null;
-  const cost = (max.missiles - stores(ship, 'missiles')) * prices.missiles + (max.drones - stores(ship, 'drones')) * prices.drones;
+  if (!Object.values(max).some(Boolean)) return null;
+  const cost = Object.entries(max).reduce((sum, [key, capacity]) => sum + (capacity - stores(ship, key)) * prices[key], 0);
   const blocker = ship.travelPlan || ship.activeContract ? 'Finish the voyage before restocking.'
-    : !systemById[ship.location]?.yard ? 'Restock at a shipyard.'
+    : !s.hasShipyard(ship.location) ? 'Restock at a shipyard.'
     : !cost ? 'Stores full.' : s.company.cash < cost ? 'Company cash is too low.' : null;
-  return { max, missiles: stores(ship, 'missiles'), drones: stores(ship, 'drones'), cost, blocker };
+  return { max, missiles: stores(ship, 'missiles'), drones: stores(ship, 'drones'), probes: stores(ship, 'probes'), cost, blocker };
 }
 
 export function restock(s, ship, pay) {
   const view = ship && equipmentView(s, ship);
-  if (!view || view.blocker) return s.say(view?.blocker ?? 'This ship has no missile or drone stores.', false);
+  if (!view || view.blocker) return s.say(view?.blocker ?? 'This ship has no expendable equipment stores.', false);
   ship.ordnance = view.max;
   pay(view.cost);
-  return s.say(ship.name + ' replenished its missile and drone stores for ' + formatTallies(view.cost) + '.');
+  return s.say(ship.name + ' replenished its stores for ' + formatTallies(view.cost) + '.');
 }
 
 export function armourName(ship) {
@@ -69,4 +70,4 @@ export function armourFactor(armour, damageType, powered = false) {
   return 1;
 }
 
-export const jammerReady = (ship) => ship.design?.mission === 'jammer' && ship.compartments.sensors >= 55 && ship.compartments.reactor >= 40;
+export const jammerReady = (ship) => ship.design?.mission === 'jammer' && ship.compartments.sensors >= 55 && ship.compartments.reactor >= 40 && supportsPoweredEquipment(ship);

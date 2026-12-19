@@ -242,6 +242,7 @@ const handlers = {
     }
   },
   'survey-sweep': (id) => commit(session.sweepSurvey(id)),
+  'survey-probe': (id) => commit(session.sweepSurvey(id, true)),
   'long-road': (arg) => { const [action, value] = String(arg).split('|'); commit(session.longRoadAction(action, value)); },
   'survey-file': (id) => commit(session.fileSurveyChart(id)),
   'territory-expedition': (action) => commit(session.territoryAction(action)),
@@ -280,6 +281,7 @@ const handlers = {
     const listing = session.getShipMarket().find((l) => l.id === id);
     if (listing && window.confirm(`Buy the ${listing.name} for ${formatTallies(listing.price)} and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay cash.' : 'Canaan Mutual finances the rest.'}`)) commit(session.buyUsedShip(id, how !== 'cash'));
   },
+  'yard-refit': (arg) => commit(session.refitShip(...String(arg).split('|'))),
   'order-ship': ({ design, name }) => commit(session.orderShip(design, name)),
   'cancel-order': () => {
     if (window.confirm('Cancel the build? The yard keeps half the deposit.')) commit(session.cancelShipOrder());
@@ -330,6 +332,13 @@ const handlers = {
   'lease-company-office': (port) => commit(session.leaseCompanyOffice(port)),
   'close-company-office': () => commit(session.closeCompanyOffice()),
   'office-instructor': (name) => commit(session.setOfficeInstructor(name)),
+  'hire-office-staff': (index) => commit(session.hireOfficeStaff(index)),
+  'office-desk': (arg) => {
+    const [operation, key, value = ''] = String(arg).split('|');
+    if (operation) commit(session.officeDeskAction(operation, key, decodeURIComponent(value)));
+  },
+  'company-development': (arg) => { const [action, value] = String(arg).split('|'); commit(session.developmentAction(action, value)); },
+  'move-office-into-station': () => commit(session.moveOfficeIntoStation()),
   'cash-reserve': (days) => commit(session.setCashReserveDays(days)),
   'office-transfer': ({ from, to, index }) => commit(session.transferCrew(from, to, index)),
   'fleet-hire': (arg) => { const [id, i] = String(arg).split('|'); commit(session.hireToFleet(id, i)); },

@@ -82,13 +82,21 @@ export const FRONTIER = [
         ['parts', 'salvage'], ['metals', 'food'], 'Used ore cutters arrive with clocks full of dust. The yard strips them for useful parts or puts them back in service.'),
       station('slag-hook', 'Slag Hook', 'Slag Hook', 489, 309, 'freeport', 'freeholds',
         ['salvage', 'arms', 'parts'], ['water', 'medicine', 'food'], 'Independent tug crews and parts rebuilders share a dead furnace ship. An escort berth is easier to find than an honest fuel gauge.'),
+      station('cinder-anchorage', 'Kiln Anchorage', 'Anchorage', 562, 197, 'port', 'freeholds',
+        ['salvage', 'water'], ['parts', 'metals', 'food'], 'A public yard services the open trusses. The registry leases empty orbital berths to crews with the cargo and staff to build on them.', { dockFee: 84, security: 66 }),
+      station('cinder-pipeside', 'Pipeside Gardens', 'Pipeside', 427, 63, 'farm', 'freeholds',
+        ['food', 'water'], ['parts', 'metals'], 'Condensers salvage water from the hot pipework. Pressure farms feed the construction crews.'),
+      station('cinder-charfield', 'Charfield Relay', 'Charfield', 556, 257, 'survey', 'freeholds',
+        ['salvage', 'ore'], ['parts', 'medicine'], 'Survey tenders listen for debris drifting into the Veil crossing. A patrol can work the quiet edge of the belt from here.'),
     ],
     areas: [
       ['windlass-marker', 'Windlass Marker', 'traffic'], ['rolling-cinders', 'Rolling Cinders', 'belt'],
       ['slag-rain', 'Slag Rain', 'belt'], ['red-tithe', 'The Red Tithe', 'traffic'],
       ['hot-column', 'Hot Column', 'ion'], ['stood-chain', 'Standing Chain', 'wrecks'],
       ['ember-face', 'Ember Face', 'belt'], ['tern-formation', 'Tern Convoy Line', 'traffic'],
-      ['hook-dark', 'Hook Dark', 'deep'], ['iron-rafts', 'The Iron Rafts', 'wrecks']
+      ['hook-dark', 'Hook Dark', 'deep'], ['iron-rafts', 'The Iron Rafts', 'wrecks'],
+      ['kiln-truss', 'Kiln Truss', 'traffic'], ['pipeside-shadow', 'Pipeside Shadow', 'traffic'],
+      ['charfield-listen', 'Charfield Listening Line', 'signal'], ['ember-break', 'Ember Break', 'belt']
     ],
     lanes: [
       ['windlass-gate', 'furnace-nine', 'windlass-marker', 'red-tithe'],
@@ -100,7 +108,14 @@ export const FRONTIER = [
       ['ember-wells', 'slag-hook', 'rolling-cinders', 'hook-dark'],
       ['tern-kilns', 'slag-hook', 'tern-formation', 'stood-chain', 'hook-dark'],
       ['tern-kilns', 'bellows-station', 'tern-formation', 'iron-rafts'],
-      ['bellows-station', 'slag-hook', 'iron-rafts', 'stood-chain']
+      ['bellows-station', 'slag-hook', 'iron-rafts', 'stood-chain'],
+      ['cinder-anchorage', 'tern-kilns', 'kiln-truss', 'tern-formation'],
+      ['cinder-anchorage', 'bellows-station', 'kiln-truss', 'iron-rafts'],
+      ['cinder-anchorage', 'cinder-pipeside', 'kiln-truss', 'pipeside-shadow'],
+      ['cinder-anchorage', 'cinder-charfield', 'charfield-listen', 'kiln-truss'],
+      ['cinder-charfield', 'slag-hook', 'charfield-listen', 'hook-dark'],
+      ['cinder-pipeside', 'furnace-nine', 'pipeside-shadow', 'ember-break'],
+      ['cinder-charfield', 'furnace-nine', 'charfield-listen', 'ember-break']
     ]
   },
   {

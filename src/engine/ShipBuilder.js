@@ -6,8 +6,9 @@ import { maxStores } from './FlightEquipment.js';
 import { mergeEffects } from './Modifiers.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES } from '../data/shipyard.js';
 import { MODULES } from '../data/rules.js';
+import { designPower } from './ShipPower.js';
 
-export const DEFAULT_DESIGN = { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'standard', sensors: 'nav', hardpoints: 'light', mission: 'empty', quarters: 'standard' };
+export const DEFAULT_DESIGN = { frame: 'medium', reactor: 'standard', drive: 'standard', hold: 'standard', armor: 'standard', sensors: 'nav', hardpoints: 'light', mission: 'empty', quarters: 'standard' };
 const COMPARTMENT_KEYS = ['bridge', 'reactor', 'engines', 'lifeSupport', 'cargoBay', 'crewQuarters', 'engineeringBay', 'sensors', 'weaponsBay', 'medicalBay', 'hull'];
 const DEPRECIATION_PER_YEAR = 0.04;
 
@@ -57,6 +58,8 @@ export function designStats(design) {
     hasWeapons: !COMPONENTS.hardpoints.options[d.hardpoints].noWeapons,
     missileCapacity: limits.missiles,
     droneCapacity: limits.drones,
+    probeCapacity: limits.probes ?? 0,
+    power: designPower(d),
     price: designPrice(d),
     buildDays: f.buildDays,
     effects: fx
@@ -93,11 +96,17 @@ export function buildShip({ design, name, registry, condition = 100, quirks = []
   ship.compartments = Object.fromEntries(keys.map((k) => [k, Math.max(30, Math.min(100, Math.round(condition + (condition < 100 ? jitter() : 0))))]));
   ship.integrity = ship.compartments.hull;
   if (f.flightDeck) ship.hangar = compactHangar();
-  if (stats.missileCapacity || stats.droneCapacity) {
-    ship.ordnance = { missiles: stats.missileCapacity, drones: stats.droneCapacity };
+  if (stats.missileCapacity || stats.droneCapacity || stats.probeCapacity) {
+    ship.ordnance = maxStores(ship);
   }
   return ship;
 }
+
+const isRelic = (ship) => (ship.quirks ?? []).includes('Two-century-old systems');
+export const shipAge = (ship, day) => (isRelic(ship) ? Math.max(200, ship.ageYears ?? 0) : ship.ageYears ?? 0)
+  + Math.max(0, (day - (ship.acquiredDay ?? day)) / 365);
+export const ageWearMultiplier = (ship, day) => isRelic(ship)
+  ? 1 : 1 + Math.min(0.25, Math.max(0, (shipAge(ship, day) - 18) * 0.012));
 
 export function averageCondition(ship) {
   const vals = Object.values(ship.compartments ?? {});

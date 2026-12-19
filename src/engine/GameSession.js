@@ -56,6 +56,9 @@ import { credentialOdds } from './CrewCredentials.js';
 import * as Hiring from './CrewHiringBoard.js';
 import * as Departures from './CrewDepartures.js';
 import * as Hq from './CompanyHq.js';
+import * as OfficeDesk from './OfficeDesk.js';
+import * as Development from './CompanyDevelopment.js';
+import { drivePowerFactor, shipPower } from './ShipPower.js';
 import { CASH_RESERVE_DAYS, cashProjection } from './CashPlan.js';
 import { buyPortCare } from './PortCare.js';
 import * as FrontierWork from './FrontierWork.js';
@@ -76,7 +79,7 @@ import * as Trade from './Trade.js';
 import * as Factions from './Factions.js';
 import { REACH_RULES } from '../data/reach.js';
 import * as FlightEquipment from './FlightEquipment.js';
-import { normalizeDesign } from './ShipBuilder.js';
+import { ageWearMultiplier, normalizeDesign } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
 import { systems, systemById, laneDays } from '../data/systems.js';
 import { species } from '../data/species.js';
@@ -142,6 +145,7 @@ export default class GameSession {
     this.hiringBoard = Hiring.newHiringBoard();
     this.crewDepartures = Departures.newDepartures();
     this.companyHq = Hq.newCompanyHq();
+    this.development = Development.newDevelopment();
     this.cashReserveDays = 0;
     this.debtRecovery = Debt.newDebtRecovery();
     this.recoveryPursuit = Pursuit.newPursuit();
@@ -367,8 +371,9 @@ export default class GameSession {
     s.mining = Mining.loadMining(s, data.mining);
     s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
     SurveyExpeditions.restoreExpeditions(s, data.surveyCharts?.expeditions);
-    if (s.fleetCommand.chartered) s.companyHq = Hq.loadCompanyHq(data.companyHq, s.day, toCrew,
-      [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)].map(({ name }) => name));
+    s.development = Development.loadDevelopment(s, data.development);
+    s.companyHq = Hq.loadCompanyHq(data.companyHq, s.day, toCrew,
+      [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)].map(({ name }) => name), Development.ownsStation(s, data.companyHq?.active?.port));
     s.publicDistress = PublicDistress.loadPublicDistress(data.publicDistress, s.day);
     s.payScales = Payroll.loadPayScales(data.payScales);
     s.shipRecovery = ShipRecovery.loadRecovery(s, data.shipRecovery);
@@ -430,6 +435,7 @@ export default class GameSession {
       hiringBoard: deepCopy(this.hiringBoard),
       crewDepartures: deepCopy(this.crewDepartures),
       companyHq: deepCopy(this.companyHq),
+      development: deepCopy(this.development),
       cashReserveDays: this.cashReserveDays,
       debtRecovery: deepCopy(this.debtRecovery),
       recoveryPursuit: deepCopy(this.recoveryPursuit),
@@ -592,7 +598,8 @@ export default class GameSession {
 
   getFuelCapacity() { return this.ship.fuelCapacity + this.mod('fuelCap'); }
   getCargoCapacity() { return (this.ship.cargoCapacity ?? 100) + this.mod('cargo'); }
-  getSpeed() { return this.ship.getOperationModeModifiers().speedMultiplier * this.mod('speedMult'); }
+  getSpeed() { return this.ship.getOperationModeModifiers().speedMultiplier * this.mod('speedMult') * drivePowerFactor(this.ship); }
+  getShipPower() { return shipPower(this.ship); }
 
   // Departure burn: better navigators save fuel, damaged engines waste it.
   getJumpFuelCost() {
@@ -783,9 +790,9 @@ export default class GameSession {
     const plan = this.ship.travelPlan;
     return plan ? SurveyCharts.surveyOptions(this, Course.lanePlaces(plan.from, plan.to)) : [];
   }
-  sweepSurvey(site) {
+  sweepSurvey(site, probe = false) {
     const plan = this.ship.travelPlan;
-    return this.guard() ?? SurveyCharts.sweepRoute(this, plan ? Course.lanePlaces(plan.from, plan.to) : [], site);
+    return this.guard() ?? SurveyCharts.sweepRoute(this, plan ? Course.lanePlaces(plan.from, plan.to) : [], site, probe);
   }
   fileSurveyChart(id) { return this.guard() ?? SurveyCharts.fileSurveyChart(this, id); }
 
@@ -830,7 +837,8 @@ export default class GameSession {
   }
   factionOf(id) { return Factions.ownerOf(this, id); }
   getCustomsMult() { return Factions.lawMult(this); }
-  getDockFee(id = this.ship.location) { return Math.round((systemById[id]?.dockFee ?? 0) * Factions.feeMult(this, id)); }
+  getDockFee(id = this.ship.location) { return this.companyStationOnline(id) ? 0 : Math.round((systemById[id]?.dockFee ?? 0) * Factions.feeMult(this, id)); }
+  getFleetDockFee(id) { return this.companyStationOnline(id) ? 0 : systemById[id]?.dockFee ?? 0; }
   hasIllegalGoods() { return Trade.hasIllegal(this); }
   buyGoods(good, qty) {
     const g = this.guard(); if (g) return g;
@@ -1236,6 +1244,16 @@ export default class GameSession {
   closeCompanyOffice() { return this.guard() ?? Hq.closeOffice(this); }
   setOfficeInstructor(name) { return this.guard() ?? Hq.setOfficeInstructor(this, name); }
   detachOfficeInstructor(person) { Hq.detachOfficeInstructor(this, person); }
+  hireOfficeStaff(index) { return this.guard() ?? Hq.hireOfficeStaff(this, Number(index)); }
+  getOfficeDesk() { return OfficeDesk.officeDeskView(this); }
+  getCompanyDevelopment() { return Development.developmentView(this); }
+  getDevelopmentAssignment(id) { return Development.developmentAssignment(this, id); }
+  companyStationOnline(port) { return Development.stationOnline(this, port); }
+  ownShipyardOnline(port) { return Development.ownsShipyard(this, port); }
+  hasShipyard(port = this.ship.location) { return Boolean(systemById[port]?.yard || this.ownShipyardOnline(port)); }
+  developmentAction(action, value) { return this.guard() ?? Development.developmentAction(this, action, value); }
+  moveOfficeIntoStation() { return this.guard() ?? Hq.moveOfficeIntoStation(this); }
+  officeDeskAction(action, key, value) { return this.guard() ?? OfficeDesk.officeDeskAction(this, action, key, value); }
   formerCrewNames() { return Departures.formerCrewNames(this); }
   recordCrewDeparture(person, ship, reason) {
     const crew = ship === this.ship ? this.company.crew : this.fleet.find((entry) => entry.ship === ship)?.crew ?? [];
@@ -1383,6 +1401,7 @@ export default class GameSession {
   getMiningAssignment(id) { return Mining.fleetClaim(this, id); }
   isMiningEscort(id) { return Mining.isCompanyEscort(this, id); }
   getOtherRegularDuty(id) {
+    if (this.getDevelopmentAssignment(id)) return 'Company project supply';
     const entry = this.getFleetShip(id);
     return entry && (ServiceRoutes.routeAssignment(this, entry) || SupplyChain.onOreRoute(this, entry) || Demand.fleetAssignment(this, entry));
   }
@@ -1424,9 +1443,11 @@ export default class GameSession {
     const result = ServiceRoutes.reserveServiceCover(this);
     return this.say(result.message, result.ok);
   }
-  getYardBlocker() { return Yard.getYardBlocker(this); }
+  getYardBlocker(keepsShip = false) { return Yard.getYardBlocker(this, { keepsShip }); }
   quoteShip(args) { return Yard.quoteShip(this, args); }
   buyUsedShip(id, financed = true) { return Yard.buyUsedShip(this, id, financed); }
+  quoteYardRefit(slot, part) { return Yard.quoteYardRefit(this, slot, part); }
+  refitShip(slot, part) { return Yard.refitShip(this, slot, part); }
   orderShip(design, name) { return Yard.orderShip(this, design, name); }
   cancelShipOrder() { return Yard.cancelShipOrder(this); }
   getDeliveryQuote() { return Yard.getDeliveryQuote(this); }
@@ -1881,6 +1902,7 @@ export default class GameSession {
     Demand.demandDay(this);
     Hiring.advanceHiringBoard(this);
     Departures.advanceDepartures(this);
+    Development.advanceDevelopment(this);
     Hq.advanceCompanyHq(this);
     SupplyChain.runSupplyChainDay(this);
     Factions.factionDay(this);
@@ -1958,7 +1980,7 @@ export default class GameSession {
     if (company.crew.some((c) => !c.isFounder && c.morale <= 12)) this.log('Desertion warning: someone is close to quitting.');
 
     // Wear and tear.
-    const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult');
+    const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult') * ageWearMultiplier(this.ship, this.day);
     if (rng.next() < wearChance) {
       const part = rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']);
       const wear = ship.applyCompartmentDamage(part, rng.int(1, 3));
@@ -2000,6 +2022,7 @@ export default class GameSession {
     coordinatePatrolRelief(this);
     PublicDistress.watchPublicDistress(this);
     FleetCommand.advanceTaskFleets(this);
+    OfficeDesk.advanceOfficeDesk(this);
     FleetCommand.resumeReliefItineraries(this);
     PatrolContracts.advancePatrolContracts(this);
     ShipRecovery.recoveryDay(this);

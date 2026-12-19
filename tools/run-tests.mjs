@@ -16,6 +16,7 @@ import { OUTER_DEMAND_ROUTES } from '../src/data/outerDemand.js';
 import { STATION_DECKS } from '../src/ui/StationDecks.js';
 import { CAMPUS_DECKS, OUTER_DECKS } from '../src/ui/OuterDecks.js';
 import { COMPANY_HQ_SITES } from '../src/data/companyHq.js';
+import { COMPANY_SITE } from '../src/data/companyDevelopment.js';
 import { searchMap } from '../src/ui/MapIndex.js';
 import { personnelIndex } from '../src/ui/PersonnelIndex.js';
 import { OUTER_CREW } from '../src/data/outerCrew.js';
@@ -36,7 +37,7 @@ import { traits as TRAIT_LIST } from '../src/data/traits.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
 import { systems, systemById, laneDays } from '../src/data/systems.js';
 import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.js';
-import { designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
+import { ageWearMultiplier, shipAge, designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
 import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS, OUTER_YARD_MODULES } from '../src/data/outerShipyards.js';
 import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newInstructorGame, newLongRoadGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame, newMiningEscortGame, newMiningPatrolGame, newSurveyExpeditionGame, newAshfallGame, newTerritoryGame } from './helpers.mjs';
@@ -3562,19 +3563,19 @@ test('SR9 a successful company departure releases standby without paying the sai
   assert.equal(active.credits, SERVICE_ROUTE.standbyBooking);
 });
 
-test('AT1 the atlas has 132 approach points and a two-way chart for every lane', () => {
+test('AT1 the atlas has 135 approach points and a two-way chart for every lane', () => {
   assert.equal(FRONTIER.length, 6);
   assert.equal(CONTACT_REGIONS.length, 2);
   assert.equal(OUTER_REGIONS.length, 10);
   assert.equal(Object.keys(REGIONS).length, 24);
-  assert.equal(FRONTIER_STATIONS.length, 120);
-  assert.equal(Object.keys(FRONTIER_PLACES).length, 223);
-  assert.equal(systems.length, 132);
-  assert.equal(Object.keys(PLACES).length, 245);
+  assert.equal(FRONTIER_STATIONS.length, 123);
+  assert.equal(Object.keys(FRONTIER_PLACES).length, 227);
+  assert.equal(systems.length, 135);
+  assert.equal(Object.keys(PLACES).length, 249);
   assert.equal(Regions.GATES.length, 35);
   assert.equal(new Set(systems.map((port) => port.id)).size, systems.length);
   const laneCount = new Set(systems.flatMap((a) => a.connectedSystems.map((b) => Reach.laneKey(a.id, b)))).size;
-  assert.equal(laneCount, 221);
+  assert.equal(laneCount, 228);
   const namedLanes = new Set(LANE_PLACES.map(([a, b]) => Reach.laneKey(a, b)));
   assert.equal(namedLanes.size, laneCount);
   for (const port of systems) {
@@ -8031,9 +8032,10 @@ test('CRW4 an expired reunion offer can end with a paid berth at a competing car
   assert.equal(g.demand.vesta.accounts.entrant, 27000 - person.wage * 3);
 });
 
-test('HQ1 an optional chartered shore office collects rent and returns an unused deposit', () => {
+test('HQ1 an early shore office collects rent and returns an unused deposit without a charter', () => {
   const beginner = newTestGame();
-  assert.equal(beginner.leaseCompanyOffice('new-canaan').ok, false);
+  assert.ok(beginner.leaseCompanyOffice('new-canaan').ok);
+  assert.equal(roundTrip(beginner).getCompanyOffice().active.port, 'new-canaan');
   let g = newFleetCommandGame({ shipCount: 1 });
   const quote = g.getCompanyOffice().here;
   const cash = g.company.cash;
@@ -9691,6 +9693,214 @@ test('PV3 a slower escort in the flagship fleet carries return fuel and can move
   assert.ok(g.fleetCommandAction('ship-dispatch', escortId, 'tern-kilns', 'sector').ok);
   assert.equal(g.getFleetShip(escortId).orders.dispatch.mode, 'sector');
   assert.deepEqual(fleetInvariants(g), []);
+});
+
+function hireDeskWorker(g, role, skill) {
+  if (!g.company.availableCrew.length) g.generateRecruitmentPool();
+  const staff = g.company.availableCrew[0];
+  staff.attributes[skill] = 90;
+  assert.ok(g.hireOfficeStaff(0).ok);
+  assert.ok(g.officeDeskAction('post', role, staff.name).ok);
+  return staff.name;
+}
+
+test('OD1 a shore dispatcher gets only explicit approval authority and protects payroll before launch', () => {
+  let g = newFleetCommandGame({ shipCount: 2, seed: 1003 });
+  assert.ok(g.leaseCompanyOffice('new-canaan').ok);
+  const worker = hireDeskWorker(g, 'dispatch', 'command');
+  const { id } = g.fleet[0];
+  assert.ok(g.setFleetOrder(id, 'authority', 'approval').ok);
+  assert.ok(g.setFleetOrder(id, 'hold', false).ok);
+  assert.ok(g.officeDeskAction('chance', '65').ok);
+  assert.ok(g.officeDeskAction('margin', '0').ok);
+  for (let i = 0; i < 6 && !g.getShipJobOffers(id).length; i++) play(g, 1);
+  assert.ok(g.getShipJobOffers(id).length);
+  assert.equal(g.getFleetShip(id).ship.travelPlan, null);
+  assert.ok(g.officeDeskAction('target', 'ship:' + id).ok);
+  g = roundTrip(g);
+  assert.equal(g.getOfficeDesk().dispatch, worker);
+  const capital = g.company.cash;
+  g.company.cash = 3000;
+  play(g, 1);
+  assert.equal(g.getFleetShip(id).ship.travelPlan, null);
+  g.company.cash = capital;
+  for (let i = 0; i < 8 && !g.getFleetShip(id).ship.travelPlan; i++) play(g, 1);
+  assert.ok(g.getFleetShip(id).ship.activeContract);
+  assert.ok(g.getOfficeDesk().reports[0].text.includes(worker));
+  assert.equal(g.getFleetShip(id).orders.authority, 'approval');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('OD2 a dispatcher fills one authorized seat from idle ships and takes work for a remote formation', () => {
+  const g = newFleetCommandGame({ shipCount: 3 });
+  assert.ok(g.leaseCompanyOffice('new-canaan').ok);
+  hireDeskWorker(g, 'dispatch', 'command');
+  const [cargo, escort] = g.fleet;
+  assert.ok(g.fleetCommandAction('create', 'Two Ship Test').ok);
+  const group = g.fleetCommand.groups[0];
+  assert.ok(g.fleetCommandAction('assign', cargo.id, group.id).ok);
+  assert.ok(g.fleetCommandAction('order', group.id, 'role', 'cargo', cargo.id).ok);
+  assert.ok(g.setFleetOrder(cargo.id, 'authority', 'approval').ok);
+  assert.ok(g.officeDeskAction('fill', group.id, 'escort').ok);
+  play(g, 1);
+  assert.equal(group.members.length, 2);
+  assert.equal(group.members.find(({ id }) => id === escort.id)?.role, 'escort');
+  assert.equal(g.getOfficeDesk().fill, null);
+  assert.ok(g.officeDeskAction('chance', '65').ok);
+  assert.ok(g.officeDeskAction('margin', '0').ok);
+  assert.ok(g.officeDeskAction('target', 'fleet:' + group.id).ok);
+  assert.ok(g.fleetCommandAction('group-dispatch', group.id, 'new-canaan', 'sector').ok);
+  for (let i = 0; i < 8 && !group.run; i++) play(g, 1);
+  assert.ok(group.run?.job);
+  assert.equal(g.ship.travelPlan, null);
+  assert.equal(g.getFleetShip(cargo.id).orders.authority, 'approval');
+});
+
+test('OD4 an authorized agent waits for an earned rate and assigns only the nominated ship', () => {
+  let g = newFleetCommandGame({ shipCount: 2, hulls: ['wayfarer'] });
+  g.day = 12;
+  assert.ok(g.leaseCompanyOffice('new-canaan').ok);
+  const name = hireDeskWorker(g, 'agent', 'command');
+  const { id } = g.fleet[0];
+  assert.ok(g.officeDeskAction('chance', '65').ok);
+  assert.ok(g.officeDeskAction('margin', '1000').ok);
+  assert.ok(g.officeDeskAction('lane', 'vesta', id).ok);
+  assert.match(g.getOfficeDesk().lane.blocker, /on-time loads|Bids reopen/);
+  let book = g.demand.vesta.competition;
+  book.owner = null;
+  book.record = Array(6).fill(true);
+  book.bidDay = g.day;
+  g = roundTrip(g);
+  play(g, 1);
+  assert.equal(g.demand.vesta.competition.owner, null);
+  assert.match(g.getOfficeDesk().lane.blocker, /margin/);
+  for (const hand of g.getFleetShip(id).crew) { hand.wage = hand.baseWage = 125; }
+  assert.ok(g.officeDeskAction('margin', '0').ok);
+  play(g, 1);
+  book = g.demand.vesta.competition;
+  assert.equal(book.owner, 'company', JSON.stringify({ lane: g.getOfficeDesk().lane, reports: g.getOfficeDesk().reports, book }));
+  assert.equal(g.demand.vesta.assignment.shipId, id);
+  assert.equal(g.getOfficeDesk().lane, null);
+  assert.ok(g.getOfficeDesk().reports.some(({ text }) => text.includes(name) && text.includes('first call')));
+});
+
+test('OD5 buying a fleet hull leaves the flagship’s established cargo in place', () => {
+  const g = newFleetCommandGame({ shipCount: 2 });
+  assert.ok(g.buyGoods('parts', 5).ok);
+  const hold = structuredClone(g.market.hold);
+  const used = { id: 'U-added-ship', name: 'Crane Watch', classId: 'warden', condition: 85, quirks: [], ageYears: 7, price: 95000, registry: 'NC-2345' };
+  g.shipMarket[g.ship.location] = { day: g.day, listings: [used] };
+  assert.ok(g.buyUsedForFleet(used.id, false).ok);
+  assert.equal(g.fleet.length, 2);
+  assert.deepEqual(g.market.hold, hold);
+});
+
+test('OD3 bought material rides in a saved hold before the depot and station open', () => {
+  let g = newFleetCommandGame({ shipCount: 2, seed: 1951 });
+  const { port } = COMPANY_SITE;
+  const { id } = g.fleet[0];
+  g.ship.location = port;
+  g.getFleetShip(id).ship.location = 'tern-kilns';
+  g.generateRecruitmentPool();
+  assert.ok(g.leaseCompanyOffice(port).ok);
+  hireDeskWorker(g, 'logistics', 'engineering');
+  assert.ok(g.developmentAction('file').ok);
+  assert.equal(g.developmentAction('start').ok, false);
+  assert.ok(g.developmentAction('supply', id).ok);
+  assert.equal(g.fleetCommandAction('ship-dispatch', id, 'bellows-station', 'hold').ok, false);
+  play(g, 1);
+  assert.equal(g.development.supply.shipment.good, 'metals');
+  assert.equal(g.development.stores.metals, 0);
+  assert.ok(g.development.supply.shipment.paid > 0);
+  g = roundTrip(g);
+  assert.ok(g.development.supply.shipment);
+  for (let stage = 0; stage < COMPANY_SITE.work.length; stage++) {
+    for (let i = 0; Object.values(g.getCompanyDevelopment().needs).some(Boolean) && i < 65; i++) play(g, 1);
+    assert.deepEqual(g.getCompanyDevelopment().needs, { metals: 0, parts: 0, food: 0 });
+    assert.ok(g.developmentAction('start').ok);
+    play(g, COMPANY_SITE.work[stage].days - 1);
+    assert.equal(g.development.stage, stage);
+    play(g, 1);
+    assert.equal(g.development.stage, stage + 1);
+  }
+  play(g, 1);
+  assert.equal(g.development.supply, null);
+  assert.equal(g.getFleetDockFee(port), 0);
+  assert.equal(g.getDockFee(port), 0);
+  assert.ok(g.moveOfficeIntoStation().ok);
+  g = roundTrip(g);
+  assert.equal(g.getCompanyOffice().active.owned, true);
+  assert.equal(g.getCompanyOffice().active.weeklyRent, 0);
+  const bill = g.getCashProjection(7).rows.find(({ station }) => station);
+  assert.equal(bill.station, COMPANY_SITE.yardUpkeep);
+  assert.ok(g.hasShipyard(port));
+  g.company.cash += designPrice({ frame: 'light', reactor: 'kiln', mission: 'probes' });
+  assert.ok(g.orderShip({ frame: 'light', reactor: 'kiln', mission: 'probes' }, 'Anvil Surveyor').ok);
+  const validated = validateSave(g.toSave());
+  assert.equal(validated.data.shipOrder.name, 'Anvil Surveyor');
+  assert.deepEqual(validated.repairs, []);
+  g = GameSession.fromSave(validated.data);
+  play(g, g.shipOrder.readyDay - g.day);
+  assert.ok(g.takeDeliveryToFleet(false).ok, g.lastMessage);
+  assert.equal(g.fleet.at(-1).ship.design.reactor, 'kiln');
+  g.market.hold.salvage = { qty: 4, cost: 360 };
+  const beforeProcessing = g.company.cash;
+  assert.ok(g.developmentAction('reclaim').ok, g.lastMessage);
+  assert.equal(g.company.cash, beforeProcessing - 180);
+  assert.equal(g.market.hold.salvage, undefined);
+  assert.equal(g.market.hold.parts.qty, 2);
+  assert.equal(g.market.hold.metals.qty, 1);
+  assert.equal(g.market.hold.parts.cost + g.market.hold.metals.cost, 540);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('SD1 a component refit preserves the hull, validates power and stores, and commits the quoted price', () => {
+  let g = newFleetCommandGame({ shipCount: 2 });
+  const design = { frame: 'medium', reactor: 'auxiliary', armor: 'reactive', hardpoints: 'rail', mission: 'jammer' };
+  const ship = buildShip({ design, name: 'Glass Watch', ageYears: 30, day: g.day, location: g.ship.location });
+  ship.captain = g.ship.captain;
+  g.ship = g.company.fleet[0] = ship;
+  assert.ok(ageWearMultiplier(ship, g.day) > 1);
+  const relic = { quirks: ['Two-century-old systems'] };
+  assert.equal(shipAge(relic, g.day), 200);
+  assert.equal(ageWearMultiplier(relic, g.day), 1);
+  assert.match(g.quoteYardRefit('reactor', 'standard').blocker, /draws.*power/);
+  assert.match(g.quoteYardRefit('reactor', 'kiln').blocker, /Anchorage/);
+  assert.equal(g.refitShip('reactor', 'standard').ok, false);
+  const quote = g.quoteYardRefit('mission', 'probes');
+  assert.equal(quote.blocker, null);
+  const cash = g.company.cash;
+  ship.compartments.hull = ship.integrity = 77;
+  assert.ok(g.refitShip('mission', 'probes').ok);
+  assert.equal(g.company.cash, cash - quote.price);
+  assert.equal(g.getCargoCapacity(), quote.cargo);
+  assert.equal(g.ship.ordnance.probes, 0);
+  assert.equal(g.ship.ageYears, 30);
+  assert.equal(g.ship.integrity, 77);
+  g = roundTrip(g);
+  assert.equal(g.ship.design.mission, 'probes');
+  assert.equal(g.ship.ageYears, 30);
+  assert.ok(g.restockFlightEquipment('flagship').ok, g.lastMessage);
+  assert.equal(g.ship.ordnance.probes, 4);
+});
+
+test('SD2 probes make a portable real survey fix without burning sweep fuel', () => {
+  let g = newFleetCommandGame({ shipCount: 2 });
+  const corridor = SURVEY_CORRIDORS.find(({ id }) => id === 'cold-thread');
+  const ship = buildShip({ design: { mission: 'probes', sensors: 'array' }, name: 'Headlight', location: 'mirror-basin-veil' });
+  ship.captain = g.ship.captain;
+  g.ship = g.company.fleet[0] = ship;
+  assert.ok(g.travel(corridor.from).ok);
+  const fuel = ship.fuel;
+  const site = 'mirror-basin-cold-return';
+  assert.ok(g.sweepSurvey(site, true).ok, g.lastMessage);
+  assert.equal(ship.fuel, fuel);
+  assert.equal(ship.ordnance.probes, 3);
+  assert.equal(g.sweepSurvey(site, true).ok, false);
+  assert.equal(ship.ordnance.probes, 3);
+  g = roundTrip(g);
+  assert.equal(g.ship.ordnance.probes, 3);
+  assert.equal(g.surveyCharts.records[corridor.id].fixes.length, 1);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

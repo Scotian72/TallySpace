@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.67**. See the [current game audit](docs/GAME-AUDIT-v3.6.58.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.68**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -79,7 +79,7 @@ Open **Mining claims** on the Bridge’s sector chart. Dock at a prospect, run a
 
 In **Fleet**, assign your ships to a group and choose a commander, contract type and role for each hull. A convoy can take three freighters and two escorts. A research group needs a science ship with a field lab plus a second ship with working sensors. A pirate fleet needs two armed escorts or strike ships, cargo space and a low-security port. Taking raids affects your company’s standing, reputation and legal Heat.
 
-At a **Shipyard**, pick a frame and fit the hold, armour, sensors, weapons and mission bay. Order a Ternwing drone tender, a Beacon laboratory ship, a Breakwater escort, or your own combination. More gear takes cargo room and heavier hulls need more crew and fuel. A finished build can become your flagship or join your fleet.
+At a **Shipyard**, pick one of seven frames and fit a reactor, drive, hold, armour, sensors, hardpoints, mission bay and quarters. Compare cargo, crew, fuel, speed and power before ordering. Excess demand prevents a build. Damage to the reactor cuts into that reserve, which can limit speed and disable powered equipment. A finished ship can take over as flagship or join your fleet. Existing designed flagships can replace one component at a time in **Refit**, where the yard quotes the cost and checks power, cargo and berths.
 
 In a flagship fight, autocannons are stronger close in and railguns favour stand-off range. Guided missiles work at long range and use magazines. Spaced armour absorbs blast damage, powered reactive plates help against rail hits, and jamming interferes with missile guidance. An equipped drone bay can launch a strike, screen, patch damaged systems, or substitute for a rig on a mining contract. Each use draws from the same stores. Replenish them in **Ship** or **Fleet** when the vessel is docked at a shipyard.
 
@@ -98,6 +98,13 @@ To keep a fleet on sector patrol, select it on the Bridge chart, choose a port, 
 Independent ships and active companies also send distress calls near your patrols. Their calls use the same **Patrol distress response** setting. A disabled drive needs a fit ship to bring the caller in. A raider attack needs working weapons or drones for the escort. Fleet radio shows the caller, deadline and the patrol’s ETA. Actual rescues spend fuel and raise your standing at ports across that sector, especially at the arrival port. Repeated rescues build a capped security bonus that lowers raider risk and gradually fades. Find the bonus on the sector chart or in **Regions**, and check **Public rescue reports** in Fleet for results.
 
 An outmatched commander puts a distress call in **Fleet radio** on the Bridge and Fleet screens. The battle advances each day while you keep working. Choose **Plot relief course** or **Send the flagship in** to respond. Use **Relief responder** to send an available ship or another fleet while your flagship keeps its own course. Fleet radio shows the estimated arrival day, updates it as the responder travels, and flags arrivals expected after the combat window. Relief ships screen or fight if they make it in time, then hold at the rendezvous. A late arrival updates the battle report with the actual day. Choose **Let captain handle it** or leave the call unanswered to let their existing orders play out. Check the formation’s **Battle reports** for the captain’s decision, the outcome, ship damage and whether relief arrived in time. A driven-off fleet stands down when it reaches port, and the contact can cost a contract or reduce its payment.
+
+## Headquarters and private shipyard
+
+- Open **Finances → Company office** at a port with offices to lease space. Hire shore staff from the local recruitment pool. The operations desk accepts an explicit list of ships or fleets, a minimum success chance and a daily margin floor. Dispatchers work within the captain’s spending limit and keep at least a week of recurring bills in reserve. A contract agent can bid on one delegated regular route once you have the required delivery record.
+- Visit **Kiln Anchorage** in the Cinder Belt and lease a construction berth. Build a depot, a station and then a private shipyard. Bring metals from Tern, parts from Bellows and food from Pipeside, or give a staffed freighter to the logistics officer. The supplier buys real stock, makes trips and reports each delivery.
+- Move your local office into the finished station to stop paying rent there. The station has weekly upkeep and covers company docking. The private yard orders the Kiln reactor, refits designed flagship hulls, replenishes expendables, and can strip recovered tech into parts and metal. The chart also shows short-haul supply work from Pipeside and Charfield.
+- A survey rack holds four probes, or six on a long-range tender. Use one at a survey lead for a fix without spending sweep fuel. Dock at a yard to restock. For uncharted jumps, separately pack food, water and a return fuel reserve.
 
 ## Direct company work
 
@@ -229,6 +236,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.68 — Headquarters and ship design
+
+- Rent offices, hire shore staff, and delegate ship dispatch and earned bids with spending and margin limits. Build out Kiln Anchorage with delivered materials and give the company a permanent headquarters and shipyard.
+- Fit an appropriately sized reactor to a custom hull, refit existing designed ships, carry finite survey probes, and reclaim parts and metals from salvaged tech. Older used hulls pick up extra wear.
+- The [fleet growth audit](docs/FLEET-GROWTH-v3.6.68.md) records a fresh four-hull career and 342 staged comparisons through five fleets.
 
 ### v3.6.67 — Pivot Research Station
 

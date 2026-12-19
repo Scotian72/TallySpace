@@ -6,6 +6,7 @@ export const CREDENTIALS = {
   'kejik-gate': { title: 'Gate Approach Navigation', jobs: ['Scouting', 'Survey'], sweep: true },
   'halvorsen-deep': { title: 'Vacuum Foundry Recovery', jobs: ['Mining', 'Salvage Lead'] },
   'penny-ferry': { title: 'Patient Transfer Watch', jobs: ['Emergency Delivery', 'Passenger'], rescue: 'drive' },
+  'cinder-anchorage': { title: 'Construction Dispatch', jobs: ['Freight', 'Emergency Delivery'] },
   'bellows-station': { title: 'Plate Handling and Hull Work', jobs: ['Freight', 'Scrapping'] },
   'prism-anchorage': { title: 'Debris Lane Forecasting', jobs: ['Survey', 'Salvage Lead'], sweep: true },
   'anchor-commons': { title: 'Common Carrier Handovers', jobs: ['Freight', 'Passenger'] },

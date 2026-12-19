@@ -3,11 +3,14 @@ import { systemById } from '../data/systems.js';
 import { formatTallies } from '../currency.js';
 import { payCurrentWages, updateWagePressure } from './WageArrears.js';
 import { chartKnown } from './Contacts.js';
-import { commandReadiness, trainDay } from './CrewCareer.js';
+import { commandReadiness, recordPosting, trainDay } from './CrewCareer.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
 import { SKILL_LABELS } from '../data/growth.js';
 import { departureReason, moraleDeparture } from './CrewDepartures.js';
 import { personalEffects, modValue } from './Modifiers.js';
+import { newOfficeDesk, loadOfficeDesk, releaseDeskPost } from './OfficeDesk.js';
+import { onHired, survivorHireBlocker } from './Characters.js';
+import { ownsStation } from './CompanyDevelopment.js';
 
 const maxHistory = 12;
 const validDay = (day, max) => Number.isSafeInteger(day) && day > 0 && day <= max;
@@ -51,6 +54,7 @@ export function setOfficeInstructor(s, name) {
   }
   const person = lease.crew.find((member) => member.name === name);
   if (!person) return s.say('Choose a crew member posted to this office.', false);
+  if (lease.desk.dispatch === name || lease.desk.deputy === name || lease.desk.logistics === name || lease.desk.agent === name) return s.say('Release this employee from their operations post first.', false);
   const blocker = instructorBlocker(person, TRAINING_PORTS[lease.port].skill);
   if (blocker) return s.say(blocker, false);
   lease.instructor = person.name;
@@ -60,6 +64,7 @@ export function setOfficeInstructor(s, name) {
 export function detachOfficeInstructor(s, person) {
   const lease = s.companyHq.active;
   if (lease?.instructor === person.name) lease.instructor = null;
+  releaseDeskPost(lease, person);
 }
 
 export function officeDailyCosts(s) {
@@ -77,14 +82,15 @@ export function officeTuition(s, port, fee) {
 function leaseQuote(s, port) {
   const site = COMPANY_HQ_SITES[port];
   if (!site) return null;
-  const deposit = site.weeklyRent * RULES.depositWeeks;
-  const due = deposit + site.weeklyRent;
+  const owned = ownsStation(s, port);
+  const weeklyRent = owned ? 0 : site.weeklyRent;
+  const deposit = weeklyRent * RULES.depositWeeks;
+  const due = deposit + weeklyRent;
   const blocker = s.companyHq.active ? 'Close your current lease before opening another office.'
-    : !s.fleetCommand.chartered ? 'Register a company charter first.'
     : !chartKnown(s, systemById[port].region) ? 'Confirm this chart first.'
     : s.ship.travelPlan || s.ship.location !== port ? 'Dock here with the flagship to sign.'
     : s.company.cash < due ? 'The company cannot cover the deposit and first week.' : null;
-  return { ...site, port, deposit, due, blocker };
+  return { ...site, port, weeklyRent, owned, deposit, due, blocker };
 }
 
 export function leaseOffice(s, port) {
@@ -93,10 +99,43 @@ export function leaseOffice(s, port) {
   s.company.cash -= quote.due;
   s.trackFinance({ otherExpense: quote.due });
   s.companyHq.active = {
-    port, opened: s.day, nextRent: s.day + RULES.rentDays, weeklyRent: quote.weeklyRent, deposit: quote.deposit,
-    rentPaid: quote.weeklyRent, payroll: 0, missed: 0, arrears: 0, crew: [], instructor: null, lessons: 0
+    port, opened: s.day, nextRent: s.day + RULES.rentDays, weeklyRent: quote.weeklyRent, owned: quote.owned, deposit: quote.deposit,
+    rentPaid: quote.weeklyRent, payroll: 0, missed: 0, arrears: 0, crew: [], instructor: null, lessons: 0, desk: newOfficeDesk()
   };
-  return s.say(`Opened ${quote.name} with ${quote.berths} shore berths. First week paid, rent due again on day ${s.day + RULES.rentDays}.`);
+  return s.say(quote.owned ? 'The headquarters opened on the company station.' : `Opened ${quote.name} with ${quote.berths} shore berths. First week paid, rent due again on day ${s.day + RULES.rentDays}.`);
+}
+
+export function moveOfficeIntoStation(s) {
+  const lease = s.companyHq.active;
+  if (!lease || lease.owned || lease.missed || !s.companyStationOnline(lease.port)
+    || s.ship.travelPlan || s.ship.location !== lease.port) return s.say('Meet the landlord at the operating station with the local lease current.', false);
+  s.company.cash += lease.deposit;
+  s.trackFinance({ income: lease.deposit });
+  Object.assign(lease, { deposit: 0, weeklyRent: 0, owned: true });
+  return s.say('Headquarters moved onto the company station. The landlord returned the office bond.');
+}
+
+export function hireOfficeStaff(s, index) {
+  const lease = s.companyHq.active;
+  if (!lease || s.ship.travelPlan || s.ship.location !== lease.port || s.recruitSystem !== lease.port) {
+    return s.say('Meet the local applicant while docked at your office.', false);
+  }
+  const roster = officeRoster(s);
+  if (lease.crew.length >= roster.ship.maxCrew) return s.say('Every office berth is filled.', false);
+  const person = s.company.availableCrew[index];
+  if (!person) return s.say('The applicant has left the hiring hall.', false);
+  const blocker = survivorHireBlocker(s, person);
+  if (blocker) return s.say(blocker, false);
+  const signing = s.crewDailyPay(person);
+  if (s.company.cash < signing) return s.say('The company cannot cover the signing pay.', false);
+  s.company.availableCrew.splice(index, 1);
+  s.company.cash -= signing;
+  s.trackFinance({ otherExpense: signing });
+  lease.crew.push(person);
+  onHired(s, person);
+  recordPosting(s, person, roster.ship, 'Hired ashore at ' + systemById[lease.port].short);
+  s.stats.hires++;
+  return s.say(person.name + ' joined the company office.');
 }
 
 export function closeOffice(s, reason = 'closed') {
@@ -139,7 +178,7 @@ export function advanceCompanyHq(s) {
       lease.rentPaid += due;
       lease.arrears = 0;
       lease.missed = 0;
-      s.log(`Paid company office rent of ${formatTallies(due)} at ${systemById[lease.port].short}.`);
+      if (due) s.log(`Paid company office rent of ${formatTallies(due)} at ${systemById[lease.port].short}.`);
     } else {
       lease.arrears = due;
       lease.missed += 1;
@@ -190,7 +229,7 @@ export function officeProblems(s) {
   const lease = s.companyHq.active;
   if (!lease) return [];
   const site = COMPANY_HQ_SITES[lease.port];
-  if (!s.fleetCommand.chartered || !site || lease.crew.length > site.berths) return ['Invalid company office or shore berth count'];
+  if (!site || lease.crew.length > site.berths) return ['Invalid company office or shore berth count'];
   const names = new Set([...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew), ...(s.derelict?.crew ?? [])].map(({ name }) => name));
   for (const person of lease.crew) {
     if (names.has(person.name) || person.isFounder || person.isPartner || person.post || (person.career?.course && person.career.course.port !== lease.port)) {
@@ -206,7 +245,7 @@ export function officeProblems(s) {
   return [];
 }
 
-export function loadCompanyHq(raw, day, toCrew, onboardNames) {
+export function loadCompanyHq(raw, day, toCrew, onboardNames, canOwn = false) {
   const book = newCompanyHq();
   const saved = raw?.active;
   if (saved && validSite(saved.port) && validDay(saved.opened, day) && validDay(saved.nextRent, day + RULES.rentDays)) {
@@ -222,13 +261,14 @@ export function loadCompanyHq(raw, day, toCrew, onboardNames) {
       if (member.career.course?.port !== saved.port) member.career.course = null;
       crew.push(member);
     }
-    const weeklyRent = Math.min(50000, amount(saved.weeklyRent)) || site.weeklyRent;
+    const owned = canOwn && saved.owned === true;
+    const weeklyRent = owned ? 0 : Math.min(50000, amount(saved.weeklyRent)) || site.weeklyRent;
     const missed = Math.min(RULES.missedRentLimit - 1, amount(saved.missed));
     book.active = { port: saved.port, opened: saved.opened, nextRent: saved.nextRent,
-      weeklyRent, deposit: Math.min(weeklyRent * RULES.depositWeeks, amount(saved.deposit)),
+      weeklyRent, owned, deposit: Math.min(weeklyRent * RULES.depositWeeks, amount(saved.deposit)),
       rentPaid: amount(saved.rentPaid), payroll: amount(saved.payroll), missed, arrears: weeklyRent * missed, crew,
       instructor: crew.some(({ name }) => name === saved.instructor) ? saved.instructor : null,
-      lessons: Math.min(day - saved.opened, amount(saved.lessons)) };
+      lessons: Math.min(day - saved.opened, amount(saved.lessons)), desk: loadOfficeDesk(saved.desk, crew, day) };
   }
   book.history = (Array.isArray(raw?.history) ? raw.history : []).slice(0, maxHistory).filter((record) => record && validSite(record.port)
     && validDay(record.day, day) && validDay(record.opened, record.day) && ['closed', 'evicted'].includes(record.reason))

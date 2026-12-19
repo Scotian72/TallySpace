@@ -1,6 +1,7 @@
 import { HQ_RULES } from '../data/companyHq.js';
+import { COMPANY_SITE } from '../data/companyDevelopment.js';
+import { stationUpkeep } from './CompanyDevelopment.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
-import { systemById } from '../data/systems.js';
 import { partyWages } from './Derelict.js';
 import { weeklyLoanBill } from './Loan.js';
 import { inDefault } from './DebtRecovery.js';
@@ -19,18 +20,21 @@ export function cashProjection(s, days = 14) {
   const ships = [s.ship, ...s.fleet.map(({ ship }) => ship)].map((ship) => {
     const port = ship.travelPlan?.to ?? ship.location;
     return { dockFrom: s.day + (ship.travelPlan?.daysRemaining ?? 0) + 1,
-      fee: ship === s.ship ? s.getDockFee(port) : systemById[port]?.dockFee ?? 0 };
+      fee: ship === s.ship ? s.getDockFee(port) : s.getFleetDockFee(port) };
   });
   let cash = s.company.cash;
   let dueDay = s.loan.nextDueDay;
   let balance = s.loan.balance;
   let rentDay = lease?.nextRent ?? null;
   let arrears = lease?.arrears ?? 0;
+  let stationDue = s.development?.due;
+  let upkeepArrears = s.development?.arrears ?? 0;
   let earliestGap = cash < 0 ? s.day : null;
   const rows = [];
   for (let day = s.day + 1; day <= s.day + days; day++) {
     let loan = 0;
     let rent = 0;
+    let station = 0;
     if (balance > 0 && day >= dueDay) {
       const bill = weeklyLoanBill(balance, s.loan.apr, s.loan.weeklyPayment);
       loan = inDefault(s) ? 0 : bill.payment;
@@ -42,11 +46,16 @@ export function cashProjection(s, days = 14) {
       arrears = 0;
       rentDay = day + HQ_RULES.rentDays;
     }
+    if (stationDue && day >= stationDue) {
+      station = stationUpkeep(s) + upkeepArrears;
+      upkeepArrears = 0;
+      stationDue += COMPANY_SITE.cycle;
+    }
     const dockFees = ships.reduce((total, ship) => total + (day >= ship.dockFrom ? ship.fee : 0), 0);
     const payroll = wages + (hasTeachingPay && day <= s.day + teachingDays ? HQ_RULES.teachingPay : 0);
-    cash -= payroll + dockFees + loan + rent;
+    cash -= payroll + dockFees + loan + rent + station;
     if (cash < 0) earliestGap ??= day;
-    rows.push({ day, wages: payroll, dockFees, loan, rent, cash });
+    rows.push({ day, wages: payroll, dockFees, loan, rent, ...(s.development?.due ? { station } : {}), cash });
   }
   return { rows, closingCash: cash, total: s.company.cash - cash, earliestGap };
 }

@@ -6,6 +6,7 @@ export const COMPANY_HQ_SITES = {
   'kejik-gate': { name: 'Kejik Approach Offices', weeklyRent: 1500, berths: 5 },
   'halvorsen-deep': { name: 'Halvorsen Foundry Offices', weeklyRent: 2100, berths: 6 },
   'penny-ferry': { name: 'Penny Ferry Aid Berths', weeklyRent: 1550, berths: 6 },
+  'cinder-anchorage': { name: 'Kiln Anchorage Registry Offices', weeklyRent: 1350, berths: 6 },
   'bellows-station': { name: 'Bellows Works Offices', weeklyRent: 1800, berths: 6 },
   'prism-anchorage': { name: 'Prism Surveyor Rooms', weeklyRent: 1750, berths: 5 },
   'anchor-commons': { name: 'Anchor Commons Company Hall', weeklyRent: 1600, berths: 7 },

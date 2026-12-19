@@ -182,13 +182,13 @@ export function newMiningPatrolGame({ seed = 1234, difficulty = 'normal', shipId
   return game;
 }
 
-export function newFleetCommandGame({ seed = 1235, difficulty = 'normal', shipId, shipCount = TASK_FLEET_RULES.groupLimit * TASK_FLEET_RULES.shipsPerGroup } = {}) {
+export function newFleetCommandGame({ seed = 1235, difficulty = 'normal', shipId, shipCount = TASK_FLEET_RULES.groupLimit * TASK_FLEET_RULES.shipsPerGroup, hulls } = {}) {
   const game = newTestGame({ seed, difficulty, shipId });
   game.company.cash = shipCount * 300000 + 300000;
   game.reputation = 65;
   game.gateLicence = { day: game.day };
   if (!game.fleetCommandAction('charter').ok) throw new Error(game.lastMessage);
-  const classes = [
+  const classes = hulls ?? [
     'mule', 'mule', 'mule', 'warden', 'warden',
     'pathfinder', 'pathfinder', 'pathfinder', 'warden', 'warden',
     'warden', 'warden', 'pathfinder', 'mule', 'mule',

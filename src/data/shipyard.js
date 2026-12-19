@@ -12,42 +12,51 @@ import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS } from './outerShipyards.js';
 export const FRAMES = {
   light: {
     id: 'light', name: 'Light frame', blurb: 'Courier and scout size. Cheap to run, small jobs.',
-    price: 118000, buildDays: 14, layout: 'old-cutter', length: 150,
+    output: 17, price: 118000, buildDays: 14, layout: 'old-cutter', length: 150,
     minCrew: 2, optimalCrew: 4, maxCrew: 6, utilitySlots: 3, fuelCapacity: 85, dailyFuel: 3, cargoCapacity: 70, contractScale: 0.85
   },
   medium: {
     id: 'medium', name: 'Medium frame', blurb: 'The all-rounder. Escort, passenger and mixed work.',
-    price: 162000, buildDays: 21, layout: 'old-corvette', length: 195,
+    output: 24, price: 162000, buildDays: 21, layout: 'old-corvette', length: 195,
     minCrew: 3, optimalCrew: 6, maxCrew: 9, utilitySlots: 4, fuelCapacity: 100, dailyFuel: 4, cargoCapacity: 140, contractScale: 1.15
   },
   heavy: {
     id: 'heavy', name: 'Heavy frame', blurb: 'A proper freighter. Big holds and big contracts.',
-    price: 218000, buildDays: 28, layout: 'old-freighter', length: 235,
+    output: 28, price: 218000, buildDays: 28, layout: 'old-freighter', length: 235,
     minCrew: 4, optimalCrew: 8, maxCrew: 12, utilitySlots: 4, fuelCapacity: 125, dailyFuel: 5, cargoCapacity: 240, contractScale: 1.6
   },
   ferry: {
     id: 'ferry', name: 'Packet ferry', yard: 'penny-ferry', blurb: 'A low-payroll passenger packet. Good bunks and a small hold.',
-    price: 130000, buildDays: 17, layout: 'old-cutter', length: 165,
+    output: 18, price: 130000, buildDays: 17, layout: 'old-cutter', length: 165,
     minCrew: 2, optimalCrew: 4, maxCrew: 7, utilitySlots: 3, fuelCapacity: 88, dailyFuel: 3, cargoCapacity: 90, contractScale: 0.95
   },
   tender: {
     id: 'tender', name: 'Long-range tender', yard: 'drift-anchor', blurb: 'Extra fuel and berths for work beyond the reliable depots.',
-    price: 186000, buildDays: 24, layout: 'old-corvette', length: 200,
+    output: 24, price: 186000, buildDays: 24, layout: 'old-corvette', length: 200,
     minCrew: 3, optimalCrew: 6, maxCrew: 9, utilitySlots: 4, fuelCapacity: 155, dailyFuel: 4, cargoCapacity: 120, contractScale: 1.15
   },
   flight: {
     id: 'flight', name: 'Flight tender', blurb: 'Two crewed craft racks and room for a deep drone magazine. Expensive to fuel and crew.',
-    price: 265000, buildDays: 32, layout: 'bulk', length: 255, droneCapacity: 7, flightDeck: true,
+    output: 30, price: 265000, buildDays: 32, layout: 'bulk', length: 255, droneCapacity: 7, flightDeck: true,
     minCrew: 5, optimalCrew: 9, maxCrew: 14, utilitySlots: 5, fuelCapacity: 145, dailyFuel: 7, cargoCapacity: 175, contractScale: 1.55
   },
   bulk: {
     id: 'bulk', name: 'Bulk frame', blurb: 'A deep-space workhorse. The biggest jobs in the Reach, and the biggest payroll.',
-    price: 318000, buildDays: 35, layout: 'bulk', length: 275,
+    output: 35, price: 318000, buildDays: 35, layout: 'bulk', length: 275,
     minCrew: 6, optimalCrew: 11, maxCrew: 16, utilitySlots: 5, fuelCapacity: 165, dailyFuel: 7, cargoCapacity: 380, contractScale: 2.15
   }
 };
 
 export const COMPONENTS = {
+  reactor: {
+    label: 'Reactor',
+    options: {
+      compact: { name: 'Compact reactor', price: 0, output: -4, effects: { fuelUseMult: 0.94, cargo: 8 }, blurb: 'Trades four points of output for lower fuel burn and eight cargo spaces.' },
+      standard: { name: 'Standard reactor', price: 0, output: 0, effects: {}, blurb: 'Provides the frame’s rated reactor output.' },
+      auxiliary: { name: 'Auxiliary reactor bank', price: 28000, output: 7, effects: { cargo: -12, fuelUseMult: 1.05 }, blurb: 'Seven extra output points. Costs cargo room and increases fuel burn.' },
+      kiln: { name: 'Kiln load-sharing plant', price: 41000, output: 10, yard: 'cinder-anchorage', effects: { cargo: -10, fuelUseMult: 1.03 }, blurb: 'Only built in the company yard at Kiln Anchorage. Supplies heavy weapons and powered armour together.' }
+    }
+  },
   drive: {
     label: 'Drive',
     options: {
@@ -101,6 +110,7 @@ export const COMPONENTS = {
     label: 'Mission bay',
     options: {
       empty: { name: 'General storage', price: 0, effects: {}, blurb: 'Leave the bay clear and keep the full hold.' },
+      probes: { name: 'Survey probe rack', price: 18000, effects: { cargo: -10, success_Scouting: 4 }, blurb: 'Four expendable probes, or six on a tender. Take a fix without burning survey fuel.' },
       lab: { name: 'Field laboratory', price: 34000, effects: { cargo: -22, success_Survey: 8, success_Prospecting: 6 }, blurb: 'Runs fleet research when the sensors are working. Costs 22 cargo space.' },
       drones: { name: 'Multi-role drone bay', price: 46000, effects: { cargo: -32 }, blurb: 'Deploy uncrewed strike, screen, repair or mining sorties from one pool of stores. Flight tenders carry more.' },
       jammer: { name: 'Electronic warfare bay', price: 32000, effects: { cargo: -15 }, blurb: 'Spoils incoming guided missiles while sensors are working. Adds no protection against direct fire.' }
@@ -123,7 +133,7 @@ export const COMPONENT_SLOTS = Object.keys(COMPONENTS);
 export const SHIP_CLASSES = {
   ternwing: { name: 'Ternwing drone tender', maker: 'Canaan Orbital Works', design: { frame: 'flight', drive: 'standard', hold: 'standard', armor: 'spaced', sensors: 'nav', hardpoints: 'light', mission: 'drones', quarters: 'standard' }, blurb: 'An auxiliary carrier with compact fighters and a deep magazine for uncrewed sorties.', customOnly: true },
   beacon: { name: 'Beacon research ship', maker: 'Kejik Survey Office', design: { frame: 'light', drive: 'economy', hold: 'standard', armor: 'standard', sensors: 'array', hardpoints: 'none', mission: 'lab', quarters: 'standard' }, blurb: 'A quiet, economical laboratory ship with a survey array.', customOnly: true },
-  breakwater: { name: 'Breakwater fleet escort', maker: 'Kestral Defense Yards', design: { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'reactive', sensors: 'nav', hardpoints: 'rail', mission: 'jammer', quarters: 'standard' }, blurb: 'A railgun escort with powered plating and a guidance jammer.', customOnly: true },
+  breakwater: { name: 'Breakwater fleet escort', maker: 'Kestral Defense Yards', design: { frame: 'medium', reactor: 'auxiliary', drive: 'standard', hold: 'standard', armor: 'reactive', sensors: 'nav', hardpoints: 'rail', mission: 'jammer', quarters: 'standard' }, blurb: 'A railgun escort with powered plating and a guidance jammer.', customOnly: true },
   kestrel: { name: 'Kestrel-class courier', maker: 'Aster Reach Labs', design: { frame: 'light', drive: 'sprint', hold: 'standard', armor: 'light', sensors: 'nav', hardpoints: 'none', quarters: 'standard' }, blurb: 'Fast, light and thirsty. Built for rush jobs.' },
   pathfinder: { name: 'Pathfinder survey ship', maker: 'Kejik Survey Office', design: { frame: 'light', drive: 'economy', hold: 'standard', armor: 'standard', sensors: 'array', hardpoints: 'none', quarters: 'comfort' }, blurb: 'Long legs, good eyes. Blackline survey crews swear by them.' },
   warden: { name: 'Warden-class frigate', maker: 'Kestral Defense Yards', design: { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'basic', hardpoints: 'heavy', quarters: 'bunks' }, blurb: 'A retired patrol hull. Made for escort work.' },

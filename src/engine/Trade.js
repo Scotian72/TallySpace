@@ -313,11 +313,12 @@ export function consumeCargo(s, good, qty) {
   return used;
 }
 
-export function recoverCargo(s, good, qty) {
+export function recoverCargo(s, good, qty, cost = 0) {
   const recovered = Math.min(qty, holdFree(s));
   if (recovered <= 0) return 0;
   const row = s.market.hold[good] ??= { qty: 0, cost: 0, since: s.day };
   row.qty += recovered;
+  row.cost += Math.round(cost * recovered / qty);
   return recovered;
 }
 
