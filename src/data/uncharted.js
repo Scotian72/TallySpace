@@ -1,0 +1,122 @@
+import { ASHFALL, ASHFALL_RIVALS, ASHFALL_SITES } from './ashfall.js';
+
+export const EXPEDITION_RULES = {
+  returnBuffer: 2, reserveFuel: 16, fuelPerBerth: 4, repairParts: 2, repairPoints: 10
+};
+
+const approach = (id, name, short, x, y, security, text) => ({ id, name, short, x, y, security, text });
+const site = (name, water, material, approachNotes, needs, report) => ({ name, water, material, approach: approachNotes, needs, report });
+
+export const UNCHARTED = [
+  {
+    ...ASHFALL, id: ASHFALL.region, name: 'Ashfall Verge', short: 'Ashfall', atlas: [65, 4], nebula: ['#632b28', '#272d4d'],
+    blurb: 'Unmaintained crossings, abandoned hulls and worlds with no berths.',
+    description: 'Far Berth is the only way back into the maintained network. The loudest signals draw salvage crews and raiders.',
+    cacheFuel: 12, threat: 60, rivalDays: [10, 17], rivals: ASHFALL_RIVALS,
+    bearing: { name: 'Ashfall Bearing', days: 3, exits: [[38, 290, 'Ashfall'], [64, 183, 'Far Berth']],
+      sites: ['pressure-keel', 'cold-shoal', 'ashfall-dust'],
+      lead: 'Two Longward watches heard an echo from beyond the maintained network. Survey it before committing to a jump.' },
+    approaches: [
+      approach(ASHFALL.entry, 'Dead Repeater', 'Repeater', 105, 181, 22, 'A silent transponder marks the jump back to Far Berth. A sealed reserve tank hangs beneath its aerial.'),
+      approach(ASHFALL.wreck, 'Pale Vault', 'Pale Vault', 287, 68, 9, 'A broken convoy is shedding cargo in slow rotation. Other recovery crews are on their way.'),
+      approach(ASHFALL.spring, 'Stillwater Moon', 'Stillwater', 313, 277, 18, 'A cold moon with dark terraces below the dust line.'),
+      approach(ASHFALL.shelf, 'Rook Shelf', 'Rook Shelf', 491, 171, 13, 'A spread of metallic rock in a steep orbit. No beacon has been erected.')
+    ],
+    sites: {
+      [ASHFALL.spring]: { ...ASHFALL_SITES[ASHFALL.spring], water: 'Buried ice', material: 'Basalt and aggregate', approach: 'Short landing windows', needs: ['parts', 'food'] },
+      [ASHFALL.shelf]: { ...ASHFALL_SITES[ASHFALL.shelf], water: 'None detected', material: 'Nickel', approach: 'Easy approach to a stable shelf', needs: ['water', 'parts', 'food'] }
+    },
+    areas: [
+      ['ashfall-dust', 'Repeater Dust', 'wild'], ['ashfall-tugs', 'Broken Tugs', 'wild'],
+      ['ashfall-shadow', 'Stillwater Shadow', 'wild'], ['ashfall-rim', 'Rook Rim', 'wild']
+    ],
+    lanes: [
+      [ASHFALL.entry, ASHFALL.wreck, 'ashfall-dust', 'ashfall-tugs'], [ASHFALL.entry, ASHFALL.spring, 'ashfall-dust', 'ashfall-shadow'],
+      [ASHFALL.wreck, ASHFALL.shelf, 'ashfall-tugs', 'ashfall-rim'], [ASHFALL.spring, ASHFALL.shelf, 'ashfall-shadow', 'ashfall-rim']
+    ]
+  },
+  {
+    id: 'cinder-veil', name: 'Cinder Veil', short: 'Cinder Veil', atlas: [46, 45], nebula: ['#944322', '#34304d'],
+    crossing: 'veil-drift', staging: 'slag-hook', entry: 'veil-pivot', wreck: 'veil-wreck',
+    packedDays: 15, cacheFuel: 8, threat: 66, rivalDays: [8, 13], rivals: ['Red Winch Recovery', 'Bent Rail Salvage'],
+    salvageUnits: 22, towFee: 12000,
+    blurb: 'Metal-rich rocks, close raider patrols and a short way back to Slag Hook.',
+    description: 'Raiders watch the warm exhaust of ships coming through the Veil. Here, a claim can be close to the Cinder market and still be hard to supply.',
+    bearing: { name: 'Veil Drift', days: 2, exits: [[558, 317, 'Veil'], [63, 177, 'Slag Hook']],
+      sites: ['hook-dark', 'stood-chain', 'veil-dust'],
+      lead: 'The Hook tugs keep hearing an engine echo behind the Standing Chain. A second bearing would put it on the chart.' },
+    approaches: [
+      approach('veil-pivot', 'Pivot Beacon', 'Pivot', 106, 176, 24, 'A tumbling beacon marks the return bearing. Its fuel bladder is nearly empty.'),
+      approach('veil-wreck', 'Cutlass Grave', 'Cutlass', 283, 71, 8, 'A ore hauler was cut in two along the hold. The cut edges still glow in infrared.'),
+      approach('veil-basin', 'Silt Basin', 'Silt', 291, 280, 19, 'Dust pools in the basin, but the high ridges hold frozen brine.'),
+      approach('veil-ridge', 'Hammer Ridge', 'Hammer', 482, 188, 12, 'Iron and cobalt are visible in the exposed ridge. The return approach is in plain view.')
+    ],
+    sites: {
+      'veil-basin': site('Silt Basin', 'Salty ice', 'Clay and aggregate', 'Low visibility on final approach', ['parts', 'medicine'],
+        'The brine will keep a small camp supplied after filtration. Dust eats bearings and blocks sight of traffic on approach.'),
+      'veil-ridge': site('Hammer Ridge', 'None detected', 'Iron and cobalt', 'Straight approach exposed to raiders', ['water', 'food', 'parts'],
+        'An ore loader could work here with little excavation. Every tank of water would have to come through the Veil.')
+    },
+    areas: [['veil-dust', 'Veil Dust', 'wild'], ['veil-coal', 'Coal Wake', 'wild'], ['veil-cut', 'The Cut', 'wrecks'], ['veil-blind', 'Blind Ridge', 'wild']],
+    lanes: [['veil-pivot', 'veil-wreck', 'veil-dust', 'veil-cut'], ['veil-pivot', 'veil-basin', 'veil-coal'],
+      ['veil-wreck', 'veil-ridge', 'veil-cut', 'veil-blind'], ['veil-basin', 'veil-ridge', 'veil-blind']]
+  },
+  {
+    id: 'vesper-static', name: 'Vesper Static', short: 'Vesper', atlas: [47, 88], nebula: ['#4b4390', '#0d6871'],
+    crossing: 'vesper-thread', staging: 'refraction', entry: 'vesper-chime', wreck: 'vesper-archive',
+    packedDays: 18, cacheFuel: 0, threat: 53, rivalDays: [11, 17], rivals: ['Prism Recovery', 'Two Lamps Survey'],
+    salvageUnits: 34, towFee: 18000,
+    blurb: 'Charged dust swallows radio bearings. Caves promise refuge from the storms.',
+    description: 'The region has no emergency fuel cache. Ion damage can cost a scout its readings, and scavengers use the quiet gaps to cross between wrecks.',
+    bearing: { name: 'Vesper Thread', days: 3, exits: [[548, 97, 'Vesper'], [67, 193, 'Refraction']],
+      sites: ['blind-meridian', 'prism-lines', 'vesper-rattle'],
+      lead: 'Refraction recorded a dead interval that repeats on the Prism weather feed. Find out which side of the storm it comes from.' },
+    approaches: [
+      approach('vesper-chime', 'Dead Chime', 'Chime', 95, 189, 20, 'A row of cracked ceramic masts catches the return signal. No fuel was left behind.'),
+      approach('vesper-archive', 'Broken Archive', 'Archive', 290, 68, 14, 'Data canisters drift among hulls that were burned from the inside.'),
+      approach('vesper-vault', 'Shelter Vault', 'Shelter', 303, 270, 26, 'The basalt is cut with caves wide enough to land a tug. Low light masks inbound ships.'),
+      approach('vesper-spine', 'Coil Spine', 'Spine', 500, 183, 18, 'The exposed ridge holds a belt of conductive minerals.')
+    ],
+    sites: {
+      'vesper-vault': site('Shelter Vault', 'Ice inside the caves', 'Basalt and ceramics', 'Sheltered landing with a blind final turn', ['food', 'parts'],
+        'A small crew could shelter in the basalt. A beacon and redundant sensors would be the first major delivery.'),
+      'vesper-spine': site('Coil Spine', 'Trace ice', 'Conductive copper salts', 'Ion fronts cross the only broad landing strip', ['water', 'parts', 'medicine'],
+        'The salts have industrial value. Unshielded incoming ships would need to wait out the static or risk their instruments.')
+    },
+    areas: [['vesper-rattle', 'Mast Rattle', 'ion'], ['vesper-breach', 'Blue Breach', 'ion'], ['vesper-pocket', 'Quiet Pocket', 'wild'],
+      ['vesper-sparks', 'Sheet Sparks', 'ion']],
+    lanes: [['vesper-chime', 'vesper-archive', 'vesper-rattle', 'vesper-breach'], ['vesper-chime', 'vesper-vault', 'vesper-rattle', 'vesper-pocket'],
+      ['vesper-vault', 'vesper-spine', 'vesper-pocket', 'vesper-sparks']]
+  },
+  {
+    id: 'rime-expanse', name: 'Rime Expanse', short: 'Rime', atlas: [90, 40], nebula: ['#354671', '#8d9db9'],
+    crossing: 'rime-passage', staging: 'blue-terminus-proof', entry: 'rime-loom', wreck: 'rime-debris',
+    packedDays: 22, cacheFuel: 18, threat: 69, rivalDays: [13, 21], rivals: ['Latchkey Recovery', 'Blue Glass Salvage'],
+    salvageUnits: 42, towFee: 24000,
+    blurb: 'Long crossings, deep ice and cold refuges at the edge of the far chart.',
+    description: 'The return to Last Proof takes a long burn. Ice can sustain a camp, but food, heat exchangers and medicine would have to make the crossing.',
+    bearing: { name: 'Rime Passage', days: 4, exits: [[541, 113, 'Rime'], [55, 202, 'Last Proof']],
+      sites: ['blue-terminus-proof-chain', 'blue-terminus-first-return-wreck', 'rime-needles'],
+      lead: 'Last Proof logged a propulsion echo beyond the old return wreck. Verify the beacon before charging the drive.' },
+    approaches: [
+      approach('rime-loom', 'Loom Beacon', 'Loom', 108, 189, 17, 'Curved rods still mark the return. A buried tanker pod reads half-full.'),
+      approach('rime-debris', 'Glass Reliquary', 'Reliquary', 278, 70, 9, 'A wrecked courier convoy has good containers and no live transponders.'),
+      approach('rime-well', 'Frostwell', 'Frostwell', 287, 279, 23, 'Clean ice is visible in deep blue gullies. Sunlight barely reaches the surface.'),
+      approach('rime-moraine', 'Cinder Moraine', 'Moraine', 486, 182, 11, 'Dark rock has collected around an old impact basin. Pirates could watch both approaches.')
+    ],
+    sites: {
+      'rime-well': site('Frostwell', 'Extensive clean ice', 'Ice and workable silicates', 'Wind and poor light on descent', ['food', 'medicine', 'parts'],
+        'There is enough water for a sizeable settlement. The people living here would need imported food and long-lived heating gear.'),
+      'rime-moraine': site('Cinder Moraine', 'Thin frost', 'Iron and broken alloy', 'Approaches are visible from the wreck corridor', ['water', 'parts', 'food'],
+        'Scrap and raw metal are plentiful. Any extraction camp would have to budget for water convoys and a regular escort.')
+    },
+    areas: [['rime-needles', 'Needle Ice', 'wild'], ['rime-rubble', 'Opaque Rubble', 'wild'],
+      ['rime-mist', 'Gully Mist', 'ice'], ['rime-dark', 'Deep Frost', 'wild'], ['rime-cross', 'Lost Bearing', 'signal']],
+    lanes: [['rime-loom', 'rime-debris', 'rime-needles', 'rime-rubble'], ['rime-loom', 'rime-well', 'rime-needles', 'rime-mist'],
+      ['rime-debris', 'rime-moraine', 'rime-rubble', 'rime-dark'], ['rime-well', 'rime-moraine', 'rime-mist', 'rime-cross'],
+      ['rime-debris', 'rime-well', 'rime-cross']]
+  }
+];
+
+export const UNCHARTED_BY_REGION = Object.fromEntries(UNCHARTED.map((sector) => [sector.id, sector]));
+export const UNCHARTED_BY_STAGING = Object.fromEntries(UNCHARTED.map((sector) => [sector.staging, sector]));

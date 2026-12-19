@@ -10,3 +10,42 @@ export const crewArchetypes = [
   { name: 'Gate Technician', names: ['Asha Vale', 'Noel Kest', 'Iven Ro'], baseAttributes: { command: 48, navigation: 70, engineering: 66, tactical: 44, resolve: 60 }, wage: 175 },
   { name: 'Security Contractor', names: ['Brant Cole', 'Nyx Arden', 'Kellan Brant'], baseAttributes: { command: 62, navigation: 50, engineering: 45, tactical: 82, resolve: 68 }, wage: 200 }
 ];
+
+// A couple of working berths shape the local pool. The rest can be anyone.
+export const PORT_RECRUITMENT = {
+  'arclight-yard': ['Dockside Mechanic', 'Salvage Rat'],
+  'hollow-drift': ['Salvage Rat', 'Security Contractor'],
+  'kejik-gate': ['Ex-Navy Officer', 'Veteran Pilot'],
+  'penny-ferry': ['Gate Technician', 'Frontier Medic'],
+  'little-haven': ['Frontier Medic', 'Corporate Clerk'],
+  'ember-wells': ['Salvage Rat', 'Dockside Mechanic'],
+  'coldstock': ['Dockside Mechanic', 'Salvage Rat'],
+  'ninefold-signal': ['Veteran Pilot', 'Gate Technician'],
+  'last-survey': ['Veteran Pilot', 'Salvage Rat'],
+  'loam-crown-graft': ['Frontier Medic', 'Corporate Clerk'],
+  'basalt-reaches-anvil': ['Dockside Mechanic', 'Salvage Rat'],
+  'mirror-basin-facet': ['Gate Technician', 'Veteran Pilot'],
+  'anchor-fens-fender': ['Ex-Navy Officer', 'Security Contractor'],
+  'signal-reach-breadboard': ['Dockside Mechanic', 'Gate Technician'],
+  'winter-span-blanket': ['Frontier Medic', 'Veteran Pilot'],
+  'juniper-sound-school': ['Veteran Pilot', 'Rookie Spacer'],
+  'iron-choir-keel': ['Salvage Rat', 'Dockside Mechanic'],
+  'gloam-tract-eye': ['Gate Technician', 'Salvage Rat'],
+  'blue-terminus-bridge': ['Dockside Mechanic', 'Ex-Navy Officer']
+};
+
+export const SURVIVOR_PROFILES = {
+  raid: { vessel: 'raided freighter', professions: ['Salvage Rat', 'Veteran Pilot', 'Dockside Mechanic'], boundary: 'civilian' },
+  belt: { vessel: 'ore tender', professions: ['Salvage Rat', 'Dockside Mechanic'], boundary: 'civilian' },
+  wrecks: { vessel: 'salvage tug', professions: ['Salvage Rat', 'Dockside Mechanic'], boundary: 'civilian' },
+  ice: { vessel: 'water tanker', professions: ['Dockside Mechanic', 'Veteran Pilot'], boundary: 'legal' },
+  traffic: { vessel: 'passenger tender', professions: ['Frontier Medic', 'Gate Technician'], boundary: 'legal' },
+  deep: { vessel: 'survey cutter', professions: ['Veteran Pilot', 'Gate Technician'], boundary: 'civilian' }
+};
+
+export const SURVIVOR_TERMS = {
+  civilian: 'Civilian work only. Will defend the ship, but refuses escort, bounty hunting and illicit contracts.',
+  legal: 'Licensed jobs only. Refuses illicit contracts.'
+};
+
+export const SURVIVOR_BERTH_DAYS = 14;

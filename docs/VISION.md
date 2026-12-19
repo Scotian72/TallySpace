@@ -1,0 +1,212 @@
+# TallySpace: the long game
+
+*From one battered ship to a company, a spaceport, a yard, capital ships and, if the money and the moment are right, a colony of your own.*
+
+This document is the long-range plan. [ROADMAP.md](ROADMAP.md) tracks the next few versions; this one says where they are going and why. It is written to stay grounded: every system costs upkeep, takes time and distance, wears out, and needs people.
+
+---
+
+## 1. The dream in one paragraph
+
+You start with one ship, a loan and a small crew. Nothing tells you what kind of company to be. You can haul freight, carry passengers, hunt bounties, scout and survey, escort convoys, mine, scrap wrecks, run blockades, or turn pirate and live with the price on your head. As the money comes in you hire better people and they grow into officers. You add ships, then lease a berth, then buy a spaceport and build it out: warehouses, a repair and maintenance facility, defences, and finally your own construction yard where you design ships on a balanced point system. Factions and rival companies push back. Your company can raise money on a stock exchange, or take a rival over through one. At the top end, carriers and capital ships take whole wings of small craft on a single contract. If you find the right world and can afford it, you charter a colony and start a small empire of your own.
+
+## 2. What the classics teach
+
+We borrow **mechanics and lessons**, never names, characters, art, music or settings. TallySpace stays its own place: the Reach, the Shoals and what lies past them.
+
+| Game | What it does best | What we take |
+|---|---|---|
+| **Elite** (1984) and its successors | Total freedom from a single ship: trade, bounty hunting, mining or piracy, with a combat rank and a legal status that follows you | Open career paths; a **legal status** per faction (clean, wanted, notorious) with bounties on *you* if you turn pirate; a public career rank |
+| **Privateer** | A mission board with variety (cargo, patrol, bounty, scout, defend), factions whose opinion moves with who you work for and who you shoot | **Contract families**; faction standing changed by the job itself (hunting pirates pleases the militia and angers the clans) |
+| **Wing Commander** | Wingmen with personalities and kill records; a carrier as home; missions that branch on success or failure | Crew who remember (begun in v2.7); **carriers** as mobile bases; campaign arcs that branch |
+| **Star Control II** | A starbase you rebuild into a hub; distinct alien species with personality; landing to gather resources; modular flagship upgrades | **Headquarters** upgraded step by step; species that are cultures, not stat blocks; modular ship interiors |
+| **Starflight** | Crew trained at the starport for money; a science officer; surveying planets for minerals; getting paid for finding worlds fit to colonise | **Paid training** as a money sink; a **Science Officer** post; **prospecting** contracts; colony-site surveys that lead to the colony stretch goal |
+| **Star Trek games** (Starfleet Command, Bridge Commander, Birth of the Federation) | Ship classes with a balanced point value; bridge officers by station; power allocation; an empire layer with colonies | **Point-budget ship design** (every hull has a budget, every part has a cost); officer stations; a light empire layer at the very end |
+| **X series** | Build stations and factories, run a trade empire, fly carriers and capitals | **Station building**, supply chains for the HQ, fleets with carriers |
+| **Starsector** | Officers with skills, ships fitted from an ordnance-point budget, colonies with industries, carriers with fighter bays, factions at war | **Point budgets**, **hull mods**, **colonies with industries**, carriers with **hangar bays** |
+| **Escape Velocity** | Missions, factions, buying any ship, eventually dominating planets for tribute | A clear ladder from courier to power; faction storylines |
+| **Offworld Trading Company** | Companies compete on an exchange: buy rival shares and take them over | A **stock exchange** where you and the rivals can buy each other out |
+| **Football Manager / Out of the Park Baseball** | Attribute cards, ratings, value, wage demands, development curves, scouting | Role ratings, market value, raises and potential (begun in v2.8) |
+
+## 3. Pillars
+
+1. **Start small, end big, and every step is earned.** No jump from one ship to an empire; each tier needs the money, the people and the reputation of the one before.
+2. **Grounded systems.** Fuel, wear, wages, upkeep, travel time, insurance, interest. Nothing is free to own. Bigger things cost more to run.
+3. **People matter most.** Ships are tools; crews and officers are the company. They grow by doing the work, remember what you did, and can leave.
+4. **Many ways to make money, each with a cost.** Piracy pays fast and closes doors. Mining is steady and slow. Bounty hunting needs guns and nerve.
+5. **Stories that build over time.** Characters, factions and rivals carry plot threads across years of play, like a book series.
+6. **Readable.** Every number has a "where does this come from" explanation, as the Ship tab already does for bonuses.
+
+## 4. The systems, and how they connect
+
+```
+ People ──► Ships ──► Contracts ──► Money ──► Company growth
+   ▲          ▲           │            │          │
+   │          │           ▼            ▼          ▼
+ Training   Yards ◄── Headquarters ◄── Stock & loans   Factions & rivals
+   ▲                       │                          │
+   └──── Colony ◄──────────┴──────── Reputation & legal status
+```
+
+### 4.1 People (built: v2.0 to v2.8)
+- **Done:** skills (Leadership, Piloting, Engineering, Tactical), levels, potential as a real ceiling, growth by doing, officer posts with ranks, mentoring, specialties earned from job records, traits earned and lost, role ratings, market value, raise requests, six written characters.
+- **Next:**
+  - More posts: **Science Officer** (survey, scouting and prospecting), **Quartermaster** (pay, trade and cargo handling) and **Medic** (healing and injuries).
+  - **Paid training** at stations and later at your HQ.
+  - Crew relationships (friendships and friction between pairs).
+  - Arcs for the starting companions and the founder.
+
+### 4.2 Work of every kind (next big step)
+Contracts grouped into families, each needing the right ship and people:
+
+| Family | Contracts | Needs | Risk |
+|---|---|---|---|
+| Transport | Freight, passengers, emergency delivery, colonists, livestock, hazardous cargo | Hold, quarters, life support | Low to medium |
+| Security | Escort, patrol, **bounty hunting** (named targets who fight back), station defence | Weapons, armour, Tactical | High |
+| Exploration | Survey, **scouting** (find and report), **prospecting** (find ore bodies), **colony-site surveys** | Sensors, range, Science | Medium; deep space is far from help |
+| Extraction | **Mining** (asteroids, rings), **scrapping** (break up wrecks for metal), salvage, gas harvesting | Mining gear, hold, Engineering | Medium; wear-heavy |
+| Shadow | **Smuggling**, **piracy** (raid shipping) | Speed, weapons, a crew willing to do it | Very high; raises your *wanted* level with the faction you robbed |
+
+Combat stays **resolved, not twitch**: ships get attack, defence, sensors and speed ratings, and officers and crew skill shape the odds. That keeps it a management game.
+
+### 4.3 Factions and rivals
+- **4 to 6 factions** that own stations: a patrol authority, the gate authority, the Halvorsen Consortium, the free colonies, and pirate clans who run a few black-market ports.
+- **Standing per faction** sits on top of the per-station standing that already exists. Work for one and its enemies notice.
+- **Legal status** per faction: clean, suspect, wanted, notorious. Wanted ships get hunted, are refused docking and pay fines. Bounties are posted on you, and other hunters take them.
+- **More rival companies** beyond Marrow Line, each with a style (cheap haulers, a mercenary outfit, a mining combine). They buy ships, bid for contracts, go bust, merge, and can follow you through the gate.
+
+### 4.4 Headquarters: from berth to spaceport
+Every tier has a price, upkeep, staff and a reason to exist:
+
+1. **Leased berth** at a station: a home port with cheaper docking and storage for spare parts.
+2. **Your own outpost or spaceport** (bought, or built on a surveyed site). Its modules:
+   - **Warehouse and trade office:** store cargo, buy low and sell high, and run your own freight contracts.
+   - **Repair and maintenance facility:** cheaper, faster repairs, and scheduled maintenance that cuts wear fleet-wide.
+   - **Crew quarters and academy:** paid training, better recruits, and morale on shore leave.
+   - **Defences** (turrets, a patrol craft, shields): needed in low-security space, where raids happen.
+   - **Refinery:** turns mined ore into something worth hauling.
+   - **Construction yard:** builds your own designs faster and cheaper. Bigger slips allow bigger hulls, up to capital ships.
+3. The HQ is a **place on the map**. Rivals and pirates know where it is.
+
+### 4.5 Ship design 2.0: a balanced point system
+Today's designer picks a frame and one part per slot, priced in money. Design 2.0 keeps that and adds:
+- **Hull classes:** shuttle and fighter, courier, corvette, frigate, freighter, cruiser, then carrier and capital.
+- **A point budget per hull** (think "design points"). Every component costs points *and* money, so you can't put everything on one hull. Stock designs (Kestrel, Mule, Warden and others) are legal builds you can copy and change.
+- **A modular interior layout:** the ship view shows rooms on a grid (bridge, engine room, hold, quarters, hangar, weapons, mining bay), each drawn from the parts you chose. **Skins** (paint, silhouette style, maker) sit on top and don't change stats.
+- **Hull mods** with trade-offs (reinforced bulkheads cost speed; extended tanks cost cargo).
+
+### 4.6 Capital ships and carriers
+- **Carriers** have hangar bays that hold small craft: fighters for escort and bounty work, mining drones, survey shuttles and cargo lighters.
+- A carrier on a mining contract launches drones; on an escort contract, a fighter wing. Small craft have their own pilots, who are crew who grow by flying.
+- Capital ships need big crews, a lot of fuel, an HQ yard to build and maintain, and enough reputation to be allowed to own one.
+
+### 4.7 Money: loans, insurance, stock
+- **Loans** exist; add **insurance** (premiums against losing a ship) and **bonds**.
+- **Going public:** sell shares to raise money for a big step (HQ, a capital ship). You get investors, a share price that tracks your results, dividends, and pressure from shareholders.
+- **The exchange:** rival companies are listed. Buy their shares; with a majority, take them over (their ships, crews and contracts become yours). They can try the same on you.
+
+### 4.8 The colony (stretch goal)
+- A **colony-site survey** finds a world worth settling. The uncharted territory shortlist already records water, workable materials and landing conditions, as well as likely imports.
+- A **charter** from a faction (or none, at your own risk).
+- **Colonist contracts** to bring people, plus supplies, a habitat, power and defence. Pivot Research Station gives this loop its first playable example. A sponsor pays for productive days and the station can only book what its cash covers. Full station expansion and colonist traffic are later steps. Price supply jobs against the local stock, the sponsor’s remaining budget, and the real cost of fuel, delays and escorts.
+- The colony grows population and **industries** (farming, mining, a shipyard). It pays you, needs protecting, and becomes a faction in its own right: your little empire.
+
+## 5. Phased plan
+
+Each phase is playable on its own. Saves carry forward.
+
+| Version | Phase | Headline |
+|---|---|---|
+| v2.7 | People | Officer posts, mentoring, six written characters (done) |
+| v2.8 | People | **Growth by doing:** practice, potential ceilings, specialties, earned traits, ratings, value, raises (done) |
+| v2.9 | People | Science Officer, Quartermaster and Medic posts; paid training; companion arcs |
+| v3.0 | Work | Contract families: bounty hunting, scouting, prospecting, mining, scrapping, smuggling, piracy; ship combat ratings; the law and heat; a mining rig (done) |
+| v3.1 | Story | **The derelict start:** you and your best friend, a five-berth skiff, and a Petrel-class warship from the Meridian War to save before her orbit decays (done) |
+| v3.2 | Travel | **Courses and action points:** named places on every lane, sensor forecasts as probabilities, approaches, encounters, multi-stop courses (done) |
+| v3.3 | Combat | **A turn-based combat screen:** seven tactics each round against raiders, convoy escorts and bounty targets (done) |
+| v3.4 | Trade | **Trade goods:** nine goods, what each station makes and needs, drifting prices you move yourself, a price book of what you've seen, one shared hold, customs and convoys (done) |
+| v3.5 | Factions | **Factions:** the Union, the Consortium and the Freeholds own the stations; standing with each moves pay, prices, fees and customs; two conflicts where you choose a side and the winner takes a station (done) |
+| v3.6 | Rivals and atlas | Marrow Line bids against you for the Arclight Supply Run. A second ship can hold a regular schedule, earn renewal and call on Marrow for standby cover. The atlas charts eight regions and 48 stations. Future carriers and scheduled markets are in the backlog. |
+| v3.6.1 | Opening and operating accounts | Both starts show a next action. Arclight accounts show whether a second ship earns enough to cover its operation. A Reach dispatch and a Kejik broker give early captains a part in the Copperhead vote. |
+| v3.6.2 | Commitments and consequences | Opportunities can pass when a player leaves or waits. Jobs, faction support and regular service can be ended, with consequences for pay and relationships. |
+| v3.6.3 | Cinder Belt supply chain | A mine, refinery and yard depend on two deliveries. The map shows current tenders, what Windlass Freight carries, and what the yard actually produces. |
+| v3.6.4 | Your first regular route | Put a second ship on the Cinder Ore Run from the map. It ships each available ore tender to Tern and returns while you run the flagship. |
+| v3.6.5 | Fleet command | Dispatch ships and fleets from the map, choose captain authority and ship roles, and run concurrent freight, patrol and survey contracts. A charter allows five formations of five ships each. |
+| v3.6.6 | Fleet operations | Give captains spending limits, set company pay floors, negotiate wages, and send aid to a ship stranded short of fuel. |
+| v3.6.7 | Ship recovery and hangar | Trace a stolen ship through dock reports and registry claims. Carry, deploy and recover the original Kittiwake skiff. |
+| v3.6.8 | Kittiwake flight deck | Assign real pilots to compact craft. Screen the carrier, intercept, scout an upcoming contact, or unberth them for local fleet work. |
+| v3.6.9 | Robots and specialists | Maintain basic or advanced task units and sign contracts with android and augmented crew. A service-lien petition resolves even if the player leaves it alone. |
+| v3.6.10 | First contact | Confirm two new territory charts. A relief deadline can change sovereignty at Dry Beacon, and a rival can win the first tender at Mooring Nine. |
+| v3.6.11 | Shortages and escorts | Four ports consume supplies and post freight or escort tenders. Player and independent carriers draw from the same supplier stock and deliver into the same markets. |
+| v3.6.12 | Port and carrier accounts | Brokers must fund jobs, local use earns revenue, suppliers pay for production, and independent carriers finance their voyages. A shortage can persist if the local economy cannot afford to fix it. |
+| v3.6.13 | Galactic Tallies | The Galactic Tally is the standard unit of currency. Amounts in Galactic Tallies use GT. |
+| v3.6.14 | Route competition | Incumbents defend their routes. A proven operator can bid for first call, and companies losing money can switch to convoy protection or close. |
+| v3.6.15 | Competitive route bids | A healthy incumbent keeps the work on a tie. Proven operators can compete on price or better service, and disruption opens a shorter path for new carriers. |
+| v3.6.16 | Connected freight and regional specialties | Four supply lanes support each other with finite imports. Travel opens specialist work, equipment and crew while local work keeps its value. |
+| v3.6.17 | Earned routes and a lasting rescue | Put a company ship on an earned lane with operating accounts. Rescue a recruit whose experience and work boundaries follow her across the fleet. |
+| v3.6.18 | First meetings and procedural survivors | Arrive at a company or new region and respond to its greeting. Rescue a generated crew member or follow another carrier’s response. |
+| v3.6.25 | Fleet fitting and combat | Research, rescue patrol and pirate fleets qualify through their gear. Yard designs include dedicated labs, drone bays, conventional batteries, physical armour and missile guidance jamming. |
+| v3.6.26 | Formation battles | Ships accompanying the flagship take individual battle orders. Escorts can intercept fire aimed at freighters, and custom flight tenders deploy crewed craft and drones. |
+| v3.6.27 | Remote fleet combat | Captains fight under standing orders, call for help if outmatched, and file a report with damage, relief and contract consequences. |
+| v3.6.28 | Combat relief dispatch | Send an available ship or fleet to a distress call. The live ETA follows its dispatch, and the report records the actual arrival even if the fight ended first. |
+| v3.6.29 | Sector patrols | Give a fleet a sector to patrol and let its captain request clearance or answer nearby combat distress calls under standing orders. |
+| v3.6.30 | Public rescues | Answer civilians and other operators. Successful patrol rescues build a safer sector and improve your company’s standing at its ports. |
+| v3.6.31 | Outer chart and crew careers | Explore ten connected sectors and build an officer corps through work, mentoring and dockside schools. |
+| v3.6.32 | Outer port concourses | Meet a recruit at each outer port, use local services, choose fleet deputies and review the captain’s recent work. |
+| v3.6.33 | Frontier commissions and job leads | Locally written work rotates across the outer ports. Give crew responsibility for the skill check, or let another operator take a job you pass. |
+| v3.6.57 | Loan recovery | Fly through default, manage port holds, settle with the lender, and pay individual crew claims. |
+| v3.6.58 | Pursuit and warrants | Track a lender’s cutter by registry reports and run sponsor-funded pirate hunts. |
+| v3.6.59 | First company route | Earn a regular service during the loan, commission a captain from your own crew, run light packets with the skiff, and buy gated utility fittings. |
+| v3.6.60 | Mining operations | Survey finite deposits, choose manual or delegated extraction, move assayed ore with optional escort, and sell to working refineries. |
+| v3.6.61 | Company mining escorts | Assign an armed company ship and captain to a claim convoy. Read raid results and compare the convoy’s running costs with the hired fee. |
+| v3.6.62 | Mining protection rates | Compare risk-based passage quotes with the actual cost of running company escorts. |
+| v3.6.63 | Shared mining patrols | Post an armed company patrol at a port. It protects company mining ships on the approaches and records actual expenses against hire quotes. |
+| v3.6.64 | Independent survey expeditions | Assign a scout to a lead, read the crew’s fixes and costs, and open the Bellows Spur to Penny Ferry. |
+| v3.6.67 | Pivot Research Station | Staff the first frontier lab and connect funded shortages, rival freight and flexible company escort. |
+| v3.6.68 | Headquarters and ship design | Staff a rented office, build Kiln Anchorage, commission modular ships and test fleet growth through 25 hulls. |
+| v3.6.66 | Unmarked territories | Chart three more wild territories, compare six future base sites and save likely import needs. |
+| v3.6.65 | Ashfall Verge | Provision a flagship for a jump beyond Far Berth. Race salvage crews or survey and pin a site for a future base. |
+| v3.6.56 | Tight weeks | Preserve working cash with a priced one-time deferral or a smaller fuel purchase. The company still owes the full balance. |
+| v3.6.55 | Rescue teams | Officers and crew build a duty record from actual recovery, screening, and guard assignments. |
+| v3.6.54 | Live chart directory | Find local services, open work, carrier departures and recent deliveries from the map. |
+| v3.6.53 | Company cash outlook | See upcoming payroll, berth, loan and office charges before choosing how much to reserve against autonomous departures. |
+| v3.6.52 | Regional schools | Train across all 20 sectors and earn qualifications through field duties suited to each local school. |
+| v3.6.51 | Long Road signal | Follow the old Free Fleet radio band through two real survey regions, answer from Ninefold, and decide how to handle the reply. |
+| v3.6.50 | Shore instructors | Give experienced people teaching duties at a leased office. Actual classes develop both teacher and trainee and add a teaching wage. |
+| v3.6.49 | Fleet cash margins | Compare expected cash margins with actual receipts, and choose when autonomous fleets pause for an owner’s review. |
+| v3.6.48 | Company personnel | Find people across postings, compare command readiness, and move them between company ships and shore offices. |
+| v3.6.47 | Captain authority requests | Strong performances and failures can prompt real requests for different operating orders. The player decides how much responsibility to give. |
+| v3.6.46 | Commercial patrols | Freight buyers can pay for check-ins and civilian rescues from finite accounts while demand and local security justify spending. |
+| v3.6.45 | Fleet duty leads | Work under supervision on one ship in a formation, with separate cargo, escort, and survey experience. |
+| v3.6.44 | Company office | Lease shore berths, rotate crew off the ships for recovery or training, and pay the actual cost of keeping a company office. |
+| v3.6.43 | Former crew | People who leave go ashore at a real port. Some negotiate a return and remember their earlier time with the company. |
+| v3.6.42 | Outer ships and fittings | Outfit continued careers at specialist ports, with six regional hull classes, six components, and one field or yard fitting in each outer sector. |
+| v3.6.41 | Supervised fleet work | Captains let a chosen crew member lead an eligible job, within the owner’s odds policy, to build real command practice and field credit. |
+| v3.6.40 | Outer freight markets | Fourteen competitive freight corridors with real cargo, finite accounts, connected factories and operators from local outfits to interregional carriers. |
+| v3.6.39 | Field endorsements | Each school combines classroom practice and two relevant completed duties for a portable crew endorsement. |
+| v3.6.38 | Hiring exchange | Recruit people displaced by real carrier closures and pivots. Their prior work carries forward, and other companies can sign them first. |
+| v3.6.37 | Crew postings | Move crew between docked company hulls. Keep qualifications, rank progress, job memories and command trust as people change roles. |
+| v3.6.36 | Remote itineraries | Issue successive port orders from the chart. A captain checks in at each stop, can answer an emergency, and returns to the agreed itinerary. |
+| v3.6.35 | Chart finder | Find a port, cargo buyer, supplier, company, school, crossing or lane site and pin regular stops. |
+| v3.6.34 | Survey crossings | Collect field evidence in person or with a survey fleet. File a chart to open a new shortcut for the company. |
+| v3.7 | HQ I | Leased berth, then an outpost: warehouse, repair and maintenance facility, quarters and academy |
+| v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
+| v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |
+| v3.10 | Yards | Your own construction yard; bigger slips; build times and costs |
+| v3.11 | Capital ships | Carriers with hangars, small craft and their pilots, capital hulls |
+| v3.12 | Money | Insurance, bonds, going public, the exchange, takeovers |
+| v4.0 | Colony | Colony-site surveys, charters, founding and growing a colony |
+
+## 6. First contact and territorial borders
+
+The people already living within chartered space remain part of the setting. First contact concerns independent civilizations across the edge of the surveyed map. The atlas should retain both confirmed borders and dated reports about uncharted or contested lanes.
+
+- **The Red Verge beyond Longward.** The Orthean Directorate holds the interior behind a picket. If relief fails to reach Dry Beacon, the Directorate can seize the depot, delay incoming traffic and raise fuel prices. A carrier can fund relief, fly it personally, challenge the picket, or withdraw to Longward.
+- **The Tessaran Roads beyond Quiet Meridian.** The Exchange admits foreign traffic at Mooring Nine and registers permits for the inner ports. Meridian Haulage can win the first tender while the player works elsewhere. Public permits remain available after the shipment changes hands.
+- Each atlas report tracks whether the chart is confirmed, who controls the stations, and which crossings need permission. Later campaigns can connect those changes to long shortages, insurance, patrols, and colony access.
+
+## 7. What stays true throughout
+
+- **The game runs without the UI.** The engine has no DOM. The autoplay bot plays every new system for years and the invariant checker watches every rule. Every phase adds tests and bot behaviour before it ships.
+- **Balance is measured.** Every version is swept with the careful and reckless bots on Normal and Hard, and the payoff rates are reported honestly.
+- **Old saves load.** Every version migrates the last.
