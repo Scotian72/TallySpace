@@ -76,6 +76,7 @@ import * as Derelict from './Derelict.js';
 import * as Course from './Course.js';
 import * as Combat from './Combat.js';
 import * as Trade from './Trade.js';
+import { bookFlagshipFinance, loadOperations, recordOperations } from './OperatingAccounts.js';
 import * as Factions from './Factions.js';
 import { REACH_RULES } from '../data/reach.js';
 import * as FlightEquipment from './FlightEquipment.js';
@@ -321,6 +322,7 @@ export default class GameSession {
     company.fleet = data.ships.map((r) => {
       const { captainIndex, ...fields } = deepCopy(r);
       const ship = Object.assign(new Ship({ name: fields.name }), fields);
+      if (fields.operations) ship.operations = loadOperations(fields.operations, s.day);
       ship.captain = Number.isInteger(captainIndex) ? company.crew[captainIndex] ?? null : null;
       return ship;
     });
@@ -669,7 +671,7 @@ export default class GameSession {
     const toll = Regions.tollFor(this, this.ship.location, to);
     if (toll) {
       this.company.cash -= toll;
-      this.trackFinance({ otherExpense: toll });
+      bookFlagshipFinance(this, { otherExpense: toll });
       Mining.recordFlagshipCost(this, 'other', toll);
       this.recordTaskFleetCost(FleetCommand.FLAGSHIP, toll);
       this.stats.gateJumps = (this.stats.gateJumps ?? 0) + 1;
@@ -759,7 +761,7 @@ export default class GameSession {
       if (entry) Fleet.spend(this, entry, cost, 'otherExpense');
       else {
         this.company.cash -= cost;
-        this.trackFinance({ otherExpense: cost });
+        bookFlagshipFinance(this, { otherExpense: cost });
       }
     });
   }
@@ -975,7 +977,7 @@ export default class GameSession {
     Characters.onHired(this, hired, { returning });
     CrewCareer.recordPosting(this, hired, this.ship, (returning ? 'Signed on again at ' : 'Signed on at ') + this.currentSystem.short);
     this.ship.crewCount = this.company.crew.length;
-    this.trackFinance({ otherExpense: bonus });
+    bookFlagshipFinance(this, { otherExpense: bonus });
     this.stats.hires += 1;
     const identity = specialistOf(hired)?.identity ?? species[hired.species]?.name ?? 'Human';
     return this.say(`Hired ${hired.name} (${hired.archetype}, ${identity}) — signing bonus ${formatTallies(bonus)}.`);
@@ -993,7 +995,7 @@ export default class GameSession {
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
     if (this.company.cash - severance < -limit) return this.say(`Can't afford ${c.name}'s ${formatTallies(severance)} severance without passing the overdraft limit.`, false);
     this.company.cash -= severance;
-    this.trackFinance({ otherExpense: severance });
+    bookFlagshipFinance(this, { otherExpense: severance });
     this.company.crew.splice(index, 1);
     this.recordCrewDeparture(c, this.ship, 'released');
     if (this.ship.captain === c) this.ship.assignCaptain(this.founder);
@@ -1027,7 +1029,7 @@ export default class GameSession {
     if (this.company.cash < cost) return this.say(`Cannot afford shore leave: need ${formatTallies(cost)}.`, false);
     this.company.cash -= cost;
     this.lastRestDay = this.day;
-    this.trackFinance({ otherExpense: cost });
+    bookFlagshipFinance(this, { otherExpense: cost });
     Mining.recordFlagshipCost(this, 'other', cost);
     const restMult = this.mod('restMult');
     this.company.crew.forEach((c) => {
@@ -1055,7 +1057,7 @@ export default class GameSession {
     const spend = units * price;
     this.company.cash -= spend;
     this.ship.refuel(units, this.getFuelCapacity());
-    this.trackFinance({ fuel: spend });
+    bookFlagshipFinance(this, { fuel: spend });
     Mining.recordFlagshipCost(this, 'fuel', spend);
     return this.say(`Refueled ${units} units at ${system.short ?? system.name} for ${formatTallies(spend)}.`);
   }
@@ -1084,7 +1086,7 @@ export default class GameSession {
     const cost = restored * quote.costPerPoint;
     this.company.cash -= cost;
     this.ship.repairsPerformed += 1;
-    this.trackFinance({ repair: cost });
+    bookFlagshipFinance(this, { repair: cost });
     Mining.recordFlagshipCost(this, 'repair', cost);
     return this.say(`${label} at ${this.currentSystem.short}: restored ${restored} points for ${formatTallies(cost)} (${formatTallies(quote.costPerPoint)}/pt).`);
   }
@@ -1273,7 +1275,7 @@ export default class GameSession {
   setFleetOrder(id, field, value) { return Fleet.setFleetOrder(this, id, field, value); }
   renameFleetShip(id, name) { return Fleet.renameFleetShip(this, id, name); }
   getFleetSaleQuote(entry, options) { return Fleet.getFleetSaleQuote(this, entry, options); }
-  sellFleetShip(id) { return Fleet.sellFleetShip(this, id); }
+  sellFleetShip(id, options) { return Fleet.sellFleetShip(this, id, options); }
   taskFleetFor(id) { return FleetCommand.taskFleetFor(this, id); }
   getFleetCommandView() { return FleetCommand.fleetCommandView(this); }
   getFleetCombatAlerts() {
@@ -1659,7 +1661,7 @@ export default class GameSession {
     const warrant = Warrants.isWarrant(active);
     active.advance = warrant ? 0 : Math.round(this.getContractPayout(active) * (demand ? Demand.advanceShare(active) : ADVANCE_SHARE));
     this.company.cash += active.advance;
-    this.trackFinance({ income: active.advance });
+    bookFlagshipFinance(this, { income: active.advance });
     FlightEquipment.useMiningDrones(this.ship, active);
     this.ship.activeContract = active;
     this.stats.firstContractDay ??= this.day;
@@ -1686,7 +1688,7 @@ export default class GameSession {
     if (!exit) return this.say('There is no active contract to abandon.', false);
     if (this.opportunity?.jobBound) letOpportunityPass(this);
     this.company.cash -= exit.refund;
-    this.trackFinance({ otherExpense: exit.refund });
+    bookFlagshipFinance(this, { otherExpense: exit.refund });
     this.changeReputation(-exit.reputation);
     this.stats.missionsFailed += 1;
     this.stats.missionsAbandoned += 1;
@@ -1719,7 +1721,7 @@ export default class GameSession {
       const due = Math.max(0, payout - (contract.advance ?? 0));
       paid += due;
       company.cash += due;
-      this.trackFinance({ income: due });
+      bookFlagshipFinance(this, { income: due });
       this.activeCrew().forEach((c) => { c.morale = clamp(c.morale + rng.int(2, 6)); });
       this.changeReputation(rules.rep ?? 2 + (rules.repBonus ?? 0));
       this.stats.missionsSucceeded += 1;
@@ -1729,7 +1731,7 @@ export default class GameSession {
       const due = Math.max(0, payout - (contract.advance ?? 0));
       paid += due;
       company.cash += due;
-      this.trackFinance({ income: due });
+      bookFlagshipFinance(this, { income: due });
       company.crew.forEach((c) => { c.fatigue = clamp(c.fatigue + rng.int(4, 10)); });
       if (rng.int(1, 100) <= 35) ship.applyCompartmentDamage('engines', rng.int(1, 4));
       Work.jobWear(ship, rules, rng);
@@ -1941,12 +1943,13 @@ export default class GameSession {
       ...(Derelict.isAdrift(this) ? this.derelict.crew.map((person) => ({ person, wage: person.wage })) : [])
     ];
     Wages.payCurrentWages(this, wages);
+    recordOperations(ship, this.day, { costs: flagshipWages });
     Mining.recordFlagshipCost(this, 'payroll', flagshipWages);
     this.recordTaskFleetCost(FleetCommand.FLAGSHIP, flagshipWages);
     if (docked) {
       const fee = this.getDockFee();
       company.cash -= fee;
-      this.trackFinance({ fees: fee });
+      bookFlagshipFinance(this, { fees: fee });
       Mining.recordFlagshipCost(this, 'dock', fee);
       this.recordTaskFleetCost(FleetCommand.FLAGSHIP, fee);
     }
@@ -2117,7 +2120,7 @@ export default class GameSession {
       const units = 15;
       ship.fuel = Math.max(0, ship.fuel + units - burn);
       company.cash -= units * price;
-      this.trackFinance({ fuel: units * price });
+      bookFlagshipFinance(this, { fuel: units * price });
       Mining.recordFlagshipCost(this, 'fuel', units * price);
       this.recordTaskFleetCost(FleetCommand.FLAGSHIP, units * price);
       this.log(`Ran dry mid-lane. Emergency fuel tender: ${units} units at ${formatTallies(price)} each.`);

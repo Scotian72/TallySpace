@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.69)
+## 1. Where things stand (v3.6.70)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.70 gives HQ a live ship roster, 14-day operating accounts and a queue for owner decisions. A five-hull career used the screen to identify an idle bulk carrier, review the sale, settle back wages and return to earning with four ships.
 
 V3.6.69 gives the shipyard a live contract comparison for custom and used builds. It includes the empty return, shows fit blockers, and quotes both operating margin and the effect of adding the hull to the company loan. Repairs and time waiting for work remain outside the forecast.
 

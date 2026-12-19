@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.69**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.70**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -107,6 +107,8 @@ The forecast uses a new crew at the local median listed wage plus company pay fl
 
 ## Headquarters and private shipyard
 
+- Open **HQ** for the ship roster, cash outlook and decisions. See each hull's assignment, ETA, wages, berth fees and 14-day operating account. Resolve contract and crew decisions, respond to distress calls, redirect ships from the chart or review a sale. The roster works from the start of a career. Shore staffing and delegated dispatch become available when you lease an office.
+- The operating account records direct receipts and booked ship costs, including wages owed and fuel purchased. Shared formation receipts have their own line. Purchase, sale, debt payments and shore expenses remain in Finances. An older save starts recording ship operations as you play.
 - Open **Finances → Company office** at a port with offices to lease space. Hire shore staff from the local recruitment pool. The operations desk accepts an explicit list of ships or fleets, a minimum success chance and a daily margin floor. Dispatchers work within the captain’s spending limit and keep at least a week of recurring bills in reserve. A contract agent can bid on one delegated regular route once you have the required delivery record.
 - Visit **Kiln Anchorage** in the Cinder Belt and lease a construction berth. Build a depot, a station and then a private shipyard. Bring metals from Tern, parts from Bellows and food from Pipeside, or give a staffed freighter to the logistics officer. The supplier buys real stock, makes trips and reports each delivery.
 - Move your local office into the finished station to stop paying rent there. The station has weekly upkeep and covers company docking. The private yard orders the Kiln reactor, refits designed flagship hulls, replenishes expendables, and can strip recovered tech into parts and metal. The chart also shows short-haul supply work from Pipeside and Charfield.
@@ -230,6 +232,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/Reach.js`, `src/data/reach.js` | The living Reach: drifting security, station and lane conditions, station standing, news, and Marrow Line, the rival company. Has its own random stream. |
 | `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
 | `src/engine/YardComparison.js` | Live contract fit and round-trip economics for draft and used builds |
+| `src/engine/Headquarters.js`, `OperatingAccounts.js` | Owned roster, action queue, rolling hull accounts and shared formation receipts |
 | `src/engine/*` | Ship, crew, company, contract board, RNG, new-game factory |
 | `src/data/rules.js` | **All balance numbers**: difficulties, contract types, upgrades, quirk/trait/perk effects |
 | `src/data/shipyard.js` | Frames, components, named ship classes, used-ship quirks and yard rules |
@@ -243,6 +246,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.70 — Fleet headquarters
+
+- HQ brings together ship assignments, operating results, cash needs and actions. The in-game sale review lets you choose which crew transfer to the flagship and see the effect on severance, company cash and daily payroll before confirming.
+- In a fresh Normal Derelict run, the second hull earned regular work by day 153. The company bought its third hull on day 335, commissioned the fourth on day 537 and the fifth on day 649. By day 665 the 393,000 GT bulk hauler *Idle Promise* had booked 13,188 GT in costs and no receipts over the latest 14 days.
+- The sale paid 235,147 GT toward principal. The test retained two crew, released four with 1,821 GT in severance and cleared 832 GT in overdue wages. Payroll fell 607 GT/day. Over the next 14 days cash grew 22,886 GT from the post-cleanup balance with no missed payments. Its four remaining hulls still carried a company loan with a 5,388 GT weekly payment.
 
 ### v3.6.69 — Live shipyard contract comparisons
 

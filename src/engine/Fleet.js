@@ -8,6 +8,7 @@ import { safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js'
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
 import Ship from './Ship.js';
+import { loadOperations, recordOperations } from './OperatingAccounts.js';
 import { createLoan, amortizedWeeklyPayment } from './Loan.js';
 import { modValue, personalEffects } from './Modifiers.js';
 import { ageWearMultiplier, buildShip, tradeInValue, sanitizeShipName } from './ShipBuilder.js';
@@ -170,6 +171,7 @@ export function spend(s, entry, amount, key) {
   s.company.cash -= amount;
   s.trackFinance({ [key]: amount });
   entry.totals.costs += amount;
+  recordOperations(entry.ship, s.day, { costs: amount });
   s.recordTaskFleetCost(entry.id, amount);
   ServiceRoutes.recordFleetCost(s, entry, key, amount);
   Demand.recordFleetCost(s, entry, key, amount);
@@ -195,6 +197,7 @@ export function earn(s, entry, amount, scheduled = false) {
   s.company.cash += amount;
   s.trackFinance({ income: amount });
   entry.totals.income += amount;
+  recordOperations(entry.ship, s.day, { income: amount });
   if (scheduled) ServiceRoutes.recordFreightReceipt(s, entry, amount);
 }
 
@@ -971,13 +974,17 @@ export function surrenderFlagship(s, replacementId) {
     + (laidOff.length ? ' · ' + laidOff.length + ' crew signed off.' : '.'));
 }
 
-export function getFleetSaleQuote(s, entry, { surrender = false } = {}) {
+export function getFleetSaleQuote(s, entry, { surrender = false, retain = null } = {}) {
   const proceeds = Debt.assetProceeds(s, tradeInValue(entry.ship, s.day), surrender);
   const alongside = canMeet(s, entry);
-  const berths = alongside ? Math.max(0, s.ship.maxCrew - s.company.crew.length) : 0;
-  const keep = Math.min(berths, entry.crew.length);
-  const laidOff = entry.crew.slice(keep);
+  const berths = alongside ? Math.min(entry.crew.length, Math.max(0, s.ship.maxCrew - s.company.crew.length)) : 0;
+  const movers = retain === null ? entry.crew.slice(0, berths)
+    : entry.crew.filter(({ name }) => Array.isArray(retain) && retain.includes(name));
+  const retained = movers.map(({ name }) => name);
+  const laidOff = entry.crew.filter((crew) => !movers.includes(crew));
   const severance = laidOff.reduce((a, c) => a + dailyPay(s, c, entry.ship, entry.id) * F.severanceDays, 0);
+  const payrollSaving = crewPay(s, entry) - movers.reduce((sum, crew) =>
+    sum + dailyPay(s, { ...crew, post: null }, s.ship), 0);
   let blocker = null;
   if (s.isOver) blocker = 'The company is closed.';
   else if (ServiceRoutes.routeAssignment(s, entry)) blocker = 'Reassign or end the scheduled service before selling this ship.';
@@ -991,21 +998,25 @@ export function getFleetSaleQuote(s, entry, { surrender = false } = {}) {
   else if (entry.ship.travelPlan || entry.ship.activeContract) blocker = `Finish the ${entry.ship.name}’s current voyage first.`;
   else if (surrender && (!Debt.inDefault(s) || !RECOVERY_PORTS[entry.ship.location])) blocker = 'Surrender collateral at a recovery port during default.';
   else if (!surrender && !s.hasShipyard(entry.ship.location)) blocker = 'Ships are sold at a shipyard.';
+  else if (retain !== null && (!Array.isArray(retain) || retain.length !== retained.length || retained.length > berths))
+    blocker = 'Choose current crew within the available flagship berths.';
+  else if (retain !== null && !Debt.inDefault(s) && severance && s.company.cash + proceeds.cash - severance < -DIFFICULTIES[s.difficulty].creditLimit)
+    blocker = 'The company account cannot cover this crew plan’s severance.';
   const severancePaid = Debt.inDefault(s) ? Math.min(severance, Math.max(0, Math.floor(s.company.cash + proceeds.cash))) : severance;
-  return { ...proceeds, cash: proceeds.cash - severancePaid, keep, laidOff: laidOff.length,
+  return { ...proceeds, cash: proceeds.cash - severancePaid, keep: retained.length, retained, berths, payrollSaving, laidOff: laidOff.length,
     severance, severancePaid, unpaidSeverance: severance - severancePaid, blocker };
 }
 
 // A bonded sale and a voluntary surrender share the crew and hull handover.
-export function sellFleetShip(s, entryId, { surrender = false } = {}) {
+export function sellFleetShip(s, entryId, { surrender = false, retain = null } = {}) {
   const g = s.guard(); if (g) return g;
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
-  const q = getFleetSaleQuote(s, entry, { surrender });
+  const q = getFleetSaleQuote(s, entry, { surrender, retain });
   if (q.blocker) return s.say(q.blocker, false);
   Debt.bookAssetProceeds(s, q, surrender);
   clearSoldCraft(s, entry);
-  const movers = entry.crew.slice(0, q.keep);
+  const movers = entry.crew.filter(({ name }) => q.retained.includes(name));
   for (const person of movers) {
     releaseShipAssignments(entry.ship, entry.crew, person);
     person.setCaptainStatus(false);
@@ -1013,7 +1024,7 @@ export function sellFleetShip(s, entryId, { surrender = false } = {}) {
     s.company.crew.push(person);
     CrewCareer.recordPosting(s, person, s.ship, 'Transferred when ' + entry.ship.name + ' was sold');
   }
-  layOffShipCrew(s, entry.ship, entry.crew.slice(q.keep), entry.id, q.severancePaid, surrender ? 'surrender' : 'sale');
+  layOffShipCrew(s, entry.ship, entry.crew.filter((person) => !movers.includes(person)), entry.id, q.severancePaid, surrender ? 'surrender' : 'sale');
   s.ship.crewCount = s.company.crew.length;
   Debt.clearRecoveryHull(s, entry.id);
   s.fleet = s.fleet.filter((e) => e !== entry);
@@ -1049,6 +1060,7 @@ function fleetDay(s, entry, wasUnderway) {
   // Wages are paid with the company payroll; this books them to the ship.
   const payroll = crewPay(s, entry);
   entry.totals.costs += payroll;
+  recordOperations(ship, s.day, { costs: payroll });
   s.recordTaskFleetCost(entry.id, payroll);
   ServiceRoutes.recordFleetCost(s, entry, 'wages', payroll);
   Demand.recordFleetCost(s, entry, 'wages', payroll);
@@ -1683,6 +1695,7 @@ export function deserializeFleet(list, toCrew, day) {
     const crew = (raw.crew ?? []).map(toCrew);
     const { captainIndex, ...fields } = deepCopy(raw.ship);
     const ship = Object.assign(new Ship({ name: fields.name }), fields);
+    if (fields.operations) ship.operations = loadOperations(fields.operations, day);
     ship.captain = Number.isInteger(captainIndex) ? crew[captainIndex] ?? null : null;
     ship.crewCount = crew.length;
     const orders = normalizeOrders(raw.orders);

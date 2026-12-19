@@ -4,6 +4,7 @@
 // prices where you're docked; everywhere else you go on what you saw last.
 import { formatTallies } from '../currency.js';
 import RNG from './RNG.js';
+import { bookFlagshipFinance } from './OperatingAccounts.js';
 import { GOODS, GOOD_IDS, STATION_TRADE, TRADE_RULES as T } from '../data/trade.js';
 import { systems, systemById } from '../data/systems.js';
 import { CORE_REGIONS } from '../data/regions.js';
@@ -266,7 +267,7 @@ export function buy(s, good, qty) {
   s.company.cash -= total;
   const route = marketRoute(s, station, good);
   if (route) marketCashflow(s, route, station, total);
-  s.trackFinance?.({ tradeBuy: total });
+  bookFlagshipFinance(s, { tradeBuy: total });
   s.stats.trade = { ...(s.stats.trade ?? {}), bought: (s.stats.trade?.bought ?? 0) + total };
   see(s, station);
   return { total, avg };
@@ -295,7 +296,7 @@ export function deliverGoods(s, good, qty, total) {
   h.cost -= basis;
   if (h.qty <= 0) delete s.market.hold[good];
   s.company.cash += total;
-  s.trackFinance?.({ tradeSell: total });
+  bookFlagshipFinance(s, { tradeSell: total });
   const tr = s.stats.trade ?? {};
   s.stats.trade = { ...tr, sold: (tr.sold ?? 0) + total, profit: (tr.profit ?? 0) + total - basis, best: Math.max(tr.best ?? 0, total - basis) };
   if (tagOf(station, good) === 'needs') Factions.onRelief(s, station, qty);
@@ -384,7 +385,7 @@ export function onArrival(s, station) {
   const fine = Math.round(value * T.customsFineShare);
   const lost = loseGoods(s, 1, true);
   s.company.cash -= fine;
-  s.trackFinance?.({ fees: fine });
+  bookFlagshipFinance(s, { fees: fine });
   s.heat = (s.heat ?? 0) + T.customsHeat;
   s.stats.fines = (s.stats.fines ?? 0) + fine;
   Factions.onCustomsSeized(s, station);
@@ -464,7 +465,7 @@ export function convoyTrade(s) {
   if (o.mode === 'sell') {
     o.goods.forEach((g) => delete s.market.hold[g]);
     s.company.cash += o.total;
-    s.trackFinance?.({ tradeSell: o.total });
+    bookFlagshipFinance(s, { tradeSell: o.total });
     const tr = s.stats.trade ?? {};
     s.stats.trade = { ...tr, sold: (tr.sold ?? 0) + o.total, profit: (tr.profit ?? 0) + o.total - o.basis };
     return `sold ${o.qty} units to the convoy, +${formatTallies(o.total)}`;
@@ -475,7 +476,7 @@ export function convoyTrade(s) {
   h.cost += o.total;
   s.market.hold[o.good] = h;
   s.company.cash -= o.total;
-  s.trackFinance?.({ tradeBuy: o.total });
+  bookFlagshipFinance(s, { tradeBuy: o.total });
   s.stats.trade = { ...(s.stats.trade ?? {}), bought: (s.stats.trade?.bought ?? 0) + o.total };
   return `bought ${o.qty} ${GOODS_NAME(o.good)}, -${formatTallies(o.total)}`;
 }

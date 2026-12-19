@@ -15,6 +15,7 @@ import { tollFor } from './Regions.js';
 import { holdFree, receiveStock } from './Trade.js';
 import { standingWith, ownerOf } from './Factions.js';
 import { combatRating } from './Work.js';
+import { bookFlagshipFinance } from './OperatingAccounts.js';
 import * as Patrol from './MiningPatrol.js';
 
 const short = (id) => systemById[id].short;
@@ -141,7 +142,7 @@ function report(s, claim, message) {
 
 function pay(s, claim, channel, category, amount) {
   s.company.cash -= amount;
-  s.trackFinance({ otherExpense: amount });
+  bookFlagshipFinance(s, { otherExpense: amount });
   if (channel) claim[channel][category] += amount;
   else claim.setup += amount;
 }
@@ -188,7 +189,7 @@ function sell(s, id, claim, cargo, port, channel, entry = null) {
   if (entry) Fleet.earn(s, entry, quote.total);
   else {
     s.company.cash += quote.total;
-    s.trackFinance({ tradeSell: quote.total });
+    bookFlagshipFinance(s, { tradeSell: quote.total });
   }
   report(s, claim, `${entry?.ship.name ?? s.ship.name} sold ${quote.units} ore to ${short(port)} for ${formatTallies(quote.total)}.`);
   return quote;

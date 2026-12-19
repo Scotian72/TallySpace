@@ -347,18 +347,7 @@ const handlers = {
     const name = entry && window.prompt('New name for this ship:', entry.ship.name);
     if (name != null && entry) commit(session.renameFleetShip(id, name));
   },
-  'fleet-sell': (id) => {
-    const entry = session.getFleetShip(id);
-    if (!entry) return;
-    const q = session.getFleetSaleQuote(entry);
-    const parts = [`Sell the ${entry.ship.name} to the yard for ${formatTallies(q.value)}?`];
-    if (q.toLender) parts.push(`${formatTallies(q.toLender)} goes to Canaan Mutual.`);
-    if (q.forWages) parts.push(`${formatTallies(q.forWages)} goes to outstanding crew wages.`);
-    if (q.laidOff) parts.push(`${q.laidOff} crew have no bunk on your ship and will be laid off.`);
-    if (q.severancePaid) parts.push(formatTallies(q.severancePaid) + ' will be paid in severance.');
-    if (q.unpaidSeverance) parts.push(formatTallies(q.unpaidSeverance) + ' in severance will remain owed.');
-    if (window.confirm(parts.join(' '))) commit(session.sellFleetShip(id));
-  },
+  'hq-confirm-sale': ({ id, retain }) => commit(session.sellFleetShip(id, { retain })),
   'rename-crew': ({ roster, index, name }) => commit(session.renameCrew(roster, index, name)),
   'rename-ship': () => {
     const name = window.prompt('New name for your ship:', session.ship.name);

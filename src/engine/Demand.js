@@ -22,6 +22,7 @@ import { combatParts } from './Work.js';
 import { safetyBlocker } from './CrewSafety.js';
 import { jobBlocker } from './Characters.js';
 import RNG from './RNG.js';
+import { bookFlagshipFinance } from './OperatingAccounts.js';
 
 const short = (id) => systemById[id].short;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -512,7 +513,7 @@ export function departTender(s, choice, days) {
   see(s, route.from);
   if (cost) {
     s.company.cash -= cost;
-    s.trackFinance({ otherExpense: cost });
+    bookFlagshipFinance(s, { otherExpense: cost });
     Competition.hireEscort(s, state, provider);
     if (provider) tender.escort = provider.name;
   }

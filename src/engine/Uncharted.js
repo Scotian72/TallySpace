@@ -4,6 +4,7 @@ import { DIFFICULTIES } from '../data/rules.js';
 import { laneDays, systemById } from '../data/systems.js';
 import { isSurveyCharted } from '../data/surveyRoutes.js';
 import { formatTallies } from '../currency.js';
+import { bookFlagshipFinance } from './OperatingAccounts.js';
 import { startCombat } from './Combat.js';
 import { travelDelay } from './Reach.js';
 import { buy, buyBlocker, consumeCargo, holdFree, quote, recoverCargo } from './Trade.js';
@@ -217,7 +218,7 @@ export function territoryAction(s, action) {
     if (order.blocker) return s.say(order.blocker, false);
     uncharted.reserve += order.units;
     s.company.cash -= order.fee;
-    s.trackFinance({ fuel: order.fee });
+    bookFlagshipFinance(s, { fuel: order.fee });
     return s.say(`Sealed ${order.units} fuel in the auxiliary tank for ${formatTallies(order.fee)}.`);
   }
   if (port === spec.staging || state.tow) return s.say('That expedition action is unavailable here.', false);
@@ -275,7 +276,7 @@ export function territoryAction(s, action) {
     const blocker = towBlocker(s, spec);
     if (blocker) return s.say(blocker, false);
     s.company.cash -= spec.towFee;
-    s.trackFinance({ otherExpense: spec.towFee });
+    bookFlagshipFinance(s, { otherExpense: spec.towFee });
     state.tow = s.day + 3;
     return s.say(`Recovery tender dispatched. ETA day ${state.tow}.`);
   }

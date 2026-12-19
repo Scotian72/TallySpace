@@ -4,6 +4,7 @@ import { formatTallies } from '../currency.js';
 import { watchBase } from './MiningPatrol.js';
 import { chartKnown } from './Contacts.js';
 import { securityOf, standingOf } from './Reach.js';
+import { recordOperations } from './OperatingAccounts.js';
 
 const rules = { days: 21, stops: 3, reviewDelay: 5, worstSecurity: 72, escortBelow: 52, minStanding: 42, maxFee: 3200, history: 18 };
 const lanes = Object.fromEntries(DEMAND_ROUTES.filter(({ frontier }) => !frontier).map((route) => [route.id, { ...route, region: systemById[route.to].region }]));
@@ -74,6 +75,7 @@ function pay(s, item, group, amount) {
   group.income += amount;
   s.company.cash += amount;
   s.trackFinance({ income: amount });
+  recordOperations(group, s.day, { income: amount });
 }
 
 export function recordPatrolCosts(s, groupId, amount) {

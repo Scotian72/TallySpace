@@ -23,6 +23,7 @@ import { smallCraftOf } from '../data/smallCraft.js';
 import { droneBlocker, armourName } from './FlightEquipment.js';
 import * as Remote from './RemoteFleetCombat.js';
 import { assignedElsewhere, patrolWaitingForApproval, reliefInProgress, viewAssistance } from './CombatRelief.js';
+import { loadOperations, recordOperations } from './OperatingAccounts.js';
 import { destinationAccess } from './Contacts.js';
 import * as PatrolContracts from './PatrolContracts.js';
 import { watchBase } from './MiningPatrol.js';
@@ -604,6 +605,7 @@ function receivePay(s, group, amount) {
   s.company.cash += amount;
   group.income += amount;
   s.trackFinance({ income: amount });
+  recordOperations(group, s.day, { income: amount });
 }
 
 export function recordCost(s, shipId, cost) {
@@ -944,7 +946,8 @@ export function loadFleetCommand(s, raw) {
       lastLossReview: count(saved.lastLossReview?.day, s.day) && portExists(saved.lastLossReview?.port)
         ? { day: saved.lastLossReview.day, port: saved.lastLossReview.port } : null,
       battlePolicy: valid(BATTLE_POLICIES, saved.battlePolicy) ? saved.battlePolicy : 'protect', battleReports: Remote.loadBattleReports(saved.battleReports, s.day),
-      delivered: count(saved.delivered), income: count(saved.income), costs: count(saved.costs)
+      delivered: count(saved.delivered), income: count(saved.income), costs: count(saved.costs),
+      ...(saved.operations ? { operations: loadOperations(saved.operations, s.day) } : {})
     });
     if (run && saved.run?.contact) {
       const contact = Remote.loadContact(saved.run.contact, s, run, book.groups.at(-1));

@@ -60,6 +60,8 @@ import * as Combat from '../src/engine/Combat.js';
 import * as Trade from '../src/engine/Trade.js';
 import * as Yard from '../src/engine/Shipyard.js';
 import { yardComparison } from '../src/engine/YardComparison.js';
+import { headquartersView } from '../src/engine/Headquarters.js';
+import { OPERATING_DAYS, operatingView, operationsProblems } from '../src/engine/OperatingAccounts.js';
 import { GOOD_IDS, STATION_TRADE, TRADE_RULES } from '../src/data/trade.js';
 import { ASHFALL } from '../src/data/ashfall.js';
 import { UNCHARTED } from '../src/data/uncharted.js';
@@ -9964,6 +9966,122 @@ test('YC3 the comparison prices live required escort hire and respects a shutdow
   assert.deepEqual({ ...g.toSave(), savedAt: null }, book);
   Reach.forceCondition(g, 'blockade', Reach.laneKey(v.from, v.to));
   assert.match(yardComparison(g, options).quotes[0].blocker, /lane|closed|blockade/i);
+});
+
+test('OH1 HQ tracks paid work and incurred costs separately for five real hulls', () => {
+  let g = newFleetCommandGame({ seed: 1001, shipCount: 5 });
+  const post = g.contractBoard.contracts.find((contract) => !g.getContractBlocker(contract) && g.getContractQuote(contract).days > 1);
+  const [a, b] = g.fleet;
+  const companyCash = g.company.cash;
+  const advance = g.getContractQuote(post).advance;
+  assert.ok(g.acceptContract(post.id).ok);
+  g.advanceDay();
+  const book = headquartersView(g);
+  assert.equal(book.ships.length, 5);
+  const founder = book.ships[0];
+  assert.ok(founder.status.text.includes(systemById[post.destination].short));
+  assert.equal(founder.operating.income, advance);
+  assert.ok(founder.operating.costs > 0);
+  assert.deepEqual(book.ships.slice(1).map(({ operating }) => operating.income), [0, 0, 0, 0]);
+  assert.equal(book.ships[1].operating.costs, a.totals.costs);
+  assert.ok(book.ships[1].operating.costs >= book.ships[1].payroll + book.ships[1].berth);
+  assert.equal(book.ships[2].id, b.id);
+  assert.ok(g.company.cash < companyCash + advance);
+
+  const stable = { ...g.toSave(), savedAt: null };
+  headquartersView(g);
+  assert.deepEqual({ ...g.toSave(), savedAt: null }, stable);
+  g = roundTrip(g);
+  assert.deepEqual(headquartersView(g).ships.map(({ operating }) => operating), book.ships.map(({ operating }) => operating));
+  play(g, OPERATING_DAYS + 2);
+  assert.equal(operatingView(g.getFleetShip(a.id).ship, g.day).days, OPERATING_DAYS);
+  assert.equal(Object.keys(g.getFleetShip(a.id).ship.operations.rows).length, OPERATING_DAYS);
+  assert.deepEqual(operationsProblems(g), []);
+});
+
+test('OH2 idle purchases surface their burn and sale separates company cash from creditor proceeds', () => {
+  let g = newFleetCommandGame({ seed: 1001, shipCount: 5 });
+  const { id } = g.fleet.at(-1);
+  play(g, 5);
+  const row = headquartersView(g).queue.find((unit) => unit.id === id);
+  assert.ok(row.issues.some(({ text }) => /Docked at .*\/day/.test(text)));
+  assert.equal(row.operating.income, 0);
+  assert.ok(row.operating.net < 0);
+  const principal = g.loan.balance;
+  const cash = g.company.cash;
+  const quote = row.sale;
+  assert.ok(quote.toLender > 0);
+  assert.equal(quote.blocker, null);
+  assert.ok(g.sellFleetShip(id).ok);
+  assert.equal(g.loan.balance, principal - quote.toLender);
+  assert.equal(g.company.cash, cash + quote.cash);
+  assert.equal(headquartersView(g).ships.length, 4);
+  assert.ok(!headquartersView(roundTrip(g)).ships.some((unit) => unit.id === id));
+});
+
+test('OH3 HQ shows shared formation receipts separately after reload and cleans old ship accounts', () => {
+  let { game: g } = newFormationTrainingGame();
+  const formation = g.fleetCommand.groups[0];
+  const ready = g.getFleetCommandView().groups.find(({ id }) => id === formation.id);
+  const offer = ready.offers.find(({ blocker }) => !blocker);
+  assert.ok(offer);
+  assert.ok(g.fleetCommandAction('group-job', formation.id, offer.to).ok);
+  assert.ok(formation.income > 0);
+  g = roundTrip(g);
+  const view = headquartersView(g);
+  assert.equal(view.formations.find(({ id }) => id === formation.id).operating.income, formation.income);
+  const members = view.ships.filter((row) => row.group?.id === formation.id);
+  assert.ok(members.length >= 2);
+  assert.ok(members.every(({ operating }) => operating.income === 0));
+  const opening = newTestGame();
+  const raw = opening.toSave();
+  raw.ships[0].operations = { since: opening.day, rows: { [opening.day]: { income: -10, costs: 20 }, 875: { income: 5, costs: 1 } } };
+  const loaded = GameSession.fromSave(validateSave(raw).data);
+  assert.deepEqual(headquartersView(loaded).ships[0].operating, { from: opening.day, days: 1, income: 0, costs: 20, net: -20 });
+});
+
+test('OH4 work waiting for the owner appears in the HQ queue and clears on approval', () => {
+  const g = newFleetCommandGame({ seed: 1001, shipCount: 2 });
+  const { id } = g.fleet[0];
+  assert.ok(g.setFleetOrder(id, 'authority', 'approval').ok);
+  assert.ok(g.setFleetOrder(id, 'hold', false).ok);
+  for (let i = 0; i < 15 && !g.getShipJobOffers(id).length; i++) play(g, 1);
+  const waiting = headquartersView(g).queue.find((row) => row.id === id);
+  assert.ok(waiting?.offers.length);
+  assert.match(waiting.issues.map(({ text }) => text).join(' '), /awaits? approval/);
+  assert.ok(g.fleetCommandAction('ship-job', id, waiting.offers[0].contract.id).ok);
+  const launched = headquartersView(g).ships.find((row) => row.id === id);
+  assert.equal(launched.offers.length, 0);
+  assert.ok(launched.eta > g.day);
+});
+
+test('OH5 selling a ship honours the chosen crew transfers and the severance quote', () => {
+  const g = newFleetCommandGame({ seed: 2225, shipCount: 5 });
+  const entry = g.fleet.at(-1);
+  const { id, crew } = entry;
+  const chosen = crew.at(-1);
+  const transferred = [chosen.name];
+  const beforeCash = g.company.cash;
+  const beforePay = g.dailyWages + g.fleetWages;
+  const beforeLoan = g.loan.balance;
+  const everyone = g.getFleetSaleQuote(entry);
+  const quote = g.getFleetSaleQuote(entry, { retain: transferred });
+  const invalid = g.sellFleetShip(id, { retain: ['An unknown crewmate'] });
+  assert.equal(invalid.ok, false);
+  assert.equal(g.company.cash, beforeCash);
+  assert.equal(g.loan.balance, beforeLoan);
+  assert.ok(g.getFleetShip(id));
+  assert.equal(quote.blocker, null);
+  assert.deepEqual(quote.retained, transferred);
+  assert.equal(quote.laidOff, crew.length - 1);
+  assert.ok(quote.severance > everyone.severance);
+  assert.ok(quote.payrollSaving > everyone.payrollSaving);
+  assert.ok(g.sellFleetShip(id, { retain: transferred }).ok);
+  assert.equal(g.company.cash, beforeCash + quote.cash);
+  assert.equal(g.loan.balance, beforeLoan - quote.toLender);
+  assert.equal(beforePay - (g.dailyWages + g.fleetWages), quote.payrollSaving);
+  assert.ok(g.company.crew.includes(chosen));
+  assert.ok(crew.every((person) => g.company.crew.includes(person) === (person === chosen)));
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
