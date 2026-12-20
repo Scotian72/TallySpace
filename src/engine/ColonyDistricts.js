@@ -80,12 +80,13 @@ export function districtOrder(s, colony, action, value, melt, note, pay) {
   return s.say(message);
 }
 
-function staff(colony, today) {
+function staff(colony, today, pumpDown = false) {
   const available = Math.floor(colony.population / R.residentsPerWorker);
   const assigned = new Set();
   let used = 0;
   const districts = completed(colony, today);
   for (const type of R.servicePriority) {
+    if (pumpDown && (type === 'water' || type === 'recycler')) continue;
     for (const [id, plot] of districts) {
       if (plot.type !== type || used + D[type].workers > available) continue;
       used += D[type].workers;
@@ -98,7 +99,7 @@ function staff(colony, today) {
 function output(type, plot) {
   const model = D[type];
   if (type === 'housing') return {};
-  if (type === 'farm') return { food: model.yield + (plot.terrain === 'sun' ? model.bonus : 0) };
+  if (type === 'farm' || type === 'growbeds') return { food: model.yield + (plot.terrain === 'sun' ? model.bonus : 0) };
   if (type === 'water') return { water: model.yield + (plot.terrain === 'ice' ? model.bonus : 0) };
   return model.output;
 }
@@ -114,8 +115,9 @@ export function addLocal(colony, good, units, pack = false) {
   return amount + extra;
 }
 
-export function workDistricts(s, colony, daily, note, pack) {
-  const { assigned } = staff(colony, s.day);
+export function workDistricts(s, colony, daily, note, pack, pumpDown) {
+  const { assigned } = staff(colony, s.day, pumpDown);
+  let wastewater = Math.floor(colony.lastWaterUse * 0.67);
   for (const plot of PLOTS) {
     const placed = colony.districts[plot.id];
     if (!placed || ready(placed) !== s.day) continue;
@@ -133,6 +135,11 @@ export function workDistricts(s, colony, daily, note, pack) {
       if (model.water && stock.water < daily + model.water) continue;
       if (model.partsUsed && stock.parts <= model.partsUsed) continue;
       if (model.ore && colony.surfaceOre < model.ore) continue;
+      if (model.reclaim) {
+        const collected = addLocal(colony, 'water', Math.min(wastewater, model.reclaim), pack);
+        wastewater -= collected;
+        continue;
+      }
       stock.water -= model.water ?? 0;
       stock.parts -= model.partsUsed ?? 0;
       colony.surfaceOre -= model.ore ?? 0;
@@ -145,8 +152,8 @@ export function workDistricts(s, colony, daily, note, pack) {
   }
 }
 
-export function districtView(s, colony, melt) {
-  const { available, used, assigned } = staff(colony, s.day);
+export function districtView(s, colony, melt, pumpDown) {
+  const { available, used, assigned } = staff(colony, s.day, pumpDown);
   const reserve = reserveBalance(s);
   const blockers = Object.fromEntries(types.map((type) => [type, districtBlocker(s, colony, type, melt, reserve)]));
   const plots = PLOTS.map((plot) => {
@@ -159,6 +166,7 @@ export function districtView(s, colony, melt) {
     return {
       ...plot, options, model: value ? preview(value.type) : null, label: value ? D[value.type].label : null, type: value?.type ?? 'empty',
       eta, active: eta !== null && eta <= s.day,
+      fault: Boolean(pumpDown && (value?.type === 'water' || value?.type === 'recycler')),
       staffed: value?.type === 'housing' || assigned.has(plot.id), removeBlocker: value ? removalBlocker(s, colony, plot) : null
     };
   });

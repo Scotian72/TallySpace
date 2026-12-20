@@ -23,6 +23,8 @@ import * as Commerce from './FrontierCommerce.js';
 import * as Accounts from './FrontierAccounts.js';
 import { FRONTIER_COMMERCE } from '../data/frontierCommerce.js';
 import * as Tenders from './FrontierTenders.js';
+import * as Incidents from './FrontierIncidents.js';
+import * as Industry from './FrontierIndustry.js';
 
 const groups = Object.fromEntries(UNCHARTED.flatMap((spec) => Object.keys(spec.sites).map((port) => [port, spec])));
 const goods = Object.keys(R.build);
@@ -68,6 +70,8 @@ export function loadOutposts(s, raw) {
   project.station = Station.loadStation(saved.station, project, s, spec.rivals);
   project.colony = Colony.loadColony(s, project, saved.colony);
   project.commerce = Commerce.loadCommerce(project, saved.commerce);
+  project.incidents = Incidents.loadIncidents(project, saved.incidents, s.day);
+  project.industry = Industry.loadIndustry(project, saved.industry, s.day);
   project.accounts = Accounts.loadAccounts(saved.accounts, s.day);
   project.stores = stockFrom(saved.stores, targets(project));
   Exports.resetBuyerEscrow(project);
@@ -208,6 +212,8 @@ export function outpostAction(s, action, value) {
     return Tenders.tenderAction(s, project, action, value, shipRoute(project.port),
       (good) => missing(project, good), (tender, id) => assignTender(s, project, tender, id), (line) => note(s, project, line));
   if (action === 'trade-agreement') return Commerce.changeCommerce(s, project, (line) => note(s, project, line));
+  if (action === 'resolve-incident') return Incidents.incidentAction(s, project, value, (line) => note(s, project, line));
+  if (action === 'industry') return Industry.industryAction(s, project, value, (line) => note(s, project, line), (cost) => pay(s, project, cost));
   if (typeof action === 'string' && action.startsWith('station-'))
     return Station.stationAction(s, project, action, (line) => note(s, project, line), (cost, field) => pay(s, project, cost, field));
   if (typeof action === 'string' && action.startsWith('colony-'))
@@ -613,6 +619,8 @@ export function advanceOutposts(s) {
     project.workDays++;
   }
   if (before !== project.online) note(s, project, project.online ? 'The depot watch is operating.' : 'The depot is on standby. Check supplies and maintenance funds.');
+  Industry.advanceIndustry(s, project, caps, (line) => note(s, project, line));
+  Incidents.advanceIncidents(s, project, (line) => note(s, project, line));
   Colony.advanceColony(s, project, (line) => note(s, project, line), caps);
 }
 
@@ -631,6 +639,7 @@ export function outpostView(s) {
     model: blueprint(project.port), buildBlocker: buildBlocker(s, project), transferBlocker: berthBlocker(s, project),
     accounts: Accounts.accountsView(project, s.day), commerce: Commerce.commerceView(project, path[0]),
     tenders: Tenders.tenderView(s, project, path, (good, tender) => missing(project, good, false, tender)),
+    incidents: Incidents.incidentView(project), industry: Industry.industryView(s, project, targets(project)),
     canDeliver: goods.filter((good) => missing(project, good) && (good === 'fuel' ? s.uncharted.reserve >= R.fuelPerDrum : s.market.hold[good]?.qty > 0)),
     station: Station.stationView(s, project), colony: Colony.colonyView(s, project), supplierCount: ordersOf(project, 'supply'),
     ships: s.fleet.map((entry) => ({ id: entry.id, name: entry.ship.name, blocker: supplierBlocker(s, project, entry),

@@ -1948,6 +1948,7 @@ export default class UIController {
         ${active.online ? ['food', 'water', 'fuel'].map((good) => control('draw|' + good, good === 'fuel' ? 'Draw one fuel drum' : 'Draw ' + good)).join('') : ''}</div>` : ''}
       ${this.frontierStationPanel(active, control)}
       ${this.frontierColonyPanel(active, control)}
+      ${this.frontierReliefPanel(active, control)}
       ${this.frontierCommercePanel(active, control)}
       ${this.frontierTenderPanel(active, control)}
       <details class="chart-stations" ${active.supplierCount ? 'open' : ''}><summary>Fleet suppliers · ${active.supplierCount}</summary>
@@ -1962,6 +1963,34 @@ export default class UIController {
     return `<section class="panel contact-dispatch" aria-label="Frontier outposts"><h2>Frontier outposts</h2>${project}
       <details class="chart-stations" ${!active && sites.some((site) => site.survey) ? 'open' : ''}><summary>Surveyed sites and rival claims</summary>
         <ul class="fleet-reports">${claimRows}</ul></details></section>`;
+  }
+
+  frontierReliefPanel(active, control) {
+    const board = active.incidents;
+    if (!board) return '';
+    const list = (items) => Object.entries(items).map(([good, qty]) => `${qty} ${GOODS[good].short.toLowerCase()}`).join(', ');
+    return `<section class="contact-dispatch" aria-label="Colony operations">
+      <h3>Colony operations</h3>
+      ${board.active.map((request) => `<div class="card"><strong>${esc(request.label)}</strong>
+        <p class="${request.overdue ? 'warning' : 'subtext'}">${request.overdue ? 'Overdue' : 'Response due day ' + request.due}
+          · Surface supplies · ${esc(list(request.supplies))}</p>
+        ${request.reason ? `<p class="subtext">${esc(request.reason)}${request.resumeImports ? ' Surface imports are paused.' : ''}</p>` : ''}
+        <div class="controls">
+          ${control('resolve-incident|' + request.slot, request.slot === 'aid' ? 'Release relief supplies' : 'Authorize repairs', request.reason)}
+          ${control('tender-post|' + request.tender + ':6', 'Post emergency freight',
+            active.tenders?.active.some(({ good }) => good === request.tender) ? 'A matching tender is active.' :
+              active.tenders?.posting.find(({ good }) => good === request.tender)?.lots.includes(6) ? null : 'The orbital warehouse is full for this good.')}
+        </div></div>`).join('')}
+      ${board.history.length ? `<details class="chart-stations"><summary>Relief and maintenance log · ${board.supported} calls answered · ${board.missed} missed</summary>
+        <ul class="fleet-reports">${board.history.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></details>` : ''}
+      <details class="chart-stations"><summary>Orbital industries</summary>
+        <ul class="fleet-reports">${active.industry.map((item) => `<li><strong>${esc(item.label)}</strong>
+          <p class="subtext">Uses ${esc(list(item.inputs))} to make ${item.units} ${esc(GOODS[item.good].short.toLowerCase())} every ${item.cycle} days.</p>
+          ${item.machine ? `<p>${item.machine.made} made${item.blocker ? ' · Ready day ' + item.ready : ''}
+            ${item.production ? ' · ' + esc(item.production) : ''}</p>` : `<p>${esc(list(item.build))} · ${money(item.cost)} · ${item.days} days</p>`}
+          ${control('industry|' + item.id, item.machine ? item.machine.running ? 'Pause ' + item.label : 'Resume ' + item.label : 'Build ' + item.label, item.blocker)}
+          ${item.blocker && !item.machine ? `<p class="subtext">${esc(item.blocker)}</p>` : ''}</li>`).join('')}</ul></details>
+    </section>`;
   }
 
   frontierTenderPanel(active, control) {
@@ -2098,12 +2127,14 @@ export default class UIController {
     const status = (site) => {
       if (!site.eta) return 'Open ground';
       if (!site.active) return 'Ready day ' + site.eta;
+      if (site.fault) return 'Circulation fault';
       if (site.type === 'housing') return 'Occupied as needed';
       if (!zoning.working) return 'Habitat repairs needed';
       return site.staffed ? 'Staffed' : 'Needs workers';
     };
     const service = (model) => {
       if (model.beds) return model.beds + ' more resident places';
+      if (model.reclaim) return 'Recovers up to ' + model.reclaim + ' water per day from used rations · ' + model.workers + ' workers';
       const inputs = { ...(model.water ? { water: model.water } : {}), ...(model.partsUsed ? { parts: model.partsUsed } : {}),
         ...(model.ore ? { ore: model.ore } : {}) };
       const interval = model.cycle === 1 ? ' per day' : ' every ' + model.cycle + ' days';

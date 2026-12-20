@@ -13,7 +13,7 @@ export const COLONY_RULES = {
   export: { budget: 24000, lot: 36, stockRoom: 45 },
   localFirst: { rationDays: 3, treatments: 2, parts: 4, metals: 3 },
   districtQueue: 2, residentsPerWorker: 2, districtMinimumHabitat: 50,
-  servicePriority: ['water', 'farm', 'clinic', 'workshop']
+  servicePriority: ['water', 'recycler', 'farm', 'growbeds', 'clinic', 'infirmary', 'workshop']
 };
 
 export const COLONY_PLOTS = [
@@ -26,6 +26,9 @@ export const COLONY_DISTRICTS = {
   housing: { label: 'Housing', metals: 12, parts: 6, cost: 6400, days: 5, beds: 12 },
   farm: { label: 'Farm', metals: 8, parts: 5, cost: 4800, days: 4, workers: 2, cycle: 1, water: 1, yield: 2, bonus: 1 },
   water: { label: 'Water plant', metals: 12, parts: 8, cost: 7600, days: 5, workers: 2, cycle: 1, yield: 2, bonus: 2 },
+  recycler: { label: 'Water reclamation', metals: 9, parts: 8, cost: 9400, days: 5, workers: 2, cycle: 1, reclaim: 3, output: { water: 3 } },
+  growbeds: { label: 'Stacked grow beds', metals: 12, parts: 9, cost: 11700, days: 6, workers: 3, cycle: 1, water: 2, yield: 4, bonus: 1 },
   clinic: { label: 'Clinic', metals: 9, parts: 8, cost: 6900, days: 5, workers: 2, cycle: 3, water: 1, partsUsed: 1, output: { medicine: 4 } },
+  infirmary: { label: 'Infirmary', metals: 13, parts: 11, cost: 13800, days: 7, workers: 3, cycle: 3, water: 2, partsUsed: 1, output: { medicine: 7 } },
   workshop: { label: 'Workshop', metals: 12, parts: 8, cost: 8200, days: 6, workers: 2, cycle: 3, water: 1, ore: 4, heldOre: 8, output: { metals: 2, parts: 4 } }
 };

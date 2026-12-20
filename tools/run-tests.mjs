@@ -10577,6 +10577,68 @@ test('CL7 a company captain delivers a colony tender and reports costs through t
   assert.equal(view().cash, 0);
 });
 
+test('CL8 habitat failures persist past a deadline and relief dispatch consumes stock above resident reserves', () => {
+  let game = stationForColony();
+  buildSurface(game);
+  play(game, COLONY_RULES.landing.days + 2);
+  let project = game.outposts.project;
+  project.colony.habitat = 62;
+  project.incidents.nextAid = game.day + 1;
+  Object.assign(project.stores, game.getOutpostView().active.target);
+  play(game, 1);
+  assert.equal(project.incidents.local.kind, 'habitat');
+  assert.equal(project.incidents.aid.kind, 'surge');
+  assert.match(game.getOutpostView().active.colony.landingBlocker, /pressure system/);
+  assert.equal(game.outpostAction('resolve-incident', 'habitat').ok, false);
+  project.colony.stock.medicine = 5;
+  assert.equal(game.outpostAction('resolve-incident', 'aid').ok, false);
+  project.colony.stock.medicine = 11;
+  project.colony.stock.water = 24;
+  assert.ok(game.outpostAction('resolve-incident', 'aid').ok);
+  assert.equal(project.colony.stock.medicine, 6);
+  assert.equal(project.colony.stock.water, 20);
+  game = roundTrip(game);
+  project = game.outposts.project;
+  assert.equal(project.incidents.supported, 1);
+  const deadline = project.incidents.local.due;
+  play(game, deadline - game.day + 1);
+  assert.ok(project.incidents.local.overdue);
+  assert.ok(project.colony.habitat < 62);
+  Object.assign(project.colony.stock, { parts: 10, metals: 10 });
+  assert.ok(game.outpostAction('resolve-incident', 'local').ok);
+  assert.equal(project.colony.stock.parts, 4);
+  assert.equal(project.incidents.local, null);
+});
+
+test('CL9 orbital industries take capital, turn real inputs into stock and preserve workshop state', () => {
+  let game = stationForColony();
+  buildSurface(game);
+  play(game, COLONY_RULES.landing.days + 1);
+  let project = game.outposts.project;
+  project.stores.metals = 0;
+  assert.equal(game.outpostAction('industry', 'clinicLab').ok, false);
+  Object.assign(project.stores, game.getOutpostView().active.target);
+  const bill = game.getOutpostView().active.industry.find(({ id }) => id === 'clinicLab');
+  const cash = game.company.cash;
+  assert.ok(game.outpostAction('industry', 'clinicLab').ok);
+  assert.equal(game.company.cash, cash - bill.cost);
+  assert.ok(game.outpostAction('industry', 'casting').ok);
+  game = roundTrip(game);
+  project = game.outposts.project;
+  const ore = 20;
+  project.colony.ore = ore;
+  project.colony.produced += ore;
+  for (let i = 0; i < 10 && !project.industry.casting.made; i++) {
+    Object.assign(project.stores, { water: 30, medicine: 1, parts: 20, metals: 20, fuel: 22, food: 32 });
+    play(game, 1);
+  }
+  assert.ok(project.industry.clinicLab.made >= 4);
+  assert.equal(project.industry.casting.made, 5);
+  assert.ok(project.colony.oreUsed >= 8);
+  assert.ok(game.outpostAction('industry', 'casting').ok);
+  assert.equal(project.industry.casting.running, false);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

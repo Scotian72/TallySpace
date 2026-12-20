@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.77**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.78**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -250,6 +250,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.78 — Colony industry, maintenance and relief
+
+- The colony operations desk handles local failures, medical calls and disaster relief. Ship in missing parts or medicine through the freight board. Missed repair deadlines damage the habitat and health, and failed equipment stays down until repaired.
+- Build water reclamation, stacked grow beds or an infirmary on the surface. The orbital medical workshop and reclamation foundry consume actual inputs and replenish the warehouse.
 
 ### v3.6.77 — Colony freight tenders
 

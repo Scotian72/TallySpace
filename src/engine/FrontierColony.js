@@ -7,6 +7,7 @@ import { holdFree, recoverCargo } from './Trade.js';
 import * as Districts from './ColonyDistricts.js';
 import { FRONTIER_COMMERCE as TRADE } from '../data/frontierCommerce.js';
 import { inboundTender } from './FrontierTenders.js';
+import { emergencyGood, reliefDemand } from './FrontierIncidents.js';
 
 const supplies = Object.keys(R.surface);
 const bounded = (value, cap = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) ? Math.max(0, Math.min(value, cap)) : 0;
@@ -21,7 +22,7 @@ function fresh(s) {
     nextFarm: null, nextQuarry: null, nextClinic: null, nextService: null, shortageDays: 0, shortages: [],
     quarry: true, exportEnabled: false, surfaceOre: 0, ore: 0, produced: 0, foodGrown: 0, manual: 0, sold: 0,
     buyer: R.export.budget, income: 0, lastBooked: 0,
-    districts: {}, localYield: Districts.emptyYield(), oreUsed: 0, packed: inventory(TRADE.surface), localFirst: false, isolation: null };
+    districts: {}, localYield: Districts.emptyYield(), oreUsed: 0, packed: inventory(TRADE.surface), localFirst: false, isolation: null, lastWaterUse: 0 };
 }
 
 export function loadColony(s, project, saved) {
@@ -38,6 +39,7 @@ export function loadColony(s, project, saved) {
   colony.districts = Districts.loadDistricts(saved.districts, colony.opened, s.day);
   const capacity = Districts.capacity(colony, s.day);
   colony.population = colony.opened ? bounded(saved.population, capacity) : 0;
+  colony.lastWaterUse = bounded(saved.lastWaterUse, Math.ceil(colony.population / 9));
   colony.health = colony.population ? bounded(saved.health, 100) : 0;
   colony.habitat = colony.built ? bounded(saved.habitat, 100) : 100;
   colony.materials = colony.started ? inventory(R.build) : inventory(R.build, saved.materials);
@@ -82,7 +84,7 @@ export function orbitalCapacity(project, base) {
   return project.colony ? Object.fromEntries(Object.entries(base).map(([good, stock]) => [good, stock + R.orbitBuffer[good]])) : base;
 }
 
-export function targetStock(colony, good) {
+export function targetStock(colony, good, relief = 0) {
   if (colony.isolation) return 0;
   if (colony.opened) {
     if (!colony.localFirst) return R.surface[good];
@@ -92,7 +94,7 @@ export function targetStock(colony, good) {
       food: Math.max(R.landing.food, rations), water: Math.max(R.landing.water, rations),
       medicine: Math.max(R.landing.medicine, medicine), parts: R.localFirst.parts, metals: R.localFirst.metals
     };
-    return Math.min(R.surface[good], buffers[good]);
+    return Math.min(R.surface[good], Math.max(buffers[good], relief + (relief ? 3 : 0)));
   }
   const ready = R.landing[good] ?? 0;
   const build = colony.started ? 0 : (R.build[good] ?? 0) - (colony.materials[good] ?? 0);
@@ -102,7 +104,7 @@ export function targetStock(colony, good) {
 export function orbitalOrder(project, good) {
   if (!project.colony) return 0;
   if (good === 'fuel') return R.shuttle.orbitFuel;
-  return Math.min(R.orbitBuffer[good], Math.max(0, targetStock(project.colony, good) - project.colony.stock[good]));
+  return Math.min(R.orbitBuffer[good], Math.max(0, targetStock(project.colony, good, reliefDemand(project, good)) - project.colony.stock[good]));
 }
 
 export function freightQuotas(project) {
@@ -126,6 +128,7 @@ function landingBlocker(s, project) {
   const colony = project.colony;
   if (!colony.built) return 'Complete the surface habitat first.';
   if (colony.landing) return 'A landing flight is already booked.';
+  if (project.incidents?.local?.kind === 'habitat') return 'Repair the habitat pressure system before booking a landing.';
   if (colony.population >= Districts.capacity(colony, s.day)) return 'Housing is full. Build more housing to invite settlers.';
   if (!depotReady(project)) return 'The orbital station must be operating for the landing flight.';
   if (needs(colony.stock, { food: R.landing.food, water: R.landing.water, medicine: R.landing.medicine }).length)
@@ -222,11 +225,12 @@ function shuttle(s, project, colony, note, orbitalCaps) {
   if (s.day < colony.nextShuttle || !depotReady(project) || project.stores.fuel <= R.shuttle.fuelReserve) return;
   let room = R.shuttle.cargo;
   const delivered = inventory(R.surface);
-  const manifest = [...Object.entries(R.shuttleQuotas), ...supplies.map((good) => [good, Infinity])];
+  const urgent = emergencyGood(project);
+  const manifest = [...(urgent ? [[urgent, 6]] : []), ...Object.entries(R.shuttleQuotas), ...supplies.map((good) => [good, Infinity])];
   for (const [good, quota] of manifest) {
     // Preserve two station days when the colony is already short of food.
     const reserve = good === 'food' && colony.opened && colony.stock.food < 6 ? 4 : R.orbitReserve[good];
-    const amount = Math.min(room, quota, Math.max(0, project.stores[good] - reserve), Math.max(0, targetStock(colony, good) - colony.stock[good]));
+    const amount = Math.min(room, quota, Math.max(0, project.stores[good] - reserve), Math.max(0, targetStock(colony, good, reliefDemand(project, good)) - colony.stock[good]));
     if (!amount) continue;
     room -= amount;
     project.stores[good] -= amount;
@@ -250,6 +254,7 @@ function shuttle(s, project, colony, note, orbitalCaps) {
 
 function advanceLanding(s, project, colony, note) {
   if (!colony.landing || colony.landing.eta > s.day || !depotReady(project)) return;
+  if (project.incidents?.local?.kind === 'habitat') return;
   if (needs(colony.stock, { food: R.landing.food, water: R.landing.water, medicine: R.landing.medicine }).length) return;
   const people = colony.landing.people;
   colony.population += people;
@@ -270,8 +275,9 @@ function advanceCommunity(s, project, colony, note) {
   const stock = colony.stock;
   const daily = Math.ceil(colony.population / 9);
   const pack = Boolean(project.commerce?.enabled && !colony.shortages.length);
-  Districts.addLocal(colony, 'water', ground.melt, pack);
-  Districts.workDistricts(s, colony, daily, note, pack);
+  const pumpDown = project.incidents?.local?.kind === 'pump';
+  Districts.addLocal(colony, 'water', pumpDown ? Math.floor(ground.melt / 2) : ground.melt, pack);
+  Districts.workDistricts(s, colony, daily, note, pack, pumpDown);
   const clinic = s.day >= colony.nextClinic;
   const service = s.day >= colony.nextService;
   const bill = { food: daily, water: daily, ...(clinic ? { medicine: Math.ceil(colony.population / 18) } : {}), ...(service ? { parts: 1, metals: 1 } : {}) };
@@ -281,13 +287,14 @@ function advanceCommunity(s, project, colony, note) {
   const clinicReady = clinic && !short.includes('medicine');
   const serviceReady = service && !short.includes('parts') && !short.includes('metals');
   stock.food = Math.max(0, stock.food - bill.food);
+  colony.lastWaterUse = Math.min(stock.water, bill.water);
   stock.water = Math.max(0, stock.water - bill.water);
   if (clinicReady) { stock.medicine -= bill.medicine; colony.nextClinic = s.day + 3; }
   if (serviceReady) {
     stock.parts--;
     stock.metals--;
     colony.nextService = s.day + 7;
-    colony.habitat = Math.min(100, colony.habitat + 8);
+    if (project.incidents?.local?.kind !== 'habitat') colony.habitat = Math.min(100, colony.habitat + 8);
   } else if (service && (s.day - colony.nextService) % 3 === 0) colony.habitat = Math.max(30, colony.habitat - 4);
   const vital = short.filter((good) => ['food', 'water', 'medicine'].includes(good)).length;
   const strain = vital * 3 + (colony.habitat < 65 ? 2 : 0);
@@ -327,7 +334,7 @@ export function colonyView(s, project) {
   if (!colony) return { canPlan: true };
   const ground = profile(project);
   return { ...colony, profile: ground, bills: R, readyToBuild: assemblyBlocker(s, project), landingBlocker: landingBlocker(s, project),
-    capacity: Districts.capacity(colony, s.day), zoning: colony.opened ? Districts.districtView(s, colony, ground.melt) : null,
+    capacity: Districts.capacity(colony, s.day), zoning: colony.opened ? Districts.districtView(s, colony, ground.melt, project.incidents?.local?.kind === 'pump') : null,
     oreHeld: Math.min(colony.surfaceOre, Districts.oreReserve(colony)),
     isolationDays: colony.isolation ? s.day - colony.isolation.started : 0,
     isolationShortages: colony.isolation ? colony.shortageDays - colony.isolation.shortageDays : 0,
