@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.74**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.75**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -249,6 +249,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.75 — Colony districts
+
+- Build housing and staffed farms, water plants, clinics, and workshops on the surface map. Sunward plots and ice seams increase the yield of the right district. Workshops consume mined ore and reserve a portion for repairs and clinic parts.
+- Switch from stockpiling to local-first imports, or pause surface imports and track days with shortages. The orbital station still has its own supplies and expenses.
+- In a fresh Normal Derelict career (seed 1001), Lark Sluice reached 40 residents with one housing block, two sunward farms, two ice-seam water plants, a clinic and a workshop. From days 911 to 953 it had zero surface imports and zero shortage days. Stocks stabilized and health and habitat reached 100%. Cash fell from 153,402 GT to 841 GT while the company kept the station and its five ships running.
 
 ### v3.6.74 — Surface colonies
 

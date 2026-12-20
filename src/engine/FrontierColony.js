@@ -4,6 +4,7 @@ import { STATION_RULES } from '../data/frontierStation.js';
 import { GOODS } from '../data/trade.js';
 import { reserveBalance } from './CashPlan.js';
 import { holdFree, recoverCargo } from './Trade.js';
+import * as Districts from './ColonyDistricts.js';
 
 const supplies = Object.keys(R.surface);
 const bounded = (value, cap = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) ? Math.max(0, Math.min(value, cap)) : 0;
@@ -17,7 +18,8 @@ function fresh(s) {
     materials: inventory(R.build), stock: inventory(R.surface), nextShuttle: s.day + 1, lastShuttle: null, delivered: 0,
     nextFarm: null, nextQuarry: null, nextClinic: null, nextService: null, shortageDays: 0, shortages: [],
     quarry: true, exportEnabled: false, surfaceOre: 0, ore: 0, produced: 0, foodGrown: 0, manual: 0, sold: 0,
-    buyer: R.export.budget, income: 0, lastBooked: 0 };
+    buyer: R.export.budget, income: 0, lastBooked: 0,
+    districts: {}, localYield: Districts.emptyYield(), oreUsed: 0, localFirst: false, isolation: null };
 }
 
 export function loadColony(s, project, saved) {
@@ -31,7 +33,9 @@ export function loadColony(s, project, saved) {
   if (colony.built && colony.built < colony.started + R.buildDays) colony.built = null;
   colony.opened = colony.built ? day(saved.opened, s.day) : null;
   if (colony.opened && colony.opened < colony.built) colony.opened = null;
-  colony.population = colony.opened ? bounded(saved.population, R.landing.capacity) : 0;
+  colony.districts = Districts.loadDistricts(saved.districts, colony.opened, s.day);
+  const capacity = Districts.capacity(colony, s.day);
+  colony.population = colony.opened ? bounded(saved.population, capacity) : 0;
   colony.health = colony.population ? bounded(saved.health, 100) : 0;
   colony.habitat = colony.built ? bounded(saved.habitat, 100) : 100;
   colony.materials = colony.started ? inventory(R.build) : inventory(R.build, saved.materials);
@@ -40,20 +44,26 @@ export function loadColony(s, project, saved) {
   colony.lastShuttle = day(saved.lastShuttle, s.day);
   colony.delivered = bounded(saved.delivered);
   const eta = day(saved.landing?.eta, s.day + R.landing.days);
-  const people = bounded(saved.landing?.people, Math.min(R.landing.capacity - colony.population, colony.opened ? R.landing.laterPeople : R.landing.people));
+  const people = bounded(saved.landing?.people, Math.min(capacity - colony.population, colony.opened ? R.landing.laterPeople : R.landing.people));
   if (colony.built && eta && people) colony.landing = { eta, people };
   for (const [key, span] of Object.entries({ nextFarm: R.farm.days, nextQuarry: R.quarry.days, nextClinic: 3, nextService: 7 }))
     colony[key] = colony.opened ? day(saved[key], s.day + span) ?? s.day : null;
   colony.shortageDays = bounded(saved.shortageDays, s.day);
+  colony.localFirst = saved.localFirst === true;
+  const isolated = colony.opened && day(saved.isolation?.started, s.day);
+  if (isolated && isolated >= colony.opened)
+    colony.isolation = { started: isolated, shortageDays: bounded(saved.isolation.shortageDays, colony.shortageDays) };
   colony.shortages = Array.isArray(saved.shortages) ? [...new Set(saved.shortages.filter((good) => supplies.includes(good)))].slice(0, supplies.length) : [];
   colony.quarry = saved.quarry !== false;
   colony.exportEnabled = saved.exportEnabled === true;
   colony.produced = bounded(saved.produced);
   colony.foodGrown = bounded(saved.foodGrown);
+  for (const good of supplies) colony.localYield[good] = bounded(saved.localYield?.[good]);
   colony.surfaceOre = bounded(saved.surfaceOre, Math.min(R.quarry.storage, colony.produced));
   colony.ore = bounded(saved.ore, Math.min(R.shuttle.oreBuffer, colony.produced - colony.surfaceOre));
   colony.manual = bounded(saved.manual, colony.produced - colony.surfaceOre - colony.ore);
   colony.sold = bounded(saved.sold, colony.produced - colony.surfaceOre - colony.ore - colony.manual);
+  colony.oreUsed = bounded(saved.oreUsed, colony.produced - colony.surfaceOre - colony.ore - colony.manual - colony.sold);
   colony.income = bounded(saved.income, R.export.budget);
   colony.lastBooked = day(saved.lastBooked, s.day) ?? 0;
   return colony;
@@ -70,7 +80,17 @@ export function orbitalCapacity(project, base) {
 }
 
 export function targetStock(colony, good) {
-  if (colony.opened) return R.surface[good];
+  if (colony.isolation) return 0;
+  if (colony.opened) {
+    if (!colony.localFirst) return R.surface[good];
+    const rations = Math.ceil(colony.population / 9) * R.localFirst.rationDays;
+    const medicine = Math.ceil(colony.population / 18) * R.localFirst.treatments;
+    const buffers = {
+      food: Math.max(R.landing.food, rations), water: Math.max(R.landing.water, rations),
+      medicine: Math.max(R.landing.medicine, medicine), parts: R.localFirst.parts, metals: R.localFirst.metals
+    };
+    return Math.min(R.surface[good], buffers[good]);
+  }
   const ready = R.landing[good] ?? 0;
   const build = colony.started ? 0 : (R.build[good] ?? 0) - (colony.materials[good] ?? 0);
   return ready + build;
@@ -103,7 +123,7 @@ function landingBlocker(s, project) {
   const colony = project.colony;
   if (!colony.built) return 'Complete the surface habitat first.';
   if (colony.landing) return 'A landing flight is already booked.';
-  if (colony.population >= R.landing.capacity) return 'The habitat is full.';
+  if (colony.population >= Districts.capacity(colony, s.day)) return 'Housing is full. Build more housing to invite settlers.';
   if (!depotReady(project)) return 'The orbital station must be operating for the landing flight.';
   if (needs(colony.stock, { food: R.landing.food, water: R.landing.water, medicine: R.landing.medicine }).length)
     return 'Stock the surface with a landing reserve of food, water and medicine.';
@@ -113,7 +133,7 @@ function landingBlocker(s, project) {
   return null;
 }
 
-export function colonyAction(s, project, action, note, pay) {
+export function colonyAction(s, project, action, value, note, pay) {
   const colony = project.colony;
   if (action === 'colony-plan' && !colony && project.station?.opened) {
     project.colony = fresh(s);
@@ -133,7 +153,7 @@ export function colonyAction(s, project, action, note, pay) {
   if (action === 'colony-land') {
     const blocker = landingBlocker(s, project);
     if (blocker) return s.say(blocker, false);
-    const people = Math.min(colony.opened ? R.landing.laterPeople : R.landing.people, R.landing.capacity - colony.population);
+    const people = Math.min(colony.opened ? R.landing.laterPeople : R.landing.people, Districts.capacity(colony, s.day) - colony.population);
     pay(R.landing.cost);
     project.stores.fuel--;
     colony.landing = { eta: s.day + R.landing.days, people };
@@ -141,6 +161,18 @@ export function colonyAction(s, project, action, note, pay) {
     return s.say(`${people} settlers booked. The landing can proceed when the station and surface are ready.`);
   }
   if (!colony.opened) return s.say('Land the founding party first.', false);
+  if (action === 'colony-district' || action === 'colony-clear')
+    return Districts.districtOrder(s, colony, action, value, profile(project).melt, note, pay);
+  if (action === 'colony-imports') {
+    colony.isolation = colony.isolation ? null : { started: s.day, shortageDays: colony.shortageDays };
+    const message = colony.isolation ? 'Surface imports paused. Ore lifts and orbital deliveries can continue.' : 'Surface imports resumed.';
+    note(message);
+    return s.say(message);
+  }
+  if (action === 'colony-local-first') {
+    colony.localFirst = !colony.localFirst;
+    return s.say(colony.localFirst ? 'Import orders will cover reserve shortages first.' : 'Import orders will refill the surface warehouse.');
+  }
   if (action === 'colony-quarry') {
     colony.quarry = !colony.quarry;
     return s.say(colony.quarry ? 'Surface extraction resumed.' : 'Surface extraction paused to conserve water and parts.');
@@ -179,7 +211,7 @@ function shuttle(s, project, colony, note) {
     delivered[good] += amount;
   }
   const delivery = Object.entries(delivered).filter(([, qty]) => qty).map(([good, qty]) => `${qty} ${GOODS[good].short.toLowerCase()}`);
-  const ore = Math.min(colony.surfaceOre, R.shuttle.ore, R.shuttle.oreBuffer - colony.ore);
+  const ore = Math.min(Math.max(0, colony.surfaceOre - Districts.oreReserve(colony)), R.shuttle.ore, R.shuttle.oreBuffer - colony.ore);
   if (!delivery.length && !ore) return;
   project.stores.fuel--;
   colony.delivered += R.shuttle.cargo - room;
@@ -211,7 +243,8 @@ function advanceCommunity(s, project, colony, note) {
   const ground = profile(project);
   const stock = colony.stock;
   const daily = Math.ceil(colony.population / 9);
-  stock.water = Math.min(R.surface.water, stock.water + ground.melt);
+  Districts.addLocal(colony, 'water', ground.melt);
+  Districts.workDistricts(s, colony, daily, note);
   const clinic = s.day >= colony.nextClinic;
   const service = s.day >= colony.nextService;
   const bill = { food: daily, water: daily, ...(clinic ? { medicine: Math.ceil(colony.population / 18) } : {}), ...(service ? { parts: 1, metals: 1 } : {}) };
@@ -238,7 +271,7 @@ function advanceCommunity(s, project, colony, note) {
   if (wasShort && !short.length) note('Surface stocks recovered. All resident supply orders are being met.');
   if (s.day >= colony.nextFarm && stock.water >= daily + R.farm.water && colony.habitat >= 50) {
     const harvest = Math.min(colony.health < 25 ? Math.floor(R.farm.food / 2) : R.farm.food, R.surface.food - stock.food);
-    if (harvest) { stock.water -= R.farm.water; stock.food += harvest; colony.foodGrown += harvest; colony.nextFarm = s.day + R.farm.days; }
+    if (harvest) { stock.water -= R.farm.water; Districts.addLocal(colony, 'food', harvest); colony.foodGrown += harvest; colony.nextFarm = s.day + R.farm.days; }
   }
   if (!colony.quarry || colony.health < 55 || colony.habitat < 65 || short.length || s.day < colony.nextQuarry
     || stock.water < daily + R.quarry.water || stock.parts < 2 || colony.surfaceOre + ground.ore > R.quarry.storage) return;
@@ -265,7 +298,12 @@ export function colonyView(s, project) {
   if (!project.station?.opened) return null;
   const colony = project.colony;
   if (!colony) return { canPlan: true };
-  return { ...colony, profile: profile(project), bills: R, readyToBuild: assemblyBlocker(s, project), landingBlocker: landingBlocker(s, project),
+  const ground = profile(project);
+  return { ...colony, profile: ground, bills: R, readyToBuild: assemblyBlocker(s, project), landingBlocker: landingBlocker(s, project),
+    capacity: Districts.capacity(colony, s.day), zoning: colony.opened ? Districts.districtView(s, colony, ground.melt) : null,
+    oreHeld: Math.min(colony.surfaceOre, Districts.oreReserve(colony)),
+    isolationDays: colony.isolation ? s.day - colony.isolation.started : 0,
+    isolationShortages: colony.isolation ? colony.shortageDays - colony.isolation.shortageDays : 0,
     landingWaiting: Boolean(colony.landing && colony.landing.eta <= s.day),
     transfers: !depotReady(project) ? 'The orbital station is offline or damaged.' : project.stores.fuel <= R.shuttle.fuelReserve
       ? 'The shuttle needs fuel above the orbital reserve.' : `Next available on day ${Math.max(colony.nextShuttle, s.day)}.`,
@@ -273,16 +311,16 @@ export function colonyView(s, project) {
     daily: Math.ceil(colony.population / 9) };
 }
 
-export function colonyProblems(project) {
+export function colonyProblems(project, today) {
   const colony = project.colony;
   if (!colony) return [];
   const sales = Object.values(project.orders).flatMap(({ sale }) => sale?.good === 'ore' ? [sale] : []);
   const shipping = sales.reduce((sum, sale) => sum + sale.units, 0);
   const escrow = sales.reduce((sum, sale) => sum + sale.value, 0);
   const invalidStores = (store, caps) => Object.entries(caps).some(([good, cap]) => !Number.isSafeInteger(store[good]) || store[good] < 0 || store[good] > cap);
-  if (!project.station?.opened || (colony.population && !colony.opened) || colony.population + (colony.landing?.people ?? 0) > R.landing.capacity
+  if (!project.station?.opened || (colony.population && !colony.opened) || colony.population + (colony.landing?.people ?? 0) > Districts.capacity(colony, today)
     || invalidStores(colony.stock, R.surface) || invalidStores(colony.materials, R.build) || colony.health < 0 || colony.health > 100 || colony.habitat < 30 || colony.habitat > 100
-    || colony.surfaceOre > R.quarry.storage || colony.ore > R.shuttle.oreBuffer || colony.ore + colony.surfaceOre + colony.manual + colony.sold + shipping > colony.produced
+    || colony.surfaceOre > R.quarry.storage || colony.ore > R.shuttle.oreBuffer || colony.ore + colony.surfaceOre + colony.manual + colony.sold + shipping + colony.oreUsed > colony.produced
     || colony.buyer < 0 || colony.buyer + colony.income + escrow !== R.export.budget) return ['Invalid surface colony population, stores or export escrow'];
   return [];
 }

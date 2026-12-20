@@ -191,7 +191,7 @@ export function outpostAction(s, action, value) {
   if (typeof action === 'string' && action.startsWith('station-'))
     return Station.stationAction(s, project, action, (line) => note(s, project, line), (cost) => pay(s, project, cost));
   if (typeof action === 'string' && action.startsWith('colony-'))
-    return Colony.colonyAction(s, project, action, (line) => note(s, project, line), (cost) => pay(s, project, cost));
+    return Colony.colonyAction(s, project, action, value, (line) => note(s, project, line), (cost) => pay(s, project, cost));
   if (action === 'start') {
     const blocker = buildBlocker(s, project);
     if (blocker) return s.say(blocker, false);
@@ -511,5 +511,5 @@ export function outpostProblems(s) {
     || ordersOf(project, 'supply') > R.supplierLimit || ordersOf(project, 'guard') > STATION_RULES.guardSlots || (project.opened && !project.started)
     || goods.some((good) => !Number.isSafeInteger(project.stores[good]) || project.stores[good] < 0 || project.stores[good] > targets(project)[good]))
     return ['Invalid frontier outpost claim, supplier count or stores'];
-  return [...Station.stationProblems(project), ...Colony.colonyProblems(project)];
+  return [...Station.stationProblems(project), ...Colony.colonyProblems(project, s.day)];
 }

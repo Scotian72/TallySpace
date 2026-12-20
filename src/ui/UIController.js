@@ -237,6 +237,7 @@ export default class UIController {
     this.chartQuery = '';
     this.chartCategory = 'all';
     this.chartLookup = null;
+    this.colonyPlot = null;
     this.personnel = { query: '', filter: 'all', posting: 'all', offset: 0, selected: null };
     this.contractLeads = new Map();
     this.onAction = () => {};
@@ -349,6 +350,12 @@ export default class UIController {
 
   dispatch(action, arg, target) {
     if (action === 'goto-tab') { this.showTab(arg); return; }
+    if (action === 'colony-plot') {
+      this.colonyPlot = arg;
+      this.onAction('render');
+      document.querySelector('.colony-plot[aria-pressed="true"]')?.focus({ preventScroll: true });
+      return;
+    }
     if (action === 'hq-ship-orders') {
       this.showTab('fleet');
       const card = this.el('fleet-entry-' + arg);
@@ -1997,8 +2004,8 @@ export default class UIController {
     const shortage = colony.shortages.length ? `<p class="warning">Short on ${esc(colony.shortages.map((good) => GOODS[good].short.toLowerCase()).join(', '))}. Shortages strain resident health or the habitat.</p>` : '';
     return `<section class="contact-dispatch" aria-label="Surface colony">
       <h3>${esc(active.name)} surface colony</h3>
-      ${colony.opened ? `<p>${colony.population}/${bills.landing.capacity} residents · Health ${colony.health}% · Habitat ${colony.habitat}%</p>
-        <p class="subtext">Residents use ${colony.daily} food and ${colony.daily} water daily. The clinic uses medicine every three days. Habitat crews use parts and metals every week. Colony upkeep adds ${money(bills.upkeep)} per week.</p>${shortage}`
+      ${colony.opened ? `<p>${colony.population}/${colony.capacity} residents · Health ${colony.health}% · Habitat ${colony.habitat}%</p>
+        <p class="subtext">Residents use ${colony.daily} food and ${colony.daily} water daily and ${Math.ceil(colony.population / 18)} medicine every three days. Habitat crews use one part and one metal per week. Company upkeep is ${money(bills.upkeep)} per week.</p>${shortage}`
         : !colony.started ? `<p>Reserved for the habitat · ${Object.entries(bills.build).map(([good, count]) => `${colony.materials[good]}/${count} ${GOODS[good].short.toLowerCase()}`).join(' · ')}</p>`
           : `<p>${colony.built ? 'Habitat ready for the founding party.' : `Habitat assembly through day ${colony.started + bills.buildDays}.`}</p>`}
       <p class="subtext">${profile.melt ? `Surface ice can supply ${profile.melt} water per day.` : 'The survey found no workable ice. All water comes from orbit.'} Shuttles move up to ${bills.shuttle.cargo} supply units per trip. ${esc(colony.transfers)}</p>
@@ -2007,15 +2014,67 @@ export default class UIController {
       ${!colony.started ? `<div class="controls">${control('colony-build', `Authorize habitat assembly · ${money(bills.assembly)} · ${bills.buildDays} days`, colony.readyToBuild)}</div>
         ${colony.readyToBuild ? `<p class="subtext">${esc(colony.readyToBuild)}</p>` : ''}` : ''}
       ${colony.landing ? `<p>${colony.landing.people} settlers booked · scheduled day ${colony.landing.eta}${colony.landingWaiting ? ' · waiting for clearance or stores' : ''}.</p>`
-        : colony.built && colony.population < bills.landing.capacity ? `<div class="controls">${control('colony-land', `${colony.opened ? 'Invite another landing party' : 'Book the founding party'} · ${money(bills.landing.cost)} · ${bills.landing.days} days`, colony.landingBlocker)}</div>
+        : colony.built && colony.population < colony.capacity ? `<div class="controls">${control('colony-land', `${colony.opened ? 'Invite another landing party' : 'Book the founding party'} · ${money(bills.landing.cost)} · ${bills.landing.days} days`, colony.landingBlocker)}</div>
           ${colony.landingBlocker ? `<p class="subtext">${esc(colony.landingBlocker)}</p><p class="subtext">Set aside ${goods({ food: bills.landing.food, water: bills.landing.water, medicine: bills.landing.medicine })} on the surface for landing.</p>` : ''}` : ''}
-      ${colony.opened ? `<p>Ore · ${colony.surfaceOre} on the surface · ${colony.ore} in orbit · ${colony.sold} sold by fleet for ${money(colony.income)}</p>
+      ${colony.opened ? `${this.colonyDistrictPanel(colony, control, goods)}
+        <p>Ore · ${colony.surfaceOre} on the surface${colony.oreHeld ? ` (${colony.oreHeld} held for workshops)` : ''} · ${colony.ore} in orbit · ${colony.sold} sold by fleet for ${money(colony.income)}</p>
         <p class="subtext">The greenhouse grows food when water allows. Ore extraction uses water and maintenance parts. The staging buyer has ${money(colony.buyer)} left.</p>
         <div class="controls">
           ${control('colony-quarry', colony.quarry ? 'Pause ore extraction' : 'Resume ore extraction')}
           ${control('colony-export', colony.exportEnabled ? 'Pause new colony sales' : 'Sell colony ore on return legs')}
           ${control('colony-collect', 'Load orbital ore onto flagship', colony.canCollect ? null : 'Hold at the station with ore and hold space available.')}
         </div>` : ''}
+    </section>`;
+  }
+
+  colonyDistrictPanel(colony, control, goods) {
+    const { zoning } = colony;
+    const terrain = { ice: colony.profile.melt ? 'Ice seam' : 'Dry flats', sun: 'Sunward', rock: 'Rock bench' };
+    const plot = zoning.plots.find(({ id }) => id === this.colonyPlot) ?? zoning.plots[0];
+    const status = (site) => {
+      if (!site.eta) return 'Open ground';
+      if (!site.active) return 'Ready day ' + site.eta;
+      if (site.type === 'housing') return 'Occupied as needed';
+      if (!zoning.working) return 'Habitat repairs needed';
+      return site.staffed ? 'Staffed' : 'Needs workers';
+    };
+    const service = (model) => {
+      if (model.beds) return model.beds + ' more resident places';
+      const inputs = { ...(model.water ? { water: model.water } : {}), ...(model.partsUsed ? { parts: model.partsUsed } : {}),
+        ...(model.ore ? { ore: model.ore } : {}) };
+      const interval = model.cycle === 1 ? ' per day' : ' every ' + model.cycle + ' days';
+      return goods(model.yield) + interval + (Object.keys(inputs).length ? ' from ' + goods(inputs) : '') + ' · ' + model.workers + ' workers';
+    };
+    const blocker = plot.options.find((model) => model.blocker && (model.type === 'housing' || model.type === 'farm'))?.blocker;
+    return `<section class="colony-districts" aria-label="Colony districts">
+      <h4>District map</h4>
+      <p class="subtext">${zoning.used} of ${zoning.available} workers assigned. Sunward farms and water plants on ice seams yield more.</p>
+      <div class="colony-plots" role="group" aria-label="Surface plots">${zoning.plots.map((site) => `<button type="button"
+        class="colony-plot colony-plot--${esc(site.terrain === 'ice' && !colony.profile.melt ? 'rock' : site.terrain)}"
+        data-district="${esc(site.type)}" data-action="colony-plot" data-arg="${esc(site.id)}"
+        aria-pressed="${site.id === plot.id}"><small>${esc(site.id)} · ${esc(terrain[site.terrain])}</small>
+        <strong>${esc(site.label ?? 'Build')}</strong><small>${esc(status(site))}</small></button>`).join('')}</div>
+      <div class="colony-plot-detail">
+        <h4>Plot ${esc(plot.id)} · ${esc(plot.label ?? terrain[plot.terrain])}</h4>
+        ${plot.label ? `<p>${esc(status(plot))} · ${esc(service(plot.model))}</p><details><summary>Clear this plot</summary>
+          <p class="subtext">${esc(plot.removeBlocker ?? 'Recover half the metals and parts, up to available surface storage.')}</p>
+          ${control('colony-clear|' + plot.id, 'Clear ' + plot.id, plot.removeBlocker)}</details>`
+          : `${blocker ? `<p class="subtext">${esc(blocker)}</p>` : ''}
+          <ul class="colony-build-options">${plot.options.map((model) =>
+            `<li><strong>${esc(model.label)}</strong><p>${esc(service(model))}</p>
+              <p class="subtext">${goods({ metals: model.metals, parts: model.parts })} · ${money(model.cost)} · ${model.days} days</p>
+              ${control('colony-district|' + plot.id + ':' + model.type, 'Build ' + model.label, model.blocker)}
+              ${model.blocker && model.blocker !== blocker ? `<p class="subtext">${esc(model.blocker)}</p>` : ''}</li>`
+          ).join('')}</ul>`}
+      </div>
+      <p class="subtext">Local production recorded · ${esc(goods(colony.localYield))}</p>
+      <p>${colony.isolation ? `Imports paused for ${colony.isolationDays} days · ${colony.isolationShortages} days with shortages.`
+        : colony.localFirst ? 'Import shuttles replenish low reserves.' : 'Import shuttles refill surface stores as supplies arrive.'}</p>
+      <div class="controls">
+        ${control('colony-imports', colony.isolation ? 'Resume surface imports' : 'Pause surface imports')}
+        ${colony.isolation ? '' : control('colony-local-first', colony.localFirst ? 'Stockpile imports' : 'Use local production first')}
+      </div>
+      <p class="subtext">Orbital staff, fleet supplies and ore pickups still use the station and its budget.</p>
     </section>`;
   }
 

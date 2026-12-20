@@ -170,6 +170,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.72 | Frontier outposts | Survey and claim a site ahead of rival filings, then use dedicated supply ships to build and maintain a depot. |
 | v3.6.73 | Orbital station industry and defense | Expand a frontier outpost, make and sell parts, and defend supply and production with armed watch ships. |
 | v3.6.74 | Surface colony | Build below a frontier station, land settlers, supply residents and export locally mined ore. |
+| v3.6.75 | Colony districts | Expand housing and staff farms, water plants, clinics and workshops on a terrain map. Run local production with an import fallback or suspend surface imports. |
 | v3.6.66 | Unmarked territories | Chart three more wild territories, compare six future base sites and save likely import needs. |
 | v3.6.65 | Ashfall Verge | Provision a flagship for a jump beyond Far Berth. Race salvage crews or survey and pin a site for a future base. |
 | v3.6.56 | Tight weeks | Preserve working cash with a priced one-time deferral or a smaller fuel purchase. The company still owes the full balance. |

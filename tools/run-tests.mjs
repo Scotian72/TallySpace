@@ -36,7 +36,7 @@ import { FOCUS_OPTIONS, evaluateOffer, fleetView, launchFleetLeg, planFleetLeg, 
 import { consumeVoyageStores } from '../src/engine/VoyageStores.js';
 import { OUTPOST_RULES } from '../src/data/frontierOutpost.js';
 import { STATION_RULES } from '../src/data/frontierStation.js';
-import { COLONY_RULES } from '../src/data/frontierColony.js';
+import { COLONY_DISTRICTS, COLONY_RULES } from '../src/data/frontierColony.js';
 import { traits as TRAIT_LIST } from '../src/data/traits.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
 import { systems, systemById, laneDays } from '../src/data/systems.js';
@@ -10405,6 +10405,79 @@ test('CL2 shortages hurt surface health and materials hurt maintenance, then boo
   for (let i = 0; i < 20 && !game.outposts.project.colony.income; i++) play(game, 1);
   assert.equal(game.outposts.project.colony.income, sale.value);
   assert.equal(game.outposts.project.colony.sold, sale.units);
+});
+
+test('CL3 districts reserve real materials and construction crews, then complete after reload', () => {
+  let game = stationForColony();
+  buildSurface(game);
+  play(game, COLONY_RULES.landing.days);
+  for (let i = 0; i < 14; i++) {
+    const choice = game.getOutpostView().active.colony.zoning.plots.find(({ id }) => id === 'C1').options[0];
+    if (!choice.blocker) break;
+    Object.assign(game.outposts.project.stores, game.getOutpostView().active.target);
+    play(game, 1);
+  }
+  const before = game.getOutpostView().active.colony;
+  const materials = { metals: before.stock.metals, parts: before.stock.parts };
+  const cash = game.company.cash;
+  assert.ok(game.outpostAction('colony-district', 'C1:housing').ok);
+  assert.equal(game.company.cash, cash - COLONY_DISTRICTS.housing.cost);
+  for (const good of Object.keys(materials)) assert.equal(before.stock[good], materials[good] - COLONY_DISTRICTS.housing[good]);
+  assert.equal(game.outpostAction('colony-district', 'C1:farm').ok, false);
+  assert.equal(game.outpostAction('colony-district', '__proto__:farm').ok, false);
+  Object.assign(before.stock, { metals: 16, parts: 14 });
+  assert.ok(game.outpostAction('colony-district', 'B1:farm').ok);
+  assert.match(game.outpostAction('colony-district', 'B2:farm').message, /construction crew/);
+  assert.equal(game.getOutpostView().active.colony.capacity, COLONY_RULES.landing.capacity);
+  game = roundTrip(game);
+  assert.equal(game.getOutpostView().active.colony.zoning.plots.find(({ id }) => id === 'C1').type, 'housing');
+  play(game, COLONY_DISTRICTS.housing.days);
+  assert.equal(game.getOutpostView().active.colony.capacity, COLONY_RULES.landing.capacity + COLONY_DISTRICTS.housing.beds);
+});
+
+test('CL4 mature districts cover 40 residents with imports paused, and housing cannot strand settlers', () => {
+  let game = stationForColony();
+  buildSurface(game);
+  play(game, COLONY_RULES.landing.days);
+  const districtPlan = ['B1:farm', 'B2:farm', 'A1:water', 'A2:water', 'A3:clinic', 'A4:workshop', 'C1:housing'];
+  const topUpOrbit = () => Object.assign(game.outposts.project.stores, game.getOutpostView().active.target);
+  for (const order of districtPlan) {
+    for (let i = 0; i < 18; i++) {
+      topUpOrbit();
+      const result = game.outpostAction('colony-district', order);
+      if (result.ok) break;
+      play(game, 1);
+    }
+    assert.ok(game.outposts.project.colony.districts[order.split(':')[0]], 'Expected the district to enter construction');
+  }
+  for (let i = 0; i < 80 && game.outposts.project.colony.population < 40; i++) {
+    topUpOrbit();
+    if (!game.getOutpostView().active.colony.landingBlocker) assert.ok(game.outpostAction('colony-land').ok);
+    if (game.outposts.project.colony.landing?.people + game.outposts.project.colony.population > COLONY_RULES.landing.capacity)
+      assert.equal(game.outpostAction('colony-clear', 'C1').ok, false);
+    play(game, 1);
+  }
+  let colony = game.outposts.project.colony;
+  assert.equal(colony.population, 40);
+  assert.equal(game.outpostAction('colony-clear', 'C1').ok, false);
+  assert.ok(game.outpostAction('colony-local-first').ok);
+  assert.ok(game.outpostAction('colony-imports').ok);
+  const { delivered, shortageDays } = colony;
+  const localBefore = { ...colony.localYield };
+  play(game, 21);
+  game = roundTrip(game);
+  play(game, 21);
+  colony = game.outposts.project.colony;
+  assert.equal(game.getOutpostView().active.colony.isolationDays, 42);
+  assert.equal(colony.delivered, delivered);
+  assert.equal(colony.shortageDays, shortageDays);
+  assert.equal(colony.health, 100);
+  assert.equal(colony.habitat, 100);
+  assert.ok(colony.localFirst);
+  for (const good of Object.keys(localBefore)) assert.ok(colony.localYield[good] > localBefore[good], 'No local production for ' + good);
+  assert.ok(colony.oreUsed > 0);
+  assert.ok(game.outpostAction('colony-imports').ok);
+  assert.equal(colony.isolation, null);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
