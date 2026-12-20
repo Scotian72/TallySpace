@@ -2005,13 +2005,14 @@ export default class UIController {
       if (t.landed) return `${t.delivered} landed on day ${t.landed} · return costs still accruing`;
       return t.cargo ? `${t.cargo} aboard the company freighter` : 'Company freighter preparing pickup';
     };
-    return `<section class="contact-dispatch" aria-label="Colony freight tenders">
-      <h3>Colony freight tenders</h3>
+    const title = active.colony?.opened ? 'Colony freight tenders' : 'Frontier freight tenders';
+    return `<section class="contact-dispatch" aria-label="${title}">
+      <h3>${title}</h3>
       <p>Pickup at ${esc(book.origin)} · ${money(book.cash)} available · ${money(book.held)} in escrow</p>
       <div class="controls">${book.funds.map((cash) => control('tender-fund|' + cash, 'Transfer ' + money(cash))).join('')}
         ${control('tender-withdraw', 'Withdraw uncommitted funds', book.cash ? null : 'No available funds.')}</div>
       <details class="chart-stations"><summary>Post a freight tender</summary>
-        <p class="subtext">Order supplies for the orbital warehouse. Companies bid from the next day. Award a bid from the colony freight account or send a company ship using its usual operating budget.</p>
+        <p class="subtext">${active.started ? 'Order supplies for the orbital warehouse.' : 'Order materials for the construction manifest. Carry fuel drums yourself or send a fleet supplier.'} Companies bid from the next day. Pay them from the freight account or send a company ship on its usual operating budget.</p>
         ${book.posting.map(({ good, lots }) => `<div class="controls">${lots.map((units) => control('tender-post|' + good + ':' + units, `Post ${units} ${label(good)}`)).join('')}</div>`).join('')}
       </details>
       <ul class="fleet-reports">${book.active.map((t) => `<li><strong>Tender ${t.id} · ${t.units} ${esc(label(t.good))}</strong> · due day ${t.due}
@@ -2026,7 +2027,7 @@ export default class UIController {
           : `<p>${esc(t.carrier)} · ${esc(progress(t))}</p><p class="subtext">${money(t.spent)} spent${t.escrow ? ' · ' + money(t.escrow) + ' still held' : ''}</p>
             ${t.phase === 'pickup' ? control('tender-cancel|' + t.id, 'Cancel before pickup') : ''}`}</li>`).join('')}</ul>
       ${book.history.length ? `<details class="chart-stations" open><summary>Delivery receipts</summary><ul class="fleet-reports">${book.history.map((t) =>
-        `<li>Day ${t.closed} · Tender ${t.id} · ${esc(t.result)} · ${t.delivered}/${t.units} ${esc(label(t.good))} · ${money(t.spent)} spent</li>`).join('')}</ul></details>` : ''}
+        `<li>Day ${t.closed} · Tender ${t.id}${t.carrier ? ' · ' + esc(t.carrier) : ''} · ${esc(t.result)} · ${t.delivered}/${t.units} ${esc(label(t.good))}${t.landed ? ' landed day ' + t.landed : ''} · ${money(t.spent)} spent</li>`).join('')}</ul></details>` : ''}
     </section>`;
   }
 

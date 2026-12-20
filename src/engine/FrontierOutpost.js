@@ -94,10 +94,8 @@ export function loadOutposts(s, raw) {
       reserve, homeFuel: limit(order.homeFuel, 1000), shipment,
       sale, fed: dayValue(order.fed, s.day), stop: order.stop === true, tender: limit(order.tender, 1000000000) || null };
   }
-  if (project.colony?.opened) {
-    project.tenders = Tenders.loadTenders(saved.tenders, project, s.day, shipRoute(port), (good) => missing(project, good));
-    for (const order of Object.values(project.orders)) if (!Tenders.findTender(project, order.tender)) order.tender = null;
-  }
+  project.tenders = Tenders.loadTenders(saved.tenders, project, s.day, shipRoute(port), (good) => missing(project, good));
+  for (const order of Object.values(project.orders)) if (!Tenders.findTender(project, order.tender)) order.tender = null;
   book.project = project;
   return book;
 }
@@ -200,12 +198,12 @@ export function outpostAction(s, action, value) {
   if (action === 'file') {
     const blocker = filingBlocker(s, value);
     if (blocker) return s.say(blocker, false);
-    const project = { port: value, filed: s.day, started: null, opened: null, stores: blankStock(), arrears: 0,
+    const project = { port: value, filed: s.day, started: null, opened: null, stores: blankStock(), tenders: Tenders.newTenderBook(), arrears: 0,
       online: false, workDays: 0, spending: 0, deliveries: 0, orders: {}, receipts: [] };
     pay(s, project, R.filing);
     book.project = project;
     note(s, project, `Your company filed the outpost claim at ${nameOf(value)}.`);
-    return s.say(`Claim registered at ${nameOf(value)}. Deliver materials by fleet supplier or from the flagship.`);
+    return s.say(`Claim registered at ${nameOf(value)}. Deliver materials yourself, assign a fleet supplier, or open the freight board.`);
   }
   const project = book.project;
   if (!project) return s.say('Choose a surveyed site first.', false);
@@ -603,12 +601,16 @@ export function advanceOutposts(s) {
     project.opened = s.day;
     note(s, project, `${nameOf(project.port)} outpost opened. Keep its depot stocked to operate.`);
   }
-  if (!project.opened || project.opened === s.day) return;
-  const caps = targets(project);
   if (project.tenders?.active.length) {
     Tenders.advanceTenders(s, project, shipRoute(project.port), (good, tender) => missing(project, good, false, tender),
-      (good, units) => { project.stores[good] += units; project.deliveries++; }, (line) => note(s, project, line));
+      (good, units) => {
+        project.stores[good] += units;
+        Station.setAsideMaterials(project);
+        project.deliveries++;
+      }, (line) => note(s, project, line));
   }
+  if (!project.opened || project.opened === s.day) return;
+  const caps = targets(project);
   Commerce.feedStationReserve(project, caps);
   Station.advanceStation(s, project, siteAt(project.port).rivals, (line) => note(s, project, line));
   if ((s.day - project.opened) % R.cycle === 0) {
@@ -665,7 +667,6 @@ export function outpostView(s) {
     canDeliver: goods.filter((good) => missing(project, good) && (good === 'fuel' ? s.uncharted.reserve >= R.fuelPerDrum : s.market.hold[good]?.qty > 0)),
     station: Station.stationView(s, project), colony: Colony.colonyView(s, project), supplierCount: ordersOf(project, 'supply'),
     ships: s.fleet.map((entry) => ({ id: entry.id, name: entry.ship.name, blocker: supplierBlocker(s, project, entry),
-      tenderBlocker: project.colony?.opened ? tenderShipBlocker(s, project, entry) : null,
       guardBlocker: supplierBlocker(s, project, entry, 'guard'),
       status: project.orders[entry.id] ? s.fleetStatus(entry).text : null, order: project.orders[entry.id],
       booked: project.orders[entry.id]?.shipment ? { cargo: Commerce.shipmentText(project.orders[entry.id].shipment),

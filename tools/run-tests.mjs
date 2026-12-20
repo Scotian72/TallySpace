@@ -10578,6 +10578,40 @@ test('CL6 outside colony freight reserves cash and warehouse space and pays on p
   assert.equal(view().history[0].spent, receipt.spent);
 });
 
+test('CL10 a new claim can buy its final construction materials and keep the receipt after building', () => {
+  let game = newTerritoryGame({ territory: 'cinder-veil', seed: 2197, suppliers: 1 });
+  const port = 'veil-sluice';
+  const region = game.uncharted.regions['cinder-veil'];
+  region.charted = game.day;
+  region.surveyed[port] = { day: game.day, observer: game.ship.captain.name };
+  assert.ok(game.outpostAction('file', port).ok);
+  const view = () => game.getOutpostView().active;
+  Object.assign(game.outposts.project.stores, view().target);
+  game.outposts.project.stores.metals -= 5;
+  assert.ok(game.outpostAction('tender-fund', '15000').ok);
+  assert.equal(game.outpostAction('tender-post', 'metals:6').ok, false);
+  assert.ok(game.outpostAction('tender-post', 'metals:5').ok);
+  play(game, 1);
+  const tender = view().tenders.active[0];
+  const bid = tender.bids.at(-1);
+  assert.ok(bid);
+  assert.ok(game.outpostAction('tender-award', `${tender.id}:${bid.id}`).ok);
+  game = roundTrip(game);
+  assert.equal(view().inbound.metals, 5);
+  assert.equal(game.outpostAction('start').ok, false);
+  for (let i = 0; i < 25 && !view().tenders.history.length; i++) play(game, 1);
+  const receipt = view().tenders.history[0];
+  assert.equal(receipt.delivered, 5);
+  assert.equal(receipt.carrier, bid.firm);
+  assert.equal(view().tenders.cash + receipt.spent, 15000);
+  assert.equal(view().opened, null);
+  assert.ok(game.outpostAction('start').ok);
+  game = roundTrip(game);
+  play(game, OUTPOST_RULES.buildDays);
+  assert.ok(view().opened);
+  assert.deepEqual(view().tenders.history[0], receipt);
+});
+
 test('CL7 a company captain delivers a colony tender and reports costs through the return to staging', () => {
   let game = stationForColony();
   buildSurface(game);

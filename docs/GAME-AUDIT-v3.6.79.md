@@ -1,5 +1,7 @@
 # TallySpace v3.6.79 audit
 
+The v3.6.80 follow-up opened paid tenders at the claim stage. Returning to the fresh Sparrow Tarn career, six outside shipments delivered the 88 construction units still needed after the flagship brought four fuel drums. The contracts cost 23,545 GT across Highwater Convoy Cooperative, Baffle Local Dispatch, and Tidewatch Carriage. The freight account and assignments survived a reload in transit. Assembly began on day 604 and the outpost opened on day 609.
+
 ## What went through play
 
 | Area | Check | Result |

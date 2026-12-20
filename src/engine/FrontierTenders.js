@@ -11,13 +11,17 @@ import { quote } from './Trade.js';
 
 const amount = (value, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && value >= 0 ? Math.min(value, max) : 0;
 const name = (good) => GOODS[good].short.toLowerCase();
+const carrierName = (t) => COMPANY_BY_ID[t.firm]?.name ?? t.shipName;
+const lotLimit = Math.max(...R.lots);
+const lotsFor = (space) => [...new Set([...R.lots.filter((units) => units <= space), Math.min(space, lotLimit)])]
+  .filter((units) => units > 0).sort((a, b) => a - b);
 const carriers = new Set(COMPANIES.filter(({ id, types }) => types.includes('Freight') || Object.hasOwn(COMPANY_CARRIERS, id)).map(({ id }) => id));
 const traveling = (t) => t.phase === 'pickup' || t.phase === 'transit';
 export const newTenderBook = () => ({ cash: 0, next: 1, active: [], history: [] });
 export const findTender = (project, id) => project.tenders?.active.find((tender) => tender.id === id);
 
 function restore(raw, today, routeLength, closed) {
-  if (!raw || !R.goods.includes(raw.good) || !R.lots.includes(raw.units) || !amount(raw.id) || !amount(raw.posted, today)
+  if (!raw || !R.goods.includes(raw.good) || !amount(raw.units) || raw.units > lotLimit || !amount(raw.id) || !amount(raw.posted, today)
     || raw.posted > today || !Number.isSafeInteger(raw.due) || raw.due < raw.posted || raw.due > today + 120) return null;
   const phase = closed ? 'closed' : ['open', 'own', 'pickup', 'transit'].includes(raw.phase) ? raw.phase : null;
   if (!phase) return null;
@@ -36,7 +40,7 @@ function restore(raw, today, routeLength, closed) {
 
 export function loadTenders(raw, project, today, path, room) {
   const book = newTenderBook();
-  if (!project.colony?.opened || !raw) return book;
+  if (!raw) return book;
   const all = (list) => Array.isArray(list) ? list : [];
   book.cash = amount(raw.cash, R.maxBudget);
   book.history = all(raw.history).slice(0, R.history).map((row) => restore(row, today, path.length, true)).filter(Boolean);
@@ -101,7 +105,6 @@ export function settleTender(s, project, t, outcome, note) {
 }
 
 export function tenderAction(s, project, action, value, path, room, assign, note) {
-  if (!project.colony?.opened) return s.say('Found the colony before opening freight tenders.', false);
   const book = project.tenders ??= newTenderBook();
   const [first, second] = String(value ?? '').split(':');
   if (action === 'tender-fund') {
@@ -111,7 +114,7 @@ export function tenderAction(s, project, action, value, path, room, assign, note
       return s.say('The transfer exceeds the company reserve or the tender account limit.', false);
     s.company.cash -= cash;
     book.cash += cash;
-    return s.say(`${formatTallies(cash)} moved to the colony freight account.`);
+    return s.say(`${formatTallies(cash)} moved to the frontier freight account.`);
   }
   if (action === 'tender-withdraw') {
     s.company.cash += book.cash;
@@ -120,8 +123,8 @@ export function tenderAction(s, project, action, value, path, room, assign, note
   }
   if (action === 'tender-post') {
     const units = Number(second);
-    if (!R.goods.includes(first) || !R.lots.includes(units) || units > room(first))
-      return s.say('Choose a supported freight lot that fits in the orbital warehouse.', false);
+    if (!R.goods.includes(first) || !lotsFor(room(first)).includes(units))
+      return s.say('Choose a freight lot that fits the site’s current manifest.', false);
     if (book.active.length >= R.maxOpen) return s.say('Close a tender before posting another.', false);
     const t = { id: book.next++, phase: 'open', good: first, units, posted: s.day, due: s.day + R.openDays + tripTime(path, 0) + R.pickupDays,
       firm: null, ship: null, shipName: null, awarded: 0, eta: 0, step: 0, cargo: 0, delivered: 0, spent: 0, landed: 0, escrow: 0, fee: 0, pace: 0 };
@@ -141,7 +144,7 @@ export function tenderAction(s, project, action, value, path, room, assign, note
   Object.assign(t, { phase: 'pickup', firm: bid.id, fee: bid.fee, pace: bid.pace, escrow: bid.escrow, awarded: s.day, eta: s.day + 1 });
   book.cash -= bid.escrow;
   note(`${bid.firm} accepted tender ${t.id} with ${formatTallies(bid.escrow)} in escrow.`);
-  return s.say(`${bid.firm} will buy the freight at ${systemById[path[0]].short} and run it to the colony.`);
+  return s.say(`${bid.firm} will buy the freight at ${systemById[path[0]].short} and run it to ${systemById[project.port].short}.`);
 }
 
 function charge(s, project, t, cost, field) {
@@ -205,12 +208,12 @@ export function advanceTenders(s, project, path, room, onDelivery, note) {
 }
 
 export function tenderView(s, project, path, room) {
-  if (!project.colony?.opened) return null;
   const book = project.tenders ?? newTenderBook();
-  return { cash: book.cash, held: book.active.reduce((sum, t) => sum + t.escrow, 0), history: book.history, funds: R.funds,
-    origin: systemById[path[0]].short, posting: R.goods.map((good) => ({ good, lots: R.lots.filter((units) => units <= room(good)) })),
+  return { cash: book.cash, held: book.active.reduce((sum, t) => sum + t.escrow, 0),
+    history: book.history.map((t) => ({ ...t, carrier: carrierName(t) })), funds: R.funds,
+    origin: systemById[path[0]].short, posting: R.goods.map((good) => ({ good, lots: lotsFor(room(good)) })),
     active: book.active.map((t) => ({ ...t, bids: bidsFor(s, project, t, path), room: room(t.good, t),
-      carrier: COMPANY_BY_ID[t.firm]?.name ?? t.shipName, location: systemById[path[t.step]]?.short })) };
+      carrier: carrierName(t), location: systemById[path[t.step]]?.short })) };
 }
 
 export function tenderProblems(project) {
