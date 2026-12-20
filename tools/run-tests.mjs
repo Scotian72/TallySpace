@@ -10535,6 +10535,98 @@ test('NF4 canceling an assigned colony tender releases the staged cargo and an o
   assert.equal(receipt.earned, 0);
 });
 
+function colonyLogisticsOffice(game) {
+  game.ship.location = 'new-canaan';
+  game.generateRecruitmentPool();
+  assert.ok(game.leaseCompanyOffice('new-canaan').ok);
+  return hireDeskWorker(game, 'logistics', 'engineering');
+}
+
+test('CRS1 a posted logistics officer books a standing transfer on the authorized ship and saves its accounts', () => {
+  let { game, from, to } = freightTestColonies();
+  const employee = colonyLogisticsOffice(game);
+  const ship = game.fleet[0].id;
+  const config = { from, to, good: 'metals', target: 6, lot: 6, interval: 3, ship, maxBid: 0 };
+  assert.ok(game.colonySupplyAction('save', config).ok);
+  const route = () => game.getColonySupplyView().routes[0];
+  const stock = game.outposts.projects[from].stores.metals;
+  play(game, 1);
+  assert.equal(game.getColonySupplyView().officer, employee);
+  assert.equal(route().own, 1);
+  assert.equal(route().jobs[0].phase, 'pickup');
+  assert.equal(game.getFrontierFreightAssignment(ship).standing, route().id);
+  assert.ok(game.outposts.projects[from].stores.metals <= stock - 6);
+  game = roundTrip(game);
+  assert.equal(route().jobs.length, 1);
+  assert.ok(game.colonySupplyAction('pause', { id: route().id }).ok);
+  for (let n = 0; n < 35 && !route().delivered; n++) play(game, 1);
+  assert.equal(route().delivered, 6);
+  assert.ok(route().cost > 0);
+  assert.equal(route().hired, 0);
+  assert.equal(route().paused, true);
+  assert.equal(game.getFrontierFreightView().history[0].standing, route().id);
+});
+
+test('CRS2 HQ covers a busy supplier with a funded staging bid and delivers real shuttle fuel', () => {
+  let { game, from, to } = freightTestColonies();
+  colonyLogisticsOffice(game);
+  assert.ok(game.outpostAction('select', from).ok);
+  const id = game.fleet[0].id;
+  assert.ok(game.outpostAction('assign', id).ok);
+  assert.ok(game.frontierFreightAction('fund', { amount: 40000 }).ok);
+  const config = { from, to, good: 'fuel', target: 24, lot: 16, interval: 2, ship: id, maxBid: 1, fallback: true };
+  game.outposts.projects[from].stores.fuel = 0;
+  game.outposts.projects[to].stores.fuel = 1;
+  assert.ok(game.colonySupplyAction('save', config).ok);
+  play(game, 3);
+  const route = () => game.getColonySupplyView().routes[0];
+  assert.equal(route().own, 0);
+  assert.equal(route().hired, 0);
+  assert.match(route().note, /ceiling/);
+  assert.ok(game.colonySupplyAction('save', { ...config, id: route().id, maxBid: 25000 }).ok);
+  for (let n = 0; n < 7 && !route().hired; n++) play(game, 1);
+  assert.equal(route().hired, 1, JSON.stringify({ route: route(), bids: game.getFrontierFreightView().active }));
+  const order = game.getFrontierFreightView().active.find(({ standing }) => standing === route().id);
+  assert.equal(order.from, 'slag-hook');
+  assert.equal(order.good, 'fuel');
+  const awardedId = order.id;
+  game = roundTrip(game);
+  assert.ok(game.colonySupplyAction('pause', { id: route().id }).ok);
+  for (let n = 0; n < 20 && !route().delivered; n++) play(game, 1);
+  assert.ok(route().delivered > 0);
+  assert.ok(game.outposts.projects[to].stores.fuel > 1);
+  const receipt = game.getFrontierFreightView().history.find(({ id: tenderId }) => tenderId === awardedId);
+  assert.ok(receipt.spent > receipt.fee);
+  assert.equal(route().cost, receipt.spent);
+  assert.equal(route().stagingDelivered, receipt.delivered);
+});
+
+test('CRS3 HQ downsizes an expensive load within its bid ceiling and while vacant only existing cargo flies', () => {
+  let { game, to } = freightTestColonies();
+  colonyLogisticsOffice(game);
+  assert.ok(game.frontierFreightAction('fund', { amount: 40000 }).ok);
+  game.outposts.projects[to].stores.fuel = 0;
+  const config = { from: 'slag-hook', to, good: 'fuel', target: 30, lot: 30, interval: 3, maxBid: 1 };
+  assert.ok(game.colonySupplyAction('save', config).ok);
+  play(game, 2);
+  const view = () => game.getColonySupplyView().routes[0];
+  const original = game.getFrontierFreightView().active.find(({ standing }) => standing === view().id);
+  assert.ok(original.bids.length > 0);
+  const maxBid = Math.floor(Math.min(...original.bids.map(({ escrow }) => escrow)) * 0.68);
+  assert.ok(game.colonySupplyAction('save', { ...config, maxBid, id: view().id }).ok);
+  for (let n = 0; n < 7 && !view().hired; n++) play(game, 1);
+  const awarded = game.getFrontierFreightView().active.find(({ firm }) => firm);
+  assert.ok(awarded);
+  assert.ok(awarded.units >= 10 && awarded.units < original.units);
+  assert.ok(awarded.escrow <= maxBid);
+  assert.ok(game.officeDeskAction('post', 'logistics', '').ok);
+  game = roundTrip(game);
+  for (let n = 0; n < 24 && !view().last; n++) play(game, 1);
+  assert.equal(view().hired, 1);
+  assert.ok(view().delivered > 0 && view().delivered <= awarded.units);
+  assert.equal(game.getColonySupplyView().officer, undefined);
+});
+
 test('CL1 orbital goods need powered shuttle trips and a paid founding flight before the colony has residents', () => {
   let game = stationForColony();
   assert.equal(game.outpostAction('colony-build').ok, false);

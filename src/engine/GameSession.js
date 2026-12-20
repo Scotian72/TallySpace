@@ -60,6 +60,7 @@ import * as OfficeDesk from './OfficeDesk.js';
 import * as Development from './CompanyDevelopment.js';
 import * as Outpost from './FrontierOutpost.js';
 import * as FrontierFreight from './FrontierFreight.js';
+import * as ColonySupply from './ColonySupplyRoutes.js';
 import { drivePowerFactor, shipPower } from './ShipPower.js';
 import { CASH_RESERVE_DAYS, cashProjection } from './CashPlan.js';
 import { buyPortCare } from './PortCare.js';
@@ -145,6 +146,7 @@ export default class GameSession {
     this.uncharted = Uncharted.newUncharted();
     this.outposts = Outpost.newOutposts();
     this.frontierFreight = FrontierFreight.newFreight();
+    this.colonySupply = ColonySupply.newSupplyRoutes();
     this.longRoad = LongRoad.newLongRoad();
     this.navigationPins = [];
     this.demand = Demand.newDemand();
@@ -387,6 +389,7 @@ export default class GameSession {
     FrontierFreight.loadFreight(s, data.frontierFreight);
     s.companyHq = Hq.loadCompanyHq(data.companyHq, s.day, toCrew,
       [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)].map(({ name }) => name), Development.ownsStation(s, data.companyHq?.active?.port));
+    s.colonySupply = ColonySupply.loadSupplyRoutes(s, data.colonySupply);
     s.publicDistress = PublicDistress.loadPublicDistress(data.publicDistress, s.day);
     s.payScales = Payroll.loadPayScales(data.payScales);
     s.shipRecovery = ShipRecovery.loadRecovery(s, data.shipRecovery);
@@ -444,6 +447,7 @@ export default class GameSession {
       uncharted: deepCopy(this.uncharted),
       outposts: deepCopy(Outpost.saveOutposts(this.outposts)),
       frontierFreight: deepCopy(this.frontierFreight),
+      colonySupply: deepCopy(this.colonySupply),
       longRoad: deepCopy(this.longRoad),
       navigationPins: [...this.navigationPins],
       demand: deepCopy(this.demand),
@@ -832,6 +836,9 @@ export default class GameSession {
   hasFrontierFreight(port) { return FrontierFreight.touches(this, port); }
   frontierFreightCarrierBusy(id) { return FrontierFreight.carrierBusy(this, id); }
   frontierFreightAction(action, payload) { return this.guard() ?? FrontierFreight.freightAction(this, action, payload); }
+  getColonySupplyView() { return ColonySupply.supplyView(this); }
+  colonySupplyAction(action, payload) { return this.guard() ?? ColonySupply.supplyAction(this, action, payload); }
+  recordStandingSupply(tender) { ColonySupply.recordSupply(this, tender); }
   getExpeditionFuelCargo() { return Uncharted.fuelCargo(this); }
   territoryAction(action) { return this.guard() ?? Uncharted.territoryAction(this, action); }
   longRoadAction(action, value) { return this.guard() ?? LongRoad.longRoadAction(this, action, value); }
@@ -1975,6 +1982,7 @@ export default class GameSession {
     Departures.advanceDepartures(this);
     Development.advanceDevelopment(this);
     Hq.advanceCompanyHq(this);
+    ColonySupply.advanceSupplyRoutes(this);
     SupplyChain.runSupplyChainDay(this);
     Factions.factionDay(this);
     Robotics.roboticsDay(this);

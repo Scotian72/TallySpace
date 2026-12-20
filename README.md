@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.82**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.83**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -250,6 +250,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.83 — Regular colony supply
+
+Post a logistics officer and open **HQ → Colony supply**. Set targets for regular transfers, including fuel drums. The officer books a named ship or hires a carrier within the funded ceiling when the ship is busy or supplies are urgent. HQ shows both colonies' health, direct operating expenses and sales. [Fresh career and 56-day operating results](docs/COLONY-SUPPLY-v3.6.83.md)
 
 ### v3.6.82 — Freight between colonies and stations
 

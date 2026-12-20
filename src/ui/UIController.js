@@ -297,6 +297,11 @@ export default class UIController {
       this.dispatch(target.dataset.action, target.dataset.arg, target);
     });
     document.addEventListener('submit', (e) => {
+      if (e.target.matches('[data-colony-supply]')) {
+        e.preventDefault();
+        this.onAction('colony-supply-save', Object.fromEntries(new FormData(e.target)));
+        return;
+      }
       if (e.target.matches('[data-frontier-freight]')) {
         e.preventDefault();
         this.onAction('frontier-freight-post', Object.fromEntries(new FormData(e.target)));
@@ -1990,7 +1995,8 @@ export default class UIController {
       `<option value="${esc(id)}" ${id === selected ? 'selected' : ''}>${esc(name)}</option>`).join('')}</optgroup>`).join('');
     const control = (arg, label, blocker = null) => `<button type="button" class="btn-secondary btn-small" data-action="frontier-freight"
       data-arg="${esc(arg)}" ${guard || blocker ? 'disabled' : ''} ${blocker ? `title="${esc(blocker)}"` : ''}>${esc(label)}</button>`;
-    const line = (t) => `<strong>${esc(t.fromName)} → ${esc(t.toName)}</strong> · ${t.units} ${esc(GOODS[t.good].short.toLowerCase())}`;
+    const goodsLabel = (good) => good === 'fuel' ? 'Fuel drums' : GOODS[good].short;
+    const line = (t) => `<strong>${esc(t.fromName)} → ${esc(t.toName)}</strong> · ${t.units} ${esc(goodsLabel(t.good).toLowerCase())}`;
     const canCancel = (t) => {
       const carrier = s.getFleetShip(t.ship);
       return t.phase === 'open' || t.phase === 'pickup' && (!t.ship ||
@@ -2005,7 +2011,7 @@ export default class UIController {
         <form data-frontier-freight class="controls" aria-label="Post a network freight contract">
           <label>Pickup <select name="from" required>${options(origin)}</select></label>
           <label>Delivery <select name="to" required>${options(destination)}</select></label>
-          <label>Cargo <select name="good" required>${book.goods.map((id) => `<option value="${esc(id)}">${esc(GOODS[id].short)}</option>`).join('')}</select></label>
+          <label>Cargo <select name="good" required>${book.goods.map((id) => `<option value="${esc(id)}">${esc(goodsLabel(id))}</option>`).join('')}</select></label>
           <label>Units <input type="number" name="units" value="6" min="1" max="${book.limit}" required></label>
           <button class="btn-secondary btn-small" type="submit" ${guard ? 'disabled' : ''}>Post freight contract</button>
         </form>
@@ -3535,7 +3541,8 @@ export default class UIController {
           <div class="kv"><span>Ship payroll</span><strong>${money(s.dailyWages + s.fleetWages)}/day</strong></div>
           <div class="kv"><span>Company loan</span><strong>${s.loan.balance > 0 ? money(s.loan.weeklyPayment) + '/week · day ' + s.loan.nextDueDay : 'Paid off'}</strong></div>
         </div>
-        <div class="controls">${jump('hq-roster', 'Ship roster')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}</div>
+        <div class="controls">${jump('hq-roster', 'Ship roster')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
+          ${Object.keys(s.outposts.projects).length ? jump('hq-colony-supply', 'Colony supply') : ''}</div>
       </section>
       <section class="panel" aria-labelledby="hq-attention">
         <h2 id="hq-attention">Needs attention</h2>
@@ -3561,8 +3568,60 @@ export default class UIController {
       ${radio ? `<details class="panel" id="hq-radio" tabindex="-1"><summary>Fleet radio and patrol requests</summary>${radio}</details>` : ''}
       ${recovery ? `<details class="panel" id="hq-recovery" tabindex="-1"><summary>Ship recovery cases</summary>${recovery}</details>` : ''}
       ${requests ? `<details class="panel" id="hq-requests" tabindex="-1"><summary>Captain authority requests</summary>${requests}</details>` : ''}
+      ${Object.keys(s.outposts.projects).length ? `<details class="panel" id="hq-colony-supply" tabindex="-1" ${s.colonySupply.routes.length ? 'open' : ''}>
+        <summary>Colony supply</summary>${this.colonySupplyPanel(s, disabled)}</details>` : ''}
       <details class="panel" id="hq-office" tabindex="-1"><summary>Office and dispatch</summary>${this.companyOfficePanel(s, 'hq-company-office')}</details>
       <details class="panel" id="hq-project" tabindex="-1"><summary>Company project</summary>${this.companyDevelopmentPanel(s)}</details>`;
+  }
+
+  colonySupplyPanel(s, disabled) {
+    const view = s.getColonySupplyView();
+    const signed = (amount) => amount < 0 ? '−' + money(-amount) : money(amount);
+    const goodsLabel = (good) => good === 'fuel' ? 'Fuel drums' : GOODS[good].short;
+    const guard = disabled ? 'disabled' : '';
+    const options = (list, selected) => list.map(({ id, name }) =>
+      `<option value="${esc(id)}" ${id === selected ? 'selected' : ''}>${esc(name)}</option>`).join('');
+    const button = (action, id, label) => `<button type="button" class="btn-secondary btn-small"
+      data-action="colony-supply" data-arg="${esc(action + '|' + id)}" ${guard}>${esc(label)}</button>`;
+    const transfer = (action, amount, label) => `<button type="button" class="btn-secondary btn-small" data-action="frontier-freight"
+      data-arg="${esc(action + '|' + amount)}" ${guard}>${esc(label)}</button>`;
+    const form = (row = {}) => `<form data-colony-supply class="dispatch-fields" aria-label="${row.id ? 'Edit supply route ' + row.id : 'New regular supply route'}">
+      ${row.id ? `<input type="hidden" name="id" value="${row.id}">` : ''}
+      <label>Pickup <select name="from" required>${options(view.sources, row.from ?? view.sites[1]?.id ?? view.sources.find(({ owned }) => !owned)?.id)}</select></label>
+      <label>Destination <select name="to" required>${options(view.sites, row.to ?? view.sites[0]?.id)}</select></label>
+      <label>Cargo <select name="good" required>${options(view.goods.map((id) => ({ id, name: goodsLabel(id) })), row.good ?? 'food')}</select></label>
+      <label>Orbital stock target <input type="number" min="1" max="150" name="target" value="${row.target ?? 36}" required></label>
+      <label>Max units per load <input type="number" min="1" max="${view.limit}" name="lot" value="${row.lot ?? 24}" required></label>
+      <label>Days between bookings <input type="number" min="1" max="14" name="interval" value="${row.interval ?? 3}" required></label>
+      <label>Company ship <select name="ship"><option value="">None selected</option>
+        ${options(s.fleet.map(({ id, ship }) => ({ id, name: ship.name })), row.ship)}</select></label>
+      <label>Outside bid ceiling (GT) <input type="number" min="0" max="${view.maxBudget}" name="maxBid" value="${row.maxBid ?? 0}" required></label>
+      <label><span><input type="checkbox" name="fallback" ${row.fallback ? 'checked' : ''}> Buy from destination staging port if pickup runs short</span></label>
+      <button type="submit" class="btn-secondary btn-small" ${guard}>${row.id ? 'Save route changes' : 'Add regular supply route'}</button>
+    </form>`;
+    return `<section aria-label="Regular colony supply routes">
+      <h2>Regular colony supply routes</h2>
+      <p>${view.officer ? esc(view.officer) + ' is on the logistics desk.' : 'Post an available logistics officer in Office and dispatch to run these routes.'}</p>
+      <p class="subtext">HQ counts cargo already inbound. It hires within your bid ceiling if the selected ship is busy, or chooses a faster bid when supplies are urgent. A ceiling of 0 uses company ships only.</p>
+      <p>${money(view.cash)} freight funds · ${money(view.held)} in escrow</p>
+      <div class="controls">${view.funds.map((amount) => transfer('fund', amount, 'Transfer ' + money(amount))).join('')}
+        ${view.cash ? transfer('withdraw', 0, 'Withdraw uncommitted funds') : ''}</div>
+      ${view.sites.length ? `<ul class="fleet-reports" aria-label="Colony operating accounts">${view.sites.map(({ name, health, online, integrity, shortages, bills, arrears }) =>
+        `<li><strong>${esc(name)}</strong> · ${health !== null ? 'Health ' + health + '% · ' : ''}${online ? 'Depot online' : 'Depot on standby'}${integrity !== undefined ? ' · station ' + integrity + '%' : ''}
+          ${shortages.length ? `<p class="warning">Short on ${esc(shortages.map(goodsLabel).join(', ').toLowerCase())}</p>` : ''}
+          <p class="subtext">Days ${bills.day}–${s.day} · ${money(bills.sales)} sales · ${money(bills.costs)} operating costs · ${signed(bills.net)} net · ${money(arrears)} upkeep overdue</p></li>`).join('')}</ul>` : ''}
+      ${s.companyHq.active && view.sites.length ? `<details><summary>Add a regular supply route</summary>${form()}</details>` : ''}
+      ${view.routes.length ? `<ul class="fleet-reports">${view.routes.map((row) => `<li>
+        <strong>${esc(row.fromName)} → ${esc(row.toName)} · ${esc(goodsLabel(row.good))}</strong>
+        <p>${row.paused ? 'Paused' : !view.officer ? 'Waiting for logistics officer' : row.urgent ? 'Urgent resupply' : 'Active'} · ${row.current ?? 0}/${row.effectiveTarget ?? row.target} in orbit · ${row.inbound ?? 0} inbound</p>
+        ${row.note ? `<p class="subtext">${esc(row.note)}</p>` : ''}
+        <p class="subtext">${row.delivered} delivered${row.stagingDelivered ? ' · ' + row.stagingDelivered + ' from alternate staging' : ''} · ${esc(row.costLabel)} settled · ${row.own} company bookings · ${row.hired} outside awards</p>
+        ${row.jobs.length ? `<ul>${row.jobs.map((job) => `<li>Order ${job.id} · ${job.units} units · ${esc(job.carrier ?? 'Awaiting award')} · ${esc({ open: 'Open', pickup: 'Preparing pickup', transit: 'En route', return: 'Returning to harbor' }[job.phase])}</li>`).join('')}</ul>` : ''}
+        <div class="controls">${button(row.paused ? 'resume' : 'pause', row.id, row.paused ? 'Resume route' : 'Pause route')}
+          ${button('remove', row.id, 'Remove route')}</div>
+        ${s.companyHq.active ? `<details><summary>Edit route</summary>${form(row)}</details>` : ''}
+        </li>`).join('')}</ul>` : ''}
+    </section>`;
   }
 
   renderFleet(s, m) {

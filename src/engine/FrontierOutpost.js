@@ -171,6 +171,12 @@ function missing(project, good, restock = false, tender = null) {
 }
 
 export const freightRoom = (project, good) => missing(project, good);
+export const warehouseCapacity = (project, good) => targets(project)[good];
+
+export function localFreightIncoming(project, good) {
+  return Object.values(project.orders).reduce((sum, { manifest }) => sum + manifest[good],
+    Tenders.inboundTender({ tenders: project.tenders }, good));
+}
 
 export function receiveFreight(s, project, good, units) {
   project.stores[good] += units;
