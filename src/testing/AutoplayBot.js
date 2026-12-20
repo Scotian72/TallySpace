@@ -41,7 +41,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseColony = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -54,6 +54,7 @@ export default class AutoplayBot {
     this.territory = territory;
     this.exerciseOutpost = exerciseOutpost;
     this.exerciseStation = exerciseStation;
+    this.exerciseColony = exerciseColony;
     this.contact = contact;
     this.demand = demand;
     this.exerciseHangar = exerciseHangar;
@@ -564,7 +565,8 @@ export default class AutoplayBot {
     }
     if (!active.started && !active.buildBlocker) this.act('OUTPOST_BUILD', s.outpostAction('start'));
     const ready = active.ships.find(({ blocker }) => !blocker);
-    if (ready && active.supplierCount < (this.exerciseStation ? 2 : 1)) this.act('OUTPOST_ASSIGN', s.outpostAction('assign', ready.id));
+    const suppliers = this.exerciseColony && active.station?.opened ? 3 : this.exerciseStation ? 2 : 1;
+    if (ready && active.supplierCount < suppliers) this.act('OUTPOST_ASSIGN', s.outpostAction('assign', ready.id));
     if (!this.exerciseStation || !active.station) return;
     const station = active.station;
     if (station.canPlan) { this.act('STATION_PLAN', s.outpostAction('station-plan')); return; }
@@ -576,6 +578,12 @@ export default class AutoplayBot {
     }
     if (station.opened && !station.exportEnabled) this.act('STATION_EXPORT', s.outpostAction('station-export'));
     if (station.opened && station.integrity < 75 && !station.repairBlocker) this.act('STATION_REPAIR', s.outpostAction('station-repair'));
+    if (!this.exerciseColony || !active.colony) return;
+    const colony = active.colony;
+    if (colony.canPlan) this.act('COLONY_PLAN', s.outpostAction('colony-plan'));
+    else if (!colony.started && !colony.readyToBuild) this.act('COLONY_ASSEMBLE', s.outpostAction('colony-build'));
+    else if (!colony.opened && !colony.landingBlocker) this.act('COLONY_LAND', s.outpostAction('colony-land'));
+    else if (colony.opened && !colony.exportEnabled) this.act('COLONY_EXPORT', s.outpostAction('colony-export'));
   }
 
   manageMining() {

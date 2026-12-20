@@ -1562,7 +1562,8 @@ export default class UIController {
     const localDemand = demand.filter((route) => this.mapOverview || regionOf(route.from) === viewRegion || regionOf(route.to) === viewRegion);
     const local = known ? systemsIn(viewRegion) : [];
     const outpost = s.outposts.project;
-    const outpostLabel = outpost?.station?.opened ? (outpost.online ? 'Company orbital station' : 'Company orbital station on standby')
+    const outpostLabel = outpost?.colony?.opened ? `Company colony · ${outpost.colony.population} residents`
+      : outpost?.station?.opened ? (outpost.online ? 'Company orbital station' : 'Company orbital station on standby')
       : outpost?.online ? 'Company supply depot' : 'Company outpost site';
     const chartedRoute = routeLanes(s, mapDispatch ? null : this.mapSelection);
     const standing = selectedShip?.orders.dispatch ?? s.fleetCommand.groups.find(({ id }) => id === mapDispatch)?.order;
@@ -1939,13 +1940,14 @@ export default class UIController {
       ${!active.transferBlocker ? `<div class="controls">${active.canDeliver.map((good) => control('deliver|' + good, 'Unload ' + (good === 'fuel' ? 'sealed fuel as drums' : goodName(good).toLowerCase()))).join('')}
         ${active.online ? ['food', 'water', 'fuel'].map((good) => control('draw|' + good, good === 'fuel' ? 'Draw one fuel drum' : 'Draw ' + good)).join('') : ''}</div>` : ''}
       ${this.frontierStationPanel(active, control)}
+      ${this.frontierColonyPanel(active, control)}
       <details class="chart-stations" ${active.supplierCount ? 'open' : ''}><summary>Fleet suppliers · ${active.supplierCount}</summary>
         <p class="subtext">Ships buy approved cargo at the staging port and carry provisions and return fuel. Captain spending limits and the company reserve apply.</p>
         ${active.ships.length ? `<ul class="fleet-reports">${active.ships.filter(({ order }) => order?.duty !== 'guard').map(({ name, id, order, status, blocker }) => `<li><strong>${esc(name)}</strong>
-          ${order ? `<p>${esc(status)}</p>${control('recall|' + id, order.stop ? 'Returning before release' : 'Recall supplier', order.stop)}`
+          ${order ? `<p>${esc(status)}</p>${order.sale ? `<p class="subtext">Booked delivery · ${order.sale.units} ${esc(order.sale.good ?? 'parts')} · ${money(order.sale.value)} on arrival</p>` : ''}${control('recall|' + id, order.stop ? 'Returning before release' : 'Recall supplier', order.stop)}`
             : `<p class="subtext">${esc(blocker ?? 'Available for fleet supply.')}</p>${control('assign|' + id, 'Assign ' + name, blocker)}`}</li>`).join('')}</ul>` : '<p>Acquire and staff an auxiliary ship to automate deliveries.</p>'}</details>
       ${active.receipts.length ? `<details class="chart-stations"><summary>Outpost log</summary><ul class="fleet-reports">${active.receipts.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></details>` : ''}
-      <details class="chart-stations"><summary>Relinquish claim</summary><p>Release all assigned ships first. The company gives up the site and anything left there.</p>
+      <details class="chart-stations"><summary>Relinquish claim</summary><p>Release all assigned ships first. The company gives up the site${active.colony ? ', the surface colony,' : ''} and anything left there.</p>
         ${control('relinquish', `Confirm relinquishing ${active.name}`, Object.keys(active.orders).length ? 'Recall the assigned ships first.' : null)}</details>` : '';
     return `<section class="panel contact-dispatch" aria-label="Frontier outposts"><h2>Frontier outposts</h2>${project}
       <details class="chart-stations" ${!active && sites.some((site) => site.survey) ? 'open' : ''}><summary>Surveyed sites and rival claims</summary>
@@ -1983,6 +1985,37 @@ export default class UIController {
           ${control('station-repair', `Repair station · ${station.repair.parts} parts and ${money(station.repair.cash)}`, station.repairBlocker)}
         </div>` : ''}
       ${watch}
+    </section>`;
+  }
+
+  frontierColonyPanel(active, control) {
+    const colony = active.colony;
+    if (!colony) return '';
+    if (colony.canPlan) return `<div class="controls">${control('colony-plan', 'Plan surface colony')}</div>`;
+    const { bills, profile, stock } = colony;
+    const goods = (values) => Object.entries(values).map(([good, quantity]) => `${quantity} ${GOODS[good].short.toLowerCase()}`).join(', ');
+    const shortage = colony.shortages.length ? `<p class="warning">Short on ${esc(colony.shortages.map((good) => GOODS[good].short.toLowerCase()).join(', '))}. Shortages strain resident health or the habitat.</p>` : '';
+    return `<section class="contact-dispatch" aria-label="Surface colony">
+      <h3>${esc(active.name)} surface colony</h3>
+      ${colony.opened ? `<p>${colony.population}/${bills.landing.capacity} residents · Health ${colony.health}% · Habitat ${colony.habitat}%</p>
+        <p class="subtext">Residents use ${colony.daily} food and ${colony.daily} water daily. The clinic uses medicine every three days. Habitat crews use parts and metals every week. Colony upkeep adds ${money(bills.upkeep)} per week.</p>${shortage}`
+        : !colony.started ? `<p>Reserved for the habitat · ${Object.entries(bills.build).map(([good, count]) => `${colony.materials[good]}/${count} ${GOODS[good].short.toLowerCase()}`).join(' · ')}</p>`
+          : `<p>${colony.built ? 'Habitat ready for the founding party.' : `Habitat assembly through day ${colony.started + bills.buildDays}.`}</p>`}
+      <p class="subtext">${profile.melt ? `Surface ice can supply ${profile.melt} water per day.` : 'The survey found no workable ice. All water comes from orbit.'} Shuttles move up to ${bills.shuttle.cargo} supply units per trip. ${esc(colony.transfers)}</p>
+      <div class="contract-reqs" aria-label="Surface inventory">${Object.entries(stock).map(([good, count]) =>
+        `<span class="tag">${esc(GOODS[good].short)} ${count} surface · ${active.stores[good]} orbit${active.inbound[good] ? ` · ${active.inbound[good]} inbound` : ''}</span>`).join('')}</div>
+      ${!colony.started ? `<div class="controls">${control('colony-build', `Authorize habitat assembly · ${money(bills.assembly)} · ${bills.buildDays} days`, colony.readyToBuild)}</div>
+        ${colony.readyToBuild ? `<p class="subtext">${esc(colony.readyToBuild)}</p>` : ''}` : ''}
+      ${colony.landing ? `<p>${colony.landing.people} settlers booked · scheduled day ${colony.landing.eta}${colony.landingWaiting ? ' · waiting for clearance or stores' : ''}.</p>`
+        : colony.built && colony.population < bills.landing.capacity ? `<div class="controls">${control('colony-land', `${colony.opened ? 'Invite another landing party' : 'Book the founding party'} · ${money(bills.landing.cost)} · ${bills.landing.days} days`, colony.landingBlocker)}</div>
+          ${colony.landingBlocker ? `<p class="subtext">${esc(colony.landingBlocker)}</p><p class="subtext">Set aside ${goods({ food: bills.landing.food, water: bills.landing.water, medicine: bills.landing.medicine })} on the surface for landing.</p>` : ''}` : ''}
+      ${colony.opened ? `<p>Ore · ${colony.surfaceOre} on the surface · ${colony.ore} in orbit · ${colony.sold} sold by fleet for ${money(colony.income)}</p>
+        <p class="subtext">The greenhouse grows food when water allows. Ore extraction uses water and maintenance parts. The staging buyer has ${money(colony.buyer)} left.</p>
+        <div class="controls">
+          ${control('colony-quarry', colony.quarry ? 'Pause ore extraction' : 'Resume ore extraction')}
+          ${control('colony-export', colony.exportEnabled ? 'Pause new colony sales' : 'Sell colony ore on return legs')}
+          ${control('colony-collect', 'Load orbital ore onto flagship', colony.canCollect ? null : 'Hold at the station with ore and hold space available.')}
+        </div>` : ''}
     </section>`;
   }
 

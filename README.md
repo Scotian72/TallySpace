@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.73**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.74**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -235,6 +235,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/Headquarters.js`, `OperatingAccounts.js` | Owned roster, action queue, rolling hull accounts and shared formation receipts |
 | `src/engine/FrontierOutpost.js`, `src/data/frontierOutpost.js` | Orbital surveys, rival filings, outpost construction, fleet manifests and operating stores |
 | `src/engine/FrontierStation.js`, `src/data/frontierStation.js` | Station construction, machine-shop production, surplus sales escrow and defense watches |
+| `src/engine/FrontierColony.js`, `FrontierExports.js`, `src/data/frontierColony.js` | Surface habitat, shuttles, resident supplies, extraction, and shared fleet export settlement |
 | `src/engine/*` | Ship, crew, company, contract board, RNG, new-game factory |
 | `src/data/rules.js` | **All balance numbers**: difficulties, contract types, upgrades, quirk/trait/perk effects |
 | `src/data/shipyard.js` | Frames, components, named ship classes, used-ship quirks and yard rules |
@@ -248,6 +249,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.74 — Surface colonies
+
+- Plan a surface colony from an open frontier station. Fleet suppliers stock the orbital warehouse. Fueled shuttles reserve metals and parts for construction, deliver provisions to the shelters, and lift mined ore into orbit. Pay for the founding flight once the habitat and landing reserves are ready.
+- Settlers use food and water each day. Medicine keeps the clinic working, and parts and metals maintain the habitat. Ice and greenhouse crops offset imports where the site allows. Health and equipment shortages can slow or stop extraction. Ore can ride back with suppliers to a funded buyer or go aboard the flagship for sale elsewhere.
+- In a fresh Normal Derelict career, the Lark Sluice surface habitat took its first 16 residents on day 805. Its first 16 ore sold for 487 GT on day 827. Recalling suppliers caused shortages and brought health down to 66%. Restoring deliveries cleared the shortages and raised health to 80% by day 953. In nine funded 180-day staged careers, seven colonies opened and sold 222 ore for 7,264 GT combined.
 
 ### v3.6.73 — Orbital station, manufacturing and defense
 

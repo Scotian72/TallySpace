@@ -36,6 +36,7 @@ import { FOCUS_OPTIONS, evaluateOffer, fleetView, launchFleetLeg, planFleetLeg, 
 import { consumeVoyageStores } from '../src/engine/VoyageStores.js';
 import { OUTPOST_RULES } from '../src/data/frontierOutpost.js';
 import { STATION_RULES } from '../src/data/frontierStation.js';
+import { COLONY_RULES } from '../src/data/frontierColony.js';
 import { traits as TRAIT_LIST } from '../src/data/traits.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
 import { systems, systemById, laneDays } from '../src/data/systems.js';
@@ -10306,12 +10307,104 @@ test('FP3 an orbital station consumes fleet deliveries, settles saved export esc
   const payment = seller.sale.value;
   const earlierIncome = g.outposts.project.station.income;
   const earlierSales = g.outposts.project.station.sold;
-  g = roundTrip(g);
+  const stationSave = g.toSave();
+  delete stationSave.outposts.project.orders[sellerId].sale.good;
+  g = GameSession.fromSave(stationSave);
   assert.deepEqual(g.getOutpostAssignment(sellerId).sale, seller.sale);
   for (let i = 0; i < 24 && g.outposts.project.station.income === earlierIncome; i++) play(g, 1);
   assert.ok(g.outposts.project.station.sold >= earlierSales + seller.sale.units);
   assert.ok(g.outposts.project.station.income >= earlierIncome + payment);
   assert.ok(g.outposts.project.station.made >= g.outposts.project.station.sold);
+});
+
+function stationForColony() {
+  const game = newTerritoryGame({ territory: 'cinder-veil', seed: 2197, suppliers: 1 });
+  const port = 'veil-sluice';
+  const region = game.uncharted.regions['cinder-veil'];
+  region.charted = game.day;
+  region.surveyed[port] = { day: game.day, observer: game.ship.captain.name };
+  assert.ok(game.outpostAction('file', port).ok);
+  const project = game.outposts.project;
+  project.started = game.day - OUTPOST_RULES.buildDays;
+  project.opened = game.day;
+  project.online = true;
+  Object.assign(project.stores, OUTPOST_RULES.pantry);
+  assert.ok(game.outpostAction('station-plan').ok);
+  Object.assign(project.station.materials, STATION_RULES.construction);
+  assert.ok(game.outpostAction('station-build').ok);
+  play(game, STATION_RULES.days);
+  assert.ok(project.station.opened);
+  project.station.nextWarning = game.day + 90;
+  assert.ok(game.outpostAction('station-factory').ok);
+  assert.ok(game.outpostAction('colony-plan').ok);
+  Object.assign(project.stores, game.getOutpostView().active.target);
+  return game;
+}
+
+function buildSurface(game) {
+  for (let i = 0; i < 16 && game.getOutpostView().active.colony.readyToBuild; i++) play(game, 1);
+  assert.ok(game.outpostAction('colony-build').ok);
+  play(game, COLONY_RULES.buildDays);
+  assert.ok(game.outpostAction('colony-land').ok);
+}
+
+test('CL1 orbital goods need powered shuttle trips and a paid founding flight before the colony has residents', () => {
+  let game = stationForColony();
+  assert.equal(game.outpostAction('colony-build').ok, false);
+  assert.equal(game.outpostAction('colony-land').ok, false);
+  assert.equal(game.outposts.project.colony.stock.food, 0);
+  const drum = game.outposts.project.stores.fuel;
+  play(game, 1);
+  assert.equal(game.outposts.project.stores.fuel, drum - 1);
+  assert.ok(game.outposts.project.colony.stock.food > 0);
+  assert.ok(game.outposts.project.colony.delivered <= COLONY_RULES.shuttle.cargo);
+  buildSurface(game);
+  const launch = game.outposts.project.colony.landing;
+  assert.equal(game.outposts.project.colony.population, 0);
+  assert.equal(game.outpostAction('colony-land').ok, false);
+  game = roundTrip(game);
+  assert.deepEqual(game.outposts.project.colony.landing, launch);
+  play(game, COLONY_RULES.landing.days - 1);
+  assert.equal(game.outposts.project.colony.population, 0);
+  play(game, 1);
+  assert.equal(game.outposts.project.colony.population, COLONY_RULES.landing.people);
+});
+
+test('CL2 shortages hurt surface health and materials hurt maintenance, then booked colony ore pays on a fleet return', () => {
+  let game = stationForColony();
+  buildSurface(game);
+  play(game, COLONY_RULES.landing.days);
+  const project = game.outposts.project;
+  const colony = project.colony;
+  assert.ok(colony.opened);
+  const healthy = colony.health;
+  Object.assign(project.stores, { food: 0, medicine: 0, fuel: 0 });
+  Object.assign(colony.stock, { food: 0, medicine: 0, parts: 0, metals: 0 });
+  play(game, 8);
+  assert.ok(colony.health < healthy);
+  assert.ok(colony.habitat < 100);
+  assert.ok(colony.shortages.includes('medicine'));
+  const harmed = colony.health;
+  const damaged = colony.habitat;
+  Object.assign(project.stores, game.getOutpostView().active.target);
+  play(game, 12);
+  assert.ok(colony.health > harmed);
+  assert.ok(colony.habitat > damaged);
+  assert.ok(colony.ore > 0, 'shuttle should have lifted locally produced ore into the orbital warehouse');
+  assert.ok(game.outpostAction('colony-export').ok);
+  const id = game.fleet[0].id;
+  assert.ok(game.outpostAction('assign', id).ok);
+  for (let i = 0; i < 20 && !game.getOutpostAssignment(id)?.sale; i++) play(game, 1);
+  const sale = game.getOutpostAssignment(id).sale;
+  assert.ok(sale, `No orbital ore booking on day ${game.day}. ${game.fleetStatus(game.getFleetShip(id)).text} · ${colony.ore} ore waiting`);
+  assert.equal(sale.good, 'ore');
+  assert.equal(colony.income, 0);
+  assert.equal(colony.buyer + sale.value, COLONY_RULES.export.budget);
+  game = roundTrip(game);
+  assert.deepEqual(game.getOutpostAssignment(id).sale, sale);
+  for (let i = 0; i < 20 && !game.outposts.project.colony.income; i++) play(game, 1);
+  assert.equal(game.outposts.project.colony.income, sale.value);
+  assert.equal(game.outposts.project.colony.sold, sale.units);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

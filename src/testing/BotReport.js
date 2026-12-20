@@ -112,6 +112,9 @@ export function finalizeBotReport(report, session) {
   const station = outpost?.station;
   report.frontierStation = { opened: station?.opened ?? null, made: station?.made ?? 0, sales: station?.sold ?? 0,
     income: station?.income ?? 0, repelled: station?.repelled ?? 0, breaches: station?.breaches ?? 0 };
+  const colony = outpost?.colony;
+  report.frontierColony = { opened: colony?.opened ?? null, population: colony?.population ?? 0, health: colony?.health ?? 0,
+    shortageDays: colony?.shortageDays ?? 0, produced: colony?.produced ?? 0, sold: colony?.sold ?? 0, income: colony?.income ?? 0 };
   report.surveyExpeditions = Object.values(session.surveyCharts.expeditions).map(({ outcome, cost }) => ({ outcome, cost }));
   report.surveyFixes = Object.values(session.surveyCharts.records).reduce((sum, record) => sum + record.fixes.length, 0);
   report.surveyCrossings = Object.values(session.surveyCharts.records).filter((record) => record.filed).length;

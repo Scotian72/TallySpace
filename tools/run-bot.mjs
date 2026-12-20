@@ -31,7 +31,8 @@ const robotics = process.env.BOT_ROBOTICS === '1';
 const cinder = process.env.BOT_CINDER ?? null;
 const survey = process.env.BOT_SURVEY === '1';
 const territory = process.env.BOT_TERRITORY ?? (process.env.BOT_ASHFALL === '1' ? ASHFALL.region : null);
-const station = process.env.BOT_STATION === '1';
+const colony = process.env.BOT_COLONY === '1';
+const station = colony || process.env.BOT_STATION === '1';
 const outpost = station || process.env.BOT_OUTPOST === '1';
 if (outpost && !territory) throw new Error('Choose BOT_TERRITORY to stage an outpost bot run.');
 if (territory && !Object.hasOwn(UNCHARTED_BY_REGION, territory)) throw new Error('Choose an uncharted region for BOT_TERRITORY.');
@@ -80,8 +81,9 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   const rows = [];
   for (let i = 0; i < runs; i += 1) {
     const deckSetup = { seed: 1000 + i, difficulty, specialty: ship.id };
-    const game = territory ? newTerritoryGame({ territory, seed: 1000 + i, difficulty, shipId: ship.id, suppliers: station ? 3 : outpost ? 1 : 0,
-      supplierHulls: station ? ['mule', 'mule', 'warden'] : undefined })
+    const game = territory ? newTerritoryGame({ territory, seed: 1000 + i, difficulty, shipId: ship.id, suppliers: colony ? 4 : station ? 3 : outpost ? 1 : 0,
+      supplierHulls: colony ? ['mule', 'mule', 'mule', 'warden'] : station ? ['mule', 'mule', 'warden'] : undefined,
+      capital: colony ? 540000 : undefined })
       : survey ? newSurveyExpeditionGame({ seed: 1000 + i, difficulty, shipId: ship.id })
       : miningWatch ? newMiningPatrolGame({ seed: 1000 + i, difficulty, shipId: ship.id, miners, patrol: mining === 'watch' })
       : mining === 'own' ? newMiningEscortGame({ seed: 1000 + i, difficulty, shipId: ship.id })
@@ -168,7 +170,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       game.generateRecruitmentPool();
     }
     const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact, territory, mining: miningWatch ? null : mining,
-      demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseOutpost: outpost, exerciseStation: station,
+      demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseOutpost: outpost, exerciseStation: station, exerciseColony: colony,
       exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier) });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
@@ -204,6 +206,12 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       const sites = rows.map((row) => row.frontierStation);
       const total = (key) => sites.reduce((sum, site) => sum + site[key], 0);
       console.log(`  Station · ${sites.filter(({ opened }) => opened).length}/${runs} opened · ${total('made')} parts made · ${total('sales')} sold · ${formatTallies(total('income'))} export receipts · ${total('repelled')} repelled · ${total('breaches')} breaches`);
+    }
+    if (colony) {
+      const sites = rows.map((row) => row.frontierColony);
+      const settled = sites.filter(({ opened }) => opened);
+      const total = (key) => sites.reduce((sum, site) => sum + site[key], 0);
+      console.log(`  Colony · ${settled.length}/${runs} founded · ${total('population')} residents · ${total('shortageDays')} shortage days · ${total('sold')} ore sold · ${formatTallies(total('income'))} received`);
     }
   }
   if (survey) {

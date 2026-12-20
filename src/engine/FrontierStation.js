@@ -12,7 +12,7 @@ const amount = (value, cap = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(va
 const date = (value, cap) => amount(value, cap) === value && value > 0 ? value : null;
 const construction = (stock) => Object.fromEntries(Object.entries(R.construction).map(([good, cap]) => [good, amount(stock?.[good], cap)]));
 const initial = (day) => ({ planned: day, materials: construction(), started: null, opened: null, integrity: 100, parts: 0, made: 0, manual: 0,
-  running: true, nextBatch: null, exportEnabled: false, buyer: R.export.budget, sold: 0, income: 0,
+  running: true, nextBatch: null, exportEnabled: false, buyer: R.export.budget, sold: 0, income: 0, lastBooked: 0,
   nextWarning: null, threat: null, repelled: 0, breaches: 0, reports: [] });
 
 export function loadStation(raw, project, s, rivals) {
@@ -35,6 +35,7 @@ export function loadStation(raw, project, s, rivals) {
   book.buyer = amount(raw.buyer, R.export.budget);
   book.sold = amount(raw.sold, book.made - book.manual);
   book.income = amount(raw.income, R.export.budget);
+  book.lastBooked = date(raw.lastBooked, s.day) ?? 0;
   book.repelled = amount(raw.repelled, s.day);
   book.breaches = amount(raw.breaches, s.day);
   book.nextWarning = date(raw.nextWarning, s.day + R.nextWarning) ?? s.day + R.firstWarning;
@@ -255,40 +256,6 @@ export function advanceStation(s, project, rivals, note) {
   station.nextBatch = s.day + R.factory.days;
 }
 
-export function bookExport(s, project, entry, depot, capacity) {
-  const station = project.station;
-  if (!station?.opened || !station.exportEnabled || !project.online) return null;
-  const outstanding = Object.values(project.orders).reduce((sum, order) => sum + (order.sale?.units ?? 0), 0);
-  const stock = s.market.stations[depot].parts.stock;
-  const room = Math.max(0, Trade.normalStock(depot, 'parts') + R.export.stockRoom - stock - outstanding);
-  let units = Math.min(capacity, R.export.lot, room, Math.max(0, station.parts - R.factory.reserve));
-  const quote = (qty) => Trade.quote(s, depot, 'parts', qty, 'sell', stock + outstanding).total;
-  while (units > 0 && quote(units) > station.buyer) units--;
-  if (units <= 0) return null;
-  const value = quote(units);
-  station.parts -= units;
-  station.buyer -= value;
-  Fleet.report(s, entry, `Booked ${units} surplus parts for sale at ${systemById[depot].short} for ${formatTallies(value)}.`, false);
-  return { units, value };
-}
-
-export function loadExport(raw, station) {
-  const units = amount(raw?.units, R.export.lot);
-  const value = amount(raw?.value, R.export.budget);
-  return station?.opened && units && units === raw.units && value && value === raw.value ? { units, value } : null;
-}
-
-export function finishExport(s, project, entry, order, depot, note) {
-  const { units, value } = order.sale;
-  const station = project.station;
-  Trade.receiveStock(s, depot, 'parts', units);
-  Fleet.earn(s, entry, value);
-  station.sold += units;
-  station.income += value;
-  note(`${entry.ship.name} sold ${units} factory parts at ${systemById[depot].short}. ${formatTallies(value)} paid.`);
-  order.sale = null;
-}
-
 export function guardFood(s, project, entry, order) {
   if (order.phase !== 'watch' || entry.ship.travelPlan) return;
   const rate = order.rate;
@@ -320,7 +287,7 @@ export function stationView(s, project) {
 export function stationProblems(project) {
   const station = project.station;
   if (!station?.opened) return [];
-  const sales = Object.values(project.orders).flatMap(({ sale }) => sale ? [sale] : []);
+  const sales = Object.values(project.orders).flatMap(({ sale }) => sale && sale.good !== 'ore' ? [sale] : []);
   const escrow = sales.reduce((sum, sale) => sum + sale.value, 0);
   const shipping = sales.reduce((sum, sale) => sum + sale.units, 0);
   return station.parts < 0 || station.parts > R.factory.output || station.integrity < 0 || station.integrity > 100

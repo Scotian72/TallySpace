@@ -105,7 +105,7 @@ Today's designer picks a frame and one part per slot, priced in money. Design 2.
 - **Going public:** sell shares to raise money for a big step (HQ, a capital ship). You get investors, a share price that tracks your results, dividends, and pressure from shareholders.
 - **The exchange:** rival companies are listed. Buy their shares; with a majority, take them over (their ships, crews and contracts become yours). They can try the same on you.
 
-### 4.8 The colony (stretch goal)
+### 4.8 The colony
 - A **colony-site survey** finds a world worth settling. The uncharted territory shortlist already records water, workable materials and landing conditions, as well as likely imports.
 - A **charter** from a faction (or none, at your own risk).
 - **Colonist contracts** to bring people, plus supplies, a habitat, power and defence. Pivot Research Station gives this loop its first playable example. A sponsor pays for productive days and the station can only book what its cash covers. Full station expansion and colonist traffic are later steps. Price supply jobs against the local stock, the sponsor’s remaining budget, and the real cost of fuel, delays and escorts.
@@ -169,6 +169,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.71 | Voyage provisions and ship lifecycle | Stock food, water and return fuel for long charted voyages. Overhaul, store or dismantle aging ships at a yard. |
 | v3.6.72 | Frontier outposts | Survey and claim a site ahead of rival filings, then use dedicated supply ships to build and maintain a depot. |
 | v3.6.73 | Orbital station industry and defense | Expand a frontier outpost, make and sell parts, and defend supply and production with armed watch ships. |
+| v3.6.74 | Surface colony | Build below a frontier station, land settlers, supply residents and export locally mined ore. |
 | v3.6.66 | Unmarked territories | Chart three more wild territories, compare six future base sites and save likely import needs. |
 | v3.6.65 | Ashfall Verge | Provision a flagship for a jump beyond Far Berth. Race salvage crews or survey and pin a site for a future base. |
 | v3.6.56 | Tight weeks | Preserve working cash with a priced one-time deferral or a smaller fuel purchase. The company still owes the full balance. |
