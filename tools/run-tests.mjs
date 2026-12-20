@@ -10520,6 +10520,63 @@ test('CL5 approved mixed reserve freight survives reload and pays once at the st
   assert.equal(game.getOutpostView().active.commerce.paid, quote.locked);
 });
 
+test('CL6 outside colony freight reserves cash and warehouse space and pays on physical delivery across reloads', () => {
+  let game = stationForColony();
+  buildSurface(game);
+  play(game, COLONY_RULES.landing.days);
+  const view = () => game.getOutpostView().active.tenders;
+  assert.ok(game.outpostAction('tender-fund', '15000').ok);
+  assert.ok(game.outpostAction('tender-post', 'medicine:6').ok);
+  const id = view().active[0].id;
+  assert.equal(view().active[0].bids.length, 0);
+  play(game, 1);
+  const bid = view().active[0].bids.findLast(({ escrow }) => escrow < 15000);
+  assert.ok(bid);
+  assert.ok(game.outpostAction('tender-award', `${id}:${bid.id}`).ok);
+  assert.equal(view().held, bid.escrow);
+  assert.equal(game.getOutpostView().active.inbound.medicine, 6);
+  assert.equal(game.outpostAction('tender-award', `${id}:${bid.id}`).ok, false);
+  game = roundTrip(game);
+  assert.equal(view().held, bid.escrow);
+  for (let i = 0; i < 6 && view().active[0]?.phase !== 'transit'; i++) play(game, 1);
+  assert.equal(view().active[0].phase, 'transit');
+  assert.ok(view().active[0].cargo > 0 && view().held < bid.escrow);
+  game = roundTrip(game);
+  for (let i = 0; i < 25 && view().active.length; i++) play(game, 1);
+  const receipt = view().history[0];
+  assert.ok(receipt.delivered > 0 && receipt.delivered <= 6);
+  assert.equal(receipt.firm, bid.id);
+  assert.equal(receipt.spent + view().cash, 15000);
+  assert.equal(view().held, 0);
+  assert.equal(game.getOutpostView().active.inbound.medicine, 0);
+  game = roundTrip(game);
+  play(game, 2);
+  assert.equal(view().history.length, 1);
+  assert.equal(view().history[0].spent, receipt.spent);
+});
+
+test('CL7 a company captain delivers a colony tender and reports costs through the return to staging', () => {
+  let game = stationForColony();
+  buildSurface(game);
+  play(game, COLONY_RULES.landing.days);
+  const view = () => game.getOutpostView().active.tenders;
+  assert.ok(game.outpostAction('tender-post', 'parts:6').ok);
+  const tender = view().active[0].id;
+  const ship = game.fleet[0].id;
+  assert.ok(game.outpostAction('tender-own', `${tender}:${ship}`).ok);
+  for (let i = 0; i < 15 && !view().active[0]?.cargo; i++) play(game, 1);
+  assert.equal(view().active[0].cargo, 6);
+  const spentAtPickup = view().active[0].spent;
+  assert.ok(spentAtPickup > 0);
+  game = roundTrip(game);
+  for (let i = 0; i < 25 && !view().history.length; i++) play(game, 1);
+  const receipt = view().history[0];
+  assert.equal(receipt.delivered, 6);
+  assert.ok(receipt.spent > spentAtPickup);
+  assert.equal(game.getOutpostAssignment(ship), null);
+  assert.equal(view().cash, 0);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

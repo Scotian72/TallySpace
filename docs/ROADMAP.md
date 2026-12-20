@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.76)
+## 1. Where things stand (v3.6.77)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -13,6 +13,8 @@ V3.6.74 adds a surface colony below an owned frontier station. Fleet shipments s
 V3.6.75 gives the colony a buildable district map. Housing opens more places for settlers, staffed services use their local terrain and supplies, and workshops carry some of the ore into the repair and clinic supply chains. Players can hold emergency reserves or run the surface without imported supplies. The orbital station still depends on its own stock and budget.
 
 V3.6.76 connects mature colonies to a regional supply cooperative. Fleet suppliers can run mixed return loads of food, water and factory parts. Recent operating accounts show what production, transport and protection cost while the cooperative works through its finite, funded order.
+
+V3.6.77 lets colonies commission freight. A company can put up its own ship or fund a regional carrier's bid. Deliveries reserve warehouse space, and the receipt captures partial deliveries, missed deadlines and costs.
 
 V3.6.73 grows the frontier claim into an orbital station and a parts factory. The company ships in inputs, ships out surplus through a finite staging buyer, and posts armed guards. Rival approaches now produce notices and battle reports, with repairable infrastructure damage and lost inventory when a watch fails.
 

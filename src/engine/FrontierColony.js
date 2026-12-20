@@ -6,6 +6,7 @@ import { reserveBalance } from './CashPlan.js';
 import { holdFree, recoverCargo } from './Trade.js';
 import * as Districts from './ColonyDistricts.js';
 import { FRONTIER_COMMERCE as TRADE } from '../data/frontierCommerce.js';
+import { inboundTender } from './FrontierTenders.js';
 
 const supplies = Object.keys(R.surface);
 const bounded = (value, cap = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) ? Math.max(0, Math.min(value, cap)) : 0;
@@ -202,7 +203,7 @@ function liftSurplus(project, colony, orbitalCaps) {
   let room = R.shuttle.ore;
   const loads = [];
   for (const [good, target] of Object.entries(TRADE.orbitUse)) {
-    const inbound = Object.values(project.orders).reduce((sum, { manifest }) => sum + manifest[good], 0);
+    const inbound = Object.values(project.orders).reduce((sum, { manifest }) => sum + manifest[good], inboundTender(project, good));
     const gap = Math.max(0, Math.min(target - project.stores[good], orbitalCaps[good] - project.stores[good] - inbound));
     const direct = Math.min(room, colony.packed[good], gap);
     const toStore = good === 'metals' || !project.commerce.enabled ? 0

@@ -37,7 +37,10 @@ const operatingCosts = (totals) => expenses.reduce((sum, field) => sum + totals[
 export function recordShip(s, id, value, field) {
   const project = s.outposts?.project;
   const duty = project?.orders[id]?.duty;
-  if (duty) record(project, s.day, field ?? (duty === 'guard' ? 'watch' : 'freight'), value);
+  if (!duty) return;
+  record(project, s.day, field ?? (duty === 'guard' ? 'watch' : 'freight'), value);
+  const tender = project.tenders?.active.find((t) => t.id === project.orders[id].tender && t.phase === 'own');
+  if (tender) tender.spent += value;
 }
 
 export function accountsView(project, today) {

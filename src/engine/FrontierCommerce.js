@@ -6,6 +6,7 @@ import { formatTallies } from '../currency.js';
 import { earn } from './Fleet.js';
 import { record } from './FrontierAccounts.js';
 import { receiveStock } from './Trade.js';
+import { inboundTender } from './FrontierTenders.js';
 
 const goods = Object.keys(R.lines);
 const bounded = (count, cap) => Number.isSafeInteger(count) ? Math.max(0, Math.min(count, cap)) : 0;
@@ -136,7 +137,7 @@ export function commerceParts(project) {
 export function feedStationReserve(project, caps) {
   if (!project.commerce) return;
   for (const good of ['food', 'water']) {
-    const inbound = Object.values(project.orders).reduce((sum, { manifest }) => sum + manifest[good], 0);
+    const inbound = Object.values(project.orders).reduce((sum, { manifest }) => sum + manifest[good], inboundTender(project, good));
     const amount = Math.min(project.commerce.stock[good], Math.max(0, Math.min(10, caps[good] - inbound) - project.stores[good]));
     project.commerce.stock[good] -= amount;
     project.stores[good] += amount;

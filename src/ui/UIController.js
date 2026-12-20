@@ -1949,6 +1949,7 @@ export default class UIController {
       ${this.frontierStationPanel(active, control)}
       ${this.frontierColonyPanel(active, control)}
       ${this.frontierCommercePanel(active, control)}
+      ${this.frontierTenderPanel(active, control)}
       <details class="chart-stations" ${active.supplierCount ? 'open' : ''}><summary>Fleet suppliers · ${active.supplierCount}</summary>
         <p class="subtext">Ships buy approved cargo at the staging port and carry provisions and return fuel. Captain spending limits and the company reserve apply.</p>
         ${active.ships.length ? `<ul class="fleet-reports">${active.ships.filter(({ order }) => order?.duty !== 'guard').map(({ name, id, order, status, blocker, booked }) => `<li><strong>${esc(name)}</strong>
@@ -1957,10 +1958,42 @@ export default class UIController {
             : `<p class="subtext">${esc(blocker ?? 'Available for fleet supply.')}</p>${control('assign|' + id, 'Assign ' + name, blocker)}`}</li>`).join('')}</ul>` : '<p>Acquire and staff an auxiliary ship to automate deliveries.</p>'}</details>
       ${active.receipts.length ? `<details class="chart-stations"><summary>Outpost log</summary><ul class="fleet-reports">${active.receipts.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></details>` : ''}
       <details class="chart-stations"><summary>Relinquish claim</summary><p>Release all assigned ships first. The company gives up the site${active.colony ? ', the surface colony,' : ''} and anything left there.</p>
-        ${control('relinquish', `Confirm relinquishing ${active.name}`, Object.keys(active.orders).length ? 'Recall the assigned ships first.' : null)}</details>` : '';
+        ${control('relinquish', `Confirm relinquishing ${active.name}`, Object.keys(active.orders).length || active.tenders?.active.length ? 'Release ships and close active tenders first.' : null)}</details>` : '';
     return `<section class="panel contact-dispatch" aria-label="Frontier outposts"><h2>Frontier outposts</h2>${project}
       <details class="chart-stations" ${!active && sites.some((site) => site.survey) ? 'open' : ''}><summary>Surveyed sites and rival claims</summary>
         <ul class="fleet-reports">${claimRows}</ul></details></section>`;
+  }
+
+  frontierTenderPanel(active, control) {
+    const book = active.tenders;
+    if (!book) return '';
+    const label = (good) => GOODS[good].short.toLowerCase();
+    const progress = (t) => {
+      if (t.phase === 'pickup') return 'Waiting for pickup at ' + book.origin;
+      if (t.phase === 'transit') return `${t.cargo} aboard · last stop ${t.location} · next leg scheduled day ${t.eta}`;
+      if (t.landed) return `${t.delivered} landed on day ${t.landed} · return costs still accruing`;
+      return t.cargo ? `${t.cargo} aboard the company freighter` : 'Company freighter preparing pickup';
+    };
+    return `<section class="contact-dispatch" aria-label="Colony freight tenders">
+      <h3>Colony freight tenders</h3>
+      <p>Pickup at ${esc(book.origin)} · ${money(book.cash)} available · ${money(book.held)} in escrow</p>
+      <div class="controls">${book.funds.map((cash) => control('tender-fund|' + cash, 'Transfer ' + money(cash))).join('')}
+        ${control('tender-withdraw', 'Withdraw uncommitted funds', book.cash ? null : 'No available funds.')}</div>
+      <details class="chart-stations"><summary>Post a freight tender</summary>
+        <p class="subtext">Order supplies for the orbital warehouse. Companies bid from the next day. Award a bid from the colony freight account or send a company ship using its usual operating budget.</p>
+        ${book.posting.map(({ good, lots }) => `<div class="controls">${lots.map((units) => control('tender-post|' + good + ':' + units, `Post ${units} ${label(good)}`)).join('')}</div>`).join('')}
+      </details>
+      <ul class="fleet-reports">${book.active.map((t) => `<li><strong>Tender ${t.id} · ${t.units} ${esc(label(t.good))}</strong> · due day ${t.due}
+        ${t.phase === 'open' ? `<p>${t.bids.length ? 'Company bids' : 'Open for company bids'}</p>
+          <ul>${t.bids.map((b) => `<li>${esc(b.firm)} · about ${money(b.quote)} · ${b.days} flight days · ${b.protected >= 0.75 ? 'escorted' : b.protected >= 0.5 ? 'convoy flight' : 'light cover'}
+            ${control('tender-award|' + t.id + ':' + b.id, `Award to ${b.firm} · ${money(b.escrow)} escrow`, b.escrow > book.cash ? 'Fund the freight account first.' : t.room < t.units ? 'Not enough warehouse space.' : null)}</li>`).join('')}</ul>
+          <div class="controls">${active.ships.map(({ id, name, tenderBlocker }) =>
+            control('tender-own|' + t.id + ':' + id, 'Send ' + name, tenderBlocker)).join('')}${control('tender-cancel|' + t.id, 'Cancel tender')}</div>`
+          : `<p>${esc(t.carrier)} · ${esc(progress(t))}</p><p class="subtext">${money(t.spent)} spent${t.escrow ? ' · ' + money(t.escrow) + ' still held' : ''}</p>
+            ${t.phase === 'pickup' ? control('tender-cancel|' + t.id, 'Cancel before pickup') : ''}`}</li>`).join('')}</ul>
+      ${book.history.length ? `<details class="chart-stations" open><summary>Delivery receipts</summary><ul class="fleet-reports">${book.history.map((t) =>
+        `<li>Day ${t.closed} · Tender ${t.id} · ${esc(t.result)} · ${t.delivered}/${t.units} ${esc(label(t.good))} · ${money(t.spent)} spent</li>`).join('')}</ul></details>` : ''}
+    </section>`;
   }
 
   frontierCommercePanel(active, control) {

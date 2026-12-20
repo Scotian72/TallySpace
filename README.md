@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.76**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.77**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -250,6 +250,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.77 — Colony freight tenders
+
+- Open **Bridge → Frontier outposts → Colony freight tenders** after founding a colony. Post lots of supplies and choose a company bid or assign a ship directly. Each route starts at the colony's staging market and delivers to its orbital warehouse.
+- Outside carriers buy and move actual cargo. The freight account escrows the maximum cover, pays for purchased goods and delivered freight, and releases the remainder. Your own captains report the round trip's accrued cost from the regular company account.
+- In a fresh Normal Derelict career, Glasswake Instruments delivered all six medicine to Lark Sluice for 3,932 GT and the Shoestring delivered all six food for 13,993 GT in accrued round-trip costs. Both shipments survived a reload while in transit.
 
 ### v3.6.76 — Frontier trade and operating accounts
 

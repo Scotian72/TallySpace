@@ -8,6 +8,7 @@ import { escortReadiness } from './MiningPatrol.js';
 import { combatRating } from './Work.js';
 import * as Trade from './Trade.js';
 import { commerceParts } from './FrontierCommerce.js';
+import { inboundTender } from './FrontierTenders.js';
 
 const amount = (value, cap = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) ? Math.max(0, Math.min(value, cap)) : 0;
 const date = (value, cap) => amount(value, cap) === value && value > 0 ? value : null;
@@ -244,7 +245,7 @@ export function advanceStation(s, project, rivals, note) {
     threatReport(station, s, `${station.threat.rival} challenged the station approach. Estimated arrival day ${station.threat.due}; threat ${strength}.`, note);
   }
   if (station.parts) {
-    const stored = project.stores.parts + Object.values(project.orders).reduce((sum, order) => sum + order.manifest.parts, 0);
+    const stored = project.stores.parts + Object.values(project.orders).reduce((sum, order) => sum + order.manifest.parts, inboundTender(project, 'parts'));
     const feed = Math.min(Math.max(0, R.factory.partsFloor - stored), station.parts);
     project.stores.parts += feed;
     station.parts -= feed;
