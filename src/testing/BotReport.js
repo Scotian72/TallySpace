@@ -2,6 +2,7 @@ import { warrantReport } from '../engine/PirateWarrants.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
 import { commandReadiness } from '../engine/CrewCareer.js';
 import { OUTER_DEMAND_ROUTES } from '../data/outerDemand.js';
+import { accountsView } from '../engine/FrontierAccounts.js';
 
 const publicRescues = (session) => Object.values(session?.reach?.patrolSafety ?? {}).reduce((sum, region) => sum + region.rescues, 0);
 
@@ -115,6 +116,9 @@ export function finalizeBotReport(report, session) {
   const colony = outpost?.colony;
   report.frontierColony = { opened: colony?.opened ?? null, population: colony?.population ?? 0, health: colony?.health ?? 0,
     shortageDays: colony?.shortageDays ?? 0, produced: colony?.produced ?? 0, sold: colony?.sold ?? 0, income: colony?.income ?? 0 };
+  const accounts = outpost ? accountsView(outpost, session.day) : null;
+  report.frontierCommerce = { food: outpost?.commerce?.sold.food ?? 0, water: outpost?.commerce?.sold.water ?? 0,
+    parts: outpost?.commerce?.sold.parts ?? 0, sales: accounts?.sales ?? 0, net: accounts?.net ?? 0 };
   report.surveyExpeditions = Object.values(session.surveyCharts.expeditions).map(({ outcome, cost }) => ({ outcome, cost }));
   report.surveyFixes = Object.values(session.surveyCharts.records).reduce((sum, record) => sum + record.fixes.length, 0);
   report.surveyCrossings = Object.values(session.surveyCharts.records).filter((record) => record.filed).length;

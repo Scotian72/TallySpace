@@ -1,5 +1,6 @@
 import { COLONY_DISTRICTS as D, COLONY_RULES as R, COLONY_PLOTS as PLOTS } from '../data/frontierColony.js';
 import { reserveBalance } from './CashPlan.js';
+import { FRONTIER_COMMERCE as TRADE } from '../data/frontierCommerce.js';
 
 const types = Object.keys(D);
 const goods = Object.keys(R.surface);
@@ -102,14 +103,18 @@ function output(type, plot) {
   return model.output;
 }
 
-export function addLocal(colony, good, units) {
+const packRoom = (colony, good, pack) => pack && Object.hasOwn(TRADE.surface, good) ? TRADE.surface[good] - colony.packed[good] : 0;
+
+export function addLocal(colony, good, units, pack = false) {
   const amount = Math.min(R.surface[good] - colony.stock[good], units);
+  const extra = Math.min(units - amount, packRoom(colony, good, pack));
   colony.stock[good] += amount;
-  colony.localYield[good] += amount;
-  return amount;
+  if (extra) colony.packed[good] += extra;
+  colony.localYield[good] += amount + extra;
+  return amount + extra;
 }
 
-export function workDistricts(s, colony, daily, note) {
+export function workDistricts(s, colony, daily, note, pack) {
   const { assigned } = staff(colony, s.day);
   for (const plot of PLOTS) {
     const placed = colony.districts[plot.id];
@@ -124,7 +129,7 @@ export function workDistricts(s, colony, daily, note) {
       if (!assigned.has(plot.id) || colony.districts[plot.id].type !== type) continue;
       const yields = output(type, plot);
       const since = s.day - ready(colony.districts[plot.id]);
-      if (since % model.cycle || !Object.entries(yields).some(([good]) => stock[good] < R.surface[good])) continue;
+      if (since % model.cycle || !Object.keys(yields).some((good) => stock[good] < R.surface[good] || packRoom(colony, good, pack))) continue;
       if (model.water && stock.water < daily + model.water) continue;
       if (model.partsUsed && stock.parts <= model.partsUsed) continue;
       if (model.ore && colony.surfaceOre < model.ore) continue;
@@ -133,7 +138,7 @@ export function workDistricts(s, colony, daily, note) {
       colony.surfaceOre -= model.ore ?? 0;
       colony.oreUsed += model.ore ?? 0;
       for (const [good, units] of Object.entries(yields)) {
-        const amount = addLocal(colony, good, units);
+        const amount = addLocal(colony, good, units, pack);
         if (good === 'food') colony.foodGrown += amount;
       }
     }

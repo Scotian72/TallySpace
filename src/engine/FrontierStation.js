@@ -7,6 +7,7 @@ import * as Fleet from './Fleet.js';
 import { escortReadiness } from './MiningPatrol.js';
 import { combatRating } from './Work.js';
 import * as Trade from './Trade.js';
+import { commerceParts } from './FrontierCommerce.js';
 
 const amount = (value, cap = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) ? Math.max(0, Math.min(value, cap)) : 0;
 const date = (value, cap) => amount(value, cap) === value && value > 0 ? value : null;
@@ -118,7 +119,7 @@ export function stationAction(s, project, action, note, pay) {
     const depotParts = Math.min(project.stores.parts, R.repair.parts);
     project.stores.parts -= depotParts;
     station.parts -= R.repair.parts - depotParts;
-    pay(R.repair.cash);
+    pay(R.repair.cash, 'repairs');
     const points = Math.min(100 - station.integrity, R.repair.points);
     station.integrity += points;
     note(`Station crews restored ${points} integrity at ${systemById[project.port].short}.`);
@@ -291,7 +292,7 @@ export function stationProblems(project) {
   const escrow = sales.reduce((sum, sale) => sum + sale.value, 0);
   const shipping = sales.reduce((sum, sale) => sum + sale.units, 0);
   return station.parts < 0 || station.parts > R.factory.output || station.integrity < 0 || station.integrity > 100
-    || station.parts + station.manual + station.sold + shipping > station.made
+    || station.parts + station.manual + station.sold + shipping + commerceParts(project) > station.made
     || station.buyer < 0 || station.buyer + station.income + escrow !== R.export.budget
     ? ['Invalid machine shop output, station integrity or export escrow'] : [];
 }

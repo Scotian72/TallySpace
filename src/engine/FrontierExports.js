@@ -4,6 +4,8 @@ import { systemById } from '../data/systems.js';
 import { formatTallies } from '../currency.js';
 import { earn, report } from './Fleet.js';
 import * as Trade from './Trade.js';
+import { record } from './FrontierAccounts.js';
+import { commerceParts } from './FrontierCommerce.js';
 
 function seller(project, good) {
   return good === 'ore' ? project.colony : project.station;
@@ -61,7 +63,8 @@ export function loadExport(raw, project) {
     || !Number.isSafeInteger(raw.value) || raw.value < 1 || raw.value > account.buyer) return null;
   const outgoing = pending(project, good).reduce((sum, sale) => sum + sale.units, 0);
   const produced = good === 'parts' ? account.made : account.produced - account.surfaceOre;
-  if (account[good] + account.manual + account.sold + outgoing + raw.units > produced) return null;
+  const commissioned = good === 'parts' ? commerceParts(project) : (account.oreUsed ?? 0);
+  if (account[good] + account.manual + account.sold + outgoing + commissioned + raw.units > produced) return null;
   account.buyer -= raw.value;
   return { good, units: raw.units, value: raw.value };
 }
@@ -83,6 +86,7 @@ export function finishExport(s, project, entry, order, depot, note) {
   const account = seller(project, good);
   Trade.receiveStock(s, depot, good, units);
   earn(s, entry, value);
+  record(project, s.day, 'sales', value);
   account.sold += units;
   account.income += value;
   const cargo = good === 'ore' ? 'colony ore' : 'factory parts';

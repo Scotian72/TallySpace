@@ -1948,10 +1948,12 @@ export default class UIController {
         ${active.online ? ['food', 'water', 'fuel'].map((good) => control('draw|' + good, good === 'fuel' ? 'Draw one fuel drum' : 'Draw ' + good)).join('') : ''}</div>` : ''}
       ${this.frontierStationPanel(active, control)}
       ${this.frontierColonyPanel(active, control)}
+      ${this.frontierCommercePanel(active, control)}
       <details class="chart-stations" ${active.supplierCount ? 'open' : ''}><summary>Fleet suppliers · ${active.supplierCount}</summary>
         <p class="subtext">Ships buy approved cargo at the staging port and carry provisions and return fuel. Captain spending limits and the company reserve apply.</p>
-        ${active.ships.length ? `<ul class="fleet-reports">${active.ships.filter(({ order }) => order?.duty !== 'guard').map(({ name, id, order, status, blocker }) => `<li><strong>${esc(name)}</strong>
-          ${order ? `<p>${esc(status)}</p>${order.sale ? `<p class="subtext">Booked delivery · ${order.sale.units} ${esc(order.sale.good ?? 'parts')} · ${money(order.sale.value)} on arrival</p>` : ''}${control('recall|' + id, order.stop ? 'Returning before release' : 'Recall supplier', order.stop)}`
+        ${active.ships.length ? `<ul class="fleet-reports">${active.ships.filter(({ order }) => order?.duty !== 'guard').map(({ name, id, order, status, blocker, booked }) => `<li><strong>${esc(name)}</strong>
+          ${order ? `<p>${esc(status)}</p>${booked ? `<p class="subtext">${order.phase === 'return' ? 'Aboard' : 'Reserved for pickup'} · ${esc(booked.cargo)} · ${money(booked.value)} on delivery</p>` : ''}
+            ${order.sale ? `<p class="subtext">Booked delivery · ${order.sale.units} ${esc(order.sale.good ?? 'parts')} · ${money(order.sale.value)} on arrival</p>` : ''}${control('recall|' + id, order.stop ? 'Returning before release' : 'Recall supplier', order.stop)}`
             : `<p class="subtext">${esc(blocker ?? 'Available for fleet supply.')}</p>${control('assign|' + id, 'Assign ' + name, blocker)}`}</li>`).join('')}</ul>` : '<p>Acquire and staff an auxiliary ship to automate deliveries.</p>'}</details>
       ${active.receipts.length ? `<details class="chart-stations"><summary>Outpost log</summary><ul class="fleet-reports">${active.receipts.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></details>` : ''}
       <details class="chart-stations"><summary>Relinquish claim</summary><p>Release all assigned ships first. The company gives up the site${active.colony ? ', the surface colony,' : ''} and anything left there.</p>
@@ -1959,6 +1961,35 @@ export default class UIController {
     return `<section class="panel contact-dispatch" aria-label="Frontier outposts"><h2>Frontier outposts</h2>${project}
       <details class="chart-stations" ${!active && sites.some((site) => site.survey) ? 'open' : ''}><summary>Surveyed sites and rival claims</summary>
         <ul class="fleet-reports">${claimRows}</ul></details></section>`;
+  }
+
+  frontierCommercePanel(active, control) {
+    if (!active.opened) return '';
+    const { accounts, commerce } = active;
+    const signed = (value) => value < 0 ? '−' + money(-value) : money(value);
+    const costs = [
+      ['Orbital upkeep', accounts.station], ['Surface upkeep', accounts.colony], ['Station repairs', accounts.repairs],
+      ['Purchased supplies', accounts.supplies], ['Freighter crew, travel and fees', accounts.freight],
+      ['Watch crew, travel and fees', accounts.watch]
+    ];
+    return `<section class="contact-dispatch" aria-label="Frontier trade and finances">
+      <h3>Frontier trade and finances</h3>
+      ${commerce ? `<h4>${esc(commerce.buyer)}</h4>
+        <p>${commerce.enabled ? 'Bookings open' : commerce.opened ? 'Bookings paused' : 'Agreement available'} · ${money(commerce.uncommitted)} available · ${money(commerce.locked)} booked · ${money(commerce.paid)} paid</p>
+        <p class="subtext">Suppliers reserve mixed return loads from a finite purchase order. Surface food and water are packed once resident stores are full, and shuttles replenish orbital reserves before stocking sales. The factory keeps parts for repairs.</p>
+        <ul class="fleet-reports">${commerce.lines.map(({ good, price, packed, sold, booked, available }) =>
+          `<li><strong>${esc(good === 'parts' ? 'Factory parts' : GOODS[good].short)}</strong> · ${money(price)} per unit
+            <span class="subtext"> · ${packed} ready in orbit · ${booked} booked · ${sold} delivered · ${available} still wanted</span></li>`).join('')}</ul>
+        ${control('trade-agreement', commerce.enabled ? 'Pause agreement bookings' : commerce.opened ? 'Resume agreement bookings' : 'Open supply agreement',
+          !commerce.uncommitted && !commerce.enabled ? 'The cooperative has committed its full purchase order.' : null)}` : ''}
+      <h4>Operating statement · Days ${accounts.day}–${accounts.today}</h4>
+      <div class="kv"><span>Delivered fleet sales</span><strong>${money(accounts.sales)}</strong></div>
+      ${costs.map(([label, amount]) => `<div class="kv"><span>${label}</span><strong>${money(amount)}</strong></div>`).join('')}
+      <div class="kv kv--total"><span>Operating result after ${money(accounts.costs)} in costs</span><strong class="${accounts.net < 0 ? 'bad' : 'good'}">${signed(accounts.net)}</strong></div>
+      <p class="subtext">Construction and expansion · ${money(accounts.capital)} this period. Result after this period’s build costs ${signed(accounts.cashAfterCapital)}.</p>
+      <p>Since day ${accounts.started} · ${signed(accounts.lifetimeNet)} operating result · ${money(accounts.recordedBuild)} invested in the site · ${signed(accounts.lifetimeAfterCapital)} after site investment.</p>
+      <p class="subtext">The statement accrues upkeep and crew wages when due. Ship purchases, company financing, unassigned ships and flagship operations sit outside this account.</p>
+    </section>`;
   }
 
   frontierStationPanel(active, control) {

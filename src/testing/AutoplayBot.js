@@ -41,7 +41,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseColony = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -55,6 +55,7 @@ export default class AutoplayBot {
     this.exerciseOutpost = exerciseOutpost;
     this.exerciseStation = exerciseStation;
     this.exerciseColony = exerciseColony;
+    this.exerciseColonyTrade = exerciseColonyTrade;
     this.contact = contact;
     this.demand = demand;
     this.exerciseHangar = exerciseHangar;
@@ -584,6 +585,16 @@ export default class AutoplayBot {
     else if (!colony.started && !colony.readyToBuild) this.act('COLONY_ASSEMBLE', s.outpostAction('colony-build'));
     else if (!colony.opened && !colony.landingBlocker) this.act('COLONY_LAND', s.outpostAction('colony-land'));
     else if (colony.opened && !colony.exportEnabled) this.act('COLONY_EXPORT', s.outpostAction('colony-export'));
+    if (this.exerciseColonyTrade && colony.opened) {
+      if (!active.commerce.opened) this.act('COLONY_TRADE', s.outpostAction('trade-agreement'));
+      for (const [id, type] of [['B1', 'farm'], ['A1', 'water'], ['B2', 'farm'], ['A2', 'water']]) {
+        const plot = colony.zoning.plots.find((item) => item.id === id);
+        if (plot.options.some((model) => model.type === type && !model.blocker)) {
+          this.act('COLONY_DISTRICT', s.outpostAction('colony-district', id + ':' + type));
+          break;
+        }
+      }
+    }
   }
 
   manageMining() {

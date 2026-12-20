@@ -19,6 +19,9 @@ import * as Station from './FrontierStation.js';
 import { COLONY_RULES } from '../data/frontierColony.js';
 import * as Colony from './FrontierColony.js';
 import * as Exports from './FrontierExports.js';
+import * as Commerce from './FrontierCommerce.js';
+import * as Accounts from './FrontierAccounts.js';
+import { FRONTIER_COMMERCE } from '../data/frontierCommerce.js';
 
 const groups = Object.fromEntries(UNCHARTED.flatMap((spec) => Object.keys(spec.sites).map((port) => [port, spec])));
 const goods = Object.keys(R.build);
@@ -63,6 +66,8 @@ export function loadOutposts(s, raw) {
     receipts: Array.isArray(saved.receipts) ? saved.receipts.filter((line) => typeof line === 'string').slice(0, receiptLimit).map((line) => line.slice(0, 220)) : [] };
   project.station = Station.loadStation(saved.station, project, s, spec.rivals);
   project.colony = Colony.loadColony(s, project, saved.colony);
+  project.commerce = Commerce.loadCommerce(project, saved.commerce);
+  project.accounts = Accounts.loadAccounts(saved.accounts, s.day);
   project.stores = stockFrom(saved.stores, targets(project));
   Exports.resetBuyerEscrow(project);
   for (const entry of s.fleet) {
@@ -74,10 +79,13 @@ export function loadOutposts(s, raw) {
     if (!phase) continue;
     const caps = Object.fromEntries(goods.map((good) => [good, missing(project, good)]));
     const manifest = phase === 'deliver' ? stockFrom(order.manifest, caps) : blankStock();
-    if (total(manifest) > R.shipmentLimit) continue;
+    if (total(manifest) > (project.commerce ? FRONTIER_COMMERCE.freightLimit : R.shipmentLimit)) continue;
     const sale = phase === 'return' && duty === 'supply' ? Exports.loadExport(order.sale, project) : null;
+    const reserve = limit(order.reserve, R.auxiliaryDrums * R.fuelPerDrum);
+    const capacity = Fleet.fleetView(s, entry).getCargoCapacity() - Math.ceil(reserve / R.fuelPerDrum);
+    const shipment = !sale && duty === 'supply' && phase !== 'load' ? Commerce.loadShipment(order.shipment, project, capacity) : null;
     project.orders[entry.id] = { duty, phase, manifest, rate: limit(order.rate, VOYAGE_STORES.lockerCapacity),
-      reserve: limit(order.reserve, R.auxiliaryDrums * R.fuelPerDrum), homeFuel: limit(order.homeFuel, 1000),
+      reserve, homeFuel: limit(order.homeFuel, 1000), shipment,
       sale, fed: dayValue(order.fed, s.day), stop: order.stop === true };
   }
   book.project = project;
@@ -106,10 +114,11 @@ function note(s, project, line) {
   s.log(line);
 }
 
-function pay(s, project, cost) {
+function pay(s, project, cost, field = 'capital') {
   s.company.cash -= cost;
   project.spending += cost;
   s.trackFinance({ otherExpense: cost });
+  if (field) Accounts.record(project, s.day, field, cost);
 }
 
 function targets(project) {
@@ -126,7 +135,9 @@ function ordersOf(project, duty) {
 
 function missing(project, good, restock = false) {
   const inbound = Object.values(project.orders).reduce((count, order) => count + order.manifest[good], 0);
-  const desired = restock && project.colony ? depotTargets(project)[good] + Colony.orbitalOrder(project, good) : targets(project)[good];
+  const useLocal = project.commerce?.enabled && (project.colony.isolation || project.colony.localFirst);
+  const depot = restock && useLocal ? FRONTIER_COMMERCE.orbitalOrders : depotTargets(project);
+  const desired = restock && project.colony ? depot[good] + Colony.orbitalOrder(project, good) : targets(project)[good];
   return Math.max(0, desired - project.stores[good] - inbound);
 }
 
@@ -167,7 +178,7 @@ function supplierBlocker(s, project, entry, duty = 'supply') {
   const view = Fleet.fleetView(s, entry);
   if (!guard && view.getCargoCapacity() < R.minimumHold) return `Needs at least ${R.minimumHold} cargo spaces.`;
   const path = shipRoute(project.port);
-  const { fuel, longest } = roundTrip(view, path);
+  const { fuel, longest } = roundTrip(view, path, fuelBuffer(project, guard));
   const drums = Math.ceil(Math.max(0, fuel - view.getFuelCapacity()) / R.fuelPerDrum);
   if (longest > view.getFuelCapacity() || drums > R.auxiliaryDrums || view.getCargoCapacity() - drums < (guard ? 0 : R.minimumHold))
     return guard ? 'This hull cannot carry the round-trip fuel.' : 'This hull cannot carry the round-trip fuel and a useful freight load.';
@@ -188,8 +199,9 @@ export function outpostAction(s, action, value) {
   }
   const project = book.project;
   if (!project) return s.say('Choose a surveyed site first.', false);
+  if (action === 'trade-agreement') return Commerce.changeCommerce(s, project, (line) => note(s, project, line));
   if (typeof action === 'string' && action.startsWith('station-'))
-    return Station.stationAction(s, project, action, (line) => note(s, project, line), (cost) => pay(s, project, cost));
+    return Station.stationAction(s, project, action, (line) => note(s, project, line), (cost, field) => pay(s, project, cost, field));
   if (typeof action === 'string' && action.startsWith('colony-'))
     return Colony.colonyAction(s, project, action, value, (line) => note(s, project, line), (cost) => pay(s, project, cost));
   if (action === 'start') {
@@ -206,7 +218,7 @@ export function outpostAction(s, action, value) {
     const entry = Fleet.getFleetShip(s, value);
     const blocker = supplierBlocker(s, project, entry, duty);
     if (blocker) return s.say(blocker, false);
-    project.orders[value] = { duty, phase: 'load', manifest: blankStock(), rate: 0, reserve: 0, homeFuel: 0, sale: null, fed: null, stop: false };
+    project.orders[value] = { duty, phase: 'load', manifest: blankStock(), rate: 0, reserve: 0, homeFuel: 0, sale: null, shipment: null, fed: null, stop: false };
     Object.assign(entry.orders, { hold: true, dispatch: null, sendTo: null });
     entry.jobOffers = [];
     return s.say(`${entry.ship.name} will stage from ${nameOf(siteAt(project.port).staging)} and ${duty === 'guard' ? 'stand watch at' : 'make supply runs to'} ${nameOf(project.port)}.`);
@@ -235,7 +247,11 @@ function transfer(s, project, action, good) {
     const amount = Math.min(missing(project, good), aboard);
     if (!amount) return s.say('No open order for these goods aboard.', false);
     if (good === 'fuel') s.uncharted.reserve -= amount * R.fuelPerDrum;
-    else Trade.consumeCargo(s, good, amount);
+    else {
+      const { cost, qty } = s.market.hold[good];
+      Accounts.record(project, s.day, 'supplies', Math.round(cost * amount / qty));
+      Trade.consumeCargo(s, good, amount);
+    }
     project.stores[good] += amount;
     Station.setAsideMaterials(project);
     project.deliveries++;
@@ -256,12 +272,14 @@ function transfer(s, project, action, good) {
   return s.say(`Issued ${units} ${outpostGoodName(good)} from the company stores.`);
 }
 
-function roundTrip(view, path) {
+const fuelBuffer = (project, guard) => !guard && project.commerce?.enabled ? FRONTIER_COMMERCE.returnBuffer : R.returnBuffer;
+
+function roundTrip(view, path, buffer) {
   const itinerary = [...path, ...path.slice(0, -1).reverse()];
-  let fuel = R.returnBuffer * view.getDailyFuelBurn();
-  let days = R.returnBuffer + 1;
+  let fuel = buffer * view.getDailyFuelBurn();
+  let days = buffer + 1;
   let longest = 0;
-  let homeFuel = R.returnBuffer * view.getDailyFuelBurn();
+  let homeFuel = buffer * view.getDailyFuelBurn();
   for (let i = 1; i < itinerary.length; i++) {
     const from = itinerary[i - 1];
     const to = itinerary[i];
@@ -273,6 +291,20 @@ function roundTrip(view, path) {
     days += leg;
   }
   return { fuel, days, longest, homeFuel };
+}
+
+function issueReturnFuel(s, project, entry, order, path, note) {
+  if (!project.commerce?.enabled && !order.shipment) return;
+  const view = Fleet.fleetView(s, entry);
+  const { homeFuel } = roundTrip(view, path, FRONTIER_COMMERCE.returnBuffer);
+  const available = Math.max(0, project.stores.fuel - COLONY_RULES.shuttle.fuelReserve);
+  const needed = Math.ceil(Math.max(0, homeFuel - entry.ship.fuel - order.reserve) / R.fuelPerDrum);
+  const drumRoom = Math.floor((view.getFuelCapacity() - entry.ship.fuel) / R.fuelPerDrum);
+  const drums = Math.min(available, needed, drumRoom);
+  if (!drums) return;
+  project.stores.fuel -= drums;
+  entry.ship.refuel(drums * R.fuelPerDrum, view.getFuelCapacity());
+  note(s, project, `${entry.ship.name} drew ${drums} return fuel drums from orbital stores.`);
 }
 
 function transferAuxiliary(s, entry, order) {
@@ -289,8 +321,7 @@ function loadAndLeave(s, project, entry, order, path) {
   if (path.slice(1).some((port, i) => !s.laneOpen(path[i], port) || !s.laneOpen(port, path[i]))) return 'Waiting for the frontier return corridor to clear.';
   const orderNeeds = Object.fromEntries(goods.map((good) => [good, missing(project, good, true)]));
   const outstanding = total(orderNeeds);
-  if (!guard && !outstanding) return 'Outpost orders are filled or already in transit.';
-  const { fuel: voyageFuel, days, longest, homeFuel } = roundTrip(view, path);
+  const { fuel: voyageFuel, days, longest, homeFuel } = roundTrip(view, path, fuelBuffer(project, guard));
   const fuel = voyageFuel + (guard ? view.getDailyFuelBurn() * 2 : 0);
   const mainFuel = Math.min(fuel, view.getFuelCapacity());
   const reserve = Math.max(order.reserve, fuel - mainFuel);
@@ -312,9 +343,17 @@ function loadAndLeave(s, project, entry, order, path) {
   const reserveCost = (reserve - order.reserve) * fuelPrice;
   const topUp = Math.max(0, mainFuel - entry.ship.fuel) * fuelPrice;
   let budget = Math.min(Fleet.fundsToday(s, entry), s.company.cash - floor) - rationCost - topUp - reserveCost;
-  if (budget < 0 || (!guard && !budget)) return 'The spending limit or cash reserve cannot cover provisions and fuel for departure.';
+  if (budget < 0) return 'The spending limit or cash reserve cannot cover provisions and fuel for departure.';
   const manifest = blankStock();
-  let capacity = guard ? 0 : Math.min(view.getCargoCapacity() - drums, R.shipmentLimit);
+  const hold = view.getCargoCapacity() - drums;
+  const shipment = guard ? [] : Commerce.quoteShipment(project, hold);
+  const pickupMinimum = Math.max(FRONTIER_COMMERCE.minimumPickup, rationCost + fuel * fuelPrice + days * Fleet.crewPay(s, entry));
+  const canPickup = shipment.length && Commerce.deliveryValue(shipment) >= pickupMinimum;
+  if (!guard && !outstanding && !canPickup) return 'Waiting for enough paid return cargo or a station supply order.';
+  if (!guard && project.commerce?.enabled && project.colony.isolation && !canPickup && outstanding < FRONTIER_COMMERCE.consolidatedLoad
+    && !Object.entries(FRONTIER_COMMERCE.urgentStores).some(([good, floor]) => project.stores[good] < floor && orderNeeds[good]))
+    return 'Consolidating small orders while the station has enough supplies.';
+  let capacity = guard ? 0 : Math.min(hold, project.commerce?.enabled ? FRONTIER_COMMERCE.freightLimit : R.shipmentLimit);
   const purchases = [];
   const priorities = ['food', 'water', 'parts', 'medicine', 'fuel', 'metals'];
   const quotas = project.colony ? Colony.freightQuotas(project)
@@ -334,7 +373,7 @@ function loadAndLeave(s, project, entry, order, path) {
     stockUsed[good] = (stockUsed[good] ?? 0) + quantity;
   }
   const usefulLoad = Math.min(12, outstanding);
-  if (!guard && total(manifest) < usefulLoad) return `Waiting for stock or budget to load at least ${usefulLoad} cargo units.`;
+  if (!guard && total(manifest) < usefulLoad && !canPickup) return `Waiting for stock or budget to load at least ${usefulLoad} cargo units.`;
   const expense = purchases.reduce((sum, item) => sum + item.paid, rationCost);
   const baseline = laneDays(systemById[depot], systemById[path[1]]);
   order.phase = 'deliver';
@@ -355,7 +394,13 @@ function loadAndLeave(s, project, entry, order, path) {
   order.rate = rate;
   order.reserve = reserve;
   order.homeFuel = homeFuel;
-  Fleet.operatingSpend(s, entry, expense, 'tradeBuy');
+  if (shipment.length) {
+    Commerce.reserveShipment(project, shipment);
+    order.shipment = shipment;
+    note(s, project, `${entry.ship.name} reserved ${Commerce.shipmentText(shipment)} for a return sale worth ${formatTallies(Commerce.deliveryValue(shipment))}.`);
+  }
+  Fleet.operatingSpend(s, entry, rationCost, 'tradeBuy');
+  Fleet.operatingSpend(s, entry, expense - rationCost, 'tradeBuy', 'supplies');
   Fleet.operatingSpend(s, entry, reserveCost, 'fuel');
   Fleet.launchFleetLeg(s, entry, plan);
   project.spending += expense + reserveCost + plan.cost;
@@ -381,15 +426,22 @@ export function runOutpostShip(s, entry) {
     order.manifest = blankStock();
     if (order.phase === 'watch') note(s, project, `${entry.ship.name} took up station watch.`);
     if (order.duty !== 'guard') {
+      issueReturnFuel(s, project, entry, order, path, note);
       const capacity = Fleet.fleetView(s, entry).getCargoCapacity() - Math.ceil(order.reserve / R.fuelPerDrum);
-      order.sale = Exports.bookExport(s, project, entry, path[0], capacity);
-      if (order.sale) note(s, project, `${entry.ship.name} loaded ${order.sale.units} surplus ${order.sale.good} for a booked sale at ${nameOf(path[0])}.`);
+      Commerce.fillReturnHold(project, order, capacity);
+      if (order.shipment) {
+        note(s, project, `${entry.ship.name} took aboard ${Commerce.shipmentText(order.shipment)} for the return sale.`);
+      } else {
+        order.sale = Exports.bookExport(s, project, entry, path[0], capacity);
+        if (order.sale) note(s, project, `${entry.ship.name} loaded ${order.sale.units} surplus ${order.sale.good} for a booked sale at ${nameOf(path[0])}.`);
+      }
     }
   }
   if (order.phase === 'watch' && !order.stop) return true;
   if (order.phase === 'watch') order.phase = 'return';
   if (from === path[0] && order.phase === 'return') {
     if (order.sale) Exports.finishExport(s, project, entry, order, path[0], (line) => note(s, project, line));
+    if (order.shipment) Commerce.finishShipment(s, project, entry, order, path[0], (line) => note(s, project, line));
     order.phase = 'load';
     order.rate = 0;
     if (entry.ship.stores?.returnTo === from) entry.ship.stores.returnTo = null;
@@ -454,6 +506,11 @@ export function advanceOutposts(s) {
       Exports.releaseExport(project, order.sale);
       note(s, project, 'A surplus shipment was lost with its ship. The buyer’s escrow was released.');
     }
+    if (order.shipment) {
+      Commerce.releaseShipment(project, order.shipment, order.phase === 'return');
+      note(s, project, order.phase === 'return' ? 'A booked supply sale was lost with its cargo. Buyer funds were released.'
+        : 'Reserved export stock was released after its carrier left the company.');
+    }
     delete project.orders[id];
   }
   if (!project.opened && project.started && s.day >= project.started + R.buildDays) {
@@ -461,10 +518,18 @@ export function advanceOutposts(s) {
     note(s, project, `${nameOf(project.port)} outpost opened. Keep its depot stocked to operate.`);
   }
   if (!project.opened || project.opened === s.day) return;
+  const caps = targets(project);
+  Commerce.feedStationReserve(project, caps);
   Station.advanceStation(s, project, siteAt(project.port).rivals, (line) => note(s, project, line));
-  if ((s.day - project.opened) % R.cycle === 0) project.arrears += Station.stationUpkeep(project) + (project.colony?.opened ? COLONY_RULES.upkeep : 0);
+  if ((s.day - project.opened) % R.cycle === 0) {
+    const upkeep = Station.stationUpkeep(project);
+    const surface = project.colony?.opened ? COLONY_RULES.upkeep : 0;
+    project.arrears += upkeep + surface;
+    Accounts.record(project, s.day, 'station', upkeep);
+    Accounts.record(project, s.day, 'colony', surface);
+  }
   if (project.arrears && s.company.cash - project.arrears >= reserveBalance(s)) {
-    pay(s, project, project.arrears);
+    pay(s, project, project.arrears, null);
     project.arrears = 0;
   }
   const before = project.online;
@@ -476,11 +541,11 @@ export function advanceOutposts(s) {
   if (project.online) {
     for (const [good, count] of Object.entries(needed)) project.stores[good] -= count;
     const inboundWater = Object.values(project.orders).reduce((sum, order) => sum + order.manifest.water, 0);
-    project.stores.water = Math.min(targets(project).water - inboundWater, project.stores.water + waterPerDay);
+    project.stores.water = Math.min(caps.water - inboundWater, project.stores.water + waterPerDay);
     project.workDays++;
   }
   if (before !== project.online) note(s, project, project.online ? 'The depot watch is operating.' : 'The depot is on standby. Check supplies and maintenance funds.');
-  Colony.advanceColony(s, project, (line) => note(s, project, line));
+  Colony.advanceColony(s, project, (line) => note(s, project, line), caps);
 }
 
 export function outpostView(s) {
@@ -496,11 +561,14 @@ export function outpostView(s) {
     path, assembly: R.assembly, upkeep: Station.stationUpkeep(project), cycle: R.cycle, buildDays: R.buildDays, target: targets(project),
     inbound: Object.fromEntries(goods.map((good) => [good, Object.values(project.orders).reduce((sum, order) => sum + order.manifest[good], 0)])),
     model: blueprint(project.port), buildBlocker: buildBlocker(s, project), transferBlocker: berthBlocker(s, project),
+    accounts: Accounts.accountsView(project, s.day), commerce: Commerce.commerceView(project, path[0]),
     canDeliver: goods.filter((good) => missing(project, good) && (good === 'fuel' ? s.uncharted.reserve >= R.fuelPerDrum : s.market.hold[good]?.qty > 0)),
     station: Station.stationView(s, project), colony: Colony.colonyView(s, project), supplierCount: ordersOf(project, 'supply'),
     ships: s.fleet.map((entry) => ({ id: entry.id, name: entry.ship.name, blocker: supplierBlocker(s, project, entry),
       guardBlocker: supplierBlocker(s, project, entry, 'guard'),
-      status: project.orders[entry.id] ? s.fleetStatus(entry).text : null, order: project.orders[entry.id] })) } };
+      status: project.orders[entry.id] ? s.fleetStatus(entry).text : null, order: project.orders[entry.id],
+      booked: project.orders[entry.id]?.shipment ? { cargo: Commerce.shipmentText(project.orders[entry.id].shipment),
+        value: Commerce.deliveryValue(project.orders[entry.id].shipment) } : null })) } };
 }
 
 export function outpostProblems(s) {
@@ -511,5 +579,5 @@ export function outpostProblems(s) {
     || ordersOf(project, 'supply') > R.supplierLimit || ordersOf(project, 'guard') > STATION_RULES.guardSlots || (project.opened && !project.started)
     || goods.some((good) => !Number.isSafeInteger(project.stores[good]) || project.stores[good] < 0 || project.stores[good] > targets(project)[good]))
     return ['Invalid frontier outpost claim, supplier count or stores'];
-  return [...Station.stationProblems(project), ...Colony.colonyProblems(project, s.day)];
+  return [...Station.stationProblems(project), ...Colony.colonyProblems(project, s.day), ...Commerce.commerceProblems(project)];
 }

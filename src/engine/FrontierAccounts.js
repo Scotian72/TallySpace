@@ -1,0 +1,54 @@
+import { FRONTIER_COMMERCE as R } from '../data/frontierCommerce.js';
+
+const fields = ['sales', 'station', 'colony', 'repairs', 'supplies', 'freight', 'watch', 'capital'];
+const expenses = fields.slice(1, -1);
+const amount = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+const row = (day, raw) => ({ day, ...Object.fromEntries(fields.map((field) => [field, amount(raw?.[field])])) });
+
+export function loadAccounts(raw, today) {
+  const first = Math.max(1, today - R.reportDays + 1);
+  const rows = [];
+  for (const item of Array.isArray(raw?.rows) ? raw.rows.slice(-R.reportDays) : []) {
+    if (!Number.isSafeInteger(item?.day) || item.day < first || item.day > today || rows.some(({ day }) => day === item.day)) continue;
+    rows.push(row(item.day, item));
+  }
+  rows.sort((a, b) => a.day - b.day);
+  const started = Number.isSafeInteger(raw?.started) && raw.started > 0 && raw.started <= today ? raw.started : today;
+  const totals = row(started, raw?.totals);
+  if (!raw?.totals) {
+    for (const entry of rows) for (const field of fields) totals[field] += entry[field];
+    totals.capital = Math.max(totals.capital, amount(raw?.capital));
+  }
+  return { started, totals, rows };
+}
+
+export function record(project, day, field, value) {
+  if (!value) return;
+  const book = project.accounts ??= loadAccounts(null, day);
+  const first = day - R.reportDays + 1;
+  while (book.rows[0]?.day < first) book.rows.shift();
+  if (book.rows.at(-1)?.day !== day) book.rows.push(row(day));
+  book.rows.at(-1)[field] += value;
+  book.totals[field] += value;
+}
+
+const operatingCosts = (totals) => expenses.reduce((sum, field) => sum + totals[field], 0);
+
+export function recordShip(s, id, value, field) {
+  const project = s.outposts?.project;
+  const duty = project?.orders[id]?.duty;
+  if (duty) record(project, s.day, field ?? (duty === 'guard' ? 'watch' : 'freight'), value);
+}
+
+export function accountsView(project, today) {
+  const book = project.accounts ?? loadAccounts(null, today);
+  const first = Math.max(book.started, today - R.reportDays + 1);
+  const totals = row(first);
+  for (const entry of book.rows.filter(({ day }) => day >= first)) {
+    for (const field of fields) totals[field] += entry[field];
+  }
+  const costs = operatingCosts(totals);
+  const lifetimeNet = book.totals.sales - operatingCosts(book.totals);
+  return { ...totals, today, costs, net: totals.sales - costs, cashAfterCapital: totals.sales - costs - totals.capital,
+    started: book.started, recordedBuild: book.totals.capital, lifetimeNet, lifetimeAfterCapital: lifetimeNet - book.totals.capital };
+}

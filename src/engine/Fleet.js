@@ -25,6 +25,7 @@ import { advanceCaptainAuthority, loadAuthorityReview } from './CaptainAuthority
 import { reserveBalance } from './CashPlan.js';
 import { runDevelopmentShip } from './CompanyDevelopment.js';
 import { feedOutpostCrew, runOutpostShip, supplyPassage } from './FrontierOutpost.js';
+import { recordShip as recordOutpostShipCost } from './FrontierAccounts.js';
 import * as CrewCareer from './CrewCareer.js';
 import { recordSurveyJob } from './SurveyCharts.js';
 import * as SurveyExpeditions from './SurveyExpeditions.js';
@@ -170,11 +171,12 @@ export function report(s, entry, message, toLog = true) {
   if (toLog) s.log(`${entry.ship.name}: ${message}`);
 }
 
-export function spend(s, entry, amount, key) {
+export function spend(s, entry, amount, key, outpostField) {
   if (amount <= 0) return;
   s.company.cash -= amount;
   s.trackFinance({ [key]: amount });
   entry.totals.costs += amount;
+  recordOutpostShipCost(s, entry.id, amount, outpostField);
   recordOperations(entry.ship, s.day, { costs: amount });
   s.recordTaskFleetCost(entry.id, amount);
   ServiceRoutes.recordFleetCost(s, entry, key, amount);
@@ -189,11 +191,11 @@ export function fundsToday(s, entry) {
   return Math.max(0, entry.orders.spendLimit - used);
 }
 
-export function operatingSpend(s, entry, amount, key) {
+export function operatingSpend(s, entry, amount, key, outpostField) {
   if (amount <= 0) return;
   if (entry.dailySpend.day !== s.day) entry.dailySpend = { day: s.day, amount: 0 };
   entry.dailySpend.amount += amount;
-  spend(s, entry, amount, key);
+  spend(s, entry, amount, key, outpostField);
 }
 
 export function earn(s, entry, amount, scheduled = false) {
@@ -1101,6 +1103,7 @@ function fleetDay(s, entry, wasUnderway) {
   // Wages are paid with the company payroll; this books them to the ship.
   const payroll = crewPay(s, entry);
   entry.totals.costs += payroll;
+  recordOutpostShipCost(s, entry.id, payroll);
   recordOperations(ship, s.day, { costs: payroll });
   s.recordTaskFleetCost(entry.id, payroll);
   ServiceRoutes.recordFleetCost(s, entry, 'wages', payroll);

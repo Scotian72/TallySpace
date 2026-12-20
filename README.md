@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.75**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.76**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -236,6 +236,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/FrontierOutpost.js`, `src/data/frontierOutpost.js` | Orbital surveys, rival filings, outpost construction, fleet manifests and operating stores |
 | `src/engine/FrontierStation.js`, `src/data/frontierStation.js` | Station construction, machine-shop production, surplus sales escrow and defense watches |
 | `src/engine/FrontierColony.js`, `FrontierExports.js`, `src/data/frontierColony.js` | Surface habitat, shuttles, resident supplies, extraction, and shared fleet export settlement |
+| `src/engine/FrontierCommerce.js`, `FrontierAccounts.js`, `src/data/frontierCommerce.js` | Regional supply orders, reserved return cargo, and operating and investment statements |
 | `src/engine/*` | Ship, crew, company, contract board, RNG, new-game factory |
 | `src/data/rules.js` | **All balance numbers**: difficulties, contract types, upgrades, quirk/trait/perk effects |
 | `src/data/shipyard.js` | Frames, components, named ship classes, used-ship quirks and yard rules |
@@ -249,6 +250,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.76 — Frontier trade and operating accounts
+
+- Take a funded agreement with the staging port's supply cooperative. Stage mixed return loads of locally produced food, water and factory parts. Surface and orbital stores get their reserves first. Released and lost bookings free the unused funds, and deliveries count once on arrival.
+- The frontier statement covers 56 days and includes sales, site provisions, upkeep, repairs and assigned ships. It shows construction and expansion separately so you can compare a profitable route with the investment it has to recover.
+- A fresh Normal Derelict career (seed 1001) took Lark Sluice to 40 residents. One 150-space, two-crew economy freighter and one guard served the mature site. Over 168 days they sold 352 food, 217 water and 481 factory parts for 429,560 GT against 309,190 GT in operating costs. The 120,370 GT operating profit reduced the earlier loss. Measured from the original claim, the project still had 1,359,177 GT in unrecovered costs, with the new freighter's 162,000 GT purchase outside the site account.
 
 ### v3.6.75 — Colony districts
 

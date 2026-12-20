@@ -10480,6 +10480,46 @@ test('CL4 mature districts cover 40 residents with imports paused, and housing c
   assert.equal(colony.isolation, null);
 });
 
+test('CL5 approved mixed reserve freight survives reload and pays once at the staging port', () => {
+  let game = stationForColony();
+  buildSurface(game);
+  play(game, COLONY_RULES.landing.days + 2);
+  let project = game.outposts.project;
+  assert.ok(game.outpostAction('trade-agreement').ok);
+  Object.assign(project.commerce.stock, { food: 15, water: 15 });
+  Object.assign(project.station, { made: 54, parts: 54 });
+  Object.assign(project.stores, game.getOutpostView().active.target);
+  const id = game.fleet[0].id;
+  assert.ok(game.outpostAction('assign', id).ok);
+  for (let i = 0; i < 12 && !game.getOutpostAssignment(id)?.shipment; i++) play(game, 1);
+  const order = game.getOutpostAssignment(id);
+  assert.equal(order.phase, 'deliver');
+  assert.deepEqual(order.shipment.map(({ good }) => good).sort(), ['food', 'parts', 'water']);
+  const quote = game.getOutpostView().active.commerce;
+  assert.equal(quote.paid, 0);
+  assert.ok(quote.locked > 0);
+  assert.equal(project.commerce.stock.food, 15 - order.shipment.find(({ good }) => good === 'food').units);
+  assert.ok(project.station.parts >= 10);
+  assert.ok(game.outpostAction('trade-agreement').ok);
+  game = roundTrip(game);
+  assert.deepEqual(game.getOutpostAssignment(id).shipment, order.shipment);
+  assert.equal(game.getOutpostView().active.commerce.locked, quote.locked);
+  for (let i = 0; i < 20 && game.getOutpostAssignment(id)?.phase !== 'return'; i++) play(game, 1);
+  assert.equal(game.getOutpostAssignment(id).phase, 'return');
+  game = roundTrip(game);
+  assert.deepEqual(game.getOutpostAssignment(id).shipment, order.shipment);
+  for (let i = 0; i < 20 && !game.getOutpostView().active.commerce.paid; i++) play(game, 1);
+  const result = game.getOutpostView().active;
+  assert.equal(result.commerce.locked, 0);
+  assert.equal(result.commerce.paid, quote.locked);
+  assert.equal(result.accounts.sales, quote.locked);
+  assert.equal(result.accounts.net, result.accounts.sales - result.accounts.costs);
+  assert.ok(result.accounts.station > 0 && result.accounts.colony > 0 && result.accounts.freight > 0);
+  game = roundTrip(game);
+  play(game, 2);
+  assert.equal(game.getOutpostView().active.commerce.paid, quote.locked);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

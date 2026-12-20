@@ -31,7 +31,8 @@ const robotics = process.env.BOT_ROBOTICS === '1';
 const cinder = process.env.BOT_CINDER ?? null;
 const survey = process.env.BOT_SURVEY === '1';
 const territory = process.env.BOT_TERRITORY ?? (process.env.BOT_ASHFALL === '1' ? ASHFALL.region : null);
-const colony = process.env.BOT_COLONY === '1';
+const colonyTrade = process.env.BOT_COLONY_TRADE === '1';
+const colony = colonyTrade || process.env.BOT_COLONY === '1';
 const station = colony || process.env.BOT_STATION === '1';
 const outpost = station || process.env.BOT_OUTPOST === '1';
 if (outpost && !territory) throw new Error('Choose BOT_TERRITORY to stage an outpost bot run.');
@@ -171,6 +172,7 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
     }
     const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact, territory, mining: miningWatch ? null : mining,
       demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseOutpost: outpost, exerciseStation: station, exerciseColony: colony,
+      exerciseColonyTrade: colonyTrade,
       exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier) });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
@@ -212,6 +214,11 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       const settled = sites.filter(({ opened }) => opened);
       const total = (key) => sites.reduce((sum, site) => sum + site[key], 0);
       console.log(`  Colony · ${settled.length}/${runs} founded · ${total('population')} residents · ${total('shortageDays')} shortage days · ${total('sold')} ore sold · ${formatTallies(total('income'))} received`);
+    }
+    if (colonyTrade) {
+      const sites = rows.map((row) => row.frontierCommerce);
+      const total = (key) => sites.reduce((sum, site) => sum + site[key], 0);
+      console.log(`  Cooperative · ${total('food')} food · ${total('water')} water · ${total('parts')} factory parts · ${formatTallies(total('sales'))} recent fleet sales · ${formatTallies(total('net'))} recent net`);
     }
   }
   if (survey) {
