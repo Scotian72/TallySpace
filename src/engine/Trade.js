@@ -127,10 +127,10 @@ export const sellPrice = (s, station, good) => Math.max(1, Math.round(midPrice(s
 export const usualPrice = (station, good) => Math.round(GOODS[good].base * tagMult(tagOf(station, good)));
 
 // The total for `qty` units, walking the price as stock moves.
-export function quote(s, station, good, qty, side) {
+export function quote(s, station, good, qty, side, startingStock) {
   const st = s.market.stations[station]?.[good];
   if (!st || qty <= 0) return { total: 0, avg: 0 };
-  let stock = st.stock;
+  let stock = startingStock ?? st.stock;
   let total = 0;
   // Friends of the station's owners get a little better prices.
   const edge = Factions.tradeEdge(s, station);

@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.70**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.71**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -246,6 +246,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.71 — Voyage provisions and ship lifecycle
+
+- Charted voyages of at least eight days, or gate voyages of at least four, load food, water and fuel for the passage and planned return. The ship buys from port stocks and carries one day of reserve. Ration use depends on crew size and continues on delay days. Captains use their daily allowance for the complete departure cost and wait if it falls short.
+- Shipyard and HQ offer timed overhauls that restore fitted systems to at least 94% and reduce wear for a year. Lay an auxiliary up for 35% of the berth fee, rounded up, with its assigned crew still on payroll. Reactivation takes one day. A debt-free company can dismantle an auxiliary at the flagship’s yard, select crew transfers and bring the recovered parts and metals aboard.
+- A fresh Normal Derelict career stocked the Kittiwake with 21 food and 21 water for a five-day salvage contract from Kejik Gate to Lantern Gate. Provisions cost 1,684 GT and arrival left six of each aboard. The Kittiwake returned without buying supplies or fuel. The same career overhauled the 21-year-old *Bright Wake* for 36,725 GT over eight days. Lay-up lowered its berth from 50 to 18 GT per day, and dismantling recovered 23 metals and 21 parts. The browser verified the departure and ration reload and the yard review at desktop and phone widths.
 
 ### v3.6.70 — Fleet headquarters
 

@@ -10,6 +10,7 @@
 //     yard that built them; take delivery while docked there.
 import { formatTallies } from '../currency.js';
 import { inDefault } from './DebtRecovery.js';
+import { serviceBlocker } from './HullLifecycle.js';
 import { createLoan } from './Loan.js';
 import { buildShip, designOptions, designPrice, designStats, normalizeDesign, sanitizeShipName, tradeInValue } from './ShipBuilder.js';
 import * as Trade from './Trade.js';
@@ -62,6 +63,7 @@ export function getYardBlocker(s, { keepsShip = false } = {}) {
   if (s.ship.travelPlan) return 'Dock at a shipyard first.';
   if (!s.hasShipyard()) return 'No shipyard here. The Bridge chart shows which ports have yards.';
   if (s.ship.activeContract) return 'Finish your contract first.';
+  if (!keepsShip && serviceBlocker(s.ship)) return serviceBlocker(s.ship);
   if (!keepsShip && Trade.holdUsed(s)) return 'Sell the trade goods in the hold first.';
   return null;
 }
@@ -172,6 +174,7 @@ export function quoteYardRefit(s, slot, part) {
   const cargo = Math.max(0, s.getCargoCapacity() + stats.cargoTotal - designStats(old).cargoTotal);
   const price = 2500 + Math.max(0, selected.price - Math.round(previous.price * 0.35));
   const blocker = getYardBlocker(s, { keepsShip: true })
+    ?? serviceBlocker(s.ship)
     ?? partYardBlocker(selected, s.ship.location)
     ?? designFitBlocker(design)
     ?? (s.company.crew.length > stats.maxCrew ? 'The crew needs more bunks.' : null)

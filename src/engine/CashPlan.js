@@ -5,6 +5,7 @@ import { TRAINING_PORTS } from '../data/crewCareer.js';
 import { partyWages } from './Derelict.js';
 import { weeklyLoanBill } from './Loan.js';
 import { inDefault } from './DebtRecovery.js';
+import { fleetBerth } from './HullLifecycle.js';
 
 export const CASH_RESERVE_DAYS = [0, 7, 14];
 const loanInterval = 7;
@@ -20,7 +21,8 @@ export function cashProjection(s, days = 14) {
   const ships = [s.ship, ...s.fleet.map(({ ship }) => ship)].map((ship) => {
     const port = ship.travelPlan?.to ?? ship.location;
     return { dockFrom: s.day + (ship.travelPlan?.daysRemaining ?? 0) + 1,
-      fee: ship === s.ship ? s.getDockFee(port) : s.getFleetDockFee(port) };
+      fee: ship === s.ship ? s.getDockFee(port) : s.getFleetDockFee(port),
+      storedFee: ship.laidUp ? fleetBerth(s, ship) : null, serviceDay: ship.yardWork?.readyDay ?? Infinity };
   });
   let cash = s.company.cash;
   let dueDay = s.loan.nextDueDay;
@@ -51,7 +53,8 @@ export function cashProjection(s, days = 14) {
       upkeepArrears = 0;
       stationDue += COMPANY_SITE.cycle;
     }
-    const dockFees = ships.reduce((total, ship) => total + (day >= ship.dockFrom ? ship.fee : 0), 0);
+    const dockFees = ships.reduce((total, ship) => total + (day >= ship.dockFrom
+      ? (day < ship.serviceDay ? ship.storedFee ?? ship.fee : ship.fee) : 0), 0);
     const payroll = wages + (hasTeachingPay && day <= s.day + teachingDays ? HQ_RULES.teachingPay : 0);
     cash -= payroll + dockFees + loan + rent + station;
     if (cash < 0) earliestGap ??= day;

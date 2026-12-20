@@ -347,7 +347,11 @@ const handlers = {
     const name = entry && window.prompt('New name for this ship:', entry.ship.name);
     if (name != null && entry) commit(session.renameFleetShip(id, name));
   },
-  'hq-confirm-sale': ({ id, retain }) => commit(session.sellFleetShip(id, { retain })),
+  'hq-confirm-sale': ({ id, retain, dismantle }) => commit(session.sellFleetShip(id, { retain, dismantle })),
+  'hull-service': (arg) => {
+    const [id, action] = arg.split('|');
+    commit(session.serviceHull(id, action));
+  },
   'rename-crew': ({ roster, index, name }) => commit(session.renameCrew(roster, index, name)),
   'rename-ship': () => {
     const name = window.prompt('New name for your ship:', session.ship.name);

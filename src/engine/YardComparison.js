@@ -67,6 +67,7 @@ function evaluate(s, candidate, offer, wage) {
 
   const paidJob = hire ? { ...contract, successAdj: (contract.successAdj ?? 0) + HIRED_ESCORT_BONUS } : contract;
   const out = view.getContractEconomics(paidJob);
+  if (out.provisions?.blocker) return block(out.provisions.blocker);
   if (out.fuel > view.getFuelCapacity()) return block(`Needs ${out.fuel} fuel outbound. The tank holds ${view.getFuelCapacity()}.`);
 
   const back = returnCourse(view, origin, destination);
@@ -74,12 +75,12 @@ function evaluate(s, candidate, offer, wage) {
   const days = out.days + back.days + 1;
   const costs = {
     outboundFuel: out.fuelCost,
-    returnFuel: back.legs.reduce((sum, leg) => sum + leg.fuel * s.fuelPriceAt(leg.from), 0),
+    returnFuel: back.legs.reduce((sum, leg, index) => sum + leg.fuel * s.fuelPriceAt(index === 0 && out.provisions ? origin : leg.from), 0),
     payroll: view.dailyWages * days,
     tolls: out.toll + back.toll,
     berths: s.getFleetDockFee(origin) + back.legs.reduce((sum, leg) => sum + s.getFleetDockFee(leg.from), 0),
     escort: hire,
-    supplies: miningDronesReady(model, contract) ? storePrices.drones : 0
+    supplies: out.provisionCost + (miningDronesReady(model, contract) ? storePrices.drones : 0)
   };
   const expenses = Object.values(costs).reduce((sum, amount) => sum + amount, 0);
   const returnExpenses = costs.returnFuel + back.toll + view.dailyWages * (back.days + 1) + costs.berths - s.getFleetDockFee(origin);

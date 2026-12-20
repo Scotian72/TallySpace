@@ -178,12 +178,12 @@ export function developmentAction(s, action, value) {
   return s.say('Choose a construction order.', false);
 }
 
-function quoteSupply(s, entry, to, floor, cargo = 0) {
+function quoteSupply(s, entry, to, floor, cargo = 0, reservedStores = {}) {
   const from = entry.ship.location;
   const hop = Fleet.nextHop(from, to, (a, b) => Fleet.fleetLaneOpen(s, entry.ship, a, b));
   if (!hop) return { blocker: 'Waiting for an open course.' };
   const plan = Fleet.planFleetLeg(s, entry, hop, laneDays(systemById[from], systemById[hop]),
-    null, { extraCost: cargo, reserveDays: 1, reserveFloor: floor });
+    null, { extraCost: cargo, reserveDays: 1, reserveFloor: floor, reservedStores });
   return plan.blocker ? plan : { ...plan, blocker: plan.cost + cargo > 0 && s.company.cash - plan.cost - cargo < floor ? 'Waiting for cash above the operating reserve.' : null };
 }
 
@@ -194,7 +194,7 @@ function trySupply(s, entry, order, good, floor) {
     Fleet.fleetView(s, entry).getCargoCapacity());
   if (!units) return false;
   const cost = Trade.quote(s, supplier, good, units, 'buy').total;
-  const plan = quoteSupply(s, entry, supplier === from ? SITE.port : supplier, floor, cost);
+  const plan = quoteSupply(s, entry, supplier === from ? SITE.port : supplier, floor, cost, supplier === from ? { [good]: units } : {});
   if (plan.blocker) return false;
   if (supplier === from) {
     Fleet.operatingSpend(s, entry, cost, 'tradeBuy');

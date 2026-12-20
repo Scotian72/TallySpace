@@ -77,6 +77,8 @@ import * as Course from './Course.js';
 import * as Combat from './Combat.js';
 import * as Trade from './Trade.js';
 import { bookFlagshipFinance, loadOperations, recordOperations } from './OperatingAccounts.js';
+import { consumeVoyageStores, loadProvisionOrder, provisionNote, provisionQuote, restoreVoyageStores } from './VoyageStores.js';
+import { advanceYardWork, hullService, restoreHullService, serviceBlocker, serviceHull } from './HullLifecycle.js';
 import * as Factions from './Factions.js';
 import { REACH_RULES } from '../data/reach.js';
 import * as FlightEquipment from './FlightEquipment.js';
@@ -100,7 +102,7 @@ const REPAIR_SCOPES = {
   CRITICAL: (key) => CRITICAL_SYSTEMS.includes(key),
   ALL: () => true
 };
-export const REPAIR_LABELS = { HULL: 'Hull patch', CRITICAL: 'Critical repairs', ALL: 'Full overhaul' };
+export const REPAIR_LABELS = { HULL: 'Hull patch', CRITICAL: 'Critical repairs', ALL: 'Repair all systems' };
 const LEDGER_KEYS = ['income', 'wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense', 'tradeBuy', 'tradeSell'];
 const ABANDON_REPUTATION = 4;
 
@@ -322,6 +324,8 @@ export default class GameSession {
     company.fleet = data.ships.map((r) => {
       const { captainIndex, ...fields } = deepCopy(r);
       const ship = Object.assign(new Ship({ name: fields.name }), fields);
+      restoreVoyageStores(ship);
+      restoreHullService(ship, s.day, false);
       if (fields.operations) ship.operations = loadOperations(fields.operations, s.day);
       ship.captain = Number.isInteger(captainIndex) ? company.crew[captainIndex] ?? null : null;
       return ship;
@@ -641,12 +645,14 @@ export default class GameSession {
   conditionsAt(id) { return Reach.conditionsAt(this, id); }
   conditionsOnLane(a, b) { return Reach.conditionsOnLane(this, a, b); }
   getVoyageFuel(days) { return this.getJumpFuelCost() + days * this.getDailyFuelBurn(); }
+  getProvisionQuote(to, days, reserved) { return provisionQuote(this, this, to, days, reserved); }
 
-  getLaunchBlocker(fuelNeeded, to, days) {
+  getLaunchBlocker(fuelNeeded, to, days, provision) {
     const { ship } = this;
     if (this.isOver) return 'The company is closed.';
     if (this.hasBlockingEvent || this.pendingCombat) return 'Deal with the current situation first.';
     if (ship.travelPlan) return `${ship.name} is already in transit.`;
+    if (serviceBlocker(ship)) return serviceBlocker(ship);
     const impound = Debt.impoundBlocker(this, this.fleetEntryId ?? 'flagship', ship);
     if (impound) return impound;
     const pursuit = this.isFleetView ? null : Pursuit.pursuitBlocker(this);
@@ -661,13 +667,36 @@ export default class GameSession {
     if (!ship.captain) return 'No captain assigned.';
     if (this.activeCrew().length < (ship.minCrew ?? 1)) return `Need ${ship.minCrew} fit crew (have ${this.activeCrew().length}).`;
     if (ship.integrity < 20) return 'Hull below 20%: repair before launching.';
-    if (ship.fuel < fuelNeeded) return `Needs ${fuelNeeded} fuel, have ${ship.fuel}.`;
+    const stores = provision ?? this.getProvisionQuote(to, days);
+    if (stores?.blocker) return stores.blocker;
+    if (stores) {
+      const cost = stores.cost + Math.max(0, stores.fuel - ship.fuel) * this.fuelPriceAt(ship.location);
+      const escort = this.mining.hand?.hired ? this.getMiningEscortQuote(to, days)?.fee ?? 0 : 0;
+      if (this.company.cash - cost - escort - Regions.tollFor(this, ship.location, to) < -DIFFICULTIES[this.difficulty].creditLimit)
+        return `Needs ${formatTallies(cost)} to load provisions and return fuel before departure.`;
+    } else if (ship.fuel < fuelNeeded) return `Needs ${fuelNeeded} fuel, have ${ship.fuel}.`;
     return null;
   }
 
-  launch({ to, baseDays, contractId = null, daysOverride = null }) {
+  launch({ to, baseDays, contractId = null, daysOverride = null, provisioning = null }) {
     const fuelCost = this.getJumpFuelCost();
     const days = daysOverride ?? this.voyageDaysFor(to, baseDays);
+    const stores = provisioning ?? this.getProvisionQuote(to, days);
+    if (stores) {
+      const units = Math.max(0, stores.fuel - this.ship.fuel);
+      const fuel = units * this.fuelPriceAt(this.ship.location);
+      if (fuel) {
+        this.ship.refuel(units, this.getFuelCapacity());
+        this.company.cash -= fuel;
+        bookFlagshipFinance(this, { fuel });
+        this.recordTaskFleetCost(FleetCommand.FLAGSHIP, fuel);
+      }
+      loadProvisionOrder(this, this.ship, stores, (cost) => {
+        this.company.cash -= cost;
+        bookFlagshipFinance(this, { tradeBuy: cost });
+        this.recordTaskFleetCost(FleetCommand.FLAGSHIP, cost);
+      });
+    }
     const toll = Regions.tollFor(this, this.ship.location, to);
     if (toll) {
       this.company.cash -= toll;
@@ -678,6 +707,7 @@ export default class GameSession {
     }
     this.ship.fuel = Math.max(0, this.ship.fuel - fuelCost);
     this.ship.travelPlan = { from: this.ship.location, to, daysRemaining: days, totalDays: days, contractId, mode: this.ship.operationMode };
+    if (stores) this.ship.travelPlan.rationRate = stores.rate;
     // Action points along the way, and a first look at them.
     this.ship.travelPlan.points = Course.buildPoints(this, this.ship.location, to, days);
     this.ship.travelPlan.activePoint = null;
@@ -686,7 +716,7 @@ export default class GameSession {
     this.ship.jumps = (this.ship.jumps ?? 0) + 1;
     this.stats.jumps += 1;
     if (!this.pendingEvent && !this.pendingFleetCall && Characters.rescueContact(this)) startEvent(this, RESCUE_RECRUIT.event);
-    return { days, fuelCost, toll };
+    return { days, fuelCost, toll, stores };
   }
 
   // A warning added to launch messages when the tank leaves little room for a delay.
@@ -1074,6 +1104,7 @@ export default class GameSession {
 
   repairShip(scope = 'CRITICAL', budget = Infinity) {
     const g = this.guard(); if (g) return g;
+    if (serviceBlocker(this.ship)) return this.say(serviceBlocker(this.ship), false);
     if (this.ship.travelPlan) return this.say('Cannot use yard repairs while in transit.', false);
     if (this.currentSystem.wild) return this.say('There are no repair facilities here. Use field repairs with parts from the hold.', false);
     if (!REPAIR_SCOPES[scope]) return { ok: false, message: `Unknown repair scope ${scope}.` };
@@ -1201,8 +1232,8 @@ export default class GameSession {
       if (after) return this.say(after, false);
     }
     if (!fromCourse && this.course) this.course = null;
-    const { days, fuelCost, toll } = this.launch({ to: destinationId, baseDays });
-    return this.say(`Departed ${from.short} for ${to.short}. ETA ${days} day(s); ${fuelCost} fuel burned on departure.${toll ? ` Gate toll ${formatTallies(toll)}.` : ''}${this.fuelMarginNote()}`);
+    const { days, fuelCost, toll, stores } = this.launch({ to: destinationId, baseDays });
+    return this.say(`Departed ${from.short} for ${to.short}. ETA ${days} day(s); ${fuelCost} fuel burned on departure.${toll ? ` Gate toll ${formatTallies(toll)}.` : ''}${provisionNote(stores)}${this.fuelMarginNote()}`);
   }
 
   // Travel time between neighbours scales with map distance (1–3 days).
@@ -1276,6 +1307,8 @@ export default class GameSession {
   renameFleetShip(id, name) { return Fleet.renameFleetShip(this, id, name); }
   getFleetSaleQuote(entry, options) { return Fleet.getFleetSaleQuote(this, entry, options); }
   sellFleetShip(id, options) { return Fleet.sellFleetShip(this, id, options); }
+  getHullService(id) { return hullService(this, id); }
+  serviceHull(id, action) { return serviceHull(this, id, action); }
   taskFleetFor(id) { return FleetCommand.taskFleetFor(this, id); }
   getFleetCommandView() { return FleetCommand.fleetCommandView(this); }
   getFleetCombatAlerts() {
@@ -1557,6 +1590,8 @@ export default class GameSession {
     const wages = this.dailyWages * days;
     const toll = Regions.tollFor(this, contract.origin, contract.destination);
     const robotCost = this.isFleetView ? 0 : Robotics.voyageCost(this, days);
+    const provisions = this.getProvisionQuote(contract.destination, days);
+    const provisionCost = provisions?.cost ?? 0;
     const pPartial = Math.min(0.2, 1 - chance / 100);
     const pFail = Math.max(0, 1 - chance / 100 - pPartial);
     const warrant = Warrants.isWarrant(contract);
@@ -1566,7 +1601,7 @@ export default class GameSession {
     const { skill, actor } = this.getContractSkill(contract);
     const rules = CONTRACT_TYPES[contract.type] ?? {};
     const combat = rules.combat || contract.type === 'Escort' ? { rating: Work.combatRating(this), threat: Work.threatOf(contract) } : null;
-    return { days, payout, advance, chance, fuel, fuelCost, wages, toll, robotCost, expected, profitIfSuccess: payout - wages - fuelCost - toll - robotCost, skill, actor: actor?.name ?? 'nobody', combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
+    return { days, payout, advance, chance, fuel, fuelCost, wages, toll, robotCost, provisions, provisionCost, expected, profitIfSuccess: payout - wages - fuelCost - toll - robotCost - provisionCost, skill, actor: actor?.name ?? 'nobody', combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
   }
 
   getContractQuote(contract) {
@@ -1579,7 +1614,7 @@ export default class GameSession {
       || stats.firstContractDay || stats.missionsSucceeded + stats.missionsPartial + stats.missionsFailed > 0) return null;
     const offers = this.contractBoard.contracts.map((contract) => {
       const quote = this.getContractQuote(contract);
-      return { contract, quote, net: quote.expected - quote.wages - quote.fuelCost - quote.toll - quote.robotCost };
+      return { contract, quote, net: quote.expected - quote.wages - quote.fuelCost - quote.toll - quote.robotCost - quote.provisionCost };
     });
     const recommendation = offers.filter(({ quote, net }) => !quote.blocker && !quote.illegal && net > 0)
       .sort((a, b) => b.quote.chance - a.quote.chance || a.quote.days - b.quote.days || b.net - a.net)[0] ?? null;
@@ -1667,12 +1702,14 @@ export default class GameSession {
     this.stats.firstContractDay ??= this.day;
     this.selectedContractId = null;
     this.course = null;
-    const { days, fuelCost, toll } = this.launch({ to: active.destination, baseDays: active.durationDays, contractId, daysOverride: demand?.days ?? null });
+    if (demand) Demand.loadTender(this, demand);
+    const { days, fuelCost, toll, stores } = this.launch({ to: active.destination, baseDays: active.durationDays, contractId,
+      daysOverride: demand?.days ?? null, provisioning: demand?.provisioning });
     ServiceRoutes.trialDeparture(this, active, days);
     if (fromChain) SupplyChain.awardChainContract(this);
     if (demand) Demand.departTender(this, demand, days);
     const terms = warrant ? 'Escrow releases on confirmed capture.' : `${formatTallies(active.advance)} deposit received.`;
-    return this.say(`Contract accepted: ${active.type} to ${systemById[active.destination].short}. ${terms} Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll ${formatTallies(toll)}.` : ''}${this.fuelMarginNote()}`);
+    return this.say(`Contract accepted: ${active.type} to ${systemById[active.destination].short}. ${terms} Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll ${formatTallies(toll)}.` : ''}${provisionNote(stores)}${this.fuelMarginNote()}`);
   }
 
   getContractExit() {
@@ -1899,6 +1936,7 @@ export default class GameSession {
     const docked = !ship.travelPlan;
     const mods = this.getModifiers();
     this.ensureLedger(day);
+    advanceYardWork(this);
     Uncharted.advanceUncharted(this);
     Contacts.contactDay(this);
     FrontierWork.advanceFrontierWork(this);
@@ -1994,7 +2032,7 @@ export default class GameSession {
 
     // Wear and tear.
     const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult') * ageWearMultiplier(this.ship, this.day);
-    if (rng.next() < wearChance) {
+    if (!serviceBlocker(ship) && rng.next() < wearChance && ship.overhauledDay !== day) {
       const part = rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']);
       const wear = ship.applyCompartmentDamage(part, rng.int(1, 3));
       if (wear) this.wearLog[part] = (this.wearLog[part] ?? 0) + wear;
@@ -2109,6 +2147,7 @@ export default class GameSession {
   processTravelDay(mods) {
     const { rng, company, ship } = this;
     const plan = ship.travelPlan;
+    consumeVoyageStores(this, ship, company.crew, (message) => this.log(message));
 
     Mining.checkRaid(this);
     // Cruise fuel; running dry means an expensive emergency tender.

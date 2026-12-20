@@ -24,6 +24,7 @@ import { droneBlocker, armourName } from './FlightEquipment.js';
 import * as Remote from './RemoteFleetCombat.js';
 import { assignedElsewhere, patrolWaitingForApproval, reliefInProgress, viewAssistance } from './CombatRelief.js';
 import { loadOperations, recordOperations } from './OperatingAccounts.js';
+import { reserveStores } from './VoyageStores.js';
 import { destinationAccess } from './Contacts.js';
 import * as PatrolContracts from './PatrolContracts.js';
 import { watchBase } from './MiningPatrol.js';
@@ -415,12 +416,20 @@ function groupLeg(s, group, to, baseDays, reserveDays = 0) {
   if (!Reach.laneOpen(s, from, to) || !systemById[from].connectedSystems.includes(to)) return { blocker: 'No open lane to that port.' };
   const crewed = group.members.map(({ id }) => ({ id, view: memberView(s, id) }));
   const days = Math.max(...crewed.map(({ view }) => view.voyageDaysFor(to, baseDays)));
+  const reservedStores = {};
   const plans = crewed.map(({ id, view }) => {
-    if (id !== FLAGSHIP) return { id, ...Fleet.planFleetLeg(s, Fleet.getFleetShip(s, id), to, baseDays, days, { reserveDays }) };
+    if (id !== FLAGSHIP) {
+      const plan = Fleet.planFleetLeg(s, Fleet.getFleetShip(s, id), to, baseDays, days, { reserveDays, reservedStores });
+      reserveStores(reservedStores, plan.stores);
+      return { id, ...plan };
+    }
     const toll = Regions.tollFor(s, from, to);
-    const blocker = s.ship.activeContract ? 'Finish the flagship contract first.' : s.getLaunchBlocker(s.getVoyageFuel(days), to, days);
+    const stores = s.getProvisionQuote(to, days, reservedStores);
+    const blocker = s.ship.activeContract ? 'Finish the flagship contract first.' : s.getLaunchBlocker(s.getVoyageFuel(days), to, days, stores);
     const escort = s.mining.hand?.hired ? s.getMiningEscortQuote(to, days)?.fee ?? 0 : 0;
-    return { id, blocker, cost: toll + escort };
+    const supply = stores ? stores.cost + Math.max(0, stores.fuel - s.ship.fuel) * s.fuelPriceAt(from) : 0;
+    reserveStores(reservedStores, stores);
+    return { id, blocker, stores, cost: toll + escort + supply };
   });
   const held = plans.find((plan) => plan.blocker);
   if (held) return { blocker: `${memberShip(s, held.id).name}: ${held.blocker}` };
@@ -584,7 +593,7 @@ function launchGroup(s, group, leg, offer = null, { automated = false, patrolBas
   const departureCosts = group.costs;
   for (const plan of leg.plans) {
     if (plan.id === FLAGSHIP) {
-      s.launch({ to, daysOverride: days });
+      s.launch({ to, daysOverride: days, provisioning: plan.stores });
     } else Fleet.launchFleetLeg(s, Fleet.getFleetShip(s, plan.id), plan);
   }
   const job = offer ? {

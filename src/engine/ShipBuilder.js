@@ -105,8 +105,12 @@ export function buildShip({ design, name, registry, condition = 100, quirks = []
 const isRelic = (ship) => (ship.quirks ?? []).includes('Two-century-old systems');
 export const shipAge = (ship, day) => (isRelic(ship) ? Math.max(200, ship.ageYears ?? 0) : ship.ageYears ?? 0)
   + Math.max(0, (day - (ship.acquiredDay ?? day)) / 365);
-export const ageWearMultiplier = (ship, day) => isRelic(ship)
-  ? 1 : 1 + Math.min(0.25, Math.max(0, (shipAge(ship, day) - 18) * 0.012));
+export const ageWearMultiplier = (ship, day) => {
+  const aged = isRelic(ship) ? 1 : 1 + Math.min(0.25, Math.max(0, (shipAge(ship, day) - 18) * 0.012));
+  if (!ship.overhauledDay) return aged;
+  const remaining = Math.max(0, 1 - (day - ship.overhauledDay) / 365);
+  return aged * (1 - 0.18 * remaining);
+};
 
 export function averageCondition(ship) {
   const vals = Object.values(ship.compartments ?? {});

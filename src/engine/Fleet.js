@@ -9,9 +9,12 @@ import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
 import Ship from './Ship.js';
 import { loadOperations, recordOperations } from './OperatingAccounts.js';
+import { consumeVoyageStores, loadProvisionOrder, provisionNote, provisionQuote, restoreVoyageStores } from './VoyageStores.js';
+import { fleetBerth, restoreHullService, serviceBlocker } from './HullLifecycle.js';
+import { HULL_SERVICE } from '../data/shipOperations.js';
 import { createLoan, amortizedWeeklyPayment } from './Loan.js';
 import { modValue, personalEffects } from './Modifiers.js';
-import { ageWearMultiplier, buildShip, tradeInValue, sanitizeShipName } from './ShipBuilder.js';
+import { ageWearMultiplier, averageCondition, buildShip, tradeInValue, sanitizeShipName } from './ShipBuilder.js';
 import { miningDronesReady, useMiningDrones } from './FlightEquipment.js';
 import { getYardBlocker, getShipMarket } from './Shipyard.js';
 import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES, CONTRACT_ADVANCE_SHARE, DIFFICULTIES } from '../data/rules.js';
@@ -44,7 +47,7 @@ import * as Debt from './DebtRecovery.js';
 import { addWageDebt, updateWagePressure } from './WageArrears.js';
 import { RECOVERY_PORTS } from '../data/debtRecovery.js';
 import { detachLostShip } from './FleetCommand.js';
-import { holdUsed } from './Trade.js';
+import { holdFree, holdUsed, recoverCargo } from './Trade.js';
 import { hasEquipment } from './FittingMarket.js';
 import * as Mining from './Mining.js';
 import { loadRelief, waitForRelief } from './FleetRelief.js';
@@ -120,7 +123,7 @@ export function fleetView(s, entry) {
 export const getFleetShip = (s, id) => s.fleet.find((e) => e.id === id) ?? null;
 export const crewPay = (s, entry) => entry.crew.reduce((sum, crew) => sum + dailyPay(s, crew, entry.ship, entry.id), 0);
 export const fleetWages = (s) => s.fleet.reduce((sum, entry) => sum + crewPay(s, entry), 0);
-export const fleetDockFees = (s) => s.fleet.reduce((sum, e) => sum + (e.ship.travelPlan ? 0 : s.getFleetDockFee(e.ship.location)), 0);
+export const fleetDockFees = (s) => s.fleet.reduce((sum, e) => sum + (e.ship.travelPlan ? 0 : fleetBerth(s, e.ship)), 0);
 export const fleetValue = (s) => s.fleet.reduce((sum, e) => sum + tradeInValue(e.ship, s.day)
   + (e.ship.hangar ? berthValue(fleetView(s, e)) : 0), 0);
 
@@ -230,6 +233,7 @@ export function promoteCaptain(s, entry) {
 export function workBlocker(s, entry) {
   const { ship } = entry;
   if (s.isOver) return 'The company is closed.';
+  if (serviceBlocker(ship)) return serviceBlocker(ship);
   const impound = Debt.impoundBlocker(s, entry.id, ship);
   if (impound) return impound;
   if (!ship.captain) return entry.crew.length ? 'No fit crew member to take command.' : 'Needs a captain.';
@@ -366,6 +370,7 @@ export function oreRouteStatus(s, entry, view = fleetView(s, entry)) {
 export function fleetStatus(s, entry) {
   const impound = Debt.impoundBlocker(s, entry.id, entry.ship);
   if (impound) return { code: 'stuck', text: impound };
+  if (serviceBlocker(entry.ship)) return { code: 'yard', text: serviceBlocker(entry.ship) };
   if (entry.rescue) return { code: 'stuck', text: `Distress near ${systemById[entry.rescue.port].short} · waiting for fuel` };
   if (SupplyChain.onOreRoute(s, entry)) return { code: 'route', text: oreRouteStatus(s, entry).text };
   const earnedStatus = Demand.assignmentStatus(s, entry);
@@ -386,6 +391,7 @@ export function fleetStatus(s, entry) {
     : { code: 'route', text: `At ${here}. Returning to ${systemById[returnLeg.to].short} on the next watch.` };
   const blocker = workBlocker(s, entry);
   if (blocker) return { code: 'stuck', text: `At ${here}. ${blocker}` };
+  if (entry.supplyBlocker?.day >= s.day - 1) return { code: 'stuck', text: `At ${here}. ${entry.supplyBlocker.text}` };
   const group = s.taskFleetFor(entry.id);
   if (group) return { code: 'route', text: `At ${here}, serving with ${group.name}.` };
   if (ServiceRoutes.routeAssignment(s, entry)) return { code: 'route', text: `At ${here}, assigned to the ${SERVICE_ROUTE.name}` };
@@ -809,6 +815,7 @@ export function setFleetOrder(s, entryId, field, value) {
 
 export function shipDispatchBlocker(s, entry, port, mode) {
   if (!entry || !Object.hasOwn(systemById, port) || !Object.hasOwn(DISPATCH_MODES, mode)) return 'Choose a ship, port and arrival order.';
+  if (serviceBlocker(entry.ship)) return serviceBlocker(entry.ship);
   if (s.taskFleetFor(entry.id)) return 'Dispatch the fleet instead of one of its ships.';
   if (s.getDevelopmentAssignment(entry.id)) return 'Release the project supplier first.';
   if (s.getSurveyAssignment(entry.id)) return 'Recall the survey expedition first.';
@@ -974,8 +981,28 @@ export function surrenderFlagship(s, replacementId) {
     + (laidOff.length ? ' · ' + laidOff.length + ' crew signed off.' : '.'));
 }
 
-export function getFleetSaleQuote(s, entry, { surrender = false, retain = null } = {}) {
-  const proceeds = Debt.assetProceeds(s, tradeInValue(entry.ship, s.day), surrender);
+export function yardDutyBlocker(s, entry, selling = false) {
+  const end = selling ? ' before selling this ship.' : ' first.';
+  if (ServiceRoutes.routeAssignment(s, entry)) return 'Reassign or end the scheduled service' + end;
+  if (s.getSurveyAssignment(entry.id)) return 'Recall the survey expedition' + end;
+  if (s.getDevelopmentAssignment(entry.id)) return 'Release the project supplier' + end;
+  if (s.getMiningAssignment(entry.id)) return 'Release the mining assignment on the chart' + end;
+  if (Demand.fleetAssignment(s, entry)) return 'End the earned freight assignment on the chart' + end;
+  if (SupplyChain.onOreRoute(s, entry)) return 'End the ore assignment on the Cinder Belt chart' + end;
+  if (s.taskFleetFor(entry.id)) return 'Remove the ship from its fleet' + (selling ? ' before selling it.' : end);
+  if (entry.rescue) return 'Resolve the distress call first.';
+  return null;
+}
+
+export function getFleetSaleQuote(s, entry, { surrender = false, retain = null, dismantle = false } = {}) {
+  const { ship } = entry;
+  const proceeds = Debt.assetProceeds(s, dismantle ? 0 : tradeInValue(ship, s.day), surrender);
+  const condition = averageCondition(ship);
+  const materials = dismantle ? {
+    metals: Math.max(1, Math.round((13 + ship.cargoCapacity / 12) * condition)),
+    parts: Math.max(1, Math.round((10 + (ship.utilitySlots ?? 0) * 3) * condition))
+  } : null;
+  const fee = dismantle ? HULL_SERVICE.dismantleFee : 0;
   const alongside = canMeet(s, entry);
   const berths = alongside ? Math.min(entry.crew.length, Math.max(0, s.ship.maxCrew - s.company.crew.length)) : 0;
   const movers = retain === null ? entry.crew.slice(0, berths)
@@ -985,36 +1012,39 @@ export function getFleetSaleQuote(s, entry, { surrender = false, retain = null }
   const severance = laidOff.reduce((a, c) => a + dailyPay(s, c, entry.ship, entry.id) * F.severanceDays, 0);
   const payrollSaving = crewPay(s, entry) - movers.reduce((sum, crew) =>
     sum + dailyPay(s, { ...crew, post: null }, s.ship), 0);
+  const duty = yardDutyBlocker(s, entry, !dismantle);
   let blocker = null;
   if (s.isOver) blocker = 'The company is closed.';
-  else if (ServiceRoutes.routeAssignment(s, entry)) blocker = 'Reassign or end the scheduled service before selling this ship.';
-  else if (s.getSurveyAssignment(entry.id)) blocker = 'Recall the survey expedition before selling this ship.';
-  else if (s.getDevelopmentAssignment(entry.id)) blocker = 'Release the project supplier before selling this ship.';
-  else if (s.getMiningAssignment(entry.id)) blocker = 'Release the mining assignment on the chart before selling this ship.';
-  else if (Demand.fleetAssignment(s, entry)) blocker = 'End the earned freight assignment on the chart before selling this ship.';
-  else if (SupplyChain.onOreRoute(s, entry)) blocker = 'End the ore assignment on the Cinder Belt chart before selling this ship.';
-  else if (s.taskFleetFor(entry.id)) blocker = 'Remove the ship from its fleet before selling it.';
+  else if (duty) blocker = duty;
+  else if (ship.yardWork) blocker = serviceBlocker(ship);
   else if (entry.ship.hangar?.craft?.length) blocker = 'Sell the craft from this flight deck before selling the carrier.';
   else if (entry.ship.travelPlan || entry.ship.activeContract) blocker = `Finish the ${entry.ship.name}’s current voyage first.`;
   else if (surrender && (!Debt.inDefault(s) || !RECOVERY_PORTS[entry.ship.location])) blocker = 'Surrender collateral at a recovery port during default.';
-  else if (!surrender && !s.hasShipyard(entry.ship.location)) blocker = 'Ships are sold at a shipyard.';
+  else if (!surrender && !s.hasShipyard(entry.ship.location)) blocker = dismantle ? 'Dismantling requires an operating shipyard.' : 'Ships are sold at a shipyard.';
+  else if (dismantle && (surrender || s.loan.balance > 0)) blocker = 'Clear the secured loan before dismantling collateral.';
+  else if (dismantle && !alongside) blocker = 'Dock the flagship alongside to take the recovered materials.';
+  else if (materials && holdFree(s) < materials.metals + materials.parts) blocker = `Free ${materials.metals + materials.parts} hold units for the recovered materials.`;
   else if (retain !== null && (!Array.isArray(retain) || retain.length !== retained.length || retained.length > berths))
     blocker = 'Choose current crew within the available flagship berths.';
   else if (retain !== null && !Debt.inDefault(s) && severance && s.company.cash + proceeds.cash - severance < -DIFFICULTIES[s.difficulty].creditLimit)
     blocker = 'The company account cannot cover this crew plan’s severance.';
+  else if (dismantle && s.company.cash < fee + severance) blocker = 'The dismantling fee and crew severance require cash up front.';
   const severancePaid = Debt.inDefault(s) ? Math.min(severance, Math.max(0, Math.floor(s.company.cash + proceeds.cash))) : severance;
-  return { ...proceeds, cash: proceeds.cash - severancePaid, keep: retained.length, retained, berths, payrollSaving, laidOff: laidOff.length,
+  return { ...proceeds, cash: proceeds.cash - severancePaid - fee, fee, materials, keep: retained.length, retained, berths, payrollSaving, laidOff: laidOff.length,
     severance, severancePaid, unpaidSeverance: severance - severancePaid, blocker };
 }
 
 // A bonded sale and a voluntary surrender share the crew and hull handover.
-export function sellFleetShip(s, entryId, { surrender = false, retain = null } = {}) {
+export function sellFleetShip(s, entryId, { surrender = false, retain = null, dismantle = false } = {}) {
   const g = s.guard(); if (g) return g;
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
-  const q = getFleetSaleQuote(s, entry, { surrender, retain });
+  const q = getFleetSaleQuote(s, entry, { surrender, retain, dismantle });
   if (q.blocker) return s.say(q.blocker, false);
-  Debt.bookAssetProceeds(s, q, surrender);
+  if (dismantle) {
+    spend(s, entry, q.fee, 'repair');
+    for (const [good, units] of Object.entries(q.materials)) recoverCargo(s, good, units);
+  } else Debt.bookAssetProceeds(s, q, surrender);
   clearSoldCraft(s, entry);
   const movers = entry.crew.filter(({ name }) => q.retained.includes(name));
   for (const person of movers) {
@@ -1022,14 +1052,16 @@ export function sellFleetShip(s, entryId, { surrender = false, retain = null } =
     person.setCaptainStatus(false);
     person.post = null;
     s.company.crew.push(person);
-    CrewCareer.recordPosting(s, person, s.ship, 'Transferred when ' + entry.ship.name + ' was sold');
+    CrewCareer.recordPosting(s, person, s.ship, `Transferred when ${entry.ship.name} was ${dismantle ? 'dismantled' : 'sold'}`);
   }
   layOffShipCrew(s, entry.ship, entry.crew.filter((person) => !movers.includes(person)), entry.id, q.severancePaid, surrender ? 'surrender' : 'sale');
   s.ship.crewCount = s.company.crew.length;
   Debt.clearRecoveryHull(s, entry.id);
   s.fleet = s.fleet.filter((e) => e !== entry);
   pruneFollowUps(s);
-  const parts = [`${surrender ? 'Surrendered' : 'Sold'} the ${entry.ship.name} for ${formatTallies(q.value)}`];
+  const parts = dismantle
+    ? [`Dismantled ${entry.ship.name} for ${formatTallies(q.fee)}`, `recovered ${q.materials.metals} metals and ${q.materials.parts} parts`]
+    : [`${surrender ? 'Surrendered' : 'Sold'} the ${entry.ship.name} for ${formatTallies(q.value)}`];
   if (q.forWages) parts.push(formatTallies(q.forWages) + ' paid outstanding wages');
   if (q.toLender > 0) parts.push(`${formatTallies(q.toLender)} went to ${s.loan.lender}`);
   if (movers.length) parts.push(`${movers.map((c) => c.name).join(', ')} joined your crew`);
@@ -1066,7 +1098,7 @@ function fleetDay(s, entry, wasUnderway) {
   Demand.recordFleetCost(s, entry, 'wages', payroll);
   Mining.recordFleetCost(s, entry, 'wages', payroll);
   SurveyExpeditions.recordCost(s, entry, payroll);
-  if (docked || justLaunched) spend(s, entry, s.getFleetDockFee(ship.location), 'fees');
+  if (docked || justLaunched) spend(s, entry, fleetBerth(s, ship), 'fees');
   if (docked) {
     Debt.inspectHull(s, entry.id, ship);
     if (maybeMissedWageTheft(s, entry)) return;
@@ -1080,8 +1112,12 @@ function fleetDay(s, entry, wasUnderway) {
   }, { toLog: false });
   Growth.dailyGrowth(s, entry.crew, ship, !docked, { toLog: false });
   if (s.fleetCommand.chartered) Growth.checkRaises(s, entry);
+  if (serviceBlocker(ship)) {
+    if (docked) handleResignation(s, entry);
+    return;
+  }
   const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult') * ageWearMultiplier(ship, s.day);
-  if (s.rng.next() < wearChance) ship.applyCompartmentDamage(s.rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']), s.rng.int(1, 3));
+  if (s.rng.next() < wearChance && ship.overhauledDay !== s.day) ship.applyCompartmentDamage(s.rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']), s.rng.int(1, 3));
   if (docked && maybeStealShip(s, entry)) return;
   if (docked) handleResignation(s, entry);
   if (docked) portDay(s, entry, view);
@@ -1314,6 +1350,8 @@ export function evaluateOffer(s, entry, view, contract) {
   if (unmet) return null;
   const days = view.voyageDaysFor(contract.destination, contract.durationDays);
   if (view.getVoyageFuel(days) > view.getFuelCapacity()) return null;
+  const stores = provisionQuote(s, view, contract.destination, days);
+  if (stores?.blocker) return null;
   contract = chooseTrainingLead(entry, view, contract);
   const chance = view.getSuccessChance(contract);
   if (chance < RISK_POLICIES[orders.risk].minChance) return null;
@@ -1321,15 +1359,14 @@ export function evaluateOffer(s, entry, view, contract) {
   const pPartial = Math.min(0.2, 1 - chance / 100);
   const pFail = Math.max(0, 1 - chance / 100 - pPartial);
   const advance = Math.round(payout * CONTRACT_ADVANCE_SHARE);
-  const costs = view.getVoyageFuel(days) * Reach.fuelPriceOf(s, ship.location) + view.dailyWages * days + Regions.tollFor(s, ship.location, contract.destination, ship);
+  const costs = view.getVoyageFuel(days) * Reach.fuelPriceOf(s, ship.location) + view.dailyWages * days + Regions.tollFor(s, ship.location, contract.destination, ship) + (stores?.cost ?? 0);
   const net = payout * (chance / 100 + 0.55 * pPartial) + advance * pFail - costs;
   if (net <= 0) return null;
   return { contract, chance, days, payout, net: Math.round(net), perDay: net / days };
 }
 
-function departureFuel(s, entry, view, days, available = Infinity) {
+function departureFuel(s, entry, view, days, available = Infinity, required = view.getVoyageFuel(days)) {
   const price = Reach.fuelPriceOf(s, entry.ship.location);
-  const required = view.getVoyageFuel(days);
   const room = Math.max(0, view.getFuelCapacity() - entry.ship.fuel);
   const minimum = Math.max(0, Math.min(room, required + view.getDailyFuelBurn() * 2 - entry.ship.fuel));
   const want = s.company.cash - F.cashReserve > room * price ? room : minimum;
@@ -1337,7 +1374,7 @@ function departureFuel(s, entry, view, days, available = Infinity) {
   return { price, required, units: Math.min(want, affordable) };
 }
 
-export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extraCost = 0, reserveDays = 0, requiredFuel = 0, frontier = false, reserveFloor = 0 } = {}) {
+export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extraCost = 0, reserveDays = 0, requiredFuel = 0, frontier = false, reserveFloor = 0, reservedStores = {} } = {}) {
   const { ship } = entry;
   const view = fleetView(s, entry);
   const here = systemById[ship.location];
@@ -1350,21 +1387,25 @@ export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extr
     ?? (!here.connectedSystems.includes(to) || !open ? 'No open lane to that port.' : null);
   if (blocker) return { blocker };
   const days = togetherDays ?? view.voyageDaysFor(to, baseDays);
-  const required = view.getVoyageFuel(days) + requiredFuel;
+  const stores = provisionQuote(s, view, to, days, reservedStores);
+  if (stores?.blocker) return { blocker: stores.blocker };
+  const supplyCost = stores?.cost ?? 0;
+  const required = Math.max(view.getVoyageFuel(days) + requiredFuel, stores?.fuel ?? 0);
   const minimum = Math.max(0, required - ship.fuel);
   const price = Reach.fuelPriceOf(s, here.id);
   const toll = Regions.tollFor(s, here.id, to, ship);
   if (required > view.getFuelCapacity()) return { blocker: 'The tank is too small for this leg.' };
   if (here.wild && minimum) return { blocker: `Needs ${minimum} more fuel to get home. There is no depot at this approach.` };
   if (here.wild) return { blocker: null, days, to, units: 0, fuelCost: 0, toll: 0, cost: 0 };
-  const available = fundsToday(s, entry) - toll - extraCost;
+  const available = fundsToday(s, entry) - toll - extraCost - supplyCost;
   if (minimum * price > available) return { blocker: 'The captain’s spending limit cannot cover departure.' };
   // Regular freight buys a reserve when possible. A delay should not automatically need an emergency tender.
-  const budget = Math.min(available, s.company.cash + (reserveFloor ? -reserveFloor : DIFFICULTIES[s.difficulty].creditLimit) - toll - extraCost);
-  if (reserveFloor && minimum > 0 && minimum * price > budget) return { blocker: 'Waiting for cash above the operating reserve.' };
+  const budget = Math.min(available, s.company.cash + (reserveFloor ? -reserveFloor : DIFFICULTIES[s.difficulty].creditLimit) - toll - extraCost - supplyCost);
+  if ((minimum > 0 || supplyCost > 0) && minimum * price > budget)
+    return { blocker: reserveFloor ? 'Waiting for cash above the operating reserve.' : 'The account cannot cover departure fuel and provisions.' };
   const want = Math.min(view.getFuelCapacity(), required + reserveDays * view.getDailyFuelBurn()) - ship.fuel;
   const units = Math.max(minimum, Math.min(want, Math.floor(budget / price)));
-  return { blocker: null, days, to, units, fuelCost: units * price, toll, cost: units * price + toll };
+  return { blocker: null, days, to, units, fuelCost: units * price, toll, stores, cost: units * price + toll + supplyCost };
 }
 
 export function fuelReliefOperation(s, entry, units) {
@@ -1386,7 +1427,9 @@ export function launchFleetLeg(s, entry, plan) {
   entry.ship.refuel(plan.units, view.getFuelCapacity());
   operatingSpend(s, entry, plan.fuelCost, 'fuel');
   operatingSpend(s, entry, plan.toll, 'otherExpense');
-  beginFleetLeg(entry, view, plan.to, plan.days);
+  loadProvisionOrder(s, entry.ship, plan.stores, (cost) => operatingSpend(s, entry, cost, 'tradeBuy'));
+  beginFleetLeg(entry, view, plan.to, plan.days, null, plan.stores);
+  if (plan.stores) report(s, entry, provisionNote(plan.stores).trim(), false);
   if (plan.toll) s.stats.gateJumps = (s.stats.gateJumps ?? 0) + 1;
 }
 
@@ -1402,10 +1445,12 @@ export function launchDemandFreight(s, entry, plan, contract, escortCost) {
   reportTrainingLead(s, entry, contract);
 }
 
-function beginFleetLeg(entry, view, to, days, contractId = null) {
+function beginFleetLeg(entry, view, to, days, contractId = null, provision = null) {
   const { ship } = entry;
   ship.fuel = Math.max(0, ship.fuel - view.getJumpFuelCost());
   ship.travelPlan = { from: ship.location, to, daysRemaining: days, totalDays: days, contractId, mode: 'NORMAL' };
+  if (provision) ship.travelPlan.rationRate = provision.rate;
+  entry.supplyBlocker = null;
   ship.jumps = (ship.jumps ?? 0) + 1;
   entry.idleDays = 0;
 }
@@ -1420,32 +1465,41 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { owne
   if (!fleetLaneOpen(s, ship, ship.location, to)) return false;
   if (Regions.tollBlocker(s, ship.location, to, ship)) return false;
   const days = view.voyageDaysFor(to, baseDays);
+  const stores = provisionQuote(s, view, to, days);
+  const waitForStores = (text) => { entry.supplyBlocker = { day: s.day, text }; return false; };
+  if (stores?.blocker) return waitForStores(stores.blocker);
+  const supplyCost = stores?.cost ?? 0;
   const toll = Regions.tollFor(s, ship.location, to, ship);
   const budget = ownerApproved ? Infinity : fundsToday(s, entry);
   const reserve = protectReserve ? Math.max(reserveFloor, reserveBalance(s)) : 0;
   const available = protectReserve && reserve ? Math.min(budget, Math.max(0, s.company.cash - reserve)) : budget;
-  const { price, units, required } = departureFuel(s, entry, view, days, available - toll);
-  if (toll > available || (available !== Infinity && ship.fuel + units < required)) {
+  const { price, units, required } = departureFuel(s, entry, view, days, available - toll - supplyCost, stores?.fuel);
+  if (toll + supplyCost > available || (available !== Infinity && ship.fuel + units < required)) {
+    if (stores) return waitForStores('Departure provisions and return fuel exceed the captain’s available budget.');
     if (available < budget && s.day - (entry.reserveNoticeDay ?? -99) >= 5) {
       entry.reserveNoticeDay = s.day;
       report(s, entry, 'Waiting for departure funds above the company cash reserve.', false);
     }
     return false;
   }
-  const cost = units * price + toll;
+  const cost = units * price + toll + supplyCost;
   if (cost > 0 && s.company.cash - cost < -DIFFICULTIES[s.difficulty].creditLimit) {
+    if (stores) return waitForStores('The company account cannot cover provisions and return fuel.');
     if (entry.idleDays % 5 === 0) report(s, entry, `Can't cover fuel and tolls at ${here.short}: the company account is over its limit.`);
     entry.idleDays += 1;
     return false;
   }
+  if (stores && ship.fuel + units < required) return waitForStores('Waiting for funds for the return fuel reserve.');
   if (units > 0) {
     ship.refuel(units, view.getFuelCapacity());
     operatingSpend(s, entry, units * price, 'fuel');
   }
   if (ship.fuel < required) return false;
   if (toll) operatingSpend(s, entry, toll, 'otherExpense');
+  loadProvisionOrder(s, ship, stores, (amount) => operatingSpend(s, entry, amount, 'tradeBuy'));
+  if (stores) report(s, entry, provisionNote(stores).trim(), false);
   if (contract) contract = chooseTrainingLead(entry, view, contract);
-  beginFleetLeg(entry, view, to, days, contract?.id);
+  beginFleetLeg(entry, view, to, days, contract?.id, stores);
   if (contract) {
     contract.advance = Math.round((fixedRate ?? view.getContractPayout(contract)) * CONTRACT_ADVANCE_SHARE);
     earn(s, entry, contract.advance, fixedRate !== null);
@@ -1462,6 +1516,7 @@ function travelDay(s, entry, view, mods) {
   const { rng } = s;
   const plan = ship.travelPlan;
   const burn = view.getDailyFuelBurn();
+  consumeVoyageStores(s, ship, entry.crew, (message) => report(s, entry, message));
   if (s.taskFleetFor(entry.id)?.run?.contact?.fight) {
     ship.fuel = Math.max(0, ship.fuel - burn);
     return;
@@ -1685,7 +1740,8 @@ export function serializeFleet(s) {
       lastCallDay: e.lastCallDay ?? null,
       callHistory: [...(e.callHistory ?? [])],
       authorityReview: e.authorityReview ? { ...e.authorityReview } : null,
-      holdUntil: e.holdUntil ?? 0
+      holdUntil: e.holdUntil ?? 0,
+      ...(e.supplyBlocker ? { supplyBlocker: { ...e.supplyBlocker } } : {})
     };
   });
 }
@@ -1695,6 +1751,8 @@ export function deserializeFleet(list, toCrew, day) {
     const crew = (raw.crew ?? []).map(toCrew);
     const { captainIndex, ...fields } = deepCopy(raw.ship);
     const ship = Object.assign(new Ship({ name: fields.name }), fields);
+    restoreVoyageStores(ship);
+    restoreHullService(ship, day, true);
     if (fields.operations) ship.operations = loadOperations(fields.operations, day);
     ship.captain = Number.isInteger(captainIndex) ? crew[captainIndex] ?? null : null;
     ship.crewCount = crew.length;
@@ -1723,7 +1781,9 @@ export function deserializeFleet(list, toCrew, day) {
       lastCallDay: Number.isFinite(raw.lastCallDay) ? raw.lastCallDay : null,
       callHistory: Array.isArray(raw.callHistory) ? raw.callHistory.filter((id) => typeof id === 'string').slice(-6) : [],
       authorityReview: raw.authorityReview?.captain === ship.captain?.name ? loadAuthorityReview(raw.authorityReview, day) : null,
-      holdUntil: Number.isFinite(raw.holdUntil) ? raw.holdUntil : 0
+      holdUntil: Number.isFinite(raw.holdUntil) ? raw.holdUntil : 0,
+      ...(Number.isSafeInteger(raw.supplyBlocker?.day) && raw.supplyBlocker.day >= 1 && raw.supplyBlocker.day <= day && typeof raw.supplyBlocker.text === 'string'
+        ? { supplyBlocker: { day: raw.supplyBlocker.day, text: raw.supplyBlocker.text.slice(0, 160) } } : {})
     };
   });
 }

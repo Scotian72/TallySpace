@@ -4,6 +4,7 @@ import { systemById } from '../data/systems.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { formatTallies } from '../currency.js';
 import { cashProjection } from './CashPlan.js';
+import { fleetBerth, serviceBlocker } from './HullLifecycle.js';
 import { safetyView } from './CrewSafety.js';
 import { fleetAssignment } from './Demand.js';
 import { FLAGSHIP } from './FleetCommand.js';
@@ -33,6 +34,7 @@ function assignmentOf(s, unit, group) {
 function shipStatus(s, { ship, entry }, group) {
   if (group?.run?.contact?.fight) return { code: 'stuck', text: 'Under fire near ' + short(group.run.to) };
   if (entry) return s.fleetStatus(entry);
+  if (serviceBlocker(ship)) return { code: 'yard', text: serviceBlocker(ship) };
   if (ship.travelPlan) {
     const task = ship.activeContract?.type ?? FLEET_JOBS[group?.run?.job?.kind]?.name ?? 'Passage';
     return { code: ship.activeContract ? 'contract' : 'transit', text: task + ' to ' + short(ship.travelPlan.to) };
@@ -69,18 +71,20 @@ function summarizeShip(s, unit, captainRequests) {
   const fuel = ship.fuel + (!entry && s.getExpeditionFuelCargo() ? s.uncharted.reserve : 0);
   if (plan && !entry?.rescue && fuel < plan.daysRemaining * view.getDailyFuelBurn())
     issues.push(issue('urgent', 'Fuel on board is below the remaining voyage burn.'));
+  if (plan?.rationRate && Math.min(ship.stores?.food ?? 0, ship.stores?.water ?? 0) < plan.daysRemaining * plan.rationRate)
+    issues.push(issue('urgent', 'Food or water is below the remaining voyage requirement.'));
   if (owed) issues.push(issue('urgent', formatTallies(owed) + ' owed in wages aboard.'));
   if (entry && s.fleetTheftRisk(entry)) issues.push(issue('urgent', 'The captain may try to take the ship. Review command authority.'));
   if (offers.length) issues.push(issue('decision', offers.length + (offers.length === 1 ? ' job awaits approval.' : ' jobs await approval.')));
   if (request) issues.push(issue('decision', 'The captain requested a change in authority.'));
   if (crewIssues.length) issues.push(issue('decision', crewIssues.map(({ person }) => person.name).join(', ') + ' · Crew decisions.'));
-  const berth = docked ? (entry ? s.getFleetDockFee(ship.location) : s.getDockFee(ship.location)) : 0;
+  const berth = docked ? (entry ? fleetBerth(s, ship) : s.getDockFee(ship.location)) : 0;
   if (docked && !assignment && status.code === 'hold' && operating.days >= 3 && operating.net < 0 && view.dailyWages + berth > 0)
     issues.push(issue('watch', 'Docked at ' + formatTallies(view.dailyWages + berth) + '/day in wages and berth fees.'));
   if (operating.days >= 3 && operating.net < 0 && !operating.income && assignment && !group)
     issues.push(issue('watch', 'Costs are booked with no direct receipts in this period.'));
   const sale = entry ? s.getFleetSaleQuote(entry) : null;
-  const hold = entry && !assignment && !entry.rescue && !impound;
+  const hold = entry && !assignment && !entry.rescue && !impound && !serviceBlocker(ship);
   return {
     ...unit, group, assignment, status, issues, operating, sale, hold, offers, crewIssues, fit, minCrew, owed,
     payroll: view.dailyWages, berth, eta: plan && !entry?.rescue ? s.day + plan.daysRemaining : null,

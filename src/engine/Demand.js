@@ -23,6 +23,7 @@ import { safetyBlocker } from './CrewSafety.js';
 import { jobBlocker } from './Characters.js';
 import RNG from './RNG.js';
 import { bookFlagshipFinance } from './OperatingAccounts.js';
+import { reserveStores } from './VoyageStores.js';
 
 const short = (id) => systemById[id].short;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -304,7 +305,10 @@ function escortOptions(s, route, contract) {
     const homeDays = frontier ? view.getVoyageDays(laneDuration(route)) + Reach.travelDelay(s, route.to, route.from) : 0;
     const requiredFuel = homeDays ? view.getVoyageFuel(homeDays + 2) : 0;
     const provisions = homeDays ? Math.ceil(entry.crew.length / 4) * (togetherDays + homeDays + 2) * 65 : 0;
-    const plan = Fleet.planFleetLeg(s, entry, route.to, contract.durationDays, togetherDays, { requiredFuel, extraCost: provisions, frontier });
+    const reservedStores = { [route.good]: route.qty };
+    const flagshipStores = s.ship.location === route.from ? s.getProvisionQuote(route.to, togetherDays, reservedStores) : null;
+    reserveStores(reservedStores, flagshipStores);
+    const plan = Fleet.planFleetLeg(s, entry, route.to, contract.durationDays, togetherDays, { requiredFuel, extraCost: provisions, frontier, reservedStores });
     const wages = Fleet.crewPay(s, entry) * (togetherDays + homeDays);
     const fuelCost = (view.getVoyageFuel(togetherDays) + (homeDays ? view.getVoyageFuel(homeDays) : 0)) * s.fuelPriceAt(route.from);
     return plan.blocker ? [] : [{ id: entry.id, name: entry.ship.name, plan, wages, provisions,
@@ -477,6 +481,8 @@ export function prepareTender(s, id, requestedSupport = null, direct = false) {
   const cost = support === 'hired' ? hireCost(route, contract.risk) : 0;
   const fleet = support && support !== 'hired' ? escortOptions(s, route, contract).find(({ id }) => id === support) : null;
   const days = fleet?.plan.days ?? s.voyageDaysFor(route.to, contract.durationDays);
+  const provisioning = s.getProvisionQuote(route.to, days, { [route.good]: route.qty });
+  const flagshipLoading = provisioning ? provisioning.cost + Math.max(0, provisioning.fuel - s.ship.fuel) * s.fuelPriceAt(route.from) : 0;
   const oreEscort = s.mining.hand?.hired ? s.getMiningEscortQuote(route.to, days)?.fee ?? 0 : 0;
   const plan = planBooking(s, route, contract.risk, contract, days);
   const provider = cost ? Competition.escortFirm(s, route, routeState(s, route), null, contract.risk, days, cost) : null;
@@ -486,11 +492,11 @@ export function prepareTender(s, id, requestedSupport = null, direct = false) {
     ?? (role === 'haul' && contract.risk >= RULES.protectionRequired && !support ? 'The broker requires an escort on this route.' : null)
     ?? (cost && route.frontier && !provider ? 'No escort company can cover the passage.' : null)
     ?? (support && support !== 'hired' && !fleet ? 'That escort must be ready at the pickup port.' : null)
-    ?? (support && s.company.cash < cost + (fleet ? fleet.plan.cost + fleet.provisions : 0) + oreEscort + (oreEscort ? tollFor(s, contract.origin, route.to) : 0)
-      ? 'The account cannot cover escort departure.' : null)
+    ?? (support && s.company.cash < cost + (fleet ? fleet.plan.cost + fleet.provisions : 0) + oreEscort + flagshipLoading
+      + (oreEscort || provisioning ? tollFor(s, contract.origin, route.to) : 0) ? 'The account cannot cover escort and voyage loading.' : null)
     ?? s.getContractBlocker(contract)
-    ?? (fleet && s.getLaunchBlocker(s.getVoyageFuel(days), route.to, days));
-  return { route, tender, contract, support, cost, fleet, provider, booking: plan.booking, days, blocker };
+    ?? ((fleet || provisioning) && s.getLaunchBlocker(s.getVoyageFuel(days), route.to, days, provisioning));
+  return { route, tender, contract, support, cost, fleet, provider, booking: plan.booking, days, provisioning, blocker };
 }
 
 function report(s, text, tone = 'info') {
@@ -505,11 +511,14 @@ function loadShipment(s, route, booking) {
   stockRow(s, route.from, route.good).stock -= route.qty;
 }
 
+export function loadTender(s, { route, booking }) {
+  loadShipment(s, route, booking);
+}
+
 export function departTender(s, choice, days) {
   const { route, tender, contract, support, cost, fleet, provider, booking } = choice;
   const role = contract.id.endsWith('-escort') ? 'escort' : 'haul';
   const state = routeState(s, route);
-  loadShipment(s, route, booking);
   see(s, route.from);
   if (cost) {
     s.company.cash -= cost;
@@ -778,7 +787,8 @@ export function officeBidQuote(s, routeId, entryId) {
   const provider = coverage && route.frontier ? Competition.escortFirm(s, route, state, null, cargo.risk, out, coverage) : true;
   if (!provider) return { blocker: 'No escort company can cover the passage.' };
   const requiredFuel = route.frontier ? view.getVoyageFuel(back + 2) : 0;
-  const plan = Fleet.planFleetLeg(s, entry, route.to, laneDuration(route), out, { requiredFuel, extraCost: coverage, frontier: Boolean(route.frontier) });
+  const plan = Fleet.planFleetLeg(s, entry, route.to, laneDuration(route), out, { requiredFuel, extraCost: coverage, frontier: Boolean(route.frontier),
+    reservedStores: { [route.good]: route.qty } });
   if (plan.blocker) return { blocker: plan.blocker };
   const reservePrice = s.fuelPriceAt(route.frontier ? route.from : route.to);
   const fuel = view.getVoyageFuel(out) * s.fuelPriceAt(route.from) + view.getVoyageFuel(back) * reservePrice;
@@ -790,7 +800,7 @@ export function officeBidQuote(s, routeId, entryId) {
   const partial = Math.min(20, 100 - chance);
   const advance = 100 - chance - partial;
   const expected = bid.fee * (chance + partial * 0.55 + advance * cargo.depositRate) / 100;
-  const net = Math.round(expected - fuel - wages - fees - coverage - provisions);
+  const net = Math.round(expected - fuel - wages - fees - coverage - provisions - (plan.stores?.cost ?? 0));
   return { net, chance, days: out + back + 1, departure: plan.cost + coverage + provisions, fee: bid.fee, broker: route.broker,
     launch: () => {
       const result = bidDemandRoute(s, route.id, bid.terms);
@@ -839,7 +849,8 @@ function planAssignedLeg(s, route, entry) {
   const homeDays = frontier ? view.getVoyageDays(laneDuration(route)) + Reach.travelDelay(s, route.to, route.from) : 0;
   const requiredFuel = homeDays ? view.getVoyageFuel(homeDays) : 0;
   const provisions = homeDays ? Math.ceil(entry.crew.length / 4) * (view.voyageDaysFor(route.to, contract.durationDays) + homeDays + 2) * 65 : 0;
-  const plan = Fleet.planFleetLeg(s, entry, route.to, contract.durationDays, null, { extraCost: escortCost + provisions, reserveDays: 2, requiredFuel, frontier });
+  const plan = Fleet.planFleetLeg(s, entry, route.to, contract.durationDays, null, { extraCost: escortCost + provisions, reserveDays: 2, requiredFuel, frontier,
+    reservedStores: { [route.good]: route.qty } });
   const funded = checkFunds(s, plan, escortCost + provisions);
   if (funded.blocker) return funded;
   const { booking, blocker } = planBooking(s, route, contract.risk, contract, plan.days);

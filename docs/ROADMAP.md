@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.70)
+## 1. Where things stand (v3.6.71)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.71 prices long charted passages using actual port supplies, the captain’s spending limit, and fuel for the return. Food and water run down daily underway. Operating yards can overhaul old ships, store an auxiliary at a reduced berth rate or dismantle a debt-free hull with crew and material choices in HQ.
 
 V3.6.70 gives HQ a live ship roster, 14-day operating accounts and a queue for owner decisions. A five-hull career used the screen to identify an idle bulk carrier, review the sale, settle back wages and return to earning with four ships.
 

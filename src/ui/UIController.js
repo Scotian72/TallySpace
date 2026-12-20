@@ -363,9 +363,9 @@ export default class UIController {
       target?.scrollIntoView({ block: 'start' });
       return;
     }
-    if (action === 'hq-review-sale' || action === 'hq-cancel-sale') {
-      const reviewing = action === 'hq-review-sale';
-      this.hqSaleReview = reviewing ? { id: arg, retain: null } : null;
+    if (action === 'hq-review-sale' || action === 'hq-review-dismantle' || action === 'hq-cancel-sale') {
+      const reviewing = action !== 'hq-cancel-sale';
+      this.hqSaleReview = reviewing ? { id: arg, retain: null, dismantle: action === 'hq-review-dismantle' } : null;
       if (reviewing && this.activeTab !== 'headquarters') this.showTab('headquarters');
       else this.onAction('render');
       const card = this.el('hq-ship-' + arg);
@@ -387,9 +387,9 @@ export default class UIController {
     }
     if (action === 'hq-confirm-sale') {
       if (this.hqSaleReview?.id !== arg) return;
-      const { retain } = this.hqSaleReview;
+      const { retain, dismantle } = this.hqSaleReview;
       this.hqSaleReview = null;
-      this.onAction(action, { id: arg, retain });
+      this.onAction(action, { id: arg, retain, dismantle });
       this.el('hq-roster')?.focus({ preventScroll: true });
       return;
     }
@@ -1611,6 +1611,7 @@ export default class UIController {
       const gate = isGateLane(here.id, to.id);
       const toll = s.gateTollTo(to.id);
       const escort = s.getMiningEscortQuote(to.id, days);
+      const stores = s.getProvisionQuote(to.id, days);
       const blocker = ship.activeContract ? 'On a contract.' : gateBlocker(s, here.id, to.id) ?? tollBlocker(s, here.id, to.id) ?? s.getLaunchBlocker(fuel, to.id, days);
       const wildGate = gateBetween(here.id, to.id)?.wild;
       const licenceBtn = gate && !wildGate && !s.hasGateLicence() ? `<button type="button" data-action="buy-licence" ${s.getLicenceBlocker() ? 'disabled' : ''}>Buy transit licence (${money(GATE_RULES.licencePrice)})</button>` : '';
@@ -1619,6 +1620,7 @@ export default class UIController {
         ${conditionChips(s, to.id, here.id)}
         <p class="map-travel__desc">${esc(to.description)}</p>
         <p>${s.getMiningCargo() ? `Ore passage · ${s.getMiningCargo()} ore aboard` : 'Empty run'}: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages${toll ? `, ${money(toll)} gate toll` : ''}.${s.getMiningCargo() ? ' Your buyer pays only for ore received.' : ' No pay.'}</p>
+        ${this.voyageProvisionLine(s, stores)}
         ${escort ? `<p class="subtext">Hired ore escort · ${money(escort.fee)} for this passage · ${escort.chance}% raid risk. Choose cover on the mining claim.</p>` : ''}
         ${lanePreview(s, here.id, to.id)}</div>
         <div class="map-travel__btns"><button type="button" class="btn-primary" data-action="travel" data-arg="${to.id}" ${blocker ? 'disabled' : ''}>Fly to ${esc(to.short)}</button>
@@ -1636,6 +1638,7 @@ export default class UIController {
         <div class="voyage-head">${icon('route')}<div><h3>${esc(m.headline)}</h3><p class="subtext">${esc(m.eta)} · burning ${m.dailyFuelBurn} fuel/day · ${esc(ship.operationMode)} mode</p></div></div>
         <div class="progress"><span style="width:${m.progressPercent.toFixed(0)}%"></span></div>
         <p class="voyage-days">Day ${plan.totalDays - plan.daysRemaining} of ${plan.totalDays}</p>
+        ${plan.rationRate && ship.stores ? `<p class="subtext">${ship.stores.food} food and ${ship.stores.water} water aboard · ${plan.rationRate} of each used per day${ship.stores.returnTo ? ` · return reserve for ${esc(systemById[ship.stores.returnTo].short)}` : ''}</p>` : ''}
         ${c ? `<div class="voyage-contract">${typeBadge(c.type)} <span>${esc(c.description)}</span>
           <div class="kv"><span>On success</span><strong>${money(s.getContractSuccessPayout(c) - (c.advance ?? 0))}</strong></div>
           <div class="kv"><span>Current odds</span><strong class="${chanceClass(chance)}">${chance}%</strong></div></div>${this.contractExit(s)}` : '<p class="subtext">No contract: an empty run.</p>'}
@@ -1980,9 +1983,9 @@ export default class UIController {
     const cards = quotes.map(({ c, q, lead }) => {
       const sponsor = Object.hasOwn(COMPANY_BY_ID, c.companyId) ? COMPANY_BY_ID[c.companyId] : null;
       const rules = CONTRACT_TYPES[c.type];
-      const costs = q.wages + q.fuelCost + q.toll + q.robotCost;
+      const costs = q.wages + q.fuelCost + q.toll + q.robotCost + q.provisionCost;
       const net = q.expected - costs;
-      const extras = [q.toll ? 'toll' : '', q.robotCost ? 'robot supplies' : ''].filter(Boolean);
+      const extras = [q.toll ? 'toll' : '', q.robotCost ? 'robot supplies' : '', q.provisionCost ? 'provisions' : ''].filter(Boolean);
       const reqs = Object.entries(c.requires ?? {}).map(([k, v]) => {
         const ok = (ship.compartments[k] ?? 100) >= v;
         return `<span class="tag ${ok ? '' : 'tag--bad'}">${esc(COMPARTMENT_LABELS[k] ?? k)} ${v}+ (${ship.compartments[k]})</span>`;
@@ -2003,6 +2006,7 @@ export default class UIController {
           <div><span>Exp. net</span><strong class="${net >= 0 ? 'good' : 'bad'}">${signed(net)}</strong><small>costs ${money(costs)}${extras.length ? ` incl. ${extras.join(' and ')}` : ''}</small></div>
         </div>
         ${reqs ? `<div class="contract-reqs">${reqs}</div>` : ''}
+        ${this.voyageProvisionLine(s, q.provisions)}
         ${workNotes(s, c, q)}
         ${crew.length > 1 && !q.blocker ? `<label class="post-pick">Job lead <select data-action="contract-lead" data-contract="${esc(c.id)}" aria-label="Job lead to ${esc(systemById[c.destination].short)} for ${esc(c.cargo ?? c.type)}" ${s.guard() ? 'disabled' : ''}>
           <option value="">Usual assignment</option>
@@ -2278,7 +2282,7 @@ export default class UIController {
           ${moneyRow('Tolls', q.costs.tolls)}
           ${moneyRow('Docking', q.costs.berths)}
           ${q.costs.escort ? moneyRow('Market escort hire', q.costs.escort) : ''}
-          ${q.costs.supplies ? moneyRow('Replacement drone sortie', q.costs.supplies) : ''}
+          ${q.costs.supplies ? moneyRow('Provisions and consumables', q.costs.supplies) : ''}
         </details>`}
       <details>
         <summary>Financing as an additional ship</summary>
@@ -2309,6 +2313,28 @@ export default class UIController {
     </section>`;
   }
 
+  voyageProvisionLine(s, stores) {
+    if (!stores) return '';
+    const fuel = Math.max(0, stores.fuel - s.ship.fuel) * s.fuelPriceAt(stores.from);
+    const reserve = stores.returnFuel ? ` · ${stores.returnFuel} fuel carried for return and reserve` : '';
+    return `<p class="subtext">Voyage stores · ${stores.target} food and ${stores.target} water${reserve} · ${money(stores.cost + fuel)} to load today</p>`;
+  }
+
+  hullServiceControls(s, id) {
+    const q = s.getHullService(id);
+    if (!q) return '';
+    if (q.work) return `<p class="subtext">${q.work.kind === 'overhaul' ? 'Overhaul' : 'Reactivation'} completes on day ${q.work.readyDay}.</p>`;
+    const blocked = Boolean(s.guard() || q.blocker);
+    const button = (action, label, disabled = false) => `<button type="button" class="btn-secondary btn-small" data-action="hull-service" data-arg="${esc(id)}|${action}" ${blocked || disabled ? 'disabled' : ''}>${esc(label)}</button>`;
+    return `${q.blocker ? `<p class="subtext">${esc(q.blocker)}</p>` : ''}
+      ${q.laidUp ? `<p class="subtext">In storage since day ${q.laidUp.since} · ${money(q.storage)}/day for the berth. Crew on board still draw pay.</p>
+        ${button('reactivate', `Return to service · ${money(q.activation)} · 1 day`, q.activation > s.company.cash)}`
+      : `<p class="subtext">Overhaul restores fitted systems to at least ${q.condition}% and reduces wear for a year. The ship stays in the yard during the work.</p>
+        <div class="controls">${button('overhaul', `Overhaul · ${money(q.overhaul)} · ${q.days} days`, q.overhaul > s.company.cash)}</div>
+        ${id === FLAGSHIP ? '' : `<p class="subtext">Lay-up reduces the berth from ${money(q.berth)} to ${money(q.storage)}/day and stops operating wear. Assigned crew stay on payroll.</p>
+        ${button('lay-up', 'Lay up at this yard')}`}`}`;
+  }
+
   renderShipyard(s) {
     const { ship } = s;
     const yardBlocker = s.getYardBlocker();
@@ -2329,6 +2355,7 @@ export default class UIController {
           <button type="button" class="btn-secondary" data-action="rename-ship" ${s.isOver ? 'disabled' : ''}>Rename ship</button>
         </div>
       </div>
+      ${this.hullServiceControls(s, FLAGSHIP)}
       ${yardBlocker ? `<p class="warning">${esc(yardBlocker)}</p>` : ''}
     </div>`;
 
@@ -3079,14 +3106,16 @@ export default class UIController {
     if (!entry) return '';
     const reviewing = this.hqSaleReview?.id === id;
     const retain = reviewing ? this.hqSaleReview.retain : null;
-    const sale = retain === null ? row.sale : s.getFleetSaleQuote(entry, { retain });
+    const dismantling = reviewing && this.hqSaleReview.dismantle;
+    const sale = dismantling || retain !== null ? s.getFleetSaleQuote(entry, { retain, dismantle: dismantling }) : row.sale;
+    const salvage = reviewing ? null : s.getFleetSaleQuote(entry, { dismantle: true });
     const choose = (person, index) => {
       const checked = sale.retained.includes(person.name);
       return `<label><input type="checkbox" id="hq-retain-${esc(id)}-${index}" data-hq-retain value="${esc(person.name)}"
         ${checked ? 'checked' : ''} ${disabled || (!checked && sale.keep >= sale.berths) ? 'disabled' : ''}>
         <span>${esc(person.name)} · ${money(s.crewDailyPay(person, entry))}/day aboard now</span></label>`;
     };
-    return `<details class="hq-ship__details hq-sale" ${reviewing ? 'open' : ''}><summary>Sale options</summary>
+    return `<details class="hq-ship__details hq-sale" ${reviewing ? 'open' : ''}><summary>Sale and dismantling</summary>
       ${reviewing && row.crew.length ? `<fieldset>
         <legend>Transfer crew to the flagship · ${sale.keep}/${sale.berths} available berths</legend>
         ${sale.berths ? `<div class="hq-sale__crew">${row.crew.map(choose).join('')}</div>
@@ -3095,16 +3124,19 @@ export default class UIController {
             <button type="button" class="link-btn" id="hq-keep-none-${esc(id)}" data-action="hq-retain-none" ${disabled ? 'disabled' : ''}>Release all</button>
           </div>` : '<p>Dock alongside with free flagship berths to transfer crew here. Use Ship orders to arrange other transfers before selling.</p>'}
       </fieldset>` : ''}
-      <p>Yard value ${money(sale.value)} · change in company cash ${signed(sale.cash)}. ${sale.toLender ? money(sale.toLender) + ' goes to the lender. ' : ''}${sale.forWages ? money(sale.forWages) + ' goes to back wages. ' : ''}
-        ${sale.keep ? sale.keep + (sale.keep === 1 ? ' crew member transfers' : ' crew members transfer') + ' to the flagship and stay on payroll. ' : ''}
+      <p>${dismantling ? `Dismantling costs ${money(sale.fee)}. Recover ${sale.materials.metals} metals and ${sale.materials.parts} parts for the flagship.` : `Yard value ${money(sale.value)}.`} Change in company cash ${signed(sale.cash)}. ${sale.toLender ? money(sale.toLender) + ' goes to the lender. ' : ''}${sale.forWages ? money(sale.forWages) + ' goes to back wages. ' : ''}
+        ${sale.keep ? sale.keep + (sale.keep === 1 ? ' crew member transfers to the flagship and stays on payroll. ' : ' crew members transfer to the flagship and stay on payroll. ') : ''}
         ${sale.laidOff ? sale.laidOff + ' sign off. Severance ' + money(sale.severance) + '.' : ''}
         ${sale.unpaidSeverance ? money(sale.unpaidSeverance) + ' remains owed.' : ''}</p>
       <p class="subtext">Daily payroll reduction ${money(sale.payrollSaving)}.${sale.toLender && sale.toLender < s.loan.balance ? ` Weekly payment stays at ${money(s.loan.weeklyPayment)}.` : ''}</p>
       ${sale.blocker ? `<p class="warning">${esc(sale.blocker)}</p>` : ''}
       ${reviewing ? `<div class="controls">
           <button type="button" class="btn-secondary" data-action="hq-cancel-sale" data-arg="${esc(id)}">Keep ship</button>
-          <button type="button" class="btn-ghost btn-ghost--danger" data-action="hq-confirm-sale" data-arg="${esc(id)}" ${disabled || sale.blocker ? 'disabled' : ''}>Confirm sale of ${esc(ship.name)}</button>
-        </div>` : `<button type="button" class="btn-ghost btn-ghost--danger" data-action="hq-review-sale" data-arg="${esc(id)}" ${disabled || sale.blocker ? 'disabled' : ''}>Review sale of ${esc(ship.name)}</button>`}
+          <button type="button" class="btn-ghost btn-ghost--danger" data-action="hq-confirm-sale" data-arg="${esc(id)}" ${disabled || sale.blocker ? 'disabled' : ''}>${dismantling ? 'Confirm dismantling of' : 'Confirm sale of'} ${esc(ship.name)}</button>
+        </div>` : `<div class="controls">
+          <button type="button" class="btn-ghost btn-ghost--danger" data-action="hq-review-sale" data-arg="${esc(id)}" ${disabled || sale.blocker ? 'disabled' : ''}>Review sale of ${esc(ship.name)}</button>
+          <button type="button" class="btn-ghost btn-ghost--danger" data-action="hq-review-dismantle" data-arg="${esc(id)}" ${disabled || salvage.blocker ? 'disabled' : ''}>Review dismantling of ${esc(ship.name)}</button>
+        </div>${salvage.blocker && salvage.blocker !== sale.blocker ? `<p class="subtext">Dismantling · ${esc(salvage.blocker)}</p>` : ''}`}
     </details>`;
   }
 
@@ -3119,6 +3151,7 @@ export default class UIController {
         <h3>${esc(ship.name)} ${flag ? '<span class="chip">Flagship</span>' : ''}</h3>
         <p class="subtext">${esc(ship.captain?.name ?? 'No captain')} · ${row.fit}/${row.crew.length} fit · ${pct(ship.integrity)} hull</p>
         <p class="fleet-status fleet-status--${status.code}">${esc(status.text)}${eta ? ` · ETA day ${eta}` : ''}</p>
+        ${ship.stores ? `<p class="subtext">Aboard · ${ship.stores.food} food · ${ship.stores.water} water · ${ship.fuel} fuel${ship.stores.returnTo ? ` · reserve for ${esc(systemById[ship.stores.returnTo].short)}` : ''}</p>` : ''}
         ${assignment ? `<p class="subtext">${esc(assignment)}</p>` : ''}
       </div>
       <dl class="hq-ship__accounts">
@@ -3140,6 +3173,7 @@ export default class UIController {
       ${offers.length ? `<div class="captain-offers hq-ship__details"><h4>Jobs for approval</h4><ul>${offers.map(offerButton).join('')}</ul></div>` : ''}
       ${crewIssues.length ? `<details class="hq-ship__details"><summary>Crew decisions · ${crewIssues.length}</summary><ul class="fleet-reports">${crewIssues.map(({ person, index, review }) =>
         `<li><strong>${esc(person.name)}</strong>${review ? this.crewSafetyPanel(s, person, entry) : ''}${crewPayRequest(s, person, index, entry)}</li>`).join('')}</ul></details>` : ''}
+      <details class="hq-ship__details"><summary>Yard service</summary>${this.hullServiceControls(s, id)}</details>
       ${this.headquartersSale(s, row, disabled)}
     </article>`;
   }
