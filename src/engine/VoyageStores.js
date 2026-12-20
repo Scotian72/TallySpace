@@ -65,8 +65,7 @@ export function provisionNote(provision) {
   return provision ? ` Stores loaded for ${provision.target} food and ${provision.target} water${provision.cost ? ' · ' + formatTallies(provision.cost) : ''}.${provision.returnFuel ? ' ' + provision.returnFuel + ' fuel allowed for the return.' : ''}` : '';
 }
 
-export function consumeVoyageStores(s, ship, crew, announce) {
-  const rate = ship.travelPlan?.rationRate;
+export function consumeVoyageStores(s, ship, crew, announce, rate = ship.travelPlan?.rationRate) {
   if (!rate) return;
   const stores = ship.stores ??= { food: 0, water: 0, returnTo: null };
   const missing = goods.filter((good) => stores[good] < rate);

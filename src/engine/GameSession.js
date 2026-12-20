@@ -58,6 +58,7 @@ import * as Departures from './CrewDepartures.js';
 import * as Hq from './CompanyHq.js';
 import * as OfficeDesk from './OfficeDesk.js';
 import * as Development from './CompanyDevelopment.js';
+import * as Outpost from './FrontierOutpost.js';
 import { drivePowerFactor, shipPower } from './ShipPower.js';
 import { CASH_RESERVE_DAYS, cashProjection } from './CashPlan.js';
 import { buyPortCare } from './PortCare.js';
@@ -141,6 +142,7 @@ export default class GameSession {
     this.contacts = Contacts.newContacts();
     this.surveyCharts = SurveyCharts.newSurveyCharts();
     this.uncharted = Uncharted.newUncharted();
+    this.outposts = Outpost.newOutposts();
     this.longRoad = LongRoad.newLongRoad();
     this.navigationPins = [];
     this.demand = Demand.newDemand();
@@ -378,6 +380,7 @@ export default class GameSession {
     s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
     SurveyExpeditions.restoreExpeditions(s, data.surveyCharts?.expeditions);
     s.development = Development.loadDevelopment(s, data.development);
+    s.outposts = Outpost.loadOutposts(s, data.outposts);
     s.companyHq = Hq.loadCompanyHq(data.companyHq, s.day, toCrew,
       [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)].map(({ name }) => name), Development.ownsStation(s, data.companyHq?.active?.port));
     s.publicDistress = PublicDistress.loadPublicDistress(data.publicDistress, s.day);
@@ -435,6 +438,7 @@ export default class GameSession {
       contacts: deepCopy(this.contacts),
       surveyCharts: deepCopy(this.surveyCharts),
       uncharted: deepCopy(this.uncharted),
+      outposts: deepCopy(this.outposts),
       longRoad: deepCopy(this.longRoad),
       navigationPins: [...this.navigationPins],
       demand: deepCopy(this.demand),
@@ -815,6 +819,9 @@ export default class GameSession {
   getSurveyAssignment(shipId) { return SurveyExpeditions.assignment(this, shipId); }
   getLongRoadView() { return LongRoad.longRoadView(this); }
   getTerritoryView() { return Uncharted.territoryView(this); }
+  getOutpostView() { return Outpost.outpostView(this); }
+  getOutpostAssignment(id) { return Outpost.assignment(this, id); }
+  outpostAction(action, value) { return this.guard() ?? Outpost.outpostAction(this, action, value); }
   getExpeditionFuelCargo() { return Uncharted.fuelCargo(this); }
   territoryAction(action) { return this.guard() ?? Uncharted.territoryAction(this, action); }
   longRoadAction(action, value) { return this.guard() ?? LongRoad.longRoadAction(this, action, value); }
@@ -1280,7 +1287,7 @@ export default class GameSession {
   hireOfficeStaff(index) { return this.guard() ?? Hq.hireOfficeStaff(this, Number(index)); }
   getOfficeDesk() { return OfficeDesk.officeDeskView(this); }
   getCompanyDevelopment() { return Development.developmentView(this); }
-  getDevelopmentAssignment(id) { return Development.developmentAssignment(this, id); }
+  getDevelopmentAssignment(id) { return Development.developmentAssignment(this, id) ?? this.getOutpostAssignment(id); }
   companyStationOnline(port) { return Development.stationOnline(this, port); }
   ownShipyardOnline(port) { return Development.ownsShipyard(this, port); }
   hasShipyard(port = this.ship.location) { return Boolean(systemById[port]?.yard || this.ownShipyardOnline(port)); }
@@ -1436,6 +1443,7 @@ export default class GameSession {
   getMiningAssignment(id) { return Mining.fleetClaim(this, id); }
   isMiningEscort(id) { return Mining.isCompanyEscort(this, id); }
   getOtherRegularDuty(id) {
+    if (this.getOutpostAssignment(id)) return 'Frontier outpost supply';
     if (this.getDevelopmentAssignment(id)) return 'Company project supply';
     const entry = this.getFleetShip(id);
     return entry && (ServiceRoutes.routeAssignment(this, entry) || SupplyChain.onOreRoute(this, entry) || Demand.fleetAssignment(this, entry));
@@ -1938,6 +1946,7 @@ export default class GameSession {
     this.ensureLedger(day);
     advanceYardWork(this);
     Uncharted.advanceUncharted(this);
+    Outpost.advanceOutposts(this);
     Contacts.contactDay(this);
     FrontierWork.advanceFrontierWork(this);
     if (docked && (day % 5 === 0 || this.recruitSystem !== ship.location)) this.generateRecruitmentPool();

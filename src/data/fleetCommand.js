@@ -53,7 +53,7 @@ export const REMOTE_FIGHT_RULES = { rounds: 4, reports: 6 };
 
 export const FLEET_LOSS_POLICIES = { continue: 'Keep working', review: 'Hold after two consecutive losses' };
 
-export const CAPTAIN_SPENDING_LIMITS = [0, 1000, 2500, 5000, 10000];
+export const CAPTAIN_SPENDING_LIMITS = [0, 1000, 2500, 5000, 10000, 20000];
 export const TRAINING_ODDS_FLOORS = [70, 80, 90];
 export const DEFAULT_TRAINING_ODDS = 80;
 

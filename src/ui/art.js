@@ -260,7 +260,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
   </g>`;
 
   const berths = new Map();
-  const fleetSvg = fleet.map(({ ship: other, assigned, group, selected }) => {
+  const fleetSvg = fleet.map(({ ship: other, assigned, group, selected, duty }) => {
     const flight = other.travelPlan;
     const origin = point(flight?.from ?? other.location, flight?.to);
     const arrival = flight ? point(flight.to, flight.from) : origin;
@@ -271,7 +271,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     berths.set(key, number + 1);
     const x = origin.x + (arrival.x - origin.x) * fraction + (flight ? 10 : origin.x > 480 ? -25 : 22) + number % 4 * 8;
     const y = origin.y + (arrival.y - origin.y) * fraction - 18 - Math.floor(number / 4) * 7;
-    const affiliation = assigned ? 'scheduled service ship' : group ?? 'fleet ship';
+    const affiliation = duty ?? (assigned ? 'scheduled service ship' : group ?? 'fleet ship');
     return `<g class="map-fleet" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" role="img" aria-label="${attr(other.name)}, ${attr(affiliation)}">
       <title>${attr(other.name)} · ${attr(affiliation)}</title>
       ${selected ? '<circle r="7" fill="#0f172a" stroke="#7dd3fc" stroke-width="1.5"/>' : ''}

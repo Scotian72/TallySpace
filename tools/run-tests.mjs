@@ -34,6 +34,7 @@ import { DIFFICULTIES, MODULES, TRAIT_EFFECTS, CONTRACT_TYPES } from '../src/dat
 import * as Work from '../src/engine/Work.js';
 import { FOCUS_OPTIONS, evaluateOffer, fleetView, launchFleetLeg, planFleetLeg, spend } from '../src/engine/Fleet.js';
 import { consumeVoyageStores } from '../src/engine/VoyageStores.js';
+import { OUTPOST_RULES } from '../src/data/frontierOutpost.js';
 import { traits as TRAIT_LIST } from '../src/data/traits.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
 import { systems, systemById, laneDays } from '../src/data/systems.js';
@@ -3567,19 +3568,19 @@ test('SR9 a successful company departure releases standby without paying the sai
   assert.equal(active.credits, SERVICE_ROUTE.standbyBooking);
 });
 
-test('AT1 the atlas has 135 approach points and a two-way chart for every lane', () => {
+test('AT1 the atlas has 137 approach points and a two-way chart for every lane', () => {
   assert.equal(FRONTIER.length, 6);
   assert.equal(CONTACT_REGIONS.length, 2);
   assert.equal(OUTER_REGIONS.length, 10);
   assert.equal(Object.keys(REGIONS).length, 24);
-  assert.equal(FRONTIER_STATIONS.length, 123);
-  assert.equal(Object.keys(FRONTIER_PLACES).length, 227);
-  assert.equal(systems.length, 135);
-  assert.equal(Object.keys(PLACES).length, 249);
+  assert.equal(FRONTIER_STATIONS.length, 125);
+  assert.equal(Object.keys(FRONTIER_PLACES).length, 229);
+  assert.equal(systems.length, 137);
+  assert.equal(Object.keys(PLACES).length, 251);
   assert.equal(Regions.GATES.length, 35);
   assert.equal(new Set(systems.map((port) => port.id)).size, systems.length);
   const laneCount = new Set(systems.flatMap((a) => a.connectedSystems.map((b) => Reach.laneKey(a.id, b)))).size;
-  assert.equal(laneCount, 228);
+  assert.equal(laneCount, 230);
   const namedLanes = new Set(LANE_PLACES.map(([a, b]) => Reach.laneKey(a, b)));
   assert.equal(namedLanes.size, laneCount);
   for (const port of systems) {
@@ -10192,6 +10193,75 @@ test('YL2 dismantling checks collateral and hold space and honours the crew plan
   assert.ok(game.company.crew.includes(entry.crew[0]));
   assert.equal(game.getFleetShip(entry.id), null);
   assert.equal(game.sellFleetShip(entry.id, opts).ok, false);
+});
+
+test('FP1 a supplied survey opens the Cinder Veil claim race and a rival can take a surveyed site across saves', () => {
+  let g = newTerritoryGame({ territory: 'cinder-veil', suppliers: 1 });
+  assert.ok(g.territoryAction('pack').ok);
+  assert.ok(g.territoryAction('reserve').ok);
+  assert.ok(g.travel('veil-pivot').ok);
+  play(g, g.ship.travelPlan.daysRemaining);
+  assert.ok(g.travel('veil-basin').ok);
+  play(g, g.ship.travelPlan.daysRemaining);
+  assert.equal(g.outpostAction('file', 'veil-basin').ok, false);
+  assert.ok(g.territoryAction('survey').ok);
+  assert.ok(g.territoryAction('mark').ok);
+  const race = g.outposts.races['veil-basin'];
+  const before = roundTrip(g);
+  assert.ok(before.outpostAction('file', 'veil-basin').ok);
+  assert.equal(before.outpostAction('file', 'veil-basin').ok, false);
+  assert.ok(g.travel('veil-pivot').ok);
+  play(g, g.ship.travelPlan.daysRemaining);
+  assert.ok(g.travel('slag-hook').ok);
+  play(g, g.ship.travelPlan.daysRemaining);
+  g = roundTrip(g);
+  play(g, race.due - g.day);
+  assert.equal(g.outposts.races['veil-basin'].claimed, true);
+  assert.match(g.outpostAction('file', 'veil-basin').message, /Red Winch Recovery holds/);
+  assert.equal(roundTrip(g).outposts.races['veil-basin'].due, race.due);
+  assert.ok(systemById['veil-sluice'].connectedSystems.includes('veil-basin'));
+});
+
+test('FP2 assigned captains respect loading budgets and deliver saved manifests through construction and resupply', () => {
+  let g = newTerritoryGame({ territory: 'cinder-veil', suppliers: 2 });
+  const port = 'veil-basin';
+  const state = g.uncharted.regions['cinder-veil'];
+  state.charted = g.day;
+  state.surveyed[port] = { day: g.day, observer: g.ship.captain.name };
+  assert.ok(g.outpostAction('file', port).ok);
+  const [hauler, helper] = g.fleet;
+  assert.ok(g.setFleetOrder(hauler.id, 'spendLimit', 0).ok);
+  assert.ok(g.outpostAction('assign', hauler.id).ok);
+  const blank = { ...g.outposts.project.stores };
+  const fuelBefore = hauler.ship.fuel;
+  play(g, 1);
+  assert.equal(hauler.ship.travelPlan, null);
+  assert.equal(hauler.ship.fuel, fuelBefore);
+  assert.deepEqual(g.outposts.project.stores, blank);
+  assert.match(g.fleetStatus(hauler).text, /spending limit/);
+  assert.ok(g.setFleetOrder(hauler.id, 'spendLimit', 20000).ok);
+  assert.ok(g.outpostAction('assign', helper.id).ok);
+  play(g, 1);
+  const view = g.getOutpostView().active;
+  assert.ok(view.inbound.parts > 0 && view.inbound.metals > 0);
+  for (const [good, quantity] of Object.entries(view.inbound)) assert.ok(quantity <= view.target[good]);
+  assert.ok(g.getFleetShip(hauler.id).ship.travelPlan);
+  assert.equal(g.outpostAction('relinquish').ok, false);
+  g = roundTrip(g);
+  assert.deepEqual(g.getOutpostView().active.inbound, view.inbound);
+  for (let i = 0; i < 35 && g.getOutpostView().active.buildBlocker; i++) play(g, 1);
+  assert.equal(g.getOutpostView().active.buildBlocker, null);
+  assert.ok(g.outpostAction('start').ok);
+  play(g, OUTPOST_RULES.buildDays + 18);
+  assert.ok(g.outposts.project.opened);
+  assert.ok(g.outposts.project.deliveries >= 3);
+  assert.ok(g.outposts.project.workDays > 0);
+  assert.ok(g.outposts.project.spending > OUTPOST_RULES.filing + OUTPOST_RULES.assembly);
+  assert.ok(g.outpostAction('recall', hauler.id).ok);
+  for (let i = 0; i < 20 && g.getOutpostAssignment(hauler.id); i++) play(g, 1);
+  assert.equal(g.getOutpostAssignment(hauler.id), null);
+  assert.equal(g.getFleetShip(hauler.id).ship.location, 'slag-hook');
+  assert.equal(roundTrip(g).outposts.project.opened, g.outposts.project.opened);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

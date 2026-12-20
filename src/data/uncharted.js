@@ -47,19 +47,27 @@ export const UNCHARTED = [
       lead: 'The Hook tugs keep hearing an engine echo behind the Standing Chain. A second bearing would put it on the chart.' },
     approaches: [
       approach('veil-pivot', 'Pivot Beacon', 'Pivot', 106, 176, 24, 'A tumbling beacon marks the return bearing. Its fuel bladder is nearly empty.'),
-      approach('veil-wreck', 'Cutlass Grave', 'Cutlass', 283, 71, 8, 'A ore hauler was cut in two along the hold. The cut edges still glow in infrared.'),
+      approach('veil-wreck', 'Cutlass Grave', 'Cutlass', 283, 71, 8, 'An ore hauler was cut in two along the hold. The cut edges still glow in infrared.'),
       approach('veil-basin', 'Silt Basin', 'Silt', 291, 280, 19, 'Dust pools in the basin, but the high ridges hold frozen brine.'),
-      approach('veil-ridge', 'Hammer Ridge', 'Hammer', 482, 188, 12, 'Iron and cobalt are visible in the exposed ridge. The return approach is in plain view.')
+      approach('veil-ridge', 'Hammer Ridge', 'Hammer', 482, 188, 12, 'Iron and cobalt are visible in the exposed ridge. The return approach is in plain view.'),
+      approach('veil-sluice', 'Lark Sluice', 'Lark', 152, 333, 28, 'Three ice-rich moons orbit a quiet brown dwarf. The innermost has a broad, sheltered approach.'),
+      approach('veil-bench', 'Hearth Bench', 'Hearth', 524, 333, 16, 'A chain of rocky bodies skirts a narrow debris corridor. The smallest moon has intact caverns.')
     ],
     sites: {
       'veil-basin': site('Silt Basin', 'Salty ice', 'Clay and aggregate', 'Low visibility on final approach', ['parts', 'medicine'],
         'The brine will keep a small camp supplied after filtration. Dust eats bearings and blocks sight of traffic on approach.'),
       'veil-ridge': site('Hammer Ridge', 'None detected', 'Iron and cobalt', 'Straight approach exposed to raiders', ['water', 'food', 'parts'],
-        'An ore loader could work here with little excavation. Every tank of water would have to come through the Veil.')
+        'An ore loader could work here with little excavation. Every tank of water would have to come through the Veil.'),
+      'veil-sluice': site('Lark Sluice', 'Accessible clean ice', 'Loose stone and very little metal', 'Sheltered, with a clear return bearing', ['metals', 'food', 'parts'],
+        'The ice is close to the surface and easy to cut. Bring finished steel for the pads and enough food to keep the cutters working.'),
+      'veil-bench': site('Hearth Bench', 'No usable ice', 'Iron rubble and sheltered caverns', 'A long approach through loose debris', ['water', 'food', 'medicine'],
+        'The caverns cut down on pressure hull work, but every shift will need imported water. Bulk freight must take the marked corridor.')
     },
-    areas: [['veil-dust', 'Veil Dust', 'wild'], ['veil-coal', 'Coal Wake', 'wild'], ['veil-cut', 'The Cut', 'wrecks'], ['veil-blind', 'Blind Ridge', 'wild']],
+    areas: [['veil-dust', 'Veil Dust', 'wild'], ['veil-coal', 'Coal Wake', 'wild'], ['veil-cut', 'The Cut', 'wrecks'], ['veil-blind', 'Blind Ridge', 'wild'],
+      ['veil-lark-ice', 'Lark Ice', 'ice'], ['veil-hearth-pass', 'Hearth Passage', 'wild']],
     lanes: [['veil-pivot', 'veil-wreck', 'veil-dust', 'veil-cut'], ['veil-pivot', 'veil-basin', 'veil-coal'],
-      ['veil-wreck', 'veil-ridge', 'veil-cut', 'veil-blind'], ['veil-basin', 'veil-ridge', 'veil-blind']]
+      ['veil-wreck', 'veil-ridge', 'veil-cut', 'veil-blind'], ['veil-basin', 'veil-ridge', 'veil-blind'],
+      ['veil-basin', 'veil-sluice', 'veil-lark-ice'], ['veil-ridge', 'veil-bench', 'veil-hearth-pass']]
   },
   {
     id: 'vesper-static', name: 'Vesper Static', short: 'Vesper', atlas: [47, 88], nebula: ['#4b4390', '#0d6871'],

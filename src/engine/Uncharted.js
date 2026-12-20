@@ -8,6 +8,7 @@ import { bookFlagshipFinance } from './OperatingAccounts.js';
 import { startCombat } from './Combat.js';
 import { travelDelay } from './Reach.js';
 import { buy, buyBlocker, consumeCargo, holdFree, quote, recoverCargo } from './Trade.js';
+import { openSiteRace } from './FrontierOutpost.js';
 
 const rationGoods = ['food', 'water'];
 const label = (id) => systemById[id]?.short;
@@ -147,6 +148,7 @@ export function noteArrival(s, port, from) {
   if (!state.charted) {
     state.charted = s.day;
     s.log(`${label(port)} returned a bearing. ${spec.name} is on the company chart.`);
+    openSiteRace(s, spec);
   }
 }
 

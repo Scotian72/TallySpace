@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.71)
+## 1. Where things stand (v3.6.72)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.72 lets a company claim one surveyed frontier site and dispatch up to three suppliers to build and operate it. Rival firms file for sites as time passes. Water quality and available building material separate the candidates. Cinder Veil adds Lark Sluice and Hearth Bench, bringing the map to 137 locations.
 
 V3.6.71 prices long charted passages using actual port supplies, the captain’s spending limit, and fuel for the return. Food and water run down daily underway. Operating yards can overhaul old ships, store an auxiliary at a reduced berth rate or dismantle a debt-free hull with crew and material choices in HQ.
 

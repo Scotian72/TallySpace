@@ -106,6 +106,9 @@ export function finalizeBotReport(report, session) {
   report.uncharted = Object.fromEntries(Object.entries(session.uncharted.regions).map(([id, state]) => [id,
     { reached: state.charted, base: state.base, returned: state.returned, shortageDays: state.shortageDays, wreck: state.wreck }
   ]));
+  const outpost = session.outposts.project;
+  report.outpost = { port: outpost?.port ?? null, opened: outpost?.opened ?? null, deliveries: outpost?.deliveries ?? 0,
+    workDays: outpost?.workDays ?? 0, spending: outpost?.spending ?? 0, rivalClaims: Object.values(session.outposts.races).filter(({ claimed }) => claimed).length };
   report.surveyExpeditions = Object.values(session.surveyCharts.expeditions).map(({ outcome, cost }) => ({ outcome, cost }));
   report.surveyFixes = Object.values(session.surveyCharts.records).reduce((sum, record) => sum + record.fixes.length, 0);
   report.surveyCrossings = Object.values(session.surveyCharts.records).filter((record) => record.filed).length;

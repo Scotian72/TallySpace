@@ -99,6 +99,7 @@ function workBlocker(s) {
 
 function eligible(s, entry) {
   if (!entry || entry.ship.travelPlan || entry.ship.activeContract || entry.rescue || systemById[entry.ship.location].wild) return 'Choose an idle ship at a serviced port.';
+  if (s.getOutpostAssignment(entry.id)) return 'Release the frontier supplier first.';
   if (s.taskFleetFor(entry.id) || s.getMiningAssignment(entry.id) || s.getSurveyAssignment(entry.id)
     || routeAssignment(s, entry) || fleetAssignment(s, entry) || onOreRoute(s, entry)) return 'Release this ship from its existing assignment first.';
   if (Fleet.fleetView(s, entry).getCargoCapacity() < 16) return 'Needs room for at least 16 units of goods.';

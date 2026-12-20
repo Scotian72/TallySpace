@@ -91,17 +91,21 @@ export function newAshfallGame(options) {
   return newTerritoryGame({ ...options, territory: ASHFALL.region });
 }
 
-export function newTerritoryGame({ territory, seed = 1234, difficulty = 'normal', shipId, charted = true } = {}) {
+export function newTerritoryGame({ territory, seed = 1234, difficulty = 'normal', shipId, charted = true, suppliers = 0 } = {}) {
   const spec = UNCHARTED_BY_REGION[territory];
   if (!spec) throw new Error('Choose a valid uncharted territory.');
-  const g = newTestGame({ seed, difficulty, shipId });
+  const g = suppliers ? newFleetCommandGame({ seed, difficulty, shipId, shipCount: 1 + suppliers }) : newTestGame({ seed, difficulty, shipId });
   g.day = 12;
   g.ship.location = spec.staging;
   g.ship.fuel = g.getFuelCapacity();
-  g.company.cash = 60000;
+  g.company.cash = suppliers ? 260000 : 60000;
   g.status = 'freeplay';
   g.loan.balance = 0;
   g.gateLicence = { day: g.day };
+  for (const entry of g.fleet) {
+    entry.ship.location = spec.staging;
+    g.setFleetOrder(entry.id, 'spendLimit', 20000);
+  }
   g.introductions.push('intro-marrow');
   if (charted) g.surveyCharts.records[spec.crossing] = { filed: g.day,
     fixes: spec.bearing.sites.slice(0, 2).map((site) => ({ site, day: g.day, observer: g.ship.captain.name, ship: g.ship.name })) };

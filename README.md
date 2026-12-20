@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.71**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.72**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -233,6 +233,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
 | `src/engine/YardComparison.js` | Live contract fit and round-trip economics for draft and used builds |
 | `src/engine/Headquarters.js`, `OperatingAccounts.js` | Owned roster, action queue, rolling hull accounts and shared formation receipts |
+| `src/engine/FrontierOutpost.js`, `src/data/frontierOutpost.js` | Orbital surveys, rival filings, outpost construction, fleet manifests and operating stores |
 | `src/engine/*` | Ship, crew, company, contract board, RNG, new-game factory |
 | `src/data/rules.js` | **All balance numbers**: difficulties, contract types, upgrades, quirk/trait/perk effects |
 | `src/data/shipyard.js` | Frames, components, named ship classes, used-ship quirks and yard rules |
@@ -246,6 +247,13 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.72 — Frontier outposts
+
+- Survey Lark Sluice and Hearth Bench beyond the Veil Drift crossing. Choose one of ten candidate sites across the four expedition regions. Named rivals file for unclaimed approaches on the timetable shown on the Bridge.
+- A claimed site can receive construction materials and operating supplies from up to three company ships. The suppliers buy cargo and provisions at the staging port and carry enough fuel for the entire voyage. Auxiliary fuel drums reduce the available cargo space. Captains wait for a useful load within their budget.
+- The company can use a stocked outpost as a remote depot. Site conditions affect the initial metal requirement and water use or production. Food shortages, service supplies and overdue upkeep affect the depot’s hours of operation. Recall suppliers after delivery, or release the claim after they are all clear.
+- In a fresh Normal Derelict career, the Kittiwake surveyed Lark Sluice on day 367 and Lucky Wake completed its construction manifest on day 398. Assembly finished on day 403. By day 436, four fleet deliveries and 73,323 GT in project costs had yielded ten staffed days and ten stored fuel drums. A separate save from the same survey lost Silt Basin to Red Winch Recovery on day 384 while Lark Sluice remained available. An 80-day staged sweep opened eight outposts across nine careers, with 32 deliveries and 120 staffed days.
 
 ### v3.6.71 — Voyage provisions and ship lifecycle
 

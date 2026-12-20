@@ -1,5 +1,6 @@
 import { HQ_RULES } from '../data/companyHq.js';
 import { COMPANY_SITE } from '../data/companyDevelopment.js';
+import { OUTPOST_RULES } from '../data/frontierOutpost.js';
 import { stationUpkeep } from './CompanyDevelopment.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
 import { partyWages } from './Derelict.js';
@@ -30,6 +31,7 @@ export function cashProjection(s, days = 14) {
   let rentDay = lease?.nextRent ?? null;
   let arrears = lease?.arrears ?? 0;
   let stationDue = s.development?.due;
+  const outpostOpened = s.outposts?.project?.opened;
   let upkeepArrears = s.development?.arrears ?? 0;
   let earliestGap = cash < 0 ? s.day : null;
   const rows = [];
@@ -53,12 +55,13 @@ export function cashProjection(s, days = 14) {
       upkeepArrears = 0;
       stationDue += COMPANY_SITE.cycle;
     }
+    if (outpostOpened && day > outpostOpened && (day - outpostOpened) % OUTPOST_RULES.cycle === 0) station += OUTPOST_RULES.upkeep;
     const dockFees = ships.reduce((total, ship) => total + (day >= ship.dockFrom
       ? (day < ship.serviceDay ? ship.storedFee ?? ship.fee : ship.fee) : 0), 0);
     const payroll = wages + (hasTeachingPay && day <= s.day + teachingDays ? HQ_RULES.teachingPay : 0);
     cash -= payroll + dockFees + loan + rent + station;
     if (cash < 0) earliestGap ??= day;
-    rows.push({ day, wages: payroll, dockFees, loan, rent, ...(s.development?.due ? { station } : {}), cash });
+    rows.push({ day, wages: payroll, dockFees, loan, rent, ...(s.development?.due || outpostOpened ? { station } : {}), cash });
   }
   return { rows, closingCash: cash, total: s.company.cash - cash, earliestGap };
 }

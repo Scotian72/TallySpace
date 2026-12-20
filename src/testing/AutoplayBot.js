@@ -41,7 +41,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -52,6 +52,7 @@ export default class AutoplayBot {
     this.cinder = cinder;
     this.mining = mining;
     this.territory = territory;
+    this.exerciseOutpost = exerciseOutpost;
     this.contact = contact;
     this.demand = demand;
     this.exerciseHangar = exerciseHangar;
@@ -215,6 +216,7 @@ export default class AutoplayBot {
       else this.manageTerritory();
       return;
     }
+    if (this.exerciseOutpost && this.territory) this.manageOutpost();
     const careful = this.style === 'careful';
     const lastStrike = s.loan.balance > 0 && s.loan.strikes >= DIFFICULTIES[s.difficulty].strikeLimit - 1;
     if (this.mining && !ship.travelPlan && this.manageMining()) return;
@@ -549,6 +551,19 @@ export default class AutoplayBot {
     const returnHome = view.surveyed[target] || s.ship.integrity < 38 || view.daysOfStores <= (view.home?.days ?? 0) + 3;
     const destination = view.port !== entry ? entry : returnHome ? staging : target;
     if (!this.act('EXPEDITION_TRAVEL', s.travel(destination)).ok && !view.towBlocker) action('tow');
+  }
+
+  manageOutpost() {
+    const s = this.session;
+    const { sites, active } = s.getOutpostView();
+    if (!active) {
+      const site = sites.find(({ pinned, blocker }) => pinned && !blocker);
+      if (site) this.act('OUTPOST_FILE', s.outpostAction('file', site.port));
+      return;
+    }
+    if (!active.started && !active.buildBlocker) this.act('OUTPOST_BUILD', s.outpostAction('start'));
+    const ready = active.ships.find(({ blocker }) => !blocker);
+    if (ready && !Object.keys(active.orders).length) this.act('OUTPOST_ASSIGN', s.outpostAction('assign', ready.id));
   }
 
   manageMining() {
