@@ -10627,6 +10627,79 @@ test('CRS3 HQ downsizes an expensive load within its bid ceiling and while vacan
   assert.equal(game.getColonySupplyView().officer, undefined);
 });
 
+function returnFreightFixture(own) {
+  const { game, from, to } = freightTestColonies();
+  colonyLogisticsOffice(game);
+  const project = game.outposts.projects[to];
+  game.outpostAction('trade-agreement');
+  project.station.parts = 35;
+  project.station.made = 35;
+  project.station.running = false;
+  project.station.nextWarning = game.day + 70;
+  if (own) Object.assign(project.stores, { food: 64, water: 58, fuel: 25, medicine: 12, parts: 22 });
+  assert.ok(game.frontierFreightAction('fund', { amount: 40000 }).ok);
+  const ship = own ? game.fleet[0].id : null;
+  assert.ok(game.colonySupplyAction('save', { from: own ? 'slag-hook' : from, to, good: 'metals', target: 6, lot: 6, interval: 8,
+    maxBid: own ? 0 : 12000, ship, returnEnabled: true }).ok);
+  for (let i = 0; i < 30 && !game.frontierFreight.active.some(({ returnLoad }) => returnLoad); i++) play(game, 1);
+  const t = game.frontierFreight.active.find(({ returnLoad }) => returnLoad);
+  assert.ok(t, JSON.stringify({ route: game.getColonySupplyView().routes, store: project.stores, parts: project.station.parts,
+    online: project.online, integrity: project.station.integrity, history: game.frontierFreight.history }));
+  assert.equal(t.returnLoad.result, 'Loaded');
+  return { game, to, t };
+}
+
+test('CRS4 a hired return load locks paid demand, saves aboard, then settles once with a commission', () => {
+  let { game, to, t } = returnFreightFixture(false);
+  const reserved = t.returnLoad.manifest.find(({ good }) => good === 'parts').units;
+  assert.equal(game.getOutpostView().active.commerce.lines.find(({ good }) => good === 'parts').booked, reserved);
+  assert.ok(game.colonySupplyAction('pause', { id: t.standing }).ok);
+  game = roundTrip(game);
+  assert.equal(game.getOutpostView().active.commerce.lines.find(({ good }) => good === 'parts').booked, reserved);
+  for (let i = 0; i < 22 && !game.frontierFreight.history.some(({ id }) => id === t.id); i++) play(game, 1);
+  const row = game.frontierFreight.history.find(({ id }) => id === t.id);
+  assert.ok(row?.returnLoad.sale > 0);
+  assert.equal(row.earned, row.returnLoad.sale);
+  assert.equal(row.returnLoad.fee, Math.floor(row.earned / 5));
+  assert.equal(game.outposts.projects[to].accounts.totals.sales, row.earned);
+  assert.equal(game.getColonySupplyView().routes[0].returnSales, row.earned);
+  assert.equal(game.getOutpostView().active.commerce.lines.find(({ good }) => good === 'parts').booked, 0);
+  game = roundTrip(game);
+  play(game, 3);
+  assert.equal(game.outposts.projects[to].accounts.totals.sales, row.earned);
+});
+
+test('CRS5 a missed return deadline releases the buyer commitment, with no sale and no returned cargo', () => {
+  let { game, to, t } = returnFreightFixture(false);
+  const parts = game.outposts.projects[to].station.parts;
+  assert.ok(game.colonySupplyAction('pause', { id: t.standing }).ok);
+  const closed = Reach.forceCondition(game, 'blockade', Reach.laneKey(t.path[t.step], t.path[t.step + 1]));
+  assert.ok(closed);
+  closed.until = t.returnLoad.due + 3;
+  game = roundTrip(game);
+  play(game, t.returnLoad.due + 1 - game.day);
+  const row = game.frontierFreight.history.find(({ id }) => id === t.id);
+  assert.ok(row.delivered > 0);
+  assert.ok(row.spent > 0);
+  assert.equal(row.returnLoad.result, 'Missed buyer deadline');
+  assert.equal(row.earned, 0);
+  assert.equal(game.getColonySupplyView().routes[0].failedReturns, 1);
+  assert.equal(game.getOutpostView().active.commerce.lines.find(({ good }) => good === 'parts').booked, 0);
+  assert.ok(game.outposts.projects[to].station.parts <= parts);
+});
+
+test('CRS6 an owned freighter sells its paid return cargo at safe harbor with full ship costs', () => {
+  let { game, t } = returnFreightFixture(true);
+  assert.ok(game.colonySupplyAction('pause', { id: t.standing }).ok);
+  game = roundTrip(game);
+  for (let i = 0; i < 32 && !game.frontierFreight.history.some(({ id }) => id === t.id); i++) play(game, 1);
+  const row = game.frontierFreight.history.find(({ id }) => id === t.id);
+  assert.ok(row?.earned > 0);
+  assert.equal(row.returnLoad.fee, 0);
+  assert.ok(row.spent > t.spent);
+  assert.equal(game.getFleetShip(row.ship).ship.location, row.returnLoad.depot);
+});
+
 test('CL1 orbital goods need powered shuttle trips and a paid founding flight before the colony has residents', () => {
   let game = stationForColony();
   assert.equal(game.outpostAction('colony-build').ok, false);

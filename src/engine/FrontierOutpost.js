@@ -51,7 +51,7 @@ export const newOutposts = () => ({
 });
 
 export function saveOutposts({ races, projects, selected }) {
-  return { races, projects: Object.fromEntries(Object.entries(projects).map(([port, { networkInbound, ...project }]) => [port, project])), selected };
+  return { races, projects: Object.fromEntries(Object.entries(projects).map(([port, { networkInbound, freightReturns, ...project }]) => [port, project])), selected };
 }
 
 export function loadOutposts(s, raw) {

@@ -11,7 +11,8 @@ const maxBudget = 60000;
 const roundInt = (value, max) => Number.isSafeInteger(value) && value > 0 && value <= max ? value : 0;
 const getProject = (s, port) => Object.hasOwn(s.outposts.projects, port) ? s.outposts.projects[port] : null;
 const allOrders = (s, route) => s.frontierFreight.active.filter(({ standing }) => standing === route.id);
-const orderAction = (s, route, action, payload) => freightAction(s, action, payload, { standing: route.id, quiet: true });
+const orderAction = (s, route, action, payload) => freightAction(s, action, payload,
+  { standing: route.id, quiet: true, returnEnabled: route.returnEnabled });
 
 export const newSupplyRoutes = () => ({ next: 1, routes: [] });
 
@@ -27,8 +28,10 @@ function supplyState(s, route) {
   const runway = vital && colony?.opened ? good === 'medicine'
     ? Math.floor(colony.stock.medicine * 3 / Math.max(1, Math.ceil(colony.population / 18)))
     : Math.floor(colony.stock[good] / residents) : null;
+  const upkeepShort = ['metals', 'parts'].includes(good) && colony?.shortages.includes(good)
+    && colony.habitat < 72 && current <= COLONY_RULES.orbitReserve[good];
   const urgent = good === 'fuel' ? current <= COLONY_RULES.shuttle.fuelReserve + 2
-    : good === 'parts' && project.station?.integrity < 65 && current < 8
+    : upkeepShort || good === 'parts' && project.station?.integrity < 65 && current < 8
       || vital && current <= (COLONY_RULES.orbitReserve[good] ?? 0) && (current === 0 || runway !== null && runway <= 3);
   const target = Math.min(route.target, warehouseCapacity(project, good));
   return { project, current, inbound, runway, urgent, target, gap: Math.max(0, target - current - inbound) };
@@ -122,6 +125,9 @@ export function recordSupply(s, tender) {
   route.delivered += tender.delivered;
   if (tender.from !== route.from) route.stagingDelivered += tender.delivered;
   route.cost += tender.spent;
+  route.returnSales += tender.returnLoad?.sale ?? 0;
+  if (tender.returnLoad && tender.returnLoad.result !== 'Sold' && tender.returnLoad.result !== 'Partial sale after raid')
+    route.failedReturns++;
   route.last = tender.closed;
 }
 
@@ -136,7 +142,8 @@ function settings(s, raw) {
   const interval = roundInt(Number(raw.interval), 14);
   const maxBid = Number(raw.maxBid ?? 0);
   if (!Number.isSafeInteger(maxBid) || maxBid < 0 || maxBid > maxBudget || !target || !lot || !interval || !(ship || maxBid)) return null;
-  return { from, to: project.port, good, target, lot, interval, ship, maxBid, fallback: raw.fallback === true || raw.fallback === 'on' };
+  return { from, to: project.port, good, target, lot, interval, ship, maxBid, fallback: raw.fallback === true || raw.fallback === 'on',
+    returnEnabled: raw.returnEnabled === true || raw.returnEnabled === 'on' };
 }
 
 export function supplyAction(s, action, payload = {}) {
@@ -157,7 +164,8 @@ export function supplyAction(s, action, payload = {}) {
     if (editing) {
       for (const t of allOrders(s, editing)) if (t.phase === 'open') orderAction(s, editing, 'cancel', { id: t.id });
       Object.assign(editing, config, { next: s.day, note: '' });
-    } else book.routes.push({ ...config, id: book.next++, paused: false, next: s.day, delivered: 0, stagingDelivered: 0, cost: 0, hired: 0, own: 0, last: 0, note: '' });
+    } else book.routes.push({ ...config, id: book.next++, paused: false, next: s.day, delivered: 0, stagingDelivered: 0,
+      cost: 0, returnSales: 0, failedReturns: 0, hired: 0, own: 0, last: 0, note: '' });
     return s.say(`Regular ${systemById[config.from].short} to ${systemById[config.to].short} supply route saved.`);
   }
   const route = book.routes.find(({ id }) => id === Number(payload.id));
@@ -183,6 +191,7 @@ export function loadSupplyRoutes(s, raw) {
     book.routes.push({ ...config, id: row.id, paused: row.paused === true,
       next: roundInt(row.next, s.day + 14) || s.day, delivered: roundInt(row.delivered, Number.MAX_SAFE_INTEGER),
       stagingDelivered: roundInt(row.stagingDelivered, row.delivered) || 0,
+      returnSales: roundInt(row.returnSales, Number.MAX_SAFE_INTEGER), failedReturns: roundInt(row.failedReturns, Number.MAX_SAFE_INTEGER),
       cost: roundInt(row.cost, Number.MAX_SAFE_INTEGER), hired: roundInt(row.hired, Number.MAX_SAFE_INTEGER),
       own: roundInt(row.own, Number.MAX_SAFE_INTEGER), last: roundInt(row.last, s.day), note: typeof row.note === 'string' ? row.note.slice(0, 220) : '' });
   }
@@ -202,8 +211,8 @@ export function supplyView(s) {
   return { officer, sites, sources: [...freight.owned, ...freight.stations], cash: freight.cash, held: freight.held,
     funds: freight.funds, maxBudget, goods: freightGoods, limit: freightLimit, routes: s.colonySupply.routes.map((route) => {
       const { current, inbound, urgent, target } = supplyState(s, route);
-      const jobs = allOrders(s, route).map(({ id, phase, units, delivered, shipName, firm }) => ({ id, phase, units, delivered,
-        carrier: shipName ?? freight.active.find((row) => row.id === id && row.firm === firm)?.carrier }));
+      const jobs = freight.active.filter(({ standing }) => standing === route.id)
+        .map(({ id, phase, units, carrier, returnLoad, returnText }) => ({ id, phase, units, carrier, returnLoad, returnText }));
       return { ...route, current, inbound, urgent, jobs, effectiveTarget: target, fromName: systemById[route.from].short, toName: systemById[route.to].short,
         costLabel: formatTallies(route.cost) };
     }) };

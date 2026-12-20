@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.83**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.84**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -250,6 +250,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.84 — Paid return freight
+
+Open a regional supply agreement at the receiving colony and enable **Sell available surplus on the return leg** on a regular HQ route. Authorized carriers pick up food, water and factory parts for a funded buyer after unloading. HQ shows return sales, full-trip costs and missed sales. Late or lost cargo can wipe out the return revenue. [Fresh two-colony operating trial](docs/COLONY-RETURN-FREIGHT-v3.6.84.md)
 
 ### v3.6.83 — Regular colony supply
 

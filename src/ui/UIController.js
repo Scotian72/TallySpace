@@ -2026,12 +2026,15 @@ export default class UIController {
             : `<p>${esc(t.carrier)} · ${t.phase === 'return' ? `${t.delivered} delivered, carrier returning to harbor` :
               t.phase === 'pickup' ? (t.staged ? `${t.staged} set aside at pickup` : 'Preparing pickup') : `${t.cargo} aboard`}
               ${t.location ? ' · ' + esc(t.location) : ''}${t.eta > s.day && t.firm ? ' · next leg day ' + t.eta : ''}</p>
-              <p class="subtext">${money(t.spent)} spent${t.escrow ? ' · ' + money(t.escrow) + ' held' : ''}${t.note ? ' · ' + esc(t.note) : ''}</p>`}
+              <p class="subtext">${money(t.spent)} spent${t.escrow ? ' · ' + money(t.escrow) + ' held' : ''}${t.note ? ' · ' + esc(t.note) : ''}</p>
+              ${t.returnLoad ? `<p>Return cargo ${esc(t.returnText)} · due day ${t.returnLoad.due} · ${esc(t.returnLoad.result)}</p>` : ''}`}
           ${canCancel(t) ? control('cancel|' + t.id, 'Cancel before pickup') : ''}</li>`).join('')}</ul>` : ''}
         ${book.history.length ? `<details open><summary>Network freight receipts</summary><ul class="fleet-reports">${book.history.map((t) => `<li>
           <p>${line(t)} · ${esc(t.carrier ?? 'Unassigned')} · ${esc(t.result)}</p>
           <p>${t.delivered}/${t.units} delivered${t.landed ? ' day ' + t.landed : ''}${t.refused ? ' · ' + t.refused + ' refused by the destination' : ''}
-            · ${money(t.spent)} spent · ${money(t.earned)} sales · ${money(t.earned - t.spent)} net</p></li>`).join('')}</ul></details>` : ''}
+            · ${money(t.spent)} spent · ${money(t.earned)} sales · ${money(t.earned - t.spent)} net</p>
+          ${t.returnLoad ? `<p>Return · ${esc(t.returnLoad.result)} · ${esc(t.returnText)} loaded · ${money(t.returnLoad.sale)} paid${t.returnLoad.fee ? ' · ' + money(t.returnLoad.fee) + ' commission' : ''}</p>`
+            : t.returnEnabled && t.delivered ? '<p>No funded surplus loaded for the return.</p>' : ''}</li>`).join('')}</ul></details>` : ''}
       </section></details>`;
   }
 
@@ -3597,12 +3600,14 @@ export default class UIController {
         ${options(s.fleet.map(({ id, ship }) => ({ id, name: ship.name })), row.ship)}</select></label>
       <label>Outside bid ceiling (GT) <input type="number" min="0" max="${view.maxBudget}" name="maxBid" value="${row.maxBid ?? 0}" required></label>
       <label><span><input type="checkbox" name="fallback" ${row.fallback ? 'checked' : ''}> Buy from destination staging port if pickup runs short</span></label>
+      <label><span><input type="checkbox" name="returnEnabled" ${row.returnEnabled ? 'checked' : ''}> Sell available surplus on the return leg</span></label>
       <button type="submit" class="btn-secondary btn-small" ${guard}>${row.id ? 'Save route changes' : 'Add regular supply route'}</button>
     </form>`;
     return `<section aria-label="Regular colony supply routes">
       <h2>Regular colony supply routes</h2>
       <p>${view.officer ? esc(view.officer) + ' is on the logistics desk.' : 'Post an available logistics officer in Office and dispatch to run these routes.'}</p>
       <p class="subtext">HQ counts cargo already inbound. It hires within your bid ceiling if the selected ship is busy, or chooses a faster bid when supplies are urgent. A ceiling of 0 uses company ships only.</p>
+      <p class="subtext">If enabled, return loads use the destination colony’s funded supply agreement. Outside carriers keep 20% of the sale. The buyer pays for cargo that arrives by the deadline.</p>
       <p>${money(view.cash)} freight funds · ${money(view.held)} in escrow</p>
       <div class="controls">${view.funds.map((amount) => transfer('fund', amount, 'Transfer ' + money(amount))).join('')}
         ${view.cash ? transfer('withdraw', 0, 'Withdraw uncommitted funds') : ''}</div>
@@ -3615,8 +3620,10 @@ export default class UIController {
         <strong>${esc(row.fromName)} → ${esc(row.toName)} · ${esc(goodsLabel(row.good))}</strong>
         <p>${row.paused ? 'Paused' : !view.officer ? 'Waiting for logistics officer' : row.urgent ? 'Urgent resupply' : 'Active'} · ${row.current ?? 0}/${row.effectiveTarget ?? row.target} in orbit · ${row.inbound ?? 0} inbound</p>
         ${row.note ? `<p class="subtext">${esc(row.note)}</p>` : ''}
-        <p class="subtext">${row.delivered} delivered${row.stagingDelivered ? ' · ' + row.stagingDelivered + ' from alternate staging' : ''} · ${esc(row.costLabel)} settled · ${row.own} company bookings · ${row.hired} outside awards</p>
-        ${row.jobs.length ? `<ul>${row.jobs.map((job) => `<li>Order ${job.id} · ${job.units} units · ${esc(job.carrier ?? 'Awaiting award')} · ${esc({ open: 'Open', pickup: 'Preparing pickup', transit: 'En route', return: 'Returning to harbor' }[job.phase])}</li>`).join('')}</ul>` : ''}
+        <p class="subtext">${row.delivered} delivered${row.stagingDelivered ? ' · ' + row.stagingDelivered + ' from alternate staging' : ''} · ${esc(row.costLabel)} spent · ${row.own} company bookings · ${row.hired} outside awards</p>
+        ${row.returnEnabled || row.returnSales || row.failedReturns ? `<p>Return sales ${money(row.returnSales)} · ${signed(row.returnSales - row.cost)} route net${row.failedReturns ? ` · ${row.failedReturns} failed return${row.failedReturns === 1 ? '' : 's'}` : ''}</p>` : ''}
+        ${row.jobs.length ? `<ul>${row.jobs.map((job) => `<li>Order ${job.id} · ${job.units} units · ${esc(job.carrier ?? 'Awaiting award')} · ${esc({ open: 'Open', pickup: 'Preparing pickup', transit: 'En route', return: 'Returning to harbor' }[job.phase])}
+          ${job.returnLoad ? `<p class="subtext">${esc(job.returnText)} for ${esc(systemById[job.returnLoad.depot].short)} · ${esc(job.returnLoad.result)} · due day ${job.returnLoad.due}</p>` : ''}</li>`).join('')}</ul>` : ''}
         <div class="controls">${button(row.paused ? 'resume' : 'pause', row.id, row.paused ? 'Resume route' : 'Pause route')}
           ${button('remove', row.id, 'Remove route')}</div>
         ${s.companyHq.active ? `<details><summary>Edit route</summary>${form(row)}</details>` : ''}

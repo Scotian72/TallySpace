@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.83)
+## 1. Where things stand (v3.6.84)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -27,6 +27,8 @@ V3.6.81 allows several frontier claims to operate at once. Choose a site to mana
 V3.6.82 connects owned sites and charted public markets with an owner-issued freight board. Own carriers plan a usable harbor leg after a wild destination. Outside carriers bid, collect actual cargo, and clear escrow when the delivery settles. Receipts show delivered quantity, cost and net.
 
 V3.6.83 gives HQ a staffed supply desk. It replenishes owned sites up to authorized orbital stock targets, hires within each route ceiling, and can use an alternate staging market. Fuel can travel as freight. The colony accounts show each site's ability to cover its own operating costs.
+
+V3.6.84 lets HQ sell real surplus on a supply run's return leg when the owner authorizes it and the receiving colony has a funded supply agreement. The desk tracks the cargo, deadline, carrier payout and net result. The [fresh two-colony trial](COLONY-RETURN-FREIGHT-v3.6.84.md) found profitable runs and continuing colony operating deficits.
 
 V3.6.73 grows the frontier claim into an orbital station and a parts factory. The company ships in inputs, ships out surplus through a finite staging buyer, and posts armed guards. Rival approaches now produce notices and battle reports, with repairable infrastructure damage and lost inventory when a watch fails.
 

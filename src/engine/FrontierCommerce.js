@@ -34,7 +34,9 @@ export function changeCommerce(s, project, note) {
 }
 
 function reserved(project, good) {
-  return Object.values(project.orders).reduce((sum, { shipment }) => sum + (shipment?.find((line) => line.good === good)?.units ?? 0), 0);
+  const booked = Object.values(project.orders).map(({ shipment }) => shipment);
+  booked.push(...Object.values(project.freightReturns ?? {}));
+  return booked.reduce((sum, shipment) => sum + (shipment?.find((line) => line.good === good)?.units ?? 0), 0);
 }
 
 function wanted(project, good) {
@@ -84,14 +86,21 @@ export function fillReturnHold(project, order, capacity) {
 }
 
 export function loadShipment(raw, project, capacity) {
-  if (!project.commerce || !Array.isArray(raw) || !raw.length || raw.length > goods.length) return null;
-  if (raw.some((line, i) => !goods.includes(line?.good) || raw.findIndex((item) => item?.good === line.good) !== i
-    || !Number.isSafeInteger(line.units) || line.units < 1 || line.units > wanted(project, line.good))) return null;
+  const shipment = project.commerce && readShipment(raw, capacity);
+  if (!shipment || shipment.some(({ good, units }) => units > wanted(project, good))) return null;
   const station = project.station;
-  const parts = raw.find(({ good }) => good === 'parts')?.units ?? 0;
+  const parts = shipment.find(({ good }) => good === 'parts')?.units ?? 0;
   const marketOrders = Object.values(project.orders).reduce((sum, { sale }) => sum + (sale && (sale.good ?? 'parts') === 'parts' ? sale.units : 0), 0);
   if (parts + marketOrders + commerceParts(project) + station.parts + station.manual + station.sold > station.made) return null;
-  return raw.reduce((sum, { units }) => sum + units, 0) <= capacity ? raw.map(({ good, units }) => ({ good, units })) : null;
+  return shipment;
+}
+
+export function readShipment(raw, limit) {
+  if (!Array.isArray(raw) || !raw.length || raw.length > goods.length || raw.some((line, i) =>
+    !goods.includes(line?.good) || raw.findIndex((item) => item?.good === line.good) !== i
+    || !Number.isSafeInteger(line.units) || line.units < 1 || line.units > limit)) return null;
+  if (raw.reduce((sum, { units }) => sum + units, 0) > limit) return null;
+  return raw.map(({ good, units }) => ({ good, units }));
 }
 
 export function releaseShipment(project, shipment, pickedUp) {
@@ -103,15 +112,24 @@ export function releaseShipment(project, shipment, pickedUp) {
   }
 }
 
-export function finishShipment(s, project, entry, order, depot, note) {
-  const shipment = order.shipment;
+export function settleShipment(s, project, entry, shipment, depot) {
   for (const { good, units } of shipment) {
     project.commerce.sold[good] += units;
     receiveStock(s, depot, good, units);
   }
   const value = deliveryValue(shipment);
-  earn(s, entry, value);
+  if (entry) earn(s, entry, value);
+  else {
+    s.company.cash += value;
+    s.trackFinance({ income: value });
+  }
   record(project, s.day, 'sales', value);
+  return value;
+}
+
+export function finishShipment(s, project, entry, order, depot, note) {
+  const shipment = order.shipment;
+  const value = settleShipment(s, project, entry, shipment, depot);
   note(`${entry.ship.name} delivered ${shipmentText(shipment)} at ${systemById[depot].short}. ${formatTallies(value)} paid under the supply agreement.`);
   order.shipment = null;
 }
