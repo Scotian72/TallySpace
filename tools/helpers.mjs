@@ -91,10 +91,10 @@ export function newAshfallGame(options) {
   return newTerritoryGame({ ...options, territory: ASHFALL.region });
 }
 
-export function newTerritoryGame({ territory, seed = 1234, difficulty = 'normal', shipId, charted = true, suppliers = 0 } = {}) {
+export function newTerritoryGame({ territory, seed = 1234, difficulty = 'normal', shipId, charted = true, suppliers = 0, supplierHulls } = {}) {
   const spec = UNCHARTED_BY_REGION[territory];
   if (!spec) throw new Error('Choose a valid uncharted territory.');
-  const g = suppliers ? newFleetCommandGame({ seed, difficulty, shipId, shipCount: 1 + suppliers }) : newTestGame({ seed, difficulty, shipId });
+  const g = suppliers ? newFleetCommandGame({ seed, difficulty, shipId, shipCount: 1 + suppliers, hulls: supplierHulls }) : newTestGame({ seed, difficulty, shipId });
   g.day = 12;
   g.ship.location = spec.staging;
   g.ship.fuel = g.getFuelCapacity();

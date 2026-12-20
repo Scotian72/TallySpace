@@ -386,9 +386,10 @@ export function fleetStatus(s, entry) {
   }
   const here = systemById[ship.location].short;
   const outpost = s.getOutpostAssignment(entry.id);
+  if (outpost?.phase === 'watch') return { code: 'route', text: `On station watch at ${here}${outpost.stop ? ' · recall ordered' : ''}.` };
   if (outpost) return entry.supplyBlocker?.day >= s.day - 1
     ? { code: 'route', text: `At ${here}. ${entry.supplyBlocker.text}` }
-    : { code: 'route', text: `At ${here}, ${outpost.phase === 'return' ? 'returning to staging' : 'assigned to frontier supply'}.` };
+    : { code: 'route', text: `At ${here}, ${outpost.phase === 'return' ? 'returning to staging' : outpost.duty === 'guard' ? 'assigned to station watch' : 'assigned to frontier supply'}.` };
   const project = s.getDevelopmentAssignment(entry.id);
   if (project) return { code: 'route', text: project.shipment ? `At ${here}, carrying ${project.shipment.units} units for the company project.` : `At ${here}, assigned to company construction.` };
   const returnLeg = Demand.frontierReturnQuote(s, entry);
@@ -1088,11 +1089,14 @@ export function runFleetDay(s) {
   s.fleet.forEach((entry) => advanceCaptainAuthority(s, entry));
 }
 
+const atDisembarkationPort = (s, entry) => !systemById[entry.ship.location].wild || !s.getOutpostAssignment(entry.id);
+
 function fleetDay(s, entry, wasUnderway) {
   const { ship } = entry;
   const view = fleetView(s, entry);
   const mods = view.getModifiers();
   const docked = !ship.travelPlan;
+  const alongsidePort = docked && atDisembarkationPort(s, entry);
   const justLaunched = !wasUnderway && Mining.onMiningConvoy(s, entry);
   // Wages are paid with the company payroll; this books them to the ship.
   const payroll = crewPay(s, entry);
@@ -1108,7 +1112,7 @@ function fleetDay(s, entry, wasUnderway) {
     Debt.inspectHull(s, entry.id, ship);
     if (maybeMissedWageTheft(s, entry)) return;
   }
-  crewDay(s, entry, mods, docked);
+  crewDay(s, entry, mods, docked, alongsidePort);
   feedOutpostCrew(s, entry);
   CrewCareer.keepCommandWatch(s, entry.crew, ship, { toLog: false, shipId: entry.id });
   CrewCareer.trainDay(s, entry.crew, ship, (...args) => view.grantXp(...args));
@@ -1119,19 +1123,19 @@ function fleetDay(s, entry, wasUnderway) {
   Growth.dailyGrowth(s, entry.crew, ship, !docked, { toLog: false });
   if (s.fleetCommand.chartered) Growth.checkRaises(s, entry);
   if (serviceBlocker(ship)) {
-    if (docked) handleResignation(s, entry);
+    if (alongsidePort) handleResignation(s, entry);
     return;
   }
   const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult') * ageWearMultiplier(ship, s.day);
   if (s.rng.next() < wearChance && ship.overhauledDay !== s.day) ship.applyCompartmentDamage(s.rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']), s.rng.int(1, 3));
   if (docked && maybeStealShip(s, entry)) return;
-  if (docked) handleResignation(s, entry);
+  if (alongsidePort) handleResignation(s, entry);
   if (docked) portDay(s, entry, view);
   else if (!justLaunched) travelDay(s, entry, view, mods);
   if (!entry.rescue && !Mining.onMiningConvoy(s, entry) && !s.taskFleetFor(entry.id)?.run?.contact?.fight) maybeFleetCall(s, entry);
 }
 
-function crewDay(s, entry, mods, docked) {
+function crewDay(s, entry, mods, docked, alongsidePort) {
   const { ship } = entry;
   const { rng } = s;
   const healRate = modValue(mods, 'healMult');
@@ -1148,9 +1152,9 @@ function crewDay(s, entry, mods, docked) {
     c.recoverDay(healRate);
     updateWagePressure(s, c, { remote: true });
     const safety = safetyUpdate(c, s.day);
-    safetyUpdateLines(c, { ...safety, leaves: docked && safety.leaves }, ship.location, s.day).forEach((line) => report(s, entry, line));
-    moraleDeparture(s, c, docked, modValue(personal, 'quitMult'));
-    const reason = docked ? departureReason(c, s.day) : null;
+    safetyUpdateLines(c, { ...safety, leaves: alongsidePort && safety.leaves }, ship.location, s.day).forEach((line) => report(s, entry, line));
+    moraleDeparture(s, c, alongsidePort, modValue(personal, 'quitMult'));
+    const reason = alongsidePort ? departureReason(c, s.day) : null;
     if (reason) {
       s.stats.crewQuit += 1;
       s.recordCrewDeparture(c, ship, reason);
@@ -1589,7 +1593,7 @@ function maybeMissedWageTheft(s, entry) {
 
 export function finishFleetDepartures(s, entry) {
   const ship = entry.ship;
-  if (ship.travelPlan || maybeMissedWageTheft(s, entry)) return;
+  if (ship.travelPlan || !atDisembarkationPort(s, entry) || maybeMissedWageTheft(s, entry)) return;
   const headcount = entry.crew.length;
   entry.crew = entry.crew.filter((person) => {
     const reason = departureReason(person, s.day);

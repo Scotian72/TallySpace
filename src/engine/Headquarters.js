@@ -25,7 +25,8 @@ function assignmentOf(s, unit, group) {
   if (earned) return 'Standing freight · ' + short(earned.from) + ' → ' + short(earned.to);
   if (field) return (s.isMiningEscort(id) ? 'Mining escort · ' : 'Mining · ') + ORE_FIELDS[field].name;
   if (s.getSurveyAssignment(id)) return 'Survey expedition';
-  if (s.getOutpostAssignment(id)) return 'Frontier outpost supply';
+  const frontier = s.getOutpostAssignment(id);
+  if (frontier) return frontier.duty === 'guard' ? 'Frontier station watch' : 'Frontier outpost supply';
   if (s.getDevelopmentAssignment(id)) return 'Company construction supply';
   if (onOreRoute(s, entry)) return CINDER_CHAIN.oreRoute.name ?? 'Cinder Ore Run';
   if (routeAssignment(s, entry)) return 'Arclight Supply Run';

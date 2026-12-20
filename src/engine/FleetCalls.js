@@ -70,6 +70,8 @@ function checkOdds(s, entry, check) {
 }
 
 const contextFits = (call, docked) => call.context === 'any' || call.context === (docked ? 'docked' : 'transit');
+const atFrontierWithoutPort = (s, entry) => s.getOutpostAssignment(entry.id)
+  && (entry.ship.travelPlan || systemById[entry.ship.location].wild);
 
 // Called once a day per fleet ship. Due follow-ups come first; otherwise a
 // small chance of a fresh call. Only one call can wait for you at a time.
@@ -77,7 +79,7 @@ export function maybeFleetCall(s, entry) {
   const { ship } = entry;
   if (!ship.captain || s.pendingFleetCall || s.pendingEvent || s.isOver) return null;
   if (s.day - (entry.lastCallDay ?? -99) < F.callCooldown) return null;
-  const docked = !ship.travelPlan;
+  const docked = !ship.travelPlan && !atFrontierWithoutPort(s, entry);
   const due = (s.fleetFollowUps ?? []).find((f) => f.entryId === entry.id && f.dueDay <= s.day && contextFits(fleetCallsById[f.id], docked));
   if (due) {
     s.fleetFollowUps = s.fleetFollowUps.filter((f) => f !== due);
@@ -248,12 +250,17 @@ function applyFleetEffects(s, entry, fx, ctx, rec) {
   }
   if (fx.dismiss) {
     const c = byName(ctx[fx.dismiss]);
-    if (c && c !== captain) {
+    if (c && c !== captain && !c.dismissAtBerth) {
       const severance = s.crewDailyPay(c, entry) * F.severanceDays;
       spend(s, entry, severance, 'otherExpense');
-      entry.crew = entry.crew.filter((m) => m !== c);
-      ship.crewCount = entry.crew.length;
-      changes.push(`${c.name} let go (${formatTallies(severance)})`);
+      if (atFrontierWithoutPort(s, entry)) {
+        c.dismissAtBerth = true;
+        changes.push(`${c.name} will sign off at a serviced port (${formatTallies(severance)} severance paid)`);
+      } else {
+        entry.crew = entry.crew.filter((m) => m !== c);
+        ship.crewCount = entry.crew.length;
+        changes.push(`${c.name} let go (${formatTallies(severance)})`);
+      }
     }
   }
   if (fx.recruit && entry.crew.length < ship.maxCrew) {
@@ -282,7 +289,10 @@ function applyFleetEffects(s, entry, fx, ctx, rec) {
     if (fx.captainMorale) { captain.morale = clamp(captain.morale + fx.captainMorale); changes.push(`${captain.name} morale ${fx.captainMorale}`); }
     if (fx.raiseAnswered && rec) rec.lastRaiseDay = s.day;
     if (fx.bonusPaid && rec) rec.lastBonusDay = s.day;
-    if (fx.captainLeaves) {
+    if (fx.captainLeaves && atFrontierWithoutPort(s, entry)) {
+      captain.leavingAtPort = true;
+      changes.push(`${captain.name} will leave at a serviced port`);
+    } else if (fx.captainLeaves) {
       entry.crew = entry.crew.filter((m) => m !== captain);
       captain.setCaptainStatus(false);
       const next = promoteCaptain(s, entry);

@@ -168,6 +168,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.70 | Fleet headquarters | Monitor ship work, earnings, cash and crew decisions from one screen. Review a losing hull's sale and payroll consequences. |
 | v3.6.71 | Voyage provisions and ship lifecycle | Stock food, water and return fuel for long charted voyages. Overhaul, store or dismantle aging ships at a yard. |
 | v3.6.72 | Frontier outposts | Survey and claim a site ahead of rival filings, then use dedicated supply ships to build and maintain a depot. |
+| v3.6.73 | Orbital station industry and defense | Expand a frontier outpost, make and sell parts, and defend supply and production with armed watch ships. |
 | v3.6.66 | Unmarked territories | Chart three more wild territories, compare six future base sites and save likely import needs. |
 | v3.6.65 | Ashfall Verge | Provision a flagship for a jump beyond Far Berth. Race salvage crews or survey and pin a site for a future base. |
 | v3.6.56 | Tight weeks | Preserve working cash with a priced one-time deferral or a smaller fuel purchase. The company still owes the full balance. |

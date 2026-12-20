@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.72**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.73**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -234,6 +234,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/YardComparison.js` | Live contract fit and round-trip economics for draft and used builds |
 | `src/engine/Headquarters.js`, `OperatingAccounts.js` | Owned roster, action queue, rolling hull accounts and shared formation receipts |
 | `src/engine/FrontierOutpost.js`, `src/data/frontierOutpost.js` | Orbital surveys, rival filings, outpost construction, fleet manifests and operating stores |
+| `src/engine/FrontierStation.js`, `src/data/frontierStation.js` | Station construction, machine-shop production, surplus sales escrow and defense watches |
 | `src/engine/*` | Ship, crew, company, contract board, RNG, new-game factory |
 | `src/data/rules.js` | **All balance numbers**: difficulties, contract types, upgrades, quirk/trait/perk effects |
 | `src/data/shipyard.js` | Frames, components, named ship classes, used-ship quirks and yard rules |
@@ -247,6 +248,13 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.73 — Orbital station, manufacturing and defense
+
+- Upgrade an operating frontier outpost to an orbital station. Fleet deliveries fill construction reserves first. After assembly, the machine shop uses four metals and two water to produce eight parts per batch. Separate stock and pause controls protect water for the station crew.
+- Carry finished parts out on the flagship or book a funded sale on a supplier’s return leg. The staging buyer starts with 36,000 GT and only pays when the ship delivers. Finished stock, goods in flight and the buyer’s escrow survive reloads.
+- Post up to three armed watch ships. Named rivals warn of incoming challenges, and ready ships spend fuel to respond. A breach damages the station and costs stock. Repairs use delivered parts and Galactic Tallies. Station guards eat from the same stores as the station crew, while their ships keep return provisions aboard.
+- In a fresh Normal Derelict career, Lark Sluice’s orbital station opened on day 696. By day 752 the factory had produced 72 parts and Shoestring had sold 30 for 3,102 GT. Lark Watch turned back two rivals. Recalling it in a branch of the same save let Red Winch Recovery reduce the station to 70% integrity and take 19 parts. In nine 135-day staged careers, nine stations opened. Guards repelled 12 of 27 challenges, and sales brought in 10,501 GT across the nine runs.
 
 ### v3.6.72 — Frontier outposts
 

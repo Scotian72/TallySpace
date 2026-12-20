@@ -1562,6 +1562,8 @@ export default class UIController {
     const localDemand = demand.filter((route) => this.mapOverview || regionOf(route.from) === viewRegion || regionOf(route.to) === viewRegion);
     const local = known ? systemsIn(viewRegion) : [];
     const outpost = s.outposts.project;
+    const outpostLabel = outpost?.station?.opened ? (outpost.online ? 'Company orbital station' : 'Company orbital station on standby')
+      : outpost?.online ? 'Company supply depot' : 'Company outpost site';
     const chartedRoute = routeLanes(s, mapDispatch ? null : this.mapSelection);
     const standing = selectedShip?.orders.dispatch ?? s.fleetCommand.groups.find(({ id }) => id === mapDispatch)?.order;
     const draft = this.itineraryDraft ?? [];
@@ -1582,7 +1584,7 @@ export default class UIController {
     const recovery = s.getShipRecoveryView().filter((item) => !item.outcome && systemById[item.clue].region === viewRegion);
     const fleet = s.fleet.map((entry) => ({
       ship: entry.ship, assigned: s.serviceBook.active?.entryId === entry.id || s.supplyChain.oreRouteEntryId === entry.id || Boolean(s.getOutpostAssignment(entry.id)),
-      duty: s.getOutpostAssignment(entry.id) ? 'frontier supply ship' : null,
+      duty: s.getOutpostAssignment(entry.id) ? (s.getOutpostAssignment(entry.id).duty === 'guard' ? 'station watch ship' : 'frontier supply ship') : null,
       group: s.taskFleetFor(entry.id)?.name, selected: mapDispatch === entry.id || s.taskFleetFor(entry.id)?.id === mapDispatch
     }));
     const lookup = this.chartLookup;
@@ -1619,7 +1621,7 @@ export default class UIController {
       const wildGate = gateBetween(here.id, to.id)?.wild;
       const licenceBtn = gate && !wildGate && !s.hasGateLicence() ? `<button type="button" data-action="buy-licence" ${s.getLicenceBlocker() ? 'disabled' : ''}>Buy transit licence (${money(GATE_RULES.licencePrice)})</button>` : '';
       travelPanel = `<div class="map-travel">
-        <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">${wildGate ? 'Unmaintained jump' : 'Gate jump'} to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · ${to.wild ? outpost?.port === to.id ? (outpost.online ? 'Company supply depot' : 'Company outpost site') : 'no port services' : `fuel ${money(s.fuelPriceAt(to.id))} · dock ${money(s.getDockFee(to.id))}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}`}</span>
+        <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">${wildGate ? 'Unmaintained jump' : 'Gate jump'} to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · ${to.wild ? outpost?.port === to.id ? outpostLabel : 'no port services' : `fuel ${money(s.fuelPriceAt(to.id))} · dock ${money(s.getDockFee(to.id))}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}`}</span>
         ${conditionChips(s, to.id, here.id)}
         <p class="map-travel__desc">${esc(to.description)}</p>
         <p>${s.getMiningCargo() ? `Ore passage · ${s.getMiningCargo()} ore aboard` : 'Empty run'}: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages${toll ? `, ${money(toll)} gate toll` : ''}.${s.getMiningCargo() ? ' Your buyer pays only for ore received.' : ' No pay.'}</p>
@@ -1650,7 +1652,7 @@ export default class UIController {
     } else {
       const jobs = s.contractBoard.contracts.length;
       voyage = `<div class="card voyage">
-        <div class="voyage-head">${icon('ship')}<div><h3>${here.wild ? 'Holding at ' : 'Docked at '}${esc(here.name)}</h3><p class="subtext">${esc(REGIONS[here.region].name)} · Security ${s.securityOf(here.id)}${here.wild ? ' · ' + (outpost?.port === here.id ? (outpost.online ? 'Company supply depot' : 'Company outpost site') : demand.some((r) => r.station?.opened && r.to === here.id) ? 'Research station · parts purchases only' : 'No port services') : ` · fuel ${money(s.fuelPriceAt(here.id))}/unit · dock fee ${money(s.getDockFee())}/day${here.yard ? ' · shipyard' : ''}`}</p></div></div>
+        <div class="voyage-head">${icon('ship')}<div><h3>${here.wild ? 'Holding at ' : 'Docked at '}${esc(here.name)}</h3><p class="subtext">${esc(REGIONS[here.region].name)} · Security ${s.securityOf(here.id)}${here.wild ? ' · ' + (outpost?.port === here.id ? outpostLabel : demand.some((r) => r.station?.opened && r.to === here.id) ? 'Research station · parts purchases only' : 'No port services') : ` · fuel ${money(s.fuelPriceAt(here.id))}/unit · dock fee ${money(s.getDockFee())}/day${here.yard ? ' · shipyard' : ''}`}</p></div></div>
         <p>${esc(here.description)}</p>
         ${conditionChips(s, here.id)}
         ${!here.wild && isGateStation(here.id) ? gateCard(s) : ''}
@@ -1929,24 +1931,59 @@ export default class UIController {
     }).join('');
     const project = active ? `<h3>${esc(active.name)} · ${active.opened ? active.online ? 'Operating' : 'On standby' : active.started ? `Assembly through day ${active.started + active.buildDays}` : 'Materials needed'}</h3>
       <p>Staging at ${esc(systemById[active.path[0]].short)} · ${active.deliveries} deliveries · ${money(active.spending)} spent${active.opened ? ` · ${active.workDays} operating days` : ''}</p>
-      ${active.opened ? `<p class="subtext">Maintenance ${money(active.upkeep)} every ${active.cycle} days${active.arrears ? ' · ' + money(active.arrears) + ' overdue' : ''}. The outpost uses 1 food and ${active.model.drinking} water daily and parts and medicine every ${active.cycle} working days.${active.model.waterPerDay ? ` It processes ${active.model.waterPerDay} water daily while running.` : ''}</p>` : ''}
+      ${active.opened ? `<p class="subtext">Maintenance ${money(active.upkeep)} every ${active.cycle} days${active.arrears ? ' · ' + money(active.arrears) + ' overdue' : ''}. The crew uses ${active.station?.opened ? 2 : 1} food and ${active.model.drinking + (active.station?.opened ? 1 : 0)} water daily plus parts and medicine every ${active.cycle} working days.${active.model.waterPerDay ? ` The site processes ${active.model.waterPerDay} water daily while running.` : ''}</p>` : ''}
       <div class="contract-reqs" aria-label="Outpost inventory">${Object.entries(active.target).filter(([, target]) => target).map(([good, target]) =>
         `<span class="tag">${esc(goodName(good))} ${active.stores[good]}/${target}${active.inbound[good] ? ` · ${active.inbound[good]} inbound` : ''}</span>`).join('')}</div>
       ${active.started ? '' : `<div class="controls">${control('start', `Authorize assembly · ${money(active.assembly)} · ${active.buildDays} days`, active.buildBlocker)}</div>
         <p class="subtext">${esc(active.buildBlocker ?? 'The construction manifest is ready.')}</p>`}
       ${!active.transferBlocker ? `<div class="controls">${active.canDeliver.map((good) => control('deliver|' + good, 'Unload ' + (good === 'fuel' ? 'sealed fuel as drums' : goodName(good).toLowerCase()))).join('')}
         ${active.online ? ['food', 'water', 'fuel'].map((good) => control('draw|' + good, good === 'fuel' ? 'Draw one fuel drum' : 'Draw ' + good)).join('') : ''}</div>` : ''}
-      <details class="chart-stations" ${Object.keys(active.orders).length ? 'open' : ''}><summary>Fleet suppliers · ${Object.keys(active.orders).length}</summary>
+      ${this.frontierStationPanel(active, control)}
+      <details class="chart-stations" ${active.supplierCount ? 'open' : ''}><summary>Fleet suppliers · ${active.supplierCount}</summary>
         <p class="subtext">Ships buy approved cargo at the staging port and carry provisions and return fuel. Captain spending limits and the company reserve apply.</p>
-        ${active.ships.length ? `<ul class="fleet-reports">${active.ships.map(({ name, id, order, status, blocker }) => `<li><strong>${esc(name)}</strong>
+        ${active.ships.length ? `<ul class="fleet-reports">${active.ships.filter(({ order }) => order?.duty !== 'guard').map(({ name, id, order, status, blocker }) => `<li><strong>${esc(name)}</strong>
           ${order ? `<p>${esc(status)}</p>${control('recall|' + id, order.stop ? 'Returning before release' : 'Recall supplier', order.stop)}`
             : `<p class="subtext">${esc(blocker ?? 'Available for fleet supply.')}</p>${control('assign|' + id, 'Assign ' + name, blocker)}`}</li>`).join('')}</ul>` : '<p>Acquire and staff an auxiliary ship to automate deliveries.</p>'}</details>
       ${active.receipts.length ? `<details class="chart-stations"><summary>Outpost log</summary><ul class="fleet-reports">${active.receipts.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></details>` : ''}
-      <details class="chart-stations"><summary>Relinquish claim</summary><p>Release all suppliers first. The company gives up the site and anything left there.</p>
-        ${control('relinquish', `Confirm relinquishing ${active.name}`, Boolean(Object.keys(active.orders).length) ? 'Recall the suppliers first.' : null)}</details>` : '';
+      <details class="chart-stations"><summary>Relinquish claim</summary><p>Release all assigned ships first. The company gives up the site and anything left there.</p>
+        ${control('relinquish', `Confirm relinquishing ${active.name}`, Object.keys(active.orders).length ? 'Recall the assigned ships first.' : null)}</details>` : '';
     return `<section class="panel contact-dispatch" aria-label="Frontier outposts"><h2>Frontier outposts</h2>${project}
       <details class="chart-stations" ${!active && sites.some((site) => site.survey) ? 'open' : ''}><summary>Surveyed sites and rival claims</summary>
         <ul class="fleet-reports">${claimRows}</ul></details></section>`;
+  }
+
+  frontierStationPanel(active, control) {
+    const station = active.station;
+    if (!station) return '';
+    if (station.canPlan) return `<div class="controls">${control('station-plan', 'Plan orbital station and machine shop')}</div>`;
+    const watch = `<details class="chart-stations" ${station.threat || station.watch.length ? 'open' : ''}>
+      <summary>Station watch · ${station.watch.length} assigned${station.threat ? ' · rival approaching' : ''}</summary>
+      ${station.threat ? `<p class="warning">${esc(station.threat.rival)} · ETA day ${station.threat.due} · threat ${station.threat.strength} · ready watch ${station.strength}</p>` : ''}
+      <p class="subtext">Armed ships carry return fuel from staging. On watch they draw food and water from the station and use fuel to intercept.</p>
+      <ul class="fleet-reports">${active.ships.filter(({ order }) => !order || order.duty === 'guard').map(({ id, name, status, order, guardBlocker }) => {
+        const guard = station.watch.find((unit) => unit.id === id);
+        return `<li><strong>${esc(name)}</strong>
+          ${order ? `<p>${esc(status)}${guard ? ` · rating ${guard.rating}${guard.blocker ? ' · ' + esc(guard.blocker) : ' · ready'}` : ''}</p>
+            ${control('recall|' + id, order.stop ? 'Recall ordered' : 'Recall guard', order.stop)}`
+            : `<p class="subtext">${esc(guardBlocker ?? 'Available for station watch.')}</p>${control('guard|' + id, 'Post ' + name + ' to station watch', guardBlocker)}`}</li>`;
+      }).join('')}</ul>
+      ${station.reports.length ? `<ul class="fleet-reports" aria-label="Station defense reports">${station.reports.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>` : ''}</details>`;
+    return `<section class="contact-dispatch" aria-label="Station and machine shop">
+      <h3>${station.opened ? 'Orbital station and machine shop' : station.started ? `Station assembly through day ${station.started + station.days}` : 'Orbital station construction'}</h3>
+      ${!station.started ? `<p>Reserved for the build · ${Object.entries(station.manifest).map(([good, qty]) => `${station.materials[good]}/${qty} ${good === 'fuel' ? 'fuel drums' : GOODS[good].short.toLowerCase()}`).join(' · ')}</p>
+        <div class="controls">${control('station-build', `Authorize station assembly · ${money(station.assembly)} · ${station.days} days`, station.buildBlocker)}</div>
+        ${station.buildBlocker ? `<p class="subtext">${esc(station.buildBlocker)}</p>` : ''}` : ''}
+      ${station.opened ? `<p>Station integrity ${station.integrity}% · ${station.parts}/${station.factory.output} finished parts · ${station.made} made · ${station.sold} sold by fleet for ${money(station.income)}</p>
+        <p class="subtext">Each batch uses ${station.factory.metals} metals and ${station.factory.water} water to make ${station.factory.parts} parts. ${station.factoryBlocker ? esc(station.factoryBlocker) : `Next batch on day ${station.nextBatch}.`}</p>
+        <p class="subtext">Staging buyer has ${money(station.buyer)} left. Suppliers can carry booked surplus on their return. Load surplus into the flagship to sell at other ports.</p>
+        <div class="controls">
+          ${control('station-factory', station.running ? 'Pause factory' : 'Resume factory')}
+          ${control('station-export', station.exportEnabled ? 'Pause new fleet sales' : 'Sell surplus on return legs')}
+          ${control('station-collect', 'Load surplus onto flagship', station.canCollect ? null : 'Hold alongside with cargo space and finished parts available.')}
+          ${control('station-repair', `Repair station · ${station.repair.parts} parts and ${money(station.repair.cash)}`, station.repairBlocker)}
+        </div>` : ''}
+      ${watch}
+    </section>`;
   }
 
   surveyOpportunities(s, region) {

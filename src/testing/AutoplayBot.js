@@ -41,7 +41,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -53,6 +53,7 @@ export default class AutoplayBot {
     this.mining = mining;
     this.territory = territory;
     this.exerciseOutpost = exerciseOutpost;
+    this.exerciseStation = exerciseStation;
     this.contact = contact;
     this.demand = demand;
     this.exerciseHangar = exerciseHangar;
@@ -563,7 +564,18 @@ export default class AutoplayBot {
     }
     if (!active.started && !active.buildBlocker) this.act('OUTPOST_BUILD', s.outpostAction('start'));
     const ready = active.ships.find(({ blocker }) => !blocker);
-    if (ready && !Object.keys(active.orders).length) this.act('OUTPOST_ASSIGN', s.outpostAction('assign', ready.id));
+    if (ready && active.supplierCount < (this.exerciseStation ? 2 : 1)) this.act('OUTPOST_ASSIGN', s.outpostAction('assign', ready.id));
+    if (!this.exerciseStation || !active.station) return;
+    const station = active.station;
+    if (station.canPlan) { this.act('STATION_PLAN', s.outpostAction('station-plan')); return; }
+    if (!station.started && !station.buildBlocker) this.act('STATION_BUILD', s.outpostAction('station-build'));
+    if (station.started && !station.watch.length) {
+      const guard = active.ships.filter(({ guardBlocker }) => !guardBlocker)
+        .sort((a, b) => s.fleetView(s.getFleetShip(b.id)).getCombatRating() - s.fleetView(s.getFleetShip(a.id)).getCombatRating())[0];
+      if (guard) this.act('STATION_GUARD', s.outpostAction('guard', guard.id));
+    }
+    if (station.opened && !station.exportEnabled) this.act('STATION_EXPORT', s.outpostAction('station-export'));
+    if (station.opened && station.integrity < 75 && !station.repairBlocker) this.act('STATION_REPAIR', s.outpostAction('station-repair'));
   }
 
   manageMining() {

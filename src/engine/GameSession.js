@@ -300,6 +300,7 @@ export default class GameSession {
       if (wageArrears) c.wageArrears = wageArrears;
       else delete c.wageArrears;
       if (c.leavingAtPort !== true) delete c.leavingAtPort;
+      if (c.dismissAtBerth !== true) delete c.dismissAtBerth;
       if (!Number.isSafeInteger(c.civilDutiesThrough) || c.civilDutiesThrough < 1 || c.civilDutiesThrough > s.day + 14) delete c.civilDutiesThrough;
       if (!Number.isFinite(c.recoveryProgress) || c.recoveryProgress <= 0 || c.recoveryProgress >= 1 || !c.injuredDays) delete c.recoveryProgress;
       if (!Number.isSafeInteger(c.lastClinicDay) || c.lastClinicDay < 1 || c.lastClinicDay > s.day) delete c.lastClinicDay;
@@ -1443,7 +1444,8 @@ export default class GameSession {
   getMiningAssignment(id) { return Mining.fleetClaim(this, id); }
   isMiningEscort(id) { return Mining.isCompanyEscort(this, id); }
   getOtherRegularDuty(id) {
-    if (this.getOutpostAssignment(id)) return 'Frontier outpost supply';
+    const frontier = this.getOutpostAssignment(id);
+    if (frontier) return frontier.duty === 'guard' ? 'Frontier station watch' : 'Frontier outpost supply';
     if (this.getDevelopmentAssignment(id)) return 'Company project supply';
     const entry = this.getFleetShip(id);
     return entry && (ServiceRoutes.routeAssignment(this, entry) || SupplyChain.onOreRoute(this, entry) || Demand.fleetAssignment(this, entry));

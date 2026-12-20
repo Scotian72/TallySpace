@@ -41,6 +41,7 @@ export function moraleDeparture(s, person, docked, quitMult) {
 
 export function departureReason(person, day) {
   if (person.isFounder || person.isPartner) return null;
+  if (person.dismissAtBerth) return 'released';
   if (person.safetyNoticeDay != null && day >= person.safetyNoticeDay) return 'safety';
   if (person.wageArrears?.notice && person.wageArrears.notice <= day) return 'arrears';
   if (person.leavingForPay) return 'pay';
@@ -56,6 +57,7 @@ export function recordDeparture(s, person, ship, reason) {
   const willing = person.loyalty >= 30 && (reason !== 'command' || (person.captainRecord?.trust ?? 50) >= 25);
   recordPosting(s, person, ship, reasons[reason].label + ' at ' + place.short);
   person.setCaptainStatus(false);
+  delete person.dismissAtBerth;
   person.post = null;
   delete person.mentorStudent;
   delete person.apprentice;
