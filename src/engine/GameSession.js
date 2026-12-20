@@ -439,7 +439,7 @@ export default class GameSession {
       contacts: deepCopy(this.contacts),
       surveyCharts: deepCopy(this.surveyCharts),
       uncharted: deepCopy(this.uncharted),
-      outposts: deepCopy(this.outposts),
+      outposts: deepCopy(Outpost.saveOutposts(this.outposts)),
       longRoad: deepCopy(this.longRoad),
       navigationPins: [...this.navigationPins],
       demand: deepCopy(this.demand),

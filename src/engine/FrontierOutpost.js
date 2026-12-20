@@ -45,7 +45,14 @@ function blueprint(port) {
     build: { ...R.build, metals: R.build.metals + ground.metals, water: ground.drinking ? 14 : R.build.water } };
 }
 
-export const newOutposts = () => ({ races: {}, project: null });
+export const newOutposts = () => ({
+  races: {}, projects: {}, selected: null,
+  get project() { return this.projects[this.selected] ?? null; }
+});
+
+export function saveOutposts({ races, projects, selected }) {
+  return { races, projects, selected };
+}
 
 export function loadOutposts(s, raw) {
   const book = newOutposts();
@@ -55,11 +62,23 @@ export function loadOutposts(s, raw) {
     if (due && spec.rivals.includes(race.rival) && s.uncharted.regions[spec.id].charted)
       book.races[port] = { due, rival: race.rival, claimed: Boolean(race.claimed && s.day >= due) };
   }
-  const saved = raw?.project;
+  const savedProjects = raw?.projects && typeof raw.projects === 'object'
+    ? Object.values(raw.projects) : raw?.project ? [raw.project] : [];
+  const assigned = new Set();
+  for (const saved of savedProjects) {
+    if (!saved || Object.hasOwn(book.projects, saved.port)) continue;
+    const project = loadProject(s, book, saved, assigned);
+    if (project) book.projects[project.port] = project;
+  }
+  book.selected = Object.hasOwn(book.projects, raw?.selected) ? raw.selected : Object.keys(book.projects)[0] ?? null;
+  return book;
+}
+
+function loadProject(s, book, saved, assigned) {
   const spec = siteAt(saved?.port);
-  if (!spec || !s.uncharted.regions[spec.id].surveyed[saved.port] || book.races[saved.port]?.claimed) return book;
+  if (!spec || !s.uncharted.regions[spec.id].surveyed[saved.port] || book.races[saved.port]?.claimed) return null;
   const filed = dayValue(saved.filed, s.day);
-  if (!filed) return book;
+  if (!filed) return null;
   const port = saved.port;
   const started = dayValue(saved.started, s.day);
   const opened = started ? dayValue(saved.opened, s.day) : null;
@@ -78,7 +97,7 @@ export function loadOutposts(s, raw) {
   Exports.resetBuyerEscrow(project);
   for (const entry of s.fleet) {
     const order = saved.orders?.[entry.id];
-    if (!order || s.getDevelopmentAssignment(entry.id)) continue;
+    if (!order || assigned.has(entry.id) || s.getDevelopmentAssignment(entry.id)) continue;
     const duty = project.station && order.duty === 'guard' ? 'guard' : 'supply';
     if (ordersOf(project, duty) >= (duty === 'guard' ? STATION_RULES.guardSlots : R.supplierLimit)) continue;
     const phase = (duty === 'guard' ? ['load', 'deliver', 'watch', 'return'] : ['load', 'deliver', 'return']).includes(order.phase) ? order.phase : null;
@@ -93,11 +112,11 @@ export function loadOutposts(s, raw) {
     project.orders[entry.id] = { duty, phase, manifest, rate: limit(order.rate, VOYAGE_STORES.lockerCapacity),
       reserve, homeFuel: limit(order.homeFuel, 1000), shipment,
       sale, fed: dayValue(order.fed, s.day), stop: order.stop === true, tender: limit(order.tender, 1000000000) || null };
+    assigned.add(entry.id);
   }
   project.tenders = Tenders.loadTenders(saved.tenders, project, s.day, shipRoute(port), (good) => missing(project, good));
   for (const order of Object.values(project.orders)) if (!Tenders.findTender(project, order.tender)) order.tender = null;
-  book.project = project;
-  return book;
+  return project;
 }
 
 function shipRoute(port) {
@@ -106,12 +125,14 @@ function shipRoute(port) {
   return [spec.staging, spec.entry, ...local];
 }
 
-export const assignment = (s, id) => s.outposts?.project?.orders[id] ?? null;
+export const assignedProject = (s, id) => Object.values(s.outposts.projects).find(({ orders }) => Object.hasOwn(orders, id));
+export const assignment = (s, id) => assignedProject(s, id)?.orders[id] ?? null;
 
 export function supplyPassage(s, id, from, to) {
-  const order = assignment(s, id);
+  const project = assignedProject(s, id);
+  const order = project?.orders[id];
   if (!order || !['deliver', 'return'].includes(order.phase)) return false;
-  const path = shipRoute(s.outposts.project.port);
+  const path = shipRoute(project.port);
   const stop = path.indexOf(from);
   return stop >= 0 && path[stop + (order.phase === 'deliver' ? 1 : -1)] === to;
 }
@@ -154,7 +175,7 @@ function filingBlocker(s, port) {
   if (!spec || !s.uncharted.regions[spec.id].surveyed[port]) return 'Bring back a survey report first.';
   const race = s.outposts.races[port];
   if (race?.claimed) return `${race.rival} holds this site.`;
-  if (s.outposts.project) return 'The company already holds a frontier site.';
+  if (Object.hasOwn(s.outposts.projects, port)) return 'Your company already holds this site.';
   if (s.company.cash - R.filing < reserveBalance(s)) return 'The filing fee would put company cash below its operating reserve.';
   return null;
 }
@@ -195,13 +216,19 @@ function supplierBlocker(s, project, entry, duty = 'supply') {
 
 export function outpostAction(s, action, value) {
   const book = s.outposts;
+  if (action === 'select') {
+    if (!Object.hasOwn(book.projects, value)) return s.say('Choose a company frontier site.', false);
+    book.selected = value;
+    return s.say(`Managing ${nameOf(value)}.`);
+  }
   if (action === 'file') {
     const blocker = filingBlocker(s, value);
     if (blocker) return s.say(blocker, false);
     const project = { port: value, filed: s.day, started: null, opened: null, stores: blankStock(), tenders: Tenders.newTenderBook(), arrears: 0,
       online: false, workDays: 0, spending: 0, deliveries: 0, orders: {}, receipts: [] };
     pay(s, project, R.filing);
-    book.project = project;
+    book.projects[value] = project;
+    book.selected = value;
     note(s, project, `Your company filed the outpost claim at ${nameOf(value)}.`);
     return s.say(`Claim registered at ${nameOf(value)}. Deliver materials yourself, assign a fleet supplier, or open the freight board.`);
   }
@@ -249,7 +276,8 @@ export function outpostAction(s, action, value) {
     if (Object.keys(project.orders).length || project.tenders?.active.length)
       return s.say('Release ships and close active tenders before giving up the claim.', false);
     s.company.cash += project.tenders?.cash ?? 0;
-    book.project = null;
+    delete book.projects[project.port];
+    book.selected = Object.keys(book.projects)[0] ?? null;
     return s.say(`Relinquished ${nameOf(project.port)}. Anything left at the site belongs to its next occupant.`);
   }
   if ((action === 'deliver' || action === 'draw') && goods.includes(value)) return transfer(s, project, action, value);
@@ -476,9 +504,9 @@ function loadAndLeave(s, project, entry, order, path) {
 }
 
 export function runOutpostShip(s, entry) {
-  const order = assignment(s, entry.id);
+  const project = assignedProject(s, entry.id);
+  const order = project?.orders[entry.id];
   if (!order) return false;
-  const project = s.outposts.project;
   const path = shipRoute(project.port);
   const tender = Tenders.findTender(project, order.tender);
   const { location: from } = entry.ship;
@@ -550,10 +578,11 @@ export function runOutpostShip(s, entry) {
 }
 
 export function feedOutpostCrew(s, entry) {
-  const order = assignment(s, entry.id);
+  const project = assignedProject(s, entry.id);
+  const order = project?.orders[entry.id];
   if (!order?.rate || (!entry.ship.travelPlan && !systemById[entry.ship.location].wild)) return;
   if (order.reserve) transferAuxiliary(s, entry, order);
-  if (order.phase === 'watch') { Station.guardFood(s, s.outposts.project, entry, order); return; }
+  if (order.phase === 'watch') { Station.guardFood(s, project, entry, order); return; }
   consumeVoyageStores(s, entry.ship, entry.crew, (message) => Fleet.report(s, entry, message), order.rate);
 }
 
@@ -575,14 +604,16 @@ export function advanceOutposts(s) {
     Object.keys(spec.sites).forEach((port) => {
       const race = book.races[port];
       if (!race) return;
-      if (!race.claimed && race.due <= s.day && book.project?.port !== port) {
+      if (!race.claimed && race.due <= s.day && !Object.hasOwn(book.projects, port)) {
         race.claimed = true;
         s.log(`${race.rival} registered the frontier site at ${nameOf(port)}.`);
       }
     });
   }
-  const project = book.project;
-  if (!project) return;
+  for (const project of Object.values(book.projects)) advanceProject(s, project);
+}
+
+function advanceProject(s, project) {
   for (const [id, order] of Object.entries(project.orders)) {
     if (Fleet.getFleetShip(s, id)) continue;
     if (total(order.manifest)) note(s, project, 'A ship left the company with an outpost shipment aboard.');
@@ -644,12 +675,16 @@ export function advanceOutposts(s) {
 
 export function outpostView(s) {
   const project = s.outposts.project;
+  const owned = Object.values(s.outposts.projects).map((p) => ({
+    port: p.port, name: siteAt(p.port).sites[p.port].name, opened: p.opened, station: p.station?.opened,
+    colony: p.colony?.opened, population: p.colony?.population ?? 0, online: p.online
+  }));
   const sites = UNCHARTED.filter(({ id }) => s.uncharted.regions[id].charted).flatMap((spec) => Object.entries(spec.sites).map(([port, site]) => {
     const state = s.uncharted.regions[spec.id];
     return { port, name: site.name, region: spec.name, survey: state.surveyed[port], pinned: state.base === port, race: s.outposts.races[port],
       blocker: filingBlocker(s, port), ...blueprint(port) };
   }));
-  if (!project) return { sites, filing: R.filing, active: null };
+  if (!project) return { sites, owned, filing: R.filing, active: null };
   const path = shipRoute(project.port);
   const tenderBoard = Tenders.tenderView(s, project, path, (good, tender) => missing(project, good, false, tender));
   if (tenderBoard?.active.some(({ phase }) => phase === 'open')) {
@@ -657,7 +692,7 @@ export function outpostView(s) {
     for (const tender of tenderBoard.active) if (tender.phase === 'open')
       tender.ownQuotes = available.map((entry) => quoteTenderShip(s, project, entry, tender, path));
   }
-  return { sites, filing: R.filing, active: { ...project, name: siteAt(project.port).sites[project.port].name,
+  return { sites, owned, filing: R.filing, active: { ...project, name: siteAt(project.port).sites[project.port].name,
     path, assembly: R.assembly, upkeep: Station.stationUpkeep(project), cycle: R.cycle, buildDays: R.buildDays, target: targets(project),
     inbound: Object.fromEntries(goods.map((good) => [good, Object.values(project.orders).reduce((sum, order) => sum + order.manifest[good], Tenders.inboundTender(project, good))])),
     model: blueprint(project.port), buildBlocker: buildBlocker(s, project), transferBlocker: berthBlocker(s, project),
@@ -674,8 +709,14 @@ export function outpostView(s) {
 }
 
 export function outpostProblems(s) {
-  const project = s.outposts.project;
-  if (!project) return [];
+  const { projects, selected } = s.outposts;
+  const all = Object.values(projects);
+  const assignments = all.flatMap(({ orders }) => Object.keys(orders));
+  const invalid = selected !== null && !Object.hasOwn(projects, selected) || new Set(assignments).size !== assignments.length;
+  return [...(invalid ? ['Invalid frontier site selection or duplicate assignment'] : []), ...all.flatMap((project) => projectProblems(s, project))];
+}
+
+function projectProblems(s, project) {
   const spec = siteAt(project.port);
   if (!spec || !s.uncharted.regions[spec.id].surveyed[project.port] || s.outposts.races[project.port]?.claimed
     || ordersOf(project, 'supply') > R.supplierLimit || ordersOf(project, 'guard') > STATION_RULES.guardSlots || (project.opened && !project.started)

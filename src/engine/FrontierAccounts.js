@@ -1,4 +1,5 @@
 import { FRONTIER_COMMERCE as R } from '../data/frontierCommerce.js';
+import { assignedProject } from './FrontierOutpost.js';
 
 const fields = ['sales', 'station', 'colony', 'repairs', 'supplies', 'freight', 'watch', 'capital'];
 const expenses = fields.slice(1, -1);
@@ -35,7 +36,7 @@ export function record(project, day, field, value) {
 const operatingCosts = (totals) => expenses.reduce((sum, field) => sum + totals[field], 0);
 
 export function recordShip(s, id, value, field) {
-  const project = s.outposts?.project;
+  const project = assignedProject(s, id);
   const duty = project?.orders[id]?.duty;
   if (!duty) return;
   record(project, s.day, field ?? (duty === 'guard' ? 'watch' : 'freight'), value);

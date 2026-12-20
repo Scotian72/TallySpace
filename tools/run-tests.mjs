@@ -10331,13 +10331,47 @@ test('FP3 an orbital station consumes fleet deliveries, settles saved export esc
   const earlierIncome = g.outposts.project.station.income;
   const earlierSales = g.outposts.project.station.sold;
   const stationSave = g.toSave();
-  delete stationSave.outposts.project.orders[sellerId].sale.good;
+  delete stationSave.outposts.projects[stationSave.outposts.selected].orders[sellerId].sale.good;
   g = GameSession.fromSave(stationSave);
   assert.deepEqual(g.getOutpostAssignment(sellerId).sale, seller.sale);
   for (let i = 0; i < 24 && g.outposts.project.station.income === earlierIncome; i++) play(g, 1);
   assert.ok(g.outposts.project.station.sold >= earlierSales + seller.sale.units);
   assert.ok(g.outposts.project.station.income >= earlierIncome + payment);
   assert.ok(g.outposts.project.station.made >= g.outposts.project.station.sold);
+});
+
+test('FP5 owned sites advance together and keep their separate suppliers and saved selection', () => {
+  let game = newTerritoryGame({ territory: 'cinder-veil', seed: 2197, suppliers: 2 });
+  const survey = game.uncharted.regions['cinder-veil'];
+  survey.charted = game.day;
+  const [first, second] = ['veil-basin', 'veil-sluice'];
+  const ships = game.fleet.map(({ id }) => id);
+  for (const [index, port] of [first, second].entries()) {
+    survey.surveyed[port] = { day: game.day, observer: game.ship.captain.name };
+    assert.ok(game.outpostAction('file', port).ok);
+    Object.assign(game.outposts.project.stores, game.getOutpostView().active.target);
+    assert.ok(game.outpostAction('start').ok);
+    assert.ok(game.outpostAction('assign', ships[index]).ok);
+  }
+  assert.equal(game.outpostAction('assign', ships[0]).ok, false);
+  assert.equal(game.outpostAction('file', first).ok, false);
+  game = roundTrip(game);
+  assert.equal(game.outposts.selected, second);
+  assert.equal(game.getOutpostAssignment(ships[0]), game.outposts.projects[first].orders[ships[0]]);
+  assert.equal(game.getOutpostAssignment(ships[1]), game.outposts.projects[second].orders[ships[1]]);
+  assert.ok(game.outpostAction('select', first).ok);
+  play(game, 15);
+  assert.ok(game.outposts.projects[first].opened && game.outposts.projects[second].opened);
+  assert.ok(game.outposts.projects[first].deliveries > 0 && game.outposts.projects[second].deliveries > 0);
+  assert.ok(game.outposts.projects[first].accounts.totals.freight > 0 && game.outposts.projects[second].accounts.totals.freight > 0);
+  assert.equal(game.outposts.races[first].claimed, false);
+  assert.equal(game.outposts.races[second].claimed, false);
+  assert.equal(game.getOutpostView().owned.length, 2);
+  const old = game.toSave();
+  old.outposts = { project: old.outposts.projects[first], races: old.outposts.races };
+  const migrated = GameSession.fromSave(old);
+  assert.equal(migrated.outposts.selected, first);
+  assert.equal(migrated.getOutpostView().owned.length, 1);
 });
 
 function stationForColony() {

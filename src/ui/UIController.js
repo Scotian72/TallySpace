@@ -1568,10 +1568,10 @@ export default class UIController {
     const demand = s.getDemandView();
     const localDemand = demand.filter((route) => this.mapOverview || regionOf(route.from) === viewRegion || regionOf(route.to) === viewRegion);
     const local = known ? systemsIn(viewRegion) : [];
-    const outpost = s.outposts.project;
-    const outpostLabel = outpost?.colony?.opened ? `Company colony · ${outpost.colony.population} residents`
-      : outpost?.station?.opened ? (outpost.online ? 'Company orbital station' : 'Company orbital station on standby')
-      : outpost?.online ? 'Company supply depot' : 'Company outpost site';
+    const outposts = s.outposts.projects;
+    const outpostLabel = ({ colony, station, online }) => colony?.opened ? `Company colony · ${colony.population} residents`
+      : station?.opened ? (online ? 'Company orbital station' : 'Company orbital station on standby')
+      : online ? 'Company supply depot' : 'Company outpost site';
     const chartedRoute = routeLanes(s, mapDispatch ? null : this.mapSelection);
     const standing = selectedShip?.orders.dispatch ?? s.fleetCommand.groups.find(({ id }) => id === mapDispatch)?.order;
     const draft = this.itineraryDraft ?? [];
@@ -1601,7 +1601,7 @@ export default class UIController {
       region: REGIONS[viewRegion], showOwners: isContactRegion(viewRegion), route: chartedRoute, fleetRoute: remotePlot?.legs, points: pointMarks(s),
       fleet, serviceLane, chainLane, traffic: [...contactTraffic(s), ...demandTraffic(s, localDemand), ...(chainCarrier ? [chainCarrier] : [])],
       destinationHint: lookup?.port, lookupLane: lookup?.other ? [lookup.port, lookup.other].sort().join('|') : null,
-      pins: s.outposts.project ? [...new Set([...s.navigationPins, s.outposts.project.port])] : s.navigationPins,
+      pins: [...new Set([...s.navigationPins, ...Object.keys(outposts)])],
       tenderLanes: localDemand.filter(({ tender }) => tender).map(({ from, to }) => [from, to].sort().join('|')), recovery, dispatch: Boolean(mapDispatch)
     });
     const regionTabs = `<div class="map-regions" role="group" aria-label="Map controls">
@@ -1629,7 +1629,7 @@ export default class UIController {
       const wildGate = gateBetween(here.id, to.id)?.wild;
       const licenceBtn = gate && !wildGate && !s.hasGateLicence() ? `<button type="button" data-action="buy-licence" ${s.getLicenceBlocker() ? 'disabled' : ''}>Buy transit licence (${money(GATE_RULES.licencePrice)})</button>` : '';
       travelPanel = `<div class="map-travel">
-        <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">${wildGate ? 'Unmaintained jump' : 'Gate jump'} to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · ${to.wild ? outpost?.port === to.id ? outpostLabel : 'no port services' : `fuel ${money(s.fuelPriceAt(to.id))} · dock ${money(s.getDockFee(to.id))}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}`}</span>
+        <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">${wildGate ? 'Unmaintained jump' : 'Gate jump'} to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · ${to.wild ? outposts[to.id] ? outpostLabel(outposts[to.id]) : 'no port services' : `fuel ${money(s.fuelPriceAt(to.id))} · dock ${money(s.getDockFee(to.id))}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}`}</span>
         ${conditionChips(s, to.id, here.id)}
         <p class="map-travel__desc">${esc(to.description)}</p>
         <p>${s.getMiningCargo() ? `Ore passage · ${s.getMiningCargo()} ore aboard` : 'Empty run'}: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages${toll ? `, ${money(toll)} gate toll` : ''}.${s.getMiningCargo() ? ' Your buyer pays only for ore received.' : ' No pay.'}</p>
@@ -1660,7 +1660,7 @@ export default class UIController {
     } else {
       const jobs = s.contractBoard.contracts.length;
       voyage = `<div class="card voyage">
-        <div class="voyage-head">${icon('ship')}<div><h3>${here.wild ? 'Holding at ' : 'Docked at '}${esc(here.name)}</h3><p class="subtext">${esc(REGIONS[here.region].name)} · Security ${s.securityOf(here.id)}${here.wild ? ' · ' + (outpost?.port === here.id ? outpostLabel : demand.some((r) => r.station?.opened && r.to === here.id) ? 'Research station · parts purchases only' : 'No port services') : ` · fuel ${money(s.fuelPriceAt(here.id))}/unit · dock fee ${money(s.getDockFee())}/day${here.yard ? ' · shipyard' : ''}`}</p></div></div>
+        <div class="voyage-head">${icon('ship')}<div><h3>${here.wild ? 'Holding at ' : 'Docked at '}${esc(here.name)}</h3><p class="subtext">${esc(REGIONS[here.region].name)} · Security ${s.securityOf(here.id)}${here.wild ? ' · ' + (outposts[here.id] ? outpostLabel(outposts[here.id]) : demand.some((r) => r.station?.opened && r.to === here.id) ? 'Research station · parts purchases only' : 'No port services') : ` · fuel ${money(s.fuelPriceAt(here.id))}/unit · dock fee ${money(s.getDockFee())}/day${here.yard ? ' · shipyard' : ''}`}</p></div></div>
         <p>${esc(here.description)}</p>
         ${conditionChips(s, here.id)}
         ${!here.wild && isGateStation(here.id) ? gateCard(s) : ''}
@@ -1711,7 +1711,7 @@ export default class UIController {
           ${!this.mapOverview && localDemand.some(({ tender }) => tender) ? '<p class="subtext map-note">Turquoise dashes mark active supply tenders.</p>' : ''}
           ${this.mapOverview || !known ? '' : `<div class="map-legend"><span><i style="background:${securityColor(90)}"></i>safe</span><span><i style="background:${securityColor(50)}"></i>contested</span><span><i style="background:${securityColor(35)}"></i>risky</span><span><i style="background:${securityColor(10)}"></i>lawless</span><span><i class="legend-yard"></i>shipyard</span><span><i class="legend-lane legend-lane--closed"></i>lane closed</span><span><i class="legend-lane legend-lane--slow"></i>lane slow</span><span><i class="legend-gate"></i>jump gate</span>${isContactRegion(viewRegion) ? '<span><i class="legend-lane legend-lane--restricted"></i>restricted crossing</span>' : ''}</div>
           <details class="chart-stations"><summary>${REGIONS[viewRegion].wild ? 'Sites' : 'Stations'} in ${esc(REGIONS[viewRegion].name)}</summary><ul>
-            ${local.map((port) => `<li><button type="button" class="link-btn" data-travel="${port.id}" ${canTravelTo.includes(port.id) ? '' : 'disabled'}>${esc(port.name)}</button><span class="subtext">Security ${s.securityOf(port.id)}${port.wild ? '' : ` · fuel ${money(s.fuelPriceAt(port.id))}`}${port.yard ? ' · shipyard' : ''}${s.outposts.project?.port === port.id ? ' · company outpost' : s.outposts.races[port.id]?.claimed ? ` · held by ${esc(s.outposts.races[port.id].rival)}` : ''}</span></li>`).join('')}
+            ${local.map((port) => `<li><button type="button" class="link-btn" data-travel="${port.id}" ${canTravelTo.includes(port.id) ? '' : 'disabled'}>${esc(port.name)}</button><span class="subtext">Security ${s.securityOf(port.id)}${port.wild ? '' : ` · fuel ${money(s.fuelPriceAt(port.id))}`}${port.yard ? ' · shipyard' : ''}${outposts[port.id] ? ' · ' + outpostLabel(outposts[port.id]) : s.outposts.races[port.id]?.claimed ? ` · held by ${esc(s.outposts.races[port.id].rival)}` : ''}</span></li>`).join('')}
           </ul></details>${serviceLane && viewRegion === 'reach' ? '<p class="subtext map-note">The gold lane and ship mark your scheduled freight service.</p>' : ''}${chartLanes(s, viewRegion)}`}
         </div>
         <div class="bridge-side">
@@ -1921,7 +1921,7 @@ export default class UIController {
   }
 
   frontierOutpostPanel(s) {
-    const { sites, active, filing } = s.getOutpostView();
+    const { sites, active, owned, filing } = s.getOutpostView();
     if (!sites.length) return '';
     const guard = Boolean(s.guard());
     const control = (action, label, reason = null) => `<button type="button" class="btn-secondary btn-small" data-action="frontier-outpost"
@@ -1929,13 +1929,14 @@ export default class UIController {
     const goodName = (good) => good === 'fuel' ? 'Fuel drums' : GOODS[good].short;
     const claimRows = sites.map((site) => {
       const race = site.race;
-      const owner = site.port === active?.port ? 'Your company holds this site.' : race?.claimed ? `${race.rival} registered the claim.`
+      const held = owned.some(({ port }) => port === site.port);
+      const owner = held ? 'Your company holds this site.' : race?.claimed ? `${race.rival} registered the claim.`
         : race ? `${race.rival} can file on day ${race.due}.` : 'No rival filing reported.';
       return `<li><button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(site.port)}">${esc(site.name)}</button> · ${esc(site.region)}
         <p>${esc(owner)} ${site.survey ? `Surveyed day ${site.survey.day}.` : 'Survey from orbit to assess the site.'}</p>
         ${site.survey ? `<p class="subtext">${site.build.metals} metals for construction · ${site.waterPerDay ? `${site.waterPerDay} water produced per working day` : 'water imported'} · ${site.drinking} water used per day</p>
-          ${!active && !race?.claimed ? control('file|' + site.port, `File claim at ${site.name} · ${money(filing)}`, site.blocker) : ''}
-          ${!active && !race?.claimed && site.blocker ? `<p class="subtext">${esc(site.blocker)}</p>` : ''}` : ''}</li>`;
+          ${!held && !race?.claimed ? control('file|' + site.port, `File claim at ${site.name} · ${money(filing)}`, site.blocker) : ''}
+          ${!held && !race?.claimed && site.blocker ? `<p class="subtext">${esc(site.blocker)}</p>` : ''}` : ''}</li>`;
     }).join('');
     const project = active ? `<h3>${esc(active.name)} · ${active.opened ? active.online ? 'Operating' : 'On standby' : active.started ? `Assembly through day ${active.started + active.buildDays}` : 'Materials needed'}</h3>
       <p>Staging at ${esc(systemById[active.path[0]].short)} · ${active.deliveries} deliveries · ${money(active.spending)} spent${active.opened ? ` · ${active.workDays} operating days` : ''}</p>
@@ -1960,7 +1961,10 @@ export default class UIController {
       ${active.receipts.length ? `<details class="chart-stations"><summary>Outpost log</summary><ul class="fleet-reports">${active.receipts.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></details>` : ''}
       <details class="chart-stations"><summary>Relinquish claim</summary><p>Release all assigned ships first. The company gives up the site${active.colony ? ', the surface colony,' : ''} and anything left there.</p>
         ${control('relinquish', `Confirm relinquishing ${active.name}`, Object.keys(active.orders).length || active.tenders?.active.length ? 'Release ships and close active tenders first.' : null)}</details>` : '';
-    return `<section class="panel contact-dispatch" aria-label="Frontier outposts"><h2>Frontier outposts</h2>${project}
+    const roster = owned.length > 1 ? `<ul class="fleet-reports" aria-label="Company frontier sites">${owned.map((site) =>
+      `<li><strong>${esc(site.name)}</strong> · ${site.colony ? `Colony · ${site.population} residents` : site.station ? 'Orbital station' : site.opened ? 'Depot' : 'Claim'}
+        ${site.port === active.port ? '<span class="subtext"> · Managing</span>' : control('select|' + site.port, 'Manage ' + site.name)}</li>`).join('')}</ul>` : '';
+    return `<section class="panel contact-dispatch" aria-label="Frontier outposts"><h2>Frontier outposts</h2>${roster}${project}
       <details class="chart-stations" ${!active && sites.some((site) => site.survey) ? 'open' : ''}><summary>Surveyed sites and rival claims</summary>
         <ul class="fleet-reports">${claimRows}</ul></details></section>`;
   }

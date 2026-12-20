@@ -33,10 +33,10 @@ export function cashProjection(s, days = 14) {
   let rentDay = lease?.nextRent ?? null;
   let arrears = lease?.arrears ?? 0;
   let stationDue = s.development?.due;
-  const outpostOpened = s.outposts?.project?.opened;
-  const expansion = s.outposts?.project?.station;
-  const stationOpening = expansion?.opened ?? (expansion?.started ? expansion.started + STATION_RULES.days : Infinity);
-  const colonyOpened = s.outposts?.project?.colony?.opened;
+  const projects = Object.values(s.outposts?.projects ?? {}).filter(({ opened }) => opened).map((project) => ({
+    opened: project.opened, colonyOpened: project.colony?.opened, arrears: project.arrears,
+    stationOpening: project.station?.opened ?? (project.station?.started ? project.station.started + STATION_RULES.days : Infinity)
+  }));
   let upkeepArrears = s.development?.arrears ?? 0;
   let earliestGap = cash < 0 ? s.day : null;
   const rows = [];
@@ -60,7 +60,9 @@ export function cashProjection(s, days = 14) {
       upkeepArrears = 0;
       stationDue += COMPANY_SITE.cycle;
     }
-    if (outpostOpened && day > outpostOpened && (day - outpostOpened) % OUTPOST_RULES.cycle === 0) {
+    for (const { opened, stationOpening, colonyOpened, arrears: siteArrears } of projects) {
+      if (day === s.day + 1) station += siteArrears;
+      if (day <= opened || (day - opened) % OUTPOST_RULES.cycle !== 0) continue;
       station += day >= stationOpening ? STATION_RULES.upkeep : OUTPOST_RULES.upkeep;
       if (colonyOpened && day >= colonyOpened) station += COLONY_RULES.upkeep;
     }
@@ -69,7 +71,7 @@ export function cashProjection(s, days = 14) {
     const payroll = wages + (hasTeachingPay && day <= s.day + teachingDays ? HQ_RULES.teachingPay : 0);
     cash -= payroll + dockFees + loan + rent + station;
     if (cash < 0) earliestGap ??= day;
-    rows.push({ day, wages: payroll, dockFees, loan, rent, ...(s.development?.due || outpostOpened ? { station } : {}), cash });
+    rows.push({ day, wages: payroll, dockFees, loan, rent, ...(s.development?.due || projects.length ? { station } : {}), cash });
   }
   return { rows, closingCash: cash, total: s.company.cash - cash, earliestGap };
 }
