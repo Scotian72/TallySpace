@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.78)
+## 1. Where things stand (v3.6.79)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -17,6 +17,8 @@ V3.6.76 connects mature colonies to a regional supply cooperative. Fleet supplie
 V3.6.77 lets colonies commission freight. A company can put up its own ship or fund a regional carrier's bid. Deliveries reserve warehouse space, and the receipt captures partial deliveries, missed deadlines and costs.
 
 V3.6.78 adds a colony operations desk for failures and relief calls. Three additional surface facilities support larger settlements, and two orbital industries convert cargo to useful local supplies.
+
+V3.6.79 adds the Brine March and Vane Chain, and a survey crossing into the Hush Deep. New relief, industrial, and shadow work puts the regional yards, clinics, mines and two pirate docks on the economy. Specialised hulls, certified tech and locally recruited crew support those jobs.
 
 V3.6.73 grows the frontier claim into an orbital station and a parts factory. The company ships in inputs, ships out surplus through a finite staging buyer, and posts armed guards. Rival approaches now produce notices and battle reports, with repairable infrastructure damage and lost inventory when a watch fails.
 

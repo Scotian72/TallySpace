@@ -174,6 +174,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.76 | Frontier trade | Sell local food, water and factory goods by fleet and compare fleet sales with the costs of keeping the colony and station open. |
 | v3.6.77 | Colony freight tenders | Fund a freight account, take bids from existing carriers or use a company ship, and see what physically arrives. |
 | v3.6.78 | Colony operations | Respond to civilian aid calls and equipment failures, expand surface services, and process cargo in two new orbital industries. |
+| v3.6.79 | Frontier routes and new fleets | Add two settled regions and the Hush Deep with new colony candidates, mines, pirate docks, hulls, technology and crew. |
 | v3.6.66 | Unmarked territories | Chart three more wild territories, compare six future base sites and save likely import needs. |
 | v3.6.65 | Ashfall Verge | Provision a flagship for a jump beyond Far Berth. Race salvage crews or survey and pin a site for a future base. |
 | v3.6.56 | Tight weeks | Preserve working cash with a priced one-time deferral or a smaller fuel purchase. The company still owes the full balance. |

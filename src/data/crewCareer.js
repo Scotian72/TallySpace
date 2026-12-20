@@ -33,5 +33,7 @@ export const TRAINING_PORTS = {
   'iron-choir-keel': { name: 'Bent Keel Salvage School', skill: 'engineering', days: 4, fee: 1200 },
   'gloam-tract-eye': { name: 'Black Eye Survey Lab', skill: 'navigation', days: 4, fee: 1420 },
   'blue-terminus-bridge': { name: 'Far Bridge Damage Control', skill: 'tactical', days: 4, fee: 1450 },
-  'cinder-anchorage': { name: 'Kiln Anchorage Dispatch School', skill: 'command', days: 3, fee: 1175 }
+  'cinder-anchorage': { name: 'Kiln Anchorage Dispatch School', skill: 'command', days: 3, fee: 1175 },
+  'brine-march-tide': { name: 'Tidewatch Relief School', skill: 'command', days: 3, fee: 1075 },
+  'vane-chain-keel': { name: 'Lantern Flight and Yard School', skill: 'engineering', days: 4, fee: 1440 }
 };

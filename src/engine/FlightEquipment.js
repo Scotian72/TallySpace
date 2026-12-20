@@ -9,8 +9,11 @@ export const droneTasks = {
   'drone-repair': { label: 'Launch repair drones', blurb: 'Patch up to six points on damaged drives, sensors or weapons during this round.' }
 };
 
+export const missileCapacity = (mount) => COMPONENTS.hardpoints.options[mount]?.missiles ?? 0;
+export const weaponKind = (mount) => missileCapacity(mount) ? 'missile' : COMPONENTS.hardpoints.options[mount]?.weapon ?? (mount === 'rail' ? 'rail' : 'cannon');
+
 export function maxStores(ship) {
-  return { missiles: ship.design?.hardpoints === 'missiles' ? 4 : 0,
+  return { missiles: missileCapacity(ship.design?.hardpoints),
     drones: ship.design?.mission === 'drones' ? FRAMES[ship.design.frame]?.droneCapacity ?? 3 : 0,
     ...(ship.design?.mission === 'probes' ? { probes: ship.design.frame === 'tender' ? 6 : 4 } : {}) };
 }
@@ -67,7 +70,14 @@ export function armourFactor(armour, damageType, powered = false) {
   if (armour === 'spaced') return { blast: 0.68, kinetic: 0.9, penetrator: 1.05 }[damageType] ?? 1;
   if (armour === 'reactive') return damageType === 'penetrator' && powered ? 0.58 : 1;
   if (armour === 'heavy' && damageType === 'penetrator') return 1.10;
+  if (armour === 'laminate') return { kinetic: 0.79, penetrator: 0.80, blast: 1.13 }[damageType] ?? 1;
+  if (armour === 'ablative') return { kinetic: 0.94, penetrator: 1.16, blast: 0.59 }[damageType] ?? 1;
   return 1;
+}
+
+export function pointDefense(ship) {
+  return ship.compartments.weaponsBay >= 45 && supportsPoweredEquipment(ship)
+    ? COMPONENTS.hardpoints.options[ship.design?.hardpoints]?.pointDefense ?? 1 : 1;
 }
 
 export const jammerReady = (ship) => ship.design?.mission === 'jammer' && ship.compartments.sensors >= 55 && ship.compartments.reactor >= 40 && supportsPoweredEquipment(ship);

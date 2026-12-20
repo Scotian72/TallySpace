@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.78**. See the [fleet growth and ship design audit](docs/FLEET-GROWTH-v3.6.68.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.79**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -250,6 +250,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.79 — Brine March, Vane Chain and the Hush Deep
+
+- Two settled regions and a survey-only frontier add 17 approaches, taking the atlas to 154 locations in 27 regions. Mine two new deposits, visit two pirate repair havens, and compare three Hush Deep colony sites.
+- The 12 new staffed ports have public decks, named recruits and 72 local commissions. Relief and industrial companies run funded freight routes of their own.
+- Three hull frames, four regional hull classes, additional armour and hardpoints, four local recruit professions and new fittings support relief, survey, freight and protection work. The seven-volley rack uses real ordnance, and defence autocannons depend on working ship systems. Certified relief and survey gear have faction clearance requirements and costlier illicit alternatives.
 
 ### v3.6.78 — Colony industry, maintenance and relief
 

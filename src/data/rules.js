@@ -118,7 +118,7 @@ export const familyOf = (type) => Object.keys(CONTRACT_FAMILIES).find((f) => CON
 // Combat: the ship's rating (weapons, armour and the best tactical hand)
 // against the job's threat, which grows with its risk.
 export const COMBAT = {
-  weaponBase: { heavy: 60, light: 35, rail: 57, missiles: 61, none: 0 },
+  weaponBase: { heavy: 60, light: 35, rail: 57, missiles: 61, needle: 44, rackBank: 66, screen: 31, none: 0 },
   starterWeapons: { 'old-corvette': 45, 'old-freighter': 25, 'old-cutter': 18, skiff: 12, petrel: 52 },
   turretBonus: 15,
   threatBase: 20,

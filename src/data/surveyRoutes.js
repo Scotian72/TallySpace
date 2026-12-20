@@ -43,6 +43,12 @@ export const SURVEY_CORRIDORS = [
     lead: 'Two notice boards disagree on how long a relief shuttle was actually missing.'
   },
   {
+    id: 'soundings-link', name: 'Soundings Link', from: 'brine-march-listen', to: 'vane-chain-keel', days: 2,
+    exits: [[545, 89, 'Vane Chain'], [44, 81, 'Brine March']],
+    sites: ['brine-march-buoy-ledger', 'vane-chain-vane-receiver', 'vane-chain-bent-loom'],
+    lead: 'A relief pilot and a yard tug each logged the same return ping. Compare a pair of fixes to chart the link.'
+  },
+  {
     id: 'breaker-turn', name: 'Breaker’s Turn', from: 'basalt-reaches-sump', to: 'gloam-tract-lee', days: 3,
     exits: [[560, 303, 'Gloam'], [386, 303, 'Basalt']],
     sites: ['basalt-reaches-discard-road', 'basalt-reaches-magnetite-teeth', 'gloam-tract-lost-finder'],

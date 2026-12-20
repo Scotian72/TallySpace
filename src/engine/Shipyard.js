@@ -26,7 +26,7 @@ function registryNumber(rng) { return `NC-${rng.int(1000, 9999)}`; }
 
 function usedListing(s, systemId, index) {
   const { rng } = s;
-  const specialty = index === 0 && Object.keys(SHIP_CLASSES).find((id) => SHIP_CLASSES[id].yard === systemId);
+  const specialty = Object.keys(SHIP_CLASSES).filter((id) => SHIP_CLASSES[id].yard === systemId)[index];
   const classId = specialty || rng.pick(CLASS_IDS);
   const cls = SHIP_CLASSES[classId];
   const ageYears = rng.int(4, 26);

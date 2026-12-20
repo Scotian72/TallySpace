@@ -208,6 +208,7 @@ export const FLEET_CALLS = [
     id: 'captain-raise',
     context: 'docked',
     weight: 6,
+    paidCaptainOnly: true,
     condition: (s, e) => {
       const r = e.ship.captain?.captainRecord;
       return Boolean(r) && r.jobs >= 6 && s.day - r.since >= 60 && s.day - (r.lastRaiseDay ?? r.since) >= 120;
@@ -231,6 +232,7 @@ export const FLEET_CALLS = [
     id: 'captain-poached',
     context: 'docked',
     weight: 4,
+    paidCaptainOnly: true,
     condition: (s, e) => (e.ship.captain?.captainRecord?.jobs ?? 0) >= 8 || (e.ship.captain?.level ?? 1) >= 4,
     title: 'Another Offer',
     text: ({ ctx }) => `A rival outfit at ${ctx.here} has offered ${ctx.captain} a ship of their own. ${ctx.captain} is telling you first, which says something.`,

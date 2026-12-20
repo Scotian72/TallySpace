@@ -23,5 +23,7 @@ export const COMPANY_HQ_SITES = {
   'juniper-sound-school': { name: 'Hartsail Berth Offices', weeklyRent: 1350, berths: 6 },
   'iron-choir-keel': { name: 'Bent Keel Workshop Offices', weeklyRent: 1900, berths: 6 },
   'gloam-tract-eye': { name: 'Black Eye Field Offices', weeklyRent: 1950, berths: 4 },
-  'blue-terminus-bridge': { name: 'Far Bridge Industrial Offices', weeklyRent: 2400, berths: 8 }
+  'blue-terminus-bridge': { name: 'Far Bridge Industrial Offices', weeklyRent: 2400, berths: 8 },
+  'brine-march-tide': { name: 'Tidewatch Relief Offices', weeklyRent: 1480, berths: 6 },
+  'vane-chain-keel': { name: 'Lantern Freight Offices', weeklyRent: 1780, berths: 6 }
 };

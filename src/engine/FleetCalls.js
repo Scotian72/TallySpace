@@ -70,6 +70,8 @@ function checkOdds(s, entry, check) {
 }
 
 const contextFits = (call, docked) => call.context === 'any' || call.context === (docked ? 'docked' : 'transit');
+const payFits = (s, entry, call) => !call.paidCaptainOnly
+  || (entry.ship.captain && s.crewDailyPay(entry.ship.captain, entry) > 0);
 const atFrontierWithoutPort = (s, entry) => s.getOutpostAssignment(entry.id)
   && (entry.ship.travelPlan || systemById[entry.ship.location].wild);
 
@@ -89,7 +91,7 @@ export function maybeFleetCall(s, entry) {
   const recent = entry.callHistory ?? [];
   const ctxProbe = buildContext(s, entry, null);
   const candidates = FLEET_CALLS.filter((c) => !c.followUpOnly && contextFits(c, docked) && !recent.includes(c.id)
-    && (!c.condition || c.condition(s, entry, ctxProbe)));
+    && payFits(s, entry, c) && (!c.condition || c.condition(s, entry, ctxProbe)));
   if (!candidates.length) return null;
   const total = candidates.reduce((sum, c) => sum + c.weight, 0);
   let roll = s.rng.next() * total;
@@ -101,7 +103,7 @@ export function maybeFleetCall(s, entry) {
 // waits for you or, under "captain decides", is settled on the spot.
 export function startFleetCall(s, entry, callId, origin = null, ctx = null) {
   const call = fleetCallsById[callId];
-  if (!call) return null;
+  if (!call || !payFits(s, entry, call)) return null;
   ctx = ctx ?? buildContext(s, entry, origin);
   if (origin) ctx.origin = origin;
   const captain = entry.ship.captain;
@@ -137,6 +139,10 @@ export function resolveFleetCall(s, optionIndex, { delegated = false } = {}) {
   const entry = getFleetShip(s, pending.entryId);
   const call = fleetCallsById[pending.id];
   if (!entry || !call) { s.pendingFleetCall = null; return { ok: false, message: 'That ship is no longer in your fleet.' }; }
+  if (!payFits(s, entry, call)) {
+    s.pendingFleetCall = null;
+    return { ok: true, message: 'The call is closed. The captain has no daily wage to renegotiate.' };
+  }
   const index = Number(optionIndex);
   const option = call.options[index];
   const view = pending.options[index];

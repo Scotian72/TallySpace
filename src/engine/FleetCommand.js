@@ -20,7 +20,7 @@ import { contractGrowth } from './Growth.js';
 import { recordSurveyJob } from './SurveyCharts.js';
 import { lanePlaces } from './Course.js';
 import { smallCraftOf } from '../data/smallCraft.js';
-import { droneBlocker, armourName } from './FlightEquipment.js';
+import { droneBlocker, armourName, weaponKind } from './FlightEquipment.js';
 import * as Remote from './RemoteFleetCombat.js';
 import { assignedElsewhere, patrolWaitingForApproval, reliefInProgress, viewAssistance } from './CombatRelief.js';
 import { loadOperations, recordOperations } from './OperatingAccounts.js';
@@ -453,10 +453,11 @@ function suggestedRole(view) {
   const ship = view.ship;
   const d = ship.design;
   if (d?.mission === 'lab') return 'science';
-  if (d?.mission === 'drones' && (d.hardpoints === 'rail' || d.hardpoints === 'missiles')) return 'strike';
+  const gun = weaponKind(d?.hardpoints);
+  if (d?.mission === 'drones' && gun !== 'cannon') return 'strike';
   if (d?.mission === 'drones') return 'support';
   if (d?.sensors === 'array' || d?.sensors === 'passive') return 'survey';
-  if (d?.hardpoints === 'rail' || d?.hardpoints === 'missiles' || (d?.hardpoints === 'heavy' && view.getCargoCapacity() <= 150)) return 'escort';
+  if (gun !== 'cannon' || d?.hardpoints === 'screen' || (d?.hardpoints === 'heavy' && view.getCargoCapacity() <= 150)) return 'escort';
   return smallCraftOf(ship)?.fleetRole ?? (view.getCargoCapacity() >= 140 ? 'cargo' : view.getCombatRating() >= 35 ? 'escort' : 'survey');
 }
 

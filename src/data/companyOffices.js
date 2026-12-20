@@ -12,7 +12,9 @@ export const COMPANY_OFFICES = {
   juniper: { port: 'juniper-sound-post', contact: 'Rae Nnadi', minimumRep: 38, minimumStanding: 60 },
   choir: { port: 'iron-choir-keel', contact: 'Masa Greene', minimumRep: 45, minimumStanding: 65 },
   gloam: { port: 'gloam-tract-lee', contact: 'Lira Dax', minimumRep: 46, minimumStanding: 68 },
-  terminus: { port: 'blue-terminus-bridge', contact: 'Kayla Breen', minimumRep: 50, minimumStanding: 70 }
+  terminus: { port: 'blue-terminus-bridge', contact: 'Kayla Breen', minimumRep: 50, minimumStanding: 70 },
+  brine: { port: 'brine-march-listen', contact: 'Tova Marek', minimumRep: 40, minimumStanding: 62 },
+  vane: { port: 'vane-chain-keel', contact: 'Quinn Belo', minimumRep: 45, minimumStanding: 66 }
 };
 
 export const COUNTER_RATE = 1.08;

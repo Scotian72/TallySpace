@@ -19,6 +19,7 @@ export default class CrewGenerator {
   constructor({ rng, archetypes, traits }) {
     this.rng = rng;
     this.archetypes = archetypes;
+    this.generalArchetypes = archetypes.filter((archetype) => !archetype.localOnly);
     this.traits = traits;
   }
 
@@ -34,7 +35,7 @@ export default class CrewGenerator {
 
   generateCandidate(professions = null) {
     const local = professions && this.archetypes.filter(({ name }) => professions.includes(name));
-    const archetype = this.rng.pick(local?.length ? local : this.archetypes);
+    const archetype = this.rng.pick(local?.length ? local : this.generalArchetypes.length ? this.generalArchetypes : this.archetypes);
     const name = `${this.rng.pick(FIRST_NAMES)} ${this.rng.pick(LAST_NAMES)}`;
     const attributes = Object.fromEntries(
       Object.entries(archetype.baseAttributes).map(([key, base]) => [key, Math.max(1, Math.min(100, base + this.rng.int(-10, 10)))])
@@ -45,11 +46,11 @@ export default class CrewGenerator {
     while (picked.size < traitCount) picked.add(this.rng.pick(this.traits));
     const traits = [...picked];
 
-    const rolePreference = attributes.navigation >= attributes.engineering && attributes.navigation >= attributes.command
+    const rolePreference = archetype.role ?? (attributes.navigation >= attributes.engineering && attributes.navigation >= attributes.command
       ? 'navigation'
       : attributes.engineering >= attributes.command
         ? 'engineering'
-        : 'command';
+        : 'command');
 
     const wageVariance = this.rng.int(-20, 30);
     const wage = Math.max(90, archetype.wage + wageVariance);

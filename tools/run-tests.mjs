@@ -33,6 +33,7 @@ import { generateCompanionCandidates } from '../src/data/companionTemplates.js';
 import { DIFFICULTIES, MODULES, TRAIT_EFFECTS, CONTRACT_TYPES } from '../src/data/rules.js';
 import * as Work from '../src/engine/Work.js';
 import { FOCUS_OPTIONS, evaluateOffer, fleetView, launchFleetLeg, planFleetLeg, spend } from '../src/engine/Fleet.js';
+import { armourFactor, maxStores, pointDefense, stores } from '../src/engine/FlightEquipment.js';
 import { consumeVoyageStores } from '../src/engine/VoyageStores.js';
 import { OUTPOST_RULES } from '../src/data/frontierOutpost.js';
 import { STATION_RULES } from '../src/data/frontierStation.js';
@@ -1330,6 +1331,28 @@ test('FL18 a saved radio call for a ship that is gone is dropped on load', () =>
   assert.equal(loaded.pendingFleetCall, null);
   assert.deepEqual(loaded.fleetFollowUps, []);
   assert.equal(loaded.canAdvance(), true);
+});
+
+test('FL19 wage-based radio calls respect unpaid captains and still raise paid wages', () => {
+  const { g, e } = dockedFleet();
+  const captain = e.ship.captain;
+  captain.wage = 0;
+  captain.baseWage = 0;
+  assert.equal(startFleetCall(g, e, 'captain-raise'), null);
+  assert.equal(startFleetCall(g, e, 'captain-poached'), null);
+  captain.wage = 400;
+  captain.baseWage = 400;
+  assert.ok(startFleetCall(g, e, 'captain-raise'));
+  const loaded = roundTrip(g);
+  assert.ok(g.chooseFleetCallOption(0).ok);
+  assert.equal(captain.wage, 460);
+  const unpaid = loaded.fleet[0].ship.captain;
+  unpaid.wage = 0;
+  unpaid.baseWage = 0;
+  const loyalty = unpaid.loyalty;
+  assert.match(loaded.chooseFleetCallOption(0).message, /no daily wage/);
+  assert.equal(loaded.pendingFleetCall, null);
+  assert.equal(unpaid.loyalty, loyalty);
 });
 
 // -------------------------------------------------------------- the Reach
@@ -3570,19 +3593,19 @@ test('SR9 a successful company departure releases standby without paying the sai
   assert.equal(active.credits, SERVICE_ROUTE.standbyBooking);
 });
 
-test('AT1 the atlas has 137 approach points and a two-way chart for every lane', () => {
+test('AT1 the atlas has 154 approach points and a two-way chart for every lane', () => {
   assert.equal(FRONTIER.length, 6);
   assert.equal(CONTACT_REGIONS.length, 2);
-  assert.equal(OUTER_REGIONS.length, 10);
-  assert.equal(Object.keys(REGIONS).length, 24);
-  assert.equal(FRONTIER_STATIONS.length, 125);
-  assert.equal(Object.keys(FRONTIER_PLACES).length, 229);
-  assert.equal(systems.length, 137);
-  assert.equal(Object.keys(PLACES).length, 251);
-  assert.equal(Regions.GATES.length, 35);
+  assert.equal(OUTER_REGIONS.length, 12);
+  assert.equal(Object.keys(REGIONS).length, 27);
+  assert.equal(FRONTIER_STATIONS.length, 142);
+  assert.equal(Object.keys(FRONTIER_PLACES).length, 256);
+  assert.equal(systems.length, 154);
+  assert.equal(Object.keys(PLACES).length, 278);
+  assert.equal(Regions.GATES.length, 39);
   assert.equal(new Set(systems.map((port) => port.id)).size, systems.length);
   const laneCount = new Set(systems.flatMap((a) => a.connectedSystems.map((b) => Reach.laneKey(a.id, b)))).size;
-  assert.equal(laneCount, 230);
+  assert.equal(laneCount, 257);
   const namedLanes = new Set(LANE_PLACES.map(([a, b]) => Reach.laneKey(a, b)));
   assert.equal(namedLanes.size, laneCount);
   for (const port of systems) {
@@ -7083,7 +7106,7 @@ test('OC5 a newly completed fleet command can be reviewed once for trust and pra
   assert.equal(roundTrip(back).fleetCommandAction('captain-review', entry.id, 'coached').ok, false);
 });
 
-test('FW1 all 348 frontier commissions use playable local lanes, real contract types and distinct briefs', () => {
+test('FW1 all 420 frontier commissions use playable local lanes, real contract types and distinct briefs', () => {
   const stations = OUTER_REGIONS.flatMap(({ stations }) => stations.map(({ id }) => id)).sort();
   assert.deepEqual(Object.keys(OUTER_WORK).sort(), stations);
   let count = 0;
@@ -7096,7 +7119,7 @@ test('FW1 all 348 frontier commissions use playable local lanes, real contract t
       count++;
     }
   }
-  assert.equal(count, 348);
+  assert.equal(count, 420);
 });
 
 test('FW2 the local commission uses one board slot and rotates on the world calendar', () => {
@@ -7734,7 +7757,7 @@ test('OF1 every outer sector has a real freight corridor, three firms and a conn
     }
     assert.equal(upstream, 'vesta');
   }
-  assert.equal(firms.size, 30);
+  assert.equal(firms.size, OUTER_DEMAND_ROUTES.length * 3);
 });
 
 test('OF2 a passed outer food tender sails under its named carrier and pays from the local accounts', () => {
@@ -7882,20 +7905,20 @@ test('TL3 a supervised scheduled freight load keeps its own terms and charges th
   assert.deepEqual(Demand.demandProblems(g), []);
 });
 
-test('OY1 six outer yards carry their distinctive hulls with components available at the same yard', () => {
-  assert.equal(Object.keys(OUTER_SHIP_CLASSES).length, 6);
+test('OY1 outer yards carry their distinctive hulls with components available at the same yard', () => {
+  assert.equal(Object.keys(OUTER_SHIP_CLASSES).length, 10);
   for (const [id, ship] of Object.entries(OUTER_SHIP_CLASSES)) {
     const g = newTestGame();
     g.ship.location = ship.yard;
     Yard.refreshShipMarket(g);
     assert.ok(systemById[ship.yard].yard);
-    assert.equal(g.getShipMarket()[0].classId, id);
+    assert.ok(g.getShipMarket().some(({ classId }) => classId === id), id);
     assert.equal(Yard.designYardBlocker(ship.design, ship.yard), null);
     assert.ok(Yard.designYardBlocker(ship.design, 'new-canaan').includes(systemById[ship.yard].short));
     assert.ok(searchMap(g, ship.name, 'equipment').results.some(({ port }) => port === ship.yard));
   }
   const parts = Object.values(OUTER_SHIP_PARTS).flatMap((slot) => Object.values(slot));
-  assert.equal(parts.length, 6);
+  assert.equal(parts.length, 10);
   assert.ok(parts.every(({ yard }) => systemById[yard].yard));
 });
 
@@ -10637,6 +10660,64 @@ test('CL9 orbital industries take capital, turn real inputs into stock and prese
   assert.ok(project.colony.oreUsed >= 8);
   assert.ok(game.outpostAction('industry', 'casting').ok);
   assert.equal(project.industry.casting.running, false);
+});
+
+test('OY4 frontier defence fittings use the same ammunition, power and damage rules as existing mounts', () => {
+  let game = newTestGame();
+  const fitted = (id) => buildShip({ design: SHIP_CLASSES[id].design, name: SHIP_CLASSES[id].name, location: SHIP_CLASSES[id].yard, classId: id });
+  const picket = fitted('flagPicket');
+  game.ship = picket;
+  game.company.fleet[0] = picket;
+  assert.equal(maxStores(picket).missiles, 7);
+  assert.equal(stores(picket, 'missiles'), 7);
+  assert.equal(Work.combatParts(game).guns, 66);
+  game = roundTrip(game);
+  assert.equal(stores(game.ship, 'missiles'), 7);
+  Combat.startCombat(game, 'raiders', { threat: 36 });
+  game.combatRound('standoff');
+  assert.equal(stores(game.ship, 'missiles'), 6);
+  game.ship.ordnance.missiles = 0;
+  assert.equal(Work.combatParts(game).guns, 35);
+  assert.ok(armourFactor('ablative', 'blast') < armourFactor('laminate', 'blast'));
+  assert.ok(armourFactor('laminate', 'penetrator') < armourFactor('ablative', 'penetrator'));
+  const relief = fitted('brineMercy');
+  assert.ok(pointDefense(relief) < 1);
+  relief.compartments.weaponsBay = 20;
+  assert.equal(pointDefense(relief), 1);
+});
+
+test('OY5 frontier certified gear checks port standing and the pirate broker charges a premium and heat', () => {
+  const game = newTestGame();
+  const id = 'lantern-survey-computer';
+  game.company.cash = 200000;
+  game.ship.location = 'vane-chain-keel';
+  assert.match(game.getModuleBlocker(id), /standing/);
+  game.ship.location = 'vane-chain-toll';
+  const before = game.company.cash;
+  const heat = game.heat;
+  assert.ok(game.buyModule(id).ok);
+  assert.equal(game.company.cash, before - 67200);
+  assert.ok(game.heat > heat);
+  assert.ok(game.hasModule(id));
+});
+
+test('FP4 the Hush Deep crossing reaches a physical site where a surveyed outpost claim can persist', () => {
+  let game = newTerritoryGame({ territory: 'hush-deep', seed: 48114, suppliers: 0 });
+  const wild = UNCHARTED.find(({ id }) => id === 'hush-deep');
+  assert.ok(game.territoryAction('pack').ok);
+  assert.ok(game.territoryAction('reserve').ok);
+  assert.ok(game.travel(wild.entry).ok);
+  play(game, 8);
+  assert.equal(game.ship.location, wild.entry);
+  assert.ok(game.travel('hush-tarn').ok);
+  play(game, 6);
+  assert.equal(game.ship.location, 'hush-tarn');
+  assert.ok(game.territoryAction('survey').ok);
+  assert.ok(game.outpostAction('file', 'hush-tarn').ok);
+  game = roundTrip(game);
+  assert.equal(game.getOutpostView().active.name, 'Sparrow Tarn');
+  assert.equal(game.getOutpostView().active.path[0], 'brine-march-listen');
+  assert.equal(game.getOutpostView().active.model.waterPerDay, 3);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

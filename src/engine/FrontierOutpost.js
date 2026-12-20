@@ -25,6 +25,7 @@ import { FRONTIER_COMMERCE } from '../data/frontierCommerce.js';
 import * as Tenders from './FrontierTenders.js';
 import * as Incidents from './FrontierIncidents.js';
 import * as Industry from './FrontierIndustry.js';
+import { tollFor } from './Regions.js';
 
 const groups = Object.fromEntries(UNCHARTED.flatMap((spec) => Object.keys(spec.sites).map((port) => [port, spec])));
 const goods = Object.keys(R.build);
@@ -287,6 +288,21 @@ function assignTender(s, project, tender, id) {
   Object.assign(tender, { phase: 'own', ship: id, shipName: entry.ship.name, awarded: s.day });
   note(s, project, `${entry.ship.name} assigned to tender ${tender.id} on the company account.`);
   return s.say(`${entry.ship.name} will load the tender from staging, deliver it, and report the round-trip operating cost.`);
+}
+
+function quoteTenderShip(s, project, entry, tender, path) {
+  const depot = path[0];
+  const view = Fleet.fleetView(s, entry);
+  const trip = roundTrip(view, path, fuelBuffer(project, false));
+  const rationLots = trip.days * Math.max(1, Math.ceil(entry.crew.length / VOYAGE_STORES.peoplePerLot));
+  const duty = trip.days * Fleet.crewPay(s, entry);
+  const fuel = trip.fuel * s.fuelPriceAt(depot);
+  const rations = ['food', 'water'].reduce((sum, good) => sum + Trade.quote(s, depot, good, rationLots, 'buy').total, 0);
+  const tolls = path.slice(1).reduce((sum, to, index) => sum + tollFor(s, path[index], to, entry.ship) + tollFor(s, to, path[index], entry.ship), 0);
+  const drums = Math.ceil(Math.max(0, trip.fuel - view.getFuelCapacity()) / R.fuelPerDrum);
+  const units = Math.max(0, Math.min(tender.units, view.getCargoCapacity() - drums));
+  const material = Trade.quote(s, depot, tender.good, units, 'buy').total;
+  return { id: entry.id, name: entry.ship.name, units, days: trip.days, cost: duty + fuel + rations + tolls + material };
 }
 
 function transfer(s, project, action, good) {
@@ -633,12 +649,18 @@ export function outpostView(s) {
   }));
   if (!project) return { sites, filing: R.filing, active: null };
   const path = shipRoute(project.port);
+  const tenderBoard = Tenders.tenderView(s, project, path, (good, tender) => missing(project, good, false, tender));
+  if (tenderBoard?.active.some(({ phase }) => phase === 'open')) {
+    const available = s.fleet.filter((entry) => !tenderShipBlocker(s, project, entry));
+    for (const tender of tenderBoard.active) if (tender.phase === 'open')
+      tender.ownQuotes = available.map((entry) => quoteTenderShip(s, project, entry, tender, path));
+  }
   return { sites, filing: R.filing, active: { ...project, name: siteAt(project.port).sites[project.port].name,
     path, assembly: R.assembly, upkeep: Station.stationUpkeep(project), cycle: R.cycle, buildDays: R.buildDays, target: targets(project),
     inbound: Object.fromEntries(goods.map((good) => [good, Object.values(project.orders).reduce((sum, order) => sum + order.manifest[good], Tenders.inboundTender(project, good))])),
     model: blueprint(project.port), buildBlocker: buildBlocker(s, project), transferBlocker: berthBlocker(s, project),
     accounts: Accounts.accountsView(project, s.day), commerce: Commerce.commerceView(project, path[0]),
-    tenders: Tenders.tenderView(s, project, path, (good, tender) => missing(project, good, false, tender)),
+    tenders: tenderBoard,
     incidents: Incidents.incidentView(project), industry: Industry.industryView(s, project, targets(project)),
     canDeliver: goods.filter((good) => missing(project, good) && (good === 'fuel' ? s.uncharted.reserve >= R.fuelPerDrum : s.market.hold[good]?.qty > 0)),
     station: Station.stationView(s, project), colony: Colony.colonyView(s, project), supplierCount: ordersOf(project, 'supply'),

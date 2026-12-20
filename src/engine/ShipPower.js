@@ -7,7 +7,7 @@ const loads = {
   hold: { expanded: 1, coldchain: 2, other: 0 },
   armor: { reactive: 4, other: 0 },
   sensors: { basic: 1, nav: 2, passive: 2, array: 4, other: 3 },
-  hardpoints: { none: 0, light: 2, heavy: 4, rail: 7, missiles: 3, other: 2 },
+  hardpoints: { none: 0, light: 2, heavy: 4, rail: 7, missiles: 3, needle: 5, rackBank: 4, screen: 4, other: 2 },
   mission: { empty: 0, lab: 4, drones: 5, jammer: 5, probes: 3, other: 0 },
   quarters: { comfort: 1, other: 0 }
 };
@@ -18,9 +18,10 @@ export function designPower(design) {
   const plant = COMPONENTS.reactor.options[design?.reactor] ?? COMPONENTS.reactor.options.standard;
   const draw = Object.fromEntries(Object.entries(loads).map(([slot, options]) =>
     [slot, options[design?.[slot] ?? defaults[slot]] ?? options.other]));
-  const demand = support[frame.id] + Object.values(draw).reduce((sum, value) => sum + value, 0);
+  const hotel = frame.hotel ?? support[frame.id];
+  const demand = hotel + Object.values(draw).reduce((sum, value) => sum + value, 0);
   const capacity = frame.output + plant.output;
-  return { capacity, demand, margin: capacity - demand, draw, hotel: support[frame.id] };
+  return { capacity, demand, margin: capacity - demand, draw, hotel };
 }
 
 export function shipPower(ship) {

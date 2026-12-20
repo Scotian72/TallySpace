@@ -6,7 +6,7 @@ import { noteJobMoment } from './CrewJobMemory.js';
 import { holdValueAtCost } from './Trade.js';
 import { onFight } from './Factions.js';
 import { TACTICS, ENEMIES, COMBAT_RULES as R } from '../data/combat.js';
-import { DIFFICULTIES } from '../data/rules.js';
+import { COMBAT, DIFFICULTIES } from '../data/rules.js';
 import { combatParts, threatOf } from './Work.js';
 import { modValue } from './Modifiers.js';
 import { applyEffects } from './EventDirector.js';
@@ -14,7 +14,7 @@ import { practise } from './Growth.js';
 import * as Sorties from './CarrierSorties.js';
 import { assembleFormation, battlePlan, cleanFormation, finishFormation, formationView, orderBlocker } from './BattleFormation.js';
 import { supportsPoweredEquipment } from './ShipPower.js';
-import { armourFactor, armourName, droneBlocker, droneTasks, jammerReady, repairTargets, spendStore, stores } from './FlightEquipment.js';
+import { armourFactor, armourName, droneBlocker, droneTasks, jammerReady, pointDefense, repairTargets, spendStore, stores, weaponKind } from './FlightEquipment.js';
 import { shieldCrewMember } from './Robotics.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -56,6 +56,7 @@ function mine(s, wing, id = 'flagship') {
     platingName: armourName(s.ship),
     poweredPlates: s.ship.compartments.reactor >= 55 && supportsPoweredEquipment(s.ship),
     jamming: jammerReady(s.ship),
+    pointDefense: pointDefense(s.ship),
     missiles: stores(s.ship, 'missiles'),
     drones: stores(s.ship, 'drones'),
     armour: parts.armour,
@@ -112,8 +113,9 @@ export function startCombat(s, enemyId, { threat = 50, contract = null, formatio
 
 function playerWeapon(me, tactic, range) {
   if (tactic === 'drone-strike') return weapons.drone;
-  if (me.mount === 'rail') return weapons.rail;
-  if (me.mount === 'missiles' && me.missiles && range === 'long') return weapons.missile;
+  const kind = weaponKind(me.mount);
+  if (kind === 'rail') return weapons.rail;
+  if (kind === 'missile' && me.missiles && range === 'long') return weapons.missile;
   return weapons.cannon;
 }
 
@@ -130,7 +132,8 @@ function yourHit(c, me, tactic, weapon, range = rangeFor(c, tactic)) {
 
 function yourDamage(c, me, tactic, weapon, range = rangeFor(c, tactic)) {
   const e = ENEMIES[c.enemy];
-  const guns = weapon === weapons.drone ? 38 : weapon === weapons.cannon && me.mount === 'missiles' && me.missiles ? me.guns * 35 / 61 : me.guns;
+  const guns = weapon === weapons.drone ? 38 : weapon === weapons.cannon && weaponKind(me.mount) === 'missile' && me.missiles
+    ? me.guns * COMBAT.weaponBase.light / COMBAT.weaponBase[me.mount] : me.guns;
   const base = guns * R.damage[range] * weapon[range + 'Damage'] * (1 - e.armour / 100)
     * armourFactor(e.plating, weapon.type, c.enemyHull >= 55) * (tactic === 'evade' ? 0.5 : 1);
   return [Math.round(base * R.damage.spread[0]), Math.round(base * R.damage.spread[1])];
@@ -151,7 +154,7 @@ function theirDamage(s, c, me, tactic, weapon) {
   const range = rangeFor(c, tactic);
   const severity = DIFFICULTIES[s.difficulty]?.eventSeverity ?? 1;
   const base = c.enemyGuns * R.enemyDamage[range] * (1 - me.armour / 150) * me.damageMult * severity
-    * armourFactor(me.plating, weapon.type, me.poweredPlates);
+    * armourFactor(me.plating, weapon.type, me.poweredPlates) * (weapon.type === 'blast' ? me.pointDefense : 1);
   return [Math.round(base * R.damage.spread[0]), Math.round(base * R.damage.spread[1])];
 }
 

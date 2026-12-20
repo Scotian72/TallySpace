@@ -11,7 +11,11 @@ const archetypes = {
   guard: ['Security Contractor', 'tactical', 193],
   navy: ['Ex-Navy Officer', 'command', 228],
   breaker: ['Salvage Rat', 'engineering', 144],
-  runner: ['Black Market Runner', 'navigation', 175]
+  runner: ['Black Market Runner', 'navigation', 175],
+  coordinator: ['Relief Coordinator', 'command', 192],
+  pressure: ['Pressure Technician', 'engineering', 202],
+  convoy: ['Convoy Gunnery Chief', 'tactical', 228],
+  quartermaster: ['Expedition Quartermaster', 'command', 180]
 };
 
 // Home, name, pronouns, trade, trait, working skill, potential, terms,
@@ -190,7 +194,43 @@ const recruits = [
     'He asks to run a paired damage-control check with the oldest tools aboard so nobody assumes they’ve failed before trying.'],
   ['blue-terminus-proof', 'Rin Sorrel', 'they', 'pilot', 'Patient', 83, 96, 'legal',
     'I’ll sign a chart when I’ve flown it a second time. Until then I’ll tell you how sure I am.',
-    'They want to mark the approach that went right for reasons the ship has not yet proved.']
+    'They want to mark the approach that went right for reasons the ship has not yet proved.'],
+  ['brine-march-tide', 'Amina Saye', 'she', 'coordinator', 'Patient', 77, 90, 'civilian',
+    'I kept the relief queue in chalk after the desk lost its power. The patients remembered the names longer than the office did.',
+    'She asks the crew to write down which families are still waiting after the first relief run.'],
+  ['brine-march-seam', 'Tavian Bel', 'he', 'pressure', 'Methodical', 85, 78, 'legal',
+    'My old skipper could hear a leak in her sleep. I can tell you which inspection was signed by the wrong person.',
+    'He would like to compare a rushed shift change with a proper pressure watch.'],
+  ['brine-march-listen', 'Ari Fenn', 'they', 'quartermaster', 'Quiet', 72, 94, '',
+    'Two weeks beyond Highwater taught me to count the fuel on the way home first.',
+    'They bring a list of the emergency supplies the ship actually used, with the forgotten items circled.'],
+  ['brine-march-flag', 'Bo Kwan', 'he', 'convoy', 'Practical', 87, 75, 'legal',
+    'I used to screen the Flag’s paying traffic. I am looking for a captain who puts the loaded freighter in the middle.',
+    'He wants to rehearse the first response to a missile warning with both watches.'],
+  ['brine-march-lock', 'Sima Daru', 'she', 'clerk', 'Precise', 68, 86, 'legal',
+    'I used to keep an empty berth open for relief. The gate office sees it as a missing receipt.',
+    'She compares the gate ledger with the ship’s arrival time and points out the unrecorded wait.'],
+  ['brine-march-baffle', 'Ren Alcott', 'they', 'fitter', 'Stubborn', 83, 80, '',
+    'The works asks me to sign spare parts before the crates are open. I want the job where it matters what is in them.',
+    'They ask for a second watch to confirm which fitting overheated.'],
+  ['vane-chain-shear', 'Cora Ibanez', 'she', 'pilot', 'Disciplined', 80, 83, 'legal',
+    'I have flown the gate queue both directions in the same watch. I would like one day when the return was planned first.',
+    'She offers a briefing that moves the longest part of a heavy convoy to the quietest watch.'],
+  ['vane-chain-keel', 'Luma Serrano', 'she', 'pressure', 'Precise', 81, 92, '',
+    'I helped fit the first packet with a hatch I could reach while the hold was full. I want to find out if it works after a season away.',
+    'She wants to time the engineering watch opening a service passage with the cargo still secured.'],
+  ['vane-chain-flats', 'Olan Reed', 'he', 'breaker', 'Steady', 75, 88, 'civilian',
+    'I can hear a hopper jam from the bunk room. I left the old dig when they broke the tow order twice in a week.',
+    'He wants to identify what shifts first in a hold that is loaded from one end.'],
+  ['vane-chain-press', 'Demi Okeke', 'she', 'quartermaster', 'Methodical', 75, 86, '',
+    'I know how many shifts of bar a forge can hold. I would like one manifest where we can see whose name is at the other end.',
+    'She lists the arrears on the last bar order and proposes a simpler handover.'],
+  ['vane-chain-mercy', 'Finch Osei', 'they', 'coordinator', 'Empathetic', 73, 91, 'civilian',
+    'I moved the people who could walk first. The ferry crew came back for everyone else when their day shift ended.',
+    'They want the next watch to keep the relief passage clear until every passenger is aboard.'],
+  ['vane-chain-toll', 'Cian Amadi', 'they', 'runner', 'Fixer', 76, 83, '',
+    'The pier charged the whole watch for a tug we never saw. I want to learn what a company looks like when someone reads the receipt.',
+    'They pull a wrinkled bill from a pocket and ask how the captain checks a disputed charge.']
 ];
 
 export const OUTER_CREW = recruits.map(([station, name, pronouns, background, trait, skill, hiddenPotential, terms, pitch, request]) => {

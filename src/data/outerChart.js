@@ -137,7 +137,33 @@ const sectors = [
     ], [
       [0, 1, 'Departure Ledger', 'traffic'], [0, 2, 'Blue Ice Steps', 'ice'], [1, 3, 'Wick Shadow', 'deep'],
       [1, 4, 'Proof Chain', 'signal', 'Archive Current', 'ion'], [2, 4, 'Long Ice', 'ice'], [3, 4, 'Bridge Register', 'signal', 'First Return Wreck', 'wrecks']
-    ], 'End-of-line repairs and deep scouting at the far end of the Winter Span.', 'There are five staffed destinations around the Terminus. The last gate links them to the rest of the chart, but repairs and inbound crews can take time.')
+    ], 'End-of-line repairs and deep scouting at the far end of the Winter Span.', 'There are five staffed destinations around the Terminus. The last gate links them to the rest of the chart, but repairs and inbound crews can take time.'),
+  sector('brine-march', 'The Brine March', 'Brine March', [82, 29], 'fan', ['#164e63', '#67e8f9'],
+    { types: ['Emergency Delivery', 'Freight'], rate: 1.22, broker: 'Tidewatch Mutual Aid' }, [
+      ['lock', 'Highwater Lock', 'Highwater', 'gate', 'union', ['water'], ['food', 'medicine'], 'The gate crews hold a berth for any ship carrying urgent aid.'],
+      ['tide', 'Tidewatch Colony', 'Tidewatch', 'clinic', 'freeholds', ['medicine'], ['water', 'parts', 'food'], 'A salt storm forced the settlers to move the clinic into a retired shuttle hangar.'],
+      ['seam', 'Glass Salt Seam', 'Glass Salt', 'mine', 'freeholds', ['ore', 'water'], ['parts', 'food'], 'Crews alternate shifts between a rich seam and a sheltered ice cut.'],
+      ['baffle', 'Baffle Works', 'Baffle', 'refinery', 'consortium', ['metals', 'parts'], ['ore', 'water'], 'The works keeps rolling orders for concentrate, even when the salt dust closes the short lane.'],
+      ['listen', 'Listening House', 'Listening', 'survey', 'union', ['salvage', 'parts'], ['medicine', 'water'], 'The staff follow irregular bearings from a silent beacon. A small tuning yard builds long-range rescue tenders.', { yard: true }],
+      ['flag', 'Drowned Flag', 'Drowned Flag', 'pirate', 'freeholds', ['salvage', 'arms'], ['medicine', 'parts'], 'The yard takes cash, asks who vouched for you, and never asks what the hold used to contain.']
+    ], [
+      [0, 1, 'Tide Channel', 'traffic'], [0, 2, 'Salt Marker', 'ice'], [0, 4, 'Buoy Ledger', 'signal'],
+      [1, 3, 'Drainage Run', 'traffic'], [1, 4, 'Listening Drift', 'signal'], [2, 3, 'Bitter Lens', 'belt'],
+      [2, 5, 'Flag Wake', 'wrecks'], [3, 4, 'Clear Brine', 'ion'], [4, 5, 'Unreturned Bearings', 'deep']
+    ], 'Ice freight, medical aid and a pirate repair yard on the lee side.', 'The March lives on salt-ice shipping and mutual aid. Convoys carry medical stock outward and put concentrate in the hold for the return.'),
+  sector('vane-chain', 'The Vane Chain', 'Vane Chain', [31, 83], 'arc', ['#4c1d95', '#f0abfc'],
+    { types: ['Mining', 'Escort', 'Survey'], rate: 1.24, broker: 'Vane Lane Cooperative' }, [
+      ['shear', 'Shear Gate', 'Shear', 'gate', 'freeholds', ['parts'], ['food', 'water'], 'A dispatch bell sorts refinery queues from passing escorts.'],
+      ['keel', 'Keel Lantern Yard', 'Keel Lantern', 'yard', 'union', ['parts', 'salvage'], ['metals', 'food'], 'The yard sells quick-turn freight frames and parts for ships taking a harder route.'],
+      ['flats', 'Rattle Flats', 'Rattle Flats', 'mine', 'freeholds', ['ore'], ['water', 'medicine'], 'Shallow concentrate pockets are easy to work and uncomfortable to defend.'],
+      ['press', 'Crown Press', 'Crown Press', 'refinery', 'consortium', ['metals'], ['ore', 'parts', 'water'], 'The press pays by assay and keeps a board of recent carrier losses.'],
+      ['mercy', 'Little Vane Settlement', 'Little Vane', 'farm', 'freeholds', ['food'], ['water', 'medicine'], 'The surface launches refrigerated food and takes on passengers after storms.'],
+      ['toll', 'Toll Ash Pier', 'Toll Ash', 'pirate', 'freeholds', ['arms', 'salvage'], ['medicine', 'food'], 'Several crews use the same repair beam. Their colours stay outside the airlock.']
+    ], [
+      [0, 1, 'Gate Teeth', 'traffic'], [0, 2, 'Rattling Stones', 'belt'], [0, 4, 'Low Vane', 'deep'],
+      [1, 3, 'Press Approach', 'traffic'], [1, 4, 'Vane Receiver', 'signal'], [2, 3, 'Rattle Cut', 'belt'],
+      [2, 5, 'Cold Toll', 'wrecks'], [3, 4, 'Farm Orbit', 'traffic'], [4, 5, 'Bent Loom', 'ion']
+    ], 'Refinery work, fast yards, vulnerable ore routes and a pirate refuge.', 'The mines and food shuttles pay for escorts. Captains who do not want to pay for escorts can risk the back lane to Toll Ash.')
 ];
 
 const siteId = (region, station) => region + '-' + station;
@@ -156,8 +182,8 @@ export function outerRegions(station) {
       }
       return [siteId(region.id, stops[from][0]), siteId(region.id, stops[to][0]), ...keys];
     });
-    const stations = stops.map(([id, name, short, service, owner, makes, needs, text], i) =>
-      station(siteId(region.id, id), name, short, ...layouts[layout][i], service, owner, makes, needs, text));
+    const stations = stops.map(([id, name, short, service, owner, makes, needs, text, overrides], i) =>
+      station(siteId(region.id, id), name, short, ...layouts[layout][i], service, owner, makes, needs, text, overrides));
     return { ...region, work, stations, lanes, areas, startStanding: 24, payMult: 1.18 };
   });
 }
@@ -175,6 +201,8 @@ export function outerGates(gate) {
     gate('lattice-gloam', 'mirror-basin-lattice', 'gloam-tract-candle', [565, 123, 'Gloam'], [25, 169, 'Mirror Basin']),
     gate('shelf-blue', 'winter-span-shelf', 'blue-terminus-glass', [525, 332, 'Terminus'], [27, 292, 'Winter Span'], 2),
     gate('fender-saw', 'anchor-fens-fender', 'juniper-sound-saw', [520, 72, 'Juniper'], [541, 241, 'Anchor Fens']),
-    gate('phase-thread', 'signal-reach-phase', 'gloam-tract-thread', [553, 96, 'Gloam'], [563, 133, 'Signal Reach'])
+    gate('phase-thread', 'signal-reach-phase', 'gloam-tract-thread', [553, 96, 'Gloam'], [563, 133, 'Signal Reach']),
+    gate('blanket-highwater', 'winter-span-blanket', 'brine-march-lock', [477, 39, 'Brine March'], [30, 148, 'Winter Span'], 2),
+    gate('choir-shear', 'iron-choir-choir', 'vane-chain-shear', [550, 107, 'Vane Chain'], [29, 271, 'Iron Choir'], 2)
   ];
 }

@@ -1969,8 +1969,10 @@ export default class UIController {
     const board = active.incidents;
     if (!board) return '';
     const list = (items) => Object.entries(items).map(([good, qty]) => `${qty} ${GOODS[good].short.toLowerCase()}`).join(', ');
+    const rations = Math.max(1, active.colony.daily);
     return `<section class="contact-dispatch" aria-label="Colony operations">
       <h3>Colony operations</h3>
+      <p class="subtext">Surface runway before new production or imports · food ${Math.floor(active.colony.stock.food / rations)} days · water ${Math.floor(active.colony.stock.water / rations)} days.</p>
       ${board.active.map((request) => `<div class="card"><strong>${esc(request.label)}</strong>
         <p class="${request.overdue ? 'warning' : 'subtext'}">${request.overdue ? 'Overdue' : 'Response due day ' + request.due}
           · Surface supplies · ${esc(list(request.supplies))}</p>
@@ -2016,8 +2018,11 @@ export default class UIController {
         ${t.phase === 'open' ? `<p>${t.bids.length ? 'Company bids' : 'Open for company bids'}</p>
           <ul>${t.bids.map((b) => `<li>${esc(b.firm)} · about ${money(b.quote)} · ${b.days} flight days · ${b.protected >= 0.75 ? 'escorted' : b.protected >= 0.5 ? 'convoy flight' : 'light cover'}
             ${control('tender-award|' + t.id + ':' + b.id, `Award to ${b.firm} · ${money(b.escrow)} escrow`, b.escrow > book.cash ? 'Fund the freight account first.' : t.room < t.units ? 'Not enough warehouse space.' : null)}</li>`).join('')}</ul>
-          <div class="controls">${active.ships.map(({ id, name, tenderBlocker }) =>
-            control('tender-own|' + t.id + ':' + id, 'Send ' + name, tenderBlocker)).join('')}${control('tender-cancel|' + t.id, 'Cancel tender')}</div>`
+          ${t.ownQuotes.length ? `<p class="subtext">Company estimates cover the staging round trip including cargo, crew, rations, fuel and tolls.</p>
+            <ul>${t.ownQuotes.map(({ id, name, units, days, cost }) => `<li>${esc(name)} · ${units} units · about ${money(cost)} · ${days} round-trip days
+              ${control('tender-own|' + t.id + ':' + id, 'Send ' + name)}</li>`).join('')}</ul>`
+            : '<p class="subtext">No company freighter is available for this tender.</p>'}
+          ${control('tender-cancel|' + t.id, 'Cancel tender')}`
           : `<p>${esc(t.carrier)} · ${esc(progress(t))}</p><p class="subtext">${money(t.spent)} spent${t.escrow ? ' · ' + money(t.escrow) + ' still held' : ''}</p>
             ${t.phase === 'pickup' ? control('tender-cancel|' + t.id, 'Cancel before pickup') : ''}`}</li>`).join('')}</ul>
       ${book.history.length ? `<details class="chart-stations" open><summary>Delivery receipts</summary><ul class="fleet-reports">${book.history.map((t) =>

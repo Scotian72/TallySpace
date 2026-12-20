@@ -22,5 +22,7 @@ export const SHADOW_PORTS = {
   'pale-reef': { broker: 'Reef Night Desk', to: 'wrens-edge', cargo: 'unmarked clinic supplies' },
   'wrens-edge': { broker: 'Wren Salvage Exchange', to: 'pale-reef', cargo: 'unregistered salvage drives' },
   'ember-wells': { broker: 'The Last Hoist', to: 'slag-hook', cargo: 'bonded cutting packs' },
-  'slag-hook': { broker: 'Hook Back Office', to: 'ember-wells', cargo: 'off-book furnace controls' }
+  'slag-hook': { broker: 'Hook Back Office', to: 'ember-wells', cargo: 'off-book furnace controls' },
+  'brine-march-flag': { broker: 'Drowned Flag Brokerage', to: 'brine-march-seam', cargo: 'undeclared spare drives' },
+  'vane-chain-toll': { broker: 'Toll Ash Dock Office', to: 'vane-chain-flats', cargo: 'bonded restraint packs' }
 };

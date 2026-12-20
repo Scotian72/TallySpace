@@ -23,5 +23,7 @@ export const CREDENTIALS = {
   'juniper-sound-school': { title: 'Remote Route Piloting', jobs: ['Scouting', 'Emergency Delivery'] },
   'iron-choir-keel': { title: 'Salvage Rigging', jobs: ['Salvage Lead', 'Scrapping'] },
   'gloam-tract-eye': { title: 'Prospecting Survey', jobs: ['Survey', 'Prospecting'], sweep: true },
-  'blue-terminus-bridge': { title: 'Convoy Damage Control', jobs: ['Escort', 'Emergency Delivery'], rescue: 'raiders' }
+  'blue-terminus-bridge': { title: 'Convoy Damage Control', jobs: ['Escort', 'Emergency Delivery'], rescue: 'raiders' },
+  'brine-march-tide': { title: 'Frontier Relief Logistics', jobs: ['Emergency Delivery', 'Passenger'], rescue: 'drive' },
+  'vane-chain-keel': { title: 'Remote Yard and Ore Handling', jobs: ['Freight', 'Mining', 'Scrapping'] }
 };

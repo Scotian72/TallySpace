@@ -1,4 +1,5 @@
 import { formatTallies } from '../currency.js';
+import { weaponKind } from '../engine/FlightEquipment.js';
 // Procedural SVG art: icons, crew portraits, the sector map, and the ship
 // schematic. Everything is drawn from game state, so there are no image files
 // to ship and every crew member and ship looks consistent between sessions.
@@ -486,19 +487,20 @@ export function shipProfile(design, { condition = null, label = '', seed = 'ship
   }
 
   // Hardpoints: one or two turrets on the spine.
-  const turrets = d.hardpoints === 'heavy' ? 2 : d.hardpoints === 'light' ? 1 : 0;
+  const turretKind = weaponKind(d.hardpoints);
+  const turrets = d.hardpoints === 'heavy' || d.hardpoints === 'screen' ? 2 : d.hardpoints === 'light' ? 1 : 0;
   for (let i = 0; i < turrets; i += 1) {
     const tx = x0 + look.len * (0.55 + i * 0.14);
     const ty = (d.armor === 'heavy' ? top - 4 : top);
     parts.push(`<rect x="${tx - 6}" y="${ty - 6}" width="12" height="6" rx="2" fill="#334155" stroke="#f87171"/><path d="M${tx} ${ty - 4} L${tx - 16} ${ty - 9}" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>`);
   }
 
-  if (d.hardpoints === 'rail') {
+  if (turretKind === 'rail') {
     const x = x0 + look.len * 0.60;
     parts.push(`<rect x="${x - 34}" y="${top - 9}" width="47" height="5" rx="1" fill="#8491a2" stroke="#cbd5e1"/>`);
   }
-  if (d.hardpoints === 'missiles' || d.mission === 'drones') {
-    const x = x0 + look.len * (d.hardpoints === 'missiles' ? 0.62 : 0.72);
+  if (turretKind === 'missile' || d.mission === 'drones') {
+    const x = x0 + look.len * (turretKind === 'missile' ? 0.62 : 0.72);
     parts.push(`<path d="M${x} ${top + 6} h24 v${look.h - 12} h-24 z" fill="#26374a" stroke="#8295a3" stroke-dasharray="3 2"/>`);
   }
 

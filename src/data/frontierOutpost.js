@@ -17,5 +17,8 @@ export const OUTPOST_SITES = {
   'vesper-vault': { water: 2, metals: -8 },
   'vesper-spine': { water: 0, metals: -4, drinking: 2 },
   'rime-well': { water: 3, metals: 4 },
-  'rime-moraine': { water: 0, metals: -10, drinking: 2 }
+  'rime-moraine': { water: 0, metals: -10, drinking: 2 },
+  'hush-tarn': { water: 3, metals: 9 },
+  'hush-lamp': { water: 0, metals: -15, drinking: 2 },
+  'hush-trestle': { water: 1, metals: -4 }
 };

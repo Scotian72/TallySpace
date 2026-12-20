@@ -44,6 +44,21 @@ export const FRAMES = {
     id: 'bulk', name: 'Bulk frame', blurb: 'A deep-space workhorse. The biggest jobs in the Reach, and the biggest payroll.',
     output: 35, price: 318000, buildDays: 35, layout: 'bulk', length: 275,
     minCrew: 6, optimalCrew: 11, maxCrew: 16, utilitySlots: 5, fuelCapacity: 165, dailyFuel: 7, cargoCapacity: 380, contractScale: 2.15
+  },
+  packet: {
+    id: 'packet', name: 'Frontier packet', yard: 'vane-chain-keel', blurb: 'A lean regional freighter with enough tankage to run an unserviced return leg.',
+    output: 21, hotel: 3, price: 154000, buildDays: 17, layout: 'old-cutter', length: 163,
+    minCrew: 2, optimalCrew: 4, maxCrew: 6, utilitySlots: 3, fuelCapacity: 112, dailyFuel: 3, cargoCapacity: 112, contractScale: 0.95
+  },
+  relief: {
+    id: 'relief', name: 'Relief tender', yard: 'brine-march-listen', blurb: 'A deep-range auxiliary with space for passengers and equipment.',
+    output: 26, hotel: 5, price: 186000, buildDays: 22, layout: 'old-corvette', length: 181,
+    minCrew: 3, optimalCrew: 5, maxCrew: 9, utilitySlots: 4, fuelCapacity: 140, dailyFuel: 4, cargoCapacity: 105, contractScale: 1.1
+  },
+  picket: {
+    id: 'picket', name: 'Picket frame', yard: 'brine-march-flag', blurb: 'A compact escort with a large power budget and a narrow hold.',
+    output: 29, hotel: 4, price: 181000, buildDays: 21, layout: 'old-corvette', length: 172,
+    minCrew: 3, optimalCrew: 5, maxCrew: 7, utilitySlots: 4, fuelCapacity: 103, dailyFuel: 4, cargoCapacity: 71, contractScale: 1.05
   }
 };
 
@@ -83,7 +98,9 @@ export const COMPONENTS = {
       standard: { name: 'Standard plating', price: 15000, effects: {}, blurb: 'Yard standard.' },
       heavy: { name: 'Heavy plating', price: 42000, effects: { damageMult: 0.75, speedMult: 0.95 }, blurb: '25% less hull damage, 5% slower.' },
       spaced: { name: 'Spaced armour', price: 35000, effects: { cargo: -12, speedMult: 0.97 }, blurb: 'Excellent against missile blasts and fragments. Takes twelve units of cargo space.' },
-      reactive: { name: 'Electrified reactive plates', price: 52000, effects: { fuelUseMult: 1.08 }, blurb: 'Powered plates help disperse magnetically guided penetrators while the reactor is healthy. Adds 8% fuel use.' }
+      reactive: { name: 'Electrified reactive plates', price: 52000, effects: { fuelUseMult: 1.08 }, blurb: 'Powered plates help disperse magnetically guided penetrators while the reactor is healthy. Adds 8% fuel use.' },
+      laminate: { name: 'Rill laminate armour', yard: 'vane-chain-keel', price: 43000, effects: { cargo: -9, speedMult: 0.96 }, blurb: 'Better against kinetic and penetrator hits. Added layers take cargo room and perform poorly against blast.' },
+      ablative: { name: 'Blast-shedding armour', yard: 'brine-march-flag', price: 48000, effects: { cargo: -13, fuelUseMult: 1.04 }, blurb: 'Strong against blast, especially missiles. Penetrating fire gets through more easily.' }
     }
   },
   sensors: {
@@ -103,7 +120,10 @@ export const COMPONENTS = {
       light: { name: 'Autocannon turret', price: 16000, effects: {}, blurb: 'Enough to take escort work.' },
       heavy: { name: 'Twin autocannons', price: 46000, effects: { success_Escort: 10, eventCheck: 2 }, blurb: '+10% escort success. Strongest up close.' },
       rail: { name: 'Railgun battery', price: 58000, effects: { cargo: -10, fuelUseMult: 1.06, success_Escort: 8 }, blurb: 'Accurate at stand-off range. Its power hardware takes space and fuel.' },
-      missiles: { name: 'Guided missile rack', price: 51000, effects: { cargo: -16, success_Escort: 6 }, blurb: 'Four strong long-range volleys. Jammers and screening can spoil the guidance. A small gun covers an empty rack or close quarters.' }
+      missiles: { name: 'Guided missile rack', price: 51000, missiles: 4, effects: { cargo: -16, success_Escort: 6 }, blurb: 'Four strong long-range volleys. Jammers and screening can spoil the guidance. A small gun covers an empty rack or close quarters.' },
+      needle: { name: 'Light rail mount', yard: 'vane-chain-keel', weapon: 'rail', price: 36000, effects: { cargo: -6, success_Escort: 4 }, blurb: 'Long-range accuracy at lower power demand and lower striking strength than a full rail battery.' },
+      rackBank: { name: 'Extended missile magazine', yard: 'brine-march-flag', missiles: 7, price: 63000, effects: { cargo: -27, success_Escort: 7 }, blurb: 'Seven guided volleys. Extra magazines take hold space. Empty racks fall back to a light gun.' },
+      screen: { name: 'Defence autocannons', yard: 'brine-march-listen', pointDefense: 0.76, price: 39500, effects: { cargo: -4, success_Escort: 5 }, blurb: 'Reduces incoming missile damage with working weapons and reactor. Light direct fire.' }
     }
   },
   mission: {

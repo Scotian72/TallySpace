@@ -20,6 +20,20 @@ export const RESTRICTED_FITTINGS = {
     effects: { fuelUseMult: 0.78, repairCostMult: 0.88, wearMult: 0.88 },
     blurb: 'Recovers reaction mass and stabilizes the drive. Replaces engine tunes and Longward baffles.',
   },
+  'tidewatch-relief-suite': {
+    name: 'Tidewatch Relief Suite', family: 'Medical', tier: 2, price: 28600, yard: 'brine-march-tide', fieldInstall: true,
+    seller: 'Tidewatch Mutual Aid', standing: 57, faction: 'freeholds', clearance: 52,
+    replaces: ['med-bay', 'tidewatch-aid-locker'], black: { port: 'brine-march-flag', price: 42200, heat: 14 },
+    effects: { 'success_Emergency Delivery': 10, healMult: 1.19, cargo: -8 },
+    blurb: 'Protected medical stores for relief voyages. Replaces ordinary med-bay fittings and takes eight cargo spaces.',
+  },
+  'lantern-survey-computer': {
+    name: 'Lantern Long-baseline Computer', family: 'Sensors', tier: 3, price: 47800, yard: 'vane-chain-keel',
+    seller: 'Keel Lantern Survey Bureau', standing: 70, faction: 'union', clearance: 64,
+    replaces: ['sensor-suite', 'tideglass-receiver'], black: { port: 'vane-chain-toll', price: 67200, heat: 19 },
+    effects: { success_Survey: 15, success_Scouting: 11, scan: 28, fuelUseMult: 1.05 },
+    blurb: 'Refines weak bearings and long-range reconnaissance at the cost of higher power use. Replaces standard survey fittings.',
+  },
 };
 
 export const SHADOW_FITTING_RESTOCK = 21;

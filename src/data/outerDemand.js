@@ -83,6 +83,22 @@ export const OUTER_CORRIDORS = [
       ['proof-hall-metals', 'Proof Hall Metals Line', 'regional', 'Heavy metals and dock steel', 'blue-terminus-proof'],
       ['bridge-gantry-cartage', 'Bridge Gantry Cartage', 'local', 'Far-range yard cartage', 'blue-terminus-bridge'],
       ['final-marker-freight', 'Final Marker Industrial Freight', 'interregional', 'Remote steel and recovery freight', 'blue-terminus-wick']
+    ]),
+  corridor('brine', 'brine-march', 'brine-march-tide', 'brine-march-listen', 'medicine',
+    { qty: 22, starts: 26, broker: 'Listening House Field Stores', reserve: 29000, base: 7200, draw: 3, produce: 4, incomePerUnit: 470 },
+    { source: 'mirror', good: 'water', use: 'Basin Lip water supplies the clinic workshops at Tidewatch.' },
+    [
+      ['tidewatch-carriage', 'Tidewatch Carriage', 'regional', 'Clinic freight and cold-chain haulage', 'brine-march-tide'],
+      ['baffle-dispatch', 'Baffle Local Dispatch', 'local', 'Workshop and relief cargo', 'brine-march-baffle'],
+      ['highwater-coop', 'Highwater Convoy Cooperative', 'interregional', 'Medical freight and remote duty', 'brine-march-lock']
+    ]),
+  corridor('vane', 'vane-chain', 'vane-chain-press', 'vane-chain-keel', 'metals',
+    { qty: 32, starts: 30, broker: 'Keel Lantern Plate Desk', reserve: 32000, base: 8100, draw: 4, produce: 5, incomePerUnit: 440 },
+    { source: 'basalt', good: 'water', use: 'Cinder Spine coolant keeps the Crown Press rolls turning.' },
+    [
+      ['crown-press-freight', 'Crown Press Freight', 'regional', 'Industrial freight and escort', 'vane-chain-press'],
+      ['shear-shuttle', 'Shear Shuttle Board', 'local', 'Local mine and yard carriage', 'vane-chain-shear'],
+      ['vane-independent', 'Vane Independent Dispatch', 'interregional', 'Plate transport and provision runs', 'vane-chain-keel']
     ])
 ];
 

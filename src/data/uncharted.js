@@ -123,6 +123,37 @@ export const UNCHARTED = [
     lanes: [['rime-loom', 'rime-debris', 'rime-needles', 'rime-rubble'], ['rime-loom', 'rime-well', 'rime-needles', 'rime-mist'],
       ['rime-debris', 'rime-moraine', 'rime-rubble', 'rime-dark'], ['rime-well', 'rime-moraine', 'rime-mist', 'rime-cross'],
       ['rime-debris', 'rime-well', 'rime-cross']]
+  },
+  {
+    id: 'hush-deep', name: 'The Hush Deep', short: 'Hush Deep', atlas: [96, 11], nebula: ['#134e4a', '#44305a'],
+    crossing: 'hush-bearing', staging: 'brine-march-listen', entry: 'hush-chime', wreck: 'hush-plate',
+    packedDays: 20, cacheFuel: 6, threat: 63, rivalDays: [12, 19], rivals: ['Shoal Bell Recovery', 'Harrow Survey Union'],
+    salvageUnits: 29, towFee: 15000,
+    blurb: 'Three claim candidates beyond an abandoned brine survey beacon.',
+    description: 'There is no fuel depot. A low-signature approach shelters the Tarn, while the exposed plateau has better ore and no workable ice.',
+    bearing: { name: 'Hush Bearing', days: 3, exits: [[550, 60, 'Hush Deep'], [37, 207, 'Listening House']],
+      sites: ['brine-march-listening-drift', 'brine-march-unreturned-bearings', 'hush-cold-string'],
+      lead: 'Listening House has two logs of a transmitter that should be outside the range of the maintained chart.' },
+    approaches: [
+      approach('hush-chime', 'Spent Chime', 'Chime', 90, 174, 22, 'An abandoned survey beacon marks the crossing back to the March.'),
+      approach('hush-plate', 'Amber Plate Wreck', 'Amber Plate', 279, 65, 10, 'A wrecked ore ferry shelters below a sheet of stone.'),
+      approach('hush-tarn', 'Sparrow Tarn', 'Tarn', 292, 286, 31, 'Frost coats the landing ridges and the approach is sheltered from most traffic.'),
+      approach('hush-lamp', 'Underlamp Plateau', 'Underlamp', 495, 127, 13, 'Exposed mineral flats and dry lava chambers sit below the marked approach.'),
+      approach('hush-trestle', 'Trestle Moraine', 'Trestle', 514, 309, 20, 'Pockets of ice punctuate a belt of broken rock.')
+    ],
+    sites: {
+      'hush-tarn': site('Sparrow Tarn', 'Sheltered clean ice', 'Low-grade aggregate', 'Concealed behind ridge shadows', ['metals', 'parts', 'medicine'],
+        'The ice could support a town. The nearby geology offers little for a metal shop.'),
+      'hush-lamp': site('Underlamp Plateau', 'No workable ice', 'Dense ore and shelter cavities', 'Long, exposed approach', ['water', 'food', 'medicine'],
+        'The plateau gives a builder shelter and a miner ore. Water would travel through the same exposed corridor as the freight.'),
+      'hush-trestle': site('Trestle Moraine', 'Thin ice lenses', 'Mixed iron and stone', 'Debris crosses the last burn', ['parts', 'water'],
+        'A colony here could work both ice and aggregate. A dropped pump fitting might sit in the wrong orbit for days.')
+    },
+    areas: [['hush-cold-string', 'Cold String', 'signal'], ['hush-amber-stone', 'Amber Stone', 'wrecks'],
+      ['hush-flint-lane', 'Flint Lane', 'belt'], ['hush-tarn-shadow', 'Tarn Shadow', 'ice'], ['hush-broken-rib', 'Broken Rib', 'wild']],
+    lanes: [['hush-chime', 'hush-plate', 'hush-cold-string', 'hush-amber-stone'],
+      ['hush-chime', 'hush-tarn', 'hush-tarn-shadow'], ['hush-plate', 'hush-lamp', 'hush-flint-lane'],
+      ['hush-tarn', 'hush-trestle', 'hush-broken-rib'], ['hush-lamp', 'hush-trestle', 'hush-flint-lane', 'hush-broken-rib']]
   }
 ];
 

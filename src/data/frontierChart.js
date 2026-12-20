@@ -17,7 +17,8 @@ const services = {
   survey: { security: 37, fuelPrice: 93, repairCostModifier: 1.34, dockFee: 38, contractBias: 'Survey' },
   wreck: { security: 27, fuelPrice: 97, repairCostModifier: 1.42, dockFee: 33, contractBias: 'Salvage Lead' },
   relay: { security: 59, fuelPrice: 72, repairCostModifier: 1.16, dockFee: 46, contractBias: 'Scouting' },
-  freeport: { security: 33, fuelPrice: 79, repairCostModifier: 1.1, dockFee: 35, contractBias: 'Escort' }
+  freeport: { security: 33, fuelPrice: 79, repairCostModifier: 1.1, dockFee: 35, contractBias: 'Escort' },
+  pirate: { security: 17, fuelPrice: 96, repairCostModifier: 1.3, dockFee: 58, yard: true, contractBias: 'Smuggling' }
 };
 
 // Each station adds jurisdiction, a market, and a trading reason to visit.

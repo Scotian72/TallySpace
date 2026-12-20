@@ -4,7 +4,9 @@ const localPart = (name, yard, price, effects, blurb, stats = undefined) =>
 export const OUTER_SHIP_PARTS = {
   drive: {
     bridgeCruise: localPart('Far Bridge reserve drive', 'blue-terminus-bridge', 42000,
-      { fuelUseMult: 0.95, speedMult: 0.89 }, '38 extra fuel capacity and 5% lower burn. Runs 11% slower.', { fuelCapacity: 38 })
+      { fuelUseMult: 0.95, speedMult: 0.89 }, '38 extra fuel capacity and 5% lower burn. Runs 11% slower.', { fuelCapacity: 38 }),
+    tideCruise: localPart('Listening relief drive', 'brine-march-listen', 33500,
+      { fuelUseMult: 0.88, speedMult: 0.98 }, 'Uses 12% less fuel and adds 18 fuel capacity. Runs 2% slower.', { fuelCapacity: 18 })
   },
   hold: {
     oreCradles: localPart('Anvil ore cradles', 'basalt-reaches-anvil', 28000,
@@ -12,7 +14,11 @@ export const OUTER_SHIP_PARTS = {
       '+45 cargo, +7% mining and +4% prospecting odds. The extra bracing runs 6% slower.'),
     breakerRacks: localPart('Bent Keel breaker racks', 'iron-choir-keel', 34000,
       { cargo: 25, speedMult: 0.96, 'success_Salvage Lead': 9, success_Scrapping: 10 },
-      '+25 cargo, +9% salvage and +10% scrapping odds. The cutting racks run 4% slower.')
+      '+25 cargo, +9% salvage and +10% scrapping odds. The cutting racks run 4% slower.'),
+    reliefCages: localPart('Listening cold freight cages', 'brine-march-listen', 25200,
+      { cargo: -8, 'success_Emergency Delivery': 12, healMult: 1.1 }, '+12% emergency delivery odds and 10% faster crew recovery. Takes eight cargo spaces.'),
+    packetFrames: localPart('Keel Lantern pallet frames', 'vane-chain-keel', 30200,
+      { cargo: 55, success_Freight: 5 }, '+55 cargo and +5% freight odds. The frames leave room for fast turnarounds.')
   },
   sensors: {
     convoyTrack: localPart('Fender convoy tracers', 'anchor-fens-fender', 39000,
@@ -20,7 +26,10 @@ export const OUTER_SHIP_PARTS = {
       '+7% escort odds and sharper forecasts. The powered array adds 5% fuel use.'),
     relayReceiver: localPart('Breadboard wideband receivers', 'signal-reach-breadboard', 36000,
       { success_Scouting: 8, 'success_Emergency Delivery': 5, scan: 20, fuelUseMult: 1.04 },
-      '+8% scouting and +5% emergency delivery odds. Earlier contacts, 4% higher fuel use.')
+      '+8% scouting and +5% emergency delivery odds. Earlier contacts, 4% higher fuel use.'),
+    brineArray: localPart('Brine rescue array', 'brine-march-listen', 47000,
+      { success_Scouting: 7, success_Survey: 8, 'success_Emergency Delivery': 5, scan: 17, fuelUseMult: 1.05 },
+      '+7% scouting, +8% survey and +5% emergency delivery odds. Earlier signals, 5% higher fuel burn.')
   },
   quarters: {
     quietCabins: localPart('Sawmill quiet cabins', 'juniper-sound-saw', 28000,
@@ -49,7 +58,19 @@ export const OUTER_SHIP_CLASSES = {
     'Armoured against worksite debris, with powered cutting racks and shared mining and repair drones.'),
   farBridgeAuxiliary: classAt('Far Bridge flight auxiliary', 'Far Bridge Frame Works', 'blue-terminus-bridge',
     { frame: 'flight', drive: 'bridgeCruise', hold: 'standard', armor: 'spaced', sensors: 'nav', hardpoints: 'rail', mission: 'drones', quarters: 'standard' },
-    'A long-watch flight deck with extra fuel and a railgun. Its steady cruise gives the formation longer legs.')
+    'A long-watch flight deck with extra fuel and a railgun. Its steady cruise gives the formation longer legs.'),
+  lanternPacket: classAt('Lantern frontier packet', 'Keel Lantern Yard', 'vane-chain-keel',
+    { frame: 'packet', drive: 'economy', hold: 'packetFrames', armor: 'standard', sensors: 'nav', hardpoints: 'none', quarters: 'bunks' },
+    'A two-person packet with a long return leg and room for mixed pallets.'),
+  brineMercy: classAt('Brine Mercy relief tender', 'Listening House Works', 'brine-march-listen',
+    { frame: 'relief', drive: 'tideCruise', hold: 'reliefCages', armor: 'light', sensors: 'brineArray', hardpoints: 'screen', mission: 'probes', quarters: 'standard' },
+    'A rescue ship that can chart the approach, carry medical cargo and defend against a guided salvo.'),
+  flagPicket: classAt('Drowned Flag picket', 'Drowned Flag Yard', 'brine-march-flag',
+    { frame: 'picket', drive: 'standard', hold: 'standard', armor: 'ablative', sensors: 'nav', hardpoints: 'rackBank', mission: 'jammer', quarters: 'bunks' },
+    'A high-payroll convoy defender with a seven-volley magazine and very little freight space.'),
+  vaneCutter: classAt('Vane line cutter', 'Keel Lantern Yard', 'vane-chain-keel',
+    { frame: 'light', drive: 'economy', hold: 'standard', armor: 'laminate', sensors: 'nav', hardpoints: 'needle', quarters: 'bunks' },
+    'An economical two-crew cutter for a captain who wants stand-off reach on a short route.')
 };
 
 const fittedAt = (name, port, price, effects, blurb, fieldInstall = false) =>
@@ -75,5 +96,15 @@ export const OUTER_YARD_MODULES = {
   'black-eye-assay-tray': fittedAt('Black Eye assay tray', 'gloam-tract-eye', 13600,
     { success_Prospecting: 5, success_Survey: 3 }, 'Catalogues remote samples in flight. +5% prospecting and +3% survey odds.', true),
   'far-bridge-service-spares': fittedAt('Far Bridge service spares', 'blue-terminus-bridge', 16900,
-    { fuelUseMult: 0.96, repairCostMult: 0.9 }, 'Spare pumps and seals reduce fuel use by 4% and repair cost by 10%.')
+    { fuelUseMult: 0.96, repairCostMult: 0.9 }, 'Spare pumps and seals reduce fuel use by 4% and repair cost by 10%.'),
+  'tidewatch-aid-locker': fittedAt('Tidewatch aid locker', 'brine-march-tide', 16200,
+    { 'success_Emergency Delivery': 6, healMult: 1.12, cargo: -4 }, 'Better emergency delivery odds and crew recovery. Takes four cargo spaces.', true),
+  'listening-bearing-recorder': fittedAt('Listening bearing recorder', 'brine-march-listen', 19100,
+    { success_Survey: 5, success_Scouting: 4, scan: 12 }, 'Logs weak sightings for survey and scouting work.'),
+  'vane-pressure-spares': fittedAt('Vane pressure spares', 'vane-chain-keel', 20800,
+    { wearMult: 0.87, repairCostMult: 0.94, cargo: -6 }, 'Less routine wear and lower repair costs. Spares occupy six cargo spaces.'),
+  'flag-gun-director': fittedAt('Flag gunnery director', 'brine-march-flag', 24000,
+    { success_Escort: 6, 'success_Bounty Hunt': 3, fuelUseMult: 1.03 }, 'Aids convoy interception and draws 3% more fuel.'),
+  'crown-assay-locker': fittedAt('Crown assay locker', 'vane-chain-press', 14900,
+    { success_Mining: 4, success_Prospecting: 5 }, 'Separates concentrate and records sample mass for mining and prospecting.', true)
 };

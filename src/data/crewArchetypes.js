@@ -8,7 +8,11 @@ export const crewArchetypes = [
   { name: 'Frontier Medic', names: ['Sera Lyn', 'Omri Cade', 'Talin Reeve'], baseAttributes: { command: 50, navigation: 46, engineering: 58, tactical: 40, resolve: 76 }, wage: 160 },
   { name: 'Black Market Runner', names: ['Kira Moss', 'Davin Oort', 'Pax Dray'], baseAttributes: { command: 55, navigation: 74, engineering: 48, tactical: 52, resolve: 50 }, wage: 180 },
   { name: 'Gate Technician', names: ['Asha Vale', 'Noel Kest', 'Iven Ro'], baseAttributes: { command: 48, navigation: 70, engineering: 66, tactical: 44, resolve: 60 }, wage: 175 },
-  { name: 'Security Contractor', names: ['Brant Cole', 'Nyx Arden', 'Kellan Brant'], baseAttributes: { command: 62, navigation: 50, engineering: 45, tactical: 82, resolve: 68 }, wage: 200 }
+  { name: 'Security Contractor', names: ['Brant Cole', 'Nyx Arden', 'Kellan Brant'], baseAttributes: { command: 62, navigation: 50, engineering: 45, tactical: 82, resolve: 68 }, wage: 200 },
+  { name: 'Relief Coordinator', names: ['Mila Dyer', 'Ash Park', 'Rian Veras'], baseAttributes: { command: 77, navigation: 61, engineering: 53, tactical: 38, resolve: 81 }, wage: 195, localOnly: true },
+  { name: 'Pressure Technician', names: ['Toma Shan', 'Nia Banks', 'Remy Holt'], baseAttributes: { command: 51, navigation: 52, engineering: 84, tactical: 41, resolve: 74 }, wage: 205, localOnly: true },
+  { name: 'Convoy Gunnery Chief', names: ['Kai Del', 'Lea Basri', 'Osa Lane'], baseAttributes: { command: 63, navigation: 66, engineering: 53, tactical: 86, resolve: 72 }, wage: 232, role: 'tactical', localOnly: true },
+  { name: 'Expedition Quartermaster', names: ['Iris Kwok', 'Sam Adeyemi', 'Cai Singh'], baseAttributes: { command: 73, navigation: 67, engineering: 64, tactical: 45, resolve: 70 }, wage: 183, localOnly: true }
 ];
 
 // A couple of working berths shape the local pool. The rest can be anyone.
@@ -31,7 +35,15 @@ export const PORT_RECRUITMENT = {
   'juniper-sound-school': ['Veteran Pilot', 'Rookie Spacer'],
   'iron-choir-keel': ['Salvage Rat', 'Dockside Mechanic'],
   'gloam-tract-eye': ['Gate Technician', 'Salvage Rat'],
-  'blue-terminus-bridge': ['Dockside Mechanic', 'Ex-Navy Officer']
+  'blue-terminus-bridge': ['Dockside Mechanic', 'Ex-Navy Officer'],
+  'brine-march-lock': ['Expedition Quartermaster', 'Gate Technician'],
+  'brine-march-tide': ['Relief Coordinator', 'Frontier Medic'],
+  'brine-march-seam': ['Pressure Technician', 'Salvage Rat'],
+  'brine-march-listen': ['Expedition Quartermaster', 'Relief Coordinator'],
+  'brine-march-flag': ['Convoy Gunnery Chief', 'Black Market Runner'],
+  'vane-chain-keel': ['Pressure Technician', 'Convoy Gunnery Chief'],
+  'vane-chain-mercy': ['Relief Coordinator', 'Expedition Quartermaster'],
+  'vane-chain-toll': ['Black Market Runner', 'Convoy Gunnery Chief']
 };
 
 export const SURVIVOR_PROFILES = {

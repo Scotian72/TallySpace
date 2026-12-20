@@ -70,10 +70,15 @@ export function advanceIncidents(s, project, note) {
   }
 }
 
+function protectedStock(colony, slot) {
+  const rations = Math.ceil(colony.population / 9) * 2;
+  return slot === 'aid' ? { food: rations, water: rations, medicine: 3 } : {};
+}
+
 function blocker(project, item, slot) {
   const colony = project.colony;
   if (slot === 'aid' && !project.online) return 'The orbital dock needs to operate before aid can depart.';
-  const limits = slot === 'aid' ? { food: Math.ceil(colony.population / 9) * 2, water: Math.ceil(colony.population / 9) * 2, medicine: 3 } : {};
+  const limits = protectedStock(colony, slot);
   const lacking = Object.entries(kinds[item.kind].supplies).filter(([good, units]) => colony.stock[good] < units + (limits[good] ?? 0));
   if (lacking.length) return 'Need more surface ' + lacking.map(([good]) => GOODS[good].short.toLowerCase()).join(', ') + '.';
   return null;
@@ -107,8 +112,9 @@ export function emergencyGood(project) {
 }
 
 export function reliefDemand(project, good) {
-  const kind = project.incidents?.local?.kind ?? project.incidents?.aid?.kind;
-  return kinds[kind]?.supplies[good] ?? 0;
+  const local = kinds[project.incidents?.local?.kind]?.supplies[good] ?? 0;
+  const aid = kinds[project.incidents?.aid?.kind]?.supplies[good] ?? 0;
+  return Math.max(local, aid ? aid + (protectedStock(project.colony, 'aid')[good] ?? 0) : 0);
 }
 
 export function incidentView(project) {

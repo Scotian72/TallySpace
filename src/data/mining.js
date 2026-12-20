@@ -19,6 +19,8 @@ export const ORE_FIELDS = {
   winter: field('Cut Glacier Iron', 'winter-span-cut', 'winter-span-hearth', 1600, 67, 52),
   choir: field('Horn Seam', 'iron-choir-horn', 'iron-choir-mouth', 2200, 86, 63),
   gloam: field('Night Key Nickel', 'gloam-tract-key', 'gloam-tract-lee', 1750, 79, 66),
+  saltglass: field('Glass Salt Ferrite', 'brine-march-seam', 'brine-march-baffle', 1640, 78, 56),
+  vane: field('Rattle Flats Nodules', 'vane-chain-flats', 'vane-chain-press', 2150, 85, 74),
 };
 
 // Local works turn the purchased concentrate into stock that can be traded.
@@ -39,6 +41,8 @@ export const ORE_REFINERIES = {
   'winter-span-hearth': works(188, 14, 36000, 180000, 'parts'),
   'iron-choir-mouth': works(264, 22, 47000, 255000),
   'gloam-tract-lee': works(204, 16, 37500, 202000),
+  'brine-march-baffle': works(208, 16, 37000, 192000, 'parts'),
+  'vane-chain-press': works(238, 19, 41000, 227000),
 };
 
 export const MINING_RULES = {
