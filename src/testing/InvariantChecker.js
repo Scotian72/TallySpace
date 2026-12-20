@@ -21,6 +21,7 @@ import { miningProblems } from '../engine/Mining.js';
 import { expeditionProblems } from '../engine/SurveyExpeditions.js';
 import { unchartedProblems } from '../engine/Uncharted.js';
 import { outpostProblems } from '../engine/FrontierOutpost.js';
+import { freightProblems } from '../engine/FrontierFreight.js';
 import { wageProblems } from '../engine/WageArrears.js';
 import { hangarProblems } from '../engine/Hangar.js';
 import { roboticsProblems } from '../engine/Robotics.js';
@@ -101,6 +102,7 @@ export function runInvariantChecks(ctx) {
     failures.push(...contactProblems(session));
     failures.push(...demandProblems(session), ...hiringProblems(session), ...departureProblems(session), ...officeProblems(session), ...developmentProblems(session), ...patrolContractProblems(session));
     failures.push(...outpostProblems(session));
+    failures.push(...freightProblems(session));
     failures.push(...operationsProblems(session));
     for (const hull of [ship, ...session.fleet.map((entry) => entry.ship)]) {
       const capacity = maxStores(hull);

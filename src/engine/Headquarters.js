@@ -27,6 +27,7 @@ function assignmentOf(s, unit, group) {
   if (s.getSurveyAssignment(id)) return 'Survey expedition';
   const frontier = s.getOutpostAssignment(id);
   if (frontier) return frontier.duty === 'guard' ? 'Frontier station watch' : 'Frontier outpost supply';
+  if (s.getFrontierFreightAssignment(id)) return 'Frontier freight';
   if (s.getDevelopmentAssignment(id)) return 'Company construction supply';
   if (onOreRoute(s, entry)) return CINDER_CHAIN.oreRoute.name ?? 'Cinder Ore Run';
   if (routeAssignment(s, entry)) return 'Arclight Supply Run';

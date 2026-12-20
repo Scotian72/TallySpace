@@ -250,6 +250,11 @@ const handlers = {
     const [action, value] = String(arg).split('|');
     commit(session.outpostAction(action, value));
   },
+  'frontier-freight-post': (payload) => commit(session.frontierFreightAction('post', payload)),
+  'frontier-freight': (arg) => {
+    const [action, id, carrier] = String(arg).split('|');
+    commit(session.frontierFreightAction(action, { id, carrier, amount: id }));
+  },
   'chart-pin': (id) => commit(session.toggleMapPin(id)),
   approach: (arg) => { const [i, a] = String(arg).split('|'); commit(session.setApproach(Number(i), a)); },
   accept: (arg) => {

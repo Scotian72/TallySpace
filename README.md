@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.81**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.82**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -250,6 +250,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.82 — Freight between colonies and stations
+
+Open **Bridge → Frontier outposts → Freight network**. Pick two charted endpoints, including at least one of your own sites. Send a staffed company ship or fund and accept a carrier bid. The board sets aside real warehouse stock, shows the active route, and retains receipts for cargo accepted, spending, sales and net proceeds. Public stations buy only goods they need within their available budget.
+
+[Fresh career and freight results](docs/FRONTIER-FREIGHT-v3.6.82.md)
 
 ### v3.6.81 — Multiple frontier sites
 

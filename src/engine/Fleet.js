@@ -25,6 +25,7 @@ import { advanceCaptainAuthority, loadAuthorityReview } from './CaptainAuthority
 import { reserveBalance } from './CashPlan.js';
 import { runDevelopmentShip } from './CompanyDevelopment.js';
 import { feedOutpostCrew, runOutpostShip, supplyPassage } from './FrontierOutpost.js';
+import * as FrontierFreight from './FrontierFreight.js';
 import { recordShip as recordOutpostShipCost } from './FrontierAccounts.js';
 import * as CrewCareer from './CrewCareer.js';
 import { recordSurveyJob } from './SurveyCharts.js';
@@ -177,6 +178,7 @@ export function spend(s, entry, amount, key, outpostField) {
   s.trackFinance({ [key]: amount });
   entry.totals.costs += amount;
   recordOutpostShipCost(s, entry.id, amount, outpostField);
+  FrontierFreight.recordShipCost(s, entry.id, amount, outpostField);
   recordOperations(entry.ship, s.day, { costs: amount });
   s.recordTaskFleetCost(entry.id, amount);
   ServiceRoutes.recordFleetCost(s, entry, key, amount);
@@ -378,6 +380,8 @@ export function fleetStatus(s, entry) {
   if (SupplyChain.onOreRoute(s, entry)) return { code: 'route', text: oreRouteStatus(s, entry).text };
   const earnedStatus = Demand.assignmentStatus(s, entry);
   if (earnedStatus) return { code: 'route', text: earnedStatus };
+  const frontierFreight = FrontierFreight.freightStatus(s, entry);
+  if (frontierFreight) return { code: 'route', text: frontierFreight };
   const { ship } = entry;
   const plan = ship.travelPlan;
   if (plan) {
@@ -1091,7 +1095,8 @@ export function runFleetDay(s) {
   s.fleet.forEach((entry) => advanceCaptainAuthority(s, entry));
 }
 
-const atDisembarkationPort = (s, entry) => !systemById[entry.ship.location].wild || !s.getOutpostAssignment(entry.id);
+const atDisembarkationPort = (s, entry) => !systemById[entry.ship.location].wild
+  || !(s.getOutpostAssignment(entry.id) || s.getFrontierFreightAssignment(entry.id));
 
 function fleetDay(s, entry, wasUnderway) {
   const { ship } = entry;
@@ -1104,6 +1109,7 @@ function fleetDay(s, entry, wasUnderway) {
   const payroll = crewPay(s, entry);
   entry.totals.costs += payroll;
   recordOutpostShipCost(s, entry.id, payroll);
+  FrontierFreight.recordShipCost(s, entry.id, payroll);
   recordOperations(ship, s.day, { costs: payroll });
   s.recordTaskFleetCost(entry.id, payroll);
   ServiceRoutes.recordFleetCost(s, entry, 'wages', payroll);
@@ -1117,6 +1123,7 @@ function fleetDay(s, entry, wasUnderway) {
   }
   crewDay(s, entry, mods, docked, alongsidePort);
   feedOutpostCrew(s, entry);
+  FrontierFreight.feedAtBerth(s, entry);
   CrewCareer.keepCommandWatch(s, entry.crew, ship, { toLog: false, shipId: entry.id });
   CrewCareer.trainDay(s, entry.crew, ship, (...args) => view.grantXp(...args));
   Officers.officerDay(s, entry.crew, ship, (c, xp, focus, teacher) => {
@@ -1181,6 +1188,7 @@ function portDay(s, entry, view) {
   const { rng } = s;
   const here = systemById[ship.location];
   if (s.getOutpostAssignment(entry.id) && here.wild) return runOutpostShip(s, entry);
+  if (here.wild && FrontierFreight.runShip(s, entry)) return;
   if (here.wild) return Demand.returnFrontierShip(s, entry);
   const spare = () => Math.min(s.company.cash - F.cashReserve, fundsToday(s, entry));
   const service = ServiceRoutes.routeAssignment(s, entry);
@@ -1235,7 +1243,7 @@ function portDay(s, entry, view) {
     report(s, entry, `Shore leave at ${here.short}.`, false);
   }
 
-  if (runOutpostShip(s, entry) || runDevelopmentShip(s, entry)) return;
+  if (runOutpostShip(s, entry) || FrontierFreight.runShip(s, entry) || runDevelopmentShip(s, entry)) return;
   if (SurveyExpeditions.workDay(s, entry, view)) return;
   if (workBlocker(s, entry)) return;
   if ((entry.holdUntil ?? 0) > s.day) return;
@@ -1392,7 +1400,8 @@ export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extr
   const { ship } = entry;
   const view = fleetView(s, entry);
   const here = systemById[ship.location];
-  const open = frontier && (Demand.frontierPassage(s, here.id, to) || supplyPassage(s, entry.id, here.id, to))
+  const open = frontier && (Demand.frontierPassage(s, here.id, to) || supplyPassage(s, entry.id, here.id, to)
+    || FrontierFreight.passage(s, entry.id, here.id, to))
     ? Reach.laneOpen(s, here.id, to) : fleetLaneOpen(s, ship, here.id, to);
   const blocker = workBlocker(s, entry)
     ?? (ship.travelPlan || ship.activeContract ? 'Already committed to another voyage.' : null)

@@ -10405,6 +10405,136 @@ function buildSurface(game) {
   assert.ok(game.outpostAction('colony-land').ok);
 }
 
+function freightTestColonies() {
+  const game = stationForColony();
+  buildSurface(game);
+  play(game, COLONY_RULES.landing.days);
+  const from = game.outposts.selected;
+  const to = 'veil-basin';
+  const survey = game.uncharted.regions['cinder-veil'];
+  survey.surveyed[to] = { day: game.day, observer: game.ship.captain.name };
+  game.outposts.races[to] = { ...game.outposts.races[to], due: game.day + 14, claimed: false };
+  assert.ok(game.outpostAction('file', to).ok);
+  const source = game.outposts.projects[from];
+  const dest = game.outposts.projects[to];
+  const colony = JSON.parse(JSON.stringify(source.colony));
+  Object.assign(dest, { started: source.started, opened: source.opened, online: true,
+    station: JSON.parse(JSON.stringify(source.station)), colony,
+    stores: { metals: 0, parts: 0, food: 25, water: 25, fuel: 10, medicine: 6 } });
+  source.stores.metals = 18;
+  source.stores.food = 38;
+  return { game, from, to };
+}
+
+test('NF1 outside inter-colony freight saves its reservation and moves real goods into the destination', () => {
+  let { game, from, to } = freightTestColonies();
+  const freight = () => game.getFrontierFreightView();
+  const action = (mode, payload) => game.frontierFreightAction(mode, payload);
+  assert.ok(action('fund', { amount: 15000 }).ok);
+  assert.ok(action('post', { from, to, good: 'metals', units: 6 }).ok);
+  play(game, 1);
+  const t = freight().active[0], bid = t.bids.at(-1);
+  assert.ok(bid);
+  const stock = game.outposts.projects[from].stores.metals;
+  assert.ok(action('award', { id: t.id, carrier: bid.id }).ok);
+  assert.equal(game.outposts.projects[from].stores.metals, stock - 6);
+  assert.equal(game.outposts.projects[to].networkInbound.metals, 6);
+  assert.equal(action('post', { from, to, good: 'metals', units: 6 }).ok, false);
+  assert.equal(game.outpostAction('relinquish').ok, false);
+  game = roundTrip(game);
+  assert.equal(game.outposts.projects[to].networkInbound.metals, 6);
+  assert.equal(freight().held, bid.escrow);
+  play(game, 1);
+  assert.equal(freight().active[0].cargo, 6);
+  game = roundTrip(game);
+  for (let i = 0; i < 20 && !freight().history.length; i++) play(game, 1);
+  const receipt = freight().history[0];
+  assert.equal(receipt.delivered, 6);
+  assert.equal(receipt.carrier, bid.carrier);
+  assert.equal(freight().cash + receipt.spent, 15000);
+  assert.equal(freight().held, 0);
+  assert.equal(game.outposts.projects[to].stores.metals, 6);
+  assert.equal(game.outposts.projects[to].networkInbound.metals ?? 0, 0);
+});
+
+test('NF2 a company freighter crosses the colony corridor and releases at harbor with actual costs', () => {
+  let { game, from, to } = freightTestColonies();
+  const freight = () => game.getFrontierFreightView();
+  assert.ok(game.frontierFreightAction('post', { from, to, good: 'metals', units: 5 }).ok);
+  const id = freight().active[0].id;
+  const ship = freight().active[0].own.find((entry) => !entry.blocker);
+  assert.ok(ship, JSON.stringify(freight().active[0].own));
+  assert.ok(game.frontierFreightAction('own', { id, carrier: ship.id }).ok);
+  assert.equal(game.outpostAction('assign', ship.id).ok, false);
+  assert.equal(game.getFrontierFreightAssignment(ship.id).phase, 'pickup');
+  for (let i = 0; i < 20 && freight().active[0]?.phase === 'pickup'; i++) play(game, 1);
+  assert.equal(freight().active[0]?.cargo, 5, JSON.stringify(freight().active));
+  game = roundTrip(game);
+  for (let i = 0; i < 30 && !freight().history.length; i++) play(game, 1);
+  const receipt = freight().history[0];
+  assert.equal(receipt?.delivered, 5, JSON.stringify(freight().active));
+  assert.equal(receipt.carrier, ship.name);
+  assert.ok(receipt.closed > receipt.landed);
+  assert.ok(receipt.spent > 0);
+  assert.equal(game.getFrontierFreightAssignment(ship.id), null);
+  assert.equal(game.getFleetShip(ship.id).ship.location, 'slag-hook');
+});
+
+test('NF3 a public buyer pays for colony stock once, and leaving the order unawarded costs nothing', () => {
+  let { game, from } = freightTestColonies();
+  const to = 'slag-hook';
+  const freight = () => game.getFrontierFreightView();
+  const action = (mode, payload) => game.frontierFreightAction(mode, payload);
+  assert.ok(action('fund', { amount: 15000 }).ok);
+  assert.ok(action('post', { from, to, good: 'food', units: 4 }).ok);
+  const id = freight().active[0].id;
+  play(game, 1);
+  const bid = freight().active[0].bids.at(-1);
+  assert.ok(bid);
+  assert.ok(action('award', { id, carrier: bid.id }).ok);
+  for (let i = 0; i < 25 && !freight().history.length; i++) play(game, 1);
+  const sold = freight().history[0];
+  assert.equal(sold.delivered, 4);
+  assert.ok(sold.earned > 0);
+  assert.equal(game.frontierFreight.markets[to] + sold.earned, 15000);
+  game = roundTrip(game);
+  const oldSales = game.outposts.projects[from].accounts.totals.sales;
+  game.outposts.projects[from].stores.food = 28;
+  assert.ok(action('post', { from, to, good: 'food', units: 1 }).ok);
+  play(game, 15);
+  assert.equal(freight().history[0].result, 'Expired without award');
+  assert.equal(freight().history[0].spent, 0);
+  assert.equal(game.outposts.projects[from].accounts.totals.sales, oldSales);
+});
+
+test('NF4 canceling an assigned colony tender releases the staged cargo and an outside import pays for market stock', () => {
+  let { game, from, to } = freightTestColonies();
+  const freight = () => game.getFrontierFreightView();
+  const action = (mode, payload) => game.frontierFreightAction(mode, payload);
+  assert.ok(action('fund', { amount: 15000 }).ok);
+  assert.ok(action('post', { from, to, good: 'metals', units: 6 }).ok);
+  play(game, 1);
+  const { id, bids } = freight().active[0];
+  const stage = game.outposts.projects[from].stores.metals;
+  assert.ok(action('award', { id, carrier: bids[0].id }).ok);
+  game = roundTrip(game);
+  assert.equal(game.outposts.projects[from].stores.metals, stage - 6);
+  assert.ok(action('cancel', { id }).ok);
+  assert.equal(game.outposts.projects[from].stores.metals, stage);
+  assert.equal(freight().cash, 15000);
+  assert.ok(action('post', { from: 'slag-hook', to, good: 'medicine', units: 3 }).ok);
+  play(game, 1);
+  const importOrder = freight().active[0];
+  const bid = importOrder.bids.at(-1);
+  assert.ok(action('award', { id: importOrder.id, carrier: bid.id }).ok);
+  for (let i = 0; i < 20 && freight().active.length; i++) play(game, 1);
+  const receipt = freight().history[0];
+  assert.equal(receipt.delivered, 3);
+  assert.ok(receipt.spent > bid.fee);
+  assert.equal(freight().cash + receipt.spent, 15000);
+  assert.equal(receipt.earned, 0);
+});
+
 test('CL1 orbital goods need powered shuttle trips and a paid founding flight before the colony has residents', () => {
   let game = stationForColony();
   assert.equal(game.outpostAction('colony-build').ok, false);

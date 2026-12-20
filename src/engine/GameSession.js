@@ -59,6 +59,7 @@ import * as Hq from './CompanyHq.js';
 import * as OfficeDesk from './OfficeDesk.js';
 import * as Development from './CompanyDevelopment.js';
 import * as Outpost from './FrontierOutpost.js';
+import * as FrontierFreight from './FrontierFreight.js';
 import { drivePowerFactor, shipPower } from './ShipPower.js';
 import { CASH_RESERVE_DAYS, cashProjection } from './CashPlan.js';
 import { buyPortCare } from './PortCare.js';
@@ -143,6 +144,7 @@ export default class GameSession {
     this.surveyCharts = SurveyCharts.newSurveyCharts();
     this.uncharted = Uncharted.newUncharted();
     this.outposts = Outpost.newOutposts();
+    this.frontierFreight = FrontierFreight.newFreight();
     this.longRoad = LongRoad.newLongRoad();
     this.navigationPins = [];
     this.demand = Demand.newDemand();
@@ -382,6 +384,7 @@ export default class GameSession {
     SurveyExpeditions.restoreExpeditions(s, data.surveyCharts?.expeditions);
     s.development = Development.loadDevelopment(s, data.development);
     s.outposts = Outpost.loadOutposts(s, data.outposts);
+    FrontierFreight.loadFreight(s, data.frontierFreight);
     s.companyHq = Hq.loadCompanyHq(data.companyHq, s.day, toCrew,
       [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)].map(({ name }) => name), Development.ownsStation(s, data.companyHq?.active?.port));
     s.publicDistress = PublicDistress.loadPublicDistress(data.publicDistress, s.day);
@@ -440,6 +443,7 @@ export default class GameSession {
       surveyCharts: deepCopy(this.surveyCharts),
       uncharted: deepCopy(this.uncharted),
       outposts: deepCopy(Outpost.saveOutposts(this.outposts)),
+      frontierFreight: deepCopy(this.frontierFreight),
       longRoad: deepCopy(this.longRoad),
       navigationPins: [...this.navigationPins],
       demand: deepCopy(this.demand),
@@ -823,6 +827,11 @@ export default class GameSession {
   getOutpostView() { return Outpost.outpostView(this); }
   getOutpostAssignment(id) { return Outpost.assignment(this, id); }
   outpostAction(action, value) { return this.guard() ?? Outpost.outpostAction(this, action, value); }
+  getFrontierFreightView() { return FrontierFreight.freightView(this); }
+  getFrontierFreightAssignment(id) { return FrontierFreight.assignment(this, id); }
+  hasFrontierFreight(port) { return FrontierFreight.touches(this, port); }
+  frontierFreightCarrierBusy(id) { return FrontierFreight.carrierBusy(this, id); }
+  frontierFreightAction(action, payload) { return this.guard() ?? FrontierFreight.freightAction(this, action, payload); }
   getExpeditionFuelCargo() { return Uncharted.fuelCargo(this); }
   territoryAction(action) { return this.guard() ?? Uncharted.territoryAction(this, action); }
   longRoadAction(action, value) { return this.guard() ?? LongRoad.longRoadAction(this, action, value); }
@@ -1288,7 +1297,7 @@ export default class GameSession {
   hireOfficeStaff(index) { return this.guard() ?? Hq.hireOfficeStaff(this, Number(index)); }
   getOfficeDesk() { return OfficeDesk.officeDeskView(this); }
   getCompanyDevelopment() { return Development.developmentView(this); }
-  getDevelopmentAssignment(id) { return Development.developmentAssignment(this, id) ?? this.getOutpostAssignment(id); }
+  getDevelopmentAssignment(id) { return Development.developmentAssignment(this, id) ?? this.getOutpostAssignment(id) ?? this.getFrontierFreightAssignment(id); }
   companyStationOnline(port) { return Development.stationOnline(this, port); }
   ownShipyardOnline(port) { return Development.ownsShipyard(this, port); }
   hasShipyard(port = this.ship.location) { return Boolean(systemById[port]?.yard || this.ownShipyardOnline(port)); }
@@ -1948,6 +1957,7 @@ export default class GameSession {
     this.ensureLedger(day);
     advanceYardWork(this);
     Uncharted.advanceUncharted(this);
+    FrontierFreight.advanceFreight(this);
     Outpost.advanceOutposts(this);
     Contacts.contactDay(this);
     FrontierWork.advanceFrontierWork(this);

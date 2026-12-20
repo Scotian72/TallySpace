@@ -297,6 +297,11 @@ export default class UIController {
       this.dispatch(target.dataset.action, target.dataset.arg, target);
     });
     document.addEventListener('submit', (e) => {
+      if (e.target.matches('[data-frontier-freight]')) {
+        e.preventDefault();
+        this.onAction('frontier-freight-post', Object.fromEntries(new FormData(e.target)));
+        return;
+      }
       const form = e.target.closest('[data-crew-rename]');
       if (!form) return;
       e.preventDefault();
@@ -1602,7 +1607,11 @@ export default class UIController {
       fleet, serviceLane, chainLane, traffic: [...contactTraffic(s), ...demandTraffic(s, localDemand), ...(chainCarrier ? [chainCarrier] : [])],
       destinationHint: lookup?.port, lookupLane: lookup?.other ? [lookup.port, lookup.other].sort().join('|') : null,
       pins: [...new Set([...s.navigationPins, ...Object.keys(outposts)])],
-      tenderLanes: localDemand.filter(({ tender }) => tender).map(({ from, to }) => [from, to].sort().join('|')), recovery, dispatch: Boolean(mapDispatch)
+      tenderLanes: [
+        ...localDemand.filter(({ tender }) => tender).map(({ from, to }) => [from, to].sort().join('|')),
+        ...s.frontierFreight.active.flatMap(({ path, pickup, drop }) =>
+          path.slice(pickup + 1, drop + 1).map((port, i) => [path[pickup + i], port].sort().join('|')))
+      ], recovery, dispatch: Boolean(mapDispatch)
     });
     const regionTabs = `<div class="map-regions" role="group" aria-label="Map controls">
       <button type="button" class="map-region-btn ${this.mapOverview ? 'active' : ''}" data-action="map-view" data-arg="atlas" aria-pressed="${this.mapOverview}">Atlas</button>
@@ -1960,13 +1969,64 @@ export default class UIController {
             : `<p class="subtext">${esc(blocker ?? 'Available for fleet supply.')}</p>${control('assign|' + id, 'Assign ' + name, blocker)}`}</li>`).join('')}</ul>` : '<p>Acquire and staff an auxiliary ship to automate deliveries.</p>'}</details>
       ${active.receipts.length ? `<details class="chart-stations"><summary>Outpost log</summary><ul class="fleet-reports">${active.receipts.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></details>` : ''}
       <details class="chart-stations"><summary>Relinquish claim</summary><p>Release all assigned ships first. The company gives up the site${active.colony ? ', the surface colony,' : ''} and anything left there.</p>
-        ${control('relinquish', `Confirm relinquishing ${active.name}`, Object.keys(active.orders).length || active.tenders?.active.length ? 'Release ships and close active tenders first.' : null)}</details>` : '';
+        ${control('relinquish', `Confirm relinquishing ${active.name}`, Object.keys(active.orders).length || active.tenders?.active.length || s.hasFrontierFreight(active.port) ? 'Release ships and close active freight orders first.' : null)}</details>` : '';
     const roster = owned.length > 1 ? `<ul class="fleet-reports" aria-label="Company frontier sites">${owned.map((site) =>
-      `<li><strong>${esc(site.name)}</strong> · ${site.colony ? `Colony · ${site.population} residents` : site.station ? 'Orbital station' : site.opened ? 'Depot' : 'Claim'}
+      `<li><strong>${esc(site.name)}</strong> · ${site.colony ? `Colony · ${site.population} residents · ${site.health}% health` : site.station ? 'Orbital station' : site.opened ? 'Depot' : 'Claim'}
+        ${site.opened && !site.online ? '<span class="warning"> · Depot on standby</span>' : ''}
         ${site.port === active.port ? '<span class="subtext"> · Managing</span>' : control('select|' + site.port, 'Manage ' + site.name)}</li>`).join('')}</ul>` : '';
     return `<section class="panel contact-dispatch" aria-label="Frontier outposts"><h2>Frontier outposts</h2>${roster}${project}
+      ${owned.length ? this.frontierFreightPanel(s, guard) : ''}
       <details class="chart-stations" ${!active && sites.some((site) => site.survey) ? 'open' : ''}><summary>Surveyed sites and rival claims</summary>
         <ul class="fleet-reports">${claimRows}</ul></details></section>`;
+  }
+
+  frontierFreightPanel(s, guard) {
+    const book = s.getFrontierFreightView();
+    const origin = book.owned.find(({ id }) => id === s.outposts.selected)?.id ?? book.owned[0].id;
+    const destination = [...book.owned, ...book.stations].find(({ id }) => id !== origin)?.id;
+    const options = (selected) => [
+      ['Your frontier sites', book.owned], ['Other charted stations', book.stations]
+    ].map(([group, list]) => `<optgroup label="${esc(group)}">${list.map(({ id, name }) =>
+      `<option value="${esc(id)}" ${id === selected ? 'selected' : ''}>${esc(name)}</option>`).join('')}</optgroup>`).join('');
+    const control = (arg, label, blocker = null) => `<button type="button" class="btn-secondary btn-small" data-action="frontier-freight"
+      data-arg="${esc(arg)}" ${guard || blocker ? 'disabled' : ''} ${blocker ? `title="${esc(blocker)}"` : ''}>${esc(label)}</button>`;
+    const line = (t) => `<strong>${esc(t.fromName)} → ${esc(t.toName)}</strong> · ${t.units} ${esc(GOODS[t.good].short.toLowerCase())}`;
+    const canCancel = (t) => {
+      const carrier = s.getFleetShip(t.ship);
+      return t.phase === 'open' || t.phase === 'pickup' && (!t.ship ||
+        (carrier && !carrier.ship.travelPlan && !systemById[carrier.ship.location].wild));
+    };
+    return `<details class="chart-stations" ${book.active.length || book.history.length ? 'open' : ''}><summary>Freight network</summary>
+      <section class="contact-dispatch" aria-label="Frontier freight network">
+        <p class="subtext">Ship surplus between your sites, buy from a public station, or sell to a station with funded demand. At least one end of the route must be yours.</p>
+        <p>${money(book.cash)} available · ${money(book.held)} in escrow</p>
+        <div class="controls">${book.funds.map((cash) => control('fund|' + cash, 'Transfer ' + money(cash))).join('')}
+          ${control('withdraw', 'Withdraw uncommitted freight funds', book.cash ? null : 'No available funds.')}</div>
+        <form data-frontier-freight class="controls" aria-label="Post a network freight contract">
+          <label>Pickup <select name="from" required>${options(origin)}</select></label>
+          <label>Delivery <select name="to" required>${options(destination)}</select></label>
+          <label>Cargo <select name="good" required>${book.goods.map((id) => `<option value="${esc(id)}">${esc(GOODS[id].short)}</option>`).join('')}</select></label>
+          <label>Units <input type="number" name="units" value="6" min="1" max="${book.limit}" required></label>
+          <button class="btn-secondary btn-small" type="submit" ${guard ? 'disabled' : ''}>Post freight contract</button>
+        </form>
+        ${book.active.length ? `<ul class="fleet-reports">${book.active.map((t) => `<li>
+          <p>${line(t)} · order ${t.id} · due day ${t.due}</p>
+          ${t.phase === 'open' ? `<p class="subtext">${esc(t.blocker ?? (t.sale ? 'Current buyer estimate ' + money(t.sale) : 'Waiting for award. Companies can bid the day after posting.'))}</p>
+            ${t.bids.length ? `<ul>${t.bids.map((bid) => `<li>${esc(bid.carrier)} · ${bid.days} flight days · about ${money(bid.quote)}
+              ${control('award|' + t.id + '|' + bid.id, 'Award to ' + bid.carrier + ' · ' + money(bid.escrow) + ' escrow', bid.escrow > book.cash ? 'Fund the freight account.' : null)}</li>`).join('')}</ul>` : ''}
+            ${t.own.length ? `<details><summary>Company ships</summary><ul>${t.own.map((ship) =>
+              `<li>${esc(ship.name)} · ${esc(ship.blocker ?? (ship.days + ' days including repositioning and safe harbor · about ' + money(ship.estimate)))}
+                ${control('own|' + t.id + '|' + ship.id, 'Send ' + ship.name, ship.blocker)}</li>`).join('')}</ul></details>` : ''}`
+            : `<p>${esc(t.carrier)} · ${t.phase === 'return' ? `${t.delivered} delivered, carrier returning to harbor` :
+              t.phase === 'pickup' ? (t.staged ? `${t.staged} set aside at pickup` : 'Preparing pickup') : `${t.cargo} aboard`}
+              ${t.location ? ' · ' + esc(t.location) : ''}${t.eta > s.day && t.firm ? ' · next leg day ' + t.eta : ''}</p>
+              <p class="subtext">${money(t.spent)} spent${t.escrow ? ' · ' + money(t.escrow) + ' held' : ''}${t.note ? ' · ' + esc(t.note) : ''}</p>`}
+          ${canCancel(t) ? control('cancel|' + t.id, 'Cancel before pickup') : ''}</li>`).join('')}</ul>` : ''}
+        ${book.history.length ? `<details open><summary>Network freight receipts</summary><ul class="fleet-reports">${book.history.map((t) => `<li>
+          <p>${line(t)} · ${esc(t.carrier ?? 'Unassigned')} · ${esc(t.result)}</p>
+          <p>${t.delivered}/${t.units} delivered${t.landed ? ' day ' + t.landed : ''}${t.refused ? ' · ' + t.refused + ' refused by the destination' : ''}
+            · ${money(t.spent)} spent · ${money(t.earned)} sales · ${money(t.earned - t.spent)} net</p></li>`).join('')}</ul></details>` : ''}
+      </section></details>`;
   }
 
   frontierReliefPanel(active, control) {

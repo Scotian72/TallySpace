@@ -65,7 +65,7 @@ export function loadTenders(raw, project, today, path, room) {
 
 export function inboundTender(project, good, except) {
   return (project.tenders?.active ?? []).reduce((sum, t) => sum + (t !== except && t.good === good && traveling(t)
-    ? t.phase === 'pickup' ? t.units : t.cargo : 0), 0);
+    ? t.phase === 'pickup' ? t.units : t.cargo : 0), project.networkInbound?.[good] ?? 0);
 }
 
 function laneTime(path, step, pace) {
@@ -81,7 +81,7 @@ function bidsFor(s, project, t, path) {
     || company.regions.includes(depot.region));
   const stockCost = quote(s, depot.id, t.good, t.units, 'buy').total;
   return preferred.filter(({ id }) => carriers.has(id) && companyCanPost(s, id, 'Freight')
-    && !project.tenders.active.some((other) => other.firm === id && traveling(other)))
+    && !s.frontierFreightCarrierBusy(id))
     .sort((a, b) => Number(b.home === depot.id) - Number(a.home === depot.id))
     .slice(0, R.bidders.length).map(({ id }, pace) => {
       const days = tripTime(path, pace);

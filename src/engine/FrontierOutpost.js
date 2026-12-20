@@ -51,7 +51,7 @@ export const newOutposts = () => ({
 });
 
 export function saveOutposts({ races, projects, selected }) {
-  return { races, projects, selected };
+  return { races, projects: Object.fromEntries(Object.entries(projects).map(([port, { networkInbound, ...project }]) => [port, project])), selected };
 }
 
 export function loadOutposts(s, raw) {
@@ -119,7 +119,7 @@ function loadProject(s, book, saved, assigned) {
   return project;
 }
 
-function shipRoute(port) {
+export function shipRoute(port) {
   const spec = siteAt(port);
   const local = Fleet.fleetCourse(spec.entry, port, (_, to) => systemById[to]?.region === spec.id);
   return [spec.staging, spec.entry, ...local];
@@ -168,6 +168,15 @@ function missing(project, good, restock = false, tender = null) {
   const depot = restock && useLocal ? FRONTIER_COMMERCE.orbitalOrders : depotTargets(project);
   const desired = restock && project.colony ? depot[good] + Colony.orbitalOrder(project, good) : targets(project)[good];
   return Math.max(0, desired - project.stores[good] - inbound);
+}
+
+export const freightRoom = (project, good) => missing(project, good);
+
+export function receiveFreight(s, project, good, units) {
+  project.stores[good] += units;
+  Station.setAsideMaterials(project);
+  project.deliveries++;
+  note(s, project, `Received ${units} ${outpostGoodName(good)} from the freight network.`);
 }
 
 function filingBlocker(s, port) {
@@ -273,8 +282,8 @@ export function outpostAction(s, action, value) {
       : 'Supplier will unload the current shipment and release at the staging port.' : 'Ship released to hold position.');
   }
   if (action === 'relinquish') {
-    if (Object.keys(project.orders).length || project.tenders?.active.length)
-      return s.say('Release ships and close active tenders before giving up the claim.', false);
+    if (Object.keys(project.orders).length || project.tenders?.active.length || s.hasFrontierFreight(project.port))
+      return s.say('Release ships and close active freight orders before giving up the claim.', false);
     s.company.cash += project.tenders?.cash ?? 0;
     delete book.projects[project.port];
     book.selected = Object.keys(book.projects)[0] ?? null;
@@ -677,7 +686,7 @@ export function outpostView(s) {
   const project = s.outposts.project;
   const owned = Object.values(s.outposts.projects).map((p) => ({
     port: p.port, name: siteAt(p.port).sites[p.port].name, opened: p.opened, station: p.station?.opened,
-    colony: p.colony?.opened, population: p.colony?.population ?? 0, online: p.online
+    colony: p.colony?.opened, population: p.colony?.population ?? 0, health: p.colony?.health, online: p.online
   }));
   const sites = UNCHARTED.filter(({ id }) => s.uncharted.regions[id].charted).flatMap((spec) => Object.entries(spec.sites).map(([port, site]) => {
     const state = s.uncharted.regions[spec.id];

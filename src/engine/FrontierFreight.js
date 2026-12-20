@@ -1,0 +1,562 @@
+import { COMPANIES, COMPANY_BY_ID, COMPANY_CARRIERS } from '../data/companies.js';
+import { COLONY_RULES } from '../data/frontierColony.js';
+import { OUTPOST_RULES } from '../data/frontierOutpost.js';
+import { FRONTIER_TENDERS as R } from '../data/frontierTenders.js';
+import { VOYAGE_STORES } from '../data/shipOperations.js';
+import { systemById, laneDays } from '../data/systems.js';
+import { GOODS, STATION_TRADE } from '../data/trade.js';
+import { smallCraftOf } from '../data/smallCraft.js';
+import { formatTallies } from '../currency.js';
+import { reserveBalance } from './CashPlan.js';
+import { companyCanPost } from './CompanyMarket.js';
+import { chartKnown } from './Contacts.js';
+import { inputMarket, marketAllowance, marketCashflow, marketRoute, receivePlayerInputs } from './Demand.js';
+import * as Fleet from './Fleet.js';
+import { record } from './FrontierAccounts.js';
+import { freightRoom, receiveFreight, shipRoute } from './FrontierOutpost.js';
+import { laneOpen, securityOf, travelDelay } from './Reach.js';
+import { tollFor } from './Regions.js';
+import * as Trade from './Trade.js';
+import { consumeVoyageStores, loadProvisionOrder } from './VoyageStores.js';
+
+const caps = { active: 6, archive: 16, units: 48, budget: 180000, bidDays: 14, grace: 12 };
+const funds = [15000, 40000];
+const phases = ['open', 'pickup', 'transit', 'return'];
+const carriers = COMPANIES.filter(({ id, types }) => types.includes('Freight') || Object.hasOwn(COMPANY_CARRIERS, id));
+const safeInt = (value, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && value >= 0 && value <= max ? value : 0;
+const name = (port) => systemById[port].short;
+const goodName = (good) => GOODS[good].short.toLowerCase();
+const projectAt = (s, port) => Object.hasOwn(s.outposts.projects, port) ? s.outposts.projects[port] : null;
+const marketAt = (s, id) => Object.hasOwn(STATION_TRADE, id) && !systemById[id].wild && chartKnown(s, systemById[id].region);
+const endpoint = (s, id) => Boolean(projectAt(s, id) || marketAt(s, id));
+const paired = (s, from, to) => from !== to && endpoint(s, from) && endpoint(s, to) && Boolean(projectAt(s, from) || projectAt(s, to));
+const legDays = (from, to) => laneDays(systemById[from], systemById[to]);
+const label = (t) => `Freight ${t.id} · ${name(t.from)} to ${name(t.to)}`;
+const carrierName = (t) => COMPANY_BY_ID[t.firm]?.name ?? t.shipName;
+const sourceReserved = (t) => t.phase === 'pickup' && !t.staged ? t.units : 0;
+const arrivalReserved = (t) => t.phase === 'transit' ? t.cargo : t.phase === 'pickup' ? t.units : 0;
+
+export const newFreight = () => ({ cash: 0, next: 1, active: [], history: [], markets: {} });
+export const assignment = (s, id) => s.frontierFreight?.active.find((t) => t.ship === id) ?? null;
+export const touches = (s, port) => s.frontierFreight?.active.some((t) => t.from === port || t.to === port) ?? false;
+export const carrierBusy = (s, id) => s.frontierFreight.active.some((t) => t.firm === id)
+  || Object.values(s.outposts.projects).some(({ tenders }) => tenders?.active.some((t) => t.firm === id));
+
+function syncInbound(s) {
+  for (const project of Object.values(s.outposts.projects)) project.networkInbound = {};
+  for (const t of s.frontierFreight.active) {
+    const reserve = (port, units) => {
+      const project = projectAt(s, port);
+      if (project && units) project.networkInbound[t.good] = (project.networkInbound[t.good] ?? 0) + units;
+    };
+    reserve(t.to, arrivalReserved(t));
+    reserve(t.from, t.staged);
+  }
+}
+
+function wildLegs(s) {
+  const pairs = new Set();
+  for (const { port } of Object.values(s.outposts.projects)) {
+    const route = shipRoute(port);
+    route.slice(1).forEach((to, index) => {
+      pairs.add(route[index] + ':' + to);
+      pairs.add(to + ':' + route[index]);
+    });
+  }
+  return pairs;
+}
+
+function course(s, from, to, allowed = wildLegs(s)) {
+  const hops = Fleet.fleetCourse(from, to, (a, b) => laneOpen(s, a, b)
+    && ((!systemById[a].wild && !systemById[b].wild) || allowed.has(a + ':' + b)));
+  return hops ? [from, ...hops] : null;
+}
+
+function marketCash(s, port) {
+  return s.frontierFreight.markets[port] ?? 15000;
+}
+
+function sourceUnits(s, from, good, except = null) {
+  if (except?.staged) return except.staged;
+  const project = projectAt(s, from);
+  const stock = project ? project.started
+    ? Math.max(0, project.stores[good] - (COLONY_RULES.orbitReserve[good] ?? 0))
+    : 0 : s.market.stations[from][good].stock;
+  const reserved = s.frontierFreight.active.reduce((sum, t) => sum + (t !== except && t.from === from && t.good === good ? sourceReserved(t) : 0), 0);
+  return Math.max(0, stock - reserved);
+}
+
+function saleQuote(s, port, good, quantity) {
+  const input = inputMarket(s, port, good);
+  const route = marketRoute(s, port, good);
+  const allowance = input?.cash ?? (route ? marketAllowance(s, route, port) : marketCash(s, port));
+  const stock = s.market.stations[port][good].stock;
+  const room = input?.room ?? (Trade.tagOf(port, good) === 'needs' || route?.to === port
+    ? Math.max(0, Trade.normalStock(port, good) * 2 - stock) : 0);
+  let units = Math.min(quantity, room);
+  while (units && Trade.quote(s, port, good, units, 'sell').total > allowance) units--;
+  return { units, value: Trade.quote(s, port, good, units, 'sell').total };
+}
+
+function receivingUnits(s, t) {
+  const destination = projectAt(s, t.to);
+  if (destination) return freightRoom(destination, t.good) + arrivalReserved(t);
+  const other = s.frontierFreight.active.reduce((sum, row) => sum + (row !== t && row.to === t.to && row.good === t.good ? arrivalReserved(row) : 0), 0);
+  return Math.max(0, saleQuote(s, t.to, t.good, caps.units).units - other);
+}
+
+const shippingDays = (route, pace = 1) => route.slice(1).reduce((sum, to, i) => sum + Math.ceil(legDays(route[i], to) * pace), 0);
+
+function bids(s, t) {
+  if (t.phase !== 'open' || s.day <= t.posted) return [];
+  const path = course(s, t.from, t.to);
+  if (!path) return [];
+  const service = [...new Set([t.from, t.to, ...[t.from, t.to].filter((port) => projectAt(s, port)).map((port) => shipRoute(port)[0])])];
+  const localRegions = service.map((port) => systemById[port].region);
+  const material = projectAt(s, t.from) ? 0 : Trade.quote(s, t.from, t.good, t.units, 'buy').total;
+  return carriers.filter(({ id, home, regions }) => (service.includes(home) || regions.some((region) => localRegions.includes(region)))
+    && companyCanPost(s, id, 'Freight') && !carrierBusy(s, id))
+    .sort((a, b) => Number(service.includes(b.home)) - Number(service.includes(a.home)))
+    .slice(0, R.bidders.length).map(({ id, name: carrier }, pace) => {
+      const model = R.bidders[pace];
+      const days = shippingDays(path, model.speed);
+      const fee = Math.ceil((days * 295 + 45 * t.units) * model.fee);
+      return { id, carrier, pace, fee, days, escrow: fee + Math.ceil(material * 1.25), quote: fee + material, protection: model.protection };
+    });
+}
+
+function close(s, t, result) {
+  const book = s.frontierFreight;
+  if (t.staged) projectAt(s, t.from).stores[t.good] += t.staged;
+  book.cash += t.escrow;
+  Object.assign(t, { result, escrow: 0, staged: 0, closed: s.day });
+  book.active = book.active.filter((row) => row !== t);
+  book.history.unshift(t);
+  book.history.length = Math.min(caps.archive, book.history.length);
+  syncInbound(s);
+  s.log(`${label(t)} · ${result}. ${t.delivered}/${t.units} ${goodName(t.good)} delivered, ${formatTallies(t.spent)} spent.`);
+}
+
+function recordExpense(s, t, amount, field) {
+  if (!amount) return;
+  t.spent += amount;
+  const project = projectAt(s, t.to) ?? projectAt(s, t.from);
+  project.spending += amount;
+  record(project, s.day, field, amount);
+}
+
+export function recordShipCost(s, id, amount, field) {
+  const t = assignment(s, id);
+  if (t) recordExpense(s, t, amount, field ?? 'freight');
+}
+
+function charge(s, t, amount, field) {
+  t.escrow -= amount;
+  recordExpense(s, t, amount, field);
+  s.trackFinance({ otherExpense: amount });
+}
+
+function buyCargo(s, t, qty, price) {
+  const { from, good } = t;
+  const project = projectAt(s, from);
+  if (project) {
+    project.stores[good] += t.staged - qty;
+  } else {
+    s.market.stations[from][good].stock -= qty;
+    const route = marketRoute(s, from, good);
+    if (route) marketCashflow(s, route, from, price);
+    else s.frontierFreight.markets[from] = Math.min(15000, marketCash(s, from) + price);
+  }
+  Object.assign(t, { loaded: qty, cargo: qty, phase: 'transit', staged: 0 });
+  syncInbound(s);
+}
+
+function unload(s, t, entry = null) {
+  const project = projectAt(s, t.to);
+  const { good, to, cargo } = t;
+  const quote = project ? { units: Math.min(receivingUnits(s, t), cargo), value: 0 } : saleQuote(s, to, good, cargo);
+  if (quote.units && project) receiveFreight(s, project, good, quote.units);
+  if (quote.units && !project) {
+    const input = inputMarket(s, to, good);
+    const route = marketRoute(s, to, good);
+    Trade.receiveStock(s, to, good, quote.units);
+    if (input) receivePlayerInputs(s, to, good, quote.units, quote.value);
+    else if (route) marketCashflow(s, route, to, -quote.value);
+    else s.frontierFreight.markets[to] = marketCash(s, to) - quote.value;
+    if (entry) Fleet.earn(s, entry, quote.value);
+    else { s.company.cash += quote.value; s.trackFinance({ income: quote.value }); }
+    record(projectAt(s, t.from), s.day, 'sales', quote.value);
+  }
+  Object.assign(t, { delivered: quote.units, cargo: 0, earned: quote.value, landed: s.day, phase: 'return', refused: cargo - quote.units });
+  syncInbound(s);
+}
+
+const outcome = (s, t) => t.delivered === t.units ? (t.landed > t.due ? 'Late delivery' : 'Delivered')
+  : t.delivered ? 'Partial delivery' : t.refused ? 'Buyer declined the cargo' : 'Cargo lost';
+
+function outsideDay(s, t) {
+  if (s.day < t.eta) return;
+  if (t.phase === 'pickup') {
+    const max = Math.min(sourceUnits(s, t.from, t.good, t), receivingUnits(s, t), t.units);
+    const price = (n) => projectAt(s, t.from) ? 0 : Trade.quote(s, t.from, t.good, n, 'buy').total;
+    let units = max;
+    while (units && price(units) + t.fee > t.escrow) units--;
+    if (!units || !laneOpen(s, t.from, t.path[1])) {
+      if (s.day >= t.awarded + R.pickupDays) close(s, t, 'Pickup failed');
+      return;
+    }
+    const paid = price(units);
+    charge(s, t, paid, 'supplies');
+    buyCargo(s, t, units, paid);
+    t.eta = s.day + Math.ceil(legDays(t.from, t.path[1]) * R.bidders[t.pace].speed);
+    return;
+  }
+  if (s.day > t.due + caps.grace) { close(s, t, 'Carrier lost the delivery window'); return; }
+  const from = t.path[t.step], next = t.path[t.step + 1];
+  if (!next || !laneOpen(s, from, next)) return;
+  t.step++;
+  if (t.step < t.drop) {
+    t.eta = s.day + Math.ceil(legDays(next, t.path[t.step + 1]) * R.bidders[t.pace].speed);
+    return;
+  }
+  const danger = Math.max(0, (55 - securityOf(s, t.to)) / 100) * (1 - R.bidders[t.pace].protection);
+  if (s.rng.next() < danger) {
+    t.cargo -= s.rng.int(1, Math.max(1, Math.ceil(t.cargo * 0.55)));
+    syncInbound(s);
+  }
+  unload(s, t);
+  const fee = Math.floor(t.fee * t.delivered / t.units * (s.day > t.due ? 0.8 : 1));
+  charge(s, t, fee, 'freight');
+  const carrier = COMPANY_CARRIERS[t.firm];
+  if (carrier && s.demand[carrier.route]?.accounts[carrier.key] !== undefined) s.demand[carrier.route].accounts[carrier.key] += Math.floor(fee * 0.25);
+  close(s, t, outcome(s, t));
+}
+
+const fleetDays = (s, view, from, to) => view.getVoyageDays(legDays(from, to)) + travelDelay(s, from, to);
+const rationRate = (entry) => Math.max(1, Math.ceil(entry.crew.length / VOYAGE_STORES.peoplePerLot));
+
+function wildRange(s, view, path, step) {
+  if (systemById[path[step]].wild || !systemById[path[step + 1]]?.wild) return null;
+  let rations = OUTPOST_RULES.returnBuffer;
+  let fuel = OUTPOST_RULES.returnBuffer * view.getDailyFuelBurn();
+  for (let i = step; i + 1 < path.length; i++) {
+    const days = fleetDays(s, view, path[i], path[i + 1]);
+    const berth = systemById[path[i + 1]].wild;
+    fuel += view.getVoyageFuel(days);
+    rations += days + (berth ? 1 : 0);
+    if (!berth) break;
+  }
+  return { fuel, rations };
+}
+
+function ownQuote(s, t, entry, cargoPath = course(s, t.from, t.to)) {
+  if (!entry) return { blocker: 'Choose a company ship.' };
+  const { id, ship } = entry;
+  const blocked = (blocker) => ({ id, name: ship.name, blocker });
+  if (ship.travelPlan || ship.activeContract || entry.rescue || systemById[ship.location].wild) return blocked('Needs an idle ship at a serviced port.');
+  if (entry.orders.sendTo || (entry.orders.dispatch && entry.orders.dispatch.mode !== 'hold') || Fleet.yardDutyBlocker(s, entry)) {
+    return blocked('Release its current work before assigning freight.');
+  }
+  if (smallCraftOf(ship)) return blocked('Compact craft need a carrier for this freight network.');
+  const blocker = Fleet.workBlocker(s, entry);
+  if (blocker) return blocked(blocker);
+  const view = Fleet.fleetView(s, entry);
+  if (view.getCargoCapacity() < t.units) return blocked(`Needs ${t.units} units of cargo space.`);
+  const approach = course(s, ship.location, t.from);
+  const depart = systemById[t.to].wild ? course(s, t.to, shipRoute(t.to)[0]) : [t.to];
+  if (!approach || !cargoPath || !depart) return blocked('No complete course to pickup, delivery and safe harbor.');
+  const path = [...approach, ...cargoPath.slice(1), ...depart.slice(1)];
+  let days = 1; // The first port watch books wages before departure.
+  let fuel = 0;
+  let rations = 0;
+  let tolls = 0;
+  for (const [i, from] of path.slice(0, -1).entries()) {
+    const to = path[i + 1];
+    const duration = fleetDays(s, view, from, to);
+    const range = wildRange(s, view, path, i);
+    if (range) {
+      if (range.fuel > view.getFuelCapacity() || range.rations * rationRate(entry) > VOYAGE_STORES.lockerCapacity)
+        return blocked('This tank or provisions locker cannot cover the frontier stretch and safe return.');
+      rations += ['food', 'water'].reduce((sum, good) => sum + Trade.quote(s, from, good, range.rations * rationRate(entry), 'buy').total, 0);
+    }
+    if (view.getVoyageFuel(duration) > view.getFuelCapacity()) return blocked('This tank cannot cover a leg of the route.');
+    days += duration + 1;
+    fuel += view.getVoyageFuel(duration) * s.fuelPriceAt(from);
+    tolls += tollFor(s, from, to, ship);
+  }
+  const material = projectAt(s, t.from) ? 0 : Trade.quote(s, t.from, t.good, t.units, 'buy').total;
+  return { id, name: ship.name, path, pickup: approach.length - 1, drop: approach.length + cargoPath.length - 2,
+    days, estimate: days * Fleet.crewPay(s, entry) + fuel + tolls + material + rations };
+}
+
+function provisions(s, entry, target) {
+  const from = entry.ship.location;
+  const lines = ['food', 'water'].map((good) => {
+    const units = Math.max(0, target - (entry.ship.stores?.[good] ?? 0));
+    return { good, units, cost: Trade.quote(s, from, good, units, 'buy').total };
+  }).filter(({ units }) => units > 0);
+  const short = lines.find(({ good, units }) => units > s.market.stations[from][good].stock);
+  return { from, lines, stayPort: null, cost: lines.reduce((sum, { cost }) => sum + cost, 0),
+    blocker: short ? `Staging needs more ${goodName(short.good)} for the planned frontier passage.` : null };
+}
+
+export function passage(s, id, from, to) {
+  const t = assignment(s, id);
+  return Boolean(t && t.path[t.step] === from && t.path[t.step + 1] === to);
+}
+
+export function feedAtBerth(s, entry) {
+  const t = assignment(s, entry.id);
+  if (!t || entry.ship.travelPlan || !systemById[entry.ship.location].wild) return;
+  consumeVoyageStores(s, entry.ship, entry.crew, (line) => Fleet.report(s, entry, line), rationRate(entry));
+}
+
+export function runShip(s, entry) {
+  const t = assignment(s, entry.id);
+  if (!t) return false;
+  const { ship } = entry;
+  const from = ship.location;
+  const hold = (message) => {
+    t.note = message;
+    entry.supplyBlocker = { day: s.day, text: message };
+    return true;
+  };
+  if (t.path[t.step + 1] === from) t.step++;
+  if (t.path[t.step] !== from) return hold('Waiting to reconcile the freight itinerary.');
+  if (t.phase === 'pickup' && t.step === t.pickup) {
+    const units = Math.min(sourceUnits(s, t.from, t.good, t), receivingUnits(s, t), t.units);
+    const cost = projectAt(s, t.from) ? 0 : Trade.quote(s, t.from, t.good, units, 'buy').total;
+    if (!units || Fleet.workBlocker(s, entry) || (cost > 0 && cost > Math.min(Fleet.fundsToday(s, entry), s.company.cash - reserveBalance(s)))) {
+      if (s.day <= t.due) return hold('Waiting for cargo, buyer space or the captain’s loading budget.');
+      if (t.staged) projectAt(s, t.from).stores[t.good] += t.staged;
+      t.phase = 'return';
+      t.staged = 0;
+      t.note = 'No cargo loaded before the deadline.';
+      syncInbound(s);
+    } else {
+      Fleet.operatingSpend(s, entry, cost, 'tradeBuy', 'supplies');
+      buyCargo(s, t, units, cost);
+      Fleet.report(s, entry, `Loaded ${units} ${goodName(t.good)} for freight ${t.id} at ${name(t.from)}.`);
+    }
+  }
+  if (t.phase === 'pickup' && s.day > t.due && !systemById[from].wild) {
+    close(s, t, 'Pickup missed');
+    return true;
+  }
+  if (t.phase === 'transit' && t.step === t.drop) {
+    unload(s, t, entry);
+    Fleet.report(s, entry, `Landed ${t.delivered}/${t.units} ${goodName(t.good)} at ${name(t.to)}.`);
+  }
+  if (t.step === t.path.length - 1) {
+    close(s, t, !t.loaded ? 'Pickup missed' : outcome(s, t));
+    if (ship.stores) ship.stores.returnTo = null;
+    return true;
+  }
+  const to = t.path[t.step + 1];
+  const view = Fleet.fleetView(s, entry);
+  const days = fleetDays(s, view, from, to);
+  const range = wildRange(s, view, t.path, t.step);
+  const provision = range ? provisions(s, entry, range.rations * rationRate(entry)) : null;
+  if (provision?.blocker) return hold(provision.blocker);
+  if (range && range.rations * rationRate(entry) > VOYAGE_STORES.lockerCapacity) return hold('Provisions locker cannot cover the current frontier schedule.');
+  const requiredFuel = range ? range.fuel - view.getVoyageFuel(days) : 0;
+  const departureDepot = projectAt(s, from);
+  if (departureDepot?.opened && ship.fuel < view.getVoyageFuel(days)) {
+    const unit = OUTPOST_RULES.fuelPerDrum;
+    const usable = Math.max(0, departureDepot.stores.fuel - COLONY_RULES.shuttle.fuelReserve - 1);
+    const drums = Math.min(usable, Math.ceil((view.getVoyageFuel(days) - ship.fuel) / unit),
+      Math.floor((view.getFuelCapacity() - ship.fuel) / unit));
+    if (drums > 0) {
+      departureDepot.stores.fuel -= drums;
+      ship.refuel(drums * unit, view.getFuelCapacity());
+      Fleet.report(s, entry, `Drew ${drums} emergency fuel drums from ${name(from)} orbital stores.`);
+    }
+  }
+  const plan = Fleet.planFleetLeg(s, entry, to, legDays(from, to), days,
+    { extraCost: provision?.cost ?? 0, requiredFuel, frontier: true, reserveFloor: reserveBalance(s) });
+  if (plan.blocker) return hold(plan.blocker);
+  if (provision && (s.company.cash - provision.cost - plan.cost < reserveBalance(s) || provision.cost + plan.cost > Fleet.fundsToday(s, entry)))
+    return hold('Waiting for cash above the reserve or a higher captain spending limit.');
+  if (provision) loadProvisionOrder(s, ship, provision, (amount) => Fleet.operatingSpend(s, entry, amount, 'tradeBuy'));
+  Fleet.launchFleetLeg(s, entry, plan);
+  if (systemById[from].wild || systemById[to].wild) ship.travelPlan.rationRate = rationRate(entry);
+  t.note = null;
+  return true;
+}
+
+export function freightStatus(s, entry) {
+  const t = assignment(s, entry.id);
+  if (!t) return null;
+  if (t.note) return t.note;
+  return entry.ship.travelPlan ? `Freight ${t.id} to ${name(entry.ship.travelPlan.to)} · ${entry.ship.travelPlan.daysRemaining} days.`
+    : t.phase === 'return' ? `Freight ${t.id} · returning to safe harbor.`
+      : `Freight ${t.id} · ${t.phase === 'pickup' ? 'heading for ' + name(t.from) : 'carrying ' + t.cargo + ' ' + goodName(t.good)}.`;
+}
+
+export function advanceFreight(s) {
+  for (const t of [...s.frontierFreight.active]) {
+    if (t.phase === 'open' && s.day > t.posted + caps.bidDays) close(s, t, 'Expired without award');
+    else if (t.ship && !Fleet.getFleetShip(s, t.ship)) close(s, t, t.delivered ? 'Delivered before carrier loss' : 'Company carrier unavailable');
+    else if (t.firm) outsideDay(s, t);
+  }
+}
+
+function availability(s, t) {
+  if (!paired(s, t.from, t.to)) return 'Choose two different charted ports. At least one must be your frontier site.';
+  if (!R.goods.includes(t.good) || !safeInt(t.units, caps.units)) return `Choose supported cargo and 1–${caps.units} units.`;
+  if (sourceUnits(s, t.from, t.good, t) < t.units) return 'The sender has less uncommitted stock above its operating reserve.';
+  if (receivingUnits(s, t) < t.units) return 'The destination has less free space or funded demand.';
+  if (!course(s, t.from, t.to)) return 'There is no open cargo course between these ports.';
+  return null;
+}
+
+export function freightAction(s, action, payload = {}) {
+  const book = s.frontierFreight;
+  if (action === 'fund') {
+    const amount = Number(payload.amount);
+    const held = book.active.reduce((sum, { escrow }) => sum + escrow, 0);
+    if (!funds.includes(amount) || book.cash + held + amount > caps.budget || s.company.cash - amount < reserveBalance(s))
+      return s.say('The transfer exceeds the operating reserve or freight account limit.', false);
+    s.company.cash -= amount;
+    book.cash += amount;
+    return s.say(`${formatTallies(amount)} moved to the network freight account.`);
+  }
+  if (action === 'withdraw') {
+    s.company.cash += book.cash;
+    book.cash = 0;
+    return s.say('Uncommitted funds returned to the company.');
+  }
+  if (action === 'post') {
+    const { from, to, good } = payload;
+    const units = Number(payload.units);
+    const t = { id: book.next, from, to, good, units, phase: 'open', posted: s.day, loaded: 0, cargo: 0, delivered: 0, spent: 0,
+      earned: 0, refused: 0, escrow: 0, fee: 0, pace: 0, step: 0, pickup: 0, drop: 0, awarded: 0, eta: 0, landed: 0,
+      ship: null, shipName: null, firm: null, path: [], note: null, staged: 0 };
+    const blocker = availability(s, t);
+    if (blocker) return s.say(blocker, false);
+    if (book.active.length >= caps.active) return s.say('Close a freight order before posting another.', false);
+    t.due = s.day + caps.bidDays + shippingDays(course(s, from, to), R.bidders[0].speed);
+    book.next++;
+    book.active.push(t);
+    return s.say(`${label(t)} posted for ${units} ${goodName(good)}.`);
+  }
+  const t = book.active.find(({ id }) => id === Number(payload.id));
+  const entry = t?.ship ? Fleet.getFleetShip(s, t.ship) : null;
+  if (action === 'cancel' && t && (t.phase === 'open' || t.phase === 'pickup' &&
+    (!t.ship || entry && !entry.ship.travelPlan && !systemById[entry.ship.location].wild))) {
+    close(s, t, 'Canceled before loading');
+    return s.say(`${label(t)} canceled.`);
+  }
+  if (!t || t.phase !== 'open') return s.say('Choose an open freight order.', false);
+  const blocker = availability(s, t);
+  if (blocker) return s.say(blocker, false);
+  if (action === 'own') {
+    const ship = Fleet.getFleetShip(s, payload.carrier);
+    const quote = ownQuote(s, t, ship);
+    if (quote.blocker) return s.say(quote.blocker, false);
+    const { path, pickup, drop, days } = quote;
+    Object.assign(t, { ship: ship.id, shipName: ship.ship.name, phase: 'pickup', awarded: s.day,
+      path, pickup, drop, due: s.day + days + caps.grace });
+    Object.assign(ship.orders, { hold: true, dispatch: null, sendTo: null });
+    ship.jobOffers = [];
+  } else if (action === 'award') {
+    const bid = bids(s, t).find(({ id }) => id === payload.carrier);
+    if (!bid || bid.escrow > book.cash) return s.say('The carrier bid or freight cash cover is unavailable.', false);
+    const path = course(s, t.from, t.to);
+    Object.assign(t, { firm: bid.id, phase: 'pickup', awarded: s.day, eta: s.day + 1,
+      path, drop: path.length - 1, escrow: bid.escrow, fee: bid.fee, pace: bid.pace, due: s.day + bid.days + R.pickupDays + 2 });
+    book.cash -= bid.escrow;
+  } else return s.say('Choose a freight action.', false);
+  const sender = projectAt(s, t.from);
+  if (sender) {
+    sender.stores[t.good] -= t.units;
+    t.staged = t.units;
+  }
+  syncInbound(s);
+  return s.say(`${label(t)} awarded to ${carrierName(t)}.`);
+}
+
+export function freightView(s) {
+  const { cash, active, history } = s.frontierFreight;
+  const owned = Object.values(s.outposts.projects).map(({ port }) => ({ id: port, name: systemById[port].name, owned: true }));
+  const stations = Object.keys(STATION_TRADE).filter((id) => marketAt(s, id)).map((id) => ({ id, name: systemById[id].name }));
+  const render = (t) => ({
+    ...t, fromName: name(t.from), toName: name(t.to), carrier: carrierName(t),
+    location: systemById[t.path[t.step]]?.short ?? null
+  });
+  return {
+    owned, stations, cash, funds, limit: caps.units, goods: R.goods, held: active.reduce((sum, { escrow }) => sum + escrow, 0),
+    active: active.map((t) => {
+      const view = render(t);
+      if (t.phase !== 'open') return view;
+      const path = course(s, t.from, t.to);
+      const blocker = availability(s, t);
+      return { ...view, blocker, bids: blocker ? [] : bids(s, t),
+        own: blocker ? [] : s.fleet.map((entry) => ownQuote(s, t, entry, path)),
+        sale: projectAt(s, t.to) ? 0 : saleQuote(s, t.to, t.good, t.units).value };
+    }),
+    history: history.map(render)
+  };
+}
+
+function restore(s, row, closed) {
+  if (!row || !Object.hasOwn(systemById, row.from) || !Object.hasOwn(systemById, row.to) || row.from === row.to
+    || (!closed && !paired(s, row.from, row.to)) || !R.goods.includes(row.good) || !safeInt(row.units, caps.units)
+    || !safeInt(row.id, 1000000000) || !safeInt(row.posted, s.day) || !safeInt(row.due, s.day + 365) || row.due < row.posted
+    || !phases.includes(row.phase)) return null;
+  const nameText = (value, max) => typeof value === 'string' ? value.slice(0, max) : null;
+  const t = { id: row.id, from: row.from, to: row.to, phase: row.phase, units: row.units, good: row.good, posted: row.posted, due: row.due,
+    firm: carriers.some(({ id }) => id === row.firm) ? row.firm : null,
+    ship: /^FS-\d+$/.test(row.ship ?? '') ? row.ship : null, shipName: nameText(row.shipName, 70),
+    loaded: safeInt(row.loaded, row.units), cargo: safeInt(row.cargo, row.units), delivered: safeInt(row.delivered, row.units),
+    refused: safeInt(row.refused, row.units), spent: safeInt(row.spent), earned: safeInt(row.earned), eta: safeInt(row.eta, s.day + 365),
+    fee: safeInt(row.fee, caps.budget), pace: safeInt(row.pace, R.bidders.length - 1), escrow: closed ? 0 : safeInt(row.escrow, caps.budget),
+    awarded: safeInt(row.awarded, s.day), landed: safeInt(row.landed, s.day), closed: safeInt(row.closed, s.day),
+    result: nameText(row.result, 120), note: nameText(row.note, 120), staged: safeInt(row.staged, row.units),
+    path: [], step: 0, pickup: 0, drop: 0 };
+  if (closed || row.phase === 'open') return { ...t, staged: 0, escrow: 0 };
+  const { path, drop, pickup, step } = row;
+  if (!Array.isArray(path) || path.length > 360 || !Number.isSafeInteger(pickup) || !Number.isSafeInteger(drop) || !Number.isSafeInteger(step)
+    || pickup < 0 || step < 0 || step >= path.length || drop <= pickup || path[pickup] !== t.from || path[drop] !== t.to
+    || path.some((port, i) => !Object.hasOwn(systemById, port) || (i && !systemById[path[i - 1]].connectedSystems.includes(port)))
+    || Boolean(t.firm) === Boolean(t.ship) || t.firm && (pickup !== 0 || row.phase === 'return' || step >= drop || t.escrow < t.fee)) return null;
+  if (t.ship) {
+    const entry = Fleet.getFleetShip(s, t.ship);
+    if (!entry || s.getDevelopmentAssignment(entry.id) || t.escrow || systemById[path.at(-1)].wild
+      || ![path[step], path[step + 1]].includes(entry.ship.location)
+      || entry.ship.travelPlan && (entry.ship.travelPlan.from !== path[step] || entry.ship.travelPlan.to !== path[step + 1])) return null;
+  }
+  return Object.assign(t, { path: [...path], step, pickup, drop });
+}
+
+export function loadFreight(s, raw) {
+  const book = s.frontierFreight;
+  book.cash = safeInt(raw?.cash, caps.budget);
+  for (const [port, cash] of Object.entries(raw?.markets ?? {})) if (marketAt(s, port)) book.markets[port] = safeInt(cash, 15000);
+  book.history = (Array.isArray(raw?.history) ? raw.history.slice(0, caps.archive) : []).flatMap((row) => restore(s, row, true) ?? []);
+  const ids = new Set(book.history.map(({ id }) => id));
+  let held = 0;
+  for (const row of Array.isArray(raw?.active) ? raw.active.slice(0, caps.active) : []) {
+    const t = restore(s, row, false);
+    const destination = t && projectAt(s, t.to);
+    const sender = t && projectAt(s, t.from);
+    if (t && !ids.has(t.id) && t.escrow + held <= caps.budget
+      && (!destination || arrivalReserved(t) <= freightRoom(destination, t.good))
+      && (!t.staged || sender && t.phase === 'pickup' && t.staged <= freightRoom(sender, t.good))) {
+      ids.add(t.id);
+      held += t.escrow;
+      book.active.push(t);
+      syncInbound(s);
+    } else book.cash = Math.min(caps.budget, book.cash + safeInt(row?.escrow, caps.budget));
+  }
+  book.cash = Math.min(caps.budget - held, book.cash);
+  book.next = Math.max(1, safeInt(raw?.next, 1000000000), ...[...ids].map((id) => id + 1));
+}
+
+export function freightProblems(s) {
+  const { active, cash } = s.frontierFreight;
+  if (cash < 0 || active.length > caps.active || active.reduce((sum, t) => sum + t.escrow, cash) > caps.budget
+    || new Set(active.map(({ id }) => id)).size !== active.length
+    || active.some((t) => !paired(s, t.from, t.to) || t.delivered + t.cargo > t.units || t.escrow < 0)) return ['Invalid frontier network freight'];
+  return [];
+}
