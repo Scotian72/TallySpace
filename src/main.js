@@ -3,11 +3,12 @@
 import { formatTallies } from './currency.js';
 import GameSession from './engine/GameSession.js';
 import RNG, { makeSeed } from './engine/RNG.js';
-import { GAME_VERSION, SAVE_KEY, LEGACY_SAVE_KEYS, OBSOLETE_SAVE_KEYS, BOT_SEED } from './constants.js';
+import { GAME_VERSION, SAVE_KEY, SAVE_VERSION, BOT_SEED } from './constants.js';
 import UIController from './ui/UIController.js';
 import NewGameUI from './ui/NewGameUI.js';
 import { generateCompanionCandidates } from './data/companionTemplates.js';
 import AutoplayBot from './testing/AutoplayBot.js';
+import { localSaves } from './ui/LocalSaves.js';
 
 const ui = new UIController();
 const rootEl = document.getElementById('new-game-root');
@@ -15,43 +16,24 @@ const shellEl = document.getElementById('game-shell');
 let session = null;
 let latestBotReport = null;
 let duplicateUiIds = [];
-let legacyCleared = false;
 // A random id per open tab, written into each save, so two tabs playing the
 // same company notice each other instead of silently overwriting saves.
 const TAB_ID = Math.random().toString(36).slice(2);
 
 // ------------------------------------------------------------ persistence
 
-function storage() {
-  try { return window.localStorage; } catch { return null; }
-}
-
-// Newest save first; falls back to an older key (v1.1 saves migrate on load).
-function readSave() {
-  const store = storage();
-  if (!store) return null;
-  for (const key of [SAVE_KEY, ...LEGACY_SAVE_KEYS]) {
-    const raw = store.getItem(key);
-    if (raw) return JSON.parse(raw);
-  }
-  return null;
-}
+const saves = localSaves(() => window.localStorage, GameSession.fromSave);
+const saveWarning = 'Use Download to keep a portable copy of this career.';
 
 function writeSave() {
   if (!session) return false;
   try {
-    storage()?.setItem(SAVE_KEY, JSON.stringify({ ...session.toSave(), tabId: TAB_ID }));
-    // Once the game is saved under the current key, older copies are redundant.
-    if (!legacyCleared) { LEGACY_SAVE_KEYS.forEach((key) => storage()?.removeItem(key)); legacyCleared = true; }
+    saves.write({ ...session.toSave(), tabId: TAB_ID });
     return true;
   } catch (error) {
-    ui.setStatus(`Autosave failed: ${error.message}`);
+    ui.setStatus(`Autosave failed. ${error?.name === 'QuotaExceededError' ? 'Browser storage is full.' : 'Browser storage could not be written.'} ${saveWarning}`);
     return false;
   }
-}
-
-function clearSave() {
-  try { [SAVE_KEY, ...LEGACY_SAVE_KEYS].forEach((key) => storage()?.removeItem(key)); } catch { /* storage unavailable */ }
 }
 
 function downloadJson(json, filename) {
@@ -432,9 +414,14 @@ function repairNote(loaded) {
 function requestNewGame() {
   const over = session?.status === 'lost';
   if (!over && !window.confirm('Start a new game? Your current company will be deleted. (Use Download first if you want to keep it.)')) return;
-  clearSave();
+  resetGame();
+}
+
+function resetGame() {
+  let notice = '';
+  try { saves.clear(); } catch { notice = 'Browser storage could not be cleared. An earlier career may still appear on reload.'; }
   session = null;
-  showNewGame();
+  showNewGame(notice);
 }
 
 // The bot plays a copy of the current game; your game is untouched.
@@ -459,12 +446,12 @@ function startSession(newSession, message) {
   shellEl.hidden = false;
   ui.setTitle(session.company.name);
   ui.showTab('bridge');
+  ui.setStatus(message);
   writeSave();
   render();
-  ui.setStatus(message);
 }
 
-function showNewGame() {
+function showNewGame(notice = '') {
   rootEl.hidden = false;
   shellEl.hidden = true;
   document.getElementById('modal-root').hidden = true;
@@ -474,6 +461,7 @@ function showNewGame() {
   new NewGameUI({
     rootEl,
     candidates,
+    notice,
     onImport: importSave,
     onStart: (setup) => {
       const created = GameSession.newGame({ rng, setup, companionCandidates: candidates });
@@ -485,36 +473,30 @@ function showNewGame() {
   window.scrollTo(0, 0);
 }
 
-function showContinue(save) {
+function showContinue({ save, session: loaded, recovered }) {
   const info = GameSession.describeSave(save);
   rootEl.hidden = false;
   shellEl.hidden = true;
   ui.renderContinueScreen(rootEl, info, {
+    notice: recovered ? 'The latest autosave could not be loaded. Continue from this earlier save.' : '',
     onContinue: () => {
-      try {
-        const loaded = GameSession.fromSave(save);
-        const migrated = save.saveVersion !== loaded.toSave().saveVersion;
-        startSession(loaded, migrated
-          ? `Save upgraded to ${GAME_VERSION}. Canaan Mutual now holds a loan on your ship: pay it off to win.`
-          : `Welcome back. Resumed day ${loaded.day}.${repairNote(loaded)}`);
-      } catch (error) {
-        showLoadError(error);
-      }
+      const greeting = recovered ? 'Earlier save restored.'
+        : save.saveVersion !== SAVE_VERSION ? `Save upgraded to ${GAME_VERSION}.` : 'Welcome back.';
+      startSession(loaded, `${greeting} Resumed day ${loaded.day}.${repairNote(loaded)}`);
     },
     onNewGame: () => {
       if (!window.confirm('Delete this saved company and start over?')) return;
-      clearSave();
-      showNewGame();
+      resetGame();
     },
     onDownload: () => downloadJson(JSON.stringify(save, null, 2), `tallyspace_save_day${save.day}.json`)
   });
 }
 
-function showLoadError(error) {
+function showLoadError() {
   rootEl.hidden = false;
   shellEl.hidden = true;
-  ui.renderLoadError(rootEl, error.message, {
-    onNewGame: () => { clearSave(); showNewGame(); },
+  ui.renderLoadError(rootEl, 'No readable local save was found. You can import a downloaded copy.', {
+    onNewGame: resetGame,
     onImport: importSave
   });
 }
@@ -530,7 +512,6 @@ function bootstrap() {
   ui.setBuild(GAME_VERSION);
   ui.bind(onAction);
   validateUniqueIds();
-  try { OBSOLETE_SAVE_KEYS.forEach((key) => storage()?.removeItem(key)); } catch { /* ignore */ }
   // Another tab saved over this game: stop autosaving here so the two don't
   // keep overwriting each other.
   window.addEventListener('storage', (e) => {
@@ -545,15 +526,10 @@ function bootstrap() {
     ui.renderNotice(rootEl, 'Opened in another tab', 'This company is being played in another tab or window, which just saved. This tab has stopped autosaving so the two games don\'t overwrite each other.', 'Reload to continue from the latest save', () => window.location.reload());
   });
 
-  let save = null;
-  try {
-    save = readSave();
-  } catch (error) {
-    showLoadError(new Error(`Saved game is corrupted (${error.message}).`));
-    return;
-  }
-  if (save) showContinue(save);
-  else showNewGame();
+  const local = saves.read();
+  if (local.save) showContinue(local);
+  else if (local.corrupt) showLoadError();
+  else showNewGame(local.unavailable ? `Browser storage is unavailable. ${saveWarning}` : '');
 }
 
 bootstrap();

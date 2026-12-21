@@ -1,8 +1,8 @@
 import { FRONTIER_COMMERCE as R } from '../data/frontierCommerce.js';
 import { assignedProject } from './FrontierOutpost.js';
 
-const fields = ['sales', 'station', 'colony', 'repairs', 'supplies', 'freight', 'watch', 'capital'];
-const expenses = fields.slice(1, -1);
+const expenses = ['station', 'colony', 'repairs', 'supplies', 'freight', 'watch'];
+const fields = ['sales', ...expenses, 'capital', 'upkeepPaid'];
 const amount = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const row = (day, raw) => ({ day, ...Object.fromEntries(fields.map((field) => [field, amount(raw?.[field])])) });
 
@@ -20,7 +20,13 @@ export function loadAccounts(raw, today) {
     for (const entry of rows) for (const field of fields) totals[field] += entry[field];
     totals.capital = Math.max(totals.capital, amount(raw?.capital));
   }
-  return { started, totals, rows };
+  const upkeepSince = Number.isSafeInteger(raw?.upkeepSince) && raw.upkeepSince > 0 && raw.upkeepSince <= today ? raw.upkeepSince : null;
+  return { started, totals, rows, upkeepSince };
+}
+
+export function trackUpkeep(project, day) {
+  const book = project.accounts ??= loadAccounts(null, day);
+  book.upkeepSince ??= day;
 }
 
 export function record(project, day, field, value) {
@@ -54,5 +60,6 @@ export function accountsView(project, today) {
   const costs = operatingCosts(totals);
   const lifetimeNet = book.totals.sales - operatingCosts(book.totals);
   return { ...totals, today, costs, net: totals.sales - costs, cashAfterCapital: totals.sales - costs - totals.capital,
-    started: book.started, recordedBuild: book.totals.capital, lifetimeNet, lifetimeAfterCapital: lifetimeNet - book.totals.capital };
+    started: book.started, upkeepSince: book.upkeepSince, recordedBuild: book.totals.capital, lifetimeNet,
+    lifetimeAfterCapital: lifetimeNet - book.totals.capital };
 }

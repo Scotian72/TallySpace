@@ -10,17 +10,27 @@ const loaded = 'Loaded';
 const total = (manifest) => manifest.reduce((sum, { units }) => sum + units, 0);
 const safeDay = (value, max) => Number.isSafeInteger(value) && value > 0 && value <= max ? value : 0;
 
+export function quoteReturn(project, capacity, days, hired) {
+  if (!project?.commerce?.enabled) return { blocker: 'The receiving colony has no active supply agreement.' };
+  const manifest = quoteShipment(project, Math.min(FRONTIER_COMMERCE.freightLimit, capacity));
+  if (!manifest.length) return { blocker: 'No funded surplus available above colony reserves.' };
+  const sale = deliveryValue(manifest);
+  const fee = hired ? Math.floor(sale * commissionRate) : 0;
+  if (hired && sale < Math.max(FRONTIER_COMMERCE.minimumPickup, days * 295) / (1 - commissionRate))
+    return { blocker: 'The return load is too small for an outside carrier.' };
+  return { manifest, sale, fee };
+}
+
 export function bookReturn(s, project, tender, capacity, days) {
   if (!tender.returnEnabled || !tender.delivered || !project?.commerce?.enabled) return false;
   const depot = tender.path.at(-1);
   if (!depot || depot === project.port || systemById[depot].wild) return false;
-  const manifest = quoteShipment(project, Math.min(FRONTIER_COMMERCE.freightLimit, capacity));
-  if (!manifest.length) return false;
-  if (tender.firm && deliveryValue(manifest) < Math.max(FRONTIER_COMMERCE.minimumPickup, days * 295) / (1 - commissionRate)) return false;
+  const { manifest, sale } = quoteReturn(project, capacity, days, tender.firm);
+  if (!manifest) return false;
   reserveShipment(project, manifest);
   (project.freightReturns ??= {})[tender.id] = manifest;
   tender.returnLoad = { depot, manifest, received: [], due: s.day + days + grace, result: loaded, sale: 0, fee: 0 };
-  s.log(`Freight ${tender.id} loaded ${shipmentText(manifest)} for the cooperative at ${systemById[depot].short}. Up to ${formatTallies(deliveryValue(manifest))} on arrival.`);
+  s.log(`Freight ${tender.id} loaded ${shipmentText(manifest)} for the cooperative at ${systemById[depot].short}. Up to ${formatTallies(sale)} on arrival.`);
   return true;
 }
 

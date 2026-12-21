@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.84**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.85**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -154,7 +154,7 @@ After a rough job, open **Check crew** on the alert or go to **Crew** or **Fleet
 
 ## Saving
 
-- The game **autosaves after every action** (browser localStorage). Reloading the page shows a **Continue** screen.
+- The game **autosaves after every action** (browser localStorage). Reloading shows **Continue**. If the latest save cannot be read, TallySpace offers the previous readable save. If the browser denies a write, use **Download** for a portable copy.
 - **Download** / **Import** move a company between browsers or devices.
 - v1.1 saves load automatically: the ship gets a Normal-difficulty loan and the game carries on.
 - Each new game gets its own random seed. The seed and RNG state are stored in the save, so a loaded game continues exactly where it left off.
@@ -250,6 +250,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.85 — Freight accounts and autosave recovery
+
+**HQ → Colony supply** shows upkeep due and paid, company cash available for upkeep, separate surface and orbital stocks, and the first surface shortage at current stock. The freight desk reconciles transfers, escrow, cargo purchases, and carrier payments. Freight bids show trip cost and the outcome with or without a return sale. Receipts compare the booking estimate with actual costs. One previous browser autosave can recover a damaged primary. [Reconciliation and test results](docs/FREIGHT-ACCOUNTS-v3.6.85.md)
 
 ### v3.6.84 — Paid return freight
 

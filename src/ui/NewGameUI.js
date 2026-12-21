@@ -10,11 +10,12 @@ import { avatar, shipSchematic } from './art.js';
 import { DERELICT_RULES, DERELICT_LORE, FRIEND_SPECIALTIES, PRONOUNS, SKIFF } from '../data/derelict.js';
 
 export default class NewGameUI {
-  constructor({ rootEl, candidates, onStart, onImport }) {
+  constructor({ rootEl, candidates, onStart, onImport, notice = '' }) {
     this.rootEl = rootEl;
     this.candidates = candidates;
     this.onStart = onStart;
     this.onImport = onImport;
+    this.notice = notice;
     this.selectedCompanions = [];
     this.selectedShipId = null;
     this.selectedArchetypeId = null;
@@ -33,6 +34,7 @@ export default class NewGameUI {
           <p class="lead">A small ship, a smaller crew, and no money. Take whatever work the Tally Reach offers, keep your people alive and paid, and build a company however you have to.</p>
         </div>
       </header>
+      ${this.notice ? `<p class="warning" role="status">${esc(this.notice)}</p>` : ''}
       <div class="step panel"><h2><span class="step-num">1</span> How does it start?</h2><div id="scenario-cards" class="setup-grid setup-grid--2"></div></div>
       <div class="step panel"><h2><span class="step-num">2</span> Choose your terms</h2><div id="difficulty-cards" class="setup-grid setup-grid--3"></div></div>
       <div class="step panel"><h2><span class="step-num">3</span> Who are you?</h2>

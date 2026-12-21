@@ -1,10 +1,13 @@
 import { COLONY_RULES } from '../data/frontierColony.js';
+import { OUTPOST_RULES } from '../data/frontierOutpost.js';
 import { systemById } from '../data/systems.js';
 import { formatTallies } from '../currency.js';
 import { accountsView } from './FrontierAccounts.js';
+import { reserveBalance } from './CashPlan.js';
 import { freightAction, freightEndpoint, freightGoods, freightIncoming, freightLimit, freightView, supplyCapacity, supplyOffers } from './FrontierFreight.js';
 import { localFreightIncoming, shipRoute, warehouseCapacity } from './FrontierOutpost.js';
 import { officerOnDuty } from './OfficeDesk.js';
+import { stationUpkeep } from './FrontierStation.js';
 
 const maxRoutes = 30;
 const maxBudget = 60000;
@@ -199,6 +202,27 @@ export function loadSupplyRoutes(s, raw) {
   return book;
 }
 
+function siteForecast(s, project) {
+  const colony = project.colony?.opened ? project.colony : null;
+  const cycle = OUTPOST_RULES.cycle;
+  const bill = stationUpkeep(project) + (colony ? COLONY_RULES.upkeep : 0);
+  const due = project.opened + (Math.floor((s.day - project.opened) / cycle) + 1) * cycle;
+  const orbit = Object.fromEntries(['food', 'water', 'medicine', 'fuel', 'parts', 'metals'].map((good) => [good, project.stores[good]]));
+  if (!colony) return { bill, due, orbit, surface: null, needs: [] };
+  const { stock, nextClinic, nextService, population } = colony;
+  const nextDay = s.day + 1;
+  const daily = Math.ceil(population / 9);
+  const medicalUse = Math.max(1, Math.ceil(population / 18));
+  const clinicDay = Math.max(nextDay, nextClinic);
+  const serviceDay = Math.max(nextDay, nextService);
+  const needs = [
+    ...['food', 'water'].map((good) => ({ good, day: nextDay + Math.floor(stock[good] / Math.max(1, daily)) })),
+    { good: 'medicine', day: clinicDay + 3 * Math.floor(stock.medicine / medicalUse) },
+    ...['parts', 'metals'].map((good) => ({ good, day: serviceDay + 7 * stock[good] }))
+  ].sort((a, b) => a.day - b.day);
+  return { bill, due, orbit, needs, surface: stock };
+}
+
 export function supplyView(s) {
   const freight = freightView(s, false);
   const officer = officerOnDuty(s, 'logistics')?.name;
@@ -206,13 +230,20 @@ export function supplyView(s) {
     const p = getProject(s, id);
     return { id, name, arrears: p.arrears, health: p.colony?.opened ? p.colony.health : null,
       online: p.online, integrity: p.station?.integrity, shortages: p.colony?.shortages ?? [],
-      bills: accountsView(p, s.day) };
+      bills: accountsView(p, s.day), forecast: siteForecast(s, p) };
   });
+  const nextBillDay = sites.length ? Math.min(...sites.map(({ forecast }) => forecast.due)) : null;
+  const overdue = sites.reduce((total, site) => total + site.arrears, 0);
+  const due = overdue + sites.reduce((total, site) => total + (site.forecast.due === nextBillDay ? site.forecast.bill : 0), 0);
+  const recurring = sites.reduce((total, site) => total + site.forecast.bill, 0);
+  const maintenance = Math.max(0, s.company.cash - reserveBalance(s));
   return { officer, sites, sources: [...freight.owned, ...freight.stations], cash: freight.cash, held: freight.held,
+    cashReport: freight.cashReport, upkeep: { maintenance, nextBillDay, due, runway: recurring
+      ? Math.floor(Math.max(0, maintenance - overdue) / recurring) * OUTPOST_RULES.cycle : null },
     funds: freight.funds, maxBudget, goods: freightGoods, limit: freightLimit, routes: s.colonySupply.routes.map((route) => {
       const { current, inbound, urgent, target } = supplyState(s, route);
       const jobs = freight.active.filter(({ standing }) => standing === route.id)
-        .map(({ id, phase, units, carrier, returnLoad, returnText }) => ({ id, phase, units, carrier, returnLoad, returnText }));
+        .map(({ id, phase, units, carrier, returnLoad, returnText, quote }) => ({ id, phase, units, carrier, returnLoad, returnText, quote }));
       return { ...route, current, inbound, urgent, jobs, effectiveTarget: target, fromName: systemById[route.from].short, toName: systemById[route.to].short,
         costLabel: formatTallies(route.cost) };
     }) };

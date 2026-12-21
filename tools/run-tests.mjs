@@ -24,6 +24,8 @@ import { beside, deckPath, walkable } from '../src/ui/DeckArt.js';
 import { canVisitDeck } from '../src/ui/StationDeck.js';
 import { CURRENCY_NAME, CURRENCY_PLURAL, formatTallies, formatSignedTallies } from '../src/currency.js';
 import GameSession from '../src/engine/GameSession.js';
+import { SAVE_KEY } from '../src/constants.js';
+import { BACKUP_KEY, localSaves } from '../src/ui/LocalSaves.js';
 import RNG from '../src/engine/RNG.js';
 import AutoplayBot from '../src/testing/AutoplayBot.js';
 import { getCheckOdds, getEventDefinition, startEvent } from '../src/engine/EventDirector.js';
@@ -189,6 +191,51 @@ test('mid-voyage save keeps the voyage and contract', () => {
   const loaded = roundTrip(g);
   assert.deepEqual(loaded.ship.travelPlan, g.ship.travelPlan);
   assert.equal(loaded.ship.activeContract.id, c.id);
+});
+
+test('LS1 autosave restores a fully valid previous career and preserves it when replacing a broken primary', () => {
+  const data = new Map();
+  const store = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value),
+    removeItem: (key) => data.delete(key) };
+  let saves = localSaves(() => store, GameSession.fromSave);
+  const game = newTestGame();
+  const originalCash = game.company.cash;
+  saves.write(game.toSave());
+  game.company.cash += 250;
+  saves.write(game.toSave());
+  const old = data.get(BACKUP_KEY);
+  // This parses successfully but cannot be restored as a session.
+  data.set(SAVE_KEY, JSON.stringify({ saveVersion: 3, day: 8 }));
+  saves = localSaves(() => store, GameSession.fromSave);
+  const fallback = saves.read();
+  assert.ok(fallback.recovered);
+  assert.equal(fallback.session.company.cash, originalCash);
+  saves.write(fallback.session.toSave());
+  assert.equal(data.get(BACKUP_KEY), old);
+  assert.equal(saves.read().recovered, false);
+  saves.clear();
+  assert.equal(data.size, 0);
+});
+
+test('LS2 unavailable and full browser storage report a failed write and retain a readable career', () => {
+  const unavailable = localSaves(() => null, GameSession.fromSave);
+  const game = newTestGame();
+  assert.deepEqual(unavailable.read(), { unavailable: true });
+  assert.throws(() => unavailable.write(game.toSave()), /unavailable/i);
+  const data = new Map();
+  let full = false;
+  const store = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => {
+    if (full) throw new DOMException('Full', 'QuotaExceededError');
+    data.set(key, value);
+  }, removeItem: (key) => data.delete(key) };
+  const saves = localSaves(() => store, GameSession.fromSave);
+  saves.write(game.toSave());
+  const before = data.get(SAVE_KEY);
+  full = true;
+  game.company.cash++;
+  assert.throws(() => saves.write(game.toSave()), { name: 'QuotaExceededError' });
+  assert.equal(data.get(SAVE_KEY), before);
+  assert.doesNotThrow(() => GameSession.fromSave(game.toSave()));
 });
 
 test('bad saves are rejected with a clear error', () => {
@@ -10661,9 +10708,24 @@ test('CRS4 a hired return load locks paid demand, saves aboard, then settles onc
   assert.ok(row?.returnLoad.sale > 0);
   assert.equal(row.earned, row.returnLoad.sale);
   assert.equal(row.returnLoad.fee, Math.floor(row.earned / 5));
+  assert.equal(row.spent - row.spentAtLanding, row.returnLoad.fee);
+  assert.ok(row.quote.cost > 0);
   assert.equal(game.outposts.projects[to].accounts.totals.sales, row.earned);
   assert.equal(game.getColonySupplyView().routes[0].returnSales, row.earned);
   assert.equal(game.getOutpostView().active.commerce.lines.find(({ good }) => good === 'parts').booked, 0);
+  const report = game.getFrontierFreightView().cashReport;
+  assert.equal(report.funded, 40000);
+  assert.equal(report.unclassifiedFree, 0);
+  assert.equal(report.unclassifiedHeld, 0);
+  assert.equal(report.cargo + report.carrier, row.spentAtLanding);
+  assert.equal(report.reserved - report.released, row.spentAtLanding);
+  const before = game.company.cash;
+  assert.ok(game.frontierFreightAction('withdraw').ok);
+  const after = game.getFrontierFreightView().cashReport;
+  assert.equal(game.company.cash - before, report.closingFree);
+  assert.equal(after.withdrawn, report.closingFree);
+  assert.equal(after.closingFree, 0);
+  assert.equal(after.unclassifiedFree, 0);
   game = roundTrip(game);
   play(game, 3);
   assert.equal(game.outposts.projects[to].accounts.totals.sales, row.earned);
@@ -10697,6 +10759,8 @@ test('CRS6 an owned freighter sells its paid return cargo at safe harbor with fu
   assert.ok(row?.earned > 0);
   assert.equal(row.returnLoad.fee, 0);
   assert.ok(row.spent > t.spent);
+  assert.ok(row.spent > row.spentAtLanding);
+  assert.ok(row.quote.returnDays > 0);
   assert.equal(game.getFleetShip(row.ship).ship.location, row.returnLoad.depot);
 });
 
@@ -10720,6 +10784,13 @@ test('CL1 orbital goods need powered shuttle trips and a paid founding flight be
   assert.equal(game.outposts.project.colony.population, 0);
   play(game, 1);
   assert.equal(game.outposts.project.colony.population, COLONY_RULES.landing.people);
+  const view = game.getColonySupplyView();
+  const site = view.sites.find(({ id }) => id === game.outposts.project.port);
+  assert.equal(site.forecast.orbit.food, game.outposts.project.stores.food);
+  assert.equal(site.forecast.surface.food, game.outposts.project.colony.stock.food);
+  assert.ok(site.forecast.due > game.day);
+  assert.ok(site.forecast.needs.every(({ day }) => day > game.day));
+  assert.ok(site.bills.upkeepSince <= game.day);
 });
 
 test('CL2 shortages hurt surface health and materials hurt maintenance, then booked colony ore pays on a fleet return', () => {

@@ -656,6 +656,7 @@ function advanceProject(s, project) {
       }, (line) => note(s, project, line));
   }
   if (!project.opened || project.opened === s.day) return;
+  Accounts.trackUpkeep(project, s.day);
   const caps = targets(project);
   Commerce.feedStationReserve(project, caps);
   Station.advanceStation(s, project, siteAt(project.port).rivals, (line) => note(s, project, line));
@@ -667,7 +668,7 @@ function advanceProject(s, project) {
     Accounts.record(project, s.day, 'colony', surface);
   }
   if (project.arrears && s.company.cash - project.arrears >= reserveBalance(s)) {
-    pay(s, project, project.arrears, null);
+    pay(s, project, project.arrears, 'upkeepPaid');
     project.arrears = 0;
   }
   const before = project.online;
