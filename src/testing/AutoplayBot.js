@@ -25,6 +25,7 @@ import { CONTRACT_TYPES, DIFFICULTIES } from '../data/rules.js';
 import { DERELICT_SYSTEMS, DERELICT_RULES, SYSTEM_ORDER } from '../data/derelict.js';
 import { SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes.js';
 import { operatingEligible } from '../engine/ServiceRoutes.js';
+import { DAYS_PER_YEAR } from '../engine/Campaign.js';
 import { CRISES } from '../data/factions.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
 import { BORDER, EXCHANGE } from '../data/contact.js';
@@ -945,6 +946,9 @@ export default class AutoplayBot {
     const view = s.getServiceView();
     if (view.active) {
       const entry = s.getFleetShip(view.active.entryId);
+      if (s.campaignPace === 'long' && !view.renewal && view.termsProven > 0 && view.active.slot === 0) {
+        this.act('RENEW_ARCLIGHT', s.setServiceRenewal(DAYS_PER_YEAR));
+      }
       if (!view.standbyBlocker && view.nextDeparture <= s.day + 1
         && (entry.holdUntil > view.nextDeparture + SERVICE_ROUTE.departureGrace
           || entry.ship.travelPlan?.daysRemaining > view.nextDeparture + SERVICE_ROUTE.departureGrace - s.day)) {

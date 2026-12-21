@@ -13,6 +13,7 @@ import { traits } from '../data/traits.js';
 import { PLACES } from '../data/sectors.js';
 import CrewGenerator from './CrewGenerator.js';
 import RNG from './RNG.js';
+import { enrollCareer } from './Campaign.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const short = (id) => systemById[id]?.short ?? id;
@@ -218,6 +219,7 @@ export function addToPool(s) {
 
 export function onHired(s, c, { returning = false, port = s.ship.location } = {}) {
   if (!returning || c.joinedDay == null) c.joinedDay = s.day;
+  if (s.campaignPace === 'long') enrollCareer(c, s.day);
   if (c.rescueMemory) s.waypointSurvivors = s.waypointSurvivors.filter(({ seed }) => seed !== c.rescueSeed);
   if (!c.characterId) return;
   delete c.pitch;

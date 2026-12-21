@@ -38,6 +38,7 @@ import { fleetAcquisition, yardComparison } from '../engine/YardComparison.js';
 import { assignmentCrew } from '../engine/AssignmentCrew.js';
 import { watches } from '../engine/FleetUtilization.js';
 import { headquartersView } from '../engine/Headquarters.js';
+import { careerDateLabel, DAYS_PER_YEAR, ORBITAL_YEAR, SETTLEMENT_YEAR } from '../engine/Campaign.js';
 import { DEFAULT_DESIGN, normalizeDesign, designStats, designOptions, averageCondition, shipAge, tradeInValue } from '../engine/ShipBuilder.js';
 import { MAX_LEVEL, xpToNextLevel } from '../engine/CrewMember.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
@@ -796,6 +797,7 @@ export default class UIController {
     const blocked = !s.canAdvance();
     this.el('advance-1-day').disabled = blocked;
     this.el('advance-10-days').disabled = blocked;
+    this.el('advance-schedule').disabled = blocked;
     const order = s.shipOrder;
     const yardBadge = this.el('yard-badge');
     if (yardBadge) yardBadge.hidden = !(order && s.day >= order.readyDay);
@@ -893,7 +895,7 @@ export default class UIController {
       ? `<span class="hud-value">${money(loan.balance)}</span><span class="hud-sub">${s.debtRecovery.opened ? 'In default' : money(Math.min(loan.weeklyPayment, loan.balance)) + (dueIn <= 0 ? ' due today' : ' due in ' + dueIn + 'd')} <span class="pips" title="Missed payments">${strikes}</span></span>`
       : '<span class="hud-value good">PAID OFF</span><span class="hud-sub">The ship is yours</span>';
     this.el('hud').innerHTML = `
-      <div class="hud-cell">${icon('day')}<div><span class="hud-label">Day</span><span class="hud-value">${s.day}</span><span class="hud-sub">${esc(DIFFICULTIES[s.difficulty].label)}</span></div></div>
+      <div class="hud-cell">${icon('day')}<div><span class="hud-label">Campaign day</span><span class="hud-value">${s.day}</span><span class="hud-sub">${careerDateLabel(s.day)} · ${esc(DIFFICULTIES[s.difficulty].label)}</span></div></div>
       <div class="hud-cell ${company.cash < 0 ? 'hud-cell--bad' : ''}">${icon('cash')}<div><span class="hud-label">${CURRENCY_PLURAL}</span><span class="hud-value">${money(company.cash)}</span><span class="hud-sub">${money(-m.dailyBurn)}/day fixed</span></div></div>
       <div class="hud-cell ${loan.strikes || (Derelict.isAdrift(s) && s.derelictDaysLeft <= 10) ? 'hud-cell--warn' : ''}">${icon(noLoan ? 'ship' : 'loan')}<div><span class="hud-label">${noLoan ? (Derelict.isAdrift(s) ? 'The derelict' : 'Owned outright') : 'Ship loan'}</span>${loanCell}</div></div>
       <div class="hud-cell">${icon('rep')}<div><span class="hud-label">Reputation</span><span class="hud-value">${esc(m.reputationTier)}</span>${bar(s.reputation, { color: '#a78bfa' })}${(s.heat ?? 0) >= 1 ? `<span class="hud-sub law law--${s.legalStatus.id}" title="Heat ${Math.round(s.heat)} of 100">${esc(s.legalStatus.label)} · heat ${Math.round(s.heat)}</span>` : ''}</div></div>
@@ -1211,7 +1213,11 @@ export default class UIController {
       <summary>${owned ? 'Your company has first call' : rights.ownerName ? `${esc(rights.ownerName)} has first call`
         : rights.bidDay ? `Route review on day ${rights.bidDay}` : 'Route open to new carriers'}</summary>
       ${owned ? `<p>${rights.fee ? `${money(rights.fee)} per full load` : esc(rights.terms)} through day ${rights.expiry} · ${rights.onTime}/${rights.renewAt} on-time loads · ${rights.missed} missed, late or partial.</p>
-        <div class="controls">${act('release', 'Release first call', false)}</div>`
+        ${rights.challenge ? `<p class="warning">${esc(rights.challenge.name)} offers ${money(rights.challenge.fee)} per load at ${rights.challenge.reliability.percentage}% recent reliability. The broker can switch after this term.</p>` : ''}
+        ${rights.counterFloor !== null ? `<p class="subtext">Approved renewal floor ${money(rights.counterFloor)} per load.</p>` : ''}
+        <div class="controls">${act('release', 'Release first call', false)}
+          ${rights.counterFloor !== null || rights.challenge?.matchable ? `<button type="button" class="btn-secondary" data-action="demand-counter" data-arg="${esc(route.id)}"
+            ${blocked ? 'disabled' : ''}>${rights.counterFloor === null ? 'Authorize match · ' + money(rights.challenge.fee) : 'Cancel approved match'}</button>` : ''}</div>`
         : `<p class="subtext">Your record ${player.onTime}/${player.total} on time · need ${required} on time and at least ${minimum}%${rights.bidDay ? ` · review day ${rights.bidDay}` : ''}.</p>
         <p class="subtext">${incumbent ? `Incumbent ${incumbent.percentage}% on time${incumbent.observed < incumbent.total ? ' with prior service included' : ''} · ${state === 'troubled' ? 'broker seeking cover' : 'agreement working'}` : 'No incumbent'} · reference freight rate ${money(rights.referenceFee)} per full load.</p>
         ${rights.applicationsUntil ? `<p class="subtext">The broker is taking bids. Qualified rivals can be awarded the route from day ${rights.applicationsUntil}.</p>` : ''}
@@ -1582,6 +1588,7 @@ export default class UIController {
         ${view.candidates.length && !options.length ? '<button type="button" class="link-btn" data-action="goto-tab" data-arg="fleet">Crew and ship orders</button>' : ''}`}
       ${!active && lastTerm?.ship ? `<p class="subtext">Last term ended day ${lastTerm.day} · ${esc(lastTerm.ship)}${lastTerm.captain ? ` · Captain ${esc(lastTerm.captain)}` : ''}.</p>` : ''}
       ${accounts || ''}
+      ${this.serviceRenewalControls(view, disabled)}
       ${book && s.loan.balance > 0 ? `<p class="subtext">Company loan installment · ${money(s.loan.weeklyPayment)}/week.</p>` : ''}
       <button type="button" class="link-btn" data-action="goto-tab" data-arg="fleet">All route and fleet controls</button>
       <details class="route-growth"><summary>Grow the company · ${owned} of 10 active ships</summary>
@@ -1784,6 +1791,18 @@ export default class UIController {
           <div class="card recent"><h3>Recent log</h3><ul class="log-mini">${recent}</ul></div>
         </div>
       </div>`;
+  }
+
+  serviceRenewalControls(view, disabled) {
+    const { active, renewal, renewalReport } = view;
+    if (!active && !renewal && !renewalReport) return '';
+    const action = (days, text) => `<button type="button" class="btn-secondary btn-small" data-action="service-renewal" data-arg="${days}" ${disabled ? 'disabled' : ''}>${text}</button>`;
+    return `<div class="contact-dispatch">
+      ${renewal ? `<p>Renewal authorized through ${careerDateLabel(renewal.until)} (day ${renewal.until}).</p>`
+        : '<p class="subtext">Authorize the captain to rebid at the current terms. Unprofitable or lost terms stop automatic renewal.</p>'}
+      ${renewalReport ? `<p class="subtext">Day ${renewalReport.day} · ${esc(renewalReport.text)}</p>` : ''}
+      <div class="controls">${active ? action(90, 'Renew for 90 days') + action(DAYS_PER_YEAR, 'Renew for one year') : ''}
+        ${renewal ? action(0, 'Stop renewing') : ''}</div></div>`;
   }
 
   chartLookupPanel(s) {
@@ -2259,6 +2278,7 @@ export default class UIController {
     const shortage = colony.shortages.length ? `<p class="warning">Short on ${esc(colony.shortages.map((good) => GOODS[good].short.toLowerCase()).join(', '))}. Shortages strain resident health or the habitat.</p>` : '';
     return `<section class="contact-dispatch" aria-label="Surface colony">
       <h3>${esc(active.name)} surface colony</h3>
+      ${colony.permit ? `<p class="subtext">Orbital demonstration ${colony.permit.operatingDays}/${colony.permit.target} operating days. ${colony.permit.blocker ? esc(colony.permit.blocker) : 'Settlement clearance is available.'}</p>` : ''}
       ${colony.opened ? `<p>${colony.population}/${colony.capacity} residents · Health ${colony.health}% · Habitat ${colony.habitat}%</p>
         <p class="subtext">Residents use ${colony.daily} food and ${colony.daily} water daily and ${Math.ceil(colony.population / 18)} medicine every three days. Habitat crews use one part and one metal per week. Company upkeep is ${money(bills.upkeep)} per week.</p>${shortage}`
         : !colony.started ? `<p>Reserved for the habitat · ${Object.entries(bills.build).map(([good, count]) => `${colony.materials[good]}/${count} ${GOODS[good].short.toLowerCase()}`).join(' · ')}</p>`
@@ -3206,11 +3226,14 @@ export default class UIController {
       .map((posting) => ({ id: posting.id, name: posting.ship.name, blocker: internalCaptainBlocker(s, posting, person) })) : [];
     const commandShip = group?.commander === FLAGSHIP ? s.ship : s.getFleetShip(group?.commander)?.ship;
     const superior = person.isFounder ? null : ((!captain ? ship.captain?.name : !leadsFleet ? commandShip?.captain?.name : null) ?? s.founder?.name);
+    const age = s.getCrewAge(person);
+    const flagshipDeputy = id === 'flagship' && s.flagshipDeputy && s.flagshipDeputy === person.personnelId;
     return `<article id="personnel-detail" tabindex="-1" class="contact-dispatch">
       <div class="panel-head">${avatar(person, 48)}<h3>${esc(person.name)}</h3></div>
       <p class="subtext">${esc(role)} · ${esc(ship.name)} · ${money(wage)}/day
         ${port ? ` · ${eta ? 'En route to ' : ''}${esc(port.short)}${eta ? ` · ETA day ${eta}` : ''}` : ''}</p>
       ${superior ? `<p class="subtext">Reports to ${esc(superior)}</p>` : ''}
+      <p class="subtext">Age ${age.age}${flagshipDeputy ? ' · Flagship deputy' : ''}${age.notice ? ` · Retirement notice for campaign day ${age.retirement}` : ''}</p>
       <div class="skills"><span>CMD <b>${person.attributes.command}</b></span><span>NAV <b>${person.attributes.navigation}</b></span>
         <span>ENG <b>${person.attributes.engineering}</b></span><span>TAC <b>${person.attributes.tactical}</b></span></div>
       <p class="subtext">Morale ${Math.round(person.morale)} · fatigue ${Math.round(person.fatigue)}${!person.isFit ? ` · injured ${person.injuredDays} more day(s)` : ''}</p>
@@ -3224,6 +3247,10 @@ export default class UIController {
         <button type="button" class="btn-secondary" data-action="fleet-captain" data-arg="${esc(id)}|${index}"
           ${disabled || !person.isFit ? 'disabled' : ''}>${command.ready ? 'Appoint captain' : 'Appoint trial captain'}</button>
         <button type="button" class="btn-ghost" data-action="fleet-command" data-arg="successor|${esc(id)}|${index}" ${disabled}>Name as deputy</button>
+      </div>` : ''}
+      ${id === 'flagship' && !captain ? `<div class="controls">
+        <button type="button" class="btn-secondary" data-action="captain" data-arg="${index}" ${disabled || !person.isFit ? 'disabled' : ''}>Hand over flagship command</button>
+        ${flagshipDeputy ? '' : `<button type="button" class="btn-ghost" data-action="flagship-deputy" data-arg="${index}" ${disabled || !person.isFit ? 'disabled' : ''}>Name flagship deputy</button>`}
       </div>` : ''}
       ${commands.map(({ id: target, name, blocker }) => `<div class="controls">
         <button type="button" class="btn-secondary" data-action="route-captain" data-arg="${esc(target + '|' + person.name)}"
@@ -3312,7 +3339,8 @@ export default class UIController {
         const station = systemById[record.contact];
         const employer = COMPANY_BY_ID[record.employer];
         const options = record.targets.filter(({ free }) => free > 0);
-        const status = !record.willing ? 'Declined another berth with your company.'
+        const status = record.outcome === 'retired' ? 'Retired from active service. Service record and contacts retained.'
+          : !record.willing ? 'Declined another berth with your company.'
           : record.ready ? (employer ? 'Willing to discuss a transfer at their crew office.'
             : record.outcome === 'moved' ? 'Looking for a berth.' : `Taking local offers through day ${record.closes}.`)
             : `${employer ? 'Committed to their current posting' : 'On shore leave'} through day ${record.availableFrom - 1}.`;
@@ -3320,7 +3348,7 @@ export default class UIController {
           <div class="crew-body">
             <strong>${esc(record.name)}</strong>
             <p class="subtext">Day ${record.day} · ${esc(record.label)} · ${esc(systemById[record.port].short)}</p>
-            <p><strong>${esc(employer ? employer.name : 'Between berths')}</strong> · ${esc(station?.name ?? 'Outside your current charts')}<br>
+            <p><strong>${esc(record.outcome === 'retired' ? 'Retired' : employer ? employer.name : 'Between berths')}</strong> · ${esc(station?.name ?? 'Outside your current charts')}<br>
               <span class="subtext">${record.sighting ? 'Last posting confirmed day ' + record.sighting.day : 'Departure port'}</span></p>
             <p>${esc(status)}</p>
             ${record.terms ? `<p class="subtext">${money(record.terms.wage)}/day base pay · ${money(record.terms.signing)} signing payment
@@ -3672,7 +3700,8 @@ export default class UIController {
       </div>
       ${offers.length ? `<div class="captain-offers hq-ship__details" id="hq-jobs-${esc(id)}" tabindex="-1"><h4>Jobs for approval</h4><ul>${offers.map(offerButton).join('')}</ul></div>` : ''}
       ${crewIssues.length ? `<details class="hq-ship__details" id="hq-crew-${esc(id)}" tabindex="-1"><summary>Crew decisions · ${crewIssues.length}</summary><ul class="fleet-reports">${crewIssues.map(({ person, index, review }) =>
-        `<li><strong>${esc(person.name)}</strong>${review ? this.crewSafetyPanel(s, person, entry) : ''}${crewPayRequest(s, person, index, entry)}</li>`).join('')}</ul></details>` : ''}
+        `<li><strong>${esc(person.name)}</strong>${person.retirementDay ? `<p class="subtext">Retires at a staffed port from ${careerDateLabel(person.retirementDay)}.</p>` : ''}
+          ${review ? this.crewSafetyPanel(s, person, entry) : ''}${crewPayRequest(s, person, index, entry)}</li>`).join('')}</ul></details>` : ''}
       ${row.restrictions.length ? `<details class="hq-ship__details"><summary>Crew work limits</summary><ul>${row.restrictions.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></details>` : ''}
       <details class="hq-ship__details"><summary>Yard service</summary>${this.hullServiceControls(s, id)}</details>
       ${this.headquartersSale(s, row, disabled)}
@@ -3701,6 +3730,8 @@ export default class UIController {
         </div>
         <div class="controls">${jump('hq-roster', 'Ship roster')}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
           <button type="button" class="link-btn" data-action="hq-personnel" data-arg="personnel-panel">Personnel and promotions</button>
+          ${s.campaignPace !== 'long' ? `<button type="button" class="link-btn" data-action="campaign-pace" ${disabled ? 'disabled' : ''}
+            title="Apply the long calendar to future orbital and settlement approvals">Adopt long campaign rules</button>` : ''}
           ${s.getCrewDepartures().length ? '<button type="button" class="link-btn" data-action="hq-personnel" data-arg="crew-departures">Find former crew</button>' : ''}
           ${Object.keys(s.outposts.projects).length ? jump('hq-colony-supply', 'Colony supply') : ''}</div>
       </section>
@@ -3712,6 +3743,13 @@ export default class UIController {
             `<button class="link-btn" type="button" data-action="goto-tab" data-arg="${esc(tab)}">${esc(label)}</button>`}</p></li>`).join('')}</ol>` : '<p>No open decisions or warnings.</p>'}
         ${wages && s.company.cash > 0 ? `<div class="controls"><button type="button" class="btn-secondary btn-small" data-action="debt-action" data-arg="wages" ${disabled ? 'disabled' : ''}>Pay ${money(Math.min(wages, s.company.cash))} in back wages</button></div>` : ''}
       </section>
+      ${s.campaignPace === 'long' ? `<section class="panel" aria-label="Campaign calendar"><h3>${careerDateLabel(s.day)}</h3>
+        <p class="subtext">Orbit licences from year ${ORBITAL_YEAR + 1}. Permanent settlement from year ${SETTLEMENT_YEAR + 1} after a supported orbital watch.</p>
+        <p class="subtext">Run a 30-, 90- or 365-day schedule from the command strip. Ships keep working and paying operating bills. Unanswered offers can expire.</p>
+        ${s.scheduleReview ? `<h4>Last scheduled advance</h4><p>Days ${s.scheduleReview.start}–${s.scheduleReview.end} · ${signed(s.scheduleReview.cashChange)} cash change</p>
+          <p class="subtext">${money(s.scheduleReview.receipts)} in receipts · ${money(s.scheduleReview.expenses)} paid in recorded expenses · ${esc(s.scheduleReview.stop)}</p>` : ''}
+        ${s.getContestedRenewals().map(({ lane, name, fee, port, expiry }) => `<p class="warning">${esc(name)} is offering ${money(fee)} for ${esc(lane)}. Review by day ${expiry}.
+          <button type="button" class="link-btn" data-action="company-port" data-arg="${esc(port)}">Open lane on chart</button></p>`).join('')}</section>` : ''}
       ${this.fleetAcquisitionPanel(s, 'hq')}
       <section class="panel" id="hq-roster" aria-labelledby="hq-roster-title" tabindex="-1">
         <div class="panel-head"><h2 id="hq-roster-title">Ship roster</h2><span class="subtext">Operating accounts · days ${v.clockStart}–${s.day}</span></div>

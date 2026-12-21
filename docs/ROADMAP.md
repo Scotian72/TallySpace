@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.88)
+## 1. Where things stand (v3.6.89)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -40,9 +40,10 @@ V3.6.88 adds captain and fleet commander appointments to HQ personnel cards. Sha
 
 ### Campaign time and succession
 
-- Target decades of in-game time from first ship to established colony. A survey camp, orbital station and permanent surface settlement represent separate milestones. Ship and station construction, funded operations, recurring trade, and people willing to settle determine what each stage can sustain.
-- Give each stage meaningful work as the calendar advances. Use longer scheduled work, orders that can run between decisions, and an HQ queue so a player can advance a profitable month or season in a sitting. Opportunities and rival expansion still move on during that time.
-- Add career age, retirement, deputies and succession before extending the campaign clock. Keep relationships and service history across leadership handovers. Balance the intended timeline against fresh careers, including a freight company that never founds a colony and a frontier venture that fails and has to rebuild.
+- A long career now starts with years of trade and surveying before orbital licences in year 7 and permanent settlement in year 21. A station must demonstrate 180 supplied operating days to support its colony. The [fresh replay](CAMPAIGN-v3.6.89.md) shows where supply breaks delayed landing.
+- Fleet and HQ orders run during 30-, 90- and 365-day schedules. Time stops for fresh critical decisions. Arclight captains can rebid within an owner-approved term. Solvent competitors can win first call on the commercial lanes, and matching their price can thin the margin.
+- Employee retirement triggers notice, a berth-side handover and a preserved shore contact. Owners can appoint a successor to command the flagship. Future management depth includes shore leadership succession and higher-level hiring policies.
+- Give established operators new decisions as the network matures. Let growing rivals buy ships and open competing branches. Let buyers rebid bundled lanes with different service levels, seasonal volumes, and freight in both directions. Track supplier concentration and how much cash a company loses when its biggest route goes away.
 
 V3.6.73 grows the frontier claim into an orbital station and a parts factory. The company ships in inputs, ships out surplus through a finite staging buyer, and posts armed guards. Rival approaches now produce notices and battle reports, with repairable infrastructure damage and lost inventory when a watch fails.
 

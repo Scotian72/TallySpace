@@ -1114,3 +1114,21 @@ export function demandProblems(s) {
   }
   return problems;
 }
+export function counterDemandBid(s, id) {
+  const guard = s.guard();
+  if (guard) return guard;
+  const route = Object.hasOwn(byId, id) ? byId[id] : null;
+  if (!route || !activeRoute(s, route)) return s.say('This supply lane is unavailable.', false);
+  return Competition.authorizeCounter(s, route, routeState(s, route), marketTerms(s, route));
+}
+
+export function contestedRenewals(s) {
+  if (s.campaignPace !== 'long') return [];
+  return ROUTES.flatMap((route) => {
+    const lane = routeState(s, route);
+    const { owner, counterFloor, expiry } = lane.competition;
+    if (owner !== 'company' || counterFloor !== null || expiry > s.day + 4 || !activeRoute(s, route)) return [];
+    const bid = Competition.challenger(s, route, lane, marketTerms(s, route));
+    return bid ? [{ id: route.id, port: route.to, expiry, lane: route.broker, name: bid.name, fee: bid.fee }] : [];
+  });
+}

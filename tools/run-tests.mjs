@@ -109,6 +109,7 @@ import { serviceAccounts } from '../src/engine/ServiceRoutes.js';
 import { CINDER_CHAIN } from '../src/data/supplyChain.js';
 import { runSupplyChainDay } from '../src/engine/SupplyChain.js';
 import UIController from '../src/ui/UIController.js';
+import { careerDate, DAYS_PER_YEAR, ORBITAL_YEAR, SETTLEMENT_YEAR, STATION_WATCH_DAYS } from '../src/engine/Campaign.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -11444,6 +11445,123 @@ test('PC4 former crew outlast the old archive limit and return to the job market
   assert.equal(crew[0].employer, null);
   assert.ok(crew[0].person.career.service[0].detail.includes('ceased operations'));
   assert.ok(crew.every((record) => record.person));
+});
+
+test('LY1 a fresh career counts real days and a scheduled advance stops when the company goes into the red', () => {
+  let g = newTestGame({ pacing: 'long' });
+  assert.equal(g.campaignPace, 'long');
+  assert.deepEqual(careerDate(DAYS_PER_YEAR + 1), { year: 2, dayOfYear: 1 });
+  const initialAge = g.getCrewAge(g.founder).age;
+  const previous = g.toSave();
+  delete previous.campaignPace;
+  assert.equal(GameSession.fromSave(previous).campaignPace, 'compact');
+  assert.equal(g.runSchedule(364).ok, false);
+  g.company.cash = 1;
+  const start = g.day;
+  const turn = g.runSchedule(90);
+  assert.equal(g.day, start + 1);
+  assert.match(turn.message, /Cash went negative/);
+  g = roundTrip(g);
+  assert.equal(g.scheduleReview.end - g.scheduleReview.start, 1);
+  assert.ok(g.scheduleReview.cashChange < 0);
+  assert.equal(g.getCrewAge(g.founder).age, initialAge);
+  assert.equal(g.campaignPace, 'long');
+});
+
+test('LY2 retirement notice pauses the schedule and a serving fleet deputy takes command at port', () => {
+  let g = newFleetCommandGame({ shipCount: 2 });
+  g.campaignPace = 'long';
+  const [entry] = g.fleet;
+  const outgoing = entry.ship.captain;
+  outgoing.bornDay = 5 - 63 * DAYS_PER_YEAR;
+  const deputy = entry.crew.find((person) => person !== outgoing);
+  assert.ok(g.fleetCommandAction('successor', entry.id, entry.crew.indexOf(deputy)).ok);
+  const result = g.runSchedule(90);
+  assert.equal(g.day, 2);
+  assert.match(result.message, /retirement notice/);
+  g = roundTrip(g);
+  play(g, 3);
+  assert.equal(g.getFleetShip(entry.id).ship.captain.name, deputy.name);
+  const former = g.getCrewDepartures().find(({ name }) => name === outgoing.name);
+  assert.equal(former.outcome, 'retired');
+  assert.equal(g.getCrewAge(former.person).age, 63);
+  assert.ok(!g.rehireCrew(former.id, entry.id).ok);
+  assert.equal(roundTrip(g).getCrewDepartures().find(({ id }) => id === former.id).outcome, 'retired');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('LY3 the orbital permit and settlement licence both constrain a new project', () => {
+  let g = newTerritoryGame({ territory: 'cinder-veil', seed: 2197, suppliers: 1 });
+  g.campaignPace = 'long';
+  const port = 'veil-sluice';
+  const region = g.uncharted.regions['cinder-veil'];
+  region.charted = g.day;
+  region.surveyed[port] = { day: g.day, observer: g.ship.captain.name };
+  assert.ok(g.outpostAction('file', port).ok);
+  const project = g.outposts.project;
+  project.started = g.day - OUTPOST_RULES.buildDays;
+  project.opened = g.day;
+  project.online = true;
+  Object.assign(project.stores, OUTPOST_RULES.pantry);
+  assert.ok(g.outpostAction('station-plan').ok);
+  Object.assign(project.station.materials, STATION_RULES.construction);
+  assert.match(g.outpostAction('station-build').message, /year 7/);
+  g.day = ORBITAL_YEAR * DAYS_PER_YEAR + 1;
+  assert.ok(g.outpostAction('station-build').ok);
+
+  g = stationForColony();
+  g.campaignPace = 'long';
+  for (let i = 0; i < 16 && g.getOutpostView().active.colony.readyToBuild; i++) play(g, 1);
+  assert.ok(g.outpostAction('colony-build').ok);
+  play(g, COLONY_RULES.buildDays);
+  assert.match(g.outpostAction('colony-land').message, /year 21/);
+  g.day = SETTLEMENT_YEAR * DAYS_PER_YEAR + 1;
+  assert.match(g.outpostAction('colony-land').message, /more fully supplied operating days/);
+  g.outposts.project.station.operatingDays = STATION_WATCH_DAYS;
+  g = roundTrip(g);
+  assert.equal(g.getOutpostView().active.colony.permit.operatingDays, STATION_WATCH_DAYS);
+  assert.ok(g.outpostAction('colony-land').ok);
+  play(g, COLONY_RULES.landing.days);
+  assert.equal(g.outposts.project.colony.population, COLONY_RULES.landing.people);
+});
+
+test('LY4 a captain completes a real Arclight term and renews under a saved 90-day authority', () => {
+  const fixture = serviceGame();
+  let { g } = fixture;
+  assert.ok(g.bidForService(fixture.e.id, 'standard').ok);
+  assert.ok(g.setServiceRenewal(90).ok);
+  const { until } = g.serviceBook.renewal;
+  g = roundTrip(g);
+  for (let i = 0; i < 63 && g.serviceBook.bidsWon < 2; i++) play(g, 1);
+  assert.equal(g.serviceBook.lastTerm.outcome, 'renewable');
+  assert.equal(g.serviceBook.bidsWon, 2);
+  assert.equal(g.serviceBook.active.terms, 'standard');
+  assert.ok(g.serviceBook.renewal.until === until);
+  assert.ok(g.setServiceRenewal(0).ok);
+  assert.ok(g.serviceBook.active);
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('LY5 a solvent competing carrier can take first call unless the company matches the quote', () => {
+  for (const defend of [false, true]) {
+    let g = newDemandGame();
+    g.campaignPace = 'long';
+    const lane = g.demand.vesta;
+    Object.assign(lane.competition, { owner: 'company', terms: 'standard', fee: 9000, expiry: g.day + 4, onTime: 4, missed: 0, record: [true, true, true, true] });
+    Object.assign(lane.competition.firms.entrant, { full: 4, record: [true, true, true, true], review: g.day + 18 });
+    lane.accounts.entrant = 50000;
+    const view = g.getDemandView().find(({ id }) => id === 'vesta').competition;
+    assert.equal(view.challenge.name, 'Keelbridge Freight');
+    if (defend) assert.ok(g.counterDemandBid('vesta').ok);
+    g = roundTrip(g);
+    g.day += 4;
+    Demand.demandDay(g);
+    const charter = g.demand.vesta.competition;
+    assert.equal(charter.owner, defend ? 'company' : 'entrant');
+    assert.ok((defend ? charter.fee : charter.npcFee) < 9000);
+    assert.equal(charter.counterFloor, null);
+    assert.match(charter.update.text, defend ? /kept first call/ : /took first call/);
+  }
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

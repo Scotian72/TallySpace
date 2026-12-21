@@ -64,7 +64,7 @@ function summarizeShip(s, unit, captainRequests) {
   const crewIssues = crew.flatMap((person, index) => {
     const safety = safetyView(s, person, entry);
     const review = Boolean(safety?.jobs.length || safety?.notice || safety?.refusing);
-    return review || person.raiseAsk || person.leavingForPay ? [{ person, index, review, safety }] : [];
+    return review || person.raiseAsk || person.leavingForPay || person.retirementDay ? [{ person, index, review, safety }] : [];
   });
   const fit = crew.filter(({ isFit }) => isFit).length;
   const minCrew = ship.minCrew ?? 1;
@@ -150,6 +150,14 @@ function decisionQueue(s, ships, issues, requests, colonies) {
         'The earliest offer expires and the ship keeps waiting for orders.', 'Review jobs and crew', { anchor: 'hq-jobs-' + id });
     }
     for (const { person, safety } of row.crewIssues) {
+      if (person.retirementDay) {
+        const deputy = entry?.successor ?? (id === FLAGSHIP
+          ? s.company.crew.find((mate) => mate.personnelId === s.flagshipDeputy)?.name : null);
+        add('decision', `${person.name} plans to retire`, person.retirementDay,
+          ship.captain === person ? (deputy ? `${deputy} is the named successor and must be fit at handover.`
+            : 'Name a deputy or the ship will look for an available replacement.') : 'Plan for one fewer hand at the next staffed port.',
+          'Open personnel', { tab: 'crew' });
+      }
       if (safety?.jobs.length || safety?.notice || safety?.refusing) {
         const deadlines = [...(safety.jobs ?? []).map((job) => job.day + REVIEW_DAYS), safety.notice].filter(Number.isSafeInteger);
         add(safety.notice ? 'urgent' : 'decision', `${person.name} aboard ${ship.name}`, deadlines.length ? Math.min(...deadlines) : null,

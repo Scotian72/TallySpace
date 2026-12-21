@@ -9,6 +9,7 @@ import { fleetAssignment } from './Demand.js';
 import { canFlyContract } from '../data/smallCraft.js';
 import { inDefault } from './DebtRecovery.js';
 import { isAdrift } from './Derelict.js';
+import { DAYS_PER_YEAR } from './Campaign.js';
 
 const counts = ['onTime', 'late', 'partial', 'missed', 'covered'];
 const stages = ['renewable', 'lost', 'withdrawn'];
@@ -24,7 +25,8 @@ const cargoFor = (term) => BID_TERMS[term].cargoUnits ?? 60;
 export const operatingEligible = (s) => !s.isOver && !isAdrift(s) && !inDefault(s);
 
 export function newServiceBook() {
-  return { active: null, lastBid: null, lastTerm: null, bidsWon: 0, bidsLost: 0, termsProven: 0, firstProvenDay: null, nextBidDay: 1, trials: [], nextTrialDay: 1 };
+  return { active: null, lastBid: null, lastTerm: null, bidsWon: 0, bidsLost: 0, termsProven: 0, firstProvenDay: null, nextBidDay: 1, trials: [], nextTrialDay: 1,
+    renewal: null, renewalReport: null };
 }
 
 function readTerm(raw) {
@@ -127,6 +129,13 @@ export function loadServiceBook(s, raw) {
   book.termsProven = number(raw.termsProven, book.bidsWon);
   book.firstProvenDay = book.termsProven ? number(raw.firstProvenDay, s.day) || s.day : null;
   book.nextBidDay = number(raw.nextBidDay, s.day + ROUTE.retryDays) || 1;
+  const until = number(raw.renewal?.until, s.day + DAYS_PER_YEAR);
+  if (until && hasTerms(raw.renewal.terms) && s.getFleetShip(raw.renewal.entryId)) {
+    book.renewal = { entryId: raw.renewal.entryId, terms: raw.renewal.terms, until };
+  }
+  if (typeof raw.renewalReport?.text === 'string' && number(raw.renewalReport.day, s.day)) {
+    book.renewalReport = { day: raw.renewalReport.day, text: raw.renewalReport.text.slice(0, 260) };
+  }
   const last = raw.lastBid;
   if (last && hasTerms(last.terms) && typeof last.won === 'boolean') {
     book.lastBid = { day: number(last.day, s.day), terms: last.terms, won: last.won, score: number(last.score, 200), target: number(last.target, 200), rival: last.rival === true };
@@ -331,6 +340,47 @@ export function placeBid(s, entryId, key) {
   return outcome(entry.ship.name + ' won the ' + ROUTE.name + '. First departure on day ' + book.active.startDay + '.');
 }
 
+export function setRenewal(s, days) {
+  const book = s.serviceBook;
+  if (days === 0) {
+    book.renewal = null;
+    return outcome('Automatic Arclight renewals cancelled. Any awarded term will finish.');
+  }
+  if (![90, DAYS_PER_YEAR].includes(days) || !book.active) return outcome('Win an Arclight term before authorizing renewals.', false);
+  const { entryId, terms } = book.active;
+  book.renewal = { entryId, terms, until: s.day + days };
+  book.renewalReport = null;
+  return outcome(`The captain can rebid successful Arclight terms through day ${book.renewal.until} at the current rate and schedule.`);
+}
+
+function reviewRenewal(s) {
+  const book = s.serviceBook;
+  const order = book.renewal;
+  if (!order || book.active) return;
+  const finish = (reason) => {
+    book.renewal = null;
+    book.renewalReport = { day: s.day, text: reason };
+    s.log(reason);
+  };
+  if (s.day > order.until) return finish('Arclight renewal authority expired. Review the sailing terms.');
+  if (book.lastTerm?.outcome !== 'renewable') return finish('Arclight renewal stopped after a lost or withdrawn term.');
+  if (s.day < book.nextBidDay || s.pendingFleetCall || s.hasBlockingEvent || !s.canAdvance()) return;
+  const entry = s.getFleetShip(order.entryId);
+  const blocker = eligibleShip(s, entry) ?? tenderBlocker(s, order.terms);
+  if (blocker) return finish(`Arclight renewal paused. ${blocker}`);
+  const quote = offer(s, entry, order.terms);
+  if (s.company.cash <= quote.costs.regularCosts + s.dailyWages * ROUTE.interval) {
+    return finish('Arclight renewal paused. The next sailing needs an operating reserve.');
+  }
+  const margin = quote.rate - quote.costs.regularCosts;
+  const last = serviceAccounts(book.lastTerm);
+  if (margin <= 0 || (last?.complete && last.margin <= 0)) return finish('Arclight renewal paused after an unprofitable sailing forecast or term.');
+  const result = placeBid(s, order.entryId, order.terms);
+  if (!book.active) return finish(`Arclight renewal paused. ${result.message}`);
+  book.renewalReport = { day: s.day, text: result.message };
+  s.log(result.message);
+}
+
 export function replaceServiceShip(s, id) {
   const active = s.serviceBook.active;
   if (!active) return outcome('There is no route to reassign.', false);
@@ -476,7 +526,8 @@ export function serviceDelivered(s, entry, contract, result) {
 
 export function serviceDay(s) {
   const active = s.serviceBook.active;
-  if (!active || s.isOver) return;
+  if (s.isOver) return;
+  if (!active) return reviewRenewal(s);
   if (active.withdrawAfterRun) {
     if (!active.run) s.say(closeWithdrawn(s, active));
     return;

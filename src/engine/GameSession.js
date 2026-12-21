@@ -55,7 +55,8 @@ import * as CrewCareer from './CrewCareer.js';
 import { credentialOdds } from './CrewCredentials.js';
 import * as Hiring from './CrewHiringBoard.js';
 import * as Departures from './CrewDepartures.js';
-import { crewRelationships, loadCrewRelations, newRelations, recordCrewRelations } from './CrewRelations.js';
+import { crewRelationships, identifyCrew, loadCrewRelations, newRelations, recordCrewRelations } from './CrewRelations.js';
+import * as Campaign from './Campaign.js';
 import * as Hq from './CompanyHq.js';
 import * as OfficeDesk from './OfficeDesk.js';
 import * as Development from './CompanyDevelopment.js';
@@ -118,7 +119,7 @@ const emptyLedgerRow = () => Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0]));
 function emptyStats() {
   return {
     missionsSucceeded: 0, missionsPartial: 0, missionsFailed: 0, missionsAbandoned: 0, eventsResolved: 0, opportunitiesPassed: 0, injuries: 0, crewQuit: 0,
-    hires: 0, jumps: 0, modulesBought: 0, peakCash: 0, daysInDebt: 0, firstContractDay: null,
+    hires: 0, crewRetired: 0, jumps: 0, modulesBought: 0, peakCash: 0, daysInDebt: 0, firstContractDay: null,
     lifetime: Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])),
     quarterStart: null,
     payoffCareer: null
@@ -130,6 +131,9 @@ export default class GameSession {
     this.rng = rng;
     this.crewGenerator = new CrewGenerator({ rng, archetypes: crewArchetypes, traits });
     this.day = 1;
+    this.campaignPace = 'compact';
+    this.flagshipDeputy = null;
+    this.scheduleReview = null;
     this.difficulty = 'normal';
     this.status = 'playing'; // playing | won | freeplay | lost
     this.endReason = null;
@@ -211,7 +215,7 @@ export default class GameSession {
 
   // ------------------------------------------------------------- creation
 
-  static newGame({ rng = new RNG(makeSeed()), setup, companionCandidates }) {
+  static newGame({ rng = new RNG(makeSeed()), setup, companionCandidates, pacing = 'long' }) {
     const s = new GameSession({ rng });
     const derelict = setup?.scenario === 'derelict';
     const r = derelict
@@ -222,6 +226,8 @@ export default class GameSession {
       s.derelict = Derelict.createDerelict({ difficulty: r.setupChoices.difficulty, day: 1, skiffName: r.starterShip.name });
     }
     s.company = r.company;
+    s.campaignPace = pacing === 'long' ? 'long' : 'compact';
+    if (s.campaignPace === 'long') for (const person of s.company.crew) Campaign.enrollCareer(person, s.day);
     s.ship = r.starterShip;
     s.contractBoard = r.contractBoard;
     s.setupChoices = r.setupChoices;
@@ -253,6 +259,8 @@ export default class GameSession {
     const s = new GameSession({ rng });
     Object.assign(s, {
       day: data.day,
+      campaignPace: data.campaignPace === 'long' ? 'long' : 'compact',
+      scheduleReview: Campaign.loadScheduleReview(data.scheduleReview, data.day),
       difficulty: data.difficulty,
       status: data.status,
       endReason: data.endReason ?? null,
@@ -296,6 +304,9 @@ export default class GameSession {
 
     const toCrew = (r) => {
       const c = Object.assign(new CrewMember({ name: r.name, attributes: {} }), deepCopy(r));
+      if (s.campaignPace === 'long' && c.bornDay != null) Campaign.enrollCareer(c, s.day);
+      const retirement = Campaign.careerAge(s, c).retirement;
+      if (c.retirementDay !== retirement || retirement === null || retirement > s.day + 90) delete c.retirementDay;
       // v2.0 saves: wages compounded 5% a level and levels had no cap.
       if (c.rescueMemory) {
         const memory = Characters.loadRescueMemory(c.rescueMemory, s.day);
@@ -398,6 +409,9 @@ export default class GameSession {
     s.payScales = Payroll.loadPayScales(data.payScales);
     s.shipRecovery = ShipRecovery.loadRecovery(s, data.shipRecovery);
     s.crewRelations = loadCrewRelations(s, data.crewRelations);
+    if (s.company.crew.some((person) => person.personnelId && person.personnelId === data.flagshipDeputy && person !== s.ship.captain)) {
+      s.flagshipDeputy = data.flagshipDeputy;
+    }
     Hangar.restoreDeck(s);
     for (const entry of s.fleet) Hangar.restoreDeck(Fleet.fleetView(s, entry));
     reconcileFormation(s);
@@ -436,6 +450,9 @@ export default class GameSession {
       gameVersion: GAME_VERSION,
       savedAt: new Date().toISOString(),
       day: this.day,
+      campaignPace: this.campaignPace,
+      flagshipDeputy: this.flagshipDeputy,
+      scheduleReview: deepCopy(this.scheduleReview),
       difficulty: this.difficulty,
       status: this.status,
       endReason: this.endReason,
@@ -781,11 +798,11 @@ export default class GameSession {
     const i = this.company.crew.indexOf(c);
     if (i < 0) return;
     this.company.crew.splice(i, 1);
+    if (c.personnelId === this.flagshipDeputy) this.flagshipDeputy = null;
     Wages.recordWageClaim(this, c);
     c.post = null;
     if (this.ship.captain === c) {
-      this.ship.assignCaptain(this.founder);
-      this.founder?.setCaptainStatus(true);
+      this.takeFlagshipCommand();
     }
     this.ship.crewCount = this.company.crew.length;
   }
@@ -1075,9 +1092,35 @@ export default class GameSession {
     this.company.crew.forEach((m) => m.setCaptainStatus(false));
     c.setCaptainStatus(true);
     this.ship.assignCaptain(c);
+    if (c.personnelId === this.flagshipDeputy) this.flagshipDeputy = null;
     const was = Officers.postOf(c);
     c.post = null;
+    CrewCareer.recordPosting(this, c, this.ship, 'Appointed captain of the flagship');
     return this.say(`${c.name} now has the captain's chair.${was ? ` The ${was.name}'s post is open.` : ''}`);
+  }
+
+  nameFlagshipDeputy(index) {
+    const blocker = this.guard();
+    if (blocker) return blocker;
+    const person = this.company.crew[index];
+    if (!person?.isFit || person === this.ship.captain || Departures.departureReason(person, this.day))
+      return this.say('Choose a fit crewmate who can take over the flagship.', false);
+    this.flagshipDeputy = identifyCrew(this, person);
+    CrewCareer.recordPosting(this, person, this.ship, 'Named deputy for flagship succession');
+    return this.say(`${person.name} will take the next vacant flagship command if fit.`);
+  }
+
+  takeFlagshipCommand() {
+    const deputy = this.company.crew.find((person) => person.personnelId === this.flagshipDeputy && person.isFit
+      && !Departures.departureReason(person, this.day));
+    const next = deputy ?? this.founder;
+    this.ship.assignCaptain(next);
+    if (!next) return;
+    if (deputy) this.flagshipDeputy = null;
+    next.setCaptainStatus(true);
+    next.post = null;
+    CrewCareer.recordPosting(this, next, this.ship, 'Took over the flagship after a command vacancy');
+    this.log(`${next.name} takes the flagship captain’s chair.`);
   }
 
   restCrew() {
@@ -1395,6 +1438,8 @@ export default class GameSession {
   passDemandTender(id, opened = null) { return Demand.passTender(this, id, opened); }
   assignDemandRoute(id, ship) { return Demand.setAssignment(this, id, ship); }
   bidDemandRoute(id, terms) { return Demand.bidDemandRoute(this, id, terms); }
+  counterDemandBid(id) { return Demand.counterDemandBid(this, id); }
+  getContestedRenewals() { return Demand.contestedRenewals(this); }
   roboticsAction(action, id) { return Robotics.roboticsAction(this, action, id); }
   getRobotAssist(skill) { return this.isFleetView ? 0 : Robotics.robotAssist(this, skill); }
   fleetTheftRisk(entry) { return ShipRecovery.theftRisk(this, entry); }
@@ -1510,6 +1555,9 @@ export default class GameSession {
     const g = this.guard(); if (g) return g;
     const result = ServiceRoutes.reserveServiceCover(this);
     return this.say(result.message, result.ok);
+  }
+  setServiceRenewal(days) {
+    return this.guard() ?? ServiceRoutes.setRenewal(this, days);
   }
   getYardBlocker(keepsShip = false) { return Yard.getYardBlocker(this, { keepsShip }); }
   quoteShip(args) { return Yard.quoteShip(this, args); }
@@ -1922,6 +1970,15 @@ export default class GameSession {
     return this.day;
   }
 
+  runSchedule(days) { return Campaign.runSchedule(this, days); }
+  getCrewAge(person) { return Campaign.careerAge(this, person); }
+  adoptLongCampaign() {
+    const blocker = this.guard();
+    if (blocker) return blocker;
+    this.campaignPace = 'long';
+    return this.say('Long campaign rules active. New orbital and settlement approvals follow the campaign calendar.');
+  }
+
   canAdvance() { return !this.isOver && !this.hasBlockingEvent && !this.pendingCombat && !this.pendingFleetCall && this.status !== 'won'; }
 
   advanceDay() {
@@ -1970,6 +2027,13 @@ export default class GameSession {
   runDailySimulation() {
     const { rng, company, ship, day } = this;
     const docked = !ship.travelPlan;
+    if (this.campaignPace === 'long') {
+      const people = [...company.crew, ...this.fleet.flatMap(({ crew }) => crew), ...(this.officeRoster()?.crew ?? [])];
+      for (const person of people) {
+        Campaign.enrollCareer(person, day);
+        Campaign.reviewRetirement(this, person);
+      }
+    }
     const mods = this.getModifiers();
     this.ensureLedger(day);
     advanceYardWork(this);
@@ -2049,21 +2113,18 @@ export default class GameSession {
       const safety = safetyUpdate(c, this.day);
       safetyUpdateLines(c, { ...safety, leaves: docked && safety.leaves }, ship.location, this.day).forEach((line) => this.log(line));
       Departures.moraleDeparture(this, c, docked, modValue(personal, 'quitMult'));
-      const departure = docked ? Departures.departureReason(c, this.day) : null;
+      const departure = docked ? Departures.departureReason(c, this.day, !this.currentSystem.wild) : null;
       if (departure) {
         if (ship.captain === c) ship.assignCaptain(null);
         this.recordCrewDeparture(c, ship, departure);
-        this.stats.crewQuit += 1;
-        if (!safety.leaves) this.log(`${c.name} quit at ${this.currentSystem.short}.`);
+        if (departure !== 'retired') this.stats.crewQuit += 1;
+        if (!safety.leaves) this.log(`${c.name} ${departure === 'retired' ? 'retired' : 'quit'} at ${this.currentSystem.short}.`);
         return false;
       }
       return true;
     });
-    if (!ship.captain && this.founder) {
-      ship.assignCaptain(this.founder);
-      this.founder.setCaptainStatus(true);
-      this.log(`${this.founder.name} takes the captain's chair again.`);
-    }
+    if (!ship.captain && this.founder) this.takeFlagshipCommand();
+    if (this.flagshipDeputy && !company.crew.some((person) => person.personnelId === this.flagshipDeputy)) this.flagshipDeputy = null;
     ship.crewCount = company.crew.length;
     company.crewEfficiency = this.getCrewEfficiency();
     if (company.crew.some((c) => c.fatigue >= 90)) this.log('Crew fatigue critical.');
@@ -2146,12 +2207,12 @@ export default class GameSession {
   finishFlagshipDepartures() {
     const headcount = this.company.crew.length;
     for (const person of [...this.company.crew]) {
-      const reason = Departures.departureReason(person, this.day);
+      const reason = Departures.departureReason(person, this.day, !this.currentSystem.wild);
       if (!reason) continue;
       this.recordCrewDeparture(person, this.ship, reason);
       this.removeCrewMember(person);
-      this.stats.crewQuit += 1;
-      this.log(person.name + ' signed off at ' + this.currentSystem.short + '.');
+      if (reason !== 'retired') this.stats.crewQuit += 1;
+      this.log(person.name + (reason === 'retired' ? ' retired at ' : ' signed off at ') + this.currentSystem.short + '.');
     }
     if (this.company.crew.length < headcount) this.reconcileCharacters();
   }

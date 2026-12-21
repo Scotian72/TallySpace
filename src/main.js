@@ -113,6 +113,8 @@ function advance(count) {
 const handlers = {
   render: () => render(),
   'advance-1': () => advance(1),
+  'advance-schedule': () => commit(session.runSchedule(Number(document.getElementById('schedule-days').value))),
+  'campaign-pace': () => commit(session.adoptLongCampaign()),
   'advance-10': () => {
     const shortfall = session.getCashProjection(10).rows.find(({ loan, cash }) => loan > 0 && cash < 0);
     const deferral = session.getLoanDeferral();
@@ -141,6 +143,7 @@ const handlers = {
   },
   'demand-assign': (arg) => commit(session.assignDemandRoute(...String(arg).split('|'))),
   'demand-bid': (arg) => commit(session.bidDemandRoute(...String(arg).split('|'))),
+  'demand-counter': (id) => commit(session.counterDemandBid(id)),
   'demand-take': (arg) => {
     const [id, support] = String(arg).split('|');
     const result = session.acceptContract(id, support);
@@ -154,6 +157,7 @@ const handlers = {
     }
   },
   captain: (i) => commit(session.assignCaptain(Number(i))),
+  'flagship-deputy': (i) => commit(session.nameFlagshipDeputy(Number(i))),
   'raise-yes': (i) => commit(session.answerRaise(Number(i), true)),
   'settle-patrol': () => commit(session.settleWithPatrol()),
   'derelict-parts': (k) => commit(session.buyDerelictParts(k)),
@@ -318,6 +322,7 @@ const handlers = {
   },
   'service-reassign': (id) => commit(session.reassignService(id)),
   'service-cover': () => commit(session.reserveServiceCover()),
+  'service-renewal': (days) => commit(session.setServiceRenewal(Number(days))),
   'copperhead-dispatch': () => {
     const result = session.readCopperheadDispatch();
     if (result.ok) ui.reviewedOpportunity = session.pendingEvent;

@@ -680,6 +680,9 @@ function advanceProject(s, project) {
     const inboundWater = Object.values(project.orders).reduce((sum, order) => sum + order.manifest.water, Tenders.inboundTender(project, 'water'));
     project.stores.water = Math.min(caps.water - inboundWater, project.stores.water + waterPerDay);
     project.workDays++;
+    if (project.station?.opened && project.station.integrity >= STATION_RULES.minimumIntegrity) {
+      project.station.operatingDays = (project.station.operatingDays ?? 0) + 1;
+    }
   }
   if (before !== project.online) note(s, project, project.online ? 'The depot watch is operating.' : 'The depot is on standby. Check supplies and maintenance funds.');
   Industry.advanceIndustry(s, project, caps, (line) => note(s, project, line));

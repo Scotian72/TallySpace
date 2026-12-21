@@ -7,6 +7,7 @@ import { hiringHulls, placeWithCarrier } from './CrewHiringBoard.js';
 import { marketWage } from './Growth.js';
 import { carrierOperation } from './CompanyMarket.js';
 import { friends, identifyCrew } from './CrewRelations.js';
+import { careerAge, enrollCareer, retirementDue } from './Campaign.js';
 
 const reasons = {
   released: { label: 'Released with severance', wait: 5 },
@@ -17,7 +18,8 @@ const reasons = {
   surrender: { label: 'Released when their ship was surrendered', wait: 5 },
   theft: { label: 'Left ashore when their captain took the ship', wait: 5 },
   safety: { label: 'Resigned after unsafe work', wait: 14 },
-  command: { label: 'Resigned from command', wait: 10 }
+  command: { label: 'Resigned from command', wait: 10 },
+  retired: { label: 'Retired from active service', wait: 1 }
 };
 const berthWindow = 18;
 const safetyAgreementDays = 14;
@@ -42,8 +44,9 @@ export function moraleDeparture(s, person, docked, quitMult) {
   }
 }
 
-export function departureReason(person, day) {
+export function departureReason(person, day, retirementPort = true) {
   if (person.isFounder || person.isPartner) return null;
+  if (retirementPort && retirementDue(person, day)) return 'retired';
   if (person.dismissAtBerth) return 'released';
   if (person.safetyNoticeDay != null && day >= person.safetyNoticeDay) return 'safety';
   if (person.wageArrears?.notice && person.wageArrears.notice <= day) return 'arrears';
@@ -69,9 +72,11 @@ export function recordDeparture(s, person, ship, reason) {
   delete person.apprentice;
   delete person.leavingAtPort;
   if (person.career?.course) person.career.course = null;
+  if (reason === 'retired') s.stats.crewRetired += 1;
   book.cases.unshift({
     id: 'CD-' + book.next++, port: place.id, person, name: person.name, reason, willing,
-    day: s.day, opens, closes: opens + berthWindow, outcome: null, settled: null, employer: null
+    day: s.day, opens, closes: opens + berthWindow, outcome: reason === 'retired' ? 'retired' : null,
+    settled: reason === 'retired' ? s.day : null, employer: null, ...(reason === 'retired' ? { nextSearch: null } : {})
   });
 }
 
@@ -110,7 +115,19 @@ function findWork(s, record) {
 
 export function advanceDepartures(s) {
   for (const record of s.crewDepartures.cases) {
-    if (!record.person) continue;
+    if (!record.person || record.outcome === 'retired') continue;
+    if (s.campaignPace === 'long') {
+      enrollCareer(record.person, record.day);
+      const { retirement } = careerAge(s, record.person);
+      if (retirement !== null && s.day >= retirement) {
+        const port = contactPort(record);
+        const detail = record.employer ? `Retired from ${COMPANY_BY_ID[record.employer]?.name ?? 'carrier service'}` : 'Retired from active service';
+        recordPosting(s, record.person, systemById[port], detail);
+        Object.assign(record, { outcome: 'retired', settled: s.day, employer: null, sighting: { port, day: s.day }, nextSearch: null });
+        s.log(`${record.name} retired at ${systemById[port].short}.`);
+        continue;
+      }
+    }
     if (record.outcome === 'placed' && carrierOperation(s, record.employer)?.model === 'closed') {
       recordPosting(s, record.person, systemById[contactPort(record)], `${COMPANY_BY_ID[record.employer].name} ceased operations`);
       Object.assign(record, { outcome: 'moved', settled: s.day, employer: null,
@@ -131,7 +148,7 @@ export function departuresView(s) {
     const contact = contactPort(record);
     const charted = chartKnown(s, systemById[contact].region);
     const availableFrom = returnDay(record);
-    const ready = Boolean(record.person && record.willing && s.day >= availableFrom);
+    const ready = Boolean(record.person && record.outcome !== 'retired' && record.willing && s.day >= availableFrom);
     const targets = ready && charted ? hiringHulls(s, contact).map(({ id, ship, crew }) => ({ id, name: ship.name, free: ship.maxCrew - crew.length })) : [];
     return { ...record, contact: charted ? contact : null, availableFrom, targets, ready, label: reasons[record.reason].label, terms: ready ? terms(record) : null };
   });
@@ -140,6 +157,7 @@ export function departuresView(s) {
 export function rehireCrew(s, id, target, sign) {
   const record = s.crewDepartures.cases.find((item) => item.id === id);
   if (!record?.person) return s.say('There is no active contact for that former crew member.', false);
+  if (record.outcome === 'retired') return s.say(record.name + ' retired from active service.', false);
   if (!record.willing) return s.say(record.name + ' declined a return to your company.', false);
   const availableFrom = returnDay(record);
   if (s.day < availableFrom) return s.say(`${record.name} will discuss a new berth from day ${availableFrom}.`, false);
@@ -182,7 +200,7 @@ export function loadDepartures(raw, day, toCrew) {
       || !Object.hasOwn(systemById, record.port) || !reasonsInclude(record.reason) || !validDay(record.day, day)
       || typeof record.name !== 'string' || !record.name || record.opens !== record.day + reasons[record.reason].wait
       || record.closes !== record.opens + berthWindow) continue;
-    const outcome = ['returned', 'placed', 'moved'].includes(record.outcome) ? record.outcome : null;
+    const outcome = ['returned', 'placed', 'moved', 'retired'].includes(record.outcome) ? record.outcome : null;
     if (!outcome && (record.person?.name !== record.name || record.person.isFounder || record.person.isPartner)) continue;
     if (outcome && (!validDay(record.settled, day) || record.settled < record.day)) continue;
     const person = outcome !== 'returned' && record.person?.name === record.name && !record.person.isFounder && !record.person.isPartner

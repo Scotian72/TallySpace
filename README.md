@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.88**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.89**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -178,6 +178,16 @@ You can appoint officers and trial captains from day one. Officer promotions req
 
 Open **HQ → Personnel and promotions** to put a crew member in charge of a co-docked ship with a vacant command. Assign the ship to a fleet, then choose its captain as fleet commander from their personnel card. That command follows the appointed ship’s captain on succession. Shared work and debrief decisions shape working relationships. Open a person’s **Working relationships** to see the job that changed a friendship or rivalry. **HQ → Find former crew** shows their last confirmed port and employer. Dock a ship with a spare berth at their contact port to make an offer when they’re willing and available.
 
+## Campaign calendar and standing orders
+
+One tick is one day. A campaign year is 365 days. Fresh careers can build a licensed frontier orbital station from year 7 and land permanent settlers from year 21 with 180 supported orbital operating days at that site. Existing careers can opt in at **HQ → Adopt long campaign rules**.
+
+Use **Run schedule** beside **Next Day** to advance up to 30, 90, or 365 days. Fleet orders, bids, payroll, supplies and rival claims run on each day. A new critical decision can interrupt the schedule. The HQ calendar records the elapsed days, receipts, expenses, and cash change. At the **Arclight route desk**, authorize renewals for 90 days or a year at the current terms. A lost or unprofitable term returns the decision to you.
+
+Crew in a long career age as the calendar runs. Employees give 90 days' notice before retiring at a staffed port. Name a deputy from **Company personnel** so the ship can hand over command. Retirees keep their history and appear under **Former crew**.
+
+Proven, solvent rivals can underbid your first-call supply lanes at renewal. Review the rate, record and review date in HQ and on the chart. Authorize a price match if the ship can still cover fuel, payroll and the return leg. When you lose the lane, its assignment ends after the current voyage and the hull returns to your orders.
+
 All 58 outer ports have walkable public concourses with contracts, supplies, fuel, recruitment and locally available services. Each has a named applicant with their own skills, terms and a personal watch conversation after serving a job. Aid stations can treat injuries for a fee. Medics also improve recovery on board.
 
 A dockside school charges tuition once and teaches for three or four days while the ship stays docked. Enroll from a crew card. You can sail or withdraw before completion and keep practice from days already attended. The **Atlas** and **Regional work, outfitting and training** panel show the new sectors and their schools.
@@ -235,6 +245,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
 | `src/engine/YardComparison.js` | Live contract fit and round-trip economics for draft and used builds |
 | `src/engine/Headquarters.js`, `OperatingAccounts.js` | Owned roster, action queue, rolling hull accounts and shared formation receipts |
+| `src/engine/Campaign.js` | Campaign years, orbital and settlement permits, bounded time advances, and crew retirement notice |
 | `src/engine/CrewRelations.js`, `CrewDepartures.js` | Persistent personnel identities, relationships shaped by jobs, and post-company careers and reunions |
 | `src/engine/FrontierOutpost.js`, `src/data/frontierOutpost.js` | Orbital surveys, rival filings, outpost construction, fleet manifests and operating stores |
 | `src/engine/FrontierStation.js`, `src/data/frontierStation.js` | Station construction, machine-shop production, surplus sales escrow and defense watches |
@@ -253,6 +264,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.89 — Long careers, retirement and rival renewals
+
+Advance standing orders a month, quarter, or year at a time. Crew age, retire, and pass command to deputies. Rival carriers can take earned routes with a funded, competitive offer. The fresh Normal replay landed 16 settlers at Lark Sluice in year 21. [Campaign replay and operating results](docs/CAMPAIGN-v3.6.89.md)
 
 ### v3.6.88 — Crew careers and fleet command
 

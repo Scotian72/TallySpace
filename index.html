@@ -36,6 +36,10 @@
         <div class="advance">
           <button type="button" class="btn-primary" data-action="advance-1" id="advance-1-day">Next Day</button>
           <button type="button" class="btn-primary btn-primary--alt" data-action="advance-10" id="advance-10-days" title="Advance up to 10 days. Stops when something needs you.">Advance 10 ▸▸</button>
+          <div class="schedule-control">
+            <select id="schedule-days" aria-label="Schedule length"><option value="30">30 days</option><option value="90">90 days</option><option value="365">One year</option></select>
+            <button type="button" class="btn-secondary" data-action="advance-schedule" id="advance-schedule" title="Run standing orders until the next major decision or the scheduled review.">Run schedule</button>
+          </div>
         </div>
       </section>
       <div id="alert-banners" class="alert-stack"></div>
@@ -102,6 +106,7 @@
         <h3>Courses and action points</h3>
         <ul>
           <li><strong>A turn is a day.</strong> Do whatever you need while docked, then press <em>Next Day</em>. In space the days pass until something needs you.</li>
+          <li><strong>Run a schedule.</strong> Let standing orders run up to 30, 90 or 365 days. New emergencies and other critical decisions can interrupt it. An in-game year is 365 days. Long careers can build an orbital station from year 7 and found a colony from year 21 after 180 supplied orbital operating days.</li>
           <li><strong>Action points.</strong> Every lane passes named places: traffic lanes, rock belts, ion fields, wreck fields, open dark and the gate throat. A voyage stops at one to three of them. Whatever is waiting there was decided when you launched.</li>
           <li><strong>Sensors forecast each point</strong> as a probability: raiders 64%, quiet 22%, traders 14%. Better sensors and a better navigator see further ahead and are right more often. Two contacts that agree count for more than one.</li>
           <li><strong>Choose how to take it:</strong> <em>Steady</em>, <em>Go around</em> (a day longer, usually misses it), or <em>Run dark</em> (ships often miss you, rocks don't, and a patrol that spots you will wonder why).</li>

@@ -19,6 +19,7 @@ const runs = Number(process.argv[3] ?? 5);
 const style = process.argv[4] ?? 'careful';
 const difficulty = process.argv[5] ?? 'normal';
 const start = process.argv[6] ?? 'classic';
+const pacing = process.env.BOT_LONG_CAMPAIGN === '1' ? 'long' : 'compact';
 const copperheadSide = process.env.BOT_COPPERHEAD ?? null;
 const passOpportunities = process.env.BOT_PASS_OPPORTUNITIES === '1';
 const fullFleets = process.env.BOT_FLEETS === '1';
@@ -91,9 +92,9 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
       : mining && mining !== 'solo' ? newFleetCommandGame({ seed: 1000 + i, difficulty, shipId: ship.id, shipCount: 2 }) : demand ? newDemandGame({ seed: 1000 + i, difficulty, shipId: ship.id, danger: ['hired', 'own', 'escort'].includes(demand), ownEscort: demand === 'own', underfunded: demand === 'unfunded' })
       : contact ? newContactGame({ seed: 1000 + i, difficulty, shipId: ship.id, place: ['trade', 'pass'].includes(contact) ? EXCHANGE.staging : BORDER.staging })
       : flightDeck ? newFlightDeckGame({ ...deckSetup, prepared: true }) : hangar ? newHangarGame(deckSetup) : start === 'derelict'
-      ? newDerelictGame({ seed: 1000 + i, difficulty, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
+      ? newDerelictGame({ seed: 1000 + i, difficulty, pacing, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
       : recovery ? newRecoveryGame({ seed: 1000 + i, shipId: ship.id, difficulty }).game
-        : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty });
+        : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty, pacing });
     if (survey) {
       const order = game.fleetCommandAction('survey-expedition', 'start', 'bellows-spur', 'cinder-belt', game.fleet[0].id);
       if (!order.ok) throw new Error(order.message);
@@ -188,6 +189,8 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
   const avg = (k) => Math.round(rows.reduce((s, r) => s + (r[k] ?? 0), 0) / rows.length);
   const employed = rows.reduce((sum, row) => sum + row.formerCrewEmployed, 0);
   if (employed) console.log(`  Former crew · ${employed} employed by other carriers at the end of these runs`);
+  const retirements = rows.reduce((sum, row) => sum + row.crewRetired, 0);
+  if (pacing === 'long') console.log(`  Career retirements · ${retirements} employees retired from the player companies`);
   const paid = rows.filter((r) => r.paidOffDay);
   const lost = rows.filter((r) => r.status === 'lost');
   const openDefaults = rows.filter((r) => r.loanInDefault).length;

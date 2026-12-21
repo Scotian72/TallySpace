@@ -9,11 +9,12 @@ import { combatRating } from './Work.js';
 import * as Trade from './Trade.js';
 import { commerceParts } from './FrontierCommerce.js';
 import { inboundTender } from './FrontierTenders.js';
+import { orbitalPermit } from './Campaign.js';
 
 const amount = (value, cap = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) ? Math.max(0, Math.min(value, cap)) : 0;
 const date = (value, cap) => amount(value, cap) === value && value > 0 ? value : null;
 const construction = (stock) => Object.fromEntries(Object.entries(R.construction).map(([good, cap]) => [good, amount(stock?.[good], cap)]));
-const initial = (day) => ({ planned: day, materials: construction(), started: null, opened: null, integrity: 100, parts: 0, made: 0, manual: 0,
+const initial = (day) => ({ planned: day, materials: construction(), started: null, opened: null, operatingDays: 0, integrity: 100, parts: 0, made: 0, manual: 0,
   running: true, nextBatch: null, exportEnabled: false, buyer: R.export.budget, sold: 0, income: 0, lastBooked: 0,
   nextWarning: null, threat: null, repelled: 0, breaches: 0, reports: [] });
 
@@ -27,6 +28,7 @@ export function loadStation(raw, project, s, rivals) {
   book.opened = book.started ? date(raw.opened, s.day) : null;
   if (book.opened < book.started + R.days) book.opened = null;
   if (!book.opened) return book;
+  book.operatingDays = amount(raw.operatingDays, s.day - book.opened + 1);
   book.integrity = amount(raw.integrity, 100);
   book.parts = amount(raw.parts, R.factory.output);
   book.made = amount(raw.made);
@@ -70,6 +72,8 @@ export function setAsideMaterials(project) {
 
 function upgradeBlocker(s, project) {
   if (!project.station || project.station.started) return 'Open a station project first.';
+  const permit = orbitalPermit(s);
+  if (permit) return permit;
   if (Object.entries(R.construction).some(([good, count]) => project.station.materials[good] < count)) return 'Unload the station construction materials first.';
   if (s.company.cash - R.assembly < reserveBalance(s)) return 'Assembly would draw on the company operating reserve.';
   return null;

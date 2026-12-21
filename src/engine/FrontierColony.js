@@ -1,4 +1,5 @@
 import { COLONY_RULES as R } from '../data/frontierColony.js';
+import { settlementPermit, STATION_WATCH_DAYS } from './Campaign.js';
 import { OUTPOST_RULES, OUTPOST_SITES } from '../data/frontierOutpost.js';
 import { STATION_RULES } from '../data/frontierStation.js';
 import { GOODS } from '../data/trade.js';
@@ -128,6 +129,8 @@ function assemblyBlocker(s, project) {
 function landingBlocker(s, project) {
   const colony = project.colony;
   if (!colony.built) return 'Complete the surface habitat first.';
+  const permit = settlementPermit(s, project);
+  if (permit) return permit;
   if (colony.landing) return 'A landing flight is already booked.';
   if (project.incidents?.local?.kind === 'habitat') return 'Repair the habitat pressure system before booking a landing.';
   if (colony.population >= Districts.capacity(colony, s.day)) return 'Housing is full. Build more housing to invite settlers.';
@@ -391,6 +394,8 @@ export function colonyView(s, project) {
   if (!colony) return { canPlan: true };
   const ground = profile(project);
   return { ...colony, profile: ground, bills: R, readyToBuild: assemblyBlocker(s, project), landingBlocker: landingBlocker(s, project),
+    permit: s.campaignPace === 'long' && !colony.opened ? { blocker: settlementPermit(s, project),
+      operatingDays: Math.min(STATION_WATCH_DAYS, project.station.operatingDays ?? 0), target: STATION_WATCH_DAYS } : null,
     capacity: Districts.capacity(colony, s.day), zoning: colony.opened ? Districts.districtView(s, colony, ground.melt, project.incidents?.local?.kind === 'pump') : null,
     oreHeld: Math.min(colony.surfaceOre, Districts.oreReserve(colony)),
     isolationDays: colony.isolation ? s.day - colony.isolation.started : 0,

@@ -228,7 +228,7 @@ function setCaptain(s, entry, c) {
 
 // The most senior fit hand takes command when the captain leaves.
 export function promoteCaptain(s, entry) {
-  const fit = entry.crew.filter((c) => c.isFit);
+  const fit = entry.crew.filter((c) => c.isFit && !departureReason(c, s.day));
   if (!fit.length) { setCaptain(s, entry, null); return null; }
   const skill = smallCraftOf(entry.ship) ? 'navigation' : 'command';
   const score = (person) => person.effectiveSkill(skill) + (skill === 'command' && CrewCareer.commandReadiness(person).ready ? 12 : 0);
@@ -1175,11 +1175,12 @@ function crewDay(s, entry, mods, docked, alongsidePort) {
     const safety = safetyUpdate(c, s.day);
     safetyUpdateLines(c, { ...safety, leaves: alongsidePort && safety.leaves }, ship.location, s.day).forEach((line) => report(s, entry, line));
     moraleDeparture(s, c, alongsidePort, modValue(personal, 'quitMult'));
-    const reason = alongsidePort ? departureReason(c, s.day) : null;
+    const reason = alongsidePort ? departureReason(c, s.day, !systemById[ship.location].wild) : null;
     if (reason) {
-      s.stats.crewQuit += 1;
+      if (reason !== 'retired') s.stats.crewQuit += 1;
       s.recordCrewDeparture(c, ship, reason);
-      if (!safety.leaves) report(s, entry, reason === 'pay' ? `${c.name} left for a better-paying berth at ${systemById[ship.location].short}.`
+      if (!safety.leaves) report(s, entry, reason === 'retired' ? `${c.name} retired at ${systemById[ship.location].short}.`
+        : reason === 'pay' ? `${c.name} left for a better-paying berth at ${systemById[ship.location].short}.`
         : `${c.name} left at ${systemById[ship.location].short}.`);
       return false;
     }
@@ -1622,11 +1623,11 @@ export function finishFleetDepartures(s, entry) {
   if (ship.travelPlan || !atDisembarkationPort(s, entry) || maybeMissedWageTheft(s, entry)) return;
   const headcount = entry.crew.length;
   entry.crew = entry.crew.filter((person) => {
-    const reason = departureReason(person, s.day);
+    const reason = departureReason(person, s.day, !systemById[ship.location].wild);
     if (!reason) return true;
     s.recordCrewDeparture(person, ship, reason);
-    s.stats.crewQuit += 1;
-    const action = reason === 'pay' ? ' left for a better-paying berth at ' : ' signed off at ';
+    if (reason !== 'retired') s.stats.crewQuit += 1;
+    const action = reason === 'retired' ? ' retired at ' : reason === 'pay' ? ' left for a better-paying berth at ' : ' signed off at ';
     report(s, entry, person.name + action + systemById[ship.location].short + '.');
     return false;
   });

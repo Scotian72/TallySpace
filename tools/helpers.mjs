@@ -19,11 +19,12 @@ import { startCombat } from '../src/engine/Combat.js';
 import { notePort } from '../src/engine/Contacts.js';
 
 // Builds a game exactly the way the New Game screen does.
-export function newTestGame({ seed = 1234, shipId = 'old-corvette', archetypeId = captainArchetypes[1].id, difficulty = 'normal', commandStyle = 'Measured' } = {}) {
+export function newTestGame({ seed = 1234, shipId = 'old-corvette', archetypeId = captainArchetypes[1].id, difficulty = 'normal', commandStyle = 'Measured', pacing = 'compact' } = {}) {
   const rng = new RNG(seed);
   const candidates = generateCompanionCandidates(rng, 5);
   return GameSession.newGame({
     rng,
+    pacing,
     companionCandidates: candidates,
     setup: {
       captainName: 'Test Captain',
@@ -37,9 +38,10 @@ export function newTestGame({ seed = 1234, shipId = 'old-corvette', archetypeId 
 }
 
 // Builds a game with the derelict story start, as the New Game screen does.
-export function newDerelictGame({ seed = 1234, archetypeId = captainArchetypes[1].id, difficulty = 'normal', commandStyle = 'Measured', friend = { name: 'Juniper Vale', pronouns: 'she', specialty: 'engineer' }, skiffName = '' } = {}) {
+export function newDerelictGame({ seed = 1234, archetypeId = captainArchetypes[1].id, difficulty = 'normal', commandStyle = 'Measured', friend = { name: 'Juniper Vale', pronouns: 'she', specialty: 'engineer' }, skiffName = '', pacing = 'compact' } = {}) {
   return GameSession.newGame({
     rng: new RNG(seed),
+    pacing,
     setup: { scenario: 'derelict', captainName: 'Test Captain', captainArchetypeId: archetypeId, commandStyle, difficulty, friend, skiffName }
   });
 }
