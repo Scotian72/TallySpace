@@ -297,6 +297,11 @@ export default class UIController {
       this.dispatch(target.dataset.action, target.dataset.arg, target);
     });
     document.addEventListener('submit', (e) => {
+      if (e.target.matches('[data-colony-supply-budget]')) {
+        e.preventDefault();
+        this.onAction('colony-supply-budget', Object.fromEntries(new FormData(e.target)));
+        return;
+      }
       if (e.target.matches('[data-colony-supply]')) {
         e.preventDefault();
         this.onAction('colony-supply-save', Object.fromEntries(new FormData(e.target)));
@@ -2005,7 +2010,17 @@ export default class UIController {
     return `<p class="subtext">${booked ? 'At booking' : 'At today’s prices'} · ${money(quote.cost)} trip cost · ${signed(empty)} with no return sale
       ${quote.sale ? ` · up to ${money(quote.sale)} for ${esc(quote.cargo)} · ${money(quote.commission)} commission · ${signed(estimate)} with sale` : ''}
       ${quote.blocker ? ` · ${esc(quote.blocker)}` : ''}${quote.returnDays ? ` · ${quote.returnDays} days on return leg` : ''}
+      ${quote.returnDue ? ` · estimated buyer deadline day ${quote.returnDue}` : ''}
       ${actual !== null ? ` · ${signed(actual - estimate)} actual vs estimate` : ''}</p>`;
+  }
+
+  freightBuyer(buyer) {
+    if (!buyer?.opened) return '';
+    return `<details><summary>${esc(buyer.buyer)} · ${money(buyer.availableCash)} free${buyer.enabled ? '' : ' · bookings paused'}</summary>
+      <p>${money(buyer.cash)} remaining buyer cash · ${money(buyer.locked)} committed to booked cargo</p>
+      <p class="subtext">Estimates use current stock and demand. The buyer reserves cash when the return cargo loads. A missed deadline releases its booking.</p>
+      <ul>${buyer.lines.map((line) => `<li>${esc(GOODS[line.good].short)} · ${line.available} units of unbooked demand at ${money(line.price)}
+        · ${line.booked} already booked · ${line.packed} available to export · ${line.protected} held for the colony</li>`).join('')}</ul></details>`;
   }
 
   frontierFreightPanel(s, guard) {
@@ -2043,12 +2058,14 @@ export default class UIController {
         ${book.active.length ? `<ul class="fleet-reports">${book.active.map((t) => `<li>
           <p>${line(t)} · order ${t.id} · due day ${t.due}</p>
           ${t.phase === 'open' ? `<p class="subtext">${esc(t.blocker ?? (t.sale ? 'Current buyer estimate ' + money(t.sale) : 'Waiting for award. Companies can bid the day after posting.'))}</p>
+            ${this.freightBuyer(t.buyer)}
             ${t.bids.length ? `<ul>${t.bids.map((bid) => `<li>${esc(bid.carrier)} · ${bid.days} flight days · about ${money(bid.quote)}
-              ${control('award|' + t.id + '|' + bid.id, 'Award to ' + bid.carrier + ' · ' + money(bid.escrow) + ' escrow', bid.escrow > book.cash ? 'Fund the freight account.' : null)}
+              ${control('award|' + t.id + '|' + bid.id, 'Award to ' + bid.carrier + ' · ' + money(bid.escrow) + ' escrow',
+                t.standing ? 'The logistics desk awards standing routes.' : bid.escrow > book.cash ? 'Fund the freight account.' : null)}
               ${this.freightQuote(bid.trip)}</li>`).join('')}</ul>` : ''}
             ${t.own.length ? `<details><summary>Company ships</summary><ul>${t.own.map((ship) =>
               `<li>${esc(ship.name)} · ${esc(ship.blocker ?? (ship.days + ' days including repositioning and safe harbor · about ' + money(ship.estimate)))}
-                ${control('own|' + t.id + '|' + ship.id, 'Send ' + ship.name, ship.blocker)}
+                ${control('own|' + t.id + '|' + ship.id, 'Send ' + ship.name, ship.blocker ?? (t.standing ? 'The logistics desk awards standing routes.' : null))}
                 ${this.freightQuote(ship.trip)}</li>`).join('')}</ul></details>` : ''}`
             : `<p>${esc(t.carrier)} · ${t.phase === 'return' ? `${t.delivered} delivered, carrier returning to harbor` :
               t.phase === 'pickup' ? (t.staged ? `${t.staged} set aside at pickup` : 'Preparing pickup') : `${t.cargo} aboard`}
@@ -2064,7 +2081,7 @@ export default class UIController {
           ${t.spentAtLanding !== null ? `<p class="subtext">${money(t.spentAtLanding)} through delivery · ${money(t.spent - t.spentAtLanding)} on return</p>` : ''}
           ${this.freightQuote(t.quote, true, t.earned - t.spent)}
           ${t.returnLoad ? `<p>Return · ${esc(t.returnLoad.result)} · ${esc(t.returnText)} loaded · ${money(t.returnLoad.sale)} paid${t.returnLoad.fee ? ' · ' + money(t.returnLoad.fee) + ' commission' : ''}</p>`
-            : t.returnEnabled && t.delivered ? '<p>No funded surplus loaded for the return.</p>' : ''}</li>`).join('')}</ul></details>` : ''}
+            : t.returnEnabled && t.delivered ? `<p>No return cargo loaded. ${esc(t.returnNote ?? '')}</p>` : ''}</li>`).join('')}</ul></details>` : ''}
       </section></details>`;
   }
 
@@ -2146,13 +2163,13 @@ export default class UIController {
     return `<section class="contact-dispatch" aria-label="Frontier trade and finances">
       <h3>Frontier trade and finances</h3>
       ${commerce ? `<h4>${esc(commerce.buyer)}</h4>
-        <p>${commerce.enabled ? 'Bookings open' : commerce.opened ? 'Bookings paused' : 'Agreement available'} · ${money(commerce.uncommitted)} available · ${money(commerce.locked)} booked · ${money(commerce.paid)} paid</p>
+        <p>${commerce.enabled ? 'Bookings open' : commerce.opened ? 'Bookings paused' : 'Agreement available'}${commerce.opened ? ` · ${money(commerce.availableCash)} free buyer cash · ${money(commerce.locked)} booked · ${money(commerce.paid)} paid` : ''}</p>
         <p class="subtext">Suppliers reserve mixed return loads from a finite purchase order. Surface food and water are packed once resident stores are full, and shuttles replenish orbital reserves before stocking sales. The factory keeps parts for repairs.</p>
         <ul class="fleet-reports">${commerce.lines.map(({ good, price, packed, sold, booked, available }) =>
           `<li><strong>${esc(good === 'parts' ? 'Factory parts' : GOODS[good].short)}</strong> · ${money(price)} per unit
             <span class="subtext"> · ${packed} ready in orbit · ${booked} booked · ${sold} delivered · ${available} still wanted</span></li>`).join('')}</ul>
         ${control('trade-agreement', commerce.enabled ? 'Pause agreement bookings' : commerce.opened ? 'Resume agreement bookings' : 'Open supply agreement',
-          !commerce.uncommitted && !commerce.enabled ? 'The cooperative has committed its full purchase order.' : null)}` : ''}
+          commerce.opened && !commerce.availableCash && !commerce.enabled ? 'The cooperative has no uncommitted cash.' : null)}` : ''}
       <h4>Operating statement · Days ${accounts.day}–${accounts.today}</h4>
       <div class="kv"><span>Delivered fleet sales</span><strong>${money(accounts.sales)}</strong></div>
       ${costs.map(([label, amount]) => `<div class="kv"><span>${label}</span><strong>${money(amount)}</strong></div>`).join('')}
@@ -3631,23 +3648,49 @@ export default class UIController {
       <label>Outside bid ceiling (GT) <input type="number" min="0" max="${view.maxBudget}" name="maxBid" value="${row.maxBid ?? 0}" required></label>
       <label><span><input type="checkbox" name="fallback" ${row.fallback ? 'checked' : ''}> Buy from destination staging port if pickup runs short</span></label>
       <label><span><input type="checkbox" name="returnEnabled" ${row.returnEnabled ? 'checked' : ''}> Sell available surplus on the return leg</span></label>
+      <label><span><input type="checkbox" name="emergency" ${row.emergency ? 'checked' : ''}> Allow emergency reserve for an imminent shortage</span></label>
       <button type="submit" class="btn-secondary btn-small" ${guard}>${row.id ? 'Save route changes' : 'Add regular supply route'}</button>
     </form>`;
     const stockLine = (stock) => ['food', 'water', 'medicine', 'parts', 'metals', 'fuel']
       .filter((good) => Object.hasOwn(stock, good)).map((good) => `${stock[good]} ${goodsLabel(good).toLowerCase()}`).join(' · ');
     const { maintenance, nextBillDay, due, runway } = view.upkeep;
+    const forecastLines = ({ projected, aboard, arrivals }) => {
+      if (!projected) return '';
+      const risks = Object.entries({ ...projected.shortages, ...(projected.fuel ? { fuel: projected.fuel } : {}) }).sort((a, b) => a[1] - b[1]);
+      const aboardRisk = Object.entries(aboard.shortages).find(([good, day]) => day < (projected.shortages[good] ?? Infinity));
+      return `${risks.length ? `<p class="warning">Projected shortages · ${risks.map(([good, day]) => `${goodsLabel(good)} day ${day}`).join(' · ')}</p>`
+        : `<p class="subtext">Supplies projected to hold through day ${projected.through}.</p>`}
+        ${aboardRisk ? `<p class="subtext">Depends on booked cargo still awaiting pickup. With only cargo already aboard, ${goodsLabel(aboardRisk[0]).toLowerCase()} could run short on day ${aboardRisk[1]}.</p>` : ''}
+        ${projected.offline ? `<p class="subtext">Orbital shutdown could ground the shuttle on day ${projected.offline}.</p>` : ''}
+        ${arrivals.length ? `<details><summary>Estimated inbound arrivals</summary><ul>${arrivals.map((item) =>
+          `<li>${item.units} ${goodsLabel(item.good).toLowerCase()} · orbit day ${item.day} · ${item.loaded ? 'aboard' : 'awaiting pickup'}</li>`).join('')}</ul></details>` : ''}`;
+    };
+    const budget = view.budget;
     return `<section aria-label="Regular colony supply routes">
       <h2>Regular colony supply routes</h2>
       <p>${view.officer ? esc(view.officer) + ' is on the logistics desk.' : 'Post an available logistics officer in Office and dispatch to run these routes.'}</p>
       <p class="subtext">HQ counts cargo already inbound. It hires within your bid ceiling if the selected ship is busy, or chooses a faster bid when supplies are urgent. A ceiling of 0 uses company ships only.</p>
       <p class="subtext">If enabled, return loads use the destination colony’s funded supply agreement. Outside carriers keep 20% of the sale. The buyer pays for cargo that arrives by the deadline.</p>
-      <p>${money(view.cash)} freight funds · ${money(view.held)} in escrow</p>
+      <p>${money(view.cash)} routine freight funds · ${money(view.emergencyCash)} emergency reserve · ${money(view.held)} in escrow</p>
+      ${s.companyHq.active ? `<details ${budget.ceiling !== null || budget.floor ? 'open' : ''}><summary>HQ logistics spending limits</summary>
+        <p class="${budget.protectedCash ? 'warning' : 'subtext'}">${money(budget.minimumCash)} working-cash floor · ${money(budget.paid)} paid over seven days
+          · ${money(budget.escrow)} routine escrow · ${money(budget.own)} estimated commitments to company ships</p>
+        <p>${budget.ceiling === null ? 'Weekly ceiling unset' : money(budget.room) + ' of ' + money(budget.ceiling) + ' available for new routine bookings'}</p>
+        <form data-colony-supply-budget class="dispatch-fields" aria-label="HQ logistics spending limits">
+          <label>Working-cash floor (GT) <input type="number" name="floor" min="0" max="${view.maximumBudget}" value="${budget.floor}" required></label>
+          <label>Seven-day spending ceiling (GT) <input type="number" name="ceiling" min="0" max="${view.maximumBudget}" value="${budget.ceiling ?? ''}" placeholder="No ceiling"></label>
+          <button type="submit" class="btn-secondary btn-small" ${guard}>Save spending limits</button>
+        </form>
+        <p class="subtext">Limits govern new HQ bookings. Existing trips settle normally. An authorized emergency booking uses only the separately funded reserve and still respects its per-bid ceiling.</p>
+        <div class="controls">${view.funds.map((amount) => transfer('fund-emergency', amount, 'Fund emergency reserve · ' + money(amount))).join('')}
+          ${view.emergencyCash ? transfer('withdraw-emergency', 0, 'Withdraw uncommitted emergency funds') : ''}</div>
+      </details>` : ''}
       ${this.freightCashSummary(view.cashReport)}
       ${nextBillDay ? `<p class="${maintenance < due ? 'warning' : 'subtext'}">${money(maintenance)} company cash above reserve · ${money(due)} due through day ${nextBillDay}
         · about ${runway} days of site upkeep before other spending</p>` : ''}
       <div class="controls">${view.funds.map((amount) => transfer('fund', amount, 'Transfer ' + money(amount))).join('')}
         ${view.cash ? transfer('withdraw', 0, 'Withdraw uncommitted funds') : ''}</div>
-      ${view.sites.length ? `<ul class="fleet-reports" aria-label="Colony operating accounts">${view.sites.map(({ name, health, online, integrity, shortages, bills, arrears, forecast }) =>
+      ${view.sites.length ? `<ul class="fleet-reports" aria-label="Colony operating accounts">${view.sites.map(({ name, health, online, integrity, shortages, bills, arrears, forecast, projected, buyer }) =>
         `<li><strong>${esc(name)}</strong> · ${health !== null ? 'Health ' + health + '% · ' : ''}${online ? 'Depot online' : 'Depot on standby'}${integrity !== undefined ? ' · station ' + integrity + '%' : ''}
           ${shortages.length ? `<p class="warning">Short on ${esc(shortages.map(goodsLabel).join(', ').toLowerCase())}</p>` : ''}
           <p class="subtext">Days ${bills.day}–${s.day} · ${money(bills.sales)} sales · ${money(bills.costs)} operating costs · ${signed(bills.net)} net</p>
@@ -3655,15 +3698,17 @@ export default class UIController {
             ${bills.upkeepSince ? ` · ${money(bills.upkeepPaid)} paid since day ${Math.max(bills.day, bills.upkeepSince)}` : ''}</p>
           <p class="subtext">Orbit · ${esc(stockLine(forecast.orbit))}</p>
           ${forecast.surface ? `<p class="subtext">Surface · ${esc(stockLine(forecast.surface))}</p>
-            <p>First shortage without new surface supplies · ${esc(goodsLabel(forecast.needs[0].good))} on day ${forecast.needs[0].day}</p>` : ''}</li>`).join('')}</ul>` : ''}
+            ${forecastLines(projected)}${this.freightBuyer(buyer)}` : ''}</li>`).join('')}</ul>` : ''}
       ${s.companyHq.active && view.sites.length ? `<details><summary>Add a regular supply route</summary>${form()}</details>` : ''}
       ${view.routes.length ? `<ul class="fleet-reports">${view.routes.map((row) => `<li>
         <strong>${esc(row.fromName)} → ${esc(row.toName)} · ${esc(goodsLabel(row.good))}</strong>
         <p>${row.paused ? 'Paused' : !view.officer ? 'Waiting for logistics officer' : row.urgent ? 'Urgent resupply' : 'Active'} · ${row.current ?? 0}/${row.effectiveTarget ?? row.target} in orbit · ${row.inbound ?? 0} inbound</p>
+        ${row.firstShort ? `<p class="${row.atRisk ? 'warning' : 'subtext'}">Projected shortage day ${row.firstShort}${row.landingDay ? ` · next booked load reaches orbit day ${row.landingDay}` : ' · no dated arrival'}
+          ${row.shuttleDay ? ` · next projected surface transfer day ${row.shuttleDay}` : ''}</p>` : ''}
         ${row.note ? `<p class="subtext">${esc(row.note)}</p>` : ''}
         <p class="subtext">${row.delivered} delivered${row.stagingDelivered ? ' · ' + row.stagingDelivered + ' from alternate staging' : ''} · ${esc(row.costLabel)} spent · ${row.own} company bookings · ${row.hired} outside awards</p>
         ${row.returnEnabled || row.returnSales || row.failedReturns ? `<p>Return sales ${money(row.returnSales)} · ${signed(row.returnSales - row.cost)} route net${row.failedReturns ? ` · ${row.failedReturns} failed return${row.failedReturns === 1 ? '' : 's'}` : ''}</p>` : ''}
-        ${row.jobs.length ? `<ul>${row.jobs.map((job) => `<li>Order ${job.id} · ${job.units} units · ${esc(job.carrier ?? 'Awaiting award')} · ${esc({ open: 'Open', pickup: 'Preparing pickup', transit: 'En route', return: 'Returning to harbor' }[job.phase])}
+        ${row.jobs.length ? `<ul>${row.jobs.map((job) => `<li>Order ${job.id} · ${job.units} units · ${esc(job.carrier ?? 'Awaiting award')} · ${esc({ open: 'Open', pickup: 'Preparing pickup', transit: 'En route', return: 'Returning to harbor' }[job.phase])}${job.emergency ? ' · emergency reserve' : ''}
           ${this.freightQuote(job.quote, true)}
           ${job.returnLoad ? `<p class="subtext">${esc(job.returnText)} for ${esc(systemById[job.returnLoad.depot].short)} · ${esc(job.returnLoad.result)} · due day ${job.returnLoad.due}</p>` : ''}</li>`).join('')}</ul>` : ''}
         <div class="controls">${button(row.paused ? 'resume' : 'pause', row.id, row.paused ? 'Resume route' : 'Pause route')}

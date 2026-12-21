@@ -20,7 +20,9 @@ export function loadCommerce(project, raw) {
   const { made, parts, manual } = project.station;
   sold.parts = Math.min(sold.parts, Math.max(0, made - parts - manual - project.station.sold));
   const stock = Object.fromEntries(['food', 'water'].map((good) => [good, bounded(raw.stock?.[good], R.lines[good].storage)]));
-  return { enabled: raw.enabled === true, sold, stock };
+  const remainingValue = goods.reduce((sum, good) => sum + (R.lines[good].demand - sold[good]) * R.lines[good].price, 0);
+  const cash = Number.isSafeInteger(raw.cash) ? bounded(raw.cash, remainingValue) : remainingValue;
+  return { enabled: raw.enabled === true, sold, stock, cash };
 }
 
 export function changeCommerce(s, project, note) {
@@ -44,10 +46,13 @@ function wanted(project, good) {
 }
 
 const spare = (project, good) => good === 'parts' ? Math.max(0, project.station.parts - R.factoryReserve) : project.commerce.stock[good];
+const lockedCash = (project) => goods.reduce((sum, good) => sum + reserved(project, good) * R.lines[good].price, 0);
+export const buyerAvailable = (project) => Math.max(0, (project.commerce?.cash ?? 0) - lockedCash(project));
 
 export function quoteShipment(project, capacity) {
   if (!project.commerce?.enabled || !ready(project)) return [];
   const shipment = [];
+  let cash = buyerAvailable(project);
   // Start with a share of each food and water order. Fill the rest by value.
   const sequence = [
     ['food', Math.floor(capacity / 6)], ['water', Math.floor(capacity / 6)],
@@ -56,11 +61,13 @@ export function quoteShipment(project, capacity) {
   for (const [good, maximum] of sequence) {
     const line = shipment.find((item) => item.good === good);
     const used = line?.units ?? 0;
-    const units = Math.min(capacity, maximum, wanted(project, good) - used, spare(project, good) - used);
+    const units = Math.min(capacity, maximum, wanted(project, good) - used, spare(project, good) - used,
+      Math.floor(cash / R.lines[good].price));
     if (units <= 0) continue;
     if (line) line.units += units;
     else shipment.push({ good, units });
     capacity -= units;
+    cash -= units * R.lines[good].price;
   }
   return shipment;
 }
@@ -87,7 +94,7 @@ export function fillReturnHold(project, order, capacity) {
 
 export function loadShipment(raw, project, capacity) {
   const shipment = project.commerce && readShipment(raw, capacity);
-  if (!shipment || shipment.some(({ good, units }) => units > wanted(project, good))) return null;
+  if (!shipment || deliveryValue(shipment) > buyerAvailable(project) || shipment.some(({ good, units }) => units > wanted(project, good))) return null;
   const station = project.station;
   const parts = shipment.find(({ good }) => good === 'parts')?.units ?? 0;
   const marketOrders = Object.values(project.orders).reduce((sum, { sale }) => sum + (sale && (sale.good ?? 'parts') === 'parts' ? sale.units : 0), 0);
@@ -118,6 +125,7 @@ export function settleShipment(s, project, entry, shipment, depot) {
     receiveStock(s, depot, good, units);
   }
   const value = deliveryValue(shipment);
+  project.commerce.cash -= value;
   if (entry) earn(s, entry, value);
   else {
     s.company.cash += value;
@@ -139,12 +147,14 @@ export function commerceView(project, depot) {
   const desk = project.commerce;
   const lines = goods.map((good) => ({
     good, price: R.lines[good].price, sold: desk?.sold[good] ?? 0, packed: desk ? spare(project, good) : 0,
-    booked: reserved(project, good), available: wanted(project, good)
+    booked: reserved(project, good), available: wanted(project, good),
+    protected: good === 'parts' ? Math.min(project.station.parts, R.factoryReserve) : project.colony.stock[good]
   }));
   const valueOf = (field) => lines.reduce((sum, line) => sum + line[field] * line.price, 0);
   return {
     opened: Boolean(desk), enabled: desk?.enabled ?? false, buyer: systemById[depot].short + ' Supply Cooperative',
-    lines, paid: valueOf('sold'), locked: valueOf('booked'), uncommitted: valueOf('available')
+    lines, paid: valueOf('sold'), locked: valueOf('booked'), uncommitted: valueOf('available'),
+    cash: desk?.cash ?? 0, availableCash: buyerAvailable(project)
   };
 }
 
@@ -164,7 +174,8 @@ export function feedStationReserve(project, caps) {
 
 export function commerceProblems(project) {
   if (!project.commerce) return [];
-  if (goods.some((good) => wanted(project, good) < 0)
+  if (!Number.isSafeInteger(project.commerce.cash) || project.commerce.cash < lockedCash(project)
+    || goods.some((good) => wanted(project, good) < 0)
     || ['food', 'water'].some((good) => bounded(project.commerce.stock[good], R.lines[good].storage) !== project.commerce.stock[good])
     || Object.values(project.orders).some((order) => order.shipment && (order.duty !== 'supply' || order.phase === 'load' || order.sale))) {
     return ['Invalid regional supply stock, allocation or shipment'];

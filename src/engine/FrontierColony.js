@@ -1,5 +1,5 @@
 import { COLONY_RULES as R } from '../data/frontierColony.js';
-import { OUTPOST_SITES } from '../data/frontierOutpost.js';
+import { OUTPOST_RULES, OUTPOST_SITES } from '../data/frontierOutpost.js';
 import { STATION_RULES } from '../data/frontierStation.js';
 import { GOODS } from '../data/trade.js';
 import { reserveBalance } from './CashPlan.js';
@@ -8,6 +8,7 @@ import * as Districts from './ColonyDistricts.js';
 import { FRONTIER_COMMERCE as TRADE } from '../data/frontierCommerce.js';
 import { inboundTender } from './FrontierTenders.js';
 import { emergencyGood, reliefDemand } from './FrontierIncidents.js';
+import { feedStationReserve } from './FrontierCommerce.js';
 
 const supplies = Object.keys(R.surface);
 const bounded = (value, cap = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) ? Math.max(0, Math.min(value, cap)) : 0;
@@ -221,8 +222,7 @@ function liftSurplus(project, colony, orbitalCaps) {
   return { loads, room };
 }
 
-function shuttle(s, project, colony, note, orbitalCaps) {
-  if (s.day < colony.nextShuttle || !depotReady(project) || project.stores.fuel <= R.shuttle.fuelReserve) return;
+function shuttleCargo(project, colony) {
   let room = R.shuttle.cargo;
   const delivered = inventory(R.surface);
   const urgent = emergencyGood(project);
@@ -238,6 +238,12 @@ function shuttle(s, project, colony, note, orbitalCaps) {
     else colony.stock[good] += amount;
     delivered[good] += amount;
   }
+  return { delivered, room };
+}
+
+function shuttle(s, project, colony, note, orbitalCaps) {
+  if (s.day < colony.nextShuttle || !depotReady(project) || project.stores.fuel <= R.shuttle.fuelReserve) return;
+  const { delivered, room } = shuttleCargo(project, colony);
   const delivery = Object.entries(delivered).filter(([, qty]) => qty).map(([good, qty]) => `${qty} ${GOODS[good].short.toLowerCase()}`);
   const uplift = liftSurplus(project, colony, orbitalCaps);
   const ore = Math.min(Math.max(0, colony.surfaceOre - Districts.oreReserve(colony)), uplift.room, R.shuttle.oreBuffer - colony.ore);
@@ -250,6 +256,7 @@ function shuttle(s, project, colony, note, orbitalCaps) {
   colony.nextShuttle = s.day + R.shuttle.days;
   if (ore) uplift.loads.push(`${ore} ore`);
   note(`Surface shuttle ${delivery.length ? `landed ${delivery.join(', ')}` : 'ran a pickup'}${uplift.loads.length ? ` and lifted ${uplift.loads.join(', ')} to orbit` : ''}.`);
+  return delivered;
 }
 
 function advanceLanding(s, project, colony, note) {
@@ -326,6 +333,56 @@ export function advanceColony(s, project, note, orbitalCaps) {
   }
   advanceLanding(s, project, colony, note);
   if (colony.opened && colony.opened < s.day && colony.population) advanceCommunity(s, project, colony, note);
+}
+
+export function depotNeeds(project) {
+  const ground = OUTPOST_SITES[project.port];
+  const expansion = project.station?.opened ? 1 : 0;
+  const service = (project.workDays + 1) % OUTPOST_RULES.cycle === 0;
+  return { food: 1 + expansion, water: (ground.drinking ?? 1) + expansion,
+    ...(service ? { parts: 1 + expansion, medicine: 1 } : {}) };
+}
+
+export const forecastDays = 21;
+
+export function forecastSurface(s, project, arrivals, capacity) {
+  if (!project.colony?.opened || !project.colony.population) return null;
+  // Use the real shuttle manifests and production routines on a detached copy.
+  // There are no speculative market purchases, new repairs or random events.
+  const stock = { ...project.stores };
+  const colony = { ...project.colony, stock: { ...project.colony.stock }, packed: { ...project.colony.packed },
+    localYield: { ...project.colony.localYield } };
+  const copy = { ...project, stores: stock, colony, commerce: project.commerce
+    ? { ...project.commerce, stock: { ...project.commerce.stock } } : null };
+  const shortages = {};
+  const shuttleDay = {};
+  const orbit = {};
+  let fuel = null;
+  let offline = null;
+  const end = s.day + forecastDays;
+  for (let today = s.day + 1; today <= end; today++) {
+    for (const cargo of arrivals) {
+      if (cargo.day === today) stock[cargo.good] = Math.max(stock[cargo.good], Math.min(capacity[cargo.good], stock[cargo.good] + cargo.units));
+    }
+    feedStationReserve(copy, capacity);
+    const needed = depotNeeds(copy);
+    copy.online = !copy.arrears && !needs(stock, needed).length;
+    if (copy.online) {
+      for (const [good, count] of Object.entries(needed)) stock[good] -= count;
+      stock.water = Math.min(capacity.water, stock.water + OUTPOST_SITES[copy.port].water);
+      copy.workDays++;
+    }
+    if (today >= colony.nextShuttle && !colony.isolation) {
+      if (!depotReady(copy)) offline ??= today;
+      else if (stock.fuel <= R.shuttle.fuelReserve) fuel ??= today;
+      else for (const [good, units] of Object.entries(shuttle({ day: today }, copy, colony, () => {}, capacity) ?? {}))
+        if (units) shuttleDay[good] ??= today;
+    }
+    advanceCommunity({ day: today }, copy, colony, () => {});
+    for (const good of colony.shortages) shortages[good] ??= today;
+    orbit[today] = { ...stock };
+  }
+  return { shortages, shuttleDay, fuel, offline, through: end, orbit };
 }
 
 export function colonyView(s, project) {

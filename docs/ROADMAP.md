@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.85)
+## 1. Where things stand (v3.6.86)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -31,6 +31,8 @@ V3.6.83 gives HQ a staffed supply desk. It replenishes owned sites up to authori
 V3.6.84 lets HQ sell real surplus on a supply run's return leg when the owner authorizes it and the receiving colony has a funded supply agreement. The desk tracks the cargo, deadline, carrier payout and net result. The [fresh two-colony trial](COLONY-RETURN-FREIGHT-v3.6.84.md) found profitable runs and continuing colony operating deficits.
 
 V3.6.85 starts the next priority block with browser save recovery, restricted freight cash reconciliation, upkeep and supplies on the HQ colony cards, and estimates for freight with or without a return sale. The [56-day replay](FREIGHT-ACCOUNTS-v3.6.85.md) balances the freight account and makes the remaining colony operating deficits visible.
+
+V3.6.86 gives HQ a working-cash floor, a seven-day ceiling, and an authorized emergency reserve. The desk uses estimated arrivals, shuttle operations and local output to warn ahead of a shortage. Buyer cash now limits bookings across goods as well as by lot. The [stress test](COLONY-STRESS-v3.6.86.md) follows both sites through higher fuel prices and restricted funding, a complete return cargo loss, and exhausted buyer funds.
 
 V3.6.73 grows the frontier claim into an orbital station and a parts factory. The company ships in inputs, ships out surplus through a finite staging buyer, and posts armed guards. Rival approaches now produce notices and battle reports, with repairable infrastructure damage and lost inventory when a watch fails.
 

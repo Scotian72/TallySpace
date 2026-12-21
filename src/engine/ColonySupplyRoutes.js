@@ -1,25 +1,39 @@
 import { COLONY_RULES } from '../data/frontierColony.js';
 import { OUTPOST_RULES } from '../data/frontierOutpost.js';
+import { STATION_RULES } from '../data/frontierStation.js';
 import { systemById } from '../data/systems.js';
 import { formatTallies } from '../currency.js';
 import { accountsView } from './FrontierAccounts.js';
 import { reserveBalance } from './CashPlan.js';
-import { freightAction, freightEndpoint, freightGoods, freightIncoming, freightLimit, freightView, supplyCapacity, supplyOffers } from './FrontierFreight.js';
+import { freightAction, freightEndpoint, freightGoods, freightIncoming, freightLead, freightLimit, freightView, scheduledFreight, supplyCapacity, supplyOffers } from './FrontierFreight.js';
 import { localFreightIncoming, shipRoute, warehouseCapacity } from './FrontierOutpost.js';
 import { officerOnDuty } from './OfficeDesk.js';
 import { stationUpkeep } from './FrontierStation.js';
+import { forecastSurface } from './FrontierColony.js';
+import { budgetView, changeBudget, loadBudget, maximumBudget } from './SupplyBudget.js';
+import { commerceView } from './FrontierCommerce.js';
 
 const maxRoutes = 30;
 const maxBudget = 60000;
 const roundInt = (value, max) => Number.isSafeInteger(value) && value > 0 && value <= max ? value : 0;
 const getProject = (s, port) => Object.hasOwn(s.outposts.projects, port) ? s.outposts.projects[port] : null;
 const allOrders = (s, route) => s.frontierFreight.active.filter(({ standing }) => standing === route.id);
-const orderAction = (s, route, action, payload) => freightAction(s, action, payload,
-  { standing: route.id, quiet: true, returnEnabled: route.returnEnabled });
+const orderAction = (s, route, action, payload, emergency = false) => freightAction(s, action, payload,
+  { standing: route.id, quiet: true, returnEnabled: route.returnEnabled, emergency });
 
-export const newSupplyRoutes = () => ({ next: 1, routes: [] });
+export const newSupplyRoutes = () => ({ next: 1, routes: [], budget: loadBudget(null, 1) });
 
-function supplyState(s, route) {
+function outlook(s, project, compareLoaded = false) {
+  if (!project) return { arrivals: [], projected: null, aboard: null };
+  const arrivals = scheduledFreight(s, project);
+  const capacity = Object.fromEntries(freightGoods.map((good) => [good, warehouseCapacity(project, good)]));
+  const projected = forecastSurface(s, project, arrivals, capacity);
+  const aboard = compareLoaded && arrivals.some(({ loaded }) => !loaded)
+    ? forecastSurface(s, project, arrivals.filter(({ loaded }) => loaded), capacity) : projected;
+  return { arrivals, projected, aboard };
+}
+
+function supplyState(s, route, projected = null) {
   const project = getProject(s, route.to);
   if (!project) return { project: null };
   const { good } = route;
@@ -33,11 +47,31 @@ function supplyState(s, route) {
     : Math.floor(colony.stock[good] / residents) : null;
   const upkeepShort = ['metals', 'parts'].includes(good) && colony?.shortages.includes(good)
     && colony.habitat < 72 && current <= COLONY_RULES.orbitReserve[good];
-  const urgent = good === 'fuel' ? current <= COLONY_RULES.shuttle.fuelReserve + 2
+  const baseUrgency = good === 'fuel' ? current <= COLONY_RULES.shuttle.fuelReserve + 2
     : upkeepShort || good === 'parts' && project.station?.integrity < 65 && current < 8
       || vital && current <= (COLONY_RULES.orbitReserve[good] ?? 0) && (current === 0 || runway !== null && runway <= 3);
   const target = Math.min(route.target, warehouseCapacity(project, good));
-  return { project, current, inbound, runway, urgent, target, gap: Math.max(0, target - current - inbound) };
+  const scheduled = projected ?? outlook(s, project);
+  const firstShort = good === 'fuel' ? scheduled.projected?.fuel : scheduled.projected?.shortages[good];
+  const aboardShort = good === 'fuel' ? scheduled.aboard?.fuel : scheduled.aboard?.shortages[good];
+  const arrivals = scheduled.arrivals.filter((load) => load.good === good);
+  const landingDay = arrivals.length ? Math.min(...arrivals.map(({ day }) => day)) : null;
+  const leads = new Set([route.from, route.fallback ? shipRoute(route.to)[0] : route.from]);
+  const durations = firstShort ? [...leads].map((from) => freightLead(s, from, route.to)).filter(Number.isFinite) : [];
+  const lead = durations.length ? Math.min(...durations) : null;
+  const surfaceLead = (lead ?? 3) + (good === 'fuel' ? 0 : COLONY_RULES.shuttle.days);
+  const noShuttle = good !== 'fuel' && scheduled.projected?.fuel && scheduled.projected.fuel <= firstShort;
+  const canHelp = !colony?.isolation && !project.arrears && !noShuttle && project.station?.integrity >= STATION_RULES.minimumIntegrity;
+  const atRisk = canHelp && firstShort != null && firstShort <= s.day + surfaceLead + route.interval;
+  const timeCritical = atRisk && firstShort <= s.day + surfaceLead;
+  const lateLoad = firstShort != null && landingDay != null && landingDay > firstShort;
+  const expectedDay = s.day + surfaceLead;
+  const expediting = atRisk && (landingDay === null || lateLoad && expectedDay < landingDay);
+  const projectedStore = scheduled.projected?.orbit[expectedDay]?.[good] ?? current;
+  const extra = expediting ? Math.min(route.lot, target - projectedStore) : 0;
+  const gap = Math.max(0, target - current - inbound, extra);
+  return { project, current, inbound, runway, urgent: Boolean(baseUrgency || atRisk), target, gap,
+    firstShort, aboardShort, landingDay, atRisk, timeCritical, lateLoad, lead, shuttleDay: scheduled.projected?.shuttleDay[good] };
 }
 
 function protectedSurplus(s, port, good, units) {
@@ -77,7 +111,8 @@ function updateRoute(s, route, state, officer) {
   }
   if (!order) {
     if (!state.project) return notify('The destination is no longer a company site.');
-    if (!state.gap) return notify('Orbital target covered by stock and incoming cargo.');
+    if (!state.gap) return notify(state.lateLoad ? `Earliest booked cargo reaches orbit on day ${state.landingDay}, after the projected day ${state.firstShort} shortage.`
+      : 'Orbital target covered by stock and incoming cargo.');
     if (!state.urgent && route.next > s.day) return notify(`Next review on day ${route.next}.`);
     const stock = chooseStock(s, route, state);
     if (!stock) return notify('Waiting for enough uncommitted stock, warehouse room or an open lane.');
@@ -89,37 +124,63 @@ function updateRoute(s, route, state, officer) {
     if (!result.ok) return notify(result.message);
     order = s.frontierFreight.active.find(({ id }) => id === result.id);
   }
-  const { own, outside, blocker } = supplyOffers(s, order, route.ship, {
-    ceiling: Math.min(route.maxBid, s.frontierFreight.cash),
+  const budget = budgetView(s);
+  const bidLimits = {
+    ceiling: Math.min(route.maxBid, budget.outside),
     minimum: Math.min(order.units, Math.max(3, Math.ceil(route.lot / 3)))
-  });
+  };
+  const { own, outside, blocker } = supplyOffers(s, order, route.ship, bidLimits);
   if (blocker) return notify(blocker);
-  const bid = outside.sort((a, b) => state.urgent ? a.days - b.days || b.units - a.units || a.quote - b.quote
-    : b.units - a.units || a.quote - b.quote || a.days - b.days)[0];
-  const ready = own && !own.blocker;
-  const waitForFastBid = state.urgent && route.maxBid > 0 && s.frontierFreight.cash > 0 && ready
+  const sortBids = (a, b) => state.urgent ? a.days - b.days || b.units - a.units || a.quote - b.quote
+    : b.units - a.units || a.quote - b.quote || a.days - b.days;
+  let bid = outside.sort(sortBids)[0];
+  const ready = own && !own.blocker && !budget.protectedCash && own.estimate <= budget.ownCap;
+  const waitForFastBid = state.urgent && route.maxBid > 0 && budget.outside > 0 && ready
     && own.arrivalDays > 4 && order.posted >= s.day;
+  let emergency = false;
+  if (!bid && route.emergency && state.timeCritical && (!ready || own.arrivalDays + COLONY_RULES.shuttle.days > state.firstShort - s.day)
+    && s.frontierFreight.emergencyCash && route.maxBid) {
+    bid = supplyOffers(s, order, null, { ...bidLimits, ceiling: Math.min(route.maxBid, s.frontierFreight.emergencyCash) })
+      .outside.sort(sortBids)[0];
+    emergency = Boolean(bid && (!ready || bid.days + 1 < own.arrivalDays));
+    if (!emergency) bid = null;
+  }
   const useBid = bid && (!ready || (state.urgent && bid.days + 1 < own.arrivalDays));
   if (!useBid && (!ready || waitForFastBid)) {
     return notify(order.posted === s.day && route.maxBid ? 'Posted. Outside bids arrive tomorrow.'
-      : route.maxBid && supplyOffers(s, order, null).outside.length ? 'Waiting for a bid within the route ceiling and freight account.'
+      : budget.protectedCash ? 'Company cash is below HQ’s working-cash floor.'
+      : route.maxBid && supplyOffers(s, order, null).outside.length ? 'Waiting for a bid within the route ceiling, weekly HQ budget and available cash.'
+        : own && !own.blocker && !ready ? 'The company ship exceeds HQ’s available routine freight budget.'
         : own?.blocker ?? 'Waiting for an eligible outside carrier.');
   }
-  const result = orderAction(s, route, useBid ? 'award' : 'own', { id: order.id, carrier: useBid ? bid.id : own.id, units: bid?.units });
+  const result = orderAction(s, route, useBid ? 'award' : 'own', { id: order.id, carrier: useBid ? bid.id : own.id, units: bid?.units }, emergency);
   if (!result.ok) return notify(result.message);
   route.next = s.day + route.interval;
-  route.note = `${officer.name} booked ${order.units} from ${systemById[order.from].short} with ${useBid ? bid.carrier : own.name}.`;
+  route.note = `${officer.name} booked ${order.units} from ${systemById[order.from].short} with ${useBid ? bid.carrier : own.name}${emergency ? ' using the emergency reserve' : ''}.`;
   route[useBid ? 'hired' : 'own']++;
   s.log(route.note);
+  return order;
 }
 
 export function advanceSupplyRoutes(s) {
   const officer = officerOnDuty(s, 'logistics');
   if (!officer) return;
-  const priorities = s.colonySupply.routes.filter(({ paused }) => !paused).map((route) => ({ route, state: supplyState(s, route) }));
+  const projections = new Map();
+  const projected = (route) => {
+    if (!projections.has(route.to)) projections.set(route.to, outlook(s, getProject(s, route.to)));
+    return supplyState(s, route, projections.get(route.to));
+  };
+  const priorities = s.colonySupply.routes.filter(({ paused }) => !paused).map((route) => ({ route, state: projected(route) }));
   priorities.sort((a, b) => Number(Boolean(b.state.urgent)) - Number(Boolean(a.state.urgent))
+    || (a.state.firstShort ?? Infinity) - (b.state.firstShort ?? Infinity)
     || (a.state.runway ?? Infinity) - (b.state.runway ?? Infinity) || a.route.next - b.route.next);
-  for (const { route } of priorities) updateRoute(s, route, supplyState(s, route), officer);
+  for (const { route } of priorities) {
+    const award = updateRoute(s, route, projected(route), officer);
+    if (award) {
+      projections.delete(award.from);
+      projections.delete(award.to);
+    }
+  }
 }
 
 export function recordSupply(s, tender) {
@@ -146,11 +207,16 @@ function settings(s, raw) {
   const maxBid = Number(raw.maxBid ?? 0);
   if (!Number.isSafeInteger(maxBid) || maxBid < 0 || maxBid > maxBudget || !target || !lot || !interval || !(ship || maxBid)) return null;
   return { from, to: project.port, good, target, lot, interval, ship, maxBid, fallback: raw.fallback === true || raw.fallback === 'on',
-    returnEnabled: raw.returnEnabled === true || raw.returnEnabled === 'on' };
+    returnEnabled: raw.returnEnabled === true || raw.returnEnabled === 'on', emergency: raw.emergency === true || raw.emergency === 'on' };
 }
 
 export function supplyAction(s, action, payload = {}) {
   const book = s.colonySupply;
+  if (action === 'budget') {
+    if (!s.companyHq.active) return s.say('Lease an HQ office before setting logistics spending limits.', false);
+    return changeBudget(s, payload) ? s.say('HQ logistics spending limits saved.')
+      : s.say(`Use whole Tallies from 0 to ${formatTallies(maximumBudget)}. Leave the weekly ceiling blank for no cap.`, false);
+  }
   if (action === 'save') {
     if (!s.companyHq.active) return s.say('Lease an HQ office before creating regular supply routes.', false);
     const config = settings(s, payload);
@@ -186,6 +252,7 @@ export function supplyAction(s, action, payload = {}) {
 
 export function loadSupplyRoutes(s, raw) {
   const book = newSupplyRoutes();
+  book.budget = loadBudget(raw?.budget, s.day);
   const ids = new Set();
   for (const row of Array.isArray(raw?.routes) ? raw.routes.slice(0, maxRoutes) : []) {
     const config = settings(s, row);
@@ -226,25 +293,30 @@ function siteForecast(s, project) {
 export function supplyView(s) {
   const freight = freightView(s, false);
   const officer = officerOnDuty(s, 'logistics')?.name;
+  const projections = new Map();
   const sites = freight.owned.filter(({ id }) => getProject(s, id).opened).map(({ id, name }) => {
     const p = getProject(s, id);
+    const projected = outlook(s, p, true);
+    projections.set(id, projected);
     return { id, name, arrears: p.arrears, health: p.colony?.opened ? p.colony.health : null,
       online: p.online, integrity: p.station?.integrity, shortages: p.colony?.shortages ?? [],
-      bills: accountsView(p, s.day), forecast: siteForecast(s, p) };
+      bills: accountsView(p, s.day), forecast: siteForecast(s, p), projected,
+      buyer: commerceView(p, shipRoute(id)[0]) };
   });
   const nextBillDay = sites.length ? Math.min(...sites.map(({ forecast }) => forecast.due)) : null;
   const overdue = sites.reduce((total, site) => total + site.arrears, 0);
   const due = overdue + sites.reduce((total, site) => total + (site.forecast.due === nextBillDay ? site.forecast.bill : 0), 0);
   const recurring = sites.reduce((total, site) => total + site.forecast.bill, 0);
   const maintenance = Math.max(0, s.company.cash - reserveBalance(s));
-  return { officer, sites, sources: [...freight.owned, ...freight.stations], cash: freight.cash, held: freight.held,
+  return { officer, sites, sources: [...freight.owned, ...freight.stations], cash: freight.cash, emergencyCash: freight.emergencyCash, held: freight.held,
+    budget: budgetView(s), maximumBudget,
     cashReport: freight.cashReport, upkeep: { maintenance, nextBillDay, due, runway: recurring
       ? Math.floor(Math.max(0, maintenance - overdue) / recurring) * OUTPOST_RULES.cycle : null },
     funds: freight.funds, maxBudget, goods: freightGoods, limit: freightLimit, routes: s.colonySupply.routes.map((route) => {
-      const { current, inbound, urgent, target } = supplyState(s, route);
+      const { project, gap, runway, target, ...stock } = supplyState(s, route, projections.get(route.to));
       const jobs = freight.active.filter(({ standing }) => standing === route.id)
-        .map(({ id, phase, units, carrier, returnLoad, returnText, quote }) => ({ id, phase, units, carrier, returnLoad, returnText, quote }));
-      return { ...route, current, inbound, urgent, jobs, effectiveTarget: target, fromName: systemById[route.from].short, toName: systemById[route.to].short,
+        .map(({ id, phase, units, carrier, returnLoad, returnText, quote, emergency }) => ({ id, phase, units, carrier, returnLoad, returnText, quote, emergency }));
+      return { ...route, ...stock, jobs, effectiveTarget: target, fromName: systemById[route.from].short, toName: systemById[route.to].short,
         costLabel: formatTallies(route.cost) };
     }) };
 }

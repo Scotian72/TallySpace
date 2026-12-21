@@ -14,9 +14,11 @@ import { inputMarket, marketAllowance, marketCashflow, marketRoute, receivePlaye
 import * as Fleet from './Fleet.js';
 import * as Backhaul from './FreightBackhaul.js';
 import { record } from './FrontierAccounts.js';
-import { cashReport, heldCash, loadCashRows, recordCash } from './FreightCash.js';
+import { commerceView } from './FrontierCommerce.js';
+import { availableCash, cashReport, heldCash, loadCashRows, recordCash } from './FreightCash.js';
+import { budgetView, spendRoutine } from './SupplyBudget.js';
 import { freightRoom, receiveFreight, shipRoute } from './FrontierOutpost.js';
-import { laneOpen, securityOf, travelDelay } from './Reach.js';
+import { laneBlockedUntil, laneOpen, securityOf, travelDelay } from './Reach.js';
 import { tollFor } from './Regions.js';
 import * as Trade from './Trade.js';
 import { consumeVoyageStores, loadProvisionOrder } from './VoyageStores.js';
@@ -41,7 +43,8 @@ const carrierName = (t) => COMPANY_BY_ID[t.firm]?.name ?? t.shipName;
 const sourceReserved = (t) => t.phase === 'pickup' && !t.staged ? t.units : 0;
 const arrivalReserved = (t) => t.phase === 'transit' ? t.cargo : t.phase === 'pickup' ? t.units : 0;
 
-export const newFreight = () => ({ cash: 0, cashRows: [], next: 1, active: [], history: [], markets: {} });
+export const newFreight = () => ({ cash: 0, emergencyCash: 0, cashRows: [], next: 1, active: [], history: [], markets: {} });
+const wallet = (emergency) => emergency ? 'emergencyCash' : 'cash';
 export const assignment = (s, id) => s.frontierFreight?.active.find((t) => t.ship === id) ?? null;
 export const touches = (s, port) => s.frontierFreight?.active.some((t) => t.from === port || t.to === port) ?? false;
 export function carrierBusy(s, id) {
@@ -168,6 +171,7 @@ function tripQuote(s, t, carrier, hired) {
       : { blocker: 'No open return course to the cooperative.' };
   }
   return { cost, delivery, sale: backhaul?.sale ?? 0, commission: backhaul?.fee ?? 0, returnDays,
+    returnDue: backhaul?.sale ? s.day + (hired ? carrier.days + 1 : carrier.arrivalDays) + returnDays + Backhaul.returnGrace : null,
     cargo: backhaul?.manifest?.map(({ good, units }) => `${units} ${goodName(good)}`).join(', ') ?? null,
     blocker: backhaul?.blocker ?? null };
 }
@@ -177,7 +181,7 @@ function close(s, t, result) {
   if (t.staged) projectAt(s, t.from).stores[t.good] += t.staged;
   Backhaul.failReturn(s, projectAt(s, t.to), t, 'Carrier unavailable');
   recordCash(book, s.day, 'released', t.escrow);
-  book.cash += t.escrow;
+  book[wallet(t.emergency)] += t.escrow;
   Object.assign(t, { result, escrow: 0, staged: 0, closed: s.day });
   book.active = book.active.filter((row) => row !== t);
   book.history.unshift(t);
@@ -190,6 +194,7 @@ function close(s, t, result) {
 function recordExpense(s, t, amount, field) {
   if (!amount) return;
   t.spent += amount;
+  spendRoutine(s, t, amount);
   const project = projectAt(s, t.to) ?? projectAt(s, t.from);
   project.spending += amount;
   record(project, s.day, field, amount);
@@ -287,14 +292,14 @@ function outsideDay(s, t) {
   if (carrier && s.demand[carrier.route]?.accounts[carrier.key] !== undefined) s.demand[carrier.route].accounts[carrier.key] += Math.floor(fee * 0.25);
   const project = t.returnEnabled && projectAt(s, t.to);
   const path = project && course(s, t.to, shipRoute(t.to)[0]);
-  if (path) {
+  if (path?.length > 1) {
     t.path = [...t.path, ...path.slice(1)];
     const pace = R.bidders[t.pace].speed;
     if (Backhaul.bookReturn(s, project, t, caps.units, shippingDays(path, pace))) {
       t.eta = s.day + Math.ceil(legDays(path[0], path[1]) * pace);
       return;
     }
-  }
+  } else if (t.returnEnabled && t.delivered) t.returnNote = 'No open return course to the cooperative.';
   close(s, t, outcome(s, t));
 }
 
@@ -512,23 +517,26 @@ function availability(s, t) {
   return null;
 }
 
-export function freightAction(s, action, payload = {}, { standing = null, quiet = false, returnEnabled = false } = {}) {
+export function freightAction(s, action, payload = {}, { standing = null, quiet = false, returnEnabled = false, emergency = false } = {}) {
   const book = s.frontierFreight;
   const reply = quiet ? (message, ok = true) => ({ ok, message }) : (message, ok) => s.say(message, ok);
-  if (action === 'fund') {
+  if (action === 'fund' || action === 'fund-emergency') {
     const amount = Number(payload.amount);
     const held = heldCash(book);
-    if (!funds.includes(amount) || book.cash + held + amount > caps.budget || s.company.cash - amount < reserveBalance(s))
+    const reserve = Math.max(reserveBalance(s), s.colonySupply.budget.floor);
+    if (!funds.includes(amount) || availableCash(book) + held + amount > caps.budget || s.company.cash - amount < reserve)
       return reply('The transfer exceeds the operating reserve or freight account limit.', false);
+    const pocket = wallet(action === 'fund-emergency');
     s.company.cash -= amount;
     recordCash(book, s.day, 'funded', amount);
-    book.cash += amount;
-    return reply(`${formatTallies(amount)} moved to the network freight account.`);
+    book[pocket] += amount;
+    return reply(`${formatTallies(amount)} moved to the ${pocket === 'cash' ? 'network freight account' : 'emergency freight reserve'}.`);
   }
-  if (action === 'withdraw') {
-    recordCash(book, s.day, 'withdrawn', book.cash);
-    s.company.cash += book.cash;
-    book.cash = 0;
+  if (action === 'withdraw' || action === 'withdraw-emergency') {
+    const pocket = wallet(action === 'withdraw-emergency');
+    recordCash(book, s.day, 'withdrawn', book[pocket]);
+    s.company.cash += book[pocket];
+    book[pocket] = 0;
     return reply('Uncommitted funds returned to the company.');
   }
   if (action === 'post') {
@@ -537,7 +545,7 @@ export function freightAction(s, action, payload = {}, { standing = null, quiet 
     const t = { id: book.next, from, to, good, units, phase: 'open', posted: s.day, loaded: 0, cargo: 0, delivered: 0, spent: 0,
       earned: 0, refused: 0, escrow: 0, fee: 0, pace: 0, step: 0, pickup: 0, drop: 0, awarded: 0, eta: 0, landed: 0,
       ship: null, shipName: null, firm: null, path: [], note: null, staged: 0, standing,
-      returnEnabled: returnEnabled || payload.returnEnabled === 'on' || payload.returnEnabled === true,
+      emergency: false, returnEnabled: returnEnabled || payload.returnEnabled === 'on' || payload.returnEnabled === true,
       returnLoad: null, quote: null, spentAtLanding: null };
     const blocker = availability(s, t);
     if (blocker) return reply(blocker, false);
@@ -555,28 +563,34 @@ export function freightAction(s, action, payload = {}, { standing = null, quiet 
     return reply(`${label(t)} canceled.`);
   }
   if (!t || t.phase !== 'open') return reply('Choose an open freight order.', false);
+  if (t.standing && t.standing !== standing) return reply('Let HQ award this route or pause it and post a manual order.', false);
   const blocker = availability(s, t);
   if (blocker) return reply(blocker, false);
+  const budget = t.standing ? budgetView(s) : null;
   if (action === 'own') {
     const ship = Fleet.getFleetShip(s, payload.carrier);
     const quote = ownQuote(s, t, ship);
     if (quote.blocker) return reply(quote.blocker, false);
+    if (budget && (budget.protectedCash || quote.estimate > budget.ownCap)) return reply('The company ship exceeds HQ’s available routine freight budget.', false);
     const { path, pickup, drop, days } = quote;
     Object.assign(t, { ship: ship.id, shipName: ship.ship.name, phase: 'pickup', awarded: s.day,
       path, pickup, drop, due: s.day + days + caps.grace, quote: tripQuote(s, t, quote, false) });
     Object.assign(ship.orders, { hold: true, dispatch: null, sendTo: null });
     ship.jobOffers = [];
   } else if (action === 'award') {
+    const urgentAward = emergency && standing && t.standing === standing;
     const units = standing && standing === t.standing && payload.units ? safeInt(payload.units, t.units) : t.units;
     if (!units) return reply('The approved shipment quantity is unavailable.', false);
     const bid = bids(s, { ...t, units }).find(({ id }) => id === payload.carrier);
-    if (!bid || bid.escrow > book.cash) return reply('The carrier bid or freight cash cover is unavailable.', false);
+    const pocket = wallet(urgentAward);
+    const ceiling = budget && !urgentAward ? budget.outside : book[pocket];
+    if (!bid || bid.escrow > ceiling) return reply('The carrier bid or freight cash cover is unavailable.', false);
     const path = course(s, t.from, t.to);
     recordCash(book, s.day, 'reserved', bid.escrow);
-    Object.assign(t, { units, firm: bid.id, phase: 'pickup', awarded: s.day, eta: s.day + 1,
+    Object.assign(t, { units, firm: bid.id, emergency: Boolean(urgentAward), phase: 'pickup', awarded: s.day, eta: s.day + 1,
       path, drop: path.length - 1, escrow: bid.escrow, fee: bid.fee, pace: bid.pace, due: s.day + bid.days + R.pickupDays + 2,
       quote: tripQuote(s, t, bid, true) });
-    book.cash -= bid.escrow;
+    book[pocket] -= bid.escrow;
   } else return reply('Choose a freight action.', false);
   const sender = projectAt(s, t.from);
   if (sender) {
@@ -602,6 +616,61 @@ export function freightIncoming(s, port, good) {
   return s.frontierFreight.active.reduce((sum, t) => sum + (t.to === port && t.good === good ? arrivalReserved(t) : 0), 0);
 }
 
+function nextOpen(s, from, to, day) {
+  if (laneOpen(s, from, to)) return day;
+  const reopen = laneBlockedUntil(s, from, to);
+  return reopen ? Math.max(day, reopen + 1) : Infinity;
+}
+
+function deliveryDay(s, t, path, drop) {
+  if (t.firm) {
+    const pace = R.bidders[t.pace].speed;
+    let day = Math.max(s.day + 1, t.eta);
+    for (let i = t.step; i < drop; i++) {
+      const next = nextOpen(s, path[i], path[i + 1], day);
+      day = i === t.step && t.phase === 'transit' ? next : next + Math.ceil(legDays(path[i], path[i + 1]) * pace);
+    }
+    return day + 1; // Allow a day for transfer and schedule uncertainty.
+  }
+  const entry = Fleet.getFleetShip(s, t.ship);
+  if (!entry || entry.rescue || entry.disabled || t.note) return Infinity;
+  const view = Fleet.fleetView(s, entry);
+  const plan = entry.ship.travelPlan;
+  const marked = t.step ?? path.indexOf(entry.ship.location);
+  const step = !plan && path[marked + 1] === entry.ship.location ? marked + 1 : marked;
+  if (step < 0) return Infinity;
+  let day = s.day + 1;
+  for (let i = step; i < drop; i++) {
+    if (i === step && plan?.to === path[i + 1]) day += plan.daysRemaining;
+    else day = nextOpen(s, path[i], path[i + 1], day) + fleetDays(s, view, path[i], path[i + 1]);
+    day++;
+  }
+  return day;
+}
+
+export function scheduledFreight(s, project) {
+  const path = shipRoute(project.port);
+  const network = s.frontierFreight.active.flatMap((t) => {
+    if (t.to !== project.port || t.phase !== 'pickup' && t.phase !== 'transit') return [];
+    return [{ good: t.good, units: arrivalReserved(t), day: deliveryDay(s, t, t.path, t.drop), loaded: t.phase === 'transit' }];
+  });
+  for (const t of project.tenders?.active ?? []) {
+    if (t.firm && (t.phase === 'pickup' || t.phase === 'transit'))
+      network.push({ good: t.good, units: arrivalReserved(t), day: deliveryDay(s, t, path, path.length - 1), loaded: t.phase === 'transit' });
+  }
+  for (const [ship, order] of Object.entries(project.orders)) {
+    if (order.phase !== 'deliver') continue;
+    const day = deliveryDay(s, { ship }, path, path.length - 1);
+    for (const [good, units] of Object.entries(order.manifest)) if (units) network.push({ good, units, day, loaded: true });
+  }
+  return network.filter(({ day, units }) => Number.isFinite(day) && units);
+}
+
+export function freightLead(s, from, to) {
+  const path = course(s, from, to);
+  return path ? Math.min(...R.bidders.map(({ speed }) => shippingDays(path, speed))) + 3 : null;
+}
+
 export function freightView(s, withOffers = true) {
   const { cash, active, history } = s.frontierFreight;
   const owned = Object.values(s.outposts.projects).map(({ port }) => ({ id: port, name: systemById[port].name, owned: true }));
@@ -612,14 +681,16 @@ export function freightView(s, withOffers = true) {
     returnText: t.returnLoad ? t.returnLoad.manifest.map(({ good, units }) => `${units} ${goodName(good)}`).join(', ') : null
   });
   return {
-    owned, stations, cash, funds, limit: caps.units, goods: freightGoods, held: heldCash(s.frontierFreight),
+    owned, stations, cash, emergencyCash: s.frontierFreight.emergencyCash, funds, limit: caps.units, goods: freightGoods, held: heldCash(s.frontierFreight),
     cashReport: cashReport(s.frontierFreight, s.day),
     active: active.map((t) => {
       const view = render(t);
       if (!withOffers || t.phase !== 'open') return view;
       const path = course(s, t.from, t.to);
       const blocker = availability(s, t);
-      return { ...view, blocker, bids: blocker ? [] : bids(s, t).map((bid) => ({ ...bid, trip: tripQuote(s, t, bid, true) })),
+      const project = t.returnEnabled && projectAt(s, t.to);
+      return { ...view, blocker, buyer: project ? commerceView(project, shipRoute(project.port)[0]) : null,
+        bids: blocker ? [] : bids(s, t).map((bid) => ({ ...bid, trip: tripQuote(s, t, bid, true) })),
         own: blocker ? [] : s.fleet.map((entry) => {
           const ship = ownQuote(s, t, entry, path);
           return ship.blocker ? ship : { ...ship, trip: tripQuote(s, t, ship, false) };
@@ -639,7 +710,8 @@ function restore(s, row, closed) {
   const q = row.quote;
   const quote = q && Number.isSafeInteger(q.cost) && q.cost >= 0 ? {
     cost: q.cost, delivery: safeInt(q.delivery), sale: safeInt(q.sale), commission: safeInt(q.commission, safeInt(q.sale)),
-    returnDays: safeInt(q.returnDays, 365), cargo: nameText(q.cargo, 120), blocker: nameText(q.blocker, 120)
+    returnDays: safeInt(q.returnDays, 365), returnDue: safeInt(q.returnDue, s.day + 365) || null,
+    cargo: nameText(q.cargo, 120), blocker: nameText(q.blocker, 120)
   } : null;
   const t = { id: row.id, from: row.from, to: row.to, phase: row.phase, units: row.units, good: row.good, posted: row.posted, due: row.due,
     firm: carriers.some(({ id }) => id === row.firm) ? row.firm : null,
@@ -649,7 +721,8 @@ function restore(s, row, closed) {
     fee: safeInt(row.fee, caps.budget), pace: safeInt(row.pace, R.bidders.length - 1), escrow: closed ? 0 : safeInt(row.escrow, caps.budget),
     awarded: safeInt(row.awarded, s.day), landed: safeInt(row.landed, s.day), closed: safeInt(row.closed, s.day),
     result: nameText(row.result, 120), note: nameText(row.note, 120), staged: safeInt(row.staged, row.units), standing: safeInt(row.standing, 1000000000) || null,
-    returnEnabled: row.returnEnabled === true, returnLoad: Backhaul.restoreReturn(row.returnLoad, s), quote,
+    emergency: Boolean(row.emergency && row.standing && row.firm),
+    returnEnabled: row.returnEnabled === true, returnLoad: Backhaul.restoreReturn(row.returnLoad, s), returnNote: nameText(row.returnNote, 140), quote,
     spentAtLanding: Number.isSafeInteger(row.spentAtLanding) && row.spentAtLanding >= 0 && row.spentAtLanding <= safeInt(row.spent)
       ? row.spentAtLanding : null,
     path: [], step: 0, pickup: 0, drop: 0 };
@@ -673,6 +746,7 @@ function restore(s, row, closed) {
 export function loadFreight(s, raw) {
   const book = s.frontierFreight;
   book.cash = safeInt(raw?.cash, caps.budget);
+  book.emergencyCash = safeInt(raw?.emergencyCash, caps.budget - book.cash);
   book.cashRows = loadCashRows(raw?.cashRows, s.day);
   for (const [port, cash] of Object.entries(raw?.markets ?? {})) if (marketAt(s, port)) book.markets[port] = safeInt(cash, 15000);
   book.history = (Array.isArray(raw?.history) ? raw.history.slice(0, caps.archive) : []).flatMap((row) => restore(s, row, true) ?? []);
@@ -690,15 +764,20 @@ export function loadFreight(s, raw) {
       book.active.push(t);
       Backhaul.restoreReturnReservation(s, destination, t);
       syncInbound(s);
-    } else book.cash = Math.min(caps.budget, book.cash + safeInt(row?.escrow, caps.budget));
+    } else {
+      const pocket = wallet(Boolean(row?.emergency && row?.standing && row?.firm));
+      book[pocket] += Math.min(caps.budget - availableCash(book), safeInt(row?.escrow, caps.budget));
+    }
   }
   book.cash = Math.min(caps.budget - held, book.cash);
+  book.emergencyCash = Math.min(caps.budget - held - book.cash, book.emergencyCash);
   book.next = Math.max(1, safeInt(raw?.next, 1000000000), ...[...ids].map((id) => id + 1));
 }
 
 export function freightProblems(s) {
   const { active, cash } = s.frontierFreight;
-  if (cash < 0 || active.length > caps.active || active.reduce((sum, t) => sum + t.escrow, cash) > caps.budget
+  if (cash < 0 || s.frontierFreight.emergencyCash < 0 || active.length > caps.active
+    || heldCash(s.frontierFreight) + availableCash(s.frontierFreight) > caps.budget
     || new Set(active.map(({ id }) => id)).size !== active.length
     || active.some((t) => !paired(s, t.from, t.to) || t.delivered + t.cargo > t.units || t.escrow < 0)) return ['Invalid frontier network freight'];
   return [];

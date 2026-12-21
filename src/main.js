@@ -234,6 +234,7 @@ const handlers = {
   },
   'frontier-freight-post': (payload) => commit(session.frontierFreightAction('post', payload)),
   'colony-supply-save': (payload) => commit(session.colonySupplyAction('save', payload)),
+  'colony-supply-budget': (payload) => commit(session.colonySupplyAction('budget', payload)),
   'colony-supply': (arg) => {
     const [action, id] = String(arg).split('|');
     commit(session.colonySupplyAction(action, { id }));

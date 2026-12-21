@@ -10696,6 +10696,92 @@ function returnFreightFixture(own) {
   return { game, to, t };
 }
 
+test('CRS7 the HQ floor and seven-day spending limit govern concurrent routine freight awards and survive reload', () => {
+  let { game, from, to } = freightTestColonies();
+  colonyLogisticsOffice(game);
+  assert.ok(game.frontierFreightAction('fund', { amount: 40000 }).ok);
+  assert.ok(game.colonySupplyAction('budget', { floor: game.company.cash + 1, ceiling: '' }).ok);
+  for (const port of [from, to]) {
+    game.outposts.projects[port].stores.fuel = 0;
+    assert.ok(game.colonySupplyAction('save', { from: 'slag-hook', to: port, good: 'fuel',
+      target: 6, lot: 6, interval: 4, maxBid: 15000 }).ok);
+  }
+  play(game, 2);
+  assert.equal(game.getColonySupplyView().budget.protectedCash, true);
+  assert.equal(game.frontierFreight.active.filter(({ firm }) => firm).length, 0);
+  const offers = game.getFrontierFreightView().active.filter(({ standing }) => standing).map(({ bids }) => bids[0].escrow);
+  assert.equal(offers.length, 2);
+  const ceiling = Math.max(...offers);
+  assert.ok(game.colonySupplyAction('budget', { floor: 5000, ceiling }).ok);
+  play(game, 1);
+  const awards = game.frontierFreight.active.filter(({ firm }) => firm);
+  assert.equal(awards.length, 1);
+  assert.ok(awards[0].escrow <= ceiling);
+  assert.ok(game.getColonySupplyView().budget.room < Math.min(...offers));
+  game = roundTrip(game);
+  assert.equal(game.getColonySupplyView().budget.ceiling, ceiling);
+  assert.equal(game.getColonySupplyView().budget.escrow, awards[0].escrow);
+  const waiting = game.getFrontierFreightView().active.find(({ phase }) => phase === 'open');
+  const secondCeiling = ceiling + Math.max(...waiting.bids.map((bid) => bid.escrow));
+  assert.ok(game.colonySupplyAction('budget', { floor: 5000, ceiling: secondCeiling }).ok);
+  play(game, 1);
+  assert.equal(game.frontierFreight.active.filter(({ firm }) => firm).length, 2);
+  assert.ok(game.getColonySupplyView().budget.paid + game.getColonySupplyView().budget.escrow <= secondCeiling);
+  assert.ok(game.colonySupplyAction('budget', { floor: 5000, ceiling: 0 }).ok);
+  const id = awards[0].id;
+  for (let day = 0; day < 20 && !game.frontierFreight.history.some((order) => order.id === id); day++) play(game, 1);
+  assert.ok(game.frontierFreight.history.some((order) => order.id === id && order.delivered > 0));
+  assert.equal(game.colonySupply.routes.reduce((sum, route) => sum + route.hired, 0), 2);
+});
+
+test('CRS8 only a forecast emergency on an authorized route can use the separately funded reserve', () => {
+  let { game, to } = freightTestColonies();
+  colonyLogisticsOffice(game);
+  const project = game.outposts.projects[to];
+  assert.ok(game.frontierFreightAction('fund-emergency', { amount: 15000 }).ok);
+  assert.ok(game.colonySupplyAction('budget', { floor: 2000, ceiling: 0 }).ok);
+  project.stores.fuel = 0;
+  const config = { from: 'slag-hook', to, good: 'fuel', target: 12, lot: 6, interval: 3, maxBid: 15000 };
+  assert.ok(game.colonySupplyAction('save', config).ok);
+  play(game, 2);
+  assert.equal(game.frontierFreight.emergencyCash, 15000);
+  assert.ok(game.colonySupplyAction('save', { ...config, id: game.colonySupply.routes[0].id, emergency: true }).ok);
+  for (let day = 0; day < 6 && !game.frontierFreight.active.some((t) => t.emergency); day++) play(game, 1);
+  const award = game.frontierFreight.active.find((t) => t.emergency);
+  assert.ok(award?.escrow > 0);
+  assert.equal(game.frontierFreight.cash, 0);
+  assert.equal(award.escrow + game.frontierFreight.emergencyCash, 15000);
+  game = roundTrip(game);
+  assert.ok(game.frontierFreight.active.some((t) => t.id === award.id && t.emergency));
+  assert.equal(game.getColonySupplyView().budget.escrow, 0);
+  assert.ok(game.frontierFreightAction('cancel', { id: award.id }).ok);
+  assert.equal(game.frontierFreight.emergencyCash, 15000);
+  assert.equal(game.getFrontierFreightView().cashReport.unclassifiedHeld, 0);
+});
+
+test('CRS9 HQ forecasts a surface shortage before a booked late load can reach orbit without changing the save', () => {
+  const { game, to } = freightTestColonies();
+  colonyLogisticsOffice(game);
+  assert.ok(game.frontierFreightAction('fund', { amount: 15000 }).ok);
+  assert.ok(game.frontierFreightAction('post', { from: 'slag-hook', to, good: 'food', units: 12 }).ok);
+  play(game, 1);
+  const order = game.getFrontierFreightView().active.find((t) => t.good === 'food');
+  assert.ok(game.frontierFreightAction('award', { id: order.id, carrier: order.bids[0].id }).ok);
+  game.frontierFreight.active.find((t) => t.id === order.id).eta = game.day + 12;
+  const project = game.outposts.projects[to];
+  project.stores.food = 4;
+  project.colony.stock.food = 5;
+  project.colony.nextFarm = game.day + 3;
+  assert.ok(game.colonySupplyAction('save', { from: 'slag-hook', to, good: 'food', target: 12, lot: 6, interval: 3, maxBid: 15000 }).ok);
+  const before = strip(game.toSave());
+  const forecast = game.getColonySupplyView().routes[0];
+  assert.ok(forecast.current + forecast.inbound >= forecast.effectiveTarget);
+  assert.ok(forecast.firstShort > game.day);
+  assert.ok(forecast.landingDay > forecast.firstShort);
+  assert.equal(forecast.lateLoad, true);
+  assert.deepEqual(strip(game.toSave()), before);
+});
+
 test('CRS4 a hired return load locks paid demand, saves aboard, then settles once with a commission', () => {
   let { game, to, t } = returnFreightFixture(false);
   const reserved = t.returnLoad.manifest.find(({ good }) => good === 'parts').units;
@@ -10729,6 +10815,22 @@ test('CRS4 a hired return load locks paid demand, saves aboard, then settles onc
   game = roundTrip(game);
   play(game, 3);
   assert.equal(game.outposts.projects[to].accounts.totals.sales, row.earned);
+});
+
+test('CRS10 an exhausted cooperative protects existing booked cash and pays only actual receipts', () => {
+  let { game, to, t } = returnFreightFixture(false);
+  assert.ok(game.colonySupplyAction('pause', { id: t.standing }).ok);
+  const quote = game.getColonySupplyView().sites.find((site) => site.id === to).buyer;
+  assert.ok(quote.locked > 0);
+  game.outposts.projects[to].commerce.cash = quote.locked;
+  game = roundTrip(game);
+  assert.equal(game.getColonySupplyView().sites.find((site) => site.id === to).buyer.availableCash, 0);
+  for (let day = 0; day < 22 && !game.frontierFreight.history.some(({ id }) => id === t.id); day++) play(game, 1);
+  const receipt = game.frontierFreight.history.find(({ id }) => id === t.id);
+  assert.ok(receipt.earned > 0 && receipt.earned <= quote.locked);
+  const buyer = game.getColonySupplyView().sites.find((site) => site.id === to).buyer;
+  assert.equal(buyer.cash, quote.locked - receipt.earned);
+  assert.equal(buyer.locked, 0);
 });
 
 test('CRS5 a missed return deadline releases the buyer commitment, with no sale and no returned cargo', () => {

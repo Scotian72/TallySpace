@@ -1,17 +1,18 @@
 import { FRONTIER_COMMERCE } from '../data/frontierCommerce.js';
 import { systemById } from '../data/systems.js';
 import { formatTallies } from '../currency.js';
-import { deliveryValue, loadShipment, quoteShipment, readShipment, reserveShipment, settleShipment, shipmentText } from './FrontierCommerce.js';
+import { buyerAvailable, deliveryValue, loadShipment, quoteShipment, readShipment, reserveShipment, settleShipment, shipmentText } from './FrontierCommerce.js';
 import { securityOf } from './Reach.js';
 
 const commissionRate = 0.20;
-const grace = 5;
+export const returnGrace = 5;
 const loaded = 'Loaded';
 const total = (manifest) => manifest.reduce((sum, { units }) => sum + units, 0);
 const safeDay = (value, max) => Number.isSafeInteger(value) && value > 0 && value <= max ? value : 0;
 
 export function quoteReturn(project, capacity, days, hired) {
   if (!project?.commerce?.enabled) return { blocker: 'The receiving colony has no active supply agreement.' };
+  if (!buyerAvailable(project)) return { blocker: 'The cooperative has no uncommitted cash.' };
   const manifest = quoteShipment(project, Math.min(FRONTIER_COMMERCE.freightLimit, capacity));
   if (!manifest.length) return { blocker: 'No funded surplus available above colony reserves.' };
   const sale = deliveryValue(manifest);
@@ -22,14 +23,17 @@ export function quoteReturn(project, capacity, days, hired) {
 }
 
 export function bookReturn(s, project, tender, capacity, days) {
-  if (!tender.returnEnabled || !tender.delivered || !project?.commerce?.enabled) return false;
+  if (!tender.returnEnabled || !tender.delivered) return false;
   const depot = tender.path.at(-1);
-  if (!depot || depot === project.port || systemById[depot].wild) return false;
-  const { manifest, sale } = quoteReturn(project, capacity, days, tender.firm);
-  if (!manifest) return false;
+  if (!depot || depot === project?.port || systemById[depot].wild) {
+    tender.returnNote = 'No open return course to the cooperative.';
+    return false;
+  }
+  const { manifest, sale, blocker } = quoteReturn(project, capacity, days, tender.firm);
+  if (!manifest) { tender.returnNote = blocker; return false; }
   reserveShipment(project, manifest);
   (project.freightReturns ??= {})[tender.id] = manifest;
-  tender.returnLoad = { depot, manifest, received: [], due: s.day + days + grace, result: loaded, sale: 0, fee: 0 };
+  tender.returnLoad = { depot, manifest, received: [], due: s.day + days + returnGrace, result: loaded, sale: 0, fee: 0 };
   s.log(`Freight ${tender.id} loaded ${shipmentText(manifest)} for the cooperative at ${systemById[depot].short}. Up to ${formatTallies(sale)} on arrival.`);
   return true;
 }

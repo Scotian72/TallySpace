@@ -672,10 +672,8 @@ function advanceProject(s, project) {
     project.arrears = 0;
   }
   const before = project.online;
-  const { waterPerDay, drinking } = blueprint(project.port);
-  const service = (project.workDays + 1) % R.cycle === 0;
-  const expansion = project.station?.opened ? 1 : 0;
-  const needed = { food: 1 + expansion, water: drinking + expansion, ...(service ? { parts: 1 + expansion, medicine: 1 } : {}) };
+  const { waterPerDay } = blueprint(project.port);
+  const needed = Colony.depotNeeds(project);
   project.online = !project.arrears && Object.entries(needed).every(([good, count]) => project.stores[good] >= count);
   if (project.online) {
     for (const [good, count] of Object.entries(needed)) project.stores[good] -= count;
