@@ -5,6 +5,8 @@ import { chartKnown } from './Contacts.js';
 import { recordPosting } from './CrewCareer.js';
 import { hiringHulls, placeWithCarrier } from './CrewHiringBoard.js';
 import { marketWage } from './Growth.js';
+import { carrierOperation } from './CompanyMarket.js';
+import { friends, identifyCrew } from './CrewRelations.js';
 
 const reasons = {
   released: { label: 'Released with severance', wait: 5 },
@@ -19,7 +21,8 @@ const reasons = {
 };
 const berthWindow = 18;
 const safetyAgreementDays = 14;
-const recordLimit = 48;
+const outsideTerm = 28;
+const jobSearchInterval = 21;
 const signingDays = { pay: 4, arrears: 4, safety: 4, command: 4 };
 const validDay = (value, day) => Number.isSafeInteger(value) && value > 0 && value <= day;
 const reasonsInclude = (kind) => typeof kind === 'string' && Object.hasOwn(reasons, kind);
@@ -27,7 +30,7 @@ const reasonsInclude = (kind) => typeof kind === 'string' && Object.hasOwn(reaso
 export const newDepartures = () => ({ next: 1, cases: [] });
 
 export function formerCrewNames(s) {
-  return (s.crewDepartures?.cases ?? []).filter(({ outcome }) => !outcome).map(({ name }) => name);
+  return (s.crewDepartures?.cases ?? []).filter(({ person }) => person).map(({ name }) => name);
 }
 
 // A morale decision made in flight becomes notice. The person is aboard
@@ -54,7 +57,10 @@ export function recordDeparture(s, person, ship, reason) {
   const book = s.crewDepartures;
   const place = systemById[ship.location];
   const opens = s.day + reasons[reason].wait;
-  const willing = person.loyalty >= 30 && (reason !== 'command' || (person.captainRecord?.trust ?? 50) >= 25);
+  const amicable = ['released', 'sale', 'surrender'].includes(reason);
+  const willing = (person.loyalty >= 30 || (amicable && friends(s, person, s.founder)))
+    && (reason !== 'command' || (person.captainRecord?.trust ?? 50) >= 25);
+  identifyCrew(s, person);
   recordPosting(s, person, ship, reasons[reason].label + ' at ' + place.short);
   person.setCaptainStatus(false);
   delete person.dismissAtBerth;
@@ -67,51 +73,79 @@ export function recordDeparture(s, person, ship, reason) {
     id: 'CD-' + book.next++, port: place.id, person, name: person.name, reason, willing,
     day: s.day, opens, closes: opens + berthWindow, outcome: null, settled: null, employer: null
   });
-  if (book.cases.length > recordLimit) {
-    const expired = book.cases.findLastIndex(({ outcome }) => outcome !== null);
-    if (expired >= 0) book.cases.splice(expired, 1);
-  }
 }
 
 function terms(record) {
   const person = record.person;
-  const wage = record.reason === 'pay' ? Math.max(person.wage + 10, marketWage(person)) : person.wage;
-  return { wage, signing: wage * (signingDays[record.reason] ?? 3), safeDays: record.reason === 'safety' ? safetyAgreementDays : 0 };
+  const outside = record.outcome === 'placed';
+  const wage = outside || record.reason === 'pay' ? Math.max(person.wage + 10, marketWage(person)) : person.wage;
+  return { wage, signing: wage * (outside ? 7 : signingDays[record.reason] ?? 3), safeDays: record.reason === 'safety' ? safetyAgreementDays : 0 };
 }
 
-function close(record, day, outcome, employer = null) {
-  Object.assign(record, { outcome, settled: day, employer, person: null });
+function contactPort(record) {
+  return record.sighting?.port ?? record.port;
+}
+
+function nextJobPort(port) {
+  const place = systemById[port];
+  return place.connectedSystems.map((id) => systemById[id])
+    .filter((next) => next.region === place.region && !next.wild && next.security >= place.security)
+    .sort((a, b) => b.security - a.security || a.id.localeCompare(b.id))[0]?.id ?? port;
+}
+
+function findWork(s, record) {
+  const port = contactPort(record);
+  const employer = placeWithCarrier(s, port, Math.max(1, record.person.wage) * 3);
+  const destination = employer?.home ?? (record.outcome ? port : nextJobPort(port));
+  if (employer || !record.outcome) {
+    const place = systemById[destination];
+    recordPosting(s, record.person, place, employer ? `Signed on with ${employer.name}` : 'Looking for a berth');
+    s.log(employer ? `${record.name} signed with ${employer.name}. Their crew office is at ${place.short}.`
+      : `${record.name} is looking for a berth at ${place.short}.`);
+    Object.assign(record, { outcome: employer ? 'placed' : 'moved', settled: s.day, employer: employer?.id ?? null,
+      sighting: { port: destination, day: s.day } });
+  }
+  record.nextSearch = employer ? null : s.day + jobSearchInterval;
 }
 
 export function advanceDepartures(s) {
-  const book = s.crewDepartures;
-  for (const record of book.cases) {
-    if (record.outcome || s.day <= record.closes) continue;
-    const fee = Math.max(1, record.person.wage) * 3;
-    const employer = placeWithCarrier(s, record.port, fee);
-    close(record, s.day, employer ? 'placed' : 'moved', employer?.id ?? null);
-    s.log(employer ? `${record.name} signed with ${employer.name} at ${systemById[record.port].short}.`
-      : `${record.name} left ${systemById[record.port].short} to look for work elsewhere.`);
+  for (const record of s.crewDepartures.cases) {
+    if (!record.person) continue;
+    if (record.outcome === 'placed' && carrierOperation(s, record.employer)?.model === 'closed') {
+      recordPosting(s, record.person, systemById[contactPort(record)], `${COMPANY_BY_ID[record.employer].name} ceased operations`);
+      Object.assign(record, { outcome: 'moved', settled: s.day, employer: null,
+        sighting: { port: contactPort(record), day: s.day }, nextSearch: s.day + jobSearchInterval });
+    } else if ((!record.outcome && s.day > record.closes) || (record.outcome === 'moved' && s.day >= record.nextSearch)) {
+      findWork(s, record);
+    }
   }
-  let archived = 0;
-  book.cases = book.cases.filter((record) => !record.outcome || archived++ < recordLimit);
+}
+
+function returnDay(record) {
+  if (record.outcome === 'placed') return record.settled + outsideTerm;
+  return Math.max(record.opens, record.sighting?.day ?? 0);
 }
 
 export function departuresView(s) {
-  return s.crewDepartures.cases.filter(({ port }) => chartKnown(s, systemById[port].region)).map((record) => {
-    const ready = Boolean(record.willing && !record.outcome && s.day >= record.opens && s.day <= record.closes);
-    const targets = ready ? hiringHulls(s, record.port).map(({ id, ship, crew }) => ({ id, name: ship.name, free: ship.maxCrew - crew.length })) : [];
-    return { ...record, targets, ready, label: reasons[record.reason].label, terms: ready ? terms(record) : null };
+  return s.crewDepartures.cases.filter((record) => chartKnown(s, systemById[record.port].region)).map((record) => {
+    const contact = contactPort(record);
+    const charted = chartKnown(s, systemById[contact].region);
+    const availableFrom = returnDay(record);
+    const ready = Boolean(record.person && record.willing && s.day >= availableFrom);
+    const targets = ready && charted ? hiringHulls(s, contact).map(({ id, ship, crew }) => ({ id, name: ship.name, free: ship.maxCrew - crew.length })) : [];
+    return { ...record, contact: charted ? contact : null, availableFrom, targets, ready, label: reasons[record.reason].label, terms: ready ? terms(record) : null };
   });
 }
 
 export function rehireCrew(s, id, target, sign) {
   const record = s.crewDepartures.cases.find((item) => item.id === id);
-  if (!record || record.outcome || s.day > record.closes) return s.say('That former crew member has moved on.', false);
+  if (!record?.person) return s.say('There is no active contact for that former crew member.', false);
   if (!record.willing) return s.say(record.name + ' declined a return to your company.', false);
-  if (s.day < record.opens) return s.say(`${record.name} will discuss a new berth from day ${record.opens}.`, false);
-  const hull = hiringHulls(s, record.port).find(({ id }) => id === target);
-  if (!hull || !chartKnown(s, systemById[record.port].region)) return s.say('Dock the hiring ship at ' + systemById[record.port].short + '.', false);
+  const availableFrom = returnDay(record);
+  if (s.day < availableFrom) return s.say(`${record.name} will discuss a new berth from day ${availableFrom}.`, false);
+  const port = contactPort(record);
+  const hull = hiringHulls(s, port).find(({ id }) => id === target);
+  if (!hull || !chartKnown(s, systemById[port].region)) return s.say('Dock the hiring ship at ' + systemById[port].short + '.', false);
   const person = record.person;
   const { wage, signing, safeDays } = terms(record);
   const oldWage = person.wage;
@@ -136,14 +170,14 @@ export function rehireCrew(s, id, target, sign) {
   person.baseWage = Math.round(wage / (1 + 0.04 * (person.level - 1)));
   if (safeDays) person.civilDutiesThrough = s.day + safeDays - 1;
   recordPosting(s, person, hull.ship, 'Returned on ' + formatTallies(wage) + ' base daily pay');
-  close(record, s.day, 'returned');
+  Object.assign(record, { outcome: 'returned', settled: s.day, employer: null, person: null, nextSearch: null });
   return result;
 }
 
 export function loadDepartures(raw, day, toCrew) {
   const book = newDepartures();
   const ids = new Set();
-  for (const record of (Array.isArray(raw?.cases) ? raw.cases : []).slice(0, 800)) {
+  for (const record of Array.isArray(raw?.cases) ? raw.cases : []) {
     if (!record || typeof record.id !== 'string' || !/^CD-[1-9]\d{0,7}$/.test(record.id) || ids.has(record.id)
       || !Object.hasOwn(systemById, record.port) || !reasonsInclude(record.reason) || !validDay(record.day, day)
       || typeof record.name !== 'string' || !record.name || record.opens !== record.day + reasons[record.reason].wait
@@ -151,10 +185,17 @@ export function loadDepartures(raw, day, toCrew) {
     const outcome = ['returned', 'placed', 'moved'].includes(record.outcome) ? record.outcome : null;
     if (!outcome && (record.person?.name !== record.name || record.person.isFounder || record.person.isPartner)) continue;
     if (outcome && (!validDay(record.settled, day) || record.settled < record.day)) continue;
-    book.cases.push({ id: record.id, port: record.port, name: Array.from(record.name).slice(0, 48).join(''), reason: record.reason, day: record.day,
+    const person = outcome !== 'returned' && record.person?.name === record.name && !record.person.isFounder && !record.person.isPartner
+      && Number.isFinite(record.person.wage) && record.person.wage >= 0 && record.person.attributes ? toCrew(record.person) : null;
+    if (!outcome && !person) continue;
+    const sighting = Object.hasOwn(systemById, record.sighting?.port) && validDay(record.sighting.day, day)
+      && record.sighting.day >= record.day ? { port: record.sighting.port, day: record.sighting.day } : null;
+    book.cases.push({ id: record.id, port: record.port, name: person?.name ?? Array.from(record.name).slice(0, 48).join(''), reason: record.reason, day: record.day,
       opens: record.opens, closes: record.closes, willing: record.willing === true, outcome,
-      person: outcome ? null : toCrew(record.person), settled: outcome ? record.settled : null,
-      employer: outcome === 'placed' && Object.hasOwn(COMPANY_BY_ID, record.employer) ? record.employer : null });
+      person, settled: outcome ? record.settled : null,
+      employer: outcome === 'placed' && Object.hasOwn(COMPANY_BY_ID, record.employer) ? record.employer : null,
+      ...(sighting ? { sighting } : {}), ...(outcome === 'moved' && person ? { nextSearch: validDay(record.nextSearch, day + jobSearchInterval)
+        ? record.nextSearch : day + jobSearchInterval } : outcome ? { nextSearch: null } : {}) });
     ids.add(record.id);
     book.next = Math.max(book.next, Number(record.id.slice(3)) + 1);
   }
@@ -164,9 +205,10 @@ export function loadDepartures(raw, day, toCrew) {
 
 export function departureProblems(s) {
   const cases = s.crewDepartures.cases;
-  const active = cases.filter(({ outcome }) => !outcome);
+  const active = cases.filter(({ person }) => person);
   const aboard = new Set([...s.company.crew.map(({ name }) => name), ...s.fleet.flatMap(({ crew }) => crew.map(({ name }) => name)), ...s.officeCrewNames()]);
-  if (new Set(cases.map(({ id }) => id)).size !== cases.length || active.some(({ name }) => aboard.has(name))) {
+  if (new Set(cases.map(({ id }) => id)).size !== cases.length || new Set(active.map(({ name }) => name)).size !== active.length
+    || active.some(({ name }) => aboard.has(name))) {
     return ['Former crew records conflict with a current roster or each other'];
   }
   return [];

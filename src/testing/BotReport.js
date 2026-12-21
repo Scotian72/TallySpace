@@ -37,6 +37,7 @@ export function finalizeBotReport(report, session) {
   report.totalMissionsCompleted = report.missionsSucceeded + report.missionsPartial + report.missionsFailed;
   report.careerXP = company.crew.reduce((sum, crew) => sum + (crew.experience ?? 0), 0);
   report.crewQuit = session.stats.crewQuit;
+  report.formerCrewEmployed = session.crewDepartures.cases.filter(({ person, employer }) => person && employer).length;
   report.status = session.status;
   report.endReason = session.endReason;
   report.paidOffDay = session.stats.payoffCareer?.day ?? session.loan.paidOffDay;

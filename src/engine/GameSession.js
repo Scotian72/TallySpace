@@ -55,6 +55,7 @@ import * as CrewCareer from './CrewCareer.js';
 import { credentialOdds } from './CrewCredentials.js';
 import * as Hiring from './CrewHiringBoard.js';
 import * as Departures from './CrewDepartures.js';
+import { crewRelationships, loadCrewRelations, newRelations, recordCrewRelations } from './CrewRelations.js';
 import * as Hq from './CompanyHq.js';
 import * as OfficeDesk from './OfficeDesk.js';
 import * as Development from './CompanyDevelopment.js';
@@ -154,6 +155,7 @@ export default class GameSession {
     this.patrolContracts = PatrolContracts.newPatrolContracts();
     this.hiringBoard = Hiring.newHiringBoard();
     this.crewDepartures = Departures.newDepartures();
+    this.crewRelations = newRelations();
     this.companyHq = Hq.newCompanyHq();
     this.development = Development.newDevelopment();
     this.cashReserveDays = 0;
@@ -395,6 +397,7 @@ export default class GameSession {
     s.publicDistress = PublicDistress.loadPublicDistress(data.publicDistress, s.day);
     s.payScales = Payroll.loadPayScales(data.payScales);
     s.shipRecovery = ShipRecovery.loadRecovery(s, data.shipRecovery);
+    s.crewRelations = loadCrewRelations(s, data.crewRelations);
     Hangar.restoreDeck(s);
     for (const entry of s.fleet) Hangar.restoreDeck(Fleet.fleetView(s, entry));
     reconcileFormation(s);
@@ -455,6 +458,7 @@ export default class GameSession {
       demand: deepCopy(this.demand),
       hiringBoard: deepCopy(this.hiringBoard),
       crewDepartures: deepCopy(this.crewDepartures),
+      crewRelations: deepCopy(this.crewRelations),
       companyHq: deepCopy(this.companyHq),
       development: deepCopy(this.development),
       cashReserveDays: this.cashReserveDays,
@@ -1286,6 +1290,7 @@ export default class GameSession {
   hireToFleet(id, index) { return Fleet.hireToFleet(this, id, Number(index)); }
   getHiringBoard() { return Hiring.hiringBoardView(this); }
   getCrewDepartures() { return Departures.departuresView(this); }
+  getCrewRelationships(person) { return crewRelationships(this, person); }
   getCompanyOffice() { return Hq.officeView(this); }
   getCashProjection(days = 14) { return cashProjection(this, days); }
   setCashReserveDays(value) {
@@ -1824,6 +1829,7 @@ export default class GameSession {
 
   finishContract(contract, result, { abandoned = false, paid = 0, actor = null } = {}) {
     const { ship } = this;
+    if (!abandoned) recordCrewRelations(this, this.company.crew, result, contract.type);
     rememberJob(this.day, this.company.crew, ship, contract, result, { abandoned, actor });
     FrontierWork.recordFrontierWork(this, contract, result, abandoned);
     Warrants.finishWarrant(this, contract, result, abandoned);

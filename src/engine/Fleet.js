@@ -6,6 +6,7 @@
 import { companyCanPost } from './CompanyMarket.js';
 import { safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
+import { recordCrewRelations } from './CrewRelations.js';
 import { formatTallies } from '../currency.js';
 import Ship from './Ship.js';
 import { loadOperations, recordOperations } from './OperatingAccounts.js';
@@ -581,7 +582,9 @@ export function releaseShipAssignments(ship, crew, person) {
 export function internalCaptainBlocker(s, entry, person) {
   if (!entry || entry.ship.captain) return 'Choose a fleet ship with an open captain’s berth.';
   if (!person || person.isFounder || !person.isFit) return 'Choose a fit crew member who can leave the flagship.';
+  if (departureReason(person, s.day)) return 'This crew member intends to leave the company.';
   if (s.activeCrew().length <= s.ship.minCrew) return 'Hire another hand first or the flagship will be short of fit crew.';
+  if (entry.crew.length >= entry.ship.maxCrew) return 'The ship has no free bunk.';
   return alongsideBlocker(s, entry);
 }
 
@@ -693,6 +696,7 @@ export function appointFleetCaptain(s, entryId, crewIndex) {
   const c = entry?.crew[crewIndex];
   if (!c) return s.say('Crew member not found.', false);
   if (!c.isFit) return s.say(`${c.name} is injured and can't take command yet.`, false);
+  if (departureReason(c, s.day)) return s.say(`${c.name} intends to leave the company.`, false);
   if (entry.ship.captain === c) return { ok: true, message: `${c.name} already commands the ${entry.ship.name}.` };
   setCaptain(s, entry, c);
   report(s, entry, `${c.name} takes command on your orders.`, false);
@@ -1700,6 +1704,7 @@ function resolveFleetContract(s, entry, view, mods) {
     Demand.recordFleetIncome(s, entry, paid - (contract.advance ?? 0));
     Demand.finishTender(s, contract, result, paid, entry);
   }
+  recordCrewRelations(s, entry.crew, result, contract.type);
   rememberJob(s.day, entry.crew, ship, contract, result, { actor: decider });
   ship.totalMissionsCompleted += 1;
   ship.historyLog.unshift(`Day ${s.day}: ${contract.type} resolved as ${result}.`);

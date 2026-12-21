@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.87**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.88**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -176,6 +176,8 @@ Work produces experience suited to the person doing it. The decision-maker and o
 
 You can appoint officers and trial captains from day one. Officer promotions require time in post and duty credits from sailing, relevant jobs, or completed courses. A Seasoned or Veteran officer can mentor a crew member you choose. First Officers and serving captains earn command watches in flight and build a reliability record on jobs. Qualified captains improve their ship’s job odds. A fleet captain’s trust in you still depends on how you handle their radio calls and decisions.
 
+Open **HQ → Personnel and promotions** to put a crew member in charge of a co-docked ship with a vacant command. Assign the ship to a fleet, then choose its captain as fleet commander from their personnel card. That command follows the appointed ship’s captain on succession. Shared work and debrief decisions shape working relationships. Open a person’s **Working relationships** to see the job that changed a friendship or rivalry. **HQ → Find former crew** shows their last confirmed port and employer. Dock a ship with a spare berth at their contact port to make an offer when they’re willing and available.
+
 All 58 outer ports have walkable public concourses with contracts, supplies, fuel, recruitment and locally available services. Each has a named applicant with their own skills, terms and a personal watch conversation after serving a job. Aid stations can treat injuries for a fee. Medics also improve recovery on board.
 
 A dockside school charges tuition once and teaches for three or four days while the ship stays docked. Enroll from a crew card. You can sail or withdraw before completion and keep practice from days already attended. The **Atlas** and **Regional work, outfitting and training** panel show the new sectors and their schools.
@@ -233,6 +235,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
 | `src/engine/YardComparison.js` | Live contract fit and round-trip economics for draft and used builds |
 | `src/engine/Headquarters.js`, `OperatingAccounts.js` | Owned roster, action queue, rolling hull accounts and shared formation receipts |
+| `src/engine/CrewRelations.js`, `CrewDepartures.js` | Persistent personnel identities, relationships shaped by jobs, and post-company careers and reunions |
 | `src/engine/FrontierOutpost.js`, `src/data/frontierOutpost.js` | Orbital surveys, rival filings, outpost construction, fleet manifests and operating stores |
 | `src/engine/FrontierStation.js`, `src/data/frontierStation.js` | Station construction, machine-shop production, surplus sales escrow and defense watches |
 | `src/engine/FrontierColony.js`, `FrontierExports.js`, `src/data/frontierColony.js` | Surface habitat, shuttles, resident supplies, extraction, and shared fleet export settlement |
@@ -250,6 +253,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.88 — Crew careers and fleet command
+
+The HQ personnel roster shows who reports to whom and can appoint a ship captain or fleet commander. Crew develop friendships and rivalries through shared work. Former crew keep their identities and records, can sign with an active carrier, and can rejoin under new terms at their last confirmed posting.
 
 ### v3.6.87 — HQ decisions, hull utilization and staffing forecasts
 

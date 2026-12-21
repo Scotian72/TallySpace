@@ -177,6 +177,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.79 | Frontier routes and new fleets | Add two settled regions and the Hush Deep with new colony candidates, mines, pirate docks, hulls, technology and crew. |
 | v3.6.80 | Frontier construction shipping | Let players buy construction deliveries from competing carriers as soon as they file a claim. Preserve freight accounts and receipts through expansion. |
 | v3.6.81–82 | Multi-colony freight | Own and supply more than one colony, and contract warehouse transfers, public-market exports and imports from the Bridge. |
+| v3.6.88 | Crew careers and fleet command | Promote serving crew through HQ, track working relationships, and find and rehire former staff after they take other jobs. |
 | v3.6.66 | Unmarked territories | Chart three more wild territories, compare six future base sites and save likely import needs. |
 | v3.6.65 | Ashfall Verge | Provision a flagship for a jump beyond Far Berth. Race salvage crews or survey and pin a site for a future base. |
 | v3.6.56 | Tight weeks | Preserve working cash with a priced one-time deferral or a smaller fuel purchase. The company still owes the full balance. |

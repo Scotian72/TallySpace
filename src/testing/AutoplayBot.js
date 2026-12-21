@@ -13,7 +13,7 @@ const UPGRADE_CLASS = { light: 'concord', medium: 'mule', heavy: 'leviathan' };
 const FRAME_OF_TEMPLATE = { 'old-cutter': 'light', 'old-corvette': 'medium', 'old-freighter': 'heavy', skiff: 'light', petrel: 'medium' };
 import { runInvariantChecks } from './InvariantChecker.js';
 import { POSTS, POST_IDS } from '../data/officers.js';
-import { trainingView, availableCommandReview } from '../engine/CrewCareer.js';
+import { trainingView, availableCommandReview, commandReadiness } from '../engine/CrewCareer.js';
 import { careQuote } from '../engine/PortCare.js';
 import { createBotReport, finalizeBotReport } from './BotReport.js';
 import * as Derelict from '../engine/Derelict.js';
@@ -927,6 +927,13 @@ export default class AutoplayBot {
     // Captains unavailable internally are hired from the local recruits.
     s.fleet.forEach((e) => {
       if (e.ship.captain || !s.canMeetFleetShip(e) || s.recruitSystem !== s.ship.location) return;
+      const veteran = s.getCrewDepartures().find(({ ready, person, terms, targets }) => ready && !terms.safeDays
+        && commandReadiness(person).ready && s.company.cash >= this.reserve() + terms.signing
+        && targets.some(({ id, free }) => id === e.id && free > 0));
+      if (veteran && this.act('FLEET_REHIRE_VETERAN', s.rehireCrew(veteran.id, e.id)).ok) {
+        this.report.hires += 1;
+        return;
+      }
       const best = s.company.availableCrew.map((c, i) => ({ i, v: c.attributes.command - c.wage / 10 })).sort((a, b) => b.v - a.v)[0];
       if (best && this.act('FLEET_HIRE', s.hireToFleet(e.id, best.i)).ok) this.report.hires += 1;
     });

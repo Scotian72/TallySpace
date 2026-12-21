@@ -1,6 +1,7 @@
 import { formatTallies } from '../currency.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
+import { rememberCrewDebrief } from './CrewRelations.js';
 
 export const REVIEW_DAYS = 4;
 const STRAIN_DAYS = 24;
@@ -130,6 +131,7 @@ export function answerCrewReview(s, shipId, name, jobId, response) {
   }
   const before = person.loyalty;
   addressJob(person, job, response, s.day);
+  rememberCrewDebrief(s, person, response, port(job.to));
   const notice = person.safetyNoticeDay != null;
   if (notice && !shouldGiveNotice(person, s.day)) delete person.safetyNoticeDay;
   const delta = person.loyalty - before;

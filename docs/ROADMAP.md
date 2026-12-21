@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.87)
+## 1. Where things stand (v3.6.88)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -35,6 +35,14 @@ V3.6.85 starts the next priority block with browser save recovery, restricted fr
 V3.6.86 gives HQ a working-cash floor, a seven-day ceiling, and an authorized emergency reserve. The desk uses estimated arrivals, shuttle operations and local output to warn ahead of a shortage. Buyer cash now limits bookings across goods as well as by lot. The [stress test](COLONY-STRESS-v3.6.86.md) follows both sites through higher fuel prices and restricted funding, a complete return cargo loss, and exhausted buyer funds.
 
 V3.6.87 puts urgent ship and colony decisions in one HQ queue. Hull accounts keep 28 days of time and money, with shared formation pay accounted for separately. The yard can forecast an additional ship from current local work, named crew, and cash or financing. Assignment cards preview the acting officer and crew restrictions. The [five-ship replay](HQ-DECISIONS-v3.6.87.md) records the cost of keeping an idle hauler.
+
+V3.6.88 adds captain and fleet commander appointments to HQ personnel cards. Shared work forms relationships tied to individual people, and the former-crew list follows their postings after a carrier hires them or folds. Older saves can keep existing crew and open departure records. Historical departures that already lost their crew profile still show the outcome that was recorded.
+
+### Campaign time and succession
+
+- Target decades of in-game time from first ship to established colony. A survey camp, orbital station and permanent surface settlement represent separate milestones. Ship and station construction, funded operations, recurring trade, and people willing to settle determine what each stage can sustain.
+- Give each stage meaningful work as the calendar advances. Use longer scheduled work, orders that can run between decisions, and an HQ queue so a player can advance a profitable month or season in a sitting. Opportunities and rival expansion still move on during that time.
+- Add career age, retirement, deputies and succession before extending the campaign clock. Keep relationships and service history across leadership handovers. Balance the intended timeline against fresh careers, including a freight company that never founds a colony and a frontier venture that fails and has to rebuild.
 
 V3.6.73 grows the frontier claim into an orbital station and a parts factory. The company ships in inputs, ships out surplus through a finite staging buyer, and posts armed guards. Rival approaches now produce notices and battle reports, with repairable infrastructure damage and lost inventory when a watch fails.
 
@@ -271,7 +279,7 @@ This is where the multi-book approach fits: a captain and crew who carry forward
 ### Character arcs
 
 - ~~Authored crew arcs~~ (done in v2.7: six characters, 15 story beats, flags in the save). Next: arcs for the starting companions, and for the founder's background (the Corporate Defector's old firm sends a debt collector).
-- **Crew relationships:** pairs build trust or friction (the species friction system becomes per-person).
+  - **Crew relationships:** shared jobs and debrief decisions now build per-person rapport or friction. Next, use those histories in dialogue, disputes and succession decisions.
 - ~~Standing per station~~ (v2.5) and ~~faction control and crises~~ (v3.5). Next, tie later contracts and crew beats to settled conflicts.
 - **"Book 2" campaigns:** start a new career with one veteran from a finished one.
 

@@ -36,10 +36,12 @@ export function personnelIndex(s, { query = '', filter = 'all', posting = 'all' 
       const command = commandReadiness(person);
       const post = postOf(person);
       const captain = ship.captain === person;
+      const group = captain ? s.taskFleetFor(id) : null;
+      const leadsFleet = group?.commander === id;
       const concern = safetyView(s, person, entry);
       const boundary = jobBoundary(person);
       const course = person.career?.course;
-      const role = captain ? 'Captain' : post ? rankOf(person).name + ' ' + post.name : person.isFounder ? 'Owner'
+      const role = leadsFleet ? `Fleet commander · ${group.name}` : captain ? 'Captain' : post ? rankOf(person).name + ' ' + post.name : person.isFounder ? 'Owner'
         : person.isPartner ? 'Company partner' : person.archetype;
       const category = {
         all: true, command: command.ready && !captain, officers: Boolean(captain || post), training: Boolean(course),
@@ -53,7 +55,7 @@ export function personnelIndex(s, { query = '', filter = 'all', posting = 'all' 
         ...Object.keys(person.attributes ?? {}).filter((skill) => (person.attributes[skill] ?? 0) >= 60).map((skill) => SKILL_LABELS[skill]),
         boundary].filter(Boolean).join(' '));
       if (!terms.every((term) => text.includes(term))) continue;
-      rows.push({ id, index, person, entry, ship, port, role, command, captain, boundary,
+      rows.push({ id, index, person, entry, ship, port, role, command, captain, group, leadsFleet, boundary,
         wage: id === 'derelict' ? person.wage : s.crewDailyPay(person, entry),
         eta: ship.travelPlan ? s.day + ship.travelPlan.daysRemaining : null });
     }

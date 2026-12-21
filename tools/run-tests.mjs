@@ -11323,6 +11323,129 @@ test('FP4 the Hush Deep crossing reaches a physical site where a surveyed outpos
   assert.equal(game.getOutpostView().active.model.waterPerDay, 3);
 });
 
+test('PC1 flagship crew can take a ship, then replace a formation commander through company orders', () => {
+  let g = newFleetCommandGame({ shipCount: 3 });
+  const [vacant, first] = g.fleet;
+  for (const crew of vacant.crew) crew.setCaptainStatus(false);
+  vacant.ship.assignCaptain(null);
+  const candidate = g.getRouteSetup().find(({ id }) => id === vacant.id).candidates.find(({ blocker }) => !blocker);
+  assert.ok(candidate);
+  assert.ok(g.appointRouteCaptain(vacant.id, candidate.name).ok);
+  assert.ok(g.fleetCommandAction('create', 'Company Mainline').ok);
+  const group = g.fleetCommand.groups[0];
+  assert.ok(g.fleetCommandAction('assign', first.id, group.id).ok);
+  assert.ok(g.fleetCommandAction('assign', vacant.id, group.id).ok);
+  assert.equal(group.commander, first.id);
+  assert.ok(g.fleetCommandAction('order', group.id, 'commander', vacant.id).ok);
+  g = roundTrip(g);
+  const captain = g.getFleetShip(vacant.id).ship.captain;
+  assert.equal(captain.name, candidate.name);
+  assert.equal(g.fleetCommand.groups[0].commander, vacant.id);
+  assert.match(captain.career.service[0].detail, /Appointed fleet commander of Company Mainline/);
+  assert.match(personnelIndex(g, { query: captain.name }).rows[0].role, /Fleet commander/);
+  assert.ok(!g.company.crew.some(({ name }) => name === candidate.name));
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('PC2 shared contracts change relationships, respect personality, and survive renaming and reloading', () => {
+  let g = newTestGame();
+  const [owner, ally, rival] = g.company.crew;
+  Object.assign(owner, { riskTolerance: 30, discipline: 65, traits: ['Cautious'] });
+  Object.assign(ally, { riskTolerance: 31, discipline: 60, traits: [] });
+  Object.assign(rival, { riskTolerance: 85, discipline: 64, traits: ['Reckless'] });
+  function settle(id, result) {
+    g.ship.activeContract = { id, type: 'Freight', origin: 'new-canaan', destination: 'arclight-yard', advance: 0, payout: 9000, risk: 25 };
+    g.resolveContract(result);
+  }
+  for (let i = 0; i < 3; i++) settle(`success-${i}`, 'SUCCESS');
+  assert.equal(g.getCrewRelationships(owner).find(({ name }) => name === ally.name).label, 'Friendship');
+  assert.ok(!g.getCrewRelationships(owner).some(({ name }) => name === rival.name));
+  for (let i = 0; i < 2; i++) {
+    for (const person of g.company.crew) person.injuredDays = 0;
+    // Drive this outcome without letting the injury roll remove a witness.
+    g.finishContract({ id: `failure-${i}`, type: 'Freight', origin: 'new-canaan', destination: 'arclight-yard' }, 'FAILURE');
+  }
+  assert.equal(g.getCrewRelationships(owner).find(({ name }) => name === rival.name).label, 'Rivalry');
+  const id = ally.personnelId;
+  assert.ok(g.renameCrew('flagship', g.company.crew.indexOf(ally), 'Sable Watch').ok);
+  g = roundTrip(g);
+  assert.equal(g.company.crew.find(({ name }) => name === 'Sable Watch').personnelId, id);
+  assert.equal(g.getCrewRelationships(g.founder).find(({ name }) => name === 'Sable Watch').label, 'Friendship');
+});
+
+test('PC3 a rival hire retains the same person and allows a reunion at the employer’s home port after their term', () => {
+  let g = newTestGame();
+  const returning = g.company.crew.find((person) => !person.isFounder && !person.isPartner);
+  Object.assign(g.founder, { riskTolerance: 30, discipline: 62, traits: ['Cautious'] });
+  Object.assign(returning, { riskTolerance: 32, discipline: 60, traits: [] });
+  returning.career.watches = 8;
+  const jobs = { type: 'Freight', origin: 'new-canaan', destination: 'vesta-ring' };
+  for (let n = 0; n < 6; n++) {
+    g.ship.activeContract = { ...jobs, id: `old-run-${n}`, payout: 9000, risk: 25 };
+    g.resolveContract('SUCCESS');
+  }
+  returning.loyalty = 26;
+  assert.ok(g.dismissCrew(g.company.crew.indexOf(returning)).ok);
+  const [initial] = g.getCrewDepartures();
+  assert.equal(initial.willing, true);
+  const id = returning.personnelId;
+  g.demand.vesta.competition.firms.entrant.review = g.day + 38;
+  g.demand.vesta.accounts.entrant = 27000;
+  g.day = initial.closes + 1;
+  advanceDepartures(g);
+  g = roundTrip(g);
+  const [placed] = g.getCrewDepartures();
+  assert.equal(placed.employer, 'keelbridge');
+  assert.equal(placed.person.personnelId, id);
+  assert.equal(placed.person.career.watches, 8);
+  assert.ok(g.formerCrewNames().includes(returning.name));
+  assert.ok(g.getCrewRelationships(placed.person).length > 0);
+  assert.equal(g.rehireCrew(placed.id, 'flagship').ok, false);
+  g.day = placed.availableFrom;
+  g.ship.location = placed.contact;
+  const cash = g.company.cash;
+  const [ready] = g.getCrewDepartures();
+  assert.ok(g.rehireCrew(ready.id, 'flagship').ok);
+  g = roundTrip(g);
+  const rehired = g.company.crew.find((person) => person.personnelId === id);
+  assert.equal(g.company.cash, cash - ready.terms.signing);
+  assert.ok(rehired.career.service.some(({ detail }) => detail.includes('Keelbridge')));
+  assert.equal(rehired.crewJobs[0].id, 'old-run-5');
+  assert.equal(g.getCrewDepartures()[0].outcome, 'returned');
+  assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('PC4 former crew outlast the old archive limit and return to the job market if their employer closes', () => {
+  let g = newTestGame();
+  const person = g.company.crew.find((member) => !member.isFounder && !member.isPartner);
+  assert.ok(g.dismissCrew(g.company.crew.indexOf(person)).ok);
+  const [initial] = g.getCrewDepartures();
+  const raw = g.toSave();
+  const [original] = raw.crewDepartures.cases;
+  for (let i = 2; i <= 55; i++) {
+    const name = `Former Crew ${i}`;
+    const copy = { ...original.person, name };
+    delete copy.personnelId;
+    raw.crewDepartures.cases.push({ ...original, name, person: copy, id: `CD-${i}` });
+  }
+  g = GameSession.fromSave(raw);
+  g.day = initial.closes + 1;
+  g.demand.vesta.competition.firms.entrant.review = g.day + 20;
+  g.demand.vesta.accounts.entrant = 27000;
+  advanceDepartures(g);
+  assert.equal(g.getCrewDepartures()[0].employer, 'keelbridge');
+  g.demand.vesta.competition.firms.entrant.model = 'closed';
+  g.day++;
+  advanceDepartures(g);
+  g = roundTrip(g);
+  const crew = g.getCrewDepartures();
+  assert.equal(crew.length, 55);
+  assert.equal(crew[0].outcome, 'moved');
+  assert.equal(crew[0].employer, null);
+  assert.ok(crew[0].person.career.service[0].detail.includes('ceased operations'));
+  assert.ok(crew.every((record) => record.person));
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

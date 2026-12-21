@@ -14,7 +14,8 @@ import * as Regions from './Regions.js';
 import * as Work from './Work.js';
 import { holdFree } from './Trade.js';
 import { captainRecord } from './FleetCalls.js';
-import { jobExperience } from './CrewCareer.js';
+import { jobExperience, recordPosting } from './CrewCareer.js';
+import { recordCrewRelations } from './CrewRelations.js';
 import { credentialOdds } from './CrewCredentials.js';
 import { contractGrowth } from './Growth.js';
 import { recordSurveyJob } from './SurveyCharts.js';
@@ -175,8 +176,16 @@ export function setGroupOrder(s, id, action, value, memberId) {
   }
   if (group.run) return s.say('Wait for the current fleet voyage to settle.', false);
   if (action === 'duty' && valid(FLEET_JOBS, value)) group.duty = value;
-  else if (action === 'commander' && (value === '' || (group.members.some((member) => member.id === value) && memberShip(s, value).captain))) group.commander = value || null;
-  else if (action === 'role' && valid(FLEET_ROLES, value)) {
+  else if (action === 'commander') {
+    const ship = group.members.some((member) => member.id === value) ? memberShip(s, value) : null;
+    if (value !== '' && !ship?.captain?.isFit) return s.say('Choose a fit captain serving in this fleet.', false);
+    const changed = group.commander !== (value || null);
+    group.commander = value || null;
+    if (changed && ship?.captain) {
+      recordPosting(s, ship.captain, ship, `Appointed fleet commander of ${group.name}`);
+      return s.say(`${ship.captain.name} now commands ${group.name} from ${ship.name}.`);
+    }
+  } else if (action === 'role' && valid(FLEET_ROLES, value)) {
     const member = group.members.find((item) => item.id === memberId);
     if (!member) return s.say('That ship is no longer in this fleet.', false);
     member.role = value;
@@ -729,6 +738,7 @@ function settleGroup(s, group) {
   const companyCrew = new Map([...s.company.crew, ...s.fleet.flatMap((entry) => entry.crew), ...(s.officeRoster()?.crew ?? [])]
     .map((person) => [person.name, person]));
   const training = [];
+  const captains = [];
   for (const { id, role } of group.members) {
     const view = memberView(s, id);
     const crew = view.company.crew;
@@ -750,6 +760,8 @@ function settleGroup(s, group) {
       if (damage > 0) noteJobMoment(jobMemory, s.day, `The fleet job damaged the hull (${damage} points).`, crew.filter((person) => witnesses.includes(person)));
     }
     const participants = crew.filter((person) => witnesses.includes(person));
+    if (participants.includes(view.ship.captain)) captains.push(view.ship.captain);
+    recordCrewRelations(s, witnesses, result, rules.name);
     const actor = manifest?.type ? participants.find(({ name }) => name === manifest.lead) : view.getContractSkill(duty).actor;
     jobExperience(s, participants, view.ship, duty, result, actor, (...args) => view.grantXp(...args), { toLog: false, shipId: id });
     contractGrowth(s, participants, view.ship, duty, result, actor, { toLog: false });
@@ -757,6 +769,7 @@ function settleGroup(s, group) {
     rememberJob(s.day, witnesses, view.ship, jobMemory, result, { actor });
     if (result === 'SUCCESS' && id !== FLAGSHIP && view.ship.captain) captainRecord(view.ship.captain, s.day, id).jobs += 1;
   }
+  recordCrewRelations(s, captains, result, rules.name);
   const measured = job.departureCosts != null ? {
     runningCost: Math.max(0, group.costs - job.departureCosts), estimatedCosts: job.estimatedCosts, automatic: job.automatic === true
   } : {};

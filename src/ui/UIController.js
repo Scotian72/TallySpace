@@ -45,7 +45,7 @@ import { availableCommandReview, commandReadiness, trainingView } from '../engin
 import { credentialView } from '../engine/CrewCredentials.js';
 import { FIELD_ASSESSMENT } from '../data/crewCredentials.js';
 import { careQuote } from '../engine/PortCare.js';
-import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES, shipJobCrew } from '../engine/Fleet.js';
+import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES, internalCaptainBlocker, shipJobCrew } from '../engine/Fleet.js';
 import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js';
 import { REACH_RULES, RIVAL, CONDITIONS, standingLabel, relationLabel, rivalMood } from '../data/reach.js';
 import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes.js';
@@ -330,6 +330,17 @@ export default class UIController {
         this.chartQuery = e.target.value;
         this.refreshChartResults();
       }
+      if (e.target.id === 'former-crew-query') {
+        const query = e.target.value.trim().toLowerCase();
+        const list = this.el('crew-departures');
+        let shown = 0;
+        for (const row of list.querySelectorAll('[data-former-crew]')) {
+          const match = row.dataset.formerCrew.toLowerCase().includes(query);
+          row.classList.toggle('former-crew-filtered', !match);
+          shown += Number(match);
+        }
+        this.el('former-crew-results').textContent = shown ? `${shown} contact${shown === 1 ? '' : 's'}` : 'No matching contacts.';
+      }
     });
     document.addEventListener('change', (e) => {
       const target = e.target.closest('select[data-action]');
@@ -448,8 +459,11 @@ export default class UIController {
       if (this.el('modal-root').hidden) this.stationDeck.focus();
       return;
     }
-    if (action === 'crew-section') {
+    if (action === 'crew-section' || action === 'hq-personnel') {
+      if (action === 'hq-personnel') this.showTab('crew');
       const section = this.el(arg);
+      if (arg === 'personnel-panel' && section) section.open = true;
+      if (section?.tagName === 'DETAILS') section.querySelector('summary')?.focus({ preventScroll: true });
       section?.focus({ preventScroll: true });
       section?.scrollIntoView({ block: 'start' });
       return;
@@ -3182,21 +3196,27 @@ export default class UIController {
   }
 
   personnelDetail(s, row, postings) {
-    const { id, index, person, entry, ship, port, role, command, captain, boundary, wage, eta } = row;
+    const { id, index, person, entry, ship, port, role, command, captain, group, leadsFleet, boundary, wage, eta } = row;
     const ordinary = id !== 'derelict';
     const disabled = s.guard() ? 'disabled' : '';
     const berths = ordinary && !person.isFounder && !eta ? postings.filter((posting) => posting.id !== id
       && posting.id !== 'derelict' && (!person.isPartner || posting.id !== 'office') && !posting.underway
       && posting.port === ship.location && posting.berths > posting.crew) : [];
+    const commands = id === 'flagship' && !person.isFounder ? s.fleet.filter((posting) => !posting.ship.captain)
+      .map((posting) => ({ id: posting.id, name: posting.ship.name, blocker: internalCaptainBlocker(s, posting, person) })) : [];
+    const commandShip = group?.commander === FLAGSHIP ? s.ship : s.getFleetShip(group?.commander)?.ship;
+    const superior = person.isFounder ? null : ((!captain ? ship.captain?.name : !leadsFleet ? commandShip?.captain?.name : null) ?? s.founder?.name);
     return `<article id="personnel-detail" tabindex="-1" class="contact-dispatch">
       <div class="panel-head">${avatar(person, 48)}<h3>${esc(person.name)}</h3></div>
       <p class="subtext">${esc(role)} · ${esc(ship.name)} · ${money(wage)}/day
         ${port ? ` · ${eta ? 'En route to ' : ''}${esc(port.short)}${eta ? ` · ETA day ${eta}` : ''}` : ''}</p>
+      ${superior ? `<p class="subtext">Reports to ${esc(superior)}</p>` : ''}
       <div class="skills"><span>CMD <b>${person.attributes.command}</b></span><span>NAV <b>${person.attributes.navigation}</b></span>
         <span>ENG <b>${person.attributes.engineering}</b></span><span>TAC <b>${person.attributes.tactical}</b></span></div>
       <p class="subtext">Morale ${Math.round(person.morale)} · fatigue ${Math.round(person.fatigue)}${!person.isFit ? ` · injured ${person.injuredDays} more day(s)` : ''}</p>
       ${boundary ? `<p class="subtext">${esc(boundary)}</p>` : ''}
       ${this.crewExperience(person)}
+      ${this.crewRelationships(s, person)}
       ${entry || id === 'flagship' ? this.officerRow(s, person, index, entry) : ''}
       ${ordinary ? this.careerProgress(s, person, ship, id, index) : ''}
       ${this.crewRenameForm(s, person, id, index)}
@@ -3205,12 +3225,27 @@ export default class UIController {
           ${disabled || !person.isFit ? 'disabled' : ''}>${command.ready ? 'Appoint captain' : 'Appoint trial captain'}</button>
         <button type="button" class="btn-ghost" data-action="fleet-command" data-arg="successor|${esc(id)}|${index}" ${disabled}>Name as deputy</button>
       </div>` : ''}
+      ${commands.map(({ id: target, name, blocker }) => `<div class="controls">
+        <button type="button" class="btn-secondary" data-action="route-captain" data-arg="${esc(target + '|' + person.name)}"
+          ${disabled || blocker ? 'disabled' : ''}>${command.ready ? 'Promote to captain' : 'Appoint trial captain'} · ${esc(name)}</button>
+        ${blocker ? `<span class="subtext">${esc(blocker)}</span>` : ''}</div>`).join('')}
+      ${captain && group && !leadsFleet ? `<div class="controls">
+        <button type="button" class="btn-secondary" data-action="fleet-command" data-arg="order|${esc(group.id)}|commander|${esc(id)}"
+          ${disabled || group.run || !person.isFit ? 'disabled' : ''}>Appoint fleet commander · ${esc(group.name)}</button>
+        ${group.run ? '<span class="subtext">The fleet must finish its current voyage.</span>' : ''}</div>` : ''}
       ${berths.length ? `<div class="crew-transfer"><label><span>Transfer to a co-docked posting</span>
         <select aria-label="Transfer destination for ${esc(person.name)}">${berths.map((posting) => `<option value="${esc(posting.id)}">${esc(posting.name)} · ${posting.berths - posting.crew} free</option>`).join('')}</select></label>
         <button type="button" class="btn-secondary" data-action="fleet-transfer-between" data-ship="${esc(id)}" data-index="${index}" ${disabled}>Transfer ${esc(person.name)}</button>
       </div>` : ''}
       ${port ? `<button type="button" class="link-btn" data-action="company-port" data-arg="${esc(port.id)}">Show ${esc(port.short)} on chart</button>` : ''}
     </article>`;
+  }
+
+  crewRelationships(s, person) {
+    const ties = s.getCrewRelationships(person);
+    if (!ties.length) return '';
+    return `<details><summary>Working relationships · ${ties.length}</summary><ul class="fleet-reports">${ties.map(({ name, label, day, moment }) =>
+      `<li><strong>${esc(label)} · ${esc(name)}</strong><br><span class="subtext">Day ${day} · ${esc(moment)}</span></li>`).join('')}</ul></details>`;
   }
 
   renderCrew(s, m) {
@@ -3267,29 +3302,38 @@ export default class UIController {
 
   formerCrewPanel(s, records) {
     if (!records.length) return '';
-    const active = records.filter(({ outcome }) => !outcome);
-    const history = records.filter(({ outcome }) => outcome).slice(0, 10);
+    const active = records.filter(({ person }) => person);
+    const history = records.filter(({ person }) => !person).slice(0, 10);
     const disabled = Boolean(s.guard());
     return `<section class="panel" id="crew-departures" tabindex="-1">
-      <div class="panel-head"><h2>Former crew</h2>${active.length ? `<span class="subtext">${active.length} still at their departure ports</span>` : ''}</div>
+      <div class="panel-head"><h2>Former crew</h2>${active.length ? `<span class="subtext" role="status" id="former-crew-results">${active.length} contact${active.length === 1 ? '' : 's'}</span>` : ''}</div>
+      ${active.length ? '<label><span>Find former crew</span> <input id="former-crew-query" type="search" placeholder="Name, port, or employer" maxlength="80"></label>' : ''}
       ${active.length ? `<ul class="recruits">${active.map((record) => {
-        const station = systemById[record.port];
+        const station = systemById[record.contact];
+        const employer = COMPANY_BY_ID[record.employer];
         const options = record.targets.filter(({ free }) => free > 0);
         const status = !record.willing ? 'Declined another berth with your company.'
-          : record.ready ? `Available through day ${record.closes}.` : `Will discuss a berth from day ${record.opens}.`;
-        return `<li class="recruit">${avatar(record.person, 48)}
+          : record.ready ? (employer ? 'Willing to discuss a transfer at their crew office.'
+            : record.outcome === 'moved' ? 'Looking for a berth.' : `Taking local offers through day ${record.closes}.`)
+            : `${employer ? 'Committed to their current posting' : 'On shore leave'} through day ${record.availableFrom - 1}.`;
+        return `<li class="recruit" data-former-crew="${esc([record.name, station?.name, employer?.name].filter(Boolean).join(' '))}">${avatar(record.person, 48)}
           <div class="crew-body">
             <strong>${esc(record.name)}</strong>
-            <p class="subtext">Day ${record.day} · ${esc(record.label)} · ${esc(station.name)}</p>
+            <p class="subtext">Day ${record.day} · ${esc(record.label)} · ${esc(systemById[record.port].short)}</p>
+            <p><strong>${esc(employer ? employer.name : 'Between berths')}</strong> · ${esc(station?.name ?? 'Outside your current charts')}<br>
+              <span class="subtext">${record.sighting ? 'Last posting confirmed day ' + record.sighting.day : 'Departure port'}</span></p>
             <p>${esc(status)}</p>
             ${record.terms ? `<p class="subtext">${money(record.terms.wage)}/day base pay · ${money(record.terms.signing)} signing payment
               ${record.terms.safeDays ? ` · ${record.terms.safeDays} days of civilian duties` : ''}</p>` : ''}
+            ${this.crewRelationships(s, record.person)}
+            ${record.person.career?.service?.length ? `<details><summary>Service record</summary><ul class="fleet-reports">${record.person.career.service.map(({ day, ship, detail }) =>
+              `<li>Day ${day} · ${esc(ship)} · ${esc(detail)}</li>`).join('')}</ul></details>` : ''}
           </div>
           ${record.targets.length ? `<div class="crew-transfer"><label><span>Ship berth</span><select aria-label="Ship for ${esc(record.name)}">${options.map(({ id, name }) =>
               `<option value="${esc(id)}">${esc(name)}</option>`).join('') || '<option value="">All docked ships are full</option>'}</select></label>
             <button type="button" class="btn-secondary" data-action="rehire-crew" data-arg="${esc(record.id)}"
               ${disabled || !options.length || s.company.cash < record.terms.signing ? 'disabled' : ''}>Rehire ${esc(record.name)}</button></div>`
-            : record.willing ? `<button type="button" class="btn-secondary" data-action="company-port" data-arg="${esc(record.port)}">Find ${esc(station.short)}</button>` : ''}
+            : station ? `<button type="button" class="btn-secondary" data-action="company-port" data-arg="${esc(station.id)}">Find ${esc(station.short)}</button>` : ''}
         </li>`;
       }).join('')}</ul>` : ''}
       ${history.length ? `<details ${active.length ? '' : 'open'}><summary>Where people went</summary><ul class="fleet-reports">${history.map((entry) =>
@@ -3656,6 +3700,8 @@ export default class UIController {
           <div class="kv"><span>Company loan</span><strong>${s.loan.balance > 0 ? money(s.loan.weeklyPayment) + '/week · day ' + s.loan.nextDueDay : 'Paid off'}</strong></div>
         </div>
         <div class="controls">${jump('hq-roster', 'Ship roster')}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
+          <button type="button" class="link-btn" data-action="hq-personnel" data-arg="personnel-panel">Personnel and promotions</button>
+          ${s.getCrewDepartures().length ? '<button type="button" class="link-btn" data-action="hq-personnel" data-arg="crew-departures">Find former crew</button>' : ''}
           ${Object.keys(s.outposts.projects).length ? jump('hq-colony-supply', 'Colony supply') : ''}</div>
       </section>
       <section class="panel" aria-labelledby="hq-attention">

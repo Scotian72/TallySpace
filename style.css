@@ -379,6 +379,7 @@ select, input {
 .recruits { list-style: none; padding: 0; margin: 0.4rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0.6rem; }
 .recruit { display: flex; gap: 0.6rem; align-items: center; border: 1px solid var(--line-2); border-radius: 10px; padding: 0.6rem; background: var(--card); }
 .recruit > button { flex: none; }
+.recruits > .former-crew-filtered { display: none; }
 
 /* ------------------------------------------------------------ finances */
 .fin-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }

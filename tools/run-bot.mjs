@@ -186,6 +186,8 @@ for (const ship of start === 'derelict' ? specialties.map((sp) => ({ id: sp, nam
     if (r.invariantFailures.length) console.log('   ↳', r.invariantFailures[0].reasons.join(' | '));
   }
   const avg = (k) => Math.round(rows.reduce((s, r) => s + (r[k] ?? 0), 0) / rows.length);
+  const employed = rows.reduce((sum, row) => sum + row.formerCrewEmployed, 0);
+  if (employed) console.log(`  Former crew · ${employed} employed by other carriers at the end of these runs`);
   const paid = rows.filter((r) => r.paidOffDay);
   const lost = rows.filter((r) => r.status === 'lost');
   const openDefaults = rows.filter((r) => r.loanInDefault).length;
