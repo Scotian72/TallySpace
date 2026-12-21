@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.86)
+## 1. Where things stand (v3.6.87)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 
@@ -33,6 +33,8 @@ V3.6.84 lets HQ sell real surplus on a supply run's return leg when the owner au
 V3.6.85 starts the next priority block with browser save recovery, restricted freight cash reconciliation, upkeep and supplies on the HQ colony cards, and estimates for freight with or without a return sale. The [56-day replay](FREIGHT-ACCOUNTS-v3.6.85.md) balances the freight account and makes the remaining colony operating deficits visible.
 
 V3.6.86 gives HQ a working-cash floor, a seven-day ceiling, and an authorized emergency reserve. The desk uses estimated arrivals, shuttle operations and local output to warn ahead of a shortage. Buyer cash now limits bookings across goods as well as by lot. The [stress test](COLONY-STRESS-v3.6.86.md) follows both sites through higher fuel prices and restricted funding, a complete return cargo loss, and exhausted buyer funds.
+
+V3.6.87 puts urgent ship and colony decisions in one HQ queue. Hull accounts keep 28 days of time and money, with shared formation pay accounted for separately. The yard can forecast an additional ship from current local work, named crew, and cash or financing. Assignment cards preview the acting officer and crew restrictions. The [five-ship replay](HQ-DECISIONS-v3.6.87.md) records the cost of keeping an idle hauler.
 
 V3.6.73 grows the frontier claim into an orbital station and a parts factory. The company ships in inputs, ships out surplus through a finite staging buyer, and posts armed guards. Rival approaches now produce notices and battle reports, with repairable infrastructure damage and lost inventory when a watch fails.
 
@@ -257,6 +259,17 @@ Fleet jobs now distinguish cargo, escort, strike, survey, science and support hu
 
 ### Phase 4b: Story that builds over time
 This is where the multi-book approach fits: a captain and crew who carry forward.
+
+### Personnel and delegated command
+
+- Start with a personal roster. The founder meets recruits and chooses their officers. As ships are added, let captains fill routine berths within approved pay, experience and staffing rules. A staffing desk can recruit across ports, arrange travel and ask the owner to resolve exceptions. Keep important hires and promotions available to the player directly.
+- Keep durable records for people who served with the player. A change of command, transfer to a shore role, retirement or a move to a rival changes the character's employer, post and contacts. Keep the person, their history and the last confirmed whereabouts. A former chief engineer might now run a dock or serve a rival captain. Death ends their career and leaves their record.
+- Build promotions around demonstrated work and personal choice. An officer can accept command, prefer a specialist billet, or choose a shore posting. Captains nominate officers, fleet commanders manage captains, and colony or business managers handle funded hiring in their own area. The owner can step in. Changes in reporting lines preserve crew histories, existing wages and open promises.
+- Base working relationships on events people witnessed and values they disagree on, such as safety, fairness, loyalty and risk. Track trust in the founder, professional respect and chemistry with teammates separately. Friends can disagree on a hard order. Rival officers can still perform well together. Keep these relationships non-romantic.
+- Scope authority by actual responsibility. A fleet commander can approve routes or spend within a limit. A colony governor can hire for facilities, address shortages and commission paid relief. Regional authority follows the ability to staff and fund several holdings. HQ receives decisions outside each person's mandate. Departed people stay discoverable through credible sightings, employers or contacts.
+
+### Character arcs
+
 - ~~Authored crew arcs~~ (done in v2.7: six characters, 15 story beats, flags in the save). Next: arcs for the starting companions, and for the founder's background (the Corporate Defector's old firm sends a debt collector).
 - **Crew relationships:** pairs build trust or friction (the species friction system becomes per-person).
 - ~~Standing per station~~ (v2.5) and ~~faction control and crises~~ (v3.5). Next, tie later contracts and crew beats to settled conflicts.

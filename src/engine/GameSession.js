@@ -80,6 +80,7 @@ import * as Course from './Course.js';
 import * as Combat from './Combat.js';
 import * as Trade from './Trade.js';
 import { bookFlagshipFinance, loadOperations, recordOperations } from './OperatingAccounts.js';
+import { beginWatches, finishWatches, loadUtilization } from './FleetUtilization.js';
 import { consumeVoyageStores, loadProvisionOrder, provisionNote, provisionQuote, restoreVoyageStores } from './VoyageStores.js';
 import { advanceYardWork, hullService, restoreHullService, serviceBlocker, serviceHull } from './HullLifecycle.js';
 import * as Factions from './Factions.js';
@@ -334,6 +335,7 @@ export default class GameSession {
       restoreVoyageStores(ship);
       restoreHullService(ship, s.day, false);
       if (fields.operations) ship.operations = loadOperations(fields.operations, s.day);
+      if (fields.utilization) ship.utilization = loadUtilization(fields.utilization, s.day);
       ship.captain = Number.isInteger(captainIndex) ? company.crew[captainIndex] ?? null : null;
       return ship;
     });
@@ -1924,8 +1926,10 @@ export default class GameSession {
     if (this.course && !this.ship.travelPlan) Course.continueCourse(this);
     if (!this.canAdvance()) return this.day;
     this.day += 1;
+    const watch = beginWatches(this);
     Characters.expireWaypointBerths(this);
     this.runDailySimulation();
+    finishWatches(this, watch);
     return this.day;
   }
 

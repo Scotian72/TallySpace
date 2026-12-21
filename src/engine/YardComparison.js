@@ -1,17 +1,20 @@
 // Compare today's posted work using a new crew and an empty hold. The quote
 // never generates an offer, buys fittings, reserves cargo or moves a real ship.
 import { CONTRACT_TYPES } from '../data/rules.js';
-import { FRAMES, SHIP_CLASSES } from '../data/shipyard.js';
+import { FRAMES, SHIP_CLASSES, SHIPYARD_RULES } from '../data/shipyard.js';
 import { laneDays, systemById } from '../data/systems.js';
 import { companyCanPost } from './CompanyMarket.js';
+import { survivorHireBlocker } from './Characters.js';
+import { cashProjection } from './CashPlan.js';
+import { commandReadiness } from './CrewCareer.js';
 import { plotCourse } from './Course.js';
 import CrewMember from './CrewMember.js';
 import { HIRED_ESCORT_BONUS, yardTenders } from './Demand.js';
-import { fleetLaneOpen, fleetView, quoteFleetShip } from './Fleet.js';
+import { fleetLaneOpen, fleetView, quoteFleetShip, yardDutyBlocker } from './Fleet.js';
 import { miningDronesReady, storePrices } from './FlightEquipment.js';
 import { gateBlocker } from './Regions.js';
 import { travelDelay } from './Reach.js';
-import { buildShip, designPrice, normalizeDesign } from './ShipBuilder.js';
+import { buildShip, designPrice, designStats, normalizeDesign } from './ShipBuilder.js';
 import { designYardBlocker, getShipMarket } from './Shipyard.js';
 import { reservedFor } from './Trade.js';
 
@@ -22,9 +25,9 @@ function localOffers(s, port) {
   return [...board, ...yardTenders(s, port)];
 }
 
-function quoteCrew(s, ship, contract, wage) {
+function quoteCrew(s, ship, contract, wage, roster) {
   const count = Math.max(ship.minCrew, Math.min(contract.requiredCrewMinimum ?? 1, ship.maxCrew));
-  const crew = Array.from({ length: count }, (_, index) => new CrewMember({
+  const crew = roster ?? Array.from({ length: count }, (_, index) => new CrewMember({
     name: index === 0 ? 'Captain' : `Crew ${index + 1}`, wage, fatigue: 0,
     attributes: { command: index === 0 ? 60 : 55, navigation: 55, engineering: 55, tactical: 55, medicine: 55 }
   }));
@@ -46,18 +49,19 @@ function returnCourse(view, origin, destination) {
   return course;
 }
 
-function evaluate(s, candidate, offer, wage) {
+function evaluate(s, candidate, offer, wage, roster) {
   const { contract, hire } = offer;
   const { origin, destination } = contract;
   const model = buildShip({ ...candidate, location: origin, day: s.day });
-  const view = quoteCrew(s, model, contract, wage);
+  const view = quoteCrew(s, model, contract, wage, roster);
   const finance = quoteFleetShip(s, { price: candidate.value });
   const row = { name: candidate.name, price: candidate.value, crew: model.crewCount, dailyPay: view.dailyWages,
     finance: { down: finance.downPayment, weekly: finance.weeklyPayment,
       addedWeekly: Math.max(0, finance.weeklyPayment - finance.currentWeekly), blocker: finance.financeBlocker } };
   const load = reservedFor(view, contract);
   const block = (blocker) => ({ ...row, blocker });
-  const blocker = candidate.blocker ?? offer.blocker
+  const blocker = (roster && roster.length < model.minCrew ? `Needs ${model.minCrew} fit crew. ${roster.length} can be staffed here.` : null)
+    ?? candidate.blocker ?? offer.blocker
     ?? (CONTRACT_TYPES[contract.type]?.illegal ? 'Company captains do not take shadow jobs.' : null)
     ?? (load > view.getCargoCapacity() ? `Needs ${load} cargo spaces. This fit has ${view.getCargoCapacity()}.` : null)
     ?? view.getContractFitBlocker(contract)
@@ -109,4 +113,105 @@ export function yardComparison(s, { design, alternate, selection, contractId } =
   return { offers, offer, wage, compareTo, presets, market,
     quotes: offer ? [quoteNew(draft, 'Current design · ' + FRAMES[draft.frame].name), other].filter(Boolean)
       .map((candidate) => evaluate(s, candidate, offer, wage)) : [] };
+}
+
+const berthDays = 14;
+const reviewDays = 28;
+const commandScore = (person) => person.effectiveSkill('command') + (commandReadiness(person).ready ? 25 : 0);
+
+function localStaff(s, model) {
+  const donors = [{ id: 'flagship', ship: s.ship, crew: s.company.crew },
+    ...s.fleet.filter((entry) => !yardDutyBlocker(s, entry))];
+  const transferable = donors.flatMap(({ id, ship, crew }) => {
+    if (ship.travelPlan || ship.activeContract || ship.location !== model.location || ship.yardWork) return [];
+    const fit = crew.filter(({ isFit }) => isFit).length;
+    return crew.filter((person) => person !== ship.captain && !person.isFounder && person.isFit
+      && !person.leavingForPay && !person.safetyNoticeDay)
+      .sort((a, b) => commandScore(b) - commandScore(a))
+      .slice(0, Math.max(0, fit - (ship.minCrew ?? 1)))
+      .map((person) => ({ person, source: ship.name, hired: false, currentPay: s.crewDailyPay(person, id === 'flagship' ? null : s.getFleetShip(id)) }));
+  });
+  const applicants = s.recruitSystem === model.location ? s.company.availableCrew : [];
+  const hires = applicants.filter((person) => person.isFit && !survivorHireBlocker(s, person))
+    .map((person) => ({ person, source: 'Local applicant', hired: true, currentPay: 0 }));
+  const workers = [...transferable, ...hires].slice(0, model.minCrew)
+    .sort((a, b) => commandScore(b.person) - commandScore(a.person));
+  const roster = workers.map(({ person }) => Object.assign(Object.create(Object.getPrototypeOf(person)), person, { post: null }));
+  const view = quoteCrew(s, model, {}, 0, roster);
+  const signing = roster.reduce((total, person, i) => total + (workers[i].hired ? view.crewDailyPay(person) : 0), 0);
+  return { roster, workers: workers.map(({ person, source }, index) => ({ name: person.name, source, captain: index === 0,
+    ready: commandReadiness(person).ready })), signing, missing: model.minCrew - roster.length, crew: model.minCrew,
+    pay: view.dailyWages, existingPay: workers.reduce((total, row) => total + row.currentPay, 0) };
+}
+
+function financialOutlook(s, candidate, staff, quote, wait, berth) {
+  const base = cashProjection(s, wait + berthDays);
+  const projected = wait ? base.rows[wait - 1].cash : s.company.cash;
+  const firstBill = quote.owed > 0 ? Math.max(s.day + wait + 1, s.loan.nextDueDay) : s.day + wait + 14;
+  const idle = staff.pay - staff.existingPay + berth;
+  function mode(financed) {
+    const upfront = financed ? quote.downPayment : quote.due;
+    const changesLoan = financed && quote.principal > 0;
+    const addedWeekly = changesLoan ? quote.weeklyPayment - quote.currentWeekly : 0;
+    const missingPay = staff.missing * (s.payScales?.crew || 180);
+    let cash = projected - upfront - staff.signing;
+    const onDelivery = cash;
+    let firstGap = cash < 0 ? s.day + wait : null;
+    for (const row of base.rows.slice(wait)) {
+      const ordinary = row.wages + row.dockFees + row.rent + (row.station ?? 0);
+      const addedBill = row.day >= firstBill && (row.day - firstBill) % 7 === 0;
+      cash -= ordinary + idle + missingPay + (changesLoan ? (addedBill ? quote.weeklyPayment : 0) : row.loan);
+      if (cash < 0) firstGap ??= row.day;
+    }
+    const deposit = candidate.deposit ?? 0;
+    const blocker = candidate.blocker ?? (financed ? quote.financeBlocker : quote.outrightBlocker)
+      ?? (deposit > s.company.cash ? 'The yard deposit exceeds today’s cash.' : null);
+    return { upfront, onDelivery, closing: cash, firstGap, addedWeekly, blocker,
+      standby: Math.round((idle + missingPay) * 7 + addedWeekly) };
+  }
+  return { financed: mode(true), cash: mode(false) };
+}
+
+export function fleetAcquisition(s, { design, selection } = {}) {
+  const port = s.ship.location;
+  if (s.ship.travelPlan || !s.hasShipyard(port)) return null;
+  const draft = normalizeDesign(design);
+  const draftStats = designStats(draft);
+  const plan = { id: 'new-design', name: 'Current design · ' + FRAMES[draft.frame].name, design: draft, value: draftStats.price,
+    deposit: Math.round(draftStats.price * SHIPYARD_RULES.orderDeposit), wait: draftStats.buildDays,
+    blocker: designYardBlocker(draft, port) ?? (s.shipOrder ? 'The yard already has an order in the book.' : null) };
+  const market = getShipMarket(s).flatMap((listing) => {
+    const cls = SHIP_CLASSES[listing.classId];
+    return cls ? [{ ...listing, design: cls.design, value: listing.price, wait: 0 }] : [];
+  });
+  const order = s.shipOrder?.yard === port ? s.shipOrder : null;
+  const ordered = order ? [{ ...order, id: 'ordered', value: order.price, paid: order.deposit, wait: Math.max(0, order.readyDay - s.day), deposit: 0 }] : [];
+  const candidates = [...market, ...ordered, plan];
+  const candidate = candidates.find(({ id }) => id === selection) ?? candidates[0];
+  const model = buildShip({ ...candidate, location: port, day: s.day });
+  const quote = quoteFleetShip(s, { price: candidate.value, paid: candidate.paid ?? 0 });
+  const berth = s.getFleetDockFee(port);
+  const { roster, ...staff } = localStaff(s, model);
+  const offers = localOffers(s, port).filter(({ contract }) => !CONTRACT_TYPES[contract.type]?.illegal);
+  // One-off tenders need an earned assignment before a second hull can rely on them.
+  const listed = offers.filter(({ source }) => source === 'Public contract board');
+  const feasible = listed.map((offer) => ({ offer, quote: evaluate(s, candidate, offer, 0, roster) }))
+    .filter(({ quote: q }) => !q.blocker);
+  const byProfit = (a, b) => b.quote.operatingNet / b.quote.days - a.quote.operatingNet / a.quote.days;
+  const profitable = feasible.filter(({ quote: q }) => q.operatingNet > 0).sort(byProfit);
+  const best = profitable[0];
+  const fit = { posted: listed.length, eligible: feasible.length, profitable: profitable.length,
+    otherTenders: offers.length - listed.length, best: best ? { type: best.offer.contract.type, to: best.offer.contract.destination,
+      expires: best.offer.contract.expiryDay, margin: best.quote.operatingNet, days: best.quote.days } : null };
+  const budget = financialOutlook(s, candidate, staff, quote, candidate.wait, berth);
+  const berthBurn = staff.pay + berth;
+  const idleDays = (mode) => {
+    if (!fit.best) return null;
+    const financing = mode.addedWeekly * reviewDays / 7;
+    const goodDays = Math.ceil((reviewDays * berthBurn + financing) / (berthBurn + fit.best.margin / fit.best.days));
+    return goodDays > reviewDays ? null : reviewDays - Math.max(0, goodDays);
+  };
+  return { candidates: candidates.map(({ id, name, value }) => ({ id, name, value })), selection: candidate.id, port,
+    readyDay: s.day + candidate.wait, deposit: candidate.deposit ?? 0, wait: candidate.wait, name: candidate.name, staff, fit, berth, budget, berthDays, reviewDays,
+    idleCash: idleDays(budget.cash), idleFinanced: idleDays(budget.financed) };
 }

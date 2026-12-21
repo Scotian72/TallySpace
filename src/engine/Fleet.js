@@ -9,6 +9,8 @@ import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
 import Ship from './Ship.js';
 import { loadOperations, recordOperations } from './OperatingAccounts.js';
+import { loadUtilization, noteSuitableOffer } from './FleetUtilization.js';
+import { assignmentCrew } from './AssignmentCrew.js';
 import { consumeVoyageStores, loadProvisionOrder, provisionNote, provisionQuote, restoreVoyageStores } from './VoyageStores.js';
 import { fleetBerth, restoreHullService, serviceBlocker } from './HullLifecycle.js';
 import { HULL_SERVICE } from '../data/shipOperations.js';
@@ -883,6 +885,11 @@ export function shipJobOffers(s, entry) {
     .map((job) => evaluateOffer(s, entry, view, job)).filter(Boolean);
 }
 
+export function shipJobCrew(s, entry, contract) {
+  const view = fleetView(s, entry);
+  return assignmentCrew(view, chooseTrainingLead(entry, view, contract));
+}
+
 export function approveShipJob(s, id, contractId, { staff = false, reserveFloor = 0 } = {}) {
   const entry = getFleetShip(s, id);
   const offer = entry && shipJobOffers(s, entry).find(({ contract }) => contract.id === contractId);
@@ -1304,6 +1311,9 @@ function portDay(s, entry, view) {
     report(s, entry, `${RIVAL.name} beat her to the ${best.type} job to ${systemById[best.destination].short}.`, false);
   }
   const ranked = offers.map((c) => evaluateOffer(s, entry, view, c)).filter(Boolean).sort((a, b) => b.perDay - a.perDay);
+  const bookable = ranked.find(({ contract, chance }) => (orders.authority === 'approval' || chance >= RISK_POLICIES[orders.risk].minChance)
+    && !planFleetLeg(s, entry, contract.destination, contract.durationDays, null, { reserveFloor: reserveBalance(s) }).blocker);
+  if (bookable) noteSuitableOffer(ship, s.day, bookable.contract);
   if (orders.authority === 'approval') {
     entry.jobOffers = [...entry.jobOffers.filter((offer) => offer.origin === here.id && offer.expiryDay >= s.day), ...ranked.map(({ contract }) => contract)].slice(0, F.offersPerDay);
     return;
@@ -1777,6 +1787,7 @@ export function deserializeFleet(list, toCrew, day) {
     restoreVoyageStores(ship);
     restoreHullService(ship, day, true);
     if (fields.operations) ship.operations = loadOperations(fields.operations, day);
+    if (fields.utilization) ship.utilization = loadUtilization(fields.utilization, day);
     ship.captain = Number.isInteger(captainIndex) ? crew[captainIndex] ?? null : null;
     ship.crewCount = crew.length;
     const orders = normalizeOrders(raw.orders);

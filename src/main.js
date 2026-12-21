@@ -234,6 +234,11 @@ const handlers = {
   },
   'frontier-freight-post': (payload) => commit(session.frontierFreightAction('post', payload)),
   'colony-supply-save': (payload) => commit(session.colonySupplyAction('save', payload)),
+  'hq-colony-operations': (port) => {
+    const result = session.outpostAction('select', port);
+    if (result.ok) ui.showTab('bridge');
+    commit(result);
+  },
   'colony-supply-budget': (payload) => commit(session.colonySupplyAction('budget', payload)),
   'colony-supply': (arg) => {
     const [action, id] = String(arg).split('|');
