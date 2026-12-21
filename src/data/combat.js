@@ -54,6 +54,12 @@ export const ENEMIES = {
     gunsFromThreat: 0.96, longWeapon: 'rail', plating: 'heavy',
     win: { xp: 20 }, surrender: { xp: 22 }, lose: { rep: -4, morale: -5 },
     blurb: 'The cutter reads your registry and invokes the regional warrant. It orders your ship to cut thrust.'
+  },
+  'trade-frigate': {
+    name: 'Faction interdiction squadron', ships: 'a navy frigate with an armed picket', evasion: 14, armour: 31, breakAt: 56, morale: 81,
+    gunsFromThreat: 1.04, longWeapon: 'missile', plating: 'heavy',
+    win: { xp: 25 }, surrender: { xp: 30 }, lose: { rep: -6, morale: -5 },
+    blurb: 'The frigate identifies your formation by registry and orders your ships off the trade lane.'
   }
 };
 

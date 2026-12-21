@@ -627,6 +627,20 @@ function receivePay(s, group, amount) {
   recordOperations(group, s.day, { income: amount });
 }
 
+export function receiveProtectionPay(s, group, amount) {
+  receivePay(s, group, amount);
+}
+
+export function launchInterdiction(s, group, to, threat) {
+  const from = dockedTogether(s, group);
+  if (!from || group.run || group.members.some(({ id }) => id === FLAGSHIP)) return false;
+  const leg = groupLeg(s, group, to, laneDays(systemById[from], systemById[to]));
+  if (leg.blocker) return false;
+  const result = launchGroup(s, group, leg, null, { automated: true });
+  if (result.ok) Remote.scheduleInterdiction(s, group, threat);
+  return result.ok;
+}
+
 export function recordCost(s, shipId, cost) {
   const group = taskFleetFor(s, shipId);
   if (!group) return;

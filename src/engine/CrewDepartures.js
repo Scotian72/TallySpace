@@ -17,6 +17,7 @@ const reasons = {
   arrears: { label: 'Resigned over unpaid wages', wait: 8 },
   surrender: { label: 'Released when their ship was surrendered', wait: 5 },
   theft: { label: 'Left ashore when their captain took the ship', wait: 5 },
+  defection: { label: 'Turned a ship over for a bounty', wait: 18 },
   safety: { label: 'Resigned after unsafe work', wait: 14 },
   command: { label: 'Resigned from command', wait: 10 },
   retired: { label: 'Retired from active service', wait: 1 }
@@ -62,7 +63,7 @@ export function recordDeparture(s, person, ship, reason) {
   const opens = s.day + reasons[reason].wait;
   const amicable = ['released', 'sale', 'surrender'].includes(reason);
   const willing = (person.loyalty >= 30 || (amicable && friends(s, person, s.founder)))
-    && (reason !== 'command' || (person.captainRecord?.trust ?? 50) >= 25);
+    && reason !== 'defection' && (reason !== 'command' || (person.captainRecord?.trust ?? 50) >= 25);
   identifyCrew(s, person);
   recordPosting(s, person, ship, reasons[reason].label + ' at ' + place.short);
   person.setCaptainStatus(false);

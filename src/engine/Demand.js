@@ -25,6 +25,7 @@ import RNG from './RNG.js';
 import { bookFlagshipFinance } from './OperatingAccounts.js';
 import { reserveStores } from './VoyageStores.js';
 import { freightSeason } from '../data/freightCircuits.js';
+import { collectProtection } from './PirateProtection.js';
 
 const short = (id) => systemById[id].short;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -625,7 +626,8 @@ function dispatchRival(s, route, tender, incumbent = null) {
     Competition.hireEscort(s, state, escort);
     if (escort) tender.escort = escort.name;
   }
-  Object.assign(tender, { phase: 'carrier', carrier, departed: s.day, due: s.day + days, risk, units: route.qty,
+  const protection = collectProtection(s, route, state, booking, carrier, hiresEscort);
+  Object.assign(tender, { phase: 'carrier', carrier, departed: s.day, due: s.day + days, risk: Math.min(100, risk + (protection?.risk ?? 0)), units: route.qty,
     role: 'haul', protection: hiresEscort ? 'hired' : null, booking });
   if (trial) tender.trial = true;
   delete tender.since;

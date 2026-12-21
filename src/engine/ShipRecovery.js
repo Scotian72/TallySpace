@@ -53,9 +53,18 @@ export function maybeStealShip(s, entry) {
     if (unpaid) s.log(captain.name + ' failed to take ' + entry.ship.name + ' during a wage dispute.');
     return false;
   }
+  return takeShip(s, entry, s.rng.pick(getawayPorts(s, entry.ship.location)), { unpaid });
+}
+
+export function surrenderForBounty(s, entry, destination) {
+  if (!entry?.ship.captain || entry.ship.travelPlan || entry.ship.activeContract || s.taskFleetFor(entry.id)?.run
+    || impoundBlocker(s, entry.id, entry.ship) || casesFor(s).filter(isOpen).length >= RULES.maxActive) return false;
+  return takeShip(s, entry, destination, { bounty: true });
+}
+
+function takeShip(s, entry, destination, { unpaid = false, bounty = false } = {}) {
   const { ship } = entry;
   const origin = ship.location;
-  const destination = s.rng.pick(getawayPorts(s, origin));
   const [stored] = Fleet.serializeFleet({ fleet: [entry] });
   stored.crew = [];
   stored.ship.captainIndex = null;
@@ -65,14 +74,16 @@ export function maybeStealShip(s, entry) {
   stored.jobOffers = [];
   const item = {
     id: `SR-${entry.id.slice(3)}-${s.day}`, name: ship.name, captain: ship.captain.name, stolenDay: s.day,
-    origin, location: destination, clue: origin, clueDay: s.day, locatedDay: null,
+    origin, location: destination, clue: bounty ? destination : origin, clueDay: s.day, locatedDay: bounty ? s.day : null,
     moveDay: s.day + RULES.moveEveryDays, expires: s.day + RULES.coolOffDays,
-    filed: null, receipt: null, outcome: null, closedDay: null, hull: stored
+    filed: null, receipt: null, outcome: null, closedDay: null, hull: stored, ...(bounty ? { custody: true } : {})
   };
   const cases = [item, ...casesFor(s)];
   const active = cases.filter(isOpen).length;
   s.shipRecovery = [...cases.filter(isOpen), ...cases.filter((record) => !isOpen(record)).slice(0, RULES.maxHistory - active)];
-  if (unpaid) {
+  if (bounty) {
+    for (const person of entry.crew) s.recordCrewDeparture(person, ship, person === ship.captain ? 'defection' : 'theft');
+  } else if (unpaid) {
     const mutineers = collaborators(entry, true);
     for (const person of entry.crew) {
       if (mutineers.includes(person)) {
@@ -96,8 +107,10 @@ export function maybeStealShip(s, entry) {
   s.fleet = s.fleet.filter((other) => other !== entry);
   s.fleetFollowUps = s.fleetFollowUps.filter((followUp) => followUp.entryId !== entry.id);
   if (s.pendingFleetCall?.entryId === entry.id) s.pendingFleetCall = null;
-  s.stats.fleetThefts = (s.stats.fleetThefts ?? 0) + 1;
-  s.log(`${item.captain} stole ${item.name} from ${stationName(origin)}${unpaid ? ' during a wage dispute' : ''}. The registry is open for a recovery claim.`);
+  const stat = bounty ? 'bountyDefections' : 'fleetThefts';
+  s.stats[stat] = (s.stats[stat] ?? 0) + 1;
+  s.log(bounty ? `${item.captain} handed over ${item.name} at ${stationName(destination)}. The registry is open for a recovery claim.`
+    : `${item.captain} stole ${item.name} from ${stationName(origin)}${unpaid ? ' during a wage dispute' : ''}. The registry is open for a recovery claim.`);
   return true;
 }
 
@@ -121,11 +134,12 @@ export function recoveryDay(s) {
   for (const item of casesFor(s).filter(isOpen)) {
     if (s.day > item.expires) {
       clearSoldCraft(s, item.hull);
-      closeCase(s, item, 'escaped', `${item.name} dropped out of the registry. The recovery window closed.`);
+      closeCase(s, item, 'escaped', item.custody ? `${item.name} was auctioned after the custody window closed.`
+        : `${item.name} dropped out of the registry. The recovery window closed.`);
       s.log(item.receipt);
       continue;
     }
-    if (s.day >= item.moveDay) {
+    if (!item.custody && s.day >= item.moveDay) {
       const ports = getawayPorts(s, item.location);
       if (ports.length) {
         item.location = s.rng.pick(ports);
@@ -142,6 +156,7 @@ export function recoveryDay(s) {
 }
 
 function afterReport(s, item) {
+  if (item.custody) return 'The faction registry already records the seizure.';
   if (item.filed) return 'The claim is already filed.';
   if (s.ship.travelPlan || Factions.ownerOf(s, s.ship.location) !== 'union' || Reach.securityOf(s, s.ship.location) < 60) {
     return 'File the claim at a secure Union port.';
@@ -160,6 +175,7 @@ function recoveryPrice(s, item, action) {
 
 function returnBlocker(s, item, action) {
   if (searchBlocker(s, item) || !item.locatedDay || item.location !== s.ship.location) return 'Trace the ship to its current berth first.';
+  if (action === 'seizure' && item.custody) return 'The ship is in faction custody. Negotiate its release.';
   if (action === 'seizure' && (!item.filed || Reach.securityOf(s, item.location) < 45)) return 'Seizure requires a filed claim and local port security of 45 or higher.';
   if (s.fleet.length + 1 >= operatorHullLimit(s.fleetCommand.chartered)) return 'Free a hull slot before taking the ship back.';
   if (s.company.cash < recoveryPrice(s, item, action)) return 'The company account cannot cover recovery.';
@@ -214,7 +230,7 @@ export function handleRecovery(s, id, action) {
 export function recoveryView(s) {
   return casesFor(s).map((item) => ({
     id: item.id, name: item.name, captain: item.captain, clue: item.clue, clueDay: item.clueDay, expires: item.expires,
-    outcome: item.outcome, receipt: item.receipt, filed: item.filed, located: Boolean(item.locatedDay),
+    outcome: item.outcome, receipt: item.receipt, filed: item.filed, located: Boolean(item.locatedDay), custody: item.custody === true,
     actions: isOpen(item) ? {
       file: afterReport(s, item), search: searchBlocker(s, item),
       seizure: returnBlocker(s, item, 'seizure'), seizurePrice: RULES.seizureFee,
@@ -243,7 +259,7 @@ export function loadRecovery(s, raw) {
       missingHulls.add(hull.id);
       cleaned.push({ id, name, captain, origin, location: item.location, clue, clueDay, stolenDay, expires, moveDay: item.moveDay,
         locatedDay: item.location === clue && validDay(item.locatedDay, s.day) ? item.locatedDay : null,
-        filed, receipt: null, outcome: null, closedDay: null, hull });
+        filed, receipt: null, outcome: null, closedDay: null, hull, ...(item.custody === true ? { custody: true } : {}) });
     } else if (['escaped', 'seizure', 'settlement'].includes(item.outcome) && validDay(item.closedDay, s.day)) {
       cleaned.push({ id, name, captain, origin, location: null, clue, clueDay, stolenDay, expires, moveDay: item.moveDay, locatedDay: null,
         filed, receipt: typeof item.receipt === 'string' ? item.receipt.slice(0, 260) : 'Case closed.', outcome: item.outcome, closedDay: item.closedDay, hull: null });

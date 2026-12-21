@@ -56,6 +56,8 @@ export function finalizeBotReport(report, session) {
   report.fleetProfit = (session.fleet ?? []).reduce((a, e) => a + e.totals.income - e.totals.costs, 0);
   report.fleetCalls = session.stats.fleetCalls ?? 0;
   report.fleetThefts = session.stats.fleetThefts ?? 0;
+  report.protectionIncome = session.stats.protectionIncome ?? 0;
+  report.bountyDefections = session.stats.bountyDefections ?? 0;
   report.fleetRecovered = session.stats.fleetRecovered ?? 0;
   report.flightDeck = { sorties: st.wingSorties ?? 0, scouts: st.wingScouts ?? 0, losses: st.wingLosses ?? 0 };
   report.robotics = { units: session.robotics.units.length, dutyDays: st.robotDutyDays ?? 0,

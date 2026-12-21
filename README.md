@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.90**. See the [current audit and freight playthrough](docs/FREIGHT-COMPETITION-v3.6.90.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.91**. See the [pirate protection playtest](docs/PIRATE-PROTECTION-v3.6.91.md), [systems audit](docs/FREIGHT-COMPETITION-v3.6.90.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -264,6 +264,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.91 — Protection watches, warships and defection bounties
+
+Assign two armed ships and a commander to a remote fleet on **Pirate raid** duty. Dock at the origin of a regular freight lane, clear its standing movement orders, and open **Pirate protection** in Fleet or on the Bridge chart. Demands take a share of a real carrier's freight fee when it pays. Carriers can refuse, and an escorted refusal leaves the normal voyage odds intact.
+
+The local faction can fund and dispatch a frigate squadron. Fleet battle orders and relief apply. A separate bounty can tempt the commander to turn in their own ship. The other ships remain yours, and the seized hull can be released for a fee at the custody port. [Playtest and balances](docs/PIRATE-PROTECTION-v3.6.91.md)
 
 ### v3.6.90 — Rival branches, freight circuits and Breakwater
 

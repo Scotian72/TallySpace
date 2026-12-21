@@ -252,6 +252,30 @@ export function newRouteLossGame() {
   return game;
 }
 
+export function newPirateWatchGame({ loyal = true, posture = 'avoid' } = {}) {
+  const game = newFleetCommandGame({ shipCount: 3, hulls: ['warden', 'warden'] });
+  game.day = 29;
+  game.loan.balance = 0;
+  const perform = (action, ...args) => {
+    const result = game.fleetCommandAction(action, ...args);
+    if (!result.ok) throw new Error(result.message);
+  };
+  perform('create', 'Spare Wake');
+  const [group] = game.fleetCommand.groups;
+  for (const entry of game.fleet) {
+    entry.ship.location = 'cinder-pipeside';
+    perform('assign', entry.id, group.id);
+    perform('order', group.id, 'role', 'strike', entry.id);
+  }
+  perform('order', group.id, 'duty', 'raid');
+  perform('order', group.id, 'battle-policy', posture);
+  const captain = game.getFleetShip(group.commander).ship.captain;
+  Object.assign(captain, { loyalty: loyal ? 93 : 14, morale: 78, greed: loyal ? 15 : 94 });
+  captain.captainRecord.trust = loyal ? 92 : 14;
+  game.market.stations['cinder-anchorage'].food.stock = 1;
+  return game;
+}
+
 export function newFormationTrainingGame({ seed = 1235 } = {}) {
   const game = newFleetCommandGame({ seed, shipCount: 6 });
   const cargo = game.fleet[0];

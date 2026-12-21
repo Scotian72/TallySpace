@@ -94,6 +94,8 @@ function changesToWatch(s) {
     routes: new Set(Object.entries(s.demand).filter(([, lane]) => lane.competition.owner === 'company').map(([id]) => id)),
     contests: new Set(s.getContestedRenewals().map(({ id, expiry }) => id + ':' + expiry)),
     circuits: Object.keys(s.freightCircuits).filter((id) => s.freightCircuits[id].active),
+    bounties: new Set(Object.values(s.pirateProtection.posts).filter(({ offer }) => offer).map(({ route, offer }) => route + ':' + offer.due)),
+    defections: s.stats.bountyDefections ?? 0,
     station: new Map(Object.values(s.outposts.projects).map((project) => [project.port, { online: project.online,
       incident: project.incidents?.local, opened: project.station?.opened, landed: project.colony?.opened, canLand: canLand(s, project),
       shortages: new Set(project.colony?.shortages ?? []) }])),
@@ -117,6 +119,9 @@ export function runSchedule(s, count) {
     if (s.company.cash < 0 && before.balance >= 0) return 'Cash went negative. Review your operating costs.';
     const fight = unansweredFights(s).find(({ id }) => !before.fights.has(id));
     if (fight) return `${fight.name} is under fire. Review the distress call in HQ.`;
+    if ((s.stats.bountyDefections ?? 0) > before.defections) return 'A commander surrendered a hull for a bounty. Check Fleet and ship recovery.';
+    const bounty = Object.values(s.pirateProtection.posts).find(({ route, offer }) => offer && !before.bounties.has(route + ':' + offer.due));
+    if (bounty) return `A faction offered ${bounty.offer.name} a bounty for turning in your ship. Review the deadline in Fleet.`;
     for (const { id, ship, rescue } of s.fleet) {
       if (rescue && !before.relief.has(id)) return `${ship.name} called for fuel relief.`;
       if (before.commands.get(id) && !ship.captain) return `${ship.name} needs a captain.`;

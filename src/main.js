@@ -358,6 +358,10 @@ const handlers = {
     commit(session.recoverWreck(Number(id), kind));
   },
   'pay-raid-warrant': (region) => commit(session.payRaidWarrant(region)),
+  'pirate-watch': (arg) => {
+    const [route, group, policy] = String(arg).split('|');
+    commit(session.setPirateProtection(route, group, policy));
+  },
   'hq-confirm-sale': ({ id, retain, dismantle }) => commit(session.sellFleetShip(id, { retain, dismantle })),
   'hull-service': (arg) => {
     const [id, action] = arg.split('|');

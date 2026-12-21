@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.90)
+## 1. Where things stand (v3.6.91)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.91 lets remote pirate fleets demand payments from scheduled NPC carriers. The local faction can fund a naval interception and a bounty offer to the commander. A defection gives the seized ship a custody case and leaves the other hulls under company control. [Both browser outcomes and operating costs](PIRATE-PROTECTION-v3.6.91.md)
 
 V3.6.90 adds ten seasonal freight circuits with paid return legs and rival branches funded by retained earnings. Classic careers can start from five ports. Breakwater March and two survey territories take the atlas to 30 regions, with 137 ports and 32 uninhabited survey sites. Local workers now give relevant employment histories, and an auxiliary must be on hold before the company pays tuition. [Current audit and route loss replay](FREIGHT-COMPETITION-v3.6.90.md)
 

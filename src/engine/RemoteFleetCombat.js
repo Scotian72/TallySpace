@@ -34,6 +34,13 @@ export function scheduleContact(s, group) {
   };
 }
 
+export function scheduleInterdiction(s, group, threat) {
+  const run = group.run;
+  const seed = (s.rng.seed ^ Math.imul(run.leftOn, 478069) ^ Math.imul(Number(group.id.slice(3)), 1520779)) >>> 0;
+  run.contact = { opens: run.leftOn + 1, threat, enemy: 'trade-frigate', rng: new RNG(seed).getState(),
+    fight: null, date: null, callDay: null, reply: null, helped: null };
+}
+
 function delegatedSession(s, group, contact) {
   const entry = s.getFleetShip(contact.lead);
   if (!entry) return null;
@@ -251,7 +258,7 @@ function finishContact(s, group, fight, outcome, lines) {
     day: s.day, from: run.from, to: run.to, commander: s.getFleetShip(contact.lead)?.ship.captain?.name ?? 'Duty officer',
     policy: group.battlePolicy, outcome, reply, rounds: Math.min(fight.round, RULES.rounds), damage,
     log: linesOf([...(contact.log ?? []), ...lines]), loss: run.job?.combatLoss ?? 0,
-    ...(help ? { assistance: help } : {})
+    ...(help ? { assistance: help } : {}), ...(contact.enemy === 'trade-frigate' ? { interdiction: true } : {})
   });
   group.battleReports.length = Math.min(RULES.reports, group.battleReports.length);
   delete run.contact;
@@ -285,7 +292,7 @@ export function contactView(s, group) {
 export function loadContact(raw, s, run, group) {
   if (!raw || !numberIn(raw.opens, run.leftOn + 1, run.eta) || !numberIn(raw.threat, 0, 100)
     || !numberIn(raw.rng?.seed, 0, 0xffffffff) || !numberIn(raw.rng.state, 0, 0xffffffff)
-    || !['raiders', 'convoy'].includes(raw.enemy) || group.members.some(({ id }) => id === 'flagship')) return null;
+    || !['raiders', 'convoy', 'trade-frigate'].includes(raw.enemy) || group.members.some(({ id }) => id === 'flagship')) return null;
   const contact = { opens: raw.opens, threat: raw.threat, enemy: raw.enemy, rng: { seed: raw.rng.seed, state: raw.rng.state },
     fight: null, date: null, callDay: null, reply: null, helped: null };
   if (!raw.fight) return contact;
@@ -320,6 +327,7 @@ export function loadBattleReports(raw, day) {
       && ['arrived', 'late', 'delegated', 'unanswered', 'none'].includes(item.reply) && numberIn(item.rounds, 1, RULES.rounds))
     .map((item) => ({ day: item.day, from: item.from, to: item.to, outcome: item.outcome, policy: item.policy, reply: item.reply, rounds: item.rounds,
       ...(item.assistance ? { assistance: Relief.loadAssistance(item.assistance, day) } : {}),
+      ...(item.interdiction === true ? { interdiction: true } : {}),
       loss: numberIn(item.loss, 0, 2) ? item.loss : 0, commander: typeof item.commander === 'string' ? item.commander.slice(0, 140) : 'Duty officer',
       log: linesOf(item.log), damage: (Array.isArray(item.damage) ? item.damage : []).slice(0, 6).filter((row) => row && typeof row.name === 'string'
         && numberIn(row.lost, 0, 100) && numberIn(row.hull, 0, 100)).map(({ name, lost, hull }) => ({ name: name.slice(0, 32), lost, hull })) }));

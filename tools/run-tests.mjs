@@ -56,7 +56,8 @@ import { CARRIER_BIDS, CARRIER_KEYS, CARRIER_RULES, CARRIER_TIERS, DEMAND_CONNEC
 import { maximumPlayerFee } from '../src/engine/DemandAccounts.js';
 import { investInBranches, review as reviewCarrier } from '../src/engine/CarrierCompetition.js';
 import { STARTING_PORTS } from '../src/data/startingPorts.js';
-import { newRouteLossGame } from './helpers.mjs';
+import { newPirateWatchGame, newRouteLossGame } from './helpers.mjs';
+import { collectProtection, protectionProblems } from '../src/engine/PirateProtection.js';
 import { advanceHiringBoard } from '../src/engine/CrewHiringBoard.js';
 import { DECK_RULES, SMALL_CRAFT } from '../src/data/smallCraft.js';
 import { ANDROID_PETITION, ROBOT_MODELS } from '../src/data/robotics.js';
@@ -11914,6 +11915,128 @@ test('RX9 a remote captain has to clear standing orders before committing tuitio
   const student = game.getFleetShip(id).crew[1];
   assert.equal(student.career.courses, 1);
   assert.ok(student.career.xp.some(({ source }) => source.includes(school.name)));
+});
+
+test('PW1 a real carrier pays protection from its own voyage account and a loyal commander refuses the bounty', () => {
+  let game = newPirateWatchGame();
+  const [group] = game.fleetCommand.groups;
+  const [lead, wing] = game.fleet;
+  assert.ok(game.setPirateProtection('kilnfood', group.id, 'heavy').ok);
+  assert.equal(game.setPirateProtection('kilnfood', group.id, 'measured').ok, false);
+  play(game, 9);
+  const post = game.pirateProtection.posts.kilnfood;
+  assert.equal(post.income, 2615);
+  assert.equal(group.income, post.income);
+  assert.equal(game.stats.protectionIncome, post.income);
+  const booking = game.demand.kilnfood.tender.booking;
+  assert.equal(post.income, Math.round(booking.carrierFee * 0.38));
+  assert.equal(booking.carrierCost - post.income, 2828);
+  assert.equal(post.offer.reward, 16100);
+  assert.equal(post.hunt.phase, 'muster');
+  const { faction, due } = post.offer;
+  game = roundTrip(game);
+  play(game, due - game.day);
+  assert.equal(game.getFleetShip(lead.id).ship.captain.name, lead.ship.captain.name);
+  assert.equal(game.pirateProtection.posts.kilnfood.offer, null);
+  assert.equal(game.pirateProtection.treasury[faction].spent, 10500);
+  assert.match(game.pirateProtection.reports[0].text, /turned down/);
+  play(game, 2);
+  assert.equal(game.fleetCommand.groups[0].run.contact.fight.enemy, 'trade-frigate');
+  game = roundTrip(game);
+  play(game, 6);
+  assert.ok(game.getFleetShip(wing.id));
+  assert.equal(game.fleetCommand.groups[0].battleReports[0].outcome, 'fled');
+  assert.equal(game.fleetCommand.groups[0].battleReports[0].interdiction, true);
+  assert.equal(game.pirateProtection.posts.kilnfood.watch, false);
+  assert.deepEqual(protectionProblems(game), []);
+  assert.deepEqual(fleetInvariants(game), []);
+});
+
+test('PW2 an opportunistic commander takes the funded bounty and leaves a recoverable hull in custody', () => {
+  let game = newPirateWatchGame({ loyal: false, posture: 'engage' });
+  const [group] = game.fleetCommand.groups;
+  const [lead, wing] = game.fleet;
+  const captain = lead.ship.captain.name;
+  assert.ok(game.setPirateProtection('kilnfood', group.id, 'heavy').ok);
+  play(game, 9);
+  const { faction, reward, due } = game.pirateProtection.posts.kilnfood.offer;
+  game = roundTrip(game);
+  play(game, due - game.day);
+  assert.equal(game.stats.bountyDefections, 1);
+  assert.equal(game.getFleetShip(lead.id), null);
+  assert.ok(game.getFleetShip(wing.id));
+  assert.equal(game.fleetCommand.groups[0].commander, null);
+  assert.equal(game.pirateProtection.treasury[faction].spent, 10500 + reward);
+  assert.ok(game.crewDepartures.cases.some((row) => row.name === captain && row.reason === 'defection'));
+  const item = game.getShipRecoveryView()[0];
+  assert.equal(item.captain, captain);
+  assert.equal(item.custody, true);
+  assert.equal(item.clue, 'cinder-pipeside');
+  game = roundTrip(game);
+  play(game, 7);
+  assert.equal(game.shipRecovery[0].location, 'cinder-pipeside');
+  assert.equal(game.stats.bountyDefections, 1);
+  assert.equal(game.pirateProtection.treasury[faction].spent, 10500 + reward);
+  assert.deepEqual(protectionProblems(game), []);
+  assert.deepEqual(fleetInvariants(game), []);
+  game.ship.location = 'cinder-pipeside';
+  const before = game.company.cash;
+  assert.match(game.fleetCommandAction('ship-recovery', item.id, 'seizure').message, /faction custody/);
+  const cost = game.getShipRecoveryView()[0].actions.settlementPrice;
+  assert.ok(game.fleetCommandAction('ship-recovery', item.id, 'settlement').ok);
+  assert.equal(game.company.cash, before - cost);
+  assert.equal(game.getFleetShip(lead.id).ship.registry, lead.ship.registry);
+  assert.equal(game.getFleetShip(lead.id).ship.captain, null);
+  assert.equal(game.fleetCommandAction('ship-recovery', item.id, 'settlement').ok, false);
+});
+
+test('PW3 replacing the commander before the deadline saves the ship and releases the reserved bounty', () => {
+  const game = newPirateWatchGame({ loyal: false });
+  const [group] = game.fleetCommand.groups;
+  const [lead, wing] = game.fleet;
+  assert.ok(game.setPirateProtection('kilnfood', group.id, 'heavy').ok);
+  play(game, 9);
+  const { faction, due } = game.pirateProtection.posts.kilnfood.offer;
+  assert.ok(game.fleetCommandAction('order', group.id, 'commander', wing.id).ok);
+  play(game, due - game.day);
+  assert.ok(game.getFleetShip(lead.id));
+  assert.equal(group.commander, wing.id);
+  assert.equal(game.pirateProtection.treasury[faction].spent, 10500);
+  assert.match(game.pirateProtection.reports[0].text, /lapsed/);
+});
+
+test('PW4 an escorted carrier refuses with no fee or risk increase and a second demand can still draw enforcement', () => {
+  const game = newPirateWatchGame();
+  const [group] = game.fleetCommand.groups;
+  const route = DEMAND_ROUTES.find(({ id }) => id === 'kilnfood');
+  const state = game.demand.kilnfood;
+  assert.ok(game.setPirateProtection(route.id, group.id, 'measured').ok);
+  const cash = state.accounts.primary;
+  const quote = { carrierAccount: 'primary', carrierFee: 6500, carrierCost: 3000 };
+  const [lead] = game.fleet;
+  const fuel = lead.ship.fuel;
+  for (let i = 0; i < 2; i++) assert.deepEqual(collectProtection(game, route, state, quote, 'Pipe Garden Freight', true), { paid: 0, risk: 0 });
+  assert.equal(state.accounts.primary, cash);
+  assert.equal(lead.ship.fuel, fuel - 6);
+  assert.equal(group.income, 0);
+  assert.ok(game.pirateProtection.posts.kilnfood.hunt);
+});
+
+test('PW5 defeating an interdiction ends the watch without the cooldown for being driven off', () => {
+  const game = newPirateWatchGame({ posture: 'engage' });
+  const [group] = game.fleetCommand.groups;
+  assert.ok(game.setPirateProtection('kilnfood', group.id, 'heavy').ok);
+  play(game, 14);
+  const fight = group.run?.contact?.fight;
+  assert.equal(fight?.enemy, 'trade-frigate');
+  fight.enemyHull = 12;
+  play(game, 1);
+  const post = game.pirateProtection.posts.kilnfood;
+  assert.equal(group.battleReports[0].outcome, 'surrendered');
+  assert.equal(post.watch, false);
+  assert.equal(post.pause, game.day);
+  assert.equal(game.fleet.length, 2);
+  assert.deepEqual(protectionProblems(game), []);
 });
 
 let failed = 0;

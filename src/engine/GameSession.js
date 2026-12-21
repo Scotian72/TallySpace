@@ -83,6 +83,7 @@ import * as Derelict from './Derelict.js';
 import * as Course from './Course.js';
 import * as Combat from './Combat.js';
 import * as RaidResponse from './RaidResponse.js';
+import * as PirateProtection from './PirateProtection.js';
 import * as Trade from './Trade.js';
 import { bookFlagshipFinance, loadOperations, recordOperations } from './OperatingAccounts.js';
 import { beginWatches, finishWatches, loadUtilization } from './FleetUtilization.js';
@@ -157,6 +158,7 @@ export default class GameSession {
     this.freightCircuits = Circuits.newFreightCircuits();
     this.salvageRegistry = Wrecks.newSalvageRegistry();
     this.raidResponse = [];
+    this.pirateProtection = PirateProtection.newPirateProtection();
     this.frontierFreight = FrontierFreight.newFreight();
     this.colonySupply = ColonySupply.newSupplyRoutes();
     this.longRoad = LongRoad.newLongRoad();
@@ -411,6 +413,7 @@ export default class GameSession {
     s.freightCircuits = Circuits.loadFreightCircuits(s, data.freightCircuits);
     s.salvageRegistry = Wrecks.loadSalvageRegistry(data.salvageRegistry, s.day);
     s.raidResponse = RaidResponse.loadRaidResponse(data.raidResponse, s.day);
+    s.pirateProtection = PirateProtection.loadProtection(data.pirateProtection, s.day);
     FrontierFreight.loadFreight(s, data.frontierFreight);
     s.companyHq = Hq.loadCompanyHq(data.companyHq, s.day, toCrew,
       [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)].map(({ name }) => name), Development.ownsStation(s, data.companyHq?.active?.port));
@@ -481,6 +484,7 @@ export default class GameSession {
       freightCircuits: deepCopy(this.freightCircuits),
       salvageRegistry: deepCopy(this.salvageRegistry),
       raidResponse: deepCopy(this.raidResponse),
+      pirateProtection: deepCopy(this.pirateProtection),
       frontierFreight: deepCopy(this.frontierFreight),
       colonySupply: deepCopy(this.colonySupply),
       longRoad: deepCopy(this.longRoad),
@@ -1540,6 +1544,8 @@ export default class GameSession {
   recoverWreck(id, kind) { return Wrecks.recoverWreck(this, id, kind); }
   getRaidResponse(region) { return RaidResponse.raidResponseView(this, region); }
   payRaidWarrant(region) { return RaidResponse.payWarrant(this, region); }
+  getPirateProtection(region) { return PirateProtection.protectionView(this, region); }
+  setPirateProtection(route, group, policy) { return PirateProtection.protectionAction(this, route, group, policy); }
   miningAction(action, id, arg) { return this.guard() ?? Mining.miningAction(this, action, id, arg); }
 
   getRouteSetup() {
@@ -2212,6 +2218,7 @@ export default class GameSession {
     coordinatePatrolRelief(this);
     PublicDistress.watchPublicDistress(this);
     FleetCommand.advanceTaskFleets(this);
+    PirateProtection.advanceProtection(this);
     OfficeDesk.advanceOfficeDesk(this);
     FleetCommand.resumeReliefItineraries(this);
     PatrolContracts.advancePatrolContracts(this);

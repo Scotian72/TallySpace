@@ -1362,6 +1362,34 @@ export default class UIController {
         ${warrant.canPay ? `<button type="button" class="btn-secondary" data-action="pay-raid-warrant" data-arg="${esc(warrant.region)}" ${s.guard() ? 'disabled' : ''}>Settle warrant</button>` : ''}</li>`).join('')}</ul></section>`;
   }
 
+  pirateProtectionPanel(s, region = null) {
+    const posts = s.getPirateProtection(region);
+    if (!posts.length && (region || !s.fleetCommand.groups.some(({ duty }) => duty === 'raid'))) return '';
+    const disabled = Boolean(s.guard());
+    const action = (id, group, policy, label, blocker = null) => `<button type="button" class="btn-secondary"
+      data-action="pirate-watch" data-arg="${esc(id)}|${esc(group)}|${policy}" ${blocker || disabled ? 'disabled' : ''}>${esc(label)}</button>`;
+    return `<section class="panel pirate-protection">
+      <div class="panel-head"><h2>${icon('warning')} Pirate protection</h2></div>
+      <p class="subtext">Put a remote pirate fleet with two armed ships at the freight pickup. Carriers can refuse or hire escorts. The fleet keeps paying wages and every interception burns three fuel from the command ship.</p>
+      ${posts.map(({ id, lane, post, candidates, reports }) => {
+        const hunt = post?.hunt;
+        const offer = post?.offer;
+        return `<article class="contact-dispatch">
+          <h3>${esc(lane)}</h3>
+          ${post ? `<p><strong>${esc(post.name)}</strong> · ${post.watch ? 'On watch' : 'Watch ended'} · ${money(post.income)} collected · ${money(post.runningCosts)} fleet operating costs</p>
+            ${post.watch ? action(id, post.group, 'end', 'End protection watch') : ''}` : ''}
+          ${hunt ? `<p class="warning">${esc(FACTIONS[hunt.faction].name)} · ${hunt.phase === 'contact' ? 'squadron in contact' : hunt.next ? `sailing to ${esc(systemById[hunt.next].short)}, ETA day ${hunt.due}` : `at ${esc(systemById[hunt.port].short)}, next move day ${hunt.due}`}</p>` : ''}
+          ${offer ? `<p class="warning"><strong>${esc(offer.name)}</strong> has until day ${offer.due} to claim ${money(offer.reward)} for turning in the command ship.</p>
+            <p class="subtext">Change the commander in Fleet or end the watch before the deadline. Trust, loyalty, greed and unpaid wages affect the decision.</p>` : ''}
+          ${post?.watch ? '' : candidates.map(({ id: group, name, blocker }) => `<p><strong>${esc(name)}</strong>${blocker ? ` · ${esc(blocker)}` : ''}</p>
+            <div class="controls">${action(id, group, 'measured', 'Demand 24% of freight fee', blocker)}
+              ${action(id, group, 'heavy', 'Demand 38% · faster naval response', blocker)}</div>`).join('')}
+          ${reports.length ? `<ul class="fleet-reports">${reports.map(({ day, text }) => `<li>Day ${day} · ${esc(text)}</li>`).join('')}</ul>` : ''}
+        </article>`;
+      }).join('') || '<p>Gather the pirate fleet at the origin of a regular freight lane to see the available watches.</p>'}
+    </section>`;
+  }
+
   firstContactPanel(s, region, atlas) {
     const { border, exchange } = s.getContactView();
     const relevant = (info) => atlas || region === info.region || region === regionOf(info.staging);
@@ -1528,15 +1556,17 @@ export default class UIController {
         return `<article class="command-fleet">
           <h3>${esc(item.name)} · ${esc(item.captain)}</h3>
           ${item.outcome ? `<p>${esc(item.receipt)}</p>` : `
-            <p>Last seen at <strong>${esc(systemById[item.clue].name)}</strong> on day ${item.clueDay}. The trail goes cold after day ${item.expires}.</p>
+            <p>${item.custody ? 'In faction custody at' : 'Last seen at'} <strong>${esc(systemById[item.clue].name)}</strong> on day ${item.clueDay}.
+              ${item.custody ? 'Negotiate release before the auction after day' : 'The trail goes cold after day'} ${item.expires}.</p>
             <div class="controls">
-              <button type="button" class="btn-secondary" data-action="recovery-chart" data-arg="${esc(item.clue)}">Show last sighting</button>
-              ${item.filed ? '' : button('file', 'File registry claim', item.actions.file)}
-              ${button('search', 'Ask dock agents', item.actions.search)}
-              ${item.located ? button('seizure', `Request seizure · ${money(item.actions.seizurePrice)}`, item.actions.seizure) : ''}
-              ${item.located ? button('settlement', `Negotiate return · ${money(item.actions.settlementPrice)}`, item.actions.settlement) : ''}
+              <button type="button" class="btn-secondary" data-action="recovery-chart" data-arg="${esc(item.clue)}">${item.custody ? 'Show custody port' : 'Show last sighting'}</button>
+              ${item.filed || item.custody ? '' : button('file', 'File registry claim', item.actions.file)}
+              ${item.custody ? '' : button('search', 'Ask dock agents', item.actions.search)}
+              ${item.located && !item.custody ? button('seizure', `Request seizure · ${money(item.actions.seizurePrice)}`, item.actions.seizure) : ''}
+              ${item.located ? button('settlement', `${item.custody ? 'Pay for release' : 'Negotiate return'} · ${money(item.actions.settlementPrice)}`, item.actions.settlement) : ''}
             </div>
-            ${item.filed ? '<p class="subtext">The registry relays new sightings as they come in.</p>' : `<p class="subtext">${esc(item.actions.file ?? 'A filed claim opens registry tracking and a lawful seizure.')}</p>`}
+            ${item.custody ? `<p class="subtext">${esc(item.actions.settlement ?? 'The hull will need a new crew after release.')}</p>`
+              : item.filed ? '<p class="subtext">The registry relays new sightings as they come in.</p>' : `<p class="subtext">${esc(item.actions.file ?? 'A filed claim opens registry tracking and a lawful seizure.')}</p>`}
           `}
         </article>`;
       }).join('')}</section>`;
@@ -1888,6 +1918,7 @@ export default class UIController {
           ${map}
           ${this.wreckRegistryPanel(s, this.mapOverview ? null : viewRegion)}
           ${this.raidWarrantsPanel(s, this.mapOverview ? null : viewRegion)}
+          ${this.pirateProtectionPanel(s, this.mapOverview ? null : viewRegion)}
           ${this.firstContactPanel(s, viewRegion, this.mapOverview)}
           ${this.longRoadPanel(s, viewRegion, this.mapOverview)}
           ${this.mapOverview || !known ? '' : `<p class="subtext map-note">${esc(REGIONS[viewRegion].blurb)}${viewRegion !== shipRegion ? ` Your ship is in ${esc(REGIONS[shipRegion].name)}.` : ''}</p>`}
@@ -4029,6 +4060,7 @@ export default class UIController {
       ${this.fleetReliefPanel(s)}
       ${this.captainRequestsPanel(s)}
       ${this.shipRecoveryPanel(s, true)}
+      ${this.pirateProtectionPanel(s)}
       ${this.fleetCommandPanel(s)}
       <div class="panel">
         <div class="panel-head"><h2>${icon('ship')} Ships</h2><span class="subtext">${s.fleet.length + 1} of ${hullCap} ships your operator licence allows</span></div>
