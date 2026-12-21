@@ -28,7 +28,8 @@ export function capacity(colony, today) {
 }
 
 export function oreReserve(colony) {
-  return Object.values(colony.districts).some(({ type }) => type === 'workshop') ? D.workshop.heldOre : 0;
+  const processors = new Set(Object.values(colony.districts).map(({ type }) => type));
+  return [...processors].reduce((sum, type) => sum + (D[type].heldOre ?? 0), 0);
 }
 
 function districtBlocker(s, colony, type, melt, reserve = reserveBalance(s)) {
@@ -86,7 +87,7 @@ function staff(colony, today, pumpDown = false) {
   let used = 0;
   const districts = completed(colony, today);
   for (const type of R.servicePriority) {
-    if (pumpDown && (type === 'water' || type === 'recycler')) continue;
+      if (pumpDown && (type === 'water' || D[type].reclaim)) continue;
     for (const [id, plot] of districts) {
       if (plot.type !== type || used + D[type].workers > available) continue;
       used += D[type].workers;

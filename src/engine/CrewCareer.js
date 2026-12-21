@@ -171,6 +171,10 @@ function trainingBlocker(s, ship, person) {
   if (!school) return 'There is no school at this port.';
   if (!person.isFit) return 'Wait until they are fit for duty.';
   if (person.career?.course) return 'They are already attending a course.';
+  const fleet = s.fleet.find((entry) => entry.ship === ship);
+  if (fleet && (!fleet.orders.hold || fleet.orders.sendTo || s.getOtherRegularDuty(fleet.id)
+    || s.taskFleetFor(fleet.id) || s.getMiningAssignment(fleet.id) || s.getSurveyAssignment(fleet.id)))
+    return 'Put the ship on hold and release its standing orders before paying for training.';
   const next = (person.career?.trainedOn ?? -RULES.recessDays) + RULES.recessDays;
   if (s.day < next) return 'They can take another course from day ' + next + '.';
   if (s.company.cash < s.officeTuition(ship.location, school.fee)) return 'The company cannot cover tuition.';

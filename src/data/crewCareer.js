@@ -35,5 +35,6 @@ export const TRAINING_PORTS = {
   'blue-terminus-bridge': { name: 'Far Bridge Damage Control', skill: 'tactical', days: 4, fee: 1450 },
   'cinder-anchorage': { name: 'Kiln Anchorage Dispatch School', skill: 'command', days: 3, fee: 1175 },
   'brine-march-tide': { name: 'Tidewatch Relief School', skill: 'command', days: 3, fee: 1075 },
-  'vane-chain-keel': { name: 'Lantern Flight and Yard School', skill: 'engineering', days: 4, fee: 1440 }
+  'vane-chain-keel': { name: 'Lantern Flight and Yard School', skill: 'engineering', days: 4, fee: 1440 },
+  'breakwater-bond': { name: 'Bond Gate Dispatch School', skill: 'command', days: 4, fee: 1280 }
 };

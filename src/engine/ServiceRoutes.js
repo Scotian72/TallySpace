@@ -223,6 +223,7 @@ function eligibleShip(s, entry) {
   if (s.getMiningAssignment(entry.id)) return 'Release its mining assignment first.';
   if (onOreRoute(s, entry)) return 'This ship is assigned to the Cinder Ore Run.';
   if (fleetAssignment(s, entry)) return 'This ship is assigned to an earned supply lane.';
+  if (s.getFreightCircuit(entry.id)) return 'Finish or recall the ship’s freight circuit first.';
   if (entry.ship.travelPlan) return 'Wait until the fleet ship is docked.';
   const port = systemById[entry.ship.location];
   if (!port || port.region !== systemById[ROUTE.ports[0]].region) return 'Bring the ship into the Tally Reach first.';

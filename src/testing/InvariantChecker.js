@@ -30,6 +30,7 @@ import { maxStores } from '../engine/FlightEquipment.js';
 import { demandProblems } from '../engine/Demand.js';
 import { hiringProblems } from '../engine/CrewHiringBoard.js';
 import { departureProblems } from '../engine/CrewDepartures.js';
+import { circuitProblems } from '../engine/FreightCircuits.js';
 import { officeProblems } from '../engine/CompanyHq.js';
 import { developmentProblems } from '../engine/CompanyDevelopment.js';
 import { patrolContractProblems } from '../engine/PatrolContracts.js';
@@ -103,7 +104,7 @@ export function runInvariantChecks(ctx) {
     failures.push(...contactProblems(session));
     failures.push(...demandProblems(session), ...hiringProblems(session), ...departureProblems(session), ...officeProblems(session), ...developmentProblems(session), ...patrolContractProblems(session));
     failures.push(...outpostProblems(session));
-    failures.push(...freightProblems(session));
+    failures.push(...freightProblems(session), ...circuitProblems(session));
     failures.push(...operationsProblems(session), ...utilizationProblems(session));
     for (const hull of [ship, ...session.fleet.map((entry) => entry.ship)]) {
       const capacity = maxStores(hull);

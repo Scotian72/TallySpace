@@ -214,7 +214,7 @@ function supplierBlocker(s, project, entry, duty = 'supply') {
   const slots = guard ? STATION_RULES.guardSlots : R.supplierLimit;
   if (ordersOf(project, duty) >= slots) return guard ? `The watch has ${slots} guards already.` : `The outpost can dispatch ${slots} suppliers at once.`;
   if (s.getDevelopmentAssignment(entry.id) || s.taskFleetFor(entry.id) || s.getSurveyAssignment(entry.id) || s.getMiningAssignment(entry.id)
-    || onOreRoute(s, entry) || routeAssignment(s, entry) || fleetAssignment(s, entry) || entry.orders.sendTo
+    || onOreRoute(s, entry) || routeAssignment(s, entry) || fleetAssignment(s, entry) || s.getFreightCircuit(entry.id) || entry.orders.sendTo
     || (entry.orders.dispatch && entry.orders.dispatch.mode !== 'hold')) return 'Release the ship from its existing assignment first.';
   if (smallCraftOf(entry.ship)) return 'A compact craft needs a carrier for the frontier passage.';
   const work = guard ? escortReadiness(s, entry) : Fleet.workBlocker(s, entry);

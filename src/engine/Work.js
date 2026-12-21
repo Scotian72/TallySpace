@@ -6,6 +6,7 @@ import { CONTRACT_TYPES, COMBAT, LAW } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
 import { missileCapacity, stores } from './FlightEquipment.js';
 import { smallCraftOf } from '../data/smallCraft.js';
+import { recordRaid } from './RaidResponse.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
@@ -138,10 +139,11 @@ export function settle(s) {
 }
 
 // After an illegal job: heat, fines if caught, and the station remembers.
-export function afterIllegalJob(s, contract, result, payout) {
+export function afterIllegalJob(s, contract, result, payout, shipId) {
   const rules = CONTRACT_TYPES[contract.type];
   if (!rules?.illegal) return '';
   addHeat(s, rules.heat?.[result] ?? 0, contract.type.toLowerCase());
+  if (contract.type === 'Piracy' && result !== 'FAILURE') recordRaid(s, contract.destination, shipId);
   s.stats.shadowJobs = (s.stats.shadowJobs ?? 0) + 1;
   let note = '';
   if (result === 'FAILURE' && rules.caughtFine) {

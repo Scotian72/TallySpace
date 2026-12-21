@@ -3,6 +3,8 @@ import { starterShips } from '../data/starterShips.js';
 import { species } from '../data/species.js';
 import { DIFFICULTIES, ARCHETYPE_PERKS, COMMAND_STYLES, QUIRK_EFFECTS } from '../data/rules.js';
 import { loanPrincipalFor } from '../engine/GameFactory.js';
+import { STARTING_PORTS } from '../data/startingPorts.js';
+import { GATE_RULES } from '../data/regions.js';
 import { amortizedWeeklyPayment } from '../engine/Loan.js';
 import { formatEffect } from '../engine/Modifiers.js';
 import { esc, money } from './UIController.js';
@@ -22,6 +24,7 @@ export default class NewGameUI {
     this.commandStyle = 'Measured';
     this.difficulty = 'normal';
     this.scenario = 'derelict';
+    this.startPort = 'new-canaan';
     this.friendSpecialty = 'engineer';
   }
 
@@ -36,6 +39,10 @@ export default class NewGameUI {
       </header>
       ${this.notice ? `<p class="warning" role="status">${esc(this.notice)}</p>` : ''}
       <div class="step panel"><h2><span class="step-num">1</span> How does it start?</h2><div id="scenario-cards" class="setup-grid setup-grid--2"></div></div>
+      <div class="step panel" id="starting-port-panel" hidden><h2>Choose a home port</h2>
+        <div class="setup-row"><label>Home port <select id="starting-port">${Object.entries(STARTING_PORTS).map(([id, port]) =>
+          `<option value="${id}">${esc(port.name)} · ${esc(port.career)}</option>`).join('')}</select></label></div>
+        <p id="starting-port-preview" class="subtext"></p></div>
       <div class="step panel"><h2><span class="step-num">2</span> Choose your terms</h2><div id="difficulty-cards" class="setup-grid setup-grid--3"></div></div>
       <div class="step panel"><h2><span class="step-num">3</span> Who are you?</h2>
         <div class="setup-row">
@@ -77,6 +84,7 @@ export default class NewGameUI {
   bind() {
     const q = (sel) => this.rootEl.querySelector(sel);
     q('#command-style').addEventListener('change', (e) => { this.commandStyle = e.target.value; this.render(); });
+    q('#starting-port').addEventListener('change', (e) => { this.startPort = e.target.value; this.render(); });
     q('#captain-name').addEventListener('input', () => this.renderSummary());
     q('#friend-name').addEventListener('input', () => this.renderSummary());
     q('#skiff-name').addEventListener('input', () => this.renderSummary());
@@ -97,7 +105,7 @@ export default class NewGameUI {
       this.onStart({
         captainSpecies,
         captainName, captainArchetypeId: this.selectedArchetypeId, commandStyle: this.commandStyle,
-        selectedCompanionIds: this.selectedCompanions, selectedStarterShipId: this.selectedShipId, difficulty: this.difficulty
+        selectedCompanionIds: this.selectedCompanions, selectedStarterShipId: this.selectedShipId, difficulty: this.difficulty, startPort: this.startPort
       });
     });
   }
@@ -145,6 +153,9 @@ export default class NewGameUI {
     q('#step-friend').hidden = !derelict;
     q('#step-companions').hidden = derelict;
     q('#step-ship').hidden = derelict;
+    q('#starting-port-panel').hidden = derelict;
+    q('#starting-port-preview').textContent = STARTING_PORTS[this.startPort].description + (this.startPort === 'new-canaan' ? ''
+      : ` The initial loan includes a ${money(GATE_RULES.licencePrice)} company transit licence.`);
     q('#start-company').textContent = derelict ? 'Head out to the derelict' : 'Sign the loan & start';
 
     const dc = q('#difficulty-cards');
@@ -197,7 +208,7 @@ export default class NewGameUI {
     sc.innerHTML = '';
     const d = DIFFICULTIES[this.difficulty];
     starterShips.forEach((s) => {
-      const principal = loanPrincipalFor(s, this.difficulty);
+      const principal = loanPrincipalFor(s, this.difficulty, this.startPort);
       const weekly = amortizedWeeklyPayment(principal, d.apr);
       const preview = { ...s, templateId: s.id, compartments: Object.fromEntries(Object.entries(s.compartments).map(([k, v]) => [k, v.condition])), integrity: s.compartments.hull.condition };
       const quirks = s.quirks.map((qk) => `${qk} (${Object.entries(QUIRK_EFFECTS[qk] ?? {}).map(([k, v]) => formatEffect(k, v)).join(', ')})`);
@@ -228,7 +239,7 @@ export default class NewGameUI {
     const ship = starterShips.find((s) => s.id === this.selectedShipId);
     const name = q('#captain-name').value.trim() || 'You';
     if (!ship) { q('#setup-summary').textContent = `${d.label}: start with ${money(d.startCash)}. Pick a ship to see your loan.`; return; }
-    const principal = loanPrincipalFor(ship, this.difficulty);
+    const principal = loanPrincipalFor(ship, this.difficulty, this.startPort);
     q('#setup-summary').innerHTML = `<strong>${esc(name)}</strong> borrows <strong>${money(principal)}</strong> from Canaan Mutual at ${(d.apr * 100).toFixed(0)}% for the <strong>${esc(ship.name)}</strong>: ${money(amortizedWeeklyPayment(principal, d.apr))} a week for two years, first payment due in 14 days. You start with ${money(d.startCash)}.`;
   }
 }

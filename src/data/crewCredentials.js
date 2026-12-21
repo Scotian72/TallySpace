@@ -25,5 +25,6 @@ export const CREDENTIALS = {
   'gloam-tract-eye': { title: 'Prospecting Survey', jobs: ['Survey', 'Prospecting'], sweep: true },
   'blue-terminus-bridge': { title: 'Convoy Damage Control', jobs: ['Escort', 'Emergency Delivery'], rescue: 'raiders' },
   'brine-march-tide': { title: 'Frontier Relief Logistics', jobs: ['Emergency Delivery', 'Passenger'], rescue: 'drive' },
-  'vane-chain-keel': { title: 'Remote Yard and Ore Handling', jobs: ['Freight', 'Mining', 'Scrapping'] }
+  'vane-chain-keel': { title: 'Remote Yard and Ore Handling', jobs: ['Freight', 'Mining', 'Scrapping'] },
+  'breakwater-bond': { title: 'Multi-Port Dispatch', jobs: ['Freight', 'Emergency Delivery', 'Passenger'] }
 };

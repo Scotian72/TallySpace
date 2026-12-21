@@ -16,6 +16,8 @@ import { assembleFormation, battlePlan, cleanFormation, finishFormation, formati
 import { supportsPoweredEquipment } from './ShipPower.js';
 import { armourFactor, armourName, droneBlocker, droneTasks, jammerReady, pointDefense, repairTargets, spendStore, stores, weaponKind } from './FlightEquipment.js';
 import { shieldCrewMember } from './Robotics.js';
+import { noteDisabledHull } from './SalvageRegistry.js';
+import { recordRaid, resolvePatrol } from './RaidResponse.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // Whoever did the shooting or the flying learns from it.
@@ -394,6 +396,16 @@ function finish(s, outcome, lines) {
   const fx = rewards(s, c, outcome);
   // A raider's take on a beaten ship isn't scaled again by difficulty.
   const changes = applyEffects(s, fx, {});
+  if (outcome === 'surrendered') {
+    const wreck = noteDisabledHull(s, c);
+    if (wreck) changes.push('Salvage bearing logged for ' + wreck);
+  }
+  if (c.enemy === 'convoy' && ['won', 'surrendered'].includes(outcome))
+    recordRaid(s, s.ship.travelPlan?.to ?? s.ship.location);
+  if (c.enemy === 'trade-patrol') {
+    const result = resolvePatrol(s, outcome);
+    if (result) changes.push(result);
+  }
   const hullLost = c.startHull - s.ship.integrity;
   noteJobMoment(s.ship.activeContract, s.day, `Fight with ${c.name}. ${OUTCOME_TEXT[outcome]}${hullLost > 0 ? ` Hull lost ${hullLost} points.` : ''}`, s.company.crew, hullLost >= 7 || outcome === 'beaten' || outcome === 'fled');
   if (hullLost > 0) changes.unshift(`hull -${hullLost} in the fight`);

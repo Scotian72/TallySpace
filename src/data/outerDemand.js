@@ -99,6 +99,14 @@ export const OUTER_CORRIDORS = [
       ['crown-press-freight', 'Crown Press Freight', 'regional', 'Industrial freight and escort', 'vane-chain-press'],
       ['shear-shuttle', 'Shear Shuttle Board', 'local', 'Local mine and yard carriage', 'vane-chain-shear'],
       ['vane-independent', 'Vane Independent Dispatch', 'interregional', 'Plate transport and provision runs', 'vane-chain-keel']
+    ]),
+  corridor('breakwater', 'breakwater', 'breakwater-kettle', 'breakwater-truce', 'water',
+    { qty: 34, starts: 12, broker: 'Truce Ward Water Office', reserve: 31000, base: 8500, draw: 4, produce: 5, incomePerUnit: 410 },
+    { source: 'vane', good: 'parts', use: 'Keel Lantern replacement seals keep the water plant’s pressure system working.' },
+    [
+      ['kettle-water-carriers', 'Kettle Water Carriers', 'regional', 'Tank freight and refinery supplies', 'breakwater-kettle'],
+      ['truce-relief-launches', 'Truce Relief Launches', 'local', 'Medical and household supplies', 'breakwater-truce'],
+      ['breakwater-bonded-line', 'Breakwater Bonded Line', 'interregional', 'Commercial freight and relief convoys', 'breakwater-bond']
     ])
 ];
 

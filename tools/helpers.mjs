@@ -19,7 +19,7 @@ import { startCombat } from '../src/engine/Combat.js';
 import { notePort } from '../src/engine/Contacts.js';
 
 // Builds a game exactly the way the New Game screen does.
-export function newTestGame({ seed = 1234, shipId = 'old-corvette', archetypeId = captainArchetypes[1].id, difficulty = 'normal', commandStyle = 'Measured', pacing = 'compact' } = {}) {
+export function newTestGame({ seed = 1234, shipId = 'old-corvette', archetypeId = captainArchetypes[1].id, difficulty = 'normal', commandStyle = 'Measured', pacing = 'compact', startPort } = {}) {
   const rng = new RNG(seed);
   const candidates = generateCompanionCandidates(rng, 5);
   return GameSession.newGame({
@@ -31,6 +31,7 @@ export function newTestGame({ seed = 1234, shipId = 'old-corvette', archetypeId 
       captainArchetypeId: archetypeId,
       commandStyle,
       difficulty,
+      startPort,
       selectedCompanionIds: candidates.slice(0, 2).map((c) => c.id),
       selectedStarterShipId: shipId
     }
@@ -221,6 +222,33 @@ export function newFleetCommandGame({ seed = 1235, difficulty = 'normal', shipId
     game.setFleetOrder(entry.id, 'hold', true);
   }
   delete game.shipMarket[game.ship.location];
+  return game;
+}
+
+// Starts at the last week of a high-value freight term. Running the saved
+// week and redeploying the ship use ordinary tenders, orders and travel.
+export function newRouteLossGame() {
+  const game = newFleetCommandGame({ shipCount: 2 });
+  game.campaignPace = 'long';
+  game.day = 28;
+  game.loan.balance = 0;
+  const lane = game.demand.kilnfood;
+  const source = game.demand.charore;
+  const freighter = game.fleet[0];
+  freighter.ship.location = 'cinder-pipeside';
+  Object.assign(source.competition.firms.primary, { tier: 'regional', retainedProfit: 86000, full: 12, record: Array(9).fill(true) });
+  source.accounts.primary = 98000;
+  lane.competition.firms.primary.model = 'escort';
+  lane.competition.firms.entrant.model = 'escort';
+  lane.competition.firms.replacement.model = 'closed';
+  lane.accounts.replacement = 0;
+  Object.assign(lane.competition, { owner: 'company', fee: 9000, expiry: 34, record: Array(8).fill(true), onTime: 4, missed: 0, terms: 'standard' });
+  Object.assign(game.demand.vesta.competition, { owner: 'company', fee: 5200, expiry: 56, record: [true, true], onTime: 2, missed: 0, terms: 'discount' });
+  game.market.stations['vesta-ring'].parts.stock = 100;
+  lane.accounts.cash = 80000;
+  game.market.stations['cinder-anchorage'].food.stock = 1;
+  const assigned = game.assignDemandRoute('kilnfood', freighter.id);
+  if (!assigned.ok) throw new Error(assigned.message);
   return game;
 }
 

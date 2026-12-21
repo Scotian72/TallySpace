@@ -113,7 +113,7 @@ export function memberBlocker(s, memberId, groupId = null) {
   if (group && group !== current && group.members.length >= RULES.shipsPerGroup) return 'That fleet already has five ships.';
   if (group && s.getSurveyAssignment(memberId)) return 'Recall the survey expedition before adding this ship.';
   if (group && s.getDevelopmentAssignment(memberId)) return 'Release the project supplier before adding this ship.';
-  if (group && ([s.serviceBook.active?.entryId, s.supplyChain.oreRouteEntryId].includes(memberId) || fleetAssignment(s, Fleet.getFleetShip(s, memberId)) || s.getMiningAssignment(memberId))) return 'Release this ship from its regular route first.';
+  if (group && (s.getOtherRegularDuty(memberId) || s.getMiningAssignment(memberId))) return 'Release this ship from its regular route first.';
   return null;
 }
 
@@ -727,7 +727,7 @@ function settleGroup(s, group) {
   Factions.onContractResolved(s, contract, result, { fleet: true });
   if (rules.type === 'Piracy') {
     const before = s.company.cash;
-    const note = Work.afterIllegalJob(s, contract, result, job.payout);
+    const note = Work.afterIllegalJob(s, contract, result, job.payout, group.commander);
     group.costs += before - s.company.cash;
     if (note) s.log(note.trim());
     if (result === 'SUCCESS') Reach.changeStanding(s, to, CONTRACT_TYPES.Piracy.standingHit);

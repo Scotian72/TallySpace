@@ -154,6 +154,61 @@ export const UNCHARTED = [
     lanes: [['hush-chime', 'hush-plate', 'hush-cold-string', 'hush-amber-stone'],
       ['hush-chime', 'hush-tarn', 'hush-tarn-shadow'], ['hush-plate', 'hush-lamp', 'hush-flint-lane'],
       ['hush-tarn', 'hush-trestle', 'hush-broken-rib'], ['hush-lamp', 'hush-trestle', 'hush-flint-lane', 'hush-broken-rib']]
+  },
+  {
+    id: 'mercury-sound', name: 'Mercury Sound', short: 'Mercury', atlas: [89, 84], nebula: ['#285f65', '#85595b'],
+    crossing: 'mercury-bearing', staging: 'breakwater-kettle', entry: 'mercury-buoy', wreck: 'mercury-hulk',
+    packedDays: 18, cacheFuel: 10, threat: 57, rivalDays: [13, 23], rivals: ['Mercury Claims Trust', 'Hooklight Recovery'],
+    salvageUnits: 31, towFee: 18800, blurb: 'A sheltered water moon and a metalliferous ridge off the Breakwater line.',
+    description: 'The Sound has clean ice under its shaded terraces. An old registry hull marks the other approach, with an exposed haul to the ridge.',
+    bearing: { name: 'Mercury Bearing', days: 3, exits: [[541, 279, 'Mercury'], [52, 168, 'Brine Kettle']],
+      sites: ['breakwater-kettle-bloom', 'breakwater-clinic-channel', 'mercury-dust'],
+      lead: 'Brine Kettle logged two radar dropouts with the same curved return. Survey the haul out of the refinery.' },
+    approaches: [
+      approach('mercury-buoy', 'Dented Boundary Buoy', 'Boundary', 101, 144, 26, 'The buoy points home and carries a sealed tug reserve.'),
+      approach('mercury-hulk', 'Silver Manifest', 'Manifest', 280, 75, 12, 'A snapped fleet freighter carries sealed equipment lockers.'),
+      approach('mercury-tarn', 'Glass Tarn', 'Glass Tarn', 287, 293, 34, 'Clean ice fills two narrow troughs beneath stable landing terraces.'),
+      approach('mercury-ridge', 'Counterweight Ridge', 'Counterweight', 494, 191, 17, 'Veins of workable ore are exposed along an approach watched from the wreck.'),
+      approach('mercury-apron', 'Drift Apron', 'Apron', 492, 328, 22, 'A broad incline makes landing simple. Construction will need imported pressure stock.')
+    ],
+    sites: {
+      'mercury-tarn': site('Glass Tarn', 'Clean shallow ice', 'Stone and sand', 'Sheltered, steep approach', ['metals', 'parts'],
+        'The water could support a town. A factory needs imported feedstock.'),
+      'mercury-ridge': site('Counterweight Ridge', 'Bare rock', 'Rich exposed ore', 'Open to the wreck approach', ['water', 'food', 'medicine'],
+        'Mining starts easily. Maintaining an escort and hauling water determine whether a town can afford to stay.'),
+      'mercury-apron': site('Drift Apron', 'Small heat-shaded deposits', 'Unstable regolith', 'Straight landing approach', ['metals', 'water'],
+        'Landing and resupply are easy. The anchors use more finished metal than a rock-built camp.')
+    },
+    areas: [['mercury-dust', 'Mercury Dust', 'signal'], ['mercury-wakes', 'Silver Wake', 'wrecks'], ['mercury-drift', 'Terrace Drift', 'ice'],
+      ['mercury-ribs', 'Ridge Ribs', 'belt'], ['mercury-clear', 'Clear Apron', 'deep']],
+    lanes: [['mercury-buoy', 'mercury-hulk', 'mercury-dust', 'mercury-wakes'], ['mercury-buoy', 'mercury-tarn', 'mercury-drift'],
+      ['mercury-hulk', 'mercury-ridge', 'mercury-ribs'], ['mercury-tarn', 'mercury-apron', 'mercury-clear'], ['mercury-ridge', 'mercury-apron', 'mercury-ribs']]
+  },
+  {
+    id: 'foundry-shadow', name: 'Foundry Shadow', short: 'Shadow', atlas: [77, 96], nebula: ['#492b34', '#a17748'],
+    crossing: 'foundry-shadow-bearing', staging: 'breakwater-hook', entry: 'shadow-repeater', wreck: 'shadow-tug',
+    packedDays: 20, cacheFuel: 0, threat: 75, rivalDays: [9, 19], rivals: ['Ashbeam Tow', 'Keel Entry Cooperative'],
+    salvageUnits: 36, towFee: 22400, blurb: 'A scrap corridor with a defended belt refuge and a remote industrial site.',
+    description: 'There is no fuel cache. Crews hiding from the Syndic use the dark side of the old register station.',
+    bearing: { name: 'Foundry Shadow Bearing', days: 4, exits: [[560, 102, 'Shadow'], [26, 147, 'Hooklight']],
+      sites: ['breakwater-hook-passage', 'breakwater-cutting-field', 'shadow-reach'],
+      lead: 'Hooklight cutters carried back a cargo seal dated after the station went dark. Map the lanes around their yard.' },
+    approaches: [
+      approach('shadow-repeater', 'Dead Register', 'Register', 98, 171, 17, 'A decrepit register beacon still broadcasts the home bearing.'),
+      approach('shadow-tug', 'Cinder Tug', 'Cinder Tug', 299, 66, 8, 'An old breaker has a scaffold around multiple salvageable compartments.'),
+      approach('shadow-cove', 'Lampblack Cove', 'Lampblack', 285, 275, 25, 'Stone ribs conceal the landing hangars. A little dirty ice remains below them.'),
+      approach('shadow-hearth', 'Anchor Hearth', 'Hearth', 492, 180, 14, 'Ore and slag packed together in a rock that takes a skilled pilot to approach.')
+    ],
+    sites: {
+      'shadow-cove': site('Lampblack Cove', 'Dirty pocket ice', 'Dense shelter rock', 'Hidden final approach', ['water', 'parts', 'food'],
+        'A concealed station could live here. Rate the haul for water and provisions before inviting settlers.'),
+      'shadow-hearth': site('Anchor Hearth', 'None detected', 'Reclaimable slag and iron', 'Rough run through old debris', ['water', 'food', 'medicine'],
+        'Scrapped hulls offer feedstock for a repair or industrial station. A functioning shuttle will need regular imported water.')
+    },
+    areas: [['shadow-reach', 'Register Reach', 'signal'], ['shadow-scaffold', 'Broken Scaffold', 'wrecks'],
+      ['shadow-dust', 'Soot Channel', 'belt'], ['shadow-lamp', 'Lampblack Slope', 'deep']],
+    lanes: [['shadow-repeater', 'shadow-tug', 'shadow-reach', 'shadow-scaffold'], ['shadow-repeater', 'shadow-cove', 'shadow-lamp'],
+      ['shadow-tug', 'shadow-hearth', 'shadow-dust'], ['shadow-cove', 'shadow-hearth', 'shadow-dust', 'shadow-lamp']]
   }
 ];
 

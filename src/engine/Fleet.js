@@ -64,6 +64,8 @@ import { berthValue, clearSoldCraft, flightCrewBlocker, stowedCraft } from './Ha
 import { destinationAccess, notePort } from './Contacts.js';
 import { applicantNames } from './CrewHiringBoard.js';
 import { departureReason, moraleDeparture } from './CrewDepartures.js';
+import * as Circuits from './FreightCircuits.js';
+import { remotePatrol } from './RaidResponse.js';
 import { checkIn, itineraryOrder, normalizeDispatch, pendingStops } from './DispatchItinerary.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -182,6 +184,7 @@ export function spend(s, entry, amount, key, outpostField) {
   entry.totals.costs += amount;
   recordOutpostShipCost(s, entry.id, amount, outpostField);
   FrontierFreight.recordShipCost(s, entry.id, amount, outpostField);
+  Circuits.recordCircuitCost(s, entry.id, amount);
   recordOperations(entry.ship, s.day, { costs: amount });
   s.recordTaskFleetCost(entry.id, amount);
   ServiceRoutes.recordFleetCost(s, entry, key, amount);
@@ -259,7 +262,7 @@ export function chainFleetBlocker(s, entry, contract) {
   if (s.getSurveyAssignment(entry.id)) return 'Recall the survey expedition first.';
   if (s.getMiningAssignment(entry.id)) return 'Release the mining assignment first.';
   if (s.taskFleetFor(entry.id)) return 'This ship is assigned to a fleet.';
-  if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return 'This ship is committed to a regular route.';
+  if (s.getOtherRegularDuty(entry.id)) return 'This ship is committed to a regular route.';
   return chainPickupBlocker(s, entry, contract);
 }
 
@@ -302,6 +305,7 @@ export function oreRouteBlocker(s, entry) {
   if (s.taskFleetFor(entry.id)) return 'This ship is assigned to a fleet.';
   if (ServiceRoutes.routeAssignment(s, entry)) return 'This ship is committed to the Arclight Supply Run.';
   if (Demand.fleetAssignment(s, entry)) return 'This ship is committed to an earned supply lane.';
+  if (s.getFreightCircuit(entry.id)) return 'Finish or recall its freight circuit first.';
   if (fleetView(s, entry).getCargoCapacity() < CINDER_CHAIN.oreUnits) return `Needs room for ${CINDER_CHAIN.oreUnits} cargo units.`;
   if (!entry.ship.captain) return 'Appoint a captain in the Fleet tab first.';
   const port = systemById[entry.ship.travelPlan?.to ?? entry.ship.location];
@@ -387,6 +391,14 @@ export function fleetStatus(s, entry) {
   if (frontierFreight) return { code: 'route', text: frontierFreight };
   const { ship } = entry;
   const plan = ship.travelPlan;
+  const circuit = s.getFreightCircuit(entry.id);
+  if (circuit) {
+    const run = s.freightCircuits[circuit.id].active;
+    const { from, to } = run.legs[run.step];
+    const next = plan ? `Arrives at ${systemById[to].short} in ${plan.daysRemaining} day(s).`
+      : entry.supplyBlocker?.day >= s.day - 1 ? entry.supplyBlocker.text : `Loading at ${systemById[from].short}.`;
+    return { code: 'route', text: `${circuit.name} · leg ${run.step + 1}/${run.legs.length}. ${next}` };
+  }
   if (plan) {
     const to = systemById[plan.to].short;
     return ship.activeContract
@@ -750,6 +762,7 @@ export function setFleetOrder(s, entryId, field, value) {
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getMiningAssignment(entry.id)) return s.say('Change or release the mining assignment from its claim card.', false);
   if (['hold', 'sendTo'].includes(field) && s.taskFleetFor(entry.id)) return s.say('Give movement orders to the whole fleet from the chart.', false);
   if (['hold', 'sendTo', 'focus', 'risk'].includes(field) && Demand.fleetAssignment(s, entry)) return s.say('End the earned freight assignment from its supply card first.', false);
+  if (['hold', 'sendTo', 'focus'].includes(field) && s.getFreightCircuit(entry.id)) return s.say('Finish or recall its freight circuit first.', false);
   if (['hold', 'sendTo'].includes(field) && ServiceRoutes.routeAssignment(s, entry)) {
     return s.say('Reassign or end the scheduled service before redirecting this ship.', false);
   }
@@ -838,7 +851,7 @@ export function shipDispatchBlocker(s, entry, port, mode) {
   if (s.getDevelopmentAssignment(entry.id)) return 'Release the project supplier first.';
   if (s.getSurveyAssignment(entry.id)) return 'Recall the survey expedition first.';
   if (s.getMiningAssignment(entry.id)) return 'Release the mining assignment first.';
-  if (ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return 'End its regular route before redirecting this ship.';
+  if (s.getOtherRegularDuty(entry.id)) return 'End its regular route before redirecting this ship.';
   if (!entry.ship.captain) return 'Appoint a captain first.';
   const from = entry.ship.travelPlan?.to ?? entry.ship.location;
   if (systemById[port].wild) return 'Only the flagship can provision a voyage into uncharted space.';
@@ -883,7 +896,7 @@ function workRegion(entry) {
 export function shipJobOffers(s, entry) {
   if (entry.orders.authority !== 'approval' || entry.ship.travelPlan || entry.orders.hold || entry.orders.dispatch?.mode === 'hold'
     || pendingStops(entry.orders.dispatch).length
-    || dispatchDestination(entry) || s.getDevelopmentAssignment(entry.id) || s.taskFleetFor(entry.id) || s.getSurveyAssignment(entry.id) || s.getMiningAssignment(entry.id) || ServiceRoutes.routeAssignment(s, entry) || SupplyChain.onOreRoute(s, entry) || Demand.fleetAssignment(s, entry)) return [];
+    || dispatchDestination(entry) || s.getOtherRegularDuty(entry.id) || s.taskFleetFor(entry.id) || s.getSurveyAssignment(entry.id) || s.getMiningAssignment(entry.id)) return [];
   const view = fleetView(s, entry);
   return entry.jobOffers.filter((job) => job.expiryDay >= s.day && job.origin === entry.ship.location)
     .map((job) => evaluateOffer(s, entry, view, job)).filter(Boolean);
@@ -1011,6 +1024,7 @@ export function yardDutyBlocker(s, entry, selling = false) {
   if (s.getDevelopmentAssignment(entry.id)) return 'Release the project supplier' + end;
   if (s.getMiningAssignment(entry.id)) return 'Release the mining assignment on the chart' + end;
   if (Demand.fleetAssignment(s, entry)) return 'End the earned freight assignment on the chart' + end;
+  if (s.getFreightCircuit(entry.id)) return 'Finish or recall the freight circuit' + end;
   if (SupplyChain.onOreRoute(s, entry)) return 'End the ore assignment on the Cinder Belt chart' + end;
   if (s.taskFleetFor(entry.id)) return 'Remove the ship from its fleet' + (selling ? ' before selling it.' : end);
   if (entry.rescue) return 'Resolve the distress call first.';
@@ -1121,6 +1135,7 @@ function fleetDay(s, entry, wasUnderway) {
   entry.totals.costs += payroll;
   recordOutpostShipCost(s, entry.id, payroll);
   FrontierFreight.recordShipCost(s, entry.id, payroll);
+  Circuits.recordCircuitCost(s, entry.id, payroll);
   recordOperations(ship, s.day, { costs: payroll });
   s.recordTaskFleetCost(entry.id, payroll);
   ServiceRoutes.recordFleetCost(s, entry, 'wages', payroll);
@@ -1255,7 +1270,7 @@ function portDay(s, entry, view) {
     report(s, entry, `Shore leave at ${here.short}.`, false);
   }
 
-  if (runOutpostShip(s, entry) || FrontierFreight.runShip(s, entry) || runDevelopmentShip(s, entry)) return;
+  if (Circuits.runCircuitShip(s, entry) || runOutpostShip(s, entry) || FrontierFreight.runShip(s, entry) || runDevelopmentShip(s, entry)) return;
   if (SurveyExpeditions.workDay(s, entry, view)) return;
   if (workBlocker(s, entry)) return;
   if ((entry.holdUntil ?? 0) > s.day) return;
@@ -1471,16 +1486,20 @@ export function launchFleetLeg(s, entry, plan) {
   if (plan.toll) s.stats.gateJumps = (s.stats.gateJumps ?? 0) + 1;
 }
 
-export function launchDemandFreight(s, entry, plan, contract, escortCost) {
+export function launchConsignedFreight(s, entry, plan, contract) {
   contract = chooseTrainingLead(entry, fleetView(s, entry), contract);
   launchFleetLeg(s, entry, plan);
-  if (escortCost) operatingSpend(s, entry, escortCost, 'otherExpense');
   entry.ship.travelPlan.contractId = contract.id;
-  contract.advance = Math.round(contract.payout * Demand.advanceShare(contract));
-  earn(s, entry, contract.advance);
-  Demand.recordFleetIncome(s, entry, contract.advance);
   entry.ship.activeContract = contract;
   reportTrainingLead(s, entry, contract);
+}
+
+export function launchDemandFreight(s, entry, plan, contract, escortCost) {
+  launchConsignedFreight(s, entry, plan, { ...contract, advance: Math.round(contract.payout * Demand.advanceShare(contract)) });
+  if (escortCost) operatingSpend(s, entry, escortCost, 'otherExpense');
+  const { advance } = entry.ship.activeContract;
+  earn(s, entry, advance);
+  Demand.recordFleetIncome(s, entry, advance);
 }
 
 function beginFleetLeg(entry, view, to, days, contractId = null, provision = null) {
@@ -1591,6 +1610,8 @@ function travelDay(s, entry, view, mods) {
   ship.location = plan.to;
   const capCommand = ship.captain?.effectiveSkill('command') ?? 50;
   const navSkill = view.getBestCrew('navigation')?.effectiveSkill('navigation') ?? 50;
+  const patrol = remotePatrol(s, ship, destination.id, navSkill, (fine) => spend(s, entry, fine, 'fees', 'otherExpense'));
+  if (patrol) report(s, entry, patrol);
   const risk = Math.max(3, (Math.max(5, 100 - Reach.securityOf(s, destination.id)) * 0.6 + Math.max(0, (70 - ship.integrity) * 0.5)
     - (capCommand - 50) / 5 - (navSkill - 50) / 5) * modValue(mods, 'incidentMult'));
   if (rng.int(1, 100) <= risk) {
@@ -1651,12 +1672,13 @@ function resolveFleetContract(s, entry, view, mods) {
   const to = systemById[contract.destination].short;
   const fit = entry.crew.filter((c) => c.isFit);
   const fixedRate = ServiceRoutes.serviceRate(s, entry, contract);
+  const circuitFee = Circuits.circuitRate(s, entry, contract);
   const demandFreight = Demand.isDemandContract(contract);
   let paid = contract.advance ?? 0;
   s.stats.fleetJobs = s.stats.fleetJobs ?? { succeeded: 0, partial: 0, failed: 0 };
   if (result === 'SUCCESS') {
-    let payout = fixedRate ?? view.getContractPayout(contract);
-    payout *= Work.successBonus(rules, rng).mult;
+    let payout = circuitFee ?? fixedRate ?? view.getContractPayout(contract);
+    if (circuitFee === null) payout *= Work.successBonus(rules, rng).mult;
     Work.jobWear(ship, rules, rng);
     payout = Math.round(payout);
     earn(s, entry, Math.max(0, payout - paid), fixedRate !== null);
@@ -1668,7 +1690,7 @@ function resolveFleetContract(s, entry, view, mods) {
     s.stats.fleetJobs.succeeded += 1;
     report(s, entry, `${contract.type} to ${to} delivered: ${formatTallies(payout)} in total.`);
   } else if (result === 'PARTIAL') {
-    const payout = Math.round((fixedRate ?? view.getContractPayout(contract)) * 0.55);
+    const payout = Math.round((circuitFee ?? fixedRate ?? view.getContractPayout(contract)) * 0.55);
     earn(s, entry, Math.max(0, payout - paid), fixedRate !== null);
     paid = Math.max(paid, payout);
     entry.crew.forEach((c) => { c.fatigue = clamp(c.fatigue + rng.int(4, 10)); });
@@ -1705,6 +1727,7 @@ function resolveFleetContract(s, entry, view, mods) {
     Demand.recordFleetIncome(s, entry, paid - (contract.advance ?? 0));
     Demand.finishTender(s, contract, result, paid, entry);
   }
+  if (circuitFee !== null) Circuits.settleCircuitLeg(s, entry, contract, result, paid);
   recordCrewRelations(s, entry.crew, result, contract.type);
   rememberJob(s.day, entry.crew, ship, contract, result, { actor: decider });
   ship.totalMissionsCompleted += 1;

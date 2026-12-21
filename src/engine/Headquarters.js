@@ -25,6 +25,8 @@ function assignmentOf(s, unit, group) {
   if (group) return group.name;
   if (!unit.entry) return null;
   const { id, entry } = unit;
+  const circuit = s.getFreightCircuit(id);
+  if (circuit) return circuit.name;
   const earned = fleetAssignment(s, entry);
   const field = s.getMiningAssignment(id);
   if (earned) return 'Standing freight · ' + short(earned.from) + ' → ' + short(earned.to);

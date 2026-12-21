@@ -13,13 +13,14 @@ export const COLONY_RULES = {
   export: { budget: 24000, lot: 36, stockRoom: 45 },
   localFirst: { rationDays: 3, treatments: 2, parts: 4, metals: 3 },
   districtQueue: 2, residentsPerWorker: 2, districtMinimumHabitat: 50,
-  servicePriority: ['water', 'recycler', 'farm', 'growbeds', 'clinic', 'infirmary', 'workshop']
+  servicePriority: ['water', 'recycler', 'cistern', 'farm', 'growbeds', 'yeast', 'clinic', 'infirmary', 'workshop', 'foundry']
 };
 
 export const COLONY_PLOTS = [
   { id: 'A1', terrain: 'ice' }, { id: 'A2', terrain: 'ice' }, { id: 'A3', terrain: 'rock' }, { id: 'A4', terrain: 'rock' },
   { id: 'B1', terrain: 'sun' }, { id: 'B2', terrain: 'sun' }, { id: 'B3', terrain: 'rock' }, { id: 'B4', terrain: 'ice' },
-  { id: 'C1', terrain: 'rock' }, { id: 'C2', terrain: 'rock' }, { id: 'C3', terrain: 'sun' }, { id: 'C4', terrain: 'rock' }
+  { id: 'C1', terrain: 'rock' }, { id: 'C2', terrain: 'rock' }, { id: 'C3', terrain: 'sun' }, { id: 'C4', terrain: 'rock' },
+  { id: 'D1', terrain: 'rock' }, { id: 'D2', terrain: 'ice' }, { id: 'D3', terrain: 'sun' }, { id: 'D4', terrain: 'rock' }
 ];
 
 export const COLONY_DISTRICTS = {
@@ -30,5 +31,9 @@ export const COLONY_DISTRICTS = {
   growbeds: { label: 'Stacked grow beds', metals: 12, parts: 9, cost: 11700, days: 6, workers: 3, cycle: 1, water: 2, yield: 4, bonus: 1 },
   clinic: { label: 'Clinic', metals: 9, parts: 8, cost: 6900, days: 5, workers: 2, cycle: 3, water: 1, partsUsed: 1, output: { medicine: 4 } },
   infirmary: { label: 'Infirmary', metals: 13, parts: 11, cost: 13800, days: 7, workers: 3, cycle: 3, water: 2, partsUsed: 1, output: { medicine: 7 } },
-  workshop: { label: 'Workshop', metals: 12, parts: 8, cost: 8200, days: 6, workers: 2, cycle: 3, water: 1, ore: 4, heldOre: 8, output: { metals: 2, parts: 4 } }
+  workshop: { label: 'Workshop', metals: 12, parts: 8, cost: 8200, days: 6, workers: 2, cycle: 3, water: 1, ore: 4, heldOre: 8, output: { metals: 2, parts: 4 } },
+  cistern: { label: 'Closed-loop cistern', metals: 14, parts: 11, cost: 12200, days: 7, workers: 1, cycle: 1, reclaim: 2, output: { water: 2 } },
+  yeast: { label: 'Fermentation vats', metals: 10, parts: 7, cost: 9700, days: 6, workers: 2, cycle: 2, water: 1, partsUsed: 1, output: { food: 7 } },
+  foundry: { label: 'Ore foundry', metals: 14, parts: 12, cost: 14800, days: 8, workers: 3, cycle: 3, water: 2, ore: 8, heldOre: 16,
+    output: { metals: 8, parts: 2 } }
 };

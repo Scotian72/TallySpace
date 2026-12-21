@@ -3,12 +3,18 @@ const localPart = (name, yard, price, effects, blurb, stats = undefined) =>
 
 export const OUTER_SHIP_PARTS = {
   drive: {
+    shuntCruise: localPart('Hooklight shunt drive', 'breakwater-hook', 31800,
+      { fuelUseMult: 0.88, jumpFuelUseMult: 0.82, speedMult: 0.95 },
+      'Lower cruise and jump fuel use for frequent stops, with a slower cruise.'),
     bridgeCruise: localPart('Far Bridge reserve drive', 'blue-terminus-bridge', 42000,
       { fuelUseMult: 0.95, speedMult: 0.89 }, '38 extra fuel capacity and 5% lower burn. Runs 11% slower.', { fuelCapacity: 38 }),
     tideCruise: localPart('Listening relief drive', 'brine-march-listen', 33500,
       { fuelUseMult: 0.88, speedMult: 0.98 }, 'Uses 12% less fuel and adds 18 fuel capacity. Runs 2% slower.', { fuelCapacity: 18 })
   },
   hold: {
+    recoveryBraces: localPart('Hooklight recovery braces', 'breakwater-hook', 25800,
+      { cargo: 32, 'success_Salvage Lead': 9, success_Scrapping: 8, speedMult: 0.96 },
+      '32 more cargo spaces and better salvage and scrapping odds. The braces slow the ship by 4%.'),
     oreCradles: localPart('Anvil ore cradles', 'basalt-reaches-anvil', 28000,
       { cargo: 45, speedMult: 0.94, success_Mining: 7, success_Prospecting: 4 },
       '+45 cargo, +7% mining and +4% prospecting odds. The extra bracing runs 6% slower.'),
@@ -35,12 +41,22 @@ export const OUTER_SHIP_PARTS = {
     quietCabins: localPart('Sawmill quiet cabins', 'juniper-sound-saw', 28000,
       { fatigueMult: 0.93, healMult: 1.18, success_Passenger: 5 },
       'Crew tire 7% more slowly and heal 18% faster. +5% passenger odds, one fewer bunk.', { maxCrew: -1 })
+  },
+  hardpoints: {
+    hooklightScreen: { ...localPart('Hooklight twin autocannons', 'breakwater-hook', 34300,
+      { cargo: -6, success_Escort: 4 }, 'Close-range screening for slow tows. Reduces incoming missile damage and costs six hold units.'), pointDefense: 0.82 }
   }
 };
 
 const classAt = (name, maker, yard, design, blurb) => ({ name, maker, yard, design, blurb });
 
 export const OUTER_SHIP_CLASSES = {
+  shoalTractor: classAt('Shoal tractor', 'Hooklight Refit', 'breakwater-hook',
+    { frame: 'tractor', drive: 'shuntCruise', hold: 'recoveryBraces', armor: 'standard', sensors: 'nav', hardpoints: 'none', quarters: 'bunks' },
+    'A lean freighter that suits repeated pickup runs or an inexpensive breaker expedition.'),
+  leeGuard: classAt('Lee guard cutter', 'Hooklight Refit', 'breakwater-hook',
+    { frame: 'leeguard', drive: 'shuntCruise', hold: 'standard', armor: 'spaced', sensors: 'nav', hardpoints: 'hooklightScreen', mission: 'jammer', quarters: 'bunks' },
+    'Built to cover a slower hull on an exposed lane. Its weapons and jamming draw power away from freight service.'),
   anvilLift: classAt('Anvil ore lighter', 'Anvil Field Workshop', 'basalt-reaches-anvil',
     { frame: 'heavy', drive: 'economy', hold: 'oreCradles', armor: 'standard', sensors: 'nav', hardpoints: 'light', quarters: 'bunks' },
     'Reinforced cradles let a small crew run ore without hauling an entire refinery around.'),
@@ -106,5 +122,7 @@ export const OUTER_YARD_MODULES = {
   'flag-gun-director': fittedAt('Flag gunnery director', 'brine-march-flag', 24000,
     { success_Escort: 6, 'success_Bounty Hunt': 3, fuelUseMult: 1.03 }, 'Aids convoy interception and draws 3% more fuel.'),
   'crown-assay-locker': fittedAt('Crown assay locker', 'vane-chain-press', 14900,
-    { success_Mining: 4, success_Prospecting: 5 }, 'Separates concentrate and records sample mass for mining and prospecting.', true)
+    { success_Mining: 4, success_Prospecting: 5 }, 'Separates concentrate and records sample mass for mining and prospecting.', true),
+  'truce-medical-rack': fittedAt('Truce medical rack', 'breakwater-truce', 12300,
+    { 'success_Emergency Delivery': 4, healMult: 1.15, cargo: -5 }, 'Keeps emergency packs cold and helps crew recover. Takes five hold units.', true)
 };

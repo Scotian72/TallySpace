@@ -29,6 +29,16 @@ export const FACTIONS = {
     name: 'Tessaran Exchange', short: 'the Exchange', label: 'Tessaran', color: '#72d9b6',
     blurb: 'A federation of ports with a shared registry for deals and disputes. Foreign ships can register at Mooring Nine.',
     start: 46, derelictStart: 46, contactRegion: 'tessaran-roads'
+  },
+  breakwater: {
+    name: 'Breakwater Port Mutual', short: 'the Mutual', label: 'Breakwater', color: '#6dd3bf',
+    blurb: 'A network of ports that funds ships, clinics and claim surveys from dues on working freight. It has crews to protect its members and expects approved carriers to show up.',
+    start: 44, derelictStart: 44, contactRegion: 'breakwater'
+  },
+  'keel-syndic': {
+    name: 'Keel Syndic', short: 'the Syndic', label: 'Keel Syndic', color: '#e5aa69',
+    blurb: 'Breaker crews that maintain their own truce, cash markets and repair yards. Their harbour welcomes wanted captains who honour the berth agreement.',
+    start: 38, derelictStart: 38, contactRegion: 'breakwater'
   }
 };
 

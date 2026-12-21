@@ -56,6 +56,38 @@ const MARCH_WORK = {
       ['seam', 'Escort', 'a mining tender paying for cover in hard currency']
     ]
   },
+  breakwater: {
+    bond: [
+      ['kettle', 'Freight', 'new pump seals booked by the Mutual'], ['truce', 'Emergency Delivery', 'refrigerated culture trays for the ward'],
+      ['hook', 'Escort', 'a tug returning from a disputed recovery'], ['kettle', 'Passenger', 'plant staff going home between shifts'],
+      ['hook', 'Salvage Lead', 'an insurance marker from the Hook Passage'], ['truce', 'Freight', 'beds for an expanded clinic']
+    ],
+    kettle: [
+      ['truce', 'Freight', 'fresh water cleared under the hospital agreement'], ['barge', 'Emergency Delivery', 'nutrient mixing tanks before harvest'],
+      ['bond', 'Escort', 'a convoy carrying its first full tanks'], ['barge', 'Passenger', 'tank operators hired to rig an irrigation pump'],
+      ['bond', 'Survey', 'a pulsing return past the Bond Queue'], ['truce', 'Emergency Delivery', 'sterilizer water for a delayed relief ship']
+    ],
+    hook: [
+      ['scuttle', 'Salvage Lead', 'engine mounts marked beside the Cutting Field'], ['barge', 'Freight', 'refitted tethers for the farm'],
+      ['bond', 'Escort', 'a yard test departing with expensive parts aboard'], ['scuttle', 'Smuggling', 'retired ship fittings quietly leaving the register'],
+      ['barge', 'Passenger', 'welders transferred onto shelter construction'], ['bond', 'Survey', 'the last healthy registry pulse before the drop']
+    ],
+    truce: [
+      ['bond', 'Emergency Delivery', 'medicines for the outbound inspection post'], ['barge', 'Passenger', 'a clinic team returning after vaccination'],
+      ['kettle', 'Freight', 'sterile containers for the water plant'], ['barge', 'Emergency Delivery', 'supplies for two pressure injuries'],
+      ['bond', 'Escort', 'a small relief ferry with a worn engine'], ['kettle', 'Passenger', 'a specialist called in to treat a sick shift']
+    ],
+    barge: [
+      ['truce', 'Freight', 'protein and greens reserved for the clinic'], ['kettle', 'Freight', 'staff rations for the peak shift'],
+      ['hook', 'Passenger', 'a family with a booking in the yard ring'], ['scuttle', 'Escort', 'a broker offering cash for a protected ferry'],
+      ['hook', 'Emergency Delivery', 'spare fabric for a cracked station shelter'], ['scuttle', 'Smuggling', 'perishable food released outside the dock schedule']
+    ],
+    scuttle: [
+      ['hook', 'Salvage Lead', 'a hull section with its registry still visible'], ['barge', 'Freight', 'recovered couplings sold to the farm'],
+      ['hook', 'Escort', 'a taped-up breaker tug going to trial'], ['barge', 'Smuggling', 'quiet freight booked during the relief watch'],
+      ['hook', 'Scrapping', 'a tug frame cut out of an abandoned scaffold'], ['barge', 'Passenger', 'a no-questions berth for off-duty cutters']
+    ]
+  },
   'vane-chain': {
     shear: [
       ['keel', 'Freight', 'gate spares for the next inspection sweep'],

@@ -179,6 +179,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.81–82 | Multi-colony freight | Own and supply more than one colony, and contract warehouse transfers, public-market exports and imports from the Bridge. |
 | v3.6.88 | Crew careers and fleet command | Promote serving crew through HQ, track working relationships, and find and rehire former staff after they take other jobs. |
 | v3.6.89 | Campaign years | Build a company through decades of operations. Delegate profitable regular work, plan command succession, and defend earned routes before funding a permanent settlement. |
+| v3.6.90 | Branches and alternate careers | Start in five ports, ship seasonal circuits, compete with funded rival branches and explore new sites suited to different frontier businesses. |
 | v3.6.66 | Unmarked territories | Chart three more wild territories, compare six future base sites and save likely import needs. |
 | v3.6.65 | Ashfall Verge | Provision a flagship for a jump beyond Far Berth. Race salvage crews or survey and pin a site for a future base. |
 | v3.6.56 | Tight weeks | Preserve working cash with a priced one-time deferral or a smaller fuel purchase. The company still owes the full balance. |

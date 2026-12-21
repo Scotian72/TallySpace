@@ -93,6 +93,7 @@ function changesToWatch(s) {
     fights: new Set(unansweredFights(s).map(({ id }) => id)),
     routes: new Set(Object.entries(s.demand).filter(([, lane]) => lane.competition.owner === 'company').map(([id]) => id)),
     contests: new Set(s.getContestedRenewals().map(({ id, expiry }) => id + ':' + expiry)),
+    circuits: Object.keys(s.freightCircuits).filter((id) => s.freightCircuits[id].active),
     station: new Map(Object.values(s.outposts.projects).map((project) => [project.port, { online: project.online,
       incident: project.incidents?.local, opened: project.station?.opened, landed: project.colony?.opened, canLand: canLand(s, project),
       shortages: new Set(project.colony?.shortages ?? []) }])),
@@ -125,6 +126,8 @@ export function runSchedule(s, count) {
     }
     const contested = s.getContestedRenewals().find(({ id, expiry }) => !before.contests.has(id + ':' + expiry));
     if (contested) return `${contested.name} is challenging your ${contested.lane} route. Review the bid on the chart.`;
+    const circuit = before.circuits.find((id) => !s.freightCircuits[id].active);
+    if (circuit) return 'A multi-port freight circuit settled. Review the receipt and reassign the ship.';
     if (s.serviceBook.lastTerm?.outcome === 'lost' && s.serviceBook.lastTerm.day !== before.serviceLoss) return 'The Arclight sailing commitment was lost.';
     if (before.renew && !s.serviceBook.renewal) return s.serviceBook.renewalReport?.text ?? 'The route renewal order expired.';
     const people = [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew), ...(s.officeRoster()?.crew ?? [])];

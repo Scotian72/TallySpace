@@ -1,15 +1,26 @@
-import { CARRIER_BIDS, CARRIER_KEYS as keys, CARRIER_RULES as RULES, CARRIER_TIERS } from '../data/demand.js';
+import { CARRIER_BIDS, CARRIER_KEYS as keys, CARRIER_RULES as RULES, CARRIER_TIERS, DEMAND_ROUTES } from '../data/demand.js';
 import { formatTallies } from '../currency.js';
 import { news } from './Reach.js';
 import { canFundBooking, fundingBlocker } from './DemandAccounts.js';
 import { carrierStaffReleased } from './CrewHiringBoard.js';
+import { systemById } from '../data/systems.js';
+import { GATES } from '../data/regions.js';
 
 const brokerPrior = [true, true, true, false, true, true];
-export function firmName(route, key) {
+const byId = Object.fromEntries(DEMAND_ROUTES.map((route) => [route.id, route]));
+const officePrice = 6200;
+const usedShipPrice = 18500;
+const branchFloat = 9500;
+const branchCost = officePrice + usedShipPrice;
+
+export function firmName(route, key, book = null) {
+  const branch = book?.firms[key]?.branch;
+  if (branch) return firmName(byId[branch.route], branch.key);
   return key === 'primary' ? route.carrier : key === 'replacement' ? route.reliefCarrier : key === 'entrant' ? route.entrant : null;
 }
 
-const newBusiness = (review, tier, model = 'freight') => ({ tier, model, review, flow: 0, lossPeriods: 0, unpaid: 0, full: 0, missed: 0, escorts: 0, awards: 0, invested: 0, record: [] });
+const newBusiness = (review, tier, model = 'freight') => ({ tier, model, review, flow: 0, lossPeriods: 0, unpaid: 0, full: 0, missed: 0, escorts: 0, awards: 0, invested: 0, record: [],
+  retainedProfit: 0, ships: 1, branch: null });
 export const newCompetition = (route) => ({
   owner: 'primary', npcFee: null, npcMissed: 0, bidDay: route.starts + RULES.bidInterval, retry: 0, expiry: null, terms: null, fee: null,
   record: [], onTime: 0, missed: 0, offers: 0, lastBid: null, update: null, counterFloor: null,
@@ -56,10 +67,14 @@ export function loadCompetition(raw, route, day) {
     if (!firm || !['freight', 'escort', 'closed'].includes(firm.model)) continue;
     const review = validDate(firm.review, Math.max(future, route.starts + RULES.reviewDays)) ? firm.review : null;
     const flow = Number.isSafeInteger(firm.flow) && Math.abs(firm.flow) < 1e8 ? firm.flow : 0;
+    const branch = firm.branch;
+    const enrolled = branch && Object.hasOwn(byId, branch.route) && branch.route !== route.id && keys.includes(branch.key)
+      && validDate(branch.opened, day) ? { route: branch.route, key: branch.key, opened: branch.opened, credentials: readRecord(branch.credentials) } : null;
     book.firms[key] = { tier: Object.hasOwn(CARRIER_TIERS, firm.tier) ? firm.tier : book.firms[key].tier, model: firm.model, review, flow, lossPeriods: count(firm.lossPeriods, 12),
       unpaid: count(firm.unpaid, RULES.creditDays), full: count(firm.full, Number.MAX_SAFE_INTEGER),
       missed: count(firm.missed, Number.MAX_SAFE_INTEGER), escorts: count(firm.escorts, Number.MAX_SAFE_INTEGER),
-      awards: count(firm.awards, Number.MAX_SAFE_INTEGER), invested: count(firm.invested, Number.MAX_SAFE_INTEGER), record: readRecord(firm.record) };
+      awards: count(firm.awards, Number.MAX_SAFE_INTEGER), invested: count(firm.invested, Number.MAX_SAFE_INTEGER), record: readRecord(firm.record),
+      retainedProfit: count(firm.retainedProfit, Number.MAX_SAFE_INTEGER), ships: count(firm.ships, 6) || 1, branch: enrolled };
   }
   return book;
 }
@@ -71,7 +86,8 @@ export function recordDecision(s, book, message) {
 }
 
 function isTrading(s, route, book, key, model) {
-  return book.firms[key]?.model === model && !(route.id === 'vesta' && key === 'primary' && s.reach.rival.status === 'gone');
+  return book.firms[key]?.model === model && (!book.firms[key].branch || book.firms[key].branch.opened + 5 <= s.day)
+    && !(route.id === 'vesta' && key === 'primary' && s.reach.rival.status === 'gone');
 }
 
 export function freightFirms(s, route, book) {
@@ -79,7 +95,7 @@ export function freightFirms(s, route, book) {
 }
 
 function carrierRecord(book, key) {
-  const prior = key === 'primary' ? brokerPrior : key === 'replacement' ? [true, true, false, true] : [true, false, true];
+  const prior = book.firms[key].branch?.credentials ?? (key === 'primary' ? brokerPrior : key === 'replacement' ? [true, true, false, true] : [true, false, true]);
   return reliability([...prior, ...book.firms[key].record].slice(-RULES.recordLength));
 }
 
@@ -90,7 +106,7 @@ export function quoteCarrier(route, book, key, market, { standing = true } = {})
   const openFee = Math.round(market.referenceFee * scale.rate);
   const fee = (standing && book.owner === key ? book.npcFee : null) ?? openFee;
   const cost = Math.round(market.carrierCost * scale.cost);
-  return { key, name: firmName(route, key), tier: firm.tier, fee, cost, reliability,
+  return { key, name: firmName(route, key, book), tier: firm.tier, fee, cost, reliability,
     score: fee + (100 - reliability.percentage) * (20 + market.risk) - (standing && book.owner === key ? 275 : 0) };
 }
 
@@ -113,7 +129,7 @@ function awardNpc(s, route, book, bid) {
 function reviewNpcRights(s, route, state, market) {
   const { competition: book, accounts } = state;
   if (keys.includes(book.owner) && book.npcMissed >= RULES.maximumMisses && state.tender?.booking?.carrierAccount !== book.owner) {
-    const former = firmName(route, book.owner);
+    const former = firmName(route, book.owner, book);
     vacate(s, book);
     recordDecision(s, book, `${route.broker} reopened the route after ${former} missed its delivery commitment.`);
     return;
@@ -129,8 +145,8 @@ function reviewNpcRights(s, route, state, market) {
     .map((key) => quoteCarrier(route, book, key, market, { standing: false }))
     .filter((bid) => {
       const firm = book.firms[bid.key];
-      const observed = reliability(firm.record);
-      if (firm.full < (vacant ? 1 : 3) || observed.percentage < 75) return false;
+      const observed = firm.branch ? carrierRecord(book, bid.key) : reliability(firm.record);
+      if ((!firm.branch && firm.full < (vacant ? 1 : 3)) || observed.percentage < 75) return false;
       const booking = { cargo: market.cargo, playerFee: 0, carrierFee: bid.fee, carrierCost: bid.cost, carrierAccount: bid.key };
       if (fundingBlocker(accounts, booking) || freightRiskBlocker(s, route, state, bid.key, market.risk, false)) return false;
       if (vacant) return true;
@@ -145,7 +161,7 @@ function reviewNpcRights(s, route, state, market) {
 export function escortFirm(s, route, state, excluded, risk, days, fee) {
   const cost = 310 + days * 180 + risk * 8;
   const key = keys.find((id) => id !== excluded && isTrading(s, route, state.competition, id, 'escort') && state.accounts[id] >= cost && fee > cost);
-  return key ? { key, cost, fee, name: firmName(route, key) } : null;
+  return key ? { key, cost, fee, name: firmName(route, key, state.competition) } : null;
 }
 
 export function hireEscort(s, state, provider) {
@@ -161,7 +177,7 @@ export function freightRiskBlocker(s, route, state, key, risk, coveredByPlayer) 
   const firm = state.competition.firms[key];
   const profile = CARRIER_TIERS[firm.tier];
   if ((!firm.lossPeriods && state.accounts[key] >= RULES.tightCash) || risk - (coveredByPlayer ? 15 : 0) <= RULES.highRisk + profile.risk) return null;
-  return `${firmName(route, key)} declined this run to protect its cash reserve.`;
+  return `${firmName(route, key, state.competition)} declined this run to protect its cash reserve.`;
 }
 
 export function recordFreight(s, state, key, margin, result) {
@@ -198,8 +214,8 @@ export function challenger(s, route, state, market) {
   const service = reliability(book.record).percentage;
   return freightFirms(s, route, book).flatMap((key) => {
     const firm = book.firms[key];
-    const observed = reliability(firm.record);
-    if (firm.full < 3 || firm.unpaid || observed.percentage < 75) return [];
+    const observed = firm.branch ? carrierRecord(book, key) : reliability(firm.record);
+    if ((!firm.branch && firm.full < 3) || firm.unpaid || observed.percentage < 75) return [];
     const bid = quoteCarrier(route, book, key, market, { standing: false });
     bid.fee = Math.min(bid.fee, Math.floor(book.fee * 0.92));
     if (bid.fee <= bid.cost || observed.percentage + 4 < service) return [];
@@ -230,15 +246,16 @@ export function review(s, route, state, companyHauling, market = null) {
     const inFlight = state.tender?.booking?.carrierAccount === key;
     if (firm.model !== 'closed' && firm.review && s.day >= firm.review && !inFlight) {
       const scale = CARRIER_TIERS[firm.tier];
-      const profitable = firm.flow >= scale.freightBill;
       const bill = firm.model === 'freight' ? scale.freightBill : RULES.escortOverhead;
+      const profitable = firm.flow >= bill;
       const paid = Math.min(bill, state.accounts[key]);
       state.accounts[key] -= paid;
       firm.unpaid = paid < bill ? firm.unpaid + 1 : 0;
       firm.lossPeriods = firm.flow < bill ? Math.min(12, firm.lossPeriods + 1) : 0;
+      if (s.campaignPace === 'long') firm.retainedProfit = Math.max(0, firm.retainedProfit + firm.flow - bill);
       firm.flow = 0;
       firm.review = s.day + RULES.reviewDays;
-      const name = firmName(route, key);
+      const name = firmName(route, key, book);
       if (firm.unpaid >= RULES.creditDays) {
         firm.model = 'closed';
         firm.review = null;
@@ -252,12 +269,14 @@ export function review(s, route, state, companyHauling, market = null) {
         && reliability(firm.record).percentage >= 75 && state.accounts[key] >= scale.expansion.cash) {
         const { cost, tier } = scale.expansion;
         state.accounts[key] -= cost;
+        firm.retainedProfit = Math.max(0, firm.retainedProfit - cost);
         firm.invested += cost;
         firm.tier = tier;
+        firm.ships += 1;
         recordDecision(s, book, `${name} invested ${formatTallies(cost)} from its freight earnings and grew into a ${CARRIER_TIERS[tier].label.toLowerCase()}.`);
       }
     }
-    if (firm.model !== previousModel) carrierStaffReleased(s, route, key, firm.tier, firm.model);
+    if (firm.model !== previousModel && !firm.branch) carrierStaffReleased(s, route, key, firm.tier, firm.model);
     if (book.owner === key && !isTrading(s, route, book, key, 'freight')) vacate(s, book);
   }
   if (book.owner === 'company' && !companyHauling && (s.day >= book.expiry || book.missed >= RULES.maximumMisses)) {
@@ -283,6 +302,59 @@ export function review(s, route, state, companyHauling, market = null) {
     }
   }
   reviewNpcRights(s, route, state, market);
+}
+
+function neighbouringRegions(from, to) {
+  return from === to || GATES.some(({ a, b }) => {
+    const first = systemById[a].region;
+    const second = systemById[b].region;
+    return (first === from && second === to) || (first === to && second === from);
+  });
+}
+
+export function investInBranches(s, routes) {
+  if (s.campaignPace !== 'long' || s.day % RULES.reviewDays !== 0) return;
+  const eligible = routes.filter((route) => !route.frontier);
+  const occupied = new Map();
+  for (const route of eligible) for (const firm of Object.values(s.demand[route.id].competition.firms)) {
+    if (!firm.branch || firm.model === 'closed') continue;
+    const origin = firm.branch.route + ':' + firm.branch.key;
+    occupied.set(origin, (occupied.get(origin) ?? 0) + 1);
+  }
+  const prospects = eligible.flatMap((route) => {
+    const lane = s.demand[route.id];
+    if (lane.competition.owner === 'company') {
+      const key = keys.findLast((slot) => slot !== 'primary' && lane.competition.firms[slot].model === 'closed' && lane.accounts[slot] === 0);
+      if (key) return [{ route, lane, key }];
+    }
+    return [];
+  }).sort((a, b) => (b.lane.competition.fee ?? b.route.base) - (a.lane.competition.fee ?? a.route.base));
+  for (const route of eligible) {
+    const { accounts, competition } = s.demand[route.id];
+    for (const key of keys) {
+      const firm = competition.firms[key];
+      const origin = route.id + ':' + key;
+      if (firm.branch || !isTrading(s, route, competition, key, 'freight') || firm.tier === 'local' || firm.full < 5
+        || firm.unpaid || firm.lossPeriods || reliability(firm.record).percentage < 80 || firm.retainedProfit < branchCost + branchFloat
+        || accounts[key] < branchCost + branchFloat + RULES.tightCash || (occupied.get(origin) ?? 0) >= 2) continue;
+      const index = prospects.findIndex((target) => target.route !== route && neighbouringRegions(systemById[route.to].region, systemById[target.route.to].region)
+        && !Object.entries(target.lane.competition.firms).some(([slot, firm]) =>
+          firm.model !== 'closed' && firmName(target.route, slot, target.lane.competition) === firmName(route, key)));
+      if (index < 0) continue;
+      const [target] = prospects.splice(index, 1);
+      const destination = target.lane.competition;
+      const name = firmName(route, key);
+      accounts[key] -= branchCost + branchFloat;
+      firm.retainedProfit -= branchCost + branchFloat;
+      firm.invested += branchCost;
+      Object.assign(destination.firms[target.key], newBusiness(s.day + RULES.reviewDays, 'regional'), {
+        invested: branchCost, branch: { route: route.id, key, opened: s.day, credentials: [...firm.record] }
+      });
+      target.lane.accounts[target.key] += branchFloat;
+      occupied.set(origin, (occupied.get(origin) ?? 0) + 1);
+      recordDecision(s, destination, `${name} opened a freight office at ${systemById[target.route.from].short} and bought a ship from retained earnings. It is preparing to bid for ${target.route.broker}.`);
+    }
+  }
 }
 
 function bidRequirements(s, route, state) {
@@ -361,7 +433,7 @@ export function competitionView(s, route, state, market) {
   const requirements = bidRequirements(s, route, state);
   return {
     applicationsUntil: book.owner === null && s.day < book.bidDay + RULES.bidInterval ? book.bidDay + RULES.bidInterval : null,
-    owner: book.owner, ownerName: book.owner === 'company' ? s.company.name : firmName(route, book.owner),
+    owner: book.owner, ownerName: book.owner === 'company' ? s.company.name : firmName(route, book.owner, book),
     requirements, referenceFee: market.referenceFee, fee: book.fee, bidDay: requirements.state === 'established' ? book.bidDay : null, expiry: book.expiry,
     onTime: book.onTime, missed: book.missed, renewAt: RULES.requiredOnTime, terms: book.terms && CARRIER_BIDS[book.terms].label,
     update: book.update, lastBid: book.lastBid, npcFee: book.npcFee, blocker: bidBlocker(s, route, book, requirements),
@@ -371,7 +443,8 @@ export function competitionView(s, route, state, market) {
       const firm = book.firms[key];
       const quote = quoteCarrier(route, book, key, market);
       return { ...quote, tierLabel: CARRIER_TIERS[firm.tier].label, cash: accounts[key], model: firm.model, lossPeriods: firm.lossPeriods,
-        full: firm.full, awards: firm.awards, invested: firm.invested, active: book.owner === key };
+        full: firm.full, awards: firm.awards, invested: firm.invested, ships: firm.model === 'closed' ? 0 : firm.ships,
+        branch: firm.branch ? systemById[route.from].short : null, active: book.owner === key };
     })
   };
 }

@@ -48,6 +48,12 @@ export const ENEMIES = {
     surrender: { xp: 25, morale: 4 },
     lose: { morale: -5 },
     blurb: 'The cutter rejects the civilian call sign and closes the crossing. Its orders are to turn away anyone without Directorate papers.'
+  },
+  'trade-patrol': {
+    name: 'Regional trade patrol', ships: 'an armoured patrol cutter', evasion: 14, armour: 28, breakAt: 60, morale: 74,
+    gunsFromThreat: 0.96, longWeapon: 'rail', plating: 'heavy',
+    win: { xp: 20 }, surrender: { xp: 22 }, lose: { rep: -4, morale: -5 },
+    blurb: 'The cutter reads your registry and invokes the regional warrant. It orders your ship to cut thrust.'
   }
 };
 

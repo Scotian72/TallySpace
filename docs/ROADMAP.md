@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.89)
+## 1. Where things stand (v3.6.90)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.90 adds ten seasonal freight circuits with paid return legs and rival branches funded by retained earnings. Classic careers can start from five ports. Breakwater March and two survey territories take the atlas to 30 regions, with 137 ports and 32 uninhabited survey sites. Local workers now give relevant employment histories, and an auxiliary must be on hold before the company pays tuition. [Current audit and route loss replay](FREIGHT-COMPETITION-v3.6.90.md)
 
 V3.6.74 adds a surface colony below an owned frontier station. Fleet shipments stock orbit, shuttles carry inputs to the surface, and a paid landing party takes up residence after habitat assembly. Local food and water production can reduce imports. Ship ore out to a funded buyer while maintaining enough stock for the clinic and habitat crews.
 
@@ -43,7 +45,8 @@ V3.6.88 adds captain and fleet commander appointments to HQ personnel cards. Sha
 - A long career now starts with years of trade and surveying before orbital licences in year 7 and permanent settlement in year 21. A station must demonstrate 180 supplied operating days to support its colony. The [fresh replay](CAMPAIGN-v3.6.89.md) shows where supply breaks delayed landing.
 - Fleet and HQ orders run during 30-, 90- and 365-day schedules. Time stops for fresh critical decisions. Arclight captains can rebid within an owner-approved term. Solvent competitors can win first call on the commercial lanes, and matching their price can thin the margin.
 - Employee retirement triggers notice, a berth-side handover and a preserved shore contact. Owners can appoint a successor to command the flagship. Future management depth includes shore leadership succession and higher-level hiring policies.
-- Give established operators new decisions as the network matures. Let growing rivals buy ships and open competing branches. Let buyers rebid bundled lanes with different service levels, seasonal volumes, and freight in both directions. Track supplier concentration and how much cash a company loses when its biggest route goes away.
+- Long-career rivals can buy hulls and open competing branches. Seasonal circuits give an independent freighter a different customer at every stop. The next commercial work is longer circuit authorizations, consolidated exposure and true portfolio-level rivals that move ships across branches.
+- Work toward 40–50 regions in connected groups. Each new group should support a distinct early career, at least one funded local economy and an outbound reason to travel. Tie survey discoveries to usable routes and development decisions before adding more isolated chart markers. Use the [name catalog](WORLD-NAMES.csv) to review names in place.
 
 V3.6.73 grows the frontier claim into an orbital station and a parts factory. The company ships in inputs, ships out surplus through a finite staging buyer, and posts armed guards. Rival approaches now produce notices and battle reports, with repairable infrastructure damage and lost inventory when a watch fails.
 

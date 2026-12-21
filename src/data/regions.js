@@ -1,5 +1,5 @@
 // Regions: clusters of stations, each on its own map, joined by jump gates.
-// The Tally Reach is where every career starts. The Ferrous Shoals lie
+// The Tally Reach is home to the default starts. The Ferrous Shoals lie
 // beyond Kejik Gate: a mining frontier that pays better and forgives less.
 import { CONTACT_REGIONS, FRONTIER, FRONTIER_GATES, OUTER_REGIONS, UNCHARTED_REGIONS } from './frontierChart.js';
 
@@ -13,7 +13,7 @@ export const REGIONS = {
     atlas: [8, 49],
     payMult: 1,
     blurb: 'Six stations on eight lanes. Canaan Mutual\'s home ground, Marrow Line\'s too.',
-    description: 'Where every career starts: a safe hub at New Canaan, a busy gate at Kejik, cheap repairs at Arclight and a frontier that gets rougher the further east you fly.',
+    description: 'A safe hub at New Canaan, a busy gate at Kejik, cheap repairs at Arclight and a frontier that gets rougher the further east you fly.',
     nebula: ['#7c3aed', '#0ea5e9']
   },
   shoals: {

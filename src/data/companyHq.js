@@ -25,5 +25,6 @@ export const COMPANY_HQ_SITES = {
   'gloam-tract-eye': { name: 'Black Eye Field Offices', weeklyRent: 1950, berths: 4 },
   'blue-terminus-bridge': { name: 'Far Bridge Industrial Offices', weeklyRent: 2400, berths: 8 },
   'brine-march-tide': { name: 'Tidewatch Relief Offices', weeklyRent: 1480, berths: 6 },
-  'vane-chain-keel': { name: 'Lantern Freight Offices', weeklyRent: 1780, berths: 6 }
+  'vane-chain-keel': { name: 'Lantern Freight Offices', weeklyRent: 1780, berths: 6 },
+  'breakwater-bond': { name: 'Bond Gate Cooperative Offices', weeklyRent: 1680, berths: 6 }
 };

@@ -59,6 +59,16 @@ export const FRAMES = {
     id: 'picket', name: 'Picket frame', yard: 'brine-march-flag', blurb: 'A compact escort with a large power budget and a narrow hold.',
     output: 29, hotel: 4, price: 181000, buildDays: 21, layout: 'old-corvette', length: 172,
     minCrew: 3, optimalCrew: 5, maxCrew: 7, utilitySlots: 4, fuelCapacity: 103, dailyFuel: 4, cargoCapacity: 71, contractScale: 1.05
+  },
+  tractor: {
+    id: 'tractor', name: 'Recovery tractor frame', yard: 'breakwater-hook', blurb: 'A cheap paired-crew frame suited to breakers and short freight loops.',
+    output: 23, hotel: 3, price: 136000, buildDays: 15, layout: 'old-cutter', length: 146,
+    minCrew: 2, optimalCrew: 3, maxCrew: 6, utilitySlots: 3, fuelCapacity: 97, dailyFuel: 3, cargoCapacity: 90, contractScale: 0.93
+  },
+  leeguard: {
+    id: 'leeguard', name: 'Breakwater guard frame', yard: 'breakwater-hook', blurb: 'A convoy cutter with a wide reactor bay and shallow stores.',
+    output: 30, hotel: 4, price: 174000, buildDays: 20, layout: 'old-corvette', length: 169,
+    minCrew: 3, optimalCrew: 4, maxCrew: 7, utilitySlots: 4, fuelCapacity: 100, dailyFuel: 4, cargoCapacity: 68, contractScale: 1
   }
 };
 
@@ -123,7 +133,8 @@ export const COMPONENTS = {
       missiles: { name: 'Guided missile rack', price: 51000, missiles: 4, effects: { cargo: -16, success_Escort: 6 }, blurb: 'Four strong long-range volleys. Jammers and screening can spoil the guidance. A small gun covers an empty rack or close quarters.' },
       needle: { name: 'Light rail mount', yard: 'vane-chain-keel', weapon: 'rail', price: 36000, effects: { cargo: -6, success_Escort: 4 }, blurb: 'Long-range accuracy at lower power demand and lower striking strength than a full rail battery.' },
       rackBank: { name: 'Extended missile magazine', yard: 'brine-march-flag', missiles: 7, price: 63000, effects: { cargo: -27, success_Escort: 7 }, blurb: 'Seven guided volleys. Extra magazines take hold space. Empty racks fall back to a light gun.' },
-      screen: { name: 'Defence autocannons', yard: 'brine-march-listen', pointDefense: 0.76, price: 39500, effects: { cargo: -4, success_Escort: 5 }, blurb: 'Reduces incoming missile damage with working weapons and reactor. Light direct fire.' }
+      screen: { name: 'Defence autocannons', yard: 'brine-march-listen', pointDefense: 0.76, price: 39500, effects: { cargo: -4, success_Escort: 5 }, blurb: 'Reduces incoming missile damage with working weapons and reactor. Light direct fire.' },
+      ...OUTER_SHIP_PARTS.hardpoints
     }
   },
   mission: {

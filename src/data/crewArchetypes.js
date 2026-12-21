@@ -12,7 +12,9 @@ export const crewArchetypes = [
   { name: 'Relief Coordinator', names: ['Mila Dyer', 'Ash Park', 'Rian Veras'], baseAttributes: { command: 77, navigation: 61, engineering: 53, tactical: 38, resolve: 81 }, wage: 195, localOnly: true },
   { name: 'Pressure Technician', names: ['Toma Shan', 'Nia Banks', 'Remy Holt'], baseAttributes: { command: 51, navigation: 52, engineering: 84, tactical: 41, resolve: 74 }, wage: 205, localOnly: true },
   { name: 'Convoy Gunnery Chief', names: ['Kai Del', 'Lea Basri', 'Osa Lane'], baseAttributes: { command: 63, navigation: 66, engineering: 53, tactical: 86, resolve: 72 }, wage: 232, role: 'tactical', localOnly: true },
-  { name: 'Expedition Quartermaster', names: ['Iris Kwok', 'Sam Adeyemi', 'Cai Singh'], baseAttributes: { command: 73, navigation: 67, engineering: 64, tactical: 45, resolve: 70 }, wage: 183, localOnly: true }
+  { name: 'Expedition Quartermaster', names: ['Iris Kwok', 'Sam Adeyemi', 'Cai Singh'], baseAttributes: { command: 73, navigation: 67, engineering: 64, tactical: 45, resolve: 70 }, wage: 183, localOnly: true },
+  { name: 'Circuit Dispatcher', names: ['Bina Choudhury', 'Elio Hahn', 'Nell Ortiz'], baseAttributes: { command: 76, navigation: 72, engineering: 47, tactical: 41, resolve: 64 }, wage: 192, localOnly: true },
+  { name: 'Hull Rigger', names: ['Aman Cho', 'Ina Mbaye', 'Nadia Ek'], baseAttributes: { command: 48, navigation: 65, engineering: 83, tactical: 55, resolve: 72 }, wage: 195, localOnly: true }
 ];
 
 // A couple of working berths shape the local pool. The rest can be anyone.
@@ -43,7 +45,13 @@ export const PORT_RECRUITMENT = {
   'brine-march-flag': ['Convoy Gunnery Chief', 'Black Market Runner'],
   'vane-chain-keel': ['Pressure Technician', 'Convoy Gunnery Chief'],
   'vane-chain-mercy': ['Relief Coordinator', 'Expedition Quartermaster'],
-  'vane-chain-toll': ['Black Market Runner', 'Convoy Gunnery Chief']
+  'vane-chain-toll': ['Black Market Runner', 'Convoy Gunnery Chief'],
+  'breakwater-bond': ['Circuit Dispatcher', 'Gate Technician'],
+  'breakwater-kettle': ['Hull Rigger', 'Pressure Technician'],
+  'breakwater-hook': ['Hull Rigger', 'Salvage Rat'],
+  'breakwater-truce': ['Relief Coordinator', 'Frontier Medic'],
+  'breakwater-barge': ['Expedition Quartermaster', 'Circuit Dispatcher'],
+  'breakwater-scuttle': ['Black Market Runner', 'Convoy Gunnery Chief']
 };
 
 export const SURVIVOR_PROFILES = {

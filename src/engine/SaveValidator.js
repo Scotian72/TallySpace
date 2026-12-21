@@ -93,6 +93,8 @@ export function validateSave(input) {
   data.echoes = Array.isArray(data.echoes) ? data.echoes.filter((e) => e && isNum(e.day)).slice(-20) : [];
   if (ship.activeContract && !ship.travelPlan) { ship.activeContract = null; repairs.push('orphaned contract cleared'); }
   if (Array.isArray(ship.historyLog) && ship.historyLog.length > 100) ship.historyLog.length = 100;
+  if (typeof ship.ownerNote === 'string') ship.ownerNote = ship.ownerNote.replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (!ship.ownerNote || typeof ship.ownerNote !== 'string') delete ship.ownerNote;
 
   const crew = data.company.crew;
   crew.forEach((c, i) => {

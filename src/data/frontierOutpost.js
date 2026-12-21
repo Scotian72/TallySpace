@@ -20,5 +20,10 @@ export const OUTPOST_SITES = {
   'rime-moraine': { water: 0, metals: -10, drinking: 2 },
   'hush-tarn': { water: 3, metals: 9 },
   'hush-lamp': { water: 0, metals: -15, drinking: 2 },
-  'hush-trestle': { water: 1, metals: -4 }
+  'hush-trestle': { water: 1, metals: -4 },
+  'mercury-tarn': { water: 3, metals: 12 },
+  'mercury-ridge': { water: 0, metals: -14, drinking: 2 },
+  'mercury-apron': { water: 1, metals: 14 },
+  'shadow-cove': { water: 1, metals: 4, drinking: 2 },
+  'shadow-hearth': { water: 0, metals: -12, drinking: 2 }
 };

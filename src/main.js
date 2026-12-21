@@ -349,21 +349,22 @@ const handlers = {
   'cash-reserve': (days) => commit(session.setCashReserveDays(days)),
   'office-transfer': ({ from, to, index }) => commit(session.transferCrew(from, to, index)),
   'fleet-hire': (arg) => { const [id, i] = String(arg).split('|'); commit(session.hireToFleet(id, i)); },
-  'fleet-rename': (id) => {
-    const entry = session.getFleetShip(id);
-    const name = entry && window.prompt('New name for this ship:', entry.ship.name);
-    if (name != null && entry) commit(session.renameFleetShip(id, name));
+  'freight-circuit': (arg) => {
+    const [id, target] = String(arg).split('|');
+    commit(session.bookFreightCircuit(id, target));
   },
+  'wreck-recover': (arg) => {
+    const [id, kind] = String(arg).split('|');
+    commit(session.recoverWreck(Number(id), kind));
+  },
+  'pay-raid-warrant': (region) => commit(session.payRaidWarrant(region)),
   'hq-confirm-sale': ({ id, retain, dismantle }) => commit(session.sellFleetShip(id, { retain, dismantle })),
   'hull-service': (arg) => {
     const [id, action] = arg.split('|');
     commit(session.serviceHull(id, action));
   },
   'rename-crew': ({ roster, index, name }) => commit(session.renameCrew(roster, index, name)),
-  'rename-ship': () => {
-    const name = window.prompt('New name for your ship:', session.ship.name);
-    if (name != null) commit(session.renameShip(name));
-  },
+  'ship-record': ({ id, name, note }) => commit(session.editShipRecord(id, { name, note })),
   'pay-loan': (amount) => commit(session.payLoanExtra(Number(amount))),
   'defer-loan-payment': () => commit(session.deferLoanPayment()),
   'pursuit-action': (action) => commit(session.respondToPursuit(action)),

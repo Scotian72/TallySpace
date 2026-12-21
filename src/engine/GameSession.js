@@ -57,6 +57,8 @@ import * as Hiring from './CrewHiringBoard.js';
 import * as Departures from './CrewDepartures.js';
 import { crewRelationships, identifyCrew, loadCrewRelations, newRelations, recordCrewRelations } from './CrewRelations.js';
 import * as Campaign from './Campaign.js';
+import * as Circuits from './FreightCircuits.js';
+import * as Wrecks from './SalvageRegistry.js';
 import * as Hq from './CompanyHq.js';
 import * as OfficeDesk from './OfficeDesk.js';
 import * as Development from './CompanyDevelopment.js';
@@ -80,6 +82,7 @@ import * as Work from './Work.js';
 import * as Derelict from './Derelict.js';
 import * as Course from './Course.js';
 import * as Combat from './Combat.js';
+import * as RaidResponse from './RaidResponse.js';
 import * as Trade from './Trade.js';
 import { bookFlagshipFinance, loadOperations, recordOperations } from './OperatingAccounts.js';
 import { beginWatches, finishWatches, loadUtilization } from './FleetUtilization.js';
@@ -88,7 +91,7 @@ import { advanceYardWork, hullService, restoreHullService, serviceBlocker, servi
 import * as Factions from './Factions.js';
 import { REACH_RULES } from '../data/reach.js';
 import * as FlightEquipment from './FlightEquipment.js';
-import { ageWearMultiplier, normalizeDesign } from './ShipBuilder.js';
+import { ageWearMultiplier, normalizeDesign, sanitizeShipName } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
 import { systems, systemById, laneDays } from '../data/systems.js';
 import { species } from '../data/species.js';
@@ -151,6 +154,9 @@ export default class GameSession {
     this.surveyCharts = SurveyCharts.newSurveyCharts();
     this.uncharted = Uncharted.newUncharted();
     this.outposts = Outpost.newOutposts();
+    this.freightCircuits = Circuits.newFreightCircuits();
+    this.salvageRegistry = Wrecks.newSalvageRegistry();
+    this.raidResponse = [];
     this.frontierFreight = FrontierFreight.newFreight();
     this.colonySupply = ColonySupply.newSupplyRoutes();
     this.longRoad = LongRoad.newLongRoad();
@@ -234,6 +240,7 @@ export default class GameSession {
     s.difficulty = r.setupChoices.difficulty ?? 'normal';
     s.loan = r.loan;
     s.reputation = r.reputation;
+    if (r.regionalLicence) s.gateLicence = { day: s.day };
     s.ensureLedger(s.day);
     Reach.initReach(s);
     Trade.initMarket(s);
@@ -401,6 +408,9 @@ export default class GameSession {
     SurveyExpeditions.restoreExpeditions(s, data.surveyCharts?.expeditions);
     s.development = Development.loadDevelopment(s, data.development);
     s.outposts = Outpost.loadOutposts(s, data.outposts);
+    s.freightCircuits = Circuits.loadFreightCircuits(s, data.freightCircuits);
+    s.salvageRegistry = Wrecks.loadSalvageRegistry(data.salvageRegistry, s.day);
+    s.raidResponse = RaidResponse.loadRaidResponse(data.raidResponse, s.day);
     FrontierFreight.loadFreight(s, data.frontierFreight);
     s.companyHq = Hq.loadCompanyHq(data.companyHq, s.day, toCrew,
       [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)].map(({ name }) => name), Development.ownsStation(s, data.companyHq?.active?.port));
@@ -468,6 +478,9 @@ export default class GameSession {
       surveyCharts: deepCopy(this.surveyCharts),
       uncharted: deepCopy(this.uncharted),
       outposts: deepCopy(Outpost.saveOutposts(this.outposts)),
+      freightCircuits: deepCopy(this.freightCircuits),
+      salvageRegistry: deepCopy(this.salvageRegistry),
+      raidResponse: deepCopy(this.raidResponse),
       frontierFreight: deepCopy(this.frontierFreight),
       colonySupply: deepCopy(this.colonySupply),
       longRoad: deepCopy(this.longRoad),
@@ -648,7 +661,7 @@ export default class GameSession {
     const navSkill = this.getBestCrew('navigation')?.effectiveSkill('navigation') ?? 50;
     const navBonus = Math.max(0, (navSkill - 55) / 30);
     const damagePenalty = (100 - (this.ship.compartments.engines ?? 100)) / 20;
-    return Math.max(4, Math.round((12 - (navSkill - 50) / 12 + damagePenalty) * (1 - navBonus) * this.mod('fuelUseMult')));
+    return Math.max(4, Math.round((12 - (navSkill - 50) / 12 + damagePenalty) * (1 - navBonus) * this.mod('fuelUseMult') * this.mod('jumpFuelUseMult')));
   }
 
   // Cruise burn per day in transit, set by hull, operation mode and modifiers.
@@ -1512,12 +1525,21 @@ export default class GameSession {
   getMiningAssignment(id) { return Mining.fleetClaim(this, id); }
   isMiningEscort(id) { return Mining.isCompanyEscort(this, id); }
   getOtherRegularDuty(id) {
+    const circuit = this.getFreightCircuit(id);
+    if (circuit) return circuit.name;
     const frontier = this.getOutpostAssignment(id);
     if (frontier) return frontier.duty === 'guard' ? 'Frontier station watch' : 'Frontier outpost supply';
     if (this.getDevelopmentAssignment(id)) return 'Company project supply';
     const entry = this.getFleetShip(id);
     return entry && (ServiceRoutes.routeAssignment(this, entry) || SupplyChain.onOreRoute(this, entry) || Demand.fleetAssignment(this, entry));
   }
+  getFreightCircuit(id) { return Circuits.circuitAssignment(this, id); }
+  getFreightCircuits(port) { return Circuits.circuitView(this, port); }
+  bookFreightCircuit(id, target) { return Circuits.circuitAction(this, id, target); }
+  getSalvageRegistry(region) { return Wrecks.salvageRegistryView(this, region); }
+  recoverWreck(id, kind) { return Wrecks.recoverWreck(this, id, kind); }
+  getRaidResponse(region) { return RaidResponse.raidResponseView(this, region); }
+  payRaidWarrant(region) { return RaidResponse.payWarrant(this, region); }
   miningAction(action, id, arg) { return this.guard() ?? Mining.miningAction(this, action, id, arg); }
 
   getRouteSetup() {
@@ -1570,6 +1592,21 @@ export default class GameSession {
   takeDelivery(financed = true) { return Yard.takeDelivery(this, financed); }
   sellModule(id) { return this.guard() ?? Fittings.removeFitting(this, id); }
   renameShip(name) { return Yard.renameShip(this, name); }
+  editShipRecord(id, { name, note }) {
+    const ship = id === 'flagship' ? this.ship : this.getFleetShip(id)?.ship;
+    if (!ship || this.isOver) return this.say('This ship record is unavailable.', false);
+    const clean = sanitizeShipName(name, '');
+    if (!clean) return this.say('Give the ship a name using letters, numbers or spaces.', false);
+    const ownerNote = typeof note === 'string' ? note.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+    if (ownerNote) ship.ownerNote = ownerNote;
+    else delete ship.ownerNote;
+    if (clean !== ship.name) {
+      const result = id === 'flagship' ? this.renameShip(clean) : this.renameFleetShip(id, clean);
+      ship.historyLog.length = Math.min(ship.historyLog.length, 100);
+      return result;
+    }
+    return this.say(`Updated the ship record for ${ship.name}.`);
+  }
 
   renameCrew(roster, index, name) { return renameCrew(this, roster, index, name); }
 
@@ -2027,6 +2064,7 @@ export default class GameSession {
   runDailySimulation() {
     const { rng, company, ship, day } = this;
     const docked = !ship.travelPlan;
+    RaidResponse.expireWarrants(this);
     if (this.campaignPace === 'long') {
       const people = [...company.crew, ...this.fleet.flatMap(({ crew }) => crew), ...(this.officeRoster()?.crew ?? [])];
       for (const person of people) {
@@ -2051,6 +2089,7 @@ export default class GameSession {
     Reach.runReachDay(this);
     Distress.relayDay(this);
     Trade.marketDay(this);
+    Circuits.advanceFreightCircuits(this);
     Demand.demandDay(this);
     Hiring.advanceHiringBoard(this);
     Departures.advanceDepartures(this);
@@ -2271,6 +2310,7 @@ export default class GameSession {
     // Events happen between stations, never on the arrival day: their delays
     // and bonuses need a voyage left to act on.
     // Sensors look ahead; then any action point due today.
+    if (plan.daysRemaining === 1 && RaidResponse.approachPatrol(this)) return;
     Course.scanAhead(this);
     const pointEvent = !this.pendingFleetCall && Course.resolvePointsToday(this);
     // Something on final approach holds the ship a day.

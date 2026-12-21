@@ -9,17 +9,21 @@ import { starterShipsById } from '../data/starterShips.js';
 import { DIFFICULTIES, ARCHETYPE_PERKS, STARTING_REPUTATION } from '../data/rules.js';
 import { DERELICT_RULES, DERELICT_LORE, FRIEND_SPECIALTIES, PRONOUNS, SKIFF } from '../data/derelict.js';
 import { species } from '../data/species.js';
+import { STARTING_PORTS } from '../data/startingPorts.js';
+import { GATE_RULES } from '../data/regions.js';
 
 // What the bank lends you for a given hull and difficulty.
-export function loanPrincipalFor(shipTemplate, difficulty = 'normal') {
+export function loanPrincipalFor(shipTemplate, difficulty = 'normal', startPort = 'new-canaan') {
   const d = DIFFICULTIES[difficulty] ?? DIFFICULTIES.normal;
-  return Math.round((shipTemplate.shipValue * d.loanFactor) / 1000) * 1000;
+  const licence = Object.hasOwn(STARTING_PORTS, startPort) && startPort !== 'new-canaan' ? GATE_RULES.licencePrice : 0;
+  return Math.round((shipTemplate.shipValue * d.loanFactor) / 1000) * 1000 + licence;
 }
 
 export function createGameFromSetup({
   rng, crewGenerator, systemsById, day = 1, captainName, captainArchetypeId, commandStyle,
-  selectedCompanionIds, selectedStarterShipId, companionCandidates, difficulty = 'normal', captainSpecies = 'human'
+  selectedCompanionIds, selectedStarterShipId, companionCandidates, difficulty = 'normal', captainSpecies = 'human', startPort = 'new-canaan'
 }) {
+  const port = Object.hasOwn(STARTING_PORTS, startPort) ? startPort : 'new-canaan';
   const archetype = captainArchetypesById[captainArchetypeId];
   const shipTemplate = starterShipsById[selectedStarterShipId];
   const diff = DIFFICULTIES[difficulty] ?? DIFFICULTIES.normal;
@@ -37,7 +41,7 @@ export function createGameFromSetup({
   founder.commandStyle = commandStyle;
   founder.captainArchetypeId = archetype.id;
 
-  const ship = new Ship({ name: shipTemplate.name, fuel: shipTemplate.startingFuel, fuelCapacity: shipTemplate.fuelCapacity, dailyFuelConsumption: shipTemplate.dailyFuel, location: 'new-canaan' });
+  const ship = new Ship({ name: shipTemplate.name, fuel: shipTemplate.startingFuel, fuelCapacity: shipTemplate.fuelCapacity, dailyFuelConsumption: shipTemplate.dailyFuel, location: port });
   Object.assign(ship, {
     registry: shipTemplate.registry, hullClass: shipTemplate.hullClass, templateId: shipTemplate.id, role: shipTemplate.role,
     minCrew: shipTemplate.minCrew, maxCrew: shipTemplate.maxCrew, optimalCrew: shipTemplate.optimalCrew,
@@ -74,16 +78,16 @@ export function createGameFromSetup({
   }
   ship.crewCount = company.crew.length;
 
-  const principal = loanPrincipalFor(shipTemplate, difficulty);
+  const principal = loanPrincipalFor(shipTemplate, difficulty, port);
   const loan = createLoan({ principal, apr: diff.apr, startDay: day });
   const reputation = Math.max(0, STARTING_REPUTATION + (ARCHETYPE_PERKS[archetype.id]?.startRep ?? 0));
-  contractBoard.refreshContracts(day, 'new-canaan', { reputation });
+  contractBoard.refreshContracts(day, port, { reputation });
 
   return {
-    company, starterShip: ship, contractBoard, loan, reputation,
-    setupChoices: { captainArchetypeId, selectedCompanionIds, selectedStarterShipId, commandStyle, difficulty },
+    company, starterShip: ship, contractBoard, loan, reputation, regionalLicence: port !== 'new-canaan',
+    setupChoices: { captainArchetypeId, selectedCompanionIds, selectedStarterShipId, commandStyle, difficulty, ...(port !== 'new-canaan' ? { startPort: port } : {}) },
     startupLogMessages: [
-      `${company.name} registered at New Canaan Station with ${formatTallies(company.cash)} in the account.`,
+      `${company.name} registered at ${systemsById[port].name} with ${formatTallies(company.cash)} in the account.`,
       `Canaan Mutual financed the ${ship.name}: ${formatTallies(principal)} at ${(diff.apr * 100).toFixed(0)}% APR, ${formatTallies(loan.weeklyPayment)} due every 7 days from day ${loan.nextDueDay}.`,
       `Captain ${founder.name} took command (${archetype.name}, ${commandStyle}).`
     ]

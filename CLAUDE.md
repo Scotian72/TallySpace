@@ -338,6 +338,8 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
+**Current build, v3.6.90:** Five Classic home ports, ten seasonal freight circuits with paid return legs, and funded rival branches that can underbid the player at renewal. Breakwater March, Mercury Sound and Foundry Shadow bring the atlas to 30 regions. Ship records, salvage recovery, raid warrants, local recruits, and three new colony districts are playable. The [audit and route-loss replay](docs/FREIGHT-COMPETITION-v3.6.90.md) cover the gaps and test results. The [world naming catalog](docs/WORLD-NAMES.csv) has stable IDs and space to propose replacements.
+
 Details are in the README changelog.
 
 ## 8. What's next

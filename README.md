@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.89**. See the [game audit and playthroughs](docs/GAME-AUDIT-v3.6.79.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
+Current version **v3.6.90**. See the [current audit and freight playthrough](docs/FREIGHT-COMPETITION-v3.6.90.md), [roadmap](docs/ROADMAP.md), and [long-range vision](docs/VISION.md).
 
 ## Run it
 
@@ -264,6 +264,15 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.90 — Rival branches, freight circuits and Breakwater
+
+- Classic offers five starting ports. An out-of-region start finances the company transit licence with the hull. The Derelict still starts at Hollow Drift.
+- Book a staffed auxiliary freighter through **Freight** or **Bridge → Freight circuits**. Compare operating estimates and each leg's reserved payment, including the load home. Late and short deliveries can erase the profit.
+- In long careers, solvent rivals can buy hulls and lease branch offices using their earnings. A branch can challenge a standing rate at the next renewal. HQ lists the decision before the route changes hands.
+- Breakwater March adds six ports, two local hull designs, a dispatch school and specialist recruits. Survey leads farther out can open Mercury Sound and Foundry Shadow. Surface colonies can build cisterns, fermentation vats and ore foundries.
+- In **Ship** and **Fleet**, expand a ship's record to rename it, add a note and see its service history. Recover recorded wrecks from the Bridge. Repeated piracy can bring an armed patrol after a registered hull.
+- The charted-region directory, company registry and factions use consistent icons and more compact cards. The [naming catalog](docs/WORLD-NAMES.csv) records stable IDs and has a column for proposed replacements.
 
 ### v3.6.89 — Long careers, retirement and rival renewals
 

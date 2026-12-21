@@ -54,7 +54,9 @@ import * as Demand from '../src/engine/Demand.js';
 import { companyCanPost } from '../src/engine/CompanyMarket.js';
 import { CARRIER_BIDS, CARRIER_KEYS, CARRIER_RULES, CARRIER_TIERS, DEMAND_CONNECTIONS, DEMAND_ROUTES, DEMAND_RULES, PIVOT_SUPPLY } from '../src/data/demand.js';
 import { maximumPlayerFee } from '../src/engine/DemandAccounts.js';
-import { review as reviewCarrier } from '../src/engine/CarrierCompetition.js';
+import { investInBranches, review as reviewCarrier } from '../src/engine/CarrierCompetition.js';
+import { STARTING_PORTS } from '../src/data/startingPorts.js';
+import { newRouteLossGame } from './helpers.mjs';
 import { advanceHiringBoard } from '../src/engine/CrewHiringBoard.js';
 import { DECK_RULES, SMALL_CRAFT } from '../src/data/smallCraft.js';
 import { ANDROID_PETITION, ROBOT_MODELS } from '../src/data/robotics.js';
@@ -3642,19 +3644,19 @@ test('SR9 a successful company departure releases standby without paying the sai
   assert.equal(active.credits, SERVICE_ROUTE.standbyBooking);
 });
 
-test('AT1 the atlas has 154 approach points and a two-way chart for every lane', () => {
+test('AT1 the atlas has 169 approach points and a two-way chart for every lane', () => {
   assert.equal(FRONTIER.length, 6);
   assert.equal(CONTACT_REGIONS.length, 2);
-  assert.equal(OUTER_REGIONS.length, 12);
-  assert.equal(Object.keys(REGIONS).length, 27);
-  assert.equal(FRONTIER_STATIONS.length, 142);
-  assert.equal(Object.keys(FRONTIER_PLACES).length, 256);
-  assert.equal(systems.length, 154);
-  assert.equal(Object.keys(PLACES).length, 278);
-  assert.equal(Regions.GATES.length, 39);
+  assert.equal(OUTER_REGIONS.length, 13);
+  assert.equal(Object.keys(REGIONS).length, 30);
+  assert.equal(FRONTIER_STATIONS.length, 157);
+  assert.equal(Object.keys(FRONTIER_PLACES).length, 278);
+  assert.equal(systems.length, 169);
+  assert.equal(Object.keys(PLACES).length, 300);
+  assert.equal(Regions.GATES.length, 43);
   assert.equal(new Set(systems.map((port) => port.id)).size, systems.length);
   const laneCount = new Set(systems.flatMap((a) => a.connectedSystems.map((b) => Reach.laneKey(a.id, b)))).size;
-  assert.equal(laneCount, 257);
+  assert.equal(laneCount, 279);
   const namedLanes = new Set(LANE_PLACES.map(([a, b]) => Reach.laneKey(a, b)));
   assert.equal(namedLanes.size, laneCount);
   for (const port of systems) {
@@ -7155,7 +7157,7 @@ test('OC5 a newly completed fleet command can be reviewed once for trust and pra
   assert.equal(roundTrip(back).fleetCommandAction('captain-review', entry.id, 'coached').ok, false);
 });
 
-test('FW1 all 420 frontier commissions use playable local lanes, real contract types and distinct briefs', () => {
+test('FW1 all 456 frontier commissions use playable local lanes, real contract types and distinct briefs', () => {
   const stations = OUTER_REGIONS.flatMap(({ stations }) => stations.map(({ id }) => id)).sort();
   assert.deepEqual(Object.keys(OUTER_WORK).sort(), stations);
   let count = 0;
@@ -7168,7 +7170,7 @@ test('FW1 all 420 frontier commissions use playable local lanes, real contract t
       count++;
     }
   }
-  assert.equal(count, 420);
+  assert.equal(count, 456);
 });
 
 test('FW2 the local commission uses one board slot and rotates on the world calendar', () => {
@@ -7955,7 +7957,7 @@ test('TL3 a supervised scheduled freight load keeps its own terms and charges th
 });
 
 test('OY1 outer yards carry their distinctive hulls with components available at the same yard', () => {
-  assert.equal(Object.keys(OUTER_SHIP_CLASSES).length, 10);
+  assert.equal(Object.keys(OUTER_SHIP_CLASSES).length, 12);
   for (const [id, ship] of Object.entries(OUTER_SHIP_CLASSES)) {
     const g = newTestGame();
     g.ship.location = ship.yard;
@@ -7967,7 +7969,7 @@ test('OY1 outer yards carry their distinctive hulls with components available at
     assert.ok(searchMap(g, ship.name, 'equipment').results.some(({ port }) => port === ship.yard));
   }
   const parts = Object.values(OUTER_SHIP_PARTS).flatMap((slot) => Object.values(slot));
-  assert.equal(parts.length, 10);
+  assert.equal(parts.length, 13);
   assert.ok(parts.every(({ yard }) => systemById[yard].yard));
 });
 
@@ -11727,6 +11729,191 @@ test('PH8 a successful breakaway releases the berth without paying principal', (
   assert.equal(g.loan.balance, balance);
   assert.equal(g.recoveryPursuit.spent, 2400);
   assert.equal(g.getLaunchBlocker(0), null);
+});
+
+test('RX1 five fresh Classic starts have local legal jobs, with the advertised licence financing', () => {
+  const baseline = newTestGame({ pacing: 'long' });
+  for (const startPort of Object.keys(STARTING_PORTS)) {
+    const game = roundTrip(newTestGame({ startPort, pacing: 'long' }));
+    assert.equal(game.ship.location, startPort);
+    assert.equal(game.loan.balance - baseline.loan.balance, startPort === 'new-canaan' ? 0 : 30000);
+    assert.equal(game.hasGateLicence(), startPort !== 'new-canaan');
+    const job = game.contractBoard.contracts.find((contract) => !CONTRACT_TYPES[contract.type].illegal && !game.getContractBlocker(contract));
+    assert.ok(job, startPort);
+    assert.ok(game.acceptContract(job.id).ok);
+    assert.equal(game.ship.travelPlan.from, startPort);
+  }
+});
+
+const freight = (game, id = 'reach-clinics') => game.getFreightCircuits().find((row) => row.id === id);
+
+test('RX2 seasonal freight changes the tender and locks the signed four-port manifest across reload', () => {
+  const game = newFleetCommandGame({ shipCount: 2 });
+  const [{ id }] = game.fleet;
+  const opening = freight(game);
+  game.day = 65;
+  const peak = freight(game);
+  assert.equal(peak.season, 'Peak dispatch');
+  assert.ok(peak.legs.every((row, i) => row.units > opening.legs[i].units && row.fee > opening.legs[i].fee));
+  const price = peak.legs.reduce((sum, { fee }) => sum + fee, 0);
+  assert.ok(game.bookFreightCircuit(peak.id, id).ok);
+  assert.equal(freight(game).cash, peak.cash - price);
+  const midway = roundTrip(game);
+  assert.deepEqual(freight(midway).active.legs, peak.legs);
+  assert.equal(midway.getFleetShip(id).ship.travelPlan.to, 'vesta-ring');
+  assert.equal(midway.bookFreightCircuit(peak.id, id).ok, false);
+  assert.match(midway.setFleetOrder(id, 'sendTo', 'arclight-yard').message, /recall/);
+  assert.deepEqual(fleetInvariants(midway), []);
+});
+
+test('RX3 the final consignment pays separately even after loss and short delivery on earlier legs', () => {
+  let game = newFleetCommandGame({ shipCount: 2, seed: 1235 });
+  const [{ id }] = game.fleet;
+  const board = freight(game);
+  assert.ok(game.bookFreightCircuit(board.id, id).ok);
+  game = roundTrip(game);
+  for (let i = 0; i < 30 && freight(game).active; i++) game.advanceDay();
+  const receipt = freight(game).history[0];
+  assert.equal(game.getFleetShip(id).ship.location, 'new-canaan');
+  assert.equal(receipt.outcome, 'Finished with missed or short deliveries');
+  assert.equal(receipt.results[0].paid, 0);
+  assert.equal(receipt.results.at(-1).paid, board.legs.at(-1).fee);
+  assert.equal(receipt.paid, receipt.results.reduce((sum, row) => sum + row.paid, 0));
+  assert.ok(receipt.paid < board.legs.reduce((sum, row) => sum + row.fee, 0));
+  assert.deepEqual(freight(roundTrip(game)).history[0], receipt);
+  assert.deepEqual(fleetInvariants(game), []);
+});
+
+test('RX4 unfunded rounds refuse booking and recalling a loaded freighter refunds unused fees', () => {
+  const game = newFleetCommandGame({ shipCount: 2 });
+  const [{ id }] = game.fleet;
+  const board = freight(game);
+  game.freightCircuits[board.id].cash = 1;
+  assert.match(game.bookFreightCircuit(board.id, id).message, /buyers cannot reserve/);
+  game.freightCircuits[board.id].cash = board.cash;
+  assert.ok(game.bookFreightCircuit(board.id, id).ok);
+  assert.ok(game.bookFreightCircuit(board.id, 'cancel').ok);
+  const active = freight(game).active;
+  assert.ok(active?.stop && active.loaded);
+  for (let i = 0; i < 10 && freight(game).active; i++) game.advanceDay();
+  const receipt = freight(game).history[0];
+  assert.equal(receipt.outcome, 'Recalled');
+  assert.equal(receipt.results.length, 1);
+  assert.ok(freight(game).cash >= board.cash - receipt.paid);
+  assert.equal(game.getFleetShip(id).orders.hold, true);
+});
+
+test('RX5 a funded rival branch wins the highest-rate company lane and the same ship finds paid work elsewhere', () => {
+  let game = newRouteLossGame();
+  const [{ id }] = game.fleet;
+  const proposed = game.getDemandView().filter(({ competition }) => competition.owner === 'company')
+    .sort((a, b) => b.competition.fee - a.competition.fee);
+  assert.equal(proposed[0].id, 'kilnfood');
+  investInBranches(game, DEMAND_ROUTES);
+  const branch = game.demand.kilnfood.competition.firms.replacement;
+  assert.equal(branch.branch.route, 'charore');
+  assert.equal(branch.ships, 1);
+  assert.equal(game.demand.kilnfood.accounts.replacement, 9500);
+  assert.equal(game.demand.charore.accounts.primary, 63800);
+  assert.equal(game.demand.charore.competition.firms.primary.retainedProfit, 51800);
+  game = roundTrip(game);
+  while (game.day < 33 && game.canAdvance()) game.advanceDay();
+  assert.equal(game.getDemandView().find((row) => row.id === 'kilnfood').competition.challenge.name, 'Charfield Cutters');
+  game.advanceDay();
+  const lane = game.demand.kilnfood;
+  assert.equal(lane.competition.owner, 'replacement');
+  assert.match(lane.competition.update.text, /Charfield Cutters took first call/);
+  assert.ok(lane.lastAssignment.income > 0);
+  assert.equal(lane.assignment, null);
+  assert.equal(game.demand.vesta.competition.owner, 'company');
+  assert.equal(game.getFleetShip(id).orders.hold, true);
+  while (game.day < 40 && game.canAdvance()) game.advanceDay();
+  assert.ok(game.setFleetOrder(id, 'sendTo', 'tern-kilns').ok);
+  for (let i = 0; i < 24 && game.getFleetShip(id).ship.location !== 'tern-kilns'; i++) game.advanceDay();
+  assert.ok(game.bookFreightCircuit('kiln-stores', id).ok);
+  for (let i = 0; i < 30 && freight(game, 'kiln-stores').active; i++) game.advanceDay();
+  const result = freight(game, 'kiln-stores').history[0];
+  assert.ok(result.paid > result.operating, JSON.stringify(result));
+  assert.ok(result.results.at(-1).paid > 0);
+  assert.equal(game.getFleetShip(id).ship.location, 'tern-kilns');
+});
+
+test('RX6 ship names and owner notes survive reload alongside the wreck and its one salvage attempt', () => {
+  let game = newFleetCommandGame({ shipCount: 2 });
+  const [{ id, ship }] = game.fleet;
+  const former = ship.name;
+  const registry = ship.registry;
+  assert.ok(game.editShipRecord(id, { name: 'Little Breaker', note: 'She still rattles on ascent.' }).ok);
+  game.startContactCombat('raiders', 40);
+  game.pendingCombat.enemyHull = 9;
+  game.pendingCombat.enemyGuns = 0;
+  assert.equal(game.combatRound('close').outcome, 'surrendered');
+  game = roundTrip(game);
+  assert.equal(game.getFleetShip(id).ship.registry, registry);
+  assert.equal(game.getFleetShip(id).ship.name, 'Little Breaker');
+  assert.equal(game.getFleetShip(id).ship.ownerNote, 'She still rattles on ascent.');
+  assert.ok(game.getFleetShip(id).ship.historyLog.some((line) => line.includes(former)));
+  const [wreck] = game.getSalvageRegistry();
+  assert.ok(wreck.nearby);
+  game.rng.int = () => 1;
+  assert.ok(game.recoverWreck(wreck.id, 'lockers').ok);
+  const loaded = roundTrip(game);
+  assert.equal(loaded.getSalvageRegistry()[0].recovered.saved, true);
+  assert.equal(loaded.recoverWreck(wreck.id, 'lockers').ok, false);
+});
+
+test('RX7 raids from one registry muster a patrol, which still knows the hull after a rename', () => {
+  let game = newTestGame();
+  for (let i = 0; i < 3; i++) Work.afterIllegalJob(game, { type: 'Piracy', destination: 'vesta-ring' }, 'SUCCESS', 12000);
+  const [warrant] = game.getRaidResponse('reach');
+  assert.equal(warrant.patrol, 7);
+  assert.equal(warrant.fine, 11700);
+  assert.ok(game.editShipRecord('flagship', { name: 'New Papers', note: 'Old registry.' }).ok);
+  game = roundTrip(game);
+  assert.equal(game.getRaidResponse('reach')[0].name, 'New Papers');
+  game.day = 9;
+  game.ship.fuel = game.getFuelCapacity();
+  assert.ok(game.travel('vesta-ring').ok);
+  game.ship.travelPlan.daysRemaining = 1;
+  game.rng.int = (min) => min;
+  game.advanceDay();
+  assert.equal(game.pendingCombat?.enemy, 'trade-patrol');
+  assert.equal(game.ship.location, 'new-canaan');
+  assert.equal(roundTrip(game).pendingCombat.enemy, 'trade-patrol');
+});
+
+test('RX8 regional hires show their work history and security contractors prefer their strongest tactical skill', () => {
+  const game = newTestGame({ startPort: 'breakwater-bond' });
+  const pool = game.crewGenerator.generateUniqueBatch(20, new Set(), 'breakwater-bond');
+  const specialists = pool.slice(0, 2);
+  assert.ok(specialists.every(({ archetype }) => ['Circuit Dispatcher', 'Gate Technician'].includes(archetype)));
+  assert.ok(pool.every(({ recruitmentPort, personalHistory, traits }) => recruitmentPort === 'breakwater-bond'
+    && personalHistory.includes('Bond Gate') && !(traits.includes('Cautious') && traits.includes('Reckless'))
+    && !(traits.includes('Cynical') && traits.includes('Idealist'))));
+  const security = Array.from({ length: 20 }, () => game.crewGenerator.generateCandidate(['Security Contractor']));
+  assert.ok(security.some(({ rolePreference }) => rolePreference === 'tactical'));
+  for (const person of security.filter(({ attributes }) => attributes.tactical > Math.max(attributes.navigation, attributes.command, attributes.engineering))) {
+    assert.equal(person.rolePreference, 'tactical');
+  }
+});
+
+test('RX9 a remote captain has to clear standing orders before committing tuition', () => {
+  let game = newFleetCommandGame({ shipCount: 2 });
+  const [{ id, ship }] = game.fleet;
+  ship.location = 'breakwater-bond';
+  assert.ok(game.setFleetOrder(id, 'hold', false).ok);
+  const balance = game.company.cash;
+  assert.match(game.crewTraining(id, 1, 'enroll').message, /put the ship on hold/i);
+  assert.equal(game.company.cash, balance);
+  assert.ok(game.setFleetOrder(id, 'hold', true).ok);
+  const school = TRAINING_PORTS[ship.location];
+  assert.ok(game.crewTraining(id, 1, 'enroll').ok);
+  assert.equal(game.company.cash, balance - school.fee);
+  game = roundTrip(game);
+  play(game, school.days + 1);
+  const student = game.getFleetShip(id).crew[1];
+  assert.equal(student.career.courses, 1);
+  assert.ok(student.career.xp.some(({ source }) => source.includes(school.name)));
 });
 
 let failed = 0;

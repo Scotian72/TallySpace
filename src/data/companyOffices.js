@@ -14,7 +14,8 @@ export const COMPANY_OFFICES = {
   gloam: { port: 'gloam-tract-lee', contact: 'Lira Dax', minimumRep: 46, minimumStanding: 68 },
   terminus: { port: 'blue-terminus-bridge', contact: 'Kayla Breen', minimumRep: 50, minimumStanding: 70 },
   brine: { port: 'brine-march-listen', contact: 'Tova Marek', minimumRep: 40, minimumStanding: 62 },
-  vane: { port: 'vane-chain-keel', contact: 'Quinn Belo', minimumRep: 45, minimumStanding: 66 }
+  vane: { port: 'vane-chain-keel', contact: 'Quinn Belo', minimumRep: 45, minimumStanding: 66 },
+  breakwater: { port: 'breakwater-truce', contact: 'Ria Nawaz', minimumRep: 36, minimumStanding: 60 }
 };
 
 export const COUNTER_RATE = 1.08;

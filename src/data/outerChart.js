@@ -163,7 +163,20 @@ const sectors = [
       [0, 1, 'Gate Teeth', 'traffic'], [0, 2, 'Rattling Stones', 'belt'], [0, 4, 'Low Vane', 'deep'],
       [1, 3, 'Press Approach', 'traffic'], [1, 4, 'Vane Receiver', 'signal'], [2, 3, 'Rattle Cut', 'belt'],
       [2, 5, 'Cold Toll', 'wrecks'], [3, 4, 'Farm Orbit', 'traffic'], [4, 5, 'Bent Loom', 'ion']
-    ], 'Refinery work, fast yards, vulnerable ore routes and a pirate refuge.', 'The mines and food shuttles pay for escorts. Captains who do not want to pay for escorts can risk the back lane to Toll Ash.')
+    ], 'Refinery work, fast yards, vulnerable ore routes and a pirate refuge.', 'The mines and food shuttles pay for escorts. Captains who do not want to pay for escorts can risk the back lane to Toll Ash.'),
+  sector('breakwater', 'The Breakwater March', 'Breakwater', [82, 69], 'fork', ['#164544', '#c48957'],
+    { types: ['Freight', 'Emergency Delivery', 'Escort'], rate: 1.2, broker: 'Breakwater Mutual Freight Board' }, [
+      ['bond', 'Bond Gate', 'Bond Gate', 'gate', 'breakwater', ['parts', 'metals'], ['medicine', 'food'], 'Captains deposit freight manifests with the mutual before clearing the gate.'],
+      ['kettle', 'Brine Kettle', 'Brine Kettle', 'refinery', 'breakwater', ['water', 'ore'], ['parts', 'medicine'], 'The water plant works two shifts whenever the outer stations are drawing down their tanks.'],
+      ['hook', 'Hooklight Yard', 'Hooklight', 'yard', 'keel-syndic', ['salvage', 'parts'], ['metals', 'food'], 'Rebuilt tugs leave the sheds with welds you can still see through the paint.'],
+      ['truce', 'Truce Ward', 'Truce Ward', 'clinic', 'breakwater', ['medicine'], ['water', 'food'], 'A port hospital receives both local families and crews hurt along the raider routes.'],
+      ['barge', 'Cairn Barge', 'Cairn Barge', 'farm', 'breakwater', ['food'], ['water', 'metals'], 'The farm tethers release a tug at high harvest. Keeping it supplied is the more expensive part.'],
+      ['scuttle', 'Scuttle Anchorage', 'Scuttle', 'pirate', 'keel-syndic', ['salvage', 'arms'], ['medicine', 'food'], 'The Syndic keeps its own berthing log and flies a patrol only when a ship breaks the Anchorage truce.']
+    ], [
+      [0, 1, 'Bond Queue', 'traffic'], [1, 3, 'Clinic Channel', 'signal'], [0, 3, 'Ward Lights', 'traffic'],
+      [0, 2, 'Hook Passage', 'wrecks'], [1, 4, 'Kettle Bloom', 'ice'], [2, 4, 'Tether Shelf', 'belt'],
+      [2, 5, 'Cutting Field', 'wrecks'], [3, 4, 'Hospital Ferry Arc', 'traffic'], [4, 5, 'Truce Buoy', 'deep']
+    ], 'Freight through a mutual aid network, with a nearby independent breaker yard.', 'The Mutual licenses ordinary work. The Syndic provides cheap repairs and a place for crews wanted across the gate. Two surveys reach worlds neither faction has settled.')
 ];
 
 const siteId = (region, station) => region + '-' + station;
@@ -203,6 +216,8 @@ export function outerGates(gate) {
     gate('fender-saw', 'anchor-fens-fender', 'juniper-sound-saw', [520, 72, 'Juniper'], [541, 241, 'Anchor Fens']),
     gate('phase-thread', 'signal-reach-phase', 'gloam-tract-thread', [553, 96, 'Gloam'], [563, 133, 'Signal Reach']),
     gate('blanket-highwater', 'winter-span-blanket', 'brine-march-lock', [477, 39, 'Brine March'], [30, 148, 'Winter Span'], 2),
-    gate('choir-shear', 'iron-choir-choir', 'vane-chain-shear', [550, 107, 'Vane Chain'], [29, 271, 'Iron Choir'], 2)
+    gate('choir-shear', 'iron-choir-choir', 'vane-chain-shear', [550, 107, 'Vane Chain'], [29, 271, 'Iron Choir'], 2),
+    gate('brine-bond', 'brine-march-baffle', 'breakwater-bond', [554, 208, 'Breakwater'], [25, 119, 'Brine March']),
+    gate('vane-bond', 'vane-chain-press', 'breakwater-bond', [551, 161, 'Breakwater'], [37, 263, 'Vane Chain'])
   ];
 }

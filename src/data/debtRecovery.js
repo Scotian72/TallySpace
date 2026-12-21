@@ -24,5 +24,7 @@ export const SHADOW_PORTS = {
   'ember-wells': { broker: 'The Last Hoist', to: 'slag-hook', cargo: 'bonded cutting packs' },
   'slag-hook': { broker: 'Hook Back Office', to: 'ember-wells', cargo: 'off-book furnace controls' },
   'brine-march-flag': { broker: 'Drowned Flag Brokerage', to: 'brine-march-seam', cargo: 'undeclared spare drives' },
-  'vane-chain-toll': { broker: 'Toll Ash Dock Office', to: 'vane-chain-flats', cargo: 'bonded restraint packs' }
+  'vane-chain-toll': { broker: 'Toll Ash Dock Office', to: 'vane-chain-flats', cargo: 'bonded restraint packs' },
+  'breakwater-scuttle': { broker: 'Scuttle Berth Office', to: 'breakwater-hook', cargo: 'unfiled yard machinery' },
+  'breakwater-hook': { broker: 'Trace Tugs Exchange', to: 'breakwater-scuttle', cargo: 'closed-registry transponders' }
 };
