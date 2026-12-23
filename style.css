@@ -1095,3 +1095,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .ship-record form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); align-items: end; gap: 0.5rem; }
 .ship-record label { display: grid; gap: 0.2rem; min-width: 0; }
 .ship-record input { width: 100%; }
+.pirate-protection .contact-dispatch + .contact-dispatch { margin-top: 0.55rem; }
+.pirate-lane { display: block; padding: 0.28rem 0; }
+.pirate-lane input { margin-inline-end: 0.4rem; }
+.pirate-lane small { color: var(--muted); }

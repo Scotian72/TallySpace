@@ -362,6 +362,7 @@ const handlers = {
     const [route, group, policy] = String(arg).split('|');
     commit(session.setPirateProtection(route, group, policy));
   },
+  'pirate-patrol': ({ base, group, policy, lanes }) => commit(session.startProtectionPatrol(base, group, policy, lanes)),
   'hq-confirm-sale': ({ id, retain, dismantle }) => commit(session.sellFleetShip(id, { retain, dismantle })),
   'hull-service': (arg) => {
     const [id, action] = arg.split('|');

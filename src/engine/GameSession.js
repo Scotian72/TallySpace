@@ -1546,6 +1546,8 @@ export default class GameSession {
   payRaidWarrant(region) { return RaidResponse.payWarrant(this, region); }
   getPirateProtection(region) { return PirateProtection.protectionView(this, region); }
   setPirateProtection(route, group, policy) { return PirateProtection.protectionAction(this, route, group, policy); }
+  getProtectionPatrolOptions(region) { return PirateProtection.protectionPatrolOptions(this, region); }
+  startProtectionPatrol(base, group, policy, lanes) { return PirateProtection.startProtectionPatrol(this, base, group, policy, lanes); }
   miningAction(action, id, arg) { return this.guard() ?? Mining.miningAction(this, action, id, arg); }
 
   getRouteSetup() {

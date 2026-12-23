@@ -357,6 +357,12 @@ export default class UIController {
         this.onAction('ship-record', Object.fromEntries(new FormData(e.target)));
         return;
       }
+      if (e.target.matches('[data-pirate-patrol]')) {
+        e.preventDefault();
+        const form = new FormData(e.target);
+        this.onAction('pirate-patrol', { base: form.get('base'), group: form.get('group'), policy: form.get('policy'), lanes: form.getAll('lane') });
+        return;
+      }
       const form = e.target.closest('[data-crew-rename]');
       if (!form) return;
       e.preventDefault();
@@ -1226,9 +1232,10 @@ export default class UIController {
           <div class="controls">${!r.atPickup && canTravelTo.includes(r.from) ? `<button type="button" class="link-btn" data-action="chain-pickup" data-arg="${esc(r.from)}">Chart the pickup</button>` : ''}
             <button type="button" class="btn-ghost" data-action="demand-pass" data-arg="${r.id}" ${blocked || r.passBlocker ? 'disabled' : ''}>Pass on shipment</button></div>`
           : tender?.phase === 'waiting' ? `<p>${esc(r.pickupBlocker ?? 'A carrier is arranging pickup.')}</p>`
-            : tender ? `<p>${esc(tender.carrier)} is carrying ${tender.units} units of ${esc(name)}. Expected day ${tender.due}${tender.escort ? ` · escorted by ${esc(tender.escort)}` : tender.protection || tender.role === 'escort' ? ' · escorted' : ''}.</p>` : ''}
+            : tender ? `<p>${esc(tender.carrier)} is carrying ${tender.units} units of ${esc(name)}. Expected day ${tender.due}${tender.escort ? ` · escorted by ${esc(tender.escort)}` : tender.protection || tender.role === 'escort' ? ' · escorted' : ''}${tender.detour ? ' · diverted via ' + tender.detour.slice(0, -1).map(({ port }) => esc(systemById[port].short)).join(' → ') : ''}.</p>` : ''}
         ${r.fundingBlocker ? `<p>${esc(r.fundingBlocker)} ${r.station ? 'The lab uses its remaining stock while the sponsor has no funded load.' : 'The local market can still buy smaller deliveries it can afford.'}</p>` : ''}
-        ${receiptText ? `<p class="subtext">Day ${receipt.day} · ${esc(receiptText)}${receipt.escort ? ` Escort by ${esc(receipt.escort)}.` : ''}${Number.isInteger(receipt.brokerSpent) ? ` Broker spent ${money(receipt.brokerSpent)}.` : ''}</p>` : ''}
+        ${receiptText ? `<p class="subtext">Day ${receipt.day} · ${esc(receiptText)}${receipt.escort ? ` Escort by ${esc(receipt.escort)}.` : ''}${receipt.detour
+          ? ' Diverted via ' + receipt.detour.slice(0, -1).map(({ port }) => esc(systemById[port].short)).join(' → ') + '.' : ''}${Number.isInteger(receipt.brokerSpent) ? ` Broker spent ${money(receipt.brokerSpent)}.` : ''}</p>` : ''}
       </article>`;
     }).join('');
     return `<section class="contact-reports demand-reports" aria-label="Supply tenders">${heading ? '<h2>Supply tenders</h2>' : ''}${cards}</section>`;
@@ -1364,20 +1371,33 @@ export default class UIController {
 
   pirateProtectionPanel(s, region = null) {
     const posts = s.getPirateProtection(region);
-    if (!posts.length && (region || !s.fleetCommand.groups.some(({ duty }) => duty === 'raid'))) return '';
+    const patrols = s.getProtectionPatrolOptions(region).filter(({ options }) => options.filter(({ blocker }) => !blocker).length >= 2);
+    if (!posts.length && !patrols.length && (region || !s.fleetCommand.groups.some(({ duty }) => duty === 'raid'))) return '';
     const disabled = Boolean(s.guard());
     const action = (id, group, policy, label, blocker = null) => `<button type="button" class="btn-secondary"
       data-action="pirate-watch" data-arg="${esc(id)}|${esc(group)}|${policy}" ${blocker || disabled ? 'disabled' : ''}>${esc(label)}</button>`;
     return `<section class="panel pirate-protection">
       <div class="panel-head"><h2>${icon('warning')} Pirate protection</h2></div>
-      <p class="subtext">Put a remote pirate fleet with two armed ships at the freight pickup. Carriers can refuse or hire escorts. The fleet keeps paying wages and every interception burns three fuel from the command ship.</p>
+      <p class="subtext">Gather two armed ships at a freight pickup for a single watch, or at a junction for a shared patrol. Carriers can divert or hire escorts. Each interception burns three fuel from the command ship.</p>
+      ${patrols.map(({ group, name, base, options, daily }) => `<form data-pirate-patrol class="contact-dispatch">
+        <h3>${esc(name)} · ${esc(systemById[base].short)}</h3>
+        <p class="subtext">${money(daily)} per day in wages and berthing. Fuel and the costs of naval contact are additional.</p>
+        <input type="hidden" name="base" value="${esc(base)}"><input type="hidden" name="group" value="${esc(group)}">
+        <fieldset><legend>Choose two to four freight lanes</legend>
+          ${options.map(({ id, lane, blocker, traffic }) => `<label class="pirate-lane"><input type="checkbox" name="lane" value="${esc(id)}" ${disabled || blocker ? 'disabled' : ''}>
+            ${esc(lane)} <small>· ${esc(blocker ?? traffic)}</small></label>`).join('')}
+        </fieldset>
+        <div class="controls"><label>Demand rate <select name="policy"><option value="measured">24% of freight fee</option><option value="heavy">38% · faster naval response</option></select></label>
+          <button class="btn-primary" type="submit" ${disabled ? 'disabled' : ''}>Start shared patrol</button></div>
+      </form>`).join('')}
       ${posts.map(({ id, lane, post, candidates, reports }) => {
         const hunt = post?.hunt;
         const offer = post?.offer;
         return `<article class="contact-dispatch">
-          <h3>${esc(lane)}</h3>
-          ${post ? `<p><strong>${esc(post.name)}</strong> · ${post.watch ? 'On watch' : 'Watch ended'} · ${money(post.income)} collected · ${money(post.runningCosts)} fleet operating costs</p>
-            ${post.watch ? action(id, post.group, 'end', 'End protection watch') : ''}` : ''}
+          <h3>${post?.lanes ? esc(systemById[post.base].short) + ' · Shared patrol' : esc(lane)}</h3>
+          ${post ? `<p><strong>${esc(post.name)}</strong> · ${post.watch ? 'On watch' : 'Watch ended'} · ${money(post.income)} collected · ${money(post.runningCosts)} fleet operating costs · <strong class="${post.income >= post.runningCosts ? 'good' : 'bad'}">${signed(post.income - post.runningCosts)} net</strong></p>
+            ${post.lanes ? `<ul class="fleet-reports">${post.lanes.map((row) => `<li><strong>${esc(row.lane)}</strong> · ${row.paid} paid (${money(row.income)}) · ${row.diverted} diverted · ${row.escorted} escorted · ${row.refused} sailed without cover</li>`).join('')}</ul>` : ''}
+            ${post.watch ? action(id, post.group, 'end', post.lanes ? 'End shared patrol' : 'End protection watch') : ''}` : ''}
           ${hunt ? `<p class="warning">${esc(FACTIONS[hunt.faction].name)} · ${hunt.phase === 'contact' ? 'squadron in contact' : hunt.next ? `sailing to ${esc(systemById[hunt.next].short)}, ETA day ${hunt.due}` : `at ${esc(systemById[hunt.port].short)}, next move day ${hunt.due}`}</p>` : ''}
           ${offer ? `<p class="warning"><strong>${esc(offer.name)}</strong> has until day ${offer.due} to claim ${money(offer.reward)} for turning in the command ship.</p>
             <p class="subtext">Change the commander in Fleet or end the watch before the deadline. Trust, loyalty, greed and unpaid wages affect the decision.</p>` : ''}

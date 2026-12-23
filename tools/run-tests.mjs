@@ -56,7 +56,7 @@ import { CARRIER_BIDS, CARRIER_KEYS, CARRIER_RULES, CARRIER_TIERS, DEMAND_CONNEC
 import { maximumPlayerFee } from '../src/engine/DemandAccounts.js';
 import { investInBranches, review as reviewCarrier } from '../src/engine/CarrierCompetition.js';
 import { STARTING_PORTS } from '../src/data/startingPorts.js';
-import { newPirateWatchGame, newRouteLossGame } from './helpers.mjs';
+import { newHornPatrolGame, newPirateWatchGame, newRouteLossGame, TIN_HORN_LANES } from './helpers.mjs';
 import { collectProtection, protectionProblems } from '../src/engine/PirateProtection.js';
 import { advanceHiringBoard } from '../src/engine/CrewHiringBoard.js';
 import { DECK_RULES, SMALL_CRAFT } from '../src/data/smallCraft.js';
@@ -12036,6 +12036,76 @@ test('PW5 defeating an interdiction ends the watch without the cooldown for bein
   assert.equal(post.watch, false);
   assert.equal(post.pause, game.day);
   assert.equal(game.fleet.length, 2);
+  assert.deepEqual(protectionProblems(game), []);
+});
+
+test('PW6 four busy lanes cover two cutters through naval shutdown with one shared cost ledger', () => {
+  let game = newHornPatrolGame();
+  const [choice] = game.getProtectionPatrolOptions('iron-choir');
+  const [lead] = game.fleet;
+  assert.equal(choice.options.filter(({ blocker }) => !blocker).length, 4);
+  assert.equal(game.startProtectionPatrol(choice.base, choice.group, 'measured', ['hornore', 'vesta']).ok, false);
+  assert.ok(game.startProtectionPatrol(choice.base, choice.group, 'measured', TIN_HORN_LANES).ok);
+  assert.equal(game.setPirateProtection('hornore', choice.group, 'heavy').ok, false);
+  const openingFuel = lead.ship.fuel;
+  play(game, 5);
+  const first = game.pirateProtection.posts.hornore;
+  assert.equal(first.sorties, 2);
+  assert.equal(lead.ship.fuel, openingFuel - 6);
+  assert.ok(first.traffic.hornore.income > 0 && first.traffic.hornplate.income > 0);
+  game = roundTrip(game);
+  play(game, 16);
+  const { post } = game.getPirateProtection('iron-choir').find(({ id }) => id === 'hornore');
+  assert.equal(post.watch, false);
+  assert.equal(post.income, 23970);
+  assert.equal(post.runningCosts, 19433);
+  assert.equal(post.income - post.runningCosts, 4537);
+  assert.equal(post.traffic.hornwater.escorted, 1);
+  assert.equal(game.fleetCommand.groups[0].battleReports[0].interdiction, true);
+  assert.equal(game.fleetCommand.groups[0].battleReports[0].outcome, 'fled');
+  assert.equal(game.startProtectionPatrol(choice.base, choice.group, 'measured', TIN_HORN_LANES).ok, false);
+  assert.deepEqual(protectionProblems(game), []);
+  assert.deepEqual(fleetInvariants(game), []);
+});
+
+test('PW7 carriers pay for a real bypass through the uncovered lane and delivery waits for arrival', () => {
+  let game = newHornPatrolGame();
+  const [choice] = game.getProtectionPatrolOptions('iron-choir');
+  assert.ok(game.startProtectionPatrol(choice.base, choice.group, 'measured', TIN_HORN_LANES.slice(0, 3)).ok);
+  play(game, 5);
+  const tender = game.demand.hornplate.tender;
+  assert.equal(tender.phase, 'carrier');
+  assert.equal(tender.detour[0].port, 'iron-choir-chord');
+  assert.equal(tender.detour.at(-1).port, 'iron-choir-brace');
+  assert.equal(tender.due - tender.departed, 4);
+  assert.equal(game.pirateProtection.posts.hornore.traffic.hornplate.diverted, 1);
+  assert.equal(game.pirateProtection.posts.hornore.traffic.hornplate.income, 0);
+  game = roundTrip(game);
+  play(game, 3);
+  assert.equal(game.demand.hornplate.tender.due, tender.due);
+  assert.equal(game.demand.hornplate.receipt, null);
+  play(game, 1);
+  assert.equal(game.demand.hornplate.receipt.day, tender.due);
+  assert.deepEqual(game.demand.hornplate.receipt.detour, tender.detour);
+  play(game, 25);
+  const { post } = game.getPirateProtection('iron-choir').find(({ id }) => id === 'hornore');
+  assert.ok(post.income < post.runningCosts);
+  assert.ok(post.traffic.hornwater.diverted > 0);
+  assert.deepEqual(protectionProblems(game), []);
+  assert.deepEqual(fleetInvariants(game), []);
+});
+
+test('PW8 overcharging with frigates draws the navy early and closes every lane at a loss', () => {
+  const game = newHornPatrolGame({ hull: 'warden' });
+  const [choice] = game.getProtectionPatrolOptions();
+  assert.ok(game.startProtectionPatrol(choice.base, choice.group, 'heavy', TIN_HORN_LANES).ok);
+  play(game, 16);
+  const { post } = game.getPirateProtection('iron-choir').find(({ id }) => id === 'hornore');
+  assert.equal(post.watch, false);
+  assert.equal(post.income, 9303);
+  assert.equal(post.runningCosts, 20916);
+  assert.equal(post.pause, game.day + 18);
+  assert.equal(game.fleetCommand.groups[0].battleReports[0].interdiction, true);
   assert.deepEqual(protectionProblems(game), []);
 });
 

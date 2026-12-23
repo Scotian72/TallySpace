@@ -252,8 +252,8 @@ export function newRouteLossGame() {
   return game;
 }
 
-export function newPirateWatchGame({ loyal = true, posture = 'avoid' } = {}) {
-  const game = newFleetCommandGame({ shipCount: 3, hulls: ['warden', 'warden'] });
+export function newPirateWatchGame({ loyal = true, posture = 'avoid', hull = 'warden' } = {}) {
+  const game = newFleetCommandGame({ shipCount: 3, hulls: [hull, hull] });
   game.day = 29;
   game.loan.balance = 0;
   const perform = (action, ...args) => {
@@ -273,6 +273,18 @@ export function newPirateWatchGame({ loyal = true, posture = 'avoid' } = {}) {
   Object.assign(captain, { loyalty: loyal ? 93 : 14, morale: 78, greed: loyal ? 15 : 94 });
   captain.captainRecord.trust = loyal ? 92 : 14;
   game.market.stations['cinder-anchorage'].food.stock = 1;
+  return game;
+}
+
+export const TIN_HORN_LANES = ['hornore', 'hornplate', 'hornwater', 'hornbreaker'];
+
+export function newHornPatrolGame({ hull = 'vaneCutter' } = {}) {
+  const game = newPirateWatchGame({ hull });
+  game.day = 36;
+  for (const entry of game.fleet) entry.ship.location = 'iron-choir-horn';
+  for (const { to, good } of DEMAND_ROUTES.filter(({ id }) => TIN_HORN_LANES.includes(id))) {
+    game.market.stations[to][good].stock = 3;
+  }
   return game;
 }
 

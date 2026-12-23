@@ -24,7 +24,8 @@ const newBusiness = (review, tier, model = 'freight') => ({ tier, model, review,
 export const newCompetition = (route) => ({
   owner: 'primary', npcFee: null, npcMissed: 0, bidDay: route.starts + RULES.bidInterval, retry: 0, expiry: null, terms: null, fee: null,
   record: [], onTime: 0, missed: 0, offers: 0, lastBid: null, update: null, counterFloor: null,
-  firms: Object.fromEntries(keys.map((key, index) => [key, newBusiness(key === 'primary' ? route.starts + RULES.reviewDays : null, route.carrierTiers[index], key === route.frontier?.escortProvider ? 'escort' : 'freight')]))
+  firms: Object.fromEntries(keys.map((key, index) => [key, newBusiness(key === 'primary' ? route.starts + RULES.reviewDays : null,
+    route.carrierTiers[index], key === (route.frontier?.escortProvider ?? route.bondedEscort) ? 'escort' : 'freight')]))
 });
 
 const count = (value, maximum) => Number.isSafeInteger(value) ? Math.max(0, Math.min(maximum, value)) : 0;

@@ -11,6 +11,10 @@ export const COMPANY_TIERS = {
 const firm = (id, name, tier, industry, home, regions, types = []) =>
   ({ id, name, tier, industry, home, regions, types });
 const buyer = (id) => DEMAND_ROUTES.find((route) => route.id === id).broker;
+const hornRoutes = DEMAND_ROUTES.filter(({ service }) => service);
+const hornCarriers = hornRoutes.map((route) => [route.id, [route.carrier, route.reliefCarrier, route.entrant].map((name, index) => ({
+  id: route.id + '-' + CARRIER_KEYS[index], name
+}))]);
 
 export const COMPANIES = [
   firm('arclight-refit', 'Arclight Refit Cooperative', 'local', 'Ship repair and salvage', 'arclight-yard', ['reach'], ['Freight', 'Salvage Lead', 'Scrapping']),
@@ -76,7 +80,13 @@ export const COMPANIES = [
   firm('veil-relay', 'Veil Relay Freight', 'regional', 'Frontier logistics', 'slag-hook', ['cinder-veil']),
   firm('red-winch', 'Red Winch Recovery', 'local', 'Recovery and escort', 'slag-hook', ['cinder-veil']),
   firm('hearthline', 'Hearthline Logistics', 'interregional', 'Expedition supplies', 'slag-hook', ['cinder-veil']),
-  ...OUTER_CARRIER_COMPANIES
+  ...OUTER_CARRIER_COMPANIES,
+  ...hornRoutes.map((route) => firm(route.id + '-broker', route.broker, 'local', 'Industrial supply', route.to, ['iron-choir'])),
+  ...hornCarriers.flatMap(([routeId, carriers]) => {
+    const route = hornRoutes.find(({ id }) => id === routeId);
+    return carriers.map(({ id, name }, index) => firm(id, name, route.carrierTiers[index],
+      route.bondedEscort === CARRIER_KEYS[index] ? 'Convoy escorts' : 'Industrial freight', route.from, ['iron-choir']));
+  })
 ];
 
 export const COMPANY_BY_ID = Object.fromEntries(COMPANIES.map((company) => [company.id, company]));
@@ -89,7 +99,8 @@ const CARRIER_ROSTERS = [
   ['kilnfood', ['pipe-gardens', 'kiln-workboat', 'sinter-foods']],
   ['charore', ['charfield-cutters', 'gritwake', 'belt-smelter']],
   ['pivot', ['veil-relay', 'red-winch', 'hearthline']],
-  ...OUTER_CARRIER_KEYS
+  ...OUTER_CARRIER_KEYS,
+  ...hornCarriers.map(([routeId, carriers]) => [routeId, carriers.map(({ id }) => id)])
 ];
 
 export const COMPANY_CARRIERS = Object.fromEntries(CARRIER_ROSTERS.flatMap(([route, ids]) =>

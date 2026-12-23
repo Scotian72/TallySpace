@@ -29,6 +29,21 @@ export const DEMAND_ROUTES = [
   PIVOT_SUPPLY
 ];
 
+// Independent industrial orders concentrated around Tin Horn. These run on a
+// shorter procurement window because the port budgets for daily throughput.
+const hornOrder = (id, from, to, good, broker, carrier, reliefCarrier, entrant, base) =>
+  ({ id, from: 'iron-choir-' + from, to: 'iron-choir-' + to, good, broker, carrier, reliefCarrier, entrant,
+    base, qty: 48, draw: 10, produce: 12, starts: 35, reserve: 65000, incomePerUnit: 410,
+    carrierTiers: ['interregional', 'regional', 'local'], service: { offerDays: id === 'hornbreaker' ? 3 : 2, retryDays: 1 },
+    ...(id === 'hornwater' ? { bondedEscort: 'replacement' } : {}) });
+
+DEMAND_ROUTES.push(
+  hornOrder('hornore', 'horn', 'mouth', 'ore', 'Choir Mouth Smelter', 'Tongue Furnace Haulage', 'Choir Mouth Bulk', 'Horn Pit Cartage', 17300),
+  hornOrder('hornplate', 'horn', 'brace', 'metals', 'Brace Plate Exchange', 'Brace Plate Carrier', 'Brace Assembly Tugs', 'Soften Steel Freight', 15500),
+  hornOrder('hornwater', 'choir', 'horn', 'water', 'Tin Horn Pump Cooperative', 'Redoubt Tank Service', 'Redoubt Convoy Watch', 'Tin Horn Tankers', 16500),
+  hornOrder('hornbreaker', 'horn', 'chord', 'metals', 'Last Chord Breaker Board', 'Last Chord Plate Line', 'Breaker Bench Tugs', 'Chord Plate Mutual', 16200)
+);
+
 // Each receiver sells a byproduct or local export to the next lane's supplier.
 export const DEMAND_CONNECTIONS = {
   pilgrim: { source: 'vesta', good: 'food', use: 'Hospital rations free up clinic staff to pack medical stock.' },

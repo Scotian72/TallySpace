@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.91)
+## 1. Where things stand (v3.6.92)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.92 adds shared pirate patrols and defensive carrier bookings. A fleet can share its operating costs across up to four lanes touching one junction. Diversions use open lanes and take longer. A naval interdiction can close the whole patrol. [Tin Horn patrol results](PIRATE-PATROLS-v3.6.92.md)
 
 V3.6.91 lets remote pirate fleets demand payments from scheduled NPC carriers. The local faction can fund a naval interception and a bounty offer to the commander. A defection gives the seized ship a custody case and leaves the other hulls under company control. [Both browser outcomes and operating costs](PIRATE-PROTECTION-v3.6.91.md)
 

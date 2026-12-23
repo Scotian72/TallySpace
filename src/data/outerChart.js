@@ -104,12 +104,12 @@ const sectors = [
     ], 'Refugee ferries, training berths and independent clinics.', 'Small stations share instructors, medics and pilots. A captain can build a reliable chain of local contacts by doing short services repeatedly.'),
   sector('iron-choir', 'The Iron Choir', 'Iron Choir', [64, 48], 'fan', ['#581c87', '#e879f9'],
     { types: ['Salvage Lead', 'Escort'], rate: 1.24, broker: 'Choir Salvage Board' }, [
-      ['mouth', 'Choir Mouth', 'Choir Mouth', 'gate', 'consortium', ['metals'], ['water', 'medicine'], 'Threadbare warnings from half a dozen salvage firms cover the arrivals desk.'],
+      ['mouth', 'Choir Mouth', 'Choir Mouth', 'gate', 'consortium', ['metals'], ['water', 'medicine', 'ore'], 'Threadbare warnings from half a dozen salvage firms cover the arrivals desk.'],
       ['keel', 'Bent Keel Yard', 'Bent Keel', 'yard', 'freeholds', ['parts', 'salvage'], ['metals', 'food'], 'Veteran dockworkers turn damaged cargo decks into serviceable hulls in the open.'],
       ['horn', 'Tin Horn Claim', 'Tin Horn', 'mine', 'freeholds', ['ore', 'metals'], ['food', 'water'], 'Gravity vents make the ore chutes sing when the plant is running.'],
       ['choir', 'Choir Redoubt', 'Redoubt', 'port', 'union', ['parts', 'water'], ['metals', 'medicine'], 'The patrol keeps a list of private escorts willing to work in pairs.'],
       ['brace', 'Brace Market', 'Brace Market', 'port', 'consortium', ['salvage', 'parts'], ['metals', 'food'], 'Buyers inspect every captured hull for records of title before cutting begins.'],
-      ['chord', 'Last Chord', 'Last Chord', 'wreck', 'freeholds', ['salvage', 'arms'], ['food', 'medicine'], 'The refit ledgers run out here. Wrecks keep arriving as if there were still a breakers’ yard.']
+      ['chord', 'Last Chord', 'Last Chord', 'wreck', 'freeholds', ['salvage', 'arms'], ['food', 'medicine', 'metals'], 'The refit ledgers run out here. Wrecks keep arriving as if there were still a breakers’ yard.']
     ], [
       [0, 1, 'Iron Queue', 'traffic'], [0, 2, 'Metal Whistlers', 'belt'], [0, 4, 'Lot Numbers', 'traffic'],
       [1, 3, 'Plate Screen', 'signal'], [2, 3, 'Horn Flare', 'ion'], [2, 4, 'Broken Counterweight', 'wrecks'],

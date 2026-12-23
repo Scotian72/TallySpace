@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.91**. See the [pirate protection playtest](docs/PIRATE-PROTECTION-v3.6.91.md), [systems audit](docs/FREIGHT-COMPETITION-v3.6.90.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.92**. See the [shared patrol playtest](docs/PIRATE-PATROLS-v3.6.92.md), [systems audit](docs/FREIGHT-COMPETITION-v3.6.90.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -264,6 +264,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.92 — Shared protection patrols and carrier responses
+
+Select two to four scheduled lanes touching a junction in **Fleet → Pirate protection**. The patrol pays one set of wages and berth fees and consumes fuel on each interception. Carriers can pay, fund an escort, or sail a longer course through unwatched lanes. Watch the lane receipts and shared operating balance while the local faction prepares its squadron. Tin Horn in the Iron Choir has four funded short-window orders for this. [Operating results and navy shutdown test](docs/PIRATE-PATROLS-v3.6.92.md)
 
 ### v3.6.91 — Protection watches, warships and defection bounties
 
