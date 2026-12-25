@@ -38,6 +38,34 @@ h3 { margin: 1rem 0 0.4rem; font-size: 0.95rem; color: #cbd5e1; text-transform: 
 p { line-height: 1.45; }
 small { display: block; font-size: 0.72rem; font-weight: 500; opacity: 0.8; }
 .app { max-width: 1180px; margin: 0 auto; }
+
+.intel-person { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.intel-person > div { min-width: 0; }
+.intel-person > .avatar { flex: none; box-shadow: 0 0 0 1px #47647b; border-radius: 12%; }
+.intel-person h3, .intel-person p { margin: .15rem 0; }
+.intel-person > .icon { width: 2rem; height: 2rem; color: var(--accent); }
+.deck-recruits .intel-person span { display: block; }
+.intel-brief { border-inline-start: 3px solid #ccae70; margin-block-end: .85rem; }
+.intel-brief.company-offer { padding: .6rem; }
+.intel-profiles { scroll-margin-top: 1rem; }
+.intel-profiles .panel-head { flex-wrap: wrap; gap: .5rem; }
+.intel-profiles select { max-width: min(100%, 24rem); }
+.intel-profiles h3 { display: flex; align-items: center; gap: .4rem; }
+.intel-profiles h4 { margin: .65rem 0 .45rem; }
+.intel-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .9rem; }
+.intel-columns ul { padding-inline-start: 1.3rem; margin-block: 0 .85rem; }
+.intel-columns li { margin-block: .3rem; }
+.intel-columns small { color: var(--muted); }
+.intel-evidence { padding: 0; list-style: none; display: grid; gap: .5rem; }
+.intel-evidence li { padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--panel-2); }
+.intel-evidence small { display: block; color: var(--muted); margin-block-start: .2rem; }
+.intel-evidence p { margin: .3rem 0 0; }
+
+@media (max-width: 680px) {
+  .intel-person > .avatar { max-width: 64px; height: auto; }
+  .intel-profiles .panel-head label { width: 100%; }
+  .intel-profiles .panel-head select { width: 100%; margin-top: .25rem; }
+}
 .subtext { color: var(--muted); font-size: 0.88rem; }
 .warning { color: #fbbf24; font-size: 0.88rem; margin: 0.3rem 0; }
 .good { color: #4ade80; }

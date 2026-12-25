@@ -125,6 +125,7 @@ const handlers = {
   hire: (i) => commit(session.hireCrew(Number(i))),
   robotics: (arg) => commit(session.roboticsAction(...arg.split('|'))),
   'first-contact': (action) => commit(session.contactAction(action)),
+  'intelligence-action': (action) => commit(session.intelligenceAction(action)),
   'demand-pass': (id) => commit(session.passDemandTender(id)),
   'arclight-trial': () => commit(session.requestArclightTrial()),
   'direct-negotiate': (arg) => {

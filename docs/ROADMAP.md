@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.92)
+## 1. Where things stand (v3.6.93)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.93 adds persistent character portraits, intelligence dossiers and distinct exterior profiles for modular hull frames. The first intelligence brief follows the live competition for Vesta's parts route and pays from the cooperative's operating cash. [Intelligence playtest](INTELLIGENCE-v3.6.93.md)
 
 V3.6.92 adds shared pirate patrols and defensive carrier bookings. A fleet can share its operating costs across up to four lanes touching one junction. Diversions use open lanes and take longer. A naval interdiction can close the whole patrol. [Tin Horn patrol results](PIRATE-PATROLS-v3.6.92.md)
 

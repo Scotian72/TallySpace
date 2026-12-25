@@ -1,6 +1,7 @@
 import { formatTallies as money } from '../currency.js';
 import { COUNTER_RATE } from '../data/companyOffices.js';
 import { systemById } from '../data/systems.js';
+import { avatar } from './art.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const port = (id) => systemById[id].short;
@@ -32,7 +33,7 @@ export function companyOffer(s, work, { inOffice = false } = {}) {
   }
   const cover = !blocker && contract ? `<div class="deck-actions"><button type="button" class="btn-ghost" data-action="direct-pass" data-arg="${esc(work.id)}|${work.opened}" ${inactive ? 'disabled' : ''}>Tell the broker to book cover</button></div>` : '';
   return `<section class="company-offer ${inOffice ? '' : 'card'}" ${inOffice ? '' : 'id="company-call" tabindex="-1"'}>
-    ${inOffice ? '' : `<h3>${esc(broker)}</h3><p class="subtext">${callDay ? `Incoming call · Day ${callDay} · ` : ''}${esc(work.contact)}</p>`}
+    ${inOffice ? '' : `<div class="intel-person">${work.contact ? avatar({ name: work.contact }, 56) : ''}<div><h3>${esc(broker)}</h3><p class="subtext">${callDay ? `Incoming call · Day ${callDay} · ` : ''}${esc(work.contact)}</p></div></div>`}
     ${contract ? `<p><strong>${urgent ? 'Urgent cover' : trusted ? 'Preferred carrier offer' : 'Open shipment'}</strong> · ${esc(port(pickup))} → ${esc(port(destination))}</p>
       <p>${esc(contract.description)} Load by day ${contract.expiryDay}.</p>` : ''}
     ${body}${cover}

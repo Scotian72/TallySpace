@@ -1,17 +1,13 @@
 import { formatTallies } from '../currency.js';
 import { weaponKind } from '../engine/FlightEquipment.js';
+import { hashString, portraitIdentity } from '../engine/Appearance.js';
+export { hashString } from '../engine/Appearance.js';
 // Procedural SVG art: icons, crew portraits, the sector map, and the ship
 // schematic. Everything is drawn from game state, so there are no image files
 // to ship and every crew member and ship looks consistent between sessions.
 
 const attr = (v) => String(v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
-// Small deterministic hash so a name always draws the same face.
-export function hashString(text) {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i += 1) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
 // Unique ids for SVG pattern defs, so several drawings can share a page.
 let svgUid = 0;
 const uid = (prefix) => `${prefix}${(svgUid += 1)}`;
@@ -72,10 +68,9 @@ const HAIR = ['#1f1a17', '#4a2f1f', '#8a5a2b', '#c9a35b', '#b9442f', '#d9d4cc', 
 const ROLE_COLOR = { command: '#38bdf8', navigation: '#a78bfa', engineering: '#f59e0b', operations: '#34d399', generalist: '#94a3b8' };
 
 export function avatar(crew, size = 56) {
-  const seed = hashString(`${crew.name}|${crew.species}`);
+  const { seed, species: sp } = portraitIdentity(crew);
   const r = seeded(seed);
   const pick = (list) => list[Math.floor(r() * list.length)];
-  const sp = SKIN[crew.species] ? crew.species : 'human';
   const [skin, shade] = pick(SKIN[sp]);
   const hair = pick(HAIR);
   const uniform = ROLE_COLOR[crew.rolePreference] ?? ROLE_COLOR.generalist;
@@ -83,7 +78,7 @@ export function avatar(crew, size = 56) {
   const eyeY = 41 + r() * 3;
   const eyeGap = 8 + r() * 2;
   const mouthW = 5 + r() * 4;
-  const parts = [];
+  const parts = [`<path d="M0 82h100M8 17h17m-17 0v17m84-17H75m17 0v17" fill="none" stroke="#b0d5e8" opacity=".22"/>`];
   // shoulders / uniform
   parts.push(`<path d="M14 100 C16 80 30 72 50 72 C70 72 84 80 86 100 Z" fill="${uniform}" opacity="0.9"/>`);
   parts.push(`<path d="M40 73 L50 84 L60 73" fill="none" stroke="#0b1224" stroke-width="3"/>`);
@@ -125,7 +120,9 @@ export function avatar(crew, size = 56) {
     default: {
       const hairStyle = Math.floor(r() * 4);
       if (hairStyle === 3) parts.push(`<path d="M27 48 Q24 72 34 76 L66 76 Q76 72 73 48 Z" fill="${hair}"/>`);
-      parts.push(`<ellipse cx="50" cy="45" rx="21" ry="24" fill="${skin}"/>`);
+      const jaw = 13 + (seed >>> 13) % 9;
+      parts.push(`<path d="M29 35q1-15 21-15t21 15v16q-1 9-${21 - jaw} 14l-${jaw - 5} 5h-10l-${jaw - 5}-5q-${21 - jaw}-5-${21 - jaw}-14z" fill="${skin}"/>`);
+      parts.push(`<path d="M34 53q5 10 16 12h11l-6 4h-10l-12-9z" fill="${shade}" opacity=".7"/><path d="M52 44l-3 7 6 1" fill="none" stroke="${shade}" stroke-width="1.8"/>`);
       parts.push(`<ellipse cx="29" cy="47" rx="3.5" ry="5" fill="${shade}"/><ellipse cx="71" cy="47" rx="3.5" ry="5" fill="${shade}"/>`);
       if (hairStyle === 0) parts.push(`<path d="M29 40 Q30 18 50 18 Q70 18 71 40 Q62 28 50 30 Q38 28 29 40 Z" fill="${hair}"/>`);
       if (hairStyle === 1) parts.push(`<path d="M29 38 Q28 16 50 16 Q72 16 71 38 L71 30 Q60 22 40 26 Q32 30 29 38 Z" fill="${hair}"/>`);
@@ -141,7 +138,9 @@ export function avatar(crew, size = 56) {
   const ey = big ? 33 : eyeY;
   const exL = 50 - eyeGap - (big ? 3 : 0);
   const exR = 50 + eyeGap + (big ? 3 : 0);
-  parts.push(`<circle cx="${exL}" cy="${ey}" r="${eyeR + 1.2}" fill="#f8fafc"/><circle cx="${exR}" cy="${ey}" r="${eyeR + 1.2}" fill="#f8fafc"/>`);
+  const white = sp === 'human' ? 1.65 : eyeR + 1.2;
+  parts.push(`<ellipse cx="${exL}" cy="${ey}" rx="${eyeR + 1.2}" ry="${white}" fill="#f1e5d7"/><ellipse cx="${exR}" cy="${ey}" rx="${eyeR + 1.2}" ry="${white}" fill="#f1e5d7"/>`);
+  if (sp === 'human') parts.push(`<path d="M${exL - 4} ${ey - 5}h7m${exR - exL - 7} 0h7" stroke="${hair}" stroke-width="1.5" stroke-linecap="round"/>`);
   if (slit) parts.push(`<ellipse cx="${exL}" cy="${ey}" rx="1.1" ry="${eyeR}" fill="#111"/><ellipse cx="${exR}" cy="${ey}" rx="1.1" ry="${eyeR}" fill="#111"/>`);
   else parts.push(`<circle cx="${exL}" cy="${ey}" r="${eyeR * 0.6}" fill="#111"/><circle cx="${exR}" cy="${ey}" r="${eyeR * 0.6}" fill="#111"/>`);
   if (sp !== 'avian' && sp !== 'reptilian') {
@@ -150,7 +149,7 @@ export function avatar(crew, size = 56) {
   }
   if (crew.injuredDays > 0) parts.push(`<rect x="60" y="20" width="16" height="6" rx="2" fill="#f8fafc" transform="rotate(-30 68 23)"/><path d="M66 20v6" stroke="#ef4444" stroke-width="2" transform="rotate(-30 68 23)"/>`);
   if (crew.isFounder) parts.push(`<circle cx="84" cy="16" r="9" fill="#fde047"/><path d="M84 10l1.8 3.6 4 .5-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.5z" fill="#713f12"/>`);
-  return `<svg class="avatar" width="${size}" height="${size}" viewBox="0 0 100 100" role="img" aria-label="${attr(crew.name)}"><rect width="100" height="100" rx="18" fill="${bg}"/>${parts.join('')}</svg>`;
+  return `<svg class="avatar" width="${size}" height="${size}" viewBox="0 0 100 100" role="img" aria-label="${attr(crew.name)}" data-portrait="${sp}-${seed}"><rect width="100" height="100" rx="12" fill="${bg}"/>${parts.join('')}</svg>`;
 }
 
 // ---------------------------------------------------------------- sector map
@@ -403,7 +402,37 @@ export function shipSchematic(ship) {
 // A side view drawn from a ship's design: frame length, drive nozzles, hold
 // pods or cabin windows, armour plates, sensor dishes and turrets all show.
 // `condition` (0-100) tints the outline like the schematic does.
-const FRAME_LOOK = { light: { len: 150, h: 30 }, medium: { len: 195, h: 38 }, heavy: { len: 235, h: 46 }, ferry: { len: 165, h: 32 }, tender: { len: 200, h: 41 }, flight: { len: 255, h: 54 }, bulk: { len: 275, h: 56 } };
+// The profile is the exterior. shipSchematic still draws the compartments.
+// Outline coordinates are percentages of length and height from the bow and midline.
+const FRAME_LOOK = {
+  light: { len: 150, h: 30, trim: '#75c7e4', feature: 'spine', outline: [[0,0],[24,-31],[67,-50],[91,-50],[100,-28],[100,28],[91,50],[60,50],[41,29],[20,29]] },
+  medium: { len: 195, h: 38, trim: '#a6b4d1', feature: 'spine', outline: [[0,-13],[16,-42],[48,-42],[58,-50],[91,-50],[100,-35],[100,35],[91,50],[65,50],[58,33],[20,33],[0,15]] },
+  heavy: { len: 235, h: 46, trim: '#d5a861', feature: 'cargo', outline: [[0,-19],[15,-35],[30,-35],[34,-50],[80,-50],[86,-40],[100,-31],[100,38],[91,50],[32,50],[27,29],[9,29],[0,9]] },
+  ferry: { len: 165, h: 33, trim: '#77cdb9', feature: 'cabins', outline: [[0,-24],[10,-45],[69,-50],[83,-35],[100,-30],[100,26],[85,40],[44,50],[10,38],[0,14]] },
+  tender: { len: 200, h: 41, trim: '#b6a1d3', feature: 'tanks', outline: [[0,-16],[21,-48],[43,-48],[56,-24],[73,-24],[78,-50],[97,-50],[100,-30],[100,31],[94,50],[48,50],[35,29],[10,29]] },
+  flight: { len: 248, h: 53, trim: '#69bfc8', feature: 'deck', outline: [[0,-10],[12,-30],[24,-30],[29,-47],[76,-47],[83,-33],[100,-31],[100,37],[89,50],[31,50],[24,34],[8,29],[0,12]] },
+  bulk: { len: 267, h: 54, trim: '#ca8c5b', feature: 'cargo', outline: [[0,-17],[12,-32],[25,-32],[25,-49],[79,-49],[79,-31],[92,-31],[100,-23],[100,30],[93,44],[82,44],[82,50],[24,50],[24,33],[8,33],[0,15]] },
+  packet: { len: 163, h: 34, trim: '#91bf8a', feature: 'cargo', outline: [[0,-14],[21,-40],[50,-40],[72,-50],[93,-45],[100,-25],[100,26],[88,50],[39,50],[32,27],[8,20]] },
+  relief: { len: 181, h: 41, trim: '#e2bac1', feature: 'cabins', outline: [[0,-20],[18,-50],[54,-50],[65,-29],[91,-29],[100,-22],[100,35],[85,50],[36,50],[23,30],[6,31],[0,13]] },
+  picket: { len: 172, h: 34, trim: '#c0ad78', feature: 'spine', outline: [[0,-20],[27,-26],[44,-47],[80,-50],[98,-44],[100,-21],[100,21],[87,50],[68,50],[48,25],[16,24],[0,9]] },
+  tractor: { len: 146, h: 43, trim: '#dfaa69', feature: 'tug', outline: [[0,-35],[24,-50],[45,-50],[58,-19],[73,-19],[82,-44],[100,-45],[100,42],[78,49],[62,25],[41,25],[34,49],[9,45],[0,21]] },
+  leeguard: { len: 169, h: 37, trim: '#79b8a2', feature: 'spine', outline: [[0,-12],[17,-27],[35,-27],[48,-50],[87,-50],[100,-29],[100,29],[93,49],[47,50],[30,32],[11,26],[0,12]] },
+  petrel: { len: 214, h: 46, trim: '#bbb58a', feature: 'deck', outline: [[0,-14],[12,-34],[28,-43],[47,-43],[54,-50],[80,-50],[86,-34],[100,-30],[100,32],[84,50],[42,50],[30,40],[10,34],[0,16]] }
+};
+
+function frameDetail(look, x0, cy, panelTop, panelHeight) {
+  const x = (progress) => x0 + look.len * progress;
+  const { trim, feature } = look;
+  const plate = `<path d="M${x(.22)} ${cy + 12}H${x(.84)}" stroke="${trim}" opacity=".75" stroke-width="1.5"/>`;
+  if (feature === 'cargo') return plate + [0.32, 0.45, 0.58, 0.71].map((at) =>
+    `<rect x="${x(at)}" y="${panelTop}" width="${look.len * .115}" height="${panelHeight}" rx="2" fill="#2b303b" stroke="${trim}" stroke-width=".8"/><path d="M${x(at + .024)} ${panelTop + 2}v${panelHeight - 4}m5-${panelHeight - 4}v${panelHeight - 4}" stroke="#58606c" stroke-width=".8"/>`).join('');
+  if (feature === 'deck') return plate + `<rect x="${x(.39)}" y="${cy - 11}" width="${look.len * .33}" height="22" rx="1" fill="#07121f" stroke="${trim}"/><path d="M${x(.42)} ${cy}H${x(.69)}" stroke="${trim}" stroke-dasharray="5 4"/><path d="M${x(.44)} ${cy - 7}v14m${look.len * .22} -14v14" stroke="#e8c477"/>`;
+  if (feature === 'tanks') return plate + `<rect x="${x(.33)}" y="${cy - 10}" width="${look.len * .4}" height="20" rx="9" fill="#22364b" stroke="${trim}"/><path d="M${x(.44)} ${cy - 10}v20m${look.len * .16} -20v20" stroke="${trim}"/>`;
+  if (feature === 'cabins') return plate + [0.31, 0.37, 0.43, 0.49, 0.55, 0.61, 0.67].map((at) =>
+    `<rect x="${x(at)}" y="${cy - 7}" width="6" height="4" rx="1" fill="${trim}"/>`).join('');
+  if (feature === 'tug') return plate + `<path d="M${x(.18)} ${cy - 9}H${x(.51)}l17 9-17 9H${x(.18)}z" fill="#22364b" stroke="${trim}"/><path d="M${x(.25)} ${cy - 7}v14m6-14v14" stroke="${trim}" stroke-width="2"/>`;
+  return plate + `<path d="M${x(.32)} ${cy + 5}l10-12H${x(.74)}l-10 12z" fill="#23364b" stroke="${trim}" stroke-width=".75"/>`;
+}
 
 export function smallCraftProfile(spec, label = '') {
   const flint = (spec?.id ?? spec?.templateId) === 'flint';
@@ -426,7 +455,7 @@ export function smallCraftProfile(spec, label = '') {
 
 export function shipProfile(design, { condition = null, label = '', seed = 'ship' } = {}) {
   const d = design ?? {};
-  const look = FRAME_LOOK[d.frame] ?? FRAME_LOOK.medium;
+  const look = Object.hasOwn(FRAME_LOOK, d.frame) ? FRAME_LOOK[d.frame] : FRAME_LOOK.medium;
   const W = 320;
   const H = 120;
   const cy = 62;
@@ -440,15 +469,17 @@ export function shipProfile(design, { condition = null, label = '', seed = 'ship
   const rnd = seeded(hashString(`${seed}:${d.frame}`));
   const parts = [];
 
-  // Hull: a tapered nose, a body, a stepped stern.
-  const hull = `M${x0} ${cy} L${x0 + nose} ${top + 4} L${x0 + nose + 6} ${top} L${x1 - 18} ${top} L${x1} ${top + 6} L${x1} ${bot - 6} L${x1 - 18} ${bot} L${x0 + nose + 6} ${bot} L${x0 + nose} ${bot - 4} Z`;
-  parts.push(`<path d="${hull}" fill="#0f1b33" stroke="${stroke}" stroke-width="2"/>`);
+  const hull = look.outline.map(([x, y], index) => `${index ? 'L' : 'M'}${(x0 + x * look.len / 100).toFixed(1)} ${(cy + y * look.h / 100).toFixed(1)}`).join(' ') + ' Z';
+  const stencil = uid('hull');
+  parts.push(`<defs><clipPath id="${stencil}"><path d="${hull}"/></clipPath></defs><path d="${hull}" fill="#16263b" stroke="${stroke}" stroke-width="2"/>`);
+  parts.push(`<g clip-path="url(#${stencil})"><path d="M${x0} ${top}h${look.len}v${look.h * .28}H${x0}z" fill="#556779" opacity=".5"/><path d="M${x0} ${cy + look.h * .28}h${look.len}V${bot}H${x0}z" fill="#091220"/><path d="M${x0} ${cy}h${look.len}" stroke="#4d6278" stroke-dasharray="5 3"/>`);
   // Panel lines.
   const panels = Math.round(look.len / 32);
   for (let i = 1; i < panels; i += 1) {
     const px = x0 + nose + ((x1 - x0 - nose) / panels) * i;
     parts.push(`<path d="M${px.toFixed(1)} ${top + 2} V${bot - 2}" stroke="#1e3a5f" stroke-width="0.8"/>`);
   }
+  parts.push(frameDetail(look, x0, cy, cy - 10, 20), '</g>');
   // Cockpit glass.
   parts.push(`<path d="M${x0 + nose * 0.45} ${cy - 3} L${x0 + nose + 4} ${top + 5} L${x0 + nose + 14} ${top + 5} L${x0 + nose + 14} ${cy - 3} Z" fill="#38bdf8" fill-opacity="0.55"/>`);
 
@@ -532,7 +563,7 @@ export const STARTER_LOOKS = {
   'old-corvette': { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'nav', hardpoints: 'heavy', quarters: 'standard' },
   'old-cutter': { frame: 'light', drive: 'sprint', hold: 'standard', armor: 'light', sensors: 'array', hardpoints: 'light', quarters: 'standard' },
   skiff: { frame: 'light', drive: 'economy', hold: 'standard', armor: 'light', sensors: 'basic', hardpoints: 'none', quarters: 'bunks' },
-  petrel: { frame: 'medium', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'array', hardpoints: 'heavy', quarters: 'standard' }
+  petrel: { frame: 'petrel', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'array', hardpoints: 'heavy', quarters: 'standard' }
 };
 export function shipLook(ship) { return ship.design ?? STARTER_LOOKS[ship.templateId] ?? STARTER_LOOKS['old-corvette']; }
 

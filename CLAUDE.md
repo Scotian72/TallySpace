@@ -338,7 +338,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.6.92:** One pirate fleet can cover two to four scheduled freight lanes at a junction. Carriers can pay, hire escorts, or divert via open lanes. The Tin Horn tests cover an operating profit, cheaper diversions, and a navy shutdown. [Patrol outcomes and costs](docs/PIRATE-PATROLS-v3.6.92.md)
+**Current build, v3.6.93.** Crew and contacts have persistent portrait identities. The Regions tab links dossiers for known regions, factions and companies. Leena Saye's first Marrow Line intelligence brief uses the Vesta carrier book and reserves the fee from the buyer's operating cash. Twelve yard classes and the Petrel have separate silhouettes. [Intelligence playtest](docs/INTELLIGENCE-v3.6.93.md)
+
+**V3.6.92.** One pirate fleet can cover two to four scheduled freight lanes at a junction. Carriers can pay, hire escorts, or divert via open lanes. The Tin Horn tests cover an operating profit, cheaper diversions, and a navy shutdown. [Patrol outcomes and costs](docs/PIRATE-PATROLS-v3.6.92.md)
 
 V3.6.91 added funded faction frigates and defection bounties. The commander can refuse the offer, be replaced, or turn over the command ship. [Both outcomes and costs](docs/PIRATE-PROTECTION-v3.6.91.md)
 

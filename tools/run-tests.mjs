@@ -110,6 +110,9 @@ import { advanceFrontierWork } from '../src/engine/FrontierWork.js';
 import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../src/data/serviceRoutes.js';
 import { serviceAccounts } from '../src/engine/ServiceRoutes.js';
 import { CINDER_CHAIN } from '../src/data/supplyChain.js';
+import { MARROW_INQUIRY, intelligenceDay } from '../src/engine/Intelligence.js';
+import { avatar, shipProfile } from '../src/ui/art.js';
+import { profilesPanel } from '../src/ui/IntelligenceUI.js';
 import { runSupplyChainDay } from '../src/engine/SupplyChain.js';
 import UIController from '../src/ui/UIController.js';
 import { careerDate, DAYS_PER_YEAR, ORBITAL_YEAR, SETTLEMENT_YEAR, STATION_WATCH_DAYS } from '../src/engine/Campaign.js';
@@ -12107,6 +12110,93 @@ test('PW8 overcharging with frigates draws the navy early and closes every lane 
   assert.equal(post.pause, game.day + 18);
   assert.equal(game.fleetCommand.groups[0].battleReports[0].interdiction, true);
   assert.deepEqual(protectionProblems(game), []);
+});
+
+test('INT1 new and migrated crew keep the same appearance through hire, rename and reload', () => {
+  const g = newTestGame();
+  const person = g.company.availableCrew[0];
+  const recipe = person.appearance;
+  assert.ok(g.hireCrew(0).ok);
+  assert.ok(g.renameCrew('flagship', g.company.crew.indexOf(person), 'Robin Atlas').ok);
+  const loaded = roundTrip(g);
+  assert.deepEqual(loaded.company.crew.find(({ name }) => name === 'Robin Atlas').appearance, recipe);
+  const identity = (c) => avatar(c).match(/data-portrait="([^"]+)"/)[1];
+  assert.equal(identity(person), identity(loaded.company.crew.find(({ name }) => name === 'Robin Atlas')));
+  const saved = g.toSave();
+  const old = saved.company.crew.find(({ name }) => name === 'Robin Atlas');
+  delete old.appearance;
+  const migrated = GameSession.fromSave(saved).company.crew.find(({ name }) => name === 'Robin Atlas');
+  assert.equal(identity(migrated), identity(old));
+  assert.equal(identity({ name: RIVAL.owner }), identity(new CrewMember({ name: RIVAL.owner, attributes: {} })));
+});
+
+test('INT2 a freshly opened career sails the Marrow inquiry and collects one escrowed fee', () => {
+  let g = newTestGame({ seed: 1847 });
+  sailContact(g, 'arclight-yard');
+  const dismiss = () => {
+    while (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((option) => !option.disabledReason));
+  };
+  dismiss();
+  if (g.day < 4) play(g, 4 - g.day);
+  dismiss();
+  const beforeEscrow = g.demand.vesta.accounts.cash;
+  assert.equal(g.investigationView().phase, 'offered');
+  assert.ok(g.intelligenceAction('accept').ok);
+  assert.equal(g.demand.vesta.accounts.cash, beforeEscrow - MARROW_INQUIRY.fee);
+  assert.equal(g.intelligenceAction('verify').ok, false);
+  sailContact(g, 'new-canaan');
+  dismiss();
+  assert.ok(g.intelligenceAction('read').ok);
+  g = roundTrip(g);
+  assert.ok(g.intelligence.dispatch);
+  sailContact(g, 'vesta-ring');
+  dismiss();
+  assert.ok(g.intelligenceAction('verify').ok);
+  assert.equal(g.intelligence.report.owner, g.demand.vesta.competition.owner);
+  g = roundTrip(g);
+  const cash = g.company.cash;
+  assert.ok(g.intelligenceAction('file').ok);
+  assert.equal(g.company.cash, cash + MARROW_INQUIRY.fee);
+  assert.equal(g.intelligenceAction('file').ok, false);
+  const reloaded = roundTrip(g);
+  assert.equal(reloaded.intelligence.result, 'verified');
+  assert.match(profilesPanel(reloaded, 'company|marrow'), /Corroborated/);
+  assert.deepEqual(fleetInvariants(reloaded), []);
+});
+
+test('INT3 rejecting a bad tip or allowing the brief to expire releases the sponsor’s money once', () => {
+  for (const useTip of [true, false]) {
+    const g = newTestGame({ seed: 1847 });
+    sailContact(g, 'arclight-yard');
+    while (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((option) => !option.disabledReason));
+    if (g.day < 4) play(g, 4 - g.day);
+    while (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((option) => !option.disabledReason));
+    const cash = g.demand.vesta.accounts.cash;
+    const standing = g.standingAt('vesta-ring');
+    const accepted = g.intelligenceAction('accept');
+    assert.ok(accepted.ok, accepted.message);
+    if (useTip) assert.equal(g.intelligenceAction('tip').ok, false);
+    else {
+      g.day = g.investigationView().due + 1;
+      intelligenceDay(g);
+      intelligenceDay(g);
+    }
+    assert.equal(g.demand.vesta.accounts.cash, cash);
+    assert.equal(g.intelligence.result, useTip ? 'tip-rejected' : 'expired');
+    assert.equal(g.standingAt('vesta-ring'), standing - (useTip ? 3 : 0));
+    assert.equal(roundTrip(g).intelligence.result, g.intelligence.result);
+  }
+});
+
+test('INT4 profiles link charted entities and all yard frames have distinct silhouettes', () => {
+  const g = newTestGame();
+  assert.match(profilesPanel(g, 'region|reach'), /Open sector chart/);
+  assert.match(profilesPanel(g, 'faction|union'), /Ports under their flag/);
+  assert.match(profilesPanel(g, 'company|marrow'), /Open buyer profile/);
+  assert.doesNotMatch(profilesPanel(g, 'faction|orthean'), /Orthean Directorate/);
+  const silhouettes = Object.keys(FRAMES).map((frame) => shipProfile({ frame }).match(/<clipPath[^>]*><path d="([^"]+)/)?.[1]);
+  assert.ok(silhouettes.every(Boolean));
+  assert.equal(new Set(silhouettes).size, Object.keys(FRAMES).length);
 });
 
 let failed = 0;

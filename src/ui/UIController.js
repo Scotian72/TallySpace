@@ -4,6 +4,7 @@
 import { carrierBranches, carrierOperation } from '../engine/CompanyMarket.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_TIERS } from '../data/companies.js';
 import { companyOffer } from './CompanyWork.js';
+import { investigationPanel, profileLink, profilesPanel } from './IntelligenceUI.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
 import { LONG_ROAD_CALL, LONG_ROAD_RESOLUTIONS } from '../data/longRoad.js';
@@ -427,6 +428,18 @@ export default class UIController {
 
   dispatch(action, arg, target) {
     if (action === 'goto-tab') { this.showTab(arg); return; }
+    if (action === 'intel-profile' || action === 'intel-profile-select') {
+      this.intelProfile = arg;
+      if (this.activeTab === 'reach') this.onAction('render');
+      else this.showTab('reach');
+      const panel = this.el('intel-profiles');
+      if (action === 'intel-profile-select') panel?.querySelector('select')?.focus({ preventScroll: true });
+      else {
+        panel?.focus({ preventScroll: true });
+        panel?.scrollIntoView({ block: 'start' });
+      }
+      return;
+    }
     if (action === 'freight-region' || action === 'freight-open-region') {
       this.freightRegion = arg;
       if (this.activeTab === 'freight') {
@@ -1958,6 +1971,7 @@ export default class UIController {
         </div>
         <div class="bridge-side">
           ${this.routeDesk(s, routeProgress)}
+          ${investigationPanel(s)}
           ${voyage}
           ${s.debtRecovery.opened ? `<div class="card"><h3>Loan in default</h3>
             ${RECOVERY_PORTS[here.id] && docked ? '<p class="subtext">This port enforces recovery claims.</p>' : ''}
@@ -2650,6 +2664,7 @@ export default class UIController {
     this.el('panel-contracts').innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Public Contract Centre · ${esc(s.currentSystem.name)}</h2><span class="subtext">Mode: ${esc(ship.operationMode)} · reputation ${s.reputation} (${esc(s.getMetrics().reputationTier)})</span></div>
       ${trialControl}
+      ${investigationPanel(s)}
       <p class="subtext">Jobs posted at this station. New ones appear every few days; higher reputation brings more and better-paid work. <em>Expected net</em> weighs the odds against wages and fuel for the trip.</p>
       <p class="subtext">Standing here: <strong>${esc(standingLabel(s.standingAt(s.ship.location)))}</strong> (${Math.round(s.standingAt(s.ship.location))}), pay ${signedPct((s.standingAt(s.ship.location) - 50) * REACH_RULES.payPerPoint)}.${s.rivalShareAt(s.ship.location) > 0 ? ` ${esc(RIVAL.name)} works these brokers too (about ${Math.round(s.rivalShareAt(s.ship.location) * 100)}% of the work) and may take the best job if you wait${s.standingAt(s.ship.location) >= REACH_RULES.preferredAt ? ', but as a preferred carrier the best one is held for you' : ''}.` : ''}</p>
       ${tenders}
@@ -4254,7 +4269,7 @@ export default class UIController {
           const home = systemById[company.home];
           return `<li>
             ${companyMark(company)}
-            <div><strong>${esc(company.name)}</strong><small>${esc(company.industry)} · ${esc(home.short)}${company.operation?.model === 'closed' ? ' · Closed' : company.operation?.holdsRoute ? ' · Holds first call' : company.operation?.model === 'escort' ? ' · Convoy escorts' : ''}</small>
+            <div>${profileLink('company', company.id, company.name)}<small>${esc(company.industry)} · ${esc(home.short)}${company.operation?.model === 'closed' ? ' · Closed' : company.operation?.holdsRoute ? ' · Holds first call' : company.operation?.model === 'escort' ? ' · Convoy escorts' : ''}</small>
             ${carrierBranches(s, company.id).filter((port) => chartKnown(s, regionOf(port))).map((port) =>
               `<small><button type="button" class="link-btn" data-action="company-port" data-arg="${esc(port)}">${esc(systemById[port].short)} branch</button></small>`).join('')}
             <button type="button" class="link-btn" data-action="company-port" data-arg="${esc(home.id)}">Show port</button></div></li>`;
@@ -4284,7 +4299,7 @@ export default class UIController {
           `<button type="button" class="btn-secondary" data-action="long-road" data-arg="reply|${esc(id)}" ${disabled || s.company.cash < report.fee ? 'disabled' : ''}>
             Send the hail from ${esc(ship)} · ${esc(observer)}</button>`).join('')}</div>` : '<p class="subtext">Dock a company ship with a fit observer at the relay.</p>'}` : ''}
       ${report.reply ? `<div class="contact-dispatch__reply">
-        <h4>${esc(LONG_ROAD_CALL.keeper)} · Ninefold watch</h4>
+        <div class="intel-person">${avatar({ name: LONG_ROAD_CALL.keeper }, 56)}<h4>${esc(LONG_ROAD_CALL.keeper)} · Ninefold watch</h4></div>
         <p class="subtext">Day ${report.reply.day} · received by ${esc(report.reply.observer)} aboard ${esc(report.reply.ship)}</p>
         <p>“${esc(LONG_ROAD_CALL.hail)}”</p><p>“${esc(LONG_ROAD_CALL.reply)}”</p><p>${esc(LONG_ROAD_CALL.history)}</p>
         ${report.resolution ? `<p class="subtext">Day ${report.resolution.day} · ${esc(LONG_ROAD_RESOLUTIONS[report.resolution.choice].label)}</p>`
@@ -4335,6 +4350,7 @@ export default class UIController {
         <p class="subtext">${esc(reg.description)}</p>
         ${this.patrolSafetyNote(s, reg.id)}
         <button type="button" class="link-btn" data-action="map-region" data-arg="${reg.id}">Open sector chart ▸</button>
+        ${profileLink('region', reg.id, 'Open region profile')}
         <details class="region-stops" ${select ? 'open' : ''}><summary>${reg.wild ? 'Survey sites' : 'Ports'} ${locked ? '· transit licence required' : ''}</summary>
           <ul class="reach-stations">${list.map(stationCard).join('')}</ul>
         </details>
@@ -4362,6 +4378,7 @@ export default class UIController {
     </div>`;
     const newsHtml = (s.reach.news ?? []).slice(0, 12).map((n) => `<li class="news news--${n.tone}"><span class="subtext">Day ${n.day}</span> ${esc(n.text)}</li>`).join('');
     this.el('panel-reach').innerHTML = `
+      ${profilesPanel(s, this.intelProfile)}
       <div class="panel">
         <div class="panel-head"><h2>${icon('route')} Charted regions</h2>
           <label>Region <select data-action="region-directory"><option value="" ${select ? '' : 'selected'}>All charted regions</option>
@@ -4395,6 +4412,7 @@ export default class UIController {
         <div class="reach-row"><span>Standing</span>${bar(f.standing, { color: f.color })}<b>${Math.round(f.standing)}</b></div>
         <p class="subtext">${esc(f.blurb)}</p>
         <p class="subtext">${effects}</p>
+        ${profileLink('faction', f.id, 'Open faction profile')}
         <details><summary>${f.stations.length} stations</summary><div class="faction__stations">${f.stations.map((id) => `<span class="chip">${esc(systemById[id].short)}</span>`).join('')}</div></details>
       </li>`;
     }).join('');

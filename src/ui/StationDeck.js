@@ -1,5 +1,7 @@
 import { formatTallies as money } from '../currency.js';
 import { companyOffer } from './CompanyWork.js';
+import { avatar } from './art.js';
+import { investigationPanel, profileLink } from './IntelligenceUI.js';
 import { COMPANY_OFFICES } from '../data/companyOffices.js';
 import { RIVAL } from '../data/reach.js';
 import { jobBoundary } from '../engine/Characters.js';
@@ -25,9 +27,9 @@ const MOVE_KEYS = {
 function stationPeople(s, candidates, deck) {
   if (deck !== ARCLIGHT_DECK) return deck.stops.map((stop) => {
     const speaker = stop.speaker && candidates.find(({ c }) => c.characterId === stop.speaker)?.c;
-    return { ...stop, name: speaker?.name ?? stop.name, greeting: speaker ? stop.presentGreeting : stop.greeting };
+    return { ...stop, name: speaker?.name ?? stop.name, portrait: speaker, greeting: speaker ? stop.presentGreeting : stop.greeting };
   });
-  const teo = candidates.some(({ c }) => c.characterId === 'teo');
+  const teo = candidates.find(({ c }) => c.characterId === 'teo')?.c;
   const names = {
     office: COMPANY_OFFICES.vesta.contact,
     dessa: s.reach.rival.status === 'gone' ? 'Iona Pell' : RIVAL.owner,
@@ -38,7 +40,7 @@ function stationPeople(s, candidates, deck) {
     contracts: 'Clerk Em Orlov',
     market: 'Chandler Evi Chan'
   };
-  return STOPS.map((stop) => ({ ...stop, name: names[stop.id] }));
+  return STOPS.map((stop) => ({ ...stop, name: names[stop.id], portrait: stop.id === 'teo' ? teo : null }));
 }
 
 function link(label, tab) {
@@ -229,7 +231,7 @@ export class StationDeck {
         : s.company.cash < pay ? 'Insufficient cash for the signing bonus.' : '');
       const boundary = jobBoundary(c);
       return `<li>
-        <strong>${esc(c.name)}</strong><span>${c.pronouns ? esc(pronounsOf(c).label) + ' · ' : ''}${esc(c.archetype)} · ${esc(role.name)} ${role.rating}</span>
+        <div class="intel-person">${avatar(c, 46)}<div><strong>${esc(c.name)}</strong><span>${c.pronouns ? esc(pronounsOf(c).label) + ' · ' : ''}${esc(c.archetype)} · ${esc(role.name)} ${role.rating}</span></div></div>
         ${c.pitch || c.rescueMemory ? `<p>${esc(c.pitch ?? c.personalHistory)}</p>` : ''}
         ${boundary ? `<p>${esc(boundary)}</p>` : ''}
         ${c.traits.length ? `<span>${esc(c.traits.join(' · '))}</span>` : ''}
@@ -255,13 +257,14 @@ export class StationDeck {
       switch (person.id) {
         case 'office':
           line = 'The Cooperative buys for Vesta. We load the parts at New Canaan. Tell me what terms you can sail under.';
-          offer = companyOffer(s, s.getDirectWorkView().find(({ id }) => id === 'vesta'), { inOffice: true });
+          actions = profileLink('company', 'vesta-farm', 'Open Vesta’s company profile');
+          offer = companyOffer(s, s.getDirectWorkView().find(({ id }) => id === 'vesta'), { inOffice: true }) + investigationPanel(s, { inOffice: true });
           break;
         case 'dessa':
           line = s.reach.rival.status === 'gone'
             ? 'The Marrow office has closed. The Yard posts open freight on the station board.'
             : 'If Vesta calls, get back to them even when you can’t make the run. They remember who left them standing on the quay.';
-          actions = link('View freight lanes', 'bridge');
+          actions = link('View freight lanes', 'bridge') + profileLink('company', 'marrow', 'Open Marrow Line profile');
           break;
         case 'teo': {
           candidates = this.candidates.filter(({ c }) => c.characterId === 'teo');
@@ -334,7 +337,7 @@ export class StationDeck {
         line = person.greeting;
         if (person.company) offer = companyOffer(s, s.getDirectWorkView().find(({ id }) => id === person.company), { inOffice: true });
       }
-      const heading = `<h3 tabindex="-1">${esc(person.name)}</h3><p class="deck-room">${esc(person.room)}</p>`;
+      const heading = `<div class="intel-person">${avatar({ ...(person.portrait ?? {}), name: person.name }, 80)}<div><h3 tabindex="-1">${esc(person.name)}</h3><p class="deck-room">${esc(person.room)}</p></div></div>`;
       const roster = candidates.length ? `<ul class="deck-recruits">${this.recruitCards(candidates)}</ul>` : '';
       html = `${heading}<p>${esc(line)}</p>${actions ? `<div class="deck-actions">${actions}</div>` : ''}${roster}${offer}`;
     }

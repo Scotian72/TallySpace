@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.92**. See the [shared patrol playtest](docs/PIRATE-PATROLS-v3.6.92.md), [systems audit](docs/FREIGHT-COMPETITION-v3.6.90.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.93**. See the [intelligence playtest](docs/INTELLIGENCE-v3.6.93.md), [shared patrol playtest](docs/PIRATE-PATROLS-v3.6.92.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -121,6 +121,8 @@ Start at the Public Contract Centre or the Contracts tab. At Arclight Yard, the 
 You can agree to the listed fee with a 35% departure advance, or counter for an 8% higher fee with the normal advance. The broker checks your record, urgency and its budget. Travel to New Canaan to load by the claim deadline. The terms use the live Vesta shipment. If you pass, the broker tries to find another carrier and logs the outcome. Penny Ferry’s Aid Clinic can use the same direct terms for medicine loaded at Little Haven.
 
 **Company registry.** The Regions tab lists local operators, regional firms and interregional firms across agriculture, medicine, survey, security, mining and logistics. Public contract listings show the sponsoring company. The four supply-lane buyers can negotiate direct jobs at their offices, with the shipment financed by the existing port budget.
+
+**Intelligence profiles.** Open **Regions → Intelligence profiles** for the ports, gates, factions and companies you know. At **Arclight Yard** from day 4, Leena Saye offers **The Missing Manifest** through the Bridge, Contracts, and the Vesta Company Office. Verify the lead at New Canaan and Vesta Ring, then file it before the deadline for 4,800 GT. The Marrow Line profile keeps your evidence and the outcome.
 
 ## Finding crew
 
@@ -264,6 +266,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.93 — Intelligence profiles, The Missing Manifest and hull art
+
+Regions, factions and companies have linked dossiers. Investigate Marrow Line's Vesta contract, risk a shortcut or let the brief lapse. Crew and contact portraits are generated offline and carry a stable identity across the roster, recruitment and dialogue. All twelve yard frames have distinct side profiles, and the Kittiwake has its own Petrel silhouette. [Intelligence playtest](docs/INTELLIGENCE-v3.6.93.md)
 
 ### v3.6.92 — Shared protection patrols and carrier responses
 

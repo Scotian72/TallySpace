@@ -39,6 +39,8 @@ import { reconcileFormation, setBattleOrder } from './BattleFormation.js';
 import * as CarrierSorties from './CarrierSorties.js';
 import * as Robotics from './Robotics.js';
 import * as Contacts from './Contacts.js';
+import * as Intelligence from './Intelligence.js';
+import { portraitIdentity } from './Appearance.js';
 import * as Distress from './Distress.js';
 import * as Demand from './Demand.js';
 import { specialistOf } from '../data/robotics.js';
@@ -152,6 +154,7 @@ export default class GameSession {
     this.stats = emptyStats();
     this.robotics = Robotics.emptyRobotics();
     this.contacts = Contacts.newContacts();
+    this.intelligence = Intelligence.newIntelligence();
     this.surveyCharts = SurveyCharts.newSurveyCharts();
     this.uncharted = Uncharted.newUncharted();
     this.outposts = Outpost.newOutposts();
@@ -313,6 +316,7 @@ export default class GameSession {
 
     const toCrew = (r) => {
       const c = Object.assign(new CrewMember({ name: r.name, attributes: {} }), deepCopy(r));
+      c.appearance = portraitIdentity({ name: c.name, species: c.species, appearance: r.appearance });
       if (s.campaignPace === 'long' && c.bornDay != null) Campaign.enrollCareer(c, s.day);
       const retirement = Campaign.careerAge(s, c).retirement;
       if (c.retirementDay !== retirement || retirement === null || retirement > s.day + 90) delete c.retirementDay;
@@ -398,6 +402,7 @@ export default class GameSession {
       typeof id === 'string' && Object.hasOwn(systemById, id) && Contacts.chartKnown(s, systemById[id].region)))].slice(0, 32) : [];
     Contacts.applyOccupation(s);
     s.patrolContracts = PatrolContracts.loadPatrolContracts(data.patrolContracts, s.day);
+    s.intelligence = Intelligence.loadIntelligence(data.intelligence, s.day);
     s.demand = Demand.loadDemand(s, data.demand);
     s.hiringBoard = Hiring.loadHiringBoard(data.hiringBoard, toCrew, s.day);
     s.crewDepartures = Departures.loadDepartures(data.crewDepartures, s.day, toCrew);
@@ -478,6 +483,7 @@ export default class GameSession {
       stats: deepCopy(this.stats),
       robotics: deepCopy(this.robotics),
       contacts: deepCopy(this.contacts),
+      intelligence: deepCopy(this.intelligence),
       surveyCharts: deepCopy(this.surveyCharts),
       uncharted: deepCopy(this.uncharted),
       outposts: deepCopy(Outpost.saveOutposts(this.outposts)),
@@ -1445,6 +1451,8 @@ export default class GameSession {
   getRoboticsView() { return Robotics.roboticsView(this); }
   getContactView() { return Contacts.contactView(this); }
   contactAction(action) { return Contacts.contactAction(this, action); }
+  investigationView() { return Intelligence.investigationView(this); }
+  intelligenceAction(action) { return Intelligence.intelligenceAction(this, action); }
   getDemandView() { return Demand.demandView(this); }
 
   getDirectWorkView() { return Demand.directWorkView(this); }
@@ -2099,6 +2107,7 @@ export default class GameSession {
     Trade.marketDay(this);
     Circuits.advanceFreightCircuits(this);
     Demand.demandDay(this);
+    Intelligence.intelligenceDay(this);
     Hiring.advanceHiringBoard(this);
     Departures.advanceDepartures(this);
     Development.advanceDevelopment(this);
@@ -2359,6 +2368,7 @@ export default class GameSession {
     if (!this.taskFleetFor(FleetCommand.FLAGSHIP)?.run) this.finishFlagshipDepartures();
     Uncharted.noteArrival(this, ship.location, plan.from);
     Contacts.notePort(this, ship.location);
+    Intelligence.intelligenceDay(this);
     this.contractBoard.refreshContracts(this.day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
     Reach.rivalWorksBoard(this, REACH_RULES.arrivalSnipe);
     Debt.shadowOffer(this);

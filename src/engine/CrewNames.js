@@ -3,6 +3,7 @@ import { RIVAL } from '../data/reach.js';
 import { SPECIALISTS } from '../data/robotics.js';
 import { waypointSurvivorNames } from './Characters.js';
 import { applicantNames } from './CrewHiringBoard.js';
+import { portraitIdentity } from './Appearance.js';
 
 const canonicalNames = [...CHARACTERS.map(({ name }) => name), ...SPECIALISTS.map(({ name }) => name), RIVAL.owner];
 const nameKey = (name) => name.normalize('NFC').toLowerCase();
@@ -81,6 +82,7 @@ export function renameCrew(s, roster, index, rawName) {
   const taken = new Set([...others, ...canonicalNames, ...waypointSurvivorNames(s), ...applicantNames(s), ...s.formerCrewNames()].map(nameKey));
   if (taken.has(nameKey(name))) return s.say('That name already belongs to another person.', false);
   const oldName = person.name;
+  person.appearance = portraitIdentity(person);
   updateLiveNames(s, oldName, name);
   person.name = name;
   if (person.isFounder && s.setupChoices) s.setupChoices.captainName = name;

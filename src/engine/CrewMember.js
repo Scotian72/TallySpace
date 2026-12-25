@@ -1,4 +1,5 @@
 import { newCareer } from '../data/crewCareer.js';
+import { portraitIdentity } from './Appearance.js';
 
 // Level cap and per-level bonuses. Levels add a little effectiveness and a
 // skill point or two, but a level-10 veteran is still bounded by 100 skill.
@@ -53,6 +54,7 @@ export default class CrewMember {
     this.hiddenPotential = hiddenPotential;
     this.species = species;
     this.speciesModifiers = speciesModifiers;
+    this.appearance = portraitIdentity(this);
     this.resolve = Math.max(1, Math.min(100, Math.round((this.loyalty + this.discipline) / 2)));
     this.isCaptain = false;
     this.isFounder = false;

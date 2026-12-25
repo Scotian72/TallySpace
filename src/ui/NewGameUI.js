@@ -8,7 +8,7 @@ import { GATE_RULES } from '../data/regions.js';
 import { amortizedWeeklyPayment } from '../engine/Loan.js';
 import { formatEffect } from '../engine/Modifiers.js';
 import { esc, money } from './UIController.js';
-import { avatar, shipSchematic } from './art.js';
+import { avatar, shipLook, shipProfile, shipSchematic } from './art.js';
 import { DERELICT_RULES, DERELICT_LORE, FRIEND_SPECIALTIES, PRONOUNS, SKIFF } from '../data/derelict.js';
 
 export default class NewGameUI {
@@ -213,7 +213,7 @@ export default class NewGameUI {
       const preview = { ...s, templateId: s.id, compartments: Object.fromEntries(Object.entries(s.compartments).map(([k, v]) => [k, v.condition])), integrity: s.compartments.hull.condition };
       const quirks = s.quirks.map((qk) => `${qk} (${Object.entries(QUIRK_EFFECTS[qk] ?? {}).map(([k, v]) => formatEffect(k, v)).join(', ')})`);
       sc.appendChild(this.card(`setup-card setup-card--ship ${this.selectedShipId === s.id ? 'selected' : ''}`,
-        `${shipSchematic(preview)}<strong>${esc(s.name)}</strong><p>${esc(s.hullClass)}: ${esc(s.description)}</p>
+        `${shipProfile(shipLook(preview), { label: s.hullClass, condition: preview.integrity, seed: s.id })}<strong>${esc(s.name)}</strong><p>${esc(s.hullClass)}: ${esc(s.description)}</p>
         <div class="ship-terms"><span>Loan <b>${money(principal)}</b></span><span>Weekly <b>${money(weekly)}</b></span><span>Job size <b>×${s.contractScale}</b></span></div>
         <p>Crew ${s.minCrew}–${s.maxCrew} · fuel ${s.fuelCapacity} · ${s.dailyFuel}/day · ${s.utilitySlots} upgrade slots</p>
         <p class="subtext">${esc(quirks.join('; '))}</p>`,
