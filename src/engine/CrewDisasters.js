@@ -16,6 +16,7 @@ import { isHostile } from './Factions.js';
 import { formatTallies as money } from '../currency.js';
 import { advancePursuit, loadPursuit, orderPursuit, pursuitView, searching } from './CrewSearch.js';
 import { advanceBoarding, boardingView, cutterAction, disabledCutter, loadBoarding } from './CutterBoarding.js';
+import { carrierPodPickup } from './CarrierWing.js';
 
 const reserve = 2;
 const states = ['pods', 'aboard', 'carrier', 'ransom', 'missing', 'untraced', 'boarding', 'closed'];
@@ -24,6 +25,7 @@ const short = (port) => systemById[port]?.short ?? 'Uncharted berth';
 const known = (port) => typeof port === 'string' && Object.hasOwn(systemById, port);
 const alive = (row) => row.person !== null;
 const unrecovered = (record) => record.people.filter(alive);
+export const wingPodCount = (record) => unrecovered(record).length;
 const number = (n, max = 1e9) => Number.isInteger(n) && n >= 0 && n <= max;
 const inhabited = (id) => known(id) && !systemById[id].wild;
 const shipId = (id) => typeof id === 'string' && /^FS-[1-9]\d{0,6}$/.test(id);
@@ -165,6 +167,7 @@ function inLane(plan, record) {
 
 function flagshipBlocker(s, record) {
   if (record.phase !== 'pods' || !inLane(s.ship.travelPlan, record)) return 'Fly the marked lane while the pods still have air.';
+  if (carrierPodPickup(s, record.id)) return 'A Gull has reached these pods and is returning to its carrier.';
   const slots = unrecovered(record).length * reserve;
   if (holdFree(s) < slots) return `Free ${slots} hold units for the pod passengers.`;
   if (s.ship.fuel < s.getDailyFuelBurn() * (s.ship.travelPlan.daysRemaining + 1)) return 'Leave enough fuel for the extra rescue day.';
@@ -174,6 +177,7 @@ function flagshipBlocker(s, record) {
 function responderQuote(s, record, entry) {
   if (!entry || record.phase !== 'pods' || record.responder || entry.ship.travelPlan || entry.ship.activeContract || entry.rescue
     || s.getOtherRegularDuty(entry.id) || s.getMiningAssignment(entry.id) || s.getSurveyAssignment(entry.id) || s.taskFleetFor(entry.id)) return null;
+  if (carrierPodPickup(s, record.id)) return null;
   const from = entry.ship.location;
   if (![record.from, record.to].includes(from)) return null;
   const to = from === record.from ? record.to : record.from;
@@ -189,6 +193,17 @@ function responderQuote(s, record, entry) {
 function collect(s, record, port, reportText) {
   for (const row of unrecovered(record)) releaseAt(s, record, row, port);
   close(s, record, `${reportText} Find them in Former crew.`);
+}
+
+export function collectWingPods(s, id, capacity, port, craft) {
+  const record = s.crewDisasters.cases.find((row) => row.id === id && row.phase === 'pods');
+  if (!record) return 0;
+  const rescued = unrecovered(record).slice(0, capacity);
+  for (const row of rescued) releaseAt(s, record, row, port);
+  const message = `${craft} brought ${rescued.length} from ${record.name} to ${short(port)}. Find them in Former crew.`;
+  if (unrecovered(record).length) report(s, record, message);
+  else close(s, record, message);
+  return rescued.length;
 }
 
 function flagshipRescue(s, record) {
@@ -358,6 +373,11 @@ export function crewDisasterDay(s) {
       continue;
     }
     if (record.phase === 'pods') {
+      const aboardWing = carrierPodPickup(s, record.id);
+      if (aboardWing) {
+        if (s.day > record.due) unrecovered(record).slice(aboardWing).forEach((row) => markDead(s, record, row, 'when the pod’s air ran out'));
+        continue;
+      }
       const ship = record.responder && s.getFleetShip(record.responder.ship);
       if (ship && !ship.ship.travelPlan && ship.ship.location === record.responder.to && s.day <= record.due) {
         collect(s, record, ship.ship.location, `${ship.ship.name} brought survivors from ${record.name} to ${short(ship.ship.location)}.`);

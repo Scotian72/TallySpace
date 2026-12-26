@@ -11,11 +11,13 @@ import { sanitizeShipName, tradeInValue } from './ShipBuilder.js';
 import * as Fleet from './Fleet.js';
 import { onOreRoute } from './SupplyChain.js';
 import { routeAssignment } from './ServiceRoutes.js';
+import { capitalDeckBlocker, hasDeckPost, restoreLocalWing, wingDepartureBlocker, wingView } from './CarrierWing.js';
 
 const within = (n, max, fallback = 0) => Number.isSafeInteger(n) && n >= 0 && n <= max ? n : fallback;
 const validFleetId = (id) => typeof id === 'string' && /^FS-[1-9]\d{0,6}$/.test(id);
 const crewName = (value) => typeof value === 'string' && value.length <= 140 ? value : null;
 const held = (bay) => bay?.state === 'berthed';
+const rackLimit = (s) => FRAMES[s.ship.design?.frame]?.racks ?? DECK_RULES.racks;
 const hasRecoveryCase = (s, bay) => s.shipRecovery?.some(({ hull }) => hull?.id === bay.fleetId && hull.ship?.registry === bay.registry);
 
 function deployedCraft(s, bay) {
@@ -72,7 +74,7 @@ export function loadBay(s, raw) {
   const slots = new Set();
   const registries = new Set(compact ? [] : [bay.registry]);
   const assigned = new Set();
-  for (const item of (bay.refit && Array.isArray(raw.craft) ? raw.craft : []).slice(0, DECK_RULES.racks)) {
+  for (const item of (bay.refit && Array.isArray(raw.craft) ? raw.craft : []).slice(0, rackLimit(s))) {
     const spec = smallCraftOf(item);
     if (!spec || typeof item.id !== 'string' || !/^RC-[1-9]\d{0,6}$/.test(item.id) || slots.has(item.id)) continue;
     const stored = craftRecord(item.stored ?? item, s.day, spec);
@@ -96,6 +98,7 @@ export function loadBay(s, raw) {
   if (bay.state === 'deployed' && !deployedCraft(s, bay) && !hasRecoveryCase(s, bay)) {
     Object.assign(bay, { state: 'empty', fleetId: null, stored: null, accounts: null });
   }
+  restoreLocalWing(s, bay, raw);
   return bay;
 }
 
@@ -160,6 +163,7 @@ export function unberthSkiff(s) {
 }
 
 export function tradeInFlightDeckBlocker(s) {
+  if (wingDepartureBlocker(s.ship)) return wingDepartureBlocker(s.ship);
   const count = stowedCraft(s).length;
   if (!count) return null;
   return docksideBlocker(s) ?? (hullRoom(s, count) ? null : 'Free active hull slots for every craft before trading the carrier.');
@@ -239,6 +243,7 @@ function assignedToAnotherRack(s, bay, name) {
 function seatBlocker(s, bay, crew, role) {
   if (crew?.isFounder || crew?.isPartner || crew === s.ship.captain) return 'Keep the owner and commanding crew on the carrier.';
   if (crew && assignedToAnotherRack(s, bay, crew.name)) return 'Already assigned to another craft.';
+  if (hasDeckPost(s.ship, crew?.name)) return 'Already on deck watch.';
   const otherRole = role === 'pilot' ? 'specialist' : 'pilot';
   if (crew?.name && bay.roles[otherRole] === crew.name) return 'The other seat needs its own crew member.';
   return roleBlocker(crew, role);
@@ -264,6 +269,7 @@ function crewFor(s, bay) {
 
 function readiness(s, bay, { sortie = false } = {}) {
   if (!held(bay)) return 'Bring the craft back into its rack first.';
+  if (bay.wing) return 'This craft is still flying a local sortie.';
   if ((s.ship.compartments.engineeringBay ?? 0) < DECK_RULES.minBayCondition) return `Repair the carrier’s engineering bay to ${DECK_RULES.minBayCondition}%.`;
   if (bay.readyDay > s.day) return `Deck crew are servicing this craft through day ${bay.readyDay - 1}.`;
   if (bay.stored.compartments.hull < DECK_RULES.minHull || bay.stored.compartments.engines < 35) return 'The craft needs hull or drive repairs.';
@@ -275,7 +281,7 @@ function readiness(s, bay, { sortie = false } = {}) {
     if (issue) return `${role === 'pilot' ? 'Pilot' : 'Systems seat'}: ${issue}`;
   }
   if (!sortie && s.activeCrew().length - jobs.length < s.ship.minCrew) return `Keep ${s.ship.minCrew} fit crew aboard the carrier.`;
-  return null;
+  return capitalDeckBlocker(s);
 }
 
 export function sortieReadiness(s, bay) {
@@ -299,7 +305,7 @@ function purchaseBlocker(s, spec) {
   if (!spec) return 'Choose a compact craft.';
   if (!bay?.refit) return 'Fit the flight deck first.';
   if (!atYard(s)) return 'Dock at a shipyard to buy a craft.';
-  if (bay.craft.length >= DECK_RULES.racks) return 'Both compact racks are reserved. Sell a craft to free one.';
+  if (bay.craft.length >= rackLimit(s)) return 'All compact racks are reserved. Sell a craft to free one.';
   return s.company.cash < spec.price ? 'The account cannot cover this craft.' : null;
 }
 
@@ -341,7 +347,7 @@ export function buyCraft(s, kind) {
 
 export function assignSeat(s, id, role, name) {
   const bay = rackOf(s, id);
-  if (!held(bay) || !crewRoles(craftSpec(bay)).includes(role)) return s.say('Choose a seat on a berthed craft.', false);
+  if (!held(bay) || bay.wing || !crewRoles(craftSpec(bay)).includes(role)) return s.say('Choose a seat on a berthed craft.', false);
   if (!name) {
     bay.roles[role] = null;
     return s.say(`${bay.name}: seat cleared.`);
@@ -354,6 +360,7 @@ export function assignSeat(s, id, role, name) {
 }
 
 export function launchSmallCraft(s, id) {
+  if (s.ship.design?.frame === 'carrier') return s.say('Use the carrier’s local flight orders to launch this craft.', false);
   const bay = rackOf(s, id);
   const blocker = unberthBlocker(s, bay) ?? readiness(s, bay);
   if (blocker) return s.say(blocker, false);
@@ -393,7 +400,7 @@ function fuelTransfer(s, bay) {
 
 export function refuelSmallCraft(s, id) {
   const bay = rackOf(s, id);
-  if (!held(bay)) return s.say('Recover the craft before refuelling it from the carrier.', false);
+  if (!held(bay) || bay.wing) return s.say('Recover the craft before refuelling it from the carrier.', false);
   const units = fuelTransfer(s, bay);
   if (!units) return s.say('No carrier fuel is available for this craft.', false);
   s.ship.fuel -= units;
@@ -411,7 +418,7 @@ function serviceQuote(s, bay) {
 
 export function serviceSmallCraft(s, id) {
   const bay = rackOf(s, id);
-  if (!held(bay) || !atYard(s)) return s.say('Secure the craft in its rack while docked at a shipyard.', false);
+  if (!held(bay) || bay.wing || !atYard(s)) return s.say('Secure the craft in its rack while docked at a shipyard.', false);
   if (bay.readyDay > s.day) return s.say('The craft is already being serviced.', false);
   const quote = serviceQuote(s, bay);
   if (!quote.cost || s.company.cash < quote.cost) return s.say(quote.cost ? 'The account cannot cover the service.' : 'No service is due.', false);
@@ -426,7 +433,7 @@ export function serviceSmallCraft(s, id) {
 
 export function sellSmallCraft(s, id) {
   const bay = rackOf(s, id);
-  if (!held(bay) || !atYard(s)) return s.say('Berth the craft at a shipyard before selling it from the hangar.', false);
+  if (!held(bay) || bay.wing || !atYard(s)) return s.say('Berth the craft at a shipyard before selling it from the hangar.', false);
   const price = tradeInValue({ ...bay.stored, shipValue: craftSpec(bay).shipValue }, s.day);
   const owner = s.deckOwner;
   if (owner) Fleet.earn(owner, owner.getFleetShip(s.fleetEntryId), price);
@@ -442,7 +449,7 @@ export function deckView(s) {
   const bay = s.ship.hangar;
   if (!bay) return null;
   return {
-    refit: bay.refit, refitCost: DECK_RULES.price, refitBlocker: refitBlocker(s), limit: DECK_RULES.racks,
+    refit: bay.refit, refitCost: DECK_RULES.price, refitBlocker: refitBlocker(s), limit: rackLimit(s), capital: wingView(s),
     offers: Object.values(SMALL_CRAFT).map((spec) => ({ ...spec, blocker: purchaseBlocker(s, spec) })),
     craft: bay.craft.map((item) => {
       const entry = deployedCraft(s, item);
@@ -454,15 +461,15 @@ export function deckView(s) {
         fleetId: entry?.id ?? null, groupId: entry ? s.taskFleetFor(entry.id)?.id ?? null : null,
         rendezvous: rendezvousQuote(s, entry),
         fuel: item.stored?.fuel ?? ship?.fuel ?? null, fuelCapacity: spec.fuelCapacity, hull: item.stored?.compartments.hull ?? ship?.integrity ?? null,
-        assignments: held(item) ? crewRoles(spec).map((role) => ({
+        assignments: held(item) && !item.wing ? crewRoles(spec).map((role) => ({
           role, name: item.roles[role],
           candidates: s.company.crew.filter((crew) => !crew.isFounder && !crew.isPartner && crew !== s.ship.captain)
             .map((crew) => ({ name: crew.name, blocker: seatBlocker(s, item, crew, role) }))
         })) : [],
-        blocker: held(item) ? (s.isFleetView ? sortieReadiness(s, item) : unberthBlocker(s, item) ?? readiness(s, item)) : berthBlocker(s, entry),
-        transfer: held(item) ? fuelTransfer(s, item) : 0,
-        service: held(item) && atYard(s) && item.readyDay <= s.day ? serviceQuote(s, item) : null,
-        sale: held(item) && atYard(s) ? tradeInValue({ ...item.stored, shipValue: spec.shipValue }, s.day) : null
+        blocker: held(item) ? (s.isFleetView || s.ship.design?.frame === 'carrier' ? sortieReadiness(s, item) : unberthBlocker(s, item) ?? readiness(s, item)) : berthBlocker(s, entry),
+        transfer: held(item) && !item.wing ? fuelTransfer(s, item) : 0,
+        service: held(item) && !item.wing && atYard(s) && item.readyDay <= s.day ? serviceQuote(s, item) : null,
+        sale: held(item) && !item.wing && atYard(s) ? tradeInValue({ ...item.stored, shipValue: spec.shipValue }, s.day) : null
       };
     })
   };
@@ -480,9 +487,15 @@ export function hangarView(s) {
 
 export function hangarProblems(s) {
   const slots = carrierCraft(s);
-  if (slots.length > 1 + DECK_RULES.racks || new Set(slots.map(({ registry }) => registry)).size !== slots.length
+  if (slots.length > rackLimit(s) + Number(s.ship.hangar?.templateId === SKIFF.id) || new Set(slots.map(({ registry }) => registry)).size !== slots.length
     || slots.some((bay) => !['berthed', 'deployed', 'empty'].includes(bay.state)
       || (bay.state === 'berthed') !== Boolean(bay.stored)
       || (bay.state === 'berthed' && deployedCraft(s, bay)))) return [s.ship.name + ' hangar does not match the fleet roster'];
+  const airborne = slots.filter(({ wing }) => wing);
+  const occupied = [...Object.values(s.ship.hangar?.deck ?? {}).filter(Boolean), ...airborne.flatMap(({ roles }) => Object.values(roles))];
+  if (new Set(occupied).size !== occupied.length || airborne.some((bay) => bay.wing.from !== s.ship.location || s.ship.travelPlan
+    || !held(bay) || bay.stored.fuel < 0 || Object.values(bay.roles).some((name) => !s.company.crew.some((person) => person.name === name)))) {
+    return [s.ship.name + ' local wing has a posting, fuel or recovery position mismatch'];
+  }
   return [];
 }

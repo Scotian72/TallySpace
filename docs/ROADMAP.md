@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.101)
+## 1. Where things stand (v3.6.102)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.102 adds a four-rack capital carrier with assigned deck staff and fuel-limited local flights. Flints can cover company tows and ore shipments. Two-seat Gulls file local reconnaissance or bring survivors back. [Carrier playtest](CARRIER-v3.6.102.md)
 
 V3.6.101 puts secured pirate cutters into the salvage economy. Stripping pays in cargo. Intact recovery preserves damage for the licensed yard, where the player can refit, register, sell, or commission the hull. [Captured cutter playtest](CUTTER-SALVAGE-v3.6.101.md)
 

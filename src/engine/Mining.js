@@ -6,6 +6,7 @@ import { chartKnown } from './Contacts.js';
 import { safetyBlocker } from './CrewSafety.js';
 import { jobBlocker } from './Characters.js';
 import { inDefault } from './DebtRecovery.js';
+import { wingScreen } from './CarrierWing.js';
 import { isAdrift } from './Derelict.js';
 import { hasEquipment } from './FittingMarket.js';
 import { miningDronesReady, useMiningDrones } from './FlightEquipment.js';
@@ -319,6 +320,14 @@ export function checkRaid(s, entry = null) {
   if (!leg.covered && !holder.escortId) leg.quote ??= hiredQuote(s, id, leg.from, leg.to, ship.travelPlan.totalDays).fee;
   const patrol = !leg.covered && !holder.escortId ? Patrol.coverCrossing(s, leg, entry?.id ?? 'flagship', raided) : null;
   if (!raided) return;
+  const wing = wingScreen(s, leg.from, leg.to);
+  if (wing.strength) {
+    wing.assist('a threatened ore shipment');
+    if (s.rng.int(1, 100) <= Math.min(80, 30 + wing.strength)) {
+      report(s, claim, `The carrier’s Flints scattered the ore raiders. All ${holder.cargo} units stayed aboard.`);
+      return;
+    }
+  }
   if (patrol?.blocker) report(s, claim, patrol.blocker);
   const escort = patrol?.entry ?? (entry && convoyEscort(s, holder, leg));
   if (escort) {
@@ -341,7 +350,7 @@ export function checkRaid(s, entry = null) {
     report(s, claim, `A hired escort drove off ore raiders on the ${short(leg.from)}–${short(leg.to)} lane. All ${holder.cargo} units stayed aboard.`);
     return;
   }
-  const screened = Boolean(escort || leg.covered);
+  const screened = Boolean(escort || leg.covered || wing.strength);
   const stolen = Math.ceil(holder.cargo * (screened ? 0.14 : 0.38));
   holder.cargo -= stolen;
   claim.lost += stolen;

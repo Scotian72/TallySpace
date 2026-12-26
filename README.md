@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.101**. See the [captured cutter playtest](docs/CUTTER-SALVAGE-v3.6.101.md), [cutter boarding playtest](docs/CUTTER-BOARDING-v3.6.100.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.102**. See the [carrier playtest](docs/CARRIER-v3.6.102.md), [captured cutter playtest](docs/CUTTER-SALVAGE-v3.6.101.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -246,6 +246,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/PublicDistress.js`, `CombatRelief.js` | Civilian and company distress calls, patrol clearance, dispatch, arrival, rescue reports and local credit |
 | `src/engine/Payroll.js`, `src/engine/FleetRelief.js` | Company wage scales and fuel distress calls with a response deadline |
 | `src/engine/ShipRecovery.js`, `src/engine/Hangar.js` | Missing hulls, registry claims, port leads and recovery, and the Kittiwake’s deployable skiff |
+| `src/engine/CarrierWing.js`, `src/engine/CarrierSorties.js` | Deck staffing, fuel-limited local flights, protections and rescues, and tactical combat sorties |
 | `src/engine/FleetCalls.js`, `src/data/fleetCalls.js` | Radio calls from fleet captains: temperaments, recommendations, trust, captain records and follow-up calls |
 | `src/engine/CrewCareer.js`, `src/data/crewCareer.js` | Apprentices, duty-based experience, command records and paid training ports |
 | `src/engine/Officers.js`, `src/data/officers.js` | Officer posts and their effects, ranks from time in post, mentoring, potential and service milestones |
@@ -284,6 +285,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.102 — Mothlight fleet carrier
+
+Commission the Mothlight at Arclight Yard and staff its four-rack flight deck. Deploy Flints to protect ore and tow crossings, and send two-seat Gulls to scout local lanes or collect escape pods. Flight orders show fuel, return time, and the recovery reserve. [Carrier playtest](docs/CARRIER-v3.6.102.md)
 
 ### v3.6.101 — Captured cutter recovery
 

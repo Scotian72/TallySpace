@@ -5,6 +5,7 @@ import { stores, spendStore, maxStores, storePrices } from './FlightEquipment.js
 import * as Fleet from './Fleet.js';
 import { formatTallies as money } from '../currency.js';
 import { destroyTowShip } from './CrewDisasters.js';
+import { wingScreen } from './CarrierWing.js';
 
 const gunPrice = 160;
 const yardLimit = 9;
@@ -42,16 +43,21 @@ export function holdOdds(s, tug, cover, risk) {
 
 export function fightTow(s, job, entries, from, to, risk) {
   const [tug, escort] = entries;
-  const strength = escortStrength(s, escort, job.protection);
+  const escortCover = escortStrength(s, escort, job.protection);
+  const wing = wingScreen(s, from, to);
+  const strength = escortCover + wing.strength;
   const roll = s.rng.int(1, 100);
   if (roll > risk) return;
+  wing.assist('a threatened tow');
+  if (wing.strength) job.carrierScreen = true;
   if (roll > interceptionOdds(risk, strength)) {
     job.deterred++;
-    Fleet.report(s, tug, `Raiders turned away from the escort screen on the ${short(from)}–${short(to)} lane.`);
+    const cover = wing.strength ? 'carrier’s Flint screen' : 'escort screen';
+    Fleet.report(s, tug, `Raiders turned away from the ${cover} on the ${short(from)}–${short(to)} lane.`);
     return;
   }
   job.attacks++;
-  if (escort && strength) {
+  if (escort && escortCover) {
     const ship = escort.ship;
     const weapon = availableWeapon(ship);
     const used = risk >= 54 && (weapon === 'guns' ? gunLoads(ship) : stores(ship, weapon)) > 1 ? 2 : 1;
@@ -64,7 +70,7 @@ export function fightTow(s, job, entries, from, to, risk) {
   }
   const kept = s.rng.int(1, 100) <= holdOdds(s, tug, strength, risk);
   // Screens draw fire. An empty magazine sends the raiders past the escort.
-  const damaged = escort && strength ? escort : tug;
+  const damaged = escort && escortCover ? escort : tug;
   const { ship } = damaged;
   const hull = ship.applyDamage(kept ? s.rng.int(3, 9) : s.rng.int(16, 30));
   const critical = (!kept || risk >= 50) && s.rng.int(1, 100) <= (kept ? 29 : 52);

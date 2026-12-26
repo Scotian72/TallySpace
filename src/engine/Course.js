@@ -13,6 +13,7 @@ import { modValue } from './Modifiers.js';
 import { destinationAccess } from './Contacts.js';
 import { DECK_RULES } from '../data/smallCraft.js';
 import { sortieReadiness } from './Hangar.js';
+import { scoutedLane } from './CarrierWing.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const laneTable = new Map();
@@ -74,9 +75,12 @@ export function buildPoints(s, from, to, totalDays) {
   const picked = n <= places.length
     ? Array.from({ length: n }, (_, i) => places[clamp(Math.round((i + 0.5) * places.length / n - 0.5), 0, places.length - 1)])
     : [...places, ...Array(n - places.length).fill('open-lane')];
+  const scouted = scoutedLane(s, from, to);
   return days.map((day, i) => {
     const weights = placeWeights(s, picked[i], from, to);
-    return { day, place: picked[i], weights, truth: rollType(s.rng, weights), readings: [], scannedDay: 0, approach: 'steady', done: false, outcome: null };
+    const point = { day, place: picked[i], weights, truth: rollType(s.rng, weights), readings: [], scannedDay: 0, approach: 'steady', done: false, outcome: null };
+    if (scouted && i === 0) point.readings.push({ t: reading(s.rng, point, 0.82), a: 0.82 });
+    return point;
   });
 }
 

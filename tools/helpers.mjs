@@ -225,6 +225,31 @@ export function newFleetCommandGame({ seed = 1235, difficulty = 'normal', shipId
   return game;
 }
 
+export function newCarrierGame({ seed = 6302, auxiliary = false, difficulty } = {}) {
+  const game = newFleetCommandGame({ seed, difficulty, shipCount: 3, hulls: ['warden', 'shoalTractor'] });
+  game.ship.location = 'arclight-yard';
+  game.loan.balance = 0;
+  const must = (result) => {
+    if (!result.ok) throw new Error(result.message);
+  };
+  must(game.orderShip(SHIP_CLASSES.mothlight.design, 'Lantern of Arclight'));
+  game.day = game.shipOrder.readyDay;
+  must(auxiliary ? game.takeDeliveryToFleet(false) : game.takeDelivery(false));
+  const entry = auxiliary ? game.fleet.at(-1) : null;
+  const ship = entry?.ship ?? game.ship;
+  const crew = entry?.crew ?? game.company.crew;
+  const posts = [];
+  while (crew.length < 13) {
+    game.generateRecruitmentPool();
+    const candidate = game.company.availableCrew[0];
+    Object.assign(candidate.attributes, { engineering: 65, navigation: 65 });
+    must(entry ? game.hireToFleet(entry.id, 0) : game.hireCrew(0));
+    if (crew.at(-1) !== ship.captain) posts.push(crew.at(-1).name);
+  }
+  if (entry) must(game.setFleetOrder(entry.id, 'hold', true));
+  return { game, ship, entry, posts };
+}
+
 // Starts at the last week of a high-value freight term. Running the saved
 // week and redeploying the ship use ordinary tenders, orders and travel.
 export function newRouteLossGame() {

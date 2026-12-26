@@ -44,7 +44,8 @@ export function tugPanel(s, region, draft) {
     <p class="subtext">Fit a recovery winch or heavy rig in the mission bay. Escorts travel with the tug, and a raider can break the tow.</p>
     ${view.jobs.length ? `<h4>Active recoveries</h4><ul class="intel-evidence">${view.jobs.map((job) => `<li>
       <strong>${esc(job.tugName)} · ${esc(job.name)}</strong>
-      <p>${job.phase === 'pickup' ? 'Heading for pickup' : job.mode === 'strip' ? 'Salvage aboard' : 'Casualty in tow'} · ${esc(job.coverName)} · ${esc(job.home)} · planned delivery day ${job.eta}</p>
+      <p>${job.phase === 'pickup' ? 'Heading for pickup' : job.mode === 'strip' ? 'Salvage aboard' : 'Casualty in tow'} · ${job.carrierScreen && job.protection === 'none' ? 'Carrier screen' : esc(job.coverName)} · ${esc(job.home)} · planned delivery day ${job.eta}</p>
+      ${job.carrierScreen && job.protection !== 'none' ? '<p>Carrier screen assisted the escort.</p>' : ''}
       ${job.failure || job.paused ? `<p class="warning">${esc(job.failure ?? job.paused)}</p>` : ''}
       ${job.attacks || job.deterred ? `<p>${job.attacks} pirate interceptions · ${job.repelled} fought off or evaded · ${job.deterred} deterred.</p>` : ''}
       <button type="button" class="btn-secondary" data-action="tug-action" data-arg="recall;${job.id}" ${job.failure || s.guard() ? 'disabled' : ''}>Recall recovery</button>
@@ -56,7 +57,7 @@ export function tugPanel(s, region, draft) {
     </li>`).join('')}</ul>` : ''}
     ${view.receipts.length ? `<h4>Recovery ledger</h4><ul class="intel-evidence">${view.receipts.slice(0, 6).map((job) => `<li>
       <strong>${esc(job.tugName)} · ${modeName[job.mode]} · ${formatSignedTallies(job.net)} net</strong>
-      <p>Day ${job.ended} · ${esc(job.coverName)} · ${esc(job.result)}</p>
+      <p>Day ${job.ended} · ${job.carrierScreen ? (job.protection === 'none' ? 'Carrier screen' : esc(job.coverName) + ' with carrier support') : esc(job.coverName)} · ${esc(job.result)}</p>
       <p>Paid ${money(job.paid)} · fuel used ${money(job.fuelUsed)} · wages ${money(job.costs.wages)} · fees and cover ${money(job.costs.fees)}
         · provisions ${money(job.costs.stores)} · munitions used ${money(job.ammo)} · repairs and damage allowance ${money(job.costs.repair + job.damage)}.</p>
     </li>`).join('')}</ul>` : ''}

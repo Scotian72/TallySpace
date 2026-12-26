@@ -40,6 +40,12 @@ export const FRAMES = {
     output: 30, price: 265000, buildDays: 32, layout: 'bulk', length: 255, droneCapacity: 7, flightDeck: true,
     minCrew: 5, optimalCrew: 9, maxCrew: 14, utilitySlots: 5, fuelCapacity: 145, dailyFuel: 7, cargoCapacity: 175, contractScale: 1.55
   },
+  carrier: {
+    id: 'carrier', name: 'Mothlight fleet carrier', yard: 'arclight-yard',
+    blurb: 'Four compact craft racks, staffed deck operations and the stores to support a local air wing.',
+    output: 44, hotel: 10, price: 424000, buildDays: 52, layout: 'bulk', length: 370, droneCapacity: 5, flightDeck: true, racks: 4,
+    minCrew: 8, optimalCrew: 15, maxCrew: 22, utilitySlots: 6, fuelCapacity: 220, dailyFuel: 9, cargoCapacity: 195, contractScale: 1.8
+  },
   bulk: {
     id: 'bulk', name: 'Bulk frame', blurb: 'A deep-space workhorse. The biggest jobs in the Reach, and the biggest payroll.',
     output: 35, price: 318000, buildDays: 35, layout: 'bulk', length: 275,
@@ -165,6 +171,7 @@ export const COMPONENT_SLOTS = Object.keys(COMPONENTS);
 // Named classes: yard presets in the designer, and what turns up used.
 export const SHIP_CLASSES = {
   ternwing: { name: 'Ternwing drone tender', maker: 'Canaan Orbital Works', design: { frame: 'flight', drive: 'standard', hold: 'standard', armor: 'spaced', sensors: 'nav', hardpoints: 'light', mission: 'drones', quarters: 'standard' }, blurb: 'An auxiliary carrier with compact fighters and a deep magazine for uncrewed sorties.', customOnly: true },
+  mothlight: { name: 'Mothlight fleet carrier', maker: 'Canaan Orbital Works', yard: FRAMES.carrier.yard, design: { frame: 'carrier', drive: 'standard', hold: 'standard', armor: 'spaced', sensors: 'nav', hardpoints: 'light', mission: 'empty', quarters: 'standard' }, blurb: 'A long-haul capital ship with four racks and dedicated recovery crews.' },
   beacon: { name: 'Beacon research ship', maker: 'Kejik Survey Office', design: { frame: 'light', drive: 'economy', hold: 'standard', armor: 'standard', sensors: 'array', hardpoints: 'none', mission: 'lab', quarters: 'standard' }, blurb: 'A quiet, economical laboratory ship with a survey array.', customOnly: true },
   breakwater: { name: 'Breakwater fleet escort', maker: 'Kestral Defense Yards', design: { frame: 'medium', reactor: 'auxiliary', drive: 'standard', hold: 'standard', armor: 'reactive', sensors: 'nav', hardpoints: 'rail', mission: 'jammer', quarters: 'standard' }, blurb: 'A railgun escort with powered plating and a guidance jammer.', customOnly: true },
   kestrel: { name: 'Kestrel-class courier', maker: 'Aster Reach Labs', design: { frame: 'light', drive: 'sprint', hold: 'standard', armor: 'light', sensors: 'nav', hardpoints: 'none', quarters: 'standard' }, blurb: 'Fast, light and thirsty. Built for rush jobs.' },
@@ -175,7 +182,7 @@ export const SHIP_CLASSES = {
   bastion: { name: 'Bastion armed freighter', maker: 'Vega Heavyworks', design: { frame: 'heavy', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'nav', hardpoints: 'heavy', quarters: 'standard' }, blurb: 'Freight that can look after itself.' },
   wayfarer: { name: 'Wayfarer packet ferry', maker: 'Penny Ferry Cooperative', yard: 'penny-ferry', design: { frame: 'ferry', drive: 'economy', hold: 'cabins', armor: 'standard', sensors: 'nav', hardpoints: 'light', quarters: 'comfort' }, blurb: 'A small passenger boat for thin routes and short payrolls.' },
   baseline: { name: 'Baseline survey tender', maker: 'Drift Anchor Survey Yard', yard: 'drift-anchor', design: { frame: 'tender', drive: 'economy', hold: 'standard', armor: 'standard', sensors: 'passive', hardpoints: 'light', quarters: 'standard' }, blurb: 'Long legs and passive sensors. Built for survey work far from fuel.' },
-  leviathan: { name: 'Leviathan bulk carrier', maker: 'Canaan Orbital Works', design: { frame: 'bulk', drive: 'economy', hold: 'expanded', armor: 'standard', sensors: 'nav', hardpoints: 'light', quarters: 'bunks' }, blurb: 'The largest hull a private company can register in the Reach.' },
+  leviathan: { name: 'Leviathan bulk carrier', maker: 'Canaan Orbital Works', design: { frame: 'bulk', drive: 'economy', hold: 'expanded', armor: 'standard', sensors: 'nav', hardpoints: 'light', quarters: 'bunks' }, blurb: 'A Reach bulk freighter for the heaviest commercial loads.' },
   ...OUTER_SHIP_CLASSES
 };
 

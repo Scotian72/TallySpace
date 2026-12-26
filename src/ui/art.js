@@ -412,6 +412,7 @@ const FRAME_LOOK = {
   ferry: { len: 165, h: 33, trim: '#77cdb9', feature: 'cabins', outline: [[0,-24],[10,-45],[69,-50],[83,-35],[100,-30],[100,26],[85,40],[44,50],[10,38],[0,14]] },
   tender: { len: 200, h: 41, trim: '#b6a1d3', feature: 'tanks', outline: [[0,-16],[21,-48],[43,-48],[56,-24],[73,-24],[78,-50],[97,-50],[100,-30],[100,31],[94,50],[48,50],[35,29],[10,29]] },
   flight: { len: 248, h: 53, trim: '#69bfc8', feature: 'deck', outline: [[0,-10],[12,-30],[24,-30],[29,-47],[76,-47],[83,-33],[100,-31],[100,37],[89,50],[31,50],[24,34],[8,29],[0,12]] },
+  carrier: { len: 280, h: 63, trim: '#8dcfd1', feature: 'hangar', outline: [[0,-14],[10,-34],[23,-34],[23,-44],[72,-44],[77,-35],[92,-35],[100,-24],[100,27],[92,48],[25,48],[20,32],[8,32],[0,17]] },
   bulk: { len: 267, h: 54, trim: '#ca8c5b', feature: 'cargo', outline: [[0,-17],[12,-32],[25,-32],[25,-49],[79,-49],[79,-31],[92,-31],[100,-23],[100,30],[93,44],[82,44],[82,50],[24,50],[24,33],[8,33],[0,15]] },
   packet: { len: 163, h: 34, trim: '#91bf8a', feature: 'cargo', outline: [[0,-14],[21,-40],[50,-40],[72,-50],[93,-45],[100,-25],[100,26],[88,50],[39,50],[32,27],[8,20]] },
   relief: { len: 181, h: 41, trim: '#e2bac1', feature: 'cabins', outline: [[0,-20],[18,-50],[54,-50],[65,-29],[91,-29],[100,-22],[100,35],[85,50],[36,50],[23,30],[6,31],[0,13]] },
@@ -428,6 +429,9 @@ function frameDetail(look, x0, cy, panelTop, panelHeight) {
   if (feature === 'cargo') return plate + [0.32, 0.45, 0.58, 0.71].map((at) =>
     `<rect x="${x(at)}" y="${panelTop}" width="${look.len * .115}" height="${panelHeight}" rx="2" fill="#2b303b" stroke="${trim}" stroke-width=".8"/><path d="M${x(at + .024)} ${panelTop + 2}v${panelHeight - 4}m5-${panelHeight - 4}v${panelHeight - 4}" stroke="#58606c" stroke-width=".8"/>`).join('');
   if (feature === 'deck') return plate + `<rect x="${x(.39)}" y="${cy - 11}" width="${look.len * .33}" height="22" rx="1" fill="#07121f" stroke="${trim}"/><path d="M${x(.42)} ${cy}H${x(.69)}" stroke="${trim}" stroke-dasharray="5 4"/><path d="M${x(.44)} ${cy - 7}v14m${look.len * .22} -14v14" stroke="#e8c477"/>`;
+  if (feature === 'hangar') return plate + [0.25, 0.39, 0.53, 0.67].map((at) =>
+    `<rect x="${x(at)}" y="${cy - 11}" width="${look.len * .12}" height="22" rx="1" fill="#07121f" stroke="${trim}"/>
+      <path d="M${x(at + .018)} ${cy - 7}h${look.len * .084}m-${look.len * .084} 14h${look.len * .084}" stroke="#e8c477" stroke-dasharray="3 3"/>`).join('');
   if (feature === 'tanks') return plate + `<rect x="${x(.33)}" y="${cy - 10}" width="${look.len * .4}" height="20" rx="9" fill="#22364b" stroke="${trim}"/><path d="M${x(.44)} ${cy - 10}v20m${look.len * .16} -20v20" stroke="${trim}"/>`;
   if (feature === 'cabins') return plate + [0.31, 0.37, 0.43, 0.49, 0.55, 0.61, 0.67].map((at) =>
     `<rect x="${x(at)}" y="${cy - 7}" width="6" height="4" rx="1" fill="${trim}"/>`).join('');

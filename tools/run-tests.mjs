@@ -56,7 +56,7 @@ import { CARRIER_BIDS, CARRIER_KEYS, CARRIER_RULES, CARRIER_TIERS, DEMAND_CONNEC
 import { maximumPlayerFee } from '../src/engine/DemandAccounts.js';
 import { investInBranches, review as reviewCarrier } from '../src/engine/CarrierCompetition.js';
 import { STARTING_PORTS } from '../src/data/startingPorts.js';
-import { newHornPatrolGame, newPirateWatchGame, newRouteLossGame, TIN_HORN_LANES } from './helpers.mjs';
+import { newCarrierGame, newHornPatrolGame, newPirateWatchGame, newRouteLossGame, TIN_HORN_LANES } from './helpers.mjs';
 import { collectProtection, protectionProblems } from '../src/engine/PirateProtection.js';
 import { advanceHiringBoard } from '../src/engine/CrewHiringBoard.js';
 import { DECK_RULES, SMALL_CRAFT } from '../src/data/smallCraft.js';
@@ -71,6 +71,7 @@ import { noteDisabledHull } from '../src/engine/SalvageRegistry.js';
 import { towCapacity } from '../src/engine/TugOperations.js';
 import { destroyTowShip, crewDisasterDay } from '../src/engine/CrewDisasters.js';
 import { fightTow } from '../src/engine/TowCombat.js';
+import { wingScreen } from '../src/engine/CarrierWing.js';
 import * as Trade from '../src/engine/Trade.js';
 import * as Yard from '../src/engine/Shipyard.js';
 import { fleetAcquisition, yardComparison } from '../src/engine/YardComparison.js';
@@ -6594,6 +6595,100 @@ test('FB4 a custom flight tender from an older save opens a deck, with no craft 
   assert.equal(restored.getFlightDeckView(carrierId).limit, 2);
   assert.deepEqual(restored.getFlightDeckView(carrierId).craft, []);
   assert.equal(restored.getHangarView(), null);
+});
+
+function staffCarrier(g, posts, carrier) {
+  const action = (...args) => carrier ? g.fleetDeckAction(carrier, ...args) : g.fleetCommandAction(...args);
+  for (const [index, role] of ['chief', 'technician'].entries()) assert.ok(action('deck-post', role, posts[index]).ok);
+  return action;
+}
+
+test('CAP1 the capital hull has four racks, separate deck billets, a finite screen and a recall', () => {
+  let { game, ship, posts } = newCarrierGame();
+  assert.equal(ship.design.frame, 'carrier');
+  assert.equal(game.getFlightDeckView().limit, 4);
+  for (const kind of ['flint', 'gull', 'flint', 'gull']) assert.ok(game.fleetCommandAction('buy-craft', kind).ok);
+  assert.equal(game.fleetCommandAction('buy-craft', 'flint').ok, false);
+  assert.equal(game.getFlightDeckView().capital.blocker.includes('deck chief'), true);
+  const action = staffCarrier(game, posts);
+  assert.equal(action('craft-seat', 'RC-1', 'pilot', posts[0]).ok, false);
+  assert.ok(action('craft-seat', 'RC-1', 'pilot', posts[2]).ok);
+  assert.match(action('wing-launch', 'RC-1', 'screen', 'vesta-ring').message, /reachable local target/);
+  assert.ok(action('wing-launch', 'RC-1', 'screen', 'hollow-drift').ok);
+  assert.equal(game.activeCrew().some(({ name }) => name === posts[2]), false);
+  const index = game.company.crew.findIndex(({ name }) => name === posts[2]);
+  assert.equal(game.dismissCrew(index).ok, false);
+  assert.equal(action('fuel-craft', 'RC-1').ok, false);
+  assert.equal(action('sell-craft', 'RC-1').ok, false);
+  assert.match(game.travel('hollow-drift').message, /Recover the local wing/);
+  assert.equal(game.getFlightDeckView().capital.craft['RC-1'].phase, 'outbound');
+  game = roundTrip(game);
+  play(game, 1);
+  assert.equal(wingScreen(game, 'hollow-drift', 'arclight-yard').strength, 26);
+  assert.equal(wingScreen(game, 'arclight-yard', 'new-canaan').strength, 0);
+  const tug = game.fleet[1];
+  const job = { protection: 'none', deterred: 0, attacks: 0 };
+  game.rng.int = () => 58;
+  fightTow(game, job, [tug], 'arclight-yard', 'hollow-drift', 60);
+  assert.equal(job.deterred, 1);
+  assert.equal(job.attacks, 0);
+  assert.equal(game.getFlightDeckView().capital.craft['RC-1'].aided, 1);
+  assert.ok(game.fleetCommandAction('wing-control', 'RC-1', 'recall').ok);
+  delete game.rng.int;
+  play(game, 1);
+  const recovered = roundTrip(game).getFlightDeckView();
+  assert.equal(recovered.capital.airborne, 0);
+  assert.match(recovered.capital.reports[0].text, /Recovered with 16 fuel.*Crossings assisted: 1/);
+});
+
+test('CAP2 an auxiliary carrier can scout and recover real pods while the flagship is elsewhere', () => {
+  let { game, entry, posts } = newCarrierGame({ auxiliary: true });
+  const carrier = entry.id;
+  const action = staffCarrier(game, posts, carrier);
+  assert.ok(action('buy-craft', 'gull').ok);
+  assert.ok(action('buy-craft', 'gull').ok);
+  for (const [index, id] of ['RC-1', 'RC-2'].entries()) {
+    assert.ok(action('craft-seat', id, 'pilot', posts[2 + index * 2]).ok);
+    assert.ok(action('craft-seat', id, 'specialist', posts[3 + index * 2]).ok);
+  }
+  const lost = game.fleet[0];
+  game.rng.int = (_, max) => max;
+  const incident = destroyTowShip(game, lost, 'arclight-yard', 'hollow-drift');
+  delete game.rng.int;
+  const saved = incident.people.slice(0, 2).map(({ name }) => name);
+  game.ship.location = 'new-canaan';
+  assert.ok(action('wing-launch', 'RC-1', 'scout', 'hollow-drift').ok);
+  assert.ok(action('wing-launch', 'RC-2', 'rescue', String(incident.id)).ok);
+  assert.match(game.fleetCommandAction('ship-dispatch', carrier, 'hollow-drift', 'hold').message, /Recover the local wing/);
+  play(game, 1);
+  assert.equal(game.getFlightDeckView(carrier).capital.craft['RC-2'].picked, 2);
+  game = roundTrip(game);
+  play(game, 1);
+  assert.equal(game.getFlightDeckView(carrier).capital.airborne, 0);
+  assert.match(game.getFlightDeckView(carrier).capital.reports[0].text, /Brought back 2 survivors/);
+  for (const name of saved) assert.ok(game.formerCrewNames().includes(name));
+  const [point] = Course.buildPoints(game, 'arclight-yard', 'hollow-drift', 2);
+  assert.equal(point.readings[0].a, 0.82);
+  game.day += 8;
+  assert.equal(Course.buildPoints(game, 'arclight-yard', 'hollow-drift', 2)[0].readings.length, 0);
+});
+
+test('CAP3 extending a screen past its return fuel loses the craft and frees its rack', () => {
+  let { game, posts } = newCarrierGame();
+  const action = staffCarrier(game, posts);
+  assert.ok(action('buy-craft', 'flint').ok);
+  assert.ok(action('craft-seat', 'RC-1', 'pilot', posts[2]).ok);
+  assert.ok(action('wing-launch', 'RC-1', 'screen', 'hollow-drift').ok);
+  play(game, 1);
+  for (let i = 0; i < 3; i++) assert.ok(action('wing-control', 'RC-1', 'extend').ok);
+  assert.ok(game.getFlightDeckView().capital.craft['RC-1'].surplus < 0);
+  game = roundTrip(game);
+  play(game, 5);
+  const view = game.getFlightDeckView();
+  assert.equal(view.craft.length, 0);
+  assert.match(view.capital.reports[0].text, /Craft lost.*ran dry/);
+  assert.equal(game.stats.wingLosses, 1);
+  assert.ok(game.company.crew.find(({ name }) => name === posts[2]).injuredDays > 0);
 });
 
 test('FB5 a ship alone elsewhere cannot shoot or launch from its carrier deck into this fight', () => {

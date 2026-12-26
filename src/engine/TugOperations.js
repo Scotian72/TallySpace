@@ -347,6 +347,7 @@ function loadJob(raw, day) {
     phase: raw.phase === 'loaded' ? 'loaded' : 'pickup', atBearing: raw.atBearing === true, openingFuel,
     costs: Object.fromEntries(costFields.map((field) => [field, count(raw.costs?.[field])])),
     attacks: count(raw.attacks), repelled: count(raw.repelled), deterred: count(raw.deterred), damage: count(raw.damage), ammo: count(raw.ammo),
+    ...(raw.carrierScreen === true ? { carrierScreen: true } : {}),
     disabled: /^FS-\d+$/.test(raw.disabled) ? raw.disabled : null,
     ...(typeof raw.destroyed === 'string' && /^FS-\d+$/.test(raw.destroyed) ? { destroyed: raw.destroyed } : {}),
     ...(raw.desk ? { desk: true } : {}),

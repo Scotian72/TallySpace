@@ -1,4 +1,6 @@
 import { DECK_RULES as RULES, smallCraftOf } from '../data/smallCraft.js';
+import { FRAMES } from '../data/shipyard.js';
+import { TASK_FLEET_RULES } from '../data/fleetCommand.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { battleRoster, carrierContext } from './BattleFormation.js';
 import { COMBAT_RULES } from '../data/combat.js';
@@ -8,6 +10,7 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const flightSlots = (s) => s.ship.hangar?.craft ?? [];
 const sortieRecords = (s) => s.pendingCombat?.sorties ?? [];
 const usesTurret = (tactic) => !['hail', 'run'].includes(tactic);
+const maxBattleSorties = Math.max(RULES.racks, ...Object.values(FRAMES).map(({ racks }) => racks ?? 0)) * TASK_FLEET_RULES.shipsPerGroup;
 
 function findSlot(s, id) {
   return flightSlots(s).find((bay) => bay.id === id);
@@ -185,7 +188,7 @@ export function sortieView(s) {
 
 export function cleanSorties(raw) {
   const seen = new Set();
-  return (Array.isArray(raw) ? raw : []).slice(0, RULES.racks * 5).filter((item) => {
+  return (Array.isArray(raw) ? raw : []).slice(0, maxBattleSorties).filter((item) => {
     if (!item || typeof item.id !== 'string' || !/^RC-[1-9]\d{0,6}$/.test(item.id) || seen.has((item.carrier ?? 'flagship') + '/' + item.id)
       || !['out', 'landed', 'lost'].includes(item.status) || !Number.isInteger(item.rounds) || item.rounds < 0 || item.rounds > RULES.sortieLimit) return false;
     if (item.carrier != null && item.carrier !== 'flagship' && (typeof item.carrier !== 'string' || !/^FS-[1-9]\d{0,6}$/.test(item.carrier))) return false;

@@ -284,6 +284,7 @@ export default class UIController {
     this.colonyPlot = null;
     this.personnel = { query: '', filter: 'all', posting: 'all', offset: 0, selected: null };
     this.contractLeads = new Map();
+    this.wingTargets = new Map();
     this.onAction = () => {};
     this.endModalClosed = false;
     this.modalHtml = '';
@@ -757,6 +758,18 @@ export default class UIController {
       const args = [target.dataset.craft, target.dataset.role, arg];
       const carrier = target.dataset.carrier;
       this.onAction(carrier === FLAGSHIP ? 'fleet-command' : 'fleet-deck', { carrier, command: 'craft-seat', args });
+      return;
+    }
+    if (action === 'flight-post') {
+      const carrier = target.dataset.carrier;
+      this.onAction(carrier === FLAGSHIP ? 'fleet-command' : 'fleet-deck',
+        { carrier, command: 'deck-post', args: [target.dataset.role, arg] });
+      return;
+    }
+    if (action === 'wing-target') {
+      this.wingTargets.set(target.id, arg);
+      this.onAction('render');
+      this.el(target.id)?.focus({ preventScroll: true });
       return;
     }
     if (action === 'battle-order') {
@@ -2763,6 +2776,38 @@ export default class UIController {
 
   // ---------------------------------------------------------------- ship
 
+  wingOrders(item, capital, carrier, action, args, blocked) {
+    const mission = capital?.craft[item.id];
+    if (!mission) return '';
+    if (mission.phase) {
+      const port = systemById[mission.to].short;
+      const extend = mission.extension < 0 ? 'Extend past return fuel' : mission.extension < 5 ? 'Extend into reserve' : 'Extend screen one day';
+      return `<div class="flight-orders">
+        <p><strong>${esc(capital.launchLabels[mission.mission])} · ${esc(port)}</strong></p>
+        <p class="subtext">Recovery day ${mission.until} · ${mission.surplus < 0 ? `Short ${-mission.surplus} return fuel`
+          : `${mission.surplus} fuel projected at landing`}${mission.picked ? ` · ${mission.picked} survivors aboard` : ''}</p>
+        <div class="controls">
+          ${mission.canRecall ? `<button type="button" class="btn-secondary" data-action="${action}" data-arg="${args}wing-control|${esc(item.id)}|recall" ${blocked ? 'disabled' : ''}>Recall to carrier</button>` : ''}
+          ${mission.phase === 'on station' ? `<button type="button" class="btn-secondary" data-action="${action}" data-arg="${args}wing-control|${esc(item.id)}|extend" ${blocked || mission.remaining >= 6 ? 'disabled' : ''}>${extend}</button>` : ''}
+        </div>
+      </div>`;
+    }
+    if (!mission.options.length) return '<p class="subtext">No local targets within recovery range.</p>';
+    const key = 'wing-target-' + carrier + '-' + item.id;
+    const value = (option) => option.mission + '|' + option.id;
+    const selected = mission.options.find((option) => value(option) === this.wingTargets.get(key))
+      ?? mission.options.find((option) => !option.blocker) ?? mission.options[0];
+    return `<div class="flight-orders">
+      <label for="${esc(key)}">Flight order</label>
+      <select id="${esc(key)}" data-action="wing-target" ${blocked ? 'disabled' : ''}>
+        ${mission.options.map((option) => `<option value="${esc(value(option))}" ${option === selected ? 'selected' : ''}>${esc(capital.launchLabels[option.mission])} · ${esc(option.target)}</option>`).join('')}
+      </select>
+      <p class="subtext">On scene day ${selected.arrival} · Recovery day ${selected.recovery} · ${selected.fuel} fuel + ${selected.reserve} reserve${selected.deadline ? ` · Pod air through day ${selected.deadline}` : ''}</p>
+      ${selected.blocker ? `<p class="subtext">${esc(selected.blocker)}</p>` : ''}
+      <button type="button" class="btn-primary" data-action="${action}" data-arg="${args}wing-launch|${esc(item.id)}|${esc(value(selected))}" ${blocked || selected.blocker ? 'disabled' : ''}>Launch ${esc(capital.launchLabels[selected.mission])}</button>
+    </div>`;
+  }
+
   flightDeckPanel(s, carrier = FLAGSHIP) {
     const view = s.getFlightDeckView(carrier);
     if (!view) return '';
@@ -2782,24 +2827,26 @@ export default class UIController {
     </article>`).join('');
     const rack = view.craft.map((item) => {
       const berth = item.state === 'berthed';
+      const mission = view.capital?.craft[item.id];
       const spec = smallCraftOf(item);
       const ready = !item.blocker && !blocked;
       return `<article class="flight-craft" aria-label="${esc(item.name)}">
         ${smallCraftProfile(spec, item.name)}
         <h3>${esc(item.name)}</h3>
-        <p class="subtext">${esc(item.type)} · ${esc(item.registry)} · ${berth ? 'In its rack' : item.port
+        <p class="subtext">${esc(item.type)} · ${esc(item.registry)} · ${mission?.phase ? esc(mission.phase) : berth ? 'In its rack' : item.port
           ? `${item.underway ? 'Flying to' : 'Docked at'} ${esc(systemById[item.port].name)}` : 'Away from the company'}</p>
         ${item.hull !== null ? `<p>Hull ${item.hull}% · Fuel ${item.fuel}/${item.fuelCapacity}</p>` : ''}
-        ${berth ? `<div class="dispatch-fields">
+        ${berth && !mission?.phase ? `<div class="dispatch-fields">
           ${item.assignments.map(({ role, name, candidates }) => `<label>${role === 'pilot' ? 'Pilot' : 'Systems seat'}
             <select data-action="flight-seat" data-carrier="${esc(carrier)}" data-craft="${esc(item.id)}" data-role="${role}" ${blocked ? 'disabled' : ''}>
               <option value="">Unassigned</option>${candidates.map((crew) => `<option value="${esc(crew.name)}"
                 ${crew.blocker && crew.name !== name ? 'disabled' : ''} ${crew.name === name ? 'selected' : ''}>${esc(crew.name)}${crew.blocker ? ` · ${esc(crew.blocker)}` : ''}</option>`).join('')}
             </select></label>`).join('')}
         </div>` : ''}
+        ${this.wingOrders(item, view.capital, carrier, action, args, blocked)}
         <div class="controls">
-          ${remote ? '' : `<button type="button" class="btn-primary" data-action="fleet-command" data-arg="${berth ? 'launch-craft' : 'recover-craft'}|${esc(item.id)}" ${ready ? '' : 'disabled'}>${berth ? 'Unberth with crew' : 'Recover into rack'}</button>`}
-          ${berth ? `<button type="button" class="btn-secondary" data-action="${action}" data-arg="${args}fuel-craft|${esc(item.id)}" ${blocked || !item.transfer ? 'disabled' : ''}>Transfer fuel${item.transfer ? ` · +${item.transfer}` : ''}</button>` : ''}
+          ${remote || (berth && view.capital) ? '' : `<button type="button" class="btn-primary" data-action="fleet-command" data-arg="${berth ? 'launch-craft' : 'recover-craft'}|${esc(item.id)}" ${ready ? '' : 'disabled'}>${berth ? 'Unberth with crew' : 'Recover into rack'}</button>`}
+          ${berth && !mission?.phase ? `<button type="button" class="btn-secondary" data-action="${action}" data-arg="${args}fuel-craft|${esc(item.id)}" ${blocked || !item.transfer ? 'disabled' : ''}>Transfer fuel${item.transfer ? ` · +${item.transfer}` : ''}</button>` : ''}
           ${item.rendezvous && !item.rendezvous.blocker ? item.rendezvous.ordered
             ? `<span class="subtext">Rendezvous ordered at ${esc(systemById[item.rendezvous.port].short)}</span>`
             : `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="rendezvous-craft|${esc(item.id)}" ${blocked ? 'disabled' : ''}>Rendezvous at ${esc(systemById[item.rendezvous.port].short)}</button>` : ''}
@@ -2807,13 +2854,22 @@ export default class UIController {
           ${item.service?.cost ? `<button type="button" class="btn-secondary" data-action="${action}" data-arg="${args}service-craft|${esc(item.id)}" ${blocked || item.service.cost > s.company.cash ? 'disabled' : ''}>Service · ${money(item.service.cost)}</button>` : ''}
           ${item.sale !== null ? `<button type="button" class="btn-ghost" data-action="sell-deck-craft" data-arg="${esc(item.id)}|${esc(carrier)}" ${blocked ? 'disabled' : ''}>Sell · ${money(item.sale)}</button>` : ''}
         </div>
-        ${item.blocker ? `<p class="subtext">${esc(item.blocker)}${berth && /crew|Pilot|Systems seat/.test(item.blocker)
+        ${item.blocker && !mission ? `<p class="subtext">${esc(item.blocker)}${berth && /crew|Pilot|Systems seat/.test(item.blocker)
           ? ' <button type="button" class="link-btn" data-action="goto-tab" data-arg="crew">View crew</button>' : ''}</p>` : ''}
       </article>`;
     }).join('');
     return `<section class="panel flight-deck" aria-label="${esc(host.name)} flight deck">
       <div class="panel-head"><h2>Flight deck</h2>${view.refit ? `<span class="subtext">${view.craft.length}/${view.limit} racks reserved</span>` : ''}</div>
-      ${view.refit ? `<p class="subtext">${remote ? 'Assign pilots from this carrier’s crew. Launch its craft when it joins your flagship in combat.' : 'Unberth a crewed craft for local work, or keep it ready in its rack for a combat sortie. Recover craft aboard for gate travel.'}</p>
+      ${view.refit ? `<p class="subtext">${view.capital ? 'The carrier holds position during local flights. Recover the wing before moving or crossing a gate.' : remote ? 'Assign pilots from this carrier’s crew. Launch its craft when it joins your flagship in combat.' : 'Unberth a crewed craft for local work, or keep it ready in its rack for a combat sortie. Recover craft aboard for gate travel.'}</p>
+        ${view.capital ? `<div class="dispatch-fields">
+          ${view.capital.staff.map((post) => `<label>${esc(post.name)}
+            <select data-action="flight-post" data-carrier="${esc(carrier)}" data-role="${esc(post.id)}" ${blocked ? 'disabled' : ''}>
+              <option value="" ${view.capital.airborne ? 'disabled' : ''}>Unassigned</option>${post.candidates.map((crew) => `<option value="${esc(crew.name)}" ${crew.name === post.assigned ? 'selected' : crew.blocker ? 'disabled' : ''}>${esc(crew.name)}${crew.blocker ? ` · ${esc(crew.blocker)}` : ''}</option>`).join('')}
+            </select></label>`).join('')}
+          </div>
+          ${view.capital.blocker ? `<p class="subtext">${esc(view.capital.blocker)}</p>` : ''}
+          ${view.capital.reports.length ? `<details class="flight-log" open><summary>Recent flight reports</summary><ul>${view.capital.reports.map((row) =>
+            `<li><strong>Day ${row.day} · ${esc(row.name)}</strong> · ${esc(row.text)}</li>`).join('')}</ul></details>` : ''}` : ''}
         ${rack ? `<div class="flight-grid">${rack}</div>` : ''}
         ${view.craft.length < view.limit ? `<details class="flight-shop" data-carrier="${esc(carrier)}" ${(shop?.open ?? !view.craft.length) ? 'open' : ''}><summary>Available compact craft</summary><div class="flight-grid">${purchase}</div></details>` : ''}`
         : `<p>Add two compact racks alongside the skiff berth at a shipyard.</p>

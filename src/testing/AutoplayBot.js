@@ -211,10 +211,30 @@ export default class AutoplayBot {
     });
   }
 
+  flyCarrierWing() {
+    const s = this.session;
+    const deck = s.getFlightDeckView()?.capital;
+    if (!deck) return false;
+    let flying = deck.airborne;
+    for (const mission of ['rescue', 'screen', 'scout']) {
+      if (this.report.carrierLaunches[mission]) continue;
+      const current = s.getFlightDeckView().capital.craft;
+      const target = Object.entries(current).flatMap(([id, craft]) => (craft.options ?? [])
+        .filter((option) => option.mission === mission && !option.blocker).map((option) => ({ id, option })))
+        .sort((a, b) => (a.option.deadline ?? Infinity) - (b.option.deadline ?? Infinity) || a.option.fuel - b.option.fuel)[0];
+      if (target && this.act('LAUNCH_WING', s.fleetCommandAction('wing-launch', target.id, mission, target.option.id)).ok) {
+        this.report.carrierLaunches[mission]++;
+        flying++;
+      }
+    }
+    return Boolean(flying);
+  }
+
   // Several housekeeping actions can happen on the same day; launching ends the turn.
   takeActions() {
     const s = this.session;
     const { ship, company } = s;
+    if (ship.design?.frame === 'carrier' && this.flyCarrierWing()) return;
     if (this.territory && !s.uncharted.regions[this.territory].returned) {
       if (ship.travelPlan) this.planApproaches();
       else this.manageTerritory();

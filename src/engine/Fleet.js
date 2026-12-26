@@ -65,6 +65,7 @@ import { maybeStealShip } from './ShipRecovery.js';
 import { REGIONS } from '../data/regions.js';
 import { smallCraftOf, canFlyContract } from '../data/smallCraft.js';
 import { berthValue, clearSoldCraft, flightCrewBlocker, stowedCraft } from './Hangar.js';
+import { isAirborne, wingDepartureBlocker, wingPostingBlocker } from './CarrierWing.js';
 import { destinationAccess, notePort } from './Contacts.js';
 import { applicantNames } from './CrewHiringBoard.js';
 import { departureReason, moraleDeparture } from './CrewDepartures.js';
@@ -252,7 +253,7 @@ function setCaptain(s, entry, c) {
 
 // The most senior fit hand takes command when the captain leaves.
 export function promoteCaptain(s, entry) {
-  const fit = entry.crew.filter((c) => c.isFit && !departureReason(c, s.day));
+  const fit = entry.crew.filter((c) => c.isFit && !departureReason(c, s.day) && !isAirborne(entry.ship, c.name));
   if (!fit.length) { setCaptain(s, entry, null); return null; }
   const skill = smallCraftOf(entry.ship) ? 'navigation' : 'command';
   const score = (person) => person.effectiveSkill(skill) + (skill === 'command' && CrewCareer.commandReadiness(person).ready ? 12 : 0);
@@ -266,6 +267,8 @@ export function workBlocker(s, entry) {
   const { ship } = entry;
   if (s.isOver) return 'The company is closed.';
   if (ship.salvageDisabled) return 'Disabled on the lane. Arrange an emergency tow.';
+  const wing = wingDepartureBlocker(ship);
+  if (wing) return wing;
   if (serviceBlocker(ship)) return serviceBlocker(ship);
   const impound = Debt.impoundBlocker(s, entry.id, ship);
   if (impound) return impound;
@@ -622,6 +625,9 @@ export function releaseShipAssignments(ship, crew, person) {
       if (craft.roles[role] === person.name) craft.roles[role] = null;
     }
   }
+  for (const role of Object.keys(ship.hangar?.deck ?? {})) {
+    if (ship.hangar.deck[role] === person.name) ship.hangar.deck[role] = null;
+  }
 }
 
 export function internalCaptainBlocker(s, entry, person) {
@@ -660,6 +666,8 @@ export function transferBetweenShips(s, fromId, toId, crewIndex) {
   if (from.ship.travelPlan || to.ship.travelPlan || from.ship.location !== to.ship.location) return s.say('Both postings must be at the same port to transfer crew.', false);
   const person = from.crew[crewIndex];
   if (!person) return s.say('Crew member not found.', false);
+  const flight = wingPostingBlocker(from.ship, person.name);
+  if (flight) return s.say(flight, false);
   if (person.isFounder) return s.say('You stay with your own ship. Send someone you trust.', false);
   if (toId === 'office' && person.isPartner) return s.say(`${person.name} is a company partner. Choose an employee for this shore posting.`, false);
   if ((fromId === 'office' || toId === 'office') && departureReason(person, s.day)) return s.say(`${person.name} has already decided to leave the company.`, false);
@@ -882,6 +890,8 @@ export function setFleetOrder(s, entryId, field, value) {
 
 export function shipDispatchBlocker(s, entry, port, mode) {
   if (!entry || !Object.hasOwn(systemById, port) || !Object.hasOwn(DISPATCH_MODES, mode)) return 'Choose a ship, port and arrival order.';
+  const wing = wingDepartureBlocker(entry.ship);
+  if (wing) return wing;
   if (serviceBlocker(entry.ship)) return serviceBlocker(entry.ship);
   if (s.taskFleetFor(entry.id)) return 'Dispatch the fleet instead of one of its ships.';
   if (s.getDevelopmentAssignment(entry.id)) return 'Release the project supplier first.';
@@ -1235,7 +1245,7 @@ function crewDay(s, entry, mods, docked, alongsidePort) {
     const safety = safetyUpdate(c, s.day);
     safetyUpdateLines(c, { ...safety, leaves: alongsidePort && safety.leaves }, ship.location, s.day).forEach((line) => report(s, entry, line));
     moraleDeparture(s, c, alongsidePort, modValue(personal, 'quitMult'));
-    const reason = alongsidePort ? departureReason(c, s.day, !systemById[ship.location].wild) : null;
+    const reason = alongsidePort && !isAirborne(ship, c.name) ? departureReason(c, s.day, !systemById[ship.location].wild) : null;
     if (reason) {
       if (reason !== 'retired') s.stats.crewQuit += 1;
       s.recordCrewDeparture(c, ship, reason);

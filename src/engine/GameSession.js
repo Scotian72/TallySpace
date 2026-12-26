@@ -35,6 +35,7 @@ import * as Wages from './WageArrears.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
 import * as Hangar from './Hangar.js';
+import * as Wing from './CarrierWing.js';
 import { reconcileFormation, setBattleOrder } from './BattleFormation.js';
 import * as CarrierSorties from './CarrierSorties.js';
 import * as Robotics from './Robotics.js';
@@ -657,7 +658,7 @@ export default class GameSession {
   get isOver() { return this.status === 'lost'; }
   get founder() { return this.company.crew.find((c) => c.isFounder) ?? null; }
 
-  activeCrew() { return this.company.crew.filter((c) => c.isFit); }
+  activeCrew() { return this.company.crew.filter((c) => c.isFit && !Wing.isAirborne(this.ship, c.name)); }
   averageFatigue() {
     const crew = this.company.crew;
     return crew.length ? crew.reduce((s, c) => s + c.fatigue, 0) / crew.length : 0;
@@ -735,6 +736,8 @@ export default class GameSession {
     if (this.isOver) return 'The company is closed.';
     if (this.hasBlockingEvent || this.pendingCombat) return 'Deal with the current situation first.';
     if (ship.travelPlan) return `${ship.name} is already in transit.`;
+    const wing = Wing.wingDepartureBlocker(ship);
+    if (wing) return wing;
     if (serviceBlocker(ship)) return serviceBlocker(ship);
     const impound = Debt.impoundBlocker(this, this.fleetEntryId ?? 'flagship', ship);
     if (impound) return impound;
@@ -1115,6 +1118,8 @@ export default class GameSession {
     const g = this.guard(); if (g) return g;
     const c = this.company.crew[index];
     if (!c) return { ok: false, message: 'Crew member not found.' };
+    const flight = Wing.wingPostingBlocker(this.ship, c.name);
+    if (flight) return this.say(flight, false);
     if (c.isFounder) return this.say("You can't fire yourself.", false);
     if (c.isPartner) return this.say(`${c.name} owns half the company. You'd have to buy them out, and you can't afford your best friend.`, false);
     if (this.ship.travelPlan) return this.say(`You can't put ${c.name} off the ship mid-lane: dock first.`, false);
@@ -1137,6 +1142,8 @@ export default class GameSession {
     const g = this.guard(); if (g) return g;
     const c = this.company.crew[index];
     if (!c) return { ok: false, message: 'Crew member not found.' };
+    const flight = Wing.wingPostingBlocker(this.ship, c.name);
+    if (flight) return this.say(flight, false);
     if (!c.isFit) return this.say(`${c.name} is injured: they can't take command until they heal.`, false);
     if (this.ship.captain === c) return { ok: true, message: `${c.name} already has the chair.` };
     this.company.crew.forEach((m) => m.setCaptainStatus(false));
@@ -1459,7 +1466,10 @@ export default class GameSession {
   getFlightDeckView(carrier = FleetCommand.FLAGSHIP) {
     if (carrier === FleetCommand.FLAGSHIP) return Hangar.deckView(this);
     const entry = this.getFleetShip(carrier);
-    return entry ? Hangar.deckView(this.fleetView(entry)) : null;
+    if (!entry) return null;
+    const deck = this.fleetView(entry);
+    deck.deckOwner = this;
+    return Hangar.deckView(deck);
   }
   fleetDeckAction(carrier, action, ...args) {
     const g = this.guard(); if (g) return g;
@@ -1467,7 +1477,8 @@ export default class GameSession {
     if (!entry?.ship.hangar) return this.say('That carrier has no flight deck.', false);
     if (entry.ship.travelPlan || this.taskFleetFor(carrier)?.run) return this.say('Dock the carrier before managing its flight deck.', false);
     const actions = { 'buy-craft': Hangar.buyCraft, 'craft-seat': Hangar.assignSeat, 'fuel-craft': Hangar.refuelSmallCraft,
-      'service-craft': Hangar.serviceSmallCraft, 'sell-craft': Hangar.sellSmallCraft };
+      'service-craft': Hangar.serviceSmallCraft, 'sell-craft': Hangar.sellSmallCraft,
+      'deck-post': Wing.staffFlightDeck, 'wing-launch': Wing.wingOrder, 'wing-control': Wing.recoverWingOrder };
     if (!Object.hasOwn(actions, action)) return this.say('Invalid flight-deck order.', false);
     const deck = this.fleetView(entry);
     deck.deckOwner = this;
@@ -1544,7 +1555,10 @@ export default class GameSession {
       'rendezvous-craft': Hangar.rendezvousSmallCraft,
       'fuel-craft': Hangar.refuelSmallCraft,
       'service-craft': Hangar.serviceSmallCraft,
-      'sell-craft': Hangar.sellSmallCraft
+      'sell-craft': Hangar.sellSmallCraft,
+      'deck-post': Wing.staffFlightDeck,
+      'wing-launch': Wing.wingOrder,
+      'wing-control': Wing.recoverWingOrder
     };
     return Object.hasOwn(execute, action) ? execute[action](this, ...args) : this.say('Unknown fleet command.', false);
   }
@@ -2306,6 +2320,7 @@ export default class GameSession {
     FleetCommand.resumeReliefItineraries(this);
     PatrolContracts.advancePatrolContracts(this);
     ShipRecovery.recoveryDay(this);
+    Wing.advanceWings(this);
     CrewDisasters.crewDisasterDay(this);
     this.processLoan();
     this.checkSolvency();
@@ -2337,6 +2352,7 @@ export default class GameSession {
   finishFlagshipDepartures() {
     const headcount = this.company.crew.length;
     for (const person of [...this.company.crew]) {
+      if (Wing.isAirborne(this.ship, person.name)) continue;
       const reason = Departures.departureReason(person, this.day, !this.currentSystem.wild);
       if (!reason) continue;
       this.recordCrewDeparture(person, this.ship, reason);

@@ -21,6 +21,7 @@ import { contractGrowth } from './Growth.js';
 import { recordSurveyJob } from './SurveyCharts.js';
 import { lanePlaces } from './Course.js';
 import { smallCraftOf } from '../data/smallCraft.js';
+import { wingDepartureBlocker } from './CarrierWing.js';
 import { droneBlocker, armourName, weaponKind } from './FlightEquipment.js';
 import * as Remote from './RemoteFleetCombat.js';
 import { assignedElsewhere, patrolWaitingForApproval, reliefInProgress, viewAssistance } from './CombatRelief.js';
@@ -197,6 +198,8 @@ export function groupDispatchBlocker(s, group, port, mode) {
   if (!group?.members.length) return 'Assign at least one ship first.';
   if (!portExists(port) || !valid(FLEET_DISPATCH_MODES, mode)) return 'Choose a port and arrival order.';
   if (systemById[port].wild) return 'Only an independent flagship can provision a voyage into uncharted space.';
+  const wing = group.members.map(({ id }) => wingDepartureBlocker(memberShip(s, id))).find(Boolean);
+  if (wing) return wing;
   if (mode === 'patrol') {
     if (group.members.some(({ id }) => id === FLAGSHIP)) return 'Assign the patrol to a fleet away from the flagship.';
     if (!readyCommander(s, group)) return 'Appoint a fit fleet commander first.';
