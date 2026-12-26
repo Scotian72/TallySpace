@@ -55,7 +55,7 @@ function cutterPanel(s, row, action) {
   const plot = () => button('crew-rescue-chart', cutter.port, 'Plot cutter location');
   if (cutter.stage === 'custody') return `<div class="card" aria-label="Pirate custody">
     <h4>Pirate custody</h4><p>The survivors are ashore. The team secured ${count(cutter.pirates, 'pirate')} on the cutter near ${esc(short(cutter.port))}.</p>
-    <p class="subtext">Each prisoner needs a secure berth and two hold units. A harbor shuttle will release anyone left aboard after day ${cutter.due}.</p>
+    <p class="subtext">Clear the pirates to secure the hull for salvage. Each prisoner needs a secure berth and two hold units. A harbor shuttle will release anyone left aboard after day ${cutter.due}.</p>
     <div class="controls">${action('detain-pirates', 'Take pirates prisoner', cutter.prisonerBlocker)}
       ${action('release-pirates', 'Let the pirates go', cutter.choiceBlocker)}${cutter.at ? '' : plot()}</div>
     ${cutter.prisonerBlocker ? `<p class="subtext">${esc(cutter.prisonerBlocker)}</p>` : ''}</div>`;

@@ -70,7 +70,7 @@ export function salvageCompanyPanel(s, region, confirmed) {
       ${view.attempts.length ? `<h4>Survey reports</h4><ul>${view.attempts.slice(0, 5).map((row) =>
         `<li>Day ${row.day} · ${escape(row.name)} · ${escape(row.result)} · survey cost ${money(row.cost)}</li>`).join('')}</ul>` : ''}
     </details>
-    ${prize?.licensed && prize.recovery ? `<div class="card"><strong>${escape(prize.name)} · ${escape(short(prize.port))}</strong>
+    ${prize?.licensed && prize.recovery && !prize.yard ? `<div class="card"><strong>${escape(prize.name)} · ${escape(short(prize.port))}</strong>
       <p>Survey ${money(prize.recovery.survey)} · recovery ${money(prize.recovery.tow)} · title ${money(prize.fee)}.</p>
       ${button('prize-action', 'claim-company|' + prize.id, 'Register with the yard · ' + money(prize.fee), blocked || prize.titleBlocker)}
       ${prize.titleBlocker ? `<p class="subtext">${escape(prize.titleBlocker)}</p>` : ''}</div>` : ''}

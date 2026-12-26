@@ -4,7 +4,7 @@ import { chartKnown } from './Contacts.js';
 import * as Fleet from './Fleet.js';
 import { escortReadiness } from './MiningPatrol.js';
 import { supportsPoweredEquipment } from './ShipPower.js';
-import { claimPort } from './SalvageRegistry.js';
+import { claimPort, prizeFromWreck } from './SalvageRegistry.js';
 import { isGateLane } from './Regions.js';
 import { isHostile } from './Factions.js';
 import { recordRaid } from './RaidResponse.js';
@@ -223,8 +223,7 @@ function closeTow(s, job, entries) {
   const site = s.salvageRegistry.sites.find((row) => row.id === job.wreck);
   if (!job.failure && job.mode === 'tow') {
     if (!site || s.salvageRegistry.prize) job.failure = 'There is no free berth for the recovered prize.';
-    else s.salvageRegistry.prize = { id: site.id, name: site.name, kind: site.kind, port: job.to, from: null, due: null,
-      hull: site.hull, drive: site.drive, taken: s.day };
+    else s.salvageRegistry.prize = prizeFromWreck(s, site, job.to);
   }
   if (!job.failure && job.mode === 'strip') {
     if (!site) job.failure = 'The salvage manifest was lost.';

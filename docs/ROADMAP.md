@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.100)
+## 1. Where things stand (v3.6.101)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.101 puts secured pirate cutters into the salvage economy. Stripping pays in cargo. Intact recovery preserves damage for the licensed yard, where the player can refit, register, sell, or commission the hull. [Captured cutter playtest](CUTTER-SALVAGE-v3.6.101.md)
 
 V3.6.100 adds a playable boarding decision after a pirate cutter surrenders. Select a team, weigh the risk of the damaged hull, and decide what to do with the pirates after recovering the captives. Prisoners use the existing temporary custody system. [Boarding playtest](CUTTER-BOARDING-v3.6.100.md)
 

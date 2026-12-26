@@ -164,7 +164,7 @@ function workYard(s, plan) {
 
 function recoveryQuote(s, plan) {
   const offers = tugView(s, plan.region).wrecks.filter((row) => row.mode === 'tow'
-    && s.salvageRegistry.sites.some((wreck) => wreck.id === row.wreck && !wreck.registered));
+    && s.salvageRegistry.sites.some((wreck) => wreck.id === row.wreck && !wreck.registered && !wreck.capture));
   const options = plan.cover === 'hire' ? ['hire'] : plan.cover === 'own' ? [plan.escort] : [plan.escort, 'hire'].filter(Boolean);
   for (const offer of offers) {
     for (const cover of options) {
@@ -226,7 +226,7 @@ export function advanceSalvageDesk(s) {
     return;
   }
   const scouting = searchQuote(s, plan.scout, plan.region);
-  const waiting = s.salvageRegistry.sites.some((row) => !row.registered && !row.recovered && row.hull >= 18
+  const waiting = s.salvageRegistry.sites.some((row) => !row.registered && !row.capture && !row.recovered && row.hull >= 18
     && row.expires >= s.day && systemById[row.from].region === plan.region && !s.tugHasWreck(row.id));
   if (!waiting && !scouting.blocker && !s.getPrizeRecovery().prize && !spendBlocker(s, 1)) {
     const result = orderSearch(s, plan.scout, plan.region, { desk: true });

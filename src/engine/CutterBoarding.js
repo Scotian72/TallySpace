@@ -1,7 +1,7 @@
 import { systemById } from '../data/systems.js';
 import { holdFree } from './Trade.js';
 import { practise } from './Growth.js';
-import { custodyCapacityBlocker, takeCutterPrisoners } from './SalvageRegistry.js';
+import { custodyCapacityBlocker, secureCutterHull, takeCutterPrisoners } from './SalvageRegistry.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const short = (port) => systemById[port].short;
@@ -10,6 +10,7 @@ const held = (record) => record.people.filter(({ person }) => person);
 export function disabledCutter(s, fight) {
   const hull = clamp(Math.round(fight.enemyHull), 0, 100);
   return { stage: 'approach', port: s.ship.location, hull, guns: fight.enemyGuns, threat: fight.threat,
+    drive: fight.enemyDrive, weapons: clamp(Math.round(fight.enemyGuns * 100 / Math.max(1, fight.enemyGunsMax)), 0, 100),
     due: s.day + (hull < 25 ? 1 : 2), pirates: hull < 25 ? 1 : 2 };
 }
 
@@ -59,16 +60,19 @@ export function boardingView(s, record) {
 
 function cleared(s, record, resolution, { close }) {
   const cutter = record.boarding;
+  let disposition;
   if (resolution === 'detain-pirates') {
     const prisoners = takeCutterPrisoners(s, record.id, cutter.port, cutter.pirates);
     if (prisoners.blocker) return { blocker: prisoners.blocker };
-    const text = `${prisoners.names.join(' and ')} ${prisoners.names.length === 1 ? 'was' : 'were'} taken aboard in custody. See Wrecks and prizes on the Bridge.`;
-    close(text);
-    return { text };
+    disposition = `${prisoners.names.join(' and ')} ${prisoners.names.length === 1 ? 'was' : 'were'} taken aboard in custody.`;
+  } else {
+    disposition = resolution === 'expire'
+      ? `A harbor shuttle cleared the cutter and released its pirate crew ashore at ${short(cutter.port)}.`
+      : `You released the ${cutter.pirates === 1 ? 'pirate' : `${cutter.pirates} pirates`} ashore at ${short(cutter.port)}.`;
   }
-  const text = resolution === 'expire'
-    ? `A harbor shuttle cleared the cutter and released its pirate crew ashore at ${short(cutter.port)}.`
-    : `You released the ${cutter.pirates === 1 ? 'pirate' : `${cutter.pirates} pirates`} ashore at ${short(cutter.port)}.`;
+  const site = secureCutterHull(s, record.id, cutter);
+  const text = `${disposition} ${site ? `${site.name} secured. See Wrecks and prizes on the Bridge.`
+    : 'The salvage register is full. No claim was stored for this cutter.'}`;
   close(text);
   return { text };
 }
@@ -139,5 +143,7 @@ export function loadBoarding(raw, day) {
     || !numeric(raw.hull, 0, 100) || !numeric(raw.guns, 0, 100) || !numeric(raw.threat, 0, 100)
     || !numeric(raw.due, 1, day + 2) || !numeric(raw.pirates, 1, 2)) return null;
   const { stage, port, hull, guns, threat, due, pirates } = raw;
-  return { stage, port, hull, guns, threat, due, pirates };
+  const drive = numeric(raw.drive, 0, 100) ? raw.drive : 55;
+  const weapons = numeric(raw.weapons, 0, 100) ? raw.weapons : clamp(Math.round(guns * 100 / Math.max(1, Math.round(threat * 0.85))), 0, 100);
+  return { stage, port, hull, guns, threat, due, pirates, drive, weapons };
 }

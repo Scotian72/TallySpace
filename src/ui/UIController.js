@@ -1389,13 +1389,37 @@ export default class UIController {
     </section>`;
   }
 
+  cutterYardPanel(prize, orders) {
+    const { yard, id, name, port } = prize;
+    return `<article class="card" aria-label="Captured cutter yard">
+      <h4>${esc(name)} · ${yard.titleDay ? 'Registered' : 'Pending title'}</h4>
+      <p>${prize.berthed ? 'Berthed at' : 'Under tow to'} ${esc(systemById[port].short)}${prize.due ? ` · ETA day ${prize.due}` : ''}
+        · hull ${yard.hull}% · drive ${yard.drive}% · weapons ${yard.weapons}%</p>
+      <p>Tow ${money(prize.recovery?.tow ?? 0)} · ${yard.titleDay ? `title paid ${money(yard.titleFee)}` : `registration ${money(prize.fee)}`}${yard.repair ? ` · refit and berth ${money(yard.repair + yard.upkeep)}` : ''}.</p>
+      ${yard.berthBlocker ? `<p class="subtext">${esc(yard.berthBlocker)}</p>
+        <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(port)}">Find the yard on the chart</button>` : `
+        ${yard.refitDue ? `<p>Refit under way · ready day ${yard.refitDue}.</p>`
+          : !yard.refitted && yard.refit.points ? `<p>Refit to 82% or better · ${money(yard.refit.total)} with berth · ${yard.refit.days} days.
+            Projected yard offer ${money(yard.refit.projected)}.</p>` : ''}
+        ${yard.titleDay ? `<p>Yard offer ${money(yard.sale.value)} · ${money(yard.sale.cash)} to the company${yard.sale.toLender ? ` · ${money(yard.sale.toLender)} to the lender` : ''}${yard.sale.forWages ? ` · ${money(yard.sale.forWages)} to unpaid wages` : ''}.</p>
+          <p class="subtext">Project margin before debt repayment ${signed(yard.margin)}.</p>` : ''}
+        <div class="controls">${!yard.titleDay ? orders('register-cutter', id, 'Register cutter · ' + money(prize.fee), yard.registerBlocker) : ''}
+          ${!yard.refitted && !yard.refitDue && yard.refit.points ? orders('refit-cutter', id, 'Order cutter refit · ' + money(yard.refit.total), yard.refitBlocker) : ''}
+          ${yard.titleDay ? orders('sell-cutter', id, 'Sell cutter · ' + money(yard.sale.value), yard.sellBlocker)
+            + orders('commission-cutter', id, 'Add cutter to fleet', yard.commissionBlocker) : ''}
+          ${!yard.refitDue ? orders('abandon', id, 'Relinquish claim') : ''}</div>
+        ${[...new Set([yard.titleDay ? yard.sellBlocker : yard.registerBlocker, yard.titleDay ? yard.commissionBlocker : null,
+          yard.refit.points && !yard.refitDue ? yard.refitBlocker : null].filter(Boolean))].map((why) => `<p class="subtext">${esc(why)}</p>`).join('')}
+      `}</article>`;
+  }
+
   wreckRegistryPanel(s, region) {
     const wrecks = s.getSalvageRegistry(region);
     const { prize, custody } = s.getPrizeRecovery();
     if (!wrecks.length && !prize && !custody.length) return '';
     const orders = (action, id, label, blocked = false) => `<button type="button" class="btn-secondary" data-action="prize-action"
       data-arg="${esc(action + '|' + id)}" ${s.guard() || blocked ? 'disabled' : ''}>${esc(label)}</button>`;
-    return `<section class="contact-dispatch">
+    return `<section class="contact-dispatch" id="wreck-registry" aria-label="Wrecks and prizes">
       <h3>Wrecks and prizes</h3>
       ${custody.length ? `<h4>Custody aboard the flagship</h4><ul class="intel-evidence">${custody.map((row) => `<li>
         <div class="intel-person">${avatar(row.person, 56)}<div><strong>${esc(row.person.name)}</strong><p>${esc(row.person.archetype)} · From ${esc(row.name)}</p></div></div>
@@ -1404,7 +1428,7 @@ export default class UIController {
         <div class="controls">${orders('offer', row.id, `Offer a berth · ${money(row.bonus)} · ${row.chance}%`, row.offerBlocker)}
           ${orders('release', row.id, 'Release ashore', !row.docked)}
           ${orders('handover', row.id, 'Hand over to port authorities', !row.official)}</div></li>`).join('')}</ul>` : ''}
-      ${prize ? `<div class="card"><h4>${esc(prize.name)} · ${prize.licensed ? 'Salvage claim' : 'Stolen prize'}</h4>
+      ${prize?.yard ? this.cutterYardPanel(prize, orders) : prize ? `<div class="card"><h4>${esc(prize.name)} · ${prize.licensed ? 'Salvage claim' : 'Stolen prize'}</h4>
         <p>${prize.berthed ? 'Secured at' : 'Under tow to'} ${esc(systemById[prize.port].short)}${prize.due ? ` · ETA day ${prize.due}` : ''} · Hull ${prize.hull}% · Drive ${prize.drive}%</p>
         <p class="subtext">${esc(prize.blocker ?? 'Your fleet will receive a damaged hull that needs repairs and a captain.')}</p>
         <div class="controls">${orders('claim', prize.id, (prize.licensed ? 'Register salvaged hull · ' : 'Commission off-book · ') + money(prize.fee), prize.blocker)}
@@ -1418,10 +1442,13 @@ export default class UIController {
           <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(wreck.from)}">Find on chart</button></p>
         ${!wreck.recovered && wreck.people && s.day <= wreck.day + 3 ? `<p>${orders('board', wreck.id, 'Take one survivor into custody', wreck.boarding)}
           <span class="subtext">${esc(wreck.boarding ?? `${wreck.people} aboard · requires two free hold units per person`)}</span></p>` : ''}
-        ${!wreck.recovered && wreck.tow ? `<p>${orders('tow', wreck.id, 'Take the hull in tow', wreck.tow.blocker)}
-          <span class="subtext">${esc(wreck.tow.blocker ?? `${wreck.tow.chance}% · adds one day · title fee at port`)}</span></p>` : ''}
-        ${wreck.cuts.map((cut) => `<p><button type="button" class="btn-secondary" data-action="wreck-recover" data-arg="${wreck.id}|${cut.id}" ${s.guard() || cut.blocker ? 'disabled' : ''}>${esc(cut.label)}</button>
-          <span class="subtext">${cut.blocker ? esc(cut.blocker) : `${cut.chance}% · ${cut.parts} parts${cut.metal ? ` + ${cut.metal} metals` : ''}${cut.delay ? ' · adds one day' : ''}`}</span></p>`).join('')}
+        ${!wreck.recovered && wreck.tow ? `<p>${orders('tow', wreck.id, wreck.tow.yard ? `Hire yard tow · ${money(wreck.tow.yard.fee)}`
+          : wreck.capture ? 'Hire yard tow' : 'Take the hull in tow', wreck.tow.blocker)}
+          <span class="subtext">${esc(wreck.tow.blocker ?? (wreck.tow.yard
+            ? `Delivery to ${systemById[wreck.tow.yard.port].short} on day ${s.day + wreck.tow.yard.days}. Company tugs can also collect it from Tug dispatch.`
+            : `${wreck.tow.chance}% · adds one day · title fee at port`))}</span></p>` : ''}
+        ${!wreck.recovered ? wreck.cuts.map((cut) => `<p><button type="button" class="btn-secondary" data-action="wreck-recover" data-arg="${wreck.id}|${cut.id}" ${s.guard() || cut.blocker ? 'disabled' : ''}>${esc(wreck.capture && cut.id === 'machinery' ? 'Strip cutter for parts and metals' : cut.label)}</button>
+          <span class="subtext">${cut.blocker ? esc(cut.blocker) : `${cut.chance}% · ${cut.parts} parts${cut.metal ? ` + ${cut.metal} metals` : ''}${cut.delay ? ' · adds one day' : ''}`}</span></p>`).join('') : ''}
       </details>`).join('')}
     </section>`;
   }
@@ -2006,6 +2033,8 @@ export default class UIController {
           ${crewEmergenciesPanel(s, 'bridge-crew-emergencies')}
           <a class="link-btn" href="#tug-operations">Tug dispatch ▸</a>
           <a class="link-btn" href="#salvage-company">Salvage company ▸</a>
+          ${s.salvageRegistry.sites.some((site) => [site.from, site.to].some((port) => regionOf(port) === viewRegion)) || s.salvageRegistry.prize || s.salvageRegistry.custody.length
+            ? '<a class="link-btn" href="#wreck-registry">Wrecks and prizes ▸</a>' : ''}
           ${salvageCompanyPanel(s, viewRegion, this.salvageSale)}
           ${tugPanel(s, this.mapOverview ? null : viewRegion, this.tugDraft)}
           ${this.wreckRegistryPanel(s, this.mapOverview ? null : viewRegion)}

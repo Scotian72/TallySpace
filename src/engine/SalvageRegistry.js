@@ -19,17 +19,20 @@ import { changeStanding, laneOpen } from './Reach.js';
 import { recordRaid } from './RaidResponse.js';
 import { characterNames } from './Characters.js';
 import { gateBetween } from './Regions.js';
+import { cutterKind, cutterYardAction, cutterYardView, loadCutterYard, newCutterYard, settleCutterRefit } from './CutterPrize.js';
 
 const timeToDrift = 24;
 const recent = 24;
+const securedLimit = 12;
 const validDay = (n, current) => Number.isSafeInteger(n) && n > 0 && n <= current;
 const knownPort = (key) => typeof key === 'string' && Object.hasOwn(systemById, key);
 const securedSpace = 2;
 const holdingLimit = 3;
 const safeCustodyDays = 12;
 const labels = { raiders: 'Raider hull', bounty: 'Wanted cutter', convoy: 'Convoy escort', 'orthean-picket': 'Directorate picket',
-  'trade-patrol': 'Patrol cutter', 'trade-frigate': 'Navy frigate', derelict: 'Abandoned workboat', freighter: 'Abandoned freighter' };
-const lawful = (kind) => ['raiders', 'bounty', 'derelict', 'freighter'].includes(kind);
+  'trade-patrol': 'Patrol cutter', 'trade-frigate': 'Navy frigate', derelict: 'Abandoned workboat', freighter: 'Abandoned freighter',
+  [cutterKind]: 'Captured cutter' };
+const lawful = (kind) => ['raiders', 'bounty', 'derelict', 'freighter', cutterKind].includes(kind);
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 const short = (port) => systemById[port].short;
 
@@ -38,13 +41,32 @@ export const custodySpace = (s) => (s.salvageRegistry?.custody.length ?? 0) * se
 
 function fileBearing(s, record) {
   const { sites } = s.salvageRegistry;
-  const canDiscard = ({ id, expires, recovered }) => !s.tugHasWreck?.(id) && (recovered || expires < s.day);
-  if (sites.length >= recent && !sites.some(canDiscard)) return null;
+  const secured = record.kind === cutterKind;
+  const samePool = ({ kind }) => (kind === cutterKind) === secured;
+  const limit = secured ? securedLimit : recent;
+  if (sites.filter(samePool).length >= limit) {
+    const discard = sites.findLastIndex((site) => samePool(site) && !s.tugHasWreck?.(site.id) && (site.recovered || site.expires < s.day));
+    if (discard < 0) return null;
+    sites.splice(discard, 1);
+  }
   const id = s.salvageRegistry.next++;
   const site = { ...record, id, day: s.day, expires: s.day + timeToDrift, recovered: null };
   sites.unshift(site);
-  if (sites.length > recent) sites.splice(sites.findLastIndex(canDiscard), 1);
   return site;
+}
+
+export function secureCutterHull(s, incident, cutter) {
+  const existing = s.salvageRegistry.sites.find((site) => site.capture === incident);
+  if (existing) return existing;
+  return fileBearing(s, { name: `${labels[cutterKind]} ${7300 + s.salvageRegistry.next}`,
+    kind: cutterKind, capture: incident, registered: false, from: cutter.port, to: cutter.port, people: 0,
+    seed: hashString(`${s.rng.seed}|rescue|${incident}`) || 1, hull: Math.max(1, cutter.hull), drive: cutter.drive, weapons: cutter.weapons,
+    parts: Math.round(5 + cutter.hull * 0.12), metal: Math.round(8 + cutter.hull * 0.13) });
+}
+
+export function prizeFromWreck(s, wreck, port, { from = null, due = null } = {}) {
+  return { id: wreck.id, name: wreck.name, kind: wreck.kind, port, from, due, hull: wreck.hull, drive: wreck.drive, taken: s.day,
+    ...(wreck.kind === cutterKind ? { cutter: newCutterYard(wreck.weapons) } : {}) };
 }
 
 export function surveyBearing(s, { from, to, scout, seed, cost, hull, drive, large, name }) {
@@ -287,12 +309,25 @@ function towQuote(s, wreck) {
   const blocker = siteBlocker(s, wreck) ?? (wreck.hull < 18 ? 'The hull would break up under tow.'
     : wreck.towFailed ? 'The failed tow tore the hardpoints off.' : s.salvageRegistry.prize || s.tugHasPendingPrize?.() ? 'Settle the current prize first.'
     : moreFuel(s, 1));
-  return { chance, blocker };
+  if (wreck.kind !== cutterKind) return { chance, blocker };
+  const yard = claimPort(s, wreck, wreck.from) ? { port: wreck.from, days: 1, fee: 1200 }
+    : recoveryYard(s, { ...wreck, port: wreck.from });
+  const why = blocker ?? (!yard ? 'No open local lane to a licensed yard.'
+    : s.company.cash < yard.fee ? `A yard tow requires ${money(yard.fee)} up front.` : null);
+  return { yard, blocker: why };
 }
 
 function takeTow(s, wreck) {
   const quote = wreck && towQuote(s, wreck);
   if (!quote || quote.blocker) return s.say(quote?.blocker ?? 'There is no intact hull to take in tow.', false);
+  if (wreck.kind === cutterKind) {
+    const { port, days, fee } = quote.yard;
+    s.company.cash -= fee;
+    bookFlagshipFinance(s, { otherExpense: fee });
+    wreck.recovered = { day: s.day, saved: true, kind: 'tow' };
+    s.salvageRegistry.prize = { ...prizeFromWreck(s, wreck, port, { due: s.day + days }), recovery: { scout: '', survey: 0, tow: fee } };
+    return s.say(`Yard tow booked for ${wreck.name}. Delivery to ${short(port)} on day ${s.day + days} for ${money(fee)}.`);
+  }
   const plan = s.ship.travelPlan;
   const saved = s.rng.int(1, 100) <= quote.chance;
   addDelay(s);
@@ -309,8 +344,7 @@ function takeTow(s, wreck) {
   if (wreck.people) s.log(`${wreck.name} evacuated its remaining crew in lifeboats before the tow.`);
   wreck.people = 0;
   wreck.recovered = { day: s.day, saved: true, kind: 'tow' };
-  s.salvageRegistry.prize = { id: wreck.id, name: wreck.name, kind: wreck.kind, port: plan?.to ?? s.ship.location,
-    from: plan?.from ?? null, due: null, hull: wreck.hull, drive: wreck.drive, taken: s.day };
+  s.salvageRegistry.prize = prizeFromWreck(s, wreck, plan?.to ?? s.ship.location, { from: plan?.from ?? null });
   if (!plan) s.advanceDay();
   return s.say(`${wreck.name} is in tow to ${short(s.salvageRegistry.prize.port)}. Clear the title before adding it to your fleet.`);
 }
@@ -353,11 +387,13 @@ export function prizeView(s) {
     : s.fleet.length + 1 >= cap ? `Your operator licence covers ${cap} ships.`
     : s.company.cash < fee ? `The title requires ${money(fee)} in cash.` : null;
   const blocker = !at ? 'Meet the hull at its berth first.' : titleBlocker;
-  return { custody, prize: { ...prize, berthed, at, licensed, suitable, fee, transfer, blocker, titleBlocker } };
+  return { custody, prize: { ...prize, berthed, at, licensed, suitable, fee, transfer, blocker, titleBlocker,
+    ...(prize.cutter ? { yard: cutterYardView(s, prize, { at, suitable, fee }) } : {}) } };
 }
 
 export function settlePrizes(s) {
   const prize = s.salvageRegistry.prize;
+  settleCutterRefit(s, prize);
   if (prize?.from && !s.ship.travelPlan) {
     if (s.ship.location !== prize.port) prize.port = prize.from;
     prize.from = null;
@@ -391,12 +427,18 @@ export function recoverPrize(s, action, id) {
     return action === 'board' ? board(s, wreck) : takeTow(s, wreck);
   }
   const { prize } = prizeView(s);
+  if (['register-cutter', 'refit-cutter', 'sell-cutter', 'commission-cutter'].includes(action)) {
+    if (!prize?.yard || prize.id !== Number(id)) return s.say('Choose the captured cutter at its yard.', false);
+    return cutterYardAction(s, prize, action);
+  }
   const remote = action === 'claim-company' && prize?.licensed && prize?.recovery;
   if (!prize || (!prize.at && !remote)) return s.say('Meet the prize at its berth first.', false);
   if (action === 'abandon') {
+    if (prize.cutter?.refitDue) return s.say('Let the booked refit finish before relinquishing the cutter.', false);
     s.salvageRegistry.prize = null;
     return s.say(`${prize.name} was released to the harbor master.`);
   }
+  if (prize.cutter) return s.say('Register, refit, sell or commission the cutter from its yard card.', false);
   if (action === 'transfer' && prize.transfer && s.company.cash >= prize.transfer.fee) {
     s.company.cash -= prize.transfer.fee;
     bookFlagshipFinance(s, { otherExpense: prize.transfer.fee });
@@ -427,7 +469,7 @@ export function recoverPrize(s, action, id) {
 export function loadSalvageRegistry(raw, day) {
   const board = newSalvageRegistry();
   const ids = new Set();
-  for (const row of (Array.isArray(raw?.sites) ? raw.sites : []).slice(0, recent)) {
+  for (const row of (Array.isArray(raw?.sites) ? raw.sites : []).slice(0, recent + securedLimit)) {
     if (!row || !validDay(row.id, 100000000) || ids.has(row.id) || !knownPort(row.from) || !knownPort(row.to)
       || typeof row.name !== 'string' || !validDay(row.day, day) || row.expires !== row.day + timeToDrift
       || row.from !== row.to && !systemById[row.from].connectedSystems.includes(row.to)
@@ -441,6 +483,8 @@ export function loadSalvageRegistry(raw, day) {
       seed: validDay(row.seed, 0xffffffff) ? row.seed : null, hull: kind && validDay(row.hull, 100) ? row.hull : null,
       drive: Number.isInteger(row.drive) && row.drive >= 0 && row.drive <= 100 ? row.drive : 0,
       people: kind && !recovered && [1, 2].includes(row.people) ? row.people : 0, towFailed: row.towFailed === true,
+      ...(kind === cutterKind ? { weapons: validDay(row.weapons, 100) || row.weapons === 0 ? row.weapons : 45,
+        capture: validDay(row.capture, 1e9) ? row.capture : null, people: 0 } : {}),
       survey: typeof row.survey?.scout === 'string' && Number.isSafeInteger(row.survey.cost) && row.survey.cost >= 0
         ? { scout: row.survey.scout.slice(0, 80), cost: Math.min(1e8, row.survey.cost) } : null });
     ids.add(row.id);
@@ -464,6 +508,7 @@ export function loadSalvageRegistry(raw, day) {
       board.prize.recovery = { scout: String(prize.recovery.scout ?? '').slice(0, 80),
         survey: Math.min(1e8, prize.recovery.survey), tow: Math.min(1e8, prize.recovery.tow), ...(prize.recovery.desk ? { desk: true } : {}) };
     }
+    if (prize.kind === cutterKind) board.prize.cutter = loadCutterYard(prize.cutter, day);
     board.next = Math.max(board.next, prize.id + 1);
   }
   if (validDay(raw?.next, 100000000)) board.next = Math.max(board.next, raw.next);

@@ -12951,6 +12951,101 @@ test('BCD3 an expired boarding window leaves the captives missing and ignored cu
   assert.match(g.getCrewDisasters()[0].notes[0].text, /harbor shuttle/);
 });
 
+function capturedCutterFixture() {
+  const g = cutterFixture();
+  const { id, cutter } = g.getCrewDisasters()[0];
+  assert.ok(g.crewDisasterAction('board-cutter', id, cutter.recommended).ok);
+  assert.ok(g.crewDisasterAction('release-pirates', id).ok);
+  assert.equal(g.crewDisasterAction('release-pirates', id).ok, false);
+  return roundTrip(g);
+}
+
+test('CCT1 clearing the pirates secures one strip-or-tow claim and stripping consumes it', () => {
+  let g = capturedCutterFixture();
+  const [wreck] = g.getSalvageRegistry('reach').filter((site) => site.capture);
+  assert.equal(wreck.from, 'kejik-gate');
+  assert.equal(wreck.hull, 75);
+  assert.ok(wreck.weapons < 45);
+  const random = g.rng.int;
+  g.rng.int = (min) => min;
+  assert.ok(g.recoverWreck(wreck.id, 'machinery').ok);
+  g.rng.int = random;
+  assert.equal(g.market.hold.parts.qty, wreck.parts);
+  assert.equal(g.market.hold.metals.qty, wreck.metal);
+  g = roundTrip(g);
+  assert.equal(g.recoverPrize('tow', wreck.id).ok, false);
+  assert.equal(g.recoverWreck(wreck.id, 'machinery').ok, false);
+  assert.equal(g.getPrizeRecovery().prize, null);
+});
+
+test('CCT2 a hired tow and refit survive reload and registered cutters can sell from the berth or join the fleet', () => {
+  let g = capturedCutterFixture();
+  const [wreck] = g.getSalvageRegistry('reach').filter((site) => site.capture);
+  const cash = g.company.cash;
+  assert.ok(g.recoverPrize('tow', wreck.id).ok);
+  assert.equal(g.company.cash, cash - wreck.tow.yard.fee);
+  assert.equal(g.recoverWreck(wreck.id, 'machinery').ok, false);
+  g = roundTrip(g);
+  const delivery = g.getPrizeRecovery().prize;
+  assert.equal(delivery.port, 'new-canaan');
+  assert.equal(g.recoverPrize('register-cutter', wreck.id).ok, false);
+  assert.ok(g.travel(delivery.port).ok);
+  play(g, Math.max(delivery.due - g.day, g.ship.travelPlan.daysRemaining));
+  const initial = g.getPrizeRecovery().prize;
+  assert.ok(initial.prizeTitle === undefined && initial.yard.titleDay === null);
+  assert.ok(g.recoverPrize('refit-cutter', wreck.id).ok);
+  g = roundTrip(g);
+  assert.equal(g.recoverPrize('commission-cutter', wreck.id).ok, false);
+  assert.equal(g.recoverPrize('sell-cutter', wreck.id).ok, false);
+  play(g, initial.yard.refit.days);
+  const repaired = g.getPrizeRecovery().prize.yard;
+  assert.equal(repaired.hull, 82);
+  assert.ok(repaired.weapons >= 82);
+  assert.ok(g.recoverPrize('register-cutter', wreck.id).ok);
+  g = roundTrip(g);
+  const saleGame = roundTrip(g);
+  const fleetSize = saleGame.fleet.length;
+  const before = saleGame.company.cash;
+  const quote = saleGame.getPrizeRecovery().prize.yard.sale;
+  assert.ok(saleGame.recoverPrize('sell-cutter', wreck.id).ok);
+  assert.equal(saleGame.fleet.length, fleetSize);
+  assert.equal(saleGame.company.cash, before + quote.cash);
+  assert.equal(saleGame.getPrizeRecovery().prize, null);
+  const receipt = saleGame.salvageCompany.sales[0];
+  assert.equal(receipt.wreck, wreck.id);
+  assert.equal(receipt.repair + receipt.upkeep, initial.yard.refit.total);
+  assert.equal(receipt.tow, wreck.tow.yard.fee);
+  assert.equal(receipt.toLender, quote.toLender);
+  const afterTitle = g.company.cash;
+  assert.ok(g.recoverPrize('commission-cutter', wreck.id).ok);
+  assert.equal(g.company.cash, afterTitle);
+  const cutter = roundTrip(g).fleet.at(-1).ship;
+  assert.equal(cutter.hullClass, 'Captured light cutter');
+  assert.equal(cutter.integrity, 82);
+  assert.equal(cutter.prizeTitle, 'registered-salvage');
+  assert.equal(cutter.salvageAccount.title, initial.fee);
+});
+
+test('CCT3 an owned tug can tow a secured cutter and preserve its damaged systems for the yard', () => {
+  const captured = capturedCutterFixture();
+  const [wreck] = captured.getSalvageRegistry('reach').filter((site) => site.capture);
+  let g = newFleetCommandGame({ seed: 1855, shipCount: 2, hulls: ['shoalTractor'] });
+  g.day = captured.day;
+  g.salvageRegistry = captured.salvageRegistry;
+  const [tug] = g.fleet;
+  tug.ship.location = wreck.from;
+  tug.ship.fuel = g.fleetView(tug).getFuelCapacity();
+  assert.ok(g.dispatchTug(`tow|${wreck.id}`, tug.id, 'hire').ok);
+  assert.match(g.recoverPrize('tow', wreck.id).message, /reserved/);
+  g = roundTrip(g);
+  play(g, 10);
+  const result = g.getPrizeRecovery().prize;
+  assert.equal(result.port, 'new-canaan');
+  assert.equal(result.hull, wreck.hull);
+  assert.equal(result.yard.weapons, wreck.weapons);
+  assert.ok(result.recovery.tow > 0);
+});
+
 let failed = 0;
 for (const { name, fn } of tests) {
   try {

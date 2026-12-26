@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.100**. See the [cutter boarding playtest](docs/CUTTER-BOARDING-v3.6.100.md), [flagship rescue playtest](docs/FLAGSHIP-RESCUE-v3.6.99.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.101**. See the [captured cutter playtest](docs/CUTTER-SALVAGE-v3.6.101.md), [cutter boarding playtest](docs/CUTTER-BOARDING-v3.6.100.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -144,6 +144,8 @@ From the same wreck card, strip parts and plate or try to tow a hull intact. A l
 
 **Lead the rescue.** Select **Follow lead on the map** once an investigator verifies a sighting. Fly to the marked system and open **Crew emergencies** to offer safe passage for the crew’s release or engage the pirate cutter. After surrender, choose up to three fit crew to board before the window closes. The team can be injured or driven back. Once the captives are ashore, take the pirates into custody or release them.
 
+**Recover the cutter.** After boarding succeeds and the pirates are cleared, find the hull under **Bridge → Wrecks and prizes**. Strip it for cargo, hire a yard tow, or dispatch a company tug. A licensed yard can refit and register the cutter before you sell it from the berth or add it to the fleet.
+
 | Written recruit | Where to meet them | What to expect |
 | --- | --- | --- |
 | Juno Okafor | Kejik Gate simulator booth from day 8 | A young navigator whose Patrol record can catch up with her. |
@@ -282,6 +284,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.101 — Captured cutter recovery
+
+Secured cutters carry battle damage into salvage and the yard. You can strip a cutter for parts or tow it intact, refit it, register it under salvage title, and sell or commission it. [Captured cutter playtest](docs/CUTTER-SALVAGE-v3.6.101.md)
 
 ### v3.6.100 — Boarding and pirate custody
 
