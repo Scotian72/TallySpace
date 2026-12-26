@@ -43,7 +43,8 @@ export function noteDisabledHull(s, fight) {
   const board = s.salvageRegistry;
   const from = s.ship.travelPlan?.from ?? s.ship.location;
   const to = s.ship.travelPlan?.to ?? from;
-  if (board.sites.length >= recent && !board.sites.some(({ expires, recovered }) => recovered || expires < s.day)) return null;
+  const canDiscard = ({ id, expires, recovered }) => !s.tugHasWreck?.(id) && (recovered || expires < s.day);
+  if (board.sites.length >= recent && !board.sites.some(canDiscard)) return null;
   const kind = Object.hasOwn(labels, fight.enemy) ? fight.enemy : 'raiders';
   const registered = !lawful(kind);
   const type = labels[kind];
@@ -54,7 +55,7 @@ export function noteDisabledHull(s, fight) {
     hull: clamp(Math.round(fight.enemyHull), 1, 100), drive: clamp(Math.round(fight.enemyDrive), 0, 100),
     people: 1 + Number(fight.enemyHull > 30 && seed % 3 === 0),
     parts: fight.enemyHull > 50 ? 14 : 8, metal: fight.enemyHull > 50 ? 17 : 11, recovered: null });
-  if (board.sites.length > recent) board.sites.splice(board.sites.findLastIndex(({ expires, recovered }) => recovered || expires < s.day), 1);
+  if (board.sites.length > recent) board.sites.splice(board.sites.findLastIndex(canDiscard), 1);
   s.ship.historyLog.unshift(`Day ${s.day}: Disabled ${name} on the ${systemById[from].short} approach.`);
   s.ship.historyLog.length = Math.min(100, s.ship.historyLog.length);
   return name;
@@ -78,6 +79,7 @@ function cuts(s, wreck) {
 }
 
 function siteBlocker(s, wreck) {
+  if (s.tugHasWreck?.(wreck.id)) return 'A company tug has this wreck reserved.';
   if (wreck.recovered) return 'The site has already been worked.';
   if (s.day > wreck.expires) return 'The wreck has drifted off the recorded bearing.';
   if (!inReach(s, wreck)) return wreck.from === wreck.to ? 'Return to this approach to work the hull.' : 'Travel the recorded lane to reach the hull.';
@@ -236,7 +238,7 @@ function towQuote(s, wreck) {
   const skill = s.getBestCrew('engineering')?.effectiveSkill('engineering') ?? 30;
   const chance = clamp(Math.round(28 + skill * 0.52 + wreck.hull / 4), 20, 91);
   const blocker = siteBlocker(s, wreck) ?? (wreck.hull < 18 ? 'The hull would break up under tow.'
-    : wreck.towFailed ? 'The failed tow tore the hardpoints off.' : s.salvageRegistry.prize ? 'Settle the current prize first.'
+    : wreck.towFailed ? 'The failed tow tore the hardpoints off.' : s.salvageRegistry.prize || s.tugHasPendingPrize?.() ? 'Settle the current prize first.'
     : moreFuel(s, 1));
   return { chance, blocker };
 }
@@ -270,7 +272,7 @@ function officialPort(s, port) {
   return !systemById[port].wild && !Object.hasOwn(SHADOW_PORTS, port) && s.securityOf(port) >= 45 && !isHostile(s, port);
 }
 
-function claimPort(s, prize, port) {
+export function claimPort(s, prize, port) {
   return lawful(prize.kind) ? officialPort(s, port) && s.hasShipyard(port) : Object.hasOwn(SHADOW_PORTS, port) && !isHostile(s, port);
 }
 

@@ -8,7 +8,7 @@ const loads = {
   armor: { reactive: 4, other: 0 },
   sensors: { basic: 1, nav: 2, passive: 2, array: 4, other: 3 },
   hardpoints: { none: 0, light: 2, heavy: 4, rail: 7, missiles: 3, needle: 5, rackBank: 4, screen: 4, other: 2 },
-  mission: { empty: 0, lab: 4, drones: 5, jammer: 5, probes: 3, other: 0 },
+  mission: { empty: 0, lab: 4, drones: 5, jammer: 5, probes: 3, towWinch: 4, heavyTow: 8, other: 0 },
   quarters: { comfort: 1, other: 0 }
 };
 const defaults = { drive: 'standard', hold: 'standard', armor: 'standard', sensors: 'nav', hardpoints: 'light', mission: 'empty', quarters: 'standard' };

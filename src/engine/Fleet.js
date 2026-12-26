@@ -8,6 +8,7 @@ import { safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js'
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { recordCrewRelations } from './CrewRelations.js';
 import { formatTallies } from '../currency.js';
+import { recordTugCost } from './TugOperations.js';
 import Ship from './Ship.js';
 import { loadOperations, recordOperations } from './OperatingAccounts.js';
 import { loadUtilization, noteSuitableOffer } from './FleetUtilization.js';
@@ -204,6 +205,7 @@ export function spend(s, entry, amount, key, outpostField) {
   Demand.recordFleetCost(s, entry, key, amount);
   Mining.recordFleetCost(s, entry, key, amount);
   SurveyExpeditions.recordCost(s, entry, amount);
+  recordTugCost(s, entry, key, amount);
 }
 
 export function fundsToday(s, entry) {
@@ -404,6 +406,10 @@ export function fleetStatus(s, entry) {
   if (frontierFreight) return { code: 'route', text: frontierFreight };
   const { ship } = entry;
   const plan = ship.travelPlan;
+  const recovery = s.getTugAssignment(entry.id);
+  if (recovery) return { code: recovery.paused ? 'stuck' : 'route', text: recovery.paused ?? (plan
+    ? `Recovery flight to ${systemById[plan.to].short} · ${plan.daysRemaining} days`
+    : `Recovery at ${systemById[ship.location].short} · planned delivery day ${recovery.eta}`) };
   const circuit = s.getFreightCircuit(entry.id);
   if (circuit) {
     const run = s.freightCircuits[circuit.id].active;
@@ -770,6 +776,7 @@ export function setFleetPost(s, entryId, crewIndex, postId) {
 export function setFleetOrder(s, entryId, field, value) {
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
+  if (['hold', 'sendTo', 'focus'].includes(field) && s.getTugAssignment(entry.id)) return s.say('Recall the tow from the chart first.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getDevelopmentAssignment(entry.id)) return s.say('Release the project supplier first.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getSurveyAssignment(entry.id)) return s.say('Recall the survey expedition first.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getMiningAssignment(entry.id)) return s.say('Change or release the mining assignment from its claim card.', false);
@@ -1032,6 +1039,7 @@ export function surrenderFlagship(s, replacementId) {
 
 export function yardDutyBlocker(s, entry, selling = false) {
   const end = selling ? ' before selling this ship.' : ' first.';
+  if (s.getTugAssignment(entry.id)) return 'Recall or finish the tow' + end;
   if (ServiceRoutes.routeAssignment(s, entry)) return 'Reassign or end the scheduled service' + end;
   if (s.getSurveyAssignment(entry.id)) return 'Recall the survey expedition' + end;
   if (s.getDevelopmentAssignment(entry.id)) return 'Release the project supplier' + end;
@@ -1156,6 +1164,7 @@ function fleetDay(s, entry, wasUnderway) {
   Demand.recordFleetCost(s, entry, 'wages', payroll);
   Mining.recordFleetCost(s, entry, 'wages', payroll);
   SurveyExpeditions.recordCost(s, entry, payroll);
+  recordTugCost(s, entry, 'wages', payroll);
   if (docked || justLaunched) spend(s, entry, fleetBerth(s, ship), 'fees');
   if (docked) {
     Debt.inspectHull(s, entry.id, ship);
@@ -1225,6 +1234,7 @@ function crewDay(s, entry, mods, docked, alongsidePort) {
 }
 
 function portDay(s, entry, view) {
+  if (s.getTugAssignment(entry.id)) return;
   const { ship, orders } = entry;
   const { rng } = s;
   const here = systemById[ship.location];

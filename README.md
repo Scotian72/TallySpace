@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.94**. See the [Vesta bid and prize recovery playtest](docs/VESTA-PRIZES-v3.6.94.md), [intelligence playtest](docs/INTELLIGENCE-v3.6.93.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.95**. See the [tug and escort playtest](docs/TUG-OPERATIONS-v3.6.95.md), [Vesta bid and prize recovery playtest](docs/VESTA-PRIZES-v3.6.94.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -133,6 +133,8 @@ Generated applicants appear under **Crew** at each port. Their backgrounds shape
 Respond to distress calls along shipping lanes for a chance to meet procedural survivors. After an enemy ship surrenders with a disabled hull or drive, **Bridge → Wrecks and prizes** lets you take surviving crew into temporary custody. At a port, release them, hand them over where there is a lawful authority, or offer a paid berth they can refuse.
 
 From the same wreck card, strip parts and plate or try to tow a hull intact. A lawful shipyard charges a fee to register an eligible salvage prize. Seized convoy and patrol ships require an off-book port and bring enforcement risk.
+
+**Company tugs.** Fit a Recovery Winch or Heavy Recovery Rig in a ship’s mission bay, assign a captain and crew, then open **Bridge → Tug dispatch**. Accept a funded tow, strip a recorded wreck for parts, or deliver an intact hull to a suitable berth. Quote hired cover, an armed company escort or an unescorted run. The recovery ledger tracks income, wages, fuel used, berth fees, cover, provisions and combat damage.
 
 | Written recruit | Where to meet them | What to expect |
 | --- | --- | --- |
@@ -272,6 +274,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.95 — Company tugs and recovery escorts
+
+Fit a tug and dispatch it from the map to work a salvage bearing or tow a casualty for paying clients. Tows slow the ships and expose them to raids. Company escorts fly alongside, and hired cover has an up-front price. Completed and failed recoveries have itemized operating receipts. [Tug and escort playtest](docs/TUG-OPERATIONS-v3.6.95.md)
 
 ### v3.6.94 — Register-backed bids and salvage prizes
 

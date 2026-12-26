@@ -144,6 +144,8 @@ export const COMPONENTS = {
       probes: { name: 'Survey probe rack', price: 18000, effects: { cargo: -10, success_Scouting: 4 }, blurb: 'Four expendable probes, or six on a tender. Take a fix without burning survey fuel.' },
       lab: { name: 'Field laboratory', price: 34000, effects: { cargo: -22, success_Survey: 8, success_Prospecting: 6 }, blurb: 'Runs fleet research when the sensors are working. Costs 22 cargo space.' },
       drones: { name: 'Multi-role drone bay', price: 46000, effects: { cargo: -32 }, blurb: 'Deploy uncrewed strike, screen, repair or mining sorties from one pool of stores. Flight tenders carry more.' },
+      towWinch: { name: 'Recovery winch', price: 22000, effects: { cargo: -12, towCapacity: 2 }, blurb: 'Tow light hulls. Recovery tractors and heavy frames can pull more.' },
+      heavyTow: { name: 'Heavy recovery rig', yard: 'breakwater-hook', price: 42000, effects: { cargo: -25, towCapacity: 3 }, blurb: 'For heavy prizes on a tractor or heavy frame. Requires a working drive and reactor under load.' },
       jammer: { name: 'Electronic warfare bay', price: 32000, effects: { cargo: -15 }, blurb: 'Spoils incoming guided missiles while sensors are working. Adds no protection against direct fire.' }
     }
   },

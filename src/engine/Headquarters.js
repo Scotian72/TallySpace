@@ -25,6 +25,8 @@ function assignmentOf(s, unit, group) {
   if (group) return group.name;
   if (!unit.entry) return null;
   const { id, entry } = unit;
+  const tug = s.getTugAssignment(id);
+  if (tug) return (tug.tug === id ? 'Tug · ' : 'Tug escort · ') + tug.name;
   const circuit = s.getFreightCircuit(id);
   if (circuit) return circuit.name;
   const earned = fleetAssignment(s, entry);

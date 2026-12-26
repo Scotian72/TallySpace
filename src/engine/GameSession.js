@@ -61,6 +61,7 @@ import { crewRelationships, identifyCrew, loadCrewRelations, newRelations, recor
 import * as Campaign from './Campaign.js';
 import * as Circuits from './FreightCircuits.js';
 import * as Wrecks from './SalvageRegistry.js';
+import * as Tugs from './TugOperations.js';
 import * as Hq from './CompanyHq.js';
 import * as OfficeDesk from './OfficeDesk.js';
 import * as Development from './CompanyDevelopment.js';
@@ -160,6 +161,7 @@ export default class GameSession {
     this.outposts = Outpost.newOutposts();
     this.freightCircuits = Circuits.newFreightCircuits();
     this.salvageRegistry = Wrecks.newSalvageRegistry();
+    this.tugBook = Tugs.newTugBook();
     this.raidResponse = [];
     this.pirateProtection = PirateProtection.newPirateProtection();
     this.frontierFreight = FrontierFreight.newFreight();
@@ -422,6 +424,7 @@ export default class GameSession {
     s.outposts = Outpost.loadOutposts(s, data.outposts);
     s.freightCircuits = Circuits.loadFreightCircuits(s, data.freightCircuits);
     s.salvageRegistry = Wrecks.loadSalvageRegistry(data.salvageRegistry, s.day);
+    s.tugBook = Tugs.loadTugs(data.tugBook, s.day);
     s.raidResponse = RaidResponse.loadRaidResponse(data.raidResponse, s.day);
     s.pirateProtection = PirateProtection.loadProtection(data.pirateProtection, s.day);
     FrontierFreight.loadFreight(s, data.frontierFreight);
@@ -494,6 +497,7 @@ export default class GameSession {
       outposts: deepCopy(Outpost.saveOutposts(this.outposts)),
       freightCircuits: deepCopy(this.freightCircuits),
       salvageRegistry: deepCopy(this.salvageRegistry),
+      tugBook: deepCopy(this.tugBook),
       raidResponse: deepCopy(this.raidResponse),
       pirateProtection: deepCopy(this.pirateProtection),
       frontierFreight: deepCopy(this.frontierFreight),
@@ -1543,6 +1547,7 @@ export default class GameSession {
   getMiningAssignment(id) { return Mining.fleetClaim(this, id); }
   isMiningEscort(id) { return Mining.isCompanyEscort(this, id); }
   getOtherRegularDuty(id) {
+    if (Tugs.tugAssignment(this, id)) return 'Tug recovery';
     const circuit = this.getFreightCircuit(id);
     if (circuit) return circuit.name;
     const frontier = this.getOutpostAssignment(id);
@@ -1559,6 +1564,13 @@ export default class GameSession {
   getPrizeRecovery() { return Wrecks.prizeView(this); }
   recoverPrize(action, id) { return Wrecks.recoverPrize(this, action, id); }
   getCustodyCargo() { return Wrecks.custodySpace(this); }
+  getTugAssignment(id) { return Tugs.tugAssignment(this, id); }
+  getTugView(region) { return Tugs.tugView(this, region); }
+  getTowQuote(job, tug, cover) { return Tugs.towQuote(this, job, tug, cover); }
+  dispatchTug(job, tug, cover) { return this.guard() ?? Tugs.dispatchTug(this, job, tug, cover); }
+  tugAction(action, arg) { return this.guard() ?? Tugs.tugAction(this, action, arg); }
+  tugHasWreck(id) { return Tugs.wreckReserved(this, id); }
+  tugHasPendingPrize() { return Tugs.prizeReserved(this); }
   getRaidResponse(region) { return RaidResponse.raidResponseView(this, region); }
   payRaidWarrant(region) { return RaidResponse.payWarrant(this, region); }
   getPirateProtection(region) { return PirateProtection.protectionView(this, region); }
@@ -2222,6 +2234,7 @@ export default class GameSession {
     Growth.checkRaises(this);
     RemoteFleetCombat.openDueContacts(this);
     Fleet.runFleetDay(this);
+    Tugs.advanceTugs(this);
     SurveyExpeditions.closeLost(this);
     Mining.miningDay(this);
     ServiceRoutes.serviceDay(this);

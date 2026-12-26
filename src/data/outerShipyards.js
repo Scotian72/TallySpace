@@ -52,7 +52,7 @@ const classAt = (name, maker, yard, design, blurb) => ({ name, maker, yard, desi
 
 export const OUTER_SHIP_CLASSES = {
   shoalTractor: classAt('Shoal tractor', 'Hooklight Refit', 'breakwater-hook',
-    { frame: 'tractor', drive: 'shuntCruise', hold: 'recoveryBraces', armor: 'standard', sensors: 'nav', hardpoints: 'none', quarters: 'bunks' },
+    { frame: 'tractor', drive: 'shuntCruise', hold: 'recoveryBraces', armor: 'standard', sensors: 'nav', hardpoints: 'none', mission: 'towWinch', quarters: 'bunks' },
     'A lean freighter that suits repeated pickup runs or an inexpensive breaker expedition.'),
   leeGuard: classAt('Lee guard cutter', 'Hooklight Refit', 'breakwater-hook',
     { frame: 'leeguard', drive: 'shuntCruise', hold: 'standard', armor: 'spaced', sensors: 'nav', hardpoints: 'hooklightScreen', mission: 'jammer', quarters: 'bunks' },

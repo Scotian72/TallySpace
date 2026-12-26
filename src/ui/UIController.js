@@ -5,6 +5,8 @@ import { carrierBranches, carrierOperation } from '../engine/CompanyMarket.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_TIERS } from '../data/companies.js';
 import { companyOffer } from './CompanyWork.js';
 import { informedBid, investigationPanel, profileLink, profilesPanel } from './IntelligenceUI.js';
+import { tugPanel } from './TugUI.js';
+import { towCapacity } from '../engine/TugOperations.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
 import { LONG_ROAD_CALL, LONG_ROAD_RESOLUTIONS } from '../data/longRoad.js';
@@ -338,6 +340,12 @@ export default class UIController {
       this.dispatch(target.dataset.action, target.dataset.arg, target);
     });
     document.addEventListener('submit', (e) => {
+      if (e.target.matches('[data-tug-quote]')) {
+        e.preventDefault();
+        this.tugDraft = Object.fromEntries(new FormData(e.target));
+        this.onAction('render');
+        return;
+      }
       if (e.target.matches('[data-colony-supply-budget]')) {
         e.preventDefault();
         this.onAction('colony-supply-budget', Object.fromEntries(new FormData(e.target)));
@@ -1970,6 +1978,8 @@ export default class UIController {
           ${this.chartLookupPanel(s)}
           ${!this.mapOverview && known && s.fleet.length ? this.dispatchPanel(s, mapDispatch, this.mapSelection, remotePlot) : ''}
           ${map}
+          <a class="link-btn" href="#tug-operations">Tug dispatch ▸</a>
+          ${tugPanel(s, this.mapOverview ? null : viewRegion, this.tugDraft)}
           ${this.wreckRegistryPanel(s, this.mapOverview ? null : viewRegion)}
           ${this.raidWarrantsPanel(s, this.mapOverview ? null : viewRegion)}
           ${this.pirateProtectionPanel(s, this.mapOverview ? null : viewRegion)}
@@ -2921,7 +2931,7 @@ export default class UIController {
     </details>`;
   }
 
-  statLine(stats) {
+  statLine(stats, design) {
     const pctDelta = (v, invert = false) => { const p = Math.round((v - 1) * 100); if (!p) return 'standard'; const good = invert ? p < 0 : p > 0; return `<span class="${good ? 'good' : 'bad'}">${p > 0 ? '+' : ''}${p}%</span>`; };
     return `<div class="ship-facts ship-facts--compact">
       <div><span>Crew</span><strong>${stats.minCrew}–${stats.maxCrew}</strong></div>
@@ -2933,6 +2943,7 @@ export default class UIController {
       <div><span>Hull damage</span><strong>${pctDelta(stats.damage, true)}</strong></div>
       <div><span>Upgrade slots</span><strong>${stats.utilitySlots}</strong></div>
       <div><span>Weapons</span><strong>${stats.hasWeapons ? 'Yes' : '<span class="bad">None</span>'}</strong></div>
+      ${towCapacity(design) ? `<div><span>Tow rating</span><strong>${towCapacity(design)}</strong></div>` : ''}
     </div>`;
   }
 
@@ -3105,7 +3116,7 @@ export default class UIController {
         <p class="subtext">${esc(cls.name)} · ${esc(cls.maker)} · ${l.ageYears} years old · condition ~${l.condition}%</p>
         <p>${esc(cls.blurb)}</p>
         ${l.quirks.length ? `<div class="tags">${l.quirks.map((qk) => `<span class="tag">${esc(qk)}</span>`).join('')}</div>` : ''}
-        ${this.statLine(stats)}
+        ${this.statLine(stats, cls.design)}
         ${this.dealHtml(q, { action: 'buy-ship', arg: l.id })}
         ${this.fleetDealHtml(s.quoteFleetShip({ price: l.price }), { action: 'fleet-buy', arg: l.id })}
       </li>`;
@@ -3131,7 +3142,7 @@ export default class UIController {
         <div class="designer__view">
           ${shipProfile(d, { label: 'Your design', seed: this.designName || 'design' })}
           <p class="subtext">${esc(FRAMES[d.frame].blurb)}</p>
-          ${this.statLine(stats)}
+          ${this.statLine(stats, d)}
           <p class="subtext">Reactor demand ${stats.power.demand}/${stats.power.capacity} · ${stats.power.margin >= 0 ? stats.power.margin + ' reserve' : 'over budget by ' + -stats.power.margin}</p>
           ${stats.probeCapacity ? `<p class="subtext">${stats.probeCapacity} survey probes</p>` : ''}
           ${stats.missileCapacity || stats.droneCapacity ? `<p class="subtext">${[stats.missileCapacity ? stats.missileCapacity + ' missile volleys' : '', stats.droneCapacity ? stats.droneCapacity + ' drone sorties' : ''].filter(Boolean).join(' · ')}</p>` : ''}

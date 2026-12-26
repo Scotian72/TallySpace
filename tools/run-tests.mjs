@@ -67,6 +67,8 @@ import * as Course from '../src/engine/Course.js';
 import { recordSurveyJob } from '../src/engine/SurveyCharts.js';
 import { LONG_ROAD } from '../src/data/longRoad.js';
 import * as Combat from '../src/engine/Combat.js';
+import { noteDisabledHull } from '../src/engine/SalvageRegistry.js';
+import { towCapacity } from '../src/engine/TugOperations.js';
 import * as Trade from '../src/engine/Trade.js';
 import * as Yard from '../src/engine/Shipyard.js';
 import { fleetAcquisition, yardComparison } from '../src/engine/YardComparison.js';
@@ -12373,6 +12375,102 @@ test('PRZ4 a lane tow costs an extra day and arrives at the actual destination a
   assert.equal(g.ship.location, 'arclight-yard');
   assert.equal(g.getPrizeRecovery().prize.at, true);
   assert.equal(g.getPrizeRecovery().prize.port, 'arclight-yard');
+});
+
+function tugCareer(seed) {
+  const g = newFleetCommandGame({ seed, shipCount: 3, hulls: ['shoalTractor', 'warden'] });
+  for (const entry of g.fleet) {
+    entry.ship.location = 'arclight-yard';
+    entry.ship.fuel = g.fleetView(entry).getFuelCapacity();
+  }
+  return g;
+}
+
+function finishTugJob(g) {
+  for (let i = 0; g.tugBook.jobs.length && i < 40; i++) {
+    if (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((row) => !row.disabledReason));
+    else g.advanceDay();
+  }
+  assert.equal(g.tugBook.jobs.length, 0);
+  return g.tugBook.receipts[0];
+}
+
+test('TUG1 hired protection saves a paid tow an unescorted captain loses', () => {
+  for (const protection of ['none', 'hire']) {
+    const g = tugCareer(1848);
+    const [tug] = g.fleet;
+    const offer = g.getTugView('reach').paid[0];
+    const quote = g.getTowQuote(offer.key, tug.id, protection);
+    assert.equal(quote.blocker, null);
+    assert.equal(quote.holdOdds > 50, protection === 'hire');
+    assert.ok(g.dispatchTug(offer.key, tug.id, protection).ok);
+    assert.equal(g.tugBook.desks.arclight.cash, offer.cash - offer.fee);
+    const receipt = finishTugJob(g);
+    assert.equal(g.ship.location, 'new-canaan');
+    assert.equal(receipt.attacks, 1);
+    assert.ok(receipt.damage > 0);
+    assert.ok(receipt.costs.wages > 0 && receipt.fuelUsed > 0);
+    if (protection === 'hire') {
+      assert.equal(receipt.paid, offer.fee);
+      assert.equal(receipt.repelled, 1);
+      assert.ok(receipt.net > 0 && receipt.costs.fees >= quote.hireFee);
+    } else {
+      assert.equal(receipt.paid, 0);
+      assert.ok(receipt.net < 0);
+      assert.equal(g.tugBook.desks.arclight.cash, offer.cash);
+    }
+  }
+});
+
+test('TUG2 an armed company escort travels with the tug and both ships’ costs survive reload', () => {
+  let g = tugCareer(1856);
+  const [tug, escort] = g.fleet;
+  const offer = g.getTugView('reach').paid[0];
+  assert.equal(towCapacity(tug.ship.design), 3);
+  assert.match(g.getTowQuote(offer.key, escort.id, 'none').blocker, /tow rating/);
+  assert.ok(g.dispatchTug(offer.key, tug.id, escort.id).ok);
+  assert.match(g.fleetCommandAction('ship-dispatch', escort.id, 'hollow-drift', 'hold').message, /regular route/);
+  g.advanceDay();
+  assert.equal(tug.ship.travelPlan.to, escort.ship.travelPlan.to);
+  assert.equal(tug.ship.travelPlan.daysRemaining, escort.ship.travelPlan.daysRemaining);
+  g = roundTrip(g);
+  assert.equal(g.getTugAssignment(escort.id).tug, tug.id);
+  const receipt = finishTugJob(g);
+  assert.equal(receipt.repelled, 1);
+  assert.equal(receipt.paid, offer.fee);
+  assert.ok(receipt.costs.wages > 5000);
+  assert.equal(g.getFleetShip(escort.id).ship.location, offer.to);
+  assert.equal(g.getFleetShip(tug.id).ship.location, offer.to);
+  assert.equal(roundTrip(g).tugBook.receipts[0].net, receipt.net);
+});
+
+test('TUG3 a reserved wreck can be towed intact or stripped, and the flagship collects stored salvage at its berth', () => {
+  for (const mode of ['tow', 'strip']) {
+    let g = tugCareer(1850);
+    g.ship.location = 'arclight-yard';
+    noteDisabledHull(g, { enemy: 'raiders', enemyHull: 61, enemyDrive: 28 });
+    const [wreck] = g.getSalvageRegistry('reach');
+    const [tug] = g.fleet;
+    assert.ok(g.dispatchTug(`${mode}|${wreck.id}`, tug.id, 'none').ok);
+    assert.match(g.recoverWreck(wreck.id, 'lockers').message, /reserved/);
+    assert.ok(g.travel('new-canaan').ok);
+    g = roundTrip(g);
+    const receipt = finishTugJob(g);
+    assert.equal(receipt.paid, 0);
+    assert.ok(receipt.net < 0 && !receipt.failure);
+    if (mode === 'tow') {
+      assert.equal(g.getPrizeRecovery().prize.port, 'arclight-yard');
+      assert.equal(g.getPrizeRecovery().prize.licensed, true);
+    } else {
+      const { parts, metals } = g.tugBook.bins['arclight-yard'];
+      assert.equal(g.tugAction('collect', 'arclight-yard').ok, false);
+      g.ship.location = 'arclight-yard';
+      assert.ok(g.tugAction('collect', 'arclight-yard').ok);
+      assert.equal(g.market.hold.parts.qty, parts);
+      assert.equal(g.market.hold.metals.qty, metals);
+      assert.equal(g.tugBook.bins['arclight-yard'], undefined);
+    }
+  }
 });
 
 let failed = 0;

@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.94)
+## 1. Where things stand (v3.6.95)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.95 adds configurable company tugs, remote wreck recovery, client-funded tow jobs and a recovery ledger. Players can pay for cover or dispatch a staffed escort alongside the tug. [Playtest and costs](TUG-OPERATIONS-v3.6.95.md)
 
 V3.6.94 connects a verified carrier register to the Vesta bid and gives Marrow a commercial response to exposure or loss. Flagship combat can leave a prize that can be salvaged, registered or commissioned off-book. Prisoners have generated identities and can refuse a berth. [Playtest and mechanics](VESTA-PRIZES-v3.6.94.md)
 
