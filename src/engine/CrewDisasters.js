@@ -10,7 +10,7 @@ import { recordPosting } from './CrewCareer.js';
 import { noteLossWreck } from './SalvageRegistry.js';
 import { holdFree } from './Trade.js';
 import { bookFlagshipFinance } from './OperatingAccounts.js';
-import { changeStanding, travelDelay } from './Reach.js';
+import { changeStanding, standingOf, travelDelay } from './Reach.js';
 import { isGateLane } from './Regions.js';
 import { isHostile } from './Factions.js';
 import { formatTallies as money } from '../currency.js';
@@ -189,9 +189,95 @@ function collect(s, record, port, reportText) {
   close(s, record, `${reportText} Find them in Former crew.`);
 }
 
+function flagshipRescue(s, record) {
+  const lead = record.search?.lead;
+  if (!lead || lead.until < s.day || record.search.mission || !unrecovered(record).length) return null;
+  const target = lead.port;
+  const arrived = !s.ship.travelPlan && s.ship.location === target;
+  const threat = Math.min(75, Math.max(28, Math.round(70 - s.securityOf(target) * 0.44)));
+  const command = s.ship.captain?.effectiveSkill('command') ?? 35;
+  const age = Math.max(0, s.day - record.searchSince);
+  const chance = Math.round(Math.max(12, Math.min(85, 55 + (command - 50) * 0.85 + (standingOf(s, target) - 50) * 0.18
+    - threat * 0.18 - Math.min(14, age * 0.4))));
+  const slots = unrecovered(record).length * reserve;
+  const blocker = !arrived ? `Fly the flagship to ${short(target)} through day ${lead.until}.`
+    : s.ship.activeContract ? 'Complete the flagship’s current contract.'
+    : holdFree(s) < slots ? `Free ${slots} hold units for the survivors.` : null;
+  const fightBlocker = blocker ?? (s.ship.integrity <= 25 ? 'Repair the flagship’s hull before challenging the cutter.' : null)
+    ?? (s.activeCrew().length < (s.ship.minCrew ?? 1) ? 'The flagship needs a fit crew for the fight.' : null);
+  return { target, arrived, chance, threat, blocker, fightBlocker, talked: lead.talked === true };
+}
+
+export function crewRescueChartMarks(s) {
+  return s.crewDisasters.cases.flatMap((record) => {
+    const lead = record.search?.lead;
+    return lead?.until >= s.day && !record.search.mission && unrecovered(record).length ? [{ name: record.name, clue: lead.port, rescue: true }] : [];
+  });
+}
+
+function confrontCaptors(s, record, action) {
+  const quote = flagshipRescue(s, record);
+  if (!quote) return s.say('A current investigator’s lead is required for a personal rescue.', false);
+  if (action === 'fight-rescue') {
+    if (quote.fightBlocker) return s.say(quote.fightBlocker, false);
+    if (!s.startFlagshipCrewRescue(record.id, quote.threat)) return s.say('The cutter could not be engaged.', false);
+    Object.assign(record.search, { flown: true, lead: null });
+    const text = `The flagship has engaged the cutter holding ${record.name}’s crew near ${short(quote.target)}.`;
+    report(s, record, text);
+    return { ok: true, message: text };
+  }
+  if (quote.blocker) return s.say(quote.blocker, false);
+  if (quote.talked) return s.say('The pirates have closed the channel.', false);
+  if (s.rng.int(1, 100) <= quote.chance) {
+    const text = `The captors accepted safe passage and released ${unrecovered(record).length} crew at ${short(quote.target)}.`;
+    collect(s, record, quote.target, text);
+    return { ok: true, message: text };
+  }
+  const lead = record.search.lead;
+  Object.assign(lead, { talked: true, until: Math.min(lead.until, s.day + 2) });
+  const text = `The captors refused safe passage and closed the channel. Their cutter departs after day ${lead.until}.`;
+  report(s, record, text);
+  return { ok: true, message: text };
+}
+
+export function finishFlagshipCrewRescue(s, fight, outcome) {
+  const record = s.crewDisasters.cases.find(({ id, phase }) => id === fight.rescueCase && ['missing', 'untraced'].includes(phase));
+  if (!record || !unrecovered(record).length) return null;
+  const won = outcome === 'surrendered';
+  const risk = won ? Math.max(0, Math.round((55 - fight.enemyHull) * 0.65))
+    : ({ beaten: 44, fled: 18, drawn: 24, won: 22 })[outcome] ?? 0;
+  const fallen = [];
+  if (risk) {
+    for (const row of unrecovered(record)) {
+      if (s.rng.int(1, 100) > risk) continue;
+      fallen.push(row.name);
+      markDead(s, record, row, won ? 'when the cutter’s compartments breached' : 'during the flagship’s failed rescue');
+    }
+  }
+  let text;
+  let recovered = 0;
+  if (won) {
+    recovered = unrecovered(record).length;
+    text = recovered ? `The flagship brought ${recovered} ${recovered === 1 ? 'survivor' : 'survivors'} ashore at ${short(s.ship.location)}.`
+      : 'The cutter surrendered. None of the missing crew survived.';
+    if (recovered) collect(s, record, s.ship.location, text);
+    else close(s, record, text);
+  } else {
+    const count = unrecovered(record).length;
+    text = count ? `The flagship recovered nobody. ${count} ${count === 1 ? 'crew member remains' : 'crew members remain'} missing.`
+      : 'The flagship recovered nobody. The missing crew are confirmed dead.';
+    if (count) {
+      Object.assign(record, { phase: 'untraced', due: null });
+      report(s, record, text);
+    } else close(s, record, text);
+  }
+  return { recovered, deaths: fallen.length, changes: fallen.length ? [text, `Confirmed lost: ${fallen.join(', ')}.`] : [text] };
+}
+
 export function disasterAction(s, action, id, shipId) {
   const record = s.crewDisasters.cases.find((row) => row.id === Number(id));
   if (!record || record.phase === 'closed') return s.say('Choose an active crew emergency.', false);
+  if (action === 'parley-rescue' || action === 'fight-rescue') return confrontCaptors(s, record, action);
   if (['hire-tracer', 'send-search', 'abort-search'].includes(action)) {
     const result = orderPursuit(s, record, action, shipId);
     if (result.blocker) return s.say(result.blocker, false);
@@ -277,7 +363,7 @@ export function crewDisasterDay(s) {
 }
 
 export function disasterView(s) {
-  return s.crewDisasters.cases.map((row) => ({ ...row, pursuit: pursuitView(s, row), pay: s.company.cash >= row.fee,
+  return s.crewDisasters.cases.map((row) => ({ ...row, personal: flagshipRescue(s, row), pursuit: pursuitView(s, row), pay: s.company.cash >= row.fee,
     ...(row.phase === 'pods' ? { rescueBlocker: flagshipBlocker(s, row), responders: s.fleet.map((entry) => responderQuote(s, row, entry)).filter(Boolean) } : {}) }));
 }
 

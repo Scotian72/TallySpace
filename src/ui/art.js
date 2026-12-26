@@ -279,11 +279,12 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     </g>`;
   }).join('');
 
-  const recoverySvg = recovery.map(({ name, clue }) => {
+  const recoverySvg = recovery.map(({ name, clue, rescue }) => {
     const port = systemById[clue];
-    return `<g transform="translate(${port.x - 18} ${port.y - 18})" role="img" aria-label="Last sighting of ${attr(name)}">
-      <title>Last sighting of ${attr(name)}</title><circle r="7" fill="#54272a" stroke="#fb923c" stroke-width="1.5"/>
-      <text class="node-mark" y="3">?</text></g>`;
+    const label = rescue ? `Crew rescue lead for ${name}` : `Last sighting of ${name}`;
+    return `<g transform="translate(${port.x - 18} ${port.y - 18})" role="img" aria-label="${attr(label)}">
+      <title>${attr(label)}</title><circle r="7" fill="${rescue ? '#203a49' : '#54272a'}" stroke="${rescue ? '#67e8f9' : '#fb923c'}" stroke-width="1.5"/>
+      <text class="node-mark" y="3">${rescue ? '!' : '?'}</text></g>`;
   }).join('');
 
   const carrierSvg = traffic.map(({ from, to, name, progress: transit }) => {

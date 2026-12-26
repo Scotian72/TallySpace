@@ -48,6 +48,7 @@ const labels = { pods: 'In escape pod', aboard: 'Aboard the flagship', carrier: 
 function searchPanel(row, action) {
   const search = row.pursuit;
   const { lead, mission, investigator, hire, fleets, lastPort } = search;
+  const contact = row.personal;
   return `<h4>Missing crew</h4>
     <p>${lead ? `Verified sighting near ${esc(short(lead.port))} · usable through day ${lead.until}.`
       : `Last known trail near ${esc(short(lastPort))}.`}
@@ -62,7 +63,15 @@ function searchPanel(row, action) {
     ${!mission && !fleets.length && !search.flown ? '<p class="subtext">Form and crew an auxiliary fleet in the Fleet tab to dispatch a search.</p>' : ''}
     ${search.flown && !mission && !lead && (hire || investigator) ? '<p class="subtext">A further recovery attempt needs a verified sighting.</p>' : ''}
     ${search.flown && !mission && !lead && !hire && !investigator ? '<p class="subtext">The available leads are exhausted. This case remains unresolved.</p>' : ''}
-    ${button('plot-supply-port', mission?.port ?? lead?.port ?? lastPort, 'Show search area on map')}`;
+    ${contact?.arrived ? `<div class="card" aria-label="Flagship rescue">
+      <h4>Captor contact</h4>
+      <p>${contact.talked ? 'The cutter is still within reach. The pirates have closed their channel.' : 'A pirate cutter answers on a private channel. The crew are aboard. You can offer safe passage in exchange for their release.'}</p>
+      <div class="controls">${contact.talked ? '' : action('parley-rescue', `Negotiate release · ${contact.chance}%`, contact.blocker)}
+        ${action('fight-rescue', 'Engage the pirate cutter', contact.fightBlocker)}</div>
+      ${contact.fightBlocker ? `<p class="subtext">${esc(contact.fightBlocker)}</p>` : ''}
+      <p class="subtext">Aim for surrender. Heavy damage to the cutter can kill the people held aboard.</p></div>` : contact
+      ? `<p>${button('crew-rescue-chart', contact.target, 'Follow lead on the map')} <span class="subtext">${esc(contact.blocker)}</span></p>`
+      : button('plot-supply-port', mission?.port ?? lastPort, 'Show search area on map')}`;
 }
 
 function incident(s, row) {

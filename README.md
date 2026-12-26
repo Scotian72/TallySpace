@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.98**. See the [missing crew playtest](docs/MISSING-CREW-v3.6.98.md), [salvage HQ playtest](docs/SALVAGE-HQ-v3.6.97.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.99**. See the [flagship rescue playtest](docs/FLAGSHIP-RESCUE-v3.6.99.md), [missing crew playtest](docs/MISSING-CREW-v3.6.98.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -142,6 +142,8 @@ From the same wreck card, strip parts and plate or try to tow a hull intact. A l
 
 **Missing crew.** Once ransom talks end, hire a local investigator or send a crewed auxiliary fleet to the last known port. A verified sighting improves the fleet’s odds and has a deadline. The search card shows the destination, odds and ETA. A fleet can withdraw empty, take damage or lose someone during the attempt.
 
+**Lead the rescue.** Select **Follow lead on the map** once an investigator verifies a sighting. Fly to the marked system and open **Crew emergencies** to offer safe passage for the crew’s release or engage the pirate cutter. A surrender lets you recover surviving captives. Heavy damage to the cutter can kill them, and a cutter that escapes keeps its surviving captives.
+
 | Written recruit | Where to meet them | What to expect |
 | --- | --- | --- |
 | Juno Okafor | Kejik Gate simulator booth from day 8 | A young navigator whose Patrol record can catch up with her. |
@@ -280,6 +282,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.99 — Flagship rescue
+
+Follow a verified lead on the sector chart and confront a pirate cutter with the flagship. Offer safe passage or fight for a surrender. Recovered crew appear in Former crew, and named losses persist. [Flagship rescue playtest](docs/FLAGSHIP-RESCUE-v3.6.99.md)
 
 ### v3.6.98 — Search for missing crew
 

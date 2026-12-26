@@ -879,14 +879,17 @@ export default class GameSession {
   }
   getCombatView() { return Combat.combatView(this); }
   startContactCombat(enemy, threat) { return Combat.startCombat(this, enemy, { threat }); }
+  startFlagshipCrewRescue(id, threat) { return Combat.startCombat(this, 'crew-captors', { threat, rescueCase: id }); }
+  finishFlagshipCrewRescue(fight, outcome) { return CrewDisasters.finishFlagshipCrewRescue(this, fight, outcome); }
   recordContactBattle(enemy, outcome) { return Contacts.recordBattle(this, enemy, outcome); }
   launchCombatSortie(id, mission, carrier) { return CarrierSorties.launchSortie(this, id, mission, carrier); }
   recallCombatSortie(id, carrier) { return CarrierSorties.recallSortie(this, id, carrier); }
   setBattleOrder(id, order, target) { return setBattleOrder(this, id, order, target); }
   combatRound(tactic) {
+    const rescue = this.pendingCombat?.rescueCase;
     const r = Combat.combatRound(this, tactic);
     if (r.ok) this.lastMessage = r.message;
-    if (r.over) Uncharted.settleAmbush(this, r.outcome);
+    if (r.over && !rescue) Uncharted.settleAmbush(this, r.outcome);
     return r;
   }
   plotCourse(to) { return Course.plotCourse(this, to); }
@@ -1595,6 +1598,10 @@ export default class GameSession {
   configureSalvageDesk(form) { return this.guard() ?? SalvageDesk.setSalvageDesk(this, form); }
   pauseSalvageDesk() { return this.guard() ?? SalvageDesk.pauseSalvageDesk(this); }
   getCrewDisasters() { return CrewDisasters.disasterView(this); }
+  getCrewRescueChartMarks() { return CrewDisasters.crewRescueChartMarks(this); }
+  getCrewRescueBattleNames(id) {
+    return this.crewDisasters.cases.find((record) => record.id === id)?.people.filter(({ person }) => person).map(({ name }) => name) ?? [];
+  }
   getMissingCrewFleet(id) { return searchAssignment(this, id); }
   getCrewRescueDuty(id) { return CrewDisasters.disasterDuty(this, id); }
   getCrewPodCargo() { return this.isFleetView ? 0 : CrewDisasters.crewPodCargo(this); }

@@ -175,7 +175,7 @@ export function loadPursuit(raw, day) {
   const future = (value) => dayNumber(value, day + 14);
   const { investigator, lead, mission } = raw;
   if (result.hired && future(investigator?.due) && dayNumber(investigator.chance, 90)) result.investigator = { due: investigator.due, chance: investigator.chance };
-  if (port(lead?.port) && future(lead.until)) result.lead = { port: lead.port, until: lead.until };
+  if (port(lead?.port) && future(lead.until)) result.lead = { port: lead.port, until: lead.until, ...(lead.talked ? { talked: true } : {}) };
   if (result.flown && /^FG-[1-9]\d{0,6}$/.test(mission?.fleet) && port(mission.port)
     && future(mission.eta) && future(mission.until) && mission.eta <= mission.until) {
     result.mission = { fleet: mission.fleet, port: mission.port, eta: mission.eta, until: mission.until, verified: mission.verified === true };

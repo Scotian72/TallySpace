@@ -338,7 +338,7 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.6.98.** Crew emergencies on the Bridge and at HQ now let you investigate missing crew or dispatch a fleet to search after ransom talks break down. An investigator may turn up a time-limited sighting. The fleet can recover the crew, arrive too late or withdraw damaged and empty. Search progress survives reloads and survivors are listed in Former crew. [Missing crew playtest](docs/MISSING-CREW-v3.6.98.md) · [Salvage HQ playtest](docs/SALVAGE-HQ-v3.6.97.md)
+**Current build, v3.6.99.** Crew emergencies let you put a verified sighting on the sector chart and fly the flagship there. You can negotiate release in exchange for safe passage or use the regular combat system to force the captors’ cutter to surrender. Heavy fire and defeat can cost named lives. Survivors go ashore at the recovery port and can be reached through Former crew. [Flagship rescue playtest](docs/FLAGSHIP-RESCUE-v3.6.99.md) · [Missing crew investigation and fleet searches](docs/MISSING-CREW-v3.6.98.md)
 
 **V3.6.95.** Recovery rigs give fitted auxiliaries a tow rating. The Bridge dispatches them to paid work or recorded wrecks with hired cover or an armed company escort. The recovery ledger includes fuel, payroll, cover and combat damage. [Tug playtest](docs/TUG-OPERATIONS-v3.6.95.md)
 

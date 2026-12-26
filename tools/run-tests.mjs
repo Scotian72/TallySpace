@@ -12805,6 +12805,84 @@ test('MCR3 passive missing reports preserve living identities and an expired lea
   assert.equal(g.crewDisasterAction('send-search', id, g.fleetCommand.groups[0].id).ok, false);
 });
 
+function personalRescueLead(seed = 113) {
+  const g = missingCrewFixture(seed);
+  const { id } = g.getCrewDisasters()[0];
+  assert.ok(g.crewDisasterAction('decline', id).ok);
+  assert.ok(g.crewDisasterAction('hire-tracer', id).ok);
+  play(g, 6);
+  assert.equal(g.getCrewDisasters()[0].personal.target, 'kejik-gate');
+  return g;
+}
+
+function flyToCrewLead(g) {
+  assert.ok(g.travel('kejik-gate').ok);
+  play(g, g.ship.travelPlan.daysRemaining);
+  assert.equal(g.ship.location, 'kejik-gate');
+  return g;
+}
+
+test('FCR1 a mapped lead requires the flagship on site and safe passage can free all three crew', () => {
+  const g = personalRescueLead();
+  const { id } = g.getCrewDisasters()[0];
+  assert.deepEqual(g.getCrewRescueChartMarks(), [{ name: 'Watch Bell', clue: 'kejik-gate', rescue: true }]);
+  assert.equal(g.crewDisasterAction('parley-rescue', id).ok, false);
+  flyToCrewLead(g);
+  const cash = g.company.cash;
+  assert.ok(g.crewDisasterAction('parley-rescue', id).ok);
+  assert.equal(g.company.cash, cash);
+  assert.equal(g.getCrewDisasters()[0].phase, 'closed');
+  assert.equal(g.getCrewDepartures().filter((row) => row.port === 'kejik-gate').length, 3);
+  assert.deepEqual(g.getCrewRescueChartMarks(), []);
+});
+
+test('FCR2 refused talks tighten the window and an expired sighting cannot start combat', () => {
+  let g = flyToCrewLead(personalRescueLead(116));
+  const { id } = g.getCrewDisasters()[0];
+  assert.match(g.crewDisasterAction('parley-rescue', id).message, /refused/);
+  g = roundTrip(g);
+  assert.equal(g.getCrewDisasters()[0].pursuit.lead.until, g.day + 2);
+  assert.equal(g.crewDisasterAction('parley-rescue', id).ok, false);
+  play(g, 3);
+  assert.equal(g.crewDisasterAction('fight-rescue', id).ok, false);
+});
+
+test('FCR3 targeted combat rescues captives after a reload and hull fire can kill them even when the cutter surrenders', () => {
+  const arrival = flyToCrewLead(personalRescueLead());
+  const { id } = arrival.getCrewDisasters()[0];
+  for (const controlled of [true, false]) {
+    let g = roundTrip(arrival);
+    assert.ok(g.crewDisasterAction('fight-rescue', id).ok);
+    assert.equal(g.getCombatView().enemy, 'crew-captors');
+    const tactics = controlled ? ['guns', 'guns', 'guns', 'guns', 'guns', 'hail'] : Array(6).fill('close');
+    assert.ok(g.combatRound(tactics.shift()).ok);
+    g = roundTrip(g);
+    assert.equal(g.pendingCombat.rescueCase, id);
+    for (const tactic of tactics) assert.ok(g.combatRound(tactic).ok);
+    assert.equal(g.pendingCombat, null);
+    const result = g.getCrewDisasters()[0];
+    assert.equal(result.phase, 'closed');
+    assert.equal(result.people.filter(({ fate }) => fate === 'dead').length, controlled ? 0 : 1);
+    assert.equal(g.getCrewDepartures().filter((row) => row.port === 'kejik-gate').length, controlled ? 3 : 2);
+    assert.equal(g.lastEventResult.choice, controlled ? 'Crew rescued' : 'Crew rescued with losses');
+  }
+});
+
+test('FCR4 a flagship that loses the fight can lose crew permanently and land no survivors', () => {
+  let g = flyToCrewLead(personalRescueLead(166));
+  const { id } = g.getCrewDisasters()[0];
+  assert.ok(g.crewDisasterAction('fight-rescue', id).ok);
+  for (let n = 0; g.pendingCombat && n < 8; n++) assert.ok(g.combatRound('close').ok);
+  assert.equal(g.lastEventResult.choice, 'Rescue failed');
+  g = roundTrip(g);
+  const result = g.getCrewDisasters()[0];
+  assert.equal(result.phase, 'untraced');
+  assert.equal(result.people.filter(({ fate }) => fate === 'dead').length, 2);
+  assert.equal(result.people.filter(({ fate }) => fate === 'missing').length, 1);
+  assert.equal(g.getCrewDepartures().filter((row) => row.port === 'kejik-gate').length, 0);
+  assert.equal(g.crewDisasterAction('fight-rescue', id).ok, false);
+});
+
 let failed = 0;
 for (const { name, fn } of tests) {
   try {

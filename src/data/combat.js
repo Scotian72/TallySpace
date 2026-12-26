@@ -23,6 +23,12 @@ export const ENEMIES = {
     lose: { cashShare: 0.12, cashMax: 5000, goodsShare: 0.35, morale: -6 },
     blurb: 'They want your cargo, not a fight. Hurt them and they run.'
   },
+  'crew-captors': {
+    name: 'Captors’ cutter', ships: 'a pirate cutter carrying your crew', evasion: 7, armour: 15, breakAt: 73, morale: 53,
+    gunsFromThreat: 0.85, longWeapon: 'cannon', plating: 'light',
+    win: { xp: 12 }, surrender: { xp: 26 }, lose: { morale: -5 },
+    blurb: 'The missing crew are aboard. Force a surrender before the cutter can escape.'
+  },
   convoy: {
     name: 'Convoy escort', ships: 'a tired escort and three freighters', evasion: 5, armour: 20, breakAt: 65, morale: 45,
     guns: 38, longWeapon: 'cannon', plating: 'spaced',

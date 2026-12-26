@@ -761,7 +761,8 @@ export default class UIController {
     if (action === 'set-post') { this.onAction('set-post', `${target.dataset.index}|${arg}`); return; }
     if (action === 'fleet-post') { this.onAction('fleet-post', `${target.dataset.ship}|${target.dataset.index}|${arg}`); return; }
     if (action === 'map-clear') { this.mapSelection = null; this.onAction('render'); return; }
-    if (action === 'plot-supply-port' && Object.hasOwn(systemById, arg)) {
+    if (['plot-supply-port', 'crew-rescue-chart'].includes(action) && Object.hasOwn(systemById, arg)) {
+      if (action === 'crew-rescue-chart') this.mapDispatch = '';
       this.mapRegion = regionOf(arg);
       this.mapOverview = false;
       this.mapSelection = arg;
@@ -1874,7 +1875,8 @@ export default class UIController {
     const chainCarrier = chain?.carrierProgress != null ? {
       ...chainLeg, name: CINDER_CHAIN.carrier, progress: chain.carrierProgress
     } : null;
-    const recovery = s.getShipRecoveryView().filter((item) => !item.outcome && systemById[item.clue].region === viewRegion);
+    const recovery = [...s.getShipRecoveryView(), ...s.getCrewRescueChartMarks()]
+      .filter((item) => !item.outcome && systemById[item.clue].region === viewRegion);
     const fleet = s.fleet.map((entry) => ({
       ship: entry.ship, assigned: s.serviceBook.active?.entryId === entry.id || s.supplyChain.oreRouteEntryId === entry.id || Boolean(s.getOutpostAssignment(entry.id)),
       duty: s.getOutpostAssignment(entry.id) ? (s.getOutpostAssignment(entry.id).duty === 'guard' ? 'station watch ship' : 'frontier supply ship') : null,
@@ -4967,8 +4969,10 @@ export default class UIController {
   // A fight, one round at a time.
   combatModal(s) {
     const v = s.getCombatView();
+    const captives = v.rescueCase ? s.getCrewRescueBattleNames(v.rescueCase) : [];
     const meter = (label, value, max = 100, cls = '') => `<div class="cm-meter"><span>${esc(label)}</span><div class="bar ${cls}"><span style="width:${Math.max(0, Math.min(100, (value / max) * 100)).toFixed(0)}%"></span></div><b>${Math.round(value)}</b></div>`;
-    const stakes = v.enemyInfo.win.cash === 'bounty' ? `Win: about ${money(v.stakes.bounty)} in bounty (more if they surrender).`
+    const stakes = captives.length ? 'Target the drive or demand surrender. If the cutter escapes, it takes the surviving captives with it. Heavy hull damage risks killing them.'
+      : v.enemyInfo.win.cash === 'bounty' ? `Win: about ${money(v.stakes.bounty)} in bounty (more if they surrender).`
       : v.enemyInfo.win.cash === 'plunder' ? `Win: about ${money(v.stakes.plunder)} in cargo, and a mark on your record.`
       : v.enemyInfo.win.contractAdj ? 'Win: the job is as good as done. Lose them and it gets harder.' : '';
     const tactics = v.tactics.map((t) => {
@@ -4997,6 +5001,7 @@ export default class UIController {
     return `<div class="modal modal--wide modal--combat" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-kicker">${icon('route')} Fight · round ${v.round} of 8 · ${v.range === 'close' ? 'close range' : 'long range'}</div>
       <h2 id="modal-title">${esc(v.name)} <span class="subtext">${esc(v.ships)} · threat ${v.threat}</span></h2>
+      ${captives.length ? `<p class="warning">Crew aboard the cutter: ${esc(captives.join(' · '))}</p>` : ''}
       <div class="cm-sides">
         <div class="cm-side"><h3>${esc(s.ship.name)}</h3>
           ${meter('Hull', v.me.hull, 100, v.me.hull <= 40 ? 'bar--bad' : '')}${meter('Guns', v.me.guns, 75)}${meter('Drive', v.me.drive)}
@@ -5070,7 +5075,7 @@ export default class UIController {
       <div class="modal-kicker">${esc(r.title)}</div>
       <h2 id="modal-title">${esc(r.choice)} ${outcome}</h2>
       <p class="modal-text">${esc(r.text)}</p>
-      ${r.changes.length ? `<div class="changes">${r.changes.map((c) => `<span class="change ${/^-|-\d| -|injured|delay|grounded/.test(c) ? 'change--bad' : 'change--good'}">${esc(c)}</span>`).join('')}</div>` : ''}
+      ${r.changes.length ? `<div class="changes">${r.changes.map((c) => `<span class="change ${/^-|-\d| -|injured|delay|grounded|Confirmed lost|recovered nobody|None of the missing crew/.test(c) ? 'change--bad' : 'change--good'}">${esc(c)}</span>`).join('')}</div>` : ''}
       <div class="modal-actions"><button type="button" class="btn-primary" data-action="dismiss-result">Continue</button></div>
     </div>`;
   }

@@ -80,7 +80,7 @@ function mine(s, wing, id = 'flagship') {
 
 // --------------------------------------------------------------- start
 
-export function startCombat(s, enemyId, { threat = 50, contract = null, formation = assembleFormation(s) } = {}) {
+export function startCombat(s, enemyId, { threat = 50, contract = null, formation = assembleFormation(s), rescueCase = null } = {}) {
   const e = ENEMIES[enemyId];
   if (!e) return null;
   if (s.pendingCombat) return s.pendingCombat;
@@ -101,6 +101,7 @@ export function startCombat(s, enemyId, { threat = 50, contract = null, formatio
     startHull: s.ship.integrity,
     stakes: { bounty, plunder },
     contractId: contract?.id ?? null,
+    ...(rescueCase ? { rescueCase } : {}),
     ...(formation ? { formation } : {}),
     lines: [`${e.ships[0].toUpperCase()}${e.ships.slice(1)}, closing. ${e.blurb}`],
     over: false
@@ -396,7 +397,7 @@ function finish(s, outcome, lines) {
   const fx = rewards(s, c, outcome);
   // A raider's take on a beaten ship isn't scaled again by difficulty.
   const changes = applyEffects(s, fx, {});
-  if (outcome === 'surrendered') {
+  if (outcome === 'surrendered' && !c.rescueCase) {
     const wreck = noteDisabledHull(s, c);
     if (wreck) changes.push('Salvage bearing logged for ' + wreck);
   }
@@ -414,17 +415,21 @@ function finish(s, outcome, lines) {
   onFight(s, c.enemy, outcome);
   const borderResult = s.recordContactBattle?.(c.enemy, outcome);
   if (borderResult) changes.push(borderResult);
+  const rescue = c.rescueCase ? s.finishFlagshipCrewRescue(c, outcome) : null;
+  if (rescue) changes.push(...rescue.changes);
   const text = `${lines.join(' ')} ${OUTCOME_TEXT[outcome]}`;
   s.log(`Fight with ${c.name}: ${OUTCOME_TEXT[outcome].toLowerCase()} (${c.round} round${c.round > 1 ? 's' : ''}).`);
+  const rounds = `${c.round} round${c.round > 1 ? 's' : ''}`;
+  const battleResult = ['won', 'surrendered'].includes(outcome) ? 'success' : outcome === 'fled' || outcome === 'drawn' ? null : 'failure';
   s.lastEventResult = {
-    title: `Fight: ${c.name}`,
-    choice: `${c.round} round${c.round > 1 ? 's' : ''}`,
-    outcome: ['won', 'surrendered'].includes(outcome) ? 'success' : outcome === 'fled' || outcome === 'drawn' ? null : 'failure',
+    title: rescue ? `Crew rescue · ${rounds}` : `Fight: ${c.name}`,
+    choice: rescue ? (rescue.recovered ? (rescue.deaths ? 'Crew rescued with losses' : 'Crew rescued') : 'Rescue failed') : rounds,
+    outcome: rescue ? null : battleResult,
     text,
     changes
   };
   s.pendingCombat = null;
-  return { ok: true, message: text, over: true, outcome, changes };
+  return { ok: true, message: rescue?.changes[0] ?? text, over: true, outcome, changes };
 }
 
 // Rough worth of starting a fight, for the bot's event choices.
@@ -461,6 +466,7 @@ export function cleanCombat(c) {
     startHull: Math.round(num(c.startHull, 0, 100, 100)),
     stakes: { bounty: Math.round(num(c.stakes?.bounty, 0, 1e6, 1500)), plunder: Math.round(num(c.stakes?.plunder, 0, 1e6, 4000)) },
     contractId: c.contractId ?? null,
+    ...(c.enemy === 'crew-captors' && Number.isSafeInteger(c.rescueCase) && c.rescueCase > 0 ? { rescueCase: c.rescueCase } : {}),
     lines: (Array.isArray(c.lines) ? c.lines : []).filter((l) => typeof l === 'string').slice(-12),
     over: false,
     ...(c.sorties ? { sorties: Sorties.cleanSorties(c.sorties) } : {}),

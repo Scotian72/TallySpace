@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.98)
+## 1. Where things stand (v3.6.99)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.99 adds player-led rescues at verified map sightings. The flagship can offer safe passage or force the cutter to surrender in tactical combat. Survivors and deaths are recorded separately from the result of the fight. [Flagship rescue playtest](FLAGSHIP-RESCUE-v3.6.99.md)
 
 V3.6.98 keeps unresolved crew on file after failed ransom talks. A local investigator may find a new lead. An available company fleet can follow it or try the last known port directly, with real travel, deadlines and damage if the recovery fails. [Successful and failed browser runs](MISSING-CREW-v3.6.98.md)
 
