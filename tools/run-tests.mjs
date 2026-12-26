@@ -12199,6 +12199,182 @@ test('INT4 profiles link charted entities and all yard frames have distinct silh
   assert.equal(new Set(silhouettes).size, Object.keys(FRAMES).length);
 });
 
+function stageManifestJourney() {
+  const g = newTestGame({ seed: 1847 });
+  const dismiss = () => {
+    while (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((option) => !option.disabledReason));
+  };
+  sailContact(g, 'arclight-yard');
+  dismiss();
+  if (g.day < 4) play(g, 4 - g.day);
+  dismiss();
+  assert.ok(g.intelligenceAction('accept').ok);
+  sailContact(g, 'new-canaan');
+  dismiss();
+  assert.ok(g.intelligenceAction('read').ok);
+  return { g, dismiss };
+}
+
+test('INT5 a reported miss opens an early bid without waiving delivery qualifications, and Marrow bids to return', () => {
+  let { g, dismiss } = stageManifestJourney();
+  sailContact(g, 'vesta-ring');
+  dismiss();
+  let book = g.demand.vesta.competition;
+  book.npcMissed = 1;
+  assert.ok(g.intelligenceAction('verify').ok);
+  assert.ok(g.intelligenceAction('file').ok);
+  assert.match(g.bidDemandRoute('vesta', 'intelligence').message, /Qualify with/);
+  book.record = Array(6).fill(true);
+  g.reputation = 75;
+  assert.match(g.bidDemandRoute('vesta', 'discount').message, /reopen on day/);
+  const quote = g.getVestaBidView().intelligence;
+  assert.equal(quote.evidence.early, true);
+  assert.match(UIController.prototype.demandCompetition({ id: 'vesta', competition: g.getVestaBidView() }, false), /Bid with the Vesta register/);
+  assert.ok(quote.fee < quote.incumbent);
+  assert.ok(quote.fee > g.getVestaBidView().bids.find(({ terms }) => terms === 'discount').fee);
+  const result = g.bidDemandRoute('vesta', 'intelligence');
+  assert.ok(result.ok, result.message);
+  assert.match(result.message, /Dessa Marrow/);
+  assert.equal(book.owner, 'company');
+  assert.equal(book.fee, quote.fee);
+  g = roundTrip(g);
+  assert.equal(g.intelligence.lostRoute, g.day);
+  assert.equal(g.getVestaBidView().lastBid.intelligence, true);
+  book = g.demand.vesta.competition;
+  book.firms.primary.full = 6;
+  book.firms.primary.record = Array(6).fill(true);
+  assert.equal(g.getVestaBidView().challenge.name, 'Marrow Line');
+});
+
+test('INT6 being caught closes the brief and Marrow forces a higher local bar for Vesta bids', () => {
+  let { g } = stageManifestJourney();
+  const relation = g.reach.rival.relation;
+  const cash = g.company.cash;
+  g.rng.int = (min, max) => max;
+  assert.equal(g.intelligenceAction('pressure').ok, false);
+  assert.equal(g.intelligence.result, 'exposed');
+  assert.equal(g.company.cash, cash);
+  assert.equal(g.reach.rival.relation, relation - 8);
+  g = roundTrip(g);
+  g.reputation = 80;
+  const book = g.demand.vesta.competition;
+  book.record = Array(6).fill(true);
+  assert.equal(g.getVestaBidView().intelligence, null);
+  assert.match(g.bidDemandRoute('vesta', 'discount').message, /requires standing 64/);
+  g.day = g.intelligence.warning + 18;
+  assert.doesNotMatch(g.getVestaBidView().blocker ?? '', /challenged/);
+});
+
+function disabledPrize(g, enemy) {
+  g.startContactCombat(enemy, 40);
+  Object.assign(g.pendingCombat, { enemyDrive: 30, enemyHull: 62, enemyGuns: 0 });
+  g.rng.int = (min) => min;
+  const result = g.combatRound('hail');
+  assert.equal(result.outcome, 'surrendered');
+  return g.getSalvageRegistry()[0].id;
+}
+
+test('PRZ1 a lawful surrender carries a generated prisoner and a tow through a reload and charges for title', () => {
+  let g = newTestGame({ seed: 2416 });
+  const id = disabledPrize(g, 'raiders');
+  assert.ok(g.recoverPrize('board', id).ok);
+  const [prisoner] = g.getPrizeRecovery().custody;
+  assert.equal(g.getCustodyCargo(), 2);
+  assert.ok(g.recoverPrize('tow', id).ok);
+  g = roundTrip(g);
+  while (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((option) => !option.disabledReason));
+  assert.equal(g.getSalvageRegistry()[0].recovered.kind, 'tow');
+  assert.equal(g.recoverWreck(id, 'lockers').ok, false);
+  const v = g.getPrizeRecovery();
+  assert.deepEqual(v.custody[0].person.appearance, prisoner.person.appearance);
+  assert.equal(v.prize.blocker, null);
+  const cash = g.company.cash;
+  assert.ok(g.recoverPrize('claim', id).ok);
+  assert.equal(g.company.cash, cash - v.prize.fee);
+  assert.equal(g.fleet.at(-1).ship.prizeTitle, 'registered-salvage');
+  assert.equal(g.recoverPrize('claim', id).ok, false);
+  assert.ok(g.recoverPrize('handover', prisoner.id).ok);
+  assert.equal(g.getCustodyCargo(), 0);
+  assert.equal(roundTrip(g).fleet.at(-1).ship.prizeTitle, 'registered-salvage');
+});
+
+test('PRZ2 a pirate prize cannot register at a lawful yard, and a shadow title carries a warrant', () => {
+  let g = newTestGame({ seed: 2416 });
+  g.company.cash = 100000;
+  const id = disabledPrize(g, 'convoy');
+  assert.ok(g.recoverPrize('tow', id).ok);
+  while (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((option) => !option.disabledReason));
+  const seized = g.getPrizeRecovery().prize;
+  assert.match(seized.blocker, /stolen property/);
+  assert.equal(g.recoverPrize('claim', id).ok, false);
+  const delivery = seized.transfer;
+  assert.ok(delivery);
+  assert.ok(g.recoverPrize('transfer', id).ok);
+  g = roundTrip(g);
+  assert.equal(g.getPrizeRecovery().prize.due, g.day + delivery.days);
+  play(g, delivery.days);
+  g.ship.location = delivery.port;
+  g.ship.travelPlan = null;
+  while (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((option) => !option.disabledReason));
+  const paid = g.getPrizeRecovery().prize.fee;
+  const cash = g.company.cash;
+  assert.ok(g.recoverPrize('claim', id).ok);
+  assert.equal(g.company.cash, cash - paid);
+  assert.equal(g.fleet.at(-1).ship.prizeTitle, 'off-book');
+  assert.ok(g.getRaidResponse().some(({ name }) => name === g.fleet.at(-1).ship.name));
+  assert.match(g.getFleetSaleQuote(g.fleet.at(-1)).blocker, /off-book title/);
+});
+
+test('PRZ3 seeded hiring pools differ, and a prisoner can sign voluntarily or refuse', () => {
+  const results = new Set();
+  const names = new Set();
+  const pools = new Set();
+  for (const seed of [20, 21, 22, 23, 24, 25, 26, 27]) {
+    let g = newTestGame({ seed });
+    const id = disabledPrize(g, 'raiders');
+    pools.add(g.company.availableCrew.map(({ name }) => name).join('|'));
+    assert.ok(g.recoverPrize('board', id).ok);
+    g = roundTrip(g);
+    g.reputation = 80;
+    const [row] = g.getPrizeRecovery().custody;
+    names.add(row.person.name);
+    const signed = g.recoverPrize('offer', row.id);
+    results.add(signed.ok);
+    if (signed.ok) {
+      const hired = roundTrip(g).company.crew.find(({ name }) => name === row.person.name);
+      assert.deepEqual(hired.appearance, row.person.appearance);
+      assert.equal(hired.prizeMemory.name, row.name);
+    } else {
+      assert.equal(g.getPrizeRecovery().custody[0].refused, true);
+      assert.equal(g.recoverPrize('offer', row.id).ok, false);
+      assert.ok(g.recoverPrize('release', row.id).ok);
+    }
+  }
+  assert.equal(results.size, 2);
+  assert.ok(names.size >= 5 && pools.size >= 5);
+});
+
+test('PRZ4 a lane tow costs an extra day and arrives at the actual destination after reload', () => {
+  let g = newTestGame({ seed: 2416 });
+  g.ship.fuel = g.getFuelCapacity();
+  assert.ok(g.travel('arclight-yard').ok);
+  const id = disabledPrize(g, 'bounty');
+  const days = g.ship.travelPlan.daysRemaining;
+  const fuel = g.ship.fuel;
+  g.ship.fuel = 0;
+  assert.match(g.recoverPrize('tow', id).message, /extra day/);
+  g.ship.fuel = fuel;
+  assert.ok(g.recoverPrize('tow', id).ok);
+  assert.equal(g.ship.travelPlan.daysRemaining, days + 1);
+  assert.equal(g.getPrizeRecovery().prize.berthed, false);
+  g = roundTrip(g);
+  play(g, days + 1);
+  while (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((option) => !option.disabledReason));
+  assert.equal(g.ship.location, 'arclight-yard');
+  assert.equal(g.getPrizeRecovery().prize.at, true);
+  assert.equal(g.getPrizeRecovery().prize.port, 'arclight-yard');
+});
+
 let failed = 0;
 for (const { name, fn } of tests) {
   try {

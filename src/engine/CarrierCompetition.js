@@ -5,6 +5,7 @@ import { canFundBooking, fundingBlocker } from './DemandAccounts.js';
 import { carrierStaffReleased } from './CrewHiringBoard.js';
 import { systemById } from '../data/systems.js';
 import { GATES } from '../data/regions.js';
+import { marrowBidEvidence, marrowLostFreight, marrowScrutinyUntil } from './Intelligence.js';
 
 const brokerPrior = [true, true, true, false, true, true];
 const byId = Object.fromEntries(DEMAND_ROUTES.map((route) => [route.id, route]));
@@ -60,7 +61,7 @@ export function loadCompetition(raw, route, day) {
   const lastBid = raw.lastBid;
   if (lastBid && validDate(lastBid.day, day) && Object.hasOwn(CARRIER_BIDS, lastBid.terms)) {
     book.lastBid = { day: lastBid.day, terms: lastBid.terms, won: lastBid.won === true, fee: readFee(lastBid.fee),
-      reason: typeof lastBid.reason === 'string' ? lastBid.reason.slice(0, 260) : null };
+      reason: typeof lastBid.reason === 'string' ? lastBid.reason.slice(0, 260) : null, intelligence: lastBid.intelligence === true };
   }
   if (typeof raw.update?.text === 'string' && validDate(raw.update.day, day)) book.update = { day: raw.update.day, text: raw.update.text.slice(0, 320) };
   for (const key of keys) {
@@ -211,10 +212,13 @@ function vacate(s, book, days = 0) {
 
 export function challenger(s, route, state, market) {
   const { competition: book, accounts } = state;
-  if (s.campaignPace !== 'long' || !market || book.owner !== 'company' || !book.fee) return null;
+  const lost = s.intelligence?.lostRoute;
+  const rematch = route.id === 'vesta' && lost && lost >= (book.expiry ?? 0) - RULES.termDays;
+  if ((s.campaignPace !== 'long' && !rematch) || !market || book.owner !== 'company' || !book.fee) return null;
   const service = reliability(book.record).percentage;
   return freightFirms(s, route, book).flatMap((key) => {
     const firm = book.firms[key];
+    if (s.campaignPace !== 'long' && key !== 'primary') return [];
     const observed = firm.branch ? carrierRecord(book, key) : reliability(firm.record);
     if ((!firm.branch && firm.full < 3) || firm.unpaid || observed.percentage < 75) return [];
     const bid = quoteCarrier(route, book, key, market, { standing: false });
@@ -374,23 +378,27 @@ function bidRequirements(s, route, state) {
     : { state: 'established', required: RULES.establishedRecord, minimum: 85, player, incumbent: benchmark };
 }
 
-function bidBlocker(s, route, book, requirements) {
+function bidBlocker(s, route, book, requirements, early = false) {
   if (book.owner === 'company') return 'Your company already holds first call.';
   const { player, required, minimum } = requirements;
   if (player.onTime < required || player.percentage < minimum) {
     return `Qualify with ${required} on-time loads and at least ${minimum}% reliability in your last ${RULES.recordLength} attempts.`;
   }
-  if (s.reputation < RULES.minimumRep && s.standingAt(route.to) < 64) return `Reach reputation ${RULES.minimumRep} or local standing 64 to bid.`;
+  const local = s.standingAt(route.to);
+  if (route.id === 'vesta' && s.day < marrowScrutinyUntil(s) && local < 64) {
+    return `Marrow challenged your access. Vesta requires standing 64 until day ${marrowScrutinyUntil(s)}.`;
+  }
+  if (s.reputation < RULES.minimumRep && local < 64) return `Reach reputation ${RULES.minimumRep} or local standing 64 to bid.`;
   const scheduled = requirements.state === 'established';
-  const start = Math.max(scheduled ? book.bidDay : 0, book.retry);
+  const start = Math.max(scheduled && !early ? book.bidDay : 0, book.retry);
   if (s.day < start) return `Bids reopen on day ${start}.`;
   if (scheduled && s.day >= book.bidDay + RULES.bidWindow) return 'Bidding has closed until the next review.';
   return null;
 }
 
-function bidQuote(state, terms, requirements, market) {
+function bidQuote(state, terms, requirements, market, informedFee = null) {
   const price = CARRIER_BIDS[terms];
-  const fee = Math.floor(market.referenceFee * price.rate);
+  const fee = informedFee ?? Math.floor(market.referenceFee * price.rate);
   const affordable = canFundBooking(state.accounts, { cargo: market.cargo, playerFee: fee, carrierFee: 0 });
   const { incumbent, player } = requirements;
   let reason = null;
@@ -403,6 +411,17 @@ function bidQuote(state, terms, requirements, market) {
   return { terms, label: price.label, fee, fundingBlocker: affordable ? null : 'The broker cannot fund this rate and the cargo yet.', reason };
 }
 
+function intelligenceQuote(s, route, state, requirements, market) {
+  const { competition: book } = state;
+  const evidence = marrowBidEvidence(s, route, book);
+  if (!evidence) return null;
+  const incumbent = quoteCarrier(route, book, book.owner, market).fee;
+  const rate = Math.max(1, Math.min(market.referenceFee - 1, Math.floor(incumbent * 0.95)));
+  const quote = bidQuote(state, 'discount', requirements, market, rate);
+  return { ...quote, terms: 'intelligence', label: 'Bid with the Vesta register',
+    incumbent, evidence, blocker: bidBlocker(s, route, book, requirements, evidence.early) };
+}
+
 export function placeBid(s, route, state, terms, market) {
   const book = state.competition;
   if (terms === 'release') {
@@ -412,21 +431,25 @@ export function placeBid(s, route, state, terms, market) {
     recordDecision(s, book, message);
     return s.say(message);
   }
-  if (!Object.hasOwn(CARRIER_BIDS, terms)) return s.say('Choose a valid bid rate.', false);
+  const intelligence = terms === 'intelligence';
+  if (!intelligence && !Object.hasOwn(CARRIER_BIDS, terms)) return s.say('Choose a valid bid rate.', false);
   const requirements = bidRequirements(s, route, state);
-  const quote = bidQuote(state, terms, requirements, market);
-  const blocker = bidBlocker(s, route, book, requirements) ?? quote.fundingBlocker;
+  const quote = intelligence ? intelligenceQuote(s, route, state, requirements, market) : bidQuote(state, terms, requirements, market);
+  if (!quote) return s.say('Get a current, verified register for Marrow Line from Vesta before bidding on it.', false);
+  if (intelligence) terms = 'discount';
+  const blocker = (intelligence ? quote.blocker : bidBlocker(s, route, book, requirements)) ?? quote.fundingBlocker;
   if (blocker) return s.say(blocker, false);
   const won = !quote.reason;
-  book.lastBid = { day: s.day, terms, won, fee: quote.fee, reason: quote.reason };
+  book.lastBid = { day: s.day, terms, won, fee: quote.fee, reason: quote.reason, intelligence };
   if (!won) {
     book.retry = s.day + RULES.bidRetry;
     return s.say(`The broker kept its current carrier. ${quote.reason}`);
   }
+  const displacedMarrow = route.id === 'vesta' && book.owner === 'primary' && firmName(route, book.owner, book) === route.carrier;
   Object.assign(book, { owner: 'company', npcFee: null, npcMissed: 0, terms, fee: quote.fee, expiry: s.day + RULES.termDays, onTime: 0, missed: 0 });
   const message = `Your company won first call with ${route.broker} at ${formatTallies(book.fee)} per full load through day ${book.expiry}.`;
   recordDecision(s, book, message);
-  return s.say(message);
+  return s.say(displacedMarrow ? message + ' ' + marrowLostFreight(s) : message);
 }
 
 export function competitionView(s, route, state, market) {
@@ -439,6 +462,7 @@ export function competitionView(s, route, state, market) {
     onTime: book.onTime, missed: book.missed, renewAt: RULES.requiredOnTime, terms: book.terms && CARRIER_BIDS[book.terms].label,
     update: book.update, lastBid: book.lastBid, npcFee: book.npcFee, blocker: bidBlocker(s, route, book, requirements),
     challenge: challenger(s, route, state, market), counterFloor: book.counterFloor,
+    intelligence: intelligenceQuote(s, route, state, requirements, market),
     bids: Object.keys(CARRIER_BIDS).map((terms) => bidQuote(state, terms, requirements, market)),
     firms: keys.map((key) => {
       const firm = book.firms[key];

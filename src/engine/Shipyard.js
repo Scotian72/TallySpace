@@ -64,6 +64,7 @@ export function getYardBlocker(s, { keepsShip = false } = {}) {
   if (!s.hasShipyard()) return 'No shipyard here. The Bridge chart shows which ports have yards.';
   if (s.ship.activeContract) return 'Finish your contract first.';
   if (!keepsShip && serviceBlocker(s.ship)) return serviceBlocker(s.ship);
+  if (!keepsShip && s.ship.prizeTitle === 'off-book') return 'A licensed yard cannot accept an off-book hull as a trade-in.';
   if (!keepsShip && Trade.holdUsed(s)) return 'Sell the trade goods in the hold first.';
   return null;
 }

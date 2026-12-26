@@ -145,7 +145,8 @@ export function quote(s, station, good, qty, side, startingStock) {
 
 // ------------------------------------------------------------ the hold
 
-export const holdUsed = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.qty, 0) + (s.getMiningCargo?.() ?? 0) + (s.getExpeditionFuelCargo?.() ?? 0);
+export const holdUsed = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.qty, 0)
+  + (s.getMiningCargo?.() ?? 0) + (s.getExpeditionFuelCargo?.() ?? 0) + (s.getCustodyCargo?.() ?? 0);
 export const holdValueAtCost = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.cost, 0);
 export const usesCargo = (contract) => !!CONTRACT_TYPES[contract?.type]?.usesCargo;
 // A cargo job takes part of the hold.

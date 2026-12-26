@@ -144,6 +144,7 @@ const handlers = {
   },
   'demand-assign': (arg) => commit(session.assignDemandRoute(...String(arg).split('|'))),
   'demand-bid': (arg) => commit(session.bidDemandRoute(...String(arg).split('|'))),
+  'prize-action': (arg) => commit(session.recoverPrize(...String(arg).split('|'))),
   'demand-counter': (id) => commit(session.counterDemandBid(id)),
   'demand-take': (arg) => {
     const [id, support] = String(arg).split('|');

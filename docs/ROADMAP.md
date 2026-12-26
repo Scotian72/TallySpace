@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.93)
+## 1. Where things stand (v3.6.94)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.94 connects a verified carrier register to the Vesta bid and gives Marrow a commercial response to exposure or loss. Flagship combat can leave a prize that can be salvaged, registered or commissioned off-book. Prisoners have generated identities and can refuse a berth. [Playtest and mechanics](VESTA-PRIZES-v3.6.94.md)
 
 V3.6.93 adds persistent character portraits, intelligence dossiers and distinct exterior profiles for modular hull frames. The first intelligence brief follows the live competition for Vesta's parts route and pays from the cooperative's operating cash. [Intelligence playtest](INTELLIGENCE-v3.6.93.md)
 

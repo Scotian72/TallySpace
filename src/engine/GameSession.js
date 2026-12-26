@@ -317,6 +317,11 @@ export default class GameSession {
     const toCrew = (r) => {
       const c = Object.assign(new CrewMember({ name: r.name, attributes: {} }), deepCopy(r));
       c.appearance = portraitIdentity({ name: c.name, species: c.species, appearance: r.appearance });
+      if (c.prizeMemory) {
+        const memory = Wrecks.loadPrizeMemory(c.prizeMemory, s.day);
+        if (memory) c.prizeMemory = memory;
+        else delete c.prizeMemory;
+      }
       if (s.campaignPace === 'long' && c.bornDay != null) Campaign.enrollCareer(c, s.day);
       const retirement = Campaign.careerAge(s, c).retirement;
       if (c.retirementDay !== retirement || retirement === null || retirement > s.day + 90) delete c.retirementDay;
@@ -1454,6 +1459,7 @@ export default class GameSession {
   investigationView() { return Intelligence.investigationView(this); }
   intelligenceAction(action) { return Intelligence.intelligenceAction(this, action); }
   getDemandView() { return Demand.demandView(this); }
+  getVestaBidView() { return Demand.vestaBidView(this); }
 
   getDirectWorkView() { return Demand.directWorkView(this); }
 
@@ -1550,6 +1556,9 @@ export default class GameSession {
   bookFreightCircuit(id, target) { return Circuits.circuitAction(this, id, target); }
   getSalvageRegistry(region) { return Wrecks.salvageRegistryView(this, region); }
   recoverWreck(id, kind) { return Wrecks.recoverWreck(this, id, kind); }
+  getPrizeRecovery() { return Wrecks.prizeView(this); }
+  recoverPrize(action, id) { return Wrecks.recoverPrize(this, action, id); }
+  getCustodyCargo() { return Wrecks.custodySpace(this); }
   getRaidResponse(region) { return RaidResponse.raidResponseView(this, region); }
   payRaidWarrant(region) { return RaidResponse.payWarrant(this, region); }
   getPirateProtection(region) { return PirateProtection.protectionView(this, region); }
@@ -2059,6 +2068,7 @@ export default class GameSession {
     }
     const existing = new Set([...[...this.company.crew, ...this.fleet.flatMap((e) => e.crew), ...(this.derelict?.crew ?? [])].map((c) => c.name), ...Characters.characterNames()]);
     Characters.waypointSurvivorNames(this).forEach((name) => existing.add(name));
+    Wrecks.captiveNames(this).forEach((name) => existing.add(name));
     Hiring.applicantNames(this).forEach((name) => existing.add(name));
     this.formerCrewNames().forEach((name) => existing.add(name));
     this.officeCrewNames().forEach((name) => existing.add(name));
@@ -2108,6 +2118,7 @@ export default class GameSession {
     Circuits.advanceFreightCircuits(this);
     Demand.demandDay(this);
     Intelligence.intelligenceDay(this);
+    Wrecks.settlePrizes(this);
     Hiring.advanceHiringBoard(this);
     Departures.advanceDepartures(this);
     Development.advanceDevelopment(this);
@@ -2363,6 +2374,7 @@ export default class GameSession {
       this.resolveContract(roll <= chance ? 'SUCCESS' : roll <= chance + 20 ? 'PARTIAL' : 'FAILURE');
     }
     ship.travelPlan = null;
+    Wrecks.settlePrizes(this);
     Debt.inspectHull(this, 'flagship', ship);
     Pursuit.recordSighting(this);
     if (!this.taskFleetFor(FleetCommand.FLAGSHIP)?.run) this.finishFlagshipDepartures();

@@ -3,27 +3,56 @@ import { chartKnown } from './Contacts.js';
 import { holdFree, recoverCargo } from './Trade.js';
 import { addHeat } from './Work.js';
 import { noteJobMoment } from './CrewJobMemory.js';
+import { crewArchetypes } from '../data/crewArchetypes.js';
+import { traits } from '../data/traits.js';
+import { SHADOW_PORTS } from '../data/debtRecovery.js';
+import { operatorHullLimit } from '../data/fleetCommand.js';
+import { formatTallies as money } from '../currency.js';
+import CrewGenerator from './CrewGenerator.js';
+import RNG from './RNG.js';
+import { hashString } from './Appearance.js';
+import { buildShip } from './ShipBuilder.js';
+import { addPrizeShip } from './Fleet.js';
+import { bookFlagshipFinance } from './OperatingAccounts.js';
+import { isHostile } from './Factions.js';
+import { changeStanding, laneOpen } from './Reach.js';
+import { recordRaid } from './RaidResponse.js';
+import { characterNames } from './Characters.js';
+import { gateBetween } from './Regions.js';
 
 const timeToDrift = 24;
 const recent = 24;
 const validDay = (n, current) => Number.isSafeInteger(n) && n > 0 && n <= current;
 const knownPort = (key) => typeof key === 'string' && Object.hasOwn(systemById, key);
+const securedSpace = 2;
+const holdingLimit = 3;
+const safeCustodyDays = 12;
+const labels = { raiders: 'Raider hull', bounty: 'Wanted cutter', convoy: 'Convoy escort', 'orthean-picket': 'Directorate picket',
+  'trade-patrol': 'Patrol cutter', 'trade-frigate': 'Navy frigate' };
+const lawful = (kind) => ['raiders', 'bounty'].includes(kind);
+const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
+const short = (port) => systemById[port].short;
 
-export const newSalvageRegistry = () => ({ next: 1, sites: [] });
+export const newSalvageRegistry = () => ({ next: 1, sites: [], custody: [], prize: null });
+export const custodySpace = (s) => (s.salvageRegistry?.custody.length ?? 0) * securedSpace;
 
-// Disabled crews get clear of the hull. A negotiated surrender with working
-// propulsion leaves a ship behind to recover its own crew and cargo.
+// A truce alone leaves each ship with its crew and property. A disabled crew
+// has a limited window while rescue beacons and recovery tugs converge.
 export function noteDisabledHull(s, fight) {
-  if (fight.enemyHull > 24 && fight.enemyDrive >= 39) return null;
+  if (fight.enemyHull > 24 && fight.enemyDrive >= 40) return null;
   const board = s.salvageRegistry;
   const from = s.ship.travelPlan?.from ?? s.ship.location;
   const to = s.ship.travelPlan?.to ?? from;
   if (board.sites.length >= recent && !board.sites.some(({ expires, recovered }) => recovered || expires < s.day)) return null;
-  const registered = ['convoy', 'orthean-picket', 'trade-patrol'].includes(fight.enemy);
-  const type = { convoy: 'Convoy escort', bounty: 'Wanted cutter', 'orthean-picket': 'Directorate picket', 'trade-patrol': 'Patrol cutter' }[fight.enemy] ?? 'Raider hull';
+  const kind = Object.hasOwn(labels, fight.enemy) ? fight.enemy : 'raiders';
+  const registered = !lawful(kind);
+  const type = labels[kind];
   const id = board.next++;
   const name = type + ' ' + (7300 + id);
-  board.sites.unshift({ id, name, from, to, day: s.day, expires: s.day + timeToDrift, registered,
+  const seed = hashString(`${s.rng.seed}|${id}|${s.day}|${from}|${kind}`) || 1;
+  board.sites.unshift({ id, name, from, to, day: s.day, expires: s.day + timeToDrift, registered, kind, seed,
+    hull: clamp(Math.round(fight.enemyHull), 1, 100), drive: clamp(Math.round(fight.enemyDrive), 0, 100),
+    people: 1 + Number(fight.enemyHull > 30 && seed % 3 === 0),
     parts: fight.enemyHull > 50 ? 14 : 8, metal: fight.enemyHull > 50 ? 17 : 11, recovered: null });
   if (board.sites.length > recent) board.sites.splice(board.sites.findLastIndex(({ expires, recovered }) => recovered || expires < s.day), 1);
   s.ship.historyLog.unshift(`Day ${s.day}: Disabled ${name} on the ${systemById[from].short} approach.`);
@@ -48,15 +77,33 @@ function cuts(s, wreck) {
   ];
 }
 
-function blocker(s, wreck, cut) {
-  if (wreck.recovered) return 'The site has already been stripped.';
+function siteBlocker(s, wreck) {
+  if (wreck.recovered) return 'The site has already been worked.';
   if (s.day > wreck.expires) return 'The wreck has drifted off the recorded bearing.';
   if (!inReach(s, wreck)) return wreck.from === wreck.to ? 'Return to this approach to work the hull.' : 'Travel the recorded lane to reach the hull.';
   if (!s.activeCrew().length) return 'A fit hand needs to go out with the recovery rig.';
-  if (holdFree(s) < cut.parts + cut.metal) return `Free ${cut.parts + cut.metal} hold units first.`;
-  if (s.ship.travelPlan && cut.delay && s.ship.fuel < s.getDailyFuelBurn() * (s.ship.travelPlan.daysRemaining + cut.delay))
-    return 'Carry enough fuel for the extra day before attempting this recovery.';
   return null;
+}
+
+function moreFuel(s, delay) {
+  const plan = s.ship.travelPlan;
+  return delay && plan && s.ship.fuel < s.getDailyFuelBurn() * (plan.daysRemaining + delay)
+    ? 'Carry enough fuel for the extra day before attempting this recovery.' : null;
+}
+
+function addDelay(s) {
+  const plan = s.ship.travelPlan;
+  if (plan) {
+    plan.daysRemaining++;
+    plan.totalDays++;
+  }
+}
+
+function blocker(s, wreck, cut) {
+  const blocked = siteBlocker(s, wreck);
+  if (blocked) return blocked;
+  if (holdFree(s) < cut.parts + cut.metal) return `Free ${cut.parts + cut.metal} hold units first.`;
+  return moreFuel(s, cut.delay);
 }
 
 export function recoverWreck(s, id, kind) {
@@ -70,9 +117,10 @@ export function recoverWreck(s, id, kind) {
   const saved = s.rng.int(1, 100) <= cut.chance;
   wreck.recovered = { day: s.day, saved, kind };
   if (wreck.registered) addHeat(s, cut.delay ? 13 : 7, 'stripping a registered hull');
-  if (cut.delay && s.ship.travelPlan) {
-    s.ship.travelPlan.daysRemaining++;
-    s.ship.travelPlan.totalDays++;
+  if (cut.delay) addDelay(s);
+  if (wreck.people) {
+    s.log(`${wreck.name} put its remaining crew in lifeboats before cutting began.`);
+    wreck.people = 0;
   }
   let message;
   if (saved) {
@@ -95,8 +143,230 @@ export function recoverWreck(s, id, kind) {
 export function salvageRegistryView(s, region) {
   return s.salvageRegistry.sites.filter(({ from, to }) => (!region || [from, to].some((port) => systemById[port].region === region))
     && chartKnown(s, systemById[from].region) && chartKnown(s, systemById[to].region)).map((wreck) => ({
-    ...wreck, nearby: inReach(s, wreck), cuts: cuts(s, wreck).map((cut) => ({ ...cut, blocker: blocker(s, wreck, cut) }))
+    ...wreck, nearby: inReach(s, wreck), cuts: cuts(s, wreck).map((cut) => ({ ...cut, blocker: blocker(s, wreck, cut) })),
+    boarding: wreck.people ? boardingBlocker(s, wreck) : null, tow: towQuote(s, wreck)
   }));
+}
+
+function boardingBlocker(s, wreck) {
+  return siteBlocker(s, wreck) ?? (s.day > wreck.day + 3 ? 'Their lifeboats have already cleared the site.'
+    : s.salvageRegistry.custody.length >= holdingLimit ? 'All secure berths are occupied.'
+    : holdFree(s) < securedSpace ? `Free ${securedSpace} hold units for a secure berth and provisions.` : null);
+}
+
+function formerCrew(record) {
+  const rng = new RNG(record.seed);
+  const generator = new CrewGenerator({ rng, archetypes: crewArchetypes, traits });
+  const roles = lawful(record.kind) ? ['Black Market Runner', 'Salvage Rat', 'Veteran Pilot', 'Security Contractor']
+    : ['Convoy Gunnery Chief', 'Pressure Technician', 'Veteran Pilot', 'Rookie Spacer'];
+  const person = generator.generateCandidate(roles);
+  person.loyalty = lawful(record.kind) ? Math.min(59, person.loyalty) : Math.min(71, person.loyalty);
+  person.personalHistory = `Came aboard from ${record.name} after its surrender near ${short(record.from)}.`;
+  person.prizeMemory = { day: record.taken, name: record.name, from: record.from, legalWork: !lawful(record.kind) };
+  return person;
+}
+
+export function captiveNames(s) {
+  return s.salvageRegistry.custody.map((row) => formerCrew(row).name);
+}
+
+function board(s, wreck) {
+  if (!wreck?.people) return s.say('There is no one else to take aboard here.', false);
+  const blocked = boardingBlocker(s, wreck);
+  if (blocked) return s.say(blocked, false);
+  const id = `${wreck.id}-${wreck.people}`;
+  const roll = new RNG(hashString(`${wreck.seed}|${id}`));
+  const taken = s.day;
+  const names = new Set([...characterNames(), ...captiveNames(s), ...s.company.crew.map(({ name }) => name),
+    ...s.fleet.flatMap(({ crew }) => crew.map(({ name }) => name)), ...s.formerCrewNames(), ...s.officeCrewNames()]);
+  for (let i = 0; i < 20; i++) {
+    const record = { id, seed: roll.int(1, 0x7fffffff), from: wreck.from, name: wreck.name, kind: wreck.kind, taken, refused: false };
+    const person = formerCrew(record);
+    if (names.has(person.name)) continue;
+    s.salvageRegistry.custody.push(record);
+    wreck.people--;
+    if (wreck.registered) {
+      addHeat(s, 10, 'detaining crew from a registered ship');
+      recordRaid(s, wreck.to);
+    }
+    return s.say(`${person.name} came aboard in custody. Decide on their release, handover or berth when docked.`);
+  }
+  return s.say('The boarding team could not identify someone to bring aboard.', false);
+}
+
+function custodyView(s, row) {
+  const person = formerCrew(row);
+  const docked = !s.ship.travelPlan && !s.currentSystem.wild;
+  const official = docked && officialPort(s, s.ship.location);
+  const chance = clamp(Math.round(31 + (person.greed - person.discipline) / 3 + (s.reputation - 35) / 4
+    + (lawful(row.kind) ? -5 : -12)), 9, 76);
+  const bonus = s.crewDailyPay(person);
+  const offerBlocker = !docked ? 'Dock before offering a berth.' : row.refused ? 'They refused a berth.'
+    : s.day >= row.taken + safeCustodyDays ? 'Their time aboard is up.'
+    : s.company.crew.length >= s.ship.maxCrew ? 'Every crew bunk is taken.'
+    : s.company.cash < bonus ? 'There is not enough cash for the signing bonus.' : null;
+  return { ...row, person, docked, official, chance, bonus, offerBlocker, due: row.taken + safeCustodyDays };
+}
+
+function custodyAction(s, action, id) {
+  const custody = s.salvageRegistry.custody;
+  const row = custody.find((item) => item.id === id);
+  if (!row) return s.say('That person is no longer in custody.', false);
+  const v = custodyView(s, row);
+  const depart = () => custody.splice(custody.indexOf(row), 1);
+  if (!v.docked) return s.say('Reach an inhabited port before settling custody.', false);
+  if (action === 'offer') {
+    if (v.offerBlocker) return s.say(v.offerBlocker, false);
+    if (new RNG(row.seed).int(1, 100) > v.chance) {
+      row.refused = true;
+      return s.say(`${v.person.name} refuses the berth. They can still go ashore or be handed over.`, false);
+    }
+    const result = s.signCrew(v.person, null, v.bonus);
+    if (result.ok) depart();
+    return result;
+  }
+  if (action === 'handover' && !v.official) return s.say('The local authorities cannot accept custody here.', false);
+  if (action === 'handover' && lawful(row.kind)) changeStanding(s, s.ship.location, 2);
+  depart();
+  return s.say(`${v.person.name} ${action === 'handover' ? 'was handed over to port authorities' : 'was released ashore'} at ${s.currentSystem.short}.`);
+}
+
+function towQuote(s, wreck) {
+  if (!wreck.hull) return null;
+  const skill = s.getBestCrew('engineering')?.effectiveSkill('engineering') ?? 30;
+  const chance = clamp(Math.round(28 + skill * 0.52 + wreck.hull / 4), 20, 91);
+  const blocker = siteBlocker(s, wreck) ?? (wreck.hull < 18 ? 'The hull would break up under tow.'
+    : wreck.towFailed ? 'The failed tow tore the hardpoints off.' : s.salvageRegistry.prize ? 'Settle the current prize first.'
+    : moreFuel(s, 1));
+  return { chance, blocker };
+}
+
+function takeTow(s, wreck) {
+  const quote = wreck && towQuote(s, wreck);
+  if (!quote || quote.blocker) return s.say(quote?.blocker ?? 'There is no intact hull to take in tow.', false);
+  const plan = s.ship.travelPlan;
+  const saved = s.rng.int(1, 100) <= quote.chance;
+  addDelay(s);
+  if (wreck.registered) {
+    addHeat(s, 18, 'taking a registered hull');
+    recordRaid(s, wreck.to, 'flagship', 2);
+  }
+  if (!saved) {
+    wreck.towFailed = true;
+    s.ship.applyDamage(4);
+    if (!plan) s.advanceDay();
+    return s.say(`The tow broke away from ${wreck.name}. The hull may still yield parts.`, false);
+  }
+  if (wreck.people) s.log(`${wreck.name} evacuated its remaining crew in lifeboats before the tow.`);
+  wreck.people = 0;
+  wreck.recovered = { day: s.day, saved: true, kind: 'tow' };
+  s.salvageRegistry.prize = { id: wreck.id, name: wreck.name, kind: wreck.kind, port: plan?.to ?? s.ship.location,
+    from: plan?.from ?? null, due: null, hull: wreck.hull, drive: wreck.drive, taken: s.day };
+  if (!plan) s.advanceDay();
+  return s.say(`${wreck.name} is in tow to ${short(s.salvageRegistry.prize.port)}. Clear the title before adding it to your fleet.`);
+}
+
+function officialPort(s, port) {
+  return !systemById[port].wild && !Object.hasOwn(SHADOW_PORTS, port) && s.securityOf(port) >= 45 && !isHostile(s, port);
+}
+
+function claimPort(s, prize, port) {
+  return lawful(prize.kind) ? officialPort(s, port) && s.hasShipyard(port) : Object.hasOwn(SHADOW_PORTS, port) && !isHostile(s, port);
+}
+
+function recoveryYard(s, prize) {
+  const visited = new Set([prize.port]);
+  const queue = [{ port: prize.port, days: 0 }];
+  for (const leg of queue) {
+    if (claimPort(s, prize, leg.port)) return leg.days ? { ...leg, fee: 1200 + leg.days * 360 } : null;
+    for (const port of systemById[leg.port].connectedSystems) {
+      if (visited.has(port) || gateBetween(leg.port, port) || !laneOpen(s, leg.port, port) || !chartKnown(s, systemById[port].region)) continue;
+      visited.add(port);
+      queue.push({ port, days: leg.days + s.laneDays(systemById[leg.port], systemById[port]) });
+    }
+  }
+  return null;
+}
+
+export function prizeView(s) {
+  const prize = s.salvageRegistry.prize;
+  const custody = s.salvageRegistry.custody.map((row) => custodyView(s, row));
+  if (!prize) return { custody, prize: null };
+  const berthed = !prize.from && prize.due === null;
+  const at = berthed && !s.ship.travelPlan && s.ship.location === prize.port;
+  const licensed = lawful(prize.kind);
+  const fee = (licensed ? 8200 : 11600) + prize.hull * 40;
+  const cap = operatorHullLimit(s.fleetCommand.chartered);
+  const suitable = claimPort(s, prize, prize.port);
+  const transfer = at && !suitable ? recoveryYard(s, prize) : null;
+  const blocker = !at ? 'Meet the hull at its berth first.' : !suitable ? licensed ? 'A lawful shipyard must register this claim.'
+    : 'This is stolen property. Only an off-book berth will commission it.'
+    : s.fleet.length + 1 >= cap ? `Your operator licence covers ${cap} ships.`
+    : s.company.cash < fee ? `The title requires ${money(fee)} in cash.` : null;
+  return { custody, prize: { ...prize, berthed, at, licensed, suitable, fee, transfer, blocker } };
+}
+
+export function settlePrizes(s) {
+  const prize = s.salvageRegistry.prize;
+  if (prize?.from && !s.ship.travelPlan) {
+    if (s.ship.location !== prize.port) prize.port = prize.from;
+    prize.from = null;
+    s.log(`${prize.name} is secured at ${short(prize.port)} pending a title decision.`);
+  }
+  if (prize?.due != null && s.day >= prize.due) {
+    prize.from = null;
+    prize.due = null;
+    s.log(`${prize.name} is secured at ${short(prize.port)} pending a title decision.`);
+  }
+  if (s.ship.travelPlan || s.currentSystem.wild) return;
+  const custody = s.salvageRegistry.custody;
+  for (const row of [...custody]) {
+    if (s.day < row.taken + safeCustodyDays) continue;
+    s.log(`${formerCrew(row).name} was released at ${s.currentSystem.short} when the temporary custody period ended.`);
+    custody.splice(custody.indexOf(row), 1);
+  }
+}
+
+export function loadPrizeMemory(raw, day) {
+  if (!validDay(raw?.day, day) || !knownPort(raw.from) || typeof raw.name !== 'string' || !raw.name) return null;
+  return { day: raw.day, from: raw.from, name: raw.name.slice(0, 70), legalWork: raw.legalWork === true };
+}
+
+export function recoverPrize(s, action, id) {
+  const blocked = s.guard();
+  if (blocked) return blocked;
+  if (['offer', 'release', 'handover'].includes(action)) return custodyAction(s, action, id);
+  if (action === 'board' || action === 'tow') {
+    const wreck = s.salvageRegistry.sites.find((site) => site.id === Number(id));
+    return action === 'board' ? board(s, wreck) : takeTow(s, wreck);
+  }
+  const { prize } = prizeView(s);
+  if (!prize || !prize.at) return s.say('Meet the prize at its berth first.', false);
+  if (action === 'abandon') {
+    s.salvageRegistry.prize = null;
+    return s.say(`${prize.name} was released to the harbor master.`);
+  }
+  if (action === 'transfer' && prize.transfer && s.company.cash >= prize.transfer.fee) {
+    s.company.cash -= prize.transfer.fee;
+    bookFlagshipFinance(s, { otherExpense: prize.transfer.fee });
+    const due = s.day + prize.transfer.days;
+    Object.assign(s.salvageRegistry.prize, { port: prize.transfer.port, due });
+    return s.say(`Recovery tug booked for ${short(prize.transfer.port)} by day ${due}.`);
+  }
+  if (action !== 'claim' || prize.blocker) return s.say(prize.blocker ?? 'Choose an available prize action.', false);
+  const frame = prize.kind === 'trade-frigate' || prize.kind === 'orthean-picket' ? 'medium' : 'light';
+  const ship = buildShip({ design: { frame }, name: prize.name, registry: `${prize.licensed ? 'SR' : 'OFF'}-${prize.id}`,
+    condition: clamp(Math.round((prize.hull + prize.drive) / 2), 30, 64), location: prize.port,
+    ageYears: 14 + prize.id % 16, day: s.day });
+  ship.integrity = ship.compartments.hull = clamp(prize.hull, 22, 75);
+  ship.compartments.engines = clamp(prize.drive, 14, 64);
+  ship.fuel = Math.min(ship.fuel, 12);
+  ship.prizeTitle = prize.licensed ? 'registered-salvage' : 'off-book';
+  ship.shipValue = Math.round(ship.shipValue * (prize.licensed ? 0.57 : 0.39));
+  const entry = addPrizeShip(s, ship, prize.fee, prize.licensed);
+  if (!prize.licensed) recordRaid(s, prize.port, entry.id, 3);
+  s.salvageRegistry.prize = null;
+  return s.say(`${ship.name} joined your fleet for ${money(prize.fee)} under ${prize.licensed ? 'a lawful salvage title' : 'an off-book title'}. Assign a crew and repair the drive.`);
 }
 
 export function loadSalvageRegistry(raw, day) {
@@ -109,11 +379,31 @@ export function loadSalvageRegistry(raw, day) {
       || !validDay(row.parts, 25) || !validDay(row.metal, 25)) continue;
     const recovery = row.recovered;
     const recovered = recovery && validDay(recovery.day, day) && recovery.day >= row.day && recovery.day <= row.expires
-      && ['lockers', 'machinery'].includes(recovery.kind) ? { day: recovery.day, saved: recovery.saved === true, kind: recovery.kind } : null;
+      && ['lockers', 'machinery', 'tow'].includes(recovery.kind) ? { day: recovery.day, saved: recovery.saved === true, kind: recovery.kind } : null;
+    const kind = Object.hasOwn(labels, row.kind) ? row.kind : null;
     board.sites.push({ id: row.id, name: row.name.slice(0, 70), from: row.from, to: row.to, day: row.day, expires: row.expires,
-      registered: row.registered === true, parts: row.parts, metal: row.metal, recovered });
+      registered: kind ? !lawful(kind) : row.registered === true, kind, parts: row.parts, metal: row.metal, recovered,
+      seed: validDay(row.seed, 0xffffffff) ? row.seed : null, hull: kind && validDay(row.hull, 100) ? row.hull : null,
+      drive: Number.isInteger(row.drive) && row.drive >= 0 && row.drive <= 100 ? row.drive : 0,
+      people: kind && !recovered && [1, 2].includes(row.people) ? row.people : 0, towFailed: row.towFailed === true });
     ids.add(row.id);
     board.next = Math.max(board.next, row.id + 1);
+  }
+  const takenIds = new Set();
+  for (const row of (Array.isArray(raw?.custody) ? raw.custody : []).slice(0, holdingLimit)) {
+    if (!/^\d+-[12]$/.test(row?.id) || takenIds.has(row.id) || !validDay(row.seed, 0x7fffffff) || !validDay(row.taken, day)
+      || !knownPort(row.from) || !Object.hasOwn(labels, row.kind) || typeof row.name !== 'string') continue;
+    takenIds.add(row.id);
+    board.custody.push({ id: row.id, seed: row.seed, from: row.from, name: row.name.slice(0, 70), kind: row.kind, taken: row.taken, refused: row.refused === true });
+  }
+  const prize = raw?.prize;
+  if (validDay(prize?.id, 100000000) && typeof prize.name === 'string' && Object.hasOwn(labels, prize.kind)
+    && validDay(prize.taken, day) && knownPort(prize.port) && validDay(prize.hull, 100) && Number.isInteger(prize.drive)
+    && prize.drive >= 0 && prize.drive <= 100) {
+    const from = knownPort(prize.from) && systemById[prize.from].connectedSystems.includes(prize.port) ? prize.from : null;
+    board.prize = { id: prize.id, name: prize.name.slice(0, 70), kind: prize.kind, port: prize.port, from,
+      taken: prize.taken, hull: prize.hull, drive: prize.drive, due: !from && validDay(prize.due, day + 365) && prize.due > day ? prize.due : null };
+    board.next = Math.max(board.next, prize.id + 1);
   }
   if (validDay(raw?.next, 100000000)) board.next = Math.max(board.next, raw.next);
   return board;

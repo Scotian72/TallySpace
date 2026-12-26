@@ -4,7 +4,7 @@
 import { carrierBranches, carrierOperation } from '../engine/CompanyMarket.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_TIERS } from '../data/companies.js';
 import { companyOffer } from './CompanyWork.js';
-import { investigationPanel, profileLink, profilesPanel } from './IntelligenceUI.js';
+import { informedBid, investigationPanel, profileLink, profilesPanel } from './IntelligenceUI.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
 import { LONG_ROAD_CALL, LONG_ROAD_RESOLUTIONS } from '../data/longRoad.js';
@@ -1300,8 +1300,8 @@ export default class UIController {
         ${rights.applicationsUntil ? `<p class="subtext">The broker is taking bids. Qualified rivals can be awarded the route from day ${rights.applicationsUntil}.</p>` : ''}
         ${rights.blocker ? `<p class="subtext">${esc(rights.blocker)}</p>` : ''}
         <ul>${rights.bids.map(({ terms, label, fee, reason, fundingBlocker }) => `<li>${act(terms, `${label} · ${money(fee)}`, rights.blocker ?? fundingBlocker)}
-          ${!rights.blocker && (fundingBlocker || reason) ? ` <span class="subtext">${esc(fundingBlocker ?? reason)}</span>` : ''}</li>`).join('')}</ul>`}
-      ${rights.lastBid ? `<p class="subtext">Day ${rights.lastBid.day} · bid ${rights.lastBid.won ? 'accepted' : 'declined'}${rights.lastBid.reason ? ` · ${esc(rights.lastBid.reason)}` : ''}.</p>` : ''}
+          ${!rights.blocker && (fundingBlocker || reason) ? ` <span class="subtext">${esc(fundingBlocker ?? reason)}</span>` : ''}</li>`).join('')}</ul>${informedBid(rights, blocked)}`}
+      ${rights.lastBid ? `<p class="subtext">Day ${rights.lastBid.day} · ${rights.lastBid.intelligence ? 'Register-backed bid' : 'Bid'} ${rights.lastBid.won ? 'accepted' : 'declined'}${rights.lastBid.reason ? ` · ${esc(rights.lastBid.reason)}` : ''}.</p>` : ''}
       ${rights.update ? `<p class="subtext">Day ${rights.update.day} · ${esc(rights.update.text)}</p>` : ''}
       <ul class="carrier-bids">${rights.firms.map((firm) => `<li>
         <strong><span class="firm-monogram" aria-hidden="true">${esc(initialsOf(firm.name))}</span>${esc(firm.name)}</strong> · ${esc(firm.tierLabel)} · ${{ freight: 'Freight', escort: 'Convoy escorts', closed: 'Closed' }[firm.model]}
@@ -1359,14 +1359,35 @@ export default class UIController {
 
   wreckRegistryPanel(s, region) {
     const wrecks = s.getSalvageRegistry(region);
-    if (!wrecks.length) return '';
+    const { prize, custody } = s.getPrizeRecovery();
+    if (!wrecks.length && !prize && !custody.length) return '';
+    const orders = (action, id, label, blocked = false) => `<button type="button" class="btn-secondary" data-action="prize-action"
+      data-arg="${esc(action + '|' + id)}" ${s.guard() || blocked ? 'disabled' : ''}>${esc(label)}</button>`;
     return `<section class="contact-dispatch">
-      <h3>Recorded wrecks</h3>
+      <h3>Wrecks and prizes</h3>
+      ${custody.length ? `<h4>Custody aboard the flagship</h4><ul class="intel-evidence">${custody.map((row) => `<li>
+        <div class="intel-person">${avatar(row.person, 56)}<div><strong>${esc(row.person.name)}</strong><p>${esc(row.person.archetype)} · From ${esc(row.name)}</p></div></div>
+        <p>Temporary custody through day ${row.due}. Occupies two hold units.</p>
+        <p class="subtext">${row.person.prizeMemory.legalWork ? 'Will only consider licensed work. ' : ''}${esc(row.offerBlocker ?? '')}</p>
+        <div class="controls">${orders('offer', row.id, `Offer a berth · ${money(row.bonus)} · ${row.chance}%`, row.offerBlocker)}
+          ${orders('release', row.id, 'Release ashore', !row.docked)}
+          ${orders('handover', row.id, 'Hand over to port authorities', !row.official)}</div></li>`).join('')}</ul>` : ''}
+      ${prize ? `<div class="card"><h4>${esc(prize.name)} · ${prize.licensed ? 'Salvage claim' : 'Stolen prize'}</h4>
+        <p>${prize.berthed ? 'Secured at' : 'Under tow to'} ${esc(systemById[prize.port].short)}${prize.due ? ` · ETA day ${prize.due}` : ''} · Hull ${prize.hull}% · Drive ${prize.drive}%</p>
+        <p class="subtext">${esc(prize.blocker ?? 'Your fleet will receive a damaged hull that needs repairs and a captain.')}</p>
+        <div class="controls">${orders('claim', prize.id, (prize.licensed ? 'Register salvaged hull · ' : 'Commission off-book · ') + money(prize.fee), prize.blocker)}
+          ${prize.transfer ? orders('transfer', prize.id, `Hire a tug to ${systemById[prize.transfer.port].short} · ${prize.transfer.days} days · ${money(prize.transfer.fee)}`, s.company.cash < prize.transfer.fee) : ''}
+          ${prize.at ? orders('abandon', prize.id, 'Relinquish claim') : ''}
+          <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(prize.port)}">Find berth on chart</button></div></div>` : ''}
       ${wrecks.map((wreck) => `<details ${wreck.nearby && !wreck.recovered ? 'open' : ''}>
-        <summary>${esc(wreck.name)} · ${wreck.recovered ? 'Stripped' : s.day > wreck.expires ? 'Bearing lost' : `Through day ${wreck.expires}`}</summary>
+        <summary>${esc(wreck.name)} · ${wreck.recovered?.kind === 'tow' ? 'Taken in tow' : wreck.recovered ? 'Recovery attempted' : s.day > wreck.expires ? 'Bearing lost' : `Through day ${wreck.expires}`}</summary>
         <p>${esc(systemById[wreck.from].short)}${wreck.from === wreck.to ? ' approach' : ` → ${esc(systemById[wreck.to].short)}`}
           ${wreck.registered ? ' · registered claim, salvage raises local heat' : ''}.
           <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(wreck.from)}">Find on chart</button></p>
+        ${!wreck.recovered && wreck.people && s.day <= wreck.day + 3 ? `<p>${orders('board', wreck.id, 'Take one survivor into custody', wreck.boarding)}
+          <span class="subtext">${esc(wreck.boarding ?? `${wreck.people} aboard · requires two free hold units per person`)}</span></p>` : ''}
+        ${!wreck.recovered && wreck.tow ? `<p>${orders('tow', wreck.id, 'Take the hull in tow', wreck.tow.blocker)}
+          <span class="subtext">${esc(wreck.tow.blocker ?? `${wreck.tow.chance}% · adds one day · title fee at port`)}</span></p>` : ''}
         ${wreck.cuts.map((cut) => `<p><button type="button" class="btn-secondary" data-action="wreck-recover" data-arg="${wreck.id}|${cut.id}" ${s.guard() || cut.blocker ? 'disabled' : ''}>${esc(cut.label)}</button>
           <span class="subtext">${cut.blocker ? esc(cut.blocker) : `${cut.chance}% · ${cut.parts} parts${cut.metal ? ` + ${cut.metal} metals` : ''}${cut.delay ? ' · adds one day' : ''}`}</span></p>`).join('')}
       </details>`).join('')}
@@ -3198,7 +3219,8 @@ export default class UIController {
     const status = c.injuredDays > 0 ? (c.offDutyReason ? `<span class="tag tag--warn">Off duty: ${esc(c.offDutyReason)} ${c.injuredDays}d</span>` : `<span class="tag tag--bad">${icon('injury')} Injured ${c.injuredDays}d</span>`) : c.fatigue >= 80 ? '<span class="tag tag--warn">Exhausted</span>' : c.morale <= 20 && !c.isFounder ? '<span class="tag tag--bad">Might quit</span>' : '';
     const docked = !s.ship.travelPlan;
     const story = c.characterId ? s.characters?.[c.characterId] : null;
-    const memories = story?.story ?? (c.rescueMemory ? [...survivorBondNotes(c), rescueMemoryLine(c)] : []);
+    const memories = story?.story ?? (c.rescueMemory ? [...survivorBondNotes(c), rescueMemoryLine(c)]
+      : c.prizeMemory ? [`Day ${c.prizeMemory.day}: ${c.personalHistory} Chose to sign on after reaching port.`] : []);
     return `<li class="crew-card ${c.isCaptain ? 'crew-card--captain' : ''} ${c.characterId ? 'crew-card--notable' : ''}">
       <div class="crew-portrait">${avatar(c, 72)}</div>
       <div class="crew-body">
@@ -4163,7 +4185,7 @@ export default class UIController {
     const vital = ['hull', 'engines', 'lifeSupport', 'reactor'].filter((k) => typeof ship.compartments[k] === 'number');
     return `<li class="fleet-card" id="fleet-entry-${esc(e.id)}" tabindex="-1">
       ${compact ? smallCraftProfile(compact, ship.name) : shipProfile(shipLook(ship), { condition: averageCondition(ship) * 100, label: ship.name, seed: ship.name })}
-      <div class="fleet-card__head"><strong>${esc(ship.name)}</strong><span class="subtext">${esc(ship.hullClass ?? '')}</span></div>
+      <div class="fleet-card__head"><strong>${esc(ship.name)}</strong><span class="subtext">${esc(ship.hullClass ?? '')}${ship.prizeTitle ? ` · ${ship.prizeTitle === 'off-book' ? 'Off-book title' : 'Registered salvage'}` : ''}</span></div>
       <p class="fleet-status fleet-status--${status.code}">${esc(status.text)}</p>
       ${ship.travelPlan ? bar(((ship.travelPlan.totalDays - ship.travelPlan.daysRemaining) / ship.travelPlan.totalDays) * 100, { cls: 'bar--progress' }) : ''}
       <div class="ship-facts ship-facts--compact">

@@ -3,6 +3,7 @@ import { species } from '../data/species.js';
 import CrewMember from './CrewMember.js';
 import { FIRST_NAMES, LAST_NAMES, HISTORIES } from '../data/names.js';
 import { systemById } from '../data/systems.js';
+import { hashString } from './Appearance.js';
 
 const speciesRollTable = [
   { key: 'human', weight: 68 },
@@ -14,6 +15,13 @@ const speciesRollTable = [
 ];
 const opposite = { Reckless: 'Cautious', Cautious: 'Reckless', Cynical: 'Idealist', Idealist: 'Cynical' };
 const jobSkills = ['navigation', 'engineering', 'command', 'tactical'];
+const pronouns = ['she', 'he', 'they'];
+const pastJobs = [
+  'Took an independent berth after their employer sold the ship.',
+  'Earned a reference from the crew after staying to finish an understaffed rotation.',
+  'Moved on when a promised promotion went to someone else.',
+  'Signed off a long contract and is looking for a crew with shorter rotations.'
+];
 const workHistory = {
   'Rookie Spacer': 'Took their first station watch at',
   'Veteran Pilot': 'Flew the relief watch out of',
@@ -60,6 +68,7 @@ export default class CrewGenerator {
   }
 
   generateCandidate(professions = null, port = null) {
+    const draw = this.rng.state;
     const local = professions && this.archetypes.filter(({ name }) => professions.includes(name));
     const archetype = this.rng.pick(local?.length ? local : this.generalArchetypes.length ? this.generalArchetypes : this.archetypes);
     const name = `${this.rng.pick(FIRST_NAMES)} ${this.rng.pick(LAST_NAMES)}`;
@@ -101,6 +110,10 @@ export default class CrewGenerator {
       species: speciesKey,
       speciesModifiers: species[speciesKey]?.modifiers ?? {}
     });
+    const identity = hashString(`${this.rng.seed}|${draw}|${name}|${speciesKey}`);
+    person.appearance.seed = identity;
+    person.pronouns = pronouns[(identity >>> 5) % pronouns.length];
+    if (station && workHistory[archetype.name]) person.personalHistory += ' ' + pastJobs[(identity >>> 12) % pastJobs.length];
     if (station) person.recruitmentPort = station.id;
     return person;
   }

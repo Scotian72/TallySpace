@@ -4,7 +4,7 @@ import { formatTallies as money } from '../currency.js';
 import { firmName } from './CarrierCompetition.js';
 import { receiveRevenue } from './DemandAccounts.js';
 import { patrolEscrow } from './PatrolContracts.js';
-import { changeStanding } from './Reach.js';
+import { changeStanding, news } from './Reach.js';
 import { bookFlagshipFinance } from './OperatingAccounts.js';
 
 const lane = DEMAND_ROUTES.find(({ id }) => id === 'vesta');
@@ -28,10 +28,12 @@ const owners = [...CARRIER_KEYS, 'company', null];
 const holderName = (owner, book) => firmName(lane, owner, book) ?? (owner === 'company' ? 'Your company' : null);
 const isDay = (day, first, last) => Number.isSafeInteger(day) && day >= first && day <= last;
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
-export const newIntelligence = () => ({ opened: null, accepted: null, closed: null, result: null, dispatch: null, report: null });
+export const newIntelligence = () => ({ opened: null, accepted: null, closed: null, result: null, dispatch: null, report: null,
+  review: null, warning: null, lostRoute: null });
 
 export function loadIntelligence(raw, day) {
   const record = newIntelligence();
+  if (isDay(raw?.lostRoute, lane.starts, day)) record.lostRoute = raw.lostRoute;
   if (!isDay(raw?.opened, lane.starts, day)) return record;
   record.opened = raw.opened;
   if (isDay(raw.accepted, record.opened, Math.min(day, record.opened + Q.offerDays))) record.accepted = raw.accepted;
@@ -39,6 +41,7 @@ export function loadIntelligence(raw, day) {
     record.closed = raw.closed;
     record.result = raw.result;
   }
+  if (isDay(raw.warning, record.opened, day)) record.warning = raw.warning;
   if (!record.accepted) return record;
   const last = Math.min(day, record.closed ?? day, record.accepted + Q.deadlineDays);
   if (isDay(raw.dispatch?.day, record.accepted, last) && isCount(raw.dispatch.missed) && isCount(raw.dispatch.delivered)) {
@@ -51,12 +54,36 @@ export function loadIntelligence(raw, day) {
     const holder = typeof r.holder === 'string' && r.holder.length <= 100 ? r.holder : holderName(r.owner);
     record.report = { day: r.day, owner: r.owner, holder, missed: r.missed, bidDay: r.bidDay, via };
   }
+  const refreshed = raw.review;
+  if (record.result === 'verified' && isDay(refreshed?.day, record.closed, day)
+    && isCount(refreshed.missed) && refreshed.missed <= CARRIER_RULES.maximumMisses
+    && isDay(refreshed.bidDay, 1, day + CARRIER_RULES.bidInterval + CARRIER_RULES.termDays)) {
+    record.review = { day: refreshed.day, owner: 'primary', holder: lane.carrier, missed: refreshed.missed, bidDay: refreshed.bidDay, via: 'buyer' };
+  }
   return record;
 }
 
 const at = (s, port) => !s.ship.travelPlan && s.ship.location === port;
 const funded = (s) => s.demand.vesta.accounts.cash - DEMAND_RULES.localPurchasesReserve >= Q.fee;
 export const intelligenceEscrow = (s, id) => id === lane.id && s.intelligence?.accepted && !s.intelligence.closed ? Q.fee : 0;
+export const marrowScrutinyUntil = (s) => s.intelligence?.warning ? s.intelligence.warning + 18 : 0;
+
+export function marrowBidEvidence(s, route, book) {
+  const state = s.intelligence;
+  const source = state?.review ?? state?.report;
+  if (route.id !== lane.id || state?.result !== 'verified' || !source || source.holder !== lane.carrier
+    || book.owner !== 'primary' || holderName(book.owner, book) !== source.holder || s.day > source.day + Q.reportDays) return null;
+  return { day: source.day, early: source.bidDay === book.bidDay && source.missed > 0 && book.npcMissed >= source.missed };
+}
+
+export function marrowLostFreight(s) {
+  s.intelligence.lostRoute = s.day;
+  s.reach.rival.relation = Math.max(-100, s.reach.rival.relation - 5);
+  const message = 'Dessa Marrow warns that her dispatchers are preparing to bid for Vesta again at your renewal.';
+  news(s, message);
+  s.log(message);
+  return message;
+}
 
 function finish(s, result, paid = 0) {
   const state = s.intelligence;
@@ -103,7 +130,9 @@ export function investigationView(s) {
   const report = state.report;
   const stale = Boolean(report && (s.day > report.day + Q.reportDays || book.owner !== report.owner || holderName(book.owner, book) !== report.holder));
   const shortcut = Math.max(30, Math.min(75, Math.round(35 + (s.ship.captain?.attributes.command ?? 40) / 2)));
-  return { ...state, phase, due, legal, stale, shortcut, funded: funded(s), atOffice: at(s, Q.office),
+  const refresh = state.result === 'verified' && at(s, Q.receiving) && holderName(book.owner, book) === lane.carrier
+    && (state.review ?? report)?.day !== s.day;
+  return { ...state, phase, due, legal, stale, shortcut, refresh, scrutinyUntil: marrowScrutinyUntil(s), funded: funded(s), atOffice: at(s, Q.office),
     atDispatch: at(s, Q.dispatch), atReceiving: at(s, Q.receiving), canFile, summary: results[state.result] };
 }
 
@@ -113,6 +142,11 @@ export function intelligenceAction(s, action) {
   intelligenceDay(s);
   const view = investigationView(s);
   const state = s.intelligence;
+  if (action === 'refresh' && view.refresh) {
+    const book = s.demand.vesta.competition;
+    state.review = { day: s.day, owner: 'primary', holder: lane.carrier, missed: book.npcMissed, bidDay: book.bidDay, via: 'buyer' };
+    return s.say('Vesta issued a fresh copy of the carrier register for your bid. It is valid for seven days.');
+  }
   if (action === 'accept' && view.phase === 'offered' && view.atOffice && view.funded) {
     s.demand.vesta.accounts.cash -= Q.fee;
     state.accepted = s.day;
@@ -132,6 +166,8 @@ export function intelligenceAction(s, action) {
     if (s.rng.int(1, 100) <= view.shortcut) return corroborate(s, 'clerk');
     changeStanding(s, Q.dispatch, -4);
     s.reach.rival.relation = Math.max(-100, s.reach.rival.relation - 8);
+    state.warning = s.day;
+    news(s, 'Dessa Marrow challenged your waybill access. Vesta now requires local standing 64 from your company for the next 18 days.');
     return finish(s, 'exposed');
   }
   if (action === 'file' && view.canFile && state.report && !view.stale) {

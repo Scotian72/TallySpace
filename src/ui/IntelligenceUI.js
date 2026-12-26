@@ -17,6 +17,17 @@ const chart = (id, label = `Show ${port(id)} on chart`) =>
 export const profileLink = (kind, id, label) =>
   `<button type="button" class="link-btn" data-action="intel-profile" data-arg="${esc(kind)}|${esc(id)}">${esc(label)}</button>`;
 
+export function informedBid(rights, blocked = false) {
+  const quote = rights.intelligence;
+  if (!quote) return '';
+  const why = quote.blocker ?? quote.fundingBlocker ?? quote.reason;
+  return `<div class="route-bid">
+    <p>Vesta register from day ${quote.evidence.day} · Marrow rate ${money(quote.incumbent)} per load.
+      ${quote.evidence.early ? 'The recorded miss lets you request an early review.' : ''}</p>
+    <button type="button" class="btn-secondary" data-action="demand-bid" data-arg="vesta|intelligence" ${blocked || why ? 'disabled' : ''}>Bid with the Vesta register · ${money(quote.fee)}</button>
+    ${why ? `<p class="subtext">${esc(why)}</p>` : ''}</div>`;
+}
+
 function evidence(view) {
   const items = [];
   if (view.opened) items.push(`<li><strong>Lead · Unverified</strong><small>Day ${view.opened} · ${esc(Q.contact)}, Arclight</small><p>A clerk says a Marrow Line parts shipment failed to reach Vesta.</p></li>`);
@@ -52,6 +63,16 @@ export function investigationPanel(s, { inOffice = false, archive = false } = {}
       ${v.atOffice && !v.report ? '<p class="subtext">Vesta checks the tip against its latest record. A wrong claim costs local standing.</p>' : ''}`;
   } else {
     body = `<p><strong>Closed on day ${v.closed}</strong> · ${esc(v.summary)}</p>${evidence(v)}`;
+    if (v.result === 'verified') body += `
+      ${v.refresh ? action('refresh', 'Request a current carrier register') : ''}
+      ${v.review ? `<p class="subtext">Latest copy · day ${v.review.day} · review day ${v.review.bidDay} · ${v.review.missed} consecutive misses.</p>` : ''}
+      ${informedBid(s.getVestaBidView(), s.guard()) || `<p>${chart(Q.receiving, 'Find the Vesta shipping desk')}</p>`}`;
+    if (v.warning) body += `<p>Dessa Marrow challenged your access on day ${v.warning}. ${s.day < v.scrutinyUntil ? `Vesta requires local standing 64 until day ${v.scrutinyUntil}.` : 'Vesta’s extra standing requirement has ended.'}</p>`;
+    if (v.lostRoute) {
+      const rights = s.getVestaBidView();
+      body += `<p>Marrow lost first call on day ${v.lostRoute} and announced a rematch.
+        ${rights.challenge ? `${esc(rights.challenge.name)} has offered ${money(rights.challenge.fee)} per load for your next term.` : ''}</p>`;
+    }
   }
   return `<section class="intel-brief ${inOffice ? 'company-offer' : 'panel'}" aria-label="${esc(Q.title)}">
     <div class="intel-person">${inOffice ? '' : avatar({ name: Q.contact }, 56)}<div><h3>${esc(Q.title)}</h3><p class="subtext">Espionage contract · ${esc(Q.contact)} · ${esc(Q.buyer)}</p></div></div>

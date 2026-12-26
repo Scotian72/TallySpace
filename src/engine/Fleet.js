@@ -171,6 +171,19 @@ export function addUnberthedShip(s, ship, preservedId, accounts) {
   return entry;
 }
 
+export function addPrizeShip(s, ship, fee, licensed) {
+  s.company.cash -= fee;
+  s.trackFinance({ otherExpense: fee });
+  const label = licensed ? 'Registered a salvage prize' : 'Commissioned at an off-book dock';
+  ship.historyLog = [`Day ${s.day}: ${label} at ${systemById[ship.location].short}.`];
+  const entry = newEntry(s, ship);
+  entry.orders.hold = true;
+  s.fleet.push(entry);
+  s.stats.shipsOwned = (s.stats.shipsOwned ?? 1) + 1;
+  report(s, entry, label + '. Holding until staffed and repaired.', false);
+  return entry;
+}
+
 export function report(s, entry, message, toLog = true) {
   entry.reports.unshift(`Day ${s.day}: ${message}`);
   if (entry.reports.length > F.reportsKept) entry.reports.length = F.reportsKept;
@@ -1056,6 +1069,7 @@ export function getFleetSaleQuote(s, entry, { surrender = false, retain = null, 
   else if (ship.yardWork) blocker = serviceBlocker(ship);
   else if (entry.ship.hangar?.craft?.length) blocker = 'Sell the craft from this flight deck before selling the carrier.';
   else if (entry.ship.travelPlan || entry.ship.activeContract) blocker = `Finish the ${entry.ship.name}’s current voyage first.`;
+  else if (ship.prizeTitle === 'off-book' && !surrender && !dismantle) blocker = 'Licensed brokers cannot buy a ship with an off-book title.';
   else if (surrender && (!Debt.inDefault(s) || !RECOVERY_PORTS[entry.ship.location])) blocker = 'Surrender collateral at a recovery port during default.';
   else if (!surrender && !s.hasShipyard(entry.ship.location)) blocker = dismantle ? 'Dismantling requires an operating shipyard.' : 'Ships are sold at a shipyard.';
   else if (dismantle && (surrender || s.loan.balance > 0)) blocker = 'Clear the secured loan before dismantling collateral.';

@@ -1113,6 +1113,11 @@ export function demandDay(s) {
   Competition.investInBranches(s, active);
 }
 
+export function vestaBidView(s) {
+  const route = byId.vesta;
+  return Competition.competitionView(s, route, routeState(s, route), marketTerms(s, route));
+}
+
 export function demandView(s) {
   return ROUTES.filter((route) => activeRoute(s, route)).map((route) => {
     const state = routeState(s, route);

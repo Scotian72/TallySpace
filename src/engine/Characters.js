@@ -45,7 +45,8 @@ export function recordRescue(s, result) {
 
 function boundaryOf(person) {
   return person?.characterId === RESCUE_RECRUIT.id ? 'civilian'
-    : CHARACTER_BY_ID[person?.characterId]?.terms || SURVIVOR_PROFILES[person?.rescueMemory?.profile]?.boundary;
+    : CHARACTER_BY_ID[person?.characterId]?.terms || SURVIVOR_PROFILES[person?.rescueMemory?.profile]?.boundary
+      || (person?.prizeMemory?.legalWork ? 'legal' : null);
 }
 
 export const jobBoundary = (person) => SURVIVOR_TERMS[boundaryOf(person)] ?? null;

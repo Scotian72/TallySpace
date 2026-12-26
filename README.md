@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.93**. See the [intelligence playtest](docs/INTELLIGENCE-v3.6.93.md), [shared patrol playtest](docs/PIRATE-PATROLS-v3.6.92.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.94**. See the [Vesta bid and prize recovery playtest](docs/VESTA-PRIZES-v3.6.94.md), [intelligence playtest](docs/INTELLIGENCE-v3.6.93.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -124,9 +124,15 @@ You can agree to the listed fee with a 35% departure advance, or counter for an 
 
 **Intelligence profiles.** Open **Regions → Intelligence profiles** for the ports, gates, factions and companies you know. At **Arclight Yard** from day 4, Leena Saye offers **The Missing Manifest** through the Bridge, Contracts, and the Vesta Company Office. Verify the lead at New Canaan and Vesta Ring, then file it before the deadline for 4,800 GT. The Marrow Line profile keeps your evidence and the outcome.
 
+Use **Bid with the Vesta register** in Marrow’s dossier or on the Vesta route card after filing. A current copy gives you a targeted rate below Marrow’s and can open an early review if they have a documented miss. You still need qualifying deliveries and standing. Vesta Ring can refresh the register after it goes stale.
+
 ## Finding crew
 
 Generated applicants appear under **Crew** at each port. Their backgrounds shape their skills and wages. The queue changes when you dock somewhere new or on the five-day recruiting cycle. Several ports reliably advertise local professions alongside general applicants. For instance, Arclight has mechanics and salvagers, Penny Ferry has gate technicians and medics, and Ninefold has navigators and gate technicians. To hire, leave a bunk and cover a signing bonus equal to one day’s pay.
+
+Respond to distress calls along shipping lanes for a chance to meet procedural survivors. After an enemy ship surrenders with a disabled hull or drive, **Bridge → Wrecks and prizes** lets you take surviving crew into temporary custody. At a port, release them, hand them over where there is a lawful authority, or offer a paid berth they can refuse.
+
+From the same wreck card, strip parts and plate or try to tow a hull intact. A lawful shipyard charges a fee to register an eligible salvage prize. Seized convoy and patrol ships require an off-book port and bring enforcement risk.
 
 | Written recruit | Where to meet them | What to expect |
 | --- | --- | --- |
@@ -266,6 +272,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.94 — Register-backed bids and salvage prizes
+
+Use the verified Vesta register to challenge Marrow Line’s freight term. Marrow responds to exposure and can counterbid at renewal. Disable a hull and take prisoners, cut it for materials or bring it to port for a title decision. Generated station hires, rescue survivors and former prisoners bring persistent identities to the roster. [Vesta and prize playtest](docs/VESTA-PRIZES-v3.6.94.md)
 
 ### v3.6.93 — Intelligence profiles, The Missing Manifest and hull art
 
