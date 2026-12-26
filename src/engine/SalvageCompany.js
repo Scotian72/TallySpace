@@ -12,6 +12,7 @@ import { surveyBearing } from './SalvageRegistry.js';
 import { stores, spendStore, storePrices } from './FlightEquipment.js';
 import { tradeInValue } from './ShipBuilder.js';
 import { formatTallies as money } from '../currency.js';
+import { bookDeskCash, spendBlocker } from './SalvageDesk.js';
 
 const maxSearches = 3;
 const coolingDays = 35;
@@ -94,7 +95,7 @@ export function searchQuote(s, id, region) {
   return { ...target, chance: chanceOf(s, view, target.from, target.to, stores(entry.ship, 'probes') > 0) };
 }
 
-export function orderSearch(s, id, region) {
+export function orderSearch(s, id, region, { desk = false } = {}) {
   const quote = searchQuote(s, id, region);
   if (quote.blocker) return s.say(quote.blocker, false);
   const entry = s.getFleetShip(id);
@@ -103,7 +104,7 @@ export function orderSearch(s, id, region) {
   const { from, to, key } = quote;
   s.salvageCompany.searches.push({ ship: id, name: entry.ship.name, region, from, to, key, launched: false,
     started: s.day, eta: s.day + quote.days + 1, fuel: entry.ship.fuel, fuelPrice: s.fuelPriceAt(entry.ship.location),
-    fuelPaid: 0, expense: 0, paused: null, chance: null, recall: false });
+    fuelPaid: 0, expense: 0, paused: null, chance: null, recall: false, ...(desk ? { desk: true } : {}) });
   return s.say(`${entry.ship.name} will sweep the ${short(from)}–${short(to)} lane for wrecks.`);
 }
 
@@ -154,8 +155,10 @@ export function advanceSearches(s) {
     const days = voyageDays(s, view, from, next) + (scanning ? 1 : 0);
     const plan = Fleet.planFleetLeg(s, entry, next, s.laneDays(systemById[from], systemById[next]), days,
       { reserveDays: 1, requiredFuel: scanning ? surveyFuel : 0 });
-    if (plan.blocker || plan.cost > s.company.cash) { order.paused = plan.blocker ?? 'The scout is waiting for departure funds.'; continue; }
+    const budget = order.desk ? spendBlocker(s, plan.cost) : null;
+    if (plan.blocker || budget || plan.cost > s.company.cash) { order.paused = plan.blocker ?? budget ?? 'The scout is waiting for departure funds.'; continue; }
     Fleet.launchFleetLeg(s, entry, plan);
+    if (order.desk) bookDeskCash(s, plan.cost);
     order.paused = null;
     if (!scanning) continue;
     const probe = stores(entry.ship, 'probes') > 0;
@@ -179,6 +182,7 @@ export function recallSearch(s, id) {
 export function validSalvageAccount(raw) {
   if (!count(raw?.wreck) || !['survey', 'tow', 'title', 'repair', 'upkeep'].every((key) => Number.isSafeInteger(raw[key]) && raw[key] >= 0)) return null;
   return { wreck: raw.wreck, scout: String(raw.scout ?? '').slice(0, 80),
+    ...(raw.desk ? { desk: true } : {}),
     ...Object.fromEntries(['survey', 'tow', 'title', 'repair', 'upkeep'].map((key) => [key, count(raw[key])])) };
 }
 
@@ -244,7 +248,8 @@ export function loadSalvageCompany(raw, day) {
     book.searches.push({ ship: row.ship, name: String(row.name ?? 'Scout').slice(0, 80), region: row.region, from: row.from, to: row.to,
       key: laneKey(row.from, row.to), started: row.started, eta: count(row.eta), launched: row.launched === true, recall: row.recall === true,
       fuel: count(row.fuel), fuelPrice: count(row.fuelPrice), fuelPaid: count(row.fuelPaid), expense: count(row.expense),
-      chance: count(row.chance, 92), paused: typeof row.paused === 'string' ? row.paused.slice(0, 160) : null });
+      chance: count(row.chance, 92), paused: typeof row.paused === 'string' ? row.paused.slice(0, 160) : null,
+      ...(row.desk ? { desk: true } : {}) });
   }
   book.attempts = list('attempts', historyLimit).filter((row) => validLane(row) && count(row.day, day) && row.day <= day).map((row) => ({
     name: String(row.name ?? 'Scout').slice(0, 80), from: row.from, to: row.to, day: row.day, cost: count(row.cost),

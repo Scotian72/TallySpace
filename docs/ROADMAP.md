@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.96)
+## 1. Where things stand (v3.6.97)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.97 adds budgeted salvage dispatch, paid escort jobs between recoveries, and named crew emergencies when a salvage convoy loses a hull. Get to the pods first, settle with another carrier, or decide whether to meet a ransom deadline. [Browser playtest and monthly cash results](SALVAGE-HQ-v3.6.97.md)
 
 V3.6.96 connects wreck surveys to escorted recovery, yard registration, refits and resale. Escort deterrence, finite munitions, damage and emergency recovery are part of the tow economy. [Browser and operating results](SALVAGE-COMPANY-v3.6.96.md)
 

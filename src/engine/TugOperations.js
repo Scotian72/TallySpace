@@ -10,6 +10,7 @@ import { isHostile } from './Factions.js';
 import { recordRaid } from './RaidResponse.js';
 import { addHeat } from './Work.js';
 import { escortStrength, fightTow, holdOdds, interceptionOdds } from './TowCombat.js';
+import { bookDeskCash, spendBlocker } from './SalvageDesk.js';
 import { travelDelay } from './Reach.js';
 import { holdFree, recoverCargo } from './Trade.js';
 import { formatTallies as money } from '../currency.js';
@@ -181,9 +182,11 @@ export function towQuote(s, key, id, cover) {
     yard: short(spec.to), tugName: tug.ship.name, escortName: escort?.ship.name ?? null };
 }
 
-export function dispatchTug(s, key, id, cover) {
+export function dispatchTug(s, key, id, cover, { desk = false } = {}) {
   const quote = towQuote(s, key, id, cover);
   if (quote.blocker) return s.say(quote.blocker, false);
+  const budget = desk ? spendBlocker(s, quote.hireFee) : null;
+  if (budget) return s.say(budget, false);
   const { mode, name, source, tug, escort, protection, fee, pickup, via, to, wreck, expires, mass } = quote;
   const entries = [tug, escort].filter(Boolean).map((unit) => Fleet.getFleetShip(s, unit));
   const openingFuel = entries.map((unit) => ({ id: unit.id, units: unit.ship.fuel, price: s.fuelPriceAt(unit.ship.location) }));
@@ -191,7 +194,7 @@ export function dispatchTug(s, key, id, cover) {
     coverName: quote.escortName ?? (protection === 'hire' ? 'Hired cover' : 'Unescorted'),
     expires, started: s.day, deadline: Math.max(expires + 3, s.day + quote.days + 6), eta: s.day + quote.days, ready: s.day + 1,
     phase: 'pickup', atBearing: !via, costs: zeroCosts(), openingFuel, attacks: 0, repelled: 0, deterred: 0, damage: 0, ammo: 0, disabled: null,
-    failure: null, paused: null };
+    failure: null, paused: null, ...(desk ? { desk: true } : {}) };
   if (source) {
     const desk = s.tugBook.desks[source];
     desk.cash -= fee;
@@ -203,6 +206,7 @@ export function dispatchTug(s, key, id, cover) {
     entry.jobOffers = [];
   }
   if (quote.hireFee) Fleet.spend(s, entries[0], quote.hireFee, 'fees');
+  if (desk) bookDeskCash(s, quote.hireFee);
   Fleet.report(s, entries[0], `${towVoices[mode]} assigned. Delivery to ${short(to)} expected by day ${job.eta}.`);
   return s.say(`${quote.tugName} assigned to ${name}. Delivery ETA day ${job.eta}.`);
 }
@@ -238,7 +242,7 @@ function closeTow(s, job, entries) {
   const costs = Object.values(job.costs).reduce((sum, amount) => sum + amount, 0) - job.costs.fuel + fuelUsed;
   const net = paid - costs - job.damage - job.ammo;
   if (!job.failure && job.mode === 'tow') {
-    s.salvageRegistry.prize.recovery = { scout: site.survey?.scout ?? '', survey: site.survey?.cost ?? 0, tow: -net };
+    s.salvageRegistry.prize.recovery = { scout: site.survey?.scout ?? '', survey: site.survey?.cost ?? 0, tow: -net, ...(job.desk ? { desk: true } : {}) };
   }
   const result = job.failure ?? (job.mode === 'paid' ? `Tow delivered. Sponsor paid ${money(paid)}.`
     : job.mode === 'tow' ? `Hull secured at ${short(job.to)} pending title.` : `Recovered ${site.parts} parts and ${site.metal} metals stored at ${short(job.to)}.`);
@@ -287,9 +291,11 @@ export function advanceTugs(s) {
     const plans = entries.map((unit) => Fleet.planFleetLeg(s, unit, next, s.laneDays(systemById[from], systemById[next]), days, { reserveDays: 1 }));
     const blocked = plans.find((plan) => plan.blocker);
     const cash = cumulative(plans, (plan) => plan.cost ?? 0);
-    if (blocked || cash > Math.max(0, s.company.cash)) { job.paused = blocked?.blocker ?? 'The company cannot fund both departures.'; continue; }
+    const budget = job.desk ? spendBlocker(s, cash) : null;
+    if (blocked || budget || cash > Math.max(0, s.company.cash)) { job.paused = blocked?.blocker ?? budget ?? 'The company cannot fund both departures.'; continue; }
     job.paused = null;
     entries.forEach((unit, i) => Fleet.launchFleetLeg(s, unit, plans[i]));
+    if (job.desk) bookDeskCash(s, cash);
     if (loaded) fightTow(s, job, entries, from, next, risks(s, from, next, job.mass));
   }
 }
@@ -343,6 +349,8 @@ function loadJob(raw, day) {
     costs: Object.fromEntries(costFields.map((field) => [field, count(raw.costs?.[field])])),
     attacks: count(raw.attacks), repelled: count(raw.repelled), deterred: count(raw.deterred), damage: count(raw.damage), ammo: count(raw.ammo),
     disabled: /^FS-\d+$/.test(raw.disabled) ? raw.disabled : null,
+    ...(typeof raw.destroyed === 'string' && /^FS-\d+$/.test(raw.destroyed) ? { destroyed: raw.destroyed } : {}),
+    ...(raw.desk ? { desk: true } : {}),
     failure: typeof raw.failure === 'string' ? raw.failure.slice(0, 200) : null,
     paused: typeof raw.paused === 'string' ? raw.paused.slice(0, 150) : null };
 }

@@ -7,6 +7,7 @@ import { companyOffer } from './CompanyWork.js';
 import { informedBid, investigationPanel, profileLink, profilesPanel } from './IntelligenceUI.js';
 import { tugPanel } from './TugUI.js';
 import { salvageCompanyPanel } from './SalvageCompanyUI.js';
+import { crewEmergenciesPanel, salvageDeskPanel } from './SalvageDeskUI.js';
 import { towCapacity } from '../engine/TugOperations.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
@@ -341,6 +342,11 @@ export default class UIController {
       this.dispatch(target.dataset.action, target.dataset.arg, target);
     });
     document.addEventListener('submit', (e) => {
+      if (e.target.matches('[data-salvage-desk]')) {
+        e.preventDefault();
+        this.onAction('configure-salvage-desk', Object.fromEntries(new FormData(e.target)));
+        return;
+      }
       if (e.target.matches('[data-tug-quote]')) {
         e.preventDefault();
         this.tugDraft = Object.fromEntries(new FormData(e.target));
@@ -1981,6 +1987,7 @@ export default class UIController {
           ${this.chartLookupPanel(s)}
           ${!this.mapOverview && known && s.fleet.length ? this.dispatchPanel(s, mapDispatch, this.mapSelection, remotePlot) : ''}
           ${map}
+          ${crewEmergenciesPanel(s, 'bridge-crew-emergencies')}
           <a class="link-btn" href="#tug-operations">Tug dispatch ▸</a>
           <a class="link-btn" href="#salvage-company">Salvage company ▸</a>
           ${salvageCompanyPanel(s, viewRegion, this.salvageSale)}
@@ -4010,10 +4017,12 @@ export default class UIController {
       ${relief ? `<details class="panel" id="hq-relief" tabindex="-1"><summary>Fuel relief calls</summary>${relief}</details>` : ''}
       ${radio ? `<details class="panel" id="hq-radio" tabindex="-1"><summary>Fleet radio and patrol requests</summary>${radio}</details>` : ''}
       ${recovery ? `<details class="panel" id="hq-recovery" tabindex="-1"><summary>Ship recovery cases</summary>${recovery}</details>` : ''}
+      ${crewEmergenciesPanel(s, 'hq-crew-emergencies')}
       ${requests ? `<details class="panel" id="hq-requests" tabindex="-1"><summary>Captain authority requests</summary>${requests}</details>` : ''}
       ${Object.keys(s.outposts.projects).length ? `<details class="panel" id="hq-colony-supply" tabindex="-1" ${s.colonySupply.routes.length ? 'open' : ''}>
         <summary>Colony supply</summary>${this.colonySupplyPanel(s, disabled, v.colonies)}</details>` : ''}
       <details class="panel" id="hq-office" tabindex="-1"><summary>Office and dispatch</summary>${this.companyOfficePanel(s, 'hq-company-office')}</details>
+      ${salvageDeskPanel(s)}
       <details class="panel" id="hq-project" tabindex="-1"><summary>Company project</summary>${this.companyDevelopmentPanel(s)}</details>`;
   }
 

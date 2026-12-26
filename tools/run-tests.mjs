@@ -69,6 +69,8 @@ import { LONG_ROAD } from '../src/data/longRoad.js';
 import * as Combat from '../src/engine/Combat.js';
 import { noteDisabledHull } from '../src/engine/SalvageRegistry.js';
 import { towCapacity } from '../src/engine/TugOperations.js';
+import { destroyTowShip, crewDisasterDay } from '../src/engine/CrewDisasters.js';
+import { fightTow } from '../src/engine/TowCombat.js';
 import * as Trade from '../src/engine/Trade.js';
 import * as Yard from '../src/engine/Shipyard.js';
 import { fleetAcquisition, yardComparison } from '../src/engine/YardComparison.js';
@@ -12546,6 +12548,168 @@ test('SVB2 raiders can disable the escort, its lane stays blocked to orders, and
   assert.equal(repairedAt.travelPlan, null);
   assert.ok(repairedAt.integrity <= 24 || repairedAt.compartments.engines <= 20);
   assert.ok(g.serviceHull(e.id, 'overhaul').ok);
+});
+
+function salvageDeskCareer(seed, budget = 54000, sideWork = true) {
+  const g = newFleetCommandGame({ seed, shipCount: 4, hulls: ['pathfinder', 'shoalTractor', 'warden'] });
+  g.day = 30;
+  g.loan.nextDueDay = 32;
+  const [scout, tug, escort] = g.fleet;
+  for (const entry of g.fleet) entry.ship.fuel = g.fleetView(entry).getFuelCapacity();
+  assert.ok(g.payLoanExtra(Math.ceil(g.loan.balance)).ok);
+  assert.ok(g.continueFreePlay().ok);
+  assert.ok(g.leaseCompanyOffice('new-canaan').ok);
+  hireDeskWorker(g, 'dispatch', 'command');
+  assert.ok(g.configureSalvageDesk({ scout: scout.id, tug: tug.id, escort: escort.id, region: 'reach',
+    cover: 'flex', budget, minMargin: 200, sideWork }).ok);
+  return g;
+}
+
+test('SVD1 HQ runs a profitable 30-day salvage month with real escort side work, budget, and reload', () => {
+  let g = salvageDeskCareer(1851);
+  const cash = g.company.cash;
+  for (let n = 0; n < 45 && g.day < 45; n++) {
+    if (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((row) => !row.disabledReason));
+    else g.advanceDay();
+  }
+  g = roundTrip(g);
+  for (let n = 0; n < 45 && g.day < 60; n++) {
+    if (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex((row) => !row.disabledReason));
+    else g.advanceDay();
+  }
+  assert.equal(g.day, 60);
+  const { current } = g.salvageDesk;
+  assert.ok(current.scouts > 0 && current.recoveries > 0 && current.sales > 0);
+  assert.ok(current.sidePaid > current.sideCosts);
+  assert.ok(current.hires >= 1);
+  assert.ok(current.spent > 0 && current.spent <= 54000);
+  assert.ok(g.company.cash > cash);
+  assert.ok(g.salvageCompany.sales.every((row) => row.desk));
+});
+
+test('SVD2 a zero purchasing ceiling leaves paid assignments and refits untouched', () => {
+  let g = salvageDeskCareer(1851, 0);
+  play(g, 4);
+  g = roundTrip(g);
+  assert.equal(g.salvageDesk.current.spent, 0);
+  assert.equal(g.salvageCompany.searches.length, 0);
+  assert.equal(g.tugBook.jobs.length, 0);
+  assert.equal(g.salvageDesk.current.hires, 0);
+});
+
+test('POD1 a destroyed ship is removed and the flagship can recover its crew from pods before expiry', () => {
+  let g = newFleetCommandGame({ seed: 901, shipCount: 2, hulls: ['warden'] });
+  const [entry] = g.fleet;
+  const identities = entry.crew.map(({ name, appearance }) => ({ name, appearance }));
+  g.ship.fuel = g.getFuelCapacity();
+  g.rng.int = (min, max) => max;
+  const incident = destroyTowShip(g, entry, 'new-canaan', 'arclight-yard');
+  assert.equal(g.getFleetShip(entry.id), null);
+  assert.equal(g.stats.destroyedShips, 1);
+  assert.ok(incident.people.every((person) => person.fate === 'pods'));
+  assert.ok(g.travel('arclight-yard').ok);
+  g = roundTrip(g);
+  assert.ok(g.crewDisasterAction('rescue', incident.id).ok);
+  assert.equal(g.getCrewPodCargo(), 2 * identities.length);
+  play(g, g.ship.travelPlan.daysRemaining);
+  assert.equal(g.getCrewPodCargo(), 0);
+  assert.equal(g.getCrewDisasters()[0].phase, 'closed');
+  for (const { name, appearance } of identities) {
+    const landed = g.getCrewDepartures().find((row) => row.name === name);
+    assert.ok(landed);
+    assert.deepEqual(landed.person.appearance, appearance);
+  }
+});
+
+test('POD2 civilian rescue invoices and declined ransoms settle with persistent named outcomes', () => {
+  for (const captured of [false, true]) {
+    let g = newFleetCommandGame({ seed: 902, shipCount: 2, hulls: ['warden'] });
+    const [entry] = g.fleet;
+    g.rng.int = (min, max) => max;
+    const incident = destroyTowShip(g, entry, 'hollow-drift', 'blackline-expanse');
+    g.day = incident.sightDay;
+    g.rng.int = captured ? (min, max) => max : (min) => min;
+    crewDisasterDay(g);
+    g = roundTrip(g);
+    const row = g.getCrewDisasters()[0];
+    assert.equal(row.phase, captured ? 'ransom' : 'carrier');
+    const cash = g.company.cash;
+    if (captured) {
+      assert.ok(g.crewDisasterAction('decline', row.id).ok);
+      assert.equal(g.company.cash, cash);
+      g = roundTrip(g);
+      g.day = g.getCrewDisasters()[0].due + 1;
+      const rolls = [12, 54, 99, 99, 99];
+      g.rng.int = () => rolls.shift() ?? 99;
+      crewDisasterDay(g);
+      assert.ok(g.getCrewDisasters()[0].people.some(({ fate }) => fate === 'dead'));
+      assert.ok(g.getCrewDisasters()[0].people.some(({ fate }) => fate === 'released'));
+      assert.ok(g.getCrewDisasters()[0].people.some(({ fate }) => fate === 'missing'));
+      assert.equal(g.stats.crewDeaths, 1);
+    } else {
+      assert.ok(g.crewDisasterAction('pay', row.id).ok);
+      assert.equal(g.company.cash, cash - row.fee);
+      assert.equal(g.crewDisasterAction('pay', row.id).ok, false);
+    }
+    assert.equal(roundTrip(g).getCrewDisasters()[0].phase, 'closed');
+  }
+});
+
+test('POD3 tow combat can destroy a hull and abandoned pods run out of air', () => {
+  let g = newFleetCommandGame({ seed: 903, shipCount: 2, hulls: ['shoalTractor'] });
+  const [tug] = g.fleet;
+  tug.ship.applyDamage(tug.ship.integrity - 27);
+  const job = { protection: 'none', attacks: 0, damage: 0 };
+  const rolls = [1, 100];
+  g.rng.int = (_, max) => rolls.shift() ?? max;
+  fightTow(g, job, [tug], 'hollow-drift', 'blackline-expanse', 58);
+  assert.equal(job.destroyed, tug.id);
+  assert.equal(g.getFleetShip(tug.id), null);
+  const pods = g.getCrewDisasters()[0];
+  assert.ok(pods.people.every((row) => row.fate === 'pods'));
+  g.day = pods.sightDay;
+  g.rng.int = () => 50;
+  crewDisasterDay(g);
+  g = roundTrip(g);
+  g.day = pods.due + 1;
+  crewDisasterDay(g);
+  assert.equal(g.getCrewDisasters()[0].phase, 'closed');
+  assert.equal(g.stats.crewDeaths, pods.people.length);
+});
+
+test('POD4 a company ship can land the pod passengers while the flagship stays docked', () => {
+  let g = newFleetCommandGame({ seed: 909, shipCount: 3, hulls: ['warden', 'pathfinder'] });
+  const [lost, responder] = g.fleet;
+  const count = lost.crew.length;
+  responder.ship.fuel = g.fleetView(responder).getFuelCapacity();
+  g.rng.int = (_, max) => max;
+  const incident = destroyTowShip(g, lost, 'new-canaan', 'arclight-yard');
+  assert.ok(g.crewDisasterAction('send', incident.id, responder.id).ok);
+  g = roundTrip(g);
+  assert.equal(g.getCrewRescueDuty(responder.id).id, incident.id);
+  play(g, g.getFleetShip(responder.id).ship.travelPlan.daysRemaining);
+  assert.equal(g.ship.location, 'new-canaan');
+  assert.equal(g.getFleetShip(responder.id).ship.location, 'arclight-yard');
+  assert.equal(g.getCrewDisasters()[0].people.filter(({ fate }) => fate === 'released').length, count);
+});
+
+test('POD5 paying the ransom or declining a civilian invoice releases named survivors', () => {
+  for (const captured of [false, true]) {
+    const g = newFleetCommandGame({ seed: 905, shipCount: 2, hulls: ['warden'] });
+    g.rng.int = (_, max) => max;
+    const incident = destroyTowShip(g, g.fleet[0], 'hollow-drift', 'blackline-expanse');
+    g.day = incident.sightDay;
+    g.rng.int = captured ? (_, max) => max : (min) => min;
+    crewDisasterDay(g);
+    const cash = g.company.cash;
+    const { fee, port } = incident;
+    assert.ok(g.crewDisasterAction(captured ? 'pay' : 'decline', incident.id).ok);
+    assert.equal(g.company.cash, cash - (captured ? fee : 0));
+    assert.ok(incident.people.every(({ fate }) => fate === 'released'));
+    for (const { name } of incident.people) {
+      assert.ok(g.getCrewDepartures().some((row) => row.name === name && row.port === port));
+    }
+  }
 });
 
 let failed = 0;

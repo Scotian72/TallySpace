@@ -338,7 +338,7 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.6.96.** Scouts can sweep known lanes for derelicts. Remote tugs return eligible wrecks for title, refit and resale. Sales show the operating margin and the cash released after paying the lender. Escorts deter some attacks, deplete ammunition in combat and can need an emergency tow. [Salvage company playtest](docs/SALVAGE-COMPANY-v3.6.96.md)
+**Current build, v3.6.97.** HQ dispatches scouts and tugs under a monthly purchasing cap. It can pay for legal titles and profitable refits, sell recovered hulls, and book local escort jobs between recoveries. A tug or escort that reaches zero hull in tow combat breaks up. The Bridge and HQ show named casualties, expiring pod signals, rescue fees and ransom decisions. Survivors who reach port are listed in Former crew. [Salvage HQ playtest](docs/SALVAGE-HQ-v3.6.97.md)
 
 **V3.6.95.** Recovery rigs give fitted auxiliaries a tow rating. The Bridge dispatches them to paid work or recorded wrecks with hired cover or an armed company escort. The recovery ledger includes fuel, payroll, cover and combat damage. [Tug playtest](docs/TUG-OPERATIONS-v3.6.95.md)
 

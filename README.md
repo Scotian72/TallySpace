@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.96**. See the [salvage company playtest](docs/SALVAGE-COMPANY-v3.6.96.md), [tug and escort playtest](docs/TUG-OPERATIONS-v3.6.95.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.97**. See the [salvage HQ playtest](docs/SALVAGE-HQ-v3.6.97.md), [salvage company playtest](docs/SALVAGE-COMPANY-v3.6.96.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -137,6 +137,8 @@ From the same wreck card, strip parts and plate or try to tow a hull intact. A l
 **Company tugs.** Fit a Recovery Winch or Heavy Recovery Rig in a ship’s mission bay, assign a captain and crew, then open **Bridge → Tug dispatch**. Accept a funded tow, strip a recorded wreck for parts, or deliver an intact hull to a suitable berth. Quote hired cover, an armed company escort or an unescorted run. The recovery ledger tracks income, wages, fuel used, berth fees, cover, provisions and combat damage.
 
 **Salvage company.** Use **Bridge → Salvage company** to send a scout with survey fittings on a wreck sweep. Dispatch a tug and escort when the scout files a bearing. After a lawful recovery, register the hull at the yard, compare the sale price as-is with the cost and value of a refit, then sell. The receipt shows the project margin and how much of the sale goes to the lender. Convoy escorts can deter attacks, expend gun loads, missiles or drones, and take damage. Ships disabled in a tow can book emergency yard transport.
+
+**Salvage dispatch and crew emergencies.** Lease an office, appoint a dispatcher or deputy, then open **HQ → Salvage dispatch** to delegate surveys, recoveries and yard sales. Set the monthly purchasing cap and decide whether the company escort can take paying work between tows. If a tug or escort breaks up, open **Crew emergencies** from the Bridge or HQ. Respond to escape pods, an independent carrier's recovery fee, or a pirate ransom. Survivors who make it ashore can be contacted through **Crew → Former crew**.
 
 | Written recruit | Where to meet them | What to expect |
 | --- | --- | --- |
@@ -276,6 +278,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.97 — Salvage dispatch and crew emergencies
+
+HQ can send scouts and tugs, register and sell their recoveries, and book paid work for an escort while the tug is idle. Zero hull during a salvage fight destroys the ship. Crew can die or make it to escape pods, and their fates persist across reloads. [Monthly and crew rescue playtests](docs/SALVAGE-HQ-v3.6.97.md)
 
 ### v3.6.96 — Salvage surveying, refits and sales
 

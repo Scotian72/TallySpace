@@ -4,6 +4,7 @@ import { supportsPoweredEquipment } from './ShipPower.js';
 import { stores, spendStore, maxStores, storePrices } from './FlightEquipment.js';
 import * as Fleet from './Fleet.js';
 import { formatTallies as money } from '../currency.js';
+import { destroyTowShip } from './CrewDisasters.js';
 
 const gunPrice = 160;
 const yardLimit = 9;
@@ -72,7 +73,11 @@ export function fightTow(s, job, entries, from, to, risk) {
     : damaged === escort ? ship.applyCompartmentDamage(device, s.rng.int(4, 12)) : 0;
   job.damage += (hull + system) * Fleet.fleetView(s, damaged).getRepairQuote('ALL').costPerPoint;
   const damageText = `${ship.name} took ${hull} hull damage${system ? ` and ${system} ${device === 'engines' ? 'drive' : 'weapons'} damage` : ''}.`;
-  if (ship.integrity <= 24 || (ship.compartments.engines ?? 100) <= 20) {
+  if (ship.integrity === 0) {
+    job.failure = `${ship.name} broke up near ${short(to)}. The recovery was lost.`;
+    job.destroyed = damaged.id;
+    destroyTowShip(s, damaged, from, to);
+  } else if (ship.integrity <= 24 || (ship.compartments.engines ?? 100) <= 20) {
     ship.salvageDisabled = { from, to, day: s.day, due: null };
     job.disabled = damaged.id;
     job.failure = `${ship.name} was disabled near ${short(to)}. The recovery was abandoned. ${damageText}`;

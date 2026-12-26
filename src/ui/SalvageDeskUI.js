@@ -1,0 +1,79 @@
+import { formatTallies as money, formatSignedTallies as signed } from '../currency.js';
+import { systemById } from '../data/systems.js';
+import { avatar } from './art.js';
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const short = (port) => systemById[port]?.short ?? 'Uncharted berth';
+const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+const button = (action, arg, label, blocked = false) => `<button type="button" class="btn-secondary" data-action="${action}"
+  data-arg="${esc(arg)}" ${blocked ? 'disabled' : ''}>${esc(label)}</button>`;
+
+export function salvageDeskPanel(s) {
+  const v = s.getSalvageDesk();
+  const order = v.order;
+  const hulls = (id) => s.fleet.map(({ id: key, ship }) => `<option value="${esc(key)}" ${id === key ? 'selected' : ''}>${esc(ship.name)} · ${esc(short(ship.location))}</option>`).join('');
+  const option = (key, text, value) => `<option value="${esc(key)}" ${key === value ? 'selected' : ''}>${esc(text)}</option>`;
+  const region = v.regions.map((r) => option(r.id, r.name, order?.region ?? s.region)).join('');
+  return `<details class="panel" id="hq-salvage-desk" ${v.enabled ? 'open' : ''}>
+    <summary>Salvage dispatch</summary>
+    ${v.lease ? `<p>${v.officer ? esc(v.officer) + ' is on duty.' : 'Post a dispatcher or deputy in Office and dispatch.'}</p>
+    <form data-salvage-desk class="controls">
+      <label>Sector <select name="region">${region}</select></label>
+      <label>Scout <select name="scout" required><option value="">Choose scout</option>${hulls(order?.scout)}</select></label>
+      <label>Tug <select name="tug" required><option value="">Choose tug</option>${hulls(order?.tug)}</select></label>
+      <label>Escort <select name="escort"><option value="">Hire as needed</option>${hulls(order?.escort)}</select></label>
+      <label>Recovery cover <select name="cover">
+        ${option('flex', 'Prefer our escort, hire when unavailable', order?.cover ?? 'flex')}
+        ${option('own', 'Wait for our escort', order?.cover)}
+        ${option('hire', 'Hire every recovery', order?.cover)}</select></label>
+      <label>Monthly purchasing cap (GT) <input type="number" name="budget" min="0" max="${v.cap}" required value="${order?.budget ?? 45000}"></label>
+      <label>Minimum extra margin (GT) <input type="number" name="minMargin" min="0" max="15000" required value="${order?.minMargin ?? 500}"></label>
+      <label><input type="checkbox" name="sideWork" value="yes" ${order?.sideWork ? 'checked' : ''}> Escort may take paid work between recoveries</label>
+      <button type="submit" class="btn-primary" ${s.guard() ? 'disabled' : ''}>Authorize salvage dispatch</button>
+    </form>` : '<p>Lease an office and appoint a dispatcher to delegate salvage.</p>'}
+    ${order ? `<p><strong>${v.enabled ? 'Dispatch authorized' : 'Paused'}</strong> · ${money(v.current.spent)} of ${money(order.budget)} used · resets day ${v.next} · cash reserve ${money(v.reserve)}.</p>
+      <p class="subtext">The cap covers approved purchases and yard work. Payroll, berth bills and unexpected emergency expenses are tracked separately. HQ quotes refits against the minimum extra margin.</p>
+      <p>${esc(v.status)}</p>
+      <p>${count(v.current.scouts, 'scout order')} · ${v.current.recoveries} ${v.current.recoveries === 1 ? 'recovery' : 'recoveries'} · ${count(v.current.sales, 'sale')} · ${count(v.current.hires, 'escort side job')} · ${signed(v.current.sidePaid - v.current.sideCosts)} net on their passages.</p>
+      <p class="subtext">Local convoy sponsors have ${money(v.convoyCash)} left for escort fees.</p>
+      ${v.side ? `<p>Escort work or return passage to ${esc(short(v.side.home))} in progress.</p>` : ''}
+      ${v.enabled ? button('pause-salvage-desk', '', 'Pause salvage dispatch', s.guard()) : ''}` : ''}
+    ${v.notes.length ? `<ul class="fleet-reports">${v.notes.slice(0, 6).map((n) => `<li>Day ${n.day} · ${esc(n.text)}</li>`).join('')}</ul>` : ''}
+  </details>`;
+}
+
+const labels = { pods: 'In escape pod', aboard: 'Aboard the flagship', carrier: 'With a rescue carrier', captive: 'Held for ransom',
+  missing: 'Missing', dead: 'Deceased', released: 'Ashore · see Former crew' };
+
+function incident(s, row) {
+  const action = (name, label, blocked = false, id = '') => button('crew-emergency', `${name}|${row.id}|${id}`, label, blocked || s.guard());
+  const notes = row.notes.slice(0, 5).map((n) => `<li>Day ${n.day} · ${esc(n.text)}</li>`).join('');
+  return `<details ${row.phase !== 'closed' ? 'open' : ''}>
+    <summary>${esc(row.name)} lost · day ${row.day} · ${esc(short(row.from))} → ${esc(short(row.to))}</summary>
+    ${row.people.length ? `<ul class="intel-evidence">${row.people.map((person) => `<li class="intel-person">${avatar(person, 40)}
+      <div><strong>${esc(person.name)}</strong><br><small>${labels[person.fate]}</small></div></li>`).join('')}</ul>` : ''}
+    ${row.phase === 'pods' ? `<p class="warning">Pod air through day ${row.due}.${row.sightDay ? ` Other ships may reach them on day ${row.sightDay}.` : ''}</p>
+      ${action('rescue', 'Recover pods with the flagship', row.rescueBlocker)}
+      ${row.rescueBlocker ? `<p class="subtext">${esc(row.rescueBlocker)}</p>` : ''}
+      ${row.responders.map((responder) => `<p>${action('send', `Send ${responder.name} · ETA day ${responder.due}`, responder.blocker, responder.id)}
+        ${esc(responder.blocker ?? '')}</p>`).join('')}
+      ${button('plot-supply-port', row.from, 'Show pickup lane')}
+    ` : row.phase === 'carrier' || row.phase === 'ransom' ? `<p class="warning">${row.phase === 'ransom' ? 'Pirates demand ransom' : 'A carrier requests a rescue fee'}
+      · ${money(row.fee)} · respond through day ${row.due}.</p>
+      <p>${row.phase === 'ransom' ? 'Declining or letting the deadline pass breaks contact. Later reports can confirm release, continuing disappearance, or death.'
+        : 'The survivors will go ashore if you decline the charge. It costs standing at the landing port.'}</p>
+      ${action('pay', (row.phase === 'ransom' ? 'Pay ransom · ' : 'Pay rescue fee · ') + money(row.fee), !row.pay)}
+      ${action('decline', row.phase === 'ransom' ? 'Decline and wait for news' : 'Decline the carrier fee')}
+    ` : row.phase === 'missing' ? `<p class="warning">Next news expected around day ${row.due}.</p>` : ''}
+    ${notes ? `<ul class="fleet-reports">${notes}</ul>` : ''}</details>`;
+}
+
+export function crewEmergenciesPanel(s, sectionId) {
+  const list = s.getCrewDisasters();
+  if (!list.length) return '';
+  return `<section class="contact-dispatch" id="${sectionId}" aria-label="Crew emergencies">
+    <h3>Crew emergencies</h3>
+    <p class="subtext">${count(s.stats.destroyedShips ?? 0, 'ship')} destroyed · ${count(s.stats.crewDeaths ?? 0, 'confirmed crew death')}.</p>
+    ${list.slice(0, 10).map((row) => incident(s, row)).join('')}
+  </section>`;
+}

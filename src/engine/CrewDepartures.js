@@ -20,6 +20,7 @@ const reasons = {
   defection: { label: 'Turned a ship over for a bounty', wait: 18 },
   safety: { label: 'Resigned after unsafe work', wait: 14 },
   command: { label: 'Resigned from command', wait: 10 },
+  rescued: { label: 'Recovered after a ship loss', wait: 1 },
   retired: { label: 'Retired from active service', wait: 1 }
 };
 const berthWindow = 18;
@@ -56,12 +57,12 @@ export function departureReason(person, day, retirementPort = true) {
 }
 
 export function recordDeparture(s, person, ship, reason) {
-  if (person.isFounder || person.isPartner || !reasonsInclude(reason) || !s.crewDepartures) return;
+  if (person.isFounder || person.isPartner && reason !== 'rescued' || !reasonsInclude(reason) || !s.crewDepartures) return;
   if (ship.travelPlan || !Object.hasOwn(systemById, ship.location)) return;
   const book = s.crewDepartures;
   const place = systemById[ship.location];
   const opens = s.day + reasons[reason].wait;
-  const amicable = ['released', 'sale', 'surrender'].includes(reason);
+  const amicable = ['released', 'sale', 'surrender', 'rescued'].includes(reason);
   const willing = (person.loyalty >= 30 || (amicable && friends(s, person, s.founder)))
     && reason !== 'defection' && (reason !== 'command' || (person.captainRecord?.trust ?? 50) >= 25);
   identifyCrew(s, person);
@@ -202,9 +203,9 @@ export function loadDepartures(raw, day, toCrew) {
       || typeof record.name !== 'string' || !record.name || record.opens !== record.day + reasons[record.reason].wait
       || record.closes !== record.opens + berthWindow) continue;
     const outcome = ['returned', 'placed', 'moved', 'retired'].includes(record.outcome) ? record.outcome : null;
-    if (!outcome && (record.person?.name !== record.name || record.person.isFounder || record.person.isPartner)) continue;
+    if (!outcome && (record.person?.name !== record.name || record.person.isFounder || record.person.isPartner && record.reason !== 'rescued')) continue;
     if (outcome && (!validDay(record.settled, day) || record.settled < record.day)) continue;
-    const person = outcome !== 'returned' && record.person?.name === record.name && !record.person.isFounder && !record.person.isPartner
+    const person = outcome !== 'returned' && record.person?.name === record.name && !record.person.isFounder && (!record.person.isPartner || record.reason === 'rescued')
       && Number.isFinite(record.person.wage) && record.person.wage >= 0 && record.person.attributes ? toCrew(record.person) : null;
     if (!outcome && !person) continue;
     const sighting = Object.hasOwn(systemById, record.sighting?.port) && validDay(record.sighting.day, day)

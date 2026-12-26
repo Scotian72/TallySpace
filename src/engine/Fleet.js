@@ -11,6 +11,7 @@ import { formatTallies } from '../currency.js';
 import { recordTugCost } from './TugOperations.js';
 import { recordSalvageCost, recordSalvageSale, salvageBuyerBlocker, validSalvageAccount } from './SalvageCompany.js';
 import { loadDisabled } from './TowCombat.js';
+import { recordSide } from './SalvageDesk.js';
 import Ship from './Ship.js';
 import { loadOperations, recordOperations } from './OperatingAccounts.js';
 import { loadUtilization, noteSuitableOffer } from './FleetUtilization.js';
@@ -209,6 +210,7 @@ export function spend(s, entry, amount, key, outpostField) {
   SurveyExpeditions.recordCost(s, entry, amount);
   recordTugCost(s, entry, key, amount);
   recordSalvageCost(s, entry, key, amount);
+  recordSide(s, entry.id, key, amount);
 }
 
 export function fundsToday(s, entry) {
@@ -229,6 +231,7 @@ export function earn(s, entry, amount, scheduled = false) {
   s.company.cash += amount;
   s.trackFinance({ income: amount });
   entry.totals.income += amount;
+  recordSide(s, entry.id, 'income', amount);
   recordOperations(entry.ship, s.day, { income: amount });
   if (scheduled) ServiceRoutes.recordFreightReceipt(s, entry, amount);
 }
@@ -414,6 +417,9 @@ export function fleetStatus(s, entry) {
   const plan = ship.travelPlan;
   const search = s.getSalvageSearch(entry.id);
   if (search) return { code: search.paused ? 'stuck' : 'route', text: search.paused ?? `Wreck survey · ${systemById[search.from].short} → ${systemById[search.to].short}` };
+  const side = s.getSalvageSide(entry.id);
+  if (side) return { code: 'route', text: ship.activeContract ? `Paid ${ship.activeContract.type} · ${systemById[ship.activeContract.destination].short}`
+    : `Returning to ${systemById[side.home].short} for recovery cover` };
   const recovery = s.getTugAssignment(entry.id);
   if (recovery) return { code: recovery.paused ? 'stuck' : 'route', text: recovery.paused ?? (plan
     ? `Recovery flight to ${systemById[plan.to].short} · ${plan.daysRemaining} days`
@@ -786,6 +792,7 @@ export function setFleetOrder(s, entryId, field, value) {
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getTugAssignment(entry.id)) return s.say('Recall the tow from the chart first.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getSalvageSearch(entry.id)) return s.say('Recall the wreck survey from the chart first.', false);
+  if (['hold', 'sendTo', 'focus'].includes(field) && s.getSalvageSide(entry.id)) return s.say('The salvage escort is finishing its dispatch and return.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getDevelopmentAssignment(entry.id)) return s.say('Release the project supplier first.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getSurveyAssignment(entry.id)) return s.say('Recall the survey expedition first.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getMiningAssignment(entry.id)) return s.say('Change or release the mining assignment from its claim card.', false);
@@ -1050,6 +1057,7 @@ export function yardDutyBlocker(s, entry, selling = false) {
   const end = selling ? ' before selling this ship.' : ' first.';
   if (s.getTugAssignment(entry.id)) return 'Recall or finish the tow' + end;
   if (s.getSalvageSearch(entry.id)) return 'Recall the wreck survey' + end;
+  if (s.getSalvageSide(entry.id)) return 'Let the escort finish its current job and return' + end;
   if (ServiceRoutes.routeAssignment(s, entry)) return 'Reassign or end the scheduled service' + end;
   if (s.getSurveyAssignment(entry.id)) return 'Recall the survey expedition' + end;
   if (s.getDevelopmentAssignment(entry.id)) return 'Release the project supplier' + end;
@@ -1178,6 +1186,7 @@ function fleetDay(s, entry, wasUnderway) {
   SurveyExpeditions.recordCost(s, entry, payroll);
   recordTugCost(s, entry, 'wages', payroll);
   recordSalvageCost(s, entry, 'wages', payroll);
+  recordSide(s, entry.id, 'wages', payroll);
   if (docked || justLaunched) spend(s, entry, fleetBerth(s, ship), 'fees');
   if (docked) {
     Debt.inspectHull(s, entry.id, ship);
@@ -1247,7 +1256,7 @@ function crewDay(s, entry, mods, docked, alongsidePort) {
 }
 
 function portDay(s, entry, view) {
-  if (s.getTugAssignment(entry.id) || s.getSalvageSearch(entry.id)) return;
+  if (s.getTugAssignment(entry.id) || s.getSalvageSearch(entry.id) || s.getSalvageSide(entry.id) || s.getCrewRescueDuty(entry.id)) return;
   if (entry.ship.salvageAccount && !entry.ship.captain) return;
   const { ship, orders } = entry;
   const { rng } = s;
@@ -1453,6 +1462,41 @@ export function evaluateOffer(s, entry, view, contract) {
   const net = payout * (chance / 100 + 0.55 * pPartial) + advance * pFail - costs;
   if (net <= 0) return null;
   return { contract, chance, days, payout, net: Math.round(net), perDay: net / days };
+}
+
+export function salvageEscortOffer(s, entry, region, margin, funds) {
+  const view = fleetView(s, entry);
+  const here = systemById[entry.ship.location];
+  if (here.region !== region || entry.ship.travelPlan || entry.ship.activeContract || funds < 8000) return null;
+  const open = Reach.openNeighbours(s, here.id).filter((to) => systemById[to].region === region && !Regions.isGateLane(here.id, to)
+    && fleetLaneOpen(s, entry.ship, here.id, to)).sort((a, b) =>
+    laneDays(here, systemById[a]) - laneDays(here, systemById[b]) || Reach.securityOf(s, b) - Reach.securityOf(s, a));
+  const world = Reach.contractWorld(s);
+  for (const id of open) {
+    const to = systemById[id];
+    const base = laneDays(here, to);
+    const risk = Math.max(10, 62 - Math.floor(Reach.securityOf(s, id) / 2));
+    const fee = Math.min(funds, 9300 + base * 920 + risk * 48);
+    const backDays = view.getVoyageDays(laneDays(to, here)) + Reach.travelDelay(s, to.id, here.id);
+    const days = view.voyageDaysFor(id, base);
+    if (days + backDays > 7) continue;
+    const contract = s.contractBoard.generateContract(s.day, here, s.reputation, world, { to: id, kind: 'Escort', cargo: 'a waiting local convoy' });
+    Object.assign(contract, { payout: fee, risk, durationDays: base, requiredCrewMinimum: 2 });
+    const quote = evaluateOffer(s, entry, view, contract);
+    if (!quote || quote.chance < 68) continue;
+    const returnCost = view.getVoyageFuel(backDays) * Reach.fuelPriceOf(s, to.id);
+    const net = Math.min(1, quote.chance / 100 + Math.min(0.2, 1 - quote.chance / 100) * 0.55) * fee
+      - (view.getVoyageFuel(days) * Reach.fuelPriceOf(s, here.id) + returnCost + crewPay(s, entry) * (days + backDays) + s.getFleetDockFee(to.id));
+    const leg = planFleetLeg(s, entry, id, base, null, { reserveDays: 1 });
+    if (!leg.blocker && net - (leg.stores?.cost ?? 0) >= margin) return { contract, leg, returnCost, fee };
+  }
+  return null;
+}
+
+export function launchSalvageEscortJob(s, entry, offer) {
+  const advance = Math.round(offer.fee * CONTRACT_ADVANCE_SHARE);
+  launchConsignedFreight(s, entry, offer.leg, { ...offer.contract, advance });
+  earn(s, entry, advance);
 }
 
 function departureFuel(s, entry, view, days, available = Infinity, required = view.getVoyageFuel(days)) {
@@ -1711,13 +1755,15 @@ function resolveFleetContract(s, entry, view, mods) {
   const to = systemById[contract.destination].short;
   const fit = entry.crew.filter((c) => c.isFit);
   const fixedRate = ServiceRoutes.serviceRate(s, entry, contract);
+  const side = s.getSalvageSide(entry.id);
+  const sideRate = side?.contract === contract.id ? side.fee : null;
   const circuitFee = Circuits.circuitRate(s, entry, contract);
   const demandFreight = Demand.isDemandContract(contract);
   let paid = contract.advance ?? 0;
   s.stats.fleetJobs = s.stats.fleetJobs ?? { succeeded: 0, partial: 0, failed: 0 };
   if (result === 'SUCCESS') {
-    let payout = circuitFee ?? fixedRate ?? view.getContractPayout(contract);
-    if (circuitFee === null) payout *= Work.successBonus(rules, rng).mult;
+    let payout = circuitFee ?? fixedRate ?? sideRate ?? view.getContractPayout(contract);
+    if (circuitFee === null && sideRate === null) payout *= Work.successBonus(rules, rng).mult;
     Work.jobWear(ship, rules, rng);
     payout = Math.round(payout);
     earn(s, entry, Math.max(0, payout - paid), fixedRate !== null);
@@ -1729,7 +1775,7 @@ function resolveFleetContract(s, entry, view, mods) {
     s.stats.fleetJobs.succeeded += 1;
     report(s, entry, `${contract.type} to ${to} delivered: ${formatTallies(payout)} in total.`);
   } else if (result === 'PARTIAL') {
-    const payout = Math.round((circuitFee ?? fixedRate ?? view.getContractPayout(contract)) * 0.55);
+    const payout = Math.round((circuitFee ?? fixedRate ?? sideRate ?? view.getContractPayout(contract)) * 0.55);
     earn(s, entry, Math.max(0, payout - paid), fixedRate !== null);
     paid = Math.max(paid, payout);
     entry.crew.forEach((c) => { c.fatigue = clamp(c.fatigue + rng.int(4, 10)); });

@@ -63,6 +63,8 @@ import * as Circuits from './FreightCircuits.js';
 import * as Wrecks from './SalvageRegistry.js';
 import * as Tugs from './TugOperations.js';
 import * as Salvage from './SalvageCompany.js';
+import * as SalvageDesk from './SalvageDesk.js';
+import * as CrewDisasters from './CrewDisasters.js';
 import * as TowCombat from './TowCombat.js';
 import * as Hq from './CompanyHq.js';
 import * as OfficeDesk from './OfficeDesk.js';
@@ -165,6 +167,8 @@ export default class GameSession {
     this.salvageRegistry = Wrecks.newSalvageRegistry();
     this.tugBook = Tugs.newTugBook();
     this.salvageCompany = Salvage.newSalvageCompany();
+    this.salvageDesk = SalvageDesk.newSalvageDesk();
+    this.crewDisasters = CrewDisasters.newCrewDisasters();
     this.raidResponse = [];
     this.pirateProtection = PirateProtection.newPirateProtection();
     this.frontierFreight = FrontierFreight.newFreight();
@@ -429,6 +433,8 @@ export default class GameSession {
     s.salvageRegistry = Wrecks.loadSalvageRegistry(data.salvageRegistry, s.day);
     s.tugBook = Tugs.loadTugs(data.tugBook, s.day);
     s.salvageCompany = Salvage.loadSalvageCompany(data.salvageCompany, s.day);
+    s.salvageDesk = SalvageDesk.loadSalvageDesk(data.salvageDesk, s.day);
+    s.crewDisasters = CrewDisasters.loadCrewDisasters(data.crewDisasters, s.day, toCrew);
     s.raidResponse = RaidResponse.loadRaidResponse(data.raidResponse, s.day);
     s.pirateProtection = PirateProtection.loadProtection(data.pirateProtection, s.day);
     FrontierFreight.loadFreight(s, data.frontierFreight);
@@ -503,6 +509,8 @@ export default class GameSession {
       salvageRegistry: deepCopy(this.salvageRegistry),
       tugBook: deepCopy(this.tugBook),
       salvageCompany: deepCopy(this.salvageCompany),
+      salvageDesk: deepCopy(this.salvageDesk),
+      crewDisasters: deepCopy(this.crewDisasters),
       raidResponse: deepCopy(this.raidResponse),
       pirateProtection: deepCopy(this.pirateProtection),
       frontierFreight: deepCopy(this.frontierFreight),
@@ -1552,6 +1560,8 @@ export default class GameSession {
   getMiningAssignment(id) { return Mining.fleetClaim(this, id); }
   isMiningEscort(id) { return Mining.isCompanyEscort(this, id); }
   getOtherRegularDuty(id) {
+    if (CrewDisasters.disasterDuty(this, id)) return 'Escape-pod rescue';
+    if (SalvageDesk.salvageSide(this, id)) return 'Paid salvage escort work';
     if (Salvage.salvageSearch(this, id)) return 'Wreck survey';
     if (Tugs.tugAssignment(this, id)) return 'Tug recovery';
     const circuit = this.getFreightCircuit(id);
@@ -1579,6 +1589,14 @@ export default class GameSession {
   tugHasPendingPrize() { return Tugs.prizeReserved(this); }
   getSalvageSearch(id) { return Salvage.salvageSearch(this, id); }
   getSalvageCompany(region) { return Salvage.salvageView(this, region); }
+  getSalvageDesk() { return SalvageDesk.salvageDeskView(this); }
+  getSalvageSide(id) { return SalvageDesk.salvageSide(this, id); }
+  configureSalvageDesk(form) { return this.guard() ?? SalvageDesk.setSalvageDesk(this, form); }
+  pauseSalvageDesk() { return this.guard() ?? SalvageDesk.pauseSalvageDesk(this); }
+  getCrewDisasters() { return CrewDisasters.disasterView(this); }
+  getCrewRescueDuty(id) { return CrewDisasters.disasterDuty(this, id); }
+  getCrewPodCargo() { return this.isFleetView ? 0 : CrewDisasters.crewPodCargo(this); }
+  crewDisasterAction(action, id, ship) { return this.guard() ?? CrewDisasters.disasterAction(this, action, id, ship); }
   startSalvageSearch(id, region) { return this.guard() ?? Salvage.orderSearch(this, id, region); }
   recallSalvageSearch(id) { return this.guard() ?? Salvage.recallSearch(this, id); }
   getTowSupport(id) { const entry = this.getFleetShip(id); return entry ? TowCombat.towEquipment(this, entry) : null; }
@@ -2093,6 +2111,7 @@ export default class GameSession {
     const existing = new Set([...[...this.company.crew, ...this.fleet.flatMap((e) => e.crew), ...(this.derelict?.crew ?? [])].map((c) => c.name), ...Characters.characterNames()]);
     Characters.waypointSurvivorNames(this).forEach((name) => existing.add(name));
     Wrecks.captiveNames(this).forEach((name) => existing.add(name));
+    CrewDisasters.disasterCrewNames(this).forEach((name) => existing.add(name));
     Hiring.applicantNames(this).forEach((name) => existing.add(name));
     this.formerCrewNames().forEach((name) => existing.add(name));
     this.officeCrewNames().forEach((name) => existing.add(name));
@@ -2269,9 +2288,11 @@ export default class GameSession {
     FleetCommand.advanceTaskFleets(this);
     PirateProtection.advanceProtection(this);
     OfficeDesk.advanceOfficeDesk(this);
+    SalvageDesk.advanceSalvageDesk(this);
     FleetCommand.resumeReliefItineraries(this);
     PatrolContracts.advancePatrolContracts(this);
     ShipRecovery.recoveryDay(this);
+    CrewDisasters.crewDisasterDay(this);
     this.processLoan();
     this.checkSolvency();
     Pursuit.pursuitDay(this);

@@ -52,6 +52,11 @@ export function surveyBearing(s, { from, to, scout, seed, cost, hull, drive, lar
     registered: false, parts: large ? 22 : 12, metal: large ? 25 : 16, survey: { scout, cost } });
 }
 
+export function noteLossWreck(s, ship, from, to) {
+  return fileBearing(s, { name: ship.name + ' wreckage', kind: 'derelict', seed: hashString(ship.registry ?? ship.name) || 1,
+    hull: 4, drive: 0, people: 0, registered: false, parts: 8, metal: 12, from, to });
+}
+
 // A truce alone leaves each ship with its crew and property. A disabled crew
 // has a limited window while rescue beacons and recovery tugs converge.
 export function noteDisabledHull(s, fight) {
@@ -382,7 +387,7 @@ export function recoverPrize(s, action, id) {
   ship.prizeTitle = prize.licensed ? 'registered-salvage' : 'off-book';
   ship.shipValue = Math.round(ship.shipValue * (prize.licensed ? 0.57 : 0.39));
   if (prize.licensed && prize.recovery) ship.salvageAccount = { wreck: prize.id, scout: prize.recovery.scout, survey: prize.recovery.survey,
-    tow: prize.recovery.tow, title: prize.fee, repair: 0, upkeep: 0 };
+    tow: prize.recovery.tow, title: prize.fee, repair: 0, upkeep: 0, ...(prize.recovery.desk ? { desk: true } : {}) };
   const entry = addPrizeShip(s, ship, prize.fee, prize.licensed);
   if (!prize.licensed) recordRaid(s, prize.port, entry.id, 3);
   s.salvageRegistry.prize = null;
@@ -428,7 +433,7 @@ export function loadSalvageRegistry(raw, day) {
       taken: prize.taken, hull: prize.hull, drive: prize.drive, due: !from && validDay(prize.due, day + 365) && prize.due > day ? prize.due : null };
     if (prize.recovery && ['survey', 'tow'].every((key) => Number.isSafeInteger(prize.recovery[key]) && prize.recovery[key] >= 0)) {
       board.prize.recovery = { scout: String(prize.recovery.scout ?? '').slice(0, 80),
-        survey: Math.min(1e8, prize.recovery.survey), tow: Math.min(1e8, prize.recovery.tow) };
+        survey: Math.min(1e8, prize.recovery.survey), tow: Math.min(1e8, prize.recovery.tow), ...(prize.recovery.desk ? { desk: true } : {}) };
     }
     board.next = Math.max(board.next, prize.id + 1);
   }
