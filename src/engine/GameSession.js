@@ -65,6 +65,7 @@ import * as Tugs from './TugOperations.js';
 import * as Salvage from './SalvageCompany.js';
 import * as SalvageDesk from './SalvageDesk.js';
 import * as CrewDisasters from './CrewDisasters.js';
+import { searchAssignment } from './CrewSearch.js';
 import * as TowCombat from './TowCombat.js';
 import * as Hq from './CompanyHq.js';
 import * as OfficeDesk from './OfficeDesk.js';
@@ -1594,6 +1595,7 @@ export default class GameSession {
   configureSalvageDesk(form) { return this.guard() ?? SalvageDesk.setSalvageDesk(this, form); }
   pauseSalvageDesk() { return this.guard() ?? SalvageDesk.pauseSalvageDesk(this); }
   getCrewDisasters() { return CrewDisasters.disasterView(this); }
+  getMissingCrewFleet(id) { return searchAssignment(this, id); }
   getCrewRescueDuty(id) { return CrewDisasters.disasterDuty(this, id); }
   getCrewPodCargo() { return this.isFleetView ? 0 : CrewDisasters.crewPodCargo(this); }
   crewDisasterAction(action, id, ship) { return this.guard() ?? CrewDisasters.disasterAction(this, action, id, ship); }

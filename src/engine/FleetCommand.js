@@ -898,6 +898,8 @@ export function fleetCommandView(s) {
       else if (group.run) status = `${group.run.job ? FLEET_JOBS[group.run.job.kind].name : group.run.patrolBase ? 'Patrol passage' : 'Fleet passage'} to ${nameOf(group.run.to)} · ${ready}/${group.members.length} docked`;
       else if (target && target !== from) status = `Rendezvous at ${nameOf(target)}`;
       if (from && !group.run && group.patrol && patrolWaitingForApproval(s, group.id)) status = 'Awaiting patrol response approval at ' + nameOf(from);
+      const search = s.getMissingCrewFleet(group.id)?.search.mission;
+      if (search && !group.run?.contact?.fight) status = `Crew recovery near ${nameOf(search.port)} · ETA day ${search.eta}`;
       const capabilities = abilities(s, group);
       return {
         ...group, ...work, from, target, status, hasFlagship, contact: Remote.contactView(s, group),

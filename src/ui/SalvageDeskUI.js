@@ -45,6 +45,26 @@ export function salvageDeskPanel(s) {
 const labels = { pods: 'In escape pod', aboard: 'Aboard the flagship', carrier: 'With a rescue carrier', captive: 'Held for ransom',
   missing: 'Missing', dead: 'Deceased', released: 'Ashore · see Former crew' };
 
+function searchPanel(row, action) {
+  const search = row.pursuit;
+  const { lead, mission, investigator, hire, fleets, lastPort } = search;
+  return `<h4>Missing crew</h4>
+    <p>${lead ? `Verified sighting near ${esc(short(lead.port))} · usable through day ${lead.until}.`
+      : `Last known trail near ${esc(short(lastPort))}.`}
+      ${row.due ? ` An independent report is expected after day ${row.due} if no search is active.` : ''}</p>
+    ${investigator ? `<p>Investigator due to report on day ${investigator.due}.</p>` : ''}
+    ${hire ? `<p>${action('hire-tracer', `Hire investigator · ${money(hire.fee)}`, hire.blocker)}
+      <span class="subtext">${esc(hire.blocker ?? `${hire.chance}% chance of a lead · report day ${hire.due}. The fee is paid up front.`)}</span></p>` : ''}
+    ${mission ? `<p class="warning">Fleet searching near ${esc(short(mission.port))} · ETA day ${mission.eta} · deadline day ${mission.until}.</p>
+      ${action('abort-search', 'Call off fleet search')}` : ''}
+    ${fleets.map((fleet) => `<p>${action('send-search', `Send ${fleet.name}`, fleet.blocker, fleet.id)}
+      <span class="subtext">${esc(fleet.blocker ?? `${fleet.chance}% recovery chance · ${short(fleet.target)} · ETA day ${fleet.eta} · deadline day ${fleet.until}.`)}</span></p>`).join('')}
+    ${!mission && !fleets.length && !search.flown ? '<p class="subtext">Form and crew an auxiliary fleet in the Fleet tab to dispatch a search.</p>' : ''}
+    ${search.flown && !mission && !lead && (hire || investigator) ? '<p class="subtext">A further recovery attempt needs a verified sighting.</p>' : ''}
+    ${search.flown && !mission && !lead && !hire && !investigator ? '<p class="subtext">The available leads are exhausted. This case remains unresolved.</p>' : ''}
+    ${button('plot-supply-port', mission?.port ?? lead?.port ?? lastPort, 'Show search area on map')}`;
+}
+
 function incident(s, row) {
   const action = (name, label, blocked = false, id = '') => button('crew-emergency', `${name}|${row.id}|${id}`, label, blocked || s.guard());
   const notes = row.notes.slice(0, 5).map((n) => `<li>Day ${n.day} · ${esc(n.text)}</li>`).join('');
@@ -60,11 +80,11 @@ function incident(s, row) {
       ${button('plot-supply-port', row.from, 'Show pickup lane')}
     ` : row.phase === 'carrier' || row.phase === 'ransom' ? `<p class="warning">${row.phase === 'ransom' ? 'Pirates demand ransom' : 'A carrier requests a rescue fee'}
       · ${money(row.fee)} · respond through day ${row.due}.</p>
-      <p>${row.phase === 'ransom' ? 'Declining or letting the deadline pass breaks contact. Later reports can confirm release, continuing disappearance, or death.'
+      <p>${row.phase === 'ransom' ? 'Declining or letting the deadline pass breaks contact. You can then hire an investigator or send a fleet after the crew.'
         : 'The survivors will go ashore if you decline the charge. It costs standing at the landing port.'}</p>
       ${action('pay', (row.phase === 'ransom' ? 'Pay ransom · ' : 'Pay rescue fee · ') + money(row.fee), !row.pay)}
-      ${action('decline', row.phase === 'ransom' ? 'Decline and wait for news' : 'Decline the carrier fee')}
-    ` : row.phase === 'missing' ? `<p class="warning">Next news expected around day ${row.due}.</p>` : ''}
+      ${action('decline', row.phase === 'ransom' ? 'Decline ransom' : 'Decline the carrier fee')}
+    ` : row.pursuit ? searchPanel(row, action) : ''}
     ${notes ? `<ul class="fleet-reports">${notes}</ul>` : ''}</details>`;
 }
 

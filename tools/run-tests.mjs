@@ -12651,7 +12651,7 @@ test('POD2 civilian rescue invoices and declined ransoms settle with persistent 
       assert.equal(g.company.cash, cash - row.fee);
       assert.equal(g.crewDisasterAction('pay', row.id).ok, false);
     }
-    assert.equal(roundTrip(g).getCrewDisasters()[0].phase, 'closed');
+    assert.equal(roundTrip(g).getCrewDisasters()[0].phase, captured ? 'untraced' : 'closed');
   }
 });
 
@@ -12710,6 +12710,99 @@ test('POD5 paying the ransom or declining a civilian invoice releases named surv
       assert.ok(g.getCrewDepartures().some((row) => row.name === name && row.port === port));
     }
   }
+});
+
+function missingCrewFixture(seed = 113) {
+  const g = newFleetCommandGame({ seed, shipCount: 4, hulls: ['warden', 'warden', 'pathfinder'] });
+  const [lost, ...responders] = g.fleet;
+  lost.ship.name = 'Watch Bell';
+  assert.ok(g.fleetCommandAction('create', 'Lantern Wing').ok);
+  const { id: fleet } = g.fleetCommand.groups[0];
+  for (const entry of responders) {
+    entry.ship.location = 'hollow-drift';
+    entry.ship.fuel = g.fleetView(entry).getFuelCapacity();
+    assert.ok(g.fleetCommandAction('assign', entry.id, fleet).ok);
+  }
+  const random = g.rng.int;
+  g.rng.int = (_, max) => max;
+  const incident = destroyTowShip(g, lost, 'hollow-drift', 'blackline-expanse');
+  g.day = incident.sightDay;
+  crewDisasterDay(g);
+  g.rng.int = random;
+  return roundTrip(g);
+}
+
+test('MCR1 an investigator improves the odds and a remote fleet recovers named missing crew after reload', () => {
+  let g = missingCrewFixture();
+  const [incident] = g.getCrewDisasters();
+  const identities = incident.people.map(({ name, appearance }) => ({ name, appearance }));
+  const { id } = incident;
+  const fleet = g.fleetCommand.groups[0].id;
+  const cash = g.company.cash;
+  assert.ok(g.crewDisasterAction('decline', id).ok);
+  const initial = g.getCrewDisasters()[0].pursuit;
+  assert.ok(g.crewDisasterAction('hire-tracer', id).ok);
+  assert.equal(g.company.cash, cash - initial.hire.fee);
+  assert.equal(g.crewDisasterAction('hire-tracer', id).ok, false);
+  g = roundTrip(g);
+  play(g, initial.hire.due - g.day);
+  const traced = g.getCrewDisasters()[0].pursuit;
+  assert.equal(traced.lead.port, 'kejik-gate');
+  assert.ok(traced.fleets[0].chance > initial.fleets[0].chance);
+  assert.ok(g.crewDisasterAction('send-search', id, fleet).ok);
+  assert.equal(g.crewDisasterAction('send-search', id, fleet).ok, false);
+  play(g, 2);
+  g = roundTrip(g);
+  play(g, 7);
+  const result = g.getCrewDisasters()[0];
+  assert.equal(result.phase, 'closed');
+  assert.equal(result.people.filter(({ fate }) => fate === 'released').length, identities.length);
+  for (const { name, appearance } of identities) {
+    const person = g.getCrewDepartures().find((row) => row.name === name);
+    assert.equal(person.port, 'kejik-gate');
+    assert.deepEqual(person.person.appearance, appearance);
+  }
+  assert.equal(g.ship.location, 'new-canaan');
+});
+
+test('MCR2 a blind search can fail and a later locator attempt cannot erase the loss or be booked twice', () => {
+  let g = missingCrewFixture();
+  const { id } = g.getCrewDisasters()[0];
+  const { id: fleet, commander } = g.fleetCommand.groups[0];
+  assert.ok(g.crewDisasterAction('decline', id).ok);
+  const hull = g.getFleetShip(commander).ship.integrity;
+  assert.ok(g.crewDisasterAction('send-search', id, fleet).ok);
+  play(g, 5);
+  let result = g.getCrewDisasters()[0];
+  assert.match(result.notes[0].text, /failed to recover the crew/);
+  assert.equal(result.phase, 'untraced');
+  assert.ok(g.getFleetShip(commander).ship.integrity < hull);
+  assert.ok(result.people.every(({ fate }) => fate === 'missing'));
+  g = roundTrip(g);
+  assert.equal(g.crewDisasterAction('send-search', id, fleet).ok, false);
+  assert.ok(g.crewDisasterAction('hire-tracer', id).ok);
+  assert.equal(g.crewDisasterAction('hire-tracer', id).ok, false);
+  result = g.getCrewDisasters()[0];
+  assert.ok(result.pursuit.investigator);
+});
+
+test('MCR3 passive missing reports preserve living identities and an expired lead cannot authorize a retry', () => {
+  let g = missingCrewFixture();
+  const { id } = g.getCrewDisasters()[0];
+  assert.ok(g.crewDisasterAction('decline', id).ok);
+  g.day = g.getCrewDisasters()[0].due + 1;
+  const random = g.rng.int;
+  g.rng.int = (_, max) => max;
+  crewDisasterDay(g);
+  g.rng.int = random;
+  g = roundTrip(g);
+  const pending = g.crewDisasters.cases[0];
+  assert.equal(pending.phase, 'untraced');
+  assert.ok(pending.people.every(({ person }) => person?.name));
+  pending.search = { hired: true, flown: true, lead: { port: 'blackline-expanse', until: g.day - 1 } };
+  crewDisasterDay(g);
+  assert.match(g.getCrewDisasters()[0].notes[0].text, /gone cold/);
+  assert.equal(g.crewDisasterAction('send-search', id, g.fleetCommand.groups[0].id).ok, false);
 });
 
 let failed = 0;

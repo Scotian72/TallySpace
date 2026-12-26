@@ -14,9 +14,10 @@ import { changeStanding, travelDelay } from './Reach.js';
 import { isGateLane } from './Regions.js';
 import { isHostile } from './Factions.js';
 import { formatTallies as money } from '../currency.js';
+import { advancePursuit, loadPursuit, orderPursuit, pursuitView, searching } from './CrewSearch.js';
 
 const reserve = 2;
-const states = ['pods', 'aboard', 'carrier', 'ransom', 'missing', 'closed'];
+const states = ['pods', 'aboard', 'carrier', 'ransom', 'missing', 'untraced', 'closed'];
 const fates = ['pods', 'aboard', 'carrier', 'captive', 'missing', 'dead', 'released'];
 const short = (port) => systemById[port]?.short ?? 'Uncharted berth';
 const known = (port) => typeof port === 'string' && Object.hasOwn(systemById, port);
@@ -40,6 +41,7 @@ function report(s, record, text) {
 
 function close(s, record, text) {
   Object.assign(record, { phase: 'closed', due: null, fee: 0, responder: null });
+  if (record.search) Object.assign(record.search, { mission: null, investigator: null, lead: null });
   report(s, record, text);
 }
 
@@ -133,7 +135,7 @@ function interceptPods(s, record) {
 }
 
 function refuseRansom(s, record) {
-  Object.assign(record, { phase: 'missing', due: s.day + 7, fee: 0, responder: null });
+  Object.assign(record, { phase: 'missing', due: s.day + 7, searchSince: s.day, fee: 0, responder: null });
   for (const row of unrecovered(record)) row.fate = 'missing';
   const text = `Ransom window closed for ${record.name}. The captors stopped responding. Expect a follow-up report around day ${record.due}.`;
   report(s, record, text);
@@ -147,13 +149,12 @@ function settleMissing(s, record) {
     else if (outcome <= 69) {
       releaseAt(s, record, row, record.port);
       report(s, record, `${row.name} made it ashore at ${short(record.port)} and can be contacted there.`);
-    } else {
-      // The confirmed roster stays closed to rehiring without a living trace.
-      row.person = null;
-      report(s, record, `There is no confirmed sighting of ${row.name}.`);
-    }
+    } else report(s, record, `There is no confirmed sighting of ${row.name}.`);
   }
-  close(s, record, `Follow-up report filed for ${record.name}.`);
+  if (unrecovered(record).length) {
+    Object.assign(record, { phase: 'untraced', due: null });
+    report(s, record, `Follow-up report filed for ${record.name}. The unresolved names remain open for investigation.`);
+  } else close(s, record, `Follow-up report filed for ${record.name}.`);
 }
 
 function inLane(plan, record) {
@@ -191,6 +192,13 @@ function collect(s, record, port, reportText) {
 export function disasterAction(s, action, id, shipId) {
   const record = s.crewDisasters.cases.find((row) => row.id === Number(id));
   if (!record || record.phase === 'closed') return s.say('Choose an active crew emergency.', false);
+  if (['hire-tracer', 'send-search', 'abort-search'].includes(action)) {
+    const result = orderPursuit(s, record, action, shipId);
+    if (result.blocker) return s.say(result.blocker, false);
+    report(s, record, result.text);
+    s.lastMessage = result.text;
+    return { ok: true, message: result.text };
+  }
   if (action === 'rescue') {
     const why = flagshipBlocker(s, record);
     if (why) return s.say(why, false);
@@ -233,6 +241,16 @@ export function disasterAction(s, action, id, shipId) {
 
 export function crewDisasterDay(s) {
   for (const record of s.crewDisasters.cases) {
+    if (['missing', 'untraced'].includes(record.phase)) {
+      advancePursuit(s, record, {
+        report: (text) => report(s, record, text),
+        release: (row, port) => releaseAt(s, record, row, port),
+        death: (row, why) => markDead(s, record, row, why)
+      });
+      if (!unrecovered(record).length) close(s, record, `No one remains missing from ${record.name}.`);
+      else if (record.due && s.day > record.due && !searching(record)) settleMissing(s, record);
+      continue;
+    }
     if (record.phase === 'pods') {
       const ship = record.responder && s.getFleetShip(record.responder.ship);
       if (ship && !ship.ship.travelPlan && ship.ship.location === record.responder.to && s.day <= record.due) {
@@ -250,7 +268,6 @@ export function crewDisasterDay(s) {
       collect(s, record, s.ship.location, `${s.ship.name} brought survivors from ${record.name} to ${short(s.ship.location)}.`);
     } else if (record.due && s.day > record.due) {
       if (record.phase === 'ransom') refuseRansom(s, record);
-      else if (record.phase === 'missing') settleMissing(s, record);
       else if (record.phase === 'carrier') {
         changeStanding(s, record.port, -3);
         collect(s, record, record.port, `The carrier took the survivors ashore at ${short(record.port)} when its payment deadline passed.`);
@@ -260,7 +277,7 @@ export function crewDisasterDay(s) {
 }
 
 export function disasterView(s) {
-  return s.crewDisasters.cases.map((row) => ({ ...row, pay: s.company.cash >= row.fee,
+  return s.crewDisasters.cases.map((row) => ({ ...row, pursuit: pursuitView(s, row), pay: s.company.cash >= row.fee,
     ...(row.phase === 'pods' ? { rescueBlocker: flagshipBlocker(s, row), responders: s.fleet.map((entry) => responderQuote(s, row, entry)).filter(Boolean) } : {}) }));
 }
 
@@ -270,7 +287,7 @@ export function loadCrewDisasters(raw, day, toCrew) {
   for (const row of (Array.isArray(raw?.cases) ? raw.cases : []).slice(0, 62)) {
     if (!number(row?.id) || row.id === 0 || ids.has(row.id) || !known(row.from) || !known(row.to) || !states.includes(row.phase)
       || !number(row.day, day) || !row.day || typeof row.name !== 'string') continue;
-    if (['carrier', 'ransom', 'missing'].includes(row.phase) && !inhabited(row.port)) continue;
+    if (['carrier', 'ransom', 'missing', 'untraced'].includes(row.phase) && !inhabited(row.port)) continue;
     if (['pods', 'carrier', 'ransom', 'missing'].includes(row.phase) && (!number(row.due, day + 8) || row.due < row.day)) continue;
     ids.add(row.id);
     const people = (Array.isArray(row.people) ? row.people : []).slice(0, 100).filter((item) => typeof item?.name === 'string' && fates.includes(item.fate)).map((item) => ({
@@ -279,9 +296,12 @@ export function loadCrewDisasters(raw, day, toCrew) {
         ? toCrew(item.person) : null }));
     const responder = row.phase === 'pods' && shipId(row.responder?.ship) && [row.from, row.to].includes(row.responder.to)
       ? { ship: row.responder.ship, to: row.responder.to } : null;
+    const searchSince = number(row.searchSince, day) && row.searchSince >= row.day
+      ? row.searchSince : Math.max(row.day, (row.due ?? row.day) - 7);
     book.cases.push({ id: row.id, name: row.name.slice(0, 80), registry: String(row.registry ?? '').slice(0, 30),
       from: row.from, to: row.to, day: row.day, phase: row.phase, due: row.due ?? null, sightDay: number(row.sightDay, day + 2) ? row.sightDay : null,
       fee: number(row.fee, 1e6) ? row.fee : 0, port: known(row.port) ? row.port : null, responder, people,
+      ...(['missing', 'untraced'].includes(row.phase) ? { searchSince, search: loadPursuit(row.search, day) } : {}),
       notes: (Array.isArray(row.notes) ? row.notes : []).slice(0, 8).filter((n) => number(n?.day, day) && typeof n.text === 'string').map((n) => ({ day: n.day, text: n.text.slice(0, 240) })) });
     book.next = Math.max(book.next, row.id + 1);
   }
