@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.99**. See the [flagship rescue playtest](docs/FLAGSHIP-RESCUE-v3.6.99.md), [missing crew playtest](docs/MISSING-CREW-v3.6.98.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.100**. See the [cutter boarding playtest](docs/CUTTER-BOARDING-v3.6.100.md), [flagship rescue playtest](docs/FLAGSHIP-RESCUE-v3.6.99.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -142,7 +142,7 @@ From the same wreck card, strip parts and plate or try to tow a hull intact. A l
 
 **Missing crew.** Once ransom talks end, hire a local investigator or send a crewed auxiliary fleet to the last known port. A verified sighting improves the fleet’s odds and has a deadline. The search card shows the destination, odds and ETA. A fleet can withdraw empty, take damage or lose someone during the attempt.
 
-**Lead the rescue.** Select **Follow lead on the map** once an investigator verifies a sighting. Fly to the marked system and open **Crew emergencies** to offer safe passage for the crew’s release or engage the pirate cutter. A surrender lets you recover surviving captives. Heavy damage to the cutter can kill them, and a cutter that escapes keeps its surviving captives.
+**Lead the rescue.** Select **Follow lead on the map** once an investigator verifies a sighting. Fly to the marked system and open **Crew emergencies** to offer safe passage for the crew’s release or engage the pirate cutter. After surrender, choose up to three fit crew to board before the window closes. The team can be injured or driven back. Once the captives are ashore, take the pirates into custody or release them.
 
 | Written recruit | Where to meet them | What to expect |
 | --- | --- | --- |
@@ -282,6 +282,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.100 — Boarding and pirate custody
+
+A surrendered cutter keeps the captives aboard until your chosen team gets them out. The party’s skills and the cutter’s condition affect the attempt. After a successful boarding, decide whether to take the pirates prisoner or let them go. [Boarding and custody playtest](docs/CUTTER-BOARDING-v3.6.100.md)
 
 ### v3.6.99 — Flagship rescue
 

@@ -155,6 +155,7 @@ const handlers = {
   'configure-salvage-desk': (form) => commit(session.configureSalvageDesk(form)),
   'pause-salvage-desk': () => commit(session.pauseSalvageDesk()),
   'crew-emergency': (arg) => commit(session.crewDisasterAction(...String(arg).split('|'))),
+  'board-cutter': ({ id, team }) => commit(session.crewDisasterAction('board-cutter', id, team)),
   'tow-support': (arg) => commit(session.towSupportAction(...String(arg).split('|'))),
   'salvage-sell': (id) => {
     const entry = session.getFleetShip(id);
@@ -401,7 +402,7 @@ const handlers = {
   'abandon-contract': () => commit(session.abandonContract()),
   'fleet-call-choice': (i) => commit(session.chooseFleetCallOption(Number(i))),
   'delegate-fleet-call': () => commit(session.delegateFleetCall()),
-  'dismiss-result': () => { session.lastEventResult = null; render(); },
+  'dismiss-result': () => { session.lastEventResult = null; commit(); },
   'dismiss-report': () => commit(session.dismissReport()),
   'free-play': () => commit(session.continueFreePlay()),
   'close-modal': () => { ui.endModalClosed = true; render(); },

@@ -65,6 +65,7 @@ import * as Tugs from './TugOperations.js';
 import * as Salvage from './SalvageCompany.js';
 import * as SalvageDesk from './SalvageDesk.js';
 import * as CrewDisasters from './CrewDisasters.js';
+import { boardingQuote } from './CutterBoarding.js';
 import { searchAssignment } from './CrewSearch.js';
 import * as TowCombat from './TowCombat.js';
 import * as Hq from './CompanyHq.js';
@@ -1598,6 +1599,10 @@ export default class GameSession {
   configureSalvageDesk(form) { return this.guard() ?? SalvageDesk.setSalvageDesk(this, form); }
   pauseSalvageDesk() { return this.guard() ?? SalvageDesk.pauseSalvageDesk(this); }
   getCrewDisasters() { return CrewDisasters.disasterView(this); }
+  getCutterBoardingQuote(id, team) {
+    const record = this.crewDisasters.cases.find((row) => row.id === Number(id) && row.phase === 'boarding');
+    return record ? boardingQuote(this, record, team) : { blocker: 'There is no cutter ready to board.', chance: null, injury: null };
+  }
   getCrewRescueChartMarks() { return CrewDisasters.crewRescueChartMarks(this); }
   getCrewRescueBattleNames(id) {
     return this.crewDisasters.cases.find((record) => record.id === id)?.people.filter(({ person }) => person).map(({ name }) => name) ?? [];

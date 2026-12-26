@@ -338,7 +338,7 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.6.99.** Crew emergencies let you put a verified sighting on the sector chart and fly the flagship there. You can negotiate release in exchange for safe passage or use the regular combat system to force the captors’ cutter to surrender. Heavy fire and defeat can cost named lives. Survivors go ashore at the recovery port and can be reached through Former crew. [Flagship rescue playtest](docs/FLAGSHIP-RESCUE-v3.6.99.md) · [Missing crew investigation and fleet searches](docs/MISSING-CREW-v3.6.98.md)
+**Current build, v3.6.100.** A cutter’s surrender opens a boarding window. Choose the fit crew who cross over, keeping one person aboard the flagship. A failed boarding can injure the team and leave captives dead or missing. On successful extraction the player can release the pirates or take them into the existing flagship custody roster. [Boarding playtest](docs/CUTTER-BOARDING-v3.6.100.md) · [Flagship rescue playtest](docs/FLAGSHIP-RESCUE-v3.6.99.md)
 
 **V3.6.95.** Recovery rigs give fitted auxiliaries a tow rating. The Bridge dispatches them to paid work or recorded wrecks with hired cover or an armed company escort. The recovery ledger includes fuel, payroll, cover and combat damage. [Tug playtest](docs/TUG-OPERATIONS-v3.6.95.md)
 

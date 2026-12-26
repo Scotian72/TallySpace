@@ -12847,7 +12847,7 @@ test('FCR2 refused talks tighten the window and an expired sighting cannot start
   assert.equal(g.crewDisasterAction('fight-rescue', id).ok, false);
 });
 
-test('FCR3 targeted combat rescues captives after a reload and hull fire can kill them even when the cutter surrenders', () => {
+test('FCR3 a surrender opens boarding after a battle reload and heavy hull fire can kill captives before boarding', () => {
   const arrival = flyToCrewLead(personalRescueLead());
   const { id } = arrival.getCrewDisasters()[0];
   for (const controlled of [true, false]) {
@@ -12861,10 +12861,11 @@ test('FCR3 targeted combat rescues captives after a reload and hull fire can kil
     for (const tactic of tactics) assert.ok(g.combatRound(tactic).ok);
     assert.equal(g.pendingCombat, null);
     const result = g.getCrewDisasters()[0];
-    assert.equal(result.phase, 'closed');
+    assert.equal(result.phase, 'boarding');
     assert.equal(result.people.filter(({ fate }) => fate === 'dead').length, controlled ? 0 : 1);
-    assert.equal(g.getCrewDepartures().filter((row) => row.port === 'kejik-gate').length, controlled ? 3 : 2);
-    assert.equal(g.lastEventResult.choice, controlled ? 'Crew rescued' : 'Crew rescued with losses');
+    assert.equal(result.people.filter(({ fate }) => fate === 'cutter').length, controlled ? 3 : 2);
+    assert.equal(g.getCrewDepartures().filter((row) => row.port === 'kejik-gate').length, 0);
+    assert.equal(g.lastEventResult.choice, 'Cutter surrendered · boarding available');
   }
 });
 
@@ -12881,6 +12882,73 @@ test('FCR4 a flagship that loses the fight can lose crew permanently and land no
   assert.equal(result.people.filter(({ fate }) => fate === 'missing').length, 1);
   assert.equal(g.getCrewDepartures().filter((row) => row.port === 'kejik-gate').length, 0);
   assert.equal(g.crewDisasterAction('fight-rescue', id).ok, false);
+});
+
+function cutterFixture(seed = 113, tactics = ['guns', 'guns', 'guns', 'guns', 'guns', 'hail']) {
+  const g = flyToCrewLead(personalRescueLead(seed));
+  const { id } = g.getCrewDisasters()[0];
+  assert.ok(g.crewDisasterAction('fight-rescue', id).ok);
+  for (const tactic of tactics) assert.ok(g.combatRound(tactic).ok);
+  assert.equal(g.getCrewDisasters()[0].cutter.stage, 'approach');
+  return roundTrip(g);
+}
+
+test('BCD1 a selected boarding team rescues captives and custody or release is a separate persistent choice', () => {
+  let g = cutterFixture();
+  const { id, cutter } = g.getCrewDisasters()[0];
+  assert.equal(g.crewDisasterAction('detain-pirates', id).ok, false);
+  assert.equal(g.crewDisasterAction('board-cutter', id, []).ok, false);
+  assert.equal(g.crewDisasterAction('board-cutter', id, [0, 0]).ok, false);
+  const team = [1, 2];
+  assert.notDeepEqual(team, cutter.recommended);
+  assert.equal(g.getCutterBoardingQuote(id, team).blocker, null);
+  assert.ok(g.getCutterBoardingQuote(id, team).chance > g.getCutterBoardingQuote(id, [1]).chance);
+  assert.ok(g.crewDisasterAction('board-cutter', id, team).ok);
+  assert.equal(g.getCrewDisasters()[0].cutter.stage, 'custody');
+  assert.equal(g.crewDisasterAction('board-cutter', id, team).ok, false);
+  assert.equal(g.getCrewDepartures().filter((row) => row.port === 'kejik-gate').length, 3);
+  g = roundTrip(g);
+  const release = roundTrip(g);
+  assert.ok(release.crewDisasterAction('release-pirates', id).ok);
+  assert.equal(release.getPrizeRecovery().custody.length, 0);
+  assert.equal(release.getCrewDisasters()[0].phase, 'closed');
+  assert.ok(g.crewDisasterAction('detain-pirates', id).ok);
+  assert.equal(g.crewDisasterAction('detain-pirates', id).ok, false);
+  g = roundTrip(g);
+  const { custody } = g.getPrizeRecovery();
+  assert.equal(custody.length, 2);
+  assert.equal(new Set(custody.map(({ person }) => person.name)).size, 2);
+  assert.ok(g.recoverPrize('handover', custody[0].id).ok);
+  assert.equal(g.getPrizeRecovery().custody.length, 1);
+});
+
+test('BCD2 boarding a breached cutter can injure the selected crew and recover nobody', () => {
+  let g = cutterFixture(113, Array(6).fill('close'));
+  const { id, cutter } = g.getCrewDisasters()[0];
+  assert.ok(cutter.hull < 12);
+  assert.ok(g.crewDisasterAction('board-cutter', id, cutter.recommended).ok);
+  g = roundTrip(g);
+  const aftermath = g.getCrewDisasters()[0];
+  assert.equal(aftermath.phase, 'untraced');
+  assert.match(aftermath.notes[0].text, /Boarding failed/);
+  assert.ok(cutter.recommended.some((index) => g.company.crew[index].injuredDays > 0));
+  assert.equal(g.getPrizeRecovery().custody.length, 0);
+  assert.equal(g.getCrewDepartures().filter((row) => row.port === 'kejik-gate').length, 0);
+});
+
+test('BCD3 an expired boarding window leaves the captives missing and ignored custody is released', () => {
+  let g = cutterFixture();
+  let { id, cutter } = g.getCrewDisasters()[0];
+  play(g, cutter.due - g.day + 1);
+  assert.equal(g.getCrewDisasters()[0].phase, 'untraced');
+  assert.equal(g.crewDisasterAction('board-cutter', id, cutter.recommended).ok, false);
+  g = cutterFixture();
+  ({ id, cutter } = g.getCrewDisasters()[0]);
+  assert.ok(g.crewDisasterAction('board-cutter', id, cutter.recommended).ok);
+  play(g, 3);
+  assert.equal(g.getCrewDisasters()[0].phase, 'closed');
+  assert.equal(g.getPrizeRecovery().custody.length, 0);
+  assert.match(g.getCrewDisasters()[0].notes[0].text, /harbor shuttle/);
 });
 
 let failed = 0;

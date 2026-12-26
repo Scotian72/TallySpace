@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.99)
+## 1. Where things stand (v3.6.100)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.100 adds a playable boarding decision after a pirate cutter surrenders. Select a team, weigh the risk of the damaged hull, and decide what to do with the pirates after recovering the captives. Prisoners use the existing temporary custody system. [Boarding playtest](CUTTER-BOARDING-v3.6.100.md)
 
 V3.6.99 adds player-led rescues at verified map sightings. The flagship can offer safe passage or force the cutter to surrender in tactical combat. Survivors and deaths are recorded separately from the result of the fight. [Flagship rescue playtest](FLAGSHIP-RESCUE-v3.6.99.md)
 

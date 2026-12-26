@@ -43,7 +43,34 @@ export function salvageDeskPanel(s) {
 }
 
 const labels = { pods: 'In escape pod', aboard: 'Aboard the flagship', carrier: 'With a rescue carrier', captive: 'Held for ransom',
-  missing: 'Missing', dead: 'Deceased', released: 'Ashore · see Former crew' };
+  missing: 'Missing', cutter: 'Aboard the surrendered cutter', dead: 'Deceased', released: 'Ashore · see Former crew' };
+
+export function boardingEstimate(quote) {
+  return quote.blocker ?? `${quote.chance}% chance to recover the crew · ${quote.injury}% injury risk per boarder on success, higher if driven back.`;
+}
+
+function cutterPanel(s, row, action) {
+  const cutter = row.cutter;
+  if (!cutter) return '';
+  const plot = () => button('crew-rescue-chart', cutter.port, 'Plot cutter location');
+  if (cutter.stage === 'custody') return `<div class="card" aria-label="Pirate custody">
+    <h4>Pirate custody</h4><p>The survivors are ashore. The team secured ${count(cutter.pirates, 'pirate')} on the cutter near ${esc(short(cutter.port))}.</p>
+    <p class="subtext">Each prisoner needs a secure berth and two hold units. A harbor shuttle will release anyone left aboard after day ${cutter.due}.</p>
+    <div class="controls">${action('detain-pirates', 'Take pirates prisoner', cutter.prisonerBlocker)}
+      ${action('release-pirates', 'Let the pirates go', cutter.choiceBlocker)}${cutter.at ? '' : plot()}</div>
+    ${cutter.prisonerBlocker ? `<p class="subtext">${esc(cutter.prisonerBlocker)}</p>` : ''}</div>`;
+  return `<div class="card" aria-label="Cutter boarding">
+    <h4>Board the cutter</h4><p>${esc(short(cutter.port))} · hull ${cutter.hull}% · cross through day ${cutter.due}.</p>
+    ${cutter.at ? `<form data-cutter-boarding data-case="${row.id}">
+      <fieldset><legend>Boarding team</legend><p class="subtext">Send up to three fit crew and leave at least one aboard the flagship.</p>
+      <div class="controls">${cutter.candidates.map((crew) => `<label class="boarding-candidate">
+        <input type="checkbox" name="boarder" value="${crew.index}" ${cutter.recommended.includes(crew.index) ? 'checked' : ''} ${crew.fit ? '' : 'disabled'}>
+        <span>${esc(crew.name)}<small>${crew.fit ? `Tactical ${crew.tactical} · Engineering ${crew.engineering} · Command ${crew.command}` : 'Off duty'}</small></span></label>`).join('')}
+      </div></fieldset>
+      <p><output aria-live="polite">${esc(boardingEstimate(cutter))}</output></p>
+      <button type="submit" class="btn-primary" ${cutter.blocker || s.guard() ? 'disabled' : ''}>Board with selected crew</button>
+      ${action('abandon-cutter', 'Break off')}</form>` : plot()}</div>`;
+}
 
 function searchPanel(row, action) {
   const search = row.pursuit;
@@ -93,7 +120,7 @@ function incident(s, row) {
         : 'The survivors will go ashore if you decline the charge. It costs standing at the landing port.'}</p>
       ${action('pay', (row.phase === 'ransom' ? 'Pay ransom · ' : 'Pay rescue fee · ') + money(row.fee), !row.pay)}
       ${action('decline', row.phase === 'ransom' ? 'Decline ransom' : 'Decline the carrier fee')}
-    ` : row.pursuit ? searchPanel(row, action) : ''}
+    ` : row.cutter ? cutterPanel(s, row, action) : row.pursuit ? searchPanel(row, action) : ''}
     ${notes ? `<ul class="fleet-reports">${notes}</ul>` : ''}</details>`;
 }
 

@@ -190,28 +190,57 @@ export function captiveNames(s) {
   return s.salvageRegistry.custody.map((row) => formerCrew(row).name);
 }
 
+function custodyNames(s) {
+  return new Set([...characterNames(), ...captiveNames(s), ...s.company.crew.map(({ name }) => name),
+    ...s.fleet.flatMap(({ crew }) => crew.map(({ name }) => name)), ...s.formerCrewNames(), ...s.officeCrewNames(),
+    ...(s.crewDisasters?.cases ?? []).flatMap(({ people }) => people.map(({ name }) => name))]);
+}
+
+function generateDetainee(s, { id, seed, from, name, kind }, names) {
+  const roll = new RNG(hashString(`${seed}|${id}`));
+  for (let i = 0; i < 20; i++) {
+    const record = { id, seed: roll.int(1, 0x7fffffff), from, name, kind, taken: s.day, refused: false };
+    const person = formerCrew(record);
+    if (names.has(person.name)) continue;
+    names.add(person.name);
+    return { record, name: person.name };
+  }
+  return null;
+}
+
+export function custodyCapacityBlocker(s, count) {
+  if (s.salvageRegistry.custody.length + count > holdingLimit) return 'There are not enough secure berths.';
+  if (holdFree(s) < count * securedSpace) return `Free ${count * securedSpace} hold units for prisoner berths and provisions.`;
+  return null;
+}
+
+export function takeCutterPrisoners(s, caseId, port, count) {
+  const blocker = custodyCapacityBlocker(s, count);
+  if (blocker) return { blocker };
+  const names = custodyNames(s);
+  const prisoners = Array.from({ length: count }, (_, index) => generateDetainee(s, {
+    id: `CR-${caseId}-${index + 1}`, seed: hashString(`cutter|${s.rng.seed}|${caseId}`),
+    from: port, name: 'Captors’ cutter', kind: 'raiders'
+  }, names));
+  if (prisoners.some((row) => !row)) return { blocker: 'The boarding team could not complete a custody manifest.' };
+  s.salvageRegistry.custody.push(...prisoners.map(({ record }) => record));
+  return { names: prisoners.map(({ name }) => name) };
+}
+
 function board(s, wreck) {
   if (!wreck?.people) return s.say('There is no one else to take aboard here.', false);
   const blocked = boardingBlocker(s, wreck);
   if (blocked) return s.say(blocked, false);
   const id = `${wreck.id}-${wreck.people}`;
-  const roll = new RNG(hashString(`${wreck.seed}|${id}`));
-  const taken = s.day;
-  const names = new Set([...characterNames(), ...captiveNames(s), ...s.company.crew.map(({ name }) => name),
-    ...s.fleet.flatMap(({ crew }) => crew.map(({ name }) => name)), ...s.formerCrewNames(), ...s.officeCrewNames()]);
-  for (let i = 0; i < 20; i++) {
-    const record = { id, seed: roll.int(1, 0x7fffffff), from: wreck.from, name: wreck.name, kind: wreck.kind, taken, refused: false };
-    const person = formerCrew(record);
-    if (names.has(person.name)) continue;
-    s.salvageRegistry.custody.push(record);
-    wreck.people--;
-    if (wreck.registered) {
-      addHeat(s, 10, 'detaining crew from a registered ship');
-      recordRaid(s, wreck.to);
-    }
-    return s.say(`${person.name} came aboard in custody. Decide on their release, handover or berth when docked.`);
+  const detainee = generateDetainee(s, { ...wreck, id }, custodyNames(s));
+  if (!detainee) return s.say('The boarding team could not identify someone to bring aboard.', false);
+  s.salvageRegistry.custody.push(detainee.record);
+  wreck.people--;
+  if (wreck.registered) {
+    addHeat(s, 10, 'detaining crew from a registered ship');
+    recordRaid(s, wreck.to);
   }
-  return s.say('The boarding team could not identify someone to bring aboard.', false);
+  return s.say(`${detainee.name} came aboard in custody. Decide on their release, handover or berth when docked.`);
 }
 
 function custodyView(s, row) {
@@ -419,7 +448,7 @@ export function loadSalvageRegistry(raw, day) {
   }
   const takenIds = new Set();
   for (const row of (Array.isArray(raw?.custody) ? raw.custody : []).slice(0, holdingLimit)) {
-    if (!/^\d+-[12]$/.test(row?.id) || takenIds.has(row.id) || !validDay(row.seed, 0x7fffffff) || !validDay(row.taken, day)
+    if (!/^(?:\d+|CR-\d+)-[12]$/.test(row?.id) || takenIds.has(row.id) || !validDay(row.seed, 0x7fffffff) || !validDay(row.taken, day)
       || !knownPort(row.from) || !Object.hasOwn(labels, row.kind) || typeof row.name !== 'string') continue;
     takenIds.add(row.id);
     board.custody.push({ id: row.id, seed: row.seed, from: row.from, name: row.name.slice(0, 70), kind: row.kind, taken: row.taken, refused: row.refused === true });

@@ -423,7 +423,7 @@ function finish(s, outcome, lines) {
   const battleResult = ['won', 'surrendered'].includes(outcome) ? 'success' : outcome === 'fled' || outcome === 'drawn' ? null : 'failure';
   s.lastEventResult = {
     title: rescue ? `Crew rescue · ${rounds}` : `Fight: ${c.name}`,
-    choice: rescue ? (rescue.recovered ? (rescue.deaths ? 'Crew rescued with losses' : 'Crew rescued') : 'Rescue failed') : rounds,
+    choice: rescue ? (rescue.boarding ? 'Cutter surrendered · boarding available' : 'Rescue failed') : rounds,
     outcome: rescue ? null : battleResult,
     text,
     changes

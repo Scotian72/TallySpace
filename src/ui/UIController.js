@@ -7,7 +7,7 @@ import { companyOffer } from './CompanyWork.js';
 import { informedBid, investigationPanel, profileLink, profilesPanel } from './IntelligenceUI.js';
 import { tugPanel } from './TugUI.js';
 import { salvageCompanyPanel } from './SalvageCompanyUI.js';
-import { crewEmergenciesPanel, salvageDeskPanel } from './SalvageDeskUI.js';
+import { boardingEstimate, crewEmergenciesPanel, salvageDeskPanel } from './SalvageDeskUI.js';
 import { towCapacity } from '../engine/TugOperations.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
@@ -342,6 +342,11 @@ export default class UIController {
       this.dispatch(target.dataset.action, target.dataset.arg, target);
     });
     document.addEventListener('submit', (e) => {
+      if (e.target.matches('[data-cutter-boarding]')) {
+        e.preventDefault();
+        this.onAction('board-cutter', { id: e.target.dataset.case, team: new FormData(e.target).getAll('boarder') });
+        return;
+      }
       if (e.target.matches('[data-salvage-desk]')) {
         e.preventDefault();
         this.onAction('configure-salvage-desk', Object.fromEntries(new FormData(e.target)));
@@ -408,6 +413,14 @@ export default class UIController {
       }
     });
     document.addEventListener('change', (e) => {
+      const boarding = e.target.closest('[data-cutter-boarding]');
+      if (boarding && e.target.name === 'boarder') {
+        const s = this.renderedSession;
+        const quote = s.getCutterBoardingQuote(boarding.dataset.case, new FormData(boarding).getAll('boarder'));
+        boarding.querySelector('output').textContent = boardingEstimate(quote);
+        boarding.querySelector('button[type="submit"]').disabled = Boolean(quote.blocker || s.guard());
+        return;
+      }
       const target = e.target.closest('select[data-action]');
       if (target) this.dispatch(target.dataset.action, target.value, target);
       else if (e.target.matches('[data-hq-retain]')) this.dispatch('hq-retain-crew', e.target.value, e.target);
@@ -877,6 +890,7 @@ export default class UIController {
   // ------------------------------------------------------------- render
 
   render(s) {
+    this.renderedSession = s;
     const m = s.getMetrics();
     const classicOpening = s.getClassicOpening();
     this.currentOpportunity = s.opportunity ? s.pendingEvent : null;
@@ -4971,7 +4985,7 @@ export default class UIController {
     const v = s.getCombatView();
     const captives = v.rescueCase ? s.getCrewRescueBattleNames(v.rescueCase) : [];
     const meter = (label, value, max = 100, cls = '') => `<div class="cm-meter"><span>${esc(label)}</span><div class="bar ${cls}"><span style="width:${Math.max(0, Math.min(100, (value / max) * 100)).toFixed(0)}%"></span></div><b>${Math.round(value)}</b></div>`;
-    const stakes = captives.length ? 'Target the drive or demand surrender. If the cutter escapes, it takes the surviving captives with it. Heavy hull damage risks killing them.'
+    const stakes = captives.length ? 'Force a surrender to open a boarding window. If the cutter escapes, it takes the surviving captives with it. Heavy hull damage risks killing them.'
       : v.enemyInfo.win.cash === 'bounty' ? `Win: about ${money(v.stakes.bounty)} in bounty (more if they surrender).`
       : v.enemyInfo.win.cash === 'plunder' ? `Win: about ${money(v.stakes.plunder)} in cargo, and a mark on your record.`
       : v.enemyInfo.win.contractAdj ? 'Win: the job is as good as done. Lose them and it gets harder.' : '';
