@@ -1,0 +1,246 @@
+import { FLEET_JOBS } from '../data/fleetCommand.js';
+import { ORE_FIELDS } from '../data/mining.js';
+import { systemById } from '../data/systems.js';
+import { CINDER_CHAIN } from '../data/supplyChain.js';
+import { GROWTH_RULES } from '../data/growth.js';
+import { GOODS } from '../data/trade.js';
+import { formatTallies } from '../currency.js';
+import { cashProjection } from './CashPlan.js';
+import { fleetBerth, serviceBlocker } from './HullLifecycle.js';
+import { REVIEW_DAYS, safetyView } from './CrewSafety.js';
+import { fleetAssignment } from './Demand.js';
+import { FLAGSHIP } from './FleetCommand.js';
+import { impoundBlocker, inDefault } from './DebtRecovery.js';
+import { operatingView, OPERATING_DAYS } from './OperatingAccounts.js';
+import { routeAssignment } from './ServiceRoutes.js';
+import { onOreRoute } from './SupplyChain.js';
+import { shipWatch, utilizationView } from './FleetUtilization.js';
+import { incidentView } from './FrontierIncidents.js';
+import { jobBoundary } from './Characters.js';
+
+const short = (port) => systemById[port].short;
+const issue = (level, text) => ({ level, text });
+
+function assignmentOf(s, unit, group) {
+  if (group) return group.name;
+  if (!unit.entry) return null;
+  const { id, entry } = unit;
+  const tug = s.getTugAssignment(id);
+  if (tug) return (tug.tug === id ? 'Tug · ' : 'Tug escort · ') + tug.name;
+  const circuit = s.getFreightCircuit(id);
+  if (circuit) return circuit.name;
+  const earned = fleetAssignment(s, entry);
+  const field = s.getMiningAssignment(id);
+  if (earned) return 'Standing freight · ' + short(earned.from) + ' → ' + short(earned.to);
+  if (field) return (s.isMiningEscort(id) ? 'Mining escort · ' : 'Mining · ') + ORE_FIELDS[field].name;
+  if (s.getSurveyAssignment(id)) return 'Survey expedition';
+  const frontier = s.getOutpostAssignment(id);
+  if (frontier) return frontier.duty === 'guard' ? 'Frontier station watch' : 'Frontier outpost supply';
+  if (s.getFrontierFreightAssignment(id)) return 'Frontier freight';
+  if (s.getDevelopmentAssignment(id)) return 'Company construction supply';
+  if (onOreRoute(s, entry)) return CINDER_CHAIN.oreRoute.name ?? 'Cinder Ore Run';
+  if (routeAssignment(s, entry)) return 'Arclight Supply Run';
+  return null;
+}
+
+function shipStatus(s, { ship, entry }, group) {
+  if (group?.run?.contact?.fight) return { code: 'stuck', text: 'Under fire near ' + short(group.run.to) };
+  if (entry) return s.fleetStatus(entry);
+  if (serviceBlocker(ship)) return { code: 'yard', text: serviceBlocker(ship) };
+  if (ship.travelPlan) {
+    const task = ship.activeContract?.type ?? FLEET_JOBS[group?.run?.job?.kind]?.name ?? 'Passage';
+    return { code: ship.activeContract ? 'contract' : 'transit', text: task + ' to ' + short(ship.travelPlan.to) };
+  }
+  return { code: 'hold', text: 'Docked at ' + short(ship.location) };
+}
+
+function summarizeShip(s, unit, captainRequests) {
+  const { id, ship, crew, entry } = unit;
+  const plan = ship.travelPlan;
+  const group = s.taskFleetFor(id);
+  const status = shipStatus(s, unit, group);
+  const assignment = assignmentOf(s, unit, group);
+  const operating = operatingView(ship, s.day);
+  const docked = !plan;
+  const view = entry ? s.fleetView(entry) : s;
+  const offers = entry ? s.getShipJobOffers(id) : [];
+  const request = captainRequests.get(id);
+  const crewIssues = crew.flatMap((person, index) => {
+    const safety = safetyView(s, person, entry);
+    const review = Boolean(safety?.jobs.length || safety?.notice || safety?.refusing);
+    return review || person.raiseAsk || person.leavingForPay || person.retirementDay ? [{ person, index, review, safety }] : [];
+  });
+  const fit = crew.filter(({ isFit }) => isFit).length;
+  const minCrew = ship.minCrew ?? 1;
+  const owed = crew.reduce((sum, person) => sum + (person.wageArrears?.owed ?? 0), 0);
+  const issues = [];
+  const impound = impoundBlocker(s, id, ship);
+  if (impound) issues.push(issue('urgent', impound));
+  else if (entry?.rescue) issues.push(issue(entry.rescue.tenderDay || entry.rescue.helperId ? 'watch' : 'urgent', status.text));
+  else if (status.code === 'stuck') issues.push(issue(docked && (!ship.captain || fit < minCrew) ? 'decision' : 'urgent', status.text));
+  else if (fit < minCrew) issues.push(issue('decision', `Needs ${minCrew} fit crew. ${fit} available.`));
+  else if (!ship.captain) issues.push(issue('decision', 'Appoint a captain.'));
+  const fuel = ship.fuel + (!entry && s.getExpeditionFuelCargo() ? s.uncharted.reserve : 0);
+  if (plan && !entry?.rescue && fuel < plan.daysRemaining * view.getDailyFuelBurn())
+    issues.push(issue('urgent', 'Fuel on board is below the remaining voyage burn.'));
+  if (plan?.rationRate && Math.min(ship.stores?.food ?? 0, ship.stores?.water ?? 0) < plan.daysRemaining * plan.rationRate)
+    issues.push(issue('urgent', 'Food or water is below the remaining voyage requirement.'));
+  if (owed) issues.push(issue('urgent', formatTallies(owed) + ' owed in wages aboard.'));
+  if (entry && s.fleetTheftRisk(entry)) issues.push(issue('urgent', 'The captain may try to take the ship. Review command authority.'));
+  if (offers.length) issues.push(issue('decision', offers.length + (offers.length === 1 ? ' job awaits approval.' : ' jobs await approval.')));
+  if (request) issues.push(issue('decision', 'The captain requested a change in authority.'));
+  if (crewIssues.length) issues.push(issue('decision', crewIssues.map(({ person }) => person.name).join(', ') + ' · Crew decisions.'));
+  const berth = docked ? (entry ? fleetBerth(s, ship) : s.getDockFee(ship.location)) : 0;
+  if (docked && !assignment && status.code === 'hold' && operating.days >= 3 && operating.net < 0 && view.dailyWages + berth > 0)
+    issues.push(issue('watch', 'Docked at ' + formatTallies(view.dailyWages + berth) + '/day in wages and berth fees.'));
+  if (operating.days >= 3 && operating.net < 0 && !operating.income && assignment && !group)
+    issues.push(issue('watch', 'Costs are booked with no direct receipts in this period.'));
+  const sale = entry ? s.getFleetSaleQuote(entry) : null;
+  const hold = entry && !assignment && !entry.rescue && !impound && !serviceBlocker(ship);
+  const watch = shipWatch(s, id, ship, entry);
+  const activity = status.code === 'yard' ? 'Yard'
+    : status.code === 'stuck' || entry?.rescue || impound || docked && (fit < minCrew || !ship.captain) ? 'Blocked'
+      : watch.kind === 'waiting' ? 'Waiting' : 'Running';
+  const restrictions = crew.flatMap((person) => {
+    const boundary = jobBoundary(person);
+    if (person.civilDutiesThrough >= s.day) return [`${person.name} agreed to civilian duties through day ${person.civilDutiesThrough}.`];
+    return boundary ? [`${person.name} · ${boundary}`] : [];
+  });
+  return {
+    ...unit, group, assignment, status, issues, operating, activity, watch, utilization: utilizationView(ship, s.day),
+    sale, hold, offers, crewIssues, restrictions, fit, minCrew, owed,
+    payroll: view.dailyWages, berth, eta: plan && !entry?.rescue ? s.day + plan.daysRemaining : null,
+    at: plan?.to ?? ship.location, docked
+  };
+}
+
+function decisionQueue(s, ships, issues, requests, colonies) {
+  const decisions = [];
+  const add = (level, title, deadline, consequence, label, target) => decisions.push({
+    level, title, deadline, consequence, label, ...target
+  });
+  for (const entry of issues) {
+    add(entry.level, entry.text, entry.deadline ?? null, entry.consequence, entry.label, { tab: entry.tab, anchor: entry.anchor });
+  }
+  for (const call of s.getFleetReliefView()) {
+    if (call.tenderDay || call.helper) continue;
+    add('urgent', `${call.ship} needs ${call.units} fuel`, call.due, 'If relief is late, the captain may buy an emergency tender at a higher rate.',
+      'Choose fuel relief', { anchor: 'hq-relief' });
+  }
+  for (const call of s.getFleetCombatAlerts()) {
+    if (call.helped || call.assistance && !call.assistance.redirected) continue;
+    add('urgent', `${call.name} under fire`, call.deadline, 'The engagement can end before relief arrives.',
+      'Review responders', { anchor: 'hq-radio' });
+  }
+  for (const call of s.getPublicDistressView()) {
+    if (call.outcome || call.assistance && !call.assistance.redirected) continue;
+    add('decision', `${call.ship} sent a distress call`, call.deadline, 'The rescue window closes and the local standing gain is lost.',
+      'Review the call', { anchor: 'hq-radio' });
+  }
+  for (const item of s.getShipRecoveryView()) {
+    if (!item.outcome) add('decision', `${item.name} is missing`, item.expires, 'The trail goes cold if no recovery is made.',
+      'Open recovery case', { anchor: 'hq-recovery' });
+  }
+  for (const request of requests) {
+    add('decision', `${request.ship} requests a change in authority`, request.expires, 'The captain will continue under existing orders if the request expires.',
+      'Review authority', { anchor: 'hq-requests' });
+  }
+  for (const row of ships) {
+    const { id, ship, entry } = row;
+    const anchor = 'hq-ship-' + id;
+    if (row.offers.length) {
+      const expires = Math.min(...row.offers.map(({ contract }) => contract.expiryDay));
+      add('decision', `${ship.name} has ${row.offers.length} ${row.offers.length === 1 ? 'job' : 'jobs'} awaiting approval`, expires,
+        'The earliest offer expires and the ship keeps waiting for orders.', 'Review jobs and crew', { anchor: 'hq-jobs-' + id });
+    }
+    for (const { person, safety } of row.crewIssues) {
+      if (person.retirementDay) {
+        const deputy = entry?.successor ?? (id === FLAGSHIP
+          ? s.company.crew.find((mate) => mate.personnelId === s.flagshipDeputy)?.name : null);
+        add('decision', `${person.name} plans to retire`, person.retirementDay,
+          ship.captain === person ? (deputy ? `${deputy} is the named successor and must be fit at handover.`
+            : 'Name a deputy or the ship will look for an available replacement.') : 'Plan for one fewer hand at the next staffed port.',
+          'Open personnel', { tab: 'crew' });
+      }
+      if (safety?.jobs.length || safety?.notice || safety?.refusing) {
+        const deadlines = [...(safety.jobs ?? []).map((job) => job.day + REVIEW_DAYS), safety.notice].filter(Number.isSafeInteger);
+        add(safety.notice ? 'urgent' : 'decision', `${person.name} aboard ${ship.name}`, deadlines.length ? Math.min(...deadlines) : null,
+          safety.notice ? 'They can leave at the next eligible berth after notice.' : safety.jobs.length
+            ? 'Ignoring the debrief costs loyalty. Repeated pressure can lead to refusals.'
+            : 'They are refusing risky work until strain eases or the assignment changes.',
+          'Review crew options', { anchor: 'hq-crew-' + id });
+      }
+      if (person.raiseAsk) add('decision', `${person.name} requested a raise`, person.raiseAsk.day + GROWTH_RULES.raiseAnswerDays,
+        'An unanswered request is treated as a refusal.', 'Review pay request', { anchor: 'hq-crew-' + id });
+    }
+    const action = row.issues.find(({ text, level }) => level !== 'watch' && !/Crew decisions|job awaits|jobs await|requested a change|owed in wages/.test(text));
+    if (action && !entry?.rescue && !row.group?.run?.contact?.fight)
+      add(action.level, `${ship.name} · ${action.text}`, null, 'The ship may be unable to complete its orders or take new work.',
+        'Review ship', { anchor });
+    else if (row.activity === 'Waiting' && row.operating.net < 0 && !row.offers.length && !row.assignment)
+      add('watch', `${ship.name} is waiting`, null, `${formatTallies(row.payroll + row.berth)} per day in pay and berth costs.`,
+        'Review idle ship', { anchor });
+  }
+  for (const site of colonies?.sites ?? []) {
+    const project = s.outposts.projects[site.id];
+    const anchor = 'hq-colony-' + site.id;
+    const siteForecast = site.projected.projected;
+    const risks = Object.entries(siteForecast?.shortages ?? {});
+    if (siteForecast?.fuel) risks.push(['fuel', siteForecast.fuel]);
+    const earliest = risks.sort((a, b) => a[1] - b[1])[0];
+    if (earliest) {
+      const [good, deadline] = earliest;
+      const label = good === 'fuel' ? 'fuel drums' : GOODS[good].short.toLowerCase();
+      const consequence = good === 'fuel' ? 'The shuttle can stop moving supplies from orbit to the surface.'
+        : good === 'parts' || good === 'metals' ? 'Habitat maintenance can slip.' : 'Resident health can fall.';
+      add(deadline - s.day <= 3 ? 'urgent' : 'decision', `${site.name} may run short of ${label}`, deadline,
+        consequence, 'Review stock and routes', { anchor });
+    }
+    if (site.arrears) add('urgent', `${site.name} owes ${formatTallies(site.arrears)} in upkeep`, s.day,
+      'The orbital depot stays offline while the bill is unpaid.', 'Review upkeep', { anchor });
+    for (const incident of incidentView(project)?.active ?? []) {
+      add('urgent', `${site.name} · ${incident.label}`, incident.overdue ? s.day : incident.due,
+        incident.slot === 'local' ? 'An unresolved failure can disrupt production or resident services.' : 'Late relief can cost local standing and harm services.',
+        'Review colony incident', { anchor });
+    }
+  }
+  const rank = { urgent: 0, decision: 1, watch: 2 };
+  return decisions.sort((a, b) => rank[a.level] - rank[b.level] || (a.deadline ?? Infinity) - (b.deadline ?? Infinity)
+    || a.title.localeCompare(b.title));
+}
+
+export function headquartersView(s) {
+  const horizon = Math.max(7, s.cashReserveDays);
+  const cash = cashProjection(s, horizon);
+  const lease = s.companyHq.active;
+  const ready = s.shipOrder && s.shipOrder.readyDay <= s.day ? s.shipOrder : null;
+  const requests = s.getCaptainRequests();
+  const requestByShip = new Map(requests.map((request) => [request.id, request]));
+  const ships = [
+    { id: FLAGSHIP, ship: s.ship, crew: s.company.crew, entry: null },
+    ...s.fleet.map((entry) => ({ id: entry.id, ship: entry.ship, crew: entry.crew, entry }))
+  ].map((unit) => summarizeShip(s, unit, requestByShip));
+  const formations = s.fleetCommand.groups.map((group) => ({ id: group.id, name: group.name, operating: operatingView(group, s.day) }))
+    .filter(({ operating }) => operating.income > 0);
+  const issues = [];
+  if (inDefault(s)) issues.push({ ...issue('urgent', 'Company loan is in default.'), tab: 'finances', deadline: s.loan.nextDueDay,
+    consequence: 'New financing is suspended and registered ports may impound a hull.', label: 'Review loan' });
+  if (cash.earliestGap) issues.push({ ...issue('urgent', 'Cash forecast falls short'), tab: 'finances', deadline: cash.earliestGap,
+    consequence: 'Fixed bills exceed company cash if no further receipts arrive.', label: 'Review finances' });
+  const wages = s.getWageArrears().total;
+  if (wages) issues.push({ ...issue('urgent', formatTallies(wages) + ' in outstanding wage claims'), tab: 'finances', deadline: s.day,
+    consequence: 'Crew may resign or lose confidence in command.', label: 'Review wage claims' });
+  if (lease?.arrears) issues.push({ ...issue('urgent', formatTallies(lease.arrears) + ' in overdue office rent'), anchor: 'hq-office', deadline: s.day,
+    consequence: 'Shore staff can lose access to their office.', label: 'Review office rent' });
+  if (s.development.arrears) issues.push({ ...issue('urgent', formatTallies(s.development.arrears) + ' in station maintenance arrears'), anchor: 'hq-project',
+    deadline: s.day, consequence: 'Station services can go offline.', label: 'Review company project' });
+  if (ready) issues.push({ ...issue('decision', ready.name + ' is ready at ' + short(ready.yard)), tab: 'shipyard',
+    consequence: 'The ship stays in the yard until you take delivery.', label: 'Review delivery' });
+  const orders = ships.filter(({ issues: current }) => current.length);
+  const watching = new Set(orders.filter(({ issues: current }) => current.some(({ level }) => level === 'urgent')).map(({ id }) => id));
+  const queue = [...orders.filter(({ id }) => watching.has(id)), ...orders.filter(({ id }) => !watching.has(id))];
+  const colonies = Object.keys(s.outposts.projects).length ? s.getColonySupplyView() : null;
+  return { horizon, cash, ships, formations, issues, queue, requests, colonies,
+    decisions: decisionQueue(s, ships, issues, requests, colonies), window: OPERATING_DAYS,
+    clockStart: Math.max(1, s.day - OPERATING_DAYS + 1) };
+}

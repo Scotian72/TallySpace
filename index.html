@@ -3,88 +3,344 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TallySpace Foundation</title>
+    <meta name="theme-color" content="#030712" />
+    <title>TallySpace</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23030712'/%3E%3Cpath d='M12 3l4 7v8l-4 3-4-3v-8z' fill='%23e2e8f0' stroke='%2338bdf8'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <main id="new-game-root" class="app"></main>
-    <main class="app" id="game-shell">
-      <h1 id="game-title">TallySpace Simulation</h1>
-      <p id="build-status" class="status">v1.0.3-hotfix</p>
-      <p id="status-message" class="status">Awaiting command.</p>
-      <div id="alert-banners" class="alert-stack"></div>
-      <p id="player-loop-hint" class="loop-hint"></p>
 
-      <section class="panel">
-        <h2>Top Action Bar</h2>
-        <div class="controls">
-          <button id="advance-1-day" type="button">Advance 1 Day</button>
-          <button id="advance-10-days" type="button">Advance 10 Days</button>
-          <button id="save-game" type="button">Save Game</button>
-          <button id="export-data" type="button">Export Data</button>
-          <button id="copy-export-json" type="button">Copy Save JSON</button>
-          <button id="reset-save" type="button">Reset Save</button>
+    <main class="app" id="game-shell" hidden>
+      <header class="topbar">
+        <div class="brand">
+          <svg viewBox="0 0 24 24" class="brand-mark" aria-hidden="true"><path d="M12 2l4 7v9l-4 4-4-4V9z" fill="#e2e8f0" stroke="#38bdf8" stroke-width="1.4"/><path d="M8 13l-4 3v3l4-1M16 13l-4 0M16 13l4 3v3l-4-1" fill="none" stroke="#38bdf8" stroke-width="1.4"/></svg>
+          <div>
+            <h1 id="game-title">TallySpace</h1>
+            <p id="build-status" class="build">Build</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn-ghost" data-action="save" title="Save now (the game also autosaves)">Save</button>
+          <button type="button" class="btn-ghost" data-action="download" title="Download a save file">Download</button>
+          <button type="button" class="btn-ghost" data-action="import" title="Load a save file">Import</button>
+          <button type="button" class="btn-ghost btn-ghost--danger" data-action="new-game">New Game</button>
+        </div>
+      </header>
+
+      <section id="opening-guide" class="opening-guide" aria-label="Current objective" hidden></section>
+      <section id="hud" class="hud" aria-label="Company status"></section>
+
+      <section class="command-strip">
+        <p id="status-message" class="status" role="status" aria-live="polite">Awaiting command.</p>
+        <div class="advance">
+          <button type="button" class="btn-primary" data-action="advance-1" id="advance-1-day">Next Day</button>
+          <button type="button" class="btn-primary btn-primary--alt" data-action="advance-10" id="advance-10-days" title="Advance up to 10 days. Stops when something needs you.">Advance 10 ▸▸</button>
+          <div class="schedule-control">
+            <select id="schedule-days" aria-label="Schedule length"><option value="30">30 days</option><option value="90">90 days</option><option value="365">One year</option></select>
+            <button type="button" class="btn-secondary" data-action="advance-schedule" id="advance-schedule" title="Run standing orders until the next major decision or the scheduled review.">Run schedule</button>
+          </div>
         </div>
       </section>
+      <div id="alert-banners" class="alert-stack"></div>
 
-      <nav class="tabs" id="tabs">
-        <button data-tab="command" class="tab-btn active">Command</button>
-        <button data-tab="ship" class="tab-btn">Ship</button>
-        <button data-tab="crew" class="tab-btn">Crew</button>
-        <button data-tab="missions" class="tab-btn">Missions <span id="missions-badge">0</span></button>
-        <button data-tab="map" class="tab-btn">Map</button>
-        <button data-tab="market" class="tab-btn">Market</button>
-        <button data-tab="log" class="tab-btn">Log</button>
-        <button data-tab="dev-tools" class="tab-btn">Dev Tools</button>
+      <nav class="tabs" id="tabs" role="tablist">
+        <button data-tab="bridge" class="tab-btn active" role="tab">Bridge</button>
+        <button data-tab="derelict" class="tab-btn" role="tab" hidden>Derelict <span id="derelict-badge" class="badge" hidden>0</span></button>
+        <button data-tab="deck" class="tab-btn" role="tab" hidden>Deck</button>
+        <button data-tab="contracts" class="tab-btn" role="tab">Contracts <span id="contracts-badge" class="badge">0</span></button>
+        <button data-tab="freight" class="tab-btn" role="tab">Freight</button>
+        <button data-tab="market" class="tab-btn" role="tab">Market <span id="market-badge" class="badge" hidden>0</span></button>
+        <button data-tab="reach" class="tab-btn" role="tab">Regions <span id="reach-badge" class="badge" hidden>0</span></button>
+        <button data-tab="ship" class="tab-btn" role="tab">Ship</button>
+        <button data-tab="fleet" class="tab-btn" role="tab">Fleet <span id="fleet-badge" class="badge" hidden>1</span></button>
+        <button data-tab="headquarters" class="tab-btn" role="tab">HQ</button>
+        <button data-tab="shipyard" class="tab-btn" role="tab">Shipyard <span id="yard-badge" class="badge" hidden>!</span></button>
+        <button data-tab="crew" class="tab-btn" role="tab">Crew <span id="crew-badge" class="badge">0</span></button>
+        <button data-tab="finances" class="tab-btn" role="tab">Finances</button>
+        <button data-tab="log" class="tab-btn" role="tab">Log</button>
+        <button data-tab="help" class="tab-btn" role="tab">How to Play</button>
+        <button data-tab="dev" class="tab-btn tab-btn--dev" role="tab">Dev</button>
       </nav>
 
-      <section class="stats">
-        <p><strong>Current Day:</strong> <span id="current-day">1</span></p>
-        <p><strong>Company Cash:</strong> <span id="company-cash">$0</span></p>
-        <p><strong>Ships:</strong> <span id="ship-count">0</span></p>
-        <p><strong>Crew:</strong> <span id="crew-count">0</span></p>
-      </section>
+      <section class="tab-panel active" data-panel="bridge" id="panel-bridge"></section>
+      <section class="tab-panel" data-panel="derelict" id="panel-derelict"></section>
+      <section class="tab-panel" data-panel="deck" id="panel-deck"></section>
+      <section class="tab-panel" data-panel="contracts" id="panel-contracts"></section>
+      <section class="tab-panel" data-panel="freight" id="panel-freight"></section>
+      <section class="tab-panel" data-panel="market" id="panel-market"></section>
+      <section class="tab-panel" data-panel="reach" id="panel-reach"></section>
+      <section class="tab-panel" data-panel="ship" id="panel-ship"></section>
+      <section class="tab-panel" data-panel="fleet" id="panel-fleet"></section>
+      <section class="tab-panel" data-panel="headquarters" id="panel-headquarters"></section>
+      <section class="tab-panel" data-panel="shipyard" id="panel-shipyard"></section>
+      <section class="tab-panel" data-panel="crew" id="panel-crew"></section>
+      <section class="tab-panel" data-panel="finances" id="panel-finances"></section>
+      <section class="tab-panel" data-panel="log" id="panel-log"></section>
 
-      <section class="panel tab-panel active" data-panel="command">
-        <h2>Command Dashboard</h2>
-        <p><strong>Ship:</strong> <span id="command-ship-name">-</span></p>
-        <p><strong>Location:</strong> <span id="command-location">-</span></p>
-        <p><strong>Captain:</strong> <span id="command-captain">-</span></p>
-        <p><strong>Status:</strong> <span id="command-status">IDLE</span></p>
-        <p><strong>Active Contract:</strong> <span id="command-active-contract">None</span></p>
-        <p><strong>Mission Phase:</strong> <span id="command-mission-phase">Foundation present — not fully implemented.</span></p>
-        <p id="travel-headline">Awaiting orders.</p>
-        <p id="travel-eta" class="subtext"></p>
-        <div class="progress"><span id="command-progress-fill"></span></div>
-        <p id="command-progress-label" class="subtext">0% complete</p>
-        <p><strong>Daily Cost:</strong> <span id="command-burn">$0/day burn</span></p>
-        <p><strong>Net Projection:</strong> <span id="command-projection">No mission selected.</span></p>
-      </section>
+      <section class="tab-panel help panel" data-panel="help">
+        <h2>How to Play</h2>
+        <p>The <strong>Galactic Tally</strong> is the standard unit of currency. Prices and payments in <strong>Galactic Tallies</strong> are marked <strong>GT</strong>.</p>
+        <p class="lead">There are two ways to start. In the <strong>derelict</strong> start you and your best friend race an orbit timer to save an abandoned warship. In the <strong>classic</strong> start you own one tired old ship, a small crew, and a very large loan from <strong>Canaan Mutual</strong>: pay the ship off and it's yours, miss too many payments and the bank takes it back.</p>
 
-      <section class="panel tab-panel" data-panel="ship">
-        <h2>Ship Operations</h2>
-        <p><strong>Fuel:</strong> <span id="ship-fuel">0/0</span></p>
-        <p><strong>Location:</strong> <span id="ship-location">-</span></p>
-        <p><strong>Travel readiness:</strong> <span id="ship-readiness">NO CAPTAIN</span></p>
-        <p><strong>Operation mode:</strong> <select id="ship-mode"><option value="LOW">LOW</option><option value="NORMAL" selected>NORMAL</option><option value="HIGH">HIGH</option></select></p>
-        <p><strong>Integrity:</strong> <span id="ship-integrity">-</span></p>
-        <p><strong>Daily wage burden:</strong> <span id="wage-burden">$0/day</span></p>
-        <div class="controls">
-          <button id="repair-damaged" type="button">Repair Damaged</button>
-          <button id="perform-maintenance" type="button">Perform Maintenance</button>
-          <button id="repair-ship" type="button">Repair All Affordable</button>
-          <button id="refuel-ship" type="button">Refuel</button>
-          <button id="rest-crew" type="button">Rest Crew</button>
+        <div class="help-grid">
+          <div class="help-card">
+            <h3>Win</h3>
+            <p><strong>Derelict start:</strong> fly the derelict out of orbit before it decays. <strong>Classic:</strong> pay the ship loan down to zero. You can pay extra any time on the <em>Finances</em> tab. The sooner you finish, the better your career score. After you win you can keep flying in free play.</p>
+          </div>
+          <div class="help-card help-card--bad">
+            <h3>Lose</h3>
+            <p><strong>Loan recovery.</strong> A payment falls due every seven days. Miss three (four on Easy) and the lender opens a recovery case. Use Finances to track port holds, surrender collateral, or reinstate the loan. Check the chart for shadow work and watch what you owe your crew.<br/>
+            <strong>Bankruptcy:</strong> stay below your overdraft limit for 7 days and the bank closes the company. Any overdraft costs a little interest every day.</p>
+          </div>
         </div>
+
+        <h3>The derelict start</h3>
+        <ul>
+          <li><strong>The story start.</strong> You and your best friend sank every Galactic Tally into the <em>Shoestring</em>, a five-berth skiff. Near Hollow Drift you find a Petrel-class ship from the Meridian War, two hundred years old, in a decaying orbit. Fix her and fly her out before the orbit decays (90 days on Easy, 75 on Normal, 62 on Hard) and she's yours. There's no loan.</li>
+          <li><strong>Systems and parts.</strong> Hull seals, life support, the reactor and the thrusters all need parts and then work. The main computer is optional. Parts are sold at Hollow Drift, and 15% cheaper at any shipyard. Fixing the thrusters buys 12 more days.</li>
+          <li><strong>The work party.</strong> People you hire or send aboard her work every day while you take contracts to pay for parts. Engineers work fastest. Your skiff's crew helps while you're docked at the Drift.</li>
+          <li><strong>Flying her home</strong> takes the four needed systems, eight people between the skiff and the party, and being docked at Hollow Drift. The <em>Shoestring</em> rides in her hangar.</li>
+          <li><strong>Money is tight.</strong> Selling her survey suite or lab stores pays for parts, but the suite would make her a fine survey ship, and part of her memory is in it.</li>
+          <li><strong>If she's lost</strong> you keep flying the skiff with whatever scrap the party saves. You can also strip her early for more.</li>
+        </ul>
+
+        <h3>Courses and action points</h3>
+        <ul>
+          <li><strong>A turn is a day.</strong> Do whatever you need while docked, then press <em>Next Day</em>. In space the days pass until something needs you.</li>
+          <li><strong>Run a schedule.</strong> Let standing orders run up to 30, 90 or 365 days. New emergencies and other critical decisions can interrupt it. An in-game year is 365 days. Long careers can build an orbital station from year 7 and found a colony from year 21 after 180 supplied orbital operating days.</li>
+          <li><strong>Action points.</strong> Every lane passes named places: traffic lanes, rock belts, ion fields, wreck fields, open dark and the gate throat. A voyage stops at one to three of them. Whatever is waiting there was decided when you launched.</li>
+          <li><strong>Sensors forecast each point</strong> as a probability: raiders 64%, quiet 22%, traders 14%. Better sensors and a better navigator see further ahead and are right more often. Two contacts that agree count for more than one.</li>
+          <li><strong>Choose how to take it:</strong> <em>Steady</em>, <em>Go around</em> (a day longer, usually misses it), or <em>Run dark</em> (ships often miss you, rocks don't, and a patrol that spots you will wonder why).</li>
+          <li><strong>Fights are round by round.</strong> Pick a tactic each round: close and fire, stand off, target their guns or drive, evade, demand surrender, or break off. Each shows your hit chance and damage, and theirs. Hurt raiders run; a ship that can't run surrenders. Below 25% hull you have to give up.</li>
+          <li><strong>When something is there, you decide.</strong> Fight, run, pay or bluff raiders; heave to for the Patrol or run; buy fuel from a convoy, trade news, or rob it; answer a distress call; bring salvage aboard.</li>
+          <li><strong>Plot a course.</strong> Click any station on the map, not just a neighbour, to see the route, its days, fuel and dangers. The ship stops at each station overnight and can top up its fuel.</li>
+        </ul>
+
+        <h3>Trade goods</h3>
+        <ul>
+          <li><strong>The Market tab</strong> trades nine goods. Each station makes some (cheap) and needs others (dear): Vesta grows food, Copperhead refines metal, New Canaan makes medicine and parts, and the frontier needs nearly everything.</li>
+          <li><strong>Prices move.</strong> They drift day to day, Reach conditions push them, and so do you: buying a lot raises the price, selling a lot lowers it. Stock recovers over a couple of weeks.</li>
+          <li><strong>You only know what you've seen.</strong> Live prices only where you're docked. The price book remembers every station you've visited, and how long ago.</li>
+          <li><strong>One hold.</strong> Cargo jobs need 40% of the hold empty, so a hold full of goods can cost you work.</li>
+          <li><strong>Arms</strong> only trade where security is 40 or less. Customs at tight stations sometimes search, and a Patrol checkpoint always finds them.</li>
+          <li><strong>On the road</strong> a convoy will buy your cargo or sell you theirs. Raiders who beat you take a third of the hold, or you can hand it over and skip the fight.</li>
+        </ul>
+
+        <h3>The daily loop</h3>
+        <ol>
+          <li><strong>Contracts:</strong> pick a job at the station you're docked at. Each job shows its pay, deposit, length, odds, who decides it and what it really earns after wages and fuel.</li>
+          <li><strong>Accept:</strong> the client pays a 20% deposit and the ship launches immediately.</li>
+          <li><strong>Advance days</strong> until you arrive. Things happen on the way. When an event pops up, choose what to do; the calendar waits for you.</li>
+          <li><strong>On arrival:</strong> <em>success</em> pays in full, <em>partial</em> pays 55%, <em>failure</em> pays only the deposit, damages the hull and can injure crew.</li>
+          <li><strong>Docked:</strong> refuel, repair, rest the crew, hire, buy upgrades at a shipyard, then take the next job.</li>
+        </ol>
+
+        <h3>Contract types</h3>
+        <table class="help-table">
+          <thead><tr><th>Type</th><th>Decided by</th><th>Needs</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>Freight</td><td>Captain's command</td><td>-</td><td>Cargo pods raise the pay.</td></tr>
+            <tr><td>Passenger</td><td>Captain's command</td><td>Life support 60+</td><td>Extra reputation.</td></tr>
+            <tr><td>Survey</td><td>Best navigator</td><td>Sensors 55+</td><td>Pays a little more; +40% crew XP.</td></tr>
+            <tr><td>Escort</td><td>Captain's command</td><td>Weapons bay 50+</td><td>Best pay, most damage. Unarmed ships can't take these.</td></tr>
+            <tr><td>Salvage Lead</td><td>Best engineer</td><td>-</td><td>A good haul pays up to 60% extra.</td></tr>
+            <tr><td>Emergency Delivery</td><td>Best navigator</td><td>-</td><td>Short; HIGH mode helps.</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Your ship and crew</h3>
+        <ul>
+          <li><strong>Every day costs money:</strong> wages, dock fees while docked, fuel while flying, and the weekly loan payment. Idle days hurt.</li>
+          <li><strong>Hull:</strong> below 35% the ship is damaged; below 20% it can't launch. Ship systems matter too: a broken weapons bay means no escort jobs.</li>
+          <li><strong>Fuel:</strong> each launch burns fuel, and so does every day in flight. Run dry mid-lane and an emergency tender costs three times the price.</li>
+          <li><strong>Crew:</strong> morale settles around a resting point set by loyalty and rest. Good runs, shore leave and fair treatment lift it; exhaustion, failures and bounced payroll drag it down, and low morale costs you contract odds. Crew at rock-bottom morale quit (you, the founder, never will). Injured crew are off duty until they heal and can't take command.</li>
+          <li><strong>Survey crossings.</strong> The outer charts list unverified leads. Sweep a site on its lane or complete survey work to collect a fix. File two distinct fixes at a local training office or terminal. A filed crossing lets company ships use a maintained route under the transit licence. Take the flagship yourself into unmaintained territory.</li>
+          <li><strong>Job leads and local commissions.</strong> Choose a fit crew member to handle a public job’s skill check. The odds update before launch. Outer ports post local commissions. Another operator can take one after its deadline and report where it went.</li>
+          <li><strong>Outer ports.</strong> Open the public deck at any outer port to find the contract centre, stores, fuel, recruits and local services. Aid stations can treat injuries. Named applicants have their own skills and limits, and may bring up a job you’ve worked together.</li>
+          <li><strong>Promotion and training.</strong> A new officer starts Acting. Relevant jobs, flight duty and courses earn credit toward Seasoned and Veteran ranks. Choose a mentor’s trainee in Crew or Fleet. First Officers and captains build a command record at sea. Dock at a school to enroll from a crew card, or put someone straight into trial command.</li>
+          <li><strong>Personnel.</strong> Use HQ → Personnel and promotions to appoint captains and choose a fleet commander from its serving captains. Shared work and debriefs can build friendships or rivalries. HQ → Find former crew shows their latest known posting, even when they join another carrier. Rehire a willing hand when a company ship has a berth at their contact port.</li>
+          <li><strong>Experience:</strong> work teaches the people who make decisions and serve on duty. Successful jobs give the most XP, and rough jobs still teach something. Senior levels take longer to earn. Crew and Fleet show each person’s recent XP sources.</li>
+          <li><strong>Hiring and shore leave</strong> happen in port: recruits belong to the station you're docked at, and shore leave is once a day.</li>
+          <li><strong>Traits and backgrounds matter:</strong> a <em>Natural Leader</em> captain improves every contract; a <em>Fixer</em> aboard makes repairs cheaper. The Ship tab lists every bonus you have and where it comes from.</li>
+          <li><strong>Reputation</strong> rises with good work and falls with failures and missed payments. Higher reputation means more and better-paid contracts. Above 60 it grows more slowly, and above 50 it fades a little if you stop delivering.</li>
+          <li><strong>Operation mode:</strong> HIGH is faster and pays 10% more but tires the crew, burns fuel and invites trouble. LOW is the reverse. The mode is set when you launch and locked until you dock.</li>
+        </ul>
+
+        <h3>Officers and growth</h3>
+        <ul>
+          <li><strong>Posts.</strong> On the Crew tab, give people a post: <em>Pilot</em> (navigation: faster voyages, less fuel, better survey and emergency jobs), <em>Chief Engineer</em> (engineering: less wear, cheaper repairs, better salvage) or <em>Security Chief</em> (tactical: fewer incidents, less hull damage, better escorts). One person per post; the captain holds none.</li>
+          <li><strong>Skill and rank both count.</strong> An officer below 46 in their skill does nothing yet. A new officer is <em>Acting</em> (half the effect); after 20 days in the post they're <em>Seasoned</em> (full effect), and after 120 a <em>Veteran</em> (40% more). Moving someone to a new post starts them from Acting there.</li>
+          <li><strong>Growing people.</strong> Officers grow in their post's skill when they level. A Seasoned or Veteran officer teaches the crew member weakest in their skill, a little XP every day. After a month aboard you can see how far someone could go: Steady, Promising, Gifted or Exceptional.</li>
+          <li><strong>Service records</strong> on each crew card show rank-ups, levels and long service. Fleet ships have the same posts; set them from the Fleet tab.</li>
+        </ul>
+
+        <h3>Growing by doing</h3>
+        <ul>
+          <li><strong>Practice.</strong> People get better at what they actually do. Whoever decides a job practises that skill; an officer whose post fits the job learns from it too; the captain learns leadership from every job. Officers practise every day in their post, more in flight. Each skill on a crew card has a small bar showing progress to the next point.</li>
+          <li><strong>Potential is a ceiling.</strong> Practice and levels both stop where someone's potential runs out. Once you know their potential, the skill tooltip shows how high they can go; a gold bar means they're at their peak.</li>
+          <li><strong>Specialties.</strong> Six successful jobs of one type (as the person who decided it, or the officer who worked it) earn a specialty worth +3% on that kind of job; fifteen earn the master's version, +6%.</li>
+          <li><strong>Earned traits.</strong> Long service, injuries survived, jobs won and teaching all change people: they can become Calm, Hard to Kill, Routewise, Steadfast, a Mentor or a Natural Leader, and lose Claustrophobic or Reckless.</li>
+          <li><strong>Ratings and value.</strong> Every crew member and recruit shows a rating for each role and what they're worth per day. A recruit marked "A bargain" is worth more than they're asking.</li>
+          <li><strong>Raises.</strong> Someone worth a lot more than you pay will ask for a raise. Agree, or refuse and live with the mood; leave it 14 days and it counts as no. Refuse three times and they may take a better offer elsewhere.</li>
+        </ul>
+
+        <h3>Kinds of work</h3>
+        <ul>
+          <li><strong>Thirteen kinds of work in five families.</strong> <em>Transport</em> (freight, passengers, emergency deliveries), <em>Security</em> (escorts, bounty hunts), <em>Exploration</em> (surveys, scouting, prospecting), <em>Extraction</em> (salvage, mining, scrapping) and <em>Shadow</em> (smuggling, piracy). Each card shows its family.</li>
+          <li><strong>Each station posts what suits it.</strong> Safe core stations offer honest work. Bounty hunts turn up where security is 75 or below; smuggling at 40 or below; piracy only at the most lawless stations. Mining and scrapping turn up where there's ore or wrecks to work.</li>
+          <li><strong>Outfit for the job.</strong> Order a custom hull at a Shipyard. Use autocannons in close, railguns or guided missiles at range, and armour and guidance jamming to deal with specific threats. Stocked drone bays can screen, strike, patch damaged systems or fly a mining sortie. Replenish missile and drone stores in Ship or Fleet at a shipyard.</li>
+          <li><strong>Combat rating.</strong> Your ship's fighting strength (0 to 100) comes from its guns and their condition, its armour, and your best tactical hand. Bounty hunts and piracy set it against the job's threat, and escorts count it at half weight. A damaged weapons bay costs you. The Ship tab shows the breakdown.</li>
+          <li><strong>Special jobs.</strong> Mining needs a rig or stocked mining drones and wears the ship. Prospecting can pay a strike bonus. Scrapping is low risk and low pay.</li>
+          <li><strong>Mining claims.</strong> On the sector chart, survey a site from its berth and register the claim. Cut ore, load it and sell it to a refinery from Market, or assign a fitted second ship and captain. Ore slows loaded passages and attracts raiders. Compare the hired quote for each loaded crossing with the operating cost of assigning one of your own armed ships. Quotes rise with travel time, fuel prices and pirate risk. Your ships rendezvous and travel together while you take other jobs. For several miners, assign an armed sector patrol from Company mining patrol. It can answer one raid per day on the approaches to its base. The sector ledger compares its operating costs with hire quotes for the crossings it covered.</li>
+        </ul>
+
+        <h3>The law</h3>
+        <ul>
+          <li><strong>Shadow work pays well</strong> (smuggling about 60% more than freight, piracy about double), but it never earns reputation. Piracy costs reputation and standing at the station.</li>
+          <li><strong>Heat.</strong> Every shadow job adds heat to your Patrol record, much more if it goes wrong. Heat fades a little every day. Your record shows under Reputation at the top of the screen: <em>Suspect</em> at 15, <em>Wanted</em> at 40, <em>Notorious</em> at 70.</li>
+          <li><strong>Being wanted.</strong> Passenger and escort clients won't hire a wanted ship, and a station with security 70 or more will board you and fine you when you dock. Caught smugglers are fined on the spot.</li>
+          <li><strong>Settling.</strong> A Patrol office at a well-policed station (security 80+) will clear your record for a price. Look for it on the Bridge when you dock.</li>
+          <li>Fleet captains won't take shadow work. That's your call alone.</li>
+        </ul>
+
+        <h3>People worth knowing</h3>
+        <ul>
+          <li><strong>Six recruits are different</strong>, marked with a star. Each waits at one station until you hire them, and has a story that moves on while they serve aboard your own ship: a scene every few weeks, sometimes only in the right place.</li>
+          <li><strong>Your choices stay with them.</strong> What you decide changes them (skills, traits, loyalty) and changes what happens next. Some may leave for good, sometimes because you told them to go. A story pauses while that person serves on a fleet ship.</li>
+          <li><strong>Where to look:</strong> Arclight Yard, Vesta Ring, Kejik Gate (after the first week), Hollow Drift (after day 25), and two beyond the gate.</li>
+        </ul>
+
+        <h3>Buying and designing ships</h3>
+        <ul>
+          <li><strong>Design a ship at a yard.</strong> Choose a hull and fit its reactor, drive, hold, armour, sensors, hardpoints, mission bay and quarters. Watch power reserve, cargo space and crew needs. A damaged reactor can slow the ship and disable powered gear. Use Refit at a yard to replace one component on a designed flagship. Installed probe racks can spend a probe to take a survey fix without sweep fuel.</li>
+          <li><strong>Quote the round trip before you buy.</strong> In Shipyard, compare a draft with a preset, a used listing or a pinned draft on a job posted today. Open Route and expenses to see why a job can pay on delivery and still lose money once the ship comes home empty.</li>
+          <li><strong>Trading in:</strong> unless you add the new ship to your fleet (see below), your current ship goes in trade. It's worth about 60% of its book value, which falls about 4% a year and with every jump and point of damage. Installed upgrades come back at half price. If you still owe more than the trade-in is worth, you pay the difference in cash.</li>
+          <li><strong>Finance or pay cash.</strong> Canaan Mutual wants 10% of the price down (cash or trade-in equity) and won't lend to anyone with more than one missed payment on record. Your payment record carries over to the new loan.</li>
+          <li><strong>Lender pursuit.</strong> In default, the bank may hire a cutter after a bonded port reports your registry. Use the Bridge or Finances to check where it is and when the warrant expires. At a berth check you can try to break contact or pay down principal to negotiate a stand-down. To clear default, reinstate the loan.</li>
+          <li><strong>Pirate warrants.</strong> Look for named warrants on the public board at Arclight, Halvorsen or Slag Hook. The sponsor releases the reward after a confirmed capture before the deadline.</li>
+          <li><strong>Custom builds</strong> take two to five weeks and a 10% deposit. Keep flying your old ship while it's built, then dock at the same yard to take delivery. Cancelling refunds half the deposit.</li>
+          <li>You can also rename your ship, or remove an upgrade and sell it for half what it cost.</li>
+        </ul>
+
+        <h3>Running a fleet</h3>
+        <ul>
+          <li><strong>Keep your ship and add another.</strong> On a used ship or a finished build, open <em>Add to fleet</em>. Pay cash, or put the balance on your Canaan Mutual loan: the whole debt is then spread over a new two-year term, so the weekly payment goes up. Your operator licence covers four ships. A fleet charter raises the limit to 25 ships and unlocks five fleets of up to five ships each.</li>
+          <li><strong>Every fleet ship needs a captain.</strong> When your ship is docked next to hers, send one of your own crew across or hire from the station's recruits. Whoever comes aboard first takes command, and you can name a different captain by radio at any time. You, the founder, always stay with your own ship.</li>
+          <li><strong>Standing orders</strong> (Fleet tab): what work to take (any, or one contract type), how much risk (careful 70%+ odds, steady 55%+, bold 35%+), when to repair, and how to crew her (the captain hires to the minimum, to a full crew, or not at all). <em>Hold position</em> keeps her in port; <em>Fly to</em> sends her to a station to wait for you.</li>
+          <li><strong>Captains run the ship day to day.</strong> They pick jobs from the local brokers, buy fuel and repairs and pay for shore leave on the company account, and move on if a station has no work. Fleet ships use the same odds as yours, set by their captain, crew and hull. Your background and command style don't travel with them. Fleet jobs move your reputation half as much as your own.</li>
+          <li><strong>Fleet costs are your costs.</strong> Their wages and dock fees are on the company payroll every day, so a fleet ship sitting idle loses money. The Fleet tab shows each ship's earnings and costs this quarter and since she joined.</li>
+          <li><strong>Selling:</strong> fleet ships are sold at a shipyard. Canaan Mutual is paid first, because the loan is secured on every hull you own. Her crew move to your ship if there are free bunks; the rest are laid off with three days' wages.</li>
+          <li><strong>Radio calls.</strong> Now and then a fleet captain runs into something they won't decide alone: a distress call, a pirate toll, a cargo with no manifest, a crew dispute, a request for a raise. The calendar waits for your answer. Each captain has a temperament (<em>by the book</em>, <em>opportunist</em> or <em>principled</em>) and tells you which option they'd take.</li>
+          <li><strong>The Arclight Supply Run.</strong> Open the route desk on the Bridge. Reach reputation 32, prove the lane on trial freight, and crew a second ship. A current loan is fine. The medical packet service fits the recovered skiff with 18 units of hold and two fit hands. Bulk freight needs 60 units and a stronger trial record. Six on-time deliveries in ten qualify for renewal. Check the Bridge accounts for earnings after route costs.</li>
+          <li><strong>Fitting the fleet.</strong> Refit owned ships alongside through Fleet. Specialist utility fittings can require standing with their vendor and faction. Shadow dealers have limited stock, charge more and raise Patrol heat. Sell installed fittings at a yard to recover some working cash.</li>
+          <li><strong>Keep the schedule.</strong> A late, partial, or missed delivery incurs a fee. An uncovered departure also costs standing at both ports. Queue withdrawal while a cargo is in flight, or reassign the route between sailings. Marrow Line can cover a departure if you book them up to four days ahead.</li>
+          <li><strong>Read the route accounts.</strong> Fleet shows what the route received and spent during the term, including the cost of moving the assigned ship to a route port. The establishment bonus is listed separately. Ship purchase and financing are outside the operating margin.</li>
+          <li><strong>Trust.</strong> Backing your captain's call builds their trust in you; overruling them costs some, and more if it goes wrong. A trusted captain (70+) gets 3% better odds on every job. A captain whose trust falls to 15 resigns at the next port. Each captain keeps a record: jobs delivered, calls backed and overruled, and the moments that stuck.</li>
+          <li><strong>Choices come back.</strong> Some answers return weeks later: the miners you rescued find the ship, customs traces a cargo you didn't open, pirates you paid come back for more.</li>
+          <li>Set <em>Radio calls</em> to <em>Captain decides</em> and the captain makes the call themselves and reports it in the ship's log. That builds trust slowly and never stops the calendar.</li>
+        </ul>
+
+        <h3>The living Reach</h3>
+        <ul>
+          <li><strong>Copperhead.</strong> When the sale opens to a vote, dock in the Reach and read Tamsin Rook’s dispatch. Pledge early, back the sale, or wait to hear the offers in the Shoals. If you back Copperhead, dock at Kejik Gate to spend 2,800 GT forwarding spares before the vote ends. A licensed broker carries the shipment.</li>
+          <li><strong>Keep going or get involved.</strong> An opportunity notice tells you what can happen if it goes unanswered. Advance a day or depart to let it pass. Regions lets you withdraw faction support at the cost of standing and any reward from the outcome.</li>
+          <li><strong>Abandon a contract.</strong> Use Bridge or Contracts during a voyage to return the deposit and end the job. Both ports hear about the failure and your reputation falls. The ship continues to its next port.</li>
+          <li><strong>Jump gates.</strong> Open <em>Atlas</em> to see the gate network. One company transit licence covers all your ships, and each crossing has a toll. Local border permits are separate. Open a sector chart to see its stations and lanes.</li>
+          <li><strong>Cinder Belt supply chain.</strong> Open the Cinder Belt chart and assign your second ship to the Cinder Ore Run. With a captain and space for 48 units, it will haul ore from Ember Wells to Tern Kilns and return for each available batch. You can end the assignment from the chart. Tern posts a separate plate tender for Bellows, which you can take, pass to Windlass Freight, or let expire. The chart tracks each carrier and what the yard produces.</li>
+          <li><strong>Dispatch from the chart.</strong> Select a ship or fleet under <em>Chart orders for</em>, set the arrival order, then choose a station. Captains can bring contracts to you for approval, work inside a sector, or find work across the licensed network.</li>
+          <li><strong>Fleet command.</strong> Use <em>Fleet assignments</em> to form groups, assign ship roles, and name a commander. Bulk freighters need escort ships. Patrols need working weapons, surveys need sensors, and field research needs a lab. Pirate fleets need cargo room and armed ships and find offers at low-security ports. A registered company charter allows five fleets of five ships. When the flagship is in the formation, use <em>Sail next leg with flagship</em> for repositioning.</li>
+          <li><strong>Formation battles.</strong> Sail with the flagship in a fleet. During combat, queue the other ships’ orders, then choose the flagship’s tactic to play the round. Assign an escort to intercept fire aimed at a freighter. A damaged or disabled freighter can cost the convoy its contract.</li>
+          <li><strong>Remote fleet battles.</strong> Give fleets and individual captains standing combat orders in Fleet. An outmatched commander calls on Fleet radio and keeps fighting or tries to escape as the days advance. Use Fleet radio to dispatch a nearby ship, a fleet, or the flagship to the rendezvous. Read the estimated arrival there, then see actual arrival, damage and whether relief fought in Battle reports.</li>
+          <li><strong>Sector patrols.</strong> Select a fleet and a port on the Bridge chart, then choose <em>Patrol this sector</em>. The fleet runs local passages and pays its normal operating costs. Set <em>Patrol distress response</em> to <em>Ask me first</em> or <em>Answer nearby calls</em>. Fleet radio shows authorization requests and ETA. The patrol resumes after relief, and you can end it with <em>Stand down</em>.</li>
+          <li><strong>Public rescues.</strong> Civilian ships and other companies radio nearby patrols for help. Use Fleet radio to approve a response if your captain asks. An on-time rescue spends fuel, improves your local standing and makes the sector safer. See the chart for the sector’s patrol record and Fleet for the rescue reports.</li>
+          <li><strong>Operating policy and distress.</strong> Set a captain’s routine spending limit from Fleet or the chart. With a charter, use Finances to set minimum daily pay rates. Crew can negotiate, and a ship that runs short of fuel can call for help. Respond by the deadline with a tender or another ship to avoid the higher emergency charge.</li>
+          <li><strong>Long voyages.</strong> Charted trips of eight days or more and gate passages of four days or more need food, water and fuel for the return. The Bridge and contract board show the load before departure. Captains wait if port stock, tank capacity or their spending limit falls short. Rations are used every day underway, including delays.</li>
+          <li><strong>Frontier outposts.</strong> File an expedition crossing from Survey leads, then visit a candidate and survey it in orbit. The Bridge lists rival filing days. File for one unclaimed site, assign up to three crewed supply ships, and authorize assembly after the materials arrive. Keep food, water, parts and medicine coming to run the depot. The flagship can visit to draw supplies and stored fuel.</li>
+          <li><strong>Orbital stations.</strong> Plan an upgrade from an open outpost on the Bridge. Fleet deliveries stock the build and then keep the machine shop supplied with metal and water. Book surplus sales on return legs or take parts aboard the flagship. Post up to three armed guards and check their rating, rations and return fuel against the warning ETA. Repair raid damage with cash and stockpiled parts.</li>
+          <li><strong>Surface colonies.</strong> Plan a colony beneath an open orbital station. Fleet suppliers buy materials and provisions, then a shuttle runs them down to the surface. Build the habitat, stock the landing supplies, and book a founding party. Keep the clinic and maintenance crews supplied. You can sell ore on fleet return legs or collect it from the orbital warehouse.</li>
+          <li><strong>Colony districts.</strong> Select a plot on the surface map to add housing, farms, water plants, a clinic or a workshop. Sunward plots help farms and ice seams help water plants. Invite settlers to staff the services, then use local production first or pause surface imports to see how long your colony can manage on its own.</li>
+          <li><strong>Frontier trade.</strong> Open the regional supply agreement after founding a colony. Suppliers bring food, water and factory parts to the cooperative on their return legs. Check the operating statement for fleet sales, site upkeep, freight and watch costs before adding another ship.</li>
+          <li><strong>Colony freight tenders.</strong> Post an order from the orbital warehouse. Use your own ship or transfer funds and award an outside bid. Follow the booked cargo through pickup and transit, then check the quantities and costs in Delivery receipts.</li>
+          <li><strong>Colony operations.</strong> Use the operations desk to dispatch medical or disaster relief, repair faults, and run orbital industries. Surface operations consume surface stores. Use freight and orbital shuttles to replenish them, or build local production and water reclamation.</li>
+          <li><strong>The March and the Chain.</strong> Reach the Brine March from Blanket Ward and the Vane Chain from the Iron Choir. Their yards sell specialist hulls and fittings. Drowned Flag and Toll Ash trade outside the registry. Survey the Hush Bearing from Listening House to reach three more colony candidates.</li>
+          <li><strong>Old ships.</strong> Book an overhaul in Shipyard or HQ. Use HQ to lay up an auxiliary at a yard and reduce its berth bill while the crew stays on payroll. Dismantling a ship needs a clear secured loan, room in the flagship’s hold and both ships at the same yard. Review the materials, cost and crew transfers before committing.</li>
+          <li><strong>Missing ships.</strong> In rare cases a resentful independent captain and their crew can take a hull. Check its last sighting on the map, file a claim at a secure Union port, and talk to the dock agents before the trail goes cold.</li>
+          <li><strong>Kittiwake hangar.</strong> The skiff rides inside the cruiser. Unberth it at a port for independent or fleet work, then recover it while both ships are docked together.</li>
+          <li><strong>Flight deck.</strong> Order a custom flight tender with two compact racks, or refit the Kittiwake at a yard and assign crew to a one-seat Flint or a two-seat Gull. Unberthed craft take local orders from the chart, and the flight deck can order them back to the carrier’s port. Recover them for gate travel. During a fight, launch a berthed Flint to screen the carrier or intercept, or send the Gull to improve targeting and escape odds. From the Bridge, a berthed Gull can scout an upcoming route contact.</li>
+          <li><strong>Robots and specialists.</strong> In Crew, buy and service robots at yards. Rigs can stabilize worn systems in flight. Wards can shield crew from injury and take damage doing it. Meet android and augmented recruits at New Canaan and Arclight. Each hires on under a normal crew contract.</li>
+          <li><strong>First contact.</strong> Confirm frontier charts at Last Survey and Line Three. Take medicine to Dry Beacon or fund a relief tender before the Orthean Directorate seizes the berth. The Tessaran Exchange issues inner-port permits at Mooring Nine. Meridian Haulage can claim the first tender if you pass it or let it expire.</li>
+          <li><strong>Supply tenders and escorts.</strong> Look under Supply tenders on the Bridge chart. When a port runs low, dock at the pickup to haul freight, bring a company escort, or escort another carrier. The broker may require protection when piracy rises. Pass or let the tender expire and watch the replacement carrier, its arrival, and what it delivered.</li>
+          <li><strong>Buyer funds.</strong> On the four supply routes, the broker has to pay for goods and set aside shipping fees before a shipment leaves. A cash-strapped station may be able to buy part of your hold in the Market while it waits for a larger shipment.</li>
+          <li><strong>Earn first call.</strong> Open a supply route’s carrier details. A healthy incumbent takes six on-time trial loads and a better offer to displace. A struggling carrier takes four qualifying loads and a vacant route takes three. The chart shows the reliability and price comparison. At Arclight, look for trial freight on the Contracts board and offer a lower price or faster service to challenge a healthy Marrow Line.</li>
+          <li><strong>Security drifts.</strong> At the frontier stations (Hollow Drift, Vesta Ring, Blackline) pirates press in over time and security slowly falls. Every Escort job you deliver there pushes it back up; Survey work helps a little. Lower security means riskier jobs.</li>
+          <li><strong>Things happen.</strong> Pirate surges (security down, Escort pay up), patrol sweeps, fuel shortages (fuel up 60%), booms (more work of one type, 20% better pay), customs crackdowns (a day's delay), ion storms (a lane takes a day longer) and blockades (a lane closes for a few days). The map marks them, and the Reach tab keeps the news.</li>
+          <li><strong>Standing.</strong> Each station remembers how you've done there. Deliveries raise it, failures cost more. Pay moves about 1% for every 10 points away from 50. At 70+ you are a <em>preferred carrier</em>: one more job is posted and the best one is held for you. Below 20 the brokers post one fewer. High standing slowly fades if you stay away.</li>
+        </ul>
+
+        <h3>Factions</h3>
+        <ul>
+          <li><strong>Three powers own the stations.</strong> The <em>Union of Inner Worlds</em> won the Meridian War two centuries ago and runs the Patrol, the customs rings and the bank (New Canaan, Kejik Gate, Arclight, Vesta, Lantern Gate). The <em>Halvorsen Consortium</em> owns the ore and most of the Shoals' cutters (Halvorsen Deep, the Saltmarsh colony). The <em>Freeholds</em> are the independent stations of the old Drift Compact (Hollow Drift, Blackline, Copperhead, Pale Reef, Wren's Edge).</li>
+          <li><strong>Standing with each.</strong> Jobs delivered at either end raise standing with the owner. Shadow work and robbing convoys cost you with the Union; beating raiders and bringing stations what they need help. Friends get better pay (up to 15%) and better market prices; at 75+ an extra job is posted. Below 20 dock fees double and fewer jobs are posted. Union standing also sets how often customs search your hold.</li>
+          <li><strong>Conflicts.</strong> Twice in a career the powers fight over a station: the Consortium tries to buy Copperhead, and the Union tries to register Hollow Drift. When you're docked in that region you're offered a side, or you can stay out. Once you pick a side, every job you run for it in that region pushes the balance, and a moment partway through can push it a long way. When time runs out the winner takes the station, which changes its security, its fuel and who trades what there. Backing the winners pays; the losers remember.</li>
+        </ul>
+
+        <h3>The atlas and gate network</h3>
+        <ul>
+          <li><strong>Explore the atlas.</strong> On the Bridge, choose Atlas to see the public gate network and known regions. Open a sector chart to plot a course or find specialist work, ships, parts, and recruits. Under Supply tenders, Factory inputs shows where to buy and deliver cargo for the works. After winning first call, assign a staffed fleet ship to haul the lane and check its running margin on the chart or Fleet tab. Some ports pause for a first hail. You can answer and continue without accepting work.</li>
+          <li><strong>Survey expeditions.</strong> Open Survey leads and filed crossings on a sector chart. Take local readings yourself or assign a crewed company scout to fly the measurement lanes and file the chart. A filed crossing becomes usable on the chart under your transit licence.</li>
+          <li><strong>Operations desk.</strong> Lease an office and hire shore staff from Finances. Authorize specific ships or fleets for the dispatcher and set minimum odds and margin. Assign a contract agent to a single earned route and choose the freighter that will work it. Keep the company’s payroll reserve funded.</li>
+          <li><strong>Run the fleet from HQ.</strong> Check each ship's work, arrival, and latest 14 days of receipts and costs. The attention queue links to warnings and decisions you can answer. Sale options show who gets the proceeds and which crew remain on payroll.</li>
+          <li><strong>Build a private yard.</strong> Lease a construction berth at Kiln Anchorage in the Cinder Belt. Bring metals, parts and food yourself or hire a logistics officer and assign a freighter. The depot can become a station with an owned headquarters and then a private yard. Pay weekly upkeep to keep services running.</li>
+          <li><strong>Pivot Research Station.</strong> Visit Pivot Beacon in Cinder Veil. Its lab opens three days later and consumes parts daily. Open the Slag Hook → Pivot supply tender from the Bridge to haul, hire cover, use a ready armed company ship, or pass and follow the rival. At Pivot, the lab can buy smaller lots when it has room and cash.</li>
+          <li><strong>Uncharted territories.</strong> File Ashfall Bearing at Far Berth, Veil Drift at Slag Hook, Vesper Thread at Refraction Array, or Rime Passage at Last Proof. Pack food, water, parts, medicine and reserve fuel on the Bridge. Check the return quote before chasing a wreck. Survey and pin a future base to preserve its water, materials, approach and likely imports.</li>
+          <li><strong>The transit licence.</strong> At Kejik Gate or another gate terminal, pay 30,000 GT once to license every ship in your company for the whole network. Reputation 30 or higher is required.</li>
+          <li><strong>Gate crossings.</strong> Most gates have a one-day base transit. The crossing between Lantern Vault and Far Berth has a two-day base transit. Pay a toll on each jump, about 250 GT for a standard hull. Course and contract quotes include tolls.</li>
+          <li><strong>The Shoals pay about 15% more</strong> on work that starts there. In return nobody knows you (standing starts at 25, so pay starts a little low), fuel is dear except at Copperhead's refinery, and the frontier stations (the Pale Reef, Wren's Edge) are as lawless as Blackline.</li>
+          <li><strong>Stations:</strong> Lantern Gate (customs and colonists), Halvorsen Deep (the Consortium's headquarters and a shipyard), Saltmarsh Colony (farmers, grateful for carriers), Copperhead Refinery (cheap fuel, claim disputes), the Pale Reef (the wreck field of the first colony fleet) and Wren's Edge (survey work at the edge of the charts).</li>
+          <li><strong>The frontier.</strong> Follow the gates to regional markets and yards, including Breakwater March. Local work runs from ferries and medical freight to mining, salvage, and survey. Pick a different home port in Classic to start closer to the work you want.</li>
+          <li><strong>Freight circuits.</strong> Dock an available fleet freighter at the first port, then open Freight. Compare wages, fuel, berth charges, and the estimated result. Commit to the manifest and collect a separate payment on delivery at each port, including the trip home.</li>
+          <li><strong>Pirate protection.</strong> Set a remote fleet with two armed ships to Pirate raid duty. Gather it at a regular freight pickup and clear its movement orders. Open Pirate protection in Fleet or on the Bridge chart. Carriers can refuse. A faction can send a squadron and offer the commander a bounty for their ship.</li>
+          <li><strong>Shared pirate patrols.</strong> Gather a remote pirate fleet at a freight junction such as Tin Horn. Choose two to four lanes and a demand rate under Pirate protection. Carriers can hire escorts or divert through open lanes. Compare total receipts with the fleet's costs.</li>
+          <li><strong>Ship records and wrecks.</strong> Rename a ship and leave a note from its record in Ship or Fleet. A disabled hull may leave a recovery bearing on the Bridge. Inspect the wreck and choose how much time and risk to spend salvaging it.</li>
+        </ul>
+
+        <h3>Marrow Line</h3>
+        <ul>
+          <li><strong>Your rival.</strong> Marrow Line Haulage runs two ships out of Arclight Yard. Its owner, Dessa Marrow, doesn't turn down work and doesn't like competition.</li>
+          <li><strong>They take work.</strong> Marrow Line's share at a station depends on their strength against your standing there. While you wait in port, and when you arrive, they may take the best-paying job off the board (or the second best, if you're a preferred carrier there). They take work from your fleet ships too.</li>
+          <li><strong>You can beat them.</strong> Every job you deliver where they compete weakens them; every job you fail helps them. Strong, they buy more ships. Weak, they sell them. If they fall low enough they start missing payroll, and Dessa asks to meet you: buy their client book, offer her a job, or let them fold.</li>
+          <li><strong>It's personal, a bit.</strong> Some events involve Marrow Line: a price war, one of their ships in distress, an offer to your crew, sabotage, a truce. How you treat Dessa changes how hard she competes, and whether she'd ever work for you.</li>
+        </ul>
+
+        <h3>Tips</h3>
+        <ul>
+          <li>Your first two weeks are the most dangerous. Take safe, short jobs near New Canaan and keep a cushion for the loan payment.</li>
+          <li>Watch the <em>Expected net</em> number on each contract, not just the pay.</li>
+          <li>Shipyards (New Canaan, Arclight, Halvorsen Deep) sell upgrades. Cargo pods and armor plating pay for themselves.</li>
+          <li>Once the first ship is paid off, a bigger hull means bigger contracts. A heavy or bulk frame needs a bigger crew, so hire before you take delivery.</li>
+          <li>In <em>HQ → Colony supply</em>, set the cash floor and weekly freight ceiling, fund emergency trips separately, and watch for shortages that an inbound ship will reach too late.</li>
+          <li>In <em>HQ</em>, open a decision to reach its ship or colony. Use the 28-day ship roster and <em>Assess the next ship</em> to see what you can staff and afford before buying.</li>
+          <li>The game autosaves after every action and can recover the previous autosave if the latest one is damaged. If the browser cannot save, use <em>Download</em> for a portable copy. Play one company in one tab at a time.</li>
+          <li>Keyboard: <kbd>N</kbd> advances one day; <kbd>Esc</kbd> closes a result or report; <kbd>Tab</kbd> moves between choices in a dialog.</li>
+        </ul>
       </section>
 
-      <section class="panel tab-panel" data-panel="crew"><h2>Crew Panel</h2><ul id="company-crew" class="crew-list"></ul><h3>Recruitment</h3><ul id="recruitment-list" class="crew-list"></ul></section>
-      <section class="panel tab-panel" data-panel="missions"><h2>Missions Panel</h2><ul id="contract-board" class="crew-list"></ul><div id="mission-briefing" class="mission-briefing"></div></section>
-      <section class="panel tab-panel" data-panel="map"><h2>Map Panel</h2><p id="system-description">-</p><ul id="destinations-list" class="crew-list"></ul></section>
-      <section class="panel tab-panel" data-panel="market"><h2>Market Panel</h2><p><strong>Daily wages:</strong> <span id="fin-daily-wages">$0/day</span></p><p><strong>Fuel costs (recent):</strong> <span id="fin-fuel-cost">$0</span></p><p><strong>Repair costs (recent):</strong> <span id="fin-repair-cost">$0</span></p><p><strong>Net income (last 10 days):</strong> <span id="fin-net-10">$0</span></p><p><strong>Projection:</strong> <span id="fin-bankrupt">Stable.</span></p></section>
-      <section class="panel tab-panel" data-panel="log"><h2>Log Panel</h2><ul id="event-log"></ul></section>
-      <section class="panel tab-panel" data-panel="dev-tools"><h2>Dev Tools Panel</h2><div class='controls'><button id='run-bot-30' type='button'>Run Bot 30 Days</button><button id='run-bot-100' type='button'>Run Bot 100 Days</button><button id='run-bot-365' type='button'>Run Bot 365 Days</button><button id='export-bot-report' type='button'>Export Bot Report</button><button id='stop-bot' type='button'>Stop Bot</button></div><p><strong>Status:</strong> <span id='bot-status'>IDLE</span></p><p><strong>Current Bot Day:</strong> <span id='bot-day'>0</span></p><p><strong>Last Bot Action:</strong> <span id='bot-action'>-</span></p><p><strong>Failure Reason:</strong> <span id='bot-failure'>-</span></p></section>
+      <section class="tab-panel panel" data-panel="dev">
+        <h2>Dev Tools: Autoplay Bot</h2>
+        <p class="subtext">The bot plays a <strong>copy</strong> of your current game with a fixed seed and checks the game's rules every day. Your real game is not changed.</p>
+        <div class="controls">
+          <button type="button" data-action="bot" data-arg="30">Simulate 30 days</button>
+          <button type="button" data-action="bot" data-arg="100">Simulate 100 days</button>
+          <button type="button" data-action="bot" data-arg="365">Simulate 365 days</button>
+          <button type="button" class="btn-secondary" data-action="bot-export">Export bot report</button>
+          <button type="button" class="btn-secondary" data-action="export-report">Export game report</button>
+        </div>
+        <div id="bot-summary" class="bot-summary"><p class="subtext">Not run yet.</p></div>
+      </section>
     </main>
+
+    <div id="modal-root" class="modal-root" hidden></div>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

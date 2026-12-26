@@ -1,0 +1,303 @@
+import { STATION_RULES as R } from '../data/frontierStation.js';
+import { OUTPOST_RULES } from '../data/frontierOutpost.js';
+import { systemById } from '../data/systems.js';
+import { formatTallies } from '../currency.js';
+import { reserveBalance } from './CashPlan.js';
+import * as Fleet from './Fleet.js';
+import { escortReadiness } from './MiningPatrol.js';
+import { combatRating } from './Work.js';
+import * as Trade from './Trade.js';
+import { commerceParts } from './FrontierCommerce.js';
+import { inboundTender } from './FrontierTenders.js';
+import { orbitalPermit } from './Campaign.js';
+
+const amount = (value, cap = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) ? Math.max(0, Math.min(value, cap)) : 0;
+const date = (value, cap) => amount(value, cap) === value && value > 0 ? value : null;
+const construction = (stock) => Object.fromEntries(Object.entries(R.construction).map(([good, cap]) => [good, amount(stock?.[good], cap)]));
+const initial = (day) => ({ planned: day, materials: construction(), started: null, opened: null, operatingDays: 0, integrity: 100, parts: 0, made: 0, manual: 0,
+  running: true, nextBatch: null, exportEnabled: false, buyer: R.export.budget, sold: 0, income: 0, lastBooked: 0,
+  nextWarning: null, threat: null, repelled: 0, breaches: 0, reports: [] });
+
+export function loadStation(raw, project, s, rivals) {
+  const planned = date(raw?.planned, s.day);
+  if (!project.opened || !planned || planned < project.opened) return null;
+  const book = initial(planned);
+  book.started = date(raw.started, s.day);
+  if (book.started < planned) book.started = null;
+  if (!book.started) book.materials = construction(raw.materials);
+  book.opened = book.started ? date(raw.opened, s.day) : null;
+  if (book.opened < book.started + R.days) book.opened = null;
+  if (!book.opened) return book;
+  book.operatingDays = amount(raw.operatingDays, s.day - book.opened + 1);
+  book.integrity = amount(raw.integrity, 100);
+  book.parts = amount(raw.parts, R.factory.output);
+  book.made = amount(raw.made);
+  book.manual = amount(raw.manual, book.made);
+  book.running = raw.running !== false;
+  book.nextBatch = date(raw.nextBatch, s.day + R.factory.days) ?? s.day;
+  book.exportEnabled = raw.exportEnabled === true;
+  book.buyer = amount(raw.buyer, R.export.budget);
+  book.sold = amount(raw.sold, book.made - book.manual);
+  book.income = amount(raw.income, R.export.budget);
+  book.lastBooked = date(raw.lastBooked, s.day) ?? 0;
+  book.repelled = amount(raw.repelled, s.day);
+  book.breaches = amount(raw.breaches, s.day);
+  book.nextWarning = date(raw.nextWarning, s.day + R.nextWarning) ?? s.day + R.firstWarning;
+  const threat = raw.threat;
+  if (rivals.includes(threat?.rival) && date(threat.due, s.day + R.warningDays) && Number.isInteger(threat.strength) && threat.strength >= 28 && threat.strength <= 100)
+    book.threat = { rival: threat.rival, due: threat.due, strength: threat.strength };
+  if (Array.isArray(raw.reports)) book.reports = raw.reports.filter((line) => typeof line === 'string').slice(0, 6).map((line) => line.slice(0, 220));
+  return book;
+}
+
+export function stationTargets(project, pantry) {
+  const station = project.station;
+  if (station?.opened) return R.stores;
+  if (station?.planned && !station.started) return Object.fromEntries(Object.keys(R.construction).map((good) =>
+    [good, (pantry[good] ?? 0) + R.construction[good] - station.materials[good]]));
+  return pantry;
+}
+
+export const stationUpkeep = (project) => project.station?.opened ? R.upkeep : OUTPOST_RULES.upkeep;
+
+export function setAsideMaterials(project) {
+  const station = project.station;
+  if (!station || station.started) return;
+  for (const [good, needed] of Object.entries(R.construction)) {
+    const units = Math.min(Math.max(0, project.stores[good] - R.constructionReserve[good]), needed - station.materials[good]);
+    project.stores[good] -= units;
+    station.materials[good] += units;
+  }
+}
+
+function upgradeBlocker(s, project) {
+  if (!project.station || project.station.started) return 'Open a station project first.';
+  const permit = orbitalPermit(s);
+  if (permit) return permit;
+  if (Object.entries(R.construction).some(([good, count]) => project.station.materials[good] < count)) return 'Unload the station construction materials first.';
+  if (s.company.cash - R.assembly < reserveBalance(s)) return 'Assembly would draw on the company operating reserve.';
+  return null;
+}
+
+function accessible(s, project) { return !s.ship.travelPlan && s.ship.location === project.port; }
+
+export function stationAction(s, project, action, note, pay) {
+  const station = project.station;
+  if (action === 'station-plan' && project.opened && !station) {
+    project.station = initial(s.day);
+    setAsideMaterials(project);
+    note('Station project opened. Fleet suppliers can load the additional construction materials.');
+    return s.say('Station project opened. Check the expanded manifest on the Bridge.');
+  }
+  if (action === 'station-build') {
+    const blocker = upgradeBlocker(s, project);
+    if (blocker) return s.say(blocker, false);
+    pay(R.assembly);
+    station.started = s.day;
+    station.materials = construction();
+    note(`Orbital station and machine shop assembly started. Opening due on day ${s.day + R.days}.`);
+    return s.say('Station construction authorized. The depot will keep supplying the site during assembly.');
+  }
+  if (!station?.opened) return s.say('Open the station first.', false);
+  if (action === 'station-factory') {
+    station.running = !station.running;
+    return s.say(station.running ? 'Machine shop scheduled to run.' : 'Machine shop paused. Shipments and station services continue.');
+  }
+  if (action === 'station-export') {
+    station.exportEnabled = !station.exportEnabled;
+    return s.say(station.exportEnabled ? 'Suppliers will book surplus sales on their return legs.' : 'New fleet sales paused. Booked shipments will still deliver.');
+  }
+  if (action === 'station-collect') {
+    if (!accessible(s, project)) return s.say('Hold at the station to collect stock.', false);
+    const units = Math.min(Trade.holdFree(s), Math.max(0, station.parts - R.factory.reserve));
+    if (!units) return s.say('No surplus parts fit aboard.', false);
+    const reference = Trade.usualPrice(project.port, 'metals') * R.factory.metals + Trade.usualPrice(project.port, 'water') * R.factory.water;
+    Trade.recoverCargo(s, 'parts', units, Math.round(units * reference / R.factory.parts));
+    station.parts -= units;
+    station.manual += units;
+    note(`${s.ship.name} loaded ${units} manufactured parts. Sell them at a market or use them aboard.`);
+    return s.say(`Loaded ${units} surplus parts into the hold.`);
+  }
+  if (action === 'station-repair') {
+    const blocker = repairBlocker(s, project);
+    if (blocker) return s.say(blocker, false);
+    const depotParts = Math.min(project.stores.parts, R.repair.parts);
+    project.stores.parts -= depotParts;
+    station.parts -= R.repair.parts - depotParts;
+    pay(R.repair.cash, 'repairs');
+    const points = Math.min(100 - station.integrity, R.repair.points);
+    station.integrity += points;
+    note(`Station crews restored ${points} integrity at ${systemById[project.port].short}.`);
+    return s.say(`Station repairs complete. Integrity ${station.integrity}%.`);
+  }
+  return s.say('Choose a station order.', false);
+}
+
+function repairBlocker(s, project) {
+  if (project.station.integrity >= 100) return 'The station is undamaged.';
+  if (project.stores.parts + project.station.parts < R.repair.parts) return 'Deliver parts for the repair crews.';
+  if (s.company.cash - R.repair.cash < reserveBalance(s)) return 'Repairs would draw on the operating reserve.';
+  return null;
+}
+
+export function factoryBlocker(project) {
+  const station = project.station;
+  if (!station?.opened) return 'The machine shop is under construction.';
+  if (station.integrity < R.minimumIntegrity) return 'Repair station damage to restart the machine shop.';
+  if (!station.running) return 'Production paused by the owner.';
+  if (!project.online) return 'Waiting for the station to have supplies and paid upkeep.';
+  if (project.stores.metals < R.factory.metals || project.stores.water < R.factory.water + R.factory.waterFloor)
+    return 'Waiting for metal or water above the station reserve.';
+  if (station.parts + R.factory.parts > R.factory.output) return 'Finished-goods storage is full. Collect or sell surplus.';
+  return null;
+}
+
+function threatReport(station, s, text, note) {
+  station.reports.unshift(`Day ${s.day} · ${text}`);
+  station.reports.length = Math.min(station.reports.length, 6);
+  note(text);
+}
+
+function readiness(s, project, entry, order) {
+  if (order?.stop) return 'Recalled to staging.';
+  if (order?.phase !== 'watch' || entry.ship.location !== project.port || entry.ship.travelPlan) return 'En route to the station.';
+  const blocker = escortReadiness(s, entry);
+  if (blocker) return blocker;
+  const burn = s.fleetView(entry).getDailyFuelBurn() * 2;
+  if (entry.ship.fuel + order.reserve + project.stores.fuel * OUTPOST_RULES.fuelPerDrum < burn + order.homeFuel)
+    return 'Needs fuel for a sortie and its return to staging.';
+  if (['food', 'water'].some((good) => project.stores[good] < order.rate) && order.fed !== s.day - 1)
+    return 'Guard crew needs station rations.';
+  return null;
+}
+
+function scrambleDrums(entry, order, burn) {
+  const needed = burn + order.homeFuel - entry.ship.fuel - order.reserve;
+  return Math.max(0, Math.ceil(needed / OUTPOST_RULES.fuelPerDrum));
+}
+
+function guards(s, project) {
+  let drums = project.stores.fuel;
+  return s.fleet.flatMap((entry) => {
+    const order = project.orders[entry.id];
+    if (order?.duty !== 'guard') return [];
+    const view = s.fleetView(entry);
+    const rating = combatRating(view);
+    const burn = view.getDailyFuelBurn() * 2;
+    const required = scrambleDrums(entry, order, burn);
+    const blocker = readiness(s, project, entry, order) ?? (required > drums ? 'Other watch ships need the available station fuel.' : null);
+    if (!blocker) drums -= required;
+    return [{ entry, order, rating, burn, drums: required, blocker }];
+  });
+}
+
+function watchStrength(project, rating) {
+  return rating + (rating > 0 && project.online && project.station.integrity >= 70 ? R.trackingBonus : 0);
+}
+
+function settleChallenge(s, project, station, note) {
+  const threat = station.threat;
+  const responders = [];
+  for (const { entry, order, rating, burn, drums, blocker } of guards(s, project)) {
+    if (blocker) continue;
+    project.stores.fuel -= drums;
+    order.reserve += drums * OUTPOST_RULES.fuelPerDrum;
+    const main = Math.min(burn, entry.ship.fuel);
+    entry.ship.fuel -= main;
+    order.reserve -= burn - main;
+    responders.push({ entry, rating });
+  }
+  const strength = watchStrength(project, responders.reduce((sum, unit) => sum + unit.rating, 0));
+  const held = strength >= threat.strength;
+  const ships = responders.map(({ entry }) => entry.ship.name).join(', ');
+  for (const { entry } of responders) {
+    const damage = entry.ship.applyDamage(held ? s.rng.int(2, 6) : s.rng.int(6, 12));
+    Fleet.report(s, entry, `${held ? 'Held the outpost perimeter' : 'Fell back to the station'} against ${threat.rival}. Hull lost ${damage} points.`, false);
+  }
+  if (held) {
+    station.repelled++;
+    threatReport(station, s, `${ships} turned back ${threat.rival}. Watch ${strength} against ${threat.strength}. The station and cargo held.`, note);
+  } else {
+    station.breaches++;
+    const damage = strength ? 18 : 30;
+    const lost = Math.min(station.parts, strength ? 6 : 14);
+    const supplies = Math.min(project.stores.parts, strength ? 2 : 5);
+    station.integrity = Math.max(0, station.integrity - damage);
+    station.parts -= lost;
+    project.stores.parts -= supplies;
+    threatReport(station, s, `${threat.rival} breached the station${ships ? ` despite ${ships}` : ' with no guard ready'}. Integrity fell ${damage} points and ${lost + supplies} parts were lost.`, note);
+  }
+  station.threat = null;
+  station.nextWarning = s.day + R.nextWarning;
+}
+
+export function advanceStation(s, project, rivals, note) {
+  const station = project.station;
+  if (!station?.started) return;
+  if (!station.opened) {
+    if (s.day < station.started + R.days) return;
+    station.opened = s.day;
+    station.nextBatch = s.day + R.factory.days;
+    station.nextWarning = s.day + R.firstWarning;
+    note('The orbital station and machine shop opened. Send factory inputs and post an armed watch.');
+  }
+  if (station.threat && s.day >= station.threat.due) settleChallenge(s, project, station, note);
+  if (!station.threat && s.day >= station.nextWarning) {
+    const index = (station.repelled + station.breaches) % rivals.length;
+    const strength = Math.max(28, Math.min(78, 56 - Math.round(systemById[project.port].security / 2) + 5 * index));
+    station.threat = { rival: rivals[index], due: s.day + R.warningDays, strength };
+    threatReport(station, s, `${station.threat.rival} challenged the station approach. Estimated arrival day ${station.threat.due}; threat ${strength}.`, note);
+  }
+  if (station.parts) {
+    const stored = project.stores.parts + Object.values(project.orders).reduce((sum, order) => sum + order.manifest.parts, inboundTender(project, 'parts'));
+    const feed = Math.min(Math.max(0, R.factory.partsFloor - stored), station.parts);
+    project.stores.parts += feed;
+    station.parts -= feed;
+  }
+  if (s.day < station.nextBatch || factoryBlocker(project)) return;
+  project.stores.metals -= R.factory.metals;
+  project.stores.water -= R.factory.water;
+  station.parts += R.factory.parts;
+  station.made += R.factory.parts;
+  station.nextBatch = s.day + R.factory.days;
+}
+
+export function guardFood(s, project, entry, order) {
+  if (order.phase !== 'watch' || entry.ship.travelPlan) return;
+  const rate = order.rate;
+  if (order.stop) return;
+  const shortage = project.stores.food < rate || project.stores.water < rate;
+  for (const good of ['food', 'water']) project.stores[good] = Math.max(0, project.stores[good] - rate);
+  if (shortage) {
+    for (const person of entry.crew) {
+      person.morale = Math.max(0, person.morale - 2);
+      person.fatigue = Math.min(100, person.fatigue + 3);
+    }
+    if ((s.day - (order.fed ?? 0)) % 4 === 0) Fleet.report(s, entry, 'Station watch is short on rations. The ship is keeping its return stores sealed.', false);
+  } else {
+    order.fed = s.day;
+  }
+}
+
+export function stationView(s, project) {
+  if (!project.opened) return null;
+  const station = project.station;
+  if (!station) return { canPlan: true };
+  const watch = guards(s, project).map(({ entry, rating, blocker }) => ({ id: entry.id, name: entry.ship.name, rating, blocker }));
+  return { ...station, assembly: R.assembly, days: R.days, manifest: R.construction, buildBlocker: upgradeBlocker(s, project),
+    factory: R.factory, factoryBlocker: factoryBlocker(project), repair: R.repair, repairBlocker: station.opened ? repairBlocker(s, project) : null,
+    canCollect: accessible(s, project) && Trade.holdFree(s) > 0 && station.parts > R.factory.reserve,
+    watch, strength: watchStrength(project, watch.reduce((total, guard) => total + (guard.blocker ? 0 : guard.rating), 0)) };
+}
+
+export function stationProblems(project) {
+  const station = project.station;
+  if (!station?.opened) return [];
+  const sales = Object.values(project.orders).flatMap(({ sale }) => sale && sale.good !== 'ore' ? [sale] : []);
+  const escrow = sales.reduce((sum, sale) => sum + sale.value, 0);
+  const shipping = sales.reduce((sum, sale) => sum + sale.units, 0);
+  return station.parts < 0 || station.parts > R.factory.output || station.integrity < 0 || station.integrity > 100
+    || station.parts + station.manual + station.sold + shipping + commerceParts(project) > station.made
+    || station.buyer < 0 || station.buyer + station.income + escrow !== R.export.budget
+    ? ['Invalid machine shop output, station integrity or export escrow'] : [];
+}

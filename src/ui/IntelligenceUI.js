@@ -1,0 +1,147 @@
+import { COMPANY_BY_ID, COMPANIES, COMPANY_TIERS } from '../data/companies.js';
+import { GATES, REGIONS } from '../data/regions.js';
+import { CARRIER_RULES, DEMAND_ROUTES } from '../data/demand.js';
+import { RIVAL } from '../data/reach.js';
+import { systemById, systemsIn } from '../data/systems.js';
+import { carrierBranches, carrierOperation } from '../engine/CompanyMarket.js';
+import { chartKnown } from '../engine/Contacts.js';
+import { MARROW_INQUIRY as Q } from '../engine/Intelligence.js';
+import { gateOnChart } from '../engine/Regions.js';
+import { formatTallies as money } from '../currency.js';
+import { avatar, icon } from './art.js';
+
+const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+const port = (id) => systemById[id]?.short ?? id;
+const chart = (id, label = `Show ${port(id)} on chart`) =>
+  `<button type="button" class="link-btn" data-action="company-port" data-arg="${esc(id)}">${esc(label)}</button>`;
+export const profileLink = (kind, id, label) =>
+  `<button type="button" class="link-btn" data-action="intel-profile" data-arg="${esc(kind)}|${esc(id)}">${esc(label)}</button>`;
+
+export function informedBid(rights, blocked = false) {
+  const quote = rights.intelligence;
+  if (!quote) return '';
+  const why = quote.blocker ?? quote.fundingBlocker ?? quote.reason;
+  return `<div class="route-bid">
+    <p>Vesta register from day ${quote.evidence.day} · Marrow rate ${money(quote.incumbent)} per load.
+      ${quote.evidence.early ? 'The recorded miss lets you request an early review.' : ''}</p>
+    <button type="button" class="btn-secondary" data-action="demand-bid" data-arg="vesta|intelligence" ${blocked || why ? 'disabled' : ''}>Bid with the Vesta register · ${money(quote.fee)}</button>
+    ${why ? `<p class="subtext">${esc(why)}</p>` : ''}</div>`;
+}
+
+function evidence(view) {
+  const items = [];
+  if (view.opened) items.push(`<li><strong>Lead · Unverified</strong><small>Day ${view.opened} · ${esc(Q.contact)}, Arclight</small><p>A clerk says a Marrow Line parts shipment failed to reach Vesta.</p></li>`);
+  if (view.dispatch) items.push(`<li><strong>Dispatch tally · Recorded</strong><small>Day ${view.dispatch.day} · New Canaan waybills</small><p>Marrow Line logged ${view.dispatch.delivered} full and ${view.dispatch.missed} missed or short Vesta shipments.</p></li>`);
+  if (view.report) items.push(`<li><strong>Buyer’s register · ${view.stale ? 'Out of date' : 'Corroborated'}</strong><small>Day ${view.report.day} · ${view.report.via === 'clerk' ? 'Relay copy supplied by the dispatch clerk' : 'Vesta cooperative shipping desk'}</small>
+    <p>${view.report.holder ? `${esc(view.report.holder)} held first call and had ${view.report.missed} consecutive misses on its current term.` : 'The lane was open at the time of the report.'}</p>
+    <p>Next scheduled bid review in that register was day ${view.report.bidDay}. The cooperative can reopen a carrier’s lane after ${CARRIER_RULES.maximumMisses} consecutive misses.</p></li>`);
+  return items.length ? `<ul class="intel-evidence">${items.join('')}</ul>` : '';
+}
+
+export function investigationPanel(s, { inOffice = false, archive = false } = {}) {
+  const v = s.investigationView();
+  if (v.phase === 'unseen' || (!archive && v.phase === 'closed') || (v.phase === 'offered' && !v.atOffice && !archive)) return '';
+  const action = (id, text, ready = true, primary = false) => `<button type="button" class="${primary ? 'btn-primary' : 'btn-secondary'}" data-action="intelligence-action" data-arg="${id}" ${ready && v.legal ? '' : 'disabled'}>${esc(text)}</button>`;
+  let body;
+  if (v.phase === 'offered') {
+    body = `<p>Leena wants to know if Marrow Line still has first call on Vesta parts. Start at the New Canaan dispatch desk, then check the buyer’s register at Vesta Ring.</p>
+      <p class="subtext">${money(Q.fee)} for a verified report. Accept by day ${v.due}. You get ${Q.deadlineDays} days to file after accepting.</p>
+      ${!v.funded ? '<p class="warning">The buyer needs more cash before it can reserve your fee.</p>' : ''}
+      <div class="controls">${action('accept', 'Accept confidential brief', v.atOffice && v.funded, true)}${action('pass', 'Pass on the brief', v.atOffice)}</div>`;
+  } else if (v.phase === 'active') {
+    const plan = !v.dispatch ? `Check the dispatch record at ${chart(Q.dispatch, 'New Canaan')}.`
+      : !v.report || v.stale ? `Check the carrier register at ${chart(Q.receiving, 'Vesta Ring')}.`
+        : `File with Leena at ${chart(Q.office, 'Arclight')} or from the desk at ${chart(Q.receiving, 'Vesta Ring')}.`;
+    body = `<p><strong>Due day ${v.due}</strong> · ${money(Q.fee)} reserved by the buyer</p><p>${plan}</p>${archive ? evidence(v) : ''}
+      <div class="controls">${!v.dispatch && v.atDispatch ? action('read', 'Check New Canaan dispatch record', true, true) : ''}
+      ${v.dispatch && v.atReceiving && (!v.report || v.stale) ? action('verify', 'Verify at the Vesta shipping desk', true, true) : ''}
+      ${v.dispatch && v.atDispatch && !v.report ? action('pressure', `Press the clerk for a relay copy · ${v.shortcut}%`, true) : ''}
+      ${v.canFile && v.report && !v.stale ? action('file', 'File the verified report', true, true) : ''}
+      ${v.atOffice && !v.report ? action('tip', `Submit the unverified tip · up to ${money(Q.tipFee)}`) : ''}
+      ${action('withdraw', 'Withdraw from the brief')}</div>
+      ${v.dispatch && v.atDispatch && !v.report ? '<p class="subtext">The shortcut can expose your company to Marrow Line and end the brief without pay.</p>' : ''}
+      ${v.atOffice && !v.report ? '<p class="subtext">Vesta checks the tip against its latest record. A wrong claim costs local standing.</p>' : ''}`;
+  } else {
+    body = `<p><strong>Closed on day ${v.closed}</strong> · ${esc(v.summary)}</p>${evidence(v)}`;
+    if (v.result === 'verified') body += `
+      ${v.refresh ? action('refresh', 'Request a current carrier register') : ''}
+      ${v.review ? `<p class="subtext">Latest copy · day ${v.review.day} · review day ${v.review.bidDay} · ${v.review.missed} consecutive misses.</p>` : ''}
+      ${informedBid(s.getVestaBidView(), s.guard()) || `<p>${chart(Q.receiving, 'Find the Vesta shipping desk')}</p>`}`;
+    if (v.warning) body += `<p>Dessa Marrow challenged your access on day ${v.warning}. ${s.day < v.scrutinyUntil ? `Vesta requires local standing 64 until day ${v.scrutinyUntil}.` : 'Vesta’s extra standing requirement has ended.'}</p>`;
+    if (v.lostRoute) {
+      const rights = s.getVestaBidView();
+      body += `<p>Marrow lost first call on day ${v.lostRoute} and announced a rematch.
+        ${rights.challenge ? `${esc(rights.challenge.name)} has offered ${money(rights.challenge.fee)} per load for your next term.` : ''}</p>`;
+    }
+  }
+  return `<section class="intel-brief ${inOffice ? 'company-offer' : 'panel'}" aria-label="${esc(Q.title)}">
+    <div class="intel-person">${inOffice ? '' : avatar({ name: Q.contact }, 56)}<div><h3>${esc(Q.title)}</h3><p class="subtext">Espionage contract · ${esc(Q.contact)} · ${esc(Q.buyer)}</p></div></div>
+    ${body}${archive ? '' : profileLink('company', 'marrow', 'Open the Marrow Line dossier')}</section>`;
+}
+
+const list = (heading, entries) => entries.length ? `<section><h4>${heading}</h4><ul>${entries.map((item) => `<li>${item}</li>`).join('')}</ul></section>` : '';
+
+function regionProfile(s, region, companies, factions) {
+  const stops = systemsIn(region.id);
+  const powers = [...new Set(stops.map(({ id }) => s.factionOf(id)))].map((id) => factions.find((f) => f.id === id)).filter(Boolean);
+  const gates = GATES.filter((gate) => gateOnChart(s, gate) && [gate.a, gate.b].some((id) => systemById[id].region === region.id));
+  return `<h3>${icon('star')} ${esc(region.name)}</h3><p>${esc(region.description)}</p>
+    <p class="subtext">${stops.filter(({ wild }) => !wild).length} ports · ${stops.filter(({ yard }) => yard).length} shipyards · Threat and port services from the chart</p>
+    <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(region.id)}">Open sector chart</button>
+    <div class="intel-columns">
+      ${list('Ports and surveys', stops.map((stop) => `${chart(stop.id, stop.name)} <small>${stop.wild ? 'Survey site' : stop.yard ? 'Shipyard' : 'Port'} · Security ${s.securityOf(stop.id)}</small>`))}
+      <div>${list('Known jumps', gates.map(({ a, b }) => `${chart(a, port(a))} to ${chart(b, port(b))}`))}
+        ${list('Powers', powers.map((f) => profileLink('faction', f.id, f.name)))}
+        ${list('Companies based here', companies.filter((c) => systemById[c.home].region === region.id).map((c) => profileLink('company', c.id, c.name)))}</div>
+    </div>`;
+}
+
+function factionProfile(s, f, companies) {
+  const regions = [...new Set(f.stations.map((id) => systemById[id].region))];
+  const conflicts = s.getCrisisView().filter((c) => c.status !== 'waiting' && c.sides.includes(f.id));
+  return `<h3>${icon('hull')} ${esc(f.name)}</h3><p>${esc(f.blurb)}</p>
+    <p><strong>Standing ${Math.round(f.standing)}</strong> · ${esc(f.label)} · ${f.hostile ? 'Hostile ports' : f.ally ? 'Allied ports' : 'Ordinary port access'}</p>
+    <div class="intel-columns">${list('Ports under their flag', f.stations.map((id) => chart(id, port(id))))}
+      <div>${list('Regions', regions.map((id) => profileLink('region', id, REGIONS[id].name)))}
+      ${list('Conflict record', conflicts.map((c) => `${esc(c.title)} · ${c.status === 'open' ? `${c.daysLeft} days left` : 'Settled'}`))}
+      ${list('Companies based at their ports', companies.filter((c) => f.stations.includes(c.home)).map((c) => profileLink('company', c.id, c.name)))}</div></div>`;
+}
+
+function companyProfile(s, company, factions) {
+  const operation = carrierOperation(s, company.id);
+  const route = DEMAND_ROUTES.find(({ id }) => operation?.route === id);
+  const knownRoute = route && [route.from, route.to].every((id) => chartKnown(s, systemById[id].region));
+  const branches = carrierBranches(s, company.id).filter((id) => chartKnown(s, systemById[id].region));
+  const named = company.id === 'marrow' ? RIVAL.owner : company.id === 'vesta-farm' ? Q.contact : null;
+  const faction = factions.find(({ id }) => id === s.factionOf(company.home));
+  const update = knownRoute ? s.demand[route.id].competition.update : null;
+  const services = company.types.length ? company.types.join(', ') : 'See the local contract board';
+  return `<div class="intel-person">${named ? avatar({ name: named }, 70) : icon('yard')}<div><h3>${esc(company.name)}</h3><p class="subtext">${esc(company.industry)} · ${esc(COMPANY_TIERS[operation?.tier ?? company.tier].label)}${named ? ` · ${esc(named)}` : ''}</p></div></div>
+    ${company.id === 'marrow' ? `<p>${esc(RIVAL.founded)}</p>` : ''}
+    <p>Registered in ${chart(company.home, port(company.home))}, ${profileLink('region', systemById[company.home].region, REGIONS[systemById[company.home].region].name)}.
+    ${faction ? `Port authority ${profileLink('faction', faction.id, faction.name)}.` : ''}</p>
+    <p class="subtext">Public registry · ${esc(services)}</p>
+    ${knownRoute ? `<p><strong>Registered lane</strong> · ${chart(route.from, port(route.from))} to ${chart(route.to, port(route.to))} · ${operation.model === 'closed' ? 'Closed' : operation.holdsRoute ? 'Holds first call' : operation.model === 'escort' ? 'Escort service' : 'Freight carrier'}</p>` : ''}
+    ${list('Branch offices', branches.map((id) => chart(id, port(id))))}
+    ${update ? `<p class="subtext">Lane bulletin · Day ${update.day} · ${esc(update.text)}</p>` : ''}
+    ${company.id === 'marrow' ? `<p>${profileLink('company', 'vesta-farm', 'Open buyer profile')}</p>${investigationPanel(s, {archive:true})}` : ''}
+    ${company.id === 'vesta-farm' ? `<p>Office at ${chart(Q.office, 'Arclight Yard')}. ${profileLink('company', 'marrow', 'Open Marrow Line profile')}</p>` : ''}`;
+}
+
+export function profilesPanel(s, selection) {
+  const factions = s.getFactionView();
+  const regions = Object.values(REGIONS).filter(({ id }) => chartKnown(s, id));
+  const companies = COMPANIES.filter(({ home }) => chartKnown(s, systemById[home].region));
+  const groups = [['region', 'Regions', regions], ['faction', 'Factions', factions], ['company', 'Companies', companies]];
+  const [kind, id] = String(selection ?? '').split('|');
+  const group = groups.find(([key]) => key === kind);
+  const selected = group?.[2].find((row) => row.id === id) ?? REGIONS[s.region];
+  const type = selected.id === id && group?.[2].includes(selected) ? kind : 'region';
+  const options = groups.map(([key, label, rows]) => `<optgroup label="${label}">${[...rows].sort((a, b) => a.name.localeCompare(b.name)).map((row) =>
+    `<option value="${key}|${esc(row.id)}" ${key === type && row.id === selected.id ? 'selected' : ''}>${esc(row.name)}</option>`).join('')}</optgroup>`).join('');
+  return `<section class="panel intel-profiles" id="intel-profiles" aria-labelledby="intel-heading" tabindex="-1">
+    <div class="panel-head"><h2 id="intel-heading">Intelligence profiles</h2><label>Profile <select data-action="intel-profile-select">${options}</select></label></div>
+    ${type === 'company' ? companyProfile(s, COMPANY_BY_ID[selected.id], factions)
+      : type === 'faction' ? factionProfile(s, selected, companies) : regionProfile(s, selected, companies, factions)}
+  </section>`;
+}

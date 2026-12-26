@@ -1,0 +1,69 @@
+import { DERELICT_RULES } from '../data/derelict.js';
+import { systemById } from '../data/systems.js';
+import { SKILL_LABELS } from '../data/growth.js';
+import { commandReadiness } from '../engine/CrewCareer.js';
+import { postOf, rankOf } from '../engine/Officers.js';
+import { jobBoundary } from '../engine/Characters.js';
+import { safetyView } from '../engine/CrewSafety.js';
+
+export const PERSONNEL_FILTERS = {
+  all: 'Everyone', command: 'Command candidates', officers: 'Officers and captains',
+  training: 'Attending a course', recovery: 'Needs rest or treatment', safety: 'Duty concerns and notice'
+};
+
+const normalize = (text) => text.normalize('NFKD').replace(/\p{M}/gu, '').trim().toLowerCase();
+
+function companyPostings(s) {
+  const rosters = [{ id: 'flagship', ship: s.ship, crew: s.company.crew, entry: null },
+    ...s.fleet.map((entry) => ({ id: entry.id, ship: entry.ship, crew: entry.crew, entry }))];
+  const office = s.officeRoster();
+  if (office) rosters.push({ id: 'office', ...office });
+  if (s.derelict?.crew?.length) {
+    rosters.push({ id: 'derelict', crew: s.derelict.crew, entry: null,
+      ship: { name: 'Derelict work party', location: DERELICT_RULES.station, maxCrew: DERELICT_RULES.partyMax } });
+  }
+  return rosters;
+}
+
+export function personnelIndex(s, { query = '', filter = 'all', posting = 'all' } = {}) {
+  const groups = companyPostings(s);
+  const terms = normalize(query).split(/\s+/).filter(Boolean);
+  const rows = [];
+  const totals = { all: 0, command: 0, officers: 0, training: 0, recovery: 0, safety: 0 };
+  for (const { id, crew, ship, entry } of groups) {
+    const port = systemById[ship.travelPlan?.to ?? ship.location];
+    for (const [index, person] of crew.entries()) {
+      const command = commandReadiness(person);
+      const post = postOf(person);
+      const captain = ship.captain === person;
+      const group = captain ? s.taskFleetFor(id) : null;
+      const leadsFleet = group?.commander === id;
+      const concern = safetyView(s, person, entry);
+      const boundary = jobBoundary(person);
+      const course = person.career?.course;
+      const role = leadsFleet ? `Fleet commander · ${group.name}` : captain ? 'Captain' : post ? rankOf(person).name + ' ' + post.name : person.isFounder ? 'Owner'
+        : person.isPartner ? 'Company partner' : person.archetype;
+      const category = {
+        all: true, command: command.ready && !captain, officers: Boolean(captain || post), training: Boolean(course),
+        recovery: !person.isFit || person.fatigue >= 55,
+        safety: Boolean(concern || person.leavingAtPort || person.leavingForPay || person.resigning || person.civilDutiesThrough >= s.day)
+      };
+      for (const key of Object.keys(totals)) if (category[key]) totals[key]++;
+      if ((posting !== 'all' && posting !== id) || !category[filter]) continue;
+      const name = person.name;
+      const text = normalize([name, ship.name, port?.name, role, person.archetype, ...(person.traits ?? []),
+        ...Object.keys(person.attributes ?? {}).filter((skill) => (person.attributes[skill] ?? 0) >= 60).map((skill) => SKILL_LABELS[skill]),
+        boundary].filter(Boolean).join(' '));
+      if (!terms.every((term) => text.includes(term))) continue;
+      rows.push({ id, index, person, entry, ship, port, role, command, captain, group, leadsFleet, boundary,
+        wage: id === 'derelict' ? person.wage : s.crewDailyPay(person, entry),
+        eta: ship.travelPlan ? s.day + ship.travelPlan.daysRemaining : null });
+    }
+  }
+  rows.sort(filter === 'command'
+    ? (a, b) => b.command.reliability - a.command.reliability || b.command.watches - a.command.watches || a.person.name.localeCompare(b.person.name)
+    : (a, b) => a.person.name.localeCompare(b.person.name));
+  const postings = groups.map(({ id, ship, crew }) => ({ id, name: ship.name, crew: crew.length, berths: ship.maxCrew,
+    port: ship.location, underway: Boolean(ship.travelPlan) }));
+  return { rows, postings, totals };
+}

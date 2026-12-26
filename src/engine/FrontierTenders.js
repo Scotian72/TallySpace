@@ -1,0 +1,226 @@
+import { FRONTIER_TENDERS as R } from '../data/frontierTenders.js';
+import { COMPANY_BY_ID, COMPANIES, COMPANY_CARRIERS } from '../data/companies.js';
+import { laneDays, systemById } from '../data/systems.js';
+import { GOODS } from '../data/trade.js';
+import { formatTallies } from '../currency.js';
+import { carrierOperation, companyCanPost } from './CompanyMarket.js';
+import { marketCashflow, marketRoute } from './Demand.js';
+import { reserveBalance } from './CashPlan.js';
+import { record } from './FrontierAccounts.js';
+import { quote } from './Trade.js';
+
+const amount = (value, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && value >= 0 ? Math.min(value, max) : 0;
+const name = (good) => GOODS[good].short.toLowerCase();
+const carrierName = (t) => COMPANY_BY_ID[t.firm]?.name ?? t.shipName;
+const lotLimit = Math.max(...R.lots);
+const lotsFor = (space) => [...new Set([...R.lots.filter((units) => units <= space), Math.min(space, lotLimit)])]
+  .filter((units) => units > 0).sort((a, b) => a - b);
+const carriers = new Set(COMPANIES.filter(({ id, types }) => types.includes('Freight') || Object.hasOwn(COMPANY_CARRIERS, id)).map(({ id }) => id));
+const traveling = (t) => t.phase === 'pickup' || t.phase === 'transit';
+export const newTenderBook = () => ({ cash: 0, next: 1, active: [], history: [] });
+export const findTender = (project, id) => project.tenders?.active.find((tender) => tender.id === id);
+
+function restore(raw, today, routeLength, closed) {
+  if (!raw || !R.goods.includes(raw.good) || !amount(raw.units) || raw.units > lotLimit || !amount(raw.id) || !amount(raw.posted, today)
+    || raw.posted > today || !Number.isSafeInteger(raw.due) || raw.due < raw.posted || raw.due > today + 120) return null;
+  const phase = closed ? 'closed' : ['open', 'own', 'pickup', 'transit'].includes(raw.phase) ? raw.phase : null;
+  if (!phase) return null;
+  const firm = carriers.has(raw.firm) ? raw.firm : null;
+  if ((phase === 'pickup' || phase === 'transit') && !firm) return null;
+  const owned = typeof raw.ship === 'string' && /^FS-\d+$/.test(raw.ship) ? raw.ship : null;
+  if (phase === 'own' && !owned) return null;
+  return { id: raw.id, phase, good: raw.good, units: raw.units, posted: raw.posted, due: raw.due, firm, ship: owned,
+    shipName: typeof raw.shipName === 'string' ? raw.shipName.slice(0, 70) : null,
+    awarded: amount(raw.awarded, today), eta: amount(raw.eta, today + 120), step: amount(raw.step, routeLength - 1),
+    cargo: amount(raw.cargo, raw.units), delivered: amount(raw.delivered, raw.units), spent: amount(raw.spent),
+    landed: amount(raw.landed, today), escrow: closed || phase === 'open' || phase === 'own' ? 0 : amount(raw.escrow, R.maxBudget),
+    fee: amount(raw.fee, R.maxBudget), pace: amount(raw.pace, R.bidders.length - 1),
+    closed: closed ? amount(raw.closed, today) : 0, result: closed && typeof raw.result === 'string' ? raw.result.slice(0, 100) : null };
+}
+
+export function loadTenders(raw, project, today, path, room) {
+  const book = newTenderBook();
+  if (!raw) return book;
+  const all = (list) => Array.isArray(list) ? list : [];
+  book.cash = amount(raw.cash, R.maxBudget);
+  book.history = all(raw.history).slice(0, R.history).map((row) => restore(row, today, path.length, true)).filter(Boolean);
+  const seen = new Set(book.history.map(({ id }) => id));
+  let held = 0;
+  for (const item of all(raw.active).slice(0, R.maxOpen)) {
+    const t = restore(item, today, path.length, false);
+    if (!t || seen.has(t.id)) continue;
+    if (t.escrow > R.maxBudget - held || (t.phase === 'own' && project.orders[t.ship]?.tender !== t.id)
+      || (traveling(t) && (t.phase === 'pickup' ? t.units : t.cargo) > room(t.good) - inboundTender({ tenders: book }, t.good))) {
+      book.cash = Math.min(R.maxBudget, book.cash + t.escrow);
+      continue;
+    }
+    seen.add(t.id);
+    book.active.push(t);
+    held += t.escrow;
+  }
+  book.cash = Math.min(book.cash, R.maxBudget - held);
+  book.next = Math.max(1, amount(raw.next, 1000000000), ...[...seen].map((id) => id + 1));
+  return book;
+}
+
+export function inboundTender(project, good, except) {
+  return (project.tenders?.active ?? []).reduce((sum, t) => sum + (t !== except && t.good === good && traveling(t)
+    ? t.phase === 'pickup' ? t.units : t.cargo : 0), project.networkInbound?.[good] ?? 0);
+}
+
+function laneTime(path, step, pace) {
+  return Math.max(1, Math.ceil(laneDays(systemById[path[step]], systemById[path[step + 1]]) * R.bidders[pace].speed));
+}
+
+const tripTime = (path, pace) => path.slice(1).reduce((sum, _, i) => sum + laneTime(path, i, pace), 0);
+
+function bidsFor(s, project, t, path) {
+  if (t.phase !== 'open' || s.day <= t.posted) return [];
+  const depot = systemById[path[0]];
+  const preferred = COMPANIES.filter((company) => company.home === depot.id || company.regions.includes(systemById[project.port].region)
+    || company.regions.includes(depot.region));
+  const stockCost = quote(s, depot.id, t.good, t.units, 'buy').total;
+  return preferred.filter(({ id }) => carriers.has(id) && companyCanPost(s, id, 'Freight')
+    && !s.frontierFreightCarrierBusy(id))
+    .sort((a, b) => Number(b.home === depot.id) - Number(a.home === depot.id))
+    .slice(0, R.bidders.length).map(({ id }, pace) => {
+      const days = tripTime(path, pace);
+      const fee = Math.ceil((days * 295 + 45 * t.units) * R.bidders[pace].fee);
+      return { id, firm: COMPANY_BY_ID[id].name, pace, fee, days, escrow: fee + Math.ceil(stockCost * 1.25),
+        protected: R.bidders[pace].protection, quote: fee + stockCost };
+    });
+}
+
+export function settleTender(s, project, t, outcome, note) {
+  const book = project.tenders;
+  book.cash += t.escrow;
+  t.escrow = 0;
+  t.closed = s.day;
+  t.phase = 'closed';
+  t.result = outcome;
+  book.active = book.active.filter((row) => row !== t);
+  book.history.unshift(t);
+  book.history.length = Math.min(R.history, book.history.length);
+  note(`Tender ${t.id} · ${outcome} · delivered ${t.delivered}/${t.units} ${name(t.good)} · ${formatTallies(t.spent)} spent.`);
+}
+
+export function tenderAction(s, project, action, value, path, room, assign, note) {
+  const book = project.tenders ??= newTenderBook();
+  const [first, second] = String(value ?? '').split(':');
+  if (action === 'tender-fund') {
+    const cash = Number(first);
+    const held = book.active.reduce((sum, t) => sum + t.escrow, 0);
+    if (!R.funds.includes(cash) || book.cash + held + cash > R.maxBudget || s.company.cash - cash < reserveBalance(s))
+      return s.say('The transfer exceeds the company reserve or the tender account limit.', false);
+    s.company.cash -= cash;
+    book.cash += cash;
+    return s.say(`${formatTallies(cash)} moved to the frontier freight account.`);
+  }
+  if (action === 'tender-withdraw') {
+    s.company.cash += book.cash;
+    book.cash = 0;
+    return s.say('Uncommitted freight funds returned to the company account.');
+  }
+  if (action === 'tender-post') {
+    const units = Number(second);
+    if (!R.goods.includes(first) || !lotsFor(room(first)).includes(units))
+      return s.say('Choose a freight lot that fits the site’s current manifest.', false);
+    if (book.active.length >= R.maxOpen) return s.say('Close a tender before posting another.', false);
+    const t = { id: book.next++, phase: 'open', good: first, units, posted: s.day, due: s.day + R.openDays + tripTime(path, 0) + R.pickupDays,
+      firm: null, ship: null, shipName: null, awarded: 0, eta: 0, step: 0, cargo: 0, delivered: 0, spent: 0, landed: 0, escrow: 0, fee: 0, pace: 0 };
+    book.active.push(t);
+    note(`Tender ${t.id} posted for ${units} ${name(first)} from ${systemById[path[0]].short}.`);
+    return s.say('Tender posted. Choose a company bid when they arrive or assign one of your ships.');
+  }
+  const t = findTender(project, Number(first));
+  if (action === 'tender-cancel' && (t?.phase === 'open' || t?.phase === 'pickup')) {
+    settleTender(s, project, t, 'Canceled by owner', note);
+    return s.say('Tender canceled.');
+  }
+  if (!t || t.phase !== 'open') return s.say('Choose an open tender.', false);
+  if (action === 'tender-own') return assign(t, second);
+  const bid = action === 'tender-award' && bidsFor(s, project, t, path).find(({ id }) => id === second);
+  if (!bid || bid.escrow > book.cash || room(t.good) < t.units) return s.say('The bid, warehouse space, or cash cover is unavailable.', false);
+  Object.assign(t, { phase: 'pickup', firm: bid.id, fee: bid.fee, pace: bid.pace, escrow: bid.escrow, awarded: s.day, eta: s.day + 1 });
+  book.cash -= bid.escrow;
+  note(`${bid.firm} accepted tender ${t.id} with ${formatTallies(bid.escrow)} in escrow.`);
+  return s.say(`${bid.firm} will buy the freight at ${systemById[path[0]].short} and run it to ${systemById[project.port].short}.`);
+}
+
+function charge(s, project, t, cost, field) {
+  t.escrow -= cost;
+  t.spent += cost;
+  project.spending += cost;
+  record(project, s.day, field, cost);
+  s.trackFinance({ otherExpense: cost });
+}
+
+function pickup(s, project, t, path, note) {
+  const depot = path[0];
+  const stock = s.market.stations[depot][t.good];
+  const buying = (units) => quote(s, depot, t.good, units, 'buy').total;
+  let units = Math.min(stock.stock, t.units);
+  while (units && buying(units) + t.fee > t.escrow) units--;
+  if (!units || !s.laneOpen(depot, path[1])) {
+    if (s.day >= t.awarded + R.pickupDays) settleTender(s, project, t, 'Pickup failed', note);
+    return;
+  }
+  const price = buying(units);
+  stock.stock -= units;
+  const route = marketRoute(s, depot, t.good);
+  if (route) marketCashflow(s, route, depot, price);
+  charge(s, project, t, price, 'supplies');
+  Object.assign(t, { phase: 'transit', cargo: units, eta: s.day + laneTime(path, 0, t.pace) });
+  note(`${COMPANY_BY_ID[t.firm].name} loaded ${units} ${name(t.good)} for tender ${t.id}.`);
+}
+
+export function advanceTenders(s, project, path, room, onDelivery, note) {
+  for (const t of [...(project.tenders?.active ?? [])]) {
+    if (t.phase === 'open' && s.day > t.posted + R.openDays) settleTender(s, project, t, 'Expired without award', note);
+    if (t.phase === 'own' && !project.orders[t.ship]) settleTender(s, project, t, t.delivered ? 'Delivered before the carrier left' : 'Company carrier unavailable', note);
+    if (!traveling(t) || s.day < t.eta) continue;
+    if (t.phase === 'pickup') { pickup(s, project, t, path, note); continue; }
+    if (s.day > t.due + R.overdueDays) { settleTender(s, project, t, 'Carrier turned back after delays', note); continue; }
+    const from = path[t.step], to = path[t.step + 1];
+    if (!to || !s.laneOpen(from, to)) continue;
+    t.step++;
+    if (t.step < path.length - 1) { t.eta = s.day + laneTime(path, t.step, t.pace); continue; }
+    const exposure = Math.max(0, (65 - systemById[project.port].security) / 100) * (1 - R.bidders[t.pace].protection);
+    if (s.rng.next() < exposure) {
+      t.cargo = Math.max(0, t.cargo - s.rng.int(1, Math.max(1, Math.ceil(t.cargo * 0.65))));
+      note(`${COMPANY_BY_ID[t.firm].name} lost freight to raiders on the approach.`);
+    }
+    t.delivered = Math.min(t.cargo, room(t.good, t));
+    if (t.delivered) {
+      const late = s.day > t.due;
+      const fee = Math.floor(t.fee * t.delivered / t.units * (late ? 0.8 : 1));
+      charge(s, project, t, fee, 'freight');
+      const op = carrierOperation(s, t.firm);
+      if (op?.model === 'freight') {
+        const { route, key } = COMPANY_CARRIERS[t.firm];
+        s.demand[route].accounts[key] += Math.floor(fee * 0.25);
+      }
+      onDelivery(t.good, t.delivered);
+      t.landed = s.day;
+    }
+    settleTender(s, project, t, !t.delivered ? 'Cargo lost' : t.delivered < t.units ? 'Partial delivery' : s.day > t.due ? 'Late delivery' : 'Delivered', note);
+  }
+}
+
+export function tenderView(s, project, path, room) {
+  const book = project.tenders ?? newTenderBook();
+  return { cash: book.cash, held: book.active.reduce((sum, t) => sum + t.escrow, 0),
+    history: book.history.map((t) => ({ ...t, carrier: carrierName(t) })), funds: R.funds,
+    origin: systemById[path[0]].short, posting: R.goods.map((good) => ({ good, lots: lotsFor(room(good)) })),
+    active: book.active.map((t) => ({ ...t, bids: bidsFor(s, project, t, path), room: room(t.good, t),
+      carrier: carrierName(t), location: systemById[path[t.step]]?.short })) };
+}
+
+export function tenderProblems(project) {
+  if (!project.tenders) return [];
+  const { active, cash } = project.tenders;
+  return active.length > R.maxOpen || new Set(active.map(({ id }) => id)).size !== active.length
+    || cash < 0 || cash + active.reduce((sum, { escrow }) => sum + escrow, 0) > R.maxBudget
+    || active.some((t) => t.delivered > t.units || t.escrow < 0 || (t.phase === 'own' && project.orders[t.ship]?.tender !== t.id))
+    ? ['Invalid colony tender assignment, cargo or escrow'] : [];
+}

@@ -1,52 +1,1054 @@
-import { runInvariantChecks } from './InvariantChecker.js';
-import { createBotReport, finalizeBotReport } from './BotReport.js';
+import GameSession from '../engine/GameSession.js';
+import { safetyView } from '../engine/CrewSafety.js';
+import { estimateOptionValue } from '../engine/EventDirector.js';
+import { systemById } from '../data/systems.js';
+import { UNCHARTED_BY_REGION } from '../data/uncharted.js';
+import { MODULES } from '../data/rules.js';
+import { RECOVERY_PORTS, SHADOW_PORTS } from '../data/debtRecovery.js';
+import { SHIP_CLASSES } from '../data/shipyard.js';
+import { designStats } from '../engine/ShipBuilder.js';
 
+// Upgrade path in free play: the next frame size up.
+const UPGRADE_CLASS = { light: 'concord', medium: 'mule', heavy: 'leviathan' };
+const FRAME_OF_TEMPLATE = { 'old-cutter': 'light', 'old-corvette': 'medium', 'old-freighter': 'heavy', skiff: 'light', petrel: 'medium' };
+import { runInvariantChecks } from './InvariantChecker.js';
+import { POSTS, POST_IDS } from '../data/officers.js';
+import { trainingView, availableCommandReview, commandReadiness } from '../engine/CrewCareer.js';
+import { careQuote } from '../engine/PortCare.js';
+import { createBotReport, finalizeBotReport } from './BotReport.js';
+import * as Derelict from '../engine/Derelict.js';
+import * as Course from '../engine/Course.js';
+import * as Trade from '../engine/Trade.js';
+import { TRADE_RULES } from '../data/trade.js';
+import { raiderThreat } from '../data/waypointEvents.js';
+import { CONTRACT_TYPES, DIFFICULTIES } from '../data/rules.js';
+import { DERELICT_SYSTEMS, DERELICT_RULES, SYSTEM_ORDER } from '../data/derelict.js';
+import { SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes.js';
+import { operatingEligible } from '../engine/ServiceRoutes.js';
+import { DAYS_PER_YEAR } from '../engine/Campaign.js';
+import { CRISES } from '../data/factions.js';
+import { CINDER_CHAIN } from '../data/supplyChain.js';
+import { BORDER, EXCHANGE } from '../data/contact.js';
+
+// Module wish list, in the order a careful captain would buy them.
+const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-refit', 'sensor-suite', 'med-bay', 'turret-hardpoint', 'extended-tanks'];
+
+// The bot plays a SANDBOX copy of a game: it is built from a save snapshot,
+// reseeded so runs are reproducible, and never touches the player's session.
+//
+// style 'careful'  — a sensible player: keeps the ship repaired, rests the
+//                     crew, makes extra loan payments, buys upgrades.
+// style 'reckless' — takes the best-paying job every time in HIGH mode and
+//                     only fixes things when the ship can't launch. Used to
+//                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor(ctx) { this.ctx = ctx; this.isRunning = false; this.shouldStop = false; this.lastAction = 'IDLE'; this.failureReason = ''; this.report = null; this.activeMissionDays = 0; }
-  getStatus() { return { isRunning: this.isRunning, day: this.report?.daysCompleted ?? 0, lastAction: this.lastAction, failureReason: this.failureReason }; }
-  stop(reason = 'STOPPED_BY_USER') { this.shouldStop = true; this.failureReason = reason; }
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
+    this.session = GameSession.fromSave(snapshot);
+    this.session.rng.setState({ seed, state: seed });
+    this.seed = seed;
+    this.style = style;
+    this.trade = trade;
+    this.copperheadSide = copperheadSide;
+    this.passOpportunities = passOpportunities;
+    this.cinder = cinder;
+    this.mining = mining;
+    this.territory = territory;
+    this.exerciseOutpost = exerciseOutpost;
+    this.exerciseStation = exerciseStation;
+    this.exerciseColony = exerciseColony;
+    this.exerciseColonyTrade = exerciseColonyTrade;
+    this.contact = contact;
+    this.demand = demand;
+    this.exerciseHangar = exerciseHangar;
+    this.exerciseRobotics = exerciseRobotics;
+    this.exerciseCareer = exerciseCareer;
+    this.uniqueUiIds = uniqueUiIds;
+    this.lastAction = 'IDLE';
+    this.failureReason = '';
+    this.activeMissionDays = 0;
+    this.idleDays = 0;
+    this.report = null;
+  }
+
+  getStatus() {
+    return { isRunning: false, day: this.report?.daysCompleted ?? 0, lastAction: this.lastAction, failureReason: this.failureReason };
+  }
 
   run(daysRequested = 30) {
-    const { gameLoop, company, ship, rngSeed } = this.ctx;
-    this.report = createBotReport(rngSeed, daysRequested); this.isRunning = true; this.shouldStop = false; let prevDay = gameLoop.day;
-    for (let i = 0; i < daysRequested; i += 1) {
-      if (this.shouldStop) break;
-      this.takeAction();
-      gameLoop.advanceDay();
+    const s = this.session;
+    this.report = createBotReport(this.seed, daysRequested, s);
+    this.report.style = this.style;
+    let guard = 0;
+    while (this.report.daysCompleted < daysRequested && guard < daysRequested * 6) {
+      guard += 1;
+      if (s.status === 'lost') break;
+      if (s.status === 'won') {
+        const career = s.getCareer();
+        this.report.payoffScore = career.score;
+        this.report.payoffGrade = career.grade;
+        s.continueFreePlay();
+      }
+      if (s.pendingReport) s.dismissReport();
+      const campaignDispatch = this.copperheadSide && s.pendingEvent?.id === CRISES.copperhead.reachDispatch;
+      if (s.pendingEvent && (s.hasBlockingEvent || !this.passOpportunities || campaignDispatch)) { this.resolveEvent(); continue; }
+      if (s.pendingCombat) { this.fight(); continue; }
+      // Fleet radio calls: the bot backs its captain.
+      if (s.pendingFleetCall) {
+        if (this.passOpportunities) s.delegateFleetCall();
+        else s.chooseFleetCallOption(s.pendingFleetCall.recommended);
+        s.lastEventResult = null;
+        continue;
+      }
+      this.takeActions();
+      const prevDay = s.day;
+      s.advanceDay();
+      if (s.day === prevDay) continue; // an event fired before the day could tick
       this.report.daysCompleted += 1;
-      const failures = runInvariantChecks({ ...this.ctx.getState(), day: gameLoop.day, prevDay, activeMissionDays: this.activeMissionDays, exportState: this.ctx.serializeGameState() });
-      prevDay = gameLoop.day;
-      if (failures.length) { this.report.invariantFailures.push({ day: gameLoop.day, reasons: failures, snapshot: this.ctx.serializeGameState() }); this.failureReason = failures[0]; break; }
+      this.report.lowestCash = Math.min(this.report.lowestCash, s.company.cash);
+      this.activeMissionDays = s.ship.activeContract ? this.activeMissionDays + 1 : 0;
+      // The full export is only built when something has gone wrong.
+      const failures = runInvariantChecks({
+        day: s.day, prevDay, company: s.company, ship: s.ship, systemsById: systemById, contracts: s.contractBoard.contracts,
+        uniqueUiIds: this.uniqueUiIds, activeMissionDays: this.activeMissionDays, session: s
+      });
+      if (failures.length) {
+        this.report.invariantFailures.push({ day: s.day, reasons: failures, snapshot: s.exportReport() });
+        this.failureReason = failures[0];
+        break;
+      }
     }
-    this.report.stopReason = this.failureReason || (this.shouldStop ? 'STOPPED_BY_USER' : 'COMPLETED');
-    finalizeBotReport(this.report, { company, ship });
-    this.isRunning = false;
-    return this.report;
+    if (s.status === 'won') s.continueFreePlay();
+    this.report.stopReason = this.failureReason || (s.status === 'lost' ? `LOST_${s.endReason}`.toUpperCase() : 'COMPLETED');
+    return finalizeBotReport(this.report, s);
   }
 
-  takeAction() {
-    const { ship, contracts, systemsById, actions, company } = this.ctx.getState();
-    if (ship.travelPlan || ship.activeContract) { this.lastAction = 'ADVANCE_DAY'; this.activeMissionDays += ship.activeContract ? 1 : 0; return; }
-    if (ship.fuel < Math.max(12, Math.round(ship.fuelCapacity * 0.2)) && company.cash > 0) { actions.refuelShip(); this.report.refuelsPerformed += 1; this.lastAction = 'REFUEL'; return; }
-    const damage = Object.values(ship.compartments ?? {}).reduce((sum, v) => sum + (100 - v), 0);
-    if (damage > 35 && company.cash > 0) { actions.repairShip(); this.report.repairsPerformed += 1; this.lastAction = 'REPAIR'; return; }
-    const avgFatigue = company.crew.length ? company.crew.reduce((s, c) => s + c.fatigue, 0) / company.crew.length : 0;
-    if (avgFatigue >= 75 && company.cash > 0) { actions.restCrew(); this.report.restsPerformed += 1; this.lastAction = 'REST'; return; }
-    const pick = this.pickBestMission(contracts, ship, company);
-    if (pick) { actions.acceptContract(pick.id); this.report.missionsAccepted += 1; this.lastAction = `ACCEPT_${pick.id}`; return; }
-    const currentSystem = systemsById[ship.location];
-    const next = (currentSystem?.connectedSystems ?? []).map((id) => systemsById[id]).sort((a, b) => b.security - a.security)[0];
-    if (next && ship.fuel > 10) { actions.startTravel(next.id); this.lastAction = `TRAVEL_${next.id}`; return; }
-    this.lastAction = 'NO_OP';
+  act(name, result) {
+    this.lastAction = name;
+    if (result && !result.ok) this.report.warnings.push(`Day ${this.session.day}: ${name} rejected — ${result.message}`);
+    return result;
   }
 
-  pickBestMission(contracts, ship, company) {
-    const criticalCash = company.cash < 2500;
-    const scored = (contracts ?? []).map((c) => {
-      if (ship.location !== c.origin || company.crew.length < c.requiredCrewMinimum || ship.fuel < c.requiredFuelMinimum) return null;
-      const score = (criticalCash ? c.payout / 80 : c.payout / 140) - (criticalCash ? c.risk / 10 : c.risk / 4) - (c.durationDays * 4) + (ship.integrity >= 60 ? 12 : -20);
-      return { contract: c, score };
-    }).filter(Boolean).sort((a, b) => b.score - a.score);
+  resolveEvent() {
+    const s = this.session;
+    const options = s.pendingEvent.options.map((_, i) => i);
+    const pick = s.pendingEvent.id === CRISES.copperhead.reachDispatch && this.copperheadSide
+      ? (this.copperheadSide === 'freeholds' ? 0 : 1)
+      : this.style === 'reckless'
+      ? options.find((i) => !s.pendingEvent.options[i].disabledReason)
+      : options.sort((a, b) => estimateOptionValue(s, b) - estimateOptionValue(s, a))[0];
+    this.report.eventsResolved += 1;
+    this.act('EVENT', s.chooseEventOption(pick));
+  }
+
+  // One round of a fight. The careful bot weighs damage out against damage in,
+  // takes a surrender when it's offered cheaply, and leaves when it's losing.
+  // The reckless bot closes and shoots.
+  fight() {
+    const s = this.session;
+    let v = s.getCombatView();
+    if (v.round === 1 && v.battle) this.report.formationBattles += 1;
+    if (v.round === 1 && (this.style === 'reckless' || v.tactics.find(({ id }) => id === 'hail').chance < 60)) {
+      for (const craft of v.wing.filter((item) => item.status === 'ready' && !item.blocker)) {
+        this.act('LAUNCH_SORTIE', s.launchCombatSortie(craft.id, 'screen', craft.carrier));
+      }
+      v = s.getCombatView();
+    }
+    const friend = v.battle?.ships.find((ship) => ship.id === v.battle.intendedId);
+    if (friend && !v.battle.guard && this.style === 'careful') {
+      const carrier = v.battle.ships.find((ship) => ship.id !== 'flagship' && !ship.disabled && ship.options.some(({ id, targets }) =>
+        id === 'drone-screen' && targets.some((target) => target.id === friend.id && !target.issue)));
+      if (carrier) {
+        this.act('SCREEN_FREIGHT', s.setBattleOrder(carrier.id, 'drone-screen', friend.id));
+        v = s.getCombatView();
+      }
+    }
+    const t = Object.fromEntries(v.tactics.map((x) => [x.id, x]));
+    const avg = (r) => (r ? (r[0] + r[1]) / 2 : 0);
+    let pick;
+    if (this.style === 'reckless') pick = t.close.disabled ? 'run' : 'close';
+    else {
+      const net = (x) => {
+        const wingDamage = x.wingShots.reduce((sum, shot) => sum + (shot.hit / 100) * avg([shot.low, shot.high]), 0);
+        return (x.hit ?? 0) / 100 * avg(x.damage) + wingDamage - (x.incoming / 100) * avg(x.incomingDamage) * 1.3;
+      };
+      const best = ['close', 'standoff', 'guns', 'evade', 'drone-strike', 'drone-screen'].filter((id) => t[id] && !t[id].disabled).sort((a, b) => net(t[b]) - net(t[a]))[0];
+      const losing = !best || net(t[best]) < 0;
+      if (t.hail.chance >= 60) pick = 'hail';
+      else if (s.ship.integrity <= 45 || (losing && v.round >= 2)) pick = t.run.chance >= 35 ? 'run' : t.hail.chance >= 30 ? 'hail' : 'evade';
+      else if (v.enemy === 'bounty' && v.enemyDrive >= 40 && !t.drive.disabled) pick = 'drive';
+      else if (v.round === 1 && v.enemyGuns > v.me.guns && !t.guns.disabled) pick = 'guns';
+      else pick = best ?? 'run';
+    }
+    this.report.fightRounds = (this.report.fightRounds ?? 0) + 1;
+    const r = this.act(`FIGHT_${pick}`, s.combatRound(pick));
+    if (r.ok && pick.startsWith('drone-')) this.report.droneSorties += 1;
+    if (r.ok && v.battle?.guard) this.report.escortedRounds += 1;
+    if (r.over) { this.report.fights = this.report.fights ?? {}; this.report.fights[r.outcome] = (this.report.fights[r.outcome] ?? 0) + 1; s.lastEventResult = null; }
+  }
+
+  // Read the forecast for each action point ahead and pick how to take it.
+  // The careful bot goes around raiders it can't beat and runs dark past
+  // patrols when its record or its cargo won't stand a look.
+  planApproaches() {
+    const s = this.session;
+    if (this.style !== 'careful') return;
+    const contraband = !!CONTRACT_TYPES[s.ship.activeContract?.type]?.illegal;
+    (s.ship.travelPlan.points ?? []).forEach((pt, i) => {
+      if (pt.done) return;
+      const scout = Course.gullScoutQuote(s, i);
+      if (scout && !scout.blocker && pt.readings.length < 2) this.act('GULL_SCOUT', s.scoutCourse(i));
+      const pirates = Course.chanceOf(pt, 'pirates');
+      const patrol = Course.chanceOf(pt, 'patrol');
+      let want = 'steady';
+      if (pirates >= 0.35 && s.getCombatRating() < raiderThreat(s) + 10) want = 'around';
+      else if (patrol >= 0.4 && ((s.heat ?? 0) >= 15 || contraband)) want = 'dark';
+      else if (pirates >= 0.35) want = 'dark';
+      if (pt.approach !== want) {
+        s.setApproach(i, want);
+        this.report.approaches = this.report.approaches ?? {};
+        this.report.approaches[want] = (this.report.approaches[want] ?? 0) + 1;
+      }
+    });
+  }
+
+  // Several housekeeping actions can happen on the same day; launching ends the turn.
+  takeActions() {
+    const s = this.session;
+    const { ship, company } = s;
+    if (this.territory && !s.uncharted.regions[this.territory].returned) {
+      if (ship.travelPlan) this.planApproaches();
+      else this.manageTerritory();
+      return;
+    }
+    if (this.exerciseOutpost && this.territory) this.manageOutpost();
+    const careful = this.style === 'careful';
+    const lastStrike = s.loan.balance > 0 && s.loan.strikes >= DIFFICULTIES[s.difficulty].strikeLimit - 1;
+    if (this.mining && !ship.travelPlan && this.manageMining()) return;
+    if (careful && s.fleet.some((entry) => entry.rescue)) {
+      for (const call of s.getFleetReliefView()) {
+        if (call.canBook && !call.helper) this.act('BOOK_FUEL_RELIEF', s.fleetCommandAction('relief-tender', call.id));
+      }
+    }
+    if (careful) {
+      const quote = s.getLoanDeferral();
+      if (quote && !quote.blocker && quote.nextDue === s.day + 1 && lastStrike
+        && s.getCashProjection(1).closingCash < 0) this.act('DEFER_LOAN', s.deferLoanPayment());
+      this.manageCrewDebriefs();
+      if (company.cash > this.reserve()) {
+        for (const call of s.getPublicDistressView()) {
+          if (call.request?.days <= 3) this.act('APPROVE_PUBLIC_RESCUE', s.fleetCommandAction('public-distress', call.id, 'approve', call.request.id));
+        }
+      }
+      const calls = s.getFleetCombatAlerts();
+      for (const alert of calls) {
+        const helper = alert.responders.find((unit) => unit.eta <= alert.deadline && unit.days <= 2);
+        if (helper) this.act('DISPATCH_COMBAT_RELIEF', s.fleetCommandAction('combat-relief', alert.id, 'assist', helper.id));
+      }
+      const call = s.getFleetCombatAlerts().find((item) => item.called && !item.reply && !item.assistance && !item.blocker && item.days !== null
+        && item.days <= 1 && s.day + item.days <= item.deadline && ship.integrity >= 70 && s.getCombatRating() >= 35);
+      if (call && this.act('RESPOND_TO_FLEET', s.fleetCommandAction('combat-relief', call.id, 'respond')).ok && ship.travelPlan) return;
+    }
+    if (careful && s.debtRecovery.opened && this.handleDebtRecovery()) return;
+    const pursuit = s.getRecoveryPursuit().offer;
+    if (pursuit) {
+      if (careful && s.company.cash >= pursuit.payment + s.dailyWages) {
+        this.act('RECALL_RECOVERY_CUTTER', s.respondToPursuit('negotiate'));
+      } else if (!pursuit.clamped && !s.getImpoundBlocker('flagship', ship)) {
+        this.act('BREAK_CONTACT', s.respondToPursuit('evade'));
+      }
+    }
+    if (ship.travelPlan) {
+      if (this.exerciseCareer && ship.fuel >= s.getDailyFuelBurn() * (ship.travelPlan.daysRemaining + 1)) {
+        const site = s.getSurveyOptions().find((option) => !option.blocker);
+        if (site) this.act('SWEEP_SURVEY_SITE', s.sweepSurvey(site.id));
+      }
+      this.planApproaches();
+      this.lastAction = 'ADVANCE_DAY';
+      return;
+    }
+    if (s.portHoldUntil > s.day) { this.lastAction = 'WAIT'; return; }
+    if (this.copperheadSide && s.getCopperheadAccess().hasDispatch
+      && this.act('COPPERHEAD_DISPATCH', s.readCopperheadDispatch()).ok) return;
+
+    s.setShipMode(careful ? 'NORMAL' : 'HIGH');
+    if (careful && !s.debtRecovery.opened) this.manageLoan();
+
+    if (ship.fuel < s.getFuelCapacity() * 0.75 && company.cash > 500) {
+      const lean = careful && lastStrike && company.cash < this.reserve();
+      const voyageStock = Math.min(s.getFuelCapacity(), s.getVoyageFuel(8));
+      const units = Math.max(0, Math.min(voyageStock - Math.floor(ship.fuel), Math.floor(company.cash / s.fuelPriceAt(ship.location))));
+      if ((!lean || units > 0) && this.act('REFUEL', s.refuel(lean ? units : null)).ok) this.report.refuelsPerformed += 1;
+    }
+    // While the derelict is adrift every Galactic Tally goes to her: patch only what's needed.
+    const saving = Derelict.isAdrift(s);
+    const repairBelow = careful ? (saving ? 50 : 70) : 22;
+    const worstSystem = Math.min(...['hull', 'engines', 'lifeSupport', 'reactor'].map((k) => ship.compartments[k] ?? 100));
+    if ((ship.integrity < repairBelow || (careful && worstSystem < (saving ? 40 : 55))) && company.cash > 2000) {
+      const budget = careful ? Math.max(3000, company.cash - this.reserve()) : company.cash / 2;
+      if (this.act('REPAIR', s.repairShip(careful ? 'CRITICAL' : 'HULL', budget)).ok) this.report.repairsPerformed += 1;
+    }
+    if (s.averageFatigue() >= (careful ? 55 : 85) && company.cash > s.getRestCost()) {
+      if (this.act('REST', s.restCrew()).ok) this.report.restsPerformed += 1;
+    }
+    if (s.activeCrew().length < (ship.optimalCrew ?? ship.minCrew ?? 1) * (careful ? 0.7 : 0.5) && company.crew.length < ship.maxCrew
+      && company.cash > 3000) {
+      const applicant = this.exerciseCareer && !saving ? s.getHiringBoard().applicants.find(({ port, signing }) =>
+        port === ship.location && company.cash >= this.reserve() + signing) : null;
+      const best = company.availableCrew.map((c, i) => ({ i, v: c.attributes.command + c.attributes.navigation + c.attributes.engineering - c.wage / (saving ? 1.2 : 4) + (c.characterId ? 40 : 0) }))
+        .sort((a, b) => b.v - a.v)[0];
+      if (applicant && this.act('HIRE_EXCHANGE', s.hireFromBoard(applicant.id, 'flagship')).ok) this.report.hires += 1;
+      else if (best && this.act('HIRE', s.hireCrew(best.i)).ok) this.report.hires += 1;
+    }
+    if (this.manageDerelict()) return;
+    if (this.demand && this.handleDemand()) return;
+    if (this.contact && this.handleContact()) return;
+    if (this.exerciseHangar && this.manageHangar()) return;
+    if (this.exerciseRobotics) this.manageRobotics();
+    if (careful && s.getFlightDeckView()?.refit) this.maintainFlightDeck();
+    if (careful && !Derelict.isAdrift(s)) this.buyModules();
+    const equipment = s.getFlightEquipment();
+    if (equipment && !equipment.blocker && company.cash > this.reserve() + equipment.cost
+      && ((equipment.max.missiles && !equipment.missiles) || (equipment.max.drones && !equipment.drones))) {
+      if (this.act('RESTOCK_FLIGHT', s.restockFlightEquipment('flagship')).ok) this.report.flightRestocks += 1;
+    }
+    if (careful) this.manageShipyard();
+    if (careful) this.manageFleet();
+    if (careful) this.manageService();
+    if (careful) this.manageGate();
+    if (careful) this.manageOfficers();
+    if (this.exerciseCareer && this.manageCareer()) return;
+    this.manageRaises(careful);
+    if (careful) this.manageLaw();
+    if (careful && s.shipRecovery.some((item) => !item.outcome) && this.recoverStolenShip()) return;
+
+    // A finished ship waiting at a yard: fly back for it before taking more work.
+    const order = s.shipOrder;
+    if (careful && order && s.day >= order.readyDay && !ship.activeContract && ship.location !== order.yard) {
+      const hop = this.nextHopToward(order.yard);
+      if (hop && !s.getLaunchBlocker(s.getVoyageFuel(s.getVoyageDays(s.laneDays(s.currentSystem, systemById[hop]))))) {
+        this.act(`TRAVEL_${hop}`, s.travel(hop));
+        return;
+      }
+    }
+
+    const trading = careful && !Derelict.isAdrift(s) && this.trade;
+    this.sellGoods();
+    if (this.cinder && this.manageCinder()) return;
+    if (careful && operatingEligible(s) && !s.serviceBook.active && !s.serviceBook.termsProven) {
+      const request = s.getArclightTrialRequest();
+      if (request && !request.blocker && !s.getServiceView().trial.qualified) this.act('REQUEST_ARCLIGHT_TRIAL', s.requestArclightTrial());
+    }
+    const reliefHop = this.copperheadSide === 'freeholds' ? this.copperheadReliefHop() : null;
+    const targetHop = reliefHop ?? (careful && !s.debtRecovery.opened ? this.serviceYardHop() : null);
+    const targetJob = targetHop ? this.pickBestMission(targetHop) : null;
+    if (targetHop && !targetJob && this.act(reliefHop ? 'TRAVEL_FOR_RELIEF' : 'TRAVEL_FOR_ROUTE_SHIP', s.travel(targetHop)).ok) return;
+    const pick = targetJob ?? this.pickBestMission();
+    if (pick) {
+      // Accepting launches the ship, so load the trade goods first.
+      if (trading && pick.origin === ship.location) this.buyGoodsFor(pick.destination, pick);
+      const lead = this.exerciseCareer ? this.chooseJobLead(pick) : null;
+      if (this.act(`ACCEPT_${pick.id}`, s.acceptContract(pick.id, null, false, lead)).ok) {
+        if (lead) this.report.delegatedJobLeads++;
+        if (pick.briefId) this.report.localCommissions++;
+        if (pick.shadowBroker) this.report.shadowJobs = (this.report.shadowJobs ?? 0) + 1;
+        this.report.missionsAccepted += 1;
+        this.report.kinds[pick.type] = (this.report.kinds[pick.type] ?? 0) + 1;
+      }
+      return;
+    }
+    if (s.debtRecovery.opened && !SHADOW_PORTS[ship.location]) {
+      const hop = Object.keys(SHADOW_PORTS).map((port) => this.nextHopToward(port))
+        .find((nextPort) => nextPort && !RECOVERY_PORTS[nextPort]);
+      if (hop && this.act('FIND_SHADOW_PORT', s.travel(hop)).ok) return;
+    }
+    // Nothing worth taking here: head somewhere with work (a yard if we're
+    // saving for an upgrade), unless sitting tight is cheaper.
+    const options = (s.currentSystem?.connectedSystems ?? []).filter((id) => s.laneOpen(s.ship.location, id)).map((id) => systemById[id]);
+    const next = options.sort((a, b) => s.securityOf(b.id) - s.securityOf(a.id) + (b.yard ? 10 : 0) - (a.yard ? 10 : 0))[0];
+    if (next && !ship.activeContract) {
+      const days = s.voyageDaysFor(next.id, s.laneDays(s.currentSystem, next));
+      const canLaunch = !s.getLaunchBlocker(s.getVoyageFuel(days));
+      if (canLaunch && (s.contractBoard.contracts.length === 0 || this.idleDays > 2)) {
+        this.idleDays = 0;
+        if (trading) this.buyGoodsFor(next.id);
+        this.act(`TRAVEL_${next.id}`, s.travel(next.id));
+        return;
+      }
+    }
+    this.idleDays = (this.idleDays ?? 0) + 1;
+    this.lastAction = 'WAIT';
+  }
+
+  handleDebtRecovery() {
+    const s = this.session;
+    const view = s.getDebtRecovery();
+    const shipHeld = view.holds.find((item) => item.id === 'flagship');
+    const cash = s.company.cash;
+    if (cash >= view.cure + (shipHeld ? 0 : 3 * s.dailyWages)) {
+      this.act('REINSTATE_LOAN', s.debtAction('settle'));
+      return false;
+    }
+    if (shipHeld) {
+      const sale = s.fleet.find((entry) => {
+        const quote = s.getFleetSaleQuote(entry);
+        return !quote.blocker && quote.cash > 0;
+      });
+      if (sale && this.act('SELL_COLLATERAL', s.sellFleetShip(sale.id)).ok) return true;
+      if (shipHeld.bribe && cash >= shipHeld.bribe) this.act('PAY_DOCK_CONTACT', s.debtAction('bribe', 'flagship'));
+    }
+    const owed = s.getWageArrears().total;
+    if (owed && s.company.cash >= owed + 5 * s.dailyWages + 2000) this.act('PAY_BACK_WAGES', s.debtAction('wages'));
+    return false;
+  }
+
+  copperheadReliefHop() {
+    const s = this.session;
+    const access = s.getCopperheadAccess();
+    if (!access.aidOffered || Derelict.isAdrift(s) || s.company.cash < this.reserve() + access.aidCost) return null;
+    if (!access.aidBlocker) {
+      this.act('COPPERHEAD_RELIEF', s.forwardCopperheadAid());
+      return null;
+    }
+    return this.nextHopToward(CRISES.copperhead.relay.station);
+  }
+
+  manageHangar() {
+    const s = this.session;
+    const bay = s.getHangarView();
+    if (!bay || this.report.hangarCycles || s.ship.location === DERELICT_RULES.station || bay.blocker) return false;
+    if (bay.state === 'berthed') return this.act('UNBERTH_SKIFF', s.fleetCommandAction('unberth-skiff')).ok;
+    if (bay.state === 'deployed' && this.act('BERTH_SKIFF', s.fleetCommandAction('berth-skiff')).ok) {
+      this.report.hangarCycles = 1;
+      return true;
+    }
+    return false;
+  }
+
+  maintainFlightDeck() {
+    const s = this.session;
+    for (const craft of s.getFlightDeckView().craft.filter((item) => item.state === 'berthed')) {
+      if (craft.service?.damage >= 90 && s.company.cash >= this.reserve() + craft.service.cost) {
+        this.act('SERVICE_CRAFT', s.fleetCommandAction('service-craft', craft.id));
+      } else if (craft.fuel < craft.fuelCapacity * 0.4 && craft.transfer > 0) {
+        this.act('TRANSFER_CRAFT_FUEL', s.fleetCommandAction('fuel-craft', craft.id));
+      }
+    }
+  }
+
+  manageRobotics() {
+    const s = this.session;
+    const view = s.getRoboticsView();
+    const reserve = this.reserve() + 12000;
+    for (const unit of view.units) {
+      if (unit.condition < 65 && unit.service > 0 && s.company.cash >= reserve + unit.service) {
+        if (this.act('SERVICE_ROBOT', s.roboticsAction('service', unit.id)).ok && !unit.on
+          && s.getRoboticsView().units.find((item) => item.id === unit.id).canToggle) this.act('ASSIGN_ROBOT', s.roboticsAction('toggle', unit.id));
+      }
+    }
+    const model = view.offers.filter((item) => !item.blocker && s.company.cash >= reserve + item.cost
+      && !view.units.some((unit) => unit.skill === item.skill)).sort((a, b) => b.assist - a.assist)[0];
+    if (model && view.units.length < view.racks) this.act('BUY_ROBOT', s.roboticsAction('buy', model.id));
+    if (view.petition?.affordable && s.company.cash >= reserve + view.petition.cost) this.act('PAY_SERVICE_LIEN', s.roboticsAction('back-petition'));
+    const specialist = view.specialists.find((person) => !person.blocker && s.company.cash >= reserve + person.wage * 30);
+    if (specialist) this.act('SIGN_SPECIALIST', s.roboticsAction('hire', specialist.id));
+  }
+
+  handleDemand() {
+    const s = this.session;
+    const route = s.getDemandView().find(({ id }) => id === 'vesta');
+    const bidding = this.demand === 'bid';
+    const discount = route?.competition.bids.find(({ terms }) => terms === 'discount');
+    if (bidding && route && !route.competition.blocker && !discount?.fundingBlocker && !this.report.demandBid) {
+      const result = this.act('BID_SUPPLY_ROUTE', s.bidDemandRoute(route.id, 'discount'));
+      if (result.ok) this.report.demandBid = s.demand[route.id].competition.lastBid?.won ? 'won' : 'lost';
+    }
+    const dedicated = bidding && s.demand.vesta.competition.owner === 'company';
+    if (dedicated && route && s.ship.location === route.to) {
+      if (s.laneOpen(route.to, route.from)) this.act('RETURN_TO_SUPPLY_PICKUP', s.travel(route.from));
+      return true;
+    }
+    if (route?.tender?.phase !== 'open' || (!bidding && (route.receipt || this.report.demandAction))) return dedicated;
+    let result;
+    if (this.demand === 'pass') {
+      if (!route.passBlocker) result = this.act('PASS_SUPPLY_TENDER', s.passDemandTender(route.id));
+    } else {
+      const escort = this.demand === 'escort';
+      const offer = escort ? route.escort : route.haul;
+      const support = escort ? null : this.demand === 'own' ? route.escorts[0]?.id : route.protectedOnly ? 'hired' : null;
+      if (offer && route.atPickup && (escort ? !route.escortBlocker : !route.routeBlocker && !route.haulBlocker)
+        && (this.demand !== 'own' || support)) {
+        result = this.act('ACCEPT_SUPPLY_TENDER', s.acceptContract(offer.id, support));
+      }
+    }
+    if (result?.ok) this.report.demandAction = this.demand;
+    return Boolean(result?.ok) || dedicated;
+  }
+
+  handleContact() {
+    const s = this.session;
+    const trade = ['trade', 'pass'].includes(this.contact);
+    const info = trade ? EXCHANGE : BORDER;
+    const view = s.getContactView();
+    const opportunity = trade ? view.exchange : view.border;
+    if (!opportunity && s.ship.location === info.staging) return this.act('CONFIRM_CONTACT', s.contactAction('listen')).ok;
+    if (opportunity?.status !== 'open') return false;
+    if (this.contact === 'pass') return this.act('PASS_EXCHANGE_TENDER', s.contactAction('pass-tender')).ok;
+    if (this.contact === 'wait') return false;
+    if (this.contact === 'courier') {
+      return opportunity.courierBlocker ? false : this.act('BOOK_BORDER_TENDER', s.contactAction('courier')).ok;
+    }
+    const to = trade ? info.port : info.outpost;
+    if (s.ship.location === to) {
+      const blocker = trade ? opportunity.deliveryBlocker : opportunity.reliefBlocker;
+      const action = trade ? 'first-tender' : 'relief';
+      return blocker ? false : this.act('DELIVER_CONTACT_TENDER', s.contactAction(action)).ok;
+    }
+    const good = trade ? info.good : info.reliefGood;
+    const need = (trade ? info.units : info.reliefUnits) - (s.market.hold[good]?.qty ?? 0);
+    if (s.ship.location !== info.staging || !s.laneOpen(info.staging, to) || need > Trade.maxBuy(s, good)) return false;
+    if (need > 0 && !this.act('BUY_CONTACT_CARGO', s.buyGoods(good, need)).ok) return false;
+    return this.act('SAIL_CONTACT_TENDER', s.travel(to)).ok;
+  }
+
+  recoverStolenShip() {
+    const s = this.session;
+    if (s.company.cash <= this.reserve() + 8000) return false;
+    let item = s.getShipRecoveryView().find((record) => record.actions);
+    if (!item) return false;
+    if (!item.filed && !item.actions.file && this.act('FILE_SHIP_CLAIM', s.fleetCommandAction('ship-recovery', item.id, 'file')).ok) {
+      item = s.getShipRecoveryView().find(({ id }) => id === item.id);
+    }
+    if (!item.located && !item.actions.search && this.act('FOLLOW_SHIP_LEAD', s.fleetCommandAction('ship-recovery', item.id, 'search')).ok) {
+      item = s.getShipRecoveryView().find(({ id }) => id === item.id);
+    }
+    if (item.located) {
+      const method = !item.actions.seizure ? 'seizure' : !item.actions.settlement ? 'settlement' : null;
+      if (method) this.act('RECOVER_SHIP', s.fleetCommandAction('ship-recovery', item.id, method));
+      return false;
+    }
+    const hop = this.nextHopToward(item.clue);
+    return Boolean(hop && this.act('FOLLOW_SHIP_TRAIL', s.travel(hop)).ok);
+  }
+
+  manageTerritory() {
+    const s = this.session;
+    const { active: view } = s.getTerritoryView();
+    if (!view || view.tow) return;
+    const { staging, entry, sites } = UNCHARTED_BY_REGION[this.territory];
+    const target = Object.keys(sites)[0];
+    const action = (id) => this.act('EXPEDITION_' + id.toUpperCase(), s.territoryAction(id));
+    if (view.atHome) {
+      if (!view.pack.blocker) action('pack');
+      if (!view.fuelOrder.blocker) action('reserve');
+      if (s.ship.fuel < s.getFuelCapacity()) this.act('EXPEDITION_REFUEL', s.refuel());
+      this.act('EXPEDITION_JUMP', s.travel(entry));
+      return;
+    }
+    if (view.cache && s.getFuelCapacity() - s.ship.fuel >= 12) action('cache');
+    if (view.reserve && (s.ship.fuel < view.home.fuel + 12)) action('transfer');
+    if (view.patch && s.ship.integrity < 65) action('patch');
+    if (view.treat) action('treat');
+    if (view.port === target && !view.base) {
+      if (!view.study.blocker) action('survey');
+      if (view.surveyed[target]) action('mark');
+    }
+    const returnHome = view.surveyed[target] || s.ship.integrity < 38 || view.daysOfStores <= (view.home?.days ?? 0) + 3;
+    const destination = view.port !== entry ? entry : returnHome ? staging : target;
+    if (!this.act('EXPEDITION_TRAVEL', s.travel(destination)).ok && !view.towBlocker) action('tow');
+  }
+
+  manageOutpost() {
+    const s = this.session;
+    const { sites, active } = s.getOutpostView();
+    if (!active) {
+      const site = sites.find(({ pinned, blocker }) => pinned && !blocker);
+      if (site) this.act('OUTPOST_FILE', s.outpostAction('file', site.port));
+      return;
+    }
+    if (!active.started && !active.buildBlocker) this.act('OUTPOST_BUILD', s.outpostAction('start'));
+    const ready = active.ships.find(({ blocker }) => !blocker);
+    const suppliers = this.exerciseColony && active.station?.opened ? 3 : this.exerciseStation ? 2 : 1;
+    if (ready && active.supplierCount < suppliers) this.act('OUTPOST_ASSIGN', s.outpostAction('assign', ready.id));
+    if (!this.exerciseStation || !active.station) return;
+    const station = active.station;
+    if (station.canPlan) { this.act('STATION_PLAN', s.outpostAction('station-plan')); return; }
+    if (!station.started && !station.buildBlocker) this.act('STATION_BUILD', s.outpostAction('station-build'));
+    if (station.started && !station.watch.length) {
+      const guard = active.ships.filter(({ guardBlocker }) => !guardBlocker)
+        .sort((a, b) => s.fleetView(s.getFleetShip(b.id)).getCombatRating() - s.fleetView(s.getFleetShip(a.id)).getCombatRating())[0];
+      if (guard) this.act('STATION_GUARD', s.outpostAction('guard', guard.id));
+    }
+    if (station.opened && !station.exportEnabled) this.act('STATION_EXPORT', s.outpostAction('station-export'));
+    if (station.opened && station.integrity < 75 && !station.repairBlocker) this.act('STATION_REPAIR', s.outpostAction('station-repair'));
+    if (!this.exerciseColony || !active.colony) return;
+    const colony = active.colony;
+    if (colony.canPlan) this.act('COLONY_PLAN', s.outpostAction('colony-plan'));
+    else if (!colony.started && !colony.readyToBuild) this.act('COLONY_ASSEMBLE', s.outpostAction('colony-build'));
+    else if (!colony.opened && !colony.landingBlocker) this.act('COLONY_LAND', s.outpostAction('colony-land'));
+    else if (colony.opened && !colony.exportEnabled) this.act('COLONY_EXPORT', s.outpostAction('colony-export'));
+    if (this.exerciseColonyTrade && colony.opened) {
+      if (!active.commerce.opened) this.act('COLONY_TRADE', s.outpostAction('trade-agreement'));
+      for (const [id, type] of [['B1', 'farm'], ['A1', 'water'], ['B2', 'farm'], ['A2', 'water']]) {
+        const plot = colony.zoning.plots.find((item) => item.id === id);
+        if (plot.options.some((model) => model.type === type && !model.blocker)) {
+          this.act('COLONY_DISTRICT', s.outpostAction('colony-district', id + ':' + type));
+          break;
+        }
+      }
+    }
+  }
+
+  manageMining() {
+    const s = this.session;
+    const site = s.getMiningView('cinder-belt').find(({ id }) => id === 'ember');
+    if (!site) return false;
+    const order = (kind, value) => this.act('MINE_' + kind.toUpperCase(), s.miningAction(kind, 'ember', value));
+    if (!site.scan && site.atSite) {
+      order('survey');
+      return true;
+    }
+    if (!site.scanReady) return true;
+    if (!site.permit && site.atSite) {
+      order('claim');
+      return true;
+    }
+    if (this.mining !== 'solo') {
+      if (!site.assignment) {
+        const candidate = site.candidates.find(({ blocker }) => !blocker);
+        if (candidate) {
+          order('assign', candidate.id);
+          if (this.mining === 'escort') order('fleet-cover');
+          if (this.mining === 'own') {
+            const escort = s.getMiningView('cinder-belt').find(({ id }) => id === 'ember').escorts.find(({ blocker }) => !blocker);
+            if (escort) order('assign-escort', escort.id);
+          }
+        }
+      }
+      return false;
+    }
+    if (site.hand?.ready) return true;
+    if (site.buyerHere?.units) {
+      order('sell');
+      return true;
+    }
+    const port = site.hand?.cargo ? site.refinery : site.port;
+    if (s.ship.location !== port) {
+      if (s.ship.fuel < 28 && s.company.cash > 1000) this.act('MINE_FUEL', s.refuel());
+      const hop = this.nextHopToward(port);
+      if (hop) {
+        const days = s.voyageDaysFor(hop, s.laneDays(s.currentSystem, systemById[hop]));
+        if (!s.getLaunchBlocker(s.getVoyageFuel(days), hop, days)) this.act('MINE_TRANSIT', s.travel(hop));
+      }
+      return true;
+    }
+    if (site.atSite && site.stock && site.capacity) {
+      order('load');
+      order('cover');
+    } else if (site.atSite && site.remaining > 0 && !site.rig && s.company.cash >= 525) order('cut');
+    return true;
+  }
+
+  manageCinder() {
+    const s = this.session;
+    const { offer, current, oreRoute } = s.getSupplyChainView();
+    if (this.cinder === 'route') {
+      const candidate = oreRoute.candidates.find((entry) => !entry.blocker);
+      if (!oreRoute.assigned && candidate) this.act('ASSIGN_ORE_ROUTE', s.setCinderOreRoute(candidate.id, true));
+      if (offer && current.leg === 'plates') this.act('PASS_CINDER_PLATES', s.passSupplyChain(offer.contract.id));
+      return false;
+    }
+    if (offer && this.cinder === 'pass') {
+      this.act('PASS_CINDER', s.passSupplyChain(offer.contract.id));
+      return false;
+    }
+    if (offer && s.ship.location === offer.contract.origin && !offer.quote.blocker && offer.quote.chance >= 55) {
+      if (this.act('ACCEPT_CINDER', s.acceptContract(offer.contract.id)).ok) {
+        this.report.missionsAccepted += 1;
+        this.report.kinds.Freight = (this.report.kinds.Freight ?? 0) + 1;
+        return true;
+      }
+    }
+    if (s.region !== CINDER_CHAIN.region || this.cinder !== 'haul') return false;
+    const target = offer?.contract.origin;
+    const hop = target ? this.nextHopToward(target) : null;
+    if (hop && s.day + s.plotCourse(target).days <= offer.contract.expiryDay && this.act('CINDER_PICKUP', s.travel(hop)).ok) return true;
+    // Wait at the refinery for the batch we brought in to come off the rolls.
+    return current?.phase === 'processing' && s.ship.location === CINDER_CHAIN.legs.ore.to && s.company.cash > this.reserve();
+  }
+
+  // The derelict start: sell what she can spare, buy parts, keep a work party
+  // aboard, fly back to her when there's something to do, and take her home.
+  // Returns true when it used the turn.
+  manageDerelict() {
+    const s = this.session;
+    const d = s.derelict;
+    if (!Derelict.isAdrift(s)) return false;
+    const careful = this.style === 'careful';
+    const at = s.ship.location === DERELICT_RULES.station && !s.ship.travelPlan;
+    const left = s.derelictDaysLeft;
+    // A careful owner keeps about a week of wages back; a reckless one spends to the bone.
+    const reserve = () => (careful ? (s.dailyWages + Derelict.partyWages(s)) * 6 + 1500 : 1500);
+    if (at && !Derelict.rescueBlocker(s)) {
+      if (this.act('RESCUE', s.rescueDerelict()).ok) { this.report.derelict = `rescued@${s.day}`; return true; }
+    }
+    const needParts = SYSTEM_ORDER.filter((k) => DERELICT_SYSTEMS[k].required && !d.systems[k].parts);
+    const partsCost = needParts.reduce((a, k) => a + Derelict.partsPrice(s, k), 0);
+    if (at) {
+      if (d.salvage.labStores === 'aboard') this.act('SELL_LAB', s.sellDerelictSalvage('labStores'));
+      // A careful owner keeps the survey suite unless the parts can't be paid for in time.
+      if (d.salvage.surveySuite === 'aboard' && (!careful || s.company.cash < partsCost + reserve())) this.act('SELL_SUITE', s.sellDerelictSalvage('surveySuite'));
+    }
+    if (!s.ship.travelPlan) {
+      for (const k of needParts) {
+        if (Derelict.partsBlocker(s, k) || s.company.cash - Derelict.partsPrice(s, k) < reserve()) break;
+        this.act(`PARTS_${k}`, s.buyDerelictParts(k));
+      }
+    }
+    if (at) {
+      // Enough hands to finish in time, and enough people to fly her.
+      const workLeft = Object.entries(DERELICT_SYSTEMS).filter(([, sys]) => sys.required).reduce((a, [k, sys]) => a + sys.work - d.systems[k].work, 0);
+      const perDay = workLeft / (DERELICT_RULES.workPerHand * Math.max(3, left - 8));
+      const forWork = Derelict.currentJob(s) ? Math.ceil(perDay) : 0;
+      // Hands to fly her only once the last parts are aboard.
+      const forCrew = !needParts.some((k) => !d.systems[k].parts) && Derelict.requiredLeft(s).length <= 1 ? DERELICT_RULES.crewToFly - s.company.crew.length : 0;
+      const target = Math.min(DERELICT_RULES.partyMax, Math.max(forWork, forCrew));
+      // Nothing to work on and nothing coming soon: pay the party off.
+      if (!Derelict.currentJob(s) && Derelict.requiredLeft(s).length && d.crew.length && s.company.cash < partsCost) {
+        while (d.crew.length) this.act('RELEASE_PARTY', s.releaseFromParty(0));
+      }
+      const lastStep = !Derelict.requiredLeft(s).length;
+      while (d.crew.length < target && s.company.availableCrew.length && s.company.cash > (lastStep ? 500 : reserve() + 2000)) {
+        const best = s.company.availableCrew.map((c, i) => ({ i, c, v: c.attributes.engineering - c.wage / 5 })).filter(({ c }) => !c.characterId).sort((a, b) => b.v - a.v)[0];
+        if (!best || !this.act('HIRE_PARTY', s.hireToParty(best.i)).ok) break;
+      }
+      // Everything works and only hands are missing: wait here for more recruits.
+      // Broke, though, and nobody will sign: go and earn first.
+      if (lastStep && s.company.cash > 1500) { this.lastAction = 'WAIT_DERELICT'; return true; }
+      // When the last system is close, stay and help rather than fly off.
+      if (!Derelict.requiredLeft(s).some((k) => !d.systems[k].parts) && Derelict.requiredLeft(s).length && Derelict.workforce(s) > 0) {
+        const remaining = Derelict.requiredLeft(s).reduce((a, k) => a + DERELICT_SYSTEMS[k].work - d.systems[k].work, 0);
+        if (remaining / Derelict.workforce(s) <= 4 || left <= 6) { this.lastAction = 'WAIT_DERELICT'; return true; }
+      }
+      return false;
+    }
+    // Away: go back to her when there's something only the Drift can do.
+    if (s.ship.activeContract || s.ship.travelPlan) return false;
+    const ready = !Derelict.requiredLeft(s).length && (Derelict.totalCrew(s) >= DERELICT_RULES.crewToFly || s.company.cash > 4000 || left <= 8);
+    const partsAffordable = needParts.length && s.company.cash - Derelict.partsPrice(s, needParts[0]) >= reserve() && !s.currentSystem.yard;
+    const idleParty = d.crew.length && !Derelict.currentJob(s);
+    const nearlyDone = !needParts.length && Derelict.requiredLeft(s).length && left <= 10;
+    if (ready || partsAffordable || nearlyDone || (idleParty && needParts.length && s.company.cash >= Derelict.partsPrice(s, needParts[0]))) {
+      const hop = this.nextHopToward(DERELICT_RULES.station);
+      if (hop && !s.getLaunchBlocker(s.getVoyageFuel(s.getVoyageDays(s.laneDays(s.currentSystem, systemById[hop]))))) {
+        this.act(`TRAVEL_${hop}`, s.travel(hop));
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // The law: a careful owner settles with the Patrol as soon as the record
+  // is anything but clean and the station can take the payment.
+  manageLaw() {
+    const s = this.session;
+    if ((s.heat ?? 0) < 5 || s.getSettleBlocker()) return;
+    if (s.company.cash - s.getSettleCost() < this.reserve()) return;
+    this.act('SETTLE', s.settleWithPatrol());
+  }
+
+  // Raises: a careful owner pays officers and anyone worth keeping when the
+  // money is there; a reckless one says no.
+  manageCrewDebriefs() {
+    const s = this.session;
+    const ships = [{ id: 'flagship', crew: s.company.crew }, ...s.fleet];
+    for (const ship of ships) {
+      const entry = ship.id === 'flagship' ? null : ship;
+      for (const person of ship.crew) {
+        const view = safetyView(s, person, entry);
+        if (!view?.jobs.length) continue;
+        for (const job of view.jobs) {
+          const response = s.company.cash - view.cost >= this.reserve() ? 'backed' : 'heard';
+          this.act('CREW_DEBRIEF', s.reviewCrewJob(ship.id, person.name, job.id, response));
+        }
+      }
+    }
+  }
+
+  manageRaises(careful) {
+    const s = this.session;
+    [...s.company.crew].forEach((c) => {
+      if (!c.raiseAsk) return;
+      const i = s.company.crew.indexOf(c);
+      const agree = careful && s.company.cash > 25000 && (Boolean(c.post) || c === s.ship.captain || c.characterId || (c.raiseRefusals ?? 0) >= 2);
+      this.act(agree ? 'RAISE_YES' : 'RAISE_NO', s.answerRaise(i, agree));
+      this.report.raises = (this.report.raises ?? 0) + (agree ? 1 : 0);
+      this.report.raisesRefused = (this.report.raisesRefused ?? 0) + (agree ? 0 : 1);
+    });
+    if (!s.fleetCommand.chartered) return;
+    for (const entry of s.fleet) {
+      for (const [index, crew] of entry.crew.entries()) {
+        if (!crew.raiseAsk) continue;
+        const accept = careful && s.company.cash > this.reserve() && (crew.post || crew.characterId || (crew.raiseRefusals ?? 0) >= 2);
+        const decision = accept ? 'accept' : 'refuse';
+        if (this.act('FLEET_PAY', s.crewPayDecision(entry.id, index, decision)).ok) {
+          const key = accept ? 'raises' : 'raisesRefused';
+          this.report[key] = (this.report[key] ?? 0) + 1;
+        }
+      }
+    }
+  }
+
+  manageCareer() {
+    const s = this.session;
+    if (s.company.cash < this.reserve() + 2000) return false;
+    for (const corridor of s.getSurveyRegionView(s.region)) {
+      if (!corridor.blocker) this.act('FILE_SURVEY_CHART', s.fileSurveyChart(corridor.id));
+    }
+    for (const entry of s.fleet) {
+      if (availableCommandReview(s, entry)) this.act('COACH_CAPTAIN', s.fleetCommandAction('captain-review', entry.id, 'coached'));
+    }
+    for (const [index, person] of s.company.crew.entries()) {
+      const treatment = careQuote(s, s.ship, person);
+      if (treatment && !treatment.blocker) this.act('TREAT_CREW', s.crewCare('flagship', index));
+    }
+    if (s.company.crew.some((person) => person.career?.course)) {
+      this.lastAction = 'WAIT_FOR_TRAINING';
+      return true;
+    }
+    const candidate = s.company.crew.findIndex((person) => {
+      if (person.isFounder || person.career?.courses || !person.isFit) return false;
+      const school = trainingView(s, s.ship, person);
+      return school && !school.blocker;
+    });
+    return candidate >= 0 && this.act('ENROLL_CREW', s.crewTraining('flagship', candidate, 'enroll')).ok;
+  }
+
+  chooseJobLead(contract) {
+    const s = this.session;
+    const normal = s.getContractQuote(contract);
+    const options = s.activeCrew().filter((person) => person.name !== normal.actor
+      && s.getSuccessChance({ ...contract, jobLead: person.name }) >= Math.max(67, normal.chance - 5));
+    options.sort((a, b) => a.career.commandJobs - b.career.commandJobs || b.effectiveSkill(normal.skill) - a.effectiveSkill(normal.skill));
+    return options[0]?.name ?? null;
+  }
+
+  // Fill empty officer posts with the best-suited hand, on every ship.
+  manageOfficers() {
+    const s = this.session;
+    const fill = (crew, ship, set) => POST_IDS.forEach((postId) => {
+      if (crew.some((c) => c.post === postId)) return;
+      const skill = POSTS[postId].skill;
+      const best = crew.map((c, i) => ({ c, i })).filter(({ c }) => !c.post && c !== ship.captain && c.isFit && (c.attributes[skill] ?? 0) >= 50)
+        .sort((a, b) => b.c.attributes[skill] - a.c.attributes[skill])[0];
+      if (best) set(best.i, postId);
+    });
+    fill(s.company.crew, s.ship, (i, p) => this.act('SET_POST', s.setPost(i, p)));
+    (s.fleet ?? []).forEach((e) => fill(e.crew, e.ship, (i, p) => this.act('FLEET_POST', s.setFleetPost(e.id, i, p))));
+  }
+
+  // In free play with money in the bank, a careful captain licenses the gate
+  // when passing through and lets the work take the ship into the Shoals.
+  manageGate() {
+    const s = this.session;
+    if (s.status !== 'freeplay' || s.hasGateLicence() || s.company.cash < 150000) return;
+    if (!s.serviceBook.firstProvenDay && !s.serviceBook.active) return;
+    if (!s.getLicenceBlocker()) this.act('BUY_GATE_LICENCE', s.buyGateLicence());
+  }
+
+  // Once the first ship is paid off, a careful captain orders the next size
+  // up, flies the old ship while it's built, then takes delivery on finance.
+  manageShipyard() {
+    const s = this.session;
+    if (s.status !== 'freeplay' || !s.currentSystem.yard) return;
+    if (s.shipOrder) {
+      const q = s.getDeliveryQuote();
+      if (!q.financeBlocker && this.act('TAKE_DELIVERY', s.takeDelivery(true)).ok) this.report.shipsBought = (this.report.shipsBought ?? 0) + 1;
+      return;
+    }
+    if (!s.serviceBook.firstProvenDay) return;
+    if (s.loan.balance > 0) return;
+    const frame = s.ship.design?.frame ?? FRAME_OF_TEMPLATE[s.ship.templateId];
+    const classId = UPGRADE_CLASS[frame];
+    if (!classId) return;
+    const stats = designStats(SHIP_CLASSES[classId].design);
+    if (s.company.crew.length > stats.maxCrew) return;
+    if (s.company.cash < stats.price * 0.35 + this.reserve()) return;
+    this.act(`ORDER_${classId}`, s.orderShip(SHIP_CLASSES[classId].design, `${s.company.name.split(' ')[0]} ${classId}`));
+  }
+
+  // First lane on the shortest-hop route to `targetId` (breadth-first over the lane map).
+  nextHopToward(targetId) {
+    const start = this.session.ship.location;
+    const prev = { [start]: null };
+    const queue = [start];
+    while (queue.length) {
+      const id = queue.shift();
+      if (id === targetId) break;
+      for (const next of systemById[id]?.connectedSystems ?? []) {
+        if (next in prev || !this.session.laneOpen(id, next)) continue;
+        prev[next] = id;
+        queue.push(next);
+      }
+    }
+    if (!(targetId in prev) || targetId === start) return null;
+    let hop = targetId;
+    while (prev[hop] !== start) hop = prev[hop];
+    return hop;
+  }
+
+  // Once the loan is clear and there's money to spare, a careful owner buys a
+  // used ship for the fleet with cash and hires a captain for it.
+  manageFleet() {
+    const s = this.session;
+    if (!operatingEligible(s) || s.ship.travelPlan) return;
+    const skiff = s.getHangarView();
+    const qualified = s.getServiceView().trial.packetQualified;
+    if (!s.fleet.length && qualified && skiff?.state === 'berthed' && !skiff.blocker && s.activeCrew().length > s.ship.minCrew
+      && s.company.cash >= this.reserve() + 3000) this.act('UNBERTH_ROUTE_SKIFF', s.fleetCommandAction('unberth-skiff'));
+    if (!s.fleet.length && !s.serviceBook.firstProvenDay && s.currentSystem.yard && s.region === 'reach'
+      && qualified && s.reputation >= SERVICE_ROUTE.minimumReputation) {
+      const listing = s.getShipMarket().filter((ship) => ship.condition >= 65).sort((a, b) => a.price - b.price)[0];
+      if (listing) {
+        const quote = s.quoteFleetShip({ price: listing.price });
+        const reserve = this.reserve() + 4000 + 2 * Math.max(0, quote.weeklyPayment - quote.currentWeekly);
+        if (!quote.financeBlocker && s.company.cash >= quote.downPayment + reserve
+          && this.act('FLEET_ROUTE_BUY', s.buyUsedForFleet(listing.id, true)).ok) {
+          this.report.fleetBought += 1;
+        }
+      }
+    } else if (s.serviceBook.firstProvenDay && s.currentSystem.yard && !s.shipOrder && s.loan.balance <= 0 && s.fleet.length < 2) {
+      const listing = s.getShipMarket().slice().sort((a, b) => b.condition - a.condition)[0];
+      if (listing && s.company.cash >= listing.price + this.reserve() + 60000
+        && this.act('FLEET_BUY', s.buyUsedForFleet(listing.id, false)).ok) this.report.fleetBought = (this.report.fleetBought ?? 0) + 1;
+    }
+    for (const entry of s.getRouteSetup()) {
+      const captain = entry.candidates.find((person) => !person.blocker);
+      if (captain) this.act('PROMOTE_ROUTE_CAPTAIN', s.appointRouteCaptain(entry.id, captain.name));
+    }
+    // Captains unavailable internally are hired from the local recruits.
+    s.fleet.forEach((e) => {
+      if (e.ship.captain || !s.canMeetFleetShip(e) || s.recruitSystem !== s.ship.location) return;
+      const veteran = s.getCrewDepartures().find(({ ready, person, terms, targets }) => ready && !terms.safeDays
+        && commandReadiness(person).ready && s.company.cash >= this.reserve() + terms.signing
+        && targets.some(({ id, free }) => id === e.id && free > 0));
+      if (veteran && this.act('FLEET_REHIRE_VETERAN', s.rehireCrew(veteran.id, e.id)).ok) {
+        this.report.hires += 1;
+        return;
+      }
+      const best = s.company.availableCrew.map((c, i) => ({ i, v: c.attributes.command - c.wage / 10 })).sort((a, b) => b.v - a.v)[0];
+      if (best && this.act('FLEET_HIRE', s.hireToFleet(e.id, best.i)).ok) this.report.hires += 1;
+    });
+  }
+
+  manageService() {
+    const s = this.session;
+    if (!operatingEligible(s) || !s.fleet.length || s.company.cash < this.reserve() + 3000) return;
+    const view = s.getServiceView();
+    if (view.active) {
+      const entry = s.getFleetShip(view.active.entryId);
+      if (s.campaignPace === 'long' && !view.renewal && view.termsProven > 0 && view.active.slot === 0) {
+        this.act('RENEW_ARCLIGHT', s.setServiceRenewal(DAYS_PER_YEAR));
+      }
+      if (!view.standbyBlocker && view.nextDeparture <= s.day + 1
+        && (entry.holdUntil > view.nextDeparture + SERVICE_ROUTE.departureGrace
+          || entry.ship.travelPlan?.daysRemaining > view.nextDeparture + SERVICE_ROUTE.departureGrace - s.day)) {
+        this.act('STANDBY_MARROW', s.reserveServiceCover());
+      }
+      return;
+    }
+    if (view.blocker) return;
+    for (const entry of view.candidates) {
+      if (entry.blocker) continue;
+      const term = entry.terms.find((q) => q.key === 'standard' && !q.blocker && q.score > q.target)
+        ?? entry.terms.find((q) => q.key === 'discount' && !q.blocker && q.score > q.target)
+        ?? entry.terms.find((q) => q.key === 'packet' && !q.blocker && q.score > q.target);
+      if (!term) continue;
+      s.setFleetOrder(entry.id, 'repairBelow', 70);
+      this.act('BID_SUPPLY_RUN', s.bidForService(entry.id, term.key));
+      return;
+    }
+  }
+
+  serviceYardHop() {
+    const s = this.session;
+    if (!operatingEligible(s) || s.serviceBook.firstProvenDay || s.region !== 'reach' || s.serviceBook.active
+      || SERVICE_ROUTE.ports.includes(s.ship.location) || s.company.cash < Math.max(3000, s.dailyWages * 5)) return null;
+    return this.nextHopToward(SERVICE_ROUTE.ports[0]) ?? this.nextHopToward(SERVICE_ROUTE.ports[1]);
+  }
+
+  // Cash the careful bot keeps on hand: two loan payments plus two weeks of wages.
+  // Trade on the side: sell anything that shows a profit (or has sat too
+  // long), and fill spare hold with whatever the next stop should want.
+  sellGoods() {
+    const s = this.session;
+    const view = s.getMarketView();
+    const atTarget = this.tradeDest === s.ship.location;
+    view.goods.filter((g) => g.maxSell > 0).forEach((g) => {
+      const q = Trade.quote(s, s.ship.location, g.id, g.maxSell, 'sell');
+      const stale = s.day - (s.market.hold[g.id]?.since ?? s.day) > 20;
+      const floor = atTarget ? 0.9 : 1.05;
+      if (q.avg >= g.avgCost * floor || stale || s.company.cash < this.reserve() / 2) this.act(`SELL_${g.id}`, s.sellGoods(g.id, 'max'));
+    });
+    if (!Trade.holdUsed(s)) this.tradeDest = null;
+  }
+
+  // Buy for a known market at the destination, sized so the price walk
+  // there still leaves a margin.
+  buyGoodsFor(dest, contract = null) {
+    const s = this.session;
+    if (!dest || s.ship.travelPlan || Trade.holdUsed(s)) return;
+    const run = Trade.bestRun(s, s.ship.location, dest);
+    if (!run || run.margin / run.buy < 0.15) return;
+    const budget = Math.min(s.company.cash * 0.5, s.company.cash - this.reserve() - 5000);
+    if (budget < run.buy * 10) return;
+    const room = s.getCargoCapacity() - Trade.holdUsed(s) - Trade.reservedFor(s, contract);
+    const keep = Math.floor(Trade.normalStock(dest, run.good) * 2 * (1 - (run.buy * 1.1) / run.sell) / TRADE_RULES.stockImpact);
+    const qty = Math.min(Trade.maxBuy(s, run.good), room, keep, Math.floor(budget / (run.buy * 1.1)));
+    if (qty >= 10) {
+      const r = this.act(`BUY_${run.good}`, s.buyGoods(run.good, qty));
+      if (r.ok) { this.report.trades = (this.report.trades ?? 0) + 1; this.tradeDest = dest; }
+    }
+  }
+
+  reserve() {
+    const s = this.session;
+    return s.loan.weeklyPayment * 2 + (s.dailyWages + s.fleetWages + s.officeDailyCosts) * 14 + 4000;
+  }
+
+  manageLoan() {
+    const s = this.session;
+    if (s.loan.balance <= 0) return;
+    const spare = s.company.cash - this.reserve() - 25000;
+    if (spare > 5000) this.act('PAY_LOAN', s.payLoanExtra(spare));
+  }
+
+  buyModules() {
+    const s = this.session;
+    if (!s.currentSystem.yard) return;
+    for (const id of MODULE_PRIORITY) {
+      if (s.hasModule(id) || s.getModuleBlocker(id)) continue;
+      if (s.company.cash - MODULES[id].price < this.reserve() + 10000) return;
+      if (this.act(`BUY_${id}`, s.buyModule(id)).ok) this.report.modulesBought += 1;
+    }
+  }
+
+  pickBestMission(destination = null) {
+    const s = this.session;
+    const repairRate = s.getRepairQuote('HULL').costPerPoint;
+    const scored = s.contractBoard.contracts
+      .filter((c) => !destination || c.destination === destination)
+      .map((c) => ({ c, q: s.getContractQuote(c) }))
+      .filter(({ c, q }) => !q.blocker && (this.style === 'reckless' || !q.illegal || Boolean(s.debtRecovery.opened && c.shadowBroker)))
+      .map(({ c, q }) => {
+        if (this.style === 'reckless') return { contract: c, score: q.payout };
+        const pFail = Math.max(0, 1 - q.chance / 100 - 0.2);
+        const score = q.expected - q.wages - q.fuelCost - q.robotCost - q.provisionCost - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
+        const homeward = !Derelict.isAdrift(s) ? 1 : c.destination === DERELICT_RULES.station ? 1.8 : systemById[DERELICT_RULES.station].connectedSystems.includes(c.destination) ? 1 : 0.6;
+        const trial = operatingEligible(s) && !s.serviceBook.termsProven && !s.serviceBook.active && isCorridorTrial(c);
+        return { contract: c, score: (score / q.days) * (score > 0 ? homeward * (trial ? 1.35 : 1) : 1) };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score);
     return scored[0]?.contract ?? null;
   }
 }

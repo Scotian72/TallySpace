@@ -1,13 +1,168 @@
-export function createBotReport(seed, daysRequested) {
-  return { seed, daysRequested, daysCompleted: 0, stopReason: 'NOT_STARTED', finalCash: 0, finalFuel: 0, finalLocation: '', missionsAccepted: 0, missionsCompleted: 0, missionsFailed: 0, totalMissionsCompleted: 0, careerXP: 0, encountersResolved: 0, repairsPerformed: 0, restsPerformed: 0, refuelsPerformed: 0, warnings: [], invariantFailures: [], last50EventLogEntries: [] };
+import { warrantReport } from '../engine/PirateWarrants.js';
+import { serviceAccounts } from '../engine/ServiceRoutes.js';
+import { commandReadiness } from '../engine/CrewCareer.js';
+import { OUTER_DEMAND_ROUTES } from '../data/outerDemand.js';
+import { accountsView } from '../engine/FrontierAccounts.js';
+
+const publicRescues = (session) => Object.values(session?.reach?.patrolSafety ?? {}).reduce((sum, region) => sum + region.rescues, 0);
+
+export function createBotReport(seed, daysRequested, session) {
+  return {
+    seed, daysRequested, daysCompleted: 0, stopReason: 'NOT_STARTED',
+    startDay: session?.day ?? 1, startCash: session?.company?.cash ?? 0, startStats: { s: session?.stats?.missionsSucceeded ?? 0, p: session?.stats?.missionsPartial ?? 0, f: session?.stats?.missionsFailed ?? 0, passed: session?.stats?.opportunitiesPassed ?? 0, abandoned: session?.stats?.missionsAbandoned ?? 0, fleetBattles: session?.stats?.fleetCombatCompleted ?? 0, fleetDistress: session?.stats?.fleetDistressCalls ?? 0, fleetRelief: session?.stats?.fleetCombatRelief ?? 0, fleetSupport: session?.stats?.fleetSupportDispatches ?? 0 },
+    startPublicRescues: publicRescues(session),
+    finalCash: 0, finalFuel: 0, finalIntegrity: 0, finalLocation: '', finalCrew: 0, lowestCash: session?.company?.cash ?? 0,
+    delegatedJobLeads: 0, localCommissions: 0,
+    missionsAccepted: 0, missionsSucceeded: 0, missionsPartial: 0, missionsFailed: 0, totalMissionsCompleted: 0,
+    careerXP: 0, repairsPerformed: 0, restsPerformed: 0, refuelsPerformed: 0, droneSorties: 0, flightRestocks: 0, formationBattles: 0, escortedRounds: 0, crewQuit: 0, hires: 0, modulesBought: 0, shipsBought: 0, fleetBought: 0, eventsResolved: 0, kinds: {},
+    status: 'playing', endReason: null, paidOffDay: null, loanBalance: 0, reputation: 0, score: 0, grade: '',
+    warnings: [], invariantFailures: [], last50EventLogEntries: []
+  };
 }
 
-export function finalizeBotReport(report, { company, ship }) {
+export function finalizeBotReport(report, session) {
+  const { company, ship } = session;
   report.finalCash = company.cash;
   report.finalFuel = ship.fuel;
+  report.finalIntegrity = ship.integrity;
   report.finalLocation = ship.location;
-  report.totalMissionsCompleted = ship.totalMissionsCompleted;
+  report.finalCrew = company.crew.length;
+  // Counted from the session's stats: ship history is capped and resets when you change ships.
+  const st = session.stats;
+  report.missionsSucceeded = st.missionsSucceeded - report.startStats.s;
+  report.missionsPartial = st.missionsPartial - report.startStats.p;
+  report.missionsFailed = st.missionsFailed - report.startStats.f;
+  report.missionsAbandoned = st.missionsAbandoned - report.startStats.abandoned;
+  report.opportunitiesPassed = st.opportunitiesPassed - report.startStats.passed;
+  report.totalMissionsCompleted = report.missionsSucceeded + report.missionsPartial + report.missionsFailed;
   report.careerXP = company.crew.reduce((sum, crew) => sum + (crew.experience ?? 0), 0);
-  report.last50EventLogEntries = (company.eventLog ?? []).slice(0, 50);
+  report.crewQuit = session.stats.crewQuit;
+  report.crewRetired = session.stats.crewRetired;
+  report.formerCrewEmployed = session.crewDepartures.cases.filter(({ person, employer }) => person && employer).length;
+  report.status = session.status;
+  report.endReason = session.endReason;
+  report.paidOffDay = session.stats.payoffCareer?.day ?? session.loan.paidOffDay;
+  report.loanBalance = Math.round(session.loan.balance);
+  report.loanDeferralDay = session.loan.deferral?.day ?? null;
+  report.defaults = session.debtRecovery.cases;
+  report.loanInDefault = session.debtRecovery.opened !== null;
+  report.portBribes = session.debtRecovery.bribes;
+  report.shadowFittings = Object.keys(session.shadowFittings).length;
+  report.lenderPursuit = { ...session.getRecoveryPursuit(), spent: session.recoveryPursuit.spent };
+  report.pirateWarrants = warrantReport(session).filter(({ outcome }) => outcome && outcome !== 'expired');
+  report.wageArrears = session.getWageArrears().total;
+  report.fleetSize = session.fleet?.length ?? 0;
+  report.fleetJobs = { ...(session.stats.fleetJobs ?? { succeeded: 0, partial: 0, failed: 0 }) };
+  report.fleetProfit = (session.fleet ?? []).reduce((a, e) => a + e.totals.income - e.totals.costs, 0);
+  report.fleetCalls = session.stats.fleetCalls ?? 0;
+  report.fleetThefts = session.stats.fleetThefts ?? 0;
+  report.protectionIncome = session.stats.protectionIncome ?? 0;
+  report.bountyDefections = session.stats.bountyDefections ?? 0;
+  report.fleetRecovered = session.stats.fleetRecovered ?? 0;
+  report.flightDeck = { sorties: st.wingSorties ?? 0, scouts: st.wingScouts ?? 0, losses: st.wingLosses ?? 0 };
+  report.robotics = { units: session.robotics.units.length, dutyDays: st.robotDutyDays ?? 0,
+    repairs: st.robotRepairPoints ?? 0, crewProtected: st.robotCrewProtected ?? 0,
+    specialists: session.robotics.recruited.length, petition: session.robotics.petition?.result ?? null };
+  report.contacts = {
+    verge: session.contacts.border?.status ?? null, reliefBy: session.contacts.border?.deliveredBy ?? null,
+    tender: session.contacts.exchange?.status ?? null, permit: session.contacts.exchange?.permit ?? null
+  };
+  const stalls = new Set(session.getDemandView().filter(({ fundingBlocker, pickupBlocker }) => fundingBlocker || pickupBlocker?.includes('fund')).map(({ id }) => id));
+  report.demand = Object.fromEntries(Object.entries(session.demand).map(([id, { tender, receipt, accounts, competition }]) =>
+    [id, { phase: tender?.phase ?? null, receipt, accounts: { ...accounts }, underfunded: stalls.has(id),
+      owner: competition.owner, carrierModel: competition.firms.primary.model, escortJobs: competition.firms.primary.escorts }]));
+  report.fleetCommand = (session.fleetCommand?.groups ?? []).map(({ name, delivered, income, costs }) => ({ name, delivered, income, costs }));
+  const rival = session.reach?.rival;
+  report.rival = rival ? (rival.status === 'gone' ? `${rival.outcome}@${rival.goneDay}` : `${rival.status} ${Math.round(rival.strength)}`) : '-';
+  report.rivalSnipes = session.stats.rivalSnipes ?? 0;
+  const service = session.serviceBook;
+  report.service = {
+    bidsWon: service.bidsWon, bidsLost: service.bidsLost, firstProvenDay: service.firstProvenDay,
+    termsProven: service.termsProven, onTime: service.active?.onTime ?? service.lastTerm?.onTime ?? 0,
+    trials: session.getServiceView().trial,
+    lastAccounts: serviceAccounts(service.lastTerm), activeAccounts: serviceAccounts(service.active)
+  };
+  const { playerDeliveries, carrierDeliveries, yardOrdersFilled, oreRouteDeliveries } = session.supplyChain;
+  report.cinder = { playerDeliveries, carrierDeliveries, yardOrdersFilled, oreRouteDeliveries };
+  report.mining = Object.values(session.mining.claims).reduce((out, claim) => {
+    out.sold += claim.sold;
+    out.lost += claim.lost;
+    out.receipts += claim.manual.receipts + claim.fleet.receipts;
+    out.costs += claim.setup;
+    out.hired += claim.manual.escort + claim.fleet.escort;
+    for (const account of [claim.manual, claim.fleet, claim.companyEscort]) {
+      out.costs += Object.entries(account).reduce((cost, [key, value]) => key === 'receipts' ? cost : cost + value, 0);
+    }
+    return out;
+  }, { sold: 0, lost: 0, receipts: 0, costs: 0, hired: 0 });
+  report.miningWatch = Object.values(session.mining.patrols).reduce((out, watch) => {
+    out.cost += Object.values(watch.accounts).reduce((sum, value) => sum + value, 0);
+    for (const field of ['eligible', 'covered', 'quotes', 'raids', 'repelled']) out[field] += watch[field];
+    return out;
+  }, { cost: 0, eligible: 0, covered: 0, quotes: 0, raids: 0, repelled: 0 });
+  report.gateJumps = session.stats.gateJumps ?? 0;
+  report.licensed = Boolean(session.gateLicence);
+  report.characters = Object.entries(session.characters ?? {}).map(([id, st]) => `${id}:${st.stage}${st.status === 'left' ? 'x' : ''}`).join(',');
+  const roster = [...session.company.crew, ...(session.fleet ?? []).flatMap(({ crew }) => crew)];
+  report.commandQualified = roster.filter((person) => commandReadiness(person).ready).length;
+  report.trainingCompleted = roster.reduce((sum, person) => sum + (person.career?.courses ?? 0), 0);
+  report.endorsements = roster.reduce((sum, person) => sum + Object.values(person.career?.credentials ?? {}).filter(({ awarded }) => awarded).length, 0);
+  report.maxCrewLevel = Math.max(0, ...roster.map(({ level }) => level));
+  report.uncharted = Object.fromEntries(Object.entries(session.uncharted.regions).map(([id, state]) => [id,
+    { reached: state.charted, base: state.base, returned: state.returned, shortageDays: state.shortageDays, wreck: state.wreck }
+  ]));
+  const outpost = session.outposts.project;
+  report.outpost = { port: outpost?.port ?? null, opened: outpost?.opened ?? null, deliveries: outpost?.deliveries ?? 0,
+    workDays: outpost?.workDays ?? 0, spending: outpost?.spending ?? 0, rivalClaims: Object.values(session.outposts.races).filter(({ claimed }) => claimed).length };
+  const station = outpost?.station;
+  report.frontierStation = { opened: station?.opened ?? null, made: station?.made ?? 0, sales: station?.sold ?? 0,
+    income: station?.income ?? 0, repelled: station?.repelled ?? 0, breaches: station?.breaches ?? 0 };
+  const colony = outpost?.colony;
+  report.frontierColony = { opened: colony?.opened ?? null, population: colony?.population ?? 0, health: colony?.health ?? 0,
+    shortageDays: colony?.shortageDays ?? 0, produced: colony?.produced ?? 0, sold: colony?.sold ?? 0, income: colony?.income ?? 0 };
+  const accounts = outpost ? accountsView(outpost, session.day) : null;
+  report.frontierCommerce = { food: outpost?.commerce?.sold.food ?? 0, water: outpost?.commerce?.sold.water ?? 0,
+    parts: outpost?.commerce?.sold.parts ?? 0, sales: accounts?.sales ?? 0, net: accounts?.net ?? 0 };
+  report.surveyExpeditions = Object.values(session.surveyCharts.expeditions).map(({ outcome, cost }) => ({ outcome, cost }));
+  report.surveyFixes = Object.values(session.surveyCharts.records).reduce((sum, record) => sum + record.fixes.length, 0);
+  report.surveyCrossings = Object.values(session.surveyCharts.records).filter((record) => record.filed).length;
+  report.hiringPlacements = { ...session.hiringBoard.totals };
+  const outerFirms = OUTER_DEMAND_ROUTES.flatMap(({ id }) => Object.values(session.demand[id].competition.firms));
+  report.outerFreight = {
+    npcDeliveries: outerFirms.reduce((sum, firm) => sum + firm.full, 0),
+    closures: outerFirms.filter(({ model }) => model === 'closed').length,
+    pivots: outerFirms.filter(({ model }) => model === 'escort').length
+  };
+  report.officers = [...session.company.crew, ...(session.fleet ?? []).flatMap((e) => e.crew)].filter((c) => c.post).map((c) => `${c.post[0]}${Math.min(999, c.postDays?.[c.post] ?? 0)}`).join(',');
+  report.reputation = session.reputation;
+  const career = session.getCareer();
+  report.score = career.score;
+  report.grade = career.grade;
+  const d = session.derelict;
+  report.derelict = d ? `${d.status}${d.endedDay ? `@${d.endedDay}` : ` ${Math.max(0, d.deorbitDay - session.day)}d left`}${d.status === 'rescued' ? ` (${d.deorbitDay - d.endedDay} spare)` : ''} suite:${d.salvage.surveySuite[0]}` : null;
+  report.heat = Math.round(session.heat ?? 0);
+  report.shadowJobs = session.stats.shadowJobs ?? 0;
+  report.fines = session.stats.fines ?? 0;
+  report.remoteBattles = (session.stats.fleetCombatCompleted ?? 0) - report.startStats.fleetBattles;
+  report.remoteDistress = (session.stats.fleetDistressCalls ?? 0) - report.startStats.fleetDistress;
+  report.remoteRelief = (session.stats.fleetCombatRelief ?? 0) - report.startStats.fleetRelief;
+  report.remoteSupport = (session.stats.fleetSupportDispatches ?? 0) - report.startStats.fleetSupport;
+  report.publicRescues = publicRescues(session) - report.startPublicRescues;
+  report.fightLine = Object.entries(report.fights ?? {}).map(([k, n]) => `${k[0]}${n}`).join(',');
+  const tr = session.stats.trade ?? {};
+  report.tradeProfit = Math.round(tr.profit ?? 0);
+  report.tradeLine = report.trades ? `${report.trades}x ${Math.round((tr.profit ?? 0) / 1000)}k` : '';
+  const fac = session.factions;
+  const copperhead = fac.crises.copperhead;
+  report.copperhead = { side: copperhead.side, winner: copperhead.winner, aid: copperhead.aidForwarded, balance: copperhead.balance };
+  report.factionLine = fac ? [
+    Object.entries(fac.standing).map(([k, v]) => `${k[0].toUpperCase()}${Math.round(v)}`).join(' '),
+    ...Object.entries(fac.crises).filter(([, c]) => c.status !== 'waiting').map(([id, c]) => `${id.slice(0, 3)}:${c.status === 'over' ? c.winner[0].toUpperCase() : 'open'}${c.side ? `/${c.side[0]}` : ''}`)
+  ].join(' ') : '';
+  report.points = `${session.stats.pointsPassed ?? 0}/${session.stats.pointsAvoided ?? 0}`;
+  report.approachLine = Object.entries(report.approaches ?? {}).map(([k, n]) => `${k[0]}${n}`).join(',');
+  report.kindsLine = Object.entries(report.kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k.split(' ')[0].slice(0, 5)}${n}`).join(',');
+  report.last50EventLogEntries = company.eventLog.slice(0, 50);
+  report.warnings = report.warnings.slice(-50);
   return report;
 }
