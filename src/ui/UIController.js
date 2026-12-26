@@ -6,6 +6,7 @@ import { COMPANIES, COMPANY_BY_ID, COMPANY_TIERS } from '../data/companies.js';
 import { companyOffer } from './CompanyWork.js';
 import { informedBid, investigationPanel, profileLink, profilesPanel } from './IntelligenceUI.js';
 import { tugPanel } from './TugUI.js';
+import { salvageCompanyPanel } from './SalvageCompanyUI.js';
 import { towCapacity } from '../engine/TugOperations.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
@@ -436,6 +437,8 @@ export default class UIController {
 
   dispatch(action, arg, target) {
     if (action === 'goto-tab') { this.showTab(arg); return; }
+    if (action === 'salvage-sale-review') { this.salvageSale = arg; this.onAction('render'); return; }
+    if (action === 'salvage-sell') this.salvageSale = null;
     if (action === 'intel-profile' || action === 'intel-profile-select') {
       this.intelProfile = arg;
       if (this.activeTab === 'reach') this.onAction('render');
@@ -1979,6 +1982,8 @@ export default class UIController {
           ${!this.mapOverview && known && s.fleet.length ? this.dispatchPanel(s, mapDispatch, this.mapSelection, remotePlot) : ''}
           ${map}
           <a class="link-btn" href="#tug-operations">Tug dispatch ▸</a>
+          <a class="link-btn" href="#salvage-company">Salvage company ▸</a>
+          ${salvageCompanyPanel(s, viewRegion, this.salvageSale)}
           ${tugPanel(s, this.mapOverview ? null : viewRegion, this.tugDraft)}
           ${this.wreckRegistryPanel(s, this.mapOverview ? null : viewRegion)}
           ${this.raidWarrantsPanel(s, this.mapOverview ? null : viewRegion)}

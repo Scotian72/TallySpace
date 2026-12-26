@@ -28,34 +28,47 @@ const securedSpace = 2;
 const holdingLimit = 3;
 const safeCustodyDays = 12;
 const labels = { raiders: 'Raider hull', bounty: 'Wanted cutter', convoy: 'Convoy escort', 'orthean-picket': 'Directorate picket',
-  'trade-patrol': 'Patrol cutter', 'trade-frigate': 'Navy frigate' };
-const lawful = (kind) => ['raiders', 'bounty'].includes(kind);
+  'trade-patrol': 'Patrol cutter', 'trade-frigate': 'Navy frigate', derelict: 'Abandoned workboat', freighter: 'Abandoned freighter' };
+const lawful = (kind) => ['raiders', 'bounty', 'derelict', 'freighter'].includes(kind);
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 const short = (port) => systemById[port].short;
 
 export const newSalvageRegistry = () => ({ next: 1, sites: [], custody: [], prize: null });
 export const custodySpace = (s) => (s.salvageRegistry?.custody.length ?? 0) * securedSpace;
 
+function fileBearing(s, record) {
+  const { sites } = s.salvageRegistry;
+  const canDiscard = ({ id, expires, recovered }) => !s.tugHasWreck?.(id) && (recovered || expires < s.day);
+  if (sites.length >= recent && !sites.some(canDiscard)) return null;
+  const id = s.salvageRegistry.next++;
+  const site = { ...record, id, day: s.day, expires: s.day + timeToDrift, recovered: null };
+  sites.unshift(site);
+  if (sites.length > recent) sites.splice(sites.findLastIndex(canDiscard), 1);
+  return site;
+}
+
+export function surveyBearing(s, { from, to, scout, seed, cost, hull, drive, large, name }) {
+  return fileBearing(s, { from, to, name, kind: large ? 'freighter' : 'derelict', seed, hull, drive, people: 0,
+    registered: false, parts: large ? 22 : 12, metal: large ? 25 : 16, survey: { scout, cost } });
+}
+
 // A truce alone leaves each ship with its crew and property. A disabled crew
 // has a limited window while rescue beacons and recovery tugs converge.
 export function noteDisabledHull(s, fight) {
   if (fight.enemyHull > 24 && fight.enemyDrive >= 40) return null;
-  const board = s.salvageRegistry;
   const from = s.ship.travelPlan?.from ?? s.ship.location;
   const to = s.ship.travelPlan?.to ?? from;
-  const canDiscard = ({ id, expires, recovered }) => !s.tugHasWreck?.(id) && (recovered || expires < s.day);
-  if (board.sites.length >= recent && !board.sites.some(canDiscard)) return null;
   const kind = Object.hasOwn(labels, fight.enemy) ? fight.enemy : 'raiders';
   const registered = !lawful(kind);
   const type = labels[kind];
-  const id = board.next++;
+  const id = s.salvageRegistry.next;
   const name = type + ' ' + (7300 + id);
   const seed = hashString(`${s.rng.seed}|${id}|${s.day}|${from}|${kind}`) || 1;
-  board.sites.unshift({ id, name, from, to, day: s.day, expires: s.day + timeToDrift, registered, kind, seed,
+  const site = fileBearing(s, { name, from, to, registered, kind, seed,
     hull: clamp(Math.round(fight.enemyHull), 1, 100), drive: clamp(Math.round(fight.enemyDrive), 0, 100),
     people: 1 + Number(fight.enemyHull > 30 && seed % 3 === 0),
-    parts: fight.enemyHull > 50 ? 14 : 8, metal: fight.enemyHull > 50 ? 17 : 11, recovered: null });
-  if (board.sites.length > recent) board.sites.splice(board.sites.findLastIndex(canDiscard), 1);
+    parts: fight.enemyHull > 50 ? 14 : 8, metal: fight.enemyHull > 50 ? 17 : 11 });
+  if (!site) return null;
   s.ship.historyLog.unshift(`Day ${s.day}: Disabled ${name} on the ${systemById[from].short} approach.`);
   s.ship.historyLog.length = Math.min(100, s.ship.historyLog.length);
   return name;
@@ -301,11 +314,12 @@ export function prizeView(s) {
   const cap = operatorHullLimit(s.fleetCommand.chartered);
   const suitable = claimPort(s, prize, prize.port);
   const transfer = at && !suitable ? recoveryYard(s, prize) : null;
-  const blocker = !at ? 'Meet the hull at its berth first.' : !suitable ? licensed ? 'A lawful shipyard must register this claim.'
+  const titleBlocker = !berthed ? 'Wait for the hull to reach its berth.' : !suitable ? licensed ? 'A lawful shipyard must register this claim.'
     : 'This is stolen property. Only an off-book berth will commission it.'
     : s.fleet.length + 1 >= cap ? `Your operator licence covers ${cap} ships.`
     : s.company.cash < fee ? `The title requires ${money(fee)} in cash.` : null;
-  return { custody, prize: { ...prize, berthed, at, licensed, suitable, fee, transfer, blocker } };
+  const blocker = !at ? 'Meet the hull at its berth first.' : titleBlocker;
+  return { custody, prize: { ...prize, berthed, at, licensed, suitable, fee, transfer, blocker, titleBlocker } };
 }
 
 export function settlePrizes(s) {
@@ -343,7 +357,8 @@ export function recoverPrize(s, action, id) {
     return action === 'board' ? board(s, wreck) : takeTow(s, wreck);
   }
   const { prize } = prizeView(s);
-  if (!prize || !prize.at) return s.say('Meet the prize at its berth first.', false);
+  const remote = action === 'claim-company' && prize?.licensed && prize?.recovery;
+  if (!prize || (!prize.at && !remote)) return s.say('Meet the prize at its berth first.', false);
   if (action === 'abandon') {
     s.salvageRegistry.prize = null;
     return s.say(`${prize.name} was released to the harbor master.`);
@@ -355,8 +370,9 @@ export function recoverPrize(s, action, id) {
     Object.assign(s.salvageRegistry.prize, { port: prize.transfer.port, due });
     return s.say(`Recovery tug booked for ${short(prize.transfer.port)} by day ${due}.`);
   }
-  if (action !== 'claim' || prize.blocker) return s.say(prize.blocker ?? 'Choose an available prize action.', false);
-  const frame = prize.kind === 'trade-frigate' || prize.kind === 'orthean-picket' ? 'medium' : 'light';
+  const unavailable = remote ? prize.titleBlocker : prize.blocker;
+  if ((!remote && action !== 'claim') || unavailable) return s.say(unavailable ?? 'Choose an available prize action.', false);
+  const frame = prize.kind === 'freighter' ? 'heavy' : ['trade-frigate', 'orthean-picket'].includes(prize.kind) ? 'medium' : 'light';
   const ship = buildShip({ design: { frame }, name: prize.name, registry: `${prize.licensed ? 'SR' : 'OFF'}-${prize.id}`,
     condition: clamp(Math.round((prize.hull + prize.drive) / 2), 30, 64), location: prize.port,
     ageYears: 14 + prize.id % 16, day: s.day });
@@ -365,10 +381,13 @@ export function recoverPrize(s, action, id) {
   ship.fuel = Math.min(ship.fuel, 12);
   ship.prizeTitle = prize.licensed ? 'registered-salvage' : 'off-book';
   ship.shipValue = Math.round(ship.shipValue * (prize.licensed ? 0.57 : 0.39));
+  if (prize.licensed && prize.recovery) ship.salvageAccount = { wreck: prize.id, scout: prize.recovery.scout, survey: prize.recovery.survey,
+    tow: prize.recovery.tow, title: prize.fee, repair: 0, upkeep: 0 };
   const entry = addPrizeShip(s, ship, prize.fee, prize.licensed);
   if (!prize.licensed) recordRaid(s, prize.port, entry.id, 3);
   s.salvageRegistry.prize = null;
-  return s.say(`${ship.name} joined your fleet for ${money(prize.fee)} under ${prize.licensed ? 'a lawful salvage title' : 'an off-book title'}. Assign a crew and repair the drive.`);
+  const next = remote ? 'The yard can refit the hull for work or resale.' : 'Assign a crew and repair the drive.';
+  return s.say(`${ship.name} joined your fleet for ${money(prize.fee)} under ${prize.licensed ? 'a lawful salvage title' : 'an off-book title'}. ${next}`);
 }
 
 export function loadSalvageRegistry(raw, day) {
@@ -387,7 +406,9 @@ export function loadSalvageRegistry(raw, day) {
       registered: kind ? !lawful(kind) : row.registered === true, kind, parts: row.parts, metal: row.metal, recovered,
       seed: validDay(row.seed, 0xffffffff) ? row.seed : null, hull: kind && validDay(row.hull, 100) ? row.hull : null,
       drive: Number.isInteger(row.drive) && row.drive >= 0 && row.drive <= 100 ? row.drive : 0,
-      people: kind && !recovered && [1, 2].includes(row.people) ? row.people : 0, towFailed: row.towFailed === true });
+      people: kind && !recovered && [1, 2].includes(row.people) ? row.people : 0, towFailed: row.towFailed === true,
+      survey: typeof row.survey?.scout === 'string' && Number.isSafeInteger(row.survey.cost) && row.survey.cost >= 0
+        ? { scout: row.survey.scout.slice(0, 80), cost: Math.min(1e8, row.survey.cost) } : null });
     ids.add(row.id);
     board.next = Math.max(board.next, row.id + 1);
   }
@@ -405,6 +426,10 @@ export function loadSalvageRegistry(raw, day) {
     const from = knownPort(prize.from) && systemById[prize.from].connectedSystems.includes(prize.port) ? prize.from : null;
     board.prize = { id: prize.id, name: prize.name.slice(0, 70), kind: prize.kind, port: prize.port, from,
       taken: prize.taken, hull: prize.hull, drive: prize.drive, due: !from && validDay(prize.due, day + 365) && prize.due > day ? prize.due : null };
+    if (prize.recovery && ['survey', 'tow'].every((key) => Number.isSafeInteger(prize.recovery[key]) && prize.recovery[key] >= 0)) {
+      board.prize.recovery = { scout: String(prize.recovery.scout ?? '').slice(0, 80),
+        survey: Math.min(1e8, prize.recovery.survey), tow: Math.min(1e8, prize.recovery.tow) };
+    }
     board.next = Math.max(board.next, prize.id + 1);
   }
   if (validDay(raw?.next, 100000000)) board.next = Math.max(board.next, raw.next);

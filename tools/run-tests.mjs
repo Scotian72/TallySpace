@@ -12438,10 +12438,17 @@ test('TUG2 an armed company escort travels with the tug and both ships’ costs 
   const receipt = finishTugJob(g);
   assert.equal(receipt.repelled, 1);
   assert.equal(receipt.paid, offer.fee);
+  assert.ok(receipt.ammo > 0 && receipt.damage > 0);
   assert.ok(receipt.costs.wages > 5000);
   assert.equal(g.getFleetShip(escort.id).ship.location, offer.to);
   assert.equal(g.getFleetShip(tug.id).ship.location, offer.to);
   assert.equal(roundTrip(g).tugBook.receipts[0].net, receipt.net);
+  const ammo = g.getTowSupport(escort.id);
+  assert.ok(ammo.loaded < ammo.guns && ammo.cost > 0);
+  const cash = g.company.cash;
+  assert.ok(g.towSupportAction('rearm', escort.id).ok);
+  assert.equal(g.company.cash, cash - ammo.cost);
+  assert.equal(roundTrip(g).getTowSupport(escort.id).loaded, ammo.guns);
 });
 
 test('TUG3 a reserved wreck can be towed intact or stripped, and the flagship collects stored salvage at its berth', () => {
@@ -12471,6 +12478,74 @@ test('TUG3 a reserved wreck can be towed intact or stripped, and the flagship co
       assert.equal(g.tugBook.bins['arclight-yard'], undefined);
     }
   }
+});
+
+test('SVB1 a scout finds a wreck, a company escort expends ammunition, and a repaired prize sells for a verified margin', () => {
+  let g = newFleetCommandGame({ seed: 1855, shipCount: 4, hulls: ['pathfinder', 'shoalTractor', 'warden'] });
+  const [scout, tug, escort] = g.fleet.map((entry) => {
+    entry.ship.fuel = g.fleetView(entry).getFuelCapacity();
+    return entry.id;
+  });
+  assert.match(g.startSalvageSearch(tug, 'reach').message, /Fit a survey array/);
+  assert.ok(g.startSalvageSearch(scout, 'reach').ok);
+  g.advanceDay();
+  g = roundTrip(g);
+  for (let i = 0; g.salvageCompany.searches.length && i < 15; i++) play(g, 1);
+  const study = g.salvageCompany.attempts[0];
+  assert.ok(study.wreck && study.cost > 0);
+  assert.ok(g.dispatchTug('tow|' + study.wreck, tug, escort).ok);
+  const recovery = finishTugJob(g);
+  assert.equal(recovery.failure, null);
+  assert.ok(recovery.ammo > 0 && recovery.damage > 0);
+  g = roundTrip(g);
+  const prize = g.getPrizeRecovery().prize;
+  assert.equal(prize.recovery.survey, study.cost);
+  assert.equal(prize.recovery.tow, -recovery.net);
+  assert.ok(g.recoverPrize('claim-company', prize.id).ok);
+  let stock = g.getSalvageCompany('reach').projects[0];
+  const initial = stock.quote.value;
+  const cash = g.company.cash;
+  assert.ok(g.serviceHull(stock.id, 'salvage-refit').ok);
+  assert.equal(g.company.cash, cash - stock.refit.cost);
+  g = roundTrip(g);
+  play(g, stock.refit.days);
+  stock = g.getSalvageCompany('reach').projects[0];
+  assert.ok(stock.ship.integrity >= 82 && stock.quote.value > initial);
+  assert.ok(stock.account.upkeep > 0);
+  assert.ok(g.sellFleetShip(stock.id, { retain: [] }).ok);
+  const receipt = roundTrip(g).salvageCompany.sales[0];
+  assert.ok(receipt.net > 0);
+  assert.equal(receipt.net, receipt.value - receipt.saleCosts - receipt.survey - receipt.tow - receipt.title - receipt.repair - receipt.upkeep);
+  assert.equal(receipt.cashNet, receipt.net - receipt.toLender);
+});
+
+test('SVB2 raiders can disable the escort, its lane stays blocked to orders, and a rescue tug brings it to a yard', () => {
+  let g = tugCareer(1851);
+  const [tug, escort] = g.fleet;
+  escort.ship.applyDamage(escort.ship.integrity - 37);
+  escort.ship.applyCompartmentDamage('engines', 40);
+  const offer = g.getTugView('reach').paid[0];
+  assert.ok(g.dispatchTug(offer.key, tug.id, escort.id).ok);
+  const failed = finishTugJob(g);
+  assert.equal(failed.paid, 0);
+  assert.equal(failed.disabled, escort.id);
+  assert.ok(failed.ammo > 0 && failed.net < 0);
+  g = roundTrip(g);
+  const e = g.getFleetShip(escort.id);
+  const days = e.ship.travelPlan.daysRemaining;
+  g.advanceDay();
+  assert.equal(e.ship.travelPlan.daysRemaining, days);
+  assert.match(g.fleetStatus(e).text, /Disabled/);
+  const quote = g.getTowSupport(e.id).disabled;
+  assert.ok(quote.fee > 0);
+  assert.ok(g.towSupportAction('emergency', e.id).ok);
+  g = roundTrip(g);
+  play(g, quote.days);
+  const repairedAt = g.getFleetShip(e.id).ship;
+  assert.equal(repairedAt.location, quote.berth);
+  assert.equal(repairedAt.travelPlan, null);
+  assert.ok(repairedAt.integrity <= 24 || repairedAt.compartments.engines <= 20);
+  assert.ok(g.serviceHull(e.id, 'overhaul').ok);
 });
 
 let failed = 0;

@@ -5,18 +5,19 @@ import { shipAge } from './ShipBuilder.js';
 import { recordOperations } from './OperatingAccounts.js';
 import { impoundBlocker } from './DebtRecovery.js';
 import { fleetView, spend, yardDutyBlocker } from './Fleet.js';
+import { refitQuote, refitTarget } from './SalvageCompany.js';
 
 export function restoreHullService(ship, day, auxiliary) {
   const work = ship.yardWork;
   if (ship.travelPlan || work?.port !== ship.location || !Number.isSafeInteger(work.readyDay) || work.readyDay > day + 8 ||
-    !(work.kind === 'overhaul' || (auxiliary && work.kind === 'reactivate'))) delete ship.yardWork;
+    !(work.kind === 'overhaul' || (auxiliary && (work.kind === 'reactivate' || work.kind === 'salvage-refit' && ship.salvageAccount)))) delete ship.yardWork;
   if (!auxiliary || ship.travelPlan || ship.laidUp?.port !== ship.location || !Number.isSafeInteger(ship.laidUp.since)
     || ship.laidUp.since < 1 || ship.laidUp.since > day) delete ship.laidUp;
   if (!Number.isSafeInteger(ship.overhauledDay) || ship.overhauledDay < 1 || ship.overhauledDay > day) delete ship.overhauledDay;
 }
 
 export function serviceBlocker(ship) {
-  if (ship.yardWork) return `${ship.yardWork.kind === 'overhaul' ? 'Overhaul' : 'Reactivation'} completes on day ${ship.yardWork.readyDay}.`;
+  if (ship.yardWork) return `${{ overhaul: 'Overhaul', 'salvage-refit': 'Salvage refit', reactivate: 'Reactivation' }[ship.yardWork.kind]} completes on day ${ship.yardWork.readyDay}.`;
   if (ship.laidUp) return 'Laid up at the yard. Return the ship to service before flying.';
   return null;
 }
@@ -62,10 +63,12 @@ export function serviceHull(s, id, action) {
   }
   if (action === 'reactivate' && (!entry || !ship.laidUp)) return s.say('Choose a laid-up ship to reactivate.', false);
   if (action === 'overhaul' && ship.laidUp) return s.say('Return the ship to service before commissioning an overhaul.', false);
-  if (action !== 'overhaul' && action !== 'reactivate') return s.say('Choose a yard service.', false);
-  const cost = action === 'overhaul' ? quote.overhaul : quote.activation;
+  const salvage = action === 'salvage-refit' && entry ? refitQuote(s, ship) : null;
+  if (action === 'salvage-refit' && (!salvage?.points || ship.laidUp)) return s.say('Choose a recovered hull in service that needs a salvage refit.', false);
+  if (!['overhaul', 'reactivate', 'salvage-refit'].includes(action)) return s.say('Choose a yard service.', false);
+  const cost = salvage ? salvage.cost : action === 'overhaul' ? quote.overhaul : quote.activation;
   if (cost > s.company.cash) return s.say(`The yard requires ${formatTallies(cost)} in cash.`, false);
-  ship.yardWork = { kind: action, port: ship.location, readyDay: s.day + (action === 'overhaul' ? quote.days : 1) };
+  ship.yardWork = { kind: action, port: ship.location, readyDay: s.day + (salvage?.days ?? (action === 'overhaul' ? quote.days : 1)) };
   if (entry) {
     Object.assign(entry.orders, { hold: true, sendTo: null, dispatch: null });
     entry.jobOffers = [];
@@ -81,7 +84,12 @@ export function serviceHull(s, id, action) {
 export function advanceYardWork(s) {
   for (const ship of [s.ship, ...s.fleet.map((entry) => entry.ship)]) {
     if (!ship.yardWork || ship.yardWork.readyDay > s.day) continue;
-    if (ship.yardWork.kind === 'overhaul') {
+    if (ship.yardWork.kind === 'salvage-refit') {
+      for (const key of Object.keys(ship.compartments)) ship.compartments[key] = Math.max(refitTarget, ship.compartments[key]);
+      ship.integrity = ship.compartments.hull;
+      ship.repairsPerformed += 1;
+      s.log(`${ship.name} completed its salvage refit and is available for sale.`);
+    } else if (ship.yardWork.kind === 'overhaul') {
       for (const key of Object.keys(ship.compartments)) ship.compartments[key] = Math.max(R.overhaulCondition, ship.compartments[key]);
       ship.integrity = ship.compartments.hull;
       ship.overhauledDay = s.day;

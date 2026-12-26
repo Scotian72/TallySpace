@@ -338,7 +338,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.6.95.** Recovery rigs give fitted auxiliaries a tow rating. The Bridge dispatches them to paid work or recorded wrecks with hired cover or an armed company escort. The recovery ledger includes fuel, payroll, cover and combat damage. [Tug playtest](docs/TUG-OPERATIONS-v3.6.95.md)
+**Current build, v3.6.96.** Scouts can sweep known lanes for derelicts. Remote tugs return eligible wrecks for title, refit and resale. Sales show the operating margin and the cash released after paying the lender. Escorts deter some attacks, deplete ammunition in combat and can need an emergency tow. [Salvage company playtest](docs/SALVAGE-COMPANY-v3.6.96.md)
+
+**V3.6.95.** Recovery rigs give fitted auxiliaries a tow rating. The Bridge dispatches them to paid work or recorded wrecks with hired cover or an armed company escort. The recovery ledger includes fuel, payroll, cover and combat damage. [Tug playtest](docs/TUG-OPERATIONS-v3.6.95.md)
 
 **V3.6.94.** Verified Vesta registers support a targeted or early bid subject to delivery and reputation requirements. Exposure raises the standing bar for 18 days, and Marrow can bid back at renewal. Flagship crews can take prisoners, strip wrecks or tow salvage prizes for legal registration or off-book commissioning. [Vesta and prize playtest](docs/VESTA-PRIZES-v3.6.94.md)
 

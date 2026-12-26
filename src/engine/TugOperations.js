@@ -8,7 +8,8 @@ import { claimPort } from './SalvageRegistry.js';
 import { isGateLane } from './Regions.js';
 import { isHostile } from './Factions.js';
 import { recordRaid } from './RaidResponse.js';
-import { addHeat, combatParts } from './Work.js';
+import { addHeat } from './Work.js';
+import { escortStrength, fightTow, holdOdds, interceptionOdds } from './TowCombat.js';
 import { travelDelay } from './Reach.js';
 import { holdFree, recoverCargo } from './Trade.js';
 import { formatTallies as money } from '../currency.js';
@@ -101,7 +102,7 @@ function wreckOffer(s, mode, id) {
     : !to ? 'No open local lane to a suitable berth.' : mode === 'tow' && (!wreck.kind || !(wreck.hull >= 18) || wreck.towFailed) ? 'Only strip work is possible on this hull.'
     : mode === 'tow' && (s.salvageRegistry.prize || prizeReserved(s)) ? 'Settle the current prize first.' : null;
   const big = wreck.kind === 'trade-frigate';
-  const mass = mode === 'strip' ? 2 : big ? 4 : ['orthean-picket', 'trade-patrol'].includes(wreck.kind) ? 3 : 2;
+  const mass = mode === 'strip' ? 2 : big ? 4 : ['orthean-picket', 'trade-patrol', 'freighter'].includes(wreck.kind) ? 3 : 2;
   return { key: `${mode}|${id}`, mode, name: wreck.name, wreck: id, mass, pickup: wreck.from, via: wreck.to === wreck.from ? null : wreck.to,
     to, expires: wreck.expires, fee: 0, blocker };
 }
@@ -117,17 +118,6 @@ function offer(s, key) {
 
 function risks(s, from, to, mass) {
   return clamp(Math.round((100 - Math.min(s.securityOf(from), s.securityOf(to))) * 0.64 + mass * 4 - 9), 3, 78);
-}
-
-function coverStrength(s, escort, protection) {
-  if (protection === 'hire') return 54;
-  if (!escort || escortReadiness(s, escort)) return 0;
-  return 38 + Math.min(39, combatParts(Fleet.fleetView(s, escort)).guns / 2);
-}
-
-function holdOdds(s, tug, cover, risk) {
-  const nav = Fleet.fleetView(s, tug).getBestCrew('navigation')?.effectiveSkill('navigation') ?? 40;
-  return clamp(Math.round(25 + (nav - 45) / 2 + cover - risk / 3), 8, 92);
 }
 
 function quoteLeg(s, entry, from, to, towingDays) {
@@ -185,8 +175,9 @@ export function towQuote(s, key, id, cover) {
   const wages = days * cumulative(units, (unit) => Fleet.crewPay(s, unit));
   if (s.company.cash < hireFee) return { blocker: `Contracted cover requires ${money(hireFee)} up front.` };
   const protection = cover === 'hire' ? 'hire' : escort ? 'company' : 'none';
-  return { ...spec, tug: id, escort: escort?.id ?? null, protection, holdOdds: holdOdds(s, tug, coverStrength(s, escort, protection), risk),
-    days, daysOut, rate: spec.fee, risk, hireFee, estimate: { fuel, fees, wages, net: spec.fee - fuel - fees - wages },
+  const strength = escortStrength(s, escort, protection);
+  return { ...spec, tug: id, escort: escort?.id ?? null, protection, holdOdds: holdOdds(s, tug, strength, risk),
+    days, daysOut, rate: spec.fee, risk: interceptionOdds(risk, strength), hireFee, estimate: { fuel, fees, wages, net: spec.fee - fuel - fees - wages },
     yard: short(spec.to), tugName: tug.ship.name, escortName: escort?.ship.name ?? null };
 }
 
@@ -199,7 +190,7 @@ export function dispatchTug(s, key, id, cover) {
   const job = { id: s.tugBook.next++, mode, name, tug, escort, protection, pickup, via, to, mass, fee, wreck: wreck ?? null, source: source ?? null,
     coverName: quote.escortName ?? (protection === 'hire' ? 'Hired cover' : 'Unescorted'),
     expires, started: s.day, deadline: Math.max(expires + 3, s.day + quote.days + 6), eta: s.day + quote.days, ready: s.day + 1,
-    phase: 'pickup', atBearing: !via, costs: zeroCosts(), openingFuel, attacks: 0, repelled: 0, damage: 0,
+    phase: 'pickup', atBearing: !via, costs: zeroCosts(), openingFuel, attacks: 0, repelled: 0, deterred: 0, damage: 0, ammo: 0, disabled: null,
     failure: null, paused: null };
   if (source) {
     const desk = s.tugBook.desks[source];
@@ -221,25 +212,6 @@ export function recordTugCost(s, entry, key, amount) {
   if (!job) return;
   const field = key === 'tradeBuy' ? 'stores' : Object.hasOwn(job.costs, key) ? key : 'fees';
   job.costs[field] += amount;
-}
-
-function skirmish(s, job, entries, from, to) {
-  const risk = risks(s, from, to, job.mass);
-  if (s.rng.int(1, 100) > risk) return;
-  job.attacks++;
-  const [tug, guard] = entries;
-  const strength = coverStrength(s, guard, job.protection);
-  const evaded = s.rng.int(1, 100) <= holdOdds(s, tug, strength, risk);
-  const hit = evaded && guard && strength ? guard : tug;
-  const damage = hit.ship.applyDamage(evaded ? s.rng.int(2, 5) : s.rng.int(13, 23));
-  job.damage += Math.round(damage * (Fleet.fleetView(s, hit).getRepairQuote('HULL').costPerPoint ?? 90));
-  if (evaded) {
-    job.repelled++;
-    Fleet.report(s, tug, `Raiders intercepted the tow toward ${short(to)}. ${strength ? 'Cover held the lane' : 'The captain evaded them'} and kept the casualty. ${hit.ship.name} took ${damage} hull damage.`);
-  } else {
-    job.failure = `Raiders broke the tow near ${short(to)}. ${tug.ship.name} took ${damage} hull damage.`;
-    Fleet.report(s, tug, job.failure);
-  }
 }
 
 function closeTow(s, job, entries) {
@@ -264,7 +236,10 @@ function closeTow(s, job, entries) {
   const closingFuel = cumulative(job.openingFuel, ({ id, price }) => (entries.find((unit) => unit?.id === id)?.ship.fuel ?? 0) * price);
   const fuelUsed = Math.max(0, job.costs.fuel + cumulative(job.openingFuel, (unit) => unit.units * unit.price) - closingFuel);
   const costs = Object.values(job.costs).reduce((sum, amount) => sum + amount, 0) - job.costs.fuel + fuelUsed;
-  const net = paid - costs - job.damage;
+  const net = paid - costs - job.damage - job.ammo;
+  if (!job.failure && job.mode === 'tow') {
+    s.salvageRegistry.prize.recovery = { scout: site.survey?.scout ?? '', survey: site.survey?.cost ?? 0, tow: -net };
+  }
   const result = job.failure ?? (job.mode === 'paid' ? `Tow delivered. Sponsor paid ${money(paid)}.`
     : job.mode === 'tow' ? `Hull secured at ${short(job.to)} pending title.` : `Recovered ${site.parts} parts and ${site.metal} metals stored at ${short(job.to)}.`);
   if (tug) Fleet.report(s, tug, `${result} Net after operating costs and damage allowance ${money(net)}.`);
@@ -294,7 +269,8 @@ export function advanceTugs(s) {
     if (entries.some((unit) => !unit)) job.failure ??= 'A ship left the recovery team.';
     if (job.phase === 'pickup' && s.day > job.expires) job.failure ??= 'The casualty’s pickup window closed.';
     if (s.day > job.deadline) job.failure ??= 'The recovery deadline passed.';
-    if (entries.some((unit) => unit?.ship.travelPlan)) continue;
+    if (entries.some((unit) => unit?.ship.salvageDisabled)) job.failure ??= 'A recovery ship was disabled.';
+    if (entries.some((unit) => unit?.ship.travelPlan && !unit.ship.salvageDisabled)) continue;
     if (job.failure) { closeTow(s, job, entries); continue; }
     if (s.day < job.ready) continue;
     const from = tug.ship.location;
@@ -314,7 +290,7 @@ export function advanceTugs(s) {
     if (blocked || cash > Math.max(0, s.company.cash)) { job.paused = blocked?.blocker ?? 'The company cannot fund both departures.'; continue; }
     job.paused = null;
     entries.forEach((unit, i) => Fleet.launchFleetLeg(s, unit, plans[i]));
-    if (loaded) skirmish(s, job, entries, from, next);
+    if (loaded) fightTow(s, job, entries, from, next, risks(s, from, next, job.mass));
   }
 }
 
@@ -365,7 +341,8 @@ function loadJob(raw, day) {
     expires: count(raw.expires), deadline: count(raw.deadline), ready: count(raw.ready), eta: count(raw.eta),
     phase: raw.phase === 'loaded' ? 'loaded' : 'pickup', atBearing: raw.atBearing === true, openingFuel,
     costs: Object.fromEntries(costFields.map((field) => [field, count(raw.costs?.[field])])),
-    attacks: count(raw.attacks), repelled: count(raw.repelled), damage: count(raw.damage),
+    attacks: count(raw.attacks), repelled: count(raw.repelled), deterred: count(raw.deterred), damage: count(raw.damage), ammo: count(raw.ammo),
+    disabled: /^FS-\d+$/.test(raw.disabled) ? raw.disabled : null,
     failure: typeof raw.failure === 'string' ? raw.failure.slice(0, 200) : null,
     paused: typeof raw.paused === 'string' ? raw.paused.slice(0, 150) : null };
 }

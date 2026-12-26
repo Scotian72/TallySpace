@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.95)
+## 1. Where things stand (v3.6.96)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.96 connects wreck surveys to escorted recovery, yard registration, refits and resale. Escort deterrence, finite munitions, damage and emergency recovery are part of the tow economy. [Browser and operating results](SALVAGE-COMPANY-v3.6.96.md)
 
 V3.6.95 adds configurable company tugs, remote wreck recovery, client-funded tow jobs and a recovery ledger. Players can pay for cover or dispatch a staffed escort alongside the tug. [Playtest and costs](TUG-OPERATIONS-v3.6.95.md)
 

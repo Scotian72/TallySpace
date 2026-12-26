@@ -9,6 +9,8 @@ import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { recordCrewRelations } from './CrewRelations.js';
 import { formatTallies } from '../currency.js';
 import { recordTugCost } from './TugOperations.js';
+import { recordSalvageCost, recordSalvageSale, salvageBuyerBlocker, validSalvageAccount } from './SalvageCompany.js';
+import { loadDisabled } from './TowCombat.js';
 import Ship from './Ship.js';
 import { loadOperations, recordOperations } from './OperatingAccounts.js';
 import { loadUtilization, noteSuitableOffer } from './FleetUtilization.js';
@@ -206,6 +208,7 @@ export function spend(s, entry, amount, key, outpostField) {
   Mining.recordFleetCost(s, entry, key, amount);
   SurveyExpeditions.recordCost(s, entry, amount);
   recordTugCost(s, entry, key, amount);
+  recordSalvageCost(s, entry, key, amount);
 }
 
 export function fundsToday(s, entry) {
@@ -259,6 +262,7 @@ export function promoteCaptain(s, entry) {
 export function workBlocker(s, entry) {
   const { ship } = entry;
   if (s.isOver) return 'The company is closed.';
+  if (ship.salvageDisabled) return 'Disabled on the lane. Arrange an emergency tow.';
   if (serviceBlocker(ship)) return serviceBlocker(ship);
   const impound = Debt.impoundBlocker(s, entry.id, ship);
   if (impound) return impound;
@@ -398,6 +402,8 @@ export function fleetStatus(s, entry) {
   const impound = Debt.impoundBlocker(s, entry.id, entry.ship);
   if (impound) return { code: 'stuck', text: impound };
   if (serviceBlocker(entry.ship)) return { code: 'yard', text: serviceBlocker(entry.ship) };
+  if (entry.ship.salvageDisabled) return { code: 'stuck', text: entry.ship.salvageDisabled.due
+    ? `Disabled · emergency tow due day ${entry.ship.salvageDisabled.due}` : 'Disabled on the lane · needs an emergency tow' };
   if (entry.rescue) return { code: 'stuck', text: `Distress near ${systemById[entry.rescue.port].short} · waiting for fuel` };
   if (SupplyChain.onOreRoute(s, entry)) return { code: 'route', text: oreRouteStatus(s, entry).text };
   const earnedStatus = Demand.assignmentStatus(s, entry);
@@ -406,6 +412,8 @@ export function fleetStatus(s, entry) {
   if (frontierFreight) return { code: 'route', text: frontierFreight };
   const { ship } = entry;
   const plan = ship.travelPlan;
+  const search = s.getSalvageSearch(entry.id);
+  if (search) return { code: search.paused ? 'stuck' : 'route', text: search.paused ?? `Wreck survey · ${systemById[search.from].short} → ${systemById[search.to].short}` };
   const recovery = s.getTugAssignment(entry.id);
   if (recovery) return { code: recovery.paused ? 'stuck' : 'route', text: recovery.paused ?? (plan
     ? `Recovery flight to ${systemById[plan.to].short} · ${plan.daysRemaining} days`
@@ -777,6 +785,7 @@ export function setFleetOrder(s, entryId, field, value) {
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getTugAssignment(entry.id)) return s.say('Recall the tow from the chart first.', false);
+  if (['hold', 'sendTo', 'focus'].includes(field) && s.getSalvageSearch(entry.id)) return s.say('Recall the wreck survey from the chart first.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getDevelopmentAssignment(entry.id)) return s.say('Release the project supplier first.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getSurveyAssignment(entry.id)) return s.say('Recall the survey expedition first.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getMiningAssignment(entry.id)) return s.say('Change or release the mining assignment from its claim card.', false);
@@ -1040,6 +1049,7 @@ export function surrenderFlagship(s, replacementId) {
 export function yardDutyBlocker(s, entry, selling = false) {
   const end = selling ? ' before selling this ship.' : ' first.';
   if (s.getTugAssignment(entry.id)) return 'Recall or finish the tow' + end;
+  if (s.getSalvageSearch(entry.id)) return 'Recall the wreck survey' + end;
   if (ServiceRoutes.routeAssignment(s, entry)) return 'Reassign or end the scheduled service' + end;
   if (s.getSurveyAssignment(entry.id)) return 'Recall the survey expedition' + end;
   if (s.getDevelopmentAssignment(entry.id)) return 'Release the project supplier' + end;
@@ -1080,6 +1090,7 @@ export function getFleetSaleQuote(s, entry, { surrender = false, retain = null, 
   else if (ship.prizeTitle === 'off-book' && !surrender && !dismantle) blocker = 'Licensed brokers cannot buy a ship with an off-book title.';
   else if (surrender && (!Debt.inDefault(s) || !RECOVERY_PORTS[entry.ship.location])) blocker = 'Surrender collateral at a recovery port during default.';
   else if (!surrender && !s.hasShipyard(entry.ship.location)) blocker = dismantle ? 'Dismantling requires an operating shipyard.' : 'Ships are sold at a shipyard.';
+  else if (!surrender && !dismantle && salvageBuyerBlocker(s, ship, proceeds.value)) blocker = salvageBuyerBlocker(s, ship, proceeds.value);
   else if (dismantle && (surrender || s.loan.balance > 0)) blocker = 'Clear the secured loan before dismantling collateral.';
   else if (dismantle && !alongside) blocker = 'Dock the flagship alongside to take the recovered materials.';
   else if (materials && holdFree(s) < materials.metals + materials.parts) blocker = `Free ${materials.metals + materials.parts} hold units for the recovered materials.`;
@@ -1104,6 +1115,7 @@ export function sellFleetShip(s, entryId, { surrender = false, retain = null, di
     spend(s, entry, q.fee, 'repair');
     for (const [good, units] of Object.entries(q.materials)) recoverCargo(s, good, units);
   } else Debt.bookAssetProceeds(s, q, surrender);
+  recordSalvageSale(s, entry.ship, q, !surrender && !dismantle);
   clearSoldCraft(s, entry);
   const movers = entry.crew.filter(({ name }) => q.retained.includes(name));
   for (const person of movers) {
@@ -1165,6 +1177,7 @@ function fleetDay(s, entry, wasUnderway) {
   Mining.recordFleetCost(s, entry, 'wages', payroll);
   SurveyExpeditions.recordCost(s, entry, payroll);
   recordTugCost(s, entry, 'wages', payroll);
+  recordSalvageCost(s, entry, 'wages', payroll);
   if (docked || justLaunched) spend(s, entry, fleetBerth(s, ship), 'fees');
   if (docked) {
     Debt.inspectHull(s, entry.id, ship);
@@ -1191,7 +1204,7 @@ function fleetDay(s, entry, wasUnderway) {
   if (alongsidePort) handleResignation(s, entry);
   if (docked) portDay(s, entry, view);
   else if (!justLaunched) travelDay(s, entry, view, mods);
-  if (!entry.rescue && !Mining.onMiningConvoy(s, entry) && !s.taskFleetFor(entry.id)?.run?.contact?.fight) maybeFleetCall(s, entry);
+  if (!entry.rescue && !ship.salvageDisabled && !Mining.onMiningConvoy(s, entry) && !s.taskFleetFor(entry.id)?.run?.contact?.fight) maybeFleetCall(s, entry);
 }
 
 function crewDay(s, entry, mods, docked, alongsidePort) {
@@ -1234,7 +1247,8 @@ function crewDay(s, entry, mods, docked, alongsidePort) {
 }
 
 function portDay(s, entry, view) {
-  if (s.getTugAssignment(entry.id)) return;
+  if (s.getTugAssignment(entry.id) || s.getSalvageSearch(entry.id)) return;
+  if (entry.ship.salvageAccount && !entry.ship.captain) return;
   const { ship, orders } = entry;
   const { rng } = s;
   const here = systemById[ship.location];
@@ -1593,6 +1607,7 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { owne
 }
 
 function travelDay(s, entry, view, mods) {
+  if (entry.ship.salvageDisabled) return;
   const { ship } = entry;
   const { rng } = s;
   const plan = ship.travelPlan;
@@ -1838,6 +1853,10 @@ export function deserializeFleet(list, toCrew, day) {
     const { captainIndex, ...fields } = deepCopy(raw.ship);
     const ship = Object.assign(new Ship({ name: fields.name }), fields);
     restoreVoyageStores(ship);
+    const salvage = validSalvageAccount(ship.salvageAccount);
+    if (salvage) ship.salvageAccount = salvage;
+    else delete ship.salvageAccount;
+    loadDisabled(ship, day);
     restoreHullService(ship, day, true);
     if (fields.operations) ship.operations = loadOperations(fields.operations, day);
     if (fields.utilization) ship.utilization = loadUtilization(fields.utilization, day);

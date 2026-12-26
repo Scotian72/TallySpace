@@ -150,6 +150,14 @@ const handlers = {
     commit(session.dispatchTug(job, tug, cover));
   },
   'tug-action': (arg) => commit(session.tugAction(...String(arg).split(';'))),
+  'salvage-survey': (arg) => commit(session.startSalvageSearch(...String(arg).split('|'))),
+  'salvage-survey-recall': (id) => commit(session.recallSalvageSearch(id)),
+  'tow-support': (arg) => commit(session.towSupportAction(...String(arg).split('|'))),
+  'salvage-sell': (id) => {
+    const entry = session.getFleetShip(id);
+    if (!entry?.ship.salvageAccount || entry.crew.length) return commit(session.say('Use HQ to review a crewed hull sale.', false));
+    commit(session.sellFleetShip(id, { retain: [] }));
+  },
   'demand-counter': (id) => commit(session.counterDemandBid(id)),
   'demand-take': (arg) => {
     const [id, support] = String(arg).split('|');

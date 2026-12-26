@@ -46,7 +46,7 @@ export function tugPanel(s, region, draft) {
       <strong>${esc(job.tugName)} · ${esc(job.name)}</strong>
       <p>${job.phase === 'pickup' ? 'Heading for pickup' : job.mode === 'strip' ? 'Salvage aboard' : 'Casualty in tow'} · ${esc(job.coverName)} · ${esc(job.home)} · planned delivery day ${job.eta}</p>
       ${job.failure || job.paused ? `<p class="warning">${esc(job.failure ?? job.paused)}</p>` : ''}
-      ${job.attacks ? `<p>${job.attacks} pirate interceptions · ${job.repelled} fought off or evaded.</p>` : ''}
+      ${job.attacks || job.deterred ? `<p>${job.attacks} pirate interceptions · ${job.repelled} fought off or evaded · ${job.deterred} deterred.</p>` : ''}
       <button type="button" class="btn-secondary" data-action="tug-action" data-arg="recall;${job.id}" ${job.failure || s.guard() ? 'disabled' : ''}>Recall recovery</button>
       </li>`).join('')}</ul>` : ''}
     ${view.paid.length ? `<h4>Paid tow jobs</h4>${view.paid.map((job) => towForm(s, view, job, draft)).join('')}` : ''}
@@ -58,7 +58,7 @@ export function tugPanel(s, region, draft) {
       <strong>${esc(job.tugName)} · ${modeName[job.mode]} · ${formatSignedTallies(job.net)} net</strong>
       <p>Day ${job.ended} · ${esc(job.coverName)} · ${esc(job.result)}</p>
       <p>Paid ${money(job.paid)} · fuel used ${money(job.fuelUsed)} · wages ${money(job.costs.wages)} · fees and cover ${money(job.costs.fees)}
-        · provisions ${money(job.costs.stores)} · repairs and damage allowance ${money(job.costs.repair + job.damage)}.</p>
+        · provisions ${money(job.costs.stores)} · munitions used ${money(job.ammo)} · repairs and damage allowance ${money(job.costs.repair + job.damage)}.</p>
     </li>`).join('')}</ul>` : ''}
   </section>`;
 }
