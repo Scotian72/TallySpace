@@ -4,6 +4,7 @@ import { species } from '../data/species.js';
 import { DIFFICULTIES, ARCHETYPE_PERKS, COMMAND_STYLES, QUIRK_EFFECTS } from '../data/rules.js';
 import { loanPrincipalFor } from '../engine/GameFactory.js';
 import { STARTING_PORTS } from '../data/startingPorts.js';
+import { SPECIALIST_CAREERS } from '../data/specialistWork.js';
 import { GATE_RULES } from '../data/regions.js';
 import { amortizedWeeklyPayment } from '../engine/Loan.js';
 import { formatEffect } from '../engine/Modifiers.js';
@@ -25,6 +26,7 @@ export default class NewGameUI {
     this.difficulty = 'normal';
     this.scenario = 'derelict';
     this.startPort = 'new-canaan';
+    this.specialty = '';
     this.friendSpecialty = 'engineer';
   }
 
@@ -39,9 +41,12 @@ export default class NewGameUI {
       </header>
       ${this.notice ? `<p class="warning" role="status">${esc(this.notice)}</p>` : ''}
       <div class="step panel"><h2><span class="step-num">1</span> How does it start?</h2><div id="scenario-cards" class="setup-grid setup-grid--2"></div></div>
-      <div class="step panel" id="starting-port-panel" hidden><h2>Choose a home port</h2>
-        <div class="setup-row"><label>Home port <select id="starting-port">${Object.entries(STARTING_PORTS).map(([id, port]) =>
+      <div class="step panel" id="starting-port-panel" hidden><h2>Choose your opening work</h2>
+        <div class="setup-row"><label>Starting career <select id="starting-specialty">
+          <option value="">Independent operator</option>${Object.entries(SPECIALIST_CAREERS).map(([id, career]) => `<option value="${id}">${esc(career.title)}</option>`).join('')}
+        </select></label><label>Home port <select id="starting-port">${Object.entries(STARTING_PORTS).map(([id, port]) =>
           `<option value="${id}">${esc(port.name)} · ${esc(port.career)}</option>`).join('')}</select></label></div>
+        <p id="starting-specialty-preview" class="subtext"></p>
         <p id="starting-port-preview" class="subtext"></p></div>
       <div class="step panel"><h2><span class="step-num">2</span> Choose your terms</h2><div id="difficulty-cards" class="setup-grid setup-grid--3"></div></div>
       <div class="step panel"><h2><span class="step-num">3</span> Who are you?</h2>
@@ -85,6 +90,21 @@ export default class NewGameUI {
     const q = (sel) => this.rootEl.querySelector(sel);
     q('#command-style').addEventListener('change', (e) => { this.commandStyle = e.target.value; this.render(); });
     q('#starting-port').addEventListener('change', (e) => { this.startPort = e.target.value; this.render(); });
+    q('#starting-specialty').addEventListener('change', (event) => {
+      this.specialty = event.target.value;
+      const career = SPECIALIST_CAREERS[this.specialty];
+      if (career) {
+        this.startPort = career.port;
+        this.selectedShipId = career.hull;
+        this.selectedArchetypeId = career.background;
+        if (!this.selectedCompanions.length) {
+          const skill = { hunter: 'tactical', salvager: 'engineering', surveyor: 'navigation' }[this.specialty];
+          this.selectedCompanions = [...this.candidates].sort((a, b) => b.attributes[skill] - a.attributes[skill])
+            .slice(0, 2).map(({ id }) => id);
+        }
+      }
+      this.render();
+    });
     q('#captain-name').addEventListener('input', () => this.renderSummary());
     q('#friend-name').addEventListener('input', () => this.renderSummary());
     q('#skiff-name').addEventListener('input', () => this.renderSummary());
@@ -105,7 +125,8 @@ export default class NewGameUI {
       this.onStart({
         captainSpecies,
         captainName, captainArchetypeId: this.selectedArchetypeId, commandStyle: this.commandStyle,
-        selectedCompanionIds: this.selectedCompanions, selectedStarterShipId: this.selectedShipId, difficulty: this.difficulty, startPort: this.startPort
+        selectedCompanionIds: this.selectedCompanions, selectedStarterShipId: this.selectedShipId, difficulty: this.difficulty,
+        startPort: this.startPort, specialty: this.specialty
       });
     });
   }
@@ -154,6 +175,8 @@ export default class NewGameUI {
     q('#step-companions').hidden = derelict;
     q('#step-ship').hidden = derelict;
     q('#starting-port-panel').hidden = derelict;
+    q('#starting-port').value = this.startPort;
+    q('#starting-specialty-preview').textContent = SPECIALIST_CAREERS[this.specialty]?.description ?? '';
     q('#starting-port-preview').textContent = STARTING_PORTS[this.startPort].description + (this.startPort === 'new-canaan' ? ''
       : ` The initial loan includes a ${money(GATE_RULES.licencePrice)} company transit licence.`);
     q('#start-company').textContent = derelict ? 'Head out to the derelict' : 'Sign the loan & start';

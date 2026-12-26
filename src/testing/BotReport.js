@@ -27,6 +27,9 @@ export function finalizeBotReport(report, session) {
   report.finalIntegrity = ship.integrity;
   report.finalLocation = ship.location;
   report.finalCrew = company.crew.length;
+  report.commissions = Object.values(session.specialistWork.accounts).reduce((total, account) => ({
+    paid: total.paid + account.paid, completed: total.completed + account.completed, failed: total.failed + account.failed
+  }), { paid: 0, completed: 0, failed: 0 });
   // Counted from the session's stats: ship history is capped and resets when you change ships.
   const st = session.stats;
   report.missionsSucceeded = st.missionsSucceeded - report.startStats.s;

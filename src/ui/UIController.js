@@ -6,6 +6,8 @@ import { COMPANIES, COMPANY_BY_ID, COMPANY_TIERS } from '../data/companies.js';
 import { companyOffer } from './CompanyWork.js';
 import { informedBid, investigationPanel, profileLink, profilesPanel } from './IntelligenceUI.js';
 import { tugPanel } from './TugUI.js';
+import { SPECIALIST_CAREERS } from '../data/specialistWork.js';
+import { regionalJobDirectory } from '../engine/SpecialistWork.js';
 import { salvageCompanyPanel } from './SalvageCompanyUI.js';
 import { boardingEstimate, crewEmergenciesPanel, salvageDeskPanel } from './SalvageDeskUI.js';
 import { towCapacity } from '../engine/TugOperations.js';
@@ -284,6 +286,7 @@ export default class UIController {
     this.colonyPlot = null;
     this.personnel = { query: '', filter: 'all', posting: 'all', offset: 0, selected: null };
     this.contractLeads = new Map();
+    this.commissionFilter = null;
     this.wingTargets = new Map();
     this.onAction = () => {};
     this.endModalClosed = false;
@@ -786,6 +789,12 @@ export default class UIController {
       if (arg) this.contractLeads.set(target.dataset.contract, decodeURIComponent(arg));
       else this.contractLeads.delete(target.dataset.contract);
       this.onAction('render');
+      return;
+    }
+    if (action === 'commission-filter') {
+      this.commissionFilter = arg;
+      this.onAction('render');
+      this.el('commission-filter')?.focus({ preventScroll: true });
       return;
     }
     if (action === 'crew-mentor') { this.onAction('crew-mentor', `${target.dataset.roster}|${target.dataset.index}|${arg}`); return; }
@@ -2753,14 +2762,21 @@ export default class UIController {
       <span class="subtext">${esc(trial.blocker ?? 'Reassign one listing to freight that counts toward a regular Arclight bid.')}</span></div>` : '';
     const companyCalls = directWork.filter(({ onSite, callDay, quote }) => onSite || callDay || quote).map((work) => companyOffer(s, work)).join('');
     const crew = s.activeCrew();
-    const posted = new Set(s.contractBoard.contracts.map(({ id }) => id));
+    const offices = { ...Object.fromEntries(Object.entries(SPECIALIST_CAREERS).map(([key, item]) => [key, item.office])),
+      regional: 'Regional broker', shadow: 'Off-book contacts' };
+    const selectedOffice = this.commissionFilter ?? s.setupChoices?.specialty ?? 'hunter';
+    const commissions = s.getCommissionOffers();
+    const localWork = commissions.filter((offer) => offer.commission.kind === selectedOffice);
+    const panel = this.el('panel-contracts');
+    const deskOpen = panel.querySelector?.('#commission-desk')?.open ?? Boolean(s.setupChoices?.specialty);
+    const posted = new Set([...s.contractBoard.contracts, ...commissions].map(({ id }) => id));
     for (const id of this.contractLeads.keys()) if (!posted.has(id)) this.contractLeads.delete(id);
-    const quotes = s.contractBoard.contracts.map((c) => {
+    const quotes = [...localWork, ...s.contractBoard.contracts].map((c) => {
       const name = this.contractLeads.get(c.id);
       const lead = crew.find((person) => person.name === name);
       return { c, q: s.getContractQuote(lead ? { ...c, jobLead: lead.name } : c), lead };
     });
-    const cards = quotes.map(({ c, q, lead }) => {
+    const card = ({ c, q, lead }) => {
       const sponsor = Object.hasOwn(COMPANY_BY_ID, c.companyId) ? COMPANY_BY_ID[c.companyId] : null;
       const rules = CONTRACT_TYPES[c.type];
       const costs = q.wages + q.fuelCost + q.toll + q.robotCost + q.provisionCost;
@@ -2775,6 +2791,7 @@ export default class UIController {
         <div class="contract-head">${typeBadge(c.type)}<span class="tag tag--family">${esc(familyOf(c.type))}</span>${q.illegal ? '<span class="tag tag--illegal" title="Against the law: no reputation, and the Patrol notices">Illegal</span>' : ''}${c.premium ? '<span class="tag tag--gold">Premium</span>' : ''}${riskTag(c.risk)}<span class="contract-dest">${icon('route')} ${esc(systemById[c.destination].short)}</span></div>
         <p class="contract-desc">${suggested ? '<strong>Suggested first job. </strong>' : ''}${esc(c.description)} <span class="subtext">${esc(rules.blurb)}</span></p>
         ${c.briefId ? '<p class="subtext">Local commission</p>' : ''}
+        ${c.commission ? `<p class="subtext"><strong>${esc(c.commissionTitle)}</strong> · ${esc(c.office)} · ${money(c.commission.reserved)} reserved on acceptance</p>` : ''}
         ${c.shadowBroker ? `<p><strong>Shadow tender · ${esc(c.shadowBroker)}</strong></p>` : ''}
         ${sponsor ? `<p class="subtext">${esc(sponsor.name)} · ${esc(sponsor.industry)}</p>` : ''}
         ${isCorridorTrial(c) ? '<p class="subtext">An on-time delivery counts toward an Arclight Supply Run bid.</p>' : ''}
@@ -2797,11 +2814,25 @@ export default class UIController {
           <button type="button" class="btn-primary" data-action="accept" data-arg="${esc(c.id)}${lead ? '|' + esc(encodeURIComponent(lead.name)) : ''}" ${q.blocker || s.isOver ? 'disabled' : ''}>Accept &amp; launch</button></div>
         ${q.blocker ? `<p class="warning">${esc(q.blocker)}</p>` : ''}
       </li>`;
-    }).join('');
-    this.el('panel-contracts').innerHTML = `<div class="panel">
+    };
+    const cards = quotes.filter(({ c }) => !c.commission).map(card).join('');
+    const careerCards = quotes.filter(({ c }) => c.commission).map(card).join('');
+    const directory = regionalJobDirectory(s.region);
+    const office = localWork[0];
+    panel.innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Public Contract Centre · ${esc(s.currentSystem.name)}</h2><span class="subtext">Mode: ${esc(ship.operationMode)} · reputation ${s.reputation} (${esc(s.getMetrics().reputationTier)})</span></div>
       ${trialControl}
       ${investigationPanel(s)}
+      ${directory.length ? `<details class="commission-desk" id="commission-desk" ${deskOpen ? 'open' : ''}>
+        <summary>Specialist and regional commissions</summary>
+        <div class="dispatch-fields"><label>Work desk <select id="commission-filter" data-action="commission-filter">
+          ${Object.entries(offices).map(([id, label]) => `<option value="${id}" ${id === selectedOffice ? 'selected' : ''}>${esc(label)}</option>`).join('')}
+        </select></label></div>
+        ${office ? `<p class="subtext">${money(office.fund)} available in the sector fund. Postings rotate every four days.</p>` : ''}
+        ${careerCards ? `<ul class="contracts">${careerCards}</ul>` : '<p class="subtext">No open posting at this desk. Check the regional directory or the next rotation.</p>'}
+        <details><summary>Regional job directory</summary><ul class="fleet-reports">${directory.map((row) => `<li><strong>${esc(row.type)}</strong> · ${esc(row.office)}
+          ${row.port ? `· ${esc(systemById[row.port].short)} <button class="link-btn" type="button" data-action="company-port" data-arg="${esc(row.port)}">Show on chart</button>` : '· local desks throughout the sector'}</li>`).join('')}</ul></details>
+      </details>` : ''}
       <p class="subtext">Jobs posted at this station. New ones appear every few days; higher reputation brings more and better-paid work. <em>Expected net</em> weighs the odds against wages and fuel for the trip.</p>
       <p class="subtext">Standing here: <strong>${esc(standingLabel(s.standingAt(s.ship.location)))}</strong> (${Math.round(s.standingAt(s.ship.location))}), pay ${signedPct((s.standingAt(s.ship.location) - 50) * REACH_RULES.payPerPoint)}.${s.rivalShareAt(s.ship.location) > 0 ? ` ${esc(RIVAL.name)} works these brokers too (about ${Math.round(s.rivalShareAt(s.ship.location) * 100)}% of the work) and may take the best job if you wait${s.standingAt(s.ship.location) >= REACH_RULES.preferredAt ? ', but as a preferred carrier the best one is held for you' : ''}.` : ''}</p>
       ${tenders}

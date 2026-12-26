@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.6.103.** HQ sets and saves personal fleet command mandates. The player can issue temporary ship orders and launch or recall a carrier's aircraft over live radio. A charter formation runs on 12 points of hull capacity. The Mothlight costs three points and berthed aircraft use its racks. [Fleet command playtest](docs/FLEET-COMMAND-v3.6.103.md)
+**Current build, v3.6.104.** Classic starts suggest a specialty and the nearest funded desk. `SpecialistWork.js` holds stable listings, regional cash and saved escrow. `node tools/run-specialist.mjs 90 6 careful normal` runs fresh careers restricted to each selected profession. [Specialist career playtest](docs/SPECIALIST-CAREERS-v3.6.104.md)
+
+**V3.6.103.** HQ sets and saves personal fleet command mandates. The player can issue temporary ship orders and launch or recall a carrier's aircraft over live radio. A charter formation runs on 12 points of hull capacity. The Mothlight costs three points and berthed aircraft use its racks. [Fleet command playtest](docs/FLEET-COMMAND-v3.6.103.md)
 
 **V3.6.102.** The Mothlight is a four-rack capital carrier from Arclight Yard. It needs a deck chief, a technician, and assigned pilots and systems officers. Local flights use the ship's current port as a recovery point. Flints protect loaded tows and ore shipments. Gulls scout lanes and retrieve up to two escape-pod survivors at a time. Short fuel or an unavailable deck can strand a craft. [Carrier playtest](docs/CARRIER-v3.6.102.md)
 

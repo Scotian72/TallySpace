@@ -36,6 +36,7 @@ import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
 import * as Hangar from './Hangar.js';
 import * as Wing from './CarrierWing.js';
+import * as Specialist from './SpecialistWork.js';
 import { radioBlocker } from './FleetAuthority.js';
 import { reconcileFormation, setBattleOrder } from './BattleFormation.js';
 import * as CarrierSorties from './CarrierSorties.js';
@@ -155,6 +156,7 @@ export default class GameSession {
     this.company = null;
     this.ship = null;
     this.contractBoard = null;
+    this.specialistWork = Specialist.newSpecialistWork();
     this.setupChoices = null;
     this.selectedContractId = null;
     this.loan = null;
@@ -427,6 +429,12 @@ export default class GameSession {
     const signed = [...company.crew, ...s.fleet.flatMap((entry) => entry.crew)].map((crew) => specialistOf(crew)?.id);
     s.robotics.recruited = [...new Set([...s.robotics.recruited, ...signed.filter(Boolean)])];
     s.contractBoard = board;
+    s.specialistWork = Specialist.loadSpecialistWork(data.specialistWork, s.day, s.ship.activeContract);
+    if (Specialist.isCommission(s.ship.activeContract) && !s.specialistWork.reservation) {
+      s.ship.activeContract = null;
+      if (s.ship.travelPlan) s.ship.travelPlan.contractId = null;
+      repairs.push('commission without sponsor escrow cleared');
+    }
     s.supplyChain = SupplyChain.loadSupplyChain(s, data.supplyChain);
     s.mining = Mining.loadMining(s, data.mining);
     s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
@@ -584,6 +592,7 @@ export default class GameSession {
         const { captain, ...fields } = ship;
         return { ...deepCopy(fields), captainIndex: captain ? company.crew.indexOf(captain) : null };
       }),
+      specialistWork: deepCopy(Specialist.saveSpecialistWork(this)),
       contractBoard: {
         contracts: deepCopy(this.contractBoard.contracts),
         lastRefreshDay: this.contractBoard.lastRefreshDay,
@@ -1751,6 +1760,7 @@ export default class GameSession {
     if (Warrants.isWarrant(contract)) return Warrants.rewardFor(contract);
     if (Demand.isDemandContract(contract)) return Demand.payout(this, contract);
     if (SupplyChain.isChainContract(contract)) return Math.round(contract.payout * (contract.bonusMult ?? 1));
+    if (Specialist.isCommission(contract)) return Math.min(contract.commission.reserved, Math.round(contract.payout * (contract.bonusMult ?? 1)));
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     let pay = contract.payout * (this.ship.contractScale ?? 1) * this.mod('payoutMult') * (contract.bonusMult ?? 1);
     if (rules.usesCargo) pay *= this.getCargoFactor();
@@ -1758,7 +1768,7 @@ export default class GameSession {
   }
 
   getContractSuccessPayout(contract, base = this.getContractPayout(contract)) {
-    if (Warrants.isWarrant(contract) || SupplyChain.isChainContract(contract) || Demand.isDemandContract(contract)) return base;
+    if (Warrants.isWarrant(contract) || SupplyChain.isChainContract(contract) || Demand.isDemandContract(contract) || Specialist.isCommission(contract)) return base;
     const mode = OPERATION_MODES[this.ship.travelPlan?.mode] ?? this.ship.getOperationModeModifiers();
     return base * mode.payoutMultiplier;
   }
@@ -1766,6 +1776,8 @@ export default class GameSession {
   getContractBlocker(contract) {
     if (this.taskFleetFor(FleetCommand.FLAGSHIP)?.run) return 'Wait for the fleet to finish its current passage.';
     if (!contract) return 'Contract no longer available.';
+    if (Specialist.isCommission(contract) && contract.sponsorIssue) return contract.sponsorIssue;
+    if (Specialist.isCommission(contract) && contract.expiryDay < this.day) return 'The commission posting has expired.';
     const warrant = Warrants.warrantBlocker(this, contract);
     if (warrant) return warrant;
     if (!companyCanPost(this, contract.companyId, contract.type)) return 'The company withdrew this offer after changing operations.';
@@ -1828,11 +1840,20 @@ export default class GameSession {
     return { ...this.getContractEconomics(contract), blocker: this.getContractBlocker(contract) };
   }
 
+  getCommissionOffers() { return Specialist.commissionOffers(this); }
+
+  findPostedContract(id) {
+    return id?.startsWith('SW-') ? this.getCommissionOffers().find((contract) => contract.id === id)
+      : this.contractBoard.contracts.find((contract) => contract.id === id);
+  }
+
   getClassicOpening() {
     const stats = this.stats;
     if (this.scenario !== 'classic' || this.status !== 'playing' || Debt.inDefault(this) || this.ship.travelPlan || this.ship.activeContract
       || stats.firstContractDay || stats.missionsSucceeded + stats.missionsPartial + stats.missionsFailed > 0) return null;
-    const offers = this.contractBoard.contracts.map((contract) => {
+    const career = this.setupChoices?.specialty;
+    const contracts = career ? this.getCommissionOffers().filter((offer) => offer.commission.kind === career) : this.contractBoard.contracts;
+    const offers = contracts.map((contract) => {
       const quote = this.getContractQuote(contract);
       return { contract, quote, net: quote.expected - quote.wages - quote.fuelCost - quote.toll - quote.robotCost - quote.provisionCost };
     });
@@ -1899,18 +1920,20 @@ export default class GameSession {
     const offer = SupplyChain.chainOffer(this);
     const fromChain = offer?.id === contractId && Boolean(offer);
     let demand = Demand.isDemandContract({ id: contractId }) ? Demand.prepareTender(this, contractId, support, direct) : null;
-    const contract = demand?.contract ?? (fromChain ? offer : this.contractBoard.contracts.find((c) => c.id === contractId));
+    let contract = demand?.contract ?? (fromChain ? offer : this.findPostedContract(contractId));
     const availableLead = () => !jobLead || this.activeCrew().some(({ name }) => name === jobLead);
     if (!availableLead()) return this.say('Choose a fit job lead who is aboard.', false);
     const blocker = demand?.blocker ?? this.getContractBlocker(contract);
     if (blocker) return this.say(`Contract blocked: ${blocker}`, false);
     if (letOpportunityPass(this)) {
       if (demand) demand = Demand.prepareTender(this, contractId, support, direct);
+      if (Specialist.isCommission(contract)) contract = this.findPostedContract(contractId);
       if (!availableLead()) return this.say('The selected job lead is no longer fit or aboard.', false);
       const after = demand?.blocker ?? this.getContractBlocker(contract);
       if (after) return this.say(`Contract blocked: ${after}`, false);
     }
-    const active = demand?.contract ?? (fromChain ? offer : this.contractBoard.acceptContract(contractId));
+    const active = demand?.contract ?? (fromChain ? offer : Specialist.isCommission(contract) ? contract : this.contractBoard.acceptContract(contractId));
+    if (Specialist.isCommission(active) && !Specialist.bookCommission(this, active)) return this.say('That commission can no longer be funded.', false);
     if (jobLead) active.jobLead = jobLead;
     // Clients pay a deposit up front; it's yours to keep even if the job fails.
     const warrant = Warrants.isWarrant(active);
@@ -1971,6 +1994,7 @@ export default class GameSession {
       let payout = this.getContractSuccessPayout(contract);
       const bonus = warrant ? { mult: 1, note: '' } : Work.successBonus(rules, rng);
       payout *= bonus.mult;
+      if (Specialist.isCommission(contract)) payout = Math.min(payout, contract.commission.reserved);
       const extra = bonus.note + lawNote;
       Work.jobWear(ship, rules, rng);
       if (rules.standingHit) Reach.changeStanding(this, contract.destination, rules.standingHit);
@@ -2029,6 +2053,7 @@ export default class GameSession {
     ServiceRoutes.recordTrial(this, contract, result);
     if (SupplyChain.isChainContract(contract)) SupplyChain.finishChainContract(this, contract, result, { abandoned });
     if (Demand.isDemandContract(contract)) Demand.finishTender(this, contract, result, paid);
+    if (Specialist.isCommission(contract)) Specialist.finishCommission(this, contract, result, paid);
     ship.activeContract = null;
   }
 

@@ -37,6 +37,7 @@ import { developmentProblems } from '../engine/CompanyDevelopment.js';
 import { patrolContractProblems } from '../engine/PatrolContracts.js';
 import { operationsProblems } from '../engine/OperatingAccounts.js';
 import { utilizationProblems } from '../engine/FleetUtilization.js';
+import { specialistProblems } from '../engine/SpecialistWork.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
 const isFiniteNumber = (v) => Number.isFinite(v);
 const systemsByIdOf = (id) => SYSTEMS_BY_ID[id];
@@ -87,7 +88,7 @@ export function runInvariantChecks(ctx) {
     checkMarket(session, failures);
     checkFactions(session, failures);
     checkService(session, failures);
-    failures.push(...chainProblems(session));
+    failures.push(...chainProblems(session), ...specialistProblems(session));
     failures.push(...fleetCommandProblems(session));
     failures.push(...assistanceProblems(session), ...publicDistressProblems(session));
     failures.push(...recoveryProblems(session), ...debtProblems(session), ...pursuitProblems(session), ...fittingProblems(session), ...miningProblems(session), ...expeditionProblems(session), ...unchartedProblems(session), ...wageProblems(session));

@@ -42,7 +42,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseFleetRadio = false }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseFleetRadio = false, exerciseSpecialty = null }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -63,6 +63,7 @@ export default class AutoplayBot {
     this.exerciseRobotics = exerciseRobotics;
     this.exerciseCareer = exerciseCareer;
     this.exerciseFleetRadio = exerciseFleetRadio;
+    this.exerciseSpecialty = exerciseSpecialty;
     this.uniqueUiIds = uniqueUiIds;
     this.lastAction = 'IDLE';
     this.failureReason = '';
@@ -243,9 +244,54 @@ export default class AutoplayBot {
     }
   }
 
+  takeSpecialistActions() {
+    const s = this.session;
+    const { ship, company } = s;
+    if (ship.travelPlan) { this.planApproaches(); return; }
+    if (s.portHoldUntil > s.day) return;
+    const careful = this.style === 'careful';
+    s.setShipMode(careful ? 'NORMAL' : 'HIGH');
+    const cashReserve = s.loan.weeklyPayment + 4 * s.dailyWages;
+    const careBudget = Math.floor(Math.max(0, company.cash - cashReserve));
+    const equipment = { hunter: 'weaponsBay', salvager: 'cargoBay', surveyor: 'sensors' }[this.exerciseSpecialty];
+    if (careful && careBudget > 1000 && Math.min(ship.integrity, ship.compartments[equipment], ship.compartments.engines) < 68) {
+      this.act('REPAIR_SPECIALIST', s.repairShip('ALL', careBudget));
+    } else if (!careful && ship.integrity < 22 && company.cash > 2000) {
+      this.act('PATCH_HULL', s.repairShip('HULL', Math.floor(company.cash / 2)));
+    }
+    if (careful && s.averageFatigue() > 54 && company.cash > cashReserve + s.getRestCost()) s.restCrew();
+    if (s.activeCrew().length < ship.minCrew && company.crew.length < ship.maxCrew && company.cash > cashReserve) {
+      const skill = { hunter: 'tactical', salvager: 'engineering', surveyor: 'navigation' }[this.exerciseSpecialty];
+      const ranks = company.availableCrew.map((crew, index) => ({ index, rating: crew.attributes[skill] }))
+        .sort((a, b) => b.rating - a.rating);
+      if (ranks[0]) this.act('HIRE_SPECIALIST', s.hireCrew(ranks[0].index));
+    }
+    const targetFuel = Math.min(s.getFuelCapacity(), s.getVoyageFuel(6));
+    const affordableFuel = Math.floor(Math.max(0, company.cash - (careful ? Math.min(cashReserve, 2000) : 0)) / s.fuelPriceAt(ship.location));
+    const topUp = Math.min(affordableFuel, targetFuel - ship.fuel);
+    if (topUp > 0) s.refuel(topUp);
+    if (careful) {
+      this.manageCrewDebriefs();
+      this.manageRaises(true);
+    }
+    const offers = s.getCommissionOffers().filter((job) => job.commission.kind === this.exerciseSpecialty)
+      .map((job) => {
+        const quote = s.getContractQuote(job);
+        const margin = quote.expected - quote.wages - quote.fuelCost - quote.toll - quote.provisionCost;
+        return { job, quote, margin: margin / Math.max(1, quote.days) };
+      }).filter(({ quote, margin }) => !quote.blocker && (!careful || quote.chance >= 55 && margin > 0));
+    const pick = offers.sort((a, b) => careful ? b.margin - a.margin : b.quote.payout - a.quote.payout)[0]?.job;
+    if (pick && this.act('ACCEPT_SPECIALIST', s.acceptContract(pick.id)).ok) {
+      this.report.missionsAccepted++;
+      this.report.kinds[pick.type] = (this.report.kinds[pick.type] ?? 0) + 1;
+      this.idleDays = 0;
+    } else this.idleDays++;
+  }
+
   // Several housekeeping actions can happen on the same day; launching ends the turn.
   takeActions() {
     const s = this.session;
+    if (this.exerciseSpecialty) { this.takeSpecialistActions(); return; }
     if (this.exerciseFleetRadio) this.giveRemoteOrders();
     const { ship, company } = s;
     if (ship.design?.frame === 'carrier' && this.flyCarrierWing()) return;

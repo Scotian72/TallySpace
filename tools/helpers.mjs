@@ -15,6 +15,7 @@ import { DEMAND_ROUTES, DEMAND_RULES } from '../src/data/demand.js';
 import { demandDay } from '../src/engine/Demand.js';
 import { contractWorld, forceCondition } from '../src/engine/Reach.js';
 import { SHIP_CLASSES } from '../src/data/shipyard.js';
+import { SPECIALIST_CAREERS } from '../src/data/specialistWork.js';
 import { startCombat } from '../src/engine/Combat.js';
 import { notePort } from '../src/engine/Contacts.js';
 
@@ -35,6 +36,21 @@ export function newTestGame({ seed = 1234, shipId = 'old-corvette', archetypeId 
       selectedCompanionIds: candidates.slice(0, 2).map((c) => c.id),
       selectedStarterShipId: shipId
     }
+  });
+}
+
+export function newSpecialistGame({ specialty, seed = 1700, difficulty = 'normal', startPort, shipId, archetypeId } = {}) {
+  const career = SPECIALIST_CAREERS[specialty];
+  if (!career) throw new Error('Choose hunter, salvager or surveyor.');
+  const rng = new RNG(seed);
+  const candidates = generateCompanionCandidates(rng, 5);
+  const skill = { hunter: 'tactical', salvager: 'engineering', surveyor: 'navigation' }[specialty];
+  const companions = [...candidates].sort((a, b) => b.attributes[skill] - a.attributes[skill]).slice(0, 2);
+  return GameSession.newGame({
+    rng, pacing: 'long', companionCandidates: candidates,
+    setup: { specialty, captainName: 'Rowan Vale', captainArchetypeId: archetypeId ?? career.background, commandStyle: 'Measured',
+      difficulty, startPort: startPort ?? career.port, selectedCompanionIds: companions.map(({ id }) => id),
+      selectedStarterShipId: shipId ?? career.hull }
   });
 }
 

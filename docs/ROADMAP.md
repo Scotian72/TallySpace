@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.103)
+## 1. Where things stand (v3.6.104)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.104 gives Classic careers a bounty hunting, salvage or survey opening, with funded commissions and a directory of all 13 job types in 23 settled sectors. [Specialist career playtest](SPECIALIST-CAREERS-v3.6.104.md)
 
 V3.6.103 adds personal commander mandates in HQ, direct orders during live radio contact, and a 12-point capacity budget for each charter formation. [Fleet command playtest](FLEET-COMMAND-v3.6.103.md)
 

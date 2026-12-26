@@ -32,7 +32,10 @@ import { getCheckOdds, getEventDefinition, startEvent } from '../src/engine/Even
 import { amortizedWeeklyPayment } from '../src/engine/Loan.js';
 import { EVENTS } from '../src/data/events.js';
 import { generateCompanionCandidates } from '../src/data/companionTemplates.js';
-import { DIFFICULTIES, MODULES, TRAIT_EFFECTS, CONTRACT_TYPES } from '../src/data/rules.js';
+import { DIFFICULTIES, MODULES, TRAIT_EFFECTS, CONTRACT_TYPES, CONTRACT_TYPE_NAMES } from '../src/data/rules.js';
+import { SPECIALIST_CAREERS, SPECIALIST_ROTATION_DAYS } from '../src/data/specialistWork.js';
+import { regionalJobDirectory } from '../src/engine/SpecialistWork.js';
+import { newSpecialistGame } from './helpers.mjs';
 import * as Work from '../src/engine/Work.js';
 import { FOCUS_OPTIONS, evaluateOffer, fleetView, launchFleetLeg, planFleetLeg, spend } from '../src/engine/Fleet.js';
 import { armourFactor, maxStores, pointDefense, stores } from '../src/engine/FlightEquipment.js';
@@ -128,6 +131,65 @@ const test = (name, fn) => tests.push({ name, fn });
 const strip = (save) => ({ ...save, savedAt: null });
 const firstAcceptable = (g) => g.contractBoard.contracts.find((c) => !g.getContractBlocker(c));
 const roundTrip = (g) => GameSession.fromSave(JSON.parse(JSON.stringify(g.toSave())));
+
+test('SW1 each specialist career starts with tailored, repeatable work and retains regular boards', () => {
+  for (const [specialty, career] of Object.entries(SPECIALIST_CAREERS)) {
+    const game = newSpecialistGame({ specialty });
+    const jobs = game.getCommissionOffers().filter((job) => job.commission.kind === specialty);
+    assert.equal(game.ship.location, career.port);
+    assert.deepEqual(jobs.map(({ type }) => type), career.jobs.map(({ type }) => type));
+    assert.equal(game.getClassicOpening().recommendation?.contract.commission.kind, specialty);
+    assert.ok(jobs.some((job) => !game.getContractBlocker(job)));
+    assert.ok(game.contractBoard.contracts.length > 0);
+    assert.deepEqual(roundTrip(game).getCommissionOffers().map(({ id }) => id), game.getCommissionOffers().map(({ id }) => id));
+  }
+});
+
+test('SW2 a regional purse reserves the entire fee and settles a failed job across reload', () => {
+  const start = newSpecialistGame({ specialty: 'hunter' });
+  const job = start.getCommissionOffers().find((offer) => offer.commission.kind === 'hunter' && !start.getContractBlocker(offer));
+  assert.ok(start.acceptContract(job.id).ok);
+  const game = roundTrip(start);
+  const fund = game.specialistWork.accounts[job.commission.region + '/hunter'];
+  assert.equal(fund.balance, job.fund - job.commission.reserved);
+  assert.equal(game.specialistWork.reservation.id, job.id);
+  const integrity = game.ship.integrity;
+  const advance = game.ship.activeContract.advance;
+  game.resolveContract('FAILURE');
+  assert.equal(game.specialistWork.reservation, null);
+  assert.equal(game.specialistWork.accounts[job.commission.region + '/hunter'].balance, job.fund - advance);
+  assert.equal(game.specialistWork.accounts[job.commission.region + '/hunter'].failed, 1);
+  assert.ok(game.ship.integrity < integrity);
+});
+
+test('SW3 cancelling a commission refunds its deposit and releases the sponsor funds', () => {
+  const game = newSpecialistGame({ specialty: 'salvager' });
+  const job = game.getCommissionOffers().find((offer) => offer.commission.kind === 'salvager' && !game.getContractBlocker(offer));
+  assert.ok(game.acceptContract(job.id).ok);
+  const before = game.company.cash;
+  const advance = game.ship.activeContract.advance;
+  assert.ok(game.abandonContract().ok);
+  assert.equal(game.company.cash, before - advance);
+  assert.equal(game.specialistWork.accounts[job.commission.region + '/salvager'].balance, job.fund);
+  assert.equal(game.specialistWork.claimed[job.commission.key], 0);
+  assert.equal(job.expiryDay, SPECIALIST_ROTATION_DAYS);
+});
+
+test('SW4 all inhabited sectors publish all job types at real local ports', () => {
+  const settled = Object.keys(REGIONS).filter((region) => systemsIn(region).some((port) => !port.wild));
+  assert.ok(settled.length >= 23);
+  for (const region of Object.keys(REGIONS)) {
+    const directory = regionalJobDirectory(region);
+    if (!settled.includes(region)) assert.deepEqual(directory, []);
+    else assert.deepEqual(directory.map(({ type }) => type), CONTRACT_TYPE_NAMES);
+    for (const row of directory) {
+      if (!row.port) continue;
+      assert.equal(systemById[row.port].region, region);
+      assert.ok(!systemById[row.port].wild);
+      assert.equal(row.shadow, Boolean(CONTRACT_TYPES[row.type].illegal));
+    }
+  }
+});
 
 // Advances n days, answering any event with its first available option and
 // any fleet radio call with the captain's recommendation.

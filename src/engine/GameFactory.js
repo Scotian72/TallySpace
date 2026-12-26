@@ -11,6 +11,7 @@ import { DERELICT_RULES, DERELICT_LORE, FRIEND_SPECIALTIES, PRONOUNS, SKIFF } fr
 import { species } from '../data/species.js';
 import { STARTING_PORTS } from '../data/startingPorts.js';
 import { GATE_RULES } from '../data/regions.js';
+import { SPECIALIST_CAREERS } from '../data/specialistWork.js';
 
 // What the bank lends you for a given hull and difficulty.
 export function loanPrincipalFor(shipTemplate, difficulty = 'normal', startPort = 'new-canaan') {
@@ -21,13 +22,14 @@ export function loanPrincipalFor(shipTemplate, difficulty = 'normal', startPort 
 
 export function createGameFromSetup({
   rng, crewGenerator, systemsById, day = 1, captainName, captainArchetypeId, commandStyle,
-  selectedCompanionIds, selectedStarterShipId, companionCandidates, difficulty = 'normal', captainSpecies = 'human', startPort = 'new-canaan'
+  selectedCompanionIds, selectedStarterShipId, companionCandidates, difficulty = 'normal', captainSpecies = 'human', startPort = 'new-canaan', specialty
 }) {
+  const career = Object.hasOwn(SPECIALIST_CAREERS, specialty) ? SPECIALIST_CAREERS[specialty] : null;
   const port = Object.hasOwn(STARTING_PORTS, startPort) ? startPort : 'new-canaan';
   const archetype = captainArchetypesById[captainArchetypeId];
   const shipTemplate = starterShipsById[selectedStarterShipId];
   const diff = DIFFICULTIES[difficulty] ?? DIFFICULTIES.normal;
-  const company = new Company({ name: `${captainName.trim().split(/\s+/).pop()} Haulage`, startingCash: diff.startCash });
+  const company = new Company({ name: `${captainName.trim().split(/\s+/).pop()} ${career ? { hunter: 'Recovery Service', salvager: 'Salvage', surveyor: 'Survey' }[specialty] : 'Haulage'}`, startingCash: diff.startCash });
   const contractBoard = new ContractBoard({ rng, systemsById });
 
   const mods = archetype.attributeModifiers;
@@ -85,11 +87,13 @@ export function createGameFromSetup({
 
   return {
     company, starterShip: ship, contractBoard, loan, reputation, regionalLicence: port !== 'new-canaan',
-    setupChoices: { captainArchetypeId, selectedCompanionIds, selectedStarterShipId, commandStyle, difficulty, ...(port !== 'new-canaan' ? { startPort: port } : {}) },
+    setupChoices: { captainArchetypeId, selectedCompanionIds, selectedStarterShipId, commandStyle, difficulty, ...(port !== 'new-canaan' ? { startPort: port } : {}),
+      ...(career ? { specialty } : {}) },
     startupLogMessages: [
       `${company.name} registered at ${systemsById[port].name} with ${formatTallies(company.cash)} in the account.`,
       `Canaan Mutual financed the ${ship.name}: ${formatTallies(principal)} at ${(diff.apr * 100).toFixed(0)}% APR, ${formatTallies(loan.weeklyPayment)} due every 7 days from day ${loan.nextDueDay}.`,
-      `Captain ${founder.name} took command (${archetype.name}, ${commandStyle}).`
+      `Captain ${founder.name} took command (${archetype.name}, ${commandStyle}).`,
+      ...(career ? [`${career.office} commissions are open at the local Contract Centre.`] : [])
     ]
   };
 }

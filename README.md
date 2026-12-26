@@ -1,8 +1,8 @@
 # TallySpace
 
-A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
+A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Take contracts across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.103**. See the [fleet command playtest](docs/FLEET-COMMAND-v3.6.103.md), [carrier playtest](docs/CARRIER-v3.6.102.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.104**. See the [specialist career playtest](docs/SPECIALIST-CAREERS-v3.6.104.md), [fleet command playtest](docs/FLEET-COMMAND-v3.6.103.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -20,12 +20,12 @@ The **Galactic Tally** is the standard unit of currency. Amounts in **Galactic T
 
 1. **New Game:** choose how it starts.
    - **The Derelict** (the story start): you and your best friend have sunk everything into a five-berth skiff, and you find a 200-year-old Petrel-class warship in a decaying orbit near Hollow Drift. Buy parts, hire a work party, crew her to eight and fly her out before the orbit decays (75 days on Normal). Rescue her and she's yours, with no loan.
-   - **Canaan Mutual** (classic): pick the loan terms, two companions and a starter ship, then pay the loan off.
-2. **Contracts tab:** each job shows pay, deposit, voyage length, odds, who decides it, and the *expected net* after wages and fuel. Accepting launches the ship and pays a 20% deposit on ordinary jobs. There are 13 kinds of work in five families (Transport, Security, Exploration, Extraction and Shadow), and each station posts the kinds that suit it: bounty hunts on the frontier, mining where there's ore, smuggling and piracy only where the Patrol is thin.
+   - **Canaan Mutual** (classic) lets you start as an independent operator, bounty hunter, salvager or surveyor. A specialty suggests a port, ship, background and crew you can change during setup.
+2. **Contracts** shows pay, deposit, voyage length, odds, who decides the outcome, and expected net after voyage costs. **Specialist and regional commissions** offers rotating, funded work. Its regional job directory shows where to find all 13 job types in each settled sector. Pay, risk and preferred work still vary by port. Off-book jobs use their own desk.
 3. **Advance days.** One turn is one day: do whatever you need while docked, then press Next Day. Every voyage passes **action points**, named places along the lane like the Static or Carrow's Shadow. Your sensors forecast what's waiting at each one as a probability (raiders 64%, quiet 22%...), and you choose how to take it: steady, go around (a day longer), or run dark. When something is there, the game stops for your decision; a fight plays out round by round, picking a tactic each time. Click any station on the map to plot a multi-stop course.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard. The **Market** tab lets you trade nine goods: buy where a thing is made, sell where it's needed. You see live prices only where you're docked, so the price book shows what you saw last time.
-6. **Explore the atlas.** Open **Atlas** on the Bridge to browse 20 sectors and their gates as you confirm regional charts. Open a sector chart to see local stations, shipyards, fuel, and named areas along each lane. The **Regions** tab shows station standing, faction ownership, local news, and conflicts. A 30,000 GT company transit licence opens the established gate network.
+6. **Explore the atlas.** Open **Atlas** on the Bridge to browse 30 sectors and 169 destinations as you confirm regional charts. Open a sector chart to see local stations, shipyards, fuel, and named areas along each lane. The **Regions** tab shows station standing, faction ownership, local news, and conflicts. A 30,000 GT company transit licence opens the established gate network.
 7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
 8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*. The crew directory lists the written characters and where to meet them.
 9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Manage default** in Finances if you miss three installments (four on Easy) or stay overdrawn for a week with a ship loan. A company without a secured loan can still close after a week beyond its overdraft limit.
@@ -286,6 +286,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.104 — Specialist careers and regional job directories
+
+Start a Classic career as a bounty hunter, salvager or surveyor. Take local commissions backed by sector funds and use the job directory to find work when you move. Six fresh Normal saves per specialty tested the first 90 days with no freight or commodity trading. [Specialist career playtest](docs/SPECIALIST-CAREERS-v3.6.104.md)
 
 ### v3.6.103 — HQ fleet command
 
