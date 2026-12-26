@@ -21,8 +21,9 @@ export function newPublicDistress() {
 function localPatrolPorts(s) {
   const sectors = new Map();
   for (const group of s.fleetCommand.groups) {
-    if (!group.patrol || group.order?.mode !== 'patrol' || !group.order.arrived) continue;
-    const region = systemById[group.patrol.base].region;
+    const base = Relief.distressWatchPort(s, group);
+    if (!base) continue;
+    const region = systemById[base].region;
     const ships = group.members.map(({ id }) => s.getFleetShip(id)?.ship);
     const port = group.run?.to ?? ships[0]?.location;
     if (systemById[port]?.region !== region) continue;

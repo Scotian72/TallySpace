@@ -976,6 +976,9 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .cm-log p { margin: 0.2rem 0; }
 .remote-contact { border-top: 1px solid var(--line-2); padding-block: .65rem; }
 .remote-contact h3, .remote-contact p { margin-block: 0 .45rem; }
+.radio-orders { margin-block: .6rem; }
+.radio-orders .command-members { margin-block: .5rem .8rem; }
+.radio-orders select { max-width: min(100%, 29rem); }
 .fleet-battle-reports h4 { margin: .5rem 0 .35rem; }
 .fleet-battle-reports details { padding-block: .2rem; }
 .cm-formation { border: 1px solid var(--line-2); border-radius: 10px; padding: .7rem; margin: .8rem 0; }

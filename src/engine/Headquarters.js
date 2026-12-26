@@ -17,6 +17,7 @@ import { onOreRoute } from './SupplyChain.js';
 import { shipWatch, utilizationView } from './FleetUtilization.js';
 import { incidentView } from './FrontierIncidents.js';
 import { jobBoundary } from './Characters.js';
+import { radioBlocker } from './FleetAuthority.js';
 
 const short = (port) => systemById[port].short;
 const issue = (level, text) => ({ level, text });
@@ -109,12 +110,13 @@ function summarizeShip(s, unit, captainRequests) {
   return {
     ...unit, group, assignment, status, issues, operating, activity, watch, utilization: utilizationView(ship, s.day),
     sale, hold, offers, crewIssues, restrictions, fit, minCrew, owed,
+    radio: entry && !group ? radioBlocker(s, ship) : null,
     payroll: view.dailyWages, berth, eta: plan && !entry?.rescue ? s.day + plan.daysRemaining : null,
     at: plan?.to ?? ship.location, docked
   };
 }
 
-function decisionQueue(s, ships, issues, requests, colonies) {
+function decisionQueue(s, ships, issues, requests, colonies, command) {
   const decisions = [];
   const add = (level, title, deadline, consequence, label, target) => decisions.push({
     level, title, deadline, consequence, label, ...target
@@ -144,6 +146,11 @@ function decisionQueue(s, ships, issues, requests, colonies) {
   for (const request of requests) {
     add('decision', `${request.ship} requests a change in authority`, request.expires, 'The captain will continue under existing orders if the request expires.',
       'Review authority', { anchor: 'hq-requests' });
+  }
+  for (const group of command.groups) {
+    if (!group.requestedOffers.length) continue;
+    add('decision', `${group.name} is waiting for a contract order`, null, 'The commander will hold for your approval.',
+      'Review fleet work', { anchor: 'hq-command-' + group.id });
   }
   for (const row of ships) {
     const { id, ship, entry } = row;
@@ -240,7 +247,8 @@ export function headquartersView(s) {
   const watching = new Set(orders.filter(({ issues: current }) => current.some(({ level }) => level === 'urgent')).map(({ id }) => id));
   const queue = [...orders.filter(({ id }) => watching.has(id)), ...orders.filter(({ id }) => !watching.has(id))];
   const colonies = Object.keys(s.outposts.projects).length ? s.getColonySupplyView() : null;
-  return { horizon, cash, ships, formations, issues, queue, requests, colonies,
-    decisions: decisionQueue(s, ships, issues, requests, colonies), window: OPERATING_DAYS,
+  const command = s.getFleetCommandView();
+  return { horizon, cash, ships, formations, issues, queue, requests, colonies, command,
+    decisions: decisionQueue(s, ships, issues, requests, colonies, command), window: OPERATING_DAYS,
     clockStart: Math.max(1, s.day - OPERATING_DAYS + 1) };
 }

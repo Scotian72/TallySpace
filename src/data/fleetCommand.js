@@ -1,13 +1,26 @@
 export const TASK_FLEET_RULES = {
   groupLimit: 5,
-  shipsPerGroup: 5,
+  charterHullLimit: 25,
+  basicFormationPoints: 6,
+  charterFormationPoints: 12,
   basicHullLimit: 4,
   charterPrice: 65000,
   charterReputation: 40
 };
 
 export const operatorHullLimit = (chartered) => chartered
-  ? TASK_FLEET_RULES.groupLimit * TASK_FLEET_RULES.shipsPerGroup : TASK_FLEET_RULES.basicHullLimit;
+  ? TASK_FLEET_RULES.charterHullLimit : TASK_FLEET_RULES.basicHullLimit;
+
+const commandPointsByFrame = { light: 1, ferry: 1, packet: 1, picket: 1, tractor: 1, medium: 2, tender: 2, relief: 2, leeguard: 2,
+  heavy: 2, bulk: 3, flight: 3, carrier: 3, 'old-cutter': 1, skiff: 1, flint: 1, gull: 1 };
+export const hullCommandPoints = (ship) => commandPointsByFrame[ship?.design?.frame ?? ship?.templateId] ?? 2;
+
+export const COMMAND_MANDATES = {
+  ask: { label: 'Ask first', detail: 'Request clearance for new jobs and distress diversions.' },
+  limits: { label: 'Within limits', detail: 'Work in the assigned sector and take distress diversions of up to two days within your limits.' },
+  discretion: { label: 'Discretion', detail: 'Choose work across licensed sectors when ordered to roam, and answer local distress calls that fit the deadline and your limits.' }
+};
+export const COMMAND_RISK_LIMITS = [30, 45, 60, 75, 90];
 
 export const COMMAND_AUTHORITY = {
   approval: { label: 'Ask before taking work', description: 'The captain finds suitable offers. You choose which job to take.' },

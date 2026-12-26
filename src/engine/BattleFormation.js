@@ -1,5 +1,6 @@
 import { fleetView, report } from './Fleet.js';
 import { COMBAT_RULES } from '../data/combat.js';
+import { TASK_FLEET_RULES } from '../data/fleetCommand.js';
 import { droneBlocker, repairTargets, stores } from './FlightEquipment.js';
 
 export const BATTLE_ORDERS = {
@@ -170,7 +171,7 @@ export function cleanFormation(raw) {
   const roles = ['cargo', 'escort', 'strike', 'survey', 'science', 'support'];
   const seen = new Set(['flagship']);
   const members = [];
-  for (const row of raw.members.slice(0, 4)) {
+  for (const row of raw.members.slice(0, TASK_FLEET_RULES.charterFormationPoints - 1)) {
     if (!row || !idValid(row.id) || seen.has(row.id)) continue;
     seen.add(row.id);
     members.push({ id: row.id, role: roles.includes(row.role) ? row.role : 'support',

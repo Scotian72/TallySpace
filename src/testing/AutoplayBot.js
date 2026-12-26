@@ -42,7 +42,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseFleetRadio = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -62,6 +62,7 @@ export default class AutoplayBot {
     this.exerciseHangar = exerciseHangar;
     this.exerciseRobotics = exerciseRobotics;
     this.exerciseCareer = exerciseCareer;
+    this.exerciseFleetRadio = exerciseFleetRadio;
     this.uniqueUiIds = uniqueUiIds;
     this.lastAction = 'IDLE';
     this.failureReason = '';
@@ -230,9 +231,22 @@ export default class AutoplayBot {
     return Boolean(flying);
   }
 
+  giveRemoteOrders() {
+    const s = this.session;
+    for (const { id, radio } of s.getFleetCombatAlerts()) {
+      const cargo = radio.ships.find(({ role, hull }) => role === 'cargo' && hull > 25);
+      const escort = cargo && radio.ships.find((ship) => !ship.blocker && !ship.current && ship.role === 'escort'
+        && ship.orders.some(({ value }) => value === 'screen|' + cargo.id));
+      if (escort && this.act('RADIO_SCREEN', s.fleetCommandAction('radio-order', id, escort.id, 'screen', cargo.id)).ok) this.report.radioOrders++;
+      const flint = radio.flights.find((craft) => craft.status === 'ready' && craft.airframe === 'flint' && !craft.radio && !craft.blocker);
+      if (flint && this.act('RADIO_LAUNCH', s.fleetCommandAction('radio-flight', id, flint.hostId, flint.id, 'intercept')).ok) this.report.radioOrders++;
+    }
+  }
+
   // Several housekeeping actions can happen on the same day; launching ends the turn.
   takeActions() {
     const s = this.session;
+    if (this.exerciseFleetRadio) this.giveRemoteOrders();
     const { ship, company } = s;
     if (ship.design?.frame === 'carrier' && this.flyCarrierWing()) return;
     if (this.territory && !s.uncharted.regions[this.territory].returned) {

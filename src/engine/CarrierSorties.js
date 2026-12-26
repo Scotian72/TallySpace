@@ -10,7 +10,7 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const flightSlots = (s) => s.ship.hangar?.craft ?? [];
 const sortieRecords = (s) => s.pendingCombat?.sorties ?? [];
 const usesTurret = (tactic) => !['hail', 'run'].includes(tactic);
-const maxBattleSorties = Math.max(RULES.racks, ...Object.values(FRAMES).map(({ racks }) => racks ?? 0)) * TASK_FLEET_RULES.shipsPerGroup;
+const maxBattleSorties = Math.max(RULES.racks, ...Object.values(FRAMES).map(({ racks }) => racks ?? 0)) * TASK_FLEET_RULES.charterFormationPoints;
 
 function findSlot(s, id) {
   return flightSlots(s).find((bay) => bay.id === id);

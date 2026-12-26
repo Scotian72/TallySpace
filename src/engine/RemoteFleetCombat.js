@@ -1,13 +1,14 @@
 import RNG from './RNG.js';
 import { systemById } from '../data/systems.js';
-import { BATTLE_POLICIES, REMOTE_FIGHT_RULES as RULES } from '../data/fleetCommand.js';
+import { BATTLE_POLICIES, REMOTE_FIGHT_RULES as RULES, TASK_FLEET_RULES } from '../data/fleetCommand.js';
 import { COMBAT_RULES } from '../data/combat.js';
 import * as Combat from './Combat.js';
 import * as Fleet from './Fleet.js';
 import * as Sorties from './CarrierSorties.js';
 import * as Relief from './CombatRelief.js';
 import { standDown } from './FleetCommand.js';
-import { battleRoster, orderBlocker } from './BattleFormation.js';
+import { BATTLE_ORDERS, battleRoster, orderBlocker } from './BattleFormation.js';
+import { radioBlocker } from './FleetAuthority.js';
 import { securityOf } from './Reach.js';
 import { isGateLane } from './Regions.js';
 
@@ -16,6 +17,10 @@ const outcomes = { won: 'Repelled the attackers', surrendered: 'Forced a surrend
 const numberIn = (n, from, to) => Number.isInteger(n) && n >= from && n <= to;
 const sameRoute = (ship, run) => ship.travelPlan?.from === run.from && ship.travelPlan.to === run.to;
 const linesOf = (raw) => (Array.isArray(raw) ? raw : []).filter((line) => typeof line === 'string').slice(-16).map((line) => line.slice(0, 320));
+const targeted = new Set(['screen', 'drone-screen', 'drone-repair']);
+const leadOrders = new Set(['hold', 'evade', 'screen', 'fire', 'guns', 'drive', 'drone-strike']);
+const battleId = (contact, id) => id === contact.lead ? 'flagship' : id;
+const shipId = (contact, id) => id === 'flagship' ? contact.lead : id;
 
 export function scheduleContact(s, group) {
   const { run } = group;
@@ -51,6 +56,72 @@ function delegatedSession(s, group, contact) {
   context.delegatedCombat = { rounds: RULES.rounds, responder: null,
     settle: (fight, outcome, lines) => finishContact(s, group, fight, outcome, lines) };
   return context;
+}
+
+function recordInstruction(s, contact, message) {
+  if (!contact.fight.lines.includes(message)) contact.fight.lines = linesOf([...contact.fight.lines, message]);
+  contact.log = linesOf([...(contact.log ?? []), message]);
+  s.log(message);
+  return s.say(message);
+}
+
+export function commandShip(s, group, id, order, targetId = null) {
+  const contact = group?.run?.contact;
+  if (!contact?.fight || !group.members.some((row) => row.id === id)) return s.say('That ship has no active battle channel.', false);
+  const context = delegatedSession(s, group, contact);
+  if (!context) return s.say('The fleet has lost its command ship.', false);
+  const roster = battleRoster(context);
+  const row = roster.find((unit) => unit.id === battleId(contact, id));
+  if (!row) return s.say('That ship is no longer on the battle roster.', false);
+  const radio = radioBlocker(s, row.view.ship);
+  if (radio) return s.say(radio, false);
+  if (order === 'delegate') {
+    if (contact.direct?.[id]) delete contact.direct[id];
+    return recordInstruction(s, contact, `${row.view.ship.name} acknowledged. The commander has the ship again.`);
+  }
+  if (!Object.hasOwn(BATTLE_ORDERS, order) || (id === contact.lead && !leadOrders.has(order))) return s.say('Choose an available battle order.', false);
+  const target = targeted.has(order) && targetId ? roster.find((unit) => unit.id === battleId(contact, targetId)) : null;
+  const blocker = orderBlocker(row, order, target);
+  if (blocker) return s.say(blocker, false);
+  contact.direct ??= {};
+  contact.direct[id] = { order, ...(target ? { target: shipId(contact, target.id) } : {}) };
+  return recordInstruction(s, contact, `Direct order acknowledged by ${row.view.ship.name}. ${BATTLE_ORDERS[order]}${target ? ' · ' + target.view.ship.name : ''}.`);
+}
+
+export function commandFlight(s, group, hostId, craftId, order) {
+  const contact = group?.run?.contact;
+  if (!contact?.fight || !group.members.some(({ id }) => id === hostId)) return s.say('That flight deck has no active battle channel.', false);
+  const radio = radioBlocker(s, s.getFleetShip(hostId)?.ship);
+  if (radio) return s.say(radio, false);
+  const context = delegatedSession(s, group, contact);
+  if (!context) return s.say('The fleet has lost its command ship.', false);
+  const host = battleId(contact, hostId);
+  const result = order === 'recall' ? Sorties.recallSortie(context, craftId, host) : Sorties.launchSortie(context, craftId, order, host);
+  return result.ok ? recordInstruction(s, contact, result.message) : s.say(result.message, false);
+}
+
+function radioView(s, group, contact) {
+  const context = delegatedSession(s, group, contact);
+  if (!context) return { ships: [], flights: [] };
+  const roster = battleRoster(context);
+  const ships = roster.map((row) => {
+    const id = shipId(contact, row.id);
+    const current = contact.direct?.[id];
+    const blocker = radioBlocker(s, row.view.ship);
+    const orders = Object.entries(BATTLE_ORDERS).filter(([order]) => id !== contact.lead || leadOrders.has(order))
+      .flatMap(([order, label]) => (targeted.has(order) ? roster : [null]).flatMap((target) => {
+        if (orderBlocker(row, order, target)) return [];
+        const value = target ? order + '|' + shipId(contact, target.id) : order;
+        return [{ value, label: target ? label + ' · ' + target.view.ship.name : label }];
+      }));
+    return { id, name: row.view.ship.name, role: row.role, hull: row.view.ship.integrity, blocker, orders,
+      current: current ? current.order + (current.target ? '|' + current.target : '') : null };
+  });
+  const flights = Sorties.sortieView(context).map((craft) => {
+    const host = shipId(contact, craft.carrier);
+    return { ...craft, hostId: host, radio: ships.find(({ id }) => id === host)?.blocker };
+  });
+  return { ships, flights };
 }
 
 function weaponPower(s, group) {
@@ -159,7 +230,7 @@ function prepareResponse(s, group, contact, context) {
   return reinforcement;
 }
 
-function assignActions(context, group) {
+function assignActions(context, group, contact) {
   const fight = context.pendingCombat;
   const policy = group.battlePolicy;
   const roster = battleRoster(context);
@@ -181,22 +252,26 @@ function assignActions(context, group) {
     else if (isHostile && target === null && row !== protectedShip && policy === 'protect' && fight.round === 1
       && !orderBlocker(row, 'drone-screen', protectedShip)) { order = 'drone-screen'; target = protectedShip; }
     else if ((isHostile || record.relief) && target === null && role !== 'cargo' && !orderBlocker(row, 'drone-strike', null)) order = 'drone-strike';
-    const directive = directives.get(row.id);
+    const direct = contact.direct?.[row.id];
+    const directive = direct?.order ?? directives.get(row.id);
     if (directive) {
-      const recipient = directive === 'screen' ? protectedShip : null;
+      const recipient = direct?.target ? roster.find((unit) => unit.id === battleId(contact, direct.target))
+        : directive === 'screen' ? protectedShip : null;
       order = orderBlocker(row, directive, recipient) ? 'hold' : directive;
-      target = order === 'screen' ? recipient : null;
+      target = targeted.has(order) ? recipient : null;
     }
     if (order === 'screen' && target === protectedShip) covering = true;
     Object.assign(record, { order, target: target?.id ?? null });
   }
   const lead = roster[0];
-  const directive = directives.get(context.fleetEntryId);
+  const direct = contact.direct?.[context.fleetEntryId];
+  const directive = direct?.order ?? directives.get(context.fleetEntryId);
+  const leadRecipient = direct?.target ? roster.find((unit) => unit.id === battleId(contact, direct.target)) : protectedShip;
   const automaticScreen = !directive && policy === 'protect' && lead.role === 'escort'
     && !fight.formation.members.some(({ order, target }) => order === 'screen' && target === protectedShip.id);
-  const leadScreens = (directive === 'screen' || automaticScreen) && !orderBlocker(lead, 'screen', protectedShip);
+  const leadScreens = (directive === 'screen' || automaticScreen) && !orderBlocker(lead, 'screen', leadRecipient);
   fight.formation.leadOrder = leadScreens ? 'screen' : 'hold';
-  fight.formation.leadTarget = leadScreens ? protectedShip.id : null;
+  fight.formation.leadTarget = leadScreens ? leadRecipient.id : null;
   return { lead, leadScreens, directive };
 }
 
@@ -215,14 +290,14 @@ export function advanceContact(s, group) {
   }
   const supporting = Relief.prepareSupportingShips(s, group, contact);
   contact.fight.formation.members.push(...supporting);
-  const { lead, leadScreens, directive } = assignActions(context, group);
+  const { lead, leadScreens, directive } = assignActions(context, group, contact);
   const policy = group.battlePolicy;
   const withdraw = policy === 'avoid' || context.ship.integrity < 36
     || (policy === 'protect' && contact.callDay && s.day > contact.callDay + 1 && !contact.helped);
   const options = Combat.combatView(context).tactics;
   let tactic = withdraw ? 'run' : leadScreens ? 'hold' : policy === 'engage' ? 'standoff' : 'guns';
   if (!withdraw && directive) tactic = directive === 'fire' ? 'standoff' : directive === 'screen' ? 'hold' : directive;
-  if (!['run', 'evade', 'hold'].includes(tactic) && orderBlocker(lead, 'fire', null)) tactic = 'hold';
+  if (!['run', 'evade', 'hold'].includes(tactic) && orderBlocker(lead, tactic === 'drone-strike' ? tactic : 'fire', null)) tactic = 'hold';
   if (options.find(({ id }) => id === tactic)?.disabled) tactic = 'hold';
   if (!withdraw && !directive && !leadScreens && tactic === 'hold' && options.some(({ id, disabled }) => id === 'drone-strike' && !disabled)) tactic = 'drone-strike';
   const result = Combat.combatRound(context, tactic);
@@ -285,7 +360,7 @@ export function contactView(s, group) {
     called: Boolean(contact.callDay), reply: contact.reply, helped: contact.helped, days,
     blocker: issue ?? (plot && !plot.ok ? plot.message : null), log: linesOf(contact.fight.lines),
     assistance: Relief.viewAssistance(s, contact.assistance, port),
-    patrolRequest: Relief.patrolRequest(s, group),
+    patrolRequest: Relief.patrolRequest(s, group), radio: radioView(s, group, contact),
     responders: contact.callDay && !contact.helped && contact.reply !== 'respond' && (!contact.assistance || contact.assistance.redirected) ? Relief.candidates(s, group) : [] };
 }
 
@@ -307,13 +382,20 @@ export function loadContact(raw, s, run, group) {
   };
   const context = delegatedSession(s, group, { ...contact, lead: leader.id, fight });
   Sorties.reconcileSorties(context);
+  const ids = new Set(group.members.map(({ id }) => id));
+  const direct = Object.fromEntries([...ids].flatMap((id) => {
+    const row = raw.direct?.[id];
+    if (!row || !Object.hasOwn(BATTLE_ORDERS, row.order) || (id === leader.id && !leadOrders.has(row.order))
+      || targeted.has(row.order) && (!ids.has(row.target) || row.target === id && row.order === 'screen')) return [];
+    return [[id, { order: row.order, ...(targeted.has(row.order) ? { target: row.target } : {}) }]];
+  }));
   return { ...contact, fight, lead: leader.id, date: raw.date, log: linesOf(raw.log),
     lastRound: numberIn(raw.lastRound, raw.date + 1, s.day) ? raw.lastRound : null,
     callDay: numberIn(raw.callDay, raw.date, s.day) ? raw.callDay : null,
     helped: numberIn(raw.helped, raw.date, s.day) ? raw.helped : null,
     responderHull: numberIn(raw.responderHull, 0, 100) ? raw.responderHull : s.ship.integrity,
     reply: ['respond', 'delegate'].includes(raw.reply) ? raw.reply : null,
-    assistance: Relief.loadAssistance(raw.assistance, s.day),
+    assistance: Relief.loadAssistance(raw.assistance, s.day), ...(Object.keys(direct).length ? { direct } : {}),
     ...(typeof raw.patrolRequest === 'string' && /^FG-[1-9]\d{0,6}$/.test(raw.patrolRequest) ? { patrolRequest: raw.patrolRequest } : {}),
     ...(Array.isArray(raw.patrolDeclined) ? {
       patrolDeclined: [...new Set(raw.patrolDeclined.slice(0, 5).filter((id) => typeof id === 'string' && /^FG-[1-9]\d{0,6}$/.test(id)))]
@@ -329,6 +411,6 @@ export function loadBattleReports(raw, day) {
       ...(item.assistance ? { assistance: Relief.loadAssistance(item.assistance, day) } : {}),
       ...(item.interdiction === true ? { interdiction: true } : {}),
       loss: numberIn(item.loss, 0, 2) ? item.loss : 0, commander: typeof item.commander === 'string' ? item.commander.slice(0, 140) : 'Duty officer',
-      log: linesOf(item.log), damage: (Array.isArray(item.damage) ? item.damage : []).slice(0, 6).filter((row) => row && typeof row.name === 'string'
+      log: linesOf(item.log), damage: (Array.isArray(item.damage) ? item.damage : []).slice(0, TASK_FLEET_RULES.charterFormationPoints + 1).filter((row) => row && typeof row.name === 'string'
         && numberIn(row.lost, 0, 100) && numberIn(row.hull, 0, 100)).map(({ name, lost, hull }) => ({ name: name.slice(0, 32), lost, hull })) }));
 }

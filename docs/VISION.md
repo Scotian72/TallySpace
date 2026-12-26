@@ -209,7 +209,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.8 | HQ II | Defences, raids, a refinery; the HQ on the map |
 | v3.9 | Design 2.0 | Point-budget design, hull classes, hull mods, interior layout view, skins |
 | v3.10 | Yards | Your own construction yard; bigger slips; build times and costs |
-| v3.6.102 onward | Capital ships | The Mothlight is playable with a staffed hangar, local screens, scouting and rescue flights. Future capital hulls and carrier specializations remain open. |
+| v3.6.102 onward | Capital ships | The Mothlight is playable with a staffed hangar and local flights. HQ can delegate fleet decisions and issue live radio orders. Command points determine formation size. Future carrier hulls, hangar specialties and larger company command offices are open. |
 | v3.12 | Money | Insurance, bonds, going public, the exchange, takeovers |
 | v4.0 | Colony | Colony-site surveys, charters, founding and growing a colony |
 

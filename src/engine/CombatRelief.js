@@ -7,6 +7,9 @@ import * as Fleet from './Fleet.js';
 import { rescueExperience } from './CrewCareer.js';
 import { safetyBlocker } from './CrewSafety.js';
 import { watchBase } from './MiningPatrol.js';
+import { activeMandate, commanderShip, radioBlocker } from './FleetAuthority.js';
+import { canSpendOnWork } from './CashPlan.js';
+import { formatTallies } from '../currency.js';
 
 function responder(s, id) {
   const group = s.fleetCommand.groups.find((item) => item.id === id);
@@ -65,7 +68,7 @@ function routeForSignal(s, { group, port, kind }, id, sector = null) {
 
 function fleetSignal(group) {
   const { contact, to } = group.run;
-  return { group, state: contact, port: to, name: group.name, deadline: contact.date + REMOTE_FIGHT_RULES.rounds };
+  return { group, state: contact, port: to, name: group.name, risk: contact.threat, deadline: contact.date + REMOTE_FIGHT_RULES.rounds };
 }
 
 function publicSignal(call) {
@@ -118,14 +121,33 @@ function isOpenPublicCall(call) {
   return call && !call.outcome && (!call.assistance || call.assistance.redirected);
 }
 
+export function distressWatchPort(s, group) {
+  if (group.patrol && group.order?.mode === 'patrol' && group.order.arrived) return group.patrol.base;
+  if (!group.mandate || group.run || group.order?.mode !== 'hold' || !group.order.arrived
+    || group.members.some(({ id }) => id === 'flagship') || reliefInProgress(s, group.id)) return null;
+  return group.order.port;
+}
+
 function patrolQuote(s, signal, patrol) {
-  if (!patrol?.patrol || patrol.order?.mode !== 'patrol' || !patrol.order.arrived || watchBase(s, patrol)
-    || signal.state.patrolDeclined?.includes(patrol.id)) return null;
-  const sector = systemById[patrol.patrol.base].region;
+  const base = patrol && distressWatchPort(s, patrol);
+  if (!base || (patrol.patrol && watchBase(s, patrol)) || signal.state.patrolDeclined?.includes(patrol.id)) return null;
+  const sector = systemById[base].region;
   if (systemById[signal.port].region !== sector) return null;
   const route = routeForSignal(s, signal, patrol.id, sector);
   if (route.blocker || s.day + route.days > signal.deadline) return null;
-  return { id: patrol.id, name: patrol.name, eta: s.day + route.days, days: route.days, policy: patrol.patrolResponse };
+  const mandate = activeMandate(s, patrol);
+  const quote = { id: patrol.id, name: patrol.name, eta: s.day + route.days, days: route.days, policy: patrol.patrolResponse };
+  if (!mandate) return quote;
+  const risk = signal.risk ?? (signal.kind === 'drive' ? 20 : Math.max(35, 100 - s.securityOf(signal.port)));
+  const cost = route.firstLeg?.cost ?? 0;
+  const reason = mandate.mode === 'ask' ? 'The commander asks before diverting.'
+    : route.underway || route.legs > 1 ? 'This diversion needs approval for a longer or already-underway route.'
+    : mandate.mode === 'limits' && route.days > 2 ? 'The diversion exceeds the two-day limit.'
+    : risk > mandate.risk ? `Threat ${risk} exceeds the ceiling of ${mandate.risk}.`
+    : cost > mandate.departureCap ? `Departure costs ${formatTallies(cost)} against a ${formatTallies(mandate.departureCap)} cap.`
+    : !canSpendOnWork(s, cost) ? 'The company cash reserve blocks the diversion.' : null;
+  return { ...quote, policy: reason ? 'ask' : 'auto', reason, risk, cost,
+    blocker: reason ? radioBlocker(s, commanderShip(s, patrol)) : null };
 }
 
 function requestForSignal(s, signal) {
@@ -150,7 +172,7 @@ export function patrolWaitingForApproval(s, id) {
 export function coordinatePatrolRelief(s) {
   if (s.isOver) return;
   const groups = s.fleetCommand.groups;
-  const patrols = groups.filter((group) => group.patrol && group.order?.mode === 'patrol' && group.order.arrived);
+  const patrols = groups.filter((group) => distressWatchPort(s, group));
   if (!patrols.length) return;
   const company = groups.filter((group) => unassignedCall(group.run?.contact)).map(fleetSignal);
   const publicCalls = s.publicDistress.calls.filter(isOpenPublicCall).map(publicSignal);
@@ -163,7 +185,7 @@ export function coordinatePatrolRelief(s) {
     if (auto && dispatchToSignal(s, signal, auto.id, 'auto').ok) continue;
     if (requestForSignal(s, signal)) continue;
     delete state.patrolRequest;
-    const request = options.find(({ id, policy }) => policy === 'ask' && !patrolWaitingForApproval(s, id));
+    const request = options.find(({ id, policy, blocker }) => policy === 'ask' && !blocker && !patrolWaitingForApproval(s, id));
     if (request) {
       state.patrolRequest = request.id;
       s.log(request.name + ' requests clearance to answer ' + name + '. ETA day ' + request.eta + '.');
@@ -174,6 +196,7 @@ export function coordinatePatrolRelief(s) {
 function answerPatrolSignal(s, signal, id, approved) {
   const request = signal && requestForSignal(s, signal);
   if (!request || request.id !== id) return s.say('That patrol response is no longer available. Check Fleet radio for current options.', false);
+  if (request.blocker) return s.say(request.blocker, false);
   if (approved) return dispatchToSignal(s, signal, id, 'approval');
   const { state } = signal;
   state.patrolDeclined = [...(state.patrolDeclined ?? []), id];

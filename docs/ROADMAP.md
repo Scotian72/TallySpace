@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.102)
+## 1. Where things stand (v3.6.103)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.103 adds personal commander mandates in HQ, direct orders during live radio contact, and a 12-point capacity budget for each charter formation. [Fleet command playtest](FLEET-COMMAND-v3.6.103.md)
 
 V3.6.102 adds a four-rack capital carrier with assigned deck staff and fuel-limited local flights. Flints can cover company tows and ore shipments. Two-seat Gulls file local reconnaissance or bring survivors back. [Carrier playtest](CARRIER-v3.6.102.md)
 

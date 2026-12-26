@@ -189,7 +189,7 @@ export function newMiningPatrolGame({ seed = 1234, difficulty = 'normal', shipId
   return game;
 }
 
-export function newFleetCommandGame({ seed = 1235, difficulty = 'normal', shipId, shipCount = TASK_FLEET_RULES.groupLimit * TASK_FLEET_RULES.shipsPerGroup, hulls } = {}) {
+export function newFleetCommandGame({ seed = 1235, difficulty = 'normal', shipId, shipCount = TASK_FLEET_RULES.charterHullLimit, hulls } = {}) {
   const game = newTestGame({ seed, difficulty, shipId });
   game.company.cash = shipCount * 300000 + 300000;
   game.reputation = 65;
@@ -225,8 +225,8 @@ export function newFleetCommandGame({ seed = 1235, difficulty = 'normal', shipId
   return game;
 }
 
-export function newCarrierGame({ seed = 6302, auxiliary = false, difficulty } = {}) {
-  const game = newFleetCommandGame({ seed, difficulty, shipCount: 3, hulls: ['warden', 'shoalTractor'] });
+export function newCarrierGame({ seed = 6302, auxiliary = false, difficulty, hulls = ['warden', 'shoalTractor'] } = {}) {
+  const game = newFleetCommandGame({ seed, difficulty, shipCount: hulls.length + 1, hulls });
   game.ship.location = 'arclight-yard';
   game.loan.balance = 0;
   const must = (result) => {
@@ -248,6 +248,30 @@ export function newCarrierGame({ seed = 6302, auxiliary = false, difficulty } = 
   }
   if (entry) must(game.setFleetOrder(entry.id, 'hold', true));
   return { game, ship, entry, posts };
+}
+
+export function newCarrierCommandGame({ seed = 6302, difficulty, hulls = ['warden', 'mule'] } = {}) {
+  const { game, entry, posts } = newCarrierGame({ seed, difficulty, auxiliary: true, hulls });
+  const [escort, freight] = game.fleet;
+  const must = (result) => {
+    if (!result.ok) throw new Error(result.message);
+  };
+  for (const unit of [escort, freight, entry]) {
+    unit.ship.location = 'arclight-yard';
+    unit.ship.fuel = game.fleetView(unit).getFuelCapacity();
+  }
+  must(game.fleetCommandAction('create', 'Lantern Convoy'));
+  const group = game.fleetCommand.groups[0];
+  for (const [unit, role] of [[entry, 'support'], [escort, 'escort'], [freight, 'cargo']]) {
+    must(game.fleetCommandAction('assign', unit.id, group.id));
+    must(game.fleetCommandAction('order', group.id, 'role', role, unit.id));
+  }
+  must(game.fleetDeckAction(entry.id, 'deck-post', 'chief', posts[0]));
+  must(game.fleetDeckAction(entry.id, 'deck-post', 'technician', posts[1]));
+  must(game.fleetDeckAction(entry.id, 'buy-craft', 'flint'));
+  must(game.fleetDeckAction(entry.id, 'craft-seat', 'RC-1', 'pilot', posts[2]));
+  game.ship.location = 'new-canaan';
+  return { game, group, carrier: entry, escort, freight };
 }
 
 // Starts at the last week of a high-value freight term. Running the saved

@@ -36,6 +36,7 @@ import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
 import * as Hangar from './Hangar.js';
 import * as Wing from './CarrierWing.js';
+import { radioBlocker } from './FleetAuthority.js';
 import { reconcileFormation, setBattleOrder } from './BattleFormation.js';
 import * as CarrierSorties from './CarrierSorties.js';
 import * as Robotics from './Robotics.js';
@@ -1536,6 +1537,12 @@ export default class GameSession {
       'successor': Fleet.nominateSuccessor,
       'captain-review': Fleet.reviewCaptain,
       'combat-relief': (s, id, choice, responder) => RemoteFleetCombat.answerCall(s, s.fleetCommand.groups.find((group) => group.id === id), choice, responder),
+      'radio-order': (s, id, ship, order, target) => RemoteFleetCombat.commandShip(s, s.fleetCommand.groups.find((group) => group.id === id), ship, order, target),
+      'radio-flight': (s, id, ship, craft, order) => RemoteFleetCombat.commandFlight(s, s.fleetCommand.groups.find((group) => group.id === id), ship, craft, order),
+      'radio-hold': (s, id, value) => {
+        const blocker = radioBlocker(s, s.getFleetShip(id)?.ship);
+        return blocker ? s.say(blocker, false) : Fleet.setFleetOrder(s, id, 'hold', value);
+      },
       'public-distress': PublicDistress.publicDistressAction,
       'patrol-contract': FleetCommand.patrolContractAction,
       'mining-watch': MiningPatrol.patrolAction,

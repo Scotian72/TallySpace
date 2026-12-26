@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Haul cargo across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.102**. See the [carrier playtest](docs/CARRIER-v3.6.102.md), [captured cutter playtest](docs/CUTTER-SALVAGE-v3.6.101.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.103**. See the [fleet command playtest](docs/FLEET-COMMAND-v3.6.103.md), [carrier playtest](docs/CARRIER-v3.6.102.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -32,7 +32,7 @@ The **Galactic Tally** is the standard unit of currency. Amounts in **Galactic T
 10. **Open a regular route.** Build a delivery record on the New Canaan–Arclight lane. The Contracts tab marks freight and emergency work that counts. If none is listed, request Arclight trial freight to reassign one current listing, with a five-day wait between requests. After the opening, add a second ship, give it a captain, and open the Arclight Supply Run in **Fleet**. A healthy Marrow Line makes you compete on price or transit time. Deliver six of the ten scheduled sailings on time to qualify for renewal and earn the one-time 8,000 GT establishment bonus.
 11. **Run a supply chain.** On the Bridge, open **Atlas → Cinder Belt**. Under **Cinder Ore Run**, assign a fleet ship with a captain and room for 48 units. It sails to Ember Wells, takes available ore tenders to Tern Kilns, and returns for the next batch while you fly the flagship. The chart tracks its status and deliveries. Tern still posts plates separately for Bellows. Fly them yourself, assign a free ship at pickup, or pass them to Windlass Freight. If you leave a tender unanswered, Windlass can take it after the claim window.
 12. **Dispatch ships from the chart.** Choose a ship in **Chart orders for**, set what it should do when it arrives, and select a station. Choose whether the captain asks you to approve jobs, works within one sector, or finds work across the licensed network. Existing voyages finish before new dispatch orders take effect.
-13. **Command fleets.** Create a fleet, assign up to five ships, and choose a commander and roles. A 65,000 GT fleet charter at a shipyard with reputation 40 opens five fleets and 25 hulls. Dispatch from the chart or accept bulk freight, patrol, or survey contracts under **Fleet**. When your flagship is part of a formation, you order its departure yourself.
+13. **Command fleets.** Create a fleet, assign ships by command points, and choose its commander and roles. A 65,000 GT fleet charter at a shipyard with reputation 40 opens five fleets, 12 command points per formation, and 25 registered hulls. Set each commander's authority in **HQ → Fleet commanders**. Use **Fleet radio** for direct orders during a remote engagement while the ship is in contact.
 14. **Set operating policy.** Give captains a daily spending limit in Fleet or on the chart. A charter unlocks company pay scales in **Finances**. The scales set minimum daily rates by role. Crew who request a raise can accept a counteroffer or leave after repeated refusals. A ship short on fuel can call for help. Send another ship, bring fuel aboard the flagship, or book a tender before the deadline.
 15. **Recover a stolen ship.** A deeply disgruntled captain with independent authority and enough willing crew can steal a hull at an insecure port. Follow the sightings on the chart, file a claim at a secure Union port, and search the docks. Recover the original hull through a seizure or a negotiated return while the trail is warm.
 16. **Operate the Kittiwake’s hangar.** The original skiff travels inside the cruiser. At a station, open **Ship → Hangar** to unberth it for independent or fleet orders. When both ships are docked together, recover the skiff and bring its crew aboard the cruiser.
@@ -62,7 +62,7 @@ Open **Arclight route desk** on the Bridge. Earn reputation 32 and fly on-time f
 
 At the same berth, promote someone from the flagship for no signing bonus or hire externally from the Fleet tab. Leave enough fit crew on the flagship. A partner or crew member whose previous debriefs you backed brings some trust into their first command. The saved **Shoestring** can unberth, take its own captain and bid for 18-unit medical packets with two fit hands. Ordinary Arclight bulk terms need 60 units of hold. The ship keeps running while you work elsewhere.
 
-The Bridge shows actual receipts, payroll, fuel purchases, berth fees, repairs and service costs. See the [first company route playthrough and business comparison](docs/FIRST-ROUTE-v3.6.59.md). Ship purchases, the shared company loan and the establishment bonus sit outside operating margin. Complete six full on-time deliveries in a ten-sailing term to qualify for renewal. Add hulls toward ten as the business earns, and register a company charter at a yard to unlock five fleets of up to five ships each.
+The Bridge shows actual receipts, payroll, fuel purchases, berth fees, repairs and service costs. See the [first company route playthrough and business comparison](docs/FIRST-ROUTE-v3.6.59.md). Ship purchases, the shared company loan and the establishment bonus sit outside operating margin. Complete six full on-time deliveries in a ten-sailing term to qualify for renewal. Add hulls toward ten as the business earns, and register a company charter at a yard to unlock five formations with 12 command points each.
 
 ## Own and work a mining claim
 
@@ -243,6 +243,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/ServiceRoutes.js`, `src/data/serviceRoutes.js` | Regular service tenders, agreed rates, sailings, standby, fees, renewal and the first company route |
 | `src/engine/SupplyChain.js`, `src/data/supplyChain.js` | The Cinder Belt’s recurring ore assignment, ore and plate tenders, fallback carrier, production and shipment reports |
 | `src/engine/FleetCommand.js`, `src/data/fleetCommand.js` | Fleet charter, assignments and roles, formation travel, group contracts, and fleet receipts |
+| `src/engine/FleetAuthority.js`, `src/engine/RemoteFleetCombat.js` | Personal command mandates, radio reach, remote ship and carrier orders, and engagement reports |
 | `src/engine/PublicDistress.js`, `CombatRelief.js` | Civilian and company distress calls, patrol clearance, dispatch, arrival, rescue reports and local credit |
 | `src/engine/Payroll.js`, `src/engine/FleetRelief.js` | Company wage scales and fuel distress calls with a response deadline |
 | `src/engine/ShipRecovery.js`, `src/engine/Hangar.js` | Missing hulls, registry claims, port leads and recovery, and the Kittiwake’s deployable skiff |
@@ -285,6 +286,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.103 — HQ fleet command
+
+Set **Ask first**, **Within limits**, or **Discretion** for each serving commander. Set their departure budget and threat ceiling, then use **Fleet radio** to issue temporary ship orders or a carrier launch over a live channel. Fleet composition uses command points by hull size. [Fleet command playtest](docs/FLEET-COMMAND-v3.6.103.md)
 
 ### v3.6.102 — Mothlight fleet carrier
 

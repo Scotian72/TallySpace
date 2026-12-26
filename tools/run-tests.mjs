@@ -56,7 +56,8 @@ import { CARRIER_BIDS, CARRIER_KEYS, CARRIER_RULES, CARRIER_TIERS, DEMAND_CONNEC
 import { maximumPlayerFee } from '../src/engine/DemandAccounts.js';
 import { investInBranches, review as reviewCarrier } from '../src/engine/CarrierCompetition.js';
 import { STARTING_PORTS } from '../src/data/startingPorts.js';
-import { newCarrierGame, newHornPatrolGame, newPirateWatchGame, newRouteLossGame, TIN_HORN_LANES } from './helpers.mjs';
+import { newCarrierCommandGame, newCarrierGame, newHornPatrolGame, newPirateWatchGame, newRouteLossGame, TIN_HORN_LANES } from './helpers.mjs';
+import { coordinatePatrolRelief } from '../src/engine/CombatRelief.js';
 import { collectProtection, protectionProblems } from '../src/engine/PirateProtection.js';
 import { advanceHiringBoard } from '../src/engine/CrewHiringBoard.js';
 import { DECK_RULES, SMALL_CRAFT } from '../src/data/smallCraft.js';
@@ -4202,7 +4203,7 @@ test('FC1 map dispatch queues after the current job and can authorize remote wor
   assert.deepEqual(fleetInvariants(g), []);
 });
 
-test('FC2 the charter supports five groups of five, and rejects overbooking and duplicate membership', () => {
+test('FC2 the charter supports five groups of five and moves ships without duplicating membership', () => {
   const g = newFleetCommandGame();
   const ids = ['flagship', ...g.fleet.map(({ id }) => id)];
   assert.equal(ids.length, 25);
@@ -4213,8 +4214,9 @@ test('FC2 the charter supports five groups of five, and rejects overbooking and 
   }
   const [first, second] = g.fleetCommand.groups;
   assert.match(g.fleetCommandAction('create', 'Excess').message, /five fleets/);
-  assert.match(g.fleetCommandAction('assign', 'flagship', second.id).message, /five ships/);
-  assert.equal(g.taskFleetFor('flagship'), first);
+  assert.ok(g.fleetCommandAction('assign', 'flagship', second.id).ok);
+  assert.equal(g.taskFleetFor('flagship'), second);
+  assert.equal(first.members.some(({ id }) => id === 'flagship'), false);
   assert.match(g.quoteFleetShip({ price: 2 }).outrightBlocker, /25 ships/);
   assert.equal(g.getFleetSaleQuote(g.fleet[0]).blocker, 'Remove the ship from its fleet before selling it.');
   const output = {};
@@ -4225,6 +4227,101 @@ test('FC2 the charter supports five groups of five, and rejects overbooking and 
   assert.equal(output['panel-fleet'].innerHTML.match(/class="command-fleet"/g).length, 5);
   assert.deepEqual(roundTrip(g).fleetCommand, g.fleetCommand);
   assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('CM1 carrier formations use command points and preserve more than five ships across saves', () => {
+  const hulls = ['warden', 'mule', 'pathfinder', 'kestrel', 'pathfinder', 'kestrel', 'pathfinder', 'kestrel'];
+  const { game, group, carrier } = newCarrierCommandGame({ hulls });
+  const extra = game.fleet.filter(({ id }) => id !== carrier.id).slice(2);
+  for (const unit of extra.slice(0, 5)) assert.ok(game.fleetCommandAction('assign', unit.id, group.id).ok);
+  const cap = game.getFleetCommandView().groups[0];
+  assert.equal(cap.points, 12);
+  assert.equal(cap.members.length, 8);
+  assert.match(game.fleetCommandAction('assign', extra[5].id, group.id).message, /13 of 12 command points/);
+  const loaded = roundTrip(game);
+  assert.deepEqual(loaded.fleetCommand.groups[0].members, group.members);
+  assert.equal(loaded.getFleetCommandView().groups[0].points, 12);
+  assert.equal(loaded.getFlightDeckView(carrier.id).craft.length, 1);
+  assert.deepEqual(fleetInvariants(loaded), []);
+});
+
+test('CM2 an HQ mandate binds to the serving commander and gates actual distress spending', () => {
+  const { game, group, carrier, escort } = newCarrierCommandGame();
+  const order = (...args) => game.fleetCommandAction('order', group.id, ...args);
+  assert.ok(order('authority', 'ask').ok);
+  assert.ok(game.fleetCommandAction('group-dispatch', group.id, 'arclight-yard', 'hold').ok);
+  play(game, 1);
+  game.publicDistress.nextBySector.reach = game.day + 12;
+  game.publicDistress.calls = [{ id: 'PD-91', ship: 'MV Drift Lantern', company: null, kind: 'drive', port: 'hollow-drift',
+    opened: game.day, deadline: game.day + 6, assistance: null, outcome: null, closed: null }];
+  coordinatePatrolRelief(game);
+  assert.match(game.getPublicDistressView()[0].request.reason, /asks before diverting/);
+  assert.equal(game.getPublicDistressView()[0].assistance, null);
+  assert.ok(order('authority', 'discretion').ok);
+  assert.ok(order('departure-cap', '0').ok);
+  carrier.ship.fuel = 0;
+  coordinatePatrolRelief(game);
+  assert.match(game.getPublicDistressView()[0].request.reason, /Departure costs/);
+  assert.ok(order('commander', escort.id).ok);
+  assert.equal(game.getFleetCommandView().groups[0].mandate.mode, 'ask');
+  assert.equal(game.getFleetCommandView().groups[0].mandate.changedCommand, true);
+  assert.ok(order('commander', carrier.id).ok);
+  assert.ok(order('departure-cap', '20000').ok);
+  const loaded = roundTrip(game);
+  assert.equal(loaded.getFleetCommandView().groups[0].mandate.captain, carrier.ship.captain.name);
+  coordinatePatrolRelief(loaded);
+  assert.equal(loaded.getPublicDistressView()[0].assistance.authorization, 'auto');
+  for (let day = 0; day < 6 && !loaded.getPublicDistressView()[0].outcome; day++) play(loaded, 1);
+  assert.equal(loaded.getPublicDistressView()[0].outcome, 'rescued');
+});
+
+test('CM3 a live player order and manually launched Flint affect a remote carrier battle across reload', () => {
+  const { game, group, carrier, freight, escort } = newCarrierCommandGame();
+  assert.ok(game.fleetCommandAction('order', group.id, 'battle-policy', 'engage').ok);
+  assert.ok(game.fleetCommandAction('group-job', group.id, 'hollow-drift').ok);
+  group.run.contact = { opens: game.day + 1, threat: 68, enemy: 'raiders', rng: new RNG(9).getState(),
+    fight: null, date: null, callDay: null, reply: null, helped: null };
+  play(game, 1);
+  const action = game.fleetCommandAction.bind(game);
+  game.ship.location = 'lantern-gate';
+  assert.match(action('radio-order', group.id, escort.id, 'screen', freight.id).message, /Out of live contact/);
+  assert.equal(action('radio-flight', group.id, carrier.id, 'RC-1', 'intercept').ok, false);
+  game.ship.location = 'new-canaan';
+  assert.ok(action('radio-order', group.id, escort.id, 'screen', freight.id).ok);
+  assert.ok(action('radio-flight', group.id, carrier.id, 'RC-1', 'intercept').ok);
+  const loaded = roundTrip(game);
+  const alert = loaded.getFleetCombatAlerts()[0];
+  assert.equal(alert.radio.ships.find(({ id }) => id === escort.id).current, 'screen|' + freight.id);
+  assert.equal(alert.radio.flights[0].status, 'out');
+  assert.equal(alert.radio.flights[0].hostId, carrier.id);
+  play(loaded, 1);
+  const underway = loaded.fleetCommand.groups[0].run.contact;
+  assert.match(underway.fight.lines.join(' '), /moves to screen/);
+  assert.ok(underway.fight.sorties[0].rounds >= 1);
+  assert.ok(loaded.fleetCommandAction('radio-order', group.id, escort.id, 'delegate').ok);
+  assert.ok(!loaded.getFleetCombatAlerts()[0].radio.ships.find(({ id }) => id === escort.id).current);
+});
+
+test('CM4 the HQ queue shows fleet work beyond a mandate, then a raised cap permits a real departure', () => {
+  const { game, group } = newCarrierCommandGame();
+  const order = (...args) => game.fleetCommandAction('order', group.id, ...args);
+  assert.ok(order('authority', 'ask').ok);
+  assert.ok(game.fleetCommandAction('group-dispatch', group.id, 'arclight-yard', 'sector').ok);
+  play(game, 1);
+  assert.equal(group.run, null);
+  assert.ok(headquartersView(game).decisions.some(({ anchor }) => anchor === 'hq-command-' + group.id));
+  for (const { ship } of game.fleet) ship.fuel = 0;
+  assert.ok(order('authority', 'limits').ok);
+  assert.ok(order('departure-cap', '0').ok);
+  assert.ok(order('risk-ceiling', '90').ok);
+  play(game, 1);
+  assert.equal(group.run, null);
+  assert.match(headquartersView(game).command.groups[0].requestedOffers[0].reason, /Departure costs/);
+  assert.ok(order('departure-cap', '20000').ok);
+  play(game, 1);
+  assert.equal(group.run?.job?.automatic, true);
+  const paidAtLaunch = group.costs - group.run.job.departureCosts;
+  assert.ok(paidAtLaunch > 0 && paidAtLaunch <= 20000);
 });
 
 test('FC3 a five-ship convoy and a survey fleet run paid work concurrently after a reload', () => {

@@ -5,9 +5,10 @@ import AutoplayBot from '../src/testing/AutoplayBot.js';
 import { UNCHARTED_BY_REGION } from '../src/data/uncharted.js';
 import { ASHFALL } from '../src/data/ashfall.js';
 import { starterShips } from '../src/data/starterShips.js';
-import { newTestGame, newDerelictGame, newFleetCommandGame, newHangarGame, newFlightDeckGame, newCarrierGame, newRecoveryGame, newContactGame, newDemandGame, newMiningEscortGame, newMiningPatrolGame, newSurveyExpeditionGame, newTerritoryGame, orderTestFleets } from './helpers.mjs';
+import { newTestGame, newDerelictGame, newFleetCommandGame, newHangarGame, newFlightDeckGame, newCarrierGame, newCarrierCommandGame, newRecoveryGame, newContactGame, newDemandGame, newMiningEscortGame, newMiningPatrolGame, newSurveyExpeditionGame, newTerritoryGame, orderTestFleets } from './helpers.mjs';
 import { startCombat } from '../src/engine/Combat.js';
 import { destroyTowShip } from '../src/engine/CrewDisasters.js';
+import RNG from '../src/engine/RNG.js';
 import { CINDER_CHAIN } from '../src/data/supplyChain.js';
 import { contractWorld } from '../src/engine/Reach.js';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
@@ -41,6 +42,21 @@ function carrierFixture(seed, difficulty) {
   return game;
 }
 
+function commandFixture(seed, difficulty) {
+  const { game, group } = newCarrierCommandGame({ seed, difficulty });
+  for (const args of [
+    ['order', group.id, 'authority', 'limits'],
+    ['order', group.id, 'battle-policy', 'engage'],
+    ['group-job', group.id, 'hollow-drift']
+  ]) {
+    const result = game.fleetCommandAction(...args);
+    if (!result.ok) throw new Error(result.message);
+  }
+  group.run.contact = { opens: game.day + 1, threat: 68, enemy: 'raiders', rng: new RNG(seed).getState(),
+    fight: null, date: null, callDay: null, reply: null, helped: null };
+  return game;
+}
+
 const pacing = process.env.BOT_LONG_CAMPAIGN === '1' ? 'long' : 'compact';
 const copperheadSide = process.env.BOT_COPPERHEAD ?? null;
 const passOpportunities = process.env.BOT_PASS_OPPORTUNITIES === '1';
@@ -51,6 +67,7 @@ const recovery = process.env.BOT_RECOVERY === '1';
 const hangar = process.env.BOT_HANGAR === '1';
 const flightDeck = process.env.BOT_FLIGHT_DECK === '1';
 const carrier = process.env.BOT_CARRIER === '1';
+const carrierCommand = process.env.BOT_CARRIER_COMMAND === '1';
 const robotics = process.env.BOT_ROBOTICS === '1';
 const cinder = process.env.BOT_CINDER ?? null;
 const survey = process.env.BOT_SURVEY === '1';
@@ -91,8 +108,9 @@ if (contact && (!['trade', 'pass', 'relief', 'courier', 'wait'].includes(contact
 if (recovery && (start !== 'classic' || cinder || fullFleets)) throw new Error('BOT_RECOVERY uses a separate Classic fixture.');
 if (hangar && (start !== 'derelict' || cinder || fullFleets || recovery)) throw new Error('BOT_HANGAR uses a separate Derelict fixture.');
 if (flightDeck && (start !== 'derelict' || cinder || fullFleets || recovery || hangar)) throw new Error('BOT_FLIGHT_DECK uses a separate Derelict fixture.');
-if (carrier && (start !== 'classic' || cinder || fullFleets || recovery || hangar || flightDeck || survey || territory || mining || contact || demand || frontier || robotics)) {
-  throw new Error('BOT_CARRIER uses a separate Classic fixture.');
+if ((carrier || carrierCommand) && (carrier && carrierCommand || start !== 'classic' || cinder || fullFleets || recovery || hangar || flightDeck
+  || survey || territory || mining || contact || demand || frontier || robotics)) {
+  throw new Error('BOT_CARRIER and BOT_CARRIER_COMMAND each use their own Classic fixture.');
 }
 if (robotics && (start !== 'classic' || cinder || fullFleets || recovery)) throw new Error('BOT_ROBOTICS uses a separate Classic fixture.');
 if (fullFleets && (start !== 'classic' || cinder)) throw new Error('BOT_FLEETS uses a separate Classic fixture.');
@@ -105,11 +123,11 @@ if (copperheadSide && !['freeholds', 'consortium'].includes(copperheadSide)) {
 let failures = 0;
 console.log(`${style} bot, ${difficulty}, ${days} days × ${runs} runs per ship${copperheadSide ? ` · Copperhead ${copperheadSide}` : ''}${passOpportunities ? ' · lets opportunities pass' : ''}\nAmounts in ${CURRENCY_PLURAL} (${CURRENCY_CODE})\n`);
 const specialties = ['engineer', 'pilot', 'security'];
-for (const ship of carrier ? [{ id: 'mothlight', name: 'Mothlight carrier' }] : start === 'derelict' ? specialties.map((sp) => ({ id: sp, name: `Skiff + ${sp}` })) : starterShips) {
+for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothlight carrier' }] : start === 'derelict' ? specialties.map((sp) => ({ id: sp, name: `Skiff + ${sp}` })) : starterShips) {
   const rows = [];
   for (let i = 0; i < runs; i += 1) {
     const deckSetup = { seed: 1000 + i, difficulty, specialty: ship.id };
-    const game = carrier ? carrierFixture(6302 + i, difficulty) : territory ? newTerritoryGame({ territory, seed: 1000 + i, difficulty, shipId: ship.id, suppliers: colony ? 4 : station ? 3 : outpost ? 1 : 0,
+    const game = carrierCommand ? commandFixture(6302 + i, difficulty) : carrier ? carrierFixture(6302 + i, difficulty) : territory ? newTerritoryGame({ territory, seed: 1000 + i, difficulty, shipId: ship.id, suppliers: colony ? 4 : station ? 3 : outpost ? 1 : 0,
       supplierHulls: colony ? ['mule', 'mule', 'mule', 'warden'] : station ? ['mule', 'mule', 'warden'] : undefined,
       capital: colony ? 540000 : undefined })
       : survey ? newSurveyExpeditionGame({ seed: 1000 + i, difficulty, shipId: ship.id })
@@ -200,7 +218,7 @@ for (const ship of carrier ? [{ id: 'mothlight', name: 'Mothlight carrier' }] : 
     const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact, territory, mining: miningWatch ? null : mining,
       demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseOutpost: outpost, exerciseStation: station, exerciseColony: colony,
       exerciseColonyTrade: colonyTrade,
-      exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier) });
+      exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier), exerciseFleetRadio: carrierCommand });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
     rows.push(r);
@@ -211,6 +229,7 @@ for (const ship of carrier ? [{ id: 'mothlight', name: 'Mothlight carrier' }] : 
     const pad = (v, n = 8) => String(v).padStart(n);
     console.log(`${ship.name.padEnd(18)} #${i} ${r.stopReason.padEnd(16)} day ${pad(r.startDay + r.daysCompleted, 4)} cash ${pad(r.finalCash)} low ${pad(r.lowestCash)} loan ${pad(r.loanBalance, 7)} paid@${pad(r.paidOffDay ?? '-', 4)}${r.loanDeferralDay ? ` defer@${r.loanDeferralDay}` : ''}${r.defaults ? ` defaults:${r.defaults}${r.loanInDefault ? ' (open)' : ''} bribes:${r.portBribes} back wages:${r.wageArrears} shadow jobs:${r.shadowJobs ?? 0}` : ''} jobs ${r.missionsSucceeded}/${r.missionsPartial}/${r.missionsFailed} rep ${pad(r.reputation, 3)} mods ${r.modulesBought} ships ${r.shipsBought ?? 0} fleet ${r.fleetSize}${r.fleetSize ? ` (${r.fleetJobs.succeeded}/${r.fleetJobs.partial}/${r.fleetJobs.failed}, ${Math.round(r.fleetProfit / 1000)}k, ${r.fleetCalls} calls)` : ''} rival ${r.rival} (took ${r.rivalSnipes}) gate ${r.licensed ? r.gateJumps : '-'} quits ${r.crewQuit} ppl [${r.characters}] off [${r.officers}] crew Lv${r.maxCrewLevel} · ${r.commandQualified} command-qualified · ${r.trainingCompleted} courses${r.endorsements ? ` · ${r.endorsements} endorsements` : ''}${frontier ? ` · ${r.delegatedJobLeads} job leads · ${r.localCommissions} local commissions · ${r.surveyFixes} survey fixes · ${r.surveyCrossings} crossings` : ''}${Object.values(r.hiringPlacements).some(Boolean) ? ` exchange[${r.hiringPlacements.hired} hired/${r.hiringPlacements.placed} rivals/${r.hiringPlacements.left} left]` : ''}${r.outerFreight.npcDeliveries ? ` outer[${r.outerFreight.npcDeliveries} loads/${r.outerFreight.closures} closed/${r.outerFreight.pivots} escort]` : ''} work [${r.kindsLine}]${r.derelict ? ` derelict ${r.derelict}` : ''} fights[${r.fightLine ?? ''}]${r.droneSorties || r.flightRestocks ? ` drones ${r.droneSorties} · restocks ${r.flightRestocks}` : ''}${r.formationBattles ? ` formations ${r.formationBattles} · screened rounds ${r.escortedRounds}` : ''}${r.remoteBattles || r.remoteDistress ? ` remote battles ${r.remoteBattles} · calls ${r.remoteDistress} · relief ${r.remoteRelief} · dispatched ${r.remoteSupport}` : ''}${patrols || r.publicRescues ? ` public rescues ${r.publicRescues}` : ''} trade[${r.tradeLine ?? ''}] fac[${r.factionLine ?? ''}] route[${r.service.bidsWon}w/${r.service.bidsLost}l ${r.service.termsProven} terms ${r.service.trials.full}/${r.service.trials.total} trials${r.service.firstProvenDay ? ` first@${r.service.firstProvenDay}` : ''}${r.service.lastAccounts ? ` net ${r.service.lastAccounts.margin} GT` : ''}]${r.shadowFittings ? ` shadow fittings ${r.shadowFittings}` : ''} pts ${r.points}${r.approachLine ? `[${r.approachLine}]` : ''} law ${r.heat}/${r.shadowJobs}/${formatTallies(r.fines)} ${r.grade}${pad(r.score, 5)}${r.payoffGrade ? ` (at payoff ${r.payoffGrade} ${r.payoffScore})` : ''}`);
     if (r.invariantFailures.length) console.log('   ↳', r.invariantFailures[0].reasons.join(' | '));
+    if (carrierCommand) console.log(`   Carrier formation · ${r.radioOrders} direct radio orders · ${r.remoteBattles} engagements settled`);
     if (carrier) {
       const { screen, scout, rescue } = r.carrierLaunches;
       console.log(`   Carrier launches · ${screen} screen · ${scout} scout · ${rescue} rescue · ${r.flightDeck.losses} craft lost`);
