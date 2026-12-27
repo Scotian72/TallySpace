@@ -349,7 +349,12 @@ export function combatRound(s, tactic) {
       if (rng.next() < (weapon === weapons.pulse ? 0.85 : R.compartmentHitChance)) {
         const targets = side.poweredPlates && side.plating === 'reactive' ? [...Object.keys(PART_NAMES)] : ['weaponsBay', 'engines', 'sensors'];
         const key = rng.pick(targets.filter((k) => typeof ship.compartments[k] === 'number'));
-        if (key) { const d = ship.applyCompartmentDamage(key, Math.round(dmg * (weapon === weapons.pulse ? 1.6 : 0.6))); where = ` The ${PART_NAMES[key]} takes ${d}.`; }
+        if (key) {
+          const isolated = weapon === weapons.pulse && ship.design?.bridge === 'isolated' && ship.compartments.bridge >= 50;
+          const multiplier = weapon === weapons.pulse ? 1.6 : 0.6;
+          const d = ship.applyCompartmentDamage(key, Math.round(dmg * multiplier * (isolated ? 0.5 : 1)));
+          where = ` The ${PART_NAMES[key]} takes ${d}.${isolated ? ' The isolated panels limited the surge.' : ''}`;
+        }
       }
       if (dmg > R.injuryOver && rng.next() < R.injuryChance) {
         const who = rng.pick(target.view.activeCrew().filter((x) => !x.isFounder && !wing.away.has(x))) ?? null;

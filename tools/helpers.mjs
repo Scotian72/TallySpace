@@ -248,6 +248,9 @@ export function newCarrierGame({ seed = 6302, auxiliary = false, difficulty, hul
   const must = (result) => {
     if (!result.ok) throw new Error(result.message);
   };
+  game.reputation = 80;
+  game.factions.standing.union = 75;
+  game.company.cash += 900000;
   must(game.orderShip(SHIP_CLASSES.mothlight.design, 'Lantern of Arclight'));
   game.day = game.shipOrder.readyDay;
   must(auxiliary ? game.takeDeliveryToFleet(false) : game.takeDelivery(false));
@@ -255,7 +258,7 @@ export function newCarrierGame({ seed = 6302, auxiliary = false, difficulty, hul
   const ship = entry?.ship ?? game.ship;
   const crew = entry?.crew ?? game.company.crew;
   const posts = [];
-  while (crew.length < 13) {
+  while (crew.length < ship.minCrew + 7) {
     game.generateRecruitmentPool();
     const candidate = game.company.availableCrew[0];
     Object.assign(candidate.attributes, { engineering: 65, navigation: 65 });

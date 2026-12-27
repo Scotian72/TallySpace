@@ -2605,6 +2605,9 @@ test('DR6 rescue: she becomes the flagship, the skiff goes in her hangar, and th
   // Restore the computer later, at a yard.
   g.ship.location = 'new-canaan';
   assert.equal(g.restoreDerelictComputer().ok, true);
+  assert.ok(g.ship.quirks.includes('Main computer down'));
+  assert.equal(g.restoreDerelictComputer().ok, false);
+  play(g, DERELICT_RULES.computerDays);
   assert.ok(!g.ship.quirks.includes('Main computer down'));
   // A loan paid off later is not a second win.
   g.loan = { ...g.loan, principal: 1000, balance: 1, paidOffDay: null };
@@ -13442,6 +13445,127 @@ test('CCT3 an owned tug can tow a secured cutter and preserve its damaged system
   assert.equal(result.hull, wreck.hull);
   assert.equal(result.yard.weapons, wreck.weapons);
   assert.ok(result.recovery.tow > 0);
+});
+
+test('FY1 the partner keeps a bunk, survives unpaid work and cannot be released from the wreck', () => {
+  let g = atTheWreck({ tiered: true });
+  const name = g.company.crew[1].name;
+  assert.ok(g.hireCrew(0).ok);
+  assert.ok(g.sendToParty(1).ok);
+  g = roundTrip(g);
+  assert.match(g.releaseFromParty(0).message, /co-owner/);
+  assert.ok(g.hireCrew(0).ok);
+  assert.ok(g.hireCrew(0).ok);
+  assert.match(g.hireCrew(0).message, /reserved/);
+  g.company.cash = -1;
+  Derelict.derelictDay(g);
+  assert.equal(g.derelict.crew[0].name, name);
+  assert.ok(g.stripDerelict().ok);
+  const crew = roundTrip(g).company.crew;
+  assert.equal(crew.filter((person) => person.name === name && person.isPartner).length, 1);
+  assert.equal(crew.length, g.ship.maxCrew);
+});
+
+test('FY2 a work party costs money every day and receives the quoted ship wage after transfer', () => {
+  let g = atTheWreck({ tiered: true });
+  const index = g.company.availableCrew.findIndex((person) => !person.characterId);
+  const wage = g.company.availableCrew[index].wage;
+  assert.ok(g.hireToParty(index).ok);
+  g = roundTrip(g);
+  const metrics = g.getMetrics();
+  assert.equal(metrics.partyWages, g.derelict.crew[0].wage);
+  assert.equal(metrics.dailyBurn, g.dailyWages + g.getDockFee() + metrics.partyWages);
+  const before = g.company.cash;
+  g.advanceDay();
+  assert.equal(before - g.company.cash, metrics.dailyBurn);
+  assert.ok(g.bringAboard(0).ok);
+  assert.equal(g.company.crew.at(-1).wage, wage);
+  assert.equal(g.getMetrics().partyWages, 0);
+});
+
+test('FY3 rescue transfers stores once and restores the computer only on the recovered registry', () => {
+  let g = atTheWreck({ tiered: true });
+  assert.ok(g.buyBoardingGear('insulated').ok);
+  assert.ok(g.buyBoardingGear('cell').ok);
+  hireParty(g, 5);
+  allFixed(g);
+  assert.equal(g.derelictReadyForLaunch, false);
+  hireParty(g, 1);
+  const expected = Derelict.recoveryForecast(g).wages;
+  assert.ok(g.derelictReadyForLaunch);
+  assert.ok(g.rescueDerelict().ok);
+  g.continueFreePlay();
+  g = roundTrip(g);
+  assert.equal(g.dailyWages, expected);
+  assert.deepEqual(g.getBoardingKit(), { armour: 'insulated', cells: 1 });
+  assert.ok(g.fleetCommandAction('unberth-skiff').ok);
+  assert.ok(!g.fleet[0].ship.boardingKit);
+  g.ship.location = 'arclight-yard';
+  const registry = g.ship.registry;
+  g.ship.registry = 'NC-9999';
+  assert.ok(!g.restoreDerelictComputer().ok);
+  g.ship.registry = registry;
+  const before = g.company.cash;
+  assert.ok(g.restoreDerelictComputer().ok);
+  g = roundTrip(g);
+  assert.ok(!g.repairShip('HULL').ok);
+  assert.ok(!g.restoreDerelictComputer().ok);
+  assert.equal(before - g.company.cash, DERELICT_SYSTEMS.computer.parts);
+  play(g, DERELICT_RULES.computerDays);
+  assert.ok(Derelict.systemDone(g, 'computer'));
+  assert.equal(g.ship.yardWork, undefined);
+});
+
+test('FY4 capital access and equipment choices constrain the Mothlight', () => {
+  const g = newTestGame();
+  g.ship.location = 'arclight-yard';
+  const hull = SHIP_CLASSES.mothlight.design;
+  assert.match(Yard.designYardBlocker(hull, g.ship.location, g), /Union/);
+  g.reputation = 80;
+  g.factions.standing.union = 75;
+  assert.equal(Yard.designYardBlocker(hull, g.ship.location, g), null);
+  assert.ok(designStats(hull).optimalCrew > designStats(SHIP_CLASSES.anvil.design).optimalCrew);
+  const full = { ...hull, bridge: 'command', reactor: 'auxiliary', drive: 'sprint', hold: 'expanded',
+    armor: 'reactive', hardpoints: 'rail', mission: 'drones' };
+  assert.match(Yard.designYardBlocker(full, g.ship.location, g), /fitting points/);
+});
+
+test('FY5 the operating milestone requires a funded, staffed month and survives reload', () => {
+  const g = atTheWreck({ tiered: true });
+  allFixed(g);
+  hireParty(g, 6);
+  g.rescueDerelict();
+  g.continueFreePlay();
+  play(g, 27);
+  assert.equal(g.getCompanyGoal().reached, false);
+  g.trackFinance({ income: 60000 });
+  play(g, 1);
+  assert.ok(g.getCompanyGoal().reached);
+  assert.equal(roundTrip(g).derelict.stableDay, g.day);
+});
+
+test('FY7 salvage forecast agrees with severance and rehire terms for displaced workers', () => {
+  const g = atTheWreck({ tiered: true });
+  for (let n = 0; n < 4; n++) assert.ok(g.hireToParty(0).ok);
+  const plan = Derelict.evacuationPlan(g);
+  assert.equal(plan.released.length, 1);
+  const person = plan.released[0];
+  const wage = person.shipWage;
+  assert.equal(plan.severance, person.wage * 3);
+  const expected = g.company.cash + Derelict.scrapValue(g) - plan.severance;
+  assert.ok(g.stripDerelict().ok);
+  assert.equal(g.company.cash, expected);
+  const former = roundTrip(g).crewDepartures.cases.find((row) => row.name === person.name);
+  assert.equal(former.person.wage, wage);
+  assert.equal(former.port, g.ship.location);
+});
+
+test('FY6 boarding equipment gives distinct close combat choices', () => {
+  const g = cutterFixture();
+  const { id, cutter } = g.getCrewDisasters()[0];
+  const quotes = ['close', 'knife', 'sword'].map((mode) => g.getCutterBoardingQuote(id, cutter.recommended, mode));
+  assert.ok(quotes.every((quote) => !quote.blocker));
+  assert.ok(quotes[0].injury < quotes[1].injury && quotes[1].injury < quotes[2].injury);
 });
 
 let failed = 0;

@@ -3,7 +3,7 @@ import { COMPONENTS, FRAMES } from '../data/shipyard.js';
 // A hull pays its hotel load before power is available to mission equipment.
 const support = { light: 3, medium: 4, heavy: 5, ferry: 3, tender: 4, flight: 6, bulk: 7 };
 const loads = {
-  bridge: { standard: 0, citadel: 3, charts: 2, command: 5, other: 0 },
+  bridge: { standard: 0, isolated: 2, citadel: 3, charts: 2, command: 5, other: 0 },
   drive: { economy: 3, standard: 5, sprint: 8, other: 5 },
   hold: { expanded: 1, coldchain: 2, other: 0 },
   armor: { reactive: 4, other: 0 },

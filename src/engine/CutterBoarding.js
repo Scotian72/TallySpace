@@ -46,15 +46,20 @@ export function boardingQuote(s, record, selected = [], mode = 'stun') {
   const engineer = Math.max(...team.map(({ engineering }) => engineering));
   const command = Math.max(...team.map((person) => person.command));
   const poweredSuits = cutter.threat >= 65;
-  const method = mode === 'surge' ? poweredSuits ? 13 : 5 : mode === 'overcharge' ? 12
-    : mode === 'close' ? -6 : poweredSuits ? -4 : 0;
   const marineBonus = team.some(({ marine }) => marine) ? 6 : 0;
+  let method = approach.odds ?? 0;
+  if (mode === 'surge') method = poweredSuits ? 13 : 5;
+  if (mode === 'overcharge') method = 12;
+  if (mode === 'stun' && poweredSuits) method -= 4;
+  if (mode === 'close' && poweredSuits) method -= 8;
+  if (mode === 'knife' && team.length <= 2 && hazard > 0) method += 12;
+  if (mode === 'sword' && marineBonus) method += 6;
   const suit = BOARDING_ARMOUR[gear.armour];
   const backfeed = poweredSuits && suit.sealed ? 9 : 0;
   const chance = clamp(Math.round(32 + tactical * 0.48 + engineer * 0.27 + command * 0.18 + (team.length - 1) * 9
     - hazard - resistance + method + marineBonus), 12, 93);
   const injury = clamp(Math.round(11 + hazard * 0.62 + resistance * 0.64 - (team.length - 1) * 4
-    + backfeed - suit.protection + (mode === 'close' ? 10 : 0)), 5, 65);
+    + backfeed - suit.protection + (approach.injury ?? 0)), 5, 65);
   return { candidates, recommended, maximum, blocker: null, chance, injury, gear, mode, poweredSuits,
     team: team.map(({ index }) => s.company.crew[index]) };
 }

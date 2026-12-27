@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.106)
+## 1. Where things stand (v3.6.107)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.107 gives the Petrel a cheaper recovery and a four-week company milestone. The Bridge and contract board show cash pressure before departure. The next balance check should use human first attempts, especially captains who fill the tank or fly empty to the route desk. [First-year playtest](FIRST-YEAR-v3.6.107.md)
 
 V3.6.106 opens every new career with the Derelict. The Petrel is a refittable Tier 3 flagship, hull designs have fitting and power limits, and yard work takes game days. Boarding has electric and close-quarters choices, and ship combat has defensive decoys and disruption canisters. [Playtest and hull reference](DERELICT-AND-HULLS-v3.6.106.md)
 

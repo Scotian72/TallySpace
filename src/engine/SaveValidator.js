@@ -174,6 +174,7 @@ function validateDerelict(data, repairs) {
   d.fragments = Array.isArray(d.fragments) ? [...new Set(d.fragments.filter((f) => known.has(f)))] : [];
   if (d.nextFragmentDay != null && !Number.isInteger(d.nextFragmentDay)) d.nextFragmentDay = null;
   if (d.endedDay != null && !Number.isInteger(d.endedDay)) d.endedDay = null;
+  if (!Number.isInteger(d.stableDay) || !d.endedDay || d.stableDay < d.endedDay + 28 || d.stableDay > data.day) delete d.stableDay;
   if (typeof d.skiffName !== 'string') d.skiffName = 'the skiff';
   const taken = new Set([...data.company.crew, ...(data.fleet ?? []).flatMap((e) => e.crew)].map((c) => c.name));
   const crew = Array.isArray(d.crew) ? d.crew : [];

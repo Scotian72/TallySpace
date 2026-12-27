@@ -406,6 +406,9 @@ export default class GameSession {
     s.fleetNextId = Math.max(1, Number.isSafeInteger(s.fleetNextId) ? s.fleetNextId : 1, ...s.fleet.map(({ id }) => Number(id.slice(3)) + 1));
     s.company = company;
     s.ship = company.fleet[0];
+    if (s.derelict?.status === 'rescued' && s.ship.templateId === 'petrel') {
+      s.derelict.registry ??= s.ship.registry;
+    }
     s.debtRecovery = Debt.loadDebtRecovery(s, data.debtRecovery);
     s.wageClaims = Wages.loadWageClaims(data.wageClaims, s.day);
     if (s.status === 'lost' && s.endReason === 'repossessed' && s.loan.balance > 0) {
@@ -1111,6 +1114,7 @@ export default class GameSession {
     const rescueBlocker = returning ? null : Characters.survivorHireBlocker(this, candidate);
     if (rescueBlocker) return this.say(rescueBlocker, false);
     if (this.company.crew.length >= this.ship.maxCrew) return this.say('Cannot hire: every bunk is taken.', false);
+    if (Derelict.reservesLastBunk(this)) return this.say('The last bunk is reserved for your co-owner.', false);
     const bonus = signing ?? this.crewDailyPay(candidate);
     if (this.company.cash < bonus) return this.say(`Cannot hire ${candidate.name}: insufficient cash.`, false);
     if (poolIndex === null) {
@@ -1827,7 +1831,7 @@ export default class GameSession {
     const chance = this.getSuccessChance(contract);
     const fuel = this.getVoyageFuel(days);
     const fuelCost = fuel * this.fuelPriceAt(this.ship.location);
-    const wages = this.dailyWages * days;
+    const wages = (this.dailyWages + (this.isFleetView ? 0 : Derelict.partyWages(this))) * days;
     const toll = Regions.tollFor(this, contract.origin, contract.destination);
     const robotCost = this.isFleetView ? 0 : Robotics.voyageCost(this, days);
     const provisions = this.getProvisionQuote(contract.destination, days);
@@ -1844,6 +1848,18 @@ export default class GameSession {
     return { days, payout, advance, chance, fuel, fuelCost, wages, toll, robotCost, provisions, provisionCost, expected, profitIfSuccess: payout - wages - fuelCost - toll - robotCost - provisionCost, skill, actor: actor?.name ?? 'nobody', combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
   }
 
+  // Rank by the actual contract odds so training and endorsements count too.
+  recommendLead(contract) {
+    let best = { name: null, chance: this.getSuccessChance(contract) };
+    const { actor } = this.getContractSkill(contract);
+    for (const person of this.activeCrew()) {
+      if (person === actor) continue;
+      const chance = this.getSuccessChance({ ...contract, jobLead: person.name });
+      if (chance > best.chance) best = { name: person.name, chance };
+    }
+    return best;
+  }
+
   getContractQuote(contract) {
     return { ...this.getContractEconomics(contract), blocker: this.getContractBlocker(contract) };
   }
@@ -1853,6 +1869,18 @@ export default class GameSession {
   findPostedContract(id) {
     return id?.startsWith('SW-') ? this.getCommissionOffers().find((contract) => contract.id === id)
       : this.contractBoard.contracts.find((contract) => contract.id === id);
+  }
+
+  getCompanyGoal() {
+    const wreck = this.derelict;
+    if (!wreck?.endedDay || this.isOver) return null;
+    const days = Math.min(28, this.day - wreck.endedDay);
+    const income = this.getRecentSum('income', days) + this.getRecentSum('tradeSell', days);
+    const costs = ['wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense', 'tradeBuy']
+      .reduce((total, key) => total + this.getRecentSum(key, days), 0);
+    const current = this.company.cash > 0 && !Debt.inDefault(this) && !this.getWageArrears().total;
+    const staffed = this.activeCrew().length >= this.ship.minCrew;
+    return { days, net: income - costs, current, staffed, reached: days === 28 && income > costs && current && staffed };
   }
 
   getClassicOpening() {
@@ -2087,14 +2115,18 @@ export default class GameSession {
 
   chooseFleetCallOption(index) {
     if (!this.pendingFleetCall) return { ok: false, message: 'No radio call waiting.' };
+    const arrival = this.pendingFleetCall.arrival;
     const result = resolveFleetCall(this, Number(index));
+    if (result.ok && arrival === this.ship.location) this.arrivalIntroduction();
     if (result.ok) this.lastMessage = result.message;
     return result;
   }
 
   delegateFleetCall() {
     if (!this.pendingFleetCall) return this.say('No radio call waiting.', false);
+    const arrival = this.pendingFleetCall.arrival;
     const result = resolveFleetCall(this, this.pendingFleetCall.recommended, { delegated: true });
+    if (result.ok && arrival === this.ship.location) this.arrivalIntroduction();
     return this.say(result.message, result.ok);
   }
 
@@ -2168,6 +2200,10 @@ export default class GameSession {
     Characters.expireWaypointBerths(this);
     this.runDailySimulation();
     finishWatches(this, watch);
+    if (this.derelict?.endedDay && !this.derelict.stableDay && this.getCompanyGoal()?.reached) {
+      this.derelict.stableDay = this.day;
+      this.log('Company milestone reached. Four weeks of positive cash flow, a staffed flagship and everyone paid.');
+    }
     if (!wreckReady && this.derelictReadyForLaunch) this.say('The Petrel is ready to fly. Take her out of orbit from the Derelict tab.');
     return this.day;
   }
@@ -2347,7 +2383,7 @@ export default class GameSession {
 
     if (!docked) this.processTravelDay(mods);
     else if (!this.currentSystem.wild) {
-      if (Reach.rivalOfferDue(this)) startEvent(this, 'rival-folding');
+      if (!this.pendingFleetCall && !this.pendingEvent && Reach.rivalOfferDue(this)) startEvent(this, 'rival-folding');
       else if (!this.pendingEvent && !this.pendingFleetCall && this.factionBeat()) { /* the factions want an answer */ }
       else if (!this.pendingEvent && !this.pendingFleetCall && this.storyBeat('docked')) { /* a character's story moved on */ }
       else maybeTriggerEvent(this, 'docked');
@@ -2512,11 +2548,12 @@ export default class GameSession {
     Yard.refreshShipMarket(this);
     // A busy ship rarely spends a whole day in port: in-port story beats and
     // faction business can also start the moment you tie up.
-    if (!destination.wild && !this.arrivalIntroduction() && !this.storyBeat('docked')) this.factionBeat();
+    if (!destination.wild && this.pendingFleetCall) this.pendingFleetCall.arrival = ship.location;
+    else if (!destination.wild && !this.arrivalIntroduction() && !this.storyBeat('docked')) this.factionBeat();
   }
 
   arrivalIntroduction() {
-    if (this.pendingEvent || this.pendingCombat || this.isOver) return false;
+    if (this.pendingEvent || this.pendingFleetCall || this.pendingCombat || this.isOver) return false;
     const port = this.currentSystem;
     const contact = INTRODUCTIONS.find(({ id, port: station, region, eligible }) =>
       (station === port.id || region === port.region) && !this.introductions.includes(id) && (!eligible || eligible(this)));
@@ -2674,8 +2711,10 @@ export default class GameSession {
           + (!quote.blocker ? ' Finances has a one-week deferral offer.' : '') });
       }
     }
+    const unpaid = this.getWageArrears().total;
+    if (unpaid) alerts.push({ level: 'critical', message: `Crew owed ${formatTallies(unpaid)}. Review back pay in Finances.` });
     if (!Debt.inDefault(this) && loan.strikes > 0) alerts.push({ level: 'warning', message: `${loan.strikes} missed payment strikes of ${DIFFICULTIES[this.difficulty].strikeLimit} before default.` });
-    if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing ${formatTallies((this.dailyWages + this.getDockFee()))}/day` });
+    if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing ${formatTallies(this.dailyWages + Derelict.partyWages(this) + this.getDockFee())}/day` });
     if (ship.integrity < 35) alerts.push({ level: 'critical', message: `Hull at ${ship.integrity}% — ${ship.integrity < 20 ? 'cannot launch' : 'repair soon'}` });
     if (company.crew.some((c) => c.fatigue >= 80)) alerts.push({ level: 'warning', message: 'Crew exhausted — give them shore leave' });
     if (company.crew.some((c) => !c.isFounder && c.morale <= 20)) alerts.push({ level: 'warning', message: 'Someone is close to quitting' });
@@ -2692,7 +2731,8 @@ export default class GameSession {
     const fleetWages = this.fleetWages;
     const fleetFees = Fleet.fleetDockFees(this);
     const officeCosts = this.officeDailyCosts;
-    const dailyBurn = dailyWages + dockFee + loanDaily + fleetWages + fleetFees + officeCosts;
+    const partyWages = Derelict.partyWages(this);
+    const dailyBurn = dailyWages + partyWages + dockFee + loanDaily + fleetWages + fleetFees + officeCosts;
     const income10 = this.getRecentSum('income');
     const spend10 = ['wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense'].reduce((s, k) => s + this.getRecentSum(k), 0);
 
@@ -2706,7 +2746,7 @@ export default class GameSession {
       eta = `Arrives in ${plan.daysRemaining} day(s)`;
     }
     return {
-      dailyWages, dockFee, loanDaily, dailyBurn, fleetWages, fleetFees, officeCosts, income10, spend10, net10: income10 - spend10,
+      dailyWages, partyWages, dockFee, loanDaily, dailyBurn, fleetWages, fleetFees, officeCosts, income10, spend10, net10: income10 - spend10,
       trade10: this.getRecentSum('tradeSell') - this.getRecentSum('tradeBuy'),
       recentFuelCost: this.getRecentSum('fuel'), recentRepairCost: this.getRecentSum('repair'),
       commandState: this.computeStatus(), progressPercent, headline, eta,

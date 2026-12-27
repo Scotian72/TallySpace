@@ -115,7 +115,10 @@ const handlers = {
   'advance-schedule': () => commit(session.runSchedule(Number(document.getElementById('schedule-days').value))),
   'campaign-pace': () => commit(session.adoptLongCampaign()),
   'advance-10': () => {
-    const shortfall = session.getCashProjection(10).rows.find(({ loan, cash }) => loan > 0 && cash < 0);
+    const outlook = session.getCashProjection(10);
+    const shortfall = outlook.rows.find(({ loan, cash }) => loan > 0 && cash < 0);
+    if (!shortfall && session.derelict && !session.ship.travelPlan && outlook.earliestGap
+      && !window.confirm(`At current costs you run short of cash by day ${outlook.earliestGap}. Unpaid crew may leave. Advance anyway?`)) return;
     const deferral = session.getLoanDeferral();
     const option = deferral && !deferral.blocker ? ' A one-week deferral is available under Finances.' : '';
     if (shortfall && !window.confirm(`The cash outlook is short for the ${formatTallies(shortfall.loan)} loan payment on day ${shortfall.day}.${option} Advance anyway?`)) return;

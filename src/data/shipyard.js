@@ -44,7 +44,7 @@ export const FRAMES = {
     id: 'petrel', name: 'Petrel recovery hull', salvageOnly: true,
     blurb: 'A recovered Free Fleet hull with balanced mounts and a separate recess for its original boat.',
     output: 29, hotel: 5, price: 235000, buildDays: 31, layout: 'petrel', length: 250,
-    minCrew: 6, optimalCrew: 12, maxCrew: 18, utilitySlots: 6, fuelCapacity: 150, dailyFuel: 5, cargoCapacity: 180, contractScale: 1.4
+    minCrew: 6, optimalCrew: 12, maxCrew: 18, utilitySlots: 6, fuelCapacity: 150, dailyFuel: 4, cargoCapacity: 180, contractScale: 1.58
   },
   cruiser: {
     id: 'cruiser', name: 'Garrison deck cruiser', yard: 'arclight-yard',
@@ -68,9 +68,10 @@ export const FRAMES = {
   },
   carrier: {
     id: 'carrier', name: 'Mothlight fleet carrier', yard: 'arclight-yard',
+    clearance: { faction: 'union', standing: 70, reputation: 78 },
     blurb: 'Four compact craft racks, staffed deck operations and the stores to support a local air wing.',
-    output: 44, hotel: 10, price: 424000, buildDays: 52, layout: 'bulk', length: 370, droneCapacity: 5, flightDeck: true, racks: 4,
-    minCrew: 8, optimalCrew: 15, maxCrew: 22, utilitySlots: 6, fuelCapacity: 220, dailyFuel: 9, cargoCapacity: 195, contractScale: 1.8
+    output: 44, hotel: 10, price: 820000, buildDays: 96, layout: 'bulk', length: 370, droneCapacity: 5, flightDeck: true, racks: 4,
+    minCrew: 20, optimalCrew: 36, maxCrew: 54, utilitySlots: 6, fuelCapacity: 220, dailyFuel: 9, cargoCapacity: 195, contractScale: 1.8
   },
   bulk: {
     id: 'bulk', name: 'Bulk frame', blurb: 'A deep-space workhorse. The biggest jobs in the Reach, and the biggest payroll.',
@@ -109,6 +110,8 @@ export const COMPONENTS = {
     label: 'Bridge',
     options: {
       standard: { name: 'Standard bridge', price: 0, effects: {}, blurb: 'A basic watch station within the hull.' },
+      isolated: { name: 'Isolated control panels', price: 29000, effects: {},
+        blurb: 'Protected internal controls halve disruption damage to ship systems while the bridge is at 50% or better.' },
       citadel: { name: 'Armoured command citadel', price: 26500, effects: { damageMult: 0.96, eventCheck: 3 },
         blurb: 'A protected bridge for a security ship. Takes fitting space and extra power.' },
       charts: { name: 'Chart room bridge', price: 17500, effects: { scan: 7, jumpFuelUseMult: 0.94, success_Survey: 3 },

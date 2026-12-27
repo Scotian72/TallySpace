@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your best friend share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.6.106**. See the [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.107**. See the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -287,6 +287,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.107 — Keeping the Kittiwake flying
+
+Check the repair forecast and the cost of bringing the work party aboard. Launch with eight people, then compare contract leads, fuel and cash through settlement. The first business milestone is four weeks of positive cash flow with the bills current. You can still sell the salvage or lose the ship. [Fresh saves, failure cases and balance notes](docs/FIRST-YEAR-v3.6.107.md)
 
 ### v3.6.106 — The Derelict and hull tiers
 

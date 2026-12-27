@@ -353,27 +353,33 @@ export default class AutoplayBot {
       && this.act('COPPERHEAD_DISPATCH', s.readCopperheadDispatch()).ok) return;
 
     s.setShipMode(careful ? 'NORMAL' : 'HIGH');
-    if (careful && !s.debtRecovery.opened) this.manageLoan();
+    if (careful && !s.debtRecovery.opened) {
+      const owed = s.getWageArrears().total;
+      if (owed && company.cash >= owed + 5 * (s.dailyWages + s.fleetWages) + 2000) this.act('PAY_BACK_WAGES', s.debtAction('wages'));
+      this.manageLoan();
+    }
 
+    const recovering = careful && ship.templateId === 'petrel' && company.cash < this.reserve() * 2;
     if (ship.fuel < s.getFuelCapacity() * 0.75 && company.cash > 500) {
-      const lean = careful && lastStrike && company.cash < this.reserve();
+      const lean = recovering || (careful && lastStrike && company.cash < this.reserve());
       const voyageStock = Math.min(s.getFuelCapacity(), s.getVoyageFuel(8));
       const units = Math.max(0, Math.min(voyageStock - Math.floor(ship.fuel), Math.floor(company.cash / s.fuelPriceAt(ship.location))));
       if ((!lean || units > 0) && this.act('REFUEL', s.refuel(lean ? units : null)).ok) this.report.refuelsPerformed += 1;
     }
     // While the derelict is adrift every Galactic Tally goes to her: patch only what's needed.
     const saving = !this.ignoreWreck && Derelict.isAdrift(s);
-    const repairBelow = careful ? (saving ? 50 : 70) : 22;
+    const repairBelow = careful ? (saving || recovering ? 50 : 70) : 22;
     const worstSystem = Math.min(...['hull', 'engines', 'lifeSupport', 'reactor'].map((k) => ship.compartments[k] ?? 100));
-    if ((ship.integrity < repairBelow || (careful && worstSystem < (saving ? 40 : 55))) && company.cash > 2000) {
+    if ((ship.integrity < repairBelow || (careful && worstSystem < (saving || recovering ? 40 : 55))) && company.cash > 2000) {
       const budget = careful ? Math.max(3000, company.cash - this.reserve()) : company.cash / 2;
       if (this.act('REPAIR', s.repairShip(careful ? 'CRITICAL' : 'HULL', budget)).ok) this.report.repairsPerformed += 1;
     }
     if (s.averageFatigue() >= (careful ? 55 : 85) && company.cash > s.getRestCost()) {
       if (this.act('REST', s.restCrew()).ok) this.report.restsPerformed += 1;
     }
-    if (!saving && s.activeCrew().length < (ship.optimalCrew ?? ship.minCrew ?? 1) * (careful ? 0.7 : 0.5) && company.crew.length < ship.maxCrew
-      && company.cash > 3000) {
+    const staffingTarget = recovering ? ship.minCrew : (ship.optimalCrew ?? ship.minCrew ?? 1) * (careful ? 0.7 : 0.5);
+    if (!saving && s.activeCrew().length < staffingTarget && company.crew.length < ship.maxCrew
+      && company.cash > (recovering ? 500 : 3000)) {
       const applicant = this.exerciseCareer && !saving ? s.getHiringBoard().applicants.find(({ port, signing }) =>
         port === ship.location && company.cash >= this.reserve() + signing) : null;
       const best = company.availableCrew.map((c, i) => ({ i, v: c.attributes.command + c.attributes.navigation + c.attributes.engineering - c.wage / (saving ? 1.2 : 4) + (c.characterId ? 40 : 0) }))
@@ -422,14 +428,14 @@ export default class AutoplayBot {
       if (request && !request.blocker && !s.getServiceView().trial.qualified) this.act('REQUEST_ARCLIGHT_TRIAL', s.requestArclightTrial());
     }
     const reliefHop = this.copperheadSide === 'freeholds' ? this.copperheadReliefHop() : null;
-    const targetHop = reliefHop ?? (careful && !s.debtRecovery.opened ? this.serviceYardHop() : null);
+    const targetHop = reliefHop ?? (careful && !recovering && !s.debtRecovery.opened ? this.serviceYardHop() : null);
     const targetJob = targetHop ? this.pickBestMission(targetHop) : null;
     if (targetHop && !targetJob && this.act(reliefHop ? 'TRAVEL_FOR_RELIEF' : 'TRAVEL_FOR_ROUTE_SHIP', s.travel(targetHop)).ok) return;
     const pick = targetJob ?? this.pickBestMission();
     if (pick) {
       // Accepting launches the ship, so load the trade goods first.
       if (trading && pick.origin === ship.location) this.buyGoodsFor(pick.destination, pick);
-      const lead = this.exerciseCareer ? this.chooseJobLead(pick) : null;
+      const lead = this.exerciseCareer ? this.chooseJobLead(pick) : pick.jobLead ?? null;
       if (this.act(`ACCEPT_${pick.id}`, s.acceptContract(pick.id, null, false, lead)).ok) {
         if (lead) this.report.delegatedJobLeads++;
         if (pick.briefId) this.report.localCommissions++;
@@ -797,7 +803,9 @@ export default class AutoplayBot {
       const target = Math.min(DERELICT_RULES.partyMax, Math.max(forWork, forCrew));
       // Nothing to work on and nothing coming soon: pay the party off.
       if (!Derelict.currentJob(s) && Derelict.requiredLeft(s).length && d.crew.length && s.company.cash < partsCost) {
-        while (d.crew.length) this.act('RELEASE_PARTY', s.releaseFromParty(0));
+        for (let i = d.crew.length - 1; i >= 0; i--) {
+          if (!d.crew[i].isPartner) this.act('RELEASE_PARTY', s.releaseFromParty(i));
+        }
       }
       const lastStep = !Derelict.requiredLeft(s).length;
       while (d.crew.length < target && s.company.availableCrew.length && s.company.cash > (lastStep ? 500 : reserve() + 2000)) {
@@ -1123,12 +1131,17 @@ export default class AutoplayBot {
     const repairRate = s.getRepairQuote('HULL').costPerPoint;
     const scored = s.contractBoard.contracts
       .filter((c) => !destination || c.destination === destination)
-      .map((c) => ({ c, q: s.getContractQuote(c) }))
+      .map((offer) => {
+        const lead = this.style === 'careful' && s.setupChoices.tiered && !this.exerciseCareer
+          ? s.recommendLead(offer).name : null;
+        const c = lead ? { ...offer, jobLead: lead } : offer;
+        return { c, q: s.getContractQuote(c) };
+      })
       .filter(({ c, q }) => !q.blocker && (this.style === 'reckless' || !q.illegal || Boolean(s.debtRecovery.opened && c.shadowBroker)))
       .map(({ c, q }) => {
         if (this.style === 'reckless') return { contract: c, score: q.payout };
         const pFail = Math.max(0, 1 - q.chance / 100 - 0.2);
-        const score = q.expected - q.wages - q.fuelCost - q.robotCost - q.provisionCost - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
+        const score = q.expected - q.wages - q.fuelCost - q.robotCost - q.provisionCost - q.toll - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
         const homeward = !Derelict.isAdrift(s) ? 1 : c.destination === DERELICT_RULES.station ? 1.8 : systemById[DERELICT_RULES.station].connectedSystems.includes(c.destination) ? 1 : 0.6;
         const trial = operatingEligible(s) && !s.serviceBook.termsProven && !s.serviceBook.active && isCorridorTrial(c);
         return { contract: c, score: (score / q.days) * (score > 0 ? homeward * (trial ? 1.35 : 1) : 1) };

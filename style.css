@@ -213,6 +213,7 @@ select, input {
 .hud-value { font-size: 1.12rem; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hud-value small { display: inline; font-size: 0.75rem; color: var(--muted); font-weight: 500; }
 .hud-sub { font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-sub.watch-size { white-space: normal; }
 .hud-cell--bad { border-color: #7f1d1d; background: rgba(69, 10, 10, 0.6); }
 .hud-cell--bad .hud-value { color: #fca5a5; }
 .hud-cell--warn { border-color: #78350f; }

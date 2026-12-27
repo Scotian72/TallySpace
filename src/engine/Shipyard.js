@@ -100,6 +100,7 @@ export function quoteShip(s, { price, paid = 0, maxCrew = Infinity }) {
 // Swaps the company onto a new ship and settles the money.
 function completePurchase(s, newShip, quote, financed, label) {
   const old = s.ship;
+  if (old.boardingKit) newShip.boardingKit = { ...old.boardingKit };
   offloadForTrade(s);
   const cashSpent = financed ? quote.downPayment : quote.cashOutright;
   s.company.cash -= cashSpent;

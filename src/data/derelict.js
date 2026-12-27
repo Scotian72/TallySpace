@@ -46,6 +46,7 @@ export const DERELICT_RULES = {
   station: 'hollow-drift',          // the nearest port: you work on her while docked here
   timer: { easy: 90, normal: 75, hard: 62 }, // days until the orbit decays
   startCash: { easy: 19000, normal: 15000, hard: 11000 },
+  computerDays: 2,
   orbitBoostDays: 12,               // a working drive raises the orbit once
   warnDays: [20, 10, 3],
   partyMax: 8,                      // emergency bunks aboard the derelict
@@ -54,7 +55,7 @@ export const DERELICT_RULES = {
   skiffCrewShare: 0.8,              // your own crew helps while docked at Hollow Drift
   partyWageShare: 0.6,              // Drift labourers working a wreck cost less than ship's crew
   yardPartsDiscount: 0.85,          // parts are cheaper at a shipyard
-  recoveryPartsRate: { easy: 0.65, normal: 0.72, hard: 0.82 },
+  recoveryPartsRate: { easy: 0.48, normal: 0.57, hard: 0.72 },
   scrapAtDeorbit: { base: 8000, partsShare: 0.35 },
   stripNow: { base: 14000, partsShare: 0.5 },
   fragmentEveryDays: 4
@@ -79,8 +80,8 @@ export const DERELICT_SALVAGE = {
 // The ship you rescue.
 export const PETREL = {
   templateId: 'petrel', hullClass: 'Petrel-class Survey Cruiser', role: 'survey / escort / anything you refit her for',
-  minCrew: 6, optimalCrew: 12, maxCrew: 18, fuelCapacity: 150, dailyFuel: 5, cargoCapacity: 180, utilitySlots: 6,
-  shipValue: 420000, contractScale: 1.4,
+  minCrew: 6, optimalCrew: 12, maxCrew: 18, fuelCapacity: 150, dailyFuel: 4, cargoCapacity: 180, utilitySlots: 6,
+  shipValue: 420000, contractScale: 1.58,
   quirks: ['Heavy armour', 'Modular bays', 'Two-century-old systems', 'Hangar bay'],
   compartments: { bridge: 58, reactor: 0, engines: 0, lifeSupport: 0, cargoBay: 70, crewQuarters: 66, engineeringBay: 62, sensors: 60, weaponsBay: 74, medicalBay: 52, hull: 0 }
 };

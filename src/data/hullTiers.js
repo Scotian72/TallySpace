@@ -17,12 +17,12 @@ export const HULL_LAYOUTS = {
   heavy: { tier: 3, capacity: 18 }, tender: { tier: 2, capacity: 16 },
   bulk: { tier: 3, capacity: 20 }, petrel: { tier: 3, capacity: 21 },
   flight: { tier: 4, capacity: 22 }, cruiser: { tier: 4, capacity: 26 },
-  line: { tier: 5, capacity: 29 }, charter: { tier: 5, capacity: 28 }, carrier: { tier: 6, capacity: 32 }
+  line: { tier: 5, capacity: 29 }, charter: { tier: 5, capacity: 28 }, carrier: { tier: 6, capacity: 24 }
 };
 
 // The bracket is a mount size. Power and available fitting space are tested separately.
 const demanding = {
-  'bridge/standard': [1, 0], 'bridge/citadel': [2, 2], 'bridge/charts': [2, 2], 'bridge/command': [4, 4],
+  'bridge/standard': [1, 0], 'bridge/isolated': [3, 3], 'bridge/citadel': [2, 2], 'bridge/charts': [2, 2], 'bridge/command': [4, 4],
   'reactor/auxiliary': [3, 3], 'reactor/kiln': [3, 4], 'drive/sprint': [2, 3], 'hold/expanded': [2, 3],
   'armor/heavy': [2, 3], 'armor/reactive': [3, 4], 'armor/grounded': [3, 3],
   'sensors/array': [3, 3], 'sensors/passive': [3, 3], 'hardpoints/heavy': [2, 3],

@@ -10,6 +10,7 @@ import { systemById } from '../data/systems.js';
 import { POSTS } from '../data/officers.js';
 import { initialBay } from './Hangar.js';
 import { recordWageClaim } from './WageArrears.js';
+import { recordDeparture } from './CrewDepartures.js';
 import { serviceBlocker } from './HullLifecycle.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -51,6 +52,18 @@ export function partsPrice(s, key) {
   const yard = !s.ship.travelPlan && systemById[s.ship.location]?.yard;
   const recovery = sys.required && s.setupChoices?.tiered ? R.recoveryPartsRate[s.difficulty] ?? R.recoveryPartsRate.normal : 1;
   return Math.round(sys.parts * recovery * (yard ? R.yardPartsDiscount : 1));
+}
+
+export function recoveryForecast(s) {
+  const needed = requiredLeft(s);
+  const parts = needed.filter((key) => !s.derelict.systems[key].parts)
+    .reduce((total, key) => total + partsPrice(s, key), 0);
+  const work = needed.reduce((total, key) => total + DERELICT_SYSTEMS[key].work - s.derelict.systems[key].work, 0);
+  const rate = workforce(s);
+  const days = !work ? 0 : rate ? Math.ceil(work / rate) : null;
+  const wages = s.dailyWages + s.derelict.crew.reduce((sum, c) => sum + (c.shipWage ?? c.wage), 0);
+  const cash = atSite(s) && days !== null ? s.company.cash - parts - s.getMetrics().dailyBurn * days : null;
+  return { parts, work, rate, days, cash, wages, missing: Math.max(0, R.crewToFly - totalCrew(s)) };
 }
 
 export function partsBlocker(s, key) {
@@ -97,6 +110,7 @@ export function hireToParty(s, index) {
   const wage = Math.max(55, Math.round(c.wage * R.partyWageShare));
   if (s.company.cash < wage) return { ok: false, message: `Can't cover ${c.name}'s ${formatTallies(wage)} signing bonus.` };
   s.company.availableCrew.splice(index, 1);
+  c.shipWage = c.wage;
   c.wage = wage;
   c.baseWage = wage;
   c.joinedDay = s.day;
@@ -130,12 +144,35 @@ export function sendToParty(s, index) {
   return { ok: true, message: `${c.name} crosses to the derelict with a tool roll and a week of rations.` };
 }
 
+export function reservesLastBunk(s) {
+  return isAdrift(s) && s.company.crew.length >= s.ship.maxCrew - 1 && s.derelict.crew.some((c) => c.isPartner);
+}
+
 export function bringBlocker(s, c) {
   if (!isAdrift(s)) return 'She is not adrift any more.';
   if (!atSite(s)) return `Dock at ${siteName()} first.`;
   if (!c) return 'Not found.';
   if (s.company.crew.length >= s.ship.maxCrew) return 'Every bunk on the skiff is taken.';
+  if (!c.isPartner && reservesLastBunk(s)) return 'The last bunk is reserved for your co-owner.';
   return null;
+}
+
+function restoreShipWage(person) {
+  if (Number.isSafeInteger(person.shipWage) && person.shipWage > 0) {
+    person.baseWage = person.wage = person.shipWage;
+    delete person.shipWage;
+  }
+}
+
+function leaveParty(s, person, reason) {
+  recordWageClaim(s, person);
+  restoreShipWage(person);
+  recordDeparture(s, person, { name: 'Wreck work party', location: R.station }, reason);
+}
+
+function joinShip(s, person) {
+  restoreShipWage(person);
+  s.company.crew.push(person);
 }
 
 export function bringAboard(s, index) {
@@ -143,7 +180,7 @@ export function bringAboard(s, index) {
   const blocker = bringBlocker(s, c);
   if (blocker) return { ok: false, message: blocker };
   s.derelict.crew.splice(index, 1);
-  s.company.crew.push(c);
+  joinShip(s, c);
   s.ship.crewCount = s.company.crew.length;
   return { ok: true, message: `${c.name} comes back aboard the ${s.ship.name}.` };
 }
@@ -153,9 +190,10 @@ export function releaseFromParty(s, index) {
   const c = s.derelict?.crew?.[index];
   if (!isAdrift(s) || !c) return { ok: false, message: 'Not found.' };
   if (!atSite(s)) return { ok: false, message: `Dock at ${siteName()} first.` };
+  if (c.isPartner) return { ok: false, message: 'Your co-owner can come back aboard or stay with the work party.' };
   const pay = c.wage * 2;
   s.derelict.crew.splice(index, 1);
-  recordWageClaim(s, c);
+  leaveParty(s, c, 'released');
   s.company.cash -= pay;
   s.trackFinance({ wages: pay });
   return { ok: true, message: `${c.name} takes two days' pay (${formatTallies(pay)}) and goes back to the Drift.` };
@@ -185,10 +223,10 @@ export function derelictDay(s) {
   if (!isAdrift(s)) return;
   // Day labourers don't work for nothing: while the company is in the red,
   // the best-paid hand in the party walks off, one a day.
-  if (s.company.cash < 0 && d.crew.length) {
-    const i = d.crew.reduce((best, c, k) => (c.wage > d.crew[best].wage ? k : best), 0);
+  if (s.company.cash < 0 && d.crew.some((c) => !c.isPartner && c.wage > 0)) {
+    const i = d.crew.reduce((best, c, k) => !c.isPartner && c.wage > (d.crew[best]?.wage ?? 0) ? k : best, -1);
     const [gone] = d.crew.splice(i, 1);
-    recordWageClaim(s, gone);
+    leaveParty(s, gone, 'arrears');
     s.log(`${gone.name} hasn't been paid and takes the next shuttle back to ${siteName()}.`);
   }
   // The party gets tired and a bit down working a cold wreck, and rests in between.
@@ -289,7 +327,8 @@ export function rescue(s) {
   const ship = buildPetrel(s, skiff);
   s.company.fleet[0] = ship;
   s.ship = ship;
-  d.crew.forEach((c) => s.company.crew.push(c));
+  d.registry = ship.registry;
+  d.crew.forEach((c) => joinShip(s, c));
   d.crew = [];
   ship.crewCount = s.company.crew.length;
   d.status = 'rescued';
@@ -313,6 +352,7 @@ export function buildPetrel(s, skiff) {
     minCrew: t.minCrew, maxCrew: t.maxCrew, optimalCrew: t.optimalCrew, cargoCapacity: t.cargoCapacity, utilitySlots: t.utilitySlots,
     shipValue: t.shipValue, contractScale: t.contractScale, quirks, acquiredDay: s.day, jumps: 0,
     hangar: initialBay(skiff, s.day),
+    ...(skiff.boardingKit ? { boardingKit: { ...skiff.boardingKit } } : {}),
     historyLog: [`Day ${s.day}: Brought out of orbit round ${DERELICT_LORE.moon} after ${DERELICT_LORE.yearsAgo} years adrift. The ${skiff.name} is in her hangar.`]
   });
   const comps = { ...t.compartments };
@@ -335,9 +375,12 @@ export function buildPetrel(s, skiff) {
 
 // After the rescue: restore the main computer at any shipyard.
 export function computerBlocker(s) {
-  if (s.derelict?.status !== 'rescued') return 'Only aboard the rescued ship.';
+  if (s.derelict?.status !== 'rescued' || s.ship.templateId !== 'petrel'
+    || (s.derelict.registry && s.derelict.registry !== s.ship.registry)) return 'Only aboard the rescued Petrel.';
+  if (serviceBlocker(s.ship)) return serviceBlocker(s.ship);
+  if (s.ship.activeContract) return 'Finish your contract first.';
   if (systemDone(s, 'computer')) return 'The main computer is running.';
-  if (s.ship.travelPlan || !systemById[s.ship.location]?.yard) return 'A shipyard can do it.';
+  if (s.ship.travelPlan || !s.hasShipyard()) return 'A shipyard can do it.';
   const price = DERELICT_SYSTEMS.computer.parts;
   if (s.company.cash < price) return `Needs ${formatTallies(price)}.`;
   return null;
@@ -349,12 +392,19 @@ export function restoreComputer(s) {
   const price = DERELICT_SYSTEMS.computer.parts;
   s.company.cash -= price;
   s.trackFinance({ repair: price });
+  s.derelict.registry = s.ship.registry;
+  s.ship.yardWork = { kind: 'petrel-computer', registry: s.ship.registry, port: s.ship.location, readyDay: s.day + R.computerDays };
+  return { ok: true, message: `Main computer booked for ${formatTallies(price)}. Ready day ${s.ship.yardWork.readyDay}.` };
+}
+
+export function finishComputer(s, ship) {
+  if (ship !== s.ship || ship.templateId !== 'petrel' || s.derelict?.status !== 'rescued'
+    || s.derelict.registry !== ship.registry || ship.yardWork.registry !== ship.registry) return;
   s.derelict.systems.computer = { parts: true, work: DERELICT_SYSTEMS.computer.work };
   s.ship.quirks = s.ship.quirks.filter((q) => q !== 'Main computer down');
   s.ship.compartments.bridge = Math.max(s.ship.compartments.bridge, 78);
   s.derelict.nextFragmentDay = s.day;
   s.log('The yard brings her main computer back up. Almost everything is scrubbed, but not quite everything.');
-  return { ok: true, message: `Main computer restored for ${formatTallies(price)}.` };
 }
 
 // What the parts and the hull fetch as scrap.
@@ -385,21 +435,35 @@ function deorbit(s) {
   s.say(`Her orbit decays. The work party gets off with what they can carry, worth ${formatTallies(value)} as scrap, and watches her burn into ${DERELICT_LORE.gasGiant}. The ${s.ship.name} is the whole company now.`, false);
 }
 
+export function evacuationPlan(s) {
+  const d = s.derelict;
+  let displaced = -1;
+  // Reserve a place for the co-owner even if every skiff bunk filled while they worked.
+  const party = [...d.crew];
+  if (party.some((c) => c.isPartner) && s.company.crew.length >= s.ship.maxCrew) {
+    const index = s.company.crew.findLastIndex((c) => !c.isFounder && !c.isPartner && c !== s.ship.captain);
+    if (index >= 0) {
+      displaced = index;
+      party.push(s.company.crew[index]);
+    }
+  }
+  party.sort((a, b) => Number(!!b.isPartner) - Number(!!a.isPartner));
+  const spaces = Math.max(0, s.ship.maxCrew - s.company.crew.length + Number(displaced >= 0));
+  const released = party.slice(spaces);
+  const severance = released.reduce((sum, c) => sum + c.wage * 3, 0);
+  return { displaced, returning: party.slice(0, spaces), released, severance };
+}
+
 function endDerelict(s, status, value) {
   const d = s.derelict;
-  s.company.cash += value;
-  s.trackFinance({ income: value });
-  // The party comes back aboard the skiff if there's room; the rest are paid off.
-  const kept = [];
-  d.crew.forEach((c) => {
-    if (s.company.crew.length < s.ship.maxCrew) { s.company.crew.push(c); kept.push(c.name); } else {
-      const pay = c.wage * 3;
-      recordWageClaim(s, c);
-      s.company.cash -= pay;
-      s.trackFinance({ wages: pay });
-    }
-  });
-  if (d.crew.length) s.log(`${kept.length ? `${kept.join(', ')} came back aboard. ` : ''}${d.crew.length - kept.length ? `${d.crew.length - kept.length} of the work party took three days' pay and stayed at the Drift.` : ''}`.trim());
+  const { displaced, returning, released, severance } = evacuationPlan(s);
+  s.company.cash += value - severance;
+  s.trackFinance({ income: value, wages: severance });
+  if (displaced >= 0) s.company.crew.splice(displaced, 1);
+  returning.forEach((person) => joinShip(s, person));
+  released.forEach((person) => leaveParty(s, person, 'released'));
+  if (returning.length) s.log(returning.map((c) => c.name).join(', ') + ' came back aboard.');
+  if (released.length) s.log(released.map((c) => c.name).join(', ') + " took three days' pay and stayed at the Drift.");
   d.crew = [];
   s.ship.crewCount = s.company.crew.length;
   d.status = status;
@@ -425,4 +489,9 @@ export function serializeDerelict(s) {
 export function loadDerelict(s, raw, toCrew) {
   if (!raw) { s.derelict = null; return; }
   s.derelict = { ...raw, crew: (raw.crew ?? []).map(toCrew) };
+  for (const person of s.derelict.crew) {
+    if (!Number.isSafeInteger(person.shipWage) || person.shipWage < person.wage || person.shipWage > 100000 || person.isPartner) {
+      delete person.shipWage;
+    }
+  }
 }
