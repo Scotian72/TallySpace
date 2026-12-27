@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Take contracts across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
 
-Current version **v3.6.104**. See the [specialist career playtest](docs/SPECIALIST-CAREERS-v3.6.104.md), [fleet command playtest](docs/FLEET-COMMAND-v3.6.103.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.105**. See the [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), [specialist career playtest](docs/SPECIALIST-CAREERS-v3.6.104.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -22,6 +22,7 @@ The **Galactic Tally** is the standard unit of currency. Amounts in **Galactic T
    - **The Derelict** (the story start): you and your best friend have sunk everything into a five-berth skiff, and you find a 200-year-old Petrel-class warship in a decaying orbit near Hollow Drift. Buy parts, hire a work party, crew her to eight and fly her out before the orbit decays (75 days on Normal). Rescue her and she's yours, with no loan.
    - **Canaan Mutual** (classic) lets you start as an independent operator, bounty hunter, salvager or surveyor. A specialty suggests a port, ship, background and crew you can change during setup.
 2. **Contracts** shows pay, deposit, voyage length, odds, who decides the outcome, and expected net after voyage costs. **Specialist and regional commissions** offers rotating, funded work. Its regional job directory shows where to find all 13 job types in each settled sector. Pay, risk and preferred work still vary by port. Off-book jobs use their own desk.
+   - In **HQ → Ship roster**, set a work focus per independent captain. Keep one ship hauling and set another to seek escort and bounty jobs. **Work and earnings** shows the last 28 days of settled contract receipts by industry. Check each hull’s operating net and sale proceeds before winding down an old line of business.
 3. **Advance days.** One turn is one day: do whatever you need while docked, then press Next Day. Every voyage passes **action points**, named places along the lane like the Static or Carrow's Shadow. Your sensors forecast what's waiting at each one as a probability (raiders 64%, quiet 22%...), and you choose how to take it: steady, go around (a day longer), or run dark. When something is there, the game stops for your decision; a fight plays out round by round, picking a tactic each time. Click any station on the map to plot a multi-stop course.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
 5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard. The **Market** tab lets you trade nine goods: buy where a thing is made, sell where it's needed. You see live prices only where you're docked, so the price book shows what you saw last time.
@@ -266,7 +267,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/Reach.js`, `src/data/reach.js` | The living Reach: drifting security, station and lane conditions, station standing, news, and Marrow Line, the rival company. Has its own random stream. |
 | `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
 | `src/engine/YardComparison.js` | Live contract fit and round-trip economics for draft and used builds |
-| `src/engine/Headquarters.js`, `OperatingAccounts.js` | Owned roster, action queue, rolling hull accounts and shared formation receipts |
+| `src/engine/Headquarters.js`, `OperatingAccounts.js`, `src/data/companyWork.js` | Owned roster, action queue, work focus, rolling hull accounts and settled contract earnings |
 | `src/engine/Campaign.js` | Campaign years, orbital and settlement permits, bounded time advances, and crew retirement notice |
 | `src/engine/CrewRelations.js`, `CrewDepartures.js` | Persistent personnel identities, relationships shaped by jobs, and post-company careers and reunions |
 | `src/engine/FrontierOutpost.js`, `src/data/frontierOutpost.js` | Orbital surveys, rival filings, outpost construction, fleet manifests and operating stores |
@@ -286,6 +287,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.105 — Changing lines of business
+
+Give independent ships mixed work orders and compare contract earnings by industry from HQ. Settlement records survive a sale and the captain of another ship keeps their orders. [Transition playtest and balance audit](docs/COMPANY-WORK-v3.6.105.md)
 
 ### v3.6.104 — Specialist careers and regional job directories
 

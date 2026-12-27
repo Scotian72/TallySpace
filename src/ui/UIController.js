@@ -53,7 +53,8 @@ import { availableCommandReview, commandReadiness, trainingView } from '../engin
 import { credentialView } from '../engine/CrewCredentials.js';
 import { FIELD_ASSESSMENT } from '../data/crewCredentials.js';
 import { careQuote } from '../engine/PortCare.js';
-import { FOCUS_OPTIONS, RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES, internalCaptainBlocker, shipJobCrew } from '../engine/Fleet.js';
+import { RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES, focusBlocker, internalCaptainBlocker, shipJobCrew } from '../engine/Fleet.js';
+import { focusLabel, focusOptionsFor } from '../data/companyWork.js';
 import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js';
 import { REACH_RULES, RIVAL, CONDITIONS, standingLabel, relationLabel, rivalMood } from '../data/reach.js';
 import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../data/serviceRoutes.js';
@@ -4094,6 +4095,7 @@ export default class UIController {
     const { id, ship, entry, group, assignment, status, operating, hold, issues, offers, crewIssues, payroll, berth, eta, at } = row;
     const flag = id === FLAGSHIP;
     const holding = entry?.orders.hold || entry?.orders.dispatch?.mode === 'hold';
+    const focusIssue = entry ? focusBlocker(s, entry) ?? row.radio : null;
     const offerButton = ({ contract, chance, net }) => `<li><span>${esc(contract.type)} to ${esc(systemById[contract.destination].short)} · ${chance}% odds · ${signed(net)} expected outbound · through day ${contract.expiryDay}</span>
       ${this.assignmentCrewLine(shipJobCrew(s, entry, contract))}
       <button type="button" class="btn-secondary btn-small" data-action="fleet-command" data-arg="ship-job|${esc(id)}|${esc(contract.id)}" ${disabled ? 'disabled' : ''}>Approve job</button></li>`;
@@ -4127,7 +4129,11 @@ export default class UIController {
         </div>
         ${entry && !group ? `<label>Independent captain’s work authority <select data-action="fleet-order" data-ship="${esc(id)}" data-field="authority" ${disabled || row.radio ? 'disabled' : ''}>
           ${Object.entries(COMMAND_AUTHORITY).map(([key, { label }]) => `<option value="${key}" ${entry.orders.authority === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}
-        </select></label><p class="subtext">${esc(row.radio ?? 'In live contact')}</p>` : ''}
+        </select></label>
+        <label>Work focus <select data-action="fleet-order" data-ship="${esc(id)}" data-field="focus" ${disabled || focusIssue ? 'disabled' : ''}>
+          ${focusOptionsFor(ship).map((focus) => `<option value="${esc(focus)}" ${entry.orders.focus === focus ? 'selected' : ''}>${esc(focusLabel(focus))}</option>`).join('')}
+        </select></label>
+        ${focusIssue ? `<p class="subtext">${esc(focusIssue)}</p>` : ''}` : ''}
       </div>
       ${offers.length ? `<div class="captain-offers hq-ship__details" id="hq-jobs-${esc(id)}" tabindex="-1"><h4>Jobs for approval</h4><ul>${offers.map(offerButton).join('')}</ul></div>` : ''}
       ${crewIssues.length ? `<details class="hq-ship__details" id="hq-crew-${esc(id)}" tabindex="-1"><summary>Crew decisions · ${crewIssues.length}</summary><ul class="fleet-reports">${crewIssues.map(({ person, index, review }) =>
@@ -4194,7 +4200,7 @@ export default class UIController {
           <div class="kv"><span>Ship payroll</span><strong>${money(s.dailyWages + s.fleetWages)}/day</strong></div>
           <div class="kv"><span>Company loan</span><strong>${s.loan.balance > 0 ? money(s.loan.weeklyPayment) + '/week · day ' + s.loan.nextDueDay : 'Paid off'}</strong></div>
         </div>
-        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-roster', 'Ship roster')}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
+        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-roster', 'Ship roster')}${jump('hq-business', 'Work and earnings')}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
           <button type="button" class="link-btn" data-action="hq-personnel" data-arg="personnel-panel">Personnel and promotions</button>
           ${s.campaignPace !== 'long' ? `<button type="button" class="link-btn" data-action="campaign-pace" ${disabled ? 'disabled' : ''}
             title="Apply the long calendar to future orbital and settlement approvals">Adopt long campaign rules</button>` : ''}
@@ -4217,6 +4223,15 @@ export default class UIController {
         ${s.getContestedRenewals().map(({ lane, name, fee, port, expiry }) => `<p class="warning">${esc(name)} is offering ${money(fee)} for ${esc(lane)}. Review by day ${expiry}.
           <button type="button" class="link-btn" data-action="company-port" data-arg="${esc(port)}">Open lane on chart</button></p>`).join('')}</section>` : ''}
       ${this.headquartersCommand(v.command, disabled)}
+      <section class="panel" id="hq-business" aria-labelledby="hq-business-title" tabindex="-1">
+        <div class="panel-head"><h2 id="hq-business-title">Work and earnings</h2><span class="subtext">Days ${v.work.from}–${s.day}</span></div>
+        ${v.work.accounts.length ? `<ul class="fleet-reports">${v.work.accounts.map(({ label, receipts, full, partial, failed }) =>
+          `<li><strong>${esc(label)}</strong> · ${money(receipts)} from settled contracts · ${full} completed · ${partial} partial · ${failed} failed</li>`).join('')}</ul>`
+          : '<p>Contract earnings appear here when jobs settle.</p>'}
+        <p class="subtext">Use each hull’s operating net to judge its costs. Use Work focus on an independent ship to try a new job mix while the others keep their orders. Review lender deductions, crew transfers and payroll under Sale and dismantling before selling.</p>
+        <div class="controls">${jump('hq-roster', 'Review ship orders and sales')}
+          <button type="button" class="link-btn" data-action="goto-tab" data-arg="contracts">Find work for the flagship</button></div>
+      </section>
       ${this.fleetAcquisitionPanel(s, 'hq')}
       <section class="panel" id="hq-roster" aria-labelledby="hq-roster-title" tabindex="-1">
         <div class="panel-head"><h2 id="hq-roster-title">Ship roster</h2><span class="subtext">Operating accounts · days ${v.clockStart}–${s.day}</span></div>
@@ -4453,8 +4468,7 @@ export default class UIController {
       <div class="fleet-orders">
         <label>Captain’s authority${select('authority', Object.entries(COMMAND_AUTHORITY).map(([key, item]) => [key, item.label]), orders.authority)}</label>
         <label>Daily spending limit${select('spendLimit', captainSpendOptions(), orders.spendLimit ?? '')}</label>
-        <label>Work${select('focus', FOCUS_OPTIONS.filter((f) => f === 'any' || !compact || compact.contracts.includes(f))
-          .map((f) => [f, f === 'any' ? compact ? 'Any suitable contract' : 'Any contract' : `${f} only`]), orders.focus)}</label>
+        <label>Work${select('focus', focusOptionsFor(ship).map((f) => [f, focusLabel(f)]), orders.focus)}</label>
         <label>Risk${select('risk', Object.entries(RISK_POLICIES).map(([k, p]) => [k, `${p.label} (${p.minChance}%+ odds)`]), orders.risk)}</label>
         <label>Repair below${select('repairBelow', REPAIR_THRESHOLDS.map((n) => [n, `${n}%`]), orders.repairBelow)}</label>
         <label>Crew${select('staffing', Object.entries(STAFFING).map(([k, p]) => [k, p.label]), orders.staffing)}</label>

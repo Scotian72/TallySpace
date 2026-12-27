@@ -35,7 +35,7 @@ import { protectionProblems } from '../engine/PirateProtection.js';
 import { officeProblems } from '../engine/CompanyHq.js';
 import { developmentProblems } from '../engine/CompanyDevelopment.js';
 import { patrolContractProblems } from '../engine/PatrolContracts.js';
-import { operationsProblems } from '../engine/OperatingAccounts.js';
+import { operationsProblems, workAccountProblems } from '../engine/OperatingAccounts.js';
 import { utilizationProblems } from '../engine/FleetUtilization.js';
 import { specialistProblems } from '../engine/SpecialistWork.js';
 const VALID_MISSION_PHASES = new Set(['IDLE', 'SELECTED', 'ACCEPTED', 'EN_ROUTE', 'WORKING', 'COMPLETED', 'FAILED']);
@@ -107,7 +107,7 @@ export function runInvariantChecks(ctx) {
     failures.push(...demandProblems(session), ...hiringProblems(session), ...departureProblems(session), ...officeProblems(session), ...developmentProblems(session), ...patrolContractProblems(session));
     failures.push(...outpostProblems(session));
     failures.push(...freightProblems(session), ...circuitProblems(session), ...protectionProblems(session));
-    failures.push(...operationsProblems(session), ...utilizationProblems(session));
+    failures.push(...operationsProblems(session), ...workAccountProblems(session), ...utilizationProblems(session));
     for (const hull of [ship, ...session.fleet.map((entry) => entry.ship)]) {
       const capacity = maxStores(hull);
       for (const [key, max] of Object.entries(capacity)) {

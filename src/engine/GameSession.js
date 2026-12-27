@@ -97,7 +97,7 @@ import * as Combat from './Combat.js';
 import * as RaidResponse from './RaidResponse.js';
 import * as PirateProtection from './PirateProtection.js';
 import * as Trade from './Trade.js';
-import { bookFlagshipFinance, loadOperations, recordOperations } from './OperatingAccounts.js';
+import { bookFlagshipFinance, bookWorkSettlement, loadOperations, loadWorkAccounts, recordOperations } from './OperatingAccounts.js';
 import { beginWatches, finishWatches, loadUtilization } from './FleetUtilization.js';
 import { consumeVoyageStores, loadProvisionOrder, provisionNote, provisionQuote, restoreVoyageStores } from './VoyageStores.js';
 import { advanceYardWork, hullService, restoreHullService, serviceBlocker, serviceHull } from './HullLifecycle.js';
@@ -138,6 +138,7 @@ function emptyStats() {
     hires: 0, crewRetired: 0, jumps: 0, modulesBought: 0, peakCash: 0, daysInDebt: 0, firstContractDay: null,
     lifetime: Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])),
     quarterStart: null,
+    workAccounts: {},
     payoffCareer: null
   };
 }
@@ -327,6 +328,7 @@ export default class GameSession {
     });
     const goodCount = (count) => Number.isSafeInteger(count) && count >= 0 ? count : 0;
     s.stats.opportunitiesPassed = goodCount(s.stats.opportunitiesPassed);
+    s.stats.workAccounts = loadWorkAccounts(s.stats.workAccounts, s.day);
     s.stats.missionsAbandoned = Math.min(goodCount(s.stats.missionsAbandoned), goodCount(s.stats.missionsFailed));
 
     const toCrew = (r) => {
@@ -510,7 +512,7 @@ export default class GameSession {
       ledger: deepCopy(this.ledger),
       loan: deepCopy(this.loan),
       reputation: this.reputation,
-      stats: deepCopy(this.stats),
+      stats: deepCopy({ ...this.stats, workAccounts: loadWorkAccounts(this.stats.workAccounts, this.day) }),
       robotics: deepCopy(this.robotics),
       contacts: deepCopy(this.contacts),
       intelligence: deepCopy(this.intelligence),
@@ -2040,6 +2042,7 @@ export default class GameSession {
 
   finishContract(contract, result, { abandoned = false, paid = 0, actor = null } = {}) {
     const { ship } = this;
+    if (!abandoned) bookWorkSettlement(this, contract.type, paid, result);
     if (!abandoned) recordCrewRelations(this, this.company.crew, result, contract.type);
     rememberJob(this.day, this.company.crew, ship, contract, result, { abandoned, actor });
     FrontierWork.recordFrontierWork(this, contract, result, abandoned);

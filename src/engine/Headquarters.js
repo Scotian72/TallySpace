@@ -11,7 +11,7 @@ import { REVIEW_DAYS, safetyView } from './CrewSafety.js';
 import { fleetAssignment } from './Demand.js';
 import { FLAGSHIP } from './FleetCommand.js';
 import { impoundBlocker, inDefault } from './DebtRecovery.js';
-import { operatingView, OPERATING_DAYS } from './OperatingAccounts.js';
+import { operatingView, OPERATING_DAYS, workAccountsView } from './OperatingAccounts.js';
 import { routeAssignment } from './ServiceRoutes.js';
 import { onOreRoute } from './SupplyChain.js';
 import { shipWatch, utilizationView } from './FleetUtilization.js';
@@ -248,7 +248,7 @@ export function headquartersView(s) {
   const queue = [...orders.filter(({ id }) => watching.has(id)), ...orders.filter(({ id }) => !watching.has(id))];
   const colonies = Object.keys(s.outposts.projects).length ? s.getColonySupplyView() : null;
   const command = s.getFleetCommandView();
-  return { horizon, cash, ships, formations, issues, queue, requests, colonies, command,
+  return { horizon, cash, ships, formations, issues, queue, requests, colonies, command, work: workAccountsView(s),
     decisions: decisionQueue(s, ships, issues, requests, colonies, command), window: OPERATING_DAYS,
     clockStart: Math.max(1, s.day - OPERATING_DAYS + 1) };
 }

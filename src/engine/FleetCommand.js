@@ -26,7 +26,7 @@ import { activeMandate, commanderShip, loadMandate, mandateView, radioBlocker, s
 import { droneBlocker, armourName, weaponKind } from './FlightEquipment.js';
 import * as Remote from './RemoteFleetCombat.js';
 import { assignedElsewhere, patrolWaitingForApproval, reliefInProgress, viewAssistance } from './CombatRelief.js';
-import { loadOperations, recordOperations } from './OperatingAccounts.js';
+import { bookWorkSettlement, loadOperations, recordOperations } from './OperatingAccounts.js';
 import { reserveStores } from './VoyageStores.js';
 import { destinationAccess } from './Contacts.js';
 import * as PatrolContracts from './PatrolContracts.js';
@@ -771,6 +771,7 @@ function settleGroup(s, group) {
   const result = loss === 2 ? 'FAILURE' : roll <= chance && !loss ? 'SUCCESS' : roll <= chance + 20 ? 'PARTIAL' : 'FAILURE';
   const paid = result === 'SUCCESS' ? job.payout : result === 'PARTIAL' ? Math.round(job.payout * 0.55) : job.advance;
   receivePay(s, group, paid - job.advance);
+  bookWorkSettlement(s, rules.type, paid, result);
   if (result !== 'FAILURE') group.delivered += 1;
   const contract = { id: `${group.id}:${job.kind}:${run.leftOn}`, type: rules.type, origin: from, destination: to,
     risk: job.risk ?? 100 - Reach.securityOf(s, to) };

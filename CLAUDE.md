@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.6.104.** Classic starts suggest a specialty and the nearest funded desk. `SpecialistWork.js` holds stable listings, regional cash and saved escrow. `node tools/run-specialist.mjs 90 6 careful normal` runs fresh careers restricted to each selected profession. [Specialist career playtest](docs/SPECIALIST-CAREERS-v3.6.104.md)
+**Current build, v3.6.105.** `companyWork.js` defines which jobs each mix accepts. `Fleet.js` handles standing orders and local job search. `OperatingAccounts.js` keeps company settlement history independently of individual hull sales. The bot summary distinguishes opening victories from later payoffs. [Company transition and balance audit](docs/COMPANY-WORK-v3.6.105.md)
+
+**V3.6.104.** Classic starts suggest a specialty and the nearest funded desk. `SpecialistWork.js` holds stable listings, regional cash and saved escrow. `node tools/run-specialist.mjs 90 6 careful normal` runs fresh careers restricted to each selected profession. [Specialist career playtest](docs/SPECIALIST-CAREERS-v3.6.104.md)
 
 **V3.6.103.** HQ sets and saves personal fleet command mandates. The player can issue temporary ship orders and launch or recall a carrier's aircraft over live radio. A charter formation runs on 12 points of hull capacity. The Mothlight costs three points and berthed aircraft use its racks. [Fleet command playtest](docs/FLEET-COMMAND-v3.6.103.md)
 

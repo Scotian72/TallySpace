@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.104)
+## 1. Where things stand (v3.6.105)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.105 lets independent captains seek mixed work and gives HQ settled contract earnings by industry. The transition test adds security to a freight operator, sells its freighter, and uses the same security captain for bounty work in the Shoals. [Company transition and balance audit](COMPANY-WORK-v3.6.105.md)
 
 V3.6.104 gives Classic careers a bounty hunting, salvage or survey opening, with funded commissions and a directory of all 13 job types in 23 settled sectors. [Specialist career playtest](SPECIALIST-CAREERS-v3.6.104.md)
 

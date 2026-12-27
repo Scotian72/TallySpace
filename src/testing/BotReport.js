@@ -3,6 +3,7 @@ import { serviceAccounts } from '../engine/ServiceRoutes.js';
 import { commandReadiness } from '../engine/CrewCareer.js';
 import { OUTER_DEMAND_ROUTES } from '../data/outerDemand.js';
 import { accountsView } from '../engine/FrontierAccounts.js';
+import { workAccountsView } from '../engine/OperatingAccounts.js';
 
 const publicRescues = (session) => Object.values(session?.reach?.patrolSafety ?? {}).reduce((sum, region) => sum + region.rescues, 0);
 
@@ -27,6 +28,8 @@ export function finalizeBotReport(report, session) {
   report.finalIntegrity = ship.integrity;
   report.finalLocation = ship.location;
   report.finalCrew = company.crew.length;
+  report.workAccounts = workAccountsView(session).accounts;
+  report.openingVictoryDay = session.stats.payoffCareer?.day ?? null;
   report.commissions = Object.values(session.specialistWork.accounts).reduce((total, account) => ({
     paid: total.paid + account.paid, completed: total.completed + account.completed, failed: total.failed + account.failed
   }), { paid: 0, completed: 0, failed: 0 });

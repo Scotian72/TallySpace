@@ -13,7 +13,8 @@ import { recordSalvageCost, recordSalvageSale, salvageBuyerBlocker, validSalvage
 import { loadDisabled } from './TowCombat.js';
 import { recordSide } from './SalvageDesk.js';
 import Ship from './Ship.js';
-import { loadOperations, recordOperations } from './OperatingAccounts.js';
+import { bookWorkSettlement, loadOperations, recordOperations } from './OperatingAccounts.js';
+import { FOCUS_OPTIONS, focusAccepts, focusLabel, focusOptionsFor, focusTypes } from '../data/companyWork.js';
 import { loadUtilization, noteSuitableOffer } from './FleetUtilization.js';
 import { assignmentCrew } from './AssignmentCrew.js';
 import { consumeVoyageStores, loadProvisionOrder, provisionNote, provisionQuote, restoreVoyageStores } from './VoyageStores.js';
@@ -24,7 +25,7 @@ import { modValue, personalEffects } from './Modifiers.js';
 import { ageWearMultiplier, averageCondition, buildShip, tradeInValue, sanitizeShipName } from './ShipBuilder.js';
 import { miningDronesReady, useMiningDrones } from './FlightEquipment.js';
 import { getYardBlocker, getShipMarket } from './Shipyard.js';
-import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES, CONTRACT_ADVANCE_SHARE, DIFFICULTIES } from '../data/rules.js';
+import { CONTRACT_TYPES, CONTRACT_ADVANCE_SHARE, DIFFICULTIES } from '../data/rules.js';
 import { FLEET_RULES as F, SHIPYARD_RULES as R, SHIP_CLASSES } from '../data/shipyard.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { maybeFleetCall, handleResignation, pruneFollowUps, captainRecord } from './FleetCalls.js';
@@ -78,7 +79,7 @@ const deepCopy = (value) => JSON.parse(JSON.stringify(value));
 const withArticle = (word) => `${/^[AEIOU]/i.test(word) ? 'an' : 'a'} ${word}`;
 
 // Fleet captains won't take illegal work.
-export const FOCUS_OPTIONS = ['any', ...CONTRACT_TYPE_NAMES.filter((t) => !CONTRACT_TYPES[t].illegal)];
+export { FOCUS_OPTIONS };
 export const RISK_POLICIES = {
   careful: { label: 'Careful', minChance: 70, blurb: 'Only jobs with 70%+ odds.' },
   steady: { label: 'Steady', minChance: 55, blurb: 'Jobs with 55%+ odds.' },
@@ -795,6 +796,13 @@ export function setFleetPost(s, entryId, crewIndex, postId) {
   return s.say(r.message, r.ok);
 }
 
+export function focusBlocker(s, entry) {
+  if (s.taskFleetFor(entry.id)) return 'Set this formation’s duty instead, or detach the ship first.';
+  if (s.getOtherRegularDuty(entry.id) || s.getSurveyAssignment(entry.id) || s.getMiningAssignment(entry.id))
+    return 'Release the current assignment before changing independent work.';
+  return null;
+}
+
 export function setFleetOrder(s, entryId, field, value) {
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
@@ -816,11 +824,15 @@ export function setFleetOrder(s, entryId, field, value) {
   const o = entry.orders;
   const name = entry.ship.name;
   switch (field) {
-    case 'focus':
+    case 'focus': {
+      const blocker = focusBlocker(s, entry);
+      if (blocker) return s.say(blocker, false);
       if (!FOCUS_OPTIONS.includes(value)) return s.say('Unknown contract type.', false);
-      if (value !== 'any' && !canFlyContract(entry.ship, value)) return s.say('This craft does not take that kind of contract.', false);
+      if (!focusOptionsFor(entry.ship).includes(value)) return s.say('This craft does not take that kind of contract.', false);
       o.focus = value;
-      return s.say(`${name}: ${value === 'any' ? 'take any work that pays' : `take ${value} jobs only`}.`);
+      entry.jobOffers = entry.jobOffers.filter(({ type }) => focusAccepts(value, type));
+      return s.say(`${name} will seek ${focusLabel(value).toLowerCase()} on its next job search.`);
+    }
     case 'risk':
       if (!RISK_POLICIES[value]) return s.say('Unknown risk policy.', false);
       o.risk = value;
@@ -1381,7 +1393,12 @@ function portDay(s, entry, view) {
   // Work the brokers for a job that fits the orders. Marrow Line works the
   // same brokers and sometimes gets there first.
   const world = Reach.contractWorld(s);
-  const offers = Array.from({ length: F.offersPerDay }, () => s.contractBoard.generateContract(s.day, here, s.reputation, world));
+  const destinations = world.destinations(here).filter((id) => fleetLaneOpen(s, ship, here.id, id));
+  if (!destinations.length) return;
+  const focus = orders.focus === 'any' ? [] : focusTypes(orders.focus)
+    .filter((type) => canFlyContract(ship, type) && (CONTRACT_TYPES[type].offered?.(here, world.security(here.id)) ?? true));
+  const offers = Array.from({ length: F.offersPerDay }, (_, index) => s.contractBoard.generateContract(s.day, here, s.reputation, world,
+    index === 0 && focus.length ? { to: rng.pick(destinations), kind: rng.pick(focus) } : undefined));
   if (s.reachRng.next() < Reach.rivalShare(s, here.id) * REACH_RULES.snipeChance) {
     const best = offers.reduce((a, c) => (c.payout > a.payout ? c : a));
     offers.splice(offers.indexOf(best), 1);
@@ -1447,7 +1464,7 @@ export function evaluateOffer(s, entry, view, contract) {
   if (!companyCanPost(s, contract.companyId, contract.type)) return null;
   if (Characters.jobBlocker(entry.crew, contract.type) || safetyBlocker(entry.crew, ship, contract, s.day)) return null;
   if (!canFlyContract(ship, contract.type) || !fleetLaneOpen(s, ship, ship.location, contract.destination)) return null;
-  if (orders.focus !== 'any' && contract.type !== orders.focus) return null;
+  if (!focusAccepts(orders.focus, contract.type)) return null;
   const region = workRegion(entry);
   if (region && systemById[contract.destination].region !== region) return null;
   if (CONTRACT_TYPES[contract.type]?.illegal || Work.lawBlocker(s, contract)) return null;
@@ -1823,6 +1840,7 @@ function resolveFleetContract(s, entry, view, mods) {
     Demand.finishTender(s, contract, result, paid, entry);
   }
   if (circuitFee !== null) Circuits.settleCircuitLeg(s, entry, contract, result, paid);
+  bookWorkSettlement(s, contract.type, paid, result);
   recordCrewRelations(s, entry.crew, result, contract.type);
   rememberJob(s.day, entry.crew, ship, contract, result, { actor: decider });
   ship.totalMissionsCompleted += 1;

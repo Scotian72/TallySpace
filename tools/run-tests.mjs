@@ -10404,6 +10404,49 @@ test('OH4 work waiting for the owner appears in the HQ queue and clears on appro
   assert.ok(!headquartersView(g).decisions.some(({ anchor }) => anchor === 'hq-jobs-' + id));
 });
 
+test('CW1 a freight company can add security work, sell the freighter and keep the same crewed security ship earning', () => {
+  let g = newFleetCommandGame({ seed: 1001, shipCount: 3, hulls: ['mule', 'warden'] });
+  const [freighter, escort] = g.fleet;
+  const captain = escort.ship.captain.name;
+  assert.ok(g.setFleetOrder(freighter.id, 'focus', 'freight').ok);
+  assert.ok(g.setFleetOrder(escort.id, 'focus', 'security').ok);
+  assert.ok(g.setFleetOrder(freighter.id, 'hold', false).ok);
+  assert.ok(g.setFleetOrder(escort.id, 'hold', false).ok);
+  play(g, OPERATING_DAYS);
+  const mixed = headquartersView(g);
+  assert.ok(mixed.work.accounts.find(({ id }) => id === 'freight').receipts > 0);
+  assert.ok(mixed.work.accounts.find(({ id }) => id === 'security').receipts > 0);
+  assert.ok(mixed.ships.find(({ id }) => id === escort.id).operating.net > 0);
+  assert.ok(Object.values(g.stats.workAccounts).some((types) => types.Escort));
+  assert.ok(g.setFleetOrder(freighter.id, 'hold', true).ok);
+  for (let i = 0; freighter.ship.travelPlan && i < 20; i++) play(g, 1);
+  if (!g.hasShipyard(freighter.ship.location)) {
+    assert.ok(g.setFleetOrder(freighter.id, 'sendTo', 'new-canaan').ok);
+    for (let i = 0; i < 30 && (freighter.ship.location !== 'new-canaan' || freighter.ship.travelPlan); i++) play(g, 1);
+  }
+  const { cash, toLender } = g.getFleetSaleQuote(freighter);
+  assert.ok(toLender > 0);
+  const before = g.company.cash;
+  assert.ok(g.sellFleetShip(freighter.id).ok);
+  assert.equal(g.company.cash, before + cash);
+  const work = headquartersView(g).work;
+  g = roundTrip(g);
+  assert.deepEqual(headquartersView(g).work, work);
+  assert.equal(g.getFleetShip(escort.id).ship.captain.name, captain);
+  assert.equal(g.getFleetShip(escort.id).orders.focus, 'security');
+  const working = g.getFleetShip(escort.id);
+  assert.ok(g.setFleetOrder(escort.id, 'sendTo', 'halvorsen-deep').ok);
+  for (let i = 0; i < 30 && (working.ship.location !== 'halvorsen-deep' || working.ship.travelPlan); i++) play(g, 1);
+  assert.equal(working.ship.location, 'halvorsen-deep');
+  assert.ok(g.setFleetOrder(escort.id, 'hold', false).ok);
+  play(g, OPERATING_DAYS);
+  const continued = headquartersView(g);
+  assert.equal(continued.work.accounts.some(({ id }) => id === 'freight'), false);
+  assert.ok(continued.work.accounts.find(({ id }) => id === 'security').receipts > 0);
+  assert.ok(Object.values(g.stats.workAccounts).some((types) => types['Bounty Hunt']?.full));
+  assert.ok(Object.values(g.stats.workAccounts).some((types) => types['Bounty Hunt']?.failed));
+});
+
 test('OH7 HQ orders real colony deadlines and links each alert to its site', () => {
   const { game, from, to } = freightTestColonies();
   for (const [i, port] of [to, from].entries()) {

@@ -241,6 +241,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
   const retirements = rows.reduce((sum, row) => sum + row.crewRetired, 0);
   if (pacing === 'long') console.log(`  Career retirements · ${retirements} employees retired from the player companies`);
   const paid = rows.filter((r) => r.paidOffDay);
+  const openingWins = rows.filter((r) => r.openingVictoryDay).length;
   const lost = rows.filter((r) => r.status === 'lost');
   const openDefaults = rows.filter((r) => r.loanInDefault).length;
   const reopened = rows.filter((r) => r.defaults && !r.loanInDefault).length;
@@ -327,7 +328,10 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
     }
   }
   if (passOpportunities) console.log(`  Passed opportunities ${rows.reduce((sum, r) => sum + r.opportunitiesPassed, 0)} · abandoned contracts ${rows.reduce((sum, r) => sum + r.missionsAbandoned, 0)}`);
-  console.log(`  avg cash ${avg('finalCash')} · paid off ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')} · route proven ${proven.length}/${runs}\n`);
+  console.log(`  avg cash ${avg('finalCash')} · opening victories ${openingWins}/${runs} · first payoff or rescue ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')} · route proven ${proven.length}/${runs}\n`);
+  const work = {};
+  for (const row of rows) for (const { label, receipts } of row.workAccounts) work[label] = (work[label] ?? 0) + receipts;
+  if (Object.keys(work).length) console.log(`  Last 28 days of contract settlements · ${Object.entries(work).map(([label, value]) => `${label}: ${formatTallies(value)}`).join(' · ')}`);
   if (margins.length) console.log(`  Latest completed route margins · ${margins.filter((v) => v > 0).length}/${margins.length} profitable · average ${formatTallies(Math.round(margins.reduce((sum, value) => sum + value, 0) / margins.length))}\n`);
 }
 process.exit(failures ? 1 : 0);
