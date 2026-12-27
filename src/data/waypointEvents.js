@@ -38,7 +38,7 @@ export const WAYPOINT_EVENTS = [
       { label: 'Run for it', hint: 'Navigation check; a faster ship helps', check: { skill: 'navigation', dc: 58, bonus: (s) => Math.round((s.getSpeed() - 1) * 40) },
         success: { fuel: -6, xp: 15, morale: 2 }, successText: ({ ctx }) => `${ctx.navigator} throws her into the rocks and out the far side. Expensive on fuel. Worth it.`,
         failure: { fuel: -6, hull: -10, compartment: { engines: -6 } }, failureText: () => 'They catch your drive section with a lucky shot before you get clear.' },
-      { label: 'Pay them off', hint: 'Costs money; nobody gets hurt', requires: (s) => (s.company.cash >= 800 + raiderThreat(s) * 25 ? null : 'Not enough cash'),
+      { label: 'Pay them off', hint: ({ s }) => `Pay ${formatTallies(800 + raiderThreat(s) * 25)} · −3 morale · safe passage`, requires: (s) => (s.company.cash >= 800 + raiderThreat(s) * 25 ? null : 'Not enough cash'),
         effects: (s) => ({ cash: -(800 + raiderThreat(s) * 25), morale: -3 }), text: () => 'You pay. They take it and go. The crew doesn\'t say much for a while.' },
       { label: 'Open the hold and let them take the cargo', hint: ({ s }) => `Lose your trade goods (about ${formatTallies(Trade.holdValueAtCost(s))} at cost); nobody gets hurt`,
         requires: (s) => (Trade.holdUsed(s) ? null : 'No trade goods aboard'),

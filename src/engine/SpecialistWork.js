@@ -2,6 +2,7 @@ import { SPECIALIST_CAREERS, SPECIALIST_FUNDS, SPECIALIST_ROTATION_DAYS } from '
 import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES } from '../data/rules.js';
 import { REGIONS, REGIONAL_WORK } from '../data/regions.js';
 import { systems, systemById, laneDays } from '../data/systems.js';
+import { SHADOW_PORTS } from '../data/debtRecovery.js';
 import RNG from './RNG.js';
 import ContractBoard from './ContractBoard.js';
 import { contractWorld, openNeighbours, standingOf } from './Reach.js';
@@ -83,7 +84,7 @@ function officesAt(port) {
   return [
     ...Object.entries(SPECIALIST_CAREERS).map(([kind, career]) => [kind, career.jobs]),
     ...['regional', 'shadow'].map((kind) => [kind, Object.entries(brokers[port.region] ?? {})
-      .filter(([type, id]) => id === port.id && isShadow(type) === (kind === 'shadow'))
+      .filter(([type, id]) => (id === port.id || (kind === 'shadow' && (Object.hasOwn(SHADOW_PORTS, port.id) || (type === 'Smuggling' && port.connectedSystems.some(id => Object.hasOwn(SHADOW_PORTS, id)))))) && isShadow(type) === (kind === 'shadow'))
       .map(([type]) => ({ type, title: kind === 'shadow' ? 'Off-book commission' : 'Regional commission' }))])
   ].filter(([, jobs]) => jobs.length);
 }
@@ -105,22 +106,31 @@ export function commissionOffers(s) {
       const rng = localRng(s.rng.seed, origin.id, kind, cycle, slot);
       const fixes = type === 'Survey'
         ? lanes.filter((id) => lanePlaces(origin.id, id).some((site) => needsCorridorFix(s, site))) : [];
-      const to = rng.pick([...(fixes.length ? fixes : lanes)].sort());
+      const shadows = kind === 'shadow' ? lanes.filter(id => Object.hasOwn(SHADOW_PORTS, id)) : [];
+      const gates = type === 'Survey' && s.setupChoices?.tiered && cycle % 2 === 0
+        ? openNeighbours(s, origin.id).filter(id => stations.has(id) && systemById[id].region !== origin.region) : [];
+      const to = rng.pick([...(gates.length ? gates : shadows.length ? shadows : fixes.length ? fixes : lanes)].sort());
       const desk = new ContractBoard({ rng, systemsById: systemById });
       const job = desk.generateContract(day, origin, s.reputation, world, { to, kind: type, cargo: brief ? rng.pick(brief) : undefined });
       delete job.companyId;
-      if (specialist) {
+      if (specialist || (kind === 'shadow' && s.setupChoices?.tiered)) {
         const long = slot === 1;
         job.risk = bound(job.risk + (long ? 5 : -17), long ? 40 : 12, long ? 85 : 53);
         job.durationDays = Math.max(laneDays(origin, systemById[to]), rng.int(long ? 3 : 2, long ? 5 : 3));
         job.requiredCrewMinimum = Math.max(2, Math.round(job.risk / 25));
         const specialtyRate = REGIONAL_WORK[origin.region]?.types.includes(type) ? 1.08 : 1;
         const standingRate = bound(1 + (standingOf(s, origin.id) - 50) * .004, .84, 1.18);
-        const fee = kind === 'hunter' ? 5650 : 4600;
+        const fee = kind === 'hunter' ? 5650 : kind === 'shadow' ? (type === 'Piracy' ? 8700 : 5450) : 4600;
         job.payout = Math.round((fee + job.durationDays * 1430 + job.risk * 53 + (long ? 1050 : 0))
           * specialtyRate * standingRate * (1 + rng.int(-5, 5) / 100));
+        if (s.setupChoices?.tiered) {
+          // Underwriters pay for new chart data. Recovery work includes a breaker yard commission.
+          const rate = { salvager: .82, hunter: .87, surveyor: 1.06, shadow: 1.17 }[kind] ?? 1;
+          job.payout = Math.round(job.payout * rate) + (gates.length ? 4600 : 0);
+        }
         job.notes = specialtyRate > 1 ? ['Local specialty funding · +8%'] : [];
       }
+      if (gates.length) job.notes.push('Cross-region survey · 4,600 GT premium included');
       const rules = CONTRACT_TYPES[type];
       const reserved = Math.ceil(job.payout * (1.1 + Math.max(rules.salvageBonus ?? 0, rules.strike?.bonus ?? 0)));
       return [{ ...job, id: `SW-${origin.id}-${kind}-${cycle}-${slot}`, expiryDay: (cycle + 1) * SPECIALIST_ROTATION_DAYS,

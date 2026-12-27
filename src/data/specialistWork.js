@@ -30,7 +30,7 @@ export const SPECIALIST_FUNDS = {
   salvager: { capacity: 50000, daily: 5150 },
   surveyor: { capacity: 42000, daily: 4300 },
   regional: { capacity: 46000, daily: 4600 },
-  shadow: { capacity: 30000, daily: 2900 }
+  shadow: { capacity: 42000, daily: 3950 }
 };
 
 export const SPECIALIST_ROTATION_DAYS = 4;

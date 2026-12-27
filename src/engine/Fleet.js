@@ -3,6 +3,7 @@
 // repairs on the company account and follows your standing orders. Fleet ships
 // play by the same rules as yours: contract odds, pay, fuel, wear and crew
 // morale all come from the GameSession methods, run against the fleet ship.
+import * as BoardFunds from './BoardFunds.js';
 import { companyCanPost } from './CompanyMarket.js';
 import { safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
@@ -1465,7 +1466,7 @@ function reportTrainingLead(s, entry, contract) {
 export function evaluateOffer(s, entry, view, contract) {
   const { ship, orders } = entry;
   if (coldCargoBlocker(ship, contract)) return null;
-  if (!companyCanPost(s, contract.companyId, contract.type)) return null;
+  if (!companyCanPost(s, contract.companyId, contract.type) || BoardFunds.quote(s, contract, view)?.blocked) return null;
   if (Characters.jobBlocker(entry.crew, contract.type) || safetyBlocker(entry.crew, ship, contract, s.day)) return null;
   if (!canFlyContract(ship, contract.type) || !fleetLaneOpen(s, ship, ship.location, contract.destination)) return null;
   if (!focusAccepts(orders.focus, contract.type)) return null;
@@ -1629,7 +1630,7 @@ function beginFleetLeg(entry, view, to, days, contractId = null, provision = nul
 function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { ownerApproved = false, protectReserve = false, reserveFloor = 0 } = {}) {
   const { ship } = entry;
   const here = systemById[ship.location];
-  if (contract && coldCargoBlocker(ship, contract)) return false;
+  if (contract && (coldCargoBlocker(ship, contract) || BoardFunds.quote(s, contract, view)?.blocked)) return false;
   if (contract && (!companyCanPost(s, contract.companyId, contract.type) || safetyBlocker(entry.crew, ship, contract, s.day))) return false;
   const module = CONTRACT_TYPES[contract?.type]?.requiresModule;
   if (module && !hasEquipment(ship, module) && !miningDronesReady(ship, contract)) return false;
@@ -1672,6 +1673,7 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { owne
   if (contract) contract = chooseTrainingLead(entry, view, contract);
   beginFleetLeg(entry, view, to, days, contract?.id, stores);
   if (contract) {
+    BoardFunds.reserve(s, contract, view);
     contract.advance = Math.round((fixedRate ?? view.getContractPayout(contract)) * CONTRACT_ADVANCE_SHARE);
     earn(s, entry, contract.advance, fixedRate !== null);
     useMiningDrones(ship, contract);
@@ -1797,7 +1799,7 @@ function resolveFleetContract(s, entry, view, mods) {
     let payout = circuitFee ?? fixedRate ?? sideRate ?? view.getContractPayout(contract);
     if (circuitFee === null && sideRate === null) payout *= Work.successBonus(rules, rng).mult;
     Work.jobWear(ship, rules, rng);
-    payout = Math.round(payout);
+    payout = BoardFunds.cap(contract, Math.round(payout));
     earn(s, entry, Math.max(0, payout - paid), fixedRate !== null);
     paid = Math.max(paid, payout);
     fit.forEach((c) => { c.morale = clamp(c.morale + rng.int(2, 6)); });
@@ -1807,7 +1809,7 @@ function resolveFleetContract(s, entry, view, mods) {
     s.stats.fleetJobs.succeeded += 1;
     report(s, entry, `${contract.type} to ${to} delivered: ${formatTallies(payout)} in total.`);
   } else if (result === 'PARTIAL') {
-    const payout = Math.round((circuitFee ?? fixedRate ?? sideRate ?? view.getContractPayout(contract)) * 0.55);
+    const payout = BoardFunds.cap(contract, Math.round((circuitFee ?? fixedRate ?? sideRate ?? view.getContractPayout(contract)) * 0.55));
     earn(s, entry, Math.max(0, payout - paid), fixedRate !== null);
     paid = Math.max(paid, payout);
     entry.crew.forEach((c) => { c.fatigue = clamp(c.fatigue + rng.int(4, 10)); });
@@ -1844,6 +1846,7 @@ function resolveFleetContract(s, entry, view, mods) {
     Demand.recordFleetIncome(s, entry, paid - (contract.advance ?? 0));
     Demand.finishTender(s, contract, result, paid, entry);
   }
+  BoardFunds.settle(s, contract, paid);
   if (circuitFee !== null) Circuits.settleCircuitLeg(s, entry, contract, result, paid);
   bookWorkSettlement(s, contract.type, paid, result);
   recordCrewRelations(s, entry.crew, result, contract.type);

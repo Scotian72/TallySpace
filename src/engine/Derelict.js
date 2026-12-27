@@ -203,10 +203,21 @@ export function releaseFromParty(s, index) {
 
 const handPoints = (c) => (c.isFit ? Math.max(0.3, c.effectiveSkill('engineering') / 50) * R.workPerHand : 0);
 
+// Compare one extra worker using the posted signing price, day rate and current skill.
+export function partyEstimate(s, c) {
+  if (partyBlocker(s) || c.characterId || c.rescueMemory || !c.isFit) return null;
+  const { work, parts } = recoveryForecast(s);
+  if (!work) return null;
+  const wage = Math.max(55, Math.round(c.wage * R.partyWageShare));
+  const days = Math.ceil(work / workforce(s, c));
+  const cash = s.company.cash - wage - parts - (s.getMetrics().dailyBurn + wage) * days;
+  return { days, cash, wage };
+}
+
 // Work points a day: the party, plus your own crew while you're docked at the Drift.
-export function workforce(s) {
+export function workforce(s, extra = null) {
   if (!isAdrift(s)) return 0;
-  const party = s.derelict.crew.reduce((a, c) => a + handPoints(c), 0);
+  const party = s.derelict.crew.reduce((a, c) => a + handPoints(c), extra ? handPoints(extra) : 0);
   const skiff = atSite(s) ? s.company.crew.reduce((a, c) => a + handPoints(c), 0) * R.skiffCrewShare : 0;
   return Math.round((party + skiff) * 10) / 10;
 }
@@ -343,7 +354,7 @@ export function buildPetrel(s, skiff) {
   const d = s.derelict;
   const t = PETREL;
   // Her name is half-legible on the hull plate (K_TT_WAKE); rename her any time.
-  const ship = new Ship({ name: DERELICT_LORE.trueName, fuel: Math.min(t.fuelCapacity, skiff.fuel + 40), fuelCapacity: t.fuelCapacity, dailyFuelConsumption: t.dailyFuel, location: skiff.location });
+  const ship = new Ship({ name: DERELICT_LORE.trueName, fuel: R.recoveryFuel, fuelCapacity: t.fuelCapacity, dailyFuelConsumption: t.dailyFuel, location: skiff.location });
   const quirks = [...t.quirks];
   if (d.salvage.surveySuite !== 'sold') quirks.push(DERELICT_SALVAGE.surveySuite.quirk);
   if (!systemDone(s, 'computer')) quirks.push('Main computer down');

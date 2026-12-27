@@ -13568,6 +13568,138 @@ test('FY6 boarding equipment gives distinct close combat choices', () => {
   assert.ok(quotes[0].injury < quotes[1].injury && quotes[1].injury < quotes[2].injury);
 });
 
+test('OB1 founders can fund a yard job and abandon or settle it across reloads', () => {
+  for (const seed of [3521, 3522]) {
+    let g = newDerelictGame({ tiered: true, seed });
+    const c = g.contractBoard.contracts[0];
+    assert.equal(c.destination, 'arclight-yard');
+    assert.equal(g.getContractBlocker(c), null);
+    assert.ok(g.acceptContract(c.id).ok);
+    g = roundTrip(g);
+    const held = g.ship.activeContract.boardHold;
+    assert.ok(held > 0);
+    assert.equal(g.boardFunds['port:reach'].balance, 90000 - held);
+    if (seed === 3521) {
+      assert.ok(g.abandonContract().ok);
+      assert.equal(g.boardFunds['port:reach'].balance, 90000);
+    } else {
+      g.resolveContract('SUCCESS');
+      assert.ok(g.boardFunds['port:reach'].balance < 90000);
+    }
+  }
+});
+
+test('OB2 a drained sponsor cannot book a second unfunded departure', () => {
+  const g = newDerelictGame({ tiered: true });
+  const c = g.contractBoard.contracts[0];
+  g.boardFunds['port:reach'] = { balance: 1, day: g.day };
+  const cash = g.company.cash;
+  assert.match(g.getContractBlocker(c), /Sponsor/);
+  assert.equal(g.acceptContract(c.id).ok, false);
+  assert.equal(g.company.cash, cash);
+  assert.equal(roundTrip(g).boardFunds['port:reach'].balance, 1);
+});
+
+test('OB3 the rescue does not duplicate skiff fuel', () => {
+  let g = atTheWreck({ tiered: true });
+  hireParty(g, 6);
+  allFixed(g);
+  g.ship.fuel = 19;
+  assert.ok(g.rescueDerelict().ok);
+  g.continueFreePlay();
+  g = roundTrip(g);
+  assert.ok(g.fleetCommandAction('unberth-skiff').ok);
+  assert.equal(g.fleet[0].ship.fuel, 19);
+  assert.equal(g.ship.fuel, 84);
+});
+
+test('OB4 surveyors can repair the instruments separately and see shadow work at the Drift', () => {
+  const g = newDerelictGame({ tiered: true });
+  assert.equal(g.getCommissionOffers().filter(c => c.commission.kind === 'shadow').length, 2);
+  g.ship.compartments.sensors = 49;
+  const quote = g.getRepairQuote('SENSORS');
+  assert.deepEqual(quote.keys, ['sensors']);
+  assert.equal(quote.damage, 51);
+  assert.ok(g.repairShip('SENSORS').ok);
+  play(g, quote.days + 1);
+  assert.ok(g.ship.compartments.sensors >= 60);
+});
+
+function raidPostFixture() {
+  const g = newFleetCommandGame({ shipCount: 4, hulls: ['warden','warden','mule'] });
+  g.ship.location = 'hollow-drift';
+  g.loan.balance = 0;
+  const order = (...args) => assert.ok(g.fleetCommandAction(...args).ok);
+  order('create', 'Spare Wake');
+  const [f] = g.fleetCommand.groups;
+  for (const [i, e] of g.fleet.entries()) {
+    e.ship.location = g.ship.location;
+    order('assign', e.id, f.id);
+    order('order', f.id, 'role', i === 2 ? 'cargo' : 'strike', e.id);
+  }
+  order('order', f.id, 'duty', 'raid');
+  assert.ok(g.postOrder('build').ok);
+  assert.ok(!g.postOrder(f.id).ok);
+  play(g, 6);
+  assert.ok(g.postOrder(f.id).ok);
+  play(g, 2);
+  assert.ok(g.fleetCommand.groups[0].run.job.postRaid);
+  return roundTrip(g);
+}
+
+test('OB5 ignoring a Patrol warning can cost the post while the flagship stays at home', () => {
+  const g = raidPostFixture();
+  play(g, 35);
+  assert.ok(g.outlawPost.closed);
+  assert.ok(g.outlawPost.runs >= 2);
+  assert.match(g.outlawPost.note, /impounded/);
+  assert.equal(g.ship.location, 'hollow-drift');
+  assert.equal(g.outlawPost.group, null);
+});
+
+test('OB6 suspending after the same raids saves the post and keeps rent payable', () => {
+  const g = raidPostFixture();
+  play(g, 23);
+  assert.ok(g.outlawPost.sweep > g.day);
+  assert.ok(g.postOrder('pause').ok);
+  const spent = g.outlawPost.spent;
+  play(g, 12);
+  assert.equal(g.outlawPost.spent - spent, 12 * 280);
+  assert.equal(g.outlawPost.sweep, 0);
+  assert.ok(!roundTrip(g).outlawPost.closed);
+});
+
+test('OB7 native flight decks reject a second deck even with clearance', () => {
+  const g = newTestGame();
+  g.reputation = 100;
+  for (const id of Object.keys(g.factions.standing)) g.factions.standing[id] = 100;
+  for (const frame of ['carrier', 'flight', 'cruiser']) {
+    const design = { ...SHIP_CLASSES.mothlight.design, frame, mission: 'deck' };
+    assert.match(Yard.designYardBlocker(design, 'arclight-yard', g), /already has a flight deck/);
+  }
+});
+
+test('OB8 a licensed survey crosses the Reach gate and survives reload', () => {
+  const g = newDerelictGame({ tiered: true, seed: 3521 });
+  g.ship.location = 'kejik-gate';
+  g.gateLicence = { day: g.day };
+  g.reputation = 70;
+  const survey = g.getCommissionOffers().find(c => c.type === 'Survey');
+  assert.equal(survey.destination, 'lantern-gate');
+  assert.match(survey.notes.join(' '), /4,600/);
+  assert.equal(roundTrip(g).getCommissionOffers().find(c => c.id === survey.id).payout, survey.payout);
+});
+
+test('OB9 the party preview includes signing and matches the live work rate', () => {
+  const g = newDerelictGame({ tiered: true });
+  const i = g.company.availableCrew.findIndex(person => Derelict.partyEstimate(g, person));
+  const estimate = Derelict.partyEstimate(g, g.company.availableCrew[i]);
+  assert.ok(Derelict.hireToParty(g, i).ok);
+  const forecast = Derelict.recoveryForecast(g);
+  assert.equal(estimate.days, forecast.days);
+  assert.equal(estimate.cash, forecast.cash);
+});
+
 let failed = 0;
 for (const { name, fn } of tests) {
   try {

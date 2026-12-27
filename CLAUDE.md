@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.6.107.** Run `node tools/run-first-year.mjs` for the long campaign comparison across all six specialties, including the 100-day Hard opening. Track solvency separately from companies still in play. The careful bot changed in this build. [First-year playtest](docs/FIRST-YEAR-v3.6.107.md)
+**Current build, v3.6.108.** Run `node tools/run-career-paths.mjs 6` for matched Normal openings and `node tools/run-posts.mjs` for paired staged raids. See [career results](docs/CAREERS-v3.6.108.md). Ordinary tiered contracts use BoardFunds. OutlawPost dispatches through FleetCommand and does not replace the protection watch.
+
+**v3.6.107.** Run `node tools/run-first-year.mjs` for the long campaign comparison across all six specialties, including the 100-day Hard opening. Track solvency separately from companies still in play. The careful bot changed in this build. [First-year playtest](docs/FIRST-YEAR-v3.6.107.md)
 
 **v3.6.106.** The New Game screen creates the Derelict founders. Legacy Classic saves and engine fixtures still load. `hullTiers.js` defines hull and mount ratings. `HullLifecycle.js` settles repairs and component work. Use `node tools/run-bot.mjs 110 6 careful normal derelict` to test the opening and `BOT_IGNORE_WRECK=1` for the skiff-only control. [Playtest and hull reference](docs/DERELICT-AND-HULLS-v3.6.106.md)
 

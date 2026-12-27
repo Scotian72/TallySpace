@@ -59,6 +59,7 @@ function ready(s, route, group, base = route.from) {
 }
 
 function startBlocker(s, route, group, base = route.from) {
+  if (group && s.outlawPost?.group === group.id) return 'Suspend the outlaw post raids first.';
   if (s.day < route.starts || !chartKnown(s, systemById[route.from].region)) return 'This trade lane is unavailable.';
   if (s.demand[route.id].competition.owner === 'company') return 'Your company holds first call on this lane.';
   if (postsOn(s, route.id).some((post) => post.watch || post.hunt || post.pause > s.day)) return 'A watch or interdiction still holds this lane.';

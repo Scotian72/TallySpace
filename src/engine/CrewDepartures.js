@@ -223,6 +223,27 @@ export function loadDepartures(raw, day, toCrew) {
   return book;
 }
 
+// Older stowaways could reuse an off-ship name. Preserve both identities and
+// the active duty references. Returning employees keep the disambiguator.
+export function disambiguateFormerCrew(s) {
+  const active = new Set([...s.company.crew, ...s.fleet.flatMap(e => e.crew), ...(s.derelict?.crew ?? [])].map(p => p.name));
+  s.officeCrewNames().forEach(name => active.add(name));
+  for (const record of s.crewDepartures.cases) {
+    if (!record.person) continue;
+    if (active.has(record.name)) {
+      const id = identifyCrew(s, record.person);
+      let suffix = 0;
+      let name;
+      do {
+        name = record.name.slice(0, 32) + ' ' + id + (suffix ? '-' + suffix : '');
+        suffix++;
+      } while (active.has(name));
+      record.person.name = record.name = name;
+    }
+    active.add(record.name);
+  }
+}
+
 export function departureProblems(s) {
   const cases = s.crewDepartures.cases;
   const active = cases.filter(({ person }) => person);

@@ -1,3 +1,4 @@
+import * as Post from './OutlawPost.js';
 import { safetyBlocker } from './CrewSafety.js';
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { formatTallies } from '../currency.js';
@@ -572,7 +573,7 @@ function workCandidates(s, group, from, region = null) {
   const blocked = jobBlocker(group, capability) ?? Work.lawBlocker(s, rules) ?? group.members.map(({ id, role }) => crewJobBlocker(
     memberView(s, id).company.crew, missionType(role, rules))).find(Boolean);
   if (blocked) return { offers: [], blocked };
-  if (group.duty === 'raid' && Reach.securityOf(s, from) > 45) return { offers: [], blocked: 'Raid offers are found at ports with security 45 or lower.' };
+  if (group.duty === 'raid' && Reach.securityOf(s, from) > 45 && !(s.outlawPost?.group === group.id && s.outlawPost.base === from)) return { offers: [], blocked: 'Raid offers are found at ports with security 45 or lower.' };
   if (group.lastJobDay === s.day) return { offers: [], blocked: 'New fleet tenders open tomorrow.' };
   if (!readyCommander(s, group)) return { offers: [], blocked: 'Choose a ship with a fit captain to lead the fleet.' };
   const command = memberShip(s, group.commander).captain.effectiveSkill('command');
@@ -778,6 +779,7 @@ function settleGroup(s, group) {
   Reach.onContractResolved(s, contract, result, { fleet: true });
   Factions.onContractResolved(s, contract, result, { fleet: true });
   if (rules.type === 'Piracy') {
+    Post.record(s, group, run, result, paid);
     const before = s.company.cash;
     const note = Work.afterIllegalJob(s, contract, result, job.payout, group.commander);
     group.costs += before - s.company.cash;
@@ -905,6 +907,20 @@ export function advanceTaskFleets(s) {
       continue;
     }
     group.order.arrived = true;
+    if (Post.raidOrder(s, group, from, () => {
+      const work = workCandidates(s, group, from, regionOf(from));
+      const mandate = activeMandate(s, group);
+      const lead = Fleet.getFleetShip(s, group.commander);
+      for (const offer of work.offers) {
+        offer.reason = mandateJobReason(mandate, offer) || (!mandate && lead?.orders.authority === 'approval'
+          ? 'Captain needs independent orders.' : null);
+      }
+      return work;
+    }, offer => {
+      const result = launchGroup(s, group, offer.leg, offer, { automated: true });
+      if (result.ok) group.run.job.postRaid = true;
+      return result;
+    })) continue;
     if (group.order.mode === 'hold' || taskFleetFor(s, FLAGSHIP) === group) continue;
     if (group.patrol) {
       if (!watchBase(s, group) && !patrolWaitingForApproval(s, group.id)) launchPatrol(s, group, from);
@@ -987,7 +1003,7 @@ function readLeg(s, raw, members) {
   }) : undefined;
   const patrolBase = !job && portExists(raw.patrolBase) && regionOf(raw.patrolBase) === regionOf(raw.from) && regionOf(raw.from) === regionOf(raw.to) ? raw.patrolBase : null;
   return { from: raw.from, to: raw.to, leftOn: raw.leftOn, eta: raw.eta, ...(patrolBase ? { patrolBase } : {}),
-    job: job ? { kind: job.kind, payout: job.payout, advance: job.advance, chance: job.chance, ...(count(job.risk, 95) ? { risk: job.risk } : {}),
+    job: job ? { kind: job.kind, ...(job.postRaid === true ? { postRaid: true } : {}), payout: job.payout, advance: job.advance, chance: job.chance, ...(count(job.risk, 95) ? { risk: job.risk } : {}),
       ...(Number.isSafeInteger(job.departureCosts) && job.departureCosts >= 0 ? { departureCosts: job.departureCosts,
         estimatedCosts: count(job.estimatedCosts), automatic: job.automatic === true } : {}), ...(typeof job.battleNote === 'string' ? { battleNote: job.battleNote.slice(0, 260) } : {}), ...([1, 2].includes(job.combatLoss) ? { combatLoss: job.combatLoss } : {}), ...(witnesses ? { witnesses } : {}) } : null };
 }

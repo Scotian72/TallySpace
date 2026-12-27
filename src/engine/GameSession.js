@@ -95,6 +95,8 @@ import * as Derelict from './Derelict.js';
 import * as Course from './Course.js';
 import * as Combat from './Combat.js';
 import * as RaidResponse from './RaidResponse.js';
+import * as BoardFunds from './BoardFunds.js';
+import * as Post from './OutlawPost.js';
 import * as PirateProtection from './PirateProtection.js';
 import * as Trade from './Trade.js';
 import { bookFlagshipFinance, bookWorkSettlement, loadOperations, loadWorkAccounts, recordOperations } from './OperatingAccounts.js';
@@ -121,11 +123,12 @@ const HISTORY_KEPT = 100; // ship history lines kept
 const QUARTER_DAYS = 90;
 const CRITICAL_SYSTEMS = ['hull', 'engines', 'lifeSupport', 'reactor'];
 const REPAIR_SCOPES = {
+  SENSORS: (key) => key === 'sensors',
   HULL: (key) => key === 'hull',
   CRITICAL: (key) => CRITICAL_SYSTEMS.includes(key),
   ALL: () => true
 };
-export const REPAIR_LABELS = { HULL: 'Hull patch', CRITICAL: 'Critical repairs', ALL: 'Repair all systems' };
+export const REPAIR_LABELS = { SENSORS: 'Calibrate sensors', HULL: 'Hull patch', CRITICAL: 'Critical repairs', ALL: 'Repair all systems' };
 const LEDGER_KEYS = ['income', 'wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense', 'tradeBuy', 'tradeSell'];
 const ABANDON_REPUTATION = 4;
 
@@ -178,6 +181,8 @@ export default class GameSession {
     this.salvageDesk = SalvageDesk.newSalvageDesk();
     this.crewDisasters = CrewDisasters.newCrewDisasters();
     this.raidResponse = [];
+    this.outlawPost = null;
+    this.boardFunds = {};
     this.pirateProtection = PirateProtection.newPirateProtection();
     this.frontierFreight = FrontierFreight.newFreight();
     this.colonySupply = ColonySupply.newSupplyRoutes();
@@ -270,6 +275,17 @@ export default class GameSession {
     r.startupLogMessages.forEach((m) => s.company.logEvent(m, s.day));
     s.generateRecruitmentPool();
     Yard.refreshShipMarket(s);
+    if (s.setupChoices.tiered && s.ship.location === 'hollow-drift') {
+      const chart = s.rng.seed % 2 === 0;
+      s.contractBoard.contracts.unshift({
+        id: 'CT-' + s.contractBoard.nextId++, type: chart ? 'Scouting' : 'Scrapping',
+        origin: s.ship.location, destination: 'arclight-yard', payout: 6350, durationDays: 2,
+        premium: false, requiredCrewMinimum: 2, risk: 22, expiryDay: 5,
+        requires: chart ? { sensors: 50 } : { cargoBay: 50 },
+        cargo: chart ? 'an unlit approach' : 'a discarded beacon', notes: ['Yard call · closes day 5'],
+        description: chart ? 'Chart a blind approach for the yard tugs.' : 'Bring a derelict beacon back to Arclight for recycling.'
+      });
+    }
     s.stats.peakCash = s.company.cash;
     s.stats.quarterStart = s.quarterSnapshot();
     return s;
@@ -455,6 +471,8 @@ export default class GameSession {
     s.salvageDesk = SalvageDesk.loadSalvageDesk(data.salvageDesk, s.day);
     s.crewDisasters = CrewDisasters.loadCrewDisasters(data.crewDisasters, s.day, toCrew);
     s.raidResponse = RaidResponse.loadRaidResponse(data.raidResponse, s.day);
+    s.outlawPost = Post.loadPost(data.outlawPost);
+    s.boardFunds = BoardFunds.loadFunds(data.boardFunds, s.day);
     s.pirateProtection = PirateProtection.loadProtection(data.pirateProtection, s.day);
     FrontierFreight.loadFreight(s, data.frontierFreight);
     s.companyHq = Hq.loadCompanyHq(data.companyHq, s.day, toCrew,
@@ -464,6 +482,7 @@ export default class GameSession {
     s.payScales = Payroll.loadPayScales(data.payScales);
     s.shipRecovery = ShipRecovery.loadRecovery(s, data.shipRecovery);
     s.crewRelations = loadCrewRelations(s, data.crewRelations);
+    Departures.disambiguateFormerCrew(s);
     if (s.company.crew.some((person) => person.personnelId && person.personnelId === data.flagshipDeputy && person !== s.ship.captain)) {
       s.flagshipDeputy = data.flagshipDeputy;
     }
@@ -531,6 +550,8 @@ export default class GameSession {
       salvageDesk: deepCopy(this.salvageDesk),
       crewDisasters: deepCopy(this.crewDisasters),
       raidResponse: deepCopy(this.raidResponse),
+      outlawPost: deepCopy(this.outlawPost),
+      boardFunds: deepCopy(this.boardFunds),
       pirateProtection: deepCopy(this.pirateProtection),
       frontierFreight: deepCopy(this.frontierFreight),
       colonySupply: deepCopy(this.colonySupply),
@@ -1656,6 +1677,8 @@ export default class GameSession {
   towSupportAction(action, id) { return this.guard() ?? TowCombat.towSupportAction(this, action, id); }
   getRaidResponse(region) { return RaidResponse.raidResponseView(this, region); }
   payRaidWarrant(region) { return RaidResponse.payWarrant(this, region); }
+  getOutlawPost() { return Post.view(this); }
+  postOrder(input) { return Post.action(this, input); }
   getPirateProtection(region) { return PirateProtection.protectionView(this, region); }
   setPirateProtection(route, group, policy) { return PirateProtection.protectionAction(this, route, group, policy); }
   getProtectionPatrolOptions(region) { return PirateProtection.protectionPatrolOptions(this, region); }
@@ -1785,7 +1808,10 @@ export default class GameSession {
     return base * mode.payoutMultiplier;
   }
 
+  boardFunding(contract) { return BoardFunds.quote(this, contract); }
+
   getContractBlocker(contract) {
+    if (this.boardFunding(contract)?.blocked) return 'Sponsor cannot cover the bill. Check back after settlement.';
     if (this.taskFleetFor(FleetCommand.FLAGSHIP)?.run) return 'Wait for the fleet to finish its current passage.';
     if (!contract) return 'Contract no longer available.';
     if (Specialist.isCommission(contract) && contract.sponsorIssue) return contract.sponsorIssue;
@@ -1970,6 +1996,7 @@ export default class GameSession {
     }
     const active = demand?.contract ?? (fromChain ? offer : Specialist.isCommission(contract) ? contract : this.contractBoard.acceptContract(contractId));
     if (Specialist.isCommission(active) && !Specialist.bookCommission(this, active)) return this.say('That commission can no longer be funded.', false);
+    BoardFunds.reserve(this, active);
     if (jobLead) active.jobLead = jobLead;
     // Clients pay a deposit up front; it's yours to keep even if the job fails.
     const warrant = Warrants.isWarrant(active);
@@ -2034,7 +2061,7 @@ export default class GameSession {
       const extra = bonus.note + lawNote;
       Work.jobWear(ship, rules, rng);
       if (rules.standingHit) Reach.changeStanding(this, contract.destination, rules.standingHit);
-      payout = Math.round(payout);
+      payout = BoardFunds.cap(contract, Math.round(payout));
       const due = Math.max(0, payout - (contract.advance ?? 0));
       paid += due;
       company.cash += due;
@@ -2044,7 +2071,7 @@ export default class GameSession {
       this.stats.missionsSucceeded += 1;
       this.say(`Contract complete: ${contract.type}. Paid ${formatTallies(payout)} in total (${formatTallies(due)} on delivery).${extra}`);
     } else if (result === 'PARTIAL') {
-      const payout = warrant ? 0 : Math.round(this.getContractPayout(contract) * 0.55);
+      const payout = warrant ? 0 : BoardFunds.cap(contract, Math.round(this.getContractPayout(contract) * 0.55));
       const due = Math.max(0, payout - (contract.advance ?? 0));
       paid += due;
       company.cash += due;
@@ -2090,6 +2117,7 @@ export default class GameSession {
     ServiceRoutes.recordTrial(this, contract, result);
     if (SupplyChain.isChainContract(contract)) SupplyChain.finishChainContract(this, contract, result, { abandoned });
     if (Demand.isDemandContract(contract)) Demand.finishTender(this, contract, result, paid);
+    BoardFunds.settle(this, contract, paid);
     if (Specialist.isCommission(contract)) Specialist.finishCommission(this, contract, result, paid);
     ship.activeContract = null;
   }
@@ -2216,6 +2244,15 @@ export default class GameSession {
       this.recruitSystem = this.ship.location;
       return;
     }
+    const existing = this.reservedCrewNames();
+    this.company.availableCrew = this.crewGenerator.generateUniqueBatch(5, existing, this.ship.location);
+    this.recruitSystem = this.ship.location;
+    Characters.addToPool(this);
+  }
+
+  hasOpenBunk() { return this.company.crew.length < this.ship.maxCrew && !Derelict.reservesLastBunk(this); }
+
+  reservedCrewNames() {
     const existing = new Set([...[...this.company.crew, ...this.fleet.flatMap((e) => e.crew), ...(this.derelict?.crew ?? [])].map((c) => c.name), ...Characters.characterNames()]);
     Characters.waypointSurvivorNames(this).forEach((name) => existing.add(name));
     Wrecks.captiveNames(this).forEach((name) => existing.add(name));
@@ -2223,9 +2260,7 @@ export default class GameSession {
     Hiring.applicantNames(this).forEach((name) => existing.add(name));
     this.formerCrewNames().forEach((name) => existing.add(name));
     this.officeCrewNames().forEach((name) => existing.add(name));
-    this.company.availableCrew = this.crewGenerator.generateUniqueBatch(5, existing, this.ship.location);
-    this.recruitSystem = this.ship.location;
-    Characters.addToPool(this);
+    return existing;
   }
 
   getCrewEfficiency() {
@@ -2393,6 +2428,7 @@ export default class GameSession {
     PublicDistress.openPublicDistress(this);
     coordinatePatrolRelief(this);
     PublicDistress.watchPublicDistress(this);
+    Post.tick(this);
     FleetCommand.advanceTaskFleets(this);
     PirateProtection.advanceProtection(this);
     OfficeDesk.advanceOfficeDesk(this);

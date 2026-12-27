@@ -573,6 +573,13 @@ export const STARTER_LOOKS = {
   skiff: { frame: 'light', drive: 'economy', hold: 'standard', armor: 'light', sensors: 'basic', hardpoints: 'none', quarters: 'bunks' },
   petrel: { frame: 'petrel', drive: 'standard', hold: 'standard', armor: 'heavy', sensors: 'array', hardpoints: 'heavy', quarters: 'standard' }
 };
+export function wreckProfile() {
+  const profile = shipProfile({ frame:'petrel', sensors:'nav', hardpoints:'light', mission:'empty',
+    bridge:'standard', drive:'standard', armor:'standard', reactor:'standard', hold:'standard', quarters:'standard'
+  }, { condition:28, label:'Petrel in decaying orbit', seed:'Kittiwake' });
+  return `<div class="orbit-art">${profile}<span>K_TT_WAKE &nbsp; / &nbsp; PETREL &nbsp; · &nbsp; T3</span></div>`;
+}
+
 export function shipLook(ship) { return ship.design ?? STARTER_LOOKS[ship.templateId] ?? STARTER_LOOKS['old-corvette']; }
 
 // Mini contract-type badges.

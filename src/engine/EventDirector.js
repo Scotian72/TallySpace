@@ -10,7 +10,8 @@ import * as Reach from './Reach.js';
 import { systemById } from '../data/systems.js';
 import { noteJobMoment } from './CrewJobMemory.js';
 import { resolveSurvivorBond } from './SurvivorBonds.js';
-import { applyCharacterEffect, crewOf, recordRescue, recordWaypointRescue } from './Characters.js';
+import { identifyCrew } from './CrewRelations.js';
+import { onHired, applyCharacterEffect, crewOf, recordRescue, recordWaypointRescue } from './Characters.js';
 import { practise } from './Growth.js';
 import { addHeat } from './Work.js';
 import { PERKS } from '../data/characters.js';
@@ -383,15 +384,21 @@ export function applyEffects(s, fx, ctx) {
     }
   }
   if (fx.rescueRecruit && recordRescue(s, fx.rescueRecruit)) changes.push(fx.rescueRecruit === 'rescued' ? 'Etta will meet you at the destination' : 'Distress call relayed');
-  if (fx.recruit && crew.length < s.ship.maxCrew) {
-    const taken = new Set([...crew, ...s.company.availableCrew].map((c) => c.name));
+  if (fx.recruit && s.hasOpenBunk()) {
+    const taken = s.reservedCrewNames();
+    s.company.availableCrew.forEach(c => taken.add(c.name));
     const recruit = s.crewGenerator.generateUniqueBatch(1, taken)[0] ?? s.crewGenerator.generateCandidate();
+    const original = recruit.name;
+    for (let n = 2; taken.has(recruit.name); n++) recruit.name = original + ' ' + n;
+    recruit.joinedDay = s.day;
     recruit.wage = 95;
     recruit.baseWage = 95;
     recruit.morale = 80;
     recruit.loyalty = 85;
     recruit.archetype = 'Rookie Spacer';
     recruit.personalHistory = 'Stowed away on your ship and talked their way into a job.';
+    identifyCrew(s, recruit);
+    onHired(s, recruit);
     s.company.addCrewMember(recruit);
     s.ship.crewCount = crew.length;
     changes.push(`${recruit.name} joins the crew`);

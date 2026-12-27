@@ -42,11 +42,12 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
     this.style = style;
+    this.workPolicy = workPolicy;
     this.trade = trade;
     this.copperheadSide = copperheadSide;
     this.passOpportunities = passOpportunities;
@@ -368,6 +369,9 @@ export default class AutoplayBot {
     }
     // While the derelict is adrift every Galactic Tally goes to her: patch only what's needed.
     const saving = !this.ignoreWreck && Derelict.isAdrift(s);
+    if (this.workPolicy === 'survey' && !saving && ship.compartments.sensors < 56 && company.cash > s.getRepairQuote('SENSORS').fullCost + 4000) {
+      if (this.act('CALIBRATE', s.repairShip('SENSORS')).ok) return;
+    }
     const repairBelow = careful ? (saving || recovering ? 50 : 70) : 22;
     const worstSystem = Math.min(...['hull', 'engines', 'lifeSupport', 'reactor'].map((k) => ship.compartments[k] ?? 100));
     if ((ship.integrity < repairBelow || (careful && worstSystem < (saving || recovering ? 40 : 55))) && company.cash > 2000) {
@@ -445,7 +449,7 @@ export default class AutoplayBot {
       }
       return;
     }
-    if (s.debtRecovery.opened && !SHADOW_PORTS[ship.location]) {
+    if ((s.debtRecovery.opened || this.workPolicy === 'outlaw') && !SHADOW_PORTS[ship.location]) {
       const hop = Object.keys(SHADOW_PORTS).map((port) => this.nextHopToward(port))
         .find((nextPort) => nextPort && !RECOVERY_PORTS[nextPort]);
       if (hop && this.act('FIND_SHADOW_PORT', s.travel(hop)).ok) return;
@@ -1129,7 +1133,11 @@ export default class AutoplayBot {
   pickBestMission(destination = null) {
     const s = this.session;
     const repairRate = s.getRepairQuote('HULL').costPerPoint;
-    const scored = s.contractBoard.contracts
+    const policy = this.workPolicy;
+    const board = policy === 'public' ? s.contractBoard.contracts : [...s.contractBoard.contracts, ...s.getCommissionOffers()];
+    const scored = board
+      .filter(c => policy === 'public' || policy === 'mixed' || (policy === 'survey' ? ['Scouting','Survey','Prospecting']
+        : policy === 'recovery' ? ['Salvage Lead','Scrapping','Mining'] : ['Smuggling','Piracy']).includes(c.type))
       .filter((c) => !destination || c.destination === destination)
       .map((offer) => {
         const lead = this.style === 'careful' && s.setupChoices.tiered && !this.exerciseCareer
@@ -1137,7 +1145,7 @@ export default class AutoplayBot {
         const c = lead ? { ...offer, jobLead: lead } : offer;
         return { c, q: s.getContractQuote(c) };
       })
-      .filter(({ c, q }) => !q.blocker && (this.style === 'reckless' || !q.illegal || Boolean(s.debtRecovery.opened && c.shadowBroker)))
+      .filter(({ c, q }) => !q.blocker && (this.style === 'reckless' || !q.illegal || policy === 'outlaw' || Boolean(s.debtRecovery.opened && c.shadowBroker)))
       .map(({ c, q }) => {
         if (this.style === 'reckless') return { contract: c, score: q.payout };
         const pFail = Math.max(0, 1 - q.chance / 100 - 0.2);

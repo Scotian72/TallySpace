@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.107)
+## 1. Where things stand (v3.6.108)
+
+V3.6.108 adds the mobile Bridge, recovery and contract comparisons, survey calibration and cross-region work, funded postings, return smuggling and a raiding post. [First-year and fleet results](CAREERS-v3.6.108.md) show the next balance questions. Test a working flagship alongside the raiders, link targets to identifiable freight losses, and vary Patrol timing with traffic and faction strength.
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
 

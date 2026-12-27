@@ -47,6 +47,7 @@ export const DERELICT_RULES = {
   timer: { easy: 90, normal: 75, hard: 62 }, // days until the orbit decays
   startCash: { easy: 19000, normal: 15000, hard: 11000 },
   computerDays: 2,
+  recoveryFuel: 84,
   orbitBoostDays: 12,               // a working drive raises the orbit once
   warnDays: [20, 10, 3],
   partyMax: 8,                      // emergency bunks aboard the derelict
@@ -73,7 +74,7 @@ export const SYSTEM_ORDER = ['hullSeals', 'lifeSupport', 'reactor', 'drive', 'co
 
 // Equipment aboard that you can sell for parts money, or keep.
 export const DERELICT_SALVAGE = {
-  surveySuite: { name: 'Survey suite', value: 16000, keep: 'Kept, it gives her +8% on survey work and +5% on scouting and prospecting. Its sample buffer may hold data the scrub missed.', quirk: 'Free Fleet survey suite' },
+  surveySuite: { name: 'Survey suite', value: 16000, keep: 'Keep the suite and navigation sensors for 18 more survey points, +5 scouting and prospecting, +28 scan and 5% lower fuel use compared with selling. Odds are capped. Its buffer may hold data.', quirk: 'Free Fleet survey suite' },
   labStores: { name: 'Science lab stores', value: 7000, keep: 'Kept, the lab and its sick bay stores give her a better medical bay.', quirk: null }
 };
 

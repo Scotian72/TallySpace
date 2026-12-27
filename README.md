@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your best friend share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.6.107**. See the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.108**. See [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -287,6 +287,14 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.108 — The Bridge, civilian careers and outlaw posts
+
+Use **Bridge → Compare margins & payroll** to see which jobs cover expenses and which could leave you short before payment. Survey, salvage, freight and underworld desks are one tap away. **All stations** opens the phone menu, including save tools. **How to Play** has a searchable manual.
+
+The Derelict shows what selling each item would leave after repairs. The founders can work alone before hiring for launch. Calibrate worn sensors under Ship. Licensed surveyors can take a cross-region posting at a gate on alternate rotations.
+
+At Hollow Drift, **Bridge → Underworld** offers a lockup conversion. It costs 18,500 GT and six days, then 280 GT per day. A remote raid fleet needs two armed strike or escort ships, a freighter with 70 free cargo space and an independent commander. Stand down during a Patrol warning to protect the post. See the [paired raids and 30 fresh careers](docs/CAREERS-v3.6.108.md).
 
 ### v3.6.107 — Keeping the Kittiwake flying
 

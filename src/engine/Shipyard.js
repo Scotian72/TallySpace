@@ -157,6 +157,7 @@ function designFitBlocker(normalized) {
   const { power, fit, cargoTotal } = designStats(normalized);
   const oversized = designOptions(normalized).find(({ fit: part }) => part.tier > fit.tier + 1);
   if (oversized) return `${oversized.name} is too large for this tier ${fit.tier} frame.`;
+  if (normalized.mission === 'deck' && FRAMES[normalized.frame].flightDeck) return 'This hull already has a flight deck. Choose another mission bay to keep your cargo space.';
   if (normalized.mission === 'deck' && fit.tier < 3) return 'A compact craft deck needs at least a tier 3 hull.';
   if (power.margin < 0) return `The design draws ${power.demand} power. The plant supplies ${power.capacity}.`;
   if (fit.used > fit.capacity) return `This design uses ${fit.used} fitting points. The hull has ${fit.capacity}.`;

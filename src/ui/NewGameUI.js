@@ -2,6 +2,7 @@ import { captainArchetypes } from '../data/captainArchetypes.js';
 import { species } from '../data/species.js';
 import { DIFFICULTIES, ARCHETYPE_PERKS, COMMAND_STYLES } from '../data/rules.js';
 import { DERELICT_RULES, DERELICT_LORE, FRIEND_SPECIALTIES, PRONOUNS, SKIFF } from '../data/derelict.js';
+import { avatar, wreckProfile } from './art.js';
 import { esc, money } from './UIController.js';
 
 export default class NewGameUI {
@@ -18,11 +19,11 @@ export default class NewGameUI {
       <header class="setup-hero"><div>
         <h1>The Derelict</h1>
         <p class="lead">You and your best friend put your savings into a five-berth skiff. Near Hollow Drift, you find a Petrel-class ship from ${esc(DERELICT_LORE.war)} falling out of orbit. Get her flying and the ship is yours.</p>
-      </div></header>
+      </div>${wreckProfile()}</header>
       ${this.notice ? `<p class="warning" role="status">${esc(this.notice)}</p>` : ''}
       <form class="setup" id="derelict-setup">
         <section class="step panel">
-          <h2>Your captain</h2>
+          <h2 class="founder-preview">Your captain<span id="captain-face"></span></h2>
           <div class="setup-row">
             <label>Captain name <input name="captainName" maxlength="40" autocomplete="off" required></label>
             <label>Species <select name="captainSpecies">${speciesOptions}</select></label>
@@ -35,7 +36,7 @@ export default class NewGameUI {
           <p id="captain-perks" class="subtext"></p>
         </section>
         <section class="step panel">
-          <h2>Your best friend</h2>
+          <h2 class="founder-preview">Your best friend<span id="friend-face"></span></h2>
           <p class="subtext">They own half the skiff and start on the ship’s roster in the role you choose.</p>
           <div class="setup-row">
             <label>Friend name <input name="friendName" maxlength="40" autocomplete="off" required></label>
@@ -64,6 +65,10 @@ export default class NewGameUI {
     const form = this.rootEl.querySelector('form');
     const summary = () => {
       const choices = Object.fromEntries(new FormData(form));
+      for (const role of ['captain', 'friend']) {
+        const name = choices[role + 'Name'].trim() || role;
+        this.rootEl.querySelector('#' + role + '-face').innerHTML = avatar({ name, species: choices[role + 'Species'] }, 64);
+      }
       const background = captainArchetypes.find(({ id }) => id === choices.captainArchetypeId);
       this.rootEl.querySelector('#captain-perks').textContent =
         [background.description, ARCHETYPE_PERKS[background.id]?.summary, COMMAND_STYLES[choices.commandStyle].summary].filter(Boolean).join(' ');
@@ -72,7 +77,7 @@ export default class NewGameUI {
     };
     form.addEventListener('change', summary);
     const friend = form.elements.namedItem('friendName');
-    form.addEventListener('input', () => friend.setCustomValidity(''));
+    form.addEventListener('input', () => { friend.setCustomValidity(''); summary(); });
     this.rootEl.querySelector('#setup-import')?.addEventListener('click', this.onImport);
     form.addEventListener('submit', (event) => {
       event.preventDefault();

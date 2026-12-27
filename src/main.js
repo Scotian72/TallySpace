@@ -379,6 +379,7 @@ const handlers = {
     const [id, kind] = String(arg).split('|');
     commit(session.recoverWreck(Number(id), kind));
   },
+  'outlaw-post': (input) => commit(session.postOrder(input)),
   'pay-raid-warrant': (region) => commit(session.payRaidWarrant(region)),
   'pirate-watch': (arg) => {
     const [route, group, policy] = String(arg).split('|');
@@ -488,6 +489,7 @@ function startSession(newSession, message) {
   ui.setStatus(message);
   writeSave();
   render();
+  window.scrollTo(0, 0);
 }
 
 function showNewGame(notice = '') {

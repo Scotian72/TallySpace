@@ -38,7 +38,7 @@ import * as Course from '../engine/Course.js';
 import { GOODS, TRADE_RULES } from '../data/trade.js';
 import { FACTIONS, FACTION_RULES } from '../data/factions.js';
 import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js';
-import { avatar, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
+import { avatar, wreckProfile, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { designYardBlocker, hullClearance } from '../engine/Shipyard.js';
 import { componentFit, hullTier, HULL_LAYOUTS, HULL_TIERS } from '../data/hullTiers.js';
@@ -325,6 +325,55 @@ export default class UIController {
       }
       b.tabIndex = b.classList.contains('active') ? 0 : -1;
     });
+    const guide = document.querySelector('[data-panel="help"]');
+    if (guide && !guide.querySelector('#guide-find')) {
+      const search = document.createElement('input');
+      search.id = 'guide-find';
+      search.placeholder = 'Search the manual';
+      search.setAttribute('aria-label', search.placeholder);
+      search.type = 'search';
+      const chapters = [];
+      for (const heading of guide.querySelectorAll(':scope > h3')) {
+        const chapter = document.createElement('details');
+        const label = document.createElement('summary');
+        label.textContent = heading.textContent;
+        chapter.append(label);
+        heading.replaceWith(chapter);
+        while (chapter.nextElementSibling && chapter.nextElementSibling.tagName !== 'H3') {
+          chapter.append(chapter.nextElementSibling);
+        }
+        chapters.push(chapter);
+      }
+      guide.querySelector('h2').after(search);
+      search.addEventListener('input', () => {
+        const needle = search.value.trim().toLowerCase();
+        for (const chapter of chapters) {
+          chapter.hidden = !chapter.textContent.toLowerCase().includes(needle);
+          chapter.open = Boolean(needle) && !chapter.hidden;
+        }
+      });
+    }
+    const more = this.el('nav-more');
+    const find = this.el('nav-find');
+    const filterTabs = () => {
+      for (const b of tabs.querySelectorAll('[data-tab]')) b.classList.toggle('filtered-out',
+        !b.textContent.toLowerCase().includes(find.value.toLowerCase().trim()));
+    };
+    this.expandMenu = (open) => {
+      tabs.classList.toggle('expanded', open);
+      this.el('game-shell').classList.toggle('nav-expanded', open);
+      more.setAttribute('aria-expanded', String(open));
+      more.textContent = open ? 'Close menu ×' : 'All stations ▾';
+      find.hidden = !open;
+      find.value = '';
+      filterTabs();
+    };
+    more.addEventListener('click', () => this.expandMenu(find.hidden));
+    find.addEventListener('input', filterTabs);
+    find.addEventListener('keydown', e => {
+      if (e.key === 'Escape') this.expandMenu(false);
+      if (e.key === 'Enter') tabs.querySelector('[data-tab]:not([hidden]):not(.filtered-out)')?.click();
+    });
     tabs.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-tab]');
       if (btn) this.showTab(btn.dataset.tab);
@@ -466,6 +515,22 @@ export default class UIController {
   }
 
   dispatch(action, arg, target) {
+    if (action === 'watch-desk' || action === 'inspect-job') {
+      const job = action === 'inspect-job' ? this.renderedSession.findPostedContract(arg) : null;
+      if (job?.commission) this.commissionFilter = job.commission.kind;
+      if (action === 'watch-desk' && arg !== 'compare') this.commissionFilter = arg;
+      if (this.activeTab !== 'contracts') this.showTab('contracts');
+      else this.onAction('render');
+      const desk = this.el('commission-desk');
+      if (desk) desk.open = job ? Boolean(job.commission) : arg !== 'compare';
+      const dest = job ? this.el('offer-' + arg) : arg === 'compare' ? this.el('work-compare') : desk;
+      if (dest) {
+        if (dest.tagName === 'DETAILS') dest.open = true;
+        dest.scrollIntoView({ block: 'start' });
+        dest.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (action === 'goto-tab') { this.showTab(arg); return; }
     if (action === 'salvage-sale-review') { this.salvageSale = arg; this.onAction('render'); return; }
     if (action === 'salvage-sell') this.salvageSale = null;
@@ -908,6 +973,7 @@ export default class UIController {
 
   showTab(name) {
     if (name === 'deck' && this.el('tab-deck')?.hidden) return;
+    this.expandMenu?.(false);
     if (this.activeTab === 'deck' && name !== 'deck') {
       this.stationDeck.pause();
       this.deckGreetingShown = false;
@@ -920,7 +986,10 @@ export default class UIController {
       b.tabIndex = b.dataset.tab === name ? 0 : -1;
     });
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.dataset.panel === name));
-    if (changed) this.onAction('render');
+    if (changed) {
+      this.onAction('render');
+      window.scrollTo(0, 0);
+    }
   }
 
   // ------------------------------------------------------------- render
@@ -1014,7 +1083,7 @@ export default class UIController {
       const remaining = Derelict.requiredLeft(s);
       const parts = remaining.filter((key) => !s.derelict.systems[key].parts).reduce((sum, key) => sum + Derelict.partsPrice(s, key), 0);
       const next = parts ? `Unbought flight parts ${money(parts)} at ${s.currentSystem.yard && !s.ship.travelPlan ? 'yard prices' : 'Hollow Drift prices'}.`
-        : remaining.length ? 'All required parts are bought. Keep the work party on the repairs.' : esc(Derelict.rescueBlocker(s) ?? 'Ready to fly. Take her out of orbit.');
+        : remaining.length ? Derelict.workforce(s) ? 'Repairs underway. Review the launch forecast before hiring.' : 'Repairs stopped. Return to Hollow Drift to work or hire a party.' : esc(Derelict.rescueBlocker(s) ?? 'Ready to fly. Take her out of orbit.');
       el.innerHTML = `<div><strong>Save the derelict · ${s.derelictDaysLeft} days left</strong><p>${next}</p></div>
         <button type="button" class="btn-primary" data-action="opening-derelict">Open repair checklist</button>`;
     } else if (classic) {
@@ -1939,6 +2008,66 @@ export default class UIController {
     </section>`;
   }
 
+  watchPanel(s) {
+    const ship = s.ship;
+    const p = s.outlawPost;
+    const at = s.currentSystem;
+    const job = ship.activeContract;
+    const plan = ship.travelPlan;
+    const desk = (id, name) => `<button class="watch-btn" data-action="watch-desk" data-arg="${id}">${name}</button>`;
+    const adrift = Derelict.isAdrift(s);
+    const call = adrift ? Derelict.recoveryForecast(s) : null;
+    const lead = adrift ? `${money(call.parts)} parts · ${call.missing} crew short · ${call.days === null ? 'work stopped' : 'est. day ' + (s.day + call.days) + ' if supplied'}`
+      : plan ? 'Check the passage report and advance time.' : `${s.activeCrew().length} fit · ${ship.optimalCrew} ideal · ${money(s.getMetrics().dailyBurn)} daily overhead`;
+    const status = adrift ? 'Recover the Kittiwake' : plan ? job?.type || 'Under way' : 'Choose your next run';
+    return `<section class="watch">
+      <div class="watch-hull"><div>${shipProfile(shipLook(ship), { label: ship.name, seed: ship.registry ?? ship.name, condition: ship.integrity })}</div>
+      <strong>${esc(ship.name)}</strong> <span> / ${esc(at.short)}</span></div>
+      <div class="watch-task"><small>BRIDGE &nbsp; / &nbsp; DAY ${s.day}</small><h2>${esc(status)}</h2>
+        <div>${esc(lead)}</div>
+        ${adrift ? '<button class="btn-primary" data-action="opening-derelict">Plan recovery</button>' : ''}
+        <button class="watch-btn" data-action="goto-tab" data-arg="crew">Crew roster</button></div>
+      <div class="watch-work"><small>WORK DESKS</small>
+        <div>${desk('surveyor','Survey') + desk('salvager','Salvage') + desk('shadow','Underworld')}
+        <button class="watch-btn" data-action="goto-tab" data-arg="freight">Freight</button></div>
+        <button class="link-btn" data-action="watch-desk" data-arg="compare">Compare margins &amp; payroll ▸</button>
+        ${p && !p.closed ? `<div class="${p.sweep ? 'bad' : ''}">${p.sweep ? 'Patrol sweep day ' + p.sweep : 'Outlaw post'} · ${esc(p.note)}</div>` : ''}</div></section>`;
+  }
+
+  outlawPanel(s) {
+    const { p, cost, rent, choices, issue, group, running } = s.getOutlawPost();
+    const command = (arg, label, blocked = false) => `<button class="chip-btn" data-action="outlaw-post" data-arg="${esc(arg)}" ${blocked || s.isOver ? 'disabled' : ''}>${esc(label)}</button>`;
+    const active = p && !p.closed;
+    return `<div class="night-desk"><h3>Outlaw post${p ? ' · ' + esc(systemById[p.base].short) : ''}</h3>
+      <p>Run contraband yourself or build a post. Send two armed escorts or strike ships and a freighter with 70 free cargo space. In Fleet, set their duty to Pirate raid and give a captain command.</p>
+      ${p ? `<p>${esc(p.note)}</p><p>${p.runs} raids · ${money(p.income)} receipts · ${money(p.spent + running)} charged including setup, rent and assigned fleet costs · <strong>${signed(p.income - p.spent - running)}</strong></p>` : ''}
+      ${!active ? `<p>Six days to convert · ${money(rent)}/day after opening. A missed rent payment costs you the post.</p>
+        ${command('build', 'Convert lockup · ' + money(cost), issue)} ${esc(issue || '')}` :
+        `<p>Opens day ${p.opens} · ${money(rent)}/day · Fence ${money(p.balance)} · Exposure ${p.alarm}/4</p>
+        ${p.sweep ? `<p class="bad">Patrol sweep on day ${p.sweep}. Reduce exposure below 4 before then or lose the post.</p>` : ''}
+        <p>A post sells intact cargo for an extra 16,500 GT on a full success. Each raid adds 2–3 exposure. Suspend raids to lose one per day. Warrants remain. Under way orders continue.</p>
+        ${group ? command('pause', 'Stand down · ' + group.name) : choices.map(c => `<div>${command(c.id, 'Raid and return · ' + c.name, c.issue)} ${esc(c.issue || '')}</div>`).join('')}
+        <button class="chip-btn" data-action="goto-tab" data-arg="fleet">Manage fleets</button>
+        <details><summary>Leave the post</summary>${command('close','Abandon without refund')}</details>`}
+      </div>`;
+  }
+
+  compareWork(s, offers) {
+    if (s.ship.travelPlan) return '';
+    const rows = offers.map(c => {
+      const q = s.getContractQuote(c);
+      const net = q.expected - q.wages - q.fuelCost - q.toll - q.robotCost - q.provisionCost;
+      const cash = s.getCashProjection(q.days).closingCash + q.days * s.getDockFee() + q.advance - q.toll - q.robotCost - q.provisionCost;
+      const back = s.getVoyageDays(s.laneDays(systemById[c.destination], systemById[c.origin]));
+      return { c, q, net, cash, returnFuel: s.getVoyageFuel(back) };
+    }).filter(({q}) => !q.blocker).sort((a,b) => (b.cash >= 0) - (a.cash >= 0) || b.net/b.q.days - a.net/a.q.days);
+    return `<details id="work-compare" class="compare-work" open><summary>Ready to fly · ${rows.length} jobs</summary>
+      <p>Ranked by expected net per day with payroll covered first. Cash is projected just before payment. Net excludes surprises and return travel. Return fuel assumes an empty, undelayed trip.</p>
+      ${rows.map(({ c, q, net, cash, returnFuel }) => `<button data-action="inspect-job" data-arg="${c.id}">
+        <span>${esc(c.type)} · ${esc(systemById[c.destination].short)}<small>${q.days}d · ${q.chance}% · ${q.illegal ? 'Illegal' : 'Legal'}</small><small>Fuel ${q.fuel} out · ~${returnFuel} back</small></span>
+        <span class="${net < 0 ? 'bad' : ''}">${signed(net)} net<small class="${cash < 0 ? 'bad' : ''}">${money(cash)} before pay</small></span></button>`).join('')}</details>`;
+  }
+
   renderBridge(s, m) {
     this.chartSession = s;
     const { ship } = s;
@@ -2100,6 +2229,7 @@ export default class UIController {
     </section>` : '';
     const recent = s.company.eventLog.slice(0, 8).map((line) => `<li>${esc(line)}</li>`).join('');
     this.el('panel-bridge').innerHTML = `
+      ${this.watchPanel(s)}
       ${this.fleetCombatPanel(s)}
       ${this.fleetReliefPanel(s)}
       ${this.shipRecoveryPanel(s)}
@@ -2113,10 +2243,10 @@ export default class UIController {
         <span class="subtext">${routeProgress.active ? 'Regular route sailing' : routeProgress.trial.packetQualified ? 'Trial record qualified for service' : `${routeProgress.trial.full}/${routeProgress.trial.required} on-time trials`}</span></div>`)}
       <div class="bridge${this.mapOverview ? ' bridge--atlas' : ''}">
         <div class="bridge-map panel">
+          ${map}
           ${regionTabs}
           ${this.chartLookupPanel(s)}
           ${!this.mapOverview && known && s.fleet.length ? this.dispatchPanel(s, mapDispatch, this.mapSelection, remotePlot) : ''}
-          ${map}
           ${crewEmergenciesPanel(s, 'bridge-crew-emergencies')}
           ${details('salvage-tools', 'Salvage and towing', `<a class="link-btn" href="#tug-operations">Tug dispatch ▸</a>
           <a class="link-btn" href="#salvage-company">Salvage company ▸</a>
@@ -2270,13 +2400,16 @@ export default class UIController {
       <span>${this.crewRenameForm(s, c, 'derelict', i)}<button type="button" class="chip-btn" data-action="derelict-bring" data-arg="${i}" ${Derelict.bringBlocker(s, c) || s.isOver ? 'disabled' : ''}>Bring aboard</button>
       <button type="button" class="chip-btn" data-action="derelict-release" data-arg="${i}" ${c.isPartner ? 'hidden disabled' : !atSite || s.isOver ? 'disabled' : ''}>Let go (${money(c.wage * 2)})</button></span></li>`).join('');
     const skiffCrew = s.company.crew.map((c, i) => (c.isFounder || c === s.ship.captain ? '' : `<button type="button" class="chip-btn" data-action="derelict-send" data-arg="${i}" ${Derelict.sendBlocker(s, c) || s.isOver ? 'disabled' : ''}>Send ${esc(c.name.split(' ')[0])}</button>`)).join('');
-    const recruits = atSite ? s.company.availableCrew.map((c, i) => `<li><span>${esc(c.name)} <small class="subtext">ENG ${c.attributes.engineering} · ${money(Math.max(55, Math.round(c.wage * DERELICT_RULES.partyWageShare)))}/day · aboard ${money(c.wage)}/day</small></span>
-      <button type="button" class="chip-btn" data-action="derelict-hire" data-arg="${i}" ${Derelict.partyBlocker(s) || c.characterId || s.isOver ? 'disabled' : ''} ${c.characterId ? 'title="Wants to fly with you, not sit on a wreck"' : ''}>Hire for the party</button></li>`).join('') : '';
+    const estimates = s.company.availableCrew.map(c => atSite ? Derelict.partyEstimate(s, c) : null);
+    const recruits = atSite ? s.company.availableCrew.map((c, i) => `<li><span>${esc(c.name)} <small class="subtext">ENG ${c.attributes.engineering} · ${money(Math.max(55, Math.round(c.wage * DERELICT_RULES.partyWageShare)))}/day · aboard ${money(c.wage)}/day</small>
+      ${estimates[i] ? `<small class="subtext">Hire now · finish about day ${s.day + estimates[i].days} · ${money(estimates[i].cash)} after parts, signing and wages</small>` : ''}</span>
+      <button type="button" class="chip-btn" data-action="derelict-hire" data-arg="${i}" ${Derelict.partyBlocker(s) || c.characterId || c.rescueMemory || s.isOver ? 'disabled' : ''} ${c.characterId ? 'title="Wants to fly with you, not sit on a wreck"' : ''}>Hire for the party</button></li>`).join('') : '';
 
     const salvage = Object.entries(DERELICT_SALVAGE).map(([k, item]) => {
       const blocker = Derelict.sellBlocker(s, k);
       return `<div class="derelict-salvage"><strong>${esc(item.name)}</strong> <span class="subtext">worth ${money(item.value)}</span>
         <p class="subtext">${esc(item.keep)}</p>
+        ${cash !== null && !blocker ? `<p>Sell this alone · ${money(cash + item.value)} after required repairs, before new hires.</p>` : ''}
         ${d.salvage[k] === 'sold' ? '<span class="tag">Sold</span>' : `<button type="button" class="btn-small btn-secondary" data-action="derelict-sell" data-arg="${k}" ${blocker || s.isOver ? 'disabled' : ''}>Sell (${money(item.value)})</button>${blocker ? ` <span class="subtext">${esc(blocker)}</span>` : ''}`}</div>`;
     }).join('');
 
@@ -2290,12 +2423,21 @@ export default class UIController {
 
     el.innerHTML = `
       <div class="panel derelict-head">
+        ${wreckProfile()}
         <div class="panel-head"><h2>The derelict</h2><span class="subtext">In orbit round ${esc(L.moon)}, a moon of ${esc(L.gasGiant)}, near ${esc(systemById[DERELICT_RULES.station].name)} · hull plate "${esc(L.plate)}"</span></div>
         <div class="derelict-timer ${left <= 10 ? 'derelict-timer--bad' : left <= 20 ? 'derelict-timer--warn' : ''}"><strong>${left}</strong> day${left === 1 ? '' : 's'} until her orbit decays (day ${d.deorbitDay})${d.boosted ? ' · orbit raised once' : ''}
           ${bar(left, { max: total, color: left <= 10 ? 'var(--bad)' : left <= 20 ? 'var(--warn)' : 'var(--good)' })}</div>
         <p class="subtext">Work: ${wf} points a day${atSite ? ' (your crew is helping while you\'re docked here)' : ''}. ${workLeft ? `About ${workLeft} points of work left on what she needs${wf ? `: roughly ${days} days at this rate, once the parts are aboard` : ''}.` : 'Nothing left to repair that she needs.'}${!job && workLeft && d.crew.length ? ' <strong>Buy required parts to resume work.</strong>' : ''}</p>
         ${lore}
       </div>
+      <div class="watch-plan">
+        <div><small>PARTS STILL NEEDED</small><strong>${money(Derelict.recoveryForecast(s).parts)}</strong></div>
+        <div><small>REPAIR TARGET</small><strong>${days === null ? 'Paused' : 'Day ' + (s.day + days)}</strong></div>
+        <div><small>AFTER REPAIRS</small><strong>${cash === null ? 'Away' : money(cash)}</strong></div>
+        <div><small>LAUNCH CREW</small><strong>${missing ? missing + ' short' : 'Ready'}</strong></div>
+      </div>
+      <p class="subtext">${atSite ? 'Your two founders can work without hires. Hiring sooner speeds repairs but adds daily wages. ' : ''}Launch requires a full minimum crew. The Kittiwake has its own ${DERELICT_RULES.recoveryFuel} fuel. Skiff fuel stays with the skiff.</p>
+          <div class="panel"><h2>Equipment aboard</h2><p class="subtext">Sell it to pay for parts, or keep it for when she flies. Buyers come out from ${esc(systemById[DERELICT_RULES.station].short)}.</p>${salvage}</div>
       <div class="derelict-grid">
         <div class="panel"><h2>Systems</h2><p class="subtext">Parts sell at ${esc(systemById[DERELICT_RULES.station].short)} and, ${Math.round((1 - DERELICT_RULES.yardPartsDiscount) * 100)}% cheaper, at any shipyard. The party works the systems in this order.</p>${systemsHtml}</div>
         <div>
@@ -2314,7 +2456,7 @@ export default class UIController {
             ${atSite ? `${skiffCrew ? `<p class="subtext">Send one of your own crew across:</p><div class="chips">${skiffCrew}</div>` : ''}
               <h3>Hire at ${esc(systemById[DERELICT_RULES.station].short)}</h3>${recruits ? `<ul class="derelict-list">${recruits}</ul>` : '<p class="subtext">No one looking for work today.</p>'}` : `<p class="subtext">Dock at ${esc(systemById[DERELICT_RULES.station].short)} to hire hands, send crew across or bring them back.</p>`}
           </div>
-          <div class="panel"><h2>Equipment aboard</h2><p class="subtext">Sell it to pay for parts, or keep it for when she flies. Buyers come out from ${esc(systemById[DERELICT_RULES.station].short)}.</p>${salvage}</div>
+
         </div>
       </div>
       ${logHtml}`;
@@ -2787,7 +2929,7 @@ export default class UIController {
   renderContracts(s, suggestedId, directWork = []) {
     const { ship } = s;
     if (ship.travelPlan) {
-      this.el('panel-contracts').innerHTML = `<div class="panel"><h2>Contract Board</h2><p class="subtext">You're in transit. The board for ${esc(systemById[ship.travelPlan.to].name)} opens when you dock.</p>${this.contractExit(s)}</div>`;
+      this.el('panel-contracts').innerHTML = `${s.outlawPost && !s.outlawPost.closed ? this.outlawPanel(s) : ''}<div class="panel"><h2>Contract Board</h2><p class="subtext">You're in transit. The board for ${esc(systemById[ship.travelPlan.to].name)} opens when you dock.</p>${this.contractExit(s)}</div>`;
       return;
     }
     const tenders = this.demandPanel(s, s.getDemandView().filter((route) => route.from === ship.location && route.tender?.phase === 'open'));
@@ -2799,7 +2941,7 @@ export default class UIController {
     const crew = s.activeCrew();
     const offices = { ...Object.fromEntries(Object.entries(SPECIALIST_CAREERS).map(([key, item]) => [key, item.office])),
       regional: 'Regional broker', shadow: 'Off-book contacts' };
-    const selectedOffice = this.commissionFilter ?? s.setupChoices?.specialty ?? 'hunter';
+    const selectedOffice = this.commissionFilter ?? s.setupChoices?.specialty ?? 'surveyor';
     const commissions = s.getCommissionOffers();
     const localWork = commissions.filter((offer) => offer.commission.kind === selectedOffice);
     const panel = this.el('panel-contracts');
@@ -2827,9 +2969,10 @@ export default class UIController {
         return `<span class="tag ${ok ? '' : 'tag--bad'}">${esc(COMPARTMENT_LABELS[k] ?? k)} ${v}+ (${ship.compartments[k]})</span>`;
       }).join('');
       const suggested = c.id === suggestedId;
-      return `<li class="contract${q.blocker ? ' contract--blocked' : ''}${suggested ? ' contract--suggested' : ''}"${suggested ? ' data-opening-contract aria-label="Suggested first contract"' : ''}>
+      return `<li id="offer-${esc(c.id)}" tabindex="-1" class="contract${q.blocker ? ' contract--blocked' : ''}${suggested ? ' contract--suggested' : ''}"${suggested ? ' data-opening-contract aria-label="Suggested first contract"' : ''}>
         <div class="contract-head">${typeBadge(c.type)}<span class="tag tag--family">${esc(familyOf(c.type))}</span>${q.illegal ? '<span class="tag tag--illegal" title="Against the law: no reputation, and the Patrol notices">Illegal</span>' : ''}${c.premium ? '<span class="tag tag--gold">Premium</span>' : ''}${riskTag(c.risk)}<span class="contract-dest">${icon('route')} ${esc(systemById[c.destination].short)}</span></div>
         <p class="contract-desc">${suggested ? '<strong>Suggested first job. </strong>' : ''}${esc(c.description)} <span class="subtext">${esc(rules.blurb)}</span></p>
+        ${s.boardFunding(c) ? `<span class="subtext">Sponsor funds · ${money(s.boardFunding(c).cash)}</span>` : ''}
         ${c.briefId ? '<p class="subtext">Local commission</p>' : ''}
         ${c.commission ? `<p class="subtext"><strong>${esc(c.commissionTitle)}</strong> · ${esc(c.office)} · ${money(c.commission.reserved)} reserved on acceptance</p>` : ''}
         ${c.shadowBroker ? `<p><strong>Shadow tender · ${esc(c.shadowBroker)}</strong></p>` : ''}
@@ -2863,6 +3006,7 @@ export default class UIController {
     const office = localWork[0];
     panel.innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Public Contract Centre · ${esc(s.currentSystem.name)}</h2><span class="subtext">Mode: ${esc(ship.operationMode)} · reputation ${s.reputation} (${esc(s.getMetrics().reputationTier)})</span></div>
+      ${this.compareWork(s, [...s.contractBoard.contracts, ...commissions])}
       ${trialControl}
       ${investigationPanel(s)}
       ${directory.length ? `<details class="commission-desk" id="commission-desk" ${deskOpen ? 'open' : ''}>
@@ -2870,6 +3014,8 @@ export default class UIController {
         <div class="dispatch-fields"><label>Work desk <select id="commission-filter" data-action="commission-filter">
           ${Object.entries(offices).map(([id, label]) => `<option value="${id}" ${id === selectedOffice ? 'selected' : ''}>${esc(label)}</option>`).join('')}
         </select></label></div>
+        ${selectedOffice === 'shadow' ? this.outlawPanel(s) : ''}
+        ${selectedOffice === 'surveyor' && ship.compartments.sensors < 60 ? `<p>Sensor condition ${ship.compartments.sensors}%. Scouting needs 50, survey 55 and prospecting 60. <button class="chip-btn" data-action="goto-tab" data-arg="ship">Ship repairs</button></p>` : ''}
         ${office ? `<p class="subtext">${money(office.fund)} available in the sector fund. Postings rotate every four days.</p>` : ''}
         ${careerCards ? `<ul class="contracts">${careerCards}</ul>` : '<p class="subtext">No open posting at this desk. Check the regional directory or the next rotation.</p>'}
         <details><summary>Regional job directory</summary><ul class="fleet-reports">${directory.map((row) => `<li><strong>${esc(row.type)}</strong> · ${esc(row.office)}
@@ -2981,7 +3127,7 @@ export default class UIController {
             `<li><strong>Day ${row.day} · ${esc(row.name)}</strong> · ${esc(row.text)}</li>`).join('')}</ul></details>` : ''}` : ''}
         ${rack ? `<div class="flight-grid">${rack}</div>` : ''}
         ${view.craft.length < view.limit ? `<details class="flight-shop" data-carrier="${esc(carrier)}" ${(shop?.open ?? !view.craft.length) ? 'open' : ''}><summary>Available compact craft</summary><div class="flight-grid">${purchase}</div></details>` : ''}`
-        : `<p>Add two compact racks alongside the skiff berth at a shipyard.</p>
+        : `<p>Add ${view.limit} compact craft rack${view.limit === 1 ? '' : 's'} alongside the skiff berth at a shipyard.</p>
           <button type="button" class="btn-primary" data-action="fleet-command" data-arg="refit-deck" ${blocked || view.refitBlocker ? 'disabled' : ''}>Fit flight deck · ${money(view.refitCost)}${view.refitDays ? ` · ${view.refitDays}d` : ''}</button>
           ${view.refitBlocker ? `<p class="subtext">${esc(view.refitBlocker)}</p>` : ''}`}
     </section>`;
@@ -3030,7 +3176,7 @@ export default class UIController {
     const compartments = Object.entries(ship.compartments).sort(([a], [b]) => (a === 'hull' ? -1 : b === 'hull' ? 1 : 0)).map(([k, v]) => `
       <div class="comp-row"><span>${esc(COMPARTMENT_LABELS[k] ?? k)}${['hull', 'engines', 'lifeSupport', 'reactor'].includes(k) ? ' <b title="Critical system">★</b>' : ''}</span>${bar(v, { color: conditionColor(v) })}<span class="comp-val">${v}%</span></div>`).join('');
 
-    const repairBtns = ['HULL', 'CRITICAL', 'ALL'].map((scope) => {
+    const repairBtns = ['HULL', 'CRITICAL', 'SENSORS', 'ALL'].map((scope) => {
       const q = m.repairQuotes[scope];
       const affordable = Math.min(q.fullCost, q.points * q.costPerPoint);
       const disabled = !docked || q.damage === 0 || q.points === 0 || s.isOver;

@@ -122,7 +122,7 @@ export const EVENTS = [
       { label: 'Run for it', hint: 'Navigation check, burns fuel', check: { skill: 'navigation', dc: 66 },
         success: { fuel: -8, xp: 20, morale: 4 }, successText: ({ ctx }) => `${ctx.navigator} pours on everything the engines have and loses them in a sensor shadow. Expensive, but you're free.`,
         failure: { fuel: -8, hull: -12, compartment: { engines: -6 } }, failureText: () => 'They catch you anyway and rake the hull before losing interest.' },
-      { label: 'Pay the toll', hint: 'Costs money, nobody gets hurt', effects: (s) => ({ cash: -Math.max(800, Math.round((s.ship.activeContract?.payout ?? 6000) * 0.1)), morale: -3 }), text: () => 'You pay. They peel off. The crew is quiet and nobody looks at the cargo hold.' },
+      { label: 'Pay the toll', hint: ({ s }) => `Pay ${formatTallies(Math.max(800, Math.round((s.ship.activeContract?.payout ?? 6000) * 0.1)))} · −3 morale · safe passage`, effects: (s) => ({ cash: -Math.max(800, Math.round((s.ship.activeContract?.payout ?? 6000) * 0.1)), morale: -3 }), text: () => 'You pay. They peel off. The crew is quiet and nobody looks at the cargo hold.' },
       { label: 'Stand and fight', hint: 'Command check; weapons bay and a turret help', requires: (s) => (typeof s.ship.compartments.weaponsBay === 'number' ? null : 'No weapons aboard'), check: { skill: 'command', dc: 72, bonus: (s) => (s.hasModule('turret-hardpoint') ? 15 : 0) + Math.round(((s.ship.compartments.weaponsBay ?? 50) - 60) / 3) },
         success: { rep: 6, cash: 1500, xp: 25, morale: 6 }, successText: () => 'Two warning shots and they decide you are not worth it. A 1,500 GT bounty from the lane authority comes through the next day.',
         failure: { hull: -16, injure: { who: 'random', days: [3, 6] }, morale: -4 }, failureText: () => 'You win, technically. The hull is scorched and someone is in the medical bay.' }
@@ -137,7 +137,7 @@ export const EVENTS = [
     title: 'Stowaway',
     text: ({ ctx }) => `${ctx.crewA} finds a teenager curled up behind the water recyclers, half-frozen and clutching a toolkit. They say they're good with engines and need to get out of ${ctx.here}.`,
     options: [
-      { label: 'Offer them a job', hint: 'Adds a crew member', requires: (s) => (s.company.crew.length < s.ship.maxCrew ? null : 'No bunk free'), effects: { recruit: true, morale: 3 }, text: () => 'You hand them a jumpsuit and put them on the maintenance rota. They work harder than anyone aboard.' },
+      { label: 'Offer them a job', hint: 'Adds a crew member', requires: (s) => (s.hasOpenBunk() ? null : 'No bunk free'), effects: { recruit: true, morale: 3 }, text: () => 'You hand them a jumpsuit and put them on the maintenance rota. They work harder than anyone aboard.' },
       { label: 'Drop them at the next station', hint: 'Small fuel cost, the kind thing to do', effects: { fuel: -2, rep: 2 }, text: () => 'You find them a bunk at the next stop and slip them enough Galactic Tallies for a week. They promise to pay you back.' },
       { label: 'Turn them in', hint: 'Bounty from station security', effects: { cash: 500, morale: -6 }, text: () => 'Station security pays a 500 GT finder\'s fee. The crew doesn\'t talk to you for a while.' }
     ]
