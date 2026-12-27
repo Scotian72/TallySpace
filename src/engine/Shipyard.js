@@ -14,6 +14,7 @@ import { serviceBlocker } from './HullLifecycle.js';
 import { createLoan } from './Loan.js';
 import { buildShip, designOptions, designPrice, designRacks, designStats, normalizeDesign, sanitizeShipName, tradeInValue } from './ShipBuilder.js';
 import * as Trade from './Trade.js';
+import { yardPlan, fitHull } from './Industry.js';
 import { loadStores } from './FlightEquipment.js';
 import { COMPONENTS, FRAMES, SHIP_CLASSES, SHIPYARD_RULES as R, USED_QUIRKS_BAD, USED_QUIRKS_GOOD, SHIP_NAME_PARTS } from '../data/shipyard.js';
 import { DIFFICULTIES } from '../data/rules.js';
@@ -256,6 +257,11 @@ export function completeComponentRefit(s, ship, work) {
   return true;
 }
 
+export function yardSupply(s, stats) {
+  const deposit = Math.round(stats.price * R.orderDeposit);
+  return yardPlan(s, s.ship.location, stats.buildDays, deposit - Math.round(deposit * R.cancelRefund));
+}
+
 export function orderShip(s, design, name) {
   const g = s.guard(); if (g) return g;
   const blocker = getYardBlocker(s, { keepsShip: true }) ?? designYardBlocker(design, s.ship.location, s);
@@ -267,9 +273,11 @@ export function orderShip(s, design, name) {
   if (s.company.cash < deposit) return s.say(`The yard wants a ${formatTallies(deposit)} deposit to start building.`, false);
   s.company.cash -= deposit;
   s.trackFinance({ otherExpense: deposit });
+  const supply = yardSupply(s, stats);
+  fitHull(s, supply);
   const shipName = sanitizeShipName(name, 'New Venture');
-  s.shipOrder = { design: d, name: shipName, price: stats.price, deposit, yard: s.ship.location, orderedDay: s.day, readyDay: s.day + stats.buildDays, registry: registryNumber(s.rng) };
-  return s.say(`Ordered the ${shipName} at ${s.currentSystem.short}: ${formatTallies(stats.price)}, ${formatTallies(deposit)} deposit paid. Ready on day ${s.shipOrder.readyDay}.`);
+  s.shipOrder = { design: d, name: shipName, price: stats.price, deposit, yard: s.ship.location, orderedDay: s.day, readyDay: s.day + supply.days, localKits: supply.kits, registry: registryNumber(s.rng) };
+  return s.say(`Ordered the ${shipName} at ${s.currentSystem.short}: ${formatTallies(stats.price)}, ${formatTallies(deposit)} deposit paid. ${supply.kits ? supply.kits + ' local kits fitted. ' : ''}Ready on day ${s.shipOrder.readyDay}.`);
 }
 
 export function cancelShipOrder(s) {

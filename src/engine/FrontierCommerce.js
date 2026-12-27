@@ -3,9 +3,10 @@ import { STATION_RULES } from '../data/frontierStation.js';
 import { systemById } from '../data/systems.js';
 import { GOODS } from '../data/trade.js';
 import { formatTallies } from '../currency.js';
+import { acceptSpareParts } from './Industry.js';
 import { earn } from './Fleet.js';
 import { record } from './FrontierAccounts.js';
-import { receiveStock } from './Trade.js';
+import { receiveStock, see } from './Trade.js';
 import { inboundTender } from './FrontierTenders.js';
 
 const goods = Object.keys(R.lines);
@@ -18,11 +19,13 @@ export function loadCommerce(project, raw) {
   if (!project.colony?.opened || !raw) return null;
   const sold = Object.fromEntries(goods.map((good) => [good, bounded(raw.sold?.[good], R.lines[good].demand)]));
   const { made, parts, manual } = project.station;
-  sold.parts = Math.min(sold.parts, Math.max(0, made - parts - manual - project.station.sold));
+  const produced = Math.max(0, made - parts - manual - project.station.sold);
+  const fitted = bounded(raw.fitted, Math.min(produced, bounded(raw.sold?.parts, produced)));
+  sold.parts = bounded(raw.sold?.parts, Math.min(produced, R.lines.parts.demand + fitted));
   const stock = Object.fromEntries(['food', 'water'].map((good) => [good, bounded(raw.stock?.[good], R.lines[good].storage)]));
-  const remainingValue = goods.reduce((sum, good) => sum + (R.lines[good].demand - sold[good]) * R.lines[good].price, 0);
+  const remainingValue = fitted * R.lines.parts.price + goods.reduce((sum, good) => sum + (R.lines[good].demand - sold[good]) * R.lines[good].price, 0);
   const cash = Number.isSafeInteger(raw.cash) ? bounded(raw.cash, remainingValue) : remainingValue;
-  return { enabled: raw.enabled === true, sold, stock, cash };
+  return { enabled: raw.enabled === true, sold, stock, cash, fitted };
 }
 
 export function changeCommerce(s, project, note) {
@@ -42,7 +45,8 @@ function reserved(project, good) {
 }
 
 function wanted(project, good) {
-  return R.lines[good].demand - (project.commerce?.sold[good] ?? 0) - reserved(project, good);
+  const renewed = good === 'parts' ? project.commerce?.fitted ?? 0 : 0;
+  return R.lines[good].demand + renewed - (project.commerce?.sold[good] ?? 0) - reserved(project, good);
 }
 
 const spare = (project, good) => good === 'parts' ? Math.max(0, project.station.parts - R.factoryReserve) : project.commerce.stock[good];
@@ -142,6 +146,21 @@ export function finishShipment(s, project, entry, order, depot, note) {
   order.shipment = null;
 }
 
+// Use only delivered, still available stock. Neither bookings nor lost
+// return cargo can replenish the buyer. Never pay the player twice.
+export function supplyYards(s, project, depot) {
+  const desk = project.commerce;
+  const stock = s.market.stations[depot]?.parts;
+  if (!desk || !stock || !stock.stock) return;
+  const available = Math.min(stock.stock, desk.sold.parts - desk.fitted);
+  if (available <= 0) return;
+  const used = acceptSpareParts(s, depot, available);
+  stock.stock -= used;
+  if (used && !s.ship.travelPlan && s.ship.location === depot) see(s, depot);
+  desk.fitted += used;
+  desk.cash += used * R.lines.parts.price;
+}
+
 export function commerceView(project, depot) {
   if (!project.colony?.opened) return null;
   const desk = project.commerce;
@@ -153,7 +172,7 @@ export function commerceView(project, depot) {
   const valueOf = (field) => lines.reduce((sum, line) => sum + line[field] * line.price, 0);
   return {
     opened: Boolean(desk), enabled: desk?.enabled ?? false, buyer: systemById[depot].short + ' Supply Cooperative',
-    lines, paid: valueOf('sold'), locked: valueOf('booked'), uncommitted: valueOf('available'),
+    lines, fitted: desk?.fitted ?? 0, paid: valueOf('sold'), locked: valueOf('booked'), uncommitted: valueOf('available'),
     cash: desk?.cash ?? 0, availableCash: buyerAvailable(project)
   };
 }
@@ -174,7 +193,8 @@ export function feedStationReserve(project, caps) {
 
 export function commerceProblems(project) {
   if (!project.commerce) return [];
-  if (!Number.isSafeInteger(project.commerce.cash) || project.commerce.cash < lockedCash(project)
+  if (bounded(project.commerce.fitted, project.commerce.sold.parts) !== project.commerce.fitted
+    || !Number.isSafeInteger(project.commerce.cash) || project.commerce.cash < lockedCash(project)
     || goods.some((good) => wanted(project, good) < 0)
     || ['food', 'water'].some((good) => bounded(project.commerce.stock[good], R.lines[good].storage) !== project.commerce.stock[good])
     || Object.values(project.orders).some((order) => order.shipment && (order.duty !== 'supply' || order.phase === 'load' || order.sale))) {

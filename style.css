@@ -1226,3 +1226,10 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
   #game-shell .bridge { display:block; }
   #game-shell .bridge-side { margin-top:.6rem; }
 }
+
+.works summary { cursor:pointer; font-weight:bold; }
+.works section { border-top:1px solid #51616d; }
+.works dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.5rem; }
+.works dl div { border-left:3px solid #64c9c3; padding-left:.6rem; overflow-wrap:anywhere; }
+.works dt { font-weight:bold; color:#84e2dd; }
+.works dd { margin:0; }

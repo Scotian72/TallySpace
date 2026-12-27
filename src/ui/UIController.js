@@ -1842,6 +1842,27 @@ export default class UIController {
     </section>`;
   }
 
+  industryPanel(s, region = s.region) {
+    const plants = s.getIndustryView(region);
+    if (!plants.length) return '';
+    const link = id => `<button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(id)}">${esc(systemById[id].short)}</button>`;
+    const sum = key => plants.reduce((n, p) => n + p[key], 0);
+    return `<details class="panel works">
+      <summary>Regional industry · ${sum('stock')} kits in stock · ${sum('tickets')} service jobs open</summary>
+      <p class="subtext">Two ore make one refined unit. A factory buys two units per kit. Each fitting returns up to ${money(plants[0].kitPrice)} to the factory. Unfilled jobs expire when the book changes on day ${plants[0].next}.</p>
+      ${plants.map(p => `<section>
+        <h4>${link(p.port)} → ${link(p.yard)} · ${esc(p.blocked)}</h4>
+        <dl>
+          <div><dt>Refinery</dt><dd>${p.feed}/${p.bin} ore</dd><dd>${money(p.cash)} in till</dd><dd>Smelts up to ${p.smelt} ore/day</dd></div>
+          <div><dt>Factory</dt><dd>${p.pending} ${esc(p.product)} pending</dd><dd>${money(p.orders)} to buy inputs</dd></div>
+          <div><dt>Shipyard</dt><dd>${p.stock}/${p.rackLimit} kits</dd><dd>${p.tickets} service jobs open</dd><dd>Up to ${p.capacity} kits/day</dd></div>
+        </dl>
+        <p class="subtext">Ore supplied · Your claims ${p.received} · Contract jobs ${p.contractOre} · Local miners ${p.localOre}<br>
+          Fitted · ${p.hull} on new hulls · ${p.service} for maintenance${p.lastSale ? ' · Last fitting day ' + p.lastSale : ''}</p>
+      </section>`).join('')}
+    </details>`;
+  }
+
   miningPanel(s, region, market = false) {
     const fields = s.getMiningView(region).filter((field) => !market || field.hand);
     if (!fields.length) return '';
@@ -1866,6 +1887,7 @@ export default class UIController {
     return `<section class="panel mining-panel" ${market ? '' : 'id="mining-chart"'} aria-label="${market ? 'Claim ore aboard' : 'Mining claims'}">
       <div class="panel-head"><h2>${market ? 'Claim ore aboard' : 'Mining claims'}</h2></div>
       ${market ? '' : '<p class="subtext">Survey from the prospect berth, register the claim, then work it yourself or commission a captain. Loaded crossings take an extra day.</p>'}
+      ${market ? '' : this.industryPanel(s, region)}
       ${patrol ? `<details class="mine-card" ${patrol.active ? 'open' : ''}>
         <summary>Company mining patrol${patrol.active ? ' · ' + esc(patrol.name) : ''}</summary>
         <p class="subtext">Give an armed fleet a sector patrol order, then post it here to guard the lanes into its base. It can scramble once a day and stays on mining duty during general distress calls. An existing hired or dedicated escort keeps its assignment.</p>
@@ -1928,7 +1950,7 @@ export default class UIController {
           </div>
           <details><summary>Refinery orders and stock</summary><ul class="fleet-reports">
             ${claim.outlets.map((offer) => `<li>${port(offer.port)} · pays ${money(offer.price)}/unit · ${offer.room} units of bin space · ${money(offer.cash)} to buy
-              <p class="subtext">${offer.feed}/${offer.capacity} ore in feed · ${offer.received} delivered · ${offer.output} ${esc(offer.product)} produced · ${money(offer.orders)} of export orders remain</p></li>`).join('')}
+              <p class="subtext">${offer.feed}/${offer.capacity} ore in feed · ${offer.received} delivered · ${offer.output} ${esc(offer.product)} produced · ${money(offer.orders)} factory budget · ${esc(offer.line.blocked)}</p></li>`).join('')}
           </ul></details>
           <details open><summary>Mine accounts</summary>${accounts(claim)}
             ${claim.companyEscort.costs ? `<details><summary>Company escort costs · ${money(claim.companyEscort.costs)}</summary>
@@ -2735,7 +2757,7 @@ export default class UIController {
     return `<section class="contact-dispatch" aria-label="Frontier trade and finances">
       <h3>Frontier trade and finances</h3>
       ${commerce ? `<h4>${esc(commerce.buyer)}</h4>
-        <p>${commerce.enabled ? 'Bookings open' : commerce.opened ? 'Bookings paused' : 'Agreement available'}${commerce.opened ? ` · ${money(commerce.availableCash)} free buyer cash · ${money(commerce.locked)} booked · ${money(commerce.paid)} paid` : ''}</p>
+        <p>${commerce.enabled ? 'Bookings open' : commerce.opened ? 'Bookings paused' : 'Agreement available'}${commerce.opened ? ` · ${money(commerce.availableCash)} free buyer cash · ${money(commerce.locked)} booked · ${money(commerce.paid)} paid · ${commerce.fitted} parts fitted at regional docks, reopening those orders` : ''}</p>
         <p class="subtext">Suppliers reserve mixed return loads from a finite purchase order. Surface food and water are packed once resident stores are full, and shuttles replenish orbital reserves before stocking sales. The factory keeps parts for repairs.</p>
         <ul class="fleet-reports">${commerce.lines.map(({ good, price, packed, sold, booked, available }) =>
           `<li><strong>${esc(good === 'parts' ? 'Factory parts' : GOODS[good].short)}</strong> · ${money(price)} per unit
@@ -3506,6 +3528,7 @@ export default class UIController {
       return `<option value="${id}" ${d[slot] === id ? 'selected' : ''}>${esc(o.name)} · T${tier}, ${points} pt${o.price ? ` (+${money(o.price)})` : ''}${o.yard ? ` · ${esc(systemById[o.yard].short)}` : ''}</option>`;
     }).join('')}</select></label>`).join('');
     const notes = designOptions(d).map((o) => `<li><strong>${esc(o.name)}</strong>: ${esc(o.blurb)}</li>`).join('');
+    const supply = s.yardSupply(stats);
     const deposit = Math.round(stats.price * SHIPYARD_RULES.orderDeposit);
     const orderBlocker = s.getYardBlocker(true) ?? designYardBlocker(d, s.ship.location, s) ?? (s.shipOrder ? 'You already have a ship on order.' : s.company.cash < deposit ? `Needs a ${money(deposit)} deposit.` : null);
     const designer = `<div class="panel">
@@ -3526,7 +3549,8 @@ export default class UIController {
           ${frameSelect}${partSelects}
           <label>Name<input id="design-name" type="text" maxlength="28" placeholder="Name your ship" value="${esc(this.designName)}"/></label>
           <div class="kv kv--total"><span>Price</span><strong>${money(stats.price)}</strong></div>
-          <div class="kv"><span>Build time</span><strong>${stats.buildDays} days</strong></div>
+          <div class="kv"><span>Build time</span><strong>${supply.days} days</strong></div>
+          ${supply.ports.length ? `<p class="subtext">${supply.available} local kits available. ${supply.saved ? `Fitting ${supply.kits} at order saves ${supply.saved}d. Cancelling spends those kits.` : 'Standard delivery. Three local kits can save one day on eligible builds.'}</p>` : ''}
           <div class="kv"><span>Deposit now</span><strong>${money(deposit)}</strong></div>
           <button type="button" class="btn-primary" data-action="order-ship" ${orderBlocker ? 'disabled' : ''}>Order this ship</button>
           ${atYard ? '<button type="button" class="btn-secondary" data-action="yard-pin-build">Pin this build for comparison</button>' : ''}
@@ -4965,6 +4989,7 @@ export default class UIController {
     const st = v.stats;
     const fillPct = v.capacity ? (v.used / v.capacity) * 100 : 0;
     this.el('panel-market').innerHTML = `
+      ${this.industryPanel(s)}
       ${s.getMiningCargo() ? this.miningPanel(s, s.region, true) || '<p class="panel">Your assayed ore has a buyer in the region where you mined it.</p>' : ''}
       <div class="panel">
         <div class="panel-head"><h2>${icon('cash')} ${v.spotGood ? 'Pivot Research Station supply desk' : v.open ? `Market at ${esc(here.name)}` : 'Trade goods'}</h2>

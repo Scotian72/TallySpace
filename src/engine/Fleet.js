@@ -63,6 +63,7 @@ import { detachLostShip } from './FleetCommand.js';
 import { coldCargoBlocker, holdFree, holdUsed, recoverCargo } from './Trade.js';
 import { hasEquipment } from './FittingMarket.js';
 import * as Mining from './Mining.js';
+import { recordWork } from './Industry.js';
 import { loadRelief, waitForRelief } from './FleetRelief.js';
 import { maybeStealShip } from './ShipRecovery.js';
 import { REGIONS } from '../data/regions.js';
@@ -1839,6 +1840,7 @@ function resolveFleetContract(s, entry, view, mods) {
   recordSurveyJob(s, view, contract, result, lanePlaces(contract.origin, contract.destination));
   Reach.onContractResolved(s, contract, result, { fleet: true });
   Factions.onContractResolved(s, contract, result, { fleet: true });
+  recordWork(s, contract, result);
   ServiceRoutes.recordTrial(s, contract, result);
   ServiceRoutes.serviceDelivered(s, entry, contract, result);
   if (SupplyChain.isChainContract(contract)) SupplyChain.finishChainContract(s, contract, result, { entry });

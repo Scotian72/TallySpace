@@ -2,6 +2,8 @@
 // Regression tests for the engine. No dependencies, no browser needed.
 import assert from 'node:assert/strict';
 import * as Pursuit from '../src/engine/RecoveryPursuit.js';
+import * as Industry from '../src/engine/Industry.js';
+import * as Commerce from '../src/engine/FrontierCommerce.js';
 import * as Mining from '../src/engine/Mining.js';
 import { ORE_FIELDS, ORE_REFINERIES } from '../src/data/mining.js';
 import * as Warrants from '../src/engine/PirateWarrants.js';
@@ -9541,6 +9543,7 @@ test('MX2 a flagship can cut, load, sell and supply the refinery by hand', () =>
   assert.equal(save.getMiningCargo(), 0);
   const paid = save.mining.claims.ember.manual.receipts;
   assert.equal(kiln.cash, ORE_REFINERIES['tern-kilns'].cash - paid);
+  save.day++;
   Mining.miningDay(save);
   assert.ok(kiln.feed < qty);
   assert.ok(save.market.stations['tern-kilns'].metals.stock > currentStock);
@@ -11223,7 +11226,12 @@ test('CRS10 an exhausted cooperative protects existing booked cash and pays only
   const receipt = game.frontierFreight.history.find(({ id }) => id === t.id);
   assert.ok(receipt.earned > 0 && receipt.earned <= quote.locked);
   const buyer = game.getColonySupplyView().sites.find((site) => site.id === to).buyer;
-  assert.equal(buyer.cash, quote.locked - receipt.earned);
+  const fitted = buyer.fitted - quote.fitted;
+  assert.ok(fitted > 0 && fitted <= buyer.lines.find(item => item.good === 'parts').sold);
+  const replenished = fitted * buyer.lines.find(item => item.good === 'parts').price;
+  assert.equal(buyer.cash - replenished, quote.locked - receipt.earned);
+  assert.equal(buyer.paid - quote.paid, receipt.earned);
+  assert.deepEqual(roundTrip(game).getColonySupplyView().sites.find(site => site.id === to).buyer, buyer);
   assert.equal(buyer.locked, 0);
 });
 
@@ -11888,6 +11896,159 @@ test('LY5 a solvent competing carrier can take first call unless the company mat
     assert.equal(charter.counterFloor, null);
     assert.match(charter.update.text, defend ? /kept first call/ : /took first call/);
   }
+});
+
+test('IND1 paid mining work becomes physical stock, fabrication and a paid fitting on separate days', () => {
+  const s = newTestGame(), port = 'tern-kilns', job = { type:'Mining', origin:'ember-wells', destination:port };
+  const metals = s.market.stations[port].metals, start = metals.stock;
+  s.day = 7;
+  Industry.recordWork(s, job, 'FAILURE');
+  assert.equal(s.mining.kilns[port], undefined);
+  Industry.recordWork(s, job, 'SUCCESS');
+  const k = s.mining.kilns[port];
+  const {cash, orders} = k;
+  Industry.shift(s, port, k);
+  assert.equal(k.line.contractOre, 12);
+  assert.equal(metals.stock, start + 6);
+  assert.equal(k.cash, cash - 240);
+  assert.equal(k.line.stock, 0);
+  Industry.shift(s, port, k);
+  assert.equal(k.line.stock, 0);
+  s.day++;
+  metals.stock = 0;
+  Industry.shift(s, port, k);
+  assert.equal(k.orders, orders);
+  metals.stock = 6;
+  s.day++;
+  Industry.shift(s, port, k);
+  assert.equal(metals.stock, 0);
+  assert.equal(k.line.stock, 3);
+  assert.equal(k.orders, orders - 2070);
+  assert.equal(k.cash, cash - 240 + 2070);
+  s.day++;
+  Industry.shift(s, port, k);
+  assert.equal(k.line.service, 1);
+  assert.equal(k.orders, orders - 1380);
+  assert.equal(Industry.fitRepair(s, 'bellows-station', 689), 0);
+  assert.equal(Industry.fitRepair(s, 'bellows-station', 1400), 2);
+  assert.equal(k.orders, orders);
+  assert.equal(k.line.stock, 0);
+  assert.deepEqual(Industry.industryProblems(s), []);
+});
+
+test('IND2 exhausted legacy orders require actual inputs and an open ticket, advance is withheld once', () => {
+  const s = newTestGame(), port = 'tern-kilns';
+  const k = s.mining.kilns[port] = Industry.freshPlant(port);
+  k.orders = 0;
+  k.feed = 4;
+  delete k.line;
+  s.day = 5;
+  const old = roundTrip(s);
+  const plant = old.mining.kilns[port];
+  for (let day = 5; day <= 6; day++) {
+    old.day = day;
+    Industry.shift(old, port, plant);
+    assert.equal(plant.line.stock, 0);
+  }
+  old.day++;
+  Industry.shift(old, port, plant);
+  assert.equal(plant.line.advance, 690);
+  const loaded = roundTrip(old);
+  const saved = loaded.mining.kilns[port];
+  loaded.day++;
+  Industry.shift(loaded, port, saved);
+  assert.equal(saved.line.advance, 0);
+  assert.equal(saved.orders, 0);
+  assert.equal(saved.line.service, 1);
+  assert.equal(saved.cash, k.cash - 80 + 690);
+  const repaired = Industry.loadLine(port, {made:8, hull:8, service:7, stock:99, pending:-1}, 4, 2);
+  assert.deepEqual([repaired.made, repaired.hull, repaired.service, repaired.stock, repaired.pending], [2,2,0,0,0]);
+});
+
+test('IND3 advance quotes reserve neither stock nor time until a successful ship order', () => {
+  const s = atYardWithCash(200000), port = 'arclight-yard';
+  s.ship.location = port;
+  const k = s.mining.kilns[port] = Industry.freshPlant(port);
+  k.output = 12;
+  k.line.made = k.line.stock = 6;
+  k.orders -= 4140;
+  const design = SHIP_CLASSES.mule.design;
+  const plan = s.yardSupply(designStats(design));
+  assert.ok(plan.saved > 0);
+  assert.equal(fleetAcquisition(s, {design, selection:'new-design'}).wait, plan.days);
+  const ui = Object.create(UIController.prototype), panels = {};
+  ui.el = id => panels[id] ??= {};
+  ui.design = design;
+  ui.renderMarket(s);
+  ui.renderShipyard(s);
+  assert.match(panels['panel-market'].innerHTML, /Regional industry · 6 kits/);
+  assert.match(panels['panel-shipyard'].innerHTML, /6 local kits available/);
+  assert.match(ui.miningPanel(s, 'cinder-belt'), /Regional industry[\s\S]*Tern[\s\S]*Bellows/);
+  const cash = s.company.cash;
+  s.company.cash = 0;
+  assert.equal(s.orderShip(design, 'Need Credit').ok, false);
+  assert.equal(k.line.stock, 6);
+  s.company.cash = cash;
+  assert.ok(s.orderShip(design, 'Fast Build').ok);
+  assert.equal(s.company.cash, cash - s.shipOrder.deposit);
+  assert.equal(k.line.hull, plan.kits);
+  assert.equal(s.shipOrder.readyDay, s.day + plan.days);
+  const saved = roundTrip(s);
+  assert.deepEqual(saved.shipOrder, s.shipOrder);
+  assert.ok(saved.cancelShipOrder().ok);
+  assert.equal(saved.mining.kilns[port].line.stock, 6 - plan.kits);
+  assert.equal(saved.mining.kilns[port].orders, k.orders);
+});
+
+test('IND4 a co-op renews only fitted parts with shared customer demand and physical depot stock', () => {
+  const s = newTestGame(), port = 'tern-kilns', depot = 'slag-hook';
+  const k = s.mining.kilns[port] = Industry.freshPlant(port);
+  k.line.lastDay = s.day;
+  k.line.tickets = 2;
+  const p = {colony:{opened:true}, station:{made:960,parts:0,manual:0,sold:0}};
+  const desk = p.commerce = Commerce.loadCommerce(p, {sold:{parts:960}, cash:0});
+  const parts = s.market.stations[depot].parts;
+  const cash = s.company.cash;
+  parts.stock = 1;
+  Commerce.supplyYards(s,p,depot);
+  assert.equal(desk.fitted, 1);
+  assert.equal(parts.stock, 0);
+  parts.stock = 10;
+  Commerce.supplyYards(s,p,depot);
+  Commerce.supplyYards(s,p,depot);
+  assert.equal(parts.stock, 9);
+  assert.equal(desk.cash, 1460);
+  assert.equal(k.line.tickets, 0);
+  assert.equal(s.company.cash, cash);
+  assert.deepEqual(Commerce.loadCommerce(p,desk),desk);
+  // Cross the original procurement ceiling without duplicating a sale.
+  p.orders = {};
+  p.online = desk.enabled = true;
+  Object.assign(p.station, {made:980, parts:20, integrity:100});
+  assert.deepEqual(Commerce.quoteShipment(p,20), [{good:'parts',units:2}]);
+  p.orders.inTransit = {shipment:[{good:'parts',units:2}]};
+  assert.deepEqual(Commerce.quoteShipment(p,20), []);
+  delete p.orders.inTransit;
+  desk.sold.parts += 2;
+  p.station.parts -= 2;
+  desk.cash = 0;
+  assert.deepEqual(Commerce.loadCommerce(p,desk),desk);
+});
+
+test('IND5 excessive supply stops the line. Removing real kits permits production again', () => {
+  const s = newTestGame(), port = 'tern-kilns';
+  const k = s.mining.kilns[port] = Industry.freshPlant(port);
+  k.feed = 240;
+  for (s.day=1; s.day<=6; s.day++) Industry.shift(s,port,k);
+  assert.equal(k.line.stock,16);
+  assert.equal(k.line.pending,24);
+  const feed = k.feed;
+  assert.equal(Mining.saleQuote(s,'ember',port,999).units,240 - feed);
+  s.day=7;
+  Industry.shift(s,port,k);
+  assert.ok(k.line.service > 0 && k.feed < feed);
+  k.cash = 1;
+  assert.equal(Mining.saleQuote(s,'ember',port,50).units,0);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

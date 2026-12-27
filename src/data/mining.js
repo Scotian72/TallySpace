@@ -24,7 +24,7 @@ export const ORE_FIELDS = {
 };
 
 // Local works turn the purchased concentrate into stock that can be traded.
-// The export orders supply a finite payment per unit actually produced.
+// Orders are the factory buying limit. Fitted kits restore purchasing cash.
 const works = (bin, smelt, cash, orders, product = 'metals') => ({ bin, smelt, cash, orders, product });
 export const ORE_REFINERIES = {
   'arclight-yard': works(148, 10, 25000, 105000),

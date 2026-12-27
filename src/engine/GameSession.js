@@ -99,6 +99,7 @@ import * as BoardFunds from './BoardFunds.js';
 import * as Post from './OutlawPost.js';
 import * as PirateProtection from './PirateProtection.js';
 import * as Trade from './Trade.js';
+import { fitRepair, recordWork, regionalWorks } from './Industry.js';
 import { bookFlagshipFinance, bookWorkSettlement, loadOperations, loadWorkAccounts, recordOperations } from './OperatingAccounts.js';
 import { boardingKit, buyBoardingGear } from './BoardingArmory.js';
 import { beginWatches, finishWatches, loadUtilization } from './FleetUtilization.js';
@@ -1287,7 +1288,8 @@ export default class GameSession {
     this.company.cash -= cost;
     bookFlagshipFinance(this, { repair: cost });
     Mining.recordFlagshipCost(this, 'repair', cost);
-    return this.say(`${label} booked at ${this.currentSystem.short} for ${formatTallies(cost)}. ${serviceBlocker(this.ship)}`);
+    const kits = fitRepair(this, this.ship.location, cost);
+    return this.say(`${label} booked at ${this.currentSystem.short} for ${formatTallies(cost)}. ${kits ? kits + ' local kits fitted. ' : ''}${serviceBlocker(this.ship)}`);
   }
 
   // The mode is part of the flight plan: it's locked from launch to docking,
@@ -1616,6 +1618,7 @@ export default class GameSession {
     return null;
   }
   getServiceView() { return ServiceRoutes.serviceView(this); }
+  getIndustryView(region = this.region) { return regionalWorks(this, region); }
   getMiningView(region = this.region) { return Mining.miningView(this, region); }
   getMiningCargo() { return Mining.carriedByPlayer(this); }
   getMiningPatrol(region) { return MiningPatrol.patrolView(this, region); }
@@ -1729,6 +1732,7 @@ export default class GameSession {
   buyUsedShip(id, financed = true) { return Yard.buyUsedShip(this, id, financed); }
   quoteYardRefit(slot, part) { return Yard.quoteYardRefit(this, slot, part); }
   refitShip(slot, part) { return Yard.refitShip(this, slot, part); }
+  yardSupply(stats) { return Yard.yardSupply(this, stats); }
   orderShip(design, name) { return Yard.orderShip(this, design, name); }
   cancelShipOrder() { return Yard.cancelShipOrder(this); }
   getDeliveryQuote() { return Yard.getDeliveryQuote(this); }
@@ -2114,6 +2118,7 @@ export default class GameSession {
     if (ship.historyLog.length > HISTORY_KEPT) ship.historyLog.length = HISTORY_KEPT;
     if (!CONTRACT_TYPES[contract.type]?.illegal || abandoned) Reach.onContractResolved(this, contract, result, { abandoned });
     Factions.onContractResolved(this, contract, result, { abandoned });
+    if (!abandoned) recordWork(this, contract, result);
     ServiceRoutes.recordTrial(this, contract, result);
     if (SupplyChain.isChainContract(contract)) SupplyChain.finishChainContract(this, contract, result, { abandoned });
     if (Demand.isDemandContract(contract)) Demand.finishTender(this, contract, result, paid);
@@ -2413,6 +2418,7 @@ export default class GameSession {
     Salvage.advanceSearches(this);
     SurveyExpeditions.closeLost(this);
     Mining.miningDay(this);
+    Outpost.supplyRegionalYards(this);
     ServiceRoutes.serviceDay(this);
     this.reconcileCharacters();
 

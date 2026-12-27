@@ -178,7 +178,7 @@ export function fleetAcquisition(s, { design, selection } = {}) {
   const draft = normalizeDesign(design);
   const draftStats = designStats(draft);
   const plan = { id: 'new-design', name: 'Current design · ' + FRAMES[draft.frame].name, design: draft, value: draftStats.price,
-    deposit: Math.round(draftStats.price * SHIPYARD_RULES.orderDeposit), wait: draftStats.buildDays,
+    deposit: Math.round(draftStats.price * SHIPYARD_RULES.orderDeposit), wait: s.yardSupply(draftStats).days,
     blocker: designYardBlocker(draft, port, s) ?? (s.shipOrder ? 'The yard already has an order in the book.' : null) };
   const market = getShipMarket(s).flatMap((listing) => {
     const cls = SHIP_CLASSES[listing.classId];

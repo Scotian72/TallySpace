@@ -10,6 +10,8 @@ import { SKILLS, SPECIALTIES } from '../data/growth.js';
 import { CONDITIONS } from '../data/reach.js';
 import { loadStores } from './FlightEquipment.js';
 import { operatorHullLimit } from '../data/fleetCommand.js';
+import { loadLine } from './Industry.js';
+import { ORE_REFINERIES } from '../data/mining.js';
 import { cleanPoints } from './Course.js';
 import { cleanCombat } from './Combat.js';
 import { DERELICT_SYSTEMS, DERELICT_SALVAGE, DERELICT_RULES, LOG_FRAGMENTS } from '../data/derelict.js';
@@ -120,6 +122,13 @@ export function validateSave(input) {
   if (!data.contractBoard || !Array.isArray(data.contractBoard.contracts)) {
     data.contractBoard = { contracts: [], lastRefreshDay: 0, nextId: 1 };
     repairs.push('contract board rebuilt');
+  }
+  for (const port of Object.keys(ORE_REFINERIES)) {
+    const k = data.mining?.kilns?.[port];
+    if (k && typeof k === 'object' && k.line) {
+      const output = Number.isSafeInteger(k.output) ? clamp(k.output, 0, 1e9) : 0;
+      k.line = loadLine(port, k.line, output, data.day);
+    }
   }
   const order = data.shipOrder;
   const projectYard = order?.yard === COMPANY_SITE.port && data.development?.stage === COMPANY_SITE.work.length

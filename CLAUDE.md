@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.6.108.** Run `node tools/run-career-paths.mjs 6` for matched Normal openings and `node tools/run-posts.mjs` for paired staged raids. See [career results](docs/CAREERS-v3.6.108.md). Ordinary tiered contracts use BoardFunds. OutlawPost dispatches through FleetCommand and does not replace the protection watch.
+**Current build, v3.7.0.** The [living industry audit](docs/LIVING-ECONOMY-v3.7.0.md) covers the 20-year careers and pressure tests. Run `node tools/run-industry.mjs 0` (also 1 and 2), `node tools/run-industry.mjs 0 carrow` and `node tools/run-industry-pressure.mjs`. See src/data/industry.js and src/engine/Industry.js. Mining.miningDay runs one shift per day, then FrontierOutpost offers remaining tickets to colony co-ops. Keep actual inputs, booked cash and delivered parts distinct. Use the same yardSupply quote for HQ, the designer and ordering. Save format 3 still loads older plants without fabricating inventory.
+
+**Previous build, v3.6.108.** Run `node tools/run-career-paths.mjs 6` for matched Normal openings and `node tools/run-posts.mjs` for paired staged raids. See [career results](docs/CAREERS-v3.6.108.md). Ordinary tiered contracts use BoardFunds. OutlawPost dispatches through FleetCommand and does not replace the protection watch.
 
 **v3.6.107.** Run `node tools/run-first-year.mjs` for the long campaign comparison across all six specialties, including the 100-day Hard opening. Track solvency separately from companies still in play. The careful bot changed in this build. [First-year playtest](docs/FIRST-YEAR-v3.6.107.md)
 

@@ -13,7 +13,8 @@ import { miningDronesReady, useMiningDrones } from './FlightEquipment.js';
 import * as Fleet from './Fleet.js';
 import * as Reach from './Reach.js';
 import { tollFor } from './Regions.js';
-import { holdFree, receiveStock } from './Trade.js';
+import { freshPlant, loadLine, shift, worksView } from './Industry.js';
+import { holdFree, see } from './Trade.js';
 import { standingWith, ownerOf } from './Factions.js';
 import { combatRating } from './Work.js';
 import { bookFlagshipFinance } from './OperatingAccounts.js';
@@ -34,10 +35,7 @@ function emptyClaim() {
     manual: account(), fleet: account(), companyEscort: account(), reports: [] };
 }
 
-function emptyKiln(port) {
-  const spec = ORE_REFINERIES[port];
-  return { feed: 0, cash: spec.cash, orders: spec.orders, output: 0, received: 0 };
-}
+const emptyKiln = freshPlant;
 
 export function fleetClaim(s, entryId) {
   if (!entryId || entryId === 'flagship') return null;
@@ -130,7 +128,8 @@ export function loadMining(s, raw) {
   for (const [port, spec] of Object.entries(ORE_REFINERIES)) {
     const saved = raw?.kilns?.[port];
     if (saved) book.kilns[port] = { feed: booked(saved.feed, spec.bin), cash: booked(saved.cash),
-      orders: booked(saved.orders, spec.orders), output: booked(saved.output), received: booked(saved.received) };
+      orders: booked(saved.orders, spec.orders), output: booked(saved.output), received: booked(saved.received),
+      line: loadLine(port, saved.line, booked(saved.output), s.day) };
   }
   return book;
 }
@@ -173,8 +172,10 @@ export function saleQuote(s, id, port, available) {
   const room = spec.bin - state.feed;
   const goodwill = (s.standingAt(port) - 45) / 10 + (standingWith(s, ownerOf(s, port)) - 50) / 12;
   const price = Math.round(75 + ORE_FIELDS[id].grade / 2 + 22 * room / spec.bin + goodwill);
-  const units = Math.min(available, room, Math.floor(state.cash / price));
-  return { port, room, price, units, total: units * price, ...state, capacity: spec.bin, product: spec.product };
+  // Keep enough cash to process the ore already paid for, including this load.
+  const spendable = Math.max(0, state.cash - state.feed * RULES.processCost);
+  const units = Math.min(available, room, Math.floor(spendable / (price + RULES.processCost)));
+  return { port, room, price, units, total: units * price, ...state, line: worksView(s, port, state), capacity: spec.bin, product: spec.product };
 }
 
 function sell(s, id, claim, cargo, port, channel, entry = null) {
@@ -183,6 +184,7 @@ function sell(s, id, claim, cargo, port, channel, entry = null) {
   const state = s.mining.kilns[port] ??= emptyKiln(port);
   state.feed += quote.units;
   state.received += quote.units;
+  (state.line ??= loadLine(port)).lastDelivery = s.day;
   state.cash -= quote.total;
   cargo.cargo -= quote.units;
   claim[channel].receipts += quote.total;
@@ -197,18 +199,9 @@ function sell(s, id, claim, cargo, port, channel, entry = null) {
 }
 
 function refineryDay(s) {
-  for (const [port, state] of Object.entries(s.mining.kilns)) {
-    const spec = ORE_REFINERIES[port];
-    const room = 2000 - s.market.stations[port][spec.product].stock;
-    const output = Math.min(room, Math.floor(Math.min(state.feed, spec.smelt) / RULES.orePerProduct),
-      Math.floor(state.cash / (RULES.processCost * RULES.orePerProduct)));
-    if (output < 1) continue;
-    const value = Math.min(state.orders, output * RULES.orderValue);
-    state.cash += value - output * RULES.orePerProduct * RULES.processCost;
-    state.orders -= value;
-    state.feed -= output * RULES.orePerProduct;
-    state.output += output;
-    receiveStock(s, port, spec.product, output);
+  for (const port of Object.keys(ORE_REFINERIES)) {
+    const state = s.mining.kilns[port] ??= freshPlant(port);
+    if (shift(s, port, state) && !s.ship.travelPlan && s.ship.location === port) see(s, port);
   }
 }
 

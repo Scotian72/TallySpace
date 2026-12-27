@@ -611,6 +611,15 @@ export function openSiteRace(s, spec) {
   if (firstContact) s.log(`${s.outposts.races[ports[0]].rival} is scouting ${nameOf(ports[0])}. Earliest rival filing is day ${s.outposts.races[ports[0]].due}.`);
 }
 
+export function supplyRegionalYards(s) {
+  const active = Object.values(s.outposts.projects).filter(p => p.commerce?.sold.parts > p.commerce?.fitted);
+  // Rotate first refusal when two colonies use the same staging port.
+  for (let i = 0; i < active.length; i++) {
+    const project = active[(s.day + i) % active.length];
+    Commerce.supplyYards(s, project, siteAt(project.port).staging);
+  }
+}
+
 export function advanceOutposts(s) {
   const book = s.outposts;
   for (const spec of UNCHARTED) {

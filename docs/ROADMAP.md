@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.108)
+## 1. Where things stand (v3.7.0)
+
+[Living industry](LIVING-ECONOMY-v3.7.0.md) connects claim sales, paid mining, 16 refineries, fabrication, colony parts and shipyard work. Next, put named customers behind weekly maintenance jobs, track their repair budgets and let carriers quote the factory haul. Test whether specialist operators can afford a patrol through the interval between deposits.
 
 V3.6.108 adds the mobile Bridge, recovery and contract comparisons, survey calibration and cross-region work, funded postings, return smuggling and a raiding post. [First-year and fleet results](CAREERS-v3.6.108.md) show the next balance questions. Test a working flagship alongside the raiders, link targets to identifiable freight losses, and vary Patrol timing with traffic and faction strength.
 

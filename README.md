@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your best friend share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.6.108**. See [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.7.0**. See [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -287,6 +287,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.7.0 — Living industry
+
+Open **Market → Regional industry** or expand **Mining operations** on the chart. Compare ore bins, refinery funds, factory purchasing cash and local shipyard jobs before sailing. The port names open the chart. A full rack slows the factory. Fitted kits reopen factory orders. The designer and HQ show the shorter build time when the yard can source kits locally. A colony can earn repeat orders for parts after its first deliveries reach paying customers.
+
+See [the production rules and career results](docs/LIVING-ECONOMY-v3.7.0.md).
 
 ### v3.6.108 — The Bridge, civilian careers and outlaw posts
 

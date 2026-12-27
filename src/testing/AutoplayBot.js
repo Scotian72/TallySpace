@@ -706,6 +706,11 @@ export default class AutoplayBot {
       return true;
     }
     if (this.mining !== 'solo') {
+      const a = site.assignment;
+      if (a && !a.eta && !a.escort && !site.outlets.find(x => x.port === a.destination)?.units) {
+        const alternative = site.outlets.find(x => x.units > 0);
+        if (alternative) order('buyer', alternative.port);
+      }
       if (!site.assignment) {
         const candidate = site.candidates.find(({ blocker }) => !blocker);
         if (candidate) {

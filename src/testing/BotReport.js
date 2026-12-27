@@ -90,6 +90,10 @@ export function finalizeBotReport(report, session) {
   };
   const { playerDeliveries, carrierDeliveries, yardOrdersFilled, oreRouteDeliveries } = session.supplyChain;
   report.cinder = { playerDeliveries, carrierDeliveries, yardOrdersFilled, oreRouteDeliveries };
+  report.industry = Object.values(session.mining.kilns).reduce((out, {line}) => {
+    for (const key of Object.keys(out)) out[key] += line[key];
+    return out;
+  }, {made:0, stock:0, hull:0, service:0});
   report.mining = Object.values(session.mining.claims).reduce((out, claim) => {
     out.sold += claim.sold;
     out.lost += claim.lost;

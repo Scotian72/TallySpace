@@ -39,6 +39,8 @@ We borrow **mechanics and lessons**, never names, characters, art, music or sett
 
 ## 4. The systems, and how they connect
 
+In [v3.7.0](LIVING-ECONOMY-v3.7.0.md), a local ship order can use kits from ore the player sold, and paid fittings restore factory buying power. The next economic goal is to make those buyers identifiable companies whose maintenance decisions follow traffic, losses and finances.
+
 ```
  People ──► Ships ──► Contracts ──► Money ──► Company growth
    ▲          ▲           │            │          │
