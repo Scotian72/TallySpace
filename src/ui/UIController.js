@@ -865,6 +865,12 @@ export default class UIController {
       this.onAction('render');
       return;
     }
+    if (action === 'commission-terms') {
+      this.fullOnly = arg === 'full';
+      this.onAction('render');
+      this.el('commission-terms')?.focus({preventScroll:true});
+      return;
+    }
     if (action === 'commission-filter') {
       this.commissionFilter = arg;
       this.onAction('render');
@@ -1857,6 +1863,7 @@ export default class UIController {
           <div><dt>Factory</dt><dd>${p.pending} ${esc(p.product)} pending</dd><dd>${money(p.orders)} to buy inputs</dd></div>
           <div><dt>Shipyard</dt><dd>${p.stock}/${p.rackLimit} kits</dd><dd>${p.tickets} service jobs open</dd><dd>Up to ${p.capacity} kits/day</dd></div>
         </dl>
+        ${p.bid ? `<p>${profileLink('company',p.bid.id,p.bid.name)} · +${money(p.bid.rate)}/ore on up to ${p.bid.units} units. Confirm on arrival.</p>` : ''}
         <p class="subtext">Ore supplied · Your claims ${p.received} · Contract jobs ${p.contractOre} · Local miners ${p.localOre}<br>
           Fitted · ${p.hull} on new hulls · ${p.service} for maintenance${p.lastSale ? ' · Last fitting day ' + p.lastSale : ''}</p>
       </section>`).join('')}
@@ -1950,6 +1957,7 @@ export default class UIController {
           </div>
           <details><summary>Refinery orders and stock</summary><ul class="fleet-reports">
             ${claim.outlets.map((offer) => `<li>${port(offer.port)} · pays ${money(offer.price)}/unit · ${offer.room} units of bin space · ${money(offer.cash)} to buy
+              ${offer.bid ? `<p>${profileLink('company', offer.bid.id, offer.bid.name)} offers +${money(offer.bid.rate)}/unit for up to ${offer.bid.units} ore while the bins are low. Requoted at delivery.</p>` : ''}
               <p class="subtext">${offer.feed}/${offer.capacity} ore in feed · ${offer.received} delivered · ${offer.output} ${esc(offer.product)} produced · ${money(offer.orders)} factory budget · ${esc(offer.line.blocked)}</p></li>`).join('')}
           </ul></details>
           <details open><summary>Mine accounts</summary>${accounts(claim)}
@@ -2065,7 +2073,7 @@ export default class UIController {
       ${p ? `<p>${esc(p.note)}</p><p>${p.runs} raids · ${money(p.income)} receipts · ${money(p.spent + running)} charged including setup, rent and assigned fleet costs · <strong>${signed(p.income - p.spent - running)}</strong></p>` : ''}
       ${!active ? `<p>Six days to convert · ${money(rent)}/day after opening. A missed rent payment costs you the post.</p>
         ${command('build', 'Convert lockup · ' + money(cost), issue)} ${esc(issue || '')}` :
-        `<p>Opens day ${p.opens} · ${money(rent)}/day · Fence ${money(p.balance)} · Exposure ${p.alarm}/4</p>
+        `<p>Opens day ${p.opens} · ${money(rent)}/day · Fence ${money(p.balance)} · Exposure ${p.alarm}/4</p><p class="subtext">The fence pays less for raids as its cash runs low. Give it time to sell the haul.</p>
         ${p.sweep ? `<p class="bad">Patrol sweep on day ${p.sweep}. Reduce exposure below 4 before then or lose the post.</p>` : ''}
         <p>A post sells intact cargo for an extra 16,500 GT on a full success. Each raid adds 2–3 exposure. Suspend raids to lose one per day. Warrants remain. Under way orders continue.</p>
         ${group ? command('pause', 'Stand down · ' + group.name) : choices.map(c => `<div>${command(c.id, 'Raid and return · ' + c.name, c.issue)} ${esc(c.issue || '')}</div>`).join('')}
@@ -2964,7 +2972,7 @@ export default class UIController {
     const offices = { ...Object.fromEntries(Object.entries(SPECIALIST_CAREERS).map(([key, item]) => [key, item.office])),
       regional: 'Regional broker', shadow: 'Off-book contacts' };
     const selectedOffice = this.commissionFilter ?? s.setupChoices?.specialty ?? 'surveyor';
-    const commissions = s.getCommissionOffers();
+    const commissions = s.getCommissionOffers(this.fullOnly === true);
     const localWork = commissions.filter((offer) => offer.commission.kind === selectedOffice);
     const panel = this.el('panel-contracts');
     const deskOpen = panel.querySelector?.('#commission-desk')?.open ?? Boolean(s.setupChoices?.specialty);
@@ -3036,6 +3044,12 @@ export default class UIController {
         <div class="dispatch-fields"><label>Work desk <select id="commission-filter" data-action="commission-filter">
           ${Object.entries(offices).map(([id, label]) => `<option value="${id}" ${id === selectedOffice ? 'selected' : ''}>${esc(label)}</option>`).join('')}
         </select></label></div>
+        ${s.setupChoices?.tiered && ship.templateId !== 'skiff' && ['regional','shadow'].includes(selectedOffice) ? `
+          <label>Mining and piracy terms <select id="commission-terms" data-action="commission-terms">
+            <option value="standard" ${this.fullOnly ? '' : 'selected'}>Standard · advance and partial pay</option>
+            <option value="full" ${this.fullOnly ? 'selected' : ''}>Success only · fixed fee</option>
+          </select></label>
+          <p class="subtext">Switch terms to compare the same job. Success only pays zero on a partial result or failure. You cover all trip expenses.</p>` : ''}
         ${selectedOffice === 'shadow' ? this.outlawPanel(s) : ''}
         ${selectedOffice === 'surveyor' && ship.compartments.sensors < 60 ? `<p>Sensor condition ${ship.compartments.sensors}%. Scouting needs 50, survey 55 and prospecting 60. <button class="chip-btn" data-action="goto-tab" data-arg="ship">Ship repairs</button></p>` : ''}
         ${office ? `<p class="subtext">${money(office.fund)} available in the sector fund. Postings rotate every four days.</p>` : ''}
@@ -3198,7 +3212,7 @@ export default class UIController {
     const compartments = Object.entries(ship.compartments).sort(([a], [b]) => (a === 'hull' ? -1 : b === 'hull' ? 1 : 0)).map(([k, v]) => `
       <div class="comp-row"><span>${esc(COMPARTMENT_LABELS[k] ?? k)}${['hull', 'engines', 'lifeSupport', 'reactor'].includes(k) ? ' <b title="Critical system">★</b>' : ''}</span>${bar(v, { color: conditionColor(v) })}<span class="comp-val">${v}%</span></div>`).join('');
 
-    const repairBtns = ['HULL', 'CRITICAL', 'SENSORS', 'ALL'].map((scope) => {
+    const repairBtns = ['HULL', 'CRITICAL', 'SENSORS', 'INDUSTRIAL', 'WEAPONS', 'ALL'].map((scope) => {
       const q = m.repairQuotes[scope];
       const affordable = Math.min(q.fullCost, q.points * q.costPerPoint);
       const disabled = !docked || q.damage === 0 || q.points === 0 || s.isOver;
@@ -4771,9 +4785,11 @@ export default class UIController {
       return `<details ${tier === 'local' ? 'open' : ''}><summary>${esc(detail.label)}s · ${local.length}</summary>
         <ul class="company-registry-list">${local.map((company) => {
           const home = systemById[company.home];
+          const account = s.getCompanyAccounts(company.id);
           return `<li>
             ${companyMark(company)}
             <div>${profileLink('company', company.id, company.name)}<small>${esc(company.industry)} · ${esc(home.short)}${company.operation?.model === 'closed' ? ' · Closed' : company.operation?.holdsRoute ? ' · Holds first call' : company.operation?.model === 'escort' ? ' · Convoy escorts' : ''}</small>
+            ${account && account.units ? `<small>${money(account.cash)} free · ${account.suspended ? 'Work suspended' : account.due ? 'Service due' : account.ready ? 'Expanding by day ' + account.ready : account.wear + '% wear'}</small>` : ''}
             ${carrierBranches(s, company.id).filter((port) => chartKnown(s, regionOf(port))).map((port) =>
               `<small><button type="button" class="link-btn" data-action="company-port" data-arg="${esc(port)}">${esc(systemById[port].short)} branch</button></small>`).join('')}
             <button type="button" class="link-btn" data-action="company-port" data-arg="${esc(home.id)}">Show port</button></div></li>`;

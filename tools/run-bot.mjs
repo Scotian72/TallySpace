@@ -250,6 +250,8 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
   if (openDefaults || reopened) console.log(`  Loan recovery · ${openDefaults}/${runs} cases still open · ${reopened}/${runs} companies closed a case and ended current`);
   const proven = rows.filter((r) => r.service.firstProvenDay);
   const margins = rows.map((r) => r.service.lastAccounts).filter((a) => a?.complete).map((a) => a.margin);
+  const firms = key => rows.reduce((n,row) => n + row.business[key],0);
+  console.log(`  Companies · ${firms('service')} services for ${formatTallies(firms('spent'))} · ${firms('bought')} expansions · ${firms('sold')} disposals · ${formatTallies(firms('ore'))} ore premiums · ${formatTallies(firms('recovered'))} salvage · ${formatTallies(firms('raided'))} raiding losses`);
   const kits = key => rows.reduce((n, row) => n + row.industry[key], 0);
   console.log(`  Industry · ${kits('made')} kits built · ${kits('hull')} in hulls · ${kits('service')} fitted in service · ${kits('stock')} on racks`);
   if (mining) {

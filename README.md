@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your best friend share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.7.0**. See [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.7.1**. See [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -112,6 +112,13 @@ The forecast uses a new crew at the local median listed wage plus company pay fl
 - Visit **Kiln Anchorage** in the Cinder Belt and lease a construction berth. Build a depot, a station and then a private shipyard. Bring metals from Tern, parts from Bellows and food from Pipeside, or give a staffed freighter to the logistics officer. The supplier buys real stock, makes trips and reports each delivery.
 - Move your local office into the finished station to stop paying rent there. The station has weekly upkeep and covers company docking. The private yard orders the Kiln reactor, refits designed flagship hulls, replenishes expendables, and can strip recovered tech into parts and metal. The chart also shows short-haul supply work from Pipeside and Charfield.
 - A survey rack holds four probes, or six on a long-range tender. Use one at a survey lead for a fix without spending sweep fuel. Dock at a yard to restock. For uncharted jumps, separately pack food, water and a return fuel reserve.
+
+## Company finances and specialist work
+
+- **Regions → Company registry.** Open a company to see free cash, operating units, wear, service bills and investment. Missed maintenance can take a competitor out of bidding. A carrier uses its existing lane account.
+- **Market → Regional industry.** Check for a named buyer offering extra Tallies for a low ore bin. The quote updates on delivery. A second miner can saturate a works long before the claim runs out.
+- **Contracts → Specialist and regional commissions.** Check the Regional broker for mining, the Recovery cooperative for wrecks and Off-book contacts for piracy. With a larger ship in a tiered career you can compare standard and success-only terms for mining and piracy. Both quotes use the same job. The fixed fee requires a complete success and you cover the full voyage upfront.
+- **Ship → Repairs.** Repair cargo and engineering bays or the weapons bay separately before losing access to work. Allow time for the yard.
 
 ## Direct company work
 
@@ -234,6 +241,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 
 | Path | What lives there |
 |---|---|
+| `src/engine/CompanyEconomy.js`, `src/data/companyEconomy.js` | Company books, maintenance, local investment, ore premiums and specialty deal settlement |
 | `src/engine/GameSession.js` | Game state, player actions, the daily tick, loan, win/lose, save/load and migration. No DOM. |
 | `src/engine/EventDirector.js` | Picks choice events, works out skill-check odds, applies outcomes |
 | `src/engine/Modifiers.js` | Combines quirks, upgrades, background, command style and crew traits into one set of bonuses |
@@ -287,6 +295,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.7.1 — Company accounts and specialist terms
+
+Companies pay for upkeep, service local equipment, reinvest or sell assets. Shortages can fund ore premiums. Successful raids and salvage deals affect named firms. Optional success-only mining and piracy fees, revised refit costs, finite fence prices and targeted bay repairs change the tradeoffs. [Test report](docs/COMPANIES-v3.7.1.md)
 
 ### v3.7.0 — Living industry
 

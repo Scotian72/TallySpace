@@ -78,7 +78,7 @@ export const CONTRACT_TYPES = {
     blurb: 'Look for ore bodies for a mining syndicate. A finder\'s fee, and one strike in four sells for more than double. Engineering reads the assays; sensors at 60+.'
   },
   Mining: {
-    family: 'Extraction', skill: 'engineering', payMult: 1.02, days: [4, 8], usesCargo: true, requiresModule: 'mining-rig', salvageBonus: 0.5, wear: { cargoBay: [1, 4], engineeringBay: [0, 3] }, xpMult: 1.1, damageMult: 0.9,
+    family: 'Extraction', skill: 'engineering', payMult: 1.19, days: [4, 8], usesCargo: true, requiresModule: 'mining-rig', salvageBonus: 0.5, wear: { cargoBay: [1, 4], engineeringBay: [0, 3] }, xpMult: 1.1, damageMult: 0.9,
     offered: (o) => MINING_SITES.has(o.id),
     blurb: 'Cut ore from a claim and haul it in. Needs a mining rig; pay scales with the hold and the grade. Hard on the cargo bay.'
   },
@@ -93,7 +93,7 @@ export const CONTRACT_TYPES = {
     blurb: 'Carry something past customs. Very well paid. If you\'re caught you\'re fined and the Patrol remembers you.'
   },
   Piracy: {
-    family: 'Shadow', skill: 'tactical', payMult: 2.0, days: [2, 4], riskShift: 20, requires: { weaponsBay: 60 }, combat: true, illegal: true, rep: -3, heat: { SUCCESS: 22, PARTIAL: 15, FAILURE: 12 }, standingHit: -8, xpMult: 1.2, damageMult: 1.7,
+    family: 'Shadow', skill: 'tactical', payMult: 2.23, days: [2, 4], riskShift: 20, requires: { weaponsBay: 60 }, combat: true, illegal: true, rep: -3, heat: { SUCCESS: 22, PARTIAL: 15, FAILURE: 12 }, standingHit: -8, xpMult: 1.2, damageMult: 1.7,
     offered: (o, sec) => sec <= 25,
     blurb: 'Take a cargo ship\'s hold at gunpoint. The best money there is, and the fastest way to be wanted.'
   }

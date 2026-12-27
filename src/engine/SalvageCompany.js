@@ -219,7 +219,7 @@ export function recordSalvageSale(s, ship, quote, sold) {
 export function refitQuote(s, ship) {
   if (!ship.salvageAccount || ship.prizeTitle !== 'registered-salvage') return null;
   const points = Object.values(ship.compartments).reduce((n, health) => n + Math.max(0, refitTarget - health), 0);
-  const cost = points ? 1700 + Math.round(points * 52 * systemById[ship.location].repairCostModifier) : 0;
+  const cost = points ? 1500 + Math.round(points * 46 * systemById[ship.location].repairCostModifier) : 0;
   const days = points ? limit(2 + Math.ceil(points / 100), 3, 7) : 0;
   const forecast = { ...ship, compartments: Object.fromEntries(Object.entries(ship.compartments).map(([key, n]) => [key, Math.max(n, refitTarget)])) };
   return { points, cost, days, projected: tradeInValue(forecast, s.day + days) };

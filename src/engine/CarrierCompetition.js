@@ -1,3 +1,5 @@
+import { COMPANY_CARRIERS } from '../data/companies.js';
+import { BUSINESS } from '../data/companyEconomy.js';
 import { CARRIER_BIDS, CARRIER_KEYS as keys, CARRIER_RULES as RULES, CARRIER_TIERS, DEMAND_ROUTES } from '../data/demand.js';
 import { formatTallies } from '../currency.js';
 import { news } from './Reach.js';
@@ -87,7 +89,11 @@ export function recordDecision(s, book, message) {
   news(s, message);
 }
 
+const desks = Object.fromEntries(Object.entries(COMPANY_CARRIERS).map(([id, op])=>[op.route+'|'+op.key,id]));
 function isTrading(s, route, book, key, model) {
+  const branch = book.firms[key]?.branch;
+  const id = desks[(branch?.route ?? route.id) + '|' + (branch?.key ?? key)];
+  if (s.firmBooks?.[id]?.wear >= BUSINESS.suspendAt) return false;
   return book.firms[key]?.model === model && (!book.firms[key].branch || book.firms[key].branch.opened + 5 <= s.day)
     && !(route.id === 'vesta' && key === 'primary' && s.reach.rival.status === 'gone');
 }

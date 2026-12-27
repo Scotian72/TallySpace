@@ -110,7 +110,8 @@ export function raidOrder(s, g, from, work, launch) {
   // The post can warehouse intact cargo and sell it to the fence directly.
   // Reserve the whole consignment against the same limited buyer.
   const offer = offers.map(o => {
-    const extra = 16500;
+    // A fence pays more while liquid. Repeated raids glut the depot.
+    const extra = Math.round(11500 + 8500 * p.balance / fenceLimit);
     return { ...o, payout: o.payout + extra, net: o.net + Math.round(extra * o.chance / 100) };
   }).filter(o => !o.blocker && !o.waitingForReserve && !o.reason && o.payout <= p.balance
     && o.net > 0 && !systemById[o.to].wild).sort((a, b) => b.net / b.days - a.net / a.days)[0];

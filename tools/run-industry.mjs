@@ -16,6 +16,7 @@ function mineCarrow(bot, trace) {
   bot.takeActions = function () {
     const ship = s.ship;
     const log = (...args) => { if (trace) console.error(s.day, ship.location, ...args); };
+    if (bot.workPolicy === 'mining' && soldDay) return regular();
     if (soldDay && s.day < soldDay + 3) return;
     if (soldDay && s.day === soldDay + 3) {
       const result = s.orderShip(SHIP_CLASSES.mule.design,'Tailings');
@@ -79,13 +80,35 @@ const [seed, archetypeId, specialty] = worlds[index];
 for (const workPolicy of policies.length ? policies : ['mixed', 'recovery', 'public', 'survey', 'outlaw']) {
   const start = newDerelictGame({seed, tiered: true, pacing: 'long', archetypeId, difficulty: 'normal',
     commandStyle: 'Measured', friend: {name:'Ari North', specialty, pronouns:'she'}});
-  const bot = new Bot({snapshot:start.toSave(), seed:seed + 500000, style:'careful', workPolicy:workPolicy === 'carrow' ? 'mixed' : workPolicy});
+  const drill = workPolicy === 'driller' || workPolicy === 'prospector';
+  const digging = workPolicy === 'mining' || drill;
+  const policy = ['runner','raider'].includes(workPolicy) ? 'outlaw' : workPolicy === 'carrow' || digging ? 'mixed' : workPolicy;
+  const bot = new Bot({snapshot:start.toSave(), seed:seed + 500000, style:'careful', workPolicy:policy});
+  bot.selectiveRaids = workPolicy === 'runner';
+  bot.leanStaff = bot.selectiveRaids || drill || workPolicy === 'raider';
+  bot.compareTerms = workPolicy === 'raider';
   const s = bot.session;
-  if (workPolicy === 'carrow') mineCarrow(bot,true);
+  if (workPolicy === 'carrow' || digging) mineCarrow(bot,workPolicy === 'carrow');
+  const accept = s.acceptContract.bind(s);
+  const jobs = {};
+  s.acceptContract = (...args) => {
+    const result = accept(...args);
+    const job = s.ship.activeContract;
+    if (result.ok && job) {
+      jobs[job.type] = (jobs[job.type] ?? 0) + 1;
+      if (job.commission?.fullOnly) jobs.fullOnly = (jobs.fullOnly ?? 0) + 1;
+    }
+    return result;
+  };
   function snapshot() {
     const sites = Object.values(s.mining.kilns);
     const total = key => sites.reduce((n, k) => n + k.line[key], 0);
-    return {day:s.day,cash:s.company.cash,debt:s.loan.balance,ships:1+s.fleet.length,people:s.company.crew.length,
+    const companies = Object.values(s.firmBooks);
+    const sum = k => companies.reduce((n,r)=>n+r[k],0);
+    return {serviceVisits:sum('service'),localFits:sum('kits'),expansions:sum('bought'),cuts:sum('sold'),
+      raidLosses:sum('raided'),recoverySales:sum('recovered'),oreBids:sum('ore'),
+      mining:jobs.Mining??0,salvage:(jobs.Scrapping??0)+(jobs['Salvage Lead']??0),piracy:jobs.Piracy??0,smuggling:jobs.Smuggling??0,
+      fullOnly:jobs.fullOnly??0,wages:s.dailyWages,day:s.day,cash:s.company.cash,debt:s.loan.balance,ships:1+s.fleet.length,people:s.company.crew.length,
       delivered:s.stats.missionsSucceeded,oreSold:sites.reduce((n,k)=>n+k.received,0),jobOre:total('contractOre'),
       independentOre:total('localOre'),kits:total('made'),service:total('service'),hulls:total('hull'),racks:total('stock')};
   }
@@ -93,6 +116,11 @@ for (const workPolicy of policies.length ? policies : ['mixed', 'recovery', 'pub
   const advance = s.advanceDay.bind(s);
   s.advanceDay = () => {
     const before = s.day, r = advance();
+    if (digging && s.mining.claims.carrow?.sold) {
+      bot.workPolicy = 'mining';
+      bot.extractionOnly = drill;
+      bot.compareTerms = workPolicy === 'prospector';
+    }
     if (before !== s.day && (s.day - 1) % 365 === 0) checkpoints.push(snapshot());
     return r;
   };
@@ -100,6 +128,7 @@ for (const workPolicy of policies.length ? policies : ['mixed', 'recovery', 'pub
   assert.deepEqual(report.invariantFailures.map(x => x.reasons), []);
   assert.deepEqual(industryProblems(s), []);
   const loaded=Game.fromSave(JSON.parse(JSON.stringify(s.toSave())));
+  assert.deepEqual(loaded.firmBooks,s.firmBooks);
   assert.deepEqual(loaded.mining.kilns,s.mining.kilns);
   assert.equal(loaded.company.cash,s.company.cash);
   const end=snapshot();

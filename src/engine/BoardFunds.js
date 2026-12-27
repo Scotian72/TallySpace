@@ -3,7 +3,8 @@ import { CONTRACT_TYPES } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
 
 // Ring-fence the maximum bill before departure. Ordinary company jobs draw
-// directly on carrier accounts where available. Other desks have capped grants.
+// directly on their operating accounts. Only anonymous public postings
+// and legacy sponsors outside the company register use capped grants.
 const limit = 90000;
 export function loadFunds(raw, day) {
   return Object.fromEntries(Object.entries(raw ?? {}).filter(([key, fund]) =>
@@ -17,11 +18,13 @@ export function quote(s, c, view = s) {
   const carrier = Object.hasOwn(COMPANY_CARRIERS, c.companyId) && COMPANY_CARRIERS[c.companyId];
   const accounts = carrier && s.demand?.[carrier.route]?.accounts;
   const fund = s.boardFunds[key];
-  const cash = accounts ? accounts[carrier.key] : fund ? Math.min(limit, fund.balance + 2400 * (s.day - fund.day)) : limit;
+  const firm = Object.hasOwn(s.firmBooks ?? {}, c.companyId) ? s.firmBooks[c.companyId] : null;
+  const cash = accounts ? accounts[carrier.key] : firm ? firm.cash : fund ? Math.min(limit, fund.balance + 2400 * (s.day - fund.day)) : limit;
   const rule = CONTRACT_TYPES[c.type];
   const reserved = Math.ceil(view.getContractPayout(c) * 1.15 * (1 + Math.max(rule?.salvageBonus ?? 0, rule?.strike?.bonus ?? 0)));
   return { cash, reserved, blocked: cash < reserved, change(delta) {
     if (accounts) accounts[carrier.key] += delta;
+    else if (firm) firm.cash += delta;
     else s.boardFunds[key] = { balance: Math.min(limit, cash + delta), day: s.day };
   } };
 }
@@ -41,5 +44,10 @@ export function cap(c, amount) {
 export function settle(s, c, paid) {
   if (!Number.isSafeInteger(c.boardHold) || c.boardHold <= 0) return;
   quote(s, c)?.change(Math.max(0, c.boardHold - paid));
+  if (Object.hasOwn(s.firmBooks ?? {}, c.companyId)) {
+    const r = s.firmBooks[c.companyId];
+    r.fees += Math.max(0,Math.min(paid,c.boardHold));
+    r.wear = Math.min(100,r.wear+2);
+  }
   delete c.boardHold;
 }

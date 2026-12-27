@@ -1,3 +1,4 @@
+import { partnerBid, settlePartner } from './CompanyEconomy.js';
 import { SPECIALIST_CAREERS, SPECIALIST_FUNDS, SPECIALIST_ROTATION_DAYS } from '../data/specialistWork.js';
 import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES } from '../data/rules.js';
 import { REGIONS, REGIONAL_WORK } from '../data/regions.js';
@@ -81,15 +82,20 @@ function localRng(seed, port, kind, cycle, slot) {
 }
 
 function officesAt(port) {
-  return [
+  const offices = [
     ...Object.entries(SPECIALIST_CAREERS).map(([kind, career]) => [kind, career.jobs]),
     ...['regional', 'shadow'].map((kind) => [kind, Object.entries(brokers[port.region] ?? {})
       .filter(([type, id]) => (id === port.id || (kind === 'shadow' && (Object.hasOwn(SHADOW_PORTS, port.id) || (type === 'Smuggling' && port.connectedSystems.some(id => Object.hasOwn(SHADOW_PORTS, id)))))) && isShadow(type) === (kind === 'shadow'))
       .map(([type]) => ({ type, title: kind === 'shadow' ? 'Off-book commission' : 'Regional commission' }))])
-  ].filter(([, jobs]) => jobs.length);
+  ];
+  // Append to keep the IDs of earlier regional bookings stable across saves.
+  const regional = offices.find(([kind]) => kind === 'regional')[1];
+  if (CONTRACT_TYPES.Mining.offered(port) && !regional.some(job => job.type === 'Mining'))
+    regional.push({type:'Mining', title:'Local extraction contract'});
+  return offices.filter(([, jobs]) => jobs.length);
 }
 
-export function commissionOffers(s) {
+export function commissionOffers(s, fullOnly = false) {
   const { ship, day } = s;
   if (ship.travelPlan || !stations.has(ship.location)) return [];
   const origin = systemById[ship.location];
@@ -113,6 +119,7 @@ export function commissionOffers(s) {
       const desk = new ContractBoard({ rng, systemsById: systemById });
       const job = desk.generateContract(day, origin, s.reputation, world, { to, kind: type, cargo: brief ? rng.pick(brief) : undefined });
       delete job.companyId;
+      const partner = s.setupChoices?.tiered && partnerBid(s,origin.region,type);
       if (specialist || (kind === 'shadow' && s.setupChoices?.tiered)) {
         const long = slot === 1;
         job.risk = bound(job.risk + (long ? 5 : -17), long ? 40 : 12, long ? 85 : 53);
@@ -125,16 +132,40 @@ export function commissionOffers(s) {
           * specialtyRate * standingRate * (1 + rng.int(-5, 5) / 100));
         if (s.setupChoices?.tiered) {
           // Underwriters pay for new chart data. Recovery work includes a breaker yard commission.
-          const rate = { salvager: .82, hunter: .87, surveyor: 1.06, shadow: 1.17 }[kind] ?? 1;
+          const rate = { salvager: .91, hunter: .87, surveyor: 1.06, shadow: type === 'Piracy' ? 1.34 : 1.19 }[kind] ?? 1;
           job.payout = Math.round(job.payout * rate) + (gates.length ? 4600 : 0);
         }
         job.notes = specialtyRate > 1 ? ['Local specialty funding · +8%'] : [];
       }
+      if (s.setupChoices?.tiered && (kind === 'salvager' || type === 'Mining' || type === 'Piracy')) {
+        // Repeat clients pay for proven work. The regional desk still has to
+        // reserve the whole payment, including its largest possible bonus.
+        const proven = kind === 'salvager' ? fund.completed : fund.specialtyWins ?? 0;
+        const step = Math.min(3, Math.floor(proven / 50));
+        const percent = step * (kind === 'salvager' ? 7 : 5);
+        if (percent) {
+          job.payout = Math.round(job.payout * (1 + percent/100));
+          job.notes.push('Repeat client · +' + percent + '% included');
+        }
+      }
+      if (partner) {
+        job.payout += partner.fee;
+        job.notes.push((partner.raid ? 'Target shipment · ' : 'Recovery buyer · ') + partner.name + ' · ' + partner.fee + ' GT included');
+      }
       if (gates.length) job.notes.push('Cross-region survey · 4,600 GT premium included');
       const rules = CONTRACT_TYPES[type];
-      const reserved = Math.ceil(job.payout * (1.1 + Math.max(rules.salvageBonus ?? 0, rules.strike?.bonus ?? 0)));
-      return [{ ...job, id: `SW-${origin.id}-${kind}-${cycle}-${slot}`, expiryDay: (cycle + 1) * SPECIALIST_ROTATION_DAYS,
-        commission: { key, kind, region: origin.region, cycle, reserved }, office: specialist?.office ?? (kind === 'shadow' ? 'Off-book contacts' : 'Regional broker'),
+      // Two quotes on the same booking. Taking either closes both. The
+      // customer escrows a fixed fee instead of insuring a partial result.
+      const atRisk = fullOnly && s.setupChoices?.tiered && ship.templateId !== 'skiff'
+        && (type === 'Mining' || type === 'Piracy');
+      if (atRisk) {
+        const target = type === 'Mining' ? 6500 + job.durationDays*3800 + job.risk*55 : 0;
+        job.payout = Math.min(fund.capacity,Math.max(target,Math.round(job.payout*1.55)));
+        job.notes.push('Success only · No advance, partial pay or extra bonus');
+      }
+      const reserved = atRisk ? job.payout : Math.ceil(job.payout * (1.1 + Math.max(rules.salvageBonus ?? 0, rules.strike?.bonus ?? 0)));
+      return [{ ...job, id: `SW-${origin.id}-${kind}-${cycle}-${slot}${atRisk ? '-full' : ''}`, expiryDay: (cycle + 1) * SPECIALIST_ROTATION_DAYS,
+        commission: { key, kind, region: origin.region, cycle, reserved, ...(atRisk ? {fullOnly:true} : {}), ...(partner ? {partner} : {}) }, office: specialist?.office ?? (kind === 'shadow' ? 'Off-book contacts' : 'Regional broker'),
         commissionTitle: title, fund: fund.balance, sponsorIssue: fund.balance < reserved ? 'The sponsor lacks the funds to cover this commission.' : null,
         ...(kind === 'shadow' ? { shadowBroker: 'Regional contacts' } : {}) }];
     });
@@ -156,9 +187,13 @@ export function finishCommission(s, contract, result, paid) {
   if (item?.id !== contract.id) return;
   const { region, kind, reserved } = item;
   const account = accountView(s.specialistWork, region, kind, s.day);
-  account.balance = Math.min(account.capacity, account.balance + reserved - count(paid, reserved));
+  const recovered = result === 'SUCCESS' ? settlePartner(s,contract,count(paid,reserved)) : 0;
+  account.balance = Math.min(account.capacity, account.balance + reserved - count(paid, reserved) + recovered);
   account.paid += count(paid, reserved);
-  if (result === 'SUCCESS') account.completed += 1;
+  if (result === 'SUCCESS') {
+    account.completed += 1;
+    if (contract.type === 'Mining' || contract.type === 'Piracy') account.specialtyWins = (account.specialtyWins ?? 0) + 1;
+  }
   if (result === 'FAILURE') account.failed += 1;
   s.specialistWork.accounts[accountKey(region, kind)] = account;
   s.specialistWork.reservation = null;
@@ -172,7 +207,7 @@ export function loadSpecialistWork(raw, day, active) {
     if (!saved || !Number.isInteger(saved.day) || saved.day < 1 || saved.day > day) continue;
     const terms = fundTerms(region, kind);
     book.accounts[key] = { ...terms, balance: count(saved.balance, terms.capacity), paid: count(saved.paid),
-      completed: count(saved.completed), failed: count(saved.failed), day: saved.day };
+      completed: count(saved.completed), ...(saved.specialtyWins ? {specialtyWins:count(saved.specialtyWins,count(saved.completed))} : {}), failed: count(saved.failed), day: saved.day };
   }
   const cycle = cycleAt(day);
   for (const port of publicPorts) for (const [kind, jobs] of officesAt(port)) jobs.forEach((_, slot) => {

@@ -107,6 +107,27 @@ function factionProfile(s, f, companies) {
       ${list('Companies based at their ports', companies.filter((c) => f.stations.includes(c.home)).map((c) => profileLink('company', c.id, c.name)))}</div></div>`;
 }
 
+function companyLedger(s, id, operation) {
+  const b = s.getCompanyAccounts(id);
+  if (!b || operation?.model === 'closed') return '';
+  const service = b.suspended ? 'New work suspended' : b.due ? 'Service due' : 'In service';
+  return `<section class="works firm-ledger">
+    <h4>Operating account · ${money(b.cash)} available</h4>
+    <dl>
+      <div><dt>${operation ? 'Ships' : 'Operating units'}</dt><dd>${b.units} active · ${money(b.invested)} invested</dd>
+      <dd>${esc(b.decision)}${b.ready ? ' · ready day ' + b.ready : ''}</dd></div>
+      <div><dt class="${b.due ? 'bad' : ''}">${service}</dt><dd>${b.wear}% wear · ${b.service} services</dd>
+      <dd>${money(b.spent)} spent · ${b.kits} local kits</dd></div>
+    </dl>
+    <p class="subtext">Reviewed weekly · Service due at 70% wear. At 95% new postings stop until repairs clear.</p>
+    <details><summary>Trading history</summary>
+      ${!operation ? `<p>Local sales ${money(b.sales)} · Operating bills paid ${money(b.overhead)} · Equipment sold ${b.sold}</p>
+      <p>Ore premiums ${money(b.ore)} · Salvage purchases ${money(b.recovered)} · Raiding losses ${money(b.raided)}</p>` : ''}
+      <p>Contract Centre payouts ${money(b.fees)} · Accepted fees are reserved before departure.</p>
+    </details>
+  </section>`;
+}
+
 function companyProfile(s, company, factions) {
   const operation = carrierOperation(s, company.id);
   const route = DEMAND_ROUTES.find(({ id }) => operation?.route === id);
@@ -121,6 +142,7 @@ function companyProfile(s, company, factions) {
     <p>Registered in ${chart(company.home, port(company.home))}, ${profileLink('region', systemById[company.home].region, REGIONS[systemById[company.home].region].name)}.
     ${faction ? `Port authority ${profileLink('faction', faction.id, faction.name)}.` : ''}</p>
     <p class="subtext">Public registry · ${esc(services)}</p>
+    ${companyLedger(s,company.id,operation)}
     ${knownRoute ? `<p><strong>Registered lane</strong> · ${chart(route.from, port(route.from))} to ${chart(route.to, port(route.to))} · ${operation.model === 'closed' ? 'Closed' : operation.holdsRoute ? 'Holds first call' : operation.model === 'escort' ? 'Escort service' : 'Freight carrier'}</p>` : ''}
     ${list('Branch offices', branches.map((id) => chart(id, port(id))))}
     ${update ? `<p class="subtext">Lane bulletin · Day ${update.day} · ${esc(update.text)}</p>` : ''}

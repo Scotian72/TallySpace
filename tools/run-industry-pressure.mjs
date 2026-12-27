@@ -5,6 +5,8 @@ import { newMiningPatrolGame } from './helpers.mjs';
 import { industryProblems } from '../src/engine/Industry.js';
 import { ORE_REFINERIES } from '../src/data/mining.js';
 
+const horizon = Number(process.argv[2] ?? 180);
+assert.ok(Number.isInteger(horizon) && horizon >= 1 && horizon <= 730);
 function tick(s) {
   const day = s.day;
   for (let i = 0; i < 50 && s.day === day; i++) {
@@ -33,7 +35,7 @@ for (const seed of [1234, 1235, 1236]) {
       if (watch) order(s.fleetCommandAction('mining-watch','assign','cinder-belt',s.fleetCommand.groups[0].id));
       const beginning = s.day, opening = s.company.cash;
       let full = 0, low = Infinity;
-      while (s.day < beginning + 180 && s.status !== 'lost') {
+      while (s.day < beginning + horizon && s.status !== 'lost') {
         tick(s);
         const k = s.mining.kilns['tern-kilns'];
         if (k.line.stock === 16) full++;
@@ -51,8 +53,10 @@ for (const seed of [1234, 1235, 1236]) {
       const mineNet = receipts - expenses - patrol;
       assert.equal(k.line.made,k.line.stock+k.line.hull+k.line.service);
       assert.equal(renewed,(k.line.service+k.line.hull)*690);
-      if (miners === 2 && !split) assert.ok(renewed > ORE_REFINERIES['tern-kilns'].orders && full > 0);
-      console.log(JSON.stringify({seed,miners,mode,days:s.day-beginning,status:s.status,receipts,expenses,patrol,mineNet,cashChange:s.company.cash-opening,
+      if (horizon === 180 && miners === 2 && !split) assert.ok(renewed > ORE_REFINERIES['tern-kilns'].orders && full > 0);
+      const premiums = Object.values(s.firmBooks).reduce((n,r)=>n+r.ore,0);
+      assert.ok(premiums <= receipts);
+      console.log(JSON.stringify({seed,miners,mode,horizon,premiums,days:s.day-beginning,status:s.status,receipts,expenses,patrol,mineNet,cashChange:s.company.cash-opening,
         sold:claims.reduce((n,c)=>n+c.sold,0),lost:claims.reduce((n,c)=>n+c.lost,0),
         tern:k.received,local:k.line.localOre,full,low,value,renewed,stock:k.line.stock}));
     }

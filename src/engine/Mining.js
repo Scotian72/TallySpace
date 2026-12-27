@@ -13,6 +13,7 @@ import { miningDronesReady, useMiningDrones } from './FlightEquipment.js';
 import * as Fleet from './Fleet.js';
 import * as Reach from './Reach.js';
 import { tollFor } from './Regions.js';
+import { oreBid, payOreBid } from './CompanyEconomy.js';
 import { freshPlant, loadLine, shift, worksView } from './Industry.js';
 import { holdFree, see } from './Trade.js';
 import { standingWith, ownerOf } from './Factions.js';
@@ -175,7 +176,9 @@ export function saleQuote(s, id, port, available) {
   // Keep enough cash to process the ore already paid for, including this load.
   const spendable = Math.max(0, state.cash - state.feed * RULES.processCost);
   const units = Math.min(available, room, Math.floor(spendable / (price + RULES.processCost)));
-  return { port, room, price, units, total: units * price, ...state, line: worksView(s, port, state), capacity: spec.bin, product: spec.product };
+  const bid = oreBid(s,port,state);
+  const premium = bid ? Math.min(units,bid.units)*bid.rate : 0;
+  return { port, room, price, units, bid, premium, total: units * price + premium, ...state, line: worksView(s, port, state), capacity: spec.bin, product: spec.product };
 }
 
 function sell(s, id, claim, cargo, port, channel, entry = null) {
@@ -185,7 +188,8 @@ function sell(s, id, claim, cargo, port, channel, entry = null) {
   state.feed += quote.units;
   state.received += quote.units;
   (state.line ??= loadLine(port)).lastDelivery = s.day;
-  state.cash -= quote.total;
+  state.cash -= quote.total - quote.premium;
+  payOreBid(s,quote.bid,quote.units);
   cargo.cargo -= quote.units;
   claim[channel].receipts += quote.total;
   claim.sold += quote.units;
@@ -194,7 +198,7 @@ function sell(s, id, claim, cargo, port, channel, entry = null) {
     s.company.cash += quote.total;
     bookFlagshipFinance(s, { tradeSell: quote.total });
   }
-  report(s, claim, `${entry?.ship.name ?? s.ship.name} sold ${quote.units} ore to ${short(port)} for ${formatTallies(quote.total)}.`);
+  report(s, claim, `${entry?.ship.name ?? s.ship.name} sold ${quote.units} ore to ${short(port)} for ${formatTallies(quote.total)}.${quote.premium ? ` Includes ${formatTallies(quote.premium)} from ${quote.bid.name}.` : ''}`);
   return quote;
 }
 

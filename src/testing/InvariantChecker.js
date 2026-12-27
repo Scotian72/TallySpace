@@ -17,6 +17,7 @@ import { recoveryProblems } from '../engine/ShipRecovery.js';
 import { debtProblems } from '../engine/DebtRecovery.js';
 import { pursuitProblems } from '../engine/RecoveryPursuit.js';
 import { fittingProblems } from '../engine/FittingMarket.js';
+import { businessProblems } from '../engine/CompanyEconomy.js';
 import { industryProblems } from '../engine/Industry.js';
 import { miningProblems } from '../engine/Mining.js';
 import { expeditionProblems } from '../engine/SurveyExpeditions.js';
@@ -93,7 +94,7 @@ export function runInvariantChecks(ctx) {
     failures.push(...chainProblems(session), ...specialistProblems(session));
     failures.push(...fleetCommandProblems(session));
     failures.push(...assistanceProblems(session), ...publicDistressProblems(session));
-    failures.push(...recoveryProblems(session), ...debtProblems(session), ...pursuitProblems(session), ...fittingProblems(session), ...miningProblems(session), ...industryProblems(session), ...expeditionProblems(session), ...unchartedProblems(session), ...wageProblems(session));
+    failures.push(...recoveryProblems(session), ...debtProblems(session), ...pursuitProblems(session), ...fittingProblems(session), ...miningProblems(session), ...industryProblems(session), ...businessProblems(session), ...expeditionProblems(session), ...unchartedProblems(session), ...wageProblems(session));
     failures.push(...hangarProblems(session));
     for (const entry of session.fleet) {
       if (entry.ship.hangar) failures.push(...hangarProblems(session.fleetView(entry)));

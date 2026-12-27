@@ -372,6 +372,12 @@ export default class AutoplayBot {
     if (this.workPolicy === 'survey' && !saving && ship.compartments.sensors < 56 && company.cash > s.getRepairQuote('SENSORS').fullCost + 4000) {
       if (this.act('CALIBRATE', s.repairShip('SENSORS')).ok) return;
     }
+    if (careful && !saving && !ship.yardWork && ['recovery','mining','outlaw'].includes(this.workPolicy)) {
+      const scope = this.workPolicy === 'outlaw' ? 'WEAPONS' : 'INDUSTRIAL';
+      const quote = s.getRepairQuote(scope);
+      if (quote.keys.some(k => ship.compartments[k] < 63) && company.cash > quote.fullCost + 4500 &&
+          this.act('SERVICE_' + scope,s.repairShip(scope)).ok) return;
+    }
     const repairBelow = careful ? (saving || recovering ? 50 : 70) : 22;
     const worstSystem = Math.min(...['hull', 'engines', 'lifeSupport', 'reactor'].map((k) => ship.compartments[k] ?? 100));
     if ((ship.integrity < repairBelow || (careful && worstSystem < (saving || recovering ? 40 : 55))) && company.cash > 2000) {
@@ -382,7 +388,7 @@ export default class AutoplayBot {
       if (this.act('REST', s.restCrew()).ok) this.report.restsPerformed += 1;
     }
     const staffingTarget = recovering ? ship.minCrew : (ship.optimalCrew ?? ship.minCrew ?? 1) * (careful ? 0.7 : 0.5);
-    if (!saving && s.activeCrew().length < staffingTarget && company.crew.length < ship.maxCrew
+    if (!saving && (!this.leanStaff || company.crew.length < Math.max(ship.minCrew+2,Math.ceil(staffingTarget))) && s.activeCrew().length < staffingTarget && company.crew.length < ship.maxCrew
       && company.cash > (recovering ? 500 : 3000)) {
       const applicant = this.exerciseCareer && !saving ? s.getHiringBoard().applicants.find(({ port, signing }) =>
         port === ship.location && company.cash >= this.reserve() + signing) : null;
@@ -457,7 +463,8 @@ export default class AutoplayBot {
     // Nothing worth taking here: head somewhere with work (a yard if we're
     // saving for an upgrade), unless sitting tight is cheaper.
     const options = (s.currentSystem?.connectedSystems ?? []).filter((id) => s.laneOpen(s.ship.location, id)).map((id) => systemById[id]);
-    const next = options.sort((a, b) => s.securityOf(b.id) - s.securityOf(a.id) + (b.yard ? 10 : 0) - (a.yard ? 10 : 0))[0];
+    const orePort = this.extractionOnly && options.find(port => CONTRACT_TYPES.Mining.offered(port));
+    const next = orePort || options.sort((a, b) => s.securityOf(b.id) - s.securityOf(a.id) + (b.yard ? 10 : 0) - (a.yard ? 10 : 0))[0];
     if (next && !ship.activeContract) {
       const days = s.voyageDaysFor(next.id, s.laneDays(s.currentSystem, next));
       const canLaunch = !s.getLaunchBlocker(s.getVoyageFuel(days));
@@ -1140,9 +1147,11 @@ export default class AutoplayBot {
     const repairRate = s.getRepairQuote('HULL').costPerPoint;
     const policy = this.workPolicy;
     const board = policy === 'public' ? s.contractBoard.contracts : [...s.contractBoard.contracts, ...s.getCommissionOffers()];
+    if (this.compareTerms) board.push(...s.getCommissionOffers(true).filter(c=>c.commission.fullOnly));
     const scored = board
+      .filter(c => !this.extractionOnly || c.type === 'Mining')
       .filter(c => policy === 'public' || policy === 'mixed' || (policy === 'survey' ? ['Scouting','Survey','Prospecting']
-        : policy === 'recovery' ? ['Salvage Lead','Scrapping','Mining'] : ['Smuggling','Piracy']).includes(c.type))
+        : policy === 'recovery' || policy === 'mining' ? ['Salvage Lead','Scrapping','Mining'] : ['Smuggling','Piracy']).includes(c.type))
       .filter((c) => !destination || c.destination === destination)
       .map((offer) => {
         const lead = this.style === 'careful' && s.setupChoices.tiered && !this.exerciseCareer
@@ -1150,6 +1159,7 @@ export default class AutoplayBot {
         const c = lead ? { ...offer, jobLead: lead } : offer;
         return { c, q: s.getContractQuote(c) };
       })
+      .filter(({c,q}) => !this.selectiveRaids || c.type !== 'Piracy' || (q.chance >= 70 && s.heat < 10))
       .filter(({ c, q }) => !q.blocker && (this.style === 'reckless' || !q.illegal || policy === 'outlaw' || Boolean(s.debtRecovery.opened && c.shadowBroker)))
       .map(({ c, q }) => {
         if (this.style === 'reckless') return { contract: c, score: q.payout };
@@ -1157,7 +1167,7 @@ export default class AutoplayBot {
         const score = q.expected - q.wages - q.fuelCost - q.robotCost - q.provisionCost - q.toll - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
         const homeward = !Derelict.isAdrift(s) ? 1 : c.destination === DERELICT_RULES.station ? 1.8 : systemById[DERELICT_RULES.station].connectedSystems.includes(c.destination) ? 1 : 0.6;
         const trial = operatingEligible(s) && !s.serviceBook.termsProven && !s.serviceBook.active && isCorridorTrial(c);
-        return { contract: c, score: (score / q.days) * (score > 0 ? homeward * (trial ? 1.35 : 1) : 1) };
+        return { contract: c, score: (score / q.days) * (policy === 'mining' && c.type === 'Mining' ? 4 : policy === 'outlaw' && c.type === 'Piracy' && !this.selectiveRaids && s.heat < 25 ? 2 : 1) * (score > 0 ? homeward * (trial ? 1.35 : 1) : 1) };
       })
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score);

@@ -123,6 +123,12 @@ export function validateSave(input) {
     data.contractBoard = { contracts: [], lastRefreshDay: 0, nextId: 1 };
     repairs.push('contract board rebuilt');
   }
+  // Per-firm balances and ship orders are bounded in loadBooks. Reject an
+  // invalid container before migrating older Contract Centre grants.
+  if (data.firmBooks != null && (typeof data.firmBooks !== 'object' || Array.isArray(data.firmBooks))) {
+    delete data.firmBooks;
+    repairs.push('business ledger rebuilt');
+  }
   for (const port of Object.keys(ORE_REFINERIES)) {
     const k = data.mining?.kilns?.[port];
     if (k && typeof k === 'object' && k.line) {

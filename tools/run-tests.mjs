@@ -2,6 +2,10 @@
 // Regression tests for the engine. No dependencies, no browser needed.
 import assert from 'node:assert/strict';
 import * as Pursuit from '../src/engine/RecoveryPursuit.js';
+import * as Firms from '../src/engine/CompanyEconomy.js';
+import * as Commissions from '../src/engine/SpecialistWork.js';
+import * as CompanyFunds from '../src/engine/BoardFunds.js';
+import { freightFirms as operatingFirms } from '../src/engine/CarrierCompetition.js';
 import * as Industry from '../src/engine/Industry.js';
 import * as Commerce from '../src/engine/FrontierCommerce.js';
 import * as Mining from '../src/engine/Mining.js';
@@ -12049,6 +12053,230 @@ test('IND5 excessive supply stops the line. Removing real kits permits productio
   assert.ok(k.line.service > 0 && k.feed < feed);
   k.cash = 1;
   assert.equal(Mining.saleQuote(s,'ember',port,50).units,0);
+});
+
+test('COE1 named contracts reserve real company cash and refund only the unused fee after reload', () => {
+  const s = newDerelictGame({tiered:true});
+  const c = {...s.contractBoard.contracts[0],id:'CT-9001',companyId:'arclight-refit'};
+  const row = s.firmBooks[c.companyId], balance = row.cash;
+  CompanyFunds.reserve(s,c);
+  assert.ok(c.boardHold > 0);
+  assert.equal(row.cash,balance-c.boardHold);
+  assert.equal(s.boardFunds['firm:arclight-refit'],undefined);
+  const loaded = roundTrip(s);
+  const paid = Math.floor(c.boardHold/2);
+  CompanyFunds.settle(loaded,c,paid);
+  CompanyFunds.settle(loaded,c,paid);
+  assert.equal(loaded.getCompanyAccounts(c.companyId).cash,balance-paid);
+  assert.equal(loaded.getCompanyAccounts(c.companyId).fees,paid);
+  row.cash = 0;
+  assert.equal(companyCanPost(s,c.companyId,c.type),false);
+  assert.equal(CompanyFunds.quote(s,c).blocked,true);
+});
+
+test('COE2 weekly review fits real kits, debits the existing carrier account and never repeats on reload', () => {
+  const s = newTestGame();
+  s.day = 7;
+  const k = s.mining.kilns['arclight-yard'] = Industry.freshPlant('arclight-yard');
+  k.output = 6;
+  k.line.stock = k.line.made = 3;
+  k.orders -= 2070;
+  const op = s.demand.vesta;
+  const opening = op.accounts.primary;
+  s.firmBooks.marrow.wear = 85;
+  op.competition.firms.primary.review = 21;
+  Firms.reviewCompanies(s);
+  assert.equal(op.accounts.primary,opening-690);
+  assert.equal(s.getCompanyAccounts('marrow').cash,op.accounts.primary);
+  assert.equal(s.firmBooks.marrow.cash,null);
+  assert.equal(s.firmBooks.marrow.kits,1);
+  assert.equal(k.line.stock,2);
+  assert.equal(k.orders,ORE_REFINERIES['arclight-yard'].orders-1380);
+  const loaded = roundTrip(s);
+  Firms.reviewCompanies(loaded);
+  assert.deepEqual(loaded.firmBooks,s.firmBooks);
+  assert.equal(loaded.demand.vesta.accounts.primary,opening-690);
+});
+
+test('COE3 maintenance suspends new carrier bids until service clears', () => {
+  const s = newTestGame();
+  const lane = s.demand.vesta;
+  const route = DEMAND_ROUTES.find(r=>r.id==='vesta');
+  s.firmBooks.marrow.wear = 99;
+  lane.accounts.primary = 0;
+  s.day = 7;
+  Firms.reviewCompanies(s);
+  assert.equal(s.getCompanyAccounts('marrow').suspended,true);
+  assert.equal(companyCanPost(s,'marrow','Freight'),false);
+  assert.ok(!operatingFirms(s,route,lane.competition).includes('primary'));
+  lane.accounts.primary = 5000;
+  s.day += 7;
+  Firms.reviewCompanies(s);
+  assert.equal(lane.accounts.primary,3880);
+  assert.equal(s.firmBooks.marrow.wear,0);
+  assert.ok(operatingFirms(s,route,lane.competition).includes('primary'));
+});
+
+test('COE4 earned expansion has a delivery date and a cash squeeze can force a disposal', () => {
+  let s = newTestGame();
+  const id = 'arclight-refit';
+  for (s.day=7;s.day<700 && !s.firmBooks[id].ready;s.day+=7) Firms.reviewCompanies(s);
+  const pending = s.firmBooks[id];
+  assert.ok(pending.ready > s.day);
+  assert.equal(pending.units,1);
+  assert.equal(pending.bought,1);
+  s = roundTrip(s);
+  s.day = pending.ready;
+  Firms.reviewCompanies(s);
+  assert.equal(s.firmBooks[id].units,2);
+  assert.equal(s.firmBooks[id].ready,0);
+  s.firmBooks[id].cash = 0;
+  s.day += 7;
+  Firms.reviewCompanies(s);
+  assert.equal(s.firmBooks[id].sold,1);
+  assert.equal(s.firmBooks[id].units,1);
+  assert.ok(s.firmBooks[id].cash >= 9800);
+  assert.deepEqual(Firms.businessProblems(s),[]);
+});
+
+test('COE5 low-bin ore premiums pay from a real sponsor and stop at quota, reserve or saturation', () => {
+  const s = miningGame();
+  mineEmber(s);
+  assert.ok(s.miningAction('cut','ember').ok);
+  s.day += 2;
+  Mining.miningDay(s);
+  assert.ok(s.miningAction('load','ember').ok);
+  const port = 'tern-kilns';
+  s.ship.location = port;
+  const k = s.mining.kilns[port];
+  const r = s.firmBooks['ember-works'];
+  r.quota = 4;
+  const offer = Mining.saleQuote(s,'ember',port,s.getMiningCargo());
+  assert.equal(offer.bid.id,'ember-works');
+  assert.equal(offer.premium,144);
+  const till = k.cash, wallet = s.company.cash, sponsor = r.cash;
+  assert.ok(s.miningAction('sell','ember').ok);
+  assert.equal(k.cash,till-offer.units*offer.price);
+  assert.equal(s.company.cash,wallet+offer.total);
+  assert.equal(r.cash,sponsor-144);
+  assert.equal(r.quota,0);
+  assert.equal(r.ore,144);
+  assert.equal(Firms.oreBid(s,port,{feed:50}),null);
+  assert.equal(Firms.oreBid(s,port,{feed:0,line:{stock:12}}),null);
+  for (const desk of Object.values(s.firmBooks)) if (desk.cash !== null) desk.cash=16000;
+  assert.equal(Firms.oreBid(s,port,{feed:0}),null);
+});
+
+test('COE6 salvage purchases and pirate losses settle only after successful work, once', () => {
+  for (const type of ['Salvage Lead','Piracy']) for (const result of ['SUCCESS','FAILURE']) {
+    const s = newDerelictGame({tiered:true});
+    s.ship.location = 'hollow-drift';
+    const c = s.getCommissionOffers().find(o=>o.type===type);
+    const {partner,kind,region} = c.commission;
+    assert.ok(partner?.fee > 0 && c.notes.some(n=>n.includes(partner.name)));
+    const r = s.firmBooks[partner.id], cash = r.cash;
+    const paid = result === 'SUCCESS' ? c.payout : 0;
+    assert.ok(Commissions.bookCommission(s,c));
+    Commissions.finishCommission(s,c,result,paid);
+    Commissions.finishCommission(s,c,result,paid);
+    const taken = paid ? partner.fee : 0;
+    assert.equal(r.cash,cash-taken);
+    assert.equal(r[partner.raid?'raided':'recovered'],taken);
+    assert.equal(s.specialistWork.accounts[region+'/'+kind].balance,c.fund-paid+taken);
+  }
+});
+
+test('COE7 old firm grants migrate once and invalid maintenance records are bounded', () => {
+  const s = newTestGame(), data = s.toSave();
+  delete data.firmBooks;
+  data.boardFunds['firm:arclight-refit'] = {balance:1591,day:1};
+  const restored = GameSession.fromSave(data);
+  assert.equal(restored.firmBooks['arclight-refit'].cash,1591);
+  assert.equal(restored.boardFunds['firm:arclight-refit'],undefined);
+  assert.equal(Object.keys(restored.firmBooks).length,COMPANIES.length);
+  const bad = restored.toSave();
+  Object.assign(bad.firmBooks['arclight-refit'],{wear:800,ready:-10,units:800,kits:3000,decision:'invalid',quota:99999});
+  const clean = GameSession.fromSave(bad);
+  assert.deepEqual(Firms.businessProblems(clean),[]);
+  assert.equal(clean.firmBooks['arclight-refit'].wear,100);
+  assert.equal(clean.firmBooks['arclight-refit'].kits,0);
+  assert.equal(clean.firmBooks['arclight-refit'].ready,0);
+  assert.deepEqual(roundTrip(clean).firmBooks,clean.firmBooks);
+});
+
+test('COE8 ship screen quotes every repair scope and the company dossier explains service', () => {
+  const s = atYardWithCash();
+  const ui = Object.create(UIController.prototype), panels = {};
+  ui.el = id => panels[id] ??= {};
+  ui.renderShip(s,s.getMetrics());
+  assert.match(panels['panel-ship'].innerHTML,/Calibrate sensors/);
+  assert.match(panels['panel-ship'].innerHTML,/Cargo and engineering bays/);
+  assert.match(profilesPanel(s,'company|arclight-refit'),/Operating account/);
+  assert.match(ui.companyRegistry(s),/wear/);
+  s.ship.compartments.cargoBay = 45;
+  s.ship.compartments.weaponsBay = 45;
+  assert.ok(s.repairShip('INDUSTRIAL').ok);
+  const loaded = roundTrip(s);
+  play(loaded,loaded.ship.yardWork.readyDay-loaded.day);
+  assert.equal(loaded.ship.compartments.cargoBay,100);
+  assert.equal(loaded.ship.compartments.weaponsBay,45);
+  assert.ok(loaded.repairShip('WEAPONS').ok);
+});
+
+function performanceGame() {
+  const g = newTestGame();
+  g.setupChoices = {...g.setupChoices,tiered:true};
+  g.ship.location = 'hollow-drift';
+  g.ship.modules = ['mining-rig'];
+  g.ship.fuel = g.getFuelCapacity();
+  return g;
+}
+
+test('COE9 standard and success-only quotes share a single slot and escrow across reload', () => {
+  for (const type of ['Mining','Piracy']) for (const result of ['SUCCESS','PARTIAL','FAILURE']) {
+    const g = performanceGame();
+    const normal = g.getCommissionOffers().find(c=>c.type===type);
+    const full = g.getCommissionOffers(true).find(c=>c.type===type);
+    assert.equal(normal.commission.key,full.commission.key);
+    assert.equal(normal.destination,full.destination);
+    assert.equal(normal.risk,full.risk);
+    assert.equal(normal.durationDays,full.durationDays);
+    assert.ok(full.payout > normal.payout && !normal.commission.fullOnly);
+    assert.equal(full.commission.reserved,full.payout);
+    assert.ok(g.getContractQuote(normal).advance > 0);
+    const q = g.getContractQuote(full);
+    assert.equal(q.advance,0);
+    assert.equal(q.expected,Math.round(q.payout*q.chance/100));
+    assert.ok(g.acceptContract(full.id).ok);
+    const s = roundTrip(g);
+    assert.equal(s.ship.activeContract.advance,0);
+    assert.ok(s.ship.activeContract.commission.fullOnly);
+    const cash = s.company.cash;
+    s.resolveContract(result);
+    assert.equal(s.company.cash-cash,result==='SUCCESS' ? q.payout : 0);
+    assert.equal(s.specialistWork.reservation,null);
+    s.ship.travelPlan = null;
+    assert.equal(s.findPostedContract(normal.id),undefined);
+    assert.equal(s.findPostedContract(full.id),undefined);
+  }
+});
+
+test('COE10 unfunded fixed fee is blocked and the desk shows the chosen terms', () => {
+  const s = performanceGame();
+  const ui = Object.create(UIController.prototype), panels = {};
+  ui.el = id => panels[id] ??= {};
+  ui.commissionFilter = 'regional';
+  ui.contractLeads = new Map();
+  ui.fullOnly = true;
+  ui.renderContracts(s);
+  assert.match(panels['panel-contracts'].innerHTML,/commission-terms/);
+  assert.match(panels['panel-contracts'].innerHTML,/No advance, partial pay or extra bonus/);
+  const c = s.getCommissionOffers(true).find(x=>x.type==='Mining');
+  const key = c.commission.region+'/'+c.commission.kind;
+  s.specialistWork.accounts[key] = {balance:c.payout-1,day:s.day};
+  assert.equal(s.acceptContract(c.id).ok,false);
+  assert.equal(s.specialistWork.reservation,null);
+  assert.equal(s.ship.travelPlan,null);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

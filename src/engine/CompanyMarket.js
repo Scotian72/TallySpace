@@ -1,3 +1,4 @@
+import { BUSINESS } from '../data/companyEconomy.js';
 import { COMPANY_CARRIERS } from '../data/companies.js';
 import { DEMAND_ROUTES } from '../data/demand.js';
 
@@ -19,6 +20,8 @@ export function carrierBranches(s, companyId) {
 }
 
 export function companyCanPost(s, companyId, type) {
+  const desk = s.firmBooks?.[companyId];
+  if (desk && (desk.wear >= BUSINESS.suspendAt || desk.cash === 0)) return false;
   const operation = carrierOperation(s, companyId);
   return !operation || operation.model === 'freight' || (operation.model === 'escort' && type === 'Escort');
 }

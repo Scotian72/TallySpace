@@ -95,6 +95,7 @@ import * as Derelict from './Derelict.js';
 import * as Course from './Course.js';
 import * as Combat from './Combat.js';
 import * as RaidResponse from './RaidResponse.js';
+import { loadBooks, reviewCompanies, companyAccounts, oreBid } from './CompanyEconomy.js';
 import * as BoardFunds from './BoardFunds.js';
 import * as Post from './OutlawPost.js';
 import * as PirateProtection from './PirateProtection.js';
@@ -124,12 +125,14 @@ const HISTORY_KEPT = 100; // ship history lines kept
 const QUARTER_DAYS = 90;
 const CRITICAL_SYSTEMS = ['hull', 'engines', 'lifeSupport', 'reactor'];
 const REPAIR_SCOPES = {
+  INDUSTRIAL: (key) => key === 'engineeringBay' || key === 'cargoBay',
+  WEAPONS: (key) => key === 'weaponsBay',
   SENSORS: (key) => key === 'sensors',
   HULL: (key) => key === 'hull',
   CRITICAL: (key) => CRITICAL_SYSTEMS.includes(key),
   ALL: () => true
 };
-export const REPAIR_LABELS = { SENSORS: 'Calibrate sensors', HULL: 'Hull patch', CRITICAL: 'Critical repairs', ALL: 'Repair all systems' };
+export const REPAIR_LABELS = { INDUSTRIAL: 'Cargo and engineering bays', WEAPONS: 'Weapons bay', SENSORS: 'Calibrate sensors', HULL: 'Hull patch', CRITICAL: 'Critical repairs', ALL: 'Repair all systems' };
 const LEDGER_KEYS = ['income', 'wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense', 'tradeBuy', 'tradeSell'];
 const ABANDON_REPUTATION = 4;
 
@@ -184,6 +187,7 @@ export default class GameSession {
     this.raidResponse = [];
     this.outlawPost = null;
     this.boardFunds = {};
+    this.firmBooks = loadBooks(null, this.day);
     this.pirateProtection = PirateProtection.newPirateProtection();
     this.frontierFreight = FrontierFreight.newFreight();
     this.colonySupply = ColonySupply.newSupplyRoutes();
@@ -474,6 +478,8 @@ export default class GameSession {
     s.raidResponse = RaidResponse.loadRaidResponse(data.raidResponse, s.day);
     s.outlawPost = Post.loadPost(data.outlawPost);
     s.boardFunds = BoardFunds.loadFunds(data.boardFunds, s.day);
+    s.firmBooks = loadBooks(data.firmBooks, s.day, s.boardFunds);
+    for (const key of Object.keys(s.boardFunds)) if (key.startsWith('firm:') && s.firmBooks[key.slice(5)]) delete s.boardFunds[key];
     s.pirateProtection = PirateProtection.loadProtection(data.pirateProtection, s.day);
     FrontierFreight.loadFreight(s, data.frontierFreight);
     s.companyHq = Hq.loadCompanyHq(data.companyHq, s.day, toCrew,
@@ -553,6 +559,7 @@ export default class GameSession {
       raidResponse: deepCopy(this.raidResponse),
       outlawPost: deepCopy(this.outlawPost),
       boardFunds: deepCopy(this.boardFunds),
+      firmBooks: deepCopy(this.firmBooks),
       pirateProtection: deepCopy(this.pirateProtection),
       frontierFreight: deepCopy(this.frontierFreight),
       colonySupply: deepCopy(this.colonySupply),
@@ -1618,7 +1625,12 @@ export default class GameSession {
     return null;
   }
   getServiceView() { return ServiceRoutes.serviceView(this); }
-  getIndustryView(region = this.region) { return regionalWorks(this, region); }
+  getCompanyAccounts(id) { return companyAccounts(this,id); }
+  getIndustryView(region = this.region) {
+    return regionalWorks(this, region).map(plant => ({
+      ...plant, bid: oreBid(this,plant.port,{feed:plant.feed,line:plant})
+    }));
+  }
   getMiningView(region = this.region) { return Mining.miningView(this, region); }
   getMiningCargo() { return Mining.carriedByPlayer(this); }
   getMiningPatrol(region) { return MiningPatrol.patrolView(this, region); }
@@ -1869,8 +1881,8 @@ export default class GameSession {
     const pPartial = Math.min(0.2, 1 - chance / 100);
     const pFail = Math.max(0, 1 - chance / 100 - pPartial);
     const warrant = Warrants.isWarrant(contract);
-    const advance = warrant ? 0 : Math.round(base * (Demand.isDemandContract(contract) ? Demand.advanceShare(contract) : ADVANCE_SHARE));
-    const partial = warrant ? 0 : Math.round(base * 0.55);
+    const advance = warrant || contract.commission?.fullOnly ? 0 : Math.round(base * (Demand.isDemandContract(contract) ? Demand.advanceShare(contract) : ADVANCE_SHARE));
+    const partial = warrant || contract.commission?.fullOnly ? 0 : Math.round(base * 0.55);
     const expected = Math.round(payout * chance / 100 + partial * pPartial + advance * pFail);
     const { skill, actor } = this.getContractSkill(contract);
     const rules = CONTRACT_TYPES[contract.type] ?? {};
@@ -1894,10 +1906,10 @@ export default class GameSession {
     return { ...this.getContractEconomics(contract), blocker: this.getContractBlocker(contract) };
   }
 
-  getCommissionOffers() { return Specialist.commissionOffers(this); }
+  getCommissionOffers(fullOnly = false) { return Specialist.commissionOffers(this, fullOnly); }
 
   findPostedContract(id) {
-    return id?.startsWith('SW-') ? this.getCommissionOffers().find((contract) => contract.id === id)
+    return id?.startsWith('SW-') ? this.getCommissionOffers(id.endsWith('-full')).find((contract) => contract.id === id)
       : this.contractBoard.contracts.find((contract) => contract.id === id);
   }
 
@@ -2004,7 +2016,7 @@ export default class GameSession {
     if (jobLead) active.jobLead = jobLead;
     // Clients pay a deposit up front; it's yours to keep even if the job fails.
     const warrant = Warrants.isWarrant(active);
-    active.advance = warrant ? 0 : Math.round(this.getContractPayout(active) * (demand ? Demand.advanceShare(active) : ADVANCE_SHARE));
+    active.advance = warrant || active.commission?.fullOnly ? 0 : Math.round(this.getContractPayout(active) * (demand ? Demand.advanceShare(active) : ADVANCE_SHARE));
     this.company.cash += active.advance;
     bookFlagshipFinance(this, { income: active.advance });
     FlightEquipment.useMiningDrones(this.ship, active);
@@ -2018,7 +2030,7 @@ export default class GameSession {
     ServiceRoutes.trialDeparture(this, active, days);
     if (fromChain) SupplyChain.awardChainContract(this);
     if (demand) Demand.departTender(this, demand, days);
-    const terms = warrant ? 'Escrow releases on confirmed capture.' : `${formatTallies(active.advance)} deposit received.`;
+    const terms = active.commission?.fullOnly ? 'Fixed fee only on full success.' : warrant ? 'Escrow releases on confirmed capture.' : `${formatTallies(active.advance)} deposit received.`;
     return this.say(`Contract accepted: ${active.type} to ${systemById[active.destination].short}. ${terms} Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll ${formatTallies(toll)}.` : ''}${provisionNote(stores)}${this.fuelMarginNote()}`);
   }
 
@@ -2059,7 +2071,7 @@ export default class GameSession {
     let paid = contract.advance ?? 0;
     if (result === 'SUCCESS') {
       let payout = this.getContractSuccessPayout(contract);
-      const bonus = warrant ? { mult: 1, note: '' } : Work.successBonus(rules, rng);
+      const bonus = warrant || contract.commission?.fullOnly ? { mult: 1, note: '' } : Work.successBonus(rules, rng);
       payout *= bonus.mult;
       if (Specialist.isCommission(contract)) payout = Math.min(payout, contract.commission.reserved);
       const extra = bonus.note + lawNote;
@@ -2075,7 +2087,7 @@ export default class GameSession {
       this.stats.missionsSucceeded += 1;
       this.say(`Contract complete: ${contract.type}. Paid ${formatTallies(payout)} in total (${formatTallies(due)} on delivery).${extra}`);
     } else if (result === 'PARTIAL') {
-      const payout = warrant ? 0 : BoardFunds.cap(contract, Math.round(this.getContractPayout(contract) * 0.55));
+      const payout = warrant || contract.commission?.fullOnly ? 0 : BoardFunds.cap(contract, Math.round(this.getContractPayout(contract) * 0.55));
       const due = Math.max(0, payout - (contract.advance ?? 0));
       paid += due;
       company.cash += due;
@@ -2085,7 +2097,8 @@ export default class GameSession {
       Work.jobWear(ship, rules, rng);
       if (!rules.illegal) this.changeReputation(1);
       this.stats.missionsPartial += 1;
-      if (!warrant) this.say(`Contract partial: ${contract.type}. Paid 55%: ${formatTallies(due)} on top of the deposit. Crew fatigue up.${lawNote}`);
+      if (contract.commission?.fullOnly) this.say(`Partial result on ${contract.type}. No payment under success-only terms.${lawNote}`);
+      else if (!warrant) this.say(`Contract partial: ${contract.type}. Paid 55%: ${formatTallies(due)} on top of the deposit. Crew fatigue up.${lawNote}`);
     } else {
       const damage = ship.applyDamage(rng.int(4, 14) * rules.damageMult * this.mod('damageMult'));
       company.crew.forEach((c) => { c.morale = clamp(c.morale - Math.max(1, rng.int(3, 9) - Math.round(c.resolve / 30))); });
@@ -2098,7 +2111,7 @@ export default class GameSession {
       }
       this.changeReputation(-4);
       this.stats.missionsFailed += 1;
-      this.say(`Contract failed: ${contract.type}. Only the deposit is paid. Hull integrity -${damage}.${injuryNote}${lawNote}`, false);
+      this.say(`Contract failed: ${contract.type}. ${contract.commission?.fullOnly ? 'No fee paid.' : 'Only the deposit is paid.'} Hull integrity -${damage}.${injuryNote}${lawNote}`, false);
     }
     CrewCareer.jobExperience(this, company.crew, ship, contract, result, decider, (...args) => this.grantXp(...args));
     Growth.contractGrowth(this, company.crew, ship, contract, result, decider);
@@ -2417,6 +2430,7 @@ export default class GameSession {
     Tugs.advanceTugs(this);
     Salvage.advanceSearches(this);
     SurveyExpeditions.closeLost(this);
+    reviewCompanies(this);
     Mining.miningDay(this);
     Outpost.supplyRegionalYards(this);
     ServiceRoutes.serviceDay(this);
@@ -2793,7 +2807,7 @@ export default class GameSession {
       recentFuelCost: this.getRecentSum('fuel'), recentRepairCost: this.getRecentSum('repair'),
       commandState: this.computeStatus(), progressPercent, headline, eta,
       jumpFuelCost: this.getJumpFuelCost(), dailyFuelBurn: this.getDailyFuelBurn(), fuelCapacity: this.getFuelCapacity(),
-      repairQuotes: { HULL: this.getRepairQuote('HULL'), CRITICAL: this.getRepairQuote('CRITICAL'), ALL: this.getRepairQuote('ALL') },
+      repairQuotes: Object.fromEntries(Object.keys(REPAIR_SCOPES).map(key => [key,this.getRepairQuote(key)])),
       restCost: this.getRestCost(),
       reputationTier: reputationTier(this.reputation),
       loanWeeksLeft: weeksRemaining(this.loan),

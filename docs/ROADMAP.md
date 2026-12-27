@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.0)
+## 1. Where things stand (v3.7.1)
+
+[Company finances and specialist careers](COMPANIES-v3.7.1.md) link named businesses to maintenance, local kit purchases, mining bids, salvage buyers and raiding losses. Next, let HQ forecast how many loads it can sell before a buyer saturates. Make it easy to stand down a patrol, change buyers or book paid work before the idle days consume a mine's margin.
 
 [Living industry](LIVING-ECONOMY-v3.7.0.md) connects claim sales, paid mining, 16 refineries, fabrication, colony parts and shipyard work. Next, put named customers behind weekly maintenance jobs, track their repair budgets and let carriers quote the factory haul. Test whether specialist operators can afford a patrol through the interval between deposits.
 
