@@ -5,9 +5,8 @@ import { SKIFF } from '../data/derelict.js';
 import { MODULES } from '../data/rules.js';
 import { operatorHullLimit } from '../data/fleetCommand.js';
 import { DECK_RULES, SMALL_CRAFT, compactHangar, smallCraftOf } from '../data/smallCraft.js';
-import { FRAMES } from '../data/shipyard.js';
 import { systemById } from '../data/systems.js';
-import { sanitizeShipName, tradeInValue } from './ShipBuilder.js';
+import { designRacks, sanitizeShipName, tradeInValue } from './ShipBuilder.js';
 import * as Fleet from './Fleet.js';
 import { onOreRoute } from './SupplyChain.js';
 import { routeAssignment } from './ServiceRoutes.js';
@@ -17,7 +16,7 @@ const within = (n, max, fallback = 0) => Number.isSafeInteger(n) && n >= 0 && n 
 const validFleetId = (id) => typeof id === 'string' && /^FS-[1-9]\d{0,6}$/.test(id);
 const crewName = (value) => typeof value === 'string' && value.length <= 140 ? value : null;
 const held = (bay) => bay?.state === 'berthed';
-const rackLimit = (s) => FRAMES[s.ship.design?.frame]?.racks ?? DECK_RULES.racks;
+const rackLimit = (s) => s.ship.design?.frame === 'petrel' ? 1 : designRacks(s.ship.design) || DECK_RULES.racks;
 const hasRecoveryCase = (s, bay) => s.shipRecovery?.some(({ hull }) => hull?.id === bay.fleetId && hull.ship?.registry === bay.registry);
 
 function deployedCraft(s, bay) {
@@ -31,6 +30,7 @@ function craftRecord(raw, day, spec) {
     name: sanitizeShipName(raw?.name, spec.defaultName),
     registry: typeof raw?.registry === 'string' ? raw.registry.slice(0, 30) : spec.registry ?? 'K-000',
     fuel: within(raw?.fuel, spec.fuelCapacity + 80, spec.startingFuel ?? spec.fuelCapacity),
+    ordnance: { decoys: within(raw?.ordnance?.decoys, 2, 2), missiles: 0, drones: 0 },
     compartments,
     modules: (Array.isArray(raw?.modules) ? raw.modules : []).filter((id) => Object.hasOwn(MODULES, id)).slice(0, spec.utilitySlots),
     quirks: (Array.isArray(raw?.quirks) ? raw.quirks : spec.quirks).filter((quirk) => typeof quirk === 'string').slice(0, 12),
@@ -66,11 +66,11 @@ function loadCraft(s, raw, bay) {
 }
 
 export function loadBay(s, raw) {
-  const compact = FRAMES[s.ship.design?.frame]?.flightDeck === true;
+  const compact = s.ship.templateId !== 'petrel' && designRacks(s.ship.design) > 0;
   if (!compact && (s.ship.templateId !== 'petrel' || raw?.templateId !== SKIFF.id)) return null;
   const bay = compact ? compactHangar() : loadCraft(s, raw, initialBay(raw.stored ?? raw, s.day));
   raw ??= {};
-  bay.refit = compact || raw.refit === true;
+  bay.refit = compact || (s.ship.design?.frame === 'petrel' ? designRacks(s.ship.design) > 0 : raw.refit === true);
   const slots = new Set();
   const registries = new Set(compact ? [] : [bay.registry]);
   const assigned = new Set();
@@ -103,7 +103,7 @@ export function loadBay(s, raw) {
 }
 
 export function restoreDeck(s) {
-  if (s.ship.hangar || FRAMES[s.ship.design?.frame]?.flightDeck) s.ship.hangar = loadBay(s, s.ship.hangar);
+  if (s.ship.hangar || designRacks(s.ship.design)) s.ship.hangar = loadBay(s, s.ship.hangar);
 }
 
 export function carrierCraft(s) {
@@ -319,6 +319,7 @@ function spend(s, amount, kind = 'otherExpense') {
 }
 
 export function refitDeck(s) {
+  if (s.ship.design?.frame === 'petrel' && !s.isFleetView) return s.refitShip('mission', 'deck');
   const blocker = refitBlocker(s);
   if (blocker) return s.say(blocker, false);
   spend(s, DECK_RULES.price);
@@ -448,8 +449,10 @@ export function sellSmallCraft(s, id) {
 export function deckView(s) {
   const bay = s.ship.hangar;
   if (!bay) return null;
+  const quote = s.ship.design?.frame === 'petrel' && !s.isFleetView ? s.quoteYardRefit('mission', 'deck') : null;
   return {
-    refit: bay.refit, refitCost: DECK_RULES.price, refitBlocker: refitBlocker(s), limit: rackLimit(s), capital: wingView(s),
+    refit: bay.refit, refitCost: quote?.price ?? DECK_RULES.price, refitDays: quote?.days,
+    refitBlocker: quote ? quote.blocker : refitBlocker(s), limit: rackLimit(s), capital: wingView(s),
     offers: Object.values(SMALL_CRAFT).map((spec) => ({ ...spec, blocker: purchaseBlocker(s, spec) })),
     craft: bay.craft.map((item) => {
       const entry = deployedCraft(s, item);

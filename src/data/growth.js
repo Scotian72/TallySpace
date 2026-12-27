@@ -60,6 +60,7 @@ export const GROWTH_RULES = {
 // Which jobs each officer post works on, beyond the skill that decides them.
 export const POST_JOBS = {
   pilot: ['Survey', 'Emergency Delivery', 'Scouting', 'Smuggling'],
+  navigator: ['Survey', 'Scouting', 'Emergency Delivery', 'Prospecting'],
   engineer: ['Salvage Lead', 'Mining', 'Scrapping', 'Prospecting'],
   security: ['Escort', 'Bounty Hunt', 'Piracy'],
   executive: ['Freight', 'Passenger', 'Escort', 'Emergency Delivery'],

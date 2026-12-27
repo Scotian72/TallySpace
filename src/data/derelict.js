@@ -36,7 +36,10 @@ export const pronounsOf = (c) => PRONOUNS[c?.pronouns] ?? PRONOUNS.they;
 export const FRIEND_SPECIALTIES = {
   pilot: { label: 'Pilot', post: 'pilot', attributes: { command: 50, navigation: 68, engineering: 50, tactical: 48 }, blurb: 'Can fly anything with a drive and a stick. Takes the Pilot post.' },
   engineer: { label: 'Engineer', post: 'engineer', attributes: { command: 48, navigation: 50, engineering: 70, tactical: 46 }, blurb: 'Kept the skiff alive this far. Takes the Chief Engineer post and works faster on the derelict.' },
-  security: { label: 'Security', post: 'security', attributes: { command: 52, navigation: 48, engineering: 48, tactical: 68 }, blurb: 'Ex-dock security; knows trouble before it starts. Takes the Security Chief post.' }
+  security: { label: 'Security', post: 'security', attributes: { command: 52, navigation: 48, engineering: 48, tactical: 68 }, blurb: 'Ex-dock security who takes charge at the airlock.' },
+  navigator: { label: 'Navigator', post: 'navigator', attributes: { command: 48, navigation: 70, engineering: 51, tactical: 44 }, blurb: 'Reads lane charts and keeps jump fuel in reserve.' },
+  science: { label: 'Survey technician', post: 'science', attributes: { command: 48, navigation: 67, engineering: 60, tactical: 43 }, blurb: 'Turns sensor contacts into useful survey data.' },
+  medic: { label: 'Medic', post: 'medic', attributes: { command: 50, navigation: 49, engineering: 66, tactical: 44 }, blurb: 'Keeps the crew fit and knows how to handle urgent medical freight.' }
 };
 
 export const DERELICT_RULES = {
@@ -51,6 +54,7 @@ export const DERELICT_RULES = {
   skiffCrewShare: 0.8,              // your own crew helps while docked at Hollow Drift
   partyWageShare: 0.6,              // Drift labourers working a wreck cost less than ship's crew
   yardPartsDiscount: 0.85,          // parts are cheaper at a shipyard
+  recoveryPartsRate: { easy: 0.65, normal: 0.72, hard: 0.82 },
   scrapAtDeorbit: { base: 8000, partsShare: 0.35 },
   stripNow: { base: 14000, partsShare: 0.5 },
   fragmentEveryDays: 4
@@ -84,8 +88,8 @@ export const PETREL = {
 // The skiff you arrive in. It ends up in her hangar.
 export const SKIFF = {
   id: 'skiff', defaultName: 'Shoestring', registry: 'HD-0915', hullClass: 'Five-berth Skiff', role: 'whatever pays',
-  minCrew: 2, optimalCrew: 4, maxCrew: 5, fuelCapacity: 60, startingFuel: 44, dailyFuel: 2, cargoCapacity: 50, utilitySlots: 2,
-  shipValue: 48000, contractScale: 0.75, quirks: ['Barely holding together', 'Nimble'],
+  minCrew: 2, optimalCrew: 4, maxCrew: 5, fuelCapacity: 60, startingFuel: 44, dailyFuel: 2, cargoCapacity: 32, utilitySlots: 2,
+  shipValue: 32000, contractScale: 0.46, quirks: ['Barely holding together', 'Nimble'],
   compartments: { bridge: 68, reactor: 60, engines: 64, lifeSupport: 70, cargoBay: 72, crewQuarters: 62, engineeringBay: 58, sensors: 66, weaponsBay: 45, medicalBay: 55, hull: 66 }
 };
 

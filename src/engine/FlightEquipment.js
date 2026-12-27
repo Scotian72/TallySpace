@@ -2,7 +2,7 @@ import { COMPONENTS, FRAMES } from '../data/shipyard.js';
 import { supportsPoweredEquipment } from './ShipPower.js';
 import { formatTallies } from '../currency.js';
 
-export const storePrices = { missiles: 480, drones: 320, probes: 180 };
+export const storePrices = { missiles: 480, drones: 320, probes: 180, decoys: 110 };
 export const droneTasks = {
   'drone-strike': { label: 'Launch strike drones', blurb: 'Send an armed sortie instead of firing the main battery.' },
   'drone-screen': { label: 'Launch screening drones', blurb: 'Screen this round. Strong against guided missiles, limited against direct fire.' },
@@ -10,10 +10,10 @@ export const droneTasks = {
 };
 
 export const missileCapacity = (mount) => COMPONENTS.hardpoints.options[mount]?.missiles ?? 0;
-export const weaponKind = (mount) => missileCapacity(mount) ? 'missile' : COMPONENTS.hardpoints.options[mount]?.weapon ?? (mount === 'rail' ? 'rail' : 'cannon');
+export const weaponKind = (mount) => COMPONENTS.hardpoints.options[mount]?.weapon ?? (missileCapacity(mount) ? 'missile' : mount === 'rail' ? 'rail' : 'cannon');
 
 export function maxStores(ship) {
-  return { missiles: missileCapacity(ship.design?.hardpoints),
+  return { decoys: 2, missiles: missileCapacity(ship.design?.hardpoints),
     drones: ship.design?.mission === 'drones' ? FRAMES[ship.design.frame]?.droneCapacity ?? 3 : 0,
     ...(ship.design?.mission === 'probes' ? { probes: ship.design.frame === 'tender' ? 6 : 4 } : {}) };
 }
@@ -21,7 +21,7 @@ export function maxStores(ship) {
 export function loadStores(ship) {
   const max = maxStores(ship);
   if (!Object.values(max).some(Boolean)) { delete ship.ordnance; return; }
-  const clean = (key) => Number.isInteger(ship.ordnance?.[key]) ? Math.min(max[key], Math.max(0, ship.ordnance[key])) : 0;
+  const clean = (key) => Number.isInteger(ship.ordnance?.[key]) ? Math.min(max[key], Math.max(0, ship.ordnance[key])) : key === 'decoys' ? max[key] : 0;
   ship.ordnance = Object.fromEntries(Object.keys(max).map((key) => [key, clean(key)]));
 }
 
@@ -51,7 +51,7 @@ export function equipmentView(s, ship) {
   const blocker = ship.travelPlan || ship.activeContract ? 'Finish the voyage before restocking.'
     : !s.hasShipyard(ship.location) ? 'Restock at a shipyard.'
     : !cost ? 'Stores full.' : s.company.cash < cost ? 'Company cash is too low.' : null;
-  return { max, missiles: stores(ship, 'missiles'), drones: stores(ship, 'drones'), probes: stores(ship, 'probes'), cost, blocker };
+  return { max, missiles: stores(ship, 'missiles'), drones: stores(ship, 'drones'), probes: stores(ship, 'probes'), decoys: stores(ship, 'decoys'), cost, blocker };
 }
 
 export function restock(s, ship, pay) {
@@ -67,6 +67,8 @@ export function armourName(ship) {
 }
 
 export function armourFactor(armour, damageType, powered = false) {
+  if (armour === 'grounded') return damageType === 'surge' ? 0.45 : 0.95;
+  if (damageType === 'surge' && armour === 'reactive') return powered ? 1.30 : 1;
   if (armour === 'spaced') return { blast: 0.68, kinetic: 0.9, penetrator: 1.05 }[damageType] ?? 1;
   if (armour === 'reactive') return damageType === 'penetrator' && powered ? 0.58 : 1;
   if (armour === 'heavy' && damageType === 'penetrator') return 1.10;

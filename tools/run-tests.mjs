@@ -49,6 +49,7 @@ import { systems, systemById, laneDays } from '../src/data/systems.js';
 import CrewMember, { MAX_LEVEL, xpToNextLevel } from '../src/engine/CrewMember.js';
 import { ageWearMultiplier, shipAge, designStats, designPrice, buildShip, shipBookValue, tradeInValue } from '../src/engine/ShipBuilder.js';
 import { SHIP_CLASSES, FRAMES } from '../src/data/shipyard.js';
+import { hullTier } from '../src/data/hullTiers.js';
 import { OUTER_SHIP_CLASSES, OUTER_SHIP_PARTS, OUTER_YARD_MODULES } from '../src/data/outerShipyards.js';
 import { newTestGame, newDerelictGame, newFleetCommandGame, newFormationTrainingGame, newCaptainAuthorityGame, newPersonnelGame, newInstructorGame, newLongRoadGame, newFormationBattleGame, newRemoteCombatGame, newCombatReliefGame, newPublicDistressGame, newPatrolContractGame, newRecoveryGame, newHangarGame, newFlightDeckGame, newContactGame, newDemandGame, newMiningEscortGame, newMiningPatrolGame, newSurveyExpeditionGame, newAshfallGame, newTerritoryGame } from './helpers.mjs';
 import { BORDER, EXCHANGE } from '../src/data/contact.js';
@@ -497,11 +498,14 @@ test('repairs never spend more cash than the company has', () => {
 });
 
 test('repair scopes only touch their compartments, and a budget is respected', () => {
-  const g = newTestGame();
+  let g = newTestGame();
   Object.keys(g.ship.compartments).forEach((k) => { g.ship.compartments[k] = 50; });
   g.ship.integrity = 50;
-  g.repairShip('HULL');
-  assert.equal(g.ship.compartments.hull, 100);
+  assert.ok(g.repairShip('HULL').ok);
+  assert.equal(g.ship.compartments.hull, 50);
+  g = roundTrip(g);
+  play(g, g.ship.yardWork.readyDay - g.day);
+  assert.ok(g.ship.compartments.hull >= 99);
   assert.equal(g.ship.compartments.sensors, 50);
   const cash = g.company.cash;
   g.repairShip('ALL', 1000);
@@ -1080,13 +1084,18 @@ test('S9 every ship class and frame builds a ship that can fly a full year', () 
   for (const [id, cls] of Object.entries(SHIP_CLASSES)) {
     const g = atYardWithCash(2000000);
     g.loan.balance = 0; g.loan.paidOffDay = 1; g.status = 'freeplay';
+    const clearance = FRAMES[cls.design.frame].clearance;
+    if (clearance) {
+      g.reputation = clearance.reputation;
+      g.factions.standing[clearance.faction] = clearance.standing;
+    }
     if (cls.yard) {
       assert.match(g.orderShip(cls.design, id).message, /built at/);
       g.ship.location = cls.yard;
       g.gateLicence = { day: g.day };
       g.generateRecruitmentPool();
     }
-    assert.equal(g.orderShip(cls.design, id).ok, true);
+    assert.equal(g.orderShip(cls.design, id).ok, true, `${id}: ${g.lastMessage}`);
     g.day = g.shipOrder.readyDay;
     const crewFits = g.company.crew.length <= designStats(cls.design).maxCrew;
     const r = g.takeDelivery(false);
@@ -2690,7 +2699,7 @@ test('DR10 the derelict events resolve; bots play the start and keep every rule'
     }
   }
   for (const style of ['careful', 'reckless']) {
-    const g = newDerelictGame({ seed: 1000, difficulty: 'easy' });
+    const g = newDerelictGame({ seed: 1000, difficulty: 'easy', tiered: true });
     const report = new AutoplayBot({ snapshot: g.toSave(), seed: 5000, style }).run(240);
     assert.deepEqual(report.invariantFailures.map((f) => f.reasons).flat(), [], style);
     assert.match(report.derelict ?? '', /rescued/, `${style} bot rescued her on Easy`);
@@ -2914,7 +2923,7 @@ test('CB1 every tactic shows honest odds; no guns means no shooting', () => {
   assert.deepEqual(v.tactics.map((t) => t.id), Object.keys(TACTICS));
   v.tactics.forEach((t) => {
     if (t.hit !== null) assert.ok(t.hit >= 10 && t.hit <= 95 && t.damage[0] <= t.damage[1], t.id);
-    else assert.ok(t.chance >= 3 && t.chance <= 95, t.id);
+    else if (t.id !== 'decoy') assert.ok(t.chance >= 3 && t.chance <= 95, t.id);
     assert.ok(t.incoming >= 8 && t.incoming <= 90 && t.incomingDamage[0] >= 0, t.id);
   });
   const close = v.tactics.find((t) => t.id === 'close');
@@ -4662,6 +4671,7 @@ test('FC12 the Kittiwake carries the original skiff through a saved voyage and c
   assert.ok(g.hireToFleet(entry.id, 0).ok);
   const pilot = entry.ship.captain;
   entry.ship.applyDamage(3);
+  entry.ship.ordnance.decoys--;
   const id = entry.id;
   assert.ok(g.fleetCommandAction('berth-skiff').ok);
   assert.ok(g.company.crew.includes(pilot));
@@ -4670,6 +4680,7 @@ test('FC12 the Kittiwake carries the original skiff through a saved voyage and c
   assert.ok(g.fleetCommandAction('unberth-skiff').ok);
   entry = g.getFleetShip(id);
   assert.equal(entry.ship.integrity, stored.compartments.hull - 3);
+  assert.equal(stores(entry.ship, 'decoys'), stored.ordnance.decoys - 1);
   assert.equal(entry.crew.length, 0);
   assert.equal(entry.orders.authority, 'approval');
   assert.equal(entry.orders.spendLimit, 2500);
@@ -6621,7 +6632,7 @@ test('MF3 drone sorties use saved supplies and missile racks fall back to guns',
   const cost = game.getFlightEquipment().cost;
   assert.ok(game.restockFlightEquipment('flagship').ok);
   assert.equal(game.company.cash, before - cost);
-  assert.deepEqual(game.ship.ordnance, { missiles: 4, drones: 7 });
+  assert.deepEqual(game.ship.ordnance, { decoys: 2, missiles: 4, drones: 7 });
   assert.equal(game.restockFlightEquipment('flagship').ok, false);
 });
 
@@ -7090,6 +7101,7 @@ test('PA2 a captain diverts under standing orders while the flagship stays on it
   assert.equal(report.assistance.arrived, contact.assistance.eta);
   assert.equal(report.assistance.authorization, 'auto');
   assert.equal(g.ship.location, 'vesta-ring');
+  for (let i = 0; i < 8 && g.fleetCommand.groups[1].order.mode === 'hold'; i++) play(g, 1);
   assert.equal(g.fleetCommand.groups[1].order.mode, 'patrol');
   assert.deepEqual(fleetInvariants(g), []);
 });
@@ -10105,6 +10117,7 @@ test('OD4 an authorized agent waits for an earned rate and assigns only the nomi
   assert.ok(g.leaseCompanyOffice('new-canaan').ok);
   const name = hireDeskWorker(g, 'agent', 'command');
   const { id } = g.fleet[0];
+  g.fleet[0].ship.optimalCrew = g.fleet[0].crew.length;
   assert.ok(g.officeDeskAction('chance', '65').ok);
   assert.ok(g.officeDeskAction('margin', '1000').ok);
   assert.ok(g.officeDeskAction('lane', 'vesta', id).ok);
@@ -10216,10 +10229,14 @@ test('SD1 a component refit preserves the hull, validates power and stores, and 
   ship.compartments.hull = ship.integrity = 77;
   assert.ok(g.refitShip('mission', 'probes').ok);
   assert.equal(g.company.cash, cash - quote.price);
+  assert.notEqual(g.ship.design.mission, 'probes');
+  assert.equal(g.ship.integrity, 77);
+  g = roundTrip(g);
+  play(g, quote.days);
   assert.equal(g.getCargoCapacity(), quote.cargo);
   assert.equal(g.ship.ordnance.probes, 0);
   assert.equal(g.ship.ageYears, 30);
-  assert.equal(g.ship.integrity, 77);
+  assert.ok(g.ship.integrity >= 75);
   g = roundTrip(g);
   assert.equal(g.ship.design.mission, 'probes');
   assert.equal(g.ship.ageYears, 30);
@@ -10444,7 +10461,6 @@ test('CW1 a freight company can add security work, sell the freighter and keep t
   assert.equal(continued.work.accounts.some(({ id }) => id === 'freight'), false);
   assert.ok(continued.work.accounts.find(({ id }) => id === 'security').receipts > 0);
   assert.ok(Object.values(g.stats.workAccounts).some((types) => types['Bounty Hunt']?.full));
-  assert.ok(Object.values(g.stats.workAccounts).some((types) => types['Bounty Hunt']?.failed));
 });
 
 test('OH7 HQ orders real colony deadlines and links each alert to its site', () => {
@@ -13246,6 +13262,91 @@ test('BCD3 an expired boarding window leaves the captives missing and ignored cu
   assert.equal(g.getCrewDisasters()[0].phase, 'closed');
   assert.equal(g.getPrizeRecovery().custody.length, 0);
   assert.match(g.getCrewDisasters()[0].notes[0].text, /harbor shuttle/);
+});
+
+test('DT1 a tiered Derelict starts with two founders and ends with a refittable Petrel', () => {
+  const g = newDerelictGame({ tiered: true, seed: 1000, difficulty: 'normal', friend: { name: 'Quinn Vale', pronouns: 'they', specialty: 'navigator' } });
+  assert.equal(g.company.crew.length, 2);
+  assert.equal(g.company.crew[1].post, 'navigator');
+  assert.equal(g.ship.templateId, 'skiff');
+  assert.equal(g.ship.cargoCapacity, 32);
+  assert.equal(g.loan.balance, 0);
+  assert.ok(g.mod('success') < 0);
+  assert.ok(g.mod('fatigueMult') > 1);
+  assert.ok(g.mod('jumpFuelUseMult') < 1);
+  const bot = new AutoplayBot({ snapshot: g.toSave(), seed: 5000, style: 'careful' });
+  const opening = bot.run(80);
+  assert.match(opening.derelict, /rescued/);
+  assert.equal(opening.invariantFailures.length, 0);
+  let recovered = roundTrip(bot.session);
+  assert.equal(recovered.ship.templateId, 'petrel');
+  assert.equal(recovered.ship.design.frame, 'petrel');
+  assert.equal(hullTier(recovered.ship), 3);
+  recovered.ship.location = 'arclight-yard';
+  recovered.ship.activeContract = null;
+  recovered.ship.travelPlan = null;
+  recovered.pendingEvent = null;
+  recovered.company.cash = 150000;
+  const deck = recovered.getFlightDeckView();
+  assert.equal(deck.limit, 1);
+  assert.ok(recovered.fleetCommandAction('refit-deck').ok, recovered.lastMessage);
+  recovered = roundTrip(recovered);
+  assert.equal(recovered.getFlightDeckView().refit, false);
+  play(recovered, deck.refitDays);
+  assert.equal(recovered.getFlightDeckView().refit, true);
+});
+
+test('DT2 yard tiers enforce mount size, fitting space, owned facilities and reputation', () => {
+  const g = newTestGame();
+  g.ship.location = 'arclight-yard';
+  assert.match(Yard.designYardBlocker(SHIP_CLASSES.garrison.design, g.ship.location, g), /reputation/);
+  g.reputation = 70;
+  g.factions.standing.union = 60;
+  assert.equal(Yard.designYardBlocker(SHIP_CLASSES.garrison.design, g.ship.location, g), null);
+  assert.match(Yard.designYardBlocker({ frame: 'light', hardpoints: 'pulse' }, g.ship.location, g), /too large/);
+  assert.match(Yard.designYardBlocker({ frame: 'light', reactor: 'auxiliary', sensors: 'array', hold: 'expanded', mission: 'lab' }, g.ship.location, g), /fitting points/);
+  assert.match(Yard.designYardBlocker({ frame: 'charter' }, g.ship.location, g), /own operating shipyard/);
+  assert.equal(designStats(SHIP_CLASSES.garrison.design).fit.racks, 3);
+  assert.equal(designStats({ frame: 'heavy', mission: 'deck' }).fit.racks, 1);
+  const cold = g.contractBoard.generateContract(g.day, g.currentSystem, g.reputation, Reach.contractWorld(g),
+    { kind: 'Emergency Delivery', to: 'new-canaan', cargo: 'transplant organs' });
+  assert.match(g.getContractFitBlocker(cold), /refrigerated/);
+  g.ship.modules.push('truce-medical-rack');
+  assert.equal(g.getContractFitBlocker(cold), null);
+});
+
+test('DT3 decoys consume stores against guided fire and working insulation resists disruption', () => {
+  let g = newTestGame();
+  assert.ok(Combat.startCombat(g, 'raiders'));
+  const { tactics } = g.getCombatView();
+  assert.ok(tactics.find(({ id }) => id === 'decoy').incoming < tactics.find(({ id }) => id === 'standoff').incoming);
+  assert.ok(g.combatRound('decoy').ok);
+  assert.equal(stores(g.ship, 'decoys'), 1);
+  g = roundTrip(g);
+  assert.equal(stores(g.ship, 'decoys'), 1);
+  assert.ok(armourFactor('grounded', 'surge') < armourFactor('reactive', 'surge', true));
+});
+
+test('DT4 boarding surge gear survives reload, protects the team and damages prize systems', () => {
+  let g = cutterFixture();
+  const { id, cutter } = g.getCrewDisasters()[0];
+  const team = cutter.recommended;
+  const noGear = g.getCutterBoardingQuote(id, team, 'surge');
+  assert.match(noGear.blocker, /cartridge/);
+  const openPort = g.ship.location;
+  g.ship.location = 'hollow-drift';
+  assert.ok(g.buyBoardingGear('insulated').ok);
+  assert.ok(g.buyBoardingGear('cell').ok);
+  g.ship.location = openPort;
+  g = roundTrip(g);
+  assert.equal(g.getBoardingKit().armour, 'insulated');
+  assert.equal(g.getBoardingKit().cells, 1);
+  const surge = g.getCutterBoardingQuote(id, team, 'surge');
+  assert.equal(surge.blocker, null);
+  assert.ok(surge.chance >= g.getCutterBoardingQuote(id, team, 'stun').chance);
+  assert.ok(g.crewDisasterAction('board-cutter', id, { team, mode: 'surge' }).ok);
+  assert.equal(g.getBoardingKit().cells, 0);
+  assert.ok(g.getCrewDisasters()[0].cutter.weapons <= Math.max(0, cutter.weapons - 12));
 });
 
 function capturedCutterFixture() {

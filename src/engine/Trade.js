@@ -160,10 +160,19 @@ export const isIllegal = (g) => !!GOODS[g]?.illegal;
 export const hasIllegal = (s) => Object.keys(s.market?.hold ?? {}).some((g) => GOODS[g]?.illegal);
 
 export function contractHoldBlocker(s, contract) {
+  const cold = coldCargoBlocker(s.ship, contract);
+  if (cold) return cold;
   if (!usesCargo(contract)) return null;
   const need = reservedFor(s, contract);
   const free = s.getCargoCapacity() - holdUsed(s);
   return free < need ? `This job needs ${need} units of free hold; trade goods fill ${holdUsed(s)}. Sell some first.` : null;
+}
+
+export function coldCargoBlocker(ship, contract) {
+  if (!contract.temperatureControlled) return null;
+  const fitted = ['coldchain', 'reliefCages'].includes(ship.design?.hold)
+    || ship.modules?.some((id) => id === 'graft-cold-lock' || id === 'truce-medical-rack');
+  return fitted && ship.compartments.cargoBay >= 50 ? null : 'Needs a working refrigerated hold or medical cargo cabinet.';
 }
 
 export function heldValue(s, station) {

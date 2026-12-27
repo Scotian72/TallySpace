@@ -1,6 +1,7 @@
 import { formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { systemById } from '../data/systems.js';
 import { avatar } from './art.js';
+import { BOARDING_ARMOUR, BOARDING_MODES } from '../data/boardingGear.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const short = (port) => systemById[port]?.short ?? 'Uncharted berth';
@@ -65,8 +66,12 @@ function cutterPanel(s, row, action) {
       <fieldset><legend>Boarding team</legend><p class="subtext">Send up to three fit crew and leave at least one aboard the flagship.</p>
       <div class="controls">${cutter.candidates.map((crew) => `<label class="boarding-candidate">
         <input type="checkbox" name="boarder" value="${crew.index}" ${cutter.recommended.includes(crew.index) ? 'checked' : ''} ${crew.fit ? '' : 'disabled'}>
-        <span>${esc(crew.name)}<small>${crew.fit ? `Tactical ${crew.tactical} · Engineering ${crew.engineering} · Command ${crew.command}` : 'Off duty'}</small></span></label>`).join('')}
+        <span>${esc(crew.name)}<small>${crew.fit ? `Tactical ${crew.tactical} · Engineering ${crew.engineering}${crew.marine ? ' · Marine' : ''}` : 'Off duty'}</small></span></label>`).join('')}
       </div></fieldset>
+      <label>Boarding weapons <select name="boardingMode">${Object.entries(BOARDING_MODES).map(([id, mode]) =>
+        `<option value="${id}">${esc(mode.label)}</option>`).join('')}</select></label>
+      <p class="subtext">${esc(BOARDING_ARMOUR[cutter.gear.armour].label)} · ${cutter.gear.cells} surge cartridges aboard</p>
+      <p class="subtext" data-boarding-mode-note>${esc(BOARDING_MODES.stun.description)}</p>
       <p><output aria-live="polite">${esc(boardingEstimate(cutter))}</output></p>
       <button type="submit" class="btn-primary" ${cutter.blocker || s.guard() ? 'disabled' : ''}>Board with selected crew</button>
       ${action('abandon-cutter', 'Break off')}</form>` : plot()}</div>`;

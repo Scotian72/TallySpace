@@ -55,11 +55,11 @@ export function newSpecialistGame({ specialty, seed = 1700, difficulty = 'normal
 }
 
 // Builds a game with the derelict story start, as the New Game screen does.
-export function newDerelictGame({ seed = 1234, archetypeId = captainArchetypes[1].id, difficulty = 'normal', commandStyle = 'Measured', friend = { name: 'Juniper Vale', pronouns: 'she', specialty: 'engineer' }, skiffName = '', pacing = 'compact' } = {}) {
+export function newDerelictGame({ seed = 1234, archetypeId = captainArchetypes[1].id, difficulty = 'normal', commandStyle = 'Measured', friend = { name: 'Juniper Vale', pronouns: 'she', specialty: 'engineer' }, skiffName = '', pacing = 'compact', tiered = false } = {}) {
   return GameSession.newGame({
     rng: new RNG(seed),
     pacing,
-    setup: { scenario: 'derelict', captainName: 'Test Captain', captainArchetypeId: archetypeId, commandStyle, difficulty, friend, skiffName }
+    setup: { scenario: 'derelict', captainName: 'Test Captain', captainArchetypeId: archetypeId, commandStyle, difficulty, friend, skiffName, tiered }
   });
 }
 

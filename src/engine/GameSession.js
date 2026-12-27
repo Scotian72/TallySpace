@@ -98,9 +98,10 @@ import * as RaidResponse from './RaidResponse.js';
 import * as PirateProtection from './PirateProtection.js';
 import * as Trade from './Trade.js';
 import { bookFlagshipFinance, bookWorkSettlement, loadOperations, loadWorkAccounts, recordOperations } from './OperatingAccounts.js';
+import { boardingKit, buyBoardingGear } from './BoardingArmory.js';
 import { beginWatches, finishWatches, loadUtilization } from './FleetUtilization.js';
 import { consumeVoyageStores, loadProvisionOrder, provisionNote, provisionQuote, restoreVoyageStores } from './VoyageStores.js';
-import { advanceYardWork, hullService, restoreHullService, serviceBlocker, serviceHull } from './HullLifecycle.js';
+import { advanceYardWork, hullService, repairDays, restoreHullService, scheduleRepairs, serviceBlocker, serviceHull } from './HullLifecycle.js';
 import * as Factions from './Factions.js';
 import { REACH_RULES } from '../data/reach.js';
 import * as FlightEquipment from './FlightEquipment.js';
@@ -382,6 +383,7 @@ export default class GameSession {
       const ship = Object.assign(new Ship({ name: fields.name }), fields);
       restoreVoyageStores(ship);
       restoreHullService(ship, s.day, false);
+      if (ship.boardingKit) ship.boardingKit = boardingKit(ship);
       if (fields.operations) ship.operations = loadOperations(fields.operations, s.day);
       if (fields.utilization) ship.utilization = loadUtilization(fields.utilization, s.day);
       ship.captain = Number.isInteger(captainIndex) ? company.crew[captainIndex] ?? null : null;
@@ -1241,7 +1243,7 @@ export default class GameSession {
     const efficiency = Math.max(0.7, Math.min(1.5, ((engineer?.attributes.engineering ?? 45) / 70) * (this.company.crewEfficiency ?? 1)));
     const costPerPoint = Math.max(20, Math.round((140 * this.currentSystem.repairCostModifier * this.mod('repairCostMult')) / efficiency));
     const points = Math.min(damage, Math.floor(Math.max(0, this.company.cash) / costPerPoint));
-    return { scope, keys, damage, costPerPoint, points, fullCost: damage * costPerPoint, engineer };
+    return { scope, keys, damage, costPerPoint, points, fullCost: damage * costPerPoint, engineer, days: repairDays(points) };
   }
 
   repairShip(scope = 'CRITICAL', budget = Infinity) {
@@ -1255,13 +1257,12 @@ export default class GameSession {
     if (quote.damage <= 0) return this.say(`${label}: nothing to repair.`, false);
     const points = Math.min(quote.points, Math.floor(budget / quote.costPerPoint));
     if (points <= 0) return this.say(`Cannot repair: yard rate is ${formatTallies(quote.costPerPoint)}/point.`, false);
-    const restored = this.ship.repairCompartments(points, quote.keys);
-    const cost = restored * quote.costPerPoint;
+    scheduleRepairs(this.ship, this.day, points, quote.keys);
+    const cost = points * quote.costPerPoint;
     this.company.cash -= cost;
-    this.ship.repairsPerformed += 1;
     bookFlagshipFinance(this, { repair: cost });
     Mining.recordFlagshipCost(this, 'repair', cost);
-    return this.say(`${label} at ${this.currentSystem.short}: restored ${restored} points for ${formatTallies(cost)} (${formatTallies(quote.costPerPoint)}/pt).`);
+    return this.say(`${label} booked at ${this.currentSystem.short} for ${formatTallies(cost)}. ${serviceBlocker(this.ship)}`);
   }
 
   // The mode is part of the flight plan: it's locked from launch to docking,
@@ -1631,10 +1632,12 @@ export default class GameSession {
   configureSalvageDesk(form) { return this.guard() ?? SalvageDesk.setSalvageDesk(this, form); }
   pauseSalvageDesk() { return this.guard() ?? SalvageDesk.pauseSalvageDesk(this); }
   getCrewDisasters() { return CrewDisasters.disasterView(this); }
-  getCutterBoardingQuote(id, team) {
+  getCutterBoardingQuote(id, team, mode) {
     const record = this.crewDisasters.cases.find((row) => row.id === Number(id) && row.phase === 'boarding');
-    return record ? boardingQuote(this, record, team) : { blocker: 'There is no cutter ready to board.', chance: null, injury: null };
+    return record ? boardingQuote(this, record, team, mode) : { blocker: 'There is no cutter ready to board.', chance: null, injury: null };
   }
+  getBoardingKit() { return boardingKit(this.ship); }
+  buyBoardingGear(item) { return this.guard() ?? buyBoardingGear(this, item); }
   getCrewRescueChartMarks() { return CrewDisasters.crewRescueChartMarks(this); }
   getCrewRescueBattleNames(id) {
     return this.crewDisasters.cases.find((record) => record.id === id)?.people.filter(({ person }) => person).map(({ name }) => name) ?? [];
@@ -1762,7 +1765,10 @@ export default class GameSession {
     if (Warrants.isWarrant(contract)) return Warrants.rewardFor(contract);
     if (Demand.isDemandContract(contract)) return Demand.payout(this, contract);
     if (SupplyChain.isChainContract(contract)) return Math.round(contract.payout * (contract.bonusMult ?? 1));
-    if (Specialist.isCommission(contract)) return Math.min(contract.commission.reserved, Math.round(contract.payout * (contract.bonusMult ?? 1)));
+    if (Specialist.isCommission(contract)) {
+      const scale = this.ship.templateId === 'skiff' ? this.ship.contractScale : 1;
+      return Math.min(contract.commission.reserved, Math.round(contract.payout * scale * (contract.bonusMult ?? 1)));
+    }
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     let pay = contract.payout * (this.ship.contractScale ?? 1) * this.mod('payoutMult') * (contract.bonusMult ?? 1);
     if (rules.usesCargo) pay *= this.getCargoFactor();
@@ -2104,6 +2110,7 @@ export default class GameSession {
   // ------------------------------------------------------- the derelict
 
   get derelictDaysLeft() { return Derelict.daysLeft(this); }
+  get derelictReadyForLaunch() { return Derelict.isAdrift(this) && !Derelict.rescueBlocker(this); }
   derelictAction(r) { if (r.ok) this.ship.crewCount = this.company.crew.length; return this.say(r.message, r.ok); }
   buyDerelictParts(key) { const g = this.guard(); if (g) return g; return this.derelictAction(Derelict.buyParts(this, key)); }
   hireToParty(index) { const g = this.guard(); if (g) return g; return this.derelictAction(Derelict.hireToParty(this, index)); }
@@ -2155,11 +2162,13 @@ export default class GameSession {
     // On a course, the next hop leaves at the start of the day.
     if (this.course && !this.ship.travelPlan) Course.continueCourse(this);
     if (!this.canAdvance()) return this.day;
+    const wreckReady = this.derelictReadyForLaunch;
     this.day += 1;
     const watch = beginWatches(this);
     Characters.expireWaypointBerths(this);
     this.runDailySimulation();
     finishWatches(this, watch);
+    if (!wreckReady && this.derelictReadyForLaunch) this.say('The Petrel is ready to fly. Take her out of orbit from the Derelict tab.');
     return this.day;
   }
 

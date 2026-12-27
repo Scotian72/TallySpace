@@ -7,8 +7,9 @@ import { mergeEffects } from './Modifiers.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES } from '../data/shipyard.js';
 import { MODULES } from '../data/rules.js';
 import { designPower } from './ShipPower.js';
+import { HULL_LAYOUTS, componentFit } from '../data/hullTiers.js';
 
-export const DEFAULT_DESIGN = { frame: 'medium', reactor: 'standard', drive: 'standard', hold: 'standard', armor: 'standard', sensors: 'nav', hardpoints: 'light', mission: 'empty', quarters: 'standard' };
+export const DEFAULT_DESIGN = { frame: 'medium', bridge: 'standard', reactor: 'standard', drive: 'standard', hold: 'standard', armor: 'standard', sensors: 'nav', hardpoints: 'light', mission: 'empty', quarters: 'standard' };
 const COMPARTMENT_KEYS = ['bridge', 'reactor', 'engines', 'lifeSupport', 'cargoBay', 'crewQuarters', 'engineeringBay', 'sensors', 'weaponsBay', 'medicalBay', 'hull'];
 const DEPRECIATION_PER_YEAR = 0.04;
 
@@ -23,7 +24,13 @@ export function normalizeDesign(design = {}) {
 
 export function designOptions(design) {
   const d = normalizeDesign(design);
-  return COMPONENT_SLOTS.map((slot) => ({ slot, id: d[slot], ...COMPONENTS[slot].options[d[slot]] }));
+  return COMPONENT_SLOTS.map((slot) => ({ slot, id: d[slot], ...COMPONENTS[slot].options[d[slot]], fit: componentFit(slot, d[slot]) }));
+}
+
+export function designRacks(design) {
+  const frame = FRAMES[design?.frame];
+  if (!frame) return 0;
+  return frame.flightDeck ? frame.racks ?? 2 : Number(design.mission === 'deck');
 }
 
 export function designPrice(design) {
@@ -49,6 +56,7 @@ export function designStats(design) {
   designOptions(d).forEach((o) => Object.entries(o.stats ?? {}).forEach(([k, v]) => { stats[k] += v; }));
   const fx = designEffects(d);
   const limits = maxStores({ design: d });
+  const layout = HULL_LAYOUTS[d.frame];
   return {
     ...stats,
     cargoTotal: stats.cargoCapacity + (fx.cargo ?? 0),
@@ -59,6 +67,7 @@ export function designStats(design) {
     missileCapacity: limits.missiles,
     droneCapacity: limits.drones,
     probeCapacity: limits.probes ?? 0,
+    fit: { ...layout, used: designOptions(d).reduce((sum, { fit }) => sum + fit.points, 0), racks: designRacks(d) },
     power: designPower(d),
     price: designPrice(d),
     buildDays: f.buildDays,
@@ -95,7 +104,7 @@ export function buildShip({ design, name, registry, condition = 100, quirks = []
   const jitter = () => (rng ? rng.int(-8, 8) : 0);
   ship.compartments = Object.fromEntries(keys.map((k) => [k, Math.max(30, Math.min(100, Math.round(condition + (condition < 100 ? jitter() : 0))))]));
   ship.integrity = ship.compartments.hull;
-  if (f.flightDeck) ship.hangar = compactHangar();
+  if (designRacks(d)) ship.hangar = compactHangar();
   if (stats.missileCapacity || stats.droneCapacity || stats.probeCapacity) {
     ship.ordnance = maxStores(ship);
   }

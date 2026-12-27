@@ -28,10 +28,12 @@ const weapons = {
   cannon: { label: 'Autocannons', type: 'kinetic', longHit: 0, closeHit: 0, longDamage: 1, closeDamage: 1 },
   rail: { label: 'Railguns', type: 'penetrator', longHit: 7, closeHit: -6, longDamage: 1.17, closeDamage: 0.86 },
   missile: { label: 'Guided missiles', type: 'blast', longHit: 4, closeHit: 0, longDamage: 1.25, closeDamage: 1 },
+  pulse: { label: 'Disruption canisters', type: 'surge', longHit: 3, closeHit: 0, longDamage: 0.6, closeDamage: 0.5 },
   drone: { label: 'Strike drones', type: 'kinetic', longHit: 8, closeHit: 8, longDamage: 1, closeDamage: 1 }
 };
 const combatActions = { ...TACTICS, ...droneTasks, hold: { label: 'Hold the flagship', blurb: 'Stay in formation while the other ships carry out their orders.' } };
-const pausesFire = new Set(['hail', 'run', 'hold']);
+const pausesFire = new Set(['hail', 'run', 'hold', 'decoy']);
+const guided = (weapon) => weapon === weapons.missile || weapon === weapons.pulse;
 const rangeFor = (c, tactic) => tactic === 'close' ? 'close' : tactic === 'standoff' ? 'long' : c.range;
 
 const PART_NAMES = { weaponsBay: 'weapons bay', engines: 'drive', sensors: 'sensor array', reactor: 'reactor' };
@@ -118,6 +120,7 @@ function playerWeapon(me, tactic, range) {
   if (tactic === 'drone-strike') return weapons.drone;
   const kind = weaponKind(me.mount);
   if (kind === 'rail') return weapons.rail;
+  if (kind === 'pulse' && me.missiles && range === 'long') return weapons.pulse;
   if (kind === 'missile' && me.missiles && range === 'long') return weapons.missile;
   return weapons.cannon;
 }
@@ -146,7 +149,8 @@ function theirHit(c, me, tactic, weapon, stance, plan) {
   const H = R.enemyHit;
   const range = rangeFor(c, tactic);
   let hit = H.base + (c.threat - 50) * H.perThreat + (range === 'close' ? H.close : H.long) - (me.pilot - 50) * H.perPilot - me.wingCover;
-  if (weapon.type === 'blast' && me.jamming) hit -= 20;
+  if (guided(weapon) && me.jamming) hit -= 20;
+  if (guided(weapon) && stance === 'decoy') hit -= 34;
   if (stance === 'drone-screen' || plan.screens.length) hit -= weapon.type === 'blast' ? 28 : 12;
   if (plan.guard) hit -= weapon.type === 'blast' ? 11 : 5;
   if (stance === 'evade') hit += H.evade - (me.pilot - 50) * H.perPilotEvade;
@@ -157,7 +161,7 @@ function theirDamage(s, c, me, tactic, weapon) {
   const range = rangeFor(c, tactic);
   const severity = DIFFICULTIES[s.difficulty]?.eventSeverity ?? 1;
   const base = c.enemyGuns * R.enemyDamage[range] * (1 - me.armour / 150) * me.damageMult * severity
-    * armourFactor(me.plating, weapon.type, me.poweredPlates) * (weapon.type === 'blast' ? me.pointDefense : 1);
+    * armourFactor(me.plating, weapon.type, me.poweredPlates) * (guided(weapon) ? me.pointDefense : 1);
   return [Math.round(base * R.damage.spread[0]), Math.round(base * R.damage.spread[1])];
 }
 
@@ -187,7 +191,7 @@ export function combatView(s, wing = Sorties.wingSupport(s), plan = s.pendingCom
     const drone = Object.hasOwn(droneTasks, id);
     const fires = id === 'drone-strike' || (!drone && !pausesFire.has(id) && me.guns > 0);
     const wingShots = Sorties.wingTactic(c, id, wing);
-    const disabled = drone ? droneBlocker(s.ship) ?? (id === 'drone-repair' && !repairTargets(s.ship).length ? 'No eligible systems need a patch.' : null)
+    const disabled = id === 'decoy' && !stores(s.ship, 'decoys') ? 'No decoys left.' : drone ? droneBlocker(s.ship) ?? (id === 'drone-repair' && !repairTargets(s.ship).length ? 'No eligible systems need a patch.' : null)
       : (!fires && id !== 'evade' && !pausesFire.has(id) && !wingShots.length) ? 'No working guns' : null;
     const range = rangeFor(c, id);
     const weapon = playerWeapon(me, id, range);
@@ -197,7 +201,7 @@ export function combatView(s, wing = Sorties.wingSupport(s), plan = s.pendingCom
       id, label: t.label, blurb: t.blurb, disabled,
       hit: fires ? yourHit(c, me, id, weapon) : null,
       damage: fires ? yourDamage(c, me, id, weapon) : null,
-      weapon: fires ? weapon.label : null, usesMissile: fires && weapon === weapons.missile, incomingWeapon: incomingWeapon.label,
+      weapon: fires ? weapon.label : null, usesMissile: fires && guided(weapon), incomingWeapon: incomingWeapon.label,
       wingShots,
       incoming: c.enemyGuns > 0 ? theirHit(c, incomingSide, id, incomingWeapon, stance, plan) : 0,
       incomingDamage: theirDamage(s, c, incomingSide, id, incomingWeapon),
@@ -211,11 +215,16 @@ export function combatView(s, wing = Sorties.wingSupport(s), plan = s.pendingCom
 
 function rollRange(rng, [lo, hi]) { return lo + rng.next() * (hi - lo); }
 
-function hitEnemy(c, damage, tactic) {
+function hitEnemy(c, damage, tactic, weapon) {
   const targeted = tactic === 'guns' || tactic === 'drive';
   c.enemyHull = Math.max(0, c.enemyHull - (targeted ? Math.round(damage * R.targetSplit.hull) : damage));
   if (tactic === 'guns') c.enemyGuns = Math.max(0, Math.round(c.enemyGuns - damage * R.targetSplit.part * 0.5));
   if (tactic === 'drive') c.enemyDrive = Math.max(0, Math.round(c.enemyDrive - damage * R.targetSplit.part));
+  if (weapon === weapons.pulse) {
+    const interruption = Math.round(11 * armourFactor(ENEMIES[c.enemy].plating, 'surge', c.enemyHull >= 55));
+    c.enemyGuns = Math.max(0, c.enemyGuns - interruption);
+    c.enemyDrive = Math.max(0, c.enemyDrive - interruption);
+  }
 }
 
 function formationActions(s, c, plan, wing, lines) {
@@ -247,10 +256,10 @@ function formationActions(s, c, plan, wing, lines) {
     }
     const side = mine(row.view, wing, row.id);
     const weapon = playerWeapon(side, action, c.range);
-    if (weapon === weapons.missile) spendStore(ship, 'missiles');
+    if (guided(weapon)) spendStore(ship, 'missiles');
     if (s.rng.int(1, 100) <= yourHit(c, side, action, weapon, c.range)) {
       const damage = Math.max(1, Math.round(rollRange(s.rng, yourDamage(c, side, action, weapon, c.range)) * 0.57));
-      hitEnemy(c, damage, action);
+      hitEnemy(c, damage, action, weapon);
       lines.push(ship.name + ' hits with ' + weapon.label.toLowerCase() + (action === 'guns' ? ' and suppresses their guns.'
         : action === 'drive' ? ' and damages their drive.' : ' for ' + damage + '.'));
     } else lines.push(ship.name + ' misses with ' + weapon.label.toLowerCase() + '.');
@@ -280,7 +289,10 @@ export function combatRound(s, tactic) {
   if (opt.usesMissile) spendStore(s.ship, 'missiles');
 
   // Your move.
-  if (tactic === 'drone-screen') {
+  if (tactic === 'decoy') {
+    spendStore(s.ship, 'decoys');
+    lines.push('A decoy draws guided fire away from the flagship.');
+  } else if (tactic === 'drone-screen') {
     lines.push('Screening drones fan out around the hull.');
   } else if (tactic === 'drone-repair') {
     const restored = s.ship.repairCompartments(6, repairTargets(s.ship));
@@ -295,7 +307,9 @@ export function combatRound(s, tactic) {
   } else if (opt.hit !== null) {
     if (rng.int(1, 100) <= opt.hit) {
       const damage = Math.round(rollRange(rng, opt.damage));
-      hitEnemy(c, damage, tactic);
+      const weapon = playerWeapon(me, tactic, c.range);
+      hitEnemy(c, damage, tactic, weapon);
+      if (weapon === weapons.pulse) lines.push('Disruption hit their weapons and drive systems.');
       if (tactic === 'guns') lines.push(`Hit on their weapons: their guns drop to ${c.enemyGuns}.`);
       else if (tactic === 'drive') lines.push(`Hit on their drive: ${c.enemyDrive}% left.`);
       else if (tactic === 'drone-strike') lines.push(`Strike drones hit for ${damage}. Their hull ${c.enemyHull}%.`);
@@ -332,10 +346,10 @@ export function combatRound(s, tactic) {
       const dmg = Math.max(1, Math.round(rollRange(rng, damageOdds)));
       const dealt = ship.applyDamage(fleetTarget || s.delegatedCombat ? Math.min(dmg, Math.max(0, ship.integrity - 15)) : dmg);
       let where = '';
-      if (rng.next() < R.compartmentHitChance) {
+      if (rng.next() < (weapon === weapons.pulse ? 0.85 : R.compartmentHitChance)) {
         const targets = side.poweredPlates && side.plating === 'reactive' ? [...Object.keys(PART_NAMES)] : ['weaponsBay', 'engines', 'sensors'];
         const key = rng.pick(targets.filter((k) => typeof ship.compartments[k] === 'number'));
-        if (key) { const d = ship.applyCompartmentDamage(key, Math.round(dmg * 0.6)); where = ` The ${PART_NAMES[key]} takes ${d}.`; }
+        if (key) { const d = ship.applyCompartmentDamage(key, Math.round(dmg * (weapon === weapons.pulse ? 1.6 : 0.6))); where = ` The ${PART_NAMES[key]} takes ${d}.`; }
       }
       if (dmg > R.injuryOver && rng.next() < R.injuryChance) {
         const who = rng.pick(target.view.activeCrew().filter((x) => !x.isFounder && !wing.away.has(x))) ?? null;

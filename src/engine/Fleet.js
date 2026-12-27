@@ -8,6 +8,7 @@ import { safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js'
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { recordCrewRelations } from './CrewRelations.js';
 import { formatTallies } from '../currency.js';
+import { boardingKit } from './BoardingArmory.js';
 import { recordTugCost } from './TugOperations.js';
 import { recordSalvageCost, recordSalvageSale, salvageBuyerBlocker, validSalvageAccount } from './SalvageCompany.js';
 import { loadDisabled } from './TowCombat.js';
@@ -18,13 +19,13 @@ import { FOCUS_OPTIONS, focusAccepts, focusLabel, focusOptionsFor, focusTypes } 
 import { loadUtilization, noteSuitableOffer } from './FleetUtilization.js';
 import { assignmentCrew } from './AssignmentCrew.js';
 import { consumeVoyageStores, loadProvisionOrder, provisionNote, provisionQuote, restoreVoyageStores } from './VoyageStores.js';
-import { fleetBerth, restoreHullService, serviceBlocker } from './HullLifecycle.js';
+import { fleetBerth, restoreHullService, scheduleRepairs, serviceBlocker } from './HullLifecycle.js';
 import { HULL_SERVICE } from '../data/shipOperations.js';
 import { createLoan, amortizedWeeklyPayment } from './Loan.js';
 import { modValue, personalEffects } from './Modifiers.js';
 import { ageWearMultiplier, averageCondition, buildShip, tradeInValue, sanitizeShipName } from './ShipBuilder.js';
 import { miningDronesReady, useMiningDrones } from './FlightEquipment.js';
-import { getYardBlocker, getShipMarket } from './Shipyard.js';
+import { getYardBlocker, getShipMarket, hullClearance } from './Shipyard.js';
 import { CONTRACT_TYPES, CONTRACT_ADVANCE_SHARE, DIFFICULTIES } from '../data/rules.js';
 import { FLEET_RULES as F, SHIPYARD_RULES as R, SHIP_CLASSES } from '../data/shipyard.js';
 import { systemById, laneDays } from '../data/systems.js';
@@ -58,7 +59,7 @@ import * as Debt from './DebtRecovery.js';
 import { addWageDebt, updateWagePressure } from './WageArrears.js';
 import { RECOVERY_PORTS } from '../data/debtRecovery.js';
 import { detachLostShip } from './FleetCommand.js';
-import { holdFree, holdUsed, recoverCargo } from './Trade.js';
+import { coldCargoBlocker, holdFree, holdUsed, recoverCargo } from './Trade.js';
 import { hasEquipment } from './FittingMarket.js';
 import * as Mining from './Mining.js';
 import { loadRelief, waitForRelief } from './FleetRelief.js';
@@ -539,6 +540,8 @@ export function buyUsedForFleet(s, listingId, financed = true) {
   const listing = getShipMarket(s).find((l) => l.id === listingId);
   const cls = listing ? SHIP_CLASSES[listing.classId] : null;
   if (!listing || !cls) return s.say('That ship has already been sold.', false);
+  const clearance = hullClearance(s, cls.design);
+  if (clearance) return s.say(clearance, false);
   const quote = quoteFleetShip(s, { price: listing.price });
   const blocker = financed ? quote.financeBlocker : quote.outrightBlocker;
   if (blocker) return s.say(`Can't add the ${listing.name} to your fleet: ${blocker}`, false);
@@ -1323,10 +1326,10 @@ function portDay(s, entry, view) {
     const quote = view.getRepairQuote('CRITICAL');
     const points = Math.min(quote.damage, Math.floor(spare() / quote.costPerPoint));
     if (points > 0) {
-      const restored = ship.repairCompartments(points, quote.keys);
-      operatingSpend(s, entry, restored * quote.costPerPoint, 'repair');
-      ship.repairsPerformed += 1;
-      report(s, entry, `Repaired ${restored} points at ${here.short} for ${formatTallies((restored * quote.costPerPoint))}.`, false);
+      scheduleRepairs(ship, s.day, points, quote.keys);
+      operatingSpend(s, entry, points * quote.costPerPoint, 'repair');
+      report(s, entry, `Booked ${points} repair points at ${here.short}. ${serviceBlocker(ship)}`, false);
+      return;
     }
   }
 
@@ -1461,6 +1464,7 @@ function reportTrainingLead(s, entry, contract) {
 // What a fleet captain thinks a job is worth, or null if the orders rule it out.
 export function evaluateOffer(s, entry, view, contract) {
   const { ship, orders } = entry;
+  if (coldCargoBlocker(ship, contract)) return null;
   if (!companyCanPost(s, contract.companyId, contract.type)) return null;
   if (Characters.jobBlocker(entry.crew, contract.type) || safetyBlocker(entry.crew, ship, contract, s.day)) return null;
   if (!canFlyContract(ship, contract.type) || !fleetLaneOpen(s, ship, ship.location, contract.destination)) return null;
@@ -1625,6 +1629,7 @@ function beginFleetLeg(entry, view, to, days, contractId = null, provision = nul
 function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { ownerApproved = false, protectReserve = false, reserveFloor = 0 } = {}) {
   const { ship } = entry;
   const here = systemById[ship.location];
+  if (contract && coldCargoBlocker(ship, contract)) return false;
   if (contract && (!companyCanPost(s, contract.companyId, contract.type) || safetyBlocker(entry.crew, ship, contract, s.day))) return false;
   const module = CONTRACT_TYPES[contract?.type]?.requiresModule;
   if (module && !hasEquipment(ship, module) && !miningDronesReady(ship, contract)) return false;
@@ -1932,6 +1937,7 @@ export function deserializeFleet(list, toCrew, day) {
     else delete ship.salvageAccount;
     loadDisabled(ship, day);
     restoreHullService(ship, day, true);
+    if (ship.boardingKit) ship.boardingKit = boardingKit(ship);
     if (fields.operations) ship.operations = loadOperations(fields.operations, day);
     if (fields.utilization) ship.utilization = loadUtilization(fields.utilization, day);
     ship.captain = Number.isInteger(captainIndex) ? crew[captainIndex] ?? null : null;

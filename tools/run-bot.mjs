@@ -21,6 +21,8 @@ const runs = Number(process.argv[3] ?? 5);
 const style = process.argv[4] ?? 'careful';
 const difficulty = process.argv[5] ?? 'normal';
 const start = process.argv[6] ?? 'classic';
+const ignoreWreck = process.env.BOT_IGNORE_WRECK === '1';
+if (ignoreWreck && start !== 'derelict') throw new Error('BOT_IGNORE_WRECK uses the Derelict opening.');
 
 function carrierFixture(seed, difficulty) {
   const { game, posts } = newCarrierGame({ seed, difficulty });
@@ -136,7 +138,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
       : mining && mining !== 'solo' ? newFleetCommandGame({ seed: 1000 + i, difficulty, shipId: ship.id, shipCount: 2 }) : demand ? newDemandGame({ seed: 1000 + i, difficulty, shipId: ship.id, danger: ['hired', 'own', 'escort'].includes(demand), ownEscort: demand === 'own', underfunded: demand === 'unfunded' })
       : contact ? newContactGame({ seed: 1000 + i, difficulty, shipId: ship.id, place: ['trade', 'pass'].includes(contact) ? EXCHANGE.staging : BORDER.staging })
       : flightDeck ? newFlightDeckGame({ ...deckSetup, prepared: true }) : hangar ? newHangarGame(deckSetup) : start === 'derelict'
-      ? newDerelictGame({ seed: 1000 + i, difficulty, pacing, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
+      ? newDerelictGame({ seed: 1000 + i, difficulty, pacing, tiered: true, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
       : recovery ? newRecoveryGame({ seed: 1000 + i, shipId: ship.id, difficulty }).game
         : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty, pacing });
     if (survey) {
@@ -218,7 +220,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
     const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact, territory, mining: miningWatch ? null : mining,
       demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseOutpost: outpost, exerciseStation: station, exerciseColony: colony,
       exerciseColonyTrade: colonyTrade,
-      exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier), exerciseFleetRadio: carrierCommand });
+      exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier), exerciseFleetRadio: carrierCommand, ignoreWreck });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
     rows.push(r);
@@ -330,6 +332,8 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
   if (passOpportunities) console.log(`  Passed opportunities ${rows.reduce((sum, r) => sum + r.opportunitiesPassed, 0)} · abandoned contracts ${rows.reduce((sum, r) => sum + r.missionsAbandoned, 0)}`);
   console.log(`  avg cash ${avg('finalCash')} · opening victories ${openingWins}/${runs} · first payoff or rescue ${paid.length}/${runs}${paid.length ? ` (avg day ${Math.round(paid.reduce((s, r) => s + r.paidOffDay, 0) / paid.length)})` : ''} · lost ${lost.length}/${runs} · avg score ${avg('score')} · route proven ${proven.length}/${runs}\n`);
   const work = {};
+  const decoys = rows.reduce((sum, row) => sum + row.decoysUsed, 0);
+  if (decoys) console.log(`  Countermeasures · ${decoys} decoys deployed`);
   for (const row of rows) for (const { label, receipts } of row.workAccounts) work[label] = (work[label] ?? 0) + receipts;
   if (Object.keys(work).length) console.log(`  Last 28 days of contract settlements · ${Object.entries(work).map(([label, value]) => `${label}: ${formatTallies(value)}`).join(' · ')}`);
   if (margins.length) console.log(`  Latest completed route margins · ${margins.filter((v) => v > 0).length}/${margins.length} profitable · average ${formatTallies(Math.round(margins.reduce((sum, value) => sum + value, 0) / margins.length))}\n`);

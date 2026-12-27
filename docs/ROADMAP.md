@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.6.105)
+## 1. Where things stand (v3.6.106)
 
 The long-range plan (company, spaceport, yards, capital ships, factions, stock, colony) is in [VISION.md](VISION.md).
+
+V3.6.106 opens every new career with the Derelict. The Petrel is a refittable Tier 3 flagship, hull designs have fitting and power limits, and yard work takes game days. Boarding has electric and close-quarters choices, and ship combat has defensive decoys and disruption canisters. [Playtest and hull reference](DERELICT-AND-HULLS-v3.6.106.md)
 
 V3.6.105 lets independent captains seek mixed work and gives HQ settled contract earnings by industry. The transition test adds security to a freight operator, sells its freighter, and uses the same security captain for bounty work in the Shoals. [Company transition and balance audit](COMPANY-WORK-v3.6.105.md)
 

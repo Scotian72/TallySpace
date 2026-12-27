@@ -6,7 +6,6 @@ import RNG, { makeSeed } from './engine/RNG.js';
 import { GAME_VERSION, SAVE_KEY, SAVE_VERSION, BOT_SEED } from './constants.js';
 import UIController from './ui/UIController.js';
 import NewGameUI from './ui/NewGameUI.js';
-import { generateCompanionCandidates } from './data/companionTemplates.js';
 import AutoplayBot from './testing/AutoplayBot.js';
 import { localSaves } from './ui/LocalSaves.js';
 
@@ -155,7 +154,8 @@ const handlers = {
   'configure-salvage-desk': (form) => commit(session.configureSalvageDesk(form)),
   'pause-salvage-desk': () => commit(session.pauseSalvageDesk()),
   'crew-emergency': (arg) => commit(session.crewDisasterAction(...String(arg).split('|'))),
-  'board-cutter': ({ id, team }) => commit(session.crewDisasterAction('board-cutter', id, team)),
+  'board-cutter': ({ id, team, mode }) => commit(session.crewDisasterAction('board-cutter', id, { team, mode })),
+  'boarding-gear': (item) => commit(session.buyBoardingGear(item)),
   'tow-support': (arg) => commit(session.towSupportAction(...String(arg).split('|'))),
   'salvage-sell': (id) => {
     const entry = session.getFleetShip(id);
@@ -493,17 +493,13 @@ function showNewGame(notice = '') {
   document.getElementById('modal-root').hidden = true;
   document.title = 'TallySpace';
   const rng = new RNG(makeSeed());
-  const candidates = generateCompanionCandidates(rng, 5);
   new NewGameUI({
     rootEl,
-    candidates,
     notice,
     onImport: importSave,
     onStart: (setup) => {
-      const created = GameSession.newGame({ rng, setup, companionCandidates: candidates });
-      startSession(created, created.scenario === 'derelict'
-        ? `${created.derelictDaysLeft} days until her orbit decays. Earn what you can, buy parts, hire hands at Hollow Drift. See the Derelict tab.`
-        : `Welcome aboard, Captain ${setup.captainName}. The first loan payment is due on day ${created.loan.nextDueDay}. Pick a contract to start earning.`);
+      const created = GameSession.newGame({ rng, setup });
+      startSession(created, `${created.derelictDaysLeft} days until her orbit decays. Buy parts and hire a work party at Hollow Drift. Open the Derelict tab to check what she needs.`);
     }
   }).mount();
   window.scrollTo(0, 0);

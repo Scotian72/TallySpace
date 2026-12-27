@@ -10,6 +10,7 @@ import { systemById } from '../data/systems.js';
 import { POSTS } from '../data/officers.js';
 import { initialBay } from './Hangar.js';
 import { recordWageClaim } from './WageArrears.js';
+import { serviceBlocker } from './HullLifecycle.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 export const STATUSES = ['adrift', 'rescued', 'lost', 'scrapped'];
@@ -48,7 +49,8 @@ export function partsPrice(s, key) {
   const sys = DERELICT_SYSTEMS[key];
   if (!sys) return null;
   const yard = !s.ship.travelPlan && systemById[s.ship.location]?.yard;
-  return Math.round(sys.parts * (yard ? R.yardPartsDiscount : 1));
+  const recovery = sys.required && s.setupChoices?.tiered ? R.recoveryPartsRate[s.difficulty] ?? R.recoveryPartsRate.normal : 1;
+  return Math.round(sys.parts * recovery * (yard ? R.yardPartsDiscount : 1));
 }
 
 export function partsBlocker(s, key) {
@@ -271,6 +273,7 @@ export function rescueBlocker(s) {
   if (!isAdrift(s)) return 'She is not adrift.';
   if (!atSite(s)) return `Dock at ${siteName()} first.`;
   if (s.ship.activeContract) return 'Finish your contract first.';
+  if (serviceBlocker(s.ship)) return serviceBlocker(s.ship);
   const left = requiredLeft(s);
   if (left.length) return `Still to repair: ${left.map((k) => DERELICT_SYSTEMS[k].name.toLowerCase()).join(', ')}.`;
   if (totalCrew(s) < R.crewToFly) return `It takes ${R.crewToFly} people to fly her: you have ${totalCrew(s)} between the skiff and the work party.`;
@@ -322,6 +325,10 @@ export function buildPetrel(s, skiff) {
   if (d.salvage.labStores !== 'sold') comps.medicalBay = 76;
   ship.compartments = comps;
   ship.integrity = comps.hull;
+  if (s.setupChoices?.tiered) ship.design = {
+    frame: 'petrel', bridge: 'standard', reactor: 'standard', drive: 'standard', hold: 'standard', armor: 'standard',
+    sensors: d.salvage.surveySuite === 'sold' ? 'basic' : 'nav', hardpoints: 'light', mission: 'empty', quarters: 'standard'
+  };
   ship.assignCaptain(skiff.captain);
   return ship;
 }

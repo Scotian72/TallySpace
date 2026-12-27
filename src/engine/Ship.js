@@ -21,6 +21,7 @@ export default class Ship {
     this.compartments = { engines: 88, lifeSupport: 92, sensors: 90, hull: this.integrity };
     this.quirks = [];
     this.modules = [];
+    this.ordnance = { decoys: 2, missiles: 0, drones: 0 };
     this.utilitySlots = 3;
     this.cargoCapacity = 100;
     this.historyLog = [];

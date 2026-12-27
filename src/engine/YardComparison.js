@@ -99,13 +99,13 @@ export function yardComparison(s, { design, alternate, selection, contractId } =
   const offers = localOffers(s, port);
   const offer = offers.find(({ contract }) => contract.id === contractId) ?? offers[0];
   const market = getShipMarket(s).filter(({ classId }) => Object.hasOwn(SHIP_CLASSES, classId));
-  const presets = Object.entries(SHIP_CLASSES).filter(([, spec]) => !designYardBlocker(spec.design, port));
+  const presets = Object.entries(SHIP_CLASSES).filter(([, spec]) => !designYardBlocker(spec.design, port, s));
   const used = market.find(({ id }) => id === selection);
   const preset = presets.find(([id]) => id === selection) ?? presets.find(([id]) => id === 'kestrel');
   const compareTo = used?.id ?? (selection === 'pinned' && alternate ? 'pinned' : preset?.[0]);
   const wages = s.company.availableCrew.filter(({ isFit }) => isFit).map(({ wage }) => wage).sort((a, b) => a - b);
   const wage = wages[Math.floor(wages.length / 2)] ?? 180;
-  const quoteNew = (fit, name) => ({ design: fit, name, value: designPrice(fit), blocker: designYardBlocker(fit, port) });
+  const quoteNew = (fit, name) => ({ design: fit, name, value: designPrice(fit), blocker: designYardBlocker(fit, port, s) });
   const draft = normalizeDesign(design);
   const other = compareTo === 'pinned' ? quoteNew(alternate.design, alternate.name)
     : used ? { ...used, design: SHIP_CLASSES[used.classId].design, value: used.price }
@@ -179,7 +179,7 @@ export function fleetAcquisition(s, { design, selection } = {}) {
   const draftStats = designStats(draft);
   const plan = { id: 'new-design', name: 'Current design · ' + FRAMES[draft.frame].name, design: draft, value: draftStats.price,
     deposit: Math.round(draftStats.price * SHIPYARD_RULES.orderDeposit), wait: draftStats.buildDays,
-    blocker: designYardBlocker(draft, port) ?? (s.shipOrder ? 'The yard already has an order in the book.' : null) };
+    blocker: designYardBlocker(draft, port, s) ?? (s.shipOrder ? 'The yard already has an order in the book.' : null) };
   const market = getShipMarket(s).flatMap((listing) => {
     const cls = SHIP_CLASSES[listing.classId];
     return cls ? [{ ...listing, design: cls.design, value: listing.price, wait: 0 }] : [];

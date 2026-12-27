@@ -9,6 +9,7 @@ export const crewArchetypes = [
   { name: 'Black Market Runner', names: ['Kira Moss', 'Davin Oort', 'Pax Dray'], baseAttributes: { command: 55, navigation: 74, engineering: 48, tactical: 52, resolve: 50 }, wage: 180 },
   { name: 'Gate Technician', names: ['Asha Vale', 'Noel Kest', 'Iven Ro'], baseAttributes: { command: 48, navigation: 70, engineering: 66, tactical: 44, resolve: 60 }, wage: 175 },
   { name: 'Security Contractor', names: ['Brant Cole', 'Nyx Arden', 'Kellan Brant'], baseAttributes: { command: 62, navigation: 50, engineering: 45, tactical: 82, resolve: 68 }, wage: 200 },
+  { name: 'Boarding Marine', names: ['Iona Wren', 'Sol Voss', 'Tala Orr'], baseAttributes: { command: 60, navigation: 44, engineering: 54, tactical: 84, resolve: 79 }, wage: 218, role: 'tactical', localOnly: true },
   { name: 'Relief Coordinator', names: ['Mila Dyer', 'Ash Park', 'Rian Veras'], baseAttributes: { command: 77, navigation: 61, engineering: 53, tactical: 38, resolve: 81 }, wage: 195, localOnly: true },
   { name: 'Pressure Technician', names: ['Toma Shan', 'Nia Banks', 'Remy Holt'], baseAttributes: { command: 51, navigation: 52, engineering: 84, tactical: 41, resolve: 74 }, wage: 205, localOnly: true },
   { name: 'Convoy Gunnery Chief', names: ['Kai Del', 'Lea Basri', 'Osa Lane'], baseAttributes: { command: 63, navigation: 66, engineering: 53, tactical: 86, resolve: 72 }, wage: 232, role: 'tactical', localOnly: true },
@@ -21,7 +22,8 @@ export const crewArchetypes = [
 export const PORT_RECRUITMENT = {
   'arclight-yard': ['Dockside Mechanic', 'Salvage Rat'],
   'hollow-drift': ['Salvage Rat', 'Security Contractor'],
-  'kejik-gate': ['Ex-Navy Officer', 'Veteran Pilot'],
+  'kejik-gate': ['Ex-Navy Officer', 'Veteran Pilot', 'Boarding Marine'],
+  'halvorsen-deep': ['Security Contractor', 'Boarding Marine'],
   'penny-ferry': ['Gate Technician', 'Frontier Medic'],
   'little-haven': ['Frontier Medic', 'Corporate Clerk'],
   'ember-wells': ['Salvage Rat', 'Dockside Mechanic'],

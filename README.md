@@ -1,8 +1,8 @@
 # TallySpace
 
-A browser-based space logistics management sim. You own one tired old ship, a small crew and a very large loan. Take contracts across the Tally Reach, keep your people paid and the hull together, and pay the ship off before the bank takes it back.
+A browser-based space logistics management sim. You and your best friend share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.6.105**. See the [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), [specialist career playtest](docs/SPECIALIST-CAREERS-v3.6.104.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.6.106**. See the [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -18,18 +18,16 @@ Then open http://localhost:8080.
 
 The **Galactic Tally** is the standard unit of currency. Amounts in **Galactic Tallies** appear as **GT**.
 
-1. **New Game:** choose how it starts.
-   - **The Derelict** (the story start): you and your best friend have sunk everything into a five-berth skiff, and you find a 200-year-old Petrel-class warship in a decaying orbit near Hollow Drift. Buy parts, hire a work party, crew her to eight and fly her out before the orbit decays (75 days on Normal). Rescue her and she's yours, with no loan.
-   - **Canaan Mutual** (classic) lets you start as an independent operator, bounty hunter, salvager or surveyor. A specialty suggests a port, ship, background and crew you can change during setup.
+1. **New Game** opens The Derelict. Create the captain and your best friend. Buy parts and keep a work party paid at Hollow Drift. Get eight people aboard the Petrel before her orbit decays. The skiff takes small jobs, and you can raise capital by selling the wreck’s survey suite and lab stores. Existing loan-start saves still load.
 2. **Contracts** shows pay, deposit, voyage length, odds, who decides the outcome, and expected net after voyage costs. **Specialist and regional commissions** offers rotating, funded work. Its regional job directory shows where to find all 13 job types in each settled sector. Pay, risk and preferred work still vary by port. Off-book jobs use their own desk.
    - In **HQ → Ship roster**, set a work focus per independent captain. Keep one ship hauling and set another to seek escort and bounty jobs. **Work and earnings** shows the last 28 days of settled contract receipts by industry. Check each hull’s operating net and sale proceeds before winding down an old line of business.
 3. **Advance days.** One turn is one day: do whatever you need while docked, then press Next Day. Every voyage passes **action points**, named places along the lane like the Static or Carrow's Shadow. Your sensors forecast what's waiting at each one as a probability (raiders 64%, quiet 22%...), and you choose how to take it: steady, go around (a day longer), or run dark. When something is there, the game stops for your decision; a fight plays out round by round, picking a tactic each time. Click any station on the map to plot a multi-stop course.
 4. **On arrival** the job resolves: success pays in full, partial pays 55%, failure keeps only the deposit and damages the ship.
-5. **Docked:** refuel, repair, give shore leave, hire, and buy upgrades at a shipyard. The **Market** tab lets you trade nine goods: buy where a thing is made, sell where it's needed. You see live prices only where you're docked, so the price book shows what you saw last time.
+5. **Docked** is where you refuel, book repairs, give shore leave and hire. A ship stays berthed until its dock work finishes. The **Market** shows live local prices and keeps the readings you took at other ports.
 6. **Explore the atlas.** Open **Atlas** on the Bridge to browse 30 sectors and 169 destinations as you confirm regional charts. Open a sector chart to see local stations, shipyards, fuel, and named areas along each lane. The **Regions** tab shows station standing, faction ownership, local news, and conflicts. A 30,000 GT company transit licence opens the established gate network.
-7. **Shipyard tab** (New Canaan, Arclight Yard, and Halvorsen Deep beyond the gate): buy a used ship, or design your own and have it built. Trade in your ship, or keep it and add the new one to your **fleet**: a hired captain runs it under your standing orders (Fleet tab).
-8. **Crew tab:** give people posts (Pilot, Chief Engineer, Security Chief). Officers get better with time in the post and teach the crew. Some recruits are *worth knowing*. The crew directory lists the written characters and where to meet them.
-9. **Win** by rescuing the derelict (story start) or paying off the loan (weekly payments plus any extra you choose). **Manage default** in Finances if you miss three installments (four on Easy) or stay overdrawn for a week with a ship loan. A company without a secured loan can still close after a week beyond its overdraft limit.
+7. **Shipyard** shows hull tier, fitting points, reactor margin, crew capacity, and build or refit time. Some faction yards need standing and reputation. A working private yard can fabricate the Company command hull.
+8. **Crew** lets you assign officers, including a pilot, navigator, chief engineer, science officer, medic and security chief. Fit officers apply bonuses and can mentor other crew. A ship below its full watch takes worse odds and extra fatigue. Look for boarding marines at Kejik Gate and Halvorsen Deep.
+9. **Win the opening** by rescuing the derelict, then keep playing. If you finance a ship later, manage the installments in **Finances**. Default opens a recovery case, and a company beyond its overdraft limit can close.
 10. **Open a regular route.** Build a delivery record on the New Canaan–Arclight lane. The Contracts tab marks freight and emergency work that counts. If none is listed, request Arclight trial freight to reassign one current listing, with a five-day wait between requests. After the opening, add a second ship, give it a captain, and open the Arclight Supply Run in **Fleet**. A healthy Marrow Line makes you compete on price or transit time. Deliver six of the ten scheduled sailings on time to qualify for renewal and earn the one-time 8,000 GT establishment bonus.
 11. **Run a supply chain.** On the Bridge, open **Atlas → Cinder Belt**. Under **Cinder Ore Run**, assign a fleet ship with a captain and room for 48 units. It sails to Ember Wells, takes available ore tenders to Tern Kilns, and returns for the next batch while you fly the flagship. The chart tracks its status and deliveries. Tern still posts plates separately for Bellows. Fly them yourself, assign a free ship at pickup, or pass them to Windlass Freight. If you leave a tender unanswered, Windlass can take it after the claim window.
 12. **Dispatch ships from the chart.** Choose a ship in **Chart orders for**, set what it should do when it arrives, and select a station. Choose whether the captain asks you to approve jobs, works within one sector, or finds work across the licensed network. Existing voyages finish before new dispatch orders take effect.
@@ -266,6 +264,8 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/Regions.js`, `src/data/regions.js` | Regions and jump gates: region of each station, the transit licence, tolls |
 | `src/engine/Reach.js`, `src/data/reach.js` | The living Reach: drifting security, station and lane conditions, station standing, news, and Marrow Line, the rival company. Has its own random stream. |
 | `src/engine/ShipBuilder.js`, `Shipyard.js` | Ship designs to stats, building ships, book and trade-in value; the used market, quotes, financing, orders and delivery |
+| `src/data/hullTiers.js`, `src/engine/HullLifecycle.js` | Hull and component ratings, fitting space, and timed work at berth |
+| `src/engine/BoardingArmory.js`, `src/engine/CutterBoarding.js` | Boarding gear, cartridge inventory, armour, and cutter boarding outcomes |
 | `src/engine/YardComparison.js` | Live contract fit and round-trip economics for draft and used builds |
 | `src/engine/Headquarters.js`, `OperatingAccounts.js`, `src/data/companyWork.js` | Owned roster, action queue, work focus, rolling hull accounts and settled contract earnings |
 | `src/engine/Campaign.js` | Campaign years, orbital and settlement permits, bounded time advances, and crew retirement notice |
@@ -287,6 +287,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.6.106 — The Derelict and hull tiers
+
+Create the captain and best friend, then recover the Petrel from a skiff. Tiered hulls use fitting points and reactor budgets. Hull work takes time, and boarding uses shock rounds, surge cartridges, close-quarters weapons and suit choices. [Playtest and hull reference](docs/DERELICT-AND-HULLS-v3.6.106.md)
 
 ### v3.6.105 — Changing lines of business
 

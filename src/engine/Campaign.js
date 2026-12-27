@@ -109,11 +109,13 @@ function changesToWatch(s) {
 export function runSchedule(s, count) {
   if (!SCHEDULE_LENGTHS.includes(count)) return s.say('Choose 30, 90 or 365 days.', false);
   const start = s.day;
+  const wreckReady = s.derelictReadyForLaunch;
   const before = changesToWatch(s);
   const ledger = { ...s.stats.lifetime };
   s.lastMessage = '';
   const risk = () => {
     if (s.pendingCombat || s.pendingFleetCall || s.hasBlockingEvent) return 'A decision needs your attention.';
+    if (!wreckReady && s.derelictReadyForLaunch) return 'The Petrel is ready to fly. Open the Derelict tab.';
     if (s.isOver || s.status === 'won') return s.lastMessage || 'The company reached a career outcome.';
     if (s.debtRecovery.opened && s.debtRecovery.opened !== before.recovery) return 'The lender opened a recovery case.';
     if (s.company.cash < 0 && before.balance >= 0) return 'Cash went negative. Review your operating costs.';

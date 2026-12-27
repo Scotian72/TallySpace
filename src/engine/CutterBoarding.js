@@ -2,6 +2,8 @@ import { systemById } from '../data/systems.js';
 import { holdFree } from './Trade.js';
 import { practise } from './Growth.js';
 import { custodyCapacityBlocker, secureCutterHull, takeCutterPrisoners } from './SalvageRegistry.js';
+import { BOARDING_ARMOUR, BOARDING_MODES } from '../data/boardingGear.js';
+import { boardingKit } from './BoardingArmory.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const short = (port) => systemById[port].short;
@@ -14,12 +16,14 @@ export function disabledCutter(s, fight) {
     due: s.day + (hull < 25 ? 1 : 2), pirates: hull < 25 ? 1 : 2 };
 }
 
-export function boardingQuote(s, record, selected = []) {
+export function boardingQuote(s, record, selected = [], mode = 'stun') {
   const cutter = record.boarding;
+  const gear = boardingKit(s.ship);
+  const approach = Object.hasOwn(BOARDING_MODES, mode) ? BOARDING_MODES[mode] : null;
   const able = new Set(s.activeCrew());
   const candidates = s.company.crew.map((person, index) => ({ index, name: person.name, fit: able.has(person),
     tactical: Math.round(person.effectiveSkill('tactical')), engineering: Math.round(person.effectiveSkill('engineering')),
-    command: Math.round(person.effectiveSkill('command')) }));
+    command: Math.round(person.effectiveSkill('command')), marine: person.archetype === 'Boarding Marine' }));
   const available = candidates.filter(({ fit }) => fit);
   const maximum = Math.max(0, Math.min(3, available.length - 1));
   const rating = (person) => person.tactical * 0.56 + person.engineering * 0.28 + person.command * 0.16;
@@ -29,20 +33,30 @@ export function boardingQuote(s, record, selected = []) {
   const blocker = !cutter || cutter.stage !== 'approach' ? 'There is no cutter ready to board.'
     : s.ship.travelPlan || s.ship.location !== cutter.port ? `Bring the flagship to ${short(cutter.port)}.`
     : s.day > cutter.due ? 'The boarding window has closed.'
+    : !approach ? 'Choose a boarding approach.'
+    : approach.cells > gear.cells ? 'Buy a surge cartridge at the armory first.'
     : holdFree(s) < passengers * 2 ? `Free ${passengers * 2} hold units for the survivors.`
     : !maximum ? 'At least two fit crew are needed, including one to stay aboard the flagship.'
     : !team.length || team.length > maximum ? `Choose ${maximum === 1 ? 'one' : `one to ${maximum}`} fit crew and leave one aboard the flagship.`
     : team.some((person) => !person?.fit) || new Set(team).size !== team.length ? 'Select distinct fit crew from the flagship.' : null;
-  if (blocker) return { candidates, recommended, maximum, blocker, chance: null, injury: null };
+  if (blocker) return { candidates, recommended, maximum, gear, blocker, chance: null, injury: null };
   const hazard = Math.max(0, 62 - cutter.hull) * 0.53;
   const resistance = cutter.guns * 0.34 + cutter.threat * 0.20 + cutter.pirates * 3;
   const tactical = team.reduce((sum, person) => sum + person.tactical, 0) / team.length;
   const engineer = Math.max(...team.map(({ engineering }) => engineering));
   const command = Math.max(...team.map((person) => person.command));
+  const poweredSuits = cutter.threat >= 65;
+  const method = mode === 'surge' ? poweredSuits ? 13 : 5 : mode === 'overcharge' ? 12
+    : mode === 'close' ? -6 : poweredSuits ? -4 : 0;
+  const marineBonus = team.some(({ marine }) => marine) ? 6 : 0;
+  const suit = BOARDING_ARMOUR[gear.armour];
+  const backfeed = poweredSuits && suit.sealed ? 9 : 0;
   const chance = clamp(Math.round(32 + tactical * 0.48 + engineer * 0.27 + command * 0.18 + (team.length - 1) * 9
-    - hazard - resistance), 12, 93);
-  const injury = clamp(Math.round(11 + hazard * 0.62 + resistance * 0.64 - (team.length - 1) * 4), 8, 56);
-  return { candidates, recommended, maximum, blocker: null, chance, injury, team: team.map(({ index }) => s.company.crew[index]) };
+    - hazard - resistance + method + marineBonus), 12, 93);
+  const injury = clamp(Math.round(11 + hazard * 0.62 + resistance * 0.64 - (team.length - 1) * 4
+    + backfeed - suit.protection + (mode === 'close' ? 10 : 0)), 5, 65);
+  return { candidates, recommended, maximum, blocker: null, chance, injury, gear, mode, poweredSuits,
+    team: team.map(({ index }) => s.company.crew[index]) };
 }
 
 export function boardingView(s, record) {
@@ -104,9 +118,16 @@ export function cutterAction(s, record, action, selection, callbacks) {
     const { choiceBlocker } = boardingView(s, record);
     return choiceBlocker ? { blocker: choiceBlocker } : cleared(s, record, action, callbacks);
   }
-  const quote = boardingQuote(s, record, selection);
+  const mode = Array.isArray(selection) ? 'stun' : selection?.mode;
+  const quote = boardingQuote(s, record, Array.isArray(selection) ? selection : selection?.team, mode);
   if (quote.blocker) return { blocker: quote.blocker };
   const { report, release, death } = callbacks;
+  if (BOARDING_MODES[quote.mode].cells) {
+    s.ship.boardingKit = { ...quote.gear, cells: quote.gear.cells - 1 };
+    cutter.drive = Math.max(0, (cutter.drive ?? 55) - 9);
+    cutter.weapons = Math.max(0, (cutter.weapons ?? 40) - (quote.mode === 'overcharge' ? 23 : 12));
+    report('A surge damaged the cutter’s drive controls and weapons systems.');
+  }
   const roll = s.rng.int(1, 100);
   const saved = roll <= quote.chance;
   const injuries = [];
@@ -119,6 +140,13 @@ export function cutterAction(s, record, action, selection, callbacks) {
   }
   if (injuries.length) report(`Injured in boarding: ${injuries.join(', ')}.`);
   if (saved) {
+    if (quote.mode === 'overcharge' && cutter.pirates > 1) {
+      cutter.pirates--;
+      report('A pirate died from the overcharged shot.');
+    }
+    if (quote.mode === 'overcharge' && s.rng.int(1, 100) <= 25 && held(record).length) {
+      death(held(record)[0], 'during the overcharged boarding attack');
+    }
     const people = held(record);
     for (const row of people) release(row, cutter.port);
     Object.assign(cutter, { stage: 'custody', due: s.day + 2 });

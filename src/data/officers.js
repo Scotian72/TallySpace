@@ -13,6 +13,11 @@ export const POSTS = {
     blurb: 'Flies the approaches and plots the lanes: faster voyages, less fuel, better odds on Survey and Emergency work.',
     effects: { speedMult: 1.06, fuelUseMult: 0.92, success_Survey: 3, 'success_Emergency Delivery': 4 }
   },
+  navigator: {
+    id: 'navigator', name: 'Navigator', skill: 'navigation',
+    blurb: 'Plots jumps, saves departure fuel and improves scouting odds.',
+    effects: { jumpFuelUseMult: 0.88, eventCheck: 3, success_Scouting: 4 }
+  },
   engineer: {
     id: 'engineer',
     name: 'Chief Engineer',

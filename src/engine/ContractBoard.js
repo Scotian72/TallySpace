@@ -109,6 +109,7 @@ export default class ContractBoard {
       requires: rules.requires ?? {},
       expiryDay: day + this.rng.int(4, 9),
       cargo,
+      ...(type === 'Emergency Delivery' && cargo === 'transplant organs' ? { temperatureControlled: true } : {}),
       notes: local.notes,
       description: describe(type, cargo, origin, destination)
     };

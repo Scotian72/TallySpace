@@ -40,6 +40,32 @@ export const FRAMES = {
     output: 30, price: 265000, buildDays: 32, layout: 'bulk', length: 255, droneCapacity: 7, flightDeck: true,
     minCrew: 5, optimalCrew: 9, maxCrew: 14, utilitySlots: 5, fuelCapacity: 145, dailyFuel: 7, cargoCapacity: 175, contractScale: 1.55
   },
+  petrel: {
+    id: 'petrel', name: 'Petrel recovery hull', salvageOnly: true,
+    blurb: 'A recovered Free Fleet hull with balanced mounts and a separate recess for its original boat.',
+    output: 29, hotel: 5, price: 235000, buildDays: 31, layout: 'petrel', length: 250,
+    minCrew: 6, optimalCrew: 12, maxCrew: 18, utilitySlots: 6, fuelCapacity: 150, dailyFuel: 5, cargoCapacity: 180, contractScale: 1.4
+  },
+  cruiser: {
+    id: 'cruiser', name: 'Garrison deck cruiser', yard: 'arclight-yard',
+    clearance: { faction: 'union', standing: 55, reputation: 58 },
+    blurb: 'A long-range patrol hull with three compact craft racks, room for a lab or drone bay, and a large watch bill.',
+    output: 41, hotel: 8, price: 398000, buildDays: 49, layout: 'bulk', length: 325, droneCapacity: 4, flightDeck: true, racks: 3,
+    minCrew: 9, optimalCrew: 20, maxCrew: 32, utilitySlots: 7, fuelCapacity: 200, dailyFuel: 8, cargoCapacity: 240, contractScale: 1.8
+  },
+  line: {
+    id: 'line', name: 'Anvil capital hull', yard: 'halvorsen-deep',
+    clearance: { faction: 'consortium', standing: 65, reputation: 70 },
+    blurb: 'A ship of the line with heavy mounts and space for an embarked command staff. Expensive even when idle.',
+    output: 49, hotel: 10, price: 700000, buildDays: 78, layout: 'bulk', length: 438, droneCapacity: 4, flightDeck: true, racks: 2,
+    minCrew: 16, optimalCrew: 32, maxCrew: 46, utilitySlots: 8, fuelCapacity: 245, dailyFuel: 12, cargoCapacity: 310, contractScale: 2.05
+  },
+  charter: {
+    id: 'charter', name: 'Company command hull', privateOnly: true,
+    blurb: 'An independent capital frame for a company with a working shipyard and the finances to staff a command ship.',
+    output: 47, hotel: 9, price: 640000, buildDays: 74, layout: 'bulk', length: 414, flightDeck: true, racks: 2,
+    minCrew: 14, optimalCrew: 28, maxCrew: 43, utilitySlots: 8, fuelCapacity: 252, dailyFuel: 10, cargoCapacity: 320, contractScale: 2
+  },
   carrier: {
     id: 'carrier', name: 'Mothlight fleet carrier', yard: 'arclight-yard',
     blurb: 'Four compact craft racks, staffed deck operations and the stores to support a local air wing.',
@@ -79,6 +105,18 @@ export const FRAMES = {
 };
 
 export const COMPONENTS = {
+  bridge: {
+    label: 'Bridge',
+    options: {
+      standard: { name: 'Standard bridge', price: 0, effects: {}, blurb: 'A basic watch station within the hull.' },
+      citadel: { name: 'Armoured command citadel', price: 26500, effects: { damageMult: 0.96, eventCheck: 3 },
+        blurb: 'A protected bridge for a security ship. Takes fitting space and extra power.' },
+      charts: { name: 'Chart room bridge', price: 17500, effects: { scan: 7, jumpFuelUseMult: 0.94, success_Survey: 3 },
+        blurb: 'Gives long-range crews a dedicated chart room and better transit forecasts.' },
+      command: { name: 'Fleet command bridge', price: 45000, effects: { success_Escort: 4, fatigueMult: 0.95 },
+        blurb: 'Additional watch stations for sustained fleet duty. Requires a larger hull and adequate power.' }
+    }
+  },
   reactor: {
     label: 'Reactor',
     options: {
@@ -115,6 +153,9 @@ export const COMPONENTS = {
       heavy: { name: 'Heavy plating', price: 42000, effects: { damageMult: 0.75, speedMult: 0.95 }, blurb: '25% less hull damage, 5% slower.' },
       spaced: { name: 'Spaced armour', price: 35000, effects: { cargo: -12, speedMult: 0.97 }, blurb: 'Excellent against missile blasts and fragments. Takes twelve units of cargo space.' },
       reactive: { name: 'Electrified reactive plates', price: 52000, effects: { fuelUseMult: 1.08 }, blurb: 'Powered plates help disperse magnetically guided penetrators while the reactor is healthy. Adds 8% fuel use.' },
+      grounded: { name: 'Insulated service plating', price: 38000, yard: 'halvorsen-deep',
+        clearance: { faction: 'consortium', standing: 46, reputation: 38 }, effects: { cargo: -7, incidentMult: 0.95 },
+        blurb: 'Protects compartments against electrical interference. Moderate protection against conventional fire.' },
       laminate: { name: 'Rill laminate armour', yard: 'vane-chain-keel', price: 43000, effects: { cargo: -9, speedMult: 0.96 }, blurb: 'Better against kinetic and penetrator hits. Added layers take cargo room and perform poorly against blast.' },
       ablative: { name: 'Blast-shedding armour', yard: 'brine-march-flag', price: 48000, effects: { cargo: -13, fuelUseMult: 1.04 }, blurb: 'Strong against blast, especially missiles. Penetrating fire gets through more easily.' }
     }
@@ -140,6 +181,9 @@ export const COMPONENTS = {
       needle: { name: 'Light rail mount', yard: 'vane-chain-keel', weapon: 'rail', price: 36000, effects: { cargo: -6, success_Escort: 4 }, blurb: 'Long-range accuracy at lower power demand and lower striking strength than a full rail battery.' },
       rackBank: { name: 'Extended missile magazine', yard: 'brine-march-flag', missiles: 7, price: 63000, effects: { cargo: -27, success_Escort: 7 }, blurb: 'Seven guided volleys. Extra magazines take hold space. Empty racks fall back to a light gun.' },
       screen: { name: 'Defence autocannons', yard: 'brine-march-listen', pointDefense: 0.76, price: 39500, effects: { cargo: -4, success_Escort: 5 }, blurb: 'Reduces incoming missile damage with working weapons and reactor. Light direct fire.' },
+      pulse: { name: 'Disruption canister rack', yard: 'arclight-yard', missiles: 3, weapon: 'pulse', price: 55000,
+        clearance: { faction: 'union', standing: 58, reputation: 55 }, effects: { cargo: -20 },
+        blurb: 'Three stand-off disruption volleys. Disables ship systems with light hull damage. Insulated plating reduces its effect.' },
       ...OUTER_SHIP_PARTS.hardpoints
     }
   },
@@ -152,7 +196,10 @@ export const COMPONENTS = {
       drones: { name: 'Multi-role drone bay', price: 46000, effects: { cargo: -32 }, blurb: 'Deploy uncrewed strike, screen, repair or mining sorties from one pool of stores. Flight tenders carry more.' },
       towWinch: { name: 'Recovery winch', price: 22000, effects: { cargo: -12, towCapacity: 2 }, blurb: 'Tow light hulls. Recovery tractors and heavy frames can pull more.' },
       heavyTow: { name: 'Heavy recovery rig', yard: 'breakwater-hook', price: 42000, effects: { cargo: -25, towCapacity: 3 }, blurb: 'For heavy prizes on a tractor or heavy frame. Requires a working drive and reactor under load.' },
-      jammer: { name: 'Electronic warfare bay', price: 32000, effects: { cargo: -15 }, blurb: 'Spoils incoming guided missiles while sensors are working. Adds no protection against direct fire.' }
+      jammer: { name: 'Electronic warfare bay', price: 32000, effects: { cargo: -15 }, blurb: 'Spoils incoming guided missiles while sensors are working. Adds no protection against direct fire.' },
+      infirmary: { name: 'Infirmary', price: 25000, effects: { cargo: -18, healMult: 1.24, injuryMult: 0.94 },
+        blurb: 'A dedicated treatment room with recovery bunks. Takes 18 cargo spaces and extra power.' },
+      deck: { name: 'Compact craft deck', price: 35000, effects: { cargo: -42 }, blurb: 'A launch and recovery rack for one small craft on a tier 3 or larger hull.' }
     }
   },
   quarters: {
@@ -170,6 +217,12 @@ export const COMPONENT_SLOTS = Object.keys(COMPONENTS);
 
 // Named classes: yard presets in the designer, and what turns up used.
 export const SHIP_CLASSES = {
+  garrison: { name: 'Garrison deck cruiser', maker: 'Arclight Patrol Yard', yard: FRAMES.cruiser.yard,
+    design: { frame: 'cruiser', drive: 'standard', hold: 'standard', armor: 'spaced', sensors: 'nav', hardpoints: 'missiles', mission: 'drones', quarters: 'standard' },
+    blurb: 'A cruiser with three compact craft racks and a multirole drone bay.' },
+  anvil: { name: 'Anvil-class battleship', maker: 'Halvorsen Consortium Yards', yard: FRAMES.line.yard,
+    design: { frame: 'line', drive: 'standard', hold: 'standard', armor: 'grounded', sensors: 'nav', hardpoints: 'rail', mission: 'jammer', quarters: 'standard' },
+    blurb: 'A large crew, heavy rail battery and a protected command deck.' },
   ternwing: { name: 'Ternwing drone tender', maker: 'Canaan Orbital Works', design: { frame: 'flight', drive: 'standard', hold: 'standard', armor: 'spaced', sensors: 'nav', hardpoints: 'light', mission: 'drones', quarters: 'standard' }, blurb: 'An auxiliary carrier with compact fighters and a deep magazine for uncrewed sorties.', customOnly: true },
   mothlight: { name: 'Mothlight fleet carrier', maker: 'Canaan Orbital Works', yard: FRAMES.carrier.yard, design: { frame: 'carrier', drive: 'standard', hold: 'standard', armor: 'spaced', sensors: 'nav', hardpoints: 'light', mission: 'empty', quarters: 'standard' }, blurb: 'A long-haul capital ship with four racks and dedicated recovery crews.' },
   beacon: { name: 'Beacon research ship', maker: 'Kejik Survey Office', design: { frame: 'light', drive: 'economy', hold: 'standard', armor: 'standard', sensors: 'array', hardpoints: 'none', mission: 'lab', quarters: 'standard' }, blurb: 'A quiet, economical laboratory ship with a survey array.', customOnly: true },

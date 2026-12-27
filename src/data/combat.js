@@ -9,7 +9,8 @@ export const TACTICS = {
   drive: { label: 'Target their drive', blurb: 'Aim for the engines. A ship that can\'t run has to surrender.' },
   evade: { label: 'Evasive', blurb: 'Throw her around. Little incoming, little outgoing. Your pilot decides it.' },
   hail: { label: 'Demand surrender', blurb: 'Command check. Easier once they\'re hurt; costs you a round of fire.' },
-  run: { label: 'Break off', blurb: 'Navigation check. Easier at long range or if their drive is damaged.' }
+  run: { label: 'Break off', blurb: 'Navigation check. Easier at long range or if their drive is damaged.' },
+  decoy: { label: 'Deploy decoy', blurb: 'Spend a defensive decoy to draw off guided volleys this round.' }
 };
 
 // Who you can end up fighting. guns are relative to your own (12 for a skiff,
@@ -49,7 +50,7 @@ export const ENEMIES = {
   },
   'orthean-picket': {
     name: 'Orthean picket', ships: 'a Directorate cutter', evasion: 11, armour: 21, breakAt: 63, morale: 68,
-    gunsFromThreat: 0.9, longWeapon: 'rail', plating: 'heavy',
+    gunsFromThreat: 0.9, longWeapon: 'pulse', plating: 'grounded',
     win: { xp: 20, morale: 3 },
     surrender: { xp: 25, morale: 4 },
     lose: { morale: -5 },

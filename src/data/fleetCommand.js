@@ -12,7 +12,7 @@ export const operatorHullLimit = (chartered) => chartered
   ? TASK_FLEET_RULES.charterHullLimit : TASK_FLEET_RULES.basicHullLimit;
 
 const commandPointsByFrame = { light: 1, ferry: 1, packet: 1, picket: 1, tractor: 1, medium: 2, tender: 2, relief: 2, leeguard: 2,
-  heavy: 2, bulk: 3, flight: 3, carrier: 3, 'old-cutter': 1, skiff: 1, flint: 1, gull: 1 };
+  heavy: 2, bulk: 3, flight: 3, petrel: 2, cruiser: 3, line: 4, charter: 4, carrier: 3, 'old-cutter': 1, skiff: 1, flint: 1, gull: 1 };
 export const hullCommandPoints = (ship) => commandPointsByFrame[ship?.design?.frame ?? ship?.templateId] ?? 2;
 
 export const COMMAND_MANDATES = {

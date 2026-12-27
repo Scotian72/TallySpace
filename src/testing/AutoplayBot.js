@@ -42,7 +42,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseFleetRadio = false, exerciseSpecialty = null }) {
+  constructor({ snapshot, seed, uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -64,6 +64,7 @@ export default class AutoplayBot {
     this.exerciseCareer = exerciseCareer;
     this.exerciseFleetRadio = exerciseFleetRadio;
     this.exerciseSpecialty = exerciseSpecialty;
+    this.ignoreWreck = ignoreWreck;
     this.uniqueUiIds = uniqueUiIds;
     this.lastAction = 'IDLE';
     this.failureReason = '';
@@ -173,7 +174,7 @@ export default class AutoplayBot {
         const wingDamage = x.wingShots.reduce((sum, shot) => sum + (shot.hit / 100) * avg([shot.low, shot.high]), 0);
         return (x.hit ?? 0) / 100 * avg(x.damage) + wingDamage - (x.incoming / 100) * avg(x.incomingDamage) * 1.3;
       };
-      const best = ['close', 'standoff', 'guns', 'evade', 'drone-strike', 'drone-screen'].filter((id) => t[id] && !t[id].disabled).sort((a, b) => net(t[b]) - net(t[a]))[0];
+      const best = ['close', 'standoff', 'guns', 'evade', 'drone-strike', 'drone-screen', 'decoy'].filter((id) => t[id] && !t[id].disabled).sort((a, b) => net(t[b]) - net(t[a]))[0];
       const losing = !best || net(t[best]) < 0;
       if (t.hail.chance >= 60) pick = 'hail';
       else if (s.ship.integrity <= 45 || (losing && v.round >= 2)) pick = t.run.chance >= 35 ? 'run' : t.hail.chance >= 30 ? 'hail' : 'evade';
@@ -184,6 +185,7 @@ export default class AutoplayBot {
     this.report.fightRounds = (this.report.fightRounds ?? 0) + 1;
     const r = this.act(`FIGHT_${pick}`, s.combatRound(pick));
     if (r.ok && pick.startsWith('drone-')) this.report.droneSorties += 1;
+    if (r.ok && pick === 'decoy') this.report.decoysUsed += 1;
     if (r.ok && v.battle?.guard) this.report.escortedRounds += 1;
     if (r.over) { this.report.fights = this.report.fights ?? {}; this.report.fights[r.outcome] = (this.report.fights[r.outcome] ?? 0) + 1; s.lastEventResult = null; }
   }
@@ -360,7 +362,7 @@ export default class AutoplayBot {
       if ((!lean || units > 0) && this.act('REFUEL', s.refuel(lean ? units : null)).ok) this.report.refuelsPerformed += 1;
     }
     // While the derelict is adrift every Galactic Tally goes to her: patch only what's needed.
-    const saving = Derelict.isAdrift(s);
+    const saving = !this.ignoreWreck && Derelict.isAdrift(s);
     const repairBelow = careful ? (saving ? 50 : 70) : 22;
     const worstSystem = Math.min(...['hull', 'engines', 'lifeSupport', 'reactor'].map((k) => ship.compartments[k] ?? 100));
     if ((ship.integrity < repairBelow || (careful && worstSystem < (saving ? 40 : 55))) && company.cash > 2000) {
@@ -370,7 +372,7 @@ export default class AutoplayBot {
     if (s.averageFatigue() >= (careful ? 55 : 85) && company.cash > s.getRestCost()) {
       if (this.act('REST', s.restCrew()).ok) this.report.restsPerformed += 1;
     }
-    if (s.activeCrew().length < (ship.optimalCrew ?? ship.minCrew ?? 1) * (careful ? 0.7 : 0.5) && company.crew.length < ship.maxCrew
+    if (!saving && s.activeCrew().length < (ship.optimalCrew ?? ship.minCrew ?? 1) * (careful ? 0.7 : 0.5) && company.crew.length < ship.maxCrew
       && company.cash > 3000) {
       const applicant = this.exerciseCareer && !saving ? s.getHiringBoard().applicants.find(({ port, signing }) =>
         port === ship.location && company.cash >= this.reserve() + signing) : null;
@@ -379,7 +381,8 @@ export default class AutoplayBot {
       if (applicant && this.act('HIRE_EXCHANGE', s.hireFromBoard(applicant.id, 'flagship')).ok) this.report.hires += 1;
       else if (best && this.act('HIRE', s.hireCrew(best.i)).ok) this.report.hires += 1;
     }
-    if (this.manageDerelict()) return;
+    if (!this.ignoreWreck && this.manageDerelict()) return;
+    if (ship.yardWork) return;
     if (this.demand && this.handleDemand()) return;
     if (this.contact && this.handleContact()) return;
     if (this.exerciseHangar && this.manageHangar()) return;
@@ -388,7 +391,7 @@ export default class AutoplayBot {
     if (careful && !Derelict.isAdrift(s)) this.buyModules();
     const equipment = s.getFlightEquipment();
     if (equipment && !equipment.blocker && company.cash > this.reserve() + equipment.cost
-      && ((equipment.max.missiles && !equipment.missiles) || (equipment.max.drones && !equipment.drones))) {
+      && ((equipment.max.missiles && !equipment.missiles) || (equipment.max.drones && !equipment.drones) || !equipment.decoys)) {
       if (this.act('RESTOCK_FLIGHT', s.restockFlightEquipment('flagship')).ok) this.report.flightRestocks += 1;
     }
     if (careful) this.manageShipyard();
@@ -768,7 +771,7 @@ export default class AutoplayBot {
     const left = s.derelictDaysLeft;
     // A careful owner keeps about a week of wages back; a reckless one spends to the bone.
     const reserve = () => (careful ? (s.dailyWages + Derelict.partyWages(s)) * 6 + 1500 : 1500);
-    if (at && !Derelict.rescueBlocker(s)) {
+    if (at && !s.ship.yardWork && !Derelict.rescueBlocker(s)) {
       if (this.act('RESCUE', s.rescueDerelict()).ok) { this.report.derelict = `rescued@${s.day}`; return true; }
     }
     const needParts = SYSTEM_ORDER.filter((k) => DERELICT_SYSTEMS[k].required && !d.systems[k].parts);
@@ -807,7 +810,10 @@ export default class AutoplayBot {
       // When the last system is close, stay and help rather than fly off.
       if (!Derelict.requiredLeft(s).some((k) => !d.systems[k].parts) && Derelict.requiredLeft(s).length && Derelict.workforce(s) > 0) {
         const remaining = Derelict.requiredLeft(s).reduce((a, k) => a + DERELICT_SYSTEMS[k].work - d.systems[k].work, 0);
-        if (remaining / Derelict.workforce(s) <= 4 || left <= 6) { this.lastAction = 'WAIT_DERELICT'; return true; }
+        const days = Math.ceil(remaining / Derelict.workforce(s));
+        if (days <= 4 || left <= 6 || s.company.cash > (s.dailyWages + Derelict.partyWages(s)) * days + 2200) {
+          this.lastAction = 'WAIT_DERELICT'; return true;
+        }
       }
       return false;
     }

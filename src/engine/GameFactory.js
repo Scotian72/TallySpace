@@ -12,6 +12,7 @@ import { species } from '../data/species.js';
 import { STARTING_PORTS } from '../data/startingPorts.js';
 import { GATE_RULES } from '../data/regions.js';
 import { SPECIALIST_CAREERS } from '../data/specialistWork.js';
+import { POSTS } from '../data/officers.js';
 
 // What the bank lends you for a given hull and difficulty.
 export function loanPrincipalFor(shipTemplate, difficulty = 'normal', startPort = 'new-canaan') {
@@ -102,7 +103,7 @@ export function createGameFromSetup({
 // You and your best friend, a five-berth skiff, no loan, very little money,
 // docked at Hollow Drift with a derelict in orbit nearby. See Derelict.js.
 export function createDerelictGameFromSetup({
-  rng, systemsById, day = 1, captainName, captainArchetypeId, commandStyle = 'Measured', captainSpecies = 'human',
+  rng, systemsById, day = 1, captainName, captainArchetypeId, commandStyle = 'Measured', captainSpecies = 'human', captainPronouns = 'they', tiered = false,
   difficulty = 'normal', skiffName = '', friend = {}
 }) {
   const archetype = captainArchetypesById[captainArchetypeId] ?? Object.values(captainArchetypesById)[0];
@@ -123,10 +124,11 @@ export function createDerelictGameFromSetup({
   founder.commandStyle = commandStyle;
   founder.captainArchetypeId = archetype.id;
 
+  founder.pronouns = Object.hasOwn(PRONOUNS, captainPronouns) ? captainPronouns : 'they';
   const spec = FRIEND_SPECIALTIES[friend.specialty] ?? FRIEND_SPECIALTIES.engineer;
   const mate = new CrewMember({
     name: friendName, species: species[friend.species] ? friend.species : 'human', archetype: `Best friend · ${spec.label}`, traits: ['Loyal'],
-    rolePreference: spec.post === 'pilot' ? 'navigation' : spec.post === 'security' ? 'tactical' : 'engineering',
+    rolePreference: POSTS[spec.post].skill,
     attributes: { ...spec.attributes }, wage: 0, morale: 80, loyalty: 100, fatigue: 10, discipline: 65,
     personalHistory: `Put in half the money for the ${skiffName.trim() || SKIFF.defaultName}. Has known ${captainName.trim().split(/\s+/)[0]} longer than anyone.`
   });
@@ -164,7 +166,9 @@ export function createDerelictGameFromSetup({
 
   return {
     company, starterShip: ship, contractBoard, loan, reputation,
-    setupChoices: { scenario: 'derelict', captainArchetypeId: archetype.id, commandStyle, difficulty, captainSpecies, skiffName: ship.name, friend: { name: friendName, pronouns: mate.pronouns, specialty: friend.specialty ?? 'engineer' } },
+    setupChoices: { scenario: 'derelict', captainArchetypeId: archetype.id, commandStyle, difficulty, captainSpecies, captainPronouns: founder.pronouns,
+      ...(tiered === true ? { tiered: true } : {}),
+      skiffName: ship.name, friend: { name: friendName, species: mate.species, pronouns: mate.pronouns, specialty: friend.specialty ?? 'engineer' } },
     startupLogMessages: [
       `${first} and ${friendName.split(/\s+/)[0]} put every Galactic Tally they had into the ${ship.name}, a five-berth skiff that barely flies, and went out to see what was out there. ${formatTallies(startCash)} left in the account.`,
       `Sensors pick up a hull in orbit round ${L.moon}, a moon of the gas giant ${L.gasGiant}, a day out from ${systemsById[station].name}.`,

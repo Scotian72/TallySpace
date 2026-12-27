@@ -27,6 +27,7 @@ import { hangarProblems } from '../engine/Hangar.js';
 import { roboticsProblems } from '../engine/Robotics.js';
 import { contactProblems } from '../engine/Contacts.js';
 import { maxStores } from '../engine/FlightEquipment.js';
+import { BOARDING_ARMOUR, SURGE_CELL } from '../data/boardingGear.js';
 import { demandProblems } from '../engine/Demand.js';
 import { hiringProblems } from '../engine/CrewHiringBoard.js';
 import { departureProblems } from '../engine/CrewDepartures.js';
@@ -114,6 +115,9 @@ export function runInvariantChecks(ctx) {
         const amount = hull.ordnance?.[key] ?? 0;
         if (!Number.isSafeInteger(amount) || amount < 0 || amount > max) failures.push(hull.name + ': ' + key + ' stores out of range');
       }
+      const kit = hull.boardingKit;
+      if (kit && (!Object.hasOwn(BOARDING_ARMOUR, kit.armour) || !Number.isSafeInteger(kit.cells) || kit.cells < 0 || kit.cells > SURGE_CELL.capacity))
+        failures.push(hull.name + ': invalid boarding equipment');
     }
     if ((ship?.historyLog?.length ?? 0) > 100) failures.push('Ship history log is not capped');
     if ((company?.eventLog?.length ?? 0) > 400) failures.push('Captain\'s log is not capped');
