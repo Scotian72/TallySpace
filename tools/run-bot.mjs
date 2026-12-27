@@ -91,8 +91,8 @@ if ((survey || territory) && (start !== 'classic' || mining || cinder || fullFle
   throw new Error('Expedition sweeps use their own Classic fixture.');
 }
 const frontierSchools = Object.keys(TRAINING_PORTS).filter((id) => Object.hasOwn(OUTER_WORK, id));
-if (mining && (!['escort', 'bare', 'solo', 'own', 'watch', 'watch-hire'].includes(mining) || start !== 'classic' || cinder || fullFleets || recovery || demand || contact || frontier || robotics)) {
-  throw new Error('BOT_MINING takes own, escort, bare, solo, watch, or watch-hire and uses a separate Classic fixture.');
+if (mining && (!['escort', 'bare', 'solo', 'own', 'watch', 'watch-hire', 'flex'].includes(mining) || start !== 'classic' || cinder || fullFleets || recovery || demand || contact || frontier || robotics)) {
+  throw new Error('BOT_MINING takes flex, own, escort, bare, solo, watch, or watch-hire and uses a separate Classic fixture.');
 }
 if (miningWatch && ![1, 2, 3].includes(miners)) throw new Error('BOT_MINERS takes 1, 2, or 3.');
 if (frontier && (start !== 'classic' || cinder || fullFleets || recovery || demand || contact || hangar || flightDeck
@@ -256,6 +256,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
   console.log(`  Industry · ${kits('made')} kits built · ${kits('hull')} in hulls · ${kits('service')} fitted in service · ${kits('stock')} on racks`);
   if (mining) {
     const total = (key) => rows.reduce((sum, row) => sum + row.mining[key], 0);
+    console.log(`  Captain decisions · ${total('switches')} buyer changes · ${total('holds')} holds · ${total('localJobs')} local jobs · ${formatTallies(total('localCash'))} local voyage net`);
     console.log(`  Mining ${mining} · ${total('sold')} ore sold · ${total('lost')} lost · ${formatTallies(total('receipts'))} sales · ${formatTallies(total('costs'))} expenses (${formatTallies(total('hired'))} hired protection) · ${formatTallies(total('receipts') - total('costs'))} net`);
   }
   if (territory) {

@@ -100,6 +100,10 @@ export function finalizeBotReport(report, session) {
   }, {made:0, stock:0, hull:0, service:0});
   report.mining = Object.values(session.mining.claims).reduce((out, claim) => {
     out.sold += claim.sold;
+    out.switches += claim.orders.switches;
+    out.holds += claim.orders.holds;
+    out.localJobs += claim.orders.jobs;
+    out.localCash += claim.orders.income-claim.orders.costs;
     out.lost += claim.lost;
     out.receipts += claim.manual.receipts + claim.fleet.receipts;
     out.costs += claim.setup;
@@ -108,7 +112,7 @@ export function finalizeBotReport(report, session) {
       out.costs += Object.entries(account).reduce((cost, [key, value]) => key === 'receipts' ? cost : cost + value, 0);
     }
     return out;
-  }, { sold: 0, lost: 0, receipts: 0, costs: 0, hired: 0 });
+  }, { sold: 0, lost: 0, receipts: 0, costs: 0, hired: 0, switches: 0, holds: 0, localJobs: 0, localCash: 0 });
   report.miningWatch = Object.values(session.mining.patrols).reduce((out, watch) => {
     out.cost += Object.values(watch.accounts).reduce((sum, value) => sum + value, 0);
     for (const field of ['eligible', 'covered', 'quotes', 'raids', 'repelled']) out[field] += watch[field];

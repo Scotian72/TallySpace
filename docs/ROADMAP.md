@@ -4,9 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.1)
+## 1. Where things stand (v3.7.2)
 
-[Company finances and specialist careers](COMPANIES-v3.7.1.md) link named businesses to maintenance, local kit purchases, mining bids, salvage buyers and raiding losses. Next, let HQ forecast how many loads it can sell before a buyer saturates. Make it easy to stand down a patrol, change buyers or book paid work before the idle days consume a mine's margin.
+[Company finances and specialist careers](COMPANIES-v3.7.1.md) link named businesses to maintenance, local kit purchases, mining bids, salvage buyers and raiding losses. [Mining orders](MINING-ORDERS-v3.7.2.md) compare two loads and allow captains to pause, choose a regional refinery or take a legal local contract within budget. HQ shows holds, losses and a 30-day fixed-cost forecast. Next, compare standing down, laying up and moving to another claim when the ship stays unprofitable. Test multi-ship dispatch against the same buyers before extending the controls to salvage.
 
 [Living industry](LIVING-ECONOMY-v3.7.0.md) connects claim sales, paid mining, 16 refineries, fabrication, colony parts and shipyard work. Next, put named customers behind weekly maintenance jobs, track their repair budgets and let carriers quote the factory haul. Test whether specialist operators can afford a patrol through the interval between deposits.
 

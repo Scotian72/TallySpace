@@ -46,6 +46,7 @@ import { BOARDING_ARMOUR, BOARDING_MODES, SURGE_CELL } from '../data/boardingGea
 import { fleetAcquisition, yardComparison } from '../engine/YardComparison.js';
 import { assignmentCrew } from '../engine/AssignmentCrew.js';
 import { watches } from '../engine/FleetUtilization.js';
+import { MINE_POLICIES, MINE_MARGINS, MINE_EXPOSURE } from '../data/mining.js';
 import { headquartersView } from '../engine/Headquarters.js';
 import { careerDateLabel, DAYS_PER_YEAR, ORBITAL_YEAR, SETTLEMENT_YEAR } from '../engine/Campaign.js';
 import { DEFAULT_DESIGN, normalizeDesign, designStats, designOptions, averageCondition, shipAge, tradeInValue } from '../engine/ShipBuilder.js';
@@ -727,6 +728,10 @@ export default class UIController {
       const to = target.closest('.crew-transfer').querySelector('select').value;
       if (to) this.onAction(action, { from: target.dataset.ship, index: Number(target.dataset.index), to });
       else target.closest('.crew-transfer').querySelector('select').focus();
+      return;
+    }
+    if (action === 'mine-order') {
+      this.onAction('mining', target.dataset.field + '|' + target.dataset.claim + '|' + arg);
       return;
     }
     if (action === 'fleet-order') { this.onAction('fleet-order', `${target.dataset.ship}|${target.dataset.field}|${arg}`); return; }
@@ -1870,6 +1875,80 @@ export default class UIController {
     </details>`;
   }
 
+  mineQuotes(rows, current) {
+    if (!rows.length) return '';
+    return `<div class="mine-quotes">${rows.map(q=>`<details class="${q.port===current?'is-buyer':''}">
+      <summary><strong>${esc(systemById[q.port].short)}</strong>${current===q.port?' · selected':''}
+        <span class="${q.blocker || q.net<=0?'bad':'good'}">${q.blocker?'Blocked':signed(q.net)+' net'}</span>
+        <small>${q.units} ore · ${q.days} days · ${signed(q.daily)}/day · ${q.raid}% peak raid risk</small></summary>
+      ${q.blocker?`<p class="warning">${esc(q.blocker)}</p>`:''}
+      <dl class="mine-estimate">
+        ${[['Ore sales',q.gross],['Payroll',q.payroll],['Fuel',q.fuel],['Berths and tolls',q.fees],
+          ['Supplies',q.supplies],['Hired cover',q.cover],['Wear and damage',q.wear],['Cargo risk',q.loss]]
+          .map(([label,value])=>`<div><dt>${label}</dt><dd>${money(value)}</dd></div>`).join('')}
+      </dl>
+      <small>Sales include ${money(q.premium)} premium · ${q.ahead} ore inbound</small>
+      <p>Following load · ${q.next ? esc(q.next.blocker ?? signed(q.next.net)+' net on '+q.next.units+' ore') : 'Claim exhausted'}</p>
+    </details>`).join('')}</div>
+    <small>Round trip at current prices including empty travel. The next quote assumes no restocking. Shared patrol bills are separate. Prices and actual losses can change.</small>`;
+  }
+
+  mineOrders(s,id,h,r,rows) {
+    const e=s.getFleetShip(h.shipId);
+    if (!e) return '';
+    const disabled=s.guard()?'disabled':'';
+    const options=(items,value)=>items.map(([key,label])=>`<option value="${esc(key)}" ${String(key)===String(value)?'selected':''}>${esc(label)}</option>`).join('');
+    const select=(key,label,items)=>`<label>${label}<select data-action="mine-order" data-claim="${esc(id)}" data-field="${key}" ${disabled}>${options(items,r[key])}</select></label>`;
+    return `<div class="mine-directive">
+      ${r.waiting?`<p class="warning" role="status">${esc(r.waiting)} Payroll continues.</p>`:''}
+      ${h.side?`<p>Working a local ${esc(e.ship.activeContract?.type??'')} contract. Rechecks the claim at the next berth.</p>`:''}
+      ${this.mineQuotes(rows,h.destination)}
+      <div class="mine-fields">
+      ${select('policy','Mining orders',Object.entries(MINE_POLICIES))}
+      ${r.policy==='fixed'?'':select('margin','Minimum expected net',MINE_MARGINS.map(n=>[n,n?money(n)+'/day':'Above break-even']))+
+        select('exposure','Maximum raid chance per loaded leg',MINE_EXPOSURE.map(n=>[n,n===100?'No ceiling':n+'%']))}
+      <label>Daily spending limit<select data-action="fleet-order" data-ship="${esc(e.id)}" data-field="spendLimit" ${disabled}>${options(captainSpendOptions(),e.orders.spendLimit??'')}</select></label>
+      </div>
+      <p class="subtext">${r.policy==='fixed'?'Run the selected route even at a loss. Choose another policy to set profit and risk limits.':
+        e.orders.authority==='approval'?'Approval required. Choose the buyer yourself or change captain authority in HQ.':
+        r.policy==='review'?'Wait when the selected trip falls below limits. Pick a new buyer or loosen the limits.':
+        r.policy==='switch'?'Use the best eligible regional buyer. Wait if none qualify.':
+        'Try other buyers, then one legal local job at a time, even after depletion. Cargo and dedicated escorts stay on the mining order.'}</p>
+      ${r.last?`<p>${esc(r.last)}</p>`:''}
+      <small>Buyer changes ${r.switches} · Holds ${r.holds} · Other jobs ${r.jobs} · Voyage net ${signed(r.income-r.costs)} · Standby costs ${money(r.standby)}</small>
+    </div>`;
+  }
+
+  mineDashboard(s,v) {
+    const m=v.monthly;
+    return `<section class="panel" id="hq-mines" tabindex="-1">
+      <h3>30-day cash outlook</h3>
+      <p><strong class="${m.cash<0?'bad':'good'}">${signed(m.cash)}</strong> after ${money(m.total)} of fixed bills if no new money comes in.${m.gap?' First shortfall on day '+m.gap+'.':''}</p>
+      <p class="subtext">Payroll ${money(m.wages)} · berths ${money(m.dock)} · debt ${money(m.loan)} · sites ${money(m.sites)}. Excludes future jobs, fuel, repairs and purchases.</p>
+      <details class="mine-card"><summary>How captain limits work</summary>
+        <p>Choose a daily net target for ore and local contracts. The raid ceiling applies to loaded ore legs. Fleet risk and job preferences apply to other work. Payroll, berths and emergencies can still use reserved cash.</p>
+        <p>Fixed buyer keeps the original orders. Other policies check the company reserve and minimum margin before starting new work. Captains who need approval hold for your decision instead of changing buyers or taking contracts.</p>
+      </details>
+      <label>Company operating reserve <select data-action="cash-reserve" ${s.guard()?'disabled':''}>
+        ${CASH_RESERVE_DAYS.map(d=>`<option value="${d}" ${d===s.cashReserveDays?'selected':''}>${d?d+' days of fixed bills':'Off'}</option>`).join('')}</select></label>
+      ${v.mines.length?'<h3>Mining orders</h3>':''}
+      ${v.mines.map(({id,name,entry,orders,assignment,rows,operating})=>{
+        const action=(kind,label,value='')=>`<button type="button" class="btn-secondary btn-small" data-action="mining" data-arg="${kind}|${id}|${value}" ${s.guard()||entry.ship.travelPlan?'disabled':''}>${esc(label)}</button>`;
+        return `<article id="hq-mine-${id}" tabindex="-1" class="mine-card">
+          <h4>${esc(entry.ship.name)} · ${esc(name)}</h4>
+          <p>Captain ${esc(entry.ship.captain?.name??'unassigned')} · ${esc(COMMAND_AUTHORITY[entry.orders.authority].label)} · ${esc(systemById[assignment.destination].short)}
+            · ${assignment.cargo} ore aboard ${entry.ship.travelPlan?'· ETA day '+(s.day+entry.ship.travelPlan.daysRemaining):''}</p>
+          <p>Ship operating net · <strong class="${operating.net<0?'bad':'good'}">${signed(operating.net)}</strong> over ${operating.days} days</p>
+          ${this.mineOrders(s,id,assignment,orders,rows)}
+          <div class="controls">
+          ${rows.filter(q=>q.port!==assignment.destination).map(q=>action('buyer','Choose '+systemById[q.port].short,q.port)).join('')}
+          ${assignment.cargo?action('return-load','Return ore to claim'):action('release','Release and hold')}
+          </div>
+        </article>`;
+      }).join('')}
+    </section>`;
+  }
+
   miningPanel(s, region, market = false) {
     const fields = s.getMiningView(region).filter((field) => !market || field.hand);
     if (!fields.length) return '';
@@ -1889,7 +1968,8 @@ export default class UIController {
       ${line('Hired escorts', claim.manual.escort + claim.fleet.escort)}
       ${line('Company escort', claim.companyEscort.costs)}
       ${line('Other running costs', claim.manual.other + claim.fleet.other)}
-      <div><dt>${patrol?.costs ? 'Net before shared patrol' : 'Net after expenses'}</dt><dd>${signed(claim.manual.net + claim.fleet.net - claim.companyEscort.costs - claim.setup)}</dd></div>
+      ${claim.orders.jobs || claim.orders.standby ? line('Separate standby costs',claim.orders.standby)+line('Other job receipts',claim.orders.income)+line('Other voyage costs',claim.orders.costs):''}
+      <div><dt>${claim.orders.jobs || claim.orders.standby ? 'Ore net before standby and patrol' : patrol?.costs ? 'Net before shared patrol' : 'Net after expenses'}</dt><dd>${signed(claim.manual.net + claim.fleet.net - claim.companyEscort.costs - claim.setup)}</dd></div>
     </dl>`;
     return `<section class="panel mining-panel" ${market ? '' : 'id="mining-chart"'} aria-label="${market ? 'Claim ore aboard' : 'Mining claims'}">
       <div class="panel-head"><h2>${market ? 'Claim ore aboard' : 'Mining claims'}</h2></div>
@@ -1937,6 +2017,7 @@ export default class UIController {
               ${assignment ? `<p>${esc(assignment.ship)} · Captain ${esc(assignment.captain ?? 'unassigned')} · ${assignment.cargo} ore aboard</p>
                 <p class="subtext">${assignment.eta ? `Arrival on day ${assignment.eta}` : assignment.ready ? `Cutting until day ${assignment.ready}` : 'Docked'}
                   · Buyer ${port(assignment.destination)}</p>
+                ${this.mineOrders(s,id,assignment,claim.orders,claim.forecasts)}
                 ${assignment.escort ? `<p><strong>Company escort · ${esc(assignment.escort.name)}</strong> · Captain ${esc(assignment.escort.captain ?? 'unassigned')}<br>
                   ${esc(assignment.escort.status)} · ${money(assignment.escort.wages)}/day payroll</p>
                   ${assignment.escort.blocker ? `<p class="subtext">${esc(assignment.escort.blocker)}</p>` : ''}` : ''}
@@ -1951,7 +2032,7 @@ export default class UIController {
                     <ul class="fleet-reports">${claim.escorts.map((unit) => `<li>${esc(unit.name)}${unit.captain ? ' · Captain ' + esc(unit.captain) : ''} · ${money(unit.wages)}/day payroll
                       ${unit.blocker ? `<small> · ${esc(unit.blocker)}</small>` : command('assign-escort', 'Escort with ' + unit.name, Boolean(assignment.eta), unit.id)}</li>`).join('')}</ul></details>` : ''}`
                 : claim.candidates.length ? `<ul class="fleet-reports">${claim.candidates.map((ship) => `<li>${esc(ship.name)}${ship.captain ? ' · Captain ' + esc(ship.captain) : ''}
-                  ${ship.blocker ? `<small> · ${esc(ship.blocker)}</small>` : command('assign', 'Assign ' + ship.name, false, ship.id)}</li>`).join('')}</ul>`
+                  ${ship.blocker ? `<small> · ${esc(ship.blocker)}</small>` : command('assign', 'Assign ' + ship.name, false, ship.id)+this.mineQuotes(ship.forecasts,claim.refinery)}</li>`).join('')}</ul>`
                   : '<p class="subtext">Bring a rigged second ship into the region and appoint a captain in Fleet.</p>'}
             </section>
           </div>
@@ -4446,7 +4527,7 @@ export default class UIController {
           <div class="kv"><span>Ship payroll</span><strong>${money(s.dailyWages + s.fleetWages)}/day</strong></div>
           <div class="kv"><span>Company loan</span><strong>${s.loan.balance > 0 ? money(s.loan.weeklyPayment) + '/week · day ' + s.loan.nextDueDay : 'Paid off'}</strong></div>
         </div>
-        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-roster', 'Ship roster')}${jump('hq-business', 'Work and earnings')}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
+        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-roster', 'Ship roster')}${jump('hq-mines', 'Cash and mining')}${jump('hq-business', 'Work and earnings')}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
           <button type="button" class="link-btn" data-action="hq-personnel" data-arg="personnel-panel">Personnel and promotions</button>
           ${s.campaignPace !== 'long' ? `<button type="button" class="link-btn" data-action="campaign-pace" ${disabled ? 'disabled' : ''}
             title="Apply the long calendar to future orbital and settlement approvals">Adopt long campaign rules</button>` : ''}
@@ -4461,6 +4542,7 @@ export default class UIController {
             `<button class="link-btn" type="button" data-action="goto-tab" data-arg="${esc(tab)}">${esc(label)}</button>`}</p></li>`).join('')}</ol>` : '<p>No open decisions or warnings.</p>'}
         ${wages && s.company.cash > 0 ? `<div class="controls"><button type="button" class="btn-secondary btn-small" data-action="debt-action" data-arg="wages" ${disabled ? 'disabled' : ''}>Pay ${money(Math.min(wages, s.company.cash))} in back wages</button></div>` : ''}
       </section>
+      ${this.mineDashboard(s,v)}
       ${s.campaignPace === 'long' ? `<section class="panel" aria-label="Campaign calendar"><h3>${careerDateLabel(s.day)}</h3>
         <p class="subtext">Orbit licences from year ${ORBITAL_YEAR + 1}. Permanent settlement from year ${SETTLEMENT_YEAR + 1} after a supported orbital watch.</p>
         <p class="subtext">Run a 30-, 90- or 365-day schedule from the command strip. Ships keep working and paying operating bills. Unanswered offers can expire.</p>

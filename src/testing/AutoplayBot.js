@@ -714,7 +714,7 @@ export default class AutoplayBot {
     }
     if (this.mining !== 'solo') {
       const a = site.assignment;
-      if (a && !a.eta && !a.escort && !site.outlets.find(x => x.port === a.destination)?.units) {
+      if (a && this.mining !== 'flex' && !a.eta && !a.escort && !site.outlets.find(x => x.port === a.destination)?.units) {
         const alternative = site.outlets.find(x => x.units > 0);
         if (alternative) order('buyer', alternative.port);
       }
@@ -722,6 +722,7 @@ export default class AutoplayBot {
         const candidate = site.candidates.find(({ blocker }) => !blocker);
         if (candidate) {
           order('assign', candidate.id);
+          if (this.mining === 'flex') order('policy','flex');
           if (this.mining === 'escort') order('fleet-cover');
           if (this.mining === 'own') {
             const escort = s.getMiningView('cinder-belt').find(({ id }) => id === 'ember').escorts.find(({ blocker }) => !blocker);

@@ -12279,6 +12279,216 @@ test('COE10 unfunded fixed fee is blocked and the desk shows the chosen terms', 
   assert.equal(s.ship.travelPlan,null);
 });
 
+function orderGame(mode='flex', miners=1) {
+  const s=newMiningPatrolGame({miners,patrol:false});
+  const e=s.fleet[0];
+  assert.ok(s.miningAction('assign','ember',e.id).ok);
+  assert.ok(s.miningAction('policy','ember',mode).ok);
+  return s;
+}
+
+test('MO1 forecast compares two round trips without drawing ore, cash or random numbers',()=>{
+  const s=orderGame();
+  const before=s.toSave();
+  const rows=headquartersView(s).mines[0].rows;
+  assert.equal(rows.length,2);
+  const best=rows[0];
+  assert.equal(best.port,'tern-kilns');
+  assert.ok(best.fuel>0 && best.payroll>0 && best.next && best.next.units<best.units);
+  assert.equal(best.net,best.gross-best.payroll-best.fuel-best.supplies-best.fees-best.wear-best.loss-best.cover);
+  assert.deepEqual({...s.toSave(),savedAt:before.savedAt},before);
+  assert.ok(s.miningAction('fleet-cover','ember').ok);
+  assert.ok(headquartersView(s).mines[0].rows[0].cover>0);
+});
+
+test('MO2 a lower paid buyer loses the next trip, then sales and a reload agree',()=>{
+  const s=orderGame('switch');
+  assert.ok(s.miningAction('buyer','ember','furnace-nine').ok);
+  play(s,1);
+  assert.equal(s.mining.claims.ember.orders.switches,1);
+  const g=roundTrip(s);
+  assert.equal(g.mining.claims.ember.assignment.destination,'tern-kilns');
+  play(g,12);
+  assert.ok(g.mining.claims.ember.sold>0);
+  assert.equal(g.mining.kilns['tern-kilns'].received,g.mining.claims.ember.sold);
+});
+
+test('MO3 captain approval beats flex and HQ queues one unresolved hold',()=>{
+  const s=orderGame();
+  assert.ok(s.setFleetOrder(s.fleet[0].id,'authority','approval').ok);
+  s.miningAction('buyer','ember','furnace-nine');
+  play(s,2);
+  const c=s.mining.claims.ember;
+  assert.equal(c.assignment.destination,'furnace-nine');
+  assert.equal(c.orders.holds,1);
+  assert.equal(c.orders.jobs,0);
+  assert.ok(c.orders.standby>0);
+  assert.equal(headquartersView(s).decisions.filter(d=>d.anchor==='hq-mine-ember').length,1);
+  assert.ok(s.miningAction('buyer','ember','tern-kilns').ok);
+  play(s,1);
+  assert.ok(c.assignment.ready>s.day);
+  assert.equal(c.orders.waiting,'');
+});
+
+test('MO4 side work uses a real local contract, survives reload and stays out of ore sales',()=>{
+  const s=orderGame();
+  assert.ok(s.miningAction('exposure','ember',25).ok);
+  for(let n=0;n<12 && !s.mining.claims.ember.orders.jobs;n++) play(s,1);
+  const g=roundTrip(s),c=g.mining.claims.ember,e=g.fleet[0];
+  assert.equal(c.orders.jobs,1);
+  assert.equal(c.assignment.side,true);
+  assert.equal(systemById[e.ship.activeContract.destination].region,'cinder-belt');
+  assert.ok(e.ship.activeContract.boardHold || !g.setupChoices.tiered);
+  const left=e.ship.travelPlan.daysRemaining;
+  assert.equal(g.miningAction('release','ember').ok,false);
+  assert.equal(g.miningAction('buyer','ember','furnace-nine').ok,false);
+  g.miningAction('policy','ember','review');
+  play(g,left);
+  assert.equal(c.assignment.side,false);
+  assert.equal(c.fleet.receipts,0);
+  assert.ok(c.orders.costs>0 && c.orders.income>0);
+  assert.deepEqual(roundTrip(g).mining.claims.ember.orders,c.orders);
+});
+
+test('MO5 loaded ore is never diverted to a contract, even when the buyer goes broke',()=>{
+  const s=orderGame();
+  play(s,5);
+  const c=s.mining.claims.ember;
+  assert.ok(c.assignment.cargo>0);
+  const k=s.mining.kilns['tern-kilns'];
+  k.cash=0;
+  s.miningAction('margin','ember',1000);
+  play(s,6);
+  assert.equal(c.orders.jobs,0);
+  assert.ok(c.assignment.cargo>0 && c.orders.waiting);
+  assert.equal(s.miningAction('release','ember').ok,false);
+  assert.ok(s.miningAction('return-load','ember').ok);
+  play(s,9);
+  assert.equal(c.assignment,null);
+  assert.ok(c.stock>0);
+});
+
+test('MO6 daily cap, cash reserve and maximum crossing risk block new commitments',()=>{
+  const s=orderGame('review'),c=s.mining.claims.ember,e=s.fleet[0];
+  assert.ok(s.setFleetOrder(e.id,'spendLimit',0).ok);
+  play(s,1);
+  assert.equal(c.assignment.ready,0);
+  assert.match(c.orders.waiting,/supplies|limit/);
+  s.setFleetOrder(e.id,'spendLimit',5000);
+  s.miningAction('exposure','ember',25);
+  play(s,1);
+  assert.equal(c.assignment.ready,0);
+  assert.match(c.orders.waiting,/raid/);
+  s.miningAction('exposure','ember',100);
+  s.setCashReserveDays(14);
+  s.company.cash=s.getCashProjection(14).total;
+  play(s,1);
+  assert.equal(c.assignment.ready,0);
+  assert.match(c.orders.waiting,/reserve/);
+});
+
+test('MO7 earlier ore at sea uses buyer room and premium only in the forecast',()=>{
+  const s=orderGame('fixed',2);
+  assert.ok(s.miningAction('assign','cinders',s.fleet[1].id).ok);
+  s.miningAction('buyer','cinders','tern-kilns');
+  const h=s.mining.claims.ember.assignment;
+  h.cargo=140;
+  const rows=headquartersView(s).mines.find(m=>m.id==='cinders').rows;
+  const q=rows.find(r=>r.port==='tern-kilns');
+  assert.equal(q.ahead,140);
+  assert.ok(q.units<=100 && q.blocker);
+  assert.equal(q.premium,0);
+  assert.equal(h.cargo,140);
+});
+
+test('MO8 malformed and legacy settings default to fixed and cannot grant authority',()=>{
+  const s=orderGame('switch');
+  for (const [field,value] of [['policy','toString'],['policy',[]],['margin',-25],['exposure',101]]) {
+    assert.equal(s.miningAction(field,'ember',value).ok,false);
+  }
+  const raw=s.toSave();
+  const claim=raw.mining.claims.ember;
+  claim.orders={policy:'__proto__',jobs:-2,margin:Infinity,exposure:999};
+  validateSave(raw);
+  const g=GameSession.fromSave(raw);
+  assert.equal(g.mining.claims.ember.orders.jobs,0);
+  assert.equal(g.mining.claims.ember.orders.policy,'fixed');
+  delete claim.orders;
+  assert.equal(GameSession.fromSave(raw).mining.claims.ember.orders.policy,'fixed');
+});
+
+test('MO9 HQ forecast reconciles with fixed bills and map controls send claim orders',()=>{
+  const s=orderGame();
+  const ui=Object.create(UIController.prototype);
+  const h=headquartersView(s);
+  const panel=ui.mineDashboard(s,h);
+  assert.equal(h.monthly.cash,s.getCashProjection(30).closingCash);
+  assert.equal(h.monthly.total,h.monthly.dock+h.monthly.wages+h.monthly.loan+h.monthly.sites);
+  assert.match(panel,/hq-mine-ember/);
+  assert.match(panel,/Maximum raid chance/);
+  assert.match(ui.miningPanel(s,'cinder-belt'),/Following load/);
+  ui.onAction=(name,arg)=>{assert.equal(name,'mining');assert.equal(arg,'margin|ember|250');};
+  ui.dispatch('mine-order','250',{dataset:{field:'margin',claim:'ember'}});
+});
+
+test('MO10 dedicated escort stays with a held miner and release leaves the stock in the depot',()=>{
+  const s=newMiningPatrolGame({miners:2,patrol:false});
+  const [a,b]=s.fleet;
+  assert.ok(s.miningAction('assign','ember',a.id).ok);
+  const quote=s.miningAction('assign-escort','ember',b.id);
+  assert.ok(quote.ok,quote.message);
+  s.miningAction('policy','ember','flex');
+  s.miningAction('exposure','ember',25);
+  play(s,2);
+  const c=s.mining.claims.ember;
+  assert.equal(c.orders.jobs,0);
+  assert.equal(c.assignment.escortId,b.id);
+  assert.ok(c.orders.waiting);
+  assert.ok(s.miningAction('release','ember').ok);
+  assert.ok(a.orders.hold && b.orders.hold);
+});
+
+test('MO11 a paid local contract ends, standby is separate and the mine reopens without a new order',()=>{
+  const g=orderGame();
+  const c=g.mining.claims.ember;
+  g.miningAction('exposure','ember',25);
+  for(let n=0;n<12 && !c.assignment.side;n++) play(g,1);
+  assert.ok(c.assignment.side);
+  const left=g.fleet[0].ship.travelPlan.daysRemaining;
+  g.miningAction('policy','ember','review');
+  play(g,left);
+  const s=roundTrip(g);
+  const a=s.mining.claims.ember;
+  assert.ok(a.assignment.betweenJobs);
+  const direct=a.fleet.payroll;
+  play(s,1);
+  assert.equal(a.fleet.payroll,direct);
+  assert.ok(a.orders.standby>0);
+  if(s.pendingEvent) s.chooseEventOption(s.pendingEvent.options.findIndex(o=>!o.disabledReason));
+  if(s.pendingReport) s.dismissReport();
+  assert.ok(s.miningAction('exposure','ember',100).ok);
+  play(s,24);
+  assert.ok(a.sold>0);
+  assert.ok(a.fleet.other>=0);
+});
+
+test('MO12 financial limits on a busy claim are independent of the flagship and survive a reload',()=>{
+  const s=orderGame('review');
+  const c=s.mining.claims.ember;
+  s.miningAction('margin','ember',1000);
+  s.setCashReserveDays(7);
+  s.setFleetOrder(s.fleet[0].id,'spendLimit',2500);
+  play(s,2);
+  assert.ok(c.orders.waiting);
+  const g=roundTrip(s);
+  assert.equal(g.mining.claims.ember.orders.margin,1000);
+  assert.equal(g.fleet[0].orders.spendLimit,2500);
+  assert.equal(g.cashReserveDays,7);
+  assert.deepEqual(g.mining.claims.ember.orders,c.orders);
+  assert.equal(g.mining.claims.ember.assignment.ready,0);
+  assert.equal(g.mining.claims.ember.orders.jobs,0);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

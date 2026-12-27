@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your best friend share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.7.1**. See [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.7.2**. See [captain orders and 20-year trials](docs/MINING-ORDERS-v3.7.2.md), [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -241,6 +241,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 
 | Path | What lives there |
 |---|---|
+| `src/engine/MiningOrders.js`, `src/engine/Mining.js` | Two-load estimates, buyer selection, authority, mining accounts and paid local work |
 | `src/engine/CompanyEconomy.js`, `src/data/companyEconomy.js` | Company books, maintenance, local investment, ore premiums and specialty deal settlement |
 | `src/engine/GameSession.js` | Game state, player actions, the daily tick, loan, win/lose, save/load and migration. No DOM. |
 | `src/engine/EventDirector.js` | Picks choice events, works out skill-check odds, applies outcomes |
@@ -295,6 +296,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.7.2 — Mining orders and HQ
+
+Assign a rigged ship on the map. **HQ → Cash and mining** shows fixed bills for 30 days and the recent operating result for each miner. Expand a buyer to compare the next two loads. **Fixed buyer** preserves the original assignment. **Ask before changing** waits when the trip falls below your limits. **Switch buyers** chooses a better regional offer. **Switch or take local work** also permits one legal local contract at a time, including when the deposit runs out. Check the captain’s work authority and daily spending limit. A captain who needs approval will wait. [Orders, accounting and test results](docs/MINING-ORDERS-v3.7.2.md)
 
 ### v3.7.1 — Company accounts and specialist terms
 

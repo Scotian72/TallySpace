@@ -11,6 +11,7 @@ import { CONDITIONS } from '../data/reach.js';
 import { loadStores } from './FlightEquipment.js';
 import { operatorHullLimit } from '../data/fleetCommand.js';
 import { loadLine } from './Industry.js';
+import { loadOrders } from './MiningOrders.js';
 import { ORE_REFINERIES } from '../data/mining.js';
 import { cleanPoints } from './Course.js';
 import { cleanCombat } from './Combat.js';
@@ -128,6 +129,9 @@ export function validateSave(input) {
   if (data.firmBooks != null && (typeof data.firmBooks !== 'object' || Array.isArray(data.firmBooks))) {
     delete data.firmBooks;
     repairs.push('business ledger rebuilt');
+  }
+  for (const claim of Object.values(data.mining?.claims ?? {})) {
+    if (claim && typeof claim === 'object' && claim.orders) claim.orders = loadOrders(claim.orders);
   }
   for (const port of Object.keys(ORE_REFINERIES)) {
     const k = data.mining?.kilns?.[port];

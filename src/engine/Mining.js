@@ -19,6 +19,8 @@ import { holdFree, see } from './Trade.js';
 import { standingWith, ownerOf } from './Factions.js';
 import { combatRating } from './Work.js';
 import { bookFlagshipFinance } from './OperatingAccounts.js';
+import { reserveBalance } from './CashPlan.js';
+import { loadOrders, orderAction, orderStatus, forecast } from './MiningOrders.js';
 import * as Patrol from './MiningPatrol.js';
 
 const short = (id) => systemById[id].short;
@@ -32,7 +34,7 @@ const job = { type: 'Mining' };
 export const newMining = () => ({ claims: {}, kilns: {}, hand: null, patrols: {} });
 
 function emptyClaim() {
-  return { scan: 0, permit: 0, stock: 0, sold: 0, lost: 0, setup: 0, assignment: null,
+  return { orders: loadOrders(), scan: 0, permit: 0, stock: 0, sold: 0, lost: 0, setup: 0, assignment: null,
     manual: account(), fleet: account(), companyEscort: account(), reports: [] };
 }
 
@@ -59,7 +61,7 @@ export function onMiningConvoy(s, entry) {
 export const carriedByPlayer = (s) => s.isFleetView ? 0 : s.mining?.hand?.cargo ?? 0;
 const carried = (s, id) => s.mining.hand?.id === id ? s.mining.hand.cargo : 0;
 const extracted = (s, id, claim) => claim.stock + claim.sold + claim.lost + carried(s, id) + (claim.assignment?.cargo ?? 0);
-const remaining = (s, id, claim) => Math.max(0, ORE_FIELDS[id].reserve - extracted(s, id, claim));
+export const remaining = (s, id, claim) => Math.max(0, ORE_FIELDS[id].reserve - extracted(s, id, claim));
 
 function loadLeg(raw, ship) {
   return raw && ship.travelPlan && raw.from === ship.travelPlan.from && raw.to === ship.travelPlan.to
@@ -78,6 +80,7 @@ export function loadMining(s, raw) {
     claim.scan = booked(saved.scan, s.day + RULES.scanDays);
     claim.permit = claim.scan <= s.day ? booked(saved.permit, s.day) : 0;
     if (!claim.scan) continue;
+    claim.orders = loadOrders(saved.orders);
     claim.setup = booked(saved.setup);
     claim.manual = account(saved.manual);
     claim.fleet = account(saved.fleet);
@@ -95,7 +98,8 @@ export function loadMining(s, raw) {
     if (entry && !used.has(entry.id) && !s.getOtherRegularDuty(entry.id)) {
       used.add(entry.id);
       claim.assignment = {
-        shipId: entry.id, cargo: booked(fleet.cargo, max), hired: fleet.hired === true,
+        shipId: entry.id, side: Boolean(fleet.side === true && entry.ship.activeContract && !fleet.cargo),
+        betweenJobs: fleet.betweenJobs === true && !fleet.cargo && !fleet.ready, cargo: booked(fleet.cargo, max), hired: fleet.hired === true,
         destination: fleet.destination === field.port || (own(ORE_REFINERIES, fleet.destination) && systemById[fleet.destination].region === systemById[field.port].region)
           ? fleet.destination : field.refinery,
         ready: !entry.ship.travelPlan && entry.ship.location === field.port ? booked(fleet.ready, s.day + RULES.shiftDays) : 0,
@@ -152,10 +156,22 @@ export function recordFleetCost(s, entry, ledgerKey, amount) {
   const id = fleetClaim(s, entry.id);
   const category = costKeys[ledgerKey];
   if (category) Patrol.recordCost(s, entry, category, amount);
-  if (id && category) {
-    const claim = s.mining.claims[id];
+  if (!id) return;
+  const claim = s.mining.claims[id];
+  if (claim.assignment.side && entry.id === claim.assignment.shipId) {
+    if (ledgerKey === 'income') claim.orders.income += amount;
+    else claim.orders.costs += amount;
+    return;
+  }
+  // Keep berth days between other contracts out of the ore and voyage margins.
+  const h=claim.assignment;
+  if (entry.id===h.shipId && h.betweenJobs && !h.cargo && !h.ready && !entry.ship.travelPlan) {
+    if (ledgerKey!=='income') claim.orders.standby+=amount;
+    return;
+  }
+  if (category || ledgerKey === 'tradeBuy') {
     const ledger = claim.assignment.escortId === entry.id ? claim.companyEscort : claim.fleet;
-    ledger[category] += amount;
+    ledger[category ?? 'supplies'] += amount;
   }
 }
 
@@ -166,10 +182,13 @@ export function recordFlagshipCost(s, key, amount) {
 
 function kiln(s, port) { return s.mining.kilns[port] ?? emptyKiln(port); }
 
-export function saleQuote(s, id, port, available) {
+export function saleQuote(s, id, port, available, ahead = 0, pledged = 0) {
   if (!own(ORE_REFINERIES, port) || systemById[ORE_FIELDS[id].port].region !== systemById[port].region) return null;
   const spec = ORE_REFINERIES[port];
-  const state = kiln(s, port);
+  const current = kiln(s, port);
+  // A forecast consumes only its shadow copy. Real bids settle on delivery.
+  const state = ahead ? { ...current, feed: Math.min(spec.bin, current.feed + ahead),
+    cash: Math.max(0, current.cash - ahead * Math.ceil(75 + ORE_FIELDS[id].grade / 2 + 22 + 10)) } : current;
   const room = spec.bin - state.feed;
   const goodwill = (s.standingAt(port) - 45) / 10 + (standingWith(s, ownerOf(s, port)) - 50) / 12;
   const price = Math.round(75 + ORE_FIELDS[id].grade / 2 + 22 * room / spec.bin + goodwill);
@@ -177,6 +196,7 @@ export function saleQuote(s, id, port, available) {
   const spendable = Math.max(0, state.cash - state.feed * RULES.processCost);
   const units = Math.min(available, room, Math.floor(spendable / (price + RULES.processCost)));
   const bid = oreBid(s,port,state);
+  if (bid) bid.units = Math.max(0, bid.units - pledged);
   const premium = bid ? Math.min(units,bid.units)*bid.rate : 0;
   return { port, room, price, units, bid, premium, total: units * price + premium, ...state, line: worksView(s, port, state), capacity: spec.bin, product: spec.product };
 }
@@ -209,14 +229,14 @@ function refineryDay(s) {
   }
 }
 
-function rigBlocker(view) {
+export function rigBlocker(view) {
   const { ship } = view;
   if (!hasEquipment(ship, 'mining-rig') && !miningDronesReady(ship, job)) return 'Fit a mining rig or stock a mining drone bay.';
   if ((ship.compartments.engines ?? 0) < 40 || (ship.compartments.lifeSupport ?? 0) < 45) return 'Needs working engines and life support.';
   return jobBlocker(view.company.crew, job.type) ?? safetyBlocker(view.company.crew, ship, job, view.day);
 }
 
-function holdLimit(s, id, claim, view) {
+export function holdLimit(s, id, claim, view) {
   return Math.min(remaining(s, id, claim), RULES.yardLimit - claim.stock,
     view.getCargoCapacity(), Math.round(30 + ORE_FIELDS[id].grade / 4
       + (view.getBestCrew('engineering')?.effectiveSkill('engineering') ?? 30) / 4
@@ -263,7 +283,7 @@ function raidPressure(s, id, from, to) {
   return { security, chance };
 }
 
-function hiredQuote(s, id, from, to, days) {
+export function hiredQuote(s, id, from, to, days) {
   const { chance } = raidPressure(s, id, from, to);
   const cost = RULES.escortDispatch + days * (RULES.escortCrewPerDay + RULES.escortFuelPerDay * s.fuelPriceAt(from))
     + RULES.escortRiskRate * chance + tollFor(s, from, to, SMALL_CRAFT.flint);
@@ -400,10 +420,21 @@ function releaseEscort(s, holder) {
   holder.convoy = null;
 }
 
+function pause(s,claim,entry,reason) {
+  const r=claim.orders;
+  claim.assignment.betweenJobs=true;
+  if (r.waiting === reason) return;
+  if (!r.waiting) r.holds++;
+  r.waiting=reason;
+  Fleet.report(s,entry,'Mining held. '+reason);
+}
+
 function launch(s, id, entry, holder, to, qty = 0) {
   const ship = entry.ship;
   const hop = hopWithin(s, entry, to);
-  if (!hop) return;
+  const claim = s.mining.claims[id];
+  const managed = claim.orders.policy !== 'fixed';
+  if (!hop) return managed && pause(s,claim,entry,'No open lane.');
   const laden = Boolean(qty || holder.cargo);
   const escort = s.getFleetShip(holder.escortId);
   if (holder.escortId && (!escort || escort.ship.location !== ship.location || escort.ship.travelPlan || Patrol.escortReadiness(s, escort))) return;
@@ -413,11 +444,14 @@ function launch(s, id, entry, holder, to, qty = 0) {
   const quote = laden ? hiredQuote(s, id, ship.location, hop, voyage).fee : 0;
   const fee = holder.hired && !escort ? quote : 0;
   const together = escort ? Math.max(voyage, s.fleetView(escort).voyageDaysFor(hop, base)) : null;
-  const plan = Fleet.planFleetLeg(s, entry, hop, days, together, { extraCost: fee, reserveDays: 1 });
-  const screen = escort && Fleet.planFleetLeg(s, escort, hop, base, together, { reserveDays: 1 });
-  if (plan.blocker || screen?.blocker || plan.cost + (screen?.cost ?? 0) + fee > s.company.cash) return;
+  const reserveFloor=managed ? reserveBalance(s) : 0;
+  const plan = Fleet.planFleetLeg(s, entry, hop, days, together, { extraCost: fee, reserveDays: 1, reserveFloor });
+  const screen = escort && Fleet.planFleetLeg(s, escort, hop, base, together, { reserveDays: 1, reserveFloor });
+  const blocker=plan.blocker || screen?.blocker || (plan.cost + (screen?.cost ?? 0) + fee > s.company.cash - reserveFloor && 'Cannot fund crossing above the reserve.');
+  if (blocker) return managed && pause(s,claim,entry,blocker);
+  claim.orders.waiting='';
+  holder.betweenJobs=false;
   const field = ORE_FIELDS[id];
-  const claim = s.mining.claims[id];
   if (qty) {
     claim.stock -= qty;
     holder.cargo += qty;
@@ -445,7 +479,8 @@ function joinMiningShip(s, escort, holder) {
   if (!hop) return;
   const base = laneDays(systemById[escort.ship.location], systemById[hop]);
   const plan = Fleet.planFleetLeg(s, escort, hop, base, null, { reserveDays: 1 });
-  if (plan.blocker || plan.cost > s.company.cash) return;
+  const claim=s.mining.claims[fleetClaim(s,escort.id)];
+  if (plan.blocker || plan.cost > s.company.cash - (claim.orders.policy==='fixed'?0:reserveBalance(s))) return;
   Fleet.launchFleetLeg(s, escort, plan);
   Fleet.report(s, escort, `Heading to ${short(miner.ship.location)} to rendezvous with ${miner.ship.name}.`);
 }
@@ -461,6 +496,9 @@ export function runMineShip(s, entry, view) {
     joinMiningShip(s, entry, holder);
     return true;
   }
+  const r=claim.orders;
+  const managed=r.policy!=='fixed';
+  if (holder.side && !ship.activeContract) holder.side=false;
   if (holder.cargo) {
     if (ship.location === holder.destination) {
       if (holder.destination === field.port) {
@@ -472,19 +510,48 @@ export function runMineShip(s, entry, view) {
         return true;
       }
       sell(s, id, claim, holder, ship.location, 'fleet', entry);
-      if (!holder.cargo) holder.leg = null;
+      if (!holder.cargo) { holder.leg = null; r.waiting=''; }
+      else if (managed) pause(s,claim,entry,'Buyer cannot take the remaining ore. Wait, divert or return it.');
     } else launch(s, id, entry, holder, holder.destination);
     return true;
   }
-  if (!holder.ready && !remaining(s, id, claim) && !claim.stock) {
+  if (holder.ready > s.day) return true;
+  if (holder.ready) finishShift(s, id, claim, holder, view);
+  const depleted=!remaining(s,id,claim) && !claim.stock;
+  if (depleted && r.policy!=='flex') {
     releaseEscort(s, holder);
     claim.assignment = null;
     entry.orders.hold = true;
     report(s, claim, `${entry.ship.name} finished the exhausted claim and is holding for new work.`);
     return true;
   }
-  if (holder.ready > s.day) return true;
-  if (holder.ready) finishShift(s, id, claim, holder, view);
+  if (managed) {
+    const decision=orderStatus(s,id);
+    if (decision.issue) {
+      const available=r.policy==='flex' && !decision.approval && !holder.escortId && !entry.orders.hold;
+      if (available) {
+        const offer=Fleet.mineReliefJob(s,entry,view,r.margin);
+        if (offer) {
+          r.jobs++;
+          r.waiting='';
+          r.last='Day '+s.day+' · '+offer.contract.type+' to '+short(offer.contract.destination)+' · expected '+formatTallies(offer.net)+' net.';
+          Fleet.report(s,entry,'Mining paused. '+r.last);
+          return true;
+        }
+      }
+      const extra=available?' No suitable local work.':decision.approval?' Approval required.':holder.escortId?' Escort stays assigned.':'';
+      pause(s,claim,entry,decision.issue+extra);
+      return true;
+    }
+    if (decision.selected.port!==holder.destination) {
+      const old=holder.destination;
+      holder.destination=decision.selected.port;
+      r.switches++;
+      r.last='Day '+s.day+' · '+short(old)+' → '+short(holder.destination)+' · '+formatTallies(decision.selected.daily)+'/day expected.';
+      Fleet.report(s,entry,r.last);
+      report(s,claim,ship.name+' changed buyer. '+r.last);
+    }
+  }
   if (ship.location !== field.port) {
     if (remaining(s, id, claim) || claim.stock) launch(s, id, entry, holder, field.port);
     return true;
@@ -497,7 +564,13 @@ export function runMineShip(s, entry, view) {
   const target = Math.min(120, Math.max(24, Math.ceil(room * 0.80)));
   if (offer.units >= target || (offer.units > 0 && !remaining(s, id, claim))) {
     launch(s, id, entry, holder, holder.destination, offer.units);
-  } else if (remaining(s, id, claim) && claim.stock < RULES.yardLimit) beginShift(s, id, claim, holder, view, entry);
+  } else if (remaining(s, id, claim) && claim.stock < RULES.yardLimit) {
+    holder.betweenJobs=false;
+    const issue=managed && s.company.cash-RULES.shiftCost<reserveBalance(s) ? 'Cutting would breach HQ reserve.'
+      : beginShift(s, id, claim, holder, view, entry);
+    if (managed && issue) pause(s,claim,entry,issue);
+    else if (!issue) r.waiting='';
+  }
   return true;
 }
 
@@ -554,12 +627,14 @@ export function miningAction(s, action, id, arg) {
     return s.say(`Claim registered at ${field.name} for ${formatTallies(permitFee)}.`);
   }
   if (!claim.permit) return fail(s, 'Register the claim before cutting ore.');
+  if (['policy','margin','exposure'].includes(action)) return orderAction(s,claim,action,arg);
   if (action === 'assign') {
     if (claim.assignment) return fail(s, 'Release the assigned mining ship first.');
     const entry = s.getFleetShip(arg);
     const blocker = assignmentBlocker(s, id, entry);
     if (blocker) return fail(s, blocker);
-    claim.assignment = { shipId: entry.id, hired: false, cargo: 0, ready: 0, destination: field.refinery, leg: null, escortId: null, convoy: null };
+    Object.assign(claim.orders,{policy:'fixed',margin:0,exposure:100,waiting:''});
+    claim.assignment = { shipId: entry.id, side:false, betweenJobs:false, hired: false, cargo: 0, ready: 0, destination: field.refinery, leg: null, escortId: null, convoy: null };
     Object.assign(entry.orders, { hold: false, sendTo: null, dispatch: null });
     return s.say(`${entry.ship.name} under Captain ${entry.ship.captain.name} will work ${field.name} and deliver to ${short(field.refinery)}.`);
   }
@@ -590,6 +665,7 @@ export function miningAction(s, action, id, arg) {
     const entry = s.getFleetShip(holder.shipId);
     if (!saleQuote(s, id, arg, 1) || entry?.ship.travelPlan) return fail(s, 'Choose a regional refinery while the mining ship is docked.');
     holder.destination = arg;
+    claim.orders.waiting='';
     return s.say(`The captain will deliver future loads to ${short(arg)}.`);
   }
   if (action === 'return-load' && claim.assignment?.cargo) {
@@ -688,7 +764,7 @@ export function miningView(s, region) {
       docked, hasOtherLoad: Boolean(s.mining.hand && !hand), capacity: holdFree(s), rig: rigBlocker(s),
       buyerHere: docked && hand?.cargo ? saleQuote(s, id, here, hand.cargo) : null,
       outlets: regional.map((port) => saleQuote(s, id, port, hand?.cargo || holder?.cargo || 96)),
-      reports: claim.reports, assignment: holder && { ...holder, ship: entry?.ship.name, captain: entry?.ship.captain?.name,
+      reports: claim.reports, orders:claim.orders, forecasts:holder?forecast(s,id):[], assignment: holder && { ...holder, ship: entry?.ship.name, captain: entry?.ship.captain?.name,
         eta: entry?.ship.travelPlan ? s.day + entry.ship.travelPlan.daysRemaining : null,
         canRelease: !entry?.ship.travelPlan && (!holder.cargo || entry?.ship.location === field.port),
         escort: holder.escortId ? escortView(s, holder) : null, hiredQuote: fleetEscortQuote(s, id, entry, holder) },
@@ -697,7 +773,7 @@ export function miningView(s, region) {
         wages: Fleet.crewPay(s, unit),
       })) : [],
       candidates: claim.permit && !holder ? s.fleet.map((ship) => ({ id: ship.id, name: ship.ship.name,
-        captain: ship.ship.captain?.name, blocker: assignmentBlocker(s, id, ship) })) : [],
+        captain: ship.ship.captain?.name, blocker: assignmentBlocker(s, id, ship), forecasts:assignmentBlocker(s,id,ship)?[]:forecast(s,id,ship.id) })) : [],
     };
   });
 }
@@ -721,6 +797,10 @@ export function miningProblems(s) {
     || Object.entries(kilns).some(([port, state]) => state.feed > ORE_REFINERIES[port].bin || state.cash < 0 || state.orders < 0)
     || (hand && !claims[hand.id]?.permit);
   return [
+    ...(Object.values(claims).some(c=> {
+      const clean=loadOrders(c.orders);
+      return Object.keys(clean).some(k=>clean[k]!==c.orders?.[k]) || (c.assignment?.side && c.assignment.cargo);
+    }) ? ['Invalid mining captain orders'] : []),
     ...(invalid ? ['Invalid mining reserve, cargo, assignment, or refinery accounts'] : []),
     ...(Patrol.patrolProblems(s) ? ['Invalid mining patrol accounts or crossing totals'] : []),
   ];

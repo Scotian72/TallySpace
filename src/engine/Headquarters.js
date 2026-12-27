@@ -1,4 +1,5 @@
 import { FLEET_JOBS } from '../data/fleetCommand.js';
+import { orderStatus } from './MiningOrders.js';
 import { ORE_FIELDS } from '../data/mining.js';
 import { systemById } from '../data/systems.js';
 import { CINDER_CHAIN } from '../data/supplyChain.js';
@@ -33,6 +34,7 @@ function assignmentOf(s, unit, group) {
   const earned = fleetAssignment(s, entry);
   const field = s.getMiningAssignment(id);
   if (earned) return 'Standing freight · ' + short(earned.from) + ' → ' + short(earned.to);
+  if (field && s.mining.claims[field].assignment.side) return 'Local contract · ' + (entry.ship.activeContract?.type ?? 'Returning');
   if (field) return (s.isMiningEscort(id) ? 'Mining escort · ' : 'Mining · ') + ORE_FIELDS[field].name;
   if (s.getSurveyAssignment(id)) return 'Survey expedition';
   const frontier = s.getOutpostAssignment(id);
@@ -124,6 +126,13 @@ function decisionQueue(s, ships, issues, requests, colonies, command) {
   for (const entry of issues) {
     add(entry.level, entry.text, entry.deadline ?? null, entry.consequence, entry.label, { tab: entry.tab, anchor: entry.anchor });
   }
+  for (const [id,c] of Object.entries(s.mining.claims)) {
+    if (!c.assignment || !c.orders.waiting) continue;
+    const e=s.getFleetShip(c.assignment.shipId);
+    if (!e) continue;
+    add('decision',e.ship.name+' · '+ORE_FIELDS[id].name+' on hold',null,
+      c.orders.waiting+' Payroll continues.', 'Review mining orders',{anchor:'hq-mine-'+id});
+  }
   for (const call of s.getFleetReliefView()) {
     if (call.tenderDay || call.helper) continue;
     add('urgent', `${call.ship} needs ${call.units} fuel`, call.due, 'If relief is late, the captain may buy an emergency tender at a higher rate.',
@@ -154,6 +163,12 @@ function decisionQueue(s, ships, issues, requests, colonies, command) {
   }
   for (const row of ships) {
     const { id, ship, entry } = row;
+    const mine=s.getMiningAssignment(id);
+    if (mine && !s.isMiningEscort(id) && row.operating.days===OPERATING_DAYS && row.operating.net<0 && !s.mining.claims[mine].orders.waiting) {
+      add('watch',ship.name+' · losing money over '+OPERATING_DAYS+' days',null,
+        formatTallies(-row.operating.net)+' more spent than received. Check the buyer, standby costs and other work.',
+        'Compare buyers',{anchor:'hq-mine-'+mine});
+    }
     const anchor = 'hq-ship-' + id;
     if (row.offers.length) {
       const expires = Math.min(...row.offers.map(({ contract }) => contract.expiryDay));
@@ -248,7 +263,18 @@ export function headquartersView(s) {
   const queue = [...orders.filter(({ id }) => watching.has(id)), ...orders.filter(({ id }) => !watching.has(id))];
   const colonies = Object.keys(s.outposts.projects).length ? s.getColonySupplyView() : null;
   const command = s.getFleetCommandView();
-  return { horizon, cash, ships, formations, issues, queue, requests, colonies, command, work: workAccountsView(s),
+  const mines=Object.keys(s.mining.claims).flatMap(id=>{
+    const status=orderStatus(s,id);
+    if (!status) return [];
+    const {entry}=status;
+    return [{...status,id,name:ORE_FIELDS[id].name,assignment:s.mining.claims[id].assignment,
+      operating:operatingView(entry.ship,s.day)}];
+  }).sort((a,b)=>Number(Boolean(b.orders.waiting))-Number(Boolean(a.orders.waiting)));
+  const month=cashProjection(s,30);
+  const fixed=key=>month.rows.reduce((n,row)=>n+(row[key]??0),0);
+  const monthly={cash:month.closingCash,gap:month.earliestGap,wages:fixed('wages'),dock:fixed('dockFees'),
+    loan:fixed('loan'),sites:fixed('rent')+fixed('station'),total:month.total};
+  return { mines,monthly,horizon, cash, ships, formations, issues, queue, requests, colonies, command, work: workAccountsView(s),
     decisions: decisionQueue(s, ships, issues, requests, colonies, command), window: OPERATING_DAYS,
     clockStart: Math.max(1, s.day - OPERATING_DAYS + 1) };
 }

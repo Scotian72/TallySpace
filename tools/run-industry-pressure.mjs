@@ -20,7 +20,10 @@ function tick(s) {
   }
   assert.ok(s.day > day, 'day stalled');
 }
-for (const seed of [1234, 1235, 1236]) {
+const policy = process.argv[3] ?? 'fixed';
+assert.ok(['fixed','review','switch','flex'].includes(policy));
+const seeds = process.argv[4]==='audit' ? [1234,1235,1236,4091,4092,4093] : [1234,1235,1236];
+for (const seed of seeds) {
   for (const miners of [1, 2, 3]) {
     for (const mode of miners === 1 ? ['watch','bare','hired'] : ['watch','split']) {
       const split = mode === 'split';
@@ -29,6 +32,7 @@ for (const seed of [1234, 1235, 1236]) {
       function order(result) { assert.ok(result.ok,result.message); }
       ['ember','cinders','hook'].slice(0,miners).forEach((id,i) => {
         order(s.miningAction('assign',id,s.fleet[i].id));
+        if (policy!=='fixed') order(s.miningAction('policy',id,policy));
         if (mode === 'hired') order(s.miningAction('fleet-cover',id));
         order(s.miningAction('buyer',id,split && i === 1 ? 'furnace-nine' : 'tern-kilns'));
       });
@@ -53,10 +57,14 @@ for (const seed of [1234, 1235, 1236]) {
       const mineNet = receipts - expenses - patrol;
       assert.equal(k.line.made,k.line.stock+k.line.hull+k.line.service);
       assert.equal(renewed,(k.line.service+k.line.hull)*690);
-      if (horizon === 180 && miners === 2 && !split) assert.ok(renewed > ORE_REFINERIES['tern-kilns'].orders && full > 0);
+      if (policy === 'fixed' && horizon === 180 && miners === 2 && !split) assert.ok(renewed > ORE_REFINERIES['tern-kilns'].orders && full > 0);
       const premiums = Object.values(s.firmBooks).reduce((n,r)=>n+r.ore,0);
       assert.ok(premiums <= receipts);
-      console.log(JSON.stringify({seed,miners,mode,horizon,premiums,days:s.day-beginning,status:s.status,receipts,expenses,patrol,mineNet,cashChange:s.company.cash-opening,
+      const tally = key => claims.reduce((n,c)=>n+c.orders[key],0);
+      const combined = mineNet + tally('income') - tally('costs') - tally('standby');
+      const extra = process.argv[3] ? { policy, combined, standby:tally('standby'), sideCash:tally('income')-tally('costs'),
+        switches:tally('switches'), jobs:tally('jobs'), holds:tally('holds') } : {};
+      console.log(JSON.stringify({seed,miners,mode,horizon,...extra,premiums,days:s.day-beginning,status:s.status,receipts,expenses,patrol,mineNet,cashChange:s.company.cash-opening,
         sold:claims.reduce((n,c)=>n+c.sold,0),lost:claims.reduce((n,c)=>n+c.lost,0),
         tern:k.received,local:k.line.localOre,full,low,value,renewed,stock:k.line.stock}));
     }

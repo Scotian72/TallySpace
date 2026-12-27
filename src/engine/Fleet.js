@@ -237,6 +237,7 @@ export function earn(s, entry, amount, scheduled = false) {
   s.trackFinance({ income: amount });
   entry.totals.income += amount;
   recordSide(s, entry.id, 'income', amount);
+  Mining.recordFleetCost(s, entry, 'income', amount);
   recordOperations(entry.ship, s.day, { income: amount });
   if (scheduled) ServiceRoutes.recordFreightReceipt(s, entry, amount);
 }
@@ -1291,11 +1292,12 @@ function portDay(s, entry, view) {
   if (s.getOutpostAssignment(entry.id) && here.wild) return runOutpostShip(s, entry);
   if (here.wild && FrontierFreight.runShip(s, entry)) return;
   if (here.wild) return Demand.returnFrontierShip(s, entry);
-  const spare = () => Math.min(s.company.cash - F.cashReserve, fundsToday(s, entry));
+  const mine=s.getMiningAssignment(entry.id);
+  const floor=mine && s.mining.claims[mine].orders.policy!=='fixed' ? reserveBalance(s) : 0;
+  const spare = () => Math.min(s.company.cash - Math.max(F.cashReserve,floor), fundsToday(s, entry));
   const service = ServiceRoutes.routeAssignment(s, entry);
   const onOreRoute = SupplyChain.onOreRoute(s, entry);
   const earnedRoute = Demand.fleetAssignment(s, entry);
-  const mine = s.getMiningAssignment(entry.id);
 
   // Staffing: the captain signs on local hands.
   if (ship.captain && orders.staffing !== 'manual') {
@@ -1395,6 +1397,21 @@ function portDay(s, entry, view) {
   }
   if (orders.hold || dispatch?.mode === 'hold') return;
 
+  workBrokers(s,entry,view);
+}
+
+// Keep the mining assignment. A relief contract gets one legal, local
+// departure, then the captain must reassess the claim at the next port.
+export function mineReliefJob(s,entry,view,margin) {
+  const holder=s.mining.claims[s.getMiningAssignment(entry.id)]?.assignment;
+  if (!holder || holder.shipId!==entry.id || holder.escortId || holder.cargo || holder.ready ||
+      entry.orders.hold || entry.orders.authority==='approval' || entry.ship.travelPlan || entry.ship.activeContract ||
+      workBlocker(s,entry)) return null;
+  return workBrokers(s,entry,view,{holder,margin});
+}
+
+function workBrokers(s,entry,view,relief=null) {
+  const {ship,orders}=entry, {rng}=s, here=systemById[ship.location], dispatch=orders.dispatch;
   // Work the brokers for a job that fits the orders. Marrow Line works the
   // same brokers and sometimes gets there first.
   const world = Reach.contractWorld(s);
@@ -1410,6 +1427,19 @@ function portDay(s, entry, view) {
     report(s, entry, `${RIVAL.name} beat her to the ${best.type} job to ${systemById[best.destination].short}.`, false);
   }
   const ranked = offers.map((c) => evaluateOffer(s, entry, view, c)).filter(Boolean).sort((a, b) => b.perDay - a.perDay);
+  if (relief) {
+    const floor=reserveBalance(s);
+    for (const offer of ranked) {
+      const c=offer.contract;
+      if (systemById[c.destination].region!==here.region || offer.perDay<relief.margin) continue;
+      const plan=planFleetLeg(s,entry,c.destination,c.durationDays,null,{reserveFloor:floor});
+      if (plan.blocker || plan.cost>s.company.cash-floor) continue;
+      relief.holder.side=true;
+      if (depart(s,entry,view,c.destination,c,c.durationDays,null,{protectReserve:true})) return offer;
+      relief.holder.side=false;
+    }
+    return null;
+  }
   const bookable = ranked.find(({ contract, chance }) => (orders.authority === 'approval' || chance >= RISK_POLICIES[orders.risk].minChance)
     && !planFleetLeg(s, entry, contract.destination, contract.durationDays, null, { reserveFloor: reserveBalance(s) }).blocker);
   if (bookable) noteSuitableOffer(ship, s.day, bookable.contract);
@@ -1856,6 +1886,12 @@ function resolveFleetContract(s, entry, view, mods) {
   ship.totalMissionsCompleted += 1;
   ship.historyLog.unshift(`Day ${s.day}: ${contract.type} resolved as ${result}.`);
   if (ship.historyLog.length > 100) ship.historyLog.length = 100;
+  const claim=s.mining.claims[s.getMiningAssignment(entry.id)];
+  if (claim?.assignment?.side && claim.assignment.shipId===entry.id) {
+    claim.assignment.side=false;
+    claim.assignment.betweenJobs=true;
+    claim.orders.last='Day '+s.day+' · '+contract.type+' '+result.toLowerCase()+' · '+formatTallies(paid)+' paid.';
+  }
   ship.activeContract = null;
 }
 

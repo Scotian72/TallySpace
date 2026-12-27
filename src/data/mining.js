@@ -45,6 +45,15 @@ export const ORE_REFINERIES = {
   'vane-chain-press': works(238, 19, 41000, 227000),
 };
 
+export const MINE_POLICIES = {
+  fixed: 'Fixed buyer',
+  review: 'Ask before changing',
+  switch: 'Switch buyers',
+  flex: 'Switch or take local work'
+};
+export const MINE_MARGINS = [0, 100, 250, 500, 1000];
+export const MINE_EXPOSURE = [25, 40, 60, 100];
+
 export const MINING_RULES = {
   scanFuel: 4,
   sensorFloor: 55,
