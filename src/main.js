@@ -158,6 +158,11 @@ function advance(count) {
 
 const handlers = {
   render: () => render(),
+  'recovery-office': () => {
+    ui.recoveryOpen = !ui.recoveryOpen;
+    render();
+    document.getElementById('game-shell').scrollIntoView({block:'start'});
+  },
   'career-action': arg => {
     const [action, id] = arg.split('|');
     commit(session.careerAction(action,id));

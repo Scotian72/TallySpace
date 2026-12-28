@@ -826,6 +826,7 @@ export default class GameSession {
   conditionsAt(id) { return Reach.conditionsAt(this, id); }
   conditionsOnLane(a, b) { return Reach.conditionsOnLane(this, a, b); }
   getVoyageFuel(days) { return this.getJumpFuelCost() + days * this.getDailyFuelBurn(); }
+  flagshipHeld() { return Comeback.heldForRecovery(this); }
   brokerView() { return Comeback.brokerView(this); }
   goAshore(reason, from, to) { return Comeback.goAshore(this, reason, from, to); }
   careerAction(action, id) { return action === 'resume' ? this.guard(true) ?? resumeCommand(this) : Comeback.act(this,action,id); }
@@ -1204,6 +1205,7 @@ export default class GameSession {
   // ------------------------------------------------------- player actions
 
   guard(shore = false) {
+    if (!this.isFleetView && this.comeback.job?.registry) return { ok:false, message:'Finish your posting before returning to command.' };
     if (!shore && this.comeback.ashore && !this.isFleetView) return { ok: false, message: 'Take command of a ship first.' };
     if (this.isOver) return { ok: false, message: 'The company is closed. Start a new game.' };
     if (this.hasBlockingEvent) return { ok: false, message: 'Something needs your decision first.' };
@@ -2596,7 +2598,7 @@ export default class GameSession {
     this.reconcileCharacters();
 
     if (!docked) this.processTravelDay(mods);
-    else if (!this.comeback.ashore && !this.currentSystem.wild) {
+    else if (!this.comeback.ashore && !this.comeback.job && !this.currentSystem.wild) {
       if (!this.pendingFleetCall && !this.pendingEvent && Reach.rivalOfferDue(this)) startEvent(this, 'rival-folding');
       else if (!this.pendingEvent && !this.pendingFleetCall && this.factionBeat()) { /* the factions want an answer */ }
       else if (!this.pendingEvent && !this.pendingFleetCall && this.storyBeat('docked')) { /* a character's story moved on */ }

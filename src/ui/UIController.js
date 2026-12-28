@@ -1084,13 +1084,17 @@ export default class UIController {
       this.officeDraft = officeDraft();
       this.assetKey = this.assetRegistry = null;
       this.assetPage = 'Overview';
+      this.recoveryOpen = false;
     }
     this.renderedSession = s;
-    const ashore = s.comeback.ashore && !s.isOver;
+    const held = s.flagshipHeld();
+    if (!held) this.recoveryOpen = false;
+    else if (s.comeback.job) this.recoveryOpen = true;
+    const ashore = (s.comeback.ashore || this.recoveryOpen) && !s.isOver;
     this.el('game-shell').classList.toggle('ashore',ashore);
     const desk = this.el('career-desk');
-    desk.hidden = s.isOver || !(ashore || s.comeback.lease || s.comeback.savings);
-    desk.innerHTML = desk.hidden ? '' : renderCareerDesk(s,esc);
+    desk.hidden = s.isOver || !(ashore || held || s.comeback.lease || s.comeback.savings);
+    desk.innerHTML = desk.hidden ? '' : renderCareerDesk(s,esc,this.recoveryOpen);
     if (ashore) {
       this.stationDeck.pause();
       this.el('advance-1-day').disabled = !s.canAdvance();
@@ -5594,6 +5598,7 @@ export default class UIController {
       ${view.active ? `<p>${esc(s.loan.lender)} opened the case on day ${view.opened}. Listed recovery ports enforce it from day ${view.enforceOn}. Interest accrues until the case is settled.</p>
         <button type="button" class="btn-secondary" data-action="debt-action" data-arg="settle" ${disabled || s.company.cash < view.cure ? 'disabled' : ''}>Reinstate loan · ${money(view.cure)}</button>
         <p class="subtext">Reinstating applies that payment to principal, releases every held ship, and resumes weekly installments.</p>
+        ${s.flagshipHeld() ? '<button type="button" class="btn-secondary" data-action="recovery-office">Compare captain work, release and surrender</button>' : ''}
         ${view.holds.length ? `<h3>Impounded ships</h3><ul class="fleet-reports">${view.holds.map((hold) => `<li><strong>${esc(hold.name)}</strong>
           <p class="subtext">${esc(systemById[hold.port].name)} · ${esc(hold.counter)}</p>
           ${hold.bribe ? `<p class="subtext">A dock contact offers a short clearance. Paying raises Patrol heat. The lender’s claim stays active.</p>
@@ -5604,7 +5609,7 @@ export default class UIController {
           ${assetOptions.map(({ entry, quote }) => `<div class="controls"><span>${esc(entry.ship.name)} · ${money(quote.toLender)} loan credit</span>
             <button type="button" class="btn-ghost btn-ghost--danger" data-action="debt-action" data-arg="surrender|${esc(entry.id)}" ${disabled || quote.blocker ? 'disabled' : ''}>Surrender ${esc(entry.ship.name)}</button>
             ${quote.blocker ? `<small>${esc(quote.blocker)}</small>` : ''}</div>`).join('')}
-          ${flagship ? `<p>${esc(s.ship.name)} · ${money(flagship.toLender)} loan credit</p>
+          ${flagship ? `<p>${esc(s.ship.name)} · ${money(flagship.toLender)} loan credit · ${money(flagship.cash)} to company · ${money(Math.ceil(s.loan.balance)-flagship.toLender)} debt left. Outstanding wages remain due.</p>
             ${flagship.blocker ? `<p class="subtext">${esc(flagship.blocker)}</p>` : flagship.replacements.length
               ? flagship.replacements.map(({ id, ship }) => `<button type="button" class="btn-ghost btn-ghost--danger" data-action="debt-action" data-arg="surrender|flagship|${esc(id)}" ${disabled ? 'disabled' : ''}>Surrender flagship and take ${esc(ship.name)}</button>`).join('')
               : `<button type="button" class="btn-ghost btn-ghost--danger" data-action="debt-action" data-arg="surrender|flagship" ${disabled ? 'disabled' : ''}>Surrender ship and go ashore</button>`}` : ''}

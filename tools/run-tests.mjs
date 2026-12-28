@@ -14618,6 +14618,80 @@ test('RCV7 a relief captain can split a bonus with a local pilot and missed bonu
   }
 });
 
+function heldCaptain() {
+  const g = defaultAt(newTestGame(), 'kejik-gate');
+  g.day += 2;
+  g.inspectRecoveryHull('flagship',g.ship);
+  return roundTrip(g);
+}
+
+test('RCV8 only a held flagship opens relief work, payroll and berthing still run across a reload', () => {
+  const g = heldCaptain();
+  const q = g.brokerView().offers[0], registry = g.ship.registry;
+  g.company.cash = 10000;
+  assert.ok(g.careerAction('sign',q.firm).ok);
+  const h = roundTrip(g);
+  assert.equal(h.comeback.job.registry,registry);
+  assert.ok(!h.careerAction('sign',q.firm).ok && !h.careerAction('release').ok);
+  assert.ok(!h.debtAction('settle').ok && !h.debtAction('surrender','flagship').ok);
+  assert.ok(!h.debtAction('bribe','flagship').ok && !h.travel('hollow-drift').ok);
+  const costs = h.getDockFee() + h.dailyWages + h.brokerView().terms.room;
+  h.advanceDay();
+  assert.equal(h.company.cash,10000-costs);
+  assert.equal(h.comeback.savings,0);
+  assert.ok(h.careerAction('finish').ok);
+  assert.equal(h.comeback.heldJobs,1);
+  assert.ok(h.flagshipHeld() && h.comeback.savings>=q.wage*q.days);
+  assert.ok(!h.careerAction('finish').ok && !h.careerAction('rent').ok);
+  assert.deepEqual(fleetInvariants(roundTrip(h)),[]);
+});
+
+test('RCV9 savings cure a real impound once and the same registry resumes service', () => {
+  const g = heldCaptain(), ship = g.ship.registry, amount = g.getDebtRecovery().cure;
+  g.company.cash = -240;
+  g.comeback.savings = amount + 239;
+  assert.ok(!g.careerAction('release').ok);
+  assert.equal(g.company.cash,-240);
+  assert.equal(g.comeback.savings,amount+239);
+  g.comeback.savings += 501;
+  const balance = g.loan.balance;
+  assert.ok(g.careerAction('release').ok);
+  const h = roundTrip(g);
+  assert.equal(h.comeback.savings,500);
+  assert.equal(h.company.cash,0);
+  assert.equal(h.loan.balance,balance-amount);
+  assert.equal(h.ship.registry,ship);
+  assert.equal(h.getDebtRecovery().active,false);
+  assert.ok(!h.careerAction('release').ok && !h.careerAction('shift').ok);
+  assert.equal(h.loan.nextDueDay,h.day+7);
+});
+
+test('RCV10 surrender keeps earned pay, credits the actual hull once and opens the rental desk', () => {
+  const g = heldCaptain();
+  assert.ok(g.careerAction('shift').ok);
+  assert.ok(g.careerAction('finish').ok);
+  const before = g.loan.balance, quote = g.getFlagshipSurrenderQuote();
+  g.company.cash = 6000;
+  assert.ok(g.debtAction('surrender','flagship').ok);
+  const h = roundTrip(g);
+  assert.equal(h.loan.balance,before-quote.toLender);
+  assert.equal(h.comeback.savings,180);
+  assert.ok(h.comeback.ashore && !h.flagshipHeld() && !h.debtAction('surrender','flagship').ok);
+  assert.ok(h.careerAction('rent').ok);
+  assert.ok(!h.flagshipHeld() && h.comeback.lease);
+});
+
+test('RCV11 bribery closes relief offers and invalid saved ship postings cannot pay out', () => {
+  const g = heldCaptain();
+  g.company.cash = 20000;
+  assert.ok(g.debtAction('bribe','flagship').ok);
+  assert.ok(!g.flagshipHeld() && !g.careerAction('shift').ok);
+  const h = heldCaptain();
+  h.careerAction('shift');
+  h.comeback.job.registry = 'missing';
+  assert.equal(roundTrip(h).comeback.job,null);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

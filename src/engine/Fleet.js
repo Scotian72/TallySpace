@@ -1020,7 +1020,7 @@ function layOffShipCrew(s, ship, crew, id, payAvailable, reason) {
 export function flagshipSurrenderQuote(s) {
   if (s.comeback?.ashore || s.comeback?.lease || !Debt.inDefault(s) || !RECOVERY_PORTS[s.ship.location]) return null;
   const { ship } = s;
-  const commonBlocker = ship.travelPlan || ship.activeContract || s.taskFleetFor('flagship')?.run
+  const commonBlocker = s.comeback.job ? 'Finish your posting first.' : ship.travelPlan || ship.activeContract || s.taskFleetFor('flagship')?.run
     ? 'Finish the flagship’s current voyage first.'
     : holdUsed(s) ? 'Unload the trade cargo before surrendering the flagship.'
     : stowedCraft(s).length || ship.hangar?.orders?.length || ship.hangar?.craft?.length ? 'Clear the flight deck before surrendering the flagship.' : null;

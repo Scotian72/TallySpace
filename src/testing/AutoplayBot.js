@@ -106,7 +106,7 @@ export default class AutoplayBot {
         continue;
       }
       if (s.comeback.ashore) this.rebuild();
-      else this.takeActions();
+      else if (!s.comeback.job) this.takeActions();
       const prevDay = s.day;
       s.advanceDay();
       if (s.day === prevDay) continue; // an event fired before the day could tick
@@ -321,6 +321,15 @@ export default class AutoplayBot {
   // Several housekeeping actions can happen on the same day; launching ends the turn.
   takeActions() {
     const s = this.session;
+    if (s.comeback.lease && this.style==='careful' && !s.ship.travelPlan && !s.ship.activeContract &&
+        !s.ship.yardWork && !s.currentSystem.wild) {
+      const v = s.brokerView();
+      if (v.funds >= v.terms.price-v.terms.bond+this.reserve()) this.act('BUYOUT',s.careerAction('buyout'));
+      else if (v.due) {
+        if (v.funds >= v.terms.rent + s.loan.weeklyPayment) this.act('RENEW',s.careerAction('renew'));
+        else if (this.act('RETURN_RENTAL',s.careerAction('return')).ok) return;
+      }
+    }
     if (this.exerciseSpecialty) { this.takeSpecialistActions(); return; }
     if (this.exerciseFleetRadio) this.giveRemoteOrders();
     const { ship, company } = s;
@@ -525,8 +534,24 @@ export default class AutoplayBot {
     const s = this.session;
     const view = s.getDebtRecovery();
     const shipHeld = view.holds.find((item) => item.id === 'flagship');
+    if (shipHeld && s.comeback.savings) this.act('DEPOSIT',s.careerAction('deposit'));
     const cash = s.company.cash;
-    if (cash >= view.cure + (shipHeld ? 0 : 3 * s.dailyWages)) {
+    if (shipHeld) {
+      // Leave enough for the first hire, fuel and one payment. A bare
+      // reinstatement strands a shorthanded skiff all over again.
+      const fuel = s.fuelPurchase(Math.min(s.getFuelCapacity(),s.getVoyageFuel(8))).cost;
+      const unfilled = Math.max(0,s.ship.minCrew-s.activeCrew().length);
+      const reserve = 3500 + fuel + unfilled*500 + s.loan.weeklyPayment + 3*s.dailyWages;
+      const claims = s.getWageArrears().total;
+      if (cash < view.cure + reserve + claims) {
+        const v = s.brokerView();
+        const best = v.offers.find(job=>job.wage > v.terms.room + v.overhead);
+        if (best && this.act('HELD_COMMAND',s.careerAction('sign',best.firm)).ok) return true;
+        if (!v.offers.length && s.founder.isFit && !v.blocked && v.terms.shift > v.terms.room + v.overhead &&
+            this.act('DOCK_SHIFT',s.careerAction('shift')).ok) return true;
+      } else if (claims) this.act('CLAIMS',s.debtAction('wages'));
+    }
+    if (s.company.cash >= view.cure + (shipHeld ? 0 : 3 * s.dailyWages)) {
       this.act('REINSTATE_LOAN', s.debtAction('settle'));
       return false;
     }

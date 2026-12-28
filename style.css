@@ -1540,6 +1540,14 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 #career-desk progress { width:100%; accent-color:var(--accent); }
 #career-desk .controls { flex-wrap:wrap; }
 .survivor-header, .rental-bar { display:flex; align-items:center; gap:.9rem; flex-wrap:wrap; }
+@media(min-width:721px){#career-desk .counter-jump {display:none;}}
+.impound-alert, .impound-counter { border-color:#ab7e36; }
+.impound-alert strong { color:#ffcf80; }
+.impound-alert button { margin-left:auto; }
+.impound-counter dl > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.3rem; padding:.55rem 0; border-bottom:1px solid #314058; }
+.impound-counter dd { margin:0; font-weight:bold; font-variant-numeric:tabular-nums; }
+.surrender-review { margin-top:1rem; padding:.85rem; border:1px solid #784951; border-radius:.5rem; }
+.surrender-review summary { color:#ffb6ae; cursor:pointer; }
 .survivor-header { background:linear-gradient(110deg,#0c3246,var(--panel)); border-color:#286178; }
 .survivor-header > div:first-of-type { flex:1 1 16rem; }
 .desk-label { font-size:.75rem; text-transform:uppercase; letter-spacing:.09em; color:#7dd3fc; font-weight:750; }

@@ -49,3 +49,65 @@ for (let seed=1; seed<=5; seed++) {
     loan:g.loan.balance, inDefault:g.getDebtRecovery().active, holds:g.getDebtRecovery().holds.length});
 }
 console.table(results);
+
+// Same fresh career, before making any recovery decision. This branch pays
+// two salaries, finances a Turnstone, misses three bills and reaches customs.
+const trail = new AutoplayBot({snapshot:reload().toSave(),seed:3,style:'careful'});
+assert.deepEqual(trail.run(47).invariantFailures,[]);
+const stopped = trail.session;
+assert.ok(stopped.flagshipHeld() && stopped.company.cash < 0);
+console.log('Impounded',stopped.day,stopped.currentSystem.name,stopped.company.cash,
+  'GT, cure',stopped.getDebtRecovery().cure,'GT, wage claims',stopped.getWageArrears().total,'GT');
+const restore = g => GameSession.fromSave(JSON.parse(JSON.stringify(g.toSave())));
+const ok = result => assert.ok(result.ok,result.message);
+for (const giveUp of [false,true]) {
+  let g = restore(stopped);
+  const initial = g.ship.registry;
+  if (giveUp) {
+    const quote = g.getFlagshipSurrenderQuote();
+    ok(g.debtAction('surrender','flagship'));
+    g = restore(g);
+    assert.equal(g.loan.balance,stopped.loan.balance-quote.toLender);
+  }
+  for (let n=0;n<4;n++) {
+    ok(g.careerAction('sign',g.brokerView().offers[0].firm));
+    g = restore(g);
+    ok(g.careerAction('finish'));
+    assert.equal(g.comeback.job,null);
+    assert.equal(g.flagshipHeld(),!giveUp);
+    console.log(g.day, 'cash',g.company.cash,'savings',g.comeback.savings,
+      'after reinstatement', g.brokerView().funds-g.getDebtRecovery().cure);
+  }
+  if (!giveUp) ok(g.careerAction('release'));
+  ok(g.careerAction('deposit'));
+  ok(g.debtAction('wages'));
+  if (giveUp) {
+    ok(g.debtAction('settle'));
+    ok(g.careerAction('rent'));
+  }
+  g = restore(g);
+  assert.equal(g.getWageArrears().total,0);
+  assert.equal(g.getDebtRecovery().active,false);
+  assert.equal(g.ship.registry!==initial,giveUp);
+  assert.equal(!!g.comeback.lease,giveUp);
+  ok(g.hireCrew(0));
+  if (!giveUp) ok(g.refuel(20));
+  const job = g.contractBoard.contracts.find(c=>!g.getContractQuote(c).blocker);
+  assert.ok(job);
+  console.log(g.ship.name,g.day,'cash before launch',g.company.cash,'loan',g.loan.balance,job.id,job.type);
+  ok(g.acceptContract(job.id));
+  assert.ok(restore(g).ship.travelPlan);
+  // Start both options on the same continuation seeds for comparison.
+  const outcomes = [];
+  for (const seed of process.argv.includes('--matrix') ? [1,2,3,4,5] : [3]) {
+    const follow = new AutoplayBot({snapshot:g.toSave(),seed,style:'careful'});
+    const a = follow.session;
+    const r = follow.run(365);
+    assert.deepEqual(r.invariantFailures,[]);
+    outcomes.push({seed, day:a.day, status:a.endReason ?? a.status, cash:a.company.cash,
+      loan:a.loan.balance, successes:a.stats.missionsSucceeded-g.stats.missionsSucceeded,
+      heldPostings:a.comeback.heldJobs-g.comeback.heldJobs, renting:!!a.comeback.lease,
+      registry:a.ship.registry, held:a.flagshipHeld(), fit:a.activeCrew().length, needed:a.ship.minCrew});
+  }
+  console.table(outcomes);
+}

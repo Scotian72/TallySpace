@@ -35,10 +35,11 @@ export function loadCareer(raw, day) {
   b.successes = Math.min(b.successes,b.jobs);
   if (!b.ashore && raw?.lease && integer(raw.lease.until, day + B.days)) b.lease = { until: raw.lease.until };
   const j = raw?.job;
-  if (b.ashore && j && (j.firm === null || Object.hasOwn(COMPANY_BY_ID,j.firm)) &&
+  b.heldJobs = Math.min(integer(raw?.heldJobs), b.jobs);
+  if ((b.ashore || typeof j?.registry === 'string') && j && (j.firm === null || Object.hasOwn(COMPANY_BY_ID,j.firm)) &&
       port(j.to) && integer(j.start, day) && integer(j.days, 14) && j.start + j.days > day &&
       integer(j.wage, 1000) && integer(j.chance, 100) && integer(j.bonus, 5000) === j.bonus) {
-    b.job = { firm:j.firm, to:j.to, start:j.start, days:j.days, wage:j.wage, chance:j.chance, bonus:j.bonus, pilot:!!j.firm && j.pilot === true };
+    b.job = { ...(!b.ashore ? {registry:j.registry} : {}), firm:j.firm, to:j.to, start:j.start, days:j.days, wage:j.wage, chance:j.chance, bonus:j.bonus, pilot:!!j.firm && j.pilot === true };
   }
   return b;
 }
@@ -89,9 +90,17 @@ export function restoreCareer(s) {
     goAshore(s, reason, s.ship.location, s.crewDisasters.cases[0]?.to);
   }
   const b = s.comeback;
-  if (s.ship.integrity > 0) { b.ashore = false; b.job = null; }
+  if (s.ship.integrity > 0) {
+    b.ashore = false;
+    if (!heldForRecovery(s) || !b.job?.registry || b.job.registry !== s.ship.registry) b.job = null;
+  }
   if (s.ship.integrity === 0 && !s.isOver && !b.ashore) goAshore(s, 'destroyed', s.ship.location);
   if (s.ship.templateId !== SKIFF.id) b.lease = null;
+}
+
+export function heldForRecovery(s) {
+  return !s.isFleetView && !s.comeback.ashore && !s.comeback.lease && inDefault(s) &&
+    !s.ship.travelPlan && !!impoundBlocker(s,'flagship',s.ship);
 }
 
 function offers(s) {
@@ -128,13 +137,17 @@ export function brokerView(s) {
   const financeIssue = inDefault(s) ? 'Clear the bank default first.' : s.getWageArrears().total ? 'Settle outstanding crew claims first.'
     : credit < B.credit ? 'The bank requires credit ' + B.credit + '.' : funds < B.down ? 'Save another ' + money(B.down-funds) + '.' : null;
   const refund = b.lease ? Math.max(0,B.bond - B.damageRate*Math.max(0,SKIFF.compartments.hull-s.ship.integrity)) : 0;
-  return {credit, weekly, apr, funds, balance, financeIssue, refund, terms:B,
-    offers:b.ashore && !b.job && s.founder.isFit ? offers(s) : [], due:b.lease && b.lease.until <= s.day};
+  const held = heldForRecovery(s);
+  const blocked = held && (s.ship.activeContract || s.taskFleetFor('flagship')?.run || s.mining.hand)
+    ? 'Release your active orders before signing on.' : null;
+  const overhead = held ? s.getDockFee() + s.dailyWages : 0;
+  return {credit, weekly, apr, funds, balance, financeIssue, refund, terms:B, held, blocked, overhead,
+    offers:(b.ashore || held) && !blocked && !b.job && s.founder.isFit ? offers(s) : [], due:b.lease && b.lease.until <= s.day};
 }
 
 export function beginDay(s) {
   const b = s.comeback;
-  if (!b.ashore) return;
+  if (!b.ashore && !b.job?.registry) return;
   const personal = Math.min(B.room,b.savings);
   b.savings -= personal;
   b.living += B.room;
@@ -155,6 +168,7 @@ export function endDay(s) {
   b.paid += pay;
   if (!j.firm) return note(s, 'Dock shift paid ' + money(pay) + '.');
   b.jobs++;
+  if (j.registry) b.heldJobs++;
   if (success) b.successes++;
   s.changeReputation(success ? 1 : -2);
   s.grantXp(s.founder, success ? 38 : 12, 'command', 'Relief captain', {shore:true});
@@ -214,7 +228,7 @@ export function act(s, action, id) {
     b.savings = 0;
     return s.say(note(s,money(amount) + ' transferred from savings to company cash.'));
   }
-  if (!b.ashore && !b.lease) return no('You already own the flagship.');
+  if (!b.ashore && !b.lease && !heldForRecovery(s)) return no('You already own the flagship.');
   if (action === 'pilot' && b.job?.firm && b.job.start === s.day && !b.job.pilot) {
     b.job.pilot = true;
     return s.say(note(s,'Local pilot aboard. You split the bonus if you arrive on time.'));
@@ -251,14 +265,29 @@ export function act(s, action, id) {
     }
     return no('Check the rental term and available funds.');
   }
+  if (action==='release' && v.held) {
+    const cure = s.getDebtRecovery().cure;
+    if (v.funds < cure) return no('Earn another ' + money(cure-v.funds) + ' to cover the shortfall.');
+    // Move only the amount agreed on at the counter. Keep the rest as personal pay.
+    const transfer = Math.max(0,cure-s.company.cash);
+    s.company.cash += transfer;
+    const result = s.debtAction('settle');
+    if (!result.ok) { s.company.cash -= transfer; return result; }
+    b.savings -= transfer;
+    return s.say(note(s,s.ship.name + ' released. Transferred ' + money(transfer) +
+      ' from savings and paid ' + money(cure) + ' to ' + s.loan.lender + '. ' +
+      (s.loan.balance ? 'Next payment on day ' + s.loan.nextDueDay + '.' : 'Loan paid off.')));
+  }
   if (action==='sign' || action==='shift') {
+    if (v.blocked) return no(v.blocked);
     const j = action==='shift' ? {firm:null,to:s.ship.location,start:s.day,days:1,wage:B.shift,chance:100,bonus:0}
       : v.offers.find(o=>o.firm===id);
     if (!j || !s.founder.isFit) return no('No posting available. Check fitness and the current offers.');
     if (j.firm && !bookCaptainPay(s,j.firm,j.wage*j.days+j.bonus)) return no('The employer cannot fund this voyage.');
-    b.job = j;
+    b.job = v.held ? {...j, registry:s.ship.registry} : j;
     return s.say(note(s,j.firm ? 'Signed with ' + COMPANY_BY_ID[j.firm].name + ' until day ' + (s.day+j.days) + '.' : 'Signed for one dock shift.'));
   }
+  if (!b.ashore) return no('Release or surrender the impounded ship before visiting the broker.');
   if (!['rent','buy','finance'].includes(action)) return no('Choose an available offer.');
   if (action==='finance' && v.financeIssue) return no(v.financeIssue);
   const cost = action==='rent' ? B.rent+B.bond : action==='finance' ? B.down : B.price;
