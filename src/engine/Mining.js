@@ -1,3 +1,4 @@
+import { serviceExperience } from './CrewCareer.js';
 import { MILL } from '../data/resourcePlan.js';
 import { usedOre, readWorks, millAction, finishLot, workProblems, nextCut, onCut } from './ClaimWorks.js';
 import { formatTallies } from '../currency.js';
@@ -223,6 +224,8 @@ function sell(s, id, claim, cargo, port, channel, entry = null) {
   cargo.cargo -= quote.units;
   claim[channel].receipts += quote.total;
   claim.sold += quote.units;
+  // A buyer may take the same consignment in several payments.
+  if (!cargo.cargo) serviceExperience(s, entry ? s.fleetView(entry) : s, 'ore');
   if (entry) Fleet.earn(s, entry, quote.total);
   else {
     s.company.cash += quote.total;
@@ -273,6 +276,7 @@ function finishShift(s, id, claim, holder, view) {
   const qty = holdLimit(s, id, claim, view);
   if (qty > 0) {
     claim.stock += qty;
+    serviceExperience(s, view, 'cut');
     view.ship.applyCompartmentDamage('engineeringBay', 2);
     report(s, claim, `${view.ship.name} cut ${qty} units at ${ORE_FIELDS[id].name}. Ore is in the claim depot.`);
   }
@@ -366,6 +370,7 @@ export function checkRaid(s, entry = null) {
     const success = exchange <= defence;
     const screenDamage = patrol?.entry ? (exchange > defence - 20 ? 4 : 0) : 6;
     const damage = escort.ship.applyDamage(success ? screenDamage : 10);
+    serviceExperience(s, view, 'screen', success ? 'SUCCESS' : 'FAILURE');
     if (success) {
       if (patrol?.entry) patrol.watch.repelled += 1;
       const screen = patrol?.entry ? `${escort.ship.name} scrambled from ${short(patrol.watch.base)} and` : escort.ship.name;
@@ -607,7 +612,10 @@ export function runMineShip(s, entry, view) {
     releaseEscort(s, holder);
     claim.assignment = null;
     entry.orders.hold = true;
-    report(s, claim, `${entry.ship.name} finished the exhausted claim and is holding for new work.`);
+    const daily = Fleet.crewPay(s, entry) + s.getFleetDockFee(ship.location);
+    const notice = ORE_FIELDS[id].name + ' exhausted. Holding for new work at ' + formatTallies(daily) + '/day in wages and berth fees. Assign another claim or resume local jobs in Fleet.';
+    Fleet.report(s, entry, notice, false);
+    report(s, claim, entry.ship.name + ' · ' + notice);
     return true;
   }
   if (managed) {

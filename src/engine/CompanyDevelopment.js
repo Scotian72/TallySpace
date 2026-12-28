@@ -1,3 +1,4 @@
+import { serviceExperience } from './CrewCareer.js';
 import { COMPANY_SITE as SITE } from '../data/companyDevelopment.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { GOODS } from '../data/trade.js';
@@ -218,6 +219,7 @@ export function runDevelopmentShip(s, entry) {
     const { good, units } = order.shipment;
     book.stores[good] += units;
     note(s, entry.ship.name + ' unloaded ' + units + ' units of ' + GOODS[good].short.toLowerCase() + ' into the company project.');
+    if (units > 0) serviceExperience(s, s.fleetView(entry), 'construction');
     order.shipment = null;
   }
   if (!order.shipment && (order.stop || book.stage >= SITE.work.length)) {

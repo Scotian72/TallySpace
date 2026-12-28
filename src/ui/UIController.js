@@ -53,7 +53,8 @@ import { headquartersView } from '../engine/Headquarters.js';
 import { careerDateLabel, DAYS_PER_YEAR, ORBITAL_YEAR, SETTLEMENT_YEAR } from '../engine/Campaign.js';
 import { DEFAULT_DESIGN, normalizeDesign, designStats, designOptions, averageCondition, shipAge, tradeInValue } from '../engine/ShipBuilder.js';
 import { MAX_LEVEL, xpToNextLevel } from '../engine/CrewMember.js';
-import { TRAINING_PORTS } from '../data/crewCareer.js';
+import { hireImpact } from '../engine/HireImpact.js';
+import { SERVICE_DUTIES, TRAINING_PORTS } from '../data/crewCareer.js';
 import { availableCommandReview, commandReadiness, trainingView } from '../engine/CrewCareer.js';
 import { credentialView } from '../engine/CrewCredentials.js';
 import { FIELD_ASSESSMENT } from '../data/crewCredentials.js';
@@ -1911,7 +1912,7 @@ export default class UIController {
         select('exposure','Maximum raid chance per loaded leg',MINE_EXPOSURE.map(n=>[n,n===100?'No ceiling':n+'%']))}
       <label>Daily spending limit<select data-action="fleet-order" data-ship="${esc(e.id)}" data-field="spendLimit" ${disabled}>${options(captainSpendOptions(),e.orders.spendLimit??'')}</select></label>
       </div>
-      <p class="subtext">${r.policy==='fixed'?'Run the selected route even at a loss. Choose another policy to set profit and risk limits.':
+      <p class="subtext">${r.policy==='fixed'?'Run this route even at a loss. When the claim runs out the ship will hold on pay. Queue another claim or allow local work.':
         e.orders.authority==='approval'?'Approval required. Choose the buyer yourself or change captain authority in HQ.':
         r.policy==='review'?'Wait when the selected trip falls below limits. Pick a new buyer or loosen the limits.':
         r.policy==='switch'?'Use the best eligible regional buyer. Wait if none qualify.':
@@ -3809,12 +3810,17 @@ export default class UIController {
       ${control ? `<div class="crew-training">${control}</div>` : ''}
       <details class="crew-record"><summary>${command.ready ? 'Qualified for ship command' : ship.captain === person ? 'Captain on trial · Service record' : 'Command readiness and experience'}</summary>
         <ul class="career-checklist">
-          <li>${met.skill ? '✓ ' : ''}Leadership ${person.attributes.command}/${required.skill}</li>
+          <li>${met.skill ? '✓ ' : ''}Base leadership ${person.attributes.command}/${required.skill}</li>
           <li>${met.watches ? '✓ ' : ''}Command watches ${command.watches}/${required.watches}</li>
           <li>${met.jobs ? '✓ ' : ''}Jobs in command ${command.commandJobs}/${required.jobs}</li>
           <li>${met.reliability ? '✓ ' : ''}Reliability ${command.reliability}/${required.reliability}</li>
         </ul>
         <p class="subtext">${command.ready ? 'Qualified captains add +2% to their ship’s job odds.' : 'Train in leadership, serve as First Officer or take command to build the record.'}</p>
+        ${Object.keys(command.duties ?? {}).length ? `<p><b>Watch record</b> · complete / partial / failed</p>
+          <ul class="crew-job-record">${Object.entries(command.duties).map(([key, row]) =>
+            `<li>${esc(SERVICE_DUTIES[key]?.[1] ?? ({ rescue:'Rescue', support:'Rescue support', fix:'Survey fix' })[key] ?? key)} · ${row.completed} / ${row.partial} / ${row.failed}</li>`).join('')}</ul>
+          <p class="subtext">Under command of ${command.captains.map(r => esc(r.name) + ' (' + r.jobs + ')').join(' · ') || 'unassigned'}</p>` : ''}
+        ${person.fatigue > 70 && person.isFit ? `<p class="warning">Fatigue · effectiveness reduced by ${Math.round(40 * (person.fatigue - 70) / 30)}%. Rest restores it.</p>` : ''}
         ${command.xp.length ? `<ul class="crew-job-record">${command.xp.map(({ day, amount, source }) => `<li>Day ${day} · +${amount} XP · ${esc(source)}</li>`).join('')}</ul>` : ''}
       </details>
       ${credentials.length ? `<details class="crew-record"><summary>Field endorsements</summary><ul class="crew-job-record">
@@ -4017,6 +4023,22 @@ export default class UIController {
       `<li><strong>${esc(label)} · ${esc(name)}</strong><br><span class="subtext">Day ${day} · ${esc(moment)}</span></li>`).join('')}</ul></details>`;
   }
 
+  recruitForecast(s, person, entry = null, terms = {}) {
+    const q = hireImpact(s, person, entry, terms);
+    const name = esc((entry?.ship ?? s.ship).name);
+    if (q.free < 0) return `<p class="subtext">${name} · No spare bunk</p>`;
+    const skills = q.skills.map(({skill, gain}) => ({navigation:'NAV', engineering:'ENG', command:'CMD', tactical:'TAC'})[skill] + ' +' + gain);
+    if (q.staffing) skills.push('Staffing +' + q.staffing + ' pts');
+    const change = skills.join(' · ') || 'Backup crew · no increase to top skills';
+    return `<details class="crew-forecast">
+      <summary>${name}${q.captain ? ' · Takes command' : ''}<span>${change}</span></summary>
+      <p><b>${money(q.month)}</b> for 30 days at this rate<br>${money(q.signing)} signing + ${money(q.pay)}/day</p>
+      <p>${q.free} ${q.free === 1 ? 'bunk' : 'bunks'} left · ${q.needed ? q.needed + ' more fit crew needed' : 'Minimum crew met'}<br>Dock fee unchanged at ${money(q.dock)}/day.</p>
+      ${q.jobs.length ? `<ul>${q.jobs.map(j=>`<li><span>${esc(j.type)} → ${esc(systemById[j.destination]?.short ?? j.destination)}</span><strong class="${j.end === null || j.end < j.start ? 'bad' : 'good'}">${j.start === null ? 'New fit' : j.start+'%'} → ${j.end === null ? esc(j.reason) : j.end+'%'}</strong></li>`).join('')}</ul>
+      <small>Success odds with the usual lead. Check launch limits in Contracts.</small>` : '<small>No local offer shows a change in fit or odds.</small>'}
+    </details>`;
+  }
+
   renderCrew(s, m) {
     const { company, ship } = s;
     const robotics = s.getRoboticsView();
@@ -4037,6 +4059,7 @@ export default class UIController {
         ${jobBoundary(c) ? `<p class="subtext">${esc(jobBoundary(c))}</p>` : ''}
         <p class="subtext">${esc(species[c.species]?.name ?? 'Human')} · ${esc(c.archetype)} · ${esc(c.rolePreference)}</p>
         <div class="skills"><span>CMD <b>${c.attributes.command}</b></span><span>NAV <b>${c.attributes.navigation}</b></span><span>ENG <b>${c.attributes.engineering}</b></span><span>TAC <b>${c.attributes.tactical ?? '–'}</b></span></div>
+        ${this.recruitForecast(s, c)}
         <p class="subtext">Best as ${esc(bestRole(c).name)} (${bestRole(c).rating}) · worth about ${money(marketWage(c))}/day · <span class="${marketWage(c) >= c.wage * 1.2 ? 'good' : ''}">${esc(valueLabel(c))}</span></p>
         <div class="tags">${c.traits.map((t) => `<span class="tag ${TRAIT_EFFECTS[t] ? 'tag--trait' : ''}">${esc(t)}</span>`).join('')}</div>
       </div>
@@ -4109,6 +4132,7 @@ export default class UIController {
             <p>${esc(status)}</p>
             ${record.terms ? `<p class="subtext">${money(record.terms.wage)}/day base pay · ${money(record.terms.signing)} signing payment
               ${record.terms.safeDays ? ` · ${record.terms.safeDays} days of civilian duties` : ''}</p>` : ''}
+            ${record.terms ? options.map(({ id }) => this.recruitForecast(s, record.person, id === 'flagship' ? null : s.getFleetShip(id), record.terms)).join('') : ''}
             ${this.crewRelationships(s, record.person)}
             ${record.person.career?.service?.length ? `<details><summary>Service record</summary><ul class="fleet-reports">${record.person.career.service.map(({ day, ship, detail }) =>
               `<li>Day ${day} · ${esc(ship)} · ${esc(detail)}</li>`).join('')}</ul></details>` : ''}
@@ -4147,6 +4171,7 @@ export default class UIController {
             <p class="recruit-pitch">${esc(person.personalHistory)}</p>
             <div class="skills"><span>CMD <b>${person.attributes.command}</b></span><span>NAV <b>${person.attributes.navigation}</b></span><span>ENG <b>${person.attributes.engineering}</b></span><span>TAC <b>${person.attributes.tactical}</b></span></div>
             <p class="subtext">${esc(systemById[port].name)} · through day ${closes} · ${money(signing)} signing bonus</p>
+            ${targets.filter(t => t.free).map(({id}) => this.recruitForecast(s, person, id === 'flagship' ? null : s.getFleetShip(id), { signing })).join('')}
           </div>
           ${targets.length ? `<div class="crew-transfer"><label><span>Ship berth</span><select aria-label="Ship for ${esc(person.name)}">${targets.filter(({ free }) => free).map(({ id, name, wages }) =>
             `<option value="${esc(id)}">${esc(name)} · ${money(wages)}/day</option>`).join('') || '<option value="">All docked ships are full</option>'}</select></label>
@@ -4750,7 +4775,7 @@ export default class UIController {
     const crewRows = e.crew.map((c, i) => `<li class="fleet-crew">
       ${avatar(c, 36)}
       <div><strong>${esc(c.name)}</strong>${c.characterId ? ' <span class="tag tag--star" title="Their story waits until they serve on your own ship">&#9733;</span>' : ''}${ship.captain === c ? ' <span class="chip">Captain</span>' : ''}${postOf(c) ? ` <span class="chip">${esc(rankOf(c).name)} ${esc(postOf(c).name)}</span>` : ''}${!c.isFit ? ' <span class="chip chip--bad">Injured</span>' : ''}
-        <div class="subtext">${esc(c.archetype)} · Lv ${c.level} · CMD ${Math.round(c.effectiveSkill('command'))} · NAV ${Math.round(c.effectiveSkill('navigation'))} · ENG ${Math.round(c.effectiveSkill('engineering'))} · ${money(s.crewDailyPay(c, e))}/day · morale ${Math.round(c.morale)}</div>
+        <div class="subtext">${esc(c.archetype)} · Lv ${c.level}<br>On duty · CMD ${c.effectiveSkill('command')} · NAV ${c.effectiveSkill('navigation')} · ENG ${c.effectiveSkill('engineering')} · TAC ${c.effectiveSkill('tactical')}<br>${money(s.crewDailyPay(c, e))}/day · morale ${Math.round(c.morale)} · fatigue ${Math.round(c.fatigue)}</div>
         ${jobBoundary(c) ? `<p class="subtext">${esc(jobBoundary(c))}</p><details class="crew-record"><summary>Their story so far</summary><ul>${(s.characters[c.characterId]?.story ?? (c.rescueMemory ? [...survivorBondNotes(c), rescueMemoryLine(c)] : [])).map((note) => `<li>${esc(note)}</li>`).join('')}</ul></details>` : ''}
         ${this.crewSafetyPanel(s, c, e)}
         ${this.crewJobs(c)}
@@ -4770,7 +4795,7 @@ export default class UIController {
     </li>`).join('');
     const full = e.crew.length >= ship.maxCrew;
     const fromFlagship = meet ? s.company.crew.map((c, i) => (c.isFounder ? '' : `<button type="button" class="chip-btn" data-action="fleet-transfer-in" data-arg="${esc(e.id)}|${i}" ${full ? 'disabled' : ''}>${esc(c.name)} <small>CMD ${Math.round(c.effectiveSkill('command'))}</small></button>`)).join('') : '';
-    const recruitsHere = meet && s.recruitSystem === ship.location ? s.company.availableCrew.map((c, i) => `<button type="button" class="chip-btn" data-action="fleet-hire" data-arg="${esc(e.id)}|${i}" ${full || s.company.cash < s.crewDailyPay(c, e) ? 'disabled' : ''} ${jobBoundary(c) ? `title="${esc(jobBoundary(c))}"` : ''}>${esc(c.name)} <small>${jobBoundary(c) ? 'Work restrictions · ' : ''}${esc(c.archetype)} · CMD ${c.attributes.command} · ${money(s.crewDailyPay(c, e))}/day</small></button>`).join('') : '';
+    const recruitsHere = meet && s.recruitSystem === ship.location ? s.company.availableCrew.map((c, i) => `<div class="fleet-applicant">${this.recruitForecast(s, c, e)}<button type="button" class="chip-btn" data-action="fleet-hire" data-arg="${esc(e.id)}|${i}" ${full || s.company.cash < s.crewDailyPay(c, e) ? 'disabled' : ''} ${jobBoundary(c) ? `title="${esc(jobBoundary(c))}"` : ''}>${esc(c.name)} <small>${jobBoundary(c) ? 'Work restrictions · ' : ''}${esc(c.archetype)} · CMD ${c.attributes.command} · ${money(s.crewDailyPay(c, e))}/day</small></button></div>`).join('') : '';
     const sale = s.getFleetSaleQuote(e);
     const vital = ['hull', 'engines', 'lifeSupport', 'reactor'].filter((k) => typeof ship.compartments[k] === 'number');
     return `<li class="fleet-card" id="fleet-entry-${esc(e.id)}" tabindex="-1">

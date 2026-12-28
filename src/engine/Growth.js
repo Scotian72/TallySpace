@@ -54,15 +54,16 @@ export function practiceProgress(c, skill) {
 
 // After a contract: who decided it, the officer who worked it and the captain
 // learn from it; successes build each person's job record and specialties.
-export function contractGrowth(s, crew, ship, contract, result, actor, { toLog = true } = {}) {
+export function contractGrowth(s, crew, ship, contract, result, actor, { toLog = true, skill } = {}) {
   const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
+  const leadSkill = skill ?? rules.skill;
   const won = result === 'SUCCESS';
   const fit = crew.filter((c) => c.isFit);
   const contributors = new Set();
   if (actor && crew.includes(actor)) {
-    practise(s, actor, rules.skill, G.decided[result] ?? 3, { toLog });
+    practise(s, actor, leadSkill, G.decided[result] ?? 3, { toLog });
     contributors.add(actor);
-    if (won) { const r = recordOf(actor); r.decidedWins[rules.skill] = (r.decidedWins[rules.skill] ?? 0) + 1; }
+    if (won) { const r = recordOf(actor); r.decidedWins[leadSkill] = (r.decidedWins[leadSkill] ?? 0) + 1; }
   }
   fit.forEach((c) => {
     const post = postOf(c);
@@ -75,7 +76,7 @@ export function contractGrowth(s, crew, ship, contract, result, actor, { toLog =
   if (captain && crew.includes(captain) && captain.isFit) {
     practise(s, captain, 'command', G.captainPerJob, { toLog });
     if (won) recordOf(captain).captainWins += 1;
-    if (rules.skill === 'command') contributors.add(captain);
+    if (leadSkill === 'command') contributors.add(captain);
   }
   fit.forEach((c) => {
     const r = recordOf(c);
@@ -97,13 +98,13 @@ export function contractGrowth(s, crew, ship, contract, result, actor, { toLog =
 
 // The daily part: officers and captains practise, records grow, traits are
 // earned. `flying` is true on a travel day.
-export function dailyGrowth(s, crew, ship, flying, { toLog = true } = {}) {
+export function dailyGrowth(s, crew, ship, flying, { toLog = true, portPractice = true } = {}) {
   crew.forEach((c) => {
     if (!c.isFit) return;
     const r = recordOf(c);
     if (flying) r.flightDays += 1;
     const post = postOf(c);
-    if (post) practise(s, c, post.skill, flying ? G.officerPerFlightDay : G.officerPerPortDay, { toLog });
+    if (post && (flying || portPractice)) practise(s, c, post.skill, flying ? G.officerPerFlightDay : G.officerPerPortDay, { toLog });
     if (c.apprentice) r.mentorDays += 1;
     if (ship.captain === c && flying) practise(s, c, 'command', G.captainPerFlightDay, { toLog });
     earnTraits(s, c, toLog);

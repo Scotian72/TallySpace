@@ -1,3 +1,4 @@
+import { serviceExperience } from './CrewCareer.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_CARRIERS } from '../data/companies.js';
 import { COLONY_RULES } from '../data/frontierColony.js';
 import { OUTPOST_RULES } from '../data/frontierOutpost.js';
@@ -452,6 +453,7 @@ export function runShip(s, entry) {
   }
   if (t.phase === 'transit' && t.step === t.drop) {
     unload(s, t, entry);
+    serviceExperience(s, s.fleetView(entry), 'supplies', t.delivered >= t.units ? 'SUCCESS' : t.delivered ? 'PARTIAL' : 'FAILURE');
     t.spentAtLanding = t.spent;
     Fleet.report(s, entry, `Landed ${t.delivered}/${t.units} ${goodName(t.good)} at ${name(t.to)}.`);
     if (t.returnEnabled) {

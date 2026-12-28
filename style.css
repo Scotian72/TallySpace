@@ -678,6 +678,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .fleet-orders select { width: 100%; min-width: 0; }
 .fleet-crew-list, .fleet-reports { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .fleet-crew { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.fleet-crew > :first-child { align-self: start; }
 .fleet-crew .controls { flex-wrap: wrap; justify-content: flex-end; }
 .fleet-reports li { font-size: 0.85rem; color: #cbd5e1; border-left: 2px solid var(--line-2, #334155); padding-left: 8px; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1265,3 +1266,17 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .stock-grid strong, .stock-grid span { display:block; }
 .stock-grid strong::first-letter { text-transform:uppercase; }
 @media (max-width:600px) { .material-card button, .material-card summary { min-height:44px; } .material-card .controls button { flex:1 1 100%; } }
+
+/* Recruitment forecasts stay beside the person and their hiring button. */
+.crew-forecast { margin: .45rem 0; padding: .45rem .55rem; border-left: 3px solid #4fb6b0; background: #102935; border-radius: .25rem; font-size: .86rem; line-height: 1.4; overflow-wrap: anywhere; }
+.crew-forecast summary { color: #b6f7ee; cursor: pointer; font-weight: 600; }
+.crew-forecast summary span { display: block; color: #e3eef5; font-weight: 500; }
+.crew-forecast ul { list-style: none; margin: .35rem 0; padding: 0; }
+.crew-forecast li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .12rem .5rem; border-top: 1px solid #315463; padding: .25rem 0; }
+.crew-forecast li strong { font-variant-numeric: tabular-nums; }
+.crew-forecast small { color: #b9ccdb; font-size: .8rem; }
+.fleet-applicant { flex: 1 1 15rem; min-width: 0; max-width: 100%; }
+.fleet-applicant button { width: 100%; }
+.recruit:has(.crew-forecast) { display: grid; grid-template-rows: 1fr auto; grid-template-columns: auto minmax(0,1fr); align-items: start; }
+.recruit:has(.crew-forecast) > :last-child { grid-column: 1 / -1; align-self: end; }
+.recruit:has(.crew-forecast) .crew-transfer, .recruit:has(.crew-forecast) select { max-width: 100%; min-width: 0; }

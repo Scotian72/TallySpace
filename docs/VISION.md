@@ -214,6 +214,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.102 onward | Capital ships | The Mothlight is playable with a staffed hangar and local flights. HQ can delegate fleet decisions and issue live radio orders. Command points determine formation size. Future carrier hulls, hangar specialties and larger company command offices are open. |
 | v3.6.104 | Specialist careers | Bounty hunters, salvagers and surveyors can work funded commissions from a Classic start. Every settled sector lists all 13 job types while local specialties affect pay and risk. |
 | v3.6.105 | Changing lines of business | Set work focus by ship and compare results by industry in HQ. Existing crew, ships, loans and commitments carry forward when the company changes direction. |
+| v3.7.4 | Crew careers | Compare hiring costs and job odds, train on specialist watches and qualify for command through service. |
 | v3.7.3 | Company supplies | Mill ore under contract, ship owned metals, set station stock priorities and redeploy miners. |
 | v3.7.2 | Captain discretion | Compare the next two mining trips, keep a cash reserve, change buyers or take local work. Measure the ship against the whole business. |
 | v3.7.1 | Company decisions | Named firms buy service, manage cash and respond to trading losses. Specialization can earn repeat business. A risky contract can still lose the voyage cost. |

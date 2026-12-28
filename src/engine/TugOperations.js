@@ -1,3 +1,4 @@
+import { serviceExperience } from './CrewCareer.js';
 import { systemById } from '../data/systems.js';
 import { COMPONENTS } from '../data/shipyard.js';
 import { chartKnown } from './Contacts.js';
@@ -231,6 +232,12 @@ function closeTow(s, job, entries) {
       const bin = s.tugBook.bins[job.to] ??= { parts: 0, metals: 0 };
       bin.parts += site.parts;
       bin.metals += site.metal;
+    }
+  }
+  // Expired pickups and cancellations are not recovery attempts.
+  if (!job.failure || job.phase === 'loaded') {
+    for (const unit of entries) {
+      if (unit) serviceExperience(s, s.fleetView(unit), unit === tug ? 'tug' : 'cover', job.failure ? 'FAILURE' : 'SUCCESS');
     }
   }
   const paid = job.failure ? 0 : job.fee;

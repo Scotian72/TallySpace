@@ -1,3 +1,4 @@
+import { serviceExperience } from './CrewCareer.js';
 import { choosePolicy, stockPolicy } from './ResourcePlan.js';
 import { OUTPOST_RULES as R, OUTPOST_SITES } from '../data/frontierOutpost.js';
 import { UNCHARTED } from '../data/uncharted.js';
@@ -538,6 +539,7 @@ export function runOutpostShip(s, entry) {
       Station.setAsideMaterials(project);
       note(s, project, `${entry.ship.name} delivered ${goods.filter((good) => order.manifest[good]).map((good) => `${order.manifest[good]} ${outpostGoodName(good)}`).join(', ')}.`);
       project.deliveries++;
+      serviceExperience(s, s.fleetView(entry), 'supplies', tender && order.manifest[tender.good] < tender.units ? 'PARTIAL' : 'SUCCESS');
     }
     if (tender) {
       tender.delivered = order.manifest[tender.good];

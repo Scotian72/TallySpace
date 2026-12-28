@@ -8,7 +8,7 @@ export const CAREER_RULES = {
   commander: { skill: 55, watches: 12, jobs: 5, reliability: 58 }
 };
 
-export const newCareer = () => ({ watches: 0, commandJobs: 0, reliability: 50, xp: [], service: [], qualifiedOn: null, credentials: {}, courses: 0, trainedOn: null, course: null, lastCommand: null });
+export const newCareer = () => ({ watches: 0, duties: {}, captains: [], commandJobs: 0, reliability: 50, xp: [], service: [], qualifiedOn: null, credentials: {}, courses: 0, trainedOn: null, course: null, lastCommand: null });
 
 export const TRAINING_PORTS = {
   'new-canaan': { name: 'Canaan Dispatch School', skill: 'command', days: 3, fee: 900 },
@@ -37,4 +37,19 @@ export const TRAINING_PORTS = {
   'brine-march-tide': { name: 'Tidewatch Relief School', skill: 'command', days: 3, fee: 1075 },
   'vane-chain-keel': { name: 'Lantern Flight and Yard School', skill: 'engineering', days: 4, fee: 1440 },
   'breakwater-bond': { name: 'Bond Gate Dispatch School', skill: 'command', days: 4, fee: 1280 }
+};
+
+// Contract analogue, record label, proportion of a full contract, optional skill.
+export const SERVICE_DUTIES = {
+  cut: ['Mining', 'Extraction shift', 0.48],
+  ore: ['Freight', 'Ore delivered', 0.65],
+  screen: ['Escort', 'Ore interception', 0.70, 'tactical'],
+  sweep: ['Survey', 'Wreck search', 0.65],
+  tug: ['Salvage Lead', 'Recovery tow', 0.94],
+  cover: ['Escort', 'Recovery escort', 0.85, 'tactical'],
+  construction: ['Freight', 'Construction cargo', 0.75],
+  supplies: ['Freight', 'Frontier supply', 0.85],
+  returns: ['Freight', 'Return cargo', 0.65],
+  guard: ['Escort', 'Station defence', 0.85, 'tactical'],
+  toll: ['Piracy', 'Protection demand', 0.25, 'tactical']
 };

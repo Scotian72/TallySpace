@@ -1,3 +1,4 @@
+import { careerExperience } from '../engine/CrewMember.js';
 import { MILL } from '../data/resourcePlan.js';
 import { warrantReport } from '../engine/PirateWarrants.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
@@ -42,7 +43,6 @@ export function finalizeBotReport(report, session) {
   report.missionsAbandoned = st.missionsAbandoned - report.startStats.abandoned;
   report.opportunitiesPassed = st.opportunitiesPassed - report.startStats.passed;
   report.totalMissionsCompleted = report.missionsSucceeded + report.missionsPartial + report.missionsFailed;
-  report.careerXP = company.crew.reduce((sum, crew) => sum + (crew.experience ?? 0), 0);
   report.crewQuit = session.stats.crewQuit;
   report.crewRetired = session.stats.crewRetired;
   report.formerCrewEmployed = session.crewDepartures.cases.filter(({ person, employer }) => person && employer).length;
@@ -126,6 +126,7 @@ export function finalizeBotReport(report, session) {
   report.licensed = Boolean(session.gateLicence);
   report.characters = Object.entries(session.characters ?? {}).map(([id, st]) => `${id}:${st.stage}${st.status === 'left' ? 'x' : ''}`).join(',');
   const roster = [...session.company.crew, ...(session.fleet ?? []).flatMap(({ crew }) => crew)];
+  report.careerXP = roster.reduce((sum, crew) => sum + careerExperience(crew), 0);
   report.commandQualified = roster.filter((person) => commandReadiness(person).ready).length;
   report.trainingCompleted = roster.reduce((sum, person) => sum + (person.career?.courses ?? 0), 0);
   report.endorsements = roster.reduce((sum, person) => sum + Object.values(person.career?.credentials ?? {}).filter(({ awarded }) => awarded).length, 0);

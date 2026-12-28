@@ -1223,13 +1223,14 @@ function fleetDay(s, entry, wasUnderway) {
   crewDay(s, entry, mods, docked, alongsidePort);
   feedOutpostCrew(s, entry);
   FrontierFreight.feedAtBerth(s, entry);
-  CrewCareer.keepCommandWatch(s, entry.crew, ship, { toLog: false, shipId: entry.id });
+  CrewCareer.keepCommandWatch(s, view.activeCrew(), ship, { toLog: false, shipId: entry.id });
   CrewCareer.trainDay(s, entry.crew, ship, (...args) => view.grantXp(...args));
+  // Docked captains need an actual course to train. Holding orders alone cannot teach a trade.
   Officers.officerDay(s, entry.crew, ship, (c, xp, focus, teacher) => {
     view.grantXp(c, xp, focus, 'Mentored by ' + teacher.name);
     Growth.practise(s, c, focus, 1, { toLog: false });
-  }, { toLog: false });
-  Growth.dailyGrowth(s, entry.crew, ship, !docked, { toLog: false });
+  }, { toLog: false, mentoring: !docked });
+  Growth.dailyGrowth(s, entry.crew, ship, !docked, { toLog: false, portPractice: false });
   if (s.fleetCommand.chartered) Growth.checkRaises(s, entry);
   if (serviceBlocker(ship)) {
     if (alongsidePort) handleResignation(s, entry);
@@ -1865,8 +1866,9 @@ function resolveFleetContract(s, entry, view, mods) {
     s.stats.fleetJobs.failed += 1;
     report(s, entry, `${contract.type} to ${to} failed: deposit only, hull -${damage}.${hurt}`);
   }
-  CrewCareer.jobExperience(s, entry.crew, ship, contract, result, decider, (...args) => view.grantXp(...args), { toLog: false, shipId: entry.id });
-  Growth.contractGrowth(s, entry.crew, ship, contract, result, decider, { toLog: false });
+  const watch = view.activeCrew();
+  CrewCareer.jobExperience(s, watch, ship, contract, result, decider, (...args) => view.grantXp(...args), { toLog: false, shipId: entry.id });
+  Growth.contractGrowth(s, watch, ship, contract, result, decider, { toLog: false });
   recordSurveyJob(s, view, contract, result, lanePlaces(contract.origin, contract.destination));
   Reach.onContractResolved(s, contract, result, { fleet: true });
   Factions.onContractResolved(s, contract, result, { fleet: true });

@@ -1,3 +1,4 @@
+import { serviceExperience } from './CrewCareer.js';
 import { systemById } from '../data/systems.js';
 import { REGIONS } from '../data/regions.js';
 import { PLACES } from '../data/sectors.js';
@@ -130,6 +131,7 @@ function closeSearch(s, order, entry, status) {
         hull: s.rng.int(39, 77), drive: s.rng.int(19, 54), name: names[seed % names.length] + ' ' + (seed % 99 + 1) });
     }
   }
+  if (status === 'complete') serviceExperience(s, s.fleetView(entry), 'sweep', bearing ? 'SUCCESS' : 'PARTIAL');
   const result = bearing ? `Found ${bearing.name}. The bearing is live through day ${bearing.expires}.`
     : status === 'complete' ? 'Sweep yielded no recoverable hull.' : status;
   s.salvageCompany.attempts.unshift({ name: order.name, from: order.from, to: order.to, day: s.day, cost,

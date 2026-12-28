@@ -1,4 +1,4 @@
-import { CAREER_RULES as RULES, TRAINING_PORTS, newCareer } from '../data/crewCareer.js';
+import { CAREER_RULES as RULES, TRAINING_PORTS, SERVICE_DUTIES, newCareer } from '../data/crewCareer.js';
 import { RESCUE_DUTIES } from '../data/fleetCommand.js';
 import { SKILLS, SKILL_LABELS, POST_JOBS } from '../data/growth.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
@@ -18,6 +18,15 @@ export function loadCareer(raw, person, day) {
   const legacyJobs = Number.isFinite(person.record?.captainWins) ? Math.max(0, Math.floor(person.record.captainWins)) : 0;
   const legacyWatches = Number.isFinite(person.record?.flightDays) ? Math.min(legacyJobs * 4, Math.max(0, Math.floor(person.record.flightDays))) : 0;
   const data = newCareer();
+  for (const key of [...Object.keys(CONTRACT_TYPES), ...Object.keys(SERVICE_DUTIES), 'rescue', 'support', 'fix']) {
+    const row = raw?.duties?.[key];
+    if (row && ['completed', 'partial', 'failed'].every(k => bounded(row[k], 0, 1e8))) {
+      data.duties[key] = { completed: row.completed, partial: row.partial, failed: row.failed };
+    }
+  }
+  data.captains = (Array.isArray(raw?.captains) ? raw.captains : []).slice(0, 8)
+    .filter(r => typeof r?.name === 'string' && r.name.trim() && bounded(r.jobs, 1, 1e8))
+    .map(r => ({ name: r.name.slice(0, 80), id: bounded(r.id, 1, 1e8) ? r.id : null, jobs: r.jobs }));
   data.watches = bounded(raw?.watches, 0, 1e8) ? raw.watches : legacyWatches;
   data.commandJobs = bounded(raw?.commandJobs, 0, 1e8) ? raw.commandJobs : legacyJobs;
   data.reliability = bounded(raw?.reliability, 0, 100) ? raw.reliability : Math.min(65, 50 + 2 * legacyJobs);
@@ -72,7 +81,7 @@ export function commandReadiness(person) {
 }
 
 function noteQualification(s, person, ship, before, toLog) {
-  if (before || !commandReadiness(person).ready) return;
+  if ((before && person.career?.qualifiedOn) || !commandReadiness(person).ready) return;
   const career = careerOf(person);
   if (!career.qualifiedOn) {
     career.qualifiedOn = s.day;
@@ -112,27 +121,65 @@ export function fieldAssessment(s, ship, person, activity, grant, toLog = true) 
   }
 }
 
-export function jobExperience(s, crew, ship, contract, result, actor, grant, { toLog = true, shipId = 'flagship' } = {}) {
+// A ship's assigned complement rotates through the watch. Specialists and
+// command always serve. Don't train spare passengers on an overstaffed ship.
+export function serviceExperience(s, view, duty, result = 'SUCCESS') {
+  const [type, label, scale, skill] = SERVICE_DUTIES[duty];
+  const { ship } = view;
+  const fit = view.activeCrew();
+  if (!fit.length) return;
+  const specialty = skill ?? CONTRACT_TYPES[type].skill;
+  const actor = specialty === 'command' && fit.includes(ship.captain) ? ship.captain : view.getBestCrew(specialty);
+  const team = fit.filter(p => p === actor || p === ship.captain || p.post === 'executive' || POST_JOBS[p.post]?.includes(type));
+  const reserve = fit.filter(p => !team.includes(p));
+  // Give the next watch to those with the least practice in this duty.
+  const count = p => Object.values(p.career?.duties?.[duty] ?? {}).reduce((sum, n) => sum + n, 0);
+  reserve.sort((a, b) => count(a) - count(b));
+  team.push(...reserve.slice(0, Math.max(0, (ship.optimalCrew ?? ship.minCrew) - team.length)));
+  const shipId = view.fleetEntryId ?? 'flagship';
+  const task = { type, id: [shipId, duty, s.day].join(':'), destination: ship.location };
+  jobExperience(s, team, ship, task, result, actor, (...args) => view.grantXp(...args),
+    { toLog: view === s, shipId, duty, label, scale, skill: specialty });
+  Growth.contractGrowth(s, team, ship, task, result, actor, { toLog: view === s, skill: specialty });
+}
+
+export function logDuty(person, ship, duty, result) {
+  const career = careerOf(person);
+  if (!Object.hasOwn(CONTRACT_TYPES, duty) && !Object.hasOwn(SERVICE_DUTIES, duty) && !['rescue','support','fix'].includes(duty)) return;
+  const row = career.duties[duty] ??= { completed: 0, partial: 0, failed: 0 };
+  const key = result === 'SUCCESS' ? 'completed' : result === 'PARTIAL' ? 'partial' : 'failed';
+  row[key] = cap(row[key] + 1, 1e8);
+  const captain = ship.captain;
+  if (!captain) return;
+  const id = captain.personnelId ?? null;
+  const found = career.captains.findIndex(r => id && r.id ? r.id === id : r.name === captain.name);
+  const previous = found < 0 ? 0 : career.captains.splice(found, 1)[0].jobs;
+  career.captains.unshift({ id, name: captain.name, jobs: cap(previous + 1, 1e8) });
+  career.captains.length = Math.min(8, career.captains.length);
+}
+
+export function jobExperience(s, crew, ship, contract, result, actor, grant, { toLog = true, shipId = 'flagship', duty = contract.type, label = contract.type, scale = 1, skill } = {}) {
   const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
   const challenge = Math.max(0, Math.min(12, Math.round(((contract.risk ?? 25) - 25) / 4)));
   for (const person of crew) {
     if (!person.isFit) continue;
-    const command = person === ship.captain || person.post === 'executive' || (person === actor && rules.skill === 'command');
+    logDuty(person, ship, duty, result);
+    const command = person === ship.captain || person.post === 'executive' || (person === actor && (skill ?? rules.skill) === 'command');
     const post = postOf(person);
     const onDuty = Boolean(post && POST_JOBS[person.post]?.includes(contract.type));
-    const focus = person === actor ? rules.skill : onDuty ? post.skill : command ? 'command' : null;
+    const focus = person === actor ? (skill ?? rules.skill) : onDuty ? post.skill : command ? 'command' : null;
     const dutyBonus = (person === actor ? 8 : 0) + (onDuty ? 5 : 0) + (command ? 3 : 0);
     const xp = (RULES.xpByResult[result] + dutyBonus + (result === 'SUCCESS' ? challenge : challenge / 2)) * rules.xpMult;
     const reason = result === 'SUCCESS' ? 'completed' : result === 'PARTIAL' ? 'partial' : 'lessons from failure';
-    grant(person, xp, focus, contract.type + ' · ' + reason);
-    if (onDuty) earnDuty(s, person, RULES.postByResult[result], { toLog, ship });
+    grant(person, xp * scale, focus, label + ' · ' + reason);
+    if (onDuty) earnDuty(s, person, RULES.postByResult[result] * scale, { toLog, ship });
     if (result === 'SUCCESS' && (person === actor || onDuty)) {
       const destination = systemById[contract.destination]?.short;
       fieldAssessment(s, ship, person, { kind: 'job', detail: contract.type,
         key: `job:${contract.id ?? [shipId, contract.origin, contract.destination, s.day].join(':')}`,
         action: contract.type + (destination ? ' to ' + destination : '') }, grant, toLog);
     }
-    if (command) noteCommandWork(s, person, ship, result, toLog, person === ship.captain ? { shipId, work: contract.type } : null);
+    if (command) noteCommandWork(s, person, ship, result, toLog, person === ship.captain ? { shipId, work: label } : null);
   }
 }
 
@@ -142,6 +189,7 @@ export function rescueExperience(s, view, call, duty) {
   const source = lead ? 'Public rescue' : 'Rescue support';
   const actor = view.getBestCrew(skill);
   for (const person of view.activeCrew()) {
+    logDuty(person, view.ship, lead ? 'rescue' : 'support', 'SUCCESS');
     const captain = person === view.ship.captain;
     const officer = postOf(person)?.skill === skill;
     const focus = person === actor || officer ? skill : captain ? 'command' : null;

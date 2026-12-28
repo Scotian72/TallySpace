@@ -12,6 +12,12 @@ const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 // Potential sets how far anyone's skills can grow (see data/growth.js).
 const CEILING = (potential) => Math.round(55 + 0.45 * (potential ?? 50));
 
+export function careerExperience(person) {
+  let total = person.experience ?? 0;
+  for (let level = 1; level < Math.min(MAX_LEVEL, person.level); level++) total += xpToNextLevel(level);
+  return total;
+}
+
 export default class CrewMember {
   constructor({
     name,
@@ -182,15 +188,15 @@ export default class CrewMember {
 
   getEffectivenessMultiplier(role = 'operations') {
     if (this.injuredDays > 0) return 0.4;
-    if (this.fatigue >= 100) return 0.6;
-    if (this.fatigue >= 85) return 0.8;
+    // Ease into a 40% loss across the last thirty points. Veterans retain their relative advantage.
+    const strain = clamp((this.fatigue - 70) / 30, 0, 1);
     let modifier = 1 + (Math.min(this.level, MAX_LEVEL) - 1) * LEVEL_EFFECT;
     if (role === 'navigation') modifier += this.speciesModifiers.navigationBonus ?? 0;
     if (role === 'engineering') modifier += this.speciesModifiers.damageControl ?? 0;
     if (this.speciesModifiers.performanceConsistency) {
-      modifier += this.fatigue > 70 ? this.speciesModifiers.performanceConsistency * 0.5 : this.speciesModifiers.performanceConsistency * 0.2;
+      modifier += this.speciesModifiers.performanceConsistency * (0.2 + 0.3 * strain);
     }
     if (this.speciesModifiers.flexibleRoles && role !== this.rolePreference) modifier += this.speciesModifiers.flexibleRoles * 0.2;
-    return Math.max(0.5, modifier);
+    return Math.max(0.5, modifier * (1 - 0.4 * strain));
   }
 }

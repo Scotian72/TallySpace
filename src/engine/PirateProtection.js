@@ -1,3 +1,4 @@
+import { serviceExperience } from './CrewCareer.js';
 import { formatTallies } from '../currency.js';
 import { DEMAND_ROUTES } from '../data/demand.js';
 import { FACTION_IDS, FACTIONS } from '../data/factions.js';
@@ -174,6 +175,7 @@ export function collectProtection(s, route, state, booking, carrier, escorted) {
     row.income += paid;
   }
   report(s, route.id, paid ? `${carrier} paid ${formatTallies(paid)} to ${group.name} for passage.` : `${carrier} refused ${group.name}'s protection demand and sailed.`, paid);
+  serviceExperience(s, s.fleetView(lead), 'toll', paid ? 'SUCCESS' : 'FAILURE');
   recordRaid(s, route.to, lead.id);
   if (post.incidents >= (post.lanes ? patrolThreshold : 2) && !post.hunt && !post.offer) startHunt(s, route, post, group);
   return { paid, risk: paid || escorted ? 0 : post.policy === 'heavy' ? 12 : 6 };

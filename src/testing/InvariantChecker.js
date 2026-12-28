@@ -198,6 +198,11 @@ function checkPeople(session, failures) {
     held.forEach((p) => { if (!POSTS[p]) failures.push(`${sh.name}: unknown post ${p}`); });
     if (sh.captain?.post) failures.push(`${sh.name}: the captain holds an officer post`);
     sh.crew.forEach((c) => {
+      const record = c.career;
+      if (record?.captains?.length > 8 || Object.values(record?.duties ?? {}).some(row =>
+        [row?.completed, row?.partial, row?.failed].some(n => !Number.isSafeInteger(n) || n < 0))) {
+        failures.push(c.name + ' has an invalid duty record');
+      }
       if (!c.characterId) return;
       ids.push(c.characterId);
       const st = session.characters?.[c.characterId];

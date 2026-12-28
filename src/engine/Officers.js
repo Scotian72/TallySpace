@@ -135,7 +135,7 @@ export function noteMilestone(s, c, text, toLog = true) {
 
 // The daily tick for one ship's crew: time in post, rank-ups, mentoring,
 // potential and long-service milestones. `grant(c, xp, focus)` adds XP.
-export function officerDay(s, crew, ship, grant, { toLog = true } = {}) {
+export function officerDay(s, crew, ship, grant, { toLog = true, mentoring = true } = {}) {
   const officers = officersOf(crew);
   for (const c of officers) {
     c.apprentice = null;
@@ -143,6 +143,7 @@ export function officerDay(s, crew, ship, grant, { toLog = true } = {}) {
   }
   const mentors = [...officers].sort((a, b) => Number(Boolean(b.mentorStudent)) - Number(Boolean(a.mentorStudent)));
   for (const c of mentors) {
+    if (!mentoring) break;
     const apprentice = apprenticeOf(crew, c, ship);
     if (!apprentice || (ship.travelPlan && apprentice.fatigue > 85)) continue;
     c.apprentice = apprentice.name;

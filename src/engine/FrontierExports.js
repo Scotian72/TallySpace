@@ -1,3 +1,4 @@
+import { serviceExperience } from './CrewCareer.js';
 import { outputReserve } from './ResourcePlan.js';
 import { STATION_RULES } from '../data/frontierStation.js';
 import { COLONY_RULES } from '../data/frontierColony.js';
@@ -89,6 +90,7 @@ export function finishExport(s, project, entry, order, depot, note) {
   earn(s, entry, value);
   record(project, s.day, 'sales', value);
   account.sold += units;
+  if (units) serviceExperience(s, s.fleetView(entry), 'returns');
   account.income += value;
   const cargo = good === 'ore' ? 'colony ore' : 'factory parts';
   note(`${entry.ship.name} sold ${units} ${cargo} at ${systemById[depot].short}. ${formatTallies(value)} paid.`);

@@ -1,3 +1,4 @@
+import { serviceExperience } from './CrewCareer.js';
 import { outputReserve, activeInputs } from './ResourcePlan.js';
 import { STATION_RULES as R } from '../data/frontierStation.js';
 import { OUTPOST_RULES } from '../data/frontierOutpost.js';
@@ -212,6 +213,7 @@ function settleChallenge(s, project, station, note) {
   const held = strength >= threat.strength;
   const ships = responders.map(({ entry }) => entry.ship.name).join(', ');
   for (const { entry } of responders) {
+    serviceExperience(s, s.fleetView(entry), 'guard', held ? 'SUCCESS' : 'FAILURE');
     const damage = entry.ship.applyDamage(held ? s.rng.int(2, 6) : s.rng.int(6, 12));
     Fleet.report(s, entry, `${held ? 'Held the outpost perimeter' : 'Fell back to the station'} against ${threat.rival}. Hull lost ${damage} points.`, false);
   }

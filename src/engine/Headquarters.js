@@ -212,7 +212,7 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
     if (action && !entry?.rescue && !row.group?.run?.contact?.fight)
       add(action.level, `${ship.name} · ${action.text}`, null, 'The ship may be unable to complete its orders or take new work.',
         'Review ship', { anchor });
-    else if (row.activity === 'Waiting' && row.operating.net < 0 && !row.offers.length && !row.assignment)
+    else if (row.activity === 'Waiting' && (row.operating.net < 0 || entry?.orders.hold && row.payroll > 0) && !row.offers.length && !row.assignment)
       add('watch', `${ship.name} is waiting`, null, `${formatTallies(row.payroll + row.berth)} per day in pay and berth costs.`,
         'Review idle ship', { anchor });
   }

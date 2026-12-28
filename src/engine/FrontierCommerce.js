@@ -1,3 +1,4 @@
+import { serviceExperience } from './CrewCareer.js';
 import { outputReserve, boxedSurplus, pantryTarget } from './ResourcePlan.js';
 import { FRONTIER_COMMERCE as R } from '../data/frontierCommerce.js';
 import { STATION_RULES } from '../data/frontierStation.js';
@@ -143,6 +144,7 @@ export function settleShipment(s, project, entry, shipment, depot) {
 export function finishShipment(s, project, entry, order, depot, note) {
   const shipment = order.shipment;
   const value = settleShipment(s, project, entry, shipment, depot);
+  if (value) serviceExperience(s, s.fleetView(entry), 'returns');
   note(`${entry.ship.name} delivered ${shipmentText(shipment)} at ${systemById[depot].short}. ${formatTallies(value)} paid under the supply agreement.`);
   order.shipment = null;
 }

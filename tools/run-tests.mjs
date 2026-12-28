@@ -116,6 +116,7 @@ import * as Characters from '../src/engine/Characters.js';
 import { CHARACTER_BY_ID, CHARACTER_EVENTS, PERKS } from '../src/data/characters.js';
 import { describeModifierSources } from '../src/engine/Modifiers.js';
 import * as Growth from '../src/engine/Growth.js';
+import { hireImpact } from '../src/engine/HireImpact.js';
 import * as CrewCareer from '../src/engine/CrewCareer.js';
 import { TRAINING_PORTS } from '../src/data/crewCareer.js';
 import { CREDENTIALS, FIELD_ASSESSMENT } from '../src/data/crewCredentials.js';
@@ -12952,6 +12953,132 @@ test('MW42 material awards distinguish arrival from the full return voyage',()=>
   for(const ship of order.own.filter(x=>!x.blocker)) assert.equal(ship.landing.day,g.day+ship.arrivalDays);
   assert.match(resourcePanel(g,desk,String),/Food gap day/);
 });
+test('XW1 dedicated cutters earn their way to command and keep a service record on reload', () => {
+  let g = newMiningPatrolGame({seed:1111, miners:1, patrol:false});
+  const e = g.fleet[0], captain = e.ship.captain;
+  assert.equal(CrewCareer.commandReadiness(captain).ready, false);
+  assert.ok(g.miningAction('assign','ember',e.id).ok);
+  assert.ok(g.miningAction('policy','ember','fixed').ok);
+  play(g, 90);
+  assert.ok(g.mining.claims.ember.sold > 0);
+  assert.equal(e.ship.totalMissionsCompleted, 0);
+  assert.ok(e.crew.every(p => p.level > 1 || p.experience > 0));
+  assert.ok(CrewCareer.commandReadiness(captain).ready && captain.career.qualifiedOn);
+  const { duties, captains, commandJobs } = captain.career;
+  assert.ok(duties.cut.completed && duties.ore.completed);
+  assert.equal(commandJobs, duties.cut.completed + duties.ore.completed);
+  assert.equal(captains[0].jobs, commandJobs);
+  g = roundTrip(g);
+  assert.deepEqual(g.fleet[0].ship.captain.career.duties, duties);
+  assert.deepEqual(g.fleet[0].ship.captain.career.captains, captains);
+});
+
+test('XW2 stopping a shift pays no XP and reloading a finished shift does not pay twice', () => {
+  let g = newMiningPatrolGame({seed:1111, miners:1, patrol:false});
+  g.ship.location = g.fleet[0].ship.location;
+  g.ship.modules = ['mining-rig'];
+  const before = g.ship.captain.experience;
+  assert.ok(g.miningAction('cut','ember').ok);
+  assert.ok(g.miningAction('stop','ember').ok);
+  assert.equal(g.ship.captain.experience, before);
+  assert.ok(g.miningAction('cut','ember').ok);
+  play(g, g.mining.hand.ready - g.day);
+  assert.equal(g.ship.captain.career.duties.cut.completed, 1);
+  g = roundTrip(g);
+  play(g, 2);
+  assert.equal(g.ship.captain.career.duties.cut.completed, 1);
+});
+
+test('XW3 held fleet officers cannot train a ship by waiting even with a seasoned mentor', () => {
+  const g = newMiningPatrolGame({seed:1111, miners:1, patrol:false});
+  const e = g.fleet[0], teacher = e.crew[1];
+  assert.ok(g.setFleetOrder(e.id,'hold',true).ok);
+  teacher.attributes.engineering = 85;
+  assert.ok(g.setFleetPost(e.id,1,'engineer').ok);
+  teacher.postDays = {engineer:30};
+  teacher.dutyCredits.engineer = 10;
+  const snapshot = () => e.crew.map(p=>[p.level,p.experience,p.career.watches,p.career.commandJobs,p.practice?.engineering ?? 0]);
+  const start = snapshot();
+  play(g, 30);
+  assert.deepEqual(snapshot(),start);
+});
+
+test('XW4 an interception teaches the tactical lead and keeps command credit with the captain', () => {
+  const g = newMiningPatrolGame({seed:1111, miners:1, patrol:false});
+  const e = g.fleet[0], [captain, lead, injured] = e.crew;
+  lead.attributes.tactical = 82;
+  lead.hiddenPotential = 100;
+  injured.injuredDays = 4;
+  const watch = g.fleetView(e);
+  CrewCareer.serviceExperience(g, watch, 'screen','FAILURE');
+  assert.equal(captain.career.commandJobs, 1);
+  assert.equal(captain.career.reliability,48);
+  assert.equal(lead.career.commandJobs,0);
+  assert.ok(lead.practice.tactical > 0);
+  assert.equal(lead.career.duties.screen.failed,1);
+  assert.equal(injured.career.duties.screen,undefined);
+  assert.equal(injured.experience,0);
+});
+
+test('XW5 fatigue transitions preserve veteran skill without a cliff at 85', () => {
+  const p = newTestGame().ship.captain;
+  p.level = 10;
+  p.speciesModifiers = {};
+  p.attributes.navigation = 74;
+  const skill = f => { p.fatigue = f; return p.effectiveSkill('navigation'); };
+  assert.equal(skill(70),87);
+  for (let i=70;i<100;i++) {
+    const loss=skill(i)-skill(i+1);
+    assert.ok(loss>=0 && loss<=2);
+  }
+  const veteran = skill(100);
+  p.level=1;
+  assert.ok(skill(100)<veteran);
+  assert.ok(skill(100)<skill(70));
+});
+
+test('XW6 previewing a hire is side-effect free and agrees with the actual wage and job odds', () => {
+  const g = newTestGame({seed:1111}), p = g.company.availableCrew[0];
+  const snapshot = () => { const save = structuredClone(g.toSave()); delete save.savedAt; return save; };
+  const start = snapshot(), pay = g.dailyWages, cash = g.company.cash;
+  const q = hireImpact(g,p);
+  assert.deepEqual(snapshot(),start);
+  assert.ok(q.jobs.length && q.skills.length);
+  assert.ok(g.hireCrew(0).ok);
+  assert.equal(g.dailyWages-pay,q.pay);
+  assert.equal(cash-g.company.cash,q.signing);
+  assert.equal(q.month,q.pay*30+q.signing);
+  assert.equal(q.free,g.ship.maxCrew-g.company.crew.length);
+  for (const job of q.jobs) {
+    const contract=g.contractBoard.contracts.find(c=>c.type===job.type && c.destination===job.destination);
+    assert.equal(g.getSuccessChance(contract),job.end);
+  }
+});
+
+test('XW7 invalid duty history is discarded and legacy watches are preserved', () => {
+  const p = newTestGame().ship.captain;
+  const legacy = CrewCareer.loadCareer({watches:9}, p, 10);
+  assert.equal(legacy.watches,9);
+  assert.deepEqual(legacy.duties,{});
+  const data = CrewCareer.loadCareer({duties:{bogus:{completed:7,partial:0,failed:0}, cut:{completed:-1,partial:0,failed:0}},
+    captains:[null,{name:'A',jobs:-1}]},p,10);
+  assert.deepEqual(data.captains,[]);
+  assert.deepEqual(data.duties,{});
+});
+
+test('XW8 shipboard specialists rotate through a limited complement, including at the level cap', () => {
+  const g = newMiningPatrolGame({seed:1111, miners:1, patrol:false});
+  const e = g.fleet[0], view = g.fleetView(e);
+  e.ship.optimalCrew = 3;
+  e.ship.captain.level = MAX_LEVEL;
+  CrewCareer.serviceExperience(g,view,'ore');
+  assert.equal(e.crew.filter(p=>p.career.duties.ore).length,3);
+  CrewCareer.serviceExperience(g,view,'ore');
+  assert.equal(e.crew.filter(p=>p.career.duties.ore).length,4);
+  assert.equal(e.ship.captain.career.duties.ore.completed,2);
+  assert.equal(e.ship.captain.experience,0);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {
@@ -13443,8 +13570,14 @@ test('PW6 four busy lanes cover two cutters through naval shutdown with one shar
   const { post } = game.getPirateProtection('iron-choir').find(({ id }) => id === 'hornore');
   assert.equal(post.watch, false);
   assert.equal(post.income, 23970);
-  assert.equal(post.runningCosts, 19433);
-  assert.equal(post.income - post.runningCosts, 4537);
+  // Nine protection demands bring the lead captain to level 2 on day 55.
+  // Three payrolls at +8 GT are part of this patrol's actual operating costs.
+  const officer = game.fleet[0].ship.captain;
+  assert.equal(officer.level, 2);
+  assert.equal(officer.wage - officer.baseWage, 8);
+  assert.deepEqual(officer.career.duties.toll, {completed:8, partial:0, failed:1});
+  assert.equal(post.runningCosts, 19433 + 3 * (officer.wage - officer.baseWage));
+  assert.equal(post.income - post.runningCosts, 4513);
   assert.equal(post.traffic.hornwater.escorted, 1);
   assert.equal(game.fleetCommand.groups[0].battleReports[0].interdiction, true);
   assert.equal(game.fleetCommand.groups[0].battleReports[0].outcome, 'fled');
@@ -13788,6 +13921,8 @@ test('TUG1 hired protection saves a paid tow an unescorted captain loses', () =>
     const receipt = finishTugJob(g);
     assert.equal(g.ship.location, 'new-canaan');
     assert.equal(receipt.attacks, 1);
+    const work = tug.ship.captain.career.duties.tug;
+    assert.equal(protection === 'hire' ? work.completed : work.failed, 1);
     assert.ok(receipt.damage > 0);
     assert.ok(receipt.costs.wages > 0 && receipt.fuelUsed > 0);
     if (protection === 'hire') {
@@ -13821,6 +13956,8 @@ test('TUG2 an armed company escort travels with the tug and both ships’ costs 
   assert.ok(receipt.ammo > 0 && receipt.damage > 0);
   assert.ok(receipt.costs.wages > 5000);
   assert.equal(g.getFleetShip(escort.id).ship.location, offer.to);
+  assert.equal(g.getFleetShip(escort.id).ship.captain.career.duties.cover.completed, 1);
+  assert.equal(g.getFleetShip(tug.id).ship.captain.career.duties.tug.completed, 1);
   assert.equal(g.getFleetShip(tug.id).ship.location, offer.to);
   assert.equal(roundTrip(g).tugBook.receipts[0].net, receipt.net);
   const ammo = g.getTowSupport(escort.id);

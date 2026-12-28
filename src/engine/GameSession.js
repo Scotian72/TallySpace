@@ -2113,8 +2113,9 @@ export default class GameSession {
       this.stats.missionsFailed += 1;
       this.say(`Contract failed: ${contract.type}. ${contract.commission?.fullOnly ? 'No fee paid.' : 'Only the deposit is paid.'} Hull integrity -${damage}.${injuryNote}${lawNote}`, false);
     }
-    CrewCareer.jobExperience(this, company.crew, ship, contract, result, decider, (...args) => this.grantXp(...args));
-    Growth.contractGrowth(this, company.crew, ship, contract, result, decider);
+    const watch = this.activeCrew();
+    CrewCareer.jobExperience(this, watch, ship, contract, result, decider, (...args) => this.grantXp(...args));
+    Growth.contractGrowth(this, watch, ship, contract, result, decider);
     this.finishContract(contract, result, { paid, actor: decider });
   }
 
@@ -2414,7 +2415,7 @@ export default class GameSession {
       this.wearLog = {};
     }
     this.processSpeciesFriction();
-    CrewCareer.keepCommandWatch(this, company.crew, ship);
+    CrewCareer.keepCommandWatch(this, this.activeCrew(), ship);
     CrewCareer.trainDay(this, company.crew, ship, (...args) => this.grantXp(...args));
     Officers.officerDay(this, company.crew, ship, (c, xp, focus, teacher) => {
       this.grantXp(c, xp, focus, 'Mentored by ' + teacher.name);

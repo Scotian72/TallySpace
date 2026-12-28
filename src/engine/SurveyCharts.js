@@ -1,3 +1,4 @@
+import { logDuty } from './CrewCareer.js';
 import { SURVEY_BY_ID, SURVEY_BY_SITE, SURVEY_CORRIDORS, SURVEY_RULES as RULES } from '../data/surveyRoutes.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
 import { systemById } from '../data/systems.js';
@@ -68,6 +69,7 @@ function recordCorridorFix(s, view, site, observer, manual = false) {
   const corridor = SURVEY_BY_SITE[site];
   const record = s.surveyCharts.records[corridor.id] ??= { fixes: [], filed: null };
   record.fixes.push({ site, day: s.day, observer: observer.name, ship: view.ship.name });
+  logDuty(observer, view.ship, 'fix', 'SUCCESS');
   view.grantXp(observer, 12, 'navigation', 'Survey fix at ' + PLACES[site].name);
   practise(s, observer, 'navigation', 4, { toLog: false });
   if (['science', 'pilot'].includes(observer.post)) earnDuty(s, observer, 2, { toLog: false, ship: view.ship });

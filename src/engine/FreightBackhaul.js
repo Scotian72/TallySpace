@@ -1,3 +1,4 @@
+import { serviceExperience } from './CrewCareer.js';
 import { FRONTIER_COMMERCE } from '../data/frontierCommerce.js';
 import { systemById } from '../data/systems.js';
 import { formatTallies } from '../currency.js';
@@ -69,6 +70,7 @@ export function settleReturn(s, project, tender, protection, entry = null) {
   }
   delete project.freightReturns[tender.id];
   const sale = settleShipment(s, project, entry, received, receipt.depot);
+  if (entry) serviceExperience(s, s.fleetView(entry), 'returns', !received.length ? 'FAILURE' : total(received) < sent ? 'PARTIAL' : 'SUCCESS');
   const fee = tender.firm ? Math.floor(sale * commissionRate) : 0;
   const result = !received.length ? 'Cargo lost on return' : total(received) < sent ? 'Partial sale after raid' : 'Sold';
   Object.assign(receipt, { received, sale, fee, result });
