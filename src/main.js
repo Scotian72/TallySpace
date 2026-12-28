@@ -332,6 +332,7 @@ const handlers = {
     if (listing && window.confirm(`Buy the ${listing.name} for ${formatTallies(listing.price)} and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay cash.' : 'Canaan Mutual finances the rest.'}`)) commit(session.buyUsedShip(id, how !== 'cash'));
   },
   'yard-refit': (arg) => commit(session.refitShip(...String(arg).split('|'))),
+  'design-office': ({ port, input }) => commit(session.designOfficeAction(port, input)),
   'order-ship': ({ design, name }) => commit(session.orderShip(design, name)),
   'cancel-order': () => {
     if (window.confirm('Cancel the build? The yard keeps half the deposit.')) commit(session.cancelShipOrder());

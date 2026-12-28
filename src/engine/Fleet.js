@@ -1,3 +1,4 @@
+import { normalizeDesign } from './ShipBuilder.js';
 import * as Watches from './ShipCompanies.js';
 import { protectedDays } from '../data/fieldEquipment.js';
 // The fleet: ships beyond your own. You fly the flagship (s.ship). Each fleet
@@ -524,7 +525,7 @@ function financeIntoLoan(s, principal) {
   };
 }
 
-function addToFleet(s, ship, quote, financed, label) {
+export function addToFleet(s, ship, quote, financed, label) {
   const cash = financed ? quote.downPayment : quote.due;
   s.company.cash -= cash;
   s.trackFinance({ otherExpense: Math.max(0, cash) });
@@ -1979,6 +1980,7 @@ export function deserializeFleet(list, toCrew, day) {
     const ship = Object.assign(new Ship({ name: fields.name }), fields);
     restoreVoyageStores(ship);
     Watches.restoreHands(ship);
+    if (ship.design?.pattern) ship.design = normalizeDesign(ship.design);
     const salvage = validSalvageAccount(ship.salvageAccount);
     if (salvage) ship.salvageAccount = salvage;
     else delete ship.salvageAccount;

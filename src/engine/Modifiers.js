@@ -1,3 +1,4 @@
+import { engineering } from '../data/blueprints.js';
 // Collects every bonus/penalty that applies to the ship right now: hull
 // quirks, installed modules, the founder's background and command style, and
 // the traits of fit crew aboard. See data/rules.js for the key list.
@@ -42,6 +43,7 @@ export function computeShipModifiers(session) {
   const { ship } = session;
   (ship.quirks ?? []).forEach((q) => mergeEffects(mods, QUIRK_EFFECTS[q]));
   componentRows(ship).forEach((o) => mergeEffects(mods, o.effects));
+  if (ship.design?.pattern) mergeEffects(mods, engineering(ship.design)?.effects);
   (ship.modules ?? []).forEach((id) => mergeEffects(mods, MODULES[id]?.effects));
   // Your background and command style travel with you, not with fleet ships.
   if (!session.isFleetView) {
@@ -75,6 +77,8 @@ export function describeModifierSources(session) {
   const { ship } = session;
   (ship.quirks ?? []).forEach((q) => QUIRK_EFFECTS[q] && rows.push({ source: `Hull quirk: ${q}`, effects: QUIRK_EFFECTS[q] }));
   componentRows(ship).forEach((o) => Object.keys(o.effects).length && rows.push({ source: `Design: ${o.name}`, effects: o.effects }));
+  const custom = engineering(ship.design);
+  if (custom) rows.push({ source: 'Company drawings', effects: custom.effects });
   (ship.modules ?? []).forEach((id) => MODULES[id] && rows.push({ source: `Module: ${MODULES[id].name}`, effects: MODULES[id].effects }));
   const perk = session.isFleetView ? null : ARCHETYPE_PERKS[session.setupChoices?.captainArchetypeId];
   if (perk) rows.push({ source: 'Founder background', effects: perk.effects, summary: perk.summary });

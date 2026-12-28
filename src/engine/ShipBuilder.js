@@ -1,3 +1,4 @@
+import { readPattern, engineering } from '../data/blueprints.js';
 // Builds ships from a design (frame + components), prices them, and values
 // them for trade-in. Used by the shipyard, the used-ship market and net worth.
 import Ship from './Ship.js';
@@ -19,6 +20,8 @@ export function normalizeDesign(design = {}) {
   COMPONENT_SLOTS.forEach((slot) => {
     out[slot] = Object.hasOwn(COMPONENTS[slot].options, design?.[slot]) ? design[slot] : DEFAULT_DESIGN[slot];
   });
+  const pattern = readPattern(design);
+  if (pattern) out.pattern = pattern;
   return out;
 }
 
@@ -44,13 +47,14 @@ export function designRacks(design) {
 
 export function designPrice(design) {
   const d = normalizeDesign(design);
-  return FRAMES[d.frame].price + partsFor(d).reduce((sum, o) => sum + o.price, 0);
+  return FRAMES[d.frame].price + (engineering(d)?.cost ?? 0) + partsFor(d).reduce((sum, o) => sum + o.price, 0);
 }
 
 export function designEffects(design) {
   if (!design) return {};
   const mods = {};
   designOptions(design).forEach((o) => mergeEffects(mods, o.effects));
+  if (design.pattern) mergeEffects(mods, engineering(design)?.effects);
   return mods;
 }
 
@@ -70,6 +74,14 @@ export function designStats(design) {
     used += part.fit.points;
     price += part.price;
   }
+  const custom = engineering(d);
+  if (custom) {
+    stats.cargoCapacity += custom.cargo;
+    stats.fuelCapacity += custom.fuel;
+    mergeEffects(fx, custom.effects);
+    used += custom.points;
+    price += custom.cost;
+  }
   const limits = maxStores({ design: d });
   const layout = HULL_LAYOUTS[d.frame];
   return {
@@ -82,10 +94,10 @@ export function designStats(design) {
     missileCapacity: limits.missiles,
     droneCapacity: limits.drones,
     probeCapacity: limits.probes ?? 0,
-    fit: { ...layout, used, racks: designRacks(d) },
+    fit: { ...layout, capacity: layout.capacity + (custom?.capacity ?? 0), used, racks: designRacks(d) },
     power: designPower(d),
     price,
-    buildDays: f.buildDays,
+    buildDays: f.buildDays + (custom?.days ?? 0),
     effects: fx
   };
 }
@@ -132,7 +144,7 @@ export function buildShip({ design, name, registry, condition = 100, quirks = []
   const cls = classId ? SHIP_CLASSES[classId] : null;
   Object.assign(ship, {
     registry: registry ?? 'NC-0000',
-    hullClass: cls?.name ?? `Custom ${f.name.toLowerCase()}`,
+    hullClass: d.pattern ? d.pattern.hull.name + ' class' : cls?.name ?? `Custom ${f.name.toLowerCase()}`,
     templateId: null,
     layout: f.layout,
     role: cls?.blurb ?? 'Built to your specification.',

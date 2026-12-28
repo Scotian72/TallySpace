@@ -140,6 +140,9 @@ export function finalizeBotReport(report, session) {
   report.outpost = { port: outpost?.port ?? null, opened: outpost?.opened ?? null, deliveries: outpost?.deliveries ?? 0,
     workDays: outpost?.workDays ?? 0, spending: outpost?.spending ?? 0, rivalClaims: Object.values(session.outposts.races).filter(({ claimed }) => claimed).length };
   const station = outpost?.station;
+  const yards = Object.values(session.designOffice.yards);
+  report.yard = { status: session.outposts.project?.station?.opened ? (session.designOfficeView().site?.work?.label ?? session.designOfficeView().choices?.[0]?.blocker ?? 'idle') : 'no station', built: yards.filter(y => y.built).length, studies: session.designOffice.tech.length,
+    drawings: session.designOffice.drawings.length, launched: yards.reduce((n,y) => n+y.launched,0) };
   report.frontierStation = { opened: station?.opened ?? null, made: station?.made ?? 0, sales: station?.sold ?? 0,
     income: station?.income ?? 0, repelled: station?.repelled ?? 0, breaches: station?.breaches ?? 0 };
   const colony = outpost?.colony;

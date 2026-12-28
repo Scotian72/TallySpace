@@ -1,3 +1,4 @@
+import { engineering } from '../data/blueprints.js';
 import { COMPONENTS, FRAMES } from '../data/shipyard.js';
 
 // A hull pays its hotel load before power is available to mission equipment.
@@ -19,9 +20,11 @@ export function designPower(design) {
   const plant = COMPONENTS.reactor.options[design?.reactor] ?? COMPONENTS.reactor.options.standard;
   const draw = Object.fromEntries(Object.entries(loads).map(([slot, options]) =>
     [slot, options[design?.[slot] ?? defaults[slot]] ?? options.other]));
+  const custom = engineering(design);
+  if (custom) draw.drive += custom.draw;
   const hotel = frame.hotel ?? support[frame.id];
   const demand = hotel + Object.values(draw).reduce((sum, value) => sum + value, 0);
-  const capacity = frame.output + plant.output;
+  const capacity = frame.output + plant.output + (custom?.output ?? 0);
   return { capacity, demand, margin: capacity - demand, draw, hotel };
 }
 

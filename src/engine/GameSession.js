@@ -38,6 +38,7 @@ import { MINING_RULES } from '../data/mining.js';
 import * as Wages from './WageArrears.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
+import * as DesignOffice from './DesignOffice.js';
 import * as Hangar from './Hangar.js';
 import * as Wing from './CarrierWing.js';
 import * as Specialist from './SpecialistWork.js';
@@ -182,6 +183,7 @@ export default class GameSession {
     this.surveyCharts = SurveyCharts.newSurveyCharts();
     this.uncharted = Uncharted.newUncharted();
     this.outposts = Outpost.newOutposts();
+    this.designOffice = DesignOffice.newOffice();
     this.freightCircuits = Circuits.newFreightCircuits();
     this.fieldStores = loadStores(null, 1);
     this.salvageRegistry = Wrecks.newSalvageRegistry();
@@ -411,6 +413,7 @@ export default class GameSession {
       const ship = Object.assign(new Ship({ name: fields.name }), fields);
       restoreVoyageStores(ship);
       Watches.restoreHands(ship);
+      if (ship.design?.pattern) ship.design = normalizeDesign(ship.design);
       restoreHullService(ship, s.day, false);
       if (ship.boardingKit) ship.boardingKit = boardingKit(ship);
       if (fields.operations) ship.operations = loadOperations(fields.operations, s.day);
@@ -477,6 +480,7 @@ export default class GameSession {
     SurveyExpeditions.restoreExpeditions(s, data.surveyCharts?.expeditions);
     s.development = Development.loadDevelopment(s, data.development);
     s.outposts = Outpost.loadOutposts(s, data.outposts);
+    s.designOffice = DesignOffice.loadOffice(s, data.designOffice);
     s.freightCircuits = Circuits.loadFreightCircuits(s, data.freightCircuits);
     s.fieldStores = loadStores(data.fieldStores, s.day);
     s.salvageRegistry = Wrecks.loadSalvageRegistry(data.salvageRegistry, s.day);
@@ -559,6 +563,7 @@ export default class GameSession {
       surveyCharts: deepCopy(this.surveyCharts),
       uncharted: deepCopy(this.uncharted),
       outposts: deepCopy(Outpost.saveOutposts(this.outposts)),
+      designOffice: deepCopy(this.designOffice),
       freightCircuits: deepCopy(this.freightCircuits),
       fieldStores: deepCopy(this.fieldStores),
       salvageRegistry: deepCopy(this.salvageRegistry),
@@ -1758,6 +1763,8 @@ export default class GameSession {
   quoteYardRefit(slot, part) { return Yard.quoteYardRefit(this, slot, part); }
   refitShip(slot, part) { return Yard.refitShip(this, slot, part); }
   yardSupply(stats) { return Yard.yardSupply(this, stats); }
+  designOfficeView(port, input) { return DesignOffice.officeView(this, port, input); }
+  designOfficeAction(port, input) { return this.guard() ?? DesignOffice.officeAction(this, port, input); }
   orderShip(design, name) { return Yard.orderShip(this, design, name); }
   cancelShipOrder() { return Yard.cancelShipOrder(this); }
   getDeliveryQuote() { return Yard.getDeliveryQuote(this); }
@@ -2272,6 +2279,7 @@ export default class GameSession {
     const watch = beginWatches(this);
     Characters.expireWaypointBerths(this);
     this.runDailySimulation();
+    DesignOffice.advanceOffice(this);
     Hangar.collectOrders(this, this.ship);
     for (const e of this.fleet) Hangar.collectOrders(this, e.ship);
     finishWatches(this, watch);
@@ -2801,6 +2809,12 @@ export default class GameSession {
     const unpaid = this.getWageArrears().total;
     if (unpaid) alerts.push({ level: 'critical', message: `Crew owed ${formatTallies(unpaid)}. Review back pay in Finances.` });
     if (!Debt.inDefault(this) && loan.strikes > 0) alerts.push({ level: 'warning', message: `${loan.strikes} missed payment strikes of ${DIFFICULTIES[this.difficulty].strikeLimit} before default.` });
+    for (const [port, yard] of Object.entries(this.designOffice.yards)) {
+      if (!yard.work) continue;
+      const job = this.designOfficeView(port);
+      if (job.ready || job.blocked) alerts.push({ level: 'warning', message:
+        systemById[port].short + ' · ' + yard.work.label + ' · ' + (job.blocked ?? 'Ready for commissioning in Shipyard.') });
+    }
     for (const host of [ship, ...this.fleet.map(e => e.ship)]) {
       const message = Watches.watchAlert(host);
       if (message) alerts.push({ level: 'warning', message });

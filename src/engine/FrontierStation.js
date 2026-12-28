@@ -31,6 +31,8 @@ export function loadStation(raw, project, s, rivals) {
   book.opened = book.started ? date(raw.opened, s.day) : null;
   if (book.opened < book.started + R.days) book.opened = null;
   if (!book.opened) return book;
+  if (raw.reliefWatch === true) book.reliefWatch = true;
+  if (raw.yardReserve === true) book.yardReserve = true;
   book.staff = Number.isSafeInteger(raw.staff) && raw.staff >= 0 && raw.staff <= Civic.STAFF ? raw.staff : Civic.STAFF;
   book.morale = Number.isSafeInteger(raw.morale) && raw.morale >= 0 && raw.morale <= 100 ? raw.morale : 75;
   book.operatingDays = amount(raw.operatingDays, s.day - book.opened + 1);
@@ -161,6 +163,7 @@ export function factoryBlocker(project) {
   if (station.staff < 36) return 'Machine shop needs at least 36 station workers.';
   if (!station.running) return 'Production paused by the owner.';
   if (!project.online) return 'Waiting for the station to have supplies and paid upkeep.';
+  if (station.yardReserve && project.stores.metals < 24 + R.factory.metals) return 'Holding 24 metals for the company yard.';
   if (project.stores.metals < R.factory.metals || project.stores.water < R.factory.water + R.factory.waterFloor)
     return 'Waiting for metal or water above the station reserve.';
   if (station.parts + R.factory.parts > R.factory.output) return 'Finished-goods storage is full. Collect or sell surplus.';

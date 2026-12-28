@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.6)
+## 1. Where things stand (v3.7.7)
+
+[Company yards](DESIGN-OFFICE-v3.7.7.md) covers frontier construction, drawing libraries and the cost of supplying active slipways. Next priorities are order profitability against public yards, replacement parts for existing hulls and customer commissions backed by buyer funds.
 
 [Ship’s companies and colony charters](SHIP-COMPANIES-v3.7.6.md) adds delayed compact craft, support watches, paid flight repairs, promotion, station staffing and settlement policy. Next, compare full-cost carrier work across longer schedules and test the effects of migration on multi-colony supply routes.
 

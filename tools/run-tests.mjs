@@ -13476,6 +13476,214 @@ test('SCX8 new craft do not consume parts until damaged and automatic supply res
   assert.ok(other.company.cash - game.company.cash > 0 && other.company.cash - game.company.cash <= 3000);
 });
 
+function testOffice(){
+ const g=stationForColony();
+ g.company.cash=2000000;
+ const p=g.outposts.project;
+ p.station.nextWarning=g.day+250;
+ return g;
+}
+function workDays(g,n){
+ for(let day=0;day<n;day++){
+   const p=g.outposts.project;
+   Object.assign(p.stores,g.getOutpostView().active.target);
+   if(p.colony.opened) Object.assign(p.colony.stock,COLONY_RULES.surface);
+   play(g,1);
+ }
+}
+function officeDo(g,input){
+ const r=g.designOfficeAction(g.outposts.project.port,input);
+ assert.ok(r.ok,r.message);
+}
+function finishResearch(g,key) {
+ officeDo(g,{kind:'study',key});
+ workDays(g,g.designOfficeView().site.work.days);
+ assert.ok(g.designOffice.tech.includes(key));
+}
+function openTestYard(g) {
+ officeDo(g,{kind:'construct',type:'orbital'});
+ workDays(g,36);
+ finishResearch(g,'loft');
+}
+const testClass = {kind:'hull',name:'Icebird',frame:'heavy',allocation:{cargo:2,tanks:1,grid:2,mounts:1}};
+const testPlant = {kind:'turbine',name:'Kestrel',rating:2};
+const testOrder = {kind:'ship',hull:'Icebird',reactor:'Kestrel',name:'Low Tide'};
+
+test('DOX1 station yard draws local materials once, stalls and survives a reload',()=>{
+  let g=testOffice();
+  const port=g.outposts.project.port;
+  const order={kind:'construct',type:'orbital'};
+  const p=g.outposts.project;
+  assert.equal(g.designOfficeAction(port,{kind:'construct',type:'surface'}).ok,false);
+  const funds=g.company.cash, metals=p.stores.metals;
+  p.stores.parts=0;
+  assert.equal(g.designOfficeAction(port,order).ok,false);
+  assert.equal(g.company.cash,funds);
+  p.stores.parts=14;
+  officeDo(g,order);
+  assert.equal(g.company.cash,funds-88000);
+  assert.equal(p.stores.metals,metals-24);
+  assert.equal(p.stores.parts,4);
+  assert.equal(g.designOfficeAction(port,order).ok,false);
+  p.station.integrity=40;
+  play(g,2);
+  assert.equal(g.designOfficeView().site.work.elapsed,0);
+  p.station.integrity=100;
+  workDays(g,35);
+  g=roundTrip(g);
+  assert.equal(g.designOfficeView().site.work.elapsed,35);
+  workDays(g,1);
+  assert.equal(g.designOfficeView().site.built,true);
+  assert.equal(g.designOfficeAction(port,{kind:'study',key:'capital'}).ok,false);
+});
+
+test('DOX2 a licensed hull with a company reactor reaches the staging port exactly once',()=>{
+  let g=testOffice();
+  openTestYard(g);
+  assert.equal(g.designOfficeAction(g.outposts.project.port,{kind:'save',plan:testPlant}).ok,false);
+  finishResearch(g,'power');
+  for (const plan of [testClass,testPlant]) officeDo(g,{kind:'save',plan});
+  const q=g.designOfficeView(null,testOrder).ship, cost=q.total, before=g.company.cash;
+  assert.equal(q.blocker,null);
+  assert.equal(q.stats.cargoTotal,260);
+  assert.equal(q.stats.power.capacity,38);
+  assert.equal(designPrice(q.spec.design),q.stats.price);
+  assert.equal(g.orderShip(q.spec.design,'No shortcut').ok,false);
+  officeDo(g,testOrder);
+  assert.equal(g.company.cash,before-cost);
+  const n=g.fleet.length;
+  workDays(g,10);
+  g=roundTrip(g);
+  assert.equal(g.designOfficeView().site.work.elapsed,10);
+  assert.equal(g.designOfficeAction(g.outposts.project.port,{kind:'launch'}).ok,false);
+  workDays(g,q.spec.days-10);
+  assert.ok(g.designOfficeView().ready);
+  const cash=g.company.cash;
+  officeDo(g,{kind:'launch'});
+  assert.equal(g.company.cash,cash);
+  assert.equal(g.designOfficeAction(g.outposts.project.port,{kind:'launch'}).ok,false);
+  assert.equal(g.fleet.length,n+1);
+  const again=roundTrip(g);
+  const e=again.fleet.at(-1);
+  assert.equal(e.ship.hullClass,'Icebird class');
+  assert.equal(e.ship.design.pattern.reactor.name,'Kestrel');
+  assert.equal(again.fleetView(e).getShipPower().capacity,38);
+  assert.equal(e.ship.location,'slag-hook');
+  assert.equal(e.ship.shipValue,cost);
+  assert.equal(e.crew.length,0);
+  assert.deepEqual(fleetInvariants(again),[]);
+});
+
+test('DOX3 surface yard needs twenty residents and stops when the colony loses health',()=>{
+  const g=testOffice();
+  buildSurface(g);
+  play(g,COLONY_RULES.landing.days);
+  const p=g.outposts.project, c=p.colony;
+  assert.ok(g.outpostAction('colony-arrivals','open').ok);
+  workDays(g,14);
+  assert.ok(c.population>=20);
+  Object.assign(c.stock,COLONY_RULES.surface);
+  const orbit=p.stores.metals;
+  officeDo(g,{kind:'construct',type:'surface'});
+  assert.equal(c.stock.metals,4);
+  assert.equal(p.stores.metals,orbit);
+  c.health=40;
+  workDays(g,1);
+  assert.equal(g.designOfficeView().site.work.elapsed,0);
+  c.health=95;
+  workDays(g,48);
+  assert.equal(g.designOfficeView().site.built,true);
+  assert.equal(roundTrip(g).designOfficeView().site.type,'surface');
+});
+
+test('DOX4 no duplicate names, free tech, invalid drawings or infinite cancellation credits',()=>{
+  const g=testOffice(), port=g.outposts.project.port;
+  openTestYard(g);
+  const save=plan=>g.designOfficeAction(port,{kind:'save',plan}).ok;
+  assert.equal(save({...testClass,allocation:{cargo:7,tanks:0,grid:0,mounts:0}}),false);
+  assert.equal(save({...testClass,frame:'carrier'}),false);
+  assert.ok(save(testClass));
+  assert.equal(save({...testClass,name:'icebird'}),false);
+  const start=g.company.cash;
+  officeDo(g,{kind:'study',key:'power'});
+  officeDo(g,{kind:'cancel'});
+  assert.equal(g.company.cash,start-13000);
+  assert.equal(g.designOfficeAction(port,{kind:'cancel'}).ok,false);
+  const data=g.toSave();
+  data.designOffice.tech.push('test','nonsense');
+  data.designOffice.drawings.push({...testPlant,rating:80});
+  data.designOffice.yards[port].work={kind:'ship',elapsed:1,days:1,cash:-800,registry:'CY-123456'};
+  const copy=GameSession.fromSave(data);
+  assert.equal(copy.designOffice.drawings.length,1);
+  assert.deepEqual(copy.designOffice.tech,['loft']);
+  assert.equal(copy.designOfficeView().site.work,null);
+});
+
+test('DOX5 Kiln research buys stock and shares drawings with a frontier yard',()=>{
+  const g=testOffice();
+  Object.assign(g.development,{filed:1,stage:3,due:g.day+7,staff:120});
+  const port=COMPANY_SITE.port;
+  const stock=g.market.stations[port].parts.stock;
+  const order={kind:'study',key:'loft'};
+  assert.ok(g.designOfficeAction(port,order).ok);
+  assert.equal(g.market.stations[port].parts.stock,stock-3);
+  workDays(g,24);
+  assert.ok(g.designOfficeAction(port,{kind:'save',plan:testClass}).ok);
+  officeDo(g,{kind:'construct',type:'orbital'});
+  workDays(g,36);
+  officeDo(g,{kind:'study',key:'power'});
+  assert.equal(g.designOfficeAction(port,{kind:'study',key:'power'}).ok,false);
+  const v=roundTrip(g).designOfficeView(g.outposts.project.port,{hull:'Icebird'});
+  assert.equal(v.ship.stats.cargoTotal,270);
+});
+
+test('DOX6 orbital stores, relief payroll and timing stay consistent through save and cancellation',()=>{
+  let g=testOffice();
+  officeDo(g,{kind:'reserve'});
+  officeDo(g,{kind:'relief'});
+  g=roundTrip(g);
+  const p=g.outposts.project;
+  assert.equal(g.getOutpostView().active.upkeep,1436);
+  assert.equal(g.designOfficeView().reserve,true);
+  if (!p.station.running) assert.ok(g.outpostAction('station-factory').ok);
+  p.stores.metals=24;
+  assert.match(g.getOutpostView().active.station.factoryBlocker,/24 metals/);
+  officeDo(g,{kind:'construct',type:'orbital'});
+  workDays(g,18);
+  const cash=g.company.cash;
+  officeDo(g,{kind:'cancel'});
+  assert.equal(g.company.cash,cash+22000);
+  assert.equal(roundTrip(g).designOfficeView().site,null);
+});
+
+test('DOX7 company engineering changes operating limits and cannot bypass power or faction gates',()=>{
+  const g=testOffice();
+  openTestYard(g);
+  finishResearch(g,'plate');
+  finishResearch(g,'capital');
+  finishResearch(g,'power');
+  const port=g.outposts.project.port;
+  const fast={kind:'overdrive',rating:3,name:'Jet'};
+  assert.equal(g.designOfficeAction(port,{kind:'save',plan:fast}).ok,false);
+  finishResearch(g,'test');
+  const line={...testClass,name:'Fleet One',frame:'carrier'};
+  const light={...testClass,name:'Sparrow',frame:'light',allocation:{cargo:4,tanks:2,grid:0,mounts:0}};
+  for (const plan of [fast,light,line,testClass,{kind:'compact',name:'Micro',rating:3},{kind:'belt',name:'Band',rating:2}])
+    officeDo(g,{kind:'save',plan});
+  g.reputation=0;
+  assert.match(g.designOfficeView(port,{hull:line.name}).ship.blocker,/standing/);
+  const over={kind:'ship',hull:light.name,drive:fast.name,reactor:'Micro'};
+  assert.match(g.designOfficeView(port,over).ship.blocker,/power/);
+  const cash=g.company.cash;
+  assert.equal(g.designOfficeAction(port,over).ok,false);
+  assert.equal(g.company.cash,cash);
+  const q=g.designOfficeView(port,{hull:testClass.name,drive:fast.name,armor:'Band'}).ship;
+  assert.equal(q.blocker,null);
+  assert.ok(q.stats.speed>1 && q.stats.fuelUse>1 && q.stats.damage<1);
+  assert.equal(q.stats.price,designPrice(q.spec.design));
+  assert.equal(roundTrip(g).designOffice.drawings.length,6);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

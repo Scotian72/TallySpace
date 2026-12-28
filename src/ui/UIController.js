@@ -42,6 +42,7 @@ import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js'
 import { avatar, wreckProfile, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { designYardBlocker, hullClearance } from '../engine/Shipyard.js';
+import { designOfficePanel, officeCommand, officeDraft } from './DesignOfficePanel.js';
 import { WATCHES, MESS, COMPLEMENTS } from '../data/shipCompanies.js';
 import { policies } from '../engine/CivicLife.js';
 import { componentFit, hullTier, HULL_LAYOUTS, HULL_TIERS } from '../data/hullTiers.js';
@@ -456,6 +457,7 @@ export default class UIController {
       this.onAction('rename-crew', { roster: form.dataset.roster, index: Number(form.dataset.index), name: form.elements.crewName.value });
     });
     document.addEventListener('input', (e) => {
+      if (e.target.dataset.officeName && this.officeDraft) this.officeDraft[e.target.dataset.officeName] = e.target.value;
       if (e.target.id === 'design-name') this.designName = e.target.value;
       if (e.target.id === 'personnel-query') {
         this.personnel.query = e.target.value;
@@ -707,6 +709,7 @@ export default class UIController {
       this.el('panel-shipyard').querySelector(`select[data-slot="${slot}"]`)?.focus({ preventScroll: true });
       return;
     }
+    if (action === 'office-control') return officeCommand(this,arg,target);
     if (action === 'order-ship') {
       this.designName = document.getElementById('design-name')?.value ?? '';
       this.onAction('order-ship', { design: { ...this.design }, name: this.designName });
@@ -1014,6 +1017,7 @@ export default class UIController {
   // ------------------------------------------------------------- render
 
   render(s) {
+    if (s !== this.renderedSession) this.officeDraft = officeDraft();
     this.renderedSession = s;
     const m = s.getMetrics();
     const classicOpening = s.getClassicOpening();
@@ -2905,7 +2909,8 @@ export default class UIController {
       ${!station.started ? `<p>Reserved for the build · ${Object.entries(station.manifest).map(([good, qty]) => `${station.materials[good]}/${qty} ${good === 'fuel' ? 'fuel drums' : GOODS[good].short.toLowerCase()}`).join(' · ')}</p>
         <div class="controls">${control('station-build', `Authorize station assembly · ${money(station.assembly)} · ${station.days} days`, station.buildBlocker)}</div>
         ${station.buildBlocker ? `<p class="subtext">${esc(station.buildBlocker)}</p>` : ''}` : ''}
-      ${station.opened ? `<h3>Orbital crew · ${station.staff}/48 · ${station.morale}% morale</h3>
+      ${station.opened ? `<button type="button" class="link-btn" data-action="goto-tab" data-arg="shipyard">Open company design office</button>
+        <h3>Orbital crew · ${station.staff}/48 · ${station.morale}% morale</h3>
         <p>Weekly payroll ${money(station.payroll.gross)} · local tax ${money(station.payroll.withheld)} · total station upkeep ${money(station.payroll.weekly)}</p>
         <p class="subtext">48 workers sign on at opening. The shop needs 36 on duty. Outages and unpopular laws drive resignations.</p>
         ${station.payroll.vacancies ? control('station-staff', 'Hire ' + station.payroll.vacancies + ' volunteers · ' + money(station.payroll.signing), station.morale <= 30 ? 'Restore morale above 30%' : null) : ''}
@@ -3412,7 +3417,7 @@ export default class UIController {
           <p class="subtext">${esc(modeInfo[ship.operationMode])}</p>
           <h3>Quirks</h3>
           <div class="tags">${(ship.quirks ?? []).map((q) => `<span class="tag">${esc(q)}</span>`).join('') || '<span class="subtext">None.</span>'}</div>
-          ${ship.design ? `<h3>Design</h3><div class="tags">${designOptions(ship.design).map((o) => `<span class="tag tag--trait" title="${esc(o.blurb)}">${esc(o.name)}</span>`).join('')}</div>` : ''}
+          ${ship.design ? `<h3>Design</h3>${ship.design.pattern ? '<p>Company drawings · '+Object.values(ship.design.pattern).map(p=>esc(p.name)).join(' · ')+'</p>' : ''}<div class="tags">${designOptions(ship.design).map((o) => `<span class="tag tag--trait" title="${esc(o.blurb)}">${esc(o.name)}</span>`).join('')}</div>` : ''}
           ${this.flightStores(s, ship, FLAGSHIP)}
           ${this.shipRecord(s, ship, FLAGSHIP)}
           <p class="subtext">Want a different ship? See the <button type="button" class="link-btn" data-action="goto-tab" data-arg="shipyard">Shipyard</button>.</p>
@@ -3758,7 +3763,7 @@ export default class UIController {
     </div>`;
 
     const refitParts = ship.design ? COMPONENT_SLOTS.flatMap((slot) => Object.entries(COMPONENTS[slot].options)
-      .filter(([id]) => id !== normalizeDesign(ship.design)[slot])
+      .filter(([id]) => ship.design.pattern?.[slot] || id !== normalizeDesign(ship.design)[slot])
       .map(([id, option]) => ({ key: slot + '|' + id, label: COMPONENTS[slot].label + ' · ' + option.name }))) : [];
     const refitSelection = refitParts.find(({ key }) => key === this.refitSelection)?.key;
     const refit = refitSelection && s.quoteYardRefit(...refitSelection.split('|'));
@@ -3770,7 +3775,7 @@ export default class UIController {
       ${refit?.stats ? `<p class="subtext">${refit.days} days in dock · ${refit.cargo} cargo · ${refit.stats.maxCrew} bunks · ${refit.stats.power.demand}/${refit.stats.power.capacity} power${refit.blocker ? ' · ' + esc(refit.blocker) : ''}</p>` : ''}
     </div>` : '';
 
-    this.el('panel-shipyard').innerHTML = intro + orderHtml + designer + this.yardComparisonPanel(s, d) + this.fleetAcquisitionPanel(s, 'yard') + market + refitHtml;
+    this.el('panel-shipyard').innerHTML = intro + orderHtml + designOfficePanel(this,s,esc) + designer + this.yardComparisonPanel(s, d) + this.fleetAcquisitionPanel(s, 'yard') + market + refitHtml;
   }
 
   // ---------------------------------------------------------------- crew
@@ -4558,7 +4563,7 @@ export default class UIController {
     return `<article class="hq-ship" id="hq-ship-${esc(id)}" aria-label="${esc(ship.name)} operations" tabindex="-1">
       <div class="hq-ship__identity">
         <h3>${esc(ship.name)} ${flag ? '<span class="chip">Flagship</span>' : ''}</h3>
-        <p class="subtext">${esc(ship.captain?.name ?? 'No captain')} · Tier ${hullTier(ship)} · ${row.fit} fit / ${ship.optimalCrew ?? row.minCrew} full watch · ${pct(ship.integrity)} hull</p>
+        <p class="subtext">${ship.design?.pattern ? esc(ship.hullClass)+' · ' : ''}${esc(ship.captain?.name ?? 'No captain')} · Tier ${hullTier(ship)} · ${row.fit} fit / ${ship.optimalCrew ?? row.minCrew} full watch · ${pct(ship.integrity)} hull</p>
         <p class="fleet-status fleet-status--${status.code}"><strong>${esc(row.activity)}</strong> · ${esc(status.text)}${eta ? ` · ETA day ${eta}` : ''}</p>
         ${ship.stores ? `<p class="subtext">Aboard · ${ship.stores.food} food · ${ship.stores.water} water · ${ship.fuel} fuel${ship.stores.returnTo ? ` · reserve for ${esc(systemById[ship.stores.returnTo].short)}` : ''}</p>` : ''}
         ${assignment ? `<p class="subtext">${esc(assignment)}</p>` : ''}

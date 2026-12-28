@@ -152,7 +152,7 @@ export function buyUsedShip(s, listingId, financed = true) {
   return completePurchase(s, ship, quote, financed, `Bought the used ${cls.name}`);
 }
 
-function designFitBlocker(normalized) {
+export function designFitBlocker(normalized) {
   if (normalized.frame === 'light' && ['missiles', 'rail'].includes(normalized.hardpoints)) return 'This mount needs a larger hull than the light frame.';
   if (normalized.frame === 'ferry' && ['missiles', 'rail'].includes(normalized.hardpoints)) return 'The packet ferry has no mount rated for this weapon.';
   const { power, fit, cargoTotal } = designStats(normalized);
@@ -166,7 +166,7 @@ function designFitBlocker(normalized) {
   return null;
 }
 
-function clearanceBlocker(s, option) {
+export function clearanceBlocker(s, option) {
   if (!s || !option.clearance) return null;
   const { faction, standing, reputation } = option.clearance;
   if (s.reputation >= reputation && standingWith(s, faction) >= standing) return null;
@@ -182,6 +182,7 @@ function partYardBlocker(option, station, s) {
 
 export function designYardBlocker(design, station, s = null) {
   const normalized = normalizeDesign(design);
+  if (normalized.pattern) return 'Commission company drawings at your own slipway.';
   const hull = FRAMES[normalized.frame];
   if (hull.salvageOnly) return 'The Petrel frame is available as recovered salvage.';
   if (hull.privateOnly && !s?.ownShipyardOnline(station)) return 'This frame needs your own operating shipyard.';
@@ -193,10 +194,11 @@ export function designYardBlocker(design, station, s = null) {
 export function quoteYardRefit(s, slot, part) {
   const options = Object.hasOwn(COMPONENTS, slot) ? COMPONENTS[slot].options : {};
   const old = s.ship.design ? normalizeDesign(s.ship.design) : null;
-  if (!old || !Object.hasOwn(options, part) || old[slot] === part) return { blocker: 'Select a different component for this hull.' };
+  if (!old || !Object.hasOwn(options, part) || (old[slot] === part && !old.pattern?.[slot])) return { blocker: 'Select a different component for this hull.' };
   const selected = options[part];
   const previous = options[old[slot]];
-  const design = { ...old, [slot]: part };
+  const design = normalizeDesign({ ...old, [slot]: part });
+  if (design.pattern) delete design.pattern[slot];
   const stats = designStats(design);
   const cargo = Math.max(0, s.getCargoCapacity() + stats.cargoTotal - designStats(old).cargoTotal);
   const price = 2500 + Math.max(0, selected.price - Math.round(previous.price * 0.35));
@@ -227,7 +229,8 @@ export function refitShip(s, slot, part) {
 
 export function completeComponentRefit(s, ship, work) {
   const old = normalizeDesign(ship.design);
-  const design = { ...old, [work.slot]: work.part };
+  const design = normalizeDesign({ ...old, [work.slot]: work.part });
+  if (design.pattern) delete design.pattern[work.slot];
   const stats = designStats(design);
   const cargo = s.getCargoCapacity() + stats.cargoTotal - designStats(old).cargoTotal;
   if (Trade.holdUsed(s) > Math.max(0, cargo) || s.company.crew.length > stats.maxCrew
@@ -236,7 +239,7 @@ export function completeComponentRefit(s, ship, work) {
     return false;
   }
   const options = COMPONENTS[work.slot].options;
-  const change = options[work.part].price - options[old[work.slot]].price;
+  const change = stats.price - designStats(old).price;
   Object.assign(ship, {
     design, minCrew: stats.minCrew, optimalCrew: stats.optimalCrew, maxCrew: stats.maxCrew,
     cargoCapacity: stats.cargoCapacity, fuelCapacity: stats.fuelCapacity,

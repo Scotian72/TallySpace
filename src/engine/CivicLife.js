@@ -33,7 +33,7 @@ export function payroll(project) {
   const c = project.colony?.opened ? project.colony : null;
   const staff = project.station?.staff ?? STAFF;
   const rate = c?.tax === 'high' ? 30 : c?.tax === 'local' ? 10 : 0;
-  const pay = c?.charter === 'rest' ? 17 : c?.charter === 'overtime' ? 12 : 14;
+  const pay = (c?.charter === 'rest' ? 17 : c?.charter === 'overtime' ? 12 : 14) + (project.station?.reliefWatch ? 7 : 0);
   const gross = staff * pay;
   const withheld = Math.floor(Math.min(c?.population ?? 0, staff) * pay * rate / 100);
   const weekly = STATION_RULES.upkeep - STAFF * 14 + gross - withheld;
@@ -46,7 +46,7 @@ export function stationWatch(s, project, note) {
   if (!st?.opened || st.opened === s.day) return;
   const c = project.colony;
   const strain = (c?.charter === 'overtime' ? 3 : 0) + (c?.tax === 'high' ? 2 : 0);
-  st.morale = clamp((st.morale ?? 75) + (project.online ? (c?.charter === 'rest' ? 3 : 1) : -5) - strain);
+  st.morale = clamp((st.morale ?? 75) + (project.online ? (c?.charter === 'rest' || st.reliefWatch ? 3 : 1) : st.reliefWatch ? -3 : -5) - strain);
   if ((s.day - st.opened) % 7 || st.morale > 30 || !st.staff) return;
   const left = Math.min(6, st.staff);
   st.staff -= left;

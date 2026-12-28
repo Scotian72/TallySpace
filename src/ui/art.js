@@ -652,6 +652,25 @@ export function shipProfile(design, { condition = null, label = '', seed = 'ship
   // A few running lights so no two hulls look identical.
   for (let i = 0; i < 3; i += 1) parts.push(`<circle cx="${(x0 + nose + 10 + rnd() * (look.len - nose - 30)).toFixed(1)}" cy="${(bot - 3).toFixed(1)}" r="1.2" fill="${i === 0 ? '#f87171' : '#4ade80'}"/>`);
 
+  // Six framed bays on the general-arrangement drawing show the actual hull allocation.
+  const allocation = d.pattern?.hull?.allocation;
+  if (allocation) {
+    const cells = [
+      ['cargo', '#f5b44d', '<path d="M-7 -4H7V4H-7Z M-3 -4V4 M3 -4V4"/>'],
+      ['tanks', '#46d7db', '<rect x="-7" y="-4" width="14" height="8" rx="4"/><path d="M-3 -4V4 M3 -4V4"/>'],
+      ['grid', '#afadff', '<path d="M-7 -3H0L-2 3H7 M2 -5L-2 5"/><circle cx="-7" cy="-3" r="1.4"/><circle cx="7" cy="3" r="1.4"/>'],
+      ['mounts', '#fe876d', '<path d="M-7 4V-1L0 -5L7 -1V4Z M0 -2V4 M-4 2H4"/>']
+    ];
+    const pitch = Math.min(23,look.len/8);
+    let i = 0;
+    for (const [key,colour,symbol] of cells) {
+      const units = Number.isInteger(allocation[key]) ? Math.min(4,allocation[key]) : 0;
+      for (let n=0;n<units && i<6;n++,i++) {
+        const x = (x0 + look.len*.55 + (i-2.5)*pitch).toFixed(1);
+        parts.push(`<g transform="translate(${x} ${cy}) scale(${(pitch/23).toFixed(2)})" stroke="${colour}" fill="none" stroke-width="1.2"><title>${key}</title><rect x="-10" y="-7" width="20" height="14" rx="2" fill="#081629"/>${symbol}</g>`);
+      }
+    }
+  }
   const grid = uid('pg');
   return `<svg class="ship-profile" viewBox="0 0 ${W} ${H}" role="img" aria-label="${attr(label || 'Ship profile')}">
     <defs><pattern id="${grid}" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#13233f" stroke-width="0.5"/></pattern></defs>

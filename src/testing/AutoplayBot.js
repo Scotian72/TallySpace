@@ -43,7 +43,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -57,6 +57,7 @@ export default class AutoplayBot {
     this.territory = territory;
     this.exerciseOutpost = exerciseOutpost;
     this.exerciseStation = exerciseStation;
+    this.exerciseYard = exerciseYard;
     this.exerciseColony = exerciseColony;
     this.exerciseColonyTrade = exerciseColonyTrade;
     this.contact = contact;
@@ -669,6 +670,38 @@ export default class AutoplayBot {
     if (!this.act('EXPEDITION_TRAVEL', s.travel(destination)).ok && !view.towBlocker) action('tow');
   }
 
+  manageDesignOffice() {
+    const s = this.session;
+    const hull = 'Estuary', reactor = 'Tern Two';
+    const order = { kind:'ship', hull, reactor, name:'Tide Ledger' };
+    const v = s.designOfficeView(s.outposts.selected, order);
+    const act = input => this.act('YARD_' + input.kind.toUpperCase(), s.designOfficeAction(v.port, input));
+    if (!v.port) return;
+    if (v.site?.launched) {
+      if (v.reserve) act({kind:'reserve'});
+      return;
+    }
+    if (v.reserve === false) act({kind:'reserve'});
+    if (v.station && !v.station.reliefWatch) act({kind:'relief'});
+    if (v.station?.staff < 48 && v.station.morale > 30 && s.outposts.project.online && s.company.cash > 1500)
+      this.act('RESTORE_WATCH',s.outpostAction('station-staff'));
+    if (!v.site) {
+      const orbital = v.choices.find(c => c.type === 'orbital');
+      if (!orbital.blocker) act({ kind:'construct', type:'orbital' });
+      return;
+    }
+    if (v.ready && !v.blocked) { act({ kind:'launch' }); return; }
+    if (v.site.work) return;
+    const key = ['loft','power'].find(k => !v.tech.includes(k));
+    if (key) {
+      if (!v.options.find(o => o.key === key)?.blocker) act({ kind:'study', key });
+    } else if (!v.drawings.some(p => p.name === hull)) {
+      act({ kind:'save', plan:{ kind:'hull', name:hull, frame:'medium', allocation:{ cargo:3, tanks:2, grid:1, mounts:0 } } });
+    } else if (!v.drawings.some(p => p.name === reactor)) {
+      act({ kind:'save', plan:{ kind:'turbine', name:reactor, rating:2 } });
+    } else if (v.ship && !v.ship.blocker) act(order);
+  }
+
   manageOutpost() {
     const s = this.session;
     const { sites, active } = s.getOutpostView();
@@ -692,6 +725,7 @@ export default class AutoplayBot {
     }
     if (station.opened && !station.exportEnabled) this.act('STATION_EXPORT', s.outpostAction('station-export'));
     if (station.opened && station.integrity < 75 && !station.repairBlocker) this.act('STATION_REPAIR', s.outpostAction('station-repair'));
+    if (this.exerciseYard && station.opened) this.manageDesignOffice();
     if (!this.exerciseColony || !active.colony) return;
     const colony = active.colony;
     if (colony.canPlan) this.act('COLONY_PLAN', s.outpostAction('colony-plan'));

@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.6.** [Ship’s companies and colony charters](docs/SHIP-COMPANIES-v3.7.6.md) covers time to build craft, support watches, promotion, staffing and migration. Run `node tools/run-tests.mjs --suites=SCX,FD,CAP` for focused checks.
+**Current build, v3.7.7.** [Company yards and trials](docs/DESIGN-OFFICE-v3.7.7.md) covers the Shipyard design office. Run `node tools/run-tests.mjs --suites=DOX`. For staged frontier trials set BOT_TERRITORY=cinder-veil and BOT_YARD=1 with `node tools/run-bot.mjs 330 2 careful normal classic`. Keep company drawings local to the save and rebuild all bonuses from validated inputs in src/data/blueprints.js.
+
+**v3.7.6.** [Ship’s companies and colony charters](docs/SHIP-COMPANIES-v3.7.6.md) covers time to build craft, support watches, promotion, staffing and migration. Run `node tools/run-tests.mjs --suites=SCX,FD,CAP` for focused checks.
 
 **v3.7.5.** [Playtest notes](docs/PLAYTEST-v3.7.5.md) cover founder progression, personal equipment, independent salvage rolls, yard quotes, patrol costs, freight timing, eight career distinctions and portable packaging. Preserve the existing save version. Check the buyer budget, inactive crew and remote fleet before changing equipment. Run `node tools/field-trials.mjs 10` for paired year-one careers and `node tools/yard-audit.mjs 10` for matched quotes.
 
