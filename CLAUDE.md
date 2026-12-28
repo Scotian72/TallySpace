@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.17.** [Bridge art and combat](docs/BRIDGE-ART-v3.7.17.md) covers the pixel portraits, hulls, damage and browser checks. Keep assets/Tessel.png with the web build. The offline builder embeds it automatically.
+**Current build, v3.7.18.** [Station decks, charts and surface plots](docs/PORT-ART-v3.7.18.md) covers the 137 walkable ports, map shortcuts and colony art. Run node tools/run-tests.mjs --suites=AD,OC for the station checks.
+
+**Previous build, v3.7.17.** [Bridge art and combat](docs/BRIDGE-ART-v3.7.17.md) covers the pixel portraits, hulls, damage and browser checks. Keep assets/Tessel.png with the web build. The offline builder embeds it automatically.
 
 **Previous build, v3.7.16.** [Paid work while docked](docs/PORT-WORK-v3.7.16.md) covers ordinary port work and the two day-455 saves. Run node tools/test-comeback.mjs --matrix --stranded for those replays. A registry on a posting ties it to the docked ship. The held flag records impoundment at signing. Older registry postings default to held.
 

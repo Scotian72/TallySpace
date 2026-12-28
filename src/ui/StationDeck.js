@@ -1,5 +1,7 @@
 import { formatTallies as money } from '../currency.js';
 import { companyOffer } from './CompanyWork.js';
+import { portPanorama } from './WorldArt.js';
+import { portraitIdentity } from '../engine/Appearance.js';
 import { avatar } from './art.js';
 import { investigationPanel, profileLink } from './IntelligenceUI.js';
 import { COMPANY_OFFICES } from '../data/companyOffices.js';
@@ -23,6 +25,61 @@ const MOVE_KEYS = {
   ArrowUp: 'up', w: 'up', ArrowLeft: 'left', a: 'left',
   ArrowDown: 'down', s: 'down', ArrowRight: 'right', d: 'right'
 };
+
+// Put real applicants near the people who know them. Never seal a doorway
+// or cut off a counter, even when the player is standing in the room.
+export function withApplicants(deck, hosts, candidates, player = deck.airlock) {
+  const stops = [...hosts];
+  const layout = { ...deck, stops };
+  const width = deck.plan[0].length;
+  const key = (x, y) => y * width + x;
+  const directions = Object.values(DIRECTION);
+  function connected() {
+    const queue = [deck.airlock];
+    const seen = new Set([key(deck.airlock.x, deck.airlock.y)]);
+    for (const { x, y } of queue) {
+      for (const [dx, dy] of directions) {
+        const id = key(x + dx, y + dy);
+        if (!seen.has(id) && walkable(x + dx, y + dy, layout)) {
+          queue.push({ x: x + dx, y: y + dy });
+          seen.add(id);
+        }
+      }
+    }
+    return seen.has(key(player.x, player.y)) &&
+      stops.every(({ x, y }) => directions.some(([dx, dy]) => seen.has(key(x + dx, y + dy))));
+  }
+  for (const applicant of candidates) {
+    const { c, index } = applicant;
+    const present = stops.find(p => p.portrait === c);
+    if (present) {
+      present.recruit = true;
+      continue;
+    }
+    const duty = c.attributes && bestRole(c).id;
+    const workplace = { engineer:'dock', captain:'contracts', pilot:'sim', security:'navy' }[duty];
+    const host = hosts.find(p => c.rescueMemory ? p.pool === 'rescue' || p.care :
+      p.named?.includes(c.characterId) || p.trades?.includes(c.archetype)) ??
+      hosts.find(p => p.id === workplace || (duty === 'engineer' && p.id === 'teo')) ??
+      hosts.find(p => p.pool === 'general' || p.id === 'bar') ?? hosts[index % hosts.length];
+    const spots = [];
+    deck.plan.forEach((row, y) => [...row].forEach((_, x) => {
+      if (!walkable(x, y, layout) || (x === player.x && y === player.y) ||
+          (x === deck.airlock.x && y === deck.airlock.y)) return;
+      const score = Math.abs(x - host.x) + 2 * Math.abs(y - host.y) +
+        (stops.some(p => beside(p, { x, y })) ? 4 : 0) + (y === 1 ? 4 : 0);
+      spots.push({ x, y, score });
+    }));
+    const seed = portraitIdentity(c).seed;
+    for (const { x, y } of spots.sort((a,b) => a.score - b.score)) {
+      stops.push({ x, y, applicant, recruit: true, portrait: c, name: c.name, room: host.room,
+        id: 'applicant-' + seed + '-' + index, color: ['#eaa267','#72daca','#b59de8'][seed % 3] });
+      if (connected()) break;
+      stops.pop();
+    }
+  }
+  return stops;
+}
 
 function stationPeople(s, candidates, deck) {
   if (deck !== ARCLIGHT_DECK) return deck.stops.map((stop) => {
@@ -55,12 +112,13 @@ export class StationDeck {
     this.reset();
     root.innerHTML = `
       <header class="deck-head">
-        <div><h2>Arclight Yard</h2><p>Public deck</p></div>
+        <div><h2></h2><p>Public deck</p></div>
         <button type="button" data-action="goto-tab" data-arg="bridge">Back to Bridge</button>
       </header>
       <div class="deck-layout">
         <div class="deck-play">
-          <canvas width="${COLUMNS * TILE}" height="${ROWS * TILE}" tabindex="0" aria-label="Arclight Yard walking map" aria-describedby="deck-instructions"></canvas>
+          <div class="deck-window" aria-hidden="true"></div>
+          <div class="deck-viewport"><canvas width="${COLUMNS * TILE}" height="${ROWS * TILE}" tabindex="0" aria-label="Arclight Yard walking map" aria-describedby="deck-instructions"></canvas></div>
           <div class="deck-controls">
             <div class="deck-pad" role="group" aria-label="Walk a step">
               <button type="button" data-step="up" aria-label="Walk up">▲</button>
@@ -68,17 +126,26 @@ export class StationDeck {
               <button type="button" data-step="down" aria-label="Walk down">▼</button>
               <button type="button" data-step="right" aria-label="Walk right">▶</button>
             </div>
+            <button type="button" class="deck-zoom" aria-pressed="false">Zoom</button>
             <button type="button" class="deck-talk" disabled>Talk</button>
           </div>
-          <p id="deck-instructions">Click or tap to walk. Use arrow keys or WASD when the deck has focus. Press E or Enter beside someone to talk.</p>
+          <p id="deck-instructions">Gold marks you. Mint marks available crew. Tap a person or directory entry to walk over. Keyboard uses arrows or WASD and E to talk.</p>
         </div>
         <aside class="deck-aside">
           <section class="deck-conversation" aria-label="Deck conversation"></section>
-          <nav aria-label="Arclight directory"><ul class="deck-directory"></ul></nav>
+          <nav aria-label="Arclight directory"><h3>Port directory</h3><ul class="deck-directory"></ul></nav>
         </aside>
       </div>`;
     this.canvas = root.querySelector('canvas');
     this.ctx = this.canvas.getContext('2d');
+    this.viewport = this.canvas.parentElement;
+    const zoom = root.querySelector('.deck-zoom');
+    zoom.addEventListener('click', () => {
+      const enlarged = this.viewport.classList.toggle('enlarged');
+      zoom.setAttribute('aria-pressed', String(enlarged));
+      zoom.textContent = enlarged ? 'Fit' : 'Zoom';
+      this.draw();
+    });
     this.talk = root.querySelector('.deck-talk');
     this.dialogue = root.querySelector('.deck-conversation');
     this.directory = root.querySelector('.deck-directory');
@@ -107,7 +174,7 @@ export class StationDeck {
 
   reset() {
     this.pause();
-    this.player = { ...this.deck.airlock, color: '#5cd4de', hair: '#372c4a', facing: 'up', step: 0 };
+    this.player = { ...this.deck.airlock, player: true, color: '#5cd4de', hair: '#372c4a', facing: 'up', step: 0 };
     this.speaking = null;
   }
 
@@ -124,15 +191,21 @@ export class StationDeck {
     }
     if (this.root.querySelector('h2').textContent !== deck.name) {
       this.root.querySelector('h2').textContent = deck.name;
-      this.root.querySelector('.deck-head p').textContent = deck.deckName;
+      this.root.querySelector('.deck-head p').textContent = deck.style.label + ' · ' + deck.deckName;
+      this.root.style.setProperty('--port-ink', deck.style.accent);
+      this.root.querySelector('.deck-window').innerHTML = portPanorama(deck.port);
       this.canvas.width = deck.plan[0].length * TILE;
       this.canvas.height = deck.plan.length * TILE;
       this.canvas.setAttribute('aria-label', `${deck.name} walking map`);
       this.directory.parentElement.setAttribute('aria-label', `${deck.name} directory`);
     }
     this.candidates = s.recruitSystem === s.ship.location ? s.company.availableCrew.map((c, index) => ({ c, index })) : [];
-    this.people = stationPeople(s, this.candidates, deck);
-    const directory = this.people.map((person) => `<li><button type="button" data-stop="${person.id}"><span>${esc(person.room)}</span><small>${esc(person.name)}</small></button></li>`).join('');
+    this.people = withApplicants(deck, stationPeople(s, this.candidates, deck), this.candidates, this.player);
+    this.layout = { ...deck, stops: this.people };
+    if (this.speaking?.applicant) {
+      this.speaking = this.people.find(p => p.portrait === this.speaking.portrait && beside(this.player,p)) ?? null;
+    }
+    const directory = [...this.people].sort((a,b) => Number(!!b.recruit) - Number(!!a.recruit)).map((person) => `<li><button class="${person.recruit ? 'seeking-berth' : ''}" type="button" data-stop="${person.id}"><span>${person.recruit ? 'Hire · ' : ''}${esc(person.room)}</span><small>${esc(person.name)}</small></button></li>`).join('');
     if (this.directoryHtml !== directory) {
       this.directoryHtml = directory;
       this.directory.innerHTML = directory;
@@ -148,6 +221,10 @@ export class StationDeck {
   }
 
   draw() {
+    if (this.viewport.classList.contains('enlarged')) {
+      const x = (this.player.x + 0.5) / this.deck.plan[0].length * this.canvas.clientWidth;
+      this.viewport.scrollLeft = x - this.viewport.clientWidth / 2;
+    }
     const nearby = this.nearby();
     if (this.ctx) paintDeck(this.ctx, this.player, this.people, nearby, this.deck);
     this.talk.disabled = !nearby;
@@ -159,7 +236,7 @@ export class StationDeck {
     const { x, y, step } = this.player;
     const next = { x: x + dx, y: y + dy };
     this.player.facing = direction;
-    if (walkable(next.x, next.y, this.deck)) {
+    if (walkable(next.x, next.y, this.layout)) {
       Object.assign(this.player, next, { step: 1 - step });
       if (this.speaking && !beside(this.player, this.speaking)) {
         this.speaking = null;
@@ -188,14 +265,14 @@ export class StationDeck {
     const hit = this.canvas.getBoundingClientRect();
     const x = Math.floor((e.clientX - hit.left) * this.deck.plan[0].length / hit.width);
     const y = Math.floor((e.clientY - hit.top) * this.deck.plan.length / hit.height);
-    const person = stopAt(x, y, this.deck);
+    const person = stopAt(x, y, this.layout);
     this.focus();
-    if (person || walkable(x, y, this.deck)) this.go({ x, y }, person);
+    if (person || walkable(x, y, this.layout)) this.go({ x, y }, person);
   }
 
   go(target, person) {
     this.pause();
-    const route = deckPath(this.player, target, Boolean(person), this.deck);
+    const route = deckPath(this.player, target, Boolean(person), this.layout);
     let index = 0;
     const walk = () => {
       const next = route[index++];
@@ -214,6 +291,11 @@ export class StationDeck {
   interact(person) {
     if (!person) return;
     this.speaking = person;
+    this.player.facing = Object.keys(DIRECTION).find(dir => {
+      const [dx,dy] = DIRECTION[dir];
+      return this.player.x+dx === person.x && this.player.y+dy === person.y;
+    }) ?? this.player.facing;
+    this.draw();
     this.renderConversation();
     if (person.id === 'dessa' && this.session.pendingEvent?.id === MARROW_GREETING) {
       this.onGreeting();
@@ -249,6 +331,8 @@ export class StationDeck {
     let html;
     if (!person) {
       html = `<h3>Airlock to ${esc(this.deck.deckName.toLowerCase())}</h3><p>${esc(this.deck.welcome)}</p>`;
+    } else if (person.applicant) {
+      html = `<h3 tabindex="-1">${esc(person.room)} · Seeking a berth</h3><ul class="deck-recruits">${this.recruitCards([person.applicant])}</ul>`;
     } else {
       let line;
       let actions = '';

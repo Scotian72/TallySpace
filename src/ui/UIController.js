@@ -20,6 +20,7 @@ import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
 import { LONG_ROAD_CALL, LONG_ROAD_RESOLUTIONS } from '../data/longRoad.js';
 import { CASH_RESERVE_DAYS, reserveBalance } from '../engine/CashPlan.js';
 import { ITINERARY_LIMIT, pendingStops } from '../engine/DispatchItinerary.js';
+import { chartPosition, colonyHorizon, districtTile, atlasWorld } from './WorldArt.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
 import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { systems, systemById, systemsIn } from '../data/systems.js';
@@ -204,22 +205,22 @@ function drawAtlas(s, route) {
   const licensed = s.hasGateLicence();
   const visible = (region) => !REGIONS[region].wild || chartKnown(s, region);
   const links = GATES.filter((gate) => gateOnChart(s, gate) && visible(regionOf(gate.a)) && visible(regionOf(gate.b))).map(({ a, b, survey, wild }) => {
-    const [x1, y1] = REGIONS[regionOf(a)].atlas;
-    const [x2, y2] = REGIONS[regionOf(b)].atlas;
+    const [x1, y1] = chartPosition(REGIONS[regionOf(a)]);
+    const [x2, y2] = chartPosition(REGIONS[regionOf(b)]);
     const condition = world.lane(a, b);
     const kind = !licensed && !wild ? 'locked' : condition ?? 'open';
     const selected = route.includes([a, b].sort().join('|'));
     return `<line class="atlas-line atlas-line--${kind}${survey ? ' atlas-line--survey' : ''}${selected ? ' atlas-line--route' : ''}" vector-effect="non-scaling-stroke" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`;
   }).join('');
   const buttons = Object.values(REGIONS).filter(({ id }) => visible(id)).map((region) => {
-    const [x, y] = region.atlas;
+    const [x, y] = chartPosition(region);
     const here = region.id === s.region;
     const ports = systemsIn(region.id);
     const visited = ports.filter((p) => s.market.seen[p.id]).length;
     const known = chartKnown(s, region.id);
     const detail = !known ? 'unconfirmed report' : `${visited} of ${ports.length} ${region.wild ? 'sites' : 'stations'} visited`;
     return `<button type="button" class="atlas-node${here ? ' atlas-node--here' : ''}${known ? '' : ' atlas-node--unconfirmed'}" style="--x:${x}%;--y:${y}%;--system-color:${region.nebula[1]}" data-action="map-region" data-arg="${region.id}" aria-label="View ${esc(region.name)}, ${detail}${here ? ', your region' : ''}">
-      ${regionMark(region)}<span>${esc(region.short.replace(/^The /, ''))}</span>${here ? '<small>Your ship</small>'
+      ${known ? atlasWorld(region.id) : regionMark(region)}<span>${esc(region.short.replace(/^The /, ''))}</span>${here ? '<small>Your ship</small>'
         : !known ? '<small>Unconfirmed</small>' : region.id === CINDER_CHAIN.region ? '<small>Supply chain</small>'
           : visited ? `<small>${visited}/${ports.length} visited</small>` : ''}
     </button>`;
@@ -1029,7 +1030,12 @@ export default class UIController {
       this.mapOverview = false;
       this.mapSelection = other ? null : arg;
       this.onAction('render');
-      this.el('chart-active-location')?.focus();
+      const preview = document.querySelector('.bridge-map .map-travel');
+      if (preview) {
+        preview.tabIndex = -1;
+        preview.focus({ preventScroll:true });
+        preview.scrollIntoView({ block:'start' });
+      } else this.el('chart-active-location')?.focus();
       return;
     }
     if (action === 'walk-facility') {
@@ -1045,6 +1051,25 @@ export default class UIController {
       this.chartLookup = null;
       this.onAction('render');
       this.el('chart-query')?.focus();
+      return;
+    }
+    if (action === 'map-home') {
+      this.mapRegion = this.mapSelection = this.chartLookup = null;
+      this.mapOverview = false;
+      this.onAction('render');
+      const button = document.querySelector('[data-action="map-home"]');
+      button?.focus({ preventScroll: true });
+      button?.closest('.bridge-map')?.scrollIntoView({ block: 'start' });
+      return;
+    }
+    if (action === 'map-find' || action === 'map-route') {
+      this.chartCategory = action === 'map-route' ? 'port' : 'all';
+      this.chartQuery = '';
+      this.chartLookup = null;
+      this.onAction('render');
+      const input = this.el('chart-query');
+      input?.focus({ preventScroll: true });
+      input?.closest('.chart-lookup')?.scrollIntoView({ block: 'start' });
       return;
     }
     if (action === 'map-view') { this.mapOverview = arg === 'atlas'; this.onAction('render'); return; }
@@ -2250,7 +2275,8 @@ export default class UIController {
     return `<section class="watch">
       <div class="watch-hull">${bridgeShip(ship, at.id)}
       <strong>${esc(ship.name)}</strong> <span> / ${esc(at.short)}</span>
-      ${this.assetButton('ship/flagship','Ship profile')}</div>
+      ${this.assetButton('ship/flagship','Ship profile')}
+      ${canVisitDeck(s) ? '<button class="watch-btn" data-action="goto-tab" data-arg="deck">Walk the deck</button>' : ''}</div>
       <div class="watch-task"><small>BRIDGE &nbsp; / &nbsp; DAY ${s.day}</small><h2>${esc(status)}</h2>
         <div>${esc(lead)}</div>
         ${adrift ? '<button class="btn-primary" data-action="opening-derelict">Plan recovery</button>' : ''}
@@ -2360,10 +2386,14 @@ export default class UIController {
     });
     const regionTabs = `<div class="map-regions" role="group" aria-label="Map controls">
       <button type="button" class="map-region-btn ${this.mapOverview ? 'active' : ''}" data-action="map-view" data-arg="atlas" aria-pressed="${this.mapOverview}">Atlas</button>
-      <button type="button" class="map-region-btn ${this.mapOverview ? '' : 'active'}" data-action="map-view" data-arg="sector" aria-pressed="${!this.mapOverview}">Sector chart</button>
+      <button type="button" class="map-region-btn ${this.mapOverview ? '' : 'active'}" data-action="map-view" data-arg="sector" aria-pressed="${!this.mapOverview}" aria-label="Sector chart">Sector</button>
+      <button type="button" class="map-region-btn" data-action="map-home">My ship</button>
+      <button type="button" class="map-region-btn" data-action="map-find">Find</button>
+      <button type="button" class="map-region-btn" data-action="map-route">Route</button>
       ${this.mapOverview ? '' : `<label class="map-picker"><span>Region</span><select data-action="map-region">
         ${Object.values(REGIONS).filter((r) => !r.wild || chartKnown(s, r.id)).map((r) => `<option value="${r.id}" ${r.id === viewRegion ? 'selected' : ''}>${esc(r.name)}${r.id === shipRegion ? ' · your ship' : ''}</option>`).join('')}
       </select></label>`}
+      <span class="chart-position">${esc(ship.name)} · ${esc(here.short)}${ship.travelPlan ? ' → ' + esc(systemById[ship.travelPlan.to].short) : ''}${mapDispatch ? ' · Fleet dispatch' : ''}</span>
     </div>`;
 
     let travelPanel = '';
@@ -2472,8 +2502,16 @@ export default class UIController {
         <span class="subtext">${routeProgress.active ? 'Regular route sailing' : routeProgress.trial.packetQualified ? 'Trial record qualified for service' : `${routeProgress.trial.full}/${routeProgress.trial.required} on-time trials`}</span></div>`)}
       <div class="bridge${this.mapOverview ? ' bridge--atlas' : ''}">
         <div class="bridge-map panel">
-          ${map}
           ${regionTabs}
+          ${map}
+          ${!this.mapOverview && known ? `<div class="chart-rates" role="group" aria-label="Security and fuel prices">${local.map(p => {
+            const selectable = canTravelTo.includes(p.id);
+            const tag = selectable ? 'button' : 'div';
+            return `<${tag} ${selectable ? `type="button" data-travel="${p.id}" aria-pressed="${this.mapSelection === p.id}"` : ''}>
+              <strong>${esc(p.short)}${p.id === here.id && !ship.travelPlan ? ' · Here' : ''}</strong>
+              <span>SEC ${s.securityOf(p.id)} · ${p.wild ? 'Wild' : 'Fuel ' + money(s.fuelPriceAt(p.id))}</span></${tag}>`;
+          }).join('')}</div>` : ''}
+          ${travelPanel}
           ${this.chartLookupPanel(s)}
           ${!this.mapOverview && known && s.fleet.length ? this.dispatchPanel(s, mapDispatch, this.mapSelection, remotePlot) : ''}
           ${crewEmergenciesPanel(s, 'bridge-crew-emergencies')}
@@ -2489,7 +2527,6 @@ export default class UIController {
           ${this.firstContactPanel(s, viewRegion, this.mapOverview)}
           ${this.longRoadPanel(s, viewRegion, this.mapOverview)}
           ${this.mapOverview || !known ? '' : `<p class="subtext map-note">${esc(REGIONS[viewRegion].blurb)}${viewRegion !== shipRegion ? ` Your ship is in ${esc(REGIONS[shipRegion].name)}.` : ''}</p>`}
-          ${travelPanel}
           ${rescueNotice(s) && viewRegion === 'reach' ? `<article class="contact-dispatch"><h3>Distress relay on the Vesta lane</h3>
             <p class="subtext">A relief cutter is failing between New Canaan and Vesta Ring. Travel the lane through day ${RESCUE_RECRUIT.closes} to pick up the signal.</p>
             <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${ship.location === 'vesta-ring' ? 'new-canaan' : 'vesta-ring'}">Open the lane on the chart</button></article>` : ''}
@@ -2540,8 +2577,9 @@ export default class UIController {
       ? `${systemById[active.port].short} ↔ ${systemById[active.other].short}`
       : active ? systemById[active.port].name : '';
     return `<section class="chart-lookup" aria-label="Find on chart">
+      ${this.chartCategory === 'port' ? `<p class="route-help">${this.mapDispatch ? 'Select a port to preview dispatch orders.' : s.ship.travelPlan || s.ship.activeContract || s.hasBlockingEvent || s.taskFleetFor(FLAGSHIP)?.run ? 'You can search now. Plot a new course when your ship is free and docked.' : 'Choose a destination to preview the trip. Departure needs a separate order.'}</p>` : ''}
       <div class="chart-lookup-controls">
-        <label><span>Find on chart</span><input id="chart-query" type="search" value="${esc(this.chartQuery)}" maxlength="96" autocomplete="off" placeholder="Port, parts, service, or job…"></label>
+        <label><span>${this.chartCategory === 'port' ? 'Route destination' : 'Find on chart'}</span><input id="chart-query" type="search" value="${esc(this.chartQuery)}" maxlength="96" autocomplete="off" placeholder="${this.chartCategory === 'port' ? 'Search charted ports…' : 'Port, parts, service, or job…'}"></label>
         <label><span>Category</span><select data-action="chart-category">${Object.entries(MAP_LOOKUPS).map(([id, name]) => `<option value="${id}" ${id === this.chartCategory ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
       </div>
       <div id="chart-results">${this.chartLookupResults(s)}</div>
@@ -3043,6 +3081,7 @@ export default class UIController {
     const shortage = colony.shortages.length ? `<p class="warning">Short on ${esc(colony.shortages.map((good) => GOODS[good].short.toLowerCase()).join(', '))}. Shortages strain resident health or the habitat.</p>` : '';
     return `<section class="contact-dispatch" aria-label="Surface colony">
       <h3>${esc(active.name)} surface colony</h3>
+      ${colonyHorizon(active.name, colony)}
       ${colony.permit ? `<p class="subtext">Orbital demonstration ${colony.permit.operatingDays}/${colony.permit.target} operating days. ${colony.permit.blocker ? esc(colony.permit.blocker) : 'Settlement clearance is available.'}</p>` : ''}
       ${colony.opened ? `<p>${colony.population}/${colony.capacity} residents · Health ${colony.health}% · Habitat ${colony.habitat}%</p>
         <p class="subtext">Residents use ${colony.daily} food and ${colony.daily} water daily and ${Math.ceil(colony.population / 18)} medicine every three days. Habitat crews use one part and one metal per week. Company upkeep is ${money(bills.upkeep)} per week.</p>${shortage}`
@@ -3075,7 +3114,7 @@ export default class UIController {
       if (!site.eta) return 'Open ground';
       if (!site.active) return 'Ready day ' + site.eta;
       if (site.fault) return 'Circulation fault';
-      if (site.type === 'housing') return 'Occupied as needed';
+      if (site.type === 'housing') return 'Ready';
       if (!zoning.working) return 'Habitat repairs needed';
       return site.staffed ? 'Staffed' : 'Needs workers';
     };
@@ -3090,12 +3129,13 @@ export default class UIController {
     const blocker = plot.options.find((model) => model.blocker && (model.type === 'housing' || model.type === 'farm'))?.blocker;
     return `<section class="colony-districts" aria-label="Colony districts">
       <h4>District map</h4>
+      <p>${colony.population}/${colony.capacity} residents · ${colony.health}% health · ${colony.habitat}% habitat</p>
       <p class="subtext">${zoning.used} of ${zoning.available} workers assigned. Sunward farms and water plants on ice seams yield more.</p>
       <div class="colony-plots" role="group" aria-label="Surface plots">${zoning.plots.map((site) => `<button type="button"
         class="colony-plot colony-plot--${esc(site.terrain === 'ice' && !colony.profile.melt ? 'rock' : site.terrain)}"
         data-district="${esc(site.type)}" data-action="colony-plot" data-arg="${esc(site.id)}"
-        aria-pressed="${site.id === plot.id}"><small>${esc(site.id)} · ${esc(terrain[site.terrain])}</small>
-        <strong>${esc(site.label ?? 'Build')}</strong><small>${esc(status(site))}</small></button>`).join('')}</div>
+        aria-pressed="${site.id === plot.id}">${districtTile(site,colony.profile.melt)}<small>${esc(site.id)} · ${esc(terrain[site.terrain])}</small>
+        <strong>${esc(({recycler:'Reclaim',growbeds:'Grow beds',cistern:'Cistern',yeast:'Vats',foundry:'Foundry',water:'Water'})[site.type] ?? site.label ?? 'Build')}</strong>${site.eta ? `<small>${esc(status(site))}</small>` : ''}</button>`).join('')}</div>
       <div class="colony-plot-detail">
         <h4>Plot ${esc(plot.id)} · ${esc(plot.label ?? terrain[plot.terrain])}</h4>
         ${plot.label ? `<p>${esc(status(plot))} · ${esc(service(plot.model))}</p><details><summary>Clear this plot</summary>

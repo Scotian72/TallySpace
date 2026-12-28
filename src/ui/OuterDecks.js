@@ -1,3 +1,4 @@
+import { portStyle } from './WorldArt.js';
 import { OUTER_REGIONS } from '../data/frontierChart.js';
 import { REGIONS } from '../data/regions.js';
 import { systemById } from '../data/systems.js';
@@ -68,7 +69,7 @@ function sites(station, companies) {
       greeting: station.yard ? 'We’ll inspect the hull first. Tell the fitter what you want put back into service.' : 'Give me the berth number. We pump against the gauge and post the local rate.' },
     { id: 'market', room: station.short + ' Distribution Office', sign: 'CARGO', theme: 'office',
       greeting: 'I can show you the latest stock. Goods marked wanted can go straight to the receiving works.' },
-    { id: 'bar', room: station.short + ' Canteen', sign: 'CANTEEN', theme: 'bar', pool: 'general',
+    { id: 'bar', room: station.short + ' · ' + portStyle(station).bar, sign: 'CANTEEN', theme: 'bar', pool: 'general',
       greeting: 'The gap between shifts is the best time to hear who’s looking for a berth. There’s a bench free by the heater.' },
     { ...specialist, named: CHARACTERS.filter(({ station: port }) => port === station.id).map(({ id }) => id), trades: PORT_RECRUITMENT[station.id] },
     clinic ? { id: 'clinic', room: station.short + ' Aid Station', sign: 'CLINIC', theme: 'clinic', pool: 'rescue',
@@ -80,6 +81,15 @@ function sites(station, companies) {
 
 function publicDeck(station, regionIndex, index, deckName = 'Public Concourse') {
   const motif = index % plans.length;
+  const { seed, shape } = portStyle(station);
+  // Wall fixtures leave all three doors on each side of the promenade open.
+  const plan = plans[motif].map((row,y) => {
+    if (y !== 1 && y !== height-2) return row;
+    return [...row].map((tile,x) => {
+      if (![1,5,6,9,13,16,20,21].includes(x) || !((seed >>> ((x+y)%31)) & 1)) return tile;
+      return ({farm:'p',clinic:'b',mine:'k',relay:'r',yard:'k',port:'k',ferry:'p'})[shape];
+    }).join('');
+  });
   const companies = COMPANIES.filter(({ home }) => home === station.id);
   const points = sites(station, companies);
   const stops = points.map((point, i) => {
@@ -89,8 +99,8 @@ function publicDeck(station, regionIndex, index, deckName = 'Public Concourse') 
     return { ...point, x, y, color, hair, name, care: point.sign === 'CLINIC' };
   });
   return {
-    name: station.name, deckName, welcome: station.description,
-    plan: plans[motif], airlock: { x: 11, y: 7 }, floor: floorTones[regionIndex % floorTones.length],
+    name: station.name, deckName: deckName === 'Public Concourse' ? portStyle(station).floor : deckName, welcome: station.description,
+    plan, airlock: { x: 11, y: 7 }, floor: floorTones[regionIndex % floorTones.length],
     rooms: rooms.map((room, i) => ({ ...room, tone: points[i].theme })),
     signs: points.map((point, i) => [point.sign, i % 3 * 8 + 1, i < 3 ? 0 : 9, point.theme]),
     doors: [5, 9].flatMap((y) => doorRows[motif].map((x) => [x, y, 2])),
@@ -107,3 +117,8 @@ const chartOrder = Object.keys(REGIONS);
 export const CAMPUS_DECKS = Object.fromEntries(Object.keys(TRAINING_PORTS)
   .filter((port) => !handBuilt.has(port) && !OUTER_DECKS[port])
   .map((port, index) => [port, publicDeck(systemById[port], chartOrder.indexOf(systemById[port].region), 58 + index, 'Academy Concourse')]));
+
+export function missingDecks(built) {
+  return Object.fromEntries(Object.values(systemById).filter(p => !p.wild && !built[p.id])
+    .map((p, i) => [p.id, publicDeck(p, chartOrder.indexOf(p.region), 120 + i)]));
+}

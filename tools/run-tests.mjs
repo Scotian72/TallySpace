@@ -28,7 +28,8 @@ import { searchMap } from '../src/ui/MapIndex.js';
 import { personnelIndex } from '../src/ui/PersonnelIndex.js';
 import { OUTER_CREW } from '../src/data/outerCrew.js';
 import { beside, deckPath, walkable } from '../src/ui/DeckArt.js';
-import { canVisitDeck } from '../src/ui/StationDeck.js';
+import { portPanorama, skyChart, chartPosition, districtTile, symbol } from '../src/ui/WorldArt.js';
+import { withApplicants, canVisitDeck } from '../src/ui/StationDeck.js';
 import { CURRENCY_NAME, CURRENCY_PLURAL, formatTallies, formatSignedTallies } from '../src/currency.js';
 import GameSession from '../src/engine/GameSession.js';
 import { SAVE_KEY } from '../src/constants.js';
@@ -6161,10 +6162,56 @@ test('AD1 deck paths reach every public counter without walking through an obstr
   }
 });
 
+test('AD4 chart and station art is stable and chart buttons have space at minimum width', () => {
+  const seen = new Set();
+  for (const deck of Object.values(STATION_DECKS)) {
+    const vista = portPanorama(deck.port);
+    assert.equal(vista, portPanorama(deck.port));
+    assert.doesNotMatch(vista + symbol(deck.port), /undefined|NaN/);
+    seen.add(vista);
+  }
+  assert.equal(seen.size, Object.keys(STATION_DECKS).length);
+  const placed = [];
+  for (const region of Object.values(REGIONS)) {
+    assert.doesNotMatch(skyChart(region.id), /undefined|NaN/);
+    const [x,y] = chartPosition(region);
+    assert.ok(placed.every(([a,b]) => Math.abs(a-x)*10.4 > 134 || Math.abs(b-y)*6.2 > 73),region.id);
+    placed.push([x,y]);
+  }
+});
+
+test('AD5 district art distinguishes dry ground, workable ice, construction and faults', () => {
+  const plot = { id:'A1', terrain:'ice', type:'water' };
+  const empty = districtTile(plot,true);
+  assert.notEqual(empty,districtTile(plot,false));
+  plot.eta = 42;
+  const works = districtTile(plot,true);
+  plot.active = plot.staffed = true;
+  const running = districtTile(plot,true);
+  plot.fault = true;
+  assert.equal(new Set([empty,works,running,districtTile(plot,true)]).size,4);
+});
+
+test('AD3 all settled ports have room to meet applicants without blocking staff', () => {
+  assert.deepEqual(Object.keys(STATION_DECKS).sort(), systems.filter(s => !s.wild).map(s => s.id).sort());
+  const pool = Array.from({length: 6}, (_, index) => ({ c: { name: 'Crew ' + index }, index }));
+  for (const deck of Object.values(STATION_DECKS)) {
+    const stops = withApplicants(deck, deck.stops, pool);
+    const layout = { ...deck, stops };
+    assert.equal(stops.length, deck.stops.length + pool.length, deck.name);
+    assert.equal(new Set(stops.map(p => p.x + ',' + p.y)).size, stops.length);
+    for (const stop of stops) {
+      assert.ok(beside(deckPath(deck.airlock, stop, true, layout).at(-1) ?? deck.airlock, stop), deck.name + stop.id);
+    }
+  }
+});
+
 test('AD2 deck access follows the docked port', () => {
   const g = newTestGame();
   assert.equal(canVisitDeck(g), true, 'New Canaan has its own academy concourse');
   g.ship.location = 'blackline-expanse';
+  assert.equal(canVisitDeck(g), true);
+  g.ship.location = 'ashfall-echo';
   assert.equal(canVisitDeck(g), false);
   for (const port of Object.keys(STATION_DECKS)) {
     g.ship.location = port;

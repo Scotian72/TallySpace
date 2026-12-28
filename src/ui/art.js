@@ -212,15 +212,7 @@ export function avatar(crew, size = 56, age = null) {
 }
 
 // ---------------------------------------------------------------- sector map
-function starfield(w, h, count, seed) {
-  const r = seeded(seed);
-  let out = '';
-  for (let i = 0; i < count; i += 1) {
-    const size = r() < 0.08 ? 1.6 : r() * 0.9 + 0.3;
-    out += `<circle cx="${(r() * w).toFixed(1)}" cy="${(r() * h).toFixed(1)}" r="${size.toFixed(2)}" fill="#fff" opacity="${(0.25 + r() * 0.6).toFixed(2)}"/>`;
-  }
-  return out;
-}
+import { skyChart, symbol } from './WorldArt.js';
 
 export function securityColor(sec) {
   if (sec >= 70) return '#22c55e';
@@ -283,13 +275,13 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     nodes += `<g class="node ${clickable ? 'node--click' : ''}" ${clickable ? `data-travel="${s.id}" tabindex="0" role="button" aria-label="${dispatch ? 'Select' : 'Fly to'} ${attr(s.name)}"` : ''} transform="translate(${s.x} ${s.y})">
       <circle r="26" fill="${color}" opacity="0.07"/>
       ${here || target || hl ? `<circle r="20" fill="none" stroke="${here ? '#38bdf8' : '#fde047'}" stroke-width="2" stroke-dasharray="${here ? '0' : '4 3'}" class="${here ? 'pulse' : ''}"/>` : ''}
-      <circle r="11" fill="#0b1224" stroke="${color}" stroke-width="3"/>
-      <circle r="4.5" fill="${color}"/>
+      <circle r="14" fill="#0b1224" stroke="${color}" stroke-width="3"/>
+      ${symbol(s)}
       ${pins.includes(s.id) ? '<path d="m-13 -18 -4 -3 4 -3 4 3z" fill="#fbbf24"><title>Pinned port</title></path>' : ''}
       ${s.yard ? `<g transform="translate(9 -20)"><rect x="0" y="0" width="16" height="13" rx="3" fill="#0b1224" stroke="#f59e0b"/><path d="M3 10V6l3 1.5V6l3 1.5V4l4 2v4z" fill="#f59e0b"/></g>` : ''}
-      <text y="30" class="node-label">${attr(s.short ?? s.name)}</text>
-      <text y="42" class="node-sub">SEC ${sec} · ⛽ ${formatTallies(world ? world.fuel(s.id) : s.fuelPrice)}</text>
-      ${owner ? `<text y="55" class="node-sub" style="fill:${attr(owner.color)}">${attr(owner.label)}</text>` : ''}
+      <text y="33" x="${Math.max(71-s.x,Math.min(0,529-s.x))}" class="node-label">${attr(s.short ?? s.name)}</text>
+      <text y="${s.y>330 ? -22 : 47}" x="${Math.max(74-s.x,Math.min(0,526-s.x))}" class="node-sub chart-fuel">SEC ${sec} · FUEL ${formatTallies(world ? world.fuel(s.id) : s.fuelPrice)}</text>
+      ${owner ? `<text y="${s.y>318 ? -24 : 61}" class="node-sub" style="fill:${attr(owner.color)}">${attr(owner.label)}</text>` : ''}
       ${marks.length ? `<g transform="translate(-30 4)"><title>${attr(marks.map((m) => m.label).join(', '))}</title><circle r="7" fill="#0b1224" stroke="${marks.some((m) => m.tone === 'bad') ? '#f97316' : '#22c55e'}" stroke-width="2"/><text y="3.5" class="node-mark">!</text></g>` : ''}
     </g>`;
   });
@@ -314,7 +306,8 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
   }
   const offset = plan ? '' : 'translate(-22 -22)';
   if (from && to) shipSvg = `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) ${offset} rotate(${angle.toFixed(1)})" class="map-ship">
-    <path d="M0 -10 L6 6 L0 3 L-6 6 Z" fill="#e2e8f0" stroke="#38bdf8" stroke-width="1.5"/>
+    <path fill="#ffc96e" stroke="#151d31" stroke-width="1.4" d="M-2 -12h4v4h2v5h3v3h2v7H4V5h-8v2h-5V0h2v-3h3v-5h2Z"/>
+    <path fill="#eef8f7" d="M-2 -8h4V3h-4Z"/><path fill="#137791" d="M-2 -5h4v4h-4Z"/>
     ${plan ? '<path d="M-2 6 L0 13 L2 6" fill="#f97316" class="flame"/>' : ''}
   </g>`;
 
@@ -364,7 +357,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     <radialGradient id="neb2" cx="0.2" cy="0.8" r="0.5"><stop offset="0" stop-color="${n2}" stop-opacity="0.18"/><stop offset="1" stop-color="${n2}" stop-opacity="0"/></radialGradient></defs>
     <rect width="600" height="380" fill="#030712"/>
     <rect width="600" height="380" fill="url(#neb1)"/><rect width="600" height="380" fill="url(#neb2)"/>
-    ${starfield(600, 380, 140, 7)}
+    ${skyChart(region?.id ?? 'reach')}
     ${laneSvg}${nodes}${shipSvg}${fleetSvg}${carrierSvg}${recoverySvg}
   </svg>`;
 }

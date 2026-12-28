@@ -1,5 +1,7 @@
 import { ARCLIGHT_DECK } from './DeckArt.js';
-import { CAMPUS_DECKS, OUTER_DECKS } from './OuterDecks.js';
+import { systemById } from '../data/systems.js';
+import { portStyle } from './WorldArt.js';
+import { missingDecks, CAMPUS_DECKS, OUTER_DECKS } from './OuterDecks.js';
 
 export const STATION_DECKS = {
   ...OUTER_DECKS,
@@ -66,7 +68,7 @@ export const STATION_DECKS = {
       { area: [1, 8, 9, 10], tone: 'dispatch' },
       { area: [11, 8, 20, 10], tone: 'bar' }
     ],
-    signs: [['SIM BOOTH', 1, 0, 'office'], ['OLD SERVICE POST', 12, 0, 'navy'], ['GATE CONTROL', 0, 7, 'dispatch'], ['WATCH BELL', 16, 7, 'bar']],
+    signs: [['SIM BOOTH', 1, 0, 'office'], ['OLD SERVICE POST', 12, 0, 'navy'], ['GATE CONTROL', 5, 7, 'dispatch'], ['WATCH BELL', 16, 7, 'bar']],
     doors: [[3, 4, 2], [11, 4, 5], [6, 7, 2], [14, 7, 2]],
     stops: [
       { id: 'navy', room: 'Old Navy Service Post', name: 'Quartermaster Ren Iles', x: 16, y: 3, color: '#829fc5', hair: '#453b52',
@@ -124,3 +126,9 @@ export const STATION_DECKS = {
     ]
   }
 };
+
+Object.assign(STATION_DECKS, missingDecks(STATION_DECKS));
+for (const [id, deck] of Object.entries(STATION_DECKS)) {
+  deck.port = systemById[id];
+  deck.style = portStyle(deck.port);
+}

@@ -99,11 +99,15 @@ const fill = (ctx, color, x, y, width, height) => {
   ctx.fillRect(x, y, width, height);
 };
 
+import { portraitIdentity } from '../engine/Appearance.js';
+
 function tile(ctx, type, col, row, deck) {
   const x = col * TILE;
   const y = row * TILE;
   const [base, shade, seam, lamp] = palette(col, row, deck);
-  const n = (col * 13 + row * 7) % 11;
+  const n = (col * 13 + row * 7 + (deck.style?.seed ?? 0)) % 11;
+  const glow = deck.style?.accent ?? lamp;
+  const put = (c,u,v,w=1,h=1) => fill(ctx,c,x+u,y+v,w,h);
   if (type === '#') {
     fill(ctx, '#101725', x, y, TILE, TILE);
     fill(ctx, '#657e94', x, y + 1, TILE, 2);
@@ -111,6 +115,24 @@ function tile(ctx, type, col, row, deck) {
     fill(ctx, '#2b3953', x, y + 10, TILE, 3);
     fill(ctx, '#26364d', x + 1, y + 4, 1, 4);
     fill(ctx, n < 4 ? lamp : '#8298a7', x + 4, y + 6, n < 4 ? 5 : 2, 1);
+    put('#91a7bc',0,1,15);
+    put('#253448',0,9,16);
+    put('#121c33',1,10,15,3);
+    put('#456079',1,10,12);
+    if(n<4) {
+      put('#101825',2,3,12,6);
+      put('#254768',3,4,10,3);
+      put(glow,3,4,10);
+      put('#eefcfd',4,4,6);
+      put('#a1dee3',10,7,2);
+    } else if(n<8) {
+      for(let u=4;u<14;u+=3) put('#182438',u,4,2,4);
+      put(glow,1,12,3);
+    } else {
+      put('#26344b',4,1,8,13);
+      put('#7992a2',5,1,6,10);
+      put(glow,5,7,6,2);
+    }
     return;
   }
   fill(ctx, n < 4 ? shade : base, x, y, TILE, TILE);
@@ -120,6 +142,14 @@ function tile(ctx, type, col, row, deck) {
   if (n < 4) fill(ctx, seam, x + 9, y + 11, 3, 1);
   if (deck === ARCLIGHT_DECK && (row === 7 || row === 8) && col > 1 && col < 22) {
     fill(ctx, '#a4b1b6', x + 1, y + (row === 7 ? 2 : 13), 7, 1);
+  }
+  if(deck.plan[row-1]?.[col]==='#') {
+    put('#060b2266',0,0,16,3);
+    put('#08132a50',0,3,16);
+  }
+  if(row===deck.airlock.y && type==='.') {
+    put('#19253c',0,13,16,2);
+    put(glow,0,13,n%3===0?5:13);
   }
   if (type === 'c') {
     fill(ctx, '#171d2b', x, y + 5, TILE, 10);
@@ -155,6 +185,53 @@ function tile(ctx, type, col, row, deck) {
     fill(ctx, '#252d3b', x + 4, y + 3, 8, 4);
     fill(ctx, lamp, x + 5, y + 4, 3, 1);
     fill(ctx, '#63657a', x + 3, y + 10, 10, 2);
+  }
+  if(type==='k'){
+    put('#131a31',1,3,14,12);
+    put('#895445',2,2,12,10);
+    put('#d7935e',2,1,12,7);
+    put('#fdd990',3,1,10);
+    for(const u of [4,10]) put('#473740',u,1,2,12);
+    put('#ffdb9d',7,10,2);
+  }
+  if(type==='p'){
+    put('#162c35',1,8,14,7);
+    put('#828b94',1,9,14,3);
+    put('#abf1da',2,10,10);
+    for(const u of [3,7,11]){
+      put('#234840',u,3,2,6);
+      put('#5daa65',u-2,3,3,3);
+      put('#9ce075',u+1,1+(u%3),3,3);
+    }
+  }
+  if(type==='m'||type==='c') {
+    put('#14203a',2,0,11,8);
+    put('#839aae',2,0,11);
+    put('#214350',3,1,9,5);
+    put(glow,4,2,n%4+2);
+    put('#b4e9f2',4,4,3);
+    put('#ffb760',10,3,1,3);
+    put('#2d394d',5,8,5,2);
+    put('#91aabd',4,10,7);
+    put('#e6e497',13,11);
+  }
+  if(type==='t') {
+    put('#17192a',1,11,14);
+    put('#a07051',1,4,14,6);
+    put('#edd697',1,3,14);
+    put('#92dfc0',4,2,2,6);
+    put('#254a50',4,5,2);
+    put('#efe3c5',9,4,3,4);
+    put('#703d43',9,4,3);
+  }
+  if(type==='b') {
+    put('#bc5353',7,6,5,2);
+    put('#bc5353',9,5,1,4);
+  }
+  if(type==='r') {
+    put('#162039',2,7,11,3);
+    put(glow,3,8,2);
+    put('#b7d7e5',8,8,4);
   }
 }
 
@@ -195,16 +272,27 @@ function furnishings(ctx) {
   }
 }
 
+// Compact bitmap lettering keeps the shop names sharp at native resolution.
+const glyphs = {
+  A:[14,17,17,31,17,17,17], B:[30,17,17,30,17,17,30], C:[15,16,16,16,16,16,15],
+  D:[30,17,17,17,17,17,30], E:[31,16,16,30,16,16,31], F:[31,16,16,30,16,16,16],
+  G:[15,16,16,19,17,17,15], H:[17,17,17,31,17,17,17], I:[14,4,4,4,4,4,14],
+  J:[7,2,2,2,2,18,12], K:[17,18,20,24,20,18,17], L:[16,16,16,16,16,16,31],
+  M:[17,27,21,21,17,17,17], N:[17,25,25,21,19,19,17], O:[14,17,17,17,17,17,14],
+  P:[30,17,17,30,16,16,16], Q:[14,17,17,17,21,18,13], R:[30,17,17,30,20,18,17],
+  S:[15,16,16,14,1,1,30], T:[31,4,4,4,4,4,4], U:[17,17,17,17,17,17,14],
+  V:[17,17,17,17,17,10,4], W:[17,17,17,21,21,21,10], X:[17,17,10,4,10,17,17],
+  Y:[17,17,10,4,4,4,4], Z:[31,1,2,4,8,16,31]
+};
 function sign(ctx, label, col, row, color) {
-  const x = col * TILE;
-  const y = row * TILE + 3;
-  const width = label.length * 5 + 10;
-  fill(ctx, '#151b29', x, y + 1, width, 10);
-  fill(ctx, color, x, y, width, 1);
-  ctx.font = '8px monospace';
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = color;
-  ctx.fillText(label, x + 5, y + 2);
+  const width = label.length*6+9;
+  const x = Math.min(col*TILE,ctx.canvas.width-width);
+  const y = row*TILE+2;
+  fill(ctx,'#0d1427',x,y,width,13);
+  fill(ctx,color,x,y,width,1);
+  [...label].forEach((letter,i) => glyphs[letter]?.forEach((bits,j) => {
+    for(let k=0;k<5;k++) if(bits & (16>>k)) fill(ctx,color,x+5+i*6+k,y+3+j,1,1);
+  }));
 }
 
 function threshold(ctx, col, row, length) {
@@ -227,21 +315,50 @@ function airlock(ctx, position) {
   fill(ctx, '#a1f3cb', x + 24, y + 7, 4, 1);
 }
 
-function sprite(ctx, point, { color, hair, skin = '#dba47f', facing = 'down', step = 0 }) {
-  const x = Math.round(point.x * TILE);
-  const y = Math.round(point.y * TILE);
-  fill(ctx, '#222333', x + 3, y + 13, 11, 2);
-  fill(ctx, '#151b28', x + 2, y + 6, 12, 6);
-  fill(ctx, color, x + 3, y + 7, 10, 4);
-  fill(ctx, '#263346', x + 5, y + 10, 6, 3);
-  fill(ctx, '#151b28', x + 4, y + 12, 3, 2 + step);
-  fill(ctx, '#151b28', x + 9, y + 13 - step, 3, 2);
-  fill(ctx, '#151b28', x + 4, y, 8, 7);
-  fill(ctx, skin, x + 5, y + 2, 6, 4);
-  fill(ctx, hair, x + 5, y + 1, 6, facing === 'up' ? 5 : 2);
-  if (facing === 'down' || facing === 'left') fill(ctx, '#2a2230', x + 6, y + 4, 1, 1);
-  if (facing === 'down' || facing === 'right') fill(ctx, '#2a2230', x + 9, y + 4, 1, 1);
-  fill(ctx, '#f7dea1', x + (facing === 'left' ? 5 : 10), y + 7, 1, 1);
+function sprite(ctx, point, { color, hair, facing = 'down', step = 0 }) {
+  const { seed, species } = portraitIdentity(point.portrait ?? point);
+  const skin = ({ mammalian:'#c88662', reptilian:'#a1c981', avian:'#ffe292', amphibian:'#76c4be', rock:'#b4a5b9' })[species]
+    ?? ['#ffd09a','#ab6548','#ffc2a2','#8e5845','#e09a64'][seed%5];
+  const ink = '#0b1023';
+  const head = hair ?? ['#57394a','#ead7ad','#553c39','#1a2330','#b15a3a'][(seed>>>6)%5];
+  const x = point.x*TILE, y = point.y*TILE;
+  const put = (c,u,v,w=1,h=1) => fill(ctx,c,x+u,y+v,w,h);
+  put('#222339',1,13,14,3);
+  put(ink,3,7,10,7);
+  put(ink,2,8,12,4);
+  put(ink,4,13,3,step===1?1:3);
+  put(ink,9,13,3,step===2?1:3);
+  put(color,3,8,10,3);
+  put(color,5,10,6,3);
+  put('#faf3da',5,9,6);
+  put('#384462',7,9,2,4);
+  put(skin,3,11,2);
+  put(skin,11,11,2);
+  put(ink,3,0,10,8);
+  put(ink,2,2,12,5);
+  put(ink,5,-1,6,10);
+  put(skin,4,3,8,4);
+  put(skin,6,7,4);
+  put(head,4,0,8,3);
+  put(head,3,2,10,2);
+  put(head,3,4,2,2);
+  put(head,11,4,2,2);
+  put('#fff2c84d',5,1,5);
+  put(head,seed%2?5:8,4,2);
+  if(facing==='up') put(head,4,3,8,4);
+  else {
+    const dir = facing==='left'?-1:facing==='right'?1:0;
+    put(ink,5+dir,5,1,2);
+    put(ink,10+dir,5,1,2);
+  }
+  if(point.player || point.recruit) {
+    const mark=point.player?'#ffcb56':'#81ffce';
+    put(ink,3,-8,10,4);
+    put(ink,5,-4,6,2);
+    put(mark,4,-7,8,2);
+    put(mark,6,-5,4,2);
+    put('#fffde9',6,-7,4);
+  }
 }
 
 function paintArclightFixtures(ctx) {

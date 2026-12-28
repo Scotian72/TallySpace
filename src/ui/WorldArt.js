@@ -1,0 +1,431 @@
+// Original pixel scenery. Chart decoration is independent of navigation and of the
+// campaign RNG. Only stable geographic keys select the art for a given place.
+import { hashString } from '../engine/Appearance.js';
+
+function dice(seed) {
+  let state=seed;
+  return n=>{ state=(Math.imul(state,1664525)+1013904223)>>>0;return (state>>>8)%n; };
+}
+
+const industries = {
+  yard: ['Shipworks','#ffbd67','Rigging loft','The Rivet','yard'],
+  farm: ['Growing ring','#a4ec83','Seed exchange','The Glasshouse','farm'],
+  mine: ['Ore terminal','#ffab76','Assay floor','The Auger','mine'],
+  refinery: ['Processing works','#ff9768','Casting hall','The Ladle','mine'],
+  clinic: ['Medical port','#88f1dd','Triage hall','The Night Shift','clinic'],
+  gate: ['Transit gate','#cbb0ff','Transit gallery','The Turnstile','relay'],
+  relay: ['Signal relay','#88c9ff','Antenna walk','The Sideband','relay'],
+  survey: ['Survey post','#a1c3ff','Cartography hall','The Transit','relay'],
+  ferry: ['Passenger quay','#ffdb92','Arrivals hall','The Last Call','ferry'],
+  freeport: ['Free port','#fca2bd','Bonded stores','The Loose Bolt','port'],
+  port: ['Trade harbour','#75e7eb','Freight concourse','The Lighter','port']
+};
+const signature={
+  'new-canaan':'port','kejik-gate':'gate','arclight-yard':'yard','hollow-drift':'refinery',
+  'vesta-ring':'farm','blackline-expanse':'freeport','lantern-gate':'gate','copperhead':'mine',
+  'saltmarsh':'ferry','pale-reef':'mine','wrens-edge':'survey'
+};
+export function portStyle(p) {
+  const key=signature[p.id] ?? (p.service in industries ? p.service :
+    p.yard ? 'yard' : p.security<32 ? 'freeport' :
+    ({Mining:'mine',Passenger:'ferry',Survey:'survey',Scouting:'relay','Emergency Delivery':'clinic'})[p.contractBias] ?? 'port');
+  const [label,accent,floor,bar,shape]=industries[key];
+  const seed=hashString(p.id);
+  return {key,seed,label,accent,floor,bar,shape};
+}
+
+// One SVG path per ink in a layer. The integer grid also works in offline files.
+function pixels(){
+  const layers=new Map();
+  function dot(color,x,y,w=1,h=1){
+    if(w<1||h<1)return;
+    const bit='M'+Math.round(x)+' '+Math.round(y)+'h'+w+'v'+h+'h-'+w+'Z';
+    layers.set(color,(layers.get(color)||'')+bit);
+  }
+  function flush(){
+    const art=Array.from(layers,([fill,d])=>'<path fill="'+fill+'" d="'+d+'"/>').join('');
+    layers.clear();
+    return art;
+  }
+  return {dot,flush};
+}
+
+const spheres=[
+  ['#171b3b','#25345a','#235d8c','#308bb5','#62cfc9','#ffe6ad'],
+  ['#241c38','#482443','#984335','#d57442','#ffb568','#fff2ba'],
+  ['#191738','#383066','#5e4895','#8b6dc9','#dda3dc','#ffe6c6'],
+  ['#13213c','#204157','#276a72','#54a784','#afce83','#f7f8c4'],
+  ['#1b1a37','#323553','#546788','#81a6c0','#b5e3e7','#fff5d6'],
+  ['#211a32','#48334c','#715369','#ad7771','#edb58e','#ffe0a3']
+];
+const regionTones={'reach':0,'cinder-belt':1,glasswake:4,'loam-crown':3,'glass-gate':2,'red-verge':1,'winter-span':4};
+const toneFor=id=>regionTones[id]??hashString(id)%spheres.length;
+function globe(cx,cy,r,seed,kind,colors) {
+  const {dot,flush}=pixels(), rng=dice(seed);
+  const gas=kind==='giant',moon=kind==='moon';
+  const bands=Array.from({length:2*r+5},()=>rng(4));
+  const craters=Array.from({length:10},()=>[rng(r*2)-r,rng(r*2)-r,1+rng(Math.max(1,Math.floor(r/4)))]);
+  for(let y=-r;y<=r;y++){
+    const xmax=Math.floor(Math.sqrt(r*r-y*y));
+    let previous, start=-xmax;
+    for(let x=-xmax;x<=xmax+1;x++){
+      const z=Math.sqrt(Math.max(0,r*r-x*x-y*y));
+      const lit=(-.73*x-.49*y+.18*z)/r;
+      let tone=lit<-.12?0:lit<.06?1:lit<.28?2:lit<.57?3:4;
+      if(gas){
+        const band=bands[Math.floor(y+r+3*z/r)];
+        if(band===1||band===3 && rng(5)<2)tone--;
+        if(band===0&&lit>.25)tone++;
+      }else if(moon){
+        for(const [a,b,size] of craters){
+          if((x-a)**2+(y-b)**2<size*size){tone+=y-b>size*.55?1:-1;break;}
+        }
+      }else{
+        const coast=Math.sin(x*.31+y*.19+seed%16)+Math.cos(y*.66-x*.11)+Math.sin(x*.13-y*.37);
+        if(coast>.68 && lit>.02)tone--;
+        if(lit>.16 && Math.sin(y*1.1+z*.18)+Math.sin(x*.29+y*.66)>1.44)tone++;
+        if(lit<.06&&coast>.8&&rng(24)===0)tone=4;
+      }
+      if(!moon && z<r*.29&&lit>.08)tone=5;
+      const color=colors[Math.min(5,Math.max(0,tone))];
+      if((previous && color!==previous)||x>xmax){dot(previous,cx+start,cy+y,x-start);start=x;}
+      previous=color;
+    }
+  }
+  return flush();
+}
+
+function rock(x,y,r,seed){
+  const {dot,flush}=pixels(),rng=dice(seed);
+  for(let i=-r;i<=r;i++){
+    const s=Math.round(Math.sqrt(r*r-i*i)*1.3)+rng(2);
+    dot(i<0?'#887384':'#43384f',x-s,y+i,s*2+1);
+    dot(i<0?'#e0b28c':'#9a7980',x-s,y+i,Math.max(1,s-rng(Math.max(1,s))));
+    if(s>1)dot('#282338',x+Math.floor(s*.5),y+i,rng(s)+1);
+  }
+  return flush();
+}
+
+function trail(x,y,length,hot=false){
+  const {dot,flush}=pixels(),rng=dice(x*159+y);
+  const ice=hot?['#7f3740','#f37d4a','#ffdaa1']:['#2b4678','#51acca','#9deaf4'];
+  for(let i=length;i>=0;i--){
+    const Y=y-Math.floor(i*.37);
+    dot(ice[i<length*.3?1:0],x+i,Y);
+    if(!hot)dot('#34477d',x+i,Y+Math.floor(i*.17)+rng(2));
+    if(rng(4)===0)dot(ice[0],x+i,Y-rng(4));
+  }
+  dot(ice[2],x-1,y-1,4,2);dot('#fff8d6',x-1,y,2);
+  return flush();
+}
+
+function stars(seed,w,h){
+  const {dot,flush}=pixels(),rng=dice(seed);
+  for(let i=0;i<w*h/170;i++){
+    const x=rng(w),y=rng(h);
+    dot(i%7===0?'#b6dded':'#596287',x,y);
+    if(i%43===0){dot('#8f91bc',x-1,y,3);dot('#8f91bc',x,y-1,1,3);dot('#fff6cf',x,y);}
+  }
+  return flush();
+}
+
+function ring(cx,cy,r,front){
+  const {dot,flush}=pixels();
+  for(let x=-r;x<=r;x++){
+    const y=cy+Math.floor((front?1:-1)*.18*Math.sqrt(r*r-x*x)-x*.24);
+    dot('#7b577b',cx+x,y-2);dot('#c59492',cx+x,y,1,2);dot('#f4d399',cx+x,y+2);
+  }
+  return flush();
+}
+
+// Port exteriors. Keep gantries, inhabited windows, and dark radiator panels
+// on the same grid so the skyline reads as a functioning orbital installation.
+function skyline(port) {
+  const {accent,seed,shape}=portStyle(port);
+  const rng=dice(seed),{dot,flush}=pixels();
+  const ink='#0b1020',deep='#202137',metal='#484966',steel='#8288a1',lit='#e5c59d',sun='#ffcf69';
+  let scene='';
+  function block(x,y,w,h,color){
+    dot(ink,x-1,y-1,w+2,h+2);dot(color,x,y,w,h);
+    dot(deep,x,y+h-2,w,2);dot(steel,x,y,2,h-2);dot(lit,x,y,w,1);
+    for(let i=4;i<w-2;i+=4)dot(ink,x+i,y+2,1,h-5);
+    scene+=flush();
+  }
+  function windows(x,y,w){
+    for(let i=0;i<w-2;i+=3) dot(rng(3)===0?sun:accent,x+i,y,2);
+  }
+  const cx=212+rng(29);
+  for(let i=0;i<13;i++){
+    const x=cx-67+i*10,h=6+rng(17);
+    dot(deep,x,40-h,8,h+8);dot(metal,x,40-h,2,h+6);
+    dot(steel,x+4,34-h,1,9);dot('#ffa486',x+4,34-h);
+    windows(x+2,44-h,6);
+  }
+  scene+=flush();
+  if(shape==='relay'||shape==='ferry'){
+    for(const radius of [26,22]){
+      for(let a=0;a<228;a++){
+        const x=Math.round(Math.sin(a*.028)*radius*.76),y=Math.round(Math.cos(a*.028)*radius);
+        dot(metal,cx+x-1,30+y,4,3);dot(a%6?steel:accent,cx+x,30+y,2);
+      }
+      scene+=flush();
+    }
+  } else if(shape==='yard'||shape==='mine'){
+    for(let i=0;i<3;i++){
+      const x=cx-52+i*43,h=9+rng(10);
+      block(x,h,5,36-h,accent);block(x,h,31,4,metal);
+      for(let j=0;j<8;j++)dot(sun,x+4+j,h+11-j);
+      dot(lit,x+26,h+2,1,10);dot(sun,x+24,h+12,4,2);
+    }
+  } else if(shape==='farm'||shape==='clinic'){
+    for(const offset of [-32,0,33]){
+      const r=offset?13:18;
+      for(let y=0;y<r;y++){
+        const d=Math.floor(Math.sqrt(r*r-y*y));
+        dot('#236273',cx+offset-d,34-y,d*2);
+        dot(accent,cx+offset-d,34-y,2);
+        dot('#78a8a7',cx+offset-Math.floor(d*.55),34-y);
+        dot(ink,cx+offset,34-y);
+      }
+      scene+=flush();
+    }
+  } else {
+    block(cx-9,9,18,34,metal);block(cx-16,14,33,10,metal);
+    windows(cx-14,17,29);dot(accent,cx-6,13,12);dot(lit,cx-3,2,1,13);
+  }
+  scene+=flush();
+  block(cx-79,37,156,8,metal);
+  for(let i=0;i<8;i++){
+    const x=cx-63+i*16;
+    const h=10+rng(13);
+    block(x,33+rng(5),14,h,i%3?metal:accent);
+    dot(ink,x+2,40,11,4);windows(x+3,41,10);dot(steel,x+4,47,7);
+    if(i%2)dot(metal,x+5,46,3,12);
+    scene+=flush();
+  }
+  block(cx-19,32,39,22,metal);
+  dot(ink,cx-16,38,30,12);dot(accent,cx-15,39,28);dot(steel,cx-14,48,27);
+  for(let i=0;i<7;i++)dot(sun,cx-14+i*4,46,2);
+  dot(deep,cx-13,53,22,3);dot(accent,cx-11,55,18);
+  if(shape==='clinic'){dot('#fff5ce',cx-3,43,8,2);dot('#fff5ce',cx,41,2,6);}
+  return scene+flush();
+}
+
+const scenes=new Map();
+export function portPanorama(p){
+  if(scenes.has(p.id))return scenes.get(p.id);
+  const {seed,shape}=portStyle(p),rng=dice(seed);
+  const gas=shape==='mine'||shape==='relay'||seed%4===0;
+  const tone=p.id==='hollow-drift'?1:shape==='farm'?3:toneFor(p.region);
+  const cx=47+rng(42),cy=39+rng(21),r=26+rng(19);
+  let svg=stars(seed,320,66);
+  if(gas)svg+=ring(cx,cy,r+22,false);
+  svg+=globe(cx,cy,r,seed,gas?'giant':'ocean',spheres[tone]);
+  if(gas)svg+=ring(cx,cy,r+22,true);
+  svg+=globe(cx+r-3,cy-22,9,seed+1,'moon',spheres[4]);
+  svg+=trail(117,23,37);
+  if(!gas)svg+=trail(cx-21,cy-6,16,true);
+  if(shape==='mine'||p.security<40)for(let i=0;i<23;i++)svg+=rock(rng(157),52+rng(16),1+rng(4),seed+i);
+  svg+=skyline(p);
+  const scene='<svg class="port-vista" role="img" aria-label="Orbital approach" viewBox="0 0 320 66" shape-rendering="crispEdges">'+svg+'</svg>';
+  scenes.set(p.id,scene);
+  return scene;
+}
+
+export function skyChart(id){
+  const k='chart:'+id;
+  if(scenes.has(k))return scenes.get(k);
+  const seed=hashString(id),rng=dice(seed),tone=toneFor(id);
+  const gas=id==='cinder-belt'||seed%2===1;
+  const x=rng(2)?19:279,y=gas?44:153,r=31+rng(13);
+  let svg=stars(seed,300,190);
+  if(gas)svg+=ring(x,y,r+25,false);
+  svg+=globe(x,y,r,seed,gas?'giant':'ocean',spheres[tone]);
+  if(gas)svg+=ring(x,y,r+25,true);
+  svg+=globe(x<100?54:246,y+28,10,seed+1,'moon',spheres[4]);
+  if(!gas)svg+=trail(x<100?14:266,y-12,27,true);
+  svg+=trail(172+rng(34),24,52);
+  for(let i=0;i<36;i++){
+    const ax=148+rng(160);
+    svg+=rock(ax,Math.floor(226-ax*.29+rng(16)),rng(6)===1?3:1,seed+i);
+  }
+  const chart='<g class="sky-chart" pointer-events="none" aria-hidden="true" shape-rendering="crispEdges" transform="scale(2)">'+svg+'</g>';
+  scenes.set(k,chart);
+  return chart;
+}
+
+// Small chart symbols have the same silhouette at phone and desktop widths.
+export function symbol(p){
+  const {shape,accent}=portStyle(p);
+  const icons={
+    port:'M-8 -2h16v4H-8ZM-3 -6h6V6h-6Z',
+    farm:'M-8 4V0h2v-3h3v-2h6v2h3v3h2v4ZM-8 5H8v2H-8Z',
+    mine:'M-7 -6h4V6h-4ZM-2 -3h4v9h-4ZM3 -7h4V6H3Z',
+    relay:'M-7 -6h2v3h2v2h6v-2h2v-3h2v5H5v2H2v5h-4V1h-3v-2h-2Z',
+    yard:'M-8 -5h4v7h8v-7h4V5H-8ZM-2 -8h4v7h-4Z',
+    ferry:'M-8 -3H5v2h3v3H5v2H-8ZM-6 -6h3v12h-3Z',
+    clinic:'M-7 -2h5v-5h4v5h5v4H2v5h-4V2h-5Z'
+  };
+  if(p.wild)return '<g transform="translate(0 0)">'+rock(0,0,6,hashString(p.id))+'</g>';
+  return '<path shape-rendering="crispEdges" d="'+icons[shape]+'" fill="'+accent+'"/><path d="M-4 0h2m2 0h2m2 0h2" stroke="#23334b" stroke-width="2"/>';
+}
+
+// Labels use a separate layout from the game data. Several of the original
+// coordinates were closer than one button width, especially surveyed regions.
+const columns=[
+  ['reach'],['shoals'],['pilgrim-chain','cinder-belt','glasswake','vane-chain'],
+  ['loam-crown','charter-marches','cinder-veil','basalt-reaches','quiet-meridian','mirror-basin','rime-expanse'],
+  ['ashfall-verge','juniper-sound','anchor-fens','iron-choir','signal-reach','gloam-tract'],
+  ['brine-march','winter-span','longward','breakwater','tessaran-roads','foundry-shadow'],
+  ['hush-deep','red-verge','vesper-static','blue-terminus','mercury-sound']
+];
+const positions=Object.fromEntries(columns.flatMap((list,i)=>list.map((id,j)=>[id,[8+i*14, list.length===1?49:7+j*86/(list.length-1)]])));
+export const chartPosition=region=>positions[region.id]??region.atlas;
+
+// Surface construction uses the same integer palette renderer as the orbital view.
+export function colonyHorizon(name, colony) {
+  const seed=hashString(name), rng=dice(seed), {dot:d,flush}=pixels();
+  const colors=spheres[seed%4];
+  for(let i=0;i<5;i++)d(colors[i],0,i*8,256,8);
+  let art=flush()+stars(seed,256,28)+globe(195,23,21,seed,'moon',spheres[4]);
+  for(let i=0;i<2;i++){
+    let height=24;
+    for(let x=0;x<256;x+=2){
+      height=Math.max(13,Math.min(29,height+rng(5)-2));
+      const y=height+8*i;
+      d(i?'#30334c':'#635273',x,y,2,48-y);
+      d(i?'#504457':'#9b7582',x,y,2,1+rng(3));
+    }
+    art+=flush();
+  }
+  d('#9c6756',0,38,256,12);
+  for(let i=0;i<80;i++)d(i%3?'#bc8664':'#5b4958',rng(256),38+rng(12),1+rng(6));
+  art+=flush();
+  const occupied=colony.opened;
+  const blocks=occupied?3+Math.min(5,Math.floor(colony.population/12)):colony.built?3:0;
+  for(let i=0;i<blocks;i++){
+    const x=69+(i%4)*26+(i>3?14:0), y=i>3?35:30;
+    d('#2d2338',x,y+3,25,9);
+    d('#73869a',x+1,y,21,9);
+    d('#dee7df',x+3,y-2,17,4);
+    d('#384161',x+2,y+3,19,4);
+    for(let u=3;u<20;u+=4)d(occupied?'#ffdb7b':'#49658a',x+u,y+4,2,2);
+    art+=flush();
+  }
+  for(const x of [36,179,202]){
+    d('#352b3c',x+6,33,2,11);
+    d('#7395bf',x,34,18,6);
+    for(let u=1;u<18;u+=4)d('#293966',x+u,35,3,5);
+  }
+  d('#e8c494',58,18,2,24);
+  d('#fcb651',60,19,15,2);
+  d('#261d35',56,42,7,2);
+  d('#fa735c',58,16,2,2);
+  if(occupied)for(let i=0;i<4;i++){
+    const x=77+rng(86);
+    d('#19192c',x,43,3,5);
+    d('#f5d8a7',x,43,3,2);
+    d(i%2?'#f29538':'#99dede',x,45,3,2);
+  }
+  return '<svg class="colony-horizon" viewBox="0 0 256 50" shape-rendering="crispEdges" aria-hidden="true">'+art+flush()+'</svg>';
+}
+
+export function districtTile(site, melt) {
+  const {dot:d,flush}=pixels(), rng=dice(hashString(site.id));
+  const ice=site.terrain==='ice' && melt, sun=site.terrain==='sun';
+  const steel='#869ab0', light='#e1e6d4', shadow='#212640';
+  d(ice?'#47658a':sun?'#ab6953':'#765668',0,0,48,34);
+  for(let i=0;i<35;i++)d(i%3?'#34243944':'#ffedb638',rng(46),rng(34),1+rng(4),1+rng(2));
+  let art=flush();
+  if(ice)for(let x=0;x<48;x+=2)d('#99d4e4',x,Math.floor(8+x*.37)+rng(3),2,2+rng(3));
+  if(sun) {
+    d('#ffe395',37,4,5,5);
+    d('#ffcf79',39,2,1,9);
+    d('#ffcf79',35,6,9);
+  }
+  if(!ice&&!sun)for(let i=0;i<7;i++)d('#483d55',rng(41),5+rng(24),4,2);
+  art+=flush();
+  function module(x,y,w,h,color){
+    d(shadow,x-1,y+2,w+3,h+1);
+    d(steel,x,y,w,h);
+    d(light,x+1,y-2,w-2,4);
+    d(shadow,x+1,y+3,w-2,4);
+    for(let u=2;u<w-2;u+=4)d(color,x+u,y+4,2,2);
+    art+=flush();
+  }
+  const kind=site.type;
+  if(!site.eta){
+    for(const x of [7,37])for(const y of [10,25]){
+      d(shadow,x,y,3,4);
+      d('#d9c6a4',x,y,3);
+    }
+  }else if(!site.active){
+    d(shadow,8,24,30,4);
+    for(const x of [11,17,23,29,35])d(steel,x,15,2,10);
+    d('#f6b45d',8,4,2,22);
+    d('#ffe098',6,5,28,2);
+    d(shadow,27,7,1,6);
+    d(light,25,12,5,2);
+  }else if(kind==='farm'||kind==='growbeds'){
+    const rows=kind==='farm'?2:3;
+    for(let j=0;j<rows;j++){
+      const y=24-(rows-1-j)*7;
+      d(shadow,8,y-1,32,6);
+      d('#6dc2bc',9,y-3,30,5);
+      d('#adf5cd',11,y-4,26,2);
+      for(let x=10;x<38;x+=5){
+        d('#295756',x,y,4,4);
+        d('#aae36b',x,y,3,2);
+      }
+      art+=flush();
+    }
+  }else if(['water','recycler','cistern','yeast'].includes(kind)){
+    const count={water:2,recycler:1,cistern:3,yeast:4}[kind];
+    const color=kind==='yeast'?'#f5b855':'#83edfa';
+    if(count===1)module(19,16,20,10,color);
+    for(let i=0;i<count;i++){
+      const x=7+i*Math.floor(32/count), y=kind==='cistern'?14:9;
+      const w=count===4?7:11;
+      d(shadow,x,y,w,28-y);
+      d(steel,x+1,y,w-2,26-y);
+      d(color,x+1,y+4,w-2,3);
+      d(light,x+2,y-1,w-4,3);
+      d('#c5dce5',x+2,y,1,24-y);
+    }
+    d(color,7,24,33,2);
+  }else if(kind==='clinic'||kind==='infirmary'){
+    if(kind==='infirmary') module(5,16,38,10,'#7af3db');
+    module(13,10,22,16,'#7af3db');
+    d(light,18,11,12,12);
+    d('#be3750',22,12,4,10);
+    d('#be3750',19,15,10,4);
+  }else if(kind==='housing'){
+    module(8,9,25,10,'#ffc76c');
+    module(15,17,25,10,'#ffe785');
+  }else{
+    for(const x of kind==='foundry'?[11,18,25]:[11]){
+      d(shadow,x,6,5,15);
+      d('#d07c5d',x,6,4,15);
+      d(light,x,8,4,2);
+    }
+    module(8,17,30,10,'#ffa254');
+  }
+  if(site.fault || (site.active && !site.staffed && kind!=='housing')){
+    art+=flush();
+    d(shadow,37,0,11,12);
+    d(site.fault?'#ff8269':'#ffd777',41,2,3,5);
+    d('#fff5de',41,8,3,2);
+  }
+  return '<svg aria-hidden="true" viewBox="0 0 48 34" shape-rendering="crispEdges">'+art+flush()+'</svg>';
+}
+
+export function atlasWorld(id){
+  const key='atlas:'+id;
+  if(!scenes.has(key)){
+    const seed=hashString(id);
+    const planet=globe(13,13,10,seed,seed%2?'giant':'ocean',spheres[toneFor(id)]);
+    scenes.set(key,'<svg class="atlas-world" aria-hidden="true" viewBox="0 0 26 26" shape-rendering="crispEdges">'+
+      planet+ (seed%2?ring(13,13,13,true):'')+'</svg>');
+  }
+  return scenes.get(key);
+}
