@@ -298,7 +298,18 @@ export default class AutoplayBot {
     if (this.exerciseSpecialty) { this.takeSpecialistActions(); return; }
     if (this.exerciseFleetRadio) this.giveRemoteOrders();
     const { ship, company } = s;
-    if (ship.design?.frame === 'carrier' && this.flyCarrierWing()) return;
+    if (ship.design?.frame === 'carrier') {
+      const watch = s.watchView('flagship');
+      if (watch.docked && company.cash > 50000) {
+        for (const job of watch.jobs) if (job.number) this.act('STAFF_WATCH', s.watchAction('flagship', job.job));
+        if (!watch.h.auto) {
+          this.act('LOAD_MESS', s.watchAction('flagship', 'load'));
+          this.act('AUTO_MESS', s.watchAction('flagship', 'auto'));
+        }
+        if (watch.canPromote) this.act('PROMOTE_HAND', s.watchAction('flagship', 'promote'));
+      }
+      if (this.flyCarrierWing()) return;
+    }
     if (this.territory && !s.uncharted.regions[this.territory].returned) {
       if (ship.travelPlan) this.planApproaches();
       else this.manageTerritory();

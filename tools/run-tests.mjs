@@ -1,3 +1,4 @@
+import { finishCraftOrders } from './helpers.mjs';
 // Usage: node tools/run-tests.mjs   (or: npm test)
 // Regression tests for the engine. No dependencies, no browser needed.
 import assert from 'node:assert/strict';
@@ -4726,6 +4727,7 @@ test('FD1 fitting and staffing a flight deck costs cash and requires three disti
   assert.ok(g.fleetCommandAction('buy-craft', 'flint').ok);
   assert.ok(g.fleetCommandAction('buy-craft', 'gull').ok);
   assert.equal(g.fleetCommandAction('buy-craft', 'flint').ok, false);
+  finishCraftOrders(g);
   assert.equal(g.fleetCommandAction('launch-craft', 'RC-1').ok, false);
   assert.equal(g.fleetCommandAction('craft-seat', 'RC-1', 'pilot', g.founder.name).ok, false);
   const pilot = g.getFlightDeckView().craft[0].assignments[0].candidates.find((member) => !member.blocker);
@@ -6789,6 +6791,7 @@ test('CAP1 the capital hull has four racks, separate deck billets, a finite scre
   assert.equal(game.getFlightDeckView().limit, 4);
   for (const kind of ['flint', 'gull', 'flint', 'gull']) assert.ok(game.fleetCommandAction('buy-craft', kind).ok);
   assert.equal(game.fleetCommandAction('buy-craft', 'flint').ok, false);
+  finishCraftOrders(game);
   assert.equal(game.getFlightDeckView().capital.blocker.includes('deck chief'), true);
   const action = staffCarrier(game, posts);
   assert.equal(action('craft-seat', 'RC-1', 'pilot', posts[0]).ok, false);
@@ -6827,6 +6830,7 @@ test('CAP2 an auxiliary carrier can scout and recover real pods while the flagsh
   const action = staffCarrier(game, posts, carrier);
   assert.ok(action('buy-craft', 'gull').ok);
   assert.ok(action('buy-craft', 'gull').ok);
+  finishCraftOrders(game, entry.ship);
   for (const [index, id] of ['RC-1', 'RC-2'].entries()) {
     assert.ok(action('craft-seat', id, 'pilot', posts[2 + index * 2]).ok);
     assert.ok(action('craft-seat', id, 'specialist', posts[3 + index * 2]).ok);
@@ -6857,6 +6861,7 @@ test('CAP3 extending a screen past its return fuel loses the craft and frees its
   let { game, posts } = newCarrierGame();
   const action = staffCarrier(game, posts);
   assert.ok(action('buy-craft', 'flint').ok);
+  finishCraftOrders(game);
   assert.ok(action('craft-seat', 'RC-1', 'pilot', posts[2]).ok);
   assert.ok(action('wing-launch', 'RC-1', 'screen', 'hollow-drift').ok);
   play(game, 1);
@@ -13294,6 +13299,181 @@ test('EQ15 the forecast includes patrol boarding before new heat and the separat
   assert.equal(before-g.company.cash,q.outcomes.patrolFine);
   g.heat=0;
   assert.equal(g.getContractEconomics(c).outcomes.patrolFine,0);
+});
+
+test('SCX1 builders reserve a paid rack, keep the order on disk and wait for the right port', () => {
+  let { game } = newCarrierGame();
+  const cash = game.company.cash;
+  assert.ok(game.fleetCommandAction('buy-craft', 'flint').ok);
+  assert.equal(game.company.cash, cash - 39000);
+  assert.equal(game.ship.hangar.craft.length, 0);
+  assert.equal(game.getFlightDeckView().orders[0].due, game.day + 5);
+  game = roundTrip(game);
+  play(game, 4);
+  assert.equal(game.ship.hangar.craft.length, 0);
+  const home = game.ship.location;
+  game.ship.location = 'new-canaan';
+  play(game, 1);
+  assert.equal(game.ship.hangar.craft.length, 0);
+  game.ship.location = home;
+  play(game, 1);
+  assert.equal(game.getFlightDeckView().orders.length, 0);
+  assert.equal(roundTrip(game).ship.hangar.craft.length, 1);
+});
+
+function volunteerWatch(game, id = 'flagship') {
+  for (const order of ['service', 'deck', 'load', 'auto']) {
+    const r = game.watchAction(id, order);
+    assert.ok(r.ok, r.message);
+  }
+}
+
+test('SCX2 paid support watches draw local stock, feed every day and repair docked craft with parts', () => {
+  const { game, ship, posts } = newCarrierGame();
+  const action = staffCarrier(game, posts);
+  assert.ok(action('buy-craft', 'gull').ok);
+  const stock = game.market.stations[ship.location].food.stock;
+  volunteerWatch(game);
+  assert.equal(stock - game.market.stations[ship.location].food.stock, 98);
+  assert.equal(game.watchView('flagship').dayPay, 2232);
+  play(game, 6);
+  assert.equal(ship.hangar.craft.length, 0);
+  assert.equal(ship.hands.water, 56);
+  play(game, 1);
+  const bay = ship.hangar.craft[0];
+  bay.stored.compartments.hull = 51;
+  play(game, 1);
+  assert.equal(bay.stored.compartments.hull, 63);
+  assert.equal(ship.hands.parts, 5);
+  assert.deepEqual(roundTrip(game).ship.hands, ship.hands);
+});
+
+test('SCX3 a captain can recommend a hand to a named paid berth once, including on a remote ship', () => {
+  for (const auxiliary of [false, true]) {
+    let { game, entry } = newCarrierGame({ auxiliary });
+    const id = auxiliary ? entry.id : 'flagship';
+    volunteerWatch(game, id);
+    play(game, 21);
+    const before = game.watchView(id);
+    assert.ok(before.person);
+    game = roundTrip(game);
+    assert.equal(game.watchView(id).person.name, before.person.name);
+    const result = game.watchAction(id, 'promote');
+    assert.ok(result.ok, result.message);
+    const roster = auxiliary ? game.getFleetShip(id).crew : game.company.crew;
+    assert.equal(roster.at(-1).name, before.person.name);
+    assert.equal(game.watchView(id).total, before.total);
+    assert.equal(game.watchAction(id, 'promote').ok, false);
+    assert.equal(roundTrip(game).watchView(id).h.service, 215);
+  }
+});
+
+test('SCX4 short rations cause resignations, bad saves cannot inject hands or craft', () => {
+  const { game } = newCarrierGame();
+  assert.ok(game.watchAction('flagship', 'service').ok);
+  play(game, 7);
+  assert.ok(game.ship.hands.quit > 0);
+  assert.equal(game.watchView('flagship').short, 100);
+  game.ship.hands.service = 9001;
+  game.ship.hands.food = -10;
+  game.ship.hangar.orders = [{ kind: 'gull', yard: 'arclight-yard', due: game.day + 88 }, { kind: 'bogus' }];
+  const next = roundTrip(game);
+  assert.equal(next.watchView('flagship').h.service, 0);
+  assert.equal(next.watchView('flagship').h.food, 0);
+  assert.equal(next.getFlightDeckView().orders.length, 0);
+});
+
+test('SCX5 immigration reserves housing, requires a working colony and respects a closed border', () => {
+  let g = stationForColony();
+  buildSurface(g);
+  play(g, COLONY_RULES.landing.days);
+  assert.ok(g.outpostAction('colony-arrivals', 'open').ok);
+  const start = g.outposts.project.colony.population;
+  g = roundTrip(g);
+  const p = g.outposts.project;
+  const feed = () => {
+    Object.assign(p.stores, g.getOutpostView().active.target);
+    Object.assign(p.colony.stock, COLONY_RULES.surface);
+    play(g, 1);
+  };
+  for (let i = 0; i < 7; i++) feed();
+  assert.ok(p.colony.population > start);
+  assert.equal(p.colony.immigrants, p.colony.population - start);
+  assert.ok(p.colony.population <= g.getOutpostView().active.colony.capacity);
+  assert.ok(g.outpostAction('colony-arrivals', 'closed').ok);
+  const residents = p.colony.population;
+  for (let i = 0; i < 7; i++) feed();
+  assert.equal(p.colony.population, residents);
+  assert.equal(g.outpostAction('colony-land').ok, false);
+  assert.equal(g.outpostAction('colony-tax', 'bogus').ok, false);
+});
+
+test('SCX6 withholding reduces a real station bill, oppressive rules lose workers and residents', () => {
+  const g = stationForColony();
+  buildSurface(g);
+  play(g, COLONY_RULES.landing.days);
+  const p = g.outposts.project;
+  const start = p.colony.population, cash = g.company.cash;
+  assert.ok(g.outpostAction('colony-tax', 'high').ok);
+  assert.ok(g.outpostAction('colony-charter', 'overtime').ok);
+  const v = g.getOutpostView().active;
+  assert.equal(v.station.payroll.withheld, Math.floor(12 * start * 0.3));
+  assert.equal(v.upkeep, 1100 - 96 - v.station.payroll.withheld);
+  assert.equal(g.company.cash, cash);
+  for (let i = 0; i < 35; i++) {
+    Object.assign(p.stores, g.getOutpostView().active.target);
+    Object.assign(p.colony.stock, COLONY_RULES.surface);
+    play(g, 1);
+  }
+  assert.ok(p.colony.population < start);
+  assert.ok(p.station.staff < 36);
+  assert.match(g.getOutpostView().active.station.factoryBlocker, /36/);
+  assert.equal(g.outpostAction('station-staff').ok, false);
+  assert.ok(g.outpostAction('colony-tax', 'exempt').ok);
+  assert.ok(g.outpostAction('colony-charter', 'rest').ok);
+  for (let i = 0; i < 12; i++) {
+    Object.assign(p.stores, g.getOutpostView().active.target);
+    play(g, 1);
+  }
+  assert.ok(g.outpostAction('station-staff').ok);
+  assert.equal(roundTrip(g).outposts.project.station.staff, 48);
+});
+
+test('SCX7 Kiln station contracts lose people on unpaid bills and need a funded replacement watch', () => {
+  const { game: g } = newCarrierGame();
+  const site = g.development;
+  const port = COMPANY_SITE.port;
+  Object.assign(site, { filed: 1, stage: 3, due: g.day + 1, staff: 120 });
+  g.company.cash = 1;
+  play(g, 1);
+  assert.equal(site.staff, 105);
+  assert.ok(site.arrears > 0);
+  assert.equal(g.developmentAction('hire-watch').ok, false);
+  site.staff = 90;
+  g.company.cash = 50000;
+  assert.ok(g.developmentAction('pay-upkeep').ok);
+  assert.equal(g.ownShipyardOnline(port), false);
+  const before = g.company.cash;
+  assert.ok(g.developmentAction('hire-watch').ok);
+  assert.equal(before - g.company.cash, 30 * COMPANY_SITE.signing);
+  assert.equal(roundTrip(g).ownShipyardOnline(port), true);
+});
+
+test('SCX8 new craft do not consume parts until damaged and automatic supply respects its ceiling', () => {
+  const { game, ship, posts } = newCarrierGame();
+  const action = staffCarrier(game, posts);
+  assert.ok(action('buy-craft', 'flint').ok);
+  volunteerWatch(game);
+  play(game, 7);
+  assert.equal(ship.hands.parts, 6);
+  assert.equal(ship.hangar.craft[0].stored.compartments.hull, 82);
+  ship.hands.food = ship.hands.water = 0;
+  const other = roundTrip(game);
+  other.ship.hands.auto = false;
+  play(game, 1);
+  play(other, 1);
+  assert.ok(ship.hands.food > 0 && ship.hands.water > 0);
+  assert.ok(other.company.cash - game.company.cash > 0 && other.company.cash - game.company.cash <= 3000);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

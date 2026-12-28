@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.5)
+## 1. Where things stand (v3.7.6)
+
+[Ship’s companies and colony charters](SHIP-COMPANIES-v3.7.6.md) adds delayed compact craft, support watches, paid flight repairs, promotion, station staffing and settlement policy. Next, compare full-cost carrier work across longer schedules and test the effects of migration on multi-colony supply routes.
 
 [Equipment and playtest](PLAYTEST-v3.7.5.md) adds founder training, personal gear, salvage finds, specialist pricing, contract downside, freight warnings and eight company distinctions. The offline build is ready for a first desktop playtest. Next measure long-term earnings after replacing ships, investigate private frontier transport costs, and improve the tactical plot and regional art.
 

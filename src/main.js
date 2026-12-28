@@ -254,6 +254,7 @@ const handlers = {
   'combat-sortie': (arg) => commit(session.launchCombatSortie(...arg.split('|'))),
   'combat-recall': (arg) => commit(session.recallCombatSortie(...arg.split('|'))),
   'battle-order': ({ id, order, target }) => commit(session.setBattleOrder(id, order, target)),
+  'ship-watch': input => commit(session.watchAction(...input.split('|'))),
   'fleet-deck': (input) => {
     const [carrier, command, ...args] = typeof input === 'string' ? input.split('|') : [input.carrier, input.command, ...input.args];
     commit(session.fleetDeckAction(carrier, command, ...args));

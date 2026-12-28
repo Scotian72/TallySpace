@@ -1,3 +1,4 @@
+import { finishCraftOrders } from './helpers.mjs';
 // Usage: node tools/run-bot.mjs [days=730] [runsPerShip=5] [style=careful|reckless] [difficulty=normal] [start=classic|derelict]
 // Plays sandboxed games with the autoplay bot and prints a balance summary.
 import { CURRENCY_PLURAL, CURRENCY_CODE, formatTallies } from '../src/currency.js';
@@ -36,6 +37,7 @@ function carrierFixture(seed, difficulty) {
   must('buy-craft', 'flint');
   must('buy-craft', 'gull');
   must('buy-craft', 'gull');
+  finishCraftOrders(game);
   for (const [index, id] of ['RC-1', 'RC-2', 'RC-3'].entries()) {
     must('craft-seat', id, 'pilot', posts[2 + index * 2]);
     if (index) must('craft-seat', id, 'specialist', posts[3 + index * 2]);
@@ -234,7 +236,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
     if (carrierCommand) console.log(`   Carrier formation · ${r.radioOrders} direct radio orders · ${r.remoteBattles} engagements settled`);
     if (carrier) {
       const { screen, scout, rescue } = r.carrierLaunches;
-      console.log(`   Carrier launches · ${screen} screen · ${scout} scout · ${rescue} rescue · ${r.flightDeck.losses} craft lost`);
+      console.log(`   Carrier launches · ${screen} screen · ${scout} scout · ${rescue} rescue · ${r.flightDeck.losses} craft lost · ${r.supportCrew} supporting · ${r.watchDepartures} quit`);
     }
   }
   const avg = (k) => Math.round(rows.reduce((s, r) => s + (r[k] ?? 0), 0) / rows.length);

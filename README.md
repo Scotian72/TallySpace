@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your best friend share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.7.5**. See [equipment, ship balance and offline play](docs/PLAYTEST-v3.7.5.md), [crew service and hiring trials](docs/CREW-SERVICE-v3.7.4.md), [materials, claim transfers and freight trials](docs/MATERIALS-v3.7.3.md), [captain orders and 20-year trials](docs/MINING-ORDERS-v3.7.2.md), [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.7.6**. See [ship crews and colony laws](docs/SHIP-COMPANIES-v3.7.6.md), [equipment, ship balance and offline play](docs/PLAYTEST-v3.7.5.md), [crew service and hiring trials](docs/CREW-SERVICE-v3.7.4.md), [materials, claim transfers and freight trials](docs/MATERIALS-v3.7.3.md), [captain orders and 20-year trials](docs/MINING-ORDERS-v3.7.2.md), [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -297,6 +297,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.7.6 — Ship’s companies and colony charters
+
+Order a Flint or Gull ahead of time, hire large watches from Ship or Fleet and stock their mess. Captains recommend individual hands for named berths. The frontier machine shop and Kiln Anchorage need workers to stay open. On the Bridge, set immigration, working hours and payroll taxes separately for each colony.
 
 ### v3.7.5 — Personal equipment and the company record
 

@@ -1,3 +1,5 @@
+import * as Civic from './CivicLife.js';
+import * as Watches from './ShipCompanies.js';
 import { HQ_RULES } from '../data/companyHq.js';
 import { COMPANY_SITE } from '../data/companyDevelopment.js';
 import { OUTPOST_RULES } from '../data/frontierOutpost.js';
@@ -16,7 +18,7 @@ const loanInterval = 7;
 export function cashProjection(s, days = 14) {
   const lease = s.companyHq.active;
   const shoreWages = (lease?.crew ?? []).reduce((sum, person) => sum + s.crewDailyPay(person), 0);
-  const wages = s.dailyWages + s.fleetWages + partyWages(s) + shoreWages;
+  const wages = Watches.fleetPay(s) + s.dailyWages + s.fleetWages + partyWages(s) + shoreWages;
   const lessons = (lease?.crew ?? []).flatMap((person) => person.isFit && person.career?.course
     ? [TRAINING_PORTS[person.career.course.port].days - person.career.course.attended] : []);
   const teachingDays = Math.max(0, ...lessons);
@@ -34,7 +36,7 @@ export function cashProjection(s, days = 14) {
   let arrears = lease?.arrears ?? 0;
   let stationDue = s.development?.due;
   const projects = Object.values(s.outposts?.projects ?? {}).filter(({ opened }) => opened).map((project) => ({
-    opened: project.opened, colonyOpened: project.colony?.opened, arrears: project.arrears,
+    weekly: Civic.payroll(project).weekly, opened: project.opened, colonyOpened: project.colony?.opened, arrears: project.arrears,
     stationOpening: project.station?.opened ?? (project.station?.started ? project.station.started + STATION_RULES.days : Infinity)
   }));
   let upkeepArrears = s.development?.arrears ?? 0;
@@ -60,10 +62,10 @@ export function cashProjection(s, days = 14) {
       upkeepArrears = 0;
       stationDue += COMPANY_SITE.cycle;
     }
-    for (const { opened, stationOpening, colonyOpened, arrears: siteArrears } of projects) {
+    for (const { weekly, opened, stationOpening, colonyOpened, arrears: siteArrears } of projects) {
       if (day === s.day + 1) station += siteArrears;
       if (day <= opened || (day - opened) % OUTPOST_RULES.cycle !== 0) continue;
-      station += day >= stationOpening ? STATION_RULES.upkeep : OUTPOST_RULES.upkeep;
+      station += day >= stationOpening ? weekly : OUTPOST_RULES.upkeep;
       if (colonyOpened && day >= colonyOpened) station += COLONY_RULES.upkeep;
     }
     const dockFees = ships.reduce((total, ship) => total + (day >= ship.dockFrom

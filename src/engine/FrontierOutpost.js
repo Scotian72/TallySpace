@@ -85,7 +85,7 @@ function loadProject(s, book, saved, assigned) {
   const started = dayValue(saved.started, s.day);
   const opened = started ? dayValue(saved.opened, s.day) : null;
   const project = { port, filed, started, opened,
-    arrears: opened ? limit(saved.arrears, s.day * (STATION_RULES.upkeep + COLONY_RULES.upkeep)) : 0, online: Boolean(opened && saved.online && !saved.arrears),
+    arrears: opened ? limit(saved.arrears, s.day * (STATION_RULES.upkeep + 144 + COLONY_RULES.upkeep)) : 0, online: Boolean(opened && saved.online && !saved.arrears),
     workDays: opened ? limit(saved.workDays, s.day) : 0, spending: limit(saved.spending, Number.MAX_SAFE_INTEGER),
     deliveries: limit(saved.deliveries, s.day * (R.supplierLimit + 6)), orders: {},
     receipts: Array.isArray(saved.receipts) ? saved.receipts.filter((line) => typeof line === 'string').slice(0, receiptLimit).map((line) => line.slice(0, 220)) : [] };

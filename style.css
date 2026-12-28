@@ -1336,3 +1336,20 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .yard-compare__quote .ship-profile{height:122px;background:#091323}
 .yard-verdict{background:#102c3b;border-left:3px solid #54d6d0;padding:12px;line-height:1.5;color:#e5f6fe}
 @media(max-width:600px){.yard-compare__quote .ship-profile{height:94px}}
+
+/* Ship watches and colony laws are also touch controls on a narrow bridge. */
+[data-action="ship-watch"], [aria-label="Colony charter"] button {
+  min-height: 34px;
+  padding: .4rem .65rem;
+  white-space: normal;
+}
+[aria-label="Colony charter"] button:disabled:not([title="In force"]) { opacity: .55; }
+[aria-label="Colony charter"] button[title="In force"] {
+  opacity: 1;
+  background: #123c50;
+  box-shadow: inset 0 0 0 1px #41cde2;
+  color: #c8f8ff;
+}
+@media (max-width: 660px) {
+  [data-action="ship-watch"], [aria-label="Colony charter"] button { min-height: 44px; }
+}

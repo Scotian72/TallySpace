@@ -4,10 +4,10 @@ export const HULL_TIERS = {
   1: { label: 'Embarked craft', crew: '1–3', role: 'Fighters, scouts and utility boats with local endurance.' },
   2: { label: 'Cutter', crew: '3–8', role: 'Light independent ships with limited fitting space.' },
   3: { label: 'Frigate and transport', crew: '10–20', role: 'Independent workhorses such as the Petrel, with room for one compact craft if fitted.' },
-  4: { label: 'Cruiser', crew: '15–40', role: 'Larger escorts, logistics ships and light carriers with up to three craft.' },
-  5: { label: 'Capital ship', crew: '30+', role: 'Line ships and heavy command hulls.' },
-  6: { label: 'Fleet carrier', crew: 'Dedicated flight deck', role: 'Multiple wings with dedicated deck crews and recovery stores.' },
-  7: { label: 'Orbital installation', crew: 'Shore roster', role: 'Permanent stations, orbital factories and private yards.' }
+  4: { label: 'Cruiser', crew: '52–108 including support', role: 'Larger escorts, logistics ships and light carriers with up to three craft.' },
+  5: { label: 'Capital ship', crew: '112–156 support plus officers', role: 'Line ships and heavy command hulls.' },
+  6: { label: 'Fleet carrier', crew: '240 support plus officers and pilots', role: 'Multiple wings with dedicated deck crews and recovery stores.' },
+  7: { label: 'Orbital installation', crew: '48 orbital workers', role: 'Permanent stations, orbital factories and private yards.' }
 };
 
 export const HULL_LAYOUTS = {

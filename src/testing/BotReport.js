@@ -66,6 +66,8 @@ export function finalizeBotReport(report, session) {
   report.protectionIncome = session.stats.protectionIncome ?? 0;
   report.bountyDefections = session.stats.bountyDefections ?? 0;
   report.fleetRecovered = session.stats.fleetRecovered ?? 0;
+  report.supportCrew = (session.ship.hands?.service ?? 0) + (session.ship.hands?.deck ?? 0);
+  report.watchDepartures = session.ship.hands?.quit ?? 0;
   report.flightDeck = { sorties: st.wingSorties ?? 0, scouts: st.wingScouts ?? 0, losses: st.wingLosses ?? 0 };
   report.robotics = { units: session.robotics.units.length, dutyDays: st.robotDutyDays ?? 0,
     repairs: st.robotRepairPoints ?? 0, crewProtected: st.robotCrewProtected ?? 0,

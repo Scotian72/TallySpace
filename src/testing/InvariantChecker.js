@@ -25,6 +25,7 @@ import { unchartedProblems } from '../engine/Uncharted.js';
 import { outpostProblems } from '../engine/FrontierOutpost.js';
 import { freightProblems } from '../engine/FrontierFreight.js';
 import { wageProblems } from '../engine/WageArrears.js';
+import { watchProblems } from '../engine/ShipCompanies.js';
 import { hangarProblems } from '../engine/Hangar.js';
 import { roboticsProblems } from '../engine/Robotics.js';
 import { contactProblems } from '../engine/Contacts.js';
@@ -95,8 +96,9 @@ export function runInvariantChecks(ctx) {
     failures.push(...fleetCommandProblems(session));
     failures.push(...assistanceProblems(session), ...publicDistressProblems(session));
     failures.push(...recoveryProblems(session), ...debtProblems(session), ...pursuitProblems(session), ...fittingProblems(session), ...miningProblems(session), ...industryProblems(session), ...businessProblems(session), ...expeditionProblems(session), ...unchartedProblems(session), ...wageProblems(session));
-    failures.push(...hangarProblems(session));
+    failures.push(...hangarProblems(session), ...watchProblems(session.ship));
     for (const entry of session.fleet) {
+      failures.push(...watchProblems(entry.ship));
       if (entry.ship.hangar) failures.push(...hangarProblems(session.fleetView(entry)));
     }
     const fight = session.pendingCombat;

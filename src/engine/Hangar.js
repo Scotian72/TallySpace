@@ -95,6 +95,12 @@ export function loadBay(s, raw) {
   const next = [...slots].map((id) => Number(id.slice(3)) + 1);
   bay.nextRackId = Math.max(1, within(raw.nextRackId, 9999999, 1), ...next);
   bay.craft = bay.craft.filter((item) => item.state !== 'empty' && (held(item) || deployedCraft(s, item) || hasRecoveryCase(s, item)));
+  if (bay.refit && Array.isArray(raw.orders)) {
+    const orders = raw.orders.filter(o => o && Object.hasOwn(SMALL_CRAFT, o.kind) && typeof o.kind === 'string'
+      && Object.hasOwn(systemById, o.yard) && systemById[o.yard].yard && typeof o.yard === 'string'
+      && within(o.due, s.day + SMALL_CRAFT[o.kind].buildDays)).slice(0, Math.max(0, rackLimit(s) - bay.craft.length));
+    if (orders.length) bay.orders = orders.map(({ kind, yard, due }) => ({ kind, yard, due }));
+  }
   if (bay.state === 'deployed' && !deployedCraft(s, bay) && !hasRecoveryCase(s, bay)) {
     Object.assign(bay, { state: 'empty', fleetId: null, stored: null, accounts: null });
   }
@@ -163,6 +169,7 @@ export function unberthSkiff(s) {
 }
 
 export function tradeInFlightDeckBlocker(s) {
+  if (s.ship.hangar?.orders?.length) return 'Collect pending flight deck orders before trading this ship.';
   if (wingDepartureBlocker(s.ship)) return wingDepartureBlocker(s.ship);
   const count = stowedCraft(s).length;
   if (!count) return null;
@@ -305,7 +312,7 @@ function purchaseBlocker(s, spec) {
   if (!spec) return 'Choose a compact craft.';
   if (!bay?.refit) return 'Fit the flight deck first.';
   if (!atYard(s)) return 'Dock at a shipyard to buy a craft.';
-  if (bay.craft.length >= rackLimit(s)) return 'All compact racks are reserved. Sell a craft to free one.';
+  if (bay.craft.length + (bay.orders?.length ?? 0) >= rackLimit(s)) return 'All compact racks are reserved. Sell a craft to free one.';
   return s.company.cash < spec.price ? 'The account cannot cover this craft.' : null;
 }
 
@@ -332,18 +339,36 @@ export function buyCraft(s, kind) {
   const blocker = purchaseBlocker(s, spec);
   if (blocker) return s.say(blocker, false);
   const bay = s.ship.hangar;
+  spend(s, spec.price);
+  const due = s.day + spec.buildDays;
+  (bay.orders ??= []).push({ kind, yard: s.ship.location, due });
+  return s.say(`${spec.name} ordered. Collect at ${systemById[s.ship.location].name} from day ${due}.`);
+}
+
+export function collectOrders(s, ship) {
+  const bay = ship.hangar;
+  if (!bay?.orders?.length || ship.travelPlan) return;
+  bay.orders = bay.orders.filter(({ kind, yard, due }) => {
+    if (ship.location !== yard || s.day < due) return true;
+    deliverCraft(s, ship, SMALL_CRAFT[kind]);
+    return false;
+  });
+  if (!bay.orders.length) delete bay.orders;
+}
+
+function deliverCraft(s, ship, spec) {
+  const bay = ship.hangar;
   const serial = bay.nextRackId++;
   const name = `${spec.defaultName} ${serial}`;
   const suffix = `-R${serial}`;
-  const registry = `${s.ship.registry.slice(0, 30 - suffix.length)}${suffix}`;
-  const stored = craftRecord({ name, registry, acquiredDay: s.day, historyLog: [`Day ${s.day}: Delivered to ${s.ship.name}.`] }, s.day, spec);
-  spend(s, spec.price);
+  const registry = `${ship.registry.slice(0, 30 - suffix.length)}${suffix}`;
+  const stored = craftRecord({ name, registry, acquiredDay: s.day, historyLog: [`Day ${s.day}: Delivered to ${ship.name}.`] }, s.day, spec);
   bay.craft.push({
     id: `RC-${serial}`, name, registry: stored.registry, templateId: spec.id, hullClass: spec.name, state: 'berthed',
     fleetId: null, stored, roles: { pilot: null, ...(spec.seats === 2 ? { specialist: null } : {}) }, readyDay: 0, accounts: null
   });
   s.stats.shipsOwned = (s.stats.shipsOwned ?? 1) + 1;
-  return s.say(`${name} delivered. Assign ${spec.seats === 1 ? 'a pilot' : 'a pilot and systems officer'} in the hangar.`);
+  s.log(`${name} delivered to ${ship.name}. Assign ${spec.seats === 1 ? 'a pilot' : 'a pilot and systems officer'} in the hangar.`);
 }
 
 export function assignSeat(s, id, role, name) {
@@ -451,6 +476,7 @@ export function deckView(s) {
   if (!bay) return null;
   const quote = s.ship.design?.frame === 'petrel' && !s.isFleetView ? s.quoteYardRefit('mission', 'deck') : null;
   return {
+    orders: (bay.orders ?? []).map(o => ({ ...o, port: systemById[o.yard].name, name: SMALL_CRAFT[o.kind].name })),
     refit: bay.refit, refitCost: quote?.price ?? DECK_RULES.price, refitDays: quote?.days,
     refitBlocker: quote ? quote.blocker : refitBlocker(s), limit: rackLimit(s), capital: wingView(s),
     offers: Object.values(SMALL_CRAFT).map((spec) => ({ ...spec, blocker: purchaseBlocker(s, spec) })),
@@ -490,7 +516,7 @@ export function hangarView(s) {
 
 export function hangarProblems(s) {
   const slots = carrierCraft(s);
-  if (slots.length > rackLimit(s) + Number(s.ship.hangar?.templateId === SKIFF.id) || new Set(slots.map(({ registry }) => registry)).size !== slots.length
+  if (slots.length + (s.ship.hangar?.orders?.length ?? 0) > rackLimit(s) + Number(s.ship.hangar?.templateId === SKIFF.id) || new Set(slots.map(({ registry }) => registry)).size !== slots.length
     || slots.some((bay) => !['berthed', 'deployed', 'empty'].includes(bay.state)
       || (bay.state === 'berthed') !== Boolean(bay.stored)
       || (bay.state === 'berthed' && deployedCraft(s, bay)))) return [s.ship.name + ' hangar does not match the fleet roster'];

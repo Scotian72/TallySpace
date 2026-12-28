@@ -205,7 +205,7 @@ export function quoteYardRefit(s, slot, part) {
     ?? (s.taskFleetFor('flagship') ? 'Remove the ship from its fleet before refitting.' : null)
     ?? partYardBlocker(selected, s.ship.location, s)
     ?? designFitBlocker(design)
-    ?? (!designRacks(design) && s.ship.hangar?.craft?.length ? 'Clear the deck before removing it.' : null)
+    ?? (!designRacks(design) && (s.ship.hangar?.orders?.length || s.ship.hangar?.craft?.length) ? 'Clear the deck before removing it.' : null)
     ?? (s.company.crew.length > stats.maxCrew ? 'The crew needs more bunks.' : null)
     ?? (Trade.holdUsed(s) > cargo ? 'Unload the excess cargo before changing this component.' : null)
     ?? (s.company.cash < price ? 'The company cannot cover this refit.' : null);
@@ -231,7 +231,7 @@ export function completeComponentRefit(s, ship, work) {
   const stats = designStats(design);
   const cargo = s.getCargoCapacity() + stats.cargoTotal - designStats(old).cargoTotal;
   if (Trade.holdUsed(s) > Math.max(0, cargo) || s.company.crew.length > stats.maxCrew
-    || (!designRacks(design) && ship.hangar?.craft?.length)) {
+    || (!designRacks(design) && (ship.hangar?.orders?.length || ship.hangar?.craft?.length))) {
     if (work.readyDay === s.day) s.log('The yard needs the excess cargo, crew or embarked craft removed before completing the refit.');
     return false;
   }

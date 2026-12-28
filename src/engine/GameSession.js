@@ -1,3 +1,4 @@
+import * as Watches from './ShipCompanies.js';
 import { loadRecord } from './CompanyRecord.js';
 import { protectedDays } from '../data/fieldEquipment.js';
 import { fieldAction, loadStores, restoreEquipment } from './FieldEquipment.js';
@@ -409,6 +410,7 @@ export default class GameSession {
       const { captainIndex, ...fields } = deepCopy(r);
       const ship = Object.assign(new Ship({ name: fields.name }), fields);
       restoreVoyageStores(ship);
+      Watches.restoreHands(ship);
       restoreHullService(ship, s.day, false);
       if (ship.boardingKit) ship.boardingKit = boardingKit(ship);
       if (fields.operations) ship.operations = loadOperations(fields.operations, s.day);
@@ -1517,6 +1519,8 @@ export default class GameSession {
   getFrontierWorkReports(region) { return FrontierWork.frontierWorkView(this, region); }
   getFleetReliefView() { return FleetRelief.reliefView(this); }
   getShipRecoveryView() { return ShipRecovery.recoveryView(this); }
+  watchView(id) { return Watches.watchView(this, id); }
+  watchAction(id, action) { return this.guard() ?? Watches.watchAction(this, id, action); }
   getHangarView() { return Hangar.hangarView(this); }
   getFlightDeckView(carrier = FleetCommand.FLAGSHIP) {
     if (carrier === FleetCommand.FLAGSHIP) return Hangar.deckView(this);
@@ -1795,7 +1799,7 @@ export default class GameSession {
     const mods = this.getModifiers();
     const { value, actor } = this.getContractSkill(contract);
     const captainCmd = this.ship.captain?.effectiveSkill('command') ?? 40;
-    let chance = 80 - contract.risk * 0.55 + (value - 55) * 0.45 + (captainCmd - 55) * 0.2 + (this.reputation - 20) * 0.06;
+    let chance = 80 - Watches.shortage(this.ship) * 18 - contract.risk * 0.55 + (value - 55) * 0.45 + (captainCmd - 55) * 0.2 + (this.reputation - 20) * 0.06;
     chance += modValue(mods, 'success') + modValue(mods, `success_${contract.type}`);
     chance += credentialOdds(this.company.crew, contract, actor);
     chance += Work.combatOdds(this, contract) + (contract.successAdj ?? 0) + Demand.protectionBonus(this, contract);
@@ -1882,11 +1886,11 @@ export default class GameSession {
     const chance = this.getSuccessChance(contract);
     const fuel = this.getVoyageFuel(days);
     const fuelCost = fuel * this.fuelPriceAt(this.ship.location);
-    const wages = (this.dailyWages + (this.isFleetView ? 0 : Derelict.partyWages(this))) * days;
+    const wages = (this.dailyWages + Watches.wages(this.ship) + (this.isFleetView ? 0 : Derelict.partyWages(this))) * days;
     const toll = Regions.tollFor(this, contract.origin, contract.destination);
     const robotCost = this.isFleetView ? 0 : Robotics.voyageCost(this, days);
     const provisions = this.getProvisionQuote(contract.destination, days);
-    const provisionCost = provisions?.cost ?? 0;
+    const provisionCost = (provisions?.cost ?? 0) + Watches.rationEstimate(this, this.ship, days);
     const pPartial = Math.min(0.2, 1 - chance / 100);
     const pFail = Math.max(0, 1 - chance / 100 - pPartial);
     const warrant = Warrants.isWarrant(contract);
@@ -1959,7 +1963,7 @@ export default class GameSession {
     });
     const recommendation = offers.filter(({ quote, net }) => !quote.blocker && !quote.illegal && net > 0)
       .sort((a, b) => b.quote.chance - a.quote.chance || a.quote.days - b.quote.days || b.net - a.net)[0] ?? null;
-    const idleCosts = this.dailyWages + this.fleetWages + this.getDockFee() + Fleet.fleetDockFees(this) + this.officeDailyCosts;
+    const idleCosts = Watches.fleetPay(this) + this.dailyWages + this.fleetWages + this.getDockFee() + Fleet.fleetDockFees(this) + this.officeDailyCosts;
     const paymentDay = this.loan.nextDueDay;
     const payment = Math.min(this.loan.weeklyPayment, Math.ceil(this.loan.balance));
     const cashAfterPayment = this.company.cash - idleCosts * Math.max(0, paymentDay - this.day) - payment;
@@ -2268,6 +2272,8 @@ export default class GameSession {
     const watch = beginWatches(this);
     Characters.expireWaypointBerths(this);
     this.runDailySimulation();
+    Hangar.collectOrders(this, this.ship);
+    for (const e of this.fleet) Hangar.collectOrders(this, e.ship);
     finishWatches(this, watch);
     if (this.derelict?.endedDay && !this.derelict.stableDay && this.getCompanyGoal()?.reached) {
       this.derelict.stableDay = this.day;
@@ -2378,6 +2384,8 @@ export default class GameSession {
       ...(Derelict.isAdrift(this) ? this.derelict.crew.map((person) => ({ person, wage: person.wage })) : [])
     ];
     Wages.payCurrentWages(this, wages);
+    Watches.advanceWatch(this, ship);
+    for (const e of this.fleet) Watches.advanceWatch(this, e.ship, e);
     recordOperations(ship, this.day, { costs: flagshipWages });
     Mining.recordFlagshipCost(this, 'payroll', flagshipWages);
     this.recordTaskFleetCost(FleetCommand.FLAGSHIP, flagshipWages);
@@ -2425,7 +2433,7 @@ export default class GameSession {
     if (company.crew.some((c) => !c.isFounder && c.morale <= 12)) this.log('Desertion warning: someone is close to quitting.');
 
     // Wear and tear.
-    const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult') * ageWearMultiplier(this.ship, this.day);
+    const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult') * ageWearMultiplier(this.ship, this.day) * (1 + 2 * Watches.shortage(ship));
     if (!serviceBlocker(ship) && rng.next() < wearChance && ship.overhauledDay !== day) {
       const part = rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']);
       const wear = ship.applyCompartmentDamage(part, rng.int(1, 3));
@@ -2793,7 +2801,11 @@ export default class GameSession {
     const unpaid = this.getWageArrears().total;
     if (unpaid) alerts.push({ level: 'critical', message: `Crew owed ${formatTallies(unpaid)}. Review back pay in Finances.` });
     if (!Debt.inDefault(this) && loan.strikes > 0) alerts.push({ level: 'warning', message: `${loan.strikes} missed payment strikes of ${DIFFICULTIES[this.difficulty].strikeLimit} before default.` });
-    if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing ${formatTallies(this.dailyWages + Derelict.partyWages(this) + this.getDockFee())}/day` });
+    for (const host of [ship, ...this.fleet.map(e => e.ship)]) {
+      const message = Watches.watchAlert(host);
+      if (message) alerts.push({ level: 'warning', message });
+    }
+    if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing ${formatTallies(this.dailyWages + Watches.wages(this.ship) + Derelict.partyWages(this) + this.getDockFee())}/day` });
     if (ship.integrity < 35) alerts.push({ level: 'critical', message: `Hull at ${ship.integrity}% — ${ship.integrity < 20 ? 'cannot launch' : 'repair soon'}` });
     if (company.crew.some((c) => c.fatigue >= 80)) alerts.push({ level: 'warning', message: 'Crew exhausted — give them shore leave' });
     if (company.crew.some((c) => !c.isFounder && c.morale <= 20)) alerts.push({ level: 'warning', message: 'Someone is close to quitting' });
@@ -2811,7 +2823,7 @@ export default class GameSession {
     const fleetFees = Fleet.fleetDockFees(this);
     const officeCosts = this.officeDailyCosts;
     const partyWages = Derelict.partyWages(this);
-    const dailyBurn = dailyWages + partyWages + dockFee + loanDaily + fleetWages + fleetFees + officeCosts;
+    const dailyBurn = Watches.fleetPay(this) + dailyWages + partyWages + dockFee + loanDaily + fleetWages + fleetFees + officeCosts;
     const income10 = this.getRecentSum('income');
     const spend10 = ['wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense'].reduce((s, k) => s + this.getRecentSum(k), 0);
 

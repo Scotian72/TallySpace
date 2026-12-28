@@ -16,6 +16,8 @@ const dayOf = (value, ceiling) => Number.isSafeInteger(value) && value > 0 && va
 const amount = (value, cap = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && value >= 0 ? Math.min(value, cap) : 0;
 const stockBook = () => Object.fromEntries(goods.map((good) => [good, 0]));
 const reportLimit = 12;
+const staffTarget = book => book.stage < SITE.stationStage ? 0 : book.stage === SITE.work.length ? SITE.yardStaff : SITE.stationStaff;
+const staffed = book => (book.staff ?? staffTarget(book)) >= staffTarget(book) * 0.8;
 const staged = (s) => !s.ship.travelPlan && s.ship.location === SITE.port;
 
 export function newDevelopment() {
@@ -32,6 +34,7 @@ export function loadDevelopment(s, raw) {
   if (book.stage >= SITE.stationStage) {
     book.due = dayOf(raw.due, s.day + SITE.cycle) ? raw.due : s.day + SITE.cycle;
     book.arrears = amount(raw.arrears);
+    book.staff = raw.staff == null ? staffTarget(book) : amount(raw.staff, staffTarget(book));
   }
   if (book.stage < SITE.work.length && dayOf(raw.work?.opened, s.day)) {
     book.work = { opened: raw.work.opened, elapsed: amount(raw.work.elapsed, SITE.work[book.stage].days - 1) };
@@ -55,8 +58,8 @@ export function loadDevelopment(s, raw) {
 export const developmentAssignment = (s, id) => s.development?.supply?.id === id ? s.development.supply : null;
 export const ownsStation = (s, port) => port === SITE.port && s.development?.stage >= SITE.stationStage;
 export const stationUpkeep = (s) => s.development?.stage === SITE.work.length ? SITE.yardUpkeep : SITE.upkeep;
-export const ownsShipyard = (s, port) => ownsStation(s, port) && s.development.stage === SITE.work.length && !s.development.arrears;
-export const stationOnline = (s, port) => ownsStation(s, port) && !s.development.arrears;
+export const ownsShipyard = (s, port) => ownsStation(s, port) && s.development.stage === SITE.work.length && staffed(s.development) && !s.development.arrears;
+export const stationOnline = (s, port) => ownsStation(s, port) && staffed(s.development) && !s.development.arrears;
 
 function note(s, text) {
   s.development.receipts.unshift({ day: s.day, text });
@@ -150,6 +153,14 @@ export function developmentAction(s, action, value) {
     Trade.recoverCargo(s, 'metals', 1, embedded - partsCost);
     note(s, 'The company yard stripped four units of salvaged tech into two parts and one metal.');
     return s.say('Recovered two parts and one metal from the salvage batch.');
+  }
+  if (action === 'hire-watch') {
+    const open = staffTarget(book) - (book.staff ?? 0);
+    if (open <= 0 || book.arrears || s.company.cash < open * SITE.signing) return s.say('Clear arrears and cover signing pay for the vacancies.', false);
+    spend(s, open * SITE.signing);
+    book.staff = staffTarget(book);
+    note(s, open + ' workers joined the Kiln watch.');
+    return s.say('Kiln Anchorage fully staffed.');
   }
   if (action === 'pay-upkeep') {
     if (!book.arrears || s.company.cash < book.arrears) return s.say('The company cannot clear a maintenance balance right now.', false);
@@ -248,7 +259,9 @@ export function advanceDevelopment(s) {
   }
   if (book.work && book.work.opened < s.day && ++book.work.elapsed >= SITE.work[book.stage].days) {
     const stage = SITE.work[book.stage];
+    const vacancies = staffTarget(book) - (book.staff ?? staffTarget(book));
     book.stage++;
+    if (staffTarget(book)) book.staff = staffTarget(book) - vacancies;
     book.work = null;
     if (ownsStation(s, SITE.port) && !book.due) book.due = s.day + SITE.cycle;
     note(s, stage.name + ' opened at Kiln Anchorage.');
@@ -260,7 +273,9 @@ export function advanceDevelopment(s) {
       spend(s, book.arrears);
       book.arrears = 0;
     } else {
-      note(s, 'The station is on standby. The company could not cover its maintenance bill.');
+      const current = book.staff ?? staffTarget(book);
+      book.staff = Math.max(0, current - Math.ceil(staffTarget(book) / 8));
+      note(s, 'Maintenance bill unpaid. ' + (current - book.staff) + ' workers left Kiln Anchorage.');
     }
   }
 }
@@ -278,6 +293,7 @@ export function developmentView(s) {
   const logistics = officerOnDuty(s, 'logistics');
   return { ...book, port: SITE.port, stages: SITE.work, suppliers: SITE.suppliers, stand, filingFee: SITE.filingFee,
     fileBlocker: readyForFiling(s), buildBlocker: workBlocker(s), logistics: logistics?.name ?? null,
+    staff: book.staff ?? staffTarget(book), complement: staffTarget(book), signing: SITE.signing,
     upkeep: stationUpkeep(s), ownsStation: ownsStation(s, SITE.port), yardOnline: ownsShipyard(s, SITE.port), reclaimBlocker: reclaimBlocker(s), needs: needs(book),
     cargo: goods.map((good) => ({ good, quantity: stand ? Math.min(transferable(book, good), s.market.hold[good]?.qty ?? 0) : 0 })),
     candidates: book.filed && !book.supply && logistics ? s.fleet.map((entry) => ({ id: entry.id, name: entry.ship.name, blocker: eligible(s, entry) })) : [] };

@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.5.** [Playtest notes](docs/PLAYTEST-v3.7.5.md) cover founder progression, personal equipment, independent salvage rolls, yard quotes, patrol costs, freight timing, eight career distinctions and portable packaging. Preserve the existing save version. Check the buyer budget, inactive crew and remote fleet before changing equipment. Run `node tools/field-trials.mjs 10` for paired year-one careers and `node tools/yard-audit.mjs 10` for matched quotes.
+**Current build, v3.7.6.** [Ship’s companies and colony charters](docs/SHIP-COMPANIES-v3.7.6.md) covers time to build craft, support watches, promotion, staffing and migration. Run `node tools/run-tests.mjs --suites=SCX,FD,CAP` for focused checks.
+
+**v3.7.5.** [Playtest notes](docs/PLAYTEST-v3.7.5.md) cover founder progression, personal equipment, independent salvage rolls, yard quotes, patrol costs, freight timing, eight career distinctions and portable packaging. Preserve the existing save version. Check the buyer budget, inactive crew and remote fleet before changing equipment. Run `node tools/field-trials.mjs 10` for paired year-one careers and `node tools/yard-audit.mjs 10` for matched quotes.
 
 **v3.7.4.** [Crew service](docs/CREW-SERVICE-v3.7.4.md) covers hiring, work credit and qualifications. Run `node tools/crew-careers.mjs` for matched assignments. Keep training at the point of real outcomes. Regular routes already settle as contracts. The v3.7.5 pass compares ship roles, economics and hull art.
 

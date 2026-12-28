@@ -9,6 +9,7 @@ export const COMPANY_SITE = {
   ],
   suppliers: { metals: 'tern-kilns', parts: 'bellows-station', food: 'cinder-pipeside' },
   lot: 32,
+  stationStaff: 72, yardStaff: 120, signing: 28,
   upkeep: 1550,
   yardUpkeep: 2600,
   stationStage: 2,

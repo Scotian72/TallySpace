@@ -1,3 +1,4 @@
+import * as Civic from './CivicLife.js';
 import { outputReserve } from './ResourcePlan.js';
 import { COLONY_RULES as R } from '../data/frontierColony.js';
 import { settlementPermit, STATION_WATCH_DAYS } from './Campaign.js';
@@ -20,7 +21,7 @@ const needs = (stock, bill) => Object.entries(bill).filter(([good, units]) => st
 const depotReady = (project) => project.online && project.station?.integrity >= STATION_RULES.minimumIntegrity;
 
 function fresh(s) {
-  return { planned: s.day, started: null, built: null, opened: null, landing: null, population: 0, health: 0, habitat: 100,
+  return { ...Civic.civicDefaults(), planned: s.day, started: null, built: null, opened: null, landing: null, population: 0, health: 0, habitat: 100,
     materials: inventory(R.build), stock: inventory(R.surface), nextShuttle: s.day + 1, lastShuttle: null, delivered: 0,
     nextFarm: null, nextQuarry: null, nextClinic: null, nextService: null, shortageDays: 0, shortages: [],
     quarry: true, exportEnabled: false, surfaceOre: 0, ore: 0, produced: 0, foodGrown: 0, manual: 0, sold: 0,
@@ -32,6 +33,7 @@ export function loadColony(s, project, saved) {
   const planned = day(saved?.planned, s.day);
   if (!project.station?.opened || !planned || planned < project.station.opened) return null;
   const colony = fresh(s);
+  Civic.restoreCivic(colony, saved);
   colony.planned = planned;
   colony.started = day(saved.started, s.day);
   if (colony.started < planned) colony.started = null;
@@ -132,6 +134,7 @@ function landingBlocker(s, project) {
   if (!colony.built) return 'Complete the surface habitat first.';
   const permit = settlementPermit(s, project);
   if (permit) return permit;
+  if (colony.opened && colony.arrivals === 'closed') return 'Reopen immigration to book a landing.';
   if (colony.landing) return 'A landing flight is already booked.';
   if (project.incidents?.local?.kind === 'habitat') return 'Repair the habitat pressure system before booking a landing.';
   if (colony.population >= Districts.capacity(colony, s.day)) return 'Housing is full. Build more housing to invite settlers.';
@@ -152,6 +155,7 @@ export function colonyAction(s, project, action, value, note, pay) {
     return s.say('Colony plan registered. Assign frontier suppliers to fill the orbital warehouse.');
   }
   if (!colony) return s.say('Open the orbital station and plan its surface colony first.', false);
+  if (['colony-arrivals', 'colony-tax', 'colony-charter'].includes(action)) return Civic.legislate(s, colony, action.slice(7), value, note);
   if (action === 'colony-build') {
     const blocker = assemblyBlocker(s, project);
     if (blocker) return s.say(blocker, false);
@@ -312,6 +316,7 @@ function advanceCommunity(s, project, colony, note) {
   colony.health = strain ? Math.max(0, colony.health - strain) : Math.min(100, colony.health + (clinicReady ? 4 : 1));
   colony.shortages = short;
   if (short.length) colony.shortageDays++;
+  Civic.populationDay(s, project, colony, Districts.capacity(colony, s.day), note);
   if (!wasShort && short.length) note(`The colony reported shortages of ${short.map((good) => GOODS[good].short.toLowerCase()).join(', ')}. Check the orbital deliveries and surface shuttle.`);
   if (wasShort && !short.length) note('Surface stocks recovered. All resident supply orders are being met.');
   if (s.day >= colony.nextFarm && stock.water >= daily + R.farm.water && colony.habitat >= 50) {

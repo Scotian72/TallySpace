@@ -1,3 +1,4 @@
+import * as Civic from './CivicLife.js';
 import { serviceExperience } from './CrewCareer.js';
 import { outputReserve, activeInputs } from './ResourcePlan.js';
 import { STATION_RULES as R } from '../data/frontierStation.js';
@@ -16,7 +17,7 @@ import { orbitalPermit } from './Campaign.js';
 const amount = (value, cap = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) ? Math.max(0, Math.min(value, cap)) : 0;
 const date = (value, cap) => amount(value, cap) === value && value > 0 ? value : null;
 const construction = (stock) => Object.fromEntries(Object.entries(R.construction).map(([good, cap]) => [good, amount(stock?.[good], cap)]));
-const initial = (day) => ({ planned: day, materials: construction(), started: null, opened: null, operatingDays: 0, integrity: 100, parts: 0, made: 0, manual: 0,
+const initial = (day) => ({ staff: Civic.STAFF, morale: 75, planned: day, materials: construction(), started: null, opened: null, operatingDays: 0, integrity: 100, parts: 0, made: 0, manual: 0,
   running: true, nextBatch: null, exportEnabled: false, buyer: R.export.budget, sold: 0, income: 0, lastBooked: 0,
   nextWarning: null, threat: null, repelled: 0, breaches: 0, reports: [] });
 
@@ -30,6 +31,8 @@ export function loadStation(raw, project, s, rivals) {
   book.opened = book.started ? date(raw.opened, s.day) : null;
   if (book.opened < book.started + R.days) book.opened = null;
   if (!book.opened) return book;
+  book.staff = Number.isSafeInteger(raw.staff) && raw.staff >= 0 && raw.staff <= Civic.STAFF ? raw.staff : Civic.STAFF;
+  book.morale = Number.isSafeInteger(raw.morale) && raw.morale >= 0 && raw.morale <= 100 ? raw.morale : 75;
   book.operatingDays = amount(raw.operatingDays, s.day - book.opened + 1);
   book.integrity = amount(raw.integrity, 100);
   book.parts = amount(raw.parts, R.factory.output);
@@ -60,7 +63,7 @@ export function stationTargets(project, pantry) {
   return pantry;
 }
 
-export const stationUpkeep = (project) => project.station?.opened ? R.upkeep : OUTPOST_RULES.upkeep;
+export const stationUpkeep = (project) => project.station?.opened ? Civic.payroll(project).weekly : OUTPOST_RULES.upkeep;
 
 export function setAsideMaterials(project) {
   const station = project.station;
@@ -101,6 +104,15 @@ export function stationAction(s, project, action, note, pay) {
     return s.say('Station construction authorized. The depot will keep supplying the site during assembly.');
   }
   if (!station?.opened) return s.say('Open the station first.', false);
+  if (action === 'station-staff') {
+    const { signing, vacancies } = Civic.payroll(project);
+    if (!vacancies || !project.online || s.company.cash < signing || station.morale <= 30)
+      return s.say('Need vacancies, working life support, morale over 30 and signing pay.', false);
+    pay(signing);
+    station.staff = Civic.STAFF;
+    note(vacancies + ' volunteers signed station contracts.');
+    return s.say('Orbital watch fully staffed.');
+  }
   if (action === 'station-factory') {
     station.running = !station.running;
     return s.say(station.running ? 'Machine shop scheduled to run.' : 'Machine shop paused. Shipments and station services continue.');
@@ -146,6 +158,7 @@ export function factoryBlocker(project) {
   const station = project.station;
   if (!station?.opened) return 'The machine shop is under construction.';
   if (station.integrity < R.minimumIntegrity) return 'Repair station damage to restart the machine shop.';
+  if (station.staff < 36) return 'Machine shop needs at least 36 station workers.';
   if (!station.running) return 'Production paused by the owner.';
   if (!project.online) return 'Waiting for the station to have supplies and paid upkeep.';
   if (project.stores.metals < R.factory.metals || project.stores.water < R.factory.water + R.factory.waterFloor)
@@ -244,6 +257,7 @@ export function advanceStation(s, project, rivals, note) {
     station.nextWarning = s.day + R.firstWarning;
     note('The orbital station and machine shop opened. Send factory inputs and post an armed watch.');
   }
+  Civic.stationWatch(s, project, note);
   if (station.threat && s.day >= station.threat.due) settleChallenge(s, project, station, note);
   if (!station.threat && s.day >= station.nextWarning) {
     const index = (station.repelled + station.breaches) % rivals.length;
@@ -287,7 +301,7 @@ export function stationView(s, project) {
   const station = project.station;
   if (!station) return { canPlan: true };
   const watch = guards(s, project).map(({ entry, rating, blocker }) => ({ id: entry.id, name: entry.ship.name, rating, blocker }));
-  return { ...station, assembly: R.assembly, days: R.days, manifest: R.construction, buildBlocker: upgradeBlocker(s, project),
+  return { ...station, payroll: Civic.payroll(project), assembly: R.assembly, days: R.days, manifest: R.construction, buildBlocker: upgradeBlocker(s, project),
     factory: R.factory, factoryBlocker: factoryBlocker(project), repair: R.repair, repairBlocker: station.opened ? repairBlocker(s, project) : null,
     canCollect: accessible(s, project) && Trade.holdFree(s) > 0 && station.parts > outputReserve(project,'parts'),
     watch, strength: watchStrength(project, watch.reduce((total, guard) => total + (guard.blocker ? 0 : guard.rating), 0)) };

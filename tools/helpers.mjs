@@ -1,3 +1,4 @@
+import { collectOrders } from '../src/engine/Hangar.js';
 import GameSession from '../src/engine/GameSession.js';
 import Ship from '../src/engine/Ship.js';
 import { addUnberthedShip } from '../src/engine/Fleet.js';
@@ -288,6 +289,7 @@ export function newCarrierCommandGame({ seed = 6302, difficulty, hulls = ['warde
   must(game.fleetDeckAction(entry.id, 'deck-post', 'chief', posts[0]));
   must(game.fleetDeckAction(entry.id, 'deck-post', 'technician', posts[1]));
   must(game.fleetDeckAction(entry.id, 'buy-craft', 'flint'));
+  finishCraftOrders(game, entry.ship);
   must(game.fleetDeckAction(entry.id, 'craft-seat', 'RC-1', 'pilot', posts[2]));
   game.ship.location = 'new-canaan';
   return { game, group, carrier: entry, escort, freight };
@@ -445,6 +447,7 @@ export function newFormationBattleGame({ seed = 1235, difficulty, shipId, staged
   pilot.attributes.tactical = 68;
   if (!staged) {
     require(game.fleetDeckAction(carrier.id, 'buy-craft', 'flint'));
+    finishCraftOrders(game, carrier.ship);
     require(game.fleetDeckAction(carrier.id, 'craft-seat', carrier.ship.hangar.craft[0].id, 'pilot', pilot.name));
   }
   require(game.fleetCommandAction('create', 'Tern Convoy'));
@@ -602,7 +605,10 @@ export function newFlightDeckGame({ prepared = false, seed = 1235, difficulty, s
       ['craft-seat', 'RC-1', 'pilot', crew[0].name],
       ['craft-seat', 'RC-2', 'pilot', crew[1].name],
       ['craft-seat', 'RC-2', 'specialist', crew[2].name]
-    ]) if (!game.fleetCommandAction(...args).ok) throw new Error(game.lastMessage);
+    ]) {
+      if (!game.fleetCommandAction(...args).ok) throw new Error(game.lastMessage);
+      if (args[0] === 'buy-craft') finishCraftOrders(game);
+    }
   }
   return game;
 }
@@ -637,4 +643,10 @@ export function newDemandGame({ routeId = 'vesta', danger = false, ownEscort = f
     if (i + 1 < DEMAND_RULES.lowDays) game.day += 1;
   }
   return game;
+}
+
+// Prepared scenarios skip the yard wait. Order tests advance the real calendar.
+export function finishCraftOrders(game, ship = game.ship) {
+  game.day = Math.max(game.day, ...ship.hangar.orders.map(o => o.due));
+  collectOrders(game, ship);
 }

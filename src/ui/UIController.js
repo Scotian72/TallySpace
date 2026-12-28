@@ -42,6 +42,8 @@ import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js'
 import { avatar, wreckProfile, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { designYardBlocker, hullClearance } from '../engine/Shipyard.js';
+import { WATCHES, MESS, COMPLEMENTS } from '../data/shipCompanies.js';
+import { policies } from '../engine/CivicLife.js';
 import { componentFit, hullTier, HULL_LAYOUTS, HULL_TIERS } from '../data/hullTiers.js';
 import { BOARDING_ARMOUR, BOARDING_MODES, SURGE_CELL } from '../data/boardingGear.js';
 import { fleetAcquisition, yardComparison } from '../engine/YardComparison.js';
@@ -2903,7 +2905,11 @@ export default class UIController {
       ${!station.started ? `<p>Reserved for the build · ${Object.entries(station.manifest).map(([good, qty]) => `${station.materials[good]}/${qty} ${good === 'fuel' ? 'fuel drums' : GOODS[good].short.toLowerCase()}`).join(' · ')}</p>
         <div class="controls">${control('station-build', `Authorize station assembly · ${money(station.assembly)} · ${station.days} days`, station.buildBlocker)}</div>
         ${station.buildBlocker ? `<p class="subtext">${esc(station.buildBlocker)}</p>` : ''}` : ''}
-      ${station.opened ? `<p>Station integrity ${station.integrity}% · ${station.parts}/${station.factory.output} finished parts · ${station.made} made · ${station.sold} sold by fleet for ${money(station.income)}</p>
+      ${station.opened ? `<h3>Orbital crew · ${station.staff}/48 · ${station.morale}% morale</h3>
+        <p>Weekly payroll ${money(station.payroll.gross)} · local tax ${money(station.payroll.withheld)} · total station upkeep ${money(station.payroll.weekly)}</p>
+        <p class="subtext">48 workers sign on at opening. The shop needs 36 on duty. Outages and unpopular laws drive resignations.</p>
+        ${station.payroll.vacancies ? control('station-staff', 'Hire ' + station.payroll.vacancies + ' volunteers · ' + money(station.payroll.signing), station.morale <= 30 ? 'Restore morale above 30%' : null) : ''}
+        <p>Station integrity ${station.integrity}% · ${station.parts}/${station.factory.output} finished parts · ${station.made} made · ${station.sold} sold by fleet for ${money(station.income)}</p>
         <p class="subtext">Each batch uses ${station.factory.metals} metals and ${station.factory.water} water to make ${station.factory.parts} parts. ${station.factoryBlocker ? esc(station.factoryBlocker) : `Next batch on day ${station.nextBatch}.`}</p>
         <p class="subtext">Staging buyer has ${money(station.buyer)} left. Suppliers can carry booked surplus on their return. Load surplus into the flagship to sell at other ports.</p>
         <div class="controls">
@@ -2938,7 +2944,7 @@ export default class UIController {
       ${colony.landing ? `<p>${colony.landing.people} settlers booked · scheduled day ${colony.landing.eta}${colony.landingWaiting ? ' · waiting for clearance or stores' : ''}.</p>`
         : colony.built && colony.population < colony.capacity ? `<div class="controls">${control('colony-land', `${colony.opened ? 'Invite another landing party' : 'Book the founding party'} · ${money(bills.landing.cost)} · ${bills.landing.days} days`, colony.landingBlocker)}</div>
           ${colony.landingBlocker ? `<p class="subtext">${esc(colony.landingBlocker)}</p><p class="subtext">Set aside ${goods({ food: bills.landing.food, water: bills.landing.water, medicine: bills.landing.medicine })} on the surface for landing.</p>` : ''}` : ''}
-      ${colony.opened ? `${this.colonyDistrictPanel(colony, control, goods)}
+      ${colony.opened ? `${this.civicPanel(colony, control)}${this.colonyDistrictPanel(colony, control, goods)}
         <p>Ore · ${colony.surfaceOre} on the surface${colony.oreHeld ? ` (${colony.oreHeld} held for workshops)` : ''} · ${colony.ore} in orbit · ${colony.sold} sold by fleet for ${money(colony.income)}</p>
         <p class="subtext">The greenhouse grows food when water allows. Ore extraction uses water and maintenance parts. The staging buyer has ${money(colony.buyer)} left.</p>
         <div class="controls">
@@ -3202,6 +3208,47 @@ export default class UIController {
     </div>`;
   }
 
+  shipCompanyPanel(s, id = FLAGSHIP) {
+    const v = s.watchView(id);
+    if (!v) return '';
+    const { h, cap, person, order, rate } = v;
+    const button = (key, label, disabled = false) => `<button type="button" data-action="ship-watch" data-arg="${esc(id)}|${key}" class="btn-secondary btn-small" ${s.isOver || disabled ? 'disabled' : ''}>${esc(label)}</button>`;
+    const labels = { service: 'Maintenance and mess', deck: 'Deck technicians' };
+    return `<section class="contact-dispatch" aria-label="Ship’s company">
+      <div class="panel-head"><h2>Ship’s company · ${v.total} aboard</h2><strong>${money(v.dayPay)}/day support pay</strong></div>
+      <p>${v.named} named crew · ${h.service}/${cap.service} maintenance and mess · ${h.deck}/${cap.deck} flight deck · ${h.morale}% morale · ${h.quit} resigned</p>
+      ${v.short ? `<p class="warning">Short watch · −${Math.round(v.short * .18)} points on contract odds · ${(1 + v.short * .02).toFixed(1)}× wear risk</p>` : ''}
+      <p class="subtext">Full support pay ${money(v.full)}/day. Signing costs two days’ pay. ${v.docked ? 'Recruit volunteers in groups.' : 'Dock at a staffed port to sign or resupply.'}</p>
+      <div class="controls">${v.jobs.filter(j => j.number).map(j => button(j.job, labels[j.job] + ' +' + j.number + ' · ' + money(j.cost), !v.docked || j.cost > s.company.cash)).join('')}</div>
+      <h3>Mess and repair stores${rate ? ' · ' + Math.floor(Math.min(h.food, h.water) / rate) + ' days left' : ''}</h3>
+      <p class="${rate && Math.min(h.food, h.water) < 3 * rate ? 'warning' : 'subtext'}">${h.food} food · ${h.water} water · ${rate} each per day · ${h.parts} spare parts. Separate from named crew voyage stores.</p>
+      <p class="subtext">Supplied deck hands repair one damaged craft per day for one part, up to factory condition. Fleet carriers also need a fit technician posted. Automatic orders aim for seven days when below three. Limit ${money(MESS.autoLimit)} per day in port.</p>
+      <div class="controls">${button('load', order?.total ? 'Load ' + order.lines.map(l => l.units + ' ' + l.good).join(', ') + ' · ' + money(order.total) : 'Load up to 14 days', !order?.total || order.total > s.company.cash)}
+      ${button('auto', h.auto ? 'Stop automatic orders' : 'Enable automatic orders')}</div>
+      <h3>Watch terms · ${WATCHES[h.policy].label}</h3>
+      <p class="subtext">Long rotations cut payroll but depress morale. At 25% or below, people quit in port.</p>
+      <div class="controls">${Object.entries(WATCHES).map(([key, w]) => button(key, w.label + ' · ' + money(w.pay) + '/hand + 3 on deck', h.policy === key)).join('')}</div>
+      ${person ? `<h3>Captain’s recommendation</h3><p>${esc(person.name)} · ${esc(person.archetype)} · ${money(v.nomineePay)}/day · engineering ${person.attributes.engineering} · navigation ${person.attributes.navigation}</p>
+      <p class="subtext">Moves one maintenance hand into a named berth. ${v.canPromote ? '' : 'Dock and free a berth. Duplicate names must be passed over.'}</p>
+      <div class="controls">${button('promote', 'Promote to roster', !v.canPromote)}${button('pass', 'Pass this review')}</div>` : `<p class="subtext">Captain’s review · ${h.watches}/${MESS.review} paid, supplied days with maintenance hands and morale of at least 60%.</p>`}
+    </section>`;
+  }
+
+  watchEstimate(design) {
+    const cap = COMPLEMENTS[design?.frame];
+    if (!cap) return '';
+    return `<p class="subtext">Beyond named berths · ${cap.service} maintenance and mess + ${cap.deck} deck hands. Regular watch ${money(cap.service * 9 + cap.deck * 12)}/day plus ${Math.ceil((cap.service + cap.deck) / MESS.perLot)} food and water each. Hire separately after delivery.</p>`;
+  }
+
+  civicPanel(colony, control) {
+    return `<section aria-label="Colony charter"><h3>Colony charter · ${colony.approval}% approval</h3>
+      <p>${colony.immigrants} independent arrivals · ${colony.departed} departures</p>
+      <p class="subtext">Every seven days up to three settlers can arrive with open borders, spare housing, medicine, three days of food and water, healthy services and 65% approval. Below 31%, residents leave. Confirmed landings stand.</p>
+      <p class="subtext">Tax comes from resident workers’ orbital pay and reduces the weekly station bill. Extended shifts save money. High taxes and long hours erode support.</p>
+      ${Object.entries(policies).map(([field, choices]) => `<div class="controls">${Object.entries(choices).map(([key,label]) => control('colony-' + field + '|' + key, (colony[field] === key ? '✓ ' : '') + label, colony[field] === key ? 'In force' : null)).join('')}</div>`).join('')}
+    </section>`;
+  }
+
   flightDeckPanel(s, carrier = FLAGSHIP) {
     const view = s.getFlightDeckView(carrier);
     if (!view) return '';
@@ -3216,7 +3263,7 @@ export default class UIController {
       <h3>${esc(item.name)}</h3><p>${esc(item.description)}</p>
       <p class="subtext">${item.seats} ${item.seats === 1 ? 'seat' : 'seats'} · ${esc(item.role)}</p>
       <button type="button" class="btn-secondary" data-action="${action}" data-arg="${args}buy-craft|${item.id}"
-        ${blocked || item.blocker ? 'disabled' : ''}>Buy · ${money(item.price)}</button>
+        ${blocked || item.blocker ? 'disabled' : ''}>Order · ${item.buildDays} days · ${money(item.price)}</button>
       ${item.blocker ? `<p class="subtext">${esc(item.blocker)}</p>` : ''}
     </article>`).join('');
     const rack = view.craft.map((item) => {
@@ -3253,7 +3300,7 @@ export default class UIController {
       </article>`;
     }).join('');
     return `<section class="panel flight-deck" aria-label="${esc(host.name)} flight deck">
-      <div class="panel-head"><h2>Flight deck</h2>${view.refit ? `<span class="subtext">${view.craft.length}/${view.limit} racks reserved</span>` : ''}</div>
+      <div class="panel-head"><h2>Flight deck</h2>${view.refit ? `<span class="subtext">${view.craft.length + view.orders.length}/${view.limit} racks reserved</span>` : ''}</div>
       ${view.refit ? `<p class="subtext">${view.capital ? 'The carrier holds position during local flights. Recover the wing before moving or crossing a gate.' : remote ? 'Assign pilots from this carrier’s crew. Launch its craft when it joins your flagship in combat.' : 'Unberth a crewed craft for local work, or keep it ready in its rack for a combat sortie. Recover craft aboard for gate travel.'}</p>
         ${view.capital ? `<div class="dispatch-fields">
           ${view.capital.staff.map((post) => `<label>${esc(post.name)}
@@ -3265,7 +3312,8 @@ export default class UIController {
           ${view.capital.reports.length ? `<details class="flight-log" open><summary>Recent flight reports</summary><ul>${view.capital.reports.map((row) =>
             `<li><strong>Day ${row.day} · ${esc(row.name)}</strong> · ${esc(row.text)}</li>`).join('')}</ul></details>` : ''}` : ''}
         ${rack ? `<div class="flight-grid">${rack}</div>` : ''}
-        ${view.craft.length < view.limit ? `<details class="flight-shop" data-carrier="${esc(carrier)}" ${(shop?.open ?? !view.craft.length) ? 'open' : ''}><summary>Available compact craft</summary><div class="flight-grid">${purchase}</div></details>` : ''}`
+        ${view.orders.map(o => `<p><strong>${esc(o.name)}</strong> · Paid · ${esc(o.port)} · ${o.due > s.day ? 'Ready day ' + o.due : 'Return here to collect'}</p>`).join('')}
+        ${view.craft.length + view.orders.length < view.limit ? `<details class="flight-shop" data-carrier="${esc(carrier)}" ${(shop?.open ?? !view.craft.length) ? 'open' : ''}><summary>Available compact craft</summary><div class="flight-grid">${purchase}</div></details>` : ''}`
         : `<p>Add ${view.limit} compact craft rack${view.limit === 1 ? '' : 's'} alongside the skiff berth at a shipyard.</p>
           <button type="button" class="btn-primary" data-action="fleet-command" data-arg="refit-deck" ${blocked || view.refitBlocker ? 'disabled' : ''}>Fit flight deck · ${money(view.refitCost)}${view.refitDays ? ` · ${view.refitDays}d` : ''}</button>
           ${view.refitBlocker ? `<p class="subtext">${esc(view.refitBlocker)}</p>` : ''}`}
@@ -3341,6 +3389,7 @@ export default class UIController {
           ${bay.blocker ? `<p class="subtext">${esc(bay.blocker)}</p>` : bay.state === 'berthed'
             ? '<p class="subtext">The skiff can take independent or fleet orders once you appoint a crew.</p>' : '<p class="subtext">The skiff’s crew comes aboard when you berth it.</p>'}`}
       </section>` : ''}
+      ${this.shipCompanyPanel(s)}
       ${this.flightDeckPanel(s)}
       <div class="ship-grid">
         <div class="panel">
@@ -3353,7 +3402,7 @@ export default class UIController {
             <div><span>Speed</span><strong>×${s.getSpeed().toFixed(2)}</strong></div>
             ${s.getShipPower() ? `<div><span>Live reactor · demand / output</span><strong>${s.getShipPower().demand}/${s.getShipPower().output}</strong></div>` : ''}
             <div><span>Cargo</span><strong>${s.getCargoCapacity()}</strong></div>
-            <div><span>Crew</span><strong>${s.company.crew.length} (min ${ship.minCrew}, max ${ship.maxCrew})</strong></div>
+            <div><span>Named crew</span><strong>${s.company.crew.length} (min ${ship.minCrew}, max ${ship.maxCrew})</strong></div>
             <div><span>Upgrades</span><strong>${slotsUsed}/${ship.utilitySlots} slots</strong></div>
             <div title="${esc(combatTitle(s))}"><span>Combat rating</span><strong>${s.getCombatRating()}</strong></div>
           </div>
@@ -3441,7 +3490,7 @@ export default class UIController {
   statLine(stats, design) {
     const pctDelta = (v, invert = false) => { const p = Math.round((v - 1) * 100); if (!p) return 'standard'; const good = invert ? p < 0 : p > 0; return `<span class="${good ? 'good' : 'bad'}">${p > 0 ? '+' : ''}${p}%</span>`; };
     return `<div class="ship-facts ship-facts--compact">
-      <div><span>Crew</span><strong>${stats.minCrew}–${stats.maxCrew}</strong></div>
+      <div><span>Named crew</span><strong>${stats.minCrew}–${stats.maxCrew}</strong></div>
       <div><span>Cargo</span><strong>${stats.cargoTotal}</strong></div>
       <div><span>Fuel</span><strong>${stats.fuelCapacity} (${stats.dailyFuel}/day)</strong></div>
       <div><span>Base job rate</span><strong>×${stats.contractScale.toFixed(2)}</strong></div>
@@ -3653,7 +3702,7 @@ export default class UIController {
       return `<li class="yard-card">
         ${shipProfile(cls.design, { condition: l.condition, label: l.name, seed: l.name })}
         <div class="yard-card__head"><strong>${esc(l.name)}</strong><span class="module-price">${money(l.price)}</span></div>
-        <p class="subtext">Tier ${stats.fit.tier} · ${esc(cls.name)} · ${esc(cls.maker)} · ${l.ageYears} years old · condition ~${l.condition}%</p>
+        <p class="subtext">Tier ${stats.fit.tier} · ${esc(cls.name)} · ${esc(cls.maker)} · ${l.ageYears} years old · condition ~${l.condition}%</p>${this.watchEstimate(cls.design)}
         <p>${esc(cls.blurb)}</p>
         ${l.quirks.length ? `<div class="tags">${l.quirks.map((qk) => `<span class="tag">${esc(qk)}</span>`).join('')}</div>` : ''}
         ${this.statLine(stats, cls.design)}
@@ -3686,7 +3735,7 @@ export default class UIController {
       <div class="designer">
         <div class="designer__view">
           ${shipProfile(d, { label: 'Your design', seed: this.designName || 'design' })}
-          <p class="subtext">${esc(FRAMES[d.frame].blurb)}</p>
+          <p class="subtext">${esc(FRAMES[d.frame].blurb)}</p>${this.watchEstimate(d)}
           ${this.statLine(stats, d)}
           <p class="subtext">Tier ${stats.fit.tier} · ${esc(HULL_TIERS[stats.fit.tier].label)} · ${stats.fit.used}/${stats.fit.capacity} fitting points${stats.fit.racks ? ` · ${stats.fit.racks} craft racks` : ''}</p>
           <p class="subtext">Reactor demand ${stats.power.demand}/${stats.power.capacity} · ${stats.power.margin >= 0 ? stats.power.margin + ' reserve' : 'over budget by ' + -stats.power.margin}</p>
@@ -4486,7 +4535,7 @@ export default class UIController {
         ${sale.keep ? sale.keep + (sale.keep === 1 ? ' crew member transfers to the flagship and stays on payroll. ' : ' crew members transfer to the flagship and stay on payroll. ') : ''}
         ${sale.laidOff ? sale.laidOff + ' sign off. Severance ' + money(sale.severance) + '.' : ''}
         ${sale.unpaidSeverance ? money(sale.unpaidSeverance) + ' remains owed.' : ''}</p>
-      <p class="subtext">Daily payroll reduction ${money(sale.payrollSaving)}.${sale.toLender && sale.toLender < s.loan.balance ? ` Weekly payment stays at ${money(s.loan.weeklyPayment)}.` : ''}</p>
+      <p class="subtext">Daily payroll reduction ${money(sale.payrollSaving)}.${sale.supportReleased ? ' Support contracts ending: ' + sale.supportReleased + '.' : ''}${sale.toLender && sale.toLender < s.loan.balance ? ` Weekly payment stays at ${money(s.loan.weeklyPayment)}.` : ''}</p>
       ${sale.blocker ? `<p class="warning">${esc(sale.blocker)}</p>` : ''}
       ${reviewing ? `<div class="controls">
           <button type="button" class="btn-secondary" data-action="hq-cancel-sale" data-arg="${esc(id)}">Keep ship</button>
@@ -4856,7 +4905,7 @@ export default class UIController {
       ${ship.travelPlan ? bar(((ship.travelPlan.totalDays - ship.travelPlan.daysRemaining) / ship.travelPlan.totalDays) * 100, { cls: 'bar--progress' }) : ''}
       <div class="ship-facts ship-facts--compact">
         <div><span>${compact ? 'Pilot' : 'Captain'}</span><strong>${ship.captain ? esc(ship.captain.name) : '<span class="bad">None</span>'}</strong></div>
-        <div><span>Crew</span><strong>${e.crew.length} (min ${ship.minCrew}, max ${ship.maxCrew})</strong></div>
+        <div><span>Named crew</span><strong>${e.crew.length} (min ${ship.minCrew}, max ${ship.maxCrew})</strong></div>
         <div><span>Morale</span><strong>${e.crew.length ? morale : '–'}</strong></div>
         <div><span>Fuel</span><strong>${ship.fuel}/${view.getFuelCapacity()}</strong></div>
         <div><span>Payroll</span><strong>${money(view.dailyWages)}/day</strong></div>
@@ -4872,6 +4921,7 @@ export default class UIController {
         <div class="modules">${this.fittingCards(s, e)}</div></details>
       ${this.flightStores(s, ship, e.id)}
       ${this.shipRecord(s, ship, e.id)}
+      ${this.shipCompanyPanel(s, e.id)}
       ${this.flightDeckPanel(s, e.id)}
       <h3>Standing orders</h3>
       ${s.fleetTheftRisk(e) ? '<p class="warning">This captain has lost confidence in you, and enough hands side with them to take the ship. Change the captain or reduce their authority before they leave.</p>' : ''}
@@ -5252,6 +5302,9 @@ export default class UIController {
     return `<section class="panel" aria-label="Kiln Anchorage company project">
       <div class="panel-head"><h2>Kiln Anchorage</h2><span>${view.filed ? view.stages[view.stage - 1]?.name ?? 'Project berth leased' : 'Company project'}</span></div>
       <button type="button" class="link-btn" data-action="company-port" data-arg="${esc(view.port)}">Show Kiln Anchorage on the chart</button>
+      ${view.complement ? `<p>Station watch · ${view.staff}/${view.complement} workers. Upkeep covers contracted posts. Below 80%, services stop.</p>
+        ${view.staff < view.complement ? act('hire-watch', 'Sign replacements · ' + money((view.complement - view.staff) * view.signing), view.arrears ? 'Pay overdue upkeep first.' : null) : ''}
+        ${view.arrears && stage ? act('pay-upkeep', 'Clear arrears · ' + money(view.arrears)) : ''}` : ''}
       ${!view.filed ? `<p>Lease a construction berth and build a company depot. Expand it into a station with a permanent headquarters and company berthing.</p>
         ${act('file', 'Lease project berth · ' + money(view.filingFee), view.fileBlocker)}${view.fileBlocker ? `<p class="subtext">${esc(view.fileBlocker)}</p>` : ''}`
       : stage ? `<h3>${esc(stage.name)}</h3>
@@ -5266,7 +5319,7 @@ export default class UIController {
         : view.logistics && view.candidates.length ? `<details><summary>Assign a supply ship</summary><ul class="fleet-reports">${view.candidates.map(({ id, name, blocker }) =>
           `<li>${act('supply|' + id, name, blocker)} ${blocker ? `<span class="subtext">${esc(blocker)}</span>` : ''}</li>`).join('')}</ul></details>`
         : '<p class="subtext">Post a logistics officer and assign a company ship to buy and haul materials while you work elsewhere.</p>'}`
-      : `<p>${view.arrears ? 'Station services on standby. Outstanding maintenance ' + money(view.arrears) + '.' : 'Company berthing is covered by station upkeep.'}
+      : `<p>${view.arrears || view.staff < view.complement * 0.8 ? 'Station services on standby. Outstanding maintenance ' + money(view.arrears) + '.' : 'Company berthing is covered by station upkeep.'}
         Next upkeep ${money(view.upkeep)} on day ${view.due}.</p>
         ${view.arrears ? act('pay-upkeep', 'Clear station upkeep · ' + money(view.arrears), s.company.cash < view.arrears ? 'The account cannot cover the arrears.' : null) : ''}`}
       ${view.yardOnline ? '<button type="button" class="link-btn" data-action="goto-tab" data-arg="shipyard">Open company shipyard</button>' : ''}

@@ -1,3 +1,4 @@
+import * as Watches from './ShipCompanies.js';
 import { protectedDays } from '../data/fieldEquipment.js';
 // The fleet: ships beyond your own. You fly the flagship (s.ship). Each fleet
 // ship (an entry in s.fleet) has a hired captain who finds work, buys fuel and
@@ -1020,7 +1021,7 @@ export function flagshipSurrenderQuote(s) {
   const commonBlocker = ship.travelPlan || ship.activeContract || s.taskFleetFor('flagship')?.run
     ? 'Finish the flagship’s current voyage first.'
     : holdUsed(s) ? 'Unload the trade cargo before surrendering the flagship.'
-    : stowedCraft(s).length || ship.hangar?.craft?.length ? 'Clear the flight deck before surrendering the flagship.' : null;
+    : stowedCraft(s).length || ship.hangar?.orders?.length || ship.hangar?.craft?.length ? 'Clear the flight deck before surrendering the flagship.' : null;
   const retained = s.company.crew.filter((person) => person.isFounder || person.isPartner);
   const replacements = s.fleet.filter((entry) => canMeet(s, entry) && !entry.ship.activeContract
     && !s.taskFleetFor(entry.id) && !s.getSurveyAssignment(entry.id) && !s.getMiningAssignment(entry.id) && !ServiceRoutes.routeAssignment(s, entry) && !SupplyChain.onOreRoute(s, entry) && !Demand.fleetAssignment(s, entry)
@@ -1115,13 +1116,14 @@ export function getFleetSaleQuote(s, entry, { surrender = false, retain = null, 
   const retained = movers.map(({ name }) => name);
   const laidOff = entry.crew.filter((crew) => !movers.includes(crew));
   const severance = laidOff.reduce((a, c) => a + dailyPay(s, c, entry.ship, entry.id) * F.severanceDays, 0);
-  const payrollSaving = crewPay(s, entry) - movers.reduce((sum, crew) =>
+  const payrollSaving = Watches.wages(entry.ship) + crewPay(s, entry) - movers.reduce((sum, crew) =>
     sum + dailyPay(s, { ...crew, post: null }, s.ship), 0);
   const duty = yardDutyBlocker(s, entry, !dismantle);
   let blocker = null;
   if (s.isOver) blocker = 'The company is closed.';
   else if (duty) blocker = duty;
   else if (ship.yardWork) blocker = serviceBlocker(ship);
+  else if (entry.ship.hangar?.orders?.length) blocker = 'Collect outstanding flight deck orders first.';
   else if (entry.ship.hangar?.craft?.length) blocker = 'Sell the craft from this flight deck before selling the carrier.';
   else if (entry.ship.travelPlan || entry.ship.activeContract) blocker = `Finish the ${entry.ship.name}’s current voyage first.`;
   else if (ship.prizeTitle === 'off-book' && !surrender && !dismantle) blocker = 'Licensed brokers cannot buy a ship with an off-book title.';
@@ -1137,7 +1139,7 @@ export function getFleetSaleQuote(s, entry, { surrender = false, retain = null, 
     blocker = 'The company account cannot cover this crew plan’s severance.';
   else if (dismantle && s.company.cash < fee + severance) blocker = 'The dismantling fee and crew severance require cash up front.';
   const severancePaid = Debt.inDefault(s) ? Math.min(severance, Math.max(0, Math.floor(s.company.cash + proceeds.cash))) : severance;
-  return { ...proceeds, cash: proceeds.cash - severancePaid - fee, fee, materials, keep: retained.length, retained, berths, payrollSaving, laidOff: laidOff.length,
+  return { ...proceeds, cash: proceeds.cash - severancePaid - fee, fee, materials, keep: retained.length, retained, berths, supportReleased: (entry.ship.hands?.service ?? 0) + (entry.ship.hands?.deck ?? 0), payrollSaving, laidOff: laidOff.length,
     severance, severancePaid, unpaidSeverance: severance - severancePaid, blocker };
 }
 
@@ -1237,7 +1239,7 @@ function fleetDay(s, entry, wasUnderway) {
     if (alongsidePort) handleResignation(s, entry);
     return;
   }
-  const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult') * ageWearMultiplier(ship, s.day);
+  const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult') * ageWearMultiplier(ship, s.day) * (1 + 2 * Watches.shortage(ship));
   if (s.rng.next() < wearChance && ship.overhauledDay !== s.day) ship.applyCompartmentDamage(s.rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']), s.rng.int(1, 3));
   if (docked && maybeStealShip(s, entry)) return;
   if (alongsidePort) handleResignation(s, entry);
@@ -1523,7 +1525,7 @@ export function evaluateOffer(s, entry, view, contract) {
   const pPartial = Math.min(0.2, 1 - chance / 100);
   const pFail = Math.max(0, 1 - chance / 100 - pPartial);
   const advance = Math.round(payout * CONTRACT_ADVANCE_SHARE);
-  const costs = view.getVoyageFuel(days) * Reach.fuelPriceOf(s, ship.location) + view.dailyWages * days + Regions.tollFor(s, ship.location, contract.destination, ship) + (stores?.cost ?? 0);
+  const costs = view.getVoyageFuel(days) * Reach.fuelPriceOf(s, ship.location) + (view.dailyWages + Watches.wages(ship)) * days + Regions.tollFor(s, ship.location, contract.destination, ship) + (stores?.cost ?? 0) + Watches.rationEstimate(s, ship, days);
   const net = payout * (chance / 100 + 0.55 * pPartial) + advance * pFail - costs;
   if (net <= 0) return null;
   return { contract, chance, days, payout, net: Math.round(net), perDay: net / days };
@@ -1551,7 +1553,7 @@ export function salvageEscortOffer(s, entry, region, margin, funds) {
     if (!quote || quote.chance < 68) continue;
     const returnCost = view.getVoyageFuel(backDays) * Reach.fuelPriceOf(s, to.id);
     const net = Math.min(1, quote.chance / 100 + Math.min(0.2, 1 - quote.chance / 100) * 0.55) * fee
-      - (view.getVoyageFuel(days) * Reach.fuelPriceOf(s, here.id) + returnCost + crewPay(s, entry) * (days + backDays) + s.getFleetDockFee(to.id));
+      - (view.getVoyageFuel(days) * Reach.fuelPriceOf(s, here.id) + returnCost + (crewPay(s, entry) + Watches.wages(entry.ship)) * (days + backDays) + Watches.rationEstimate(s, entry.ship, days + backDays) + s.getFleetDockFee(to.id));
     const leg = planFleetLeg(s, entry, id, base, null, { reserveDays: 1 });
     if (!leg.blocker && net - (leg.stores?.cost ?? 0) >= margin) return { contract, leg, returnCost, fee };
   }
@@ -1976,6 +1978,7 @@ export function deserializeFleet(list, toCrew, day) {
     const { captainIndex, ...fields } = deepCopy(raw.ship);
     const ship = Object.assign(new Ship({ name: fields.name }), fields);
     restoreVoyageStores(ship);
+    Watches.restoreHands(ship);
     const salvage = validSalvageAccount(ship.salvageAccount);
     if (salvage) ship.salvageAccount = salvage;
     else delete ship.salvageAccount;

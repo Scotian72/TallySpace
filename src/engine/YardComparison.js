@@ -1,3 +1,4 @@
+import * as Watches from './ShipCompanies.js';
 // Compare today's posted work using a new crew and an empty hold. The quote
 // never generates an offer, buys fittings, reserves cargo or moves a real ship.
 import { CONTRACT_TYPES } from '../data/rules.js';
@@ -32,6 +33,7 @@ function quoteCrew(s, ship, contract, wage, roster) {
     name: index === 0 ? 'Captain' : `Crew ${index + 1}`, wage, fatigue: 0,
     attributes: { command: index === 0 ? 60 : 55, navigation: 55, engineering: 55, tactical: 55, medicine: 55 }
   }));
+  if (Watches.complement(ship)) ship.hands = { ...Watches.complement(ship), morale: 75 };
   ship.captain = crew[0];
   ship.crewCount = crew.length;
   const view = fleetView(s, { id: 'yard-preview', ship, crew });
@@ -56,7 +58,7 @@ function evaluate(s, candidate, offer, wage, roster) {
   const model = buildShip({ ...candidate, location: origin, day: s.day });
   const view = quoteCrew(s, model, contract, wage, roster);
   const finance = quoteFleetShip(s, { price: candidate.value });
-  const row = { name: candidate.name, design:model.design, price: candidate.value, crew: model.crewCount, dailyPay: view.dailyWages,
+  const row = { name: candidate.name, design:model.design, price: candidate.value, crew: model.crewCount, dailyPay: view.dailyWages + Watches.wages(model),
     finance: { down: finance.downPayment, weekly: finance.weeklyPayment,
       addedWeekly: Math.max(0, finance.weeklyPayment - finance.currentWeekly), blocker: finance.financeBlocker } };
   const load = reservedFor(view, contract);
@@ -80,17 +82,18 @@ function evaluate(s, candidate, offer, wage, roster) {
   const back = returnCourse(view, origin, destination);
   if (!back.ok) return block('No open, fuel-feasible return route.');
   const days = out.days + back.days + 1;
+  const messReturn = Watches.rationEstimate(s, model, days) - Watches.rationEstimate(s, model, out.days);
   const costs = {
     outboundFuel: out.fuelCost,
     returnFuel: back.legs.reduce((sum, leg, index) => sum + leg.fuel * s.fuelPriceAt(index === 0 && out.provisions ? origin : leg.from), 0),
-    payroll: view.dailyWages * days,
+    payroll: row.dailyPay * days,
     tolls: out.toll + back.toll,
     berths: s.getFleetDockFee(origin) + back.legs.reduce((sum, leg) => sum + s.getFleetDockFee(leg.from), 0),
     escort: hire,
-    supplies: out.provisionCost + (miningDronesReady(model, contract) ? storePrices.drones : 0)
+    supplies: messReturn + out.provisionCost + (miningDronesReady(model, contract) ? storePrices.drones : 0)
   };
   const expenses = Object.values(costs).reduce((sum, amount) => sum + amount, 0);
-  const returnExpenses = costs.returnFuel + back.toll + view.dailyWages * (back.days + 1) + costs.berths - s.getFleetDockFee(origin);
+  const returnExpenses = messReturn + costs.returnFuel + back.toll + row.dailyPay * (back.days + 1) + costs.berths - s.getFleetDockFee(origin);
   const operatingNet = out.expected - expenses;
   const dailyNet = Math.round(operatingNet / days);
   const delayedNet = operatingNet - 2 * (view.dailyWages + s.getFleetDockFee(destination))
@@ -147,8 +150,8 @@ function localStaff(s, model) {
   const view = quoteCrew(s, model, {}, 0, roster);
   const signing = roster.reduce((total, person, i) => total + (workers[i].hired ? view.crewDailyPay(person) : 0), 0);
   return { roster, workers: workers.map(({ person, source }, index) => ({ name: person.name, source, captain: index === 0,
-    ready: commandReadiness(person).ready })), signing, missing: model.minCrew - roster.length, crew: model.minCrew,
-    pay: view.dailyWages, existingPay: workers.reduce((total, row) => total + row.currentPay, 0) };
+    ready: commandReadiness(person).ready })), signing: signing + 2 * Watches.wages(model), missing: model.minCrew - roster.length, crew: model.minCrew,
+    pay: view.dailyWages + Watches.wages(model), existingPay: workers.reduce((total, row) => total + row.currentPay, 0) };
 }
 
 function financialOutlook(s, candidate, staff, quote, wait, berth) {
