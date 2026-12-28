@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.7)
+## 1. Where things stand (v3.7.8)
+
+[Asset profiles](ASSET-PROFILES-v3.7.8.md) connect live ship fittings, readiness, rosters, accounts and company properties. A useful follow-up would compare two selected assets side by side.
 
 [Company yards](DESIGN-OFFICE-v3.7.7.md) covers frontier construction, drawing libraries and the cost of supplying active slipways. Next priorities are order profitability against public yards, replacement parts for existing hulls and customer commissions backed by buyer funds.
 

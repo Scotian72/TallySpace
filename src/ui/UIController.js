@@ -42,6 +42,7 @@ import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js'
 import { avatar, wreckProfile, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { designYardBlocker, hullClearance } from '../engine/Shipyard.js';
+import { renderAssets } from './AssetsPanel.js';
 import { designOfficePanel, officeCommand, officeDraft } from './DesignOfficePanel.js';
 import { WATCHES, MESS, COMPLEMENTS } from '../data/shipCompanies.js';
 import { policies } from '../engine/CivicLife.js';
@@ -116,7 +117,7 @@ function crewPayRequest(s, crew, index, entry = null) {
 }
 
 const factionMarks = { union: 'loan', consortium: 'yard', freeholds: 'crew', orthean: 'hull', tessaran: 'cash', breakwater: 'injury', 'keel-syndic': 'wrench' };
-const menuMarks = { bridge: 'radio', contracts: 'module', freight: 'route', market: 'cash', reach: 'star', ship: 'ship', fleet: 'hull',
+const menuMarks = { bridge: 'radio', contracts: 'module', freight: 'route', market: 'cash', reach: 'star', ship: 'ship', fleet: 'hull', assets: 'module',
   headquarters: 'loan', shipyard: 'yard', crew: 'crew', finances: 'cash', log: 'day' };
 
 function mark(symbol, color = 'var(--accent)') {
@@ -540,6 +541,31 @@ export default class UIController {
         dest.scrollIntoView({ block: 'start' });
         dest.focus({ preventScroll: true });
       }
+      return;
+    }
+    if (action === 'asset-profile' || action === 'asset-page') {
+      const browsing = target?.closest('.ap-picker');
+      if (action === 'asset-profile') {
+        this.assetKey = arg;
+        this.assetRegistry = null;
+        if (!browsing) this.assetPage = 'Overview';
+      } else this.assetPage = arg;
+      if (this.activeTab === 'assets') this.onAction('render');
+      else this.showTab('assets');
+      if (action === 'asset-page') {
+        this.el('panel-assets').querySelector('[aria-pressed="true"]')?.focus({ preventScroll:true });
+      } else {
+        const nextFocus = !browsing ? this.el('asset-name') : target.tagName === 'SELECT' ? this.el('asset-choice')
+          : this.el('panel-assets').querySelector('.ap-picker button:' + (target === browsing.querySelector('button') ? 'first-of-type' : 'last-of-type'));
+        nextFocus?.focus({ preventScroll:true });
+        if (!browsing) window.scrollTo(0,0);
+      }
+      return;
+    }
+    if (action === 'asset-yard') {
+      this.officeDraft.port = arg;
+      this.showTab('shipyard');
+      this.el('panel-shipyard').querySelector('.design-office')?.scrollIntoView({ block:'start' });
       return;
     }
     if (action === 'goto-tab') { this.showTab(arg); return; }
@@ -1017,7 +1043,11 @@ export default class UIController {
   // ------------------------------------------------------------- render
 
   render(s) {
-    if (s !== this.renderedSession) this.officeDraft = officeDraft();
+    if (s !== this.renderedSession) {
+      this.officeDraft = officeDraft();
+      this.assetKey = this.assetRegistry = null;
+      this.assetPage = 'Overview';
+    }
     this.renderedSession = s;
     const m = s.getMetrics();
     const classicOpening = s.getClassicOpening();
@@ -1089,6 +1119,7 @@ export default class UIController {
       ship: () => this.renderShip(s, m),
       shipyard: () => this.renderShipyard(s),
       fleet: () => this.renderFleet(s, m),
+      assets: () => renderAssets(this, s, esc),
       headquarters: () => this.renderHeadquarters(s),
       crew: () => this.renderCrew(s, m),
       finances: () => this.renderFinances(s, m),
@@ -2008,6 +2039,7 @@ export default class UIController {
           `<button type="button" class="btn-secondary btn-small" data-action="mining" data-arg="${esc(action + '|' + id + '|' + value)}" ${blocked || disabled ? 'disabled' : ''}>${esc(label)}</button>`;
         return `<details class="mine-card" ${claim.permit || claim.atSite || hand ? 'open' : ''}>
           <summary>${esc(claim.name)} · ${claim.permit ? 'Company claim' : claim.scanReady ? 'Surveyed' : claim.scan ? 'Survey pending' : 'Unsurveyed'}</summary>
+          ${claim.permit ? this.assetButton('Claim/' + id, 'Claim profile') : ''}
           <p class="subtext">Prospect berth ${port(claim.port)} · Default buyer ${port(claim.refinery)}</p>
           ${claim.scanReady ? `<p>Grade ${claim.grade} · ${claim.remaining} units uncut · ${claim.stock} stored at the claim · ${claim.sold} sold · ${claim.lost} lost</p>` : ''}
           ${!claim.scan ? command('survey', 'Survey deposit · 180 GT and 4 fuel', !claim.atSite)
@@ -2148,7 +2180,8 @@ export default class UIController {
     const status = adrift ? 'Recover the Kittiwake' : plan ? job?.type || 'Under way' : 'Choose your next run';
     return `<section class="watch">
       <div class="watch-hull"><div>${shipProfile(shipLook(ship), { label: ship.name, seed: ship.registry ?? ship.name, condition: ship.integrity })}</div>
-      <strong>${esc(ship.name)}</strong> <span> / ${esc(at.short)}</span></div>
+      <strong>${esc(ship.name)}</strong> <span> / ${esc(at.short)}</span>
+      ${this.assetButton('ship/flagship','Ship profile')}</div>
       <div class="watch-task"><small>BRIDGE &nbsp; / &nbsp; DAY ${s.day}</small><h2>${esc(status)}</h2>
         <div>${esc(lead)}</div>
         ${adrift ? '<button class="btn-primary" data-action="opening-derelict">Plan recovery</button>' : ''}
@@ -2683,7 +2716,12 @@ export default class UIController {
       `<li><strong>${esc(site.name)}</strong> · ${site.colony ? `Colony · ${site.population} residents · ${site.health}% health` : site.station ? 'Orbital station' : site.opened ? 'Depot' : 'Claim'}
         ${site.opened && !site.online ? '<span class="warning"> · Depot on standby</span>' : ''}
         ${site.port === active.port ? '<span class="subtext"> · Managing</span>' : control('select|' + site.port, 'Manage ' + site.name)}</li>`).join('')}</ul>` : '';
-    return `<section class="panel contact-dispatch" aria-label="Frontier outposts"><h2>Frontier outposts</h2>${roster}${project}
+    return `<section class="panel contact-dispatch" aria-label="Frontier outposts"><h2>Frontier outposts</h2>
+      ${owned.map(({port,name}) => {
+        const p = s.outposts.projects[port];
+        return this.assetButton((p.station ? 'Station/' : 'Outpost/') + port, name + ' profile') +
+          (p.colony ? this.assetButton('Colony/' + port, name + ' colony') : '');
+      }).join(' ')}${roster}${project}
       ${owned.length ? this.frontierFreightPanel(s, guard) : ''}
       <details class="chart-stations" ${!active && sites.some((site) => site.survey) ? 'open' : ''}><summary>Surveyed sites and rival claims</summary>
         <ul class="fleet-reports">${claimRows}</ul></details></section>`;
@@ -3254,6 +3292,10 @@ export default class UIController {
     </section>`;
   }
 
+  assetButton(key, title = 'View profile') {
+    return `<button type="button" class="link-btn" data-action="asset-profile" data-arg="${esc(key)}">${esc(title)}</button>`;
+  }
+
   flightDeckPanel(s, carrier = FLAGSHIP) {
     const view = s.getFlightDeckView(carrier);
     if (!view) return '';
@@ -3279,6 +3321,7 @@ export default class UIController {
       return `<article class="flight-craft" aria-label="${esc(item.name)}">
         ${smallCraftProfile(spec, item.name)}
         <h3>${esc(item.name)}</h3>
+        ${berth ? this.assetButton('bay/' + carrier + '/' + item.id) : item.port ? this.assetButton('ship/' + host.hangar.craft.find(c => c.id === item.id).fleetId) : ''}
         <p class="subtext">${esc(item.type)} · ${esc(item.registry)} · ${mission?.phase ? esc(mission.phase) : berth ? 'In its rack' : item.port
           ? `${item.underway ? 'Flying to' : 'Docked at'} ${esc(systemById[item.port].name)}` : 'Away from the company'}</p>
         ${item.hull !== null ? `<p>Hull ${item.hull}% · Fuel ${item.fuel}/${item.fuelCapacity}</p>` : ''}
@@ -3386,7 +3429,7 @@ export default class UIController {
 
     this.el('panel-ship').innerHTML = `
       ${bay ? `<section class="panel hangar-controls" aria-label="Kittiwake hangar">
-        <div class="panel-head"><h2>Hangar</h2><span class="subtext">${bay.state === 'berthed' ? '1/1 berth occupied' : 'Berth open'}</span></div>
+        <div class="panel-head"><h2>Hangar</h2>${bay.state === 'berthed' ? this.assetButton('bay/flagship/skiff', 'Skiff profile') : ''}<span class="subtext">${bay.state === 'berthed' ? '1/1 berth occupied' : 'Berth open'}</span></div>
         <p>${bay.state === 'empty' ? 'The skiff was sold.' : `<strong>${esc(bay.name)}</strong> · ${bay.state === 'berthed' ? 'aboard the Kittiwake' : bay.port
           ? `${bay.underway ? 'en route to' : 'docked at'} ${esc(systemById[bay.port].name)}` : 'away from the company'}`}</p>
         ${bay.state === 'empty' ? '' : `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="${bay.state === 'berthed' ? 'unberth-skiff' : 'berth-skiff'}"
@@ -3398,7 +3441,7 @@ export default class UIController {
       ${this.flightDeckPanel(s)}
       <div class="ship-grid">
         <div class="panel">
-          <div class="panel-head"><h2>${esc(ship.name)}</h2><span class="subtext">${esc(ship.registry ?? '')} · ${esc(ship.hullClass ?? '')}</span></div>
+          <div class="panel-head"><h2>${esc(ship.name)}</h2>${this.assetButton('ship/flagship')}<span class="subtext">${esc(ship.registry ?? '')} · ${esc(ship.hullClass ?? '')}</span></div>
           ${shipProfile(shipLook(ship), { condition: averageCondition(ship) * 100, label: `${ship.name} side view`, seed: ship.registry ?? ship.name })}
           ${shipSchematic(ship)}
           <div class="ship-facts">
@@ -3976,7 +4019,7 @@ export default class UIController {
     const disabled = Boolean(s.guard());
     const shopOpen = this.el('panel-crew').querySelector('.robot-shop')?.open;
     const robots = view.units.map((unit) => `<li class="robot-card">
-      <div><strong>${esc(unit.name)}</strong> <span class="subtext">${esc(unit.id)} · ${esc(unit.tier)} · ${unit.online ? 'On duty' : 'Standby'}</span>
+      <div><strong>${esc(unit.name)}</strong> ${this.assetButton('Robot/' + unit.id)} <span class="subtext">${esc(unit.id)} · ${esc(unit.tier)} · ${unit.online ? 'On duty' : 'Standby'}</span>
         <p class="subtext">${esc(unit.duty)} · ${unit.condition}% condition · up to +${unit.assist} skill</p></div>
       <div class="controls">
         <button type="button" class="btn-secondary" data-action="robotics" data-arg="toggle|${esc(unit.id)}" ${disabled || !unit.canToggle ? 'disabled' : ''}>${unit.on ? 'Stand down' : 'Assign to duty'}</button>
@@ -4562,6 +4605,7 @@ export default class UIController {
       <button type="button" class="btn-secondary btn-small" data-action="fleet-command" data-arg="ship-job|${esc(id)}|${esc(contract.id)}" ${disabled ? 'disabled' : ''}>Approve job</button></li>`;
     return `<article class="hq-ship" id="hq-ship-${esc(id)}" aria-label="${esc(ship.name)} operations" tabindex="-1">
       <div class="hq-ship__identity">
+        ${this.assetButton('ship/' + id)}
         <h3>${esc(ship.name)} ${flag ? '<span class="chip">Flagship</span>' : ''}</h3>
         <p class="subtext">${ship.design?.pattern ? esc(ship.hullClass)+' · ' : ''}${esc(ship.captain?.name ?? 'No captain')} · Tier ${hullTier(ship)} · ${row.fit} fit / ${ship.optimalCrew ?? row.minCrew} full watch · ${pct(ship.integrity)} hull</p>
         <p class="fleet-status fleet-status--${status.code}"><strong>${esc(row.activity)}</strong> · ${esc(status.text)}${eta ? ` · ETA day ${eta}` : ''}</p>
@@ -4905,7 +4949,7 @@ export default class UIController {
     const vital = ['hull', 'engines', 'lifeSupport', 'reactor'].filter((k) => typeof ship.compartments[k] === 'number');
     return `<li class="fleet-card" id="fleet-entry-${esc(e.id)}" tabindex="-1">
       ${compact ? smallCraftProfile(compact, ship.name) : shipProfile(shipLook(ship), { condition: averageCondition(ship) * 100, label: ship.name, seed: ship.name })}
-      <div class="fleet-card__head"><strong>${esc(ship.name)}</strong><span class="subtext">${esc(ship.hullClass ?? '')}${ship.prizeTitle ? ` · ${ship.prizeTitle === 'off-book' ? 'Off-book title' : 'Registered salvage'}` : ''}</span></div>
+      <div class="fleet-card__head"><strong>${esc(ship.name)}</strong>${this.assetButton('ship/' + e.id)}<span class="subtext">${esc(ship.hullClass ?? '')}${ship.prizeTitle ? ` · ${ship.prizeTitle === 'off-book' ? 'Off-book title' : 'Registered salvage'}` : ''}</span></div>
       <p class="fleet-status fleet-status--${status.code}">${esc(status.text)}</p>
       ${ship.travelPlan ? bar(((ship.travelPlan.totalDays - ship.travelPlan.daysRemaining) / ship.travelPlan.totalDays) * 100, { cls: 'bar--progress' }) : ''}
       <div class="ship-facts ship-facts--compact">
@@ -5365,7 +5409,7 @@ export default class UIController {
     const available = ships.flatMap(({ id, ship, crew }) => crew.map((person, index) => person.isFounder || person.isPartner ? ''
       : `<option value="${esc(id)}|${index}">${esc(person.name)} · ${esc(ship.name)}</option>`)).join('');
     return `<section class="panel" id="${sectionId}">
-      <div class="panel-head"><h2>Company office</h2><strong>${esc(active.name)}</strong></div>
+      <div class="panel-head"><h2>Company office</h2><strong>${esc(active.name)}</strong>${this.assetButton('Office/' + active.port)}</div>
       <div class="kv-grid">
         <div class="kv"><span>Shore berths</span><strong>${active.crew.length}/${active.berths}</strong></div>
         <div class="kv"><span>Shore payroll</span><strong>${money(active.payrollDay)}/day</strong></div>

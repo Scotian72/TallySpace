@@ -24,7 +24,7 @@ import { radioBlocker } from './FleetAuthority.js';
 const short = (port) => systemById[port].short;
 const issue = (level, text) => ({ level, text });
 
-function assignmentOf(s, unit, group) {
+export function assignmentOf(s, unit, group) {
   if (group) return group.name;
   if (!unit.entry) return null;
   const { id, entry } = unit;
@@ -47,7 +47,7 @@ function assignmentOf(s, unit, group) {
   return null;
 }
 
-function shipStatus(s, { ship, entry }, group) {
+export function shipStatus(s, { ship, entry }, group) {
   if (group?.run?.contact?.fight) return { code: 'stuck', text: 'Under fire near ' + short(group.run.to) };
   if (entry) return s.fleetStatus(entry);
   if (serviceBlocker(ship)) return { code: 'yard', text: serviceBlocker(ship) };

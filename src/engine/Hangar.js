@@ -137,7 +137,7 @@ function unberthBlocker(s, bay) {
   return docksideBlocker(s) ?? (hullRoom(s, 1) ? null : 'Free an active hull slot to unberth this craft.');
 }
 
-function makeCraft(s, record, spec) {
+export function makeCraft(s, record, spec) {
   const ship = new Ship({
     name: record.name, fuel: record.fuel, fuelCapacity: spec.fuelCapacity, dailyFuelConsumption: spec.dailyFuel, location: s.ship.location
   });

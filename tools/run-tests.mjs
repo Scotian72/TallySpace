@@ -132,7 +132,9 @@ import { MARROW_INQUIRY, intelligenceDay } from '../src/engine/Intelligence.js';
 import { avatar, shipProfile } from '../src/ui/art.js';
 import { profilesPanel } from '../src/ui/IntelligenceUI.js';
 import { runSupplyChainDay } from '../src/engine/SupplyChain.js';
-import UIController from '../src/ui/UIController.js';
+import UIController, { esc as profileEscape } from '../src/ui/UIController.js';
+import { renderAssets } from '../src/ui/AssetsPanel.js';
+import { assetDirectory, vesselProfile } from '../src/engine/AssetProfiles.js';
 import { careerDate, DAYS_PER_YEAR, ORBITAL_YEAR, SETTLEMENT_YEAR, STATION_WATCH_DAYS } from '../src/engine/Campaign.js';
 
 const tests = [];
@@ -13682,6 +13684,110 @@ test('DOX7 company engineering changes operating limits and cannot bypass power 
   assert.ok(q.stats.speed>1 && q.stats.fuelUse>1 && q.stats.damage<1);
   assert.equal(q.stats.price,designPrice(q.spec.design));
   assert.equal(roundTrip(g).designOffice.drawings.length,6);
+});
+
+function inspectProfile(g, key, page = 'Overview', ui = {}) {
+  const panel = {};
+  Object.assign(ui, { el: () => panel, assetPage: page });
+  if (key) Object.assign(ui, { assetKey: key, assetRegistry: null });
+  renderAssets(ui, g, profileEscape);
+  assert.doesNotMatch(panel.innerHTML, /undefined|NaN|\[object Object\]/);
+  return panel.innerHTML;
+}
+
+test('ASX1 the fresh skiff has no imaginary fittings, hostile names are escaped and lost selections clear', () => {
+  const g = newDerelictGame();
+  assert.equal(assetDirectory(g).length,1);
+  g.ship.name = '<b>Two Friends</b>';
+  const ui = {};
+  assert.match(inspectProfile(g,'ship/sold','Overview',ui), /&lt;b&gt;Two Friends/);
+  assert.equal(ui.assetKey,'ship/flagship');
+  assert.doesNotMatch(inspectProfile(g,ui.assetKey,'Equipment'), /Fitted systems|<b>Two Friends/);
+});
+
+test('ASX2 one profile follows a Gull through launch, damage, rename and recovery', () => {
+  const g = newFlightDeckGame({ prepared:true });
+  const rack = g.ship.hangar.craft[1], key = 'bay/flagship/' + rack.id;
+  const ui = {};
+  const initial = assetDirectory(g).length;
+  const people = inspectProfile(g,key,'Crew',ui);
+  for (const name of Object.values(rack.roles)) assert.ok(people.includes(profileEscape(name)));
+  assert.ok(g.fleetCommandAction('launch-craft',rack.id).ok);
+  assert.equal(assetDirectory(g).length,initial);
+  assert.ok(g.renameFleetShip(rack.fleetId,'February').ok);
+  const flown = g.getFleetShip(rack.fleetId).ship;
+  flown.fuel -= 7;
+  flown.applyDamage(4);
+  assert.match(inspectProfile(g,null,'Overview',ui), /February/);
+  assert.equal(ui.assetKey,'ship/' + rack.fleetId);
+  assert.ok(g.fleetCommandAction('recover-craft',rack.id).ok);
+  inspectProfile(g,null,'Overview',ui);
+  assert.equal(ui.assetKey,key);
+  const saved = roundTrip(g);
+  const bay = assetDirectory(saved).find(r=>r.key === key);
+  const { ship, payroll } = vesselProfile(saved,bay);
+  assert.equal(ship.name,'February');
+  assert.equal(ship.integrity,flown.integrity);
+  assert.equal(ship.fuel,flown.fuel);
+  assert.equal(payroll,null);
+});
+
+test('ASX3 all 25 profiles use their own active ship, crew and stores without mutating the save', () => {
+  const g = newFleetCommandGame({shipCount:25});
+  const snapshot = () => JSON.stringify(g.toSave(), (k,v)=> k === 'savedAt' ? undefined : v);
+  const before = snapshot(), rows = assetDirectory(g).filter(r=>r.ship);
+  assert.equal(new Set(rows.map(r=>r.key)).size,25);
+  for (const row of rows) {
+    const fit = vesselProfile(g,row);
+    assert.equal(fit.ship,row.ship);
+    assert.equal(fit.cargo,(row.entry ? g.fleetView(row.entry) : g).getCargoCapacity());
+    for (const page of ['Overview','Equipment','Crew','Record']) inspectProfile(g,row.key,page);
+  }
+  assert.equal(before,snapshot());
+});
+
+test('ASX4 carrier posts, weapons, armour and support complement use the live loadout',()=>{
+  const {game:g,posts} = newCarrierGame();
+  assert.ok(g.fleetCommandAction('deck-post','chief',posts[0]).ok);
+  assert.ok(g.watchAction('flagship','service').ok);
+  const crew = inspectProfile(g,'ship/flagship','Crew');
+  assert.match(crew,/Deck chief/);
+  assert.match(crew,/Support watch/);
+  const kit = inspectProfile(g,'ship/flagship','Equipment');
+  assert.match(kit,/Fitted systems/);
+  assert.match(kit,/Spaced/i);
+  assert.match(kit,/Reactor/);
+});
+
+test('ASX5 permits, stations, colonies and active shipyards are distinct linked assets after a reload',()=>{
+  const mining = newMiningPatrolGame({miners:2});
+  assert.equal(assetDirectory(mining).filter(r=>r.kind === 'Claim').length,2);
+  assert.match(inspectProfile(mining,'Claim/ember'),/Ore left/);
+  const g = testOffice();
+  buildSurface(g);
+  play(g,COLONY_RULES.landing.days);
+  Object.assign(g.outposts.project.stores,g.getOutpostView().active.target);
+  officeDo(g,{kind:'construct',type:'orbital'});
+  const saved = roundTrip(g), port = saved.outposts.project.port;
+  assert.match(inspectProfile(saved,'Station/'+port),/Shared site accounts/);
+  assert.match(inspectProfile(saved,'Colony/'+port),/Population/);
+  assert.match(inspectProfile(saved,'Shipyard/'+port),/Slipway/);
+});
+
+test('ASX6 HQ leases and robots get profiles, a sale removes the unit and a missing ship only shows the last clue', () => {
+  const g = newTestGame();
+  assert.ok(g.leaseCompanyOffice('new-canaan').ok);
+  assert.match(inspectProfile(g,'Office/new-canaan'),/Weekly rent/);
+  const carrier = newFlightDeckGame();
+  assert.ok(carrier.roboticsAction('buy','ward-1').ok);
+  assert.match(inspectProfile(carrier,'Robot/RU-1'),/Skill bonus/);
+  assert.ok(carrier.roboticsAction('sell','RU-1').ok);
+  assert.ok(!assetDirectory(carrier).some(r=>r.kind === 'Robot'));
+  const { game } = newRecoveryGame();
+  const lost = assetDirectory(game).find(r=>r.kind === 'Missing');
+  assert.equal(lost.port,'hollow-drift');
+  assert.match(inspectProfile(game,lost.key),/Last sighting/);
+  assert.ok(!Object.hasOwn(lost.data,'location'));
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

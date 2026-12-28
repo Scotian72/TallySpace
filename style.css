@@ -1367,3 +1367,55 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .design-office progress { width: 100%; accent-color: #4ee5d3; }
 .design-office .yard-charge { color: #75ecce; }
 .design-office .office-order { border-left: 4px solid #53d8c9; }
+
+/* Company asset profiles */
+.ap-wrap { --rule:#28445c; color:var(--text); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.ap-picker { display:grid; grid-template-columns:auto 44px minmax(0,1fr) 44px; gap:.5rem; align-items:center; margin-bottom:.8rem; }
+.ap-picker label { margin:0 .6rem 0 0; color:#fff; font-size:1.05rem; font-weight:700; }
+.ap-picker label span { margin-left:.3rem; font-size:.83rem; color:#7dd3fc; }
+.ap-picker select { min-width:0; width:100%; height:44px; font-size:1rem; text-overflow:ellipsis; }
+.ap-picker button { font-size:1.45rem; padding:0; height:44px; }
+.ap-hero { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:1rem; align-items:center; padding:1.2rem 1.4rem;
+  border-radius:14px; border:1px solid #326389; background:linear-gradient(108deg,#102844 5%,#081524 85%); }
+.ap-kicker,.ap-box h3 { color:#7dd3fc; font-weight:700; letter-spacing:.1em; font-size:.78rem; text-transform:uppercase; }
+.ap-hero h2 { font-size:clamp(1.45rem,3vw,2rem); color:white; margin:.25rem 0; letter-spacing:-.015em; }
+.ap-hero p { margin:.32rem 0 .7rem; color:#b3d1e1; }
+.ap-links { display:flex; flex-wrap:wrap; gap:.38rem; }
+.ap-drawing { display:grid; place-items:center; background:linear-gradient(#40779d1f 1px,transparent 1px),linear-gradient(90deg,#40779d1f 1px,transparent 1px);
+  background-size:24px 24px; mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent); padding:.5rem 4%; }
+.ap-drawing svg { display:block; width:100%; max-height:170px; margin:0; }
+.ap-site { grid-template-columns:minmax(0,1fr) auto; margin-bottom:.85rem; }
+.ap-site > svg.icon { width:5rem; height:5rem; color:#7dd3fc; margin:0 1rem; }
+.ap-pages { display:grid; grid-template-columns:repeat(4,1fr); gap:.35rem; margin:.7rem 0; }
+.ap-pages button { min-height:44px; padding:.4rem .16rem; }
+.ap-pages button[aria-pressed=true] { border-color:#7dd3fc; background:#123c59; color:white; box-shadow:inset 0 -3px #38bdf8; }
+.ap-grid,.ap-people,.ap-parts,.ap-facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem; }
+.ap-box { padding:1rem 1.1rem; border:1px solid var(--rule); border-radius:12px; background:#0a1425; }
+.ap-box h3 { margin:0 0 .75rem; }
+.ap-wide { grid-column:1/-1; }
+.ap-facts { gap:.65rem .85rem; margin:0; }
+.ap-facts dt,.ap-people .subtext,.ap-parts small,.ap-parts .subtext { color:#a6bbd0; font-size:.81rem; opacity:1; }
+.ap-facts dd { margin:0; color:#f1f5f9; font-weight:650; }
+.ap-facts + .ap-links,.ap-links + .ap-facts { margin-top:.85rem; }
+.ap-meter { display:grid; grid-template-columns:8rem 1fr 3rem; align-items:center; font-size:.85rem; line-height:1.85; gap:.55rem; }
+.ap-meter div { background:#223347; border-radius:3px; overflow:hidden; }
+.ap-meter i { display:block; height:6px; }
+.ap-meter b { text-align:right; }
+.ap-people article,.ap-parts > div { border-top:1px solid var(--rule); padding:.6rem 0; font-size:.9rem; }
+.ap-people article { display:grid; grid-template-columns:auto 1fr; gap:.8rem; }
+.ap-people p,.ap-parts p { margin:.2rem 0; }
+.ap-people strong { color:#e0f2fe; }
+.ap-box ul { margin:.5rem 0; padding-left:1.15rem; line-height:1.6; }
+@media(max-width:760px) {
+  .ap-grid,.ap-people,.ap-parts,.ap-hero:not(.ap-site) { grid-template-columns:minmax(0,1fr); }
+  .ap-hero,.ap-box { padding:.9rem; gap:.45rem; }
+  .ap-drawing svg { max-height:94px; }
+  .ap-drawing { padding:.1rem 4%; }
+  .ap-site > svg.icon { width:3rem; height:3rem; margin:0; }
+  .ap-picker { grid-template-columns:42px minmax(0,1fr) 42px; gap:.35rem; margin-bottom:.5rem; }
+  .ap-picker label { grid-column:1/-1; font-size:.9rem; }
+  .ap-pages { grid-template-columns:1fr 1.23fr .78fr .88fr; gap:.2rem; }
+  .ap-pages button { font-size:clamp(.73rem,3.4vw,.9rem); }
+  .ap-meter { grid-template-columns:7rem 1fr 2.7rem; gap:.25rem; font-size:.8rem; }
+  .ap-links button { min-height:40px; }
+}

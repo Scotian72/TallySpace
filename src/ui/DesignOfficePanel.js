@@ -62,7 +62,7 @@ export function designOfficePanel(ui,s,esc) {
   const cost = q => q.lines ? `<p class="yard-charge"><strong>${money(q.total)}</strong> · ${q.spec.days} working days</p>
     <p class="subtext">${q.lines.map(l => l.units+' '+l.good+' ('+l.have+' available)').join(' · ')}</p>` : '';
   const why = q => q.blocker ? `<p class="warning">${esc(q.blocker)}</p>` : '';
-  const head = `<div class="panel-head">${title}<span class="subtext">${saved.length} drawings · ${v.tech.length}/5 studies</span></div>
+  const head = `<div class="panel-head">${title}${v.site?.built || v.site?.work ? ui.assetButton('Shipyard/' + v.port,'Yard profile') : ''}<span class="subtext">${saved.length} drawings · ${v.tech.length}/5 studies</span></div>
     ${select('port','Company site',v.sites.map(p => [p.id,p.name+(p.status?' · '+p.status:'')]))}
     ${v.reserve === null ? '' : `<div class="controls">${button('reserve', v.reserve ? 'Release 24 reserved metals' : 'Reserve 24 orbital metals')}
         ${button('relief',v.station.reliefWatch ? 'End paid relief' : 'Fund relief · +7 GT per worker/week')}</div>
