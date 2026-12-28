@@ -94,7 +94,16 @@ export function loadMarket(s, raw) {
 
 export function serializeMarket(s) {
   if (!s.market) return null;
-  return JSON.parse(JSON.stringify({ ...s.market, rng: s.marketRng.getState() }));
+  // The station table dominates autosaves. Copy each mutable record once
+  // without serializing all the prices twice. Callers may edit a snapshot.
+  const stations = {}, hold = {}, seen = {};
+  for (const sys of systems) {
+    const port = s.market.stations[sys.id], copy = stations[sys.id] = {};
+    for (const id of GOOD_IDS) copy[id] = { ...port[id] };
+  }
+  for (const [id, row] of Object.entries(s.market.hold)) hold[id] = { ...row };
+  for (const [port, row] of Object.entries(s.market.seen)) seen[port] = { day: row.day, prices: { ...row.prices } };
+  return { stations, hold, seen, rng: s.marketRng.getState() };
 }
 
 // ------------------------------------------------------------ prices

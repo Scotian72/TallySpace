@@ -1,3 +1,4 @@
+import { creditWork } from './CompanyRecord.js';
 import { serviceExperience } from './CrewCareer.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_CARRIERS } from '../data/companies.js';
 import { COLONY_RULES } from '../data/frontierColony.js';
@@ -254,6 +255,7 @@ function unload(s, t, entry = null) {
     else { s.company.cash += quote.value; s.trackFinance({ income: quote.value }); }
     record(projectAt(s, t.from), s.day, 'sales', quote.value);
   }
+  if (s.day <= t.due) creditWork(s, 'frontier', quote.units);
   Object.assign(t, { delivered: quote.units, cargo: 0, earned: quote.value, landed: s.day, phase: 'return', refused: cargo - quote.units });
   syncInbound(s);
 }
@@ -394,7 +396,8 @@ function ownQuote(s, t, entry, cargoPath = course(s, t.from, t.to)) {
   }
   const material = purchase(s, t, t.units);
   return { id, name: ship.name, path, pickup: approach.length - 1, drop: approach.length + cargoPath.length - 2, capacity: view.getCargoCapacity(),
-    days, arrivalDays, estimate: days * Fleet.crewPay(s, entry) + fuel + tolls + material + rations };
+    days, arrivalDays, payroll: days * Fleet.crewPay(s, entry), fuel, tolls, material, rations,
+    estimate: days * Fleet.crewPay(s, entry) + fuel + tolls + material + rations };
 }
 
 function provisions(s, entry, target) {
@@ -713,12 +716,18 @@ export function freightView(s, withOffers = true) {
       if (!withOffers || t.phase !== 'open') return view;
       const path = course(s, t.from, t.to);
       const blocker = availability(s, t);
-      const project = t.returnEnabled && projectAt(s, t.to);
+      const destination = projectAt(s, t.to);
+      const project = t.returnEnabled && destination;
+      // Current orbital pantry only. Incoming freight, surface exports, shuttle
+      // demand and missed work days can all change the actual date.
+      const foodDays = destination?.opened
+        ? Math.floor(destination.stores.food / (destination.station?.opened ? 2 : 1)) : null;
+      const arrival = days => ({ etaDay: s.day + days, foodDays, foodGap: foodDays == null ? 0 : Math.max(0, days - 1 - foodDays) });
       return { ...view, blocker, buyer: project ? commerceView(project, shipRoute(project.port)[0]) : null,
-        bids: blocker ? [] : bids(s, t).map((bid) => ({ ...bid, trip: tripQuote(s, t, bid, true) })),
+        bids: blocker ? [] : bids(s, t).map((bid) => ({ ...bid, ...arrival(bid.days + 1), trip: tripQuote(s, t, bid, true) })),
         own: blocker ? [] : s.fleet.map((entry) => {
           const ship = ownQuote(s, t, entry, path);
-          return ship.blocker ? ship : { ...ship, trip: tripQuote(s, t, ship, false) };
+          return ship.blocker ? ship : { ...ship, ...arrival(ship.arrivalDays), trip: tripQuote(s, t, ship, false) };
         }),
         sale: projectAt(s, t.to) ? 0 : saleQuote(s, t.to, t.good, t.units).value };
     }),

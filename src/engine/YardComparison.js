@@ -15,7 +15,8 @@ import { miningDronesReady, storePrices } from './FlightEquipment.js';
 import { gateBlocker } from './Regions.js';
 import { travelDelay } from './Reach.js';
 import { buildShip, designPrice, designStats, normalizeDesign } from './ShipBuilder.js';
-import { designYardBlocker, getShipMarket } from './Shipyard.js';
+import { designYardBlocker, getShipMarket, hullClearance } from './Shipyard.js';
+import { quote as boardFunding } from './BoardFunds.js';
 import { reservedFor } from './Trade.js';
 
 function localOffers(s, port) {
@@ -55,13 +56,15 @@ function evaluate(s, candidate, offer, wage, roster) {
   const model = buildShip({ ...candidate, location: origin, day: s.day });
   const view = quoteCrew(s, model, contract, wage, roster);
   const finance = quoteFleetShip(s, { price: candidate.value });
-  const row = { name: candidate.name, price: candidate.value, crew: model.crewCount, dailyPay: view.dailyWages,
+  const row = { name: candidate.name, design:model.design, price: candidate.value, crew: model.crewCount, dailyPay: view.dailyWages,
     finance: { down: finance.downPayment, weekly: finance.weeklyPayment,
       addedWeekly: Math.max(0, finance.weeklyPayment - finance.currentWeekly), blocker: finance.financeBlocker } };
   const load = reservedFor(view, contract);
   const block = (blocker) => ({ ...row, blocker });
   const blocker = (roster && roster.length < model.minCrew ? `Needs ${model.minCrew} fit crew. ${roster.length} can be staffed here.` : null)
     ?? candidate.blocker ?? offer.blocker
+    ?? hullClearance(s, candidate.design)
+    ?? (boardFunding(s, contract, view)?.blocked ? 'This sponsor cannot reserve the payout for this hull.' : null)
     ?? (CONTRACT_TYPES[contract.type]?.illegal ? 'Company captains do not take shadow jobs.' : null)
     ?? (load > view.getCargoCapacity() ? `Needs ${load} cargo spaces. This fit has ${view.getCargoCapacity()}.` : null)
     ?? view.getContractFitBlocker(contract)
@@ -89,7 +92,11 @@ function evaluate(s, candidate, offer, wage, roster) {
   const expenses = Object.values(costs).reduce((sum, amount) => sum + amount, 0);
   const returnExpenses = costs.returnFuel + back.toll + view.dailyWages * (back.days + 1) + costs.berths - s.getFleetDockFee(origin);
   const operatingNet = out.expected - expenses;
+  const dailyNet = Math.round(operatingNet / days);
+  const delayedNet = operatingNet - 2 * (view.dailyWages + s.getFleetDockFee(destination))
+    - Math.round((costs.outboundFuel + costs.returnFuel) * 0.25);
   return { ...row, blocker: null, out, back, days, costs, expenses, returnExpenses, operatingNet, successNet: out.payout - expenses,
+    dailyNet, delayedNet, paybackTrips: operatingNet > 0 ? Math.ceil(row.price / operatingNet) : null,
     financedNet: operatingNet - Math.round(row.finance.addedWeekly * days / 7) };
 }
 
@@ -182,7 +189,7 @@ export function fleetAcquisition(s, { design, selection } = {}) {
     blocker: designYardBlocker(draft, port, s) ?? (s.shipOrder ? 'The yard already has an order in the book.' : null) };
   const market = getShipMarket(s).flatMap((listing) => {
     const cls = SHIP_CLASSES[listing.classId];
-    return cls ? [{ ...listing, design: cls.design, value: listing.price, wait: 0 }] : [];
+    return cls ? [{ ...listing, design: cls.design, value: listing.price, wait: 0, blocker: hullClearance(s, cls.design) }] : [];
   });
   const order = s.shipOrder?.yard === port ? s.shipOrder : null;
   const ordered = order ? [{ ...order, id: 'ordered', value: order.price, paid: order.deposit, wait: Math.max(0, order.readyDay - s.day), deposit: 0 }] : [];

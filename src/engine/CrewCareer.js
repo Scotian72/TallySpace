@@ -158,6 +158,16 @@ export function logDuty(person, ship, duty, result) {
   career.captains.length = Math.min(8, career.captains.length);
 }
 
+// Early levels teach the job. On the long calendar, veteran watches pay
+// less XP, with extra credit for fresh work and dangerous assignments.
+// No change to paid courses, command qualification, or permanent practice.
+export function watchLearning(s, person, duty, challenge) {
+  if (s.campaignPace !== 'long' || person.level < 4) return 1;
+  const familiar = (person.career?.duties?.[duty]?.completed ?? 0) > 5;
+  const rate = person.level < 5 ? 0.55 : person.level < 7 ? 0.24 : 0.10;
+  return Math.min(1, rate * (1 + (familiar ? 0 : 0.5) + challenge / 16));
+}
+
 export function jobExperience(s, crew, ship, contract, result, actor, grant, { toLog = true, shipId = 'flagship', duty = contract.type, label = contract.type, scale = 1, skill } = {}) {
   const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
   const challenge = Math.max(0, Math.min(12, Math.round(((contract.risk ?? 25) - 25) / 4)));
@@ -171,7 +181,8 @@ export function jobExperience(s, crew, ship, contract, result, actor, grant, { t
     const dutyBonus = (person === actor ? 8 : 0) + (onDuty ? 5 : 0) + (command ? 3 : 0);
     const xp = (RULES.xpByResult[result] + dutyBonus + (result === 'SUCCESS' ? challenge : challenge / 2)) * rules.xpMult;
     const reason = result === 'SUCCESS' ? 'completed' : result === 'PARTIAL' ? 'partial' : 'lessons from failure';
-    grant(person, xp * scale, focus, label + ' · ' + reason);
+    const learning = watchLearning(s, person, duty, challenge);
+    grant(person, Math.max(1, xp * scale * learning), focus, label + ' · ' + reason);
     if (onDuty) earnDuty(s, person, RULES.postByResult[result] * scale, { toLog, ship });
     if (result === 'SUCCESS' && (person === actor || onDuty)) {
       const destination = systemById[contract.destination]?.short;
@@ -312,5 +323,6 @@ export function mentorAction(s, roster, teacher, student, setStudent) {
 }
 
 export function xpFocus(person, ship, focus) {
+  if (person.isFounder && SKILLS.includes(person.disciplineFocus)) return person.disciplineFocus;
   return SKILLS.includes(focus) ? focus : postOf(person)?.skill ?? (person === ship.captain ? 'command' : null);
 }

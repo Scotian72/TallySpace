@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.4.** [Crew service](docs/CREW-SERVICE-v3.7.4.md) covers hiring, work credit and qualifications. Run `node tools/crew-careers.mjs` for matched assignments. Keep training at the point of real outcomes. Regular routes already settle as contracts. The next build compares ship roles, economics and hull art.
+**Current build, v3.7.5.** [Playtest notes](docs/PLAYTEST-v3.7.5.md) cover founder progression, personal equipment, independent salvage rolls, yard quotes, patrol costs, freight timing, eight career distinctions and portable packaging. Preserve the existing save version. Check the buyer budget, inactive crew and remote fleet before changing equipment. Run `node tools/field-trials.mjs 10` for paired year-one careers and `node tools/yard-audit.mjs 10` for matched quotes.
+
+**v3.7.4.** [Crew service](docs/CREW-SERVICE-v3.7.4.md) covers hiring, work credit and qualifications. Run `node tools/crew-careers.mjs` for matched assignments. Keep training at the point of real outcomes. Regular routes already settle as contracts. The v3.7.5 pass compares ship roles, economics and hull art.
 
 **v3.7.3.** [Company materials](docs/MATERIALS-v3.7.3.md) links claim processing, station policy, captain handoffs and private freight. Private bookings reserve at posting, debit on pickup and never purchase from the public market. Keep loaded cargo out of the free balance after reload. Use `node tools/run-tests.mjs --suites=MW,MO,FP,CL` for focused checks, then run the full suite. `node tools/run-mill-freight.mjs 12` compares company and outside transport at three load sizes.
 

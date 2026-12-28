@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.4)
+## 1. Where things stand (v3.7.5)
 
-[Crew service](CREW-SERVICE-v3.7.4.md) connects specialist work to training, command, fatigue and hiring decisions. Next compare equal-budget hulls across assignments, fix cropped previews and make the fitted equipment easier to recognize. Then add equal career recognition and finish the visual review before freezing for offline playtesting.
+[Equipment and playtest](PLAYTEST-v3.7.5.md) adds founder training, personal gear, salvage finds, specialist pricing, contract downside, freight warnings and eight company distinctions. The offline build is ready for a first desktop playtest. Next measure long-term earnings after replacing ships, investigate private frontier transport costs, and improve the tactical plot and regional art.
+
+[Crew service](CREW-SERVICE-v3.7.4.md) connects specialist work to training, command, fatigue and hiring decisions.
 
 [Materials and fleet decisions](MATERIALS-v3.7.3.md) connect private metal to frontier freight, reserve inputs for production and let miners move to a second claim or change duty. The next comparison should price outside carriers against small and large company hulls with matched speed, wages, loading windows and return cargo. Compare the full cost of the idle alternative. Schedule perishables around metal deliveries and verify actual parts output.
 

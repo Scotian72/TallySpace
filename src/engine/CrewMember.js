@@ -1,3 +1,4 @@
+import { equipmentOf, personalBonus } from '../data/fieldEquipment.js';
 import { newCareer } from '../data/crewCareer.js';
 import { portraitIdentity } from './Appearance.js';
 
@@ -79,7 +80,7 @@ export default class CrewMember {
     const [fatigueMin, fatigueMax] = fatigueRange;
     const speciesFatigueRate = this.speciesModifiers.fatigueRate ?? 0;
     const adaptability = 1 - (this.speciesModifiers.adaptability ?? 0) * 0.4;
-    const fatigueGain = Math.round(rng.int(fatigueMin, fatigueMax) * fatigueMultiplier * (1 + speciesFatigueRate) * adaptability);
+    const fatigueGain = Math.round(rng.int(fatigueMin, fatigueMax) * (equipmentOf(this, 'suit')?.fatigue ?? 1) * fatigueMultiplier * (1 + speciesFatigueRate) * adaptability);
     const baselineRecovery = Math.round(rng.int(2, 5) * (1 + (this.speciesModifiers.fatigueRecovery ?? 0)));
     const exhaustionRecovery = this.fatigue >= 85 ? rng.int(2, 4) : 0;
     const shutdownRecovery = isOperating ? 0 : rng.int(3, 6);
@@ -183,7 +184,12 @@ export default class CrewMember {
 
   // Skill as it counts on the job: the attribute times effectiveness, capped at 100.
   effectiveSkill(skill) {
-    return Math.min(100, Math.round((this.attributes[skill] ?? 0) * this.getEffectivenessMultiplier(skill)));
+    return this.projectedSkill(skill, this);
+  }
+
+  projectedSkill(skill, loadout) {
+    const value = (this.attributes[skill] ?? 0) + (this.isFit ? personalBonus(loadout, skill) : 0);
+    return Math.max(0, Math.min(100, Math.round(value * this.getEffectivenessMultiplier(skill))));
   }
 
   getEffectivenessMultiplier(role = 'operations') {

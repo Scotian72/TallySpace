@@ -1,3 +1,5 @@
+import { creditWork } from './CompanyRecord.js';
+import { recoverEquipment } from './FieldEquipment.js';
 import { serviceExperience } from './CrewCareer.js';
 import { systemById } from '../data/systems.js';
 import { COMPONENTS } from '../data/shipyard.js';
@@ -250,8 +252,10 @@ function closeTow(s, job, entries) {
   if (!job.failure && job.mode === 'tow') {
     s.salvageRegistry.prize.recovery = { scout: site.survey?.scout ?? '', survey: site.survey?.cost ?? 0, tow: -net, ...(job.desk ? { desk: true } : {}) };
   }
+  if (!job.failure) creditWork(s, 'salvage');
+  const found = !job.failure && job.mode === 'strip' ? recoverEquipment(s, site, 'machinery', job.to) : '';
   const result = job.failure ?? (job.mode === 'paid' ? `Tow delivered. Sponsor paid ${money(paid)}.`
-    : job.mode === 'tow' ? `Hull secured at ${short(job.to)} pending title.` : `Recovered ${site.parts} parts and ${site.metal} metals stored at ${short(job.to)}.`);
+    : job.mode === 'tow' ? `Hull secured at ${short(job.to)} pending title.` : `Recovered ${site.parts} parts and ${site.metal} metals stored at ${short(job.to)}.` + found);
   if (tug) Fleet.report(s, tug, `${result} Net after operating costs and damage allowance ${money(net)}.`);
   s.tugBook.receipts.unshift({ ...job, tugName: tug?.ship.name ?? 'Unavailable tug', ended: s.day, paid, fuelUsed, closingFuel, net, result });
   s.tugBook.receipts.length = Math.min(receiptLimit, s.tugBook.receipts.length);

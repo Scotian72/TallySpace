@@ -61,6 +61,11 @@ function trial(seed,mode,batches) {
   watch(g,1);
   const t=g.getFrontierFreightView().active[0];
   const offer=mode==='own'?t.own[0]:t.bids.sort((a,b)=>a.quote-b.quote)[0];
+  if (offer && !offer.blocker) {
+    assert.ok(offer.etaDay > g.day);
+    assert.equal(offer.foodDays, Math.floor(p.stores.food/2));
+    if (mode==='own') assert.equal(offer.estimate, offer.payroll+offer.fuel+offer.tolls+offer.material+offer.rations);
+  }
   const result=offer && g.frontierFreightAction(mode,{id:t.id,carrier:offer.id});
   const status=result?.ok?'awarded':'unavailable';
   let arrival=null;
@@ -71,9 +76,9 @@ function trial(seed,mode,batches) {
   }
   const row=g.frontierFreight.history.find(x=>x.id===t.id)??g.frontierFreight.active[0];
   assert.ok(row.delivered<=c.works.shipped && c.works.shipped<=units);
-  return [seed,units,mode,status,offer?.quote??offer?.estimate??'',row.delivered,row.spent,p.station.made,c.works.stock,row.result??row.phase,...(arrival??['','','',''])];
+  return [seed,units,mode,status,offer?.quote??offer?.estimate??'',row.delivered,row.spent,p.station.made,c.works.stock,row.result??row.phase,...(arrival??['','','','']),offer?.etaDay ? offer.etaDay-t.posted : '',offer?.foodGap??'',offer?.payroll??''];
 }
-console.log('seed,units,mode,award,quote,delivered,freightSpent,partsMade,metalAtClaim,outcome,daysToLand,onlineAtLanding,foodAtLanding,waterAtLanding');
+console.log('seed,units,mode,award,quote,delivered,freightSpent,partsMade,metalAtClaim,outcome,daysToLand,onlineAtLanding,foodAtLanding,waterAtLanding,quotedDaysToLand,foodGap,payroll');
 for (const lots of MILL.lots) for(let i=0;i<n;i++) {
   for(const mode of ['own','award']) console.log(trial(2197+i,mode,lots).join(','));
 }

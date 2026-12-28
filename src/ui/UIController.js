@@ -1,3 +1,4 @@
+import { recordPanel } from './CompanyRecordUI.js';
 // Renders a GameSession into the page. Buttons carry data-action attributes;
 // one delegated listener hands them to main.js, which calls the engine,
 // autosaves and re-renders. Nothing here changes game state directly.
@@ -53,6 +54,8 @@ import { headquartersView } from '../engine/Headquarters.js';
 import { careerDateLabel, DAYS_PER_YEAR, ORBITAL_YEAR, SETTLEMENT_YEAR } from '../engine/Campaign.js';
 import { DEFAULT_DESIGN, normalizeDesign, designStats, designOptions, averageCondition, shipAge, tradeInValue } from '../engine/ShipBuilder.js';
 import { MAX_LEVEL, xpToNextLevel } from '../engine/CrewMember.js';
+import { fieldPanel, personalEquipment } from './FieldUI.js';
+import { CACHE_ODDS, equipmentOf } from '../data/fieldEquipment.js';
 import { hireImpact } from '../engine/HireImpact.js';
 import { SERVICE_DUTIES, TRAINING_PORTS } from '../data/crewCareer.js';
 import { availableCommandReview, commandReadiness, trainingView } from '../engine/CrewCareer.js';
@@ -367,7 +370,7 @@ export default class UIController {
       tabs.classList.toggle('expanded', open);
       this.el('game-shell').classList.toggle('nav-expanded', open);
       more.setAttribute('aria-expanded', String(open));
-      more.textContent = open ? 'Close menu ×' : 'All stations ▾';
+      more.textContent = open ? 'Close menu ×' : 'Menu & saves ▾';
       find.hidden = !open;
       find.value = '';
       filterTabs();
@@ -1567,7 +1570,7 @@ export default class UIController {
             ? `Delivery to ${systemById[wreck.tow.yard.port].short} on day ${s.day + wreck.tow.yard.days}. Company tugs can also collect it from Tug dispatch.`
             : `${wreck.tow.chance}% · adds one day · title fee at port`))}</span></p>` : ''}
         ${!wreck.recovered ? wreck.cuts.map((cut) => `<p><button type="button" class="btn-secondary" data-action="wreck-recover" data-arg="${wreck.id}|${cut.id}" ${s.guard() || cut.blocker ? 'disabled' : ''}>${esc(wreck.capture && cut.id === 'machinery' ? 'Strip cutter for parts and metals' : cut.label)}</button>
-          <span class="subtext">${cut.blocker ? esc(cut.blocker) : `${cut.chance}% · ${cut.parts} parts${cut.metal ? ` + ${cut.metal} metals` : ''}${cut.delay ? ' · adds one day' : ''}`}</span></p>`).join('') : ''}
+          <span class="subtext">${cut.blocker ? esc(cut.blocker) : `${cut.chance}% · ${cut.parts} parts${cut.metal ? ` + ${cut.metal} metals` : ''}${cut.delay ? ' · adds one day' : ''} · failure −${cut.delay ? 5 : 2} hull. On success · ${CACHE_ODDS[cut.id].standard}% standard gear, ${CACHE_ODDS[cut.id].rare}% rare gear.`}</span></p>`).join('') : ''}
       </details>`).join('')}
     </section>`;
   }
@@ -2173,8 +2176,8 @@ export default class UIController {
     if (s.ship.travelPlan) return '';
     const rows = offers.map(c => {
       const q = s.getContractQuote(c);
-      const net = q.expected - q.wages - q.fuelCost - q.toll - q.robotCost - q.provisionCost;
-      const cash = s.getCashProjection(q.days).closingCash + q.days * s.getDockFee() + q.advance - q.toll - q.robotCost - q.provisionCost;
+      const net = q.expected - q.outcomes.expectedFines - q.wages - q.fuelCost - q.toll - q.robotCost - q.provisionCost;
+      const cash = s.getCashProjection(q.days).closingCash + q.days * s.getDockFee() + q.advance - q.toll - q.robotCost - q.provisionCost - q.outcomes.patrolFine;
       const back = s.getVoyageDays(s.laneDays(systemById[c.destination], systemById[c.origin]));
       return { c, q, net, cash, returnFuel: s.getVoyageFuel(back) };
     }).filter(({q}) => !q.blocker).sort((a,b) => (b.cash >= 0) - (a.cash >= 0) || b.net/b.q.days - a.net/a.q.days);
@@ -2347,6 +2350,7 @@ export default class UIController {
     const recent = s.company.eventLog.slice(0, 8).map((line) => `<li>${esc(line)}</li>`).join('');
     this.el('panel-bridge').innerHTML = `
       ${this.watchPanel(s)}
+      ${recordPanel(s, true)}
       ${this.fleetCombatPanel(s)}
       ${this.fleetReliefPanel(s)}
       ${this.shipRecoveryPanel(s)}
@@ -2692,6 +2696,13 @@ export default class UIController {
       <p class="subtext">Return sales, return commissions, and company ship costs settle directly in company cash. This account tracks the restricted freight funds.</p></details>`;
   }
 
+  freightArrival(row) {
+    if (row.blocker || !row.etaDay) return '';
+    return `<p class="subtext">Estimated landing · day ${row.etaDay}${row.foodDays == null ? '' :
+      ' · orbital food covers '+row.foodDays+' days at full operation.'}
+      ${row.foodGap ? '<strong class="warning"> Risk of '+row.foodGap+' days without food before landing. Check other arrivals and local production.</strong>' : ''}</p>`;
+  }
+
   freightQuote(quote, booked = false, actual = null) {
     if (!quote) return '';
     const empty = quote.delivery - quote.cost;
@@ -2751,10 +2762,12 @@ export default class UIController {
             ${t.bids.length ? `<ul>${t.bids.map((bid) => `<li>${esc(bid.carrier)} · ${bid.days} flight days · about ${money(bid.quote)}
               ${control('award|' + t.id + '|' + bid.id, 'Award to ' + bid.carrier + ' · ' + money(bid.escrow) + ' escrow',
                 t.standing ? 'The logistics desk awards standing routes.' : bid.escrow > book.cash ? 'Fund the freight account.' : null)}
-              ${this.freightQuote(bid.trip)}</li>`).join('')}</ul>` : ''}
+              ${this.freightArrival(bid)}${this.freightQuote(bid.trip)}</li>`).join('')}</ul>` : ''}
             ${t.own.length ? `<details><summary>Company ships</summary><ul>${t.own.map((ship) =>
               `<li>${esc(ship.name)} · ${esc(ship.blocker ?? (ship.days + ' days including repositioning and safe harbor · about ' + money(ship.estimate)))}
                 ${control('own|' + t.id + '|' + ship.id, 'Send ' + ship.name, ship.blocker ?? (t.standing ? 'The logistics desk awards standing routes.' : null))}
+                ${this.freightArrival(ship)}
+                ${ship.blocker ? '' : '<p class="subtext">Payroll '+money(ship.payroll)+' · fuel '+money(ship.fuel)+' · tolls '+money(ship.tolls)+' · cargo '+money(ship.material)+' · provisions '+money(ship.rations)+'. Cost excluding existing payroll '+money(ship.estimate-ship.payroll)+'.</p>'}
                 ${this.freightQuote(ship.trip)}</li>`).join('')}</ul></details>` : ''}`
             : `<p>${esc(t.carrier)} · ${t.phase === 'return' ? `${t.delivered} delivered, carrier returning to harbor` :
               t.phase === 'pickup' ? (t.staged ? `${t.staged} set aside at pickup` : 'Preparing pickup') : `${t.cargo} aboard`}
@@ -3079,7 +3092,7 @@ export default class UIController {
       // A launched ship avoids its berth fee. Fuel aboard has already been paid for.
       const beforeSettlement = q.blocker ? null : s.getCashProjection(q.days).closingCash
         + q.days * s.getDockFee() + q.advance - q.toll - q.robotCost - q.provisionCost;
-      const net = q.expected - costs;
+      const net = q.expected - costs - q.outcomes.expectedFines;
       const extras = [q.toll ? 'toll' : '', q.robotCost ? 'robot supplies' : '', q.provisionCost ? 'provisions' : ''].filter(Boolean);
       const reqs = Object.entries(c.requires ?? {}).map(([k, v]) => {
         const ok = (ship.compartments[k] ?? 100) >= v;
@@ -3102,6 +3115,9 @@ export default class UIController {
           <div><span>Odds</span><strong class="${chanceClass(q.chance)}">${q.chance}%</strong><small>${esc(SKILL_SHORT[q.skill] ?? q.skill)}: ${esc(q.actor.split(' ')[0])}</small></div>
           <div><span>Exp. net</span><strong class="${net >= 0 ? 'good' : 'bad'}">${signed(net)}</strong><small>costs ${money(costs)}${extras.length ? ` incl. ${extras.join(' and ')}` : ''}</small></div>
         </div>
+        ${q.outcomes.patrolFine ? '<p class="warning">Patrol at destination · '+money(q.outcomes.patrolFine)+' estimated on arrival, even on success. Included in net at current security and normal heat decay.</p>' : ''}
+        ${q.outcomes.caughtFine ? '<p class="subtext">Caught smuggling · '+money(q.outcomes.caughtFine)+' fine on failure. The estimate includes its probability.</p>' : ''}
+        ${this.outcomePanel(q, costs)}
         ${reqs ? `<div class="contract-reqs">${reqs}</div>` : ''}
         ${beforeSettlement === null ? '' : `<p class="${beforeSettlement < 0 ? 'bad' : 'subtext'}">Est. cash before settlement · ${money(beforeSettlement)} after advance and scheduled bills. Excludes other earnings, delays and replacing fuel.</p>`}
         ${this.voyageProvisionLine(s, q.provisions)}
@@ -3428,7 +3444,7 @@ export default class UIController {
       <div><span>Crew</span><strong>${stats.minCrew}–${stats.maxCrew}</strong></div>
       <div><span>Cargo</span><strong>${stats.cargoTotal}</strong></div>
       <div><span>Fuel</span><strong>${stats.fuelCapacity} (${stats.dailyFuel}/day)</strong></div>
-      <div><span>Job size</span><strong>×${stats.contractScale.toFixed(2)}</strong></div>
+      <div><span>Base job rate</span><strong>×${stats.contractScale.toFixed(2)}</strong></div>
       <div><span>Speed</span><strong>${pctDelta(stats.speed)}</strong></div>
       <div><span>Fuel use</span><strong>${pctDelta(stats.fuelUse, true)}</strong></div>
       <div><span>Hull damage</span><strong>${pctDelta(stats.damage, true)}</strong></div>
@@ -3438,6 +3454,17 @@ export default class UIController {
     </div>`;
   }
 
+  outcomePanel(q, costs) {
+    const { partial, partialChance, failureChance, upside, strikeChance, patrolFine, caughtFine } = q.outcomes;
+    costs += patrolFine;
+    const item = (prob, label, payout) => prob ? `<li><span>${prob}% · ${label}</span><b class="${payout >= costs ? 'good' : 'bad'}">${signed(payout - costs)}</b></li>` : '';
+    return `<details class="outcome-ledger"><summary>Possible outcomes · ${failureChance}% failure</summary>
+      <ul>${item(q.chance,'Full success',q.payout)}${item(partialChance,'Partial',partial)}${item(failureChance,'Failure',q.advance-caughtFine)}</ul>
+      ${upside ? `<p class="good">${strikeChance ? 'On success, a '+Math.round(100*strikeChance)+'% chance of a strike worth an extra ' : 'On success, the grade can add up to '}${money(upside)}. Excluded from the estimate.</p>` : ''}
+      ${q.outcomes.scale ? '<p>Specialist rate ×' + q.outcomes.scale.toFixed(2) + ' on posted pay. Hunts and escorts reward batteries and combat support. Riskier escorts pay for endurance. Exploration rewards sensors and probes, with labs for surveys and prospecting or comfort berths for scouting.</p>' : ''}
+      <small>After listed expenses and quoted fines, before other incidents or repairs. Odds can change en route.</small></details>`;
+  }
+
   yardComparisonPanel(s, design) {
     const view = yardComparison(s, { design, alternate: this.yardPinned, selection: this.yardCompareTo, contractId: this.yardContract });
     if (!view) return '';
@@ -3445,8 +3472,22 @@ export default class UIController {
     const option = (id, selected, label) => `<option value="${esc(id)}"${id === selected ? ' selected' : ''}>${esc(label)}</option>`;
     const moneyRow = (label, value) => `<div class="kv"><span>${label}</span><strong>${money(value)}</strong></div>`;
     const netRow = (label, value) => `<div class="kv"><span>${label}</span><strong class="${value < 0 ? 'bad' : 'good'}">${signed(value)}</strong></div>`;
+    const [first, second] = quotes;
+    let summary = '';
+    if (second && !first.blocker && !second.blocker) {
+      const [high, low] = first.dailyNet >= second.dailyNet ? [first,second] : [second,first];
+      const gain = high.dailyNet - low.dailyNet;
+      const premium = high.price - low.price;
+      const reason = high.dailyNet <= 0 ? 'Neither build covers this run on average.'
+        : gain === 0 ? 'Both builds earn the same daily margin to the nearest GT.'
+        : esc(high.name) + ' earns ' + money(gain) + ' more per day on this job. '
+          + (premium > 0 ? 'The higher price takes about ' + Math.ceil(premium/gain) + ' days of similar work to recover.'
+            : premium < 0 ? 'It also costs ' + money(-premium) + ' less.' : 'Both cost the same.');
+      summary = '<p class="yard-verdict">' + reason + '</p>';
+    }
     const report = quotes.map((q) => `<article class="yard-compare__quote">
       <h3>${esc(q.name)}</h3>
+      ${shipProfile(q.design, {label:q.name, seed:q.name})}
       <p class="subtext">${money(q.price)} purchase · ${q.crew} projected crew at ${money(q.dailyPay)}/day</p>
       ${q.blocker ? `<p class="warning">${esc(q.blocker)}</p>` : `
         <p class="subtext">Outbound ${q.out.days}d · return ${q.back.days}d · turnaround 1d · ${q.out.chance}% full success</p>
@@ -3455,6 +3496,13 @@ export default class UIController {
         ${moneyRow('Round-trip expenses', q.expenses)}
         ${netRow('Expected operating profit', q.operatingNet)}
         ${netRow('Profit on full success', q.successNet)}
+        ${netRow('Expected per day', q.dailyNet)}
+        ${this.outcomePanel(q.out, q.expenses)}
+        <details class="yard-stress"><summary>Could this ship pay for itself?</summary>
+          <p>${q.paybackTrips ? q.paybackTrips + ' equivalent trips to recover the cash price, assuming the same rate, no repairs and no financing.' : 'At this margin, repeating the work will never recover the purchase price.'}</p>
+          ${netRow('Two days late · fuel +25%', q.delayedNet)}
+          <small>Two extra days of payroll and docking at the destination. No late penalty included.</small>
+        </details>
         <details>
           <summary>Route and expenses</summary>
           <p class="subtext">Return ${[q.back.legs[0].from, ...q.back.stops].map((port) => esc(systemById[port].short)).join(' → ')}.</p>
@@ -3492,7 +3540,7 @@ export default class UIController {
         <p class="subtext">${esc(offer.source)} · Posted through day ${offer.contract.expiryDay}. This is a quote for today’s work. The offer can expire before delivery.</p>
         ${offer.hire ? `<p class="subtext">This quote includes hired cover at ${money(offer.hire)}.</p>` : ''}
         ${offer.contract.cargoUnits ? '<p class="subtext">A fleet ship needs the standing route to run tenders.</p>' : ''}
-        <div class="yard-compare__grid">${report}</div>
+        ${summary}<div class="yard-compare__grid">${report}</div>
         <p class="subtext">Forecast assumes a fresh crew at ${money(wage)}/day per hand before company pay scales, an empty hold and no return cargo. Repairs, incidents and time between jobs can change what you keep.</p>`}
     </section>`;
   }
@@ -3732,11 +3780,12 @@ export default class UIController {
     const memories = story?.story ?? (c.rescueMemory ? [...survivorBondNotes(c), rescueMemoryLine(c)]
       : c.prizeMemory ? [`Day ${c.prizeMemory.day}: ${c.personalHistory} Chose to sign on after reaching port.`] : []);
     return `<li class="crew-card ${c.isCaptain ? 'crew-card--captain' : ''} ${c.characterId ? 'crew-card--notable' : ''}">
-      <div class="crew-portrait">${avatar(c, 72)}</div>
+      <div class="crew-portrait">${avatar(c, 72, s.getCrewAge(c).age)}</div>
       <div class="crew-body">
         <div class="crew-name"><strong>${esc(c.name)}</strong>${c.characterId ? '<span class="tag tag--star" title="Someone worth knowing: they have a story">&#9733;</span>' : ''}${c.isFounder ? '<span class="tag tag--gold">Founder</span>' : ''}${c.isPartner ? `<span class="tag tag--gold" title="Co-owner: takes no wage and won't quit">Best friend · ${esc(pronounsOf(c).label)}</span>` : ''}${c.isCaptain ? '<span class="tag tag--captain">Captain</span>' : ''}${status}</div>
         <p class="subtext">${esc(sp)}${specialistOf(c) || c.pronouns ? ` · ${esc(pronounsOf(c).label)}` : ''} · ${esc(c.archetype)} · ${esc(c.rolePreference)} · ${c.wage ? `${money(s.crewDailyPay(c))}/day` : c.isPartner ? 'no wage (co-owner)' : 'no wage (owner)'}</p>
         ${this.crewExperience(c)}
+        ${personalEquipment(s,c,index,null,esc)}
         ${this.careerProgress(s, c, s.ship, 'flagship', index)}
         ${this.growthBlock(s, c, index)}
         ${this.officerRow(s, c, index)}
@@ -3770,13 +3819,13 @@ export default class UIController {
       const v = c.attributes[k] ?? 0;
       const atCap = known && v >= cap;
       return `<div class="skill-line" title="${esc(SKILL_LABELS[k])}: ${v}${known ? ` · can reach about ${Math.max(cap, v)}` : ''}${atCap ? ' (at their peak)' : ` · ${Math.round(practiceProgress(c, k) * 100)}% to the next point`}">
-        <span class="skill-name">${SKILL_ABBR[k]}</span><b>${v}</b>${bar(atCap ? 100 : practiceProgress(c, k) * 100, { cls: atCap ? 'bar--peak' : 'bar--practice' })}</div>`;
+        <span class="skill-name">${SKILL_ABBR[k]}</span><b>${c.effectiveSkill(k)}</b>${bar(atCap ? 100 : practiceProgress(c, k) * 100, { cls: atCap ? 'bar--peak' : 'bar--practice' })}</div>`;
     }).join('');
     const best = bestRole(c);
     const ratings = roleRatings(c).map((r) => `<span class="role-rating ${r.id === best.id ? 'role-rating--best' : ''}" title="${esc(r.name)} rating: ${esc(SKILL_LABELS[r.skill].toLowerCase())} plus 2% for each level of experience">${esc(r.name)} <b>${r.rating}</b></span>`).join('');
     const specs = specialtyNames(c).map((x) => `<span class="tag tag--spec" title="${x.tier === 2 ? '+6' : '+3'}% success on ${esc(x.type)} jobs">${esc(x.name)}</span>`).join('');
     const worth = c.isFounder || c.isPartner ? '' : `<span class="subtext">Worth about ${money(marketWage(c))}/day · ${esc(valueLabel(c, s.crewDailyPay(c)))}</span>`;
-    return `<div class="skill-grid">${skills}</div>
+    return `<small class="subtext">On duty · bars show practice toward the next base point</small><div class="skill-grid">${skills}</div>
       <div class="role-ratings">${ratings}</div>
       ${specs || worth ? `<div class="officer-row">${specs}${worth}</div>` : ''}
       ${crewPayRequest(s, c, index)}`;
@@ -4066,6 +4115,7 @@ export default class UIController {
       <button type="button" data-action="hire" data-arg="${i}" ${full || !docked || s.isOver || company.cash < s.crewDailyPay(c) ? 'disabled' : ''}>Hire<small>${money(s.crewDailyPay(c))}/day</small></button>
     </li>`).join('');
     this.el('panel-crew').innerHTML = `
+      ${fieldPanel(s,esc)}
       ${this.personnelPanel(s)}
       <div class="panel">
         <div class="panel-head"><h2>Crew</h2>
@@ -4781,6 +4831,7 @@ export default class UIController {
         ${this.crewJobs(c)}
         ${this.crewExperience(c)}
         ${this.careerProgress(s, c, ship, e.id, i)}
+        ${personalEquipment(s,c,i,e,esc)}
         ${this.officerRow(s, c, i, e)}
         ${crewPayRequest(s, c, i, e)}</div>
       <div class="controls">
@@ -5396,6 +5447,7 @@ export default class UIController {
     const career = s.getCareer();
     const st = s.stats;
     this.el('panel-finances').innerHTML = `
+      ${recordPanel(s)}
       ${s.fleetCommand.chartered ? `<section class="panel" id="pay-scales">
         <div class="panel-head"><h2>Company pay scales</h2><span class="subtext">${money(s.dailyWages + s.fleetWages)}/day on ship payroll</span></div>
         <p class="subtext">Set daily minimums by role. 0 GT uses the crew member’s contract. A higher contract rate still applies.</p>
@@ -5459,7 +5511,7 @@ export default class UIController {
       </div>
       <div class="fin-grid">
         <div class="panel">
-          <h2>Career so far</h2>
+          <h2>Financial and service score</h2>
           ${s.derelict?.stableDay ? `<p>First funded four weeks · day ${s.derelict.stableDay}</p>` : ''}
           ${st.payoffCareer ? `<p class="subtext">${st.payoffCareer.rescue ? 'Prologue completed' : 'Loan paid off'} (day ${st.payoffCareer.day}): <strong>${esc(st.payoffCareer.grade)} · ${esc(st.payoffCareer.title)}</strong> (${st.payoffCareer.score}). Free-play earnings keep adding to the running total below.</p>` : ''}
           ${this.careerHtml(career)}
@@ -5707,7 +5759,7 @@ export default class UIController {
       <p class="modal-text">The old reactor takes the load, the thrusters answer, and the ${esc(DERELICT_LORE.shipClass)} ship climbs out of ${esc(DERELICT_LORE.moon)}'s orbit for the first time in two hundred years. ${esc(s.company.crew.length)} of you are aboard${friend ? `, and ${esc(friend.name.split(' ')[0])} hasn't stopped grinning` : ''}. The ${esc(d.skiffName)} rides home in her hangar. Rename her on the Ship tab, refit her bays at a shipyard, and decide what kind of company you want to be.</p>
       <h3>Prologue complete · Keep the company afloat</h3>
       <p>${money(s.company.cash)} available · ${money(s.dailyWages)}/day in wages · ${Math.max(0, Math.floor(s.company.cash / Math.max(1, s.getMetrics().dailyBurn)))} full days docked at current costs.</p>
-      <p class="subtext">Aim for four weeks of positive cash flow. Compare leads on the contract board. The skiff needs two fit people and the Petrel needs six.</p>
+      <p class="subtext">Your company record on the Bridge tracks eight careers. You can pursue any combination. Aim for four weeks of positive cash flow. Compare leads on the contract board. The skiff needs two fit people and the Petrel needs six.</p>
       <div class="modal-actions"><button type="button" class="btn-primary" data-action="free-play">Take her out</button><button type="button" class="btn-secondary" data-action="new-game">New career</button></div>
     </div>`;
     }
@@ -5802,9 +5854,16 @@ function workNotes(s, c, q) {
     const edge = q.combat.rating - q.combat.threat;
     notes.push(`<span class="tag ${edge >= 0 ? 'tag--good' : 'tag--bad'}" title="Your combat rating against the expected opposition. Each point of difference moves the odds.">Combat ${q.combat.rating} vs threat ${q.combat.threat}</span>`);
   }
-  if (q.illegal && q.heat) notes.push(`<span class="tag tag--illegal" title="Heat added to your record">Heat +${q.heat.SUCCESS} clean · +${q.heat.FAILURE} if it goes wrong</span>`);
+  const lead = s.company.crew.find(p=>p.name===q.actor);
+  const kit = equipmentOf(lead,'kit');
+  if (kit && (kit.skill===q.skill || kit.penalty===q.skill)) {
+    const raw = lead.projectedSkill(q.skill, { ...lead, equipment: {} });
+    const equipped = lead.effectiveSkill(q.skill);
+    notes.push(`<span class="tag ${equipped<raw?'tag--bad':'tag--good'}">${esc(lead.name)} · ${esc(kit.name)} · ${esc(SKILL_SHORT[q.skill] ?? q.skill)} ${raw} → ${equipped}</span>`);
+  }
+  if (q.illegal && q.heat) notes.push(`<span class="tag tag--illegal" title="Heat added to your record">Heat +${q.heat.SUCCESS} success · +${q.heat.PARTIAL} partial · +${q.heat.FAILURE} failure</span>`);
   if (rules.standingHit) notes.push(`<span class="tag tag--bad">Standing here ${rules.standingHit}</span>`);
-  if (rules.strike) notes.push(`<span class="tag tag--world">${Math.round(rules.strike.chance * 100)}% chance of a strike: +${Math.round(rules.strike.bonus * 100)}% pay</span>`);
+  if (rules.strike && q.outcomes?.upside) notes.push(`<span class="tag tag--world">${Math.round(rules.strike.chance * 100)}% chance of a strike: +${Math.round(rules.strike.bonus * 100)}% pay</span>`);
   if (rules.requiresModule) notes.push(`<span class="tag ${s.hasModule(rules.requiresModule) ? '' : 'tag--bad'}">Needs ${esc(MODULES[rules.requiresModule]?.name ?? rules.requiresModule)}</span>`);
   if (rules.wear) notes.push('<span class="tag" title="Hard work wears the ship whatever the result">Wears the ship</span>');
   return notes.length ? `<div class="contract-reqs">${notes.join('')}</div>` : '';

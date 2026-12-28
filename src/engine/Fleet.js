@@ -1,3 +1,4 @@
+import { protectedDays } from '../data/fieldEquipment.js';
 // The fleet: ships beyond your own. You fly the flagship (s.ship). Each fleet
 // ship (an entry in s.fleet) has a hired captain who finds work, buys fuel and
 // repairs on the company account and follows your standing orders. Fleet ships
@@ -1855,7 +1856,7 @@ function resolveFleetContract(s, entry, view, mods) {
     let hurt = '';
     const victim = rng.pick(fit);
     if (victim && rng.next() < 0.3 * modValue(mods, 'injuryMult') * modValue(personalEffects(victim), 'injuryMult')) {
-      victim.injuredDays = Math.max(victim.injuredDays, rng.int(2, 6));
+      victim.injuredDays = Math.max(victim.injuredDays, protectedDays(victim, rng.int(2, 6)));
       Growth.noteInjury(victim);
       s.stats.injuries += 1;
       hurt = ` ${victim.name} was hurt.`;

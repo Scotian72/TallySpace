@@ -1,0 +1,46 @@
+// Produce a self-contained HTML build using browser-native ES module imports.
+// Run from the repo root. No network, server, external dependencies or eval.
+import fs from 'node:fs';
+import path from 'node:path';
+import { GAME_VERSION } from '../src/constants.js';
+
+const out = process.argv[2];
+if (!out) throw Error('Supply the output directory, e.g. node tools/build-offline.mjs ../TallySpace-Offline');
+const read = file => fs.readFileSync(file,'utf8');
+const imports = {};
+function visit(file) {
+  const key = 'tally/' + file;
+  if (key in imports) return key;
+  if (!file.startsWith('src/')) throw Error('Unexpected dependency ' + file);
+  imports[key] = null;
+  const js = read(file).replace(/(\b(?:from|import)\s*['"])(\.{1,2}\/[^'"\s]+\.js)(['"])/g,
+    (_,before,dep,after) => before + visit(path.posix.join(path.posix.dirname(file),dep)) + after);
+  imports[key] = js;
+  return key;
+}
+const main = visit('src/main.js');
+const css = '<link rel="stylesheet" href="./style.css" />';
+const entry = '<script type="module" src="./src/main.js"></script>';
+const template = read('index.html');
+if (!template.includes(css) || !template.includes(entry)) throw Error('Check HTML entry points');
+const html = template.replace(css,() => '<style>\n'+read('style.css')+'\n</style>')
+  .replace(entry,() => '<script>\n{\nconst imports = '+JSON.stringify(imports).replaceAll('<','\\u003c')+';\n'+
+    'for(const name in imports) imports[name] = URL.createObjectURL(new Blob([imports[name]],{type:"text/javascript"}));\n'+
+    'const map = document.createElement("script"); map.type="importmap"; map.textContent=JSON.stringify({imports}); document.head.append(map);\n'+
+    '}\n</script>\n<script type="module">import "' + main + '";</script>');
+fs.mkdirSync(out,{recursive:true});
+fs.writeFileSync(path.join(out,'Play TallySpace.html'),html);
+fs.writeFileSync(path.join(out,'Read me.txt'),[
+  'TallySpace '+GAME_VERSION+' | Offline playtest','',
+  'Extract the zip first. Open Play TallySpace.html in a current Chrome or Edge browser.',
+  'You can play offline. Autosaves belong to your browser and may depend on the file location.',
+  'Use Download to keep your own save. Copy that save to the memory stick, then use Import on the next computer.',
+  'Back up any existing career before importing or starting a new one.','',
+  'On a narrow screen, open Menu & saves, then scroll to the top for Download and Import.', '',
+  'Try a Normal Derelict start. Choose a friend, check the Bridge and inspect the Kittiwake.',
+  'Crew > Training lets you pick the next skill to develop. Buy a kit in Company locker.',
+  'Equip it from the person’s Equipment panel. Keep cash for repairs, fuel and wages.',
+  'After disabling a ship, look for equipment in the wreck. A rare find might fund your next voyage.',
+  'At a shipyard, compare designs against the same posted work. Check the empty return and delay costs.'
+].join('\r\n'));
+console.log(GAME_VERSION, Object.keys(imports).length, 'modules,', Buffer.byteLength(html),'bytes');

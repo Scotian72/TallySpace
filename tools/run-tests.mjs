@@ -13079,6 +13079,223 @@ test('XW8 shipboard specialists rotate through a limited complement, including a
   assert.equal(e.ship.captain.experience,0);
 });
 
+import { cacheItem, recoverEquipment } from '../src/engine/FieldEquipment.js';
+import { protectedDays } from '../src/data/fieldEquipment.js';
+import { buyerView as fieldBuyer } from '../src/engine/SalvageCompany.js';
+import { specialistScale } from '../src/engine/ShipBuilder.js';
+
+function equipmentWreck() {
+  const g = newTestGame({seed:18});
+  noteDisabledHull(g, { enemy:'raiders', enemyHull:9, enemyDrive:20 });
+  return g;
+}
+
+test('EQ1 founder trains the chosen discipline, then can change after two weeks', () => {
+  const g = newDerelictGame();
+  assert.ok(g.fieldAction('focus','engineering').ok);
+  const h = roundTrip(g), p = h.founder;
+  assert.equal(p.disciplineFocus,'engineering');
+  assert.equal(h.fieldAction('focus','command').ok,false);
+  const base = p.attributes.engineering;
+  h.grantXp(p, xpToNextLevel(1) + xpToNextLevel(2) + 80,'command');
+  assert.ok(p.level >= 3 && p.attributes.engineering > base);
+  const before = p.effectiveSkill('engineering');
+  h.day += 14;
+  assert.ok(h.fieldAction('focus','auto').ok);
+  assert.ok(before > p.effectiveSkill('engineering'));
+  assert.equal(p.wage,0);
+});
+
+test('EQ2 spend cash once, equip and swap between the founder and friend without changing trained skills', () => {
+  const g = newDerelictGame(), cash = g.company.cash;
+  const p = g.founder, base = p.attributes.engineering, skill = p.effectiveSkill('engineering');
+  assert.ok(g.fieldAction('buy','meter').ok);
+  assert.equal(g.company.cash,cash-1750);
+  assert.ok(g.fieldAction('issue','meter').ok);
+  assert.ok(p.effectiveSkill('engineering') > skill);
+  assert.equal(p.attributes.engineering,base);
+  assert.equal(g.fieldAction('issue','meter','flagship',1).ok,false);
+  assert.ok(g.fieldAction('buy','slate').ok);
+  assert.ok(g.fieldAction('issue','slate').ok);
+  assert.equal(p.effectiveSkill('engineering'),skill);
+  assert.ok(g.fieldAction('issue','meter','flagship',1).ok);
+  const h = roundTrip(g);
+  assert.equal(h.company.crew[1].equipment.kit,'meter');
+  assert.deepEqual(h.fieldStores.locker,{});
+  assert.ok(h.fieldAction('return','meter','flagship',1).ok);
+  assert.equal(h.fieldAction('return','meter','flagship',1).ok,false);
+  assert.equal(h.fieldStores.locker.meter,1);
+});
+test('EQ3 sealed locker rolls survive saving, sell one find against the yard budget', () => {
+  const g = equipmentWreck(), h = roundTrip(g), w = h.salvageRegistry.sites[0];
+  assert.equal(cacheItem(w,'lockers'),'iris');
+  assert.ok(h.recoverWreck(w.id,'lockers').ok);
+  assert.equal(h.recoverWreck(w.id,'lockers').ok,false);
+  assert.equal(h.fieldStores.locker.iris,1);
+  const cash = h.company.cash, budget = fieldBuyer(h,h.ship.location).cash;
+  assert.ok(h.fieldAction('sell','iris').ok);
+  assert.equal(h.company.cash,cash+13400);
+  const k = roundTrip(h);
+  assert.equal(fieldBuyer(k,k.ship.location).cash,budget-13400);
+  assert.equal(k.fieldAction('sell','iris').ok,false);
+  assert.equal(k.fieldAction('buy','iris').ok,false);
+  assert.equal(k.fieldStores.history[0].id,'iris');
+});
+test('EQ4 failed salvage loses the find and damages the hull, with no second attempt', () => {
+  const g = equipmentWreck(), id = g.salvageRegistry.sites[0].id, hull = g.ship.integrity;
+  g.rng.int = () => 100;
+  assert.equal(g.recoverWreck(id,'lockers').ok,false);
+  assert.equal(g.ship.integrity,hull-2);
+  assert.equal(g.recoverWreck(id,'machinery').ok,false);
+  assert.deepEqual(g.fieldStores.locker,{});
+});
+test('EQ5 tug finds stay at the destination until collected and a suit changes recovery', () => {
+  let g = equipmentWreck();
+  const w = g.salvageRegistry.sites[0];
+  for(let seed=1;seed<5000;seed++) {
+    w.seed=seed;
+    if(cacheItem(w,'machinery')==='rescue') break;
+  }
+  recoverEquipment(g,w,'machinery','hollow-drift');
+  g = roundTrip(g);
+  assert.equal(g.fieldAction('collect','all').ok,false);
+  g.ship.location='hollow-drift';
+  assert.ok(g.fieldAction('collect','all').ok);
+  assert.equal(g.fieldAction('collect','all').ok,false);
+  assert.ok(g.fieldAction('issue','rescue').ok);
+  assert.equal(protectedDays(g.founder,10),5);
+  assert.ok(g.fieldAction('buy','meter').ok);
+  assert.ok(g.fieldAction('issue','meter').ok);
+  assert.deepEqual(g.founder.equipment,{suit:'rescue',kit:'meter'});
+});
+test('EQ6 legacy saves and invalid equipment recover without invented inventory or overspending', () => {
+  const raw = newDerelictGame().toSave();
+  delete raw.fieldStores;
+  assert.deepEqual(GameSession.fromSave(raw).fieldStores.locker,{});
+  raw.fieldStores = {locker:{bogus:1,meter:-2,webbing:0.5},history:[null]};
+  const g = GameSession.fromSave(raw);
+  assert.deepEqual(g.fieldStores.locker,{});
+  g.company.cash=50;
+  assert.equal(g.fieldAction('buy','meter').ok,false);
+  assert.equal(g.fieldAction('buy','constructor').ok,false);
+  assert.equal(g.company.cash,50);
+});
+test('EQ7 market snapshots own their mutable price and stock records', () => {
+  const g = newTestGame(), port = g.ship.location, before = {...g.market.stations[port].parts};
+  const snapshot = g.toSave();
+  snapshot.market.stations[port].parts.stock = -999;
+  assert.deepEqual(g.market.stations[port].parts,before);
+});
+test('EQ8 fitted ships earn specialist rates for job equipment, not cargo tonnage', () => {
+  const ship = name => ({design:SHIP_CLASSES[name].design,contractScale:designStats(SHIP_CLASSES[name].design).contractScale});
+  assert.ok(specialistScale(ship('breakwater'),'Bounty Hunt') > specialistScale(ship('leviathan'),'Bounty Hunt'));
+  assert.ok(specialistScale(ship('beacon'),'Survey') > specialistScale(ship('leviathan'),'Survey'));
+  assert.equal(specialistScale(ship('leviathan'),'Freight'),null);
+  assert.equal(specialistScale(newDerelictGame().ship,'Survey'),null);
+});
+
+import { creditWork, companyRecord } from '../src/engine/CompanyRecord.js';
+import { bookWorkSettlement as noteCompletedWork } from '../src/engine/OperatingAccounts.js';
+
+test('EQ9 the company record credits completed work and keeps overlapping careers on reload', () => {
+  const g = newDerelictGame();
+  const track = (s,id)=>companyRecord(s).find(r=>r.id===id);
+  noteCompletedWork(g,'Survey',100,'PARTIAL');
+  noteCompletedWork(g,'Survey',0,'FAILURE');
+  assert.equal(track(g,'survey').count,0);
+  for (let i=0;i<36;i++) noteCompletedWork(g,'Survey',500,'SUCCESS');
+  assert.equal(track(g,'survey').level,1);
+  creditWork(g,'mining',47);
+  creditWork(g,'mining',97);
+  assert.equal(track(g,'mining').count,3);
+  g.day=90;
+  creditWork(g,'survey');
+  assert.equal(track(g,'survey').level,2);
+  g.day=365;
+  assert.equal(track(g,'survey').level,2);
+  creditWork(g,'survey');
+  const h=roundTrip(g);
+  assert.deepEqual(track(h,'survey').dates,[1,90,365]);
+  assert.equal(track(h,'mining').level,1);
+  assert.equal(h.company.cash,15000);
+});
+test('EQ10 partial loads and protection receipts accumulate without paying for idle time', () => {
+  const g = newDerelictGame();
+  creditWork(g,'frontier',23);
+  creditWork(g,'shadow',2999);
+  const h=roundTrip(g);
+  assert.equal(h.stats.distinctions.frontier.count,0);
+  assert.equal(h.stats.distinctions.shadow.count,0);
+  creditWork(h,'frontier',1);
+  creditWork(h,'shadow',1);
+  assert.equal(h.stats.distinctions.frontier.count,1);
+  assert.equal(h.stats.distinctions.shadow.count,1);
+});
+
+test('EQ11 veteran learning rewards a new duty and challenge without penalizing the opening', () => {
+  const g = newDerelictGame({pacing:'long'}), p = g.founder;
+  const rate = (duty,challenge=0) => CrewCareer.watchLearning(g,p,duty,challenge);
+  for(let i=0;i<8;i++) CrewCareer.logDuty(p,g.ship,'Freight','SUCCESS');
+  assert.equal(rate('Freight'),1);
+  p.level=6;
+  assert.ok(rate('Freight')>0 && rate('Freight')<rate('Survey'));
+  assert.ok(rate('Freight',9)>rate('Freight'));
+  g.campaignPace='compact';
+  assert.equal(rate('Freight'),1);
+});
+
+test('EQ12 portrait accessories and age leave the saved identity intact', () => {
+  const g = newDerelictGame(), p = g.founder;
+  const before = avatar(p,72,24);
+  assert.ok(g.fieldAction('buy','sight').ok && g.fieldAction('issue','sight').ok);
+  const kit = avatar(p,72,24);
+  assert.notEqual(kit,before);
+  assert.notEqual(kit,avatar(p,72,65));
+  assert.equal(kit,avatar(roundTrip(g).founder,72,24));
+  assert.ok(g.fieldAction('return','sight').ok);
+  assert.equal(avatar(p,72,24),before);
+});
+
+test('EQ13 a remote ship cannot take the locker stock and meeting at berth survives a reload', () => {
+  const g = newMiningPatrolGame({miners:3,seed:1111});
+  g.fieldStores.locker.meter = 1;
+  assert.equal(g.fieldAction('issue','meter',g.fleet[0].id,0).ok,false);
+  const local = g.fleet[3].id;
+  assert.ok(g.fieldAction('issue','meter',local,0).ok);
+  const h = roundTrip(g);
+  assert.equal(h.getFleetShip(local).crew[0].equipment.kit,'meter');
+  assert.ok(h.fieldAction('return','meter',local,0).ok);
+  assert.equal(h.fieldStores.locker.meter,1);
+});
+test('EQ14 an empty yard account cannot buy a rare field kit', () => {
+  const g = equipmentWreck();
+  assert.ok(g.recoverWreck(g.salvageRegistry.sites[0].id,'lockers').ok);
+  const account = fieldBuyer(g,g.ship.location);
+  g.salvageCompany.buyers[g.ship.location] = { ...account, cash:1 };
+  const cash = g.company.cash;
+  assert.equal(g.fieldAction('sell','iris').ok,false);
+  assert.equal(g.fieldStores.locker.iris,1);
+  assert.equal(g.company.cash,cash);
+});
+
+import { onArrival as patrolArrival, lawDay as coolHeat } from '../src/engine/Work.js';
+
+test('EQ15 the forecast includes patrol boarding before new heat and the separate smuggling failure fine', () => {
+  const g = newTestGame({seed:18});
+  g.heat = 85;
+  const c = { ...g.contractBoard.contracts[0], type:'Smuggling', risk:90, destination:'new-canaan', payout:12345 };
+  const q=g.getContractEconomics(c);
+  assert.ok(q.outcomes.patrolFine>0);
+  assert.equal(q.outcomes.caughtFine,Math.round(g.getContractPayout(c)*0.3));
+  assert.equal(q.outcomes.expectedFines,q.outcomes.patrolFine+Math.round(q.outcomes.failureChance*q.outcomes.caughtFine/100));
+  for(let i=0;i<q.days;i++) coolHeat(g);
+  const before=g.company.cash;
+  patrolArrival(g,c.destination);
+  assert.equal(before-g.company.cash,q.outcomes.patrolFine);
+  g.heat=0;
+  assert.equal(g.getContractEconomics(c).outcomes.patrolFine,0);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

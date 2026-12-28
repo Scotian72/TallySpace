@@ -22,9 +22,18 @@ export function normalizeDesign(design = {}) {
   return out;
 }
 
+// Only immutable catalogue entries are shared. Each design gets fresh stats.
+const componentRows = Object.create(null);
+function partsFor(d) {
+  return COMPONENT_SLOTS.map(slot => {
+    const id = d[slot];
+    const rows = componentRows[slot] ??= Object.create(null);
+    return rows[id] ??= Object.freeze({ slot, id, ...COMPONENTS[slot].options[id], fit: Object.freeze(componentFit(slot, id)) });
+  });
+}
+
 export function designOptions(design) {
-  const d = normalizeDesign(design);
-  return COMPONENT_SLOTS.map((slot) => ({ slot, id: d[slot], ...COMPONENTS[slot].options[d[slot]], fit: componentFit(slot, d[slot]) }));
+  return partsFor(normalizeDesign(design));
 }
 
 export function designRacks(design) {
@@ -35,7 +44,7 @@ export function designRacks(design) {
 
 export function designPrice(design) {
   const d = normalizeDesign(design);
-  return FRAMES[d.frame].price + designOptions(d).reduce((sum, o) => sum + o.price, 0);
+  return FRAMES[d.frame].price + partsFor(d).reduce((sum, o) => sum + o.price, 0);
 }
 
 export function designEffects(design) {
@@ -53,8 +62,14 @@ export function designStats(design) {
     minCrew: f.minCrew, optimalCrew: f.optimalCrew, maxCrew: f.maxCrew, utilitySlots: f.utilitySlots,
     fuelCapacity: f.fuelCapacity, dailyFuel: f.dailyFuel, cargoCapacity: f.cargoCapacity, contractScale: f.contractScale
   };
-  designOptions(d).forEach((o) => Object.entries(o.stats ?? {}).forEach(([k, v]) => { stats[k] += v; }));
-  const fx = designEffects(d);
+  const fx = {};
+  let used = 0, price = f.price;
+  for (const part of partsFor(d)) {
+    if (part.stats) for (const [k,v] of Object.entries(part.stats)) stats[k] += v;
+    if (part.effects) mergeEffects(fx, part.effects);
+    used += part.fit.points;
+    price += part.price;
+  }
   const limits = maxStores({ design: d });
   const layout = HULL_LAYOUTS[d.frame];
   return {
@@ -67,12 +82,40 @@ export function designStats(design) {
     missileCapacity: limits.missiles,
     droneCapacity: limits.drones,
     probeCapacity: limits.probes ?? 0,
-    fit: { ...layout, used: designOptions(d).reduce((sum, { fit }) => sum + fit.points, 0), racks: designRacks(d) },
+    fit: { ...layout, used, racks: designRacks(d) },
     power: designPower(d),
-    price: designPrice(d),
+    price,
     buildDays: f.buildDays,
     effects: fx
   };
+}
+
+// Sponsors buy intelligence or an interception, not a hold full of freight.
+// Give larger frames a small endurance premium, and pay for the installed fit.
+export function specialistScale(ship, type, risk = 40) {
+  const d = ship.design;
+  if (!d) return null;
+  const endurance = Math.min(0.15, Math.max(0, ((ship.contractScale ?? 1) - 1) * 0.2));
+  if (type === 'Bounty Hunt' || type === 'Escort') {
+    const guns = COMPONENTS.hardpoints.options[d.hardpoints];
+    const battery = (guns?.effects?.success_Escort ?? 0) >= 6 || guns?.weapon === 'pulse';
+    const support = d.mission === 'jammer' || d.mission === 'drones';
+    if (type === 'Escort') {
+      // A quiet trip only needs a screen. Larger batteries and protection
+      // become worth hiring as the threat rises.
+      const danger = Math.max(0, Math.min(1, (risk - 28) / 40));
+      return 1 + (battery ? 0.29 : 0) + endurance * danger * 2 + (support ? 0.05 + danger * 0.21 : 0);
+    }
+    return 1 + endurance + (battery ? 0.36 : 0) + (support ? 0.14 : 0);
+  }
+  if (type === 'Survey' || type === 'Scouting' || type === 'Prospecting') {
+    const scan = COMPONENTS.sensors.options[d.sensors]?.effects?.scan ?? 0;
+    const instruments = type === 'Scouting'
+      ? d.mission === 'probes' || d.quarters === 'comfort'
+      : d.mission === 'lab' || d.mission === 'probes';
+    return 0.96 + endurance + Math.min(0.38, scan * 0.016) + (instruments ? 0.16 : 0);
+  }
+  return null;
 }
 
 export function sanitizeShipName(name, fallback = 'Unnamed') {

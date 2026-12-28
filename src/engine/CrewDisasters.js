@@ -1,3 +1,4 @@
+import { protectedDays } from '../data/fieldEquipment.js';
 import { systemById } from '../data/systems.js';
 import { SHADOW_PORTS } from '../data/debtRecovery.js';
 import * as Fleet from './Fleet.js';
@@ -97,7 +98,7 @@ export function destroyTowShip(s, entry, from, to) {
     delete row.person.apprentice;
     recordPosting(s, row.person, ship, `Ship lost on the ${short(from)}–${short(to)} lane`);
     if (s.rng.int(1, 100) <= (row.person.isFit ? 19 : 34)) markDead(s, record, row, 'during the breakup');
-    else row.person.injuredDays = Math.max(row.person.injuredDays, s.rng.int(3, 9));
+    else row.person.injuredDays = Math.max(row.person.injuredDays, protectedDays(row.person, s.rng.int(3, 9)));
   }
   const count = unrecovered(record).length;
   if (count) report(s, record, `${ship.name} was destroyed. ${count} ${count === 1 ? 'pod has' : 'pods have'} a signal through day ${record.due}.`);

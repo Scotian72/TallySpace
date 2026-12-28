@@ -158,6 +158,23 @@ const handlers = {
   'pause-salvage-desk': () => commit(session.pauseSalvageDesk()),
   'crew-emergency': (arg) => commit(session.crewDisasterAction(...String(arg).split('|'))),
   'board-cutter': ({ id, team, mode }) => commit(session.crewDisasterAction('board-cutter', id, { team, mode })),
+  'field-kit': (arg) => {
+    const [action, id, roster, index] = arg.split('|');
+    const opened = [...document.querySelectorAll('[data-field-open][open]')].map(el => el.id);
+    const source = document.activeElement?.closest('[data-field-open]');
+    const offset = source?.getBoundingClientRect().top;
+    commit(session.fieldAction(action, id, roster, index == null ? 0 : Number(index)));
+    for (const key of opened) {
+      const panel = document.getElementById(key);
+      if (panel) panel.open = true;
+    }
+    const active = source && document.getElementById(source.id);
+    if (active) {
+      const control = [...active.querySelectorAll('button:enabled')].find(b=>b.dataset.arg===arg);
+      (control ?? active.querySelector('summary'))?.focus({preventScroll:true});
+      window.scrollBy(0, active.getBoundingClientRect().top - offset);
+    }
+  },
   'boarding-gear': (item) => commit(session.buyBoardingGear(item)),
   'tow-support': (arg) => commit(session.towSupportAction(...String(arg).split('|'))),
   'salvage-sell': (id) => {

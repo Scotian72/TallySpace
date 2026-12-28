@@ -1,3 +1,4 @@
+import { creditWork } from './CompanyRecord.js';
 import RNG from './RNG.js';
 import { PUBLIC_DISTRESS as RULES } from '../data/fleetCommand.js';
 import { COMPANY_BY_ID, COMPANY_CARRIERS, COMPANIES } from '../data/companies.js';
@@ -67,6 +68,7 @@ function closeCall(s, call, outcome) {
   call.closed = s.day;
   delete call.patrolRequest;
   if (outcome === 'rescued') {
+    creditWork(s, 'security');
     call.gain = Reach.recordPatrolRescue(s, call.port);
     const sponsorPaid = payPatrolRescue(s, call);
     if (sponsorPaid) call.sponsorPaid = sponsorPaid;

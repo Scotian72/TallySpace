@@ -1,3 +1,4 @@
+import { creditWork } from './CompanyRecord.js';
 import { serviceExperience } from './CrewCareer.js';
 import { MILL } from '../data/resourcePlan.js';
 import { usedOre, readWorks, millAction, finishLot, workProblems, nextCut, onCut } from './ClaimWorks.js';
@@ -224,6 +225,7 @@ function sell(s, id, claim, cargo, port, channel, entry = null) {
   cargo.cargo -= quote.units;
   claim[channel].receipts += quote.total;
   claim.sold += quote.units;
+  creditWork(s, 'mining', quote.units);
   // A buyer may take the same consignment in several payments.
   if (!cargo.cargo) serviceExperience(s, entry ? s.fleetView(entry) : s, 'ore');
   if (entry) Fleet.earn(s, entry, quote.total);

@@ -1,3 +1,4 @@
+import { creditWork } from './CompanyRecord.js';
 import { logDuty } from './CrewCareer.js';
 import { SURVEY_BY_ID, SURVEY_BY_SITE, SURVEY_CORRIDORS, SURVEY_RULES as RULES } from '../data/surveyRoutes.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
@@ -154,6 +155,7 @@ export function fileSurveyChart(s, id, view = s, pay = (fee) => {
   if (blocker) return s.say(blocker, false);
   pay(RULES.filingFee);
   recordOf(s, id).filed = s.day;
+  creditWork(s, 'survey');
   const access = systemById[corridor.to].wild ? ' is available to an independently flown flagship.' : ' is available to your ships.';
   return s.say(corridor.name + ' charted. The crossing between ' + systemById[corridor.from].short
     + ' and ' + systemById[corridor.to].short + access);

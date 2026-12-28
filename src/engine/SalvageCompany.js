@@ -188,7 +188,7 @@ export function validSalvageAccount(raw) {
     ...Object.fromEntries(['survey', 'tow', 'title', 'repair', 'upkeep'].map((key) => [key, count(raw[key])])) };
 }
 
-function buyerView(s, port) {
+export function buyerView(s, port) {
   const current = s.salvageCompany.buyers[port];
   const epoch = Math.floor((s.day - 1) / 30);
   if (!current) return { cash: buyerLimit, epoch };

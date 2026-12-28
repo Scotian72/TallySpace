@@ -1,3 +1,4 @@
+import { companyRecord } from './CompanyRecord.js';
 // End-of-career scoring, shown on the victory and game-over screens.
 import { formatTallies } from '../currency.js';
 import { LOAN_TERM_WEEKS, reputationTier } from '../data/rules.js';
@@ -76,5 +77,5 @@ export function computeCareer(s) {
   const weight = DIFFICULTY_WEIGHT[s.difficulty] ?? 1;
   const score = Math.round(raw * weight);
   const { grade, title } = GRADES.find((g) => score >= g.min);
-  return { score, grade, title, lines, weight, netWorth: worth };
+  return { score, grade, title, lines, weight, netWorth: worth, record: companyRecord(s) };
 }

@@ -1,3 +1,5 @@
+import { equipmentOf } from '../data/fieldEquipment.js';
+import { SPECIALISTS } from '../data/robotics.js';
 import { formatTallies } from '../currency.js';
 import { weaponKind } from '../engine/FlightEquipment.js';
 import { hashString, portraitIdentity } from '../engine/Appearance.js';
@@ -67,13 +69,18 @@ const SKIN = {
 const HAIR = ['#1f1a17', '#4a2f1f', '#8a5a2b', '#c9a35b', '#b9442f', '#d9d4cc', '#2f3d5c', '#6b3f7a'];
 const ROLE_COLOR = { command: '#38bdf8', navigation: '#a78bfa', engineering: '#f59e0b', operations: '#34d399', generalist: '#94a3b8' };
 
-export function avatar(crew, size = 56) {
+export function avatar(crew, size = 56, age = null) {
   const { seed, species: sp } = portraitIdentity(crew);
   const r = seeded(seed);
   const pick = (list) => list[Math.floor(r() * list.length)];
   const [skin, shade] = pick(SKIN[sp]);
   const hair = pick(HAIR);
-  const uniform = ROLE_COLOR[crew.rolePreference] ?? ROLE_COLOR.generalist;
+  const specialty = crew.specialistId ? SPECIALISTS.find(row=>row.id===crew.specialistId)?.identity : crew.identity;
+  const synthetic = specialty === 'Android';
+  const kit = equipmentOf(crew,'kit');
+  const suit = equipmentOf(crew,'suit');
+  const trim = suit ? (suit.price ? '#e4b564' : '#cba8ff') : '#8be3fb';
+  const uniform = ({ pilot:'#63a2ed', tactical:'#cf645e', security:'#cf645e', medic:'#3abcb3', engineer:'#e99437', navigator:'#a78bfa' })[crew.post ?? crew.rolePreference] ?? ROLE_COLOR[crew.rolePreference] ?? ROLE_COLOR.generalist;
   const bg = `hsl(${seed % 360} 35% 18%)`;
   const eyeY = 41 + r() * 3;
   const eyeGap = 8 + r() * 2;
@@ -82,6 +89,12 @@ export function avatar(crew, size = 56) {
   // shoulders / uniform
   parts.push(`<path d="M14 100 C16 80 30 72 50 72 C70 72 84 80 86 100 Z" fill="${uniform}" opacity="0.9"/>`);
   parts.push(`<path d="M40 73 L50 84 L60 73" fill="none" stroke="#0b1224" stroke-width="3"/>`);
+  const cut = seed % 3;
+  const jacket = cut === 0 ? 'M17 100L27 80L43 75L50 95L57 75L73 80L83 100Z'
+    : cut === 1 ? 'M14 100L24 83L36 75L43 81L66 100Z' : 'M31 79L42 74L50 82L59 74L70 79L73 100H27Z';
+  parts.push(`<path d="${jacket}" fill="#142233" opacity=".75"/><path d="M36 75L50 85L64 75M50 85V100" stroke="${uniform}" stroke-width="2" fill="none"/>`);
+  if (suit) parts.push(`<path d="M15 98L20 81L31 76L38 99M85 98L80 81L69 76L62 99" fill="#26394d" stroke="${trim}" stroke-width="3"/><rect x="42" y="88" width="16" height="9" fill="#0c1926" stroke="${trim}" stroke-width="2"/>`);
+  if (kit && ['meter','slate'].includes(kit.icon)) parts.push(`<rect x="60" y="82" width="13" height="14" rx="2" fill="#0b1c27" stroke="${kit.price ? '#85d4fa' : '#ebadff'}" stroke-width="2"/><path d="${kit.icon==='meter'?'M61 90l3-2 2 4 3-6 3 4':'M63 86h7m-7 4h5'}" stroke="#b8ebf7" fill="none" stroke-width="1.6"/>`);
   if (crew.isCaptain) parts.push(`<path d="M24 84h10M24 89h10" stroke="#fde047" stroke-width="2.5"/>`);
   parts.push(`<rect x="43" y="60" width="14" height="16" rx="4" fill="${shade}"/>`);
 
@@ -131,6 +144,13 @@ export function avatar(crew, size = 56) {
       if (r() < 0.25) parts.push(`<path d="M38 58 q12 9 24 0 q-2 8 -12 9 q-10 -1 -12 -9z" fill="${hair}" opacity="0.85"/>`);
     }
   }
+  if (sp === 'human' && !synthetic) {
+    const style = (seed >>> 19) % 6;
+    if (style === 0) parts.push(`<path d="M28 33 Q25 21 39 15 Q53 10 68 20 L71 32 L60 26 L46 31 L52 25 L38 32 L40 27Z" fill="${hair}"/>`);
+    if (style === 1) parts.push(`<path d="M30 33 Q24 31 28 23 Q31 14 40 17 Q46 8 55 15 Q70 11 72 26 Q79 33 68 36 L61 27 Q52 36 39 29Z" fill="${hair}"/>`);
+    if (style === 2) parts.push(`<path d="M29 30Q40 12 61 17L69 22Q46 18 34 34L32 48Z" fill="${hair}"/>`);
+    if (age >= 48) parts.push(`<path d="M30 39l4-9m36 9-4-9" stroke="#d9d8d6" stroke-width="${age>=60?5:3}"/><path d="M33 47l5 1m24 0 5-1M39 55l-2 5m24-5 2 5" stroke="${shade}" stroke-width="1.5"/>`);
+  }
   // Eyes and mouth (shared).
   const slit = sp === 'reptilian';
   const big = sp === 'amphibian';
@@ -144,8 +164,15 @@ export function avatar(crew, size = 56) {
   if (slit) parts.push(`<ellipse cx="${exL}" cy="${ey}" rx="1.1" ry="${eyeR}" fill="#111"/><ellipse cx="${exR}" cy="${ey}" rx="1.1" ry="${eyeR}" fill="#111"/>`);
   else parts.push(`<circle cx="${exL}" cy="${ey}" r="${eyeR * 0.6}" fill="#111"/><circle cx="${exR}" cy="${ey}" r="${eyeR * 0.6}" fill="#111"/>`);
   if (sp !== 'avian' && sp !== 'reptilian') {
-    const mood = (crew.morale ?? 60) >= 60 ? 4 : (crew.morale ?? 60) >= 30 ? 0.5 : -3;
+    const mood = (crew.morale ?? 60) >= 60 ? 1 + (seed >>> 6) % 5 : (crew.morale ?? 60) >= 30 ? 0.5 : -3;
     parts.push(`<path d="M${50 - mouthW} 58 Q50 ${58 + mood} ${50 + mouthW} 58" stroke="#3b1f1a" stroke-width="2" fill="none" stroke-linecap="round"/>`);
+  }
+  if (synthetic) parts.push(`<path d="M27 38L34 48V58L45 68H55L66 58V48L73 38M42 25H58L55 30H45Z" stroke="#a4bdd4" fill="none" stroke-width="2.5"/><path d="M30 39v10m40-10v10M46 28h8" stroke="#6ffff9" stroke-width="3"/>`);
+  if (specialty==='Augmented human') parts.push('<path d="M77 84L86 98H75L70 90Z" fill="#526175" stroke="#a3c9ce" stroke-width="2"/><path d="M75 90l5-3" stroke="#82f4fa" stroke-width="3"/>');
+  if (kit?.icon==='sight' || kit?.icon==='visor') {
+    const hue = kit.price ? '#90e9fc' : '#f9c4ff';
+    parts.push(kit.icon==='visor' ? `<path d="M24 ${ey-5}h52l-5 11H29Z" fill="#13273e" opacity=".82" stroke="${hue}" stroke-width="2"/><path d="M34 ${ey}h12m8 0h12" stroke="${hue}" stroke-width="2"/>`
+      : `<circle cx="${exR}" cy="${ey}" r="7.5" fill="#359bbc" fill-opacity=".33" stroke="${hue}" stroke-width="2"/><path d="M${exR+7} ${ey}h8" stroke="${hue}" stroke-width="3"/>`);
   }
   if (crew.injuredDays > 0) parts.push(`<rect x="60" y="20" width="16" height="6" rx="2" fill="#f8fafc" transform="rotate(-30 68 23)"/><path d="M66 20v6" stroke="#ef4444" stroke-width="2" transform="rotate(-30 68 23)"/>`);
   if (crew.isFounder) parts.push(`<circle cx="84" cy="16" r="9" fill="#fde047"/><path d="M84 10l1.8 3.6 4 .5-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.5z" fill="#713f12"/>`);
@@ -461,14 +488,80 @@ export function smallCraftProfile(spec, label = '') {
   </svg>`;
 }
 
+// In profile the antenna sits forward, the mission blister aft, and the
+// cargo rack hangs below the keel. All dimensions are in ship drawing units.
+function profileEquipment(d, x, y, len, h, trim) {
+  const g = [];
+  const mark = (p, v, color, art) => {
+    if (art) g.push(`<g transform="translate(${(x+len*p).toFixed(1)} ${v.toFixed(1)})" stroke="${color}" fill="#142235" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">${art}</g>`);
+  };
+  const path = shape => '<path d="' + shape + '"/>';
+  const rib = (n, x, y, dx, height) => Array.from({length:n},(_,i)=>path('M'+(x+i*dx)+' '+y+'v'+height)).join('');
+  const top = y-h/2, bottom = y+h/2;
+  // A recessed bridge, caged navigation windows or a command cupola.
+  mark(.215,y-3,'#92d9ff',({
+    isolated: path('M-7 4v-8h14v8zM-3-4v8M3-4v8'),
+    citadel: path('M-10 4l4-10H6l4 10zM-4 0h8'),
+    charts: path('M-8 0l4-5h8l4 5-4 5h-8zM-4 0h8M0-4v8'),
+    command: path('M-12 4v-7h5v-5H7v5h5v7zM-8 0H8')
+  })[d.bridge]);
+  const mission = {
+    lab: ['#77e1d8',path('M-16 5v-10h5a11 11 0 0 1 22 0h5V5zM-10-6H10M0-16V2M-5-14v8M5-14v8')],
+    probes: ['#86cdff',path('M-14 5V-3H14V5zM-10-3v-10l3-4 3 4v10M2-3v-7l3-4 3 4v7')],
+    drones: ['#5bdcc0',path('M-18 5v-14h36V5zM-14-2l4-4 4 4-4 4zM-4-2l4-4 4 4-4 4zM6-2l4-4 4 4-4 4z')],
+    deck: ['#f2cc74',path('M-20 7V-7h40V7zM-22-10h44M-14 0h6m4 0h6m4 0h5m-1-3 5 3-5 3')],
+    infirmary: ['#8dd2fa',path('M-16 5v-10l4-6h24l4 6V5z')+'<path d="M-6-3H6M0-9V3" stroke="#80e8b9" stroke-width="4"/>'],
+    jammer: ['#c2b0ff',path('M-4 3l4-18L4 3zM-8-6q-6-5 0-10M8-6q6-5 0-10M-12-3q-10-8 0-16M12-3q10-8 0-16')],
+    towWinch: ['#fabb71',path('M-12 4v-10H6v10zM-9-6v10m4 0V-6M6-3h12v-8a4 4 0 1 0-8 0')],
+    heavyTow: ['#ffb44e',path('M-18 6V-8h25V6zM7-4h12v-10h-5M7 1h16v-12M-14-4h16')+rib(4,-13,-7,5,12)]
+  }[d.mission];
+  if (mission) mark(.82,top+1,...mission);
+  const scanner = {
+    passive:path('M-1 1v-16m-8 5h18m-16-4v8M7-14v8'),
+    convoyTrack:path('M-11 0v-10h22V0zM0-10v-7M-5-17h10')+rib(3,-6,-8,6,6),
+    relayReceiver:path('M-7 0v-16M7 0v-16M-12-9h24M-7-16h14M0-16v-6'),
+    brineArray:path('M0 2v-14M-11-13a11 7 0 1 0 22 0a11 7 0 1 0-22 0M-7-13H7M0-18v10')
+  }[d.sensors];
+  mark(.36,top,'#68cbe4',scanner);
+  const cargo = {
+    coldchain:['#85e6fc',path('M-23-6h46V8h-46zM-6 1H6M-4-3l8 8M4-3l-8 8M-16-6V8M16-6V8')],
+    reliefCages:['#6cddbe',path('M-25-6h50V9h-50zM-4 1h8M0-3v8')+rib(3,-20,-6,5,15)+rib(3,10,-6,5,15)],
+    oreCradles:['#ddae61',[-18,0,18].map(n=>path('M'+(n-8)+'-5h16v7l-4 8h-8l-4-8z')).join('')],
+    recoveryBraces:['#ffb279',path('M-24-7V8h8V0h32v8h8V-7h-6V-4h-36v-3z')],
+    breakerRacks:['#f98968',path('M-24-3h48V8h-48z')+rib(8,-21,-7,6,18)],
+    packetFrames:['#eddd92',path('M-24-4h48V7h-48zM-24 7l12-11L0 7 12-4 24 7')]
+  }[d.hold];
+  if (cargo) mark(.53,bottom,...cargo);
+  const plates = {
+    heavy:path('M-21 0h42l-4 5h-34z'), spaced:rib(7,-21,-4,7,8),
+    reactive:path('M-21 0l7-4 7 4 7-4 7 4 7-4 7 4-7 4-7-4-7 4-7-4-7 4z'),
+    grounded:path('M-24 0H-6L0-5V5L6 0H24'), laminate:path('M-22-4h44M-22 0h44M-22 4h44'),
+    ablative:path('M-20-4l6 8m4-8 6 8M0-4l6 8m4-8 6 8')
+  }[d.armor];
+  mark(.5,bottom-9,trim,plates);
+  if (d.quarters==='quietCabins') mark(.31,y+5,'#b8a9fe',path('M-10-3h20v6h-20zM-5-3v6M0-3v6M5-3v6'));
+  const plant = {compact:2,auxiliary:4,kiln:6}[d.reactor];
+  if (plant) mark(.88,y+3,d.reactor==='kiln'?'#ffa55f':'#98aabd',rib(plant,2-plant*2,-5,4,10));
+  const guns = {
+    needle:path('M-13 0v-6h23V0zM-13-3h-14'),
+    screen:path('M-8 1v-5h13v5zM-4-4l-4-9M0-4l-1-10'),
+    hooklightScreen:path('M-9 0v-7H9V0zM-9-2l-15-5m15 1-15-5'),
+    missiles:path('M-17 0v-8h34v8z')+rib(4,-12,-7,8,6),
+    rackBank:path('M-20 0v-12h40V0zM-20-6h40')+rib(7,-15,-11,5,10),
+    pulse:path('M-14 0v-8h28v8zM-6-8l-4-9h6l5 9M5-8l-4-9h6l5 9')
+  }[d.hardpoints];
+  mark(.56,top-2,'#efa790',guns);
+  return g.join('');
+}
+
 export function shipProfile(design, { condition = null, label = '', seed = 'ship' } = {}) {
   const d = design ?? {};
   const look = Object.hasOwn(FRAME_LOOK, d.frame) ? FRAME_LOOK[d.frame] : FRAME_LOOK.medium;
-  const W = 320;
-  const H = 120;
-  const cy = 62;
-  // Centre the hull plus its nozzles and exhaust (about 34px) so the bulk frame fits.
-  const x0 = (W - look.len - 34) / 2 + 4;
+  // Keep the bow and the longest drive plume inside the drawing on capital hulls.
+  const W = Math.max(320, look.len + 50);
+  const H = 132;
+  const cy = 66;
+  const x0 = (W - look.len - 34) / 2;
   const x1 = x0 + look.len;
   const top = cy - look.h / 2;
   const bot = cy + look.h / 2;
@@ -527,14 +620,14 @@ export function shipProfile(design, { condition = null, label = '', seed = 'ship
 
   // Hardpoints: one or two turrets on the spine.
   const turretKind = weaponKind(d.hardpoints);
-  const turrets = d.hardpoints === 'heavy' || d.hardpoints === 'screen' ? 2 : d.hardpoints === 'light' ? 1 : 0;
+  const turrets = d.hardpoints === 'heavy' ? 2 : d.hardpoints === 'light' ? 1 : 0;
   for (let i = 0; i < turrets; i += 1) {
     const tx = x0 + look.len * (0.55 + i * 0.14);
     const ty = (d.armor === 'heavy' ? top - 4 : top);
     parts.push(`<rect x="${tx - 6}" y="${ty - 6}" width="12" height="6" rx="2" fill="#334155" stroke="#f87171"/><path d="M${tx} ${ty - 4} L${tx - 16} ${ty - 9}" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>`);
   }
 
-  if (turretKind === 'rail') {
+  if (turretKind === 'rail' && d.hardpoints !== 'needle') {
     const x = x0 + look.len * 0.60;
     parts.push(`<rect x="${x - 34}" y="${top - 9}" width="47" height="5" rx="1" fill="#8491a2" stroke="#cbd5e1"/>`);
   }
@@ -543,15 +636,17 @@ export function shipProfile(design, { condition = null, label = '', seed = 'ship
     parts.push(`<path d="M${x} ${top + 6} h24 v${look.h - 12} h-24 z" fill="#26374a" stroke="#8295a3" stroke-dasharray="3 2"/>`);
   }
 
+  parts.push(profileEquipment(d, x0, cy, look.len, look.h, look.trim));
   // Drive: nozzles and exhaust.
-  const nozzles = d.drive === 'sprint' ? 3 : d.drive === 'economy' ? 1 : 2;
+  const nozzles = ({sprint:3, economy:1, shuntCruise:4, bridgeCruise:1, tideCruise:3})[d.drive] ?? 2;
+  const plume = ({shuntCruise:'#e8cb83', bridgeCruise:'#76caff', tideCruise:'#69dac6'})[d.drive] ?? '#f97316';
   const span = look.h - 14;
   for (let i = 0; i < nozzles; i += 1) {
     const ny = nozzles === 1 ? cy : top + 7 + (span / (nozzles - 1)) * i;
     const nh = nozzles === 1 ? look.h * 0.45 : Math.max(8, span / nozzles);
     parts.push(`<path d="M${x1} ${(ny - nh / 2).toFixed(1)} L${x1 + 12} ${(ny - nh / 2 - 2).toFixed(1)} L${x1 + 12} ${(ny + nh / 2 + 2).toFixed(1)} L${x1} ${(ny + nh / 2).toFixed(1)} Z" fill="#334155" stroke="#94a3b8" stroke-width="1"/>`);
     const flame = d.drive === 'sprint' ? 22 : d.drive === 'economy' ? 10 : 15;
-    parts.push(`<path d="M${x1 + 12} ${(ny - nh / 3).toFixed(1)} L${x1 + 12 + flame} ${ny.toFixed(1)} L${x1 + 12} ${(ny + nh / 3).toFixed(1)}" fill="#f97316" fill-opacity="0.75" class="flame"/>`);
+    parts.push(`<path d="M${x1 + 12} ${(ny - nh / 3).toFixed(1)} L${x1 + 12 + flame} ${ny.toFixed(1)} L${x1 + 12} ${(ny + nh / 3).toFixed(1)}" fill="${plume}" fill-opacity="0.75" class="flame"/>`);
   }
 
   // A few running lights so no two hulls look identical.

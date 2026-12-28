@@ -1,3 +1,4 @@
+import { creditWork } from './CompanyRecord.js';
 import { serviceExperience } from './CrewCareer.js';
 import { formatTallies } from '../currency.js';
 import { DEMAND_ROUTES } from '../data/demand.js';
@@ -166,6 +167,7 @@ export function collectProtection(s, route, state, booking, carrier, escorted) {
     state.accounts[key] -= paid;
     booking.carrierCost += paid;
     post.income += paid;
+    creditWork(s, 'shadow', paid);
     receiveProtectionPay(s, group, paid);
     s.stats.protectionIncome = (s.stats.protectionIncome ?? 0) + paid;
   }

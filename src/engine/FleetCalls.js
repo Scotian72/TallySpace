@@ -1,3 +1,4 @@
+import { protectedDays } from '../data/fieldEquipment.js';
 // Radio calls from fleet captains: picking a call, the captain's
 // recommendation, skill checks, outcomes, trust, and follow-up calls.
 // A pending call pauses the calendar the same way a choice event does.
@@ -247,7 +248,7 @@ function applyFleetEffects(s, entry, fx, ctx, rec) {
   if (fx.injure) {
     const c = byName(ctx[fx.injure.who]);
     if (c) {
-      const days = s.rng.int(fx.injure.days[0], fx.injure.days[1]);
+      const days = protectedDays(c, s.rng.int(fx.injure.days[0], fx.injure.days[1]));
       c.injuredDays = Math.max(c.injuredDays, days);
       noteInjury(c);
       s.stats.injuries += 1;

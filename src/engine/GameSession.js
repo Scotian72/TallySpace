@@ -1,3 +1,6 @@
+import { loadRecord } from './CompanyRecord.js';
+import { protectedDays } from '../data/fieldEquipment.js';
+import { fieldAction, loadStores, restoreEquipment } from './FieldEquipment.js';
 // GameSession owns the whole simulation: state, rules, player actions, the
 // daily tick, win/lose conditions, and save/load. It never touches the DOM,
 // so the same code runs in the browser, the bot's sandbox, and Node tests.
@@ -109,7 +112,7 @@ import { advanceYardWork, hullService, repairDays, restoreHullService, scheduleR
 import * as Factions from './Factions.js';
 import { REACH_RULES } from '../data/reach.js';
 import * as FlightEquipment from './FlightEquipment.js';
-import { ageWearMultiplier, normalizeDesign, sanitizeShipName } from './ShipBuilder.js';
+import { ageWearMultiplier, normalizeDesign, sanitizeShipName, specialistScale } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
 import { systems, systemById, laneDays } from '../data/systems.js';
 import { species } from '../data/species.js';
@@ -146,7 +149,7 @@ function emptyStats() {
     hires: 0, crewRetired: 0, jumps: 0, modulesBought: 0, peakCash: 0, daysInDebt: 0, firstContractDay: null,
     lifetime: Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])),
     quarterStart: null,
-    workAccounts: {},
+    workAccounts: {}, distinctions: {},
     payoffCareer: null
   };
 }
@@ -179,6 +182,7 @@ export default class GameSession {
     this.uncharted = Uncharted.newUncharted();
     this.outposts = Outpost.newOutposts();
     this.freightCircuits = Circuits.newFreightCircuits();
+    this.fieldStores = loadStores(null, 1);
     this.salvageRegistry = Wrecks.newSalvageRegistry();
     this.tugBook = Tugs.newTugBook();
     this.salvageCompany = Salvage.newSalvageCompany();
@@ -350,6 +354,7 @@ export default class GameSession {
     });
     const goodCount = (count) => Number.isSafeInteger(count) && count >= 0 ? count : 0;
     s.stats.opportunitiesPassed = goodCount(s.stats.opportunitiesPassed);
+    s.stats.distinctions = loadRecord(s.stats.distinctions, s.day);
     s.stats.workAccounts = loadWorkAccounts(s.stats.workAccounts, s.day);
     s.stats.missionsAbandoned = Math.min(goodCount(s.stats.missionsAbandoned), goodCount(s.stats.missionsFailed));
 
@@ -370,6 +375,7 @@ export default class GameSession {
         if (memory) c.rescueMemory = memory;
         else delete c.rescueMemory;
       }
+      restoreEquipment(c, s.day);
       c.career = CrewCareer.loadCareer(r.career, c, s.day);
       const wageArrears = Wages.loadWageArrears(r.wageArrears, s.day);
       if (wageArrears) c.wageArrears = wageArrears;
@@ -470,6 +476,7 @@ export default class GameSession {
     s.development = Development.loadDevelopment(s, data.development);
     s.outposts = Outpost.loadOutposts(s, data.outposts);
     s.freightCircuits = Circuits.loadFreightCircuits(s, data.freightCircuits);
+    s.fieldStores = loadStores(data.fieldStores, s.day);
     s.salvageRegistry = Wrecks.loadSalvageRegistry(data.salvageRegistry, s.day);
     s.tugBook = Tugs.loadTugs(data.tugBook, s.day);
     s.salvageCompany = Salvage.loadSalvageCompany(data.salvageCompany, s.day);
@@ -551,6 +558,7 @@ export default class GameSession {
       uncharted: deepCopy(this.uncharted),
       outposts: deepCopy(Outpost.saveOutposts(this.outposts)),
       freightCircuits: deepCopy(this.freightCircuits),
+      fieldStores: deepCopy(this.fieldStores),
       salvageRegistry: deepCopy(this.salvageRegistry),
       tugBook: deepCopy(this.tugBook),
       salvageCompany: deepCopy(this.salvageCompany),
@@ -1109,7 +1117,7 @@ export default class GameSession {
   injureCrew(crewMember, days) {
     const personal = modValue(personalEffects(crewMember), 'injuryMult');
     const durability = 1 - (crewMember.speciesModifiers?.durability ?? 0) * 0.5;
-    const scaled = Math.max(1, Math.round(days * Math.min(1.5, personal) * durability));
+    const scaled = protectedDays(crewMember, days * Math.min(1.5, personal) * durability);
     crewMember.injuredDays = Math.max(crewMember.injuredDays, scaled);
     crewMember.offDutyReason = null;
     Growth.noteInjury(crewMember);
@@ -1676,6 +1684,7 @@ export default class GameSession {
     const record = this.crewDisasters.cases.find((row) => row.id === Number(id) && row.phase === 'boarding');
     return record ? boardingQuote(this, record, team, mode) : { blocker: 'There is no cutter ready to board.', chance: null, injury: null };
   }
+  fieldAction(...args) { return this.guard() ?? fieldAction(this, ...args); }
   getBoardingKit() { return boardingKit(this.ship); }
   buyBoardingGear(item) { return this.guard() ?? buyBoardingGear(this, item); }
   getCrewRescueChartMarks() { return CrewDisasters.crewRescueChartMarks(this); }
@@ -1813,7 +1822,7 @@ export default class GameSession {
       return Math.min(contract.commission.reserved, Math.round(contract.payout * scale * (contract.bonusMult ?? 1)));
     }
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
-    let pay = contract.payout * (this.ship.contractScale ?? 1) * this.mod('payoutMult') * (contract.bonusMult ?? 1);
+    let pay = contract.payout * (specialistScale(this.ship, contract.type, contract.risk) ?? this.ship.contractScale ?? 1) * this.mod('payoutMult') * (contract.bonusMult ?? 1);
     if (rules.usesCargo) pay *= this.getCargoFactor();
     return Math.round(pay);
   }
@@ -1887,7 +1896,20 @@ export default class GameSession {
     const { skill, actor } = this.getContractSkill(contract);
     const rules = CONTRACT_TYPES[contract.type] ?? {};
     const combat = rules.combat || contract.type === 'Escort' ? { rating: Work.combatRating(this), threat: Work.threatOf(contract) } : null;
-    return { days, payout, advance, chance, fuel, fuelCost, wages, toll, robotCost, provisions, provisionCost, expected, profitIfSuccess: payout - wages - fuelCost - toll - robotCost - provisionCost, skill, actor: actor?.name ?? 'nobody', combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
+    // Keep the dispatch estimate conservative. Show upside separately so an
+    // occasional strike cannot turn an ordinary loss into a recommended job.
+    const strike = !warrant && !contract.commission?.fullOnly && rules.strike;
+    const extra = warrant || contract.commission?.fullOnly ? 0 : (strike?.bonus ?? rules.salvageBonus ?? 0);
+    const ceiling = Math.min(contract.boardHold ?? Infinity, contract.commission?.reserved ?? Infinity);
+    const upside = Math.max(0, Math.min(ceiling, Math.round(this.getContractSuccessPayout(contract, base) * (1 + extra))) - payout);
+    const scale = warrant || Demand.isDemandContract(contract) || SupplyChain.isChainContract(contract) || Specialist.isCommission(contract)
+      ? null : specialistScale(this.ship, contract.type, contract.risk);
+    const patrolFine = this.isFleetView ? 0 : Work.patrolFine(this, contract.destination, days);
+    const caughtFine = Math.round(base * (rules.caughtFine ?? 0));
+    const expectedFines = patrolFine + Math.round(pFail * caughtFine);
+    const outcomes = { patrolFine, caughtFine, expectedFines, scale, partial, partialChance: Math.min(20, 100-chance), failureChance: Math.max(0, 80-chance),
+      upside, strikeChance: strike ? strike.chance : 0 };
+    return { days, payout, advance, chance, outcomes, fuel, fuelCost, wages, toll, robotCost, provisions, provisionCost, expected, profitIfSuccess: payout - wages - fuelCost - toll - robotCost - provisionCost - patrolFine, skill, actor: actor?.name ?? 'nobody', combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
   }
 
   // Rank by the actual contract odds so training and endorsements count too.
@@ -1933,7 +1955,7 @@ export default class GameSession {
     const contracts = career ? this.getCommissionOffers().filter((offer) => offer.commission.kind === career) : this.contractBoard.contracts;
     const offers = contracts.map((contract) => {
       const quote = this.getContractQuote(contract);
-      return { contract, quote, net: quote.expected - quote.wages - quote.fuelCost - quote.toll - quote.robotCost - quote.provisionCost };
+      return { contract, quote, net: quote.expected - quote.outcomes.expectedFines - quote.wages - quote.fuelCost - quote.toll - quote.robotCost - quote.provisionCost };
     });
     const recommendation = offers.filter(({ quote, net }) => !quote.blocker && !quote.illegal && net > 0)
       .sort((a, b) => b.quote.chance - a.quote.chance || a.quote.days - b.quote.days || b.net - a.net)[0] ?? null;

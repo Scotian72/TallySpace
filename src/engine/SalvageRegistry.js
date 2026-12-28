@@ -1,3 +1,5 @@
+import { creditWork } from './CompanyRecord.js';
+import { recoverEquipment } from './FieldEquipment.js';
 import { systemById } from '../data/systems.js';
 import { chartKnown } from './Contacts.js';
 import { holdFree, recoverCargo } from './Trade.js';
@@ -166,11 +168,13 @@ export function recoverWreck(s, id, kind) {
   }
   let message;
   if (saved) {
+    creditWork(s, 'salvage');
     recoverCargo(s, 'parts', cut.parts);
     if (cut.metal) recoverCargo(s, 'metals', cut.metal);
     const engineer = s.getBestCrew('engineering');
     if (engineer) s.grantXp(engineer, cut.delay ? 25 : 12, 'engineering', 'Wreck recovery');
     message = `${wreck.name} yielded ${cut.parts} parts${cut.metal ? ` and ${cut.metal} metals` : ''}.`;
+    message += recoverEquipment(s, wreck, kind);
   } else {
     const damage = s.ship.applyDamage(cut.delay ? 5 : 2);
     message = `Recovery aboard ${wreck.name} failed. The tow released after ${damage} hull damage.`;

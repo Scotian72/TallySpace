@@ -1,3 +1,4 @@
+import { creditContract } from './CompanyRecord.js';
 // Recent work receipts and incurred costs for each hull. Fleet jobs and
 // patrol sponsors pay formations directly, so their receipts stay separate.
 import { COMPANY_WORK } from '../data/companyWork.js';
@@ -71,6 +72,7 @@ export function bookWorkSettlement(s, type, paid, result) {
   const account = rows[type] ??= emptySettlement();
   account.receipts += amount(paid);
   account[settlementCounts[result]]++;
+  if (result === 'SUCCESS') creditContract(s, type);
   for (const key of Object.keys(book)) if (Number(key) < oldestDay(s.day)) delete book[key];
 }
 

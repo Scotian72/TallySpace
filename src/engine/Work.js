@@ -97,12 +97,20 @@ export function lawDay(s) {
   if (heatOf(s) > 0) s.heat = Math.max(0, Math.round((heatOf(s) - LAW.decayPerDay) * 100) / 100);
 }
 
+// Use the same thresholds for previews and settlement. Law cools daily,
+// and the Patrol boards before a new job adds heat at the destination.
+export function patrolFine(s, stationId, days = 0) {
+  const h = Math.max(0, Math.round((heatOf(s) - LAW.decayPerDay * days) * 100) / 100);
+  if (h < LAW.wanted || !systemById[stationId]) return 0;
+  const security = s.securityOf?.(stationId) ?? systemById[stationId].security ?? 50;
+  return security < LAW.highSecurity ? 0 : Math.round(h * LAW.finePerHeat * (s.ship.contractScale ?? 1));
+}
+
 // A wanted ship that docks where the Patrol is strong gets boarded and fined.
 export function onArrival(s, stationId) {
   const h = heatOf(s);
-  if (h < LAW.wanted) return null;
-  if ((s.securityOf?.(stationId) ?? systemById[stationId]?.security ?? 50) < LAW.highSecurity) return null;
-  const fine = Math.round(h * LAW.finePerHeat * (s.ship.contractScale ?? 1));
+  const fine = patrolFine(s, stationId);
+  if (!fine) return null;
   s.company.cash -= fine;
   s.trackFinance?.({ fees: fine });
   s.heat = Math.max(0, h - LAW.fineHeatDrop);

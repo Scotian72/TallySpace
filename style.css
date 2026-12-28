@@ -1280,3 +1280,59 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .recruit:has(.crew-forecast) { display: grid; grid-template-rows: 1fr auto; grid-template-columns: auto minmax(0,1fr); align-items: start; }
 .recruit:has(.crew-forecast) > :last-child { grid-column: 1 / -1; align-self: end; }
 .recruit:has(.crew-forecast) .crew-transfer, .recruit:has(.crew-forecast) select { max-width: 100%; min-width: 0; }
+
+/* Personnel and recovered equipment */
+.field-panel { border-top: 3px solid #52c7bb; }
+.founder-log { display: grid; grid-template-columns: auto minmax(12rem, 1fr) minmax(24rem, 1.65fr); gap: .8rem; align-items: center; }
+.founder-log h3 { margin: .12rem 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.field-label { text-transform: uppercase; font-size: .73rem; font-weight: 700; letter-spacing: .08em; color: #87ded4; }
+.founder-log span, .field-panel p, .field-panel small, .field-choice small { color: #bfd3e6; font-size: .86rem; line-height: 1.45; }
+.founder-log .field-label { color:#87ded4; font-size:.73rem; }
+.founder-stats { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:.4rem; }
+.founder-stats > div { padding:.48rem; background:#101f35; border-radius:5px; border-bottom:2px solid #314863; }
+.founder-stats .focus-skill { background:#113437; border-color:#60e8cd; }
+.founder-stats b { font-size:1.25rem; font-variant-numeric:tabular-nums; }
+.founder-log details, .field-item > :nth-child(n+3) { grid-column:1/-1; }
+.field-panel summary, .equipment-card summary { color:#8bdcd7; padding:.6rem 0; cursor:pointer; font-weight:600; }
+.field-panel summary { border-top:1px solid var(--line-2); }
+.field-catalog { display:grid; gap:.6rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); }
+.field-item { background:#0c172b; border:1px solid #304762; border-radius:.55rem; padding:.8rem; display:grid; align-content:start; align-items:center; grid-template-columns:auto minmax(0,1fr); gap:.6rem; }
+.field-item svg { color:#91ddf8; background:#192f45; padding:.32rem; box-sizing:content-box; border-radius:.4rem; }
+.field-item small,.field-choice small,.founder-stats small:first-child { display:block; }
+.field-item .controls { margin:0; }
+.field-rare { border-color:#976c39; }
+.field-rare svg { color:#fbd489; background:#392d21; }
+.field-choice { border-top:1px solid var(--line-2); padding:.6rem .15rem; }
+.field-choice button, .field-item button, .founder-log button { min-height:40px; }
+.field-choice button { margin-top:.35rem; }
+@media(max-width:820px) {
+  .founder-log { grid-template-columns:auto minmax(0,1fr); }
+  .founder-stats { grid-column:1/-1; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .founder-stats small:first-child { display:inline-block; margin-right:.4em; }
+}
+@media(max-width:480px) { .founder-stats small:first-child {display:block;} }
+
+.outcome-ledger ul { margin: .35rem 0; list-style:none; padding:0; }
+.outcome-ledger li { display:flex; justify-content:space-between; flex-wrap:wrap; padding:.25rem 0; border-bottom:1px solid var(--line); gap:.25rem; }
+.outcome-ledger b { font-variant-numeric:tabular-nums; }
+.outcome-ledger summary, .yard-stress summary { color:#9de1ec; font-weight:600; cursor:pointer; padding:.38rem 0; }
+.outcome-ledger small, .yard-stress small { display:block; color:#b1c5dc; line-height:1.45; }
+
+.company-record{border-left:3px solid #60b4d1}
+.company-record summary{cursor:pointer;color:#bde6ff;font-weight:700;line-height:1.45}
+.company-record p{line-height:1.5}
+.record-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,242px),1fr));margin:14px 0}
+.record-grid article{display:flex;flex-direction:column;padding:16px;min-width:0;border-radius:10px;background:#0c192d;border:1px solid #334861}
+.record-grid header{display:flex;align-items:center;gap:12px;color:var(--ink)}
+.record-grid svg{width:44px;height:44px;flex-shrink:0;background:#071020;border-radius:10px;padding:4px}
+.record-grid strong{font-size:1.12rem}
+.record-grid small,.company-record>small{color:#afc5dc;line-height:1.5;display:block}
+.record-grid p{flex:1;margin:12px 0;color:#d9e6f2}
+.record-grid b{font-size:.93rem;color:var(--ink)}
+.record-meter{height:6px;background:#22354d;overflow:hidden;border-radius:6px;margin-bottom:10px}
+.record-meter i{display:block;height:100%;background:var(--ink)}
+.founder-log button:disabled{opacity:.7}
+
+.yard-compare__quote .ship-profile{height:122px;background:#091323}
+.yard-verdict{background:#102c3b;border-left:3px solid #54d6d0;padding:12px;line-height:1.5;color:#e5f6fe}
+@media(max-width:600px){.yard-compare__quote .ship-profile{height:94px}}
