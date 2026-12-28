@@ -4,11 +4,13 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.8)
+## 1. Where things stand (v3.7.9)
+
+[Yard trade](YARD-TRADE-v3.7.9.md) adds rival purchases, weekly credit, defaults, parallel construction and settlement expansion. Next steps include secured preorders, supplier cost tracking and repossession rights.
 
 [Asset profiles](ASSET-PROFILES-v3.7.8.md) connect live ship fittings, readiness, rosters, accounts and company properties. A useful follow-up would compare two selected assets side by side.
 
-[Company yards](DESIGN-OFFICE-v3.7.7.md) covers frontier construction, drawing libraries and the cost of supplying active slipways. Next priorities are order profitability against public yards, replacement parts for existing hulls and customer commissions backed by buyer funds.
+[Company yards](DESIGN-OFFICE-v3.7.7.md) covers frontier construction, drawing libraries and the cost of supplying active slipways. Next priorities are order profitability against public yards, replacement parts for existing hulls and advance commissions backed by buyer deposits.
 
 [Ship’s companies and colony charters](SHIP-COMPANIES-v3.7.6.md) adds delayed compact craft, support watches, paid flight repairs, promotion, station staffing and settlement policy. Next, compare full-cost carrier work across longer schedules and test the effects of migration on multi-colony supply routes.
 

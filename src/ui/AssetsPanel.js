@@ -188,9 +188,14 @@ function property(s, row, {list,button,link,facts,box,note,tags,people,esc}) {
     ships = assigned(Object.keys(d.orders));
   } else if (kind === 'Shipyard') {
     const v = s.designOfficeView(port);
-    status = label(d.type) + ' · ' + (d.work?.label ?? 'Idle');
+    status = label(d.type) + ' · ' + v.slips.filter(l=>l.line.work).length + ' / ' + v.slips.length + ' slips occupied';
     body += box('Slipway',facts([['Commissioned',d.built ? 'Yes' : 'No'],['Launches',d.launched],['Delivery',v.delivery],
       d.work && ['Work days',pair(d.work.elapsed,d.work.days)],d.work && ['Project cost',money(d.work.cash)]]));
+    for (const l of v.slips.slice(1)) {
+      const job = l.line.work;
+      body += box(l.label, job ? facts([['Order',job.label],['Work days',pair(job.elapsed,job.days)],['State',l.ready?'Ready':l.blocked?'Paused':'Working']]) : note('Idle'));
+    }
+    body += box('Ship sales',facts([['Hull sales',d.sold],['Collected',money(d.collected)],['Build costs',money(d.soldCost)],['Cash margin',signed(d.collected-d.soldCost)],['Written off',money(d.lost)]]));
     body += box('Company research',tags(s.designOffice.tech.map(id=>PROJECTS[id].label)) + facts([['Drawings',s.designOffice.drawings.length]]));
   } else if (kind === 'Claim') {
     const {claim:c,id} = d, field = ORE_FIELDS[id], left = remaining(s,id,c);

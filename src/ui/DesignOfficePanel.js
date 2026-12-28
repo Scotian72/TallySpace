@@ -1,3 +1,4 @@
+import { shipBids, yardAccounts, frontierGrowth } from './YardTradePanel.js';
 import { PROJECTS, SITES, FORMS, SECTIONS, VARIANTS } from '../data/blueprints.js';
 import { COMPONENTS, FRAMES, COMPONENT_SLOTS } from '../data/shipyard.js';
 import { HULL_LAYOUTS } from '../data/hullTiers.js';
@@ -5,7 +6,7 @@ import { DEFAULT_DESIGN } from '../engine/ShipBuilder.js';
 import { formatTallies as money } from '../currency.js';
 import { shipProfile, icon } from './art.js';
 
-export const officeDraft = () => ({ tab: 'Research', frame: 'heavy', cargo: 2, tanks: 2, grid: 1, mounts: 1,
+export const officeDraft = () => ({ tab: 'Research', line:0, frame: 'heavy', cargo: 2, tanks: 2, grid: 1, mounts: 1,
   hullName: '', partName: '', name: '', variant: '', rating: 1, hull: '', ...Object.fromEntries(COMPONENT_SLOTS.map(k => [k, DEFAULT_DESIGN[k]])) });
 
 function buildInput(d) {
@@ -19,7 +20,9 @@ function buildInput(d) {
 
 export function officeCommand(ui, arg, target) {
   const d = ui.officeDraft, key = target.dataset.field;
-  const [kind, value] = arg.split('|');
+  const [kind, value, registry, total, down] = arg.split('|');
+  if (key==='port') d.line=0;
+  if (key==='line') arg=Number(arg);
   if (key || kind === 'tab') {
     if (key) d[key] = arg;
     else d.tab = value;
@@ -29,6 +32,9 @@ export function officeCommand(ui, arg, target) {
   }
   const input = { kind, type:value, key:value };
   if (kind === 'ship') Object.assign(input,buildInput(d));
+  if (['ship','launch','cancel','sell'].includes(kind)) input.line=d.line;
+  if (kind==='expand') input.index=Number(value);
+  if (kind==='sell') Object.assign(input,{buyer:value,registry,total:Number(total),down:Number(down)});
   if (kind === 'hull') {
     const allocation = Object.fromEntries(Object.keys(SECTIONS).map(k => [k,Number(d[k])]));
     Object.assign(input, { kind:'save', plan:{ kind:'hull', frame:d.frame, name:d.hullName, allocation } });
@@ -49,12 +55,15 @@ export function designOfficePanel(ui,s,esc) {
     const exclusive = COMPONENTS[slot].options[d[slot]]?.yard;
     if (exclusive && exclusive !== d.port) d[slot] = DEFAULT_DESIGN[slot];
   }
-  const v = s.designOfficeView(d.port,buildInput(d));
+  const v = s.designOfficeView(d.port,{...buildInput(d),line:d.line});
   const title = '<h2>' + icon('yard') + ' Company design office</h2>';
+  if (!v.sites.length && (s.outposts.selected || Object.values(s.uncharted.regions).some(r=>Object.keys(r.surveyed).length)))
+    return `<section class="panel design-office">${title}${frontierGrowth(s,esc)}</section>`;
   if (!v.sites.length) return `<details class="panel"><summary>Company design office · late game</summary>
     <p>Finish the private shipyard at Kiln Anchorage or open a frontier station. You can build in orbit or wait for a colony of 20 and set up a cheaper surface yard. Research and named drawings are shared between yards.</p></details>`;
   d.port = v.port;
-  const site = v.site, job = site?.work;
+  d.line=v.index??0;
+  const site = v.site, job = v.line?.work;
   const button = (action,label,disabled=false) => `<button type="button" class="btn-secondary" data-action="office-control" data-arg="${esc(action)}" ${disabled || s.isOver ? 'disabled' : ''}>${esc(label)}</button>`;
   const select = (key,label,rows) => `<label>${esc(label)}<select id="office-${key}" data-action="office-control" data-field="${key}">${rows.map(([id,text]) =>
     `<option value="${esc(id)}" ${String(id)===String(d[key])?'selected':''}>${esc(text)}</option>`).join('')}</select></label>`;
@@ -68,11 +77,17 @@ export function designOfficePanel(ui,s,esc) {
         ${button('relief',v.station.reliefWatch ? 'End paid relief' : 'Fund relief · +7 GT per worker/week')}</div>
       <p class="subtext">Orbital staff ${v.station.staff}/48 · ${v.station.morale}% morale. Relief cushions morale loss during outages and restores morale at the guaranteed leave rate when supplied.</p>
       <p class="subtext">Keep the machine shop from spending the last 24 metals. Other supply and repair orders still draw from stores.</p>`}`;
+  const growth = () => `<article><h3>${v.slips.length} / ${site.type==='private'?2:3} slipways</h3>
+    <p>Each slip can build for your fleet or for sale. Research uses the main slip. Construction draws stock immediately.</p>
+    ${v.expansion ? `<strong>${esc(v.expansion.spec.label)} · ${v.expansion.type==='surface'?'surface stores':v.expansion.type==='private'?'local market':'orbital stores'}</strong>
+      <p>${v.expansion.index===2?'Add housing and maintain 36 healthy residents and 42 orbital staff.':site.type==='private'?'Keep Kiln staffed.':'Maintain 42 orbital staff.'}</p>
+      ${cost(v.expansion)}${why(v.expansion)}${button('expand|'+v.expansion.index,'Build '+v.expansion.spec.label,v.expansion.blocker)}` :
+      site.extra.some(l=>!l.built)?'Expansion under way.':'All slipways built.'}</article>${frontierGrowth(s,esc)}`;
   const wrap = html => `<section class="panel design-office" aria-label="Company design office">${head}${html}</section>`;
   if (!site) return wrap(`<p>Choose one yard here. Materials come from the local warehouse when you start. Research and designs are shared company-wide.</p>
     <div class="office-grid">${v.choices.map(q => `<article><h3>${q.spec.label}</h3>
       <p>${q.type === 'surface' ? 'Use surface stores. Requires 20 residents and a healthy colony. Hulls cost less but take eight extra days.' : 'Use station stores. Needs 36 orbital workers. Can operate without a colony.'}</p>
-      ${cost(q)}${why(q)}${button('construct|'+q.type,'Build '+q.spec.label.toLowerCase(),q.blocker)}</article>`).join('')}</div>`);
+      ${cost(q)}${why(q)}${button('construct|'+q.type,'Build '+q.spec.label.toLowerCase(),q.blocker)}</article>`).join('')}</div>${frontierGrowth(s,esc)}`);
   const running = job ? `<article class="office-order"><h3>${esc(job.label)} · ${v.ready?'Ready':v.blocked?'Paused':'In progress'}</h3>
     <progress value="${job.elapsed}" max="${job.days}"></progress>
     <p>${job.elapsed}/${job.days} working days${!v.ready && !v.blocked ? ' · Earliest finish day '+(s.day+job.days-job.elapsed):''}</p>
@@ -80,10 +95,14 @@ export function designOfficePanel(ui,s,esc) {
     ${v.ready ? button('launch','Add to fleet at '+v.delivery,v.blocked) :
       `<details><summary>Cancel order</summary><p>Materials are spent. Recover half the unworked labour cost.</p>${button('cancel','Cancel for '+money(v.refund))}</details>`}</article>` : '';
   if (!site.built) return wrap(running);
-  const tabs = ['Research','Drawings','Build'].map(tab => `<button type="button" id="office-${tab}" data-action="office-control" data-arg="tab|${tab}" aria-pressed="${d.tab===tab}">${tab}</button>`).join('');
-  const info = `<p>${SITES[site.type]?.label ?? 'Kiln private yard'} · ${site.launched} commissioned · ${site.type === 'private' ? 'Materials bought from local stock, included in quotes.' : (site.type==='surface'?'Surface':'Station')+' stores supply every order.'}</p>${running}
+  const tabs = ['Research','Drawings','Build','Sales','Expand'].map(tab => `<button type="button" id="office-${tab}" data-action="office-control" data-arg="tab|${tab}" aria-pressed="${d.tab===tab}">${tab}</button>`).join('');
+  const info = `<p>${SITES[site.type]?.label ?? 'Kiln private yard'} · ${site.launched} commissioned · ${site.type === 'private' ? 'Materials bought from local stock, included in quotes.' : (site.type==='surface'?'Surface':'Station')+' stores supply every order.'}</p>
+    ${v.slips.length>1 ? select('line','Active slip',v.slips.map(l=>[l.index,l.label+' · '+(l.line.work ? l.line.work.label+' · '+(l.ready?'Ready':l.blocked?'Paused':l.line.work.elapsed+'/'+l.line.work.days) : 'Idle')])) : ''}
+    ${running}${v.ready ? shipBids(v,esc,button):''}
     <div class="controls office-tabs">${tabs}</div>`;
-  if (d.tab === 'Research') return wrap(info+`<p class="subtext">One project at a time per yard. You pay upfront. Work stops during outages. Finished studies unlock drawings across the company.</p>
+  if (d.tab==='Expand') return wrap(info+growth());
+  if (d.tab==='Sales') return wrap(info+yardAccounts(v,esc));
+  if (d.tab === 'Research') return wrap(info+`<p class="subtext">Research uses the main slip even when another slip is selected. You pay upfront. Work stops during outages. Finished studies unlock drawings across the company.</p>
     <div class="office-grid">${Object.entries(PROJECTS).map(([key,p]) => {
       const q=v.options.find(row=>row.key===key);
       return `<article><h3>${p.label}</h3><p>${p.unlock}</p>${!q ? '<strong class="good">Certified</strong>' :
@@ -115,6 +134,7 @@ export function designOfficePanel(ui,s,esc) {
       ${button('component','Save component drawing')}` : '<p>Research power and propulsion or composite structures to design parts.</p>'}
       <h3>Company library</h3><ul>${saved.map(p=>`<li><strong>${esc(p.name)}</strong> · ${p.kind==='hull'?FRAMES[p.frame].name+' · '+Object.entries(p.allocation).map(([k,n])=>n+' '+k).join(', '):VARIANTS[p.kind].label+' '+p.rating}</li>`).join('')}</ul>
     </article></div>`));
+  if (!v.line.built) return wrap(info+'<p>Finish expanding or select an existing slip.</p>');
   if (!hulls.length) return wrap(info+'<p>Save a hull class in Drawings before building a ship.</p>');
   const q=v.ship, stats=q?.stats, design=q?.spec?.design;
   return wrap(info+`<div class="designer"><div class="designer__view">
@@ -129,5 +149,5 @@ export function designOfficePanel(ui,s,esc) {
     }).join('')}
     ${name('name','Ship name')}
     ${button('ship','Start build · '+money(q.total??0),job || q.blocker)}
-    </div></div>`);
+    </div></div>${!job ? shipBids(v,esc,button):''}`);
 }

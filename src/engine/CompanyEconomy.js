@@ -99,7 +99,7 @@ export function reviewCompanies(s) {
     const season = B.demand[(week + c.id.length + s.rng.seed % 7) % B.demand.length];
     const sales = Math.round(scale.clients * (1 + .46*(r.units-1)) * season/100 *
       (r.wear >= B.suspendAt ? .32 : r.wear >= B.serviceAt ? .74 : 1));
-    const bill = scale.overhead + (r.units-1)*3050;
+    const bill = Math.round(scale.overhead * (s.designOffice?.sales?.[c.id] ? .85 : 1)) + (r.units-1)*3050;
     const opening = r.cash;
     r.cash += sales;
     r.sales += sales;

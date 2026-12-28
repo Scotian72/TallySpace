@@ -1419,3 +1419,12 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
   .ap-meter { grid-template-columns:7rem 1fr 2.7rem; gap:.25rem; font-size:.8rem; }
   .ap-links button { min-height:40px; }
 }
+
+.design-office .yard-sales { margin:.8rem 0; border:1px solid #28556a; border-radius:10px; background:#081829; padding:.9rem; }
+.yard-sales summary { cursor:pointer; padding:.5rem 0; color:#7dd3fc; font-weight:700; }
+.yard-sales .ap-facts { margin-bottom:.6rem; }
+.yard-sales .ap-facts dd { font-size:.91rem; }
+.yard-growth { margin-top:1rem; border-top:1px solid #28556a; }
+.design-office .office-tabs { display:flex; flex-wrap:wrap; }
+.design-office .office-tabs button { min-width:5rem; }
+.design-office .yard-growth button { margin:.15rem; }

@@ -13790,6 +13790,136 @@ test('ASX6 HQ leases and robots get profiles, a sale removes the unit and a miss
   assert.ok(!Object.hasOwn(lost.data,'location'));
 });
 
+function yardForSale() {
+  const g=testOffice();
+  openTestYard(g);
+  officeDo(g,{kind:'save',plan:testClass});
+  officeDo(g,{kind:'expand',index:1});
+  officeDo(g,{kind:'ship',hull:'Icebird',name:'Shoal'});
+  workDays(g,37);
+  return g;
+}
+
+function signYardSale(g,buyer,line=0) {
+  const v=g.designOfficeView(null,{line});
+  const bid=v.bids.find(b=>b.id===buyer);
+  assert.ok(bid,'No bid from '+buyer);
+  return {kind:'sell',line,buyer,registry:v.line.work.registry,down:bid.down,total:bid.total};
+}
+
+test('YST1 a carrier pays from its own route account, takes one ship and cannot repeat the purchase',()=>{
+  const g=yardForSale(), v=g.designOfficeView(), buyer='hornore-primary';
+  const sale=signYardSale(g,buyer), before=g.getCompanyAccounts(buyer), cash=g.company.cash, fleet=g.fleet.length;
+  const accounts=g.outposts.project.accounts.totals.sales;
+  for(const change of [{down:sale.down+1},{total:999999},{registry:'unrelated'},{line:1}])
+    assert.equal(g.designOfficeAction(v.port,{...sale,...change}).ok,false);
+  assert.equal(g.company.cash,cash);
+  officeDo(g,sale);
+  assert.equal(g.designOfficeAction(v.port,sale).ok,false);
+  assert.equal(g.designOfficeAction(v.port,{kind:'launch'}).ok,false);
+  const saved=roundTrip(g);
+  assert.equal(saved.company.cash,cash+sale.down);
+  assert.equal(saved.outposts.project.accounts.totals.sales,accounts+sale.down);
+  assert.equal(saved.getCompanyAccounts(buyer).cash,before.cash-sale.down);
+  assert.equal(saved.getCompanyAccounts(buyer).units,before.units+1);
+  assert.equal(saved.fleet.length,fleet);
+  assert.equal(saved.designOfficeView().site.sold,1);
+  assert.equal(saved.designOfficeView().sales[0].balance,sale.total-sale.down);
+  assert.ok(!saved.designOfficeView(null,{hull:'Icebird'}).bids.some(b=>b.id===buyer));
+});
+
+test('YST2 concurrent builds use separate materials, survive save and honour independent cancellation and launch',()=>{
+  let g=yardForSale();
+  const order={kind:'ship',line:1,hull:'Icebird',name:'Personal ship'};
+  const v=g.designOfficeView(null,order), stock=g.outposts.project.stores.metals;
+  officeDo(g,order);
+  assert.equal(g.outposts.project.stores.metals,stock-v.ship.spec.metals);
+  assert.equal(g.designOfficeAction(v.port,order).ok,false);
+  g=roundTrip(g);
+  assert.equal(g.designOfficeView().line.work.name,'Shoal');
+  const cash=g.company.cash;
+  officeDo(g,{kind:'cancel',line:1});
+  assert.equal(g.company.cash,cash+Math.floor(v.ship.spec.cash/2));
+  assert.equal(g.outposts.project.stores.metals,stock-v.ship.spec.metals);
+  workDays(g,1);
+  officeDo(g,order);
+  officeDo(g,signYardSale(g,'windlass'));
+  workDays(g,v.ship.spec.days);
+  // Reload restores the normal warning schedule. Two unopposed raids damage the works.
+  const interrupted=g.designOfficeView(null,{line:1});
+  assert.match(interrupted.blocked,/integrity/);
+  assert.equal(interrupted.line.work.elapsed,v.ship.spec.days-1);
+  assert.ok(g.outpostAction('station-repair').ok);
+  workDays(g,1);
+  assert.ok(g.designOfficeView(null,{line:1}).ready);
+  officeDo(g,{kind:'launch',line:1});
+  assert.equal(g.fleet.at(-1).ship.name,'Personal ship');
+  assert.equal(g.designOfficeView().site.sold,1);
+  assert.equal(g.designOfficeView().site.launched,1);
+});
+
+test('YST3 a delivery can default or be paid in full and never credits uncollected instalments',()=>{
+  const base=yardForSale();
+  for(const buyer of ['hornore-primary','windlass']){
+    let g=roundTrip(base);
+    const sale=signYardSale(g,buyer);
+    officeDo(g,sale);
+    workDays(g,6);
+    assert.equal(g.designOfficeView().site.collected,sale.down);
+    g=roundTrip(g);
+    for(let i=0;i<105 && g.designOfficeView().sales[0].active;i++)workDays(g,7);
+    const {site,sales}=roundTrip(g).designOfficeView();
+    assert.equal(sales[0].active,false);
+    assert.equal(sales[0].failed,buyer==='hornore-primary');
+    assert.equal(site.lost+site.collected,sale.total);
+    assert.equal(site.collected,sales[0].paid);
+    workDays(g,7);
+    assert.equal(g.designOfficeView().site.collected,site.collected);
+  }
+});
+
+test('YST4 growing a colony unlocks a third slip, losing residents only pauses the colony works',()=>{
+  let g=testOffice();
+  buildSurface(g);
+  play(g,COLONY_RULES.landing.days);
+  workDays(g,2);
+  assert.ok(g.outpostAction('colony-district','C1:housing').ok);
+  workDays(g,6);
+  for(let i=0;i<3;i++){ assert.ok(g.outpostAction('colony-land').ok); workDays(g,5); }
+  openTestYard(g);
+  officeDo(g,{kind:'save',plan:testClass});
+  officeDo(g,{kind:'expand',index:1});
+  assert.ok(!g.designOfficeView().expansion);
+  workDays(g,32);
+  assert.match(g.designOfficeView().expansion.blocker,/36 residents/);
+  assert.ok(g.outpostAction('colony-land').ok);
+  workDays(g,5);
+  officeDo(g,{kind:'expand',index:2});
+  workDays(g,40);
+  for(const line of [0,1,2])officeDo(g,{kind:'ship',line,hull:'Icebird',name:'Yard '+line});
+  g=roundTrip(g);
+  g.outposts.project.colony.population=32;
+  workDays(g,1);
+  assert.deepEqual(g.designOfficeView().slips.map(r=>r.line.work.elapsed),[1,1,0]);
+  assert.equal(g.designOfficeAction(g.outposts.project.port,{kind:'expand',index:3}).ok,false);
+});
+
+test('YST5 legacy yards stay usable, malformed credit and excess slips are ignored',()=>{
+  const g=yardForSale(), port=g.outposts.project.port;
+  const raw=g.toSave(), yard=raw.designOffice.yards[port];
+  delete yard.extra;
+  delete yard.work.total;
+  delete raw.designOffice.sales;
+  const next=GameSession.fromSave(raw);
+  assert.equal(next.designOfficeView().slips.length,1);
+  assert.equal(next.designOfficeView().line.work.total,yard.work.cash);
+  raw.designOffice.sales={windlass:{port,total:1e13,day:5}};
+  yard.extra=Array(4).fill({built:true});
+  const restored=GameSession.fromSave(raw);
+  assert.equal(restored.designOfficeView().sales.length,0);
+  assert.ok(restored.designOfficeView().slips.length<=3);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

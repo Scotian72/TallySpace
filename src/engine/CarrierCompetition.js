@@ -1,4 +1,5 @@
 import { COMPANY_CARRIERS } from '../data/companies.js';
+import { SHIP_SALES } from '../data/yardTrade.js';
 import { BUSINESS } from '../data/companyEconomy.js';
 import { CARRIER_BIDS, CARRIER_KEYS as keys, CARRIER_RULES as RULES, CARRIER_TIERS, DEMAND_ROUTES } from '../data/demand.js';
 import { formatTallies } from '../currency.js';
@@ -78,7 +79,7 @@ export function loadCompetition(raw, route, day) {
       unpaid: count(firm.unpaid, RULES.creditDays), full: count(firm.full, Number.MAX_SAFE_INTEGER),
       missed: count(firm.missed, Number.MAX_SAFE_INTEGER), escorts: count(firm.escorts, Number.MAX_SAFE_INTEGER),
       awards: count(firm.awards, Number.MAX_SAFE_INTEGER), invested: count(firm.invested, Number.MAX_SAFE_INTEGER), record: readRecord(firm.record),
-      retainedProfit: count(firm.retainedProfit, Number.MAX_SAFE_INTEGER), ships: count(firm.ships, 6) || 1, branch: enrolled };
+      retainedProfit: count(firm.retainedProfit, Number.MAX_SAFE_INTEGER), ships: count(firm.ships, 6) || 1, ...(firm.yardHull === true ? {yardHull:true} : {}), branch: enrolled };
   }
   return book;
 }
@@ -111,9 +112,10 @@ export function quoteCarrier(route, book, key, market, { standing = true } = {})
   const firm = book.firms[key];
   const scale = CARRIER_TIERS[firm.tier];
   const reliability = carrierRecord(book, key);
-  const openFee = Math.round(market.referenceFee * scale.rate);
+  const advantage = firm.yardHull ? SHIP_SALES.discount : 0;
+  const openFee = Math.round(market.referenceFee * scale.rate * (1 - advantage/2));
   const fee = (standing && book.owner === key ? book.npcFee : null) ?? openFee;
-  const cost = Math.round(market.carrierCost * scale.cost);
+  const cost = Math.round(market.carrierCost * scale.cost * (1 - advantage));
   return { key, name: firmName(route, key, book), tier: firm.tier, fee, cost, reliability,
     score: fee + (100 - reliability.percentage) * (20 + market.risk) - (standing && book.owner === key ? 275 : 0) };
 }
@@ -283,7 +285,7 @@ export function review(s, route, state, companyHauling, market = null) {
         firm.retainedProfit = Math.max(0, firm.retainedProfit - cost);
         firm.invested += cost;
         firm.tier = tier;
-        firm.ships += 1;
+        firm.ships = Math.min(6,firm.ships+1);
         recordDecision(s, book, `${name} invested ${formatTallies(cost)} from its freight earnings and grew into a ${CARRIER_TIERS[tier].label.toLowerCase()}.`);
       }
     }

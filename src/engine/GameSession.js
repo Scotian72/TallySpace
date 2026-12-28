@@ -2810,10 +2810,12 @@ export default class GameSession {
     if (unpaid) alerts.push({ level: 'critical', message: `Crew owed ${formatTallies(unpaid)}. Review back pay in Finances.` });
     if (!Debt.inDefault(this) && loan.strikes > 0) alerts.push({ level: 'warning', message: `${loan.strikes} missed payment strikes of ${DIFFICULTIES[this.difficulty].strikeLimit} before default.` });
     for (const [port, yard] of Object.entries(this.designOffice.yards)) {
-      if (!yard.work) continue;
-      const job = this.designOfficeView(port);
-      if (job.ready || job.blocked) alerts.push({ level: 'warning', message:
-        systemById[port].short + ' · ' + yard.work.label + ' · ' + (job.blocked ?? 'Ready for commissioning in Shipyard.') });
+      if (!yard.work && !yard.extra.some(l=>l.work)) continue;
+      for (const slip of DesignOffice.lineViews(this,port,yard)) {
+        if (!slip.line.work || (!slip.ready && !slip.blocked)) continue;
+        alerts.push({ level:'warning', message:systemById[port].short + ' · ' + slip.label + ' · ' +
+          slip.line.work.label + ' · ' + (slip.ready ? 'Sell or commission in Shipyard.' : slip.blocked) });
+      }
     }
     for (const host of [ship, ...this.fleet.map(e => e.ship)]) {
       const message = Watches.watchAlert(host);

@@ -12,12 +12,15 @@ import { quote } from './Trade.js';
 import { marketCashflow, marketRoute } from './Demand.js';
 import { formatTallies } from '../currency.js';
 
+import { SLIPS } from '../data/yardTrade.js';
+import { offers, sellHull, collectSales, salesView, loadSales, tradeProblems } from './YardTrade.js';
+
 const kiln = COMPANY_SITE.port;
 const known = (table, key) => typeof key === 'string' && Object.hasOwn(table, key);
 const bounded = (v, upper) => Number.isSafeInteger(v) && v >= 0 && v <= upper;
 const slots = ['hull', ...CUSTOM_SLOTS];
-export const newOffice = () => ({ tech: [], drawings: [], yards: {} });
-const fresh = type => ({ type, built: type === 'private', work: null, launched: 0 });
+export const newOffice = () => ({ tech: [], drawings: [], yards: {}, sales: {} });
+const fresh = type => ({ type, built: type === 'private', work: null, launched: 0, extra:[], sold:0, soldCost:0, collected:0, lost:0 });
 
 function locations(s) {
   const ports = Object.keys(s.outposts.projects).filter(port => s.outposts.projects[port].station?.opened);
@@ -70,6 +73,25 @@ function operating(s, port, type) {
       return 'Restore surface supplies, 65% health, 70% habitat and 40% approval.';
   }
   return null;
+}
+
+function lineBlocker(s,port,line,index) {
+  const block = operating(s, port, line.type);
+  if (block || !index || port === kiln) return block;
+  const project = s.outposts.projects[port], rule = SLIPS[index];
+  if (project.station.staff < rule.staff) return 'Restore orbital staffing to ' + rule.staff + ' for this line.';
+  if (rule.residents && project.colony.population < rule.residents)
+    return 'Build housing and settle ' + rule.residents + ' residents to staff the colony works.';
+  return null;
+}
+
+function expansion(s,port,site) {
+  const index = site.extra.length+1;
+  if (!site.built || !SLIPS[index] || (port === kiln && index > 1) || site.extra.some(l=>!l.built)) return null;
+  const type = index === 2 ? 'surface' : site.type;
+  const q = price(s,port,{type},{kind:'expand',...SLIPS[index]});
+  q.blocker = lineBlocker(s,port,{type},index) ?? q.blocker;
+  return { ...q, index, type };
 }
 
 function hullJob(site, design, name) {
@@ -178,6 +200,18 @@ export function officeAction(s, port, input) {
     return s.say(station.yardReserve ? 'Machine shop will leave 24 metals for construction.' : 'Released the machine shop reserve.');
   }
   if (!site) return s.say('Choose a yard to construct first.', false);
+  if (input.kind === 'expand') {
+    const q = expansion(s,port,site);
+    if (!q || q.index !== input.index || q.blocker) return s.say(q?.blocker ?? 'Choose the next available expansion.',false);
+    debit(s,port,{type:q.type},q);
+    site.extra.push({ type:q.type, built:false, work:{...q.spec,started:s.day,elapsed:0} });
+    office.yards[port] = site;
+    return s.say(q.spec.label + ' under construction. Existing slipways remain open.');
+  }
+  const index = input.line ?? 0;
+  const line = index === 0 ? site : bounded(index,SLIPS.length-1) && site.extra[index-1];
+  if (!line || (index && !['ship','launch','cancel','sell'].includes(input.kind))) return s.say('Choose a valid slipway.',false);
+  if (input.kind === 'sell') return sellHull(s,port,line,input);
   if (input.kind === 'save') {
     if (!site.built) return s.say('Open the yard first.', false);
     const name = sanitizeShipName(input.plan?.name,'');
@@ -189,19 +223,19 @@ export function officeAction(s, port, input) {
     return s.say(name + ' saved to the company library.');
   }
   if (input.kind === 'launch') {
-    const job = site.work;
+    const job = line.work;
     if (job?.kind !== 'ship' || job.elapsed !== job.days) return s.say('No ship is ready.', false);
     const block = releaseBlocker(s);
     if (block) return s.say(block, false);
     const location = delivery(port);
     const ship = buildShip({ design: job.design, name: job.name, registry: job.registry, location, day: s.day, value: job.cash });
     ship.hullClass = job.design.pattern.hull.name + ' class';
-    site.work = null;
+    line.work = null;
     site.launched++;
     return addToFleet(s, ship, { due: 0 }, false, 'Commissioned at ' + systemById[port].short);
   }
   if (input.kind === 'cancel') {
-    const job = site.work;
+    const job = line.work;
     if (!job || job.elapsed === job.days) return s.say('Nothing in progress to cancel.', false);
     const refund = cancellation(job);
     s.company.cash += refund;
@@ -215,16 +249,18 @@ export function officeAction(s, port, input) {
       p.accounts.totals.capital = Math.max(0,p.accounts.totals.capital - refund);
     }
     if (!site.built) delete office.yards[port];
-    else site.work = null;
+    else if (!line.built) site.extra.pop();
+    else line.work = null;
     return s.say('Order cancelled. Recovered ' + formatTallies(refund) + '. Materials were consumed.');
   }
   if (input.kind === 'construct' && (site.built || site.type !== input.type)) return s.say('This site already has a yard.', false);
-  if (input.kind === 'ship' && !site.built) return s.say('Complete the yard first.', false);
-  const q = quoteJob(s, port, site, input);
+  if (input.kind === 'ship' && !line.built) return s.say('Complete the yard first.', false);
+  const q = quoteJob(s, port, line, input);
+  q.blocker ??= lineBlocker(s,port,line,index);
   if (q.blocker) return s.say(q.blocker, false);
-  debit(s, port, site, q);
+  debit(s, port, line, q);
   office.yards[port] = site;
-  site.work = { ...q.spec, elapsed: 0, started: s.day, ...(input.kind === 'ship' ? { registry: 'CY-' + s.rng.int(100000,999999) } : {}) };
+  line.work = { ...q.spec, total:q.total, elapsed: 0, started: s.day, ...(input.kind === 'ship' ? { registry: 'CY-' + s.rng.int(100000,999999) } : {}) };
   return s.say(q.spec.label + ' started at ' + systemById[port].short + ' for ' + formatTallies(q.total) + '.');
 }
 
@@ -234,20 +270,31 @@ function cancellation(job) {
 
 export function advanceOffice(s) {
   const office = s.designOffice;
-  for (const port in office.yards) {
-    const site = office.yards[port], job = site.work;
-    if (!job || job.elapsed === job.days || operating(s,port,site.type)) continue;
-    if (++job.elapsed !== job.days) continue;
-    const place = systemById[port].short;
-    if (job.kind === 'ship') {
-      s.log(job.name + ' is ready at ' + systemById[delivery(port)].short + '. Commission from Shipyard.');
-      continue;
+  collectSales(s);
+  for (const [port,site] of Object.entries(office.yards)) {
+    for (const [index,line] of [site,...site.extra].entries()) {
+      const job = line.work;
+      if (!job || job.elapsed === job.days || lineBlocker(s,port,line,index)) continue;
+      if (++job.elapsed !== job.days) continue;
+      if (job.kind === 'ship') {
+        s.log(job.name + ' is ready at ' + systemById[delivery(port)].short + '. Sell or commission from Shipyard.');
+        continue;
+      }
+      if (job.kind === 'study') office.tech.push(job.key);
+      else line.built = true;
+      s.log(systemById[port].short + ' · ' + job.label + ' completed.');
+      line.work = null;
     }
-    if (job.kind === 'construct') site.built = true;
-    else office.tech.push(job.key);
-    s.log(place + ' · ' + job.label + ' completed.');
-    site.work = null;
   }
+}
+
+export function lineViews(s,port,site) {
+  return [site,...site.extra].map((line,index)=>{
+    const job = line.work;
+    const ready = job?.kind === 'ship' && job.elapsed === job.days;
+    return { index, label:SLIPS[index].label, line, ready,
+      blocked:ready ? releaseBlocker(s) : lineBlocker(s,port,line,index) };
+  });
 }
 
 export function officeView(s, port, input = {}) {
@@ -255,21 +302,44 @@ export function officeView(s, port, input = {}) {
   const ports = locations(s);
   if (!ports.includes(port)) port = ports[0];
   const sites = ports.map(id => {
-    const job = office.yards[id]?.work;
-    return { id, name: systemById[id].short, status: job ? job.label + ' · ' + job.elapsed + '/' + job.days : '' };
+    const yard = office.yards[id];
+    const busy = yard ? [yard,...yard.extra].filter(l=>l.work) : [];
+    const ready = busy.filter(l=>l.work.elapsed === l.work.days);
+    const status = ready.length ? ready.length+' ready' : busy.length ? busy.length+' working' : '';
+    return { id, name: systemById[id].short, status };
   });
   if (!port) return { sites };
   const site = office.yards[port] ?? (port === kiln ? fresh('private') : null);
   const base = { sites, port, site, station: s.outposts.projects[port]?.station, reserve: port === kiln ? null : !!s.outposts.projects[port].station.yardReserve, delivery: systemById[delivery(port)].short, tech: office.tech, drawings: office.drawings };
   if (!site) return { ...base, choices: Object.keys(SITES).map(type =>
     ({ type, ...quoteJob(s, port, fresh(type), { kind:'construct', type }) })) };
-  const job = site.work;
-  const ready = job?.kind === 'ship' && job.elapsed === job.days;
+  const slips = lineViews(s,port,site);
+  const selected = slips.find(l=>l.index === input.line) ?? slips[0];
+  const {line,index,ready,blocked} = selected;
+  const job = line.work;
   const options = Object.keys(PROJECTS).filter(key => !office.tech.includes(key)).map(key =>
     ({ key, ...quoteJob(s, port, site, { kind:'study', key }) }));
-  const ship = site.built && input.hull ? quoteJob(s,port,{ ...site, work:null },{ ...input, kind:'ship' }) : null;
-  return { ...base, options, ready, blocked: ready ? releaseBlocker(s) : operating(s,port,site.type),
-    refund: job ? cancellation(job) : 0, ship };
+  const ship = line.built && input.hull ? quoteJob(s,port,{ ...line, work:null },{ ...input, kind:'ship' }) : null;
+  if (ship) ship.blocker ??= lineBlocker(s,port,line,index);
+  const design = ready ? job.design : ship?.spec?.design;
+  const bids = design && (ready || !job) ? offers(s,design) : [];
+  return { ...base, options, ready, blocked, line, index, slips, expansion:expansion(s,port,site),
+    bids, sales:salesView(s,port), refund: job ? cancellation(job) : 0, ship };
+}
+
+function restoreWork(office,line,job,day,index) {
+  if (!job) return null;
+  let spec;
+  if (job.kind === 'ship' && line.built && typeof job.registry === 'string' && /^CY-\d{6}$/.test(job.registry)) {
+    const d = normalizeDesign(job.design ?? {});
+    if (existsInLibrary(office,d) && !designFitBlocker(d)) {
+      spec = { ...hullJob(line,d,sanitizeShipName(job.name)), registry: job.registry };
+    }
+  } else if (!index && job.kind !== 'ship' && !pending(office,job.key)) spec = projectSpec(office,line,job);
+  else if (index && !line.built && job.kind === 'expand') spec = {kind:'expand',...SLIPS[index]};
+  if (!spec || !bounded(job.elapsed,spec.days-Number(spec.kind !== 'ship'))) return null;
+  const total = line.type === 'private' && bounded(job.total,spec.cash+100000) && job.total>=spec.cash ? job.total : spec.cash;
+  return { ...spec, total, elapsed:job.elapsed, started:bounded(job.started,day) ? job.started : day };
 }
 
 export function loadOffice(s, raw) {
@@ -291,32 +361,35 @@ export function loadOffice(s, raw) {
     const site = fresh(saved.type);
     site.built ||= saved.built === true;
     site.launched = bounded(saved.launched,999999) ? saved.launched : 0;
-    const job = saved.work;
-    if (job) {
-      let spec;
-      if (job.kind === 'ship' && site.built && typeof job.registry === 'string' && /^CY-\d{6}$/.test(job.registry)) {
-        const d = normalizeDesign(job.design);
-        if (existsInLibrary(office,d) && !designFitBlocker(d)) {
-          spec = { ...hullJob(site,d,sanitizeShipName(job.name)), registry: job.registry };
-        }
-      } else if (job.kind !== 'ship' && !pending(office,job.key)) spec = projectSpec(office,site,job);
-      if (spec && bounded(job.elapsed, spec.days - Number(spec.kind !== 'ship'))) {
-        site.work = { ...spec, elapsed:job.elapsed, started: bounded(job.started,s.day) ? job.started : s.day };
+    for (const key of ['sold','soldCost','collected','lost']) if (bounded(saved[key],1e12)) site[key]=saved[key];
+    site.work = restoreWork(office,site,saved.work,s.day,0);
+    if (site.built && Array.isArray(saved.extra)) {
+      for (const rawLine of saved.extra.slice(0,port === kiln ? 1 : SLIPS.length-1)) {
+        const index = site.extra.length+1;
+        if (!rawLine || (index === 2 && !s.outposts.projects[port]?.colony?.opened)) break;
+        const line = { type:index===2 ? 'surface' : site.type, built:rawLine.built===true };
+        line.work=restoreWork(office,line,rawLine.work,s.day,index);
+        if (line.built || line.work) site.extra.push(line);
+        if (!line.built) break;
       }
     }
     if (site.built || site.work) office.yards[port] = site;
   }
+  loadSales(office,raw.sales,s.day);
   return office;
 }
 
 export function officeProblems(s) {
   const office = s.designOffice;
-  const failures = [];
-  for (const [port, site] of Object.entries(office.yards)) {
-    const w = site.work;
-    if (!locations(s).includes(port) || (!site.built && w?.kind !== 'construct') ||
-      (w && (!bounded(w.elapsed,w.days) || w.cash < 0 || (w.kind === 'ship' && !existsInLibrary(office,w.design))))) {
+  const failures = Object.keys(office.sales).length ? tradeProblems(s) : [];
+  for (const [port,site] of Object.entries(office.yards)) {
+    if (!locations(s).includes(port) || site.extra.length > (port === kiln ? 1 : SLIPS.length-1))
       failures.push('Invalid company yard at ' + port);
+    for (const [index,line] of [site,...site.extra].entries()) {
+      const w = line.work;
+      if ((!line.built && w?.kind !== (index?'expand':'construct')) ||
+        (w && (!bounded(w.elapsed,w.days) || w.cash < 0 || (w.kind === 'ship' && !existsInLibrary(office,w.design)))))
+        failures.push('Invalid slipway at '+port+' '+index);
     }
   }
   return failures;

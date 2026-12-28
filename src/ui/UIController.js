@@ -562,8 +562,14 @@ export default class UIController {
       }
       return;
     }
+    if (action === 'yard-frontier') {
+      this.showTab('bridge');
+      this.el('panel-bridge').querySelector('[aria-label="Frontier outposts"]')?.scrollIntoView({block:'start'});
+      return;
+    }
     if (action === 'asset-yard') {
       this.officeDraft.port = arg;
+      this.officeDraft.line = 0;
       this.showTab('shipyard');
       this.el('panel-shipyard').querySelector('.design-office')?.scrollIntoView({ block:'start' });
       return;

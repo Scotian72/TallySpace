@@ -79,6 +79,9 @@ const territory = process.env.BOT_TERRITORY ?? (process.env.BOT_ASHFALL === '1' 
 const colonyTrade = process.env.BOT_COLONY_TRADE === '1';
 const colony = colonyTrade || process.env.BOT_COLONY === '1';
 const exerciseYard = process.env.BOT_YARD === '1';
+const yardCapital = Number(process.env.BOT_YARD_CAPITAL ?? 1000000);
+if (exerciseYard && (!Number.isSafeInteger(yardCapital) || yardCapital < 0 || yardCapital > 10000000))
+  throw new RangeError('BOT_YARD_CAPITAL must be between 0 and 10000000.');
 const station = exerciseYard || colony || process.env.BOT_STATION === '1';
 const outpost = station || process.env.BOT_OUTPOST === '1';
 if (outpost && !territory) throw new Error('Choose BOT_TERRITORY to stage an outpost bot run.');
@@ -134,7 +137,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
     const deckSetup = { seed: 1000 + i, difficulty, specialty: ship.id };
     const game = carrierCommand ? commandFixture(6302 + i, difficulty) : carrier ? carrierFixture(6302 + i, difficulty) : territory ? newTerritoryGame({ territory, seed: 1000 + i, difficulty, shipId: ship.id, suppliers: colony ? 4 : station ? 3 : outpost ? 1 : 0,
       supplierHulls: colony ? ['mule', 'mule', 'mule', 'warden'] : station ? ['mule', 'mule', 'warden'] : undefined,
-      capital: exerciseYard ? 1000000 : colony ? 540000 : undefined })
+      capital: exerciseYard ? yardCapital : colony ? 540000 : undefined })
       : survey ? newSurveyExpeditionGame({ seed: 1000 + i, difficulty, shipId: ship.id })
       : miningWatch ? newMiningPatrolGame({ seed: 1000 + i, difficulty, shipId: ship.id, miners, patrol: mining === 'watch' })
       : mining === 'own' ? newMiningEscortGame({ seed: 1000 + i, difficulty, shipId: ship.id })
@@ -271,7 +274,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
       console.log(`  Outpost · ${builds.filter(({ opened }) => opened).length}/${runs} opened · ${builds.reduce((sum, row) => sum + row.deliveries, 0)} deliveries · ${builds.reduce((sum, row) => sum + row.workDays, 0)} operating days · ${builds.reduce((sum, row) => sum + row.rivalClaims, 0)} rival claims`);
     }
     if (exerciseYard) {
-      for (const { yard } of rows) console.log(`  Design office · ${yard.built} built · ${yard.studies} studies · ${yard.drawings} drawings · ${yard.launched} commissioned · ${yard.status}`);
+      for (const { yard } of rows) console.log(`  Design office · ${yard.built} built · ${yard.studies} studies · ${yard.drawings} drawings · ${yard.launched} commissioned · ${yard.slips} slipways · ${yard.sold} sold · ${yard.collected} GT received · ${yard.status}`);
     }
     if (station) {
       const sites = rows.map((row) => row.frontierStation);

@@ -679,6 +679,16 @@ export default class AutoplayBot {
     if (!v.port) return;
     if (v.site?.launched) {
       if (v.reserve) act({kind:'reserve'});
+      if (v.site.sold || s.company.cash < 120000) return;
+      if (v.expansion?.index === 1 && !v.expansion.blocker && s.company.cash > v.expansion.total+250000)
+        act({kind:'expand',index:1});
+      const slip = s.designOfficeView(v.port,{...order,line:1});
+      if (slip.index !== 1 || !slip.line.built) return;
+      if (slip.ready) {
+        const bid = slip.bids.find(b=>!b.losses && b.total>slip.line.work.total);
+        if (bid) act({kind:'sell',line:1,registry:slip.line.work.registry,buyer:bid.id,down:bid.down,total:bid.total});
+      } else if (!slip.line.work && slip.ship && !slip.ship.blocker && s.company.cash>slip.ship.total+120000 &&
+        slip.bids.some(b=>b.total>slip.ship.total)) act({...order,line:1});
       return;
     }
     if (v.reserve === false) act({kind:'reserve'});

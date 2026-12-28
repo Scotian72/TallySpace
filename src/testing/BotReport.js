@@ -142,6 +142,8 @@ export function finalizeBotReport(report, session) {
   const station = outpost?.station;
   const yards = Object.values(session.designOffice.yards);
   report.yard = { status: session.outposts.project?.station?.opened ? (session.designOfficeView().site?.work?.label ?? session.designOfficeView().choices?.[0]?.blocker ?? 'idle') : 'no station', built: yards.filter(y => y.built).length, studies: session.designOffice.tech.length,
+    sold: yards.reduce((n,y)=>n+y.sold,0), collected: yards.reduce((n,y)=>n+y.collected,0),
+    slips: yards.reduce((n,y)=>n+Number(y.built)+y.extra.filter(l=>l.built).length,0),
     drawings: session.designOffice.drawings.length, launched: yards.reduce((n,y) => n+y.launched,0) };
   report.frontierStation = { opened: station?.opened ?? null, made: station?.made ?? 0, sales: station?.sold ?? 0,
     income: station?.income ?? 0, repelled: station?.repelled ?? 0, breaches: station?.breaches ?? 0 };

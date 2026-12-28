@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.8.** [Asset profiles](docs/ASSET-PROFILES-v3.7.8.md) collect ship, craft and property data in Assets. Run `node tools/run-tests.mjs --suites=ASX`. Directory selection is local UI state. Use existing live ledgers and ship calculations for additions.
+**Current build, v3.7.9.** [Yard trade](docs/YARD-TRADE-v3.7.9.md) covers parallel slips, sales and frontier development. Run `node tools/run-tests.mjs --suites=YST,DOX,ASX`. Customer payments must use existing company or lane wallets. The main line stays on yard.work for legacy saves. Extra lines live in yard.extra.
+
+**v3.7.8.** [Asset profiles](docs/ASSET-PROFILES-v3.7.8.md) collect ship, craft and property data in Assets. Run `node tools/run-tests.mjs --suites=ASX`. Directory selection is local UI state. Use existing live ledgers and ship calculations for additions.
 
 **v3.7.7.** [Company yards and trials](docs/DESIGN-OFFICE-v3.7.7.md) covers the Shipyard design office. Run `node tools/run-tests.mjs --suites=DOX`. For staged frontier trials set BOT_TERRITORY=cinder-veil and BOT_YARD=1 with `node tools/run-bot.mjs 330 2 careful normal classic`. Keep company drawings local to the save and rebuild all bonuses from validated inputs in src/data/blueprints.js.
 
