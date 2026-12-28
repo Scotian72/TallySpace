@@ -182,6 +182,7 @@ export function finalizeBotReport(report, session) {
   report.crewDeaths = session.stats.crewDeaths ?? 0;
   report.reliefJobs = session.comeback.jobs;
   report.heldJobs = session.comeback.heldJobs;
+  report.portJobs = session.comeback.portJobs;
   report.rebuilt = session.comeback.rebuilt;
   report.ashore = session.comeback.ashore;
   report.captainRepairs = session.stats.captainRepairs;

@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your best friend share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.7.15**. See [impoundment, reinstatement and surrender](docs/IMPOUND-v3.7.15.md), [returning to command after ship loss](docs/COMEBACK-v3.7.14.md), [succession, maintenance and early careers](docs/OPENING-YEARS-v3.7.13.md), [ship loss, rescue and HQ changes](docs/SHIP-LOSS-v3.7.12.md), [the tactical map](docs/TACTICAL-PLOT-v3.7.11.md), [combat command](docs/COMBAT-COMMAND-v3.7.10.md), [ship sales and settlement growth](docs/YARD-TRADE-v3.7.9.md), [asset profiles](docs/ASSET-PROFILES-v3.7.8.md), [company shipyards, research and design trials](docs/DESIGN-OFFICE-v3.7.7.md), [ship crews and colony laws](docs/SHIP-COMPANIES-v3.7.6.md), [equipment, ship balance and offline play](docs/PLAYTEST-v3.7.5.md), [crew service and hiring trials](docs/CREW-SERVICE-v3.7.4.md), [materials, claim transfers and freight trials](docs/MATERIALS-v3.7.3.md), [captain orders and 20-year trials](docs/MINING-ORDERS-v3.7.2.md), [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.7.16**. See [paid captain work at staffed ports](docs/PORT-WORK-v3.7.16.md), [impoundment, reinstatement and surrender](docs/IMPOUND-v3.7.15.md), [returning to command after ship loss](docs/COMEBACK-v3.7.14.md), [succession, maintenance and early careers](docs/OPENING-YEARS-v3.7.13.md), [ship loss, rescue and HQ changes](docs/SHIP-LOSS-v3.7.12.md), [the tactical map](docs/TACTICAL-PLOT-v3.7.11.md), [combat command](docs/COMBAT-COMMAND-v3.7.10.md), [ship sales and settlement growth](docs/YARD-TRADE-v3.7.9.md), [asset profiles](docs/ASSET-PROFILES-v3.7.8.md), [company shipyards, research and design trials](docs/DESIGN-OFFICE-v3.7.7.md), [ship crews and colony laws](docs/SHIP-COMPANIES-v3.7.6.md), [equipment, ship balance and offline play](docs/PLAYTEST-v3.7.5.md), [crew service and hiring trials](docs/CREW-SERVICE-v3.7.4.md), [materials, claim transfers and freight trials](docs/MATERIALS-v3.7.3.md), [captain orders and 20-year trials](docs/MINING-ORDERS-v3.7.2.md), [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -54,6 +54,12 @@ The full guide is in the in-game **How to Play** tab.
 27. **Answer a lane beacon.** At some distress points you can tow the ship, attempt to evacuate someone, or hand the call to station traffic. A survivor you bring ashore may offer to sign for 14 days, with their own work limits. The ship that answers a relayed call files a later report in the log.
 
 **Walk a station deck.** Dock at Arclight Yard, Hollow Drift, Kejik Gate or Penny Ferry and open **Deck** or choose **Walk** on the Bridge. Click or tap a destination, use the deck controls, or focus the map and walk with the arrows or WASD. Press **E** or **Enter** next to someone to talk. The directory can walk you to a person and start the conversation. Walking leaves the calendar unchanged. At Arclight, you can answer Dessa’s first greeting in the arrival prompt or go meet her at Dispatch.
+
+### Earn a salary while docked
+
+At a staffed port, open **Bridge → Captain work & launch budget**. If you’re stranded, **Take captain work** appears above the Bridge too. Pick a relief voyage or a one-day dock shift. Your own ship waits in port, so allow for berth fees, wages and any loan payments. Finish or cancel competing orders before signing on.
+
+Move your salary to company cash, then use the launch budget to hire a crew member, buy fuel or book a hull patch. You can buy each separately. The estimate includes the minimum seats and a reserve. A particular job may need extra crew, equipment or supplies. **Back to ship** returns to the regular screens.
 
 ### If customs holds your ship
 
@@ -313,6 +319,11 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.7.16 — Paid captain work in port
+
+- Docked owners can take relief voyages and spend their earnings on launch costs. A posting is tied to the ship’s registry across save and reload.
+- [The two stranded companies](docs/PORT-WORK-v3.7.16.md) covers the fresh Normal start, costs and first completed deliveries.
 
 ### v3.7.15 — Working through impoundment
 

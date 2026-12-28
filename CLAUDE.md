@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.15.** [Working through impoundment](docs/IMPOUND-v3.7.15.md) covers a captain working while the flagship remains an owned asset. Run node tools/run-tests.mjs --suites=RCV,DB and node tools/test-comeback.mjs --matrix. A posting with a registry belongs to the held flagship. Berth fees and payroll continue.
+**Current build, v3.7.16.** [Paid work while docked](docs/PORT-WORK-v3.7.16.md) covers ordinary port work and the two day-455 saves. Run node tools/test-comeback.mjs --matrix --stranded for those replays. A registry on a posting ties it to the docked ship. The held flag records impoundment at signing. Older registry postings default to held.
+
+**Previous build, v3.7.15.** [Working through impoundment](docs/IMPOUND-v3.7.15.md) covers a captain working while the flagship remains an owned asset. Run node tools/run-tests.mjs --suites=RCV,DB and node tools/test-comeback.mjs --matrix. In that release all registry postings belonged to held flagships. Berth fees and payroll continue.
 
 **Previous build, v3.7.14.** [A captain ashore](docs/COMEBACK-v3.7.14.md) documents final ship loss, relief postings, rentals and the broker. Use node tools/run-tests.mjs --suites=RCV,LOSS. While comeback.ashore is true the zero-hull flagship is a history record. Keep it out of service, collateral and valuations.
 

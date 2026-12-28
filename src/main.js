@@ -165,7 +165,7 @@ const handlers = {
   },
   'career-action': arg => {
     const [action, id] = arg.split('|');
-    commit(session.careerAction(action,id));
+    commit(session.careerAction(action,action==='hire' ? decodeURIComponent(id) : id));
   },
   'advance-1': () => advance(1),
   'work-watch': role => commit(session.runSchedule(30, role)),

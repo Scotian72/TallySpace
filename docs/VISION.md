@@ -217,6 +217,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.7.13 | Keeping command | Idle formations can release a flagship. Captains budget for yard time. Owners can see the cash risk of a failed job. |
 | v3.7.14 | A captain ashore | A surviving founder can work for another company, rent a skiff or rebuild on credit. Debt, lost crew and reputation carry forward. |
 | v3.7.15 | Impoundment | A founder can earn a salary while customs holds the ship. Reinstatement and surrender carry different costs into the next voyage. |
+| v3.7.16 | Working in port | Docked captains can earn pay on another company’s ship, build a launch budget and decide what to spend on hiring, fuel and repairs. |
 | v3.7.12 | Ship loss | Hull breaches leave survivors in pods and can end the company. HQ watches can take local work. |
 | v3.7.11 | Tactical plot | Plot formation burns, bring guns to bear and catch fire aimed at a freighter. Launch crewed wings or delegate the plotted fight. |
 | v3.7.10 | Combat command | Set flagship and boarding orders independently, take over during watched actions, and set the withdrawal threshold for each remote fleet. |

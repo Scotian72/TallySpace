@@ -1088,12 +1088,14 @@ export default class UIController {
     }
     this.renderedSession = s;
     const held = s.flagshipHeld();
-    if (!held) this.recoveryOpen = false;
+    const docked = s.dockedForWork();
+    if (!docked) this.recoveryOpen = false;
     else if (s.comeback.job) this.recoveryOpen = true;
     const ashore = (s.comeback.ashore || this.recoveryOpen) && !s.isOver;
     this.el('game-shell').classList.toggle('ashore',ashore);
     const desk = this.el('career-desk');
-    desk.hidden = s.isOver || !(ashore || held || s.comeback.lease || s.comeback.savings);
+    const needsWork = docked && (s.company.cash < 0 || !s.ship.fuel || s.ship.integrity < 20 || s.activeCrew().length < s.ship.minCrew);
+    desk.hidden = s.isOver || !(ashore || held || needsWork || s.comeback.lease || s.comeback.savings);
     desk.innerHTML = desk.hidden ? '' : renderCareerDesk(s,esc,this.recoveryOpen);
     if (ashore) {
       this.stationDeck.pause();
@@ -2406,6 +2408,7 @@ export default class UIController {
         <p class="subtext">Your standing here: <strong>${esc(standingLabel(s.standingAt(here.id)))}</strong> (${Math.round(s.standingAt(here.id))})${s.rivalShareAt(here.id) > 0 ? ` · ${esc(RIVAL.name)} has about ${Math.round(s.rivalShareAt(here.id) * 100)}% of the work here` : ''}. <button type="button" class="link-btn" data-action="goto-tab" data-arg="reach">Regions ▸</button></p>
         ${here.wild ? '' : `<div class="quick">
           <button type="button" class="btn-primary" data-action="goto-tab" data-arg="contracts">${jobs} contract${jobs === 1 ? '' : 's'} posted ▸</button>
+          ${s.dockedForWork() ? '<button type="button" data-action="recovery-office">Captain work &amp; launch budget</button>' : ''}
           <button type="button" data-action="refuel" ${ship.fuel >= m.fuelCapacity || s.isOver ? 'disabled' : ''}>${refuelLabel(s, m)}</button>
           <button type="button" data-action="repair" data-arg="HULL" ${m.repairQuotes.HULL.damage === 0 || s.isOver ? 'disabled' : ''}>Patch hull (${money(m.repairQuotes.HULL.fullCost)})</button>
           <button type="button" data-action="rest" ${s.isOver || s.lastRestDay === s.day ? 'disabled' : ''} title="${s.lastRestDay === s.day ? 'Already had shore leave today' : 'Once a day'}">Shore leave (${money(m.restCost)})</button>

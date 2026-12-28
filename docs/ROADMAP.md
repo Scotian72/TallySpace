@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.15)
+## 1. Where things stand (v3.7.16)
 
-[Working through impoundment](IMPOUND-v3.7.15.md) compares release with surrender from the same Kejik Gate save. Next, look at captains with a legally free ship, an overdraft and too few fit crew to launch. Two of five reinstatement branches ended the year in this position.
+[Paid work while docked](PORT-WORK-v3.7.16.md) follows both stranded captains through their first completed freight jobs. Next, compare the launch budget with a selected contract’s actual staffing, route and equipment needs. Check long-run borrowing in companies that repeatedly take outside work.
+
+[Working through impoundment](IMPOUND-v3.7.15.md) compares release with surrender from the same Kejik Gate save. Two of five reinstatement branches ended the year with an overdraft and too few fit crew to launch.
 
 [A captain ashore](COMEBACK-v3.7.14.md) covers survivor careers, paid relief commands, renting and rebuilding. Relief voyages currently resolve by calendar and a navigation decision. Direct control of the employer’s ship is still open.
 

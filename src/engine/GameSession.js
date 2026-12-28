@@ -826,6 +826,7 @@ export default class GameSession {
   conditionsAt(id) { return Reach.conditionsAt(this, id); }
   conditionsOnLane(a, b) { return Reach.conditionsOnLane(this, a, b); }
   getVoyageFuel(days) { return this.getJumpFuelCost() + days * this.getDailyFuelBurn(); }
+  dockedForWork() { return Comeback.dockedForWork(this); }
   flagshipHeld() { return Comeback.heldForRecovery(this); }
   brokerView() { return Comeback.brokerView(this); }
   goAshore(reason, from, to) { return Comeback.goAshore(this, reason, from, to); }
@@ -845,6 +846,7 @@ export default class GameSession {
     if (this.isOver) return 'The company is closed.';
     if (this.hasBlockingEvent || this.pendingCombat) return 'Deal with the current situation first.';
     if (ship.travelPlan) return `${ship.name} is already in transit.`;
+    if (!this.isFleetView && this.comeback.job?.registry) return 'Finish your posting before returning to command.';
     if (!this.isFleetView && this.comeback.ashore) return 'You are ashore without a ship.';
     if (!this.isFleetView && this.comeback.lease?.until <= this.day && !ship.activeContract && !this.currentSystem.wild)
       return 'Your rental has expired. Renew, buy or return it before launching.';

@@ -67,8 +67,9 @@ export function runInvariantChecks(ctx) {
     const b = session.comeback;
     if (!Number.isSafeInteger(b.savings) || b.savings < 0 || b.successes > b.jobs) failures.push('Invalid captain account');
     if (b.ashore && (ship.integrity || ship.travelPlan || ship.activeContract || b.lease)) failures.push('Ashore with a usable flagship');
-    const heldJob = b.job?.registry && session.flagshipHeld() && b.job.registry === ship.registry;
-    if (b.job && ((!b.ashore && !heldJob) || b.job.start+b.job.days<=session.day)) failures.push('Invalid relief posting');
+    const portJob = b.job?.registry && session.dockedForWork() && b.job.registry === ship.registry &&
+      (!b.job.held || session.flagshipHeld()) && !ship.activeContract;
+    if (b.job && ((!b.ashore && !portJob) || b.job.start+b.job.days<=session.day)) failures.push('Invalid relief posting');
     if (b.lease && ship.templateId !== 'skiff') failures.push('Invalid rental hull');
     const st = session.stats;
     for (const key of ['captainRepairs', 'captainRepairCost']) {

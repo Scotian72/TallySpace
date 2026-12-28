@@ -14625,7 +14625,7 @@ function heldCaptain() {
   return roundTrip(g);
 }
 
-test('RCV8 only a held flagship opens relief work, payroll and berthing still run across a reload', () => {
+test('RCV8 a held flagship permits relief work, payroll and berthing still run across a reload', () => {
   const g = heldCaptain();
   const q = g.brokerView().offers[0], registry = g.ship.registry;
   g.company.cash = 10000;
@@ -14662,7 +14662,7 @@ test('RCV9 savings cure a real impound once and the same registry resumes servic
   assert.equal(h.loan.balance,balance-amount);
   assert.equal(h.ship.registry,ship);
   assert.equal(h.getDebtRecovery().active,false);
-  assert.ok(!h.careerAction('release').ok && !h.careerAction('shift').ok);
+  assert.ok(!h.careerAction('release').ok && h.careerAction('shift').ok);
   assert.equal(h.loan.nextDueDay,h.day+7);
 });
 
@@ -14681,15 +14681,82 @@ test('RCV10 surrender keeps earned pay, credits the actual hull once and opens t
   assert.ok(!h.flagshipHeld() && h.comeback.lease);
 });
 
-test('RCV11 bribery closes relief offers and invalid saved ship postings cannot pay out', () => {
+test('RCV11 bribery leaves civilian relief work open and invalid saved ship postings cannot pay out', () => {
   const g = heldCaptain();
   g.company.cash = 20000;
   assert.ok(g.debtAction('bribe','flagship').ok);
-  assert.ok(!g.flagshipHeld() && !g.careerAction('shift').ok);
+  assert.ok(!g.flagshipHeld() && g.careerAction('shift').ok);
   const h = heldCaptain();
   h.careerAction('shift');
   h.comeback.job.registry = 'missing';
   assert.equal(roundTrip(h).comeback.job,null);
+});
+
+test('RCV12 a free ship can stay docked while its captain earns one paid posting across reloads', () => {
+  const g = newTestGame();
+  const v = g.brokerView(), j = v.offers[0], ship = g.ship.registry;
+  assert.ok(v.plan && !v.held && !g.getDebtRecovery().active);
+  const wages = g.dailyWages, cash = g.company.cash;
+  assert.ok(g.careerAction('sign',j.firm).ok);
+  const h = roundTrip(g);
+  assert.equal(h.comeback.job.registry,ship);
+  assert.equal(h.comeback.job.held,false);
+  assert.ok(!h.travel('arclight-yard').ok && !h.careerAction('sign',j.firm).ok);
+  assert.ok(!h.repairShip('HULL').ok && !h.careerAction('rent').ok);
+  const daily = wages + h.getDockFee() + v.terms.room;
+  h.advanceDay();
+  assert.equal(h.company.cash,cash-daily);
+  assert.ok(h.careerAction('finish').ok);
+  assert.equal(h.ship.registry,ship);
+  assert.equal(h.comeback.portJobs,1);
+  assert.equal(h.comeback.heldJobs,0);
+  const before = h.company.cash;
+  const pay = h.comeback.savings;
+  assert.ok(pay>=j.days*j.wage);
+  assert.ok(h.careerAction('deposit').ok);
+  assert.equal(h.company.cash,before+pay);
+  assert.ok(!roundTrip(h).careerAction('deposit').ok);
+});
+
+test('RCV13 a ship at sea cannot take work and a live port contract blocks a second command', () => {
+  const g = newTestGame();
+  assert.ok(g.travel('arclight-yard').ok);
+  assert.deepEqual(g.brokerView().offers,[]);
+  assert.ok(!g.careerAction('shift').ok);
+  const dock = newTestGame();
+  const firm = dock.brokerView().offers[0].firm;
+  dock.ship.activeContract = dock.contractBoard.contracts[0];
+  assert.ok(!dock.careerAction('sign',firm).ok && !dock.careerAction('shift').ok);
+});
+
+test('RCV14 the launch budget charges the live rate for fuel and repairs and respects yard time', () => {
+  const g = newTestGame();
+  g.ship.fuel = 0;
+  g.ship.applyDamage(g.ship.integrity-50);
+  const plan = g.brokerView().plan;
+  assert.equal(plan.points,5);
+  const cash = g.company.cash;
+  assert.ok(g.careerAction('patch').ok);
+  assert.ok(!g.careerAction('patch').ok);
+  assert.ok(g.careerAction('stock').ok);
+  assert.ok(!g.careerAction('stock').ok);
+  assert.equal(g.company.cash,cash-plan.fuel.cost-plan.repair);
+  assert.equal(g.ship.integrity,50);
+  g.advanceDay();
+  assert.equal(g.ship.integrity,55);
+});
+
+test('RCV15 available signing quotes expire safely and cannot spend the same money twice', () => {
+  const g = newTestGame();
+  g.company.crew = [g.founder];
+  g.ship.crewCount = 1;
+  const hire = g.brokerView().plan.hires[0];
+  assert.ok(hire);
+  g.company.cash = hire.price;
+  assert.ok(!g.careerAction('hire','unlisted').ok);
+  assert.ok(g.careerAction('hire',hire.person.name).ok);
+  assert.equal(g.company.cash,0);
+  assert.ok(!g.careerAction('hire',hire.person.name).ok);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

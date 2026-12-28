@@ -43,10 +43,11 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
+    this.portWork = portWork;
     this.style = style;
     this.workPolicy = workPolicy;
     this.trade = trade;
@@ -319,8 +320,39 @@ export default class AutoplayBot {
   }
 
   // Several housekeeping actions can happen on the same day; launching ends the turn.
+  coverLaunchCosts() {
+    const s = this.session;
+    if (!this.portWork || this.style !== 'careful' || !s.dockedForWork() || s.flagshipHeld() ||
+        s.ship.yardWork || Derelict.isAdrift(s) || !s.founder?.isFit || s.comeback.lease) return false;
+    const short = s.activeCrew().length < s.ship.minCrew;
+    if (!short && s.ship.integrity >= 20 && s.ship.fuel >= s.getVoyageFuel(2)) return false;
+    const v = s.brokerView(), p = v.plan;
+    if (!p || v.blocked) return false;
+    if (s.comeback.savings) this.act('DEPOSIT',s.careerAction('deposit'));
+    // If an inexpensive hire can get us moving now, avoid losing a week
+    // to a posting or spending the signing money on optional repairs.
+    const ready = s.ship.integrity >= 20 && s.ship.fuel >= s.getVoyageFuel(2);
+    if (short && ready && p.complete && s.company.cash >= p.signing + s.getDockFee() + s.dailyWages) {
+      for (const hire of p.hires) this.act('STAFF',s.careerAction('hire',hire.person.name));
+      return false;
+    }
+    if (p.left < 1500) {
+      const work = v.offers.find(j=>j.wage > v.terms.room+v.overhead);
+      if (work) return this.act('PORT_COMMAND',s.careerAction('sign',work.firm)).ok;
+      if (v.terms.shift > v.terms.room+v.overhead) return this.act('DOCK_SHIFT',s.careerAction('shift')).ok;
+      return false;
+    }
+    if (p.claims) this.act('CLAIMS',s.debtAction('wages'));
+    if (s.getDebtRecovery().active) this.act('CURE',s.debtAction('settle'));
+    if (p.points) this.act('PATCH',s.careerAction('patch'));
+    if (p.fuel.units) this.act('STOCK',s.careerAction('stock'));
+    for (const hire of p.hires) this.act('STAFF',s.careerAction('hire',hire.person.name));
+    return !!s.ship.yardWork;
+  }
+
   takeActions() {
     const s = this.session;
+    if (this.coverLaunchCosts()) return;
     if (s.comeback.lease && this.style==='careful' && !s.ship.travelPlan && !s.ship.activeContract &&
         !s.ship.yardWork && !s.currentSystem.wild) {
       const v = s.brokerView();
