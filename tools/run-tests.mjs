@@ -34,6 +34,8 @@ import GameSession from '../src/engine/GameSession.js';
 import { SAVE_KEY } from '../src/constants.js';
 import { BACKUP_KEY, localSaves } from '../src/ui/LocalSaves.js';
 import RNG from '../src/engine/RNG.js';
+import { openDefault } from '../src/engine/DebtRecovery.js';
+import { endDay as finishPosting } from '../src/engine/Comeback.js';
 import AutoplayBot from '../src/testing/AutoplayBot.js';
 import { getCheckOdds, getEventDefinition, startEvent } from '../src/engine/EventDirector.js';
 import { amortizedWeeklyPayment } from '../src/engine/Loan.js';
@@ -14227,11 +14229,13 @@ function breachFixture(g) {
   return roundTrip(g);
 }
 
-test('LOSS1 losing the only hull ends the company and closes the grade', () => {
+test('LOSS1 a final breach leaves a survivor ashore without an asset', () => {
   const g = breachFixture(newTestGame({seed:50}));
-  assert.equal(g.endReason, 'destroyed');
+  assert.equal(g.comeback.reason, 'destroyed');
+  assert.equal(g.comeback.ashore,true);
+  assert.equal(g.isOver,false);
   assert.equal(g.getCareer().netWorth.shipValue,0);
-  assert.equal(g.getCareer().grade, 'F');
+  assert.ok(!g.repairShip('ALL').ok);
   assert.ok(g.stats.crewDeaths > 0);
   assert.equal(g.ship.integrity,0);
 });
@@ -14481,6 +14485,137 @@ test('LOSS15 a short watch names the staffing gap before spending or looking for
   assert.ok(!g.runSchedule(30,'security').ok);
   assert.equal(g.company.cash,before);
   assert.equal(g.stats.captainRepairs,0);
+});
+
+test('RCV1 the old terminal save resumes ashore and a real employer funds one salary across reloads', () => {
+  const save = breachFixture(newTestGame({seed:50})).toSave();
+  delete save.comeback;
+  save.status = 'lost';
+  save.endReason = 'destroyed';
+  let g = GameSession.fromSave(save);
+  assert.equal(g.isOver,false);
+  assert.equal(g.comeback.ashore,true);
+  const cash = g.company.cash, q = g.brokerView().offers[0];
+  const funds = g.getCompanyAccounts(q.firm).cash;
+  assert.ok(g.careerAction('sign',q.firm).ok);
+  assert.equal(g.getCompanyAccounts(q.firm).cash,funds-q.days*q.wage-q.bonus);
+  assert.equal(g.comeback.savings,0);
+  assert.ok(!g.careerAction('sign',q.firm).ok);
+  assert.ok(!g.careerAction('rent').ok);
+  g.advanceDay();
+  g = roundTrip(g);
+  assert.ok(g.careerAction('finish').ok);
+  assert.equal(g.day,q.start+q.days);
+  assert.equal(g.comeback.jobs,1);
+  assert.equal(g.comeback.savings,q.days*q.wage+q.bonus*g.comeback.successes);
+  assert.equal(g.company.cash,cash-q.days*45);
+  const salary = g.comeback.savings;
+  assert.ok(!g.careerAction('finish').ok);
+  assert.ok(g.careerAction('deposit').ok);
+  assert.equal(g.company.cash,cash-q.days*45+salary);
+  assert.ok(!roundTrip(g).careerAction('deposit').ok);
+});
+
+test('RCV2 a rental has no equity, expires, renews and returns the damage-adjusted bond only once', () => {
+  let g = breachFixture(newTestGame({seed:50}));
+  g.loan.balance = 0;
+  g.loan.paidOffDay = 1;
+  g.company.cash = 50000;
+  assert.ok(g.careerAction('rent').ok);
+  assert.equal(g.company.cash,46400);
+  assert.equal(g.getCareer().netWorth.shipValue,0);
+  const due = g.comeback.lease.until;
+  g = roundTrip(g);
+  assert.equal(g.comeback.lease.until,due);
+  assert.ok(!g.careerAction('renew').ok);
+  g.day = due;
+  assert.match(g.getLaunchBlocker(10,'arclight-yard',2),/rental has expired/);
+  assert.ok(g.careerAction('renew').ok);
+  g.ship.applyDamage(10);
+  const cash = g.company.cash;
+  assert.ok(g.careerAction('return').ok);
+  assert.equal(g.company.cash,cash+800);
+  g = roundTrip(g);
+  assert.ok(g.comeback.ashore && !g.careerAction('return').ok);
+  assert.deepEqual(fleetInvariants(g),[]);
+});
+
+test('RCV3 rebuilding rolls old debt into a real bill and preserves the original due date', () => {
+  let g = breachFixture(newTestGame({seed:50}));
+  const before = g.company.cash, due = g.loan.nextDueDay, balance = g.loan.balance;
+  assert.ok(g.careerAction('finance').ok);
+  assert.equal(g.company.cash,before-5400);
+  assert.equal(g.loan.balance,balance+21600);
+  assert.equal(g.loan.nextDueDay,due);
+  g = roundTrip(g);
+  assert.equal(g.comeback.rebuilt,1);
+  assert.equal(g.ship.templateId,'skiff');
+  assert.ok(!g.careerAction('finance').ok);
+  assert.deepEqual(fleetInvariants(g),[]);
+});
+
+test('RCV4 low credit blocks the loan, rental buyout gives equity, corrupt savings are discarded', () => {
+  const g = breachFixture(newTestGame({seed:50}));
+  g.loan.strikes = 3;
+  g.company.cash = 40000;
+  assert.ok(!g.careerAction('finance').ok);
+  assert.ok(g.careerAction('rent').ok);
+  assert.ok(g.careerAction('buyout').ok);
+  assert.ok(!g.careerAction('return').ok);
+  assert.equal(g.company.cash,10600);
+  assert.ok(g.getCareer().netWorth.shipValue>0);
+  const raw = g.toSave();
+  raw.comeback.savings = -500;
+  raw.comeback.job = {firm:'__proto__',days:500};
+  const clean = GameSession.fromSave(raw);
+  assert.equal(clean.comeback.savings,0);
+  assert.equal(clean.comeback.job,null);
+});
+
+test('RCV5 fresh Normal Derelict loses both hulls, reloads on salary and returns to paying work', () => {
+  const start = newDerelictGame({seed:372324,tiered:true,pacing:'long',difficulty:'normal',
+    archetypeId:'ex-navy-officer',commandStyle:'Measured',friend:{name:'Ari North',specialty:'navigator',pronouns:'she'}});
+  const reckless = new AutoplayBot({snapshot:start.toSave(),seed:872324,style:'reckless',workPolicy:'mixed'});
+  assert.deepEqual(reckless.run(23).invariantFailures,[]);
+  const s = roundTrip(reckless.session);
+  assert.equal(s.stats.flagshipsLost,2);
+  assert.ok(s.comeback.ashore && s.comeback.job?.firm);
+  const careful = new AutoplayBot({snapshot:s.toSave(),seed:2,style:'careful'});
+  assert.deepEqual(careful.run(60).invariantFailures,[]);
+  const g = roundTrip(careful.session);
+  assert.ok(g.comeback.jobs && g.comeback.rebuilt);
+  assert.ok(g.stats.missionsSucceeded > s.stats.missionsSucceeded);
+});
+
+test('RCV6 surrender retains debt and allows a dock shift, curing default and rental', () => {
+  let g = newTestGame();
+  openDefault(g);
+  assert.ok(g.debtAction('surrender','flagship').ok);
+  g = roundTrip(g);
+  assert.ok(g.comeback.ashore && g.loan.balance>0 && g.getDebtRecovery().active);
+  assert.ok(!g.careerAction('finance').ok);
+  assert.ok(g.careerAction('shift').ok && g.careerAction('finish').ok);
+  assert.equal(g.comeback.savings,180);
+  assert.ok(g.debtAction('settle').ok);
+  assert.ok(g.careerAction('rent').ok);
+  assert.ok(!g.comeback.ashore && g.comeback.lease);
+});
+
+test('RCV7 a relief captain can split a bonus with a local pilot and missed bonuses return to the employer', () => {
+  const g = breachFixture(newTestGame({seed:50}));
+  const j = g.brokerView().offers[0];
+  assert.ok(g.careerAction('sign',j.firm).ok);
+  assert.ok(g.careerAction('pilot').ok && !g.careerAction('pilot').ok);
+  const late = roundTrip(g), early = roundTrip(g);
+  for (const s of [late, early]) {
+    assert.ok(s.comeback.job.pilot);
+    s.day = j.start+j.days;
+    const cash = s.getCompanyAccounts(j.firm).cash;
+    s.rng.int = () => s===early ? 1 : 100;
+    finishPosting(s);
+    assert.equal(s.comeback.savings,j.wage*j.days + (s===early ? j.bonus/2 : 0));
+    assert.equal(s.getCompanyAccounts(j.firm).cash,cash + (s===early ? 0 : j.bonus));
+  }
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

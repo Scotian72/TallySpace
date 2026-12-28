@@ -1018,7 +1018,7 @@ function layOffShipCrew(s, ship, crew, id, payAvailable, reason) {
 }
 
 export function flagshipSurrenderQuote(s) {
-  if (!Debt.inDefault(s) || !RECOVERY_PORTS[s.ship.location]) return null;
+  if (s.comeback?.ashore || s.comeback?.lease || !Debt.inDefault(s) || !RECOVERY_PORTS[s.ship.location]) return null;
   const { ship } = s;
   const commonBlocker = ship.travelPlan || ship.activeContract || s.taskFleetFor('flagship')?.run
     ? 'Finish the flagship’s current voyage first.'
@@ -1041,10 +1041,9 @@ export function surrenderFlagship(s, replacementId) {
   const old = s.ship;
   Debt.bookAssetProceeds(s, quote, true);
   if (!replacement) {
-    for (const person of s.company.crew) s.recordCrewDeparture(person, old, 'surrender');
-    Debt.clearRecoveryHull(s, 'flagship');
-    s.endGame('surrendered', old.name + ' was surrendered. You have handed in your last ship.');
-    return { ok: true, message: s.lastMessage };
+    const message = s.goAshore('surrendered',old.location);
+    s.checkLoanPaidOff();
+    return s.say(message);
   }
 
   const openBunks = replacement.ship.maxCrew - replacement.crew.length;

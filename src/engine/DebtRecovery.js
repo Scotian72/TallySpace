@@ -59,6 +59,7 @@ export function clearRecoveryHull(s, id) {
 }
 
 function liableAtPort(s, id, ship) {
+  if (id === 'flagship' && (s.comeback?.ashore || s.comeback?.lease)) return false;
   if (!inDefault(s) || ship.travelPlan || s.day < s.debtRecovery.opened + TERMS.noticeDays || !RECOVERY_PORTS[ship.location]) return false;
   const release = releasesFor(s, id);
   return release?.port !== ship.location || release.through < s.day;

@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your best friend share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.7.13**. See [succession, maintenance and early careers](docs/OPENING-YEARS-v3.7.13.md), [ship loss, rescue and HQ changes](docs/SHIP-LOSS-v3.7.12.md), [the tactical map](docs/TACTICAL-PLOT-v3.7.11.md), [combat command](docs/COMBAT-COMMAND-v3.7.10.md), [ship sales and settlement growth](docs/YARD-TRADE-v3.7.9.md), [asset profiles](docs/ASSET-PROFILES-v3.7.8.md), [company shipyards, research and design trials](docs/DESIGN-OFFICE-v3.7.7.md), [ship crews and colony laws](docs/SHIP-COMPANIES-v3.7.6.md), [equipment, ship balance and offline play](docs/PLAYTEST-v3.7.5.md), [crew service and hiring trials](docs/CREW-SERVICE-v3.7.4.md), [materials, claim transfers and freight trials](docs/MATERIALS-v3.7.3.md), [captain orders and 20-year trials](docs/MINING-ORDERS-v3.7.2.md), [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.7.14**. See [returning to command after ship loss](docs/COMEBACK-v3.7.14.md), [succession, maintenance and early careers](docs/OPENING-YEARS-v3.7.13.md), [ship loss, rescue and HQ changes](docs/SHIP-LOSS-v3.7.12.md), [the tactical map](docs/TACTICAL-PLOT-v3.7.11.md), [combat command](docs/COMBAT-COMMAND-v3.7.10.md), [ship sales and settlement growth](docs/YARD-TRADE-v3.7.9.md), [asset profiles](docs/ASSET-PROFILES-v3.7.8.md), [company shipyards, research and design trials](docs/DESIGN-OFFICE-v3.7.7.md), [ship crews and colony laws](docs/SHIP-COMPANIES-v3.7.6.md), [equipment, ship balance and offline play](docs/PLAYTEST-v3.7.5.md), [crew service and hiring trials](docs/CREW-SERVICE-v3.7.4.md), [materials, claim transfers and freight trials](docs/MATERIALS-v3.7.3.md), [captain orders and 20-year trials](docs/MINING-ORDERS-v3.7.2.md), [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -54,6 +54,14 @@ The full guide is in the in-game **How to Play** tab.
 27. **Answer a lane beacon.** At some distress points you can tow the ship, attempt to evacuate someone, or hand the call to station traffic. A survivor you bring ashore may offer to sign for 14 days, with their own work limits. The ship that answers a relayed call files a later report in the log.
 
 **Walk a station deck.** Dock at Arclight Yard, Hollow Drift, Kejik Gate or Penny Ferry and open **Deck** or choose **Walk** on the Bridge. Click or tap a destination, use the deck controls, or focus the map and walk with the arrows or WASD. Press **E** or **Enter** next to someone to talk. The directory can walk you to a person and start the conversation. Walking leaves the calendar unchanged. At Arclight, you can answer Dessa’s first greeting in the arrival prompt or go meet her at Dispatch.
+
+### If you lose the last ship
+
+If a skiff or reserve can take you, command transfers as before. Otherwise a surviving founder lands at a port. Check the pod deadlines before committing to a voyage. **Next day** advances all outstanding cases and bills. **Dock shift** signs you up for one day of local work. Use the work button to finish it.
+
+- Sign on as relief captain. Choose an employer, route and risk. You can split the bonus with a local pilot for a better chance of arriving on time. Advance one day at a time or work to the end of the posting. Move personal pay into company cash to cover bills.
+- Rent a Turnstone for 14 days with 3,600 GT up front. Return it empty, renew at expiry or apply the bond toward ownership. Review the refund and departing crew before returning it.
+- Finance a skiff with 5,400 GT down if your credit is at least 55 and you have no open default or wage claims. Old principal rolls into the loan. Pay 27,000 GT outright to avoid new debt. Keep money for your second crew member and fuel.
 
 ## Your first regular route
 
@@ -244,6 +252,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/ClaimWorks.js`, `ResourcePlan.js`, `ResourceDesk.js`, `src/ui/ResourcePanel.js` | Contract mills, station stock targets and HQ materials |
 | `src/engine/MiningOrders.js`, `src/engine/Mining.js` | Two-load estimates, buyer selection, authority, mining accounts and paid local work |
 | `src/engine/CompanyEconomy.js`, `src/data/companyEconomy.js` | Company books, maintenance, local investment, ore premiums and specialty deal settlement |
+| `src/engine/Comeback.js` | Survivor saves, relief contracts, salary, rentals and rebuilding. Terms live in `src/data/comeback.js` and the employment office in `src/ui/ComebackUI.js`. |
 | `src/engine/BattleLoss.js` | Combat loss settlement, emergency command and transfer to a skiff or reserve ship. |
 | `src/engine/GameSession.js` | Game state, player actions, the daily tick, loan, win/lose, save/load and migration. No DOM. |
 | `src/engine/EventDirector.js` | Picks choice events, works out skill-check odds, applies outcomes |
@@ -298,6 +307,12 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.7.14 — A captain ashore
+
+- A surviving founder can earn pay, settle claims and return to command after destruction or surrender. Older saves marked lost for either of those reasons can resume.
+- Company budgets fund relief voyages. The broker tracks rental expiry and damage, and the bank considers past payment history.
+- [Fresh career, browser results and limitations](docs/COMEBACK-v3.7.14.md)
 
 ### v3.7.13 — Keeping the company flying
 

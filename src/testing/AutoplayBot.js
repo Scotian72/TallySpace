@@ -105,7 +105,8 @@ export default class AutoplayBot {
         s.lastEventResult = null;
         continue;
       }
-      this.takeActions();
+      if (s.comeback.ashore) this.rebuild();
+      else this.takeActions();
       const prevDay = s.day;
       s.advanceDay();
       if (s.day === prevDay) continue; // an event fired before the day could tick
@@ -126,6 +127,21 @@ export default class AutoplayBot {
     if (s.status === 'won') s.continueFreePlay();
     this.report.stopReason = this.failureReason || (s.status === 'lost' ? `LOST_${s.endReason}`.toUpperCase() : 'COMPLETED');
     return finalizeBotReport(this.report, s);
+  }
+
+  rebuild() {
+    const s = this.session;
+    if (s.comeback.job || !s.founder.isFit) return;
+    const v = s.brokerView();
+    const reserve = 3500;
+    if (s.comeback.savings) this.act('DEPOSIT',s.careerAction('deposit'));
+    if (s.getWageArrears().total && s.company.cash > 0) this.act('CLAIMS',s.debtAction('wages'));
+    const bank = s.getDebtRecovery();
+    if (bank.active && s.company.cash >= bank.cure) this.act('CURE',s.debtAction('settle'));
+    if (s.company.cash >= v.terms.price + reserve) this.act('REBUILD',s.careerAction('buy'));
+    else if (!v.financeIssue && s.company.cash >= v.terms.down + reserve) this.act('REFINANCE',s.careerAction('finance'));
+    else if (v.offers.length) this.act('RELIEF_CAPTAIN',s.careerAction('sign',v.offers[0].firm));
+    else this.act('DOCK_SHIFT',s.careerAction('shift'));
   }
 
   act(name, result) {
@@ -382,7 +398,8 @@ export default class AutoplayBot {
       this.manageLoan();
     }
 
-    const recovering = careful && ship.templateId === 'petrel' && company.cash < this.reserve() * 2;
+    const recovering = (ship.templateId === 'skiff' && s.comeback.serial > 0) ||
+      (careful && ship.templateId === 'petrel' && company.cash < this.reserve() * 2);
     if (ship.fuel < s.getFuelCapacity() * 0.75 && company.cash > 500) {
       const lean = recovering || (careful && lastStrike && company.cash < this.reserve());
       const voyageStock = Math.min(s.getFuelCapacity(), s.getVoyageFuel(8));

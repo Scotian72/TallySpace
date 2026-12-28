@@ -67,6 +67,7 @@ export function getYardBlocker(s, { keepsShip = false } = {}) {
   if (s.ship.travelPlan) return 'Dock at a shipyard first.';
   if (!s.hasShipyard()) return 'No shipyard here. The Bridge chart shows which ports have yards.';
   if (s.ship.activeContract) return 'Finish your contract first.';
+  if (s.comeback?.ashore || (!keepsShip && s.comeback?.lease)) return 'Only an owned ship can be traded in.';
   if (!keepsShip && serviceBlocker(s.ship)) return serviceBlocker(s.ship);
   if (!keepsShip && s.ship.prizeTitle === 'off-book') return 'A licensed yard cannot accept an off-book hull as a trade-in.';
   if (!keepsShip && Trade.holdUsed(s)) return 'Sell the trade goods in the hold first.';
@@ -75,7 +76,7 @@ export function getYardBlocker(s, { keepsShip = false } = {}) {
 
 // The deal for a ship at `price`, of which `paid` is already paid (a deposit).
 export function quoteShip(s, { price, paid = 0, maxCrew = Infinity }) {
-  const tradeIn = tradeInValue(s.ship, s.day);
+  const tradeIn = s.comeback?.lease || s.comeback?.ashore ? 0 : tradeInValue(s.ship, s.day);
   const owed = Math.max(0, Math.ceil(s.loan.balance));
   const equity = tradeIn - owed;
   const due = price - paid;

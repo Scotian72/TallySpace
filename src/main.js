@@ -158,6 +158,10 @@ function advance(count) {
 
 const handlers = {
   render: () => render(),
+  'career-action': arg => {
+    const [action, id] = arg.split('|');
+    commit(session.careerAction(action,id));
+  },
   'advance-1': () => advance(1),
   'work-watch': role => commit(session.runSchedule(30, role)),
   'advance-schedule': () => commit(session.runSchedule(Number(document.getElementById('schedule-days').value))),

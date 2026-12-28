@@ -320,6 +320,7 @@ export function sellSalvage(s, key) {
 
 export function rescueBlocker(s) {
   if (!isAdrift(s)) return 'She is not adrift.';
+  if (s.comeback?.lease) return 'Buy the rental before stowing it in the hangar.';
   if (!atSite(s)) return `Dock at ${siteName()} first.`;
   if (s.ship.activeContract) return 'Finish your contract first.';
   if (serviceBlocker(s.ship)) return serviceBlocker(s.ship);

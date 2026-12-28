@@ -81,7 +81,13 @@ export function syncCase(s) {
   return Boolean(caseId);
 }
 
+export function withdrawRegistry(s) {
+  finish(s, 'The lender recalled its cutter. The named hull is no longer in service.');
+  s.recoveryPursuit.sighting = null;
+}
+
 export function recordSighting(s) {
+  if (s.comeback?.lease || s.comeback?.ashore) return;
   syncCase(s);
   const port = s.ship.location;
   if (!inDefault(s) || !atBerth(s, port) || !Object.hasOwn(RECOVERY_PORTS, port)) return;

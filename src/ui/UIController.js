@@ -37,6 +37,7 @@ import { species } from '../data/species.js';
 import { specialistOf } from '../data/robotics.js';
 import { CONTRACT_TYPES, MODULES, TRAIT_EFFECTS, DIFFICULTIES, LAW, familyOf } from '../data/rules.js';
 import { describeModifierSources, formatEffect } from '../engine/Modifiers.js';
+import { renderCareerDesk } from './ComebackUI.js';
 import { REPAIR_LABELS } from '../engine/GameSession.js';
 import * as Course from '../engine/Course.js';
 import { GOODS, TRADE_RULES } from '../data/trade.js';
@@ -1085,6 +1086,17 @@ export default class UIController {
       this.assetPage = 'Overview';
     }
     this.renderedSession = s;
+    const ashore = s.comeback.ashore && !s.isOver;
+    this.el('game-shell').classList.toggle('ashore',ashore);
+    const desk = this.el('career-desk');
+    desk.hidden = s.isOver || !(ashore || s.comeback.lease || s.comeback.savings);
+    desk.innerHTML = desk.hidden ? '' : renderCareerDesk(s,esc);
+    if (ashore) {
+      this.stationDeck.pause();
+      this.el('advance-1-day').disabled = !s.canAdvance();
+      this.renderModal(s);
+      return;
+    }
     const m = s.getMetrics();
     const classicOpening = s.getClassicOpening();
     this.currentOpportunity = s.opportunity ? s.pendingEvent : null;
@@ -5595,7 +5607,7 @@ export default class UIController {
           ${flagship ? `<p>${esc(s.ship.name)} · ${money(flagship.toLender)} loan credit</p>
             ${flagship.blocker ? `<p class="subtext">${esc(flagship.blocker)}</p>` : flagship.replacements.length
               ? flagship.replacements.map(({ id, ship }) => `<button type="button" class="btn-ghost btn-ghost--danger" data-action="debt-action" data-arg="surrender|flagship|${esc(id)}" ${disabled ? 'disabled' : ''}>Surrender flagship and take ${esc(ship.name)}</button>`).join('')
-              : `<button type="button" class="btn-ghost btn-ghost--danger" data-action="debt-action" data-arg="surrender|flagship" ${disabled ? 'disabled' : ''}>Surrender last ship and end career</button>`}` : ''}
+              : `<button type="button" class="btn-ghost btn-ghost--danger" data-action="debt-action" data-arg="surrender|flagship" ${disabled ? 'disabled' : ''}>Surrender ship and go ashore</button>`}` : ''}
           </details>` : ''}
         <details><summary>Ports during default</summary>
           <p class="subtext">Recovery ports may hold company ships. Shadow brokers post work for carriers in default.</p>
@@ -5804,7 +5816,7 @@ export default class UIController {
   // A fight, one round at a time.
   commandReserveLine(s) {
     const next = s.commandReserve();
-    if (!next) return '<p class="bad">No fallback. Losing the flagship ends this career. Keep a flightworthy skiff aboard or a free berth on an idle ship at port.</p>';
+    if (!next) return '<p class="bad">No reserve. If the hull breaks up, you’ll be ashore looking for another command. Other crew may need rescue.</p>';
     return `<p class="subtext">If the flagship breaks up now, command passes to <strong>${esc(next.ship.name)}</strong> ${next.skiff ? 'in the launch bay' : 'at ' + esc(systemById[next.ship.location].short)}. Other crew may need rescue.</p>`;
   }
 

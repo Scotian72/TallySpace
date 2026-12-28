@@ -1529,3 +1529,26 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 
 #hq-watch { margin-block: 1rem; padding: 0 12px 10px; }
 .watch-offer { padding: 10px 0; border-top: 1px solid var(--line); }
+
+/* Survivor's station and rental terms */
+#game-shell.ashore > :is(.tab-panel,#hud,#opening-guide,.nav-tools,#tabs,#alert-banners,.command-strip .advance) { display:none !important; }
+#game-shell.ashore .command-strip .advance { display:none; }
+#game-shell.ashore > .topbar { display:flex; }
+#career-desk { display:grid; gap:.8rem; margin:0 0 .75rem; overflow-wrap:anywhere; }
+#career-desk .panel { margin:0; min-width:0; }
+#career-desk h2, #career-desk h3, #career-desk h4, #career-desk p { margin:.4rem 0; }
+#career-desk progress { width:100%; accent-color:var(--accent); }
+#career-desk .controls { flex-wrap:wrap; }
+.survivor-header, .rental-bar { display:flex; align-items:center; gap:.9rem; flex-wrap:wrap; }
+.survivor-header { background:linear-gradient(110deg,#0c3246,var(--panel)); border-color:#286178; }
+.survivor-header > div:first-of-type { flex:1 1 16rem; }
+.desk-label { font-size:.75rem; text-transform:uppercase; letter-spacing:.09em; color:#7dd3fc; font-weight:750; }
+.shore-columns { display:grid; gap:.8rem; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.shore-balances { display:grid; grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); gap:.7rem; color:#acbdd0; }
+.shore-balances strong { display:block; font-size:1.16rem; color:var(--text); font-variant-numeric:tabular-nums; }
+.shore-columns article { padding:.85rem; border-radius:9px; background:var(--card); margin-top:.8rem; border-left:3px solid var(--accent); }
+.shore-columns article strong { color:#86efac; }
+.shore-deals { display:grid; gap:.55rem; }
+.shore-deals small { color:#bfcede; margin-bottom:.4rem; }
+.skiff-profile svg { width:100%; max-height:108px; }
+@media(max-width:720px){.shore-columns { grid-template-columns:minmax(0,1fr); } #career-desk button { min-height:44px; white-space:normal; } }

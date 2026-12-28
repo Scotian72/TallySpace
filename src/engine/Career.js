@@ -25,7 +25,7 @@ const GRADES = [
 
 export function computeNetWorth(s) {
   // What the ship and modules would fetch at a yard today.
-  const destroyed = s.endReason === 'destroyed';
+  const destroyed = s.endReason === 'destroyed' || s.comeback?.ashore || s.comeback?.lease;
   const shipValue = destroyed ? 0 : Math.round(shipBookValue(s.ship, s.day) * SHIPYARD_RULES.tradeInShare);
   const moduleValue = destroyed ? 0 : moduleResaleValue(s.ship) + roboticsValue(s);
   const fleetValue = (s.fleet ?? []).reduce((a, e) => a + tradeInValue(e.ship, s.day), berthValue(s));

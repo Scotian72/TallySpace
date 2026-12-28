@@ -64,6 +64,11 @@ export function runInvariantChecks(ctx) {
   if (ship?.activeContract && activeMissionDays > 45) failures.push('Active mission appears stuck too long');
   // The history log is capped, so count against the session's mission stats.
   if (session) {
+    const b = session.comeback;
+    if (!Number.isSafeInteger(b.savings) || b.savings < 0 || b.successes > b.jobs) failures.push('Invalid captain account');
+    if (b.ashore && (ship.integrity || ship.travelPlan || ship.activeContract || b.lease)) failures.push('Ashore with a usable flagship');
+    if (b.job && (!b.ashore || b.job.start+b.job.days<=session.day)) failures.push('Invalid relief posting');
+    if (b.lease && ship.templateId !== 'skiff') failures.push('Invalid rental hull');
     const st = session.stats;
     for (const key of ['captainRepairs', 'captainRepairCost']) {
       if (!Number.isSafeInteger(st[key]) || st[key] < 0) failures.push('Invalid captain repair counter ' + key);

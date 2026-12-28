@@ -24,7 +24,8 @@ import { computeCareer } from './Career.js';
 import { validateSave } from './SaveValidator.js';
 import * as Yard from './Shipyard.js';
 import * as Fleet from './Fleet.js';
-import { commandReserve } from './BattleLoss.js';
+import * as Comeback from './Comeback.js';
+import { commandReserve, resumeCommand } from './BattleLoss.js';
 import * as FleetCommand from './FleetCommand.js';
 import * as RemoteFleetCombat from './RemoteFleetCombat.js';
 import { coordinatePatrolRelief, watchAssistance } from './CombatRelief.js';
@@ -167,6 +168,7 @@ export default class GameSession {
     this.rng = rng;
     this.crewGenerator = new CrewGenerator({ rng, archetypes: crewArchetypes, traits });
     this.day = 1;
+    this.comeback = Comeback.loadCareer(null,1);
     this.campaignPace = 'compact';
     this.flagshipDeputy = null;
     this.scheduleReview = null;
@@ -323,6 +325,7 @@ export default class GameSession {
     const s = new GameSession({ rng });
     Object.assign(s, {
       day: data.day,
+      comeback: Comeback.loadCareer(data.comeback, data.day),
       campaignPace: data.campaignPace === 'long' ? 'long' : 'compact',
       scheduleReview: Campaign.loadScheduleReview(data.scheduleReview, data.day),
       difficulty: data.difficulty,
@@ -549,6 +552,7 @@ export default class GameSession {
       call.recommended = 1;
       call.options.forEach((opt, i) => { opt.recommended = i === 1; });
     }
+    Comeback.restoreCareer(s);
     if (!s.stats.quarterStart) s.stats.quarterStart = s.quarterSnapshot();
     if (!s.recruitSystem && !s.ship.travelPlan) s.recruitSystem = s.ship.location;
     return s;
@@ -567,6 +571,7 @@ export default class GameSession {
       difficulty: this.difficulty,
       status: this.status,
       endReason: this.endReason,
+      comeback: deepCopy(this.comeback),
       rng: this.rng.getState(),
       setupChoices: this.setupChoices,
       selectedContractId: this.selectedContractId,
@@ -679,7 +684,7 @@ export default class GameSession {
       day: raw?.day ?? '?',
       cash: raw?.company?.cash ?? 0,
       companyName: raw?.company?.name ?? 'Your company',
-      shipName: ship?.name ?? 'Unknown ship',
+      shipName: raw?.comeback?.ashore ? 'Ashore · ' + (systemById[ship?.location]?.short ?? 'survivor') : ship?.name ?? 'Unknown ship',
       captainName: captain?.name ?? 'No captain',
       loanBalance: raw?.loan?.balance ?? null,
       status: raw?.status ?? 'playing',
@@ -821,6 +826,10 @@ export default class GameSession {
   conditionsAt(id) { return Reach.conditionsAt(this, id); }
   conditionsOnLane(a, b) { return Reach.conditionsOnLane(this, a, b); }
   getVoyageFuel(days) { return this.getJumpFuelCost() + days * this.getDailyFuelBurn(); }
+  brokerView() { return Comeback.brokerView(this); }
+  goAshore(reason, from, to) { return Comeback.goAshore(this, reason, from, to); }
+  careerAction(action, id) { return action === 'resume' ? this.guard(true) ?? resumeCommand(this) : Comeback.act(this,action,id); }
+
   commandReserve() { return commandReserve(this); }
 
   fuelPurchase(required, aboard = this.ship.fuel, port = this.ship.location) {
@@ -835,6 +844,9 @@ export default class GameSession {
     if (this.isOver) return 'The company is closed.';
     if (this.hasBlockingEvent || this.pendingCombat) return 'Deal with the current situation first.';
     if (ship.travelPlan) return `${ship.name} is already in transit.`;
+    if (!this.isFleetView && this.comeback.ashore) return 'You are ashore without a ship.';
+    if (!this.isFleetView && this.comeback.lease?.until <= this.day && !ship.activeContract && !this.currentSystem.wild)
+      return 'Your rental has expired. Renew, buy or return it before launching.';
     const wing = Wing.wingDepartureBlocker(ship);
     if (wing) return wing;
     if (serviceBlocker(ship)) return serviceBlocker(ship);
@@ -1191,7 +1203,8 @@ export default class GameSession {
 
   // ------------------------------------------------------- player actions
 
-  guard() {
+  guard(shore = false) {
+    if (!shore && this.comeback.ashore && !this.isFleetView) return { ok: false, message: 'Take command of a ship first.' };
     if (this.isOver) return { ok: false, message: 'The company is closed. Start a new game.' };
     if (this.hasBlockingEvent) return { ok: false, message: 'Something needs your decision first.' };
     if (this.pendingCombat) return { ok: false, message: 'Finish the fight first.' };
@@ -1417,7 +1430,7 @@ export default class GameSession {
   }
 
   payLoanExtra(amount) {
-    const g = this.guard(); if (g) return g;
+    const g = this.guard(true); if (g) return g;
     if (this.loan.balance <= 0) return this.say('The loan is already paid off.', false);
     if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) return this.say('Enter a payment amount above 0 GT.', false);
     const pay = Math.min(Math.round(amount), Math.ceil(this.loan.balance), Math.max(0, Math.floor(this.company.cash)));
@@ -1443,7 +1456,7 @@ export default class GameSession {
   inspectRecoveryHull(id, ship) { Debt.inspectHull(this, id, ship); }
 
   debtAction(action, id, replacement) {
-    const blocked = this.guard();
+    const blocked = this.guard(['wages','settle'].includes(action));
     if (blocked) return blocked;
     if (action === 'settle') {
       const result = Debt.settleDefault(this);
@@ -2383,7 +2396,9 @@ export default class GameSession {
     this.day += 1;
     const watch = beginWatches(this);
     Characters.expireWaypointBerths(this);
+    Comeback.beginDay(this);
     this.runDailySimulation();
+    Comeback.endDay(this);
     DesignOffice.advanceOffice(this);
     Hangar.collectOrders(this, this.ship);
     for (const e of this.fleet) Hangar.collectOrders(this, e.ship);
@@ -2453,7 +2468,7 @@ export default class GameSession {
     Contacts.contactDay(this);
     FrontierWork.advanceFrontierWork(this);
     if (docked && (day % 5 === 0 || this.recruitSystem !== ship.location)) this.generateRecruitmentPool();
-    if (docked) {
+    if (docked && !this.comeback.ashore) {
       Debt.inspectHull(this, 'flagship', ship);
       this.contractBoard.refreshContracts(day, ship.location, { reputation: this.reputation, world: Reach.contractWorld(this) });
       Debt.shadowOffer(this);
@@ -2480,7 +2495,7 @@ export default class GameSession {
     if (day % 10 === 0 && this.reputation > 50) this.reputation -= 1;
 
     // Overdraft interest, charged daily on a negative balance.
-    if (company.cash < 0) {
+    if (company.cash < 0 && !this.comeback.ashore) {
       const interest = Math.ceil(-company.cash * (DIFFICULTIES[this.difficulty].overdraftRate ?? 0));
       if (interest > 0) {
         company.cash -= interest;
@@ -2502,7 +2517,7 @@ export default class GameSession {
     recordOperations(ship, this.day, { costs: flagshipWages });
     Mining.recordFlagshipCost(this, 'payroll', flagshipWages);
     this.recordTaskFleetCost(FleetCommand.FLAGSHIP, flagshipWages);
-    if (docked) {
+    if (docked && !this.comeback.ashore) {
       const fee = this.getDockFee();
       company.cash -= fee;
       bookFlagshipFinance(this, { fees: fee });
@@ -2547,7 +2562,7 @@ export default class GameSession {
 
     // Wear and tear.
     const wearChance = (docked ? 0.06 : 0.18) * modValue(mods, 'wearMult') * ageWearMultiplier(this.ship, this.day) * (1 + 2 * Watches.shortage(ship));
-    if (!serviceBlocker(ship) && rng.next() < wearChance && ship.overhauledDay !== day) {
+    if (!this.comeback.ashore && !serviceBlocker(ship) && rng.next() < wearChance && ship.overhauledDay !== day) {
       const part = rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']);
       const wear = ship.applyCompartmentDamage(part, rng.int(1, 3));
       if (wear) this.wearLog[part] = (this.wearLog[part] ?? 0) + wear;
@@ -2581,7 +2596,7 @@ export default class GameSession {
     this.reconcileCharacters();
 
     if (!docked) this.processTravelDay(mods);
-    else if (!this.currentSystem.wild) {
+    else if (!this.comeback.ashore && !this.currentSystem.wild) {
       if (!this.pendingFleetCall && !this.pendingEvent && Reach.rivalOfferDue(this)) startEvent(this, 'rival-folding');
       else if (!this.pendingEvent && !this.pendingFleetCall && this.factionBeat()) { /* the factions want an answer */ }
       else if (!this.pendingEvent && !this.pendingFleetCall && this.storyBeat('docked')) { /* a character's story moved on */ }
@@ -2604,7 +2619,7 @@ export default class GameSession {
     CrewDisasters.crewDisasterDay(this);
     this.processLoan();
     this.checkSolvency();
-    Pursuit.pursuitDay(this);
+    if (!this.comeback.ashore) Pursuit.pursuitDay(this);
     Warrants.refreshWarrants(this);
     this.stats.peakCash = Math.max(this.stats.peakCash, company.cash);
     if (company.cash < 0) this.stats.daysInDebt += 1;
@@ -2813,7 +2828,7 @@ export default class GameSession {
     Pursuit.syncCase(this);
     if (this.loan.paidOffDay) return;
     this.loan.paidOffDay = this.day;
-    if (this.status === 'playing' && this.scenario !== 'derelict') {
+    if (!this.comeback.ashore && this.status === 'playing' && this.scenario !== 'derelict') {
       this.status = 'won';
       const career = computeCareer(this);
       this.stats.payoffCareer = { day: this.day, score: career.score, grade: career.grade, title: career.title };
@@ -2823,7 +2838,7 @@ export default class GameSession {
 
   // A company that stays past its overdraft limit for a week goes under.
   checkSolvency() {
-    if (this.isOver || Debt.inDefault(this)) return;
+    if (this.isOver || this.comeback.ashore || Debt.inDefault(this)) return;
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
     if (this.company.cash < -limit) {
       this.overdraftDays += 1;

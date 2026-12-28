@@ -180,6 +180,9 @@ export function finalizeBotReport(report, session) {
   report.publicRescues = publicRescues(session) - report.startPublicRescues;
   report.destroyedShips = session.stats.destroyedShips ?? 0;
   report.crewDeaths = session.stats.crewDeaths ?? 0;
+  report.reliefJobs = session.comeback.jobs;
+  report.rebuilt = session.comeback.rebuilt;
+  report.ashore = session.comeback.ashore;
   report.captainRepairs = session.stats.captainRepairs;
   report.captainRepairCost = session.stats.captainRepairCost;
   report.flagshipsLost = session.stats.flagshipsLost ?? 0;

@@ -17,7 +17,8 @@ export function commandReserve(s) {
     return { ship: bay.stored, crew: [], skiff: true };
   }
   // Never teleport a ship away from a contract or abandon its crew.
-  return s.fleet.find(e => !e.ship.travelPlan && !e.ship.activeContract && !e.ship.yardWork &&
+  return s.fleet.find(e => (!s.comeback.ashore || (e.ship.location === s.ship.location &&
+    e.ship.maxCrew >= e.crew.length + s.company.crew.length)) && !e.ship.travelPlan && !e.ship.activeContract && !e.ship.yardWork &&
     !e.ship.salvageDisabled && !systemById[e.ship.location].wild && e.ship.integrity >= 20 &&
     e.ship.maxCrew > e.crew.length && !s.debtRecovery.holds[e.id] && !yardDutyBlocker(s, e, false, true) &&
     !s.getOtherRegularDuty(e.id) && !s.getCrewRescueDuty(e.id) && !e.ship.laidUp && !e.laidUp);
@@ -57,14 +58,28 @@ function loseFlagship(s, from, to) {
   s.company.crew = evac;
   const record = loseCompanyHull(s, { ship: old, id: 'flagship', crew: people }, from, to);
   old.hangar = null;
-  if (!next) {
-    founder.setCaptainStatus(true);
-    old.assignCaptain(founder);
-    old.crewCount = 1;
-    const message = old.name + ' was destroyed. No flightworthy berthed skiff or available reserve ship with a free berth could take command.';
-    s.endGame('destroyed', message);
-    return message;
-  }
+  if (!next) return record.notes[0].text + ' ' + s.goAshore('destroyed',from,to);
+  s.comeback.lease = null;
+  takeCommand(s, next, evac, 'Escaped the loss of ' + old.name);
+  const text = record.notes[0].text + ' ' + (next.skiff ? 'Escaped in ' : 'Rescued and transferred to ') +
+    s.ship.name + ' at ' + systemById[s.ship.location].short + '. Cargo lost.';
+  s.log(text);
+  return text;
+}
+
+export function resumeCommand(s) {
+  const next = commandReserve(s);
+  if (!s.comeback.ashore || s.comeback.job || !next || next.skiff || next.ship.location !== s.ship.location ||
+    next.ship.maxCrew < next.crew.length + s.company.crew.length) return s.say('An available company ship must be alongside with room for the survivors.',false);
+  s.comeback.ashore = false;
+  for (const c of s.company.crew) c.setCaptainStatus(false);
+  takeCommand(s,next,s.company.crew,'Returned to command from shore');
+  s.generateRecruitmentPool();
+  s.contractBoard.refreshContracts(s.day,s.ship.location,{reputation:s.reputation});
+  return s.say('Resumed command aboard ' + s.ship.name + '.');
+}
+
+function takeCommand(s, next, evac, reason) {
   if (!next.skiff) {
     detachLostShip(s, next.id, { succession: true });
     clearSoldCraft(s, next);
@@ -84,12 +99,8 @@ function loseFlagship(s, from, to) {
   if (deputy) s.flagshipDeputy = identifyCrew(s, deputy);
   if (!s.ship.captain) s.takeFlagshipCommand();
   s.ship.crewCount = s.company.crew.length;
-  for (const person of evac) recordPosting(s, person, s.ship, 'Escaped the loss of ' + old.name);
+  for (const person of evac) recordPosting(s,person,s.ship,reason);
   s.reconcileCharacters();
-  const text = record.notes[0].text + ' ' + (next.skiff ? 'Escaped in ' : 'Rescued and transferred to ') +
-    s.ship.name + ' at ' + systemById[s.ship.location].short + '. Cargo lost.';
-  s.log(text);
-  return text;
 }
 
 export function settleBattleLosses(s, ids, from, to) {

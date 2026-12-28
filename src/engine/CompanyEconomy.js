@@ -52,6 +52,28 @@ export function companyAccounts(s,id) {
     decision: op?.closed ? 'Closed' : r.ready ? 'Building' : r.decision };
 }
 
+// Reserve a relief captain's pay from the same ledger as the employer's
+// other operating costs. Pay is held until the voyage settles.
+export function bookCaptainPay(s, id, amount) {
+  const account = companyAccounts(s, id);
+  if (!account?.units || account.suspended || !Number.isSafeInteger(amount) || amount <= 0 || account.cash < amount) return false;
+  postCaptainCost(s, id, amount);
+  return true;
+}
+
+export function returnCaptainBonus(s, job) {
+  if (job.firm && job.bonus) postCaptainCost(s, job.firm, -job.bonus);
+}
+
+function postCaptainCost(s, id, amount) {
+  const op = laneOf(s, id);
+  if (op) {
+    op.lane.accounts[op.key] -= amount;
+    op.firm.flow -= amount;
+  } else s.firmBooks[id].cash -= amount;
+  s.firmBooks[id].overhead = Math.max(0,s.firmBooks[id].overhead + amount);
+}
+
 function service(s,c,r,op) {
   if (r.wear < B.serviceAt) return;
   const candidates = plants[systemById[c.home].region] ?? [];

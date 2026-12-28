@@ -215,6 +215,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.104 | Specialist careers | Bounty hunters, salvagers and surveyors can work funded commissions from a Classic start. Every settled sector lists all 13 job types while local specialties affect pay and risk. |
 | v3.6.105 | Changing lines of business | Set work focus by ship and compare results by industry in HQ. Existing crew, ships, loans and commitments carry forward when the company changes direction. |
 | v3.7.13 | Keeping command | Idle formations can release a flagship. Captains budget for yard time. Owners can see the cash risk of a failed job. |
+| v3.7.14 | A captain ashore | A surviving founder can work for another company, rent a skiff or rebuild on credit. Debt, lost crew and reputation carry forward. |
 | v3.7.12 | Ship loss | Hull breaches leave survivors in pods and can end the company. HQ watches can take local work. |
 | v3.7.11 | Tactical plot | Plot formation burns, bring guns to bear and catch fire aimed at a freighter. Launch crewed wings or delegate the plotted fight. |
 | v3.7.10 | Combat command | Set flagship and boarding orders independently, take over during watched actions, and set the withdrawal threshold for each remote fleet. |

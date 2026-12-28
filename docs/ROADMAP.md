@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.13)
+## 1. Where things stand (v3.7.14)
+
+[A captain ashore](COMEBACK-v3.7.14.md) covers survivor careers, paid relief commands, renting and rebuilding. The next test is how a captain with a heavy surviving debt can handle impoundment after buying a new ship. Relief voyages currently resolve by calendar and a navigation decision. Direct control of the employer’s ship is still open.
 
 [Opening years and command succession](OPENING-YEARS-v3.7.13.md) covers the cash forecast, emergency transfers, paid captain repairs and early-year trials. Next, test how to reduce repeated decisions once solvent and give an established owner meaningful reasons to keep a reserve.
 

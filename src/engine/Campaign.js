@@ -116,6 +116,7 @@ const watchJobs = {
 };
 
 export function watchQuote(s, role) {
+  if (s.comeback?.ashore) return {issue:'Take command of a ship first.'};
   if (!Object.hasOwn(watchJobs,role)) return {issue:'Choose a watch.'};
   if (s.ship.travelPlan || s.ship.activeContract || s.taskFleetFor('flagship') || s.course || s.mining.hand)
     return {issue:'Finish existing orders and release the flagship from formation first.'};
