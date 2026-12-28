@@ -153,6 +153,15 @@ export default class AutoplayBot {
     const s = this.session;
     let v = s.getCombatView();
     if (v.round === 1 && v.battle) this.report.formationBattles += 1;
+    if (['watch', 'instant'].includes(s.pendingCombat.control ?? s.commandOrders.combat)) {
+      const r = this.act('CAPTAIN_ROUND', s.captainStep());
+      this.report.fightRounds = (this.report.fightRounds ?? 0) + 1;
+      if (r.over) {
+        this.report.fights ??= {};
+        this.report.fights[r.outcome] = (this.report.fights[r.outcome] ?? 0) + 1;
+      }
+      return;
+    }
     if (v.round === 1 && (this.style === 'reckless' || v.tactics.find(({ id }) => id === 'hail').chance < 60)) {
       for (const craft of v.wing.filter((item) => item.status === 'ready' && !item.blocker)) {
         this.act('LAUNCH_SORTIE', s.launchCombatSortie(craft.id, 'screen', craft.carrier));

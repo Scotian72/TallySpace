@@ -1,3 +1,4 @@
+import { ORDERS, validOrder } from '../data/commandOrders.js';
 import { systemById as SYSTEMS_BY_ID } from '../data/systems.js';
 import { POSTS } from '../data/officers.js';
 import { CHARACTER_BY_ID, PERKS } from '../data/characters.js';
@@ -253,6 +254,7 @@ function checkReach(session, failures) {
 
 // Fleet ships run by hired captains.
 function checkFleet(session, failures) {
+  if (Object.keys(ORDERS).some(k => !validOrder(k, session.commandOrders?.[k]))) failures.push('Invalid combat standing orders');
   const fleet = session.fleet ?? [];
   const everyone = [...session.company.crew];
   if (Object.keys(PAY_GRADES).some((key) => !Number.isInteger(session.payScales[key]) || session.payScales[key] < 0

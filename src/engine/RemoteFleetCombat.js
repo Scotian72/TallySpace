@@ -282,7 +282,7 @@ export function advanceContact(s, group) {
   if (!context) return;
   callForHelp(s, group, contact);
   const reinforcement = prepareResponse(s, group, contact, context);
-  if (group.battlePolicy !== 'avoid' && contact.fight.round === 1) {
+  if (group.battlePolicy !== 'avoid' && context.ship.integrity > group.retreatHull && contact.fight.round === 1) {
     for (const craft of Sorties.sortieView(context).filter((item) => item.status === 'ready' && !item.blocker && item.carrier !== 'response')) {
       const launch = Sorties.launchSortie(context, craft.id, group.battlePolicy === 'engage' && craft.airframe === 'flint' ? 'intercept' : 'screen', craft.carrier);
       if (launch.ok) contact.log = linesOf([...(contact.log ?? []), launch.message]);
@@ -292,7 +292,7 @@ export function advanceContact(s, group) {
   contact.fight.formation.members.push(...supporting);
   const { lead, leadScreens, directive } = assignActions(context, group, contact);
   const policy = group.battlePolicy;
-  const withdraw = policy === 'avoid' || context.ship.integrity < 36
+  const withdraw = policy === 'avoid' || context.ship.integrity <= group.retreatHull
     || (policy === 'protect' && contact.callDay && s.day > contact.callDay + 1 && !contact.helped);
   const options = Combat.combatView(context).tactics;
   let tactic = withdraw ? 'run' : leadScreens ? 'hold' : policy === 'engage' ? 'standoff' : 'guns';

@@ -1,3 +1,4 @@
+import { cutterOrders } from './CommandUI.js';
 import { formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { systemById } from '../data/systems.js';
 import { avatar } from './art.js';
@@ -54,15 +55,15 @@ function cutterPanel(s, row, action) {
   const cutter = row.cutter;
   if (!cutter) return '';
   const plot = () => button('crew-rescue-chart', cutter.port, 'Plot cutter location');
-  if (cutter.stage === 'custody') return `<div class="card" aria-label="Pirate custody">
+  if (cutter.stage === 'custody') return `<div class="card" data-cutter-id="${row.id}" aria-label="Pirate custody">
     <h4>Pirate custody</h4><p>The survivors are ashore. The team secured ${count(cutter.pirates, 'pirate')} on the cutter near ${esc(short(cutter.port))}.</p>
     <p class="subtext">Clear the pirates to secure the hull for salvage. Each prisoner needs a secure berth and two hold units. A harbor shuttle will release anyone left aboard after day ${cutter.due}.</p>
     <div class="controls">${action('detain-pirates', 'Take pirates prisoner', cutter.prisonerBlocker)}
       ${action('release-pirates', 'Let the pirates go', cutter.choiceBlocker)}${cutter.at ? '' : plot()}</div>
     ${cutter.prisonerBlocker ? `<p class="subtext">${esc(cutter.prisonerBlocker)}</p>` : ''}</div>`;
-  return `<div class="card" aria-label="Cutter boarding">
+  return `<div class="card" data-cutter-id="${row.id}" aria-label="Cutter boarding">
     <h4>Board the cutter</h4><p>${esc(short(cutter.port))} · hull ${cutter.hull}% · cross through day ${cutter.due}.</p>
-    ${cutter.at ? `<form data-cutter-boarding data-case="${row.id}">
+    ${cutter.at ? `${cutterOrders(s, row.id, esc)}<form data-cutter-boarding data-case="${row.id}">
       <fieldset><legend>Boarding team</legend><p class="subtext">Send up to three fit crew and leave at least one aboard the flagship.</p>
       <div class="controls">${cutter.candidates.map((crew) => `<label class="boarding-candidate">
         <input type="checkbox" name="boarder" value="${crew.index}" ${cutter.recommended.includes(crew.index) ? 'checked' : ''} ${crew.fit ? '' : 'disabled'}>
@@ -135,6 +136,6 @@ export function crewEmergenciesPanel(s, sectionId) {
   return `<section class="contact-dispatch" id="${sectionId}" aria-label="Crew emergencies">
     <h3>Crew emergencies</h3>
     <p class="subtext">${count(s.stats.destroyedShips ?? 0, 'ship')} destroyed · ${count(s.stats.crewDeaths ?? 0, 'confirmed crew death')}.</p>
-    ${list.slice(0, 10).map((row) => incident(s, row)).join('')}
+    ${list.filter((row, i) => i < 10 || row.phase === 'boarding').map((row) => incident(s, row)).join('')}
   </section>`;
 }

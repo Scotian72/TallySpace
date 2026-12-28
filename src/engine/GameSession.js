@@ -1,3 +1,5 @@
+import { loadOrders } from '../data/commandOrders.js';
+import * as Command from './CombatCommand.js';
 import * as Watches from './ShipCompanies.js';
 import { loadRecord } from './CompanyRecord.js';
 import { protectedDays } from '../data/fieldEquipment.js';
@@ -229,6 +231,7 @@ export default class GameSession {
     this.course = null;
     this.echoes = [];
     this.pendingCombat = null;
+    this.commandOrders = loadOrders();
     this.market = null;
     this.factions = null;
     this.factionRng = null;
@@ -343,6 +346,7 @@ export default class GameSession {
       heat: data.heat ?? 0,
       course: data.course ?? null,
       pendingCombat: data.pendingCombat ?? null,
+      commandOrders: loadOrders(data.commandOrders),
       echoes: data.echoes ?? [],
       scenario: data.scenario === 'derelict' ? 'derelict' : 'classic',
       perks: [...(data.perks ?? [])],
@@ -608,6 +612,7 @@ export default class GameSession {
       heat: this.heat,
       course: this.course,
       pendingCombat: this.pendingCombat,
+      commandOrders: { ...this.commandOrders },
       echoes: this.echoes,
       scenario: this.scenario,
       derelict: Derelict.serializeDerelict(this),
@@ -950,6 +955,10 @@ export default class GameSession {
   launchCombatSortie(id, mission, carrier) { return CarrierSorties.launchSortie(this, id, mission, carrier); }
   recallCombatSortie(id, carrier) { return CarrierSorties.recallSortie(this, id, carrier); }
   setBattleOrder(id, order, target) { return setBattleOrder(this, id, order, target); }
+  setCommandOrder(key, value) { return Command.setOrder(this, key, value); }
+  takeCommand(mode, id) { return Command.control(this, mode, id); }
+  captainStep(id) { return Command.captainStep(this, id); }
+  runInstant() { return Command.runInstant(this); }
   combatRound(tactic) {
     const rescue = this.pendingCombat?.rescueCase;
     const r = Combat.combatRound(this, tactic);

@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your best friend share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.7.9**. See [ship sales and settlement growth](docs/YARD-TRADE-v3.7.9.md), [asset profiles](docs/ASSET-PROFILES-v3.7.8.md), [company shipyards, research and design trials](docs/DESIGN-OFFICE-v3.7.7.md), [ship crews and colony laws](docs/SHIP-COMPANIES-v3.7.6.md), [equipment, ship balance and offline play](docs/PLAYTEST-v3.7.5.md), [crew service and hiring trials](docs/CREW-SERVICE-v3.7.4.md), [materials, claim transfers and freight trials](docs/MATERIALS-v3.7.3.md), [captain orders and 20-year trials](docs/MINING-ORDERS-v3.7.2.md), [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.7.10**. See [combat command](docs/COMBAT-COMMAND-v3.7.10.md), [ship sales and settlement growth](docs/YARD-TRADE-v3.7.9.md), [asset profiles](docs/ASSET-PROFILES-v3.7.8.md), [company shipyards, research and design trials](docs/DESIGN-OFFICE-v3.7.7.md), [ship crews and colony laws](docs/SHIP-COMPANIES-v3.7.6.md), [equipment, ship balance and offline play](docs/PLAYTEST-v3.7.5.md), [crew service and hiring trials](docs/CREW-SERVICE-v3.7.4.md), [materials, claim transfers and freight trials](docs/MATERIALS-v3.7.3.md), [captain orders and 20-year trials](docs/MINING-ORDERS-v3.7.2.md), [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -297,6 +297,10 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.7.10 — Combat command
+
+Choose **HQ → Combat orders** for the flagship and cutter boarding. Use **Ask captain** for one suggestion, **Watch captain** to delegate with time to intervene, or **Resolve fight** for the remaining rounds. A manual override lasts through that contact. Remote commanders use **Fleet** for their own break-off limits. [Controls, limitations and seeded trials](docs/COMBAT-COMMAND-v3.7.10.md).
 
 ### v3.7.9 — Selling company ships
 

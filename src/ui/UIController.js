@@ -1,3 +1,4 @@
+import { helm, standingPanel, boardingAlert } from './CommandUI.js';
 import { recordPanel } from './CompanyRecordUI.js';
 // Renders a GameSession into the page. Buttons carry data-action attributes;
 // one delegated listener hands them to main.js, which calls the engine,
@@ -541,6 +542,10 @@ export default class UIController {
         dest.scrollIntoView({ block: 'start' });
         dest.focus({ preventScroll: true });
       }
+      return;
+    }
+    if (action === 'command-order') {
+      this.onAction(action, { key: target.dataset.field, value: arg });
       return;
     }
     if (action === 'asset-profile' || action === 'asset-page') {
@@ -4462,7 +4467,7 @@ export default class UIController {
     const view = s.getFleetCommandView();
     const disabled = s.isOver || s.hasBlockingEvent || s.pendingCombat || s.pendingFleetCall;
     const hullById = new Map(view.hulls.map((hull) => [hull.id, hull]));
-    const setting = (group, field, choices, current, member = '') => `<select data-action="fleet-group-setting" data-group="${esc(group.id)}" data-field="${field}" data-ship="${esc(member)}" ${disabled || (group.run && !['battle-policy', 'ship-combat', 'patrol-response', 'loss-policy'].includes(field)) ? 'disabled' : ''}>
+    const setting = (group, field, choices, current, member = '') => `<select data-action="fleet-group-setting" data-group="${esc(group.id)}" data-field="${field}" data-ship="${esc(member)}" ${disabled || (group.run && !['battle-policy', 'retreat-hull', 'ship-combat', 'patrol-response', 'loss-policy'].includes(field)) ? 'disabled' : ''}>
       ${choices.map(([value, label]) => `<option value="${esc(value)}" ${current === value ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
     const groups = view.groups.map((group) => {
       const members = group.members.map(({ id, role, battleOrder }) => {
@@ -4496,6 +4501,7 @@ export default class UIController {
           <label>Contract type ${setting(group, 'duty', Object.entries(FLEET_JOBS).map(([key, job]) => [key, job.name]), group.duty)}</label>
           ${!group.hasFlagship ? `<label>Autonomous losses ${setting(group, 'loss-policy', Object.entries(FLEET_LOSS_POLICIES), group.lossPolicy)}</label>` : ''}
           <label>Standing combat order ${setting(group, 'battle-policy', Object.entries(BATTLE_POLICIES).map(([key, policy]) => [key, policy.label]), group.battlePolicy)}</label>
+          <label>Break off at lead hull ${setting(group, 'retreat-hull', [30,35,45,60,75].map(n => [String(n), n+'%']), String(group.retreatHull))}</label>
           ${!group.hasFlagship && group.mandate.legacy ? `<label>Patrol distress response ${setting(group, 'patrol-response', Object.entries(PATROL_RESPONSE), group.patrolResponse)}</label>` : ''}
           ${lead ? `<label>Commander’s authority <select data-action="fleet-order" data-ship="${esc(lead.id)}" data-field="authority" ${disabled ? 'disabled' : ''}>
             ${Object.entries(COMMAND_AUTHORITY).map(([key, item]) => `<option value="${key}" ${lead.orders.authority === key ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></label>` : ''}
@@ -4713,7 +4719,7 @@ export default class UIController {
           <div class="kv"><span>Ship payroll</span><strong>${money(s.dailyWages + s.fleetWages)}/day</strong></div>
           <div class="kv"><span>Company loan</span><strong>${s.loan.balance > 0 ? money(s.loan.weeklyPayment) + '/week · day ' + s.loan.nextDueDay : 'Paid off'}</strong></div>
         </div>
-        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-roster', 'Ship roster')}${jump('hq-mines', 'Cash and mining')}${v.resources.claims.length||v.resources.sites.length?jump('hq-materials','Materials'):''}${jump('hq-business', 'Work and earnings')}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
+        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-standing', 'Combat orders')}${jump('hq-roster', 'Ship roster')}${jump('hq-mines', 'Cash and mining')}${v.resources.claims.length||v.resources.sites.length?jump('hq-materials','Materials'):''}${jump('hq-business', 'Work and earnings')}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
           <button type="button" class="link-btn" data-action="hq-personnel" data-arg="personnel-panel">Personnel and promotions</button>
           ${s.campaignPace !== 'long' ? `<button type="button" class="link-btn" data-action="campaign-pace" ${disabled ? 'disabled' : ''}
             title="Apply the long calendar to future orbital and settlement approvals">Adopt long campaign rules</button>` : ''}
@@ -4737,6 +4743,7 @@ export default class UIController {
           <p class="subtext">${money(s.scheduleReview.receipts)} in receipts · ${money(s.scheduleReview.expenses)} paid in recorded expenses · ${esc(s.scheduleReview.stop)}</p>` : ''}
         ${s.getContestedRenewals().map(({ lane, name, fee, port, expiry }) => `<p class="warning">${esc(name)} is offering ${money(fee)} for ${esc(lane)}. Review by day ${expiry}.
           <button type="button" class="link-btn" data-action="company-port" data-arg="${esc(port)}">Open lane on chart</button></p>`).join('')}</section>` : ''}
+      ${standingPanel(s)}
       ${this.headquartersCommand(v.command, disabled)}
       <section class="panel" id="hq-business" aria-labelledby="hq-business-title" tabindex="-1">
         <div class="panel-head"><h2 id="hq-business-title">Work and earnings</h2><span class="subtext">Days ${v.work.from}–${s.day}</span></div>
@@ -5674,11 +5681,12 @@ export default class UIController {
     if (s.status === 'lost') html = this.endModalClosed ? '' : this.gameOverModal(s);
     else if (s.status === 'won') html = this.victoryModal(s);
     else if (s.pendingCombat) html = this.combatModal(s);
+    else if (boardingAlert(s, esc)) html = boardingAlert(s, esc);
     else if (s.pendingEvent && (s.hasBlockingEvent || this.reviewedOpportunity === s.pendingEvent)) {
       const onDeck = canVisitDeck(s) && this.activeTab === 'deck' && s.pendingEvent.id === MARROW_GREETING;
       if (!onDeck || this.deckGreetingShown) html = this.eventModal(s);
     }
-    else if (s.lastEventResult) html = this.resultModal(s.lastEventResult);
+    else if (s.lastEventResult) html = this.resultModal(s.lastEventResult, s);
     else if (s.pendingFleetCall) html = this.fleetCallModal(s);
     else if (s.pendingReport) html = this.reportModal(s.pendingReport);
     root.hidden = !html;
@@ -5687,14 +5695,17 @@ export default class UIController {
     if (this.modalHtml !== html) {
       this.modalHtml = html;
       const orderFocus = document.activeElement?.dataset.action === 'battle-order' ? document.activeElement.dataset.ship : null;
+      const settingsOpen = root.querySelector('[data-contact-options]')?.open;
       const scroll = root.querySelector('.modal--combat')?.scrollTop;
       root.innerHTML = html;
       if (html) {
         const selected = orderFocus && Array.from(root.querySelectorAll('[data-action="battle-order"]')).find((el) => el.dataset.ship === orderFocus);
         (selected || root.querySelector('button:not([disabled])'))?.focus({ preventScroll: true });
+        const settings = root.querySelector('[data-contact-options]');
+        if (settings && settingsOpen) settings.open = true;
         if (scroll) {
           const battle = root.querySelector('.modal--combat');
-          if (battle) battle.scrollTop = scroll;
+          if (battle && !battle.querySelector('.on-watch')) battle.scrollTop = scroll;
         }
       }
       else if (this.activeTab === 'deck') this.stationDeck.focus();
@@ -5754,6 +5765,7 @@ export default class UIController {
       <div class="modal-kicker">${icon('route')} Fight · round ${v.round} of 8 · ${v.range === 'close' ? 'close range' : 'long range'}</div>
       <h2 id="modal-title">${esc(v.name)} <span class="subtext">${esc(v.ships)} · threat ${v.threat}</span></h2>
       ${captives.length ? `<p class="warning">Crew aboard the cutter: ${esc(captives.join(' · '))}</p>` : ''}
+      ${helm(s, v, esc)}
       <div class="cm-sides">
         <div class="cm-side"><h3>${esc(s.ship.name)}</h3>
           ${meter('Hull', v.me.hull, 100, v.me.hull <= 40 ? 'bar--bad' : '')}${meter('Guns', v.me.guns, 75)}${meter('Drive', v.me.drive)}
@@ -5821,14 +5833,15 @@ export default class UIController {
     </div>`;
   }
 
-  resultModal(r) {
+  resultModal(r, s) {
+    const cutter = s?.crewDisasters?.cases.find(row => row.phase === 'boarding' && row.boarding?.port === s.ship.location);
     const outcome = r.outcome ? `<span class="outcome outcome--${r.outcome}">${r.outcome === 'success' ? icon('check') : icon('x')} ${r.outcome === 'success' ? 'Success' : 'Failed'}</span>` : '';
     return `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-kicker">${esc(r.title)}</div>
       <h2 id="modal-title">${esc(r.choice)} ${outcome}</h2>
       <p class="modal-text">${esc(r.text)}</p>
       ${r.changes.length ? `<div class="changes">${r.changes.map((c) => `<span class="change ${/^-|-\d| -|injured|delay|grounded|Confirmed lost|recovered nobody|None of the missing crew/.test(c) ? 'change--bad' : 'change--good'}">${esc(c)}</span>`).join('')}</div>` : ''}
-      <div class="modal-actions"><button type="button" class="btn-primary" data-action="dismiss-result">Continue</button></div>
+      <div class="modal-actions">${cutter ? `<button type="button" class="btn-secondary" data-action="review-cutter" data-arg="${cutter.id}">${cutter.boarding.stage === 'custody' ? 'Decide custody' : 'Review boarding'}</button>` : ''}<button type="button" class="btn-primary" data-action="dismiss-result">Continue</button></div>
     </div>`;
   }
 

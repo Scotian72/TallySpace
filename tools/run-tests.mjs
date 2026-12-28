@@ -13920,6 +13920,165 @@ test('YST5 legacy yards stay usable, malformed credit and excess slips are ignor
   assert.ok(restored.designOfficeView().slips.length<=3);
 });
 
+import { shipPlan, boardingPlan, commandContext } from '../src/engine/CombatCommand.js';
+
+test('CMDX1 legacy defaults, validation and previews leave the next roll untouched', () => {
+  const raw = newFormationBattleGame().game.toSave();
+  delete raw.commandOrders;
+  raw.pendingCombat.control = 'bad';
+  const g = GameSession.fromSave(raw);
+  assert.equal(g.commandOrders.combat, 'manual');
+  assert.equal(g.commandOrders.boarding, 'manual');
+  assert.equal(g.pendingCombat.control, undefined);
+  assert.equal(g.setCommandOrder('minimum', '99').ok, false);
+  assert.equal(g.setCommandOrder('approach', 'overcharge').ok, false);
+  const state = g.rng.getState();
+  g.setCommandOrder('combat', 'assist');
+  assert.equal(shipPlan(g).tactic.id, 'guns');
+  assert.equal(g.runInstant(), undefined);
+  assert.deepEqual(g.rng.getState(), state);
+});
+
+test('CMDX2 watched and instant captain use the same rounds, sortie, stores and damage', () => {
+  const { game } = newFormationBattleGame();
+  game.setCommandOrder('air', 'screen');
+  game.setCommandOrder('combat', 'instant');
+  const a = roundTrip(game), b = roundTrip(game);
+  const outcome = a.runInstant().outcome;
+  b.takeCommand('watch');
+  let r;
+  for (let i = 0; i < 8 && b.pendingCombat; i++) r = b.captainStep();
+  assert.equal(r.outcome, outcome);
+  assert.equal(outcome, 'surrendered');
+  assert.deepEqual(a.lastEventResult, b.lastEventResult);
+  assert.match(a.lastEventResult.changes.join(' '), /Flint 1/);
+  assert.deepEqual(a.rng.getState(), b.rng.getState());
+  assert.deepEqual(a.ship, b.ship);
+  assert.deepEqual(a.toSave().fleet, b.toSave().fleet);
+});
+
+test('CMDX3 take over, save and resume, then finish under new orders', () => {
+  const { game } = newFormationBattleGame();
+  game.setCommandOrder('combat', 'watch');
+  game.captainStep();
+  game.takeCommand('manual');
+  const g = roundTrip(game);
+  assert.equal(commandContext(g).mode, 'manual');
+  assert.equal(g.commandOrders.combat, 'watch');
+  assert.equal(g.pendingCombat.round, 2);
+  assert.ok(g.combatRound('guns').ok);
+  g.setCommandOrder('objective', 'avoid');
+  assert.equal(shipPlan(g).tactic.id, 'run');
+  g.takeCommand('instant');
+  assert.ok(g.runInstant().over);
+  assert.match(g.lastEventResult.changes.join(' '), /Captain · 1\./);
+});
+
+test('CMDX4 retreat takes priority over attack and flight launch and can fail', () => {
+  const { game } = newFormationBattleGame();
+  game.ship.integrity = 60;
+  game.setCommandOrder('retreat', '60');
+  game.setCommandOrder('air', 'intercept');
+  game.setCommandOrder('objective', 'engage');
+  assert.equal(shipPlan(game).tactic.id, 'run');
+  assert.ok(!shipPlan(game).craft);
+  game.takeCommand('instant');
+  game.rng.int = (lo, hi) => hi;
+  assert.equal(game.runInstant().outcome, 'drawn');
+});
+
+test('CMDX5 captain seeks surrender, stops for manual boarding and leaves custody to the player', () => {
+  const g = flyToCrewLead(personalRescueLead(113));
+  const { id } = g.getCrewDisasters()[0];
+  assert.ok(g.crewDisasterAction('fight-rescue', id).ok);
+  g.setCommandOrder('combat', 'instant');
+  assert.equal(g.runInstant().outcome, 'surrendered');
+  assert.equal(commandContext(g).kind, 'boarding');
+  assert.equal(g.captainStep(id + 10).ok, false);
+  g.setCommandOrder('boarding', 'watch');
+  g.takeCommand('manual', id);
+  const a = roundTrip(g);
+  assert.equal(commandContext(a).mode, 'manual');
+  a.takeCommand('instant', id);
+  assert.equal(a.runInstant().outcome, 'secured');
+  assert.equal(a.getCrewDisasters()[0].cutter.stage, 'custody');
+  assert.equal(a.runInstant(), undefined);
+  assert.match(a.lastEventResult.changes.join(' '), /Captain · /);
+  assert.ok(a.crewDisasterAction('release-pirates', id).ok);
+});
+
+test('CMDX6 risky cutter holds for orders without consuming randomness', () => {
+  const g = cutterFixture();
+  const { id } = g.getCrewDisasters()[0];
+  g.crewDisasters.cases.find(r => r.id === id).boarding.hull = 10;
+  g.setCommandOrder('minimum', '90');
+  g.setCommandOrder('boarding', 'instant');
+  const state = g.rng.getState();
+  assert.match(boardingPlan(g,id).blocker, /below/);
+  assert.equal(g.runInstant().ok, false);
+  assert.equal(commandContext(g).mode, 'manual');
+  assert.deepEqual(g.rng.getState(), state);
+  assert.equal(g.getCrewDisasters()[0].cutter.stage, 'approach');
+});
+
+test('CMDX7 failed automatic boarding causes real injuries and loss', () => {
+  const g = cutterFixture();
+  g.setCommandOrder('boarding', 'instant');
+  let first = true;
+  g.rng.int = (lo, hi) => { if (first) { first = false; return hi; } return lo; };
+  assert.equal(g.runInstant().outcome, 'failed');
+  assert.equal(g.lastEventResult.outcome, 'failure');
+  assert.ok(g.crewDisasters.cases[0].people.some(row => row.fate === 'dead'));
+  assert.match(g.lastEventResult.changes.join(' '), /Injured/);
+});
+
+test('CMDX8 remote fleet withdrawal thresholds persist independently of flagship', () => {
+  const { game, id } = newRemoteCombatGame({ weak: false, threat: 64 });
+  assert.ok(game.fleetCommandAction('order', id, 'retreat-hull', '75').ok);
+  const g = roundTrip(game);
+  assert.equal(g.fleetCommand.groups[0].retreatHull, 75);
+  assert.equal(g.commandOrders.retreat, '45');
+});
+
+test('CMDX9 a damaged lone ship can lose despite immediate escape orders', () => {
+  const g = newTestGame({ seed: 36 });
+  g.ship.integrity = 27;
+  Combat.startCombat(g, 'raiders', { threat: 90 });
+  g.setCommandOrder('combat', 'instant');
+  const a = roundTrip(g);
+  assert.equal(a.runInstant().outcome, 'beaten');
+  assert.ok(a.ship.integrity <= 25);
+  assert.equal(a.lastEventResult.outcome, 'failure');
+});
+
+test('CMDX10 captain spends a surge cell only with permission and keeps one watch aboard', () => {
+  const g = cutterFixture();
+  const { id } = g.getCrewDisasters()[0];
+  g.ship.boardingKit = { armour: 'standard', cells: 1 };
+  assert.equal(boardingPlan(g,id).mode, 'stun');
+  g.setCommandOrder('approach','surge');
+  const plan = boardingPlan(g,id);
+  assert.equal(plan.mode, 'surge');
+  assert.ok(plan.team.length < g.activeCrew().length);
+  assert.equal(g.ship.boardingKit.cells, 1);
+  assert.ok(g.captainStep(id).ok);
+  assert.equal(g.ship.boardingKit.cells, 0);
+});
+
+test('CMDX11 orders carry through a rescue without skipping custody or spending another round', () => {
+  const g = flyToCrewLead(personalRescueLead(113));
+  const { id } = g.getCrewDisasters()[0];
+  g.setCommandOrder('combat', 'instant');
+  g.setCommandOrder('boarding', 'instant');
+  assert.ok(g.crewDisasterAction('fight-rescue', id).ok);
+  assert.equal(g.runInstant().outcome, 'secured');
+  assert.equal(g.getCrewDisasters()[0].cutter.stage, 'custody');
+  assert.match(g.lastEventResult.changes.join(' '), /Captain · 1/);
+  const state = g.rng.getState();
+  assert.equal(g.runInstant(), undefined);
+  assert.deepEqual(g.rng.getState(), state);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.9.** [Yard trade](docs/YARD-TRADE-v3.7.9.md) covers parallel slips, sales and frontier development. Run `node tools/run-tests.mjs --suites=YST,DOX,ASX`. Customer payments must use existing company or lane wallets. The main line stays on yard.work for legacy saves. Extra lines live in yard.extra.
+**Current build, v3.7.10.** [Combat command](docs/COMBAT-COMMAND-v3.7.10.md) covers independent combat and boarding orders. Run `node tools/run-tests.mjs --suites=CMDX,FB,BCD,RB` and `node tools/combat-trials.mjs`. Use GameSession.captainStep for one delegated action. Previews must never advance RNG. Keep elapsed time in the browser only, and keep remote fleet contacts on game days.
+
+**v3.7.9.** [Yard trade](docs/YARD-TRADE-v3.7.9.md) covers parallel slips, sales and frontier development. Run `node tools/run-tests.mjs --suites=YST,DOX,ASX`. Customer payments must use existing company or lane wallets. The main line stays on yard.work for legacy saves. Extra lines live in yard.extra.
 
 **v3.7.8.** [Asset profiles](docs/ASSET-PROFILES-v3.7.8.md) collect ship, craft and property data in Assets. Run `node tools/run-tests.mjs --suites=ASX`. Directory selection is local UI state. Use existing live ledgers and ship calculations for additions.
 

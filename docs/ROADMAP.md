@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.9)
+## 1. Where things stand (v3.7.10)
+
+[Combat command](COMBAT-COMMAND-v3.7.10.md) gives captains ship tactics, boarding limits and in-contact handoff. A useful next step is a projected course display showing where an escort can intercept, with estimated fuel and time to brake.
 
 [Yard trade](YARD-TRADE-v3.7.9.md) adds rival purchases, weekly credit, defaults, parallel construction and settlement expansion. Next steps include secured preorders, supplier cost tracking and repossession rights.
 

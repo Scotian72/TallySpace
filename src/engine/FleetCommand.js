@@ -85,7 +85,7 @@ export function createFleet(s, rawName) {
   const name = sanitizeShipName(rawName, `Fleet ${Number(id.slice(3))}`);
   s.fleetCommand.groups.push({
     id, name, members: [], commander: null, duty: 'convoy', order: null, run: null, lastJobDay: null,
-    receipts: [], battlePolicy: 'protect', battleReports: [], patrol: null, patrolResponse: 'ask', delivered: 0, income: 0, costs: 0,
+    receipts: [], retreatHull: 35, battlePolicy: 'protect', battleReports: [], patrol: null, patrolResponse: 'ask', delivered: 0, income: 0, costs: 0,
     lossPolicy: 'continue', lastLossReview: null
   });
   return s.say(`${name} formed. Assign ships and choose a commander in Fleet.`);
@@ -178,6 +178,12 @@ export function setGroupOrder(s, id, action, value, memberId) {
   if (action === 'loss-policy' && valid(FLEET_LOSS_POLICIES, value)) {
     group.lossPolicy = value;
     return s.say(group.name + ' · ' + FLEET_LOSS_POLICIES[value] + '.');
+  }
+  if (action === 'retreat-hull' && [30,35,45,60,75].includes(Number(value))) {
+    const radio = group.run?.contact?.fight ? radioBlocker(s, commanderShip(s, group)) : null;
+    if (radio) return s.say(radio, false);
+    group.retreatHull = Number(value);
+    return s.say(group.name + ' will try to break off at ' + group.retreatHull + '% hull.');
   }
   if (action === 'battle-policy' && valid(BATTLE_POLICIES, value)) {
     const radio = group.run?.contact?.fight ? radioBlocker(s, commanderShip(s, group)) : null;
@@ -1056,6 +1062,7 @@ export function loadFleetCommand(s, raw) {
       lossPolicy: valid(FLEET_LOSS_POLICIES, saved.lossPolicy) ? saved.lossPolicy : 'continue',
       lastLossReview: count(saved.lastLossReview?.day, s.day) && portExists(saved.lastLossReview?.port)
         ? { day: saved.lastLossReview.day, port: saved.lastLossReview.port } : null,
+      retreatHull: [30,35,45,60,75].includes(saved.retreatHull) ? saved.retreatHull : 35,
       battlePolicy: valid(BATTLE_POLICIES, saved.battlePolicy) ? saved.battlePolicy : 'protect', battleReports: Remote.loadBattleReports(saved.battleReports, s.day),
       delivered: count(saved.delivered), income: count(saved.income), costs: count(saved.costs),
       ...(saved.operations ? { operations: loadOperations(saved.operations, s.day) } : {})

@@ -1,6 +1,7 @@
 // Browser entry point: wires the page to a GameSession. All game rules live in
 // src/engine; this file only handles screens, saving, and input.
 import { formatTallies } from './currency.js';
+import { commandContext, boardingPlan } from './engine/CombatCommand.js';
 import GameSession from './engine/GameSession.js';
 import RNG, { makeSeed } from './engine/RNG.js';
 import { GAME_VERSION, SAVE_KEY, SAVE_VERSION, BOT_SEED } from './constants.js';
@@ -75,10 +76,56 @@ function render() {
 
 // Every player action goes through here: one status update, one autosave,
 // one render.
+let captainTimer;
+function scheduleCaptain() {
+  clearInterval(captainTimer);
+  if (!session || document.hidden || session.status === 'won') return;
+  const ctx = commandContext(session);
+  if (ctx?.mode !== 'watch') return;
+  const active = session, round = ctx.contact.round;
+  if (ctx.kind === 'boarding' && boardingPlan(active, ctx.id).blocker) return;
+  let seconds = ctx.kind === 'boarding' ? 8 : 4;
+  const clock = () => {
+    const el = document.querySelector('[data-command-clock]');
+    if (el) el.textContent = String(seconds);
+  };
+  clock();
+  captainTimer = setInterval(() => {
+    const next = !document.hidden && session === active && commandContext(active);
+    if (next?.mode !== 'watch' || next.contact !== ctx.contact || next.contact.round !== round) {
+      clearInterval(captainTimer);
+      return;
+    }
+    seconds--;
+    clock();
+    if (seconds <= 0) {
+      clearInterval(captainTimer);
+      commit(active.captainStep(ctx.id));
+    }
+  }, 1000);
+}
+document.addEventListener('visibilitychange', scheduleCaptain);
+
 function commit(result) {
-  if (result?.message) ui.setStatus(result.message);
+  const resolved = session.status !== 'won' && session.runInstant();
+  if (resolved?.message || result?.message) ui.setStatus(resolved?.message || result.message);
   writeSave();
   render();
+  scheduleCaptain();
+}
+
+function reviewCutter(id) {
+  session.lastEventResult = null;
+  ui.showTab('headquarters');
+  commit();
+  const card = document.querySelector(`#hq-crew-emergencies [data-cutter-id="${Number(id)}"]`);
+  for (let el = card?.closest('details'); el; el = el.parentElement.closest('details')) el.open = true;
+  card?.scrollIntoView({ block: 'start' });
+}
+
+function manualCombat(action) {
+  if (session.pendingCombat) session.pendingCombat.control = 'manual';
+  commit(action());
 }
 
 // Advances up to `count` days, stopping early whenever something needs the
@@ -249,11 +296,20 @@ const handlers = {
     const [id, entryId] = arg.split('|');
     commit(session.assignSupplyChain(id, entryId));
   },
-  combat: (tactic) => commit(session.combatRound(tactic)),
+  'command-order': ({ key, value }) => commit(session.setCommandOrder(key, value)),
+  'review-cutter': reviewCutter,
+  'contact-control': arg => {
+    const [mode, caseId] = arg.split('|');
+    if (mode === 'step') return commit(session.captainStep());
+    const result = session.takeCommand(mode, caseId || undefined);
+    if (result.ok && caseId && mode === 'manual') return reviewCutter(caseId);
+    commit(result);
+  },
+  combat: (tactic) => manualCombat(() => session.combatRound(tactic)),
   'flight-restock': (id) => commit(session.restockFlightEquipment(id)),
-  'combat-sortie': (arg) => commit(session.launchCombatSortie(...arg.split('|'))),
-  'combat-recall': (arg) => commit(session.recallCombatSortie(...arg.split('|'))),
-  'battle-order': ({ id, order, target }) => commit(session.setBattleOrder(id, order, target)),
+  'combat-sortie': (arg) => manualCombat(() => session.launchCombatSortie(...arg.split('|'))),
+  'combat-recall': (arg) => manualCombat(() => session.recallCombatSortie(...arg.split('|'))),
+  'battle-order': ({ id, order, target }) => manualCombat(() => session.setBattleOrder(id, order, target)),
   'ship-watch': input => commit(session.watchAction(...input.split('|'))),
   'fleet-deck': (input) => {
     const [carrier, command, ...args] = typeof input === 'string' ? input.split('|') : [input.carrier, input.command, ...input.args];
@@ -509,9 +565,7 @@ function startSession(newSession, message) {
   shellEl.hidden = false;
   ui.setTitle(session.company.name);
   ui.showTab('bridge');
-  ui.setStatus(message);
-  writeSave();
-  render();
+  commit({ message });
   window.scrollTo(0, 0);
 }
 

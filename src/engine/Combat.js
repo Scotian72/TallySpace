@@ -1,3 +1,4 @@
+import { loadControl } from '../data/commandOrders.js';
 // Turn-based fights (v3.3). A fight is a pending decision like an event: the
 // calendar waits while you pick a tactic each round. Your side is the real
 // ship: its hull, its weapons bay, its drive, its gunner and pilot. Damage
@@ -440,8 +441,10 @@ function finish(s, outcome, lines) {
   s.log(`Fight with ${c.name}: ${OUTCOME_TEXT[outcome].toLowerCase()} (${c.round} round${c.round > 1 ? 's' : ''}).`);
   const rounds = `${c.round} round${c.round > 1 ? 's' : ''}`;
   const battleResult = ['won', 'surrendered'].includes(outcome) ? 'success' : outcome === 'fled' || outcome === 'drawn' ? null : 'failure';
+  if (c.captainLog?.length) changes.push('Captain · ' + c.captainLog.join(' / '));
   s.lastEventResult = {
     title: rescue ? `Crew rescue · ${rounds}` : `Fight: ${c.name}`,
+    ...(rescue?.boarding ? { boardingId: c.rescueCase } : {}),
     choice: rescue ? (rescue.boarding ? 'Cutter surrendered · boarding available' : 'Rescue failed') : rounds,
     outcome: rescue ? null : battleResult,
     text,
@@ -488,6 +491,8 @@ export function cleanCombat(c) {
     ...(c.enemy === 'crew-captors' && Number.isSafeInteger(c.rescueCase) && c.rescueCase > 0 ? { rescueCase: c.rescueCase } : {}),
     lines: (Array.isArray(c.lines) ? c.lines : []).filter((l) => typeof l === 'string').slice(-12),
     over: false,
+    ...loadControl(c),
+    ...(Array.isArray(c.captainLog) ? { captainLog: c.captainLog.filter(l => typeof l === 'string').slice(-8).map(l => l.slice(0,120)) } : {}),
     ...(c.sorties ? { sorties: Sorties.cleanSorties(c.sorties) } : {}),
     ...(c.formation ? { formation: cleanFormation(c.formation) } : {})
   };

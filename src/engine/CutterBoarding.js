@@ -1,3 +1,4 @@
+import { loadControl } from '../data/commandOrders.js';
 import { systemById } from '../data/systems.js';
 import { holdFree } from './Trade.js';
 import { practise } from './Growth.js';
@@ -178,5 +179,5 @@ export function loadBoarding(raw, day) {
   const { stage, port, hull, guns, threat, due, pirates } = raw;
   const drive = numeric(raw.drive, 0, 100) ? raw.drive : 55;
   const weapons = numeric(raw.weapons, 0, 100) ? raw.weapons : clamp(Math.round(guns * 100 / Math.max(1, Math.round(threat * 0.85))), 0, 100);
-  return { stage, port, hull, guns, threat, due, pirates, drive, weapons };
+  return { stage, port, hull, guns, threat, due, pirates, drive, weapons, ...loadControl(raw) };
 }
