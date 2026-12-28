@@ -91,6 +91,13 @@ export function recordSurveyJob(s, view, contract, result, routeSites) {
   for (const site of routeSites) recordFix(s, view, site, observer);
 }
 
+export function preflight(s) {
+  const observer = observerFor(s);
+  const sensors = s.ship.compartments.sensors ?? 0;
+  return (sensors < RULES.sensorFloor ? 'Repair sensors' : 'Sensors ready') + ' (' + sensors + '% / ' + RULES.sensorFloor + '% required). '
+    + (observer ? observer.name + ' can observe.' : 'Needs a fit observer.') + ' Allow ' + RULES.scanFuel + ' fuel per manual fix.';
+}
+
 function sweepBlocker(s) {
   if (!canMeasure(s)) return 'Needs working sensors at ' + RULES.sensorFloor + '% and a fit observer.';
   if (s.surveyCharts.lastSweep === s.day) return 'The survey crew has already swept this passage today.';

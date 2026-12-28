@@ -1,3 +1,4 @@
+import { BREAKUP_HULL, settleBattleLosses } from './BattleLoss.js';
 import { frame, project, applyProjection, commitMotion, loadPlot } from './TacticalPlot.js';
 import { loadControl } from '../data/commandOrders.js';
 // Turn-based fights (v3.3). A fight is a pending decision like an event: the
@@ -385,7 +386,8 @@ export function combatRound(s, tactic) {
     if (rng.int(1, 100) <= hit) {
       const damageOdds = fleetTarget && !plot ? theirDamage(s, c, side, tactic, weapon) : opt.incomingDamage;
       const dmg = Math.max(1, Math.round(rollRange(rng, damageOdds)));
-      const dealt = ship.applyDamage(fleetTarget || s.delegatedCombat ? Math.min(dmg, Math.max(0, ship.integrity - 15)) : dmg);
+      const breach = ship.integrity - dmg <= BREAKUP_HULL;
+      const dealt = ship.applyDamage(breach ? ship.integrity : dmg);
       let where = '';
       if (rng.next() < (weapon === weapons.pulse ? 0.85 : R.compartmentHitChance)) {
         const targets = side.poweredPlates && side.plating === 'reactive' ? [...Object.keys(PART_NAMES)] : ['weaponsBay', 'engines', 'sensors'];
@@ -409,13 +411,14 @@ export function combatRound(s, tactic) {
         }
       }
       lines.push(fleetTarget || s.delegatedCombat ? ship.name + ' takes incoming fire: hull −' + dealt + '.' + where : `They hit you: hull -${dealt}.${where}`);
-      if ((fleetTarget || s.delegatedCombat) && ship.integrity <= R.beatenAt) lines.push(ship.name + ' is disabled and drops out of the fight.');
+      if (breach) lines.push(ship.name + ' breaks apart. Escape pods away.');
+      else if ((fleetTarget || s.delegatedCombat) && ship.integrity <= R.beatenAt) lines.push(ship.name + ' is disabled and drops out of the fight.');
       if (stance === 'evade' && !fleetTarget) train(s, combatCrew(s, 'navigation', wing), 'navigation', 1);
     } else lines.push(fleetTarget ? 'Incoming fire misses ' + ship.name + '.' : stance === 'evade' ? `${me.pilotName} slips everything they throw.` : 'Their fire goes wide.');
   } else lines.push('Their guns are silent.');
   Sorties.wingExposure(s, c, wing, lines);
 
-  if (s.ship.integrity <= R.beatenAt) { lines.push('The hull can\'t take any more. You signal that you\'re done.'); return finish(s, 'beaten', lines); }
+  if (s.ship.integrity <= R.beatenAt) { if (s.ship.integrity) lines.push('The ship is disabled. You signal surrender.'); return finish(s, 'beaten', lines); }
   const late = plot && enemyBreaks(c,e,rng,lines);
   if (late) return finish(s, late, lines);
   c.round += 1;
@@ -492,8 +495,12 @@ function finish(s, outcome, lines) {
     text,
     changes
   };
+  const from = s.ship.travelPlan?.from ?? s.ship.location;
+  const to = s.ship.travelPlan?.to ?? from;
   s.pendingCombat = null;
-  return { ok: true, message: rescue?.changes[0] ?? text, over: true, outcome, changes };
+  const lost = settleBattleLosses(s, ['flagship', ...(c.formation?.members ?? []).map(m => m.id)], from, to);
+  changes.push(...lost);
+  return { ok: true, message: lost.join(' ') || rescue?.changes[0] || text, over: true, outcome, changes };
 }
 
 // Rough worth of starting a fight, for the bot's event choices.

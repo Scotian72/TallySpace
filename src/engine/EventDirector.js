@@ -466,7 +466,10 @@ export function estimateOptionValue(s, optionIndex) {
     Object.values(fx.compartment ?? {}).forEach((d) => { v += d * repairRate * 0.6; });
     (fx.moraleOf ?? []).forEach(({ amount }) => { v += amount * 60; });
     if (fx.injure) v -= 1500;
-    if (fx.recruit) v += 300;
+    if (fx.recruit) {
+      const target = Math.max(s.ship.minCrew + 2, Math.ceil((s.ship.optimalCrew ?? s.ship.minCrew) * .7));
+      v += s.company.crew.length >= target ? -5000 : 300;
+    }
     if (fx.payoutMult && s.ship.activeContract) v += s.ship.activeContract.payout * (fx.payoutMult - 1);
     if (fx.idle) v -= s.dailyWages;
     v += (fx.standingAt?.amount ?? 0) * 80 + (fx.standing ?? 0) * 120 - (fx.rivalStrength ?? 0) * 150 + (fx.rivalRelation ?? 0) * 15;

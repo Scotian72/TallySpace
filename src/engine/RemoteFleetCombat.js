@@ -1,3 +1,4 @@
+import { settleBattleLosses } from './BattleLoss.js';
 import RNG from './RNG.js';
 import { systemById } from '../data/systems.js';
 import { BATTLE_POLICIES, REMOTE_FIGHT_RULES as RULES, TASK_FLEET_RULES } from '../data/fleetCommand.js';
@@ -311,6 +312,16 @@ export function advanceContact(s, group) {
     contact.fight.formation.members.splice(-supporting.length);
   }
   if (reinforcement) contact.fight.formation.members.pop();
+  // External responders only participate for the present round. Keep the
+  // core roster until the final report has captured each ship's hull.
+  const ids = supporting.map(member => member.id);
+  if (reinforcement) ids.push('flagship');
+  if (result.over) ids.push(...group.members.map(member => member.id));
+  const lost = settleBattleLosses(s, ids, group.run.from, group.run.to);
+  if (lost.length && result.over && group.battleReports[0]) {
+    const report = group.battleReports[0];
+    report.log = linesOf([...report.log, ...lost]);
+  }
 }
 
 function finishContact(s, group, fight, outcome, lines) {

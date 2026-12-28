@@ -7,12 +7,13 @@ import * as Fleet from './Fleet.js';
 
 const exact = (value) => Number.isSafeInteger(value) && value >= 0;
 
-export function loadRelief(raw, plan, day) {
-  if (!raw || !plan || raw.port !== plan.to || !exact(raw.opened) || raw.opened < 1 || raw.opened > day
+export function loadRelief(raw, plan, day, dock = null) {
+  const parked = !plan && raw?.docked && dock === raw.port && systemById[dock]?.wild;
+  if (!raw || (!parked && (!plan || raw.port !== plan.to)) || !exact(raw.opened) || raw.opened < 1 || raw.opened > day
     || raw.due !== raw.opened + RULES.responseDays || raw.due < day || !exact(raw.units) || raw.units < 1 || raw.units > 100) return null;
   const tenderDay = exact(raw.tenderDay) && raw.tenderDay > day && raw.tenderDay <= day + RULES.tenderDays ? raw.tenderDay : null;
   const helperId = !tenderDay && typeof raw.helperId === 'string' && /^FS-[1-9]\d{0,6}$/.test(raw.helperId) ? raw.helperId : null;
-  return { opened: raw.opened, due: raw.due, port: raw.port, units: raw.units, tenderDay, helperId };
+  return { ...(parked ? { docked: true } : {}), opened: raw.opened, due: raw.due, port: raw.port, units: raw.units, tenderDay, helperId };
 }
 
 function tenderQuote(s, rescue, base = RULES.callout) {
@@ -44,6 +45,16 @@ function deliverFromHelper(s, entry, helper) {
   Fleet.report(s, helper, `Sent ${rescue.units} fuel from ${systemById[rescue.port].short} to ${entry.ship.name}.`);
   receiveRelief(s, entry, `${helper.ship.name} got fuel to the ship. Voyage resumed.`);
   return true;
+}
+
+// A detour can use up the fuel for the next leg after a supplier has
+// already docked at a wild approach. Use the ordinary paid relief window.
+export function requestPortFuel(s, entry, units) {
+  const port = entry.ship.location;
+  if (entry.rescue || entry.ship.travelPlan || !systemById[port]?.wild || !(units > 0)) return;
+  entry.rescue = { docked: true, opened: s.day, due: s.day + RULES.responseDays,
+    port, units: Math.min(100, units), tenderDay: null, helperId: null };
+  Fleet.report(s, entry, 'Return fuel short by ' + units + ' at ' + systemById[port].short + '. Requesting relief through HQ.');
 }
 
 // Ships can be delayed without freezing the flagship calendar. A reserved

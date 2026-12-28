@@ -102,6 +102,7 @@ import { DERELICT_RULES, DERELICT_SYSTEMS, LOG_FRAGMENTS } from '../src/data/der
 import { runInvariantChecks } from '../src/testing/InvariantChecker.js';
 import { FLEET_RULES } from '../src/data/shipyard.js';
 import { validateSave } from '../src/engine/SaveValidator.js';
+import { requestPortFuel } from '../src/engine/FleetRelief.js';
 import { startFleetCall, captainRecord } from '../src/engine/FleetCalls.js';
 import { maybeStealShip } from '../src/engine/ShipRecovery.js';
 import { payCurrentWages, updateWagePressure } from '../src/engine/WageArrears.js';
@@ -14213,6 +14214,143 @@ test('TPX8 tactical captain resolves the same turns at both speeds', () => {
   assert.equal(result.outcome,watched.outcome);
   assert.deepEqual(a.lastEventResult,b.lastEventResult);
   assert.deepEqual(a.rng.getState(),b.rng.getState());
+});
+
+function breachFixture(g) {
+  g.ship.applyDamage(g.ship.integrity - 26);
+  Combat.startCombat(g, 'raiders', { threat:95 });
+  for (let i=0; i<12 && g.pendingCombat; i++) Combat.combatRound(g, 'close');
+  assert.equal(g.pendingCombat, null);
+  assert.equal(g.stats.destroyedShips, 1);
+  assert.deepEqual(fleetInvariants(g), []);
+  assert.deepEqual(fleetInvariants(roundTrip(g)), []);
+  return roundTrip(g);
+}
+
+test('LOSS1 losing the only hull ends the company and closes the grade', () => {
+  const g = breachFixture(newTestGame({seed:50}));
+  assert.equal(g.endReason, 'destroyed');
+  assert.equal(g.getCareer().netWorth.shipValue,0);
+  assert.equal(g.getCareer().grade, 'F');
+  assert.ok(g.stats.crewDeaths > 0);
+  assert.equal(g.ship.integrity,0);
+});
+
+test('LOSS2 the berthed launch evacuates the founders and the other crew have individual fates', () => {
+  const g = breachFixture(newHangarGame({seed:50}));
+  assert.equal(g.ship.name,'Survey Launch');
+  assert.equal(g.status,'freeplay');
+  assert.equal(g.company.crew.length,2);
+  assert.ok(g.company.crew.some(c => c.isPartner));
+  assert.equal(g.stats.flagshipsLost,1);
+  const c = g.crewDisasters.cases[0];
+  assert.equal(c.name,'Kittiwake');
+  assert.equal(c.people.length,6);
+  assert.equal(c.due,g.day+5);
+  assert.ok(c.people.some(row=>row.fate==='dead'));
+  assert.ok(c.people.some(row=>row.fate==='pods'));
+  g.lastEventResult = null;
+  const fuel = g.ship.fuel;
+  assert.ok(g.crewDisasterAction('rescue',c.id).ok);
+  assert.equal(g.ship.fuel, fuel - g.getDailyFuelBurn());
+  assert.equal(roundTrip(g).crewDisasters.cases[0].phase,'closed');
+  assert.ok(!g.crewDisasterAction('rescue',c.id).ok);
+});
+
+test('LOSS3 an available reserve ship becomes flagship exactly once', () => {
+  const start = newFleetCommandGame({seed:50});
+  const count = start.fleet.length;
+  const g = breachFixture(start);
+  assert.equal(g.fleet.length,count-1);
+  assert.ok(g.founder);
+  assert.ok(!g.fleet.some(e=>e.ship.name===g.ship.name));
+  assert.equal(g.isOver,false);
+});
+
+test('LOSS4 a remote freighter can break up while withdrawing. The group survives reload', () => {
+  let {game:g} = newRemoteCombatGame({seed:810,threat:98});
+  g.advanceDay();
+  let group=g.fleetCommand.groups[0];
+  const lead=group.run.contact.lead;
+  group.run.contact.rng={seed:1,state:1};
+  for (const {id} of group.members) {
+    const ship=g.getFleetShip(id).ship;
+    ship.applyDamage(ship.integrity-26);
+    ship.compartments.engines=20;
+  }
+  for(let i=0;i<8 && group.run?.contact;i++)g.advanceDay();
+  assert.equal(g.stats.destroyedShips,1);
+  assert.equal(group.battleReports[0].damage[0].hull,0);
+  assert.ok(!g.getFleetShip(lead));
+  g=roundTrip(g);
+  assert.ok(!g.fleetCommand.groups[0].members.some(r=>r.id===lead));
+  assert.deepEqual(fleetInvariants(g),[]);
+  assert.ok(g.crewDisasters.cases.length);
+});
+
+test('LOSS5 a docked supplier can book fuel without paying twice after reload', () => {
+  let g=newFleetCommandGame({seed:777,shipCount:2});
+  const e=g.fleet[0];
+  e.ship.location='veil-pivot';
+  e.ship.fuel=4;
+  requestPortFuel(g,e,4);
+  g=roundTrip(g);
+  const [c]=g.getFleetReliefView();
+  const cash=g.company.cash;
+  assert.ok(c.docked && c.canBook);
+  assert.ok(g.fleetCommandAction('relief-tender',e.id).ok);
+  g=roundTrip(g);
+  assert.ok(!g.fleetCommandAction('relief-tender',e.id).ok);
+  assert.equal(g.company.cash,cash-c.cost);
+  g.advanceDay();
+  assert.ok(!g.getFleetShip(e.id).rescue);
+  assert.equal(g.getFleetShip(e.id).ship.fuel,8);
+});
+
+test('LOSS6 the owner can delegate local work and the watch stops at a decision', () => {
+  const g=newHangarGame({seed:50});
+  g.ship.location='arclight-yard';
+  g.contractBoard.contracts=[];
+  g.contractBoard.refreshContracts(g.day,g.ship.location,{reputation:50});
+  const q=g.watchQuote('security');
+  assert.ok(q.chance>=70 && q.margin>=250*q.days);
+  assert.ok(!g.runSchedule(365,'security').ok);
+  const start=g.company.cash;
+  assert.ok(g.runSchedule(30,'security').ok);
+  assert.equal(g.scheduleReview.cashChange,g.company.cash-start);
+  assert.equal(g.ship.activeContract.id,q.job.id);
+  assert.ok(g.hasBlockingEvent);
+  assert.deepEqual(roundTrip(g).scheduleReview,g.scheduleReview);
+  assert.ok(!g.runSchedule(30,'security').ok);
+});
+
+test('LOSS7 loss in transit closes a paid contract and keeps its lane for rescue', () => {
+  const g = newHangarGame({seed:50});
+  g.ship.location = 'arclight-yard';
+  g.contractBoard.contracts = [];
+  g.contractBoard.refreshContracts(g.day,g.ship.location,{reputation:50});
+  const {job,lead} = g.watchQuote('security');
+  const cash = g.company.cash;
+  const trip = g.roundTripCash(job);
+  assert.ok(Number.isSafeInteger(trip.expected) && trip.failed < trip.expected);
+  assert.equal(g.company.cash,cash);
+  assert.ok(g.acceptContract(job.id,null,false,lead).ok);
+  const next = breachFixture(g);
+  assert.equal(next.stats.missionsFailed,1);
+  assert.ok(!next.ship.activeContract && !next.ship.travelPlan);
+  const record = next.crewDisasters.cases[0];
+  assert.equal(record.from, job.origin);
+  assert.equal(record.to, job.destination);
+  assert.ok(!next.crewDisasterAction('rescue',record.id).ok);
+});
+
+test('LOSS8 station statements use the site ledger and never book goods', () => {
+  const g = stationForColony();
+  const before = JSON.stringify(g.outposts.projects);
+  const [row] = g.getSiteStatements();
+  assert.deepEqual(row.book, g.getOutpostView().active.accounts);
+  assert.equal(row.offer,0);
+  assert.equal(JSON.stringify(g.outposts.projects),before);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

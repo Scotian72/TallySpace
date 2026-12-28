@@ -25,8 +25,9 @@ const GRADES = [
 
 export function computeNetWorth(s) {
   // What the ship and modules would fetch at a yard today.
-  const shipValue = Math.round(shipBookValue(s.ship, s.day) * SHIPYARD_RULES.tradeInShare);
-  const moduleValue = moduleResaleValue(s.ship) + roboticsValue(s);
+  const destroyed = s.endReason === 'destroyed';
+  const shipValue = destroyed ? 0 : Math.round(shipBookValue(s.ship, s.day) * SHIPYARD_RULES.tradeInShare);
+  const moduleValue = destroyed ? 0 : moduleResaleValue(s.ship) + roboticsValue(s);
   const fleetValue = (s.fleet ?? []).reduce((a, e) => a + tradeInValue(e.ship, s.day), berthValue(s));
   return { cash: s.company.cash, loan: s.loan.balance, shipValue, moduleValue, fleetValue, total: s.company.cash - s.loan.balance + shipValue + moduleValue + fleetValue };
 }
@@ -76,6 +77,8 @@ export function computeCareer(s) {
   const raw = lines.reduce((a, l) => a + l.value, 0);
   const weight = DIFFICULTY_WEIGHT[s.difficulty] ?? 1;
   const score = Math.round(raw * weight);
-  const { grade, title } = GRADES.find((g) => score >= g.min);
+  const { grade, title } = s.status === 'lost'
+    ? { grade: 'F', title: 'Company closed · historical score below' }
+    : GRADES.find((g) => score >= g.min);
   return { score, grade, title, lines, weight, netWorth: worth, record: companyRecord(s) };
 }

@@ -1289,6 +1289,7 @@ function crewDay(s, entry, mods, docked, alongsidePort) {
 }
 
 function portDay(s, entry, view) {
+  if (entry.rescue?.docked && waitForRelief(s, entry, view, 0)) return;
   if (s.getTugAssignment(entry.id) || s.getSalvageSearch(entry.id) || s.getSalvageSide(entry.id) || s.getCrewRescueDuty(entry.id)) return;
   if (entry.ship.salvageAccount && !entry.ship.captain) return;
   const { ship, orders } = entry;
@@ -1598,7 +1599,7 @@ export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extr
   const price = Reach.fuelPriceOf(s, here.id);
   const toll = Regions.tollFor(s, here.id, to, ship);
   if (required > view.getFuelCapacity()) return { blocker: 'The tank is too small for this leg.' };
-  if (here.wild && minimum) return { blocker: `Needs ${minimum} more fuel to get home. There is no depot at this approach.` };
+  if (here.wild && minimum) return { shortFuel: minimum, blocker: `Needs ${minimum} more fuel to get home. There is no depot at this approach.` };
   if (here.wild) return { blocker: null, days, to, units: 0, fuelCost: 0, toll: 0, cost: 0 };
   const available = fundsToday(s, entry) - toll - extraCost - supplyCost;
   if (minimum * price > available) return { blocker: 'The captain’s spending limit cannot cover departure.' };
@@ -2007,7 +2008,7 @@ export function deserializeFleet(list, toCrew, day) {
         day: Number.isSafeInteger(raw.dailySpend?.day) && raw.dailySpend.day >= 1 ? raw.dailySpend.day : 0,
         amount: Number.isSafeInteger(raw.dailySpend?.amount) && raw.dailySpend.amount >= 0 ? raw.dailySpend.amount : 0
       },
-      rescue: loadRelief(raw.rescue, ship.travelPlan, day),
+      rescue: loadRelief(raw.rescue, ship.travelPlan, day, ship.location),
       lastRescueDay: Number.isSafeInteger(raw.lastRescueDay) && raw.lastRescueDay >= 1 && raw.lastRescueDay <= day ? raw.lastRescueDay : null,
       totals: { income: 0, costs: 0, ...raw.totals },
       quarterStart: { income: 0, costs: 0, ...raw.quarterStart },

@@ -176,6 +176,7 @@ export function rivalShare(s, id) {
 // Hooks the contract board uses so posted jobs reflect the Reach as it is.
 export function contractWorld(s) {
   return {
+    regionalDispatch: s.setupChoices?.tiered && s.derelict?.status === 'rescued',
     companyCanPost: (id, type) => companyCanPost(s, id, type),
     laneOpen: (a, b) => laneOpen(s, a, b),
     destinations: (origin) => {

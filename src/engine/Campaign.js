@@ -1,3 +1,5 @@
+import { systemById } from '../data/systems.js';
+import { reserveBalance } from './CashPlan.js';
 import { specialistOf } from '../data/robotics.js';
 
 export const DAYS_PER_YEAR = 365;
@@ -95,6 +97,7 @@ function changesToWatch(s) {
     contests: new Set(s.getContestedRenewals().map(({ id, expiry }) => id + ':' + expiry)),
     circuits: Object.keys(s.freightCircuits).filter((id) => s.freightCircuits[id].active),
     bounties: new Set(Object.values(s.pirateProtection.posts).filter(({ offer }) => offer).map(({ route, offer }) => route + ':' + offer.due)),
+    losses: s.stats.destroyedShips ?? 0,
     defections: s.stats.bountyDefections ?? 0,
     station: new Map(Object.values(s.outposts.projects).map((project) => [project.port, { online: project.online,
       incident: project.incidents?.local, opened: project.station?.opened, landed: project.colony?.opened, canLand: canLand(s, project),
@@ -106,14 +109,48 @@ function changesToWatch(s) {
 
 // Advancing a season runs the ordinary daily simulation. Stop on new decisions,
 // not reminders that were already open when the owner authorized the wait.
-export function runSchedule(s, count) {
+const watchJobs = {
+  freight: ['Freight','Passenger','Emergency Delivery','Courier'],
+  survey: ['Survey','Scouting','Prospecting'],
+  security: ['Patrol','Escort','Bounty Hunt','Pirate Hunt']
+};
+
+export function watchQuote(s, role) {
+  if (!Object.hasOwn(watchJobs,role)) return {issue:'Choose a watch.'};
+  if (s.ship.travelPlan || s.ship.activeContract || s.taskFleetFor('flagship') || s.course || s.mining.hand)
+    return {issue:'Finish existing orders and release the flagship from formation first.'};
+  if (s.pendingEvent || s.pendingFleetCall || s.pendingCombat || s.isOver || s.status === 'won') return {issue:'Review the open decision first.'};
+  if (s.ship.integrity < 60 || s.getWageArrears().total || s.debtRecovery.opened)
+    return {issue:'Watch paused. Restore 60% hull, pay overdue crew and clear default.'};
+  const options = [];
+  const reserve = Math.max(reserveBalance(s), 7 * (s.dailyWages + s.fleetWages + s.officeDailyCosts));
+  for (const job of [...s.contractBoard.contracts,...s.getCommissionOffers()]) {
+    if (!watchJobs[role].includes(job.type) || systemById[job.destination]?.region !== s.currentSystem.region) continue;
+    const lead = s.recommendLead(job).name;
+    const q = s.getContractQuote({...job, jobLead:lead});
+    if (q.illegal || q.chance < 70 || (q.blocker && !/^Needs [0-9]+ fuel, have/.test(q.blocker))) continue;
+    const topUp = Math.max(0, q.fuel - s.ship.fuel);
+    const cost = q.wages + q.fuelCost + q.toll + q.provisionCost + q.robotCost + q.outcomes.expectedFines;
+    const margin = q.expected - cost;
+    if (q.fuel > s.getFuelCapacity() || margin < 250*q.days || s.company.cash - cost < reserve) continue;
+    options.push({job, lead, topUp, margin, days:q.days, chance:q.chance});
+  }
+  return options.sort((a,b)=>b.margin/b.days-a.margin/a.days)[0] ??
+    {issue:'No local job clears the odds, margin and cash reserve. Review the board or change ports.'};
+}
+
+// One explicit order lasts only until the review or next interruption.
+export function runSchedule(s, count, role = null) {
   if (!SCHEDULE_LENGTHS.includes(count)) return s.say('Choose 30, 90 or 365 days.', false);
+  if (role && (!Object.hasOwn(watchJobs,role) || count > 90)) return s.say('Choose a 30 or 90 day watch.', false);
   const start = s.day;
+  let dispatched = 0;
   const wreckReady = s.derelictReadyForLaunch;
   const before = changesToWatch(s);
   const ledger = { ...s.stats.lifetime };
   s.lastMessage = '';
   const risk = () => {
+    if ((s.stats.destroyedShips ?? 0) > before.losses) return 'Ship destroyed. Check Crew emergencies now for pod signals.';
     if (s.pendingCombat || s.pendingFleetCall || s.hasBlockingEvent) return 'A decision needs your attention.';
     if (!wreckReady && s.derelictReadyForLaunch) return 'The Petrel is ready to fly. Open the Derelict tab.';
     if (s.isOver || s.status === 'won') return s.lastMessage || 'The company reached a career outcome.';
@@ -154,17 +191,30 @@ export function runSchedule(s, count) {
   };
   let stop = null;
   for (let i = 0; i < count && s.canAdvance(); i += 1) {
+    if (role && (!s.ship.travelPlan || !dispatched)) {
+      const quote = watchQuote(s, role);
+      if (quote.issue) { stop = quote.issue; break; }
+      if (quote.topUp) {
+        const result = s.refuel(quote.topUp);
+        if (!result.ok) { stop = result.message; break; }
+      }
+      const order = s.acceptContract(quote.job.id, null, false, quote.lead);
+      if (!order.ok) { stop = order.message; break; }
+      dispatched++;
+    }
     const travelling = Boolean(s.ship.travelPlan);
     s.advanceDay();
-    stop = risk() ?? (travelling && !s.ship.travelPlan ? 'Your flagship reached port.' : null);
+    stop = risk() ?? (role && (s.pendingEvent || s.pendingReport || s.ship.integrity < 60 || s.getWageArrears().total)
+      ? 'Review the ship and incoming reports.' : null) ?? (!role && travelling && !s.ship.travelPlan ? 'Your flagship reached port.' : null);
     if (stop) break;
   }
   const elapsed = s.day - start;
   stop ??= elapsed ? 'Scheduled review reached.' : 'Resolve the open decision first.';
+  if (role) stop = 'Flagship ' + role + ' watch · ' + dispatched + ' accepted. ' + stop;
   if (elapsed) {
     const delta = (key) => (s.stats.lifetime[key] ?? 0) - (ledger[key] ?? 0);
-    s.scheduleReview = { start, end: s.day, requested: count, cashChange: s.company.cash - before.balance, receipts: delta('income'),
-      expenses: ['wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense'].reduce((total, key) => total + delta(key), 0), stop };
+    s.scheduleReview = { start, end: s.day, requested: count, cashChange: s.company.cash - before.balance, receipts: delta('income') + delta('tradeSell'),
+      expenses: ['wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense', 'tradeBuy'].reduce((total, key) => total + delta(key), 0), stop };
   }
   return s.say(`${careerDateLabel(s.day)} · ${elapsed} day${elapsed === 1 ? '' : 's'} advanced. ${stop}`, elapsed > 0);
 }

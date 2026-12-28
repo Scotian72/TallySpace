@@ -1,3 +1,4 @@
+import { requestPortFuel } from './FleetRelief.js';
 import { serviceExperience } from './CrewCareer.js';
 import { choosePolicy, stockPolicy } from './ResourcePlan.js';
 import { OUTPOST_RULES as R, OUTPOST_SITES } from '../data/frontierOutpost.js';
@@ -525,6 +526,26 @@ function loadAndLeave(s, project, entry, order, path) {
   return null;
 }
 
+// Quote the burn still owed on the active leg, then every leg back to staging.
+export function remainingSupplyFuel(s, entry) {
+  const plan = entry.ship.travelPlan;
+  const project = assignedProject(s, entry.id);
+  const order = project?.orders[entry.id];
+  if (!plan || !['deliver','return'].includes(order?.phase)) return null;
+  const path = shipRoute(project.port);
+  const i = path.indexOf(plan.to);
+  if (i < 0) return null;
+  const view = Fleet.fleetView(s, entry);
+  const rest = order.phase === 'return' ? path.slice(0,i+1).reverse()
+    : [...path.slice(i), ...path.slice(0,-1).reverse()];
+  let cost = plan.daysRemaining * view.getDailyFuelBurn();
+  for (let j = 1; j < rest.length; j++) {
+    const from = rest[j-1], to = rest[j];
+    cost += view.getVoyageFuel(view.getVoyageDays(laneDays(systemById[from],systemById[to])) + travelDelay(view,from,to));
+  }
+  return { cost, aboard: entry.ship.fuel + (order.reserve || 0) };
+}
+
 export function runOutpostShip(s, entry) {
   const project = assignedProject(s, entry.id);
   const order = project?.orders[entry.id];
@@ -594,6 +615,7 @@ export function runOutpostShip(s, entry) {
   if (!to) return hold('Waiting for an open course to the staging port.');
   const plan = Fleet.planFleetLeg(s, entry, to, laneDays(systemById[from], systemById[to]), null,
     { frontier: order.phase !== 'load', reserveFloor: reserveBalance(s) });
+  if (plan.shortFuel) requestPortFuel(s, entry, plan.shortFuel);
   if (plan.blocker) return hold(plan.blocker);
   Fleet.launchFleetLeg(s, entry, plan);
   project.spending += plan.cost;
@@ -705,6 +727,29 @@ function advanceProject(s, project) {
   Industry.advanceIndustry(s, project, caps, (line) => note(s, project, line));
   Incidents.advanceIncidents(s, project, (line) => note(s, project, line));
   Colony.advanceColony(s, project, (line) => note(s, project, line), caps);
+}
+
+// Estimate the gross value of one collection without reserving goods or cash.
+// Avoid counting escrow, orders already booked, or resident stores as new sales.
+export function siteStatements(s) {
+  return Object.values(s.outposts.projects).filter(project => project.opened).map(project => {
+    const book = Accounts.accountsView(project, s.day);
+    const cargo = Commerce.quoteShipment(project, 48);
+    const offer = Commerce.deliveryValue(cargo);
+    const health = project.colony?.opened ? project.colony.health : null;
+    let advice;
+    if (project.arrears) advice = 'Clear overdue upkeep to restore service.';
+    else if (!project.online) advice = 'Restore service before dispatching another load.';
+    else if (project.colony?.shortages?.length) advice = 'Restock ' + project.colony.shortages.join(', ') + ' before expanding.';
+    else if (!project.station?.opened) advice = 'Budget for the depot until orbital production opens.';
+    else if (!project.colony?.opened) advice = 'Use the orbital factory to sell surplus parts before settlement.';
+    else if (!project.commerce?.enabled) advice = 'Check the supply agreement before sending a ship.';
+    else if (!Commerce.buyerAvailable(project)) advice = 'Buyer funds are committed. Look for a different outlet.';
+    else if (!offer) advice = 'No saleable surplus matches current demand. Combine the trip with an inbound delivery.';
+    else advice = 'Compare the gross order with freight costs before dispatching.';
+    return { name: systemById[project.port].short, port: project.port, book, health, advice,
+      arrears: project.arrears, offer, cargo: Commerce.shipmentText(cargo) };
+  }).sort((a,b) => b.arrears - a.arrears || a.book.net - b.book.net);
 }
 
 export function outpostView(s) {

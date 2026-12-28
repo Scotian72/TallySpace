@@ -137,7 +137,7 @@ export const EVENTS = [
     title: 'Stowaway',
     text: ({ ctx }) => `${ctx.crewA} finds a teenager curled up behind the water recyclers, half-frozen and clutching a toolkit. They say they're good with engines and need to get out of ${ctx.here}.`,
     options: [
-      { label: 'Offer them a job', hint: 'Adds a crew member', requires: (s) => (s.hasOpenBunk() ? null : 'No bunk free'), effects: { recruit: true, morale: 3 }, text: () => 'You hand them a jumpsuit and put them on the maintenance rota. They work harder than anyone aboard.' },
+      { label: 'Offer them a job', hint: 'Permanent hire · daily wages and a berth until they leave', requires: (s) => (s.hasOpenBunk() ? null : 'No bunk free'), effects: { recruit: true, morale: 3 }, text: () => 'You hand them a jumpsuit and put them on the maintenance rota. They work harder than anyone aboard.' },
       { label: 'Drop them at the next station', hint: 'Small fuel cost, the kind thing to do', effects: { fuel: -2, rep: 2 }, text: () => 'You find them a bunk at the next stop and slip them enough Galactic Tallies for a week. They promise to pay you back.' },
       { label: 'Turn them in', hint: 'Bounty from station security', effects: { cash: 500, morale: -6 }, text: () => 'Station security pays a 500 GT finder\'s fee. The crew doesn\'t talk to you for a while.' }
     ]

@@ -159,6 +159,7 @@ function advance(count) {
 const handlers = {
   render: () => render(),
   'advance-1': () => advance(1),
+  'work-watch': role => commit(session.runSchedule(30, role)),
   'advance-schedule': () => commit(session.runSchedule(Number(document.getElementById('schedule-days').value))),
   'campaign-pace': () => commit(session.adoptLongCampaign()),
   'advance-10': () => {

@@ -6,11 +6,23 @@ import { formatTallies, formatSignedTallies } from '../currency.js';
 import { FLEET_CALLS, fleetCallsById, TEMPERAMENTS, temperamentOf, DISPUTE_REASONS } from '../data/fleetCalls.js';
 import { noteInjury } from './Growth.js';
 import { FLEET_RULES as F } from '../data/shipyard.js';
+import { remainingSupplyFuel } from './FrontierOutpost.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
 import { modValue } from './Modifiers.js';
 import { securityOf } from './Reach.js';
 import { fleetView, getFleetShip, report, spend, earn, promoteCaptain } from './Fleet.js';
+
+export function distressFuel(s, entry) {
+  if (!entry?.ship.travelPlan) return null;
+  const fx = fleetCallsById['fleet-distress'].options[0].effects;
+  const burn = fleetView(s, entry).getDailyFuelBurn();
+  const route = remainingSupplyFuel(s, entry);
+  const cost = -Math.round(fx.fuel * DIFFICULTIES[s.difficulty].eventSeverity) + burn * fx.delay;
+  const margin = (route?.aboard ?? entry.ship.fuel) - (route?.cost ?? entry.ship.travelPlan.daysRemaining * burn) - cost;
+  return { margin, hint: cost + ' fuel including the delay · ' + (margin < 0 ? 'short by ' + -margin : margin + ' spare')
+    + (route ? ' on return to staging' : ' at next stop') };
+}
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
@@ -116,6 +128,7 @@ export function startFleetCall(s, entry, callId, origin = null, ctx = null) {
   });
   let recommended = call.options.findIndex((o, i) => !options[i].disabledReason && (o.rec ?? []).includes(temperament));
   if (recommended < 0) recommended = options.findIndex((o) => !o.disabledReason);
+  if (callId === 'fleet-distress' && recommended === 0 && distressFuel(s, entry)?.margin < 0 && !options[1].disabledReason) recommended = 1;
   options.forEach((o, i) => { o.recommended = i === recommended; });
   entry.lastCallDay = s.day;
   entry.callHistory = [...(entry.callHistory ?? []), call.id].slice(-6);

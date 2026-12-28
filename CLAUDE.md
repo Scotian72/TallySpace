@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.11.** [Tactical plot](docs/TACTICAL-PLOT-v3.7.11.md) covers flagship movement, projected firing arcs and simultaneous fire. Run `node tools/run-tests.mjs --suites=TPX,CMDX,FB,BCD` and `node tools/combat-trials.mjs --plot`. Projection is pure. The browser replays the committed frame and never rolls damage. Quick orders and remote combat retain their existing range model.
+**Current build, v3.7.12.** [Ship loss and company operations](docs/SHIP-LOSS-v3.7.12.md) covers combat losses, pods, port fuel relief, delegation and operating results. Run node tools/run-tests.mjs --suites=LOSS and node tools/run-loss-trials.mjs.
+
+**V3.7.11.** [Tactical plot](docs/TACTICAL-PLOT-v3.7.11.md) covers flagship movement, projected firing arcs and simultaneous fire. Run `node tools/run-tests.mjs --suites=TPX,CMDX,FB,BCD` and `node tools/combat-trials.mjs --plot`. Projection is pure. The browser replays the committed frame and never rolls damage. Quick orders and remote combat retain their existing range model.
 
 **v3.7.10.** [Combat command](docs/COMBAT-COMMAND-v3.7.10.md) covers independent combat and boarding orders. Run `node tools/run-tests.mjs --suites=CMDX,FB,BCD,RB` and `node tools/combat-trials.mjs`. Use GameSession.captainStep for one delegated action. Previews must never advance RNG. Keep elapsed time in the browser only, and keep remote fleet contacts on game days.
 

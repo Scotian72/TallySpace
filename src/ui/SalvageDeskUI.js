@@ -115,7 +115,7 @@ function incident(s, row) {
     ${row.people.length ? `<ul class="intel-evidence">${row.people.map((person) => `<li class="intel-person">${avatar(person, 40)}
       <div><strong>${esc(person.name)}</strong><br><small>${labels[person.fate]}</small></div></li>`).join('')}</ul>` : ''}
     ${row.phase === 'pods' ? `<p class="warning">Pod air through day ${row.due}.${row.sightDay ? ` Other ships may reach them on day ${row.sightDay}.` : ''}</p>
-      ${action('rescue', 'Recover pods with the flagship', row.rescueBlocker)}
+      ${action('rescue', row.from === row.to ? `Recover local pods · ${s.getDailyFuelBurn()} fuel` : 'Recover pods with the flagship', row.rescueBlocker)}
       ${row.rescueBlocker ? `<p class="subtext">${esc(row.rescueBlocker)}</p>` : ''}
       ${row.responders.map((responder) => `<p>${action('send', `Send ${responder.name} · ETA day ${responder.due}`, responder.blocker, responder.id)}
         ${esc(responder.blocker ?? '')}</p>`).join('')}

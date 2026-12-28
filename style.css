@@ -1514,3 +1514,18 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
   .tp-orders button,.tp-wide .helm-control button,.tp-roster button {min-height:42px}
   .tp-orders input,.tp-orders select {font-size:1rem}
 }
+
+.office-transfer label, .office-transfer select { min-width: 0; width: 100%; max-width: 100%; }
+
+.roster-tools { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; padding:.8rem 0; font-weight:bold }
+.roster-tools input { min-width:0; max-width:100%; flex:1; padding:.65rem }
+.crew-list > [hidden], .fleet-list > [hidden] { display:none }
+.watch-row { border:1px solid var(--line); background:var(--panel); border-radius:10px; overflow-wrap:anywhere }
+.watch-row summary { cursor:pointer; padding:12px; line-height:1.65 }
+.watch-row summary > span:last-child { display:block; margin-left:1.2rem }
+.watch-row summary svg { vertical-align:middle }
+.watch-person { margin:0; padding:0; list-style:none }
+.grade--F { color:#fc947d }
+
+#hq-watch { margin-block: 1rem; padding: 0 12px 10px; }
+.watch-offer { padding: 10px 0; border-top: 1px solid var(--line); }

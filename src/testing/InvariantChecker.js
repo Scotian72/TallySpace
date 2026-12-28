@@ -189,7 +189,7 @@ function checkDerelict(session, failures) {
   } else if (d.crew.length) failures.push('A work party is left aboard a derelict that is no longer adrift');
   const names = [...session.company.crew, ...session.fleet.flatMap((e) => e.crew), ...d.crew].map((c) => c.name);
   if (new Set(names).size !== names.length) failures.push('Two people in the company share a name (work party included)');
-  if (d.status === 'rescued' && session.ship.templateId === 'skiff' && session.stats.shipsOwned === 2) failures.push('Rescued, but still flying the skiff');
+  if (d.status === 'rescued' && session.ship.templateId === 'skiff' && session.stats.shipsOwned === 2 && !session.stats.flagshipsLost) failures.push('Rescued, but still flying the skiff');
 }
 
 // Officer posts and written characters.
@@ -274,7 +274,7 @@ function checkFleet(session, failures) {
     if (!isFiniteNumber(e.totals.income) || !isFiniteNumber(e.totals.costs)) failures.push(`${tag}: ledger is not a number`);
     if ((e.orders.spendLimit !== null && !CAPTAIN_SPENDING_LIMITS.includes(e.orders.spendLimit))
       || !Number.isSafeInteger(e.dailySpend.amount) || e.dailySpend.amount < 0) failures.push(`${tag}: invalid captain spending orders`);
-    if (e.rescue && !loadRelief(e.rescue, ship.travelPlan, session.day)) failures.push(`${tag}: invalid distress call`);
+    if (e.rescue && !loadRelief(e.rescue, ship.travelPlan, session.day, ship.location)) failures.push(`${tag}: invalid distress call`);
     e.crew.forEach((c) => { if (c.morale < 0 || c.morale > 100 || c.fatigue < 0 || c.fatigue > 100) failures.push(`${tag}: ${c.name} morale/fatigue out of range`); });
     everyone.push(...e.crew);
   });

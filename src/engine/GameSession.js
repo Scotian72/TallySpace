@@ -57,7 +57,7 @@ import * as Demand from './Demand.js';
 import { specialistOf } from '../data/robotics.js';
 import * as ServiceRoutes from './ServiceRoutes.js';
 import * as SupplyChain from './SupplyChain.js';
-import { resolveFleetCall } from './FleetCalls.js';
+import { distressFuel, resolveFleetCall } from './FleetCalls.js';
 import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
 import * as Officers from './Officers.js';
@@ -537,6 +537,12 @@ export default class GameSession {
         if (Array.isArray(result.changes)) result.changes = result.changes.map(updateSavedCurrency);
       }
     }
+    const call = s.pendingFleetCall;
+    if (call?.id === 'fleet-distress' && call.recommended === 0 && call.options[1] && !call.options[1].disabledReason
+        && distressFuel(s, s.getFleetShip(call.entryId))?.margin < 0) {
+      call.recommended = 1;
+      call.options.forEach((opt, i) => { opt.recommended = i === 1; });
+    }
     if (!s.stats.quarterStart) s.stats.quarterStart = s.quarterSnapshot();
     if (!s.recruitSystem && !s.ship.travelPlan) s.recruitSystem = s.ship.location;
     return s;
@@ -712,6 +718,19 @@ export default class GameSession {
     let total = 0;
     for (let d = Math.max(1, this.day - window + 1); d <= this.day; d += 1) total += this.ledger[d]?.[key] ?? 0;
     return total;
+  }
+
+  cashWatch() {
+    const days = Math.min(30, this.day);
+    const sum = key => this.getRecentSum(key, days);
+    const net = sum('income') + sum('tradeSell') - sum('tradeBuy') - sum('wages')
+      - sum('repair') - sum('fuel') - sum('fees') - sum('loan') - sum('otherExpense');
+    const owing = this.getWageArrears().total;
+    const available = this.company.cash - owing;
+    const payroll = this.dailyWages + this.fleetWages + this.officeDailyCosts;
+    const short = Math.max(0, this.ship.minCrew - this.activeCrew().length);
+    return { days, net, owing, short, payroll,
+      runway: net < 0 ? Math.floor(Math.max(0, available) * days / -net) : null };
   }
 
   get currentSystem() { return systemById[this.ship.location]; }
@@ -900,7 +919,11 @@ export default class GameSession {
   // Officers grow in their post's skill; `focus` overrides (mentoring).
   grantXp(crewMember, amount, focus = null, source = 'Shipboard experience', { shore = false } = {}) {
     const mult = (shore ? 1 : this.mod('xpMult')) * modValue(personalEffects(crewMember), 'xpMult');
-    const xp = Math.max(0, Math.round(amount * mult));
+    // Preserve early promotions and formal instruction. Repeating routine
+    // work teaches veterans less than taking a specialist course.
+    const veteran = !shore && this.campaignPace === 'long' && crewMember.level >= 5;
+    const rate = veteran ? 1 / (1 + (crewMember.level - 4) * .7) : 1;
+    const xp = Math.max(0, Math.round(amount * mult * rate));
     if (!Number.isFinite(xp) || xp === 0) return;
     CrewCareer.recordXp(this, crewMember, xp, source);
     const skill = CrewCareer.xpFocus(crewMember, this.ship, focus);
@@ -970,12 +993,22 @@ export default class GameSession {
   }
   plotCourse(to) { return Course.plotCourse(this, to); }
   scoutCourse(index) { return Course.gullScout(this, index); }
+  surveyPreparation(corridor) {
+    const port = systemById[corridor.local];
+    const missing = corridor.sites.filter(id => !corridor.fixes.some(f => f.site === id));
+    const sectors = port.connectedSystems.filter(id => !systemById[id].wild && this.laneOpen(port.id,id))
+      .flatMap(id => Course.lanePlaces(port.id,id).filter(site => missing.includes(site))
+        .map(site => port.short + ' → ' + systemById[id].short + ' · ' + Course.placeName(site)));
+    return SurveyCharts.preflight(this) + (sectors.length ? ' Sweep on ' + sectors.slice(0,2).join(' or ') + '.' : ' Check survey sites on nearby lanes.');
+  }
+
   getSurveyRegionView(region) { return SurveyCharts.surveyRegionView(this, region).map((corridor) => ({
     ...corridor, expedition: SurveyExpeditions.expeditionView(this, corridor, region)
   })); }
   getSurveyAssignment(shipId) { return SurveyExpeditions.assignment(this, shipId); }
   getLongRoadView() { return LongRoad.longRoadView(this); }
   getTerritoryView() { return Uncharted.territoryView(this); }
+  getSiteStatements() { return Outpost.siteStatements(this); }
   getOutpostView() { return Outpost.outpostView(this); }
   getOutpostAssignment(id) { return Outpost.assignment(this, id); }
   outpostAction(action, value) { return this.guard() ?? Outpost.outpostAction(this, action, value); }
@@ -1946,6 +1979,23 @@ export default class GameSession {
     return best;
   }
 
+  // Assume immediate empty return and one week at home. The outward fuel
+  // is already in the tank on ready-to-fly jobs. Charge new purchases only.
+  roundTripCash(contract, quote = this.getContractQuote(contract)) {
+    const { origin, destination } = contract;
+    const back = this.getVoyageDays(this.laneDays(systemById[destination], systemById[origin]));
+    const fuel = this.getVoyageFuel(back);
+    const buy = Math.max(0, fuel - Math.max(0, this.ship.fuel - quote.fuel));
+    const returnBill = buy * this.fuelPriceAt(destination) + Regions.tollFor(this,destination,origin)
+      + Robotics.voyageCost(this, back) + Watches.rationEstimate(this, this.ship, back);
+    const days = quote.days + back;
+    const fixed = this.getCashProjection(days + 7).total - days * this.getDockFee();
+    const costs = fixed + quote.toll + quote.provisionCost + quote.robotCost + returnBill + this.getWageArrears().total;
+    const base = this.company.cash - costs;
+    return { back, fuel, buy, returnBill, expected: base + quote.expected - quote.outcomes.expectedFines,
+      failed: base + quote.advance - quote.outcomes.patrolFine - quote.outcomes.caughtFine };
+  }
+
   getContractQuote(contract) {
     return { ...this.getContractEconomics(contract), blocker: this.getContractBlocker(contract) };
   }
@@ -2262,12 +2312,15 @@ export default class GameSession {
   advanceDays(count = 1) {
     for (let i = 0; i < count; i += 1) {
       if (!this.canAdvance()) break;
+      const losses = this.stats.destroyedShips;
       this.advanceDay();
+      if (this.stats.destroyedShips !== losses) break;
     }
     return this.day;
   }
 
-  runSchedule(days) { return Campaign.runSchedule(this, days); }
+  runSchedule(days, role = null) { return Campaign.runSchedule(this, days, role); }
+  watchQuote(role) { return Campaign.watchQuote(this, role); }
   getCrewAge(person) { return Campaign.careerAge(this, person); }
   adoptLongCampaign() {
     const blocker = this.guard();

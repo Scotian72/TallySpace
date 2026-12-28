@@ -132,7 +132,7 @@ export function commissionOffers(s, fullOnly = false) {
           * specialtyRate * standingRate * (1 + rng.int(-5, 5) / 100));
         if (s.setupChoices?.tiered) {
           // Underwriters pay for new chart data. Recovery work includes a breaker yard commission.
-          const rate = { salvager: .91, hunter: .87, surveyor: 1.06, shadow: type === 'Piracy' ? 1.34 : 1.19 }[kind] ?? 1;
+          const rate = { salvager: .91, hunter: .97, surveyor: 1.06, shadow: type === 'Piracy' ? 1.34 : 1.19 }[kind] ?? 1;
           job.payout = Math.round(job.payout * rate) + (gates.length ? 4600 : 0);
         }
         job.notes = specialtyRate > 1 ? ['Local specialty funding · +8%'] : [];

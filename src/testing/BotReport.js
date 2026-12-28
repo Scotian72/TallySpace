@@ -178,6 +178,9 @@ export function finalizeBotReport(report, session) {
   report.remoteRelief = (session.stats.fleetCombatRelief ?? 0) - report.startStats.fleetRelief;
   report.remoteSupport = (session.stats.fleetSupportDispatches ?? 0) - report.startStats.fleetSupport;
   report.publicRescues = publicRescues(session) - report.startPublicRescues;
+  report.destroyedShips = session.stats.destroyedShips ?? 0;
+  report.crewDeaths = session.stats.crewDeaths ?? 0;
+  report.flagshipsLost = session.stats.flagshipsLost ?? 0;
   report.fightLine = Object.entries(report.fights ?? {}).map(([k, n]) => `${k[0]}${n}`).join(',');
   const tr = session.stats.trade ?? {};
   report.tradeProfit = Math.round(tr.profit ?? 0);

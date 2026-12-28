@@ -71,7 +71,13 @@ function markDead(s, record, row, why) {
 }
 
 export function destroyTowShip(s, entry, from, to) {
-  if (!s.fleet.includes(entry)) return null;
+  return loseCompanyHull(s, entry, from, to);
+}
+
+// The flagship's evacuees are transferred before the remaining crew roll for pods.
+export function loseCompanyHull(s, entry, from, to) {
+  const flagship = entry.id === 'flagship';
+  if (!flagship && !s.fleet.includes(entry)) return null;
   const ship = entry.ship;
   const day = s.day;
   const record = { id: s.crewDisasters.next++, name: ship.name, registry: ship.registry ?? '', from, to, day,
@@ -83,9 +89,18 @@ export function destroyTowShip(s, entry, from, to) {
   s.crewDisasters.cases = [...s.crewDisasters.cases.filter((row) => row.phase !== 'closed'),
     ...s.crewDisasters.cases.filter((row) => row.phase === 'closed').slice(0, 36)];
   noteLossWreck(s, ship, from, to);
-  clearSoldCraft(s, entry);
+  if (!flagship) clearSoldCraft(s, entry);
   clearRecoveryHull(s, entry.id);
+  const group = s.taskFleetFor(entry.id);
+  if (group?.run?.job) group.run.job.combatLoss = 2;
   detachLostShip(s, entry.id);
+  if (group && !group.members.length) {
+    group.run = null;
+    group.order = null;
+  }
+  for (const other of s.fleet) {
+    if (other.rescue?.helperId === entry.id) other.rescue.helperId = null;
+  }
   s.fleet = s.fleet.filter((other) => other !== entry);
   s.fleetFollowUps = s.fleetFollowUps.filter((row) => row.entryId !== entry.id);
   if (s.pendingFleetCall?.entryId === entry.id) s.pendingFleetCall = null;
@@ -167,11 +182,12 @@ function inLane(plan, record) {
 }
 
 function flagshipBlocker(s, record) {
-  if (record.phase !== 'pods' || !inLane(s.ship.travelPlan, record)) return 'Fly the marked lane while the pods still have air.';
+  const local = record.from === record.to && !s.ship.travelPlan && s.ship.location === record.from;
+  if (record.phase !== 'pods' || (!local && !inLane(s.ship.travelPlan, record))) return 'Fly the marked lane while the pods still have air.';
   if (carrierPodPickup(s, record.id)) return 'A Gull has reached these pods and is returning to its carrier.';
   const slots = unrecovered(record).length * reserve;
   if (holdFree(s) < slots) return `Free ${slots} hold units for the pod passengers.`;
-  if (s.ship.fuel < s.getDailyFuelBurn() * (s.ship.travelPlan.daysRemaining + 1)) return 'Leave enough fuel for the extra rescue day.';
+  if (s.ship.fuel < s.getDailyFuelBurn() * ((s.ship.travelPlan?.daysRemaining ?? 0) + 1)) return 'Leave enough fuel for the extra rescue day.';
   return null;
 }
 
@@ -180,7 +196,7 @@ function responderQuote(s, record, entry) {
     || s.getOtherRegularDuty(entry.id) || s.getMiningAssignment(entry.id) || s.getSurveyAssignment(entry.id) || s.taskFleetFor(entry.id)) return null;
   if (carrierPodPickup(s, record.id)) return null;
   const from = entry.ship.location;
-  if (![record.from, record.to].includes(from)) return null;
+  if (record.from === record.to || ![record.from, record.to].includes(from)) return null;
   const to = from === record.from ? record.to : record.from;
   if (isGateLane(from, to) || !inhabited(to) || isHostile(s, to)) return null;
   const view = Fleet.fleetView(s, entry);
@@ -324,6 +340,12 @@ export function disasterAction(s, action, id, target) {
   if (action === 'rescue') {
     const why = flagshipBlocker(s, record);
     if (why) return s.say(why, false);
+    if (!s.ship.travelPlan) {
+      s.ship.fuel -= s.getDailyFuelBurn();
+      const text = 'You brought the survivors of ' + record.name + ' to ' + short(record.from) + '.';
+      collect(s, record, record.from, text);
+      return s.say(text);
+    }
     s.ship.travelPlan.daysRemaining++;
     s.ship.travelPlan.totalDays++;
     Object.assign(record, { phase: 'aboard', due: null, responder: null });

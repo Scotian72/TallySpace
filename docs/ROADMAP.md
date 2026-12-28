@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.11)
+## 1. Where things stand (v3.7.12)
+
+[Combat losses and company operations](SHIP-LOSS-v3.7.12.md) covers evacuation, delegated work, recovery and the cash outlook. Next, address security crews losing minimum staffing and the cost of maintaining two settlements.
 
 [Tactical plot](TACTICAL-PLOT-v3.7.11.md) models one turn of travel, screening and simultaneous fire at a time. The next useful extension is independent hostile tracks with separate firing solutions and uncertain identification.
 

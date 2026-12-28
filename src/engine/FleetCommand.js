@@ -876,7 +876,7 @@ export function advanceTaskFleets(s) {
     if (group.run) {
       if (s.pendingCombat?.formation?.id === group.id) continue;
       if (group.run.contact?.fight) Remote.advanceContact(s, group);
-      if (group.run.contact?.fight) continue;
+      if (!group.run || group.run.contact?.fight) continue;
       if (from === group.run.to) {
         settleGroup(s, group);
         for (const { id } of group.members) {

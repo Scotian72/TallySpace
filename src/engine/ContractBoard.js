@@ -53,6 +53,24 @@ export default class ContractBoard {
     const featured = needed && this.frontierBrief(day, origin, reputation, world);
     if (featured) this.contracts.unshift(featured);
     for (let i = Number(Boolean(featured)); i < needed; i += 1) this.contracts.push(this.generateContract(day, origin, reputation, world));
+    if (world?.regionalDispatch && needed) {
+      // A short feeder sailing to a maintained neighbour. It competes for
+      // the same port funds as other public postings, including the advance.
+      const ports = world.destinations(origin).map(id => this.systemsById[id])
+        .filter(p => p && !p.wild && p.region === origin.region)
+        .sort((a,b) => laneDays(origin,a) - laneDays(origin,b));
+      const inSeason = (Math.floor(day / 5) + origin.id.length) % 3 !== 0;
+      if (ports.length && inSeason && !this.contracts.some(c => c.feeder)) {
+        const to = ports[Math.floor(day / 5) % Math.min(2,ports.length)];
+        const job = this.generateContract(day, origin, reputation, world, {to:to.id, kind:'Freight'});
+        delete job.companyId;
+        job.feeder = true;
+        job.durationDays = laneDays(origin,to);
+        job.payout = Math.round((1550 + job.durationDays * 1750 + job.risk * 22) * (0.9 + reputation / 400));
+        job.notes = [...job.notes, 'Regional feeder · public port budget'];
+        this.contracts.push(job);
+      }
+    }
   }
 
   frontierBrief(day, origin, reputation, world) {
