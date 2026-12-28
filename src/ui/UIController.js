@@ -1,3 +1,4 @@
+import { plotConsole, plotInput, playTurn } from './TacticalUI.js';
 import { helm, standingPanel, boardingAlert } from './CommandUI.js';
 import { recordPanel } from './CompanyRecordUI.js';
 // Renders a GameSession into the page. Buttons carry data-action attributes;
@@ -407,6 +408,10 @@ export default class UIController {
       if (!target || target.disabled) return;
       if (target.tagName === 'SELECT' || target.tagName === 'INPUT') return;
       e.preventDefault();
+      if (target.dataset.action === 'tp-point') {
+        plotInput(this,'point',target.dataset.arg,target,e);
+        return;
+      }
       this.dispatch(target.dataset.action, target.dataset.arg, target);
     });
     document.addEventListener('submit', (e) => {
@@ -542,6 +547,14 @@ export default class UIController {
         dest.scrollIntoView({ block: 'start' });
         dest.focus({ preventScroll: true });
       }
+      return;
+    }
+    if (action === 'tp-replay') {
+      playTurn(target.closest('.modal'), this.previousTurn);
+      return;
+    }
+    if (action?.startsWith('tp-')) {
+      plotInput(this,action.slice(3),arg,target);
       return;
     }
     if (action === 'command-order') {
@@ -5696,8 +5709,12 @@ export default class UIController {
       this.modalHtml = html;
       const orderFocus = document.activeElement?.dataset.action === 'battle-order' ? document.activeElement.dataset.ship : null;
       const settingsOpen = root.querySelector('[data-contact-options]')?.open;
-      const scroll = root.querySelector('.modal--combat')?.scrollTop;
+      const scroll = s.tacticalPlayback ? 0 : root.querySelector('.modal--combat')?.scrollTop;
       root.innerHTML = html;
+      if (s.tacticalPlayback) {
+        playTurn(root, s.tacticalPlayback);
+        s.tacticalPlayback = null;
+      }
       if (html) {
         const selected = orderFocus && Array.from(root.querySelectorAll('[data-action="battle-order"]')).find((el) => el.dataset.ship === orderFocus);
         (selected || root.querySelector('button:not([disabled])'))?.focus({ preventScroll: true });
@@ -5732,6 +5749,11 @@ export default class UIController {
   // A fight, one round at a time.
   combatModal(s) {
     const v = s.getCombatView();
+    if (this.plotContact !== s.pendingCombat) {
+      this.plotContact = s.pendingCombat;
+      this.previousTurn = null;
+    }
+    if (s.tacticalPlayback) this.previousTurn = s.tacticalPlayback;
     const captives = v.rescueCase ? s.getCrewRescueBattleNames(v.rescueCase) : [];
     const meter = (label, value, max = 100, cls = '') => `<div class="cm-meter"><span>${esc(label)}</span><div class="bar ${cls}"><span style="width:${Math.max(0, Math.min(100, (value / max) * 100)).toFixed(0)}%"></span></div><b>${Math.round(value)}</b></div>`;
     const stakes = captives.length ? 'Force a surrender to open a boarding window. If the cutter escapes, it takes the surviving captives with it. Heavy hull damage risks killing them.'
@@ -5761,11 +5783,14 @@ export default class UIController {
         : craft.status === 'out' ? `<button type="button" class="btn-ghost" data-action="combat-recall" data-arg="${esc(craft.id)}|${esc(craft.carrier)}">Recall ${esc(craft.name)}</button>` : ''}
       ${craft.status === 'ready' && craft.blocker ? `<p class="subtext">${esc(craft.blocker)}</p>` : ''}
     </li>`).join('');
-    return `<div class="modal modal--wide modal--combat" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    return `<div class="modal modal--wide modal--combat ${v.plot ? 'tp-wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-kicker">${icon('route')} Fight · round ${v.round} of 8 · ${v.range === 'close' ? 'close range' : 'long range'}</div>
       <h2 id="modal-title">${esc(v.name)} <span class="subtext">${esc(v.ships)} · threat ${v.threat}</span></h2>
       ${captives.length ? `<p class="warning">Crew aboard the cutter: ${esc(captives.join(' · '))}</p>` : ''}
       ${helm(s, v, esc)}
+      ${v.plot ? plotConsole(s,v,sorties,esc,this.previousTurn) : `<button type="button" class="tp-open" data-action="tp-open">
+        <svg aria-hidden="true" viewBox="0 0 64 42"><g stroke="currentColor" fill="none"><circle cx="27" cy="21" r="19"/><circle cx="27" cy="21" r="12"/><path d="M27 21L46 5L44 24Z" fill="currentColor" opacity=".4"/><path d="M4 21H52M27 0V42"/></g><circle fill="#ff896b" cx="38" cy="14" r="3"/></svg>
+        <span><b>Plot tactical battle</b><small>Set courses, check firing arcs and resolve simultaneous volleys for this fight.</small></span><b>›</b></button>`}
       <div class="cm-sides">
         <div class="cm-side"><h3>${esc(s.ship.name)}</h3>
           ${meter('Hull', v.me.hull, 100, v.me.hull <= 40 ? 'bar--bad' : '')}${meter('Guns', v.me.guns, 75)}${meter('Drive', v.me.drive)}
@@ -5775,7 +5800,7 @@ export default class UIController {
           ${meter('Hull', v.enemyHull, 100, v.enemyHull <= ENEMY_BREAK_HINT ? 'bar--bad' : '')}${meter('Guns', v.enemyGuns, 75)}${meter('Drive', v.enemyDrive)}
           <p class="subtext">${esc(v.enemyInfo.blurb)}</p></div>
       </div>
-      ${this.battleFormationPanel(v.battle)}
+      ${v.plot ? '' : `${this.battleFormationPanel(v.battle)}
       <div class="cm-log">${v.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>
       ${sorties ? `<section class="combat-flight-deck" aria-label="Flight deck">
         <h3>Flight deck</h3><ul>${sorties}</ul>
@@ -5785,8 +5810,9 @@ export default class UIController {
           v.me.wingSensors ? 'Gull improving targeting and escape odds' : ''
         ].filter(Boolean).join(' · ')}</p>` : ''}
       </section>` : ''}
+      `}
       ${stakes ? `<p class="subtext">${esc(stakes)} Below ${25}% hull you have to give up.</p>` : ''}
-      <div class="event-options cm-tactics">${tactics}</div>
+      ${v.plot ? '' : `<div class="event-options cm-tactics">${tactics}</div>`}
     </div>`;
   }
 

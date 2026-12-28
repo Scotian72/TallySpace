@@ -344,6 +344,15 @@ function checkCourse(session, failures) {
   if (f) {
     if (session.pendingEvent) failures.push('A fight and an event at once');
     if (!(f.enemyHull >= 0 && f.enemyHull <= 100) || !(f.enemyGuns >= 0) || !(f.enemyDrive >= 0 && f.enemyDrive <= 100)) failures.push('Fight state out of range');
+    if (f.plot) {
+      const ids = ['flagship', ...(f.formation?.members ?? []).map(m => m.id)];
+      if (!ids.includes(f.plot.selected) || !f.plot.ships.flagship || Object.keys(f.plot.ships).some(id => !ids.includes(id)))
+        failures.push('Unexpected ship in tactical plot');
+      for (const t of [f.plot.enemy, ...Object.values(f.plot.ships)]) {
+        if (![t.x,t.y,t.angle,t.vx,t.vy].every(Number.isFinite) || t.x < 32 || t.x > 768 || t.y < 30 || t.y > 370)
+          failures.push('Invalid tactical position');
+      }
+    }
     if (f.round < 1 || f.round > 8) failures.push('Fight round out of range');
   }
 }

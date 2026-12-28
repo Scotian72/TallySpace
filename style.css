@@ -1442,3 +1442,75 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .helm-control.on-watch button:first-child {background:var(--gold);color:var(--bg)}
 .helm-control > button {display:block;margin-top:.55rem}
 [data-cutter-id],#hq-standing {scroll-margin-top:6rem}
+
+/* Local tactical display */
+.tp-open {width:100%;display:flex;gap:1rem;align-items:center;text-align:left;padding:.7rem 1rem;background:linear-gradient(105deg,#0e3a49,#11233e);border:1px solid #227786;color:#77f3dd}
+.tp-open svg {width:56px;flex:none}
+.tp-open span {flex:1}
+.tp-open small,.tp-roster small {display:block;color:#b4cce0;margin-top:.21rem;font-weight:400}
+.tp-open>b {font-size:1.5rem}
+.modal.tp-wide {width:min(1110px,100%);padding:1rem 1.2rem;animation:none}
+.tp-wide h2 {margin:0;font-size:1.23rem}
+.tp-wide .helm-control {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem .9rem;padding:.4rem .65rem}
+.tp-wide .helm-control .controls,.tp-wide .helm-control summary {margin:0}
+.tp-wide .helm-control details[open] {width:100%}
+.tp-wide .helm-control small {display:none}
+.tp-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(17rem,29%);gap:.9rem;align-items:start}
+.tp-nav,.tp-orders {min-width:0}
+.tp-head,.tp-key,.tp-buttons,.tp-waypoint,.tp-stats {display:flex;gap:.45rem;align-items:center;flex-wrap:wrap}
+.tp-head,.tp-key,.tp-stats {justify-content:space-between}
+.tp-head,.tp-key {font-size:.82rem}
+.tp-head {padding:.5rem 0}
+.tp-head strong {color:#69e6d2;overflow-wrap:anywhere}
+.tp-head b,.tp-key span:last-child {color:#ff9d89}
+.tp-head span,.tp-key {color:#b1c9e2}
+.tp-space,.tp-final {position:relative;border-radius:10px;border:1px solid #33536b;overflow:hidden;background:#070f22}
+.tp-replay {position:absolute;inset:0;pointer-events:none}
+.tp-map,.tp-replay svg,.tp-final svg {width:100%;aspect-ratio:2;display:block;max-width:100%}
+.tp-map {cursor:crosshair;touch-action:manipulation}
+.tp-map text,.tp-replay text,.tp-final text {font:700 17px ui-monospace,monospace;paint-order:stroke;stroke:#070f1b;stroke-width:4px}
+.tp-ship {cursor:pointer}
+.tp-ship:hover circle {stroke:white}
+.tp-key {padding:.5rem .25rem;font-size:.78rem}
+.tp-key span:first-child {color:#54e5cd}
+.tp-key span:nth-child(3) {color:#ffdb87}
+.tp-roster {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8.4rem,100%),1fr));gap:.4rem}
+.tp-roster button,.tp-orders button:not(.btn-primary) {border:1px solid #315072;background:#112443;color:#d8eaff;padding:.45rem;font-size:.81rem}
+.tp-roster button {min-width:0;text-align:left;overflow-wrap:anywhere}
+.tp-roster button[aria-pressed=true],.tp-roster button:hover,.tp-orders button:not(.btn-primary):hover {border-color:#63ebd9;background:#103441}
+.tp-roster span,.tp-roster small {font-size:.74rem}
+.tp-roster span {display:block;color:#7ee6d6;text-transform:uppercase;margin-bottom:.28rem}
+.tp-roster b {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-contact {padding:.55rem .7rem;background:#151f36;border-left:3px solid #fd906e;font-size:.86rem;line-height:1.4}
+.tp-contact b {color:#fcd99e}
+.tp-orders {border:1px solid #305271;border-radius:12px;background:#0b192c;padding:.75rem;display:grid;gap:.63rem;grid-template-columns:minmax(0,1fr);font-size:.88rem}
+.tp-orders .tp-head {padding:0}
+.tp-orders input,.tp-orders select {width:100%;min-width:0;max-width:100%;padding:.47rem}
+.tp-orders p {margin:0;line-height:1.35}
+.tp-orders small,.tp-orders label,.tp-wide details p {color:#a9bfd7;font-size:.81rem}
+.tp-orders label {display:grid;gap:.26rem;min-width:0}
+.tp-orders label.tp-group {display:flex;align-items:center;gap:.5rem}
+.tp-orders input[type=checkbox] {width:1.15rem;height:1.15rem;margin:0}
+.tp-waypoint {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end}
+.tp-stats {background:#101f36;padding:.5rem;gap:.28rem}
+.tp-stats b,.tp-stats small {display:block}
+.tp-stats b {color:#c9e9ff;margin-top:.25rem}
+.tp-stats small {font-size:.74rem}
+.tp-fire {color:#86e8db}
+.tp-wide summary {cursor:pointer;color:#b7d4f2}
+.tp-wide .combat-flight-deck {margin-top:.4rem}
+.tp-wide .combat-flight-deck li {flex-wrap:wrap}
+@media(max-width:850px) {
+  .tp-layout {grid-template-columns:minmax(0,1fr);gap:.4rem}
+  .tp-roster {grid-template-columns:repeat(auto-fit,minmax(min(9.1rem,100%),1fr))}
+  .tp-wide .helm-control {gap:.3rem}
+}
+@media(max-width:540px) {
+  .modal-root:has(.tp-wide) {padding:.2rem}
+  .modal.tp-wide {padding:.55rem;max-height:98dvh}
+  .tp-map text {font-size:24px}
+  .tp-head {font-size:.76rem}
+  .tp-key {font-size:.68rem;gap:.2rem}
+  .tp-orders button,.tp-wide .helm-control button,.tp-roster button {min-height:42px}
+  .tp-orders input,.tp-orders select {font-size:1rem}
+}

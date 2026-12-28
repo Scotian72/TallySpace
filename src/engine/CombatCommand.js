@@ -35,7 +35,7 @@ export function shipPlan(s, view = s.getCombatView()) {
   if (!view) return null;
   const { objective, retreat, air } = s.commandOrders;
   const { me, wing, tactics, enemyHull, enemyGuns, enemyGunsMax, rescueCase, round } = view;
-  const option = id => tactics.find(t => t.id === id && !t.disabled);
+  const option = id => tactics.find(t => t.id === id && !t.disabled && !t.masked);
   const withdraw = objective === 'avoid' || me.hull <= Number(retreat);
   const craft = !withdraw && round === 1 && air !== 'hold' && wing.find(w =>
     w.status === 'ready' && !w.blocker && (air === 'screen' || w.airframe === 'flint'));
@@ -56,6 +56,7 @@ export function shipPlan(s, view = s.getCombatView()) {
   if (option('standoff')) return pick('standoff', 'Fire from long range');
   if (option('drone-strike')) return pick('drone-strike', 'Send strike drones');
   if (surrender) return pick('hail', 'Seek release without gunfire');
+  if (view.plot && me.guns > 0) return pick('hold', 'Turn guns toward the contact');
   return pick('run', 'No usable attack');
 }
 

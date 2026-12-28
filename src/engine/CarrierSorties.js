@@ -88,9 +88,10 @@ function weaponOdds(fight, bay, pilot, tactic, intercept) {
   return { hit, low: Math.max(1, power - 3), high: Math.max(1, power + 3) };
 }
 
-export function wingTactic(fight, tactic, support) {
+export function wingTactic(fight, tactic, support, projection) {
   return support.wing.filter(({ spec, bay }) => spec.id === 'flint' && bay.stored.compartments.weaponsBay >= 40 && usesTurret(tactic))
-    .map(({ bay, crew, record, host }) => ({ name: host.isFleetView ? host.ship.name + ' / ' + bay.name : bay.name, ...weaponOdds(fight, bay, crew[0], tactic, record.mission === 'intercept') }));
+    .map(({ bay, crew, record, host }) => ({ name: host.isFleetView ? host.ship.name + ' / ' + bay.name : bay.name, ...weaponOdds(projection ? { ...fight, range: projection.ships.find(r => r.id === record.carrier)?.range ?? fight.range } : fight,
+      bay, crew[0], projection && ['close','standoff'].includes(tactic) ? 'guns' : tactic, record.mission === 'intercept') }));
 }
 
 export function spendSortieRound(support, lines) {

@@ -14079,6 +14079,142 @@ test('CMDX11 orders carry through a rescue without skipping custody or spending 
   assert.deepEqual(g.rng.getState(), state);
 });
 
+function plottedLead(seed = 27) {
+  const g = newTestGame({ seed });
+  Combat.startCombat(g, 'raiders');
+  assert.ok(g.plotBattle('open').ok);
+  return g;
+}
+
+const previewTurn = (g, tactic = 'guns') => g.getCombatView().tactics.find(t => t.id === tactic).projection;
+
+test('TPX1 tactical preview is pure, a planned burn survives reload and both sides move to their marks', () => {
+  const g = plottedLead();
+  const rng = g.rng.getState();
+  assert.ok(g.plotBattle('point','flagship',600,150).ok);
+  const p = previewTurn(g);
+  assert.ok(p.ships[0].end.x > p.ships[0].start.x && p.ships[0].end.x < 600);
+  assert.ok(p.enemy.x < p.hostile.x);
+  assert.equal(g.pendingCombat.round,1);
+  assert.deepEqual(g.rng.getState(),rng);
+  const h = roundTrip(g);
+  const q = previewTurn(h);
+  assert.deepEqual(p.ships[0].end, q.ships[0].end);
+  assert.ok(h.combatRound('guns').ok);
+  assert.deepEqual(h.pendingCombat.plot.enemy, q.enemy);
+  assert.deepEqual(h.pendingCombat.plot.ships.flagship, q.ships[0].end);
+  assert.ok(!h.pendingCombat.plot.ships.flagship.goal);
+  assert.equal(h.pendingCombat.range, q.ships[0].range);
+});
+
+test('TPX2 braking takes thrust, drive damage limits the turn and closing takes time', () => {
+  const g = plottedLead();
+  const before = previewTurn(g, 'close').ships[0];
+  assert.equal(before.range, 'long');
+  g.combatRound('close');
+  g.ship.compartments.engines = 12;
+  g.plotBattle('brake','flagship');
+  const h = previewTurn(g).ships[0];
+  assert.ok(h.thrust < before.thrust);
+  assert.ok(h.end.x > h.start.x);
+  assert.ok(h.end.vx < h.start.vx);
+});
+
+test('TPX3 the bow can turn a weapon off target, aiming back restores the shot', () => {
+  const g = plottedLead();
+  g.plotBattle('point','flagship',32,40);
+  g.plotBattle('bow','flagship');
+  const attack = () => g.getCombatView().tactics.find(t => t.id === 'guns');
+  assert.ok(attack().masked);
+  assert.equal(attack().hit,null);
+  assert.equal(attack().usesMissile,false);
+  g.plotBattle('bow','flagship');
+  assert.ok(attack().hit>0);
+  g.plotBattle('bow','flagship');
+  g.combatRound('guns');
+  assert.equal(g.tacticalPlayback.ships[0].fired,false);
+});
+
+test('TPX4 a screen order needs a real intercept and the exposed freighter takes the hit', () => {
+  const { game:g, carrierId, freighterId, escortId } = newFormationBattleGame();
+  g.plotBattle('open');
+  g.setBattleOrder(escortId,'hold');
+  assert.equal(previewTurn(g).guard,carrierId);
+  g.plotBattle('point',carrierId,650,32);
+  const p = previewTurn(g);
+  assert.equal(p.target,freighterId);
+  assert.ok(!p.guard);
+  const cargo = g.getFleetShip(freighterId).ship;
+  const hull = cargo.integrity;
+  g.rng.int = (lo,hi) => lo;
+  g.combatRound('guns');
+  assert.ok(cargo.integrity<hull);
+  assert.equal(g.stats.escortScreens ?? 0,0);
+});
+
+test('TPX5 committed return fire still lands after a disabling hit', () => {
+  const g = plottedLead();
+  g.pendingCombat.enemyHull = 1;
+  const hull = g.ship.integrity;
+  g.rng.int = (lo,hi) => lo;
+  const r = g.combatRound('guns');
+  assert.equal(r.outcome,'surrendered');
+  assert.ok(g.ship.integrity < hull);
+  assert.ok(g.tacticalPlayback.incoming);
+});
+
+test('TPX6 formation shift, escort orders and carrier fuel persist through a command handoff', () => {
+  const { game:g, carrierId, freighterId, escortId } = newFormationBattleGame();
+  g.plotBattle('open');
+  g.plotBattle('select',escortId);
+  g.plotBattle('group',escortId,265,300);
+  assert.equal(Object.values(g.pendingCombat.plot.ships).filter(r=>r.goal).length,4);
+  assert.ok(g.setBattleOrder(escortId,'screen',freighterId).ok);
+  const w = g.getCombatView().wing[0];
+  assert.ok(g.launchCombatSortie(w.id,'intercept',carrierId).ok);
+  const h = roundTrip(g);
+  assert.equal(h.pendingCombat.plot.selected,escortId);
+  assert.ok(h.captainStep().ok);
+  assert.equal(h.tacticalPlayback.wing.length,1);
+  assert.ok(h.getCombatView().wing[0].fuel < w.fuel);
+  h.takeCommand('watch');
+  h.plotBattle('reset');
+  assert.equal(commandContext(h).mode,'manual');
+});
+
+test('TPX7 reject invalid commands and discard corrupt and foreign tracks', () => {
+  const g = plottedLead();
+  assert.equal(g.plotBattle('point','flagship',NaN,9).ok,false);
+  assert.equal(g.plotBattle('point','FS-99',15,30).ok,false);
+  assert.equal(g.plotBattle('tactic','unknown').ok,false);
+  const raw = JSON.parse(JSON.stringify(g.toSave()));
+  const plot = raw.pendingCombat.plot;
+  plot.selected = 'FS-9';
+  plot.ships['FS-9'] = plot.enemy;
+  plot.ships.flagship.x = -2500;
+  plot.ships.flagship.vx = 400;
+  const clean = GameSession.fromSave(raw).pendingCombat.plot;
+  assert.deepEqual(Object.keys(clean.ships),['flagship']);
+  assert.equal(clean.selected,'flagship');
+  assert.equal(clean.ships.flagship.x,32);
+  assert.equal(clean.ships.flagship.vx,125);
+});
+
+test('TPX8 tactical captain resolves the same turns at both speeds', () => {
+  const g = plottedLead();
+  g.plotBattle('point','flagship',250,292);
+  const a = roundTrip(g), b = roundTrip(g);
+  a.takeCommand('instant');
+  b.takeCommand('watch');
+  const result = a.runInstant();
+  let watched;
+  for (let i=0; i<8 && b.pendingCombat; i++) watched = b.captainStep();
+  assert.ok(result.over && watched.over);
+  assert.equal(result.outcome,watched.outcome);
+  assert.deepEqual(a.lastEventResult,b.lastEventResult);
+  assert.deepEqual(a.rng.getState(),b.rng.getState());
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

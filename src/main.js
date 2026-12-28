@@ -305,6 +305,7 @@ const handlers = {
     if (result.ok && caseId && mode === 'manual') return reviewCutter(caseId);
     commit(result);
   },
+  'plot-order': args => commit(session.plotBattle(...args)),
   combat: (tactic) => manualCombat(() => session.combatRound(tactic)),
   'flight-restock': (id) => commit(session.restockFlightEquipment(id)),
   'combat-sortie': (arg) => manualCombat(() => session.launchCombatSortie(...arg.split('|'))),

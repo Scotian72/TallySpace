@@ -1,3 +1,4 @@
+import { frame, project, applyProjection, commitMotion, loadPlot } from './TacticalPlot.js';
 import { loadControl } from '../data/commandOrders.js';
 // Turn-based fights (v3.3). A fight is a pending decision like an event: the
 // calendar waits while you pick a tactic each round. Your side is the real
@@ -146,9 +147,8 @@ function yourDamage(c, me, tactic, weapon, range = rangeFor(c, tactic)) {
   return [Math.round(base * R.damage.spread[0]), Math.round(base * R.damage.spread[1])];
 }
 
-function theirHit(c, me, tactic, weapon, stance, plan) {
+function theirHit(c, me, tactic, weapon, stance, plan, range = rangeFor(c, tactic)) {
   const H = R.enemyHit;
-  const range = rangeFor(c, tactic);
   let hit = H.base + (c.threat - 50) * H.perThreat + (range === 'close' ? H.close : H.long) - (me.pilot - 50) * H.perPilot - me.wingCover;
   if (guided(weapon) && me.jamming) hit -= 20;
   if (guided(weapon) && stance === 'decoy') hit -= 34;
@@ -158,8 +158,7 @@ function theirHit(c, me, tactic, weapon, stance, plan) {
   return clamp(Math.round(hit), H.min, H.max);
 }
 
-function theirDamage(s, c, me, tactic, weapon) {
-  const range = rangeFor(c, tactic);
+function theirDamage(s, c, me, tactic, weapon, range = rangeFor(c, tactic)) {
   const severity = DIFFICULTIES[s.difficulty]?.eventSeverity ?? 1;
   const base = c.enemyGuns * R.enemyDamage[range] * (1 - me.armour / 150) * me.damageMult * severity
     * armourFactor(me.plating, weapon.type, me.poweredPlates) * (guided(weapon) ? me.pointDefense : 1);
@@ -186,27 +185,41 @@ export function combatView(s, wing = Sorties.wingSupport(s), plan = s.pendingCom
   const c = s.pendingCombat;
   if (!c) return null;
   const me = mine(s, wing);
+  const basis = c.plot ? frame(c, plan) : null;
   const battle = formationView(plan);
-  const incomingSide = plan.target.id === 'flagship' ? me : mine(plan.target.view, wing, plan.target.id);
-  const tactics = Object.entries(combatActions).filter(([id]) => id === 'hold' ? battle || s.delegatedCombat : !droneTasks[id] || s.ship.design?.mission === 'drones').map(([id, t]) => {
+  const sides = new Map([['flagship', me]]);
+  const tactics = Object.entries(combatActions).filter(([id]) => id === 'hold' ? basis || battle || s.delegatedCombat : !droneTasks[id] || s.ship.design?.mission === 'drones').map(([id, t]) => {
     const drone = Object.hasOwn(droneTasks, id);
     const fires = id === 'drone-strike' || (!drone && !pausesFire.has(id) && me.guns > 0);
-    const wingShots = Sorties.wingTactic(c, id, wing);
+    const projection = basis && project(basis, id);
+    const actual = projection ? applyProjection(plan, projection) : plan;
+    const lead = projection?.ships[0];
+    const recipient = projection?.ships.find(r => r.id === projection.target);
+    const range = lead?.range ?? rangeFor(c,id);
+    const inRange = recipient?.range ?? range;
+    const target = actual.target;
+    if (!sides.has(target.id)) sides.set(target.id, mine(target.view, wing, target.id));
+    const incomingSide = sides.get(target.id);
+    const wingShots = Sorties.wingTactic(c, id, wing, projection);
+    const masked = fires && !drone && lead && !lead.bears;
+    const firing = fires && !masked;
     const disabled = id === 'decoy' && !stores(s.ship, 'decoys') ? 'No decoys left.' : drone ? droneBlocker(s.ship) ?? (id === 'drone-repair' && !repairTargets(s.ship).length ? 'No eligible systems need a patch.' : null)
       : (!fires && id !== 'evade' && !pausesFire.has(id) && !wingShots.length) ? 'No working guns' : null;
-    const range = rangeFor(c, id);
     const weapon = playerWeapon(me, id, range);
-    const incomingWeapon = enemyWeapon(c, range);
-    const stance = plan.target.id === 'flagship' ? id : plan.target.action;
+    const incomingWeapon = enemyWeapon(c, inRange);
+    const stance = target.id === 'flagship' ? id : target.action;
+    const inbound = theirHit(c, incomingSide, id, incomingWeapon, stance, actual, inRange);
+    const evasion = recipient?.dodge ?? 0;
     return {
       id, label: t.label, blurb: t.blurb, disabled,
-      hit: fires ? yourHit(c, me, id, weapon) : null,
-      damage: fires ? yourDamage(c, me, id, weapon) : null,
-      weapon: fires ? weapon.label : null, usesMissile: fires && guided(weapon), incomingWeapon: incomingWeapon.label,
+      hit: firing ? yourHit(c, me, id, weapon, range) : null,
+      damage: firing ? yourDamage(c, me, id, weapon, range) : null,
+      weapon: firing ? weapon.label : null, usesMissile: firing && guided(weapon), incomingWeapon: incomingWeapon.label,
+      projection, masked: Boolean(masked),
       wingShots,
-      incoming: c.enemyGuns > 0 ? theirHit(c, incomingSide, id, incomingWeapon, stance, plan) : 0,
-      incomingDamage: theirDamage(s, c, incomingSide, id, incomingWeapon),
-      chance: id === 'hail' ? hailChance(c, me) : id === 'run' ? runChance(c, me) : null
+      incoming: c.enemyGuns > 0 ? Math.max(R.enemyHit.min, inbound - evasion) : 0,
+      incomingDamage: theirDamage(s, c, incomingSide, id, incomingWeapon, inRange),
+      chance: id === 'hail' ? hailChance(c, me) : id === 'run' ? runChance(projection ? { ...c, range } : c, me) : null
     };
   });
   return { ...c, me, tactics, battle, wing: Sorties.sortieView(s), enemyInfo: ENEMIES[c.enemy] };
@@ -255,11 +268,18 @@ function formationActions(s, c, plan, wing, lines) {
       lines.push(ship.name + ' launches repair drones. ' + target.name + ' recovers ' + repaired + ' system points.');
       continue;
     }
+    const track = plan.plot?.ships.find(t => t.id === row.id);
+    if (track && !track.bears && !drones) {
+      lines.push(ship.name + ' cannot bring its guns to bear.');
+      continue;
+    }
     const side = mine(row.view, wing, row.id);
-    const weapon = playerWeapon(side, action, c.range);
+    const range = track?.range ?? c.range;
+    const weapon = playerWeapon(side, action, range);
+    if (track) track.fired = true;
     if (guided(weapon)) spendStore(ship, 'missiles');
-    if (s.rng.int(1, 100) <= yourHit(c, side, action, weapon, c.range)) {
-      const damage = Math.max(1, Math.round(rollRange(s.rng, yourDamage(c, side, action, weapon, c.range)) * 0.57));
+    if (s.rng.int(1, 100) <= yourHit(c, side, action, weapon, range)) {
+      const damage = Math.max(1, Math.round(rollRange(s.rng, yourDamage(c, side, action, weapon, range)) * 0.57));
       hitEnemy(c, damage, action, weapon);
       lines.push(ship.name + ' hits with ' + weapon.label.toLowerCase() + (action === 'guns' ? ' and suppresses their guns.'
         : action === 'drive' ? ' and damages their drive.' : ' for ' + damage + '.'));
@@ -269,12 +289,26 @@ function formationActions(s, c, plan, wing, lines) {
   }
 }
 
+function enemyBreaks(c, e, rng, lines) {
+  // Have they had enough?
+  if (c.enemyHull <= R.disabledAt) { lines.push('Their ship is dead in space. They signal surrender.'); return 'surrendered'; }
+  if (c.enemyHull < e.breakAt) {
+    const nerve = (e.breakAt - c.enemyHull) / 100 + (1 - c.enemyGuns / Math.max(1, c.enemyGunsMax)) * 0.3 - (e.morale - 50) / 200;
+    if (rng.next() < nerve) {
+      if (c.enemyDrive < 40) { lines.push('They try to run on a broken drive, and give up.'); return 'surrendered'; }
+      lines.push('They\'ve had enough: they break off and run.');
+      return 'won';
+    }
+  }
+  return null;
+}
+
 export function combatRound(s, tactic) {
   const c = s.pendingCombat;
   if (!c || c.over) return { ok: false, message: 'No fight on.' };
   if (!Object.hasOwn(combatActions, tactic)) return { ok: false, message: 'Unknown tactic.' };
   const wing = Sorties.wingSupport(s);
-  const plan = battlePlan(s, wing);
+  let plan = battlePlan(s, wing);
   const view = combatView(s, wing, plan);
   const opt = view.tactics.find((t) => t.id === tactic);
   if (!opt || opt.disabled) return { ok: false, message: opt?.disabled ?? 'This hull has no drone bay.' };
@@ -282,8 +316,21 @@ export function combatRound(s, tactic) {
   const { rng } = s;
   const lines = [];
   const e = ENEMIES[c.enemy];
-  if (tactic === 'close') c.range = 'close';
-  if (tactic === 'standoff') c.range = 'long';
+  const plot = opt.projection;
+  const incomingGuns = c.enemyGuns;
+  if (plot) {
+    plan = applyProjection(plan, plot);
+    commitMotion(c, plot);
+    plot.ships[0].fired = opt.hit !== null;
+    plot.wing = view.wing.filter(w => w.status === 'out');
+    plot.tactic = tactic;
+    s.tacticalPlayback = plot;
+    const lead = plot.ships[0];
+    lines.push(`Separation ${lead.distance} · ${lead.range} range.${opt.masked ? ' Guns outside arc.' : ''}`);
+  } else {
+    if (tactic === 'close') c.range = 'close';
+    if (tactic === 'standoff') c.range = 'long';
+  }
   Sorties.spendSortieRound(wing, lines);
 
   if (Object.hasOwn(droneTasks, tactic)) spendStore(s.ship, 'drones');
@@ -321,29 +368,22 @@ export function combatRound(s, tactic) {
   formationActions(s, c, plan, wing, lines);
   if (c.enemyHull > R.disabledAt) Sorties.wingAttack(s, c, tactic, opt.wingShots, lines);
 
-  // Have they had enough?
-  if (c.enemyHull <= R.disabledAt) { lines.push('Their ship is dead in space. They signal surrender.'); return finish(s, 'surrendered', lines); }
-  if (c.enemyHull < e.breakAt) {
-    const nerve = (e.breakAt - c.enemyHull) / 100 + (1 - c.enemyGuns / Math.max(1, c.enemyGunsMax)) * 0.3 - (e.morale - 50) / 200;
-    if (rng.next() < nerve) {
-      if (c.enemyDrive < 40) { lines.push('They try to run on a broken drive, and give up.'); return finish(s, 'surrendered', lines); }
-      lines.push('They\'ve had enough: they break off and run.');
-      return finish(s, 'won', lines);
-    }
-  }
+  const early = !plot && enemyBreaks(c,e,rng,lines);
+  if (early) return finish(s, early, lines);
 
-  // Their move.
-  if (c.enemyGuns > 0) {
+  // A committed tactical salvo is already in flight when weapons are disabled.
+  if (plot ? incomingGuns > 0 : c.enemyGuns > 0) {
+    if (plot) plot.incoming = true;
     const target = plan.target;
     if (plan.guard) s.stats.escortScreens = (s.stats.escortScreens ?? 0) + 1;
     const fleetTarget = target.id !== 'flagship';
     const ship = target.view.ship;
     const side = fleetTarget ? mine(target.view, wing, target.id) : me;
-    const weapon = enemyWeapon(c, c.range);
+    const weapon = enemyWeapon(c, plot ? plot.ships.find(r => r.id === target.id).range : c.range);
     const stance = fleetTarget ? target.action : tactic;
     const hit = tactic === 'run' ? Math.min(R.enemyHit.max, opt.incoming + 10) : opt.incoming;
     if (rng.int(1, 100) <= hit) {
-      const damageOdds = fleetTarget ? theirDamage(s, c, side, tactic, weapon) : opt.incomingDamage;
+      const damageOdds = fleetTarget && !plot ? theirDamage(s, c, side, tactic, weapon) : opt.incomingDamage;
       const dmg = Math.max(1, Math.round(rollRange(rng, damageOdds)));
       const dealt = ship.applyDamage(fleetTarget || s.delegatedCombat ? Math.min(dmg, Math.max(0, ship.integrity - 15)) : dmg);
       let where = '';
@@ -376,6 +416,8 @@ export function combatRound(s, tactic) {
   Sorties.wingExposure(s, c, wing, lines);
 
   if (s.ship.integrity <= R.beatenAt) { lines.push('The hull can\'t take any more. You signal that you\'re done.'); return finish(s, 'beaten', lines); }
+  const late = plot && enemyBreaks(c,e,rng,lines);
+  if (late) return finish(s, late, lines);
   c.round += 1;
   if (c.round > (s.delegatedCombat?.rounds ?? R.maxRounds)) { lines.push('Both sides pull apart, too hurt or too tired to go on.'); return finish(s, 'drawn', lines); }
   c.lines = [...lines];
@@ -492,6 +534,7 @@ export function cleanCombat(c) {
     lines: (Array.isArray(c.lines) ? c.lines : []).filter((l) => typeof l === 'string').slice(-12),
     over: false,
     ...loadControl(c),
+    ...(c.plot ? loadPlot(c.plot, cleanFormation(c.formation)) : {}),
     ...(Array.isArray(c.captainLog) ? { captainLog: c.captainLog.filter(l => typeof l === 'string').slice(-8).map(l => l.slice(0,120)) } : {}),
     ...(c.sorties ? { sorties: Sorties.cleanSorties(c.sorties) } : {}),
     ...(c.formation ? { formation: cleanFormation(c.formation) } : {})

@@ -1,4 +1,4 @@
-// node tools/combat-trials.mjs
+// node tools/combat-trials.mjs [--plot]
 // Matched encounters, not career survival probabilities. Rerun after tuning the captain.
 import assert from 'node:assert/strict';
 import { newTestGame } from './helpers.mjs';
@@ -10,12 +10,14 @@ function encounter(seed, hull, threat, order) {
   const game = newTestGame({ seed });
   game.ship.integrity = hull;
   startCombat(game, 'raiders', { threat });
+  if (process.argv.includes('--plot')) assert.ok(game.plotBattle('open').ok);
   let result;
   if (order === 'always close') {
     for (let i = 0; i < COMBAT_RULES.maxRounds && game.pendingCombat; i++) result = game.combatRound('close');
   } else {
     game.setCommandOrder('objective', order);
     game.setCommandOrder('combat', 'instant');
+    if (game.pendingCombat.plot) game.takeCommand('instant');
     result = game.runInstant();
   }
   assert.ok(result.over && !game.pendingCombat, `Unfinished ${order} fight at seed ${seed}`);

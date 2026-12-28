@@ -1,4 +1,5 @@
 import { loadOrders } from '../data/commandOrders.js';
+import { plotOrder } from './TacticalPlot.js';
 import * as Command from './CombatCommand.js';
 import * as Watches from './ShipCompanies.js';
 import { loadRecord } from './CompanyRecord.js';
@@ -947,6 +948,7 @@ export default class GameSession {
       }
     });
   }
+  plotBattle(action, value, x, y) { return plotOrder(this, action, value, x, y); }
   getCombatView() { return Combat.combatView(this); }
   startContactCombat(enemy, threat) { return Combat.startCombat(this, enemy, { threat }); }
   startFlagshipCrewRescue(id, threat) { return Combat.startCombat(this, 'crew-captors', { threat, rescueCase: id }); }
