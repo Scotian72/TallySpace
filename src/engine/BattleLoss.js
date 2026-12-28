@@ -3,24 +3,24 @@
 import { SKIFF } from '../data/derelict.js';
 import { loseCompanyHull } from './CrewDisasters.js';
 import { makeCraft, clearSoldCraft } from './Hangar.js';
+import { detachLostShip } from './FleetCommand.js';
 import { yardDutyBlocker } from './Fleet.js';
+import { identifyCrew } from './CrewRelations.js';
 import { recordPosting } from './CrewCareer.js';
 import { systemById } from '../data/systems.js';
 
 export const BREAKUP_HULL = 12;
 
-function emergencyCommand(s, from, to) {
+export function commandReserve(s) {
   const bay = s.ship.hangar;
   if (bay?.templateId === SKIFF.id && bay.state === 'berthed' && bay.stored?.compartments.hull >= 20) {
-    const ship = makeCraft(s, bay.stored, SKIFF);
-    ship.location = systemById[to].wild ? from : to;
-    return { ship, crew: [], skiff: true };
+    return { ship: bay.stored, crew: [], skiff: true };
   }
   // Never teleport a ship away from a contract or abandon its crew.
   return s.fleet.find(e => !e.ship.travelPlan && !e.ship.activeContract && !e.ship.yardWork &&
     !e.ship.salvageDisabled && !systemById[e.ship.location].wild && e.ship.integrity >= 20 &&
-    e.ship.maxCrew > e.crew.length && !s.debtRecovery.holds[e.id] && !yardDutyBlocker(s, e) &&
-    !s.getOtherRegularDuty(e.id) && !e.laidUp);
+    e.ship.maxCrew > e.crew.length && !s.debtRecovery.holds[e.id] && !yardDutyBlocker(s, e, false, true) &&
+    !s.getOtherRegularDuty(e.id) && !s.getCrewRescueDuty(e.id) && !e.ship.laidUp && !e.laidUp);
 }
 
 function loseFlagship(s, from, to) {
@@ -28,9 +28,11 @@ function loseFlagship(s, from, to) {
   s.stats.flagshipsLost = (s.stats.flagshipsLost ?? 0) + 1;
   s.flagshipDeputy = null;
   const founder = s.founder;
-  const next = emergencyCommand(s, from, to);
+  const next = commandReserve(s);
   const evac = [founder];
   if (next?.skiff) {
+    next.ship = makeCraft(s, next.ship, SKIFF);
+    next.ship.location = systemById[to].wild ? from : to;
     const friend = s.company.crew.find(person => !person.isFounder && person.isPartner);
     if (friend && next.ship.maxCrew > 1) evac.push(friend);
   }
@@ -64,6 +66,7 @@ function loseFlagship(s, from, to) {
     return message;
   }
   if (!next.skiff) {
+    detachLostShip(s, next.id, { succession: true });
     clearSoldCraft(s, next);
     s.fleet = s.fleet.filter(e => e !== next);
     s.fleetFollowUps = s.fleetFollowUps.filter(f => f.entryId !== next.id);
@@ -75,10 +78,11 @@ function loseFlagship(s, from, to) {
   const st = s.stats;
   st.missionsOnEarlierShips = st.missionsSucceeded + st.missionsPartial + st.missionsFailed - s.ship.totalMissionsCompleted;
   s.company.crew = [...evac, ...next.crew];
-  if (!s.ship.captain) {
-    founder.setCaptainStatus(true);
-    s.ship.assignCaptain(founder);
-  }
+  // A promoted hull keeps its existing captain and its nominated deputy.
+  // Anyone left in a pod on the lost hull is outside this chain of command.
+  const deputy = next.crew.find(p => p.name === next.successor && p !== s.ship.captain);
+  if (deputy) s.flagshipDeputy = identifyCrew(s, deputy);
+  if (!s.ship.captain) s.takeFlagshipCommand();
   s.ship.crewCount = s.company.crew.length;
   for (const person of evac) recordPosting(s, person, s.ship, 'Escaped the loss of ' + old.name);
   s.reconcileCharacters();

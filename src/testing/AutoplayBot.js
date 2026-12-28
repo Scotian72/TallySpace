@@ -394,6 +394,9 @@ export default class AutoplayBot {
     if (this.workPolicy === 'survey' && !saving && ship.compartments.sensors < 56 && company.cash > s.getRepairQuote('SENSORS').fullCost + 4000) {
       if (this.act('CALIBRATE', s.repairShip('SENSORS')).ok) return;
     }
+    if (careful && s.derelict?.status === 'rescued' && !ship.yardWork && ['mixed','public'].includes(this.workPolicy) &&
+        ship.compartments.weaponsBay < 55 && company.cash > s.getRepairQuote('WEAPONS').fullCost + 4500 &&
+        this.act('SERVICE_WEAPONS', s.repairShip('WEAPONS')).ok) return;
     if (careful && !saving && !ship.yardWork && ['recovery','mining','outlaw'].includes(this.workPolicy)) {
       const scope = this.workPolicy === 'outlaw' ? 'WEAPONS' : 'INDUSTRIAL';
       const quote = s.getRepairQuote(scope);

@@ -104,7 +104,11 @@ export function safetyUpdateLines(person, update, station, day) {
 function addressJob(person, job, response, day) {
   job.response = response;
   job.responseDay = day;
-  person.loyalty = clamp(person.loyalty + CHANGE[response]);
+  // Routine debriefs relieve strain, but repeating a dangerous assignment
+  // and paying for cover cannot manufacture perfect loyalty. Preserve
+  // higher trust already earned through personal actions and rescues.
+  const ceiling = Math.max(95, person.loyalty);
+  person.loyalty = Math.min(ceiling, clamp(person.loyalty + CHANGE[response]));
   if (response === 'backed') person.morale = clamp(person.morale + 4);
   if (response === 'dismissed') person.morale = clamp(person.morale - 3);
 }

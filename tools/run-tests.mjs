@@ -14353,6 +14353,136 @@ test('LOSS8 station statements use the site ledger and never book goods', () => 
   assert.equal(JSON.stringify(g.outposts.projects),before);
 });
 
+test('LOSS9 a docked formation releases a reserve and another captain takes command', () => {
+  const g = newFleetCommandGame({seed:50,shipCount:3});
+  assert.ok(g.fleetCommandAction('create','Rook').ok);
+  const group = g.fleetCommand.groups[0];
+  const [a,b] = g.fleet;
+  for (const e of g.fleet) assert.ok(g.fleetCommandAction('assign',e.id,group.id,'cargo').ok);
+  assert.equal(group.commander,a.id);
+  const second = a.crew.findIndex(p=>p!==a.ship.captain);
+  assert.ok(g.fleetCommandAction('successor',a.id,second).ok);
+  assert.equal(g.commandReserve(),a);
+  const next = breachFixture(g);
+  assert.equal(next.isOver,false);
+  assert.equal(next.ship.name,a.ship.name);
+  assert.equal(next.fleet.length,1);
+  const remaining = next.fleetCommand.groups[0];
+  assert.deepEqual(remaining.members.map(m=>m.id),[b.id]);
+  assert.equal(remaining.commander,b.id);
+  assert.equal(next.company.crew.filter(p=>p.isFounder).length,1);
+  assert.equal(next.ship.captain.name,a.ship.captain.name);
+  assert.equal(next.company.crew.find(p=>p.personnelId===next.flagshipDeputy).name,a.crew[second].name);
+});
+
+test('LOSS10 committed formations, full ships and stored hulls stay unavailable', () => {
+  const g = newFleetCommandGame({seed:50,shipCount:2});
+  const [e] = g.fleet;
+  assert.ok(g.fleetCommandAction('create','Rook').ok);
+  const group = g.fleetCommand.groups[0];
+  assert.ok(g.fleetCommandAction('assign',e.id,group.id,'cargo').ok);
+  for (const field of ['run','patrol','order']) {
+    group[field] = {mode:'work'};
+    assert.ok(!g.commandReserve());
+    group[field] = null;
+  }
+  e.ship.laidUp = true;
+  assert.ok(!g.commandReserve());
+  e.ship.laidUp = false;
+  e.ship.maxCrew = e.crew.length;
+  assert.ok(!g.commandReserve());
+});
+
+test('LOSS11 compulsory home fuel is bought once, at origin, on both cash outcomes', () => {
+  const replay = fuel => {
+    const g = newHangarGame({seed:50});
+    g.ship.location = 'arclight-yard';
+    g.ship.fuel = fuel;
+    const c = {id:'CT-43',type:'Survey',origin:g.ship.location,destination:'hollow-drift',payout:20032,
+      durationDays:7,risk:74,premium:true,requiredCrewMinimum:3,requires:{sensors:55},expiryDay:8,notes:[]};
+    g.contractBoard.contracts = [c];
+    const cash = g.company.cash, q = g.getContractQuote(c), trip = g.roundTripCash(c,q);
+    assert.equal(q.blocker,null);
+    assert.equal(g.company.cash,cash);
+    assert.equal(g.ship.fuel,fuel);
+    assert.equal(trip.buy,0);
+    const bills = g.getCashProjection(q.days).total - q.days*g.getDockFee();
+    assert.ok(g.acceptContract(c.id).ok);
+    assert.equal(g.company.cash, cash + q.advance - q.provisions.cost - trip.departure.cost);
+    assert.equal(trip.beforeSettlement,g.company.cash-bills);
+    return trip;
+  };
+  const lean = replay(1), full = replay(100);
+  assert.deepEqual(lean.departure,{units:57,cost:3990});
+  for (const key of ['expected','failed','beforeSettlement']) assert.equal(full[key]-lean[key],3990);
+});
+
+test('LOSS12 captains spend once within cap and wait for the yard, even across a reload', () => {
+  const g = newFleetCommandGame({seed:50,shipCount:2});
+  const [e] = g.fleet;
+  e.ship.compartments.weaponsBay = 18;
+  assert.ok(g.setFleetOrder(e.id,'spendLimit',1000).ok);
+  g.advanceDay();
+  const work = e.ship.yardWork, cost = g.stats.captainRepairCost;
+  assert.deepEqual(work.keys,['weaponsBay']);
+  assert.equal(e.ship.compartments.weaponsBay,18);
+  assert.ok(cost > 0 && cost <= 1000);
+  assert.equal(cost,e.dailySpend.amount);
+  assert.equal(cost,g.stats.lifetime.repair);
+  const next = roundTrip(g);
+  assert.ok(next.setFleetOrder(e.id,'spendLimit',0).ok);
+  next.advanceDay();
+  assert.equal(next.fleet[0].ship.compartments.weaponsBay,18+work.points);
+  assert.equal(next.stats.captainRepairs,1);
+  assert.equal(next.stats.captainRepairCost,cost);
+  assert.equal(next.fleetRepairPlan(next.fleet[0]).points,0);
+});
+
+test('LOSS13 watch services the selected equipment and leaves the cash reserve alone', () => {
+  for (const [role,key] of [['security','weaponsBay'],['survey','sensors'],['freight','cargoBay']]) {
+    const g = newHangarGame({seed:50});
+    g.ship.location = 'arclight-yard';
+    g.ship.compartments[key] = 30;
+    const cash = g.company.cash;
+    assert.ok(g.setCashReserveDays(14).ok);
+    g.company.cash = g.getCashProjection(14).total;
+    assert.match(g.watchQuote(role).issue,/reserve/);
+    g.company.cash = cash;
+    const {repair} = g.watchQuote(role);
+    assert.equal(repair.system,key);
+    assert.ok(g.runSchedule(30,role).ok);
+    assert.ok(g.day > repair.days);
+    assert.ok(g.ship.compartments[key] >= 60);
+    assert.equal(g.stats.captainRepairCost,repair.cost);
+    assert.equal(roundTrip(g).stats.captainRepairs,1);
+  }
+});
+
+test('LOSS14 repeat relief payments cannot buy perfect loyalty or reduce earned trust', () => {
+  const g = newTestGame();
+  const person = g.company.crew.find(c => !c.isFounder && !c.isPartner);
+  const job = g.contractBoard.generateContract(g.day, g.currentSystem, g.reputation, null, { to:'arclight-yard',kind:'Freight' });
+  for (const [initial,response,expected] of [[94,'backed',95],[95,'heard',95],[99,'backed',99],[99,'dismissed',93]]) {
+    const id = 'trust-' + initial + response;
+    person.loyalty = initial;
+    rememberJob(g.day,[person],g.ship,{...job,id},'FAILURE');
+    assert.ok(g.reviewCrewJob('flagship',person.name,id,response).ok);
+    assert.equal(person.loyalty,expected);
+  }
+});
+
+test('LOSS15 a short watch names the staffing gap before spending or looking for work', () => {
+  const g = newHangarGame({seed:50});
+  g.ship.location = 'arclight-yard';
+  g.ship.compartments.weaponsBay = 29;
+  for (const c of g.company.crew) if (!c.isFounder && !c.isPartner) c.injuredDays = 4;
+  const before = g.company.cash;
+  assert.match(g.watchQuote('security').issue,/fit crew to launch/);
+  assert.ok(!g.runSchedule(30,'security').ok);
+  assert.equal(g.company.cash,before);
+  assert.equal(g.stats.captainRepairs,0);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

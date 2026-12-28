@@ -65,6 +65,9 @@ export function runInvariantChecks(ctx) {
   // The history log is capped, so count against the session's mission stats.
   if (session) {
     const st = session.stats;
+    for (const key of ['captainRepairs', 'captainRepairCost']) {
+      if (!Number.isSafeInteger(st[key]) || st[key] < 0) failures.push('Invalid captain repair counter ' + key);
+    }
     if (!Number.isSafeInteger(st.missionsAbandoned) || st.missionsAbandoned < 0 || st.missionsAbandoned > st.missionsFailed) failures.push('Abandoned contracts exceed failed contracts');
     if (!Number.isSafeInteger(st.opportunitiesPassed) || st.opportunitiesPassed < 0) failures.push('Missed opportunity count is invalid');
     if (session.opportunity && session.hasBlockingEvent) failures.push('An optional opportunity blocks the ship');

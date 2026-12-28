@@ -93,7 +93,7 @@ export function loseCompanyHull(s, entry, from, to) {
   clearRecoveryHull(s, entry.id);
   const group = s.taskFleetFor(entry.id);
   if (group?.run?.job) group.run.job.combatLoss = 2;
-  detachLostShip(s, entry.id);
+  detachLostShip(s, entry.id, { succession: true });
   if (group && !group.members.length) {
     group.run = null;
     group.order = null;

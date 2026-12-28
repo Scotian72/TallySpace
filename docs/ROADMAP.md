@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.12)
+## 1. Where things stand (v3.7.13)
+
+[Opening years and command succession](OPENING-YEARS-v3.7.13.md) covers the cash forecast, emergency transfers, paid captain repairs and early-year trials. Next, test how to reduce repeated decisions once solvent and give an established owner meaningful reasons to keep a reserve.
 
 [Combat losses and company operations](SHIP-LOSS-v3.7.12.md) covers evacuation, delegated work, recovery and the cash outlook. Next, address security crews losing minimum staffing and the cost of maintaining two settlements.
 

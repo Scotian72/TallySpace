@@ -120,19 +120,35 @@ export function watchQuote(s, role) {
   if (s.ship.travelPlan || s.ship.activeContract || s.taskFleetFor('flagship') || s.course || s.mining.hand)
     return {issue:'Finish existing orders and release the flagship from formation first.'};
   if (s.pendingEvent || s.pendingFleetCall || s.pendingCombat || s.isOver || s.status === 'won') return {issue:'Review the open decision first.'};
-  if (s.ship.integrity < 60 || s.getWageArrears().total || s.debtRecovery.opened)
-    return {issue:'Watch paused. Restore 60% hull, pay overdue crew and clear default.'};
+  if (s.getWageArrears().total || s.debtRecovery.opened)
+    return {issue:'Watch paused. Pay overdue crew and clear default.'};
+  if (s.ship.yardWork) return {issue:'Wait for the yard to release the ship.'};
+  if (s.currentSystem.wild) return {issue:'Return to a staffed port before starting a watch.'};
+  if (!s.ship.captain) return {issue:'Assign a flagship captain in Crew before starting a watch.'};
+  const fit = s.activeCrew().length;
+  if (fit < s.ship.minCrew) {
+    return {issue:`Need ${s.ship.minCrew} fit crew to launch. Only ${fit} available. Hire, transfer or treat ${s.ship.minCrew - fit} more in Crew.`};
+  }
   const options = [];
   const reserve = Math.max(reserveBalance(s), 7 * (s.dailyWages + s.fleetWages + s.officeDailyCosts));
+  const scope = { freight: 'INDUSTRIAL', survey: 'SENSORS', security: 'WEAPONS' }[role];
+  const repair = s.captainRepair(60, s.company.cash - reserve, [scope]);
+  if (repair) {
+    if (!repair.points) return {issue:repair.label + ' needed. No repair funds above the reserve.'};
+    return {repair, days:repair.days};
+  }
   for (const job of [...s.contractBoard.contracts,...s.getCommissionOffers()]) {
     if (!watchJobs[role].includes(job.type) || systemById[job.destination]?.region !== s.currentSystem.region) continue;
     const lead = s.recommendLead(job).name;
     const q = s.getContractQuote({...job, jobLead:lead});
     if (q.illegal || q.chance < 70 || (q.blocker && !/^Needs [0-9]+ fuel, have/.test(q.blocker))) continue;
-    const topUp = Math.max(0, q.fuel - s.ship.fuel);
+    // Long voyages buy the full reserve inside launch. Only short legs need manual fuel.
+    const topUp = q.provisions ? 0 : s.fuelPurchase(q.fuel).units;
     const cost = q.wages + q.fuelCost + q.toll + q.provisionCost + q.robotCost + q.outcomes.expectedFines;
     const margin = q.expected - cost;
-    if (q.fuel > s.getFuelCapacity() || margin < 250*q.days || s.company.cash - cost < reserve) continue;
+    if (q.fuel > s.getFuelCapacity() || margin < 250*q.days) continue;
+    const trip = s.roundTripCash(job, q);
+    if (trip.beforeSettlement < reserve || s.company.cash - trip.departure.cost - q.toll - q.provisionCost < reserve) continue;
     options.push({job, lead, topUp, margin, days:q.days, chance:q.chance});
   }
   return options.sort((a,b)=>b.margin/b.days-a.margin/a.days)[0] ??
@@ -191,20 +207,26 @@ export function runSchedule(s, count, role = null) {
   };
   let stop = null;
   for (let i = 0; i < count && s.canAdvance(); i += 1) {
-    if (role && (!s.ship.travelPlan || !dispatched)) {
+    if (role && !s.ship.yardWork && (!s.ship.travelPlan || !dispatched)) {
       const quote = watchQuote(s, role);
       if (quote.issue) { stop = quote.issue; break; }
-      if (quote.topUp) {
-        const result = s.refuel(quote.topUp);
-        if (!result.ok) { stop = result.message; break; }
+      if (quote.repair) {
+        const booked = s.repairShip(quote.repair.scope, quote.repair.cost);
+        if (!booked.ok) { stop = booked.message; break; }
+        s.recordCaptainRepair(quote.repair.cost);
+      } else {
+        if (quote.topUp) {
+          const result = s.refuel(quote.topUp);
+          if (!result.ok) { stop = result.message; break; }
+        }
+        const order = s.acceptContract(quote.job.id, null, false, quote.lead);
+        if (!order.ok) { stop = order.message; break; }
+        dispatched++;
       }
-      const order = s.acceptContract(quote.job.id, null, false, quote.lead);
-      if (!order.ok) { stop = order.message; break; }
-      dispatched++;
     }
     const travelling = Boolean(s.ship.travelPlan);
     s.advanceDay();
-    stop = risk() ?? (role && (s.pendingEvent || s.pendingReport || s.ship.integrity < 60 || s.getWageArrears().total)
+    stop = risk() ?? (role && (s.pendingEvent || s.pendingReport || s.getWageArrears().total)
       ? 'Review the ship and incoming reports.' : null) ?? (!role && travelling && !s.ship.travelPlan ? 'Your flagship reached port.' : null);
     if (stop) break;
   }

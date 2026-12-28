@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your best friend share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.7.12**. See [ship loss, rescue and HQ changes](docs/SHIP-LOSS-v3.7.12.md), [the tactical map](docs/TACTICAL-PLOT-v3.7.11.md), [combat command](docs/COMBAT-COMMAND-v3.7.10.md), [ship sales and settlement growth](docs/YARD-TRADE-v3.7.9.md), [asset profiles](docs/ASSET-PROFILES-v3.7.8.md), [company shipyards, research and design trials](docs/DESIGN-OFFICE-v3.7.7.md), [ship crews and colony laws](docs/SHIP-COMPANIES-v3.7.6.md), [equipment, ship balance and offline play](docs/PLAYTEST-v3.7.5.md), [crew service and hiring trials](docs/CREW-SERVICE-v3.7.4.md), [materials, claim transfers and freight trials](docs/MATERIALS-v3.7.3.md), [captain orders and 20-year trials](docs/MINING-ORDERS-v3.7.2.md), [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.7.13**. See [succession, maintenance and early careers](docs/OPENING-YEARS-v3.7.13.md), [ship loss, rescue and HQ changes](docs/SHIP-LOSS-v3.7.12.md), [the tactical map](docs/TACTICAL-PLOT-v3.7.11.md), [combat command](docs/COMBAT-COMMAND-v3.7.10.md), [ship sales and settlement growth](docs/YARD-TRADE-v3.7.9.md), [asset profiles](docs/ASSET-PROFILES-v3.7.8.md), [company shipyards, research and design trials](docs/DESIGN-OFFICE-v3.7.7.md), [ship crews and colony laws](docs/SHIP-COMPANIES-v3.7.6.md), [equipment, ship balance and offline play](docs/PLAYTEST-v3.7.5.md), [crew service and hiring trials](docs/CREW-SERVICE-v3.7.4.md), [materials, claim transfers and freight trials](docs/MATERIALS-v3.7.3.md), [captain orders and 20-year trials](docs/MINING-ORDERS-v3.7.2.md), [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -244,6 +244,7 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `src/engine/ClaimWorks.js`, `ResourcePlan.js`, `ResourceDesk.js`, `src/ui/ResourcePanel.js` | Contract mills, station stock targets and HQ materials |
 | `src/engine/MiningOrders.js`, `src/engine/Mining.js` | Two-load estimates, buyer selection, authority, mining accounts and paid local work |
 | `src/engine/CompanyEconomy.js`, `src/data/companyEconomy.js` | Company books, maintenance, local investment, ore premiums and specialty deal settlement |
+| `src/engine/BattleLoss.js` | Combat loss settlement, emergency command and transfer to a skiff or reserve ship. |
 | `src/engine/GameSession.js` | Game state, player actions, the daily tick, loan, win/lose, save/load and migration. No DOM. |
 | `src/engine/EventDirector.js` | Picks choice events, works out skill-check odds, applies outcomes |
 | `src/engine/Modifiers.js` | Combines quirks, upgrades, background, command style and crew traits into one set of bonuses |
@@ -297,6 +298,13 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+### v3.7.13 — Keeping the company flying
+
+- Check the emergency command line in HQ and combat. A spare berth on a docked, idle formation member can save the company. A berthed escape skiff still takes priority.
+- In Contracts, check the origin fuel bill and cash before settlement. Compare expected cash and the failed-job balance after an empty return and a week at home.
+- Fleet → Repair below sets a captain’s yard threshold. Safety systems come first. The daily spending cap and HQ reserve limit repairs. HQ flagship watches can also service their own equipment before looking for work.
+- Paying for relief after a rough job still helps the crew. Routine debriefs can raise loyalty to 95. Personal decisions can take it higher.
 
 ### v3.7.12 — Losing a ship
 

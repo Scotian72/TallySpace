@@ -11,6 +11,7 @@ import { companyCanPost } from './CompanyMarket.js';
 import { safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { recordCrewRelations } from './CrewRelations.js';
+import { fitRepair } from './Industry.js';
 import { formatTallies } from '../currency.js';
 import { boardingKit } from './BoardingArmory.js';
 import { recordTugCost } from './TugOperations.js';
@@ -62,7 +63,7 @@ import { dailyPay } from './Payroll.js';
 import * as Debt from './DebtRecovery.js';
 import { addWageDebt, updateWagePressure } from './WageArrears.js';
 import { RECOVERY_PORTS } from '../data/debtRecovery.js';
-import { detachLostShip } from './FleetCommand.js';
+import { detachLostShip, idleFormation } from './FleetCommand.js';
 import { coldCargoBlocker, holdFree, holdUsed, recoverCargo } from './Trade.js';
 import { hasEquipment } from './FittingMarket.js';
 import * as Mining from './Mining.js';
@@ -1084,8 +1085,9 @@ export function surrenderFlagship(s, replacementId) {
     + (laidOff.length ? ' · ' + laidOff.length + ' crew signed off.' : '.'));
 }
 
-export function yardDutyBlocker(s, entry, selling = false) {
+export function yardDutyBlocker(s, entry, selling = false, succession = false) {
   const end = selling ? ' before selling this ship.' : ' first.';
+  if (succession && (entry.orders.sendTo || dispatchDestination(entry))) return 'A dispatch is pending.';
   if (s.getTugAssignment(entry.id)) return 'Recall or finish the tow' + end;
   if (s.getSalvageSearch(entry.id)) return 'Recall the wreck survey' + end;
   if (s.getSalvageSide(entry.id)) return 'Let the escort finish its current job and return' + end;
@@ -1096,7 +1098,7 @@ export function yardDutyBlocker(s, entry, selling = false) {
   if (Demand.fleetAssignment(s, entry)) return 'End the earned freight assignment on the chart' + end;
   if (s.getFreightCircuit(entry.id)) return 'Finish or recall the freight circuit' + end;
   if (SupplyChain.onOreRoute(s, entry)) return 'End the ore assignment on the Cinder Belt chart' + end;
-  if (s.taskFleetFor(entry.id)) return 'Remove the ship from its fleet' + (selling ? ' before selling it.' : end);
+  if (s.taskFleetFor(entry.id) && !(succession && idleFormation(s, entry.id))) return 'Remove the ship from its fleet' + (selling ? ' before selling it.' : end);
   if (entry.rescue) return 'Resolve the distress call first.';
   return null;
 }
@@ -1288,6 +1290,12 @@ function crewDay(s, entry, mods, docked, alongsidePort) {
   ship.crewCount = entry.crew.length;
 }
 
+export function repairPlan(s, entry, view = fleetView(s, entry)) {
+  if (!Object.values(entry.ship.compartments).some(n => n < entry.orders.repairBelow)) return null;
+  const available = s.company.cash - Math.max(F.cashReserve, reserveBalance(s)) - s.getWageArrears().total;
+  return view.captainRepair(entry.orders.repairBelow, Math.min(available, fundsToday(s, entry)));
+}
+
 function portDay(s, entry, view) {
   if (entry.rescue?.docked && waitForRelief(s, entry, view, 0)) return;
   if (s.getTugAssignment(entry.id) || s.getSalvageSearch(entry.id) || s.getSalvageSide(entry.id) || s.getCrewRescueDuty(entry.id)) return;
@@ -1330,17 +1338,14 @@ function portDay(s, entry, view) {
     }
   }
 
-  // Repairs, when anything vital is below the owner's threshold.
-  const vital = ['hull', 'engines', 'lifeSupport', 'reactor'].map((k) => ship.compartments[k]).filter((v) => typeof v === 'number');
-  if (Math.min(...vital) < orders.repairBelow && spare() > 0) {
-    const quote = view.getRepairQuote('CRITICAL');
-    const points = Math.min(quote.damage, Math.floor(spare() / quote.costPerPoint));
-    if (points > 0) {
-      scheduleRepairs(ship, s.day, points, quote.keys);
-      operatingSpend(s, entry, points * quote.costPerPoint, 'repair');
-      report(s, entry, `Booked ${points} repair points at ${here.short}. ${serviceBlocker(ship)}`, false);
-      return;
-    }
+  const plan = repairPlan(s, entry, view);
+  if (plan?.points) {
+    scheduleRepairs(ship, s.day, plan.points, plan.keys);
+    operatingSpend(s, entry, plan.cost, 'repair');
+    fitRepair(s, ship.location, plan.cost);
+    s.recordCaptainRepair(plan.cost);
+    report(s, entry, plan.label + ' at ' + here.short + ' · ' + plan.points + ' points for ' + formatTallies(plan.cost) + '. ' + serviceBlocker(ship), false);
+    return;
   }
 
   // Shore leave for a tired crew.

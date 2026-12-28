@@ -105,12 +105,38 @@ function releaseMember(s, id) {
   if (entry) Object.assign(entry.orders, { hold: true, sendTo: null, dispatch: null });
 }
 
-export function detachLostShip(s, id) {
+// Membership alone is not a commitment. An outbound order, patrol or
+// itinerary must not be cancelled by a change of flagship.
+export function idleFormation(s, id) {
+  const group = taskFleetFor(s, id);
+  return !group || (!group.run && !group.patrol && !pendingStops(group.order).length &&
+    (!group.order || (group.order.mode === 'hold' && group.order.arrived)) &&
+    group.members.every(m => !memberShip(s, m.id)?.travelPlan));
+}
+
+// A defection or seizure still requires the owner's review. Only a battle
+// loss (including a reserve taking over) triggers immediate succession.
+export function detachLostShip(s, id, { succession = false } = {}) {
   const group = taskFleetFor(s, id);
   if (!group) return;
   group.members = group.members.filter((member) => member.id !== id);
-  if (group.commander === id) group.commander = null;
-  if (!group.members.length && group.patrol) standDown(group);
+  if (group.commander === id) {
+    const relief = succession && group.members.find(m => {
+      const ship = memberShip(s, m.id);
+      return ship?.integrity > 0 && ship.captain?.isFit;
+    });
+    group.commander = relief?.id ?? null;
+    if (relief) {
+      const ship = memberShip(s, relief.id);
+      recordPosting(s, ship.captain, ship, 'Assumed command of ' + group.name);
+      s.log(ship.captain.name + ' takes command of ' + group.name + ' aboard ' + ship.name + '.');
+    }
+  }
+  if (!group.members.length) {
+    if (group.patrol) standDown(group);
+    group.order = null;
+    group.run = null;
+  }
 }
 
 export function memberBlocker(s, memberId, groupId = null) {

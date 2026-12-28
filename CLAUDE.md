@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.12.** [Ship loss and company operations](docs/SHIP-LOSS-v3.7.12.md) covers combat losses, pods, port fuel relief, delegation and operating results. Run node tools/run-tests.mjs --suites=LOSS and node tools/run-loss-trials.mjs.
+**Current build, v3.7.13.** [Opening years and command succession](docs/OPENING-YEARS-v3.7.13.md) covers idle formations, the launch fuel bill, captain repairs and fresh careers. Run node tools/run-tests.mjs --suites=LOSS,PW,CR,A for focused checks.
+
+**Previous build, v3.7.12.** [Ship loss and company operations](docs/SHIP-LOSS-v3.7.12.md) covers combat losses, pods, port fuel relief, delegation and operating results. Run node tools/run-tests.mjs --suites=LOSS and node tools/run-loss-trials.mjs.
 
 **V3.7.11.** [Tactical plot](docs/TACTICAL-PLOT-v3.7.11.md) covers flagship movement, projected firing arcs and simultaneous fire. Run `node tools/run-tests.mjs --suites=TPX,CMDX,FB,BCD` and `node tools/combat-trials.mjs --plot`. Projection is pure. The browser replays the committed frame and never rolls damage. Quick orders and remote combat retain their existing range model.
 

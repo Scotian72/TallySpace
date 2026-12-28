@@ -24,6 +24,7 @@ import { computeCareer } from './Career.js';
 import { validateSave } from './SaveValidator.js';
 import * as Yard from './Shipyard.js';
 import * as Fleet from './Fleet.js';
+import { commandReserve } from './BattleLoss.js';
 import * as FleetCommand from './FleetCommand.js';
 import * as RemoteFleetCombat from './RemoteFleetCombat.js';
 import { coordinatePatrolRelief, watchAssistance } from './CombatRelief.js';
@@ -133,6 +134,7 @@ const HISTORY_KEPT = 100; // ship history lines kept
 const QUARTER_DAYS = 90;
 const CRITICAL_SYSTEMS = ['hull', 'engines', 'lifeSupport', 'reactor'];
 const REPAIR_SCOPES = {
+  SUPPORT: (key) => ['bridge', 'medicalBay', 'crewQuarters'].includes(key),
   INDUSTRIAL: (key) => key === 'engineeringBay' || key === 'cargoBay',
   WEAPONS: (key) => key === 'weaponsBay',
   SENSORS: (key) => key === 'sensors',
@@ -140,7 +142,7 @@ const REPAIR_SCOPES = {
   CRITICAL: (key) => CRITICAL_SYSTEMS.includes(key),
   ALL: () => true
 };
-export const REPAIR_LABELS = { INDUSTRIAL: 'Cargo and engineering bays', WEAPONS: 'Weapons bay', SENSORS: 'Calibrate sensors', HULL: 'Hull patch', CRITICAL: 'Critical repairs', ALL: 'Repair all systems' };
+export const REPAIR_LABELS = { SUPPORT: 'Bridge, medical bay and quarters', INDUSTRIAL: 'Cargo and engineering bays', WEAPONS: 'Weapons bay', SENSORS: 'Calibrate sensors', HULL: 'Hull patch', CRITICAL: 'Critical repairs', ALL: 'Repair all systems' };
 const LEDGER_KEYS = ['income', 'wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense', 'tradeBuy', 'tradeSell'];
 const ABANDON_REPUTATION = 4;
 
@@ -150,6 +152,7 @@ const emptyLedgerRow = () => Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0]));
 
 function emptyStats() {
   return {
+    captainRepairs: 0, captainRepairCost: 0,
     missionsSucceeded: 0, missionsPartial: 0, missionsFailed: 0, missionsAbandoned: 0, eventsResolved: 0, opportunitiesPassed: 0, injuries: 0, crewQuit: 0,
     hires: 0, crewRetired: 0, jumps: 0, modulesBought: 0, peakCash: 0, daysInDebt: 0, firstContractDay: null,
     lifetime: Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])),
@@ -363,6 +366,9 @@ export default class GameSession {
     const goodCount = (count) => Number.isSafeInteger(count) && count >= 0 ? count : 0;
     s.stats.opportunitiesPassed = goodCount(s.stats.opportunitiesPassed);
     s.stats.distinctions = loadRecord(s.stats.distinctions, s.day);
+    for (const key of ['captainRepairs', 'captainRepairCost']) {
+      if (!Number.isSafeInteger(s.stats[key]) || s.stats[key] < 0) s.stats[key] = 0;
+    }
     s.stats.workAccounts = loadWorkAccounts(s.stats.workAccounts, s.day);
     s.stats.missionsAbandoned = Math.min(goodCount(s.stats.missionsAbandoned), goodCount(s.stats.missionsFailed));
 
@@ -815,6 +821,13 @@ export default class GameSession {
   conditionsAt(id) { return Reach.conditionsAt(this, id); }
   conditionsOnLane(a, b) { return Reach.conditionsOnLane(this, a, b); }
   getVoyageFuel(days) { return this.getJumpFuelCost() + days * this.getDailyFuelBurn(); }
+  commandReserve() { return commandReserve(this); }
+
+  fuelPurchase(required, aboard = this.ship.fuel, port = this.ship.location) {
+    const units = Math.max(0, required - aboard);
+    return { units, cost: units * this.fuelPriceAt(port) };
+  }
+
   getProvisionQuote(to, days, reserved) { return provisionQuote(this, this, to, days, reserved); }
 
   getLaunchBlocker(fuelNeeded, to, days, provision) {
@@ -842,7 +855,7 @@ export default class GameSession {
     const stores = provision ?? this.getProvisionQuote(to, days);
     if (stores?.blocker) return stores.blocker;
     if (stores) {
-      const cost = stores.cost + Math.max(0, stores.fuel - ship.fuel) * this.fuelPriceAt(ship.location);
+      const cost = stores.cost + this.fuelPurchase(stores.fuel).cost;
       const escort = this.mining.hand?.hired ? this.getMiningEscortQuote(to, days)?.fee ?? 0 : 0;
       if (this.company.cash - cost - escort - Regions.tollFor(this, ship.location, to) < -DIFFICULTIES[this.difficulty].creditLimit)
         return `Needs ${formatTallies(cost)} to load provisions and return fuel before departure.`;
@@ -855,8 +868,7 @@ export default class GameSession {
     const days = daysOverride ?? this.voyageDaysFor(to, baseDays);
     const stores = provisioning ?? this.getProvisionQuote(to, days);
     if (stores) {
-      const units = Math.max(0, stores.fuel - this.ship.fuel);
-      const fuel = units * this.fuelPriceAt(this.ship.location);
+      const { units, cost: fuel } = this.fuelPurchase(stores.fuel);
       if (fuel) {
         this.ship.refuel(units, this.getFuelCapacity());
         this.company.cash -= fuel;
@@ -1328,6 +1340,29 @@ export default class GameSession {
     return this.say(`Refueled ${units} units at ${system.short ?? system.name} for ${formatTallies(spend)}.`);
   }
 
+  // Treat the worst safety issue first. A short budget patches the most
+  // damaged compartment first, just like a manual yard order.
+  captainRepair(threshold, budget, scopes = ['WEAPONS', 'SENSORS', 'INDUSTRIAL', 'SUPPORT']) {
+    if (this.ship.travelPlan || this.ship.yardWork || this.ship.laidUp || this.currentSystem.wild) return null;
+    for (const scope of ['CRITICAL', ...scopes]) {
+      const worn = Object.entries(this.ship.compartments)
+        .filter(([key, value]) => REPAIR_SCOPES[scope](key) && value < threshold)
+        .sort((a, b) => a[1] - b[1])[0];
+      if (!worn) continue;
+      const quote = this.getRepairQuote(scope);
+      const points = Math.min(quote.points, Math.max(0, Math.floor(budget / quote.costPerPoint)));
+      return { scope, label: REPAIR_LABELS[scope], system: worn[0], condition: worn[1],
+        points, keys: quote.keys, rate: quote.costPerPoint, cost: points * quote.costPerPoint,
+        days: points ? repairDays(points) : 0 };
+    }
+    return null;
+  }
+
+  recordCaptainRepair(cost) {
+    this.stats.captainRepairs++;
+    this.stats.captainRepairCost += cost;
+  }
+
   getRepairQuote(scope = 'CRITICAL') {
     const keys = Object.keys(this.ship.compartments).filter((k) => REPAIR_SCOPES[scope]?.(k) ?? true);
     const damage = keys.reduce((a, k) => a + (100 - this.ship.compartments[k]), 0);
@@ -1486,6 +1521,7 @@ export default class GameSession {
   takeDeliveryToFleet(financed = true) { return Fleet.takeDeliveryToFleet(this, financed); }
   getFleetShip(id) { return Fleet.getFleetShip(this, id); }
   fleetStatus(entry) { return Fleet.fleetStatus(this, entry); }
+  fleetRepairPlan(entry) { return Fleet.repairPlan(this, entry); }
   fleetView(entry) { return Fleet.fleetView(this, entry); }
   canMeetFleetShip(entry) { return Fleet.canMeet(this, entry); }
   transferToFleet(id, index) { return Fleet.transferToFleet(this, id, Number(index)); }
@@ -1979,20 +2015,25 @@ export default class GameSession {
     return best;
   }
 
-  // Assume immediate empty return and one week at home. The outward fuel
-  // is already in the tank on ready-to-fly jobs. Charge new purchases only.
+  // Value consumption in job margins, but only new purchases in cash.
+  // A long trip loads the return reserve at origin, even on a failed job.
   roundTripCash(contract, quote = this.getContractQuote(contract)) {
     const { origin, destination } = contract;
-    const back = this.getVoyageDays(this.laneDays(systemById[destination], systemById[origin]));
+    const departure = this.fuelPurchase(quote.provisions?.fuel ?? quote.fuel);
+    const remaining = this.ship.fuel + departure.units - quote.fuel;
+    const back = this.getVoyageDays(this.laneDays(systemById[destination], systemById[origin]))
+      + Reach.travelDelay(this, destination, origin);
     const fuel = this.getVoyageFuel(back);
-    const buy = Math.max(0, fuel - Math.max(0, this.ship.fuel - quote.fuel));
-    const returnBill = buy * this.fuelPriceAt(destination) + Regions.tollFor(this,destination,origin)
+    const home = this.fuelPurchase(fuel, remaining, destination);
+    const returnBill = home.cost + Regions.tollFor(this,destination,origin)
       + Robotics.voyageCost(this, back) + Watches.rationEstimate(this, this.ship, back);
     const days = quote.days + back;
-    const fixed = this.getCashProjection(days + 7).total - days * this.getDockFee();
-    const costs = fixed + quote.toll + quote.provisionCost + quote.robotCost + returnBill + this.getWageArrears().total;
-    const base = this.company.cash - costs;
-    return { back, fuel, buy, returnBill, expected: base + quote.expected - quote.outcomes.expectedFines,
+    const fixed = (travel, docked = 0) => this.getCashProjection(travel + docked).total - travel * this.getDockFee();
+    const afterLoading = this.company.cash - departure.cost - quote.toll - quote.provisionCost - quote.robotCost - this.getWageArrears().total;
+    const beforeSettlement = afterLoading + quote.advance - quote.outcomes.patrolFine - fixed(quote.days);
+    const base = afterLoading - fixed(days, 7) - returnBill;
+    return { back, fuel, departure, buy: home.units, returnBill, beforeSettlement,
+      expected: base + quote.expected - quote.outcomes.expectedFines,
       failed: base + quote.advance - quote.outcomes.patrolFine - quote.outcomes.caughtFine };
   }
 

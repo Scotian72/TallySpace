@@ -2252,11 +2252,11 @@ export default class UIController {
     const rows = offers.map(c => {
       const q = s.getContractQuote(c);
       const net = q.expected - q.outcomes.expectedFines - q.wages - q.fuelCost - q.toll - q.robotCost - q.provisionCost;
-      const cash = s.getCashProjection(q.days).closingCash + q.days * s.getDockFee() + q.advance - q.toll - q.robotCost - q.provisionCost - q.outcomes.patrolFine;
-      return { c, q, net, cash, trip: q.blocker ? null : s.roundTripCash(c, q) };
+      const trip = q.blocker ? null : s.roundTripCash(c, q);
+      return { c, q, net, cash: trip?.beforeSettlement, trip };
     }).filter(({q}) => !q.blocker).sort((a,b) => (b.cash >= 0) - (a.cash >= 0) || b.net/b.q.days - a.net/a.q.days);
     return `<details id="work-compare" class="compare-work" open><summary>Ready to fly · ${rows.length} jobs</summary>
-      <p>Ranked by expected net per day with payroll covered first. Cash is projected just before payment. Net excludes surprises and return travel. Cash after return assumes an immediate empty trip home, fuel top-up as needed and seven more days of bills. No other receipts, delays, extra stores or repairs.</p>
+      <p>Ranked by expected net per day with payroll covered first. Net values all fuel burned outbound. Cash counts only new purchases, scheduled bills and clearing overdue wages. Cash after return assumes an immediate empty trip home, fuel top-up as needed and seven more days of bills. No other receipts, delays, extra stores or repairs.</p>
       ${rows.map(({ c, q, net, cash, trip }) => `<button data-action="inspect-job" data-arg="${c.id}">
         <span>${esc(c.type)} · ${esc(systemById[c.destination].short)}<small>${q.days}d · ${q.chance}% · ${q.illegal ? 'Illegal' : 'Legal'}</small><small>Fuel ${q.fuel} out · ~${trip.fuel} back</small><small class="${trip.expected < 0 ? 'bad' : ''}">${money(trip.expected)} after return + week</small></span>
         <span class="${net < 0 ? 'bad' : ''}">${signed(net)} net<small class="${cash < 0 ? 'bad' : ''}">${money(cash)} before pay</small><small class="${trip.failed < 0 ? 'bad' : ''}">${money(trip.failed)} after return if failed</small></span></button>`).join('')}</details>`;
@@ -3174,9 +3174,8 @@ export default class UIController {
       const sponsor = Object.hasOwn(COMPANY_BY_ID, c.companyId) ? COMPANY_BY_ID[c.companyId] : null;
       const rules = CONTRACT_TYPES[c.type];
       const costs = q.wages + q.fuelCost + q.toll + q.robotCost + q.provisionCost;
-      // A launched ship avoids its berth fee. Fuel aboard has already been paid for.
-      const beforeSettlement = q.blocker ? null : s.getCashProjection(q.days).closingCash
-        + q.days * s.getDockFee() + q.advance - q.toll - q.robotCost - q.provisionCost;
+      const trip = q.blocker ? null : s.roundTripCash(c, q);
+      const beforeSettlement = trip?.beforeSettlement ?? null;
       const net = q.expected - costs - q.outcomes.expectedFines;
       const extras = [q.toll ? 'toll' : '', q.robotCost ? 'robot supplies' : '', q.provisionCost ? 'provisions' : ''].filter(Boolean);
       const reqs = Object.entries(c.requires ?? {}).map(([k, v]) => {
@@ -3204,7 +3203,8 @@ export default class UIController {
         ${q.outcomes.caughtFine ? '<p class="subtext">Caught smuggling · '+money(q.outcomes.caughtFine)+' fine on failure. The estimate includes its probability.</p>' : ''}
         ${this.outcomePanel(q, costs)}
         ${reqs ? `<div class="contract-reqs">${reqs}</div>` : ''}
-        ${beforeSettlement === null ? '' : `<p class="${beforeSettlement < 0 ? 'bad' : 'subtext'}">Est. cash before settlement · ${money(beforeSettlement)} after advance and scheduled bills. Excludes other earnings, delays and replacing fuel.</p>`}
+        ${beforeSettlement === null ? '' : `<p class="${beforeSettlement < 0 ? 'bad' : 'subtext'}">Est. cash before settlement · ${money(beforeSettlement)} after advance, scheduled bills and overdue wages. Fuel purchase at departure · ${trip.departure.units} units for ${money(trip.departure.cost)}.</p>
+          <p class="subtext">Empty return · ${trip.back} days · buy ${trip.buy} fuel on arrival. After a week at home, expect ${money(trip.expected)} in cash, or ${money(trip.failed)} if the job fails. Assumes current prices, no other earnings or surprises.</p>`}
         ${this.voyageProvisionLine(s, q.provisions)}
         ${workNotes(s, c, q)}
         ${better?.name ? `<p class="good">With ${esc(better.name)} leading · ${better.chance}% odds (+${better.chance - q.chance} points)</p>` : ''}
@@ -3447,7 +3447,7 @@ export default class UIController {
     const compartments = Object.entries(ship.compartments).sort(([a], [b]) => (a === 'hull' ? -1 : b === 'hull' ? 1 : 0)).map(([k, v]) => `
       <div class="comp-row"><span>${esc(COMPARTMENT_LABELS[k] ?? k)}${['hull', 'engines', 'lifeSupport', 'reactor'].includes(k) ? ' <b title="Critical system">★</b>' : ''}</span>${bar(v, { color: conditionColor(v) })}<span class="comp-val">${v}%</span></div>`).join('');
 
-    const repairBtns = ['HULL', 'CRITICAL', 'SENSORS', 'INDUSTRIAL', 'WEAPONS', 'ALL'].map((scope) => {
+    const repairBtns = ['HULL', 'CRITICAL', 'SENSORS', 'INDUSTRIAL', 'WEAPONS', 'SUPPORT', 'ALL'].map((scope) => {
       const q = m.repairQuotes[scope];
       const affordable = Math.min(q.fullCost, q.points * q.costPerPoint);
       const disabled = !docked || q.damage === 0 || q.points === 0 || s.isOver;
@@ -3872,7 +3872,7 @@ export default class UIController {
       : view.refusing ? `<p class="warning">Refuses risky jobs for now.${reason}</p>` : '';
     const prompts = view.jobs.map((job) => `<div class="crew-debrief-job">
       <p><strong>After-action debrief</strong> · ${esc(describeCrewJob(job))}</p>
-      <p class="subtext">${job.moments.length ? `${esc(job.moments.at(-1).text)} ` : ''}Wants a reply by day ${job.day + REVIEW_DAYS}.</p>
+      <p class="subtext">${job.moments.length ? `${esc(job.moments.at(-1).text)} ` : ''}Wants a reply by day ${job.day + REVIEW_DAYS}. ${person.loyalty >= 95 ? 'Cover still relieves strain. Debriefs raise loyalty only to 95.' : ''}</p>
       <div class="controls">
         ${action(job, 'backed', `Back them and pay for relief · ${money(view.cost)}`, s.company.cash < view.cost)}
         ${action(job, 'heard', 'Hear them out')}
@@ -4759,6 +4759,8 @@ export default class UIController {
           <div class="kv"><span>Ship payroll</span><strong>${money(s.dailyWages + s.fleetWages)}/day</strong></div>
           <div class="kv"><span>Company loan</span><strong>${s.loan.balance > 0 ? money(s.loan.weeklyPayment) + '/week · day ' + s.loan.nextDueDay : 'Paid off'}</strong></div>
         </div>
+        ${s.isOver ? '' : this.commandReserveLine(s)}
+        ${s.stats.captainRepairs ? `<p class="subtext">Captain repairs to date · ${s.stats.captainRepairs} bookings · ${money(s.stats.captainRepairCost)}</p>` : ''}
         ${watch.runway !== null ? `<p class="${watch.runway < 30 ? 'bad':'subtext'}">At the recent spending rate you have about ${watch.runway} days of cash after arrears. Purchases and asset sales affect this estimate.</p>` : ''}
         ${watch.short ? `<p class="bad">Short ${watch.short} fit crew to launch. Check injuries and transfers before paying another signing bonus.</p>` : ''}
         <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-standing', 'Combat orders')}${jump('hq-roster', 'Ship roster')}${jump('hq-mines', 'Cash and mining')}${v.resources.claims.length||v.resources.sites.length?jump('hq-materials','Materials'):''}${jump('hq-business', 'Work and earnings')}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
@@ -4794,11 +4796,11 @@ export default class UIController {
         <p class="subtext">Run a 30-, 90- or 365-day schedule from the command strip. Ships keep working and paying operating bills. Unanswered offers can expire.</p>` : ''}
         <details class="watch-row" id="hq-watch" ${this.el('hq-watch')?.open ? 'open' : ''}>
           <summary>Delegate flagship jobs · up to 30 days</summary>
-          <p class="subtext">Take legal local work at 70% odds or better, with at least 250 GT estimated margin per day. Allow fuel purchases. Keep the HQ reserve or seven days of payroll, whichever is larger. Stops on decisions, arrears, hull below 60% or no eligible work. Any last voyage continues.</p>
+          <p class="subtext">Take legal local work at 70% odds or better, with at least 250 GT estimated margin per day. Buy fuel and book yard time below 60% on critical systems and the chosen job’s equipment. Keep the HQ reserve or seven days of payroll, whichever is larger. Stops on decisions, arrears or no eligible work. Any last voyage continues.</p>
           ${['freight','survey','security'].map(role=>{
             const q = s.watchQuote(role);
             return `<div class="watch-offer"><strong>${titleCase(role)}</strong>
-             ${q.issue ? `<p class="subtext">${esc(q.issue)}</p>` : `<p>${esc(q.job.type)} → ${esc(systemById[q.job.destination].short)} · ${q.chance}% · ${money(Math.round(q.margin))} expected after voyage costs</p>
+             ${q.issue ? `<p class="subtext">${esc(q.issue)}</p>` : `<p>${q.repair ? esc(q.repair.label) + ' first · ' + money(q.repair.cost) + ' · ' + q.days + ' day(s), then review available work' : esc(q.job.type) + ' → ' + esc(systemById[q.job.destination].short) + ' · ' + q.chance + '% · ' + money(Math.round(q.margin)) + ' expected after voyage costs'}</p>
              <button type="button" data-action="work-watch" data-arg="${role}" class="btn-secondary">Start ${role} watch</button>`}</div>`;
           }).join('')}
         </details>
@@ -4980,6 +4982,7 @@ export default class UIController {
     const { ship, orders } = e;
     const status = s.fleetStatus(e);
     const view = s.fleetView(e);
+    const repair = s.fleetRepairPlan(e);
     const meet = s.canMeetFleetShip(e);
     const docked = !ship.travelPlan;
     const quarter = (e.totals.income - e.quarterStart.income) - (e.totals.costs - e.quarterStart.costs);
@@ -5069,6 +5072,7 @@ export default class UIController {
         <label>Fly to${select('sendTo', destinations, orders.sendTo ?? '')}</label>
         <label>Radio calls${select('calls', Object.entries(CALL_POLICIES).map(([k, p]) => [k, p.label]), orders.calls ?? 'ask')}</label>
       </div>
+      ${repair ? `<p class="subtext">${esc(repair.label)} · ${esc(COMPARTMENT_LABELS[repair.system] ?? repair.system)} ${repair.condition}% · ${repair.points ? money(repair.cost) + ' for ' + repair.points + ' points over ' + repair.days + ' day(s) at current rates' : 'Need ' + money(repair.rate) + ' per point above the reserve and within the daily limit'}.</p>` : ''}
       ${orders.trainee ? '<p class="subtext">The captain supervises the trainee on solo jobs and scheduled freight when the job meets both odds limits.</p>' : ''}
       ${orders.spendLimit === null ? '' : '<p class="subtext">The cap covers routine fuel, gate tolls, hiring, repairs, and leave. Payroll, dock fees, and emergencies are booked separately.</p>'}
       <div class="controls">
@@ -5798,6 +5802,12 @@ export default class UIController {
   }
 
   // A fight, one round at a time.
+  commandReserveLine(s) {
+    const next = s.commandReserve();
+    if (!next) return '<p class="bad">No fallback. Losing the flagship ends this career. Keep a flightworthy skiff aboard or a free berth on an idle ship at port.</p>';
+    return `<p class="subtext">If the flagship breaks up now, command passes to <strong>${esc(next.ship.name)}</strong> ${next.skiff ? 'in the launch bay' : 'at ' + esc(systemById[next.ship.location].short)}. Other crew may need rescue.</p>`;
+  }
+
   combatModal(s) {
     const v = s.getCombatView();
     if (this.plotContact !== s.pendingCombat) {
@@ -5863,6 +5873,8 @@ export default class UIController {
         ].filter(Boolean).join(' · ')}</p>` : ''}
       </section>` : ''}
       `}
+      ${s.ship.integrity <= 50 ? '<p class="bad">A failed retreat can still draw fire.</p>' : ''}
+      ${this.commandReserveLine(s)}
       ${stakes ? `<p class="subtext">${esc(stakes)}</p>` : ''}
       ${v.plot ? '' : `<div class="event-options cm-tactics">${tactics}</div>`}
     </div>`;
