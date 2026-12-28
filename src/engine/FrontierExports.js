@@ -1,3 +1,4 @@
+import { outputReserve } from './ResourcePlan.js';
 import { STATION_RULES } from '../data/frontierStation.js';
 import { COLONY_RULES } from '../data/frontierColony.js';
 import { systemById } from '../data/systems.js';
@@ -27,7 +28,7 @@ function bookLot(s, project, entry, depot, good, capacity) {
   const outstanding = pending(project, good).reduce((sum, sale) => sum + sale.units, 0);
   const stock = s.market.stations[depot][good].stock;
   const room = Math.max(0, Trade.normalStock(depot, good) + rules.stockRoom - stock - outstanding);
-  const reserve = good === 'parts' ? STATION_RULES.factory.reserve : 0;
+  const reserve = outputReserve(project,good);
   let units = Math.min(capacity, rules.lot, room, Math.max(0, account[good] - reserve));
   const quote = (qty) => Trade.quote(s, depot, good, qty, 'sell', stock + outstanding).total;
   while (units > 0 && quote(units) > account.buyer) units--;

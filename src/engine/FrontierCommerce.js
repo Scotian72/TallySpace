@@ -1,3 +1,4 @@
+import { outputReserve, boxedSurplus, pantryTarget } from './ResourcePlan.js';
 import { FRONTIER_COMMERCE as R } from '../data/frontierCommerce.js';
 import { STATION_RULES } from '../data/frontierStation.js';
 import { systemById } from '../data/systems.js';
@@ -49,7 +50,7 @@ function wanted(project, good) {
   return R.lines[good].demand + renewed - (project.commerce?.sold[good] ?? 0) - reserved(project, good);
 }
 
-const spare = (project, good) => good === 'parts' ? Math.max(0, project.station.parts - R.factoryReserve) : project.commerce.stock[good];
+const spare = (project, good) => good === 'parts' ? Math.max(0, project.station.parts - Math.max(R.factoryReserve,outputReserve(project,good))) : boxedSurplus(project,good);
 const lockedCash = (project) => goods.reduce((sum, good) => sum + reserved(project, good) * R.lines[good].price, 0);
 export const buyerAvailable = (project) => Math.max(0, (project.commerce?.cash ?? 0) - lockedCash(project));
 
@@ -167,7 +168,7 @@ export function commerceView(project, depot) {
   const lines = goods.map((good) => ({
     good, price: R.lines[good].price, sold: desk?.sold[good] ?? 0, packed: desk ? spare(project, good) : 0,
     booked: reserved(project, good), available: wanted(project, good),
-    protected: good === 'parts' ? Math.min(project.station.parts, R.factoryReserve) : project.colony.stock[good]
+    protected: good === 'parts' ? Math.min(project.station.parts, Math.max(R.factoryReserve,outputReserve(project,good))) : project.colony.stock[good]
   }));
   const valueOf = (field) => lines.reduce((sum, line) => sum + line[field] * line.price, 0);
   return {
@@ -185,7 +186,7 @@ export function feedStationReserve(project, caps) {
   if (!project.commerce) return;
   for (const good of ['food', 'water']) {
     const inbound = Object.values(project.orders).reduce((sum, { manifest }) => sum + manifest[good], inboundTender(project, good));
-    const amount = Math.min(project.commerce.stock[good], Math.max(0, Math.min(10, caps[good] - inbound) - project.stores[good]));
+    const amount = Math.min(project.commerce.stock[good], Math.max(0, Math.min(pantryTarget(project,good), caps[good] - inbound) - project.stores[good]));
     project.commerce.stock[good] -= amount;
     project.stores[good] += amount;
   }

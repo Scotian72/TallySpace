@@ -1,3 +1,4 @@
+import { MILL } from '../data/resourcePlan.js';
 import GameSession from '../engine/GameSession.js';
 import { safetyView } from '../engine/CrewSafety.js';
 import { estimateOptionValue } from '../engine/EventDirector.js';
@@ -714,7 +715,9 @@ export default class AutoplayBot {
     }
     if (this.mining !== 'solo') {
       const a = site.assignment;
-      if (a && this.mining !== 'flex' && !a.eta && !a.escort && !site.outlets.find(x => x.port === a.destination)?.units) {
+      if (this.mining==='mill' && site.remaining>=MILL.ore && !s.mining.claims.ember.works && !s.mining.claims.ember.nextMill)
+        order('next-mill',1);
+      if (a && !['flex','mill'].includes(this.mining) && !a.eta && !a.escort && !site.outlets.find(x => x.port === a.destination)?.units) {
         const alternative = site.outlets.find(x => x.units > 0);
         if (alternative) order('buyer', alternative.port);
       }
@@ -722,7 +725,7 @@ export default class AutoplayBot {
         const candidate = site.candidates.find(({ blocker }) => !blocker);
         if (candidate) {
           order('assign', candidate.id);
-          if (this.mining === 'flex') order('policy','flex');
+          if (['flex','mill'].includes(this.mining)) order('policy','flex');
           if (this.mining === 'escort') order('fleet-cover');
           if (this.mining === 'own') {
             const escort = s.getMiningView('cinder-belt').find(({ id }) => id === 'ember').escorts.find(({ blocker }) => !blocker);

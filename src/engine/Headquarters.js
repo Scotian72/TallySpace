@@ -1,4 +1,5 @@
 import { FLEET_JOBS } from '../data/fleetCommand.js';
+import { resourceDesk, careerOptions } from './ResourceDesk.js';
 import { orderStatus } from './MiningOrders.js';
 import { ORE_FIELDS } from '../data/mining.js';
 import { systemById } from '../data/systems.js';
@@ -118,13 +119,25 @@ function summarizeShip(s, unit, captainRequests) {
   };
 }
 
-function decisionQueue(s, ships, issues, requests, colonies, command) {
+function decisionQueue(s, ships, issues, requests, colonies, command, resources) {
   const decisions = [];
   const add = (level, title, deadline, consequence, label, target) => decisions.push({
     level, title, deadline, consequence, label, ...target
   });
   for (const entry of issues) {
     add(entry.level, entry.text, entry.deadline ?? null, entry.consequence, entry.label, { tab: entry.tab, anchor: entry.anchor });
+  }
+  for (const site of resources.sites) {
+    const stopped=site.machines.filter(m=>m.running && m.short.length && m.next<=s.day);
+    if (stopped.length || site.gaps.length || site.foundryShort)
+      add(stopped.length?'decision':'watch',short(site.port)+' · '+(stopped.length?'Production short of inputs':'Reserve shortfall'),
+        null,stopped.length?stopped.map(m=>m.label).join(', ')+' needs supplies.':'Review committed deliveries before exporting more.',
+        'Inspect stock',{anchor:'hq-stock-'+site.port});
+  }
+  for (const row of resources.claims) {
+    if (row.available && resources.sites.some(site=>site.gaps.some(g=>g.good==='metals')))
+      add('watch',ORE_FIELDS[row.id].name+' · '+row.available+' metals ready',null,
+        'A company site needs metals. Delivery still requires a carrier.','Plan shipment',{anchor:'hq-works-'+row.id});
   }
   for (const [id,c] of Object.entries(s.mining.claims)) {
     if (!c.assignment || !c.orders.waiting) continue;
@@ -268,13 +281,14 @@ export function headquartersView(s) {
     if (!status) return [];
     const {entry}=status;
     return [{...status,id,name:ORE_FIELDS[id].name,assignment:s.mining.claims[id].assignment,
-      operating:operatingView(entry.ship,s.day)}];
+      options:careerOptions(s,id,entry),operating:operatingView(entry.ship,s.day)}];
   }).sort((a,b)=>Number(Boolean(b.orders.waiting))-Number(Boolean(a.orders.waiting)));
   const month=cashProjection(s,30);
   const fixed=key=>month.rows.reduce((n,row)=>n+(row[key]??0),0);
   const monthly={cash:month.closingCash,gap:month.earliestGap,wages:fixed('wages'),dock:fixed('dockFees'),
     loan:fixed('loan'),sites:fixed('rent')+fixed('station'),total:month.total};
-  return { mines,monthly,horizon, cash, ships, formations, issues, queue, requests, colonies, command, work: workAccountsView(s),
-    decisions: decisionQueue(s, ships, issues, requests, colonies, command), window: OPERATING_DAYS,
+  const resources=resourceDesk(s);
+  return { resources,mines,monthly,horizon, cash, ships, formations, issues, queue, requests, colonies, command, work: workAccountsView(s),
+    decisions: decisionQueue(s, ships, issues, requests, colonies, command, resources), window: OPERATING_DAYS,
     clockStart: Math.max(1, s.day - OPERATING_DAYS + 1) };
 }

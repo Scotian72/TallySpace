@@ -1,3 +1,4 @@
+import { choosePolicy, stockPolicy } from './ResourcePlan.js';
 import { OUTPOST_RULES as R, OUTPOST_SITES } from '../data/frontierOutpost.js';
 import { UNCHARTED } from '../data/uncharted.js';
 import { VOYAGE_STORES } from '../data/shipOperations.js';
@@ -87,6 +88,7 @@ function loadProject(s, book, saved, assigned) {
     workDays: opened ? limit(saved.workDays, s.day) : 0, spending: limit(saved.spending, Number.MAX_SAFE_INTEGER),
     deliveries: limit(saved.deliveries, s.day * (R.supplierLimit + 6)), orders: {},
     receipts: Array.isArray(saved.receipts) ? saved.receipts.filter((line) => typeof line === 'string').slice(0, receiptLimit).map((line) => line.slice(0, 220)) : [] };
+  if (saved.stockPolicy!=null) project.stockPolicy=stockPolicy(saved.stockPolicy);
   project.station = Station.loadStation(saved.station, project, s, spec.rivals);
   project.colony = Colony.loadColony(s, project, saved.colony);
   project.commerce = Commerce.loadCommerce(project, saved.commerce);
@@ -235,6 +237,10 @@ export function outpostAction(s, action, value) {
     if (!Object.hasOwn(book.projects, value)) return s.say('Choose a company frontier site.', false);
     book.selected = value;
     return s.say(`Managing ${nameOf(value)}.`);
+  }
+  if (action === 'stock-policy') {
+    const [port,policy]=String(value).split(':');
+    return choosePolicy(s,port,policy);
   }
   if (action === 'file') {
     const blocker = filingBlocker(s, value);
@@ -676,7 +682,7 @@ function advanceProject(s, project) {
     Accounts.record(project, s.day, 'station', upkeep);
     Accounts.record(project, s.day, 'colony', surface);
   }
-  if (project.arrears && s.company.cash - project.arrears >= reserveBalance(s)) {
+  if (project.arrears && s.company.cash >= Math.max(project.arrears,reserveBalance(s))) {
     pay(s, project, project.arrears, 'upkeepPaid');
     project.arrears = 0;
   }
@@ -744,7 +750,8 @@ export function outpostProblems(s) {
 
 function projectProblems(s, project) {
   const spec = siteAt(project.port);
-  if (!spec || !s.uncharted.regions[spec.id].surveyed[project.port] || s.outposts.races[project.port]?.claimed
+  if ((project.stockPolicy!=null && stockPolicy(project.stockPolicy)!==project.stockPolicy) ||
+    !spec || !s.uncharted.regions[spec.id].surveyed[project.port] || s.outposts.races[project.port]?.claimed
     || ordersOf(project, 'supply') > R.supplierLimit || ordersOf(project, 'guard') > STATION_RULES.guardSlots || (project.opened && !project.started)
     || goods.some((good) => !Number.isSafeInteger(project.stores[good]) || project.stores[good] < 0
       || project.stores[good] + Tenders.inboundTender(project, good) > targets(project)[good]))

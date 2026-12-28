@@ -258,6 +258,10 @@ const handlers = {
     const [action, value] = String(arg).split('|');
     commit(session.outpostAction(action, value));
   },
+  'mill-freight': (arg) => {
+    const [mill,from,to,units,mode]=String(arg).split('|');
+    commit(session.frontierFreightAction('post',{mill,from,to,units,good:'metals',returnEnabled:mode==='return'}));
+  },
   'frontier-freight-post': (payload) => commit(session.frontierFreightAction('post', payload)),
   'colony-supply-save': (payload) => commit(session.colonySupplyAction('save', payload)),
   'hq-colony-operations': (port) => {

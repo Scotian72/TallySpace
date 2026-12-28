@@ -7,6 +7,9 @@ import { systemById, laneDays } from '../data/systems.js';
 import { GOODS, STATION_TRADE } from '../data/trade.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { formatTallies } from '../currency.js';
+import { freeMetal } from './ClaimWorks.js';
+import { ORE_FIELDS } from '../data/mining.js';
+import { exportFloor } from './ResourcePlan.js';
 import { reserveBalance } from './CashPlan.js';
 import { companyCanPost } from './CompanyMarket.js';
 import { chartKnown } from './Contacts.js';
@@ -89,16 +92,19 @@ function marketCash(s, port) {
 }
 
 function sourceUnits(s, from, good, except = null) {
+  if (except?.mill) return freeMetal(s,except.mill,except);
   if (except?.staged) return except.staged;
   const project = projectAt(s, from);
   const floor = good === 'fuel' ? COLONY_RULES.shuttle.orbitFuel : COLONY_RULES.orbitReserve[good];
-  const stock = project ? project.started ? Math.max(0, project.stores[good] - floor) : 0
+  const stock = project ? project.started ? Math.max(0, project.stores[good] - Math.max(floor,exportFloor(project,good))) : 0
     : good === 'fuel' ? caps.units : s.market.stations[from][good].stock;
-  const reserved = s.frontierFreight.active.reduce((sum, t) => sum + (t !== except && t.from === from && t.good === good ? sourceReserved(t) : 0), 0);
+  const reserved = s.frontierFreight.active.reduce((sum, t) => sum + (!t.mill && t !== except && t.from === from && t.good === good ? sourceReserved(t) : 0), 0);
   return Math.max(0, stock - reserved);
 }
 
-function purchase(s, port, good, units) {
+function purchase(s, t, units) {
+  if (t.mill) return 0;
+  const {from:port,good}=t;
   if (projectAt(s, port)) return 0;
   return good === 'fuel' ? s.fuelPriceAt(port) * OUTPOST_RULES.fuelPerDrum * units : Trade.quote(s, port, good, units, 'buy').total;
 }
@@ -139,7 +145,7 @@ function bids(s, t, { ceiling = Infinity, minimum = t.units } = {}) {
       const days = shippingDays(path, model.speed);
       const offer = (units) => {
         const fee = Math.ceil((days * 295 + 45 * units) * model.fee);
-        const material = purchase(s, t.from, t.good, units);
+        const material = purchase(s, t, units);
         return { id, carrier, pace, fee, days, units, escrow: fee + Math.ceil(material * 1.25), quote: fee + material, protection: model.protection };
       };
       let candidate = offer(t.units);
@@ -215,7 +221,11 @@ function charge(s, t, amount, field) {
 function buyCargo(s, t, qty, price) {
   const { from, good } = t;
   const project = projectAt(s, from);
-  if (project) {
+  if (t.mill) {
+    const w=s.mining.claims[t.mill].works;
+    w.stock-=qty;
+    w.shipped+=qty;
+  } else if (project) {
     project.stores[good] += t.staged - qty;
   } else if (good !== 'fuel') {
     s.market.stations[from][good].stock -= qty;
@@ -258,7 +268,7 @@ function outsideDay(s, t) {
   if (s.day < t.eta) return;
   if (t.phase === 'pickup') {
     const max = Math.min(sourceUnits(s, t.from, t.good, t), receivingUnits(s, t), t.units);
-    const price = (n) => purchase(s, t.from, t.good, n);
+    const price = (n) => purchase(s, t, n);
     let units = max;
     while (units && price(units) + t.fee > t.escrow) units--;
     if (!units || !laneOpen(s, t.from, t.path[1])) {
@@ -381,7 +391,7 @@ function ownQuote(s, t, entry, cargoPath = course(s, t.from, t.to)) {
     fuel += view.getVoyageFuel(duration) * s.fuelPriceAt(from);
     tolls += tollFor(s, from, to, ship);
   }
-  const material = purchase(s, t.from, t.good, t.units);
+  const material = purchase(s, t, t.units);
   return { id, name: ship.name, path, pickup: approach.length - 1, drop: approach.length + cargoPath.length - 2, capacity: view.getCargoCapacity(),
     days, arrivalDays, estimate: days * Fleet.crewPay(s, entry) + fuel + tolls + material + rations };
 }
@@ -422,7 +432,7 @@ export function runShip(s, entry) {
   if (t.path[t.step] !== from) return hold('Waiting to reconcile the freight itinerary.');
   if (t.phase === 'pickup' && t.step === t.pickup) {
     const units = Math.min(sourceUnits(s, t.from, t.good, t), receivingUnits(s, t), t.units);
-    const cost = purchase(s, t.from, t.good, units);
+    const cost = purchase(s, t, units);
     if (!units || Fleet.workBlocker(s, entry) || (cost > 0 && cost > Math.min(Fleet.fundsToday(s, entry), s.company.cash - reserveBalance(s)))) {
       if (s.day <= t.due) return hold('Waiting for cargo, buyer space or the captain’s loading budget.');
       if (t.staged) projectAt(s, t.from).stores[t.good] += t.staged;
@@ -547,6 +557,12 @@ export function freightAction(s, action, payload = {}, { standing = null, quiet 
       ship: null, shipName: null, firm: null, path: [], note: null, staged: 0, standing,
       emergency: false, returnEnabled: returnEnabled || payload.returnEnabled === 'on' || payload.returnEnabled === true,
       returnLoad: null, quote: null, spentAtLanding: null };
+    if (payload.mill!=null) {
+      if (typeof payload.mill!=='string' || !Object.hasOwn(ORE_FIELDS,payload.mill) ||
+        ORE_FIELDS[payload.mill].port!==from || good!=='metals' || !projectAt(s,to) || standing)
+        return reply('Select a claim mill and one of your own sites.',false);
+      t.mill=payload.mill;
+    }
     const blocker = availability(s, t);
     if (blocker) return reply(blocker, false);
     if (book.active.length >= caps.active) return reply('Close a freight order before posting another.', false);
@@ -599,6 +615,13 @@ export function freightAction(s, action, payload = {}, { standing = null, quiet 
   }
   syncInbound(s);
   return reply(`${label(t)} awarded to ${carrierName(t)}.`);
+}
+
+export function millCapacity(s,id,to) {
+  const from=ORE_FIELDS[id].port;
+  if (!freeMetal(s,id) || !projectAt(s,to) || !paired(s,from,to) || !course(s,from,to)) return 0;
+  const open=s.frontierFreight.active.reduce((sum,t)=>sum+(t.phase==='open' && t.to===to && t.good==='metals'?t.units:0),0);
+  return Math.max(0,Math.min(caps.units,freeMetal(s,id),receivingUnits(s,{from,to,good:'metals'})-open));
 }
 
 export function supplyCapacity(s, from, to, good) {
@@ -726,6 +749,12 @@ function restore(s, row, closed) {
     spentAtLanding: Number.isSafeInteger(row.spentAtLanding) && row.spentAtLanding >= 0 && row.spentAtLanding <= safeInt(row.spent)
       ? row.spentAtLanding : null,
     path: [], step: 0, pickup: 0, drop: 0 };
+  if (row.mill!=null) {
+    if (typeof row.mill!=='string' || !Object.hasOwn(ORE_FIELDS,row.mill) || ORE_FIELDS[row.mill].port!==t.from ||
+      t.good!=='metals' || t.staged || t.standing || (!closed && (!projectAt(s,t.to) ||
+      (['open','pickup'].includes(t.phase) && freeMetal(s,row.mill)<t.units)))) return null;
+    t.mill=row.mill;
+  }
   if (closed || row.phase === 'open') return { ...t, staged: 0, escrow: 0 };
   const { path, drop, pickup, step } = row;
   if (!Array.isArray(path) || path.length > 360 || !Number.isSafeInteger(pickup) || !Number.isSafeInteger(drop) || !Number.isSafeInteger(step)
@@ -779,6 +808,8 @@ export function freightProblems(s) {
   if (cash < 0 || s.frontierFreight.emergencyCash < 0 || active.length > caps.active
     || heldCash(s.frontierFreight) + availableCash(s.frontierFreight) > caps.budget
     || new Set(active.map(({ id }) => id)).size !== active.length
+    || active.some(t=>t.mill && (t.good!=='metals' || ORE_FIELDS[t.mill]?.port!==t.from ||
+      (['open','pickup'].includes(t.phase) && freeMetal(s,t.mill,t)<t.units)))
     || active.some((t) => !paired(s, t.from, t.to) || t.delivered + t.cargo > t.units || t.escrow < 0)) return ['Invalid frontier network freight'];
   return [];
 }

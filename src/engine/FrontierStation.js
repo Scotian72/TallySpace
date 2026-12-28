@@ -1,3 +1,4 @@
+import { outputReserve, activeInputs } from './ResourcePlan.js';
 import { STATION_RULES as R } from '../data/frontierStation.js';
 import { OUTPOST_RULES } from '../data/frontierOutpost.js';
 import { systemById } from '../data/systems.js';
@@ -109,7 +110,7 @@ export function stationAction(s, project, action, note, pay) {
   }
   if (action === 'station-collect') {
     if (!accessible(s, project)) return s.say('Hold at the station to collect stock.', false);
-    const units = Math.min(Trade.holdFree(s), Math.max(0, station.parts - R.factory.reserve));
+    const units = Math.min(Trade.holdFree(s), Math.max(0, station.parts - outputReserve(project,'parts')));
     if (!units) return s.say('No surplus parts fit aboard.', false);
     const reference = Trade.usualPrice(project.port, 'metals') * R.factory.metals + Trade.usualPrice(project.port, 'water') * R.factory.water;
     Trade.recoverCargo(s, 'parts', units, Math.round(units * reference / R.factory.parts));
@@ -250,7 +251,7 @@ export function advanceStation(s, project, rivals, note) {
   }
   if (station.parts) {
     const stored = project.stores.parts + Object.values(project.orders).reduce((sum, order) => sum + order.manifest.parts, inboundTender(project, 'parts'));
-    const feed = Math.min(Math.max(0, R.factory.partsFloor - stored), station.parts);
+    const feed = Math.min(Math.max(0, R.factory.partsFloor + activeInputs(project).parts - stored), station.parts);
     project.stores.parts += feed;
     station.parts -= feed;
   }
@@ -286,7 +287,7 @@ export function stationView(s, project) {
   const watch = guards(s, project).map(({ entry, rating, blocker }) => ({ id: entry.id, name: entry.ship.name, rating, blocker }));
   return { ...station, assembly: R.assembly, days: R.days, manifest: R.construction, buildBlocker: upgradeBlocker(s, project),
     factory: R.factory, factoryBlocker: factoryBlocker(project), repair: R.repair, repairBlocker: station.opened ? repairBlocker(s, project) : null,
-    canCollect: accessible(s, project) && Trade.holdFree(s) > 0 && station.parts > R.factory.reserve,
+    canCollect: accessible(s, project) && Trade.holdFree(s) > 0 && station.parts > outputReserve(project,'parts'),
     watch, strength: watchStrength(project, watch.reduce((total, guard) => total + (guard.blocker ? 0 : guard.rating), 0)) };
 }
 

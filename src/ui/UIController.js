@@ -46,6 +46,8 @@ import { BOARDING_ARMOUR, BOARDING_MODES, SURGE_CELL } from '../data/boardingGea
 import { fleetAcquisition, yardComparison } from '../engine/YardComparison.js';
 import { assignmentCrew } from '../engine/AssignmentCrew.js';
 import { watches } from '../engine/FleetUtilization.js';
+import { millView } from '../engine/ResourceDesk.js';
+import { millCard, careerCard, resourcePanel } from './ResourcePanel.js';
 import { MINE_POLICIES, MINE_MARGINS, MINE_EXPOSURE } from '../data/mining.js';
 import { headquartersView } from '../engine/Headquarters.js';
 import { careerDateLabel, DAYS_PER_YEAR, ORBITAL_YEAR, SETTLEMENT_YEAR } from '../engine/Campaign.js';
@@ -1884,7 +1886,7 @@ export default class UIController {
       ${q.blocker?`<p class="warning">${esc(q.blocker)}</p>`:''}
       <dl class="mine-estimate">
         ${[['Ore sales',q.gross],['Payroll',q.payroll],['Fuel',q.fuel],['Berths and tolls',q.fees],
-          ['Supplies',q.supplies],['Hired cover',q.cover],['Wear and damage',q.wear],['Cargo risk',q.loss]]
+          ['Supplies',q.supplies],...(q.mill?[['Claim mill',q.mill]]:[]),['Hired cover',q.cover],['Wear and damage',q.wear],['Cargo risk',q.loss]]
           .map(([label,value])=>`<div><dt>${label}</dt><dd>${money(value)}</dd></div>`).join('')}
       </dl>
       <small>Sales include ${money(q.premium)} premium · ${q.ahead} ore inbound</small>
@@ -1932,14 +1934,15 @@ export default class UIController {
       <label>Company operating reserve <select data-action="cash-reserve" ${s.guard()?'disabled':''}>
         ${CASH_RESERVE_DAYS.map(d=>`<option value="${d}" ${d===s.cashReserveDays?'selected':''}>${d?d+' days of fixed bills':'Off'}</option>`).join('')}</select></label>
       ${v.mines.length?'<h3>Mining orders</h3>':''}
-      ${v.mines.map(({id,name,entry,orders,assignment,rows,operating})=>{
-        const action=(kind,label,value='')=>`<button type="button" class="btn-secondary btn-small" data-action="mining" data-arg="${kind}|${id}|${value}" ${s.guard()||entry.ship.travelPlan?'disabled':''}>${esc(label)}</button>`;
+      ${v.mines.map(({id,name,entry,orders,assignment,rows,operating,options})=>{
+        const action=(kind,label,value='')=>`<button type="button" class="btn-secondary btn-small" data-action="mining" data-arg="${kind}|${id}|${value}" ${s.guard()||entry.ship.travelPlan||(kind==='release'&&!options.clear)?'disabled':''}>${esc(label)}</button>`;
         return `<article id="hq-mine-${id}" tabindex="-1" class="mine-card">
           <h4>${esc(entry.ship.name)} · ${esc(name)}</h4>
           <p>Captain ${esc(entry.ship.captain?.name??'unassigned')} · ${esc(COMMAND_AUTHORITY[entry.orders.authority].label)} · ${esc(systemById[assignment.destination].short)}
             · ${assignment.cargo} ore aboard ${entry.ship.travelPlan?'· ETA day '+(s.day+entry.ship.travelPlan.daysRemaining):''}</p>
           <p>Ship operating net · <strong class="${operating.net<0?'bad':'good'}">${signed(operating.net)}</strong> over ${operating.days} days</p>
           ${this.mineOrders(s,id,assignment,orders,rows)}
+          ${careerCard(s,id,assignment,options,esc)}
           <div class="controls">
           ${rows.filter(q=>q.port!==assignment.destination).map(q=>action('buyer','Choose '+systemById[q.port].short,q.port)).join('')}
           ${assignment.cargo?action('return-load','Return ore to claim'):action('release','Release and hold')}
@@ -1960,6 +1963,7 @@ export default class UIController {
     const accounts = (claim) => `<dl class="mine-accounts">
       ${line('Sales', claim.manual.receipts + claim.fleet.receipts)}
       ${line('Survey and permit', claim.setup)}
+      ${claim.millFees?line('Contract mill',claim.millFees):''}
       ${line('Payroll', claim.manual.payroll + claim.fleet.payroll)}
       ${line('Fuel bought', claim.manual.fuel + claim.fleet.fuel)}
       ${line('Dock fees', claim.manual.dock + claim.fleet.dock)}
@@ -1969,7 +1973,7 @@ export default class UIController {
       ${line('Company escort', claim.companyEscort.costs)}
       ${line('Other running costs', claim.manual.other + claim.fleet.other)}
       ${claim.orders.jobs || claim.orders.standby ? line('Separate standby costs',claim.orders.standby)+line('Other job receipts',claim.orders.income)+line('Other voyage costs',claim.orders.costs):''}
-      <div><dt>${claim.orders.jobs || claim.orders.standby ? 'Ore net before standby and patrol' : patrol?.costs ? 'Net before shared patrol' : 'Net after expenses'}</dt><dd>${signed(claim.manual.net + claim.fleet.net - claim.companyEscort.costs - claim.setup)}</dd></div>
+      <div><dt>${claim.orders.jobs || claim.orders.standby ? 'Ore net before standby and patrol' : patrol?.costs ? 'Net before shared patrol' : 'Net after expenses'}</dt><dd>${signed(claim.manual.net + claim.fleet.net - claim.companyEscort.costs - claim.setup - claim.millFees)}</dd></div>
     </dl>`;
     return `<section class="panel mining-panel" ${market ? '' : 'id="mining-chart"'} aria-label="${market ? 'Claim ore aboard' : 'Mining claims'}">
       <div class="panel-head"><h2>${market ? 'Claim ore aboard' : 'Mining claims'}</h2></div>
@@ -1999,6 +2003,7 @@ export default class UIController {
           ${!claim.scan ? command('survey', 'Survey deposit · 180 GT and 4 fuel', !claim.atSite)
             : !claim.scanReady ? `<p>Assay due day ${claim.scan}.</p>`
               : !claim.permit ? command('claim', 'Register claim · ' + money(claim.permitFee), !claim.atSite) : ''}
+          ${claim.permit?millCard(s,millView(s,id),esc):''}
           ${claim.permit ? `<div class="mine-columns">
             <section><h3>Work it yourself</h3>
               ${hand?.ready ? `<p>Extraction shift ends day ${hand.ready}.</p>`
@@ -2739,7 +2744,7 @@ export default class UIController {
           <button class="btn-secondary btn-small" type="submit" ${guard ? 'disabled' : ''}>Post freight contract</button>
         </form>
         ${book.active.length ? `<ul class="fleet-reports">${book.active.map((t) => `<li>
-          <p>${line(t)} · order ${t.id} · due day ${t.due}</p>
+          <p>${line(t)}${t.mill?' · company metals from '+esc(ORE_FIELDS[t.mill].name):''} · order ${t.id} · due day ${t.due}</p>
           ${t.phase === 'open' ? `<p class="subtext">${esc(t.blocker ?? (t.sale ? 'Current buyer estimate ' + money(t.sale) : 'Waiting for award. Companies can bid the day after posting.'))}</p>
             ${this.freightBuyer(t.buyer)}
             ${t.bids.length ? `<ul>${t.bids.map((bid) => `<li>${esc(bid.carrier)} · ${bid.days} flight days · about ${money(bid.quote)}
@@ -4518,7 +4523,9 @@ export default class UIController {
     const radioOpen = this.el('hq-radio')?.open;
     const netClass = v.cash.closingCash < 0 ? 'bad' : 'good';
     const jump = (anchor, label) => `<button type="button" class="link-btn" data-action="hq-jump" data-arg="${esc(anchor)}">${esc(label)}</button>`;
-    this.el('panel-headquarters').innerHTML = `
+    const hqPanel=this.el('panel-headquarters');
+    const expanded=new Set(Array.from(hqPanel.querySelectorAll?.('.material-card[id][open]')??[],card=>card.id));
+    hqPanel.innerHTML = `
       <section class="panel" aria-labelledby="hq-title">
         <div class="panel-head"><h2 id="hq-title">Headquarters</h2><span class="subtext">${lease ? esc(lease.name) : 'No shore office leased'} · ${v.ships.length} / ${operatorHullLimit(s.fleetCommand.chartered)} ships</span></div>
         <div class="kv-grid">
@@ -4527,7 +4534,7 @@ export default class UIController {
           <div class="kv"><span>Ship payroll</span><strong>${money(s.dailyWages + s.fleetWages)}/day</strong></div>
           <div class="kv"><span>Company loan</span><strong>${s.loan.balance > 0 ? money(s.loan.weeklyPayment) + '/week · day ' + s.loan.nextDueDay : 'Paid off'}</strong></div>
         </div>
-        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-roster', 'Ship roster')}${jump('hq-mines', 'Cash and mining')}${jump('hq-business', 'Work and earnings')}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
+        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-roster', 'Ship roster')}${jump('hq-mines', 'Cash and mining')}${v.resources.claims.length||v.resources.sites.length?jump('hq-materials','Materials'):''}${jump('hq-business', 'Work and earnings')}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
           <button type="button" class="link-btn" data-action="hq-personnel" data-arg="personnel-panel">Personnel and promotions</button>
           ${s.campaignPace !== 'long' ? `<button type="button" class="link-btn" data-action="campaign-pace" ${disabled ? 'disabled' : ''}
             title="Apply the long calendar to future orbital and settlement approvals">Adopt long campaign rules</button>` : ''}
@@ -4543,6 +4550,7 @@ export default class UIController {
         ${wages && s.company.cash > 0 ? `<div class="controls"><button type="button" class="btn-secondary btn-small" data-action="debt-action" data-arg="wages" ${disabled ? 'disabled' : ''}>Pay ${money(Math.min(wages, s.company.cash))} in back wages</button></div>` : ''}
       </section>
       ${this.mineDashboard(s,v)}
+        ${resourcePanel(s,v.resources,esc)}
       ${s.campaignPace === 'long' ? `<section class="panel" aria-label="Campaign calendar"><h3>${careerDateLabel(s.day)}</h3>
         <p class="subtext">Orbit licences from year ${ORBITAL_YEAR + 1}. Permanent settlement from year ${SETTLEMENT_YEAR + 1} after a supported orbital watch.</p>
         <p class="subtext">Run a 30-, 90- or 365-day schedule from the command strip. Ships keep working and paying operating bills. Unanswered offers can expire.</p>
@@ -4578,6 +4586,9 @@ export default class UIController {
       <details class="panel" id="hq-office" tabindex="-1"><summary>Office and dispatch</summary>${this.companyOfficePanel(s, 'hq-company-office')}</details>
       ${salvageDeskPanel(s)}
       <details class="panel" id="hq-project" tabindex="-1"><summary>Company project</summary>${this.companyDevelopmentPanel(s)}</details>`;
+    for (const card of hqPanel.querySelectorAll?.('.material-card[id]')??[]) {
+      if (expanded.has(card.id)) card.open=true;
+    }
   }
 
   colonySupplyPanel(s, disabled, view) {

@@ -1,3 +1,4 @@
+import { MILL } from '../data/resourcePlan.js';
 import { MINE_POLICIES, MINE_MARGINS, MINE_EXPOSURE, ORE_FIELDS, ORE_REFINERIES, MINING_RULES as R } from '../data/mining.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { reserveBalance } from './CashPlan.js';
@@ -15,6 +16,7 @@ export function loadOrders(raw) {
     exposure: MINE_EXPOSURE.includes(raw?.exposure) ? raw.exposure : 100,
     holds: safe(raw?.holds), switches: safe(raw?.switches), jobs: safe(raw?.jobs),
     income: safe(raw?.income), costs: safe(raw?.costs), standby: safe(raw?.standby),
+    waitSince: safe(raw?.waitSince),
     waiting: typeof raw?.waiting === 'string' ? raw.waiting.slice(0,180) : '',
     last: typeof raw?.last === 'string' ? raw.last.slice(0,180) : '',
   };
@@ -80,10 +82,10 @@ function passage(s,id,entry,h,from,to,loaded) {
   return trip;
 }
 
-export function forecast(s,id,candidate=null) {
+export function forecast(s,id,candidate=null,carry=null) {
   const c=s.mining.claims[id], field=ORE_FIELDS[id];
   if (!c?.permit || !field) return [];
-  const h=c.assignment ?? {shipId:candidate, destination:field.refinery};
+  const h=c.assignment ?? carry ?? {shipId:candidate, destination:field.refinery};
   const entry=s.getFleetShip(h.shipId);
   if (!entry || (candidate && candidate!==entry.id) || h.cargo || entry.ship.travelPlan || entry.ship.activeContract) return [];
   const v=s.fleetView(entry), escort=s.getFleetShip(h.escortId);
@@ -101,34 +103,47 @@ export function forecast(s,id,candidate=null) {
     const {ahead,pledged}=inbound(s,id,port);
     const out=passage(s,id,entry,h,field.port,port,true);
     const back=passage(s,id,entry,h,port,field.port,false);
-    let stock=c.stock, ore=avail, incoming=ahead, used=pledged;
+    let stock=c.stock, ore=avail, incoming=ahead, used=pledged, request=c.nextMill??0;
     const trips=[];
     for (let n=0;n<2 && stock+ore>0;n++) {
+      let shifts=0,mill=0;
+      const paid=n===0 && h.ready>s.day;
+      while (cut && ore && stock<R.yardLimit && (stock<target || (paid && !shifts))) {
+        const qty=Math.min(ore,cut,R.yardLimit-stock);
+        ore-=qty;
+        stock+=qty;
+        shifts++;
+        if (request) {
+          const lots=Math.min(request,Math.floor(stock/MILL.ore));
+          stock-=lots*MILL.ore;
+          mill=lots*MILL.fee;
+          request=0;
+        }
+      }
       const minimum=Math.min(target,stock+ore);
-      const shifts=cut?Math.ceil(Math.max(0,minimum-stock)/cut):0;
-      const produced=Math.min(ore,shifts*cut,R.yardLimit-stock);
-      stock+=produced;
-      ore-=produced;
+      const prepaid=paid && shifts ? 1:0;
+      const cuttingDays=(shifts-prepaid)*R.shiftDays+(prepaid?h.ready-s.day:0);
       const q=saleQuote(s,id,port,Math.min(capacity,stock),incoming,used);
       // At the buyer, the empty leg comes first. Count it only once.
       const legs=n || entry.ship.location===port?[out,back]:[approach,out,back];
       const sum=k=>legs.reduce((a,l)=>a+l[k],0);
-      const days=sum('days')+shifts*R.shiftDays+1;
+      const days=sum('days')+cuttingDays+1;
       const payroll=wages*days;
-      const fees=sum('fees')+(shifts*R.shiftDays*s.getFleetDockFee(field.port)+s.getFleetDockFee(port))*(escort?2:1);
-      const supplies=shifts*R.shiftCost+sum('provisions');
+      const fees=sum('fees')+(cuttingDays*s.getFleetDockFee(field.port)+s.getFleetDockFee(port))*(escort?2:1);
+      const supplies=(shifts-prepaid)*R.shiftCost+sum('provisions');
       const fuel=sum('fuel'), cover=sum('cover');
       const wear=Math.ceil((shifts*2+out.damage)*repair);
       const loss=Math.ceil(q.total*(h.hired ? .05 : out.raid/100)*(h.hired||escort ? .14 : .38));
-      const costs=payroll+fees+fuel+supplies+cover+wear+loss;
+      const costs=payroll+fees+fuel+supplies+cover+wear+loss+mill;
       const net=q.total-costs, daily=Math.floor(net/days);
       const blocker=legs.find(l=>l.blocker)?.blocker
         ?? (entry.orders.authority==='sector' && entry.orders.workRegion && entry.orders.workRegion!==sector?'Outside the captain’s sector.':null)
         ?? (q.units<minimum || !q.units?'Buyer lacks funded space for a load.':null)
-        ?? (out.raid>c.orders.exposure?'Crossing exceeds the raid limit.':null)
+        ?? (out.raid>(carry?.exposure??c.orders.exposure)?'Crossing exceeds the raid limit.':null)
+        ?? (shifts && !h.ready && entry.orders.spendLimit!==null && entry.orders.spendLimit<R.shiftCost?'Daily limit cannot cover cutting supplies.':null)
         ?? (shifts && !h.ready && rigBlocker(v) || null)
-        ?? (s.company.cash-reserve<fuel+supplies+fees+cover?'Insufficient cash above HQ reserve.':null);
-      trips.push({units:q.units,gross:q.total,premium:q.premium,days,payroll,fees,supplies,fuel,cover,wear,loss,net,daily,blocker});
+        ?? (s.company.cash-reserve<fuel+supplies+fees+cover+mill?'Insufficient cash above HQ reserve.':null);
+      trips.push({units:q.units,gross:q.total,premium:q.premium,days,payroll,fees,supplies,fuel,cover,wear,loss,mill,net,daily,blocker});
       stock-=q.units;
       incoming+=q.units;
       used+=q.units;

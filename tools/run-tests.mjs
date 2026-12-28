@@ -12489,6 +12489,469 @@ test('MO12 financial limits on a busy claim are independent of the flagship and 
   assert.equal(g.mining.claims.ember.orders.jobs,0);
 });
 
+import { resourceDesk, millView } from '../src/engine/ResourceDesk.js';
+import { exportFloor, outputReserve } from '../src/engine/ResourcePlan.js';
+import { resourcePanel } from '../src/ui/ResourcePanel.js';
+import { MILL } from '../src/data/resourcePlan.js';
+import { freeMetal } from '../src/engine/ClaimWorks.js';
+
+function millGame(n=60) {
+  const g=newMiningPatrolGame({miners:1,patrol:false});
+  g.mining.claims.ember.stock=n;
+  return g;
+}
+function millToStation(){
+  const g=stationForColony();
+  g.mining.claims.ember=millGame().mining.claims.ember;
+  g.outposts.project.stores.metals=0;
+  assert.ok(g.miningAction('mill','ember',1).ok);
+  play(g,MILL.days);
+  return g;
+}
+function postMetal(g,change={}) {
+  return g.frontierFreightAction('post',{from:'ember-wells',to:g.outposts.selected,units:10,good:'metals',mill:'ember',...change});
+}
+test('MW1 prepaid milling preserves the finite deposit through each delivery',()=>{
+  let g=millGame();
+  const cash=g.company.cash;
+  const ore=millView(g,'ember').uncut;
+  assert.ok(g.miningAction('mill','ember','3').ok);
+  assert.equal(cash-g.company.cash,630);
+  assert.equal(g.mining.claims.ember.stock,24);
+  play(g,2);
+  assert.equal(freeMetal(g,'ember'),0);
+  g=roundTrip(g);
+  play(g,1);
+  assert.equal(freeMetal(g,'ember'),10);
+  play(g,6);
+  assert.equal(freeMetal(g,'ember'),30);
+  assert.equal(millView(g,'ember').uncut,ore);
+  assert.deepEqual(Mining.miningProblems(g),[]);
+});
+test('MW2 a queue cannot be overwritten or charged twice',()=>{
+  const g=millGame();
+  g.miningAction('mill','ember',1);
+  const save=JSON.stringify(g.mining),cash=g.company.cash;
+  assert.equal(g.miningAction('mill','ember',2).ok,false);
+  assert.equal(JSON.stringify(g.mining),save);
+  assert.equal(g.company.cash,cash);
+});
+test('MW3 reject sublots, bad orders, absent ore and bogus claims',()=>{
+  const g=millGame(11);
+  for(const n of [1,0,-2,1.2,'x',Infinity,4]) assert.equal(g.miningAction('mill','ember',n).ok,false);
+  assert.equal(g.miningAction('mill','constructor',1).ok,false);
+  assert.equal(g.mining.claims.ember.stock,11);
+});
+test('MW4 processing preserves the protected cash balance at the exact boundary',()=>{
+  const g=millGame();
+  g.setCashReserveDays(7);
+  g.company.cash=g.getCashProjection(7).total+209;
+  assert.equal(g.miningAction('mill','ember',1).ok,false);
+  g.company.cash++;
+  assert.ok(g.miningAction('mill','ember',1).ok);
+});
+test('MW5 a full mill waits for pickup',()=>{
+  const g=millGame(96);
+  for(let n=0;n<2;n++){assert.ok(g.miningAction('mill','ember',3).ok);play(g,9);}
+  assert.equal(g.miningAction('mill','ember',1).ok,false);
+  assert.equal(g.mining.claims.ember.stock,24);
+});
+test('MW6 only a docked owner can collect finished metal and its cost basis',()=>{
+  let g=millGame();
+  g.miningAction('mill','ember',1);
+  play(g,3);
+  if (g.pendingEvent) g.chooseEventOption(g.pendingEvent.options.findIndex(o=>!o.disabledReason));
+  assert.equal(g.miningAction('metal-pickup','ember').ok,false);
+  g.ship.location='ember-wells';
+  assert.ok(g.miningAction('metal-pickup','ember').ok);
+  g=roundTrip(g);
+  assert.equal(g.market.hold.metals.qty,10);
+  assert.equal(g.market.hold.metals.cost,210);
+  assert.equal(g.miningAction('metal-pickup','ember').ok,false);
+});
+test('MW7 malformed mill balances cannot create a second depot or negative ore',()=>{
+  const g=millGame();
+  g.mining.claims.ember.works={lots:1,stock:999999,shipped:8,paid:-2,collected:1,pending:-10};
+  assert.ok(Mining.miningProblems(g).length);
+  const clean=roundTrip(g);
+  assert.equal(freeMetal(clean,'ember'),1);
+  assert.deepEqual(Mining.miningProblems(clean),[]);
+});
+test('MW8 an open freight order earmarks metal, survives reload and cancellation frees it',()=>{
+  let g=millToStation();
+  assert.equal(millView(g,'ember').destinations[0].units,10);
+  const posted=postMetal(g);
+  assert.ok(posted.ok,posted.message);
+  assert.equal(postMetal(g).ok,false);
+  g=roundTrip(g);
+  assert.equal(freeMetal(g,'ember'),0);
+  g.ship.location='ember-wells';
+  assert.equal(g.miningAction('metal-pickup','ember').ok,false);
+  assert.ok(g.frontierFreightAction('cancel',{id:posted.id}).ok);
+  assert.equal(freeMetal(g,'ember'),10);
+});
+test('MW9 reject swapping commodity or claiming a different port at company expense',()=>{
+  const g=millToStation();
+  for (const change of [{good:'medicine'},{mill:'__proto__'},{from:'slag-hook'},{units:11},{to:'tern-kilns'}])
+    assert.equal(postMetal(g,change).ok,false);
+  assert.equal(freeMetal(g,'ember'),10);
+});
+test('MW10 outside carrier charges for transport only and collects the private lot exactly once',()=>{
+  let g=millToStation();
+  assert.ok(g.frontierFreightAction('fund',{amount:15000}).ok);
+  assert.ok(postMetal(g).ok);
+  play(g,1);
+  const t=g.getFrontierFreightView().active[0], bid=t.bids.at(-1);
+  assert.ok(bid);
+  assert.equal(bid.quote,bid.fee);
+  assert.ok(g.frontierFreightAction('award',{id:t.id,carrier:bid.id}).ok);
+  g=roundTrip(g);
+  play(g,1);
+  assert.equal(g.mining.claims.ember.works.shipped,10);
+  assert.equal(g.frontierFreight.active[0].spent,0);
+  g=roundTrip(g);
+  for(let i=0;i<40 && g.frontierFreight.active.length;i++) play(g,1);
+  const row=g.frontierFreight.history[0];
+  assert.ok(row.delivered>0 && row.delivered<=10);
+  assert.ok(row.spent<=bid.fee);
+  assert.equal(g.mining.claims.ember.works.shipped,10);
+});
+test('MW11 company ship can accept and deliver private freight without drawing market metal',()=>{
+  let g=millToStation();
+  const ship=g.fleet[0];
+  ship.ship.location='ember-wells';
+  ship.ship.fuel=g.fleetView(ship).getFuelCapacity();
+  const t=postMetal(g);
+  assert.ok(t.ok,t.message);
+  const r=g.frontierFreightAction('own',{id:t.id,carrier:ship.id});
+  assert.ok(r.ok,r.message);
+  play(g,1);
+  assert.equal(g.mining.claims.ember.works.shipped,10);
+  g=roundTrip(g);
+  for(let i=0;i<50 && g.frontierFreight.active.length;i++) play(g,1);
+  assert.equal(g.frontierFreight.history[0].delivered,10);
+});
+test('MW12 owner actions cannot release an unfinished paid shift',()=>{
+  const g=orderGame('fixed',2);
+  play(g,1);
+  const a=g.mining.claims.ember.assignment;
+  assert.ok(a.ready);
+  for (const action of ['release','store-miner','resume-work','move-claim'])
+    assert.equal(g.miningAction(action,'ember','cinders').ok,false);
+  assert.equal(g.mining.claims.ember.assignment,a);
+});
+test('MW13 named follow-up survives reload and carries price, risk, cover and captain to next claim',()=>{
+  let g=orderGame('switch',2);
+  g.miningAction('margin','ember',250);
+  g.miningAction('exposure','ember',60);
+  g.miningAction('fleet-cover','ember');
+  assert.ok(g.miningAction('queue-claim','ember','cinders').ok);
+  g.mining.claims.ember.sold=1200;
+  g=roundTrip(g);
+  play(g,1);
+  assert.equal(g.mining.claims.ember.assignment,null);
+  const c=g.mining.claims.cinders;
+  assert.ok(c.assignment.hired);
+  assert.equal(c.orders.margin,250);
+  assert.equal(c.orders.exposure,60);
+  assert.equal(c.assignment.shipId,g.fleet[0].id);
+  assert.equal(c.orders.policy,'switch');
+  assert.equal(c.sold,0);
+});
+test('MW14 competing claim assignments never evict a working miner',()=>{
+  const g=orderGame('switch',2);
+  assert.ok(g.miningAction('queue-claim','ember','cinders').ok);
+  assert.ok(g.miningAction('assign','cinders',g.fleet[1].id).ok);
+  g.mining.claims.ember.sold=1200;
+  play(g,1);
+  assert.match(g.mining.claims.ember.orders.waiting,/already/);
+  assert.equal(g.mining.claims.cinders.assignment.shipId,g.fleet[1].id);
+  assert.ok(g.miningAction('queue-claim','ember','clear').ok);
+  play(g,1);
+  assert.equal(g.mining.claims.ember.assignment,null);
+});
+test('MW15 a dedicated escort changes claims without being double booked',()=>{
+  const g=orderGame('fixed',2);
+  assert.ok(g.miningAction('assign-escort','ember',g.fleet[1].id).ok);
+  assert.ok(g.miningAction('move-claim','ember','cinders').ok);
+  const after=roundTrip(g);
+  assert.equal(after.mining.claims.cinders.assignment.escortId,g.fleet[1].id);
+  assert.equal(after.mining.claims.ember.assignment,null);
+});
+test('MW16 resume ordinary work respects captain authority',()=>{
+  const g=orderGame();
+  g.setFleetOrder(g.fleet[0].id,'authority','approval');
+  assert.ok(g.miningAction('resume-work','ember').ok);
+  assert.equal(g.fleet[0].orders.hold,false);
+  assert.equal(g.fleet[0].orders.authority,'approval');
+  assert.equal(g.getMiningAssignment(g.fleet[0].id),null);
+});
+test('MW17 lay-up refusal restores the mining order, success retains payroll',()=>{
+  const g=orderGame();
+  const e=g.fleet[0], before=e.crew.length;
+  e.ship.location=Object.keys(systemById).find(id=>!g.hasShipyard(id));
+  assert.equal(g.miningAction('store-miner','ember').ok,false);
+  assert.ok(g.mining.claims.ember.assignment);
+  e.ship.location='arclight-yard';
+  const r=g.miningAction('store-miner','ember');
+  assert.ok(r.ok,r.message);
+  assert.equal(e.crew.length,before);
+  assert.ok(e.ship.laidUp);
+  assert.equal(g.miningAction('assign','ember',e.id).ok,false);
+});
+test('MW18 loaded ore exposes current funded bids with no new shift or broker work',()=>{
+  const g=orderGame();
+  const a=g.mining.claims.ember.assignment;
+  a.cargo=30;
+  const q=headquartersView(g).mines[0].options;
+  assert.ok(q.loaded.length && !q.clear);
+  assert.ok(q.loaded.every(x=>x.units<=30 && x.units>0));
+  assert.equal(g.miningAction('resume-work','ember').ok,false);
+});
+
+test('MW19 two sites can protect different inventory and retain it across reload',()=>{
+  const {game:g,from,to}=freightTestColonies();
+  assert.ok(g.outpostAction('stock-policy',from+':strategic').ok);
+  assert.equal(g.outposts.selected,to);
+  const r=roundTrip(g);
+  assert.equal(r.outposts.projects[from].stockPolicy,'strategic');
+  assert.equal(exportFloor(r.outposts.projects[to],'food'),0);
+  assert.equal(exportFloor(r.outposts.projects[from],'food'),20);
+});
+test('MW20 reject foreign sites and invalid policy names and repair malformed saves',()=>{
+  const g=stationForColony(),p=g.outposts.project;
+  for(const value of ['constructor:strategic',p.port+':__proto__','nope'])
+    assert.equal(g.outpostAction('stock-policy',value).ok,false);
+  p.stockPolicy='none';
+  assert.equal(roundTrip(g).outposts.project.stockPolicy,'market');
+});
+test('MW21 machine-shop reserves change actual freight available and pause releases the inputs',()=>{
+  const {game:g,from,to}=freightTestColonies(),p=g.outposts.projects[from];
+  p.station.running=true;
+  g.outpostAction('stock-policy',from+':strategic');
+  const order=()=>g.frontierFreightAction('post',{from,to,good:'metals',units:6});
+  assert.equal(exportFloor(p,'metals'),24);
+  assert.equal(order().ok,false);
+  p.station.running=false;
+  assert.ok(order().ok);
+});
+test('MW22 foundry ring-fences eight ore per planned batch from manual collection',()=>{
+  const {game:g,to}=freightTestColonies(),p=g.outposts.projects[to];
+  p.industry={casting:{running:true,started:g.day,next:g.day+7,made:0}};
+  p.colony.ore=p.colony.produced=42;
+  g.ship.location=to;
+  assert.ok(g.outpostAction('stock-policy',to+':strategic').ok);
+  assert.equal(outputReserve(p,'ore'),32);
+  assert.ok(g.outpostAction('colony-collect').ok);
+  assert.equal(p.colony.ore,32);
+  assert.equal(g.outpostAction('colony-collect').ok,false);
+  p.industry.casting.running=false;
+  assert.ok(g.outpostAction('colony-collect').ok);
+});
+test('MW23 clinic use and repair needs reduce cooperative exports',()=>{
+  const {game:g,to}=freightTestColonies(),p=g.outposts.projects[to];
+  p.station.integrity=75;
+  p.station.parts=p.station.made=21;
+  p.industry={clinicLab:{running:true}};
+  p.commerce=Commerce.loadCommerce(p,{enabled:true});
+  assert.equal(Commerce.quoteShipment(p,30)[0].units,11);
+  p.stockPolicy='strategic';
+  assert.equal(Commerce.quoteShipment(p,30)[0].units,4);
+});
+test('MW24 hungry station diverts agreement food to orbital stores before a paid return',()=>{
+  const {game:g,to}=freightTestColonies(),p=g.outposts.projects[to];
+  p.stockPolicy='workshop';
+  p.commerce=Commerce.loadCommerce(p,{enabled:true,stock:{food:20}});
+  p.stores.food=4;
+  assert.equal(Commerce.quoteShipment(p,30).find(x=>x.good==='food').units,8);
+  Commerce.feedStationReserve(p,{food:40,water:42});
+  assert.equal(p.stores.food,16);
+  assert.equal(p.commerce.stock.food,8);
+});
+test('MW25 open relief and repair incidents protect their combined materials',()=>{
+  const {game:g,to}=freightTestColonies(),p=g.outposts.projects[to];
+  p.stockPolicy='strategic';
+  p.incidents={aid:{kind:'evacuation'},local:{kind:'pump'}};
+  assert.equal(exportFloor(p,'food'),30);
+  assert.equal(exportFloor(p,'parts'),10);
+  assert.equal(exportFloor(p,'medicine'),9);
+  assert.equal(exportFloor(p,'fuel'),18);
+});
+test('MW26 supplier manifests reduce shortages, desk inspection is read-only',()=>{
+  const g=millToStation(),p=g.outposts.project;
+  p.station.running=true;
+  p.stockPolicy='workshop';
+  const before=g.toSave();
+  const h=headquartersView(g);
+  assert.deepEqual({...g.toSave(),savedAt:before.savedAt},before);
+  assert.equal(h.resources.sites[0].gaps.find(x=>x.good==='metals').gap,16);
+  assert.ok(h.decisions.some(x=>x.anchor==='hq-works-ember'));
+  p.networkInbound={metals:8};
+  assert.equal(resourceDesk(g).sites[0].gaps.find(x=>x.good==='metals').gap,8);
+});
+test('MW27 full output racks stop production and machine estimates account for the bottleneck',()=>{
+  const g=stationForColony(),p=g.outposts.project;
+  p.station.running=true;
+  p.station.parts=p.station.made=80;
+  const m=resourceDesk(g).sites[0].machines[0];
+  assert.equal(m.available,0);
+  assert.match(m.blocker,/full/);
+});
+test('MW28 posted private freight can lapse without consuming the stored metal',()=>{
+  const g=millToStation();
+  assert.ok(postMetal(g).ok);
+  play(g,48);
+  assert.equal(g.frontierFreight.active.length,0);
+  assert.equal(freeMetal(g,'ember'),10);
+});
+test('MW29 HQ and chart contain independent mill controls and working per-site links',()=>{
+  const g=millToStation();
+  const html=resourcePanel(g,resourceDesk(g),String);
+  assert.match(html,/mill-freight/);
+  assert.match(html,/hq-works-ember/);
+  assert.match(html,/stock-policy\|veil-sluice:workshop/);
+  assert.match(Object.create(UIController.prototype).miningPanel(g,'cinder-belt'),/Contract mill/);
+});
+test('MW30 loaded claims, exhausted claims and unregistered sites cannot hijack another ship',()=>{
+  const g=orderGame('fixed',2);
+  g.mining.claims.cinders.sold=1500;
+  for(const key of ['cinders','carrow','__proto__','ember'])
+    assert.equal(g.miningAction('move-claim','ember',key).ok,false);
+  assert.equal(g.miningAction('assign','cinders',g.fleet[1].id).ok,false);
+  assert.ok(g.mining.claims.ember.assignment);
+});
+
+import { advanceOutposts } from '../src/engine/FrontierOutpost.js';
+test('MW31 current arrears get paid at the protected cash boundary exactly once',()=>{
+  const g=stationForColony(),p=g.outposts.project;
+  p.arrears=2000;
+  p.online=false;
+  g.setCashReserveDays(7);
+  g.day++;
+  const before=g.company.cash=g.getCashProjection(7).total;
+  advanceOutposts(g);
+  assert.equal(p.arrears,0);
+  assert.equal(g.company.cash,before-2000);
+});
+test('MW32 capital stays protected when cash falls one Tally short of the planned reserve',()=>{
+  const g=stationForColony(),p=g.outposts.project;
+  p.arrears=2000;
+  g.setCashReserveDays(7);
+  g.day++;
+  const before=g.company.cash=g.getCashProjection(7).total-1;
+  advanceOutposts(g);
+  assert.equal(p.arrears,2000);
+  assert.equal(g.company.cash,before);
+});
+test('MW33 late posting never lets a ship buy private cargo as if it were a public market',()=>{
+  const g=millToStation();
+  const saved=g.toSave();
+  saved.mining.claims.ember.works.stock=0;
+  const before=g.mining.claims.ember.works.stock;
+  assert.ok(postMetal(g).ok);
+  saved.frontierFreight=g.toSave().frontierFreight;
+  const clean=GameSession.fromSave(saved);
+  assert.equal(clean.frontierFreight.active.length,0);
+  assert.equal(clean.mining.claims.ember.works.missing,before);
+  assert.deepEqual(Mining.miningProblems(clean),[]);
+});
+test('MW34 HQ prices the metal conversion against the sale and local replacement, and counts the mill bill once',()=>{
+  const g=millGame();
+  const before=millView(g,'ember');
+  assert.ok(g.miningAction('mill','ember',2).ok);
+  const after=millView(g,'ember');
+  assert.equal(before.net-after.net,420);
+  assert.equal(after.advantage,after.replacement-after.best.total-MILL.fee);
+  assert.equal(g.getMiningView('cinder-belt').find(x=>x.id==='ember').millFees,420);
+});
+test('MW35 materials desk quotes both ship types and links outside bids to the exact order',()=>{
+  const g=millToStation();
+  assert.ok(postMetal(g,{returnEnabled:true}).ok);
+  play(g,1);
+  const desk=resourceDesk(g);
+  const html=resourcePanel(g,desk,String);
+  assert.match(html,/award\|1\|/);
+  assert.match(html,/Company ships/);
+  assert.match(html,/Seek paid return/);
+  assert.match(html,/Escrow/);
+  assert.match(html,/fund\|15000/);
+  assert.equal(desk.orders[0].bids[0].trip.cost,desk.orders[0].bids[0].fee);
+});
+test('MW36 full mill stock survives a private shipment failure before pickup',()=>{
+  const g=millToStation();
+  assert.ok(g.frontierFreightAction('fund',{amount:15000}).ok);
+  assert.ok(postMetal(g).ok);
+  play(g,1);
+  const t=resourceDesk(g).orders[0];
+  assert.ok(g.frontierFreightAction('award',{id:t.id,carrier:t.bids[0].id}).ok);
+  assert.ok(g.frontierFreightAction('cancel',{id:t.id}).ok);
+  assert.equal(freeMetal(g,'ember'),10);
+  assert.equal(g.frontierFreight.cash,15000);
+  assert.equal(resourceDesk(g).receipts[0].delivered,0);
+});
+
+test('MW37 a named next-cut order takes metal before a miner sells and charges only once',()=>{
+  let g=orderGame('fixed');
+  const cash=g.company.cash;
+  assert.ok(g.miningAction('next-mill','ember',1).ok);
+  assert.equal(g.company.cash,cash);
+  assert.equal(headquartersView(g).mines[0].rows[0].mill,210);
+  play(g,1);
+  g=roundTrip(g);
+  play(g,8);
+  const c=g.mining.claims.ember;
+  assert.equal(c.works.lots,1);
+  assert.equal(c.works.stock,10);
+  assert.equal(c.nextMill,undefined);
+  assert.deepEqual(Mining.miningProblems(g),[]);
+});
+test('MW38 next-cut instructions may be canceled without wasting supplies',()=>{
+  const g=orderGame('fixed');
+  assert.ok(g.miningAction('next-mill','ember',2).ok);
+  assert.equal(g.miningAction('next-mill','ember',3).ok,false);
+  assert.ok(g.miningAction('next-mill','ember','clear').ok);
+  play(g,5);
+  assert.equal(g.mining.claims.ember.works,undefined);
+});
+test('MW39 a cash shortfall cancels pending conversion without destroying the ore',()=>{
+  const g=orderGame('fixed');
+  g.miningAction('next-mill','ember',1);
+  play(g,1);
+  g.setCashReserveDays(14);
+  g.company.cash=g.getCashProjection(14).total-1;
+  play(g,2);
+  const c=g.mining.claims.ember;
+  assert.equal(c.nextMill,undefined);
+  assert.equal(c.works,undefined);
+  assert.ok(c.stock>0);
+});
+test('MW40 a shift already in progress is excluded from forecast supplies',()=>{
+  const g=orderGame('fixed');
+  const e=headquartersView(g).mines[0].rows[0];
+  play(g,1);
+  const next=headquartersView(g).mines[0].rows[0];
+  assert.equal(e.supplies-next.supplies,525);
+});
+import { landingFood } from '../src/engine/ResourceDesk.js';
+test('MW41 late food cannot erase a shortage before a metal shipment arrives',()=>{
+  const g=stationForColony(),p=g.outposts.project;
+  p.stores.food=4;
+  const late=landingFood(g,p,5,[{day:g.day+4,units:10}]);
+  assert.equal(late.firstGap,g.day+3);
+  assert.equal(landingFood(g,p,5,[{day:g.day+2,units:10}]).firstGap,null);
+  assert.equal(landingFood(g,p,2,[]).stock,0);
+});
+test('MW42 material awards distinguish arrival from the full return voyage',()=>{
+  const g=millToStation();
+  assert.ok(postMetal(g).ok);
+  play(g,1);
+  g.outposts.project.stores.food=1;
+  const desk=resourceDesk(g);
+  const order=desk.orders[0], bid=order.bids[0];
+  assert.equal(bid.landing.day,g.day+bid.days+1);
+  for(const ship of order.own.filter(x=>!x.blocker)) assert.equal(ship.landing.day,g.day+ship.arrivalDays);
+  assert.match(resourcePanel(g,desk,String),/Food gap day/);
+});
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {
@@ -14299,8 +14762,11 @@ test('OB9 the party preview includes signing and matches the live work rate', ()
   assert.equal(estimate.cash, forecast.cash);
 });
 
+const suites=process.argv.find(x=>x.startsWith('--suites='))?.slice(9).split(',');
+const selectedTests=suites?tests.filter(t=>suites.includes(t.name.match(/^[A-Z]+/)?.[0])):tests;
+if (!selectedTests.length) throw Error('No matching test suites.');
 let failed = 0;
-for (const { name, fn } of tests) {
+for (const { name, fn } of selectedTests) {
   try {
     fn();
     console.log(`  ✓ ${name}`);
@@ -14309,5 +14775,5 @@ for (const { name, fn } of tests) {
     console.log(`  ✗ ${name}\n      ${(error.stack ?? error.message).split('\n').slice(0, 4).join('\n      ')}`);
   }
 }
-console.log(`\n${tests.length - failed}/${tests.length} passed`);
+console.log(`\n${selectedTests.length - failed}/${selectedTests.length} passed`);
 process.exit(failed ? 1 : 0);

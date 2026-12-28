@@ -1,3 +1,4 @@
+import { outputReserve } from './ResourcePlan.js';
 import { COLONY_RULES as R } from '../data/frontierColony.js';
 import { settlementPermit, STATION_WATCH_DAYS } from './Campaign.js';
 import { OUTPOST_RULES, OUTPOST_SITES } from '../data/frontierOutpost.js';
@@ -193,7 +194,7 @@ export function colonyAction(s, project, action, value, note, pay) {
   }
   if (action === 'colony-collect') {
     if (s.ship.travelPlan || s.ship.location !== project.port) return s.say('Dock at the orbital station to collect ore.', false);
-    const qty = Math.min(holdFree(s), colony.ore);
+    const qty = Math.min(holdFree(s), Math.max(0,colony.ore-outputReserve(project,'ore')));
     if (!qty) return s.say('No orbital ore fits in the hold.', false);
     colony.ore -= qty;
     colony.manual += qty;
@@ -403,7 +404,7 @@ export function colonyView(s, project) {
     landingWaiting: Boolean(colony.landing && colony.landing.eta <= s.day),
     transfers: !depotReady(project) ? 'The orbital station is offline or damaged.' : project.stores.fuel <= R.shuttle.fuelReserve
       ? 'The shuttle needs fuel above the orbital reserve.' : `Next available on day ${Math.max(colony.nextShuttle, s.day)}.`,
-    canCollect: !s.ship.travelPlan && s.ship.location === project.port && colony.ore > 0 && holdFree(s) > 0,
+    canCollect: !s.ship.travelPlan && s.ship.location === project.port && colony.ore > outputReserve(project,'ore') && holdFree(s) > 0,
     daily: Math.ceil(colony.population / 9) };
 }
 
