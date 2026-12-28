@@ -1560,3 +1560,218 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .shore-deals small { color:#bfcede; margin-bottom:.4rem; }
 .skiff-profile svg { width:100%; max-height:108px; }
 @media(max-width:720px){.shore-columns { grid-template-columns:minmax(0,1fr); } #career-desk button { min-height:44px; white-space:normal; } }
+
+
+/* Tessel • bridge and crew */
+body {background:linear-gradient(#0e1c32,#090f20 44rem,#080e1b);color:#ecf2fa}
+:root {--muted:#b1c6da;--accent:#6cdedc;--line:#334b68;--panel:#0f1b30;--gold:#ffcb73}
+body :is(input,select,button,.panel,.watch,.hud-cell,.status,.alert,.watch-row,.avatar) {border-radius:3px}
+body :is(button,input,select,summary):focus-visible {outline:3px solid #ffce78;outline-offset:2px}
+#new-game-root .setup-hero {display:grid;grid-template-columns:36% 64%;position:relative;isolation:isolate;gap:0;margin:0 0 14px;background:#0b0e21;border:2px solid #43526d;border-bottom:3px solid #efac55;box-shadow:0 4px #060a17}
+.setup-hero>div {padding:26px 0 26px 26px;position:relative;z-index:1}
+.setup-hero .sector-line {font:bold .88rem/1.4 Consolas,monospace;letter-spacing:.13em;text-transform:uppercase;color:#74e4e6;display:flex;align-items:center;gap:.75em}
+.sector-line i {background:#ffbc62;width:6px;height:6px;box-shadow:0 -3px #ffdd94,0 3px #e07941}
+.setup-hero img {position:absolute;right:0;width:64%;height:100%;object-fit:cover;object-position:50% 48%;mask-image:linear-gradient(90deg,transparent,#000 9%);image-rendering:pixelated}
+.setup-hero h1 span {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+.setup-hero h1 svg {width:min(100%,355px);margin:20px 0 10px;display:block}
+.setup-hero .lead {color:#d7e3f4;font-size:1rem;line-height:1.48;max-width:40ch;margin-top:16px}
+#derelict-setup {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#derelict-setup .step {min-width:0;margin:0;padding:16px 20px;background:#101e32;border:1px solid #405873;box-shadow:inset 0 3px #60ced0,0 4px #060b16}
+#derelict-setup .step:nth-child(2){box-shadow:inset 0 3px #a890ed,0 4px #060b16}
+#derelict-setup .step:last-child {grid-column:1/-1;box-shadow:inset 0 3px #f7ad56,0 4px #060b16;display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;align-items:center}
+#derelict-setup .step:last-child h2 {display:none}
+#derelict-setup .step:last-child .controls {grid-column:1/-1}
+#derelict-setup .founder-preview {flex-direction:row-reverse;justify-content:flex-end;gap:16px;font-size:1.3rem;color:#fff1d3;margin-bottom:10px}
+#derelict-setup .founder-preview span {outline:1px solid #58718b;box-shadow:3px 3px #040d19}
+#derelict-setup .founder-preview:before {content:'01';margin-left:auto;font:bold 1.25rem Consolas,monospace;color:#6cdedc}
+#derelict-setup .step:nth-child(2) .founder-preview:before {content:'02';color:#b39df8}
+#derelict-setup .setup-row {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px 12px}
+#derelict-setup label {min-width:0;grid-column:span 3;color:#c8d9eb}
+#derelict-setup .step:first-child label:nth-child(-n+3){grid-column:span 2}
+#derelict-setup :is(input,select) {min-width:0;max-width:100%;width:100%;font-size:1rem;background:#080f20;color:#fff;border-color:#48617d;padding:7px 9px;min-height:40px}
+#derelict-setup p {font-size:.945rem;line-height:1.45;margin:12px 0 0;color:#bfd1e4}
+#derelict-setup .setup-summary {margin:0;color:#ffdf9b}
+#derelict-setup .controls {margin-top:0}
+#derelict-setup .btn-primary,.watch .btn-primary {background:#ffc369;color:#201829;border:1px solid #ffdf92;box-shadow:inset 0 -3px #d48641,0 2px #0a1020;font-weight:800}
+#derelict-setup .btn-primary:hover,.watch .btn-primary:hover {background:#ffdf98}
+#game-shell .watch {background:#11223a;border:1px solid #415d7b;border-top:3px solid #72d5d7;padding:12px;gap:14px}
+#tabs .tab-btn.active {background:#17394d;color:#abfff7;border-color:#55b7bf;box-shadow:inset 0 -2px #66d4d2}
+#tabs .tab-btn:not(.active) {color:#c3d4e5}
+#game-shell .watch-hull>div {background:radial-gradient(ellipse,#223e57,#0b172b 75%);border:1px solid #324c66}
+#game-shell .watch-task h2 {color:#ffdf99}
+#game-shell .watch-task small {color:#8de5df}
+@media (min-width:960px) {
+ #game-shell :is(.topbar,.hud,.command-strip,#alert-banners,#tabs){margin-bottom:6px}
+ #tabs {gap:2px;padding-bottom:5px}
+ #tabs .tab-btn {padding:.42rem .6rem}
+ #game-shell .watch {margin-top:0}
+}
+@media (max-width:960px) {
+ #derelict-setup {grid-template-columns:minmax(0,1fr)}
+ #new-game-root .setup-hero {grid-template-columns:42% 58%}
+ .setup-hero img {width:58%;object-fit:contain}
+ .setup-hero>div {padding:18px 0 18px 18px}
+}
+@media (max-width:720px) {
+ #new-game-root .setup-hero {display:flex;flex-direction:column-reverse;align-items:stretch}
+ .setup-hero img {position:static;width:100%;height:auto;aspect-ratio:2/1;object-fit:cover;mask-image:none}
+ .setup-hero>div {padding:15px}
+ .setup-hero h1 svg {width:min(92%,284px);margin:12px 0}
+ .setup-hero .sector-line {font-size:.78rem;letter-spacing:.09em}
+ .setup-hero .lead {font-size:.97rem;margin:0;max-width:none}
+ #derelict-setup .step {padding:14px}
+ #derelict-setup .step:last-child {grid-template-columns:minmax(0,1fr)}
+ #derelict-setup .step:first-child label:nth-child(-n+3){grid-column:span 3}
+ #derelict-setup .step:first-child label:first-child,#derelict-setup .step:last-child label {grid-column:1/-1}
+ #derelict-setup :is(input,select,button){min-height:44px}
+ #derelict-setup .controls button {width:100%}
+ #game-shell .watch {padding:9px;gap:8px}
+ #game-shell .watch button {min-height:44px}
+}
+@media (max-width:480px) {
+ #derelict-setup .step:first-child label:nth-child(n+4),#derelict-setup .step:nth-child(2) label:is(:first-child,:last-child) {grid-column:1/-1}
+}
+@media (max-width:359px){
+ #derelict-setup .step label:nth-child(n){grid-column:1/-1}
+}
+
+.firm-tier summary {padding:12px 6px;cursor:pointer;font-weight:bold;color:#a6edeb;border-bottom:1px solid #334962}
+.watch-hull svg.skiff-sprite {background:transparent;border:none}
+.reach-switch {display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.reach-switch button {background:#16273d;color:#c5e5f4;border:1px solid #415d78;padding:8px 10px;min-height:44px;flex:1}
+.reach-switch [aria-pressed=true] {color:#25192a;background:#ffcb75}
+@media(max-width:540px){.reach-switch button{font-size:.9rem;padding-inline:6px;flex-basis:28%}}
+
+
+/* Leave warnings, time controls and the active destination available. */
+#game-shell:not(.nav-expanded) #opening-guide {display:none}
+@media(max-width:800px) {
+ body:has(#game-shell:not([hidden])) {padding:4px}
+ #game-shell {padding:6px}
+ #career-desk .impound-alert {display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,36%);padding:8px;gap:3px 8px;font-size:.86rem}
+ #career-desk .impound-alert button:only-of-type {grid-column:2;grid-row:1/3;margin:0;font-size:.86rem;padding:6px}
+ #career-desk .impound-alert:has(button+button) {display:flex;flex-wrap:wrap}
+ #career-desk {margin-bottom:6px}
+ #game-shell .hud-cell {border-radius:2px}
+ #game-shell .hud-label {font-size:.72rem;line-height:1.12}
+ #game-shell .hud-value {white-space:normal;font-variant-numeric:tabular-nums}
+ #game-shell .hud {grid-template-columns:.73fr 1.34fr 1.05fr .73fr}
+ #game-shell .command-strip {padding:0}
+ #game-shell .advance>button,#tabs .tab-btn,#game-shell .nav-tools button {min-height:44px}
+ #game-shell .status {font-size:.88rem;max-height:6.5em}
+ #tabs:not(.expanded):has(.active:not([data-tab=bridge],[data-tab=derelict],[data-tab=contracts])) [data-tab=derelict]{display:none}
+ #tabs:not(.expanded){margin-top:5px}
+ #tabs:not(.expanded) .tab-btn{padding-inline:.3rem}
+ .watch-hull>span {display:block}
+ #game-shell .watch-hull {overflow-wrap:anywhere}
+}
+@media(max-width:390px){
+ #tabs:not(.expanded) .tab-btn>.icon {display:none}
+ #game-shell .hud-label {overflow-wrap:anywhere}
+}
+@media(max-width:359px) {
+ #game-shell .hud-label {font-size:.66rem}
+ #tabs:not(.expanded):has(.active:not([data-tab=bridge],[data-tab=contracts])) [data-tab=contracts]{display:none}
+ #game-shell .watch-work .watch-btn {flex-basis:40%}
+}
+/* Bridge and combat share the same port horizon and hull artwork. */
+#game-shell .watch-hull .hull-window,.salvo-stage {
+  position:relative; isolation:isolate; overflow:hidden; background:radial-gradient(ellipse at 68% 95%,#442349,transparent 67%),linear-gradient(130deg,#0b1025,#0f1b33 48%,#0b1123);
+}
+.sky-strip {position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.hull-window .ship-profile,.salvo-ship .ship-profile {
+  background:none; border:none; border-radius:0; margin:0; height:100%;width:100%;filter:drop-shadow(0 3px 0 #080d20aa)
+}
+.hull-window .ship-profile>rect,.salvo-ship .ship-profile>rect {display:none}
+#game-shell .watch-hull .hull-window {margin-bottom:6px; border-color:#48657d}
+#game-shell .hull-window .ship-profile {height:132px;transform:rotate(-4deg);padding:6px}
+.hull-readout {position:absolute;top:4px;left:6px;color:#a7f5e8; font:700 .77rem/1.4 Consolas,monospace;letter-spacing:.05em; background:#0e1b30dc;padding:0 4px}
+.hull-readout.danger {color:#ffa389}
+#game-shell .watch {grid-template-columns:1.3fr 1fr 1.13fr;box-shadow:inset 0 0 0 3px #0a1528,0 3px #060c18}
+#game-shell .watch-work .watch-btn {margin:3px 1px;padding:.48rem .6rem}
+#game-shell .watch-task h2 {font-size:clamp(1.12rem,1.6vw,1.5rem);line-height:1.16}
+#game-shell .watch-task>div {line-height:1.5}
+#game-shell .watch-hull strong {letter-spacing:.02em}
+#game-shell .watch-hull span:not(.hull-readout) {color:#cbddf2}
+.salvo {margin:.6rem 0 .8rem; background:#0a1327;border:1px solid #435674;box-shadow:0 3px 0 #080d1a}
+.salvo-stage {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7%;padding:10px 14px}
+.salvo-side {min-width:0;--hp:#62e0d3;color:#befff4; text-shadow:1px 2px #060e1c}
+.salvo-side>b {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:1rem}
+.salvo-side.hostile {text-align:right;--hp:#ffb36a;color:#ffdabb}
+.salvo-side.critical,.salvo-side.lost {--hp:#ff725d}
+.salvo-ship {position:relative;height:clamp(80px,16vw,136px);display:flex;align-items:center;justify-content:center}
+.salvo-ship .ship-profile {transform:rotate(-4deg)}
+.hostile .ship-profile {transform:scaleX(-1) rotate(-4deg)}
+.salvo-side.hostile .ship-profile {filter:drop-shadow(0 3px #130917) sepia(.5) saturate(1.55)}
+.salvo-side.lost .ship-profile {opacity:.56;filter:grayscale(85%);transform:rotate(14deg);clip-path:polygon(0 0,52% 0,44% 49%,56% 61%,48% 100%,0 100%,0 0,100% 0,100% 100%,59% 100%,65% 59%,55% 46%,64% 0)}
+.lost .flame,.lost .vent {display:none}
+.salvo-hp {display:flex;align-items:baseline;gap:.4em;line-height:1.35;font:700 1rem/1.4 Consolas,monospace;color:#fff}
+.hostile .salvo-hp {flex-direction:row-reverse}
+.salvo-hp strong {color:#ffb19a;background:#511d23;padding-inline:.3rem}
+.salvo-gauge {height:7px;margin-top:4px;background:#040819;display:flex;position:relative}
+.hostile .salvo-gauge {justify-content:flex-end}
+.salvo-gauge i {background:var(--hp)}
+.salvo-gauge:after {content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),#090e21 0 10%)}
+.salvo-report {border-top:1px solid #354764;padding:7px 12px;font-size:.9rem;line-height:1.4;color:#f8d89b;overflow-wrap:anywhere}
+.salvo-burst,.salvo-shot {opacity:0;position:absolute;pointer-events:none}
+.salvo-burst {width:38%;left:33%;top:50%;transform:translateY(-50%)}
+.salvo-shot {top:47%;width:9%;height:4px;background:#fff1ca;box-shadow:-8px 0 #ffa557,0 0 8px #ff7847;z-index:1}
+.salvo-shot.outbound {left:24%}
+.salvo-shot.inbound {right:24%;top:53%;box-shadow:8px 0 #ff8547,0 0 8px #ff7847}
+@keyframes cannon {0%{opacity:0}10%,94%{opacity:1}100%{opacity:0;transform:translateX(510%)}}
+@keyframes reply {0%{opacity:0}10%,94%{opacity:1}100%{opacity:0;transform:translateX(-510%)}}
+@keyframes burst {0%{opacity:0;transform:translateY(-50%) scale(.2)}15%,50%{opacity:1}56%{transform:translateY(-50%) scale(1.15)}100%{opacity:0;transform:translateY(-60%) scale(1.4)}}
+@keyframes shudder {0%,100%{transform:translate(0)}30%{transform:translate(-4px,3px)}60%{transform:translate(2px,-2px)}}
+@keyframes sparks {to{opacity:.4;transform:translate(0,-2px)}}
+@media(prefers-reduced-motion:no-preference){
+ .vent {animation:sparks .6s steps(3) infinite alternate}
+ .play-salvo .salvo-shot.outbound {animation:cannon .26s .05s linear}
+ .play-salvo .salvo-shot.inbound {animation:reply .26s .48s linear}
+ .play-salvo .salvo-side {--delay:.7s}
+ .play-salvo .hostile {--delay:.27s}
+ .play-salvo .salvo-burst {animation:burst .46s var(--delay) steps(6)}
+ .play-salvo .salvo-ship:has(.salvo-burst) {animation:shudder .3s var(--delay) steps(4)}
+}
+.modal--combat .cm-side {border-radius:2px}
+.modal--combat .cm-tactic {border-radius:3px;border-left:3px solid #618caa}
+.modal--combat .cm-tactic:enabled:hover {border-color:#77e6d6}
+.modal--combat .cm-log {background:#0b1427;padding:.55rem .85rem}
+@media(max-width:800px) {
+ #game-shell .watch {grid-template-columns:.95fr 1.25fr}
+ #game-shell .watch-work .watch-btn {padding:.3rem}
+ #game-shell .hull-window .ship-profile {height:100px;padding:0}
+ #game-shell .watch-task h2 {font-size:1rem}
+ .salvo-stage {padding:8px;gap:4%}
+ .salvo-side>b {font-size:.94rem}
+ .salvo-hp {font-size:.84rem;flex-wrap:wrap}
+ .salvo-report {font-size:.86rem;padding:6px}
+ .modal--combat .cm-sides {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .modal--combat .cm-side {padding:6px;overflow-wrap:anywhere}
+ .modal--combat .cm-meter {grid-template-columns:2.4rem minmax(0,1fr) 1.75rem;gap:.2rem;font-size:.8rem}
+ .modal--combat .cm-side h3 {font-size:.88rem}
+ .modal--combat .cm-tactics {grid-template-columns:1fr}
+ .modal--combat .helm-control {margin:.4rem 0;padding:.5rem}
+}
+@media(max-width:370px) {
+ .modal--combat .cm-sides {grid-template-columns:1fr}
+ .salvo-hp {font-size:.78rem}
+}
+
+.salvo-title {display:flex;align-items:center;gap:.6rem;justify-content:space-between}
+.salvo-title #modal-title {margin:0;line-height:1.18}
+.salvo-title .subtext {display:block;margin-top:.2rem;font-size:.86rem}
+.salvo-orders {background:#ffcb78;color:#221729;border:1px solid #ffe29b;box-shadow:inset 0 -3px #ae682e;min-height:44px;flex-shrink:0}
+.salvo-orders:hover {background:#ffe09c}
+.salvo-stage .sky-strip {mask-image:linear-gradient(#000 60%,transparent 99%)}
+.salvo-side>b {font-size:clamp(.78rem,3.4vw,1.05rem)}
+.salvo-hp span {background:#091326cf;padding:1px 3px}
+.salvo-side.lost .ship-profile {clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,46% 0,40% 47%,54% 55%,43% 100%,62% 100%,68% 55%,54% 43%,64% 0,46% 0)}
+@media(max-width:480px) {
+  .salvo-orders {font-size:.84rem;padding:.42rem}
+  .modal--combat .helm-control button {min-height:44px}
+  .salvo-title #modal-title {font-size:1.2rem}
+  .salvo-side>b {font-size:.87rem}
+  .salvo-ship {height:72px}
+  .salvo-stage {align-items:end}
+  .modal--combat .cm-side p {font-size:.84rem}
+}

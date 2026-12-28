@@ -43,6 +43,8 @@ import * as Course from '../engine/Course.js';
 import { GOODS, TRADE_RULES } from '../data/trade.js';
 import { FACTIONS, FACTION_RULES } from '../data/factions.js';
 import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js';
+import { battleScene, bridgeShip } from './BattleScene.js';
+import { lastExchange } from '../engine/Combat.js';
 import { avatar, wreckProfile, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { designYardBlocker, hullClearance } from '../engine/Shipyard.js';
@@ -562,6 +564,12 @@ export default class UIController {
       }
       return;
     }
+    if (action === 'combat-jump') {
+      const dest = this.el('modal-root').querySelector('.tp-orders, .cm-tactics');
+      dest?.scrollIntoView({block:'start'});
+      dest?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+      return;
+    }
     if (action === 'tp-replay') {
       playTurn(target.closest('.modal'), this.previousTurn);
       return;
@@ -609,6 +617,7 @@ export default class UIController {
     if (action === 'salvage-sale-review') { this.salvageSale = arg; this.onAction('render'); return; }
     if (action === 'salvage-sell') this.salvageSale = null;
     if (action === 'intel-profile' || action === 'intel-profile-select') {
+      this.reachView = 'profiles';
       this.intelProfile = arg;
       if (this.activeTab === 'reach') this.onAction('render');
       else this.showTab('reach');
@@ -626,6 +635,12 @@ export default class UIController {
         this.onAction('render');
         document.querySelector('[data-action="freight-region"]')?.focus({ preventScroll: true });
       } else this.showTab('freight');
+      return;
+    }
+    if (action === 'reach-view') {
+      this.reachView = arg;
+      this.onAction('render');
+      this.el('panel-reach').querySelector('[aria-pressed="true"][data-action="reach-view"]')?.focus({preventScroll:true});
       return;
     }
     if (action === 'region-directory') {
@@ -2233,7 +2248,7 @@ export default class UIController {
       : plan ? 'Check the passage report and advance time.' : `${s.activeCrew().length} fit · ${ship.optimalCrew} ideal · ${money(s.getMetrics().dailyBurn)} daily overhead`;
     const status = adrift ? 'Recover the Kittiwake' : plan ? job?.type || 'Under way' : 'Choose your next run';
     return `<section class="watch">
-      <div class="watch-hull"><div>${shipProfile(shipLook(ship), { label: ship.name, seed: ship.registry ?? ship.name, condition: ship.integrity })}</div>
+      <div class="watch-hull">${bridgeShip(ship, at.id)}
       <strong>${esc(ship.name)}</strong> <span> / ${esc(at.short)}</span>
       ${this.assetButton('ship/flagship','Ship profile')}</div>
       <div class="watch-task"><small>BRIDGE &nbsp; / &nbsp; DAY ${s.day}</small><h2>${esc(status)}</h2>
@@ -3374,7 +3389,7 @@ export default class UIController {
       const spec = smallCraftOf(item);
       const ready = !item.blocker && !blocked;
       return `<article class="flight-craft" aria-label="${esc(item.name)}">
-        ${smallCraftProfile(spec, item.name)}
+        ${smallCraftProfile(spec, item.name, item.hull)}
         <h3>${esc(item.name)}</h3>
         ${berth ? this.assetButton('bay/' + carrier + '/' + item.id) : item.port ? this.assetButton('ship/' + host.hangar.craft.find(c => c.id === item.id).fleetId) : ''}
         <p class="subtext">${esc(item.type)} · ${esc(item.registry)} · ${mission?.phase ? esc(mission.phase) : berth ? 'In its rack' : item.port
@@ -3497,7 +3512,7 @@ export default class UIController {
       <div class="ship-grid">
         <div class="panel">
           <div class="panel-head"><h2>${esc(ship.name)}</h2>${this.assetButton('ship/flagship')}<span class="subtext">${esc(ship.registry ?? '')} · ${esc(ship.hullClass ?? '')}</span></div>
-          ${shipProfile(shipLook(ship), { condition: averageCondition(ship) * 100, label: `${ship.name} side view`, seed: ship.registry ?? ship.name })}
+          ${shipProfile(shipLook(ship), { condition: ship.integrity, label: `${ship.name} side view`, seed: ship.registry ?? ship.name })}
           ${shipSchematic(ship)}
           <div class="ship-facts">
             <div><span>Fuel</span><strong>${ship.fuel}/${m.fuelCapacity}</strong></div>
@@ -3762,7 +3777,7 @@ export default class UIController {
     const intro = `<div class="panel">
       <div class="panel-head"><h2>${icon('yard')} Shipyard ${atYard ? `at ${esc(s.currentSystem.short)}` : ''}</h2><span class="subtext">Buy a used hull or design your own. Trade in your ship, or keep it and add the new one to your fleet.</span></div>
       <div class="yard-current">
-        ${shipProfile(shipLook(ship), { condition: averageCondition(ship) * 100, label: ship.name, seed: ship.name })}
+        ${shipProfile(shipLook(ship), { condition: ship.integrity, label: ship.name, seed: ship.registry ?? ship.name })}
         <div>
           <h3>${esc(ship.name)} <span class="subtext">${esc(ship.hullClass ?? '')}</span></h3>
           <div class="kv"><span>Hull age</span><strong>${ship.ageYears == null && shipAge(ship, s.day) < 1 ? 'Unrecorded' : Math.floor(shipAge(ship, s.day)) + ' years'}</strong></div>
@@ -4961,7 +4976,7 @@ export default class UIController {
     const fleetCosts = s.fleet.reduce((a, e) => a + e.totals.costs - e.quarterStart.costs, 0);
     const hullCap = operatorHullLimit(s.fleetCommand.chartered);
     const flagship = `<li class="fleet-card fleet-card--flag" data-search="Flagship ${esc(s.ship.name)} ${esc(s.ship.classId)}">
-      ${shipProfile(shipLook(ship), { condition: averageCondition(ship) * 100, label: ship.name, seed: ship.name })}
+      ${shipProfile(shipLook(ship), { condition: ship.integrity, label: ship.name, seed: ship.registry ?? ship.name })}
       <div class="fleet-card__head"><div><strong>${esc(ship.name)}</strong> <span class="chip chip--you">You</span></div><span class="subtext">${esc(ship.hullClass ?? '')}</span></div>
       <p class="subtext">${esc(m.headline)}${m.eta ? ` · ${esc(m.eta)}` : ''}</p>
       <div class="ship-facts ship-facts--compact">
@@ -5047,7 +5062,7 @@ export default class UIController {
     const sale = s.getFleetSaleQuote(e);
     const vital = ['hull', 'engines', 'lifeSupport', 'reactor'].filter((k) => typeof ship.compartments[k] === 'number');
     return `<li class="fleet-card" data-search="${esc([e.ship.name,e.ship.classId,e.ship.captain?.name,e.ship.activeContract?.type,e.ship.location,e.orders?.role].join(' '))}" id="fleet-entry-${esc(e.id)}" tabindex="-1">
-      ${compact ? smallCraftProfile(compact, ship.name) : shipProfile(shipLook(ship), { condition: averageCondition(ship) * 100, label: ship.name, seed: ship.name })}
+      ${compact ? smallCraftProfile(compact, ship.name, ship.integrity) : shipProfile(shipLook(ship), { condition: ship.integrity, label: ship.name, seed: ship.registry ?? ship.name })}
       <div class="fleet-card__head"><strong>${esc(ship.name)}</strong>${this.assetButton('ship/' + e.id)}<span class="subtext">${esc(ship.hullClass ?? '')}${ship.prizeTitle ? ` · ${ship.prizeTitle === 'off-book' ? 'Off-book title' : 'Registered salvage'}` : ''}</span></div>
       <p class="fleet-status fleet-status--${status.code}">${esc(status.text)}</p>
       ${ship.travelPlan ? bar(((ship.travelPlan.totalDays - ship.travelPlan.daysRemaining) / ship.travelPlan.totalDays) * 100, { cls: 'bar--progress' }) : ''}
@@ -5150,7 +5165,7 @@ export default class UIController {
       .map((company) => ({ ...company, operation: carrierOperation(s, company.id) }));
     const tiers = Object.entries(COMPANY_TIERS).map(([tier, detail]) => {
       const local = companies.filter((company) => (company.operation?.tier ?? company.tier) === tier);
-      return `<details ${tier === 'local' ? 'open' : ''}><summary>${esc(detail.label)}s · ${local.length}</summary>
+      return `<details class="firm-tier"><summary>${esc(detail.label)}s · ${local.length}</summary>
         <ul class="company-registry-list">${local.map((company) => {
           const home = systemById[company.home];
           const account = s.getCompanyAccounts(company.id);
@@ -5265,8 +5280,13 @@ export default class UIController {
       ${r.history.length ? `<ul class="fleet-reports">${r.history.slice(0, 5).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
     </div>`;
     const newsHtml = (s.reach.news ?? []).slice(0, 12).map((n) => `<li class="news news--${n.tone}"><span class="subtext">Day ${n.day}</span> ${esc(n.text)}</li>`).join('');
+    const pages = {profiles:'Profiles',ports:'Ports',powers:'Factions',news:'News',firms:'Companies'};
+    const page = this.reachView ?? 'profiles';
+    const nav = Object.entries(pages).map(([key,label]) =>
+      `<button type="button" data-action="reach-view" data-arg="${key}" aria-pressed="${key===page}">${label}</button>`).join('');
     this.el('panel-reach').innerHTML = `
-      ${profilesPanel(s, this.intelProfile)}
+      <nav class="reach-switch" aria-label="Regional intelligence">${nav}</nav>
+      ${page==='profiles' ? profilesPanel(s, this.intelProfile) : page==='ports' ? `
       <div class="panel">
         <div class="panel-head"><h2>${icon('route')} Charted regions</h2>
           <label>Region <select data-action="region-directory"><option value="" ${select ? '' : 'selected'}>All charted regions</option>
@@ -5274,13 +5294,13 @@ export default class UIController {
         <p class="subtext">${knownSystems.filter((port) => !port.wild).length} ports and ${knownSystems.filter((port) => port.wild).length} survey sites across ${charted.length} charted regions · ${laneCount(knownSystems)} local lanes · ${GATES.filter((gate) => gateOnChart(s, gate)).length} charted jump gates</p>
         ${lanes ? `<h3>Lanes</h3><ul class="reach-lanes">${lanes}</ul>` : ''}
       </div>
-      <div class="region-directory">${regionBlocks}</div>
-      ${this.factionsHtml(s)}
+      <div class="region-directory">${regionBlocks}</div>` :
+      page==='powers' ? this.factionsHtml(s) : page==='news' ? `
       <div class="reach-grid">
         <div class="panel"><h3>News</h3><ul class="reach-news">${newsHtml || '<li class="subtext">Quiet so far.</li>'}</ul></div>
         ${rival}
       </div>
-      ${this.companyRegistry(s)}`;
+      ` : this.companyRegistry(s)}`;
   }
 
   // ------------------------------------------------------------ finances
@@ -5784,8 +5804,12 @@ export default class UIController {
       this.modalHtml = html;
       const orderFocus = document.activeElement?.dataset.action === 'battle-order' ? document.activeElement.dataset.ship : null;
       const settingsOpen = root.querySelector('[data-contact-options]')?.open;
-      const scroll = s.tacticalPlayback ? 0 : root.querySelector('.modal--combat')?.scrollTop;
+      const exchange = lastExchange(s.pendingCombat ?? s.lastEventResult);
+      const fresh = exchange && this.shownExchange !== exchange;
+      this.shownExchange = exchange;
+      const scroll = fresh || s.tacticalPlayback ? 0 : root.querySelector('.modal--combat')?.scrollTop;
       root.innerHTML = html;
+      if (fresh) root.querySelector('.salvo')?.classList.add('play-salvo');
       if (s.tacticalPlayback) {
         playTurn(root, s.tacticalPlayback);
         s.tacticalPlayback = null;
@@ -5866,19 +5890,21 @@ export default class UIController {
     </li>`).join('');
     return `<div class="modal modal--wide modal--combat ${v.plot ? 'tp-wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-kicker">${icon('route')} Fight · round ${v.round} of 8 · ${v.range === 'close' ? 'close range' : 'long range'}</div>
-      <h2 id="modal-title">${esc(v.name)} <span class="subtext">${esc(v.ships)} · threat ${v.threat}</span></h2>
+      <div class="salvo-title"><h2 id="modal-title">${esc(v.name)} <span class="subtext">${esc(v.ships)} · threat ${v.threat}</span></h2>
+      <button type="button" class="salvo-orders" data-action="combat-jump">${v.plot ? 'Plot orders' : 'Choose tactic'} ↓</button></div>
       ${captives.length ? `<p class="warning">Crew aboard the cutter: ${esc(captives.join(' · '))}</p>` : ''}
+      ${battleScene(s,esc)}
       ${helm(s, v, esc)}
       ${v.plot ? plotConsole(s,v,sorties,esc,this.previousTurn) : `<button type="button" class="tp-open" data-action="tp-open">
         <svg aria-hidden="true" viewBox="0 0 64 42"><g stroke="currentColor" fill="none"><circle cx="27" cy="21" r="19"/><circle cx="27" cy="21" r="12"/><path d="M27 21L46 5L44 24Z" fill="currentColor" opacity=".4"/><path d="M4 21H52M27 0V42"/></g><circle fill="#ff896b" cx="38" cy="14" r="3"/></svg>
         <span><b>Plot tactical battle</b><small>Set courses, check firing arcs and resolve simultaneous volleys for this fight.</small></span><b>›</b></button>`}
       <div class="cm-sides">
         <div class="cm-side"><h3>${esc(s.ship.name)}</h3>
-          ${meter('Hull', v.me.hull, 100, v.me.hull <= 40 ? 'bar--bad' : '')}${meter('Guns', v.me.guns, 75)}${meter('Drive', v.me.drive)}
+          ${lastExchange(s.pendingCombat)?.ship && lastExchange(s.pendingCombat).ship!==s.ship ? meter('Hull',v.me.hull,100,v.me.hull<=40?'bar--bad':'') : ''}${meter('Guns', v.me.guns, 75)}${meter('Drive', v.me.drive)}
           <p class="subtext">Gunner ${esc(v.me.gunnerName)} (${Math.round(v.me.gunner)}) · pilot ${esc(v.me.pilotName)} (${Math.round(v.me.pilot)}) · ${esc(v.me.platingName)}${v.me.jamming ? ' · Guidance jammer active' : ''}</p>
           ${this.flightStores(s, s.ship, FLAGSHIP)}</div>
         <div class="cm-side cm-side--them"><h3>Them</h3>
-          ${meter('Hull', v.enemyHull, 100, v.enemyHull <= ENEMY_BREAK_HINT ? 'bar--bad' : '')}${meter('Guns', v.enemyGuns, 75)}${meter('Drive', v.enemyDrive)}
+          ${meter('Guns', v.enemyGuns, 75)}${meter('Drive', v.enemyDrive)}
           <p class="subtext">${esc(v.enemyInfo.blurb)}</p></div>
       </div>
       ${v.plot ? '' : `${this.battleFormationPanel(v.battle)}
@@ -5950,8 +5976,9 @@ export default class UIController {
     return `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-kicker">${esc(r.title)}</div>
       <h2 id="modal-title">${esc(r.choice)} ${outcome}</h2>
+      ${s ? battleScene(s,esc,r) : ''}
       <p class="modal-text">${esc(r.text)}</p>
-      ${r.changes.length ? `<div class="changes">${r.changes.map((c) => `<span class="change ${/^-|-\d| -|injured|delay|grounded|Confirmed lost|recovered nobody|None of the missing crew/.test(c) ? 'change--bad' : 'change--good'}">${esc(c)}</span>`).join('')}</div>` : ''}
+      ${r.changes.length ? `<div class="changes">${r.changes.map((c) => `<span class="change ${/^-|-\d| -|injured|delay|grounded|destroyed|Confirmed lost|recovered nobody|None of the missing crew/.test(c) ? 'change--bad' : 'change--good'}">${esc(c)}</span>`).join('')}</div>` : ''}
       <div class="modal-actions">${cutter ? `<button type="button" class="btn-secondary" data-action="review-cutter" data-arg="${cutter.id}">${cutter.boarding.stage === 'custody' ? 'Decide custody' : 'Review boarding'}</button>` : ''}<button type="button" class="btn-primary" data-action="dismiss-result">Continue</button></div>
     </div>`;
   }
@@ -6239,4 +6266,3 @@ function pointMarks(s) {
   });
 }
 const capFirst = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
-const ENEMY_BREAK_HINT = 40;

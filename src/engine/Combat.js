@@ -304,6 +304,13 @@ function enemyBreaks(c, e, rng, lines) {
   return null;
 }
 
+// One transient record per exchange. Never serialize artwork, replay seeds or ship
+// references. A result keeps the ship that fought even after command passes.
+const exchanges = new WeakMap();
+export function lastExchange(contact) {
+  return exchanges.get(contact);
+}
+
 export function combatRound(s, tactic) {
   const c = s.pendingCombat;
   if (!c || c.over) return { ok: false, message: 'No fight on.' };
@@ -319,6 +326,9 @@ export function combatRound(s, tactic) {
   const e = ENEMIES[c.enemy];
   const plot = opt.projection;
   const incomingGuns = c.enemyGuns;
+  const exchange = { round:c.round, contact:c, ship:s.ship, enemyBefore:c.enemyHull,
+    fired:false, incoming:false, received:0, system:null };
+  exchanges.set(c, exchange);
   if (plot) {
     plan = applyProjection(plan, plot);
     commitMotion(c, plot);
@@ -354,6 +364,7 @@ export function combatRound(s, tactic) {
     if (rng.int(1, 100) <= opt.chance) { lines.push(`${me.commandName} gives them one chance. They take it: drives cold, guns down.`); return finish(s, 'surrendered', lines); }
     lines.push(`${me.commandName} demands they stand down. The answer is a burst of fire.`);
   } else if (opt.hit !== null) {
+    exchange.fired = true;
     if (rng.int(1, 100) <= opt.hit) {
       const damage = Math.round(rollRange(rng, opt.damage));
       const weapon = playerWeapon(me, tactic, c.range);
@@ -369,6 +380,7 @@ export function combatRound(s, tactic) {
   formationActions(s, c, plan, wing, lines);
   if (c.enemyHull > R.disabledAt) Sorties.wingAttack(s, c, tactic, opt.wingShots, lines);
 
+  if (plot) plot.enemyLoss = exchange.enemyBefore - c.enemyHull;
   const early = !plot && enemyBreaks(c,e,rng,lines);
   if (early) return finish(s, early, lines);
 
@@ -376,6 +388,8 @@ export function combatRound(s, tactic) {
   if (plot ? incomingGuns > 0 : c.enemyGuns > 0) {
     if (plot) plot.incoming = true;
     const target = plan.target;
+    exchange.incoming = true;
+    exchange.ship = target.view.ship;
     if (plan.guard) s.stats.escortScreens = (s.stats.escortScreens ?? 0) + 1;
     const fleetTarget = target.id !== 'flagship';
     const ship = target.view.ship;
@@ -388,6 +402,8 @@ export function combatRound(s, tactic) {
       const dmg = Math.max(1, Math.round(rollRange(rng, damageOdds)));
       const breach = ship.integrity - dmg <= BREAKUP_HULL;
       const dealt = ship.applyDamage(breach ? ship.integrity : dmg);
+      exchange.received = dealt;
+      if (plot) plot.friendlyLoss = dealt;
       let where = '';
       if (rng.next() < (weapon === weapons.pulse ? 0.85 : R.compartmentHitChance)) {
         const targets = side.poweredPlates && side.plating === 'reactive' ? [...Object.keys(PART_NAMES)] : ['weaponsBay', 'engines', 'sensors'];
@@ -396,6 +412,7 @@ export function combatRound(s, tactic) {
           const isolated = weapon === weapons.pulse && ship.design?.bridge === 'isolated' && ship.compartments.bridge >= 50;
           const multiplier = weapon === weapons.pulse ? 1.6 : 0.6;
           const d = ship.applyCompartmentDamage(key, Math.round(dmg * multiplier * (isolated ? 0.5 : 1)));
+          if (d) exchange.system = { name:PART_NAMES[key], loss:d };
           where = ` The ${PART_NAMES[key]} takes ${d}.${isolated ? ' The isolated panels limited the surge.' : ''}`;
         }
       }
@@ -497,6 +514,7 @@ function finish(s, outcome, lines) {
   };
   const from = s.ship.travelPlan?.from ?? s.ship.location;
   const to = s.ship.travelPlan?.to ?? from;
+  exchanges.set(s.lastEventResult, exchanges.get(c));
   s.pendingCombat = null;
   const lost = settleBattleLosses(s, ['flagship', ...(c.formation?.members ?? []).map(m => m.id)], from, to);
   changes.push(...lost);

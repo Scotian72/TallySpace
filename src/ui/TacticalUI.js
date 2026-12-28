@@ -22,21 +22,26 @@ function sky() {
 }
 
 // Original top-down silhouettes, with a central spine, engine bells and inset deck markings.
-function hull(kind, ink) {
+function hull(kind, ink, integrity=100) {
   const body = kind === 'cargo' ? 'M-21 -9H13L24 -4V4L13 9H-21Z'
     : kind === 'hostile' ? 'M-25 -13L-6 -11L17 -5L27 0L17 5L-6 11L-25 13L-14 0Z'
     : kind === 'flagship' ? 'M-24 -8H-12L-7 -13H4L7 -7L22 -4L29 0L22 4L7 7L4 13H-7L-12 8H-24L-19 0Z'
     : 'M-17 -8L-4 -6L3 -9L21 0L3 9L-4 6L-17 8L-11 0Z';
-  return `<path d="M-39 -5L-13 -8V-3ZM-39 5L-13 8V3Z" fill="url(#tpBurn)"/>
+  return `<g shape-rendering="crispEdges">
+    ${integrity>COMBAT_RULES.beatenAt?'<path d="M-37 -6h20v4h-15v-2h-5ZM-37 6h20v-4h-15v2h-5Z" fill="url(#tpBurn)"/>':''}
     <path d="${body}" stroke="${ink}" stroke-width="2" fill="#0d2035"/>
-    <path d="M-13 -3H7L17 0L7 3H-13Z" fill="${ink}"/>
-    ${kind === 'cargo' ? '<path d="M-15 -8V8M-7 -8V8M1 -8V8M9 -8V8" stroke="#faca71" stroke-width="4"/>' : '<path d="M-7 0H6" stroke="#304868" stroke-width="2"/>'}`;
+    <path d="M-14 -4H8v2h8v4H8v2h-22Z" fill="${ink}"/>
+    <path d="M-16 -7h9v3h-9Zm0 11h9v3h-9ZM2 -4h5v8H2Z" fill="#8293a4"/>
+    <path d="M-9 -5h3v10h-3ZM7 -2h6v2H7Z" fill="#fff1bb"/>
+    ${kind === 'cargo' ? '<path d="M-15 -8V8M-7 -8V8M1 -8V8M9 -8V8" stroke="#faca71" stroke-width="4"/>' : '<path d="M-7 0H6" stroke="#304868" stroke-width="2"/>'}
+    ${integrity<70?'<path d="M-12 -4h7v8h-9v-5h2Z" fill="#151021"/><path d="M-13 -3h4v4h-4Z" fill="#ff7744"/>':''}
+    ${integrity<40?'<path d="M-10 -4v-8h3v5h3v4ZM4 4h6v4H4Z" fill="#ffd072"/>':''}</g>`;
 }
 
 function silhouette(r, p, replay) {
   const ink = color(r,p), id = r.id, a = r.start, b = r.end;
   const kind = id === 'flagship' ? id : r.role;
-  const ship = hull(kind,ink);
+  const ship = hull(kind,ink,r.hull);
   const num = fleetNo(p,r);
   const halo = id === p.selected && !replay ? `<circle r="28" fill="none" stroke="${ink}" stroke-width="2" stroke-dasharray="29 15"/>` : '';
   return `<g transform="translate(${xy(a)})" ${replay ? '' : `data-action="tp-select" data-arg="${id}" class="tp-ship"`}>
@@ -71,7 +76,7 @@ function course(a,b,ink) {
     <g transform="translate(${xy(b)}) rotate(${b.angle})"><path d="M-12 -10L16 0L-12 10L-6 0Z" fill="${ink}" fill-opacity=".22" stroke="${ink}" stroke-width="2"/></g>`;
 }
 
-function scene(p,wing) {
+function scene(p,wing,enemyHull) {
   const selected = track(p,p.selected), foe = p.enemy, target = track(p,p.target), asset = track(p,p.intended);
   const a = selected.start;
   const axis = Math.atan2(foe.y-asset.end.y,foe.x-asset.end.x)*180/Math.PI;
@@ -86,7 +91,7 @@ function scene(p,wing) {
     ${p.guard ? `<path d="M${xy(target.end)}L${xy(asset.end)}" stroke="${gold}" stroke-width="3"/>` : ''}
     ${p.ships.map(r=>course(r.start,r.end,color(r,p))).join('')}${course(p.hostile,foe,orange)}
     ${p.ships.filter(r=>r.start.goal).map(r=>`<g transform="translate(${xy(r.start.goal)})" fill="none" stroke="${color(r,p)}" stroke-width="2"><circle r="10"/><path d="M-15 0H15M0 -15V15"/></g>`).join('')}
-    <g transform="translate(${xy(p.hostile)})"><g transform="rotate(${p.hostile.angle})">${hull('hostile',orange)}</g>
+    <g transform="translate(${xy(p.hostile)})"><g transform="rotate(${p.hostile.angle})">${hull('hostile',orange,enemyHull)}</g>
       <text text-anchor="middle" y="${p.hostile.y<50?35:-23}" fill="${orange}">H–1</text></g>
     ${wingMarks(wing,p,false)}
     ${p.ships.filter(r=>r!==selected).concat(selected).map(r=>silhouette(r,p,false)).join('')}
@@ -97,6 +102,15 @@ function tracer(from,to,ink) {
   return `<path d="M${xy(from)}L${xy(to)}" pathLength="1" stroke="${ink}" stroke-width="4" stroke-dasharray=".14 1" opacity="0">
     <animate attributeName="opacity" values="0;1;1;0" dur=".46s" begin=".82s"/>
     <animate attributeName="stroke-dashoffset" from=".14" to="-1" dur=".46s" begin=".82s"/></path>`;
+}
+
+function impact(at,loss){
+  if(!loss) return '';
+  return `<g opacity="0" transform="translate(${xy(at)})" shape-rendering="crispEdges">
+    <animate attributeName="opacity" values="0;1;1;0" begin="1.17s" dur=".37s"/>
+    <path fill="#f96337" d="M-18 -6h12v-13h8v11h12v10h-6v12h-9v-7h-17Z"/>
+    <path fill="#ffdc77" d="M-9 -2h6v-10h5v9h8v6h-8v6h-5v-6h-6Z"/>
+    <text y="-20" text-anchor="middle" fill="#fff2bc">−${Math.round(loss)}</text></g>`;
 }
 
 // Replay the already resolved movement, including fire on the final exchange.
@@ -115,6 +129,7 @@ export function playTurn(root, p) {
     ${p.ships.map(r=>silhouette(r,p,true)).join('')}${wingMarks(p.wing,p,true)}
     ${p.ships.filter(r=>r.fired).map(r=>tracer(r.end,p.enemy,teal)).join('')}
     ${p.incoming?tracer(p.enemy,track(p,p.target).end,orange):''}
+    ${impact(p.enemy,p.enemyLoss)}${impact(track(p,p.target).end,p.friendlyLoss)}
     <text x="20" y="30" fill="#d7eaff">ROUND ${p.round} / EXECUTION</text></svg>`;
   if (box) { box.append(el); setTimeout(()=>el.remove(),1550); }
   else result.before(el);
@@ -143,7 +158,7 @@ export function plotConsole(s,v,sorties,esc,previous) {
       <div class="tp-head"><strong>${esc(lead.name)} · ${Math.round(lead.hull)}%</strong><span>${lead.distance} u · ${lead.range}</span>
         ${previous && !watching ? `<button type="button" data-action="tp-replay" class="link-btn">↻ Replay ${previous.round}</button>`:''}
         <b>H–1 · ${Math.round(v.enemyHull)}% hull</b></div>
-      <div class="tp-space">${scene(p,v.wing)}</div>
+      <div class="tp-space">${scene(p,v.wing,v.enemyHull)}</div>
       <div class="tp-key"><span>◯ Thrust</span><span>▷ Next position</span><span>▧ Screen zone</span><span>┄ Incoming</span></div>
       <div class="tp-roster">${p.ships.map(t=>`<button type="button" data-action="tp-select" data-arg="${t.id}" aria-pressed="${t===r}">
         <span>${fleetNo(p,t)} · ${t.id==='flagship'?'Lead':esc(t.role)}</span><b>${esc(t.name)}</b>

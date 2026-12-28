@@ -58,7 +58,11 @@ function loseFlagship(s, from, to) {
   s.company.crew = evac;
   const record = loseCompanyHull(s, { ship: old, id: 'flagship', crew: people }, from, to);
   old.hangar = null;
-  if (!next) return record.notes[0].text + ' ' + s.goAshore('destroyed',from,to);
+  if (!next) {
+    const ashore = s.goAshore('destroyed',from,to);
+    const prefix = old.name + ' was destroyed. ';
+    return record.notes[0].text + ' ' + (ashore.startsWith(prefix) ? ashore.slice(prefix.length) : ashore);
+  }
   s.comeback.lease = null;
   takeCommand(s, next, evac, 'Escaped the loss of ' + old.name);
   const text = record.notes[0].text + ' ' + (next.skiff ? 'Escaped in ' : 'Rescued and transferred to ') +

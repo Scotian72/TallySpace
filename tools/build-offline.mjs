@@ -13,7 +13,8 @@ function visit(file) {
   if (key in imports) return key;
   if (!file.startsWith('src/')) throw Error('Unexpected dependency ' + file);
   imports[key] = null;
-  const js = read(file).replace(/(\b(?:from|import)\s*['"])(\.{1,2}\/[^'"\s]+\.js)(['"])/g,
+  const source = read(file);
+  const js = source.replaceAll('assets/Tessel.png', () => 'data:image/png;base64,'+fs.readFileSync('assets/Tessel.png').toString('base64')).replace(/(\b(?:from|import)\s*['"])(\.{1,2}\/[^'"\s]+\.js)(['"])/g,
     (_,before,dep,after) => before + visit(path.posix.join(path.posix.dirname(file),dep)) + after);
   imports[key] = js;
   return key;

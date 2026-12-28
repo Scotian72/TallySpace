@@ -69,6 +69,134 @@ const SKIN = {
 const HAIR = ['#1f1a17', '#4a2f1f', '#8a5a2b', '#c9a35b', '#b9442f', '#d9d4cc', '#2f3d5c', '#6b3f7a'];
 const ROLE_COLOR = { command: '#38bdf8', navigation: '#a78bfa', engineering: '#f59e0b', operations: '#34d399', generalist: '#94a3b8' };
 
+// Pixel portraits retain the saved complexion, hair, insignia, kit and morale.
+function watchPortrait({crew,sp,seed,size,age,skin,shade,hair,uniform,trim,suit,kit,specialty}) {
+  const ink='#101426', cloud='#e5e9dc', gold='#ffcb66', blue='#76e4ea';
+  const mix=(from,to,t)=>'#'+[1,3,5].map(k=>Math.round(parseInt(from.slice(k,k+2),16)*(1-t)+parseInt(to.slice(k,k+2),16)*t).toString(16).padStart(2,'0')).join('');
+  if (skin==="#5c3a27" || skin==="#8d5a3b") { skin=mix(skin,"#ee955d",.22); shade=mix(shade,"#c76844",.17); }
+  const deep=mix(shade,'#391936',.46), warm=mix(skin,'#ffda9a',.32), dark=mix(hair,ink,.58), light=mix(hair,'#ffde9e',.38);
+  const rects=[];
+  function box(c,...boxes) {
+    rects.push('<path fill="'+c+'" d="'+boxes.map(([x,y,w=1,h=1])=>'M'+x+' '+y+'h'+w+'v'+h+'h-'+w+'Z').join('')+'"/>');
+  }
+  const style=(seed>>>19)%6, flip=seed%2;
+  const accent=crew.isFounder?gold:uniform;
+  box('#101c30',[0,0,32,32]);
+  box(mix(uniform,ink,.77),[1,1,30,30]);
+  box(mix(uniform,ink,.58),[1,16,30,1],[1,19,30,12]);
+  box('#739aae',[2,2,4],[2,3,1,2],[26,2,4],[29,3,1,2]);
+  rects.push(flip ? '<g transform="translate(32 0) scale(-1 1)">' : '<g>');
+  // Flight jacket, raised collar and harness.
+  box(ink,[1,30,30,2],[3,27,26,3],[6,25,20,3],[9,22,15,5]);
+  box(uniform,[3,29,8,3],[5,27,5,2],[8,26,16,3],[23,27,4,5],[27,29,2,3]);
+  box('#25334b',[8,28,15,4],[10,23,13,6],[23,29,2,3]);
+  box(suit?trim:'#5685a1',[5,27,4],[10,24,2,4],[12,28,2,2],[14,30,2,2],[20,28,2,2],[19,30,1,2],[23,26,3],[26,27,1,2]);
+  box(deep,[13,20,8,6],[15,26,5,1],[17,27,2]); box(shade,[18,22,3,3],[18,25,2]);
+  if (crew.isCaptain) box(gold,[4,29,4],[4,31,4]);
+  if (kit && ['slate','meter'].includes(kit.icon)) box(kit.price?blue:'#d4a4ff',[22,29,3,2]);
+  if (suit) box(trim,[8,29,1,3],[25,29,1,3],[16,31,3]);
+  // Three-quarter face. The near ear sits on the left.
+  box(ink,[9,7,15,13],[11,5,11,17],[13,20,9,3],[15,22,6,2],[7,13,4,5],[8,18,4],[23,10,2,7]);
+  box(deep,[10,9,13,10],[11,17,11,4],[13,21,8],[15,22,5],[8,14,3,4]);
+  box(shade,[12,8,11,10],[13,17,9,3],[15,19,6,3],[9,15,2,2],[23,11,1,5]);
+  box(skin,[13,9,10,4],[14,13,9,5],[15,17,7,3],[17,20,4],[16,21,4],[11,11,2,4],[8,14,2]);
+  box(warm,[18,9,5,3],[20,12,3],[14,16,3],[18,17,2],[22,16],[18,21,2]);
+  box(deep,[12,12,5],[16,13],[20,12,3],[17,17,2],[17,20,2]);
+  box(ink,[13,12,3],[21,12,2],[13,14,4],[20,14,3]);
+  box(cloud,[13,15,3],[20,15,2]);box(ink,[15,14,2,2],[21,14,2,2]);
+  box(shade,[18,14,1,3],[17,16],[21,18]);
+  const mood=crew.morale??60;
+  box('#422133',[16,19,4],[20,mood<30?20:mood>=60?18:19]);
+  if (sp==='human' && (seed>>>9)%5===1) box(dark,[11,17,1,3],[12,19,2,2],[14,20,2,2],[16,21,5,2],[21,20],[16,18,3]);
+  if (specialty==='Android') {
+    box(ink,[8,7,16,6],[10,4,12,5],[7,12,4,7],[12,18,2,4],[14,21,2,2]);
+    box('#57708a',[9,7,14,5],[11,5,10,3],[8,13,3,5],[13,18,2,3],[15,21,2,2]);
+    box('#a7bfd0',[11,6,9,2],[18,8,5,3],[19,11,2],[16,21,5]);
+    box(blue,[9,13,1,4],[16,8,3],[15,14,2],[21,14,2]);
+  } else if (sp==='mammalian') {
+    box(ink,[8,4,3,9],[9,6,5,3],[11,8,12,2],[21,4,3,9],[19,6,4,3]);
+    box(shade,[9,6,2,6],[10,8,12,3],[21,7,2,5],[22,5]);
+    box('#f49786',[10,8,1,3],[22,8,1,3]);box(warm,[15,17,8,2],[17,16,5]);box(ink,[18,16,3],[19,17]);
+    box(deep,[10,17,3],[12,19,2],[15,10,2,2],[19,10,2]);
+  } else if(sp==='avian'){
+    box(ink,[7,5,9,3],[10,3,9,3],[15,2,6,4],[18,4,5,6]);
+    box(hair,[9,6,7,2],[12,4,8,3],[16,3,4],[13,7,9,3],[18,5,4]);
+    box(light,[12,4,5],[10,6,4],[17,3,3]);
+    box(ink,[18,16,5,4],[21,18,4,3]);box(gold,[18,16,4,2],[20,18,4],[23,19]);box('#c77239',[19,18],[20,19,3]);
+  } else if(sp==='rock'){
+    box(ink,[6,10,5,9],[9,6,15,5],[12,3,7,3],[17,5,5]);box(shade,[7,11,4,7],[10,7,12,5],[13,4,5,4]);
+    box(warm,[13,4,4],[17,6,4],[18,7,5,3],[11,7,3],[8,11,2,3],[21,16,2,3]);
+    box(deep,[14,6,2,3],[15,9,2],[11,16,2,4],[13,19,2,3]);box(blue,[14,14,2],[21,14,2]);
+  } else if(sp==='amphibian'){
+    box(ink,[7,8,10,8],[9,6,6,3],[19,7,7,9],[20,6,5]);
+    box(skin,[8,9,8,6],[10,7,5,3],[20,8,5,7],[21,7,3],[10,16,14,2]);
+    box(gold,[10,10,5,4],[21,10,3,4]);box(ink,[12,10,2,4],[22,10,2,4]);box(cloud,[12,10],[22,10]);
+    box(deep,[8,17,4],[9,19,3],[16,16],[19,16]);
+  } else if(sp==='reptilian'){
+    box(ink,[7,7,17,3],[9,5,12,2],[11,3,4,2],[7,10,4,4],[22,15,5,5]);
+    box(shade,[8,8,15,3],[10,6,10,3],[12,4,2,2],[8,10,4,4],[22,16,4,3]);
+    box(warm,[13,7,7],[17,8,5],[20,16,5],[11,9,2]);box(gold,[13,14,4,2],[20,14,3,2]);box(ink,[15,14,1,2],[21,14,1,2],[24,17],[20,19,6]);
+  } else {
+    // A swept fringe, curls, undercut, cropped hair, topknot or long hair.
+    if(style===4){box(ink,[6,3,8,6],[7,2,6]);box(dark,[7,4,6,4]);box(hair,[8,3,5,3]);box(light,[8,3,3]);}
+    if(style===5){box(ink,[6,9,4,16],[7,24,5]);box(dark,[7,11,2,13],[9,19,2,5]);box(hair,[7,12,1,8]);}
+    box(ink,[7,8,5,6],[8,6,16,4],[10,4,12,4],[12,3,8],[23,7,2,3]);
+    box(dark,[8,9,4,5],[9,7,14,3],[11,5,10,3],[12,4,8,3],[11,11,1,5]);
+    box(hair,[9,8,5,3],[10,6,12,3],[12,5,8],[14,4,4],[8,10,2]);
+    box(light,[13,5,5],[11,6,3],[10,7,2],[19,6,2]);
+    if(style===0||style===5){box(dark,[12,9,6,2],[12,11,2],[18,9,2]);box(hair,[12,8,6,2],[12,10,3],[17,7,3,2]);box(light,[15,7,3],[13,8,2]);}
+    if(style===1){box(ink,[8,4,4,3],[18,3,4,3],[6,8,3,4],[22,5,3,4]);box(hair,[9,5,3,4],[18,4,3,4],[22,6,2,3],[7,9,3,3],[14,8,3,3]);box(light,[9,5,2],[18,4,2],[22,6],[13,8,2]);}
+    if(style===2){box(shade,[9,11,2,3],[11,10,2,3]);box(hair,[12,3,10,5],[21,4,3,3]);box(light,[14,3,7],[20,4,3],[12,5,4]);}
+  }
+  // Brow ridges, antennae, ear shapes and optical hardware distinguish crew
+  // even when two people share the same complexion and duty colour.
+  const crest=(seed>>>10)%4;
+  if(specialty==='Android'){
+    const lens=[blue,gold,'#b8fa8b','#ff99ce'][crest];
+    const casing=['#627c96','#98614b','#627d71','#81769d'][(seed>>>14)%4];
+    box(casing,[10,8,6,4],[12,5,8,2],[19,7,4,2],[13,18,2,3]);
+    box(ink,[12,13,12,3],[13,12,4],[20,12,3]);
+    box(lens,[14,14,crest===0?9:3],[21,14,2],[9,14,1,3]);
+    if(crest===1)box(casing,[6,10,3,6],[7,4,1,6],[23,5,1,6]);
+    if(crest===2)box(lens,[15,8,5],[17,7,1,4],[17,19,4]);
+    if(crest===3)box(ink,[12,18,11,3],[15,21,6]);
+  } else if(sp==='mammalian'){
+    if(crest===0)box(hair,[7,2,2,11],[8,3,3,2],[22,2,2,5],[23,3,2,9]);
+    if(crest===1)box(shade,[6,5,6,5],[20,5,6,4]);
+    if(crest===2)box(warm,[11,18,3,3],[12,20,3,2],[20,20,3,2],[14,21,7,2]);
+  } else if(sp==='reptilian'||sp==='amphibian'){
+    const frill=[light,shade,warm,deep][crest];
+    if(crest===1)box(frill,[6,8,2,8],[4,7,2,4],[5,13,2,5],[24,7,2,4]);
+    if(crest===2)box(frill,[10,5,12,2],[11,3,2,2],[15,2,2,4],[20,4,2,2]);
+    if(crest===3)box(frill,[6,15,4,2],[4,16,4,3],[8,19,4,2],[10,21,4]);
+    box(['#f1ab3d','#9cf2e2','#c6ef88','#fea897'][(seed>>>17)%4],sp==='reptilian'?[13,15,2]:[10,11,2]);
+  } else if(sp==='avian'){
+    if(crest===1)box(light,[5,3,14,2],[9,2,6],[7,6,5]);
+    if(crest===2)box(hair,[9,3,3,4],[13,1,2,4],[17,2,3,5]);
+    if(crest===3)box(dark,[9,11,6,2],[19,11,4,2],[8,13,3,4]);
+  } else if(sp==='rock'){
+    box([light,blue,'#c0bbd5',warm][crest],[10,7,2+crest,3],[13,9,2,1+crest],[9,15,1,3]);
+    if(crest===1)box(shade,[8,4,6,4],[11,2,3,6],[18,4,3,3],[20,3,2,4]);
+  }
+  // Natural cheek and temple markings use independent bits of the saved seed.
+  const fleck = [warm,deep,mix(skin,'#e88252',.6),mix(shade,'#6ed4de',.55)][(seed>>>7)%4];
+  if (sp!=='human' || seed%5===0) {
+    box(fleck,[12,16,1+(seed>>>12)%3],[13,17+(seed>>>16)%2],[21,11,1+(seed>>>14)%2]);
+    if (seed&256) box(fleck,[16,9,1+(seed>>>8)%4],[17,10]);
+  }
+  if(age>=48)box(age>=60?cloud:'#a6a8ad',[9,11,2,2],[10,13],[22,9]);
+  if (specialty==='Augmented human') box(blue,[10,15,2,1],[11,16,1,2],[12,18]);
+  if(kit?.icon==='visor'||kit?.icon==='sight'){
+    const start=kit.icon==='visor'?11:19;
+    box(ink,[start,13,25-start,4]);box('#2e6480',[start+1,14,23-start,2]);
+    box(kit.price?blue:'#efa4ff',[start+1,14,23-start],[start+2,15]);
+  }
+  if(crew.injuredDays>0){box(cloud,[16,9,6,2]);box('#d55144',[19,9,1,2]);}
+  rects.push('</g>');
+  if(crew.isFounder)box(accent,[26,5,5],[28,3,1,5],[27,4,3,3]);
+  return '<svg class="avatar" width="'+size+'" height="'+size+'" viewBox="0 0 32 32" shape-rendering="crispEdges" role="img" aria-label="'+attr(crew.name)+'" data-portrait="'+sp+'-'+seed+'">'+rects.join('')+'</svg>';
+}
+
 export function avatar(crew, size = 56, age = null) {
   const { seed, species: sp } = portraitIdentity(crew);
   const r = seeded(seed);
@@ -76,107 +204,11 @@ export function avatar(crew, size = 56, age = null) {
   const [skin, shade] = pick(SKIN[sp]);
   const hair = pick(HAIR);
   const specialty = crew.specialistId ? SPECIALISTS.find(row=>row.id===crew.specialistId)?.identity : crew.identity;
-  const synthetic = specialty === 'Android';
   const kit = equipmentOf(crew,'kit');
   const suit = equipmentOf(crew,'suit');
   const trim = suit ? (suit.price ? '#e4b564' : '#cba8ff') : '#8be3fb';
   const uniform = ({ pilot:'#63a2ed', tactical:'#cf645e', security:'#cf645e', medic:'#3abcb3', engineer:'#e99437', navigator:'#a78bfa' })[crew.post ?? crew.rolePreference] ?? ROLE_COLOR[crew.rolePreference] ?? ROLE_COLOR.generalist;
-  const bg = `hsl(${seed % 360} 35% 18%)`;
-  const eyeY = 41 + r() * 3;
-  const eyeGap = 8 + r() * 2;
-  const mouthW = 5 + r() * 4;
-  const parts = [`<path d="M0 82h100M8 17h17m-17 0v17m84-17H75m17 0v17" fill="none" stroke="#b0d5e8" opacity=".22"/>`];
-  // shoulders / uniform
-  parts.push(`<path d="M14 100 C16 80 30 72 50 72 C70 72 84 80 86 100 Z" fill="${uniform}" opacity="0.9"/>`);
-  parts.push(`<path d="M40 73 L50 84 L60 73" fill="none" stroke="#0b1224" stroke-width="3"/>`);
-  const cut = seed % 3;
-  const jacket = cut === 0 ? 'M17 100L27 80L43 75L50 95L57 75L73 80L83 100Z'
-    : cut === 1 ? 'M14 100L24 83L36 75L43 81L66 100Z' : 'M31 79L42 74L50 82L59 74L70 79L73 100H27Z';
-  parts.push(`<path d="${jacket}" fill="#142233" opacity=".75"/><path d="M36 75L50 85L64 75M50 85V100" stroke="${uniform}" stroke-width="2" fill="none"/>`);
-  if (suit) parts.push(`<path d="M15 98L20 81L31 76L38 99M85 98L80 81L69 76L62 99" fill="#26394d" stroke="${trim}" stroke-width="3"/><rect x="42" y="88" width="16" height="9" fill="#0c1926" stroke="${trim}" stroke-width="2"/>`);
-  if (kit && ['meter','slate'].includes(kit.icon)) parts.push(`<rect x="60" y="82" width="13" height="14" rx="2" fill="#0b1c27" stroke="${kit.price ? '#85d4fa' : '#ebadff'}" stroke-width="2"/><path d="${kit.icon==='meter'?'M61 90l3-2 2 4 3-6 3 4':'M63 86h7m-7 4h5'}" stroke="#b8ebf7" fill="none" stroke-width="1.6"/>`);
-  if (crew.isCaptain) parts.push(`<path d="M24 84h10M24 89h10" stroke="#fde047" stroke-width="2.5"/>`);
-  parts.push(`<rect x="43" y="60" width="14" height="16" rx="4" fill="${shade}"/>`);
-
-  switch (sp) {
-    case 'mammalian': {
-      parts.push(`<path d="M27 30 L22 10 L40 22 Z M73 30 L78 10 L60 22 Z" fill="${shade}"/><path d="M28 27 L25 15 L36 23 Z M72 27 L75 15 L64 23 Z" fill="#f0b7a8" opacity="0.6"/>`);
-      parts.push(`<ellipse cx="50" cy="44" rx="23" ry="24" fill="${skin}"/>`);
-      parts.push(`<ellipse cx="50" cy="54" rx="11" ry="8" fill="${shade}" opacity="0.55"/><ellipse cx="50" cy="50" rx="3.5" ry="2.5" fill="#2b1d17"/>`);
-      parts.push(`<path d="M30 36 q20 -12 40 0" stroke="${shade}" stroke-width="5" fill="none" opacity="0.7"/>`);
-      break;
-    }
-    case 'reptilian': {
-      parts.push(`<path d="M50 14 L56 24 L50 22 L44 24 Z" fill="${shade}"/><path d="M50 10 L54 18 M42 16 L46 22 M58 16 L54 22" stroke="${shade}" stroke-width="3"/>`);
-      parts.push(`<path d="M28 42 C28 24 72 24 72 42 L70 56 C66 66 34 66 30 56 Z" fill="${skin}"/>`);
-      for (let i = 0; i < 6; i += 1) parts.push(`<circle cx="${34 + r() * 32}" cy="${28 + r() * 14}" r="${1.5 + r() * 1.5}" fill="${shade}" opacity="0.7"/>`);
-      parts.push(`<path d="M40 58 q10 4 20 0" stroke="${shade}" stroke-width="2" fill="none"/>`);
-      break;
-    }
-    case 'amphibian': {
-      parts.push(`<ellipse cx="50" cy="47" rx="27" ry="21" fill="${skin}"/>`);
-      parts.push(`<circle cx="${50 - eyeGap - 3}" cy="33" r="9" fill="${skin}"/><circle cx="${50 + eyeGap + 3}" cy="33" r="9" fill="${skin}"/>`);
-      for (let i = 0; i < 5; i += 1) parts.push(`<circle cx="${30 + r() * 40}" cy="${44 + r() * 14}" r="${1.4 + r() * 2}" fill="${shade}" opacity="0.6"/>`);
-      break;
-    }
-    case 'avian': {
-      parts.push(`<path d="M36 20 Q42 4 48 18 Q52 2 58 18 Q66 6 64 24" fill="${hair}" />`);
-      parts.push(`<ellipse cx="50" cy="44" rx="21" ry="24" fill="${skin}"/>`);
-      parts.push(`<path d="M44 48 L50 62 L56 48 Z" fill="#e0a43a"/><path d="M44 48 L56 48" stroke="#a8721f" stroke-width="1.5"/>`);
-      break;
-    }
-    case 'rock': {
-      parts.push(`<path d="M30 30 L42 18 L62 18 L72 32 L70 58 L58 68 L42 68 L30 58 Z" fill="${skin}"/>`);
-      parts.push(`<path d="M42 18 L48 34 L30 30 M62 18 L56 30 L72 32 M30 58 L44 52 L42 68 M70 58 L58 54 L58 68" stroke="${shade}" stroke-width="2" fill="none"/>`);
-      break;
-    }
-    default: {
-      const hairStyle = Math.floor(r() * 4);
-      if (hairStyle === 3) parts.push(`<path d="M27 48 Q24 72 34 76 L66 76 Q76 72 73 48 Z" fill="${hair}"/>`);
-      const jaw = 13 + (seed >>> 13) % 9;
-      parts.push(`<path d="M29 35q1-15 21-15t21 15v16q-1 9-${21 - jaw} 14l-${jaw - 5} 5h-10l-${jaw - 5}-5q-${21 - jaw}-5-${21 - jaw}-14z" fill="${skin}"/>`);
-      parts.push(`<path d="M34 53q5 10 16 12h11l-6 4h-10l-12-9z" fill="${shade}" opacity=".7"/><path d="M52 44l-3 7 6 1" fill="none" stroke="${shade}" stroke-width="1.8"/>`);
-      parts.push(`<ellipse cx="29" cy="47" rx="3.5" ry="5" fill="${shade}"/><ellipse cx="71" cy="47" rx="3.5" ry="5" fill="${shade}"/>`);
-      if (hairStyle === 0) parts.push(`<path d="M29 40 Q30 18 50 18 Q70 18 71 40 Q62 28 50 30 Q38 28 29 40 Z" fill="${hair}"/>`);
-      if (hairStyle === 1) parts.push(`<path d="M29 38 Q28 16 50 16 Q72 16 71 38 L71 30 Q60 22 40 26 Q32 30 29 38 Z" fill="${hair}"/>`);
-      if (hairStyle === 2) parts.push(`<path d="M30 34 Q40 20 50 20 Q60 20 70 34" stroke="${hair}" stroke-width="4" fill="none"/>`);
-      if (hairStyle === 3) parts.push(`<path d="M29 42 Q28 16 50 16 Q72 16 71 42 Q64 26 50 26 Q36 26 29 42 Z" fill="${hair}"/>`);
-      if (r() < 0.25) parts.push(`<path d="M38 58 q12 9 24 0 q-2 8 -12 9 q-10 -1 -12 -9z" fill="${hair}" opacity="0.85"/>`);
-    }
-  }
-  if (sp === 'human' && !synthetic) {
-    const style = (seed >>> 19) % 6;
-    if (style === 0) parts.push(`<path d="M28 33 Q25 21 39 15 Q53 10 68 20 L71 32 L60 26 L46 31 L52 25 L38 32 L40 27Z" fill="${hair}"/>`);
-    if (style === 1) parts.push(`<path d="M30 33 Q24 31 28 23 Q31 14 40 17 Q46 8 55 15 Q70 11 72 26 Q79 33 68 36 L61 27 Q52 36 39 29Z" fill="${hair}"/>`);
-    if (style === 2) parts.push(`<path d="M29 30Q40 12 61 17L69 22Q46 18 34 34L32 48Z" fill="${hair}"/>`);
-    if (age >= 48) parts.push(`<path d="M30 39l4-9m36 9-4-9" stroke="#d9d8d6" stroke-width="${age>=60?5:3}"/><path d="M33 47l5 1m24 0 5-1M39 55l-2 5m24-5 2 5" stroke="${shade}" stroke-width="1.5"/>`);
-  }
-  // Eyes and mouth (shared).
-  const slit = sp === 'reptilian';
-  const big = sp === 'amphibian';
-  const eyeR = big ? 5 : 3;
-  const ey = big ? 33 : eyeY;
-  const exL = 50 - eyeGap - (big ? 3 : 0);
-  const exR = 50 + eyeGap + (big ? 3 : 0);
-  const white = sp === 'human' ? 1.65 : eyeR + 1.2;
-  parts.push(`<ellipse cx="${exL}" cy="${ey}" rx="${eyeR + 1.2}" ry="${white}" fill="#f1e5d7"/><ellipse cx="${exR}" cy="${ey}" rx="${eyeR + 1.2}" ry="${white}" fill="#f1e5d7"/>`);
-  if (sp === 'human') parts.push(`<path d="M${exL - 4} ${ey - 5}h7m${exR - exL - 7} 0h7" stroke="${hair}" stroke-width="1.5" stroke-linecap="round"/>`);
-  if (slit) parts.push(`<ellipse cx="${exL}" cy="${ey}" rx="1.1" ry="${eyeR}" fill="#111"/><ellipse cx="${exR}" cy="${ey}" rx="1.1" ry="${eyeR}" fill="#111"/>`);
-  else parts.push(`<circle cx="${exL}" cy="${ey}" r="${eyeR * 0.6}" fill="#111"/><circle cx="${exR}" cy="${ey}" r="${eyeR * 0.6}" fill="#111"/>`);
-  if (sp !== 'avian' && sp !== 'reptilian') {
-    const mood = (crew.morale ?? 60) >= 60 ? 1 + (seed >>> 6) % 5 : (crew.morale ?? 60) >= 30 ? 0.5 : -3;
-    parts.push(`<path d="M${50 - mouthW} 58 Q50 ${58 + mood} ${50 + mouthW} 58" stroke="#3b1f1a" stroke-width="2" fill="none" stroke-linecap="round"/>`);
-  }
-  if (synthetic) parts.push(`<path d="M27 38L34 48V58L45 68H55L66 58V48L73 38M42 25H58L55 30H45Z" stroke="#a4bdd4" fill="none" stroke-width="2.5"/><path d="M30 39v10m40-10v10M46 28h8" stroke="#6ffff9" stroke-width="3"/>`);
-  if (specialty==='Augmented human') parts.push('<path d="M77 84L86 98H75L70 90Z" fill="#526175" stroke="#a3c9ce" stroke-width="2"/><path d="M75 90l5-3" stroke="#82f4fa" stroke-width="3"/>');
-  if (kit?.icon==='sight' || kit?.icon==='visor') {
-    const hue = kit.price ? '#90e9fc' : '#f9c4ff';
-    parts.push(kit.icon==='visor' ? `<path d="M24 ${ey-5}h52l-5 11H29Z" fill="#13273e" opacity=".82" stroke="${hue}" stroke-width="2"/><path d="M34 ${ey}h12m8 0h12" stroke="${hue}" stroke-width="2"/>`
-      : `<circle cx="${exR}" cy="${ey}" r="7.5" fill="#359bbc" fill-opacity=".33" stroke="${hue}" stroke-width="2"/><path d="M${exR+7} ${ey}h8" stroke="${hue}" stroke-width="3"/>`);
-  }
-  if (crew.injuredDays > 0) parts.push(`<rect x="60" y="20" width="16" height="6" rx="2" fill="#f8fafc" transform="rotate(-30 68 23)"/><path d="M66 20v6" stroke="#ef4444" stroke-width="2" transform="rotate(-30 68 23)"/>`);
-  if (crew.isFounder) parts.push(`<circle cx="84" cy="16" r="9" fill="#fde047"/><path d="M84 10l1.8 3.6 4 .5-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.5z" fill="#713f12"/>`);
-  return `<svg class="avatar" width="${size}" height="${size}" viewBox="0 0 100 100" role="img" aria-label="${attr(crew.name)}" data-portrait="${sp}-${seed}"><rect width="100" height="100" rx="12" fill="${bg}"/>${parts.join('')}</svg>`;
+  return watchPortrait({crew,sp,seed,size,age,skin,shade,hair,uniform,trim,suit,kit,specialty});
 }
 
 // ---------------------------------------------------------------- sector map
@@ -452,6 +484,69 @@ const FRAME_LOOK = {
   petrel: { len: 214, h: 46, trim: '#bbb58a', feature: 'deck', outline: [[0,-14],[12,-34],[28,-43],[47,-43],[54,-50],[80,-50],[86,-34],[100,-30],[100,32],[84,50],[42,50],[30,40],[10,34],[0,16]] }
 };
 
+// Steel panels share the silhouette and equipment coordinates of the yard
+// drawing. Everything snaps to a two-unit grid and uses only cosmetic RNG.
+function steelPanels(look, frame, x, cy, rnd) {
+  const ink='#0a1020', deep='#242339', shadow='#403e57', gray='#69748a', steel='#9caec0', rim='#ffe1a4';
+  const trim = frame==='petrel' ? '#ec853b' : look.trim;
+  const panel = [];
+  const w = Math.round(look.len/2), h = Math.round(look.h/2);
+  const y = Math.floor(h/2);
+  function layer(color, ...boxes) {
+    panel.push('<path fill="'+color+'" d="'+boxes.map(([x,y,w=1,h=1])=>'M'+x+' '+y+'h'+w+'v'+h+'h-'+w+'Z').join('')+'"/>');
+  }
+  layer(deep,[0,0,w,h]);
+  layer(shadow,[0,0,w,y+4]);
+  layer(gray,[0,0,w,y-1]);
+  layer(steel,[0,0,w,4]);
+  for(let i=0; i<w; ) {
+    const n=6+Math.floor(rnd()*8), cut=1+Math.floor(rnd()*4);
+    layer(deep,[i,0,1,h],[i,y-2,n,1]);
+    layer(ink,[i+1,y+3,n-1,2],[i+2,h-3,n-3,2]);
+    layer(rnd()>.45?'#8699aa':'#768296',[i+1,cut,n-2,y-cut-3]);
+    layer(steel,[i+1,cut,n-3],[i+1,y-1,1,3]);
+    layer(rim,[i+2,cut,2]);
+    layer(shadow,[i+2,h-5,n-2,2],[i+2,cut+2,2]);
+    if(rnd()>.3) layer('#92fbff',[i+2,y+3,2]);
+    if(rnd()>.6) layer('#ffc969',[i+5,y+3]);
+    i+=n;
+  }
+  for(const u of [Math.floor(w*.22),Math.floor(w*.79)]){
+    layer(ink,[u-1,0,7,h]);
+    layer(trim,[u,1,5,h-4],[u+7,2,1,y-2]);
+    layer(rim,[u,2,5],[u,y-2,4]);
+    layer('#4d3543',[u,y+4,5,h-y-6],[u+1,y,2]);
+  }
+  for(let i=w-13;i<w-2;i+=3){
+    layer(ink,[i,3,2,h-6]);
+    layer(steel,[i,4,1,4]);
+    layer(shadow,[i+1,y,1,y-4]);
+  }
+  layer('#162339',[5,y-1,Math.floor(w*.13),4]);
+  for(let i=7;i<w*.18;i+=3) layer('#74e7f6',[i,y,2]);
+  return '<g transform="translate('+Math.round(x)+' '+Math.round(cy-look.h/2)+') scale(2)">'+panel.join('')+'</g>';
+}
+
+// Marks accumulate in fixed locations. Repairs remove them in reverse order.
+// Disabling and breakup are outcomes of the simulation, never inferred from a
+// low hull reading alone (a derelict can still be salvaged).
+function scars(value, x, cy, length, height) {
+  if(value == null || value>=100) return '';
+  const sites=[[.66,-.13],[.34,.12],[.8,.21],[.5,-.24],[.2,.03],[.57,.2]];
+  const severity=[100,85,70,55,40,25].filter(n=>value<n).length;
+  const marks=sites.slice(0,severity).map(([u,v],i)=>{
+    const scale=height/26*(i===0 ? (value<45?1.6:1.15) : .82);
+    return `<g transform="translate(${Math.round(x+length*u)} ${Math.round(cy+height*v)}) scale(${scale})">
+      <path fill="#402739" d="M-6 -2h4v-3h4v2h4v5H3v3h-6V3h-3Z"/>
+      <path fill="#080c19" d="M-8 -6h3v2h2v2h5v-2h2v2H3v2h4v2H2v2h-5V1h-2v-4h-3Z"/>
+      <path fill="#ba7d58" d="M-6 2h3v1h-3Zm2 2h2v1h-2ZM3 -4h2v1H3Z"/>
+      ${value<60 ? '<path fill="#ef551f" d="M-3 -1h5v2h-5Zm3 -2h2v3H0ZM5 -6h1v1H5Z"/><path fill="#ffe67a" d="M-2 -1h2v1h-2Z"/>' : ''}
+      ${value<40 && i%2===0 ? '<path class="vent" fill="#ffae54" d="M-2 -2v-5h-2v-4h2v3h2v5h2v3h-3ZM2 -10v-2h1v2ZM-6 -15h2v2h-2Z"/>' : ''}
+    </g>`;
+  });
+  return '<g class="hull-scars" data-scars="'+severity+'">'+marks.join('')+'</g>';
+}
+
 function frameDetail(look, x0, cy, panelTop, panelHeight) {
   const x = (progress) => x0 + look.len * progress;
   const { trim, feature } = look;
@@ -469,7 +564,7 @@ function frameDetail(look, x0, cy, panelTop, panelHeight) {
   return plate + `<path d="M${x(.32)} ${cy + 5}l10-12H${x(.74)}l-10 12z" fill="#23364b" stroke="${trim}" stroke-width=".75"/>`;
 }
 
-export function smallCraftProfile(spec, label = '') {
+export function smallCraftProfile(spec, label = '', integrity = null) {
   const flint = (spec?.id ?? spec?.templateId) === 'flint';
   const body = flint
     ? `<path fill="#45586b" d="M32 12h31l34 17 40 1 46 16-46 16-40 1-34 17H32l16-24V36z"/>
@@ -481,10 +576,17 @@ export function smallCraftProfile(spec, label = '') {
       <path fill="#d6a052" d="M86 13h12l8 17H94zm0 66h12l8-17H94z"/>
       <path fill="#122b3c" stroke="#9fd5e3" d="m129 32 36 9 7 5-7 5-36 9z"/>
       <path stroke="#9fd5e3" d="M139 35v22m0-11h31"/>`;
-  return `<svg class="compact-profile" viewBox="0 0 210 92" role="img" aria-label="${attr(label)}">
+  return `<svg class="compact-profile" shape-rendering="crispEdges" viewBox="0 0 210 92" role="img" aria-label="${attr(label)}">
     <path stroke="#34465a" stroke-dasharray="2 7" d="M0 23h210M0 46h210M0 69h210M52 0v92m53-92v92m53-92v92"/>
     <path stroke="#59a5be" stroke-width="2" d="M14 42h19m-22 8h22"/>
     ${body}
+    <path fill="#1a253a" d="M28 30h49v10H28Zm0 22h49v10H28Z"/>
+    <path fill="#57c9dd" d="M12 32h22v6H12Zm0 22h22v6H12Z"/>
+    <path fill="#c7f8ff" d="M18 33h15v2H18Zm0 22h15v2H18Z"/>
+    <path fill="#a2b8bc" d="M30 29h38v2H30Zm0 23h38v2H30Zm45 -10h31v3H75Z"/>
+    <path fill="#ffc375" d="M40 30h5v10h-5Zm0 22h5v10h-5Zm37 -15h6v18h-6Z"/>
+    <path fill="#485468" d="M50 32h16v5H50Zm0 22h16v5H50Z"/>
+    ${scars(integrity,40,46,107,35)}
   </svg>`;
 }
 
@@ -554,13 +656,56 @@ function profileEquipment(d, x, y, len, h, trim) {
   return g.join('');
 }
 
+// 96 by 36 • The starter workboat. Keep engineering schematics in Ship.
+export function skiffSprite(ship) {
+  const hull=ship.integrity;
+  const warning = conditionColor(hull);
+  const grey='#516079', gold='#f5ad39', pale='#ffe18b', rust='#b05427', shadow='#3b3044', steel='#9ba7ad';
+  const sprite=[];
+  function paint(color,...rects){
+    sprite.push('<path fill="'+color+'" d="'+rects.map(([x,y,w=1,h=1])=>'M'+x+' '+y+'h'+w+'v'+h+'h-'+w+'Z').join('')+'"/>');
+  }
+  paint('#7890ad',[4,9],[19,5],[6,30],[58,3],[89,8],[84,25],[70,32],[35,31]);
+  paint('#090f21',[26,12,47,13],[34,10,21,2],[55,8,15,2],[69,9,3,2],[71,11,3,2],[73,13,3,10],[76,15,2,7],[78,17,2,4],[30,24,40,3],[35,27,31,3],[39,7,6,3],[23,13,3,11]);
+  paint(shadow,[30,14,41,9],[36,24,30,3],[32,23,5,3],[42,10,9,2],[70,16,7,5]);
+  paint(rust,[32,13,22,5],[37,11,15,3],[55,10,15,7],[69,12,3,6],[72,14,2,5],[74,16,3,4],[32,19,14,2],[67,18,9,4]);
+  paint(gold,[32,13,22,3],[37,11,16,2],[55,10,15,5],[69,12,3,4],[72,15,2,2],[67,17,10,3],[36,18,13],[54,16,9,2]);
+  paint(pale,[31,12,6],[37,11,16],[55,9,14],[69,10,2],[71,12,2],[73,14,2],[75,16,2],[67,17,8],[39,13,4],[49,13,2],[37,18,8]);
+  // Cabin panes and a blunt nose.
+  paint('#122039',[56,11,4,4],[61,10,4,5],[66,10,3,5],[69,12,2,3],[71,14,2],[68,21,6],[76,18,2,2]);
+  paint('#397c96',[57,11,3],[62,10,3],[67,10,2],[68,11,2],[69,12,2],[70,13,2]);
+  paint('#90e5ea',[57,11],[62,10],[67,10],[69,12],[77,18,2],[75,21,1]);
+  paint(shadow,[36,12,1,5],[46,12,1,5],[53,12,1,5],[51,16,1,3],[65,16,1,6],[60,16,1,4]);
+  paint(steel,[38,19,11],[54,19,4],[62,19,2],[33,22,2],[38,8,9],[41,4,1,4],[43,6,1,2]);
+  paint(gold,[38,8,6],[40,7,4],[41,4,1,4],[38,10,3],[45,10,4]);
+  paint('#ff6553',[41,3],[52,20]);
+  for(const y of [12,20]){
+    paint('#090e1d',[19,y,14,6],[27,y-1,6,8]);
+    paint(grey,[20,y+1,9,4],[26,y,4,6],[31,y,1,5]);
+    paint(steel,[21,y+1,5],[26,y,3],[28,y+1,1,3]);
+    paint(shadow,[22,y+3,4,2],[26,y+4,3]);
+    paint(rust,[29,y,2,6]);paint(gold,[29,y,2,3]);
+    paint('#145e8b',[6,y+2,14,3],[12,y+1,8],[14,y+5,6]);
+    paint('#38c8da',[10,y+2,10,2],[15,y+1,5],[16,y+4,4]);
+    paint('#d9fff7',[14,y+2,6],[17,y+3,3]);
+  }
+  for(let x=37;x<64;x+=7){
+    paint('#101725',[x,22,6,8]);paint(grey,[x+1,22,4,7]);paint(steel,[x+1,22,4],[x+1,23,1,3]);
+    paint(shadow,[x+2,25,3,3]);paint(gold,[x+2,24,3],[x+3,25]);
+  }
+  paint(warning,[71,23,3],[34,15]);
+  sprite.push(scars(hull,26,18,50,15));
+  return '<svg class="ship-profile skiff-sprite" viewBox="0 0 96 36" shape-rendering="crispEdges" role="img" aria-label="'+attr(ship.name)+' • '+Math.round(hull)+'% hull">'+sprite.join('')+'</svg>';
+}
+
 export function shipProfile(design, { condition = null, label = '', seed = 'ship' } = {}) {
+  if (design===STARTER_LOOKS.skiff) return skiffSprite({name:label,integrity:condition ?? 100});
   const d = design ?? {};
   const look = Object.hasOwn(FRAME_LOOK, d.frame) ? FRAME_LOOK[d.frame] : FRAME_LOOK.medium;
   // Keep the bow and the longest drive plume inside the drawing on capital hulls.
-  const W = Math.max(320, look.len + 50);
-  const H = 132;
-  const cy = 66;
+  const W = look.len + 58;
+  const H = Math.max(96,look.h + 68);
+  const cy = Math.floor(H/2);
   const x0 = (W - look.len - 34) / 2;
   const x1 = x0 + look.len;
   const top = cy - look.h / 2;
@@ -573,16 +718,13 @@ export function shipProfile(design, { condition = null, label = '', seed = 'ship
   const hull = look.outline.map(([x, y], index) => `${index ? 'L' : 'M'}${(x0 + x * look.len / 100).toFixed(1)} ${(cy + y * look.h / 100).toFixed(1)}`).join(' ') + ' Z';
   const stencil = uid('hull');
   parts.push(`<defs><clipPath id="${stencil}"><path d="${hull}"/></clipPath></defs><path d="${hull}" fill="#16263b" stroke="${stroke}" stroke-width="2"/>`);
-  parts.push(`<g clip-path="url(#${stencil})"><path d="M${x0} ${top}h${look.len}v${look.h * .28}H${x0}z" fill="#556779" opacity=".5"/><path d="M${x0} ${cy + look.h * .28}h${look.len}V${bot}H${x0}z" fill="#091220"/><path d="M${x0} ${cy}h${look.len}" stroke="#4d6278" stroke-dasharray="5 3"/>`);
-  // Panel lines.
-  const panels = Math.round(look.len / 32);
-  for (let i = 1; i < panels; i += 1) {
-    const px = x0 + nose + ((x1 - x0 - nose) / panels) * i;
-    parts.push(`<path d="M${px.toFixed(1)} ${top + 2} V${bot - 2}" stroke="#1e3a5f" stroke-width="0.8"/>`);
-  }
-  parts.push(frameDetail(look, x0, cy, cy - 10, 20), '</g>');
-  // Cockpit glass.
-  parts.push(`<path d="M${x0 + nose * 0.45} ${cy - 3} L${x0 + nose + 4} ${top + 5} L${x0 + nose + 14} ${top + 5} L${x0 + nose + 14} ${cy - 3} Z" fill="#38bdf8" fill-opacity="0.55"/>`);
+  parts.push(`<g clip-path="url(#${stencil})">`, steelPanels(look,d.frame,x0,cy,rnd),
+    frameDetail(look,x0,cy,cy-10,20), '</g>');
+  // Recessed bridge, with a warm armoured brow.
+  const bridgeX=Math.round(x0+nose*.68);
+  parts.push(`<g transform="translate(${bridgeX} ${Math.round(cy-7)})">
+    <path fill="#101627" d="M-6 3h6V0h24v10H-6Z"/><path fill="#ffd594" d="M0 0h22v2H0Z"/>
+    <path fill="#79d9e2" d="M-3 5h5v3h-5ZM4 4h5v4H4Zm7 0h5v4h-5Zm7 0h4v4h-4Z"/></g>`);
 
   // Armour: extra plates along the belly and spine.
   if (['heavy', 'spaced', 'reactive'].includes(d.armor)) {
@@ -672,10 +814,10 @@ export function shipProfile(design, { condition = null, label = '', seed = 'ship
     }
   }
   const grid = uid('pg');
-  return `<svg class="ship-profile" viewBox="0 0 ${W} ${H}" role="img" aria-label="${attr(label || 'Ship profile')}">
+  return `<svg class="ship-profile" shape-rendering="crispEdges" viewBox="0 0 ${W} ${H}" role="img" aria-label="${attr(label || 'Ship profile')}">
     <defs><pattern id="${grid}" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#13233f" stroke-width="0.5"/></pattern></defs>
     <rect width="${W}" height="${H}" fill="url(#${grid})"/>
-    ${parts.join('')}
+    <g transform="translate(${W} 0) scale(-1 1)">${parts.join('')}${scars(condition,x0,cy,look.len,look.h)}</g>
   </svg>`;
 }
 

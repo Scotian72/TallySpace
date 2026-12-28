@@ -71,7 +71,7 @@ function vessel(s, row, page, {list,button,link,facts,box,note,tags,people,esc})
   const { crew, bay, host, entry } = row;
   const compact = smallCraftOf(ship);
   const condition = averageCondition(ship) * 100;
-  const drawing = compact ? smallCraftProfile(compact,ship.name) : shipProfile(shipLook(ship), {condition,label:ship.name,seed:ship.registry ?? ship.name});
+  const drawing = compact ? smallCraftProfile(compact,ship.name,ship.integrity) : shipProfile(shipLook(ship), {condition:ship.integrity,label:ship.name,seed:ship.registry ?? ship.name});
   const manage = entry ?? host?.entry;
   const posts = Object.entries(ship.hangar?.deck ?? {});
   const racks = list.filter(r => r.host === row);

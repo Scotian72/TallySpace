@@ -16579,6 +16579,80 @@ test('OB9 the party preview includes signing and matches the live work rate', ()
   assert.equal(estimate.cash, forecast.cash);
 });
 
+import { battleScene, bridgeShip } from '../src/ui/BattleScene.js';
+test('PIX1 seeded people keep species, age, face and equipment without mutating the career', () => {
+  const g=newDerelictGame({seed:3717});
+  const before=g.toSave(), portraits=new Set();
+  for(const species of ['human','rock','reptilian','avian','amphibian','mammalian']){
+    for(let i=0;i<16;i++){
+      const c={name:'Port '+i,species,appearance:{version:1,species,seed:42+i*70943}};
+      const art=avatar(c,64,24);
+      assert.match(art,/crispEdges/);
+      assert.doesNotMatch(art,/NaN|undefined/);
+      assert.equal(art.replace('Port '+i,'New'),avatar({...c,name:'New'},64,24));
+      portraits.add(art.slice(art.indexOf('<path')));
+    }
+  }
+  assert.ok(portraits.size>80);
+  assert.notEqual(avatar({name:'Iona'}), avatar({name:'Iona',identity:'Android'}));
+  for(const person of g.company.crew) avatar(person);
+  assert.deepEqual({...g.toSave(),savedAt:before.savedAt},before);
+});
+
+test('PIX2 all frames gain visible scars with damage and clear after repair',()=>{
+  for(const frame of Object.keys(FRAMES)){
+    const sprite=condition=>shipProfile({frame},{condition,seed:'fixed'});
+    assert.doesNotMatch(sprite(100),/hull-scars/);
+    assert.match(sprite(90),/data-scars="1"/);
+    assert.match(sprite(24),/data-scars="6"/);
+    assert.doesNotMatch(sprite(24),/NaN|undefined/);
+  }
+  const g=newDerelictGame({seed:27});
+  g.ship.applyDamage(30);
+  const other=roundTrip(g);
+  assert.equal(bridgeShip(g.ship,'home'),bridgeShip(other.ship,'home'));
+  other.ship.repairCompartments(100,['hull']);
+  assert.doesNotMatch(bridgeShip(other.ship,'home'),/hull-scars/);
+});
+
+test('PIX3 exchanged fire uses actual hull losses, misses and final results, never the next command',()=>{
+  let miss=0, hit=0, enemy=0, end=0;
+  for(let seed=1;seed<=12;seed++){
+    const g=inFight('raiders',{seed});
+    while(g.pendingCombat){
+      const c=g.pendingCombat, ship=g.ship, start=ship.integrity, enemyStart=c.enemyHull;
+      const turn=g.combatRound('close');
+      assert.ok(turn.ok);
+      const key=g.pendingCombat??g.lastEventResult, shot=Combat.lastExchange(key);
+      assert.ok(shot);
+      const display=battleScene(g,String,g.pendingCombat?null:key);
+      assert.equal(shot.ship,ship);
+      assert.equal(shot.received,start-ship.integrity);
+      assert.equal(display.includes('salvo-shot inbound'),shot.received>0);
+      assert.equal(display.includes('salvo-shot outbound'),c.enemyHull<enemyStart);
+      if(!shot.received && shot.incoming)miss++;
+      if(shot.received)hit++;
+      if(c.enemyHull<enemyStart)enemy++;
+      if(!g.pendingCombat)end++;
+    }
+  }
+  assert.ok(miss && hit && enemy && end===12);
+});
+
+test('PIX4 actual intercepting hull is pictured, while the protected ship takes no loss',()=>{
+  const {game:g,carrierId,freighterId}=newFormationBattleGame();
+  g.plotBattle('open');
+  const c=g.pendingCombat, guard=g.getFleetShip(carrierId).ship, protectedShip=g.getFleetShip(freighterId).ship;
+  const before=protectedShip.integrity, guardStart=guard.integrity;
+  g.rng.int=(lo)=>lo;
+  g.combatRound('guns');
+  assert.equal(Combat.lastExchange(c).ship,guard);
+  assert.ok(guard.integrity<guardStart);
+  assert.equal(protectedShip.integrity,before);
+  assert.ok(battleScene(g,String).includes(guard.name));
+  assert.equal(g.tacticalPlayback.friendlyLoss,guardStart-guard.integrity);
+});
+
 const suites=process.argv.find(x=>x.startsWith('--suites='))?.slice(9).split(',');
 const selectedTests=suites?tests.filter(t=>suites.includes(t.name.match(/^[A-Z]+/)?.[0])):tests;
 if (!selectedTests.length) throw Error('No matching test suites.');
