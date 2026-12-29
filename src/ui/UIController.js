@@ -75,7 +75,7 @@ import { availableCommandReview, commandReadiness, trainingView } from '../engin
 import { credentialView } from '../engine/CrewCredentials.js';
 import { FIELD_ASSESSMENT } from '../data/crewCredentials.js';
 import { careQuote } from '../engine/PortCare.js';
-import { RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES, focusBlocker, internalCaptainBlocker, shipJobCrew } from '../engine/Fleet.js';
+import { RISK_POLICIES, STAFFING, REPAIR_THRESHOLDS, CALL_POLICIES, focusBlocker, internalCaptainBlocker, recruitmentCash, shipJobCrew } from '../engine/Fleet.js';
 import { focusLabel, focusOptionsFor } from '../data/companyWork.js';
 import { TEMPERAMENTS, temperamentOf, trustLabel } from '../engine/FleetCalls.js';
 import { REACH_RULES, RIVAL, CONDITIONS, standingLabel, relationLabel, rivalMood } from '../data/reach.js';
@@ -2997,7 +2997,7 @@ export default class UIController {
         <p class="subtext">${active.started ? 'Order supplies for the orbital warehouse.' : 'Order materials for the construction manifest. Carry fuel drums yourself or send a fleet supplier.'} Companies bid from the next day. Pay them from the freight account or send a company ship on its usual operating budget.</p>
         ${book.posting.map(({ good, lots }) => `<div class="controls">${lots.map((units) => control('tender-post|' + good + ':' + units, `Post ${units} ${label(good)}`)).join('')}</div>`).join('')}
       </details>
-      <ul class="fleet-reports">${book.active.map((t) => `<li><strong>Tender ${t.id} · ${t.units} ${esc(label(t.good))}</strong> · due day ${t.due}
+      <ul class="fleet-reports">${book.active.map((t) => `<li><strong>${t.governor?'Governor · ':''}Tender ${t.id} · ${t.units} ${esc(label(t.good))}</strong> · due day ${t.due}
         ${t.phase === 'open' ? `<p>${t.bids.length ? 'Company bids' : 'Open for company bids'}</p>
           <ul>${t.bids.map((b) => `<li>${esc(b.firm)} · about ${money(b.quote)} · ${b.days} flight days · ${b.protected >= 0.75 ? 'escorted' : b.protected >= 0.5 ? 'convoy flight' : 'light cover'}
             ${control('tender-award|' + t.id + ':' + b.id, `Award to ${b.firm} · ${money(b.escrow)} escrow`, b.escrow > book.cash ? 'Fund the freight account first.' : t.room < t.units ? 'Not enough warehouse space.' : null)}</li>`).join('')}</ul>
@@ -3775,7 +3775,7 @@ export default class UIController {
     const heading = `<h2 id="${scope}-acquisition-title">Can we field the next ship?</h2>`;
     if (!forecast) return `<section class="panel" id="${scope}-acquisition" aria-labelledby="${scope}-acquisition-title" tabindex="-1">
       ${heading}<p>Dock at a shipyard to compare current hulls, local jobs and available crew.</p></section>`;
-    const { candidates, selection, staff, fit, berth, budget, berthDays, reviewDays, readyDay, wait, deposit } = forecast;
+    const { candidates, selection, staff, fit, berth, budget, berthDays, reviewDays, readyDay, wait, deposit, comparison } = forecast;
     const optionId = scope + '-acquisition-hull';
     const mode = (title, offer, idle) => `<article class="yard-compare__quote">
       <h3>${title}</h3>
@@ -3787,17 +3787,25 @@ export default class UIController {
     </article>`;
     return `<section class="panel" id="${scope}-acquisition" aria-labelledby="${scope}-acquisition-title" tabindex="-1">
       ${heading}
+      <div class="yard-compare__quote"><h3>Keep the current fleet</h3>
+        <p>${signed(comparison.keep)} cash after ${wait + berthDays} days if you keep the ships you have and receive no new payments.</p>
+        <p class="subtext">Recent hull accounts · ${signed(comparison.recent)} over up to 28 days · ${comparison.losing} losing money. Formation receipts are separate.</p>
+        ${comparison.charter ? `<p class="warning">Adding a ship requires a ${money(comparison.charter)} charter and reputation ${comparison.reputation}. The balances below include registration. Fleet crew may request raises after registration.</p>` : ''}
+      </div>
       <label>Hull to assess <select id="${optionId}" data-action="acquisition-hull">${candidates.map(({ id, name, value }) =>
         `<option value="${esc(id)}" ${id === selection ? 'selected' : ''}>${esc(name)} · ${money(value)}</option>`).join('')}</select></label>
       <p>${wait ? `Yard delivery estimated on day ${readyDay}` : 'Hull available today'}${deposit ? ' · ' + money(deposit) + ' deposit today' : ''} · ${staff.crew - staff.missing}/${staff.crew} fit crew identified ·
         ${money(staff.signing)} signing bonuses · ${money(staff.pay + berth)}/day in identified wages and berth fees</p>
-      ${staff.missing ? `<p class="warning">${staff.missing} more fit ${staff.missing === 1 ? 'hand needed' : 'hands needed'}. Staffing date unknown.</p>` : ''}
+      ${staff.missing ? `<p class="warning">${staff.missing} more fit ${staff.missing === 1 ? 'hand needed' : 'hands needed'}. Allow another ${money(staff.unfilledPay)} per day plus one day’s signing pay in these projections. Staffing date unknown.</p>` : ''}
       ${staff.workers.length ? `<details><summary>Where the crew would come from</summary><ul>${staff.workers.map(({ name, source, captain, ready }) =>
         `<li>${esc(name)} · ${esc(source)}${captain ? ready ? ' · qualified for command' : ' · captain on trial' : ''}</li>`).join('')}</ul>
         <p class="subtext">Transfers leave the donor ship with its minimum fit crew and its captain. Recruit availability may change before delivery.</p></details>` : ''}
+      ${comparison.support ? `<p class="warning">Requires ${comparison.support} service and deck hands for the quoted performance. Their ${money(comparison.supportPay)}/day payroll is included. Hire them separately and stock food and water.</p>` : ''}
       <p>${fit.eligible} of ${fit.posted} eligible local public jobs fit this hull and crew · ${fit.profitable} show a positive round trip
         ${fit.otherTenders ? ` · ${fit.otherTenders} separate broker tenders require their own terms` : ''}</p>
       ${fit.best ? `<p class="subtext">Best today · ${esc(fit.best.type)} to ${esc(systemById[fit.best.to].short)} · ${signed(fit.best.margin)} over ${fit.best.days} days, including return · expires day ${fit.best.expires}</p>` : ''}
+      ${comparison.trip === null ? '<p class="warning">No profitable round trip verified here. Secure work or plan a support role before buying.</p>' :
+        `<p class="${comparison.trip<0?'warning':'subtext'}">If delayed two days and fuel costs rise 25%, the best trip leaves ${signed(comparison.trip)} before financing.</p>`}
       <div class="yard-compare__grid">${mode('Pay cash', budget.cash, forecast.idleCash)}${mode('Finance', budget.financed, forecast.idleFinanced)}</div>
       <p class="subtext">Cash projection uses fixed bills and no new receipts. Break-even assumes you can keep booking work at the best rate shown.</p>
       ${scope === 'hq' ? '<button type="button" class="btn-secondary" data-action="goto-tab" data-arg="shipyard">Open shipyard</button>' : ''}
@@ -4774,6 +4782,11 @@ export default class UIController {
         ${entry && !group ? `<label>Independent captain’s work authority <select data-action="fleet-order" data-ship="${esc(id)}" data-field="authority" ${disabled || row.radio ? 'disabled' : ''}>
           ${Object.entries(COMMAND_AUTHORITY).map(([key, { label }]) => `<option value="${key}" ${entry.orders.authority === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}
         </select></label>
+        <label>Job search <select data-action="fleet-order" data-ship="${esc(id)}" data-field="search" ${disabled || row.radio ? 'disabled' : ''}>
+          <option value="local" ${entry.orders.search!=='broker'?'selected':''}>Free listings</option>
+          <option value="broker" ${entry.orders.search==='broker'?'selected':''}>Broker · ${money(FLEET_RULES.brokerFee)} per search</option>
+        </select></label>
+        <small>${FLEET_RULES.extraOffers} extra leads per independent search. Fees apply even without a booking. Approval orders use free listings. Search fees to date · ${money(entry.totals.brokerFees ?? 0)}.</small>
         <label>Work focus <select data-action="fleet-order" data-ship="${esc(id)}" data-field="focus" ${disabled || focusIssue ? 'disabled' : ''}>
           ${focusOptionsFor(ship).map((focus) => `<option value="${esc(focus)}" ${entry.orders.focus === focus ? 'selected' : ''}>${esc(focusLabel(focus))}</option>`).join('')}
         </select></label>
@@ -5155,9 +5168,13 @@ export default class UIController {
         <label>Captain’s authority${select('authority', Object.entries(COMMAND_AUTHORITY).map(([key, item]) => [key, item.label]), orders.authority)}</label>
         <label>Daily spending limit${select('spendLimit', captainSpendOptions(), orders.spendLimit ?? '')}</label>
         <label>Work${select('focus', focusOptionsFor(ship).map((f) => [f, focusLabel(f)]), orders.focus)}</label>
+        <label>Job search${select('search', [['local','Free listings'],['broker','Broker · '+money(FLEET_RULES.brokerFee)+' per search']], orders.search)}
+          <small>${FLEET_RULES.extraOffers} extra leads, charged even if none fit. Free listings only on approval orders. ${money(e.totals.brokerFees ?? 0)} paid to date.</small></label>
         <label>Risk${select('risk', Object.entries(RISK_POLICIES).map(([k, p]) => [k, `${p.label} (${p.minChance}%+ odds)`]), orders.risk)}</label>
         <label>Repair below${select('repairBelow', REPAIR_THRESHOLDS.map((n) => [n, `${n}%`]), orders.repairBelow)}</label>
-        <label>Crew${select('staffing', Object.entries(STAFFING).map(([k, p]) => [k, p.label]), orders.staffing)}</label>
+        <label>Crew${select('staffing', Object.entries(STAFFING).map(([k, p]) => [k, p.label]), orders.staffing)}
+          ${orders.staffing !== 'manual' && s.getWageArrears().total ? '<small class="warn">Automatic hiring paused. Pay outstanding wages to resume or hire by hand.</small>' :
+            orders.staffing !== 'manual' && recruitmentCash(s) ? '<small>For 90 days after a wage walkout, automatic hiring requires 28 days of payroll. Allow ' + money(recruitmentCash(s)) + ' plus 29 days of the new hire’s pay. You can still hire directly.</small>' : ''}</label>
         ${e.crew.some((person) => person !== ship.captain) ? `<label>Training lead${select('trainee',
           [['', 'Usual job lead'], ...e.crew.filter((person) => person !== ship.captain).map((person) => [person.name, person.name])], orders.trainee ?? '')}</label>` : ''}
         ${orders.trainee ? `<label>Minimum trainee odds${select('trainingOdds', TRAINING_ODDS_FLOORS.map((value) => [value, value + '%']), orders.trainingOdds)}</label>` : ''}
@@ -5677,9 +5694,17 @@ export default class UIController {
     return `<section class="panel" aria-label="Debt recovery">
       <div class="panel-head"><h2>Debt recovery</h2>${view.active ? '<span class="tag tag--bad">Loan in default</span>' : ''}</div>
       ${view.active ? `<p>${esc(s.loan.lender)} opened the case on day ${view.opened}. Listed recovery ports enforce it from day ${view.enforceOn}. Interest accrues until the case is settled.</p>
+        <p class="${view.window.warning?'warning':'subtext'}">${esc(view.window.warning || 'While in default, the bank closes an operating company after 28 consecutive days below −'+money(view.window.limit)+'.')} Personal savings count once deposited.</p>
         <button type="button" class="btn-secondary" data-action="debt-action" data-arg="settle" ${disabled || s.company.cash < view.cure ? 'disabled' : ''}>Reinstate loan · ${money(view.cure)}</button>
         <p class="subtext">Reinstating applies that payment to principal, releases every held ship, and resumes weekly installments.</p>
-        ${s.flagshipHeld() ? '<button type="button" class="btn-secondary" data-action="recovery-office">Compare captain work, release and surrender</button>' : ''}
+        ${s.dockedForWork() || s.flagshipHeld() ? '<button type="button" class="btn-secondary" data-action="recovery-office">Compare captain work, release and surrender</button>' : ''}
+        ${s.fleet.map(entry => {
+          const q = s.getFleetSaleQuote(entry);
+          if (q.blocker) return '';
+          return `<p><strong>Sell ${esc(entry.ship.name)}</strong> · ${signed(q.cash)} now after severance · ${money(q.toLender)} to the bank · ${money(q.forWages)} to unpaid crew.
+            Payroll falls by ${money(7*q.payrollSaving)} per week. ${q.keep} transfer and ${q.laidOff} sign off.
+            <button type="button" class="btn-secondary" data-action="hq-review-sale" data-arg="${esc(entry.id)}" ${disabled?'disabled':''}>Review sale</button></p>`;
+        }).join('')}
         ${view.holds.length ? `<h3>Impounded ships</h3><ul class="fleet-reports">${view.holds.map((hold) => `<li><strong>${esc(hold.name)}</strong>
           <p class="subtext">${esc(systemById[hold.port].name)} · ${esc(hold.counter)}</p>
           ${hold.bribe ? `<p class="subtext">A dock contact offers a short clearance. Paying raises Patrol heat. The lender’s claim stays active.</p>

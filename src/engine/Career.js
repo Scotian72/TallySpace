@@ -23,6 +23,14 @@ const GRADES = [
   { min: -Infinity, grade: 'D', title: 'Hard Lessons' }
 ];
 
+// The tiered sandbox continues for decades after the opening rescue.
+const COMPANY_GRADES = [
+  { min: 1980, grade: 'S', title: 'Legend of the Reach' },
+  { min: 1530, grade: 'A', title: 'Established operator' },
+  { min: 1000, grade: 'B', title: 'Solid operator' },
+  ...GRADES.slice(3)
+];
+
 export function computeNetWorth(s) {
   // What the ship and modules would fetch at a yard today.
   const destroyed = s.endReason === 'destroyed' || s.comeback?.ashore || s.comeback?.lease;
@@ -35,14 +43,25 @@ export function computeNetWorth(s) {
 export function computeCareer(s) {
   const worth = computeNetWorth(s);
   const st = s.stats;
+  // Repeated jobs still count, with diminishing returns in a long career.
+  const scaled = s.setupChoices?.tiered === true;
+  const points = (value, limit) => scaled && value > 0 ? Math.round(limit * value / (value + limit)) : value;
   const lines = [
-    { label: 'Net worth', value: Math.round(worth.total / 1000) },
+    { label: 'Net worth', value: points(Math.round(worth.total / 1000), 510) },
     { label: `Reputation (${reputationTier(s.reputation)})`, value: s.reputation * 3 },
-    { label: 'Successful contracts', value: st.missionsSucceeded * 4 },
-    ...(st.fleetJobs?.succeeded ? [{ label: 'Fleet contracts delivered', value: st.fleetJobs.succeeded * 2 }] : []),
+    { label: 'Successful contracts', value: points(st.missionsSucceeded * 4, 420) },
+    ...(st.fleetJobs?.succeeded ? [{ label: 'Fleet contracts delivered', value: points(st.fleetJobs.succeeded * 2, 180) }] : []),
     ...(s.scenario === 'derelict' && !s.loan.missedPayments ? [] : [{ label: 'Missed loan payments', value: -s.loan.missedPayments * 25 }]),
     { label: 'Crew who quit', value: -st.crewQuit * 8 }
   ];
+  if (scaled) {
+    if (st.crewDeaths) lines.push({ label: 'Crew deaths (' + st.crewDeaths + ')', value: -35 * st.crewDeaths });
+    if (st.flagshipsLost) lines.push({ label: 'Flagships lost (' + st.flagshipsLost + ')', value: -65 * st.flagshipsLost });
+    if (s.comeback?.rebuilt) lines.push({ label: 'Returned to command', value: Math.min(90, 30 * s.comeback.rebuilt) });
+    const years = Math.min(10, Math.floor((s.day - 1) / 365));
+    if (years && st.missionsSucceeded >= years * 30)
+      lines.push({ label: 'Years of active service', value: years * 28 });
+  }
   const d = s.derelict;
   if (s.scenario === 'derelict') {
     // The story start: rescuing her is the win, like paying off the loan.
@@ -79,6 +98,6 @@ export function computeCareer(s) {
   const score = Math.round(raw * weight);
   const { grade, title } = s.status === 'lost'
     ? { grade: 'F', title: 'Company closed · historical score below' }
-    : GRADES.find((g) => score >= g.min);
+    : (scaled ? COMPANY_GRADES : GRADES).find((g) => score >= g.min);
   return { score, grade, title, lines, weight, netWorth: worth, record: companyRecord(s) };
 }

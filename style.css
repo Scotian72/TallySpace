@@ -571,6 +571,9 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .designer__form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); }
 .designer__form select, .designer__form input { width: 100%; box-sizing: border-box; }
 .design-notes { margin: 8px 0 0; padding-left: 18px; font-size: 0.85rem; color: var(--muted); }
+#panel-shipyard select, [data-action="acquisition-hull"] { min-width: 0; max-width: 100%; }
+#yard-acquisition > label, #hq-acquisition > label { min-width: 0; display: block; }
+[data-action="acquisition-hull"] { width: 100%; }
 .yard-compare__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .yard-compare__quote { min-width: 0; padding: 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
 .yard-compare__quote h3, .yard-compare__quote p { margin: 0 0 8px; overflow-wrap: anywhere; }
@@ -600,6 +603,8 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .hq-roster { display: grid; gap: 8px; }
 .hq-ship { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr);
   gap: 8px 16px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); scroll-margin-top: 12px; }
+.hq-ship label:has(select[data-action="fleet-order"]) { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; margin-top:8px; }
+.hq-ship select[data-action="fleet-order"] { min-width:0; width:100%; }
 .hq-ship h3, .hq-ship h4, .hq-ship p, .hq-ship dl { margin: 0 0 5px; }
 .hq-ship div, .hq-ship li { min-width: 0; overflow-wrap: anywhere; }
 .hq-ship__accounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; font-variant-numeric: tabular-nums; align-content: start; }

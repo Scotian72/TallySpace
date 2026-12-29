@@ -12,7 +12,8 @@ const money = (value) => Math.max(0, Math.ceil(value));
 const hulls = (s) => [{ id: 'flagship', ship: s.ship }, ...s.fleet];
 const releasesFor = (s, id) => s.debtRecovery.releases[id];
 
-export const newDebtRecovery = () => ({ opened: null, cases: 0, holds: {}, releases: {}, shadowCycles: {}, surrendered: 0, bribes: 0 });
+const recoveryDays = 28;
+export const newDebtRecovery = () => ({ opened: null, deepDays: 0, cases: 0, holds: {}, releases: {}, shadowCycles: {}, surrendered: 0, bribes: 0 });
 export const inDefault = (s) => s.debtRecovery?.opened != null;
 
 export function loadDebtRecovery(s, raw) {
@@ -22,6 +23,7 @@ export function loadDebtRecovery(s, raw) {
   for (const key of ['cases', 'surrendered', 'bribes']) {
     if (dayIn(raw[key], 0, Number.MAX_SAFE_INTEGER)) book[key] = raw[key];
   }
+  if (book.opened && dayIn(raw.deepDays, 0, recoveryDays)) book.deepDays = raw.deepDays;
   if (book.opened) book.cases = Math.max(1, book.cases);
   for (const { id, ship } of hulls(s)) {
     const hold = raw.holds?.[id];
@@ -42,6 +44,7 @@ export function loadDebtRecovery(s, raw) {
 export function openDefault(s) {
   if (inDefault(s)) return;
   s.debtRecovery.opened = s.day;
+  s.debtRecovery.deepDays = 0;
   s.debtRecovery.cases++;
   s.say(s.loan.lender + ' declared the company in default. Recovery ports can seize collateral from day '
     + (s.day + TERMS.noticeDays) + '. Find shadow work, sell collateral, or arrange a lender settlement.', false);
@@ -49,7 +52,7 @@ export function openDefault(s) {
 
 export function closeDefault(s) {
   if (!inDefault(s)) return;
-  Object.assign(s.debtRecovery, { opened: null, holds: {}, releases: {} });
+  Object.assign(s.debtRecovery, { opened: null, deepDays: 0, holds: {}, releases: {} });
   s.overdraftDays = 0;
 }
 
@@ -100,6 +103,26 @@ export function defaultContractBlocker(s, contract) {
   return RECOVERY_PORTS[contract.origin] ? 'Bonded contracts at this port require a current lender account.' : null;
 }
 
+// A lien allows the owner to keep trading, not an unlimited bank advance.
+export function recoveryWindow(s) {
+  const limit = 2 * DIFFICULTIES[s.difficulty].creditLimit;
+  const gap = Math.max(0, -limit - s.company.cash);
+  const days = Math.max(0, recoveryDays - (s.debtRecovery.deepDays ?? 0));
+  return { limit, gap, days, warning: gap && !s.comeback.ashore && inDefault(s)
+    ? 'Overdraft emergency · ' + days + ' days until closure. Bring company cash up to −' +
+      formatTallies(limit) + ' (' + formatTallies(Math.ceil(gap)) + ' short) before further bills.'
+    : '' };
+}
+
+export function checkRecoveryCash(s) {
+  const book = s.debtRecovery;
+  if (!recoveryWindow(s).gap) { book.deepDays = 0; return; }
+  book.deepDays = (book.deepDays ?? 0) + 1;
+  const {days, warning} = recoveryWindow(s);
+  if (!days) s.endGame('bankrupt', 'The company spent ' + recoveryDays + ' consecutive days beyond twice its overdraft allowance while in default.');
+  else if ([recoveryDays - 1, 7, 1].includes(days)) s.log(warning);
+}
+
 export function recoveryView(s) {
   const book = s.debtRecovery;
   const cure = Math.min(money(s.loan.balance), s.loan.weeklyPayment * TERMS.cureInstallments);
@@ -109,7 +132,7 @@ export function recoveryView(s) {
     return [{ id, name: ship.name, port: ship.location, counter, bribe: bribe
       ? Math.round(bribe + s.loan.weeklyPayment * 0.2 + (s.heat ?? 0) * 12) : 0 }];
   });
-  return { active: inDefault(s), opened: book.opened, enforceOn: book.opened == null ? null : book.opened + TERMS.noticeDays,
+  return { window: recoveryWindow(s), active: inDefault(s), opened: book.opened, enforceOn: book.opened == null ? null : book.opened + TERMS.noticeDays,
     cure, holds, shadow: SHADOW_PORTS[s.ship.location] ?? null, surrendered: book.surrendered };
 }
 

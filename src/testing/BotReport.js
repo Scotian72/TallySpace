@@ -60,6 +60,7 @@ export function finalizeBotReport(report, session) {
   report.wageArrears = session.getWageArrears().total;
   report.fleetSize = session.fleet?.length ?? 0;
   report.fleetJobs = { ...(session.stats.fleetJobs ?? { succeeded: 0, partial: 0, failed: 0 }) };
+  report.brokerFees = (session.fleet ?? []).reduce((n,e) => n + (e.totals.brokerFees ?? 0), 0);
   report.fleetProfit = (session.fleet ?? []).reduce((a, e) => a + e.totals.income - e.totals.costs, 0);
   report.fleetCalls = session.stats.fleetCalls ?? 0;
   report.fleetThefts = session.stats.fleetThefts ?? 0;

@@ -212,6 +212,11 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
     if (action && !entry?.rescue && !row.group?.run?.contact?.fight)
       add(action.level, `${ship.name} · ${action.text}`, null, 'The ship may be unable to complete its orders or take new work.',
         'Review ship', { anchor });
+    else if (entry && !mine && !row.group && !row.assignment && !row.offers.length &&
+        row.operating.days === OPERATING_DAYS && row.operating.net < 0 && !entry.orders.hold && !ship.laidUp)
+      add('watch', ship.name + ' · independent work lost ' + formatTallies(-row.operating.net), null,
+        'Last 28 days of ship accounts. Review job focus, broker fees and wages before adding another hull.',
+        'Review work orders', { anchor });
     else if (row.activity === 'Waiting' && (row.operating.net < 0 || entry?.orders.hold && row.payroll > 0) && !row.offers.length && !row.assignment)
       add('watch', `${ship.name} is waiting`, null, `${formatTallies(row.payroll + row.berth)} per day in pay and berth costs.`,
         'Review idle ship', { anchor });

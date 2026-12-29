@@ -11430,6 +11430,193 @@ function townOfficer(g) {
   return crew.findIndex(p=>!p.isPartner&&!p.isFounder&&!p.post&&p.isFit&&p!==g.ship.captain);
 }
 
+test('BAL1 a governor must be authorized separately to buy freight and leaves owner postings alone',()=>{
+  let g=gridColony();
+  assert.equal(seat(g,'supplies:50000').ok,false);
+  appoint(g,'hire:governor:0');
+  assert.equal(cabinet(g).supplies.limit,0);
+  assert.equal(seat(g,'supplies:999999').ok,false);
+  g.outposts.project.stores.parts=0;
+  assert.ok(g.outpostAction('tender-post','parts:6').ok);
+  const id=g.outposts.project.tenders.active.at(-1).id;
+  g.outposts.project.stores.medicine=0;
+  appoint(g,'supplies:50000');
+  play(g,1);
+  const order=g.outposts.project.tenders.active.find(t=>t.governor);
+  assert.ok(order);
+  g=roundTrip(g);
+  assert.ok(g.outposts.project.tenders.active.find(t=>t.id===order.id).governor);
+  play(g,3);
+  const book=g.outposts.project.tenders;
+  assert.equal(book.active.find(t=>t.id===id).phase,'open');
+  const used=cabinet(g).supplies.committed;
+  assert.ok(used>0 && used<=50000);
+  assert.equal(cabinet(g).auto,false);
+  appoint(g,'supplies:0','supplies:15000','release:governor');
+  g=roundTrip(g);
+  assert.equal(cabinet(g).supplies.limit,0);
+  assert.equal(cabinet(g).supplies.committed,used);
+  play(g,cabinet(g).reset-g.day);
+  assert.equal(cabinet(g).supplies.committed,0);
+});
+
+test('BAL2 low cash blocks a governor award and lowering the limit never refunds old commitments',()=>{
+  const g=gridColony();
+  appoint(g,'hire:governor:1','floor:250000','supplies:15000');
+  g.company.cash=190000;
+  g.outposts.project.stores.food=0;
+  g.outposts.project.stores.medicine=0;
+  play(g,4);
+  assert.equal(cabinet(g).supplies.committed,0);
+  appoint(g,'floor:10000');
+  play(g,9);
+  const amount=cabinet(g).supplies.committed;
+  assert.ok(amount>0 && amount<=15000);
+  appoint(g,'supplies:0');
+  play(g,1);
+  assert.equal(cabinet(g).supplies.committed,amount);
+});
+
+test('BAL3 the skiff keeps the opening quotes and must share later salvage proceeds',()=>{
+  const g=newDerelictGame({tiered:true});
+  const lead=()=>g.getCommissionOffers().find(j=>j.type==='Salvage Lead');
+  const start=lead();
+  assert.ok(start);
+  g.derelict.status='lost';
+  const work=lead();
+  assert.equal(work.payout,Math.round(start.payout*.42));
+  assert.ok(work.commission.reserved<start.commission.reserved);
+  assert.ok(g.getContractPayout(work)<g.getContractPayout(start));
+  const key=work.commission.region+'/salvager';
+  g.specialistWork.accounts[key]={day:g.day,balance:50000,completed:160,paid:0,failed:0};
+  assert.ok(lead().notes.some(note=>note.includes('backlog')));
+});
+
+test('BAL4 repeated wealth and jobs cannot erase the cost of losing ships and people',()=>{
+  const g=newDerelictGame({tiered:true});
+  g.company.cash=9000000;
+  g.stats.missionsSucceeded=4000;
+  const before=computeCareer(g);
+  g.stats.crewDeaths=19;
+  g.stats.flagshipsLost=10;
+  g.comeback.rebuilt=9;
+  const after=computeCareer(g);
+  assert.equal(before.score-after.score,35*19+65*10-90);
+  assert.notEqual(after.grade,'S');
+  assert.equal(after.netWorth.total,before.netWorth.total);
+});
+
+test('BAL5 charter registration is included exactly once and a fleet search cooldown survives reload',()=>{
+  const g=newFleetCommandGame({shipCount:4});
+  g.fleet[0].lastSearchDay=g.day;
+  assert.equal(roundTrip(g).fleet[0].lastSearchDay,g.day);
+  const withLicence=fleetAcquisition(g);
+  g.fleetCommand.chartered=false;
+  const without=fleetAcquisition(g);
+  assert.equal(without.comparison.charter,65000);
+  assert.equal(withLicence.budget.cash.closing-without.budget.cash.closing,65000);
+  assert.equal(without.comparison.keep,g.getCashProjection(without.wait+without.berthDays).closingCash);
+});
+
+
+test('BAL6 sustained deep default closes an operating company, with a reset and save-safe warning',()=>{
+  let g=newTestGame();
+  openDefault(g);
+  const limit=g.getDebtRecovery().window.limit;
+  g.company.cash=-limit-1;
+  play(g,5);
+  assert.equal(g.getDebtRecovery().window.days,23);
+  assert.ok(g.getDebtRecovery().window.warning);
+  g=roundTrip(g);
+  assert.equal(g.getDebtRecovery().window.days,23);
+  g.company.cash=-limit;
+  g.checkSolvency();
+  assert.equal(g.getDebtRecovery().window.days,28);
+  g.company.cash=-limit-1;
+  play(g,27);
+  assert.equal(g.isOver,false);
+  assert.equal(g.getDebtRecovery().window.days,1);
+  play(g,1);
+  assert.equal(g.endReason,'bankrupt');
+});
+
+test('BAL7 ordinary default still allows trading, and being ashore does not close the business',()=>{
+  const g=newTestGame();
+  openDefault(g);
+  for(let i=0;i<35;i++){
+    g.company.cash=-g.getDebtRecovery().window.limit+1;
+    g.checkSolvency();
+  }
+  assert.equal(g.isOver,false);
+  assert.ok(g.debtAction('surrender','flagship').ok);
+  g.company.cash=-50000;
+  play(g,32);
+  assert.ok(g.comeback.ashore && !g.isOver);
+});
+
+test('BAL8 a broker search is opt-in, obeys the spending cap and survives a reload',()=>{
+  let g=newFleetCommandGame({shipCount:2});
+  const id=g.fleet[0].id;
+  assert.equal(g.fleet[0].orders.search,'local');
+  assert.ok(!g.setFleetOrder(id,'search','unlimited').ok);
+  assert.ok(g.setFleetOrder(id,'search','broker').ok);
+  g=roundTrip(g);
+  assert.equal(g.fleet[0].orders.search,'broker');
+  for(const [limit,authority,expected] of [[0,'independent',false],[5000,'approval',false],[5000,'independent',true]]){
+    const r=roundTrip(g);
+    assert.ok(r.setFleetOrder(id,'hold',false).ok);
+    assert.ok(r.setFleetOrder(id,'authority',authority).ok);
+    assert.ok(r.setFleetOrder(id,'spendLimit',limit).ok);
+    play(r,1);
+    const e=r.fleet[0];
+    assert.equal(e.reports.some(x=>x.includes('Broker search')),expected);
+    if(expected)assert.ok(e.dailySpend.amount>=120);
+    assert.equal(roundTrip(r).fleet[0].totals.brokerFees??0,expected?120:0);
+  }
+});
+
+test('BAL9 impounded ships do not refill empty bunks with paid hires',()=>{
+  const g=newFleetCommandGame({shipCount:2}),e=g.fleet[0];
+  e.ship.location='arclight-yard';
+  e.orders.staffing='manual';
+  openDefault(g);
+  play(g,3);
+  assert.ok(g.getDebtRecovery().holds.some(x=>x.id===e.id));
+  e.orders.staffing='full';
+  const crew=e.crew.length;
+  play(g,2);
+  assert.equal(e.crew.length,crew);
+});
+
+test('BAL10 captains resume recruitment when former crew have been paid',()=>{
+  const {g,e}=fleetGame();
+  g.setFleetOrder(e.id,'hold',true);
+  g.setFleetOrder(e.id,'staffing','full');
+  g.wageClaims.push({name:'Test former hand',owed:400,since:g.day});
+  const before=e.crew.length;
+  play(g,1);
+  assert.equal(e.crew.length,before);
+  assert.ok(g.debtAction('wages').ok);
+  play(g,1);
+  assert.ok(e.crew.length>before);
+});
+
+test('BAL11 automatic hires need funded payroll after a wage walkout',()=>{
+  const {g,e}=fleetGame();
+  g.setFleetOrder(e.id,'hold',true);
+  g.setFleetOrder(e.id,'staffing','full');
+  const person=g.company.crew.find(p=>!p.isFounder && !p.isPartner && p!==g.ship.captain);
+  g.recordCrewDeparture(person,g.ship,'arrears');
+  g.removeCrewMember(person);
+  const before=e.crew.length;
+  g.company.cash=20*(g.dailyWages+g.fleetWages);
+  play(g,1);
+  assert.equal(e.crew.length,before);
+  g.company.cash=100000;
+  play(g,1);
+  assert.ok(e.crew.length>before);
+});
+
 test('GV1 existing worlds default to manual control, salaries post once and flow into the forecast',()=>{
   let g=gridColony();
   const legacy=g.toSave();

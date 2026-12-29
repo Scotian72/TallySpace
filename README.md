@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your best friend share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.7.21**. See [planetary appointments and delegated construction](docs/PLANETARY-OFFICE-v3.7.21.md), [planetary expansion, air quality and fleet defence](docs/PLANET-WORKS-v3.7.20.md), [colony roads, utilities and industry](docs/COLONY-GRID-v3.7.19.md), [station decks, charts and surface plots](docs/PORT-ART-v3.7.18.md), [the Bridge, portraits and battle damage](docs/BRIDGE-ART-v3.7.17.md), [paid captain work at staffed ports](docs/PORT-WORK-v3.7.16.md), [impoundment, reinstatement and surrender](docs/IMPOUND-v3.7.15.md), [returning to command after ship loss](docs/COMEBACK-v3.7.14.md), [succession, maintenance and early careers](docs/OPENING-YEARS-v3.7.13.md), [ship loss, rescue and HQ changes](docs/SHIP-LOSS-v3.7.12.md), [the tactical map](docs/TACTICAL-PLOT-v3.7.11.md), [combat command](docs/COMBAT-COMMAND-v3.7.10.md), [ship sales and settlement growth](docs/YARD-TRADE-v3.7.9.md), [asset profiles](docs/ASSET-PROFILES-v3.7.8.md), [company shipyards, research and design trials](docs/DESIGN-OFFICE-v3.7.7.md), [ship crews and colony laws](docs/SHIP-COMPANIES-v3.7.6.md), [equipment, ship balance and offline play](docs/PLAYTEST-v3.7.5.md), [crew service and hiring trials](docs/CREW-SERVICE-v3.7.4.md), [materials, claim transfers and freight trials](docs/MATERIALS-v3.7.3.md), [captain orders and 20-year trials](docs/MINING-ORDERS-v3.7.2.md), [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
+Current version **v3.7.22**. See [career balance and 100 fresh starts](docs/BALANCE-v3.7.22.md), [planetary appointments and delegated construction](docs/PLANETARY-OFFICE-v3.7.21.md), [planetary expansion, air quality and fleet defence](docs/PLANET-WORKS-v3.7.20.md), [colony roads, utilities and industry](docs/COLONY-GRID-v3.7.19.md), [station decks, charts and surface plots](docs/PORT-ART-v3.7.18.md), [the Bridge, portraits and battle damage](docs/BRIDGE-ART-v3.7.17.md), [paid captain work at staffed ports](docs/PORT-WORK-v3.7.16.md), [impoundment, reinstatement and surrender](docs/IMPOUND-v3.7.15.md), [returning to command after ship loss](docs/COMEBACK-v3.7.14.md), [succession, maintenance and early careers](docs/OPENING-YEARS-v3.7.13.md), [ship loss, rescue and HQ changes](docs/SHIP-LOSS-v3.7.12.md), [the tactical map](docs/TACTICAL-PLOT-v3.7.11.md), [combat command](docs/COMBAT-COMMAND-v3.7.10.md), [ship sales and settlement growth](docs/YARD-TRADE-v3.7.9.md), [asset profiles](docs/ASSET-PROFILES-v3.7.8.md), [company shipyards, research and design trials](docs/DESIGN-OFFICE-v3.7.7.md), [ship crews and colony laws](docs/SHIP-COMPANIES-v3.7.6.md), [equipment, ship balance and offline play](docs/PLAYTEST-v3.7.5.md), [crew service and hiring trials](docs/CREW-SERVICE-v3.7.4.md), [materials, claim transfers and freight trials](docs/MATERIALS-v3.7.3.md), [captain orders and 20-year trials](docs/MINING-ORDERS-v3.7.2.md), [company accounts and 20-year trials](docs/COMPANIES-v3.7.1.md), [living industry and the 20-year trials](docs/LIVING-ECONOMY-v3.7.0.md), [civilian careers and outlaw posts](docs/CAREERS-v3.6.108.md), the [first-year playtest](docs/FIRST-YEAR-v3.6.107.md), [Derelict and hull tier playtest](docs/DERELICT-AND-HULLS-v3.6.106.md), [company work and balance audit](docs/COMPANY-WORK-v3.6.105.md), and [roadmap](docs/ROADMAP.md).
 
 ## Run it
 
@@ -117,6 +117,14 @@ To keep a fleet on sector patrol, select it on the Bridge chart, choose a port, 
 Independent ships and active companies also send distress calls near your patrols. Their calls use the same **Patrol distress response** setting. A disabled drive needs a fit ship to bring the caller in. A raider attack needs working weapons or drones for the escort. Fleet radio shows the caller, deadline and the patrol’s ETA. Actual rescues spend fuel and raise your standing at ports across that sector, especially at the arrival port. Repeated rescues build a capped security bonus that lowers raider risk and gradually fades. Find the bonus on the sector chart or in **Regions**, and check **Public rescue reports** in Fleet for results.
 
 An outmatched commander puts a distress call in **Fleet radio** on the Bridge and Fleet screens. The battle advances each day while you keep working. Choose **Plot relief course** or **Send the flagship in** to respond. Use **Relief responder** to send an available ship or another fleet while your flagship keeps its own course. Fleet radio shows the estimated arrival day, updates it as the responder travels, and flags arrivals expected after the combat window. Relief ships screen or fight if they make it in time, then hold at the rendezvous. A late arrival updates the battle report with the actual day. Choose **Let captain handle it** or leave the call unanswered to let their existing orders play out. Check the formation’s **Battle reports** for the captain’s decision, the outcome, ship damage and whether relief arrived in time. A driven-off fleet stands down when it reaches port, and the contact can cost a contract or reduce its payment.
+
+## Planning the next purchase
+
+Use HQ or the shipyard to compare keeping the fleet with buying for cash or financing. Include the charter before ship five. Check the delayed round trip, missing crew and support watch before relying on the best listing. A cheap cruiser still needs a large crew.
+
+On HQ or Fleet, choose **Job search** per captain. Free listings are the default. A paid broker checks six more leads for 120 GT per independent search, even if no job fits. Daily spending limits and cash reserves apply. Approval orders use the free board. Review recent losses and lifetime broker fees on the ship card.
+
+In **Planetary office → Supply contracts**, authorize outside freight separately from construction. Every award counts its full escrow against that world's 28-day cap. The governor can post one order a day, uses local funds first and respects the cash floor on transfers. Your own postings remain manual. Stop prevents new awards. Existing bookings continue.
 
 ## Compare ship builds against live work
 
@@ -259,6 +267,8 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 
 ## Code layout
 
+Fleet searches and recent costs live in Fleet.js and OperatingAccounts.js. YardComparison.js prices purchases. FrontierTenders.js handles automatic bids with authorization stored in PlanetaryOffice.js. DebtRecovery.js tracks sustained overdrafts.
+
 | Path | What lives there |
 |---|---|
 | `src/engine/ClaimWorks.js`, `ResourcePlan.js`, `ResourceDesk.js`, `src/ui/ResourcePanel.js` | Contract mills, station stock targets and HQ materials |
@@ -319,6 +329,8 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 | `tools/*` | Node test runner, bot CLI, v1.1 save fixture |
 
 ## Changelog
+
+**v3.7.22** adds governor supply limits, optional paid searches, hull cost comparisons, stronger default warnings and revised specialist rates and career grades. [Audit](docs/BALANCE-v3.7.22.md).
 
 ### v3.7.16 — Paid captain work in port
 

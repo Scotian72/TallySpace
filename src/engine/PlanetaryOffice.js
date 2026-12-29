@@ -17,6 +17,7 @@ export const offices = {
 export const departments=['works','industry','services'];
 export const term=28;
 export const limits=[0,5000,10000,20000,30000,50000];
+export const supplyLimits=[0,15000,30000,50000,75000,100000];
 export const floors=[0,10000,25000,50000,100000,250000];
 const valid=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
 export const staffOf=s=>Object.values(s.outposts?.projects??{}).flatMap(p=>
@@ -36,6 +37,7 @@ function candidate(p,role,i){
 export function restore(p,day,raw,toCrew,seen) {
   const start=period(p.colony,day);
   const b={start,cursor:valid(raw?.cursor,2)?raw.cursor:0,staff:{},budgets:{},auto:false,review:day+1,
+    supplies:{limit:0,committed:raw?.start===start && valid(raw?.supplies?.committed,100000)?raw.supplies.committed:0},
     floor:floors.includes(raw?.floor)?raw.floor:25000,
     log:(Array.isArray(raw?.log)?raw.log:[]).filter(x=>typeof x==='string').slice(0,10).map(x=>x.slice(0,180))};
   for(const key of departments){
@@ -61,6 +63,7 @@ export function restore(p,day,raw,toCrew,seen) {
   }
   if(b.staff.governor){
     b.auto=raw?.auto===true;
+    if(supplyLimits.includes(raw?.supplies?.limit))b.supplies.limit=raw.supplies.limit;
     if(valid(raw.review,day+4) && raw.review>day)b.review=raw.review;
   }
   return b;
@@ -115,6 +118,11 @@ export function order(s,p,value,note,pay){
     b.auto=key==='on';
     return s.say(b.auto?'Governor authorized for funded departments.':'No further starts. Existing projects continue.');
   }
+  if(op==='supplies' && b.staff.governor && supplyLimits.some(n=>String(n)===key) && arg===undefined){
+    b.supplies.limit=Number(key);
+    delete b.supplies.status;
+    return s.say(b.supplies.limit?'Governor will check supply bids daily. Existing commitments still count.':'Supply authority stopped. Awarded freight continues.');
+  }
   if(op==='floor' && floors.some(n=>String(n)===key) && arg===undefined){
     b.floor=Number(key);
     return s.say('Governor cash floor updated.');
@@ -144,7 +152,7 @@ export function order(s,p,value,note,pay){
       recordPosting(s,a.person,s.ship,'Returned from '+title+' at '+systemById[p.port].short);
     }
     delete b.staff[key];
-    if(key==='governor')b.auto=false;
+    if(key==='governor'){b.auto=false;b.supplies.limit=0;}
     line=a.name+(a.person?' returned to the flagship.':' stepped down from '+title+'.');
   }else if(!a && /^(0|[1-9]\d{0,3})$/.test(arg) && (op==='hire'||op==='promote')){
     const person=op==='promote'?s.company.crew[Number(arg)]:null;
@@ -169,6 +177,7 @@ export function order(s,p,value,note,pay){
 export function validCabinet(p,day){
   const b=p.cabinet;
   return p.colony?.opened && b.start===period(p.colony,day) && floors.includes(b.floor) && (!b.auto||!!b.staff.governor)
+    && supplyLimits.includes(b.supplies?.limit) && valid(b.supplies.committed,100000) && (!b.supplies.limit||!!b.staff.governor)
     && departments.every(k=>{
       const d=b.budgets[k];
       return d && valid(d.used,50000) && limits.includes(d.limit) && ['off',...offices[k].options].includes(d.focus);

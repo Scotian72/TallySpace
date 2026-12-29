@@ -130,6 +130,7 @@ export function advance(s,p,melt,note,pay){
   const b=p.cabinet??=restore(p,s.day);
   if(s.day>=b.start+term){
     b.start=period(p.colony,s.day);
+    b.supplies.committed=0;
     for(const key of departments)b.budgets[key].used=0;
   }
   for(const [key,a] of Object.entries(b.staff)){
@@ -137,7 +138,7 @@ export function advance(s,p,melt,note,pay){
     const reason=departureReason(a.person,s.day);
     if(reason){
       delete b.staff[key];
-      if(key==='governor')b.auto=false;
+      if(key==='governor'){b.auto=false;b.supplies.limit=0;}
       s.recordCrewDeparture(a.person,{name:systemById[p.port].short,location:p.port},reason);
       entry(p,s.day,a.name+' left '+offices[key].title+' · '+reason,note);
     }

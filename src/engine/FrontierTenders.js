@@ -29,7 +29,7 @@ function restore(raw, today, routeLength, closed) {
   if ((phase === 'pickup' || phase === 'transit') && !firm) return null;
   const owned = typeof raw.ship === 'string' && /^FS-\d+$/.test(raw.ship) ? raw.ship : null;
   if (phase === 'own' && !owned) return null;
-  return { id: raw.id, phase, good: raw.good, units: raw.units, posted: raw.posted, due: raw.due, firm, ship: owned,
+  return { ...(raw.governor === true ? { governor: true } : {}), id: raw.id, phase, good: raw.good, units: raw.units, posted: raw.posted, due: raw.due, firm, ship: owned,
     shipName: typeof raw.shipName === 'string' ? raw.shipName.slice(0, 70) : null,
     awarded: amount(raw.awarded, today), eta: amount(raw.eta, today + 120), step: amount(raw.step, routeLength - 1),
     cargo: amount(raw.cargo, raw.units), delivered: amount(raw.delivered, raw.units), spent: amount(raw.spent),
@@ -145,6 +145,62 @@ export function tenderAction(s, project, action, value, path, room, assign, note
   book.cash -= bid.escrow;
   note(`${bid.firm} accepted tender ${t.id} with ${formatTallies(bid.escrow)} in escrow.`);
   return s.say(`${bid.firm} will buy the freight at ${systemById[path[0]].short} and run it to ${systemById[project.port].short}.`);
+}
+
+// A distinct mandate. Never spend against the player's own open postings.
+// Count the full escrow once at award, including the price buffer. Residual
+// funds return to this world's freight account on settlement, as usual.
+export function governorSupply(s, project, path, room, note) {
+  const { cabinet, tenders: book } = project;
+  const plan = cabinet?.supplies;
+  if (!cabinet?.staff.governor || !plan?.limit || !project.colony?.opened) return;
+  const floor = Math.max(cabinet.floor, reserveBalance(s));
+  const actor = Object.create(s);
+  actor.say = (message, ok = true) => ({ message, ok });
+  const order = (action, value) => tenderAction(actor, project, action, value, path, room, null, note);
+  const remaining = () => Math.max(0, plan.limit - plan.committed);
+  const waiting = [];
+  for (const t of book.active.slice()) {
+    if (!t.governor || t.phase !== 'open') continue;
+    if (room(t.good) < t.units) {
+      settleTender(s, project, t, 'Inbound supply changed', note);
+      continue;
+    }
+    const bid = bidsFor(s, project, t, path).sort((a,b) => a.escrow - b.escrow)[0];
+    if (!bid) { waiting.push('Awaiting bids for ' + name(t.good)); continue; }
+    if (bid.escrow > remaining()) {
+      waiting.push(name(t.good) + ' needs ' + formatTallies(bid.escrow) + ' of authority');
+      continue;
+    }
+    const transfer = Math.max(0, bid.escrow - book.cash);
+    const held = book.active.reduce((total, row) => total + row.escrow, 0);
+    if (book.cash + held + transfer > R.maxBudget || (transfer && s.company.cash - transfer < floor)) {
+      waiting.push('Cash reserve or freight account limit reached');
+      continue;
+    }
+    book.cash += transfer;
+    const accepted = order('tender-award', t.id + ':' + bid.id);
+    if (!accepted.ok) {
+      book.cash -= transfer;
+      waiting.push(accepted.message);
+      continue;
+    }
+    s.company.cash -= transfer;
+    plan.committed += bid.escrow;
+  }
+  // Include domestic supply flights and incoming cargo in room(). Keep
+  // one posting per good and at most one new invitation per day.
+  const wanted = R.goods.filter(g => !book.active.some(t => t.good === g) && room(g) > 0)
+    .sort((a,b) => Math.min(lotLimit,room(b)) - Math.min(lotLimit,room(a)) || room(b) - room(a));
+  const good = wanted[0];
+  if (good && book.active.length < R.maxOpen && remaining() > 0) {
+    const units = Math.min(lotLimit, room(good));
+    if (order('tender-post', good + ':' + units).ok) {
+      book.active.at(-1).governor = true;
+      waiting.push('Requested ' + units + ' ' + name(good));
+    }
+  }
+  plan.status = waiting[0] ?? (!remaining() ? 'Limit reached' : book.active.length ? 'Watching deliveries' : 'No open capacity');
 }
 
 function charge(s, project, t, cost, field) {

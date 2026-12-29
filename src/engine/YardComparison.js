@@ -1,3 +1,5 @@
+import { TASK_FLEET_RULES } from '../data/fleetCommand.js';
+import { operatingView } from './OperatingAccounts.js';
 import * as Watches from './ShipCompanies.js';
 // Compare today's posted work using a new crew and an empty hold. The quote
 // never generates an offer, buys fittings, reserves cargo or moves a real ship.
@@ -96,7 +98,7 @@ function evaluate(s, candidate, offer, wage, roster) {
   const returnExpenses = messReturn + costs.returnFuel + back.toll + row.dailyPay * (back.days + 1) + costs.berths - s.getFleetDockFee(origin);
   const operatingNet = out.expected - expenses;
   const dailyNet = Math.round(operatingNet / days);
-  const delayedNet = operatingNet - 2 * (view.dailyWages + s.getFleetDockFee(destination))
+  const delayedNet = operatingNet - 2 * (row.dailyPay + s.getFleetDockFee(destination))
     - Math.round((costs.outboundFuel + costs.returnFuel) * 0.25);
   return { ...row, blocker: null, out, back, days, costs, expenses, returnExpenses, operatingNet, successNet: out.payout - expenses,
     dailyNet, delayedNet, paybackTrips: operatingNet > 0 ? Math.ceil(row.price / operatingNet) : null,
@@ -154,7 +156,7 @@ function localStaff(s, model) {
     pay: view.dailyWages + Watches.wages(model), existingPay: workers.reduce((total, row) => total + row.currentPay, 0) };
 }
 
-function financialOutlook(s, candidate, staff, quote, wait, berth) {
+function financialOutlook(s, candidate, staff, quote, wait, berth, charter) {
   const base = cashProjection(s, wait + berthDays);
   const projected = wait ? base.rows[wait - 1].cash : s.company.cash;
   const firstBill = quote.owed > 0 ? Math.max(s.day + wait + 1, s.loan.nextDueDay) : s.day + wait + 14;
@@ -163,8 +165,8 @@ function financialOutlook(s, candidate, staff, quote, wait, berth) {
     const upfront = financed ? quote.downPayment : quote.due;
     const changesLoan = financed && quote.principal > 0;
     const addedWeekly = changesLoan ? quote.weeklyPayment - quote.currentWeekly : 0;
-    const missingPay = staff.missing * (s.payScales?.crew || 180);
-    let cash = projected - upfront - staff.signing;
+    const missingPay = staff.unfilledPay;
+    let cash = projected - upfront - staff.signing - missingPay - charter;
     const onDelivery = cash;
     let firstGap = cash < 0 ? s.day + wait : null;
     for (const row of base.rows.slice(wait)) {
@@ -213,8 +215,24 @@ export function fleetAcquisition(s, { design, selection } = {}) {
   const fit = { posted: listed.length, eligible: feasible.length, profitable: profitable.length,
     otherTenders: offers.length - listed.length, best: best ? { type: best.offer.contract.type, to: best.offer.contract.destination,
       expires: best.offer.contract.expiryDay, margin: best.quote.operatingNet, days: best.quote.days } : null };
-  const budget = financialOutlook(s, candidate, staff, quote, candidate.wait, berth);
-  const berthBurn = staff.pay + berth;
+  staff.unfilledPay = staff.missing * Math.max(180, s.payScales?.crew ?? 0);
+  const charter = !s.fleetCommand.chartered && s.fleet.length + 1 >= TASK_FLEET_RULES.basicHullLimit
+    ? TASK_FLEET_RULES.charterPrice : 0;
+  const budget = financialOutlook(s, candidate, staff, quote, candidate.wait, berth, charter);
+  const berthBurn = staff.pay + staff.unfilledPay + berth;
+  // The keep case projects fixed bills only, so a single speculative trip
+  // never becomes a month of imaginary repeat bookings.
+  const recent = [s.ship, ...s.fleet.map(e => e.ship)].map(ship => operatingView(ship, s.day));
+  const watch = Watches.complement(model);
+  const comparison = {
+    keep: cashProjection(s, candidate.wait + berthDays).closingCash,
+    charter, reputation: TASK_FLEET_RULES.charterReputation,
+    recent: recent.reduce((n, r) => n + r.net, 0),
+    losing: recent.filter(r => r.net < 0).length,
+    support: watch ? watch.service + watch.deck : 0,
+    supportPay: Watches.wages(model),
+    trip: best ? best.quote.delayedNet : null
+  };
   const idleDays = (mode) => {
     if (!fit.best) return null;
     const financing = mode.addedWeekly * reviewDays / 7;
@@ -223,5 +241,5 @@ export function fleetAcquisition(s, { design, selection } = {}) {
   };
   return { candidates: candidates.map(({ id, name, value }) => ({ id, name, value })), selection: candidate.id, port,
     readyDay: s.day + candidate.wait, deposit: candidate.deposit ?? 0, wait: candidate.wait, name: candidate.name, staff, fit, berth, budget, berthDays, reviewDays,
-    idleCash: idleDays(budget.cash), idleFinanced: idleDays(budget.financed) };
+    comparison, idleCash: idleDays(budget.cash), idleFinanced: idleDays(budget.financed) };
 }

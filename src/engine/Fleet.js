@@ -105,7 +105,7 @@ export const CALL_POLICIES = {
 
 export function defaultOrders() {
   return {
-    focus: 'any', risk: 'steady', repairBelow: 60, staffing: 'lean', hold: false, sendTo: null, calls: 'ask',
+    focus: 'any', search: 'local', risk: 'steady', repairBelow: 60, staffing: 'lean', hold: false, sendTo: null, calls: 'ask',
     authority: 'independent', workRegion: null, dispatch: null, spendLimit: null,
     trainee: null, trainingOdds: DEFAULT_TRAINING_ODDS
   };
@@ -113,6 +113,7 @@ export function defaultOrders() {
 
 export function normalizeOrders(raw = {}) {
   const o = { ...defaultOrders(), ...raw };
+  if (o.search !== 'broker') o.search = 'local';
   if (!FOCUS_OPTIONS.includes(o.focus)) o.focus = 'any';
   if (!RISK_POLICIES[o.risk]) o.risk = 'steady';
   if (!REPAIR_THRESHOLDS.includes(o.repairBelow)) o.repairBelow = 60;
@@ -156,7 +157,7 @@ function newEntry(s, ship, preservedId = null) {
     ship,
     crew: [],
     orders: defaultOrders(),
-    idleDays: 0,
+    idleDays: 0, lastSearchDay: null,
     successor: null,
     lastLeaveDay: 0,
     reports: [],
@@ -834,6 +835,11 @@ export function setFleetOrder(s, entryId, field, value) {
   const o = entry.orders;
   const name = entry.ship.name;
   switch (field) {
+    case 'search':
+      if (!['broker','local'].includes(value)) return s.say('Unknown broker instruction.', false);
+      o.search = value;
+      return s.say(name + (value === 'broker' ? ' can spend ' + formatTallies(F.brokerFee) +
+        ' per independent search, even if no offer fits.' : ' will use free listings only.'));
     case 'focus': {
       const blocker = focusBlocker(s, entry);
       if (blocker) return s.say(blocker, false);
@@ -1295,7 +1301,17 @@ export function repairPlan(s, entry, view = fleetView(s, entry)) {
   return view.captainRepair(entry.orders.repairBelow, Math.min(available, fundsToday(s, entry)));
 }
 
+// After a wage walkout, require a funded payroll cycle for automatic
+// recruitment until the company goes a quarter without another walkout.
+export function recruitmentCash(s, bonus = 0) {
+  if (!s.crewDepartures?.cases.some(c => c.reason === 'arrears' && s.day - c.day < 90)) return bonus;
+  return bonus + 28 * (s.dailyWages + s.fleetWages + Watches.fleetPay(s) + bonus);
+}
+
 function portDay(s, entry, view) {
+  // Keep paying the existing watch and berth, but do not replace departing
+  // hands or buy discretionary yard work on an impounded hull.
+  if (Debt.impoundBlocker(s, entry.id, entry.ship)) return;
   if (entry.rescue?.docked && waitForRelief(s, entry, view, 0)) return;
   if (s.getTugAssignment(entry.id) || s.getSalvageSearch(entry.id) || s.getSalvageSide(entry.id) || s.getCrewRescueDuty(entry.id)) return;
   if (entry.ship.salvageAccount && !entry.ship.captain) return;
@@ -1317,7 +1333,8 @@ function portDay(s, entry, view) {
     const ordinaryTarget = orders.staffing === 'full' ? (ship.optimalCrew ?? ship.minCrew) : ship.minCrew;
     const target = Math.max(ordinaryTarget, service || onOreRoute || earnedRoute || mine ? 2 : 1);
     const missing = Math.min(target, ship.maxCrew) - entry.crew.length;
-    if (missing > 0) {
+    // Avoid paying signing bonuses while the previous watch is still owed wages.
+    if (missing > 0 && !s.getWageArrears().total && s.company.cash >= recruitmentCash(s)) {
       const names = new Set([...s.company.crew, ...s.fleet.flatMap((e) => e.crew)].map((c) => c.name));
       Characters.waypointSurvivorNames(s).forEach((name) => names.add(name));
       applicantNames(s).forEach((name) => names.add(name));
@@ -1325,7 +1342,7 @@ function portDay(s, entry, view) {
       s.officeCrewNames().forEach((name) => names.add(name));
       s.crewGenerator.generateUniqueBatch(missing, names, here.id).forEach((hand) => {
         const bonus = dailyPay(s, hand, ship, entry.id);
-        if (spare() < bonus) return;
+        if (spare() < bonus || s.company.cash < recruitmentCash(s, bonus)) return;
         operatingSpend(s, entry, bonus, 'otherExpense');
         entry.crew.push(hand);
         Characters.onHired(s, hand);
@@ -1429,7 +1446,26 @@ function workBrokers(s,entry,view,relief=null) {
   if (!destinations.length) return;
   const focus = orders.focus === 'any' ? [] : focusTypes(orders.focus)
     .filter((type) => canFlyContract(ship, type) && (CONTRACT_TYPES[type].offered?.(here, world.security(here.id)) ?? true));
-  const offers = Array.from({ length: F.offersPerDay }, (_, index) => s.contractBoard.generateContract(s.day, here, s.reputation, world,
+  // A captain with open orders can ask for a load that suits the hull.
+  // Use an existing broker slot. The client must still fund the entire job.
+  if (s.setupChoices?.tiered && orders.focus === 'any' && ship.design && !relief) {
+    const design = ship.design;
+    if (design.hardpoints !== 'none' && ['cruiser', 'line'].includes(design.frame)) focus.push('Escort');
+    else if (entry.idleDays > 0) {
+      if (['lab', 'probes'].includes(design.mission)) focus.push('Survey');
+      else if (ship.cargoCapacity >= 180) focus.push('Freight');
+      else if (ship.minCrew <= 3) focus.push('Emergency Delivery');
+    }
+  }
+  const extended = !relief && orders.search === 'broker' && orders.authority !== 'approval'
+    && fundsToday(s, entry) >= F.brokerFee && s.company.cash - F.brokerFee >=
+      Math.max(F.cashReserve, reserveBalance(s)) + s.getWageArrears().total;
+  if (extended) {
+    operatingSpend(s, entry, F.brokerFee, 'otherExpense');
+    entry.totals.brokerFees = (entry.totals.brokerFees ?? 0) + F.brokerFee;
+    report(s, entry, 'Broker search at ' + here.short + ' · ' + formatTallies(F.brokerFee) + ' for ' + F.extraOffers + ' more leads.', false);
+  }
+  const offers = Array.from({ length: F.offersPerDay + (extended ? F.extraOffers : 0) }, (_, index) => s.contractBoard.generateContract(s.day, here, s.reputation, world,
     index === 0 && focus.length ? { to: rng.pick(destinations), kind: rng.pick(focus) } : undefined));
   if (s.reachRng.next() < Reach.rivalShare(s, here.id) * REACH_RULES.snipeChance) {
     const best = offers.reduce((a, c) => (c.payout > a.payout ? c : a));
@@ -1468,12 +1504,20 @@ function workBrokers(s,entry,view,relief=null) {
   }
   entry.idleDays += 1;
   if (entry.idleDays >= F.idleDaysBeforeMoving && dispatch?.mode !== 'port') {
+    // Keep quoting local work during the cooldown. Never throttle paid
+    // voyages, a distress response, or an owner's explicit course.
+    if (entry.lastSearchDay && s.day - entry.lastSearchDay < 14) return;
     const open = Reach.openNeighbours(s, here.id).filter((id) => fleetLaneOpen(s, ship, here.id, id));
     const region = workRegion(entry);
-    const next = rng.pick(region ? open.filter((id) => systemById[id].region === region) : open.length ? open : here.connectedSystems);
+    const candidates = region ? open.filter((id) => systemById[id].region === region) : open;
+    if (!candidates.length) return;
+    const market = candidates.filter((id) => focus.includes(systemById[id].contractBias));
+    const next = rng.pick(market.length ? market : candidates);
+    const waited = entry.idleDays;
     if (!next) return;
     if (depart(s, entry, view, next, null, laneDays(here, systemById[next]), null, { protectReserve: true })) {
-      report(s, entry, `No suitable work at ${here.short} for ${entry.idleDays} days. Trying ${systemById[next].short}.`);
+      entry.lastSearchDay = s.day;
+      report(s, entry, `No suitable work at ${here.short} for ${waited} days. Trying ${systemById[next].short}.`);
     }
   }
 }
@@ -1958,7 +2002,7 @@ export function serializeFleet(s) {
       crew: e.crew.map((c) => deepCopy(c)),
       orders: { ...e.orders },
       successor: e.successor ?? null,
-      idleDays: e.idleDays,
+      idleDays: e.idleDays, lastSearchDay: e.lastSearchDay ?? null,
       lastLeaveDay: e.lastLeaveDay,
       reports: [...e.reports],
       jobOffers: deepCopy(e.jobOffers),
@@ -1997,6 +2041,9 @@ export function deserializeFleet(list, toCrew, day) {
     ship.captain = Number.isInteger(captainIndex) ? crew[captainIndex] ?? null : null;
     ship.crewCount = crew.length;
     const orders = normalizeOrders(raw.orders);
+    const totals = { income: 0, costs: 0, ...raw.totals };
+    if (!Number.isSafeInteger(totals.brokerFees) || totals.brokerFees < 1 || totals.brokerFees > totals.costs)
+      delete totals.brokerFees;
     if (!crew.some((person) => person !== ship.captain && person.name === orders.trainee)) orders.trainee = null;
     return {
       id: raw.id,
@@ -2005,6 +2052,7 @@ export function deserializeFleet(list, toCrew, day) {
       orders,
       successor: crew.some((person) => person !== ship.captain && person.name === raw.successor) ? raw.successor : null,
       idleDays: raw.idleDays ?? 0,
+      lastSearchDay: Number.isSafeInteger(raw.lastSearchDay) && raw.lastSearchDay > 0 && raw.lastSearchDay <= day ? raw.lastSearchDay : null,
       lastLeaveDay: raw.lastLeaveDay ?? 0,
       reports: (raw.reports ?? []).slice(0, F.reportsKept),
       jobOffers: loadJobOffers(raw.jobOffers, ship),
@@ -2014,7 +2062,7 @@ export function deserializeFleet(list, toCrew, day) {
       },
       rescue: loadRelief(raw.rescue, ship.travelPlan, day, ship.location),
       lastRescueDay: Number.isSafeInteger(raw.lastRescueDay) && raw.lastRescueDay >= 1 && raw.lastRescueDay <= day ? raw.lastRescueDay : null,
-      totals: { income: 0, costs: 0, ...raw.totals },
+      totals,
       quarterStart: { income: 0, costs: 0, ...raw.quarterStart },
       jobs: { succeeded: 0, partial: 0, failed: 0, ...raw.jobs },
       acquiredDay: raw.acquiredDay ?? 1,

@@ -1,7 +1,7 @@
 import { formatTallies as money } from '../currency.js';
 import { COLONY_DISTRICTS as models } from '../data/frontierColony.js';
 import { avatar } from './art.js';
-import { limits, floors, interval, saving } from '../engine/PlanetaryOffice.js';
+import { limits, supplyLimits, floors, interval, saving } from '../engine/PlanetaryOffice.js';
 
 const names={needs:'Local needs',off:'Stop',land:'Develop land',lines:'Extend utilities'};
 const short=n=>n?n/1000+'k':'0';
@@ -16,7 +16,7 @@ function appointment(slot,control,esc,details) {
     <small>In office since day ${staff.since}</small>
     ${details(key+'-return','Change appointment',`
       <p>${staff.person?'Returns to the flagship with their experience and equipment.':'Ends this local appointment. Signing fees are spent.'}
-      ${key==='governor'?'Automatic construction stops.':'Future orders lose this discount.'}</p>
+      ${key==='governor'?'Delegated construction and new freight awards stop.':'Future orders lose this discount.'}</p>
       ${control('release:'+key,staff.person?'Recall to flagship':'Release official',blocker)}
       ${blocker?`<small>${esc(blocker)}</small>`:''}`)}`;
   const list=applicants.map(a=>`<article>${card(a)}
@@ -49,7 +49,7 @@ export function planetaryOffice(p,button,esc){
     const head=`<b>${slot.title}</b> · ${esc(slot.staff?.name??'Vacant')}`;
     const appointmentRow=appointment(slot,control,esc,details);
     if(!dept)return `<div class="council-chair"><h4>${head}</h4>${appointmentRow}
-      ${control('run:'+(b.auto?'off':'on'),b.auto?'Take manual control':'Delegate construction',chief?null:'Appoint a governor first')}
+      ${control('run:'+(b.auto?'off':'on'),b.auto?'Pause construction':'Delegate construction',chief?null:'Appoint a governor first')}
       <p>${esc(summary)}${b.auto&&next?' · Earliest day '+Math.max(p.accounts.today+1,b.review):''}</p>
       <small>Cash floor in GT · HQ reserves also apply</small>
       ${choices(floors,b.floor,'floor:',short)}</div>`;
@@ -64,11 +64,18 @@ export function planetaryOffice(p,button,esc){
       ${appointmentRow}`);
   }).join('');
   return `<section class="planet-office" aria-label="Planetary government">${details('office',
-    `<b>Planetary office</b> · ${b.auto?'Delegated':'Manual'}<small>${esc(summary)}</small>`,`
+    `<b>Planetary office</b> · ${b.auto?'Construction delegated':'Manual construction'}${b.supplies.limit?' · Supply orders on':''}<small>${esc(summary)}</small>`,`
     <p>Officials · ${money(b.daily)}/day · ${money(7*b.daily)}/week</p>
     <small>Salaries and signing fees go to colony expenses. Limits cover new governor orders only and renew on day ${b.reset}.</small>
     ${latest?`<p class="council-log">${esc(latest)}</p>`:''}
     <div class="council-grid">${rows}</div>
+    ${details('supplies','Supply contracts · '+(b.supplies.limit?money(Math.max(0,b.supplies.limit-b.supplies.committed))+' left':'Manual'),
+      '<p>Allow the governor to post one order a day for missing depot stock and accept the lowest escrow bid. Your own postings stay manual. Construction orders are separate.</p>'+
+      '<p>Uses local freight cash first, then company cash above your floor and HQ reserve. Each award counts its full escrow against this 28-day limit. Unused funds return to the freight account.</p>'+
+      '<strong>'+money(b.supplies.committed)+' committed · resets day '+b.reset+'</strong>'+
+      (chief?choices(supplyLimits,b.supplies.limit,'supplies:',n=>n?short(n):'Stop'):'<p>Appoint a governor to authorize freight.</p>')+
+      (chief&&b.supplies.limit?'<p>'+esc(b.supplies.status??'Reviewing bids tomorrow')+'</p>':'')+
+      '<small>Stopping new awards leaves previous bookings in place.</small>')}
     ${details('rules','How orders work',`<p>Choose a limit and one instruction per department. One start stops the order after approval. Repeat keeps it in force across budget periods. Directors lower the price of their own orders. A governor can work without them. Funded departments take turns. Blocked orders wait.</p>
       <p>Local needs checks power and beds in Public works, production gaps in Industry and air, water, food and medicine in Public services. The governor waits if the chosen department has no need.</p>
       <p>Buildings require vacant, serviced plots. Extend utilities adds one neighbouring corridor. Develop land opens one tract at a time. No demolition. Stopping future starts leaves work in progress intact.</p>

@@ -153,6 +153,25 @@ export function commissionOffers(s, fullOnly = false) {
         job.notes.push((partner.raid ? 'Target shipment · ' : 'Recovery buyer · ') + partner.name + ' · ' + partner.fee + ' GT included');
       }
       if (gates.length) job.notes.push('Cross-region survey · 4,600 GT premium included');
+      if (s.setupChoices?.tiered && specialist && kind !== 'shadow') {
+        // A regional desk has a limited backlog of premium work. A new market
+        // keeps its own book. Freeze the actual offer before reserving funds.
+        const crowded = Math.min(1, Math.max(0, (fund.completed - 35) / 80));
+        const discount = Math.round(crowded * (kind === 'salvager' ? 24 : 10));
+        if (discount) {
+          job.payout = Math.round(job.payout * (1 - discount / 100));
+          job.notes.push('Regional backlog thinning · −' + discount + '% included');
+        }
+        if (origin.region !== 'reach' && fund.completed < 20) {
+          job.payout = Math.round(job.payout * 1.12);
+          job.notes.push('New regional client · +12% included for the first 20 completions');
+        }
+        if (ship.templateId === 'skiff' && s.derelict?.status !== 'adrift') {
+          const share = kind === 'salvager' ? 42 : 62;
+          job.payout = Math.round(job.payout * share / 100);
+          job.notes.push('Skiff support subcontract · ' + share + '% of the usual fee before hull scaling');
+        }
+      }
       const rules = CONTRACT_TYPES[type];
       // Two quotes on the same booking. Taking either closes both. The
       // customer escrows a fixed fee instead of insuring a partial result.

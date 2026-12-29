@@ -2844,7 +2844,8 @@ export default class GameSession {
 
   // A company that stays past its overdraft limit for a week goes under.
   checkSolvency() {
-    if (this.isOver || this.comeback.ashore || Debt.inDefault(this)) return;
+    if (this.isOver || this.comeback.ashore) return;
+    if (Debt.inDefault(this)) return Debt.checkRecoveryCash(this);
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
     if (this.company.cash < -limit) {
       this.overdraftDays += 1;
@@ -2921,6 +2922,8 @@ export default class GameSession {
     const alerts = [];
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
     const dueIn = loan.nextDueDay - this.day;
+    if (Debt.inDefault(this) && Debt.recoveryWindow(this).warning)
+      alerts.push({ level: 'critical', message: Debt.recoveryWindow(this).warning });
     if (Debt.inDefault(this)) alerts.push({ level: 'critical', message: Debt.impoundBlocker(this, 'flagship', ship) ?? 'Loan in default. Recovery notices and crew debts are in Finances.' });
     else if (this.overdraftDays > 0) alerts.push({ level: 'critical', message: `Over the overdraft limit · ${BANKRUPTCY_GRACE_DAYS - this.overdraftDays} days until ${loan.balance > 0 ? 'the lender opens a recovery case' : 'the company closes'}.` });
     else if (company.cash < 0) alerts.push({ level: 'critical', message: `In debt: ${formatTallies(Math.abs(company.cash))} of ${formatTallies(limit)} overdraft used` });

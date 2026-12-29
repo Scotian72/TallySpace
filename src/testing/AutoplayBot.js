@@ -352,6 +352,19 @@ export default class AutoplayBot {
 
   takeActions() {
     const s = this.session;
+    // Compare two weeks of payroll before taking another posting, even
+    // when only the auxiliary is under a recovery order.
+    if (this.style === 'careful' && s.debtRecovery.opened && s.comeback.jobs >= 3 && s.fleet.length) {
+      const view = s.getDebtRecovery();
+      if (s.company.cash + s.comeback.savings < view.cure + s.getWageArrears().total + 7 * (s.dailyWages + s.fleetWages)) {
+        if (s.comeback.savings) this.act('DEPOSIT', s.careerAction('deposit'));
+        const options = s.fleet.filter(e => view.holds.some(h => h.id === e.id))
+          .map(e => ({ e, q: s.getFleetSaleQuote(e) }))
+          .filter(({ q }) => !q.blocker && !q.unpaidSeverance && q.payrollSaving > 0 && q.cash + 14 * q.payrollSaving > 0)
+          .sort((a,b) => b.q.payrollSaving - a.q.payrollSaving);
+        if (options.length && this.act('SELL_COLLATERAL', s.sellFleetShip(options[0].e.id)).ok) return;
+      }
+    }
     if (this.coverLaunchCosts()) return;
     if (s.comeback.lease && this.style==='careful' && !s.ship.travelPlan && !s.ship.activeContract &&
         !s.ship.yardWork && !s.currentSystem.wild) {
@@ -451,6 +464,11 @@ export default class AutoplayBot {
     const saving = !this.ignoreWreck && Derelict.isAdrift(s);
     if (this.workPolicy === 'survey' && !saving && ship.compartments.sensors < 56 && company.cash > s.getRepairQuote('SENSORS').fullCost + 4000) {
       if (this.act('CALIBRATE', s.repairShip('SENSORS')).ok) return;
+    }
+    if (careful && !saving && ship.templateId === 'skiff' && !ship.yardWork &&
+        this.workPolicy === 'mixed' && ship.compartments.weaponsBay < 55) {
+      const cost = s.getRepairQuote('WEAPONS').costPerPoint * (55 - ship.compartments.weaponsBay);
+      if (company.cash >= cost + 1200 && this.act('RESTORE_ESCORT_FIT', s.repairShip('WEAPONS', cost)).ok) return;
     }
     if (careful && s.derelict?.status === 'rescued' && !ship.yardWork && ['mixed','public'].includes(this.workPolicy) &&
         ship.compartments.weaponsBay < 55 && company.cash > s.getRepairQuote('WEAPONS').fullCost + 4500 &&

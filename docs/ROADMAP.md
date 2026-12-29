@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.16)
+## 1. Where things stand (v3.7.22)
+
+[The career retest](BALANCE-v3.7.22.md) covers specialist rates, recovery after default, fleet purchasing and supply delegation. Next, measure solo outlaw viability, dedicated cruiser patrol income and how often companies change regions deliberately. Keep automatic spending opt-in.
 
 [Paid work while docked](PORT-WORK-v3.7.16.md) follows both stranded captains through their first completed freight jobs. Next, compare the launch budget with a selected contract’s actual staffing, route and equipment needs. Check long-run borrowing in companies that repeatedly take outside work.
 

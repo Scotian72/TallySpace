@@ -741,6 +741,8 @@ function advanceProject(s, project) {
   Colony.advanceColony(s, project, (line) => note(s, project, line), caps);
   if(project.colony?.opened)Governor.advance(s,project,Colony.profile(project).melt,
     line=>note(s,project,line),cost=>pay(s,project,cost));
+  if(project.cabinet?.supplies.limit) Tenders.governorSupply(s,project,shipRoute(project.port),
+    good=>missing(project,good),line=>note(s,project,line));
 }
 
 // Estimate the gross value of one collection without reserving goods or cash.

@@ -267,6 +267,7 @@ export const SHIPYARD_RULES = {
 // hired captain who works under your standing orders.
 export const FLEET_RULES = {
   maxShips: TASK_FLEET_RULES.basicHullLimit - 1,
+  brokerFee: 120, extraOffers: 6,
   offersPerDay: 3,        // brokers' jobs a fleet captain looks at each day in port
   idleDaysBeforeMoving: 4, // days without a suitable job before the captain tries the next station
   leaveFatigue: 55,       // average fatigue at which a captain pays for shore leave

@@ -116,7 +116,11 @@ export function specialistScale(ship, type, risk = 40) {
       // A quiet trip only needs a screen. Larger batteries and protection
       // become worth hiring as the threat rises.
       const danger = Math.max(0, Math.min(1, (risk - 28) / 40));
-      return 1 + (battery ? 0.29 : 0) + endurance * danger * 2 + (support ? 0.05 + danger * 0.21 : 0);
+      // High-threat convoys pay for an armed capital screen with support
+      // craft. A heavy hull alone does not qualify.
+      const screen = ['cruiser', 'line'].includes(d.frame) && support && battery
+        ? 0.35 + 0.95 * danger : 0;
+      return 1 + (battery ? 0.29 : 0) + endurance * danger * 2 + (support ? 0.05 + danger * 0.21 : 0) + screen;
     }
     return 1 + endurance + (battery ? 0.36 : 0) + (support ? 0.14 : 0);
   }
