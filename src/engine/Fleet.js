@@ -1220,14 +1220,17 @@ export function runFleetDay(s) {
   if (!s.fleet?.length || s.isOver) return;
   pruneFollowUps(s);
   const underway = new Set(s.fleet.filter(({ ship }) => ship.travelPlan).map(({ id }) => id));
-  s.fleet.forEach((entry) => fleetDay(s, entry, underway.has(entry.id)));
+  const desk=s.processing?.coordinated?[]:null;
+  if(desk)for(const e of s.fleet)if(e.mill)delete e.mill.intent;
+  s.fleet.forEach((entry) => fleetDay(s, entry, underway.has(entry.id),desk));
+  if(desk?.length) Mill.coordinate(s,desk);
   s.fleet.forEach((entry) => advanceCaptainAuthority(s, entry));
 }
 
 const atDisembarkationPort = (s, entry) => !systemById[entry.ship.location].wild
   || !(s.getOutpostAssignment(entry.id) || s.getFrontierFreightAssignment(entry.id));
 
-function fleetDay(s, entry, wasUnderway) {
+function fleetDay(s, entry, wasUnderway,desk) {
   const { ship } = entry;
   const view = fleetView(s, entry);
   const mods = view.getModifiers();
@@ -1275,7 +1278,7 @@ function fleetDay(s, entry, wasUnderway) {
   if (s.rng.next() < wearChance && ship.overhauledDay !== s.day) ship.applyCompartmentDamage(s.rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']), s.rng.int(1, 3));
   if (docked && maybeStealShip(s, entry)) return;
   if (alongsidePort) handleResignation(s, entry);
-  if (docked) portDay(s, entry, view);
+  if (docked) portDay(s, entry, view,desk);
   else if (!justLaunched) travelDay(s, entry, view, mods);
   if (!entry.rescue && !ship.salvageDisabled && !Mining.onMiningConvoy(s, entry) && !s.taskFleetFor(entry.id)?.run?.contact?.fight) maybeFleetCall(s, entry);
 }
@@ -1332,7 +1335,7 @@ export function recruitmentCash(s, bonus = 0) {
   return bonus + 28 * (s.dailyWages + s.fleetWages + Watches.fleetPay(s) + bonus);
 }
 
-function portDay(s, entry, view) {
+function portDay(s, entry, view,desk) {
   // Keep paying the existing watch and berth, but do not replace departing
   // hands or buy discretionary yard work on an impounded hull.
   if (Debt.impoundBlocker(s, entry.id, entry.ship)) return;
@@ -1404,7 +1407,10 @@ function portDay(s, entry, view) {
   if ((entry.holdUntil ?? 0) > s.day) return;
 
   if (s.taskFleetFor(entry.id)) return;
-  if (entry.mill) return Mill.run(s,entry,view);
+  if (entry.mill) {
+    if(desk && !entry.mill.away && !orders.hold && orders.authority!=='approval')return desk.push(entry);
+    return Mill.run(s,entry,view);
+  }
   if (mine && Mining.runMineShip(s, entry, view)) return;
 
   if (earnedRoute) {
@@ -1466,6 +1472,12 @@ export function mineReliefJob(s,entry,view,margin) {
   return workBrokers(s,entry,view,{holder,margin});
 }
 
+export function overflowFreight(s,entry,view,book,floor) {
+  if(!entry.mill||entry.mill.batch||entry.mill.away||entry.orders.authority==='approval'||entry.orders.hold
+    ||entry.ship.activeContract||entry.ship.travelPlan||workBlocker(s,entry))return null;
+  return workBrokers(s,entry,view,{book,floor});
+}
+
 function workBrokers(s,entry,view,relief=null) {
   const {ship,orders}=entry, {rng}=s, here=systemById[ship.location], dispatch=orders.dispatch;
   // Work the brokers for a job that fits the orders. Marrow Line works the
@@ -1502,6 +1514,26 @@ function workBrokers(s,entry,view,relief=null) {
     report(s, entry, `${RIVAL.name} beat her to the ${best.type} job to ${systemById[best.destination].short}.`, false);
   }
   const ranked = offers.map((c) => evaluateOffer(s, entry, view, c)).filter(Boolean).sort((a, b) => b.perDay - a.perDay);
+  if (relief?.book) {
+    const {book,floor}=relief;
+    const feasible=[];
+    for(const {contract:c,net} of ranked){
+      const to=systemById[c.destination];
+      if(!['Freight','Emergency Delivery'].includes(c.type)||to.region!==here.region||
+        !to.connectedSystems.includes(here.id)||!book.canFund(c,view))continue;
+      const plan=planFleetLeg(s,entry,c.destination,c.durationDays,null,{reserveFloor:floor});
+      if(plan.blocker||plan.cost>fundsToday(s,entry)||plan.cost>s.company.cash-floor||
+        view.returnLeg(c).fuel>view.getFuelCapacity())continue;
+      const margin=net-view.emptyReturnCost(c,view.getContractEconomics(c))
+        -Mill.due(s,entry)-Watches.wages(ship);
+      if(margin>=Math.max(1,orders.millFloor??1000))feasible.push({c,margin});
+    }
+    for(const {c,margin} of feasible.sort((a,b)=>b.margin-a.margin)){
+      if(depart(s,entry,view,c.destination,c,c.durationDays,null,{protectReserve:true,reserveFloor:floor}))
+        return {to:c.destination,margin};
+    }
+    return null;
+  }
   if (relief) {
     const floor=reserveBalance(s);
     for (const offer of ranked) {

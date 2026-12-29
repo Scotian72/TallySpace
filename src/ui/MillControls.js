@@ -21,6 +21,7 @@ export function millControls(s,e,select,esc) {
   const button=(value,label)=>`<button type="button" class="btn-secondary" data-action="fleet-order" data-arg="${esc(e.id)}|mill|${value}" ${s.isOver?'disabled':''}>${label}</button>`;
   return `<details class="mill-desk" id="mill-duty-${esc(e.id)}" ${m||s.getMiningAssignment(e.id)?'open':''}>
     <summary>Processing and standby · ${m?systemById[m.home].short:'Off'}${o.hold && m?' · Held':''}</summary>
+    ${m?`<p>HQ · ${s.processing.divert?'Shared bids and local jobs':s.processing.coordinated?'Shared bids':'Independent bids'}</p>`:''}
     ${competitors.length?`<p class="warning">Shared buyers and stock with ${competitors.map(x=>esc(x.ship.name)).join(', ')}. Another delivery can fill the order while you wait.</p>`:''}
     <div class="fleet-orders">
       ${m?'':`<label>Start at current port${select('mill',options,'')}</label>`}

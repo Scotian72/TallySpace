@@ -610,7 +610,7 @@ function showContinue({ save, session: loaded, recovered, tabRestored }) {
   rootEl.hidden = false;
   shellEl.hidden = true;
   ui.renderContinueScreen(rootEl, info, {
-    notice: tabRestored ? 'The offline save was missing. Recovered this tab’s copy. Continue and use Download to keep a portable backup.' : recovered ? 'The latest autosave could not be loaded. Continue from this earlier save.' : '',
+    notice: tabRestored ? 'Recovered the latest offline save from this tab. Continue and use Download to keep a portable backup.' : recovered ? 'The latest autosave could not be loaded. Continue from this earlier save.' : '',
     onContinue: () => {
       const greeting = recovered ? 'Earlier save restored.'
         : save.saveVersion !== SAVE_VERSION ? `Save upgraded to ${GAME_VERSION}.` : 'Welcome back.';

@@ -1,5 +1,6 @@
 // A captain buys local stock for a physical batch. The return is costed
 // empty. Freight on the way home is optional upside, never assumed income.
+import { dispatchBook } from './DispatchBook.js';
 import * as Fleet from './Fleet.js';
 import { buyers, recipe, readProcessing, recipeAt, productionCrew } from './Processing.js';
 import { RECIPES } from '../data/processing.js';
@@ -38,6 +39,10 @@ export function load(raw,day,totals) {
   data.mill={home:m.home,kind:m.kind,away,batch,stop:!!m.stop,
     note:typeof m.note==='string'?m.note.slice(0,220):'',
     income:Math.min(safe(m.income),totals.income),costs:Math.min(safe(m.costs),totals.costs)};
+  const i=m.intent;
+  if(batch && i?.day===day && systemById[m.home].connectedSystems.includes(i.to)
+    && Number.isSafeInteger(i.net) && safe(i.payout)>0)
+    data.mill.intent={day,to:i.to,payout:i.payout,net:i.net};
   return data;
 }
 
@@ -124,10 +129,11 @@ function pause(s,e,reason){
 }
 
 // Recheck stock, capacity, buyer cash, crew, lane and daily limits at pickup.
-export function best(s,e,v){
+export function best(s,e,v,book=null){
   const {mill:m,orders:o,ship}=e;
   const port=m.home, room=v.getCargoCapacity(), floor=available(s);
   const {lead,bonus}=productionCrew(v);
+  let conflict=null;
   let best=null,reason='No buyer clears the empty-return margin and risk limits.';
   if(v.activeCrew().length<3)return {reason:'Processing requires three fit crew.'};
   if(!lead)return {reason:'No fit production lead.'};
@@ -156,15 +162,38 @@ export function best(s,e,v){
         const travel=q.margin-v.emptyReturnCost(job,q)-due(s,e)-Watches.wages(ship);
         const net=travel-p.basis-r.fee-p.waitCost;
         if(net<(o.millFloor??1000))continue;
-        const score=net/(r.days+q.days+back.back+1);
-        if(!best || score>best.score)best={p,job,plan,net,score,r};
+        const price=book?.forecast(job,r);
+        if(price?.issue){conflict=price.issue;continue;}
+        // Real escrow always uses the posted rate. Rank competing loads at
+        // the lower rate the captain might see after earlier deliveries.
+        const adjusted=net-Math.round((job.payout-(price?.price??job.payout))*
+          (q.chance+0.55*q.outcomes.partialChance)/100);
+        if(adjusted<(o.millFloor??1000)){conflict='Company deliveries push the forecast below your minimum.';continue;}
+        const score=adjusted/(r.days+q.days+back.back+1);
+        if(!best || score>best.score)best={p,job,plan,net:adjusted,score,r};
       }
     }
   }
-  return best||{reason};
+  return best||{reason:conflict?'HQ · '+conflict:reason};
 }
 
-export function run(s,e,v) {
+// Dock services and arrivals finish first. Ready, paid cargo gets first call,
+// then work in progress. Give specialists priority over flexible processors.
+// Compare rates within those groups and rotate equal bids by watch.
+export function coordinate(s,entries) {
+  const book=dispatchBook(s);
+  const ranked=entries.flatMap((e,index)=>{
+    if(!s.fleet.includes(e)||!e.mill||e.orders.hold||e.ship.travelPlan||e.ship.activeContract)return [];
+    const v=Fleet.fleetView(s,e), m=e.mill;
+    const due=m.batch?m.batch.start+recipe(m.batch.kind,m.batch.lots).days:Infinity;
+    const priority=m.batch?0:m.kind==='best'?2:1;
+    const preferred=best(s,e,v);
+    return [{e,v,due,priority,score:preferred.score??0,turn:(index+s.day)%entries.length}];
+  }).sort((a,b)=>a.priority-b.priority || a.due-b.due || b.score-a.score || a.turn-b.turn);
+  for(const {e,v} of ranked)run(s,e,v,book);
+}
+
+export function run(s,e,v,book=null) {
   const {mill:m,ship,orders:o}=e;
   if(o.hold)return;
   if(o.authority==='approval')return pause(s,e,'Captain needs permission to operate.');
@@ -184,9 +213,35 @@ export function run(s,e,v) {
     return;
   }
   if(ship.location!==m.home)return pause(s,e,'Return to the home processor first.');
-  if(m.batch && s.day<m.batch.start+recipe(m.batch.kind,m.batch.lots).days)return;
-  const {p,job,plan,net,r,reason}=best(s,e,v);
-  if(!job)return pause(s,e,reason);
+  const working=m.batch && s.day<m.batch.start+recipe(m.batch.kind,m.batch.lots).days;
+  if(working && !book)return;
+  const {p,job,plan,net,r,reason}=best(s,e,v,book);
+  if(!job){
+    if(working){
+      m.note='Processing through day '+(m.batch.start+recipe(m.batch.kind,m.batch.lots).days)+' · '+reason;
+      return;
+    }
+    if(book && !m.batch && s.processing.divert){
+      const side=Fleet.overflowFreight(s,e,v,book,floor);
+      if(side){
+        delete e.idleBill;
+        m.away=true;
+        m.note='HQ · local freight to '+systemById[side.to].short+' · '+money(side.margin)+' estimated back empty.';
+        Fleet.report(s,e,m.note,false);
+        return;
+      }
+    }
+    return pause(s,e,reason);
+  }
+  if(book){
+    const launch=!!m.batch && !working;
+    book.count(job,r,launch);
+    if(!launch)m.intent={day:s.day,to:job.destination,payout:job.payout,net};
+    if(working){
+      m.note=r.name+' · ready day '+(p.start+r.days)+' · HQ expects '+systemById[job.destination].short+'.';
+      return;
+    }
+  }
   delete e.idleBill;
   if(!m.batch){
     s.market.stations[m.home][p.kind].stock-=r.input;
@@ -196,12 +251,13 @@ export function run(s,e,v) {
     Fleet.operatingSpend(s,e,r.fee,'otherExpense');
     if(s.ship.location===m.home)see(s,m.home);
     m.batch=p;
-    m.note=p.lead+' · '+r.name+' · ready day '+(p.start+r.days)+' · '+money(net)+' estimated after empty return.';
+    m.note=(book?'HQ · '+systemById[job.destination].short+' · ':'')+p.lead+' · '+r.name+' · ready day '+(p.start+r.days)+' · '+money(net)+' estimated after empty return.';
   }else{
     BoardFunds.reserve(s,job,v);
     job.advance=0;
     job.production={...p,launch:s.day};
     Fleet.launchConsignedFreight(s,e,plan,job);
+    delete m.intent;
     m.away=true;
     m.batch=null;
     m.note=r.name+' to '+systemById[job.destination].short+' · '+money(net)+' planned net.';

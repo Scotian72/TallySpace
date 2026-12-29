@@ -59,6 +59,7 @@ export function finalizeBotReport(report, session) {
   report.lenderPursuit = { ...session.getRecoveryPursuit(), spent: session.recoveryPursuit.spent };
   report.pirateWarrants = warrantReport(session).filter(({ outcome }) => outcome && outcome !== 'expired');
   report.wageArrears = session.getWageArrears().total;
+  report.dispatchMode=session.processing?.divert?'shared + local':session.processing?.coordinated?'shared':'independent';
   report.processingRuns=(session.fleet??[]).reduce((a,e)=>{
     a.income+=e.totals.millIncome??0;
     a.costs+=e.totals.millCosts??0;

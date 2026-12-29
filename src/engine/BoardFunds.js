@@ -12,15 +12,20 @@ export function loadFunds(raw, day) {
     && fund.balance <= limit && Number.isInteger(fund.day) && fund.day >= 1 && fund.day <= day));
 }
 
+function balance(s,key) {
+  const fund=s.boardFunds[key];
+  return fund ? Math.min(limit, fund.balance + 2400 * (s.day - fund.day)) : limit;
+}
+export const regionalCash=(s,region)=>balance(s,'port:'+region);
+
 export function quote(s, c, view = s) {
   const mill=c?.id?.startsWith?.('MP-');
   if (!mill && (!s.setupChoices?.tiered || !/^CT-\d+$/.test(c?.id) || c.commission)) return null;
   const key = c.companyId ? 'firm:' + c.companyId : 'port:' + systemById[c.origin].region;
   const carrier = Object.hasOwn(COMPANY_CARRIERS, c.companyId) && COMPANY_CARRIERS[c.companyId];
   const accounts = carrier && s.demand?.[carrier.route]?.accounts;
-  const fund = s.boardFunds[key];
   const firm = Object.hasOwn(s.firmBooks ?? {}, c.companyId) ? s.firmBooks[c.companyId] : null;
-  const cash = accounts ? accounts[carrier.key] : firm ? firm.cash : fund ? Math.min(limit, fund.balance + 2400 * (s.day - fund.day)) : limit;
+  const cash = accounts ? accounts[carrier.key] : firm ? firm.cash : balance(s,key);
   const rule = CONTRACT_TYPES[c.type];
   const reserved = mill ? c.payout : Math.ceil(view.getContractPayout(c) * 1.15 * (1 + Math.max(rule?.salvageBonus ?? 0, rule?.strike?.bonus ?? 0)));
   return { key, cash, reserved, blocked: cash < reserved, change(delta) {

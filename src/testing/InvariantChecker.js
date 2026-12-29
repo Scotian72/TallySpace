@@ -108,6 +108,9 @@ export function runInvariantChecks(ctx) {
       const m=entry.mill;
       if(m?.batch && (m.away || m.batch.port!==m.home || !readProcessing({order:m.batch},session.day).order))
         failures.push('Invalid captain batch on '+entry.id);
+      if(m?.intent && (!m.batch || !session.processing?.coordinated || m.intent.day>session.day
+        || !Number.isSafeInteger(m.intent.net) || !Number.isSafeInteger(m.intent.payout) || m.intent.payout<=0))
+        failures.push('Invalid HQ processing plan on '+entry.id);
       if(m && (m.income>entry.totals.income || m.costs>entry.totals.costs || session.getMiningAssignment(entry.id)))
         failures.push('Conflicting processing account or duty on '+entry.id);
       if((entry.totals.millIncome??0)>entry.totals.income || (entry.totals.millCosts??0)>entry.totals.costs)

@@ -20,11 +20,12 @@ const label = id => systemById[id].short;
 
 export function readProcessing(raw,day) {
   const history=Array.isArray(raw?.history) ? raw.history.filter(x=>typeof x==='string').slice(0,8).map(x=>x.slice(0,270)) : [];
+  const mode=raw?.coordinated===true?{coordinated:true,...(raw.divert===true?{divert:true}:{})}:{};
   const p=raw?.order;
   if (!p || !Object.hasOwn(RECIPES,p.kind) || !Object.hasOwn(systemById,p.port)
     || ![1,3].includes(p.lots) || !valid(p.start,day) || !p.start || !valid(p.bonus,3) || !valid(p.basis)
-    || typeof p.lead!=='string' || !valid(p.waitCost)) return {history,order:null};
-  return {history,order:{kind:p.kind,lots:p.lots,port:p.port,start:p.start,bonus:p.bonus,
+    || typeof p.lead!=='string' || !valid(p.waitCost)) return {...mode,history,order:null};
+  return {...mode,history,order:{kind:p.kind,lots:p.lots,port:p.port,start:p.start,bonus:p.bonus,
     basis:p.basis,waitCost:p.waitCost,lead:p.lead.slice(0,80)}};
 }
 
@@ -89,16 +90,26 @@ export function planBatch(s,kind,lots=1) {
   return {kind,r,skill,hand,order,issue,basis};
 }
 
+// Project stock separately from real offers. Only departure commits buyer funds.
+export function demandRoom(s,id,good) {
+  const target=normalStock(id,good)+(tagOf(id,good)==='needs'||(systemById[id].yard && good==='parts')?55:25);
+  return {target,room:target-s.market.stations[id][good].stock};
+}
+
+export function batchPrice(s,r,units,id,incoming=0) {
+  const {target,room}=demandRoom(s,id,r.good);
+  if(units+incoming>room)return 0;
+  const shortage=Math.min(0.25,(room-incoming)/target*0.4);
+  return Math.round(units*r.unit*(0.88+shortage)*(1-businessCycle(s).cut/100));
+}
+
 export function buyers(s,p) {
   const r=recipe(p.kind,p.lots), port=systemById[p.port], units=r.output+p.bonus*p.lots;
   return port.connectedSystems.flatMap(id=>{
     const to=systemById[id], market=s.market.stations[id]?.[r.good];
     if (!to || to.wild || to.region!==port.region || !market) return [];
-    const normal=normalStock(id,r.good);
-    const target=normal+(tagOf(id,r.good)==='needs'||(to.yard && r.good==='parts')?55:25);
-    if (market.stock+units>target) return [];
-    const shortage=Math.min(0.25,(target-market.stock)/target*0.4);
-    const payout=Math.round(units*r.unit*(0.88+shortage)*(1-businessCycle(s).cut/100));
+    const payout=batchPrice(s,r,units,id);
+    if(!payout)return [];
     const durationDays=laneDays(port,to);
     const job={id:'MP-'+p.start+'-'+p.kind,origin:p.port,destination:id,type:'Freight',
       durationDays,requiredCrewMinimum:3,risk:Math.max(18,100-s.securityOf(id)),requires:{cargoBay:35},
@@ -117,6 +128,14 @@ export function millJob(s,id) {
 export function processingAction(s,action,kind,arg) {
   const guard=s.guard();
   if (guard) return guard;
+  if (action==='dispatch' && ['shared','solo','divert'].includes(kind)) {
+    if(kind==='divert')s.processing.divert=true;
+    else delete s.processing.divert;
+    if(kind!=='solo')s.processing.coordinated=true;
+    else delete s.processing.coordinated;
+    for(const e of s.fleet)if(e.mill)delete e.mill.intent;
+    return s.say(kind==='divert'?'HQ may book profitable local freight for uncommitted processing ships.':kind==='shared'?'HQ will compare processing orders next watch.':'Captains will price their batches independently.');
+  }
   if (action==='pack') {
     const ship=arg && arg!=='flagship'?s.getFleetShip(arg)?.ship:s.ship;
     if (!ship) return s.say('Select an available ship.',false);

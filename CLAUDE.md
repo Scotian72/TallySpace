@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.34.** [Captain processing and apprentices](docs/CAPTAINS-v3.7.34.md). Run `node tools/run-tests.mjs --suites=MC,ZM,MO,OP` and `node tools/captain-study.mjs 20 90`. MillDuty.js stores a captain's assignment on the fleet entry. Handled batches and ship totals must survive a reload. The flagship order is separate. Apprentice.js awards practice and identifies the relief who actually saved a partial result.
+**Current build, v3.7.35.** [HQ processing dispatch](docs/DISPATCH-v3.7.35.md). Run `node tools/run-tests.mjs --suites=DX,MC,ZM,MO` and `node tools/captain-study.mjs 20 90 --compare`. DispatchBook.js plans incoming goods and regional commitments for one watch. Never debit account balances for an intent or double-count funds already in escrow. HQ coordination is opt-in and separate from the leased office.
+
+**v3.7.34.** [Captain processing and apprentices](docs/CAPTAINS-v3.7.34.md). Run `node tools/run-tests.mjs --suites=MC,ZM,MO,OP` and `node tools/captain-study.mjs 20 90`. MillDuty.js stores a captain's assignment on the fleet entry. Handled batches and ship totals must survive a reload. The flagship order is separate. Apprentice.js awards practice and identifies the relief who actually saved a partial result.
 
 **v3.7.33.** [Processing, rations and crew](docs/PROCESSING-v3.7.33.md). Run `node tools/run-tests.mjs --suites=ZM,OP,MO,YC,LOSS` and `node tools/processing-study.mjs 20`. Processing.js owns the port order and delivery. A loaded MP job holds the regional funds until settlement. VoyageStores consumes a saved ship pantry. Compare ore, relief voyages and standby separately before changing extraction rates.
 

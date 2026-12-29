@@ -4,7 +4,8 @@ export const BACKUP_KEY = SAVE_KEY + '.previous';
 
 export function localSaves(openStorage, loadSession, tabBackup = null) {
   // A file opened offline can briefly lose its local storage on reload.
-  // Only use this tab's copy when all persistent slots are empty.
+  // It can also return an earlier write while this same tab still holds
+  // the latest one. Never replace another writer's valid primary.
   const forgetTab=()=>{
     try { tabBackup?.storage().removeItem(tabBackup.key); } catch { /* optional */ }
   };
@@ -29,6 +30,18 @@ export function localSaves(openStorage, loadSession, tabBackup = null) {
         if (raw === null) continue;
         try {
           const save = JSON.parse(raw);
+          if(key===SAVE_KEY && tabBackup && typeof save?.tabId==='string' && save.tabId){
+            try {
+              const copy=tabBackup.storage().getItem(tabBackup.key);
+              if(copy && copy!==raw){
+                const later=JSON.parse(copy);
+                if(later?.tabId===save.tabId && Date.parse(later.savedAt)>Date.parse(save.savedAt)){
+                  const session=loadSession(later);
+                  return {save:later,session,tabRestored:true};
+                }
+              }
+            } catch { /* A broken optional copy must not hide a good primary. */ }
+          }
           const session = loadSession(save);
           if (key === SAVE_KEY) knownPrimary = raw;
           else if (key !== BACKUP_KEY) knownLegacy = raw;

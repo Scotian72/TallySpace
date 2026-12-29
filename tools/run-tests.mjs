@@ -328,6 +328,28 @@ test('LS3 an offline tab restores escrow only when all persistent slots are miss
   assert.equal(tab.size,0);
 });
 
+test('LS4 an older offline autosave can recover newer dispatch orders only from its own writer',()=>{
+  const data=new Map(),tab=new Map();
+  const storage=m=>({getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)});
+  const open=()=>localSaves(()=>storage(data),GameSession.fromSave,{key:'offline',storage:()=>storage(tab)});
+  const s=sharedYard('shared');
+  const early={...s.toSave(),tabId:'bridge-a',savedAt:'2026-12-29T10:00:01Z'};
+  play(s,1);
+  const late={...s.toSave(),tabId:'bridge-a',savedAt:'2026-12-29T10:00:02Z'};
+  data.set(SAVE_KEY,JSON.stringify(early));
+  tab.set('offline',JSON.stringify(late));
+  const r=open().read();
+  assert.ok(r.tabRestored && r.session.fleet[0].mill.intent);
+  assert.equal(r.session.day,2);
+  tab.set('offline',JSON.stringify({...late,tabId:'bridge-b'}));
+  assert.equal(open().read().session.day,1);
+  tab.set('offline','bad json');
+  assert.equal(open().read().session.day,1);
+  tab.set('offline',JSON.stringify(early));
+  data.set(SAVE_KEY,JSON.stringify(late));
+  assert.equal(open().read().session.day,2);
+});
+
 test('LS2 unavailable and full browser storage report a failed write and retain a readable career', () => {
   const unavailable = localSaves(() => null, GameSession.fromSave);
   const game = newTestGame();
@@ -15656,6 +15678,135 @@ function productionGame() {
 
 import * as Apprentices from '../src/engine/Apprentice.js';
 import * as MillDuty from '../src/engine/MillDuty.js';
+
+import { dispatchBook, inbound } from '../src/engine/DispatchBook.js';
+import { dispatchPanel } from '../src/ui/DispatchPanel.js';
+
+function sharedYard(mode='shared'){
+  const s=newFleetCommandGame({seed:50,shipCount:4,hulls:['mule','mule','mule']});
+  s.campaignPace='long';
+  for(const e of s.fleet){
+    e.ship.location='arclight-yard';
+    assert.ok(s.setFleetOrder(e.id,'mill','best').ok);
+  }
+  assert.ok(s.processingAction('dispatch',mode).ok);
+  return s;
+}
+
+test('DX1 shared plans spend inputs once and never escrow a forecast or exceed buyer room',()=>{
+  let s=sharedYard();
+  play(s,1);
+  const totals={};
+  for(const {mill:m} of s.fleet){
+    assert.ok(m.intent && m.batch);
+    const r=Production.recipe(m.batch.kind,m.batch.lots);
+    const key=m.intent.to+'/'+r.good;
+    totals[key]=(totals[key]??0)+r.output+m.batch.bonus*m.batch.lots;
+    assert.ok(totals[key]<=Production.demandRoom(s,m.intent.to,r.good).room);
+  }
+  assert.ok(Object.keys(totals).length>=2);
+  assert.equal(s.boardFunds['port:reach'],undefined);
+  const before=s.fleet.map(e=>e.mill);
+  s=roundTrip(s);
+  assert.deepEqual(s.fleet.map(e=>e.mill),before);
+  assert.ok(s.processing.coordinated);
+  assert.match(dispatchPanel(s,String,false),/inbound/);
+  play(s,4);
+  assert.ok(inbound(s).length);
+  assert.ok(s.boardFunds['port:reach'].balance<90000);
+  for(const e of s.fleet)if(e.ship.activeContract?.production){
+    assert.equal(e.ship.activeContract.payout,e.ship.activeContract.boardHold);
+    assert.ok(!e.mill.intent && !e.mill.batch);
+  }
+});
+
+test('DX2 two repair recipes share buyer space and the flagship uses it too',()=>{
+  const s=sharedYard(),e=s.fleet[0];
+  const p=MillDuty.best(s,e,fleetView(s,e));
+  const {job,r}=p,id=job.destination;
+  const target=Production.demandRoom(s,id,r.good).target;
+  s.market.stations[id].parts.stock=target-job.cargoUnits;
+  const book=dispatchBook(s);
+  assert.ok(book.forecast(job,r).price>0);
+  book.count(job,r,false);
+  assert.ok(book.forecast(job,Production.recipe('ore')).issue);
+  s.ship.travelPlan={to:id};
+  s.ship.activeContract={...job,production:{kind:'metals'}};
+  assert.ok(dispatchBook(s).forecast(job,r).issue);
+  s.ship.activeContract=null;
+  assert.ok(dispatchBook(s).forecast(job,r).price>0);
+});
+
+test('DX3 freight funds are shared across ports and goods without double counting launched escrow',()=>{
+  const s=sharedYard(),e=s.fleet[0];
+  const {job,r}=MillDuty.best(s,e,fleetView(s,e));
+  const reach=s.boardFunds['port:reach']={balance:job.payout,day:s.day};
+  const book=dispatchBook(s),second={...job,destination:'hollow-drift',cargoUnits:1};
+  book.count(job,r,false);
+  assert.match(book.forecast(second,Production.recipe('food')).issue,/regional/);
+  assert.equal(reach.balance,job.payout);
+  const actual=dispatchBook(s);
+  actual.count(job,r,true);
+  assert.ok(actual.forecast(second,Production.recipe('food')).price>0);
+});
+
+test('DX4 one shared budget cannot fund three promises and a held batch is never taken away',()=>{
+  const s=sharedYard();
+  s.boardFunds['port:reach']={day:s.day,balance:29500};
+  play(s,1);
+  const booked=s.fleet.filter(e=>e.mill.batch);
+  assert.equal(booked.length,1);
+  const e=booked[0], p=e.mill.batch;
+  assert.ok(s.setFleetOrder(e.id,'hold','true').ok);
+  play(s,6);
+  assert.equal(e.mill.batch,p);
+  assert.equal(e.ship.travelPlan,null);
+  assert.ok(!dispatchPanel(s,String,false).includes('undefined'));
+});
+
+test('DX5 coordination can be disabled without cancelling prepaid work or consuming the market',()=>{
+  let s=sharedYard('divert');
+  play(s,1);
+  const cash=s.company.cash;
+  const batches=s.fleet.map(e=>e.mill.batch);
+  assert.ok(s.processingAction('dispatch','solo').ok);
+  assert.equal(s.company.cash,cash);
+  assert.deepEqual(s.fleet.map(e=>e.mill.batch),batches);
+  assert.ok(s.fleet.every(e=>!e.mill.intent));
+  s=roundTrip(s);
+  assert.ok(!s.processing.coordinated && !s.processing.divert);
+  assert.ok(!s.processingAction('dispatch','bogus').ok);
+});
+
+test('DX6 local cover is optional, respects the floor and returns to the same processor',()=>{
+  let s=sharedYard('divert');
+  let id;
+  for(let n=0;n<40&&!id;n++){
+    play(s,1);
+    id=s.fleet.find(e=>e.mill?.note.includes('local freight'))?.id;
+  }
+  assert.ok(id);
+  s=roundTrip(s);
+  const e=s.getFleetShip(id);
+  assert.ok(s.processing.divert && e.mill.away && !e.mill.batch);
+  assert.ok(['Freight','Emergency Delivery'].includes(e.ship.activeContract.type));
+  assert.ok(!e.ship.activeContract.production);
+  assert.ok(s.setFleetOrder(id,'mill','off').ok);
+  for(let i=0;i<30&&e.mill;i++)play(s,1);
+  assert.equal(e.ship.location,'arclight-yard');
+  assert.ok(e.orders.hold && !e.mill);
+});
+
+test('DX7 shared plans respect approval, manual holds and zero spending authority',()=>{
+  const s=sharedYard('divert');
+  const [a,b,c]=s.fleet;
+  assert.ok(s.setFleetOrder(a.id,'authority','approval').ok);
+  assert.ok(s.setFleetOrder(b.id,'hold','true').ok);
+  assert.ok(s.setFleetOrder(c.id,'spendLimit','0').ok);
+  c.ship.fuel=0;
+  play(s,3);
+  assert.ok(s.fleet.every(e=>!e.ship.travelPlan&&!e.mill.batch&&!e.mill.intent));
+});
 
 function millCaptain(mode='best',seed=50){
   const s=newFleetCommandGame({seed,shipCount:2,hulls:['mule']});

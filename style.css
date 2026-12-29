@@ -2128,3 +2128,14 @@ button.ops-row:hover {border-color:var(--accent)}
 .mill-desk small {display:block;margin:5px 0;color:#b8cbdf;font-size:.86rem;line-height:1.4}
 .mill-bid {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:9px 0;border-top:1px solid #294055}
 .mill-desk button {min-height:44px;margin:4px 0;white-space:normal}
+
+.hq-batches .dispatch-markets {display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr))}
+.hq-batches .dispatch-markets>div {background:#0a1829;padding:10px;border:1px solid #325367;border-radius:4px;overflow-wrap:anywhere}
+.hq-batches meter {display:block;width:100%;height:14px;margin:4px 0}
+.hq-batches ul {padding:0;list-style:none}
+.hq-batches li {display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:5px 12px;border-bottom:1px solid #325367;padding:8px 0}
+.hq-batches li>div {flex:1 1 240px;overflow-wrap:anywhere}
+.hq-batches li label {display:grid;gap:4px;font-size:.88rem;color:#b8cbdf}
+.hq-batches li select {min-height:44px;max-width:100%;min-width:128px}
+.hq-batches .controls {display:flex;flex-wrap:wrap;gap:6px}
+.hq-batches .controls button {flex:1 1 140px}

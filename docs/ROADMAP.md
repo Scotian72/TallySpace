@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.34)
+## 1. Where things stand (v3.7.35)
 
-[Captain processing](CAPTAINS-v3.7.34.md) adds return loads, standby limits, named relief credit and apprenticeships. The first sustained tests found overcapacity at a shared yard. Next, offer coordinated dispatch across ships, alternative destinations when paid cargo stalls and a rolling 28-day idle budget. Preserve the choice to take a loss or deliberately oversupply a market.
+[HQ dispatch](DISPATCH-v3.7.35.md) compares independent captains, shared buyer forecasts and local freight between batches in 120 runs. Next, let owners redirect a stalled paid batch farther afield and cap total idle spend over 28 days. Keep the choice to absorb a loss or deliberately oversupply a market.
+
+[Captain processing](CAPTAINS-v3.7.34.md) adds return loads, standby limits, named relief credit and apprenticeships.
 
 [Processing and crew](PROCESSING-v3.7.33.md) compares 240 matched pairs and five 30-year career attempts.
 

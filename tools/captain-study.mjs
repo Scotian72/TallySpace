@@ -43,10 +43,12 @@ function run(start,mode,days){
   return [mode,s.day-start.day,returns,empty,t.backloadIncome??0,t.millIncome??0,t.millCosts??0,
     (t.millIncome??0)-(t.millCosts??0),t.income-t.costs-initial,held,released,e.ship.fuel];
 }
-function pressure(seed,port,count,cap,days){
+function pressure(seed,port,count,cap,days,mode=null){
   let s=newFleetCommandGame({seed,shipCount:count+1,hulls:Array(count).fill('mule')});
   s.campaignPace='long';
   const start=s.fleet.map(e=>e.totals.income-e.totals.costs);
+  if(mode==='divert'||process.argv.includes('--divert'))assert.ok(s.processingAction('dispatch','divert').ok);
+  else if(mode==='shared'||process.argv.includes('--coordinate'))assert.ok(s.processingAction('dispatch','shared').ok);
   for(const e of s.fleet){
     e.ship.location=port;
     for(const [key,value] of [['spendLimit','10000'],['standbyLimit',cap],['backload','allow'],['mill','best']])
@@ -58,7 +60,7 @@ function pressure(seed,port,count,cap,days){
   }
   for(const [i,e] of s.fleet.entries()){
     const t=e.totals;
-    console.log([seed,port,count,cap||'none',i,s.day-1,t.income-t.costs-start[i],(t.millIncome??0)-(t.millCosts??0),
+    console.log([...(mode?[mode]:[]),seed,port,count,cap||'none',i,s.day-1,t.income-t.costs-start[i],(t.millIncome??0)-(t.millCosts??0),
       e.mill?e.orders.hold?'held':'active':'released',e.ship.fuel].join(','));
   }
 }
@@ -86,7 +88,13 @@ function late(start,days){
   }
 }
 
-if(process.argv[2]==='--resume'){
+if(process.argv.includes('--compare')){
+  console.log('mode,seed,port,ships,cap,ship,days,ship_net,closed_net,status,fuel');
+  for(let i=0;i<Number(process.argv[2]||20);i++)
+    for(const cap of ['','3000'])
+      for(const mode of ['solo','shared','divert'])
+        pressure(50+113*i,'arclight-yard',3,cap,Number(process.argv[3]||90),mode);
+} else if(process.argv[2]==='--resume'){
   const {readFileSync}=await import('node:fs');
   late(JSON.parse(readFileSync(process.argv[3],'utf8')),Number(process.argv[4]||90));
 } else if(process.argv.includes('--stress')){
