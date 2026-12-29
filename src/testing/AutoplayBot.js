@@ -781,6 +781,10 @@ export default class AutoplayBot {
     const v = s.designOfficeView(s.outposts.selected, order);
     const act = input => this.act('YARD_' + input.kind.toUpperCase(), s.designOfficeAction(v.port, input));
     if (!v.port) return;
+    if (v.site?.built && !s.powers.pact && s.factions.standing.consortium>=65 && s.powers.accounts.consortium.ships)
+      this.act('ALLIANCE',s.industrialAction('ally','consortium'));
+    if (s.powers.pact?.id==='consortium' && !s.powers.pact.port && s.company.cash>120000)
+      this.act('ORE_ORDER',s.industrialAction('repeat','consortium',v.port));
     if (v.site?.launched) {
       if (v.reserve) act({kind:'reserve'});
       if (v.site.sold || s.company.cash < 120000) return;

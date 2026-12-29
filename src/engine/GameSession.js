@@ -43,6 +43,7 @@ import { MINING_RULES } from '../data/mining.js';
 import * as Wages from './WageArrears.js';
 import * as FleetRelief from './FleetRelief.js';
 import * as ShipRecovery from './ShipRecovery.js';
+import * as Powers from './PowerIndustry.js';
 import * as DesignOffice from './DesignOffice.js';
 import * as Hangar from './Hangar.js';
 import * as Wing from './CarrierWing.js';
@@ -193,6 +194,7 @@ export default class GameSession {
     this.uncharted = Uncharted.newUncharted();
     this.outposts = Outpost.newOutposts();
     this.designOffice = DesignOffice.newOffice();
+    this.powers = Powers.newPowers();
     this.freightCircuits = Circuits.newFreightCircuits();
     this.fieldStores = loadStores(null, 1);
     this.salvageRegistry = Wrecks.newSalvageRegistry();
@@ -496,6 +498,7 @@ export default class GameSession {
     s.development = Development.loadDevelopment(s, data.development);
     s.outposts = Outpost.loadOutposts(s, data.outposts, toCrew);
     s.designOffice = DesignOffice.loadOffice(s, data.designOffice);
+    s.powers = Powers.loadPowers(s, data.powers);
     s.freightCircuits = Circuits.loadFreightCircuits(s, data.freightCircuits);
     s.fieldStores = loadStores(data.fieldStores, s.day);
     s.salvageRegistry = Wrecks.loadSalvageRegistry(data.salvageRegistry, s.day);
@@ -587,6 +590,7 @@ export default class GameSession {
       uncharted: deepCopy(this.uncharted),
       outposts: deepCopy(Outpost.saveOutposts(this.outposts)),
       designOffice: deepCopy(this.designOffice),
+      powers: deepCopy(this.powers),
       freightCircuits: deepCopy(this.freightCircuits),
       fieldStores: deepCopy(this.fieldStores),
       salvageRegistry: deepCopy(this.salvageRegistry),
@@ -1075,6 +1079,8 @@ export default class GameSession {
   getMarketView() { return Trade.marketView(this); }
 
   // Factions (engine/Factions.js).
+  getIndustrialView() { return Powers.industrialView(this); }
+  industrialAction(action,id,port) { return this.guard() ?? Powers.industrialAction(this,action,id,port); }
   getFactionView() { return Factions.factionView(this); }
   getCrisisView() { return Factions.crisisView(this); }
   getCopperheadAccess() { return Factions.copperheadAccess(this); }
@@ -2493,6 +2499,7 @@ export default class GameSession {
     ColonySupply.advanceSupplyRoutes(this);
     SupplyChain.runSupplyChainDay(this);
     Factions.factionDay(this);
+    Powers.powerDay(this);
     Robotics.roboticsDay(this);
     if (docked) Yard.refreshShipMarket(this);
     if (this.shipOrder && day === this.shipOrder.readyDay) this.say(`The ${this.shipOrder.name} is finished at ${systemById[this.shipOrder.yard].short}. Dock there to take delivery.`);

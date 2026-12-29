@@ -1,5 +1,6 @@
 import { COMPANIES, COMPANY_BY_ID, COMPANY_CARRIERS } from '../data/companies.js';
 import { SHIP_SALES as R } from '../data/yardTrade.js';
+import { factionBids, deliverHull } from './PowerIndustry.js';
 import { companyAccounts } from './CompanyEconomy.js';
 import { record } from './FrontierAccounts.js';
 import { formatTallies as money } from '../currency.js';
@@ -17,7 +18,7 @@ const wallet = (s,id) => {
 // Bids are indications until handover. No customer can spend a board escrow.
 export function offers(s, design) {
   const stats = designStats(design);
-  const bids = [];
+  const bids = factionBids(s,stats);
   for (const c of COMPANIES) {
     const prev = s.designOffice.sales[c.id];
     if (prev && (active(prev) || s.day < prev.day + R.repeatDays)) continue;
@@ -65,6 +66,7 @@ export function sellHull(s, port, line, input) {
   const bid = offers(s,job.design).find(o=>o.id === input.buyer);
   if (!bid || input.total !== bid.total || input.down !== bid.down)
     return s.say('The offer changed. Review current bids before signing.',false);
+  if (bid.power) return deliverHull(s,port,line,bid);
   const yard = s.designOffice.yards[port];
   const sale = { id:bid.id, port, day:s.day, name:job.name, registry:job.registry,
     hull:job.design.pattern.hull.name, cost:job.total, total:bid.total, down:bid.down,

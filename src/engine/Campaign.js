@@ -100,7 +100,7 @@ function changesToWatch(s) {
     losses: s.stats.destroyedShips ?? 0,
     defections: s.stats.bountyDefections ?? 0,
     station: new Map(Object.values(s.outposts.projects).map((project) => [project.port, { online: project.online,
-      incident: project.incidents?.local, opened: project.station?.opened, landed: project.colony?.opened, canLand: canLand(s, project),
+      raid: project.station?.threat?.power, incident: project.incidents?.local, opened: project.station?.opened, landed: project.colony?.opened, canLand: canLand(s, project),
       shortages: new Set(project.colony?.shortages ?? []) }])),
     serviceLoss: s.serviceBook.lastTerm?.outcome === 'lost' ? s.serviceBook.lastTerm.day : null,
     renew: s.serviceBook.renewal
@@ -197,6 +197,8 @@ export function runSchedule(s, count, role = null) {
     for (const project of Object.values(s.outposts.projects)) {
       const old = before.station.get(project.port);
       if (!old) continue;
+      const threat=project.station?.threat;
+      if (threat?.power && threat.power!==old.raid) return threat.rival+' is approaching your station on day '+threat.due+'. Post a watch or negotiate.';
       if (!old.landed && project.colony?.opened) return 'The founding party reached the surface.';
       if (!old.canLand && canLand(s, project)) return 'The orbital watch qualified this site for settlement. Check founding supplies.';
       if (!old.opened && project.station?.opened) return 'The orbital station has opened.';

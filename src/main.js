@@ -440,6 +440,7 @@ const handlers = {
     if (result.ok) ui.reviewedOpportunity = session.pendingEvent;
     commit(result);
   },
+  'power-order': arg => commit(session.industrialAction(...String(arg).split('|'))),
   'copperhead-aid': () => commit(session.forwardCopperheadAid()),
   'withdraw-crisis': (id) => commit(session.withdrawCrisisSupport(id)),
   'service-withdraw': () => commit(session.withdrawService()),

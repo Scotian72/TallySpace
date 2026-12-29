@@ -304,6 +304,9 @@ function onWayControl(entry, disabled) {
       Earned so far · ${money(entry.totals.backloadIncome ?? 0)} before trip costs.</small></label>`;
 }
 
+import { POLICY as POWER_POLICY } from '../data/powerIndustry.js';
+import { industrialDesk, powerCard } from './IndustrialRelations.js';
+
 export default class UIController {
   constructor() {
     this.el = (id) => document.getElementById(id);
@@ -2808,7 +2811,8 @@ export default class UIController {
     const claimRows = sites.map((site) => {
       const race = site.race;
       const held = owned.some(({ port }) => port === site.port);
-      const owner = held ? 'Your company holds this site.' : race?.claimed ? `${race.rival} registered the claim.`
+      const sponsor = Object.entries(s.powers.accounts).find(([,a])=>a.settlement?.port===site.port);
+      const owner = held ? 'Your company holds this site.' : race?.claimed ? `${race.rival} registered the claim.${sponsor?' '+FACTIONS[sponsor[0]].label+' · '+(sponsor[1].settlement.people?sponsor[1].settlement.people+' settlers':'building settlement'):''}`
         : race ? `${race.rival} can file on day ${race.due}.` : 'No rival filing reported.';
       return `<li><button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(site.port)}">${esc(site.name)}</button> · ${esc(site.region)}
         <p>${esc(owner)} ${site.survey ? `Surveyed day ${site.survey.day}.` : 'Survey from orbit to assess the site.'}</p>
@@ -3060,6 +3064,7 @@ export default class UIController {
     const watch = `<details class="chart-stations" ${station.threat || station.watch.length ? 'open' : ''}>
       <summary>Station watch · ${station.watch.length} assigned${station.threat ? ' · rival approaching' : ''}</summary>
       ${station.threat ? `<p class="warning">${esc(station.threat.rival)} · ETA day ${station.threat.due} · threat ${station.threat.strength} · ready watch ${station.strength}</p>` : ''}
+      ${station.threat?.power ? `<button class="btn-secondary" data-action="power-order" data-arg="truce|${station.threat.power}|${active.port}">Buy ${POWER_POLICY.armistice}-day ceasefire · ${money(POWER_POLICY.truce)}</button>` : ''}
       <p class="subtext">Armed ships carry return fuel from staging. On watch they draw food and water from the station and use fuel to intercept.</p>
       <ul class="fleet-reports">${active.ships.filter(({ order }) => !order || order.duty === 'guard').map(({ id, name, status, order, guardBlocker }) => {
         const guard = station.watch.find((unit) => unit.id === id);
@@ -5395,6 +5400,7 @@ export default class UIController {
 
   // Factions (v3.5): standing with each power and the conflicts between them.
   factionsHtml(s) {
+    const industry = s.getIndustrialView();
     const copperhead = s.getCopperheadAccess();
     const cards = s.getFactionView().map((f) => {
       const effects = [
@@ -5408,6 +5414,7 @@ export default class UIController {
         <div class="reach-row"><span>Standing</span>${bar(f.standing, { color: f.color })}<b>${Math.round(f.standing)}</b></div>
         <p class="subtext">${esc(f.blurb)}</p>
         <p class="subtext">${effects}</p>
+        ${powerCard(s,industry,f,esc)}
         ${profileLink('faction', f.id, 'Open faction profile')}
         <details><summary>${f.stations.length} stations</summary><div class="faction__stations">${f.stations.map((id) => `<span class="chip">${esc(systemById[id].short)}</span>`).join('')}</div></details>
       </li>`;
@@ -5440,6 +5447,7 @@ export default class UIController {
     }).join('');
     return `<div class="panel">
         <div class="panel-head"><h2>${icon('star')} Factions</h2><span class="subtext">${s.getFactionView().length} known powers</span></div>
+        ${industrialDesk(s,industry,esc)}
         <ul class="faction-list">${cards}</ul>
         ${crises ? `<h3>Conflicts</h3><ul class="faction-list">${crises}</ul>` : '<p class="subtext">The powers are quiet, for now. It won\'t last.</p>'}
       </div>`;

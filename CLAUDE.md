@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.23.** [Positioning freight](docs/POSITIONING-v3.7.23.md) uses a funded Freight contract only after the normal leg launches. No new stop, advance or extra departure cost. Preserve the original assignment. Run node tools/positioning-trials.mjs and node tools/run-tests.mjs --suites=BL,DF,CS,CW,RX.
+**Current build, v3.7.24.** [Industrial powers](docs/INDUSTRIAL-POWERS-v3.7.24.md) adds separate industrial accounts, scarce supplier stock, parts tenders, ship procurement, rival settlements and paid station threats. Run node tools/run-tests.mjs --suites=PI and node tools/faction-trials.mjs 100. Economic trials use prepared industrial periods. Keep career evidence separate.
+
+**v3.7.23.** [Positioning freight](docs/POSITIONING-v3.7.23.md) uses a funded Freight contract only after the normal leg launches. No new stop, advance or extra departure cost. Preserve the original assignment. Run node tools/positioning-trials.mjs and node tools/run-tests.mjs --suites=BL,DF,CS,CW,RX.
 
 **v3.7.22.** [Balance tests](docs/BALANCE-v3.7.22.md) compare 100 careers and paired fleet and colony runs. Run node tools/run-tests.mjs --suites=BAL,GV,OH for the new cases. Freight authorization and broker searches default to off. Do not turn them on during save migration.
 

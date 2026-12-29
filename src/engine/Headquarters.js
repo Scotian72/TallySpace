@@ -236,6 +236,9 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
       add(deadline - s.day <= 3 ? 'urgent' : 'decision', `${site.name} may run short of ${label}`, deadline,
         consequence, 'Review stock and routes', { anchor });
     }
+    const raid=project.station?.threat;
+    if (raid?.power) add('urgent',site.name+' · '+raid.rival+' approaching',raid.due,
+      'Strength '+raid.strength+'. Post guards on the chart or negotiate in Regions → Factions.', 'Review station',{anchor});
     if (site.arrears) add('urgent', `${site.name} owes ${formatTallies(site.arrears)} in upkeep`, s.day,
       'The orbital depot stays offline while the bill is unpaid.', 'Review upkeep', { anchor });
     for (const incident of incidentView(project)?.active ?? []) {

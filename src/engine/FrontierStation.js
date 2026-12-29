@@ -1,3 +1,5 @@
+import { FACTIONS } from '../data/factions.js';
+import { challenge, battleResult } from './PowerIndustry.js';
 import * as Planet from './PlanetWorks.js';
 import * as Civic from './CivicLife.js';
 import { serviceExperience } from './CrewCareer.js';
@@ -54,6 +56,10 @@ export function loadStation(raw, project, s, rivals) {
   const threat = raw.threat;
   if (rivals.includes(threat?.rival) && date(threat.due, s.day + R.warningDays) && Number.isInteger(threat.strength) && threat.strength >= 28 && threat.strength <= 100)
     book.threat = { rival: threat.rival, due: threat.due, strength: threat.strength };
+  if (threat && Object.hasOwn(FACTIONS,threat.power) && threat.rival===FACTIONS[threat.power].name
+    && date(threat.due,s.day+R.warningDays) && threat.due>=s.day && Number.isSafeInteger(threat.strength)
+    && threat.strength>=28 && threat.strength<=100)
+    book.threat = { power:threat.power,rival:threat.rival,due:threat.due,strength:threat.strength };
   if (Array.isArray(raw.reports)) book.reports = raw.reports.filter((line) => typeof line === 'string').slice(0, 6).map((line) => line.slice(0, 220));
   return book;
 }
@@ -235,6 +241,7 @@ function settleChallenge(s, project, station, note) {
     Fleet.report(s, entry, `${held ? 'Held the outpost perimeter' : 'Fell back to the station'} against ${threat.rival}. Hull lost ${damage} points.`, false);
   }
   if (held) {
+    battleResult(s,threat,true,0);
     station.repelled++;
     threatReport(station, s, `${ships} turned back ${threat.rival}. Watch ${strength} against ${threat.strength}. The station and cargo held.`, note);
   } else {
@@ -245,6 +252,7 @@ function settleChallenge(s, project, station, note) {
     station.integrity = Math.max(0, station.integrity - damage);
     station.parts -= lost;
     project.stores.parts -= supplies;
+    battleResult(s,threat,false,lost+supplies);
     threatReport(station, s, `${threat.rival} breached the station${ships ? ` despite ${ships}` : ' with no guard ready'}. Integrity fell ${damage} points and ${lost + supplies} parts were lost.` + Planet.delay(project.colony,s.day), note);
   }
   station.threat = null;
@@ -266,8 +274,10 @@ export function advanceStation(s, project, rivals, note) {
   if (!station.threat && s.day >= station.nextWarning) {
     const index = (station.repelled + station.breaches) % rivals.length;
     const strength = Math.max(28, Math.min(78, 56 - Math.round(systemById[project.port].security / 2) + 5 * index));
-    station.threat = { rival: rivals[index], due: s.day + R.warningDays, strength };
-    threatReport(station, s, `${station.threat.rival} challenged the station approach. Estimated arrival day ${station.threat.due}; threat ${strength}.`, note);
+    const raid=challenge(s,project);
+    station.threat = { ...(raid ?? {rival:rivals[index],strength}), due:s.day+R.warningDays };
+    if(raid)s.lastMessage=raid.rival+' will reach '+systemById[project.port].short+' on day '+station.threat.due+'. Post guards or negotiate.';
+    threatReport(station, s, `${station.threat.rival} challenged the station approach. Estimated arrival day ${station.threat.due} with strength ${station.threat.strength}.${raid?' Negotiate in Regions → Factions or post a guard.':''}`, note);
   }
   if (station.parts) {
     const stored = project.stores.parts + Object.values(project.orders).reduce((sum, order) => sum + order.manifest.parts, inboundTender(project, 'parts'));

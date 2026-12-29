@@ -157,6 +157,13 @@ export function validateSave(input) {
   data.contractBoard.contracts = data.contractBoard.contracts.filter((c) => c && systemById[c.origin] && systemById[c.destination] && isNum(c.payout));
   validateFleet(data, repairs);
   validateReach(data, repairs);
+  // PowerIndustry.loadPowers validates the treasury, cargo and site links
+  // after the station and design-office records have been restored.
+  if (data.powers != null && (!data.powers.accounts || typeof data.powers.accounts !== 'object'
+    || Array.isArray(data.powers.accounts))) {
+    delete data.powers;
+    repairs.push('damaged industrial accounts reset');
+  }
   if (data.gateLicence != null && !(typeof data.gateLicence === 'object' && Number.isInteger(data.gateLicence.day))) {
     data.gateLicence = null;
     repairs.push('damaged gate licence removed');

@@ -1,0 +1,67 @@
+import { formatTallies as money, formatSignedTallies as signed } from '../currency.js';
+import { FACTIONS } from '../data/factions.js';
+import { POLICY as R } from '../data/powerIndustry.js';
+import { systemById } from '../data/systems.js';
+import { COMPANY_SITE } from '../data/companyDevelopment.js';
+
+const place=port=>port===COMPANY_SITE.port?COMPANY_SITE.name:systemById[port].short;
+const title=id=>FACTIONS[id].label;
+const cargo=g=>g==='metals'?'24 ore → 12 metals':'12 '+g;
+const button=(op,id,label,port='',blocked=false)=>`<button type="button" class="btn-secondary" data-action="power-order" data-arg="${op}|${id}|${port}" ${blocked?'disabled':''}>${label}</button>`;
+
+export function industrialDesk(s,v,esc){
+  const pact=v.pact,id=pact?.id,t=v.transit,q=v.auction;
+  const threats=v.threats.map(th=>`<article class="power-warning">
+    <h3>Incoming · ${esc(th.rival)} at ${place(th.port)}</h3>
+    <p>Strength ${th.strength} · ETA day ${th.due}. Assign guards at the station or negotiate ${R.armistice} days without another attack by this faction.</p>
+    ${button('truce',th.power,'Buy ceasefire · '+money(R.truce),th.port,s.company.cash<R.truce)}
+  </article>`).join('');
+  const order=q?`<article><span class="eyebrow">Open market · through day ${q.close}</span>
+    <h3>${title(q.buyer)} · ${place(q.home)}</h3>
+    ${q.filled?'<p>Parts received. Next tender on day '+(q.close+1)+'.</p>':`
+    <p>Deliver ${R.lot} machine parts from your flagship for ${money(q.price)} and improve standing. Local shortages raise the posted rate. After closing, a rival can supply the depot.</p>
+    ${button('parts',q.buyer,'Deliver parts · '+money(q.price),'',q.blocker)}
+    ${q.blocker?'<p class="subtext">'+esc(q.blocker)+'</p>':''}`}</article>`:'';
+  const cargoLine=t?`<p class="good">${title(t.id)} → ${place(t.port)} · ${cargo(t.good)} · ${money(t.cost)} paid · ${t.good==='metals'&&s.day>=t.departed+R.transit?'Refining':'In transit'} until day ${t.due}</p>`:'';
+  return `<section class="industrial-desk">
+    <div class="panel-head"><h3>${v.role}</h3><span class="chip">${v.sold} hulls sold</span></div>
+    ${threats}${cargoLine}
+    ${!pact?`<p>Earn ${R.pactAt} standing with a power to sign one industrial alliance. They can supply your station and bid on compatible ships in your yard. </p>`:`
+      <h3>${title(id)} · allied since day ${pact.since}</h3>
+      <p>${esc(v.request)}. Your yard can sell a completed ship for cash if the buyer can afford it. A sale also strengthens their fleet.</p>
+      <p>${pact.port?'Standing order · '+place(pact.port)+' · ':''}${esc(pact.status)}</p>
+      ${v.ports.length?`<p class="subtext">One lot every 28 days. Price includes delivery and refining. Standing orders respect your cash reserve and stop at full racks. Rates improve at 75 standing.</p>
+      <div class="office-grid">${v.ports.map(p=>`<article>
+        <h4>${place(p.port)}</h4>
+        <p>${cargo(p.good)} · ${money(p.cost)} · ${p.good==='metals'?9:6} days</p>
+        <p>Receiving rack · ${p.stock}/${R.dockCapacity} ${p.good}</p>
+        ${p.blocker?'<p class="subtext">'+esc(p.blocker)+'</p>':''}
+        <div class="controls">${button('once',id,'Buy one lot',p.port,p.blocker)}
+        ${pact.port===p.port?button('pause',id,'Stop repeating'):button('repeat',id,pact.port?'Move standing order here':'Repeat every 28 days',p.port)}</div>
+      </article>`).join('')}</div>`:'<p>Open an orbital station to receive deliveries. The Kiln yard can also receive parts and metals.</p>'}
+      <details><summary>End alliance</summary><p>New orders stop. A paid shipment still arrives.</p>${button('leave',id,'End alliance with '+title(id))}</details>`}
+    <p class="subtext">${v.sold>=3?'Other powers with 55 standing can now bid on your hulls. Your ally pays a premium.':'Sell '+(3-v.sold)+' more '+(v.sold===2?'hull':'hulls')+' to attract orders from other powers at 55 standing.'}</p>
+    ${order}
+    ${v.bulletin.length?`<details><summary>Industrial news · ${esc(v.bulletin[0].message)}</summary>${v.bulletin.map(b=>`<p>Day ${b.day} · ${esc(b.message)}</p>`).join('')}</details>`:''}
+  </section>`;
+}
+
+export function powerCard(s,v,f,esc){
+  const a=v.powers[f.id],c=a.settlement;
+  const label=a.spec.cargo==='metals'?'ore':a.spec.cargo;
+  return `<div class="power-book">
+    <strong>${a.spec.trade}</strong> · ${place(a.spec.home)}
+    <dl class="ap-facts">
+      <div><dt>Working cash</dt><dd>${money(a.cash)}</dd></div>
+      <div><dt>Last operating month</dt><dd class="${a.lastNet<0?'bad':'good'}">${signed(a.lastNet)}</dd></div>
+      <div><dt>Ships / offices</dt><dd>${a.ships} / ${a.offices}</dd></div>
+      <div><dt>Inventory</dt><dd>${a.stock} ${label}</dd></div>
+    </dl>
+    <p>${esc(a.decision)} · ${a.wins} orders won</p>
+    ${c?`<p>${place(c.port)} · ${c.people?c.people+' settlers':'settlers expected day '+(c.filed+R.settlementDays)}</p>`:''}
+    ${a.truce>=s.day?'<p>Ceasefire through day '+a.truce+'</p>':''}
+    ${v.pact?.id===f.id?`<p class="good">Industrial ally · ${a.supplied} units supplied · ${a.built} hulls purchased for ${money(a.delivered)}</p>`:
+      !a.ships?'<p>Industrial fleet suspended</p>':f.standing<R.pactAt?`<p class="subtext">Alliance at ${R.pactAt} standing · supplies ${a.spec.cargo}</p>`:
+      v.pact?'<p class="subtext">End your current alliance to switch.</p>':button('ally',f.id,'Ally for '+a.spec.cargo)}
+  </div>`;
+}

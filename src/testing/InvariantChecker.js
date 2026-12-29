@@ -38,6 +38,7 @@ import { departureProblems } from '../engine/CrewDepartures.js';
 import { circuitProblems } from '../engine/FreightCircuits.js';
 import { protectionProblems } from '../engine/PirateProtection.js';
 import { officeProblems } from '../engine/CompanyHq.js';
+import { powerProblems } from '../engine/PowerIndustry.js';
 import { officeProblems as yardProblems } from '../engine/DesignOffice.js';
 import { developmentProblems } from '../engine/CompanyDevelopment.js';
 import { patrolContractProblems } from '../engine/PatrolContracts.js';
@@ -121,7 +122,7 @@ export function runInvariantChecks(ctx) {
     }
     failures.push(...roboticsProblems(session));
     failures.push(...contactProblems(session));
-    failures.push(...demandProblems(session), ...hiringProblems(session), ...departureProblems(session), ...officeProblems(session), ...developmentProblems(session), ...yardProblems(session), ...patrolContractProblems(session));
+    failures.push(...demandProblems(session), ...hiringProblems(session), ...departureProblems(session), ...officeProblems(session), ...developmentProblems(session), ...yardProblems(session), ...powerProblems(session), ...patrolContractProblems(session));
     failures.push(...outpostProblems(session));
     failures.push(...freightProblems(session), ...circuitProblems(session), ...protectionProblems(session));
     failures.push(...operationsProblems(session), ...workAccountProblems(session), ...utilizationProblems(session));

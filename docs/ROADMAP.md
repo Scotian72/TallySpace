@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.23)
+## 1. Where things stand (v3.7.24)
+
+[Industrial powers](INDUSTRIAL-POWERS-v3.7.24.md) compete for orders, buy player hulls, finance settlements and can launch raids. The next question is how often a new player meets that competition before opening a yard.
 
 [Freight on the way](POSITIONING-v3.7.23.md) lets independent captains pick up small loads without changing course. Keep main-route reliability and income from these shipments separate when comparing assignments.
 

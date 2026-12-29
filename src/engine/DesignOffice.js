@@ -1,5 +1,6 @@
 import { PROJECTS, SITES, CUSTOM_SLOTS, VARIANTS, drawing } from '../data/blueprints.js';
 import { HULL_LAYOUTS } from '../data/hullTiers.js';
+import { rackStock, issueMaterials } from './PowerIndustry.js';
 import { COMPANY_SITE } from '../data/companyDevelopment.js';
 import { systemById } from '../data/systems.js';
 import { operatorHullLimit } from '../data/fleetCommand.js';
@@ -129,8 +130,9 @@ function price(s, port, site, spec) {
   let blocker = operating(s, port, site.type);
   const lines = ['metals','parts'].map(good => {
     const units = spec[good];
-    const have = port === kiln ? s.market.stations[port][good].stock : stock?.[good] ?? 0;
-    const cost = port === kiln ? quote(s, port, good, units, 'buy').total : 0;
+    const allied = rackStock(s,port,good);
+    const have = allied + (port === kiln ? s.market.stations[port][good].stock : stock?.[good] ?? 0);
+    const cost = port === kiln && units > allied ? quote(s, port, good, units-allied, 'buy').total : 0;
     if (have < units) blocker ??= 'Supply ' + (units - have) + ' more ' + good + ' to the yard.';
     total += cost;
     return { good, units, have, cost };
@@ -168,7 +170,9 @@ function debit(s, port, site, order) {
     p.spending += order.total;
     record(p, s.day, 'capital', order.total);
   }
-  for (const { good, units, cost } of order.lines) {
+  for (const { good, units: required, cost } of order.lines) {
+    const units = issueMaterials(s,port,good,required);
+    if (!units) continue;
     if (port === kiln) {
       s.market.stations[port][good].stock -= units;
       const route = marketRoute(s, port, good);

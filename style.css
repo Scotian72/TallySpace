@@ -2004,3 +2004,20 @@ button:hover:not(:disabled) { border-color:#85d9db; }
  .council-chair h4,.council-chair details { grid-column:1/-1; }
  .council-chair .council-person { grid-row:2; }
 }
+
+/* Industrial accounts share the dossier typography. */
+.industrial-desk,.power-book {border:1px solid var(--line);border-left:4px solid var(--accent);padding:1rem;background:var(--panel);margin:1rem 0;overflow-wrap:anywhere}
+.industrial-desk article {background:#091424;padding:.85rem;border:1px solid var(--line);margin:.65rem 0}
+.industrial-desk .office-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:.6rem}
+.industrial-desk .power-warning {border-color:#f28464}
+.industrial-desk h3,.industrial-desk h4,.power-book strong {color:var(--gold);margin:.2rem 0}
+.industrial-desk details,.power-book .ap-facts {margin-top:.75rem}
+.industrial-desk summary {cursor:pointer;color:var(--accent)}
+.industrial-desk .btn-secondary,.power-book button {white-space:normal;min-height:44px;max-width:100%}
+.power-book dd.good {color:#7debb9}
+.power-book dd.bad {color:#ff9b87}
+@media(max-width:540px){
+  .industrial-desk,.power-book {padding:.65rem}
+  .industrial-desk .panel-head {flex-wrap:wrap}
+  .industrial-desk .controls button {width:100%}
+}

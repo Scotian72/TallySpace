@@ -14655,6 +14655,228 @@ function signYardSale(g,buyer,line=0) {
   return {kind:'sell',line,buyer,registry:v.line.work.registry,down:bid.down,total:bid.total};
 }
 
+function industrialAlly(g,id='consortium'){
+  g.factions.standing[id]=80;
+  const result=g.industrialAction('ally',id);
+  assert.ok(result.ok,result.message);
+  return g.powers.accounts[id];
+}
+
+test('PI1 early and corrupt saves recover without spending or an invented treaty',()=>{
+  const g=newTestGame(),raw=g.toSave(),cash=g.company.cash;
+  delete raw.powers;
+  const restored=GameSession.fromSave(raw);
+  assert.equal(restored.powers.pact,null);
+  assert.equal(restored.company.cash,cash);
+  assert.equal(restored.industrialAction('ally','consortium').ok,false);
+  const bad=restored.toSave();
+  bad.powers.accounts.union.cash=-100;
+  bad.powers.accounts.union.stock=Infinity;
+  bad.powers.pact={id:'bad',since:1};
+  bad.powers.transit={id:'union',units:12000};
+  const clean=GameSession.fromSave(bad);
+  assert.ok(clean.powers.accounts.union.cash>=0);
+  assert.ok(clean.powers.accounts.union.stock<=160);
+  assert.equal(clean.powers.transit,null);
+  assert.equal(clean.powers.pact,null);
+  assert.deepEqual(clean.getIndustrialView(),roundTrip(clean).getIndustrialView());
+});
+
+test('PI2 a funded shipment consumes real ore and cash, waits for refining and survives cancellation and reload',()=>{
+  let g=testOffice();
+  const p=g.outposts.project,port=p.port;
+  const supply=industrialAlly(g);
+  assert.ok(!g.industrialAction('ally','union').ok);
+  const cash=g.company.cash,treasury=supply.cash,ore=supply.stock;
+  assert.ok(g.industrialAction('once','consortium',port).ok);
+  const receipt=g.powers.transit;
+  assert.equal(g.company.cash,cash-receipt.cost);
+  assert.equal(supply.cash,treasury+receipt.cost);
+  assert.equal(supply.stock,ore-24);
+  assert.equal(p.accounts.totals.supplies>=receipt.cost,true);
+  assert.equal(g.industrialAction('once','consortium',port).ok,false);
+  assert.ok(g.industrialAction('leave','consortium').ok);
+  g=roundTrip(g);
+  workDays(g,8);
+  assert.equal(g.powers.accounts.consortium.supplied,0);
+  g=roundTrip(g);
+  workDays(g,1);
+  assert.equal(g.powers.transit,null);
+  assert.equal(g.powers.accounts.consortium.supplied,12);
+  assert.equal(g.powers.pact,null);
+  workDays(g,2);
+  assert.equal(g.powers.accounts.consortium.supplied,12);
+});
+
+test('PI3 standing orders wait for stock and working cash, and a break with the ally stops new purchases',()=>{
+  let g=testOffice();
+  const port=g.outposts.project.port;
+  const supplier=industrialAlly(g);
+  supplier.stock=5;
+  assert.ok(g.industrialAction('repeat','consortium',port).ok);
+  workDays(g,1);
+  assert.equal(g.powers.transit,null);
+  assert.match(g.powers.pact.status,/short/);
+  supplier.stock=120;
+  const cash=g.company.cash;
+  g.company.cash=10;
+  assert.ok(!g.industrialAction('once','consortium',port).ok);
+  assert.equal(supplier.stock,120);
+  g.company.cash=cash;
+  g=roundTrip(g);
+  workDays(g,1);
+  assert.ok(g.powers.transit);
+  const first=g.powers.accounts.consortium.lastSupply;
+  workDays(g,12);
+  assert.ok(!g.industrialAction('once','consortium',port).ok);
+  assert.equal(g.powers.accounts.consortium.lastSupply,first);
+  g.factions.standing.consortium=38;
+  workDays(g,1);
+  assert.equal(g.powers.pact,null);
+});
+
+test('PI4 a completed yard order is paid from allied cash and enlarges the buyer fleet exactly once',()=>{
+  let g=yardForSale();
+  const a=industrialAlly(g),port=g.outposts.project.port;
+  a.cash=1500000;
+  a.ships=3;
+  const order=signYardSale(g,'power-consortium');
+  const cash=g.company.cash;
+  a.cash=1000;
+  assert.ok(!g.designOfficeAction(port,order).ok);
+  a.cash=1500000;
+  assert.ok(!g.designOfficeAction(port,{...order,total:1}).ok);
+  officeDo(g,order);
+  assert.equal(a.cash,1500000-order.total);
+  assert.equal(a.ships,4);
+  assert.equal(g.company.cash,cash+order.total);
+  g=roundTrip(g);
+  assert.equal(g.powers.accounts.consortium.built,1);
+  assert.equal(g.designOffice.yards[port].sold,1);
+  assert.ok(!g.designOfficeAction(port,order).ok);
+  assert.deepEqual(fleetInvariants(g),[]);
+});
+
+test('PI5 buying from the alliance supplies a real yard without double spending local metal',()=>{
+  let g=testOffice();
+  openTestYard(g);
+  const p=g.outposts.project,port=p.port;
+  p.station.yardReserve=true;
+  const a=industrialAlly(g);
+  a.stock=120;
+  assert.ok(g.industrialAction('once','consortium',port).ok);
+  workDays(g,9);
+  g=roundTrip(g);
+  assert.equal(g.powers.racks[port].metals,12);
+  officeDo(g,{kind:'save',plan:testClass});
+  const order={kind:'ship',hull:'Icebird',name:'Mill Tender'};
+  const need=g.designOfficeView(port,order).ship.spec.metals;
+  g.outposts.project.stores.metals=need-12;
+  officeDo(g,order);
+  assert.equal(g.outposts.project.stores.metals,0);
+  assert.equal(g.powers.racks[port].metals,0);
+});
+
+test('PI6 a rival finishes an expired order while a player delivery pays only once',()=>{
+  const game=newTestGame();
+  const a=game.powers.accounts.consortium;
+  const before=a.cash;
+  game.powers.auction={buyer:'consortium',round:0,filled:false};
+  game.market.hold.parts={qty:12,cost:1400,since:game.day};
+  assert.ok(!game.industrialAction('parts','consortium').ok);
+  game.ship.location='halvorsen-deep';
+  const rival=roundTrip(game);
+  const standing=game.factions.standing.consortium;
+  const cash=game.company.cash;
+  const depot=game.market.stations['halvorsen-deep'].parts, stock=depot.stock;
+  assert.ok(game.industrialAction('parts','consortium').ok);
+  assert.equal(depot.stock,stock+12);
+  assert.equal(game.company.cash,cash+3600);
+  assert.equal(a.cash,before-3600);
+  assert.ok(game.factions.standing.consortium>standing);
+  assert.ok(!game.market.hold.parts);
+  assert.ok(!roundTrip(game).industrialAction('parts','consortium').ok);
+  rival.day=28;
+  play(rival,1);
+  assert.ok(rival.powers.bulletin.some(b=>b.message.includes('parts order')));
+  assert.equal(rival.market.hold.parts.qty,12);
+  assert.equal(rival.powers.accounts.consortium.aid,0);
+});
+
+function contestedSite(){
+  const game=testOffice();
+  const p=game.outposts.project;
+  game.day=120;
+  const race=game.outposts.races['veil-ridge'];
+  race.due=10;
+  race.claimed=true;
+  const a=game.powers.accounts.consortium;
+  a.settlement={port:'veil-ridge',filed:11,people:20};
+  a.ships=3;
+  a.cash=400000;
+  game.powers.round=4;
+  game.factions.standing.consortium=8;
+  p.station.nextWarning=game.day+1;
+  return game;
+}
+
+test('PI7 an industrial raid spends treasury cash and permits a ceasefire through reload',()=>{
+  let g=contestedSite();
+  workDays(g,1);
+  const port=g.outposts.project.port;
+  assert.equal(g.powers.accounts.consortium.cash,381500);
+  g=roundTrip(g);
+  assert.equal(g.outposts.project.station.threat?.power,'consortium');
+  assert.ok(!g.industrialAction('truce','union',port).ok);
+  const cash=g.company.cash;
+  assert.ok(g.industrialAction('truce','consortium',port).ok);
+  assert.equal(g.company.cash,cash-12500);
+  assert.equal(g.powers.accounts.consortium.cash,394000);
+  assert.equal(g.outposts.project.station.threat,null);
+  assert.equal(g.industrialAction('truce','consortium',port).ok,false);
+  g=roundTrip(g);
+  g.outposts.project.station.nextWarning=g.day+1;
+  g.powers.accounts.consortium.nextAttack=0;
+  workDays(g,1);
+  assert.ok(!g.outposts.project.station.threat.power);
+});
+
+test('PI8 ignoring a faction attack damages the station and delays growth without taking title',()=>{
+  let g=contestedSite();
+  workDays(g,1);
+  g=roundTrip(g);
+  const port=g.outposts.project.port;
+  const station=g.outposts.project.station;
+  workDays(g,station.threat.due-g.day);
+  assert.equal(station.breaches,1);
+  assert.ok(station.integrity<100);
+  assert.ok(g.outposts.projects[port]);
+  assert.ok(g.powers.accounts.consortium.sales>0);
+});
+
+test('PI9 a paid frontier concession grows only on a rival claim and survives reload',()=>{
+  let g=testOffice();
+  g.day=28;
+  const p=g.outposts.project.port;
+  g.outposts.races['veil-ridge'].due=14;
+  g.outposts.races['veil-ridge'].claimed=true;
+  for(const a of Object.values(g.powers.accounts)){
+    a.cash=850000;
+    a.offices=2;
+    a.ships=4;
+    a.stock=130;
+  }
+  workDays(g,1);
+  const owner=Object.keys(g.powers.accounts).find(id=>g.powers.accounts[id].settlement?.port==='veil-ridge');
+  assert.ok(owner);
+  assert.ok(g.powers.accounts[owner].spending>=156000);
+  assert.equal(g.powers.accounts[owner].settlement.people,0);
+  g=roundTrip(g);
+  workDays(g,84);
+  assert.ok(g.powers.accounts[owner].settlement.people>0);
+  assert.ok(!Object.values(g.powers.accounts).some(a=>a.settlement?.port===p));
+});
+
 test('YST1 a carrier pays from its own route account, takes one ship and cannot repeat the purchase',()=>{
   const g=yardForSale(), v=g.designOfficeView(), buyer='hornore-primary';
   const sale=signYardSale(g,buyer), before=g.getCompanyAccounts(buyer), cash=g.company.cash, fleet=g.fleet.length;
@@ -17498,6 +17720,52 @@ test('PIX4 actual intercepting hull is pictured, while the protected ship takes 
   assert.equal(protectedShip.integrity,before);
   assert.ok(battleScene(g,String).includes(guard.name));
   assert.equal(g.tacticalPlayback.friendlyLoss,guardStart-guard.integrity);
+});
+
+test('PI10 a staffed watch can defeat a faction squadron, costing the aggressor a hull',()=>{
+  const g=contestedSite(),p=g.outposts.project;
+  p.station.nextWarning=g.day+30;
+  const guard=g.getOutpostView().active.ships.find(x=>!x.guardBlocker);
+  assert.ok(guard);
+  assert.ok(g.outpostAction('guard',guard.id).ok);
+  for(let i=0;i<14 && !g.getOutpostView().active.station.strength;i++)workDays(g,1);
+  const strength=g.getOutpostView().active.station.strength;
+  p.station.nextWarning=g.day+1;
+  workDays(g,1);
+  assert.ok(strength>=p.station.threat.strength,'watch '+strength+' vs '+p.station.threat.strength);
+  workDays(g,p.station.threat.due-g.day);
+  assert.equal(p.station.repelled,1);
+  assert.equal(g.powers.accounts.consortium.ships,2);
+});
+
+test('PI11 three hull sales attract outside industrial bids, subject to standing and funds',()=>{
+  const g=yardForSale(),port=g.outposts.project.port;
+  const a=g.powers.accounts.union;
+  Object.assign(a,{ships:2,cash:1100000});
+  g.factions.standing.union=55;
+  const quote=()=>g.designOfficeView(port,{line:0}).bids.find(b=>b.power==='union');
+  assert.ok(!quote());
+  g.designOffice.yards[port].sold=3;
+  assert.ok(quote());
+  g.factions.standing.union=54;
+  assert.ok(!quote());
+  g.factions.standing.union=55;
+  const open=quote();
+  industrialAlly(g,'union');
+  assert.ok(quote().total>open.total);
+  a.cash=50000;
+  assert.ok(!quote());
+});
+
+test('PI12 a local shortage raises a posted tender and a restock cannot reprice it on reload',()=>{
+  const g=newTestGame();
+  g.day=28;
+  for(const m of Object.values(g.market.stations))m.parts.stock=0;
+  play(g,1);
+  const q=g.getIndustrialView().auction;
+  assert.ok(q.price>3300 && q.price<=3600);
+  g.market.stations[q.home].parts.stock=400;
+  assert.equal(roundTrip(g).getIndustrialView().auction.price,q.price);
 });
 
 const suites=process.argv.find(x=>x.startsWith('--suites='))?.slice(9).split(',');
