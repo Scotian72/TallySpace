@@ -818,7 +818,7 @@ export function setAssignment(s, id, shipId) {
   }, s.day);
   Object.assign(entry.orders, { hold: false, sendTo: null, dispatch: null });
   entry.jobOffers = [];
-  return s.say(`${entry.ship.name} is assigned to ${short(route.from)} → ${short(route.to)}. The captain will return empty for further loads.`);
+  return s.say(`${entry.ship.name} is assigned to ${short(route.from)} → ${short(route.to)}. The captain checks for freight on the way back when authorized.`);
 }
 
 export function officeBidQuote(s, routeId, entryId) {
@@ -933,6 +933,7 @@ export function dispatchAssigned(s, route, entry) {
   const { contract, booking, tender, escortCost, escort, provisions } = plan;
   if (!contract) {
     Fleet.launchFleetLeg(s, entry, plan);
+    if (Fleet.bookOnWay(s, entry)) return;
     Fleet.report(s, entry, `Flying empty to ${short(plan.to)} for the ${short(route.to)} freight route.`, false);
     return;
   }
@@ -967,7 +968,7 @@ function assignmentView(s, route, state) {
   };
   return {
     current: entry && { ...accounts(assignment, entry.ship.fuel), name: entry.ship.name,
-      status: planAssignedLeg(s, route, entry).blocker ?? (entry.ship.location === route.from ? 'Ready to load on the next day.' : 'Ready to sail empty toward pickup.') },
+      status: planAssignedLeg(s, route, entry).blocker ?? (entry.ship.location === route.from ? 'Ready to load on the next day.' : 'Ready to sail toward pickup.') },
     previous: lastAssignment && accounts(lastAssignment, lastAssignment.closingFuel),
     candidates: state.competition.owner === 'company' && !assignment
       ? s.fleet.map((entry) => ({ id: entry.id, name: entry.ship.name, blocker: assignmentBlocker(s, route, entry) })) : []

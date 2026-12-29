@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.22)
+## 1. Where things stand (v3.7.23)
+
+[Freight on the way](POSITIONING-v3.7.23.md) lets independent captains pick up small loads without changing course. Keep main-route reliability and income from these shipments separate when comparing assignments.
 
 [The career retest](BALANCE-v3.7.22.md) covers specialist rates, recovery after default, fleet purchasing and supply delegation. Next, measure solo outlaw viability, dedicated cruiser patrol income and how often companies change regions deliberately. Keep automatic spending opt-in.
 

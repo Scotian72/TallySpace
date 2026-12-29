@@ -4168,9 +4168,12 @@ test('CS19 a standing ore assignment ships successive batches while the flagship
   g.getSuccessChance = () => 100;
   play(g, 1);
   assert.equal(e.ship.travelPlan?.to, ore.from);
-  assert.equal(e.ship.activeContract, null);
+  assert.ok(e.ship.activeContract?.backload > 0);
+  assert.equal(e.ship.activeContract.destination, ore.from);
+  assert.equal(g.supplyChain.oreRouteDeliveries, 0);
   assert.notEqual(g.ship.location, ore.from);
-  for (let i = 0; i < 14 && !e.ship.activeContract; i += 1) play(g, 1);
+  for (let i = 0; i < 14 && e.ship.activeContract?.id !== 'CB-1-ore'; i += 1) play(g, 1);
+  assert.ok(e.totals.backloadIncome > 0);
   assert.equal(e.ship.activeContract?.id, 'CB-1-ore');
   assert.equal(e.ship.activeContract.payout, CINDER_CHAIN.oreRoute.pay);
   assert.equal(g.supplyChain.current.regular, true);
@@ -5909,6 +5912,110 @@ function earnFleetSupplyLane(game, id = 'vesta') {
   assert.equal(game.bidDemandRoute(id, 'discount').ok, true);
 }
 
+function positioningGame(seed=3) {
+  const g=newFleetCommandGame({seed,shipCount:2});
+  g.setupChoices.tiered=true;
+  const e=g.fleet[0];
+  assert.ok(g.setFleetOrder(e.id,'risk','steady').ok);
+  assert.ok(g.setFleetOrder(e.id,'sendTo','arclight-yard').ok);
+  return g;
+}
+
+test('BL1 a part load shares a committed leg, reserves funds and pays exactly once after reload',()=>{
+  let g=positioningGame();
+  const empty=roundTrip(g),id=g.fleet[0].id;
+  assert.ok(empty.setFleetOrder(id,'backload','off').ok);
+  play(empty,1);
+  play(g,1);
+  const e=g.fleet[0],load=e.ship.activeContract,control=empty.fleet[0];
+  assert.ok(load?.backload>0 && load.boardHold>=load.backload);
+  assert.ok(load.cargoUnits<=fleetView(g,e).getCargoCapacity());
+  assert.equal(e.ship.travelPlan.totalDays,control.ship.travelPlan.totalDays);
+  assert.equal(e.ship.travelPlan.to,load.destination);
+  assert.equal(e.ship.fuel,control.ship.fuel);
+  assert.equal(e.totals.costs,control.totals.costs);
+  assert.equal(e.totals.income,control.totals.income);
+  assert.equal(control.ship.activeContract,null);
+  g=roundTrip(g);
+  assert.equal(g.fleet[0].ship.activeContract.boardHold,load.boardHold);
+  for(let i=0;i<10&&g.fleet[0].ship.travelPlan;i++)play(g,1);
+  const done=roundTrip(g).fleet[0];
+  assert.equal(done.ship.location,'arclight-yard');
+  assert.equal(done.orders.hold,true);
+  assert.equal(done.totals.income,load.backload);
+  assert.equal(done.totals.backloadIncome,load.backload);
+  assert.equal(done.ship.activeContract,null);
+  assert.deepEqual(fleetInvariants(g),[]);
+});
+
+test('BL2 captains honour work focus, approval orders, capacity and buyer funding',()=>{
+  for(const rule of ['approval','focus','allow','full','broke']){
+    const g=positioningGame(),e=g.fleet[0];
+    if(rule==='approval')assert.ok(g.setFleetOrder(e.id,'authority','approval').ok);
+    if(rule==='focus'||rule==='allow')assert.ok(g.setFleetOrder(e.id,'focus','Passenger').ok);
+    if(rule==='allow')assert.ok(g.setFleetOrder(e.id,'backload','allow').ok);
+    if(rule==='full')g.getCargoCapacity=()=>7;
+    if(rule==='broke'){
+      const generate=g.contractBoard.generateContract.bind(g.contractBoard);
+      g.contractBoard.generateContract=(...args)=>({...generate(...args),companyId:null});
+      g.boardFunds['port:reach']={balance:0,day:g.day+1};
+    }
+    play(g,1);
+    assert.ok(e.ship.travelPlan,rule);
+    assert.equal(!!e.ship.activeContract?.backload,rule==='allow',rule);
+  }
+});
+
+test('BL3 paid returns on an earned lane credit its accounts without counting another main delivery',()=>{
+  let g=newDemandGame({ownEscort:true,seed:1});
+  g.setupChoices.tiered=true;
+  earnFleetSupplyLane(g);
+  assert.ok(g.assignDemandRoute('vesta',g.fleet[0].id).ok);
+  play(g,1);
+  for(let i=0;i<10&&!g.demand.vesta.receipt;i++)play(g,1);
+  play(g,1);
+  const c=g.fleet[0].ship.activeContract;
+  assert.ok(c?.backload);
+  const {income,units}=g.demand.vesta.assignment;
+  g=roundTrip(g);
+  for(let i=0;i<10&&g.fleet[0].ship.travelPlan;i++)play(g,1);
+  assert.equal(g.fleet[0].ship.location,'new-canaan');
+  assert.equal(g.demand.vesta.assignment.income,income+c.backload);
+  assert.equal(g.demand.vesta.assignment.units,units);
+  assert.deepEqual(Demand.demandProblems(g),[]);
+});
+
+test('BL4 a failed side load pays nothing, releases escrow and still checks in at the ordered port',()=>{
+  const g=positioningGame(2);
+  play(g,1);
+  const e=g.fleet[0],c=e.ship.activeContract;
+  assert.ok(c?.boardHold>0);
+  assert.equal(c.advance,0);
+  for(let i=0;i<10&&e.ship.travelPlan;i++)play(g,1);
+  assert.equal(e.ship.location,'arclight-yard');
+  assert.equal(e.jobs.failed,1);
+  assert.equal(e.orders.hold,true);
+  assert.equal(e.totals.income,0);
+  assert.equal(c.boardHold,undefined);
+  assert.equal(e.ship.activeContract,null);
+});
+
+test('BL5 a rejected load leaves the crew, navigation and world rolls alone',()=>{
+  const auto=positioningGame(3),off=positioningGame(3);
+  for(const g of [auto,off]){
+    g.getSuccessChance=()=>10;
+  }
+  assert.ok(off.setFleetOrder(off.fleet[0].id,'backload','off').ok);
+  play(auto,1);
+  play(off,1);
+  assert.equal(auto.fleet[0].ship.activeContract,null);
+  assert.deepEqual(auto.fleet[0].ship.travelPlan,off.fleet[0].ship.travelPlan);
+  assert.deepEqual(auto.rng.getState(),off.rng.getState());
+  assert.deepEqual(auto.reachRng.getState(),off.reachRng.getState());
+  assert.equal(auto.contractBoard.nextId,off.contractBoard.nextId);
+  assert.deepEqual(auto.boardFunds,off.boardFunds);
+});
+
 test('DF1 earned standing freight launches on the second ship, survives reload and charges the real broker', () => {
   let g = newDemandGame({ ownEscort: true });
   const id = g.fleet[0].id;
@@ -5919,6 +6026,7 @@ test('DF1 earned standing freight launches on the second ship, survives reload a
   g.getFleetShip(id).lastCallDay = g.day + 8;
   const before = { ...g.getFleetShip(id).totals };
   assert.equal(g.assignDemandRoute('vesta', id).ok, true);
+  assert.ok(g.setFleetOrder(id, 'backload', 'off').ok); // explicit empty-return control
   assert.match(g.fleetCommandAction('ship-dispatch', id, 'arclight-yard', 'hold').message, /regular route/);
   assert.equal(g.travel('arclight-yard').ok, true);
   const terms = g.demand.vesta.competition.fee;
@@ -10494,6 +10602,8 @@ test('CW1 a freight company can add security work, sell the freighter and keep t
   let g = newFleetCommandGame({ seed: 1001, shipCount: 3, hulls: ['mule', 'warden'] });
   const [freighter, escort] = g.fleet;
   const captain = escort.ship.captain.name;
+  // Keep the original pure focus comparison free of extra work between jobs.
+  assert.ok(g.setFleetOrder(freighter.id, 'backload', 'off').ok);
   assert.ok(g.setFleetOrder(freighter.id, 'focus', 'freight').ok);
   assert.ok(g.setFleetOrder(escort.id, 'focus', 'security').ok);
   assert.ok(g.setFleetOrder(freighter.id, 'hold', false).ok);
@@ -15734,6 +15844,8 @@ test('RX4 unfunded rounds refuse booking and recalling a loaded freighter refund
 test('RX5 a funded rival branch wins the highest-rate company lane and the same ship finds paid work elsewhere', () => {
   let game = newRouteLossGame();
   const [{ id }] = game.fleet;
+  // Measure the fallback circuit in isolation, with empty positioning legs.
+  assert.ok(game.setFleetOrder(id, 'backload', 'off').ok);
   const proposed = game.getDemandView().filter(({ competition }) => competition.owner === 'company')
     .sort((a, b) => b.competition.fee - a.competition.fee);
   assert.equal(proposed[0].id, 'kilnfood');

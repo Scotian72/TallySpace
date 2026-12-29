@@ -293,6 +293,17 @@ function chanceClass(chance) {
   return chance >= 75 ? 'good' : chance >= 55 ? 'warn' : 'bad';
 }
 
+function onWayControl(entry, disabled) {
+  const choices = [['focus','Match work focus'], ['allow','Allow outside focus'], ['off','Fly empty']];
+  return `<label>Freight on the way
+    <select data-action="fleet-order" data-ship="${esc(entry.id)}" data-field="backload" ${disabled ? 'disabled' : ''}>
+      ${choices.map(([key,label]) => `<option value="${key}" ${entry.orders.backload === key ? 'selected' : ''}>${label}</option>`).join('')}
+    </select>
+    <small>${entry.orders.authority === 'approval' ? 'Automatic loads paused while you approve jobs.' :
+      'Only on planned legs with no extra stops or days. Partial loads can offset costs even on a losing trip.'}
+      Earned so far · ${money(entry.totals.backloadIncome ?? 0)} before trip costs.</small></label>`;
+}
+
 export default class UIController {
   constructor() {
     this.el = (id) => document.getElementById(id);
@@ -1352,7 +1363,7 @@ export default class UIController {
       <p class="chain-ports">Ember Wells → Tern Kilns → Bellows Station</p>
       <section class="chain-ore-route" aria-label="${esc(CINDER_CHAIN.oreRoute.name)}">
         <h3>${esc(CINDER_CHAIN.oreRoute.name)}</h3>
-        <p>The captain collects each available ore tender at Ember Wells, delivers to Tern Kilns, then returns empty. Plate shipments go to a separate tender.</p>
+        <p>The captain collects each available ore tender at Ember Wells, delivers to Tern Kilns, then checks for paid freight on the return if authorized. Plate shipments go to a separate tender.</p>
         <p class="subtext">${money(CINDER_CHAIN.oreRoute.pay)} per full ore delivery on standing orders · ${CINDER_CHAIN.oreUnits} cargo space required${deliveries ? ` · ${deliveries} ore ${deliveries === 1 ? 'delivery' : 'deliveries'} made` : ''}</p>
         ${routeControls}
       </section>
@@ -1561,7 +1572,7 @@ export default class UIController {
       <details><summary>Operating costs</summary><div class="kv-grid">
         ${fact('Payroll', r.costs.wages)}${fact('Fuel purchased', r.costs.fuel)}${fact('Dock fees', r.costs.fees)}
         ${fact('Repairs', r.costs.repair)}${fact('Escort, tolls and other costs', r.costs.otherExpense)}
-      </div><p class="subtext">Includes waiting and empty returns. The fuel adjustment uses the station price at assignment. Hull purchase and company debt are outside these figures.</p></details>
+      </div><p class="subtext">Includes waiting, return costs and paid loads on the way. The fuel adjustment uses the station price at assignment. Hull purchase and company debt are outside these figures.</p></details>
     </section>`;
     return `<div class="earned-freight">
       ${current ? `${ledger(current, 'Assigned freight')}
@@ -1569,7 +1580,7 @@ export default class UIController {
       ${!current && route.competition.owner === 'company' ? `<div class="controls">${candidates.map(({ id, name, blocker }) => `<button type="button" class="btn-secondary"
         data-action="demand-assign" data-arg="${route.id}|${esc(id)}" ${blocked || blocker ? 'disabled' : ''} ${blocker ? `title="${esc(blocker)}"` : ''}>Assign ${esc(name)}</button>`).join('')}</div>
         ${candidates.filter(({ blocker }) => blocker).map(({ name, blocker }) => `<p class="subtext">${esc(name)} · ${esc(blocker)}</p>`).join('')}
-        <p class="subtext">${candidates.length ? 'The captain returns empty for funded loads and hires protection when required. The spending limit still applies.' : 'Add and staff a second ship at a shipyard to delegate this route.'}</p>` : ''}
+        <p class="subtext">${candidates.length ? 'The captain can pick up paid freight on the way back and hires protection when required. The spending limit still applies.' : 'Add and staff a second ship at a shipyard to delegate this route.'}</p>` : ''}
       ${previous ? `<details><summary>Last assignment · ${signed(previous.cash)} cash margin</summary>${ledger(previous, 'Last assignment')}</details>` : ''}
     </div>`;
   }
@@ -4782,6 +4793,7 @@ export default class UIController {
         ${entry && !group ? `<label>Independent captain’s work authority <select data-action="fleet-order" data-ship="${esc(id)}" data-field="authority" ${disabled || row.radio ? 'disabled' : ''}>
           ${Object.entries(COMMAND_AUTHORITY).map(([key, { label }]) => `<option value="${key}" ${entry.orders.authority === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}
         </select></label>
+        ${onWayControl(entry, disabled || row.radio)}
         <label>Job search <select data-action="fleet-order" data-ship="${esc(id)}" data-field="search" ${disabled || row.radio ? 'disabled' : ''}>
           <option value="local" ${entry.orders.search!=='broker'?'selected':''}>Free listings</option>
           <option value="broker" ${entry.orders.search==='broker'?'selected':''}>Broker · ${money(FLEET_RULES.brokerFee)} per search</option>
@@ -5168,6 +5180,7 @@ export default class UIController {
         <label>Captain’s authority${select('authority', Object.entries(COMMAND_AUTHORITY).map(([key, item]) => [key, item.label]), orders.authority)}</label>
         <label>Daily spending limit${select('spendLimit', captainSpendOptions(), orders.spendLimit ?? '')}</label>
         <label>Work${select('focus', focusOptionsFor(ship).map((f) => [f, focusLabel(f)]), orders.focus)}</label>
+        ${onWayControl(e, s.isOver || locksOrder('backload'))}
         <label>Job search${select('search', [['local','Free listings'],['broker','Broker · '+money(FLEET_RULES.brokerFee)+' per search']], orders.search)}
           <small>${FLEET_RULES.extraOffers} extra leads, charged even if none fit. Free listings only on approval orders. ${money(e.totals.brokerFees ?? 0)} paid to date.</small></label>
         <label>Risk${select('risk', Object.entries(RISK_POLICIES).map(([k, p]) => [k, `${p.label} (${p.minChance}%+ odds)`]), orders.risk)}</label>
