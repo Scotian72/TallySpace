@@ -104,6 +104,13 @@ export function settleTender(s, project, t, outcome, note) {
   note(`Tender ${t.id} · ${outcome} · delivered ${t.delivered}/${t.units} ${name(t.good)} · ${formatTallies(t.spent)} spent.`);
 }
 
+function awardBlocker(bid, cash, space, units) {
+  if (!bid) return 'That carrier is no longer bidding.';
+  if (bid.escrow > cash) return 'Fund the freight account first.';
+  if (space < units) return 'Not enough warehouse space.';
+  return null;
+}
+
 export function tenderAction(s, project, action, value, path, room, assign, note) {
   const book = project.tenders ??= newTenderBook();
   const [first, second] = String(value ?? '').split(':');
@@ -140,7 +147,8 @@ export function tenderAction(s, project, action, value, path, room, assign, note
   if (!t || t.phase !== 'open') return s.say('Choose an open tender.', false);
   if (action === 'tender-own') return assign(t, second);
   const bid = action === 'tender-award' && bidsFor(s, project, t, path).find(({ id }) => id === second);
-  if (!bid || bid.escrow > book.cash || room(t.good) < t.units) return s.say('The bid, warehouse space, or cash cover is unavailable.', false);
+  const issue = awardBlocker(bid, book.cash, room(t.good), t.units);
+  if (issue) return s.say(issue, false);
   Object.assign(t, { phase: 'pickup', firm: bid.id, fee: bid.fee, pace: bid.pace, escrow: bid.escrow, awarded: s.day, eta: s.day + 1 });
   book.cash -= bid.escrow;
   note(`${bid.firm} accepted tender ${t.id} with ${formatTallies(bid.escrow)} in escrow.`);
@@ -268,8 +276,11 @@ export function tenderView(s, project, path, room) {
   return { cash: book.cash, held: book.active.reduce((sum, t) => sum + t.escrow, 0),
     history: book.history.map((t) => ({ ...t, carrier: carrierName(t) })), funds: R.funds,
     origin: systemById[path[0]].short, posting: R.goods.map((good) => ({ good, lots: lotsFor(room(good)) })),
-    active: book.active.map((t) => ({ ...t, bids: bidsFor(s, project, t, path), room: room(t.good, t),
-      carrier: carrierName(t), location: systemById[path[t.step]]?.short })) };
+    active: book.active.map((t) => {
+      const space = room(t.good, t);
+      const bids = bidsFor(s, project, t, path).map(b => ({ ...b, blocker: awardBlocker(b, book.cash, space, t.units) }));
+      return { ...t, bids, room: space, carrier: carrierName(t), location: systemById[path[t.step]]?.short };
+    }) };
 }
 
 export function tenderProblems(project) {

@@ -27,7 +27,7 @@ export function readSettlement(c){
     stores:Object.fromEntries(goods.map(g=>[g,bounded(c.stores?.[g],100,opening?C.landing[g]:0)])),
     arrears:bounded(c.arrears,1e9),missing:goods.filter(g=>Array.isArray(c.missing)&&c.missing.includes(g)),
     spent:bounded(c.spent,1e12),earned:bounded(c.earned,1e12),lost:bounded(c.lost,1e6),
-    resignations:bounded(c.resignations,1e6),hardship:bounded(c.hardship,100),
+    resignations:bounded(c.resignations,1e6),relocated:bounded(c.relocated,1e6),hardship:bounded(c.hardship,100),
     shipped:bounded(c.shipped,1e9),paid:bounded(c.paid,1e12)
   };
 }
@@ -47,17 +47,22 @@ function resupply(s,id,c,need,spend,roll,available){
   const a=s.powers.accounts[id],home=INDUSTRIES[id].home;
   const wanted=goods.filter(g=>c.stores[g]<2*need[g])
     .sort((x,y)=>c.stores[x]/need[x]-c.stores[y]/need[y]);
-  if(!available || !wanted.length || a.stock<3 || !spend(C.relief))return;
+  if(!available || !wanted.some(g=>s.market.stations[home][g].stock && a.cash>=C.relief+midPrice(s,home,g)) ||
+    a.stock<3 || !spend(C.relief))return;
   a.stock-=3;
   const lost=roll.int(1,100)<=Math.max(3,13-available-a.offices);
   let space=16+4*available, units=0;
-  for(const g of wanted){
+  // Feed everyone before loading reserves. Plan the whole manifest even
+  // on a loss so a missing shipment costs exactly what it carried.
+  const loaded={...c.stores};
+  for(const months of [1,2])for(const g of wanted){
     const shelf=s.market.stations[home][g];
     const price=midPrice(s,home,g);
-    const qty=Math.min(space,shelf.stock,2*need[g]-c.stores[g],Math.floor(a.cash/price));
+    const qty=Math.min(space,shelf.stock,months*need[g]-loaded[g],Math.floor(a.cash/price));
     if(qty<=0 || !spend(qty*price))continue;
     shelf.stock-=qty;
     space-=qty;
+    loaded[g]+=qty;
     units+=qty;
     if(!lost)c.stores[g]+=qty;
   }
@@ -104,7 +109,9 @@ export function runSettlement(s,id,a,pay,invoice,available){
     if(spend(hires*C.hiring))c.staff+=hires;
   }
   const unsafe=trouble || c.health<60 || c.morale<=30;
-  c.hardship=unsafe?c.hardship+1:0;
+  // A staffed, paid and supplied clinic can break a spiral even while
+  // patients are recovering. Immigration stays closed until they're well.
+  c.hardship=trouble || distressed(c)?c.hardship+1:unsafe?Math.max(0,c.hardship-1):0;
   // Hold immigration when a small fleet cannot carry the next cohort's
   // provisions. Existing residents still need feeding after a hull loss.
   const room=16+4*available;
@@ -114,6 +121,13 @@ export function runSettlement(s,id,a,pay,invoice,available){
     return c.arrears?'unpaid wages':shortage?'shortages of '+c.missing.join(', '):'loss of workers and upkeep';
   }
   if(!unsafe && available){
+    // Fund passages home for surplus staff after a population contraction.
+    // Keep a hiring buffer and never send anyone away during a crisis.
+    const surplus=Math.min(3,c.staff-target(c.people)-3);
+    if(surplus>0 && spend(surplus*C.hiring)){
+      c.staff-=surplus;
+      c.relocated+=surplus;
+    }
     const sales=Math.min(12400,95*c.people,c.staff*310);
     invoice(a,sales);
     c.earned+=sales;

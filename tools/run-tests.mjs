@@ -12372,6 +12372,13 @@ test('CL6 outside colony freight reserves cash and warehouse space and pays on p
   play(game, 1);
   const bid = view().active[0].bids.findLast(({ escrow }) => escrow < 15000);
   assert.ok(bid);
+  assert.equal(bid.blocker,null);
+  assert.ok(game.outpostAction('tender-withdraw','').ok);
+  const issue=view().active[0].bids.find(b=>b.id===bid.id).blocker;
+  assert.match(issue,/Fund/);
+  assert.equal(game.outpostAction('tender-award',id+':'+bid.id).message,issue);
+  assert.equal(view().held,0);
+  assert.ok(game.outpostAction('tender-fund','15000').ok);
   assert.ok(game.outpostAction('tender-award', `${id}:${bid.id}`).ok);
   assert.equal(view().held, bid.escrow);
   assert.equal(game.getOutpostView().active.inbound.medicine, 6);
@@ -14853,6 +14860,182 @@ test('RS7 reserve bids are deterministic, money is capped and an exhausted colon
   p.station.threat={rival:'Red Winch Recovery',due:g.day+5,strength:49};
   const offer=g.getOutpostView().active.station.cover.find(b=>b.id==='consortium');
   assert.match(offer.blocker,/local relief/);
+});
+
+import { SURVEY_FUND as scoutTerms, INDUSTRIES as scoutSponsors } from '../src/data/powerIndustry.js';
+import { demands as rivalNeeds, runSettlement as runRivalTown } from '../src/engine/RivalSettlement.js';
+
+function scoutWorld(seed=11,round=35){
+  const g=newTestGame({seed});
+  for(let i=0;i<round;i++){
+    runPowerMonth(g);
+    advanceOutposts(g);
+  }
+  return g;
+}
+
+test('RS8 a funded expedition ties up a ship and costs supplies and cash without rolling player RNG',()=>{
+  const g=scoutWorld(11,31);
+  const noFlight=GameSession.fromSave(g.toSave());
+  const rng=g.rng.getState();
+  runPowerMonth(g);
+  noFlight.day=g.day;
+  runPowerDay(noFlight,{explore:false});
+  const flight=g.outposts.scouts.flight;
+  assert.ok(flight);
+  const a=g.powers.accounts[flight.id],other=noFlight.powers.accounts[flight.id];
+  assert.equal(other.cash-a.cash,scoutTerms.cost);
+  assert.equal(other.stock-a.stock,scoutTerms.stock);
+  assert.equal(a.cash,scoutSponsors[flight.id].cash+a.sales-a.spending);
+  const h=GameSession.fromSave(g.toSave());
+  assert.deepEqual(h.outposts.scouts.flight,flight);
+  for(let i=0;i<3;i++){
+    const prev=a.wins,ships=a.ships;
+    g.powers.auction=h.powers.auction=null; // isolate regular contracts from the parts tender
+    runPowerMonth(g);runPowerMonth(h);
+    assert.ok(a.wins-prev<=ships-1);
+  }
+  assert.deepEqual(g.outposts.scouts,h.outposts.scouts);
+  assert.deepEqual(g.rng.getState(),rng);
+  assert.equal(g.outposts.scouts.flight,null);
+  assert.equal(Object.keys(g.outposts.races).length,1);
+});
+
+test('RS9 independent filings lead to real towns without a player chart or site report',()=>{
+  const g=scoutWorld(),q=g.getIndustrialView().scouts.rows[0];
+  assert.equal(q.race.due-g.day,scoutTerms.filing);
+  const region=g.uncharted.regions[q.region.id];
+  assert.equal(region.charted,null);
+  assert.equal(g.outpostAction('file',q.port).ok,false);
+  for(let i=0;i<14;i++){runPowerMonth(g);advanceOutposts(g);}
+  assert.ok(g.outposts.races[q.port].claimed);
+  const owner=Object.keys(g.powers.accounts).find(id=>g.powers.accounts[id].settlement?.port===q.port);
+  assert.ok(owner);
+  const h=GameSession.fromSave(g.toSave());
+  assert.ok(h.powers.accounts[owner].settlement.people>0);
+  assert.equal(h.uncharted.regions[q.region.id].charted,null);
+  assert.deepEqual(checkPowers(h),[]);
+  h.uncharted.regions[q.region.id].charted=h.day;
+  advanceOutposts(h);
+  assert.ok(h.outposts.races[q.port].claimed);
+  const alternate=Object.keys(q.region.sites).find(p=>p!==q.port);
+  assert.ok(h.outposts.races[alternate].due>h.day);
+  for(const p of [q.port,alternate])h.uncharted.regions[q.region.id].surveyed[p]={day:h.day,observer:null};
+  assert.equal(h.outpostAction('file',q.port).ok,false);
+  assert.equal(h.outpostAction('file',alternate).ok,true);
+});
+
+test('RS10 an early claimant can win and a subsequent rival deadline cannot reset or take the project',()=>{
+  const g=scoutWorld(),q=g.getIndustrialView().scouts.rows[0];
+  const region=g.uncharted.regions[q.region.id];
+  region.charted=g.day;
+  region.surveyed[q.port]={day:g.day,observer:null};
+  advanceOutposts(g);
+  assert.equal(g.outpostAction('file',q.port).ok,true);
+  g.day=q.race.due;
+  advanceOutposts(g);
+  const h=GameSession.fromSave(g.toSave());
+  assert.equal(h.outposts.races[q.port].due,q.race.due);
+  assert.ok(h.outposts.projects[q.port]);
+  assert.equal(h.outposts.races[q.port].claimed,false);
+});
+
+test('RS11 a failed survey incurs its cost, waits before retry and cannot smuggle in an uncharted claim',()=>{
+  const g=scoutWorld(2);
+  assert.equal(g.outposts.scouts.failures,1);
+  assert.deepEqual(g.outposts.races,{});
+  assert.equal(g.outposts.scouts.next,g.day+scoutTerms.retry);
+  const raw=g.toSave();
+  raw.outposts.scouts.reports['cinder-veil']={id:'union',port:'veil-basin',sent:g.day};
+  raw.outposts.races['veil-basin']={claimed:true,rival:'Red Winch Recovery',due:10};
+  raw.outposts.scouts.flight={id:'unknown',sent:g.day,port:'veil-ridge'};
+  const h=GameSession.fromSave(raw);
+  assert.deepEqual(h.outposts.races,{});
+  assert.deepEqual(h.outposts.scouts,g.outposts.scouts);
+  runPowerMonth(h);
+  assert.equal(h.outposts.scouts.flight,null);
+  delete raw.outposts.scouts;
+  assert.deepEqual(GameSession.fromSave(raw).outposts.races,{});
+});
+
+test('RS12 purchased data transfers cash once and preserves the normal jump, survey and filing requirements',()=>{
+  const g=scoutWorld(),q=g.getIndustrialView().scouts.rows[0];
+  const a=g.powers.accounts[q.id],cash=g.company.cash,bank=a.cash;
+  const buy=(s=g)=>s.industrialAction('fix',q.id,q.port,q.receipt);
+  assert.equal(buy().ok,true);
+  assert.equal(g.company.cash,cash-q.price);
+  assert.equal(a.cash,bank+q.price);
+  const h=GameSession.fromSave(g.toSave());
+  assert.equal(buy(h).ok,false);
+  const row=h.surveyCharts.records[q.region.crossing];
+  assert.equal(row.fixes.length,1);
+  assert.equal(row.filed,null);
+  h.ship.location=q.region.staging;
+  assert.equal(h.fileSurveyChart(q.region.crossing).ok,false);
+  assert.equal(h.uncharted.regions[q.region.id].charted,null);
+  assert.equal(h.outpostAction('file',q.port).ok,false);
+});
+
+test('RS13 ally prices, reserve checks and distinct fixes are rechecked at purchase',()=>{
+  const g=scoutWorld(),q=g.getIndustrialView().scouts.rows[0];
+  const record=g.surveyCharts.records[q.region.crossing]={fixes:[{site:q.site,day:g.day,ship:'Ship',observer:'Mate'}],filed:null};
+  g.powers.pact={id:q.id,since:g.day,port:null,status:''};
+  assert.equal(g.industrialAction('fix',q.id,q.port,q.receipt).ok,false);
+  const next=g.getIndustrialView().scouts.rows[0];
+  assert.equal(next.price,scoutTerms.allied);
+  assert.notEqual(next.site,q.site);
+  g.company.cash=1;
+  assert.equal(g.industrialAction('fix',q.id,q.port,next.receipt).ok,false);
+  g.company.cash=40000;
+  assert.equal(g.industrialAction('fix',q.id,q.port,next.receipt).ok,true);
+  assert.equal(record.fixes.length,2);
+  g.ship.location=q.region.staging;
+  assert.equal(g.fileSurveyChart(q.region.crossing).ok,true);
+});
+
+test('RS14 one small convoy prioritises all four needs and pays to transfer surplus workers home',()=>{
+  const g=rivalTown(),a=g.powers.accounts.consortium,c=a.settlement;
+  Object.assign(c,{people:80,staff:40,health:65,hardship:5});
+  for(const k of townRules.goods){c.stores[k]=0;g.market.stations['halvorsen-deep'][k].stock=90;}
+  const need=Object.values(rivalNeeds(c)).reduce((v,n)=>v+n,0);
+  assert.ok(need<=20 && need*2>20);
+  const pay=(a,n)=>{a.cash-=n;return true;};
+  runRivalTown(g,'consortium',a,pay,()=>{},1);
+  assert.deepEqual(c.missing,[]);
+  assert.equal(c.shipped,20);
+  assert.equal(c.relocated,3);
+  assert.equal(c.staff,37);
+  assert.equal(c.hardship,0);
+  assert.ok(c.spent>=c.paid+3*townRules.hiring+townRules.upkeep+townRules.relief);
+});
+
+import { publicRace as surveyRace } from '../src/engine/RivalSurvey.js';
+
+test('RS15 late expeditions can fly past a rival claim, survey another site and return to file',()=>{
+  const territory='cinder-veil',g=newTerritoryGame({territory});
+  const t=g.outposts.scouts.reports[territory]={sent:scoutTerms.start,id:'union',port:'veil-basin',sold:false};
+  const race=surveyRace(t);
+  g.day=race.due+7;
+  g.outposts.races[t.port]={...race,claimed:true};
+  const bot=new AutoplayBot({territory,snapshot:g.toSave(),seed:1234,exerciseOutpost:true});
+  const result=bot.run(24),h=bot.session;
+  assert.deepEqual(result.invariantFailures,[]);
+  assert.ok(h.uncharted.regions[territory].returned);
+  assert.ok(h.outposts.projects['veil-ridge']);
+  assert.ok(h.outposts.races[t.port].claimed);
+});
+
+test('RS16 a player arriving during a rival flight keeps the original local deadlines',()=>{
+  const g=scoutWorld(11,32);
+  const target=g.outposts.scouts.flight.port;
+  const r=UNCHARTED.find(spec=>Object.hasOwn(spec.sites,target));
+  g.uncharted.regions[r.id].charted=g.day;
+  advanceOutposts(g);
+  const due=g.outposts.races[target].due;
+  for(let i=0;i<3;i++){runPowerMonth(g);advanceOutposts(g);}
+  assert.equal(g.outposts.races[target].due,due);
+  assert.equal(g.outposts.scouts.reports[r.id],undefined);
+  assert.equal(g.outposts.scouts.flight,null);
 });
 
 test('PI1 early and corrupt saves recover without spending or an invented treaty',()=>{

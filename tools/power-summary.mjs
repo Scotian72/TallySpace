@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { INDUSTRIES } from '../src/data/powerIndustry.js';
-const [root='../QA-Factions/careers27',csv]=process.argv.slice(2);
+const [root='../QA-Factions/careers28',csv]=process.argv.slice(2);
 const files=fs.readdirSync(root);
 const all=files.filter(f=>/^\d+\.json$/.test(f)).map(f=>JSON.parse(fs.readFileSync(root+'/'+f))).sort((a,b)=>a.id-b.id);
 const keys=Object.keys(INDUSTRIES);
@@ -15,7 +15,7 @@ function median(values){
 }
 const fieldNames=['ships','cash','wins','openings','failures','shortMonths','reliefUsed','people','staff','arrears'];
 const rows=[['career','seed','policy','variant','elapsed','outcome','balance_GT','wages_due_GT','ships','HQ_day','third_ship_day',
-  'rival_day','station_day','pact_day','first_investor','minimum_active','active_towns','abandonments','guard_hires','guard_fees_GT',
+  'rival_day','station_day','pact_day','first_investor','minimum_active','active_towns','abandonments','guard_hires','guard_fees_GT','surveys','failed_surveys',
   ...keys.flatMap(id=>fieldNames.map(f=>id+'_'+f))]];
 for(const r of all){
   const {id,milestones:m,end:e,accounts}=r;
@@ -27,7 +27,7 @@ for(const r of all){
   }
   rows.push([id,r.seed,r.profile,r.variant,e.elapsed,e.elapsed===r.days?'horizon':r.reason,e.cash,e.arrears,e.ships,m.hq,m.ship3,
     m.rival,e.station,m.pact,r.first,r.minimum,count(Object.values(accounts),a=>a.settlement?.people),
-    sum(Object.values(accounts),a=>a.failures),r.economy.hired,r.economy.coverFees,
+    sum(Object.values(accounts),a=>a.failures),r.economy.hired,r.economy.coverFees,Object.keys(r.scouts?.reports??{}).length,r.scouts?.failures??0,
     ...keys.flatMap(k=>fieldNames.map(f=>accounts[k][f]??accounts[k].settlement?.[f]??0))]);
 }
 const full=all.filter(r=>r.end.elapsed===r.days);
@@ -50,6 +50,7 @@ console.log({activeLow:Math.min(...all.map(r=>r.minimum)),opened:sum(powers,a=>a
   closed:sum(powers,a=>a.failures),hit:count(all,r=>Object.values(r.accounts).some(a=>a.failures)),
   occupied:count(powers,a=>a.settlement?.people),short:sum(powers,a=>a.shortMonths),
   hires:sum(all,r=>r.economy.hired),fees:sum(all,r=>r.economy.coverFees),
+  surveys:sum(all,r=>Object.keys(r.scouts?.reports??{}).length),failedSurveys:sum(all,r=>r.scouts?.failures),
   seedCount:new Set(all.map(r=>r.seed)).size});
 if(csv){
   assert.equal(files.some(f=>f.endsWith('.error')),false);

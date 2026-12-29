@@ -3,6 +3,7 @@ import { serviceExperience } from './CrewCareer.js';
 import { choosePolicy, stockPolicy } from './ResourcePlan.js';
 import { OUTPOST_RULES as R, OUTPOST_SITES } from '../data/frontierOutpost.js';
 import { UNCHARTED } from '../data/uncharted.js';
+import { newScouts, loadScouts, publicRace } from './RivalSurvey.js';
 import { VOYAGE_STORES } from '../data/shipOperations.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { systemById, laneDays } from '../data/systems.js';
@@ -51,18 +52,26 @@ function blueprint(port) {
 }
 
 export const newOutposts = () => ({
-  races: {}, projects: {}, selected: null,
+  races: {}, scouts:newScouts(), projects: {}, selected: null,
   get project() { return this.projects[this.selected] ?? null; }
 });
 
-export function saveOutposts({ races, projects, selected }) {
-  return { races, projects: Object.fromEntries(Object.entries(projects).map(([port, { networkInbound, freightReturns, ...project }]) => [port, project])), selected };
+export function saveOutposts({ races, scouts, projects, selected }) {
+  return { races, scouts, projects: Object.fromEntries(Object.entries(projects).map(([port, { networkInbound, freightReturns, ...project }]) => [port, project])), selected };
 }
 
 export function loadOutposts(s, raw, toCrew) {
   const book = newOutposts();
+  book.scouts=loadScouts(s,raw?.scouts);
   for (const [port, spec] of Object.entries(groups)) {
     const race = raw?.races?.[port];
+    const scout=book.scouts.reports[spec.id];
+    if(scout?.port===port){
+      const filing=publicRace(scout);
+      filing.claimed=Boolean(race?.claimed && filing.due<=s.day);
+      book.races[port]=filing;
+      continue;
+    }
     const due = dayValue(race?.due, s.day + R.claimDays + R.rivalSpacing * Object.keys(spec.sites).length);
     if (due && spec.rivals.includes(race.rival) && s.uncharted.regions[spec.id].charted)
       book.races[port] = { due, rival: race.rival, claimed: Boolean(race.claimed && s.day >= due) };
@@ -643,11 +652,11 @@ export function feedOutpostCrew(s, entry) {
 export function openSiteRace(s, spec) {
   if (!s.uncharted.regions[spec.id].charted) return;
   const ports = Object.keys(spec.sites);
-  const firstContact = !s.outposts.races[ports[0]];
+  const firstContact = ports.find(port=>!s.outposts.races[port]);
   ports.forEach((port, index) => {
     s.outposts.races[port] ??= { rival: spec.rivals[index % spec.rivals.length], due: s.day + R.claimDays + index * R.rivalSpacing, claimed: false };
   });
-  if (firstContact) s.log(`${s.outposts.races[ports[0]].rival} is scouting ${nameOf(ports[0])}. Earliest rival filing is day ${s.outposts.races[ports[0]].due}.`);
+  if (firstContact) s.log(`${s.outposts.races[firstContact].rival} is scouting ${nameOf(firstContact)}. Filing on day ${s.outposts.races[firstContact].due}.`);
 }
 
 export function supplyRegionalYards(s) {
@@ -662,7 +671,7 @@ export function supplyRegionalYards(s) {
 export function advanceOutposts(s) {
   const book = s.outposts;
   for (const spec of UNCHARTED) {
-    if (!s.uncharted.regions[spec.id].charted) continue;
+    if (!s.uncharted.regions[spec.id].charted && !book.scouts.reports[spec.id]) continue;
     openSiteRace(s, spec);
     Object.keys(spec.sites).forEach((port) => {
       const race = book.races[port];

@@ -1,4 +1,4 @@
-// Read-only audit of the v3.7.27 rules. No test resources or state edits.
+// Read-only audit of the v3.7.28 rules. No test resources or state edits.
 // node tools/power-careers.mjs [concurrency] [elapsed days] [output dir] [optional id ...]
 import { INDUSTRIES } from '../src/data/powerIndustry.js';
 import fs from 'node:fs';
@@ -8,13 +8,15 @@ import { newDerelictGame } from './helpers.mjs';
 import Bot from '../src/testing/AutoplayBot.js';
 import Game from '../src/engine/GameSession.js';
 import { SHIP_CLASSES } from '../src/data/shipyard.js';
+import { TASK_FLEET_RULES, operatorHullLimit } from '../src/data/fleetCommand.js';
+import { hullClearance } from '../src/engine/Shipyard.js';
 import { industryProblems } from '../src/engine/Industry.js';
 import { businessProblems } from '../src/engine/CompanyEconomy.js';
 import { powerProblems } from '../src/engine/PowerIndustry.js';
 
 const profiles=['mixed','skiff','survey','recovery','outlaw','freight','security','miner','expansion','reckless'];
 const days=Number(process.argv[3]||7300);
-const root=process.argv[4]||'../QA-Factions/careers27';
+const root=process.argv[4]||'../QA-Factions/careers28';
 
 const roles=['dockside-engineer','ex-navy-officer','corporate-defector'];
 const friends=['engineer','navigator','medic','security','pilot','science','security','medic','engineer','science'];
@@ -45,8 +47,14 @@ function expand(bot,milestones,issues) {
     if(s.day>=check && s.currentSystem.yard && s.company.cash>200000 && s.fleet.length<4 &&
         s.fleet.every(e=>e.ship.captain && e.crew.length>=e.ship.minCrew)) {
       check=s.day+21;
-      const offers=s.getShipMarket().filter(o=>o.condition>=72&&o.price+100000<s.company.cash).sort((a,b)=>a.price-b.price);
+      const needsCharter=s.fleet.length+1>=operatorHullLimit(s.fleetCommand.chartered);
+      const buffer=100000+(needsCharter?TASK_FLEET_RULES.charterPrice:0);
+      const offers=s.getShipMarket().filter(o=>o.condition>=72&&o.price+buffer<s.company.cash &&
+        !hullClearance(s,SHIP_CLASSES[o.classId].design)).sort((a,b)=>a.price-b.price);
+      if(needsCharter && offers.length && !s.getFleetCommandView().charterBlocker &&
+         s.fleetCommandAction('charter').ok)milestones.charter=s.day;
       for(const o of offers){
+        if(s.quoteFleetShip(o).outrightBlocker)continue;
         const r=s.buyUsedForFleet(o.id,false);
         if(r.ok){milestones['bought'+(1+s.fleet.length)]=s.day;break;}
         count(issues,'buy '+r.message);
@@ -117,7 +125,8 @@ function play(id){
       if(front.returned || (s.day>=2126&&!s.currentSystem.wild)){
         if(!front.returned)return regular();
         if(profile==='survey')return regular();
-        if(!s.outposts.project && front.surveyed['veil-basin'])op('file','veil-basin');
+        const site=front.base??'veil-basin';
+        if(!s.outposts.project && front.surveyed[site] && !s.outposts.races[site]?.claimed)op('file',site);
         const v=s.getOutpostView().active;
         if(v){
           milestones.claim??=s.day;
@@ -139,7 +148,9 @@ function play(id){
           const t=v.tenders;
           if(s.company.cash>120000 && t.cash<12000)op('tender-fund',Math.max(...t.funds));
           for(const x of t.active.filter(x=>x.phase==='open')){
-            const b=x.bids.find(y=>!y.blocker);
+            if(!x.bids.length)continue;
+            const current=s.getOutpostView().active.tenders.active.find(t=>t.id===x.id);
+            const b=current?.bids.find(y=>!y.blocker);
             if(b)op('tender-award',x.id+':'+b.id);
           }
           if((!v.supplierCount || !v.station?.opened || s.day%7===0) && t.active.length<3&&s.company.cash>120000)for(const x of t.posting.sort((a,b)=>Math.max(0,...b.lots)-Math.max(0,...a.lots))){
@@ -221,12 +232,14 @@ function play(id){
     const loaded=Game.fromSave(JSON.parse(JSON.stringify(s.toSave())));
     assert.equal(loaded.company.cash,end.cash);
     assert.equal(loaded.fleet.length,s.fleet.length);
+    assert.deepEqual(loaded.outposts.scouts,s.outposts.scouts);
+    assert.deepEqual(loaded.outposts.races,s.outposts.races);
     assert.deepEqual(loaded.powers,s.powers);
     for(const [k,a] of Object.entries(loaded.powers.accounts))
       assert.equal(a.cash,INDUSTRIES[k].cash+a.sales-a.spending,k+' treasury');
   }catch(err){flags.push(err.message.slice(0,450))}
   save(path+'-end.save',s.toSave());
-  const result={...meta,end,milestones,issues,reason:s.endReason,first,minimum,flags,ms:Date.now()-t,accounts:s.powers.accounts};
+  const result={...meta,scouts:s.outposts.scouts,end,milestones,issues,reason:s.endReason,first,minimum,flags,ms:Date.now()-t,accounts:s.powers.accounts};
   save(path+'.json',result);
   return [id,profile,s.day,s.company.cash,report.stopReason,flags.length,result.ms];
 }

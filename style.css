@@ -2037,6 +2037,11 @@ button:hover:not(:disabled) { border-color:#85d9db; }
 .station-defence article button {width:100%}
 .settlement-intel { margin: .65rem 0; padding: .65rem; border-left: 3px solid #74cbbe; background: #101d2b; overflow-wrap: anywhere; }
 .settlement-intel h4 { margin: 0; color: #e7ebb9; }
+.prospect-desk { margin: .9rem 0; padding-top: .5rem; border-top: 1px solid #375068; }
+.settlement-intel.prospect { border-color: #eeb660; background: #172435; }
+.prospect .eyebrow { color: #efc989; white-space: normal; }
+.prospect button { max-width: 100%; white-space: normal; }
+.prospect h4 { font-size: 1.05rem; margin-top: .3rem; }
 .rival-stores { display: grid; gap: .35rem; grid-template-columns: repeat(auto-fit, minmax(min(6rem,100%),1fr)); }
 .rival-stores div { background: #182a3a; padding: .4rem; text-transform: capitalize; }
 .rival-stores strong { display: block; font-variant-numeric: tabular-nums; }

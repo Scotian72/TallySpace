@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.27)
+## 1. Where things stand (v3.7.28)
+
+[Independent rival surveys](RIVAL-EXPLORATION-v3.7.28.md) open a claim race at one site in a region before player arrival. Next, test whether factions can sustain a second settlement with a shared supply fleet and whether abandoned claims should return to auction.
 
 [Rival settlements](RIVAL-SETTLEMENTS-v3.7.27.md) now buy provisions, employ workers, lose residents and abandon sites. Compare the cost of holding several settlements under a single sponsor before lifting the current limit of one.
 

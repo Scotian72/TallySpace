@@ -20,6 +20,11 @@ export const POLICY = {
   armistice: 180, inventory: 160, dockCapacity: 36
 };
 
+export const SURVEY_FUND = {
+  start: 28*32+1, transit: 28*3, filing: 112, interval: 28*23, retry: 28*6,
+  cost: 16500, stock: 12, price: 1800, allied: 900
+};
+
 // Costs are per 28-day industrial round. The original concession price
 // includes a landing party, provisions and one period of contingency stock.
 export const CONCESSION = {

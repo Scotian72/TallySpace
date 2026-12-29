@@ -8,6 +8,7 @@ import { COMPANY_SITE } from '../data/companyDevelopment.js';
 import { MINING_RULES } from '../data/mining.js';
 import { standingWith, changeFaction, factionView, ownerOf } from './Factions.js';
 import { chartKnown } from './Contacts.js';
+import { scoutRound, scoutView, buyFix, loadScouts, publicRace } from './RivalSurvey.js';
 import { reserveBalance } from './CashPlan.js';
 import { buyBlocker, deliverGoods, holdUsed, normalStock, quote, receiveStock, reservedFor, sellBlocker, settleCargoSale } from './Trade.js';
 import { record } from './FrontierAccounts.js';
@@ -107,13 +108,13 @@ function invoice(a, value){
 }
 
 function siteRace(s, ids){
-  // A concession can only build on a claim the player already let go.
+  // Order by filing date so a reload cannot change the next auction.
   const taken=new Set(Object.values(s.powers.accounts).map(a=>a.settlement?.port));
-  const site=Object.keys(s.outposts.races).find(port=>s.outposts.races[port].claimed &&
+  const site=Object.keys(s.outposts.races).sort((x,y)=>s.outposts.races[x].due-s.outposts.races[y].due || (x<y?-1:x>y?1:0)).find(port=>s.outposts.races[port].claimed &&
     !taken.has(port) && !s.outposts.projects[port]);
   if(!site)return;
-  const bids=ids.map(id=>({id,a:s.powers.accounts[id]})).filter(({a})=>!a.settlement && !a.claims &&
-    s.day>=a.retry && a.ships>=2 && a.offices && a.cash>=R.outlay+R.floor+40000 && a.stock>=24 && a.lastNet>0)
+  const bids=ids.map(id=>({id,a:s.powers.accounts[id]})).filter(({a,id})=>!a.settlement && !a.claims &&
+    s.day>=a.retry && freeShips(s,id)>=2 && a.offices && a.cash>=R.outlay+R.floor+40000 && a.stock>=24 && a.lastNet>0)
     .map(b=>({...b,score:bidScore(s,b.id,site)})).sort((x,y)=>y.score-x.score);
   if(!bids.length)return;
   const {id,a}=bids[0];
@@ -152,7 +153,11 @@ function buyService(s,book){
     report(s,title(seller)+' filled the '+title(order.buyer)+' parts order for '+gt(price)+'.');
 }
 
-function industrialRound(s){
+function freeShips(s,id){
+  return Math.max(0,s.powers.accounts[id].ships-Number(onWatch(s,id))-Number(s.outposts.scouts.flight?.id===id));
+}
+
+function industrialRound(s,explore){
   const b=s.powers;
   buyService(s,b);
   b.round=period(s.day);
@@ -168,7 +173,7 @@ function industrialRound(s){
     const a=b.accounts[id];
     const market=new RNG((s.rng.seed ^ Math.imul(index,0x9e3779b1) ^ Math.imul(i+1,0x85ebca6b))>>>0).int(0,12);
     const value=(market<3?4800:market<8?11200:15700) + 450*Math.min(6,local[id]);
-    const available=Math.max(0,a.ships-(onWatch(s,id)?1:0));
+    const available=freeShips(s,id);
     const units=Math.min(available,Math.floor(a.stock/6));
     const hub=a.settlement?.people && !distressed(a.settlement)?2:0;
     return Array.from({length:units},(_,n)=>({id,value,score:market+2*a.offices-n*3+hub}));
@@ -202,7 +207,7 @@ function industrialRound(s){
     }
     if(settlement && s.day>=settlement.filed+R.settlementDays){
       const opening=!settlement.people;
-      const available=Math.max(0,a.ships-Number(onWatch(s,id)));
+      const available=freeShips(s,id);
       const reason=runSettlement(s,id,a,pay,invoice,available);
       if(settlement.missing.length)a.shortMonths++;
       if(reason){
@@ -234,6 +239,7 @@ function industrialRound(s){
     }
   }
   siteRace(s,FACTION_IDS.filter(id=>known(s,id)));
+  if(explore)scoutRound(s,id=>freeShips(s,id),pay,report);
   const buyers=FACTION_IDS.filter(id=>known(s,id) && b.accounts[id].ships &&
     b.accounts[id].cash>=R.floor+3600 && s.market.stations[sectors[id].home].parts.stock<normalStock(sectors[id].home,'parts')+R.lot);
   // Let an ally call for help before the player has a yard. Never
@@ -308,9 +314,9 @@ function receiveOrder(s,t){
   s.powers.transit=null;
 }
 const shippingDays = t => R.transit+(t.good==='metals'?R.smelt:0);
-export function powerDay(s){
+export function powerDay(s,{explore=true}={}){
   const b=s.powers;
-  if(period(s.day)>b.round)industrialRound(s);
+  if(period(s.day)>b.round)industrialRound(s,explore);
   // Check before giving credit for today's shipment. A paid lot still arrives.
   if(b.pact && supplySuspension(s,b.pact.id)){
     report(s,title(b.pact.id)+' suspended the supply alliance. Paid cargo stays in transit.',true);
@@ -445,6 +451,7 @@ export function industrialAction(s,action,id,port,receipt){
   const b=s.powers;
   if(!FACTION_IDS.includes(id) || !known(s,id))return s.say('Make contact with this power first.',false);
   const a=b.accounts[id];
+  if(action==='fix')return buyFix(s,id,port,receipt,invoice);
   if(action==='load'){
     const job=typeof port==='string' && s.findPostedContract(port);
     const offer=job && industrialFreight(s,job);
@@ -554,12 +561,12 @@ export function coverBids(s,project){
        systemById[port].region!==systemById[project.port].region || standingWith(s,id)<R.lapseAt)return [];
     const ally=s.powers.pact?.id===id;
     const fee=ally?R.cover.allied:R.cover.standard;
-    const rating=28+4*a.ships+3*a.offices;
+    const rating=28+4*freeShips(s,id)+3*a.offices;
     const eta=s.day+R.cover.travel;
     const blocker=eta>raid.due?'Too late for this interception.'
       :onWatch(s,id)?'Their relief ship is already committed.'
       :distressed(a.settlement)?'They need their ships for local relief.'
-      :a.ships<2?'No spare hull.'
+      :freeShips(s,id)<2?'No spare hull.'
       :a.stock<R.cover.stock || a.cash<R.floor+R.cover.launch?'Short of supplies or launch funds.'
       :s.company.cash-fee<reserveBalance(s) || s.getWageArrears().total?'Protect cash reserves and outstanding pay.':null;
     return [{id,port,ally,fee,rating,eta,blocker,receipt:[raid.due,eta,fee,rating].join('-')}];
@@ -587,12 +594,12 @@ export function challenge(s,project){
   for(const id of FACTION_IDS){
     const a=s.powers.accounts[id];
     if(!a.settlement?.people || distressed(a.settlement) || onWatch(s,id) || systemById[a.settlement.port].region!==region ||
-      standingWith(s,id)>=FACTION_RULES.hostileBelow || a.ships<2 || s.day<=a.truce ||
+      standingWith(s,id)>=FACTION_RULES.hostileBelow || freeShips(s,id)<2 || s.day<=a.truce ||
       s.day<a.nextAttack || a.cash<R.floor+R.attack || !known(s,id))continue;
     pay(a,R.attack);
     a.nextAttack=s.day+112;
     a.decision='Sent a squadron to '+name(project.port);
-    return {power:id,rival:FACTIONS[id].name,strength:32+5*a.ships+3*a.offices};
+    return {power:id,rival:FACTIONS[id].name,strength:32+5*freeShips(s,id)+3*a.offices};
   }
   return null;
 }
@@ -627,7 +634,7 @@ export function industrialView(s){
   const sold=shipsSold(s);
   const order=b.auction;
   return {pact:b.pact,bulletin:b.bulletin, sold,role:sold>=3?'Shipbuilding power':sold?'Independent shipbuilder':'Independent operator',
-    transit:t?{...t,due:t.departed+shippingDays(t)}:null,
+    scouts:scoutView(s),transit:t?{...t,due:t.departed+shippingDays(t)}:null,
     auction:order && knownIds.includes(order.buyer)?{...order,home:sectors[order.buyer].home,close:(order.round+1)*R.period,
       blocker:reliefBlocker(s,order.buyer),price:servicePrice(order)}:null,
     ports:id?ports.filter(p=>allowedPort(s,id,p)).map(port=>({...supplyQuote(s,id,port),stock:rackStock(s,port,sectors[id].cargo)})):[],
@@ -641,6 +648,12 @@ export function powerProblems(s){
   const b=s.powers;
   if(!b || !b.accounts)return ['Missing industrial accounts'];
   const issues=[];
+  const scouts=s.outposts.scouts, restored=loadScouts(s,scouts);
+  if(!scouts || scouts.next!==restored.next || scouts.failures!==restored.failures ||
+    scouts.flight?.port!==restored.flight?.port || Object.keys(scouts.reports).some(id=>{
+      const t=restored.reports[id], race=s.outposts.races[t?.port];
+      return !t || !race || race.due!==publicRace(t).due || race.rival!==publicRace(t).rival;
+    }))issues.push('Invalid rival survey or public claim');
   const occupied=new Set();
   for(const id of FACTION_IDS){
     const a=b.accounts[id];

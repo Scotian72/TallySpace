@@ -753,7 +753,7 @@ export default class AutoplayBot {
     const { active: view } = s.getTerritoryView();
     if (!view || view.tow) return;
     const { staging, entry, sites } = UNCHARTED_BY_REGION[this.territory];
-    const target = Object.keys(sites)[0];
+    const target = view.base || Object.keys(sites).find(p=>!s.outposts.races[p]?.claimed);
     const action = (id) => this.act('EXPEDITION_' + id.toUpperCase(), s.territoryAction(id));
     if (view.atHome) {
       if (!view.pack.blocker) action('pack');
@@ -770,8 +770,13 @@ export default class AutoplayBot {
       if (!view.study.blocker) action('survey');
       if (view.surveyed[target]) action('mark');
     }
-    const returnHome = view.surveyed[target] || s.ship.integrity < 38 || view.daysOfStores <= (view.home?.days ?? 0) + 3;
-    const destination = view.port !== entry ? entry : returnHome ? staging : target;
+    const returnHome = !target || view.surveyed[target] || s.ship.integrity < 38 || view.daysOfStores <= (view.home?.days ?? 0) + 3;
+    // A second-choice site can be several hops past the entry beacon.
+    const destination = this.nextHopToward(returnHome ? staging : target) ?? this.nextHopToward(staging);
+    if (!destination) {
+      if (!view.towBlocker) action('tow');
+      return;
+    }
     if (!this.act('EXPEDITION_TRAVEL', s.travel(destination)).ok && !view.towBlocker) action('tow');
   }
 

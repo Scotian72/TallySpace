@@ -4,11 +4,54 @@ import { POLICY as R, CONCESSION } from '../data/powerIndustry.js';
 import { demands, distressed } from '../engine/RivalSettlement.js';
 import { systemById } from '../data/systems.js';
 import { COMPANY_SITE } from '../data/companyDevelopment.js';
+import { UNCHARTED_BY_REGION } from '../data/uncharted.js';
+import { PLACES } from '../data/sectors.js';
+import { SURVEY_RULES } from '../data/surveyRoutes.js';
+import { scoutView } from '../engine/RivalSurvey.js';
 
 const place=port=>port===COMPANY_SITE.port?COMPANY_SITE.name:systemById[port].short;
 const title=id=>FACTIONS[id].label;
 const cargo=g=>g==='metals'?'24 ore → 12 metals':'12 '+g;
 const button=(op,id,label,port='',blocked=false)=>`<button type="button" class="btn-secondary" data-action="power-order" data-arg="${op}|${id}|${port}" ${blocked?'disabled':''}>${label}</button>`;
+
+function plot(port,text){
+  return `<button class="link-btn" type="button" data-action="plot-supply-port" data-arg="${port}">${text}</button>`;
+}
+
+function surveyReport(s,q){
+  const r=q.region, race=q.race, player=s.uncharted.regions[r.id];
+  const deadline=q.held?'Your company holds this site.':race.claimed?race.rival+' holds this site.'
+    :race.rival+' files on day '+race.due+' · '+(race.due-s.day)+' days left';
+  const alternatives=Object.keys(r.sites).filter(p=>p!==q.port && !s.outposts.races[p]?.claimed && !s.outposts.projects[p]).length;
+  return `<article class="settlement-intel prospect">
+    <span class="eyebrow">${title(q.id)} · ${r.name}</span>
+    <h4>${systemById[q.port].name}</h4>
+    <p class="${!q.held&&!race.claimed?'warning':'subtext'}">${deadline}</p>
+    <p>${alternatives} other open ${alternatives===1?'site':'sites'} · ${plot(r.staging,'Stage at '+place(r.staging))}</p>
+    ${q.filed?`<p>${r.bearing.name} filed. ${player.charted?'': 'Bring stores and return fuel. Survey in orbit before claiming land.'}</p>`:`
+      <p>${r.bearing.name} · ${q.fixes}/${SURVEY_RULES.fixesRequired} fixes${q.sold?' · report purchased':''}</p>
+      ${q.offer?`<p class="subtext">One reading from ${PLACES[q.site].name}. Collect the rest yourself and file at ${place(r.staging)}.</p>
+        ${button('fix',q.id,'Buy one fix · '+money(q.price),q.port+'|'+q.receipt,q.blocker || s.guard())}
+        ${q.blocker?`<p>${q.blocker}</p>`:''}`:''}`}
+  </article>`;
+}
+
+export function surveyDispatch(s,crossing){
+  const q=scoutView(s).rows.find(t=>t.region.crossing===crossing);
+  return q?surveyReport(s,q):'';
+}
+
+function prospectDesk(s,{active,rows,failures}){
+  if(!active && !rows.length && !failures)return '';
+  const [latest,...older]=rows;
+  return `<section class="prospect-desk">
+    <h3>Frontier surveys</h3>
+    ${active?`<p>${title(active.id)} scouting ${active.region.name} · report due day ${active.due} · ${plot(active.region.staging,'Show '+place(active.region.staging))}</p>`:''}
+    ${latest?surveyReport(s,latest):''}
+    ${older.length?`<details><summary>Earlier reports · ${older.length}</summary><div class="office-grid">${older.map(q=>surveyReport(s,q)).join('')}</div></details>`:''}
+    ${failures?`<p class="subtext">Expeditions without a usable bearing · ${failures}</p>`:''}
+  </section>`;
+}
 
 export function industrialDesk(s,v,esc){
   const pact=v.pact,id=pact?.id,t=v.transit,q=v.auction;
@@ -27,6 +70,7 @@ export function industrialDesk(s,v,esc){
   return `<section class="industrial-desk">
     <div class="panel-head"><h3>${v.role}</h3><span class="chip">${v.sold} hulls sold</span></div>
     ${threats}${cargoLine}
+    ${prospectDesk(s,v.scouts)}
     ${!pact?`<p>Earn ${R.pactAt} standing with a power to sign one industrial alliance. An ally can give you first call on shortages, supply your station and bid on ships.</p>`:`
       <h3>${title(id)} · allied since day ${pact.since}</h3>
       <p class="${s.factions.standing[id]<R.lapseAt+5?'bad':'subtext'}">Standing ${s.factions.standing[id]} · supply stops below ${R.lapseAt} or if the partner loses its fleet. Paid cargo still arrives. Complete legal jobs at their ports to build standing.</p>
@@ -56,8 +100,11 @@ function localReport(s,id,a){
   const need=demands(c);
   const due=(s.powers.round+1)*R.period+1;
   const condition=distressed(c)?'Relief needed':c.missing.length?'Shortages':a.lots.length?'Low reserves':'Supplied';
+  const region=systemById[c.port].region;
+  const gate=!s.uncharted.regions[region]?.charted && UNCHARTED_BY_REGION[region]?.staging;
   return `<section class="settlement-intel">
-    <h4><button class="link-btn" type="button" data-action="plot-supply-port" data-arg="${c.port}">${systemById[c.port].name}</button> · ${c.people} settlers</h4>
+    <h4>${gate?systemById[c.port].name:plot(c.port,systemById[c.port].name)} · ${c.people} settlers</h4>
+    ${gate?`<p>Frontier crossing · ${plot(gate,'Stage at '+place(gate))}. See Survey leads on the Bridge.</p>`:''}
     <p class="${condition==='Supplied'?'good':'bad'}">${condition} · next review day ${due}</p>
     <p>${c.staff} workers · morale ${c.morale}% · health ${c.health}%</p>
     ${c.arrears?`<p class="bad">${money(c.arrears)} in unpaid wages</p>`:''}
@@ -68,7 +115,7 @@ function localReport(s,id,a){
     ${a.lots.length?`<p>Deliver from your flagship at ${place(c.port)}. Offers change with stock. No advance.</p>
     ${a.lots.map(l=>`<div class="controls">${button('settlement',id,'Sell '+l.units+' '+l.good+' · '+money(l.price),l.good+'|'+l.receipt,l.blocker)}
       ${l.blocker?`<small>${l.blocker}</small>`:''}</div>`).join('')}`:''}
-    <p class="subtext">Since landing · ${signed(c.earned-c.spent)} after local costs · ${money(c.paid)} in wages paid · ${c.resignations} resignations · ${c.lost} supply loads lost</p>
+    <p class="subtext">Since landing · ${signed(c.earned-c.spent)} after local costs · ${money(c.paid)} in wages paid · ${c.resignations} resignations · ${c.relocated} transferred home · ${c.lost} supply loads lost</p>
     </details>
   </section>`;
 }

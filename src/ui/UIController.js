@@ -305,7 +305,7 @@ function onWayControl(entry, disabled) {
 }
 
 import { POLICY as POWER_POLICY } from '../data/powerIndustry.js';
-import { industrialDesk, powerCard, dockTender, extraFreight, stationCoverage } from './IndustrialRelations.js';
+import { industrialDesk, powerCard, dockTender, extraFreight, stationCoverage, surveyDispatch } from './IndustrialRelations.js';
 
 export default class UIController {
   constructor() {
@@ -3017,7 +3017,7 @@ export default class UIController {
       <ul class="fleet-reports">${book.active.map((t) => `<li><strong>${t.governor?'Governor · ':''}Tender ${t.id} · ${t.units} ${esc(label(t.good))}</strong> · due day ${t.due}
         ${t.phase === 'open' ? `<p>${t.bids.length ? 'Company bids' : 'Open for company bids'}</p>
           <ul>${t.bids.map((b) => `<li>${esc(b.firm)} · about ${money(b.quote)} · ${b.days} flight days · ${b.protected >= 0.75 ? 'escorted' : b.protected >= 0.5 ? 'convoy flight' : 'light cover'}
-            ${control('tender-award|' + t.id + ':' + b.id, `Award to ${b.firm} · ${money(b.escrow)} escrow`, b.escrow > book.cash ? 'Fund the freight account first.' : t.room < t.units ? 'Not enough warehouse space.' : null)}</li>`).join('')}</ul>
+            ${control('tender-award|' + t.id + ':' + b.id, `Award to ${b.firm} · ${money(b.escrow)} escrow`, b.blocker)}</li>`).join('')}</ul>
           ${t.ownQuotes.length ? `<p class="subtext">Company estimates cover the staging round trip including cargo, crew, rations, fuel and tolls.</p>
             <ul>${t.ownQuotes.map(({ id, name, units, days, cost }) => `<li>${esc(name)} · ${units} units · about ${money(cost)} · ${days} round-trip days
               ${control('tender-own|' + t.id + ':' + id, 'Send ' + name)}</li>`).join('')}</ul>`
@@ -3232,6 +3232,7 @@ export default class UIController {
         const localSchool = Object.keys(TRAINING_PORTS).find((port) => regionOf(port) === region);
         const offices = [corridor.local, localSchool].filter((port, index, all) => port && all.indexOf(port) === index);
         return `<li><strong>${known ? esc(corridor.name) : 'Unverified lead near ' + esc(systemById[corridor.local].short)}</strong>
+          ${corridor.wild ? surveyDispatch(s,corridor.id) : ''}
           <p class="subtext">${known ? 'Crossing to ' + esc(goal) + ' · filed day ' + corridor.filed : esc(corridor.lead) + ' · ' + corridor.fixes.length + ' fixes recorded'}</p>
           ${!known && corridor.fixes.length < corridor.needed ? `<p class="subtext">${esc(s.surveyPreparation(corridor))}</p>` : ''}
           ${corridor.fixes.length ? `<ul>${corridor.fixes.map((fix) => `<li class="subtext">${esc(Course.placeName(fix.site))} · ${esc(fix.observer)} · day ${fix.day}</li>`).join('')}</ul>` : ''}

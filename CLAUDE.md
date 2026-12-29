@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.27.** [Settlement finance and 100 careers](docs/RIVAL-SETTLEMENTS-v3.7.27.md). Use node tools/run-tests.mjs --suites=RS,PI,WD for focused checks. Settlement goods are bought at home and paid relief goes directly into local stores. The registry and the settlement sponsor are distinct.
+**Current build, v3.7.28.** [Rival exploration and tests](docs/RIVAL-EXPLORATION-v3.7.28.md). Keep public reports separate from a personal crossing and site survey. Run `node tools/faction-frontier.mjs 100 --independent` to isolate exploration and omit the flag for the matched Cinder Veil benchmark.
+
+**v3.7.27.** [Settlement finance and 100 careers](docs/RIVAL-SETTLEMENTS-v3.7.27.md). Use node tools/run-tests.mjs --suites=RS,PI,WD for focused checks. Settlement goods are bought at home and paid relief goes directly into local stores. The registry and the settlement sponsor are distinct.
 
 **v3.7.26.** [Station watch](docs/STATION-WATCH-v3.7.26.md) describes local deterrence, paid faction guards and orbital maintenance. Run node tools/run-tests.mjs --suites=WD,PI and node tools/watch-trials.mjs 5 730. Watch trials start at a prepared station and top up the stores daily.
 
