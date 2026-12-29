@@ -59,6 +59,13 @@ export function finalizeBotReport(report, session) {
   report.lenderPursuit = { ...session.getRecoveryPursuit(), spent: session.recoveryPursuit.spent };
   report.pirateWarrants = warrantReport(session).filter(({ outcome }) => outcome && outcome !== 'expired');
   report.wageArrears = session.getWageArrears().total;
+  report.processingRuns=(session.fleet??[]).reduce((a,e)=>{
+    a.income+=e.totals.millIncome??0;
+    a.costs+=e.totals.millCosts??0;
+    if(e.mill)a.assigned++;
+    if(e.orders.trainee && e.orders.subject)a.apprentices++;
+    return a;
+  },{assigned:0,income:0,costs:0,apprentices:0});
   report.fleetSize = session.fleet?.length ?? 0;
   report.fleetJobs = { ...(session.stats.fleetJobs ?? { succeeded: 0, partial: 0, failed: 0 }) };
   report.brokerFees = (session.fleet ?? []).reduce((n,e) => n + (e.totals.brokerFees ?? 0), 0);

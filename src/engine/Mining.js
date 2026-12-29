@@ -1,6 +1,7 @@
 import RNG from './RNG.js';
 import { businessCycle } from './BusinessCycle.js';
 import { creditWork } from './CompanyRecord.js';
+import { learn as apprenticeship } from './Apprentice.js';
 import { serviceExperience } from './CrewCareer.js';
 import { MILL } from '../data/resourcePlan.js';
 import { usedOre, readWorks, millAction, finishLot, workProblems, nextCut, onCut } from './ClaimWorks.js';
@@ -16,6 +17,7 @@ import { wingScreen } from './CarrierWing.js';
 import { isAdrift } from './Derelict.js';
 import { hasEquipment } from './FittingMarket.js';
 import { miningDronesReady, useMiningDrones } from './FlightEquipment.js';
+import { hitLimit } from './MillDuty.js';
 import * as Fleet from './Fleet.js';
 import * as Reach from './Reach.js';
 import { tollFor } from './Regions.js';
@@ -289,6 +291,11 @@ function finishShift(s, id, claim, holder, view) {
   if (qty > 0) {
     claim.stock += qty;
     serviceExperience(s, view, 'cut');
+    if(view.isFleetView){
+      const miner=s.getFleetShip(view.fleetEntryId);
+      const lesson=miner && apprenticeship(s,miner,view,{type:'Mining'},'SUCCESS');
+      if(lesson) Fleet.report(s,miner,lesson,false);
+    }
     view.ship.applyCompartmentDamage('engineeringBay', 2);
     report(s, claim, `${view.ship.name} cut ${qty} units at ${ORE_FIELDS[id].name}. Ore is in the claim depot.`);
   }
@@ -450,6 +457,18 @@ function releaseEscort(s, holder) {
 }
 
 function pause(s,claim,entry,reason) {
+  const h=claim.assignment;
+  if (!h.cargo && !h.ready && !h.convoy && !h.side && !h.next && !h.escortId
+      && entry.id===h.shipId && hitLimit(s,entry)) {
+    claim.assignment=null;
+    claim.orders.waiting='';
+    delete entry.idleBill;
+    entry.orders.hold=false;
+    const text='Mining standby limit reached. Released to ordinary captain orders. Payroll continues.';
+    Fleet.report(s,entry,text);
+    report(s,claim,text);
+    return;
+  }
   const r=claim.orders;
   claim.assignment.betweenJobs=true;
   if (r.waiting === reason) return;

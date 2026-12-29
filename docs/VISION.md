@@ -217,6 +217,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.7.13 | Keeping command | Idle formations can release a flagship. Captains budget for yard time. Owners can see the cash risk of a failed job. |
 | v3.7.14 | A captain ashore | A surviving founder can work for another company, rent a skiff or rebuild on credit. Debt, lost crew and reputation carry forward. |
 | v3.7.15 | Impoundment | A founder can earn a salary while customs holds the ship. Reinstatement and surrender carry different costs into the next voyage. |
+| v3.7.34 | Captain processing | Set an empty-return margin and standby limit, book freight home, and train the next specialist on the job. |
 | v3.7.33 | Processing and provisioning | Compare one-way and return economics, hire processors, stock the galley and build a relief watch. |
 | v3.7.32 | Delegated watches | Set captain spending and risk limits, pursue personal goals, compare civilian job rotations and direct scarce labour and power by district. |
 | v3.7.31 | Fleet logistics | Recover a military logistics rack, move fighters by carrier and turn workshop production into paid return loads. |

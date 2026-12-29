@@ -15654,6 +15654,167 @@ function productionGame() {
   return g;
 }
 
+import * as Apprentices from '../src/engine/Apprentice.js';
+import * as MillDuty from '../src/engine/MillDuty.js';
+
+function millCaptain(mode='best',seed=50){
+  const s=newFleetCommandGame({seed,shipCount:2,hulls:['mule']});
+  const e=s.fleet[0];
+  e.ship.location='arclight-yard';
+  s.campaignPace='long';
+  if(mode)assert.ok(s.setFleetOrder(e.id,'mill',mode).ok);
+  return s;
+}
+
+test('MC1 two-way processing delivers stock, books paid work home, survives daily reloads and reconciles',()=>{
+  let s=millCaptain();
+  const initialCosts=s.fleet[0].totals.costs;
+  const initial=s.market.stations['arclight-yard'].metals.stock;
+  let deliveries=0,back=0;
+  for(let n=0;n<10;n++){
+    play(s,1);
+    s=roundTrip(s);
+    const e=s.fleet[0];
+    if(n===0){
+      assert.equal(e.mill.batch.kind,'metals');
+      assert.ok(s.market.stations['arclight-yard'].metals.stock<initial);
+      assert.equal(s.processing.order,null);
+      assert.ok(!s.setFleetOrder(e.id,'sendTo','new-canaan').ok);
+    }
+    if(e.ship.activeContract?.production){
+      assert.equal(e.ship.activeContract.advance,0);
+      assert.equal(e.ship.activeContract.boardHold,e.ship.activeContract.payout);
+      assert.ok(!e.mill.batch);
+      deliveries++;
+    }
+    if(e.ship.activeContract?.backload)back++;
+  }
+  const e=s.fleet[0],t=e.totals;
+  assert.ok(deliveries && back);
+  assert.ok(t.backloadIncome>0);
+  assert.equal(e.ship.location,'arclight-yard');
+  assert.equal(t.millIncome,t.income);
+  assert.equal(t.millCosts,t.costs-initialCosts);
+  assert.ok(s.processing.history.some(x=>x.includes('New Canaan')));
+  assert.ok(!e.mill.away);
+});
+
+test('MC2 declining a return load still brings the ship back and stop does not abandon the load',()=>{
+  const s=millCaptain(),e=s.fleet[0];
+  assert.ok(s.setFleetOrder(e.id,'backload','off').ok);
+  play(s,5);
+  assert.ok(e.ship.activeContract?.production);
+  assert.ok(s.setFleetOrder(e.id,'mill','off').ok);
+  play(s,5);
+  assert.ok(!e.mill && e.orders.hold);
+  assert.equal(e.ship.location,'arclight-yard');
+  assert.equal(e.totals.backloadIncome??0,0);
+});
+
+test('MC3 approval, a zero daily limit, a high margin floor and insufficient reserves prevent commitments',()=>{
+  const s=millCaptain(null),e=s.fleet[0];
+  assert.ok(s.setFleetOrder(e.id,'authority','approval').ok);
+  assert.ok(!s.setFleetOrder(e.id,'mill','best').ok);
+  assert.ok(s.setFleetOrder(e.id,'authority','sector').ok);
+  assert.ok(s.setFleetOrder(e.id,'mill','best').ok);
+  const best=()=>MillDuty.best(s,e,fleetView(s,e)).job;
+  assert.ok(best());
+  assert.ok(s.setFleetOrder(e.id,'spendLimit','0').ok);
+  assert.ok(!best());
+  assert.ok(s.setFleetOrder(e.id,'spendLimit','20000').ok);
+  assert.ok(s.setFleetOrder(e.id,'millFloor','10000').ok);
+  assert.ok(!best());
+  assert.ok(s.setFleetOrder(e.id,'millFloor','0').ok);
+  s.company.cash=1;
+  assert.ok(!best());
+});
+
+test('MC4 idle cap releases empty duties and preserves already paid batches',()=>{
+  const s=millCaptain(),e=s.fleet[0];
+  s.setFleetOrder(e.id,'standbyLimit','0');
+  s.setFleetOrder(e.id,'spendLimit','0');
+  play(s,1);
+  assert.ok(!e.mill);
+  const g=millCaptain(),b=g.fleet[0];
+  g.setFleetOrder(b.id,'standbyLimit','0');
+  play(g,1);
+  const batch=b.mill.batch;
+  assert.ok(batch);
+  for(const job of Production.buyers(g,batch))g.market.stations[job.destination].parts.stock=1999;
+  play(g,4);
+  assert.ok(b.orders.hold);
+  assert.equal(b.mill.batch,batch);
+  assert.ok(!g.setFleetOrder(b.id,'mill','off').ok);
+  assert.ok(g.setFleetOrder(b.id,'mill','discard').ok);
+  assert.ok(!b.mill);
+});
+
+test('MC5 mining standby cap releases a free miner without cancelling its claim or forgiving payroll',()=>{
+  const s=orderGame('switch'),e=s.fleet[0];
+  s.setFleetOrder(e.id,'standbyLimit','0');
+  s.setFleetOrder(e.id,'authority','approval');
+  s.miningAction('buyer','ember','furnace-nine');
+  play(s,1);
+  assert.ok(!s.mining.claims.ember.assignment);
+  assert.ok(e.totals.costs>0);
+  assert.equal(e.orders.authority,'approval');
+});
+
+test('MC6 apprentice needs a fit teacher and appropriate work, progress stays with the person',()=>{
+  let s=millCaptain();
+  const e=s.fleet[0],v=fleetView(s,e),student=e.crew.at(-1);
+  assert.ok(s.setFleetOrder(e.id,'trainee',student.name).ok);
+  assert.ok(s.setFleetOrder(e.id,'subject','engineering').ok);
+  e.ship.captain.attributes.engineering=92;
+  const job={type:'Freight',production:{}};
+  assert.ok(!Apprentices.learn(s,e,v,{type:'Freight'},'SUCCESS'));
+  assert.ok(!Apprentices.learn(s,e,v,job,'FAILURE'));
+  e.ship.captain.fatigue=80;
+  assert.ok(!Apprentices.learn(s,e,v,job,'SUCCESS'));
+  e.ship.captain.fatigue=0;
+  assert.ok(Apprentices.learn(s,e,v,job,'PARTIAL'));
+  assert.equal(job.crewMoments.length,1);
+  s=roundTrip(s);
+  assert.equal(s.fleet[0].orders.subject,'engineering');
+  assert.equal(s.fleet[0].crew.at(-1).practice.engineering,3);
+});
+
+test('MC7 the relief who actually rescues a miss gets credit, ordinary partials do not',()=>{
+  const g=productionGame(),job={type:'Freight',risk:65};
+  const relief=g.company.crew.find(p=>p!==g.ship.captain);
+  relief.attributes.command=95;
+  relief.fatigue=0;
+  assert.equal(Apprentices.resultFor(g,job,95,96),'PARTIAL');
+  assert.ok(!job.savedBy);
+  assert.equal(Apprentices.resultFor(g,job,95,99),'PARTIAL');
+  assert.ok(job.savedBy);
+  assert.match(Apprentices.creditRelief(g,job),/rescued/);
+  assert.equal(Apprentices.resultFor(g,{type:'Freight',risk:65},95,100),'FAILURE');
+});
+
+test('MC8 a docked captain can replace a completed itinerary and must respect competing assignments',()=>{
+  const s=millCaptain(null),e=s.fleet[0];
+  e.orders.dispatch={port:'new-canaan',arrived:false,mode:'hold'};
+  assert.ok(!s.setFleetOrder(e.id,'mill','best').ok);
+  e.orders.dispatch={port:'arclight-yard',arrived:true,mode:'hold'};
+  assert.ok(s.setFleetOrder(e.id,'mill','best').ok);
+  assert.equal(e.orders.dispatch,null);
+  assert.ok(s.getOtherRegularDuty(e.id));
+  const g=orderGame();
+  assert.ok(!g.setFleetOrder(g.fleet[0].id,'mill','best').ok);
+});
+
+test('MC9 malformed captain records cannot create inventory or fictitious income',()=>{
+  const g=millCaptain(),e=g.fleet[0];
+  e.mill.batch={port:'arclight-yard',kind:'ore',lots:-1};
+  e.totals.millIncome=1000000;
+  e.orders.standbyLimit=-400;
+  e.orders.subject='impossible';
+  const restored=roundTrip(g).fleet[0];
+  assert.ok(!restored.mill.batch && !restored.totals.millIncome);
+  assert.ok(!restored.orders.standbyLimit && !restored.orders.subject);
+});
+
 test('ZM1 production consumes material once and a funded delivery settles once across reloads',()=>{
   let s=productionGame();
   assert.ok(s.buyGoods('metals',10).ok);

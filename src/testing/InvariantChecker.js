@@ -104,6 +104,15 @@ export function runInvariantChecks(ctx) {
     if (ship?.fuel > session.getFuelCapacity()) failures.push('Fuel above capacity');
     if (!isFiniteNumber(session.company.cash)) failures.push('Cash is NaN or infinite');
     if (session.ship.travelPlan && session.ship.travelPlan.daysRemaining < 1) failures.push('Voyage has no days remaining but has not docked');
+    for (const entry of session.fleet) {
+      const m=entry.mill;
+      if(m?.batch && (m.away || m.batch.port!==m.home || !readProcessing({order:m.batch},session.day).order))
+        failures.push('Invalid captain batch on '+entry.id);
+      if(m && (m.income>entry.totals.income || m.costs>entry.totals.costs || session.getMiningAssignment(entry.id)))
+        failures.push('Conflicting processing account or duty on '+entry.id);
+      if((entry.totals.millIncome??0)>entry.totals.income || (entry.totals.millCosts??0)>entry.totals.costs)
+        failures.push('Processing totals exceed ship accounts on '+entry.id);
+    }
     if (session.processing?.order && !readProcessing(session.processing,session.day).order)
       failures.push('Invalid batch in processing');
     if (session.processing?.history?.length>8) failures.push('Batch ledger over capacity');

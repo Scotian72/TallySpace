@@ -37,6 +37,9 @@ import { FLEET_RULES as F, SHIPYARD_RULES as R, SHIP_CLASSES } from '../data/shi
 import { systemById, laneDays } from '../data/systems.js';
 import { maybeFleetCall, handleResignation, pruneFollowUps, captainRecord } from './FleetCalls.js';
 import { advanceCaptainAuthority, loadAuthorityReview } from './CaptainAuthority.js';
+import * as Mill from './MillDuty.js';
+import * as Apprentice from './Apprentice.js';
+import { closeLot, isMillDelivery } from './Processing.js';
 import { reserveBalance } from './CashPlan.js';
 import { runDevelopmentShip } from './CompanyDevelopment.js';
 import { haulCost, haulFor, runHaul, feedOutpostCrew, runOutpostShip, supplyPassage } from './FrontierOutpost.js';
@@ -115,6 +118,7 @@ export function defaultOrders() {
 export function normalizeOrders(raw = {}) {
   const o = { ...defaultOrders(), ...raw };
   if (!['focus','allow','off'].includes(o.backload)) o.backload = 'focus';
+  Mill.normalize(o);
   if (o.search !== 'broker') o.search = 'local';
   if (!FOCUS_OPTIONS.includes(o.focus)) o.focus = 'any';
   if (!RISK_POLICIES[o.risk]) o.risk = 'steady';
@@ -425,6 +429,7 @@ export function fleetStatus(s, entry) {
   if (entry.ship.salvageDisabled) return { code: 'stuck', text: entry.ship.salvageDisabled.due
     ? `Disabled · emergency tow due day ${entry.ship.salvageDisabled.due}` : 'Disabled on the lane · needs an emergency tow' };
   if (entry.rescue) return { code: 'stuck', text: `Distress near ${systemById[entry.rescue.port].short} · waiting for fuel` };
+  if (entry.mill && !entry.ship.travelPlan) return { code:entry.orders.hold?'hold':'working',text:'Processing · '+(entry.orders.hold?'Held · ':'')+entry.mill.note };
   if (entry.ship.activeContract?.backload && entry.ship.travelPlan) {
     const load = entry.ship.activeContract;
     return { code: 'route', text: 'On the way · ' + load.cargoUnits + ' units of ' + load.cargo + ' to ' +
@@ -827,6 +832,8 @@ export function focusBlocker(s, entry) {
 export function setFleetOrder(s, entryId, field, value) {
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
+  if (['mill','millFloor','standbyLimit','subject'].includes(field)) return Mill.set(s,entry,field,value);
+  if (entry.mill && ['focus','sendTo'].includes(field)) return s.say('End processing first.',false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getTugAssignment(entry.id)) return s.say('Recall the tow from the chart first.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getSalvageSearch(entry.id)) return s.say('Recall the wreck survey from the chart first.', false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getSalvageSide(entry.id)) return s.say('The salvage escort is finishing its dispatch and return.', false);
@@ -1106,6 +1113,7 @@ export function surrenderFlagship(s, replacementId) {
 }
 
 export function yardDutyBlocker(s, entry, selling = false, succession = false) {
+  if (entry.mill) return 'End the processing assignment first.';
   const end = selling ? ' before selling this ship.' : ' first.';
   if (succession && (entry.orders.sendTo || dispatchDestination(entry))) return 'A dispatch is pending.';
   if (s.getTugAssignment(entry.id)) return 'Recall or finish the tow' + end;
@@ -1339,7 +1347,7 @@ function portDay(s, entry, view) {
   if (here.wild && FrontierFreight.runShip(s, entry)) return;
   if (here.wild) return Demand.returnFrontierShip(s, entry);
   const mine=s.getMiningAssignment(entry.id);
-  const floor=mine && s.mining.claims[mine].orders.policy!=='fixed' ? reserveBalance(s) : 0;
+  const floor=entry.mill || mine && s.mining.claims[mine].orders.policy!=='fixed' ? reserveBalance(s) : 0;
   const spare = () => Math.min(s.company.cash - Math.max(F.cashReserve,floor), fundsToday(s, entry));
   const service = ServiceRoutes.routeAssignment(s, entry);
   const onOreRoute = SupplyChain.onOreRoute(s, entry);
@@ -1348,7 +1356,7 @@ function portDay(s, entry, view) {
   // Staffing: the captain signs on local hands.
   if (ship.captain && orders.staffing !== 'manual') {
     const ordinaryTarget = orders.staffing === 'full' ? (ship.optimalCrew ?? ship.minCrew) : ship.minCrew;
-    const target = Math.max(ordinaryTarget, service || onOreRoute || earnedRoute || mine ? 2 : 1);
+    const target = Math.max(ordinaryTarget, entry.mill ? 3 : service || onOreRoute || earnedRoute || mine ? 2 : 1);
     const missing = Math.min(target, ship.maxCrew) - entry.crew.length;
     // Avoid paying signing bonuses while the previous watch is still owed wages.
     if (missing > 0 && !s.getWageArrears().total && s.company.cash >= recruitmentCash(s)) {
@@ -1396,6 +1404,7 @@ function portDay(s, entry, view) {
   if ((entry.holdUntil ?? 0) > s.day) return;
 
   if (s.taskFleetFor(entry.id)) return;
+  if (entry.mill) return Mill.run(s,entry,view);
   if (mine && Mining.runMineShip(s, entry, view)) return;
 
   if (earnedRoute) {
@@ -1905,6 +1914,7 @@ function travelDay(s, entry, view, mods) {
   if (ship.activeContract && ship.activeContract.destination === destination.id) resolveFleetContract(s, entry, view, mods);
   SurveyExpeditions.arrived(s, entry, view, plan);
   ship.travelPlan = null;
+  Mill.arrived(s,entry);
   Debt.inspectHull(s, entry.id, ship);
   Demand.finishAssignmentVoyage(s, entry);
   notePort(s, destination.id);
@@ -1951,7 +1961,7 @@ function resolveFleetContract(s, entry, view, mods) {
   const chance = view.getSuccessChance(contract);
   const decider = view.getContractSkill(contract).actor;
   const roll = rng.int(1, 100);
-  const result = roll <= chance ? 'SUCCESS' : roll <= chance + view.contractRecovery(contract,chance).partialChance ? 'PARTIAL' : 'FAILURE';
+  const result=Apprentice.resultFor(view,contract,chance,roll);
   const to = systemById[contract.destination].short;
   const fit = entry.crew.filter((c) => c.isFit);
   const fixedRate = ServiceRoutes.serviceRate(s, entry, contract);
@@ -1998,11 +2008,16 @@ function resolveFleetContract(s, entry, view, mods) {
     s.changeReputation(-4 * F.repShare);
     entry.jobs.failed += 1;
     s.stats.fleetJobs.failed += 1;
-    report(s, entry, `${contract.type} to ${to} failed: ${contract.backload ? 'no payment' : 'deposit only'}, hull -${damage}.${hurt}`);
+    report(s, entry, `${contract.type} to ${to} failed: ${contract.backload || isMillDelivery(contract) ? 'no payment' : 'deposit only'}, hull -${damage}.${hurt}`);
   }
   const watch = view.activeCrew();
   CrewCareer.jobExperience(s, watch, ship, contract, result, decider, (...args) => view.grantXp(...args), { toLog: false, shipId: entry.id });
   Growth.contractGrowth(s, watch, ship, contract, result, decider, { toLog: false });
+  const lesson=Apprentice.learn(s,entry,view,contract,result);
+  const rescue=Apprentice.creditRelief(view,contract);
+  if(lesson) report(s,entry,lesson,false);
+  if(rescue) report(s,entry,rescue);
+  closeLot(s,contract,result,paid,entry);
   recordSurveyJob(s, view, contract, result, lanePlaces(contract.origin, contract.destination));
   Reach.onContractResolved(s, contract, result, { fleet: true });
   Factions.onContractResolved(s, contract, result, { fleet: true });
@@ -2089,6 +2104,8 @@ export function serializeFleet(s) {
       ship: { ...deepCopy(ship), captainIndex: captain ? e.crew.indexOf(captain) : null },
       crew: e.crew.map((c) => deepCopy(c)),
       orders: { ...e.orders },
+      ...(e.mill?{mill:deepCopy(e.mill)}:{}),
+      ...(e.idleBill?{idleBill:{...e.idleBill}}:{}),
       successor: e.successor ?? null,
       idleDays: e.idleDays, lastSearchDay: e.lastSearchDay ?? null,
       lastLeaveDay: e.lastLeaveDay,
@@ -2138,6 +2155,7 @@ export function deserializeFleet(list, toCrew, day) {
       ship,
       crew,
       orders,
+      ...Mill.load(raw,day,totals),
       successor: crew.some((person) => person !== ship.captain && person.name === raw.successor) ? raw.successor : null,
       idleDays: raw.idleDays ?? 0,
       lastSearchDay: Number.isSafeInteger(raw.lastSearchDay) && raw.lastSearchDay > 0 && raw.lastSearchDay <= day ? raw.lastSearchDay : null,

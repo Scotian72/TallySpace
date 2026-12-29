@@ -58,8 +58,17 @@ export function mealQuotes(s,ship=s.ship) {
   });
 }
 
-function recipeAt(port,kind) {
+export function recipeAt(port,kind) {
   return systemById[port].yard || (kind==='food' ? tagOf(port,'food')==='makes' : Object.hasOwn(WORKS,port));
+}
+
+export function productionCrew(s) {
+  const crew=s.activeCrew();
+  const score=c=>Math.floor(c.effectiveSkill('engineering')*0.8+c.effectiveSkill('command')*0.2);
+  const lead=crew.sort((a,b)=>score(b)-score(a))[0];
+  const skill=lead?score(lead):0;
+  const bonus=Number(skill>=45)+Number(skill>=65)+Number(skill>=85);
+  return {lead,skill,bonus};
 }
 
 export function planBatch(s,kind,lots=1) {
@@ -68,11 +77,7 @@ export function planBatch(s,kind,lots=1) {
   // Measure the opportunity cost of claim ore by the actual bid declined.
   const bid=hand && saleQuote(s,hand.id,port,r.input);
   const basis=hand ? (bid?.units===r.input ? bid.total : null) : inputs(s,kind,r.input);
-  const crew=s.activeCrew();
-  const score=c=>Math.floor(c.effectiveSkill('engineering')*0.8+c.effectiveSkill('command')*0.2);
-  const lead=crew.sort((a,b)=>score(b)-score(a))[0];
-  const skill=lead?score(lead):0;
-  const bonus=Number(skill>=45)+Number(skill>=65)+Number(skill>=85);
+  const {lead,skill,bonus}=productionCrew(s);
   const waitCost=r.days*(s.dailyWages+s.getDockFee());
   const issue=portIssue(s) || (launchSkiff(s)?'Recover or replace the skiff for bonded freight.'
     : s.processing.order?'One processor is already booked.'
@@ -152,13 +157,17 @@ export function dispatchLot(s,job) {
   s.processing.order=null;
 }
 
-export function closeLot(s,job,result,paid) {
+export function closeLot(s,job,result,paid,entry=null) {
   const p=job.production;
   if (!isMillDelivery(job) || !p || !Object.hasOwn(RECIPES,p.kind)) return;
   const r=recipe(p.kind,p.lots), stock=s.market.stations[job.destination][r.good];
   const units=result==='SUCCESS'?job.cargoUnits:result==='PARTIAL'?Math.floor(job.cargoUnits/2):0;
   stock.stock=Math.min(2000,stock.stock+units);
   if (s.ship.location===job.destination) see(s,job.destination);
+  if (entry) {
+    record(s,entry.ship.name+' · '+r.name+' · '+units+' to '+label(job.destination)+' · '+formatTallies(paid)+' paid.');
+    return;
+  }
   const margin=paid-r.fee-p.basis-p.direct-p.waitCost;
   record(s,r.name+' · '+units+' to '+label(job.destination)+' · '+formatTallies(paid)+' paid · '+formatTallies(margin)+' vs planned costs.');
 }

@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.33)
+## 1. Where things stand (v3.7.34)
 
-[Processing and crew](PROCESSING-v3.7.33.md) compares 240 matched pairs and five 30-year career attempts. Next, let HQ dispatch processed loads under a minimum round-trip margin, find paying returns, and cap standby days. Give understudies credit in the debrief when they save a job. Test sustained buyer depletion and recovery.
+[Captain processing](CAPTAINS-v3.7.34.md) adds return loads, standby limits, named relief credit and apprenticeships. The first sustained tests found overcapacity at a shared yard. Next, offer coordinated dispatch across ships, alternative destinations when paid cargo stalls and a rolling 28-day idle budget. Preserve the choice to take a loss or deliberately oversupply a market.
+
+[Processing and crew](PROCESSING-v3.7.33.md) compares 240 matched pairs and five 30-year career attempts.
 
 [Command and shift planning](COMMAND-v3.7.32.md) covers the ten-priority pass. Test whether captains can handle low-risk pirate contacts under explicit standing orders without hiding a ship loss.
 

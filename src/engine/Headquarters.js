@@ -28,6 +28,7 @@ export function assignmentOf(s, unit, group) {
   if (group) return group.name;
   if (!unit.entry) return null;
   const { id, entry } = unit;
+  if(entry?.mill)return 'Processing · '+short(entry.mill.home)+(entry.orders.hold?' · held':'');
   const tug = s.getTugAssignment(id);
   if (tug) return (tug.tug === id ? 'Tug · ' : 'Tug escort · ') + tug.name;
   const circuit = s.getFreightCircuit(id);
@@ -183,6 +184,9 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
         'Compare buyers',{anchor:'hq-mine-'+mine});
     }
     const anchor = 'hq-ship-' + id;
+    if (entry?.mill && entry.orders.hold)
+      add('decision',ship.name+' · processing paused',null,entry.mill.note+' Wages and fees continue.',
+        'Review standing orders',{tab:'fleet'});
     if (row.offers.length) {
       const expires = Math.min(...row.offers.map(({ contract }) => contract.expiryDay));
       add('decision', `${ship.name} has ${row.offers.length} ${row.offers.length === 1 ? 'job' : 'jobs'} awaiting approval`, expires,

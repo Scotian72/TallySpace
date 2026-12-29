@@ -115,6 +115,7 @@ import { loadBooks, reviewCompanies, companyAccounts, oreBid } from './CompanyEc
 import * as BoardFunds from './BoardFunds.js';
 import * as Post from './OutlawPost.js';
 import * as PirateProtection from './PirateProtection.js';
+import * as Apprentice from './Apprentice.js';
 import * as Processing from './Processing.js';
 import * as Trade from './Trade.js';
 import { fitRepair, recordWork, regionalWorks } from './Industry.js';
@@ -1780,6 +1781,7 @@ export default class GameSession {
   getMiningAssignment(id) { return Mining.fleetClaim(this, id); }
   isMiningEscort(id) { return Mining.isCompanyEscort(this, id); }
   getOtherRegularDuty(id) {
+    if(this.getFleetShip(id)?.mill)return 'Processing run';
     if (CrewDisasters.disasterDuty(this, id)) return 'Escape-pod rescue';
     if (SalvageDesk.salvageSide(this, id)) return 'Paid salvage escort work';
     if (Salvage.salvageSearch(this, id)) return 'Wreck survey';
@@ -2356,6 +2358,8 @@ export default class GameSession {
     ServiceRoutes.recordTrial(this, contract, result);
     if (SupplyChain.isChainContract(contract)) SupplyChain.finishChainContract(this, contract, result, { abandoned });
     if (Demand.isDemandContract(contract)) Demand.finishTender(this, contract, result, paid);
+    const reliefMessage=Apprentice.creditRelief(this,contract);
+    if(reliefMessage)this.log(reliefMessage);
     Processing.closeLot(this,contract,result,paid);
     BoardFunds.settle(this, contract, paid);
     if (Specialist.isCommission(contract)) Specialist.finishCommission(this, contract, result, paid);
@@ -2829,7 +2833,7 @@ export default class GameSession {
     if (ship.activeContract && ship.activeContract.destination === destination.id) {
       const chance = this.getSuccessChance(ship.activeContract);
       const roll = rng.int(1, 100);
-      this.resolveContract(roll <= chance ? 'SUCCESS' : roll <= chance + this.contractRecovery(ship.activeContract,chance).partialChance ? 'PARTIAL' : 'FAILURE');
+      this.resolveContract(Apprentice.resultFor(this,ship.activeContract,chance,roll));
     }
     ship.travelPlan = null;
     Wrecks.settlePrizes(this);

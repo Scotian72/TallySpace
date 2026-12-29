@@ -1,0 +1,6 @@
+policy,days,ship_net,receipt_delta,cost_delta,closed_processing_net,release_day,status,fit_crew
+unchanged,365,63679,643386,579707,0,0,mining,2
+standby,365,104470,692752,588282,0,139,ordinary,2
+ordinary,365,96560,626118,529558,0,1,ordinary,2
+processing,365,-504665,100111,604776,-353916,0,processing,3
+processing_cap,365,94747,682400,587653,-2706,2,ordinary,2

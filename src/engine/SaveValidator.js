@@ -419,6 +419,8 @@ function validateFleet(data, repairs) {
         e[k].brokerFees = t.brokerFees;
       if (k === 'totals' && Number.isSafeInteger(t.backloadIncome) && t.backloadIncome > 0 && t.backloadIncome <= e[k].income)
         e[k].backloadIncome = t.backloadIncome;
+      if (k==='totals') for (const [key,limit] of [['millIncome','income'],['millCosts','costs']])
+        if(Number.isSafeInteger(t[key]) && t[key]>=0 && t[key]<=e[k][limit]) e[k][key]=t[key];
     });
     return true;
   });

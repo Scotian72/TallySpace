@@ -1,3 +1,4 @@
+import { millControls, trainingNote } from './MillControls.js';
 import { processingPanel, pantryLine } from './ProcessingPanel.js';
 import { shiftPreview } from '../engine/ColonyDistricts.js';
 import { regionalBrief, tacticalBrief } from './Operations.js';
@@ -871,7 +872,7 @@ export default class UIController {
       this.onAction('mining', target.dataset.field + '|' + target.dataset.claim + '|' + arg);
       return;
     }
-    if (action === 'fleet-order') { this.onAction('fleet-order', `${target.dataset.ship}|${target.dataset.field}|${arg}`); return; }
+    if (action === 'fleet-order' && target.tagName === 'SELECT') { this.onAction('fleet-order', `${target.dataset.ship}|${target.dataset.field}|${arg}`); return; }
     if (action === 'pay-scales') {
       const fields = this.el('pay-scales').querySelectorAll('[data-pay-grade]');
       this.onAction('pay-scales', Object.fromEntries([...fields].map((field) => [field.dataset.payGrade, field.valueAsNumber])));
@@ -5214,7 +5215,7 @@ export default class UIController {
     const onOreRoute = s.supplyChain.oreRouteEntryId === e.id;
     const onEarnedRoute = fleetAssignment(s, e);
     const group = s.taskFleetFor(e.id);
-    const locksOrder = (field) => ((mine || onService || onOreRoute || onEarnedRoute || group) && ['focus', 'sendTo'].includes(field)) || ((onService || onEarnedRoute) && field === 'risk');
+    const locksOrder = (field) => (e.mill && ['focus','sendTo'].includes(field)) || ((mine || onService || onOreRoute || onEarnedRoute || group) && ['focus', 'sendTo'].includes(field)) || ((onService || onEarnedRoute) && field === 'risk');
     const select = (field, options, current) => `<select data-action="fleet-order" data-ship="${esc(e.id)}" data-field="${field}" ${s.isOver || locksOrder(field) ? 'disabled' : ''}>${options.map(([v, label]) => `<option value="${esc(v)}" ${String(current) === String(v) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
     const compact = smallCraftOf(ship);
     const destinations = [['', 'Nowhere: keep working'], ...systems.filter((sys) => chartKnown(s, sys.region) && (compact
@@ -5274,6 +5275,7 @@ export default class UIController {
       ${this.shipCompanyPanel(s, e.id)}
       ${this.flightDeckPanel(s, e.id)}
       <h3>Standing orders</h3>
+      ${millControls(s,e,select,esc)}
       ${s.fleetTheftRisk(e) ? '<p class="warning">This captain has lost confidence in you, and enough hands side with them to take the ship. Change the captain or reduce their authority before they leave.</p>' : ''}
       ${survey ? '<p class="subtext">Assigned to a survey expedition. Orders and recall are under Survey leads on the Bridge.</p>' : ''}
       ${mine ? `<p class="subtext">${s.isMiningEscort(e.id) ? 'Escorting' : 'Mining'} <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(regionOf(ORE_FIELDS[mine].port))}">${esc(ORE_FIELDS[mine].name)}</button>.</p>` : ''}
@@ -5295,10 +5297,12 @@ export default class UIController {
         ${e.crew.some((person) => person !== ship.captain) ? `<label>Training lead${select('trainee',
           [['', 'Usual job lead'], ...e.crew.filter((person) => person !== ship.captain).map((person) => [person.name, person.name])], orders.trainee ?? '')}</label>` : ''}
         ${orders.trainee ? `<label>Minimum trainee odds${select('trainingOdds', TRAINING_ODDS_FLOORS.map((value) => [value, value + '%']), orders.trainingOdds)}</label>` : ''}
+        ${orders.trainee?`<label>Apprenticeship${select('subject',[['','Lead only'],['command','Command'],['engineering','Engineering'],['navigation','Navigation'],['tactical','Tactical']],orders.subject??'')}</label>`:''}
         <label>Fly to${select('sendTo', destinations, orders.sendTo ?? '')}</label>
         <label>Radio calls${select('calls', Object.entries(CALL_POLICIES).map(([k, p]) => [k, p.label]), orders.calls ?? 'ask')}</label>
       </div>
       ${repair ? `<p class="subtext">${esc(repair.label)} · ${esc(COMPARTMENT_LABELS[repair.system] ?? repair.system)} ${repair.condition}% · ${repair.points ? money(repair.cost) + ' for ' + repair.points + ' points over ' + repair.days + ' day(s) at current rates' : 'Need ' + money(repair.rate) + ' per point above the reserve and within the daily limit'}.</p>` : ''}
+      ${trainingNote(e,esc)}
       ${orders.trainee ? '<p class="subtext">The captain supervises the trainee on solo jobs and scheduled freight when the job meets both odds limits.</p>' : ''}
       ${orders.spendLimit === null ? '' : '<p class="subtext">The cap covers routine fuel, gate tolls, hiring, repairs, and leave. Payroll, dock fees, and emergencies are booked separately.</p>'}
       <div class="controls">
