@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.32)
+## 1. Where things stand (v3.7.33)
 
-[Command and shift planning](COMMAND-v3.7.32.md) covers the ten-priority pass. Next, test whether captains can handle low-risk pirate contacts under explicit standing orders without hiding a ship loss. Compare more long careers before changing late mining and freight income.
+[Processing and crew](PROCESSING-v3.7.33.md) compares 240 matched pairs and five 30-year career attempts. Next, let HQ dispatch processed loads under a minimum round-trip margin, find paying returns, and cap standby days. Give understudies credit in the debrief when they save a job. Test sustained buyer depletion and recovery.
+
+[Command and shift planning](COMMAND-v3.7.32.md) covers the ten-priority pass. Test whether captains can handle low-risk pirate contacts under explicit standing orders without hiding a ship loss.
 
 [Fleet logistics](LOGISTICS-v3.7.31.md) adds paid workshop return loads for acquired settlements, visiting carrier repairs and the Kittiwake’s surviving Quartermaster rack. Recover Tier 1 craft before intersystem travel. The next range question is how far a light cutter can safely operate beyond its last stocked port.
 

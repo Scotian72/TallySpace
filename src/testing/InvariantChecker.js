@@ -21,6 +21,8 @@ import { pursuitProblems } from '../engine/RecoveryPursuit.js';
 import { fittingProblems } from '../engine/FittingMarket.js';
 import { businessProblems } from '../engine/CompanyEconomy.js';
 import { industryProblems } from '../engine/Industry.js';
+import { readProcessing } from '../engine/Processing.js';
+import { MESS_PACKS } from '../data/processing.js';
 import { miningProblems } from '../engine/Mining.js';
 import { expeditionProblems } from '../engine/SurveyExpeditions.js';
 import { unchartedProblems } from '../engine/Uncharted.js';
@@ -102,6 +104,9 @@ export function runInvariantChecks(ctx) {
     if (ship?.fuel > session.getFuelCapacity()) failures.push('Fuel above capacity');
     if (!isFiniteNumber(session.company.cash)) failures.push('Cash is NaN or infinite');
     if (session.ship.travelPlan && session.ship.travelPlan.daysRemaining < 1) failures.push('Voyage has no days remaining but has not docked');
+    if (session.processing?.order && !readProcessing(session.processing,session.day).order)
+      failures.push('Invalid batch in processing');
+    if (session.processing?.history?.length>8) failures.push('Batch ledger over capacity');
     checkCourse(session, failures);
     checkMarket(session, failures);
     checkFactions(session, failures);
@@ -128,6 +133,10 @@ export function runInvariantChecks(ctx) {
     failures.push(...freightProblems(session), ...circuitProblems(session), ...protectionProblems(session));
     failures.push(...operationsProblems(session), ...workAccountProblems(session), ...utilizationProblems(session));
     for (const hull of [ship, ...session.fleet.map((entry) => entry.ship)]) {
+      const pack=hull.pantry;
+      if (pack && (!Object.hasOwn(MESS_PACKS,pack.kind) || !Number.isSafeInteger(pack.units)
+        || pack.units<1 || pack.units>10 || !Number.isSafeInteger(pack.until) || pack.until<1))
+        failures.push(hull.name+' has invalid prepared meals');
       const capacity = maxStores(hull);
       for (const [key, max] of Object.entries(capacity)) {
         const amount = hull.ordnance?.[key] ?? 0;

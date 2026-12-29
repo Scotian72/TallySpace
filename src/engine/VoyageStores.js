@@ -1,3 +1,4 @@
+import { MESS_PACKS } from '../data/processing.js';
 import { VOYAGE_STORES as RULES } from '../data/shipOperations.js';
 import { laneDays, systemById } from '../data/systems.js';
 import { GOODS } from '../data/trade.js';
@@ -11,6 +12,9 @@ const goods = ['food', 'water'];
 const stored = (raw) => Number.isSafeInteger(raw) ? Math.max(0, Math.min(RULES.lockerCapacity, raw)) : 0;
 
 export function restoreVoyageStores(ship) {
+  const p=ship.pantry;
+  if (p && (!Object.hasOwn(MESS_PACKS,p.kind) || !Number.isSafeInteger(p.units) || p.units<1
+    || p.units>10 || !Number.isSafeInteger(p.until) || p.until<1)) delete ship.pantry;
   if (ship.stores) {
     const { food, water, returnTo } = ship.stores;
     ship.stores = { food: stored(food), water: stored(water), returnTo: Object.hasOwn(systemById, returnTo) ? returnTo : null };
@@ -35,7 +39,8 @@ export function provisionQuote(s, view, to, days, reserved = {}) {
     : target > RULES.lockerCapacity ? 'The voyage exceeds the provision locker’s capacity.' : null;
   const lines = [];
   for (const good of goods) {
-    const units = Math.max(0, target - (ship.stores?.[good] ?? 0));
+    const packed=good==='food'?Math.min(ship.pantry?.units??0,rate*Math.max(0,(ship.pantry?.until??0)-s.day)):0;
+    const units = Math.max(0, target - (ship.stores?.[good] ?? 0) - packed);
     const stock = (s.market.stations[from]?.[good]?.stock ?? 0) - (reserved[good] ?? 0);
     if (units > 0 && units > stock) blocker ??= `${systemById[from].short} has ${Math.max(0, stock)} ${GOODS[good].short.toLowerCase()} available. This ship needs ${units} more.`;
     if (units) lines.push({ good, units, cost: marketQuote(s, from, good, units, 'buy', stock).total });
@@ -66,10 +71,26 @@ export function provisionNote(provision) {
 }
 
 export function consumeVoyageStores(s, ship, crew, announce, rate = ship.travelPlan?.rationRate) {
+  const pack=ship.pantry;
+  let eaten=0;
+  if (pack && pack.until<s.day) {
+    announce(pack.units+' unused meal packs expired aboard '+ship.name+'.');
+    delete ship.pantry;
+  } else if (pack) {
+    const need=rate || Math.max(1,Math.ceil(crew.length/RULES.peoplePerLot));
+    eaten=Math.min(need,pack.units);
+    pack.units-=eaten;
+    if (eaten===need) for (const person of crew) {
+      if (pack.kind!=='dry') person.morale=Math.min(100,person.morale+1);
+      if (pack.kind==='galley') person.fatigue=Math.max(0,person.fatigue-2);
+    }
+    if (!pack.units) delete ship.pantry;
+  }
   if (!rate) return;
   const stores = ship.stores ??= { food: 0, water: 0, returnTo: null };
-  const missing = goods.filter((good) => stores[good] < rate);
-  for (const good of goods) stores[good] = Math.max(0, stores[good] - rate);
+  const missing = goods.filter((good) => stores[good] < (good==='food'?rate-eaten:rate));
+  stores.food=Math.max(0,stores.food-rate+eaten);
+  stores.water=Math.max(0,stores.water-rate);
   if (!missing.length) return;
   for (const person of crew) {
     person.morale = Math.max(0, person.morale - RULES.shortageMorale);

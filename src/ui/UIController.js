@@ -1,3 +1,4 @@
+import { processingPanel, pantryLine } from './ProcessingPanel.js';
 import { shiftPreview } from '../engine/ColonyDistricts.js';
 import { regionalBrief, tacticalBrief } from './Operations.js';
 import { dutyGoal } from '../engine/CrewCareer.js';
@@ -2145,7 +2146,8 @@ export default class UIController {
     const accounts = (claim) => `<dl class="mine-accounts">
       ${line('Sales', claim.manual.receipts + claim.fleet.receipts)}
       ${line('Survey and permit', claim.setup)}
-      ${claim.millFees?line('Contract mill',claim.millFees):''}
+      ${claim.converted?`<div><dt>Ore diverted to processing</dt><dd>${claim.converted} units</dd></div>`:''}
+        ${claim.millFees?line('Contract mill',claim.millFees):''}
       ${line('Payroll', claim.manual.payroll + claim.fleet.payroll)}
       ${line('Fuel bought', claim.manual.fuel + claim.fleet.fuel)}
       ${line('Dock fees', claim.manual.dock + claim.fleet.dock)}
@@ -3372,6 +3374,7 @@ export default class UIController {
         ${q.support ? '<p class="warning">Includes '+money(q.support)+' skiff support for '+q.days+' days.</p>' : ''}
         ${q.outcomes.patrolFine ? '<p class="warning">Patrol at destination · '+money(q.outcomes.patrolFine)+' estimated on arrival, even on success. Included in net at current security and normal heat decay.</p>' : ''}
         ${q.outcomes.caughtFine ? '<p class="subtext">Caught smuggling · '+money(q.outcomes.caughtFine)+' fine on failure. The estimate includes its probability.</p>' : ''}
+        ${q.outcomes.relief!==undefined?`<p class="subtext">Relief · ${q.outcomes.relief?esc(q.outcomes.relief):'Uncovered'} · ${q.outcomes.failureChance}% total failure. A second hand with 65 ${esc(q.skill)} and fatigue below 70 can salvage a partial result.</p>`:''}
         ${this.outcomePanel(q, costs)}
         ${reqs ? `<div class="contract-reqs">${reqs}</div>` : ''}
         ${beforeSettlement === null ? '' : `<p class="${beforeSettlement < 0 ? 'bad' : 'subtext'}">Est. cash before settlement · ${money(beforeSettlement)} after advance, scheduled bills and overdue wages. Fuel purchase at departure · ${trip.departure.units} units for ${money(trip.departure.cost)}.</p>
@@ -3382,7 +3385,7 @@ export default class UIController {
         ${this.assignmentCrewLine(readiness)}
         ${crew.length > 1 && !q.blocker ? `<label class="post-pick">Job lead <select data-action="contract-lead" data-contract="${esc(c.id)}" aria-label="Job lead to ${esc(systemById[c.destination].short)} for ${esc(c.cargo ?? c.type)}" ${s.guard() ? 'disabled' : ''}>
           <option value="">Usual assignment</option>
-          ${crew.map((person) => `<option value="${esc(encodeURIComponent(person.name))}" ${person === lead ? 'selected' : ''}>${esc(person.name)} · ${person.effectiveSkill(q.skill)} skill${s.campaignPace==='long' && dutyGoal(person)?.work===c.type && dutyGoal(person).next===dutyGoal(person).done+1?' · personal goal +45 XP':''}</option>`).join('')}
+          ${crew.map((person) => `<option value="${esc(encodeURIComponent(person.name))}" ${person === lead ? 'selected' : ''}>${esc(person.name)} · ${person.effectiveSkill(q.skill)} skill · ${s.getSuccessChance({...c,jobLead:person.name})}%${s.campaignPace==='long' && dutyGoal(person)?.work===c.type && dutyGoal(person).next===dutyGoal(person).done+1?' · personal goal +45 XP':''}</option>`).join('')}
         </select></label>` : ''}
         <div class="contract-foot"><span class="subtext">Expires day ${c.expiryDay} · ${ship.optimalCrew} ideal watch</span>
           <button type="button" class="btn-primary" data-action="accept" data-arg="${esc(c.id)}${lead ? '|' + esc(encodeURIComponent(lead.name)) : ''}" ${q.blocker || s.isOver ? 'disabled' : ''}>Accept &amp; launch</button></div>
@@ -4846,6 +4849,7 @@ export default class UIController {
         <h3>${esc(ship.name)} ${flag ? '<span class="chip">Flagship</span>' : ''}</h3>
         <p class="subtext">${ship.design?.pattern ? esc(ship.hullClass)+' · ' : ''}${esc(ship.captain?.name ?? 'No captain')} · Tier ${hullTier(ship)} · ${row.fit} fit / ${ship.optimalCrew ?? row.minCrew} full watch · ${pct(ship.integrity)} hull</p>
         <p class="fleet-status fleet-status--${status.code}"><strong>${esc(row.activity)}</strong> · ${esc(status.text)}${eta ? ` · ETA day ${eta}` : ''}</p>
+        ${pantryLine(ship,s.day)}
         ${ship.stores ? `<p class="subtext">Aboard · ${ship.stores.food} food · ${ship.stores.water} water · ${ship.fuel} fuel${ship.stores.returnTo ? ` · reserve for ${esc(systemById[ship.stores.returnTo].short)}` : ''}</p>` : ''}
         ${assignment ? `<p class="subtext">${esc(assignment)}</p>` : ''}
       </div>
@@ -5584,6 +5588,7 @@ export default class UIController {
     const st = v.stats;
     const fillPct = v.capacity ? (v.used / v.capacity) * 100 : 0;
     this.el('panel-market').innerHTML = `
+      ${processingPanel(s,esc,id=>this.el(id)?.open)}
       ${this.industryPanel(s)}
       ${s.getMiningCargo() ? this.miningPanel(s, s.region, true) || '<p class="panel">Your assayed ore has a buyer in the region where you mined it.</p>' : ''}
       <div class="panel">

@@ -115,6 +115,7 @@ import { loadBooks, reviewCompanies, companyAccounts, oreBid } from './CompanyEc
 import * as BoardFunds from './BoardFunds.js';
 import * as Post from './OutlawPost.js';
 import * as PirateProtection from './PirateProtection.js';
+import * as Processing from './Processing.js';
 import * as Trade from './Trade.js';
 import { fitRepair, recordWork, regionalWorks } from './Industry.js';
 import { bookFlagshipFinance, bookWorkSettlement, loadOperations, loadWorkAccounts, recordOperations } from './OperatingAccounts.js';
@@ -209,6 +210,7 @@ export default class GameSession {
     this.crewDisasters = CrewDisasters.newCrewDisasters();
     this.raidResponse = [];
     this.outlawPost = null;
+    this.processing = Processing.readProcessing(null,1);
     this.boardFunds = {};
     this.firmBooks = loadBooks(null, this.day);
     this.pirateProtection = PirateProtection.newPirateProtection();
@@ -516,6 +518,7 @@ export default class GameSession {
     s.crewDisasters = CrewDisasters.loadCrewDisasters(data.crewDisasters, s.day, toCrew);
     s.raidResponse = RaidResponse.loadRaidResponse(data.raidResponse, s.day);
     s.outlawPost = Post.loadPost(data.outlawPost);
+    s.processing = Processing.readProcessing(data.processing,s.day);
     s.boardFunds = BoardFunds.loadFunds(data.boardFunds, s.day);
     s.firmBooks = loadBooks(data.firmBooks, s.day, s.boardFunds);
     for (const key of Object.keys(s.boardFunds)) if (key.startsWith('firm:') && s.firmBooks[key.slice(5)]) delete s.boardFunds[key];
@@ -609,6 +612,7 @@ export default class GameSession {
       crewDisasters: deepCopy(this.crewDisasters),
       raidResponse: deepCopy(this.raidResponse),
       outlawPost: deepCopy(this.outlawPost),
+      processing: deepCopy(this.processing),
       boardFunds: deepCopy(this.boardFunds),
       firmBooks: deepCopy(this.firmBooks),
       pirateProtection: deepCopy(this.pirateProtection),
@@ -1088,6 +1092,7 @@ export default class GameSession {
   }
 
   // Trade goods (engine/Trade.js).
+  processingAction(action,kind,arg) { return Processing.processingAction(this,action,kind,arg); }
   getMarketView() { return Trade.marketView(this); }
 
   // Factions (engine/Factions.js).
@@ -1946,6 +1951,7 @@ export default class GameSession {
   // What this ship would actually be paid: the posted rate scaled to the hull
   // class, plus cargo space and every pay bonus aboard.
   getContractPayout(contract) {
+    if (Processing.isMillDelivery(contract)) return contract.payout;
     if (Warrants.isWarrant(contract)) return Warrants.rewardFor(contract);
     if (Demand.isDemandContract(contract)) return Demand.payout(this, contract);
     if (SupplyChain.isChainContract(contract)) return Math.round(contract.payout * (contract.bonusMult ?? 1));
@@ -1962,6 +1968,7 @@ export default class GameSession {
   }
 
   getContractSuccessPayout(contract, base = this.getContractPayout(contract)) {
+    if (Processing.isMillDelivery(contract)) return base;
     if (Warrants.isWarrant(contract) || SupplyChain.isChainContract(contract) || Demand.isDemandContract(contract) || Specialist.isCommission(contract)) return base;
     const mode = OPERATION_MODES[this.ship.travelPlan?.mode] ?? this.ship.getOperationModeModifiers();
     return base * mode.payoutMultiplier;
@@ -2009,6 +2016,19 @@ export default class GameSession {
     return null;
   }
 
+  // Full success is still earned by the lead. A rested second specialist
+  // can save a missed high-risk job from total failure, even for veterans.
+  contractRecovery(contract,chance) {
+    const miss=100-chance;
+    if ((this.campaignPace!=='long' && !Processing.isMillDelivery(contract)) || !(contract.risk>=50))
+      return {partialChance:Math.min(20,miss),failureChance:Math.max(0,miss-20)};
+    const {actor,skill}=this.getContractSkill(contract);
+    const relief=this.activeCrew().filter(p=>p!==actor && p.fatigue<70 && p.effectiveSkill(skill)>=65)
+      .sort((a,b)=>b.effectiveSkill(skill)-a.effectiveSkill(skill))[0];
+    const partialChance=Math.min(relief?20:15,Math.max(0,miss-(relief?1:4)));
+    return {relief:relief?.name??null,partialChance,failureChance:miss-partialChance};
+  }
+
   getContractEconomics(contract) {
     const days = this.voyageDaysFor(contract.destination, contract.durationDays);
     const base = this.getContractPayout(contract);
@@ -2021,10 +2041,11 @@ export default class GameSession {
     const robotCost = this.isFleetView ? 0 : Robotics.voyageCost(this, days);
     const provisions = this.getProvisionQuote(contract.destination, days);
     const provisionCost = (provisions?.cost ?? 0) + Watches.rationEstimate(this, this.ship, days);
-    const pPartial = Math.min(0.2, 1 - chance / 100);
-    const pFail = Math.max(0, 1 - chance / 100 - pPartial);
+    const recovery = this.contractRecovery(contract,chance);
+    const pPartial = recovery.partialChance/100;
+    const pFail = recovery.failureChance/100;
     const warrant = Warrants.isWarrant(contract);
-    const advance = warrant || contract.commission?.fullOnly ? 0 : Math.round(base * (Demand.isDemandContract(contract) ? Demand.advanceShare(contract) : ADVANCE_SHARE));
+    const advance = warrant || Processing.isMillDelivery(contract) || contract.commission?.fullOnly ? 0 : Math.round(base * (Demand.isDemandContract(contract) ? Demand.advanceShare(contract) : ADVANCE_SHARE));
     const partial = warrant || contract.commission?.fullOnly ? 0 : Math.round(base * 0.55);
     const expected = Math.round(payout * chance / 100 + partial * pPartial + advance * pFail);
     const { skill, actor } = this.getContractSkill(contract);
@@ -2041,7 +2062,7 @@ export default class GameSession {
     const patrolFine = this.isFleetView ? 0 : Work.patrolFine(this, contract.destination, days);
     const caughtFine = Math.round(base * (rules.caughtFine ?? 0));
     const expectedFines = patrolFine + Math.round(pFail * caughtFine);
-    const outcomes = { patrolFine, caughtFine, expectedFines, scale, partial, partialChance: Math.min(20, 100-chance), failureChance: Math.max(0, 80-chance),
+    const outcomes = { patrolFine, caughtFine, expectedFines, scale, partial, ...recovery,
       upside, strikeChance: strike ? strike.chance : 0 };
     const support = supportCost(this) * days;
     const directCost = support + wages + fuelCost + toll + robotCost + provisionCost;
@@ -2060,18 +2081,33 @@ export default class GameSession {
     return best;
   }
 
-  // Value consumption in job margins, but only new purchases in cash.
-  // A long trip loads the return reserve at origin, even on a failed job.
-  roundTripCash(contract, quote = this.getContractQuote(contract)) {
+  returnLeg(contract) {
     const { origin, destination } = contract;
-    const departure = this.fuelPurchase(quote.provisions?.fuel ?? quote.fuel);
-    const remaining = this.ship.fuel + departure.units - quote.fuel;
     const back = this.getVoyageDays(this.laneDays(systemById[destination], systemById[origin]))
       + Reach.travelDelay(this, destination, origin);
     const fuel = this.getVoyageFuel(back);
-    const home = this.fuelPurchase(fuel, remaining, destination);
-    const returnBill = home.cost + Regions.tollFor(this,destination,origin)
+    const costs = Regions.tollFor(this,destination,origin)
       + Robotics.voyageCost(this, back) + Watches.rationEstimate(this, this.ship, back);
+    return { back, fuel, costs };
+  }
+
+  // Buy the outbound burn at the buyer, then top up again at home.
+  emptyReturnCost(contract, quote) {
+    const { back, fuel, costs } = this.returnLeg(contract);
+    const restock = quote.fuel * this.fuelPriceAt(contract.destination)
+      + fuel * this.fuelPriceAt(contract.origin) - quote.fuelCost;
+    return costs + restock + Math.round(back * (quote.wages + quote.support) / quote.days);
+  }
+
+  // Value consumption in job margins, but only new purchases in cash.
+  // A long trip loads the return reserve at origin, even on a failed job.
+  roundTripCash(contract, quote = this.getContractQuote(contract)) {
+    const { destination } = contract;
+    const departure = this.fuelPurchase(quote.provisions?.fuel ?? quote.fuel);
+    const remaining = this.ship.fuel + departure.units - quote.fuel;
+    const { back, fuel, costs } = this.returnLeg(contract);
+    const home = this.fuelPurchase(fuel, remaining, destination);
+    const returnBill = home.cost + costs;
     const days = quote.days + back;
     const fixed = (travel, docked = 0) => this.getCashProjection(travel + docked).total - travel * this.getDockFee();
     const afterLoading = this.company.cash - departure.cost - quote.toll - quote.provisionCost - quote.robotCost - this.getWageArrears().total;
@@ -2089,6 +2125,7 @@ export default class GameSession {
   getCommissionOffers(fullOnly = false) { return Specialist.commissionOffers(this, fullOnly); }
 
   findPostedContract(id) {
+    if (Processing.isMillDelivery({id})) return Processing.millJob(this,id);
     return id?.startsWith('SW-') ? this.getCommissionOffers(id.endsWith('-full')).find((contract) => contract.id === id)
       : this.contractBoard.contracts.find((contract) => contract.id === id);
   }
@@ -2185,19 +2222,21 @@ export default class GameSession {
     if (blocker) return this.say(`Contract blocked: ${blocker}`, false);
     if (letOpportunityPass(this)) {
       if (demand) demand = Demand.prepareTender(this, contractId, support, direct);
-      if (Specialist.isCommission(contract)) contract = this.findPostedContract(contractId);
+      if (Specialist.isCommission(contract) || Processing.isMillDelivery(contract)) contract = this.findPostedContract(contractId);
       if (!availableLead()) return this.say('The selected job lead is no longer fit or aboard.', false);
       const after = demand?.blocker ?? this.getContractBlocker(contract);
       if (after) return this.say(`Contract blocked: ${after}`, false);
     }
-    const active = demand?.contract ?? (fromChain ? offer : Specialist.isCommission(contract) ? contract : this.contractBoard.acceptContract(contractId));
+    const active = demand?.contract ?? (fromChain ? offer : Specialist.isCommission(contract) || Processing.isMillDelivery(contract) ? contract : this.contractBoard.acceptContract(contractId));
+    if (Processing.isMillDelivery(active) && !Processing.millJob(this,active.id)) return this.say('That buyer has withdrawn.',false);
     if (Specialist.isCommission(active) && !Specialist.bookCommission(this, active)) return this.say('That commission can no longer be funded.', false);
+    if (Processing.isMillDelivery(active)) Processing.dispatchLot(this,active);
     active.handlingRate=handlingRate(this,active);
     BoardFunds.reserve(this, active);
     if (jobLead) active.jobLead = jobLead;
     // Clients pay a deposit up front; it's yours to keep even if the job fails.
     const warrant = Warrants.isWarrant(active);
-    active.advance = warrant || active.commission?.fullOnly ? 0 : Math.round(this.getContractPayout(active) * (demand ? Demand.advanceShare(active) : ADVANCE_SHARE));
+    active.advance = warrant || Processing.isMillDelivery(active) || active.commission?.fullOnly ? 0 : Math.round(this.getContractPayout(active) * (demand ? Demand.advanceShare(active) : ADVANCE_SHARE));
     this.company.cash += active.advance;
     bookFlagshipFinance(this, { income: active.advance });
     FlightEquipment.useMiningDrones(this.ship, active);
@@ -2317,6 +2356,7 @@ export default class GameSession {
     ServiceRoutes.recordTrial(this, contract, result);
     if (SupplyChain.isChainContract(contract)) SupplyChain.finishChainContract(this, contract, result, { abandoned });
     if (Demand.isDemandContract(contract)) Demand.finishTender(this, contract, result, paid);
+    Processing.closeLot(this,contract,result,paid);
     BoardFunds.settle(this, contract, paid);
     if (Specialist.isCommission(contract)) Specialist.finishCommission(this, contract, result, paid);
     ship.activeContract = null;
@@ -2789,7 +2829,7 @@ export default class GameSession {
     if (ship.activeContract && ship.activeContract.destination === destination.id) {
       const chance = this.getSuccessChance(ship.activeContract);
       const roll = rng.int(1, 100);
-      this.resolveContract(roll <= chance ? 'SUCCESS' : roll <= chance + 20 ? 'PARTIAL' : 'FAILURE');
+      this.resolveContract(roll <= chance ? 'SUCCESS' : roll <= chance + this.contractRecovery(ship.activeContract,chance).partialChance ? 'PARTIAL' : 'FAILURE');
     }
     ship.travelPlan = null;
     Wrecks.settlePrizes(this);

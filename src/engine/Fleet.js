@@ -1644,8 +1644,9 @@ export function evaluateOffer(s, entry, view, contract, onWay = false) {
   const chance = view.getSuccessChance(contract);
   if (chance < RISK_POLICIES[orders.risk].minChance) return null;
   const payout = view.getContractPayout(contract);
-  const pPartial = Math.min(0.2, 1 - chance / 100);
-  const pFail = Math.max(0, 1 - chance / 100 - pPartial);
+  const recovery=view.contractRecovery(contract,chance);
+  const pPartial=recovery.partialChance/100;
+  const pFail=recovery.failureChance/100;
   // Fuel, stores, tolls and wages are already committed on a positioning
   // leg. A shipper pays for the spare space only on delivery.
   if (onWay) {
@@ -1681,7 +1682,7 @@ export function salvageEscortOffer(s, entry, region, margin, funds) {
     const quote = evaluateOffer(s, entry, view, contract);
     if (!quote || quote.chance < 68) continue;
     const returnCost = view.getVoyageFuel(backDays) * Reach.fuelPriceOf(s, to.id);
-    const net = Math.min(1, quote.chance / 100 + Math.min(0.2, 1 - quote.chance / 100) * 0.55) * fee
+    const net = Math.min(1, quote.chance / 100 + view.contractRecovery(contract,quote.chance).partialChance/100 * 0.55) * fee
       - (view.getVoyageFuel(days) * Reach.fuelPriceOf(s, here.id) + returnCost + (crewPay(s, entry) + Watches.wages(entry.ship)) * (days + backDays) + Watches.rationEstimate(s, entry.ship, days + backDays) + s.getFleetDockFee(to.id));
     const leg = planFleetLeg(s, entry, id, base, null, { reserveDays: 1 });
     if (!leg.blocker && net - (leg.stores?.cost ?? 0) >= margin) return { contract, leg, returnCost, fee };
@@ -1950,7 +1951,7 @@ function resolveFleetContract(s, entry, view, mods) {
   const chance = view.getSuccessChance(contract);
   const decider = view.getContractSkill(contract).actor;
   const roll = rng.int(1, 100);
-  const result = roll <= chance ? 'SUCCESS' : roll <= chance + 20 ? 'PARTIAL' : 'FAILURE';
+  const result = roll <= chance ? 'SUCCESS' : roll <= chance + view.contractRecovery(contract,chance).partialChance ? 'PARTIAL' : 'FAILURE';
   const to = systemById[contract.destination].short;
   const fit = entry.crew.filter((c) => c.isFit);
   const fixedRate = ServiceRoutes.serviceRate(s, entry, contract);

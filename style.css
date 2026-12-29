@@ -2120,3 +2120,11 @@ button.ops-row:hover {border-color:var(--accent)}
  .ops-links {display:flex;flex-wrap:wrap;gap:6px}
  .ops-links button {font-size:14px;flex:1 1 auto;padding:6px}
 }
+
+.mill-desk {border-top:3px solid #47baaf}
+.mill-desk summary {cursor:pointer;color:#92e5ec;min-height:44px;padding:11px 0}
+.mill-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:10px}
+.mill-grid article,.mill-order,.galley-offer {border:1px solid #325367;border-radius:4px;background:#0a1829;padding:12px;overflow-wrap:anywhere}
+.mill-desk small {display:block;margin:5px 0;color:#b8cbdf;font-size:.86rem;line-height:1.4}
+.mill-bid {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:9px 0;border-top:1px solid #294055}
+.mill-desk button {min-height:44px;margin:4px 0;white-space:normal}

@@ -15642,6 +15642,181 @@ test('OP9 the skiff support bill follows the original registry into forecast and
   assert.equal(burn-g.getMetrics().dailyBurn,600);
 });
 
+import * as Production from '../src/engine/Processing.js';
+import { remaining as oreRemaining } from '../src/engine/Mining.js';
+import { processingPanel } from '../src/ui/ProcessingPanel.js';
+
+function productionGame() {
+  const g=newHangarGame({seed:50});
+  g.ship.location='arclight-yard';
+  g.ship.fuel=g.getFuelCapacity();
+  g.campaignPace='long';
+  return g;
+}
+
+test('ZM1 production consumes material once and a funded delivery settles once across reloads',()=>{
+  let s=productionGame();
+  assert.ok(s.buyGoods('metals',10).ok);
+  const cash=s.company.cash;
+  assert.ok(s.processingAction('start','metals').ok);
+  assert.equal(s.market.hold.metals,undefined);
+  assert.ok(!s.processingAction('start','metals').ok);
+  assert.equal(s.company.cash,cash-790);
+  const job=Production.buyers(s,s.processing.order).find(j=>j.destination==='new-canaan');
+  assert.ok(!s.acceptContract(job.id).ok);
+  s=roundTrip(s);
+  s.day+=2;
+  const q=s.getContractQuote(s.findPostedContract(job.id));
+  const fund=s.boardFunding(job);
+  const p=s.processing.order;
+  const oneWay=q.margin-p.waitCost-p.basis-790;
+  assert.ok(oneWay>0 && oneWay-s.emptyReturnCost(job,q)<0);
+  assert.ok(processingPanel(s,String,()=>false).includes('Back empty'));
+  assert.ok(s.acceptContract(job.id).ok);
+  assert.equal(s.ship.activeContract.advance,0);
+  assert.equal(s.boardFunds[fund.key].balance,fund.cash-q.payout);
+  assert.ok(!s.processing.order);
+  s=roundTrip(s);
+  const before=s.company.cash;
+  const stock=s.market.stations[job.destination].parts.stock;
+  s.resolveContract('SUCCESS');
+  assert.equal(s.company.cash-before,q.payout);
+  assert.equal(s.market.stations[job.destination].parts.stock-stock,job.cargoUnits);
+  assert.equal(s.findPostedContract(job.id),null);
+  assert.match(s.processing.history[0],/paid/);
+});
+
+test('ZM2 abandoned provisions refund the sponsor and never create inventory',()=>{
+  const g=productionGame();
+  g.buyGoods('food',20);
+  assert.ok(g.processingAction('start','food').ok);
+  g.day+=2;
+  const job=Production.buyers(g,g.processing.order)[0], q=g.boardFunding(job);
+  g.boardFunds[q.key]={day:g.day,balance:0};
+  assert.ok(!g.acceptContract(job.id).ok);
+  assert.ok(g.processing.order);
+  g.boardFunds[q.key].balance=30000;
+  assert.ok(g.acceptContract(job.id).ok);
+  const stock=g.market.stations[job.destination].food.stock;
+  assert.ok(g.abandonContract().ok);
+  assert.equal(g.boardFunds[q.key].balance,30000);
+  assert.equal(g.market.stations[job.destination].food.stock,stock);
+  assert.ok(!g.processing.order);
+});
+
+test('ZM3 crew food is consumed once and never replaces water',()=>{
+  let g=productionGame();
+  assert.ok(g.buyGoods('food',20).ok);
+  const basic=g.getProvisionQuote('new-canaan',8);
+  assert.ok(g.processingAction('pack','galley').ok);
+  assert.ok(!g.processingAction('pack','fresh').ok);
+  assert.equal(g.market.hold.food.qty,10);
+  g=roundTrip(g);
+  const q=g.getProvisionQuote('new-canaan',8);
+  assert.equal(basic.lines.find(x=>x.good==='food').units-q.lines.find(x=>x.good==='food').units,10);
+  const c=g.company.crew[0];c.fatigue=50;c.morale=60;
+  g.ship.stores={food:6,water:2,returnTo:null};
+  consumeVoyageStores(g,g.ship,[c],()=>{},2);
+  assert.equal(g.ship.stores.food,6);
+  assert.equal(g.ship.stores.water,0);
+  assert.equal(g.ship.pantry.units,8);
+  assert.equal(c.morale,61);
+  assert.equal(c.fatigue,48);
+});
+
+test('ZM4 expired meals give no benefit and damaged saves do not invent stock',()=>{
+  const g=productionGame();
+  g.buyGoods('food',10);
+  assert.ok(g.processingAction('pack','fresh').ok);
+  g.day+=8;
+  const c=g.company.crew[0], morale=c.morale;
+  consumeVoyageStores(g,g.ship,[c],()=>{});
+  assert.equal(c.morale,morale);
+  assert.ok(!g.ship.pantry);
+  g.ship.pantry={kind:'bad',units:100,until:99999};
+  assert.ok(!roundTrip(g).ship.pantry);
+  assert.ok(!Production.readProcessing({order:{kind:'food',start:1,lots:100}},g.day).order);
+});
+
+test('ZM5 processed concentrate cannot regenerate a claim or be sold twice',()=>{
+  let s=productionGame();
+  s.mining.claims.carrow={scan:1,permit:1,stock:0,sold:0,lost:0,extra:0};
+  s.mining.hand={id:'carrow',cargo:20,ready:0};
+  s=roundTrip(s);
+  const remaining=()=>oreRemaining(s,'carrow',s.mining.claims.carrow);
+  const before=remaining();
+  assert.ok(s.processingAction('start','ore').ok,s.lastMessage);
+  s=roundTrip(s);
+  assert.equal(remaining(),before);
+  assert.equal(s.mining.claims.carrow.converted,20);
+  assert.equal(s.mining.claims.carrow.sold,0);
+  assert.ok(!s.mining.hand);
+});
+
+test('ZM6 training a rested relief makes a miss recoverable without guaranteeing success',()=>{
+  const g=productionGame();
+  const c={type:'Freight',risk:65};
+  for(const p of g.company.crew) p.fatigue=85;
+  assert.equal(g.contractRecovery(c,95).failureChance,4);
+  const backup=g.company.crew.find(p=>p!==g.ship.captain);
+  backup.attributes.command=95;
+  backup.fatigue=0;
+  backup.morale=90;
+  assert.equal(g.contractRecovery(c,95).failureChance,1);
+  assert.equal(g.contractRecovery(c,95).relief,backup.name);
+  assert.equal(g.contractRecovery({...c,risk:30},95).failureChance,0);
+  assert.ok(processingPanel(g,String,()=>false).includes('Galley packs'));
+});
+
+test('ZM7 loaded orders face live demand, funds and ordinary cargo capacity',()=>{
+  const g=productionGame();
+  assert.ok(g.buyGoods('food',60).ok);
+  assert.ok(g.processingAction('start','food','3').ok);
+  g.day+=4;
+  const job=Production.buyers(g,g.processing.order)[0];
+  assert.ok(job.cargoUnits>=42);
+  g.market.stations[job.destination].food.stock=1999;
+  assert.ok(!g.acceptContract(job.id).ok);
+  assert.ok(g.processing.order);
+  assert.ok(g.processingAction('discard',String(g.processing.order.start)).ok);
+  assert.ok(!g.processing.order);
+  assert.ok(!g.market.hold.food);
+});
+
+test('ZM8 engineering and command lift each lot without changing the input price',()=>{
+  const g=productionGame();
+  assert.ok(g.buyGoods('food',60).ok);
+  const b=Production.planBatch(g,'food',3);
+  const expert=g.activeCrew()[0];
+  expert.attributes.engineering=100;
+  expert.attributes.command=100;
+  expert.fatigue=0;
+  expert.morale=100;
+  const a=Production.planBatch(g,'food',3);
+  assert.equal(a.order.bonus,3);
+  assert.ok(a.order.bonus>b.order.bonus);
+  assert.equal(a.basis,b.basis);
+  const buyer=Production.buyers(g,a.order)[0];
+  assert.equal(buyer.cargoUnits,51);
+  assert.ok(Production.buyers(g,b.order).find(j=>j.destination===buyer.destination).payout<buyer.payout);
+});
+
+test('ZM9 a failed kit delivery pays nothing and returns the whole reserved bid',()=>{
+  const g=productionGame();
+  assert.ok(g.buyGoods('metals',10).ok);
+  assert.ok(g.processingAction('start','metals').ok);
+  g.day+=2;
+  const job=Production.buyers(g,g.processing.order).find(j=>j.destination==='hollow-drift');
+  const q=g.boardFunding(job);
+  const stock=g.market.stations[job.destination].parts.stock;
+  assert.ok(g.acceptContract(job.id).ok);
+  g.resolveContract('FAILURE');
+  assert.equal(g.boardFunds[q.key].balance,q.cash);
+  assert.equal(g.market.stations[job.destination].parts.stock,stock);
+  assert.match(g.processing.history[0],/0 GT paid/);
+  assert.ok(!g.processing.order);
+});
+
 test('TC1 every new concession spends a full deposit, consumes stock, requires spare ships and respects the cap',()=>{
   const s=territoryWorld(),a=s.powers.accounts.consortium;
   a.ships=5;

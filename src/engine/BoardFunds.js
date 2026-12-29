@@ -13,7 +13,8 @@ export function loadFunds(raw, day) {
 }
 
 export function quote(s, c, view = s) {
-  if (!s.setupChoices?.tiered || !/^CT-\d+$/.test(c?.id) || c.commission) return null;
+  const mill=c?.id?.startsWith?.('MP-');
+  if (!mill && (!s.setupChoices?.tiered || !/^CT-\d+$/.test(c?.id) || c.commission)) return null;
   const key = c.companyId ? 'firm:' + c.companyId : 'port:' + systemById[c.origin].region;
   const carrier = Object.hasOwn(COMPANY_CARRIERS, c.companyId) && COMPANY_CARRIERS[c.companyId];
   const accounts = carrier && s.demand?.[carrier.route]?.accounts;
@@ -21,8 +22,8 @@ export function quote(s, c, view = s) {
   const firm = Object.hasOwn(s.firmBooks ?? {}, c.companyId) ? s.firmBooks[c.companyId] : null;
   const cash = accounts ? accounts[carrier.key] : firm ? firm.cash : fund ? Math.min(limit, fund.balance + 2400 * (s.day - fund.day)) : limit;
   const rule = CONTRACT_TYPES[c.type];
-  const reserved = Math.ceil(view.getContractPayout(c) * 1.15 * (1 + Math.max(rule?.salvageBonus ?? 0, rule?.strike?.bonus ?? 0)));
-  return { cash, reserved, blocked: cash < reserved, change(delta) {
+  const reserved = mill ? c.payout : Math.ceil(view.getContractPayout(c) * 1.15 * (1 + Math.max(rule?.salvageBonus ?? 0, rule?.strike?.bonus ?? 0)));
+  return { key, cash, reserved, blocked: cash < reserved, change(delta) {
     if (accounts) accounts[carrier.key] += delta;
     else if (firm) firm.cash += delta;
     else s.boardFunds[key] = { balance: Math.min(limit, cash + delta), day: s.day };

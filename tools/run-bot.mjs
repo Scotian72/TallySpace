@@ -263,6 +263,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
   if (mining) {
     const total = (key) => rows.reduce((sum, row) => sum + row.mining[key], 0);
     console.log(`  Captain decisions · ${total('switches')} buyer changes · ${total('holds')} holds · ${total('localJobs')} local jobs · ${formatTallies(total('localCash'))} local voyage net`);
+    console.log('  Claim ore to kits',total('converted'),'· net with side jobs and standby before patrol',formatTallies(total('receipts')-total('costs')+total('localCash')-total('standby')));
     console.log('  Processing batches',total('processed'),'· company metals sent',total('metalSent'),'· standby',formatTallies(total('standby')));
     console.log(`  Mining ${mining} · ${total('sold')} ore sold · ${total('lost')} lost · ${formatTallies(total('receipts'))} sales · ${formatTallies(total('costs'))} expenses (${formatTallies(total('hired'))} hired protection) · ${formatTallies(total('receipts') - total('costs'))} net`);
   }

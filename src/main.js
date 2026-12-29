@@ -376,7 +376,7 @@ const handlers = {
     const chainOffer = id.startsWith('CB-') ? session.getSupplyChainView().offer?.contract : null;
     const contract = chainOffer?.id === id ? chainOffer : session.findPostedContract(id);
     const chance = contract ? session.getSuccessChance(jobLead ? { ...contract, jobLead } : contract) : 100;
-    if (chance < 50 && !window.confirm(`Only a ${chance}% chance of success. A failure pays just the deposit and can damage the ship. Accept anyway?`)) return;
+    if (chance < 50 && !window.confirm(`Only a ${chance}% chance of success. A failure ${id.startsWith('MP-')?'loses this batch with no payment':'pays just the deposit'} and can damage the ship. Accept anyway?`)) return;
     const r = session.acceptContract(id, null, false, jobLead);
     if (r.ok) ui.showTab('bridge');
     commit(r);
@@ -387,6 +387,7 @@ const handlers = {
     if (action === 'sell' && !window.confirm('Remove this fitting and sell it to the yard?')) return;
     commit(session.fleetModuleAction(action, entryId, id));
   },
+  'processor': arg => commit(session.processingAction(...arg.split('|'))),
   'trade-buy': (arg) => {
     const [good, qty] = String(arg).split('|');
     commit(session.buyGoods(good, qty === 'max' ? 'max' : Number(qty)));

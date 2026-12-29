@@ -1339,7 +1339,7 @@ export default class AutoplayBot {
       .filter(({ c, q }) => !q.blocker && (this.style === 'reckless' || !q.illegal || policy === 'outlaw' || Boolean(s.debtRecovery.opened && c.shadowBroker)))
       .map(({ c, q }) => {
         if (this.style === 'reckless') return { contract: c, score: q.payout };
-        const pFail = Math.max(0, 1 - q.chance / 100 - 0.2);
+        const pFail = q.outcomes.failureChance / 100;
         const score = q.margin - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
         const homeward = !Derelict.isAdrift(s) ? 1 : c.destination === DERELICT_RULES.station ? 1.8 : systemById[DERELICT_RULES.station].connectedSystems.includes(c.destination) ? 1 : 0.6;
         const trial = operatingEligible(s) && !s.serviceBook.termsProven && !s.serviceBook.active && isCorridorTrial(c);

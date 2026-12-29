@@ -66,7 +66,7 @@ export function onMiningConvoy(s, entry) {
 
 export const carriedByPlayer = (s) => s.isFleetView ? 0 : s.mining?.hand?.cargo ?? 0;
 const carried = (s, id) => s.mining.hand?.id === id ? s.mining.hand.cargo : 0;
-const extracted = (s, id, claim) => usedOre(claim) + claim.stock + claim.sold + claim.lost + carried(s, id) + (claim.assignment?.cargo ?? 0);
+const extracted = (s, id, claim) => usedOre(claim) + (claim.converted??0) + claim.stock + claim.sold + claim.lost + carried(s, id) + (claim.assignment?.cargo ?? 0);
 export const remaining = (s, id, claim) => Math.max(0, ORE_FIELDS[id].reserve + (claim.extra||0) - extracted(s, id, claim));
 
 function loadLeg(raw, ship) {
@@ -106,7 +106,9 @@ export function loadMining(s, raw) {
     if (works) claim.works=works;
     if (MILL.lots.includes(saved.nextMill) && !works?.pending && (works?.stock??0)+saved.nextMill*MILL.metal<=MILL.storage)
       claim.nextMill=saved.nextMill;
-    const max = capacity - claim.sold - claim.lost - claim.stock - usedOre(claim);
+    const room=capacity - claim.sold - claim.lost - claim.stock - usedOre(claim);
+    if (booked(saved.converted,room)) claim.converted=booked(saved.converted,room);
+    const max = room-(claim.converted??0);
     const fleet = saved.assignment;
     const entry = fleet && s.getFleetShip(fleet.shipId);
     if (entry && !used.has(entry.id) && !s.getOtherRegularDuty(entry.id)) {
@@ -898,7 +900,7 @@ export function miningView(s, region) {
     const regional = Object.keys(ORE_REFINERIES).filter((port) => systemById[port].region === region);
     return { id, name: field.name, port: field.port, refinery: field.refinery, grade: scanReady ? field.grade : null,
       remaining: scanReady ? remaining(s, id, claim) : null, scan: claim.scan, scanReady, permit: claim.permit,
-      permitFee: 700 + field.grade * 5, atSite: !siteBlocker(s, field), stock: claim.stock, sold: claim.sold, lost: claim.lost,
+      permitFee: 700 + field.grade * 5, atSite: !siteBlocker(s, field), stock: claim.stock, converted:claim.converted??0, sold: claim.sold, lost: claim.lost,
       prospect:prospectQuote(s,id,claim), drilling:claim.drilling, prospects:claim.prospects, extra:claim.extra,
       setup: claim.setup, millFees:(claim.works?.lots??0)*MILL.fee, manual: totals(claim.manual), fleet: totals(claim.fleet), companyEscort: totals(claim.companyEscort), hand,
       docked, hasOtherLoad: Boolean(s.mining.hand && !hand), capacity: holdFree(s), rig: rigBlocker(s),
