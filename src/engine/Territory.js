@@ -1,3 +1,4 @@
+import { adjudicate } from './SettlementBids.js';
 import { POLICY as R, CONCESSION as C } from '../data/powerIndustry.js';
 import { FACTIONS } from '../data/factions.js';
 import { systemById } from '../data/systems.js';
@@ -82,14 +83,37 @@ function invest(winner){
 export function territoryRound(s,ids,ships,report){
   const accounts=s.powers.accounts;
   const owners=new Map(Object.entries(accounts).flatMap(([id,a])=>towns(a).map(c=>[c.port,{id,a,c}])));
-  const sites=Object.keys(s.outposts.races).filter(p=>s.outposts.races[p].claimed && !s.outposts.projects[p])
+  const sites=Object.keys(s.outposts.races).filter(p=>s.outposts.races[p].claimed && !s.outposts.projects[p] && s.powers.concession?.town.port!==p)
     .sort((x,y)=>s.outposts.races[x].due-s.outposts.races[y].due || (x<y?-1:x>y?1:0));
+  const pending=s.powers.offer;
+  const due=[];
   for(const port of sites){
     const old=owners.get(port);
-    if(!old || !ids.includes(old.id) || !exposed(old.a,old.c) || age(s,old.c)<6*R.period)continue;
+    if(!old)continue;
+    const c=old.c;
+    if(!ids.includes(old.id) || !exposed(old.a,c) || age(s,c)<6*R.period){
+      c.review=0;
+      continue;
+    }
+    if(!c.review){
+      c.review=s.day+R.period;
+      report(s,name(port)+' under review. Submit a concession bid by day '+(c.review-1)+'.',true);
+    }else if(c.review<=s.day){
+      c.review=s.day; // Close all expiring tenders even when only one can transfer.
+      if(port===pending?.port)due.unshift(port);
+      else due.push(port);
+    }
+  }
+  if(pending && !due.includes(pending.port))adjudicate(s,null,null,report);
+  let awarded=false;
+  for(const port of due){
+    const old=owners.get(port);
     const [winner]=candidates(s,ids.filter(id=>id!==old.id),port,ships);
-    if(!winner)continue;
-    invest(winner);
+    const player=port===pending?.port && adjudicate(s,old,winner,report);
+    old.c.review=0;
+    if(awarded || (!winner && !player))continue;
+    awarded=true;
+    if(!player)invest(winner);
     const {a,c}=old;
     const reason=c.hardship>=3?'a supply and staffing crisis':'overextension';
     a.claims+=c.arrears;
@@ -100,13 +124,14 @@ export function territoryRound(s,ids,ships,report){
     a.strain=0;
     // Residents, shortages, staff and stores survive the handover.
     c.transferred=s.day;
+    a.decision='Lost '+name(port)+' after '+reason;
+    if(player)continue;
     winner.a.takeovers++;
     assignTowns(winner.a,[...winner.held,c]);
     winner.a.decision='Took over '+name(port);
-    a.decision='Lost '+name(port)+' after '+reason;
     report(s,title(winner.id)+' took over '+name(port)+' from '+title(old.id)+' after '+reason+'. '+c.people+' residents remain.',true);
-    return;
   }
+  if(awarded)return;
   const port=sites.find(p=>!owners.has(p));
   if(!port)return;
   const [winner]=candidates(s,ids,port,ships);

@@ -309,6 +309,25 @@ test('LS1 autosave restores a fully valid previous career and preserves it when 
   assert.equal(data.size, 0);
 });
 
+test('LS3 an offline tab restores escrow only when all persistent slots are missing and forgets it on reset',()=>{
+  const data=new Map(),tab=new Map();
+  const storage=m=>({getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)});
+  const open=()=>localSaves(()=>storage(data),GameSession.fromSave,{key:'offline',storage:()=>storage(tab)});
+  const g=concessionWorld();
+  assert.ok(offerTown(g).ok);
+  open().write(g.toSave());
+  data.clear();
+  const restored=open().read();
+  assert.ok(restored.tabRestored);
+  assert.deepEqual(restored.session.powers.offer,g.powers.offer);
+  const other=newTestGame();
+  data.set(SAVE_KEY,JSON.stringify(other.toSave()));
+  assert.equal(open().read().session.powers.offer,null);
+  open().clear();
+  assert.equal(open().read().save,undefined);
+  assert.equal(tab.size,0);
+});
+
 test('LS2 unavailable and full browser storage report a failed write and retain a readable career', () => {
   const unavailable = localSaves(() => null, GameSession.fromSave);
   const game = newTestGame();
@@ -6688,6 +6707,7 @@ test('CN2 a fleet rename carries witness references forward on live jobs and fle
   assert.equal(person.crewJobs[0].pressure, 1);
   assert.match(person.crewJobs[0].moments[0].text, /fuel tender/);
 });
+
 
 test('TC1 a local courier wins paid trial loads and funds its own expansion', () => {
   let g = newDemandGame({ routeId: 'pilgrim' });
@@ -15062,6 +15082,236 @@ function auctionWorld(s,ids=['consortium']){
   Territory.territoryRound(s,ids,id=>s.powers.accounts[id].ships,()=>{});
 }
 
+import * as Creditors from '../src/engine/Solvency.js';
+import { manageConcession, adjudicate, transferLots, operatingEstimate } from '../src/engine/SettlementBids.js';
+
+function concessionWorld(){
+  const s=territoryWorld();
+  s.company.cash=500000;
+  s.ship.location='new-canaan';
+  assert.ok(s.leaseCompanyOffice('new-canaan').ok);
+  s.factions.standing.consortium=60;
+  const a=s.powers.accounts.consortium;
+  a.strain=3;
+  a.outlying[0].arrears=123;
+  auctionWorld(s);
+  return s;
+}
+function offerTown(s,index=0){
+  const [row]=s.getIndustrialView().reviews;
+  const q=row.options[index];
+  return s.industrialAction('bid',row.id,row.town.port,q.receipt);
+}
+
+test('AC1 bid is escrowed once, survives a reload and can be withdrawn only once',()=>{
+  const s=concessionWorld(),cash=s.company.cash;
+  assert.ok(offerTown(s).ok);
+  assert.equal(s.company.cash,cash-78000);
+  assert.ok(!offerTown(s).ok);
+  const g=GameSession.fromSave(s.toSave()),o=g.powers.offer;
+  assert.deepEqual(o,s.powers.offer);
+  const cancel=()=>g.industrialAction('withdraw',o.id,o.port,o.due+'.'+o.amount);
+  assert.ok(cancel().ok);
+  assert.ok(!cancel().ok);
+  assert.equal(g.company.cash,cash);
+});
+
+test('AC2 standing, reserves and wages gate bids and seller recovery refunds escrow',()=>{
+  const s=concessionWorld(),a=s.powers.accounts.consortium;
+  s.factions.standing.consortium=34;
+  assert.ok(!offerTown(s).ok);
+  s.factions.standing.consortium=55;
+  s.company.cash=127999;
+  assert.ok(!offerTown(s).ok);
+  s.company.cash=320000;
+  s.wageClaims.push({name:'Former deck crew',owed:1,since:1});
+  assert.ok(!offerTown(s).ok);
+  s.wageClaims=[];
+  assert.ok(offerTown(s).ok);
+  a.strain=0;
+  s.day+=28;
+  auctionWorld(s);
+  assert.equal(s.company.cash,320000);
+  assert.equal(s.powers.offer,null);
+  assert.equal(s.powers.awards,0);
+});
+
+test('AC3 winning preserves people and stores, seller takes proceeds and old debts, HQ pays for the next round',()=>{
+  const s=concessionWorld(),a=s.powers.accounts.consortium,c=a.outlying[0];
+  const funds=a.cash;
+  assert.ok(offerTown(s,2).ok);
+  s.day+=28;
+  auctionWorld(s);
+  assert.equal(a.cash,funds+156000);
+  assert.equal(a.claims,123);
+  assert.equal(a.outlying.length,0);
+  assert.equal(s.powers.awards,1);
+  const g=GameSession.fromSave(s.toSave()),d=g.powers.concession;
+  assert.deepEqual(d,s.powers.concession);
+  assert.equal(d.town.arrears,0);
+  assert.equal(d.town.people,c.people);
+  assert.deepEqual(d.town.stores,c.stores);
+  const cash=g.company.cash;
+  manageConcession(g,()=>{});
+  assert.equal(g.company.cash,cash+d.last);
+  assert.equal(d.last,d.town.earned-d.town.spent);
+  assert.ok(d.town.spent>0);
+  assert.equal(g.powers.accounts.consortium.cash,a.cash);
+  auctionWorld(g);
+  assert.ok(!Territory.towns(g.powers.accounts.consortium).some(t=>t.port===c.port));
+});
+
+test('AC4 losing a bid returns every Tally even on a tie or if the workers leave',()=>{
+  for(const closed of [false,true]){
+    const s=concessionWorld(),a=s.powers.accounts.consortium,c=a.outlying[0];
+    const cash=s.company.cash,score=s.getIndustrialView().reviews[0].options[0].score;
+    assert.ok(offerTown(s).ok);
+    s.day+=28;
+    if(closed){Territory.assignTowns(a,[a.settlement]);auctionWorld(s);}
+    else assert.equal(adjudicate(s,{id:'consortium',c,a},{score},()=>{}),false);
+    assert.equal(s.company.cash,cash);
+    assert.equal(s.powers.offer,null);
+  }
+});
+
+test('AC5 suspending a concession can close it and leaves enforceable wage claims',()=>{
+  const s=concessionWorld();
+  offerTown(s);s.day+=28;auctionWorld(s);
+  const {id,town}=s.powers.concession;
+  assert.ok(s.industrialAction('budget',id,town.port,town.transferred+'.0').ok);
+  const cash=s.company.cash;
+  for(let i=0;i<7 && s.powers.concession;i++){s.day+=28;manageConcession(s,()=>{});}
+  assert.equal(s.powers.concession,null);
+  assert.equal(s.company.cash,cash);
+  assert.ok(s.getWageArrears().total>0);
+});
+
+test('AC6 aged payroll opens a petition, extension goes to workers once, unpaid balance closes the company',()=>{
+  const s=newTestGame();
+  s.day=4000;
+  s.wageClaims=[{name:'Old crew',owed:6000,since:s.day-27}];
+  Creditors.checkClaims(s);
+  assert.equal(s.wageNotice,null);
+  s.day++;
+  Creditors.checkClaims(s);
+  assert.equal(s.wageNotice.due,s.day+42);
+  s.company.cash=2500;
+  assert.ok(s.debtAction('extension').ok);
+  assert.equal(s.company.cash,1000);
+  assert.equal(s.getWageArrears().total,4500);
+  const g=GameSession.fromSave(s.toSave());
+  assert.equal(g.wageNotice.due,s.day+70);
+  assert.ok(!g.debtAction('extension').ok);
+  g.day=g.wageNotice.due;
+  Creditors.checkClaims(g);
+  assert.equal(g.endReason,'bankrupt');
+  assert.equal(g.getWageArrears().total,3500);
+});
+
+test('AC7 clearing claims before the deadline cures a petition and a funded judgment can settle automatically',()=>{
+  for(const manual of [true,false]){
+    const s=newTestGame();
+    s.day=1365;
+    s.company.cash=9000;
+    s.wageClaims=[{name:'Old crew',owed:5000,since:1337}];
+    Creditors.checkClaims(s);
+    if(manual)assert.ok(s.debtAction('wages').ok);
+    else {s.day=s.wageNotice.due;Creditors.checkClaims(s);}
+    assert.equal(s.company.cash,4000);
+    assert.equal(s.wageNotice,null);
+    assert.ok(!s.isOver);
+  }
+});
+
+test('AC8 age-dependent service is forecast on the correct day and waived for storage and overhaul',()=>{
+  const s=orderGame();
+  s.day=1679;
+  const fee=Creditors.serviceBill(s,1680);
+  assert.ok(fee>0);
+  assert.equal(s.getCashProjection(2).rows[0].service,fee);
+  assert.equal(Creditors.serviceBill(s,1681),0);
+  s.ship.overhauledDay=1650;
+  for(const e of s.fleet)e.ship.laidUp=true;
+  assert.equal(Creditors.serviceBill(s,1680),0);
+});
+
+test('AC9 core surveys are finite, cost cash, survive reload and cannot redraw a dry hole',()=>{
+  const s=orderGame(),id='ember',c=s.mining.claims[id];
+  assert.ok(!s.miningAction('prospect',id).ok);
+  for(let i=0;i<4;i++){
+    c.sold=ORE_FIELDS[id].reserve+c.extra;
+    const cash=s.company.cash;
+    assert.ok(s.miningAction('prospect',id).ok);
+    assert.equal(s.company.cash,cash-2400-900*i);
+    assert.ok(!s.miningAction('prospect',id).ok);
+    const g=GameSession.fromSave(s.toSave());
+    assert.equal(g.mining.claims[id].drilling,s.day+10);
+    for(const game of [s,g]){game.day+=10;Mining.miningDay(game);}
+    assert.equal(g.mining.claims[id].extra,c.extra);
+    assert.ok(Mining.remaining(s,id,c)<=ORE_FIELDS[id].reserve);
+  }
+  c.sold=ORE_FIELDS[id].reserve+c.extra;
+  assert.ok(!s.miningAction('prospect',id).ok);
+});
+
+test('AC10 a full hopper and a downturn depress the quote without increasing the buyer budget',()=>{
+  const s=orderGame(),q=()=>Mining.saleQuote(s,'ember','furnace-nine',120);
+  const k=s.mining.kilns['furnace-nine']=Industry.freshPlant('furnace-nine');
+  k.feed=0;
+  const high=q();
+  k.feed=high.capacity-1;
+  assert.ok(q().price<high.price && q().units<=1);
+  k.feed=0;
+  s.day=creditCycle(s).start;
+  assert.ok(q().price<high.price && q().cut>0);
+  assert.equal(k.cash,high.cash);
+});
+
+test('AC11 forecasts use dates for credit cuts and tonnage only for space and liquidity',()=>{
+  const s=orderGame(),id='ember',port='tern-kilns';
+  const onset=creditCycle(s).start;
+  s.day=onset-10;
+  const spot=Mining.saleQuote(s,id,port,20,40);
+  assert.equal(spot.cut,0);
+  assert.ok(Mining.saleQuote(s,id,port,20,40,0,onset).cut>0);
+  s.day=onset-2;
+  const q=headquartersView(s).mines[0].rows[0];
+  assert.equal(q.cut,creditCycle(s,q.arrival).cut);
+  assert.ok(q.service>0 && q.next.arrival>q.arrival);
+});
+
+test('AC12 scheduled reviews stop on a new petition and at a settlement deadline warning',()=>{
+  const s=concessionWorld();
+  assert.match(Creditors.deadlineAlert(s),/settlement/);
+  s.day++;
+  assert.equal(Creditors.deadlineAlert(s),null);
+  s.wageClaims=[{name:'Crew',since:1,owed:5100}];
+  Creditors.checkClaims(s);
+  assert.match(Creditors.deadlineAlert(s),/petition/);
+});
+
+test('AC13 a personal delivery consumes cargo at cost once, only at the acquired town, with no new income',()=>{
+  const s=concessionWorld();
+  assert.ok(offerTown(s).ok);
+  s.day+=28;
+  auctionWorld(s);
+  const d=s.powers.concession,c=d.town,cash=s.company.cash;
+  s.market.hold.food={qty:8,cost:480};
+  assert.deepEqual(transferLots(s,d),[]);
+  assert.ok(Number.isFinite(operatingEstimate(s,d.id,c).net));
+  s.ship.location=c.port;
+  const lot=transferLots(s,d).find(l=>l.g==='food');
+  const drop=()=>s.industrialAction('resupply',d.id,c.port,lot.receipt);
+  assert.ok(drop().ok);
+  assert.ok(!drop().ok);
+  assert.equal(c.stores.food,12);
+  assert.equal(c.spent,240);
+  assert.equal(s.market.hold.food.qty,4);
+  assert.equal(s.market.hold.food.cost,240);
+  assert.equal(s.company.cash,cash);
+  assert.deepEqual(GameSession.fromSave(s.toSave()).powers.concession,d);
+});
+
 test('TC1 every new concession spends a full deposit, consumes stock, requires spare ships and respects the cap',()=>{
   const s=territoryWorld(),a=s.powers.accounts.consortium;
   a.ships=5;
@@ -15124,6 +15374,8 @@ test('TC3 only an eligible, funded rival can take an overstretched holding and p
   b.cash=30000;
   auctionWorld(s,ids);
   assert.equal(b.settlement,null);
+  assert.equal(c.review,s.day+28);
+  s.day+=28;
   b.cash=400000;
   auctionWorld(s,ids);
   assert.equal(b.cash,244000);

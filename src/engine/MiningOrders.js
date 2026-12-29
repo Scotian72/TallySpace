@@ -1,3 +1,4 @@
+import { renewal, serviceCycle } from './Solvency.js';
 import { MILL } from '../data/resourcePlan.js';
 import { MINE_POLICIES, MINE_MARGINS, MINE_EXPOSURE, ORE_FIELDS, ORE_REFINERIES, MINING_RULES as R } from '../data/mining.js';
 import { systemById, laneDays } from '../data/systems.js';
@@ -105,6 +106,7 @@ export function forecast(s,id,candidate=null,carry=null) {
     const back=passage(s,id,entry,h,port,field.port,false);
     let stock=c.stock, ore=avail, incoming=ahead, used=pledged, request=c.nextMill??0;
     const trips=[];
+    let start=s.day;
     for (let n=0;n<2 && stock+ore>0;n++) {
       let shifts=0,mill=0;
       const paid=n===0 && h.ready>s.day;
@@ -123,18 +125,25 @@ export function forecast(s,id,candidate=null,carry=null) {
       const minimum=Math.min(target,stock+ore);
       const prepaid=paid && shifts ? 1:0;
       const cuttingDays=(shifts-prepaid)*R.shiftDays+(prepaid?h.ready-s.day:0);
-      const q=saleQuote(s,id,port,Math.min(capacity,stock),incoming,used);
       // At the buyer, the empty leg comes first. Count it only once.
       const legs=n || entry.ship.location===port?[out,back]:[approach,out,back];
       const sum=k=>legs.reduce((a,l)=>a+l[k],0);
       const days=sum('days')+cuttingDays+1;
+      const returnFirst=!n && entry.ship.location===port;
+      const arrival=start+days-(returnFirst?0:back.days);
+      const q=saleQuote(s,id,port,Math.min(capacity,stock),incoming,used,arrival);
+      let service=0;
+      for(let day=start+serviceCycle-start%serviceCycle;day<=start+days;day+=serviceCycle){
+        service+=renewal(entry.ship,day)+renewal(escort?.ship,day);
+      }
+      start+=days;
       const payroll=wages*days;
       const fees=sum('fees')+(cuttingDays*s.getFleetDockFee(field.port)+s.getFleetDockFee(port))*(escort?2:1);
       const supplies=(shifts-prepaid)*R.shiftCost+sum('provisions');
       const fuel=sum('fuel'), cover=sum('cover');
       const wear=Math.ceil((shifts*2+out.damage)*repair);
       const loss=Math.ceil(q.total*(h.hired ? .05 : out.raid/100)*(h.hired||escort ? .14 : .38));
-      const costs=payroll+fees+fuel+supplies+cover+wear+loss+mill;
+      const costs=service+payroll+fees+fuel+supplies+cover+wear+loss+mill;
       const net=q.total-costs, daily=Math.floor(net/days);
       const blocker=legs.find(l=>l.blocker)?.blocker
         ?? (entry.orders.authority==='sector' && entry.orders.workRegion && entry.orders.workRegion!==sector?'Outside the captain’s sector.':null)
@@ -143,7 +152,7 @@ export function forecast(s,id,candidate=null,carry=null) {
         ?? (shifts && !h.ready && entry.orders.spendLimit!==null && entry.orders.spendLimit<R.shiftCost?'Daily limit cannot cover cutting supplies.':null)
         ?? (shifts && !h.ready && rigBlocker(v) || null)
         ?? (s.company.cash-reserve<fuel+supplies+fees+cover+mill?'Insufficient cash above HQ reserve.':null);
-      trips.push({units:q.units,gross:q.total,premium:q.premium,days,payroll,fees,supplies,fuel,cover,wear,loss,mill,net,daily,blocker});
+      trips.push({units:q.units,gross:q.total,premium:q.premium,days,arrival,service,cut:q.cut,payroll,fees,supplies,fuel,cover,wear,loss,mill,net,daily,blocker});
       stock-=q.units;
       incoming+=q.units;
       used+=q.units;

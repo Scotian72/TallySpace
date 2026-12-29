@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { towns } from '../src/engine/Territory.js';
 import { INDUSTRIES } from '../src/data/powerIndustry.js';
-const [root='../QA-Factions/careers29',csv]=process.argv.slice(2);
+const [root='../QA-Factions/careers30',csv]=process.argv.slice(2);
 const files=fs.readdirSync(root);
 const all=files.filter(f=>/^\d+\.json$/.test(f)).map(f=>JSON.parse(fs.readFileSync(root+'/'+f))).sort((a,b)=>a.id-b.id);
 const keys=Object.keys(INDUSTRIES);
@@ -18,6 +18,8 @@ const fieldNames=['ships','cash','wins','openings','failures','shortMonths','rel
 const rows=[['career','seed','policy','variant','elapsed','outcome','balance_GT','wages_due_GT','ships','HQ_day','third_ship_day',
   'rival_day','station_day','pact_day','first_investor','minimum_active','active_towns','abandonments','guard_hires','guard_fees_GT','surveys','failed_surveys',
   'second_town_day','third_town_day','transfer_day','downturns','down_months','closures_during_downturns','takeovers_during_downturns','overextended_months',
+  'first_petition_day','petitions','hull_service_GT','tenders','bids','awards','managed_at_end','ore_sold','core_surveys','extra_ore','ore_gross_GT','ore_cost_GT','setup_GT','ore_margin_GT','other_jobs','other_margin_GT','standby_GT',
+  'peak_cash_GT','closure','concession_port','management_days','purchase_GT','sales_GT','operation_GT','concession_net_GT','settlers',
   ...keys.flatMap(id=>fieldNames.map(f=>id+'_'+f))]];
 for(const r of all){
   const {id,milestones:m,end:e,accounts}=r;
@@ -27,10 +29,21 @@ for(const r of all){
     const a=accounts[k];
     assert.equal(a.cash,INDUSTRIES[k].cash+a.sales-a.spending,k+' treasury in career '+id);
   }
+  const save=JSON.parse(fs.readFileSync(root+'/'+id+'-end.save'));
+  const d=save.powers.concession,c=d?.town;
+  const closure=r.reason==='bankrupt'?(save.wageNotice?.due===save.day?'wages':save.overdraftDays>=7?'overdraft':save.debtRecovery.opened?'default':'other'):null;
+  r.closure=closure;
+  r.net=c && c.earned-c.spent-d.price;
+  assert.equal(save.company.cash,e.cash);
+  assert.equal(save.day,e.elapsed+1);
+  assert.equal(Object.values(accounts).reduce((n,a)=>n+a.lost-a.takeovers,0),save.powers.awards);
   rows.push([id,r.seed,r.profile,r.variant,e.elapsed,e.elapsed===r.days?'horizon':r.reason,e.cash,e.arrears,e.ships,m.hq,m.ship3,
     m.rival,e.station,m.pact,r.first,r.minimum,count(Object.values(accounts).flatMap(towns),t=>t.people),
     sum(Object.values(accounts),a=>a.failures),r.economy.hired,r.economy.coverFees,Object.keys(r.scouts?.reports??{}).length,r.scouts?.failures??0,
     m.multi,m.triple,m.transfer,r.economy.downturns,r.economy.months,r.economy.lossesInSlump,r.economy.transfersInSlump,r.economy.overstretched,
+    m.petition,r.economy.petitions,r.economy.service,r.economy.reviews,r.economy.bids,r.economy.awards,r.economy.retained,
+    ...['tons','cores','extra','gross','cost','setup','net','jobs','side','standby'].map(k=>r.economy.mine?.[k]),
+    save.stats.peakCash,closure,c?.port,c && save.day-c.transferred,d?.price,c?.earned,c?.spent,r.net,c?.people,
     ...keys.flatMap(k=>fieldNames.map(f=>f==='activeTowns'?count(towns(accounts[k]),t=>t.people):
       accounts[k][f]??sum(towns(accounts[k]),t=>t[f])))]);
 }
@@ -62,6 +75,18 @@ console.log({activeLow:Math.min(...all.map(r=>r.minimum)),opened:sum(powers,a=>a
   totalMonths:sum(all,r=>Math.floor(r.end.elapsed/28)),closuresInSlump:sum(all,r=>r.economy.lossesInSlump),
   transfersInSlump:sum(all,r=>r.economy.transfersInSlump),
   seedCount:new Set(all.map(r=>r.seed)).size});
+const mine=all.filter(r=>r.economy.mine).map(r=>r.economy.mine);
+console.log({
+  lateFailures:count(all,r=>r.reason==='bankrupt' && r.end.elapsed>=3650),
+  bankruptCareers:all.filter(r=>r.closure).map(r=>[r.id,r.end.elapsed,r.closure]),
+  petitions:sum(all,r=>r.economy.petitions),companiesPetitioned:count(all,r=>r.economy.petitions),
+  bills:median(full.map(r=>r.economy.service)),fullArrears:count(full,r=>r.end.arrears),
+  reviews:sum(all,r=>r.economy.reviews),bids:sum(all,r=>r.economy.bids),awards:sum(all,r=>r.economy.awards),
+  held:sum(all,r=>r.economy.retained),paidOff:count(all,r=>r.net>0),
+  medianOre:median(mine.map(m=>m.net)),medianDrilled:median(mine.filter(m=>m.cores).map(m=>m.net)),
+  oreProfit:count(mine,m=>m.net>0),sideProfit:count(mine,m=>m.side>m.standby),
+  combinedProfit:count(mine,m=>m.net+m.side>m.standby)
+});
 if(csv){
   assert.equal(files.some(f=>f.endsWith('.error')),false);
   assert.deepEqual(all.map(r=>r.id),Array.from({length:100},(_,i)=>i));

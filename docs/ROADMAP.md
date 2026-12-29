@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.29)
+## 1. Where things stand (v3.7.30)
 
-[Territory and downturns](TERRITORY-v3.7.29.md) adds competition for up to three settlements per power, shared logistics, new operators for failing towns and a recurring credit cycle. Future work could let a player with a station bid directly for a concession and take on the town’s service obligations.
+[Settlement bids and insolvency](ACQUISITIONS-v3.7.30.md) lets HQ acquire one troubled settlement, fund its operation and lose it. Ore quotes follow the credit calendar. Old hulls cost more and unpaid crews can force closure. Future work could let the player automate concession deliveries with a fleet or negotiate shipments with competing carriers.
+
+[Territory and downturns](TERRITORY-v3.7.29.md) adds competition for up to three settlements per power, shared logistics, new operators for failing towns and a recurring credit cycle.
 
 [Independent rival surveys](RIVAL-EXPLORATION-v3.7.28.md) open a claim race at one site in a region before player arrival.
 

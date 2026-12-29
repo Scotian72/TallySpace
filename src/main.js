@@ -1,3 +1,4 @@
+import { deadlineAlert } from './engine/Solvency.js';
 // Browser entry point: wires the page to a GameSession. All game rules live in
 // src/engine; this file only handles screens, saving, and input.
 import { formatTallies } from './currency.js';
@@ -22,7 +23,8 @@ const TAB_ID = Math.random().toString(36).slice(2);
 
 // ------------------------------------------------------------ persistence
 
-const saves = localSaves(() => window.localStorage, GameSession.fromSave);
+const saves = localSaves(() => window.localStorage, GameSession.fromSave,
+  window.location.protocol==='file:' ? {storage:()=>window.sessionStorage,key:SAVE_KEY+'.tab.'+window.location.pathname} : null);
 const saveWarning = 'Use Download to keep a portable copy of this career.';
 
 function writeSave() {
@@ -139,6 +141,7 @@ function advance(count) {
     const wasMoving = Boolean(session.ship.travelPlan);
     session.advanceDay();
     if (session.pendingEvent || session.pendingFleetCall || session.pendingReport || !session.canAdvance()) break;
+    session.lastMessage ||= deadlineAlert(session) || '';
     if (session.lastMessage) break;
     if (wasMoving && !session.ship.travelPlan) break;
     if (cash >= 0 && session.company.cash < 0) { session.lastMessage = 'Cash went negative: stopping so you can react.'; break; }
@@ -599,12 +602,12 @@ function showNewGame(notice = '') {
   window.scrollTo(0, 0);
 }
 
-function showContinue({ save, session: loaded, recovered }) {
+function showContinue({ save, session: loaded, recovered, tabRestored }) {
   const info = GameSession.describeSave(save);
   rootEl.hidden = false;
   shellEl.hidden = true;
   ui.renderContinueScreen(rootEl, info, {
-    notice: recovered ? 'The latest autosave could not be loaded. Continue from this earlier save.' : '',
+    notice: tabRestored ? 'The offline save was missing. Recovered this tab’s copy. Continue and use Download to keep a portable backup.' : recovered ? 'The latest autosave could not be loaded. Continue from this earlier save.' : '',
     onContinue: () => {
       const greeting = recovered ? 'Earlier save restored.'
         : save.saveVersion !== SAVE_VERSION ? `Save upgraded to ${GAME_VERSION}.` : 'Welcome back.';
@@ -641,6 +644,7 @@ function bootstrap() {
   // Another tab saved over this game: stop autosaving here so the two don't
   // keep overwriting each other.
   window.addEventListener('storage', (e) => {
+    if (e.key === SAVE_KEY || e.key === null) saves.forgetTab();
     if (e.key !== SAVE_KEY || !session || !e.newValue) return;
     try {
       if (JSON.parse(e.newValue).tabId === TAB_ID) return;

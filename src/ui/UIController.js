@@ -305,6 +305,7 @@ function onWayControl(entry, disabled) {
 }
 
 import { POLICY as POWER_POLICY } from '../data/powerIndustry.js';
+import { insolvencyView } from '../engine/Solvency.js';
 import { industrialDesk, powerCard, creditNotice, territoryAt, operatorLabel, dockTender, extraFreight, stationCoverage, surveyDispatch } from './IndustrialRelations.js';
 
 export default class UIController {
@@ -2044,13 +2045,13 @@ export default class UIController {
       ${q.blocker?`<p class="warning">${esc(q.blocker)}</p>`:''}
       <dl class="mine-estimate">
         ${[['Ore sales',q.gross],['Payroll',q.payroll],['Fuel',q.fuel],['Berths and tolls',q.fees],
-          ['Supplies',q.supplies],...(q.mill?[['Claim mill',q.mill]]:[]),['Hired cover',q.cover],['Wear and damage',q.wear],['Cargo risk',q.loss]]
+          ['Supplies',q.supplies],...(q.mill?[['Claim mill',q.mill]]:[]),['Hired cover',q.cover],['Wear and damage',q.wear],['Scheduled service',q.service],['Cargo risk',q.loss]]
           .map(([label,value])=>`<div><dt>${label}</dt><dd>${money(value)}</dd></div>`).join('')}
       </dl>
-      <small>Sales include ${money(q.premium)} premium · ${q.ahead} ore inbound</small>
+      <small>Estimated sale day ${q.arrival} · credit cut ${q.cut}%. Sales include ${money(q.premium)} premium · ${q.ahead} ore inbound</small>
       <p>Following load · ${q.next ? esc(q.next.blocker ?? signed(q.next.net)+' net on '+q.next.units+' ore') : 'Claim exhausted'}</p>
     </details>`).join('')}</div>
-    <small>Round trip at current prices including empty travel. The next quote assumes no restocking. Shared patrol bills are separate. Prices and actual losses can change.</small>`;
+    <small>Round trip including empty travel. The next quote assumes no restocking. Shared patrol bills are separate. Prices and actual losses can change.</small>`;
   }
 
   mineOrders(s,id,h,r,rows) {
@@ -2076,6 +2077,7 @@ export default class UIController {
         'Try other buyers, then one legal local job at a time, even after depletion. Cargo and dedicated escorts stay on the mining order.'}</p>
       ${r.last?`<p>${esc(r.last)}</p>`:''}
       <small>Buyer changes ${r.switches} · Holds ${r.holds} · Other jobs ${r.jobs} · Voyage net ${signed(r.income-r.costs)} · Standby costs ${money(r.standby)}</small>
+      ${r.standby && r.income-r.costs<r.standby?`<p class="warning">Other work is down ${money(r.standby+r.costs-r.income)} after standby. Check another claim or release this ship before more berth fees and wages come due.</p>`:''}
     </div>`;
   }
 
@@ -2130,8 +2132,9 @@ export default class UIController {
       ${line('Hired escorts', claim.manual.escort + claim.fleet.escort)}
       ${line('Company escort', claim.companyEscort.costs)}
       ${line('Other running costs', claim.manual.other + claim.fleet.other)}
-      ${claim.orders.jobs || claim.orders.standby ? line('Separate standby costs',claim.orders.standby)+line('Other job receipts',claim.orders.income)+line('Other voyage costs',claim.orders.costs):''}
+      ${claim.orders.jobs || claim.orders.standby ? line('Separate standby costs',claim.orders.standby)+line('Other job receipts',claim.orders.income)+line('Other voyage costs',claim.orders.costs)+`<div><dt>Other work after standby</dt><dd>${signed(claim.orders.income-claim.orders.costs-claim.orders.standby)}</dd></div>`:''}
       <div><dt>${claim.orders.jobs || claim.orders.standby ? 'Ore net before standby and patrol' : patrol?.costs ? 'Net before shared patrol' : 'Net after expenses'}</dt><dd>${signed(claim.manual.net + claim.fleet.net - claim.companyEscort.costs - claim.setup - claim.millFees)}</dd></div>
+      ${claim.orders.jobs || claim.orders.standby ? `<div><dt>Combined net before shared patrol</dt><dd>${signed(claim.manual.net+claim.fleet.net-claim.companyEscort.costs-claim.setup-claim.millFees+claim.orders.income-claim.orders.costs-claim.orders.standby)}</dd></div>`:''}
     </dl>`;
     return `<section class="panel mining-panel" ${market ? '' : 'id="mining-chart"'} aria-label="${market ? 'Claim ore aboard' : 'Mining claims'}">
       <div class="panel-head"><h2>${market ? 'Claim ore aboard' : 'Mining claims'}</h2></div>
@@ -2159,6 +2162,8 @@ export default class UIController {
           ${claim.permit ? this.assetButton('Claim/' + id, 'Claim profile') : ''}
           <p class="subtext">Prospect berth ${port(claim.port)} · Default buyer ${port(claim.refinery)}</p>
           ${claim.scanReady ? `<p>Grade ${claim.grade} · ${claim.remaining} units uncut · ${claim.stock} stored at the claim · ${claim.sold} sold · ${claim.lost} lost</p>` : ''}
+          ${claim.permit?`<p class="subtext">Follow-up cores ${claim.prospects}/4 · ${claim.extra} units discovered. At a quarter of the original reserve or less, a 10-day survey can add 50–90% of the original deposit. One in five comes up dry.</p>
+            ${claim.drilling?'<p>Core results due day '+claim.drilling+'.</p>':claim.prospect?command('prospect','Drill next core · '+money(claim.prospect.fee),!!claim.prospect.blocker)+' '+esc(claim.prospect.blocker||''):''}`:''}
           ${!claim.scan ? command('survey', 'Survey deposit · 180 GT and 4 fuel', !claim.atSite)
             : !claim.scanReady ? `<p>Assay due day ${claim.scan}.</p>`
               : !claim.permit ? command('claim', 'Register claim · ' + money(claim.permitFee), !claim.atSite) : ''}
@@ -2201,7 +2206,7 @@ export default class UIController {
             </section>
           </div>
           <details><summary>Refinery orders and stock</summary><ul class="fleet-reports">
-            ${claim.outlets.map((offer) => `<li>${port(offer.port)} · pays ${money(offer.price)}/unit · ${offer.room} units of bin space · ${money(offer.cash)} to buy
+            ${claim.outlets.map((offer) => `<li>${port(offer.port)} · pays ${money(offer.price)}/unit · bin adjustment ${signed(offer.pressure)}${offer.cut?` · credit squeeze −${offer.cut}%`:""} · ${offer.room} units of bin space · ${money(offer.cash)} to buy
               ${offer.bid ? `<p>${profileLink('company', offer.bid.id, offer.bid.name)} offers +${money(offer.bid.rate)}/unit for up to ${offer.bid.units} ore while the bins are low. Requoted at delivery.</p>` : ''}
               <p class="subtext">${offer.feed}/${offer.capacity} ore in feed · ${offer.received} delivered · ${offer.output} ${esc(offer.product)} produced · ${money(offer.orders)} factory budget · ${esc(offer.line.blocked)}</p></li>`).join('')}
           </ul></details>
@@ -2813,7 +2818,7 @@ export default class UIController {
       const held = owned.some(({ port }) => port === site.port);
       const sponsor = territoryAt(s, site.port);
       const town = sponsor?.c;
-      const owner = held ? 'Your company holds this site.' : race?.claimed ? `${race.rival} registered the claim.${town?' '+FACTIONS[sponsor.id].label+' · '+(town.people?town.people+' settlers · '+town.staff+' workers · health '+town.health+'%':'building settlement'):' No active settlement.'}`
+      const owner = held ? 'Your company holds this site.' : race?.claimed ? `${race.rival} registered the claim.${town?' '+(sponsor.player?'Your HQ':FACTIONS[sponsor.id].label)+' · '+(town.people?town.people+' settlers · '+town.staff+' workers · health '+town.health+'%':'building settlement'):' No active settlement.'}`
         : race ? `${race.rival} can file on day ${race.due}.` : 'No rival filing reported.';
       return `<li><button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(site.port)}">${esc(site.name)}</button> · ${esc(site.region)}
         <p>${esc(owner)} ${site.survey ? `Surveyed day ${site.survey.day}.` : 'Survey from orbit to assess the site.'}</p>
@@ -5700,6 +5705,7 @@ export default class UIController {
 
   cashProjectionPanel(s) {
     const outlook = s.getCashProjection();
+    const renewal = insolvencyView(s);
     const { rows, total, closingCash, earliestGap } = outlook;
     const reserve = s.cashReserveDays ? s.getCashProjection(s.cashReserveDays).total : 0;
     return `<section class="panel" aria-label="Company cash outlook">
@@ -5710,16 +5716,19 @@ export default class UIController {
         <div class="kv"><span>Cash after scheduled costs</span><strong class="${closingCash < 0 ? 'bad' : ''}">${money(closingCash)}</strong></div>
       </div>
       ${earliestGap ? `<p class="warning">The balance drops below zero ${earliestGap === s.day ? 'today' : 'on day ' + earliestGap} at this rate.</p>` : ''}
-      <p class="subtext">Based on current payroll and berth rates, with loans, rent and station upkeep on their due dates. Contract revenue, fuel purchases and repairs change the actual balance.</p>
+      <p class="subtext">Based on current payroll and berth rates, with loans, rent and station upkeep on their due dates. Contract revenue, concession spending, fuel purchases and unscheduled repairs change the actual balance.</p>
       <div class="dispatch-fields"><label>Reserve for new autonomous work
         <select data-action="cash-reserve" ${s.guard() ? 'disabled' : ''}>
           ${CASH_RESERVE_DAYS.map((days) => `<option value="${days}" ${days === s.cashReserveDays ? 'selected' : ''}>${days ? days + ' days of costs' : 'Off'}</option>`).join('')}
         </select></label>
         ${reserve ? `<span class="subtext">${money(reserve)} reserved · ${money(Math.max(0, s.company.cash - reserve))} above reserve</span>` : ''}
       </div>
+       ${s.powers.concession?`<p>HQ settlement · up to ${money(s.powers.concession.limit)} on day ${s.powers.round*28+29}. This variable cost is outside the fixed bills below.</p>`:''}
+      ${s.powers.offer?`<p>Bid escrow · ${money(s.powers.offer.amount)} held outside cash until day ${s.powers.offer.due}.</p>`:''}
+      <p class="subtext">Hull service every 28 days after two years in service. Age raises the bill. An overhaul restarts coverage. Laid-up hulls are exempt. Next cycle · day ${renewal.next} · ${money(renewal.service)}.</p>
       <details><summary>Daily bills</summary><div class="table-wrap"><table class="ledger"><thead>
-        <tr><th>Day</th><th>Crew pay</th><th>Berths</th><th>Loan</th><th>Rent</th>${s.development.due ? '<th>Station</th>' : ''}<th>Cash left</th></tr></thead>
-        <tbody>${rows.map((row) => `<tr><td>${row.day}</td><td>${money(row.wages)}</td><td>${money(row.dockFees)}</td>
+        <tr><th>Day</th><th>Crew pay</th><th>Berths</th><th>Service</th><th>Loan</th><th>Rent</th>${s.development.due ? '<th>Station</th>' : ''}<th>Cash left</th></tr></thead>
+        <tbody>${rows.map((row) => `<tr><td>${row.day}</td><td>${money(row.wages)}</td><td>${money(row.dockFees)}</td><td>${money(row.service||0)}</td>
           <td>${money(row.loan)}</td><td>${money(row.rent)}</td>${s.development.due ? `<td>${money(row.station)}</td>` : ''}<td class="${row.cash < 0 ? 'bad' : ''}">${money(row.cash)}</td></tr>`).join('')}</tbody>
       </table></div></details>
     </section>`;
@@ -5729,6 +5738,7 @@ export default class UIController {
   debtRecoveryPanel(s) {
     const view = s.getDebtRecovery();
     const wages = s.getWageArrears();
+    const petition=insolvencyView(s,wages);
     if (!view.active && !wages.total) return '';
     const disabled = Boolean(s.guard());
     const assetOptions = view.active ? s.fleet.map((entry) => ({ entry, quote: s.getFleetSaleQuote(entry, { surrender: true }) }))
@@ -5770,6 +5780,8 @@ export default class UIController {
             `<li><button type="button" class="link-btn" data-action="recovery-chart" data-arg="${esc(port)}">${esc(systemById[port].name)}</button>
             · ${RECOVERY_PORTS[port] ? 'Recovery port' : esc(SHADOW_PORTS[port].broker)}</li>`).join('')}</ul></details>` : ''}
       ${wages.total ? `<h3>Outstanding wages · ${money(wages.total)}</h3>
+        <p class="warning">${petition.warning?esc(petition.warning):money(petition.aged)+' aged 28 days or more. At 5,000 GT, creditors can force closure after 42 days.'}</p>
+        ${petition.notice && !petition.notice.extended?`<button class="btn-secondary" type="button" data-action="debt-action" data-arg="extension" ${disabled || available<petition.instalment?'disabled':''}>Pay ${money(petition.instalment)} for 28 more days · once only</button>`:''}
         <p class="subtext">The company pays its oldest wage and severance claims first. A yard sale during default can reserve up to 20% of its price for the crew.</p>
         <button type="button" class="btn-secondary" data-action="debt-action" data-arg="wages" ${disabled || !available ? 'disabled' : ''}>Pay ${money(available)} in back wages</button>
         <details><summary>Crew wage claims</summary><ul class="fleet-reports">${wages.claims.map((row) => `<li>${esc(row.name)} · ${money(row.owed)} since day ${row.since}${row.former ? ' · former crew' : row.notice ? ' · gave notice' : ''}</li>`).join('')}</ul></details>` : ''}

@@ -1,6 +1,8 @@
-// Read-only audit of the v3.7.29 rules. No test resources or state edits.
+// Read-only audit of the v3.7.30 rules. No test resources or state edits.
 // node tools/power-careers.mjs [concurrency] [elapsed days] [output dir] [optional id ...]
 import { businessCycle } from '../src/engine/BusinessCycle.js';
+import { prospectQuote } from '../src/engine/Mining.js';
+import { serviceBill } from '../src/engine/Solvency.js';
 import { towns } from '../src/engine/Territory.js';
 import { INDUSTRIES } from '../src/data/powerIndustry.js';
 import fs from 'node:fs';
@@ -18,7 +20,7 @@ import { powerProblems } from '../src/engine/PowerIndustry.js';
 
 const profiles=['mixed','skiff','survey','recovery','outlaw','freight','security','miner','expansion','reckless'];
 const days=Number(process.argv[3]||7300);
-const root=process.argv[4]||'../QA-Factions/careers29';
+const root=process.argv[4]||'../QA-Factions/careers30';
 
 const roles=['dockside-engineer','ex-navy-officer','corporate-defector'];
 const friends=['engineer','navigator','medic','security','pilot','science','security','medic','engineer','science'];
@@ -79,7 +81,7 @@ function expand(bot,milestones,issues) {
 }
 
 function play(id){
-  const i=Math.floor(id/10),profile=profiles[id%10],seed=3729001+id*1223,archetypeId=roles[i%roles.length],specialty=friends[i];
+  const i=Math.floor(id/10),profile=profiles[id%10],seed=3730001+id*1223,archetypeId=roles[i%roles.length],specialty=friends[i];
   const variant=['standard','no-trade','pass','seven','suite','no-port-work','fortnight','premium','no-yard','no-fleet'][i];
   const start=newDerelictGame({seed,tiered:true,pacing:'long',difficulty:'normal',archetypeId,commandStyle:'Measured',
     friend:{name:'Ari North',specialty,pronouns:'she'}});
@@ -87,10 +89,10 @@ function play(id){
     ignoreWreck:profile==='skiff',trade:variant!=='no-trade',portWork:variant!=='no-port-work',passOpportunities:variant==='pass',
     workPolicy:profile==='miner'?'recovery':['public','outlaw','survey','recovery'].includes(profile)?profile:'mixed'});
   const s=bot.session, milestones={},issues={},path=root+'/'+id;
-  const economy={hired:0,coverFees:0,allyDays:0,downturns:0,months:0,lossesInSlump:0,transfersInSlump:0,overstretched:0};
+  const economy={petitions:0,service:0,bids:0,reviews:0,hired:0,coverFees:0,allyDays:0,downturns:0,months:0,lossesInSlump:0,transfersInSlump:0,overstretched:0};
   let previousLosses=0,previousMoves=0;
   const meta={economy,id,profile,variant,origin:s.ship.location,startingLoan:s.loan.balance,seed,archetypeId,specialty,initial:s.company.cash,days};
-  if(profile==='miner')miner(bot,milestones);
+  if(profile==='miner')miner(bot,milestones,i);
   if(profile==='expansion')expand(bot,milestones,issues);
   if(profile==='freight')contractFilter(bot,['Freight','Passenger','Emergency Delivery','Courier']);
   if(profile==='security')contractFilter(bot,['Bounty Hunt','Escort','Patrol','Pirate Hunt']);
@@ -111,6 +113,13 @@ function play(id){
     bot.takeActions=function(){
       if(!s.ship.travelPlan&&!s.comeback.ashore&&!s.guard()){
         if(s.company.cash>500000 && !s.companyHq.active && !s.loan.balance) s.leaseCompanyOffice(s.ship.location);
+        if(s.companyHq.active && !s.powers.concession && !s.powers.offer && s.company.cash>350000 &&
+            Object.values(s.powers.accounts).some(a=>towns(a).some(c=>c.review))){
+          for(const row of s.getIndustrialView().reviews){
+            const q=row.options[i%3];
+            if(q && !q.blocker && s.industrialAction('bid',row.id,row.town.port,q.receipt).ok){economy.bids++;break;}
+          }
+        }
         if(!s.powers.pact){
           for(const id of ['consortium','union','freeholds','breakwater','tessaran','orthean','keel-syndic']){
             if(s.factions.standing[id]>=65 && s.industrialAction('ally',id).ok)break;
@@ -210,7 +219,10 @@ function play(id){
   const advance=s.advanceDay.bind(s);
   s.advanceDay=()=>{
     const prev=s.day;
+    const prior=s.wageNotice;
+    if((prev+1)%28===0)economy.service+=serviceBill(s,prev+1);
     const r=advance();
+    if(s.wageNotice && !prior){economy.petitions++;milestones.petition??=s.day;}
     if(prev===s.day)return r;
     if(s.powers.pact)milestones.pact??=s.day;
     if(s.outposts.project?.station?.opened && s.powers.pact)economy.allyDays++;
@@ -220,6 +232,7 @@ function play(id){
     if(s.day%28===1){
       const powers=Object.values(s.powers.accounts);
       const cycle=businessCycle(s);
+      economy.reviews+=powers.flatMap(towns).filter(c=>c.review).length;
       const lost=powers.reduce((n,a)=>n+a.failures,0),transfers=powers.reduce((n,a)=>n+a.takeovers,0);
       if(cycle.phase==='downturn'){
         if(cycle.start===s.day)economy.downturns++;
@@ -253,12 +266,22 @@ function play(id){
     assert.deepEqual(loaded.outposts.races,s.outposts.races);
     assert.deepEqual(loaded.powers,s.powers);
     const powers=Object.values(s.powers.accounts);
-    assert.equal(powers.reduce((n,a)=>n+a.lost-a.takeovers,0),0);
-    assert.equal(powers.reduce((n,a)=>n+a.openings-a.failures,0), powers.flatMap(towns).filter(c=>c.people).length);
+    assert.equal(powers.reduce((n,a)=>n+a.lost-a.takeovers,0),s.powers.awards);
+    assert.equal(powers.reduce((n,a)=>n+a.openings-a.failures,0)-s.powers.awards, powers.flatMap(towns).filter(c=>c.people).length);
     for(const [k,a] of Object.entries(loaded.powers.accounts))
       assert.equal(a.cash,INDUSTRIES[k].cash+a.sales-a.spending,k+' treasury');
   }catch(err){flags.push(err.message.slice(0,450))}
   save(path+'-end.save',s.toSave());
+  const c=s.mining.claims.ember;
+  if(c){
+    const rows=[c.manual,c.fleet,c.companyEscort];
+    const gross=rows.reduce((n,r)=>n+r.receipts,0);
+    const cost=rows.reduce((n,r)=>n+Object.values(r).reduce((k,x)=>k+x,0)-r.receipts,0);
+    economy.mine={gross,cost,setup:c.setup,net:gross-cost-c.setup,tons:c.sold,extra:c.extra,cores:c.prospects,
+      standby:c.orders.standby,side:c.orders.income-c.orders.costs,jobs:c.orders.jobs};
+  }
+  economy.awards=s.powers.awards;
+  economy.retained=Number(!!s.powers.concession);
   const result={...meta,scouts:s.outposts.scouts,end,milestones,issues,reason:s.endReason,first,minimum,flags,ms:Date.now()-t,accounts:s.powers.accounts};
   save(path+'.json',result);
   return [id,profile,s.day,s.company.cash,report.stopReason,flags.length,result.ms];
@@ -285,7 +308,7 @@ if(isMainThread){
   for(let j=0;j<concurrency;j++)next();
 }else parentPort.postMessage(play(workerData));
 
-function miner(bot,milestones) {
+function miner(bot,milestones,i) {
   const s=bot.session,site='ember';
   const regular = bot.takeActions.bind(bot);
 
@@ -295,6 +318,7 @@ function miner(bot,milestones) {
   let attempts=0;
   bot.takeActions = function () {
     const {ship,company} = s;
+    if(milestones.assigned && i>=2 && company.cash>50000 && prospectQuote(s,site) && !s.guard())s.miningAction('prospect',site);
     if (milestones.assigned || s.day<120 || s.day>1500 || ship.travelPlan || ship.activeContract ||
         ship.yardWork || s.loan.balance>0 || (!s.fleet.length && company.cash<95000) || attempts>=180) return regular();
     attempts++;

@@ -1,6 +1,7 @@
+import { operatingEstimate, transferLots } from '../engine/SettlementBids.js';
 import { formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { FACTIONS } from '../data/factions.js';
-import { POLICY as R, CONCESSION } from '../data/powerIndustry.js';
+import { POLICY as R, INDUSTRIES, CONCESSION } from '../data/powerIndustry.js';
 import { demands, distressed } from '../engine/RivalSettlement.js';
 import { systemById } from '../data/systems.js';
 import { COMPANY_SITE } from '../data/companyDevelopment.js';
@@ -26,6 +27,8 @@ export function creditNotice(s){
 }
 
 export function territoryAt(s,port){
+  const d=s.powers.concession;
+  if(d?.town.port===port)return {id:d.id,c:d.town,player:true,atRisk:false};
   for(const [id,a] of Object.entries(s.powers.accounts)){
     const c=towns(a).find(t=>t.port===port);
     if(c)return {id,c,atRisk:exposed(a,c)};
@@ -37,7 +40,7 @@ export function operatorLabel(s,port){
   const owner=territoryAt(s,port);
   if(!owner)return 'no port services';
   const {id,c,atRisk}=owner;
-  return title(id)+' · '+(c.people?c.people+' settlers':'building')+(atRisk?' · concession at risk':'')+' · no port services';
+  return (owner.player?'Your HQ':title(id))+' · '+(c.people?c.people+' settlers':'building')+(atRisk?' · concession at risk':'')+' · no port services';
 }
 
 function registry(s,v){
@@ -57,7 +60,7 @@ function registry(s,v){
       const shortages=owner && v.powers[owner.id]?.lots.filter(l=>l.site===port);
       return `<article class="${owner?.atRisk?'disputed':''}">
         <small>${r.name}</small><strong>${systemById[port].name}</strong>
-        ${owner?title(owner.id)+' · ':''}${status}
+        ${owner?(owner.player?'Your HQ':title(owner.id))+' · ':''}${status}
         ${shortages?.length?`<p class="warning">Needs ${shortages.map(l=>l.good).join(', ')}</p>`:''}
         ${c?.transferred?`<small>Transferred day ${c.transferred}</small>`:''}
         ${plot(here?port:r.staging,here?'Show on map':'Via '+place(r.staging))}
@@ -121,6 +124,45 @@ function prospectDesk(s,{active,rows,failures}){
   </section>`;
 }
 
+
+function concessionDesk(s,v){
+  const d=v.concession,o=v.offer;
+  const population=c=>`<p>${c.people} residents · ${c.staff} workers · health ${c.health}% · morale ${c.morale}%</p>
+    <p>Hardship ${c.hardship}/7 · ${c.missing.length?'Short of '+c.missing.join(', '):'No reported shortage'}</p>
+    <p class="subtext">Stores / 28-day need · ${Object.entries(demands(c)).map(([g,n])=>g+' '+c.stores[g]+'/'+n).join(' · ')}</p>`;
+  const outlook=(id,c)=>{
+    const q=operatingEstimate(s,id,c);
+    return `<p><strong>Healthy period estimate · ${signed(q.net)}</strong> over 28 days</p>
+      <p class="subtext">Sales ${money(q.sales)} less ${money(q.cost)} for current workers, upkeep and one convoy with a full month's supplies at today's prices. Excludes losses, hiring and arrears. Shortages can stop all sales.</p>`;
+  };
+  const terms=c=>`<p>Next payroll and upkeep · ${money(c.staff*CONCESSION.wage+CONCESSION.upkeep+(d?c.arrears:0))} before supplies and hires.</p>`;
+  if(d){
+    const c=d.town,key=c.port+'|'+c.transferred;
+    return `<article class="concession"><span class="eyebrow">Managed by HQ · next review day ${s.powers.round*28+29}</span>
+      <h3>${systemById[c.port].name} · ${signed(d.last)} last period</h3>
+      ${population(c)}${terms(c)}${outlook(d.id,c)}
+      <p>Fly your flagship here with food, water, medicine or parts. You can stock four periods. Transfers count at purchase cost. Voyage costs stay on the ship.</p>
+      <div class="controls">${transferLots(s,d).map(l=>button('resupply',d.id,'Unload '+l.qty+' '+l.g+' · cost '+money(l.cost),c.port+'|'+l.receipt)).join('')}</div>
+      <p>Sales ${money(c.earned)} · operations ${money(c.spent)} · purchase ${money(d.price)} · net ${signed(c.earned-c.spent-d.price)}</p>
+      <p class="subtext">Convoys buy at ${place(INDUSTRIES[d.id].home)}. Each costs 1,500 GT plus cargo. ${c.shipped} units received · ${c.lost} lost loads. Arrears ${money(c.arrears)}.</p>
+      <p>Limit per 28 days · ${money(d.limit)}. HQ protects your cash reserve. Seven periods of hardship, losing all staff or zero health closes the site.</p>
+      <div class="controls">${[0,8000,14000].map(n=>button('budget',d.id,n?'Cap at '+money(n):'Suspend funding',key+'.'+n,n===d.limit)).join('')}</div>
+      <details><summary>Give up this settlement</summary><p>The price is nonrefundable. Your company still owes any unpaid wages.</p>
+        ${button('relinquish',d.id,'Release operating rights',key)}</details></article>`;
+  }
+  if(o)return `<article class="concession"><h3>${systemById[o.port].name} · ${money(o.amount)} held</h3>
+    <p>Review day ${o.due}. A stronger or tied rival bid, a recovery or a closure returns the escrow. Keep your office, standing and accounts current.</p>
+    ${button('withdraw',o.id,'Withdraw and recover '+money(o.amount),o.port+'|'+o.due+'.'+o.amount)}</article>`;
+  return v.reviews.map(({id,town:c,options})=>`<article class="concession">
+    <span class="eyebrow">Operating rights · bid through day ${c.review-1}</span>
+    <h3>${systemById[c.port].name} · ${title(id)}</h3>
+    ${population(c)}${terms(c)}${outlook(id,c)}
+    <p>Escrow returns if the review closes without an award to you. The highest score wins. Ties favour rivals. Your fleet size and standing count at closing.</p>
+    <p class="subtext">HQ may operate one acquired town. The seller keeps old debts. Allow up to 14,000 GT every 28 days for payroll and convoys. No new docking rights.</p>
+    <div class="controls">${options.map(q=>button('bid',id,'Bid '+money(q.amount)+' · score '+q.score,c.port+'|'+q.receipt,q.blocker)).join('')}</div>
+    ${options.some(q=>q.blocker)?'<p class="warning">'+options.find(q=>q.blocker).blocker+'</p>':''}</article>`).join('');
+}
+
 export function industrialDesk(s,v,esc){
   const pact=v.pact,id=pact?.id,t=v.transit,q=v.auction;
   const threats=v.threats.map(th=>`<article class="power-warning">
@@ -139,6 +181,7 @@ export function industrialDesk(s,v,esc){
     <div class="panel-head"><h3>${v.role}</h3><span class="chip">${v.sold} hulls sold</span></div>
     ${threats}${cargoLine}
     ${creditNotice(s)}
+    ${concessionDesk(s,v)}
     ${registry(s,v)}
     ${prospectDesk(s,v.scouts)}
     ${!pact?`<p>Earn ${R.pactAt} standing with a power to sign one industrial alliance. An ally can give you first call on shortages, supply your station and bid on ships.</p>`:`

@@ -1,3 +1,5 @@
+import RNG from './RNG.js';
+import { businessCycle } from './BusinessCycle.js';
 import { creditWork } from './CompanyRecord.js';
 import { serviceExperience } from './CrewCareer.js';
 import { MILL } from '../data/resourcePlan.js';
@@ -38,7 +40,7 @@ const job = { type: 'Mining' };
 export const newMining = () => ({ claims: {}, kilns: {}, hand: null, patrols: {} });
 
 function emptyClaim() {
-  return { orders: loadOrders(), scan: 0, permit: 0, stock: 0, sold: 0, lost: 0, setup: 0, assignment: null,
+  return { orders: loadOrders(), prospects:0, drilling:0, extra:0, scan: 0, permit: 0, stock: 0, sold: 0, lost: 0, setup: 0, assignment: null,
     manual: account(), fleet: account(), companyEscort: account(), reports: [] };
 }
 
@@ -65,7 +67,7 @@ export function onMiningConvoy(s, entry) {
 export const carriedByPlayer = (s) => s.isFleetView ? 0 : s.mining?.hand?.cargo ?? 0;
 const carried = (s, id) => s.mining.hand?.id === id ? s.mining.hand.cargo : 0;
 const extracted = (s, id, claim) => usedOre(claim) + claim.stock + claim.sold + claim.lost + carried(s, id) + (claim.assignment?.cargo ?? 0);
-export const remaining = (s, id, claim) => Math.max(0, ORE_FIELDS[id].reserve - extracted(s, id, claim));
+export const remaining = (s, id, claim) => Math.max(0, ORE_FIELDS[id].reserve + (claim.extra||0) - extracted(s, id, claim));
 
 function loadLeg(raw, ship) {
   return raw && ship.travelPlan && raw.from === ship.travelPlan.from && raw.to === ship.travelPlan.to
@@ -86,6 +88,10 @@ export function loadMining(s, raw) {
     if (!claim.scan) continue;
     claim.orders = loadOrders(saved.orders);
     claim.setup = booked(saved.setup);
+    claim.prospects=claim.permit?booked(saved.prospects,4):0;
+    claim.drilling=claim.prospects && saved.drilling>s.day?booked(saved.drilling,s.day+10):0;
+    claim.extra=booked(saved.extra,(claim.prospects-Number(!!claim.drilling))*field.reserve);
+    const capacity=field.reserve+claim.extra;
     claim.manual = account(saved.manual);
     claim.fleet = account(saved.fleet);
     claim.companyEscort = account(saved.companyEscort);
@@ -93,14 +99,14 @@ export function loadMining(s, raw) {
       .slice(0, RULES.maxReceipts).map((r) => r.slice(0, 240)) : [];
     book.claims[id] = claim;
     if (!claim.permit) continue;
-    claim.sold = booked(saved.sold, field.reserve);
-    claim.lost = booked(saved.lost, field.reserve - claim.sold);
-    claim.stock = booked(saved.stock, field.reserve - claim.sold - claim.lost);
-    const works=readWorks(saved.works,field.reserve-claim.sold-claim.lost-claim.stock,s.day);
+    claim.sold = booked(saved.sold, capacity);
+    claim.lost = booked(saved.lost, capacity - claim.sold);
+    claim.stock = booked(saved.stock, capacity - claim.sold - claim.lost);
+    const works=readWorks(saved.works,capacity-claim.sold-claim.lost-claim.stock,s.day);
     if (works) claim.works=works;
     if (MILL.lots.includes(saved.nextMill) && !works?.pending && (works?.stock??0)+saved.nextMill*MILL.metal<=MILL.storage)
       claim.nextMill=saved.nextMill;
-    const max = field.reserve - claim.sold - claim.lost - claim.stock - usedOre(claim);
+    const max = capacity - claim.sold - claim.lost - claim.stock - usedOre(claim);
     const fleet = saved.assignment;
     const entry = fleet && s.getFleetShip(fleet.shipId);
     if (entry && !used.has(entry.id) && !s.getOtherRegularDuty(entry.id)) {
@@ -194,23 +200,25 @@ export function recordFlagshipCost(s, key, amount) {
 
 function kiln(s, port) { return s.mining.kilns[port] ?? emptyKiln(port); }
 
-export function saleQuote(s, id, port, available, ahead = 0, pledged = 0) {
+export function saleQuote(s, id, port, available, ahead = 0, pledged = 0, saleDay = s.day) {
   if (!own(ORE_REFINERIES, port) || systemById[ORE_FIELDS[id].port].region !== systemById[port].region) return null;
   const spec = ORE_REFINERIES[port];
   const current = kiln(s, port);
   // A forecast consumes only its shadow copy. Real bids settle on delivery.
   const state = ahead ? { ...current, feed: Math.min(spec.bin, current.feed + ahead),
-    cash: Math.max(0, current.cash - ahead * Math.ceil(75 + ORE_FIELDS[id].grade / 2 + 22 + 10)) } : current;
+    cash: Math.max(0, current.cash - ahead * Math.ceil(75 + ORE_FIELDS[id].grade / 2 + 32 + 10)) } : current;
   const room = spec.bin - state.feed;
   const goodwill = (s.standingAt(port) - 45) / 10 + (standingWith(s, ownerOf(s, port)) - 50) / 12;
-  const price = Math.round(75 + ORE_FIELDS[id].grade / 2 + 22 * room / spec.bin + goodwill);
+  const cut=businessCycle(s,saleDay).cut;
+  const pressure=Math.round(42*room/spec.bin)-10;
+  const price=Math.round((75+ORE_FIELDS[id].grade/2+pressure+goodwill)*(1-cut/100));
   // Keep enough cash to process the ore already paid for, including this load.
   const spendable = Math.max(0, state.cash - state.feed * RULES.processCost);
   const units = Math.min(available, room, Math.floor(spendable / (price + RULES.processCost)));
   const bid = oreBid(s,port,state);
   if (bid) bid.units = Math.max(0, bid.units - pledged);
   const premium = bid ? Math.min(units,bid.units)*bid.rate : 0;
-  return { port, room, price, units, bid, premium, total: units * price + premium, ...state, line: worksView(s, port, state), capacity: spec.bin, product: spec.product };
+  return { port, room, price, cut, pressure, units, bid, premium, total: units * price + premium, ...state, line: worksView(s, port, state), capacity: spec.bin, product: spec.product };
 }
 
 function sell(s, id, claim, cargo, port, channel, entry = null) {
@@ -610,7 +618,7 @@ export function runMineShip(s, entry, view) {
     else moveClaim(s,id,holder.next);
     return true;
   }
-  if (depleted && r.policy!=='flex') {
+  if (depleted && !claim.drilling && r.policy!=='flex') {
     releaseEscort(s, holder);
     claim.assignment = null;
     entry.orders.hold = true;
@@ -669,6 +677,14 @@ export function runMineShip(s, entry, view) {
   return true;
 }
 
+export function prospectQuote(s,id,c=s.mining.claims[id]){
+  if(!c?.permit || c.prospects>=4 || c.drilling || remaining(s,id,c)>ORE_FIELDS[id].reserve/4)return null;
+  const fee=2400+900*c.prospects;
+  const blocker=inDefault(s) || s.getWageArrears().total?'Clear default and wages first.':
+    s.company.cash-fee<reserveBalance(s)?'Protect the cash reserve.':null;
+  return {fee,blocker};
+}
+
 export function miningDay(s) {
   refineryDay(s);
   const { hand } = s.mining;
@@ -676,7 +692,15 @@ export function miningDay(s) {
     finishShift(s, hand.id, s.mining.claims[hand.id], hand, s);
     if (!hand.cargo) s.mining.hand = null;
   }
-  for (const claim of Object.values(s.mining.claims)) {
+  for (const [id,claim] of Object.entries(s.mining.claims)) {
+    if(claim.drilling && s.day>=claim.drilling){
+      claim.drilling=0;
+      const field=ORE_FIELDS[id];
+      const roll=new RNG([...id].reduce((n,ch)=>Math.imul(n^ch.charCodeAt(0),16777619),s.rng.seed^claim.prospects)>>>0);
+      const ore=roll.int(1,5)===1?0:Math.floor(field.reserve*roll.int(50,90)/100);
+      claim.extra+=ore;
+      report(s,claim,field.name+' core '+claim.prospects+'/4 · '+(ore?ore+' more units licensed.':'Dry hole. Fee spent.'));
+    }
     finishLot(s,claim,line=>report(s,claim,line));
     const holder = claim.assignment;
     if (holder && !s.getFleetShip(holder.shipId)) {
@@ -723,6 +747,14 @@ export function miningAction(s, action, id, arg) {
     return s.say(`Claim registered at ${field.name} for ${formatTallies(permitFee)}.`);
   }
   if (!claim.permit) return fail(s, 'Register the claim before cutting ore.');
+  if(action==='prospect'){
+    const q=prospectQuote(s,id,claim);
+    if(!q || q.blocker)return fail(s,q?.blocker || 'No core survey available.');
+    pay(s,claim,null,null,q.fee);
+    claim.prospects++;
+    claim.drilling=s.day+10;
+    return s.say('Core survey commissioned. Results on day '+claim.drilling+'.');
+  }
   if (['queue-claim','move-claim','store-miner','resume-work'].includes(action)) return changeDuty(s,id,action,arg);
   if (action==='next-mill') {
     if (arg!=='clear' && !remaining(s,id,claim)) return fail(s,'No future cut available.');
@@ -867,6 +899,7 @@ export function miningView(s, region) {
     return { id, name: field.name, port: field.port, refinery: field.refinery, grade: scanReady ? field.grade : null,
       remaining: scanReady ? remaining(s, id, claim) : null, scan: claim.scan, scanReady, permit: claim.permit,
       permitFee: 700 + field.grade * 5, atSite: !siteBlocker(s, field), stock: claim.stock, sold: claim.sold, lost: claim.lost,
+      prospect:prospectQuote(s,id,claim), drilling:claim.drilling, prospects:claim.prospects, extra:claim.extra,
       setup: claim.setup, millFees:(claim.works?.lots??0)*MILL.fee, manual: totals(claim.manual), fleet: totals(claim.fleet), companyEscort: totals(claim.companyEscort), hand,
       docked, hasOtherLoad: Boolean(s.mining.hand && !hand), capacity: holdFree(s), rig: rigBlocker(s),
       buyerHere: docked && hand?.cargo ? saleQuote(s, id, here, hand.cargo) : null,
@@ -905,7 +938,7 @@ export function miningProblems(s) {
   const invalid = new Set(assigned).size !== assigned.length
     || Object.entries(claims).some(([id, claim]) => workProblems(claim)
       || (claim.nextMill!=null && (!MILL.lots.includes(claim.nextMill) || claim.works?.pending))
-      || extracted(s, id, claim) > ORE_FIELDS[id].reserve)
+      || extracted(s, id, claim) > ORE_FIELDS[id].reserve + claim.extra)
     || Object.entries(kilns).some(([port, state]) => state.feed > ORE_REFINERIES[port].bin || state.cash < 0 || state.orders < 0)
     || (hand && !claims[hand.id]?.permit);
   return [

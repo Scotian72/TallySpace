@@ -1,3 +1,4 @@
+import { bidAction, bidOptions, manageConcession, restoreBids } from './SettlementBids.js';
 import RNG from './RNG.js';
 import { FACTIONS, FACTION_IDS, FACTION_RULES } from '../data/factions.js';
 import { INDUSTRIES as sectors, POLICY as R, CONCESSION as C } from '../data/powerIndustry.js';
@@ -38,7 +39,7 @@ const fresh = id => ({
 });
 export function newPowers(day = 1) {
   return { accounts:Object.fromEntries(FACTION_IDS.map(id=>[id,fresh(id)])), pact:null, transit:null,
-    racks:{}, round:period(day), bulletin:[], auction:null };
+    racks:{}, awards:0, offer:null, concession:null, round:period(day), bulletin:[], auction:null };
 }
 function report(s, message, loud=false) {
   s.powers.bulletin.unshift({ day:s.day, message });
@@ -75,11 +76,13 @@ export function loadPowers(s,raw) {
         occupied.has(c.port) || !valid(c.filed,s.day) || c.filed===0 || !valid(c.people,C.residents))continue;
       const town=readSettlement({...c,people:s.day>=c.filed+R.settlementDays?c.people:0});
       if(town.transferred<c.filed+R.settlementDays || town.transferred>s.day)town.transferred=0;
+      if(town.review<=s.day || town.review>s.day+R.period)town.review=0;
       list.push(town);
       occupied.add(c.port);
     }
     assignTowns(a,list);
   }
+  restoreBids(s,book,raw,occupied);
   book.bulletin=Array.isArray(raw.bulletin)?raw.bulletin.filter(b=>b && valid(b.day,s.day) &&
     typeof b.message==='string').slice(0,12).map(b=>({day:b.day,message:b.message.slice(0,240)})):[];
   for(const [port,row] of Object.entries(raw.racks??{})){
@@ -224,6 +227,7 @@ function industrialRound(s,explore){
       pay(a,135000);a.stock-=12;a.ships++;a.decision='Expanded the merchant fleet';
     }
   }
+  manageConcession(s,report);
   territoryRound(s,FACTION_IDS.filter(id=>known(s,id)),id=>freeShips(s,id),report);
   if(explore)scoutRound(s,id=>freeShips(s,id),pay,report);
   const buyers=FACTION_IDS.filter(id=>known(s,id) && b.accounts[id].ships &&
@@ -437,6 +441,7 @@ export function industrialAction(s,action,id,port,receipt){
   const b=s.powers;
   if(!FACTION_IDS.includes(id) || !known(s,id))return s.say('Make contact with this power first.',false);
   const a=b.accounts[id];
+  if(['bid','withdraw','budget','relinquish','resupply'].includes(action))return bidAction(s,action,id,port,receipt);
   if(action==='fix')return buyFix(s,id,port,receipt,invoice);
   if(action==='load'){
     const job=typeof port==='string' && s.findPostedContract(port);
@@ -620,7 +625,8 @@ export function industrialView(s){
   const investor=id && b.accounts[id];
   const sold=shipsSold(s);
   const order=b.auction;
-  return {cycle:businessCycle(s),pact:b.pact,bulletin:b.bulletin, sold,role:sold>=3?'Shipbuilding power':sold?'Independent shipbuilder':'Independent operator',
+  return {offer:b.offer,concession:b.concession,reviews:knownIds.flatMap(id=>towns(b.accounts[id]).filter(c=>c.review>s.day)
+      .map(c=>({id,town:c,options:bidOptions(s,id,c)}))),cycle:businessCycle(s),pact:b.pact,bulletin:b.bulletin, sold,role:sold>=3?'Shipbuilding power':sold?'Independent shipbuilder':'Independent operator',
     scouts:scoutView(s),transit:t?{...t,due:t.departed+shippingDays(t)}:null,
     auction:order && knownIds.includes(order.buyer)?{...order,home:sectors[order.buyer].home,close:(order.round+1)*R.period,
       blocker:reliefBlocker(s,order.buyer),price:servicePrice(order)}:null,
@@ -642,6 +648,11 @@ export function powerProblems(s){
       return !t || !race || race.due!==publicRace(t).due || race.rival!==publicRace(t).rival;
     }))issues.push('Invalid rival survey or public claim');
   const occupied=new Set();
+  if(b.concession){
+    const c=b.concession.town;
+    if(!s.outposts.races[c.port]?.claimed || s.outposts.projects[c.port] || !c.people || b.offer || !b.awards)issues.push("Invalid acquired settlement");
+    occupied.add(c.port);
+  }
   for(const id of FACTION_IDS){
     const a=b.accounts[id];
     if(!a || !valid(a.cash) || !valid(a.stock,R.inventory) || !valid(a.ships,R.ships) || !valid(a.offices,3)

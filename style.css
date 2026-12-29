@@ -2046,6 +2046,10 @@ button:hover:not(:disabled) { border-color:#85d9db; }
 .claim-grid { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); }
 .claim-grid article { display: grid; gap: .22rem; align-content: start; background: #0b1829; border-left: 3px solid #6ccfc3; padding: .65rem; }
 .claim-grid article.disputed { border-color: #f89374; }
+.industrial-desk .concession { background:#0b1829; border:1px solid #4b7e93; border-left:4px solid #f2c078; padding:.85rem; overflow-wrap:anywhere; min-width:0; }
+.concession .controls { display:flex; gap:.45rem; flex-wrap:wrap; }
+.concession button { max-width:100%; white-space:normal; min-height:44px; }
+.concession p { margin:.35rem 0; line-height:1.45; }
 .claim-grid small { color: #b3c7e2; }
 .claim-grid button { justify-self: start; max-width: 100%; white-space: normal; text-align: left; }
 .prospect-desk { margin: .9rem 0; padding-top: .5rem; border-top: 1px solid #375068; }

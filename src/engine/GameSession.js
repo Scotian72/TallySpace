@@ -1,3 +1,4 @@
+import * as Solvency from './Solvency.js';
 import { loadOrders } from '../data/commandOrders.js';
 import { plotOrder } from './TacticalPlot.js';
 import * as Command from './CombatCommand.js';
@@ -224,6 +225,7 @@ export default class GameSession {
     this.pirateWarrants = {};
     this.shadowFittings = {};
     this.wageClaims = [];
+    this.wageNotice = null;
     this.rescueRecruit = null;
     this.introductions = [];
     this.waypointSurvivors = [];
@@ -460,6 +462,7 @@ export default class GameSession {
     }
     s.debtRecovery = Debt.loadDebtRecovery(s, data.debtRecovery);
     s.wageClaims = Wages.loadWageClaims(data.wageClaims, s.day);
+    s.wageNotice = Solvency.loadNotice(data.wageNotice,s.day);
     if (s.status === 'lost' && s.endReason === 'repossessed' && s.loan.balance > 0) {
       s.status = s.loan.paidOffDay ? 'freeplay' : 'playing';
       s.endReason = null;
@@ -619,6 +622,7 @@ export default class GameSession {
       pirateWarrants: deepCopy(this.pirateWarrants),
       shadowFittings: { ...this.shadowFittings },
       wageClaims: deepCopy(this.wageClaims),
+      wageNotice: deepCopy(this.wageNotice),
       rescueRecruit: deepCopy(this.rescueRecruit),
       introductions: [...this.introductions],
       waypointSurvivors: deepCopy(this.waypointSurvivors),
@@ -1468,7 +1472,7 @@ export default class GameSession {
   inspectRecoveryHull(id, ship) { Debt.inspectHull(this, id, ship); }
 
   debtAction(action, id, replacement) {
-    const blocked = this.guard(['wages','settle'].includes(action));
+    const blocked = this.guard(['wages','settle','extension'].includes(action));
     if (blocked) return blocked;
     if (action === 'settle') {
       const result = Debt.settleDefault(this);
@@ -1484,8 +1488,10 @@ export default class GameSession {
       return result;
     }
     if (action === 'surrender') return id === 'flagship' ? Fleet.surrenderFlagship(this, replacement) : Fleet.sellFleetShip(this, id, { surrender: true });
+    if (action === 'extension') return Solvency.extendNotice(this);
     if (action === 'wages') {
       const paid = Wages.payBackWages(this, this.company.cash);
+      if (!this.getWageArrears().total) this.wageNotice=null;
       return paid ? this.say('Paid ' + formatTallies(paid) + ' toward outstanding wages.') : this.say('No cash or outstanding wages to pay.', false);
     }
     return this.say('Choose a recovery action.', false);
@@ -2526,6 +2532,7 @@ export default class GameSession {
       ...(Derelict.isAdrift(this) ? this.derelict.crew.map((person) => ({ person, wage: person.wage })) : [])
     ];
     Wages.payCurrentWages(this, wages);
+    Solvency.collectService(this,Fleet.spend,bookFlagshipFinance);
     Watches.advanceWatch(this, ship);
     for (const e of this.fleet) Watches.advanceWatch(this, e.ship, e);
     recordOperations(ship, this.day, { costs: flagshipWages });
@@ -2632,6 +2639,7 @@ export default class GameSession {
     Wing.advanceWings(this);
     CrewDisasters.crewDisasterDay(this);
     this.processLoan();
+    Solvency.checkClaims(this);
     this.checkSolvency();
     if (!this.comeback.ashore) Pursuit.pursuitDay(this);
     Warrants.refreshWarrants(this);
@@ -2930,6 +2938,10 @@ export default class GameSession {
     const alerts = [];
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
     const dueIn = loan.nextDueDay - this.day;
+    if(this.wageNotice){
+      const warning=Solvency.insolvencyView(this).warning;
+      if(warning)alerts.push({level:'critical',message:warning});
+    }
     if (Debt.inDefault(this) && Debt.recoveryWindow(this).warning)
       alerts.push({ level: 'critical', message: Debt.recoveryWindow(this).warning });
     if (Debt.inDefault(this)) alerts.push({ level: 'critical', message: Debt.impoundBlocker(this, 'flagship', ship) ?? 'Loan in default. Recovery notices and crew debts are in Finances.' });

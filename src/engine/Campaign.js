@@ -1,3 +1,4 @@
+import { deadlineAlert } from './Solvency.js';
 import { systemById } from '../data/systems.js';
 import { reserveBalance } from './CashPlan.js';
 import { specialistOf } from '../data/robotics.js';
@@ -171,6 +172,8 @@ export function runSchedule(s, count, role = null) {
     if (s.pendingCombat || s.pendingFleetCall || s.hasBlockingEvent) return 'A decision needs your attention.';
     if (!wreckReady && s.derelictReadyForLaunch) return 'The Petrel is ready to fly. Open the Derelict tab.';
     if (s.isOver || s.status === 'won') return s.lastMessage || 'The company reached a career outcome.';
+    const deadline=deadlineAlert(s);
+    if(deadline)return deadline;
     if (s.debtRecovery.opened && s.debtRecovery.opened !== before.recovery) return 'The lender opened a recovery case.';
     if (s.company.cash < 0 && before.balance >= 0) return 'Cash went negative. Review your operating costs.';
     const fight = unansweredFights(s).find(({ id }) => !before.fights.has(id));

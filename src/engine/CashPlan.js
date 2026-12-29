@@ -1,3 +1,4 @@
+import { serviceBill } from './Solvency.js';
 import { salaries } from './PlanetaryOffice.js';
 import * as Civic from './CivicLife.js';
 import * as Watches from './ShipCompanies.js';
@@ -73,9 +74,10 @@ export function cashProjection(s, days = 14) {
     const dockFees = ships.reduce((total, ship) => total + (day >= ship.dockFrom
       ? (day < ship.serviceDay ? ship.storedFee ?? ship.fee : ship.fee) : 0), 0);
     const payroll = wages + (hasTeachingPay && day <= s.day + teachingDays ? HQ_RULES.teachingPay : 0);
-    cash -= payroll + dockFees + loan + rent + station;
+    const service=serviceBill(s,day);
+    cash -= payroll + dockFees + loan + rent + station + service;
     if (cash < 0) earliestGap ??= day;
-    rows.push({ day, wages: payroll, dockFees, loan, rent, ...(s.development?.due || projects.length ? { station } : {}), cash });
+    rows.push({ day, ...(service?{service}:{}), wages: payroll, dockFees, loan, rent, ...(s.development?.due || projects.length ? { station } : {}), cash });
   }
   return { rows, closingCash: cash, total: s.company.cash - cash, earliestGap };
 }

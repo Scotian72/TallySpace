@@ -22,7 +22,7 @@ export function bidScore(s,id,port){
 export function readSettlement(c){
   const opening=!c.stores;
   return {
-    port:c.port,filed:c.filed,people:c.people,transferred:bounded(c.transferred,1e8),staff:bounded(c.staff,C.workers,target(c.people)),
+    review:bounded(c.review,1e8),port:c.port,filed:c.filed,people:c.people,transferred:bounded(c.transferred,1e8),staff:bounded(c.staff,C.workers,target(c.people)),
     health:bounded(c.health,100,90),morale:bounded(c.morale,100,75),
     stores:Object.fromEntries(goods.map(g=>[g,bounded(c.stores?.[g],100,opening?C.landing[g]:0)])),
     arrears:bounded(c.arrears,1e9),missing:goods.filter(g=>Array.isArray(c.missing)&&c.missing.includes(g)),
@@ -36,6 +36,9 @@ export function distressed(c){
   return !!c && (c.staff<C.floor || c.arrears>0 || c.health<45 || c.morale<=30);
 }
 
+export const convoyCost=C.relief+950;
+export const settlementSales=(c,cut)=>Math.round(Math.min(12400,95*c.people,c.staff*310)*(1-cut/100));
+
 export function demands(c){
   const n=c.people||C.population;
   return {food:2+Math.ceil(n/20),water:2+Math.ceil(n/20),medicine:Math.ceil(n/70),parts:1+Math.ceil(n/60)};
@@ -43,12 +46,12 @@ export function demands(c){
 
 // The home depot actually gives up the goods. Short convoys prioritize
 // survival. A lost load still consumes the freight, parts and cash.
-function resupply(s,id,c,need,spend,roll,available){
-  const a=s.powers.accounts[id],home=INDUSTRIES[id].home;
+function resupply(s,id,a,c,need,spend,roll,available){
+  const home=INDUSTRIES[id].home;
   const wanted=goods.filter(g=>c.stores[g]<2*need[g])
     .sort((x,y)=>c.stores[x]/need[x]-c.stores[y]/need[y]);
   if(!available || !wanted.some(g=>s.market.stations[home][g].stock && a.cash>=C.relief+midPrice(s,home,g)) ||
-    a.stock<3 || !spend(C.relief))return;
+    a.stock<3 || !spend(a===s.powers.accounts[id]?C.relief:convoyCost))return;
   a.stock-=3;
   const lost=roll.int(1,100)<=Math.max(3,13-available-a.offices);
   let space=16+4*available, units=0;
@@ -87,7 +90,7 @@ export function runSettlement(s,id,a,pay,invoice,available,c=a.settlement,cut=0)
   c.paid+=paid;
   c.arrears=wages-paid;
   const maintained=spend(C.upkeep);
-  resupply(s,id,c,need,spend,roll,available);
+  resupply(s,id,a,c,need,spend,roll,available);
   c.missing=[];
   for(const g of goods){
     if(c.stores[g]<need[g])c.missing.push(g);
@@ -127,7 +130,7 @@ export function runSettlement(s,id,a,pay,invoice,available,c=a.settlement,cut=0)
       c.staff-=surplus;
       c.relocated+=surplus;
     }
-    const sales=Math.round(Math.min(12400,95*c.people,c.staff*310)*(1-cut/100));
+    const sales=settlementSales(c,cut);
     invoice(a,sales);
     c.earned+=sales;
   }
