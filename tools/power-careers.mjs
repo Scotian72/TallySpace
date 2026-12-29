@@ -1,4 +1,4 @@
-// Read-only audit of the v3.7.30 rules. No test resources or state edits.
+// Read-only audit of the v3.7.31 rules. No test resources or state edits.
 // node tools/power-careers.mjs [concurrency] [elapsed days] [output dir] [optional id ...]
 import { businessCycle } from '../src/engine/BusinessCycle.js';
 import { prospectQuote } from '../src/engine/Mining.js';
@@ -20,7 +20,7 @@ import { powerProblems } from '../src/engine/PowerIndustry.js';
 
 const profiles=['mixed','skiff','survey','recovery','outlaw','freight','security','miner','expansion','reckless'];
 const days=Number(process.argv[3]||7300);
-const root=process.argv[4]||'../QA-Factions/careers30';
+const root=process.argv[4]||'../QA-Factions/careers31';
 
 const roles=['dockside-engineer','ex-navy-officer','corporate-defector'];
 const friends=['engineer','navigator','medic','security','pilot','science','security','medic','engineer','science'];
@@ -81,12 +81,12 @@ function expand(bot,milestones,issues) {
 }
 
 function play(id){
-  const i=Math.floor(id/10),profile=profiles[id%10],seed=3730001+id*1223,archetypeId=roles[i%roles.length],specialty=friends[i];
+  const i=Math.floor(id/10),profile=profiles[id%10],seed=3731001+id*1223,archetypeId=roles[i%roles.length],specialty=friends[i];
   const variant=['standard','no-trade','pass','seven','suite','no-port-work','fortnight','premium','no-yard','no-fleet'][i];
   const start=newDerelictGame({seed,tiered:true,pacing:'long',difficulty:'normal',archetypeId,commandStyle:'Measured',
     friend:{name:'Ari North',specialty,pronouns:'she'}});
   assert.equal(start.day,1);assert.equal(start.campaignPace,'long');const bot = new Bot({snapshot:start.toSave(),seed:seed+500000,style:profile==='reckless'?'reckless':'careful',
-    ignoreWreck:profile==='skiff',trade:variant!=='no-trade',portWork:variant!=='no-port-work',passOpportunities:variant==='pass',
+    ignoreWreck:profile==='skiff' && process.env.PAIR_RECOVERY!=='1',trade:variant!=='no-trade',portWork:variant!=='no-port-work',passOpportunities:variant==='pass',
     workPolicy:profile==='miner'?'recovery':['public','outlaw','survey','recovery'].includes(profile)?profile:'mixed'});
   const s=bot.session, milestones={},issues={},path=root+'/'+id;
   const economy={petitions:0,service:0,bids:0,reviews:0,hired:0,coverFees:0,allyDays:0,downturns:0,months:0,lossesInSlump:0,transfersInSlump:0,overstretched:0};
@@ -120,6 +120,15 @@ function play(id){
             if(q && !q.blocker && s.industrialAction('bid',row.id,row.town.port,q.receipt).ok){economy.bids++;break;}
           }
         }
+        const d=s.powers.concession;
+        if(d && !d.preferred && !s.powers.haul){
+          const row=s.getIndustrialView().supply.ships.find(x=>!x.blocker);
+          if(row){
+            if(!d.paidOnly)s.industrialAction('batch-supply',d.id,d.town.port,String(d.town.transferred));
+            const result=s.industrialAction('supply-town',d.id,d.town.port,d.town.transferred+'.'+row.id);
+            if(result.ok)milestones.haul??=s.day;
+          }
+        }
         if(!s.powers.pact){
           for(const id of ['consortium','union','freeholds','breakwater','tessaran','orthean','keel-syndic']){
             if(s.factions.standing[id]>=65 && s.industrialAction('ally',id).ok)break;
@@ -144,6 +153,9 @@ function play(id){
           milestones.claim??=s.day;
           if(v.station?.opened && !v.station.workshop)op('station-workshop');
           const st=v.station;
+          if(st?.opened && !st.visitors)op('station-visitors');
+          if(st?.opened && !st.reliefWatch && st.morale<70 && s.company.cash>65000)s.designOfficeAction(v.port,{kind:'relief'});
+          if(st?.opened && st.staff<42 && st.morale>30 && v.online && s.company.cash>50000)op('station-staff');
           if(st?.threat&&!st.threat.support && st.strength<st.threat.strength && s.company.cash>100000){
             const q=st.cover.find(x=>!x.blocker&&x.rating+st.strength>=st.threat.strength);
             if(q && s.industrialAction('cover',q.id,v.port,q.receipt).ok){
@@ -265,6 +277,7 @@ function play(id){
     assert.deepEqual(loaded.outposts.scouts,s.outposts.scouts);
     assert.deepEqual(loaded.outposts.races,s.outposts.races);
     assert.deepEqual(loaded.powers,s.powers);
+    assert.equal(loaded.derelict.returnPort,s.derelict.returnPort);
     const powers=Object.values(s.powers.accounts);
     assert.equal(powers.reduce((n,a)=>n+a.lost-a.takeovers,0),s.powers.awards);
     assert.equal(powers.reduce((n,a)=>n+a.openings-a.failures,0)-s.powers.awards, powers.flatMap(towns).filter(c=>c.people).length);
@@ -280,6 +293,8 @@ function play(id){
     economy.mine={gross,cost,setup:c.setup,net:gross-cost-c.setup,tons:c.sold,extra:c.extra,cores:c.prospects,
       standby:c.orders.standby,side:c.orders.income-c.orders.costs,jobs:c.orders.jobs};
   }
+  economy.visits=Object.values(s.outposts.projects).reduce((n,p)=>n+(p.station?.visits??0),0);
+  economy.visitIncome=Object.values(s.outposts.projects).reduce((n,p)=>n+(p.station?.visitIncome??0),0);
   economy.awards=s.powers.awards;
   economy.retained=Number(!!s.powers.concession);
   const result={...meta,scouts:s.outposts.scouts,end,milestones,issues,reason:s.endReason,first,minimum,flags,ms:Date.now()-t,accounts:s.powers.accounts};

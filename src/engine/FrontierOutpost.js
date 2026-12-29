@@ -1,3 +1,5 @@
+import { businessCycle } from './BusinessCycle.js';
+import { demands } from './RivalSettlement.js';
 import { requestPortFuel } from './FleetRelief.js';
 import { serviceExperience } from './CrewCareer.js';
 import { choosePolicy, stockPolicy } from './ResourcePlan.js';
@@ -12,7 +14,7 @@ import { formatTallies } from '../currency.js';
 import { reserveBalance } from './CashPlan.js';
 import { marketCashflow, marketRoute, fleetAssignment } from './Demand.js';
 import * as Fleet from './Fleet.js';
-import { travelDelay } from './Reach.js';
+import { travelDelay, laneOpen } from './Reach.js';
 import { onOreRoute } from './SupplyChain.js';
 import { routeAssignment } from './ServiceRoutes.js';
 import * as Trade from './Trade.js';
@@ -148,7 +150,7 @@ export const assignedProject = (s, id) => Object.values(s.outposts.projects).fin
 export const assignment = (s, id) => assignedProject(s, id)?.orders[id] ?? null;
 
 export function supplyPassage(s, id, from, to) {
-  const project = assignedProject(s, id);
+  const project = assignedProject(s, id) ?? haulProject(s,id);
   const order = project?.orders[id];
   if (!order || !['deliver', 'return'].includes(order.phase)) return false;
   const path = shipRoute(project.port);
@@ -452,8 +454,8 @@ function loadAndLeave(s, project, entry, order, path) {
   const tender = Tenders.findTender(project, order.tender);
   const view = Fleet.fleetView(s, entry);
   const depot = path[0];
-  if (path.slice(1).some((port, i) => !s.laneOpen(path[i], port) || !s.laneOpen(port, path[i]))) return 'Waiting for the frontier return corridor to clear.';
-  const orderNeeds = Object.fromEntries(goods.map((good) => [good, tender
+  if (path.slice(1).some((port, i) => !laneOpen(s,path[i],port,!!project.haul) || !laneOpen(s,port,path[i],!!project.haul))) return 'Waiting for the frontier return corridor to clear.';
+  const orderNeeds = project.haul ? wish(currentTown(s,order).town) : Object.fromEntries(goods.map((good) => [good, tender
     ? good === tender.good ? Math.min(missing(project, good), tender.units) : 0 : missing(project, good, true)]));
   const outstanding = total(orderNeeds);
   const { fuel: voyageFuel, days, longest, homeFuel } = roundTrip(view, path, fuelBuffer(project, guard));
@@ -485,12 +487,17 @@ function loadAndLeave(s, project, entry, order, path) {
   const pickupMinimum = Math.max(FRONTIER_COMMERCE.minimumPickup, rationCost + fuel * fuelPrice + days * Fleet.crewPay(s, entry));
   const canPickup = !tender && shipment.length && Commerce.deliveryValue(shipment) >= pickupMinimum;
   if (!guard && !outstanding && !canPickup) return 'Waiting for enough paid return cargo or a station supply order.';
+  if(!guard && !project.haul && !tender && !canPickup && project.station?.opened && project.online &&
+      outstanding<32 && !Object.entries({food:12,water:10,medicine:3,parts:6,fuel:6})
+        .some(([g,floor])=>orderNeeds[g] && project.stores[g]<=floor))
+    return 'Consolidating orders until 32 units or a critical shortage.';
   if (!guard && !tender && project.commerce?.enabled && project.colony.isolation && !canPickup && outstanding < FRONTIER_COMMERCE.consolidatedLoad
     && !Object.entries(FRONTIER_COMMERCE.urgentStores).some(([good, floor]) => project.stores[good] < floor && orderNeeds[good]))
     return 'Consolidating small orders while the station has enough supplies.';
-  let capacity = guard ? 0 : Math.min(hold, project.commerce?.enabled ? FRONTIER_COMMERCE.freightLimit : R.shipmentLimit);
+  let capacity = guard ? 0 : Math.min(hold, project.haul?96:project.commerce?.enabled ? FRONTIER_COMMERCE.freightLimit : R.shipmentLimit);
+  if(project.haul)budget=Math.min(budget,currentTown(s,order).limit);
   const purchases = [];
-  const priorities = ['food', 'water', 'parts', 'medicine', 'fuel', 'metals'];
+  const priorities = project.haul?['medicine','parts','food','water']:['food', 'water', 'parts', 'medicine', 'fuel', 'metals'];
   const quotas = project.colony ? Colony.freightQuotas(project)
     : project.station && (project.station.opened ? project.station.running : !project.station.started) ? STATION_RULES.freightQuotas : {};
   const loading = [...Object.entries(quotas), ...priorities.map((good) => [good, Infinity])];
@@ -507,7 +514,7 @@ function loadAndLeave(s, project, entry, order, path) {
     manifest[good] += quantity;
     stockUsed[good] = (stockUsed[good] ?? 0) + quantity;
   }
-  const usefulLoad = Math.min(tender ? 1 : 12, outstanding);
+  const usefulLoad = Math.min(tender || project.haul ? 1 : 12, outstanding);
   if (!guard && total(manifest) < usefulLoad && !canPickup) return `Waiting for stock or budget to load at least ${usefulLoad} cargo units.`;
   const expense = purchases.reduce((sum, item) => sum + item.paid, rationCost);
   const baseline = laneDays(systemById[depot], systemById[path[1]]);
@@ -547,7 +554,7 @@ function loadAndLeave(s, project, entry, order, path) {
 // Quote the burn still owed on the active leg, then every leg back to staging.
 export function remainingSupplyFuel(s, entry) {
   const plan = entry.ship.travelPlan;
-  const project = assignedProject(s, entry.id);
+  const project = assignedProject(s, entry.id) ?? haulProject(s,entry.id);
   const order = project?.orders[entry.id];
   if (!plan || !['deliver','return'].includes(order?.phase)) return null;
   const path = shipRoute(project.port);
@@ -641,7 +648,7 @@ export function runOutpostShip(s, entry) {
 }
 
 export function feedOutpostCrew(s, entry) {
-  const project = assignedProject(s, entry.id);
+  const project = assignedProject(s, entry.id) ?? haulProject(s,entry.id);
   const order = project?.orders[entry.id];
   if (!order?.rate || (!entry.ship.travelPlan && !systemById[entry.ship.location].wild)) return;
   if (order.reserve) transferAuxiliary(s, entry, order);
@@ -831,4 +838,173 @@ function projectProblems(s, project) {
     return ['Invalid frontier outpost claim, supplier count or stores'];
   if (project.cabinet && !Office.validCabinet(project,s.day))return ['Invalid planetary office or construction limit'];
   return [...Station.stationProblems(project), ...Colony.colonyProblems(project, s.day), ...Commerce.commerceProblems(project), ...Tenders.tenderProblems(project)];
+}
+
+// A concession owns no public dock. Its supplier uses the same charted
+// staging lane, provision lockers and sealed fuel drums as an outpost.
+export const haulFor=(s,id)=>s.powers?.haul?.shipId===id?s.powers.haul:null;
+const currentTown=(s,h)=>{
+  const d=s.powers.concession;
+  return d?.town.port===h.port && d.town.transferred===h.since?d:null;
+};
+const haulProject=(s,id)=>{
+  const h=haulFor(s,id);
+  return h && {port:h.port,orders:{[id]:h},receipts:[],spending:0,haul:h};
+};
+function wish(c){
+  const need=demands(c);
+  const due=Object.keys(need).some(g=>c.stores[g]<2*need[g]);
+  return Object.fromEntries(goods.map(g=>[g,due && need[g]?Math.max(0,4*need[g]-c.stores[g]):0]));
+}
+export function loadHaul(s,b,raw){
+  const h=raw.haul;
+  b.haul=null;
+  const owner=h?.owner ?? (b.concession?.town.port===h?.port?b.concession?.id:null);
+  if(!h || !Object.hasOwn(b.accounts,owner) || !siteAt(h.port) || !s.outposts.races[h.port]?.claimed || !dayValue(h.since,s.day)
+    || !['load','deliver','return'].includes(h.phase))return;
+  const e=s.getFleetShip(h.shipId);
+  if(!e || smallCraftOf(e.ship) || assignedProject(s,e.id))return;
+  const manifest=stockFrom(h.manifest,{food:60,water:60,medicine:16,parts:24,metals:0,fuel:0});
+  if(total(manifest)>96 || (h.phase!=='deliver' && total(manifest)))return;
+  b.haul={owner,shipId:e.id,port:h.port,since:h.since,phase:h.phase,manifest,
+    rate:limit(h.rate,VOYAGE_STORES.lockerCapacity),reserve:limit(h.reserve,R.auxiliaryDrums*R.fuelPerDrum),
+    homeFuel:limit(h.homeFuel,10000),cases:limit(h.cases,24),price:limit(h.price,3600),stop:!!h.stop,
+    spent:limit(h.spent,1e12),message:String(h.message??'').slice(0,180)};
+}
+
+export function haulView(s){
+  const d=s.powers.concession,h=s.powers.haul;
+  if(!d && !h)return null;
+  const port=h?.port??d.town.port;
+  const depot=shipRoute(port)[0];
+  const ships=h || !d?[]:s.fleet.map(e=>({id:e.id,name:e.ship.name,
+    blocker:supplierBlocker(s,{port,orders:{}},e) || (!d.limit?'Restore the budget first.':null)}));
+  return {depot,port,ships,h,bid:d?caseBid(s,d):null,name:h && s.getFleetShip(h.shipId)?.ship.name,need:d?total(wish(d.town)):0};
+}
+
+// The workshop sells a whole batch where possible. A solvent carrier
+// can buy cases without dipping into its wage and maintenance reserve.
+export function caseBid(s,d,room=24) {
+  const price=Math.round(3600*(1-businessCycle(s).cut/100));
+  const orders=Object.entries(s.powers.accounts)
+    .filter(([id,a])=>id===d.id || (a.ships && (s.factions.standing[id]??0)>=45))
+    .map(([id,a])=>({id,a,price,qty:Math.max(0,Math.min(room,d.cases,
+      Math.floor((a.cash-130000-a.claims)/price)))}));
+  return orders.sort((x,y)=>y.qty-x.qty || y.a.cash-x.a.cash)[0];
+}
+function orderDue(s,d) {
+  if(!total(wish(d.town)))return false;
+  return !d.paidOnly || d.town.hardship>0 || caseBid(s,d).qty>=20;
+}
+
+function dispatchHaul(s,d,e){
+  s.powers.haul={owner:d.id,port:d.town.port,shipId:e.id,since:d.town.transferred,phase:'load',
+    manifest:blankStock(),reserve:0,rate:0,homeFuel:0,cases:0,price:0,stop:false,spent:0,message:'Routing to staging.'};
+}
+export function haulAction(s,action,id,port,receipt){
+  const d=s.powers.concession,h=s.powers.haul;
+  if(action==='recall-supply' && h && h.port===port && receipt===h.since+'.'+h.shipId){
+    if(d && currentTown(s,h))d.preferred=null;
+    if(h.phase==='load')s.powers.haul=null;
+    else h.stop=true;
+    return s.say('Standing order cancelled. Any loaded shipment will finish and return.');
+  }
+  if(!d || d.id!==id || d.town.port!==port || h)return s.say('Review the current concession first.',false);
+  const c=d.town;
+  if(action==='batch-supply' && receipt===String(c.transferred)){
+    d.paidOnly=!d.paidOnly;
+    return s.say(d.paidOnly?'Hold for twenty funded cases unless hardship strikes.':'Run on every shortage.');
+  }
+  if(action==='end-supply' && receipt===String(c.transferred)){
+    d.preferred=null;
+    return s.say('Standing order cancelled.');
+  }
+  const e=s.fleet.find(e=>receipt===c.transferred+'.'+e.id);
+  if(!e)return s.say('Choose a company ship.',false);
+  const issue=haulView(s).ships.find(x=>x.id===e.id)?.blocker;
+  if(issue)return s.say(issue,false);
+  d.preferred=e.id;
+  if(orderDue(s,d))dispatchHaul(s,d,e);
+  return s.say(e.ship.name+' will deliver when stores run low and resume regular work between runs.');
+}
+export function haulDay(s){
+  const b=s.powers,d=b.concession,h=b.haul;
+  if(h && !s.getFleetShip(h.shipId)){
+    s.log('The concession supplier was lost. No payment for cargo at sea.');
+    b.haul=null;
+  }
+  if(!d?.preferred)return;
+  const e=s.getFleetShip(d.preferred);
+  if(!e){d.preferred=null;return;}
+  if(!b.haul && d.limit && orderDue(s,d) && !supplierBlocker(s,{port:d.town.port,orders:{}},e))dispatchHaul(s,d,e);
+}
+
+export function haulCost(s,id,value){
+  const h=haulFor(s,id);
+  if(!h)return;
+  h.spent+=value;
+  const d=currentTown(s,h);
+  if(d){d.town.spent+=value;d.freight+=value;}
+}
+
+export function runHaul(s,e){
+  const h=haulFor(s,e.id);
+  if(!h)return false;
+  const d=currentTown(s,h),path=shipRoute(h.port),from=e.ship.location;
+  const at=path.indexOf(from);
+  const hold=reason=>{h.message=reason;e.supplyBlocker={day:s.day,text:reason};return true;};
+  if(h.phase==='load' && (!d || !d.limit || !total(wish(d.town)))){
+    s.powers.haul=null;
+    return true;
+  }
+  if(from===h.port && h.phase==='deliver'){
+    if(d){
+      const c=d.town,units=total(h.manifest);
+      for(const g of Object.keys(c.stores))c.stores[g]+=h.manifest[g];
+      c.shipped+=units;
+      d.delivered+=units;
+      d.trips++;
+      const bid=caseBid(s,d,Fleet.fleetView(s,e).getCargoCapacity()-Math.ceil(h.reserve/R.fuelPerDrum));
+      const buyer=bid.a;
+      h.price=bid.price;
+      h.cases=bid.qty;
+      const escrow=h.price*h.cases;
+      buyer.cash-=escrow;
+      buyer.spending+=escrow;
+      d.cases-=h.cases;
+      Fleet.report(s,e,'Delivered '+units+' units to '+nameOf(h.port)+' · '+h.cases+' cases booked for the return.');
+      serviceExperience(s,Fleet.fleetView(s,e),'supplies','SUCCESS');
+    }else Fleet.report(s,e,'The town closed. Relief stores were handed to evacuees.');
+    h.manifest=blankStock();
+    h.phase='return';
+  }
+  if(from===path[0] && h.phase==='return'){
+    const sale=h.price*h.cases;
+    if(sale){
+      Fleet.earn(s,e,sale);
+      if(d){d.town.earned+=sale;d.sales+=sale;}
+    }
+    Fleet.report(s,e,'Concession run closed · '+formatTallies(sale)+' return sales · '+formatTallies(h.spent)+' ship costs and purchases.');
+    if(e.ship.stores?.returnTo===from)e.ship.stores.returnTo=null;
+    s.powers.haul=null;
+    return true;
+  }
+  const issue=Fleet.workBlocker(s,e);
+  if(issue)return hold(issue);
+  if(h.phase==='load' && from===path[0]){
+    const why=loadAndLeave(s,haulProject(s,e.id),e,h,path);
+    if(why)return hold(why);
+    h.message='Stores aboard. Outbound.';
+    return true;
+  }
+  const to=h.phase==='load'?Fleet.nextHop(from,path[0],(a,b)=>Fleet.fleetLaneOpen(s,e.ship,a,b)):
+    path[at+(h.phase==='deliver'?1:-1)];
+  if(!to)return hold('Waiting for an open supply lane.');
+  const plan=Fleet.planFleetLeg(s,e,to,laneDays(systemById[from],systemById[to]),null,
+    {frontier:h.phase!=='load',reserveFloor:reserveBalance(s)});
+  if(plan.shortFuel)requestPortFuel(s,e,plan.shortFuel);
+  if(plan.blocker)return hold(plan.blocker);
+  Fleet.launchFleetLeg(s,e,plan);
+  h.message='Underway to '+nameOf(to)+'.';
+  return true;
 }

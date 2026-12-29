@@ -1,3 +1,4 @@
+import { manifestPanel } from './ManifestPanel.js';
 import { assetDirectory, vesselProfile, portName } from '../engine/AssetProfiles.js';
 import { shipProfile, shipLook, smallCraftProfile, avatar, icon, COMPARTMENT_LABELS } from './art.js';
 import { formatTallies as money, formatSignedTallies as signed } from '../currency.js';
@@ -86,6 +87,7 @@ function vessel(s, row, page, {list,button,link,facts,box,note,tags,people,esc})
     <h2 id="asset-name" tabindex="-1">${esc(ship.name)}</h2>
     <strong>${esc(ship.hullClass ?? ship.role ?? 'Ship')}</strong>
     <p>${esc([status,assignment].filter(Boolean).join(' · '))}</p>
+    ${ship===s.ship ? manifestPanel(s) : ''}
     <div class="ap-links">${host ? link(host) : ''}
       ${manage ? button('Ship orders','hq-ship-orders',manage.id) : button(host ? 'Flight deck' : 'Manage ship','goto-tab','ship')}
       ${button(destination ? 'Show destination' : 'Show port','company-port',destination ?? ship.location)}</div>

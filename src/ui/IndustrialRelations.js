@@ -125,6 +125,30 @@ function prospectDesk(s,{active,rows,failures}){
 }
 
 
+function supplyDesk(s,v,esc){
+  const q=v.supply,d=v.concession;
+  if(!q)return '';
+  const {h,port,depot}=q;
+  const totals=d?`<p>${d.trips} deliveries · ${d.delivered} units · ${d.cases} cases ready</p>
+    <p>Return sales ${money(d.sales)} · ship and cargo costs ${money(d.freight)} · net ${signed(d.sales-d.freight)}</p>`:'';
+  if(h)return `<article class="concession"><h3>${esc(q.name??'Supplier')} · ${place(port)}</h3>
+    <p>${esc(h.message)} · ${money(h.spent)} spent</p>
+    <p>${h.phase==='return'?h.cases+' cases · '+money(h.price*h.cases)+' payable at '+systemById[depot].short:
+      Object.entries(h.manifest).filter(([,n])=>n).map(([g,n])=>n+' '+g).join(' · ') || 'Heading to '+systemById[depot].short}</p>
+    ${totals}
+    ${h.stop?'Finishing this trip.':button('recall-supply',d?.id??h.owner,h.phase==='load'?'Recall supplier':'Stop after return',port+'|'+h.since+'.'+h.shipId)}</article>`;
+  const key=port+'|'+d.town.transferred;
+  return `<article class="concession"><h3>Fleet supply via ${place(depot)}</h3>
+    <p>${q.need?q.need+' units requested':'Stores sufficient'} · HQ calls your ship below two periods of stock. It resumes normal work between deliveries. Local convoys can still cover shortages.</p>
+    <p class="subtext">The cap covers town operations and applies separately to cargo purchases per departure. Allow for ship expenses too. Healthy workshops turn one spare part into up to 12 cases a period. A buyer with cash pays up to 3,600 GT each on return.</p>
+    <p>${title(q.bid.id)} can buy ${q.bid.qty} cases at ${money(q.bid.price)} today. Price and quantity lock at loading.</p>
+    ${button('batch-supply',d.id,d.paidOnly?'Waiting for 20 funded cases or hardship · switch to every shortage':'Every shortage · wait for 20 funded cases or hardship',key)}
+    ${totals}
+    ${d.preferred?button('end-supply',d.id,'Release '+esc(s.getFleetShip(d.preferred)?.ship.name??'supplier'),key):
+      q.ships.map(x=>`<div class="controls">${button('supply-town',d.id,'Assign '+esc(x.name),key+'.'+x.id,x.blocker)}${x.blocker?'<span class="subtext">'+esc(x.blocker)+'</span>':''}</div>`).join('') || 'Add a crewed ship to your fleet.'}
+  </article>`;
+}
+
 function concessionDesk(s,v){
   const d=v.concession,o=v.offer;
   const population=c=>`<p>${c.people} residents · ${c.staff} workers · health ${c.health}% · morale ${c.morale}%</p>
@@ -181,7 +205,7 @@ export function industrialDesk(s,v,esc){
     <div class="panel-head"><h3>${v.role}</h3><span class="chip">${v.sold} hulls sold</span></div>
     ${threats}${cargoLine}
     ${creditNotice(s)}
-    ${concessionDesk(s,v)}
+    ${concessionDesk(s,v)}${supplyDesk(s,v,esc)}
     ${registry(s,v)}
     ${prospectDesk(s,v.scouts)}
     ${!pact?`<p>Earn ${R.pactAt} standing with a power to sign one industrial alliance. An ally can give you first call on shortages, supply your station and bid on ships.</p>`:`

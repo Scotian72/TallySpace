@@ -39,7 +39,7 @@ import { maybeFleetCall, handleResignation, pruneFollowUps, captainRecord } from
 import { advanceCaptainAuthority, loadAuthorityReview } from './CaptainAuthority.js';
 import { reserveBalance } from './CashPlan.js';
 import { runDevelopmentShip } from './CompanyDevelopment.js';
-import { feedOutpostCrew, runOutpostShip, supplyPassage } from './FrontierOutpost.js';
+import { haulCost, haulFor, runHaul, feedOutpostCrew, runOutpostShip, supplyPassage } from './FrontierOutpost.js';
 import * as FrontierFreight from './FrontierFreight.js';
 import { recordShip as recordOutpostShipCost } from './FrontierAccounts.js';
 import * as CrewCareer from './CrewCareer.js';
@@ -211,6 +211,7 @@ export function spend(s, entry, amount, key, outpostField) {
   s.company.cash -= amount;
   s.trackFinance({ [key]: amount });
   entry.totals.costs += amount;
+  haulCost(s,entry.id,amount);
   recordOutpostShipCost(s, entry.id, amount, outpostField);
   FrontierFreight.recordShipCost(s, entry.id, amount, outpostField);
   Circuits.recordCircuitCost(s, entry.id, amount);
@@ -291,7 +292,7 @@ export function workBlocker(s, entry) {
   return flightCrewBlocker(ship, entry.crew);
 }
 
-export const fleetLaneOpen = (s, ship, from, to) => !systemById[from]?.wild && !systemById[to]?.wild && Reach.laneOpen(s, from, to) && (!smallCraftOf(ship) || !Regions.isGateLane(from, to));
+export const fleetLaneOpen = (s, ship, from, to) => !systemById[from]?.wild && !systemById[to]?.wild && Reach.laneOpen(s, from, to) && !smallCraftOf(ship);
 
 export function chainFleetBlocker(s, entry, contract) {
   if (entry && s.getDevelopmentAssignment(entry.id)) return 'Release the project supplier first.';
@@ -305,6 +306,7 @@ export function chainFleetBlocker(s, entry, contract) {
 
 function chainPickupBlocker(s, entry, contract) {
   const { ship } = entry;
+  if(smallCraftOf(ship) && contract.destination!==ship.location)return 'Tier 1 craft need a carrier to leave this system.';
   if (!canFlyContract(ship, contract.type)) return 'This craft is designed for short local assignments.';
   if (ship.travelPlan || ship.activeContract) return 'The ship is already committed to a voyage.';
   if (ship.location !== contract.origin) return `Dock at ${systemById[contract.origin].name} to pick up the load.`;
@@ -884,8 +886,8 @@ export function setFleetOrder(s, entryId, field, value) {
     case 'sendTo': {
       if (!value) { o.sendTo = null; o.dispatch = null; return s.say(`${name}: no destination.`); }
       if (!systemById[value]) return s.say('Unknown destination.', false);
-      if (smallCraftOf(entry.ship) && systemById[value].region !== systemById[entry.ship.travelPlan?.to ?? entry.ship.location].region) {
-        return s.say('Compact craft use the carrier for gate crossings.', false);
+      if (smallCraftOf(entry.ship) && value !== (entry.ship.travelPlan?.to ?? entry.ship.location)) {
+        return s.say('Tier 1 craft need a carrier to leave this system, even without a gate.', false);
       }
       if (systemById[value].region !== systemById[entry.ship.travelPlan?.to ?? entry.ship.location].region && !Regions.hasLicence(s)) return s.say(`${systemById[value].short} is beyond the gate: buy a transit licence first.`, false);
       const access = destinationAccess(s, entry.ship.travelPlan?.to ?? entry.ship.location, value);
@@ -942,7 +944,7 @@ export function shipDispatchBlocker(s, entry, port, mode) {
   if (!entry.ship.captain) return 'Appoint a captain first.';
   const from = entry.ship.travelPlan?.to ?? entry.ship.location;
   if (systemById[port].wild) return 'Only the flagship can provision a voyage into uncharted space.';
-  if (smallCraftOf(entry.ship) && systemById[from].region !== systemById[port].region) return 'Compact craft use the carrier for gate crossings.';
+  if (smallCraftOf(entry.ship) && from !== port) return 'Tier 1 craft need a carrier to leave this system, even without a gate.';
   if (systemById[from].region !== systemById[port].region && !Regions.hasLicence(s)) return 'A company transit licence is required.';
   return destinationAccess(s, from, port);
 }
@@ -1227,6 +1229,7 @@ function fleetDay(s, entry, wasUnderway) {
   // Wages are paid with the company payroll; this books them to the ship.
   const payroll = crewPay(s, entry);
   entry.totals.costs += payroll;
+  haulCost(s,entry.id,payroll);
   recordOutpostShipCost(s, entry.id, payroll);
   FrontierFreight.recordShipCost(s, entry.id, payroll);
   Circuits.recordCircuitCost(s, entry.id, payroll);
@@ -1331,6 +1334,7 @@ function portDay(s, entry, view) {
   const { ship, orders } = entry;
   const { rng } = s;
   const here = systemById[ship.location];
+  if(haulFor(s,entry.id) && here.wild)return runHaul(s,entry);
   if (s.getOutpostAssignment(entry.id) && here.wild) return runOutpostShip(s, entry);
   if (here.wild && FrontierFreight.runShip(s, entry)) return;
   if (here.wild) return Demand.returnFrontierShip(s, entry);
@@ -1386,7 +1390,7 @@ function portDay(s, entry, view) {
     report(s, entry, `Shore leave at ${here.short}.`, false);
   }
 
-  if (Circuits.runCircuitShip(s, entry) || runOutpostShip(s, entry) || FrontierFreight.runShip(s, entry) || runDevelopmentShip(s, entry)) return;
+  if (runHaul(s,entry) || Circuits.runCircuitShip(s, entry) || runOutpostShip(s, entry) || FrontierFreight.runShip(s, entry) || runDevelopmentShip(s, entry)) return;
   if (SurveyExpeditions.workDay(s, entry, view)) return;
   if (workBlocker(s, entry)) return;
   if ((entry.holdUntil ?? 0) > s.day) return;
@@ -1706,11 +1710,11 @@ export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extr
   const here = systemById[ship.location];
   const open = frontier && (Demand.frontierPassage(s, here.id, to) || supplyPassage(s, entry.id, here.id, to)
     || FrontierFreight.passage(s, entry.id, here.id, to))
-    ? Reach.laneOpen(s, here.id, to) : fleetLaneOpen(s, ship, here.id, to);
+    ? Reach.laneOpen(s, here.id, to,!!haulFor(s,entry.id)) : fleetLaneOpen(s, ship, here.id, to);
   const blocker = workBlocker(s, entry)
     ?? (ship.travelPlan || ship.activeContract ? 'Already committed to another voyage.' : null)
     ?? (entry.holdUntil > s.day ? `Held until day ${entry.holdUntil}.` : null)
-    ?? (smallCraftOf(ship) && Regions.isGateLane(here.id, to) ? 'Compact craft use the carrier for gate crossings.' : null)
+    ?? (smallCraftOf(ship) && here.id !== to ? 'Tier 1 craft need a carrier to leave this system, even without a gate.' : null)
     ?? (!here.connectedSystems.includes(to) || !open ? 'No open lane to that port.' : null);
   if (blocker) return { blocker };
   const days = togetherDays ?? view.voyageDaysFor(to, baseDays);
@@ -1796,6 +1800,7 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { owne
   if (module && !hasEquipment(ship, module) && !miningDronesReady(ship, contract)) return false;
   if (!fleetLaneOpen(s, ship, ship.location, to)) return false;
   if (Regions.tollBlocker(s, ship.location, to, ship)) return false;
+  if(smallCraftOf(ship) && ship.location!==to)return false;
   const days = view.voyageDaysFor(to, baseDays);
   const stores = provisionQuote(s, view, to, days);
   const waitForStores = (text) => { entry.supplyBlocker = { day: s.day, text }; return false; };

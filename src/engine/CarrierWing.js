@@ -93,9 +93,9 @@ export const carrierPodPickup = (s, id) => podEnRoute(s, id)?.wing.picked ?? 0;
 
 function targets(s, item) {
   const options = lanes(s);
-  if (item.templateId === 'flint') return options.map((lane) => ({ ...lane, mission: 'screen', id: lane.to, target: short(lane.to) }));
+  if (item.templateId === 'flint') return options.map((lane) => ({ ...lane, mission: 'screen', id: lane.to, target: 'Local approach from '+short(lane.to) }));
   return [
-    ...options.map((lane) => ({ ...lane, mission: 'scout', id: lane.to, target: short(lane.to) })),
+    ...options.map((lane) => ({ ...lane, mission: 'scout', id: lane.to, target: 'Local approach from '+short(lane.to) })),
     ...options.flatMap((lane) => s.crewDisasters.cases.filter((row) => row.phase === 'pods'
       && isBetween(s.ship.location, lane.to, row.from, row.to) && wingPodCount(row)).map((row) => ({
       ...lane, mission: 'rescue', id: String(row.id), caseId: row.id, target: `${row.name} pods · ${short(lane.to)}`, deadline: row.due,

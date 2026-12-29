@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.30.** [Acquisitions and solvency](docs/ACQUISITIONS-v3.7.30.md). Run `node tools/run-tests.mjs --suites=AC,MO,TC,WD,PI,RS`. Escrow is outside available cash. Count `powers.awards` when reconciling NPC holdings. Incoming ore in a forecast is tonnage. Pass a separate arrival day for pricing.
+**Current build, v3.7.31.** [Logistics and career tests](docs/LOGISTICS-v3.7.31.md). Run `node tools/run-tests.mjs --suites=QL,FD,AC,TC,PI`. The Quartermaster rack follows the original Petrel registry. Tier 1 flight orders stay in the carrier system. The original skiff is Tier 2. The acquisition supplier in FrontierOutpost shares the ordinary provisioning checks. Keep the active haul separate from the preferred ship so a paid return can finish after the town closes. Fleet costs roll up into the town ledger and must only be debited once.
+
+**v3.7.30.** [Acquisitions and solvency](docs/ACQUISITIONS-v3.7.30.md). Run `node tools/run-tests.mjs --suites=AC,MO,TC,WD,PI,RS`. Escrow is outside available cash. Count `powers.awards` when reconciling NPC holdings. Incoming ore in a forecast is tonnage. Pass a separate arrival day for pricing.
 
 **v3.7.29.** [Territory and downturns](docs/TERRITORY-v3.7.29.md). Use `towns(account)` to enumerate the primary and outlying concessions. Use `node tools/run-tests.mjs --suites=TC,RS,PI,WD,IN` for focused checks. The credit schedule is a pure function of seed and day. Keep posted quotes locked. Use a new output directory for each career batch.
 

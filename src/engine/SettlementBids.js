@@ -8,6 +8,11 @@ import { reserveBalance } from './CashPlan.js';
 import { businessCycle } from './BusinessCycle.js';
 import { convoyCost, settlementSales, demands, readSettlement, runSettlement } from './RivalSettlement.js';
 
+function logistics(s,d){
+  const safe=k=>valid(d?.[k])?d[k]:0;
+  return {paidOnly:d?.paidOnly===true,preferred:d?.preferred && s.getFleetShip(d.preferred)?d.preferred:null,
+    cases:Math.min(24,safe('cases')),delivered:safe('delivered'),sales:safe('sales'),trips:safe('trips'),freight:safe('freight')};
+}
 const prices=[78000,117000,156000];
 const name=p=>systemById[p].short;
 const limits=[0,8000,14000];
@@ -22,7 +27,7 @@ export function restoreBids(s,b,raw,occupied){
     && typeof c.port==='string' && s.outposts.races[c.port]?.claimed && !occupied.has(c.port) && !s.outposts.projects[c.port]
     && valid(c.filed) && c.filed>0 && valid(c.transferred) && c.transferred>=c.filed+R.settlementDays && c.transferred<=s.day
     && valid(c.people) && c.people>0 && c.people<=C.residents){
-    b.concession={id:d.id,price:d.price,limit:d.limit,last:valid(Math.abs(d.last))?Number(d.last):0,town:readSettlement({...c,review:0})};
+    b.concession={...logistics(s,d),id:d.id,price:d.price,limit:d.limit,last:valid(Math.abs(d.last))?Number(d.last):0,town:readSettlement({...c,review:0})};
   }
   if(!b.concession && o && Object.hasOwn(INDUSTRIES,o.id) && prices.includes(o.amount) && o.due>s.day
     && matches(o,o.id,owned(b.accounts[o.id],o.port))){
@@ -133,7 +138,7 @@ export function adjudicate(s,old,opponent,report){
   old.a.cash+=amount;
   old.a.sales+=amount;
   const town=readSettlement({...old.c,transferred:s.day,review:0,arrears:0,earned:0,spent:0,paid:0,shipped:0,lost:0});
-  b.concession={id,price:amount,limit:14000,last:0,town};
+  b.concession={...logistics(s),id,price:amount,limit:14000,last:0,town};
   b.awards++;
   report(s,'HQ won '+name(port)+' for '+gt(amount)+'. '+town.people+' residents. First operating bill in 28 days.',true);
   return true;
@@ -155,6 +160,12 @@ export function manageConcession(s,report){
   };
   const invoice=(a,n)=>{s.company.cash+=n;s.trackFinance({income:n});};
   const reason=runSettlement(s,d.id,wallet,pay,invoice,4,c,businessCycle(s).cut);
+  // One paid fabrication batch per healthy review. Buyers take a
+  // maximum of 24 certified cases. Nothing pays until cargo returns.
+  if(!reason && !c.hardship && c.health>=60 && c.staff>=8 && c.stores.parts>=1 && d.cases<24){
+    c.stores.parts--;
+    d.cases=Math.min(24,d.cases+Math.min(12,Math.floor(c.staff/3)));
+  }
   d.last=s.company.cash-before;
   if(reason){
     close(s,d);

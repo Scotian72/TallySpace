@@ -1,3 +1,4 @@
+import { manifestPanel } from './ManifestPanel.js';
 import { distressFuel } from '../engine/FleetCalls.js';
 import { plotConsole, plotInput, playTurn } from './TacticalUI.js';
 import { helm, standingPanel, boardingAlert } from './CommandUI.js';
@@ -2668,7 +2669,7 @@ export default class UIController {
       const blocker = Derelict.computerBlocker(s);
       const computer = d.status === 'rescued' && !Derelict.systemDone(s, 'computer')
         ? `<p>Her main computer is still down (slower, and −2% on every job). Any shipyard can restore it.</p><button type="button" data-action="derelict-computer" ${blocker || s.isOver ? 'disabled' : ''}>Restore the main computer (${money(DERELICT_SYSTEMS.computer.parts)} · ${DERELICT_RULES.computerDays} days)</button>${blocker ? ` <span class="subtext">${esc(blocker)}</span>` : ''}` : '';
-      el.innerHTML = `<div class="panel"><div class="panel-head"><h2>${heading}</h2></div><p>${text}</p>${computer}${lore}</div>${logHtml}`;
+      el.innerHTML = `<div class="panel"><div class="panel-head"><h2>${heading}</h2></div><p>${text}</p>${computer}${lore}${manifestPanel(s)}</div>${logHtml}`;
       return;
     }
 
@@ -2724,6 +2725,7 @@ export default class UIController {
           ${bar(left, { max: total, color: left <= 10 ? 'var(--bad)' : left <= 20 ? 'var(--warn)' : 'var(--good)' })}</div>
         <p class="subtext">Work: ${wf} points a day${atSite ? ' (your crew is helping while you\'re docked here)' : ''}. ${workLeft ? `About ${workLeft} points of work left on what she needs${wf ? `: roughly ${days} days at this rate, once the parts are aboard` : ''}.` : 'Nothing left to repair that she needs.'}${!job && workLeft && d.crew.length ? ' <strong>Buy required parts to resume work.</strong>' : ''}</p>
         ${lore}
+        ${manifestPanel(s)}
       </div>
       <div class="watch-plan">
         <div><small>PARTS STILL NEEDED</small><strong>${money(Derelict.recoveryForecast(s).parts)}</strong></div>
@@ -3106,6 +3108,9 @@ export default class UIController {
         <p>Weekly payroll ${money(station.payroll.gross)} · local tax ${money(station.payroll.withheld)} · total station upkeep ${money(station.payroll.weekly)}</p>
         <p class="subtext">48 workers sign on at opening. The shop needs 36 on duty. Outages and unpopular laws drive resignations.</p>
         ${station.payroll.vacancies ? control('station-staff', 'Hire ' + station.payroll.vacancies + ' volunteers · ' + money(station.payroll.signing), station.morale <= 30 ? 'Restore morale above 30%' : null) : ''}
+        <p>Visiting carriers · ${station.visits??0} services · ${money(station.visitIncome??0)} earned</p>
+        <p class="subtext">Each visit uses two finished parts. Keep the workshop online with 36 staff and 55% integrity. Powers with standing 45 or higher can pay for service when they win work.</p>
+        ${control('station-visitors',station.visitors?'Stop visiting repairs':'Service visiting carriers')}
         <p>Station integrity ${station.integrity}% · ${station.parts}/${station.factory.output} finished parts · ${station.made} made · ${station.sold} sold by fleet for ${money(station.income)}</p>
         <p class="subtext">Each batch uses ${station.factory.metals} metals and ${station.factory.water} water to make ${station.factory.parts} parts. ${station.factoryBlocker ? esc(station.factoryBlocker) : `Next batch on day ${station.nextBatch}.`}</p>
         <p class="subtext">Staging buyer has ${money(station.buyer)} left. Suppliers can carry booked surplus on their return. Load surplus into the flagship to sell at other ports.</p>
@@ -3357,6 +3362,7 @@ export default class UIController {
     panel.innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Public Contract Centre · ${esc(s.currentSystem.name)}</h2><span class="subtext">Mode: ${esc(ship.operationMode)} · reputation ${s.reputation} (${esc(s.getMetrics().reputationTier)})</span></div>
       ${creditNotice(s)}
+      ${manifestPanel(s)}
       ${dockTender(s,esc)}
       ${this.compareWork(s, [...s.contractBoard.contracts, ...commissions])}
       ${trialControl}
@@ -3506,6 +3512,7 @@ export default class UIController {
         <div class="controls">
           ${remote || (berth && view.capital) ? '' : `<button type="button" class="btn-primary" data-action="fleet-command" data-arg="${berth ? 'launch-craft' : 'recover-craft'}|${esc(item.id)}" ${ready ? '' : 'disabled'}>${berth ? 'Unberth with crew' : 'Recover into rack'}</button>`}
           ${berth && !mission?.phase ? `<button type="button" class="btn-secondary" data-action="${action}" data-arg="${args}fuel-craft|${esc(item.id)}" ${blocked || !item.transfer ? 'disabled' : ''}>Transfer fuel${item.transfer ? ` · +${item.transfer}` : ''}</button>` : ''}
+          ${item.rendezvous?.blocker ? `<span class="subtext">Tier 1 · Bring the carrier to ${esc(systemById[item.port].name)} for pickup.</span>` : ''}
           ${item.rendezvous && !item.rendezvous.blocker ? item.rendezvous.ordered
             ? `<span class="subtext">Rendezvous ordered at ${esc(systemById[item.rendezvous.port].short)}</span>`
             : `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="rendezvous-craft|${esc(item.id)}" ${blocked ? 'disabled' : ''}>Rendezvous at ${esc(systemById[item.rendezvous.port].short)}</button>` : ''}
@@ -3519,7 +3526,7 @@ export default class UIController {
     }).join('');
     return `<section class="panel flight-deck" aria-label="${esc(host.name)} flight deck">
       <div class="panel-head"><h2>Flight deck</h2>${view.refit ? `<span class="subtext">${view.craft.length + view.orders.length}/${view.limit} racks reserved</span>` : ''}</div>
-      ${view.refit ? `<p class="subtext">${view.capital ? 'The carrier holds position during local flights. Recover the wing before moving or crossing a gate.' : remote ? 'Assign pilots from this carrier’s crew. Launch its craft when it joins your flagship in combat.' : 'Unberth a crewed craft for local work, or keep it ready in its rack for a combat sortie. Recover craft aboard for gate travel.'}</p>
+      ${view.refit ? `<p class="subtext">${view.capital ? 'The carrier holds position during local flights. Recover the wing before moving or crossing a gate.' : remote ? 'Assign pilots from this carrier’s crew. Launch its craft when it joins your flagship in combat.' : 'Flints and Gulls stay in their home system. Recover them before any intersystem trip or keep them in the rack for combat sorties.'}</p>
         ${view.capital ? `<div class="dispatch-fields">
           ${view.capital.staff.map((post) => `<label>${esc(post.name)}
             <select data-action="flight-post" data-carrier="${esc(carrier)}" data-role="${esc(post.id)}" ${blocked ? 'disabled' : ''}>
@@ -3598,6 +3605,7 @@ export default class UIController {
     const modeInfo = { LOW: 'Slower, uses 30% less fuel, crew tire less, fewer incidents, 5% less pay.', NORMAL: 'Standard speed, fuel and risk.', HIGH: '20% faster, 10% more pay, but 50% more fuel, 60% more fatigue and more incidents.' };
 
     this.el('panel-ship').innerHTML = `
+      ${manifestPanel(s)}
       ${bay ? `<section class="panel hangar-controls" aria-label="Kittiwake hangar">
         <div class="panel-head"><h2>Hangar</h2>${bay.state === 'berthed' ? this.assetButton('bay/flagship/skiff', 'Skiff profile') : ''}<span class="subtext">${bay.state === 'berthed' ? '1/1 berth occupied' : 'Berth open'}</span></div>
         <p>${bay.state === 'empty' ? 'The skiff was sold.' : `<strong>${esc(bay.name)}</strong> · ${bay.state === 'berthed' ? 'aboard the Kittiwake' : bay.port
@@ -5819,7 +5827,7 @@ export default class UIController {
         </div></section>` : ''}
       ${this.debtRecoveryPanel(s)}
       ${this.lenderPursuitPanel(s, true)}
-      ${this.cashProjectionPanel(s)}
+      ${this.cashProjectionPanel(s)}${manifestPanel(s)}
       ${this.companyOfficePanel(s)}
       ${this.companyDevelopmentPanel(s)}
       <div class="fin-grid">

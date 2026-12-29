@@ -25,9 +25,9 @@ export function shipRegion(s, ship = s.ship) {
 }
 
 // Why a crossing can't be used. Gate licences and local clearances are separate.
-export function gateBlocker(s, a, b) {
+export function gateBlocker(s, a, b, pilot=false) {
   const gate = gateBetween(a, b);
-  if (!gateOnChart(s, gate)) return 'This crossing needs a filed survey chart.';
+  if (!(pilot && gate?.wild) && !gateOnChart(s, gate)) return 'This crossing needs a filed survey chart.';
   if (gate && !gate.wild && !hasLicence(s)) return `Jumping to ${systemById[b]?.short ?? b} needs a ${gate.authority} transit licence. Buy one at your gate terminal.`;
   return destinationAccess(s, a, b);
 }

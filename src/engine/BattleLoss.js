@@ -1,5 +1,6 @@
 // Battle damage is settled after the volley and the formation's after-action
 // report. A disabled ship may survive. A breached hull cannot be repaired.
+import { smallCraftOf } from '../data/smallCraft.js';
 import { SKIFF } from '../data/derelict.js';
 import { loseCompanyHull } from './CrewDisasters.js';
 import { makeCraft, clearSoldCraft } from './Hangar.js';
@@ -17,7 +18,7 @@ export function commandReserve(s) {
     return { ship: bay.stored, crew: [], skiff: true };
   }
   // Never teleport a ship away from a contract or abandon its crew.
-  return s.fleet.find(e => (!s.comeback.ashore || (e.ship.location === s.ship.location &&
+  return s.fleet.find(e => !smallCraftOf(e.ship) && (!s.comeback.ashore || (e.ship.location === s.ship.location &&
     e.ship.maxCrew >= e.crew.length + s.company.crew.length)) && !e.ship.travelPlan && !e.ship.activeContract && !e.ship.yardWork &&
     !e.ship.salvageDisabled && !systemById[e.ship.location].wild && e.ship.integrity >= 20 &&
     e.ship.maxCrew > e.crew.length && !s.debtRecovery.holds[e.id] && !yardDutyBlocker(s, e, false, true) &&

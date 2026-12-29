@@ -1,7 +1,7 @@
 import { smallCraftOf } from './smallCraft.js';
 
 export const HULL_TIERS = {
-  1: { label: 'Embarked craft', crew: '1–3', role: 'Fighters, scouts and utility boats with local endurance.' },
+  1: { label: 'Embarked craft', crew: '1–3', role: 'System-bound fighters, scouts and utility boats. Recover aboard a carrier before departure.' },
   2: { label: 'Cutter', crew: '3–8', role: 'Light independent ships with limited fitting space.' },
   3: { label: 'Frigate and transport', crew: '10–20', role: 'Independent workhorses such as the Petrel, with room for one compact craft if fitted.' },
   4: { label: 'Cruiser', crew: '52–108 including support', role: 'Larger escorts, logistics ships and light carriers with up to three craft.' },

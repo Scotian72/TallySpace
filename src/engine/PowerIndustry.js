@@ -15,7 +15,7 @@ import { scoutRound, scoutView, buyFix, loadScouts, publicRace } from './RivalSu
 import { reserveBalance } from './CashPlan.js';
 import { buyBlocker, deliverGoods, holdUsed, normalStock, quote, receiveStock, reservedFor, sellBlocker, settleCargoSale } from './Trade.js';
 import { record } from './FrontierAccounts.js';
-import { freightRoom, receiveFreight } from './FrontierOutpost.js';
+import { loadHaul, haulAction, haulDay, haulView, freightRoom, receiveFreight } from './FrontierOutpost.js';
 import { formatTallies as gt } from '../currency.js';
 
 const kiln = COMPANY_SITE.port;
@@ -39,7 +39,7 @@ const fresh = id => ({
 });
 export function newPowers(day = 1) {
   return { accounts:Object.fromEntries(FACTION_IDS.map(id=>[id,fresh(id)])), pact:null, transit:null,
-    racks:{}, awards:0, offer:null, concession:null, round:period(day), bulletin:[], auction:null };
+    racks:{}, haul:null, awards:0, offer:null, concession:null, round:period(day), bulletin:[], auction:null };
 }
 function report(s, message, loud=false) {
   s.powers.bulletin.unshift({ day:s.day, message });
@@ -83,6 +83,7 @@ export function loadPowers(s,raw) {
     assignTowns(a,list);
   }
   restoreBids(s,book,raw,occupied);
+  loadHaul(s,book,raw);
   book.bulletin=Array.isArray(raw.bulletin)?raw.bulletin.filter(b=>b && valid(b.day,s.day) &&
     typeof b.message==='string').slice(0,12).map(b=>({day:b.day,message:b.message.slice(0,240)})):[];
   for(const [port,row] of Object.entries(raw.racks??{})){
@@ -181,6 +182,9 @@ function industrialRound(s,explore){
     return Array.from({length:units},(_,n)=>({id,value,score:market+2*a.offices-n*3+hub}));
   }).sort((a,b)=>b.score-a.score);
   const winners=tickets.slice(0,16+index%7-Math.floor(cut/11));
+  const ports=Object.values(s.outposts.projects).filter(p=>p.online && p.station?.opened && p.station.visitors &&
+    p.station.workshop && p.station.staff>=36 && p.station.integrity>=55 && p.station.parts>=2);
+  let visits=0;
   for(const id of FACTION_IDS){
     const a=b.accounts[id], spec=sectors[id];
     const before=a.cash;
@@ -189,6 +193,23 @@ function industrialRound(s,explore){
       a.stock-=6;
       invoice(a,t.value);
       a.wins++;
+    }
+    // Visiting haulers buy certification and repairs out of contracts
+    // actually won. One job per ship, at most four visits per port.
+    if(ports.length && known(s,id) && standingWith(s,id)>=45 && !a.claims){
+      for(const t of work){
+        if(visits>=4*ports.length || a.cash<160000)break;
+        const site=ports[visits%ports.length],st=site.station;
+        const fee=Math.floor(t.value*.38);
+        if(st.parts<2 || !pay(a,fee))continue;
+        visits++;
+        st.parts-=2;
+        st.visitIncome=(st.visitIncome??0)+fee;
+        st.visits=(st.visits??0)+1;
+        s.company.cash+=fee;
+        s.trackFinance({income:fee});
+        record(site,s.day,'sales',fee);
+      }
     }
     const payroll=2400+5500*a.ships+2500*a.offices+Math.floor(a.cash*0.019);
     const output=Math.min(R.inventory-a.stock,spec.output+2*a.offices);
@@ -305,6 +326,7 @@ function receiveOrder(s,t){
 }
 const shippingDays = t => R.transit+(t.good==='metals'?R.smelt:0);
 export function powerDay(s,{explore=true}={}){
+  haulDay(s);
   const b=s.powers;
   if(period(s.day)>b.round)industrialRound(s,explore);
   // Check before giving credit for today's shipment. A paid lot still arrives.
@@ -441,6 +463,7 @@ export function industrialAction(s,action,id,port,receipt){
   const b=s.powers;
   if(!FACTION_IDS.includes(id) || !known(s,id))return s.say('Make contact with this power first.',false);
   const a=b.accounts[id];
+  if(['supply-town','batch-supply','recall-supply','end-supply'].includes(action))return haulAction(s,action,id,port,receipt);
   if(['bid','withdraw','budget','relinquish','resupply'].includes(action))return bidAction(s,action,id,port,receipt);
   if(action==='fix')return buyFix(s,id,port,receipt,invoice);
   if(action==='load'){
@@ -625,7 +648,7 @@ export function industrialView(s){
   const investor=id && b.accounts[id];
   const sold=shipsSold(s);
   const order=b.auction;
-  return {offer:b.offer,concession:b.concession,reviews:knownIds.flatMap(id=>towns(b.accounts[id]).filter(c=>c.review>s.day)
+  return {supply:haulView(s),offer:b.offer,concession:b.concession,reviews:knownIds.flatMap(id=>towns(b.accounts[id]).filter(c=>c.review>s.day)
       .map(c=>({id,town:c,options:bidOptions(s,id,c)}))),cycle:businessCycle(s),pact:b.pact,bulletin:b.bulletin, sold,role:sold>=3?'Shipbuilding power':sold?'Independent shipbuilder':'Independent operator',
     scouts:scoutView(s),transit:t?{...t,due:t.departed+shippingDays(t)}:null,
     auction:order && knownIds.includes(order.buyer)?{...order,home:sectors[order.buyer].home,close:(order.round+1)*R.period,
@@ -648,7 +671,17 @@ export function powerProblems(s){
       return !t || !race || race.due!==publicRace(t).due || race.rival!==publicRace(t).rival;
     }))issues.push('Invalid rival survey or public claim');
   const occupied=new Set();
+  if(b.haul){
+    const h=b.haul,goods=Object.values(h.manifest??{});
+    if(!s.getFleetShip(h.shipId) || !FACTION_IDS.includes(h.owner) || !s.outposts.races[h.port]?.claimed ||
+       !['load','deliver','return'].includes(h.phase) || !valid(h.spent) || !valid(h.cases,24) || !valid(h.price,3600) ||
+       goods.some(n=>!valid(n,96)) || goods.reduce((n,q)=>n+q,0)>96 ||
+       (h.phase!=='deliver' && goods.some(Boolean)) || (h.phase!=='return' && h.cases))issues.push('Invalid settlement shipment');
+  }
   if(b.concession){
+    const d=b.concession;
+    if(!valid(d.cases,24) || ![d.sales,d.freight,d.trips,d.delivered].every(n=>valid(n)) ||
+       d.sales>d.town.earned || d.freight>d.town.spent)issues.push('Invalid settlement freight ledger');
     const c=b.concession.town;
     if(!s.outposts.races[c.port]?.claimed || s.outposts.projects[c.port] || !c.people || b.offer || !b.awards)issues.push("Invalid acquired settlement");
     occupied.add(c.port);

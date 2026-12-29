@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.30)
+## 1. Where things stand (v3.7.31)
+
+[Fleet logistics](LOGISTICS-v3.7.31.md) adds paid workshop return loads for acquired settlements, visiting carrier repairs and the Kittiwake’s surviving Quartermaster rack. Recover Tier 1 craft before intersystem travel. The next range question is how far a light cutter can safely operate beyond its last stocked port.
 
 [Settlement bids and insolvency](ACQUISITIONS-v3.7.30.md) lets HQ acquire one troubled settlement, fund its operation and lose it. Ore quotes follow the credit calendar. Old hulls cost more and unpaid crews can force closure. Future work could let the player automate concession deliveries with a fleet or negotiate shipments with competing carriers.
 

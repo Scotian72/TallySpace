@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { towns } from '../src/engine/Territory.js';
 import { INDUSTRIES } from '../src/data/powerIndustry.js';
-const [root='../QA-Factions/careers30',csv]=process.argv.slice(2);
+const [root='../QA-Factions/careers31',csv]=process.argv.slice(2);
 const files=fs.readdirSync(root);
 const all=files.filter(f=>/^\d+\.json$/.test(f)).map(f=>JSON.parse(fs.readFileSync(root+'/'+f))).sort((a,b)=>a.id-b.id);
 const keys=Object.keys(INDUSTRIES);
@@ -20,6 +20,7 @@ const rows=[['career','seed','policy','variant','elapsed','outcome','balance_GT'
   'second_town_day','third_town_day','transfer_day','downturns','down_months','closures_during_downturns','takeovers_during_downturns','overextended_months',
   'first_petition_day','petitions','hull_service_GT','tenders','bids','awards','managed_at_end','ore_sold','core_surveys','extra_ore','ore_gross_GT','ore_cost_GT','setup_GT','ore_margin_GT','other_jobs','other_margin_GT','standby_GT',
   'peak_cash_GT','closure','concession_port','management_days','purchase_GT','sales_GT','operation_GT','concession_net_GT','settlers',
+  'first_supply_order','ship_deliveries','units_by_fleet','supply_cost_GT','return_sales_GT','supply_net_GT','repair_visits','visiting_work_GT','wreck_recovered_day',
   ...keys.flatMap(id=>fieldNames.map(f=>id+'_'+f))]];
 for(const r of all){
   const {id,milestones:m,end:e,accounts}=r;
@@ -44,6 +45,7 @@ for(const r of all){
     m.petition,r.economy.petitions,r.economy.service,r.economy.reviews,r.economy.bids,r.economy.awards,r.economy.retained,
     ...['tons','cores','extra','gross','cost','setup','net','jobs','side','standby'].map(k=>r.economy.mine?.[k]),
     save.stats.peakCash,closure,c?.port,c && save.day-c.transferred,d?.price,c?.earned,c?.spent,r.net,c?.people,
+    m.haul,d?.trips,d?.delivered,d?.freight,d?.sales,d && d.sales-d.freight,r.economy.visits,r.economy.visitIncome,m.rescued,
     ...keys.flatMap(k=>fieldNames.map(f=>f==='activeTowns'?count(towns(accounts[k]),t=>t.people):
       accounts[k][f]??sum(towns(accounts[k]),t=>t[f])))]);
 }
@@ -56,7 +58,7 @@ function outcome(runs){
 }
 console.log('policy n full broke arrears HQ third rivals station alliance medianGT');
 for(const group of groups) console.log(group,...outcome(all.filter(r=>group==='all'||r.profile===group)));
-console.log('id full_active full_median_ships full_max full_median_cash first opened closed occupied short_months charters_used peak_2 peak_3 takeovers lost');
+console.log('id full_active full_median_ships full_at_7_ships full_median_cash first opened closed occupied short_months charters_used peak_2 peak_3 takeovers lost');
 for(const k of keys){
   const a=full.map(r=>r.accounts[k]), b=all.map(r=>r.accounts[k]);
   console.log(k,count(a,v=>v.ships),median(a.map(v=>v.ships)),count(a,v=>v.ships===7),median(a.map(v=>v.cash)),

@@ -143,7 +143,9 @@ export function finalizeBotReport(report, session) {
     workDays: outpost?.workDays ?? 0, spending: outpost?.spending ?? 0, rivalClaims: Object.values(session.outposts.races).filter(({ claimed }) => claimed).length };
   const station = outpost?.station;
   const powers = Object.values(session.powers.accounts);
-  report.industrial = { surveys:Object.keys(session.outposts.scouts.reports).length, failedSurveys:session.outposts.scouts.failures,
+  const concession=session.powers.concession;
+  report.industrial = { supplyTrips:concession?.trips??0, supplyNet:(concession?.sales??0)-(concession?.freight??0),
+    surveys:Object.keys(session.outposts.scouts.reports).length, failedSurveys:session.outposts.scouts.failures,
     closures:powers.reduce((n,a)=>n+a.failures,0), shortMonths:powers.reduce((n,a)=>n+a.shortMonths,0), partner:session.powers.pact?.id ?? 'none', active:powers.filter(a=>a.ships).length,
     settlements:powers.flatMap(towns).filter(t=>t.people).length, takeovers:powers.reduce((n,a)=>n+a.takeovers,0), supplied:powers.reduce((n,a)=>n+a.supplied,0),
     sold:powers.reduce((n,a)=>n+a.built,0) };

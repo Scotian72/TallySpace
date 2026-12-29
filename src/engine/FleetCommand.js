@@ -261,7 +261,7 @@ export function groupDispatchBlocker(s, group, port, mode) {
     const ship = memberShip(s, id);
     return systemById[ship.travelPlan?.to ?? ship.location].region !== systemById[port].region;
   });
-  if (crossers.some(({ id }) => smallCraftOf(memberShip(s, id)))) return 'Recover compact craft into the carrier before sending this fleet through a gate.';
+  if(group.members.some(({id})=>{const ship=memberShip(s,id);return smallCraftOf(ship) && (ship.travelPlan?.to??ship.location)!==port;}))return 'Recover Tier 1 craft into the carrier before leaving this system.';
   if (crossers.length && !Regions.hasLicence(s)) return 'A company transit licence is required.';
   for (const { id } of group.members) {
     const ship = memberShip(s, id);
@@ -469,7 +469,7 @@ function readyCommander(s, group) {
 
 function formationCanUseLane(s, group, from, to) {
   return Reach.laneOpen(s, from, to)
-    && (!Regions.isGateLane(from, to) || !group.members.some(({ id }) => smallCraftOf(memberShip(s, id))));
+    && !group.members.some(({ id }) => smallCraftOf(memberShip(s, id)));
 }
 
 const patrolLane = (s, from, to, sector) => regionOf(from) === sector && regionOf(to) === sector && !destinationAccess(s, from, to);
@@ -882,7 +882,7 @@ function rendezvous(s, group, port) {
 function launchPatrol(s, group, from) {
   const { base, visits } = group.patrol;
   const sector = regionOf(base);
-  const ports = Reach.openNeighbours(s, from).filter((to) => patrolLane(s, from, to, sector))
+  const ports = Reach.openNeighbours(s, from).filter((to) => patrolLane(s, from, to, sector) && formationCanUseLane(s, group, from, to))
     .sort((a, b) => (visits[a] ?? 0) - (visits[b] ?? 0) || Reach.securityOf(s, a) - Reach.securityOf(s, b));
   for (const to of ports) {
     const leg = groupLeg(s, group, to, laneDays(systemById[from], systemById[to]));

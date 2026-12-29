@@ -131,7 +131,7 @@ export function fuelPriceOf(s, id) {
 }
 
 // Closed by a blockade, or a gate jump without a licence.
-export const laneOpen = (s, a, b) => !conditionsOnLane(s, a, b).some((c) => CONDITIONS[c.type].closed) && !gateBlocker(s, a, b);
+export const laneOpen = (s, a, b, pilot=false) => !conditionsOnLane(s, a, b).some((c) => CONDITIONS[c.type].closed) && !gateBlocker(s, a, b, pilot);
 export const openNeighbours = (s, id) => (systemById[id]?.connectedSystems ?? []).filter((n) => laneOpen(s, id, n));
 
 export function laneBlockedUntil(s, a, b) {

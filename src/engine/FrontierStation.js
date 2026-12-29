@@ -56,6 +56,8 @@ export function loadStation(raw, project, s, rivals) {
   book.repelled = amount(raw.repelled, s.day);
   book.breaches = amount(raw.breaches, s.day);
   book.workshop = raw.workshop === true;
+  if(raw.visitors===true)book.visitors=true;
+  if(raw.visits){book.visits=amount(raw.visits,s.day*4);book.visitIncome=amount(raw.visitIncome,book.visits*10000);}
   book.guardExpense = amount(raw.guardExpense);
   book.guardParts = amount(raw.guardParts);
   book.deterred = amount(raw.deterred,s.day);
@@ -125,6 +127,11 @@ export function stationAction(s, project, action, note, pay) {
     return s.say('Station construction authorized. The depot will keep supplying the site during assembly.');
   }
   if (!station?.opened) return s.say('Open the station first.', false);
+  if(action==='station-visitors'){
+    if(station.visitors)delete station.visitors;
+    else station.visitors=true;
+    return s.say(station.visitors?'Service visiting carriers using workshop parts.':'Visiting carrier orders suspended.');
+  }
   if (action === 'station-workshop') {
     station.workshop = !station.workshop;
     return s.say(station.workshop

@@ -217,6 +217,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.7.13 | Keeping command | Idle formations can release a flagship. Captains budget for yard time. Owners can see the cash risk of a failed job. |
 | v3.7.14 | A captain ashore | A surviving founder can work for another company, rent a skiff or rebuild on credit. Debt, lost crew and reputation carry forward. |
 | v3.7.15 | Impoundment | A founder can earn a salary while customs holds the ship. Reinstatement and surrender carry different costs into the next voyage. |
+| v3.7.31 | Fleet logistics | Recover a military logistics rack, move fighters by carrier and turn workshop production into paid return loads. |
 | v3.7.30 | Industrial risk | Drill a finite seam, budget for old hulls, settle crew claims and bid to run a distressed town. |
 | v3.7.29 | Territorial competition | Powers stretch their fleets across several towns, compete for vulnerable concessions and weather credit downturns. |
 | v3.7.28 | Independent exploration | Rivals commit ships, cargo and cash to survey new systems. Race for a site, buy a reading or try another location. |

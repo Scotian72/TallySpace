@@ -4852,7 +4852,7 @@ test('FD2 unberthing moves the whole cockpit crew, and recovery preserves names,
   assert.deepEqual(fleetInvariants(g), []);
 });
 
-test('FD3 compact craft can dispatch locally but must both berth or detach before a gate transit', () => {
+test('FD3 compact craft berth before gate transit and deploy at destination', () => {
   let g = newFlightDeckGame({ prepared: true });
   g.gateLicence = { day: g.day };
   g.ship.location = 'kejik-gate';
@@ -4862,7 +4862,7 @@ test('FD3 compact craft can dispatch locally but must both berth or detach befor
   assert.ok(g.fleetCommandAction('create', 'Gate Wing').ok);
   const group = g.fleetCommand.groups[0].id;
   assert.ok(g.fleetCommandAction('assign', entry.id, group).ok);
-  assert.match(g.groupDispatchBlocker(group, 'lantern-gate', 'hold'), /recover compact craft/i);
+  assert.match(g.groupDispatchBlocker(group, 'lantern-gate', 'hold'), /recover Tier 1 craft/i);
   assert.equal(g.fleetCommandAction('recover-craft', 'RC-1').ok, false);
   assert.ok(g.fleetCommandAction('assign', entry.id, null).ok);
   assert.ok(g.fleetCommandAction('recover-craft', 'RC-1').ok);
@@ -4953,17 +4953,20 @@ test('FD7 yard servicing pays for fuel and repairs, and the slot cannot launch u
   assert.deepEqual(fleetInvariants(g), []);
 });
 
-test('FD8 a deployed Gull can receive a saved rendezvous order and return alongside the carrier', () => {
+test('FD8 a separated Gull stays put until the carrier comes to collect it', () => {
   let g = newFlightDeckGame({ prepared: true });
   assert.ok(g.fleetCommandAction('launch-craft', 'RC-2').ok);
   const id = g.fleet[0].id;
   g.fleet[0].ship.location = 'hollow-drift';
   assert.equal(g.getFlightDeckView().craft[1].rendezvous.port, 'arclight-yard');
-  assert.ok(g.fleetCommandAction('rendezvous-craft', 'RC-2').ok);
+  assert.match(g.getFlightDeckView().craft[1].rendezvous.blocker,/carrier/i);
   assert.equal(g.fleetCommandAction('rendezvous-craft', 'RC-2').ok, false);
   g = roundTrip(g);
-  assert.equal(g.getFlightDeckView().craft[1].rendezvous.ordered, true);
+  assert.equal(g.getFlightDeckView().craft[1].rendezvous.ordered, false);
+  assert.ok(g.travel('hollow-drift').ok);
   for (let i = 0; i < 12 && !g.canMeetFleetShip(g.getFleetShip(id)); i += 1) play(g, 1);
+  assert.equal(g.getFleetShip(id).ship.location,'hollow-drift');
+  assert.equal(g.ship.location,'hollow-drift');
   assert.ok(g.fleetCommandAction('recover-craft', 'RC-2').ok);
   assert.equal(g.getFlightDeckView().craft[1].state, 'berthed');
   assert.deepEqual(fleetInvariants(g), []);
@@ -15310,6 +15313,191 @@ test('AC13 a personal delivery consumes cargo at cost once, only at the acquired
   assert.equal(s.market.hold.food.cost,240);
   assert.equal(s.company.cash,cash);
   assert.deepEqual(GameSession.fromSave(s.toSave()).powers.concession,d);
+});
+
+import { handlingRate as sealRate, quartermaster as rackFor, launchSkiff as unbonded } from '../src/engine/Quartermaster.js';
+import { advanceOutposts as openRaces } from '../src/engine/FrontierOutpost.js';
+import { itineraryAccess as routeAccess } from '../src/engine/DispatchItinerary.js';
+
+test('QL1 only the original Petrel reads military seals, even after a rename and reload',()=>{
+  let s=atTheWreck();
+  allFixed(s);
+  hireParty(s,DERELICT_RULES.crewToFly-s.company.crew.length);
+  assert.ok(s.rescueDerelict().ok);
+  s.ship.name='Mercy';
+  s.derelict.returnPort='vesta-ring';
+  s=roundTrip(s);
+  const load={type:'Freight',payout:10000,destination:'vesta-ring',risk:10};
+  assert.ok(rackFor(s));
+  assert.equal(sealRate(s,load),120);
+  assert.equal(sealRate(s,{...load,destination:'slag-hook'}),112);
+  assert.equal(sealRate(s,{...load,type:'Bounty Hunt'}),100);
+  const paid=s.getContractPayout(load);
+  s.ship.compartments.bridge=44;
+  assert.equal(sealRate(s,load),100);
+  assert.ok(s.getContractPayout(load)<paid);
+  s.ship.compartments.bridge=45;
+  s.day=s.derelict.endedDay+1095;
+  assert.equal(sealRate(s,load),114);
+  s.ship.registry='COPY';
+  assert.equal(rackFor(s),null);
+});
+
+test('QL2 the founders have syndicate coverage until they lose or strip the wreck',()=>{
+  const s=atTheWreck();
+  assert.ok(!unbonded(s));
+  for(const status of ['lost','scrapped']){
+    s.derelict.status=status;
+    assert.ok(unbonded(s));
+    assert.equal(sealRate(s,{type:'Freight'}),35);
+  }
+  s.ship.registry='REPLACEMENT';
+  assert.ok(!unbonded(s));
+});
+
+test('QL3 both seats and single seats need lift even for the next port inside a region',()=>{
+  for(const i of [0,1]){
+    const s=newFlightDeckGame({prepared:true});
+    const bay=s.ship.hangar.craft[i];
+    assert.ok(s.fleetCommandAction('launch-craft',bay.id).ok);
+    const e=s.fleet[0],to='hollow-drift';
+    assert.notEqual(e.ship.location,to);
+    assert.match(s.shipDispatchBlocker(e.id,to,'hold'),/carrier/i);
+    assert.match(routeAccess(s,[e.ship],[e.ship.location,to]),/carrier/i);
+    assert.equal(s.setFleetOrder(e.id,'sendTo',to).ok,false);
+    assert.ok(!e.ship.travelPlan);
+    assert.ok(s.fleetCommandAction('recover-craft',bay.id).ok);
+    assert.ok(s.travel(to).ok);
+  }
+});
+
+function supplyWorld(){
+  const s=newFleetCommandGame({shipCount:2});
+  s.day=365;
+  s.powers.round=13;
+  s.uncharted.regions['cinder-veil'].charted=1;
+  openRaces(s);
+  for(const race of Object.values(s.outposts.races)){race.claimed=true;race.due=42;}
+  const a=s.powers.accounts.consortium;
+  const c=readTown({port:'veil-ridge',filed:2,people:150,staff:38});
+  Territory.assignTowns(a,[readTown({port:'veil-basin',filed:2,people:100}),c]);
+  a.strain=3;
+  s.ship.location='new-canaan';
+  s.leaseCompanyOffice('new-canaan');
+  s.factions.standing.consortium=60;
+  const round=()=>Territory.territoryRound(s,['consortium'],()=>1,()=>{});
+  round();
+  const q=s.getIndustrialView().reviews[0].options[0];
+  assert.ok(s.industrialAction('bid','consortium',c.port,q.receipt).ok);
+  s.day+=28;
+  s.powers.round++;
+  round();
+  s.fleet[0].ship.location='slag-hook';
+  s.powers.concession.cases=10;
+  return s;
+}
+function supplyOrder(s){
+  const d=s.powers.concession;
+  return s.industrialAction('supply-town',d.id,d.town.port,d.town.transferred+'.'+s.fleet[0].id);
+}
+
+test('QL4 a supply round trip books costs and pays once after the return, across reloads',()=>{
+  let s=supplyWorld();
+  assert.ok(supplyOrder(s).ok);
+  assert.ok(!supplyOrder(s).ok);
+  let returning=false;
+  for(let i=0;i<40 && s.powers.haul;i++){
+    s.pendingEvent=null;s.pendingReport=null;s.pendingFleetCall=null;
+    assert.ok(s.canAdvance());
+    s.advanceDay();
+    const h=s.powers.haul;
+    if(h){
+      const d=s.powers.concession;
+      assert.equal(d.sales,0);
+      if(h.phase==='return'){
+        returning=true;
+        assert.equal(d.trips,1);
+        assert.ok(d.delivered>0);
+        assert.equal(d.cases,0);
+        assert.ok(h.price*h.cases>0);
+      }
+      const next=roundTrip(s);
+      assert.deepEqual(next.powers.haul,h);
+      assert.deepEqual(next.powers.concession,d);
+      s=next;
+    }
+  }
+  const d=s.powers.concession;
+  assert.ok(returning && !s.powers.haul);
+  assert.ok(d.freight>0 && d.town.spent>=d.freight);
+  assert.equal(d.sales,36000);
+  assert.equal(d.trips,1);
+  assert.equal(s.fleet[0].ship.location,'slag-hook');
+});
+
+test('QL5 suspended funding blocks dispatch and recall before loading is free',()=>{
+  const s=supplyWorld(),d=s.powers.concession,cash=s.company.cash;
+  d.limit=0;
+  assert.equal(supplyOrder(s).ok,false);
+  d.limit=8000;
+  assert.ok(supplyOrder(s).ok);
+  const h=s.powers.haul;
+  assert.equal(s.industrialAction('recall-supply',d.id,h.port,'expired').ok,false);
+  assert.ok(s.industrialAction('recall-supply',d.id,h.port,h.since+'.'+h.shipId).ok);
+  assert.equal(s.powers.haul,null);
+  assert.equal(d.preferred,null);
+  assert.equal(s.company.cash,cash);
+});
+
+test('QL6 funded batches wait through a credit shortage and release on hardship',()=>{
+  const s=supplyWorld(),d=s.powers.concession;
+  assert.ok(s.industrialAction('batch-supply',d.id,d.town.port,String(d.town.transferred)).ok);
+  d.cases=24;
+  for(const a of Object.values(s.powers.accounts))a.cash=125000;
+  assert.equal(s.getIndustrialView().supply.bid.qty,0);
+  assert.ok(supplyOrder(s).ok);
+  assert.equal(s.powers.haul,null);
+  d.town.hardship=1;
+  runPowerDay(s);
+  assert.ok(s.powers.haul);
+  assert.equal(s.powers.haul.phase,'load');
+});
+
+test('QL7 a second buyer can outbid a broke seller without spending its reserves',()=>{
+  const s=supplyWorld(),d=s.powers.concession;
+  for(const a of Object.values(s.powers.accounts))a.cash=50000;
+  const id=Object.keys(s.powers.accounts).find(k=>k!==d.id);
+  s.factions.standing[id]=80;
+  Object.assign(s.powers.accounts[id],{cash:300000,ships:2,claims:0});
+  const {bid}=s.getIndustrialView().supply;
+  assert.equal(bid.id,id);
+  assert.equal(bid.qty,d.cases);
+  assert.equal(bid.a.cash,300000);
+});
+
+test('QL8 visiting repairs require workshop parts and staff and survive reload',()=>{
+  const s=stationForColony(),p=s.outposts.project,st=p.station;
+  assert.ok(s.outpostAction('station-visitors').ok);
+  st.workshop=true;
+  st.parts=20;
+  for(const [id,a] of Object.entries(s.powers.accounts)){
+    s.factions.standing[id]=80;
+    a.cash=380000;
+    a.stock=60;
+  }
+  s.ship.location='new-canaan';
+  const check=()=>{s.day=1+28*(s.powers.round+1);runPowerDay(s,{explore:false});};
+  st.staff=35;
+  check();
+  assert.equal(st.parts,20);
+  st.staff=48;
+  check();
+  assert.ok(st.visits>0 && st.visits<=4);
+  assert.equal(st.parts,20-2*st.visits);
+  assert.ok(st.visitIncome>0);
+  const saved=roundTrip(s).outposts.project.station;
+  assert.equal(saved.visitIncome,st.visitIncome);
+  assert.equal(saved.visitors,true);
 });
 
 test('TC1 every new concession spends a full deposit, consumes stock, requires spare ships and respects the cap',()=>{

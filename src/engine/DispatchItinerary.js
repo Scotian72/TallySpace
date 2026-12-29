@@ -18,8 +18,8 @@ export function itineraryAccess(s, ships, ports) {
   for (const ship of ships) {
     let from = ship.travelPlan?.to ?? ship.location;
     for (const port of ports) {
+      if (from !== port && smallCraftOf(ship)) return `${ship.name} needs a carrier to leave the system.`;
       if (systemById[from].region !== systemById[port].region) {
-        if (smallCraftOf(ship)) return `${ship.name} needs a carrier for the crossing to ${systemById[port].short}.`;
         if (!hasLicence(s)) return `A company transit licence is required to reach ${systemById[port].short}.`;
       }
       const blocker = destinationAccess(s, from, port);

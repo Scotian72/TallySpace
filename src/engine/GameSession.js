@@ -1,3 +1,5 @@
+import { smallCraftOf } from '../data/smallCraft.js';
+import { handlingRate, launchSkiff, supportFee, quartermaster } from './Quartermaster.js';
 import * as Solvency from './Solvency.js';
 import { loadOrders } from '../data/commandOrders.js';
 import { plotOrder } from './TacticalPlot.js';
@@ -859,6 +861,7 @@ export default class GameSession {
     if (!this.isFleetView && this.comeback.ashore) return 'You are ashore without a ship.';
     if (!this.isFleetView && this.comeback.lease?.until <= this.day && !ship.activeContract && !this.currentSystem.wild)
       return 'Your rental has expired. Renew, buy or return it before launching.';
+    if (smallCraftOf(ship) && to !== ship.location) return 'Tier 1 craft need a carrier to leave this system.';
     const wing = Wing.wingDepartureBlocker(ship);
     if (wing) return wing;
     if (serviceBlocker(ship)) return serviceBlocker(ship);
@@ -888,6 +891,7 @@ export default class GameSession {
   }
 
   launch({ to, baseDays, contractId = null, daysOverride = null, provisioning = null }) {
+    if (smallCraftOf(this.ship) && to !== this.ship.location) return this.say('Tier 1 craft need a carrier to leave this system.', false);
     const fuelCost = this.getJumpFuelCost();
     const days = daysOverride ?? this.voyageDaysFor(to, baseDays);
     const stores = provisioning ?? this.getProvisionQuote(to, days);
@@ -1046,7 +1050,7 @@ export default class GameSession {
   getTerritoryView() { return Uncharted.territoryView(this); }
   getSiteStatements() { return Outpost.siteStatements(this); }
   getOutpostView() { return Outpost.outpostView(this); }
-  getOutpostAssignment(id) { return Outpost.assignment(this, id); }
+  getOutpostAssignment(id) { return Outpost.assignment(this, id) ?? Outpost.haulFor(this,id); }
   outpostAction(action, value) { return this.guard() ?? Outpost.outpostAction(this, action, value); }
   getFrontierFreightView() { return FrontierFreight.freightView(this); }
   getFrontierFreightAssignment(id) { return FrontierFreight.assignment(this, id); }
@@ -1774,6 +1778,7 @@ export default class GameSession {
     const circuit = this.getFreightCircuit(id);
     if (circuit) return circuit.name;
     const frontier = this.getOutpostAssignment(id);
+    if (frontier?.owner) return 'Settlement supply · '+systemById[frontier.port].short;
     if (frontier) return frontier.duty === 'guard' ? 'Frontier station watch' : 'Frontier outpost supply';
     if (this.getDevelopmentAssignment(id)) return 'Company project supply';
     const entry = this.getFleetShip(id);
@@ -1947,7 +1952,9 @@ export default class GameSession {
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     let pay = contract.payout * (specialistScale(this.ship, contract.type, contract.risk) ?? this.ship.contractScale ?? 1) * this.mod('payoutMult') * (contract.bonusMult ?? 1);
     if (rules.usesCargo) pay *= this.getCargoFactor();
-    return Math.round(pay);
+    const rate=contract===this.ship.activeContract && [35,100,106,112,114,120].includes(contract.handlingRate)
+      ? contract.handlingRate:handlingRate(this,contract);
+    return Math.round(pay*rate/100);
   }
 
   getContractSuccessPayout(contract, base = this.getContractPayout(contract)) {
@@ -2179,6 +2186,7 @@ export default class GameSession {
     }
     const active = demand?.contract ?? (fromChain ? offer : Specialist.isCommission(contract) ? contract : this.contractBoard.acceptContract(contractId));
     if (Specialist.isCommission(active) && !Specialist.bookCommission(this, active)) return this.say('That commission can no longer be funded.', false);
+    active.handlingRate=handlingRate(this,active);
     BoardFunds.reserve(this, active);
     if (jobLead) active.jobLead = jobLead;
     // Clients pay a deposit up front; it's yours to keep even if the job fails.
@@ -2533,6 +2541,10 @@ export default class GameSession {
     ];
     Wages.payCurrentWages(this, wages);
     Solvency.collectService(this,Fleet.spend,bookFlagshipFinance);
+    if(launchSkiff(this) && !this.comeback.ashore && !ship.laidUp){
+      company.cash-=supportFee;
+      bookFlagshipFinance(this,{fees:supportFee});
+    }
     Watches.advanceWatch(this, ship);
     for (const e of this.fleet) Watches.advanceWatch(this, e.ship, e);
     recordOperations(ship, this.day, { costs: flagshipWages });
@@ -2744,6 +2756,7 @@ export default class GameSession {
     if (plan.daysRemaining > 0) return;
 
     const destination = systemById[plan.to];
+    if(quartermaster(this))this.derelict.returnPort=ship.location;
     ship.location = plan.to;
     // Approach risk: station security, hull state and mode, offset by the
     // captain's command and the best navigator's piloting.
