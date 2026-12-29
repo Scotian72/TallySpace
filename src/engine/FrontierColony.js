@@ -1,3 +1,4 @@
+import * as Planet from './PlanetWorks.js';
 import * as Civic from './CivicLife.js';
 import { outputReserve } from './ResourcePlan.js';
 import { COLONY_RULES as R } from '../data/frontierColony.js';
@@ -27,7 +28,7 @@ function fresh(s) {
     nextFarm: null, nextQuarry: null, nextClinic: null, nextService: null, shortageDays: 0, shortages: [],
     quarry: true, exportEnabled: false, surfaceOre: 0, ore: 0, produced: 0, foodGrown: 0, manual: 0, sold: 0,
     buyer: R.export.budget, income: 0, lastBooked: 0,
-    grid: Grid.loadGrid(null, {}, s.day), districts: {}, localYield: Districts.emptyYield(), oreUsed: 0, packed: inventory(TRADE.surface), localFirst: false, isolation: null, lastWaterUse: 0 };
+    land: Planet.restore(null,s.day), grid: Grid.loadGrid(null, {}, s.day), districts: {}, localYield: Districts.emptyYield(), oreUsed: 0, packed: inventory(TRADE.surface), localFirst: false, isolation: null, lastWaterUse: 0 };
 }
 
 export function loadColony(s, project, saved) {
@@ -42,8 +43,9 @@ export function loadColony(s, project, saved) {
   if (colony.built && colony.built < colony.started + R.buildDays) colony.built = null;
   colony.opened = colony.built ? day(saved.opened, s.day) : null;
   if (colony.opened && colony.opened < colony.built) colony.opened = null;
-  colony.districts = Districts.loadDistricts(saved.districts, colony.opened, s.day);
-  colony.grid = Grid.loadGrid(saved.grid, colony.districts, s.day);
+  colony.land = Planet.restore(colony.opened ? saved.land : null,s.day);
+  colony.districts = Districts.loadDistricts(saved.districts, colony.opened, s.day, colony.land);
+  colony.grid = Grid.loadGrid(saved.grid, colony.districts, s.day, colony.land);
   const capacity = Districts.capacity(colony, s.day);
   colony.population = colony.opened ? bounded(saved.population, capacity) : 0;
   colony.lastWaterUse = bounded(saved.lastWaterUse, Math.ceil(colony.population / 9));
@@ -94,7 +96,7 @@ export function orbitalCapacity(project, base) {
 export function targetStock(colony, good, relief = 0) {
   if (colony.isolation) return 0;
   if (colony.opened) {
-    if (!colony.localFirst) return R.surface[good];
+    if (!colony.localFirst || (colony.land?.active && !colony.land.paused && ['metals','parts'].includes(good))) return R.surface[good];
     const rations = Math.ceil(colony.population / 9) * R.localFirst.rationDays;
     const medicine = Math.ceil(colony.population / 18) * R.localFirst.treatments;
     const buffers = {
@@ -178,6 +180,7 @@ export function colonyAction(s, project, action, value, note, pay) {
     return s.say(`${people} settlers booked. The landing can proceed when the station and surface are ready.`);
   }
   if (!colony.opened) return s.say('Land the founding party first.', false);
+  if (action === 'colony-landworks') return Planet.order(s,project,value,note,pay);
   if (action === 'colony-line') return Grid.order(s,colony,value,note,pay);
   if (['colony-district','colony-clear','colony-pause'].includes(action))
     return Districts.districtOrder(s, colony, action, value, profile(project).melt, note, pay);
@@ -296,6 +299,7 @@ function advanceCommunity(s, project, colony, note) {
   const pumpDown = project.incidents?.local?.kind === 'pump';
   Districts.addLocal(colony, 'water', pumpDown ? Math.floor(ground.melt / 2) : ground.melt, pack);
   const serviceDay = Districts.workDistricts(s, colony, daily, note, pack, pumpDown);
+  const exposed = Planet.airDay(colony, serviceDay.network, serviceDay.assigned, serviceDay.releases, note);
   const clinic = s.day >= colony.nextClinic;
   const service = s.day >= colony.nextService;
   const bill = { food: daily, water: daily, ...(clinic ? { medicine: Math.ceil(colony.population / 18) } : {}), ...(service ? { parts: 1, metals: 1 } : {}) };
@@ -315,12 +319,13 @@ function advanceCommunity(s, project, colony, note) {
     if (project.incidents?.local?.kind !== 'habitat') colony.habitat = Math.min(100, colony.habitat + 8);
   } else if (service && (s.day - colony.nextService) % 3 === 0) colony.habitat = Math.max(30, colony.habitat - 4);
   const vital = short.filter((good) => ['food', 'water', 'medicine'].includes(good)).length;
-  const strain = vital * 3 + (colony.habitat < 65 ? 2 : 0);
+  const strain = vital * 3 + (exposed ? 2 : 0) + (colony.habitat < 65 ? 2 : 0);
   colony.health = strain ? Math.max(0, colony.health - strain) : Math.min(100, colony.health + (clinicReady ? 4 : 1));
   colony.shortages = short;
   if (short.length) colony.shortageDays++;
   const outages = Grid.grow(colony, serviceDay.network, serviceDay.assigned, note, project.online);
-  Civic.populationDay(s, project, colony, Districts.capacity(colony, s.day), note, outages);
+  Civic.populationDay(s, project, colony, Districts.capacity(colony, s.day), note, outages || exposed);
+  Planet.advance(project,s.day,note);
   if (!wasShort && short.length) note(`The colony reported shortages of ${short.map((good) => GOODS[good].short.toLowerCase()).join(', ')}. Check the orbital deliveries and surface shuttle.`);
   if (wasShort && !short.length) note('Surface stocks recovered. All resident supply orders are being met.');
   if (s.day >= colony.nextFarm && stock.water >= daily + R.farm.water && colony.habitat >= 50) {
@@ -363,7 +368,7 @@ export function forecastSurface(s, project, arrivals, capacity) {
   // Use the real shuttle manifests and production routines on a detached copy.
   // There are no speculative market purchases, new repairs or random events.
   const stock = { ...project.stores };
-  const colony = { ...project.colony, stock: { ...project.colony.stock }, packed: { ...project.colony.packed },
+  const colony = { ...project.colony, land:{ ...project.colony.land, air:{...project.colony.land.air} }, stock: { ...project.colony.stock }, packed: { ...project.colony.packed },
     districts: Object.fromEntries(Object.entries(project.colony.districts).map(([id,d]) =>
       [id, { ...d, made: { ...d.made } }])),
     grid: { ...project.colony.grid, mined: { ...project.colony.grid.mined } },
@@ -406,7 +411,7 @@ export function colonyView(s, project) {
   const colony = project.colony;
   if (!colony) return { canPlan: true };
   const ground = profile(project);
-  return { ...colony, profile: ground, bills: R, readyToBuild: assemblyBlocker(s, project), landingBlocker: landingBlocker(s, project),
+  return { ...colony, works:Planet.view(s,project), profile: ground, bills: R, readyToBuild: assemblyBlocker(s, project), landingBlocker: landingBlocker(s, project),
     permit: s.campaignPace === 'long' && !colony.opened ? { blocker: settlementPermit(s, project),
       operatingDays: Math.min(STATION_WATCH_DAYS, project.station.operatingDays ?? 0), target: STATION_WATCH_DAYS } : null,
     capacity: Districts.capacity(colony, s.day), zoning: colony.opened ? Districts.districtView(s, colony, ground.melt, project.incidents?.local?.kind === 'pump', project.online, project.commerce?.enabled) : null,
@@ -427,6 +432,7 @@ export function colonyProblems(project, today) {
   const shipping = sales.reduce((sum, sale) => sum + sale.units, 0);
   const escrow = sales.reduce((sum, sale) => sum + sale.value, 0);
   const invalidStores = (store, caps) => Object.entries(caps).some(([good, cap]) => !Number.isSafeInteger(store[good]) || store[good] < 0 || store[good] > cap);
+  if (!Planet.valid(colony,today)) return ['Invalid planetary development'];
   if (!Grid.valid(colony.grid, today)) return ['Invalid colony utilities or mineral reserves'];
   if (!project.station?.opened || (colony.population && !colony.opened) || colony.population + (colony.landing?.people ?? 0) > Districts.capacity(colony, today)
     || invalidStores(colony.stock, R.surface) || invalidStores(colony.packed, TRADE.surface) || invalidStores(colony.materials, R.build) || colony.health < 0 || colony.health > 100 || colony.habitat < 30 || colony.habitat > 100

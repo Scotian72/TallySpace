@@ -399,6 +399,40 @@ export function districtTile(site, melt) {
     d(light,18,11,12,12);
     d('#be3750',22,12,4,10);
     d('#be3750',19,15,10,4);
+  }else if(kind==='scrubber'){
+    module(8,17,32,9,'#64ffd2');
+    for(const x of [17,31]){
+      d(shadow,x-7,6,14,14);
+      d(light,x-6,7,12,11);
+      d('#39748a',x-5,8,10,9);
+      for(const k of [-1,1]){
+        d('#75ffe1',x-1,12+k*3,3,3);
+        d('#75ffe1',x-1+k*3,12,3,2);
+      }
+      d(shadow,x-1,11,3,3);
+      d('#93fbeb',x-3,3,6); d('#93fbeb',x-1,1,2);
+    }
+  }else if(kind==='smelter'){
+    module(6,16,35,10,'#ffa353');
+    for(const x of [10,18]){
+      d(shadow,x,4,6,16); d(steel,x+1,5,3,12);
+      d('#ef5746',x,6,6,2); d('#ffe294',x,9,6,2);
+      d('#efab79',x+1,2,4,2);
+    }
+    d(shadow,25,10,14,17); d('#b84a41',26,11,12,15);
+    d('#ff7b36',27,16,10,9); d('#ffe67d',29,18,6,8);
+    d('#ff9d42',25,26,13,2);
+  }else if(kind==='toolshop'){
+    module(6,15,36,11,'#ffa657');
+    for(const x of [7,18,29]){
+      for(let i=0;i<4;i++)d('#d87d45',x+2*i,8+i,3,7-i);
+      d('#ffd883',x,8,2,7);
+      d('#435372',x+1,10,2,4);
+    }
+    d(shadow,25,17,12,10);
+    for(let i=0;i<3;i++)d(steel,26,18+i*2,10);
+    d('#efaf50',9,2,2,9); d('#ffdf94',9,2,20,2);
+    d(shadow,25,4,1,3); d('#ed763c',24,6,3,2);
   }else if(kind==='solar'){
     for(const x of [6,25])for(const y of [6,18]){
       d(shadow,x,y+2,17,10);
@@ -454,4 +488,53 @@ export function atlasWorld(id){
       planet+ (seed%2?ring(13,13,13,true):'')+'</svg>');
   }
   return scenes.get(key);
+}
+
+// Supply lighter approaching the terraced landing strip.
+export function landingStrip(open,active,peak) {
+  const {dot:d,flush}=pixels(), rng=dice(512+open);
+  const ink='#151c36', haze=peak>=30;
+  const sky=haze?['#553554','#a1545d','#ed965d','#ffcf80']:['#182552','#364a86','#7c75ac','#f5ab8a'];
+  sky.forEach((color,i)=>d(color,0,i*7,192,7));
+  for(let i=0;i<28;i++)d('#ffffef',rng(192),rng(12));
+  for(let i=-9;i<=9;i++){
+    const w=Math.round(Math.sqrt(86-i*i));
+    d('#ffe39c',142-w,15+i,2*w);
+  }
+  let art=flush();
+  for(let j=0;j<3;j++){
+    let height=16;
+    for(let x=0;x<192;x+=2){
+      height=Math.min(20,Math.max(6,height+rng(5)-2));
+      const y=height+4*j;
+      d(['#835275','#483458','#2a2647'][j],x,y,2,38-y);
+      if(!j)d('#ffcc97',x,y,2,1+rng(2));
+    }
+    art+=flush();
+  }
+  d(ink,0,31,192,8);
+  for(let i=0;i<60;i++)d('#885879',rng(190),32+rng(6),2+rng(3));
+  for(let x=4;x<192;x+=12)d('#ffc888',x,30,4);
+  for(let i=0;i<4;i++){
+    const x=5+i*18;
+    d(ink,x,21,16,9); d(i<=open?'#e7864f':'#525575',x+1,22,14,7);
+    d('#ffe8a8',x+1,22,14); d(ink,x+4,25,6,4);
+    if(i<=open)d('#62ffed',x+11,25,3,2);
+    if(i===open+1&&active){d('#ffa344',x+4,9,2,14);d('#ffe297',x+1,9,23,2);d(ink,x+20,11,1,6);}
+  }
+  for(const x of [85,165,183]){
+    d(ink,x,17,3,14); d('#ff7061',x,16,3,2);
+    d('#ffd887',x+1,20,1,9);
+  }
+  art+=flush();
+  d(ink,94,6,24,13);d(ink,90,9,35,8);d(ink,125,12,4,5);
+  d('#9faec3',95,7,22,9);d('#fff0d1',96,7,21,2);
+  d('#647997',115,10,9,6);d('#68fff4',118,11,5,2);
+  d('#f4944b',100,10,12,6);d('#89405a',105,10,2,6);
+  for(const x of [93,114]){
+    d(ink,x,13,6,7); d('#ff8b4a',x,14,6,2);
+    d('#52cce8',x+1,20,4,4);d('#b2fff6',x+2,20,2,7);
+    d('#dbaba1',x-4,28,13,2);
+  }
+  return '<svg viewBox="0 0 192 38" aria-hidden="true" shape-rendering="crispEdges">'+art+flush()+'</svg>';
 }

@@ -1937,3 +1937,39 @@ button:hover:not(:disabled) { border-color:#85d9db; }
 .mill-tally { display:grid; gap:5px; margin:10px 0; border-left:3px solid #ffbe69; padding:9px; background:#18263c; }
 .mill-tally b { color:#ffdb9a; }
 .mill-tally small { color:#bcd8ee; }
+
+/* Planetary works */
+.land-panel { background:#101d32; border:1px solid #486187; margin-bottom:10px; }
+.land-panel>svg { display:block; width:100%; }
+.land-head { display:flex; justify-content:space-between; gap:4px; flex-wrap:wrap; padding:8px 10px; color:#84ffdc; }
+.land-head b { color:#ffe29b; }
+.land-body { padding:10px; }
+.land-body h4 { color:#ffda88; font-size:1.1rem; }
+.land-body progress { width:100%; accent-color:#68f5cd; }
+.land-body p,.land-body small { margin:5px 0; line-height:1.35; }
+.land-body small { display:block; color:#c0d1e3; }
+.land-fleet { margin:9px 0; border-block:1px solid #425678; }
+.land-fleet summary { color:#8fe3ff; padding:12px 0; cursor:pointer; }
+.land-fleet>div { padding:6px; background:#192d46; margin-bottom:6px; }
+.air-reading { padding:6px 8px; border-left:4px solid; background:#071526; }
+.air-guide { text-align:center; font-size:.88rem; }
+.air-guide b:first-child,.air-reading[data-air=Clear] { color:#82ffda; }
+.air-guide b:nth-child(2),.air-reading[data-air=Hazy] { color:#ffce77; }
+.air-guide b:last-child,.air-reading[data-air=Toxic] { color:#ff9baa; }
+.town-map[data-layer=air] { --ink:#8dffdb; }
+.town-map[data-layer=air] .city-cell { background:#007969; }
+.town-map[data-layer=air] [data-air=Hazy] { --ink:#ffe08a; background:#ce770a; }
+.town-map[data-layer=air] [data-air=Toxic] { --ink:#ffa5ae; background:#dc234d; }
+.town-map[data-layer=air] .city-cell svg:first-child { opacity:.28; }
+.town-map[data-layer=air] .city-cell b { font-size:clamp(.68rem,3vw,.86rem); }
+@media(min-width:900px){
+ .land-panel { display:grid; grid-template-columns: 1fr 1fr; align-content:start; }
+ .land-head { grid-column:1; }
+ .land-panel>svg { grid-column:1; align-self:start; }
+ .land-body { grid-column:2; grid-row:1/3; }
+}
+
+.colony-districts .land-panel .btn-small { min-height:44px; padding:8px 14px; font-size:.96rem; }
+.land-body>button[data-arg^="colony-landworks"] { width:100%; color:#0d2035; background:#ffdd92; }
+.land-body>button[data-arg^="colony-landworks"]:disabled { background:#94a5b9; }
+.land-body small { font-size:.88rem; }

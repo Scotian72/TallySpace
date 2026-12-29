@@ -1,4 +1,5 @@
 import { COLONY_DISTRICTS as D, COLONY_RULES as R, COLONY_PLOTS as PLOTS } from '../data/frontierColony.js';
+import * as Planet from './PlanetWorks.js';
 import * as Grid from './ColonyGrid.js';
 import { reserveBalance } from './CashPlan.js';
 import { FRONTIER_COMMERCE as TRADE } from '../data/frontierCommerce.js';
@@ -7,10 +8,11 @@ const types = Object.keys(D);
 const goods = Object.keys(R.surface);
 export const emptyYield = () => Object.fromEntries(goods.map((good) => [good, 0]));
 
-export function loadDistricts(raw, opened, today) {
+export function loadDistricts(raw, opened, today, land = Planet.restore(null,today)) {
   const districts = {};
   if (!opened) return districts;
   for (const { id } of PLOTS) {
+    if (!Planet.accessible(land,id)) continue;
     const value = raw?.[id];
     if (types.includes(value?.type) && Number.isSafeInteger(value.started) && value.started >= opened && value.started <= today)
       districts[id] = { type: value.type, started: value.started,
@@ -63,7 +65,7 @@ function removalBlocker(s, colony, plot) {
 export function districtOrder(s, colony, action, value, melt, note, pay) {
   const [id, type] = typeof value === 'string' ? value.split(':') : [];
   const plot = PLOTS.find((item) => item.id === id);
-  if (!plot) return s.say('Choose a plot on the surface map.', false);
+  if (!plot || !Planet.accessible(colony.land,id)) return s.say('Choose a plot on the surface map.', false);
   const placed = colony.districts[id];
   if (action === 'colony-pause') {
     if (!placed || !Object.hasOwn(placed,'paused') || ready(placed)>s.day) return s.say('Choose an operating district.',false);
@@ -130,6 +132,12 @@ function output(type, plot) {
 
 const packRoom = (colony, good, pack) => pack && Object.hasOwn(TRADE.surface, good) ? TRADE.surface[good] - colony.packed[good] : 0;
 
+// Single-product mills wait for a complete bin so an almost-full store never wastes a batch.
+function millFull(c,type,pack) {
+  if (type!=='toolshop' && type!=='smelter') return false;
+  return Object.entries(D[type].output).some(([k,n])=>R.surface[k]-c.stock[k]+packRoom(c,k,pack)<n);
+}
+
 export function addLocal(colony, good, units, pack = false) {
   const amount = Math.min(R.surface[good] - colony.stock[good], units);
   const extra = Math.min(units - amount, packRoom(colony, good, pack));
@@ -142,6 +150,7 @@ export function addLocal(colony, good, units, pack = false) {
 export function workDistricts(s, colony, daily, note, pack, pumpDown) {
   const service = staff(colony, s.day, pumpDown);
   const { assigned } = service;
+  service.releases = [];
   let wastewater = Math.floor(colony.lastWaterUse * 0.67);
   for (const plot of PLOTS) {
     const placed = colony.districts[plot.id];
@@ -167,6 +176,7 @@ export function workDistricts(s, colony, daily, note, pack, pumpDown) {
         colony.grid.mined[plot.id]+=units;
         building.runs++;
         building.made.ore+=units;
+        service.releases.push([plot.id, Planet.pollution.mine]);
         colony.surfaceOre+=units;
         colony.produced+=units;
         if (units===service.network.links[plot.id].remaining) note('Mine exhausted at '+plot.id+'.');
@@ -176,6 +186,8 @@ export function workDistricts(s, colony, daily, note, pack, pumpDown) {
       if (model.water && stock.water < daily + model.water) continue;
       if (model.partsUsed && stock.parts <= model.partsUsed) continue;
       if (model.ore && colony.surfaceOre < model.ore) continue;
+      if (millFull(colony,type,pack)) continue;
+      if (model.metalInput && stock.metals <= model.metalInput) continue;
       if (model.reclaim) {
         const collected = addLocal(colony, 'water', Math.min(wastewater, model.reclaim), pack);
         wastewater -= collected;
@@ -185,10 +197,12 @@ export function workDistricts(s, colony, daily, note, pack, pumpDown) {
       stock.parts -= model.partsUsed ?? 0;
       colony.surfaceOre -= model.ore ?? 0;
       colony.oreUsed += model.ore ?? 0;
-      if (model.ore) building.runs++;
+      stock.metals -= model.metalInput ?? 0;
+      if (model.ore || model.metalInput) building.runs++;
+      if (Planet.pollution[type]) service.releases.push([plot.id, Planet.pollution[type]]);
       for (const [good, units] of Object.entries(yields)) {
         const amount = addLocal(colony, good, units, pack);
-        if (model.ore) building.made[good]+=amount;
+        if (model.ore || model.metalInput) building.made[good]+=amount;
         if (good === 'food') colony.foodGrown += amount;
       }
     }
@@ -200,7 +214,7 @@ export function districtView(s, colony, melt, pumpDown, online = true, packing =
   const { available, used, assigned, network } = staff(colony, s.day, pumpDown);
   const reserve = reserveBalance(s);
   const blockers = Object.fromEntries(types.map((type) => [type, districtBlocker(s, colony, type, melt, reserve)]));
-  const plots = PLOTS.map((plot) => {
+  const plots = PLOTS.slice(0,Planet.area(colony.land)).map((plot) => {
     const value = colony.districts[plot.id];
     const link = network.links[plot.id];
     const preview = type => ({ type, ...D[type], yield: output(type, plot),
@@ -215,13 +229,16 @@ export function districtView(s, colony, melt, pumpDown, online = true, packing =
       if (model.water && colony.stock.water < Math.ceil(colony.population/9)+model.water) waiting='Water reserved for homes';
       else if (model.partsUsed && colony.stock.parts<=model.partsUsed) waiting='Needs spare parts';
       else if (model.ore && colony.surfaceOre<model.ore) waiting='Waiting for ore';
-      else if (model.ore && !Object.keys(model.output).some(k=>colony.stock[k]<R.surface[k] ||
+      else if (model.metalInput && colony.stock.metals<=model.metalInput) waiting='Waiting for metals';
+      else if (millFull(colony,value.type,packing && !colony.shortages.length)) waiting='Needs space for a full batch';
+      else if ((model.ore || model.metalInput) && !Object.keys(model.output).some(k=>colony.stock[k]<R.surface[k] ||
           packRoom(colony,k,packing && !colony.shortages.length))) waiting='Output stores full';
       else if (value.type==='mine' && (colony.health<55 || colony.shortages.length)) waiting='Health or supply hold';
       else if (value.type==='mine' && colony.surfaceOre+Math.min(model.output.ore,link.remaining)>R.quarry.storage) waiting='Ore bins full';
     }
     return {
-      industry:model?.ore || value?.type==='mine' ? { runs:value.runs, made:value.made, consumed:(model.ore??0)*value.runs } : null,
+      air:colony.land.air[plot.id], runs:value?.runs,
+      industry:model?.ore || model?.metalInput || value?.type==='mine' ? { runs:value.runs, made:value.made, consumed:(model.ore??model.metalInput??0)*value.runs } : null,
       ...plot, waiting, options, link, paused:value?.paused,
       lines:[...Grid.layers,'all'].map(k=>Grid.quote(colony,s.day,plot.id,k,s.company.cash-reserve)),
       home:value?.type==='housing' ? { days:value.growth, beds:Grid.beds(value), rank:Grid.tier(value.growth),

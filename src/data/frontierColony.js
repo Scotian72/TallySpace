@@ -13,7 +13,7 @@ export const COLONY_RULES = {
   export: { budget: 24000, lot: 36, stockRoom: 45 },
   localFirst: { rationDays: 3, treatments: 2, parts: 4, metals: 3 },
   districtQueue: 2, residentsPerWorker: 2, districtMinimumHabitat: 50,
-  servicePriority: ['water', 'recycler', 'cistern', 'farm', 'growbeds', 'yeast', 'clinic', 'infirmary', 'mine', 'workshop', 'foundry']
+  servicePriority: ['water', 'recycler', 'cistern', 'farm', 'growbeds', 'yeast', 'clinic', 'infirmary', 'scrubber', 'mine', 'smelter', 'toolshop', 'workshop', 'foundry']
 };
 
 export const COLONY_PLOTS = [
@@ -22,7 +22,11 @@ export const COLONY_PLOTS = [
   { id: 'C1', terrain: 'rock' }, { id: 'C2', terrain: 'rock' }, { id: 'C3', terrain: 'sun' }, { id: 'C4', terrain: 'rock' },
   { id: 'D1', terrain: 'rock' }, { id: 'D2', terrain: 'ice' }, { id: 'D3', terrain: 'sun' }, { id: 'D4', terrain: 'rock' },
   { id: 'E1', terrain: 'sun' }, { id: 'E2', terrain: 'rock' }, { id: 'E3', terrain: 'rock' }, { id: 'E4', terrain: 'ice' },
-  { id: 'F1', terrain: 'rock' }, { id: 'F2', terrain: 'sun' }, { id: 'F3', terrain: 'ice' }, { id: 'F4', terrain: 'rock' }
+  { id: 'F1', terrain: 'rock' }, { id: 'F2', terrain: 'sun' }, { id: 'F3', terrain: 'ice' }, { id: 'F4', terrain: 'rock' },
+  ...['rock','rock','sun','ice', 'sun','rock','rock','rock',
+      'ice','sun','ice','rock', 'rock','sun','sun','ice',
+      'rock','rock','rock','sun', 'sun','ice','rock','rock'].map((terrain,i) =>
+    ({ id:'GHIJKL'[Math.floor(i/4)]+(i%4+1), terrain }))
 ];
 
 export const COLONY_DISTRICTS = {
@@ -35,6 +39,9 @@ export const COLONY_DISTRICTS = {
   growbeds: { label: 'Stacked grow beds', metals: 12, parts: 9, cost: 11700, days: 6, workers: 3, cycle: 1, water: 2, yield: 4, bonus: 1 },
   clinic: { label: 'Clinic', metals: 9, parts: 8, cost: 6900, days: 5, workers: 2, cycle: 3, water: 1, partsUsed: 1, output: { medicine: 4 } },
   infirmary: { label: 'Infirmary', metals: 13, parts: 11, cost: 13800, days: 7, workers: 3, cycle: 3, water: 2, partsUsed: 1, output: { medicine: 7 } },
+  scrubber: { label:'Air scrubber', metals:8, parts:6, cost:7800, days:4, workers:1, cycle:1, water:1, output:{} },
+  smelter: { label:'Arc smelter', metals:13, parts:9, cost:15400, days:7, workers:3, cycle:2, water:2, ore:6, heldOre:12, output:{metals:6} },
+  toolshop: { label:'Machine works', metals:12, parts:8, cost:14600, days:6, workers:2, cycle:2, metalInput:3, output:{parts:6} },
   workshop: { label: 'Workshop', metals: 12, parts: 8, cost: 8200, days: 6, workers: 2, cycle: 3, water: 1, ore: 4, heldOre: 8, output: { metals: 2, parts: 4 } },
   cistern: { label: 'Closed-loop cistern', metals: 14, parts: 11, cost: 12200, days: 7, workers: 1, cycle: 1, reclaim: 2, output: { water: 2 } },
   yeast: { label: 'Fermentation vats', metals: 10, parts: 7, cost: 9700, days: 6, workers: 2, cycle: 2, water: 1, partsUsed: 1, output: { food: 7 } },

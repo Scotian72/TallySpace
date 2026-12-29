@@ -340,7 +340,7 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.19.** [Colony works](docs/COLONY-GRID-v3.7.19.md) covers the surface networks, neighbourhoods, mining and production tests. Run node tools/run-tests.mjs --suites=UG,CL for the colony checks. Forecasts run actual production on detached copies. Keep new mutable district state isolated there.
+**Current build, v3.7.20.** [Planetary works](docs/PLANET-WORKS-v3.7.20.md) covers exclusive planetary development, new industry, station raids and air quality. [Colony works](docs/COLONY-GRID-v3.7.19.md) covers the surface networks, neighbourhoods, mining and production tests. Run node tools/run-tests.mjs --suites=UG,CL for the colony checks. Forecasts run actual production on detached copies. Keep new mutable district state isolated there.
 
 **Previous build, v3.7.18.** [Station decks, charts and surface plots](docs/PORT-ART-v3.7.18.md) covers the 137 walkable ports, map shortcuts and colony art. Run node tools/run-tests.mjs --suites=AD,OC for the station checks.
 

@@ -20,7 +20,7 @@ import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
 import { LONG_ROAD_CALL, LONG_ROAD_RESOLUTIONS } from '../data/longRoad.js';
 import { CASH_RESERVE_DAYS, reserveBalance } from '../engine/CashPlan.js';
 import { ITINERARY_LIMIT, pendingStops } from '../engine/DispatchItinerary.js';
-import { districtMap, services } from './DistrictMap.js';
+import { districtMap, services, landPanel, exhaust } from './DistrictMap.js';
 import { chartPosition, colonyHorizon, atlasWorld } from './WorldArt.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
 import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
@@ -652,7 +652,7 @@ export default class UIController {
       document.querySelector('[data-action="region-directory"]')?.focus({ preventScroll: true });
       return;
     }
-    if (action === 'town-layer' && ['city','road','power','water'].includes(arg)) {
+    if (action === 'town-layer' && ['city','road','power','water','air'].includes(arg)) {
       this.townLayer = arg;
       this.onAction('render');
       document.querySelector('.town-layers [aria-pressed="true"]')?.focus({ preventScroll:true });
@@ -3103,8 +3103,8 @@ export default class UIController {
       ${colony.landing ? `<p>${colony.landing.people} settlers booked · scheduled day ${colony.landing.eta}${colony.landingWaiting ? ' · waiting for clearance or stores' : ''}.</p>`
         : colony.built && colony.population < colony.capacity ? `<div class="controls">${control('colony-land', `${colony.opened ? 'Invite another landing party' : 'Book the founding party'} · ${money(bills.landing.cost)} · ${bills.landing.days} days`, colony.landingBlocker)}</div>
           ${colony.landingBlocker ? `<p class="subtext">${esc(colony.landingBlocker)}</p><p class="subtext">Set aside ${goods({ food: bills.landing.food, water: bills.landing.water, medicine: bills.landing.medicine })} on the surface for landing.</p>` : ''}` : ''}
-      ${colony.opened ? `${this.civicPanel(colony, control)}${this.colonyDistrictPanel(colony, control, goods)}
-        <p>Ore · ${colony.surfaceOre} on the surface${colony.oreHeld ? ` (${colony.oreHeld} held for workshops)` : ''} · ${colony.ore} in orbit · ${colony.sold} sold by fleet for ${money(colony.income)}</p>
+      ${colony.opened ? `${this.civicPanel(colony, control)}${this.colonyDistrictPanel(colony, control, goods, active)}
+        <p>Ore · ${colony.surfaceOre} on the surface${colony.oreHeld ? ` (${colony.oreHeld} held for processors)` : ''} · ${colony.ore} in orbit · ${colony.sold} sold by fleet for ${money(colony.income)}</p>
         <p class="subtext">The greenhouse grows food when water allows. Ore extraction uses water and maintenance parts. The staging buyer has ${money(colony.buyer)} left.</p>
         <div class="controls">
           ${control('colony-quarry', colony.quarry ? 'Pause ore extraction' : 'Resume ore extraction')}
@@ -3114,7 +3114,7 @@ export default class UIController {
     </section>`;
   }
 
-  colonyDistrictPanel(colony, control, goods) {
+  colonyDistrictPanel(colony, control, goods, active) {
     const { zoning } = colony;
     const terrain = { ice: colony.profile.melt ? 'Ice seam' : 'Dry flats', sun: 'Sunward', rock: 'Rock bench' };
     const plot = zoning.plots.find(({ id }) => id === this.colonyPlot) ?? zoning.plots[0];
@@ -3130,16 +3130,18 @@ export default class UIController {
       return site.staffed ? 'Staffed' : 'Needs workers';
     };
     const service = (model) => {
+      if (model.type==='scrubber') return 'Cleans 8 pollution here and next door for 1 spare water per active day · 1 worker';
       if (model.generation) return '+' + model.generation + ' MW · road and cable';
       if (model.beds) return model.beds + ' resident places · grows to 20';
       if (model.reclaim) return 'Recovers up to ' + model.reclaim + ' water per day from used rations · ' + model.workers + ' workers';
       const inputs = { ...(model.water ? { water: model.water } : {}), ...(model.partsUsed ? { parts: model.partsUsed } : {}),
-        ...(model.ore ? { ore: model.ore } : {}) };
+        ...(model.ore ? { ore: model.ore } : {}), ...(model.metalInput ? {metals:model.metalInput} : {}) };
       const interval = model.cycle === 1 ? ' per day' : ' every ' + model.cycle + ' days';
       return goods(model.yield) + interval + (Object.keys(inputs).length ? ' from ' + goods(inputs).replace(/\b1 parts\b/g,'1 part') : '') + ' · ' + model.workers + ' workers';
     };
     const blocker = plot.options.find((model) => model.blocker && (model.type === 'housing' || model.type === 'farm'))?.blocker;
     return `<section class="colony-districts" aria-label="Colony districts">
+      ${landPanel(colony,active,control,esc)}
       ${districtMap(colony,plot,this.townLayer,status,terrain)}
       <div class="colony-plot-detail">
         <h4>${esc(plot.id)} · ${esc(plot.label ?? 'Open plot')} · ${esc(terrain[plot.terrain])}</h4>
@@ -3147,7 +3149,7 @@ export default class UIController {
           <progress max="21" value="${plot.home.days}" aria-label="Neighbourhood growth"></progress>
           <p>${esc(plot.home.reason || (plot.home.rank===2?'Fully grown':'Next expansion at '+(plot.home.days<7?7:21)+' days.'))}</p>` : ''}
         ${plot.industry ? `<div class="mill-tally"><b>Production log · ${plot.industry.runs} ${plot.industry.runs===1?'cycle':'cycles'}</b>
-          <span>${plot.industry.consumed ? plot.industry.consumed+' ore used · ' : ''}${esc(goods(plot.industry.made))} stored</span>
+          <span>${plot.industry.consumed ? plot.industry.consumed+(plot.model.metalInput?' metals used · ':' ore used · ') : ''}${esc(goods(plot.industry.made))} stored</span>
           <small>${colony.surfaceOre} ore on surface · ${colony.oreHeld} held for processing · ${colony.ore} in orbit</small></div>` : ''}
         ${services(colony,plot,this.townLayer,control)}
         ${plot.label ? `<p>${esc(status(plot))} · ${plot.home ? plot.home.beds+' beds' : esc(service(plot.model))}${plot.link.draw?' · '+plot.link.draw+' MW':''}</p>
@@ -3157,7 +3159,7 @@ export default class UIController {
           ${control('colony-clear|' + plot.id, 'Clear ' + plot.id, plot.removeBlocker)}</details>`
           : `${blocker ? `<p class="subtext">${esc(blocker)}</p>` : ''}
           ${plot.link.missing.includes('road') ? '' : `<ul class="colony-build-options">${plot.options.map((model) =>
-            `<li><strong>${esc(model.label)}${model.watts?' · '+model.watts+' MW':''}</strong><p>${esc(service(model))}</p>
+            `<li><strong>${esc(model.label)}${model.watts?' · '+model.watts+' MW':''}</strong><p>${esc(service(model))}${exhaust(model.type)}</p>
               <p class="subtext">${goods({ metals: model.metals, parts: model.parts })} · ${money(model.cost)} · ${model.days} days</p>
               ${control('colony-district|' + plot.id + ':' + model.type, 'Build ' + model.label, model.blocker)}
               ${model.blocker && model.blocker !== blocker ? `<p class="subtext">${esc(model.blocker)}</p>` : ''}</li>`

@@ -1,4 +1,5 @@
 import { COLONY_PLOTS as plots, COLONY_DISTRICTS as models, COLONY_RULES as rules } from '../data/frontierColony.js';
+import * as Planet from './PlanetWorks.js';
 import { reserveBalance } from './CashPlan.js';
 
 // The landing works include the north trunk and the first residential spur.
@@ -12,7 +13,7 @@ const lines = {
 export const layers = Object.keys(lines);
 const ids = plots.map(p => p.id);
 const peers = Object.fromEntries(ids.map((id,i) => [id, [i-4,i%4 ? i-1 : -1,i%4<3 ? i+1 : -1,i+4].map(j => ids[j]).filter(Boolean)]));
-const draw = { housing:1, farm:1, growbeds:2, cistern:1, yeast:2, water:2, recycler:1, clinic:2, infirmary:3, mine:4, workshop:3, foundry:5, solar:0 };
+const draw = { housing:1, farm:1, growbeds:2, cistern:1, yeast:2, water:2, recycler:1, clinic:2, infirmary:3, mine:4, workshop:3, foundry:5, solar:0, scrubber:2, smelter:5, toolshop:3 };
 const terrain = Object.fromEntries(plots.map(p => [p.id,p.terrain]));
 export const generation = id => terrain[id] === 'sun' ? 10 : 6;
 export const vein = id => terrain[id] === 'rock' ? 300 + (ids.indexOf(id)*73 % 9)*60 : 0;
@@ -20,7 +21,7 @@ export const tier = days => days >= 21 ? 2 : days >= 7 ? 1 : 0;
 export const beds = district => models.housing.beds + tier(district.growth)*4;
 const bounded = (v,max) => Number.isSafeInteger(v) && v>0 ? Math.min(v,max) : 0;
 
-export function loadGrid(raw, districts, day) {
+export function loadGrid(raw, districts, day, land = Planet.restore(null,day)) {
   const tiles = {}, mined = {};
   const legacy = !raw?.tiles;
   const serviced = new Set(starter);
@@ -32,6 +33,7 @@ export function loadGrid(raw, districts, day) {
   }
   for (const id of ids) {
     const tile = tiles[id] = {};
+    if (!Planet.accessible(land,id)) { mined[id]=0; continue; }
     for (const layer of layers) {
       const eta = raw?.tiles?.[id]?.[layer];
       if (id === HUB || (legacy && serviced.has(id))) tile[layer] = 1;
@@ -60,7 +62,7 @@ export function distribution(c,day,finished) {
     const missing=layers.filter(k=>!supply[k].has(id));
     const live=layers.filter(k=>supply[k].has(id));
     const pending=layers.filter(k=>tile[k]>day);
-    links[id]={live, pending, missing, installed:Object.keys(tile), peers:peers[id],
+    links[id]={live, pending, missing, installed:Object.keys(tile), peers:peers[id].filter(key=>Planet.accessible(c.land,key)),
       remaining:vein(id)-c.grid.mined[id], draw:draw[c.districts[id]?.type] ?? 0};
   }
   for (const [id,d] of finished) {
@@ -118,7 +120,7 @@ export function quote(c,day,id,kind,cash) {
 
 export function order(s,c,value,note,pay) {
   const [id,kind,...extra]=typeof value==='string'?value.split(':'):[];
-  if (!ids.includes(id)||(!layers.includes(kind)&&kind!=='all')||extra.length)
+  if (!Planet.accessible(c.land,id)||!ids.includes(id)||(!layers.includes(kind)&&kind!=='all')||extra.length)
     return s.say('Choose a plot and service.',false);
   const q=quote(c,s.day,id,kind,s.company.cash-reserveBalance(s));
   if (q.blocker) return s.say(q.blocker,false);
@@ -137,9 +139,10 @@ export function order(s,c,value,note,pay) {
 export function outlook(id,c,network,assigned) {
   const near=peers[id].filter(key=>assigned.has(key)).map(key=>c.districts[key].type);
   if (network.links[id].stop) return network.links[id].stop;
+  if (c.land.air[id]>=30) return 'Clean up industrial haze';
   if (c.population < (c.districts[id].growth>=7 ? 24 : 16)) return c.districts[id].growth>=7 ? 'Needs 24 residents' : 'Needs 16 residents';
   if (c.habitat<65 || c.health<60 || c.approval<65 || c.shortages.length) return 'Restore health, supplies and approval';
-  if (near.some(t=>t==='mine'||t==='foundry')) return 'Heavy industry next door';
+  if (near.some(t=>t==='mine'||t==='foundry'||t==='smelter')) return 'Heavy industry next door';
   if (!near.some(t=>['farm','growbeds','clinic','infirmary'].includes(t))) return 'Needs a staffed farm or clinic next door';
   return '';
 }

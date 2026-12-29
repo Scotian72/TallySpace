@@ -1,3 +1,4 @@
+import * as Planet from './PlanetWorks.js';
 import * as Civic from './CivicLife.js';
 import { serviceExperience } from './CrewCareer.js';
 import { outputReserve, activeInputs } from './ResourcePlan.js';
@@ -244,7 +245,7 @@ function settleChallenge(s, project, station, note) {
     station.integrity = Math.max(0, station.integrity - damage);
     station.parts -= lost;
     project.stores.parts -= supplies;
-    threatReport(station, s, `${threat.rival} breached the station${ships ? ` despite ${ships}` : ' with no guard ready'}. Integrity fell ${damage} points and ${lost + supplies} parts were lost.`, note);
+    threatReport(station, s, `${threat.rival} breached the station${ships ? ` despite ${ships}` : ' with no guard ready'}. Integrity fell ${damage} points and ${lost + supplies} parts were lost.` + Planet.delay(project.colony,s.day), note);
   }
   station.threat = null;
   station.nextWarning = s.day + R.nextWarning;

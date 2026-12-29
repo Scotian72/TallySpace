@@ -11419,6 +11419,156 @@ function stockedDays(g,n) {
 const town = g => g.getOutpostView().active.colony.zoning;
 const siteAt = (g,id) => town(g).plots.find(p=>p.id===id);
 
+test('LW1 charge once, respect the reserve, keep unopened land locked and finish all three tracts across reloads',()=>{
+  let g=gridColony();
+  const order=v=>g.outpostAction('colony-landworks',v).ok;
+  assert.equal(g.outpostAction('colony-line','G1:road').ok,false);
+  assert.equal(g.outpostAction('colony-district','G1:housing').ok,false);
+  g.company.cash=1000;
+  assert.equal(order('0'),false);
+  g.company.cash=300000;
+  assert.equal(order('1'),false);
+  assert.ok(order('0'));
+  assert.equal(order('0'),false);
+  assert.equal(g.company.cash,283500);
+  g.outposts.project.station.nextWarning=g.day+90;
+  const c=g.outposts.project.colony;
+  c.quarry=false;
+  c.nextService=g.day+5;
+  stockedDays(g,1);
+  assert.equal(c.land.done,1);
+  assert.equal(c.stock.metals,13);
+  assert.equal(c.stock.parts,13);
+  assert.ok(order('pause'));
+  g=roundTrip(g);
+  stockedDays(g,1);
+  assert.equal(g.outposts.project.colony.land.done,1);
+  assert.ok(order('pause'));
+  for(const [i,n] of [5,9,12].entries()){
+    if(i) assert.ok(order(String(i)));
+    const p=g.outposts.project;
+    p.station.nextWarning=g.day+90;
+    const before=JSON.stringify(p.colony);
+    forecastSurface(g,p,[],g.getOutpostView().active.target);
+    assert.equal(JSON.stringify(p.colony),before);
+    stockedDays(g,n-1);
+    assert.equal(town(g).plots.length,24+8*i);
+    stockedDays(g,1);
+    g=roundTrip(g);
+    assert.equal(town(g).plots.length,32+8*i);
+    assert.equal(order(String(i)),false);
+  }
+  assert.equal(siteAt(g,'L4').air,0);
+  assert.equal(order('3'),false);
+});
+
+test('LW2 a breach delays groundworks without transferring the claim, and materials cannot go below reserve',()=>{
+  const g=gridColony(), p=g.outposts.project, c=p.colony;
+  const port=p.port;
+  assert.ok(g.outpostAction('colony-landworks','0').ok);
+  p.station.threat={rival:'Marrow Line',due:g.day+1,strength:99};
+  stockedDays(g,1);
+  assert.equal(c.land.resume,g.day+3);
+  assert.equal(g.outposts.project.port,port);
+  const work=roundTrip(g);
+  assert.match(work.getOutpostView().active.colony.works.delay,/landing strip/);
+  stockedDays(work,2);
+  const col=work.outposts.project.colony;
+  col.nextShuttle=work.day+2;
+  col.stock.metals=4;
+  const done=col.land.done;
+  play(work,1);
+  assert.equal(col.land.done,done);
+  assert.equal(col.land.active,true);
+  assert.equal(col.land.open,0);
+});
+
+test('LW3 smelting and machining use real feedstock and emit only on productive shifts',()=>{
+  let g=gridColony();
+  const p=g.outposts.project, c=p.colony;
+  c.quarry=false;
+  assert.ok(g.outpostAction('colony-district','A3:smelter').ok);
+  stockedDays(g,1);
+  assert.ok(g.outpostAction('colony-district','A4:toolshop').ok);
+  stockedDays(g,5);
+  c.nextShuttle=g.day+2;
+  c.stock.metals=1; c.stock.parts=1;
+  c.surfaceOre=6; c.produced+=6;
+  play(g,1);
+  assert.equal(c.districts.A3.made.metals,6);
+  assert.equal(c.districts.A4.made.parts,6);
+  assert.equal(c.surfaceOre,0);
+  assert.equal(c.land.air.A3,19);
+  assert.equal(c.land.air.A4,13);
+  assert.equal(c.land.air.A2,8);
+  assert.equal(c.land.air.A1,0);
+  g=roundTrip(g);
+  assert.equal(siteAt(g,'A4').industry.consumed,3);
+  assert.ok(g.outpostAction('colony-pause','A4').ok);
+  stockedDays(g,2);
+  assert.equal(siteAt(g,'A3').air,17);
+});
+
+test('LW4 toxic air reduces health and blocks growth, connected filters clean locally and can be paused',()=>{
+  const g=gridColony(), c=g.outposts.project.colony;
+  assert.ok(g.outpostAction('colony-district','A2:scrubber').ok);
+  stockedDays(g,1);
+  assert.ok(g.outpostAction('colony-district','B1:housing').ok);
+  stockedDays(g,5);
+  c.land.air.A1=72; c.land.air.B1=46;
+  const health=c.health;
+  stockedDays(g,1);
+  assert.equal(c.land.air.A1,63);
+  assert.equal(c.land.air.B1,45);
+  assert.equal(c.health,health-2);
+  assert.match(siteAt(g,'B1').home.reason,/haze/);
+  assert.equal(c.districts.A2.runs,1);
+  assert.ok(g.outpostAction('colony-pause','A2').ok);
+  stockedDays(g,1);
+  assert.equal(c.land.air.A1,62);
+  assert.equal(c.districts.A2.runs,1);
+  assert.ok(g.outpostAction('colony-pause','A2').ok);
+  stockedDays(g,2);
+  assert.equal(c.land.air.A1,44);
+  assert.ok(c.health>health-4);
+});
+
+test('LW5 extend all services across the new boundary and open a shaft with persistent reserves',()=>{
+  const g=gridColony(), c=g.outposts.project.colony;
+  assert.ok(g.outpostAction('colony-landworks','0').ok);
+  stockedDays(g,6);
+  for(const row of 'DEFG') {
+    assert.ok(g.outpostAction('colony-line',row+'1:all').ok);
+    stockedDays(g,1);
+  }
+  assert.deepEqual(siteAt(g,'G1').link.live,['road','power','water']);
+  assert.ok(g.outpostAction('colony-district','G1:mine').ok);
+  const vein=siteAt(g,'G1').link.remaining;
+  c.quarry=true; c.surfaceOre=0;
+  stockedDays(g,7);
+  const after=roundTrip(g);
+  assert.equal(siteAt(after,'G1').link.remaining,vein-12);
+  assert.equal(siteAt(after,'G1').air,14);
+  assert.equal(siteAt(after,'F1').air,7);
+  assert.equal(siteAt(after,'G1').industry.made.ore,12);
+});
+
+test('LW6 a staffed watch protects the landing strip and the last workday completes under attack',()=>{
+  const g=gridColony(), p=g.outposts.project, c=p.colony;
+  const ship=g.getOutpostView().active.ships.find(x=>!x.guardBlocker);
+  assert.ok(ship);
+  assert.ok(g.outpostAction('guard',ship.id).ok);
+  for(let i=0;i<14 && !g.getOutpostView().active.station.strength;i++)stockedDays(g,1);
+  assert.ok(g.outpostAction('colony-landworks','0').ok);
+  stockedDays(g,5);
+  assert.ok(g.getOutpostView().active.station.strength>=28);
+  p.station.threat={rival:'Red Winch Recovery',due:g.day+1,strength:28};
+  stockedDays(g,1);
+  assert.equal(p.station.repelled,1);
+  assert.equal(c.land.open,1);
+  assert.equal(c.land.resume,0);
+});
+
 test('UG1 shared rights of way take material, cash and time and can be severed upstream',()=>{
   let g=gridColony();
   const order=(v)=>g.outpostAction('colony-line',v);
