@@ -3,15 +3,17 @@ import assert from 'node:assert/strict';
 import {newTestGame} from './helpers.mjs';
 import {powerDay,powerProblems} from '../src/engine/PowerIndustry.js';
 import {normalStock} from '../src/engine/Trade.js';
-import {INDUSTRIES} from '../src/data/powerIndustry.js';
+import {INDUSTRIES,CONCESSION} from '../src/data/powerIndustry.js';
 import {UNCHARTED} from '../src/data/uncharted.js';
 import {openSiteRace} from '../src/engine/FrontierOutpost.js';
+// Counterfactual in this isolated process, using the exact same worlds.
+if(process.argv.includes('--no-charters'))CONCESSION.charters={};
 const cases=[1,13,65,130,195];
 const n=Number(process.argv[2]??100);
 assert.ok(Number.isInteger(n) && n>0);
 
 for(const start of cases){
- const stats=Object.fromEntries(Object.keys(INDUSTRIES).map(id=>[id,{first:0,settled:0,active:0}]));
+ const stats=Object.fromEntries(Object.keys(INDUSTRIES).map(id=>[id,{first:0,settled:0,active:0,helped:0,discounts:0,failed:0}]));
  let noBid=0,delay=0,total=0,settlers=0,abandoned=0;
  for(let i=0;i<n;i++){
    const s=newTestGame({seed:370240+i*131});
@@ -24,7 +26,8 @@ for(const start of cases){
        openSiteRace(s,spec);
      }
      for(const r of Object.values(s.outposts.races))if(r.due<=s.day) r.claimed=true;
-     for(const {home} of Object.values(INDUSTRIES))s.market.stations[home].parts.stock=normalStock(home,'parts');
+     for(const {home} of Object.values(INDUSTRIES))
+       for(const good of ['parts','water','medicine','food'])s.market.stations[home][good].stock=normalStock(home,good);
      const active=new Set(Object.entries(s.powers.accounts).filter(([,a])=>a.settlement).map(([id])=>id));
      powerDay(s);
      const accounts=s.powers.accounts;
@@ -39,6 +42,9 @@ for(const start of cases){
    for(const [id,a] of Object.entries(s.powers.accounts)){
      assert.equal(a.cash,INDUSTRIES[id].cash+a.sales-a.spending);
      if(a.ships)stats[id].active++;
+     if(a.reliefUsed)stats[id].helped++;
+     stats[id].discounts+=a.reliefUsed;
+     stats[id].failed+=a.failures;
      if(a.settlement?.people){stats[id].settled++;total++;settlers+=a.settlement.people;}
    }
  }

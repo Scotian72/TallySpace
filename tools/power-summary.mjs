@@ -1,0 +1,60 @@
+// Summarize only completed, validated Normal careers. Write one row per
+// career and per faction without copying user saves or crew names.
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import { INDUSTRIES } from '../src/data/powerIndustry.js';
+const [root='../QA-Factions/careers27',csv]=process.argv.slice(2);
+const files=fs.readdirSync(root);
+const all=files.filter(f=>/^\d+\.json$/.test(f)).map(f=>JSON.parse(fs.readFileSync(root+'/'+f))).sort((a,b)=>a.id-b.id);
+const keys=Object.keys(INDUSTRIES);
+const count=(a,f)=>a.filter(f).length;
+const sum=(a,f)=>a.reduce((n,x)=>n+(f(x)??0),0);
+function median(values){
+  const a=values.sort((a,b)=>a-b);
+  return a.length?Math.round((a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2):null;
+}
+const fieldNames=['ships','cash','wins','openings','failures','shortMonths','reliefUsed','people','staff','arrears'];
+const rows=[['career','seed','policy','variant','elapsed','outcome','balance_GT','wages_due_GT','ships','HQ_day','third_ship_day',
+  'rival_day','station_day','pact_day','first_investor','minimum_active','active_towns','abandonments','guard_hires','guard_fees_GT',
+  ...keys.flatMap(id=>fieldNames.map(f=>id+'_'+f))]];
+for(const r of all){
+  const {id,milestones:m,end:e,accounts}=r;
+  assert.deepEqual(r.flags,[],'Inspect flags in career '+id);
+  assert.ok(e.elapsed===r.days||r.reason,'Incomplete career '+id);
+  for(const k of keys){
+    const a=accounts[k];
+    assert.equal(a.cash,INDUSTRIES[k].cash+a.sales-a.spending,k+' treasury in career '+id);
+  }
+  rows.push([id,r.seed,r.profile,r.variant,e.elapsed,e.elapsed===r.days?'horizon':r.reason,e.cash,e.arrears,e.ships,m.hq,m.ship3,
+    m.rival,e.station,m.pact,r.first,r.minimum,count(Object.values(accounts),a=>a.settlement?.people),
+    sum(Object.values(accounts),a=>a.failures),r.economy.hired,r.economy.coverFees,
+    ...keys.flatMap(k=>fieldNames.map(f=>accounts[k][f]??accounts[k].settlement?.[f]??0))]);
+}
+const full=all.filter(r=>r.end.elapsed===r.days);
+const groups=['all',...new Set(all.map(r=>r.profile))];
+function outcome(runs){
+  return [runs.length,count(runs,r=>r.end.elapsed===r.days),count(runs,r=>r.reason==='bankrupt'),
+    count(runs,r=>r.end.arrears),count(runs,r=>r.milestones.hq),count(runs,r=>r.milestones.ship3),
+    count(runs,r=>r.milestones.rival),count(runs,r=>r.end.station),count(runs,r=>r.milestones.pact),median(runs.map(r=>r.end.cash))];
+}
+console.log('policy n full broke arrears HQ third rivals station alliance medianGT');
+for(const group of groups) console.log(group,...outcome(all.filter(r=>group==='all'||r.profile===group)));
+console.log('id full_active full_median_ships full_max full_median_cash first opened closed occupied short_months charters_used');
+for(const k of keys){
+  const a=full.map(r=>r.accounts[k]), b=all.map(r=>r.accounts[k]);
+  console.log(k,count(a,v=>v.ships),median(a.map(v=>v.ships)),count(a,v=>v.ships===7),median(a.map(v=>v.cash)),
+    count(all,r=>r.first===k),sum(b,v=>v.openings),sum(b,v=>v.failures),count(b,v=>v.settlement?.people),sum(b,v=>v.shortMonths),sum(b,v=>v.reliefUsed));
+}
+const powers=all.flatMap(r=>Object.values(r.accounts));
+console.log({activeLow:Math.min(...all.map(r=>r.minimum)),opened:sum(powers,a=>a.openings),
+  closed:sum(powers,a=>a.failures),hit:count(all,r=>Object.values(r.accounts).some(a=>a.failures)),
+  occupied:count(powers,a=>a.settlement?.people),short:sum(powers,a=>a.shortMonths),
+  hires:sum(all,r=>r.economy.hired),fees:sum(all,r=>r.economy.coverFees),
+  seedCount:new Set(all.map(r=>r.seed)).size});
+if(csv){
+  assert.equal(files.some(f=>f.endsWith('.error')),false);
+  assert.deepEqual(all.map(r=>r.id),Array.from({length:100},(_,i)=>i));
+  assert.equal(new Set(all.map(r=>r.seed)).size,100);
+  assert.ok(all.every(r=>r.days===7300));
+  fs.writeFileSync(csv,rows.map(row=>row.join(',')).join('\n')+'\n');
+}

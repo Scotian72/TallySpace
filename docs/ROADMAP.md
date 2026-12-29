@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.26)
+## 1. Where things stand (v3.7.27)
+
+[Rival settlements](RIVAL-SETTLEMENTS-v3.7.27.md) now buy provisions, employ workers, lose residents and abandon sites. Compare the cost of holding several settlements under a single sponsor before lifting the current limit of one.
 
 [Station defence](STATION-WATCH-v3.7.26.md) lets players deter raids, hire a neighbour and maintain posted guards. Test the gap between the first alliance and opening a remote station, including whether standing recovers after a long expedition.
 

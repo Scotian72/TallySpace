@@ -1,6 +1,7 @@
 import RNG from './RNG.js';
 import { FACTIONS, FACTION_IDS, FACTION_RULES } from '../data/factions.js';
-import { INDUSTRIES as sectors, POLICY as R } from '../data/powerIndustry.js';
+import { INDUSTRIES as sectors, POLICY as R, CONCESSION as C } from '../data/powerIndustry.js';
+import { bidScore, demands, distressed, readSettlement, runSettlement } from './RivalSettlement.js';
 import { systemById } from '../data/systems.js';
 import { GOODS } from '../data/trade.js';
 import { COMPANY_SITE } from '../data/companyDevelopment.js';
@@ -8,7 +9,7 @@ import { MINING_RULES } from '../data/mining.js';
 import { standingWith, changeFaction, factionView, ownerOf } from './Factions.js';
 import { chartKnown } from './Contacts.js';
 import { reserveBalance } from './CashPlan.js';
-import { buyBlocker, deliverGoods, holdUsed, normalStock, quote, receiveStock, reservedFor, sellBlocker } from './Trade.js';
+import { buyBlocker, deliverGoods, holdUsed, normalStock, quote, receiveStock, reservedFor, sellBlocker, settleCargoSale } from './Trade.js';
 import { record } from './FrontierAccounts.js';
 import { freightRoom, receiveFreight } from './FrontierOutpost.js';
 import { formatTallies as gt } from '../currency.js';
@@ -29,7 +30,8 @@ const fresh = id => ({
   cash:sectors[id].cash, ships:sectors[id].ships, offices:0, stock:sectors[id].output*2,
   sales:0, spending:0, lastNet:0, wins:0, downs:0, missed:0, lastBuy:0, lastSupply:0,
   built:0, paid:0, supplied:0, delivered:0, aid:0, truce:0, nextAttack:0,
-  settlement:null, decision:'Awaiting the first industrial auction.'
+  settlement:null, failures:0, retry:0, reliefUsed:0, claims:0, shortMonths:0, openings:0,
+  decision:'Awaiting the first industrial auction.'
 });
 export function newPowers(day = 1) {
   return { accounts:Object.fromEntries(FACTION_IDS.map(id=>[id,fresh(id)])), pact:null, transit:null,
@@ -54,13 +56,17 @@ export function loadPowers(s,raw) {
     a.offices=qty(b.offices,3);
     a.stock=qty(b.stock,R.inventory,a.stock);
     a.missed=qty(b.missed,3);
+    for(const k of ['failures','openings','shortMonths'])a[k]=qty(b[k],s.day);
+    a.retry=qty(b.retry,s.day+C.cooling*R.period);
+    a.reliefUsed=qty(b.reliefUsed,C.charters[id]??0);
+    a.claims=amount(b.claims);
     for(const k of ['lastBuy','lastSupply'])a[k]=qty(b[k],s.day);
     for(const k of ['truce','nextAttack'])a[k]=qty(b[k],s.day+R.armistice);
     if(typeof b.decision==='string')a.decision=b.decision.slice(0,160);
     const c=b.settlement;
     if(c && s.outposts.races[c.port]?.claimed && !s.outposts.projects[c.port] && !occupied.has(c.port)
       && valid(c.filed,s.day) && c.filed>0 && valid(c.people,200)){
-      a.settlement={port:c.port,filed:c.filed,people:s.day>=c.filed+R.settlementDays?c.people:0};
+      a.settlement=readSettlement({...c,people:s.day>=c.filed+R.settlementDays?c.people:0});
       occupied.add(c.port);
     }
   }
@@ -102,18 +108,18 @@ function invoice(a, value){
 
 function siteRace(s, ids){
   // A concession can only build on a claim the player already let go.
-  const taken=new Set(ids.map(id=>s.powers.accounts[id].settlement?.port));
+  const taken=new Set(Object.values(s.powers.accounts).map(a=>a.settlement?.port));
   const site=Object.keys(s.outposts.races).find(port=>s.outposts.races[port].claimed &&
     !taken.has(port) && !s.outposts.projects[port]);
   if(!site)return;
-  const bids=ids.map(id=>({id,a:s.powers.accounts[id]})).filter(({a})=>!a.settlement && a.ships>=3 &&
-    a.offices && a.cash>=R.outlay+R.floor+90000 && a.stock>=24 && a.lastNet>0)
-    .sort((x,y)=>y.a.cash-x.a.cash);
+  const bids=ids.map(id=>({id,a:s.powers.accounts[id]})).filter(({a})=>!a.settlement && !a.claims &&
+    s.day>=a.retry && a.ships>=2 && a.offices && a.cash>=R.outlay+R.floor+40000 && a.stock>=24 && a.lastNet>0)
+    .map(b=>({...b,score:bidScore(s,b.id,site)})).sort((x,y)=>y.score-x.score);
   if(!bids.length)return;
   const {id,a}=bids[0];
   pay(a,R.outlay);
   a.stock-=24;
-  a.settlement={port:site,filed:s.day,people:0};
+  a.settlement=readSettlement({port:site,filed:s.day,people:0});
   a.decision='Financing a settlement at '+name(site);
   report(s,title(id)+' financed '+s.outposts.races[site].rival+' at '+name(site)+'. First settlers expected day '+(s.day+R.settlementDays)+'.',true);
 }
@@ -164,7 +170,8 @@ function industrialRound(s){
     const value=(market<3?4800:market<8?11200:15700) + 450*Math.min(6,local[id]);
     const available=Math.max(0,a.ships-(onWatch(s,id)?1:0));
     const units=Math.min(available,Math.floor(a.stock/6));
-    return Array.from({length:units},(_,n)=>({id,value,score:market+2*a.offices-n*3+(a.settlement?.people?3:0)}));
+    const hub=a.settlement?.people && !distressed(a.settlement)?2:0;
+    return Array.from({length:units},(_,n)=>({id,value,score:market+2*a.offices-n*3+hub}));
   }).sort((a,b)=>b.score-a.score);
   const winners=tickets.slice(0,16+index%7);
   for(const id of FACTION_IDS){
@@ -178,23 +185,35 @@ function industrialRound(s){
     }
     const payroll=2400+5500*a.ships+2500*a.offices+Math.floor(a.cash*0.019);
     const output=Math.min(R.inventory-a.stock,spec.output+2*a.offices);
-    const operating=payroll+output*46;
+    // Smelting consumes energy and handling capacity on high volumes.
+    const refining=id==='consortium'?Math.max(0,work.length-2)*1250:0;
+    let operating=payroll+output*46+refining;
+    if(a.ships>0 && a.ships<=2 && a.cash<R.floor+operating && a.reliefUsed<(C.charters[id]??0)){
+      operating-=Math.min(operating,C.rebate);
+      a.reliefUsed++;
+    }
     const funded=pay(a,operating);
     if(funded)a.stock+=output;
     else pay(a,a.cash);
+    if(a.claims){
+      const amount=Math.min(a.cash,a.claims);
+      pay(a,amount);
+      a.claims-=amount;
+    }
     if(settlement && s.day>=settlement.filed+R.settlementDays){
-      const ready=funded && a.ships && a.stock>=4 && pay(a,4100);
-      if(ready){
-        a.stock-=4;
-        if(!settlement.people)report(s,title(id)+' opened a settlement at '+name(settlement.port)+'.',true);
-        settlement.people=Math.min(200,settlement.people?settlement.people+3:18);
-        invoice(a,Math.min(9600,settlement.people*60));
-      }else{
-        settlement.people=Math.max(0,settlement.people-12);
-        if(!settlement.people){
-          report(s,title(id)+' abandoned its buildings at '+name(settlement.port)+' after supplies ran out.',true);
-          a.settlement=null;
-        }
+      const opening=!settlement.people;
+      const available=Math.max(0,a.ships-Number(onWatch(s,id)));
+      const reason=runSettlement(s,id,a,pay,invoice,available);
+      if(settlement.missing.length)a.shortMonths++;
+      if(reason){
+        a.failures++;
+        a.retry=s.day+R.period*C.cooling;
+        a.claims+=settlement.arrears;
+        report(s,title(id)+' abandoned '+name(settlement.port)+' after '+reason+'.',true);
+        a.settlement=null;
+      }else if(opening){
+        a.openings++;
+        report(s,title(id)+' opened a settlement at '+name(settlement.port)+'.',true);
       }
     }
     a.lastNet=a.cash-before;
@@ -206,6 +225,8 @@ function industrialRound(s){
       else if(a.offices){a.offices--;a.downs++;a.decision='Closed an office after losses';}
       else if(!funded){a.ships=0;a.decision='Industrial fleet suspended';}
       a.missed=0;
+    }else if(a.claims || distressed(a.settlement)){
+      a.decision='Postponed expansion to cover settlement needs';
     }else if(a.lastNet>0 && a.cash>reserve+70000 && a.offices<Math.min(3,a.ships-1)){
       pay(a,70000);a.offices++;a.decision='Opened a commercial office';
     }else if(a.lastNet>0 && a.ships<R.ships && a.cash>reserve+135000+(b.pact?.id===id?180000:0) && work.length===a.ships && a.stock>=12){
@@ -402,6 +423,24 @@ export function industrialFreight(s,job=null,quoted=null){
     blocker:blocker || (need && cash<reserve?'Keep cash for departure, wages and reserves.':null)};
 }
 
+// Spot offers are tied to the actual colony, current deficit and billing
+// period. There is no advance or guaranteed price on the way out.
+function reliefLots(s,id){
+  const a=s.powers.accounts[id], c=a.settlement;
+  if(!c?.people || !c.stores)return [];
+  const need=demands(c);
+  return C.goods.flatMap(good=>{
+    const units=need[good]-c.stores[good];
+    if(units<=0)return [];
+    const price=units*GOODS[good].base*2;
+    const blocker=standingWith(s,id)<FACTION_RULES.hostileBelow?'Resolve hostilities first.'
+      :a.cash-price<c.arrears+c.staff*C.wage+C.upkeep?'No funds after wages and upkeep.'
+      :s.ship.travelPlan || s.ship.location!==c.port || s.comeback.ashore?'Fly to '+name(c.port)+'.'
+      :(s.market.hold[good]?.qty??0)<units?'Bring '+units+' '+good+'.':null;
+    return [{good,units,price,blocker,receipt:[c.port,c.filed,s.powers.round,units,price].join('-')}];
+  });
+}
+
 export function industrialAction(s,action,id,port,receipt){
   const b=s.powers;
   if(!FACTION_IDS.includes(id) || !known(s,id))return s.say('Make contact with this power first.',false);
@@ -413,6 +452,19 @@ export function industrialAction(s,action,id,port,receipt){
       return s.say('This quote has changed. Review the current jobs.',false);
     if(offer.blocker)return s.say(offer.blocker,false);
     return s.buyGoods('parts',offer.need);
+  }
+  if(action==='settlement'){
+    const lot=reliefLots(s,id).find(x=>x.good===port && x.receipt===receipt);
+    if(!lot)return s.say('The settlement no longer needs this load at that price.',false);
+    if(lot.blocker)return s.say(lot.blocker,false);
+    const c=a.settlement;
+    pay(a,lot.price);
+    c.spent+=lot.price;
+    c.stores[lot.good]+=lot.units;
+    settleCargoSale(s,lot.good,lot.units,lot.price);
+    changeFaction(s,id,2);
+    report(s,title(id)+' paid '+gt(lot.price)+' for '+lot.units+' '+lot.good+' at '+name(c.port)+'.',true);
+    return s.say('Settlement supplied. The next review includes your delivery.');
   }
   if(action==='parts'){
     const reason=reliefBlocker(s,id);
@@ -506,6 +558,7 @@ export function coverBids(s,project){
     const eta=s.day+R.cover.travel;
     const blocker=eta>raid.due?'Too late for this interception.'
       :onWatch(s,id)?'Their relief ship is already committed.'
+      :distressed(a.settlement)?'They need their ships for local relief.'
       :a.ships<2?'No spare hull.'
       :a.stock<R.cover.stock || a.cash<R.floor+R.cover.launch?'Short of supplies or launch funds.'
       :s.company.cash-fee<reserveBalance(s) || s.getWageArrears().total?'Protect cash reserves and outstanding pay.':null;
@@ -533,7 +586,7 @@ export function challenge(s,project){
   const region=systemById[project.port].region;
   for(const id of FACTION_IDS){
     const a=s.powers.accounts[id];
-    if(!a.settlement?.people || onWatch(s,id) || systemById[a.settlement.port].region!==region ||
+    if(!a.settlement?.people || distressed(a.settlement) || onWatch(s,id) || systemById[a.settlement.port].region!==region ||
       standingWith(s,id)>=FACTION_RULES.hostileBelow || a.ships<2 || s.day<=a.truce ||
       s.day<a.nextAttack || a.cash<R.floor+R.attack || !known(s,id))continue;
     pay(a,R.attack);
@@ -579,7 +632,7 @@ export function industrialView(s){
       blocker:reliefBlocker(s,order.buyer),price:servicePrice(order)}:null,
     ports:id?ports.filter(p=>allowedPort(s,id,p)).map(port=>({...supplyQuote(s,id,port),stock:rackStock(s,port,sectors[id].cargo)})):[],
     threats:Object.values(s.outposts.projects).flatMap(p=>p.station?.threat?.power?[{port:p.port,...p.station.threat}]:[]),
-    powers:Object.fromEntries(knownIds.map(k=>[k,{...b.accounts[k],spec:sectors[k]}])),
+    powers:Object.fromEntries(knownIds.map(k=>[k,{...b.accounts[k],spec:sectors[k],lots:reliefLots(s,k)}])),
     request:investor && (investor.ships>=R.ships?'Fleet at capacity':investor.lastBuy && s.day<investor.lastBuy+112?
       'Next bid review day '+(investor.lastBuy+112):(sectors[id].specialty==='scout'?'Seeking a hull with probes':'Seeking at least 110 cargo capacity'))};
 }
@@ -588,10 +641,20 @@ export function powerProblems(s){
   const b=s.powers;
   if(!b || !b.accounts)return ['Missing industrial accounts'];
   const issues=[];
+  const occupied=new Set();
   for(const id of FACTION_IDS){
     const a=b.accounts[id];
     if(!a || !valid(a.cash) || !valid(a.stock,R.inventory) || !valid(a.ships,R.ships) || !valid(a.offices,3)
       || (a.settlement && (!s.outposts.races[a.settlement.port]?.claimed || s.outposts.projects[a.settlement.port])))issues.push('Invalid industrial account '+id);
+    if(!a)continue;
+    if(!valid(a.reliefUsed,C.charters[id]??0) || !valid(a.claims) || !valid(a.failures) ||
+        !valid(a.shortMonths) || !valid(a.retry,s.day+C.cooling*R.period))issues.push('Invalid industrial obligations '+id);
+    const c=a.settlement;
+    if(!c)continue;
+    if(occupied.has(c.port) || !valid(c.people,C.residents) || !valid(c.staff,C.workers) ||
+       !valid(c.morale,100) || !valid(c.health,100) || !valid(c.arrears) || !valid(c.spent) || !valid(c.earned) ||
+       C.goods.some(g=>!valid(c.stores?.[g],100)))issues.push('Invalid settlement ledger '+id);
+    occupied.add(c.port);
   }
   if(b.pact && !FACTION_IDS.includes(b.pact.id))issues.push('Unknown industrial partner');
   if(b.transit && (b.transit.units!==R.lot || b.transit.good!==sectors[b.transit.id]?.cargo ||

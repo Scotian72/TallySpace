@@ -1,0 +1,327 @@
+// Read-only audit of the v3.7.27 rules. No test resources or state edits.
+// node tools/power-careers.mjs [concurrency] [elapsed days] [output dir] [optional id ...]
+import { INDUSTRIES } from '../src/data/powerIndustry.js';
+import fs from 'node:fs';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import assert from 'node:assert/strict';
+import { newDerelictGame } from './helpers.mjs';
+import Bot from '../src/testing/AutoplayBot.js';
+import Game from '../src/engine/GameSession.js';
+import { SHIP_CLASSES } from '../src/data/shipyard.js';
+import { industryProblems } from '../src/engine/Industry.js';
+import { businessProblems } from '../src/engine/CompanyEconomy.js';
+import { powerProblems } from '../src/engine/PowerIndustry.js';
+
+const profiles=['mixed','skiff','survey','recovery','outlaw','freight','security','miner','expansion','reckless'];
+const days=Number(process.argv[3]||7300);
+const root=process.argv[4]||'../QA-Factions/careers27';
+
+const roles=['dockside-engineer','ex-navy-officer','corporate-defector'];
+const friends=['engineer','navigator','medic','security','pilot','science','security','medic','engineer','science'];
+const count=(a,k,n=1)=>{a[k]=(a[k]??0)+n;};
+const save=(path,obj)=>fs.writeFileSync(path,JSON.stringify(obj));
+
+function contractFilter(bot, types) {
+  bot.pickBestMission=function(destination=null){
+    const s=bot.session;
+    const choices=[...s.contractBoard.contracts,...s.getCommissionOffers()]
+      .filter(j=>types.includes(j.type)&&(!destination||destination===j.destination))
+      .map(j=>({...j,jobLead:s.recommendLead(j).name}))
+      .map(job=>({job,q:s.getContractQuote(job)})).filter(({q})=>!q.blocker&&!q.illegal)
+      .map(({job,q})=>({job,net:(q.expected-q.wages-q.fuelCost-q.robotCost-q.provisionCost-q.toll)/Math.max(1,q.days)}))
+      .filter(x=>x.net>0).sort((a,b)=>b.net-a.net);
+    return choices[0]?.job??null;
+  };
+}
+
+function expand(bot,milestones,issues) {
+  const s=bot.session;
+  const base=bot.manageFleet.bind(bot);
+  let check=0;
+  bot.manageShipyard=()=>{};
+  bot.manageFleet=function(){
+    base();
+    if(s.derelict.status!=='rescued'||s.ship.travelPlan||s.ship.activeContract||s.loan.balance>0)return;
+    if(s.day>=check && s.currentSystem.yard && s.company.cash>200000 && s.fleet.length<4 &&
+        s.fleet.every(e=>e.ship.captain && e.crew.length>=e.ship.minCrew)) {
+      check=s.day+21;
+      const offers=s.getShipMarket().filter(o=>o.condition>=72&&o.price+100000<s.company.cash).sort((a,b)=>a.price-b.price);
+      for(const o of offers){
+        const r=s.buyUsedForFleet(o.id,false);
+        if(r.ok){milestones['bought'+(1+s.fleet.length)]=s.day;break;}
+        count(issues,'buy '+r.message);
+      }
+    }
+    for(const e of s.fleet){
+      if(!s.canMeetFleetShip(e)||s.recruitSystem!==s.ship.location)continue;
+      if((!e.ship.captain||e.crew.length<e.ship.minCrew)&&s.company.cash>20000){
+        const best=s.company.availableCrew.map((p,i)=>({i,score:p.attributes.command+p.attributes.engineering-p.wage/8})).sort((a,b)=>b.score-a.score)[0];
+        if(best){const r=s.hireToFleet(e.id,best.i);if(!r.ok)count(issues,'hire '+r.message);}
+      }
+      if(e.ship.captain&&!milestones['ordered'+e.id]){
+        for(const [k,v] of [['authority','sector'],['spendLimit',5000],['calls','captain'],['hold',false]]){
+          const r=s.setFleetOrder(e.id,k,v);if(!r.ok)count(issues,'orders '+r.message);
+        }
+        milestones['ordered'+e.id]=s.day;
+      }
+    }
+  };
+}
+
+function play(id){
+  const i=Math.floor(id/10),profile=profiles[id%10],seed=3727001+id*1223,archetypeId=roles[i%roles.length],specialty=friends[i];
+  const variant=['standard','no-trade','pass','seven','suite','no-port-work','fortnight','premium','no-yard','no-fleet'][i];
+  const start=newDerelictGame({seed,tiered:true,pacing:'long',difficulty:'normal',archetypeId,commandStyle:'Measured',
+    friend:{name:'Ari North',specialty,pronouns:'she'}});
+  assert.equal(start.day,1);assert.equal(start.campaignPace,'long');const bot = new Bot({snapshot:start.toSave(),seed:seed+500000,style:profile==='reckless'?'reckless':'careful',
+    ignoreWreck:profile==='skiff',trade:variant!=='no-trade',portWork:variant!=='no-port-work',passOpportunities:variant==='pass',
+    workPolicy:profile==='miner'?'recovery':['public','outlaw','survey','recovery'].includes(profile)?profile:'mixed'});
+  const s=bot.session, milestones={},issues={},path=root+'/'+id;
+  const economy={hired:0,coverFees:0,allyDays:0};
+  const meta={economy,id,profile,variant,origin:s.ship.location,startingLoan:s.loan.balance,seed,archetypeId,specialty,initial:s.company.cash,days};
+  if(profile==='miner')miner(bot,milestones);
+  if(profile==='expansion')expand(bot,milestones,issues);
+  if(profile==='freight')contractFilter(bot,['Freight','Passenger','Emergency Delivery','Courier']);
+  if(profile==='security')contractFilter(bot,['Bounty Hunt','Escort','Patrol','Pirate Hunt']);
+  if(variant==='seven'||variant==='fortnight')assert.ok(s.setCashReserveDays(variant==='seven'?7:14).ok);
+  if(variant==='suite'){
+    const sell=s.sellDerelictSalvage.bind(s);
+    s.sellDerelictSalvage=(k)=>k==='surveySuite'?{ok:false,message:'Declined by strategy'}:sell(k);
+  }
+  if(variant==='premium')bot.compareTerms=true;
+  if(variant==='no-yard')bot.manageShipyard=()=>{};
+  if(variant==='no-fleet' && profile!=='expansion')bot.manageFleet=()=>{};
+  if(['mixed','freight','survey'].includes(profile)){
+    const regular=bot.takeActions.bind(bot);
+    const front=s.uncharted.regions['cinder-veil'];
+    const trace=x=>{if(process.env.TRACE)console.log(s.day,s.ship.location,x)};
+    const op=(k,arg)=>{const r=s.outpostAction(k,arg);if(!r.ok)count(issues,r.message);return r};
+    bot.exerciseStation=true;bot.exerciseColony=true;
+    bot.takeActions=function(){
+      if(!s.ship.travelPlan&&!s.comeback.ashore&&!s.guard()){
+        if(s.company.cash>500000 && !s.companyHq.active && !s.loan.balance) s.leaseCompanyOffice(s.ship.location);
+        if(!s.powers.pact){
+          for(const id of ['consortium','union','freeholds','breakwater','tessaran','orthean','keel-syndic']){
+            if(s.factions.standing[id]>=65 && s.industrialAction('ally',id).ok)break;
+          }
+        }
+        const p=s.outposts.project;
+        if(s.powers.pact && !s.powers.pact.port && p?.station?.opened && s.company.cash>=200000){
+          s.industrialAction('repeat',s.powers.pact.id,p.port);
+        }
+      }
+      if(s.day<1826 || s.comeback.ashore || (!front.returned && s.ship.activeContract))return regular();
+      if(front.charted)milestones.charted??=s.day;
+      if(front.returned)milestones.returned??=s.day;
+
+      if(front.returned || (s.day>=2126&&!s.currentSystem.wild)){
+        if(!front.returned)return regular();
+        if(profile==='survey')return regular();
+        if(!s.outposts.project && front.surveyed['veil-basin'])op('file','veil-basin');
+        const v=s.getOutpostView().active;
+        if(v){
+          milestones.claim??=s.day;
+          if(v.station?.opened && !v.station.workshop)op('station-workshop');
+          const st=v.station;
+          if(st?.threat&&!st.threat.support && st.strength<st.threat.strength && s.company.cash>100000){
+            const q=st.cover.find(x=>!x.blocker&&x.rating+st.strength>=st.threat.strength);
+            if(q && s.industrialAction('cover',q.id,v.port,q.receipt).ok){
+              economy.hired++;economy.coverFees+=q.fee;
+            }
+          }
+          if(v.opened)milestones.base??=v.opened;
+          if(v.station?.opened)milestones.station??=v.station.opened;
+          if(v.colony?.opened)milestones.colony??=v.colony.opened;
+          if(!v.supplierCount){
+            const e=v.ships.find(h=>!h.blocker);
+            if(e)op('assign',e.id);
+          }
+          const t=v.tenders;
+          if(s.company.cash>120000 && t.cash<12000)op('tender-fund',Math.max(...t.funds));
+          for(const x of t.active.filter(x=>x.phase==='open')){
+            const b=x.bids.find(y=>!y.blocker);
+            if(b)op('tender-award',x.id+':'+b.id);
+          }
+          if((!v.supplierCount || !v.station?.opened || s.day%7===0) && t.active.length<3&&s.company.cash>120000)for(const x of t.posting.sort((a,b)=>Math.max(0,...b.lots)-Math.max(0,...a.lots))){
+            if(x.lots.length&&!t.active.some(o=>o.good===x.good) && op('tender-post',x.good+':'+Math.max(...x.lots)).ok)break;
+          }
+          if(!v.started && !v.buildBlocker)op('start');
+          if(v.station?.canPlan)op('station-plan');
+          else if(v.station && !v.station.started && !v.station.buildBlocker)op('station-build');
+          if(v.station?.started && !v.station.watch.length){
+            const e=v.ships.find(h=>!h.guardBlocker);
+            if(e)op('guard',e.id);
+          }
+          if(v.station?.opened && v.station.integrity<75&&!v.station.repairBlocker)op('station-repair');
+          if(v.colony?.canPlan)op('colony-plan');
+          else if(v.colony&&!v.colony.started&&!v.colony.readyToBuild)op('colony-build');
+          else if(v.colony && !v.colony.opened&&!v.colony.landingBlocker)op('colony-land');
+          if(v.station?.opened && !v.supplierCount && v.station.watch.length) {
+            const e=v.ships.find(h=>!h.blocker); if(e)op('assign',e.id);
+          }
+        }
+        if(s.company.cash>1000000&&s.fleet.length<3&&s.currentSystem.yard&&!s.ship.travelPlan&&!s.ship.activeContract){
+          for(const o of s.getShipMarket().filter(x=>x.condition>=80 && x.price<450000).sort((a,b)=>a.price-b.price)){
+            if(s.buyUsedForFleet(o.id,false).ok)break;
+          }
+        }
+        for(const e of s.fleet)if(!s.ship.travelPlan&&s.canMeetFleetShip(e)&&e.crew.length<e.ship.minCrew&&s.company.availableCrew.length)s.hireToFleet(e.id,0);
+        return regular();
+      }
+      function fix(){const f=s.getSurveyOptions().find(x=>['stood-chain','hook-dark'].includes(x.id)&&!x.blocker);if(f)trace(s.sweepSurvey(f.id));}
+      if(s.ship.travelPlan){fix();bot.planApproaches();return;}
+      if(s.ship.yardWork)return;
+      if(s.currentSystem.wild||s.ship.location==='slag-hook'&&s.surveyCharts.records['veil-drift']?.filed){
+        bot.territory='cinder-veil';bot.manageTerritory();bot.territory=null;trace(s.lastMessage);return;
+      }
+      if(s.ship.fuel<s.getFuelCapacity())s.refuel();
+      if(s.ship.integrity<70||s.ship.compartments.sensors<60){if(s.repairShip('ALL').ok)return;}
+      if(s.ship.location==='slag-hook' && s.surveyCharts.records['veil-drift']?.fixes.length>=2){trace(s.fileSurveyChart('veil-drift'));return}
+      // Optional paired experiment. Route a solo surveyor through the
+      // licensing desk instead of waiting for a proven service route.
+      if(process.env.SURVEY_GATE==='1' && profile==='survey' && !s.hasGateLicence()){
+        if(s.company.cash<150000)return regular();
+        if(!s.getLicenceBlocker() && s.buyGateLicence().ok)return;
+        const gate=bot.nextHopToward('kejik-gate');
+        if(!gate || !s.travel(gate).ok)return regular();
+        return;
+      }
+      const to=s.ship.location==='slag-hook'?'tern-kilns':'slag-hook';
+      const hop=bot.nextHopToward(to);
+      if(!hop){trace('no hop to '+to);return}
+      const r=s.travel(hop);trace([hop,r.message]);if(r.ok)fix();
+    };
+  }
+  let minimum=7, first=null;
+  const advance=s.advanceDay.bind(s);
+  s.advanceDay=()=>{
+    const prev=s.day;
+    const r=advance();
+    if(prev===s.day)return r;
+    if(s.powers.pact)milestones.pact??=s.day;
+    if(s.outposts.project?.station?.opened && s.powers.pact)economy.allyDays++;
+    if(s.companyHq.active)milestones.hq??=s.day;
+    if(s.fleet.length>=2)milestones.ship3??=s.day;
+    if(s.derelict.status==='rescued')milestones.rescued??=s.day;
+    if(s.day%28===1){
+      const powers=Object.values(s.powers.accounts);
+      minimum=Math.min(minimum,powers.filter(a=>a.ships).length);
+      first??=Object.keys(s.powers.accounts).find(k=>s.powers.accounts[k].settlement)??null;
+      if(powers.some(a=>a.settlement?.people))milestones.rival??=s.day;
+    }
+    if(s.day===366 || s.day%1460===1)save(path+'.progress',{id,profile,day:s.day});
+    return r;
+  };
+  const t=Date.now(),report=bot.run(days);
+  const end={elapsed:s.day-1,cash:s.company.cash,arrears:s.getWageArrears().total,defaults:s.debtRecovery.cases,
+    ships:s.fleet.length+Number(!s.comeback.ashore),station:s.outposts.project?.station?.opened, colony:s.outposts.project?.colony?.opened};
+  const flags=[...powerProblems(s),...industryProblems(s),...businessProblems(s),...report.invariantFailures.flatMap(f=>f.reasons)];
+  if(end.elapsed!==days && s.status!=='lost')flags.push('premature stop');
+  try{
+    const loaded=Game.fromSave(JSON.parse(JSON.stringify(s.toSave())));
+    assert.equal(loaded.company.cash,end.cash);
+    assert.equal(loaded.fleet.length,s.fleet.length);
+    assert.deepEqual(loaded.powers,s.powers);
+    for(const [k,a] of Object.entries(loaded.powers.accounts))
+      assert.equal(a.cash,INDUSTRIES[k].cash+a.sales-a.spending,k+' treasury');
+  }catch(err){flags.push(err.message.slice(0,450))}
+  save(path+'-end.save',s.toSave());
+  const result={...meta,end,milestones,issues,reason:s.endReason,first,minimum,flags,ms:Date.now()-t,accounts:s.powers.accounts};
+  save(path+'.json',result);
+  return [id,profile,s.day,s.company.cash,report.stopReason,flags.length,result.ms];
+}
+
+if(isMainThread){
+  assert.ok(Number.isInteger(days) && days>0);
+  const concurrency=Number(process.argv[2]??5);
+  assert.ok(Number.isInteger(concurrency) && concurrency>0);
+  fs.mkdirSync(root,{recursive:true});
+  const ids=(process.argv.length>5?process.argv.slice(5).map(Number):Array.from({length:100},(_,i)=>i)).filter(id=>!fs.existsSync(root+'/'+id+'.json'));
+  assert.ok(ids.every(id=>Number.isInteger(id) && id>=0 && id<100));
+  assert.equal(ids.length,new Set(ids).size);
+  function next(){
+    const id=ids.shift();if(id==null)return;
+    const worker=new Worker(new URL(import.meta.url),{workerData:id,argv:process.argv.slice(2)});
+    worker.on('message',msg=>{
+      console.log(new Date().toISOString(),...msg);
+      if(msg[5])process.exitCode=1;
+    });
+    worker.on('error',err=>{console.error('Run',id,err);fs.writeFileSync(root+'/'+id+'.error',err.stack);process.exitCode=1;});
+    worker.on('exit',next);
+  }
+  for(let j=0;j<concurrency;j++)next();
+}else parentPort.postMessage(play(workerData));
+
+function miner(bot,milestones) {
+  const s=bot.session,site='ember';
+  const regular = bot.takeActions.bind(bot);
+
+  const trace = (...args)=> { if (process.env.TRACE_MINE) console.error(s.day,...args); };
+  bot.manageFleet = bot.manageService = bot.manageShipyard = ()=>{};
+  const claim = ()=>s.mining.claims[site];
+  let attempts=0;
+  bot.takeActions = function () {
+    const {ship,company} = s;
+    if (milestones.assigned || s.day<120 || s.day>1500 || ship.travelPlan || ship.activeContract ||
+        ship.yardWork || s.loan.balance>0 || (!s.fleet.length && company.cash<95000) || attempts>=180) return regular();
+    attempts++;
+    function go(to) {
+      if (ship.fuel<60) s.refuel();
+      const hop=bot.nextHopToward(to);
+      if (!hop || !s.travel(hop).ok) return regular();
+    }
+    if (!claim()?.permit) {
+      if (!s.hasGateLicence()) {
+        if (company.cash<250000) return regular();
+        if (ship.location!=='kejik-gate') return go('kejik-gate');
+        const licence=s.buyGateLicence();
+        trace(licence.message);
+        if (!licence.ok) return regular();
+      }
+      const port='ember-wells';
+      if (ship.location!==port) return go(port);
+      if (!claim() && ship.compartments.sensors<55 && s.repairShip('SENSORS').ok) return;
+      if (claim()?.scan>s.day) return;
+      if (ship.fuel<10) s.refuel();
+      const result=s.miningAction(claim()?'claim':'survey',site);
+      trace(result.message);
+      if (!result.ok) return regular();
+      if (claim()?.permit) milestones.claim=s.day;
+      return;
+    }
+    if (!s.fleet.length) {
+      const yard='bellows-station';
+      if (ship.location!==yard) return go(yard);
+      for (const l of s.getShipMarket().filter(l=>l.price+55000<company.cash && l.condition>=65 &&
+        ['light','medium','heavy'].includes(SHIP_CLASSES[l.classId].design.frame)).sort((a,b)=>a.price-b.price)) {
+        const result=s.buyUsedForFleet(l.id,false);
+        trace(l.classId,result.message);
+        if (result.ok) { Object.assign(milestones,{bought:s.day,hull:l.classId,price:l.price}); break; }
+      }
+      if (!s.fleet.length) return regular();
+    }
+    const e=s.fleet[0];
+    if (!e.ship.modules.includes('mining-rig')) {
+      const result=s.fleetModuleAction('install',e.id,'mining-rig');
+      trace(result.message);
+      if (!result.ok) return regular();
+    }
+    if (!e.ship.captain) {
+      const pool=company.availableCrew.map((c,i)=>({i,c})).sort((a,b)=>b.c.attributes.command-a.c.attributes.command);
+      for (const {i} of pool) if (s.hireToFleet(e.id,i).ok) break;
+      if (!e.ship.captain) { trace('No recruit'); return; }
+    }
+    const order=s.miningAction('assign',site,e.id);
+    trace(order.message);
+    if (!order.ok) return;
+    milestones.assigned=s.day;
+    const must=r=>assert.ok(r.ok,r.message);
+    must(s.setFleetOrder(e.id,'authority','sector'));
+    must(s.setFleetOrder(e.id,'spendLimit',5000));
+    must(s.setFleetOrder(e.id,'calls','captain'));
+    must(s.setCashReserveDays(7));
+    must(s.miningAction('fleet-cover',site));
+    must(s.miningAction('buyer',site,'furnace-nine'));
+    must(s.miningAction('policy',site,'flex'));
+  };
+}

@@ -14715,6 +14715,146 @@ function industrialAlly(g,id='consortium'){
   return g.powers.accounts[id];
 }
 
+import { powerDay as runPowerDay, powerProblems as checkPowers } from '../src/engine/PowerIndustry.js';
+import { readSettlement as readTown, bidScore as landOffer } from '../src/engine/RivalSettlement.js';
+import { CONCESSION as townRules } from '../src/data/powerIndustry.js';
+
+function rivalTown(){
+  const g=contestedSite();
+  const a=g.powers.accounts.consortium;
+  a.settlement=readTown(a.settlement);
+  a.stock=88;
+  g.factions.standing.consortium=55;
+  return g;
+}
+function runPowerMonth(g){
+  g.day=(g.powers.round+1)*28+1;
+  runPowerDay(g);
+}
+
+test('RS1 the landing party pays wages, buys real goods and never revisits the same month',()=>{
+  const g=rivalTown(),a=g.powers.accounts.consortium,c=a.settlement;
+  const home=g.market.stations['halvorsen-deep'];
+  const before=a.cash-a.sales+a.spending;
+  c.stores={food:0,water:0,parts:0,medicine:0};
+  const food=home.food.stock, cash=g.company.cash;
+  const flight=g.rng.getState();
+  runPowerMonth(g);
+  assert.ok(home.food.stock<food);
+  assert.ok(c.paid>0 && c.spent>c.paid);
+  assert.equal(g.company.cash,cash);
+  assert.equal(a.cash-a.sales+a.spending,before);
+  assert.deepEqual(g.rng.getState(),flight);
+  const after=JSON.stringify(g.powers);
+  runPowerDay(g);
+  assert.equal(JSON.stringify(g.powers),after);
+  assert.deepEqual(checkPowers(g),[]);
+});
+
+test('RS2 a dry home port causes illness, resignations and abandonment while the industrial fleet remains solvent',()=>{
+  const g=rivalTown(),a=g.powers.accounts.consortium,c=a.settlement;
+  const port=c.port;
+  c.stores.water=0;
+  for(let i=0;i<10 && a.settlement;i++){
+    g.market.stations['halvorsen-deep'].water.stock=0;
+    runPowerMonth(g);
+    if(!i)assert.ok(c.missing.includes('water') && c.health<90);
+  }
+  assert.equal(a.failures,1);
+  assert.ok(c.resignations>0);
+  assert.equal(a.settlement,null);
+  assert.ok(a.cash>0 && a.ships>0 && a.retry>g.day);
+  assert.ok(g.outposts.races[port].claimed);
+  assert.equal(checkPowers(g).length,0);
+  const copy=roundTrip(g);
+  assert.equal(copy.powers.accounts.consortium.retry,a.retry);
+  assert.equal(copy.powers.accounts.consortium.failures,1);
+});
+
+test('RS3 insolvency leaves claims after abandonment and no new territory or free ship',()=>{
+  const g=rivalTown(),a=g.powers.accounts.consortium;
+  a.cash=0;a.ships=0;a.stock=0;
+  for(let i=0;i<10;i++)runPowerMonth(g);
+  assert.equal(a.settlement,null);
+  assert.equal(a.cash,0);
+  assert.ok(a.claims>0);
+  assert.equal(a.ships,0);
+  assert.equal(a.reliefUsed,0);
+});
+
+test('RS4 major charters reduce overhead only for a finite number of difficult rounds',()=>{
+  const g=rivalTown(),a=g.powers.accounts.union;
+  const charge=()=>{
+    a.cash=42000;a.offices=0;a.ships=1;a.stock=0;
+    const before=a.spending;
+    runPowerMonth(g);
+    return a.spending-before;
+  };
+  a.reliefUsed=townRules.charters.union-1;
+  const discounted=charge();
+  assert.equal(a.reliefUsed,townRules.charters.union);
+  const normal=charge();
+  assert.equal(normal-discounted,townRules.rebate);
+  assert.equal(a.reliefUsed,townRules.charters.union);
+  assert.equal(roundTrip(g).powers.accounts.union.reliefUsed,a.reliefUsed);
+});
+
+test('RS5 settlement data migrates, invalid capacities and duplicate concessions cannot survive loading',()=>{
+  const g=rivalTown(),raw=g.toSave();
+  const c=raw.powers.accounts.consortium.settlement;
+  c.staff=999;c.stores.food=-99;c.health=Infinity;c.arrears=-900;c.missing=['food','arms','food'];
+  raw.powers.accounts.freeholds.settlement={...c};
+  const restored=GameSession.fromSave(raw),a=restored.powers.accounts.consortium;
+  assert.equal(a.settlement.stores.food,0);
+  assert.equal(a.settlement.arrears,0);
+  assert.deepEqual(a.settlement.missing,['food']);
+  assert.ok(a.settlement.staff<=48);
+  assert.equal(restored.powers.accounts.freeholds.settlement,null);
+  assert.deepEqual(checkPowers(restored),[]);
+  const legacy=roundTrip(contestedSite());
+  assert.equal(legacy.powers.accounts.consortium.settlement.people,20);
+  assert.deepEqual(legacy.powers.accounts.consortium.settlement.stores,townRules.landing);
+});
+
+test('RS6 relief lots require the correct berth, stock and quote and cannot pay twice',()=>{
+  const g=rivalTown(),a=g.powers.accounts.consortium,c=a.settlement;
+  c.stores.food=0;
+  const quote=()=>g.getIndustrialView().powers.consortium.lots.find(l=>l.good==='food');
+  const lot=quote();
+  const sell=(token=lot.receipt)=>g.industrialAction('settlement','consortium','food',token);
+  assert.equal(sell().ok,false);
+  g.ship.location=c.port;
+  assert.equal(sell().ok,false);
+  g.market.hold.food={qty:lot.units,cost:lot.units*40};
+  assert.equal(sell('stale').ok,false);
+  const buyer=a.cash,seller=g.company.cash;
+  a.cash=0;
+  assert.equal(sell().ok,false);
+  a.cash=buyer;
+  assert.equal(sell().ok,true);
+  assert.equal(sell().ok,false);
+  assert.equal(quote(),undefined);
+  assert.equal(a.cash,buyer-lot.price);
+  assert.equal(g.company.cash,seller+lot.price);
+  assert.equal(c.stores.food,lot.units);
+  assert.equal(g.market.hold.food,undefined);
+  assert.equal(roundTrip(g).powers.accounts.consortium.settlement.stores.food,lot.units);
+});
+
+test('RS7 reserve bids are deterministic, money is capped and an exhausted colony cannot send guards',()=>{
+  const g=rivalTown(),a=g.powers.accounts.consortium;
+  const value=()=>landOffer(g,'consortium','veil-ridge');
+  a.cash=1000000;
+  const bid=value();
+  a.cash=50000000;
+  assert.equal(bid,value());
+  a.settlement.arrears=120;
+  const p=g.outposts.project;
+  p.station.threat={rival:'Red Winch Recovery',due:g.day+5,strength:49};
+  const offer=g.getOutpostView().active.station.cover.find(b=>b.id==='consortium');
+  assert.match(offer.blocker,/local relief/);
+});
+
 test('PI1 early and corrupt saves recover without spending or an invented treaty',()=>{
   const g=newTestGame(),raw=g.toSave(),cash=g.company.cash;
   delete raw.powers;

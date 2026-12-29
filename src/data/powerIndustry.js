@@ -19,3 +19,15 @@ export const POLICY = {
   cover: { allied: 2600, standard: 4200, launch: 1800, stock: 6, travel: 3 },
   armistice: 180, inventory: 160, dockCapacity: 36
 };
+
+// Costs are per 28-day industrial round. The original concession price
+// includes a landing party, provisions and one period of contingency stock.
+export const CONCESSION = {
+  goods: ['food','water','medicine','parts'],
+  landing: {food:8, water:8, medicine:2, parts:4},
+  residents:200, workers:48, baseStaff:8, floor:6, wage:145,
+  upkeep:1300, hiring:260, relief:550, cooling:6, population:18,
+  // Established powers have limited relief on their home operating costs.
+  // They still owe the full cost of every frontier payroll and shipment.
+  charters:{union:12,consortium:8,orthean:12}, rebate:4000
+};

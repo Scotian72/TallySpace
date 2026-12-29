@@ -309,6 +309,14 @@ export function sell(s, good, qty) {
 export function deliverGoods(s, good, qty, total) {
   const station = s.ship.location;
   s.market.stations[station][good].stock += qty;
+  const sale=settleCargoSale(s,good,qty,total);
+  if (tagOf(station, good) === 'needs') Factions.onRelief(s, station, qty);
+  see(s, station);
+  return sale;
+}
+
+// Caller validates the load and credits exactly one receiving inventory.
+export function settleCargoSale(s,good,qty,total) {
   const h = s.market.hold[good];
   const basis = Math.round(h.cost * qty / h.qty);
   h.qty -= qty;
@@ -318,8 +326,6 @@ export function deliverGoods(s, good, qty, total) {
   bookFlagshipFinance(s, { tradeSell: total });
   const tr = s.stats.trade ?? {};
   s.stats.trade = { ...tr, sold: (tr.sold ?? 0) + total, profit: (tr.profit ?? 0) + total - basis, best: Math.max(tr.best ?? 0, total - basis) };
-  if (tagOf(station, good) === 'needs') Factions.onRelief(s, station, qty);
-  see(s, station);
   return { total, avg: Math.round(total / qty), profit: total - basis };
 }
 

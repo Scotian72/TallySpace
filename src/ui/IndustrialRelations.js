@@ -1,6 +1,7 @@
 import { formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { FACTIONS } from '../data/factions.js';
-import { POLICY as R } from '../data/powerIndustry.js';
+import { POLICY as R, CONCESSION } from '../data/powerIndustry.js';
+import { demands, distressed } from '../engine/RivalSettlement.js';
 import { systemById } from '../data/systems.js';
 import { COMPANY_SITE } from '../data/companyDevelopment.js';
 
@@ -48,8 +49,32 @@ export function industrialDesk(s,v,esc){
   </section>`;
 }
 
+function localReport(s,id,a){
+  const c=a.settlement;
+  if(!c)return '';
+  if(!c.people)return `<p>${place(c.port)} · landing scheduled for day ${c.filed+R.settlementDays}</p>`;
+  const need=demands(c);
+  const due=(s.powers.round+1)*R.period+1;
+  const condition=distressed(c)?'Relief needed':c.missing.length?'Shortages':a.lots.length?'Low reserves':'Supplied';
+  return `<section class="settlement-intel">
+    <h4><button class="link-btn" type="button" data-action="plot-supply-port" data-arg="${c.port}">${systemById[c.port].name}</button> · ${c.people} settlers</h4>
+    <p class="${condition==='Supplied'?'good':'bad'}">${condition} · next review day ${due}</p>
+    <p>${c.staff} workers · morale ${c.morale}% · health ${c.health}%</p>
+    ${c.arrears?`<p class="bad">${money(c.arrears)} in unpaid wages</p>`:''}
+    ${c.missing.length?`<p>Last shortage · ${c.missing.join(', ')}</p>`:''}
+    <details ${a.lots.length?'open':''}><summary>Supplies and accounts</summary>
+    <p class="subtext">Stores / needs for ${R.period} days</p>
+    <div class="rival-stores">${CONCESSION.goods.map(g=>`<div class="${c.stores[g]<need[g]?'bad':''}">${g}<strong>${c.stores[g]} / ${need[g]}</strong></div>`).join('')}</div>
+    ${a.lots.length?`<p>Deliver from your flagship at ${place(c.port)}. Offers change with stock. No advance.</p>
+    ${a.lots.map(l=>`<div class="controls">${button('settlement',id,'Sell '+l.units+' '+l.good+' · '+money(l.price),l.good+'|'+l.receipt,l.blocker)}
+      ${l.blocker?`<small>${l.blocker}</small>`:''}</div>`).join('')}`:''}
+    <p class="subtext">Since landing · ${signed(c.earned-c.spent)} after local costs · ${money(c.paid)} in wages paid · ${c.resignations} resignations · ${c.lost} supply loads lost</p>
+    </details>
+  </section>`;
+}
+
 export function powerCard(s,v,f,esc){
-  const a=v.powers[f.id],c=a.settlement;
+  const a=v.powers[f.id];
   const label=a.spec.cargo==='metals'?'ore':a.spec.cargo;
   return `<div class="power-book">
     <strong>${a.spec.trade}</strong> · ${place(a.spec.home)}
@@ -60,7 +85,8 @@ export function powerCard(s,v,f,esc){
       <div><dt>Inventory</dt><dd>${a.stock} ${label}</dd></div>
     </dl>
     <p>${esc(a.decision)} · ${a.wins} orders won</p>
-    ${c?`<p>${place(c.port)} · ${c.people?c.people+' settlers':'settlers expected day '+(c.filed+R.settlementDays)}</p>`:''}
+    ${localReport(s,f.id,a)}
+    ${a.failures?`<p class="subtext">Settlements abandoned · ${a.failures}${a.retry>s.day?' · next bid from day '+a.retry:''}${a.claims?' · '+money(a.claims)+' owed to former staff':''}</p>`:''}
     ${a.truce>=s.day?'<p>Ceasefire through day '+a.truce+'</p>':''}
     ${v.pact?.id===f.id?`<p class="good">Industrial ally · ${a.supplied} units supplied · ${a.built} hulls purchased for ${money(a.delivered)}</p>`:
       !a.ships?'<p>Industrial fleet suspended</p>':f.standing<R.pactAt?`<p class="subtext">Alliance at ${R.pactAt} standing · supplies ${a.spec.cargo}</p>`:

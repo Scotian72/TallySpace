@@ -2812,10 +2812,12 @@ export default class UIController {
       const race = site.race;
       const held = owned.some(({ port }) => port === site.port);
       const sponsor = Object.entries(s.powers.accounts).find(([,a])=>a.settlement?.port===site.port);
-      const owner = held ? 'Your company holds this site.' : race?.claimed ? `${race.rival} registered the claim.${sponsor?' '+FACTIONS[sponsor[0]].label+' · '+(sponsor[1].settlement.people?sponsor[1].settlement.people+' settlers':'building settlement'):''}`
+      const town = sponsor?.[1].settlement;
+      const owner = held ? 'Your company holds this site.' : race?.claimed ? `${race.rival} registered the claim.${town?' '+FACTIONS[sponsor[0]].label+' · '+(town.people?town.people+' settlers · '+town.staff+' workers · health '+town.health+'%':'building settlement'):' No active settlement.'}`
         : race ? `${race.rival} can file on day ${race.due}.` : 'No rival filing reported.';
       return `<li><button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(site.port)}">${esc(site.name)}</button> · ${esc(site.region)}
         <p>${esc(owner)} ${site.survey ? `Surveyed day ${site.survey.day}.` : 'Survey from orbit to assess the site.'}</p>
+        ${town?.missing?.length ? `<p class="bad">Last shortage · ${esc(town.missing.join(', '))}. Check Factions for local orders.</p>` : ''}
         ${site.survey ? `<p class="subtext">${site.build.metals} metals for construction · ${site.waterPerDay ? `${site.waterPerDay} water produced per working day` : 'water imported'} · ${site.drinking} water used per day</p>
           ${!held && !race?.claimed ? control('file|' + site.port, `File claim at ${site.name} · ${money(filing)}`, site.blocker) : ''}
           ${!held && !race?.claimed && site.blocker ? `<p class="subtext">${esc(site.blocker)}</p>` : ''}` : ''}</li>`;

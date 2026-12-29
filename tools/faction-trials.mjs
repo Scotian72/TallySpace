@@ -6,6 +6,7 @@ import { FACTION_IDS } from '../src/data/factions.js';
 import { powerDay, powerProblems, issueMaterials } from '../src/engine/PowerIndustry.js';
 import { COMPANY_SITE } from '../src/data/companyDevelopment.js';
 
+import {normalStock} from '../src/engine/Trade.js';
 import { INDUSTRIES } from '../src/data/powerIndustry.js';
 const n=Number(process.argv[2]??100);
 for(const alliance of [false,true]){
@@ -23,6 +24,9 @@ for(const alliance of [false,true]){
     }
     for(let period=1;period<=260;period++){
       s.day=period*28+1;
+      // The calendar skips market drift here. Restore normal availability.
+      for(const {home} of Object.values(INDUSTRIES))
+        for(const good of ['food','water','parts','medicine'])s.market.stations[home][good].stock=normalStock(home,good);
       powerDay(s);
       if(alliance){
         // Model a yard using one lot per period. Settle each delivery.

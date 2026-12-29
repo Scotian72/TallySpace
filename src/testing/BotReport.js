@@ -142,7 +142,7 @@ export function finalizeBotReport(report, session) {
     workDays: outpost?.workDays ?? 0, spending: outpost?.spending ?? 0, rivalClaims: Object.values(session.outposts.races).filter(({ claimed }) => claimed).length };
   const station = outpost?.station;
   const powers = Object.values(session.powers.accounts);
-  report.industrial = { partner:session.powers.pact?.id ?? 'none', active:powers.filter(a=>a.ships).length,
+  report.industrial = { closures:powers.reduce((n,a)=>n+a.failures,0), shortMonths:powers.reduce((n,a)=>n+a.shortMonths,0), partner:session.powers.pact?.id ?? 'none', active:powers.filter(a=>a.ships).length,
     settlements:powers.filter(a=>a.settlement?.people).length, supplied:powers.reduce((n,a)=>n+a.supplied,0),
     sold:powers.reduce((n,a)=>n+a.built,0) };
   const yards = Object.values(session.designOffice.yards);
