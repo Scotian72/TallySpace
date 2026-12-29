@@ -52,6 +52,7 @@ import { armourFactor, maxStores, pointDefense, stores } from '../src/engine/Fli
 import { consumeVoyageStores } from '../src/engine/VoyageStores.js';
 import { OUTPOST_RULES } from '../src/data/frontierOutpost.js';
 import { STATION_RULES } from '../src/data/frontierStation.js';
+import { forecastSurface } from '../src/engine/FrontierColony.js';
 import { COLONY_DISTRICTS, COLONY_RULES } from '../src/data/frontierColony.js';
 import { traits as TRAIT_LIST } from '../src/data/traits.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
@@ -11396,12 +11397,179 @@ test('CL2 shortages hurt surface health and materials hurt maintenance, then boo
   assert.equal(game.outposts.project.colony.sold, sale.units);
 });
 
+function gridColony() {
+  const g=stationForColony();
+  buildSurface(g);
+  play(g,COLONY_RULES.landing.days);
+  const c=g.outposts.project.colony;
+  Object.assign(c.stock,COLONY_RULES.surface);
+  g.company.cash+=100000;
+  return g;
+}
+
+function stockedDays(g,n) {
+  for (let i=0;i<n;i++) {
+    const p=g.outposts.project;
+    Object.assign(p.stores, g.getOutpostView().active.target);
+    Object.assign(p.colony.stock,COLONY_RULES.surface);
+    play(g,1);
+  }
+}
+
+const town = g => g.getOutpostView().active.colony.zoning;
+const siteAt = (g,id) => town(g).plots.find(p=>p.id===id);
+
+test('UG1 shared rights of way take material, cash and time and can be severed upstream',()=>{
+  let g=gridColony();
+  const order=(v)=>g.outpostAction('colony-line',v);
+  const c=g.outposts.project.colony, cash=g.company.cash;
+  assert.equal(town(g).plots.length,24);
+  for(const bad of ['F4:all','A1:power','B3:constructor','B3:water:extra','Z9:all']) assert.equal(order(bad).ok,false);
+  c.stock.parts=0;
+  assert.equal(order('B3:power').ok,false);
+  c.stock.parts=14;
+  assert.equal(g.company.cash,cash);
+  assert.ok(order('B3:all').ok);
+  assert.equal(g.company.cash,cash-1600);
+  assert.equal(c.stock.metals,12);
+  assert.equal(c.stock.parts,12);
+  assert.equal(order('B3:water').ok,false);
+  assert.equal(g.outpostAction('colony-district','B3:mine').ok,false);
+  g=roundTrip(g);
+  assert.equal(siteAt(g,'B3').link.pending.length,3);
+  play(g,1);
+  assert.equal(siteAt(g,'B3').link.live.length,3);
+  assert.ok(order('C3:water').ok);
+  play(g,1);
+  assert.ok(order('B3:water').ok);
+  assert.deepEqual(siteAt(g,'B3').link.live,['road','power']);
+  assert.equal(siteAt(g,'C3').link.live.length,0);
+  assert.ok(order('B3:water').ok);
+  play(g,1);
+  assert.deepEqual(siteAt(g,'C3').link.live,['water']);
+});
+
+test('UG2 a working neighbourhood earns permanent beds and loses approval when cut off',()=>{
+  let g=gridColony();
+  const c=g.outposts.project.colony;
+  c.population=24;
+  assert.ok(g.outpostAction('colony-district','C1:housing').ok);
+  Object.assign(c.stock,COLONY_RULES.surface);
+  assert.ok(g.outpostAction('colony-district','B1:farm').ok);
+  stockedDays(g,11);
+  assert.equal(siteAt(g,'C1').home.rank,1);
+  assert.ok(g.outpostAction('colony-line','C1:water').ok);
+  const approval=c.approval;
+  stockedDays(g,2);
+  assert.ok(c.approval<approval);
+  assert.equal(siteAt(g,'C1').home.days,7);
+  assert.ok(g.outpostAction('colony-line','C1:water').ok);
+  stockedDays(g,14);
+  g=roundTrip(g);
+  assert.equal(siteAt(g,'C1').home.beds,20);
+  assert.equal(g.getOutpostView().active.colony.capacity,54);
+});
+
+test('UG3 sunward power restores industry, mines consume a finite seam and feed local processors',()=>{
+  let g=gridColony();
+  const c=g.outposts.project.colony;
+  c.population=32;
+  const build=(value)=>{
+    Object.assign(c.stock,COLONY_RULES.surface);
+    assert.ok(g.outpostAction('colony-district',value).ok,value);
+  };
+  assert.equal(g.outpostAction('colony-district','A1:mine').ok,false);
+  build('A3:mine');
+  build('A4:foundry');
+  stockedDays(g,8);
+  build('A1:water');
+  build('A2:water');
+  stockedDays(g,5);
+  assert.equal(siteAt(g,'A4').link.stop,'Power shortage');
+  build('B1:solar');
+  stockedDays(g,5);
+  assert.equal(town(g).power.available,22);
+  assert.ok(siteAt(g,'A4').staffed);
+  assert.ok(g.outpostAction('colony-pause','A3').ok);
+  assert.equal(siteAt(g,'A3').link.stop,'Paused');
+  assert.ok(g.outpostAction('colony-pause','A3').ok);
+  assert.ok(g.outpostAction('colony-line','A3:road').ok);
+  assert.match(siteAt(g,'A4').link.stop,/road/);
+  assert.ok(g.outpostAction('colony-line','A3:road').ok);
+  const before=c.grid.mined.A3;
+  const cyclesBefore=siteAt(g,'A4').industry.runs;
+  for(let i=0;i<4;i++){
+    Object.assign(c.stock,{metals:0,parts:6,water:40,medicine:14,food:42});
+    play(g,1);
+  }
+  assert.ok(c.grid.mined.A3>before);
+  assert.ok(c.oreUsed>=8 && c.localYield.metals>0);
+  const ledger=siteAt(g,'A4').industry;
+  assert.ok(ledger.runs>cyclesBefore && ledger.made.metals>0);
+  assert.equal(ledger.consumed,8*ledger.runs);
+  assert.deepEqual(siteAt(roundTrip(g),'A4').industry,ledger);
+  const remaining=siteAt(g,'A3').link.remaining;
+  assert.ok(g.outpostAction('colony-clear','A3').ok);
+  g=roundTrip(g);
+  assert.equal(siteAt(g,'A3').link.remaining,remaining);
+});
+
+test('UG6 planning the next three weeks leaves real deposits, production and housing unchanged',()=>{
+  const game=gridColony();
+  const p=game.outposts.project;
+  const c=p.colony;
+  c.population=26;
+  const caps=game.getOutpostView().active.target;
+  Object.assign(p.stores,caps);
+  for (const order of ['B1:farm','C1:housing','A3:mine','A4:workshop']) {
+    Object.assign(c.stock,COLONY_RULES.surface);
+    assert.ok(game.outpostAction('colony-district',order).ok);
+    if(order==='C1:housing') stockedDays(game,5);
+  }
+  c.stock.metals=2;
+  c.stock.parts=7;
+  const initial=JSON.stringify(c);
+  const first=forecastSurface(game,p,[],caps);
+  assert.deepEqual(first,forecastSurface(game,p,[],caps));
+  game.getOutpostView();
+  assert.equal(JSON.stringify(c),initial);
+  stockedDays(game,7);
+  assert.equal(c.grid.mined.A3,12);
+  assert.equal(c.districts.A3.made.ore,12);
+});
+
+test('UG5 exhaustion limits the final lift and clearing a shaft does not replenish it',()=>{
+  const g=gridColony();
+  const c=g.outposts.project.colony;
+  assert.ok(g.outpostAction('colony-district','A3:mine').ok);
+  const deposit=siteAt(g,'A3').link.remaining;
+  c.grid.mined.A3=deposit-3;
+  c.nextQuarry=g.day+10;
+  const before=c.produced;
+  stockedDays(g,7);
+  assert.equal(c.produced,before+3);
+  assert.equal(siteAt(g,'A3').link.stop,'Vein exhausted');
+  assert.ok(g.outpostAction('colony-clear','A3').ok);
+  assert.match(roundTrip(g).outpostAction('colony-district','A3:mine').message,/unworked/);
+});
+
+test('UG4 earlier saves gain connected services without losing remote housing',()=>{
+  const g=gridColony();
+  const c=g.outposts.project.colony;
+  delete c.grid;
+  c.districts.D4={type:'housing',started:g.day};
+  const saved=roundTrip(g);
+  assert.equal(siteAt(saved,'D4').link.live.length,3);
+  assert.equal(siteAt(saved,'D4').home.days,0);
+  assert.deepEqual(roundTrip(saved).outposts.project.colony.grid,saved.outposts.project.colony.grid);
+});
+
 test('CL3 districts reserve real materials and construction crews, then complete after reload', () => {
   let game = stationForColony();
   buildSurface(game);
   play(game, COLONY_RULES.landing.days);
   for (let i = 0; i < 14; i++) {
-    const choice = game.getOutpostView().active.colony.zoning.plots.find(({ id }) => id === 'C1').options[0];
+    const choice = game.getOutpostView().active.colony.zoning.plots.find(({ id }) => id === 'C1').options.find(option => option.type === 'housing');
     if (!choice.blocker) break;
     Object.assign(game.outposts.project.stores, game.getOutpostView().active.target);
     play(game, 1);

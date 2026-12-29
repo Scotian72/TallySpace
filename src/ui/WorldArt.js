@@ -399,8 +399,34 @@ export function districtTile(site, melt) {
     d(light,18,11,12,12);
     d('#be3750',22,12,4,10);
     d('#be3750',19,15,10,4);
+  }else if(kind==='solar'){
+    for(const x of [6,25])for(const y of [6,18]){
+      d(shadow,x,y+2,17,10);
+      d('#b5d6e8',x,y,16,9);
+      for(let i=0;i<3;i++)for(let j=0;j<2;j++){
+        d('#234998',x+1+5*i,y+1+4*j,4,3);
+        d('#69cfe2',x+1+5*i,y+1+4*j,3);
+      }
+    }
+  }else if(kind==='mine'){
+    for(let i=0;i<4;i++)d(['#472f38','#925444','#362b3e','#130f24'][i],4+i*3,12+i*2,39-i*6,18-i*4);
+    art+=flush();
+    for(let j=0;j<18;j++){
+      d('#fdac54',15-Math.floor(j/5),5+j,2);
+      d('#ffd78e',23+Math.floor(j/5),5+j,2);
+      if(j%4===0)d('#d67a4a',15,5+j,10);
+    }
+    d(shadow,12,3,26,4);
+    d('#ffe572',13,3,24,2);
+    d(light,33,6,1,10);
+    d('#ffa942',30,15,7,4);
+    module(29,23,13,6,'#ffbf6a');
   }else if(kind==='housing'){
-    module(8,9,25,10,'#ffc76c');
+    if(site.home?.rank>=1) module(23,5,17,16,'#ffefa6');
+    if(site.home?.rank===2){
+      module(5,4,14,22,'#90ffde');
+      module(5,12,14,13,'#ffee8d');
+    }else module(8,9,25,10,'#ffc76c');
     module(15,17,25,10,'#ffe785');
   }else{
     for(const x of kind==='foundry'?[11,18,25]:[11]){
@@ -410,7 +436,7 @@ export function districtTile(site, melt) {
     }
     module(8,17,30,10,'#ffa254');
   }
-  if(site.fault || (site.active && !site.staffed && kind!=='housing')){
+  if(site.fault || (site.active && !site.staffed)){
     art+=flush();
     d(shadow,37,0,11,12);
     d(site.fault?'#ff8269':'#ffd777',41,2,3,5);

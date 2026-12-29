@@ -1,0 +1,91 @@
+import { districtTile } from './WorldArt.js';
+import { formatTallies as money } from '../currency.js';
+
+const inks = {road:'#ffe094',power:'#ff9c57',water:'#65efff'};
+const layers = {city:'Town',road:'Roads',power:'Power',water:'Water'};
+const names = {recycler:'Reclaim',growbeds:'Grow beds',cistern:'Cistern',yeast:'Vats',foundry:'Foundry',
+  water:'Water',solar:'Solar',mine:'Mine',workshop:'Workshop'};
+const ranks = ['Housing','Block','Centre'];
+const has = (p,k) => p.link.installed.includes(k);
+
+// Keep lines aligned across plot boundaries, including on fractional-width mobile tiles.
+function overlay(p,plots,layer) {
+  const k=layer==='city'?'road':layer;
+  if(!has(p,k)) return '';
+  const pending=p.link.pending.includes(k);
+  const color=pending?'#fff':p.link.live.includes(k)?inks[k]:'#ff6276';
+  const city=layer==='city';
+  const x=city?4:24,y=city?27:17;
+  const segments=p.link.peers.filter(id=>has(plots[id],k)).map(id=>{
+    const dx=id[1]-p.id[1],dy=id.charCodeAt(0)-p.id.charCodeAt(0);
+    return 'M'+x+' '+y+'L'+(dx===0?x:dx<0?0:48)+' '+(dy===0?y:dy<0?0:34);
+  }).join('');
+  return '<svg class="utility-run" aria-hidden="true" viewBox="0 0 48 34" shape-rendering="crispEdges">'+
+    '<path d="'+segments+'" stroke="#111a2e" stroke-width="'+(city?4:6)+'"/>'+
+    '<path d="'+segments+'" stroke="'+color+'" stroke-width="'+(city?1:3)+'"'+(pending||city?' stroke-dasharray="3 2"':'')+'/>'+
+    '<rect x="'+(x-2)+'" y="'+(y-2)+'" width="4" height="4" fill="'+color+'" stroke="#192237"/></svg>';
+}
+
+function state(p,layer) {
+  if(p.link.pending.includes(layer)) return 'Building';
+  if(p.link.live.includes(layer)) return p.id==='A1'?'Hub':'Live';
+  if(has(p,layer)) return 'Cut';
+  if(layer==='power' && p.link.draw) return 'No grid';
+  return '—';
+}
+
+export function districtMap(c,selected,layer,status,terrain) {
+  const {plots,power,used,available}=c.zoning;
+  const byId=Object.fromEntries(plots.map(p=>[p.id,p]));
+  const city=layer==='city';
+  const shortage=power.demand>power.available;
+  const offline=plots.filter(p=>p.active && (!p.staffed || p.waiting || p.fault)).length;
+  const cells=plots.map(p=>{
+    const type=p.home?ranks[p.home.rank]:names[p.type]??p.label;
+    const ground=terrain[p.terrain];
+    const caption=city?(type??({sun:'Sun',ice:c.profile.melt?'Ice':'Flats',rock:'Rock'})[p.terrain]):state(p,layer);
+    const bad=city ? p.active && (!p.staffed || p.fault || p.waiting) : caption==='Cut';
+    const label=[p.id,ground,type,status(p),city?'':caption].filter(Boolean).join(' · ');
+    return `<button type="button" class="colony-plot city-cell${bad?' city-off':''}" title="${label}" aria-label="${label}"
+      data-action="colony-plot" data-district="${p.type}" data-arg="${p.id}" aria-pressed="${selected.id===p.id}">
+      ${districtTile(p,c.profile.melt)}${overlay(p,byId,layer)}
+      <span>${p.id}${p.id==='A1'?' ★':''}</span><b>${caption}</b>${bad?'<i>!</i>':''}</button>`;
+  }).join('');
+  return `<div class="town-map" data-layer="${layer}">
+    <h4>District map <span>${c.population} / ${c.capacity} residents</span></h4>
+    <div class="town-meters"><span>Workers <b>${used}/${available}</b></span>
+    <span class="${shortage?'town-low':''}">Load <b>${power.demand}/${power.available} MW</b></span>
+    <span>Water <b>${c.stock.water}</b></span></div>
+    <div class="town-layers" role="group" aria-label="Map overlays">${Object.entries(layers).map(([id,label])=>
+    `<button type="button" data-action="town-layer" data-arg="${id}" aria-pressed="${layer===id}">${label}</button>`).join('')}</div>
+    <div class="colony-plots city-grid" role="group" aria-label="Surface plots">${cells}</div>
+    <p class="town-key">${city?'★ Landing hub · Tap a plot to build':layer==='power'?'Orange cables · '+power.used+' MW supplied':layer==='road'?'Gold roads · Connect back to A1':'Blue pipes · Routes to shared water stores'}
+    ${offline?' · '+offline+' on hold':''}</p>
+    ${shortage?`<p class="town-low">Demand exceeds generation. Add solar or pause industry. Homes have priority.</p>`:''}
+    </div>`;
+}
+
+export function services(c,plot,layer,control) {
+  const link=plot.link;
+  const rows=plot.lines.filter(q=>layer==='city'||q.kind===layer).map(q=>{
+    if (q.kind==='all'&&!q.keys.length) return '';
+    const cost=[q.metals+' metal'+(q.metals===1?'':'s'),q.parts?q.parts+' part'+(q.parts===1?'':'s'):'',money(q.cost)].filter(Boolean).join(' · ');
+    const info=link.pending.includes(q.kind)?'Due tomorrow':link.live.includes(q.kind)?'Connected':'Disconnected';
+    if (q.remove) return `<div class="line-built"><b>${q.label}</b> · ${info}
+      ${q.blocker?'':`<details><summary>Cut line</summary>
+      <p>${q.affected.length?'Cuts service to '+q.affected.join(', ')+'. ':''}No refund. Reconnection takes a day.</p>
+      ${control('colony-line|'+plot.id+':'+q.kind,'Remove '+q.label)}</details>`}</div>`;
+    return `<div>${control('colony-line|'+plot.id+':'+q.kind,'Lay '+q.label.toLowerCase(),q.blocker)}
+      <small>${q.blocker?.startsWith('Extend')?'':cost}${q.blocker?' '+q.blocker:' · 1 day'}</small></div>`;
+  }).join('');
+  return `<div class="town-works">
+    <p>${c.stock.metals} metals · ${c.stock.parts} parts · ${c.surfaceOre} ore on hand</p>
+    ${plot.terrain==='rock'?`<p>Rock seam · ${link.remaining} ore left underground</p>`:''}
+    ${rows}
+    <details><summary>Planning rules</summary>
+      <p>Connect neighbouring plots to A1. Roads allow building. Cables supply power. Pipes carry water to and from surface stores. Shared corridors leave space for a building. All services adds only missing lines.</p>
+      <p>The hub supplies ${12+c.grid.retrofit} MW. Solar adds 10 on sunward ground or 6 elsewhere. Homes and life support draw first. Disconnected homes lower approval and stop immigration.</p>
+      <p>Housing grows after 7 and 21 good days with at least 16 and 24 residents respectively. Keep a staffed farm or clinic next door, heavy industry away, the station online, health at 60%, habitat and approval at 65% or better and supplies stocked.</p>
+      <p>Mine rock for ore. Workshops and foundries hold ore back from exports. Pause a processor to release its share. Shaft mines follow the quarry switch and need at least 55% health and no shortages.</p>
+    </details></div>`;
+}

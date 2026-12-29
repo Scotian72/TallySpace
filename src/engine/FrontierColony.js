@@ -7,6 +7,7 @@ import { STATION_RULES } from '../data/frontierStation.js';
 import { GOODS } from '../data/trade.js';
 import { reserveBalance } from './CashPlan.js';
 import { holdFree, recoverCargo } from './Trade.js';
+import * as Grid from './ColonyGrid.js';
 import * as Districts from './ColonyDistricts.js';
 import { FRONTIER_COMMERCE as TRADE } from '../data/frontierCommerce.js';
 import { inboundTender } from './FrontierTenders.js';
@@ -26,7 +27,7 @@ function fresh(s) {
     nextFarm: null, nextQuarry: null, nextClinic: null, nextService: null, shortageDays: 0, shortages: [],
     quarry: true, exportEnabled: false, surfaceOre: 0, ore: 0, produced: 0, foodGrown: 0, manual: 0, sold: 0,
     buyer: R.export.budget, income: 0, lastBooked: 0,
-    districts: {}, localYield: Districts.emptyYield(), oreUsed: 0, packed: inventory(TRADE.surface), localFirst: false, isolation: null, lastWaterUse: 0 };
+    grid: Grid.loadGrid(null, {}, s.day), districts: {}, localYield: Districts.emptyYield(), oreUsed: 0, packed: inventory(TRADE.surface), localFirst: false, isolation: null, lastWaterUse: 0 };
 }
 
 export function loadColony(s, project, saved) {
@@ -42,6 +43,7 @@ export function loadColony(s, project, saved) {
   colony.opened = colony.built ? day(saved.opened, s.day) : null;
   if (colony.opened && colony.opened < colony.built) colony.opened = null;
   colony.districts = Districts.loadDistricts(saved.districts, colony.opened, s.day);
+  colony.grid = Grid.loadGrid(saved.grid, colony.districts, s.day);
   const capacity = Districts.capacity(colony, s.day);
   colony.population = colony.opened ? bounded(saved.population, capacity) : 0;
   colony.lastWaterUse = bounded(saved.lastWaterUse, Math.ceil(colony.population / 9));
@@ -176,7 +178,8 @@ export function colonyAction(s, project, action, value, note, pay) {
     return s.say(`${people} settlers booked. The landing can proceed when the station and surface are ready.`);
   }
   if (!colony.opened) return s.say('Land the founding party first.', false);
-  if (action === 'colony-district' || action === 'colony-clear')
+  if (action === 'colony-line') return Grid.order(s,colony,value,note,pay);
+  if (['colony-district','colony-clear','colony-pause'].includes(action))
     return Districts.districtOrder(s, colony, action, value, profile(project).melt, note, pay);
   if (action === 'colony-imports') {
     colony.isolation = colony.isolation ? null : { started: s.day, shortageDays: colony.shortageDays };
@@ -190,7 +193,7 @@ export function colonyAction(s, project, action, value, note, pay) {
   }
   if (action === 'colony-quarry') {
     colony.quarry = !colony.quarry;
-    return s.say(colony.quarry ? 'Surface extraction resumed.' : 'Surface extraction paused to conserve water and parts.');
+    return s.say(colony.quarry ? 'Surface extraction resumed.' : 'Quarry and shaft mining paused to conserve water and parts.');
   }
   if (action === 'colony-export') {
     colony.exportEnabled = !colony.exportEnabled;
@@ -292,7 +295,7 @@ function advanceCommunity(s, project, colony, note) {
   const pack = Boolean(project.commerce?.enabled && !colony.shortages.length);
   const pumpDown = project.incidents?.local?.kind === 'pump';
   Districts.addLocal(colony, 'water', pumpDown ? Math.floor(ground.melt / 2) : ground.melt, pack);
-  Districts.workDistricts(s, colony, daily, note, pack, pumpDown);
+  const serviceDay = Districts.workDistricts(s, colony, daily, note, pack, pumpDown);
   const clinic = s.day >= colony.nextClinic;
   const service = s.day >= colony.nextService;
   const bill = { food: daily, water: daily, ...(clinic ? { medicine: Math.ceil(colony.population / 18) } : {}), ...(service ? { parts: 1, metals: 1 } : {}) };
@@ -316,7 +319,8 @@ function advanceCommunity(s, project, colony, note) {
   colony.health = strain ? Math.max(0, colony.health - strain) : Math.min(100, colony.health + (clinicReady ? 4 : 1));
   colony.shortages = short;
   if (short.length) colony.shortageDays++;
-  Civic.populationDay(s, project, colony, Districts.capacity(colony, s.day), note);
+  const outages = Grid.grow(colony, serviceDay.network, serviceDay.assigned, note, project.online);
+  Civic.populationDay(s, project, colony, Districts.capacity(colony, s.day), note, outages);
   if (!wasShort && short.length) note(`The colony reported shortages of ${short.map((good) => GOODS[good].short.toLowerCase()).join(', ')}. Check the orbital deliveries and surface shuttle.`);
   if (wasShort && !short.length) note('Surface stocks recovered. All resident supply orders are being met.');
   if (s.day >= colony.nextFarm && stock.water >= daily + R.farm.water && colony.habitat >= 50) {
@@ -360,6 +364,9 @@ export function forecastSurface(s, project, arrivals, capacity) {
   // There are no speculative market purchases, new repairs or random events.
   const stock = { ...project.stores };
   const colony = { ...project.colony, stock: { ...project.colony.stock }, packed: { ...project.colony.packed },
+    districts: Object.fromEntries(Object.entries(project.colony.districts).map(([id,d]) =>
+      [id, { ...d, made: { ...d.made } }])),
+    grid: { ...project.colony.grid, mined: { ...project.colony.grid.mined } },
     localYield: { ...project.colony.localYield } };
   const copy = { ...project, stores: stock, colony, commerce: project.commerce
     ? { ...project.commerce, stock: { ...project.commerce.stock } } : null };
@@ -402,7 +409,7 @@ export function colonyView(s, project) {
   return { ...colony, profile: ground, bills: R, readyToBuild: assemblyBlocker(s, project), landingBlocker: landingBlocker(s, project),
     permit: s.campaignPace === 'long' && !colony.opened ? { blocker: settlementPermit(s, project),
       operatingDays: Math.min(STATION_WATCH_DAYS, project.station.operatingDays ?? 0), target: STATION_WATCH_DAYS } : null,
-    capacity: Districts.capacity(colony, s.day), zoning: colony.opened ? Districts.districtView(s, colony, ground.melt, project.incidents?.local?.kind === 'pump') : null,
+    capacity: Districts.capacity(colony, s.day), zoning: colony.opened ? Districts.districtView(s, colony, ground.melt, project.incidents?.local?.kind === 'pump', project.online, project.commerce?.enabled) : null,
     oreHeld: Math.min(colony.surfaceOre, Districts.oreReserve(colony)),
     isolationDays: colony.isolation ? s.day - colony.isolation.started : 0,
     isolationShortages: colony.isolation ? colony.shortageDays - colony.isolation.shortageDays : 0,
@@ -420,6 +427,7 @@ export function colonyProblems(project, today) {
   const shipping = sales.reduce((sum, sale) => sum + sale.units, 0);
   const escrow = sales.reduce((sum, sale) => sum + sale.value, 0);
   const invalidStores = (store, caps) => Object.entries(caps).some(([good, cap]) => !Number.isSafeInteger(store[good]) || store[good] < 0 || store[good] > cap);
+  if (!Grid.valid(colony.grid, today)) return ['Invalid colony utilities or mineral reserves'];
   if (!project.station?.opened || (colony.population && !colony.opened) || colony.population + (colony.landing?.people ?? 0) > Districts.capacity(colony, today)
     || invalidStores(colony.stock, R.surface) || invalidStores(colony.packed, TRADE.surface) || invalidStores(colony.materials, R.build) || colony.health < 0 || colony.health > 100 || colony.habitat < 30 || colony.habitat > 100
     || colony.surfaceOre > R.quarry.storage || colony.ore > R.shuttle.oreBuffer || colony.ore + colony.surfaceOre + colony.manual + colony.sold + shipping + colony.oreUsed > colony.produced

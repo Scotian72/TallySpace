@@ -1881,3 +1881,59 @@ button:hover:not(:disabled) { border-color:#85d9db; }
   .deck-controls { gap:5px; }
   .deck-zoom { min-width:46px; }
 }
+
+/* The survey grid uses a continuous 48 x 34 pixel tile beneath each button. */
+.town-map { --ink:#ffe094; background:#101c30; border:1px solid #425678; box-shadow:0 4px #050d1a; }
+.town-map[data-layer=power] { --ink:#ffad62; }
+.town-map[data-layer=water] { --ink:#65efff; }
+.town-map h4 { display:flex; flex-wrap:wrap; gap:4px; justify-content:space-between; padding:9px 8px 0; color:var(--ink); font-size:1.08rem; }
+.town-map h4 span { font-size:.87rem; color:#cdf8eb; }
+.town-meters,.town-layers { display:flex; gap:4px; padding:4px; }
+.town-meters span { flex:1; padding:4px; background:#081327; font-size:.82rem; text-align:center; color:#bdd3ec; }
+.town-meters b { display:block; color:white; font:700 .93rem/1.25 Consolas,monospace; }
+.town-meters .town-low b,.town-low { color:#ff9580; }
+.town-layers button { flex:1; min-width:0; background:#253a54; padding:4px 0; min-height:44px; font-size:clamp(.79rem,3.6vw,.95rem); }
+.town-layers button[aria-pressed=true] { color:#101c30; background:var(--ink); }
+.city-grid { display:grid; gap:0; margin-top:3px; }
+.city-grid .city-cell { display:block; position:relative; aspect-ratio:48/34; min-height:0; width:100%; padding:0; border:0; border-radius:0; overflow:hidden; background:#251e32; box-shadow:none; }
+.city-grid .city-cell svg { display:block; width:100%; height:100%; }
+.city-grid .city-cell .utility-run { position:absolute; inset:0; }
+.city-grid .city-cell::after { content:''; position:absolute; inset:0; border:1px solid #130f2490; }
+.city-grid .city-cell:hover::after { border-color:white; }
+.city-grid .city-cell[aria-pressed=true], .city-grid .city-cell:focus-visible { outline:3px solid #acffe7; outline-offset:-3px; z-index:1; }
+.city-cell span,.city-cell b,.city-cell i { position:absolute; padding:1px 3px; background:#090f21e6; color:white; pointer-events:none; font:700 clamp(.72rem,2.6vw,.95rem)/1.15 Consolas,monospace; }
+.city-cell span { top:1px; left:1px; color:#ffde91; }
+.city-cell b { right:1px; bottom:1px; font-family:"Segoe UI",system-ui,sans-serif; letter-spacing:-.025em; }
+.city-cell i { top:2px; right:2px; background:#a62b38; padding:1px 5px; }
+.city-off b { color:#ffc5a0; }
+.town-map:not([data-layer=city]) .city-cell svg:first-child { opacity:.42; }
+.town-map:not([data-layer=city]) .city-cell b { color:var(--ink); }
+.town-key { font-size:.85rem; color:var(--ink); margin:.5rem; }
+.town-low { margin:.5rem; }
+.town-works { font-size:.9rem; margin-bottom:.65rem; }
+.town-works>div { padding:.35rem 0; border-bottom:1px solid #31475d; }
+.town-works small { display:block; color:#c4d9ed; font-size:.84rem; }
+.town-works summary,.colony-plot-detail summary { color:#99ede6; padding:.6rem 0; }
+.colony-plot-detail button.btn-small { font-size:.92rem; min-height:44px; padding:6px 10px; }
+.colony-plot-detail progress { width:100%; accent-color:#80e6ac; }
+@media(min-width:1100px) {
+ .colony-districts { max-width:none; display:grid; grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr); gap:14px; align-items:start; }
+ .colony-districts>* { grid-column:1/-1; }
+ .colony-districts>.town-map { grid-column:1; }
+ .colony-districts>.colony-plot-detail { grid-column:2; margin:0; max-height:810px; overflow:auto; }
+}
+@media(max-width:530px) {
+ .colony-districts { padding:0; border:none; }
+ .city-cell b { font-size:clamp(.64rem,2.85vw,.84rem); }
+ .city-grid .city-cell { min-height:44px; }
+ .town-meters b { font-size:.83rem; }
+}
+
+.city-grid .city-cell[aria-pressed=true]::after { border:3px solid #9dffd7; }
+.city-grid .city-cell:focus-visible::after { border:3px solid white; }
+.town-works .line-built details { display:inline-block; margin-left:8px; }
+.town-works .line-built details[open] { display:block; }
+.line-built summary { padding:.25rem; }
+.mill-tally { display:grid; gap:5px; margin:10px 0; border-left:3px solid #ffbe69; padding:9px; background:#18263c; }
+.mill-tally b { color:#ffdb9a; }
+.mill-tally small { color:#bcd8ee; }

@@ -20,7 +20,8 @@ import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
 import { LONG_ROAD_CALL, LONG_ROAD_RESOLUTIONS } from '../data/longRoad.js';
 import { CASH_RESERVE_DAYS, reserveBalance } from '../engine/CashPlan.js';
 import { ITINERARY_LIMIT, pendingStops } from '../engine/DispatchItinerary.js';
-import { chartPosition, colonyHorizon, districtTile, atlasWorld } from './WorldArt.js';
+import { districtMap, services } from './DistrictMap.js';
+import { chartPosition, colonyHorizon, atlasWorld } from './WorldArt.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
 import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { systems, systemById, systemsIn } from '../data/systems.js';
@@ -305,6 +306,7 @@ export default class UIController {
     this.chartCategory = 'all';
     this.chartLookup = null;
     this.colonyPlot = null;
+    this.townLayer = 'city';
     this.personnel = { query: '', filter: 'all', posting: 'all', offset: 0, selected: null };
     this.contractLeads = new Map();
     this.commissionFilter = null;
@@ -648,6 +650,12 @@ export default class UIController {
       this.regionDirectory = arg;
       this.onAction('render');
       document.querySelector('[data-action="region-directory"]')?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === 'town-layer' && ['city','road','power','water'].includes(arg)) {
+      this.townLayer = arg;
+      this.onAction('render');
+      document.querySelector('.town-layers [aria-pressed="true"]')?.focus({ preventScroll:true });
       return;
     }
     if (action === 'colony-plot') {
@@ -3113,41 +3121,47 @@ export default class UIController {
     const status = (site) => {
       if (!site.eta) return 'Open ground';
       if (!site.active) return 'Ready day ' + site.eta;
+      if (site.link.stop) return site.link.stop;
+      if (site.waiting) return site.waiting;
       if (site.fault) return 'Circulation fault';
+      if (site.type==='solar') return 'Online';
       if (site.type === 'housing') return 'Ready';
       if (!zoning.working) return 'Habitat repairs needed';
       return site.staffed ? 'Staffed' : 'Needs workers';
     };
     const service = (model) => {
-      if (model.beds) return model.beds + ' more resident places';
+      if (model.generation) return '+' + model.generation + ' MW · road and cable';
+      if (model.beds) return model.beds + ' resident places · grows to 20';
       if (model.reclaim) return 'Recovers up to ' + model.reclaim + ' water per day from used rations · ' + model.workers + ' workers';
       const inputs = { ...(model.water ? { water: model.water } : {}), ...(model.partsUsed ? { parts: model.partsUsed } : {}),
         ...(model.ore ? { ore: model.ore } : {}) };
       const interval = model.cycle === 1 ? ' per day' : ' every ' + model.cycle + ' days';
-      return goods(model.yield) + interval + (Object.keys(inputs).length ? ' from ' + goods(inputs) : '') + ' · ' + model.workers + ' workers';
+      return goods(model.yield) + interval + (Object.keys(inputs).length ? ' from ' + goods(inputs).replace(/\b1 parts\b/g,'1 part') : '') + ' · ' + model.workers + ' workers';
     };
     const blocker = plot.options.find((model) => model.blocker && (model.type === 'housing' || model.type === 'farm'))?.blocker;
     return `<section class="colony-districts" aria-label="Colony districts">
-      <h4>District map</h4>
-      <p>${colony.population}/${colony.capacity} residents · ${colony.health}% health · ${colony.habitat}% habitat</p>
-      <p class="subtext">${zoning.used} of ${zoning.available} workers assigned. Sunward farms and water plants on ice seams yield more.</p>
-      <div class="colony-plots" role="group" aria-label="Surface plots">${zoning.plots.map((site) => `<button type="button"
-        class="colony-plot colony-plot--${esc(site.terrain === 'ice' && !colony.profile.melt ? 'rock' : site.terrain)}"
-        data-district="${esc(site.type)}" data-action="colony-plot" data-arg="${esc(site.id)}"
-        aria-pressed="${site.id === plot.id}">${districtTile(site,colony.profile.melt)}<small>${esc(site.id)} · ${esc(terrain[site.terrain])}</small>
-        <strong>${esc(({recycler:'Reclaim',growbeds:'Grow beds',cistern:'Cistern',yeast:'Vats',foundry:'Foundry',water:'Water'})[site.type] ?? site.label ?? 'Build')}</strong>${site.eta ? `<small>${esc(status(site))}</small>` : ''}</button>`).join('')}</div>
+      ${districtMap(colony,plot,this.townLayer,status,terrain)}
       <div class="colony-plot-detail">
-        <h4>Plot ${esc(plot.id)} · ${esc(plot.label ?? terrain[plot.terrain])}</h4>
-        ${plot.label ? `<p>${esc(status(plot))} · ${esc(service(plot.model))}</p><details><summary>Clear this plot</summary>
+        <h4>${esc(plot.id)} · ${esc(plot.label ?? 'Open plot')} · ${esc(terrain[plot.terrain])}</h4>
+        ${plot.home && plot.active ? `<p>${['Housing','Neighbourhood','Town centre'][plot.home.rank]} · ${plot.home.beds} beds · ${plot.home.days}/21 growth days</p>
+          <progress max="21" value="${plot.home.days}" aria-label="Neighbourhood growth"></progress>
+          <p>${esc(plot.home.reason || (plot.home.rank===2?'Fully grown':'Next expansion at '+(plot.home.days<7?7:21)+' days.'))}</p>` : ''}
+        ${plot.industry ? `<div class="mill-tally"><b>Production log · ${plot.industry.runs} ${plot.industry.runs===1?'cycle':'cycles'}</b>
+          <span>${plot.industry.consumed ? plot.industry.consumed+' ore used · ' : ''}${esc(goods(plot.industry.made))} stored</span>
+          <small>${colony.surfaceOre} ore on surface · ${colony.oreHeld} held for processing · ${colony.ore} in orbit</small></div>` : ''}
+        ${services(colony,plot,this.townLayer,control)}
+        ${plot.label ? `<p>${esc(status(plot))} · ${plot.home ? plot.home.beds+' beds' : esc(service(plot.model))}${plot.link.draw?' · '+plot.link.draw+' MW':''}</p>
+          ${plot.active && plot.paused!==undefined ? control('colony-pause|'+plot.id,plot.paused?'Resume work':'Pause work') : ''}
+          <details><summary>Clear this plot</summary>
           <p class="subtext">${esc(plot.removeBlocker ?? 'Recover half the metals and parts, up to available surface storage.')}</p>
           ${control('colony-clear|' + plot.id, 'Clear ' + plot.id, plot.removeBlocker)}</details>`
           : `${blocker ? `<p class="subtext">${esc(blocker)}</p>` : ''}
-          <ul class="colony-build-options">${plot.options.map((model) =>
-            `<li><strong>${esc(model.label)}</strong><p>${esc(service(model))}</p>
+          ${plot.link.missing.includes('road') ? '' : `<ul class="colony-build-options">${plot.options.map((model) =>
+            `<li><strong>${esc(model.label)}${model.watts?' · '+model.watts+' MW':''}</strong><p>${esc(service(model))}</p>
               <p class="subtext">${goods({ metals: model.metals, parts: model.parts })} · ${money(model.cost)} · ${model.days} days</p>
               ${control('colony-district|' + plot.id + ':' + model.type, 'Build ' + model.label, model.blocker)}
               ${model.blocker && model.blocker !== blocker ? `<p class="subtext">${esc(model.blocker)}</p>` : ''}</li>`
-          ).join('')}</ul>`}
+          ).join('')}</ul>`}`}
       </div>
       <p class="subtext">Local production recorded · ${esc(goods(colony.localYield))}</p>
       <p>${colony.isolation ? `Imports paused for ${colony.isolationDays} days · ${colony.isolationShortages} days with shortages.`

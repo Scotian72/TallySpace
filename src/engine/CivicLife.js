@@ -53,8 +53,8 @@ export function stationWatch(s, project, note) {
   note(left + ' orbital workers resigned. Review station supplies and colony policy.');
 }
 
-export function populationDay(s, project, c, capacity, note) {
-  const trouble = !project.online || c.shortages.length || c.health < 60 || c.habitat < 65;
+export function populationDay(s, project, c, capacity, note, outages = 0) {
+  const trouble = outages > 0 || !project.online || c.shortages.length || c.health < 60 || c.habitat < 65;
   const morale = (c.charter === 'rest' ? 4 : c.charter === 'overtime' ? -3 : 2)
     - (c.tax === 'high' ? 5 : c.tax === 'local' ? 1 : 0) - (trouble ? 7 : 0);
   c.approval = clamp(c.approval + morale);

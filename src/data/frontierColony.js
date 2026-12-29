@@ -13,18 +13,22 @@ export const COLONY_RULES = {
   export: { budget: 24000, lot: 36, stockRoom: 45 },
   localFirst: { rationDays: 3, treatments: 2, parts: 4, metals: 3 },
   districtQueue: 2, residentsPerWorker: 2, districtMinimumHabitat: 50,
-  servicePriority: ['water', 'recycler', 'cistern', 'farm', 'growbeds', 'yeast', 'clinic', 'infirmary', 'workshop', 'foundry']
+  servicePriority: ['water', 'recycler', 'cistern', 'farm', 'growbeds', 'yeast', 'clinic', 'infirmary', 'mine', 'workshop', 'foundry']
 };
 
 export const COLONY_PLOTS = [
   { id: 'A1', terrain: 'ice' }, { id: 'A2', terrain: 'ice' }, { id: 'A3', terrain: 'rock' }, { id: 'A4', terrain: 'rock' },
   { id: 'B1', terrain: 'sun' }, { id: 'B2', terrain: 'sun' }, { id: 'B3', terrain: 'rock' }, { id: 'B4', terrain: 'ice' },
   { id: 'C1', terrain: 'rock' }, { id: 'C2', terrain: 'rock' }, { id: 'C3', terrain: 'sun' }, { id: 'C4', terrain: 'rock' },
-  { id: 'D1', terrain: 'rock' }, { id: 'D2', terrain: 'ice' }, { id: 'D3', terrain: 'sun' }, { id: 'D4', terrain: 'rock' }
+  { id: 'D1', terrain: 'rock' }, { id: 'D2', terrain: 'ice' }, { id: 'D3', terrain: 'sun' }, { id: 'D4', terrain: 'rock' },
+  { id: 'E1', terrain: 'sun' }, { id: 'E2', terrain: 'rock' }, { id: 'E3', terrain: 'rock' }, { id: 'E4', terrain: 'ice' },
+  { id: 'F1', terrain: 'rock' }, { id: 'F2', terrain: 'sun' }, { id: 'F3', terrain: 'ice' }, { id: 'F4', terrain: 'rock' }
 ];
 
 export const COLONY_DISTRICTS = {
   housing: { label: 'Housing', metals: 12, parts: 6, cost: 6400, days: 5, beds: 12 },
+  solar: { label: 'Solar array', metals: 9, parts: 6, cost: 8500, days: 5, workers: 0, generation: 6 },
+  mine: { label: 'Shaft mine', metals: 14, parts: 9, cost: 12400, days: 7, workers: 3, cycle: 3, water: 2, partsUsed: 1, output: { ore: 12 } },
   farm: { label: 'Farm', metals: 8, parts: 5, cost: 4800, days: 4, workers: 2, cycle: 1, water: 1, yield: 2, bonus: 1 },
   water: { label: 'Water plant', metals: 12, parts: 8, cost: 7600, days: 5, workers: 2, cycle: 1, yield: 2, bonus: 2 },
   recycler: { label: 'Water reclamation', metals: 9, parts: 8, cost: 9400, days: 5, workers: 2, cycle: 1, reclaim: 3, output: { water: 3 } },

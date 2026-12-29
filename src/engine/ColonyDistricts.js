@@ -1,4 +1,5 @@
 import { COLONY_DISTRICTS as D, COLONY_RULES as R, COLONY_PLOTS as PLOTS } from '../data/frontierColony.js';
+import * as Grid from './ColonyGrid.js';
 import { reserveBalance } from './CashPlan.js';
 import { FRONTIER_COMMERCE as TRADE } from '../data/frontierCommerce.js';
 
@@ -12,9 +13,18 @@ export function loadDistricts(raw, opened, today) {
   for (const { id } of PLOTS) {
     const value = raw?.[id];
     if (types.includes(value?.type) && Number.isSafeInteger(value.started) && value.started >= opened && value.started <= today)
-      districts[id] = { type: value.type, started: value.started };
+      districts[id] = { type: value.type, started: value.started,
+        ...districtState(value.type, value) };
   }
   return districts;
+}
+
+function districtState(type, value = {}) {
+  if (type === 'housing') return { growth: Number.isSafeInteger(value.growth) ? Math.min(21,Math.max(0,value.growth)) : 0 };
+  if (type==='solar') return {};
+  const count = n => Number.isSafeInteger(n) && n>0 ? n : 0;
+  return { paused: value.paused === true, runs: count(value.runs),
+    made: Object.fromEntries(Object.keys(D[type].output ?? {}).map(k=>[k,count(value.made?.[k])])) };
 }
 
 const ready = (plot) => plot.started + D[plot.type].days;
@@ -24,12 +34,11 @@ const completed = (colony, today) => PLOTS.flatMap(({ id }) => {
 });
 
 export function capacity(colony, today) {
-  return R.landing.capacity + completed(colony, today).filter(([, plot]) => plot.type === 'housing').length * D.housing.beds;
+  return R.landing.capacity + completed(colony, today).filter(([, plot]) => plot.type === 'housing').reduce((sum,[,d])=>sum+Grid.beds(d),0);
 }
 
 export function oreReserve(colony) {
-  const processors = new Set(Object.values(colony.districts).map(({ type }) => type));
-  return [...processors].reduce((sum, type) => sum + (D[type].heldOre ?? 0), 0);
+  return Object.values(colony.districts).reduce((sum,d) => sum + (d.paused ? 0 : D[d.type].heldOre ?? 0),0);
 }
 
 function districtBlocker(s, colony, type, melt, reserve = reserveBalance(s)) {
@@ -46,7 +55,7 @@ function districtBlocker(s, colony, type, melt, reserve = reserveBalance(s)) {
 function removalBlocker(s, colony, plot) {
   const value = colony.districts[plot.id];
   if (value.type === 'housing' && ready(value) <= s.day
-    && capacity(colony, s.day) - D.housing.beds < colony.population + (colony.landing?.people ?? 0))
+    && capacity(colony, s.day) - Grid.beds(value) < colony.population + (colony.landing?.people ?? 0))
     return 'This housing is needed for residents or a booked landing party.';
   return null;
 }
@@ -56,6 +65,11 @@ export function districtOrder(s, colony, action, value, melt, note, pay) {
   const plot = PLOTS.find((item) => item.id === id);
   if (!plot) return s.say('Choose a plot on the surface map.', false);
   const placed = colony.districts[id];
+  if (action === 'colony-pause') {
+    if (!placed || !Object.hasOwn(placed,'paused') || ready(placed)>s.day) return s.say('Choose an operating district.',false);
+    placed.paused = !placed.paused;
+    return s.say(D[placed.type].label+' at '+id+(placed.paused?' paused.':' resumed.'));
+  }
   if (action === 'colony-clear') {
     if (!placed) return s.say('This plot is already clear.', false);
     const blocker = removalBlocker(s, colony, plot);
@@ -69,16 +83,23 @@ export function districtOrder(s, colony, action, value, melt, note, pay) {
   }
   if (placed) return s.say('Clear the plot before building here.', false);
   if (!types.includes(type)) return s.say('Choose a district to build.', false);
-  const blocker = districtBlocker(s, colony, type, melt);
+  const network = Grid.distribution(colony,s.day,completed(colony,s.day));
+  const blocker = siteBlocker(type, network.links[id]) ?? districtBlocker(s, colony, type, melt);
   if (blocker) return s.say(blocker, false);
   const model = D[type];
   pay(model.cost);
   colony.stock.metals -= model.metals;
   colony.stock.parts -= model.parts;
-  colony.districts[id] = { type, started: s.day };
+  colony.districts[id] = { type, started: s.day, ...districtState(type) };
   const message = model.label + ' under construction on ' + id + '. Ready day ' + (s.day + model.days) + '.';
   note(message);
   return s.say(message);
+}
+
+function siteBlocker(type,link) {
+  if (!link.live.includes('road')) return 'Connect a road to the landing hub before building.';
+  if (type==='mine' && !link.remaining) return 'A shaft needs an unworked rock seam.';
+  return null;
 }
 
 function staff(colony, today, pumpDown = false) {
@@ -86,20 +107,22 @@ function staff(colony, today, pumpDown = false) {
   const assigned = new Set();
   let used = 0;
   const districts = completed(colony, today);
+  const network = Grid.distribution(colony,today,districts);
+  for (const [id,d] of districts) if (d.type==='housing') assigned.add(id);
   for (const type of R.servicePriority) {
-      if (pumpDown && (type === 'water' || D[type].reclaim)) continue;
+    if (pumpDown && (type === 'water' || D[type].reclaim)) continue;
     for (const [id, plot] of districts) {
-      if (plot.type !== type || used + D[type].workers > available) continue;
+      if (plot.type !== type || network.links[id].stop || used + D[type].workers > available) continue;
       used += D[type].workers;
       assigned.add(id);
     }
   }
-  return { available, used, assigned };
+  return { available, used, assigned, network };
 }
 
 function output(type, plot) {
   const model = D[type];
-  if (type === 'housing') return {};
+  if (type === 'housing' || type === 'solar') return {};
   if (type === 'farm' || type === 'growbeds') return { food: model.yield + (plot.terrain === 'sun' ? model.bonus : 0) };
   if (type === 'water') return { water: model.yield + (plot.terrain === 'ice' ? model.bonus : 0) };
   return model.output;
@@ -117,22 +140,39 @@ export function addLocal(colony, good, units, pack = false) {
 }
 
 export function workDistricts(s, colony, daily, note, pack, pumpDown) {
-  const { assigned } = staff(colony, s.day, pumpDown);
+  const service = staff(colony, s.day, pumpDown);
+  const { assigned } = service;
   let wastewater = Math.floor(colony.lastWaterUse * 0.67);
   for (const plot of PLOTS) {
     const placed = colony.districts[plot.id];
     if (!placed || ready(placed) !== s.day) continue;
     note(D[placed.type].label + ' opened on plot ' + plot.id + '.');
   }
-  if (colony.habitat < R.districtMinimumHabitat) return;
+  if (colony.habitat < R.districtMinimumHabitat) return service;
   const stock = colony.stock;
   for (const type of R.servicePriority) {
     const model = D[type];
     for (const plot of PLOTS) {
       if (!assigned.has(plot.id) || colony.districts[plot.id].type !== type) continue;
+      const building = colony.districts[plot.id];
       const yields = output(type, plot);
       const since = s.day - ready(colony.districts[plot.id]);
-      if (since % model.cycle || !Object.keys(yields).some((good) => stock[good] < R.surface[good] || packRoom(colony, good, pack))) continue;
+      if (since % model.cycle) continue;
+      if (type === 'mine') {
+        const units = Math.min(yields.ore,service.network.links[plot.id].remaining);
+        if (colony.health<55 || colony.shortages.length || stock.water<daily+model.water ||
+            stock.parts<=model.partsUsed || colony.surfaceOre+units>R.quarry.storage) continue;
+        stock.water-=model.water;
+        stock.parts-=model.partsUsed;
+        colony.grid.mined[plot.id]+=units;
+        building.runs++;
+        building.made.ore+=units;
+        colony.surfaceOre+=units;
+        colony.produced+=units;
+        if (units===service.network.links[plot.id].remaining) note('Mine exhausted at '+plot.id+'.');
+        continue;
+      }
+      if (!Object.keys(yields).some((good) => stock[good] < R.surface[good] || packRoom(colony, good, pack))) continue;
       if (model.water && stock.water < daily + model.water) continue;
       if (model.partsUsed && stock.parts <= model.partsUsed) continue;
       if (model.ore && colony.surfaceOre < model.ore) continue;
@@ -145,31 +185,52 @@ export function workDistricts(s, colony, daily, note, pack, pumpDown) {
       stock.parts -= model.partsUsed ?? 0;
       colony.surfaceOre -= model.ore ?? 0;
       colony.oreUsed += model.ore ?? 0;
+      if (model.ore) building.runs++;
       for (const [good, units] of Object.entries(yields)) {
         const amount = addLocal(colony, good, units, pack);
+        if (model.ore) building.made[good]+=amount;
         if (good === 'food') colony.foodGrown += amount;
       }
     }
   }
+  return service;
 }
 
-export function districtView(s, colony, melt, pumpDown) {
-  const { available, used, assigned } = staff(colony, s.day, pumpDown);
+export function districtView(s, colony, melt, pumpDown, online = true, packing = false) {
+  const { available, used, assigned, network } = staff(colony, s.day, pumpDown);
   const reserve = reserveBalance(s);
   const blockers = Object.fromEntries(types.map((type) => [type, districtBlocker(s, colony, type, melt, reserve)]));
   const plots = PLOTS.map((plot) => {
     const value = colony.districts[plot.id];
-    const preview = (type) => ({ type, ...D[type], yield: output(type, plot) });
+    const link = network.links[plot.id];
+    const preview = type => ({ type, ...D[type], yield: output(type, plot),
+      ...(type==='solar'?{generation:Grid.generation(plot.id)}:{}), watts:Grid.loadFor(type) });
     const options = value ? [] : types.map((type) => ({
-      ...preview(type), blocker: blockers[type]
+      ...preview(type), blocker: siteBlocker(type,link) ?? blockers[type]
     }));
     const eta = value ? ready(value) : null;
+    const model = D[value?.type];
+    let waiting = '';
+    if (eta && eta<=s.day && assigned.has(plot.id)) {
+      if (model.water && colony.stock.water < Math.ceil(colony.population/9)+model.water) waiting='Water reserved for homes';
+      else if (model.partsUsed && colony.stock.parts<=model.partsUsed) waiting='Needs spare parts';
+      else if (model.ore && colony.surfaceOre<model.ore) waiting='Waiting for ore';
+      else if (model.ore && !Object.keys(model.output).some(k=>colony.stock[k]<R.surface[k] ||
+          packRoom(colony,k,packing && !colony.shortages.length))) waiting='Output stores full';
+      else if (value.type==='mine' && (colony.health<55 || colony.shortages.length)) waiting='Health or supply hold';
+      else if (value.type==='mine' && colony.surfaceOre+Math.min(model.output.ore,link.remaining)>R.quarry.storage) waiting='Ore bins full';
+    }
     return {
-      ...plot, options, model: value ? preview(value.type) : null, label: value ? D[value.type].label : null, type: value?.type ?? 'empty',
+      industry:model?.ore || value?.type==='mine' ? { runs:value.runs, made:value.made, consumed:(model.ore??0)*value.runs } : null,
+      ...plot, waiting, options, link, paused:value?.paused,
+      lines:[...Grid.layers,'all'].map(k=>Grid.quote(colony,s.day,plot.id,k,s.company.cash-reserve)),
+      home:value?.type==='housing' ? { days:value.growth, beds:Grid.beds(value), rank:Grid.tier(value.growth),
+        reason:!online?'Station offline':Grid.outlook(plot.id,colony,network,assigned) } : null,
+      model: value ? preview(value.type) : null, label: value ? D[value.type].label : null, type: value?.type ?? 'empty',
       eta, active: eta !== null && eta <= s.day,
-      fault: Boolean(pumpDown && (value?.type === 'water' || value?.type === 'recycler')),
-      staffed: value?.type === 'housing' || assigned.has(plot.id), removeBlocker: value ? removalBlocker(s, colony, plot) : null
+      fault: Boolean(pumpDown && (value?.type === 'water' || D[value?.type]?.reclaim)),
+      staffed: !link.stop && (value?.type === 'solar' || assigned.has(plot.id)), removeBlocker: value ? removalBlocker(s, colony, plot) : null
     };
   });
-  return { available, used, plots, working: colony.habitat >= R.districtMinimumHabitat };
+  return { available, used, plots, power:{ used:network.used, demand:network.demand, available:network.available }, working: colony.habitat >= R.districtMinimumHabitat };
 }
