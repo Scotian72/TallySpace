@@ -237,8 +237,18 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
         consequence, 'Review stock and routes', { anchor });
     }
     const raid=project.station?.threat;
-    if (raid?.power) add('urgent',site.name+' · '+raid.rival+' approaching',raid.due,
-      'Strength '+raid.strength+'. Post guards on the chart or negotiate in Regions → Factions.', 'Review station',{anchor});
+    const st=project.station;
+    if(st?.opened && (st.staff<36 || st.morale<=30)){
+      const understaffed=st.staff<36;
+      const review=s.day+7-(s.day-st.opened)%7;
+      const action=st.morale<=30
+        ?'Restore supplies and ease shifts to raise morale above 30. Workers can leave at the weekly review.'
+        :'Hire station workers to restore machine shop production.';
+      add('urgent',site.name+' · '+(understaffed?'Station understaffed':'Workers may resign'),
+        understaffed?s.day:review,st.staff? action:'Guard repairs stopped. '+action,'Review station staffing',{anchor});
+    }
+    if (raid) add('urgent',site.name+' · '+raid.rival+' approaching',raid.due,
+      'Strength '+raid.strength+'. Check the station watch and local relief offers.', 'Review station',{anchor});
     if (site.arrears) add('urgent', `${site.name} owes ${formatTallies(site.arrears)} in upkeep`, s.day,
       'The orbital depot stays offline while the bill is unpaid.', 'Review upkeep', { anchor });
     for (const incident of incidentView(project)?.active ?? []) {

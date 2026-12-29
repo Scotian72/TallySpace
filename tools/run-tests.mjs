@@ -3049,6 +3049,23 @@ test('CB6 a real warship beats raiders far more often than an old freighter', ()
   assert.ok(corvette > freighter + 0.2, `corvette ${corvette} vs freighter ${freighter}`);
 });
 
+test('WD8 lawful test captains leave merchant convoys alone even when the prize is valuable',()=>{
+  for(const workPolicy of ['mixed','survey','recovery','outlaw']){
+    const g=newTestGame({seed:12,shipId:'old-corvette'});
+    const bot=new AutoplayBot({snapshot:g.toSave(),seed:12,workPolicy});
+    bot.run(0);
+    const s=bot.session;
+    // Isolate policy by making plunder more valuable than the other choices.
+    s.getCargoCapacity=()=>10000;
+    s.travel('kejik-gate');
+    s.ship.travelPlan.activePoint=0;
+    startEvent(s,'wp-merchant');
+    assert.ok(s.pendingEvent.options.some(o=>o.label==='Rob them' && !o.disabledReason));
+    bot.resolveEvent();
+    assert.equal(s.pendingCombat?.enemy==='convoy',workPolicy==='outlaw',workPolicy);
+  }
+});
+
 test('CB7 encounters start fights, and the bots fight them to the end', () => {
   for (const [id, label, enemy] of [['wp-pirates', 'Fight', 'raiders'], ['wp-merchant', 'Rob them', 'convoy']]) {
     const g = newTestGame({ seed: 12, shipId: 'old-corvette' });
@@ -14771,6 +14788,42 @@ test('PI3 standing orders wait for stock and working cash, and a break with the 
   assert.equal(g.powers.pact,null);
 });
 
+test('PI18 a paid shipment cannot revive a suspended alliance or authorize new orders',()=>{
+  const g=testOffice(),port=g.outposts.project.port;
+  const a=industrialAlly(g),id='consortium';
+  g.factions.standing[id]=44;
+  const before=g.company.cash;
+  assert.equal(g.industrialAction('once',id,port).ok,false);
+  assert.equal(g.industrialAction('repeat',id,port).ok,false);
+  assert.equal(g.company.cash,before);
+  g.factions.standing[id]=45;
+  assert.ok(g.industrialAction('once',id,port).ok);
+  workDays(g,8);
+  assert.equal(a.supplied,0);
+  g.factions.standing[id]=43;
+  workDays(g,1);
+  assert.equal(a.supplied,12);
+  assert.equal(g.powers.transit,null);
+  assert.equal(g.powers.pact,null);
+  assert.ok(g.factions.standing[id]<45);
+});
+
+test('PI19 reloading a malformed rack preserves the space paid freight already reserved',()=>{
+  let g=testOffice();
+  const port=g.outposts.project.port;
+  industrialAlly(g);
+  assert.ok(g.industrialAction('once','consortium',port).ok);
+  const save=g.toSave();
+  save.powers.racks[port]={metals:36,parts:32,food:2};
+  g=GameSession.fromSave(save);
+  assert.equal(g.powers.transit.units,12);
+  assert.equal(g.powers.racks[port].metals,24);
+  assert.equal(g.powers.racks[port].parts,32);
+  workDays(g,9);
+  assert.equal(g.powers.accounts.consortium.supplied,12);
+  assert.ok(g.powers.racks[port].metals<=36);
+});
+
 test('PI4 a completed yard order is paid from allied cash and enlarges the buyer fleet exactly once',()=>{
   let g=yardForSale();
   const a=industrialAlly(g),port=g.outposts.project.port;
@@ -14990,6 +15043,172 @@ test('PI8 ignoring a faction attack damages the station and delays growth withou
   assert.ok(g.powers.accounts.consortium.sales>0);
 });
 
+function workshopGame(){
+  const g=testOffice(),p=g.outposts.project;
+  const guard=g.getOutpostView().active.ships.find(x=>!x.guardBlocker);
+  assert.ok(guard && g.outpostAction('guard',guard.id).ok);
+  for(let i=0;i<16&&!g.getOutpostView().active.station.strength;i++)workDays(g,1);
+  assert.ok(g.getOutpostView().active.station.strength);
+  const ship=g.getFleetShip(guard.id).ship;
+  if(g.pendingEvent)g.chooseEventOption(g.pendingEvent.options.findIndex(o=>!o.disabledReason));
+  ship.compartments.hull=ship.integrity=16;
+  const permission=g.outpostAction('station-workshop');
+  assert.ok(permission.ok,permission.message);
+  return g;
+}
+
+test('WD1 a shot-up guard can recover with funded orbital work, physical parts and a service delay',()=>{
+  const g=workshopGame(),p=g.outposts.project,st=p.station;
+  const watch=g.getOutpostView().active.station.watch[0];
+  assert.ok(watch.repair.points>0&&!watch.repair.blocker);
+  const e=g.getFleetShip(watch.id),count=g.stats.captainRepairs;
+  const parts=p.stores.parts+st.parts;
+  const cash=g.company.cash;
+  play(g,1);
+  assert.ok(st.guardParts>0 && st.guardParts<=3);
+  assert.ok(st.guardExpense>0 && st.guardExpense<=STATION_RULES.workshop.cap);
+  assert.equal(e.dailySpend.amount,st.guardExpense);
+  assert.equal(g.stats.captainRepairs,count+1);
+  assert.ok(g.company.cash<=cash-st.guardExpense);
+  assert.ok(p.stores.parts+st.parts<=parts-st.guardParts);
+  assert.equal(e.ship.yardWork.kind,'repairs');
+  assert.equal(e.ship.yardWork.readyDay,g.day+1);
+  assert.equal(g.getOutpostView().active.station.strength,0);
+  const copy=roundTrip(g),cs=copy.outposts.project.station;
+  assert.ok(cs.workshop);
+  assert.equal(cs.guardExpense,st.guardExpense);
+  assert.ok(copy.outpostAction('station-workshop').ok);
+  play(copy,1);
+  assert.ok(copy.getFleetShip(e.id).ship.integrity>16);
+  assert.equal(cs.guardExpense,st.guardExpense);
+  assert.deepEqual(fleetInvariants(copy),[]);
+});
+
+test('WD2 captain limits, reserve stock and approaching combat each prevent an automatic refit',()=>{
+  const g=workshopGame(),p=g.outposts.project,st=p.station;
+  const watch=()=>g.getOutpostView().active.station.watch[0];
+  const e=g.getFleetShip(watch().id);
+  e.orders.spendLimit=1;
+  assert.match(watch().repair.blocker,/spending/);
+  play(g,1);
+  assert.equal(st.guardExpense,0);
+  e.orders.spendLimit=null;
+  p.stores.parts=5;st.parts=0;
+  assert.match(watch().repair.blocker,/spare/);
+  p.stores.parts=16;
+  const staff=st.staff;
+  st.staff=0;
+  assert.match(watch().repair.blocker,/hire station workers/);
+  st.staff=staff;
+  st.threat={rival:'Red Winch Recovery',due:g.day+1,strength:28};
+  assert.match(watch().repair.blocker,/intercept/);
+});
+
+test('WD7 HQ warns before a station walkout and tracks the repair shutdown until rehiring',()=>{
+  const g=workshopGame(),p=g.outposts.project,st=p.station;
+  const alert=()=>headquartersView(g).decisions.find(row=>row.anchor==='hq-colony-'+p.port && /Workers may resign|Station understaffed/.test(row.title));
+  st.morale=30;
+  assert.ok(alert().deadline>g.day && alert().deadline<=g.day+7);
+  st.staff=0;
+  assert.match(alert().consequence,/Guard repairs stopped/);
+  st.morale=50;
+  assert.match(alert().consequence,/Hire station workers/);
+  assert.ok(g.outpostAction('station-staff').ok);
+  assert.equal(alert(),undefined);
+});
+
+test('WD3 raiders leave stripped facilities alone and a saved cooldown follows the original calendar',()=>{
+  const g=testOffice(),p=g.outposts.project,st=p.station;
+  st.breaches=1;
+  st.nextWarning=g.day+1;
+  st.parts=0;p.stores.parts=0;
+  play(g,1);
+  assert.equal(st.threat,null);
+  assert.equal(st.passed,1);
+  assert.equal(st.nextWarning,g.day+STATION_RULES.review.delay);
+  st.nextWarning=g.day+110;
+  const copy=roundTrip(g);
+  assert.equal(copy.outposts.project.station.nextWarning,st.nextWarning);
+  assert.equal(copy.outposts.project.station.passed,1);
+  assert.equal(copy.outposts.project.station.workshop,false);
+});
+
+function aidGame(ally=true){
+  const g=contestedSite();
+  g.factions.standing.consortium=55;
+  const a=ally?industrialAlly(g):g.powers.accounts.consortium;
+  Object.assign(a,{ships:5,offices:2,stock:60});
+  workDays(g,1);
+  return g;
+}
+
+test('WD4 a neighbour can cover a real attack with a paid launch and a saved ETA',()=>{
+  let g=aidGame();
+  const p=g.outposts.project,port=p.port,a=g.powers.accounts.consortium;
+  const view=()=>g.getOutpostView().active.station;
+  const bid=view().cover.find(b=>b.id==='consortium');
+  assert.equal(bid.fee,2600);
+  assert.equal(bid.eta,g.day+3);
+  assert.ok(!bid.blocker);
+  const book=()=>g.industrialAction('cover',bid.id,port,bid.receipt);
+  const before=g.company.cash;
+  assert.ok(!g.industrialAction('cover',bid.id,port,'bad').ok);
+  assert.ok(book().ok);
+  assert.ok(!book().ok);
+  assert.equal(g.company.cash,before-bid.fee);
+  assert.equal(a.cash,400800);
+  assert.equal(a.stock,54);
+  assert.equal(view().strength,0);
+  g=roundTrip(g);
+  assert.equal(view().threat.support.eta,bid.eta);
+  assert.equal(view().cover.length,0);
+  workDays(g,3);
+  assert.equal(view().strength,bid.rating);
+  workDays(g,view().threat.due-g.day);
+  assert.equal(view().repelled,1);
+  assert.equal(view().threat,null);
+  assert.equal(g.powers.accounts.consortium.ships,5);
+  assert.ok(view().nextWarning>=g.day+98);
+  assert.equal(roundTrip(g).outposts.project.station.nextWarning,view().nextWarning);
+  assert.deepEqual(fleetInvariants(g),[]);
+});
+
+test('WD5 a small relief squadron can fail and lose a hull while the fee stays paid',()=>{
+  const g=aidGame(false),p=g.outposts.project,a=g.powers.accounts.consortium;
+  a.ships=2;a.offices=0;
+  const bid=g.getOutpostView().active.station.cover.find(b=>b.id==='consortium');
+  assert.equal(bid.fee,4200);
+  assert.ok(bid.rating<p.station.threat.strength);
+  assert.ok(g.industrialAction('cover',bid.id,p.port,bid.receipt).ok);
+  workDays(g,p.station.threat.due-g.day);
+  assert.equal(a.ships,1);
+  assert.equal(a.cash,402400);
+  assert.equal(p.station.breaches,1);
+  assert.equal(p.station.integrity,82);
+});
+
+test('WD6 a private guard cannot be hired without real spare ships, funds, stores or time',()=>{
+  const g=aidGame(),p=g.outposts.project,a=g.powers.accounts.consortium;
+  const bid=()=>g.getOutpostView().active.station.cover.find(b=>b.id==='consortium');
+  const hire=()=>g.industrialAction('cover','consortium',p.port,bid().receipt);
+  a.ships=1;
+  assert.ok(!hire().ok);
+  a.ships=3;a.cash=100;
+  assert.ok(!hire().ok);
+  a.cash=300000;a.stock=4;
+  assert.ok(!hire().ok);
+  a.stock=120;
+  const before=g.company.cash;
+  g.company.cash=500;
+  assert.ok(!hire().ok);
+  g.company.cash=before;
+  workDays(g,5);
+  assert.match(bid().blocker,/late/);
+  assert.ok(!hire().ok);
+  assert.equal(a.cash,300000);
+  assert.equal(a.stock,120);
+});
+
 test('PI9 a paid frontier concession grows only on a rival claim and survives reload',()=>{
   let g=testOffice();
   g.day=28;
@@ -15050,8 +15269,17 @@ test('YST2 concurrent builds use separate materials, survive save and honour ind
   workDays(g,1);
   officeDo(g,order);
   officeDo(g,signYardSale(g,'windlass'));
-  workDays(g,v.ship.spec.days);
-  // Reload restores the normal warning schedule. Two unopposed raids damage the works.
+  // The interval between raids varies. Arrange an unopposed attack on the
+  // last shift so this tests the yard's pause independently of raid frequency.
+  const station=g.outposts.project.station;
+  station.nextWarning=g.day+v.ship.spec.days+1;
+  workDays(g,v.ship.spec.days-1);
+  station.integrity=70;
+  const breaches=station.breaches;
+  station.threat={rival:'Bent Rail Salvage',strength:51,due:g.day+1};
+  workDays(g,1);
+  assert.equal(station.breaches,breaches+1);
+  assert.equal(station.integrity,40);
   const interrupted=g.designOfficeView(null,{line:1});
   assert.match(interrupted.blocked,/integrity/);
   assert.equal(interrupted.line.work.elapsed,v.ship.spec.days-1);

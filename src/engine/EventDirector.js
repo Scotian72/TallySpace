@@ -449,11 +449,14 @@ export function applyEffects(s, fx, ctx) {
 }
 
 // Rough value of an option for the autoplay bot (in Galactic Tallies).
-export function estimateOptionValue(s, optionIndex) {
+export function estimateOptionValue(s, optionIndex, allowPiracy = true) {
   const pending = s.pendingEvent;
   const event = eventsById[pending.id];
   const option = event.options[optionIndex];
   if (pending.options[optionIndex].disabledReason) return -Infinity;
+  // A profitable attack on a friendly convoy is still piracy. Defensive
+  // fights remain available regardless of the test captain's profession.
+  if (!allowPiracy && option.effects?.combat === 'convoy') return -Infinity;
   const repairRate = s.getRepairQuote('HULL').costPerPoint;
   const fuelPrice = s.fuelPriceAt(s.ship.location);
   const crewCount = Math.max(1, s.company.crew.length);

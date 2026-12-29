@@ -2026,3 +2026,12 @@ button:hover:not(:disabled) { border-color:#85d9db; }
 .parts-tender h3,.parts-tender strong {color:var(--gold);font-size:1rem;margin:.2rem 0}
 .parts-tender p {margin:.35rem 0}
 .parts-tender button {max-width:100%;white-space:normal;min-height:44px;margin:.35rem 0}
+
+.station-defence {background:#0a172b;border:1px solid var(--line);border-left:4px solid var(--accent);padding:.9rem;margin:.8rem 0;overflow-wrap:anywhere}
+.station-defence .ap-facts dd,.station-defence h4 {color:var(--gold)}
+.station-defence h4 {margin:1rem 0 .4rem}
+.station-defence button {min-height:44px;max-width:100%;white-space:normal}
+
+.station-defence article {border-top:1px solid var(--line);padding:.7rem 0}
+.station-defence article p {margin:.4rem 0}
+.station-defence article button {width:100%}

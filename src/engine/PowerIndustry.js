@@ -76,8 +76,13 @@ export function loadPowers(s,raw) {
       status:typeof p.status==='string'?p.status.slice(0,140):''};
   }
   if(t && FACTION_IDS.includes(t.id) && allowedPort(s,t.id,t.port) && t.good===sectors[t.id].cargo
-    && t.units===R.lot && valid(t.departed,s.day) && t.departed>0 && valid(t.cost,10000) && t.cost>0)
+    && t.units===R.lot && valid(t.departed,s.day) && t.departed>0 && valid(t.cost,10000) && t.cost>0){
     book.transit={id:t.id,port:t.port,good:t.good,units:t.units,departed:t.departed,cost:t.cost};
+    // Paid cargo already reserved its berth. A malformed save must not
+    // fill that space a second time before the freighter arrives.
+    const row=book.racks[t.port];
+    if(row)row[t.good]=Math.min(row[t.good],R.dockCapacity-t.units);
+  }
   const bid=raw.auction;
   if(bid && FACTION_IDS.includes(bid.buyer) && valid(bid.round,book.round) && bid.round===book.round)
     book.auction={buyer:bid.buyer,round:bid.round,filled:bid.filled===true,price:valid(bid.price,3600)&&bid.price>=2200?bid.price:3600};
@@ -157,7 +162,8 @@ function industrialRound(s){
     const a=b.accounts[id];
     const market=new RNG((s.rng.seed ^ Math.imul(index,0x9e3779b1) ^ Math.imul(i+1,0x85ebca6b))>>>0).int(0,12);
     const value=(market<3?4800:market<8?11200:15700) + 450*Math.min(6,local[id]);
-    const units=Math.min(a.ships,Math.floor(a.stock/6));
+    const available=Math.max(0,a.ships-(onWatch(s,id)?1:0));
+    const units=Math.min(available,Math.floor(a.stock/6));
     return Array.from({length:units},(_,n)=>({id,value,score:market+2*a.offices-n*3+(a.settlement?.people?3:0)}));
   }).sort((a,b)=>b.score-a.score);
   const winners=tickets.slice(0,16+index%7);
@@ -232,11 +238,17 @@ function costOf(s,id,port){
   const local=port===kiln;
   return Math.round(R.lot*GOODS[good].base*(allied ? .78 : .93))+(local?260:680);
 }
+function supplySuspension(s,id){
+  if(standingWith(s,id)<R.lapseAt)return 'Supplier standing below '+R.lapseAt+'.';
+  if(!s.powers.accounts[id].ships)return 'Supplier has no active ships.';
+  return null;
+}
 function supplyQuote(s,id,port){
   const a=s.powers.accounts[id],good=sectors[id].cargo,cost=costOf(s,id,port);
+  const suspension=supplySuspension(s,id);
   const blocker=!allowedPort(s,id,port)?'No receiving depot.'
     :s.powers.transit?'A delivery is already booked.'
-    :!a.ships?'Supplier has no active ships.'
+    :suspension?suspension
     :a.stock<R.lot*ratio(good)+Math.min(a.ships,4)*6?'Supplier short of '+(good==='metals'?'ore':good)+'.'
     :a.lastSupply && s.day<a.lastSupply+R.period?'Next slot on day '+(a.lastSupply+R.period)+'.'
     :s.company.cash-cost<reserveBalance(s) || s.company.cash<cost?'Order would exceed available cash.'
@@ -278,6 +290,11 @@ const shippingDays = t => R.transit+(t.good==='metals'?R.smelt:0);
 export function powerDay(s){
   const b=s.powers;
   if(period(s.day)>b.round)industrialRound(s);
+  // Check before giving credit for today's shipment. A paid lot still arrives.
+  if(b.pact && supplySuspension(s,b.pact.id)){
+    report(s,title(b.pact.id)+' suspended the supply alliance. Paid cargo stays in transit.',true);
+    b.pact=null;
+  }
   const t=b.transit;
   if(t && s.day>=t.departed+shippingDays(t))receiveOrder(s,t);
   for(const [port,row] of Object.entries(b.racks)){
@@ -292,10 +309,7 @@ export function powerDay(s){
   }
   const pact=b.pact;
   if(!pact)return;
-  if(standingWith(s,pact.id)<R.lapseAt || !b.accounts[pact.id].ships){
-    report(s,title(pact.id)+' suspended the supply alliance. Paid cargo stays in transit.',true);
-    b.pact=null;
-  }else if(pact.port && !b.transit){
+  if(pact.port && !b.transit){
     if(!allowedPort(s,pact.id,pact.port)){pact.port=null;pact.status='Destination closed.';}
     else fillOrder(s,pact,pact.port);
   }
@@ -412,6 +426,22 @@ export function industrialAction(s,action,id,port,receipt){
     report(s,title(id)+' paid '+gt(price)+' for your parts delivery.');
     return s.say('Parts delivered. Standing with '+title(id)+' rose.');
   }
+  if(action==='cover'){
+    const project=s.outposts.projects[port], st=project?.station;
+    const bid=project && coverBids(s,project).find(row=>row.id===id);
+    if(!bid || receipt!==bid.receipt)return s.say('The relief offer changed. Review the current watch.',false);
+    if(bid.blocker)return s.say(bid.blocker,false);
+    pay(a,R.cover.launch);
+    a.stock-=R.cover.stock;
+    invoice(a,bid.fee);
+    project.spending+=bid.fee;
+    record(project,s.day,'watch',bid.fee);
+    s.company.cash-=bid.fee;
+    s.trackFinance({otherExpense:bid.fee});
+    st.threat.support={id,fee:bid.fee,eta:bid.eta,rating:bid.rating};
+    report(s,title(id)+' dispatched a guard to '+name(port)+' for '+gt(bid.fee)+'. Due day '+bid.eta+'.',true);
+    return s.say('Relief booked for this attack. The fee covers launch even if the attackers withdraw.');
+  }
   if(action==='truce'){
     const station=s.outposts.projects[port]?.station;
     if(station?.threat?.power!==id || s.day>=station.threat.due)return s.say('There is no live ultimatum here.',false);
@@ -445,6 +475,8 @@ export function industrialAction(s,action,id,port,receipt){
   }
   if((action==='once'||action==='repeat') && allowedPort(s,id,port)){
     if(action==='repeat'){
+      const suspension=supplySuspension(s,id);
+      if(suspension)return s.say(suspension,false);
       b.pact.port=port;
       b.pact.status='Next check tomorrow.';
       return s.say('Authorized one lot per 28 days for '+name(port)+'.');
@@ -455,13 +487,53 @@ export function industrialAction(s,action,id,port,receipt){
   return s.say('Select an open receiving station.',false);
 }
 
+// Each settlement may send one vessel on a paid interception. The bill
+// belongs to the live warning so settling or buying peace frees that vessel.
+function onWatch(s,id){
+  return Object.values(s.outposts.projects).some(p=>p.station?.threat?.support?.id===id);
+}
+
+export function coverBids(s,project){
+  const raid=project.station?.threat;
+  if(!raid || raid.support)return [];
+  return FACTION_IDS.flatMap(id=>{
+    const a=s.powers.accounts[id], port=a.settlement?.port;
+    if(id===raid.power || !known(s,id) || !a.settlement?.people ||
+       systemById[port].region!==systemById[project.port].region || standingWith(s,id)<R.lapseAt)return [];
+    const ally=s.powers.pact?.id===id;
+    const fee=ally?R.cover.allied:R.cover.standard;
+    const rating=28+4*a.ships+3*a.offices;
+    const eta=s.day+R.cover.travel;
+    const blocker=eta>raid.due?'Too late for this interception.'
+      :onWatch(s,id)?'Their relief ship is already committed.'
+      :a.ships<2?'No spare hull.'
+      :a.stock<R.cover.stock || a.cash<R.floor+R.cover.launch?'Short of supplies or launch funds.'
+      :s.company.cash-fee<reserveBalance(s) || s.getWageArrears().total?'Protect cash reserves and outstanding pay.':null;
+    return [{id,port,ally,fee,rating,eta,blocker,receipt:[raid.due,eta,fee,rating].join('-')}];
+  }).sort((a,b)=>Number(!!a.blocker)-Number(!!b.blocker)||a.fee-b.fee||b.rating-a.rating);
+}
+
+export function readSupport(raw,raid,day){
+  if(!raw || raw.id===raid.power || !FACTION_IDS.includes(raw.id)
+    || !valid(raw.eta,raid.due) || raw.eta<raid.due-7 || raw.eta>day+R.cover.travel
+    || ![R.cover.allied,R.cover.standard].includes(raw.fee)
+    || !valid(raw.rating,65) || raw.rating<36)return null;
+  return {id:raw.id,eta:raw.eta,rating:raw.rating,fee:raw.fee};
+}
+
+export function supportStrength(s,raid){
+  const guard=raid?.support;
+  if(!guard || s.day<guard.eta)return 0;
+  return s.powers.accounts[guard.id].ships?guard.rating:0;
+}
+
 // A hostile concession competes for the existing station threat slot.
 // It pays to launch even if the owner negotiates or a watch beats it back.
 export function challenge(s,project){
   const region=systemById[project.port].region;
   for(const id of FACTION_IDS){
     const a=s.powers.accounts[id];
-    if(!a.settlement?.people || systemById[a.settlement.port].region!==region ||
+    if(!a.settlement?.people || onWatch(s,id) || systemById[a.settlement.port].region!==region ||
       standingWith(s,id)>=FACTION_RULES.hostileBelow || a.ships<2 || s.day<=a.truce ||
       s.day<a.nextAttack || a.cash<R.floor+R.attack || !known(s,id))continue;
     pay(a,R.attack);
@@ -473,6 +545,14 @@ export function challenge(s,project){
 }
 
 export function battleResult(s,threat,held,loot){
+  if(supportStrength(s,threat)){
+    const id=threat.support.id,a=s.powers.accounts[id];
+    if(!held){
+      a.ships--;a.downs++;
+      a.decision='Lost the relief ship at your perimeter';
+    }else changeFaction(s,id,2);
+    report(s,title(id)+(held?' helped hold the station.':' lost a guard in the breach.'),true);
+  }
   if(!threat.power)return;
   const a=s.powers.accounts[threat.power];
   if(held){
@@ -514,7 +594,8 @@ export function powerProblems(s){
       || (a.settlement && (!s.outposts.races[a.settlement.port]?.claimed || s.outposts.projects[a.settlement.port])))issues.push('Invalid industrial account '+id);
   }
   if(b.pact && !FACTION_IDS.includes(b.pact.id))issues.push('Unknown industrial partner');
-  if(b.transit && (b.transit.units!==R.lot || b.transit.good!==sectors[b.transit.id]?.cargo))issues.push('Invalid industrial bill of lading');
+  if(b.transit && (b.transit.units!==R.lot || b.transit.good!==sectors[b.transit.id]?.cargo ||
+    rackStock(s,b.transit.port,b.transit.good)+b.transit.units>R.dockCapacity))issues.push('Invalid industrial bill of lading');
   if(Object.values(b.racks).some(row=>goods.some(g=>!valid(row[g],R.dockCapacity))))issues.push('Invalid receiving rack');
   return issues;
 }

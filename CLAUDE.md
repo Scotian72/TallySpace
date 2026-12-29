@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.25.** [Optional parts orders and route accounting](docs/ON-ROUTE-TENDERS-v3.7.25.md). Check paid positioning loads against the service ledger, including before and after a save. Run node tools/run-tests.mjs --suites=PI,SR,BL.
+**Current build, v3.7.26.** [Station watch](docs/STATION-WATCH-v3.7.26.md) describes local deterrence, paid faction guards and orbital maintenance. Run node tools/run-tests.mjs --suites=WD,PI and node tools/watch-trials.mjs 5 730. Watch trials start at a prepared station and top up the stores daily.
+
+**v3.7.25.** [Optional parts orders and route accounting](docs/ON-ROUTE-TENDERS-v3.7.25.md). Check paid positioning loads against the service ledger, including before and after a save. Run node tools/run-tests.mjs --suites=PI,SR,BL.
 
 **v3.7.24.** [Industrial powers](docs/INDUSTRIAL-POWERS-v3.7.24.md) adds separate industrial accounts, scarce supplier stock, parts tenders, ship procurement, rival settlements and paid station threats. Run node tools/run-tests.mjs --suites=PI and node tools/faction-trials.mjs 100. Economic trials use prepared industrial periods. Keep career evidence separate.
 

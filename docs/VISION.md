@@ -217,6 +217,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.7.13 | Keeping command | Idle formations can release a flagship. Captains budget for yard time. Owners can see the cash risk of a failed job. |
 | v3.7.14 | A captain ashore | A surviving founder can work for another company, rent a skiff or rebuild on credit. Debt, lost crew and reputation carry forward. |
 | v3.7.15 | Impoundment | A founder can earn a salary while customs holds the ship. Reinstatement and surrender carry different costs into the next voyage. |
+| v3.7.26 | Neighbours on watch | Local powers can guard a settlement for a fee and risk their own hull. Strong watches can deter opportunists. |
 | v3.7.25 | First industry contacts | Carry parts on ordinary jobs, compare buyers on arrival and see exactly what an extra load earned on a scheduled assignment. |
 | v3.7.24 | Industrial powers | A mining ally supplies your shipyard. Your ships can help that ally win work and fund a settlement. Guard your own orbital approach or negotiate. |
 | v3.7.22 | Controlled expansion | Compare the cost of a fifth ship, choose paid or free job searches and set separate supply limits per colony. |

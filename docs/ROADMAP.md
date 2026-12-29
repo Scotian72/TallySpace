@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.25)
+## 1. Where things stand (v3.7.26)
+
+[Station defence](STATION-WATCH-v3.7.26.md) lets players deter raids, hire a neighbour and maintain posted guards. Test the gap between the first alliance and opening a remote station, including whether standing recovers after a long expedition.
 
 [On-route tenders](ON-ROUTE-TENDERS-v3.7.25.md) make faction work visible before the player owns a station. Keep checking whether the contact and frontier systems expose the later opportunities.
 

@@ -1308,10 +1308,10 @@ function crewDay(s, entry, mods, docked, alongsidePort) {
   ship.crewCount = entry.crew.length;
 }
 
-export function repairPlan(s, entry, view = fleetView(s, entry)) {
+export function repairPlan(s, entry, view = fleetView(s, entry), workshop = false) {
   if (!Object.values(entry.ship.compartments).some(n => n < entry.orders.repairBelow)) return null;
   const available = s.company.cash - Math.max(F.cashReserve, reserveBalance(s)) - s.getWageArrears().total;
-  return view.captainRepair(entry.orders.repairBelow, Math.min(available, fundsToday(s, entry)));
+  return view.captainRepair(entry.orders.repairBelow, Math.min(available, fundsToday(s, entry)), undefined, workshop);
 }
 
 // After a wage walkout, require a funded payroll cycle for automatic

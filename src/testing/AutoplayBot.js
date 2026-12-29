@@ -154,11 +154,12 @@ export default class AutoplayBot {
   resolveEvent() {
     const s = this.session;
     const options = s.pendingEvent.options.map((_, i) => i);
+    const value = i => estimateOptionValue(s, i, this.workPolicy === 'outlaw');
     const pick = s.pendingEvent.id === CRISES.copperhead.reachDispatch && this.copperheadSide
       ? (this.copperheadSide === 'freeholds' ? 0 : 1)
       : this.style === 'reckless'
       ? options.find((i) => !s.pendingEvent.options[i].disabledReason)
-      : options.sort((a, b) => estimateOptionValue(s, b) - estimateOptionValue(s, a))[0];
+      : options.sort((a, b) => value(b) - value(a))[0];
     this.report.eventsResolved += 1;
     this.act('EVENT', s.chooseEventOption(pick));
   }

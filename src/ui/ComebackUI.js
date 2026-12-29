@@ -101,6 +101,8 @@ export function renderCareerDesk(s, esc, expanded = false) {
   const arrears = s.getWageArrears().total, bank = s.getDebtRecovery(), job = b.job;
   const employer = j => j.firm ? esc(COMPANY_BY_ID[j.firm].name) : 'Station cargo office';
   const net = j => money((j.wage-t.room-v.overhead)*j.days);
+  const fleetPay = s.fleetWages;
+  const bestDaily = (job ? job.wage : Math.max(t.shift, ...v.offers.map(o=>o.wage))) - t.room - v.overhead;
   const lane = j => `${esc(s.currentSystem.short)} → ${esc(systemById[j.to].short)} → ${esc(s.currentSystem.short)}`;
   const rescue = s.crewDisasters.cases.filter(r => r.phase === 'pods' && r.people.some(p=>p.fate==='pods'));
   const next = s.commandReserve();
@@ -119,6 +121,8 @@ export function renderCareerDesk(s, esc, expanded = false) {
       <div>Personal savings<strong>${money(b.savings)}</strong></div><div>Company cash<strong>${money(s.company.cash)}</strong></div>
       <div>Wages owed<strong>${money(arrears)}</strong></div><div>Loan balance<strong>${money(Math.ceil(s.loan.balance))}</strong></div>
       <div>Credit<strong>${v.credit} / 100</strong></div></div>
+    ${fleetPay > 0 ? `<p class="${bestDaily < fleetPay ? 'warning' : 'subtext'}">Other ships owe ${money(fleetPay)}/day in wages outside these estimates.
+      ${bestDaily < fleetPay ? `Even with ${job?'this posting':'the best listed base pay'}, the fleet needs another ${money(fleetPay-bestDaily)}/day before bonuses, fleet earnings and other expenses. Review idle ships and crew in HQ.` : ''}</p>` : ''}
     <div class="controls">${deposit}
     ${arrears && s.company.cash>0 && !job ? `<button type="button" class="btn-secondary" data-action="debt-action" data-arg="wages">Pay claims · ${money(Math.max(0,Math.min(arrears,s.company.cash)))}</button>` : ''}
     ${bank.active && !v.held && !job ? `<button type="button" class="btn-secondary" data-action="debt-action" data-arg="settle" ${s.company.cash<bank.cure?'disabled':''}>Clear default · ${money(bank.cure)}</button>` : ''}</div>

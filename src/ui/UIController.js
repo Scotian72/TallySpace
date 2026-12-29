@@ -305,7 +305,7 @@ function onWayControl(entry, disabled) {
 }
 
 import { POLICY as POWER_POLICY } from '../data/powerIndustry.js';
-import { industrialDesk, powerCard, dockTender, extraFreight } from './IndustrialRelations.js';
+import { industrialDesk, powerCard, dockTender, extraFreight, stationCoverage } from './IndustrialRelations.js';
 
 export default class UIController {
   constructor() {
@@ -3065,11 +3065,26 @@ export default class UIController {
       <summary>Station watch · ${station.watch.length} assigned${station.threat ? ' · rival approaching' : ''}</summary>
       ${station.threat ? `<p class="warning">${esc(station.threat.rival)} · ETA day ${station.threat.due} · threat ${station.threat.strength} · ready watch ${station.strength}</p>` : ''}
       ${station.threat?.power ? `<button class="btn-secondary" data-action="power-order" data-arg="truce|${station.threat.power}|${active.port}">Buy ${POWER_POLICY.armistice}-day ceasefire · ${money(POWER_POLICY.truce)}</button>` : ''}
-      <p class="subtext">Armed ships carry return fuel from staging. On watch they draw food and water from the station and use fuel to intercept.</p>
+      <div class="station-defence">
+        <dl class="ap-facts">
+          <div><dt>Ready strength</dt><dd>${station.strength}</dd></div>
+          <div><dt>Raids deterred</dt><dd>${station.deterred}</dd></div>
+          <div><dt>Attacks repelled</dt><dd>${station.repelled}</dd></div>
+          <div><dt>Breaches</dt><dd>${station.breaches}</dd></div>
+        </dl>
+        ${station.threat ? '' : `<p>Next scouting window from day ${station.nextWarning}. A strong watch can turn back raiders before combat. Hostile neighbours can still attack.</p>`}
+        <p class="subtext">Guards bring return fuel, draw station rations and burn fuel to intercept. ${station.passed} scouting parties passed over damaged or low-stock facilities.</p>
+        ${stationCoverage(active)}
+        <h4>Guard repairs · ${station.workshop ? 'Authorized' : 'Off'}</h4>
+        <p>Spent ${money(station.guardExpense)} and ${station.guardParts} parts on guard ships.</p>
+        <p class="subtext">Use the captain’s repair threshold and spending limit. Each job takes a day, up to ${money(station.workshopLimits.cap)} and ${station.workshopLimits.batch/station.workshopLimits.pointsPerPart} spare parts. Guards in the shop cannot fight.</p>
+        ${control('station-workshop',station.workshop?'Stop new guard repairs':'Authorize guard repairs')}
+      </div>
       <ul class="fleet-reports">${active.ships.filter(({ order }) => !order || order.duty === 'guard').map(({ id, name, status, order, guardBlocker }) => {
         const guard = station.watch.find((unit) => unit.id === id);
         return `<li><strong>${esc(name)}</strong>
           ${order ? `<p>${esc(status)}${guard ? ` · rating ${guard.rating}${guard.blocker ? ' · ' + esc(guard.blocker) : ' · ready'}` : ''}</p>
+            ${guard?.repair ? `<p class="subtext">${guard.repair.blocker ? esc(guard.repair.blocker) : 'Estimated repair · '+guard.repair.points+' points · '+money(guard.repair.cost)+' · '+guard.repair.parts+' parts'}</p>` : ''}
             ${control('recall|' + id, order.stop ? 'Recall ordered' : 'Recall guard', order.stop)}`
             : `<p class="subtext">${esc(guardBlocker ?? 'Available for station watch.')}</p>${control('guard|' + id, 'Post ' + name + ' to station watch', guardBlocker)}`}</li>`;
       }).join('')}</ul>

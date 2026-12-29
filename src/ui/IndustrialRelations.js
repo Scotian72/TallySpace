@@ -28,6 +28,7 @@ export function industrialDesk(s,v,esc){
     ${threats}${cargoLine}
     ${!pact?`<p>Earn ${R.pactAt} standing with a power to sign one industrial alliance. An ally can give you first call on shortages, supply your station and bid on ships.</p>`:`
       <h3>${title(id)} · allied since day ${pact.since}</h3>
+      <p class="${s.factions.standing[id]<R.lapseAt+5?'bad':'subtext'}">Standing ${s.factions.standing[id]} · supply stops below ${R.lapseAt} or if the partner loses its fleet. Paid cargo still arrives. Complete legal jobs at their ports to build standing.</p>
       <p>Every other round, your partner gets priority to post a funded parts shortage. You can take that job without owning a station.</p>
       <p>${esc(v.request)}. Your yard can sell a completed ship for cash if the buyer can afford it. A sale also strengthens their fleet.</p>
       <p>${pact.port?'Standing order · '+place(pact.port)+' · ':''}${esc(pact.status)}</p>
@@ -38,7 +39,7 @@ export function industrialDesk(s,v,esc){
         <p>Receiving rack · ${p.stock}/${R.dockCapacity} ${p.good}</p>
         ${p.blocker?'<p class="subtext">'+esc(p.blocker)+'</p>':''}
         <div class="controls">${button('once',id,'Buy one lot',p.port,p.blocker)}
-        ${pact.port===p.port?button('pause',id,'Stop repeating'):button('repeat',id,pact.port?'Move standing order here':'Repeat every 28 days',p.port)}</div>
+        ${pact.port===p.port?button('pause',id,'Stop repeating'):button('repeat',id,pact.port?'Move standing order here':'Repeat every 28 days',p.port,s.factions.standing[id]<R.lapseAt || !v.powers[id]?.ships)}</div>
       </article>`).join('')}</div>`:'<p>Open an orbital station to receive deliveries. The Kiln yard can also receive parts and metals.</p>'}
       <details><summary>End alliance</summary><p>New orders stop. A paid shipment still arrives.</p>${button('leave',id,'End alliance with '+title(id))}</details>`}
     <p class="subtext">${v.sold>=3?'Other powers with 55 standing can now bid on your hulls. Your ally pays a premium.':'Sell '+(3-v.sold)+' more '+(v.sold===2?'hull':'hulls')+' to attract orders from other powers at 55 standing.'}</p>
@@ -94,4 +95,27 @@ export function extraFreight(s,job,q,esc) {
     <p class="subtext">Purchase only. Accept the main job separately. Late cargo is yours to sell.</p>`:
     '<p class="subtext">Deliver at the Market or Contract Centre when you arrive.</p>'}
   </section>`;
+}
+
+export function stationCoverage(active) {
+  const st=active.station,raid=st?.threat;
+  if(!raid)return '';
+  const paid=raid.support;
+  if(paid){
+    const status=st.hired?'On station · strength '+paid.rating:'ETA day '+paid.eta+' · expected strength '+paid.rating;
+    return `<p class="good">${title(paid.id)} relief · ${money(paid.fee)} paid · ${status}</p>
+      <p class="subtext">The launch fee is final, including if you negotiate a ceasefire.</p>`;
+  }
+  if(!st.cover.length)return '<p class="subtext">Relief needs a friendly settlement in this region with at least 45 standing.</p>';
+  return `<h4>Hire relief for this attack</h4>
+    <p class="subtext">Payment covers one launch. A breach can cost the provider its ship. The fee stays paid if you negotiate.</p>
+    ${st.cover.map(b=>{
+      const projected=st.strength+b.rating;
+      return `<article><strong>${title(b.id)} · ${place(b.port)}${b.ally?' · ally':''}</strong>
+        <p>ETA day ${b.eta} · adds ${b.rating} strength</p>
+        ${b.blocker?`<p class="subtext">${b.blocker}</p>`:`
+          <p class="${projected<raid.strength?'bad':'good'}">With current watch · ${projected} vs ${raid.strength}${projected<raid.strength?' · still outmatched':''}</p>
+          ${button('cover',b.id,'Hire '+title(b.id)+' · '+money(b.fee),active.port+'|'+b.receipt)}`}
+      </article>`;
+    }).join('')}`;
 }

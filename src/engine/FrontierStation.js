@@ -1,9 +1,11 @@
+import RNG from './RNG.js';
+import { scheduleRepairs } from './HullLifecycle.js';
 import { FACTIONS } from '../data/factions.js';
-import { challenge, battleResult } from './PowerIndustry.js';
+import { challenge, battleResult, coverBids, readSupport, supportStrength } from './PowerIndustry.js';
 import * as Planet from './PlanetWorks.js';
 import * as Civic from './CivicLife.js';
 import { serviceExperience } from './CrewCareer.js';
-import { outputReserve, activeInputs } from './ResourcePlan.js';
+import { outputReserve, activeInputs, exportFloor } from './ResourcePlan.js';
 import { STATION_RULES as R } from '../data/frontierStation.js';
 import { OUTPOST_RULES } from '../data/frontierOutpost.js';
 import { systemById } from '../data/systems.js';
@@ -22,7 +24,8 @@ const date = (value, cap) => amount(value, cap) === value && value > 0 ? value :
 const construction = (stock) => Object.fromEntries(Object.entries(R.construction).map(([good, cap]) => [good, amount(stock?.[good], cap)]));
 const initial = (day) => ({ staff: Civic.STAFF, morale: 75, planned: day, materials: construction(), started: null, opened: null, operatingDays: 0, integrity: 100, parts: 0, made: 0, manual: 0,
   running: true, nextBatch: null, exportEnabled: false, buyer: R.export.budget, sold: 0, income: 0, lastBooked: 0,
-  nextWarning: null, threat: null, repelled: 0, breaches: 0, reports: [] });
+  nextWarning: null, threat: null, repelled: 0, breaches: 0, reports: [],
+  workshop: false, guardExpense: 0, guardParts: 0, deterred: 0, passed: 0 });
 
 export function loadStation(raw, project, s, rivals) {
   const planned = date(raw?.planned, s.day);
@@ -52,7 +55,12 @@ export function loadStation(raw, project, s, rivals) {
   book.lastBooked = date(raw.lastBooked, s.day) ?? 0;
   book.repelled = amount(raw.repelled, s.day);
   book.breaches = amount(raw.breaches, s.day);
-  book.nextWarning = date(raw.nextWarning, s.day + R.nextWarning) ?? s.day + R.firstWarning;
+  book.workshop = raw.workshop === true;
+  book.guardExpense = amount(raw.guardExpense);
+  book.guardParts = amount(raw.guardParts);
+  book.deterred = amount(raw.deterred,s.day);
+  book.passed = amount(raw.passed,s.day);
+  book.nextWarning = date(raw.nextWarning, s.day + R.review.repelled + R.review.delay) ?? s.day + R.firstWarning;
   const threat = raw.threat;
   if (rivals.includes(threat?.rival) && date(threat.due, s.day + R.warningDays) && Number.isInteger(threat.strength) && threat.strength >= 28 && threat.strength <= 100)
     book.threat = { rival: threat.rival, due: threat.due, strength: threat.strength };
@@ -60,6 +68,10 @@ export function loadStation(raw, project, s, rivals) {
     && date(threat.due,s.day+R.warningDays) && threat.due>=s.day && Number.isSafeInteger(threat.strength)
     && threat.strength>=28 && threat.strength<=100)
     book.threat = { power:threat.power,rival:threat.rival,due:threat.due,strength:threat.strength };
+  if(book.threat){
+    const support=readSupport(threat.support,book.threat,s.day);
+    if(support)book.threat.support=support;
+  }
   if (Array.isArray(raw.reports)) book.reports = raw.reports.filter((line) => typeof line === 'string').slice(0, 6).map((line) => line.slice(0, 220));
   return book;
 }
@@ -113,6 +125,12 @@ export function stationAction(s, project, action, note, pay) {
     return s.say('Station construction authorized. The depot will keep supplying the site during assembly.');
   }
   if (!station?.opened) return s.say('Open the station first.', false);
+  if (action === 'station-workshop') {
+    station.workshop = !station.workshop;
+    return s.say(station.workshop
+      ? 'Station crews can repair guard ships under each captain’s orders. Up to '+formatTallies(R.workshop.cap)+' per job.'
+      : 'New guard repairs stopped. Paid work will finish.');
+  }
   if (action === 'station-staff') {
     const { signing, vacancies } = Civic.payroll(project);
     if (!vacancies || !project.online || s.company.cash < signing || station.morale <= 30)
@@ -189,8 +207,8 @@ function readiness(s, project, entry, order) {
   const blocker = escortReadiness(s, entry);
   if (blocker) return blocker;
   const burn = s.fleetView(entry).getDailyFuelBurn() * 2;
-  if (entry.ship.fuel + order.reserve + project.stores.fuel * OUTPOST_RULES.fuelPerDrum < burn + order.homeFuel)
-    return 'Needs fuel for a sortie and its return to staging.';
+  const short = scrambleDrums(entry, order, burn) - project.stores.fuel;
+  if (short > 0) return 'Deliver '+short+' more fuel drum'+(short===1?'':'s')+' for a sortie and safe return.';
   if (['food', 'water'].some((good) => project.stores[good] < order.rate) && order.fed !== s.day - 1)
     return 'Guard crew needs station rations.';
   return null;
@@ -210,7 +228,7 @@ function guards(s, project) {
     const rating = combatRating(view);
     const burn = view.getDailyFuelBurn() * 2;
     const required = scrambleDrums(entry, order, burn);
-    const blocker = readiness(s, project, entry, order) ?? (required > drums ? 'Other watch ships need the available station fuel.' : null);
+    const blocker = readiness(s, project, entry, order) ?? (required > drums ? 'Other guards need this fuel. Deliver '+(required-drums)+' more drums.' : null);
     if (!blocker) drums -= required;
     return [{ entry, order, rating, burn, drums: required, blocker }];
   });
@@ -232,9 +250,12 @@ function settleChallenge(s, project, station, note) {
     order.reserve -= burn - main;
     responders.push({ entry, rating });
   }
-  const strength = watchStrength(project, responders.reduce((sum, unit) => sum + unit.rating, 0));
+  const hired=supportStrength(s,threat);
+  const strength = hired+watchStrength(project, responders.reduce((sum, unit) => sum + unit.rating, 0));
   const held = strength >= threat.strength;
-  const ships = responders.map(({ entry }) => entry.ship.name).join(', ');
+  const names=responders.map(({entry})=>entry.ship.name);
+  if(hired)names.push(FACTIONS[threat.support.id].label+' relief');
+  const ships=names.join(', ');
   for (const { entry } of responders) {
     serviceExperience(s, s.fleetView(entry), 'guard', held ? 'SUCCESS' : 'FAILURE');
     const damage = entry.ship.applyDamage(held ? s.rng.int(2, 6) : s.rng.int(6, 12));
@@ -256,7 +277,33 @@ function settleChallenge(s, project, station, note) {
     threatReport(station, s, `${threat.rival} breached the station${ships ? ` despite ${ships}` : ' with no guard ready'}. Integrity fell ${damage} points and ${lost + supplies} parts were lost.` + Planet.delay(project.colony,s.day), note);
   }
   station.threat = null;
-  station.nextWarning = s.day + R.nextWarning;
+  // A failed attack takes longer to replace than a profitable one.
+  station.nextWarning = s.day + (held ? R.review.repelled : R.nextWarning)
+    + scoutRoll(s,project,R.review.delay);
+}
+
+function scoutRoll(s,project,max) {
+  let seed=s.rng.seed ^ Math.imul(s.day,0x9e3779b1);
+  for(const letter of project.port)seed=Math.imul(seed ^ letter.charCodeAt(0),16777619);
+  return new RNG(seed>>>0).int(0,max);
+}
+
+// Local opportunists need salvage worth taking. Hostile governments can
+// still mount a funded attack for strategic reasons.
+function scoutsWithdraw(s,project,strength) {
+  const st=project.station;
+  if(st.repelled+st.breaches===0)return false;
+  if(st.integrity<R.review.minimumHull || st.parts+project.stores.parts<R.review.minimumLoot){
+    st.passed++;
+    return true;
+  }
+  const ready=guards(s,project).reduce((n,g)=>n+(g.blocker?0:g.rating),0);
+  const defence=watchStrength(project,ready);
+  if(defence>=strength && (defence>=strength+12 || scoutRoll(s,project,3)!==0)){
+    st.deterred++;
+    return true;
+  }
+  return false;
 }
 
 export function advanceStation(s, project, rivals, note) {
@@ -272,12 +319,16 @@ export function advanceStation(s, project, rivals, note) {
   Civic.stationWatch(s, project, note);
   if (station.threat && s.day >= station.threat.due) settleChallenge(s, project, station, note);
   if (!station.threat && s.day >= station.nextWarning) {
-    const index = (station.repelled + station.breaches) % rivals.length;
+    const index = (station.repelled + station.breaches + station.passed + station.deterred) % rivals.length;
     const strength = Math.max(28, Math.min(78, 56 - Math.round(systemById[project.port].security / 2) + 5 * index));
     const raid=challenge(s,project);
-    station.threat = { ...(raid ?? {rival:rivals[index],strength}), due:s.day+R.warningDays };
-    if(raid)s.lastMessage=raid.rival+' will reach '+systemById[project.port].short+' on day '+station.threat.due+'. Post guards or negotiate.';
-    threatReport(station, s, `${station.threat.rival} challenged the station approach. Estimated arrival day ${station.threat.due} with strength ${station.threat.strength}.${raid?' Negotiate in Regions → Factions or post a guard.':''}`, note);
+    if (!raid && scoutsWithdraw(s,project,strength)) {
+      station.nextWarning=s.day+R.review.delay;
+    } else {
+      station.threat = { ...(raid ?? {rival:rivals[index],strength}), due:s.day+R.warningDays };
+      if(raid)s.lastMessage=raid.rival+' will reach '+systemById[project.port].short+' on day '+station.threat.due+'. Post guards or negotiate.';
+      threatReport(station, s, `${station.threat.rival} challenged the station approach. Estimated arrival day ${station.threat.due} with strength ${station.threat.strength}.${raid?' Negotiate in Regions → Factions or post a guard.':''}`, note);
+    }
   }
   if (station.parts) {
     const stored = project.stores.parts + Object.values(project.orders).reduce((sum, order) => sum + order.manifest.parts, inboundTender(project, 'parts'));
@@ -291,6 +342,40 @@ export function advanceStation(s, project, rivals, note) {
   station.parts += R.factory.parts;
   station.made += R.factory.parts;
   station.nextBatch = s.day + R.factory.days;
+}
+
+function guardRepair(s,project,entry,order) {
+  const st=project.station, ship=entry.ship, limits=R.workshop;
+  if (!st?.opened || !st.workshop || order.stop || order.phase!=='watch' ||
+      ship.location!==project.port || ship.travelPlan || ship.yardWork || !ship.captain) return null;
+  const plan=Fleet.repairPlan(s,entry,s.fleetView(entry),true);
+  if(!plan)return null;
+  const floor=Math.max(limits.reserve,exportFloor(project,'parts'));
+  const available=Math.max(0,project.stores.parts-floor);
+  const spare=available+Math.max(0,st.parts-outputReserve(project,'parts'));
+  const points=Math.min(plan.points,limits.batch,spare*limits.pointsPerPart,Math.floor(limits.cap/plan.rate));
+  const blocker=!project.online?'Workshop offline. Restore outpost supplies and upkeep.'
+    :st.integrity<R.minimumIntegrity?'Repair the station to '+R.minimumIntegrity+'% integrity to reopen the workshop.'
+    :!st.staff?'Workshop unstaffed. Restore morale above 30 and hire station workers.'
+    :st.threat && st.threat.due<=s.day+1?'Waiting until after the intercept.'
+    :!spare?'Needs spare parts above reserves.'
+    :!points?'Check ship spending limit and cash reserve.':null;
+  return {points,available,keys:plan.keys,cost:plan.rate*points,parts:Math.ceil(points/limits.pointsPerPart),blocker};
+}
+
+function serviceGuard(s,project,entry,order){
+  const plan=guardRepair(s,project,entry,order);
+  if(!plan || plan.blocker)return;
+  const st=project.station;
+  const fromStock=Math.min(plan.parts,plan.available);
+  project.stores.parts-=fromStock;
+  st.parts-=plan.parts-fromStock;
+  st.guardExpense+=plan.cost;
+  st.guardParts+=plan.parts;
+  Fleet.operatingSpend(s,entry,plan.cost,'repair');
+  s.recordCaptainRepair(plan.cost);
+  scheduleRepairs(entry.ship,s.day,plan.points,plan.keys);
+  Fleet.report(s,entry,'Station workshop · '+plan.points+' points for '+formatTallies(plan.cost)+' and '+plan.parts+' parts. Back on day '+entry.ship.yardWork.readyDay+'.',false);
 }
 
 export function guardFood(s, project, entry, order) {
@@ -307,6 +392,7 @@ export function guardFood(s, project, entry, order) {
     if ((s.day - (order.fed ?? 0)) % 4 === 0) Fleet.report(s, entry, 'Station watch is short on rations. The ship is keeping its return stores sealed.', false);
   } else {
     order.fed = s.day;
+    serviceGuard(s,project,entry,order);
   }
 }
 
@@ -314,11 +400,13 @@ export function stationView(s, project) {
   if (!project.opened) return null;
   const station = project.station;
   if (!station) return { canPlan: true };
-  const watch = guards(s, project).map(({ entry, rating, blocker }) => ({ id: entry.id, name: entry.ship.name, rating, blocker }));
+  const watch = guards(s, project).map(({ entry, order, rating, blocker }) => ({ id: entry.id, name: entry.ship.name, rating, blocker,
+    repair:guardRepair(s,project,entry,order) }));
   return { ...station, payroll: Civic.payroll(project), assembly: R.assembly, days: R.days, manifest: R.construction, buildBlocker: upgradeBlocker(s, project),
     factory: R.factory, factoryBlocker: factoryBlocker(project), repair: R.repair, repairBlocker: station.opened ? repairBlocker(s, project) : null,
     canCollect: accessible(s, project) && Trade.holdFree(s) > 0 && station.parts > outputReserve(project,'parts'),
-    watch, strength: watchStrength(project, watch.reduce((total, guard) => total + (guard.blocker ? 0 : guard.rating), 0)) };
+    cover:coverBids(s,project), hired:supportStrength(s,station.threat),
+    workshopLimits:R.workshop, watch, strength: supportStrength(s,station.threat)+watchStrength(project, watch.reduce((total, guard) => total + (guard.blocker ? 0 : guard.rating), 0)) };
 }
 
 export function stationProblems(project) {

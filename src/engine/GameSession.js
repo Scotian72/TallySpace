@@ -1367,8 +1367,8 @@ export default class GameSession {
 
   // Treat the worst safety issue first. A short budget patches the most
   // damaged compartment first, just like a manual yard order.
-  captainRepair(threshold, budget, scopes = ['WEAPONS', 'SENSORS', 'INDUSTRIAL', 'SUPPORT']) {
-    if (this.ship.travelPlan || this.ship.yardWork || this.ship.laidUp || this.currentSystem.wild) return null;
+  captainRepair(threshold, budget, scopes = ['WEAPONS', 'SENSORS', 'INDUSTRIAL', 'SUPPORT'], workshop = false) {
+    if (this.ship.travelPlan || this.ship.yardWork || this.ship.laidUp || (this.currentSystem.wild && !workshop)) return null;
     for (const scope of ['CRITICAL', ...scopes]) {
       const worn = Object.entries(this.ship.compartments)
         .filter(([key, value]) => REPAIR_SCOPES[scope](key) && value < threshold)

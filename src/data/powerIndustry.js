@@ -16,5 +16,6 @@ export const POLICY = {
   period: 28, lot: 12, pactAt: 65, lapseAt: 45, orderAt: 55,
   floor: 50000, ships: 7, transit: 6, smelt: 3, dispatch: 2200,
   outlay: 156000, settlementDays: 84, attack: 18500, truce: 12500,
+  cover: { allied: 2600, standard: 4200, launch: 1800, stock: 6, travel: 3 },
   armistice: 180, inventory: 160, dockCapacity: 36
 };
