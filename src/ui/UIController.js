@@ -305,7 +305,7 @@ function onWayControl(entry, disabled) {
 }
 
 import { POLICY as POWER_POLICY } from '../data/powerIndustry.js';
-import { industrialDesk, powerCard } from './IndustrialRelations.js';
+import { industrialDesk, powerCard, dockTender, extraFreight } from './IndustrialRelations.js';
 
 export default class UIController {
   constructor() {
@@ -3295,6 +3295,7 @@ export default class UIController {
         <div class="contract-head">${typeBadge(c.type)}<span class="tag tag--family">${esc(familyOf(c.type))}</span>${q.illegal ? '<span class="tag tag--illegal" title="Against the law: no reputation, and the Patrol notices">Illegal</span>' : ''}${c.premium ? '<span class="tag tag--gold">Premium</span>' : ''}${riskTag(c.risk)}<span class="contract-dest">${icon('route')} ${esc(systemById[c.destination].short)}</span></div>
         <p class="contract-desc">${suggested ? '<strong>Suggested first job. </strong>' : ''}${esc(c.description)} <span class="subtext">${esc(rules.blurb)}</span></p>
         ${s.boardFunding(c) ? `<span class="subtext">Sponsor funds · ${money(s.boardFunding(c).cash)}</span>` : ''}
+        ${extraFreight(s,c,q,esc)}
         ${c.briefId ? '<p class="subtext">Local commission</p>' : ''}
         ${c.commission ? `<p class="subtext"><strong>${esc(c.commissionTitle)}</strong> · ${esc(c.office)} · ${money(c.commission.reserved)} reserved on acceptance</p>` : ''}
         ${c.shadowBroker ? `<p><strong>Shadow tender · ${esc(c.shadowBroker)}</strong></p>` : ''}
@@ -3332,6 +3333,7 @@ export default class UIController {
     const office = localWork[0];
     panel.innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Public Contract Centre · ${esc(s.currentSystem.name)}</h2><span class="subtext">Mode: ${esc(ship.operationMode)} · reputation ${s.reputation} (${esc(s.getMetrics().reputationTier)})</span></div>
+      ${dockTender(s,esc)}
       ${this.compareWork(s, [...s.contractBoard.contracts, ...commissions])}
       ${trialControl}
       ${investigationPanel(s)}
@@ -4510,7 +4512,8 @@ export default class UIController {
       ${accounts.complete ? '' : `<p class="subtext">Partial record · tracking began on day ${accounts.fromDay}.</p>`}
       <div class="kv-grid">
         <div class="kv"><span>Operating margin</span><strong class="${accounts.margin < 0 ? 'bad' : 'good'}">${signed(accounts.margin)}</strong></div>
-        ${fact('Freight received', accounts.freight)}
+        ${fact('Scheduled freight', accounts.freight)}
+        ${fact('Freight on the way', accounts.positioningIncome)}
         ${fact('Operating costs', accounts.costs)}
       </div>
       <details><summary>Cost breakdown</summary><div class="kv-grid">${costs.map(([label, amount]) => fact(label, amount)).join('')}</div>
@@ -5494,6 +5497,7 @@ export default class UIController {
       <div class="panel">
         <div class="panel-head"><h2>${icon('cash')} ${v.spotGood ? 'Pivot Research Station supply desk' : v.open ? `Market at ${esc(here.name)}` : 'Trade goods'}</h2>
           <span class="subtext">${v.spotGood ? 'Parts purchases' : v.open ? `Makes ${v.makes.map((g) => GOODS[g].short.toLowerCase()).join(', ') || 'nothing much'} · needs ${v.needs.map((g) => GOODS[g].short.toLowerCase()).join(', ') || 'nothing much'}` : here.wild && !s.ship.travelPlan ? 'There is no trading desk at this approach.' : 'In transit. You trade in port, or with a convoy at an action point.'}</span></div>
+        ${dockTender(s,esc)}
         <div class="mk-hold">
           <span>Hold</span>${bar(fillPct, { color: 'var(--accent)' })}
           <b>${v.used} / ${v.capacity}</b>

@@ -26,8 +26,9 @@ export function industrialDesk(s,v,esc){
   return `<section class="industrial-desk">
     <div class="panel-head"><h3>${v.role}</h3><span class="chip">${v.sold} hulls sold</span></div>
     ${threats}${cargoLine}
-    ${!pact?`<p>Earn ${R.pactAt} standing with a power to sign one industrial alliance. They can supply your station and bid on compatible ships in your yard. </p>`:`
+    ${!pact?`<p>Earn ${R.pactAt} standing with a power to sign one industrial alliance. An ally can give you first call on shortages, supply your station and bid on ships.</p>`:`
       <h3>${title(id)} · allied since day ${pact.since}</h3>
+      <p>Every other round, your partner gets priority to post a funded parts shortage. You can take that job without owning a station.</p>
       <p>${esc(v.request)}. Your yard can sell a completed ship for cash if the buyer can afford it. A sale also strengthens their fleet.</p>
       <p>${pact.port?'Standing order · '+place(pact.port)+' · ':''}${esc(pact.status)}</p>
       ${v.ports.length?`<p class="subtext">One lot every 28 days. Price includes delivery and refining. Standing orders respect your cash reserve and stop at full racks. Rates improve at 75 standing.</p>
@@ -64,4 +65,33 @@ export function powerCard(s,v,f,esc){
       !a.ships?'<p>Industrial fleet suspended</p>':f.standing<R.pactAt?`<p class="subtext">Alliance at ${R.pactAt} standing · supplies ${a.spec.cargo}</p>`:
       v.pact?'<p class="subtext">End your current alliance to switch.</p>':button('ally',f.id,'Ally for '+a.spec.cargo)}
   </div>`;
+}
+
+export function dockTender(s,esc) {
+  const offer=s.industrialFreight();
+  if(!offer)return '';
+  const {id,price,close,spot,held,basis,blocker}=offer;
+  const delta=spot===null?'':` · ${signed(price-spot)} vs local sale`;
+  return `<section class="parts-tender" aria-label="Local parts tender">
+    <span class="eyebrow">${title(id)} · through day ${close}</span>
+    <h3>Deliver ${R.lot} machine parts for ${money(price)}</h3>
+    <p>${held===R.lot?'Cargo cost '+money(basis)+' · '+signed(price-basis)+' before voyage costs'+delta:held+' of '+R.lot+' aboard'}</p>
+    ${blocker?'<p class="subtext">'+esc(blocker)+'</p>':button('parts',id,'Deliver to '+title(id)+' · '+money(price))}
+  </section>`;
+}
+
+export function extraFreight(s,job,q,esc) {
+  const offer=s.industrialFreight(job,q);
+  if(!offer)return '';
+  const {id,price,close,need,held,eta,margin,cost,receipt,blocker}=offer;
+  const label=`${title(id)} wants ${R.lot} parts · ${money(price)}`;
+  if(blocker)return `<p class="subtext">${label} by day ${close}. ${esc(blocker)}</p>`;
+  return `<section class="parts-tender" aria-label="Optional freight">
+    <strong>${label}</strong>
+    <p>ETA day ${eta} · closes day ${close} · ${held} aboard</p>
+    <p class="${margin>=0?'good':'bad'}">${signed(margin)} after cargo cost, before shared voyage costs</p>
+    ${need?`<button type="button" class="btn-secondary" data-action="power-order" data-arg="load|${id}|${esc(job.id)}|${receipt}">Buy ${need} parts · ${money(cost)}</button>
+    <p class="subtext">Purchase only. Accept the main job separately. Late cargo is yours to sell.</p>`:
+    '<p class="subtext">Deliver at the Market or Contract Centre when you arrive.</p>'}
+  </section>`;
 }

@@ -131,7 +131,7 @@ import { OUTER_WORK, BRIEF_CYCLE_DAYS } from '../src/data/outerWork.js';
 import { SURVEY_CORRIDORS, isSurveyCharted } from '../src/data/surveyRoutes.js';
 import { advanceFrontierWork } from '../src/engine/FrontierWork.js';
 import { BID_TERMS, SERVICE_ROUTE, isCorridorTrial } from '../src/data/serviceRoutes.js';
-import { serviceAccounts } from '../src/engine/ServiceRoutes.js';
+import { serviceAccounts, recordPositioningReceipt } from '../src/engine/ServiceRoutes.js';
 import { CINDER_CHAIN } from '../src/data/supplyChain.js';
 import { MARROW_INQUIRY, intelligenceDay } from '../src/engine/Intelligence.js';
 import { avatar, shipProfile } from '../src/ui/art.js';
@@ -3666,6 +3666,42 @@ test('SR6 a complete term pays one establishment bonus and leaves a renewable se
   assert.deepEqual(serviceAccounts(roundTrip(g).serviceBook.lastTerm), accounts);
   assert.match(g.getCareer().lines.map((line) => line.label).join(' '), /Established the Arclight Supply Run/);
   assert.deepEqual(fleetInvariants(g), []);
+});
+
+test('SR15 positioning income counts once without inflating scheduled sailings or their advance', () => {
+  const { g,e }=serviceGame();
+  assert.ok(g.bidForService(e.id,'standard').ok);
+  recordPositioningReceipt(g,e,1765);
+  const term=g.serviceBook.active;
+  assert.equal(term.gross,0);
+  assert.equal(serviceAccounts(term).margin,1765);
+  assert.equal(serviceAccounts(term).freight,0);
+  assert.deepEqual(fleetInvariants(g),[]);
+  const legacy=game=>{
+    const raw=JSON.parse(JSON.stringify(game.toSave()));
+    const row=raw.serviceBook.active??raw.serviceBook.lastTerm;
+    row.accounts.freight+=row.accounts.positioningIncome;
+    delete row.accounts.positioningIncome;
+    const loaded=GameSession.fromSave(raw);
+    assert.equal(loaded.company.cash,game.company.cash);
+    assert.deepEqual(fleetInvariants(loaded),[]);
+    return loaded;
+  };
+  let h=legacy(g);
+  for(let i=0;i<15&&!h.serviceBook.active?.run;i++)play(h,1);
+  assert.ok(h.serviceBook.active.run);
+  const prepaid=h.fleet[0].ship.activeContract.advance;
+  assert.ok(prepaid>0);
+  h=legacy(h);
+  assert.equal(h.serviceBook.active.accounts.freight,prepaid);
+  assert.equal(h.serviceBook.active.accounts.positioningIncome,1765);
+  for(let i=0;i<65 && h.serviceBook.active;i++)play(h,1);
+  const ended=legacy(h).serviceBook.lastTerm;
+  const account=serviceAccounts(ended);
+  assert.equal(account.freight,ended.gross);
+  assert.equal(account.positioningIncome,1765);
+  assert.equal(account.margin,ended.gross+1765-account.costs);
+  assert.deepEqual(roundTrip(h).serviceBook.lastTerm,ended);
 });
 
 test('SR10 route costs include repositioning once and old active terms start a partial ledger', () => {
@@ -14819,6 +14855,106 @@ function contestedSite(){
   p.station.nextWarning=game.day+1;
   return game;
 }
+
+function tenderGame(){
+  const g=newTestGame();
+  g.powers.auction={buyer:'union',round:0,price:2600,filled:false};
+  return g;
+}
+
+test('PI13 optional parts fit a real survey, pay on delivery and survive the crossing',()=>{
+  let g=tenderGame();
+  const job=g.contractBoard.contracts[0],offer=g.industrialFreight(job);
+  assert.equal(offer.need,12);
+  assert.equal(offer.margin,2600-offer.cost);
+  assert.ok(!offer.blocker);
+  const cash=g.company.cash;
+  const load=()=>g.industrialAction('load','union',job.id,offer.receipt);
+  assert.ok(load().ok);
+  assert.ok(!load().ok);
+  assert.equal(g.company.cash,cash-offer.cost);
+  assert.ok(!g.ship.activeContract);
+  assert.equal(g.industrialFreight(job).need,0);
+  assert.ok(g.acceptContract(job.id).ok);
+  g=roundTrip(g);
+  assert.equal(g.industrialFreight(),null);
+  play(g,offer.eta-g.day);
+  assert.equal(g.ship.location,offer.home);
+  if(g.pendingEvent)g.chooseEventOption(g.pendingEvent.options.findIndex(o=>!o.disabledReason));
+  const dock=g.industrialFreight();
+  assert.equal(dock.basis,offer.cost);
+  assert.equal(dock.held,12);
+  assert.ok(dock.spot>0);
+  const before=g.company.cash,profit=g.stats.trade?.profit??0;
+  assert.ok(g.industrialAction('parts','union').ok);
+  assert.equal(g.company.cash,before+2600);
+  assert.equal(g.stats.trade.profit-profit,offer.margin);
+  assert.equal(roundTrip(g).industrialFreight(),null);
+});
+
+test('PI14 optional freight respects existing cargo, pricing, job space and the deadline',()=>{
+  const g=tenderGame(),job=g.contractBoard.contracts[0];
+  assert.ok(g.buyGoods('parts',5).ok);
+  const offer=g.industrialFreight(job);
+  assert.equal(offer.need,7);
+  assert.equal(offer.basis,g.market.hold.parts.cost);
+  const stored=g.market.stations[g.ship.location].parts;
+  const load=()=>g.industrialAction('load','union',job.id,offer.receipt);
+  const stock=stored.stock;
+  stored.stock=10;
+  assert.ok(!load().ok);
+  stored.stock=stock;
+  assert.ok(!g.industrialAction('load','union','CT-missing',offer.receipt).ok);
+  assert.ok(!g.industrialAction('load','freeholds',job.id,offer.receipt).ok);
+  const full={...job,type:'Freight',cargoUnits:g.getCargoCapacity()-5};
+  assert.match(g.industrialFreight(full).blocker,/cargo space/);
+  g.day=28;
+  assert.match(g.industrialFreight(job).blocker,/deadline/);
+  assert.ok(!load().ok);
+  assert.equal(g.market.hold.parts.qty,5);
+});
+
+test('PI17 optional cargo cannot spend the fuel money for a provisioned voyage',()=>{
+  const g=tenderGame(),job=g.contractBoard.contracts[0];
+  const {cost,receipt}=g.industrialFreight(job);
+  g.ship.fuel=0;
+  g.getProvisionQuote=()=>({fuel:30,cost:150});
+  const q=g.getContractQuote(job);
+  assert.ok(!q.blocker);
+  assert.ok(g.fuelPurchase(q.provisions.fuel).cost>0);
+  g.company.cash=cost+q.toll+q.provisionCost+q.robotCost;
+  assert.match(g.industrialFreight(job).blocker,/departure/);
+  assert.ok(!g.industrialAction('load','union',job.id,receipt).ok);
+  assert.ok(!g.market.hold.parts);
+});
+
+test('PI15 an expired bid leaves the captain holding real stock and pays nothing',()=>{
+  const g=tenderGame(),job=g.contractBoard.contracts[0],offer=g.industrialFreight(job);
+  assert.ok(g.industrialAction('load','union',job.id,offer.receipt).ok);
+  g.day=28;
+  play(g,1);
+  assert.equal(g.market.hold.parts.qty,12);
+  assert.equal(g.powers.accounts.union.aid,0);
+  assert.equal(g.market.hold.parts.cost,offer.cost);
+});
+
+test('PI16 an allied shortage can earn priority before the first yard without inventing a budget',()=>{
+  for(const scenario of ['short','stocked','broke','no treaty']){
+    const g=newTestGame();
+    if(scenario!=='no treaty')industrialAlly(g,'union');
+    g.market.stations['arclight-yard'].parts.stock=scenario==='stocked'?500:10;
+    if(scenario==='broke')g.powers.accounts.union.cash=0;
+    g.day=56;
+    play(g,1);
+    const offer=g.getIndustrialView().auction;
+    assert.equal(offer?.buyer==='union',scenario==='short',scenario);
+    if(scenario==='short'){
+      assert.ok(offer.price>3000);
+      assert.equal(g.getIndustrialView().ports.length,0);
+      assert.equal(roundTrip(g).getIndustrialView().auction.price,offer.price);
+    }
+  }
+});
 
 test('PI7 an industrial raid spends treasury cash and permits a ceasefire through reload',()=>{
   let g=contestedSite();

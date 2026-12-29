@@ -1080,7 +1080,8 @@ export default class GameSession {
 
   // Factions (engine/Factions.js).
   getIndustrialView() { return Powers.industrialView(this); }
-  industrialAction(action,id,port) { return this.guard() ?? Powers.industrialAction(this,action,id,port); }
+  industrialFreight(job = null, quote = null) { return Powers.industrialFreight(this,job,quote); }
+  industrialAction(action,id,port,receipt) { return this.guard() ?? Powers.industrialAction(this,action,id,port,receipt); }
   getFactionView() { return Factions.factionView(this); }
   getCrisisView() { return Factions.crisisView(this); }
   getCopperheadAccess() { return Factions.copperheadAccess(this); }

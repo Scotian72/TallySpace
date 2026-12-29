@@ -2011,7 +2011,7 @@ function resolveFleetContract(s, entry, view, mods) {
   if (contract.backload) {
     entry.totals.backloadIncome = (entry.totals.backloadIncome ?? 0) + paid;
     Demand.recordFleetIncome(s, entry, paid);
-    ServiceRoutes.recordFreightReceipt(s, entry, paid);
+    ServiceRoutes.recordPositioningReceipt(s, entry, paid);
     report(s, entry, 'On the way · ' + contract.cargoUnits + ' units of ' + contract.cargo + ' to ' + to +
       ' · ' + result.toLowerCase() + ' · ' + formatTallies(paid) + ' earned toward trip costs.', false);
   }

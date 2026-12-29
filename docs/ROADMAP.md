@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.24)
+## 1. Where things stand (v3.7.25)
+
+[On-route tenders](ON-ROUTE-TENDERS-v3.7.25.md) make faction work visible before the player owns a station. Keep checking whether the contact and frontier systems expose the later opportunities.
 
 [Industrial powers](INDUSTRIAL-POWERS-v3.7.24.md) compete for orders, buy player hulls, finance settlements and can launch raids. The next question is how often a new player meets that competition before opening a yard.
 

@@ -8,7 +8,7 @@ import { MINING_RULES } from '../data/mining.js';
 import { standingWith, changeFaction, factionView, ownerOf } from './Factions.js';
 import { chartKnown } from './Contacts.js';
 import { reserveBalance } from './CashPlan.js';
-import { deliverGoods, normalStock, receiveStock } from './Trade.js';
+import { buyBlocker, deliverGoods, holdUsed, normalStock, quote, receiveStock, reservedFor, sellBlocker } from './Trade.js';
 import { record } from './FrontierAccounts.js';
 import { freightRoom, receiveFreight } from './FrontierOutpost.js';
 import { formatTallies as gt } from '../currency.js';
@@ -120,7 +120,7 @@ function tenderPrice(s,id){
   const home=sectors[id].home;
   const available=s.market.stations[home].parts.stock;
   const shortage=Math.max(0,1-available/normalStock(home,'parts'));
-  return 2200+Math.round(1400*shortage);
+  return R.dispatch+Math.round(1400*shortage);
 }
 function buyService(s,book){
   const order=book.auction;
@@ -209,7 +209,12 @@ function industrialRound(s){
   siteRace(s,FACTION_IDS.filter(id=>known(s,id)));
   const buyers=FACTION_IDS.filter(id=>known(s,id) && b.accounts[id].ships &&
     b.accounts[id].cash>=R.floor+3600 && s.market.stations[sectors[id].home].parts.stock<normalStock(sectors[id].home,'parts')+R.lot);
-  const buyer=buyers[index%buyers.length];
+  // Let an ally call for help before the player has a yard. Never
+  // displace the public rotation two rounds in a row for this priority.
+  const partner=b.pact?.id;
+  const urgent=index%2===0 && buyers.includes(partner)
+    && standingWith(s,partner)>=R.lapseAt && tenderPrice(s,partner)>R.dispatch;
+  const buyer=urgent?partner:buyers[index%buyers.length];
   b.auction=buyer?{buyer,round:index,filled:false,price:tenderPrice(s,buyer)}:null;
 }
 
@@ -347,10 +352,54 @@ function reliefBlocker(s,id){
   return null;
 }
 
-export function industrialAction(s,action,id,port){
+// Optional extra cargo for a voyage the player is considering. The parts
+// stay ordinary trade goods until the player explicitly hands them over.
+export function industrialFreight(s,job=null,quoted=null){
+  const order=s.powers.auction;
+  if(!order || order.filled || s.ship.travelPlan || s.comeback.ashore || !known(s,order.buyer))return null;
+  const id=order.buyer, home=sectors[id].home, close=(order.round+1)*R.period;
+  const here=s.ship.location, price=servicePrice(order), row=s.market.hold.parts;
+  const held=Math.min(row?.qty??0,R.lot);
+  const basis=held?Math.round(row.cost*held/row.qty):0;
+  const offer={id,home,close,price,held,basis};
+  if(!job){
+    if(here!==home)return null;
+    const spot=sellBlocker(s,'parts',R.lot)?null:quote(s,here,'parts',R.lot,'sell').total;
+    return {...offer,spot,blocker:reliefBlocker(s,id)};
+  }
+  if(here===home || job.destination!==home || job.origin!==here || s.ship.activeContract)return null;
+  const q=quoted??s.getContractQuote(job);
+  if(q.blocker)return null;
+  const need=R.lot-held, eta=s.day+q.days;
+  const cost=quote(s,here,'parts',need,'buy').total;
+  const free=s.getCargoCapacity()-holdUsed(s)-reservedFor(s,job);
+  const blocker=eta>close?'Arrival would miss the deadline.'
+    :standingWith(s,id)<FACTION_RULES.hostileBelow?'Buyer is hostile.'
+    :s.powers.accounts[id].cash<price?'Buyer lacks funding.'
+    :need>free?'The main job needs this cargo space.'
+    :need?buyBlocker(s,'parts',need):null;
+  const fuel=s.fuelPurchase(q.provisions?.fuel ?? q.fuel).cost;
+  const escort=s.mining.hand?.hired ? s.getMiningEscortQuote(home,q.days)?.fee ?? 0 : 0;
+  const departure=fuel+escort+q.toll+q.robotCost+q.provisionCost+s.getWageArrears().total;
+  const reserve=reserveBalance(s);
+  const cash=s.company.cash-cost-departure;
+  return {...offer,eta,need,cost,margin:price-basis-cost,
+    receipt:[order.round,need,cost,price].join('-'),
+    blocker:blocker || (need && cash<reserve?'Keep cash for departure, wages and reserves.':null)};
+}
+
+export function industrialAction(s,action,id,port,receipt){
   const b=s.powers;
   if(!FACTION_IDS.includes(id) || !known(s,id))return s.say('Make contact with this power first.',false);
   const a=b.accounts[id];
+  if(action==='load'){
+    const job=typeof port==='string' && s.findPostedContract(port);
+    const offer=job && industrialFreight(s,job);
+    if(!offer || offer.id!==id || !offer.need || offer.receipt!==receipt)
+      return s.say('This quote has changed. Review the current jobs.',false);
+    if(offer.blocker)return s.say(offer.blocker,false);
+    return s.buyGoods('parts',offer.need);
+  }
   if(action==='parts'){
     const reason=reliefBlocker(s,id);
     if(reason)return s.say(reason,false);

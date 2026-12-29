@@ -1,0 +1,46 @@
+// Economic periods only. Reset markets monthly to normal to isolate colony bids.
+import assert from 'node:assert/strict';
+import {newTestGame} from './helpers.mjs';
+import {powerDay,powerProblems} from '../src/engine/PowerIndustry.js';
+import {normalStock} from '../src/engine/Trade.js';
+import {INDUSTRIES} from '../src/data/powerIndustry.js';
+import {UNCHARTED} from '../src/data/uncharted.js';
+import {openSiteRace} from '../src/engine/FrontierOutpost.js';
+const cases=[1,13,65,130,195];
+const n=Number(process.argv[2]??100);
+assert.ok(Number.isInteger(n) && n>0);
+
+for(const start of cases){
+ const stats=Object.fromEntries(Object.keys(INDUSTRIES).map(id=>[id,{first:0,settled:0,active:0}]));
+ let noBid=0,delay=0,total=0,settlers=0,abandoned=0;
+ for(let i=0;i<n;i++){
+   const s=newTestGame({seed:370240+i*131});
+   const spec=UNCHARTED.find(region=>region.id==='cinder-veil');
+   let first=null;
+   for(let period=1;period<=260;period++){
+     s.day=period*28+1;
+     if(period===start){
+       s.uncharted.regions[spec.id].charted=s.day;
+       openSiteRace(s,spec);
+     }
+     for(const r of Object.values(s.outposts.races))if(r.due<=s.day) r.claimed=true;
+     for(const {home} of Object.values(INDUSTRIES))s.market.stations[home].parts.stock=normalStock(home,'parts');
+     const active=new Set(Object.entries(s.powers.accounts).filter(([,a])=>a.settlement).map(([id])=>id));
+     powerDay(s);
+     const accounts=s.powers.accounts;
+     for(const id of active) if(!accounts[id].settlement)abandoned++;
+     if(!first){
+       first=Object.keys(accounts).find(id=>accounts[id].settlement);
+       if(first){stats[first].first++;delay+=period-start;}
+     }
+     if(period%28===0)assert.deepEqual(powerProblems(s),[]);
+   }
+   if(!first)noBid++;
+   for(const [id,a] of Object.entries(s.powers.accounts)){
+     assert.equal(a.cash,INDUSTRIES[id].cash+a.sales-a.spending);
+     if(a.ships)stats[id].active++;
+     if(a.settlement?.people){stats[id].settled++;total++;settlers+=a.settlement.people;}
+   }
+ }
+ console.log(JSON.stringify({start,noBid,delay:noBid===n?null:delay/(n-noBid),total,settlers,abandoned,stats}));
+}

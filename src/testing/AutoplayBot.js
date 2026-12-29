@@ -1258,6 +1258,9 @@ export default class AutoplayBot {
   // long), and fill spare hold with whatever the next stop should want.
   sellGoods() {
     const s = this.session;
+    const bid = this.trade && s.market.hold.parts?.qty >= 12 && s.industrialFreight();
+    if (bid && !bid.blocker && bid.price >= Math.max(bid.spot ?? 0, bid.basis))
+      this.act('DELIVER_PARTS', s.industrialAction('parts',bid.id));
     const view = s.getMarketView();
     const atTarget = this.tradeDest === s.ship.location;
     view.goods.filter((g) => g.maxSell > 0).forEach((g) => {

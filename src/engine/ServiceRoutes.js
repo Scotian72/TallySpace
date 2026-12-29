@@ -14,7 +14,7 @@ import { DAYS_PER_YEAR } from './Campaign.js';
 const counts = ['onTime', 'late', 'partial', 'missed', 'covered'];
 const stages = ['renewable', 'lost', 'withdrawn'];
 const operatingCosts = ['payroll', 'fuel', 'dockFees', 'repairs', 'upkeep', 'serviceFees'];
-const financeKeys = ['freight', 'bonus', 'repositioning', ...operatingCosts];
+const financeKeys = ['freight', 'positioningIncome', 'bonus', 'repositioning', ...operatingCosts];
 const fleetCostCategory = { wages: 'payroll', fuel: 'fuel', fees: 'dockFees', repair: 'repairs', otherExpense: 'upkeep' };
 const hasTerms = (key) => typeof key === 'string' && Object.hasOwn(BID_TERMS, key);
 const number = (value, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) ? Math.max(0, Math.min(value, max)) : 0;
@@ -38,10 +38,16 @@ function newAccounts(day, complete = true) {
   return { fromDay: day, complete, ...Object.fromEntries(financeKeys.map((key) => [key, 0])) };
 }
 
-function loadAccounts(raw, day) {
+function loadAccounts(raw, day, gross, advance = 0) {
   if (!raw || typeof raw !== 'object' || !Number.isSafeInteger(raw.fromDay) || raw.fromDay < 1 || raw.fromDay > day) return null;
   const accounts = newAccounts(raw.fromDay, raw.complete === true);
   financeKeys.forEach((key) => { accounts[key] = number(raw[key]); });
+  // v3.7.23–24 mixed paid repositioning cargo into scheduled freight.
+  // Keep the advance on a sailing still in progress, and never change cash.
+  if (accounts.complete && !Object.hasOwn(raw, 'positioningIncome')) {
+    accounts.positioningIncome = Math.max(0, accounts.freight - number(gross) - number(advance));
+    accounts.freight -= accounts.positioningIncome;
+  }
   accounts.repositioning = Math.min(accounts.repositioning, operatingCosts.reduce((sum, key) => sum + accounts[key], 0) - accounts.serviceFees);
   return accounts;
 }
@@ -50,7 +56,7 @@ export function serviceAccounts(term) {
   const accounts = term?.accounts;
   if (!accounts) return null;
   const costs = operatingCosts.reduce((sum, key) => sum + accounts[key], 0);
-  return { ...accounts, costs, margin: accounts.freight - costs };
+  return { ...accounts, costs, margin: accounts.freight + (accounts.positioningIncome ?? 0) - costs };
 }
 
 const sailingId = (award, slot) => 'SR-' + award + '-' + slot;
@@ -144,7 +150,7 @@ export function loadServiceBook(s, raw) {
     const day = number(raw.lastTerm.day, s.day);
     const ship = typeof raw.lastTerm.ship === 'string' ? raw.lastTerm.ship.slice(0, 60) : null;
     const captain = typeof raw.lastTerm.captain === 'string' ? raw.lastTerm.captain.slice(0, 80) : null;
-    book.lastTerm = { day, ship, captain, outcome: raw.lastTerm.outcome, ...readTerm(raw.lastTerm), accounts: loadAccounts(raw.lastTerm.accounts, day) };
+    book.lastTerm = { day, ship, captain, outcome: raw.lastTerm.outcome, ...readTerm(raw.lastTerm), accounts: loadAccounts(raw.lastTerm.accounts, day, raw.lastTerm.gross) };
   }
   const saved = raw.active;
   if (!saved) return book;
@@ -170,7 +176,7 @@ export function loadServiceBook(s, raw) {
     const standby = slot < ROUTE.sailings && saved.standby === slot ? slot : null;
     // Earlier saves know completed freight and service fees. Begin the cash
     // ledger today since past fuel, wages and repairs cannot be attributed.
-    const accounts = loadAccounts(saved.accounts, s.day) ?? newAccounts(s.day, false);
+    const accounts = loadAccounts(saved.accounts, s.day, sums.gross, run ? ship.activeContract.advance : 0) ?? newAccounts(s.day, false);
     book.active = { entryId: entry.id, terms: saved.terms, startDay, slot, run, standby, withdrawAfterRun: Boolean(run && saved.withdrawAfterRun === true), ...sums, accounts };
   } else {
     s.saveRepairs.push('invalid supply run assignment cleared');
@@ -200,6 +206,11 @@ export function recordFleetCost(s, entry, ledgerKey, amount) {
   if (!active || !category || amount <= 0) return;
   active.accounts[category] += amount;
   if (!routePort(entry.ship.location)) active.accounts.repositioning += amount;
+}
+
+export function recordPositioningReceipt(s, entry, amount) {
+  const active = routeAssignment(s, entry);
+  if (active) active.accounts.positioningIncome += amount;
 }
 
 export function recordFreightReceipt(s, entry, amount) {

@@ -2021,3 +2021,8 @@ button:hover:not(:disabled) { border-color:#85d9db; }
   .industrial-desk .panel-head {flex-wrap:wrap}
   .industrial-desk .controls button {width:100%}
 }
+
+.parts-tender {margin:.8rem 0;padding:.8rem 1rem;background:#091629;border:1px solid var(--line);border-left:4px solid var(--gold);overflow-wrap:anywhere}
+.parts-tender h3,.parts-tender strong {color:var(--gold);font-size:1rem;margin:.2rem 0}
+.parts-tender p {margin:.35rem 0}
+.parts-tender button {max-width:100%;white-space:normal;min-height:44px;margin:.35rem 0}

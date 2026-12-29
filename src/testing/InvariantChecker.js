@@ -163,10 +163,10 @@ function checkService(session, failures) {
       if (term === active) failures.push('Active service has no route accounts');
       continue;
     }
-    const { fromDay, complete, freight, serviceFees, repositioning, costs, margin } = accounts;
+    const { fromDay, complete, freight, positioningIncome, serviceFees, repositioning, costs, margin } = accounts;
     const endDay = term.day ?? session.day;
-    if (!Number.isInteger(fromDay) || fromDay < 1 || fromDay > endDay || [freight, serviceFees, repositioning, costs].some((v) => !Number.isFinite(v) || v < 0)
-      || !Number.isFinite(margin) || repositioning > costs - serviceFees || (complete && serviceFees !== term.credits)) {
+    if (!Number.isInteger(fromDay) || fromDay < 1 || fromDay > endDay || [freight, positioningIncome, serviceFees, repositioning, costs].some((v) => !Number.isFinite(v) || v < 0)
+      || !Number.isFinite(margin) || margin !== freight + positioningIncome - costs || repositioning > costs - serviceFees || (complete && serviceFees !== term.credits)) {
       failures.push('Scheduled service accounts failed to reconcile');
     }
     if (complete && !term.run && freight !== term.gross) failures.push('Scheduled service receipts do not match settled freight');
