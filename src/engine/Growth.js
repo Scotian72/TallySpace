@@ -204,7 +204,7 @@ export function answerRaise(s, c, agree, { ignored = false, entry = null, counte
     c.wage = rate;
     c.raiseRefusals = 0;
     c.morale = clamp(c.morale + 8);
-    c.loyalty = clamp(c.loyalty + 5);
+    c.loyalty = Math.max(c.loyalty, Math.min(90, c.loyalty + 5));
     return { ok: true, message: `${c.name} accepts and now earns ${formatTallies(s.crewDailyPay(c, entry))}/day.` };
   }
   c.morale = clamp(c.morale - (ignored ? 12 : 10));

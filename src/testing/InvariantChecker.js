@@ -1,3 +1,4 @@
+import { watchChoices } from '../engine/WatchPolicy.js';
 import { ORDERS, validOrder } from '../data/commandOrders.js';
 import { systemById as SYSTEMS_BY_ID } from '../data/systems.js';
 import { POSTS } from '../data/officers.js';
@@ -143,6 +144,8 @@ export function runInvariantChecks(ctx) {
     if (new Set(names).size !== names.length) failures.push('Two crew members share a name');
     checkFleet(session, failures);
     checkReach(session, failures);
+    if (Object.entries(watchChoices).some(([key,allowed])=>!allowed.includes(session.watchOrders?.[key])))
+      failures.push('Invalid flagship watch limits');
     checkPeople(session, failures);
     checkDerelict(session, failures);
   }

@@ -1,10 +1,11 @@
+import { routineEncounter } from './WatchPolicy.js';
 import { deadlineAlert } from './Solvency.js';
 import { systemById } from '../data/systems.js';
 import { reserveBalance } from './CashPlan.js';
 import { specialistOf } from '../data/robotics.js';
 
 export const DAYS_PER_YEAR = 365;
-export const SCHEDULE_LENGTHS = [30, 90, DAYS_PER_YEAR];
+export const SCHEDULE_LENGTHS = [7, 30, 90, DAYS_PER_YEAR];
 export const ORBITAL_YEAR = 6;
 export const SETTLEMENT_YEAR = 20;
 export const STATION_WATCH_DAYS = 180;
@@ -24,7 +25,21 @@ export function loadScheduleReview(raw, today) {
     || !SCHEDULE_LENGTHS.includes(raw.requested) || raw.end <= raw.start || raw.end - raw.start > raw.requested
     || ![raw.cashChange, raw.receipts, raw.expenses].every(Number.isSafeInteger) || typeof raw.stop !== 'string') return null;
   return { start: raw.start, end: raw.end, requested: raw.requested, cashChange: raw.cashChange, receipts: raw.receipts,
-    expenses: raw.expenses, stop: raw.stop.slice(0, 280) };
+    expenses: raw.expenses, stop: raw.stop.slice(0, 280),
+    ...(raw.requested<=90 && Object.hasOwn(watchJobs,raw.role) && Number.isSafeInteger(raw.until)
+      && raw.end<=raw.until && raw.until<=raw.start+raw.requested && typeof raw.registry==='string'
+      && (raw.job===null || typeof raw.job==='string')
+      ? {role:raw.role, until:raw.until, registry:raw.registry, job:raw.job} : {}) };
+}
+
+export function resumableWatch(s) {
+  const r=s.scheduleReview;
+  if (!r?.role || r.until<=s.day || r.registry!==s.ship.registry || !s.ship.captain
+    || s.isOver || s.status==='won' || s.comeback?.ashore || s.pendingEvent || s.pendingReport
+    || s.pendingCombat || s.pendingFleetCall || s.getWageArrears().total || s.debtRecovery.opened
+    || s.taskFleetFor('flagship') || s.course || s.mining.hand || !s.canAdvance()) return null;
+  if ((s.ship.travelPlan || s.ship.activeContract) && (!r.job || r.job!==s.ship.activeContract?.id)) return null;
+  return r;
 }
 
 export function orbitalPermit(s) {
@@ -111,9 +126,11 @@ function changesToWatch(s) {
 // Advancing a season runs the ordinary daily simulation. Stop on new decisions,
 // not reminders that were already open when the owner authorized the wait.
 const watchJobs = {
-  freight: ['Freight','Passenger','Emergency Delivery','Courier'],
+  freight: ['Freight','Passenger','Emergency Delivery'],
   survey: ['Survey','Scouting','Prospecting'],
-  security: ['Patrol','Escort','Bounty Hunt','Pirate Hunt']
+  security: ['Escort','Bounty Hunt'],
+  salvage: ['Salvage Lead','Scrapping'],
+  relief: ['Emergency Delivery','Passenger']
 };
 
 export function watchQuote(s, role) {
@@ -131,10 +148,11 @@ export function watchQuote(s, role) {
   if (fit < s.ship.minCrew) {
     return {issue:`Need ${s.ship.minCrew} fit crew to launch. Only ${fit} available. Hire, transfer or treat ${s.ship.minCrew - fit} more in Crew.`};
   }
+  const orders=s.watchOrders;
   const options = [];
   const reserve = Math.max(reserveBalance(s), 7 * (s.dailyWages + s.fleetWages + s.officeDailyCosts));
-  const scope = { freight: 'INDUSTRIAL', survey: 'SENSORS', security: 'WEAPONS' }[role];
-  const repair = s.captainRepair(60, s.company.cash - reserve, [scope]);
+  const scope = { freight: 'INDUSTRIAL', survey: 'SENSORS', security: 'WEAPONS', salvage:'INDUSTRIAL', relief:'SUPPORT' }[role];
+  const repair = s.captainRepair(60, Math.min(orders.cap,s.company.cash - reserve), [scope]);
   if (repair) {
     if (!repair.points) return {issue:repair.label + ' needed. No repair funds above the reserve.'};
     return {repair, days:repair.days};
@@ -143,33 +161,48 @@ export function watchQuote(s, role) {
     if (!watchJobs[role].includes(job.type) || systemById[job.destination]?.region !== s.currentSystem.region) continue;
     const lead = s.recommendLead(job).name;
     const q = s.getContractQuote({...job, jobLead:lead});
-    if (q.illegal || q.chance < 70 || (q.blocker && !/^Needs [0-9]+ fuel, have/.test(q.blocker))) continue;
+    if (q.illegal || q.chance < orders.odds || (q.blocker && !/^Needs [0-9]+ fuel, have/.test(q.blocker))) continue;
     // Long voyages buy the full reserve inside launch. Only short legs need manual fuel.
     const topUp = q.provisions ? 0 : s.fuelPurchase(q.fuel).units;
-    const cost = q.wages + q.fuelCost + q.toll + q.provisionCost + q.robotCost + q.outcomes.expectedFines;
-    const margin = q.expected - cost;
+    const margin = q.margin;
     if (q.fuel > s.getFuelCapacity() || margin < 250*q.days) continue;
     const trip = s.roundTripCash(job, q);
+    const spend=trip.departure.cost+q.toll+q.provisionCost+q.robotCost;
+    if (spend>orders.cap) continue;
     if (trip.beforeSettlement < reserve || s.company.cash - trip.departure.cost - q.toll - q.provisionCost < reserve) continue;
-    options.push({job, lead, topUp, margin, days:q.days, chance:q.chance});
+    options.push({job, lead, topUp, margin, spend, days:q.days, chance:q.chance});
   }
   return options.sort((a,b)=>b.margin/b.days-a.margin/a.days)[0] ??
-    {issue:'No local job clears the odds, margin and cash reserve. Review the board or change ports.'};
+    {empty:true,issue:'No local job clears the odds, margin and cash reserve. Review the board or change ports.'};
 }
 
-// One explicit order lasts only until the review or next interruption.
-export function runSchedule(s, count, role = null) {
-  if (!SCHEDULE_LENGTHS.includes(count)) return s.say('Choose 30, 90 or 365 days.', false);
-  if (role && (!Object.hasOwn(watchJobs,role) || count > 90)) return s.say('Choose a 30 or 90 day watch.', false);
+export function nextWatchQuote(s,role) {
+  const primary=watchQuote(s,role);
+  if (!primary.empty || s.watchOrders.mode!=='independent') return primary;
+  const alternate=['freight','relief','salvage','survey'].filter(r=>r!==role)
+    .map(r=>watchQuote(s,r)).filter(q=>q.job).sort((a,b)=>b.margin/b.days-a.margin/a.days)[0];
+  return alternate ? {...alternate,alternate:true} : primary;
+}
+
+// A continuation preserves the old deadline. The player must request each restart.
+export function runSchedule(s, count, role = null, resume = false) {
+  const previous=resume && resumableWatch(s);
+  if (resume && !previous) return s.say('This watch cannot be resumed.',false);
+  if (previous) { count=previous.requested; role=previous.role; }
+  if (!SCHEDULE_LENGTHS.includes(count)) return s.say('Choose 7, 30, 90 or 365 days.', false);
+  if (role && (!Object.hasOwn(watchJobs,role) || count > 90)) return s.say('Choose a 7, 30 or 90 day watch.', false);
   const start = s.day;
-  let dispatched = 0;
+  let dispatched = 0, routine = 0, passed = 0, reports = 0, fallback = 0, idle = 0;
+  const policy = s.watchOrders;
+  const delegate = role && policy.mode !== 'ask';
+  const flexible = role && policy.mode === 'independent';
   const wreckReady = s.derelictReadyForLaunch;
   const before = changesToWatch(s);
   const ledger = { ...s.stats.lifetime };
   s.lastMessage = '';
   const risk = () => {
     if ((s.stats.destroyedShips ?? 0) > before.losses) return 'Ship destroyed. Check Crew emergencies now for pod signals.';
-    if (s.pendingCombat || s.pendingFleetCall || s.hasBlockingEvent) return 'A decision needs your attention.';
+    if (s.pendingCombat || s.pendingFleetCall || s.hasBlockingEvent) return 'A decision needs your attention.' + (s.pendingEvent?.title?' '+s.pendingEvent.title:s.pendingCombat?' Ship in contact.':s.pendingFleetCall?' Captain calling.':'');
     if (!wreckReady && s.derelictReadyForLaunch) return 'The Petrel is ready to fly. Open the Derelict tab.';
     if (s.isOver || s.status === 'won') return s.lastMessage || 'The company reached a career outcome.';
     const deadline=deadlineAlert(s);
@@ -212,11 +245,16 @@ export function runSchedule(s, count, role = null) {
     return null;
   };
   let stop = null;
-  for (let i = 0; i < count && s.canAdvance(); i += 1) {
-    if (role && !s.ship.yardWork && (!s.ship.travelPlan || !dispatched)) {
-      const quote = watchQuote(s, role);
-      if (quote.issue) { stop = quote.issue; break; }
-      if (quote.repair) {
+  const until=previous ? previous.until : start+count;
+  for (let i = 0; i < until-start && s.canAdvance(); i += 1) {
+    if (role && !s.ship.yardWork && (!s.ship.travelPlan || (!dispatched && !previous))) {
+      const quote = nextWatchQuote(s,role);
+      if (quote.issue) {
+        if (!flexible || !quote.empty || idle>=3 || !dispatched || s.getCashProjection(7).total+reserveBalance(s)>s.company.cash) {
+          stop = quote.issue; break;
+        }
+        idle++;
+      } else if (quote.repair) {
         const booked = s.repairShip(quote.repair.scope, quote.repair.cost);
         if (!booked.ok) { stop = booked.message; break; }
         s.recordCaptainRepair(quote.repair.cost);
@@ -227,21 +265,32 @@ export function runSchedule(s, count, role = null) {
         }
         const order = s.acceptContract(quote.job.id, null, false, quote.lead);
         if (!order.ok) { stop = order.message; break; }
+        if (quote.alternate) fallback++;
         dispatched++;
+        idle=0;
       }
     }
     const travelling = Boolean(s.ship.travelPlan);
     s.advanceDay();
+    if (delegate && !s.isOver && !s.pendingCombat && !s.pendingFleetCall && !s.wageNotice && !s.getWageArrears().total) {
+      if (s.pendingEvent && routineEncounter(s)) routine++;
+      if (s.opportunity && policy.opportunities==='pass' && !s.opportunity.jobBound && s.passOpportunity().ok) passed++;
+      if (s.pendingReport && !s.pendingEvent) {
+        s.log('Watch · Quarter '+s.pendingReport.quarter+' report filed. Income '+s.pendingReport.income+' GT · expenses '+s.pendingReport.expenses+' GT.');
+        s.dismissReport(); reports++;
+      }
+    }
     stop = risk() ?? (role && (s.pendingEvent || s.pendingReport || s.getWageArrears().total)
       ? 'Review the ship and incoming reports.' : null) ?? (!role && travelling && !s.ship.travelPlan ? 'Your flagship reached port.' : null);
     if (stop) break;
   }
   const elapsed = s.day - start;
   stop ??= elapsed ? 'Scheduled review reached.' : 'Resolve the open decision first.';
-  if (role) stop = 'Flagship ' + role + ' watch · ' + dispatched + ' accepted. ' + stop;
+  if (role) stop = 'Flagship ' + role + ' watch · ' + dispatched + ' accepted. ' + (delegate ? routine+' routine · '+passed+' passed · '+reports+' filed · '+fallback+' alternate. ' : '') + stop;
   if (elapsed) {
     const delta = (key) => (s.stats.lifetime[key] ?? 0) - (ledger[key] ?? 0);
-    s.scheduleReview = { start, end: s.day, requested: count, cashChange: s.company.cash - before.balance, receipts: delta('income') + delta('tradeSell'),
+    s.scheduleReview = { start, end: s.day, requested: count,
+      ...(role ? {role,until,registry:s.ship.registry,job:s.ship.activeContract?.id??null} : {}), cashChange: s.company.cash - before.balance, receipts: delta('income') + delta('tradeSell'),
       expenses: ['wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense', 'tradeBuy'].reduce((total, key) => total + delta(key), 0), stop };
   }
   return s.say(`${careerDateLabel(s.day)} · ${elapsed} day${elapsed === 1 ? '' : 's'} advanced. ${stop}`, elapsed > 0);

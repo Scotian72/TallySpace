@@ -18,7 +18,20 @@ export function loadDistricts(raw, opened, today, land = Planet.restore(null,tod
       districts[id] = { type: value.type, started: value.started,
         ...districtState(value.type, value) };
   }
+  const priority=Object.keys(districts).find(id=>raw[id].priority===true && canPrioritize(districts[id]));
+  if (priority) districts[priority].priority=true;
   return districts;
+}
+
+const canPrioritize=d=>d && R.servicePriority.includes(d.type) && !['water','recycler','cistern'].includes(d.type);
+function shiftDistricts(districts,id) {
+  const updated={};
+  for (const [key,d] of Object.entries(districts)) {
+    const {priority,...copy}=d;
+    if (key===id && !priority) copy.priority=true;
+    updated[key]=copy;
+  }
+  return updated;
 }
 
 function districtState(type, value = {}) {
@@ -67,6 +80,13 @@ export function districtOrder(s, colony, action, value, melt, note, pay) {
   const plot = PLOTS.find((item) => item.id === id);
   if (!plot || !Planet.accessible(colony.land,id)) return s.say('Choose a plot on the surface map.', false);
   const placed = colony.districts[id];
+  if (action === 'colony-priority') {
+    if (!canPrioritize(placed) || ready(placed)>s.day) return s.say('Choose a completed workplace. Water and homes keep first call.',false);
+    colony.districts=shiftDistricts(colony.districts,id);
+    const msg=placed.priority ? 'Standard shift order restored.' : 'First shift after life support goes to '+D[placed.type].label+' at '+id+'.';
+    note(msg);
+    return s.say(msg);
+  }
   if (action === 'colony-pause') {
     if (!placed || !Object.hasOwn(placed,'paused') || ready(placed)>s.day) return s.say('Choose an operating district.',false);
     placed.paused = !placed.paused;
@@ -111,13 +131,11 @@ function staff(colony, today, pumpDown = false) {
   const districts = completed(colony, today);
   const network = Grid.distribution(colony,today,districts);
   for (const [id,d] of districts) if (d.type==='housing') assigned.add(id);
-  for (const type of R.servicePriority) {
-    if (pumpDown && (type === 'water' || D[type].reclaim)) continue;
-    for (const [id, plot] of districts) {
-      if (plot.type !== type || network.links[id].stop || used + D[type].workers > available) continue;
-      used += D[type].workers;
-      assigned.add(id);
-    }
+  for (const [id, {type}] of Grid.shiftOrder(districts)) {
+    if (type==='housing' || pumpDown && (type==='water' || D[type].reclaim)) continue;
+    if (network.links[id].stop || used + D[type].workers > available) continue;
+    used += D[type].workers;
+    assigned.add(id);
   }
   return { available, used, assigned, network };
 }
@@ -210,6 +228,15 @@ export function workDistricts(s, colony, daily, note, pack, pumpDown) {
   return service;
 }
 
+export function shiftPreview(colony,day,id,pumpDown=false) {
+  const d=colony.districts[id];
+  if (!canPrioritize(d) || ready(d)>day) return null;
+  const before=staff(colony,day,pumpDown);
+  const after=staff({...colony,districts:shiftDistricts(colony.districts,id)},day,pumpDown);
+  const delta=(a,b)=>[...a.assigned].filter(k=>!b.assigned.has(k));
+  return {gain:delta(after,before),lose:delta(before,after),used:after.used,watts:after.network.used};
+}
+
 export function districtView(s, colony, melt, pumpDown, online = true, packing = false) {
   const { available, used, assigned, network } = staff(colony, s.day, pumpDown);
   const reserve = reserveBalance(s);
@@ -237,6 +264,7 @@ export function districtView(s, colony, melt, pumpDown, online = true, packing =
       else if (value.type==='mine' && colony.surfaceOre+Math.min(model.output.ore,link.remaining)>R.quarry.storage) waiting='Ore bins full';
     }
     return {
+      priority:Boolean(value?.priority), canPrioritize:Boolean(eta && eta<=s.day && canPrioritize(value)),
       air:colony.land.air[plot.id], runs:value?.runs,
       industry:model?.ore || model?.metalInput || value?.type==='mine' ? { runs:value.runs, made:value.made, consumed:(model.ore??model.metalInput??0)*value.runs } : null,
       ...plot, waiting, options, link, paused:value?.paused,
@@ -249,5 +277,5 @@ export function districtView(s, colony, melt, pumpDown, online = true, packing =
       staffed: !link.stop && (value?.type === 'solar' || assigned.has(plot.id)), removeBlocker: value ? removalBlocker(s, colony, plot) : null
     };
   });
-  return { available, used, plots, power:{ used:network.used, demand:network.demand, available:network.available }, working: colony.habitat >= R.districtMinimumHabitat };
+  return { available, used, plots, pumpDown, power:{ used:network.used, demand:network.demand, available:network.available }, working: colony.habitat >= R.districtMinimumHabitat };
 }

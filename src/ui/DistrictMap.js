@@ -3,7 +3,7 @@ import { districtTile, landingStrip } from './WorldArt.js';
 import { formatTallies as money } from '../currency.js';
 
 const inks = {road:'#ffe094',power:'#ff9c57',water:'#65efff'};
-const layers = {city:'Town',road:'Roads',power:'Power',water:'Water',air:'Air'};
+const layers = {city:'Town',road:'Roads',power:'Power',water:'Water',air:'Air',jobs:'Jobs'};
 const names = {recycler:'Reclaim',growbeds:'Grow beds',cistern:'Cistern',yeast:'Vats',foundry:'Foundry',
   water:'Water',solar:'Solar',mine:'Mine',smelter:'Smelter',toolshop:'Tools',scrubber:'Filter',workshop:'Workshop'};
 const ranks = ['Housing','Block','Centre'];
@@ -28,6 +28,7 @@ function overlay(p,plots,layer) {
 }
 
 function state(p,layer) {
+  if(layer==='jobs') return !p.active ? (p.eta?'Build':'—') : p.paused?'Paused':p.link.stop?'Cut':p.fault?'Fault':!p.staffed?'Vacant':p.waiting?'Idle':p.model.workers?(p.priority?'★ ':'')+p.model.workers+' staff':'Live';
   if(layer==='air') return p.air+' / 100';
   if(p.link.pending.includes(layer)) return 'Building';
   if(p.link.live.includes(layer)) return p.id==='A1'?'Hub':'Live';
@@ -46,10 +47,10 @@ export function districtMap(c,selected,layer,status,terrain) {
     const type=p.home?ranks[p.home.rank]:names[p.type]??p.label;
     const ground=terrain[p.terrain];
     const caption=city?(type??({sun:'Sun',ice:c.profile.melt?'Ice':'Flats',rock:'Rock'})[p.terrain]):state(p,layer);
-    const bad=city ? p.active && (!p.staffed || p.fault || p.waiting) : caption==='Cut';
+    const bad=city || layer==='jobs' ? p.active && (!p.staffed || p.fault || p.waiting) : caption==='Cut';
     const label=[p.id,ground,type,status(p),city?'':caption].filter(Boolean).join(' · ');
     return `<button type="button" class="colony-plot city-cell${bad?' city-off':''}" title="${label}" aria-label="${label}"
-      data-air="${haze(p.air)}" data-action="colony-plot" data-district="${p.type}" data-arg="${p.id}" aria-pressed="${selected.id===p.id}">
+      data-shift="${p.priority?'priority':bad?'offline':p.active?'live':'land'}" data-air="${haze(p.air)}" data-action="colony-plot" data-district="${p.type}" data-arg="${p.id}" aria-pressed="${selected.id===p.id}">
       ${districtTile(p,c.profile.melt)}${overlay(p,byId,layer)}
       <span>${p.id}${p.id==='A1'?' ★':''}</span><b>${caption}</b>${bad?'<i>!</i>':''}</button>`;
   }).join('');
@@ -62,7 +63,7 @@ export function districtMap(c,selected,layer,status,terrain) {
     `<button type="button" data-action="town-layer" data-arg="${id}" aria-pressed="${layer===id}">${label}</button>`).join('')}</div>
     ${layer==='air'?`<p class="air-guide"><b>Clear 0–29</b> · <b>Haze 30+</b> · <b>Toxic 60+</b></p>`:''}
     <div class="colony-plots city-grid" role="group" aria-label="Surface plots">${cells}</div>
-    <p class="town-key">${city?'★ Landing hub · Tap a plot to build':layer==='air'?'Daily cleanup −1 · Scrubbers −8':layer==='power'?'Orange cables · '+power.used+' MW supplied':layer==='road'?'Gold roads · Connect back to A1':'Blue pipes · Routes to shared water stores'}
+    <p class="town-key">${layer==='jobs'?'★ First shift · Vacant needs workers · Idle lacks inputs or storage · Select a workplace for staffing options':city?'★ Landing hub · Tap a plot to build':layer==='air'?'Daily cleanup −1 · Scrubbers −8':layer==='power'?'Orange cables · '+power.used+' MW supplied':layer==='road'?'Gold roads · Connect back to A1':'Blue pipes · Routes to shared water stores'}
     ${offline?' · '+offline+' on hold':''}</p>
     ${shortage?`<p class="town-low">Demand exceeds generation. Add solar or pause industry. Homes have priority.</p>`:''}
     </div>`;
@@ -70,7 +71,7 @@ export function districtMap(c,selected,layer,status,terrain) {
 
 export function services(c,plot,layer,control) {
   const link=plot.link;
-  const rows=plot.lines.filter(q=>layer==='city'||layer==='air'||q.kind===layer).map(q=>{
+  const rows=plot.lines.filter(q=>layer==='city'||layer==='jobs'||layer==='air'||q.kind===layer).map(q=>{
     if (q.kind==='all'&&!q.keys.length) return '';
     const cost=[q.metals+' metal'+(q.metals===1?'':'s'),q.parts?q.parts+' part'+(q.parts===1?'':'s'):'',money(q.cost)].filter(Boolean).join(' · ');
     const info=link.pending.includes(q.kind)?'Due tomorrow':link.live.includes(q.kind)?'Connected':'Disconnected';

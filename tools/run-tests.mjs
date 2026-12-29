@@ -15500,6 +15500,148 @@ test('QL8 visiting repairs require workshop parts and staff and survive reload',
   assert.equal(saved.visitors,true);
 });
 
+import { loseCompanyHull } from '../src/engine/CrewDisasters.js';
+import { readWatch, routineEncounter } from '../src/engine/WatchPolicy.js';
+import { shiftPreview } from '../src/engine/ColonyDistricts.js';
+import { recordCrewRelations } from '../src/engine/CrewRelations.js';
+import { civilianCall } from '../src/engine/ContractBoard.js';
+import { tacticalBrief, regionalBrief } from '../src/ui/Operations.js';
+
+test('OP1 lost settlement returns release buyer cash exactly once after a save',()=>{
+  let s=supplyWorld();
+  assert.ok(supplyOrder(s).ok);
+  for(let i=0;i<40 && s.powers.haul?.phase!=='return';i++){
+    s.pendingEvent=null;s.pendingReport=null;s.pendingFleetCall=null;
+    s.advanceDay();
+  }
+  s=roundTrip(s);
+  const h=s.powers.haul,a=s.powers.accounts[h.buyer];
+  const cash=a.cash,spent=a.spending,player=s.company.cash;
+  const ship=s.getFleetShip(h.shipId);
+  assert.equal(h.price*h.cases,36000);
+  loseCompanyHull(s,ship,ship.ship.location,ship.ship.travelPlan?.to??'veil-wreck');
+  assert.equal(s.powers.haul,null);
+  assert.equal(a.cash,cash+36000);
+  assert.equal(a.spending,spent-36000);
+  assert.equal(s.company.cash,player);
+  assert.deepEqual(checkPowers(s),[]);
+  assert.equal(roundTrip(s).powers.accounts[h.buyer].cash,cash+36000);
+});
+
+test('OP2 watch limits survive reload and reject invalid values and dangerous decisions',()=>{
+  const g=newHangarGame({seed:50});
+  for(const [key,value] of Object.entries({mode:'independent',days:'90',odds:'80',cap:'2500',opportunities:'pass'}))
+    assert.ok(g.setWatchOrder(key,value).ok);
+  assert.ok(!g.setWatchOrder('days','365').ok);
+  assert.deepEqual(roundTrip(g).watchOrders,g.watchOrders);
+  assert.deepEqual(readWatch({cap:-1,days:365,mode:'ignore'}),readWatch());
+  g.pendingEvent={id:'not-routine'};
+  assert.equal(routineEncounter(g),false);
+  assert.equal(g.pendingEvent.id,'not-routine');
+});
+
+test('OP3 ordinary watches plateau below the bond earned on a dangerous job',()=>{
+  const g=newHangarGame(), pair=g.company.crew.slice(0,2);
+  for(const p of pair) Object.assign(p,{riskTolerance:55,discipline:60,traits:[]});
+  for(let n=0;n<12;n++)recordCrewRelations(g,pair,'SUCCESS','Passenger',30);
+  const affinity=()=>Object.values(g.crewRelations.pairs)[0].affinity;
+  assert.equal(affinity(),6);
+  recordCrewRelations(g,pair,'SUCCESS','Escort',70);
+  assert.equal(affinity(),8);
+  recordCrewRelations(g,pair,'SUCCESS','Passenger',30);
+  assert.equal(affinity(),8);
+  recordCrewRelations(g,pair,'SUCCESS','Escort',70);
+  assert.equal(affinity(),8);
+  const event={danger:true,witnesses:pair.map(p=>p.name),text:'Cut a path out of the wreck'};
+  recordCrewRelations(g,pair,'SUCCESS','Escort',70,[event]);
+  assert.equal(affinity(),10);
+  assert.match(Object.values(g.crewRelations.pairs)[0].moment,/path out/);
+});
+
+test('OP4 personal goals pay only on milestones and follow the person across names',()=>{
+  const g=newHangarGame(),p=g.company.crew[0];
+  g.campaignPace='long';
+  p.loyalty=50;
+  const {work}=CrewCareer.dutyGoal(p);
+  const awards=[];
+  const duty=()=>CrewCareer.jobExperience(g,[p],g.ship,{id:'goal',type:work},'SUCCESS',p,
+    (_,xp,skill,note)=>{if(note?.startsWith('Personal goal'))awards.push(xp);});
+  duty();p.name='New name';duty();
+  assert.deepEqual(awards,[45]);
+  assert.equal(CrewCareer.dutyGoal(p).done,2);
+  assert.equal(p.loyalty,54);
+});
+
+test('OP5 civilian rotation is predictable and map prices come from the port',()=>{
+  const g=newHangarGame(), port=g.currentSystem;
+  assert.equal(new Set(Array.from({length:6},(_,i)=>civilianCall(1+i*5,port))).size,6);
+  assert.ok(regionalBrief(g,[port],String).includes(port.short));
+  assert.equal(regionalBrief(g,[],String),'');
+});
+
+test('OP6 combat calls out breakup risk for the actual incoming target',()=>{
+  const g=newHangarGame();
+  Combat.startCombat(g,'raiders',{threat:90});
+  g.ship.integrity=13;
+  const v=Combat.combatView(g);
+  assert.ok(v.tactics.some(t=>t.breakup && t.targetName===g.ship.name));
+  assert.match(tacticalBrief(v,String),/break this ship/);
+});
+
+test('OP7 shift orders preview displacement, persist, and restore normal allocation',()=>{
+  const g=gridColony(), c=g.outposts.project.colony;
+  assert.ok(g.outpostAction('colony-district','A2:farm').ok);
+  stockedDays(g,1);
+  assert.ok(g.outpostAction('colony-district','A3:clinic').ok);
+  stockedDays(g,6);
+  c.population=4;
+  const preview=shiftPreview(c,g.day,'A3');
+  assert.deepEqual(preview.gain,['A3']);
+  assert.deepEqual(preview.lose,['A2']);
+  assert.ok(g.outpostAction('colony-priority','A3').ok);
+  assert.ok(siteAt(g,'A3').staffed && !siteAt(g,'A2').staffed);
+  const h=roundTrip(g);
+  assert.ok(siteAt(h,'A3').priority);
+  assert.ok(h.outpostAction('colony-priority','A3').ok);
+  assert.ok(siteAt(h,'A2').staffed && !siteAt(h,'A3').staffed);
+  assert.ok(!h.outpostAction('colony-priority','Z0').ok);
+});
+
+test('OP8 resuming a watch cannot renew the original deadline or duplicate the deposit',()=>{
+  let g=newHangarGame({seed:50});
+  g.ship.location='arclight-yard';
+  g.contractBoard.contracts=[];
+  g.contractBoard.refreshContracts(g.day,g.ship.location,{reputation:50});
+  const start=g.day;
+  assert.ok(g.runSchedule(7,'security').ok);
+  assert.equal(g.resumableWatch(),null);
+  assert.ok(!g.resumeWatch().ok);
+  g=roundTrip(g);
+  g.pendingEvent=null;
+  g.pendingReport=null;
+  g.pendingFleetCall=null;
+  assert.equal(g.resumableWatch()?.until,start+7);
+  const job=g.ship.activeContract.id;
+  assert.ok(g.resumeWatch().ok);
+  assert.ok(g.day<=start+7);
+  if(g.ship.activeContract?.id===job)assert.equal(g.scheduleReview.receipts,0);
+  assert.equal(g.scheduleReview.until,start+7);
+});
+
+test('OP9 the skiff support bill follows the original registry into forecast and voyage quotes',()=>{
+  const g=newDerelictGame({tiered:true});
+  g.derelict.status='lost';
+  const job=g.contractBoard.contracts[0];
+  const a=g.getContractQuote(job);
+  const burn=g.getMetrics().dailyBurn, bill=g.getCashProjection(7).total;
+  assert.equal(a.support,600*a.days);
+  g.ship.registry='other';
+  const b=g.getContractQuote(job);
+  assert.equal(a.directCost-b.directCost,600*a.days);
+  assert.equal(bill-g.getCashProjection(7).total,4200);
+  assert.equal(burn-g.getMetrics().dailyBurn,600);
+});
+
 test('TC1 every new concession spends a full deposit, consumes stock, requires spare ships and respects the cap',()=>{
   const s=territoryWorld(),a=s.powers.accounts.consortium;
   a.ships=5;

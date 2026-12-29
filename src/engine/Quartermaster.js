@@ -13,6 +13,10 @@ export function launchSkiff(s){
     ['scrapped','lost'].includes(s.derelict?.status);
 }
 
+export function supportCost(s) {
+  return !s.isFleetView && launchSkiff(s) && !s.comeback?.ashore && !s.ship.laidUp ? supportFee : 0;
+}
+
 export function handlingRate(s,contract){
   if(launchSkiff(s))return 35;
   if(!['Freight','Emergency Delivery','Courier'].includes(contract.type))return 100;

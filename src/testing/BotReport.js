@@ -130,6 +130,7 @@ export function finalizeBotReport(report, session) {
   report.licensed = Boolean(session.gateLicence);
   report.characters = Object.entries(session.characters ?? {}).map(([id, st]) => `${id}:${st.stage}${st.status === 'left' ? 'x' : ''}`).join(',');
   const roster = [...session.company.crew, ...(session.fleet ?? []).flatMap(({ crew }) => crew)];
+  report.closeBonds = Object.values(session.crewRelations.pairs).filter(pair=>pair.affinity>6).length;
   report.careerXP = roster.reduce((sum, crew) => sum + careerExperience(crew), 0);
   report.commandQualified = roster.filter((person) => commandReadiness(person).ready).length;
   report.trainingCompleted = roster.reduce((sum, person) => sum + (person.career?.courses ?? 0), 0);

@@ -30,7 +30,7 @@ function remember(s, a, b, change, moment) {
   s.crewRelations.pairs[key] = { a: a.id, b: b.id, names: [a.person.name, b.person.name], affinity, day: s.day, moment: moment.slice(0, 180) };
 }
 
-export function recordCrewRelations(s, participants, result, work) {
+export function recordCrewRelations(s, participants, result, work, risk = 0, moments = []) {
   const crew = [...new Set(participants.filter(Boolean))];
   if (crew.length < 2) return;
   const roster = crew.map((person) => ({ person, id: identifyCrew(s, person) })).sort((a, b) => a.id - b.id);
@@ -39,8 +39,23 @@ export function recordCrewRelations(s, participants, result, work) {
       const key = `${a.id}:${b.id}`;
       const prior = s.crewRelations.pairs[key];
       const { match, reason } = personality(a.person, b.person);
-      const change = result === 'SUCCESS' ? (match === -1 && !(prior?.affinity < 0) ? 0 : 1 + Number(match === 1))
+      let change = result === 'SUCCESS' ? (match === -1 && !(prior?.affinity < 0) ? 0 : 1 + Number(match === 1))
         : match === -1 ? (result === 'FAILURE' ? -3 : -2) : 0;
+      if (change > 0) {
+        // Everyday work can make compatible colleagues friends. A harder
+        // assignment or backing someone in a debrief can forge a deeper bond.
+        // Risk alone cannot make lifelong friends. Both people must have
+        // witnessed the same dangerous incident to remember it together.
+        const shared = risk >= 60 && Array.isArray(moments) && moments.find(m => m?.danger &&
+          m.witnesses?.includes(a.person.name) && m.witnesses.includes(b.person.name));
+        const limit = shared ? affinityLimit : risk >= 60 ? 8 : match > 0 ? friendship : match < 0 ? 0 : 4;
+        change = Math.min(change, limit - (prior?.affinity ?? 0));
+        if (change <= 0) continue;
+        if (shared && prior?.affinity >= 8) {
+          remember(s,a,b,change,work+' · '+shared.text);
+          continue;
+        }
+      }
       if (!change) continue;
       remember(s, a, b, change, `${work} ${result === 'SUCCESS' ? 'built rapport' : 'brought a disagreement to the surface'} · ${reason}`);
     }

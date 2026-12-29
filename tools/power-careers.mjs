@@ -1,4 +1,4 @@
-// Read-only audit of the v3.7.31 rules. No test resources or state edits.
+// Read-only audit. Set CAREER_SEED_BASE for an independent cohort. No test resources or state edits.
 // node tools/power-careers.mjs [concurrency] [elapsed days] [output dir] [optional id ...]
 import { businessCycle } from '../src/engine/BusinessCycle.js';
 import { prospectQuote } from '../src/engine/Mining.js';
@@ -34,7 +34,7 @@ function contractFilter(bot, types) {
       .filter(j=>types.includes(j.type)&&(!destination||destination===j.destination))
       .map(j=>({...j,jobLead:s.recommendLead(j).name}))
       .map(job=>({job,q:s.getContractQuote(job)})).filter(({q})=>!q.blocker&&!q.illegal)
-      .map(({job,q})=>({job,net:(q.expected-q.wages-q.fuelCost-q.robotCost-q.provisionCost-q.toll)/Math.max(1,q.days)}))
+      .map(({job,q})=>({job,net:q.margin/Math.max(1,q.days)}))
       .filter(x=>x.net>0).sort((a,b)=>b.net-a.net);
     return choices[0]?.job??null;
   };
@@ -81,7 +81,7 @@ function expand(bot,milestones,issues) {
 }
 
 function play(id){
-  const i=Math.floor(id/10),profile=profiles[id%10],seed=3731001+id*1223,archetypeId=roles[i%roles.length],specialty=friends[i];
+  const i=Math.floor(id/10),profile=profiles[id%10],seed=Number(process.env.CAREER_SEED_BASE??3731001)+id*1223,archetypeId=roles[i%roles.length],specialty=friends[i];
   const variant=['standard','no-trade','pass','seven','suite','no-port-work','fortnight','premium','no-yard','no-fleet'][i];
   const start=newDerelictGame({seed,tiered:true,pacing:'long',difficulty:'normal',archetypeId,commandStyle:'Measured',
     friend:{name:'Ari North',specialty,pronouns:'she'}});

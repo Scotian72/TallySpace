@@ -164,8 +164,20 @@ export function logDuty(person, ship, duty, result) {
 export function watchLearning(s, person, duty, challenge) {
   if (s.campaignPace !== 'long' || person.level < 4) return 1;
   const familiar = (person.career?.duties?.[duty]?.completed ?? 0) > 5;
-  const rate = person.level < 5 ? 0.55 : person.level < 7 ? 0.24 : 0.10;
+  const rate = person.level < 5 ? 0.55 : person.level < 7 ? 0.24 : familiar ? 0.045 : 0.10;
   return Math.min(1, rate * (1 + (familiar ? 0 : 0.5) + challenge / 16));
+}
+
+// Use existing service records. Renaming a crew member or moving them
+// to another ship never resets their personal goal.
+export function dutyGoal(p) {
+  if (!p || p.robot) return null;
+  const types = ['Survey','Emergency Delivery','Salvage Lead','Passenger','Prospecting','Escort'];
+  const work = p.traits?.includes('Idealist') ? 'Emergency Delivery'
+    : p.riskTolerance >= 80 ? 'Bounty Hunt'
+    : types[Math.abs(Math.trunc((p.discipline ?? 50) + (p.greed ?? 50)*3 + (p.riskTolerance ?? 50))) % types.length];
+  const done=p.career?.duties?.[work]?.completed ?? 0;
+  return { work, done, next:[1,5,20].find(n=>n>done) };
 }
 
 export function jobExperience(s, crew, ship, contract, result, actor, grant, { toLog = true, shipId = 'flagship', duty = contract.type, label = contract.type, scale = 1, skill } = {}) {
@@ -173,7 +185,14 @@ export function jobExperience(s, crew, ship, contract, result, actor, grant, { t
   const challenge = Math.max(0, Math.min(12, Math.round(((contract.risk ?? 25) - 25) / 4)));
   for (const person of crew) {
     if (!person.isFit) continue;
+    const goal=dutyGoal(person);
     logDuty(person, ship, duty, result);
+    if (s.campaignPace==='long' && result==='SUCCESS' && duty===goal?.work && goal.done+1===goal.next) {
+      const lead=person===actor;
+      person.loyalty=Math.min(100,person.loyalty+(lead?4:1));
+      grant(person,lead?45:15,skill ?? rules.skill,'Personal goal · '+duty);
+      if (toLog) s.log(person.name+' reached a goal aboard '+ship.name+' · '+goal.next+' × '+duty+(lead?' as lead.':' on watch.'));
+    }
     const command = person === ship.captain || person.post === 'executive' || (person === actor && (skill ?? rules.skill) === 'command');
     const post = postOf(person);
     const onDuty = Boolean(post && POST_JOBS[person.post]?.includes(contract.type));

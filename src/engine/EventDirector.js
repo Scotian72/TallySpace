@@ -262,7 +262,7 @@ export function applyEffects(s, fx, ctx) {
   });
   if (fx.morale) { crew.forEach((c) => { c.morale = clamp(c.morale + fx.morale); }); changes.push(`crew morale ${fx.morale > 0 ? '+' : ''}${fx.morale}`); }
   if (fx.fatigue) { crew.forEach((c) => { c.fatigue = clamp(c.fatigue + fx.fatigue); }); changes.push(`crew fatigue ${fx.fatigue > 0 ? '+' : ''}${fx.fatigue}`); }
-  if (fx.loyalty) { crew.forEach((c) => { c.loyalty = clamp(c.loyalty + fx.loyalty); }); changes.push(`loyalty ${fx.loyalty > 0 ? '+' : ''}${fx.loyalty}`); }
+  if (fx.loyalty) { crew.forEach((c) => { c.loyalty = Math.min(Math.max(92,c.loyalty),clamp(c.loyalty + fx.loyalty)); }); changes.push(fx.loyalty>0 ? `crew loyalty up to +${fx.loyalty} (up to 92)` : `loyalty ${fx.loyalty}`); }
   (fx.moraleOf ?? []).forEach(({ who, amount }) => {
     const c = findCrew(s, ctx, who);
     if (!c) return;

@@ -7,6 +7,12 @@ import { laneDays } from '../data/systems.js';
 import { BRIEF_CYCLE_DAYS, OUTER_WORK } from '../data/outerWork.js';
 import { newFrontierWork } from './FrontierWork.js';
 
+export function civilianCall(day,port) {
+  const rotation=['Emergency Delivery','Survey','Salvage Lead','Prospecting','Passenger','Scrapping'];
+  const offset=Array.from(port.id).reduce((n,c)=>n+c.charCodeAt(0),0);
+  return rotation[(Math.floor(day/5)+offset)%rotation.length];
+}
+
 const TYPE_FLAVOR = {
   Freight: ['machine parts', 'hydroponic stock', 'reactor shielding', 'medical supplies', 'water ice', 'prefab habitat panels'],
   Passenger: ['contract workers', 'a family relocating', 'a survey team', 'pilgrims', 'a touring band', 'station inspectors'],
@@ -52,7 +58,18 @@ export default class ContractBoard {
     const needed = Math.max(0, targetCount - this.contracts.length);
     const featured = needed && this.frontierBrief(day, origin, reputation, world);
     if (featured) this.contracts.unshift(featured);
-    for (let i = Number(Boolean(featured)); i < needed; i += 1) this.contracts.push(this.generateContract(day, origin, reputation, world));
+    for (let i = Number(Boolean(featured)); i < needed; i += 1) {
+      // Reserve one existing public slot for a rotating civilian specialty.
+      // Keep regional briefs, local prices, sponsor checks and finite funds.
+      const specialty=world?.regionalDispatch && i===needed-1 && !this.contracts.some(c=>c.civilianCall)
+        ? civilianCall(day,origin) : null;
+      const job=this.generateContract(day,origin,reputation,world,specialty ? {kind:specialty} : {});
+      if (specialty) {
+        job.civilianCall=true;
+        job.notes=[...job.notes,'Civilian rotation · '+specialty];
+      }
+      this.contracts.push(job);
+    }
     if (world?.regionalDispatch && needed) {
       // A short feeder sailing to a maintained neighbour. It competes for
       // the same port funds as other public postings, including the advance.

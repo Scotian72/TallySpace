@@ -2061,3 +2061,62 @@ button:hover:not(:disabled) { border-color:#85d9db; }
 .rival-stores div { background: #182a3a; padding: .4rem; text-transform: capitalize; }
 .rival-stores strong { display: block; font-variant-numeric: tabular-nums; }
 .settlement-intel .controls { flex-wrap: wrap; margin: .5rem 0; }
+
+/* Operations desk */
+.policy-box {padding:0 14px 12px;background:var(--panel-2)}
+.policy-line {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:8px 0;border-bottom:1px solid var(--line-2)}
+.policy-line [aria-pressed=true],.ops-row[aria-expanded=true],.ops-layer [aria-pressed=true] {background:#163e50;border-color:#63e0d7;color:#b9fff8}
+button.ops-row {display:grid;align-items:center;grid-template-columns:1fr 1.5fr auto;gap:10px;text-align:left;padding:10px 12px;color:var(--text);background:var(--panel-2);border:1px solid var(--line-2);width:100%;font-weight:normal;overflow-wrap:anywhere;white-space:normal}
+button.ops-row:hover {border-color:var(--accent)}
+.ops-row small {display:block;font-weight:normal;color:var(--muted);line-height:1.4}
+.ops-row span {color:#b9dae7}
+.ops-row b {text-align:right}
+.ops-row b:not(.bad) {color:#88e6cf}
+.fleet-list:has(.ops-row) {gap:6px}
+.fleet-list:has(.ops-row) .fleet-card {grid-column:1/-1}
+.ops-links {margin-bottom:12px}
+@media(max-width:650px){
+ button.ops-row {grid-template-columns:1fr auto;font-size:14px;gap:3px 8px}
+ .ops-row span {grid-row:2;grid-column:1/-1;font-size:13px}
+ .ops-row strong small,.ops-row b small {font-size:12px}
+ .policy-line button,.ops-links button,.ops-layer button,.watch-row button,.ops-row {min-height:44px}
+ .policy-line .controls {display:flex;flex-wrap:wrap}
+ .policy-line button {flex:auto;padding:5px}
+ .policy-box {padding:0 8px 12px}
+ #hq-watch .hq-offer {display:block;padding:10px}
+ #hq-watch .hq-offer button {width:100%}
+}
+
+.market-dial,.fire-brief,.shift-preview {display:grid;gap:5px;background:#0b1b30;color:#d7ebff;border-left:4px solid #4ababa;margin:8px 0;padding:10px 12px;line-height:1.45;font-size:.92rem;overflow-wrap:anywhere}
+.fire-brief {border-color:#f7bf58}
+.fire-brief.breach {border-color:#ff6868;background:#321b2a}
+.fire-brief.breach b {color:#ffa694}
+.market-dial details div {padding:6px;border-top:1px solid var(--line-2)}
+.market-dial small {display:block;color:#b5cada}
+.market-dial summary {cursor:pointer}
+.market-dial .link-btn {padding:3px}
+.town-map[data-layer=jobs] .city-cell[data-shift=priority] {background:#6b4a0c}
+.town-map[data-layer=jobs] .city-cell[data-shift=live] {background:#096461}
+.town-map[data-layer=jobs] .city-cell[data-shift=offline] {background:#721f38}
+.town-map[data-layer=jobs] .city-cell svg:first-child {opacity:.28}
+@media(max-width:520px){
+ .town-layers {display:grid; grid-template-columns:repeat(3,minmax(0,1fr))}
+ .market-dial .link-btn,.market-dial summary,.shift-preview button {min-height:44px}
+ .market-dial summary {line-height:44px}
+}
+
+.command-fleet:has(> .ops-row:only-child) {padding:0;border:0}
+@media(max-width:650px){
+ :is(#panel-headquarters,#panel-bridge,#panel-fleet,#panel-crew,#panel-ship,#panel-contracts,#panel-finances,#panel-reach,#panel-shipyard) :is(button.link-btn,summary,select,.btn-small) {min-height:44px; min-width:44px;max-width:100%;overflow-wrap:anywhere}
+ :is(#panel-headquarters,#panel-bridge,#panel-fleet,#panel-crew) summary {padding-block:9px}
+ #panel-headquarters .controls:has(>[data-action="hq-jump"]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ #panel-headquarters .controls:has(>[data-action="hq-jump"]) .link-btn {background:#152940;text-decoration:none;border:1px solid #295374;font-size:14px}
+ .controls>button {white-space:normal}
+}
+
+@media(max-width:650px){
+ :is(#panel-derelict,#panel-market,#panel-freight,#panel-shipyard) :is(button,summary,select),
+ :is(#panel-headquarters,#panel-bridge) .chip-btn {min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ .ops-links {display:flex;flex-wrap:wrap;gap:6px}
+ .ops-links button {font-size:14px;flex:1 1 auto;padding:6px}
+}

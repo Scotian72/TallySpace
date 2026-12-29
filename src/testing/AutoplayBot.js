@@ -309,7 +309,7 @@ export default class AutoplayBot {
     const offers = s.getCommissionOffers().filter((job) => job.commission.kind === this.exerciseSpecialty)
       .map((job) => {
         const quote = s.getContractQuote(job);
-        const margin = quote.expected - quote.wages - quote.fuelCost - quote.toll - quote.provisionCost;
+        const margin = quote.margin;
         return { job, quote, margin: margin / Math.max(1, quote.days) };
       }).filter(({ quote, margin }) => !quote.blocker && (!careful || quote.chance >= 55 && margin > 0));
     const pick = offers.sort((a, b) => careful ? b.margin - a.margin : b.quote.payout - a.quote.payout)[0]?.job;
@@ -1340,7 +1340,7 @@ export default class AutoplayBot {
       .map(({ c, q }) => {
         if (this.style === 'reckless') return { contract: c, score: q.payout };
         const pFail = Math.max(0, 1 - q.chance / 100 - 0.2);
-        const score = q.expected - (q.outcomes?.expectedFines ?? 0) - q.wages - q.fuelCost - q.robotCost - q.provisionCost - q.toll - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
+        const score = q.margin - pFail * 10 * repairRate - (s.ship.integrity < 50 ? c.risk * 40 : 0);
         const homeward = !Derelict.isAdrift(s) ? 1 : c.destination === DERELICT_RULES.station ? 1.8 : systemById[DERELICT_RULES.station].connectedSystems.includes(c.destination) ? 1 : 0.6;
         const trial = operatingEligible(s) && !s.serviceBook.termsProven && !s.serviceBook.active && isCorridorTrial(c);
         return { contract: c, score: (score / q.days) * (policy === 'mining' && c.type === 'Mining' ? 4 : policy === 'outlaw' && c.type === 'Piracy' && !this.selectiveRaids && s.heat < 25 ? 2 : 1) * (score > 0 ? homeward * (trial ? 1.35 : 1) : 1) };

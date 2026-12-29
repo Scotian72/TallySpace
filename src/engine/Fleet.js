@@ -2023,7 +2023,7 @@ function resolveFleetContract(s, entry, view, mods) {
   BoardFunds.settle(s, contract, paid);
   if (circuitFee !== null) Circuits.settleCircuitLeg(s, entry, contract, result, paid);
   bookWorkSettlement(s, contract.type, paid, result);
-  recordCrewRelations(s, entry.crew, result, contract.type);
+  recordCrewRelations(s, entry.crew.filter(c=>c.isFit), result, contract.type, contract.risk, contract.crewMoments);
   rememberJob(s.day, entry.crew, ship, contract, result, { actor: decider });
   ship.totalMissionsCompleted += 1;
   ship.historyLog.unshift(`Day ${s.day}: ${contract.type} resolved as ${result}.`);

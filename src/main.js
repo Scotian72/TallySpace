@@ -171,7 +171,9 @@ const handlers = {
     commit(session.careerAction(action,action==='hire' ? decodeURIComponent(id) : id));
   },
   'advance-1': () => advance(1),
-  'work-watch': role => commit(session.runSchedule(30, role)),
+  'watch-order': arg => commit(session.setWatchOrder(...arg.split('|'))),
+  'resume-watch': () => commit(session.resumeWatch()),
+  'work-watch': role => commit(session.runSchedule(session.watchOrders.days, role)),
   'advance-schedule': () => commit(session.runSchedule(Number(document.getElementById('schedule-days').value))),
   'campaign-pace': () => commit(session.adoptLongCampaign()),
   'advance-10': () => {

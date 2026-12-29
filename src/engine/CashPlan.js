@@ -1,4 +1,4 @@
-import { launchSkiff, supportFee } from './Quartermaster.js';
+import { supportCost } from './Quartermaster.js';
 import { serviceBill } from './Solvency.js';
 import { salaries } from './PlanetaryOffice.js';
 import * as Civic from './CivicLife.js';
@@ -72,7 +72,7 @@ export function cashProjection(s, days = 14) {
       station += day >= stationOpening ? weekly : OUTPOST_RULES.upkeep;
       if (colonyOpened && day >= colonyOpened) station += COLONY_RULES.upkeep;
     }
-    const dockFees = (launchSkiff(s) && !s.comeback.ashore && !s.ship.laidUp?supportFee:0) + ships.reduce((total, ship) => total + (day >= ship.dockFrom
+    const dockFees = supportCost(s) + ships.reduce((total, ship) => total + (day >= ship.dockFrom
       ? (day < ship.serviceDay ? ship.storedFee ?? ship.fee : ship.fee) : 0), 0);
     const payroll = wages + (hasTeachingPay && day <= s.day + teachingDays ? HQ_RULES.teachingPay : 0);
     const service=serviceBill(s,day);

@@ -53,6 +53,14 @@ function connected(tiles, layer, day) {
   return linked;
 }
 
+// Apply one shift order to both cable capacity and work crews. Housing and
+// drinking water always come first, even during an industrial push.
+export function shiftOrder(finished) {
+  const rank=d=>d.type==='housing' ? -2 : ['water','recycler','cistern'].includes(d.type)
+    ? rules.servicePriority.indexOf(d.type) : d.priority ? 3 : 4+rules.servicePriority.indexOf(d.type);
+  return finished.filter(([,d])=>d.type!=='solar').sort((a,b)=>rank(a[1])-rank(b[1]));
+}
+
 export function distribution(c,day,finished) {
   const supply = Object.fromEntries(layers.map(layer => [layer,connected(c.grid.tiles,layer,day)]));
   const links = {};
@@ -75,9 +83,10 @@ export function distribution(c,day,finished) {
     else if (d.paused) link.stop='Paused';
   }
   // Serve homes and life support first. A large idle factory cannot starve a pump.
-  for (const type of ['housing',...rules.servicePriority]) for (const [id,d] of finished) {
+  for (const [id,d] of shiftOrder(finished)) {
+    const type=d.type;
     const link=links[id];
-    if (type!==d.type || link.stop) continue;
+    if (link.stop) continue;
     demand+=draw[type];
     if (used+draw[type]>available) link.stop='Power shortage';
     else used+=draw[type];

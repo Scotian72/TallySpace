@@ -1,3 +1,4 @@
+import { cancelLostHaul } from './ShipmentLoss.js';
 import { protectedDays } from '../data/fieldEquipment.js';
 import { systemById } from '../data/systems.js';
 import { SHADOW_PORTS } from '../data/debtRecovery.js';
@@ -101,6 +102,7 @@ export function loseCompanyHull(s, entry, from, to) {
   for (const other of s.fleet) {
     if (other.rescue?.helperId === entry.id) other.rescue.helperId = null;
   }
+  cancelLostHaul(s,entry.id);
   s.fleet = s.fleet.filter((other) => other !== entry);
   s.fleetFollowUps = s.fleetFollowUps.filter((row) => row.entryId !== entry.id);
   if (s.pendingFleetCall?.entryId === entry.id) s.pendingFleetCall = null;

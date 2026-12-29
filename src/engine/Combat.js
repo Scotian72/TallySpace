@@ -211,6 +211,10 @@ export function combatView(s, wing = Sorties.wingSupport(s), plan = s.pendingCom
     const stance = target.id === 'flagship' ? id : target.action;
     const inbound = theirHit(c, incomingSide, id, incomingWeapon, stance, actual, inRange);
     const evasion = recipient?.dodge ?? 0;
+    const hitOdds = Math.max(R.enemyHit.min, inbound - evasion);
+    const incoming = c.enemyGuns <= 0 ? 0 : id === 'run' ? Math.min(R.enemyHit.max,hitOdds+10) : hitOdds;
+    const incomingDamage=theirDamage(s,c,incomingSide,id,incomingWeapon,inRange);
+    const targetHull=target.view.ship.integrity;
     return {
       id, label: t.label, blurb: t.blurb, disabled,
       hit: firing ? yourHit(c, me, id, weapon, range) : null,
@@ -218,8 +222,8 @@ export function combatView(s, wing = Sorties.wingSupport(s), plan = s.pendingCom
       weapon: firing ? weapon.label : null, usesMissile: firing && guided(weapon), incomingWeapon: incomingWeapon.label,
       projection, masked: Boolean(masked),
       wingShots,
-      incoming: c.enemyGuns > 0 ? Math.max(R.enemyHit.min, inbound - evasion) : 0,
-      incomingDamage: theirDamage(s, c, incomingSide, id, incomingWeapon, inRange),
+      incoming, incomingDamage, targetHull, targetName:target.view.ship.name,
+      breakup: incoming>0 && targetHull-Math.max(1,incomingDamage[1])<=BREAKUP_HULL,
       chance: id === 'hail' ? hailChance(c, me) : id === 'run' ? runChance(projection ? { ...c, range } : c, me) : null
     };
   });
@@ -396,7 +400,7 @@ export function combatRound(s, tactic) {
     const side = fleetTarget ? mine(target.view, wing, target.id) : me;
     const weapon = enemyWeapon(c, plot ? plot.ships.find(r => r.id === target.id).range : c.range);
     const stance = fleetTarget ? target.action : tactic;
-    const hit = tactic === 'run' ? Math.min(R.enemyHit.max, opt.incoming + 10) : opt.incoming;
+    const hit = opt.incoming;
     if (rng.int(1, 100) <= hit) {
       const damageOdds = fleetTarget && !plot ? theirDamage(s, c, side, tactic, weapon) : opt.incomingDamage;
       const dmg = Math.max(1, Math.round(rollRange(rng, damageOdds)));

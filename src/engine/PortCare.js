@@ -30,7 +30,7 @@ export function buyPortCare(s, roster, index) {
     person.offDutyReason = null;
     delete person.recoveryProgress;
   }
-  person.loyalty = Math.min(100, person.loyalty + 2);
+  person.loyalty = Math.max(person.loyalty, Math.min(88, person.loyalty + 2));
   if (person.captainRecord) person.captainRecord.trust = Math.min(100, person.captainRecord.trust + 1);
   return s.say(person.name + ' received treatment for ' + formatTallies(quote.fee) + '. Recovery shortened by ' + quote.days + (quote.days === 1 ? ' day.' : ' days.'));
 }

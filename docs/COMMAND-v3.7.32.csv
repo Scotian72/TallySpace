@@ -1,0 +1,206 @@
+cohort,id,seed,profile,variant,days_tested,days_survived,ending,GT_in_hand,GT_wage_arrears,ships_left,recovered_day,ship3_day,flags
+start32,0,3731001,mixed,standard,365,365,reached horizon,854241,0,2,15,,0
+start32,1,3732224,skiff,standard,365,183,bankrupt,0,6541,1,,,0
+start32,2,3733447,survey,standard,365,365,reached horizon,480456,0,1,15,,0
+start32,3,3734670,recovery,standard,365,365,reached horizon,608498,0,1,15,,0
+start32,4,3735893,outlaw,standard,365,365,reached horizon,66294,0,1,17,,0
+start32,5,3737116,freight,standard,365,365,reached horizon,496773,0,3,15,256,0
+start32,6,3738339,security,standard,365,365,reached horizon,549079,0,1,15,,0
+start32,7,3739562,miner,standard,365,365,reached horizon,330189,0,2,15,,0
+start32,8,3740785,expansion,standard,365,365,reached horizon,283854,0,5,17,219,0
+start32,9,3742008,reckless,standard,365,101,bankrupt,-6899,9216,1,15,,0
+start32,10,3743231,mixed,no-trade,365,365,reached horizon,948534,0,3,21,174,0
+start32,11,3744454,skiff,no-trade,365,151,bankrupt,-12341,4180,1,,,0
+start32,12,3745677,survey,no-trade,365,365,reached horizon,428972,0,1,17,,0
+start32,13,3746900,recovery,no-trade,365,365,reached horizon,685703,0,1,15,,0
+start32,14,3748123,outlaw,no-trade,365,365,reached horizon,76026,0,1,16,,0
+start32,15,3749346,freight,no-trade,365,365,reached horizon,211329,0,2,17,,0
+start32,16,3750569,security,no-trade,365,365,reached horizon,496371,0,1,16,,0
+start32,17,3751792,miner,no-trade,365,365,reached horizon,387534,0,2,17,,0
+start32,18,3753015,expansion,no-trade,365,365,reached horizon,148138,0,4,20,260,0
+start32,19,3754238,reckless,no-trade,365,96,bankrupt,-5112,8513,1,17,,0
+start32,20,3755461,mixed,pass,365,365,reached horizon,1051444,0,3,18,173,0
+start32,21,3756684,skiff,pass,365,138,bankrupt,-10064,2326,1,,,0
+start32,22,3757907,survey,pass,365,365,reached horizon,479821,0,1,18,,0
+start32,23,3759130,recovery,pass,365,365,reached horizon,525860,0,1,18,,0
+start32,24,3760353,outlaw,pass,365,365,reached horizon,51461,0,1,18,,0
+start32,25,3761576,freight,pass,365,365,reached horizon,818662,0,3,18,222,0
+start32,26,3762799,security,pass,365,365,reached horizon,343386,0,1,16,,0
+start32,27,3764022,miner,pass,365,365,reached horizon,418495,0,2,18,,0
+start32,28,3765245,expansion,pass,365,365,reached horizon,446968,0,5,16,183,0
+start32,29,3766468,reckless,pass,365,143,bankrupt,-6520,6437,1,17,,0
+start32,30,3767691,mixed,seven,365,365,reached horizon,708755,0,3,15,325,0
+start32,31,3768914,skiff,seven,365,196,bankrupt,-6908,8438,1,,,0
+start32,32,3770137,survey,seven,365,365,reached horizon,428392,0,1,17,,0
+start32,33,3771360,recovery,seven,365,365,reached horizon,589580,0,1,16,,0
+start32,34,3772583,outlaw,seven,365,365,reached horizon,47849,0,1,16,,0
+start32,35,3773806,freight,seven,365,365,reached horizon,719051,0,3,16,235,0
+start32,36,3775029,security,seven,365,365,reached horizon,449459,0,1,15,,0
+start32,37,3776252,miner,seven,365,365,reached horizon,400411,0,2,16,,0
+start32,38,3777475,expansion,seven,365,365,reached horizon,565555,0,5,16,178,0
+start32,39,3778698,reckless,seven,365,100,bankrupt,-3935,9368,1,15,,0
+start32,40,3779921,mixed,suite,365,365,reached horizon,848017,0,3,22,227,0
+start32,41,3781144,skiff,suite,365,365,reached horizon,-5606,4366,1,,,0
+start32,42,3782367,survey,suite,365,365,reached horizon,520081,0,1,26,,0
+start32,43,3783590,recovery,suite,365,365,reached horizon,702638,0,1,24,,0
+start32,44,3784813,outlaw,suite,365,365,reached horizon,-7927,0,1,,,0
+start32,45,3786036,freight,suite,365,365,reached horizon,-1483,1077,1,,,0
+start32,46,3787259,security,suite,365,184,bankrupt,-9584,0,1,,,0
+start32,47,3788482,miner,suite,365,365,reached horizon,279873,0,2,58,,0
+start32,48,3789705,expansion,suite,365,365,reached horizon,587100,0,5,23,185,0
+start32,49,3790928,reckless,suite,365,186,bankrupt,-134,6768,1,24,,0
+start32,50,3792151,mixed,no-port-work,365,365,reached horizon,953907,0,2,20,,0
+start32,51,3793374,skiff,no-port-work,365,163,bankrupt,-12235,4719,1,,,0
+start32,52,3794597,survey,no-port-work,365,365,reached horizon,442011,0,1,15,,0
+start32,53,3795820,recovery,no-port-work,365,365,reached horizon,617626,0,1,16,,0
+start32,54,3797043,outlaw,no-port-work,365,365,reached horizon,70383,0,1,17,,0
+start32,55,3798266,freight,no-port-work,365,365,reached horizon,688949,0,3,17,187,0
+start32,56,3799489,security,no-port-work,365,365,reached horizon,468771,0,1,15,,0
+start32,57,3800712,miner,no-port-work,365,365,reached horizon,478401,0,2,15,,0
+start32,58,3801935,expansion,no-port-work,365,365,reached horizon,557505,0,5,16,204,0
+start32,59,3803158,reckless,no-port-work,365,226,bankrupt,-8622,1327,1,17,,0
+start32,60,3804381,mixed,fortnight,365,365,reached horizon,1016623,0,2,15,,0
+start32,61,3805604,skiff,fortnight,365,365,reached horizon,-5092,3476,1,,,0
+start32,62,3806827,survey,fortnight,365,365,reached horizon,522424,0,1,17,,0
+start32,63,3808050,recovery,fortnight,365,365,reached horizon,373311,0,1,16,,0
+start32,64,3809273,outlaw,fortnight,365,365,reached horizon,57930,0,1,16,,0
+start32,65,3810496,freight,fortnight,365,365,reached horizon,648869,0,3,15,237,0
+start32,66,3811719,security,fortnight,365,365,reached horizon,587955,0,1,16,,0
+start32,67,3812942,miner,fortnight,365,365,reached horizon,345644,0,2,17,,0
+start32,68,3814165,expansion,fortnight,365,365,reached horizon,711209,0,5,17,152,0
+start32,69,3815388,reckless,fortnight,365,365,reached horizon,123853,0,1,19,,0
+start32,70,3816611,mixed,premium,365,365,reached horizon,974150,0,3,18,203,0
+start32,71,3817834,skiff,premium,365,190,bankrupt,-9269,4311,1,,,0
+start32,72,3819057,survey,premium,365,365,reached horizon,422809,0,1,15,,0
+start32,73,3820280,recovery,premium,365,365,reached horizon,714030,0,1,16,,0
+start32,74,3821503,outlaw,premium,365,365,reached horizon,72968,0,1,17,,0
+start32,75,3822726,freight,premium,365,365,reached horizon,765212,0,3,15,206,0
+start32,76,3823949,security,premium,365,365,reached horizon,467449,0,1,16,,0
+start32,77,3825172,miner,premium,365,365,reached horizon,519062,0,2,17,,0
+start32,78,3826395,expansion,premium,365,365,reached horizon,753727,0,5,17,155,0
+start32,79,3827618,reckless,premium,365,365,reached horizon,36802,0,1,16,,0
+start32,80,3828841,mixed,no-yard,365,365,reached horizon,944111,0,1,15,,0
+start32,81,3830064,skiff,no-yard,365,137,bankrupt,-12406,6767,1,,,0
+start32,82,3831287,survey,no-yard,365,365,reached horizon,479694,0,1,17,,0
+start32,83,3832510,recovery,no-yard,365,365,reached horizon,626232,0,1,15,,0
+start32,84,3833733,outlaw,no-yard,365,365,reached horizon,46442,0,1,15,,0
+start32,85,3834956,freight,no-yard,365,365,reached horizon,924358,0,3,16,199,0
+start32,86,3836179,security,no-yard,365,365,reached horizon,329592,0,1,15,,0
+start32,87,3837402,miner,no-yard,365,365,reached horizon,150767,0,2,17,,0
+start32,88,3838625,expansion,no-yard,365,365,reached horizon,532161,0,5,16,156,0
+start32,89,3839848,reckless,no-yard,365,97,bankrupt,-5657,8100,1,15,,0
+start32,90,3841071,mixed,no-fleet,365,365,reached horizon,876827,0,1,15,,0
+start32,91,3842294,skiff,no-fleet,365,126,bankrupt,-12228,10272,1,,,0
+start32,92,3843517,survey,no-fleet,365,365,reached horizon,537177,0,1,15,,0
+start32,93,3844740,recovery,no-fleet,365,365,reached horizon,594067,0,1,15,,0
+start32,94,3845963,outlaw,no-fleet,365,365,reached horizon,55345,0,1,15,,0
+start32,95,3847186,freight,no-fleet,365,365,reached horizon,697519,0,1,15,,0
+start32,96,3848409,security,no-fleet,365,365,reached horizon,434005,0,1,15,,0
+start32,97,3849632,miner,no-fleet,365,365,reached horizon,300632,0,2,17,,0
+start32,98,3850855,expansion,no-fleet,365,365,reached horizon,209397,0,5,15,202,0
+start32,99,3852078,reckless,no-fleet,365,101,bankrupt,-6681,7851,1,15,,0
+start32b,0,3832001,mixed,standard,365,365,reached horizon,854413,0,2,15,,0
+start32b,1,3833224,skiff,standard,365,275,bankrupt,-11273,6480,1,,,0
+start32b,2,3834447,survey,standard,365,365,reached horizon,556908,0,1,16,,0
+start32b,3,3835670,recovery,standard,365,365,reached horizon,648046,0,1,16,,0
+start32b,4,3836893,outlaw,standard,365,365,reached horizon,47276,0,1,16,,0
+start32b,5,3838116,freight,standard,365,365,reached horizon,276881,0,3,16,305,0
+start32b,6,3839339,security,standard,365,365,reached horizon,370379,0,1,14,,0
+start32b,7,3840562,miner,standard,365,365,reached horizon,394451,0,2,16,,0
+start32b,8,3841785,expansion,standard,365,365,reached horizon,597783,0,5,15,171,0
+start32b,9,3843008,reckless,standard,365,146,bankrupt,-3741,9569,1,15,,0
+start32b,10,3844231,mixed,no-trade,365,365,reached horizon,1312747,0,3,17,115,0
+start32b,11,3845454,skiff,no-trade,365,281,bankrupt,-9508,4447,1,,,0
+start32b,12,3846677,survey,no-trade,365,365,reached horizon,353369,0,1,16,,0
+start32b,13,3847900,recovery,no-trade,365,365,reached horizon,658339,0,1,15,,0
+start32b,14,3849123,outlaw,no-trade,365,365,reached horizon,53473,0,1,16,,0
+start32b,15,3850346,freight,no-trade,365,365,reached horizon,782149,0,3,16,174,0
+start32b,16,3851569,security,no-trade,365,365,reached horizon,414220,0,1,17,,0
+start32b,17,3852792,miner,no-trade,365,365,reached horizon,450866,0,2,18,,0
+start32b,18,3854015,expansion,no-trade,365,365,reached horizon,635110,0,5,19,255,0
+start32b,19,3855238,reckless,no-trade,365,96,bankrupt,-5112,8816,1,17,,0
+start32b,20,3856461,mixed,pass,365,365,reached horizon,1065848,0,3,15,167,0
+start32b,21,3857684,skiff,pass,365,180,bankrupt,-9686,5600,1,,,0
+start32b,22,3858907,survey,pass,365,365,reached horizon,483016,0,1,17,,0
+start32b,23,3860130,recovery,pass,365,365,reached horizon,538260,0,1,15,,0
+start32b,24,3861353,outlaw,pass,365,365,reached horizon,57610,0,1,16,,0
+start32b,25,3862576,freight,pass,365,365,reached horizon,546438,0,3,17,214,0
+start32b,26,3863799,security,pass,365,365,reached horizon,487999,0,1,16,,0
+start32b,27,3865022,miner,pass,365,365,reached horizon,416268,0,2,15,,0
+start32b,28,3866245,expansion,pass,365,365,reached horizon,461264,0,5,16,210,0
+start32b,29,3867468,reckless,pass,365,77,bankrupt,-9497,7271,1,16,,0
+start32b,30,3868691,mixed,seven,365,365,reached horizon,938072,0,3,15,174,0
+start32b,31,3869914,skiff,seven,365,138,bankrupt,-12406,9457,1,,,0
+start32b,32,3871137,survey,seven,365,365,reached horizon,434299,0,1,15,,0
+start32b,33,3872360,recovery,seven,365,365,reached horizon,588394,0,1,17,,0
+start32b,34,3873583,outlaw,seven,365,365,reached horizon,35824,0,1,16,,0
+start32b,35,3874806,freight,seven,365,365,reached horizon,707197,0,3,16,163,0
+start32b,36,3876029,security,seven,365,365,reached horizon,256605,0,1,15,,0
+start32b,37,3877252,miner,seven,365,365,reached horizon,471413,0,2,17,,0
+start32b,38,3878475,expansion,seven,365,365,reached horizon,752727,0,4,15,234,0
+start32b,39,3879698,reckless,seven,365,357,bankrupt,-20116,4453,1,17,,0
+start32b,40,3880921,mixed,suite,365,365,reached horizon,935926,0,3,30,227,0
+start32b,41,3882144,skiff,suite,365,207,bankrupt,-7958,8712,1,,,0
+start32b,42,3883367,survey,suite,365,365,reached horizon,534218,0,1,25,,0
+start32b,43,3884590,recovery,suite,365,365,reached horizon,603044,0,1,37,,0
+start32b,44,3885813,outlaw,suite,365,365,reached horizon,45390,0,1,20,,0
+start32b,45,3887036,freight,suite,365,365,reached horizon,375450,0,3,24,259,0
+start32b,46,3888259,security,suite,365,98,bankrupt,-9811,0,1,,,0
+start32b,47,3889482,miner,suite,365,365,reached horizon,468294,0,2,21,,0
+start32b,48,3890705,expansion,suite,365,365,reached horizon,797932,0,5,21,146,0
+start32b,49,3891928,reckless,suite,365,145,bankrupt,-2577,8218,1,34,,0
+start32b,50,3893151,mixed,no-port-work,365,365,reached horizon,1127937,0,3,17,144,0
+start32b,51,3894374,skiff,no-port-work,365,141,bankrupt,-12420,7772,1,,,0
+start32b,52,3895597,survey,no-port-work,365,365,reached horizon,431018,0,1,16,,0
+start32b,53,3896820,recovery,no-port-work,365,365,reached horizon,491111,0,1,16,,0
+start32b,54,3898043,outlaw,no-port-work,365,365,reached horizon,205516,0,1,16,,0
+start32b,55,3899266,freight,no-port-work,365,365,reached horizon,103828,0,3,16,351,0
+start32b,56,3900489,security,no-port-work,365,365,reached horizon,468305,0,1,15,,0
+start32b,57,3901712,miner,no-port-work,365,365,reached horizon,477091,0,2,16,,0
+start32b,58,3902935,expansion,no-port-work,365,365,reached horizon,814128,0,5,15,163,0
+start32b,59,3904158,reckless,no-port-work,365,305,bankrupt,-19699,1320,1,16,,0
+start32b,60,3905381,mixed,fortnight,365,365,reached horizon,1077971,0,3,16,174,0
+start32b,61,3906604,skiff,fortnight,365,177,bankrupt,-1573,6538,1,,,0
+start32b,62,3907827,survey,fortnight,365,365,reached horizon,331760,0,1,15,,0
+start32b,63,3909050,recovery,fortnight,365,365,reached horizon,557028,0,1,18,,0
+start32b,64,3910273,outlaw,fortnight,365,365,reached horizon,62863,0,1,16,,0
+start32b,65,3911496,freight,fortnight,365,365,reached horizon,432284,0,3,18,236,0
+start32b,66,3912719,security,fortnight,365,365,reached horizon,520895,0,1,16,,0
+start32b,67,3913942,miner,fortnight,365,365,reached horizon,247237,0,2,17,,0
+start32b,68,3915165,expansion,fortnight,365,365,reached horizon,584838,0,5,16,148,0
+start32b,69,3916388,reckless,fortnight,365,251,bankrupt,-8682,1092,1,16,,0
+start32b,70,3917611,mixed,premium,365,365,reached horizon,1116554,0,3,19,183,0
+start32b,71,3918834,skiff,premium,365,204,bankrupt,-7936,10276,1,,,0
+start32b,72,3920057,survey,premium,365,365,reached horizon,488093,0,1,18,,0
+start32b,73,3921280,recovery,premium,365,365,reached horizon,655063,0,1,16,,0
+start32b,74,3922503,outlaw,premium,365,365,reached horizon,94126,0,1,16,,0
+start32b,75,3923726,freight,premium,365,365,reached horizon,373066,0,3,18,273,0
+start32b,76,3924949,security,premium,365,365,reached horizon,461991,0,1,17,,0
+start32b,77,3926172,miner,premium,365,365,reached horizon,655117,0,2,17,,0
+start32b,78,3927395,expansion,premium,365,365,reached horizon,739203,0,5,15,185,0
+start32b,79,3928618,reckless,premium,365,135,bankrupt,-1879,5071,1,15,,0
+start32b,80,3929841,mixed,no-yard,365,365,reached horizon,1137178,0,3,17,157,0
+start32b,81,3931064,skiff,no-yard,365,159,bankrupt,-12391,4392,1,,,0
+start32b,82,3932287,survey,no-yard,365,365,reached horizon,482029,0,1,16,,0
+start32b,83,3933510,recovery,no-yard,365,365,reached horizon,603490,0,1,17,,0
+start32b,84,3934733,outlaw,no-yard,365,365,reached horizon,107465,0,1,17,,0
+start32b,85,3935956,freight,no-yard,365,365,reached horizon,819339,0,3,15,146,0
+start32b,86,3937179,security,no-yard,365,365,reached horizon,433472,0,1,15,,0
+start32b,87,3938402,miner,no-yard,365,365,reached horizon,348111,0,2,15,,0
+start32b,88,3939625,expansion,no-yard,365,365,reached horizon,730746,0,5,15,153,0
+start32b,89,3940848,reckless,no-yard,365,95,bankrupt,-6829,9061,1,15,,0
+start32b,90,3942071,mixed,no-fleet,365,365,reached horizon,1024199,0,1,15,,0
+start32b,91,3943294,skiff,no-fleet,365,236,bankrupt,-12356,5436,1,,,0
+start32b,92,3944517,survey,no-fleet,365,365,reached horizon,390690,0,1,16,,0
+start32b,93,3945740,recovery,no-fleet,365,365,reached horizon,566491,0,1,17,,0
+start32b,94,3946963,outlaw,no-fleet,365,117,bankrupt,0,2228,1,15,,0
+start32b,95,3948186,freight,no-fleet,365,365,reached horizon,576978,0,1,15,,0
+start32b,96,3949409,security,no-fleet,365,365,reached horizon,325564,0,1,15,,0
+start32b,97,3950632,miner,no-fleet,365,365,reached horizon,214253,0,2,17,,0
+start32b,98,3951855,expansion,no-fleet,365,365,reached horizon,564794,0,5,17,183,0
+start32b,99,3953078,reckless,no-fleet,365,365,reached horizon,212211,0,1,16,,0
+long32,0,3731001,mixed,standard,10950,1231,bankrupt,0,33803,3,15,405,0
+long32,1,3732224,skiff,standard,10950,183,bankrupt,0,6541,1,,,0
+long32,5,3737116,freight,standard,10950,5605,bankrupt,-9646,104836,4,15,256,0
+long32,7,3739562,miner,standard,10950,10950,reached horizon,26911956,0,2,15,,0
+long32,9,3742008,reckless,standard,10950,101,bankrupt,-6899,9216,1,15,,0

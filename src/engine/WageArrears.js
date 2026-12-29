@@ -93,7 +93,7 @@ export function payBackWages(s, limit) {
     if (!debt.owed && person) {
       delete person.wageArrears;
       person.morale = Math.min(100, person.morale + 4);
-      person.loyalty = Math.min(100, person.loyalty + 2);
+      person.loyalty = Math.max(person.loyalty, Math.min(88, person.loyalty + 2));
     }
   }
   s.wageClaims = s.wageClaims.filter((claim) => claim.owed > 0);

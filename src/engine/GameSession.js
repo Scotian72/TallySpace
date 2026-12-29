@@ -1,5 +1,6 @@
+import { readWatch, changeWatch } from './WatchPolicy.js';
 import { smallCraftOf } from '../data/smallCraft.js';
-import { handlingRate, launchSkiff, supportFee, quartermaster } from './Quartermaster.js';
+import { handlingRate, supportCost, quartermaster } from './Quartermaster.js';
 import * as Solvency from './Solvency.js';
 import { loadOrders } from '../data/commandOrders.js';
 import { plotOrder } from './TacticalPlot.js';
@@ -177,6 +178,7 @@ export default class GameSession {
     this.campaignPace = 'compact';
     this.flagshipDeputy = null;
     this.scheduleReview = null;
+    this.watchOrders = readWatch();
     this.difficulty = 'normal';
     this.status = 'playing'; // playing | won | freeplay | lost
     this.endReason = null;
@@ -334,6 +336,7 @@ export default class GameSession {
       day: data.day,
       comeback: Comeback.loadCareer(data.comeback, data.day),
       campaignPace: data.campaignPace === 'long' ? 'long' : 'compact',
+      watchOrders: readWatch(data.watchOrders),
       scheduleReview: Campaign.loadScheduleReview(data.scheduleReview, data.day),
       difficulty: data.difficulty,
       status: data.status,
@@ -576,6 +579,7 @@ export default class GameSession {
       day: this.day,
       campaignPace: this.campaignPace,
       flagshipDeputy: this.flagshipDeputy,
+      watchOrders: readWatch(this.watchOrders),
       scheduleReview: deepCopy(this.scheduleReview),
       difficulty: this.difficulty,
       status: this.status,
@@ -2039,7 +2043,9 @@ export default class GameSession {
     const expectedFines = patrolFine + Math.round(pFail * caughtFine);
     const outcomes = { patrolFine, caughtFine, expectedFines, scale, partial, partialChance: Math.min(20, 100-chance), failureChance: Math.max(0, 80-chance),
       upside, strikeChance: strike ? strike.chance : 0 };
-    return { days, payout, advance, chance, outcomes, fuel, fuelCost, wages, toll, robotCost, provisions, provisionCost, expected, profitIfSuccess: payout - wages - fuelCost - toll - robotCost - provisionCost - patrolFine, skill, actor: actor?.name ?? 'nobody', combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
+    const support = supportCost(this) * days;
+    const directCost = support + wages + fuelCost + toll + robotCost + provisionCost;
+    return { support, directCost, margin: expected - directCost - expectedFines, days, payout, advance, chance, outcomes, fuel, fuelCost, wages, toll, robotCost, provisions, provisionCost, expected, profitIfSuccess: payout - directCost - patrolFine, skill, actor: actor?.name ?? 'nobody', combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
   }
 
   // Rank by the actual contract odds so training and endorsements count too.
@@ -2107,11 +2113,11 @@ export default class GameSession {
     const contracts = career ? this.getCommissionOffers().filter((offer) => offer.commission.kind === career) : this.contractBoard.contracts;
     const offers = contracts.map((contract) => {
       const quote = this.getContractQuote(contract);
-      return { contract, quote, net: quote.expected - quote.outcomes.expectedFines - quote.wages - quote.fuelCost - quote.toll - quote.robotCost - quote.provisionCost };
+      return { contract, quote, net: quote.margin };
     });
     const recommendation = offers.filter(({ quote, net }) => !quote.blocker && !quote.illegal && net > 0)
       .sort((a, b) => b.quote.chance - a.quote.chance || a.quote.days - b.quote.days || b.net - a.net)[0] ?? null;
-    const idleCosts = Watches.fleetPay(this) + this.dailyWages + this.fleetWages + this.getDockFee() + Fleet.fleetDockFees(this) + this.officeDailyCosts;
+    const idleCosts = supportCost(this) + Watches.fleetPay(this) + this.dailyWages + this.fleetWages + this.getDockFee() + Fleet.fleetDockFees(this) + this.officeDailyCosts;
     const paymentDay = this.loan.nextDueDay;
     const payment = Math.min(this.loan.weeklyPayment, Math.ceil(this.loan.balance));
     const cashAfterPayment = this.company.cash - idleCosts * Math.max(0, paymentDay - this.day) - payment;
@@ -2297,7 +2303,7 @@ export default class GameSession {
   finishContract(contract, result, { abandoned = false, paid = 0, actor = null } = {}) {
     const { ship } = this;
     if (!abandoned) bookWorkSettlement(this, contract.type, paid, result);
-    if (!abandoned) recordCrewRelations(this, this.company.crew, result, contract.type);
+    if (!abandoned) recordCrewRelations(this, this.company.crew.filter(c=>c.isFit), result, contract.type, contract.risk, contract.crewMoments);
     rememberJob(this.day, this.company.crew, ship, contract, result, { abandoned, actor });
     FrontierWork.recordFrontierWork(this, contract, result, abandoned);
     Warrants.finishWarrant(this, contract, result, abandoned);
@@ -2400,8 +2406,11 @@ export default class GameSession {
     return this.day;
   }
 
+  setWatchOrder(key,value) { return this.guard() ?? changeWatch(this,key,String(value)); }
   runSchedule(days, role = null) { return Campaign.runSchedule(this, days, role); }
-  watchQuote(role) { return Campaign.watchQuote(this, role); }
+  watchQuote(role) { return Campaign.nextWatchQuote(this, role); }
+  resumableWatch() { return Campaign.resumableWatch(this); }
+  resumeWatch() { return Campaign.runSchedule(this,null,null,true); }
   getCrewAge(person) { return Campaign.careerAge(this, person); }
   adoptLongCampaign() {
     const blocker = this.guard();
@@ -2541,7 +2550,8 @@ export default class GameSession {
     ];
     Wages.payCurrentWages(this, wages);
     Solvency.collectService(this,Fleet.spend,bookFlagshipFinance);
-    if(launchSkiff(this) && !this.comeback.ashore && !ship.laidUp){
+    const supportFee = supportCost(this);
+    if (supportFee) {
       company.cash-=supportFee;
       bookFlagshipFinance(this,{fees:supportFee});
     }
@@ -2983,7 +2993,7 @@ export default class GameSession {
       const message = Watches.watchAlert(host);
       if (message) alerts.push({ level: 'warning', message });
     }
-    if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing ${formatTallies(this.dailyWages + Watches.wages(this.ship) + Derelict.partyWages(this) + this.getDockFee())}/day` });
+    if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing ${formatTallies(supportCost(this) + this.dailyWages + Watches.wages(this.ship) + Derelict.partyWages(this) + this.getDockFee())}/day` });
     if (ship.integrity < 35) alerts.push({ level: 'critical', message: `Hull at ${ship.integrity}% — ${ship.integrity < 20 ? 'cannot launch' : 'repair soon'}` });
     if (company.crew.some((c) => c.fatigue >= 80)) alerts.push({ level: 'warning', message: 'Crew exhausted — give them shore leave' });
     if (company.crew.some((c) => !c.isFounder && c.morale <= 20)) alerts.push({ level: 'warning', message: 'Someone is close to quitting' });
@@ -3001,7 +3011,7 @@ export default class GameSession {
     const fleetFees = Fleet.fleetDockFees(this);
     const officeCosts = this.officeDailyCosts;
     const partyWages = Derelict.partyWages(this);
-    const dailyBurn = Watches.fleetPay(this) + dailyWages + partyWages + dockFee + loanDaily + fleetWages + fleetFees + officeCosts;
+    const dailyBurn = supportCost(this) + Watches.fleetPay(this) + dailyWages + partyWages + dockFee + loanDaily + fleetWages + fleetFees + officeCosts;
     const income10 = this.getRecentSum('income');
     const spend10 = ['wages', 'fuel', 'repair', 'loan', 'fees', 'otherExpense'].reduce((s, k) => s + this.getRecentSum(k), 0);
 

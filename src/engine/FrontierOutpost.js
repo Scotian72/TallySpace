@@ -1,3 +1,4 @@
+import { cancelLostHaul } from './ShipmentLoss.js';
 import { businessCycle } from './BusinessCycle.js';
 import { demands } from './RivalSettlement.js';
 import { requestPortFuel } from './FleetRelief.js';
@@ -866,7 +867,7 @@ export function loadHaul(s,b,raw){
   if(!e || smallCraftOf(e.ship) || assignedProject(s,e.id))return;
   const manifest=stockFrom(h.manifest,{food:60,water:60,medicine:16,parts:24,metals:0,fuel:0});
   if(total(manifest)>96 || (h.phase!=='deliver' && total(manifest)))return;
-  b.haul={owner,shipId:e.id,port:h.port,since:h.since,phase:h.phase,manifest,
+  b.haul={owner,...(h.phase==='return' && Object.hasOwn(b.accounts,h.buyer)?{buyer:h.buyer}:{}),shipId:e.id,port:h.port,since:h.since,phase:h.phase,manifest,
     rate:limit(h.rate,VOYAGE_STORES.lockerCapacity),reserve:limit(h.reserve,R.auxiliaryDrums*R.fuelPerDrum),
     homeFuel:limit(h.homeFuel,10000),cases:limit(h.cases,24),price:limit(h.price,3600),stop:!!h.stop,
     spent:limit(h.spent,1e12),message:String(h.message??'').slice(0,180)};
@@ -930,8 +931,7 @@ export function haulAction(s,action,id,port,receipt){
 export function haulDay(s){
   const b=s.powers,d=b.concession,h=b.haul;
   if(h && !s.getFleetShip(h.shipId)){
-    s.log('The concession supplier was lost. No payment for cargo at sea.');
-    b.haul=null;
+    cancelLostHaul(s,h.shipId);
   }
   if(!d?.preferred)return;
   const e=s.getFleetShip(d.preferred);
@@ -966,6 +966,7 @@ export function runHaul(s,e){
       d.trips++;
       const bid=caseBid(s,d,Fleet.fleetView(s,e).getCargoCapacity()-Math.ceil(h.reserve/R.fuelPerDrum));
       const buyer=bid.a;
+      h.buyer=bid.id;
       h.price=bid.price;
       h.cases=bid.qty;
       const escrow=h.price*h.cases;

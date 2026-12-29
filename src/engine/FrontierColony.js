@@ -182,7 +182,7 @@ export function colonyAction(s, project, action, value, note, pay) {
   if (!colony.opened) return s.say('Land the founding party first.', false);
   if (action === 'colony-landworks') return Planet.order(s,project,value,note,pay);
   if (action === 'colony-line') return Grid.order(s,colony,value,note,pay);
-  if (['colony-district','colony-clear','colony-pause'].includes(action))
+  if (['colony-district','colony-clear','colony-pause','colony-priority'].includes(action))
     return Districts.districtOrder(s, colony, action, value, profile(project).melt, note, pay);
   if (action === 'colony-imports') {
     colony.isolation = colony.isolation ? null : { started: s.day, shortageDays: colony.shortageDays };
@@ -432,6 +432,9 @@ export function colonyProblems(project, today) {
   const shipping = sales.reduce((sum, sale) => sum + sale.units, 0);
   const escrow = sales.reduce((sum, sale) => sum + sale.value, 0);
   const invalidStores = (store, caps) => Object.entries(caps).some(([good, cap]) => !Number.isSafeInteger(store[good]) || store[good] < 0 || store[good] > cap);
+  const priority=Object.values(colony.districts).filter(d=>d.priority);
+  if (priority.length>1 || priority.some(d=>!R.servicePriority.includes(d.type) || ['water','recycler','cistern'].includes(d.type)))
+    return ['Invalid district shift priority'];
   if (!Planet.valid(colony,today)) return ['Invalid planetary development'];
   if (!Grid.valid(colony.grid, today)) return ['Invalid colony utilities or mineral reserves'];
   if (!project.station?.opened || (colony.population && !colony.opened) || colony.population + (colony.landing?.people ?? 0) > Districts.capacity(colony, today)
