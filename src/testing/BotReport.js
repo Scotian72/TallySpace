@@ -1,3 +1,4 @@
+import { towns } from '../engine/Territory.js';
 import { careerExperience } from '../engine/CrewMember.js';
 import { MILL } from '../data/resourcePlan.js';
 import { warrantReport } from '../engine/PirateWarrants.js';
@@ -144,7 +145,7 @@ export function finalizeBotReport(report, session) {
   const powers = Object.values(session.powers.accounts);
   report.industrial = { surveys:Object.keys(session.outposts.scouts.reports).length, failedSurveys:session.outposts.scouts.failures,
     closures:powers.reduce((n,a)=>n+a.failures,0), shortMonths:powers.reduce((n,a)=>n+a.shortMonths,0), partner:session.powers.pact?.id ?? 'none', active:powers.filter(a=>a.ships).length,
-    settlements:powers.filter(a=>a.settlement?.people).length, supplied:powers.reduce((n,a)=>n+a.supplied,0),
+    settlements:powers.flatMap(towns).filter(t=>t.people).length, takeovers:powers.reduce((n,a)=>n+a.takeovers,0), supplied:powers.reduce((n,a)=>n+a.supplied,0),
     sold:powers.reduce((n,a)=>n+a.built,0) };
   const yards = Object.values(session.designOffice.yards);
   report.yard = { status: session.outposts.project?.station?.opened ? (session.designOfficeView().site?.work?.label ?? session.designOfficeView().choices?.[0]?.blocker ?? 'idle') : 'no station', built: yards.filter(y => y.built).length, studies: session.designOffice.tech.length,

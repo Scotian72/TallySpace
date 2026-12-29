@@ -305,7 +305,7 @@ function onWayControl(entry, disabled) {
 }
 
 import { POLICY as POWER_POLICY } from '../data/powerIndustry.js';
-import { industrialDesk, powerCard, dockTender, extraFreight, stationCoverage, surveyDispatch } from './IndustrialRelations.js';
+import { industrialDesk, powerCard, creditNotice, territoryAt, operatorLabel, dockTender, extraFreight, stationCoverage, surveyDispatch } from './IndustrialRelations.js';
 
 export default class UIController {
   constructor() {
@@ -2436,7 +2436,7 @@ export default class UIController {
       const wildGate = gateBetween(here.id, to.id)?.wild;
       const licenceBtn = gate && !wildGate && !s.hasGateLicence() ? `<button type="button" data-action="buy-licence" ${s.getLicenceBlocker() ? 'disabled' : ''}>Buy transit licence (${money(GATE_RULES.licencePrice)})</button>` : '';
       travelPanel = `<div class="map-travel">
-        <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">${wildGate ? 'Unmaintained jump' : 'Gate jump'} to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · ${to.wild ? outposts[to.id] ? outpostLabel(outposts[to.id]) : 'no port services' : `fuel ${money(s.fuelPriceAt(to.id))} · dock ${money(s.getDockFee(to.id))}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}`}</span>
+        <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">${wildGate ? 'Unmaintained jump' : 'Gate jump'} to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · ${to.wild ? outposts[to.id] ? outpostLabel(outposts[to.id]) : esc(operatorLabel(s,to.id)) : `fuel ${money(s.fuelPriceAt(to.id))} · dock ${money(s.getDockFee(to.id))}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}`}</span>
         ${conditionChips(s, to.id, here.id)}
         <p class="map-travel__desc">${esc(to.description)}</p>
         <p>${s.getMiningCargo() ? `Ore passage · ${s.getMiningCargo()} ore aboard` : 'Empty run'}: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages${toll ? `, ${money(toll)} gate toll` : ''}.${s.getMiningCargo() ? ' Your buyer pays only for ore received.' : ' No pay.'}</p>
@@ -2811,9 +2811,9 @@ export default class UIController {
     const claimRows = sites.map((site) => {
       const race = site.race;
       const held = owned.some(({ port }) => port === site.port);
-      const sponsor = Object.entries(s.powers.accounts).find(([,a])=>a.settlement?.port===site.port);
-      const town = sponsor?.[1].settlement;
-      const owner = held ? 'Your company holds this site.' : race?.claimed ? `${race.rival} registered the claim.${town?' '+FACTIONS[sponsor[0]].label+' · '+(town.people?town.people+' settlers · '+town.staff+' workers · health '+town.health+'%':'building settlement'):' No active settlement.'}`
+      const sponsor = territoryAt(s, site.port);
+      const town = sponsor?.c;
+      const owner = held ? 'Your company holds this site.' : race?.claimed ? `${race.rival} registered the claim.${town?' '+FACTIONS[sponsor.id].label+' · '+(town.people?town.people+' settlers · '+town.staff+' workers · health '+town.health+'%':'building settlement'):' No active settlement.'}`
         : race ? `${race.rival} can file on day ${race.due}.` : 'No rival filing reported.';
       return `<li><button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${esc(site.port)}">${esc(site.name)}</button> · ${esc(site.region)}
         <p>${esc(owner)} ${site.survey ? `Surveyed day ${site.survey.day}.` : 'Survey from orbit to assess the site.'}</p>
@@ -3351,6 +3351,7 @@ export default class UIController {
     const office = localWork[0];
     panel.innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Public Contract Centre · ${esc(s.currentSystem.name)}</h2><span class="subtext">Mode: ${esc(ship.operationMode)} · reputation ${s.reputation} (${esc(s.getMetrics().reputationTier)})</span></div>
+      ${creditNotice(s)}
       ${dockTender(s,esc)}
       ${this.compareWork(s, [...s.contractBoard.contracts, ...commissions])}
       ${trialControl}

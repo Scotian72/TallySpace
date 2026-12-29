@@ -1,3 +1,4 @@
+import { businessCycle, contractCut } from './BusinessCycle.js';
 // The living Reach: drifting station security, conditions on stations and
 // lanes, your standing at each station, a news feed, and Marrow Line, the
 // rival company. The Reach has its own random stream so the world can change
@@ -175,7 +176,9 @@ export function rivalShare(s, id) {
 
 // Hooks the contract board uses so posted jobs reflect the Reach as it is.
 export function contractWorld(s) {
+  const cycle=businessCycle(s);
   return {
+    freightCut: contractCut(cycle,'Freight'),
     regionalDispatch: s.setupChoices?.tiered && s.derelict?.status === 'rescued',
     companyCanPost: (id, type) => companyCanPost(s, id, type),
     laneOpen: (a, b) => laneOpen(s, a, b),
@@ -191,6 +194,11 @@ export function contractWorld(s) {
       const region = systemById[originId]?.region;
       let mult = (1 + (standingOf(s, originId) - 50) * R.payPerPoint) * (REGIONS[region]?.payMult ?? 1);
       const notes = [];
+      const cut=contractCut(cycle,type);
+      if(cut){
+        mult*=1-cut/100;
+        notes.push('Credit '+cycle.phase+' · −'+cut+'% pay');
+      }
       const premium = REGIONAL_WORK[region];
       if (premium?.types.includes(type)) {
         mult *= premium.rate;

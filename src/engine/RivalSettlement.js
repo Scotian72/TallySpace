@@ -22,7 +22,7 @@ export function bidScore(s,id,port){
 export function readSettlement(c){
   const opening=!c.stores;
   return {
-    port:c.port,filed:c.filed,people:c.people,staff:bounded(c.staff,C.workers,target(c.people)),
+    port:c.port,filed:c.filed,people:c.people,transferred:bounded(c.transferred,1e8),staff:bounded(c.staff,C.workers,target(c.people)),
     health:bounded(c.health,100,90),morale:bounded(c.morale,100,75),
     stores:Object.fromEntries(goods.map(g=>[g,bounded(c.stores?.[g],100,opening?C.landing[g]:0)])),
     arrears:bounded(c.arrears,1e9),missing:goods.filter(g=>Array.isArray(c.missing)&&c.missing.includes(g)),
@@ -73,8 +73,7 @@ function resupply(s,id,c,need,spend,roll,available){
 
 // Returns a reason only when the site has to close. A short period can
 // be survived from stores. Sustained neglect drives workers and families out.
-export function runSettlement(s,id,a,pay,invoice,available){
-  const c=a.settlement;
+export function runSettlement(s,id,a,pay,invoice,available,c=a.settlement,cut=0){
   const spend=n=>{
     if(!pay(a,n))return false;
     c.spent+=n;
@@ -128,7 +127,7 @@ export function runSettlement(s,id,a,pay,invoice,available){
       c.staff-=surplus;
       c.relocated+=surplus;
     }
-    const sales=Math.min(12400,95*c.people,c.staff*310);
+    const sales=Math.round(Math.min(12400,95*c.people,c.staff*310)*(1-cut/100));
     invoice(a,sales);
     c.earned+=sales;
   }

@@ -1,3 +1,4 @@
+import { businessCycle } from './BusinessCycle.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_CARRIERS } from '../data/companies.js';
 import { COMPANY_SCALE, BUSINESS as B } from '../data/companyEconomy.js';
 import { WORKS, INDUSTRY } from '../data/industry.js';
@@ -101,6 +102,7 @@ function service(s,c,r,op) {
 export function reviewCompanies(s) {
   if (s.day % B.week) return;
   const week = s.day / B.week;
+  const demand = 1-businessCycle(s).cut/200;
   for (let i=0; i<COMPANIES.length; i++) {
     const c = COMPANIES[(i+week) % COMPANIES.length], r = s.firmBooks[c.id];
     if (r.reviewed >= s.day) continue;
@@ -119,7 +121,7 @@ export function reviewCompanies(s) {
       r.decision = 'Expanded';
     }
     const season = B.demand[(week + c.id.length + s.rng.seed % 7) % B.demand.length];
-    const sales = Math.round(scale.clients * (1 + .46*(r.units-1)) * season/100 *
+    const sales = Math.round(demand * scale.clients * (1 + .46*(r.units-1)) * season/100 *
       (r.wear >= B.suspendAt ? .32 : r.wear >= B.serviceAt ? .74 : 1));
     const bill = Math.round(scale.overhead * (s.designOffice?.sales?.[c.id] ? .85 : 1)) + (r.units-1)*3050;
     const opening = r.cash;

@@ -121,9 +121,8 @@ export function recordWaypointRescue(s, ctx, profileOverride = null) {
   const kind = PLACES[plan.points?.[plan.activePoint]?.place]?.kind;
   const profile = Object.hasOwn(SURVIVOR_PROFILES, profileOverride) ? profileOverride : Object.hasOwn(SURVIVOR_PROFILES, kind) ? kind : 'deep';
   const memory = { day: s.day, from: plan.from, to: plan.to, profile, place: ctx.point };
-  const names = new Set([...characterNames(), ...s.company.crew.map((c) => c.name),
-    ...s.fleet.flatMap((entry) => entry.crew.map((c) => c.name)), ...(s.derelict?.crew ?? []).map((c) => c.name),
-    ...waypointSurvivorNames(s)]);
+  // Former crew still have live employment records after leaving the ship.
+  const names = s.reservedCrewNames();
   for (let attempt = 0; attempt < 20; attempt++) {
     const rescue = { seed: s.rng.int(1, 0x7fffffff), landed: null, memory };
     const candidate = survivorCandidate(rescue);

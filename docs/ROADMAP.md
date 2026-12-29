@@ -4,11 +4,13 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.28)
+## 1. Where things stand (v3.7.29)
 
-[Independent rival surveys](RIVAL-EXPLORATION-v3.7.28.md) open a claim race at one site in a region before player arrival. Next, test whether factions can sustain a second settlement with a shared supply fleet and whether abandoned claims should return to auction.
+[Territory and downturns](TERRITORY-v3.7.29.md) adds competition for up to three settlements per power, shared logistics, new operators for failing towns and a recurring credit cycle. Future work could let a player with a station bid directly for a concession and take on the town’s service obligations.
 
-[Rival settlements](RIVAL-SETTLEMENTS-v3.7.27.md) now buy provisions, employ workers, lose residents and abandon sites. Compare the cost of holding several settlements under a single sponsor before lifting the current limit of one.
+[Independent rival surveys](RIVAL-EXPLORATION-v3.7.28.md) open a claim race at one site in a region before player arrival.
+
+[Rival settlements](RIVAL-SETTLEMENTS-v3.7.27.md) now buy provisions, employ workers, lose residents and abandon sites.
 
 [Station defence](STATION-WATCH-v3.7.26.md) lets players deter raids, hire a neighbour and maintain posted guards. Test the gap between the first alliance and opening a remote station, including whether standing recovers after a long expedition.
 

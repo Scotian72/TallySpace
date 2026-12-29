@@ -75,7 +75,7 @@ export function scoutRound(s,freeShips,pay,report){
   const bidders=FACTION_IDS.filter(id=>{
     const a=s.powers.accounts[id];
     return chartKnown(s,FACTIONS[id].contactRegion) && freeShips(id)>=3 && a.offices &&
-      !a.claims && a.lastNet>0 && !distressed(a.settlement) && a.stock>=R.stock+12 &&
+      !a.claims && a.lastNet>0 && !distressed(a.settlement) && !a.outlying.some(distressed) && !a.strain && a.stock>=R.stock+12 &&
       a.cash>=POLICY.floor+R.cost+90000;
   });
   if(!bidders.length)return;

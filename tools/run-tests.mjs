@@ -15038,6 +15038,218 @@ test('RS16 a player arriving during a rival flight keeps the original local dead
   assert.equal(g.outposts.scouts.flight,null);
 });
 
+import { businessCycle as creditCycle } from '../src/engine/BusinessCycle.js';
+import * as Territory from '../src/engine/Territory.js';
+
+function territoryWorld(){
+  const s=newTestGame();
+  s.day=365;
+  s.powers.round=13;
+  s.uncharted.regions['cinder-veil'].charted=1;
+  advanceOutposts(s);
+  for(const race of Object.values(s.outposts.races)){
+    race.due=44;
+    race.claimed=true;
+  }
+  const a=s.powers.accounts.consortium;
+  Object.assign(a,{ships:7,cash:1000000,offices:3,stock:150,lastNet:20000});
+  const colony=port=>readTown({port,filed:2,people:20});
+  Territory.assignTowns(a,[colony('veil-basin'),colony('veil-ridge')]);
+  return s;
+}
+
+function auctionWorld(s,ids=['consortium']){
+  Territory.territoryRound(s,ids,id=>s.powers.accounts[id].ships,()=>{});
+}
+
+test('TC1 every new concession spends a full deposit, consumes stock, requires spare ships and respects the cap',()=>{
+  const s=territoryWorld(),a=s.powers.accounts.consortium;
+  a.ships=5;
+  auctionWorld(s);
+  assert.equal(a.outlying.length,1);
+  a.ships=7;
+  auctionWorld(s);
+  assert.equal(a.outlying.length,2);
+  assert.equal(a.cash,844000);
+  assert.equal(a.spending,156000);
+  assert.equal(a.stock,126);
+  const newest=a.outlying[1];
+  assert.equal(newest.people,0);
+  assert.equal(newest.filed,s.day);
+  newest.filed=1;
+  newest.people=20;
+  auctionWorld(s);
+  assert.equal(a.spending,156000);
+  assert.equal(a.peak,3);
+  assert.deepEqual(checkPowers(s),[]);
+  const h=GameSession.fromSave(s.toSave());
+  assert.deepEqual(h.powers.accounts.consortium,a);
+});
+
+test('TC2 the convoy pool is shared and a stranded satellite can close without losing the working primary',()=>{
+  const s=territoryWorld(),a=s.powers.accounts.consortium;
+  for(let n=1;n<=3;n++)for(let hulls=0;hulls<=7;hulls++){
+    const total=Array.from({length:n},(_,i)=>Territory.convoyShare(hulls,n,i)).reduce((x,y)=>x+y,0);
+    assert.equal(total,hulls);
+  }
+  const c=a.outlying[0];
+  c.stores={food:0,medicine:0,water:0,parts:0};
+  const spend=(acct,cost)=>{acct.cash-=cost;acct.spending+=cost;return true;};
+  for(let i=0;i<6 && a.outlying.length;i++){
+    s.powers.round++;
+    s.day+=28;
+    Territory.reviewTowns(s,'consortium',a,1,0,spend,()=>{},()=>{});
+  }
+  assert.equal(a.outlying.length,0);
+  assert.equal(a.settlement.port,'veil-basin');
+  assert.equal(a.failures,1);
+  assert.ok(a.retry>s.day);
+  assert.equal(s.outposts.races[c.port].claimed,true);
+});
+
+test('TC3 only an eligible, funded rival can take an overstretched holding and payroll debt stays with the seller',()=>{
+  const s=territoryWorld(),a=s.powers.accounts.consortium,b=s.powers.accounts.freeholds;
+  Object.assign(b,{cash:400000,ships:3,stock:50,offices:1,lastNet:1000});
+  const ids=['consortium','freeholds'];
+  for(const [p,r] of Object.entries(s.outposts.races))if(!Territory.towns(a).some(c=>c.port===p))r.claimed=false;
+  const c=a.outlying[0];
+  c.arrears=450;
+  const original=structuredClone(c.stores);
+  for(let i=0;i<2;i++){
+    Territory.updateStrain(a,2,20000);
+    auctionWorld(s,ids);
+    assert.equal(b.settlement,null);
+  }
+  Territory.updateStrain(a,2,20000);
+  b.cash=30000;
+  auctionWorld(s,ids);
+  assert.equal(b.settlement,null);
+  b.cash=400000;
+  auctionWorld(s,ids);
+  assert.equal(b.cash,244000);
+  assert.equal(b.settlement,c);
+  assert.equal(c.transferred,s.day);
+  assert.deepEqual(c.stores,original);
+  assert.equal(c.people,20);
+  assert.equal(c.arrears,0);
+  assert.equal(a.claims,450);
+  assert.equal(a.lost,1);
+  assert.equal(b.takeovers,1);
+  assert.equal(a.outlying.length,0);
+  assert.ok(a.retry>s.day);
+  assert.deepEqual(GameSession.fromSave(s.toSave()).powers.accounts,s.powers.accounts);
+});
+
+test('TC4 personal claims, duplicate holdings and unregistered sites are excluded from contests and restored holdings',()=>{
+  const s=territoryWorld(),a=s.powers.accounts.consortium;
+  const raw=s.toSave();
+  const b=raw.powers.accounts.freeholds;
+  b.outlying=[structuredClone(a.outlying[0]),{port:'arclight-yard',filed:1,people:30}];
+  b.strain=99;
+  const h=GameSession.fromSave(raw);
+  assert.equal(Territory.towns(h.powers.accounts.freeholds).length,0);
+  assert.equal(h.powers.accounts.freeholds.strain,0);
+  assert.deepEqual(checkPowers(h),[]);
+  for(const p of ['veil-sluice','veil-bench'])s.outposts.projects[p]={port:p};
+  auctionWorld(s);
+  assert.equal(a.outlying.length,1);
+  assert.equal(a.spending,0);
+});
+
+test('TC5 supplies and money go to the chosen outlying town, reserving wages for both rosters',()=>{
+  const s=territoryWorld(),a=s.powers.accounts.consortium;
+  for(const t of Territory.towns(a))t.stores.food=0;
+  const c=a.outlying[0];
+  s.ship.location=c.port;
+  s.market.hold.food={qty:6,cost:300};
+  s.factions.standing.consortium=60;
+  const offers=s.getIndustrialView().powers.consortium.lots.filter(l=>l.good==='food');
+  assert.equal(offers.length,2);
+  const deliver=q=>s.industrialAction('settlement','consortium','food',q.receipt);
+  assert.equal(deliver(offers[0]).ok,false);
+  const q=offers[1],before=s.company.cash;
+  a.cash=Territory.wagesDue(a)+q.price-1;
+  assert.equal(deliver(q).ok,false);
+  a.cash++;
+  assert.equal(deliver(q).ok,true);
+  assert.equal(a.cash,Territory.wagesDue(a));
+  assert.equal(c.stores.food,q.units);
+  assert.equal(a.settlement.stores.food,0);
+  assert.equal(s.company.cash,before+q.price);
+  assert.equal(deliver(q).ok,false);
+});
+
+test('TC6 insolvency can close the original settlement and promote the surviving one across reload',()=>{
+  const s=territoryWorld(),a=s.powers.accounts.consortium;
+  const old=a.settlement,c=a.outlying[0];
+  old.health=1;
+  old.stores.water=0;
+  s.market.stations['halvorsen-deep'].water.stock=0;
+  a.cash=0;
+  a.stock=0;
+  a.ships=0;
+  runPowerMonth(s);
+  assert.equal(a.settlement,c);
+  assert.equal(a.outlying.length,0);
+  assert.ok(a.claims>0);
+  const h=GameSession.fromSave(s.toSave());
+  assert.equal(h.powers.accounts.consortium.settlement.port,c.port);
+  assert.equal(h.powers.accounts.consortium.claims,a.claims);
+});
+
+test('TC7 a credit cycle warns, contracts and recovers without repricing old jobs or touching flight RNG',()=>{
+  const s=newTestGame({seed:713});
+  const prior=structuredClone(s.contractBoard.contracts);
+  const state=s.rng.getState(),cycle=creditCycle(s);
+  const quote=t=>Reach.contractWorld(s).pay('new-canaan','vesta-ring',t).mult;
+  const start=quote('Freight'),medical=quote('Emergency Delivery');
+  s.day=cycle.start-56;
+  assert.equal(creditCycle(s).phase,'warning');
+  assert.equal(quote('Freight'),start);
+  s.day=cycle.start;
+  assert.equal(creditCycle(s).phase,'downturn');
+  assert.ok(quote('Freight')<start);
+  const low=quote('Freight');
+  assert.equal(quote('Emergency Delivery'),medical);
+  assert.deepEqual(s.contractBoard.contracts,prior);
+  assert.deepEqual(creditCycle(GameSession.fromSave(s.toSave())),creditCycle(s));
+  s.day=cycle.recovery;
+  assert.ok(quote('Freight')>low && quote('Freight')<start);
+  s.day=cycle.clear;
+  assert.equal(quote('Freight'),start);
+  assert.deepEqual(s.rng.getState(),state);
+});
+
+test('TC8 weekly private sales fall under tight credit while the operating bill remains due',()=>{
+  const s=newTestGame(),h=newTestGame();
+  const cycle=creditCycle(s);
+  s.day=cycle.start+6;
+  h.day=s.day-7*16; // matched point of the eight-week seasonal cycle
+  assert.equal(creditCycle(s).phase,'downturn');
+  assert.equal(creditCycle(h).phase,'normal');
+  Firms.reviewCompanies(s);
+  Firms.reviewCompanies(h);
+  const sales=g=>Object.values(g.firmBooks).reduce((n,a)=>n+a.sales,0);
+  assert.ok(sales(s)<sales(h));
+  const bills=g=>Object.values(g.firmBooks).reduce((n,a)=>n+a.overhead,0);
+  assert.equal(bills(s),bills(h));
+});
+
+test('TC9 a rescued passenger cannot reuse the identity of a former employee',()=>{
+  const s=newTestGame();
+  s.company.cash=200000;
+  assert.ok(s.travel('arclight-yard').ok);
+  const h=GameSession.fromSave(s.toSave());
+  const ctx={point:'Distress buoy'};
+  const first=Characters.recordWaypointRescue(s,ctx,'raid');
+  assert.ok(first);
+  h.crewDepartures.cases.push({id:'CD-1',name:first.name,person:first});
+  const survivor=Characters.recordWaypointRescue(h,ctx,'raid');
+  assert.ok(survivor);
+  assert.notEqual(survivor.name,first.name);
+  assert.notEqual(survivor.rescueSeed,first.rescueSeed);
+});
+
 test('PI1 early and corrupt saves recover without spending or an invented treaty',()=>{
   const g=newTestGame(),raw=g.toSave(),cash=g.company.cash;
   delete raw.powers;

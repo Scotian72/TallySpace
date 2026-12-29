@@ -2037,6 +2037,17 @@ button:hover:not(:disabled) { border-color:#85d9db; }
 .station-defence article button {width:100%}
 .settlement-intel { margin: .65rem 0; padding: .65rem; border-left: 3px solid #74cbbe; background: #101d2b; overflow-wrap: anywhere; }
 .settlement-intel h4 { margin: 0; color: #e7ebb9; }
+.credit-notice, .claim-register { margin: .75rem 0; padding: .75rem; background: #152639; border: 1px solid #416287; overflow-wrap: anywhere; }
+.credit-notice { border-left: 4px solid #edba69; }
+.credit-notice strong { color: #ffd682; }
+.credit-notice.recovery { border-color: #62d5be; }
+.credit-notice.recovery strong { color: #96f4d9; }
+.credit-notice p, .claim-grid p { margin: .25rem 0 0; }
+.claim-grid { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); }
+.claim-grid article { display: grid; gap: .22rem; align-content: start; background: #0b1829; border-left: 3px solid #6ccfc3; padding: .65rem; }
+.claim-grid article.disputed { border-color: #f89374; }
+.claim-grid small { color: #b3c7e2; }
+.claim-grid button { justify-self: start; max-width: 100%; white-space: normal; text-align: left; }
 .prospect-desk { margin: .9rem 0; padding-top: .5rem; border-top: 1px solid #375068; }
 .settlement-intel.prospect { border-color: #eeb660; background: #172435; }
 .prospect .eyebrow { color: #efc989; white-space: normal; }

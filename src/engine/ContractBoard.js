@@ -66,7 +66,7 @@ export default class ContractBoard {
         delete job.companyId;
         job.feeder = true;
         job.durationDays = laneDays(origin,to);
-        job.payout = Math.round((1550 + job.durationDays * 1750 + job.risk * 22) * (0.9 + reputation / 400));
+        job.payout = Math.round((1550 + job.durationDays * 1750 + job.risk * 22) * (0.9 + reputation / 400) * (1-(world?.freightCut??0)/100));
         job.notes = [...job.notes, 'Regional feeder · public port budget'];
         this.contracts.push(job);
       }

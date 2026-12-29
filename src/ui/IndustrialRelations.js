@@ -9,6 +9,74 @@ import { PLACES } from '../data/sectors.js';
 import { SURVEY_RULES } from '../data/surveyRoutes.js';
 import { scoutView } from '../engine/RivalSurvey.js';
 
+import { businessCycle, contractCut } from '../engine/BusinessCycle.js';
+import { towns, convoyShare, maxTowns, exposed, wagesDue } from '../engine/Territory.js';
+
+export function creditNotice(s){
+  const cycle=businessCycle(s);
+  if(cycle.phase==='normal')return '';
+  const warning=cycle.phase==='warning';
+  const title=warning?'Credit warning':cycle.phase==='downturn'?'Freight downturn':'Credit recovery';
+  const cut=warning?Math.ceil(cycle.depth/2):contractCut(cycle,'Freight');
+  const date=warning?'Starts day '+cycle.start:cycle.phase==='downturn'?'Recovery day '+cycle.recovery:'Normal rates day '+cycle.clear;
+  return `<aside class="credit-notice ${cycle.phase}" aria-label="Credit outlook">
+    <strong>${title} · ${date}</strong>
+    <p>${warning?'Expect a ':'Current '}${cut}% cut on new public freight and passenger offers. Emergency rates and signed contracts hold.</p>
+  </aside>`;
+}
+
+export function territoryAt(s,port){
+  for(const [id,a] of Object.entries(s.powers.accounts)){
+    const c=towns(a).find(t=>t.port===port);
+    if(c)return {id,c,atRisk:exposed(a,c)};
+  }
+  return null;
+}
+
+export function operatorLabel(s,port){
+  const owner=territoryAt(s,port);
+  if(!owner)return 'no port services';
+  const {id,c,atRisk}=owner;
+  return title(id)+' · '+(c.people?c.people+' settlers':'building')+(atRisk?' · concession at risk':'')+' · no port services';
+}
+
+function registry(s,v){
+  const claims=Object.keys(s.outposts.races).filter(p=>s.outposts.races[p].claimed && !s.outposts.projects[p]);
+  if(!claims.length)return '';
+  const entries=claims.map(port=>({port,owner:territoryAt(s,port)}));
+  const disputed=entries.filter(e=>e.owner?.atRisk).length;
+  const active=entries.filter(e=>e.owner?.c.people).length;
+  return `<details class="claim-register" ${disputed?'open':''}>
+    <summary>Territory · ${active} settled · ${disputed} at risk</summary>
+    <p class="subtext">A sponsor can operate up to ${maxTowns} towns. Prolonged shortages or a thinly stretched fleet can put a concession up for bids. A new operator inherits the people and supplies.</p>
+    <div class="claim-grid">${entries.sort((a,b)=>Number(!!b.owner?.atRisk)-Number(!!a.owner?.atRisk)).map(({port,owner})=>{
+      const r=UNCHARTED_BY_REGION[systemById[port].region];
+      const here=s.uncharted.regions[r.id].charted;
+      const c=owner?.c;
+      const status=!c?'Awaiting a sponsor':!c.people?'Landing day '+(c.filed+R.settlementDays):owner.atRisk?'At risk of takeover':c.people+' settlers';
+      const shortages=owner && v.powers[owner.id]?.lots.filter(l=>l.site===port);
+      return `<article class="${owner?.atRisk?'disputed':''}">
+        <small>${r.name}</small><strong>${systemById[port].name}</strong>
+        ${owner?title(owner.id)+' · ':''}${status}
+        ${shortages?.length?`<p class="warning">Needs ${shortages.map(l=>l.good).join(', ')}</p>`:''}
+        ${c?.transferred?`<small>Transferred day ${c.transferred}</small>`:''}
+        ${plot(here?port:r.staging,here?'Show on map':'Via '+place(r.staging))}
+      </article>`;
+    }).join('')}</div>
+  </details>`;
+}
+
+function networkReport(s,id,a){
+  const holdings=towns(a);
+  const live=holdings.filter(c=>c.people);
+  const slots=a.freeShips;
+  const danger=a.strain>=3?'Overextended':a.strain?'Under strain':'';
+  return `<p>Sites ${holdings.length}/${maxTowns} · ${a.takeovers} taken over · ${a.lost} ceded</p>
+    ${holdings.length?`<p class="subtext">${slots} ships available · ${money(wagesDue(a))} wages and upkeep due</p>`:''}
+    ${danger?`<p class="warning">${danger} · ${a.strain} pressure points. The newest town is vulnerable at three. An eligible rival must still fund a bid.</p>`:''}
+    ${holdings.map(c=>localReport(s,id,a,c,c.people?convoyShare(slots,live.length,live.indexOf(c)):0)).join('')}`;
+}
+
 const place=port=>port===COMPANY_SITE.port?COMPANY_SITE.name:systemById[port].short;
 const title=id=>FACTIONS[id].label;
 const cargo=g=>g==='metals'?'24 ore → 12 metals':'12 '+g;
@@ -70,6 +138,8 @@ export function industrialDesk(s,v,esc){
   return `<section class="industrial-desk">
     <div class="panel-head"><h3>${v.role}</h3><span class="chip">${v.sold} hulls sold</span></div>
     ${threats}${cargoLine}
+    ${creditNotice(s)}
+    ${registry(s,v)}
     ${prospectDesk(s,v.scouts)}
     ${!pact?`<p>Earn ${R.pactAt} standing with a power to sign one industrial alliance. An ally can give you first call on shortages, supply your station and bid on ships.</p>`:`
       <h3>${title(id)} · allied since day ${pact.since}</h3>
@@ -93,27 +163,28 @@ export function industrialDesk(s,v,esc){
   </section>`;
 }
 
-function localReport(s,id,a){
-  const c=a.settlement;
+function localReport(s,id,a,c,ships){
+  const lots=a.lots.filter(l=>l.site===c.port);
   if(!c)return '';
   if(!c.people)return `<p>${place(c.port)} · landing scheduled for day ${c.filed+R.settlementDays}</p>`;
   const need=demands(c);
   const due=(s.powers.round+1)*R.period+1;
-  const condition=distressed(c)?'Relief needed':c.missing.length?'Shortages':a.lots.length?'Low reserves':'Supplied';
+  const condition=distressed(c)?'Relief needed':c.missing.length?'Shortages':lots.length?'Low reserves':'Supplied';
   const region=systemById[c.port].region;
   const gate=!s.uncharted.regions[region]?.charted && UNCHARTED_BY_REGION[region]?.staging;
   return `<section class="settlement-intel">
     <h4>${gate?systemById[c.port].name:plot(c.port,systemById[c.port].name)} · ${c.people} settlers</h4>
     ${gate?`<p>Frontier crossing · ${plot(gate,'Stage at '+place(gate))}. See Survey leads on the Bridge.</p>`:''}
     <p class="${condition==='Supplied'?'good':'bad'}">${condition} · next review day ${due}</p>
-    <p>${c.staff} workers · morale ${c.morale}% · health ${c.health}%</p>
+    <p>${ships} convoy ships · ${c.staff} workers · morale ${c.morale}% · health ${c.health}%</p>
+    ${exposed(a,c)?'<p class="warning">Vulnerable to a rival bid</p>':''}
     ${c.arrears?`<p class="bad">${money(c.arrears)} in unpaid wages</p>`:''}
     ${c.missing.length?`<p>Last shortage · ${c.missing.join(', ')}</p>`:''}
-    <details ${a.lots.length?'open':''}><summary>Supplies and accounts</summary>
+    <details ${lots.length?'open':''}><summary>Supplies and accounts</summary>
     <p class="subtext">Stores / needs for ${R.period} days</p>
     <div class="rival-stores">${CONCESSION.goods.map(g=>`<div class="${c.stores[g]<need[g]?'bad':''}">${g}<strong>${c.stores[g]} / ${need[g]}</strong></div>`).join('')}</div>
-    ${a.lots.length?`<p>Deliver from your flagship at ${place(c.port)}. Offers change with stock. No advance.</p>
-    ${a.lots.map(l=>`<div class="controls">${button('settlement',id,'Sell '+l.units+' '+l.good+' · '+money(l.price),l.good+'|'+l.receipt,l.blocker)}
+    ${lots.length?`<p>Deliver from your flagship at ${place(c.port)}. Offers change with stock. No advance.</p>
+    ${lots.map(l=>`<div class="controls">${button('settlement',id,'Sell '+l.units+' '+l.good+' · '+money(l.price),l.good+'|'+l.receipt,l.blocker)}
       ${l.blocker?`<small>${l.blocker}</small>`:''}</div>`).join('')}`:''}
     <p class="subtext">Since landing · ${signed(c.earned-c.spent)} after local costs · ${money(c.paid)} in wages paid · ${c.resignations} resignations · ${c.relocated} transferred home · ${c.lost} supply loads lost</p>
     </details>
@@ -132,7 +203,7 @@ export function powerCard(s,v,f,esc){
       <div><dt>Inventory</dt><dd>${a.stock} ${label}</dd></div>
     </dl>
     <p>${esc(a.decision)} · ${a.wins} orders won</p>
-    ${localReport(s,f.id,a)}
+    ${networkReport(s,f.id,a)}
     ${a.failures?`<p class="subtext">Settlements abandoned · ${a.failures}${a.retry>s.day?' · next bid from day '+a.retry:''}${a.claims?' · '+money(a.claims)+' owed to former staff':''}</p>`:''}
     ${a.truce>=s.day?'<p>Ceasefire through day '+a.truce+'</p>':''}
     ${v.pact?.id===f.id?`<p class="good">Industrial ally · ${a.supplied} units supplied · ${a.built} hulls purchased for ${money(a.delivered)}</p>`:

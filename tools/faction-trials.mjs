@@ -6,6 +6,7 @@ import { FACTION_IDS } from '../src/data/factions.js';
 import { powerDay, powerProblems, issueMaterials } from '../src/engine/PowerIndustry.js';
 import { COMPANY_SITE } from '../src/data/companyDevelopment.js';
 
+import { towns } from '../src/engine/Territory.js';
 import {normalStock} from '../src/engine/Trade.js';
 import { INDUSTRIES } from '../src/data/powerIndustry.js';
 const n=Number(process.argv[2]??100);
@@ -27,11 +28,11 @@ for(const alliance of [false,true]){
       // The calendar skips market drift here. Restore normal availability.
       for(const {home} of Object.values(INDUSTRIES))
         for(const good of ['food','water','parts','medicine'])s.market.stations[home][good].stock=normalStock(home,good);
-      powerDay(s);
+      powerDay(s,{explore:false});
       if(alliance){
         // Model a yard using one lot per period. Settle each delivery.
         s.day+=9;
-        powerDay(s);
+        powerDay(s,{explore:false});
         issueMaterials(s,COMPANY_SITE.port,'metals',12);
       }
       assert.deepEqual(powerProblems(s),[]);
@@ -45,7 +46,7 @@ for(const alliance of [false,true]){
       const a=s.powers.accounts[k],t=totals[k];
       if(a.ships)t.active++;
       if(a.ships===7)t.maxFleet++;
-      if(a.settlement?.people)t.founded++;
+      t.founded+=towns(a).filter(c=>c.people).length;
       t.cash+=a.cash;
       t.downs+=a.downs;
       t.metal+=a.supplied;

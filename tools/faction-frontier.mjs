@@ -1,3 +1,5 @@
+import { businessCycle } from '../src/engine/BusinessCycle.js';
+import {towns} from '../src/engine/Territory.js';
 // Economic periods only. Reset markets monthly to normal to isolate colony bids.
 import assert from 'node:assert/strict';
 import {newTestGame} from './helpers.mjs';
@@ -15,8 +17,9 @@ const n=Number(process.argv[2]??100);
 assert.ok(Number.isInteger(n) && n>0);
 
 for(const start of cases){
- const stats=Object.fromEntries(Object.keys(INDUSTRIES).map(id=>[id,{first:0,settled:0,active:0,helped:0,discounts:0,failed:0}]));
+ const stats=Object.fromEntries(Object.keys(INDUSTRIES).map(id=>[id,{first:0,settled:0,active:0,helped:0,discounts:0,failed:0,multi:0,peak3:0,taken:0,lost:0}]));
  let noBid=0,delay=0,total=0,settlers=0,abandoned=0;
+ const cycle=Object.fromEntries(['normal','warning','downturn','recovery'].map(p=>[p,{months:0,occupied:0,abandoned:0,transfers:0,income:0}]));
  const exploration={reports:0,failed:0,first:{},region:{},sponsors:{}};
  for(let i=0;i<n;i++){
    const s=newTestGame({seed:370240+i*131});
@@ -32,10 +35,23 @@ for(const start of cases){
      else for(const r of Object.values(s.outposts.races))if(r.due<=s.day) r.claimed=true;
      for(const {home} of Object.values(INDUSTRIES))
        for(const good of ['parts','water','medicine','food'])s.market.stations[home][good].stock=normalStock(home,good);
-     const active=new Set(Object.entries(s.powers.accounts).filter(([,a])=>a.settlement).map(([id])=>id));
+
+     const phase=cycle[businessCycle(s).phase];
+     const before=Object.values(s.powers.accounts);
+     phase.months++;
+     for(const a of before){
+       phase.occupied+=towns(a).filter(c=>c.people).length;
+       phase.abandoned-=a.failures;
+       phase.transfers-=a.takeovers;
+     }
      powerDay(s,{explore:independent});
      const accounts=s.powers.accounts;
-     for(const id of active) if(!accounts[id].settlement)abandoned++;
+     for(const a of Object.values(accounts)){
+       phase.abandoned+=a.failures;
+       phase.transfers+=a.takeovers;
+       phase.income+=a.lastNet;
+     }
+
      if(!first){
        first=Object.keys(accounts).find(id=>accounts[id].settlement);
        if(first){stats[first].first++;delay+=period-(start??0);}
@@ -63,9 +79,14 @@ for(const start of cases){
      if(a.reliefUsed)stats[id].helped++;
      stats[id].discounts+=a.reliefUsed;
      stats[id].failed+=a.failures;
-     if(a.settlement?.people){stats[id].settled++;total++;settlers+=a.settlement.people;}
+     abandoned+=a.failures;
+     if(a.peak>=2)stats[id].multi++;
+     if(a.peak===3)stats[id].peak3++;
+     stats[id].taken+=a.takeovers;
+     stats[id].lost+=a.lost;
+     for(const c of towns(a))if(c.people){stats[id].settled++;total++;settlers+=c.people;}
    }
  }
- console.log(JSON.stringify({start,noBid,delay:noBid===n?null:delay/(n-noBid),total,settlers,abandoned,stats,
+ console.log(JSON.stringify({start,noBid,delay:noBid===n?null:delay/(n-noBid),total,settlers,abandoned,stats,cycle,
    ...(independent?{exploration}:{})}));
 }

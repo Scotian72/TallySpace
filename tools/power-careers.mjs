@@ -1,5 +1,7 @@
-// Read-only audit of the v3.7.28 rules. No test resources or state edits.
+// Read-only audit of the v3.7.29 rules. No test resources or state edits.
 // node tools/power-careers.mjs [concurrency] [elapsed days] [output dir] [optional id ...]
+import { businessCycle } from '../src/engine/BusinessCycle.js';
+import { towns } from '../src/engine/Territory.js';
 import { INDUSTRIES } from '../src/data/powerIndustry.js';
 import fs from 'node:fs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -16,7 +18,7 @@ import { powerProblems } from '../src/engine/PowerIndustry.js';
 
 const profiles=['mixed','skiff','survey','recovery','outlaw','freight','security','miner','expansion','reckless'];
 const days=Number(process.argv[3]||7300);
-const root=process.argv[4]||'../QA-Factions/careers28';
+const root=process.argv[4]||'../QA-Factions/careers29';
 
 const roles=['dockside-engineer','ex-navy-officer','corporate-defector'];
 const friends=['engineer','navigator','medic','security','pilot','science','security','medic','engineer','science'];
@@ -77,7 +79,7 @@ function expand(bot,milestones,issues) {
 }
 
 function play(id){
-  const i=Math.floor(id/10),profile=profiles[id%10],seed=3727001+id*1223,archetypeId=roles[i%roles.length],specialty=friends[i];
+  const i=Math.floor(id/10),profile=profiles[id%10],seed=3729001+id*1223,archetypeId=roles[i%roles.length],specialty=friends[i];
   const variant=['standard','no-trade','pass','seven','suite','no-port-work','fortnight','premium','no-yard','no-fleet'][i];
   const start=newDerelictGame({seed,tiered:true,pacing:'long',difficulty:'normal',archetypeId,commandStyle:'Measured',
     friend:{name:'Ari North',specialty,pronouns:'she'}});
@@ -85,7 +87,8 @@ function play(id){
     ignoreWreck:profile==='skiff',trade:variant!=='no-trade',portWork:variant!=='no-port-work',passOpportunities:variant==='pass',
     workPolicy:profile==='miner'?'recovery':['public','outlaw','survey','recovery'].includes(profile)?profile:'mixed'});
   const s=bot.session, milestones={},issues={},path=root+'/'+id;
-  const economy={hired:0,coverFees:0,allyDays:0};
+  const economy={hired:0,coverFees:0,allyDays:0,downturns:0,months:0,lossesInSlump:0,transfersInSlump:0,overstretched:0};
+  let previousLosses=0,previousMoves=0;
   const meta={economy,id,profile,variant,origin:s.ship.location,startingLoan:s.loan.balance,seed,archetypeId,specialty,initial:s.company.cash,days};
   if(profile==='miner')miner(bot,milestones);
   if(profile==='expansion')expand(bot,milestones,issues);
@@ -216,6 +219,20 @@ function play(id){
     if(s.derelict.status==='rescued')milestones.rescued??=s.day;
     if(s.day%28===1){
       const powers=Object.values(s.powers.accounts);
+      const cycle=businessCycle(s);
+      const lost=powers.reduce((n,a)=>n+a.failures,0),transfers=powers.reduce((n,a)=>n+a.takeovers,0);
+      if(cycle.phase==='downturn'){
+        if(cycle.start===s.day)economy.downturns++;
+        economy.months++;
+        economy.lossesInSlump+=lost-previousLosses;
+        economy.transfersInSlump+=transfers-previousMoves;
+      }
+      previousLosses=lost;
+      previousMoves=transfers;
+      if(powers.some(a=>a.strain>=3))economy.overstretched++;
+      if(powers.some(a=>towns(a).filter(c=>c.people).length>=2))milestones.multi??=s.day;
+      if(powers.some(a=>towns(a).filter(c=>c.people).length===3))milestones.triple??=s.day;
+      if(transfers)milestones.transfer??=s.day;
       minimum=Math.min(minimum,powers.filter(a=>a.ships).length);
       first??=Object.keys(s.powers.accounts).find(k=>s.powers.accounts[k].settlement)??null;
       if(powers.some(a=>a.settlement?.people))milestones.rival??=s.day;
@@ -235,6 +252,9 @@ function play(id){
     assert.deepEqual(loaded.outposts.scouts,s.outposts.scouts);
     assert.deepEqual(loaded.outposts.races,s.outposts.races);
     assert.deepEqual(loaded.powers,s.powers);
+    const powers=Object.values(s.powers.accounts);
+    assert.equal(powers.reduce((n,a)=>n+a.lost-a.takeovers,0),0);
+    assert.equal(powers.reduce((n,a)=>n+a.openings-a.failures,0), powers.flatMap(towns).filter(c=>c.people).length);
     for(const [k,a] of Object.entries(loaded.powers.accounts))
       assert.equal(a.cash,INDUSTRIES[k].cash+a.sales-a.spending,k+' treasury');
   }catch(err){flags.push(err.message.slice(0,450))}
