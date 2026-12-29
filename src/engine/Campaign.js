@@ -85,7 +85,7 @@ export function reviewRetirement(s, person) {
 }
 
 function changesToWatch(s) {
-  const people = [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew), ...(s.officeRoster()?.crew ?? [])];
+  const people = [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew), ...(s.officeRoster()?.crew ?? []),...(s.planetaryStaff?.()??[])];
   const posts = [['flagship', s.ship], ...s.fleet.map(({ id, ship }) => [id, ship])];
   return {
     notices: new Set(people.filter(({ retirementDay }) => retirementDay).map((person) => person)),
@@ -191,7 +191,7 @@ export function runSchedule(s, count, role = null) {
     if (circuit) return 'A multi-port freight circuit settled. Review the receipt and reassign the ship.';
     if (s.serviceBook.lastTerm?.outcome === 'lost' && s.serviceBook.lastTerm.day !== before.serviceLoss) return 'The Arclight sailing commitment was lost.';
     if (before.renew && !s.serviceBook.renewal) return s.serviceBook.renewalReport?.text ?? 'The route renewal order expired.';
-    const people = [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew), ...(s.officeRoster()?.crew ?? [])];
+    const people = [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew), ...(s.officeRoster()?.crew ?? []),...(s.planetaryStaff?.()??[])];
     const notice = people.find((person) => person.retirementDay && !before.notices.has(person));
     if (notice) return `${notice.name} gave retirement notice. Review succession in HQ.`;
     for (const project of Object.values(s.outposts.projects)) {

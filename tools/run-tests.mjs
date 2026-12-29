@@ -11419,6 +11419,189 @@ function stockedDays(g,n) {
 const town = g => g.getOutpostView().active.colony.zoning;
 const siteAt = (g,id) => town(g).plots.find(p=>p.id===id);
 
+const seat=(g,value)=>g.outpostAction('council',value);
+const cabinet=g=>g.getOutpostView().active.council;
+const appoint=(g,...commands)=>commands.forEach(cmd=>assert.ok(seat(g,cmd).ok,cmd));
+function townOfficer(g) {
+  const crew=g.company.crew;
+  while(g.activeCrew().length<=g.ship.minCrew || !crew.some(p=>!p.isPartner&&!p.isFounder&&!p.post&&p.isFit&&p!==g.ship.captain))
+    crew.push(g.crewGenerator.generateCandidate());
+  g.ship.crewCount=crew.length;
+  return crew.findIndex(p=>!p.isPartner&&!p.isFounder&&!p.post&&p.isFit&&p!==g.ship.captain);
+}
+
+test('GV1 existing worlds default to manual control, salaries post once and flow into the forecast',()=>{
+  let g=gridColony();
+  const legacy=g.toSave();
+  delete legacy.outposts.projects[g.outposts.project.port].cabinet;
+  g=GameSession.fromSave(legacy);
+  assert.equal(cabinet(g).auto,false);
+  const before=g.company.cash, projected=g.getCashProjection(7).total;
+  const first=cabinet(g).slate[0].applicants[0];
+  const book=g.getOutpostView().active.accounts;
+  appoint(g,'hire:governor:0');
+  assert.equal(g.company.cash,before-first.fee);
+  assert.equal(g.getCashProjection(7).total-projected,7*first.daily);
+  assert.equal(seat(g,'hire:governor:1').ok,false);
+  g=roundTrip(g);
+  assert.equal(cabinet(g).staff.governor.name,first.name);
+  stockedDays(g,1);
+  assert.equal(g.getOutpostView().active.accounts.colony-book.colony,first.fee+first.daily);
+  assert.equal(Object.keys(g.outposts.project.colony.districts).length,0);
+  appoint(g,'release:governor');
+  assert.equal(cabinet(g).daily,0);
+});
+
+test('GV2 a promoted crewmate leaves the watch, retains identity, earns experience and returns after reload',()=>{
+  let g=gridColony();
+  const i=townOfficer(g),person=g.company.crew[i], count=g.company.crew.length;
+  const xp=person.experience;
+  const seed=person.appearance.seed;
+  const owner=g.company.crew.findIndex(c=>c.isFounder);
+  assert.equal(seat(g,'promote:governor:'+owner).ok,false);
+  appoint(g,'promote:governor:'+i,'limit:works:10000','focus:works:housing','run:on');
+  assert.equal(g.company.crew.length,count-1);
+  assert.equal(g.ship.crewCount,count-1);
+  assert.equal(g.outpostAction('relinquish').ok,false);
+  const id=person.personnelId;
+  g=roundTrip(g);
+  stockedDays(g,1);
+  const governor=cabinet(g).staff.governor;
+  assert.equal(governor.person.personnelId,id);
+  assert.equal(governor.person.appearance.seed,seed);
+  assert.ok(governor.person.experience>xp||governor.person.level>person.level);
+  assert.equal(cabinet(g).budgets.works.used,6400);
+  appoint(g,'release:governor');
+  assert.equal(cabinet(g).auto,false);
+  assert.equal(g.company.crew.length,count);
+  assert.equal(g.company.crew.at(-1).personnelId,id);
+  assert.equal(g.company.crew.at(-1).career.service[0].detail.includes('Returned'),true);
+  assert.equal(roundTrip(g).planetaryStaff().length,0);
+});
+
+test('GV3 mandate, cash floor and period limit are enforced across pauses, changes and save reloads',()=>{
+  let g=gridColony();
+  appoint(g,'hire:governor:1','focus:works:housing','limit:works:10000','floor:250000','run:on');
+  g.company.cash=240000;
+  stockedDays(g,2);
+  assert.equal(cabinet(g).budgets.works.used,0);
+  assert.match(cabinet(g).choices.works.reason,/cash/);
+  appoint(g,'floor:10000');
+  const quote=cabinet(g).choices.works;
+  const cost=g.getOutpostView().active.accounts.recordedBuild;
+  stockedDays(g,1);
+  assert.equal(g.outposts.project.colony.districts[quote.value.split(':')[0]].type,'housing');
+  assert.equal(g.getOutpostView().active.accounts.recordedBuild-cost,6400);
+  appoint(g,'run:off','limit:works:0','focus:works:solar','limit:works:10000','run:on');
+  g=roundTrip(g);
+  stockedDays(g,6);
+  assert.equal(cabinet(g).budgets.works.used,6400);
+  assert.match(cabinet(g).choices.works.reason,/limit/);
+  assert.equal(Object.keys(g.outposts.project.colony.districts).length,1);
+  stockedDays(g,cabinet(g).reset-g.day);
+  assert.equal(cabinet(g).budgets.works.used,8500);
+  assert.equal(Object.keys(g.outposts.project.colony.districts).length,2);
+});
+
+test('GV4 directors reduce actual cost, blocked industries yield to services and manual orders stay independent',()=>{
+  const g=gridColony();
+  appoint(g,'hire:governor:1','hire:services:1','limit:services:5000','focus:services:farm',
+    'limit:industry:5000','focus:industry:mine','run:on');
+  const q=cabinet(g).choices.services;
+  assert.ok(q.price<4800);
+  const before=g.getOutpostView().active.accounts.recordedBuild;
+  stockedDays(g,1);
+  assert.equal(g.getOutpostView().active.accounts.recordedBuild-before,q.price);
+  assert.equal(cabinet(g).budgets.services.used,q.price);
+  assert.equal(cabinet(g).budgets.industry.used,0);
+  assert.equal(g.outposts.project.colony.districts.B1.type,'farm');
+  appoint(g,'run:off','limit:industry:30000');
+  stockedDays(g,6);
+  assert.equal(Object.keys(g.outposts.project.colony.districts).length,1);
+  assert.ok(g.outpostAction('colony-district','A3:mine').ok);
+  assert.equal(cabinet(g).budgets.industry.used,0);
+});
+
+test('GV5 local needs waits for pressure, filters polluted homes and stops after one approved start',()=>{
+  const g=gridColony(), c=g.outposts.project.colony;
+  appoint(g,'hire:governor:1','limit:services:30000','mode:services:once','focus:services:needs',
+    'limit:works:50000','focus:works:needs','run:on');
+  stockedDays(g,2);
+  assert.equal(cabinet(g).budgets.services.used,0);
+  assert.equal(cabinet(g).budgets.works.used,0);
+  c.land.air.A1=80;
+  assert.equal(cabinet(g).choices.services.type,'scrubber');
+  stockedDays(g,1);
+  const resumed=roundTrip(g);
+  assert.equal(cabinet(resumed).budgets.services.focus,'off');
+  stockedDays(resumed,7);
+  assert.equal(cabinet(resumed).budgets.services.used,7800);
+  assert.equal(Object.keys(resumed.outposts.project.colony.districts).length,1);
+  assert.ok(resumed.outposts.project.colony.land.air.A1<60);
+});
+
+test('GV6 two governors spend independently on a shaft and a farm while the other world is selected',()=>{
+  const {game,from,to}=freightTestColonies();
+  const g=roundTrip(game);
+  g.company.cash=250000;
+  for(const [port,dept,type] of [[from,'industry','mine'],[to,'services','farm']]){
+    assert.ok(g.outpostAction('select',port).ok);
+    Object.assign(g.outposts.project.colony.stock,COLONY_RULES.surface);
+    g.outposts.project.colony.quarry=false;
+    appoint(g,'hire:governor:1','limit:'+dept+':20000','focus:'+dept+':'+type,'run:on');
+  }
+  play(g,1);
+  assert.equal(g.outposts.selected,to);
+  const a=g.outposts.projects[from],b=g.outposts.projects[to];
+  assert.equal(a.cabinet.budgets.industry.used,12400);
+  assert.equal(a.cabinet.budgets.services.used,0);
+  assert.equal(a.colony.districts.C1.type,'mine'); // Richest serviced rock seam.
+  assert.equal(b.cabinet.budgets.services.used,4800);
+  assert.equal(b.cabinet.budgets.industry.used,0);
+  assert.equal(b.colony.districts.B1.type,'farm');
+  assert.equal(roundTrip(g).outposts.projects[from].cabinet.budgets.industry.used,12400);
+});
+
+test('GV7 corridor and land authority are separate and tampered orders cannot buy or clear a plot',()=>{
+  const g=gridColony(), p=g.outposts.project;
+  const cash=g.company.cash;
+  for(const bad of ['run:on','hire:governor:2','hire:constructor:0','focus:industry:land','focus:works:clear',
+    'limit:works:9999999','mode:works:no','floor:-1','promote:services:900','hire:services:0:1'])assert.equal(seat(g,bad).ok,false);
+  assert.equal(g.company.cash,cash);
+  appoint(g,'hire:governor:1','limit:works:20000','focus:works:lines','mode:works:once','run:on');
+  stockedDays(g,1);
+  assert.equal(p.cabinet.budgets.works.used,1600);
+  assert.equal(p.colony.land.active,false);
+  assert.equal(town(g).plots.filter(x=>x.link.pending.length).length,1);
+  appoint(g,'focus:works:land');
+  stockedDays(g,2);
+  assert.equal(p.colony.land.active,true);
+  assert.equal(p.cabinet.budgets.works.used,18100);
+  assert.equal(p.cabinet.budgets.works.focus,'off');
+  appoint(g,'run:off');
+  stockedDays(g,6);
+  assert.equal(p.colony.land.open,1);
+});
+
+test('GV8 staff cannot strip a ship below minimum or evade outstanding pay and personnel cannot be stranded',()=>{
+  const g=gridColony(), i=townOfficer(g), c=g.company.crew[i];
+  const minimum=g.ship.minCrew;
+  g.ship.minCrew=g.activeCrew().length;
+  assert.equal(seat(g,'promote:industry:'+i).ok,false);
+  g.ship.minCrew=minimum;
+  c.wageArrears={owed:100,since:g.day};
+  assert.equal(seat(g,'promote:industry:'+i).ok,false);
+  delete c.wageArrears;
+  appoint(g,'promote:industry:'+i);
+  const max=g.ship.maxCrew;
+  g.ship.maxCrew=g.company.crew.length;
+  assert.equal(seat(g,'release:industry').ok,false);
+  assert.equal(g.planetaryStaff()[0],c);
+  g.ship.maxCrew=max;
+  appoint(g,'release:industry');
+  assert.equal(g.company.crew.at(-1),c);
+});
+
 test('LW1 charge once, respect the reserve, keep unopened land locked and finish all three tracts across reloads',()=>{
   let g=gridColony();
   const order=v=>g.outpostAction('colony-landworks',v).ok;

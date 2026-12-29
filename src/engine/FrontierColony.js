@@ -83,7 +83,7 @@ export function loadColony(s, project, saved) {
   return colony;
 }
 
-function profile(project) {
+export function profile(project) {
   const ground = OUTPOST_SITES[project.port];
   // Surveyed ice and exposed aggregates set the surface economics.
   return { melt: ground.water ? ground.water + 1 : 0, ore: ground.metals < 0 ? 11 : 8 };

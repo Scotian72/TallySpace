@@ -23,6 +23,8 @@ import { COLONY_RULES } from '../data/frontierColony.js';
 import * as Colony from './FrontierColony.js';
 import * as Exports from './FrontierExports.js';
 import * as Commerce from './FrontierCommerce.js';
+import * as Office from './PlanetaryOffice.js';
+import * as Governor from './Governor.js';
 import * as Accounts from './FrontierAccounts.js';
 import { FRONTIER_COMMERCE } from '../data/frontierCommerce.js';
 import * as Tenders from './FrontierTenders.js';
@@ -57,7 +59,7 @@ export function saveOutposts({ races, projects, selected }) {
   return { races, projects: Object.fromEntries(Object.entries(projects).map(([port, { networkInbound, freightReturns, ...project }]) => [port, project])), selected };
 }
 
-export function loadOutposts(s, raw) {
+export function loadOutposts(s, raw, toCrew) {
   const book = newOutposts();
   for (const [port, spec] of Object.entries(groups)) {
     const race = raw?.races?.[port];
@@ -67,11 +69,15 @@ export function loadOutposts(s, raw) {
   }
   const savedProjects = raw?.projects && typeof raw.projects === 'object'
     ? Object.values(raw.projects) : raw?.project ? [raw.project] : [];
+  const seen = new Set([...s.company.crew,...s.fleet.flatMap(e=>e.crew),...(s.derelict?.crew??[])].map(x=>x.name));
   const assigned = new Set();
   for (const saved of savedProjects) {
     if (!saved || Object.hasOwn(book.projects, saved.port)) continue;
     const project = loadProject(s, book, saved, assigned);
-    if (project) book.projects[project.port] = project;
+    if (project) {
+      if(project.colony?.opened)project.cabinet=Office.restore(project,s.day,saved.cabinet,toCrew,seen);
+      book.projects[project.port] = project;
+    }
   }
   book.selected = Object.hasOwn(book.projects, raw?.selected) ? raw.selected : Object.keys(book.projects)[0] ?? null;
   return book;
@@ -86,7 +92,7 @@ function loadProject(s, book, saved, assigned) {
   const started = dayValue(saved.started, s.day);
   const opened = started ? dayValue(saved.opened, s.day) : null;
   const project = { port, filed, started, opened,
-    arrears: opened ? limit(saved.arrears, s.day * (STATION_RULES.upkeep + 480 + COLONY_RULES.upkeep)) : 0, online: Boolean(opened && saved.online && !saved.arrears),
+    arrears: opened ? limit(saved.arrears, s.day * (STATION_RULES.upkeep + 480 + COLONY_RULES.upkeep + 400000)) : 0, online: Boolean(opened && saved.online && !saved.arrears),
     workDays: opened ? limit(saved.workDays, s.day) : 0, spending: limit(saved.spending, Number.MAX_SAFE_INTEGER),
     deliveries: limit(saved.deliveries, s.day * (R.supplierLimit + 6)), orders: {},
     receipts: Array.isArray(saved.receipts) ? saved.receipts.filter((line) => typeof line === 'string').slice(0, receiptLimit).map((line) => line.slice(0, 220)) : [] };
@@ -260,6 +266,7 @@ export function outpostAction(s, action, value) {
   if (typeof action === 'string' && action.startsWith('tender-'))
     return Tenders.tenderAction(s, project, action, value, shipRoute(project.port),
       (good) => missing(project, good), (tender, id) => assignTender(s, project, tender, id), (line) => note(s, project, line));
+  if (action === 'council') return Office.order(s, project, value, line=>note(s,project,line), cost=>pay(s,project,cost,'colony'));
   if (action === 'trade-agreement') return Commerce.changeCommerce(s, project, (line) => note(s, project, line));
   if (action === 'resolve-incident') return Incidents.incidentAction(s, project, value, (line) => note(s, project, line));
   if (action === 'industry') return Industry.industryAction(s, project, value, (line) => note(s, project, line), (cost) => pay(s, project, cost));
@@ -296,6 +303,8 @@ export function outpostAction(s, action, value) {
       : 'Supplier will unload the current shipment and release at the staging port.' : 'Ship released to hold position.');
   }
   if (action === 'relinquish') {
+    if (Object.keys(project.cabinet?.staff??{}).length) return s.say('Recall or release planetary officials first.',false);
+    if (project.cabinet && project.arrears) return s.say('Settle local arrears before relinquishing the colony.',false);
     if (Object.keys(project.orders).length || project.tenders?.active.length || s.hasFrontierFreight(project.port))
       return s.say('Release ships and close active freight orders before giving up the claim.', false);
     s.company.cash += project.tenders?.cash ?? 0;
@@ -706,6 +715,9 @@ function advanceProject(s, project) {
     Accounts.record(project, s.day, 'station', upkeep);
     Accounts.record(project, s.day, 'colony', surface);
   }
+  const salaries=Office.salaries(project);
+  project.arrears+=salaries;
+  Accounts.record(project,s.day,'colony',salaries);
   if (project.arrears && s.company.cash >= Math.max(project.arrears,reserveBalance(s))) {
     pay(s, project, project.arrears, 'upkeepPaid');
     project.arrears = 0;
@@ -727,6 +739,8 @@ function advanceProject(s, project) {
   Industry.advanceIndustry(s, project, caps, (line) => note(s, project, line));
   Incidents.advanceIncidents(s, project, (line) => note(s, project, line));
   Colony.advanceColony(s, project, (line) => note(s, project, line), caps);
+  if(project.colony?.opened)Governor.advance(s,project,Colony.profile(project).melt,
+    line=>note(s,project,line),cost=>pay(s,project,cost));
 }
 
 // Estimate the gross value of one collection without reserving goods or cash.
@@ -771,6 +785,7 @@ export function outpostView(s) {
     for (const tender of tenderBoard.active) if (tender.phase === 'open')
       tender.ownQuotes = available.map((entry) => quoteTenderShip(s, project, entry, tender, path));
   }
+  const colony=Colony.colonyView(s,project);
   return { sites, owned, filing: R.filing, active: { ...project, name: siteAt(project.port).sites[project.port].name,
     path, assembly: R.assembly, upkeep: Station.stationUpkeep(project), cycle: R.cycle, buildDays: R.buildDays, target: targets(project),
     inbound: Object.fromEntries(goods.map((good) => [good, Object.values(project.orders).reduce((sum, order) => sum + order.manifest[good], Tenders.inboundTender(project, good))])),
@@ -779,7 +794,7 @@ export function outpostView(s) {
     tenders: tenderBoard,
     incidents: Incidents.incidentView(project), industry: Industry.industryView(s, project, targets(project)),
     canDeliver: goods.filter((good) => missing(project, good) && (good === 'fuel' ? s.uncharted.reserve >= R.fuelPerDrum : s.market.hold[good]?.qty > 0)),
-    station: Station.stationView(s, project), colony: Colony.colonyView(s, project), supplierCount: ordersOf(project, 'supply'),
+    station: Station.stationView(s, project), colony, council:colony?.opened && project.cabinet?Governor.desk(s,project,colony.zoning,colony.profile.melt):null, supplierCount: ordersOf(project, 'supply'),
     ships: s.fleet.map((entry) => ({ id: entry.id, name: entry.ship.name, blocker: supplierBlocker(s, project, entry),
       guardBlocker: supplierBlocker(s, project, entry, 'guard'),
       status: project.orders[entry.id] ? s.fleetStatus(entry).text : null, order: project.orders[entry.id],
@@ -803,5 +818,6 @@ function projectProblems(s, project) {
     || goods.some((good) => !Number.isSafeInteger(project.stores[good]) || project.stores[good] < 0
       || project.stores[good] + Tenders.inboundTender(project, good) > targets(project)[good]))
     return ['Invalid frontier outpost claim, supplier count or stores'];
+  if (project.cabinet && !Office.validCabinet(project,s.day))return ['Invalid planetary office or construction limit'];
   return [...Station.stationProblems(project), ...Colony.colonyProblems(project, s.day), ...Commerce.commerceProblems(project), ...Tenders.tenderProblems(project)];
 }

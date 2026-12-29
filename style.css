@@ -1973,3 +1973,29 @@ button:hover:not(:disabled) { border-color:#85d9db; }
 .land-body>button[data-arg^="colony-landworks"] { width:100%; color:#0d2035; background:#ffdd92; }
 .land-body>button[data-arg^="colony-landworks"]:disabled { background:#94a5b9; }
 .land-body small { font-size:.88rem; }
+
+/* Planetary appointments and delegated works */
+.planet-office { background:#101d32; margin-bottom:12px; border:1px solid #496884; box-shadow:0 3px #050d1a; }
+.planet-office details { padding:0 10px; }
+.planet-office details details { padding:0; border-top:1px solid #34516b; margin:8px 0; }
+.planet-office details[open] { padding-bottom:8px; }
+.planet-office summary { cursor:pointer; padding:12px 0; color:#90e9ff; line-height:1.35; }
+.planet-office summary b,.planet-office h4,.planet-office strong {color:#ffe597; }
+.planet-office small { color:#c0d5ea; display:block; line-height:1.32; font-size:.88rem; }
+.planet-office p { line-height:1.35; margin:6px 0; }
+.planet-office .btn-small { font-size:.91rem; min-height:44px; padding:6px 10px; margin:0; }
+.planet-office .btn-small[aria-pressed=true] { color:#081c29; background:#78f0cd; }
+.planet-office article,.council-chair { padding:10px; background:#182e46; border-left:3px solid #74cbd7; margin:8px 0; }
+.council-person { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+.council-person>svg { flex-shrink:0; }
+.council-options { display:flex; gap:4px; flex-wrap:wrap; margin:6px 0; }
+.council-options button { flex:1 0 auto; }
+.council-quote,.council-log { padding:7px; background:#091528; color:#a3f4db; }
+.planet-office button[data-arg^="council|run"] { width:100%; color:#112138; background:#ffdb86; }
+@media(min-width:900px){
+
+ .council-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; gap:0 15px; }
+ .council-chair { grid-column:1/-1; display:grid; grid-template-columns:1fr 1fr; gap:6px 20px; align-items:center; }
+ .council-chair h4,.council-chair details { grid-column:1/-1; }
+ .council-chair .council-person { grid-row:2; }
+}

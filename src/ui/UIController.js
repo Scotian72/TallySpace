@@ -20,6 +20,7 @@ import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
 import { LONG_ROAD_CALL, LONG_ROAD_RESOLUTIONS } from '../data/longRoad.js';
 import { CASH_RESERVE_DAYS, reserveBalance } from '../engine/CashPlan.js';
 import { ITINERARY_LIMIT, pendingStops } from '../engine/DispatchItinerary.js';
+import { planetaryOffice } from './PlanetaryOffice.js';
 import { districtMap, services, landPanel, exhaust } from './DistrictMap.js';
 import { chartPosition, colonyHorizon, atlasWorld } from './WorldArt.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
@@ -3141,6 +3142,7 @@ export default class UIController {
     };
     const blocker = plot.options.find((model) => model.blocker && (model.type === 'housing' || model.type === 'farm'))?.blocker;
     return `<section class="colony-districts" aria-label="Colony districts">
+      ${planetaryOffice(active,control,esc)}
       ${landPanel(colony,active,control,esc)}
       ${districtMap(colony,plot,this.townLayer,status,terrain)}
       <div class="colony-plot-detail">

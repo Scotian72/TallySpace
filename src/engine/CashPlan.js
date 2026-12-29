@@ -1,3 +1,4 @@
+import { salaries } from './PlanetaryOffice.js';
 import * as Civic from './CivicLife.js';
 import * as Watches from './ShipCompanies.js';
 import { HQ_RULES } from '../data/companyHq.js';
@@ -36,7 +37,7 @@ export function cashProjection(s, days = 14) {
   let arrears = lease?.arrears ?? 0;
   let stationDue = s.development?.due;
   const projects = Object.values(s.outposts?.projects ?? {}).filter(({ opened }) => opened).map((project) => ({
-    weekly: Civic.payroll(project).weekly, opened: project.opened, colonyOpened: project.colony?.opened, arrears: project.arrears,
+    officials:salaries(project), weekly: Civic.payroll(project).weekly, opened: project.opened, colonyOpened: project.colony?.opened, arrears: project.arrears,
     stationOpening: project.station?.opened ?? (project.station?.started ? project.station.started + STATION_RULES.days : Infinity)
   }));
   let upkeepArrears = s.development?.arrears ?? 0;
@@ -62,7 +63,8 @@ export function cashProjection(s, days = 14) {
       upkeepArrears = 0;
       stationDue += COMPANY_SITE.cycle;
     }
-    for (const { weekly, opened, stationOpening, colonyOpened, arrears: siteArrears } of projects) {
+    for (const { weekly, opened, stationOpening, colonyOpened, arrears: siteArrears, officials } of projects) {
+      station += officials;
       if (day === s.day + 1) station += siteArrears;
       if (day <= opened || (day - opened) % OUTPOST_RULES.cycle !== 0) continue;
       station += day >= stationOpening ? weekly : OUTPOST_RULES.upkeep;

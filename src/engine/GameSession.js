@@ -84,6 +84,7 @@ import * as TowCombat from './TowCombat.js';
 import * as Hq from './CompanyHq.js';
 import * as OfficeDesk from './OfficeDesk.js';
 import * as Development from './CompanyDevelopment.js';
+import { staffOf } from './PlanetaryOffice.js';
 import * as Outpost from './FrontierOutpost.js';
 import * as FrontierFreight from './FrontierFreight.js';
 import * as ColonySupply from './ColonySupplyRoutes.js';
@@ -493,7 +494,7 @@ export default class GameSession {
     s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
     SurveyExpeditions.restoreExpeditions(s, data.surveyCharts?.expeditions);
     s.development = Development.loadDevelopment(s, data.development);
-    s.outposts = Outpost.loadOutposts(s, data.outposts);
+    s.outposts = Outpost.loadOutposts(s, data.outposts, toCrew);
     s.designOffice = DesignOffice.loadOffice(s, data.designOffice);
     s.freightCircuits = Circuits.loadFreightCircuits(s, data.freightCircuits);
     s.fieldStores = loadStores(data.fieldStores, s.day);
@@ -510,7 +511,7 @@ export default class GameSession {
     s.pirateProtection = PirateProtection.loadProtection(data.pirateProtection, s.day);
     FrontierFreight.loadFreight(s, data.frontierFreight);
     s.companyHq = Hq.loadCompanyHq(data.companyHq, s.day, toCrew,
-      [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew)].map(({ name }) => name), Development.ownsStation(s, data.companyHq?.active?.port));
+      [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew),...staffOf(s)].map(({ name }) => name), Development.ownsStation(s, data.companyHq?.active?.port));
     s.colonySupply = ColonySupply.loadSupplyRoutes(s, data.colonySupply);
     s.publicDistress = PublicDistress.loadPublicDistress(data.publicDistress, s.day);
     s.payScales = Payroll.loadPayScales(data.payScales);
@@ -1561,7 +1562,8 @@ export default class GameSession {
     return this.say(days ? 'Autonomous jobs will leave ' + days + ' days of fixed costs in the account.' : 'Autonomous jobs will use the normal spending orders.');
   }
   officeRoster() { return Hq.officeRoster(this); }
-  officeCrewNames() { return Hq.officeCrewNames(this); }
+  planetaryStaff() { return staffOf(this); }
+  officeCrewNames() { return [...Hq.officeCrewNames(this), ...staffOf(this).map(x=>x.name)]; }
   officeTuition(port, fee) { return Hq.officeTuition(this, port, fee); }
   leaseCompanyOffice(port) { return this.guard() ?? Hq.leaseOffice(this, port); }
   closeCompanyOffice() { return this.guard() ?? Hq.closeOffice(this); }
@@ -2457,7 +2459,7 @@ export default class GameSession {
     const docked = !ship.travelPlan;
     RaidResponse.expireWarrants(this);
     if (this.campaignPace === 'long') {
-      const people = [...company.crew, ...this.fleet.flatMap(({ crew }) => crew), ...(this.officeRoster()?.crew ?? [])];
+      const people = [...company.crew, ...this.fleet.flatMap(({ crew }) => crew), ...(this.officeRoster()?.crew ?? []),...staffOf(this)];
       for (const person of people) {
         Campaign.enrollCareer(person, day);
         Campaign.reviewRetirement(this, person);
@@ -2664,7 +2666,7 @@ export default class GameSession {
 
   // Keep a named character’s record so a later return can pick up their story.
   reconcileCharacters() {
-    const aboard = new Set([...this.company.crew, ...this.fleet.flatMap((e) => e.crew), ...(this.officeRoster()?.crew ?? [])]
+    const aboard = new Set([...this.company.crew, ...this.fleet.flatMap((e) => e.crew), ...(this.officeRoster()?.crew ?? []),...staffOf(this)]
       .map((c) => c.characterId).filter(Boolean));
     Object.entries(this.characters ?? {}).forEach(([id, st]) => {
       if (st.status === 'aboard' && !aboard.has(id)) {
