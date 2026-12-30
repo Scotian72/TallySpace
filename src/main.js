@@ -113,6 +113,7 @@ function commit(result) {
   if (resolved?.message || result?.message) ui.setStatus(resolved?.message || result.message);
   writeSave();
   render();
+  if(result?.objection)ui.dispatch('hq-personnel','crew-requests');
   scheduleCaptain();
 }
 
@@ -460,6 +461,8 @@ const handlers = {
     commit(result);
     return result;
   },
+  'crew-request': ({key,choice})=>commit(session.answerRequest(key,choice)),
+  'leave-pickup': ({key,choice})=>commit(session.collectCrew(key,choice)),
   employment: ({action,offer}) => {
     const {id,index,wage,years,release}=offer;
     const result=action==='poach-staff'?session.poachStaff(offer):session.offerSalary(id,index,wage,years,release);

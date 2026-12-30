@@ -27,6 +27,7 @@ import { towCapacity } from '../engine/TugOperations.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { DEPARTMENTS, suitability } from '../engine/Professions.js';
 import { dossier, captainPlan, summary as crewSpecialty, profileLink as crewFileLink } from './Dossier.js';
+import { requestDesk, requestBanner, riskNote } from './RequestDesk.js';
 import { payDesk, updateQuote } from './PayDesk.js';
 import { negotiations } from '../engine/Employment.js';
 import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
@@ -798,6 +799,10 @@ export default class UIController {
       if (this.el('modal-root').hidden) this.stationDeck.focus();
       return;
     }
+    if(action==='crew-request'||action==='leave-pickup'){
+      this.onAction(action,{key:arg,choice:target.dataset.choice});
+      return;
+    }
     if (action === 'crew-section' || action === 'hq-personnel') {
       if (action === 'hq-personnel') this.showTab('crew');
       const section = this.el(arg);
@@ -1432,7 +1437,7 @@ export default class UIController {
     const bid=session&&!session.isOver&&negotiations(session).find(({c})=>c.outsideOffer&&!c.outsideOffer.accepted&&c.outsideOffer.due>session.day);
     const staffAlert=bid?`<div class="alert alert--warning"><span>${esc(bid.c.name)} has an outside offer of ${money(bid.c.outsideOffer.rate)}/day · counter before day ${bid.c.outsideOffer.due}</span>
       <button type="button" class="link-btn" data-action="open-pay" data-arg="${esc(bid.c.name)}">Review pay</button></div>`:'';
-    this.el('alert-banners').innerHTML = staffAlert + offer + notice + incoming + debriefAlerts + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
+    this.el('alert-banners').innerHTML = requestBanner(session,esc) + staffAlert + offer + notice + incoming + debriefAlerts + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
   }
 
   // ------------------------------------------------------------- bridge
@@ -3482,6 +3487,7 @@ export default class UIController {
         ${workNotes(s, c, q)}
         ${better?.name ? `<p class="good">With ${esc(better.name)} leading · ${better.chance}% odds (+${better.chance - q.chance} points)</p>` : ''}
         ${this.assignmentCrewLine(readiness)}
+        ${q.blocker?'':riskNote(s,c,esc)}
         ${crew.length > 1 && !q.blocker ? `<label class="post-pick">Job lead <select data-action="contract-lead" data-contract="${esc(c.id)}" aria-label="Job lead to ${esc(systemById[c.destination].short)} for ${esc(c.cargo ?? c.type)}" ${s.guard() ? 'disabled' : ''}>
           <option value="">Usual assignment</option>
           ${crew.map((person) => `<option value="${esc(encodeURIComponent(person.name))}" ${person === lead ? 'selected' : ''}>${esc(person.name)} · ${person.effectiveSkill(q.skill)} skill · ${s.getSuccessChance({...c,jobLead:person.name})}%${s.campaignPace==='long' && dutyGoal(person)?.work===c.type && dutyGoal(person).next===dutyGoal(person).done+1?' · personal goal +45 XP':''}</option>`).join('')}
@@ -4556,6 +4562,7 @@ export default class UIController {
     </li>`).join('');
     this.el('panel-crew').innerHTML = `
       ${fieldPanel(s,esc)}
+      ${requestDesk(s,esc)}
       ${payDesk(s,esc)}
       ${this.personnelPanel(s)}
       <div class="panel">

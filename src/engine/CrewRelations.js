@@ -76,7 +76,7 @@ export function friends(s, a, b) {
 }
 
 function trackedCrew(s) {
-  return [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew), ...(s.officeRoster()?.crew ?? []),...(s.planetaryStaff?.()??[]),
+  return [...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew), ...(s.officeRoster()?.crew ?? []),...(s.planetaryStaff?.()??[]), ...(s.shoreLeave??[]).map(l=>l.person),
     ...(s.derelict?.crew ?? []), ...(s.crewDepartures?.cases ?? []).map(({ person }) => person).filter(Boolean)];
 }
 

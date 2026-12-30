@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.39.** See [crew life](docs/CREW-LIFE-v3.7.39.md). CrewLife.js tracks home, ambitions, family introductions and posting fit. Employment.js uses actual crew ties and former employment records for referrals. LifePage.js renders the profile. Run XK and XN. BOT_FAMILY=1 enables the starting family introduction in the bot.
+**Current build, v3.7.40.** See [crew requests](docs/CREW-REQUESTS-v3.7.40.md). CrewRequests.js runs requests, response memories and the paid roster ashore. GameSession and Fleet check objections before taking the job. Keep payroll, attendance, personal identity and clearance expiry together. Test XQ, XK and XN.
+
+**v3.7.39.** See [crew life](docs/CREW-LIFE-v3.7.39.md). CrewLife.js tracks home, ambitions, family introductions and posting fit. Employment.js uses actual crew ties and former employment records for referrals. LifePage.js renders the profile. Run XK and XN. BOT_FAMILY=1 enables the starting family introduction in the bot.
 
 **v3.7.38.** See [crew contracts and recruiting](docs/EMPLOYMENT-v3.7.38.md). Employment.js handles negotiation and employer budgets. Use portDeparture for a physical handoff and preserve crew identity through CrewDepartures. PayDesk.js shows offers and transfer fees. Run the XN suite. BOT_RELEASE_OFFERS=1 tests allowing transfers instead of retaining staff.
 

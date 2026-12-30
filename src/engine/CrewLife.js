@@ -68,6 +68,7 @@ export function network(s){
   for(const p of posts)for(const c of p.crew)map.set(c,{id:p.id,where:p.ship.name,ship:p.ship});
   for(const c of s.planetaryStaff?.()??[])map.set(c,{id:'planet',where:'Planetary service'});
   for(const c of s.derelict?.crew??[])map.set(c,{id:'derelict',where:'Recovery detail'});
+  for(const l of s.shoreLeave??[])map.set(l.person,{where:'Family leave · '+localName(l.port)});
   for(const record of s.crewDepartures.cases){
     if(!record.person)continue;
     const employer=record.outcome==='placed'?record.employer:null;

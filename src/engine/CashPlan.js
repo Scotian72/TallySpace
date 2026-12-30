@@ -21,7 +21,7 @@ const loanInterval = 7;
 export function cashProjection(s, days = 14) {
   const lease = s.companyHq.active;
   const shoreWages = (lease?.crew ?? []).reduce((sum, person) => sum + s.crewDailyPay(person), 0);
-  const wages = Watches.fleetPay(s) + s.dailyWages + s.fleetWages + partyWages(s) + shoreWages;
+  const wages = Watches.fleetPay(s) + s.dailyWages + s.fleetWages + partyWages(s) + shoreWages + (s.shoreLeave??[]).reduce((sum,l)=>sum+l.pay,0);
   const teacher=lease?.crew.find(c=>c.name===lease.instructor);
   const lessons=(lease?.crew??[]).map(c=>coachedDays(c,teacher));
   const teachingDays = Math.max(0, ...lessons);

@@ -75,6 +75,7 @@ import { answerCrewReview, safetyBlocker, safetyUpdate, safetyUpdateLines } from
 import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import * as CrewCareer from './CrewCareer.js';
 import { credentialOdds } from './CrewCredentials.js';
+import * as Requests from './CrewRequests.js';
 import { startLife, restoreLife, hireRelative } from './CrewLife.js';
 import * as Employment from './Employment.js';
 import * as Hiring from './CrewHiringBoard.js';
@@ -229,6 +230,7 @@ export default class GameSession {
     this.staffDesks = {};
     this.crewDepartures = Departures.newDepartures();
     this.crewRelations = newRelations();
+    this.shoreLeave = [];
     this.companyHq = Hq.newCompanyHq();
     this.development = Development.newDevelopment();
     this.cashReserveDays = 0;
@@ -400,6 +402,7 @@ export default class GameSession {
       c.profession = profession(c,r.profession);
       Academy.restore(c,s.day);
       restoreLife(c,s.day);
+      Requests.restoreRequests(c,s.day);
       Employment.restoreTerms(c,s.day);
       if (c.prizeMemory) {
         const memory = Wrecks.loadPrizeMemory(c.prizeMemory, s.day);
@@ -542,6 +545,7 @@ export default class GameSession {
     s.publicDistress = PublicDistress.loadPublicDistress(data.publicDistress, s.day);
     s.payScales = Payroll.loadPayScales(data.payScales);
     s.shipRecovery = ShipRecovery.loadRecovery(s, data.shipRecovery);
+    s.shoreLeave = Requests.loadLeave(s,data.shoreLeave,toCrew);
     s.crewRelations = loadCrewRelations(s, data.crewRelations);
     Departures.disambiguateFormerCrew(s);
     // Seed legacy postings once. A current snapshot may contain a brand-new
@@ -644,6 +648,7 @@ export default class GameSession {
       staffDesks: {...this.staffDesks},
       crewDepartures: deepCopy(this.crewDepartures),
       crewRelations: deepCopy(this.crewRelations),
+      shoreLeave: deepCopy(this.shoreLeave),
       companyHq: deepCopy(this.companyHq),
       development: deepCopy(this.development),
       cashReserveDays: this.cashReserveDays,
@@ -1237,6 +1242,7 @@ export default class GameSession {
     const g = this.guard(); if (g) return g;
     const c = this.company.crew[index];
     const r = Officers.assignPost(this, this.company.crew, c, postId || null, this.ship);
+    if(r.ok&&c.request)Requests.reconcile(this,{id:'flagship',ship:this.ship},c);
     return this.say(r.message, r.ok);
   }
 
@@ -1603,10 +1609,16 @@ export default class GameSession {
   offerSalary(id,index,wage,years,release=false) {
     return this.guard() ?? Employment.negotiate(this,id,index,wage,years,release===true);
   }
+  answerRequest(key,action) {
+    return this.guard() ?? Requests.answer(this,key,action,Fleet.releaseShipAssignments);
+  }
+  collectCrew(personId,id) {
+    return this.guard() ?? Requests.collect(this,Number(personId),id);
+  }
   employmentAlert() {
     const row=Employment.negotiations(this).find(({c})=>c.outsideOffer&&!c.outsideOffer.accepted&&
       (c.outsideOffer.day===this.day||c.outsideOffer.due===this.day+1));
-    return row?row.c.name+' has an outside offer. Review Crew → Pay before day '+row.c.outsideOffer.due+'.':null;
+    return row?row.c.name+' has an outside offer. Review Crew → Pay before day '+row.c.outsideOffer.due+'.':Requests.alert(this);
   }
   recruitFamily(offer) {
     return this.guard() ?? hireRelative(this,offer??{},(person,entry,signing)=>entry
@@ -1648,7 +1660,7 @@ export default class GameSession {
   developmentAction(action, value) { return this.guard() ?? Development.developmentAction(this, action, value); }
   moveOfficeIntoStation() { return this.guard() ?? Hq.moveOfficeIntoStation(this); }
   officeDeskAction(action, key, value) { return this.guard() ?? OfficeDesk.officeDeskAction(this, action, key, value); }
-  formerCrewNames() { return Departures.formerCrewNames(this); }
+  formerCrewNames() { return [...Departures.formerCrewNames(this),...this.shoreLeave.map(l=>l.person.name)]; }
   recordCrewDeparture(person, ship, reason) {
     const crew = ship === this.ship ? this.company.crew : this.fleet.find((entry) => entry.ship === ship)?.crew ?? [];
     Fleet.releaseShipAssignments(ship, crew, person);
@@ -2270,6 +2282,8 @@ export default class GameSession {
     if (!availableLead()) return this.say('Choose a fit job lead who is aboard.', false);
     const blocker = demand?.blocker ?? this.getContractBlocker(contract);
     if (blocker) return this.say(`Contract blocked: ${blocker}`, false);
+    const warning=Requests.objectToJob(this,{id:'flagship',ship:this.ship,crew:this.company.crew},contract);
+    if(warning)return {...this.say(warning,false),objection:true};
     if (letOpportunityPass(this)) {
       if (demand) demand = Demand.prepareTender(this, contractId, support, direct);
       if (Specialist.isCommission(contract) || Processing.isMillDelivery(contract)) contract = this.findPostedContract(contractId);
@@ -2581,7 +2595,7 @@ export default class GameSession {
     const docked = !ship.travelPlan;
     RaidResponse.expireWarrants(this);
     if (this.campaignPace === 'long') {
-      const people = [...company.crew, ...this.fleet.flatMap(({ crew }) => crew), ...(this.officeRoster()?.crew ?? []),...staffOf(this)];
+      const people = [...company.crew, ...this.fleet.flatMap(({ crew }) => crew), ...(this.officeRoster()?.crew ?? []),...staffOf(this),...this.shoreLeave.map(l=>l.person)];
       for (const person of people) {
         Campaign.enrollCareer(person, day);
         Campaign.reviewRetirement(this, person);
@@ -2611,6 +2625,7 @@ export default class GameSession {
     Hiring.advanceHiringBoard(this);
     Departures.advanceDepartures(this);
     Employment.labourDay(this);
+    Requests.requestsDay(this);
     Development.advanceDevelopment(this);
     Hq.advanceCompanyHq(this);
     ColonySupply.advanceSupplyRoutes(this);
@@ -2637,6 +2652,7 @@ export default class GameSession {
     // Payroll, and what happens when it bounces.
     const flagshipWages = this.dailyWages;
     const wages = [
+      ...this.shoreLeave.map(({person,pay})=>({person,wage:pay})),
       ...company.crew.map((person) => ({ person, wage: this.crewDailyPay(person) })),
       ...this.fleet.flatMap((entry) => entry.crew.map((person) => ({ person, wage: this.crewDailyPay(person, entry) }))),
       ...(Derelict.isAdrift(this) ? this.derelict.crew.map((person) => ({ person, wage: person.wage })) : [])
@@ -2797,7 +2813,7 @@ export default class GameSession {
 
   // Keep a named character’s record so a later return can pick up their story.
   reconcileCharacters() {
-    const aboard = new Set([...this.company.crew, ...this.fleet.flatMap((e) => e.crew), ...(this.officeRoster()?.crew ?? []),...staffOf(this)]
+    const aboard = new Set([...this.company.crew, ...this.fleet.flatMap((e) => e.crew), ...(this.officeRoster()?.crew ?? []),...staffOf(this),...this.shoreLeave.map(l=>l.person)]
       .map((c) => c.characterId).filter(Boolean));
     Object.entries(this.characters ?? {}).forEach(([id, st]) => {
       if (st.status === 'aboard' && !aboard.has(id)) {

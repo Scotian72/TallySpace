@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.39)
+## 1. Where things stand (v3.7.40)
 
-[Crew life](CREW-LIFE-v3.7.39.md) links ambitions, recruitable relatives and work friendships to pay, morale and referral offers. A later pass could include family leave, relocation requests and competing offers for pairs of senior staff.
+[Crew requests](CREW-REQUESTS-v3.7.40.md) lets employees ask for a different posting, promotion, paid family leave or a safer job. Later work could give former employees savings, financed hulls and independent firms that face the same operating costs as other companies.
+
+[Crew life](CREW-LIFE-v3.7.39.md) links ambitions, recruitable relatives and work friendships to pay, morale and referral offers.
 
 [Employment contracts](EMPLOYMENT-v3.7.38.md) support salary offers, terms up to five years, a two-year renewal window and rolling monthly employment. Staff can move both ways between the player and active carriers. Next, compare rival recruiting against their staffing needs and track which specialist vacancies slow their businesses.
 

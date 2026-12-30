@@ -10447,6 +10447,9 @@ test('OD3 bought material rides in a saved hold before the depot and station ope
   assert.ok(g.development.supply.shipment);
   for (let stage = 0; stage < COMPANY_SITE.work.length; stage++) {
     for (let i = 0; Object.values(g.getCompanyDevelopment().needs).some(Boolean) && i < 65; i++) play(g, 1);
+    // Ignored requests change watch morale. Allow a final paid load already
+    // docked at the site one day to unload, never a new purchase or round trip.
+    if(g.development.supply?.shipment?.paid && g.getFleetShip(id).ship.location===port && !g.getFleetShip(id).ship.travelPlan)play(g,1);
     assert.deepEqual(g.getCompanyDevelopment().needs, { metals: 0, parts: 0, food: 0 });
     assert.ok(g.developmentAction('start').ok);
     play(g, COMPANY_SITE.work[stage].days - 1);
@@ -15704,6 +15707,252 @@ import { companyAccounts as employerAccount } from '../src/engine/CompanyEconomy
 import { portDeparture } from '../src/engine/CrewDepartures.js';
 
 import * as Life from '../src/engine/CrewLife.js';
+import * as Requests from '../src/engine/CrewRequests.js';
+function requestGame(fleet=false,aim='home'){
+  const g=fleet?newFleetCommandGame({shipCount:2,hulls:['mule']}):newTestGame();
+  g.day=28;
+  Employment.labourDay(g);
+  g.company.crew[1].life.aim=aim;
+  return g;
+}
+function riskyJob(){
+  const g=newTestGame(),j=g.contractBoard.contracts[0];
+  j.risk=95;
+  return {g,j};
+}
+test('XQ1 paid leave moves a real hand off watch and restores a vacant post and memory after reload',()=>{
+  let s=requestGame();
+  const c=s.company.crew[1];
+  assert.ok(s.setPost(1,'medic').ok);
+  const post=c.post,total=s.getCashProjection(7).rows[0].wages;
+  assert.ok(total>0);
+  Requests.requestsDay(s);
+  const [a]=Requests.queue(s);
+  assert.equal(a.q.kind,'leave');
+  assert.ok(s.answerRequest(a.key,'grant').ok);
+  assert.equal(s.activeCrew().includes(c),false);
+  assert.equal(s.shoreLeave[0].person,c);
+  assert.equal(s.getCashProjection(7).rows[0].wages,total);
+  assert.equal(s.company.crew.length,3);
+  assert.ok(!s.answerRequest(a.key,'grant').ok);
+  s=roundTrip(s);
+  assert.equal(s.shoreLeave[0].person.personnelId,c.personnelId);
+  assert.ok(s.formerCrewNames().includes(c.name));
+  play(s,6);
+  assert.equal(s.shoreLeave.length,1);
+  play(s,1);
+  assert.equal(s.shoreLeave.length,0);
+  const back=s.company.crew.find(x=>x.name===c.name);
+  assert.equal(back.post,post);
+  assert.equal(back.requestLog[0].answer,'grant');
+  assert.deepEqual(Requests.requestProblems(s),[]);
+});
+
+test('XQ2 family leave waits for home, allows one extension and needs a local ship with a spare bunk',()=>{
+  let s=requestGame(true);
+  s.ship.location='arclight-yard';
+  Requests.requestsDay(s);
+  const [a]=Requests.queue(s);
+  assert.ok(!s.answerRequest(a.key,'grant').ok);
+  assert.ok(s.answerRequest(a.key,'later').ok);
+  assert.ok(!s.answerRequest(a.key,'later').ok);
+  s=roundTrip(s);
+  assert.equal(Requests.queue(s)[0].q.due,70);
+  s.ship.location='new-canaan';
+  assert.ok(s.answerRequest(a.key,'grant').ok);
+  const id=s.shoreLeave[0].person.personnelId;
+  s.ship.location='arclight-yard';
+  const other=s.fleet[0];
+  assert.ok(!s.collectCrew(id,other.id).ok);
+  s.day+=7;
+  Requests.requestsDay(s);
+  assert.ok(!s.collectCrew(id,'flagship').ok);
+  assert.ok(s.collectCrew(id,other.id).ok);
+  assert.equal(s.shoreLeave.length,0);
+  assert.equal(other.crew.at(-1).personnelId,id);
+  assert.ok(!s.collectCrew(id,other.id).ok);
+});
+
+test('XQ3 promotion protects an incumbent, recognises manual appointment and never rewards twice',()=>{
+  const s=requestGame(false,'command'),c=s.company.crew[1];
+  Requests.requestsDay(s);
+  const [a]=Requests.queue(s);
+  assert.equal(a.q.post,'executive');
+  const before=c.loyalty;
+  assert.ok(s.setPost(2,'executive').ok);
+  assert.ok(!s.answerRequest(a.key,'grant').ok);
+  assert.equal(s.company.crew[2].post,'executive');
+  s.setPost(2,null);
+  assert.ok(s.setPost(1,'executive').ok);
+  assert.equal(c.loyalty,before+5);
+  assert.equal(c.request,undefined);
+  assert.ok(!s.answerRequest(a.key,'grant').ok);
+  assert.equal(roundTrip(s).company.crew[1].requestLog.length,1);
+});
+
+test('XQ4 friends request transfer to a real ship, follow the name change and keep their service file',()=>{
+  const s=requestGame(true,'command');
+  const c=s.company.crew[1],r=s.fleet[0],friend=r.crew[1];
+  for(const p of [c,friend])Object.assign(p,{riskTolerance:40,discipline:60,traits:[]});
+  for(let i=0;i<3;i++)recordCrewRelations(s,[c,friend],'SUCCESS','Survey');
+  Requests.requestsDay(s);
+  const [a]=Requests.queue(s);
+  assert.equal(a.q.kind,'transfer');
+  assert.ok(a.q.reason.includes(friend.name));
+  r.ship.location='arclight-yard';
+  assert.ok(!s.answerRequest(a.key,'grant').ok);
+  r.ship.location=s.ship.location;
+  assert.ok(s.renameCrew('flagship',1,'Tal Bell').ok);
+  assert.ok(s.answerRequest(a.key,'grant').ok);
+  assert.equal(r.crew.at(-1),c);
+  assert.equal(c.name,'Tal Bell');
+  assert.equal(c.requestLog[0].answer,'grant');
+  assert.ok(Life.lifeView(s,c).ties.some(t=>t.together&&t.other===friend));
+});
+
+test('XQ5 declines and silence affect loyalty differently and a closed request cannot be replayed',()=>{
+  for(const decline of [false,true]){
+    const s=requestGame(),c=s.company.crew[1],start=c.loyalty;
+    Requests.requestsDay(s);
+    const [a]=Requests.queue(s);
+    if(decline)s.answerRequest(a.key,'decline');
+    else {s.day=a.q.due;Requests.requestsDay(s);}
+    assert.equal(c.request,undefined);
+    assert.equal(c.loyalty,start-(decline?3:5));
+    assert.equal(roundTrip(s).company.crew[1].requestLog[0].answer,decline?'decline':'ignored');
+    assert.ok(!s.answerRequest(a.key,'grant').ok);
+  }
+});
+
+test('XQ6 danger review is free and nonbinding, the hazard bonus charges once and a reload preserves clearance',()=>{
+  const {g,j}=riskyJob();
+  const cash=g.company.cash;
+  assert.ok(g.acceptContract(j.id).objection);
+  assert.equal(g.company.cash,cash);
+  assert.ok(!g.ship.travelPlan&&!g.ship.activeContract);
+  assert.ok(g.findPostedContract(j.id));
+  const [a]=Requests.queue(g);
+  g.company.cash=0;
+  assert.ok(!g.answerRequest(a.key,'bonus').ok);
+  g.company.cash=cash;
+  assert.ok(g.answerRequest(a.key,'bonus').ok);
+  assert.equal(g.company.cash,cash-a.bonus);
+  assert.ok(!g.answerRequest(a.key,'bonus').ok);
+  const s=roundTrip(g);
+  assert.ok(s.acceptContract(j.id).ok);
+  assert.equal(s.ship.activeContract.id,j.id);
+});
+
+test('XQ7 backing an objection rules out hazardous work while ordinary work remains available',()=>{
+  const {g,j}=riskyJob();
+  assert.ok(g.acceptContract(j.id).objection);
+  const [a]=Requests.queue(g);
+  assert.ok(g.answerRequest(a.key,'standDown').ok);
+  assert.match(g.getContractBlocker(j),/civilian/);
+  j.risk=30;
+  assert.ok(g.acceptContract(j.id).ok);
+});
+
+test('XQ8 repeating an unsafe order is refused after the first clearance expires',()=>{
+  const {g,j}=riskyJob();
+  j.expiryDay=18;
+  assert.ok(g.acceptContract(j.id).objection);
+  const [a]=Requests.queue(g);
+  assert.ok(g.answerRequest(a.key,'insist').ok);
+  g.day+=7;
+  assert.ok(g.acceptContract(j.id).objection);
+  const [second]=Requests.queue(g);
+  assert.ok(second.firm);
+  assert.ok(!g.answerRequest(second.key,'insist').ok);
+  assert.ok(g.answerRequest(second.key,'standDown').ok);
+});
+
+test('XQ9 remote dispatch pauses before fuel or payment and launches after the owner responds',()=>{
+  const {g,entry,contract,trainee}=trainingAssignmentGame();
+  trainee.riskTolerance=0;
+  contract.risk=79;
+  contract.payout=49900;
+  assert.ok(g.setFleetOrder(entry.id,'risk','bold').ok);
+  const before=g.company.cash,fuel=entry.ship.fuel;
+  assert.ok(g.getShipJobOffers(entry.id).length);
+  assert.ok(!g.fleetCommandAction('ship-job',entry.id,contract.id).ok);
+  assert.equal(entry.ship.fuel,fuel);
+  assert.equal(g.company.cash,before);
+  const [a]=Requests.queue(g);
+  assert.equal(a.r.id,entry.id);
+  assert.ok(g.answerRequest(a.key,'bonus').ok);
+  assert.ok(g.fleetCommandAction('ship-job',entry.id,contract.id).ok);
+  assert.ok(entry.ship.travelPlan);
+});
+
+test('XQ10 missing and malformed leave or request data cannot duplicate personnel',()=>{
+  const s=requestGame();
+  Requests.requestsDay(s);
+  const snapshot=s.toSave();
+  snapshot.company.crew[1].request.due=999999;
+  snapshot.company.crew[1].requestLog=[null,{day:-1}];
+  snapshot.shoreLeave=[{person:snapshot.company.crew[1],from:'flagship',port:'new-canaan',start:28,pay:100},null];
+  const loaded=GameSession.fromSave(snapshot);
+  assert.equal(Requests.queue(loaded).length,0);
+  assert.deepEqual(loaded.shoreLeave,[]);
+  delete snapshot.shoreLeave;
+  snapshot.gameVersion='v3.7.39';
+  assert.deepEqual(GameSession.fromSave(snapshot).shoreLeave,[]);
+});
+
+test('XQ11 a command-ready hand can request and take a real captain vacancy',()=>{
+  const g=requestGame(true,'command'), c=g.company.crew[1],r=g.fleet[0];
+  r.ship.captain.setCaptainStatus(false);
+  r.ship.captain=null;
+  c.attributes.command=80;
+  c.career={...c.career,watches:20,commandJobs:10,reliability:85};
+  Requests.requestsDay(g);
+  const [a]=Requests.queue(g);
+  assert.equal(a.q.post,'captain');
+  assert.ok(g.answerRequest(a.key,'grant').ok);
+  assert.equal(r.ship.captain,c);
+  assert.ok(!g.company.crew.includes(c));
+  assert.equal(roundTrip(g).fleet[0].ship.captain.requestLog[0].answer,'grant');
+});
+
+test('XQ12 an unpaid employee on leave can quit and retains both wage claim and memory',()=>{
+  const s=requestGame();
+  Requests.requestsDay(s);
+  const [a]=Requests.queue(s);
+  s.answerRequest(a.key,'grant');
+  const {person}=s.shoreLeave[0];
+  person.wageArrears={since:25,owed:850,notice:29};
+  s.day=29;
+  Requests.requestsDay(s);
+  assert.equal(s.shoreLeave.length,0);
+  assert.equal(s.wageClaims.at(-1).owed,850);
+  assert.equal(s.crewDepartures.cases[0].reason,'arrears');
+  const c=roundTrip(s).crewDepartures.cases[0].person;
+  assert.equal(c.requestLog[0].answer,'grant');
+  assert.equal(c.personnelId,person.personnelId);
+});
+
+test('XQ13 unanswered objections expire without accepting work and the crew takes safe duty',()=>{
+  const {g,j}=riskyJob();
+  assert.ok(g.acceptContract(j.id).objection);
+  const s=roundTrip(g);
+  const [a]=Requests.queue(s);
+  s.day=a.q.due;
+  Requests.requestsDay(s);
+  assert.ok(!a.c.objection);
+  assert.equal(a.c.requestLog[0].answer,'ignored');
+  assert.equal(a.c.civilDutiesThrough,s.day+6);
+  assert.ok(!s.ship.activeContract);
+  assert.ok(!s.answerRequest(a.key,'bonus').ok);
+});
+
+test('XQ14 an existing safety agreement prevents even the first dangerous job review',()=>{
+  const {g,j}=riskyJob();
+  g.company.crew[1].civilDutiesThrough=g.day+5;
+  assert.match(g.acceptContract(j.id).message,/civilian/);
+  assert.deepEqual(Requests.queue(g),[]);
+});
+
 function socialDeparture(kin=true){
  const g=newTestGame();
  const c=g.company.crew[1],q=Life.familyCandidate(g,c,g.ship);

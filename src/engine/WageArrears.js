@@ -4,7 +4,7 @@ const validDay = (day, through) => Number.isSafeInteger(day) && day >= 1 && day 
 const validOwed = (amount) => Number.isSafeInteger(amount) && amount > 0;
 const activeCrew = (s) => [
   ...s.company.crew, ...s.fleet.flatMap(({ crew }) => crew),
-  ...(s.companyHq.active?.crew ?? []), ...(s.derelict?.crew ?? [])
+  ...(s.shoreLeave??[]).map(l=>l.person), ...(s.companyHq.active?.crew ?? []), ...(s.derelict?.crew ?? [])
 ];
 
 export function loadWageArrears(raw, day) {

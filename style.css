@@ -2214,3 +2214,12 @@ button.ops-row:hover {border-color:var(--accent)}
  .file-vitals .file-meter {grid-template-columns:auto;line-height:1.4}
  .personnel-panel {padding:8px}
 }
+
+#crew-requests {scroll-margin-top:100px}
+.ask-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.ask-card {background:#102539;border:1px solid #335576;border-top:3px solid #72dbce;padding:12px;min-width:0;overflow-wrap:anywhere}
+.ask-danger {border-top-color:#ffb968}
+.ask-card h4 {font-size:1rem;color:#a2e8ff;margin:12px 0 6px}
+.ask-card p {line-height:1.45;margin:8px 0}
+.ask-card .controls {display:flex;flex-wrap:wrap;gap:8px}
+.ask-card button {min-height:44px;white-space:normal;flex:auto}

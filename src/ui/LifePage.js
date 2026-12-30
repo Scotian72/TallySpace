@@ -1,3 +1,4 @@
+import { memoryLine } from '../engine/CrewRequests.js';
 import { familyCandidate, lifeOf, lifeView } from '../engine/CrewLife.js';
 import { sponsor } from '../engine/Employment.js';
 import { systemById } from '../data/systems.js';
@@ -29,6 +30,8 @@ export function lifePage(s,row,esc){
     ${!c.isFounder&&!c.isPartner&&id!=='derelict'?`<strong>${influence}</strong>
     <p class="file-note">Reviewed every 28 days after 90 days of service. ${view.anchor?'Close ties here favour staying. ':''}${view.tension?'A difficult pairing makes leaving more attractive. ':''}Fit also affects pay talks.</p>`:''}</div>
     ${invited?`<div class="pay-bid">${esc(invited.record.name)} recommended ${esc(c.name)} for a job. <button type="button" class="link-btn" data-action="crew-page" data-arg="Pay">Review offer</button></div>`:''}
+    ${c.request||c.objection?'<button type="button" class="link-btn" data-action="hq-personnel" data-arg="crew-requests">Review open requests</button>':''}
+    ${c.requestLog?.length?'<h4>Decisions remembered</h4>'+c.requestLog.map(x=>'<p class="file-note">Day '+x.day+' · '+esc(memoryLine(x))+'</p>').join(''):''}
     <h4>Family &amp; friends</h4>
     ${unavailable?'<p>'+esc(p.name??'Relative')+' · no current posting on file</p>':''}
     ${q?`<section class="file-summary">

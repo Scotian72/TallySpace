@@ -1,4 +1,5 @@
 import { familyCandidate } from '../engine/CrewLife.js';
+import { queue as requests } from '../engine/CrewRequests.js';
 import { negotiations, payReview, minimum } from '../engine/Employment.js';
 import { MILL } from '../data/resourcePlan.js';
 import GameSession from '../engine/GameSession.js';
@@ -553,7 +554,12 @@ export default class AutoplayBot {
       // Accepting launches the ship, so load the trade goods first.
       if (trading && pick.origin === ship.location) this.buyGoodsFor(pick.destination, pick);
       const lead = this.exerciseCareer ? this.chooseJobLead(pick) : pick.jobLead ?? null;
-      if (this.act(`ACCEPT_${pick.id}`, s.acceptContract(pick.id, null, false, lead)).ok) {
+      let launch=s.acceptContract(pick.id,null,false,lead);
+      if(launch.objection){
+        const item=requests(s).find(({q,r})=>q.kind==='danger'&&r.id==='flagship');
+        if(item&&this.replyToRequest(item,careful))launch=s.acceptContract(pick.id,null,false,lead);
+      }
+      if (this.act(`ACCEPT_${pick.id}`, launch).ok) {
         if (lead) this.report.delegatedJobLeads++;
         if (pick.briefId) this.report.localCommissions++;
         if (pick.shadowBroker) this.report.shadowJobs = (this.report.shadowJobs ?? 0) + 1;
@@ -1062,8 +1068,22 @@ export default class AutoplayBot {
     }
   }
 
+  replyToRequest({key,q,r,blocker,bonus,firm},careful){
+      const s=this.session;
+      const danger=q.kind==='danger';
+      const spare=r.crew.filter(c=>c.isFit).length>r.ship.minCrew;
+      const action=danger?(careful||firm?s.company.cash>bonus*10?'bonus':'standDown':'insist'):
+        !blocker&&(q.kind==='promotion'||spare&&this.exerciseFamily)?'grant':
+        !q.delayed?'later':'decline';
+      if(action==='decline'&&q.due-s.day>2)return false;
+      if(!this.act('CREW_REQUEST',s.answerRequest(key,action)).ok)return false;
+      this.report.responses[action]++;
+      return action!=='standDown';
+  }
+
   manageRaises(careful) {
     const s = this.session;
+    for(const item of requests(s))this.replyToRequest(item,careful);
     if(this.exerciseFamily&&!this.report.familyHires&&!s.ship.travelPlan&&s.hasOpenBunk()){
       const index=s.company.crew.findIndex(c=>c.isPartner);
       const relative=index<0?null:familyCandidate(s,s.company.crew[index],s.ship);

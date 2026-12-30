@@ -76,6 +76,8 @@ export function recordDeparture(s, person, ship, reason) {
   identifyCrew(s, person);
   recordPosting(s, person, ship, reasons[reason].label + ' at ' + place.short);
   person.setCaptainStatus(false);
+  delete person.request;
+  delete person.objection;
   delete person.dismissAtBerth;
   person.post = null;
   delete person.mentorStudent;

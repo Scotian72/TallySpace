@@ -8,6 +8,7 @@ import { protectedDays } from '../data/fieldEquipment.js';
 // morale all come from the GameSession methods, run against the fleet ship.
 import * as BoardFunds from './BoardFunds.js';
 import { companyCanPost } from './CompanyMarket.js';
+import { objectToJob, reconcile } from './CrewRequests.js';
 import { safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { recordCrewRelations } from './CrewRelations.js';
@@ -334,7 +335,7 @@ export function sendChainFreight(s, entry, contract) {
   const blocker = chainFleetBlocker(s, entry, contract);
   if (blocker) return { ok: false, message: blocker };
   if (!depart(s, entry, fleetView(s, entry), contract.destination, contract, contract.durationDays, null, { ownerApproved: true })) {
-    return { ok: false, message: 'The captain could not fund fuel for the sailing.' };
+    return { ok: false, message: entry.crew.some(c=>c.objection)?'Review the safety objection under Crew → Requests.':'The captain could not fund fuel for the sailing.' };
   }
   SupplyChain.awardChainContract(s, entry);
   return { ok: true, message: `${entry.ship.name} took the Cinder shipment to ${systemById[contract.destination].name}.` };
@@ -725,6 +726,7 @@ export function transferBetweenShips(s, fromId, toId, crewIndex) {
   }
   const promoted = to.entry && !to.ship.captain && person.isFit;
   if (promoted) setCaptain(s, to.entry, person);
+  if(person.request||person.objection)reconcile(s,{...to,id:toId},person);
   if (from.entry) report(s, from.entry, `${person.name} transferred to ${to.ship.name}.${succession}`, false);
   if (to.entry) report(s, to.entry, `${person.name} came aboard from ${from.ship.name}${promoted ? ' and takes command' : ''}.`, false);
   return s.say(`${person.name} moves to ${to.ship.name}${promoted ? ' as captain' : ''}.${succession}`);
@@ -819,6 +821,7 @@ export function setFleetPost(s, entryId, crewIndex, postId) {
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
   const r = Officers.assignPost(s, entry.crew, entry.crew[crewIndex], postId || null, entry.ship);
+  if(r.ok&&entry.crew[crewIndex].request)reconcile(s,entry,entry.crew[crewIndex]);
   if (r.ok) report(s, entry, r.message, false);
   return s.say(r.message, r.ok);
 }
@@ -1013,7 +1016,7 @@ export function approveShipJob(s, id, contractId, { staff = false, reserveFloor 
   if (blocker) return s.say(blocker, false);
   if (entry.holdUntil > s.day) return s.say(`Held until day ${entry.holdUntil}.`, false);
   const { contract } = offer;
-  if (!depart(s, entry, fleetView(s, entry), contract.destination, contract, contract.durationDays, null, { ownerApproved: !staff, protectReserve: staff, reserveFloor })) return s.say('The ship cannot launch. Check the lane, fuel and company account.', false);
+  if (!depart(s, entry, fleetView(s, entry), contract.destination, contract, contract.durationDays, null, { ownerApproved: !staff, protectReserve: staff, reserveFloor })) return s.say(entry.crew.some(c=>c.objection)?'Review the safety objection under Crew → Requests.':'The ship cannot launch. Check the lane, fuel and company account.', false);
   entry.jobOffers = [];
   report(s, entry, `${staff ? 'Dispatch desk' : 'Owner'} approved ${contract.type} to ${systemById[contract.destination].short}.`);
   return s.say(`${entry.ship.name} launched for ${systemById[contract.destination].short}.`);
@@ -1871,6 +1874,7 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { owne
     return false;
   }
   if (stores && ship.fuel + units < required) return waitForStores('Waiting for funds for the return fuel reserve.');
+  if (contract && objectToJob(s,entry,contract)) return false;
   if (units > 0) {
     ship.refuel(units, view.getFuelCapacity());
     operatingSpend(s, entry, units * price, 'fuel');
