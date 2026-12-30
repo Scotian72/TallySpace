@@ -380,6 +380,8 @@ Fleet searches and recent costs live in Fleet.js and OperatingAccounts.js. YardC
 
 ## Changelog
 
+The portable build includes **Flight manual.html**. Inspect the ships, compare hulls and browse illustrated controls without opening a career.
+
 **v3.7.48** adds the [visual fitting board](docs/DRYDOCK.md), portrait selection for both founders, ship insignia, emergency surface relief, orbital and surface material requests, and separately budgeted governor repairs. Carriers show flight crews and return fuel. See [100 changes](docs/100-IMPROVEMENTS-v3.7.48.md).
 
 **v3.7.47** adds local fuel, essential reserves, blockade exercises, warrant-driven closures and negotiated trader passage. [Year-long supply tests](docs/BLOCKADE.md)

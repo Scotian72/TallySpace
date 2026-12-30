@@ -2,6 +2,7 @@
 // Run from the repo root. No network, server, external dependencies or eval.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fieldGuide } from './field-guide.mjs';
 import { GAME_VERSION } from '../src/constants.js';
 
 const out = process.argv[2];
@@ -31,9 +32,11 @@ const html = template.replace(css,() => '<style>\n'+read('style.css')+'\n</style
     '}\n</script>\n<script type="module">import "' + main + '";</script>');
 fs.mkdirSync(out,{recursive:true});
 fs.writeFileSync(path.join(out,'Play TallySpace.html'),html);
+fs.writeFileSync(path.join(out,'Flight manual.html'),fieldGuide());
 fs.writeFileSync(path.join(out,'Read me.txt'),[
   'TallySpace '+GAME_VERSION+' | Offline playtest','',
   'Extract the zip first. Open Play TallySpace.html in a current Chrome or Edge browser.',
+  'Open Flight manual.html to browse the ships, equipment and illustrated controls without a save.',
   'You can play offline. Autosaves belong to your browser and may depend on the file location.',
   'Use Download to keep your own save. Copy that save to the memory stick, then use Import on the next computer.',
   'Back up any existing career before importing or starting a new one.','',

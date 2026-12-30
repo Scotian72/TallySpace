@@ -4,6 +4,12 @@
 
 ![Four lighting conditions on a Mothlight fleet carrier](drydock48/lights48.png)
 
+## Inside the offline copy
+
+Open **Flight manual.html** from the same folder as the game. Select a hull, try a lighting condition and press any component to see its job, tier, fitting points and power. **Compare with another hull** pins the current fit. Choose a second hull to see the changes in storage, bunks, crew, equipment and performance. Both the drawing and the comparison use example loadouts. Check actual order costs and permissions in the game.
+
+[Phone manual](drydock48/book390.png) · [Desktop manual](drydock48/book1280.png)
+
 ## A first flight
 
 1. In The Derelict, use **Choose a portrait** for each founder. You can browse 96 variations per person. A name change keeps the face. Species changes redraw it. You can leave either person on the original generated appearance.
