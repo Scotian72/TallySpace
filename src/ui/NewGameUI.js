@@ -3,6 +3,17 @@ import { species } from '../data/species.js';
 import { DIFFICULTIES, ARCHETYPE_PERKS, COMMAND_STYLES } from '../data/rules.js';
 import { DERELICT_RULES, DERELICT_LORE, FRIEND_SPECIALTIES, PRONOUNS, SKIFF } from '../data/derelict.js';
 import { avatar } from './art.js';
+import { creationFace } from '../engine/Appearance.js';
+
+function photoBooth(role) {
+  return `<details class="photo-booth" data-role="${role}"><summary>Choose a portrait</summary>
+    <p class="subtext">A chosen face stays with this person through a name change. Changing species redraws it.</p>
+    <div class="contact-sheet" aria-label="${role} portrait alternatives"></div>
+    <div class="photo-pages"><button type="button" data-move="-1" aria-label="Previous portraits">←</button>
+    <button type="button" data-move="0">Use name again</button>
+    <button type="button" data-move="1" aria-label="Next portraits">→</button></div>
+    <small aria-live="polite"></small></details>`;
+}
 import { esc, money } from './UIController.js';
 
 // Seven-row lettering only for the title. Keep the heading as real accessible text.
@@ -37,6 +48,7 @@ export default class NewGameUI {
       <form class="setup" id="derelict-setup">
         <section class="step panel">
           <h2 class="founder-preview">Your captain<span id="captain-face"></span></h2>
+          ${photoBooth('captain')}
           <div class="setup-row">
             <label>Captain name <input name="captainName" maxlength="40" autocomplete="off" required></label>
             <label>Species <select name="captainSpecies">${speciesOptions}</select></label>
@@ -50,6 +62,7 @@ export default class NewGameUI {
         </section>
         <section class="step panel">
           <h2 class="founder-preview">Your best friend<span id="friend-face"></span></h2>
+          ${photoBooth('friend')}
           <div class="setup-row">
             <label>Friend name <input name="friendName" maxlength="40" autocomplete="off" required></label>
             <label>Species <select name="friendSpecies">${speciesOptions}</select></label>
@@ -75,11 +88,29 @@ export default class NewGameUI {
       </form>
     </section>`;
     const form = this.rootEl.querySelector('form');
+    const selected={captain:0,friend:0};
+    const page={captain:0,friend:0};
     const summary = () => {
       const choices = Object.fromEntries(new FormData(form));
       for (const role of ['captain', 'friend']) {
         const name = choices[role + 'Name'].trim() || role;
-        this.rootEl.querySelector('#' + role + '-face').innerHTML = avatar({ name, species: choices[role + 'Species'] }, 64);
+        const species=choices[role+'Species'];
+        const booth=form.querySelector('.photo-booth[data-role="'+role+'"]');
+        const portrait=(n,size)=>avatar({name,species,morale:80,rolePreference:role==='captain'?'command':choices.specialty,
+          appearance:creationFace(name,species,role,n)},size);
+        this.rootEl.querySelector('#'+role+'-face').innerHTML=portrait(selected[role],80);
+        if(!booth.open)continue;
+        const key=[page[role],species,choices.specialty].join('/');
+        if(booth.dataset.sheet!==key){
+          booth.dataset.sheet=key;
+          booth.querySelector('.contact-sheet').innerHTML=Array.from({length:8},(_,i)=>{
+            const n=page[role]*8+i+1;
+            return `<button type="button" data-photo="${n}" aria-label="Portrait ${n}">${portrait(n,64)}</button>`;
+          }).join('');
+        }
+        for(const option of booth.querySelectorAll('[data-photo]'))
+          option.setAttribute('aria-pressed',String(selected[role]===Number(option.dataset.photo)));
+        booth.querySelector('small').textContent='Sheet '+(page[role]+1)+' / 12 · '+(selected[role]?'Portrait '+selected[role]:'Based on name');
       }
       const background = captainArchetypes.find(({ id }) => id === choices.captainArchetypeId);
       this.rootEl.querySelector('#captain-perks').textContent =
@@ -87,6 +118,18 @@ export default class NewGameUI {
       this.rootEl.querySelector('#friend-perks').textContent = 'They own half the skiff. ' + FRIEND_SPECIALTIES[choices.specialty].blurb;
       this.rootEl.querySelector('#setup-summary').textContent = `${money(DERELICT_RULES.startCash[choices.difficulty])} in the account and ${DERELICT_RULES.timer[choices.difficulty]} days to get the Petrel flying. The skiff takes small jobs near port.`;
     };
+    for(const booth of form.querySelectorAll('.photo-booth')){
+      booth.addEventListener('toggle',summary);
+      booth.addEventListener('click',event=>{
+        const button=event.target.closest('button');
+        if(!button)return;
+        const role=booth.dataset.role;
+        const step=Number(button.dataset.move);
+        if(step) page[role]=(page[role]+step+12)%12;
+        else selected[role]=Number(button.dataset.photo??0);
+        summary();
+      });
+    }
     form.addEventListener('change', summary);
     const friend = form.elements.namedItem('friendName');
     form.addEventListener('input', () => { friend.setCustomValidity(''); summary(); });
@@ -104,7 +147,7 @@ export default class NewGameUI {
         return;
       }
       const { friendName, friendSpecies, friendPronouns, specialty, ...captain } = Object.fromEntries(new FormData(form));
-      this.onStart({ ...captain, scenario: 'derelict', tiered: true, friend: { name: friendName, species: friendSpecies, pronouns: friendPronouns, specialty } });
+      this.onStart({ ...captain, captainFace:selected.captain, scenario: 'derelict', tiered: true, friend: { face:selected.friend, name: friendName, species: friendSpecies, pronouns: friendPronouns, specialty } });
     });
     summary();
   }

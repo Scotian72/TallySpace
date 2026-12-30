@@ -143,6 +143,10 @@ function sprite(slot,id) {
     for(let y=5;y<18;y+=n===0?4:6) banks(n===2?2:4,y,n===2?amber:mint);
     if(n===3)for(let x=6;x<=16;x+=5)fin(x,4,16,violet);
   }
+  return pixels(m);
+}
+
+function pixels(m) {
   const byColor = new Map();
   for(let y=0;y<24;y++)for(let x=0;x<24;){
     const key=m[y*24+x];let w=1;
@@ -152,6 +156,60 @@ function sprite(slot,id) {
   }
   return [...byColor].map(([fill,d])=>'<path fill="'+fill+'" d="'+d+'"/>').join('');
 }
+// Retrofit modules share the socket language of the fitted systems. These
+// specialist tools have their own housings, independent of the base part.
+export function specialistIcon(id){
+  const m=Array(576).fill(null);
+  const box=(x,y,w,h,c)=>{
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)m[j*24+i]=c;
+  };
+  const rack=(x,y,w,h,c)=>{
+    box(x,y,w,h,voidBlue);box(x+1,y+1,w-2,h-2,slate);box(x+2,y+2,w-4,h-4,c);
+    box(x+1,y+2,1,h-4,steel);box(x+2,y+1,w-4,1,silver);
+  };
+  const cross=(x,y,c)=>{box(x+2,y,2,6,c);box(x,y+2,6,2,c);};
+  if(id==='extended-tanks'){
+    for(const x of [2,12]){
+      rack(x,3,10,18,slate);box(x+2,6,6,12,steel);box(x+3,6,2,12,silver);
+      for(const y of [7,15])box(x+1,y,8,2,amber);
+      box(x+3,2,4,2,shadow);box(x+4,2,2,1,steel);
+    }
+  }else if(id==='tidewatch-aid-locker'){
+    rack(3,2,18,20,shadow);rack(5,4,14,10,silver);cross(9,6,red);
+    for(const x of [6,10,14]){box(x,15,3,4,mint);box(x,15,3,1,silver);}
+  }else if(id==='tidewatch-relief-suite'){
+    rack(1,3,22,18,shadow);
+    for(const x of [3,16]){rack(x,5,5,14,cyan);box(x+1,14,3,3,steel);}
+    cross(9,6,mint);box(9,14,6,3,silver);box(10,15,3,1,red);
+  }else if(id==='truce-medical-rack'){
+    rack(2,3,20,18,shadow);
+    for(const y of [6,13]){
+      box(5,y,14,5,silver);box(6,y+1,3,3,steel);box(11,y,2,5,red);
+    }
+  }else if(id==='mining-rig'){
+    rack(1,5,12,14,slate);
+    for(const x of [4,7,10])box(x,6,1,12,amber);
+    for(let x=13;x<23;x++){
+      const n=Math.ceil((23-x)/2);
+      box(x,12-n,1,n*2,x%3===0?slate:silver);
+    }
+  }else if(id==='keel-salvage-clamps'){
+    rack(2,7,8,10,steel);
+    for(const y of [4,16]){
+      rack(6,y,15,5,amber);box(17,y+1,5,3,amber);
+    }
+    box(19,7,3,3,rust);box(19,14,3,3,rust);
+  }else if(id==='far-bridge-service-spares'||id==='vane-pressure-spares'){
+    const gas=id.startsWith('vane');
+    rack(2,4,20,16,shadow);
+    for(const x of [5,10,15]){
+      rack(x,6,5,12,gas?cyan:amber);
+      box(x+1,gas?14:9,3,2,steel);
+    }
+  }else return '';
+  return '<svg class="fit-icon" aria-hidden="true" viewBox="0 0 24 24" shape-rendering="crispEdges">'+pixels(m)+'</svg>';
+}
+
 const parts=new Map();
 export function partPixel(slot,id) {
   if (!Object.hasOwn(COMPONENTS,slot) || !Object.hasOwn(COMPONENTS[slot].options,id)) return '';

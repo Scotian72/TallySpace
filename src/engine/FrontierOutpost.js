@@ -5,7 +5,7 @@ import { businessCycle } from './BusinessCycle.js';
 import { demands } from './RivalSettlement.js';
 import { requestPortFuel } from './FleetRelief.js';
 import { serviceExperience } from './CrewCareer.js';
-import { lifeFloor, choosePolicy, stockPolicy } from './ResourcePlan.js';
+import { lifeFloor, plannedFloor, choosePolicy, stockPolicy } from './ResourcePlan.js';
 import { OUTPOST_RULES as R, OUTPOST_SITES } from '../data/frontierOutpost.js';
 import { UNCHARTED } from '../data/uncharted.js';
 import { newScouts, loadScouts, publicRace } from './RivalSurvey.js';
@@ -114,10 +114,12 @@ function loadProject(s, book, saved, assigned) {
   project.station = Station.loadStation(saved.station, project, s, spec.rivals);
   project.colony = Colony.loadColony(s, project, saved.colony);
   Blockade.restore(project,saved,s.day);
+  if(project.colony?.opened && [5,9,15].includes(saved.shuttleFloor))project.shuttleFloor=saved.shuttleFloor;
   if (project.colony?.opened && saved.protectStores === true) project.protectStores = true;
   project.commerce = Commerce.loadCommerce(project, saved.commerce);
   project.incidents = Incidents.loadIncidents(project, saved.incidents, s.day);
   project.industry = Industry.loadIndustry(project, saved.industry, s.day);
+  if(saved.industryRequest)project.industryRequest=Industry.restoreRequest(project,saved.industryRequest);
   project.accounts = Accounts.loadAccounts(saved.accounts, s.day);
   project.stores = stockFrom(saved.stores, targets(project));
   Exports.resetBuyerEscrow(project);
@@ -192,7 +194,7 @@ function missing(project, good, restock = false, tender = null) {
   const inbound = Object.values(project.orders).reduce((count, order) => count + order.manifest[good], Tenders.inboundTender(project, good, tender));
   const useLocal = project.commerce?.enabled && (project.colony.isolation || project.colony.localFirst);
   const depot = restock && useLocal ? FRONTIER_COMMERCE.orbitalOrders : depotTargets(project);
-  const desired = restock && project.colony ? Math.max(lifeFloor(project,good),depot[good]) + Colony.orbitalOrder(project, good) : targets(project)[good];
+  const desired = restock && project.colony ? Math.max(plannedFloor(project,good),depot[good]) + Colony.orbitalOrder(project, good) : targets(project)[good];
   return Math.max(0, desired - project.stores[good] - inbound);
 }
 
@@ -289,6 +291,14 @@ export function outpostAction(s, action, value) {
     return Tenders.tenderAction(s, project, action, value, shipRoute(project.port),
       (good) => missing(project, good), (tender, id) => assignTender(s, project, tender, id), (line) => note(s, project, line));
   if (action === 'council') return Office.order(s, project, value, line=>note(s,project,line), cost=>pay(s,project,cost,'colony'));
+  if(action==='shuttle-floor'){
+    if(!project.colony?.opened || !['0','5','9','15'].includes(String(value)) || !['number','string'].includes(typeof value))
+      return s.say('Choose a shuttle reserve at a settled station.',false);
+    project.shuttleFloor=Number(value);
+    const line=project.shuttleFloor?'Station guards will leave '+project.shuttleFloor+' drums for shuttle traffic.':'Station guards may use all available fuel.';
+    note(s,project,line);
+    return s.say(line);
+  }
   if (action === 'protect-stores' && project.colony?.opened) {
     project.protectStores = !project.protectStores;
     if (project.protectStores) project.colony.localFirst = true;
@@ -298,6 +308,7 @@ export function outpostAction(s, action, value) {
   }
   if (action === 'trade-agreement') return Commerce.changeCommerce(s, project, (line) => note(s, project, line));
   if (action === 'resolve-incident') return Incidents.incidentAction(s, project, value, (line) => note(s, project, line));
+  if (action === 'industry-request') return Industry.request(s,project,value,line=>note(s,project,line));
   if (action === 'industry') return Industry.industryAction(s, project, value, (line) => note(s, project, line), (cost) => pay(s, project, cost));
   if (typeof action === 'string' && action.startsWith('station-'))
     return Station.stationAction(s, project, action, (line) => note(s, project, line), (cost, field) => pay(s, project, cost, field));
@@ -830,6 +841,7 @@ export function outpostView(s) {
     path, assembly: R.assembly, upkeep: Station.stationUpkeep(project), cycle: R.cycle, buildDays: R.buildDays, target: targets(project),
     inbound: Object.fromEntries(goods.map((good) => [good, Object.values(project.orders).reduce((sum, order) => sum + order.manifest[good], Tenders.inboundTender(project, good))])),
     model: blueprint(project.port), buildBlocker: buildBlocker(s, project), transferBlocker: Blockade.closed(s,project) ? Blockade.hold : berthBlocker(s, project),
+    trend: project.colony?.opened ? Accounts.operatingTrend(project,s.day) : null,
     accounts: Accounts.accountsView(project, s.day), commerce: Commerce.commerceView(project, path[0]),
     blockade: Blockade.view(s,project,Blockade.closed(s,project) ? Tenders.tradingPartners(s,project,path) : []),
     tenders: tenderBoard,

@@ -38,10 +38,14 @@ fs.writeFileSync(path.join(out,'Read me.txt'),[
   'Use Download to keep your own save. Copy that save to the memory stick, then use Import on the next computer.',
   'Back up any existing career before importing or starting a new one.','',
   'On a narrow screen, open Menu & saves, then scroll to the top for Download and Import.', '',
-  'Try a Normal Derelict start. Choose a friend, check the Bridge and inspect the Kittiwake.',
+  'Try a Normal Derelict start. Pick portraits for both founders. Inspect the numbered repairs on the Kittiwake.',
+  'Contracts > Ready to fly compares all desks. Try Civilian only and rank by cash if the job fails.',
   'Crew > Training lets you pick the next skill to develop. Buy a kit in Company locker.',
   'Equip it from the person’s Equipment panel. Keep cash for repairs, fuel and wages.',
   'After disabling a ship, look for equipment in the wreck. A rare find might fund your next voyage.',
-  'At a shipyard, compare designs against the same posted work. Check the empty return and delay costs.'
+  'At a shipyard, select a mount on the hull. Keep up to three drafts in your company save.',
+  'Compare designs against the same posted work. Check the empty return and delay costs.',
+  'On a carrier, compare fuel on immediate recall with fuel after completing the sortie.',
+  'Supply watch compares colony bills with sales. Opening the supply agreement allows new return loads.'
 ].join('\r\n'));
 console.log(GAME_VERSION, Object.keys(imports).length, 'modules,', Buffer.byteLength(html),'bytes');

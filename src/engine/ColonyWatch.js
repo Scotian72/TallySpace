@@ -1,5 +1,6 @@
 import { COLONY_DISTRICTS as districts } from '../data/frontierColony.js';
 import { OUTPOST_SITES } from '../data/frontierOutpost.js';
+import { plannedFloor } from './ResourcePlan.js';
 import { ESSENTIALS } from '../data/resourcePlan.js';
 import { FRONTIER_TENDERS } from '../data/frontierTenders.js';
 
@@ -23,7 +24,7 @@ export function supplyWatch(p, inbound) {
     const gap=kit && ['metals','parts'].includes(good)?Math.max(0,kit[good]+2-local):0;
     const emergency=!!c.shortages.includes(good) && !c.isolation;
     const ground=c.isolation?0:Math.max(gap,Math.max(0,Math.ceil(6*surface)-local));
-    const units=Math.max(0,ESSENTIALS[good]+ground-stock-incoming);
+    const units=Math.max(0,Math.max(ESSENTIALS[good],plannedFloor(p,good))+ground-stock-incoming);
     const shortage=emergency||!!(orbit&&stock<Math.ceil(orbit));
     const days=Math.min(dock??Infinity,c.isolation?Infinity:home??Infinity);
     const rank=shortage?0:days<=3?1:days<=7?2:gap?3:4;

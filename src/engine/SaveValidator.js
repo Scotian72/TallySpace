@@ -1,3 +1,4 @@
+import { validColours } from '../data/shipColours.js';
 // Checks a save before it is loaded. Anything that would crash the game or
 // corrupt the numbers is rejected with a clear message; small, safe problems
 // (an out-of-range morale, a missing founder flag) are repaired and listed.
@@ -97,8 +98,7 @@ export function validateSave(input) {
   data.echoes = Array.isArray(data.echoes) ? data.echoes.filter((e) => e && isNum(e.day)).slice(-20) : [];
   if (ship.activeContract && !ship.travelPlan) { ship.activeContract = null; repairs.push('orphaned contract cleared'); }
   if (Array.isArray(ship.historyLog) && ship.historyLog.length > 100) ship.historyLog.length = 100;
-  if (typeof ship.ownerNote === 'string') ship.ownerNote = ship.ownerNote.replace(/\s+/g, ' ').trim().slice(0, 160);
-  if (!ship.ownerNote || typeof ship.ownerNote !== 'string') delete ship.ownerNote;
+  cleanShipRecord(ship);
 
   const crew = data.company.crew;
   crew.forEach((c, i) => {
@@ -165,6 +165,7 @@ export function validateSave(input) {
   } else data.shipMarket = {};
   data.contractBoard.contracts = data.contractBoard.contracts.filter((c) => c && systemById[c.origin] && systemById[c.destination] && isNum(c.payout));
   validateFleet(data, repairs);
+  for(const item of data.fleet)cleanShipRecord(item.ship);
   validateReach(data, repairs);
   // PowerIndustry.loadPowers validates the treasury, cargo and site links
   // after the station and design-office records have been restored.
@@ -381,6 +382,16 @@ function validateReach(data, repairs) {
 
 // Fleet ships run by hired captains. A damaged entry is dropped rather than
 // failing the whole save: your own ship and company still load.
+function cleanShipRecord(ship) {
+  if(ship.insignia){
+    const {mark,colour}=ship.insignia;
+    if(validColours(mark,colour))ship.insignia={mark,colour};
+    else delete ship.insignia;
+  }
+  if (typeof ship.ownerNote === 'string') ship.ownerNote = ship.ownerNote.replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (!ship.ownerNote || typeof ship.ownerNote !== 'string') delete ship.ownerNote;
+}
+
 function validateFleet(data, repairs) {
   if (data.fleet == null) { data.fleet = []; return; }
   if (!Array.isArray(data.fleet)) { data.fleet = []; repairs.push('damaged fleet list removed'); return; }

@@ -7,6 +7,13 @@ export function hashString(text) {
 
 const speciesNames = ['human', 'mammalian', 'amphibian', 'avian', 'reptilian', 'rock'];
 
+// A chosen face stays put when a name is edited. Variant zero preserves
+// the existing name-based appearance and the campaign's random sequence.
+export function creationFace(name,species,role,choice){
+  if(!Number.isInteger(choice)||choice<1||choice>96)return portraitIdentity({name,species});
+  return portraitIdentity({name:'Portrait '+role+' '+choice,species});
+}
+
 export function portraitIdentity(person) {
   const saved = person.appearance;
   if (saved?.version === 1 && Number.isSafeInteger(saved.seed) && saved.seed >= 0 && saved.seed <= 0xffffffff

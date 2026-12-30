@@ -889,7 +889,7 @@ export default class AutoplayBot {
     if (!active.started && !active.buildBlocker) this.act('OUTPOST_BUILD', s.outpostAction('start'));
     const ready = active.ships.find(({ blocker }) => !blocker);
     const contracting=this.exerciseColonyTrade && active.colony?.opened && active.council?.staff.governor && active.council.supplies.limit;
-    const suppliers = contracting ? (active.stores.fuel + active.inbound.fuel < 10 ? 1 : 0)
+    const suppliers = contracting ? (active.stores.fuel + active.inbound.fuel < 15 ? 1 : 0)
       : this.exerciseColony && active.station?.opened ? 3 : this.exerciseStation ? 2 : 1;
     if(contracting && !suppliers){
       for(const e of active.ships)if(e.order?.duty==='supply'&&!e.order.stop&&!e.order.tender)
@@ -923,6 +923,12 @@ export default class AutoplayBot {
       }
       if (!active.commerce.opened) this.act('COLONY_TRADE', s.outpostAction('trade-agreement'));
       if (!active.protectStores) this.act('PROTECT_STORES',s.outpostAction('protect-stores'));
+      const electrolysis=active.industry.find(i=>i.id==='fuelPlant');
+      if(electrolysis && !electrolysis.machine && colony.profile.melt && active.council?.staff.governor){
+        if(!electrolysis.blocker&&s.company.cash>=electrolysis.cost+18000)
+          this.act('BUILD_FUEL',s.outpostAction('industry','fuelPlant'));
+        else if(!electrolysis.requested)this.act('FUEL_MATERIALS',s.outpostAction('industry-request','fuelPlant'));
+      }
       if(colony.quarry)this.act('CONSERVE_PARTS',s.outpostAction('colony-quarry'));
       const chief=active.council?.slate.find(x=>x.key==='governor')?.applicants?.[0];
       if(!active.council?.staff.governor && chief && s.company.cash>5000)
@@ -1459,9 +1465,10 @@ export default class AutoplayBot {
     const s = this.session;
     const repairRate = s.getRepairQuote('HULL').costPerPoint;
     const policy = this.workPolicy;
-    const board = policy === 'public' ? s.contractBoard.contracts : [...s.contractBoard.contracts, ...s.getCommissionOffers()];
+    const board = policy === 'public' ? [...s.contractBoard.contracts] : [...s.contractBoard.contracts, ...s.getCommissionOffers()];
     if (this.compareTerms) board.push(...s.getCommissionOffers(true).filter(c=>c.commission.fullOnly));
     const scored = board
+      .filter(c => !this.excludeContracts?.includes(c.type))
       .filter(c => !this.extractionOnly || c.type === 'Mining')
       .filter(c => policy === 'public' || policy === 'mixed' || (policy === 'survey' ? ['Scouting','Survey','Prospecting']
         : policy === 'recovery' || policy === 'mining' ? ['Salvage Lead','Scrapping','Mining'] : ['Smuggling','Piracy']).includes(c.type))

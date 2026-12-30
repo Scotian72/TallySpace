@@ -25,6 +25,23 @@ export function normalizeDesign(design = {}) {
   return out;
 }
 
+// Drafts carry only stock part identifiers. Custom drawings stay with the
+// private design office, which checks research and ownership on issue.
+export function loadDockDrafts(rows) {
+  const out = [];
+  if (!Array.isArray(rows)) return out;
+  for (const row of rows.slice(0, 3)) {
+    const raw = row?.design;
+    if (typeof raw?.frame !== 'string' || !Object.hasOwn(FRAMES, raw.frame)) continue;
+    const design = normalizeDesign({ ...raw, pattern: null });
+    if (COMPONENT_SLOTS.some(k => typeof design[k] !== 'string' || design[k] !== raw[k])) continue;
+    if (out.some(item => JSON.stringify(item.design) === JSON.stringify(design))) continue;
+    const name = sanitizeShipName(typeof row.name === 'string' ? row.name : '', FRAMES[design.frame].name);
+    out.push({ name, design });
+  }
+  return out;
+}
+
 // Only immutable catalogue entries are shared. Each design gets fresh stats.
 const componentRows = Object.create(null);
 function partsFor(d) {

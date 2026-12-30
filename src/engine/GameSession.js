@@ -1,3 +1,4 @@
+import { validColours } from '../data/shipColours.js';
 import { readWatch, changeWatch } from './WatchPolicy.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { handlingRate, supportCost, quartermaster } from './Quartermaster.js';
@@ -143,7 +144,7 @@ import { advanceYardWork, hullService, repairDays, restoreHullService, scheduleR
 import * as Factions from './Factions.js';
 import { REACH_RULES } from '../data/reach.js';
 import * as FlightEquipment from './FlightEquipment.js';
-import { ageWearMultiplier, normalizeDesign, sanitizeShipName, specialistScale } from './ShipBuilder.js';
+import { ageWearMultiplier, loadDockDrafts, normalizeDesign, sanitizeShipName, specialistScale } from './ShipBuilder.js';
 import { GAME_VERSION, SAVE_VERSION } from '../constants.js';
 import { systems, systemById, laneDays } from '../data/systems.js';
 import { species } from '../data/species.js';
@@ -287,6 +288,7 @@ export default class GameSession {
     this.saveRepairs = [];
     this.shipMarket = {};
     this.shipOrder = null;
+    this.dockDrafts = [];
     this.wearLog = {};
     this.fleet = []; // ships run by hired captains (see Fleet.js); this.ship is yours
     this.fleetCommand = FleetCommand.newFleetCommand();
@@ -398,6 +400,7 @@ export default class GameSession {
       recruitSystem: data.recruitSystem ?? null,
       lastEventResult: deepCopy(data.lastEventResult ?? null),
       shipMarket: deepCopy(data.shipMarket ?? {}),
+      dockDrafts: loadDockDrafts(data.dockDrafts),
       shipOrder: data.shipOrder ? { ...deepCopy(data.shipOrder), design: normalizeDesign(data.shipOrder.design) } : null,
       wearLog: deepCopy(data.wearLog ?? {}),
       fleetNextId: data.fleetNextId ?? 1,
@@ -710,6 +713,7 @@ export default class GameSession {
       recruitSystem: this.recruitSystem,
       lastEventResult: deepCopy(this.lastEventResult),
       shipMarket: deepCopy(this.shipMarket),
+      dockDrafts: deepCopy(this.dockDrafts),
       shipOrder: deepCopy(this.shipOrder),
       wearLog: deepCopy(this.wearLog),
       fleet: Fleet.serializeFleet(this),
@@ -2006,11 +2010,16 @@ export default class GameSession {
   takeDelivery(financed = true) { return Yard.takeDelivery(this, financed); }
   sellModule(id) { return this.guard() ?? Fittings.removeFitting(this, id); }
   renameShip(name) { return Yard.renameShip(this, name); }
-  editShipRecord(id, { name, note }) {
+  editShipRecord(id, { name, note, mark, colour }) {
     const ship = id === 'flagship' ? this.ship : this.getFleetShip(id)?.ship;
     if (!ship || this.isOver) return this.say('This ship record is unavailable.', false);
     const clean = sanitizeShipName(name, '');
     if (!clean) return this.say('Give the ship a name using letters, numbers or spaces.', false);
+    if(mark!==undefined) {
+      if(mark==='none')delete ship.insignia;
+      else if(validColours(mark,colour))ship.insignia={mark,colour};
+      else return this.say('Choose a valid ship insignia and colour.',false);
+    }
     const ownerNote = typeof note === 'string' ? note.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
     if (ownerNote) ship.ownerNote = ownerNote;
     else delete ship.ownerNote;

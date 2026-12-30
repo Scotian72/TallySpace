@@ -58,7 +58,7 @@ import { survivorBondNotes } from '../engine/SurvivorBonds.js';
 import { jobBoundary, rescueMemoryLine, rescueNotice } from '../engine/Characters.js';
 import { species } from '../data/species.js';
 import { specialistOf } from '../data/robotics.js';
-import { CONTRACT_TYPES, MODULES, TRAIT_EFFECTS, DIFFICULTIES, LAW, familyOf } from '../data/rules.js';
+import { CONTRACT_TYPES, CONTRACT_FAMILIES, MODULES, TRAIT_EFFECTS, DIFFICULTIES, LAW, familyOf } from '../data/rules.js';
 import { describeModifierSources, formatEffect } from '../engine/Modifiers.js';
 import { renderCareerDesk } from './ComebackUI.js';
 import { REPAIR_LABELS } from '../engine/GameSession.js';
@@ -68,11 +68,14 @@ import { FACTIONS, FACTION_RULES } from '../data/factions.js';
 import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js';
 import { battleScene, bridgeShip } from './BattleScene.js';
 import { lastExchange } from '../engine/Combat.js';
-import { dockCommand, installedView, workshop, utilityIcon } from './Drydock.js';
-import { avatar, wreckProfile, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
+import { badge as shipBadge,coloursForm } from './ShipColours.js';
+import { rescueBoard, dockCommand, installedView, workshop, utilityIcon } from './Drydock.js';
+import { avatar, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { designYardBlocker, hullClearance } from '../engine/Shipyard.js';
 import { renderAssets } from './AssetsPanel.js';
+import { breakEven } from '../engine/FrontierAccounts.js';
+import { COLONY_RULES as landingRules } from '../data/frontierColony.js';
 import { designOfficePanel, officeCommand, officeDraft } from './DesignOfficePanel.js';
 import { WATCHES, MESS, COMPLEMENTS } from '../data/shipCompanies.js';
 import { policies } from '../engine/CivicLife.js';
@@ -1080,6 +1083,13 @@ export default class UIController {
       this.el('commission-terms')?.focus({preventScroll:true});
       return;
     }
+    if (action === 'work-filter' || action === 'work-sort') {
+      if(action==='work-filter')this.workFilter=arg;
+      else this.workSort=arg;
+      this.onAction('render');
+      this.el(action)?.focus({preventScroll:true});
+      return;
+    }
     if (action === 'commission-filter') {
       this.commissionFilter = arg;
       this.onAction('render');
@@ -1306,6 +1316,14 @@ export default class UIController {
   render(s) {
     if (s !== this.renderedSession) {
       this.officeDraft = officeDraft();
+      this.contractLeads.clear();
+      this.workFilter='all';this.workSort='daily';
+      this.dockUndo=[];
+      this.dockRedo=[];
+      this.design={ ...DEFAULT_DESIGN };
+      this.designName='';
+      this.yardPinned=this.refitSelection=null;
+      this.yardCompareTo=this.yardContract=undefined;
       this.assetKey = this.assetRegistry = null;
       this.assetPage = 'Overview';
       this.recoveryOpen = false;
@@ -2502,17 +2520,35 @@ export default class UIController {
 
   compareWork(s, offers) {
     if (s.ship.travelPlan) return '';
-    const rows = offers.map(c => {
+    const filters={all:'All ready jobs',civilian:'Civilian only',...Object.fromEntries(Object.keys(CONTRACT_FAMILIES).map(f=>[f,f]))};
+    const sorts={daily:'Net per day',home:'Cash after return',failed:'Cash if job fails'};
+    const choose=(id,title,values,selected)=>'<label>'+title+' <select id="'+id+'" data-action="'+id+'">'+
+      Object.entries(values).map(([id,name])=>'<option value="'+id+'" '+(selected===id?'selected':'')+'>'+name+'</option>').join('')+'</select></label>';
+    const crew=s.activeCrew();
+    const ready = offers.map(offer => {
+      const lead=this.contractLeads.get(offer.id);
+      const c=lead&&crew.some(person=>person.name===lead)?{...offer,jobLead:lead}:offer;
       const q = s.getContractQuote(c);
       const net = q.margin;
       const trip = q.blocker ? null : s.roundTripCash(c, q);
       return { c, q, net, cash: trip?.beforeSettlement, trip };
-    }).filter(({q}) => !q.blocker).sort((a,b) => (b.cash >= 0) - (a.cash >= 0) || b.net/b.q.days - a.net/a.q.days);
-    return `<details id="work-compare" class="compare-work" open><summary>Ready to fly · ${rows.length} jobs</summary>
-      <p>Ranked by expected net per day with payroll covered first. Net values all fuel burned outbound. Cash counts only new purchases, scheduled bills and clearing overdue wages. Cash after return assumes an immediate empty trip home, fuel top-up as needed and seven more days of bills. No other receipts, delays, extra stores or repairs.</p>
+    }).filter(({q}) => !q.blocker);
+    const rows=ready.filter(({c,q})=>{
+      if(!this.workFilter||this.workFilter==='all')return true;
+      const family=familyOf(c.type);
+      if(this.workFilter==='civilian')return !q.illegal && !['Security','Shadow'].includes(family);
+      return family===this.workFilter;
+    });
+    const score=x=>this.workSort==='home'?x.trip.expected:this.workSort==='failed'?x.trip.failed:x.net/x.q.days;
+    rows.sort((a,b)=>(b.cash>=0)-(a.cash>=0)||score(b)-score(a));
+    return `<details id="work-compare" class="compare-work" open><summary>Ready to fly · ${rows.length} of ${ready.length} jobs</summary>
+      <div class="work-lens">${choose('work-filter','Work',filters,this.workFilter)}${choose('work-sort','Rank by',sorts,this.workSort)}</div>
+      ${this.workFilter==='civilian'?'<small>Legal transport, exploration and extraction across all desks. Encounters can still be dangerous.</small>':''}
+      ${rows.length?'':'<p>No matching job is ready. Check the full listings below for requirements.</p>'}
+      <p>Jobs covering payroll come first. Net values all fuel burned outbound. Cash counts only new purchases, scheduled bills and clearing overdue wages. Cash after return assumes an immediate empty trip home, fuel top-up as needed and seven more days of bills. No other receipts, delays, extra stores or repairs.</p>
       ${rows.map(({ c, q, net, cash, trip }) => `<button data-action="inspect-job" data-arg="${c.id}">
-        <span>${esc(c.type)} · ${esc(systemById[c.destination].short)}<small>${q.days}d · ${q.chance}% · ${q.illegal ? 'Illegal' : 'Legal'}</small><small>Fuel ${q.fuel} out · ~${trip.fuel} back</small><small class="${trip.expected < 0 ? 'bad' : ''}">${money(trip.expected)} after return + week</small></span>
-        <span class="${net < 0 ? 'bad' : ''}">${signed(net)} net<small class="${cash < 0 ? 'bad' : ''}">${money(cash)} before pay</small><small class="${trip.failed < 0 ? 'bad' : ''}">${money(trip.failed)} after return if failed</small></span></button>`).join('')}</details>`;
+        <span>${esc(c.type)} · ${esc(systemById[c.destination].short)}<small>${c.commission?'Commission':'Public board'}${c.jobLead?' · '+esc(c.jobLead):''}</small><small>${q.days}d · ${q.chance}% · ${q.illegal ? 'Illegal' : 'Legal'}</small><small>Fuel ${q.fuel} out · ~${trip.fuel} back</small><small class="${trip.expected < 0 ? 'bad' : ''}">${money(trip.expected)} after return + week</small></span>
+        <span class="${net < 0 ? 'bad' : ''}">${signed(net)} net<small>${money(Math.round(net/q.days))}/day</small><small class="${cash < 0 ? 'bad' : ''}">${money(cash)} before pay</small><small class="${trip.failed < 0 ? 'bad' : ''}">${money(trip.failed)} after return if failed</small></span></button>`).join('')}</details>`;
   }
 
   renderBridge(s, m) {
@@ -2855,7 +2891,7 @@ export default class UIController {
       const done = Derelict.systemDone(s, k);
       const blocker = Derelict.partsBlocker(s, k);
       const price = Derelict.partsPrice(s, k);
-      return `<div class="derelict-sys ${done ? 'derelict-sys--done' : ''} ${job === k ? 'derelict-sys--active' : ''}">
+      return `<div id="repair-${k}" tabindex="-1" class="derelict-sys ${done ? 'derelict-sys--done' : ''} ${job === k ? 'derelict-sys--active' : ''}">
         <div class="derelict-sys__head"><strong>${esc(sys.name)}</strong>${sys.required ? '<span class="tag">Needed to fly</span>' : '<span class="tag tag--world">Optional</span>'}${done ? '<span class="tag tag--good">Working</span>' : job === k ? '<span class="tag tag--gold">Being worked on</span>' : ''}</div>
         <p class="subtext">${esc(sys.blurb)}</p>
         <div class="derelict-sys__bar">${bar(st.work, { max: sys.work, color: done ? 'var(--good)' : '#38bdf8' })}<span>${Math.floor(st.work)}/${sys.work} work</span></div>
@@ -2890,11 +2926,11 @@ export default class UIController {
 
     el.innerHTML = `
       <div class="panel derelict-head">
-        ${wreckProfile()}
         <div class="panel-head"><h2>The derelict</h2><span class="subtext">In orbit round ${esc(L.moon)}, a moon of ${esc(L.gasGiant)}, near ${esc(systemById[DERELICT_RULES.station].name)} · hull plate "${esc(L.plate)}"</span></div>
         <div class="derelict-timer ${left <= 10 ? 'derelict-timer--bad' : left <= 20 ? 'derelict-timer--warn' : ''}"><strong>${left}</strong> day${left === 1 ? '' : 's'} until her orbit decays (day ${d.deorbitDay})${d.boosted ? ' · orbit raised once' : ''}
           ${bar(left, { max: total, color: left <= 10 ? 'var(--bad)' : left <= 20 ? 'var(--warn)' : 'var(--good)' })}</div>
         <p class="subtext">Work: ${wf} points a day${atSite ? ' (your crew is helping while you\'re docked here)' : ''}. ${workLeft ? `About ${workLeft} points of work left on what she needs${wf ? `: roughly ${days} days at this rate, once the parts are aboard` : ''}.` : 'Nothing left to repair that she needs.'}${!job && workLeft && d.crew.length ? ' <strong>Buy required parts to resume work.</strong>' : ''}</p>
+        ${rescueBoard(s)}
         ${lore}
         ${manifestPanel(s)}
       </div>
@@ -3168,8 +3204,41 @@ export default class UIController {
           <p class="subtext">Uses ${esc(list(item.inputs))} to make ${item.units} ${esc(GOODS[item.good].short.toLowerCase())} every ${item.cycle} days.</p>
           ${item.machine ? `<p>${item.machine.made} made${item.blocker ? ' · Ready day ' + item.ready : ''}
             ${item.production ? ' · ' + esc(item.production) : ''}</p>` : `<p>${esc(list(item.build))} · ${money(item.cost)} · ${item.days} days</p>`}
+          ${this.industryRequest(item,active,control)}
           ${control('industry|' + item.id, item.machine ? item.machine.running ? 'Pause ' + item.label : 'Resume ' + item.label : 'Build ' + item.label, item.blocker)}
           ${item.blocker && !item.machine ? `<p class="subtext">${esc(item.blocker)}</p>` : ''}</li>`).join('')}</ul></details>
+    </section>`;
+  }
+
+  industryRequest(item,active,control) {
+    if(item.machine)return '';
+    const missing=item.remaining.metals+item.remaining.parts;
+    if(!missing&&!item.requested)return '';
+    return `<p class="subtext">${missing?'Still needed above reserves · '+item.remaining.metals+' metals and '+item.remaining.parts+' parts':'Materials ready. Authorize construction separately.'}</p>
+      ${control('industry-request|'+(item.requested?'cancel':item.id),item.requested?'Cancel materials request':active.industryRequest?'Replace orbital request':'Request orbital materials')}`;
+  }
+
+  colonyCosts({trend,commerce,blockade},control){
+    if(!trend?.current)return '';
+    const {current:a,previous,change}=trend;
+    const entries=[['Station',a.station],['Colony',a.colony],['Repairs',a.repairs],['Stores',a.supplies],['Freight',a.freight],['Guard',a.watch]];
+    const bar=entries.map(([,amount],i)=>'<i class="cost-'+i+'" style="flex:'+amount+'"></i>').join('');
+    const options=breakEven(a,commerce);
+    return `<section class="cost-window">
+      <b>Site operations · <span class="window-days">days ${a.day}–${a.end}</span></b>
+      <strong class="${a.net<0?'urgent':''}">${a.net<0?'Loss':'Surplus'} · ${money(Math.abs(a.net))}</strong>
+      <span>${money(a.sales)} sales · ${money(a.costs)} costs</span>
+      ${a.costs?'<div class="cost-bar" aria-hidden="true">'+bar+'</div>':''}
+      <div class="cost-list">${entries.map(([name,amount],i)=>'<div><i class="cost-'+i+'"></i>'+name+' <b>'+money(amount)+'</b></div>').join('')}</div>
+      ${change!=null?'<small>'+money(Math.abs(change))+(change<0?' worse':change>0?' better':' change')+' than days '+previous.day+'–'+previous.end+'. Excludes construction.</small>':'<small>Excludes construction. Compare two full periods after 56 days.</small>'}
+      ${commerce&&!commerce.enabled?`<small>${esc(commerce.buyer)} can buy surplus on return flights. Check the gap before assigning ships.</small>
+        <div class="controls">${control('trade-agreement',commerce.opened?'Resume sales':'Open supply agreement',
+          commerce.opened&&!commerce.availableCash?'No uncommitted buyer funds':null)}</div>`:''}
+      ${options.length?`<details><summary>What could close the gap?</summary>
+        <p>${esc(commerce.buyer)} · ${money(commerce.availableCash)} uncommitted</p>
+        ${blockade.closed?'<p class="urgent">Blockade in force. Check passage before exporting.</p>':''}
+        ${options.map(o=>'<p><b>'+esc(GOODS[o.good].short)+'</b> · '+o.needed+' needed · buyer can take '+o.funded+' · '+o.ready+' ready to sell<br>'+ (o.short?money(o.short)+' still short':'Enough stock and demand')+'</p>').join('')}
+        <small>Each row is a separate way to cover this loss at current prices, before the next trip’s costs. Protected and booked cargo are excluded.</small></details>`:''}
     </section>`;
   }
 
@@ -3186,14 +3255,19 @@ export default class UIController {
       active.stores.fuel<=3?'Shuttle grounded':top.shortage?'Shortage':top.rank===1?'Low stores':'Supply watch';
     const days=n=>n==null?'—':n+' d';
     const spend=a.freight+a.watch;
-    const danger=top.shortage||!active.online||station.integrity<55||active.stores.fuel<=3;
+    const fuel=active.stores.fuel, reserve=landingRules.shuttle.fuelReserve;
+    const danger=top.shortage||!active.online||active.arrears||station.integrity<55||fuel<=reserve;
     return `<details id="supply-watch" class="supply-watch" ${danger?'open':''}><summary>${dock} · ${c.population} residents · ${c.health}% health</summary>
       <p>${esc(c.transfers)} ${c.isolation?'Surface imports paused.':''}</p>
-      <div class="watch-grid"><b>Stores</b><b>Orbit</b><b>Ground</b><b>On way</b>
+      <div class="watch-grid"><b>Stores</b><b>Orbit</b><b>Land</b><b>On way</b>
       ${rows.map(r=>`<span class="${r.shortage?'urgent':''}">${lockerIcon(r.good)}${esc(GOODS[r.good].short)}</span>
         <span>${r.stock}<small>${days(r.dock)}</small></span>
         <span>${r.local}<small>${days(r.home)}</small></span>
-        <span>${r.incoming}${r.shortage?'<small class="urgent">Low</small>':''}</span>`).join('')}</div>
+        <span>${r.incoming}${r.shortage?'<small class="urgent">Low</small>':''}</span>`).join('')}
+      <span class="${fuel<=reserve?'urgent':''}">${lockerIcon('fuel')}Fuel</span>
+      <span>${fuel}<small>drums</small></span><span>—</span>
+      <span>${active.inbound.fuel}</span></div>
+      <small>${Math.max(0,fuel-reserve)} shuttle flights above the ${reserve}-drum minimum before guard use. ${active.shuttleFloor?'Guards must leave '+active.shuttleFloor+' drums.':'Guards have first call.'}</small>
       <small>Days at current ration and routine service rates, including booked settlers. Production, industry and construction can change this. Cargo on the way is counted separately.</small>
       <div class="controls">
       ${station.integrity<=76?control('station-repair','Restore station · 900 GT',station.repairBlocker):''}
@@ -3201,7 +3275,8 @@ export default class UIController {
       ${gap&&qty&&!blockade.closed?control('tender-post|'+gap.good+':'+qty,'Invite bids · '+qty+' '+GOODS[gap.good].short,tenders.active.length>=3?'All tender slots in use':null):''}
       </div>
       ${gap&&qty&&!blockade.closed?'<small>Inviting bids is free. Choose the carrier and pay from the freight account.</small>':''}
-      <p>Day ${a.day}–${a.today} · ${money(spend)} freight and watch · ${a.costs?Math.round(spend*100/a.costs):0}% of operating costs. ${a.net<0?'Operating loss':'Operating surplus'} ${money(Math.abs(a.net))}.</p>
+      ${this.colonyCosts(active,control)}
+      <p>Full report · days ${a.day}–${a.today} · ${money(spend)} freight and watch · ${a.costs?Math.round(spend*100/a.costs):0}% of operating costs. ${a.net<0?'Operating loss':'Operating surplus'} ${money(Math.abs(a.net))}.</p>
       ${a.net<0&&active.supplierCount>1?'<small>Compare outside bids before sending three crews. Keep fuel deliveries covered when recalling a supplier.</small>':''}
     </details>`;
   }
@@ -3230,6 +3305,9 @@ export default class UIController {
         return `<div class="${stock < min ? 'short' : ''}">${lockerIcon(good)}${good === 'fuel' ? 'Fuel drums' : esc(GOODS[good].short)}
           <b>${stock} / ${min}${stock < min ? ' ↓' : ''}</b><meter min="0" max="${min}" value="${Math.min(stock,min)}"></meter></div>`;
       }).join('')}</div>
+      <p class="subtext">Shuttle fuel · up to ${Math.max(0,active.stores.fuel-3)} flights before resupply, excluding guard launches.</p>
+      <div class="controls">${[0,5,9,15].map(n=>control('shuttle-floor|'+n,n?'Keep '+n+' drums':'Guards first',(active.shuttleFloor??0)===n?'Current policy':null)).join('')}</div>
+      <small>${active.shuttleFloor?'Guards must leave '+active.shuttleFloor+' drums. That can cost you a defence.':'Guards may use the entire depot. The shuttle cannot fly on three drums or fewer.'} This order only limits guard launches.</small>
       <p>${active.protectStores ? 'Shuttles lift surplus for orbit. Even an idle depot can take relief if it has fuel, paid staff and a safe dock.' :
         'Protect supplies from exports, visiting ships and industrial use. This also sets surface imports to local production first.'}</p>
       <div class="controls">${control('protect-stores', active.protectStores ? 'Release reserves' : 'Protect reserves')}
@@ -3238,6 +3316,7 @@ export default class UIController {
       <article><strong>Electrolysis · 2 water → 2 fuel drums every 3 days</strong>
         <p>${plant.machine ? plant.machine.made + ' drums made · ' + (plant.blocker ? 'Ready day ' + plant.ready : esc(plant.production ?? 'Running')) :
           money(plant.cost) + ' · ' + plant.build.metals + ' metals · ' + plant.build.parts + ' parts · ' + plant.days + ' days'}</p>
+        ${this.industryRequest(plant,active,control)}
         ${control('industry|fuelPlant', plant.machine ? plant.machine.running ? 'Pause plant' : 'Resume plant' : 'Build electrolysis plant', plant.blocker)}
         ${plant.blocker && !plant.machine ? '<p>' + esc(plant.blocker) + '</p>' : ''}</article>
       ${b.deal ? `<p><strong>${esc(b.deal.name)}</strong> · ${b.deal.label} through day ${b.deal.until}. Post and fund local tenders on the freight board below. Blockade surcharge +${b.deal.premium}%. A reported local raid voids this agreement.</p>` : ''}
@@ -3339,7 +3418,7 @@ export default class UIController {
       <ul class="fleet-reports">${active.ships.filter(({ order }) => !order || order.duty === 'guard').map(({ id, name, status, order, guardBlocker }) => {
         const guard = station.watch.find((unit) => unit.id === id);
         return `<li><strong>${esc(name)}</strong>
-          ${order ? `<p>${esc(status)}${guard ? ` · rating ${guard.rating}${guard.blocker ? ' · ' + esc(guard.blocker) : ' · ready'}` : ''}</p>
+          ${order ? `<p>${esc(status)}${guard ? ` · rating ${guard.rating} · ${guard.drums} depot drums${guard.blocker ? ' · ' + esc(guard.blocker) : ' · ready'}` : ''}</p>
             ${guard?.repair ? `<p class="subtext">${guard.repair.blocker ? esc(guard.repair.blocker) : 'Estimated repair · '+guard.repair.points+' points · '+money(guard.repair.cost)+' · '+guard.repair.parts+' parts'}</p>` : ''}
             ${control('recall|' + id, order.stop ? 'Recall ordered' : 'Recall guard', order.stop)}`
             : `<p class="subtext">${esc(guardBlocker ?? 'Available for station watch.')}</p>${control('guard|' + id, 'Post ' + name + ' to station watch', guardBlocker)}`}</li>`;
@@ -3854,11 +3933,12 @@ export default class UIController {
   shipRecord(s, ship, id) {
     const age = Math.floor(shipAge(ship, s.day));
     return `<details class="ship-record">
-      <summary>Ship record · ${ship.jumps ?? 0} jumps · ${ship.totalMissionsCompleted ?? 0} completed jobs</summary>
+      <summary>${shipBadge(ship)} Ship record · ${ship.jumps ?? 0} jumps · ${ship.totalMissionsCompleted ?? 0} completed jobs</summary>
       <p class="subtext">${age ? `${age} years in service · ` : ''}${ship.repairsPerformed ?? 0} recorded repairs${ship.ownerNote ? ` · ${esc(ship.ownerNote)}` : ''}</p>
       <form data-ship-record>
         <input type="hidden" name="id" value="${esc(id)}">
         <label>Ship name <input name="name" required maxlength="40" value="${esc(ship.name)}"></label>
+        ${coloursForm(ship)}
         <label>Captain’s note <input name="note" maxlength="160" value="${esc(ship.ownerNote ?? '')}" placeholder="A detail you want to remember"></label>
         <button type="submit" class="btn-secondary" ${s.isOver ? 'disabled' : ''}>Save ship record</button>
       </form>

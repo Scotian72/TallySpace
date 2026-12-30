@@ -1,5 +1,7 @@
 import { manifestPanel } from './ManifestPanel.js';
 import { assetDirectory, vesselProfile, portName } from '../engine/AssetProfiles.js';
+import { badge as shipBadge } from './ShipColours.js';
+import { topView as hullPlan } from './Drydock.js';
 import { shipProfile, shipLook, smallCraftProfile, avatar, icon, COMPARTMENT_LABELS } from './art.js';
 import { formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { hullTier } from '../data/hullTiers.js';
@@ -72,7 +74,7 @@ function vessel(s, row, page, {list,button,link,facts,box,note,tags,people,esc})
   const { crew, bay, host, entry } = row;
   const compact = smallCraftOf(ship);
   const condition = averageCondition(ship) * 100;
-  const drawing = compact ? smallCraftProfile(compact,ship.name,ship.integrity) : shipProfile(shipLook(ship), {condition:ship.integrity,label:ship.name,seed:ship.registry ?? ship.name});
+  const drawing = compact ? smallCraftProfile(compact,ship.name,ship.integrity) : ship.design ? hullPlan(ship.design,{ship,name:ship.name,light:'sunset'}) : shipProfile(shipLook(ship), {condition:ship.integrity,label:ship.name,seed:ship.registry ?? ship.name});
   const manage = entry ?? host?.entry;
   const posts = Object.entries(ship.hangar?.deck ?? {});
   const racks = list.filter(r => r.host === row);
@@ -84,7 +86,7 @@ function vessel(s, row, page, {list,button,link,facts,box,note,tags,people,esc})
   const captain = bay ? seats.pilot : ship.captain?.name;
   const hero = `<header class="ap-hero"><div>
     <div class="ap-kicker">${esc([host ? 'Carried craft' : entry ? 'Fleet ship' : 'Flagship','Tier ' + hullTier(ship),ship.registry].filter(Boolean).join('  /  '))}</div>
-    <h2 id="asset-name" tabindex="-1">${esc(ship.name)}</h2>
+    <h2 id="asset-name" tabindex="-1">${shipBadge(ship)} ${esc(ship.name)}</h2>
     <strong>${esc(ship.hullClass ?? ship.role ?? 'Ship')}</strong>
     <p>${esc([status,assignment].filter(Boolean).join(' · '))}</p>
     ${ship===s.ship ? manifestPanel(s) : ''}

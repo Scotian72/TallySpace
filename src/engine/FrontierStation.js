@@ -5,7 +5,8 @@ import { challenge, battleResult, coverBids, readSupport, supportStrength } from
 import * as Planet from './PlanetWorks.js';
 import * as Civic from './CivicLife.js';
 import { serviceExperience } from './CrewCareer.js';
-import { lifeFloor, outputReserve, activeInputs, exportFloor } from './ResourcePlan.js';
+import { lifeFloor, plannedFloor, outputReserve, activeInputs, exportFloor } from './ResourcePlan.js';
+import { COLONY_RULES } from '../data/frontierColony.js';
 import { STATION_RULES as R } from '../data/frontierStation.js';
 import { OUTPOST_RULES } from '../data/frontierOutpost.js';
 import { systemById } from '../data/systems.js';
@@ -196,7 +197,7 @@ export function factoryBlocker(project) {
   if (!station.running) return 'Production paused by the owner.';
   if (!project.online) return 'Waiting for the station to have supplies and paid upkeep.';
   if (station.yardReserve && project.stores.metals < 24 + R.factory.metals) return 'Holding 24 metals for the company yard.';
-  if (project.stores.metals < R.factory.metals + lifeFloor(project,'metals') || project.stores.water < R.factory.water + Math.max(R.factory.waterFloor,lifeFloor(project,'water')))
+  if (project.stores.metals < R.factory.metals + plannedFloor(project,'metals') || project.stores.water < R.factory.water + Math.max(R.factory.waterFloor,lifeFloor(project,'water')))
     return 'Waiting for metal or water above the station reserve.';
   if (station.parts + R.factory.parts > R.factory.output) return 'Finished-goods storage is full. Collect or sell surplus.';
   return null;
@@ -208,13 +209,15 @@ function threatReport(station, s, text, note) {
   note(text);
 }
 
+export const scrambleStock=p=>Math.max(0,p.stores.fuel-(p.shuttleFloor??0));
 function readiness(s, project, entry, order) {
   if (order?.stop) return 'Recalled to staging.';
   if (order?.phase !== 'watch' || entry.ship.location !== project.port || entry.ship.travelPlan) return 'En route to the station.';
   const blocker = escortReadiness(s, entry);
   if (blocker) return blocker;
   const burn = s.fleetView(entry).getDailyFuelBurn() * 2;
-  const short = scrambleDrums(entry, order, burn) - project.stores.fuel;
+  const short = scrambleDrums(entry, order, burn) - scrambleStock(project);
+  if(short>0 && project.shuttleFloor)return 'Hold for '+short+' more drums or lower the shuttle reserve.';
   if (short > 0) return 'Deliver '+short+' more fuel drum'+(short===1?'':'s')+' for a sortie and safe return.';
   if (['food', 'water'].some((good) => project.stores[good] < order.rate) && order.fed !== s.day - 1)
     return 'Guard crew needs station rations.';
@@ -227,7 +230,7 @@ function scrambleDrums(entry, order, burn) {
 }
 
 function guards(s, project) {
-  let drums = project.stores.fuel;
+  let drums = scrambleStock(project);
   return s.fleet.flatMap((entry) => {
     const order = project.orders[entry.id];
     if (order?.duty !== 'guard') return [];
@@ -339,7 +342,7 @@ export function advanceStation(s, project, rivals, note) {
   }
   if (station.parts) {
     const stored = project.stores.parts + Object.values(project.orders).reduce((sum, order) => sum + order.manifest.parts, inboundTender(project, 'parts'));
-    const feed = Math.min(Math.max(0, Math.max(lifeFloor(project,'parts'),R.factory.partsFloor + activeInputs(project).parts) - stored), station.parts);
+    const feed = Math.min(Math.max(0, Math.min(R.stores.parts+(project.colony?COLONY_RULES.orbitBuffer.parts:0),Math.max(plannedFloor(project,'parts'),R.factory.partsFloor + activeInputs(project).parts)) - stored), station.parts);
     project.stores.parts += feed;
     station.parts -= feed;
   }
@@ -407,7 +410,7 @@ export function stationView(s, project) {
   if (!project.opened) return null;
   const station = project.station;
   if (!station) return { canPlan: true };
-  const watch = guards(s, project).map(({ entry, order, rating, blocker }) => ({ id: entry.id, name: entry.ship.name, rating, blocker,
+  const watch = guards(s, project).map(({ entry, order, rating, blocker, drums }) => ({ id: entry.id, name: entry.ship.name, rating, blocker, drums,
     repair:guardRepair(s,project,entry,order) }));
   return { ...station, payroll: Civic.payroll(project), assembly: R.assembly, days: R.days, manifest: R.construction, buildBlocker: upgradeBlocker(s, project),
     factory: R.factory, factoryBlocker: factoryBlocker(project), repair: R.repair, repairBlocker: station.opened ? repairBlocker(s, project) : null,

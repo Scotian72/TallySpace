@@ -102,8 +102,9 @@ export function createGameFromSetup({
 // ------------------------------------------------------------ the derelict start
 // You and your best friend, a five-berth skiff, no loan, very little money,
 // docked at Hollow Drift with a derelict in orbit nearby. See Derelict.js.
+import { creationFace } from './Appearance.js';
 export function createDerelictGameFromSetup({
-  rng, systemsById, day = 1, captainName, captainArchetypeId, commandStyle = 'Measured', captainSpecies = 'human', captainPronouns = 'they', tiered = false,
+  rng, systemsById, day = 1, captainName, captainArchetypeId, commandStyle = 'Measured', captainSpecies = 'human', captainPronouns = 'they', captainFace = 0, tiered = false,
   difficulty = 'normal', skiffName = '', friend = {}
 }) {
   const archetype = captainArchetypesById[captainArchetypeId] ?? Object.values(captainArchetypesById)[0];
@@ -132,6 +133,8 @@ export function createDerelictGameFromSetup({
     attributes: { ...spec.attributes }, wage: 0, morale: 80, loyalty: 100, fatigue: 10, discipline: 65,
     personalHistory: `Put in half the money for the ${skiffName.trim() || SKIFF.defaultName}. Has known ${captainName.trim().split(/\s+/)[0]} longer than anyone.`
   });
+  founder.appearance=creationFace(founder.name,founder.species,'captain',captainFace);
+  mate.appearance=creationFace(mate.name,mate.species,'friend',friend.face);
   mate.isPartner = true;
   mate.pronouns = PRONOUNS[friend.pronouns] ? friend.pronouns : 'they';
   mate.baseWage = 0;

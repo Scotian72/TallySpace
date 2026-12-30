@@ -10,6 +10,7 @@ import UIController from './ui/UIController.js';
 import NewGameUI from './ui/NewGameUI.js';
 import AutoplayBot from './testing/AutoplayBot.js';
 import { localSaves } from './ui/LocalSaves.js';
+import { loadDockDrafts } from './engine/ShipBuilder.js';
 
 const ui = new UIController();
 const rootEl = document.getElementById('new-game-root');
@@ -163,6 +164,12 @@ function advance(count) {
 
 const handlers = {
   render: () => render(),
+  // Saving a design must not resolve an event, roll the RNG or start work.
+  'dock-drafts': drafts => {
+    session.dockDrafts = loadDockDrafts(drafts);
+    writeSave();
+    render();
+  },
   'recovery-office': () => {
     ui.recoveryOpen = !ui.recoveryOpen;
     render();
@@ -519,7 +526,7 @@ const handlers = {
     commit(session.serviceHull(id, action));
   },
   'rename-crew': ({ roster, index, name }) => commit(session.renameCrew(roster, index, name)),
-  'ship-record': ({ id, name, note }) => commit(session.editShipRecord(id, { name, note })),
+  'ship-record': ({ id, ...details }) => commit(session.editShipRecord(id, details)),
   'pay-loan': (amount) => commit(session.payLoanExtra(Number(amount))),
   'defer-loan-payment': () => commit(session.deferLoanPayment()),
   'pursuit-action': (action) => commit(session.respondToPursuit(action)),

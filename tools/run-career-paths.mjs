@@ -9,7 +9,11 @@ for (let i = 0; i < count; i++) {
     const seed = 78001 + i;
     const game = newDerelictGame({ tiered: true, pacing: 'long', archetypeId: 'dockside-engineer',
       difficulty: 'normal', seed, friend: { name: 'Ari North', specialty: 'engineer', pronouns: 'she' } });
-    const bot = new Bot({ snapshot: game.toSave(), seed: seed + 10000, style: 'careful', workPolicy });
+    const policy = ['no-bounty','civilian'].includes(workPolicy) ? 'mixed' : workPolicy === 'runner' ? 'outlaw' : workPolicy;
+    const bot = new Bot({ snapshot: game.toSave(), seed: seed + 10000, style: 'careful', workPolicy: policy });
+    if (workPolicy === 'no-bounty') bot.excludeContracts = ['Bounty Hunt'];
+    if (workPolicy === 'civilian') bot.excludeContracts = ['Bounty Hunt','Escort','Piracy','Smuggling'];
+    if (workPolicy === 'runner') bot.selectiveRaids = true;
     const s = bot.session;
     const r = bot.run(365);
     Game.fromSave(s.toSave());

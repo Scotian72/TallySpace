@@ -22,8 +22,12 @@ export function activeInputs(p) {
 // These floors apply to discretionary exports only. A surface emergency,
 // maintenance or the owner's explicit construction order may draw on them.
 export const lifeFloor = (p,good) => p.protectStores ? ESSENTIALS[good] ?? 0 : 0;
+export function plannedFloor(p,good) {
+  const bill=lines[p.industryRequest]?.build;
+  return lifeFloor(p,good)+(bill?.[good]??0);
+}
 export function exportFloor(p,good) {
-  return Math.max(lifeFloor(p,good), batchFloor(p,good));
+  return Math.max(plannedFloor(p,good), batchFloor(p,good));
 }
 function batchFloor(p,good) {
   const n=batches(p);

@@ -1,4 +1,4 @@
-import { lifeFloor } from './ResourcePlan.js';
+import { lifeFloor, plannedFloor } from './ResourcePlan.js';
 import { FRONTIER_INDUSTRIES as R } from '../data/frontierServices.js';
 import { STATION_RULES } from '../data/frontierStation.js';
 import { reserveBalance } from './CashPlan.js';
@@ -14,6 +14,23 @@ export function loadIndustry(project, data, today) {
     return [id, { started: saved.started, next: Math.max(saved.started + R[id].days, due), running: saved.running !== false,
       made: Number.isSafeInteger(saved.made) && saved.made > 0 ? saved.made : 0 }];
   }));
+}
+
+export function restoreRequest(p,id){
+  return p.colony?.opened && types.includes(id) && !p.industry?.[id] ? id : null;
+}
+
+export function request(s,p,id,note){
+  if(!p.colony?.opened)return s.say('Open the colony before requesting materials.',false);
+  if(id==='cancel'){
+    p.industryRequest=null;
+    return s.say('Request withdrawn. Freight already booked will still arrive.');
+  }
+  if(!restoreRequest(p,id))return s.say('Choose an unbuilt orbital facility.',false);
+  p.industryRequest=id;
+  const message=R[id].label+' materials requested. Suppliers and authorized contractors can deliver. Construction remains manual.';
+  note(message);
+  return s.say(message);
 }
 
 function buildBlocker(s, project, id) {
@@ -37,6 +54,7 @@ export function industryAction(s, project, id, note, pay) {
   const blocker = buildBlocker(s, project, id);
   if (blocker) return s.say(blocker, false);
   pay(rule.cost);
+  if(project.industryRequest===id)project.industryRequest=null;
   for (const [good, qty] of Object.entries(rule.build)) project.stores[good] -= qty;
   industry[id] = { started: s.day, next: s.day + rule.days, running: true, made: 0 };
   note(`${rule.label} under construction. Ready day ${s.day + rule.days}.`);
@@ -50,7 +68,7 @@ function productionBlocker(project, id, caps) {
   const incoming = Object.values(project.orders).reduce((sum, order) => sum + order.manifest[out], inboundTender(project, out));
   if (project.stores[out] + incoming + rule.units > caps[out]) return 'Waiting for space in the orbital warehouse.';
   const stock = { ...project.stores, ore: project.colony.ore };
-  if (Object.entries(rule.inputs).some(([good, qty]) => stock[good] < qty + Math.max(rule.reserve[good] ?? 0, lifeFloor(project,good))))
+  if (Object.entries(rule.inputs).some(([good, qty]) => stock[good] < qty + Math.max(rule.reserve[good] ?? 0, plannedFloor(project,good))))
     return 'Waiting for factory inputs above station reserves.';
   return null;
 }
@@ -76,7 +94,9 @@ export function industryView(s, project, caps) {
   return types.map((id) => {
     const machine = project.industry?.[id];
     const ready = machine ? machine.started + R[id].days : null;
-    return { id, ...R[id], machine, ready,
+    const requested=project.industryRequest===id;
+    const remaining=Object.fromEntries(Object.keys(R[id].build).map(g=>[g,Math.max(0,R[id].build[g]+lifeFloor(project,g)-project.stores[g])]));
+    return { id, ...R[id], machine, ready,requested,remaining,
       blocker: machine ? s.day < ready ? 'Still under construction.' : null : buildBlocker(s, project, id),
       production: machine && s.day >= ready ? productionBlocker(project, id, caps) : null };
   });

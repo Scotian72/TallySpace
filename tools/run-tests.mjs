@@ -14653,7 +14653,10 @@ function inspectProfile(g, key, page = 'Overview', ui = {}) {
   Object.assign(ui, { el: () => panel, assetPage: page });
   if (key) Object.assign(ui, { assetKey: key, assetRegistry: null });
   renderAssets(ui, g, profileEscape);
-  assert.doesNotMatch(panel.innerHTML, /undefined|NaN|\[object Object\]/);
+  // The PNG alphabet can spell NaN. Strip only encoded bytes, then check
+  // all text, attributes and inline vector art. DK1 verifies the plates.
+  const markup=panel.innerHTML.replace(/data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+=*/g,'[PNG]');
+  assert.doesNotMatch(markup, /undefined|NaN|\[object Object\]/);
   return panel.innerHTML;
 }
 
@@ -16644,6 +16647,90 @@ test('LR7 a recall quote matches fuel and touchdown day after a saved sortie',()
   assert.equal(deck.capital.airborne,0);
   assert.equal(deck.craft[0].fuel,w.recallFuel);
   assert.equal(deck.craft[0].manifest[0].name,posts[2]);
+});
+
+import { plannedFloor } from '../src/engine/ResourcePlan.js';
+import { scrambleStock } from '../src/engine/FrontierStation.js';
+test('LR8 a fuel plant can be provisioned above protected stock without committing to a purchase',()=>{
+  let g=gridColony();
+  const act=(k,v)=>g.outpostAction(k,v).ok;
+  const project=()=>g.outposts.project;
+  const startingCash=g.company.cash;
+  assert.ok(!act('industry-request','constructor'));
+  assert.ok(act('protect-stores'));
+  assert.ok(act('industry-request','fuelPlant'));
+  assert.equal(plannedFloor(project(),'parts'),22);
+  assert.equal(plannedFloor(project(),'metals'),24);
+  assert.equal(g.company.cash,startingCash);
+  g=roundTrip(g);
+  assert.equal(project().industryRequest,'fuelPlant');
+  assert.ok(act('industry-request','cancel'));
+  assert.equal(plannedFloor(project(),'parts'),12);
+  assert.ok(act('industry-request','fuelPlant'));
+  Object.assign(project().stores,{parts:22,metals:24});
+  assert.ok(act('industry','fuelPlant'));
+  assert.equal(project().industryRequest,null);
+  assert.equal(project().stores.parts,12);
+  assert.equal(project().stores.metals,10);
+  assert.ok(!act('industry-request','fuelPlant'));
+  assert.deepEqual(fleetInvariants(g),[]);
+});
+import { advanceIndustry as runOrbitalProduction } from '../src/engine/FrontierIndustry.js';
+import * as SiteCosts from '../src/engine/FrontierAccounts.js';
+test('LR11 compare two full periods without double billing capital or counting pending sales',()=>{
+  const p={};
+  for(const [day,key,value] of [[1,'capital',18000],[1,'sales',900],[28,'supplies',800],
+    [29,'freight',3800],[50,'sales',1500],[56,'watch',200],[56,'upkeepPaid',500]])SiteCosts.record(p,day,key,value);
+  assert.equal(SiteCosts.operatingTrend(p,55).change,null);
+  const trend=SiteCosts.operatingTrend(p,56);
+  assert.equal(trend.current.net,-2500);
+  assert.equal(trend.previous.net,100);
+  assert.equal(trend.change,-2600);
+  const desk={opened:true,availableCash:2000,lines:[
+    {good:'parts',price:730,available:30,packed:19},
+    {good:'food',price:155,available:2,packed:10},
+    {good:'water',price:110,available:30,packed:1}]};
+  assert.deepEqual(SiteCosts.breakEven(trend.current,desk).map(x=>[x.needed,x.ready,x.short]),
+    [[4,2,1040],[17,2,2190],[23,1,2390]]);
+  assert.deepEqual(SiteCosts.breakEven(trend.previous,desk),[]);
+  assert.deepEqual(SiteCosts.operatingTrend({accounts:SiteCosts.loadAccounts(p.accounts,56)},56),trend);
+  // The 3,800 freight invoice moves to the previous period and the day-one sale drops out.
+  assert.equal(SiteCosts.operatingTrend(p,57).change,1300-(-4600));
+});
+test('LR10 a running dispensary respects construction stock and resumes after release',()=>{
+  const g=gridColony(), p=g.outposts.project;
+  const act=(k,v)=>g.outpostAction(k,v).ok;
+  Object.assign(p.stores,{metals:24,parts:22,water:30,medicine:0});
+  assert.ok(act('industry','clinicLab'));
+  assert.ok(act('protect-stores'));
+  assert.ok(act('industry-request','fuelPlant'));
+  const lab=p.industry.clinicLab;
+  p.stores.parts=22;
+  const cycle=()=>runOrbitalProduction({day:lab.next},p,{medicine:48},()=>{});
+  cycle();
+  assert.equal(p.stores.parts,22);
+  assert.equal(lab.made,0);
+  assert.ok(act('industry-request','cancel'));
+  cycle();
+  assert.equal(p.stores.parts,20);
+  assert.equal(lab.made,4);
+});
+test('LR9 guard fuel policy protects only the requested number of drums through reload',()=>{
+  let g=gridColony();
+  const floor=v=>g.outpostAction('shuttle-floor',v).ok;
+  const ready=()=>scrambleStock(g.outposts.project);
+  g.outposts.project.stores.fuel=12;
+  assert.equal(ready(),12);
+  assert.equal(floor('10'),false);
+  assert.ok(floor('9'));
+  assert.equal(ready(),3);
+  g=roundTrip(g);
+  assert.equal(ready(),3);
+  assert.ok(floor('15'));
+  assert.equal(ready(),0);
+  assert.ok(floor('0'));
+  assert.equal(ready(),12);
+  assert.deepEqual(fleetInvariants(g),[]);
 });
 
 test('LR1 a protected settlement can restart a hungry depot, with real stock and fuel',()=>{
@@ -20061,6 +20148,8 @@ test('DK2 every part has unique pixels, all utility cards have graphics and no m
     pictures.add(sprite);
     assert.ok(deck48({[slot]:part}).includes(sprite));
   }
+  const utilityArt=Object.keys(tools48).map(id=>utility48(id).match(/<svg.*?<\/svg>/)?.[0]);
+  assert.equal(new Set(utilityArt).size,utilityArt.length);
   for(const id of Object.keys(tools48))assert.match(utility48(id),/<path/,id);
   assert.equal(art48('constructor','prototype'),'');
   assert.doesNotMatch(deck48({frame:'__proto__'},{name:'"><script>'}),/<script>/);
@@ -20113,6 +20202,100 @@ test('DK5 try every single-slot swap on each base frame and verify that every su
   if(process.env.DOCK_REPORT)console.log('Bench',JSON.stringify({count,unique:seen.size,invalid,fixed}));
   assert.ok(count>1000 && invalid>0 && fixed>0);
   assert.deepEqual({...s.toSave(),savedAt:state.savedAt},state);
+});
+
+import { creationFace } from '../src/engine/Appearance.js';
+import { rescueBoard as repairMap48 } from '../src/ui/Drydock.js';
+test('DK6 choosing founder portraits survives rename and reload without changing the world seed',()=>{
+  const start=(pick)=>GameSession.newGame({rng:new RNG(4821),setup:{
+    scenario:'derelict',captainName:'Ari Venn',captainFace:pick,tiered:true,difficulty:'normal',captainSpecies:'human',
+    friend:{name:'Yen',face:pick,species:'avian',specialty:'engineer'}}});
+  const g=start(18), regular=start(0);
+  assert.equal(g.rng.state,regular.rng.state);
+  assert.deepEqual(g.founder.appearance,creationFace('other name','human','captain',18));
+  const mate=g.company.crew.find(m=>m.isPartner);
+  assert.deepEqual(mate.appearance,creationFace('different','avian','friend',18));
+  assert.notDeepEqual(mate.appearance,regular.company.crew.find(m=>m.isPartner).appearance);
+  const after=roundTrip(g);
+  assert.deepEqual(after.founder.appearance,g.founder.appearance);
+  assert.deepEqual(after.company.crew.find(m=>m.isPartner).appearance,mate.appearance);
+  assert.deepEqual(start(999).founder.appearance,regular.founder.appearance);
+});
+test('DK7 recovery plot tracks the five salvage systems, with one optional computer and no charge on inspection',()=>{
+  const g=newDerelictGame({tiered:true}),cash=g.company.cash;
+  const map=repairMap48(g);
+  for(const id of Object.keys(DERELICT_SYSTEMS))assert.equal(map.split('data-arg="repair-'+id+'"').length,3);
+  assert.match(map,/4 required repairs/);
+  assert.match(map,/Optional/);
+  assert.equal(cash,g.company.cash);
+  g.derelict.systems.reactor.work=DERELICT_SYSTEMS.reactor.work;
+  assert.match(repairMap48(g),/3 required repairs/);
+});
+
+import { badge as badge48 } from '../src/ui/ShipColours.js';
+import { BADGES, COLOURS } from '../src/data/shipColours.js';
+
+test('DK10 work comparison honours a chosen lead, civilian filter and failure cash sort',()=>{
+  const ui=Object.assign(Object.create(UIController.prototype),{
+    workFilter:'civilian',workSort:'failed',contractLeads:new Map([['a','Pat <North>']])
+  });
+  const offers=['Survey','Freight','Bounty Hunt','Smuggling','Escort','Piracy'].map((type,i)=>
+    ({type,id:'abcdef'[i],destination:'new-canaan',commission:i===0?{}:null}));
+  const view={ship:{},activeCrew:()=>[{name:'Pat <North>'}],
+    getContractQuote:c=>({chance:80,fuel:5,days:2,illegal:c.type==='Piracy',margin:c.jobLead?5000:500}),
+    roundTripCash:c=>({beforeSettlement:2,fuel:5,expected:50000,failed:c.type==='Survey'?250:870})};
+  const first=ui.compareWork(view,offers);
+  assert.match(first,/2 of 6 jobs/);
+  assert.match(first,/Pat &lt;North&gt;/);
+  assert.ok(first.indexOf('data-arg="b"')<first.indexOf('data-arg="a"'));
+  ui.workSort='daily';
+  const second=ui.compareWork(view,offers);
+  assert.ok(second.indexOf('data-arg="a"')<second.indexOf('data-arg="b"'));
+  assert.equal(offers[0].jobLead,undefined);
+  ui.workFilter='Shadow';
+  assert.match(ui.compareWork(view,offers),/Piracy/);
+});
+test('DK9 retained drafts belong to the company, carry no free tech and do not change a ship',()=>{
+  const g=newTestGame(), raw=g.toSave();
+  const base=normalize48({frame:'medium'});
+  const draft={name:'<New> Arc',design:{...base,pattern:{},price:1}};
+  raw.dockDrafts=[draft,draft,{design:{...base,mission:'toString'}},{design:{...base,frame:'carrier'}}];
+  const h=GameSession.fromSave(raw);
+  assert.deepEqual(h.dockDrafts,[{name:'New Arc',design:base}]);
+  const snapshot=h.toSave();
+  snapshot.dockDrafts[0].design.hold='cold';
+  assert.equal(h.dockDrafts[0].design.hold,base.hold);
+  assert.deepEqual(roundTrip(h).dockDrafts,h.dockDrafts);
+  assert.equal(h.company.cash,g.company.cash);
+  assert.equal(h.shipOrder,null);
+  delete raw.dockDrafts;
+  assert.deepEqual(GameSession.fromSave(raw).dockDrafts,[]);
+});
+test('DK8 hull insignia follow a renamed ship without marking its fleet mates or accepting arbitrary save markup',()=>{
+  const g=newFleetCommandGame({shipCount:2}),e=g.fleet[0];
+  const oldName=e.ship.name;
+  const mark=(id,mark,colour,name=oldName)=>g.editShipRecord(id,{name,mark,colour,note:'Keep her.'});
+  const pictures=new Set();
+  for(const symbol of Object.keys(BADGES))for(const tone of Object.keys(COLOURS)){
+    assert.ok(mark(e.id,symbol,tone).ok);
+    const html=badge48(e.ship);
+    assert.ok(html.includes('hull-badge'));
+    pictures.add(html);
+  }
+  assert.equal(pictures.size,72);
+  assert.ok(mark(e.id,'petrel','mint','Green Arrow').ok);
+  assert.equal(mark(e.id,'__proto__','test').ok,false);
+  assert.equal(badge48(g.ship),'');
+  let loaded=roundTrip(g);
+  const ship=loaded.getFleetShip(e.id).ship;
+  assert.equal(ship.name,'Green Arrow');
+  assert.deepEqual(ship.insignia,{mark:'petrel',colour:'mint'});
+  assert.equal(ship.ownerNote,'Keep her.');
+  ship.insignia={mark:'star',colour:'<img>'};
+  assert.equal(badge48(ship),'');
+  assert.ok(!roundTrip(loaded).getFleetShip(e.id).ship.insignia);
+  assert.ok(mark(e.id,'none','ice').ok);
+  assert.equal(badge48(e.ship),'');
 });
 
 test('DK4 portrait detail remains stable through renaming and changes with assignment',()=>{

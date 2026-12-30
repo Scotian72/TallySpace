@@ -4,13 +4,15 @@ import { PLATES as flight } from './keels-flight.js';
 import { PLATES as sunset } from './keels-sunset.js';
 import { KEELS,BAYS,mountPoints } from '../data/drydock.js';
 import { FRAMES,COMPONENTS,SHIPYARD_RULES } from '../data/shipyard.js';
+import { DERELICT_SYSTEMS, SYSTEM_ORDER } from '../data/derelict.js';
+import { systemDone,currentJob,partsPrice } from '../engine/Derelict.js';
 import { COMPLEMENTS,MESS,WATCHES } from '../data/shipCompanies.js';
 import { MODULES } from '../data/rules.js';
 import { componentFit,HULL_LAYOUTS } from '../data/hullTiers.js';
 import { designStats,normalizeDesign } from '../engine/ShipBuilder.js';
 import { designFitBlocker,designYardBlocker } from '../engine/Shipyard.js';
 import { formatTallies as money } from '../currency.js';
-import { partIcon } from './PartArt.js';
+import { partIcon,specialistIcon } from './PartArt.js';
 
 const maps={yard,alarm,flight,sunset};
 const rooms={drive:'engines',reactor:'reactor',bridge:'bridge',mission:'engineeringBay',quarters:'crewQuarters',hold:'cargoBay',hardpoints:'weaponsBay',sensors:'sensors',armor:'hull'};
@@ -40,6 +42,43 @@ export function topView(design,{ship,active,job,light='yard',name}={}) {
   </div>`;
 }
 
+// The Petrel's cold compartments use the same sockets the player will later
+// use at the yard. Only the five recoverable systems are actionable here.
+export function rescueBoard(s){
+  const d=s.derelict;
+  const job=currentJob(s);
+  const mounts=mountPoints('petrel');
+  const slots={drive:'drive',reactor:'reactor',lifeSupport:'quarters',hullSeals:'armor',computer:'bridge'};
+  const plan=normalizeDesign({frame:'petrel',bridge:'standard',reactor:'standard',drive:'standard',hold:'standard',armor:'standard',
+    sensors:d.salvage.surveySuite==='sold'?'basic':'nav',hardpoints:'light',mission:'empty',quarters:'standard'});
+  const left=SYSTEM_ORDER.filter(k=>DERELICT_SYSTEMS[k].required&&!systemDone(s,k));
+  const mode=left.length>2?'alarm':left.length?'sunset':'yard';
+  const rows=SYSTEM_ORDER.map((key,i)=>{
+    const part=DERELICT_SYSTEMS[key], st=d.systems[key], slot=slots[key];
+    const [x,y]=mounts[slot];
+    const done=systemDone(s,key);
+    const status=done?'Working':job===key?'In repair':st.parts?'Parts ready':part.required?'Required':'Optional';
+    const tone=done?'ok':job===key?'live':st.parts?'ready':part.required?'cold':'extra';
+    const text=part.name+' · '+status;
+    const arg='repair-'+key;
+    const pct=Math.min(100,Math.floor(100*st.work/part.work));
+    const quote=st.parts?pct+'%':money(partsPrice(s,key));
+    const marker=action('hq-jump',arg,partIcon(slot,plan[slot])+'<b>'+(i+1)+'</b>',
+      'class="deck-bay salvage-pin '+tone+'" style="left:'+x*100/256+'%;top:'+y*100/132+'%" aria-label="'+escape(text)+'"');
+    const summary=action('hq-jump',arg,`<b>${i+1}</b><span>${part.name}<small>${status}</small></span><strong>${quote}</strong>`,'class="salvage-row '+tone+'"');
+    return {marker,summary};
+  });
+  const fixed=BAYS.filter(k=>!Object.values(slots).includes(k)).map(k=>{
+    const [x,y]=mounts[k];
+    return `<span class="deck-bay" style="left:${x*100/256}%;top:${y*100/132}%">${partIcon(k,plan[k])}</span>`;
+  }).join('');
+  return `<section class="salvage-plot" aria-label="Petrel recovery">
+    <div><div class="keel-view keel-${mode}"><img width="256" height="132" alt="Petrel in decaying orbit" src="${artist('petrel',mode)}">${fixed}${rows.map(row=>row.marker).join('')}</div>
+    <p>Petrel · T3 · ${left.length?left.length+' required repairs left':'Flight systems restored'} · ${d.salvage.surveySuite==='sold'?'Survey suite sold':'Survey suite aboard'}</p></div>
+    <div class="salvage-parts">${rows.map(row=>row.summary).join('')}</div>
+  </section>`;
+}
+
 const utilities={
   'cargo-pods':'hold/expanded','extended-tanks':'reactor/auxiliary','engine-tune':'drive/sprint','armor-plating':'armor/heavy',
   'med-bay':'mission/infirmary','sensor-suite':'sensors/array','crew-refit':'quarters/standard','turret-hardpoint':'hardpoints/light',
@@ -56,7 +95,7 @@ export function utilityIcon(id){
   if(!Object.hasOwn(utilities,id))return '';
   const [k,part]=utilities[id].split('/');
   const local=MODULES[id].yard;
-  return `<span class="utility-sprite ${local?'utility-local':''}">${partIcon(k,part)}</span>`;
+  return `<span class="utility-sprite ${local?'utility-local':''}">${specialistIcon(id)||partIcon(k,part)}</span>`;
 }
 
 export function installedView(ship,{job=null,active=null}={}) {
@@ -132,7 +171,7 @@ function remedies(s,d) {
 }
 
 function drafts(ui,s,d,stats){
-  const designs=ui.dockDrafts??[];
+  const designs=s.dockDrafts??[];
   const same=designs.some(item=>JSON.stringify(item.design)===JSON.stringify(d));
   const deposit=Math.round(stats.price*SHIPYARD_RULES.orderDeposit);
   const cash=s.company.cash-deposit;
@@ -146,7 +185,7 @@ function drafts(ui,s,d,stats){
     <span>${quote.days} days · ${money(deposit)} deposit · ${cash>=0?money(cash)+' cash left':money(-cash)+' short'}</span>
     <div class="dock-tools">${action('draft-keep','','Keep draft · '+designs.length+'/3',same||designs.length>=3?'disabled':'')}
     ${action('yard-pin-build','','Compare on jobs',s.hasShipyard(s.ship.location)&&!s.ship.travelPlan?'':'disabled')}</div>
-    ${designs.length?'<small>Drafts last until this page closes. Changes below are relative to the current build.</small>':''}
+    ${designs.length?'<small>Drafts travel with this company save. Changes below are relative to the current build.</small>':''}
     ${designs.map(({design,name},i)=>{
       const later=designStats(design);
       const lock=designYardBlocker(design,s.ship.location,s);
@@ -232,7 +271,7 @@ export function dockCommand(ui,action,arg,target) {
   const remember=()=>{undo.push(ui.design);if(undo.length>80)undo.shift();redo.length=0;};
   const id=refit?'refit-bench':'dry-dock';
   let jump=false;
-  const listDrafts=ui.dockDrafts??=[];
+  const listDrafts=[...(ui.renderedSession?.dockDrafts??[])];
   if(action==='draft-keep'){
     const design=normalizeDesign(ui.design);
     if(listDrafts.length>=3||listDrafts.some(item=>JSON.stringify(item.design)===JSON.stringify(design)))return false;
@@ -258,7 +297,8 @@ export function dockCommand(ui,action,arg,target) {
   else return false;
   const old=ui.el(id)?.getBoundingClientRect().top;
   const wasList=target?.closest?.('.dock-choices')?.scrollTop??0;
-  ui.onAction('render');
+  if(action==='draft-keep'||action==='draft-forget')ui.onAction('dock-drafts',listDrafts);
+  else ui.onAction('render');
   const bench=ui.el(id);
   if(!bench)return true;
   const list=bench.querySelector('.dock-choices');

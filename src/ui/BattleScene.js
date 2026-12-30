@@ -1,5 +1,6 @@
 // Side views show the ship under fire and the hostile contact's lead hull.
 // The tactical plot remains the source of truth for positions, arcs and courses.
+import { badge as shipBadge } from './ShipColours.js';
 import { shipLook, shipProfile, hashString } from './art.js';
 import { COMBAT_RULES } from '../data/combat.js';
 import { lastExchange } from '../engine/Combat.js';
@@ -38,7 +39,7 @@ export function skyStrip(location) {
 }
 
 export function bridgeShip(ship,port) {
-  return `<div class="hull-window">${skyStrip(port)}${shipProfile(shipLook(ship),{
+  return `<div class="hull-window">${skyStrip(port)}${shipBadge(ship)}${shipProfile(shipLook(ship),{
     label:ship.name,seed:ship.registry??ship.name,condition:ship.integrity
   })}<span class="hull-readout ${ship.integrity<=40?'danger':''}">HULL ${Math.round(ship.integrity)}%</span></div>`;
 }

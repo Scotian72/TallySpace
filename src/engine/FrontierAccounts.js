@@ -50,6 +50,37 @@ export function recordShip(s, id, value, field) {
   if (tender) tender.spent += value;
 }
 
+// Two adjacent windows count days with no entries as well. Ignore capital
+// purchases and upkeepPaid (the corresponding expense is already booked).
+export function operatingTrend(project, today) {
+  const book = project.accounts ?? loadAccounts(null, today);
+  const period = end => {
+    const first = Math.max(book.started, end - 27);
+    if (end < first) return null;
+    const a = row(first);
+    for (const entry of book.rows) if (entry.day >= first && entry.day <= end) {
+      for (const key of ['sales', ...expenses]) a[key] += entry[key];
+    }
+    const costs = operatingCosts(a);
+    return { ...a, end, days: end - first + 1, costs, net: a.sales - costs };
+  };
+  const current = period(today);
+  const previous = period(today - 28);
+  return { current, previous, change: previous?.days === 28 ? current.net - previous.net : null };
+}
+
+// Additional units needed at the cooperative's current price, one product
+// at a time. Never add the alternatives together against the same buyer cash.
+export function breakEven(period, desk) {
+  if (period.net >= 0 || !desk?.opened) return [];
+  return desk.lines.map(({ good, price, available, packed }) => {
+    const needed = Math.ceil(-period.net / price);
+    const funded = Math.max(0, Math.min(available, Math.floor(desk.availableCash / price)));
+    const ready = Math.min(funded, packed);
+    return { good, needed, funded, ready, short: Math.max(0, -period.net - ready * price) };
+  });
+}
+
 export function accountsView(project, today) {
   const book = project.accounts ?? loadAccounts(null, today);
   const first = Math.max(book.started, today - R.reportDays + 1);
