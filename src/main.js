@@ -287,7 +287,7 @@ const handlers = {
   'fleet-post': (arg) => { const [id, i, post] = String(arg).split('|'); commit(session.setFleetPost(id, i, post || null)); },
   dismiss: (i) => {
     const c = session.company.crew[Number(i)];
-    if (c && window.confirm(`Let ${c.name} go? Severance is ${formatTallies((session.crewDailyPay(c) * 3))} and the crew won't like it.`)) commit(session.dismissCrew(Number(i)));
+    if (c && window.confirm(`Let ${c.name} go? Severance is ${formatTallies((session.crewDailyPay(c) * session.severanceDays(c)))} and the crew won't like it.`)) commit(session.dismissCrew(Number(i)));
   },
   rest: () => commit(session.restCrew()),
   refuel: () => commit(session.refuel()),
@@ -455,6 +455,12 @@ const handlers = {
   'fleet-transfer-in': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFleet(id, i)); },
   'fleet-transfer-out': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFlagship(id, i)); },
   'fleet-transfer-between': ({ from, to, index }) => commit(session.transferCrew(from, to, index)),
+  employment: ({action,offer}) => {
+    const {id,index,wage,years,release}=offer;
+    const result=action==='poach-staff'?session.poachStaff(offer):session.offerSalary(id,index,wage,years,release);
+    commit(result);
+    return result;
+  },
   'crew-hiring-board': ({ id, target }) => commit(session.hireFromBoard(id, target)),
   'rehire-crew': ({ id, target }) => commit(session.rehireCrew(id, target)),
   'lease-company-office': (port) => commit(session.leaseCompanyOffice(port)),
@@ -530,7 +536,7 @@ const handlers = {
 
 function onAction(action, arg) {
   if (!session && action !== 'import') return;
-  handlers[action]?.(arg);
+  return handlers[action]?.(arg);
 }
 
 async function importSave() {

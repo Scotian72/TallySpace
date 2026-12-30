@@ -286,7 +286,7 @@ export function applyCharacterEffect(s, fx, changes) {
   if (fx.rolePreference) c.rolePreference = fx.rolePreference;
   if (fx.wageMult) {
     c.baseWage = Math.round((c.baseWage ?? c.wage) * fx.wageMult);
-    c.wage = Math.round(c.wage * fx.wageMult);
+    c.wage = Math.max(c.employment?.rate??0,Math.round(c.wage * fx.wageMult));
     changes.push(`${c.name} wage ${c.wage}/day`);
   }
   if (fx.xp) s.grantXp(c, fx.xp, null, 'Personal service debrief');

@@ -75,6 +75,7 @@ import { answerCrewReview, safetyBlocker, safetyUpdate, safetyUpdateLines } from
 import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import * as CrewCareer from './CrewCareer.js';
 import { credentialOdds } from './CrewCredentials.js';
+import * as Employment from './Employment.js';
 import * as Hiring from './CrewHiringBoard.js';
 import * as Departures from './CrewDepartures.js';
 import { crewRelationships, identifyCrew, loadCrewRelations, newRelations, recordCrewRelations } from './CrewRelations.js';
@@ -224,6 +225,7 @@ export default class GameSession {
     this.demand = Demand.newDemand();
     this.patrolContracts = PatrolContracts.newPatrolContracts();
     this.hiringBoard = Hiring.newHiringBoard();
+    this.staffDesks = {};
     this.crewDepartures = Departures.newDepartures();
     this.crewRelations = newRelations();
     this.companyHq = Hq.newCompanyHq();
@@ -395,6 +397,7 @@ export default class GameSession {
       c.appearance = portraitIdentity({ name: c.name, species: c.species, appearance: r.appearance });
       c.profession = profession(c,r.profession);
       Academy.restore(c,s.day);
+      Employment.restoreTerms(c,s.day);
       if (c.prizeMemory) {
         const memory = Wrecks.loadPrizeMemory(c.prizeMemory, s.day);
         if (memory) c.prizeMemory = memory;
@@ -495,6 +498,7 @@ export default class GameSession {
     s.patrolContracts = PatrolContracts.loadPatrolContracts(data.patrolContracts, s.day);
     s.intelligence = Intelligence.loadIntelligence(data.intelligence, s.day);
     s.demand = Demand.loadDemand(s, data.demand);
+    s.staffDesks = Employment.restoreDesks(data.staffDesks,s.day);
     s.hiringBoard = Hiring.loadHiringBoard(data.hiringBoard, toCrew, s.day);
     s.crewDepartures = Departures.loadDepartures(data.crewDepartures, s.day, toCrew);
     const signed = [...company.crew, ...s.fleet.flatMap((entry) => entry.crew)].map((crew) => specialistOf(crew)?.id);
@@ -627,6 +631,7 @@ export default class GameSession {
       navigationPins: [...this.navigationPins],
       demand: deepCopy(this.demand),
       hiringBoard: deepCopy(this.hiringBoard),
+      staffDesks: {...this.staffDesks},
       crewDepartures: deepCopy(this.crewDepartures),
       crewRelations: deepCopy(this.crewRelations),
       companyHq: deepCopy(this.companyHq),
@@ -1281,7 +1286,10 @@ export default class GameSession {
     return this.say(`Hired ${hired.name} (${hired.archetype}, ${identity}) — signing bonus ${formatTallies(bonus)}.`);
   }
 
-  // Letting someone go costs three days' wages as severance and shakes the crew.
+  // Base severance plus three days per remaining contract year, prorated.
+  severanceDays(c,base=3) {
+    return base+Math.ceil(3*Math.max(0,(c.employment?.end??0)-this.day)/365);
+  }
   dismissCrew(index) {
     const g = this.guard(); if (g) return g;
     const c = this.company.crew[index];
@@ -1291,7 +1299,7 @@ export default class GameSession {
     if (c.isFounder) return this.say("You can't fire yourself.", false);
     if (c.isPartner) return this.say(`${c.name} owns half the company. You'd have to buy them out, and you can't afford your best friend.`, false);
     if (this.ship.travelPlan) return this.say(`You can't put ${c.name} off the ship mid-lane: dock first.`, false);
-    const severance = this.crewDailyPay(c) * 3;
+    const severance = this.crewDailyPay(c) * this.severanceDays(c);
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
     if (this.company.cash - severance < -limit) return this.say(`Can't afford ${c.name}'s ${formatTallies(severance)} severance without passing the overdraft limit.`, false);
     this.company.cash -= severance;
@@ -1582,6 +1590,19 @@ export default class GameSession {
   crewTransferDestinations(from) { return Fleet.transferDestinations(this, from); }
   appointFleetCaptain(id, index) { return Fleet.appointFleetCaptain(this, id, Number(index)); }
   hireToFleet(id, index) { return Fleet.hireToFleet(this, id, Number(index)); }
+  offerSalary(id,index,wage,years,release=false) {
+    return this.guard() ?? Employment.negotiate(this,id,index,wage,years,release===true);
+  }
+  employmentAlert() {
+    const row=Employment.negotiations(this).find(({c})=>c.outsideOffer&&!c.outsideOffer.accepted&&
+      (c.outsideOffer.day===this.day||c.outsideOffer.due===this.day+1));
+    return row?row.c.name+' has an outside offer. Review Crew → Pay before day '+row.c.outsideOffer.due+'.':null;
+  }
+  getRivalStaff() { return Employment.rivals(this); }
+  poachStaff(offer) {
+    return this.guard() ?? Employment.poach(this,offer??{},(person,entry,signing)=>entry
+      ? Fleet.signFleetCrew(this,entry,person,{signing}) : this.signCrew(person,null,signing));
+  }
   getHiringBoard() { return Hiring.hiringBoardView(this); }
   getCrewDepartures() { return Departures.departuresView(this); }
   getCrewRelationships(person) { return crewRelationships(this, person); }
@@ -2575,6 +2596,7 @@ export default class GameSession {
     Wrecks.settlePrizes(this);
     Hiring.advanceHiringBoard(this);
     Departures.advanceDepartures(this);
+    Employment.labourDay(this);
     Development.advanceDevelopment(this);
     Hq.advanceCompanyHq(this);
     ColonySupply.advanceSupplyRoutes(this);
@@ -2643,7 +2665,7 @@ export default class GameSession {
       const safety = safetyUpdate(c, this.day);
       safetyUpdateLines(c, { ...safety, leaves: docked && safety.leaves }, ship.location, this.day).forEach((line) => this.log(line));
       Departures.moraleDeparture(this, c, docked, modValue(personal, 'quitMult'));
-      const departure = docked ? Departures.departureReason(c, this.day, !this.currentSystem.wild) : null;
+      const departure = docked && !Wing.isAirborne(ship,c.name) ? Departures.portDeparture(this,c,ship) : null;
       if (departure) {
         if (ship.captain === c) ship.assignCaptain(null);
         this.recordCrewDeparture(c, ship, departure);
@@ -2749,7 +2771,7 @@ export default class GameSession {
     const headcount = this.company.crew.length;
     for (const person of [...this.company.crew]) {
       if (Wing.isAirborne(this.ship, person.name)) continue;
-      const reason = Departures.departureReason(person, this.day, !this.currentSystem.wild);
+      const reason = Departures.portDeparture(this,person,this.ship);
       if (!reason) continue;
       this.recordCrewDeparture(person, this.ship, reason);
       this.removeCrewMember(person);

@@ -66,6 +66,13 @@ export function returnCaptainBonus(s, job) {
   if (job.firm && job.bonus) postCaptainCost(s, job.firm, -job.bonus);
 }
 
+export function creditTransfer(s,id,fee) {
+  const op=laneOf(s,id);
+  if(!op||!Number.isSafeInteger(fee)||fee<=0)return;
+  op.lane.accounts[op.key]+=fee;
+  op.firm.flow+=fee;
+}
+
 function postCaptainCost(s, id, amount) {
   const op = laneOf(s, id);
   if (op) {

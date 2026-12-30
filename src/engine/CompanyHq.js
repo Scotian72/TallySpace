@@ -6,7 +6,7 @@ import { chartKnown } from './Contacts.js';
 import { commandReadiness, recordPosting, trainDay } from './CrewCareer.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
 import { SKILL_LABELS } from '../data/growth.js';
-import { departureReason, moraleDeparture } from './CrewDepartures.js';
+import { portDeparture, moraleDeparture } from './CrewDepartures.js';
 import { personalEffects, modValue } from './Modifiers.js';
 import { newOfficeDesk, loadOfficeDesk, releaseDeskPost } from './OfficeDesk.js';
 import { onHired, survivorHireBlocker } from './Characters.js';
@@ -16,6 +16,7 @@ const maxHistory = 12;
 const validDay = (day, max) => Number.isSafeInteger(day) && day > 0 && day <= max;
 const amount = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const validSite = (port) => typeof port === 'string' && Object.hasOwn(COMPANY_HQ_SITES, port);
+const closeCost=(s,crew)=>crew.reduce((total,c)=>total+s.crewDailyPay(c)*s.severanceDays(c),0);
 const payroll = (s, crew) => crew.reduce((sum, person) => sum + s.crewDailyPay(person), 0);
 
 export const newCompanyHq = () => ({ active: null, history: [] });
@@ -146,7 +147,7 @@ export function closeOffice(s, reason = 'closed') {
   const { ship, crew } = officeRoster(s);
   const rentFromBond = Math.min(lease.deposit, lease.arrears);
   const refund = lease.deposit - rentFromBond;
-  const severance = payroll(s, crew) * 3;
+  const severance = closeCost(s,crew);
   if (refund) {
     s.company.cash += refund;
     s.trackFinance({ income: refund });
@@ -199,7 +200,7 @@ export function advanceCompanyHq(s) {
     updateWagePressure(s, person);
     if (person.recoverDay(RULES.recoveryRate)) s.log(person.name + ' recovered while posted at the company office.');
     moraleDeparture(s, person, true, modValue(personalEffects(person), 'quitMult'));
-    const reason = departureReason(person, s.day);
+    const reason = portDeparture(s,person,ship);
     if (reason) {
       s.recordCrewDeparture(person, ship, reason);
       lease.crew.splice(lease.crew.indexOf(person), 1);
@@ -220,7 +221,7 @@ export function officeView(s) {
   const wages = lease ? payroll(s, lease.crew) : 0;
   const active = lease ? { ...COMPANY_HQ_SITES[lease.port], ...lease, payrollDay: wages,
     rentDaily: Math.round(lease.weeklyRent / RULES.rentDays), lessonPay: RULES.teachingPay,
-    closeSeverance: wages * 3, closeRefund: Math.max(0, lease.deposit - lease.arrears),
+    closeSeverance: closeCost(s,lease.crew), closeRefund: Math.max(0, lease.deposit - lease.arrears),
     instructorOptions: lease.crew.map((person) => ({ name: person.name, blocker: instructorBlocker(person, TRAINING_PORTS[lease.port].skill) })) } : null;
   const sites = Object.keys(COMPANY_HQ_SITES).filter((port) => chartKnown(s, systemById[port].region))
     .map((port) => leaseQuote(s, port));

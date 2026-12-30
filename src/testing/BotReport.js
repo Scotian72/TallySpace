@@ -16,7 +16,7 @@ export function createBotReport(seed, daysRequested, session) {
     startDay: session?.day ?? 1, startCash: session?.company?.cash ?? 0, startStats: { s: session?.stats?.missionsSucceeded ?? 0, p: session?.stats?.missionsPartial ?? 0, f: session?.stats?.missionsFailed ?? 0, passed: session?.stats?.opportunitiesPassed ?? 0, abandoned: session?.stats?.missionsAbandoned ?? 0, fleetBattles: session?.stats?.fleetCombatCompleted ?? 0, fleetDistress: session?.stats?.fleetDistressCalls ?? 0, fleetRelief: session?.stats?.fleetCombatRelief ?? 0, fleetSupport: session?.stats?.fleetSupportDispatches ?? 0 },
     startPublicRescues: publicRescues(session),
     finalCash: 0, finalFuel: 0, finalIntegrity: 0, finalLocation: '', finalCrew: 0, lowestCash: session?.company?.cash ?? 0,
-    delegatedJobLeads: 0, localCommissions: 0, radioOrders: 0, carrierLaunches: { screen: 0, scout: 0, rescue: 0 },
+    retained: 0, releasedToRivals: 0, delegatedJobLeads: 0, localCommissions: 0, radioOrders: 0, carrierLaunches: { screen: 0, scout: 0, rescue: 0 },
     missionsAccepted: 0, missionsSucceeded: 0, missionsPartial: 0, missionsFailed: 0, totalMissionsCompleted: 0,
     careerXP: 0, repairsPerformed: 0, restsPerformed: 0, refuelsPerformed: 0, droneSorties: 0, decoysUsed: 0, flightRestocks: 0, formationBattles: 0, escortedRounds: 0, crewQuit: 0, hires: 0, modulesBought: 0, shipsBought: 0, fleetBought: 0, eventsResolved: 0, kinds: {},
     status: 'playing', endReason: null, paidOffDay: null, loanBalance: 0, reputation: 0, score: 0, grade: '',
@@ -32,6 +32,8 @@ export function finalizeBotReport(report, session) {
   report.finalLocation = ship.location;
   report.finalCrew = company.crew.length;
   const employees=[...company.crew,...(session.fleet??[]).flatMap(e=>e.crew),...(session.officeRoster?.()?.crew??[])];
+  report.movedToRivals=session.crewDepartures.cases.filter(r=>r.reason==='rival'&&r.day>=report.startDay).length;
+  report.signedStaff=employees.filter(c=>c.employment?.end>session.day).length;
   report.education={studying:employees.filter(c=>c.study||c.career?.course).length,
     onWatch:employees.filter(c=>c.post).length,
     recentPasses:employees.flatMap(c=>c.education??[]).filter(x=>x.grade>=55).length};

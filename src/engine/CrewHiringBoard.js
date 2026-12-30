@@ -39,7 +39,7 @@ export function applicantNames(s) {
   return (s.hiringBoard?.applicants ?? []).map(({ person }) => person.name);
 }
 
-function reservedNames(s) {
+export function reservedNames(s) {
   const crew = [...s.company.crew, ...s.company.availableCrew, ...s.fleet.flatMap(({ crew }) => crew), ...(s.derelict?.crew ?? [])];
   return new Set([...crew.map(({ name }) => name), ...applicantNames(s), ...s.formerCrewNames(), ...s.officeCrewNames(), ...characterNames(), ...waypointSurvivorNames(s),
     ...SPECIALISTS.map(({ name }) => name)].map((name) => name.normalize('NFC').toLowerCase()));

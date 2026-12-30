@@ -177,7 +177,7 @@ export default class CrewMember {
       const cap = CEILING(this.hiddenPotential);
       const gain = current >= cap ? 0 : Math.min(cap - current, current >= 85 ? 1 : current >= 75 ? Math.max(1, raw - 1) : raw);
       this.attributes[stat] = Math.min(100, current + gain);
-      if (!this.isFounder) this.wage = Math.round((this.baseWage ?? this.wage) * (1 + RAISE_PER_LEVEL * (this.level - 1)));
+      if (!this.isFounder) this.wage = Math.max(this.employment?.rate??0,Math.round((this.baseWage ?? this.wage) * (1 + RAISE_PER_LEVEL * (this.level - 1))));
       levelUps.push({ level: this.level, stat, gain: this.attributes[stat] - current });
     }
     if (this.level >= MAX_LEVEL) this.experience = 0;

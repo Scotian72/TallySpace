@@ -27,6 +27,8 @@ import { towCapacity } from '../engine/TugOperations.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { DEPARTMENTS, suitability } from '../engine/Professions.js';
 import { dossier, captainPlan, summary as crewSpecialty, profileLink as crewFileLink } from './Dossier.js';
+import { payDesk, updateQuote } from './PayDesk.js';
+import { negotiations } from '../engine/Employment.js';
 import { PERSONNEL_FILTERS, personnelIndex } from './PersonnelIndex.js';
 import { LONG_ROAD_CALL, LONG_ROAD_RESOLUTIONS } from '../data/longRoad.js';
 import { CASH_RESERVE_DAYS, reserveBalance } from '../engine/CashPlan.js';
@@ -511,6 +513,17 @@ export default class UIController {
       }
       if (e.target.dataset.officeName && this.officeDraft) this.officeDraft[e.target.dataset.officeName] = e.target.value;
       if (e.target.id === 'design-name') this.designName = e.target.value;
+      if(e.target.id==='rival-search'){
+        const query=e.target.value.trim().toLowerCase();
+        const cards=this.el('rival-staff').querySelectorAll('article');
+        let found=0;
+        for(const card of cards){
+          card.hidden=!card.textContent.toLowerCase().includes(query);
+          if(!card.hidden)found++;
+        }
+        this.el('rival-staff').querySelector('.rival-count').textContent=found+' contacts';
+      }
+      if(e.target.matches?.('.pay-rate,.pay-years'))updateQuote(e.target.closest('.pay-fields'));
       if (e.target.id === 'personnel-query') {
         this.personnel.query = e.target.value;
         this.personnel.offset = 0;
@@ -1055,8 +1068,41 @@ export default class UIController {
       travel?.focus();
       return;
     }
-    if(action==='crew-file'){
-      this.personnel={selected:arg,offset:0,query:'',posting:'all',department:'all',filter:'all',tab:'Overview'};
+    if(['salary-offer','poach-staff','release-offer'].includes(action)){
+      const box=target.closest('.pay-fields');
+      const wage=Number(box?.querySelector('input').value),years=Number(box?.querySelector('.pay-years').value);
+      const section=this.el('rival-staff');
+      const wasOpen=section?.open;
+      const [id,index]=arg.split('|');
+      const offer=action==='poach-staff'?{id,token:Number(box.closest('article').dataset.token),
+        target:box.closest('article').querySelector('.pay-ship').value,wage,years}:
+        {id,index:Number(index),wage,years,release:action==='release-offer'};
+      const result=this.onAction('employment',{action,offer});
+      const rival=action==='poach-staff';
+      if(wasOpen && this.el('rival-staff'))this.el('rival-staff').open=true;
+      if(!rival)this.el('personnel-panel').open=true;
+      const panel=rival?this.el('rival-staff'):this.el('personnel-detail');
+      if(result?.message&&panel){
+        const scope=rival?panel.querySelector('[data-token="'+offer.token+'"]'):panel;
+        if(scope && result.counter){
+          const fields=scope.querySelector('.pay-fields');
+          fields.querySelector('input').value=result.counter;
+          fields.querySelector('.pay-years').value=years;
+          if(rival)scope.querySelector('.pay-ship').value=offer.target;
+          updateQuote(fields);
+        }
+        const note=document.createElement('p');
+        note.className='pay-bid';
+        note.setAttribute('role','status');
+        note.textContent=result.message;
+        if(rival&&scope)scope.prepend(note);
+        else panel.querySelector(rival?'summary':'.file-tabs')?.after(note);
+        note.scrollIntoView({block:'center'});
+      }
+      return;
+    }
+    if(action==='crew-file'||action==='open-pay'){
+      this.personnel={selected:arg,offset:0,query:'',posting:'all',department:'all',filter:'all',tab:action==='open-pay'?'Pay':'Overview'};
       if(this.activeTab!=='crew')this.showTab('crew');
       else this.onAction('render');
       this.el('personnel-panel').open=true;
@@ -1368,7 +1414,10 @@ export default class UIController {
       return `<div class="alert alert--${notices.length || refusals.length ? 'warning' : 'info'}">${icon('radio')}<span>${esc(label)}</span>
         <button type="button" class="link-btn" data-action="open-crew-review" data-arg="${tab}">${tab === 'fleet' ? 'Check fleet crew' : 'Check crew'}</button></div>`;
     }).join('');
-    this.el('alert-banners').innerHTML = offer + notice + incoming + debriefAlerts + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
+    const bid=session&&!session.isOver&&negotiations(session).find(({c})=>c.outsideOffer&&!c.outsideOffer.accepted&&c.outsideOffer.due>session.day);
+    const staffAlert=bid?`<div class="alert alert--warning"><span>${esc(bid.c.name)} has an outside offer of ${money(bid.c.outsideOffer.rate)}/day · counter before day ${bid.c.outsideOffer.due}</span>
+      <button type="button" class="link-btn" data-action="open-pay" data-arg="${esc(bid.c.name)}">Review pay</button></div>`:'';
+    this.el('alert-banners').innerHTML = staffAlert + offer + notice + incoming + debriefAlerts + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
   }
 
   // ------------------------------------------------------------- bridge
@@ -4492,6 +4541,7 @@ export default class UIController {
     </li>`).join('');
     this.el('panel-crew').innerHTML = `
       ${fieldPanel(s,esc)}
+      ${payDesk(s,esc)}
       ${this.personnelPanel(s)}
       <div class="panel">
         <div class="panel-head"><h2>Crew</h2>

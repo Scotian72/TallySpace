@@ -77,6 +77,8 @@ export function checkClaims(s){
 // Only interrupt a long order at a decision point. A second click can
 // deliberately let the deadline pass without paying or making a bid.
 export function deadlineAlert(s){
+  const bid=s.employmentAlert?.();
+  if(bid)return bid;
   const n=s.wageNotice;
   if(n && (n.opened===s.day || [7,1].includes(n.due-s.day)))return insolvencyView(s).warning;
   if(s.day%28!==1 || !s.companyHq.active || s.powers.concession || s.powers.offer)return null;

@@ -21,6 +21,11 @@ export const ROLES = [
   { id: 'security', name: 'Security', skill: 'tactical' }
 ];
 
+export const EMPLOYMENT_RULES = {
+  notice: 14, reviewInterval: 84, minimumService: 90, replacementDays: 90,
+  reserve: 1800, signingDays: 3, releaseDays: 5, rivalSigningDays: 7
+};
+
 export const GROWTH_RULES = {
   // Practice points needed for the next skill point: 12 at skill 40,
   // 30 at skill 70, 39 at skill 85.

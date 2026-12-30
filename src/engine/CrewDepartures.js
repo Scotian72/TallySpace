@@ -9,7 +9,10 @@ import { carrierOperation } from './CompanyMarket.js';
 import { friends, identifyCrew } from './CrewRelations.js';
 import { careerAge, enrollCareer, retirementDue } from './Campaign.js';
 
+import { rivalNotice, placeEmployee } from './Employment.js';
+
 const reasons = {
+  rival: { label: 'Accepted a competing offer', wait: 5 },
   released: { label: 'Released with severance', wait: 5 },
   sale: { label: 'Laid off when their ship was sold', wait: 5 },
   morale: { label: 'Resigned over morale', wait: 7 },
@@ -56,6 +59,11 @@ export function departureReason(person, day, retirementPort = true) {
   return person.leavingAtPort ? 'morale' : null;
 }
 
+export function portDeparture(s,c,ship) {
+  return departureReason(c,s.day,!systemById[ship.location].wild) ??
+    (rivalNotice(s,c,ship)?'rival':null);
+}
+
 export function recordDeparture(s, person, ship, reason) {
   if (person.isFounder || person.isPartner && reason !== 'rescued' || !reasonsInclude(reason) || !s.crewDepartures) return;
   if (ship.travelPlan || !Object.hasOwn(systemById, ship.location)) return;
@@ -81,6 +89,9 @@ export function recordDeparture(s, person, ship, reason) {
     day: s.day, opens, closes: opens + berthWindow, outcome: reason === 'retired' ? 'retired' : null,
     settled: reason === 'retired' ? s.day : null, employer: null, ...(reason === 'retired' ? { nextSearch: null } : {})
   });
+  if(reason==='rival')placeEmployee(s,person,book.cases[0]);
+  delete person.employment;
+  delete person.outsideOffer;
 }
 
 function terms(record) {

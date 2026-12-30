@@ -15699,6 +15699,207 @@ import {expansionPanel} from '../src/ui/ExpansionPanel.js';
 import * as Prof from '../src/engine/Professions.js';
 import * as School from '../src/engine/Academy.js';
 
+import * as Employment from '../src/engine/Employment.js';
+import { companyAccounts as employerAccount } from '../src/engine/CompanyEconomy.js';
+import { portDeparture } from '../src/engine/CrewDepartures.js';
+
+function employmentGame(){
+  const s=newTestGame();
+  s.day=168;
+  Object.assign(s.company.crew[1],{wage:80,baseWage:80,morale:50,loyalty:44});
+  Employment.labourDay(s);
+  assert.equal(s.company.crew[1].outsideOffer.firm,'marrow');
+  return s;
+}
+test('XN1 a five-year agreement rejects invalid rates and terms, pays via normal payroll and survives reload',()=>{
+  const s=newTestGame(), c=s.company.crew[1], before=s.dailyWages,old=c.wage;
+  for(const [w,y] of [[0,1],[400,0],[400,6],[400,2.5],[400.5,3],[2501,5],[Infinity,5]]){
+    assert.equal(s.offerSalary('flagship',1,w,y).ok,false);
+    assert.equal(c.wage,old);
+  }
+  assert.equal(s.offerSalary('flagship',0,300,1).ok,false);
+  assert.equal(s.offerSalary('flagship',9,300,1).ok,false);
+  const cash=s.company.cash;
+  assert.ok(s.offerSalary('flagship',1,300,5).ok);
+  assert.equal(s.company.cash,cash);
+  assert.equal(s.dailyWages,before-old+300);
+  const g=roundTrip(s);
+  assert.deepEqual(g.company.crew[1].employment,{start:1,end:1826,years:5,rate:300});
+  assert.equal(g.dailyWages,s.dailyWages);
+  const wages=g.stats.lifetime.wages;
+  play(g,1);
+  assert.equal(g.stats.lifetime.wages-wages,before-old+300);
+});
+test('XN2 renewal starts exactly two years out, cannot shorten a term, and rolls into monthly pay',()=>{
+  const s=newTestGame();
+  assert.ok(s.offerSalary('flagship',1,300,5).ok);
+  s.day=1095;
+  assert.ok(!s.offerSalary('flagship',1,305,5).ok);
+  s.day++;
+  assert.ok(!s.offerSalary('flagship',1,305,1).ok);
+  assert.ok(s.offerSalary('flagship',1,305,5).ok);
+  const c=s.company.crew[1];
+  assert.equal(c.employment.end,2921);
+  s.day=2921;
+  Employment.labourDay(s);
+  assert.equal(Employment.payReview(s,c).open,false);
+  assert.equal(s.crewDailyPay(c),305);
+  assert.ok(s.company.crew.includes(c));
+  assert.ok(s.offerSalary('flagship',1,320,1).ok);
+});
+test('XN3 a low counter leaves the request alive, a longer deal can retain a worker and clears both requests',()=>{
+  const s=roundTrip(employmentGame()),c=s.company.crew[1];
+  assert.match(s.employmentAlert(),/Mara/);
+  c.raiseAsk={day:s.day,amount:155};
+  const q=Employment.payReview(s,c);
+  const best=Employment.minimum(q,5);
+  assert.ok(best<Employment.minimum(q,1));
+  assert.match(s.offerSalary('flagship',1,best-1,5).message,/counters/);
+  assert.ok(c.outsideOffer&&c.raiseAsk);
+  assert.equal(c.wage,80);
+  assert.ok(s.offerSalary('flagship',1,best,5).ok);
+  assert.ok(!c.raiseAsk&&!c.outsideOffer);
+  assert.equal(c.wage,best);
+  assert.equal(s.employmentAlert(),null);
+});
+test('XN4 unanswered competing offers wait for port, pay from the real carrier account once, preserve identity and allow return',()=>{
+  const s=employmentGame(), c=s.company.crew[1],offer=c.outsideOffer;
+  const seed=c.appearance.seed;
+  const money=()=>employerAccount(s,'marrow').cash;
+  const before=money();
+  s.day=offer.due-1;
+  assert.equal(portDeparture(s,c,s.ship),null);
+  s.day++;
+  assert.ok(!s.offerSalary('flagship',1,500,3).ok);
+  assert.equal(portDeparture(s,c,{...s.ship,travelPlan:{to:'new-canaan'}}),null);
+  assert.equal(money(),before);
+  s.finishFlagshipDepartures();
+  s.finishFlagshipDepartures();
+  assert.equal(money(),before-offer.rate*7);
+  assert.equal(s.company.crew.length,3);
+  const g=roundTrip(s),r=g.crewDepartures.cases[0];
+  assert.equal(r.employer,'marrow');
+  assert.equal(r.person.appearance.seed,seed);
+  assert.equal(r.person.wage,offer.rate);
+  assert.equal(r.outcome,'placed');
+  assert.ok(!r.person.outsideOffer&&!r.person.employment);
+  g.ship.location=COMPANY_BY_ID.marrow.home;
+  assert.ok(!g.rehireCrew(r.id,'flagship').ok);
+  g.day+=28;
+  assert.ok(g.rehireCrew(r.id,'flagship').ok);
+  assert.equal(g.company.crew.at(-1).appearance.seed,seed);
+  assert.equal(g.crewDepartures.cases[0].person,null);
+});
+test('XN5 a carrier that cannot pay withdraws even after the player releases the worker',()=>{
+  const s=employmentGame();
+  assert.ok(s.offerSalary('flagship',1,0,0,true).ok);
+  const g=roundTrip(s);
+  assert.ok(g.company.crew[1].outsideOffer.accepted);
+  const {route,key}=COMPANY_CARRIERS.marrow;
+  g.demand[route].accounts[key]=10;
+  g.finishFlagshipDepartures();
+  assert.equal(g.company.crew.length,4);
+  assert.ok(!g.company.crew[1].outsideOffer);
+  assert.equal(employerAccount(g,'marrow').cash,10);
+});
+test('XN6 poaching is atomic, independent of voyage RNG and subject to cash, location and vacancy checks',()=>{
+  const s=newTestGame(), rng=s.rng.state;
+  const r=s.getRivalStaff().find(x=>x.firm.id==='keelbridge');
+  const offer={id:r.firm.id,token:r.token,wage:r.wage,years:4,target:'flagship'};
+  const before=employerAccount(s,offer.id).cash,cash=s.company.cash;
+  assert.equal(s.rng.state,rng);
+  for(const changes of [{target:'missing'},{wage:r.wage-1},{years:6},{token:0}]){
+    assert.ok(!s.poachStaff({...offer,...changes}).ok);
+    assert.equal(s.company.cash,cash);
+  }
+  s.company.cash=r.fee+r.bonus-1;
+  assert.ok(!s.poachStaff(offer).ok);
+  assert.equal(employerAccount(s,offer.id).cash,before);
+  s.company.cash=cash;
+  assert.ok(s.poachStaff(offer).ok);
+  const g=roundTrip(s);
+  assert.equal(employerAccount(g,offer.id).cash,before+r.fee);
+  assert.equal(g.company.cash,cash-r.fee-r.bonus);
+  assert.equal(g.company.crew.at(-1).appearance.seed,r.c.appearance.seed);
+  assert.equal(g.company.crew.at(-1).employment.years,4);
+  assert.ok(!g.poachStaff(offer).ok);
+  g.day+=90;
+  assert.ok(g.getRivalStaff().some(x=>x.firm.id===offer.id&&x.token!==r.token));
+  assert.ok(!g.poachStaff(offer).ok);
+});
+
+test('XN7 fleet captains and office employees keep their new salaries and pay scales still set a floor',()=>{
+  const s=newFleetCommandGame({shipCount:2});
+  const e=s.fleet[0],i=e.crew.indexOf(e.ship.captain);
+  const cash=s.company.cash;
+  assert.ok(s.offerSalary(e.id,i,600,5).ok);
+  assert.equal(s.company.cash,cash);
+  s.payScales.captain=700;
+  assert.equal(s.crewDailyPay(e.ship.captain,e),700);
+  const g=roundTrip(s);
+  assert.equal(g.fleet[0].ship.captain.employment.rate,600);
+  const {game}=newInstructorGame(),c=game.officeRoster().crew[1];
+  const wages=game.officeDailyCosts,rate=game.crewDailyPay(c);
+  assert.ok(game.offerSalary('office',1,500,2).ok);
+  assert.equal(game.officeDailyCosts,wages+500-rate);
+  assert.equal(roundTrip(game).officeRoster().crew[1].employment.rate,500);
+});
+
+test('XN8 old and corrupted contracts do not create phantom obligations or freeze recruiting',()=>{
+  const raw=newTestGame().toSave();
+  const [founder,c]=raw.company.crew;
+  c.employment={start:1,years:6,end:2191,rate:1};
+  c.outsideOffer={firm:'toString',day:1,due:15,rate:310};
+  founder.outsideOffer={firm:'marrow',day:1,due:15,rate:310};
+  raw.staffDesks={marrow:99999,'missing':12};
+  const g=GameSession.fromSave(raw);
+  assert.ok(!g.company.crew[1].employment&&!g.company.crew[1].outsideOffer&&!g.founder.outsideOffer);
+  assert.deepEqual(g.staffDesks,{});
+  delete raw.staffDesks;
+  assert.ok(GameSession.fromSave(raw).getRivalStaff().length>0);
+});
+
+test('XN9 contract buyouts fall with remaining service and the quoted severance is charged once',()=>{
+  const s=newTestGame(),c=s.company.crew[1];
+  assert.ok(s.offerSalary('flagship',1,300,5).ok);
+  assert.equal(s.severanceDays(c),18);
+  s.day+=365*4;
+  assert.equal(s.severanceDays(c),6);
+  const cash=s.company.cash;
+  assert.ok(s.dismissCrew(1).ok);
+  assert.equal(s.company.cash,cash-1800);
+  assert.ok(!s.crewDepartures.cases[0].person.employment);
+});
+
+test('XN10 new hires and signed people have protection from competing offers, not from wage arrears',()=>{
+  const s=newTestGame();
+  const c=s.company.crew[1];
+  Object.assign(c,{wage:80,baseWage:80,morale:50,loyalty:44,joinedDay:110});
+  s.day=168;
+  Employment.labourDay(s);
+  assert.ok(!c.outsideOffer);
+  c.joinedDay=1;
+  c.employment={start:1,years:1,rate:80,end:366};
+  Employment.labourDay(s);
+  assert.ok(!c.outsideOffer);
+  c.wageArrears={notice:168,owed:160};
+  assert.equal(portDeparture(s,c,s.ship),'arrears');
+});
+
+test('XN11 the wage counter responds to crew trust and employer reputation',()=>{
+  const s=employmentGame(),c=s.company.crew[1];
+  const low=Employment.payReview(s,c);
+  c.morale=90;
+  c.loyalty=90;
+  s.reputation=92;
+  const high=Employment.payReview(s,c);
+  assert.ok(high.ask<low.ask);
+  assert.ok(Employment.minimum(high,3)<Employment.minimum(low,3));
+  const wage=s.getRivalStaff().find(r=>r.firm.id==='keelbridge').wage;
+  s.reputation=2;
+  assert.ok(s.getRivalStaff().find(r=>r.firm.id==='keelbridge').wage>wage);
+});
+
 test('XF1 20 skills across 11 departments persist through rename, migration and malformed saves',()=>{
   const s=newTestGame();
   assert.equal(Object.keys(Prof.SUBJECTS).length,20);

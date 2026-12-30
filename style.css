@@ -2162,7 +2162,19 @@ button.ops-row:hover {border-color:var(--accent)}
 .file-badge,.file-level {display:inline-flex;align-items:center;gap:7px;font-size:.88rem;font-weight:bold;letter-spacing:.055em;text-transform:uppercase}
 .file-badge svg {shape-rendering:crispEdges}
 .file-level {color:#aec6dd;margin-left:8px;letter-spacing:.02em}
-.file-tabs {display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#2a4159}
+.pay-ticket,.pay-head {display:flex;align-items:center;gap:10px}
+.pay-ticket {justify-content:space-between;border-top:1px solid #34546e;padding:8px 0;flex-wrap:wrap}
+.pay-talk,.pay-bid {padding:12px;border:1px solid #365975;background:#0b2031;border-radius:6px;min-width:0;overflow-wrap:anywhere}
+.pay-bid {border-color:#d6ad55;color:#ffe39a;background:#24212a}
+.pay-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.pay-fields output,.pay-fields button {grid-column:1/-1}
+.pay-fields output {color:#90eacf;line-height:1.5}
+.pay-talk label {display:block;min-width:0}
+.pay-talk input,.pay-talk select {display:block;min-width:0;width:100%;margin-top:4px;min-height:42px}
+.pay-desk summary {cursor:pointer;color:#91d6ff;padding:10px 0}
+.rival-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px}
+.pay-head svg,.pay-head img {max-width:56px;flex-shrink:0}
+.file-tabs {display:grid;grid-template-columns:1.25fr 1fr .72fr 1.3fr 1.1fr;gap:1px;background:#2a4159}
 .file-tabs button {min-width:0;background:#12253a;color:#c0d7ef;min-height:44px;border:0;border-radius:0;padding:6px 2px;font-size:.94rem;letter-spacing:0}
 .crew-file .file-tabs button[aria-pressed=true],.crew-file .file-tabs button:hover {color:var(--dept);background:#071421;box-shadow:inset 0 -3px var(--dept)}
 .file-content {padding:14px 16px}

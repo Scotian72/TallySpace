@@ -1,3 +1,4 @@
+import { negotiations, payReview, minimum } from '../engine/Employment.js';
 import { MILL } from '../data/resourcePlan.js';
 import GameSession from '../engine/GameSession.js';
 import { safetyView } from '../engine/CrewSafety.js';
@@ -43,7 +44,8 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+    this.releaseOffers = releaseOffers;
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
@@ -1060,8 +1062,21 @@ export default class AutoplayBot {
 
   manageRaises(careful) {
     const s = this.session;
+    for(const {c,id,index,entry} of negotiations(s)){
+      if(!c.outsideOffer||c.outsideOffer.accepted||c.outsideOffer.due<=s.day)continue;
+      const terms=payReview(s,c,entry);
+      const wage=minimum(terms,3);
+      if(terms.blocker)continue;
+      const keep=careful && !this.releaseOffers && s.company.cash>this.reserve()+30*wage && (c.post||c.isCaptain||c.level>=3);
+      const result=s.offerSalary(id,index,wage,3,!keep);
+      this.act(keep?'RETAIN':'LET_GO',result);
+      if(result.ok){
+        const key=keep?'retained':'releasedToRivals';
+        this.report[key]=(this.report[key]??0)+1;
+      }
+    }
     [...s.company.crew].forEach((c) => {
-      if (!c.raiseAsk) return;
+      if (!c.raiseAsk||c.outsideOffer?.accepted) return;
       const i = s.company.crew.indexOf(c);
       const agree = careful && s.company.cash > 25000 && (Boolean(c.post) || c === s.ship.captain || c.characterId || (c.raiseRefusals ?? 0) >= 2);
       this.act(agree ? 'RAISE_YES' : 'RAISE_NO', s.answerRaise(i, agree));

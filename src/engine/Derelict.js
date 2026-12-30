@@ -462,7 +462,7 @@ export function evacuationPlan(s) {
   party.sort((a, b) => Number(!!b.isPartner) - Number(!!a.isPartner));
   const spaces = Math.max(0, s.ship.maxCrew - s.company.crew.length + Number(displaced >= 0));
   const released = party.slice(spaces);
-  const severance = released.reduce((sum, c) => sum + c.wage * 3, 0);
+  const severance = released.reduce((sum, c) => sum + c.wage * s.severanceDays(c), 0);
   return { displaced, returning: party.slice(0, spaces), released, severance };
 }
 

@@ -271,7 +271,7 @@ function applyFleetEffects(s, entry, fx, ctx, rec) {
   if (fx.dismiss) {
     const c = byName(ctx[fx.dismiss]);
     if (c && c !== captain && !c.dismissAtBerth) {
-      const severance = s.crewDailyPay(c, entry) * F.severanceDays;
+      const severance = s.crewDailyPay(c, entry) * s.severanceDays(c,F.severanceDays);
       spend(s, entry, severance, 'otherExpense');
       if (atFrontierWithoutPort(s, entry)) {
         c.dismissAtBerth = true;

@@ -81,7 +81,7 @@ import { berthValue, clearSoldCraft, flightCrewBlocker, stowedCraft } from './Ha
 import { isAirborne, wingDepartureBlocker, wingPostingBlocker } from './CarrierWing.js';
 import { destinationAccess, notePort } from './Contacts.js';
 import { applicantNames } from './CrewHiringBoard.js';
-import { departureReason, moraleDeparture } from './CrewDepartures.js';
+import { portDeparture, departureReason, moraleDeparture } from './CrewDepartures.js';
 import * as Circuits from './FreightCircuits.js';
 import { remotePatrol } from './RaidResponse.js';
 import { checkIn, itineraryOrder, normalizeDispatch, pendingStops } from './DispatchItinerary.js';
@@ -1034,7 +1034,7 @@ export function renameFleetShip(s, entryId, name) {
 function layOffShipCrew(s, ship, crew, id, payAvailable, reason) {
   let remaining = payAvailable;
   for (const person of crew) {
-    const severance = dailyPay(s, person, ship, id) * F.severanceDays;
+    const severance = dailyPay(s, person, ship, id) * s.severanceDays(person,F.severanceDays);
     const paid = Math.min(remaining, severance);
     remaining -= paid;
     addWageDebt(person, s.day, severance - paid);
@@ -1148,7 +1148,7 @@ export function getFleetSaleQuote(s, entry, { surrender = false, retain = null, 
     : entry.crew.filter(({ name }) => Array.isArray(retain) && retain.includes(name));
   const retained = movers.map(({ name }) => name);
   const laidOff = entry.crew.filter((crew) => !movers.includes(crew));
-  const severance = laidOff.reduce((a, c) => a + dailyPay(s, c, entry.ship, entry.id) * F.severanceDays, 0);
+  const severance = laidOff.reduce((a, c) => a + dailyPay(s, c, entry.ship, entry.id) * s.severanceDays(c,F.severanceDays), 0);
   const payrollSaving = Watches.wages(entry.ship) + crewPay(s, entry) - movers.reduce((sum, crew) =>
     sum + dailyPay(s, { ...crew, post: null }, s.ship), 0);
   const duty = yardDutyBlocker(s, entry, !dismantle);
@@ -1304,7 +1304,7 @@ function crewDay(s, entry, mods, docked, alongsidePort) {
     const safety = safetyUpdate(c, s.day);
     safetyUpdateLines(c, { ...safety, leaves: alongsidePort && safety.leaves }, ship.location, s.day).forEach((line) => report(s, entry, line));
     moraleDeparture(s, c, alongsidePort, modValue(personal, 'quitMult'));
-    const reason = alongsidePort && !isAirborne(ship, c.name) ? departureReason(c, s.day, !systemById[ship.location].wild) : null;
+    const reason = alongsidePort && !isAirborne(ship, c.name) ? portDeparture(s,c,ship) : null;
     if (reason) {
       if (reason !== 'retired') s.stats.crewQuit += 1;
       s.recordCrewDeparture(c, ship, reason);
@@ -1971,7 +1971,7 @@ export function finishFleetDepartures(s, entry) {
   if (ship.travelPlan || !atDisembarkationPort(s, entry) || maybeMissedWageTheft(s, entry)) return;
   const headcount = entry.crew.length;
   entry.crew = entry.crew.filter((person) => {
-    const reason = departureReason(person, s.day, !systemById[ship.location].wild);
+    const reason = isAirborne(ship,person.name) ? null : portDeparture(s,person,ship);
     if (!reason) return true;
     s.recordCrewDeparture(person, ship, reason);
     if (reason !== 'retired') s.stats.crewQuit += 1;

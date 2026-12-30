@@ -198,8 +198,8 @@ export const FLEET_CALLS = [
     title: 'Captain Wants Someone Off',
     text: ({ ctx }) => `${ctx.captain} wants ${ctx.crewA} off the ${ctx.ship} at the next port: ${ctx.reason}. ${ctx.crewA} says the captain has had it in for them since day one.`,
     options: [
-      { label: 'Back the captain', hint: '3 days\' severance', rec: ['careful', 'bold', 'principled'], effects: { dismiss: 'crewA', morale: -2 },
-        text: ({ ctx }) => `${ctx.crewA} collects three days' pay and leaves the ship at the next port. ${ctx.captain}'s orders carry a little more weight now.` },
+      { label: 'Back the captain', hint: 'Severance plus any remaining contract premium', rec: ['careful', 'bold', 'principled'], effects: { dismiss: 'crewA', morale: -2 },
+        text: ({ ctx }) => `${ctx.crewA} collects severance and leaves the ship at the next port. ${ctx.captain}'s orders carry a little more weight now.` },
       { label: 'Give them a final warning', effects: { moraleOf: { who: 'crewA', amount: 6 } },
         text: ({ ctx }) => `${ctx.crewA} stays on a final warning. ${ctx.captain} acknowledges the order and says nothing else.` }
     ]
