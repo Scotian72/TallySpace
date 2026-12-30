@@ -106,6 +106,8 @@ Keeping nine drums back saved money in this group but added seven shortage days.
 
 The full run passed 1,100 of 1,100 tests. A profile test initially mistook text inside an encoded PNG for a numeric error. It now checks the rendered markup separately from the image payload.
 
+- After the final lighting render, all 27 focused tests passed. All 70 ship and flight-deck PNGs decoded to distinct complete images. Six red-alert images use 4,096 lighting samples per pixel and the other 62 main hull images use 12,288. The resolution is 256 × 132 in both cases.
+- In the standalone flight manual, all 68 combinations of hull and light, the mount readouts and the Petrel to Mothlight comparison worked at 320, 390 and 1,280 CSS pixels. The three extracted file contents were checked against the originals.
 - The fitting sweep ran 1,054 individual substitutions on the 17 base frames, yielding 918 distinct layouts. All 38 rejected trials had at least one mechanically valid one-part alternative. Affordability, yards and clearance are separate checks.
 - Offline Chrome covered the opening, founder portraits, inspection, fitting, persistent drafts, contract comparisons, refits, insignia, carrier recall and colony controls. The narrowest checks used 320 CSS pixels. These were browser viewports on a PC. Physical phone controls remain unverified.
 - Run `node tools/run-tests.mjs` for the full suite or `node tools/run-tests.mjs --suites=DK,LR,ASX` for the focused checks. `DOCK_REPORT=1` and `BLOCKADE_REPORT=1` print the fitting and isolation results.
