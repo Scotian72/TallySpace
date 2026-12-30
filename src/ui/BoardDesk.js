@@ -80,7 +80,7 @@ export function boardDesk(s,esc,opened){
         <div class="board-stats">${stat('Pay now',money(q.cash))}${stat('Hull credit',money(q.assets))}${stat('Cash left',money(a.cash-q.cash))}${q.weekly?stat('Financed',money(q.deferred))+stat(q.mode==='bank'?'Total loan / wk':'Note / wk',money(q.weekly)):''}</div>
         <p>${q.mode==='note'?'Includes 8% interest over 26 weeks. ':''}${q.mode==='silent'?'They keep their post and dividends and waive future votes.':q.mode==='partial'?'Both owners stay. You gain ten percentage points.':esc(p.name)+' leaves. Flagship crew · '+q.left+' (minimum '+s.ship.minCrew+').'+(q.ships.length?' Joining the new firm · '+q.going+'.':'')}</p>
         <p>Estimated crew wages · ${money(q.payroll)}/day excluding bulk watches and shore staff.</p>
-        ${q.pay?`<p>New operator · ${q.relief} relief hands · ${money(q.pay)}/day including overhead. Cash covers ${Math.max(0,Math.floor(q.cash/q.pay))} days before fuel, repairs or earnings.</p>`:''}
+        ${q.pay?`<p>New operator · ${q.appointments} outside captain hires · ${q.relief} relief hands · ${money(q.pay)}/day including overhead. Cash covers ${Math.max(0,Math.floor(q.cash/q.pay))} days before fuel, repairs or earnings.</p>`:''}
         ${q.short.length?`<p class="bad">${esc(q.short.join(' · '))}</p>`:''}
         <p>${esc(q.blocker??'Offer valid today. Your partner may counter.')}</p>
         ${btn('sign',q.token,q.mode==='force'?'Enforce settlement':'Submit binding offer',!!q.blocker)}</article>`:''}

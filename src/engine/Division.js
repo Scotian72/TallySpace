@@ -1,4 +1,5 @@
 import { wages as watchWages } from './ShipCompanies.js';
+import { organize,atSea,boats,recruit } from './Breakaways.js';
 import { FORGE } from '../data/forge.js';
 import { operatorHullLimit } from '../data/fleetCommand.js';
 import { SHIP_CLASSES } from '../data/shipyard.js';
@@ -50,12 +51,19 @@ export function rollCall(s,selected,heads,hostile=false) {
   return choices;
 }
 
-export function divisionPayroll(ships,people){
+export function divisionPayroll(s,ships,people){
   const hired=people.filter(t=>t.choice==='follow');
   const minimum=ships.reduce((n,e)=>n+e.ship.minCrew,0);
-  const relief=Math.max(0,minimum-1-hired.length);
+  const names=s.reservedCrewNames();
+  let salaries=0;
+  const appointments=ships.slice(1+hired.length);
+  for(const e of appointments){
+    const c=recruit(s,'CD-'+s.crewDepartures.next,e.id,s.ship.location,names);
+    names.add(c.name);salaries+=c.wage;
+  }
+  const relief=Math.max(0,minimum-1-hired.length-appointments.length);
   const wages=ships.reduce((sum,e)=>sum+watchWages(e.ship),0)+hired.reduce((v,t)=>v+t.c.wage,0)+relief*FORGE.wage;
-  return {relief,pay:ships.length?wages+45:0};
+  return {relief,pay:wages+salaries+45*ships.length,appointments:appointments.length};
 }
 
 export function recordSplit(s,q,person,record){
@@ -94,7 +102,7 @@ export function recordSplit(s,q,person,record){
     const hulls=Fleet.serializeFleet({fleet:ships});
     const value=ships.reduce((n,e)=>n+tradeInValue(e.ship,s.day),0);
     const sum=key=>ships.reduce((n,e)=>n+(e.ship[key]??0),0);
-    const {pay}=divisionPayroll(ships,people);
+    const pay=q.pay;
     const stats={cargoCapacity:sum('cargoCapacity'),fuelCapacity:sum('fuelCapacity'),dailyFuel:Math.max(1,sum('dailyFuelConsumption')),fuelUse:1};
     for(const e of ships){
       clearSoldCraft(s,e);clearRecoveryHull(s,e.id);
@@ -115,8 +123,9 @@ export function recordSplit(s,q,person,record){
     person.forgeAccount.used+=value+q.cash;
     Object.assign(record,{outcome:'owner',settled:s.day,willing:false,nextSearch:null});
     s.forge.firms.unshift(f);
+    organize(s,f);
     recordPosting(s,person,s.ship,'Opened '+name+' with '+ships.length+' ships');
-    log(s,name+' takes '+ships.map(e=>e.ship.name).join(', ')+' and '+money(q.cash)+' in operating cash. Payroll and overhead '+money(pay)+'/day.');
+    log(s,name+' takes '+ships.map(e=>e.ship.name).join(', ')+' and '+money(q.cash)+' in operating cash. Payroll and overhead '+money(f.spin.pay)+'/day.');
   }
   s.reconcileCharacters();
   if(movers.length)log(s,movers.length+' stayed with you and moved to the flagship.');
@@ -129,8 +138,9 @@ export function dealTerms(s,f,mode){
   const price=alliance?2000:Math.ceil(asset*share/100*(control?1.05:f.share===60?1:1.12));
   const count=f.spin?.hulls.length??1;
   const title=!alliance&&!control&&f.spin?.hulls.some(h=>!cleanStoredFleetShip(h));
-  const problem=s.board.veto>s.day&&!alliance?'Expansion blocked by an ownership vote.':f.closed?'Firm closed.':f.run?'Wait for settlement of the shipment.':
-    f.offer&&s.ship.activeContract?.id===f.offer.id?'Resolve the existing freight obligation.':
+  const problem=s.board.veto>s.day&&!alliance?'Expansion blocked by an ownership vote.':f.closed?'Firm closed.':atSea(f)?'Wait for shipments to settle.':
+    !alliance&&!control&&f.spin&&boats(f).some(b=>b.next>s.day&&b.last&&b.reason.startsWith('Returning'))?'Wait for the ships to return to the yard.':
+    boats(f).some(b=>b.offer&&s.ship.activeContract?.id===b.offer.id)?'Resolve the existing freight obligation.':
     alliance&&f.alliedUntil>=s.day?'Alliance active.':control&&f.share>=60?'Already a subsidiary.':
     inDefault(s)||s.getWageArrears().total?'Resolve default and crew claims first.':
     !alliance&&!control&&(s.ship.location!==f.home||s.ship.travelPlan)?'Dock at their home port.':
@@ -161,11 +171,11 @@ export function corporateDeal(s,key){
       classId:f.hull,value:f.price,ageYears:f.age,day:s.day,registry:'FG-'+f.id})];
   expense(s,q.price+f.debt);credit(r.person,q.price);
   if(f.cash>0){s.company.cash+=f.cash;s.trackFinance({income:f.cash});}else expense(s,-f.cash);
-  f.recovered=f.debt;f.cash=0;f.closed=s.day;f.reason='Merged';f.offer=null;
+  f.recovered=f.debt;f.cash=0;f.closed=s.day;f.reason='Merged';for(const b of boats(f))b.offer=null;
   releaseDivision(s,f);
   Object.assign(r,{outcome:'moved',settled:s.day,nextSearch:s.day+21,willing:true,sighting:{port:f.home,day:s.day}});
   for(const ship of ships){
-    ship.integrity=Math.min(ship.integrity,Math.max(1,f.condition));
+    ship.integrity=Math.max(1,f.spin?ship.integrity:Math.min(ship.integrity,f.condition));
     ship.compartments.hull=ship.integrity;
     const e=Fleet.addUnberthedShip(s,ship);
     e.reports=[];

@@ -37,7 +37,7 @@ import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { DEPARTMENTS, suitability } from '../engine/Professions.js';
 import { dossier, captainPlan, summary as crewSpecialty, profileLink as crewFileLink } from './Dossier.js';
 import { newApplication } from '../engine/Forge.js';
-import { forgeDesk } from './ForgeDesk.js';
+import { forgeDesk, rivalNotice } from './ForgeDesk.js';
 import { securityAlert } from './SecurityDesk.js';
 import { dispatchDesk, mailMatch, mailShortcut, witnessAlert } from './DispatchDesk.js';
 import { requestDesk, requestBanner, riskNote } from './RequestDesk.js';
@@ -2815,7 +2815,7 @@ export default class UIController {
     </section>` : '';
     const recent = s.company.eventLog.slice(0, 8).map((line) => `<li>${esc(line)}</li>`).join('');
     this.el('panel-bridge').innerHTML = `
-      ${boardNotice(s,esc)}${legacyNotice(s,esc)}${cargoNotice(s,esc)}${crateNotice(s,esc)}${streetNotice(s,esc)}${accordNotice(s,esc)}
+      ${rivalNotice(s,esc)}${boardNotice(s,esc)}${legacyNotice(s,esc)}${cargoNotice(s,esc)}${crateNotice(s,esc)}${streetNotice(s,esc)}${accordNotice(s,esc)}
       ${s.comms.enabled || s.fleet.length || s.outposts.project ? `<nav class="controls ops-links" aria-label="Bridge sections">
         ${mailShortcut(s,esc)}
         <button class="btn-secondary" data-action="hq-jump" data-arg="bridge-navigation">Region map ↓</button>

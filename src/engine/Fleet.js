@@ -163,7 +163,7 @@ export const fleetDockFees = (s) => s.fleet.reduce((sum, e) => sum + (e.ship.tra
 export const fleetValue = (s) => s.fleet.reduce((sum, e) => sum + tradeInValue(e.ship, s.day)
   + (e.ship.hangar ? berthValue(fleetView(s, e)) : 0), 0);
 
-function newEntry(s, ship, preservedId = null) {
+export function newEntry(s, ship, preservedId = null) {
   s.fleetNextId = s.fleetNextId ?? 1;
   Object.assign(ship, { captain: null, crewCount: 0, activeContract: null, travelPlan: null, operationMode: 'NORMAL', jumps: ship.jumps ?? 0 });
   return {

@@ -53,7 +53,7 @@ export function proposal(s,mode,ids=[],discount=0){
   const continuing=mode==='partial'||mode==='silent';
   const left=continuing?s.company.crew.length:s.company.crew.length-Number(aboard)+moved-people.filter(t=>t.row.id==='flagship'&&t.choice!=='stay').length;
   const going=people.filter(t=>t.choice==='follow').length;
-  const {pay,relief}=divisionPayroll(ships,people);
+  const {pay,relief,appointments}=divisionPayroll(s,ships,people);
   const short=[];
   const departing=new Set(people.filter(t=>t.choice!=='stay').map(t=>t.c));
   const roster=s.company.crew.filter(c=>(continuing||c!==p)&&!departing.has(c)).concat(people.filter(t=>t.choice==='transfer').map(t=>t.c));
@@ -83,6 +83,7 @@ export function proposal(s,mode,ids=[],discount=0){
     mode==='walk'&&ships.length!==s.fleet.length?'Include every secondary hull when selling your interest.':
     reason??(split&&(!s.hasShipyard(s.ship.location)||s.forge.firms.filter(f=>!f.closed).length>=FORGE.maxOperators)?
       'Need an operating yard and an open Forge licence.':
+    split&&1+going>ships.reduce((sum,e)=>sum+e.ship.maxCrew,0)?'More followers than bunks. Retain some crew or include another ship.':
     split&&overleveraged?'The Forge refuses to release collateral. Keep 35% equity in the remaining hulls.':
     split&&cash<FORGE.reserve?'Transfer fewer assets or raise cash. The new company needs '+money(FORGE.reserve)+' to operate.':
     split&&ships.every(e=>e.ship.cargoCapacity<10)?'Include a hull with freight capacity for ten units.':
@@ -95,7 +96,7 @@ export function proposal(s,mode,ids=[],discount=0){
     discount===15&&p.loyalty>=95&&s.legacy.score>5&&b.pressure<15;
   const token=String(hashString(JSON.stringify([s.day,b.stake,b.pressure,mode,ids,discount,cash,weekly,price,a.net,
     payroll,pay,short,people.map(t=>[keyOf(t.c),t.c.name,t.choice]),consent,b.refusals])));
-  return {mode,ids,discount,price,assets,ships,weekly,cash,deferred,left,going,people,blocker,consent,token,stake,payroll,short,pay,relief};
+  return {mode,ids,discount,price,assets,ships,weekly,cash,deferred,left,going,people,blocker,consent,token,stake,payroll,short,pay,relief,appointments};
 }
 
 function sign(s,q){

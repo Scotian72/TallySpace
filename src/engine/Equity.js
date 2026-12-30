@@ -57,7 +57,7 @@ export function restoreBoard(s,raw){
 }
 
 export function operatorValue(f){
-  return Math.max(0,f.cash+Math.floor(f.price*f.condition/100)-Math.ceil(f.debt));
+  return Math.max(0,f.cash+Math.floor((f.price+(f.spin?.capex??0))*f.condition/100)-Math.ceil(f.debt));
 }
 export function appraisal(s) {
   const q=computeNetWorth(s);

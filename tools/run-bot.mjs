@@ -243,6 +243,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
     if(r.security.copies||process.env.BOT_SECURITY==='1')console.log('  Security',JSON.stringify(r.security));
     if(r.mail.delivered||process.env.BOT_MAIL==='1')console.log('  Mail',JSON.stringify(r.mail));
     if(r.ownership.share!==100||r.ownership.handovers||r.ownership.divisions)console.log('  Ownership',JSON.stringify(r.ownership));
+    if(r.forge.breakawayShips||r.forge.shipsBought)console.log('  Breakaway hulls · active',r.forge.breakawayShips,'purchased',r.forge.shipsBought);
     if(r.forge.started||process.env.BOT_FORGE==='1')console.log('  Forge',JSON.stringify(r.forge));
     if(Object.values(r.responses).some(Boolean))console.log('  Requests',JSON.stringify(r.responses));
     if(r.familyHires||r.referrals||r.followed)console.log("  Ties · family hires",r.familyHires,"referrals",r.referrals,"followed",r.followed);

@@ -31,7 +31,9 @@ export function finalizeBotReport(report, session) {
   report.security={...session.watch.stats};
   report.mail={delivered,late,fees,launched};
   const firms=session.forge.firms;
-  report.forge={started:firms.length,closed:firms.filter(f=>f.closed).length};
+  report.forge={started:firms.length,closed:firms.filter(f=>f.closed).length,
+    breakawayShips:firms.reduce((n,f)=>n+(f.closed?0:f.spin?.boats?.length??0),0),
+    shipsBought:firms.reduce((n,f)=>n+(f.spin?.growth??0),0)};
   for(const k of ['invested','dividends','won','lost','brokered','brokerNet'])
     report.forge[k]=firms.reduce((sum,f)=>sum+f[k],0);
   const { company, ship } = session;

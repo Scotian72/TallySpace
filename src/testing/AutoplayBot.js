@@ -1207,9 +1207,9 @@ export default class AutoplayBot {
       const desk=forgeView(s);
       const a=desk.applications.find(x=>!x.blocker&&s.company.cash>this.reserve()+x.stake+10000);
       if(a)this.act('FORGE_BACK',s.forgeAction('back',a.key));
-      for(const {f,blocked,odds} of desk.firms){
-        if(!f.offer||blocked||s.company.cash<this.reserve()+f.offer.fee||odds<82)continue;
-        this.act('FORGE_HIRE',s.forgeAction('hire',f.id+'|'+f.offer.id));
+      for(const {f,ships} of desk.firms)for(const {b,blocked,odds} of ships){
+        if(!b.offer||blocked||s.company.cash<this.reserve()+b.offer.fee||odds<82)continue;
+        this.act('FORGE_HIRE',s.forgeAction('hire',f.id+'|'+b.offer.id));
       }
     }
     if(this.exerciseFamily&&!this.report.familyHires&&!s.ship.travelPlan&&s.hasOpenBunk()){
@@ -1509,6 +1509,11 @@ export default class AutoplayBot {
     const repairRate = s.getRepairQuote('HULL').costPerPoint;
     const policy = this.workPolicy;
     const board = policy === 'public' ? [...s.contractBoard.contracts] : [...s.contractBoard.contracts, ...s.getCommissionOffers()];
+    if(this.competeForge){
+      const bids=forgeView(s).firms.flatMap(x=>x.ships).filter(x=>x.bid&&!x.blocked&&x.bid.origin===s.ship.location)
+        .map(x=>x.bid).filter(c=>(!destination||c.destination===destination)&&!s.getContractBlocker(c));
+      if(bids.length)return bids.sort((a,b)=>b.payout-a.payout)[0];
+    }
     if (this.compareTerms) board.push(...s.getCommissionOffers(true).filter(c=>c.commission.fullOnly));
     const scored = board
       .filter(c => !this.excludeContracts?.includes(c.type))

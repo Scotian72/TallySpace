@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.69.** [Ownership and succession](docs/PARTNERSHIP.md). Run `node tools/run-tests.mjs --suites=OJ,GL,XZ`, the full suite and both `tools/test-partnership*.mjs` simulations. Keep titles and crew identities unique between player ships, active Forge firms and ship recovery. Recompute settlement quotes at signature. Use fresh careers and staged fleet tests separately.
+**Current build, v3.7.70.** [Breakaway fleets](docs/BREAKAWAYS.md). Test `node tools/run-tests.mjs --suites=BV,OJ,XZ`, the full suite and the two long-run scripts linked in the notes. Each title has one crew register and a separate offer or journey. Keep expenses and purchases reconciled with the common treasury. Preserve existing carrier and paid convoy saves.
+
+**v3.7.69.** [Ownership and succession](docs/PARTNERSHIP.md). Run `node tools/run-tests.mjs --suites=OJ,GL,XZ`, the full suite and both `tools/test-partnership*.mjs` simulations. Keep titles and crew identities unique between player ships, active Forge firms and ship recovery. Recompute settlement quotes at signature. Use fresh careers and staged fleet tests separately.
 
 **v3.7.61.** [Generations and Legacies](docs/GENERATIONS.md). Use `node tools/run-tests.mjs --suites=GL,NGD,DR` and the full suite. Keep personnel IDs stable across transfers and reloads. Graduates enter the existing employment ledger once. When reproducing the long careers, use separate output folders for each strategy.
 

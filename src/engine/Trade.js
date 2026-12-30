@@ -162,7 +162,8 @@ export function quote(s, station, good, qty, side, startingStock) {
 export const holdUsed = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.qty, 0)
   + (Street.carrying(s)?1:0) + Rings.space(s) + (Bonded.aboard(s)?.qty??0) + (s.getMiningCargo?.() ?? 0) + (s.getExpeditionFuelCargo?.() ?? 0) + (s.getCustodyCargo?.() ?? 0) + (s.getCrewPodCargo?.() ?? 0);
 export const holdValueAtCost = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.cost, (Bonded.aboard(s)?.cost??0)+(Rings.crate(s)?.cost??0));
-export const usesCargo = (contract) => !!CONTRACT_TYPES[contract?.type]?.usesCargo;
+export const usesCargo = (contract) => !!CONTRACT_TYPES[contract?.type]?.usesCargo ||
+  !!(contract?.type==='Emergency Delivery' && contract.id?.startsWith('FG-') && contract.cargoUnits>0);
 // A cargo job takes part of the hold.
 export function reservedFor(s, contract) {
   if (!usesCargo(contract)) return 0;
