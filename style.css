@@ -2502,6 +2502,15 @@ button.ops-row:hover {border-color:var(--accent)}
 .duty-review summary{padding:.8rem 0;color:#ffd994;cursor:pointer;font-weight:bold}
 .duty-review small,.duty-terms small{display:block;color:#b3ccda;line-height:1.45}
 .duty-terms input[type=checkbox]{width:24px;min-height:24px;accent-color:#64dfcd}
+.cover-receipt{margin:.75rem 0;padding:.65rem;background:#0b2033;border-left:3px solid #f5b376;line-height:1.4}
+.cover-receipt b,.cover-receipt small{display:block;color:#abd8e3}
+#accord-cover{border-top:3px solid #e8ae69;background:#142c40;margin:.4rem 0 .8rem}
+#accord-cover summary{padding:.8rem;color:#ffce8c;font-weight:bold;cursor:pointer}
+.supply-cover{padding:.2rem .8rem .8rem}
+.supply-cover article{margin:.5rem 0;background:#0c2033;padding:.7rem;border-left:3px solid #4a9eae}
+.supply-cover h4{margin:1rem 0 .45rem;color:#80ece2}
+.supply-cover small{display:block;color:#bcd1e1;line-height:1.45;margin:.32rem 0}
+.supply-cover strong{color:#f6ce86;font-size:.9rem}
 .duty-layout button{width:100%;margin-top:.35rem}
 .duty-captain{border-color:#c89662;margin-bottom:.6rem}
 #accord-desk .duty-book .loss b{color:#ff9c88}

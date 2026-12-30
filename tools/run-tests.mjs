@@ -21261,6 +21261,163 @@ test('RVA8 spare loads never override a no-freight policy',()=>{
  play(s,7);assert.equal(s.accords.watch.extraDone,0);
 });
 
+import * as Cover56 from '../src/engine/SupplyCover.js';
+const budget56={...limits54,limit:8000,repairs:95000};
+function dock56(seed=50100){
+ const s=newFleetCommandGame({seed,shipCount:3,hulls:['warden','mule']});
+ const [e,r]=s.fleet;
+ s.day=29;e.ship.location=s.ship.location='arclight-yard';r.ship.location='hollow-drift';
+ s.accords=structuredClone(line53().accords);
+ assert.ok(s.accordDuty('assign',e.id,budget56).ok);
+ return {s,e,r};
+}
+function hire56(s){
+ const b=Cover56.bids(s,s.accords.watch)[0];
+ assert.ok(b);
+ assert.ok(s.accordDuty('hireCover',b.id+'/'+b.fee+'/'+s.accords.deal.open).ok);
+ return b;
+}
+test('RCVY1 an overhaul retains the agreement, relief takes one lot, the regular ship resumes',()=>{
+ let {s,e,r}=dock56();
+ assert.ok(s.accordDuty('overhaul',e.id).ok);
+ assert.equal(s.accords.watch.repair,11355);
+ assert.equal(s.accords.watch.used,11355);
+ assert.ok(headquartersView(s).decisions.some(d=>d.label==='Review cover'));
+ assert.ok(s.accordDuty('relief',r.id).ok);
+ assert.equal(s.getOtherRegularDuty(r.id),'Supply relief');
+ assert.ok(!s.accordDuty('release',e.id).ok);
+ assert.ok(!s.accordAction('exit',buyer53).ok);
+ play(s,1);s=roundTrip(s);
+ assert.equal(s.accords.order.carrier,r.id);
+ assert.ok(!s.accordDuty('cancelCover',r.id).ok);
+ assert.ok(!s.accordAction('deliver',buyer53).ok);
+ play(s,4);s=roundTrip(s);
+ assert.ok(s.accords.watch.returning);
+ play(s,3);
+ const w=s.accords.watch;
+ assert.equal(w.relieved,1);assert.equal(w.hired,0);assert.equal(w.cover,null);
+ assert.equal(w.delivered,1);assert.ok(w.reliefFuel>0);
+ assert.ok(s.getFleetShip(r.id).orders.hold);
+ assert.equal(s.getFleetShip(e.id).ship.overhauledDay,33);
+ play(s,6);assert.equal(s.accords.order.carrier,e.id);
+});
+test('RCVY2 paid carrier withdraws actual stock and draws one buyer payment after save and load',()=>{
+ let {s,e}=dock56();const b=hire56(s);
+ const stock=s.market.stations['hollow-drift'].salvage.stock;
+ const cash=s.company.cash;
+ assert.equal(s.accords.watch.coverFees,0);
+ s=roundTrip(s);play(s,1);
+ assert.ok(s.market.stations['hollow-drift'].salvage.stock<=stock-12);
+ const charge=s.accords.order.cost+b.fee;
+ assert.ok(s.company.cash<=cash-charge);
+ assert.equal(s.accords.watch.coverFees,b.fee);
+ assert.equal(s.accords.watch.outbound,0);
+ assert.ok(!s.accordDuty('release',e.id).ok);
+ s=roundTrip(s);const w=s.accords.watch;
+ assert.equal(w.cover.spent,charge);
+ play(s,2);assert.equal(w.cover,null);
+ assert.equal(w.hired,1);assert.equal(w.outbound,5424);
+ assert.equal(w.hireStock,charge-b.fee);
+ Duty54.reconcile(s);assert.equal(w.outbound,5424);
+ assert.equal(s.accords.lines[buyer53].won,3);
+});
+test('RCVY3 failed outside cover refunds the customer but costs the operator stock, fee and trust',()=>{
+ let {s}=dock56(50113);
+ const b=hire56(s);play(s,1);s=roundTrip(s);
+ const w=s.accords.watch;
+ assert.ok(w.cover.failed);
+ play(s,6);assert.equal(w.cover,null);
+ assert.equal(w.outbound,0);assert.equal(w.hired,0);
+ assert.equal(w.coverFees,b.fee);assert.ok(w.hireStock>0);
+ assert.equal(w.missed,1);assert.equal(s.accords.deal.strikes,1);
+ assert.equal(s.accords.lines[buyer53].trust,0);
+});
+test('RCVY4 owner can cancel before loading, stale prices and double assignments fail',()=>{
+ const {s,e,r}=dock56();const b=hire56(s);
+ const c=s.accords.watch.cover;
+ const cash=s.company.cash;
+ assert.ok(!s.accordDuty('relief',r.id).ok);
+ assert.ok(s.accordDuty('cancelCover',c.entry).ok);
+ assert.equal(s.company.cash,cash);
+ assert.ok(!s.accordDuty('hireCover',b.id+'/1/29').ok);
+ assert.ok(!s.accordDuty('relief',e.id).ok);
+ assert.ok(s.accordDuty('relief',r.id).ok);
+ assert.ok(s.accordDuty('cancelCover',r.id).ok);
+ assert.ok(r.orders.hold);assert.equal(s.accords.watch.cover,null);
+});
+test('RCVY5 both the yard and outside bids enforce limits before money or stock moves',()=>{
+ const {s,e}=dock56();const w=s.accords.watch,b=Cover56.bids(s,w)[0];
+ const cash=s.company.cash;
+ assert.ok(s.accordDuty('budget',e.id,{...budget56,limit:0,repairs:0}).ok);
+ assert.ok(!s.accordDuty('overhaul',e.id).ok);
+ assert.ok(!s.accordDuty('hireCover',b.id+'/'+b.fee+'/29').ok);
+ assert.equal(s.company.cash,cash);assert.ok(!e.ship.yardWork);
+ assert.ok(s.accordDuty('budget',e.id,budget56).ok);
+ hire56(s);s.accordDuty('budget',e.id,{...budget56,floor:cash});
+ play(s,1);assert.ok(!s.accords.order);assert.equal(w.coverFees,0);
+ assert.match(w.note,/reserve/);
+});
+test('RCVY6 a second ship cannot be commandeered from another berth or under approval-only authority',()=>{
+ const {s,e,r}=dock56();
+ r.orders.authority='approval';assert.ok(!s.accordDuty('relief',r.id).ok);
+ r.orders.authority='independent';r.ship.location=e.ship.location;
+ assert.ok(!s.accordDuty('relief',r.id).ok);
+ assert.ok(!s.serviceHull(e.id,'lay-up').ok);
+});
+test('RCVY7 a forged subcontract cannot leave a payable shipment in the save',()=>{
+ const {s}=dock56();hire56(s);play(s,1);
+ s.accords.watch.cover.firm='unknown';
+ const g=roundTrip(s);
+ assert.equal(g.accords.order,null);assert.equal(g.accords.watch.cover,null);
+ assert.equal(g.accords.watch.hired,0);
+});
+test('RCVY8 first trip to collect cargo can earn positioning income without inventing a completed return',()=>{
+ const {s,e}=dock56();s.accordDuty('overhaul',e.id);hire56(s);play(s,7);
+ const w=s.accords.watch;
+ assert.ok(w.positionIncome>0);assert.equal(w.positions,1);
+ assert.equal(w.paid,0);assert.equal(w.cycles,0);
+});
+
+test('RCVY9 relief can return to independent work after its single round trip',()=>{
+ let {s,e,r}=dock56();
+ assert.ok(s.accordDuty('reliefWork',r.id).ok);
+ play(s,3);s=roundTrip(s);play(s,5);
+ assert.ok(!s.accords.watch.cover);
+ assert.equal(s.accords.watch.entry,e.id);
+ assert.equal(s.getFleetShip(r.id).orders.hold,false);
+ assert.match(s.accords.watch.lastCover,/independent work/);
+});
+test('RCVY10 prebooked relief waits for pickup and can be cancelled without moving the collection day',()=>{
+ const {s,e,r}=dock56();
+ s.accords.deal.open+=3;s.accords.deal.until+=3;
+ assert.ok(s.accordDuty('relief',r.id).ok);
+ play(s,2);
+ assert.equal(s.accords.order,null);
+ assert.equal(s.accords.deal.open,32);
+ assert.ok(s.accordDuty('cancelCover',r.id).ok);
+ assert.ok(s.getFleetShip(r.id).orders.hold);
+ assert.equal(s.accords.watch.entry,e.id);
+});
+
+test('RCVY11 relief ordered back to work does not sit idle after a waived pickup',()=>{
+ const {s,r}=dock56();
+ assert.ok(s.accordDuty('reliefWork',r.id).ok);
+ s.firmBooks[buyer53].cash=0;
+ s.day+=7;
+ Accord53.tick(s);
+ assert.equal(s.accords.watch.cover,null);
+ assert.equal(r.orders.hold,false);
+ assert.equal(s.accords.watch.missed,0);
+ assert.match(s.accords.watch.lastCover,/independent work/);
+});
+
+test('RCVY12 relief forecast includes the yard, the trip back and a loading day',()=>{
+ const {s,e}=dock56();
+ assert.equal(Cover56.pickupDay(s,e,s.day+1),34);
+ assert.ok(s.accordDuty('overhaul',e.id).ok);
+ assert.equal(Cover56.pickupDay(s,e,e.ship.yardWork.readyDay),37);
+});
+
 function brokerFixture49(port='new-canaan',seed=49101){
   const g=newTestGame({seed});
   g.ship.location=port;

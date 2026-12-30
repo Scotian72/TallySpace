@@ -29,6 +29,7 @@ export function assignmentOf(s, unit, group) {
   if (group) return group.name;
   if (!unit.entry) return null;
   const { id, entry } = unit;
+  if(s.accords?.watch?.cover?.entry===id)return 'Relief · '+s.accords.watch.note;
   if(s.accords?.watch?.entry===id)return 'Exclusive · '+s.accords.watch.note;
   if(entry?.mill)return 'Processing · '+short(entry.mill.home)+(entry.orders.hold?' · held':'');
   const tug = s.getTugAssignment(id);
@@ -127,6 +128,11 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
   const add = (level, title, deadline, consequence, label, target) => decisions.push({
     level, title, deadline, consequence, label, ...target
   });
+  const w=s.accords?.watch,deal=s.accords?.deal;
+  const yard=w&&s.getFleetShip(w.entry)?.ship.yardWork;
+  if(yard&&deal&&deal.open<deal.until&&!w.cover&&!s.accords.order)
+    add('decision',w.ship+' · in the yard until day '+yard.readyDay,deal.open+6,
+      'Use another ship or hire a carrier for this collection.','Review cover',{tab:'market',anchor:'accord-desk'});
   const lane=supplyReview(s);
   if(lane?.alert)add('decision',s.accords.watch.ship+' · '+lane.title,lane.deadline,
     lane.advice+' '+formatTallies(lane.daily)+' per day at berth.','Review agreement',{tab:'market',anchor:'accord-desk'});

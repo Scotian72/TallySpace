@@ -1,3 +1,4 @@
+import {coverage} from './SupplyCoverUI.js';
 import {blocker,forecast,expenses,net,replacement,review,alternative} from '../engine/AccordDuty.js';
 import {wages} from '../engine/ShipCompanies.js';
 import {crewPay} from '../engine/Fleet.js';
@@ -14,15 +15,18 @@ function account(w,esc){
     <b>${esc(w.ship)} · ${esc(w.captain)}</b><small>${firms[w.id].name} · from day ${w.start}${w.closed?' to '+w.closed:''}</small>
     <p class="${w.warning?'warning':''}">${esc(w.note)}</p>
     <div class="accord-total">
-      ${row(w.delivered+' deliveries',w.outbound)}
+      ${row(w.delivered+(w.delivered===1?' delivery':' deliveries'),w.outbound)}
       ${row(w.paid+' paid returns',w.returns)}
+      ${w.positions?row(w.positions+' positioning loads',w.positionIncome):''}
       ${w.extraDone?row(w.extraDone+' spare loads',w.extraIncome):''}
       ${row('Stock',-w.stock)}${row('Fuel bought',-w.fuel)}${row('Payroll',-w.wages)}
       ${row('Docking & fees',-w.fees)}${row('Repairs',-w.repair)}${row('Stores & other',-w.other)}
+      ${w.coverFees?row('Carrier fees',-w.coverFees):''}
       ${row('Operating net',net(w))}${row('Replace fuel used',-replacement(w))}
       <span class="${result<0?'loss':'gain'}">After fuel replacement <b>${gt(result)}</b></span>
     </div>
-    <small>${w.cycles} round trips · ${w.empty} empty legs · ${w.missed} missed orders. Spent ${gt(expenses(w))} including idle days. Fuel shortfall valued at the pickup port. Excludes loans and company overhead.</small></section>`;
+    ${w.lastCover?'<div class="cover-receipt"><b>Last cover</b>'+esc(w.lastCover)+'<small>Delivered under cover · '+w.relieved+' owned, '+w.hired+' hired</small></div>':''}
+    <small>${w.cycles} round trips · ${w.empty} empty ${w.empty===1?'leg':'legs'} · ${w.missed} missed ${w.missed===1?'order':'orders'}. Spent ${gt(expenses(w))} including idle days. Fuel shortfall valued at the pickup port. Excludes loans and company overhead.</small></section>`;
 }
 function advice(s,w,cmd,esc){
   const r=review(s);
@@ -87,12 +91,12 @@ export function watchPanel(s,esc,details){
         <b class="${q.margin<0?'loss':'gain'}">${q.margin<0?'Needs '+gt(-q.margin)+' on return':'Empty return margin '+gt(q.margin)}</b>
         <small>At current prices before repairs, tolls, extra stores or delays. Return work can dry up.</small>`:''}
       ${issue?'<small>'+esc(issue)+'</small>':''}
-      ${w?cmd('release',e.id,w.stop?'Release pending':e.ship.travelPlan?'Release on arrival':'Release ship',w.stop&&!s.accords.order&&!!e.ship.travelPlan):cmd('assign',e.id,'Assign captain',issue)}
+      ${w?cmd('release',e.id,w.stop?'Release pending':e.ship.travelPlan?'Release on arrival':'Release ship',!!w.cover||w.stop&&!s.accords.order&&!!e.ship.travelPlan):cmd('assign',e.id,'Assign captain',issue)}
       </article>`;
   }
   const e=w&&s.getFleetShip(w.entry);
   if(w&&e)return `<div class="duty-layout" id="duty-current">
-    <div>${advice(s,w,cmd,esc)}${account(w,esc)}${ship(e)}</div><div>${settings}</div></div>${last}`;
+    <div>${advice(s,w,cmd,esc)}${coverage(s,w,e,cmd,esc,details)}${account(w,esc)}${ship(e)}</div><div>${settings}</div></div>${last}`;
   return details('dispatch','Assign a captain · '+systemById[l.from].short,
     `<p>Send a crewed ship to either end of the lane. Assignment releases its hold. The captain starts next watch and will wait out paperwork challenges unless you intervene.</p>
     <div class="duty-layout">${settings}<div>${s.fleet.map(ship).join('')||'<p>Add a second ship or unberth the original skiff, then appoint a captain in Fleet.</p>'}

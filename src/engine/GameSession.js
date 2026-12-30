@@ -1908,6 +1908,7 @@ export default class GameSession {
   getMiningAssignment(id) { return Mining.fleetClaim(this, id); }
   isMiningEscort(id) { return Mining.isCompanyEscort(this, id); }
   getOtherRegularDuty(id) {
+    if(id&&this.accords?.watch?.cover?.entry===id)return 'Supply relief';
     if(id&&this.accords?.watch?.entry===id)return 'Exclusive supply';
     if(this.getFleetShip(id)?.mill)return 'Processing run';
     if (CrewDisasters.disasterDuty(this, id)) return 'Escape-pod rescue';

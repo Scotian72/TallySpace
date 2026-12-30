@@ -140,12 +140,15 @@ export function runInvariantChecks(ctx) {
         failures.push('Invalid company shipment');
       if(trade.deal&&(trade.deal.strikes>=2||trade.deal.until<=session.day||trade.order&&trade.order.id!==trade.deal.id))
         failures.push('Invalid supply agreement');
-      const w=trade.watch,ship=w&&session.getFleetShip(w.entry)?.ship;
-      if(trade.order?.carrier&&trade.order.carrier!==w?.entry)failures.push('Unassigned supply cargo');
+      const w=trade.watch,cover=w?.cover,ship=w&&session.getFleetShip(cover&&!cover.firm?cover.entry:w.entry)?.ship;
+      if(trade.order?.carrier&&trade.order.carrier!==(cover?.entry??w?.entry))failures.push('Unassigned supply cargo');
       if(w&&(!ship||w.used<0||w.used>w.repair||w.cycles>w.delivered||w.paid>w.cycles||w.extraIncome<0||
         w.extraLeg&&(!ship.travelPlan||!ship.activeContract?.backload||w.returning)||
         trade.deal&&trade.deal.id!==w.id||w.returning&&(!ship.travelPlan||ship.activeContract||trade.order)))
         failures.push('Invalid delegated supply run');
+      if(cover&&(cover.entry===w.entry||cover.spent<0||cover.income<0||
+        cover.firm&&cover.departed&&trade.order?.carrier!==cover.entry||
+        !cover.departed&&trade.deal?.open!==cover.open))failures.push('Invalid supply cover');
       if(trade.defence&&trade.defence.spent>5200)failures.push('Excess automatic guard spend');
       if(Object.values(trade.influence).some(x=>!Number.isInteger(x)||x<0||x>12))failures.push('Invalid faction influence');
     }

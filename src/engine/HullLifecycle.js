@@ -4,7 +4,8 @@ import { formatTallies } from '../currency.js';
 import { shipAge } from './ShipBuilder.js';
 import { recordOperations } from './OperatingAccounts.js';
 import { impoundBlocker } from './DebtRecovery.js';
-import { fleetView, spend, yardDutyBlocker } from './Fleet.js';
+import { fleetView, spend, yardDutyBlocker, fundsToday, operatingSpend } from './Fleet.js';
+import { reserveFor } from './AccordDuty.js';
 import { refitQuote, refitTarget } from './SalvageCompany.js';
 import { COMPONENTS } from '../data/shipyard.js';
 import { finishComputer } from './Derelict.js';
@@ -42,7 +43,7 @@ export function fleetBerth(s, ship) {
   return ship.laidUp ? Math.ceil(fee * R.layUpBerthShare) : fee;
 }
 
-export function hullService(s, id) {
+export function hullService(s, id, supply = false) {
   const entry = id === 'flagship' ? null : s.getFleetShip(id);
   const ship = id === 'flagship' ? s.ship : entry?.ship;
   if (!ship) return null;
@@ -56,14 +57,16 @@ export function hullService(s, id) {
   const blocker = s.isOver ? 'The company is closed.' : ship.travelPlan || ship.activeContract ? 'Finish the current voyage first.'
     : !s.hasShipyard(port.id) ? 'Bring the ship to an operating shipyard.'
     : impoundBlocker(s, id, ship) ?? (s.taskFleetFor(id) ? 'Remove the ship from its fleet first.' : null)
-      ?? (entry && yardDutyBlocker(s, entry)) ?? null;
+      ?? (entry && !(supply && s.accords?.watch?.entry===id) ? yardDutyBlocker(s, entry) : null);
   return { age, overhaul, days, condition: R.overhaulCondition, berth: fees, storage: Math.ceil(fees * R.layUpBerthShare),
     activation: R.activationFee, work: ship.yardWork, laidUp: ship.laidUp, blocker };
 }
 
 export function serviceHull(s, id, action) {
   const guard = s.guard(); if (guard) return guard;
-  const quote = hullService(s, id);
+  const duty=s.accords?.watch;
+  const covered=action==='overhaul'&&duty?.entry===id;
+  const quote = hullService(s, id, covered);
   if (!quote) return s.say('That ship is no longer in the fleet.', false);
   if (quote.blocker) return s.say(quote.blocker, false);
   const entry = id === 'flagship' ? null : s.getFleetShip(id);
@@ -83,8 +86,18 @@ export function serviceHull(s, id, action) {
   if (!['overhaul', 'reactivate', 'salvage-refit'].includes(action)) return s.say('Choose a yard service.', false);
   const cost = salvage ? salvage.cost : action === 'overhaul' ? quote.overhaul : quote.activation;
   if (cost > s.company.cash) return s.say(`The yard requires ${formatTallies(cost)} in cash.`, false);
+  if(covered){
+    if(s.accords.order?.carrier===id)return s.say('Clear the pending shipment first.',false);
+    if(cost>Math.min(fundsToday(s,entry),duty.repairs-duty.used,s.company.cash-reserveFor(s,duty)))
+      return s.say('Overhaul exceeds available repair budget, daily limit or cash above reserve.',false);
+    duty.used+=cost;
+    operatingSpend(s,entry,cost,'repair');
+    s.recordCaptainRepair(cost);
+  }
   ship.yardWork = { kind: action, port: ship.location, readyDay: s.day + (salvage?.days ?? (action === 'overhaul' ? quote.days : 1)) };
-  if (entry) {
+  if (covered) {
+    entry.jobOffers=[];
+  } else if (entry) {
     Object.assign(entry.orders, { hold: true, sendTo: null, dispatch: null });
     entry.jobOffers = [];
     spend(s, entry, cost, 'repair');

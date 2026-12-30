@@ -2136,10 +2136,14 @@ function resolveFleetContract(s, entry, view, mods) {
   if (contract.backload) {
     if(Duty.assigned(s,entry)){
       const w=s.accords.watch;
+      if(w.cover?.entry===entry.id)w.cover.income+=paid;
       if(s.accords.order?.carrier===entry.id||w.extraLeg){
         w.extraIncome+=paid;
         w.extraDone++;
         w.extraLeg=false;
+      }else if(!w.ready){
+        w.positionIncome+=paid;
+        if(paid>0)w.positions++;
       }else{
         w.returns+=paid;
         if(paid>0)w.paid++;

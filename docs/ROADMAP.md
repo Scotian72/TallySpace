@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.55)
+## 1. Where things stand (v3.7.56)
 
-[Route reviews](ROUTE-REVIEWS.md) put trouble in the HQ decision queue. Captains can carry spare freight and propose a single replacement contract. Next, test temporary coverage by a relief ship or subcontractor before abandoning an earned agreement.
+[Temporary relief and subcontracting](SUPPLY-COVER.md) can protect a supply agreement through an overhaul. Next, test negotiating a delayed pickup with a buyer who has enough stock to wait. A desperate plant could decline or call a competitor.
+
+[Route reviews](ROUTE-REVIEWS.md) put trouble in the HQ decision queue. Captains can carry spare freight and propose a single replacement contract.
 
 [Captain supply runs](CAPTAIN-ACCORDS.md) lets captains handle exclusive orders, repairs and paid returns.
 

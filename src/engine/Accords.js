@@ -47,8 +47,13 @@ export function load(raw,s){
   a.watch=Duty.read(raw.watch,s,true);
   a.lastWatch=Duty.read(raw.lastWatch,s,false);
   if(a.watch&&a.deal&&a.watch.id!==a.deal.id)a.watch=null;
+  const c=a.watch?.cover;
+  if(c&&(!c.departed&&(!a.deal||a.deal.open!==c.open)||c.firm&&c.departed&&
+    (a.order?.id!==a.watch.id||o?.carrier!==c.entry||c.spent!==a.order.cost+c.fee||c.eta>a.order.due))){
+    a.watch.ready=c.priorReady;a.watch.cover=null;
+  }
   if(a.order&&o.carrier){
-    if(a.watch?.entry===o.carrier&&a.watch.id===o.id)a.order.carrier=o.carrier;
+    if((a.watch?.cover?.entry??a.watch?.entry)===o.carrier&&a.watch.id===o.id)a.order.carrier=o.carrier;
     else a.order=null;
   }
   if(funded(r)&&r.pay===price(ACCORDS[r.id],false)&&future(r.due,24)&&r.id!==a.order?.id)
@@ -222,6 +227,8 @@ export function notices(s){
   const {order:o,deal:d,defence:b}=a;
   const text=[];
   const check=Duty.review(s);
+  const work=a.watch&&s.getFleetShip(a.watch.entry)?.ship.yardWork;
+  if(work&&d&&!a.watch.cover&&d.open<d.until)text.push(a.watch.ship+' · yard until day '+work.readyDay+'. Cover pickup by day '+(d.open+T.window-1)+'.');
   if(check?.alert)text.push(a.watch.captain+' · '+check.title+'. '+check.advice);
   else if(a.watch?.warning)text.push(a.watch.ship+' · '+a.watch.note);
   if(o&&!o.carrier)text.push(label(o.id)+' → '+port(home(o.id))+' by day '+o.due+(o.delay>s.day?' · paperwork held to day '+o.delay:''));
@@ -237,7 +244,7 @@ export function issue(s,id,total,days,carrier=null){
   line.next=d?(d.open+=T.period):s.day+T.period;
   const job=a.order={id,due:s.day+days+4,cost:total,pay,delay:0};
   if(carrier)job.carrier=carrier;
-  if(d&&!rivalBlock(s,l)&&pick(s,'filing/'+id+'/'+s.day)<Math.min(60,Math.max(10,40-line.trust*3))){
+  if(d&&a.watch?.cover?.firm!==l.rival&&!rivalBlock(s,l)&&pick(s,'filing/'+id+'/'+s.day)<Math.min(60,Math.max(10,40-line.trust*3))){
     reserve(s,l.rival,900);
     job.delay=job.due-1;
   }
@@ -288,6 +295,7 @@ export function action(s,op,id){
     return ok('Exclusive supplier to '+label(id)+' · first collection day '+open+'.');
   }
   if(op==='exit'&&d?.id===id){
+    if(a.watch?.cover)return fail('Cancel or finish relief cover before ending the agreement.');
     a.deal=null;
     const line=record(s,id);
     line.trust=Math.max(0,line.trust-1);

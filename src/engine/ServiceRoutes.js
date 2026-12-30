@@ -227,7 +227,7 @@ export function routeLoadBlocker(s, entry, key) {
 }
 
 function eligibleShip(s, entry) {
-  if(entry&&s.accords?.watch?.entry===entry.id)return 'Release the exclusive supply assignment first.';
+  if(entry&&[s.accords?.watch?.entry,s.accords?.watch?.cover?.entry].includes(entry.id))return 'Release the exclusive supply assignment first.';
   if (!entry) return 'Add a second ship at a shipyard first.';
   if (s.taskFleetFor(entry.id)) return 'Remove this ship from its fleet before assigning it to Arclight.';
   if (s.getSurveyAssignment(entry.id)) return 'Recall its survey expedition first.';
