@@ -144,6 +144,9 @@ export function runInvariantChecks(ctx) {
       if(trade.deal&&(trade.deal.strikes>=2||trade.deal.until<=session.day||trade.order&&trade.order.id!==trade.deal.id))
         failures.push('Invalid supply agreement');
       const w=trade.watch,cover=w?.cover,ship=w&&session.getFleetShip(cover&&!cover.firm?cover.entry:w.entry)?.ship;
+      if(w?.recovery&&(trade.deal||cover||w.returning||trade.order?.carrier||w.recovery.income<0||
+        w.recovery.until<=w.recovery.start||w.recovery.until>session.day&&trade.lines[w.id]?.award!==w.recovery.until))
+        failures.push('Invalid replacement assignment');
       if(trade.order?.carrier&&trade.order.carrier!==(cover?.entry??w?.entry))failures.push('Unassigned supply cargo');
       if(w&&(!ship||w.used<0||w.used>w.repair||w.cycles>w.delivered||w.paid>w.cycles||w.extraIncome<0||
         w.extraLeg&&(!ship.travelPlan||!ship.activeContract?.backload||w.returning)||

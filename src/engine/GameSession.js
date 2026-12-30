@@ -1909,7 +1909,7 @@ export default class GameSession {
   isMiningEscort(id) { return Mining.isCompanyEscort(this, id); }
   getOtherRegularDuty(id) {
     if(id&&this.accords?.watch?.cover?.entry===id)return 'Supply relief';
-    if(id&&this.accords?.watch?.entry===id)return 'Exclusive supply';
+    if(id&&this.accords?.watch?.entry===id)return this.accords.watch.recovery?'Replacement freight':'Exclusive supply';
     if(this.getFleetShip(id)?.mill)return 'Processing run';
     if (CrewDisasters.disasterDuty(this, id)) return 'Escape-pod rescue';
     if (SalvageDesk.salvageSide(this, id)) return 'Paid salvage escort work';

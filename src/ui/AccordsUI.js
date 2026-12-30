@@ -76,7 +76,7 @@ export function accordsPanel(s,opened,esc,mark,chip){
       !q.b.award&&!a.watch&&!a.deal&&!a.order?`<small>Exclusive rate · ${gt(q.premium)}. Six pickups over 84 days. Seven days to collect each lot. Two strikes end the deal. You can still take ordinary jobs.</small>
       ${q.offer?'<small>'+esc(q.offer)+'</small>':button('sign',id,'Sign exclusive agreement')}`:'';
     const heldUp=q.active&&o.delay>s.day;
-    const job=q.b.award?'<small>Reopens day '+q.b.award+'.</small>':a.watch&&!q.active?'<small>'+esc(a.watch.cover?.name??a.watch.ship)+' handles collections and deliveries. Release the ship to resume manual work.</small>':q.active?`<div class="bond-note"><b>${gt(o.pay)} reserved · due day ${o.due}</b>
+    const job=q.b.award?'<small>Reopens day '+q.b.award+'.</small>':a.watch&&!a.watch.recovery&&!q.active?'<small>'+esc(a.watch.cover?.name??a.watch.ship)+' handles collections and deliveries. Release the ship to resume manual work.</small>':q.active?`<div class="bond-note"><b>${gt(o.pay)} reserved · due day ${o.due}</b>
       <small>${o.carrier?l.qty:held}/${l.qty} aboard · paid ${gt(o.cost)} at loading. ${o.carrier?esc(a.watch.cover?.name??a.watch.ship)+' is responsible for delivery.':'Replace sold or lost units before delivery.'}</small>
       ${heldUp?`<strong>Disputed manifest</strong><small>${name(l.rival)} challenged the paperwork. Wait until day ${o.delay}, pay for inspection or appeal.</small>
       ${button('appeal',id,'Appeal · 1 influence',q.influence<1)}${button('inspect',id,'Expedite · 1,200 GT',s.company.cash<1200)}`:o.carrier?'':button('deliver',id,'Deliver at '+port(to),here!==to||held<l.qty)}

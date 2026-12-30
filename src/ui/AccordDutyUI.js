@@ -1,5 +1,5 @@
 import {coverage} from './SupplyCoverUI.js';
-import {blocker,forecast,expenses,net,replacement,review,alternative} from '../engine/AccordDuty.js';
+import {lostLane,recoveryView,recoveryNet,blocker,forecast,expenses,net,replacement,review,alternative} from '../engine/AccordDuty.js';
 import {wages} from '../engine/ShipCompanies.js';
 import {crewPay} from '../engine/Fleet.js';
 import {ACCORDS} from '../data/accords.js';
@@ -8,6 +8,35 @@ import {systemById} from '../data/systems.js';
 import {formatTallies as gt} from '../currency.js';
 import {avatar} from './art.js';
 
+function replacementPanel(s,w,e,cmd,esc){
+  const q=recoveryView(s),job=q.offer,r=w.recovery;
+  const current=e.ship.travelPlan;
+  const here=systemById[e.ship.location].short;
+  return `<section class="duty-review" id="duty-recovery">
+    <div class="bond-contact">${e.ship.captain?avatar(e.ship.captain,64,42):''}
+      <div><small>${esc(w.captain)} · ${esc(w.ship)}</small><b>HQ · Replacement work</b></div></div>
+    <p>${here} · ${w.fallback==='hold'?'Paused':q.automatic?'Captain may book':'Approval required'} · until day ${r.until}</p>
+    <small>${gt(q.reserve)} protected · ${gt(q.daily)} per idle day at ${here}</small>
+    ${job?`<h3>${job.contract.type} → ${systemById[job.plan.to].short}</h3>
+      <small>${esc(firms[job.contract.companyId]?.name??'Public board')} · ${job.days} days · ${job.chance}% success</small>
+      <div class="accord-total">
+        <span>Full pay <b>${gt(job.payout)}</b></span>
+        <span>Cash to depart <b>${gt(job.plan.cost)}</b></span>
+        <span>Expected one way <b>${gt(job.net)}</b></span>
+        <span>If returning empty <b>${gt(job.margin)}</b></span>
+      </div>
+      <small>Today’s quote. Damage and delays can cost more. No return is booked.</small>
+      ${cmd('book',w.entry+'|'+job.key,'Accept and launch now')}`:`<p>${esc(q.issue)}</p>`}
+    <small>${current?'Release on arrival to stop the search.':'HQ checks again each day. Release this captain to sign another exclusive agreement.'}</small>
+    <div class="accord-total">
+      <span>Full / partial / failed <b>${r.success} / ${r.partial} / ${r.failed}</b></span>
+      <span>Replacement income <b>${gt(r.income)}</b></span>
+      <span>Costs since loss <b>${gt(expenses(w)-r.spent)}</b></span>
+      <span>After replacing fuel <b>${gt(recoveryNet(w))}</b></span>
+    </div>
+    <small>${esc(r.last||'Income includes advances. Results update on arrival.')}</small>
+  </section>`;
+}
 function account(w,esc){
   const row=(key,value)=>'<span>'+key+'<b>'+gt(value)+'</b></span>';
   const result=net(w)-replacement(w);
@@ -15,6 +44,7 @@ function account(w,esc){
     <b>${esc(w.ship)} · ${esc(w.captain)}</b><small>${firms[w.id].name} · from day ${w.start}${w.closed?' to '+w.closed:''}</small>
     <p class="${w.warning?'warning':''}">${esc(w.note)}</p>
     <div class="accord-total">
+      ${w.recovery?row('Replacement income',w.recovery.income):''}
       ${row(w.delivered+(w.delivered===1?' delivery':' deliveries'),w.outbound)}
       ${row(w.paid+' paid returns',w.returns)}
       ${w.positions?row(w.positions+' positioning loads',w.positionIncome):''}
@@ -25,6 +55,7 @@ function account(w,esc){
       ${row('Operating net',net(w))}${row('Replace fuel used',-replacement(w))}
       <span class="${result<0?'loss':'gain'}">After fuel replacement <b>${gt(result)}</b></span>
     </div>
+    ${w.recovery?'<small>Replacement work alone · '+gt(recoveryNet(w))+' after fuel · '+w.recovery.success+' full, '+w.recovery.partial+' partial, '+w.recovery.failed+' failed.</small>':''}
     ${w.lastCover?'<div class="cover-receipt"><b>Last cover</b>'+esc(w.lastCover)+'<small>Delivered under cover · '+w.relieved+' owned, '+w.hired+' hired</small></div>':''}
     <small>${w.cycles} round trips · ${w.empty} empty ${w.empty===1?'leg':'legs'} · ${w.missed} missed ${w.missed===1?'order':'orders'}. Spent ${gt(expenses(w))} including idle days. Fuel shortfall valued at the pickup port. Excludes loans and company overhead.</small></section>`;
 }
@@ -64,8 +95,9 @@ function advice(s,w,cmd,esc){
 export function watchPanel(s,esc,details){
   const a=s.accords,w=a.watch,d=a.deal;
   const last=a.lastWatch?details('last-watch','Last assignment · '+gt(net(a.lastWatch)-replacement(a.lastWatch)),account(a.lastWatch,esc)):'';
-  if(!w&&(!d||a.order))return last;
-  const l=ACCORDS[w?.id??d.id];
+  const lost=lostLane(s);
+  if(!w&&!lost&&(!d||a.order))return last;
+  const l=ACCORDS[w?.id??lost??d.id];
   const input=(label,id,value,max=100000)=>`<label>${label}<input type="number" inputmode="numeric" id="duty-${id}" min="0" max="${max}" step="1" value="${value}" required></label>`;
   const cmd=(op,id,text,issue=false)=>'<button type="button" data-action="accord-duty" data-arg="'+op+'|'+esc(id)+'" '+(s.guard()||issue?'disabled':'')+'>'+esc(text)+'</button>';
   const settings=`<section class="duty-terms">
@@ -74,16 +106,27 @@ export function watchPanel(s,esc,details){
     ${input('Repairs per 28 days','repairs',w?.repairs??3000)}
     ${input('Keep in company cash','floor',w?.floor??5000,10000000)}
     <label>Repair below<select id="duty-threshold">${[40,50,60,70,80].map(n=>'<option value="'+n+'" '+(n===(w?.threshold??60)?'selected':'')+'>'+n+'%</option>').join('')}</select></label>
-    <label>Return freight<select id="duty-search"><option value="yes">Seek paid work</option><option value="no" ${w&&!w.search?'selected':''}>Return empty</option></select></label>
+    <h3>${w?.recovery||lost?'Replacement limits':'If the buyer switches carriers'}</h3>
+    <label>HQ orders<select id="duty-fallback">
+      <option value="review">Ask me first</option>
+      <option value="auto" ${w?.fallback==='auto'?'selected':''}>Book within limits</option>
+      <option value="hold" ${w?.fallback==='hold'?'selected':''}>Hold position</option>
+    </select></label>
+    ${input('Minimum one-way net','minimum',w?.minimum??0)}
+    ${input('Minimum success %','odds',w?.odds??65,100)}
+    <label>Also allow passengers, surveys and scouting<input type="checkbox" id="duty-civilian" ${w?.civilian?'checked':''}></label>
+    <label>Must cover an empty return<input type="checkbox" id="duty-emptySafe" ${w?.emptySafe?'checked':''}></label>
+    <small>Until the original term ends, seek local freight and urgent deliveries at each port. Fleet risk and authority still apply. The captain can finish away from home.</small>
+    ${w?.recovery||lost?'':`<label>Return freight<select id="duty-search"><option value="yes">Seek paid work</option><option value="no" ${w&&!w.search?'selected':''}>Return empty</option></select></label>
     <label>Fill spare outbound space<input type="checkbox" id="duty-extra" ${w?.extra?'checked':''}></label>
-    <small>Allow one same-port freight job alongside the buyer’s lot. No detours. A failed job can still damage the ship or your reputation. Fleet’s no-freight order overrides this.</small>
+    <small>Allow one same-port freight job alongside the buyer’s lot. No detours. A failed job can still damage the ship or your reputation. Fleet’s no-freight order overrides this.</small>`}
     <small>Enter 0–100,000 GT for each spending limit and up to 10 million GT for cash held back. Departure covers cargo, fuel, provisions and tolls. Fleet daily limits still apply. The captain protects at least 5,000 GT, HQ reserves and overdue pay. Payroll, berth fees and emergencies continue.</small>
     <small>Repairs target hull, reactor, engines and life support. The ship waits for funds below 35%. Return jobs need a funded buyer and space. Fleet’s no-freight order takes priority.</small>
     ${w?'<p>Repairs · '+gt(w.used)+' of '+gt(w.repairs)+' through day '+(w.window+27)+'</p>'+cmd('budget',w.entry,'Save limits') : ''}
   </section>`;
   function ship(e){
     const c=e.ship.captain,issue=w?null:blocker(s,e);
-    const q=!w&&!issue?forecast(s,e,l):null;
+    const q=!lost&&!w&&!issue?forecast(s,e,l):null;
     return `<article class="duty-captain"><div class="bond-contact">${c?avatar(c,64,42):''}
       <div><b>${esc(e.ship.name)}</b><small>${esc(c?.name??'No captain')} · ${systemById[e.ship.location].short}</small></div></div>
       <small>${s.fleetView(e).getCargoCapacity()} cargo · ${gt(crewPay(s,e)+wages(e.ship))} daily crew wages · ${Math.round(e.ship.integrity)}% hull</small>
@@ -91,14 +134,14 @@ export function watchPanel(s,esc,details){
         <b class="${q.margin<0?'loss':'gain'}">${q.margin<0?'Needs '+gt(-q.margin)+' on return':'Empty return margin '+gt(q.margin)}</b>
         <small>At current prices before repairs, tolls, extra stores or delays. Return work can dry up.</small>`:''}
       ${issue?'<small>'+esc(issue)+'</small>':''}
-      ${w?cmd('release',e.id,w.stop?'Release pending':e.ship.travelPlan?'Release on arrival':'Release ship',!!w.cover||w.stop&&!s.accords.order&&!!e.ship.travelPlan):cmd('assign',e.id,'Assign captain',issue)}
+      ${w?cmd('release',e.id,w.stop?'Release pending':e.ship.travelPlan?'Release on arrival':'Release ship',!!w.cover||w.stop&&!s.accords.order&&!!e.ship.travelPlan):cmd(lost?'redeploy':'assign',e.id,lost?'Assign to replacement work':'Assign captain',issue)}
       </article>`;
   }
   const e=w&&s.getFleetShip(w.entry);
   if(w&&e)return `<div class="duty-layout" id="duty-current">
-    <div>${advice(s,w,cmd,esc)}${coverage(s,w,e,cmd,esc,details)}${account(w,esc)}${ship(e)}</div><div>${settings}</div></div>${last}`;
-  return details('dispatch','Assign a captain · '+systemById[l.from].short,
-    `<p>Send a crewed ship to either end of the lane. Assignment releases its hold. The captain starts next watch and will wait out paperwork challenges unless you intervene.</p>
+    <div>${w.recovery?replacementPanel(s,w,e,cmd,esc):advice(s,w,cmd,esc)+coverage(s,w,e,cmd,esc,details)}${account(w,esc)}${ship(e)}</div><div>${settings}</div></div>${last}`;
+  return details('dispatch',lost?'HQ · Find replacement work':'Assign a captain · '+systemById[l.from].short,
+    `<p>${lost?'Search from the selected ship’s current port until day '+a.lines[lost].award+'. This releases its hold. You can also sign with a different buyer.':'Send a crewed ship to either end of the lane. Assignment releases its hold. The captain starts next watch and will wait out paperwork challenges unless you intervene.'}</p>
     <div class="duty-layout">${settings}<div>${s.fleet.map(ship).join('')||'<p>Add a second ship or unberth the original skiff, then appoint a captain in Fleet.</p>'}
     <button data-action="goto-tab" data-arg="fleet">Open Fleet</button></div></div>`)+last;
 }

@@ -93,6 +93,7 @@ export function deadlineAlert(s){
     }
   }
   const a=s.accords;
+  if(a?.watch?.recovery&&a.watch.reviewDay===s.day&&a.watch.warning)return 'Replacement freight needs review in Commercial relations.';
   if(a?.watch?.reviewDay===s.day&&supplyReview(s)?.alert)
     return a.watch.captain+' wants to review the supply agreement. See Market → Commercial relations.';
   const deadline=a?.deal&&a.deal.open<a.deal.until?pickupThrough(a.deal):null;

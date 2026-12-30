@@ -437,7 +437,7 @@ export function fleetStatus(s, entry) {
     ? `Disabled · emergency tow due day ${entry.ship.salvageDisabled.due}` : 'Disabled on the lane · needs an emergency tow' };
   if (entry.rescue&&!fuelKnown(s,entry))return {code:'transit',text:'Awaiting position report'};
   if (entry.rescue) return { code: 'stuck', text: `Distress near ${systemById[entry.rescue.port].short} · waiting for fuel` };
-  if(Duty.assigned(s,entry)&&!entry.ship.travelPlan)return {code:s.accords.watch.warning?'stuck':'route',text:'Exclusive · '+s.accords.watch.note};
+  if(Duty.assigned(s,entry)&&!entry.ship.travelPlan)return {code:s.accords.watch.warning?'stuck':'route',text:(s.accords.watch.recovery?'Replacement · ':'Exclusive · ')+s.accords.watch.note};
   if (entry.mill && !entry.ship.travelPlan) return { code:entry.orders.hold?'hold':'working',text:'Processing · '+(entry.orders.hold?'Held · ':'')+entry.mill.note };
   if (entry.ship.activeContract?.backload && entry.ship.travelPlan) {
     const load = entry.ship.activeContract;
@@ -1490,9 +1490,9 @@ function portDay(s, entry, view,desk) {
 
 // Quote today's local fallback without consuming an offer, advancing the
 // simulation RNG or drawing funds. Recheck the same terms on acceptance.
-export function replacementJob(s,entry,limit,reserve){
+export function replacementJob(s,entry,limit,reserve,policy=null,feedback=null){
   const {ship,orders}=entry,here=systemById[ship.location];
-  if(orders.hold||orders.authority==='approval'||entry.holdUntil>s.day||
+  if(orders.hold||(!policy&&orders.authority==='approval')||entry.holdUntil>s.day||
     !ship.captain?.isFit||ship.travelPlan||ship.activeContract||workBlocker(s,entry))return null;
   const world=Reach.contractWorld(s),view=fleetView(s,entry);
   const ports=world.destinations(here).filter(id=>systemById[id].region===here.region&&
@@ -1501,24 +1501,40 @@ export function replacementJob(s,entry,limit,reserve){
   const broker=Object.create(s.contractBoard);
   broker.rng=cargoRng(s,entry,'replacement/'+s.day+'/'+here.id);
   const candidates=[];
-  for(let i=0;i<F.offersPerDay;i++){
+  // HQ may also check the civilian desks. These still require a suitable
+  // hull and crew, authority, a live client and a fully funded manifest.
+  const other=policy?.civilian?['Passenger','Survey','Scouting']:[];
+  for(let i=0;i<F.offersPerDay+other.length;i++){
     const to=broker.rng.pick(ports);
-    const kind=i%2?'Emergency Delivery':'Freight';
+    const kind=other[i-F.offersPerDay]??(i%2?'Emergency Delivery':'Freight');
     const c=broker.generateContract(s.day,here,s.reputation,world,{to,kind});
     if(broker.rng.next()<Reach.rivalShare(s,here.id)*REACH_RULES.snipeChance)continue;
     const offer=evaluateOffer(s,entry,view,c);
     if(!offer||concern(s,entry,c))continue;
+    if(policy&&(c.companyId===policy.id||s.day+offer.days>policy.recovery.until))continue;
+    // Explain the closest usable alternative without weakening the owner's order.
+    const reject=reason=>{
+      if(feedback&&(!feedback.reason||offer.perDay>feedback.score)){
+        feedback.reason=c.type+' to '+systemById[to].short+' skipped · '+reason;
+        feedback.score=offer.perDay;
+      }
+    };
+    if(policy&&offer.chance<policy.odds){reject(offer.chance+'% success, below '+policy.odds+'%.');continue;}
+    if(policy&&offer.net<policy.minimum){reject(formatTallies(offer.net)+' expected, below '+formatTallies(policy.minimum)+'.');continue;}
     const plan=planFleetLeg(s,entry,to,c.durationDays,null,{reserveFloor:reserve});
-    if(plan.blocker||plan.cost>limit||s.company.cash-plan.cost<reserve)continue;
+    if(plan.blocker){reject(plan.blocker);continue;}
+    if(plan.cost>limit){reject(formatTallies(plan.cost)+' to depart, over '+formatTallies(limit)+'.');continue;}
+    if(s.company.cash-plan.cost<reserve){reject('Departure would breach the cash reserve.');continue;}
     const back=view.returnLeg(c);
     if(back.fuel>view.getFuelCapacity())continue;
     const returnCost=back.fuel*s.fuelPriceAt(to)+back.costs+
       back.back*(crewPay(s,entry)+Watches.wages(ship))+s.getFleetDockFee(to);
     const margin=offer.net-returnCost;
-    const key=[s.day,c.id,to,offer.payout,offer.chance,plan.cost,margin].join('/');
+    if(policy?.emptySafe&&margin<0){reject(formatTallies(margin)+' after an empty return.');continue;}
+    const key=[s.day,c.id,to,c.companyId,c.type,offer.payout,offer.chance,plan.cost,margin].join('/');
     candidates.push({...offer,plan,margin,returnCost,key,nextId:broker.nextId});
   }
-  return candidates.sort((a,b)=>b.margin-a.margin)[0]??null;
+  return candidates.sort((a,b)=>policy&&!policy.emptySafe?b.perDay-a.perDay:b.margin-a.margin)[0]??null;
 }
 
 export function launchReplacement(s,entry,offer){
@@ -1529,7 +1545,7 @@ export function launchReplacement(s,entry,offer){
   contract.advance=Math.round(view.getContractPayout(contract)*CONTRACT_ADVANCE_SHARE);
   launchConsignedFreight(s,entry,plan,contract);
   earn(s,entry,contract.advance);
-  report(s,entry,'Accepted '+contract.type+' to '+systemById[plan.to].short+'. Holding on arrival.');
+  report(s,entry,'Accepted '+contract.type+' to '+systemById[plan.to].short+(Duty.assigned(s,entry)?'. HQ will review work on arrival.':'. Holding on arrival.'));
 }
 
 // Keep the mining assignment. A relief contract gets one legal, local
@@ -2155,6 +2171,7 @@ function resolveFleetContract(s, entry, view, mods) {
     report(s, entry, 'On the way · ' + contract.cargoUnits + ' units of ' + contract.cargo + ' to ' + to +
       ' · ' + result.toLowerCase() + ' · ' + formatTallies(paid) + ' earned toward trip costs.', false);
   }
+  if(Duty.assigned(s,entry)&&s.accords.watch.recovery)Duty.settled(s,entry,result,paid);
   BoardFunds.settle(s, contract, paid);
   if (circuitFee !== null) Circuits.settleCircuitLeg(s, entry, contract, result, paid);
   bookWorkSettlement(s, contract.type, paid, result);

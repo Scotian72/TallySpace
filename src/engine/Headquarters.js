@@ -1,5 +1,5 @@
 import {pickupThrough} from '../data/accords.js';
-import {review as supplyReview} from './AccordDuty.js';
+import {review as supplyReview,recoveryView,lostLane} from './AccordDuty.js';
 import { FLEET_JOBS } from '../data/fleetCommand.js';
 import { resourceDesk, careerOptions } from './ResourceDesk.js';
 import { orderStatus } from './MiningOrders.js';
@@ -31,7 +31,7 @@ export function assignmentOf(s, unit, group) {
   if (!unit.entry) return null;
   const { id, entry } = unit;
   if(s.accords?.watch?.cover?.entry===id)return 'Relief · '+s.accords.watch.note;
-  if(s.accords?.watch?.entry===id)return 'Exclusive · '+s.accords.watch.note;
+  if(s.accords?.watch?.entry===id)return (s.accords.watch.recovery?'Replacement · ':'Exclusive · ')+s.accords.watch.note;
   if(entry?.mill)return 'Processing · '+short(entry.mill.home)+(entry.orders.hold?' · held':'');
   const tug = s.getTugAssignment(id);
   if (tug) return (tug.tug === id ? 'Tug · ' : 'Tug escort · ') + tug.name;
@@ -134,6 +134,15 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
   if(yard&&deal&&deal.open<deal.until&&!w.cover&&!s.accords.order)
     add('decision',w.ship+' · in the yard until day '+yard.readyDay,pickupThrough(deal),
       'Use another ship or hire a carrier for this collection.','Review cover',{tab:'market',anchor:'accord-desk'});
+  const lost=lostLane(s);
+  if(lost&&s.fleet.length)add('decision','Buyer switched carriers',s.accords.lines[lost].award,
+    'Assign a free captain to find local work or choose another agreement.','Find replacement work',{tab:'market',anchor:'accord-desk'});
+  if(w?.recovery&&!s.getFleetShip(w.entry)?.ship.travelPlan){
+    const q=recoveryView(s),job=q?.offer;
+    if(q)add('decision',w.ship+' · '+(job?'Replacement '+job.contract.type+' → '+short(job.plan.to):'Route lost'),
+      job?s.day:w.recovery.until,job?formatTallies(job.net)+' expected one way. '+(q.automatic?'Captain authorized to book at next check.':'Approval required.'):
+      q.issue+' '+formatTallies(q.daily)+' per day at berth.',job?'Review job':'Review search',{tab:'market',anchor:'accord-desk'});
+  }
   const lane=supplyReview(s);
   if(lane?.alert)add('decision',s.accords.watch.ship+' · '+lane.title,lane.deadline,
     lane.advice+' '+formatTallies(lane.daily)+' per day at berth.','Review agreement',{tab:'market',anchor:'accord-desk'});

@@ -21527,6 +21527,128 @@ test('BIDN11 an awarded future pickup reserves nothing until opening and stays e
  assert.ok(!s.accordAction('sign',buyer53).ok);
  s.day=29;Accord53.tick(s);assert.equal(s.accords.rival.id,buyer53);
 });
+function lost58(seed=50102,options={}){
+ const s=newFleetCommandGame({seed,shipCount:2,hulls:['warden']});const e=s.fleet[0];
+ s.day=29;e.ship.location=s.ship.location='hollow-drift';s.accords=structuredClone(line53().accords);
+ if(!s.accordDuty('assign',e.id,{...limits54,fallback:'auto',...options}).ok)throw Error(s.lastMessage);
+ s.accordAction('ask',buyer53,'r20fw','29');
+ return {s,e};
+}
+test('RPLC1 HQ previews a funded replacement after takeover without spending or booking twice',()=>{
+ const {s,e}=lost58(50102,{fallback:'review'});
+ s.setupChoices.tiered=true;
+ const before=s.company.cash,serial=s.contractBoard.nextId;
+ const q=Duty54.recoveryView(s);assert.ok(q.offer);assert.equal(q.automatic,false);
+ assert.ok(headquartersView(s).decisions.some(d=>d.anchor==='accord-desk'&&d.deadline===s.day));
+ assert.equal(q.offer.key,Duty54.recoveryView(s).offer.key);
+ assert.equal(s.company.cash,before);assert.equal(s.contractBoard.nextId,serial);
+ assert.notEqual(q.offer.contract.companyId,buyer53);
+ const settings={key:q.offer.key};
+ assert.ok(s.accordDuty('book',e.id,settings).ok);
+ assert.ok(e.ship.activeContract.boardHold>0);assert.ok(s.accords.rival);
+ assert.equal(s.accords.watch.recovery.income,e.ship.activeContract.advance);
+ assert.ok(!s.accordDuty('book',e.id,settings).ok);
+ const g=roundTrip(s);play(g,12);const r=g.accords.watch.recovery;
+ assert.equal(r.success+r.partial+r.failed,1);
+ assert.equal(r.income,g.fleet[0].totals.income);
+ assert.ok(!g.fleet[0].ship.travelPlan);
+});
+test('RPLC2 automatic replacement work chains across reload with correct fuel, cash and ledger totals',()=>{
+ let {s,e}=lost58();
+ const start=e.totals.costs;
+ play(s,1);assert.ok(e.ship.travelPlan);
+ s=roundTrip(s);play(s,17);
+ const w=s.accords.watch,r=w.recovery,z=s.getFleetShip(e.id);
+ assert.ok(r.success+r.partial+r.failed>=2);
+ assert.equal(r.income,z.totals.income);
+ assert.equal(Duty54.expenses(w),z.totals.costs-start);
+ assert.equal(Duty54.net(w)-Duty54.replacement(w),Duty54.recoveryNet(w));
+});
+test('RPLC3 the original authority, hold and sector restrictions outrank automatic replacement orders',()=>{
+ const {s,e}=lost58();e.orders.authority='approval';
+ assert.ok(!Duty54.recoveryView(s).automatic);
+ play(s,4);assert.equal(e.totals.income,0);assert.ok(!e.ship.travelPlan);
+ e.orders.authority='sector';e.orders.workRegion='shoals';
+ assert.equal(Duty54.recoveryView(s).offer,null);
+ e.orders.authority='independent';e.orders.hold=true;
+ play(s,3);assert.equal(s.accords.watch.recovery.income,0);assert.ok(!e.ship.travelPlan);
+});
+test('RPLC4 minimum odds, cash, expected net and empty return orders screen out bad offers',()=>{
+ const {s,e}=lost58();
+ const w=s.accords.watch;e.ship.fuel=0;w.limit=100000;
+ assert.ok(Duty54.recoveryView(s).offer);
+ for(const [key,value] of Object.entries({minimum:100000,odds:100,emptySafe:true,floor:1000000,limit:0})){
+  const old=w[key];w[key]=value;const q=Duty54.recoveryView(s);assert.equal(q.offer,null,key);
+  if(key==='odds')assert.match(q.issue,/below 100%/);
+  if(key==='emptySafe')assert.match(q.issue,/empty return/);
+  w[key]=old;
+ }
+ e.orders.spendLimit=0;
+ assert.equal(Duty54.recoveryView(s).offer,null);
+});
+test('RPLC5 stale offers and invalid budgets cannot launch, the owner can resume a paused search',()=>{
+ const {s,e}=lost58(50102,{fallback:'review'});
+ const {key}=Duty54.recoveryView(s).offer;play(s,1);
+ assert.ok(!s.accordDuty('book',e.id,{key}).ok);
+ assert.ok(!s.accordDuty('budget',e.id,{...limits54,odds:101}).ok);
+ assert.ok(s.accordDuty('budget',e.id,{...limits54,fallback:'hold'}).ok);
+ play(s,2);assert.ok(!e.ship.travelPlan);
+ assert.ok(s.accordDuty('budget',e.id,{...limits54,fallback:'auto'}).ok);
+ play(s,7);assert.ok(s.accords.watch.recovery.income>0);
+});
+test('RPLC6 release during transit finishes the paid job, closes once and holds at the arrival port',()=>{
+ const {s,e}=lost58();play(s,1);
+ assert.ok(s.accordDuty('release',e.id).ok);
+ const g=roundTrip(s);play(g,12);const r=g.accords.lastWatch.recovery;
+ assert.equal(g.accords.watch,null);assert.equal(r.success+r.partial+r.failed,1);
+ assert.ok(g.fleet[0].orders.hold);assert.equal(g.fleet[0].totals.income,r.income);
+});
+test('RPLC7 the search cannot outlive the rival term or displace a new captain',()=>{
+ let {s,e}=lost58();s.day=112;
+ assert.equal(Duty54.recoveryView(s).offer,null);
+ s.day=113;Accord53.tick(s);assert.ok(!s.accords.watch&&e.orders.hold);
+ ({s,e}=lost58());e.ship.captain=null;Duty54.reconcile(s);
+ assert.ok(!s.accords.watch&&e.orders.hold);
+});
+test('RPLC8 only losing the buyer activates HQ and explicit hold ends the assignment',()=>{
+ const a=lost58(50100);assert.ok(a.s.accords.deal);assert.equal(Duty54.recoveryView(a.s),null);
+ const {s,e}=lost58(50102,{fallback:'hold'});assert.ok(!s.accords.watch&&e.orders.hold);
+ play(s,3);assert.equal(e.totals.income,0);
+});
+
+test('RPLC9 HQ can redeploy an available captain after a manual loss and retain repair spending',()=>{
+ const {s,e}=lost58(50102,{fallback:'hold'});
+ assert.equal(Duty54.lostLane(s),buyer53);
+ assert.ok(headquartersView(s).decisions.some(d=>d.label==='Find replacement work'));
+ s.accords.lastWatch.used=700;
+ assert.ok(s.accordDuty('redeploy',e.id,{...limits54,fallback:'review'}).ok);
+ const w=s.accords.watch;
+ assert.equal(w.used,700);assert.equal(w.recovery.until,113);
+ assert.ok(!s.accordDuty('redeploy',e.id,limits54).ok);
+ assert.ok(s.accordDuty('release',e.id).ok);
+ assert.equal(Duty54.lostLane(s),buyer53);
+});
+test('RPLC10 missing or invalid recovery data cannot create automatic jobs or extend an award',()=>{
+ const {s}=lost58();const w=s.accords.watch;
+ w.fallback='anything';
+ assert.equal(roundTrip(s).accords.watch.fallback,'review');
+ w.recovery.until++;
+ assert.equal(roundTrip(s).accords.watch,null);
+});
+test('RPLC11 opting into other civilian work respects focus and prevents taking a lost buyer’s jobs',()=>{
+ const {s,e}=lost58(50102,{civilian:true,odds:50});
+ let found=false;
+ for(let i=29;i<65;i++){
+   s.day=i;const q=Duty54.recoveryView(s);
+   if(!q.offer)continue;
+   assert.notEqual(q.offer.contract.companyId,buyer53);
+   if(['Survey','Passenger','Scouting'].includes(q.offer.contract.type)){found=true;break;}
+ }
+ assert.ok(found);
+ e.orders.focus='Freight';
+ const offer=Duty54.recoveryView(s).offer;
+ assert.ok(!offer||offer.contract.type==='Freight');
+});
 function brokerFixture49(port='new-canaan',seed=49101){
   const g=newTestGame({seed});
   g.ship.location=port;

@@ -45,6 +45,20 @@ export function read(raw,s,active){
   w.snooze=amount(raw.snooze,s.day+7)?raw.snooze:0;
   w.blockedSince=amount(raw.blockedSince,s.day)?raw.blockedSince:0;
   w.ready=!!raw.ready;w.stop=!!raw.stop;w.warning=!!raw.warning;
+  w.fallback=['auto','review','hold'].includes(raw.fallback)?raw.fallback:'review';
+  w.odds=amount(raw.odds,100)?raw.odds:65;
+  w.minimum=amount(raw.minimum,100000)?raw.minimum:0;
+  w.emptySafe=raw.emptySafe===true;w.civilian=raw.civilian===true;
+  if(amount(raw.takeover,s.day+TERMS.duration+TERMS.period)&&raw.takeover>s.day)w.takeover=raw.takeover;
+  const job=raw.recovery;
+  if(job&&amount(job.start,s.day)&&amount(job.until,job.start+TERMS.duration+TERMS.period)&&job.until>job.start&&
+     amount(job.spent,expenses(w))&&amount(job.fuel,1e6)&&amount(job.income)&&
+     ['success','partial','failed'].every(k=>amount(job[k],s.day))){
+    w.recovery={start:job.start,until:job.until,spent:job.spent,fuel:job.fuel,income:job.income,
+      success:job.success,partial:job.partial,failed:job.failed,last:typeof job.last==='string'?job.last.slice(0,200):''};
+    delete w.takeover;
+  }
+  if(w.recovery&&(raw.cover||raw.returning))return null;
   if(!active){w.closed=amount(raw.closed,s.day)?raw.closed:s.day;return w;}
   w.cover=Cover.read(raw.cover,s,w);
   const e=s.getFleetShip(w.cover&&!w.cover.firm?w.cover.entry:w.entry),r=raw.returning,l=ACCORDS[w.id];
@@ -56,7 +70,7 @@ export function read(raw,s,active){
 }
 export const assigned=(s,e)=>!!e&&(s.accords?.watch?.entry===e.id||s.accords?.watch?.cover?.entry===e.id);
 export const expenses=w=>w.stock+w.wages+w.fuel+w.fees+w.repair+w.other+w.coverFees;
-export const net=w=>w.outbound+w.returns+w.extraIncome+w.positionIncome-expenses(w);
+export const net=w=>w.outbound+w.returns+w.extraIncome+w.positionIncome+(w.recovery?.income??0)-expenses(w);
 export const replacement=w=>Math.max(0,w.startFuel-w.endFuel)*w.rate+w.reliefFuel;
 // Price both tanks at their departure ports. Waiting between windows
 // is working time too. Leave uncertain return income out of this quote.
@@ -75,12 +89,12 @@ export function forecast(s,e,l,relief=false){
 }
 export function snapshot(s,w,e){
   if(!e)return;
-  w.endFuel=e.ship.fuel;w.rate=s.fuelPriceAt(ACCORDS[w.id].from);
+  w.endFuel=e.ship.fuel;w.rate=s.fuelPriceAt(w.recovery?e.ship.location:ACCORDS[w.id].from);
 }
 export function cost(s,e,n,key){
   if(!assigned(s,e))return;
   const w=s.accords.watch;
-  const field=key==='tradeBuy'&&!s.accords.order&&e.ship.location===ACCORDS[w.id].from?'stock':['fuel','repair','fees','wages'].includes(key)?key:'other';
+  const field=key==='tradeBuy'&&!w.recovery&&!s.accords.order&&e.ship.location===ACCORDS[w.id].from?'stock':['fuel','repair','fees','wages'].includes(key)?key:'other';
   w[field]+=n;
   const bulk=key==='wages'?watchPay(e.ship):0;
   w.wages+=bulk;
@@ -125,6 +139,14 @@ export function reconcile(s){
     w.stop=true;
     if(!e.ship.travelPlan)return close(s,w,'Command changed.');
   }
+  if(w.takeover&&!e.ship.travelPlan&&!w.stop&&!w.ready&&!w.returning&&s.day<w.takeover){
+    beginRecovery(s,w,e);
+    snapshot(s,w,e);
+  }
+  if(w.recovery){
+    if(!e.ship.travelPlan&&(w.stop||s.day>=w.recovery.until))close(s,w,w.stop?'Released at berth.':'Replacement search ended.');
+    return;
+  }
   if(!s.accords.deal&&!s.accords.order&&!e.ship.travelPlan&&e.ship.location!==ACCORDS[w.id].from&&w.warning)
     return close(s,w,'Term ended at '+port(e.ship.location)+'. '+w.note);
   if(!bound(s,w,e)&&!e.ship.travelPlan&&!s.accords.order&&e.ship.location===ACCORDS[w.id].from)
@@ -167,6 +189,61 @@ export function alternative(s){
   return Fleet.replacementJob(s,e,w.limit,reserveFor(s,w));
 }
 
+// Today's quote uses the normal fleet board. The preview never books a job.
+// The flagship can keep flying while the local captain carries these orders.
+export function recoveryView(s){
+  const w=s.accords.watch,r=w?.recovery;
+  if(!r)return null;
+  const e=s.getFleetShip(w.entry);
+  if(!e)return null;
+  const {ship,orders}=e;
+  const automatic=w.fallback==='auto'&&orders.authority!=='approval';
+  const reserve=reserveFor(s,w);
+  const issue=w.stop||s.day>=r.until?'Holding after the current job.':
+    ship.travelPlan?'Underway to '+port(ship.travelPlan.to)+'.':
+    ship.captain?.personnelId!==w.person?'Command changed.':
+    orders.hold?'Resume this ship in Fleet.':
+    w.fallback==='hold'?'Search paused by HQ.':
+    Fleet.workBlocker(s,e)||(!ship.captain?.isFit?'Captain unfit.':
+    ship.integrity<35||s.fleetView(e).captainRepair(35,0,[])?'Needs repairs before departure.':
+    s.company.cash<reserve?'Cash below the protected reserve.':null);
+  const feedback={};
+  const offer=issue?null:Fleet.replacementJob(s,e,w.limit,reserve,w,feedback);
+  const daily=Fleet.crewPay(s,e)+watchPay(ship)+s.getFleetDockFee(ship.location);
+  return {offer,automatic,reserve,daily,issue:issue||(!offer?feedback.reason||'No funded local job fits the limits and time left.':null)};
+}
+function beginRecovery(s,w,e){
+  w.recovery={start:s.day,until:w.takeover,spent:expenses(w),fuel:e.ship.fuel,income:0,
+    success:0,partial:0,failed:0,last:''};
+  delete w.takeover;
+  w.ready=false;w.blockedSince=0;w.snooze=0;w.reviewDay=s.day;
+  status(s,w,'Route lost. HQ is checking local freight for '+w.captain+'.');
+}
+function bookRecovery(s,w,e,offer){
+  Fleet.launchReplacement(s,e,offer);
+  w.recovery.income+=e.ship.activeContract.advance;
+  status(s,w,offer.contract.type+' to '+port(offer.plan.to)+' · '+gt(offer.payout)+' full pay.');
+}
+export function settled(s,e,result,paid){
+  const w=s.accords.watch,r=w.recovery;
+  r.income+=Math.max(0,paid-(e.ship.activeContract.advance??0));
+  r[result==='SUCCESS'?'success':result==='PARTIAL'?'partial':'failed']++;
+  r.last='Day '+s.day+' · '+port(e.ship.location)+' · '+result.toLowerCase()+' · '+gt(paid)+' gross.';
+  status(s,w,r.last);
+  Accords.note(s,w.ship+' · replacement job · '+r.last);
+}
+export function recoveryNet(w){
+  const r=w.recovery;
+  return r.income-(expenses(w)-r.spent)-Math.max(0,r.fuel-w.endFuel)*w.rate;
+}
+function seek(s,w,e){
+  const q=recoveryView(s);
+  if(q.offer&&q.automatic)return bookRecovery(s,w,e,q.offer);
+  const msg=q.issue||'Approval needed · '+q.offer.contract.type+' to '+port(q.offer.plan.to)+' · expected '+gt(q.offer.net)+'.';
+  if((q.offer&&!w.note.startsWith('Approval needed'))||s.day>=w.reviewDay+7)w.reviewDay=s.day;
+  status(s,w,msg,true);
+}
+
 function restriction(s,e,l){
   const o=e.orders,ship=e.ship;
   if(!ship.captain?.isFit)return 'Appoint a fit captain in Fleet.';
@@ -177,13 +254,22 @@ function restriction(s,e,l){
   if(s.fleetView(e).getCargoCapacity()<l.qty)return 'Needs room for '+l.qty+' units.';
   return safetyBlocker(e.crew,ship,{type:'Freight',risk:30},s.day)||null;
 }
+export function lostLane(s){
+  const a=s.accords;
+  if(a.deal||a.watch||a.order)return null;
+  return Object.keys(a.lines).filter(id=>a.lines[id].award>s.day)
+    .sort((x,y)=>a.lines[y].award-a.lines[x].award)[0]??null;
+}
 export function blocker(s,e,relief=false){
-  const a=s.accords,l=ACCORDS[a.deal?.id];
+  const a=s.accords,l=ACCORDS[a.deal?.id??lostLane(s)];
   if(!l||(!relief&&a.watch)||a.order)return 'Finish the current order or assignment first.';
   if(!e)return 'Select a fleet ship.';
   if(s.getOtherRegularDuty(e.id)||s.getFrontierFreightAssignment(e.id)||s.getCrewRescueDuty(e.id)||
      (e.orders.dispatch&&!(e.orders.dispatch.mode==='hold'&&e.orders.dispatch.arrived))||e.orders.sendTo||e.ship.activeContract||e.ship.travelPlan||e.ship.laidUp)
     return 'Release the ship from its current orders first.';
+  if(!a.deal)return Fleet.yardDutyBlocker(s,e)||Fleet.workBlocker(s,e)||
+    (s.taskFleetFor(e.id)||s.getMiningAssignment(e.id)||s.getSurveyAssignment(e.id)?'Release current orders first.':
+     systemById[e.ship.location].wild?'Dock at a trading port.':!e.ship.captain?.isFit?'Appoint a fit captain.':null);
   if(![l.from,buyer(l.id)].includes(e.ship.location))return 'Send to '+port(l.from)+' or '+port(buyer(l.id))+'.';
   return Fleet.yardDutyBlocker(s,e)||Fleet.workBlocker(s,e)||restriction(s,e,l);
 }
@@ -194,6 +280,13 @@ export function action(s,op,entry,settings){
   if(!s.isFleetView&&op==='overhaul'&&w?.entry===entry)return s.serviceHull(entry,'overhaul');
   if(!s.isFleetView&&['relief','reliefWork','hireCover','cancelCover'].includes(op))return Cover.request(s,op,entry);
   if(!e||s.isFleetView)return fail('Ship no longer available.');
+  if(op==='book'){
+    if(!w?.recovery||w.entry!==entry)return fail('The assignment changed.');
+    const offer=recoveryView(s)?.offer;
+    if(!offer||offer.key!==settings?.key)return fail('That quote changed. Review today’s offer.');
+    bookRecovery(s,w,e,offer);
+    return s.say(w.note);
+  }
   if(['stay','switch','withdraw'].includes(op)){
     if(w?.entry!==entry||!review(s))return fail('Recheck this route. The assignment changed.');
     if(op==='stay'){
@@ -211,26 +304,40 @@ export function action(s,op,entry,settings){
   if(op==='release'&&w?.entry===entry){
     if(w.cover)return fail('Finish or cancel cover first.');
     if(e.ship.travelPlan){w.stop=true;return s.say('Releasing on arrival. The ship will hold at that port.');}
-    if(a.order)return fail('Wait for the reserved cargo to clear.');
+    if(a.order&&!w.recovery)return fail('Wait for the reserved cargo to clear.');
     close(s,w,'Released at '+port(e.ship.location)+'.');
     return s.say('Captain released. You retain the supply agreement.');
   }
   if(!settings||!valid(settings))return fail('Use whole Tallies within the displayed limits.');
   const {limit,repairs,threshold,floor,search}=settings;
-  const config={limit,repairs,threshold,floor,search,extra:settings.extra===true};
+  const {fallback=w?.fallback??'review',minimum=w?.minimum??0,odds=w?.odds??65,emptySafe=w?.emptySafe??false,civilian=w?.civilian??false}=settings;
+  if(!['auto','review','hold'].includes(fallback)||!amount(minimum,100000)||!amount(odds,100)||typeof emptySafe!=='boolean'||typeof civilian!=='boolean')
+    return fail('Check replacement orders, minimum net and success percentage.');
+  const config={limit,repairs,threshold,floor,search,extra:settings.extra===true,fallback,minimum,odds,emptySafe,civilian};
   if(op==='budget'&&w?.entry===entry){
     Object.assign(w,config);
+    if(w.recovery)status(s,w,'HQ limits updated. Checking the next departure.');
     return s.say('Budget updated. Previous repairs still count toward this period.');
   }
-  if(op!=='assign')return fail('Review the current assignment.');
+  const lost=lostLane(s);
+  if(op!==(lost?'redeploy':'assign'))return fail('Review the current assignment.');
   const issue=blocker(s,e);if(issue)return fail(issue);
   const captain=e.ship.captain;
-  const next=a.watch={id:a.deal.id,entry,ship:e.ship.name,captain:captain.name,person:identifyCrew(s,captain),
+  const next=a.watch={id:lost??a.deal.id,entry,ship:e.ship.name,captain:captain.name,person:identifyCrew(s,captain),
     ...config,start:s.day,window:s.day,used:0,stop:false,warning:false,note:'Checking the route next watch.'};
   for(const key of fields)next[key]=0;
   next.startFuel=e.ship.fuel;snapshot(s,next,e);
   delete e.ship.accordHold;
   e.orders.hold=false;e.orders.dispatch=null;e.jobOffers=[];
+  if(lost){
+    next.takeover=a.lines[lost].award;
+    if(a.lastWatch?.entry===entry&&a.lastWatch.window+28>s.day){
+      next.window=a.lastWatch.window;
+      next.used=a.lastWatch.used;
+    }
+    beginRecovery(s,next,e);snapshot(s,next,e);
+    return s.say(Accords.note(s,captain.name+' is seeking replacement work aboard '+next.ship+'.'));
+  }
   return s.say(Accords.note(s,captain.name+' took the '+firms[next.id].name+' agreement aboard '+next.ship+'.'));
 }
 
@@ -279,6 +386,7 @@ function complete(s,e,w){
 export function arrived(s,e){
   if(!assigned(s,e))return;
   const a=s.accords,w=a.watch,l=ACCORDS[w.id];
+  if(w.recovery){snapshot(s,w,e);return reconcile(s);}
   if(e.ship.location===buyer(w.id))complete(s,e,w);
   if(e.ship.location===l.from){
     const job=w.returning;
@@ -308,6 +416,7 @@ export function run(s,e,view){
   const hold=t=>status(s,w,t,true);
   const standby=w.cover&&e.id===w.entry;
   if(ship.yardWork)return;
+  if(w.recovery&&w.fallback==='hold')return hold('Replacement search paused by HQ.');
   if(e.orders.hold&&standby)return;
   if(e.orders.hold)return hold('Holding on your orders. Resume in Fleet.');
   if(!ship.captain?.isFit||ship.captain.personnelId!==captainFor(w,e)){
@@ -320,8 +429,8 @@ export function run(s,e,view){
     if(w.stop)return close(s,w,'Released after delivery.');
   }
   const here=ship.location,loading=here===l.from;
-  if(!loading&&here!==buyer(w.id))return close(s,w,'Outside the supply lane.');
-  if(!standby&&loading&&!bound(s,w,e))return close(s,w,'Supply duty ended.');
+  if(!w.recovery&&!loading&&here!==buyer(w.id))return close(s,w,'Outside the supply lane.');
+  if(!w.recovery&&!standby&&loading&&!bound(s,w,e))return close(s,w,'Supply duty ended.');
   const reserve=reserveFor(s,w);
   const spare=Math.max(0,Math.min(s.company.cash-reserve,Fleet.fundsToday(s,e)));
   const allowance=Math.min(spare,Math.max(0,w.repairs-w.used));
@@ -339,6 +448,7 @@ export function run(s,e,view){
     if(!standby&&(fix.condition<35||ship.integrity<35))return hold('Unsafe to depart. Raise the repair budget or restore cash above reserve.');
   }
   if(standby)return;
+  if(w.recovery)return seek(s,w,e);
   const issue=restriction(s,e,l)||Fleet.workBlocker(s,e);
   if(issue)return hold(issue);
   const to=loading?buyer(w.id):l.from;

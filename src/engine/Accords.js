@@ -52,14 +52,16 @@ export function load(raw,s){
   if(a.order&&o.plan){a.order.plan=o.plan;a.order.index=o.index;}
   a.watch=Duty.read(raw.watch,s,true);
   a.lastWatch=Duty.read(raw.lastWatch,s,false);
-  if(a.watch&&a.deal&&a.watch.id!==a.deal.id)a.watch=null;
+  if(a.watch&&a.deal&&(a.watch.id!==a.deal.id||a.watch.recovery||a.watch.takeover))a.watch=null;
+  if(a.watch?.takeover&&a.lines[a.watch.id]?.award!==a.watch.takeover)delete a.watch.takeover;
+  if(a.watch?.recovery&&a.watch.recovery.until>day&&a.lines[a.watch.id]?.award!==a.watch.recovery.until)a.watch=null;
   const c=a.watch?.cover;
   if(c&&(!c.departed&&(!a.deal||a.deal.open!==c.open)||c.firm&&c.departed&&
     (a.order?.id!==a.watch.id||o?.carrier!==c.entry||c.spent!==a.order.cost+c.fee||c.eta>a.order.due))){
     a.watch.ready=c.priorReady;a.watch.cover=null;
   }
   if(a.order&&o.carrier){
-    if((a.watch?.cover?.entry??a.watch?.entry)===o.carrier&&a.watch.id===o.id)a.order.carrier=o.carrier;
+    if(!a.watch?.recovery&&(a.watch?.cover?.entry??a.watch?.entry)===o.carrier&&a.watch.id===o.id)a.order.carrier=o.carrier;
     else a.order=null;
   }
   if(validTicket(r)&&!r.plan&&r.pay===price(ACCORDS[r.id],false)&&future(r.due,24)&&r.id!==a.order?.id)
@@ -159,6 +161,7 @@ function renegotiate(s,id,key,open){
   }else if(roll>=100-p.lose){
     line.award=d.until;line.next=d.open;a.deal=null;a.lost++;
     const l=ACCORDS[id];
+    if(a.watch?.id===id&&!a.watch.stop&&a.watch.fallback!=='hold')a.watch.takeover=d.until;
     Duty.reconcile(s);
     serviceAward(s,l,line);
     message='Refused · '+label(l.rival)+' won the remaining pickups through day '+(d.until-1)+'.';
@@ -330,6 +333,8 @@ export function notices(s){
   const check=Duty.review(s);
   const work=a.watch&&s.getFleetShip(a.watch.entry)?.ship.yardWork;
   if(work&&d&&!a.watch.cover&&d.open<d.until)text.push(a.watch.ship+' · yard until day '+work.readyDay+'. Cover pickup by day '+pickupThrough(d)+'.');
+  if(a.watch?.recovery&&!a.watch.warning&&!s.getFleetShip(a.watch.entry)?.ship.travelPlan)
+    text.push(a.watch.ship+' · '+a.watch.note);
   if(check?.alert)text.push(a.watch.captain+' · '+check.title+'. '+check.advice);
   else if(a.watch?.warning)text.push(a.watch.ship+' · '+a.watch.note);
   if(o&&!o.carrier)text.push(label(o.id)+' → '+port(home(o.id))+' by day '+o.due+(o.delay>s.day?' · paperwork held to day '+o.delay:''));
@@ -391,8 +396,9 @@ export function action(s,op,id,key,open){
   const q=terms(s,id);
   if(!q)return fail('No such agreement.');
   const {l,f}=q;
-  if(a.watch&&['load','pass','sign','drop','deliver'].includes(op))return fail('The captain controls this shipment.');
+  if(a.watch&&!a.watch.recovery&&['load','pass','sign','drop','deliver'].includes(op))return fail('The captain controls this shipment.');
   if(op==='ask')return renegotiate(s,id,key,open);
+  if(op==='sign'&&a.watch?.recovery)return fail('Release the replacement assignment before signing another agreement.');
   if(op==='sign'&&!q.offer){
     const open=Math.max(s.day,q.b.next);
     a.deal={id,open,until:open+T.duration,strikes:0};
