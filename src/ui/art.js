@@ -84,6 +84,13 @@ function watchPortrait({crew,sp,seed,size,age,skin,shade,hair,uniform,trim,suit,
   box('#101c30',[0,0,32,32]);
   box(mix(uniform,ink,.77),[1,1,30,30]);
   box(mix(uniform,ink,.58),[1,16,30,1],[1,19,30,12]);
+  const backdrop=(seed>>>4)%4;
+  const frameColor=mix(uniform,ink,.43);
+  if(backdrop===0)box(frameColor,[2,6,3,20],[6,2,1,25],[26,2,2,22],[29,10,1,17]);
+  if(backdrop===1)for(let i=0;i<5;i++)box(frameColor,[2,7+i*4,28,2]);
+  if(backdrop===2){box(frameColor,[1,6,30,2],[3,8,26,2],[5,10,22,2]);box('#22324c',[1,20,30,5]);}
+  if(backdrop===3)for(let i=0;i<6;i++)box(frameColor,[1+i*5,1,2,23]);
+  box(mix(uniform,cloud,.41),[3,21,1,2],[3,24],[28,17,1,3],[28,22]);
   box('#739aae',[2,2,4],[2,3,1,2],[26,2,4],[29,3,1,2]);
   rects.push(flip ? '<g transform="translate(32 0) scale(-1 1)">' : '<g>');
   // Flight jacket, raised collar and harness.
@@ -185,6 +192,68 @@ function watchPortrait({crew,sp,seed,size,age,skin,shade,hair,uniform,trim,suit,
     if (seed&256) box(fleck,[16,9,1+(seed>>>8)%4],[17,10]);
   }
   if(age>=48)box(age>=60?cloud:'#a6a8ad',[9,11,2,2],[10,13],[22,9]);
+  // The same saved seed supplies personal details at every scale, including the
+  // viewscreen version of an NPC before they have joined a watch.
+  const accent2=mix(uniform,cloud,.38);
+  const collar=(seed>>>23)%4;
+  if(collar===0){
+    box(ink,[3,26,5,3],[24,25,4,4]);box(accent2,[4,26,4],[24,25,3]);
+    box(uniform,[4,27,3],[24,26,2]);
+  }else if(collar===1){
+    box(ink,[6,23,6,4],[22,23,5,4]);box(uniform,[7,23,4,2],[23,24,3]);
+    box(accent2,[8,25,3],[22,25,3]);
+  }else if(collar===2){
+    box(ink,[8,24,5,4],[20,24,5,4]);box(uniform,[8,25,4,2],[21,25,4,2]);
+    box(accent2,[10,26,2],[21,26,2]);
+  }else{
+    box(accent2,[6,27,4],[8,28,3],[23,26,3],[24,27,3]);
+    box(ink,[4,29,4,3],[26,28,3,4]);
+  }
+  if(sp==='human' && specialty!=='Android'){
+    const detail=(seed>>>25)%8;
+    if(detail===0){
+      box(ink,[10,12,8],[19,12,6],[10,13,1,4],[17,13,1,4],[19,13,1,4],[24,13,1,4],[11,17,6],[20,17,4],[17,13,3]);
+      box(blue,[11,13,3],[20,13,2]);
+    }
+    if(detail===1){box(deep,[12,10],[13,11],[14,12],[15,16],[16,17]);box(warm,[14,11],[17,17]);}
+    if(detail===2){box(deep,[12,16],[15,17],[21,17],[23,16]);box(gold,[8,17,1,2]);}
+    if(detail===3){box(dark,[8,10,3,6],[9,16,3,3],[11,18,2,3],[13,20,2,2]);box(hair,[9,15,2,2],[10,18,1,2]);}
+    if(detail===4){box(dark,[14,18,4],[19,18,3],[14,19],[21,19]);box(light,[15,18],[20,18]);}
+    if(detail===5){box(light,[18,5,2,4],[17,6,2,3],[16,8,2,3],[15,9,2,2]);box(cloud,[18,5,2]);}
+    if(detail===6){box(ink,[7,6,18,3],[9,4,15,3],[12,3,9],[21,8,6,2]);box(uniform,[8,6,15,2],[10,5,12],[13,4,7]);box(gold,[19,5,3,2]);}
+    if(detail===7)box(gold,[8,16,2],[9,18,1,2],[10,19]);
+    if(age>=55)box(age>=65?cloud:'#ac9898',[11,7,1,3],[10,8],[14,5,2],[11,11,1,2]);
+    if((crew.fatigue??0)>=70)box(deep,[13,16,4],[20,16,3]);
+    if(mood<35)box(ink,[13,11],[14,12,2],[16,13],[22,11],[21,12]);
+    if(mood>85)box(cloud,[17,19,3]);
+  }
+  if(specialty==='Android'){
+    box(ink,[12,8,5,3],[9,18,3,2]);
+    box(['#ff9286',blue,'#8deabf',gold][crest],[13,9,2,1],[9,18,2],[23,10,1,2]);
+  }
+  if(crew.post==='medic'||crew.post==='rescue'){
+    box(cloud,[5,26,5,5]);box('#c83a41',[6,28,3],[7,27,1,3]);
+  }
+  if(crew.post==='pilot'||crew.post==='navigator'||crew.post==='negotiator'||crew.post==='signals'){
+    box(ink,[6,11,4,7],[8,18,2,2],[10,19,4],[13,18,2,2]);
+    box(uniform,[6,12,3,5]);box(blue,[7,13,1,2],[13,18]);
+  }
+  if(crew.post==='engineer'){box(ink,[3,29,10,2]);box(gold,[4,29,2],[7,29,2],[10,29,2]);}
+  if(crew.post==='boarding'||crew.post==='security'){
+    box(ink,[3,25,7,5],[23,24,6,5]);box('#646b86',[4,26,5,2],[24,25,4,2]);box(uniform,[4,26,4],[24,25,4]);
+  }
+  if(crew.post==='science')box('#c9b5ff',[6,27,4],[7,26,2],[7,28,2],[6,29,4]);
+  if(crew.post==='executive')box(gold,[5,29,4],[24,28,4]);
+  if(crew.post==='quartermaster'||crew.post==='steward')box(uniform,[12,28,9],[14,29,5],[15,30,3]);
+  if(crew.isCaptain)box(gold,[4,29,5],[4,31,5],[24,28,4]);
+  if(suit){
+    if(suit.injury && suit.injury<1){box(ink,[2,28,4,4],[26,27,4,5]);box(trim,[3,28,2,3],[27,27,2,4]);}
+    if(suit.fatigue && suit.fatigue<1){box(trim,[9,27,2,3],[11,29,2,3],[22,27,2,3],[20,29,2,3]);}
+  }
+  if(kit?.icon==='slate'||kit?.icon==='meter'){
+    box(ink,[19,27,6,5]);box(trim,[20,28,4,3]);box(ink,[21,29,2,1]);
+    box(kit.icon==='slate'?blue:gold,[20,28,3]);
+  }
   if (specialty==='Augmented human') box(blue,[10,15,2,1],[11,16,1,2],[12,18]);
   if(kit?.icon==='visor'||kit?.icon==='sight'){
     const start=kit.icon==='visor'?11:19;
@@ -207,7 +276,7 @@ export function avatar(crew, size = 56, age = null) {
   const kit = equipmentOf(crew,'kit');
   const suit = equipmentOf(crew,'suit');
   const trim = suit ? (suit.price ? '#e4b564' : '#cba8ff') : '#8be3fb';
-  const uniform = ({ pilot:'#63a2ed', tactical:'#cf645e', security:'#cf645e', medic:'#3abcb3', engineer:'#e99437', navigator:'#a78bfa' })[crew.post ?? crew.rolePreference] ?? ROLE_COLOR[crew.rolePreference] ?? ROLE_COLOR.generalist;
+  const uniform = ({ negotiator:'#9ecc69',rescue:'#f6a358',boarding:'#ce7070',science:'#ae87ed',signals:'#64cad6',executive:'#ffe097',quartermaster:'#ef8958',steward:'#9ed9c2',pilot:'#63a2ed', tactical:'#cf645e', security:'#cf645e', medic:'#3abcb3', engineer:'#e99437', navigator:'#a78bfa' })[crew.post ?? crew.rolePreference] ?? ROLE_COLOR[crew.rolePreference] ?? ROLE_COLOR.generalist;
   return watchPortrait({crew,sp,seed,size,age,skin,shade,hair,uniform,trim,suit,kit,specialty});
 }
 

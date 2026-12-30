@@ -19894,6 +19894,70 @@ test('RCV15 available signing quotes expire safely and cannot spend the same mon
   assert.ok(!g.careerAction('hire',hire.person.name).ok);
 });
 
+import { normalizeDesign as normalize48 } from '../src/engine/ShipBuilder.js';
+import { topView as deck48, installedView as systems48, workshop as bench48, utilityIcon as utility48 } from '../src/ui/Drydock.js';
+import { partPixel as art48 } from '../src/ui/PartArt.js';
+import { BAYS as bays48, mountPoints as mounts48 } from '../src/data/drydock.js';
+import { MODULES as tools48 } from '../src/data/rules.js';
+import { COMPONENTS as spec48 } from '../src/data/shipyard.js';
+
+test('DK1 four lighting plates and nine distinct, in-bounds mounts for every hull',()=>{
+  const plates=new Set();
+  for(const frame of Object.keys(FRAMES)){
+    const sockets=Object.values(mounts48(frame));
+    assert.equal(sockets.length,9);
+    for(const [x,y] of sockets){
+      assert.ok(x>=10&&y>=10&&x<=246&&y<=122);
+      assert.equal(sockets.filter(([u,v])=>Math.abs(u-x)<18&&Math.abs(v-y)<18).length,1,frame);
+    }
+    for(const light of ['yard','alarm','flight','sunset']){
+      const view=deck48({frame},{light,job:'inspect-bay'});
+      assert.equal(view.match(/data-action="inspect-bay"/g).length,9);
+      const bytes=Buffer.from(view.match(/base64,([^"]+)/)[1],'base64');
+      assert.equal(bytes.readUInt32BE(16),256);
+      assert.equal(bytes.readUInt32BE(20),132);
+      plates.add(bytes.toString('base64'));
+    }
+  }
+  assert.equal(plates.size,Object.keys(FRAMES).length*4);
+});
+test('DK2 every part has unique pixels, all utility cards have graphics and no markup leaks',()=>{
+  const pictures=new Set();
+  for(const slot of bays48)for(const part of Object.keys(spec48[slot].options)){
+    const sprite=art48(slot,part);
+    assert.ok(sprite.includes('<path'));
+    assert.ok(!pictures.has(sprite));
+    pictures.add(sprite);
+    assert.ok(deck48({[slot]:part}).includes(sprite));
+  }
+  for(const id of Object.keys(tools48))assert.match(utility48(id),/<path/,id);
+  assert.equal(art48('constructor','prototype'),'');
+  assert.doesNotMatch(deck48({frame:'__proto__'},{name:'"><script>'}),/<script>/);
+});
+test('DK3 fitting previews leave a real ship, pending work, cash and campaign randomness alone',()=>{
+  const s=newTestGame();
+  const d=normalize48({frame:'medium'});
+  s.ship.design=d;
+  const before=s.toSave();
+  for(const k of bays48){
+    for(const refit of [false,true]){
+      const result=bench48({dockBay:k,serviceBay:k},s,d,refit);
+      assert.doesNotMatch(result,/NaN|undefined/);
+      assert.match(result,/dock-choice/);
+    }
+  }
+  assert.match(systems48(s.ship),/Fitted systems/);
+  assert.deepEqual({...s.toSave(),savedAt:before.savedAt},before);
+});
+test('DK4 portrait detail remains stable through renaming and changes with assignment',()=>{
+  const c={name:'Quinn',species:'human',appearance:{seed:12345,species:'human',version:1}};
+  const before=avatar(c);
+  assert.equal(before.replace('Quinn','Morgan'),avatar({...c,name:'Morgan'}));
+  for(const post of ['rescue','medic','negotiator','pilot','signals','science','boarding','security','executive','engineer'])
+    assert.notEqual(before,avatar({...c,post}),post);
+  assert.notEqual(before,avatar({...c,fatigue:90}));
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

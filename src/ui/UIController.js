@@ -67,6 +67,7 @@ import { FACTIONS, FACTION_RULES } from '../data/factions.js';
 import { ENCOUNTERS, APPROACHES, PLACES, PLACE_KINDS } from '../data/sectors.js';
 import { battleScene, bridgeShip } from './BattleScene.js';
 import { lastExchange } from '../engine/Combat.js';
+import { dockCommand, installedView, workshop, utilityIcon } from './Drydock.js';
 import { avatar, wreckProfile, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile, shipLook, typeBadge, conditionColor, securityColor, COMPARTMENT_LABELS } from './art.js';
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { designYardBlocker, hullClearance } from '../engine/Shipyard.js';
@@ -853,7 +854,18 @@ export default class UIController {
       }
       return;
     }
-    if (action === 'design-preset') { this.design = { ...SHIP_CLASSES[arg].design }; this.onAction('render'); return; }
+    if (['inspect-bay','inspect-refit','mount-fit','mount-refit','dock-undo','dock-redo','dock-light','design-part'].includes(action)) {
+      dockCommand(this,action,arg,target);
+      return;
+    }
+    if (action === 'design-preset') {
+      (this.dockUndo??=[]).push(this.design);
+      if(this.dockUndo.length>80)this.dockUndo.shift();
+      this.dockRedo=[];
+      this.design = { ...SHIP_CLASSES[arg].design };
+      this.onAction('render');
+      return;
+    }
     if (action === 'market-scan') {
       this.marketSelection=arg;
       this.onAction('render');
@@ -883,12 +895,10 @@ export default class UIController {
       this.el('yard-compare-build')?.focus();
       return;
     }
-    if (action === 'refit-part') { this.refitSelection = arg; this.onAction('render'); return; }
-    if (action === 'design-part') {
-      const { slot } = target.dataset;
-      this.design = { ...this.design, [slot]: arg };
+    if (action === 'refit-part') {
+      this.refitSelection = arg;
+      this.serviceBay=arg.split('|')[0]||'drive';
       this.onAction('render');
-      this.el('panel-shipyard').querySelector(`select[data-slot="${slot}"]`)?.focus({ preventScroll: true });
       return;
     }
     if (action === 'office-control') return officeCommand(this,arg,target);
@@ -3768,7 +3778,7 @@ export default class UIController {
       const button = entry ? 'fleet-module' : quote.installed ? 'sell-module' : 'buy-module';
       const blocked = s.guard() || (quote.installed ? (!nearby || !systemById[ship.location].yard) : quote.blocker);
       return `<div class="module ${quote.installed ? 'module--owned' : ''}">
-        <div class="module-head">${icon('module')}<strong>${esc(mod.name)}</strong>${quote.installed ? '<span class="tag tag--good">Installed</span>' : `<span class="module-price">${money(quote.price)}</span>`}</div>
+        <div class="module-head">${utilityIcon(id)}<strong>${esc(mod.name)}</strong>${quote.installed ? '<span class="tag tag--good">Installed</span>' : `<span class="module-price">${money(quote.price)}</span>`}</div>
         <p class="subtext">Tier ${quote.tier} · ${esc(quote.family ?? 'Utility')}${quote.black && !quote.installed ? ` · Shadow stock · Patrol heat +${quote.heat}` : mod.seller ? ` · ${esc(mod.seller)}` : ''}</p>
         <p>${esc(mod.blurb)}</p>
         <button type="button" class="btn-secondary btn-small" data-action="${button}" data-arg="${esc(arg)}" ${blocked ? 'disabled' : ''}>
@@ -3834,6 +3844,7 @@ export default class UIController {
         <div class="panel">
           <div class="panel-head"><h2>${esc(ship.name)}</h2>${this.assetButton('ship/flagship')}<span class="subtext">${esc(ship.registry ?? '')} · ${esc(ship.hullClass ?? '')}</span></div>
           ${shipProfile(shipLook(ship), { condition: ship.integrity, label: `${ship.name} side view`, seed: ship.registry ?? ship.name })}
+          ${installedView(ship)}
           ${shipSchematic(ship)}
           <div class="ship-facts">
             <div><span>Fuel</span><strong>${ship.fuel}/${m.fuelCapacity}</strong></div>
@@ -4109,6 +4120,11 @@ export default class UIController {
     const owed = Math.max(0, Math.ceil(s.loan.balance));
     const intro = `<div class="panel">
       <div class="panel-head"><h2>${icon('yard')} Shipyard ${atYard ? `at ${esc(s.currentSystem.short)}` : ''}</h2><span class="subtext">Buy a used hull or design your own. Trade in your ship, or keep it and add the new one to your fleet.</span></div>
+      <nav class="controls dry-links" aria-label="Shipyard sections">
+        <button type="button" class="btn-secondary" data-action="hq-jump" data-arg="dry-dock">Design a ship</button>
+        ${ship.design && atYard?'<button type="button" class="btn-secondary" data-action="hq-jump" data-arg="refit-bench">Refit flagship</button>':''}
+        <button type="button" class="btn-secondary" data-action="hq-jump" data-arg="used-hulls">Used ships</button>
+      </nav>
       <div class="yard-current">
         ${shipProfile(shipLook(ship), { condition: ship.integrity, label: ship.name, seed: ship.registry ?? ship.name })}
         <div>
@@ -4161,7 +4177,7 @@ export default class UIController {
           this.fleetDealHtml(s.quoteFleetShip({ price: l.price }), { action: 'fleet-buy', arg: l.id })}
       </li>`;
     }).join('');
-    const market = `<div class="panel">
+    const market = `<div class="panel" id="used-hulls" tabindex="-1">
       <div class="panel-head"><h2>Used ships</h2><span class="subtext">${atYard ? 'New stock every 30 days.' : 'Dock at a shipyard to see what\'s for sale.'}</span></div>
       ${listings ? `<ul class="yard-list">${listings}</ul>` : `<p class="subtext">${atYard ? 'Nothing for sale right now.' : 'Each yard keeps its own listings.'}</p>`}
     </div>`;
@@ -4181,9 +4197,10 @@ export default class UIController {
     const deposit = Math.round(stats.price * SHIPYARD_RULES.orderDeposit);
     const orderBlocker = s.getYardBlocker(true) ?? designYardBlocker(d, s.ship.location, s) ?? (s.shipOrder ? 'You already have a ship on order.' : s.company.cash < deposit ? `Needs a ${money(deposit)} deposit.` : null);
     const designer = `<div class="panel">
-      <div class="panel-head"><h2>Design a ship</h2><span class="subtext">Start from a class, then change any part. Built at the yard where you order it.</span></div>
+      <div class="panel-head"><h2>Design a ship</h2><span class="subtext">Select a mount or its name to try a different system. Only ordering spends money.</span></div>
       <div class="chips">${presets}</div>
-      <div class="designer">
+      ${workshop(this,s,d)}
+      <div class="designer" id="dock-order" tabindex="-1">
         <div class="designer__view">
           ${shipProfile(d, { label: 'Your design', seed: this.designName || 'design' })}
           <p class="subtext">${esc(FRAMES[d.frame].blurb)}</p>${this.watchEstimate(d)}
@@ -4192,10 +4209,10 @@ export default class UIController {
           <p class="subtext">Reactor demand ${stats.power.demand}/${stats.power.capacity} · ${stats.power.margin >= 0 ? stats.power.margin + ' reserve' : 'over budget by ' + -stats.power.margin}</p>
           ${stats.probeCapacity ? `<p class="subtext">${stats.probeCapacity} survey probes</p>` : ''}
           ${stats.missileCapacity || stats.droneCapacity ? `<p class="subtext">${[stats.missileCapacity ? stats.missileCapacity + ' missile volleys' : '', stats.droneCapacity ? stats.droneCapacity + ' drone sorties' : ''].filter(Boolean).join(' · ')}</p>` : ''}
-          <ul class="design-notes">${notes}</ul>
+          <details><summary>All component specifications</summary><ul class="design-notes">${notes}</ul></details>
         </div>
         <div class="designer__form">
-          ${frameSelect}${partSelects}
+          <details class="dock-classic"><summary>Quick selectors</summary>${frameSelect}${partSelects}</details>
           <label>Name<input id="design-name" type="text" maxlength="28" placeholder="Name your ship" value="${esc(this.designName)}"/></label>
           <div class="kv kv--total"><span>Price</span><strong>${money(stats.price)}</strong></div>
           <div class="kv"><span>Build time</span><strong>${supply.days} days</strong></div>
@@ -4215,6 +4232,7 @@ export default class UIController {
     const refit = refitSelection && s.quoteYardRefit(...refitSelection.split('|'));
     const refitHtml = refitParts.length && atYard ? `<div class="panel">
       <div class="panel-head"><h2>Refit ${esc(ship.name)}</h2><span>Keep your hull and replace one component.</span></div>
+      ${workshop(this,s,normalizeDesign(ship.design),true)}
       <div class="controls"><label>Component<select data-action="refit-part"><option value="">Choose a component</option>
         ${refitParts.map(({ key, label }) => `<option value="${key}" ${key === refitSelection ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>
         ${refit ? `<button type="button" class="btn-secondary" data-action="yard-refit" data-arg="${refitSelection}" ${refit.blocker ? 'disabled' : ''}>Book refit · ${money(refit.price)}</button>` : ''}</div>
@@ -5462,6 +5480,7 @@ export default class UIController {
       </div>
       <div class="fleet-systems">${vital.map((k) => `<div><span>${esc(COMPARTMENT_LABELS[k] ?? titleCase(k))}</span>${bar(ship.compartments[k], { color: conditionColor(ship.compartments[k]) })}<b>${ship.compartments[k]}%</b></div>`).join('')}</div>
 
+      ${compact?'':installedView(ship)}
       <details class="service-candidate"><summary>Fittings · ${ship.modules?.length ?? 0} / ${ship.utilitySlots} slots</summary>
         ${meet ? '' : '<p class="subtext">Dock alongside to refit this ship.</p>'}
         <div class="modules">${this.fittingCards(s, e)}</div></details>

@@ -2285,3 +2285,57 @@ button.ops-row:hover {border-color:var(--accent)}
 .reserve-levels b {color:#86efd3;font-size:1rem;font-variant-numeric:tabular-nums}
 .reserve-levels .short b {color:#ffd084}
 @media(max-width:520px){.passage-board {padding:.65rem}.passage-board .controls button {flex:1 1 100%}}
+
+/* Overhead fitting bench */
+.dock,.dock *,.fit-inventory *{box-sizing:border-box}
+.dock,.dock-catalog,#dock-order,#used-hulls{scroll-margin-top:6rem}
+.dock{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:12px;margin:14px 0;background:#081626;padding:10px;border:1px solid #3a5872;border-top:3px solid #65dadd}
+.dock-preview,.dock-catalog{min-width:0;align-self:start}
+.dock-title{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:5px;color:#b8d4e6;padding:6px;font-size:.9rem}
+.dock-title b,.dock-title strong{color:#ffde95;font-size:1rem}
+.keel-view{position:relative;isolation:isolate;width:100%;aspect-ratio:256/132;overflow:hidden;background-color:#081527;background-image:linear-gradient(#519cc017 1px,transparent 1px),linear-gradient(90deg,#519cc017 1px,transparent 1px),radial-gradient(ellipse at 46% 55%,#1b4360,transparent 73%);background-size:6.25% 12.12%,6.25% 12.12%,100% 100%;box-shadow:inset 0 0 0 1px #39627a}
+.keel-alarm{background-color:#351827}
+.keel-sunset{background-color:#231c34}
+.keel-flight{background-color:#030812}
+.keel-view>img{display:block;width:100%;height:auto;image-rendering:pixelated;filter:drop-shadow(0 5px 3px #000b)}
+.keel-view .deck-bay,#panel-shipyard .dock button.deck-bay{position:absolute;transform:translate(-50%,-50%);width:7.52%;aspect-ratio:1;height:auto;min-width:0;min-height:0;padding:0;margin:0;background:none;border:0;border-radius:0;box-shadow:none;display:block}
+.fit-icon{display:block;width:42px;height:auto;flex:none;image-rendering:pixelated}
+.deck-bay .fit-icon{width:100%;height:100%;pointer-events:none}
+#panel-shipyard .dock button.deck-bay:is(:focus-visible,:hover,[aria-pressed=true]){outline:2px solid #ffe881;outline-offset:1px;z-index:3;box-shadow:0 0 12px #ffd27891;cursor:pointer}
+.bay-worn{outline:1px dashed #ffbe59}
+.bay-burn{outline:2px solid #ff624d;filter:sepia(1) saturate(6) hue-rotate(310deg)}
+.dock-tabs,.dock-tools,.dock-palette{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+#panel-shipyard .dock :is(.dock-tabs,.dock-tools,.dock-palette) button{flex:auto;cursor:pointer;min-width:0;min-height:36px;font:inherit;font-size:.84rem;font-weight:600;line-height:1.25;padding:.45rem;background:#142b41;border:1px solid #3c5973;color:#d0e3f5;border-radius:3px}
+#panel-shipyard .dock :is(.dock-tabs,.dock-tools,.dock-palette) button:is(:hover,[aria-pressed=true]){background:#133d4e;color:#99ffff;border-color:#52ccd1}
+#panel-shipyard .dock button:disabled:not([aria-pressed=true]){opacity:.55;cursor:default}
+.dock-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;color:#abccdc;font-size:.83rem}
+.dock-stats>div{background:#14263b;padding:6px}
+.dock-stats b{display:block;color:#fbf1d6;font-size:.95rem;font-variant-numeric:tabular-nums}
+.dock-stats .over b,.dock-warning{color:#ffb097}
+.dock-choices{max-height:540px;overflow-y:auto;display:grid;gap:6px;padding:4px;scrollbar-color:#4b7891 #101d32}
+#panel-shipyard .dock-choice{display:grid;width:100%;text-align:left;color:#faf4db;border-radius:3px;white-space:normal;line-height:1.35;gap:4px;font:inherit;font-size:.92rem;padding:.65rem;background:#142538;border:1px solid #3b5471;cursor:pointer}
+#panel-shipyard .dock-choice:is(:hover,:focus-visible,[aria-pressed=true]){background:#17394a;border-color:#66d9da;opacity:1}
+.dock-choice-head{display:flex;align-items:center;gap:9px;font-weight:bold;line-height:1.4}
+.dock-choice img{width:31%;height:auto;image-rendering:pixelated}
+.dock-choice small{display:block;font-weight:500;color:#a6e4f8}
+.dock-choice .dock-hint,.dock-warning,.dock-change{font-size:.84rem;line-height:1.4}
+.dock-hint{color:#c5d5e4}
+.dock-change{color:#8ceac6}
+.dock-bid{padding:.55rem;border-left:3px solid #fbb265;background:#152c43}
+.dock-classic select{max-width:100%;display:block;width:100%}
+.dock-classic label{display:block;margin:.45rem 0}
+.utility-sprite{display:inline-block;flex:none}
+.utility-local{border-bottom:2px solid #ffc776}
+.fit-inventory{padding:6px;background:#081424;margin:8px 0}
+.fit-inventory details{padding:.55rem}
+.fit-inventory ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,174px),1fr));gap:.45rem}
+.fit-inventory li{display:flex;gap:.5rem;align-items:center;font-size:.87rem}
+.fit-inventory small{display:block;color:#90e2ff}
+@media(max-width:780px){
+.dock{grid-template-columns:minmax(0,1fr);padding:5px;gap:0}
+.dock-stats b{font-size:.82rem}
+.dock-stats>div{padding:4px}
+.dock-choices{max-height:55vh}
+#panel-shipyard .dock :is(.dock-tabs,.dock-tools,.dock-palette) button{min-height:40px;font-size:.8rem;padding:5px}
+#panel-shipyard .dock button.deck-bay{min-width:23px}
+}

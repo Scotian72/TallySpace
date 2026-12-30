@@ -1,0 +1,188 @@
+import { PLATES as yard } from './keels-yard.js';
+import { PLATES as alarm } from './keels-alarm.js';
+import { PLATES as flight } from './keels-flight.js';
+import { PLATES as sunset } from './keels-sunset.js';
+import { KEELS,BAYS,mountPoints } from '../data/drydock.js';
+import { FRAMES,COMPONENTS } from '../data/shipyard.js';
+import { MODULES } from '../data/rules.js';
+import { componentFit,HULL_LAYOUTS } from '../data/hullTiers.js';
+import { designStats,normalizeDesign } from '../engine/ShipBuilder.js';
+import { designFitBlocker,designYardBlocker } from '../engine/Shipyard.js';
+import { formatTallies as money } from '../currency.js';
+import { partIcon } from './PartArt.js';
+
+const maps={yard,alarm,flight,sunset};
+const rooms={drive:'engines',reactor:'reactor',bridge:'bridge',mission:'engineeringBay',quarters:'crewQuarters',hold:'cargoBay',hardpoints:'weaponsBay',sensors:'sensors',armor:'hull'};
+const action=(key,arg,text,options='')=>`<button type="button" data-action="${key}" data-arg="${arg}" ${options}>${text}</button>`;
+const escape=text=>String(text).replace(/[&<>"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+const bayName=(d,k)=>d.pattern?.[k]?.name??COMPONENTS[k].options[d[k]].name;
+const num=x=>(x>0?'+':'')+x;
+const artist=(frame,light)=>maps[light]?.[frame]??yard[frame];
+const modes={yard:'Dry dock',flight:'Deep space',sunset:'Low sun',alarm:'Red alert'};
+export function topView(design,{ship,active,job,light='yard',name}={}) {
+  const d=normalizeDesign(design),frame=d.frame;
+  const spots=mountPoints(frame);
+  const lighting=ship && ship.integrity<=40?'alarm':ship?.travelPlan?'flight':light;
+  const overlay=BAYS.map(k=>{
+    const [x,y]=spots[k];
+    const room=rooms[k];
+    const condition=ship ? Math.round(room==='hull'?ship.integrity:ship.compartments?.[room]??100) : null;
+    const heat=condition===null?'':condition<35?'bay-burn':condition<70?'bay-worn':'';
+    const title=COMPONENTS[k].label+' · '+bayName(d,k)+(condition===null?'':' · '+condition+'%');
+    const attrs=`class="deck-bay ${heat}" style="left:${100*x/256}%;top:${100*y/132}%" title="${escape(title)}"`;
+    const content=partIcon(k,d[k]);
+    return job?action(job,k,content,attrs+' aria-label="'+escape(title)+'" aria-pressed="'+(active===k)+'"'):`<span ${attrs}>${content}</span>`;
+  }).join('');
+  return `<div class="keel-view keel-${lighting}" data-frame="${frame}" style="--paint:#${KEELS[frame][8]}">
+    <img width="256" height="132" alt="${escape(name??FRAMES[frame].name)} overhead" src="${artist(frame,lighting)}">
+    ${overlay}
+  </div>`;
+}
+
+const utilities={
+  'cargo-pods':'hold/expanded','extended-tanks':'reactor/auxiliary','engine-tune':'drive/sprint','armor-plating':'armor/heavy',
+  'med-bay':'mission/infirmary','sensor-suite':'sensors/array','crew-refit':'quarters/standard','turret-hardpoint':'hardpoints/light',
+  'reed-trauma-kit':'hold/coldchain','longward-baffles':'armor/spaced','mining-rig':'hold/oreCradles','graft-cold-lock':'hold/reliefCages',
+  'anvil-debris-baffles':'armor/ablative','facet-ice-calibrator':'sensors/passive','fender-sightline':'sensors/convoyTrack',
+  'breadboard-emergency-relay':'sensors/relayReceiver','blanket-rescue-restraints':'hold/recoveryBraces','sawmill-quiet-scrubber':'quarters/quietCabins',
+  'keel-salvage-clamps':'mission/towWinch','black-eye-assay-tray':'mission/lab','far-bridge-service-spares':'hold/packetFrames',
+  'tidewatch-aid-locker':'hold/coldchain','listening-bearing-recorder':'sensors/nav','vane-pressure-spares':'hold/breakerRacks',
+  'flag-gun-director':'hardpoints/screen','crown-assay-locker':'mission/probes','truce-medical-rack':'mission/infirmary',
+  'tideglass-receiver':'sensors/brineArray','halvorsen-recovery-rig':'mission/heavyTow','exchange-closed-cycle':'reactor/compact',
+  'tidewatch-relief-suite':'hold/reliefCages','lantern-survey-computer':'bridge/charts'
+};
+export function utilityIcon(id){
+  if(!Object.hasOwn(utilities,id))return '';
+  const [k,part]=utilities[id].split('/');
+  const local=MODULES[id].yard;
+  return `<span class="utility-sprite ${local?'utility-local':''}">${partIcon(k,part)}</span>`;
+}
+
+export function installedView(ship,{job=null,active=null}={}) {
+  if(!ship.design)return '';
+  const d=normalizeDesign(ship.design);
+  const list=BAYS.map(k=>`<li>${partIcon(k,d[k])}<span><small>${COMPONENTS[k].label}</small>${escape(bayName(d,k))}</span></li>`).join('');
+  const utility=(ship.modules??[]).filter(id=>Object.hasOwn(MODULES,id)).map(id=>`<li>${utilityIcon(id)}${escape(MODULES[id].name)}</li>`).join('');
+  return `<div class="fit-inventory">${topView(d,{ship,active,job,name:ship.name,light:'sunset'})}
+    <details><summary>Fitted systems · ${BAYS.length} bays · ${ship.modules?.length??0}/${ship.utilitySlots} utilities</summary>
+    <ul>${list}${utility}</ul></details></div>`;
+}
+function delta(before,after){
+  const stats=[
+    ['Power margin',before.power.margin,after.power.margin],['Fit free',before.fit.capacity-before.fit.used,after.fit.capacity-after.fit.used],
+    ['Hold',before.cargoTotal,after.cargoTotal],['Bunks',before.maxCrew,after.maxCrew],
+    ['Fuel',before.fuelCapacity,after.fuelCapacity],['Probes',before.probeCapacity,after.probeCapacity],
+    ['Missiles',before.missileCapacity,after.missileCapacity],['Drones',before.droneCapacity,after.droneCapacity],
+    ['Racks',before.fit.racks,after.fit.racks],['Speed %',before.speed*100,after.speed*100],
+    ['Fuel use %',before.fuelUse*100,after.fuelUse*100],['Damage taken %',before.damage*100,after.damage*100]
+  ];
+  const list=stats.filter(([,a,b])=>Math.round(a)!==Math.round(b)).map(([k,a,b])=>k+' '+num(Math.round(b-a)));
+  return list.join(' · ');
+}
+export function metrics(stats) {
+  const { power,fit }=stats;
+  const fields=[
+    ['Power',power.demand+' / '+power.capacity,power.margin<0],['Fittings',fit.used+' / '+fit.capacity,fit.used>fit.capacity],
+    ['Cargo',stats.cargoTotal,stats.cargoTotal<0],['Bunks',stats.maxCrew],['Speed',Math.round(stats.speed*100)+'%'],['Build',money(stats.price)]
+  ];
+  return fields.map(([label,value,bad])=>`<div ${bad?'class="over"':''}>${label}<b>${value}</b></div>`).join('');
+}
+function partPower(stats,slot){
+  return slot==='frame'?stats.power.capacity+' output':(stats.power.draw[slot]??0)+' power';
+}
+function selector(slot,d,s,refit){
+  const options=slot==='frame'?FRAMES:COMPONENTS[slot].options;
+  const before=designStats(d);
+  const currentBlock=refit?null:designYardBlocker(d,s.ship.location,s);
+  return Object.entries(options).map(([id,row])=>{
+    const chosen=slot==='frame'?d.frame===id:id===d[slot]&&!d.pattern?.[slot];
+    const q=refit&&!chosen?s.quoteYardRefit(slot,id):null;
+    const next=normalizeDesign({...d,[slot]:id});
+    if(next.pattern&&!chosen)delete next.pattern[slot];
+    const stats=designStats(next);
+    const diff=stats.price-before.price;
+    const power=slot==='reactor'?num(row.output)+' output':partPower(stats,slot);
+    const cost=chosen?(refit?'Installed':'Selected'):refit?(q.price?money(q.price)+' · '+q.days+' d':'Unavailable'):(diff>0?'+':diff<0?'−':'')+money(Math.abs(diff));
+    const part=slot==='frame'?null:componentFit(slot,id);
+    const issue=chosen?null:refit?q.blocker:designYardBlocker(next,s.ship.location,s);
+    const blocker=issue===currentBlock && slot!=='frame'?null:issue;
+    const status=part?'T'+part.tier+' · '+part.points+' pt':'T'+HULL_LAYOUTS[id].tier+' · '+row.length+' m';
+    const art=part?partIcon(slot,id):`<img src="${yard[id]}" alt="" width="256" height="132">`;
+    const text=`<span class="dock-choice-head">${art}<span>${escape(row.name)}<small>${status}${power?' · '+power:''} · ${cost}</small></span></span>
+      <span class="dock-hint">${escape(row.blurb)}</span>
+      ${chosen?'':'<span class="dock-change">'+delta(before,stats)+'</span>'}
+      ${blocker?'<span class="dock-warning">'+escape(blocker)+'</span>':''}`;
+    return action(refit?'mount-refit':'mount-fit',id,text,`class="dock-choice" data-slot="${slot}" aria-pressed="${chosen}" ${row.salvageOnly||chosen?'disabled':''}`);
+  }).join('');
+}
+export function workshop(ui,s,d,refit=false) {
+  const slot=(refit?ui.serviceBay:ui.dockBay)??(refit?'drive':'frame');
+  const job=refit?'inspect-refit':'inspect-bay';
+  const title=slot==='frame'?'Hull frames':COMPONENTS[slot].label;
+  const light=ui.dockLight??'yard', stats=designStats(d);
+  const blocker=designFitBlocker(d)??(refit?null:designYardBlocker(d,s.ship.location,s));
+  const nav=(refit?BAYS:['frame',...BAYS]).map(k=>action(job,k,k==='frame'?'Frame':COMPONENTS[k].label,'aria-pressed="'+(slot===k)+'"')).join('');
+  const selected=slot==='frame'?FRAMES[d.frame].name:bayName(d,slot);
+  const refitKey=refit&&ui.refitSelection?.startsWith(slot+'|')?ui.refitSelection:null;
+  const offer=refitKey && s.quoteYardRefit(...refitKey.split('|'));
+  const cmp=offer?.stats ? delta(stats,offer.stats) : '';
+  const preview=offer?.stats?normalizeDesign({...d,[slot]:refitKey.split('|')[1]}):d;
+  const focusId=refit?'refit-bench':'dry-dock';
+  return `<section class="dock" id="${focusId}" tabindex="-1">
+    <div class="dock-preview">
+      <div class="dock-title"><b>${refit?escape(s.ship.name):escape(FRAMES[d.frame].name)}</b> T${stats.fit.tier} · ${FRAMES[d.frame].length} m</div>
+      ${topView(preview,{active:slot,job,light})}
+      <div class="dock-palette">${Object.entries(modes).map(([id,label])=>action('dock-light',id,label,'aria-pressed="'+(id===light)+'"')).join('')}</div>
+      <div class="dock-stats" aria-live="polite">${metrics(offer?.stats??stats)}</div>
+      <div class="dock-tabs">${nav}</div>
+      ${refit?'':`<div class="dock-tools">${action('dock-undo','','Undo',ui.dockUndo?.length?'':'disabled')}
+       ${action('dock-redo','','Redo',ui.dockRedo?.length?'':'disabled')}
+       ${action('hq-jump','dock-order','Review order ↓')}</div>`}
+      ${blocker?'<p class="dock-warning">'+escape(blocker)+'</p>':''}
+    </div>
+    <div class="dock-catalog">
+      <div class="dock-title"><strong>${title}</strong><small>${escape(selected)}</small></div>
+      ${offer?`<div class="dock-bid"><b>Preview · ${escape(COMPONENTS[slot].options[refitKey.split('|')[1]].name)}</b>
+        <p>${cmp} · ${money(offer.price)} · ${offer.days} days</p>
+        ${offer.blocker?'<p class="dock-warning">'+escape(offer.blocker)+'</p>':action('yard-refit',refitKey,'Book refit · '+money(offer.price),'class="btn-primary"')}</div>`:''}
+      <div class="dock-choices">${selector(slot,d,s,refit)}</div>
+    </div>
+  </section>`;
+}
+
+// The two benches share the drawing language. Only a quote button issues a
+// real refit. Trying mount combinations never edits a ship or pays a deposit.
+export function dockCommand(ui,action,arg,target) {
+  const refit=target?.closest?.('#refit-bench');
+  const k=target?.dataset.slot;
+  const undo=ui.dockUndo??=[],redo=ui.dockRedo??=[];
+  const remember=()=>{undo.push(ui.design);if(undo.length>80)undo.shift();redo.length=0;};
+  const id=refit?'refit-bench':'dry-dock';
+  let jump=false;
+  if(action==='inspect-bay') ui.dockBay=arg;
+  else if(action==='inspect-refit'){ ui.serviceBay=arg; ui.refitSelection=null; }
+  else if(action==='dock-light')ui.dockLight=arg;
+  else if(action==='mount-fit'||action==='design-part'){
+    remember();ui.dockBay=k;ui.design={...ui.design,[k]:arg};jump=action==='mount-fit';
+  }else if(action==='mount-refit'){
+    ui.refitSelection=k+'|'+arg;jump=true;
+  }else if(action==='dock-undo'&&undo.length){redo.push(ui.design);ui.design=undo.pop();}
+  else if(action==='dock-redo'&&redo.length){undo.push(ui.design);ui.design=redo.pop();}
+  else return false;
+  const old=ui.el(id)?.getBoundingClientRect().top;
+  const wasList=target?.closest?.('.dock-choices')?.scrollTop??0;
+  ui.onAction('render');
+  const bench=ui.el(id);
+  if(!bench)return true;
+  const list=bench.querySelector('.dock-choices');
+  if(wasList)list.scrollTop=wasList;
+  const focus=action==='design-part'?ui.el('panel-shipyard').querySelector('select[data-slot="'+k+'"]'):
+    bench.querySelector('[data-action="'+action+'"][data-arg="'+arg+'"]:not(:disabled)')??bench;
+  focus?.focus({preventScroll:true});
+  if(action==='design-part')return true;
+  if(window.innerWidth<780 && (action==='inspect-bay'||action==='inspect-refit')) {
+    bench.querySelector('.dock-catalog')?.scrollIntoView({block:'start'});
+  } else if(jump && (window.innerWidth<780||old< -100))bench.scrollIntoView({block:'start'});
+  else if(Number.isFinite(old)) window.scrollBy(0,bench.getBoundingClientRect().top-old);
+  return true;
+}
