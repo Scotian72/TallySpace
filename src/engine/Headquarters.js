@@ -139,8 +139,8 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
     'Assign a free captain to find local work or choose another agreement.','Find replacement work',{tab:'market',anchor:'accord-desk'});
   if(w?.recovery&&!s.getFleetShip(w.entry)?.ship.travelPlan){
     const q=recoveryView(s),job=q?.offer;
-    if(q)add('decision',w.ship+' · '+(job?'Replacement '+job.contract.type+' → '+short(job.plan.to):'Route lost'),
-      job?s.day:w.recovery.until,job?formatTallies(job.net)+' expected one way. '+(q.automatic?'Captain authorized to book at next check.':'Approval required.'):
+    if(q)add('decision',w.ship+' · '+(job?'Replacement '+job.contract.type+' → '+short(job.plan.to):w.pair?'Return reserved':'Route lost'),
+      job?s.day:w.pair?.due??w.recovery.until,job?(job.pair?formatTallies(job.pairedNet)+' expected round trip. ':formatTallies(job.net)+' expected one way. ')+(q.automatic?'Captain authorized to book at next check.':'Approval required.'):
       q.issue+' '+formatTallies(q.daily)+' per day at berth.',job?'Review job':'Review search',{tab:'market',anchor:'accord-desk'});
   }
   const lane=supplyReview(s);

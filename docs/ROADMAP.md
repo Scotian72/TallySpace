@@ -4,9 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.58)
+## 1. Where things stand (v3.7.59)
 
-[Temporary relief and subcontracting](SUPPLY-COVER.md) can protect a supply agreement through an overhaul. [Renegotiation](RENEGOTIATION.md) lets buyers accept better rates, fuel allowances and longer pickups, refuse or switch carriers. [HQ replacement work](ROUTE-RECOVERY.md) can keep a displaced captain earning at successive ports. The fresh runs exposed two obstacles to recovery. An understaffed skiff can sit out most of the term, and a captain who insists on covering an empty return can miss every opportunity. Next, compare authorized relief hires and paired outward and return work.
+[Temporary relief and subcontracting](SUPPLY-COVER.md) can protect a supply agreement through an overhaul. [Renegotiation](RENEGOTIATION.md) lets buyers accept better rates, fuel allowances and longer pickups, refuse or switch carriers. [HQ replacement work](ROUTE-RECOVERY.md) can keep a displaced captain earning at successive ports. The fresh runs exposed two obstacles to recovery. An understaffed skiff can sit out most of the term, and a captain who insists on covering an empty return can miss every opportunity. [Captain hiring and prebooked freight](PAIRED-FREIGHT.md) add the option to wait for a live job before hiring and to reserve return stock and payment before departure. Compare idle time and the cost of extra payroll before requiring a pair.
 
 [Route reviews](ROUTE-REVIEWS.md) put trouble in the HQ decision queue. Captains can carry spare freight and propose a single replacement contract.
 

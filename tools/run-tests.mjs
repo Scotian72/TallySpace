@@ -21649,6 +21649,114 @@ test('RPLC11 opting into other civilian work respects focus and prevents taking 
  const offer=Duty54.recoveryView(s).offer;
  assert.ok(!offer||offer.contract.type==='Freight');
 });
+function paired59(settings={}){return lost58(50102,{pairMode:'require',civilian:true,limit:12000,fallback:'review',...settings});}
+function book59(s,e){
+ const {offer}=Duty54.recoveryView(s);
+ assert.ok(offer?.pair);
+ assert.ok(s.accordDuty('book',e.id,{key:offer.key}).ok);
+ return offer.pair;
+}
+function vacancy59(e){
+ const i=e.crew.findIndex(c=>c!==e.ship.captain);
+ assert.ok(i>=0);e.crew.splice(i,1);e.ship.crewCount=e.crew.length;
+}
+test('PAIR1 preview reserves nothing, then both jobs commit, reload and settle exactly once',()=>{
+ let {s,e}=paired59();
+ const market=s.market.stations['arclight-yard'].parts,before=market.stock;
+ const money=JSON.stringify(s.boardFunds),serial=s.contractBoard.nextId;
+ const offer=Duty54.recoveryView(s).offer;
+ assert.ok(offer.pair&&offer.pairedNet===offer.margin+offer.pair.fee);
+ assert.equal(market.stock,before);assert.equal(JSON.stringify(s.boardFunds),money);assert.equal(s.contractBoard.nextId,serial);
+ const p=book59(s,e);
+ assert.equal(market.stock,before-p.qty);
+ assert.equal(s.accords.watch.pairIncome,0);
+ assert.equal(s.accords.watch.recovery.income,e.ship.activeContract.advance);
+ s=roundTrip(s);assert.deepEqual(s.accords.watch.pair,p);
+ play(s,7);assert.ok(s.accords.watch.pair.loaded);
+ s=roundTrip(s);assert.ok(s.accords.watch.pair.loaded);
+ const w=s.accords.watch,prior=w.recovery.income;
+ play(s,4);assert.equal(w.pairDone,1);assert.equal(w.pairIncome,p.fee);
+ assert.equal(w.recovery.income,prior+p.fee);
+ Duty54.arrived(s,s.fleet[0]);assert.equal(w.recovery.income,prior+p.fee);
+ assert.equal(w.recovery.income,s.fleet[0].totals.income);
+});
+test('PAIR2 cancellation before pickup returns the goods and public funds once, never pays the captain',()=>{
+ const {s,e}=paired59(),p=book59(s,e);
+ const depot={id:'FG-return-'+p.to,origin:p.to,type:'Freight',payout:p.goods+p.fee};
+ const balance=()=>CompanyFunds.quote(s,depot).cash;
+ const prior=balance(),stock=s.market.stations[p.from][p.good].stock;
+ assert.ok(s.accordDuty('release',e.id).ok);
+ assert.equal(balance(),prior);play(s,8);
+ assert.equal(s.accords.lastWatch.cancelled,1);assert.equal(s.accords.lastWatch.pairIncome,0);
+ assert.ok(s.market.stations[p.from][p.good].stock>=stock);
+ assert.equal(balance(),90000);assert.equal(e.orders.hold,true);
+});
+test('PAIR3 an unavailable lot, an empty fund or a no-freight order cannot be booked',()=>{
+ const {s,e}=paired59(),q=Duty54.recoveryView(s).offer;
+ const {from,good}=q.pair;
+ s.market.stations[from][good].stock=0;
+ assert.ok(!s.accordDuty('book',e.id,{key:q.key}).ok);assert.ok(!e.ship.travelPlan);
+ s.market.stations[from][good].stock=320;e.orders.backload='off';
+ assert.equal(Duty54.recoveryView(s).offer,null);
+ e.orders.backload='allow';
+ const c={id:'FG-test',origin:q.pair.to,type:'Freight',payout:100};
+ const fund=CompanyFunds.quote(s,c);fund.change(-fund.cash);
+ assert.equal(Duty54.recoveryView(s).offer,null);
+});
+test('PAIR4 regular captains can reserve actual plant output before collecting the buyer order',()=>{
+ let {s,e}=duty54();assert.ok(s.accordDuty('assign',e.id,{...limits54,secure:true}).ok);
+ play(s,1);const p=s.accords.watch.pair;
+ assert.ok(p&&s.accords.order);assert.equal(p.good,'parts');
+ s=roundTrip(s);play(s,10);const w=s.accords.watch;
+ assert.equal(w.cycles,1);assert.equal(w.paid,1);assert.equal(w.returns,p.fee);assert.equal(w.pairDone,1);
+ assert.equal(w.pairIncome,w.returns);
+});
+test('PAIR5 no return means no outward charge in strict supply mode',()=>{
+ const {s,e}=duty54();e.orders.backload='off';
+ assert.ok(s.accordDuty('assign',e.id,{...limits54,secure:true}).ok);
+ play(s,1);assert.ok(!s.accords.order&&!e.ship.travelPlan);
+ assert.equal(s.accords.watch.stock,0);assert.equal(s.accords.watch.bookings,0);
+});
+test('PAIR6 signing is paid once and a full 28 days of wages count against authority across reload',()=>{
+ let {s,e}=paired59({hiring:7500});vacancy59(e);
+ const n=e.crew.length;
+ play(s,1);let w=s.accords.watch;assert.equal(w.hires,1);
+ assert.equal(w.hireUsed,w.signing*29);assert.ok(w.hireUsed<=7500);assert.ok(w.other>=w.signing);
+ const name=e.crew.at(-1).name;
+ s=roundTrip(s);e=s.fleet[0];w=s.accords.watch;
+ assert.equal(e.crew.length,n+1);assert.equal(e.crew.at(-1).name,name);
+ vacancy59(e);play(s,2);assert.equal(w.hires,1);assert.equal(w.hireUsed,w.signing*29);
+ s.day=w.window+28;Duty54.reconcile(s);assert.equal(w.hireUsed,0);
+});
+test('PAIR7 hiring never overrides manual staffing, authority, spending, reserves or temporary injury',()=>{
+ for(const key of ['manual','approval','limit','cash','injured','disabled','budget']){
+   const {s,e}=paired59({hiring:key==='disabled'?0:key==='budget'?100:7500});
+   if(key==='injured')e.crew.find(c=>c!==e.ship.captain).injuredDays=4;
+   else vacancy59(e);
+   if(key==='manual')e.orders.staffing='manual';
+   if(key==='approval')e.orders.authority='approval';
+   if(key==='limit')e.orders.spendLimit=0;
+   if(key==='cash')s.company.cash=6000;
+   play(s,1);assert.equal(s.accords.watch.hires,0,key);
+ }
+});
+test('PAIR8 waiting for a viable job defers payroll until terms permit a booking',()=>{
+ const {s,e}=paired59({hiring:7500,hireOnJob:true,minimum:100000});vacancy59(e);
+ play(s,2);assert.equal(s.accords.watch.hires,0);
+ assert.ok(s.accordDuty('budget',e.id,{...limits54,limit:12000,minimum:0,pairMode:'prefer'}).ok);
+ play(s,10);assert.equal(s.accords.watch.hires,1);
+});
+test('PAIR9 a damaged return ticket cannot mint freight pay, old orders default to no extra spending',()=>{
+ const {s,e}=paired59();book59(s,e);
+ s.accords.watch.pair.fee*=2;
+ const g=roundTrip(s);
+ assert.ok(!g.accords.watch.pair);assert.equal(g.accords.watch.pairIncome,0);
+ const old=paired59().s;
+ delete old.accords.watch.hiring;delete old.accords.watch.pairMode;
+ const watch=roundTrip(old).accords.watch;
+ assert.equal(watch.hiring,0);assert.equal(watch.pairMode,'off');
+});
+
 function brokerFixture49(port='new-canaan',seed=49101){
   const g=newTestGame({seed});
   g.ship.location=port;

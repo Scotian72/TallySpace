@@ -84,7 +84,9 @@ import { smallCraftOf, canFlyContract } from '../data/smallCraft.js';
 import { berthValue, clearSoldCraft, flightCrewBlocker, stowedCraft } from './Hangar.js';
 import { isAirborne, wingDepartureBlocker, wingPostingBlocker } from './CarrierWing.js';
 import { destinationAccess, notePort } from './Contacts.js';
-import { applicantNames } from './CrewHiringBoard.js';
+import * as Returns from './ReturnBookings.js';
+import CrewGenerator from './CrewGenerator.js';
+import { applicantNames, reservedNames } from './CrewHiringBoard.js';
 import { portDeparture, departureReason, moraleDeparture } from './CrewDepartures.js';
 import * as Circuits from './FreightCircuits.js';
 import { remotePatrol } from './RaidResponse.js';
@@ -286,7 +288,7 @@ export function promoteCaptain(s, entry) {
 }
 
 // Why a fleet ship can't take work right now, or null.
-export function workBlocker(s, entry) {
+export function workBlocker(s, entry, staffing = false) {
   const { ship } = entry;
   if (s.isOver) return 'The company is closed.';
   if (ship.salvageDisabled) return 'Disabled on the lane. Arrange an emergency tow.';
@@ -297,7 +299,7 @@ export function workBlocker(s, entry) {
   if (impound) return impound;
   if (!ship.captain) return entry.crew.length ? 'No fit crew member to take command.' : 'Needs a captain.';
   const fit = entry.crew.filter((c) => c.isFit).length;
-  if (fit < (ship.minCrew ?? 1)) return `Needs ${ship.minCrew} fit crew (has ${fit}).`;
+  if (!(staffing&&fit===entry.crew.length&&ship.minCrew<=ship.maxCrew)&&fit < (ship.minCrew ?? 1)) return `Needs ${ship.minCrew} fit crew (has ${fit}).`;
   if (ship.integrity < 20) return 'Hull below 20%: waiting for repairs.';
   return flightCrewBlocker(ship, entry.crew);
 }
@@ -1356,6 +1358,49 @@ export function recruitmentCash(s, bonus = 0) {
   return bonus + 28 * (s.dailyWages + s.fleetWages + Watches.fleetPay(s) + bonus);
 }
 
+// Commission only real vacancies. An injury never authorizes a permanent hire.
+// Charge the bonus once. The payroll system continues to pay actual wages.
+export function reliefHire(s,e,w,reserve){
+  const {ship,orders:o}=e;
+  if(e.crew.length>=Math.min(ship.maxCrew,ship.minCrew)||!w.hiring)return null;
+  if(w.stop||o.hold||o.authority==='approval'||o.staffing==='manual'||e.holdUntil>s.day||
+    !ship.captain?.isFit||ship.travelPlan||ship.laidUp||ship.yardWork||Debt.impoundBlocker(s,e.id,ship)||
+    systemById[ship.location].wild||s.getWageArrears().total)return 'Hiring paused by orders, ship status or overdue wages.';
+  const rng=cargoRng(s,e,'hire/'+ship.location+'/'+Math.floor(s.day/7));
+  const {archetypes,traits}=s.crewGenerator;
+  const generator=new CrewGenerator({rng,archetypes,traits});
+  const taken=reservedNames(s);
+  const batch=w.hireOnJob&&w.recovery&&!w.pair;
+  const count=batch?ship.minCrew-e.crew.length:1;
+  const offers=generator.generateUniqueBatch(count+2,new Set(),ship.location)
+    .filter(c=>c.isFit&&!taken.has(c.name.normalize('NFC').toLowerCase())&&!Characters.survivorHireBlocker(s,c))
+    .map(hand=>({hand,bonus:dailyPay(s,hand,ship,e.id)})).sort((a,b)=>a.bonus-b.bonus);
+  if(offers.length<count)return 'Hiring needs more local hands than are available this week.';
+  const chosen=offers.slice(0,count);
+  const signing=chosen.reduce((sum,x)=>sum+x.bonus,0),commit=signing*29;
+  if(commit>w.hiring-w.hireUsed)return 'Hiring needs '+formatTallies(commit)+' of allowance for a signing bonus and 28 days of wages.';
+  if(signing>fundsToday(s,e)||s.company.cash<Math.max(reserve+commit,recruitmentCash(s,signing)))
+    return 'Hiring needs room in the daily limit and '+formatTallies(commit)+' above protected cash.';
+  if(batch){
+    const crew=[...e.crew,...chosen.map(x=>x.hand)];
+    const trial={...e,crew,ship:Object.assign(Object.create(ship),{crewCount:crew.length}),
+      dailySpend:{day:s.day,amount:signing+(e.dailySpend.day===s.day?e.dailySpend.amount:0)}};
+    if(!replacementJob(s,trial,w.limit,reserve+signing,w))
+      return 'Hiring waits for an eligible job with the proposed crew.';
+  }
+  operatingSpend(s,e,signing,'otherExpense');
+  w.hireUsed+=commit;w.signing+=signing;
+  for(const {hand,bonus} of chosen){
+    w.hires++;e.crew.push(hand);ship.crewCount=e.crew.length;
+    Characters.onHired(s,hand,{port:ship.location});
+    CrewCareer.recordPosting(s,hand,ship,'Replacement at '+systemById[ship.location].short);
+    s.stats.hires++;
+    w.lastHire=hand.name+' · '+hand.archetype+' · '+formatTallies(bonus)+' signing, '+formatTallies(bonus)+'/day.';
+    report(s,e,'Hired '+w.lastHire);
+  }
+  return null;
+}
+
 function portDay(s, entry, view,desk) {
   // Keep paying the existing watch and berth, but do not replace departing
   // hands or buy discretionary yard work on an impounded hull.
@@ -1531,10 +1576,21 @@ export function replacementJob(s,entry,limit,reserve,policy=null,feedback=null){
       back.back*(crewPay(s,entry)+Watches.wages(ship))+s.getFleetDockFee(to);
     const margin=offer.net-returnCost;
     if(policy?.emptySafe&&margin<0){reject(formatTallies(margin)+' after an empty return.');continue;}
-    const key=[s.day,c.id,to,c.companyId,c.type,offer.payout,offer.chance,plan.cost,margin].join('/');
-    candidates.push({...offer,plan,margin,returnCost,key,nextId:broker.nextId});
+    const pair=policy&&policy.pairMode!=='off'?Returns.find(s,entry,policy,plan,back,c):null;
+    const pairedNet=pair?margin+pair.fee:null;
+    if(policy?.pairMode==='require'&&(!pair||pairedNet<=0)){
+      reject(pair?'Paid return would still lose money.':'No funded return to this port.');continue;
+    }
+    const take=pair&&(policy.pairMode==='require'||pairedNet>0);
+    const key=[s.day,c.id,to,c.companyId,c.type,offer.payout,offer.chance,plan.cost,margin,
+      ...(take?[pair.good,pair.qty,pair.fee,pair.goods]:[])].join('/');
+    const score=take?pairedNet/(offer.days+back.back+1):offer.perDay;
+    candidates.push({...offer,plan,margin,returnCost,key,score,pair:take?pair:null,pairedNet,nextId:broker.nextId});
   }
-  return candidates.sort((a,b)=>policy&&!policy.emptySafe?b.perDay-a.perDay:b.margin-a.margin)[0]??null;
+  return candidates.sort((a,b)=>{
+    if(policy?.pairMode==='prefer'&&!!a.pair!==!!b.pair)return a.pair?-1:1;
+    return policy&&!policy.emptySafe?b.score-a.score:b.margin-a.margin;
+  })[0]??null;
 }
 
 export function launchReplacement(s,entry,offer){

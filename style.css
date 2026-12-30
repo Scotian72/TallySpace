@@ -2504,6 +2504,7 @@ button.ops-row:hover {border-color:var(--accent)}
 .duty-terms label{display:flex;align-items:center;justify-content:space-between;gap:.45rem;margin:.4rem 0;font-size:.91rem}
 .duty-terms input,.duty-terms select{width:44%;min-width:0;min-height:42px;background:#0a192a;color:#edfaff;border:1px solid #567791;padding:.38rem;font-size:1rem}
 .duty-terms select{width:53%}
+.duty-pair{border-left:3px solid #76dec3;background:#0d2131;padding:.65rem;margin:.65rem 0;line-height:1.45;color:#d0e8ff}
 .duty-review{background:#202e40;border-top:3px solid #ffc875;padding:.8rem;margin-bottom:.7rem}
 .duty-review details{border-top:1px solid #76614c;margin-top:.65rem}
 .duty-review summary{padding:.8rem 0;color:#ffd994;cursor:pointer;font-weight:bold}

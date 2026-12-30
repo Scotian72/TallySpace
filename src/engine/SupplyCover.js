@@ -61,7 +61,7 @@ export function pickupDay(s,e,readyDay){
 }
 export function available(s,w){
   const a=s.accords,d=a.deal;
-  return !!w&&!w.cover&&!w.stop&&!a.order&&!w.returning&&d?.id===w.id&&d.open<d.until&&
+  return !!w&&!w.pair&&!w.cover&&!w.stop&&!a.order&&!w.returning&&d?.id===w.id&&d.open<d.until&&
     s.day<=pickupThrough(d)&&!s.getFleetShip(w.entry)?.ship.travelPlan;
 }
 export function blocker(s,w,e){

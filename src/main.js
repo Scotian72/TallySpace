@@ -414,7 +414,8 @@ const handlers = {
     const values={
       limit:field('limit').valueAsNumber,repairs:field('repairs').valueAsNumber,
       floor:field('floor').valueAsNumber,threshold:Number(field('threshold').value),
-      search:field('search')?.value==='yes',extra:field('extra')?.checked===true,
+      hireOnJob:field('hireOnJob').checked,hiring:field('hiring').valueAsNumber,pairMode:field('pairMode').value,
+      secure:field('search')?.value==='secure',search:field('search')?.value!=='no',extra:field('extra')?.checked===true,
       fallback:field('fallback').value,minimum:field('minimum').valueAsNumber,
       odds:field('odds').valueAsNumber,emptySafe:field('emptySafe').checked,civilian:field('civilian').checked
     };

@@ -1,6 +1,7 @@
 // One exclusive agreement, one captain and one physical ship. All money
 // goes through Fleet so the operating book and HQ agree with this ledger.
 import {wages as watchPay} from './ShipCompanies.js';
+import * as Returns from './ReturnBookings.js';
 import * as Fleet from './Fleet.js';
 import * as Cover from './SupplyCover.js';
 import * as Accords from './Accords.js';
@@ -23,7 +24,7 @@ import {companyCanPost} from './CompanyMarket.js';
 import {standingWith,ownerOf} from './Factions.js';
 import {formatTallies as gt} from '../currency.js';
 
-const fields=['fuel','wages','fees','repair','stock','other','outbound','returns','delivered','paid','empty','missed','cycles','extraIncome','extraDone','reliefFuel','coverFees','hireStock','hired','relieved','positionIncome','positions'];
+const fields=['fuel','wages','fees','repair','stock','other','outbound','returns','delivered','paid','empty','missed','cycles','extraIncome','extraDone','reliefFuel','coverFees','hireStock','hired','relieved','positionIncome','positions','hires','signing','bookings','pairDone','pairIncome','cancelled'];
 const buyer=id=>firms[id].home;
 const port=p=>systemById[p].short;
 const amount=(n,max=1e10)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
@@ -35,10 +36,15 @@ export function read(raw,s,active){
   const w={};
   for(const key of ['id','entry','start','person','window','used','limit','repairs','floor','threshold','search'])w[key]=raw[key];
   for(const key of fields)w[key]=amount(raw[key])?raw[key]:0;
-  for(const key of ['note','ship','captain','lastCover'])w[key]=typeof raw[key]==='string'?raw[key].slice(0,240):'';
+  for(const key of ['note','ship','captain','lastCover','lastHire'])w[key]=typeof raw[key]==='string'?raw[key].slice(0,240):'';
   w.startFuel=amount(raw.startFuel,1e6)?raw.startFuel:0;
   w.endFuel=amount(raw.endFuel,1e6)?raw.endFuel:0;
   w.rate=amount(raw.rate,100000)?raw.rate:0;
+  w.hireOnJob=raw.hireOnJob===true;
+  w.hiring=amount(raw.hiring,100000)?raw.hiring:0;
+  w.hireUsed=amount(raw.hireUsed,100000)?raw.hireUsed:w.hiring;
+  w.pairMode=['prefer','require'].includes(raw.pairMode)?raw.pairMode:'off';
+  w.secure=raw.secure===true;
   w.extra=raw.extra===true;
   w.extraLeg=raw.extraLeg===true;
   w.reviewDay=amount(raw.reviewDay,s.day)?raw.reviewDay:0;
@@ -63,6 +69,8 @@ export function read(raw,s,active){
   w.cover=Cover.read(raw.cover,s,w);
   const e=s.getFleetShip(w.cover&&!w.cover.firm?w.cover.entry:w.entry),r=raw.returning,l=ACCORDS[w.id];
   if(!e&&!w.cover)return null;
+  w.pair=Returns.restore(raw.pair,w,e,s.day);
+  w.bookings=w.pairDone+w.cancelled+(w.pair?1:0);
   if(r&&e&&amount(r.qty,24)&&r.qty>0&&amount(r.goods,100000)&&r.fee===fee(r.qty)&&
      amount(r.due,s.day+30)&&e.ship.travelPlan?.from===buyer(w.id)&&e.ship.travelPlan.to===l.from&&!e.ship.activeContract)
     w.returning={qty:r.qty,goods:r.goods,fee:r.fee,due:r.due};
@@ -109,6 +117,7 @@ function status(s,w,msg,warning=false){
 function close(s,w,reason){
   const a=s.accords;
   const e=s.getFleetShip(w.entry);
+  if(w.pair)Returns.cancel(s,w);
   if(w.cover)Cover.finish(s,w,'Assignment ended.');
   if(a.order?.carrier===w.entry)Accords.abandon(s,'Carrier released.');
   if(w.returning){
@@ -133,13 +142,16 @@ export function reconcile(s){
   if(!e&&!w.cover)return close(s,w,'Ship unavailable.');
   snapshot(s,w,e);
   if(s.day>=(w.reviewDay||-7)+7&&review(s)?.alert)w.reviewDay=s.day;
-  if(s.day>=w.window+28){w.window+=28*Math.floor((s.day-w.window)/28);w.used=0;}
+  if(s.day>=w.window+28){w.window+=28*Math.floor((s.day-w.window)/28);w.used=0;w.hireUsed=0;}
+  if(w.pair&&!w.pair.loaded&&s.day>w.pair.due){
+    Returns.cancel(s,w);Accords.note(s,w.ship+' · uncollected return expired. Stock and funds released.');
+  }
   if(w.cover)return;
   if(e.ship.captain?.personnelId!==w.person){
     w.stop=true;
     if(!e.ship.travelPlan)return close(s,w,'Command changed.');
   }
-  if(w.takeover&&!e.ship.travelPlan&&!w.stop&&!w.ready&&!w.returning&&s.day<w.takeover){
+  if(w.takeover&&!w.pair&&!e.ship.travelPlan&&!w.stop&&!w.ready&&!w.returning&&s.day<w.takeover){
     beginRecovery(s,w,e);
     snapshot(s,w,e);
   }
@@ -204,13 +216,15 @@ export function recoveryView(s){
     ship.captain?.personnelId!==w.person?'Command changed.':
     orders.hold?'Resume this ship in Fleet.':
     w.fallback==='hold'?'Search paused by HQ.':
+    w.pair?(w.warning?w.note:'Return to '+port(w.pair.to)+' reserved.'):
     Fleet.workBlocker(s,e)||(!ship.captain?.isFit?'Captain unfit.':
     ship.integrity<35||s.fleetView(e).captainRepair(35,0,[])?'Needs repairs before departure.':
     s.company.cash<reserve?'Cash below the protected reserve.':null);
   const feedback={};
   const offer=issue?null:Fleet.replacementJob(s,e,w.limit,reserve,w,feedback);
   const daily=Fleet.crewPay(s,e)+watchPay(ship)+s.getFleetDockFee(ship.location);
-  return {offer,automatic,reserve,daily,issue:issue||(!offer?feedback.reason||'No funded local job fits the limits and time left.':null)};
+  const hireIssue=w.hiring&&e.crew.length<ship.minCrew&&w.warning&&w.note.startsWith('Hiring')?w.note:null;
+  return {offer,automatic,reserve,daily,issue:hireIssue||issue||(!offer?feedback.reason||'No funded local job fits the limits and time left.':null)};
 }
 function beginRecovery(s,w,e){
   w.recovery={start:s.day,until:w.takeover,spent:expenses(w),fuel:e.ship.fuel,income:0,
@@ -220,9 +234,13 @@ function beginRecovery(s,w,e){
   status(s,w,'Route lost. HQ is checking local freight for '+w.captain+'.');
 }
 function bookRecovery(s,w,e,offer){
+  if(offer.pair&&!Returns.reserve(s,w,offer.pair)){
+    status(s,w,'Return freight no longer available.',true);return false;
+  }
   Fleet.launchReplacement(s,e,offer);
   w.recovery.income+=e.ship.activeContract.advance;
   status(s,w,offer.contract.type+' to '+port(offer.plan.to)+' · '+gt(offer.payout)+' full pay.');
+  return true;
 }
 export function settled(s,e,result,paid){
   const w=s.accords.watch,r=w.recovery;
@@ -260,18 +278,19 @@ export function lostLane(s){
   return Object.keys(a.lines).filter(id=>a.lines[id].award>s.day)
     .sort((x,y)=>a.lines[y].award-a.lines[x].award)[0]??null;
 }
-export function blocker(s,e,relief=false){
+export function blocker(s,e,relief=false,hiring=0){
   const a=s.accords,l=ACCORDS[a.deal?.id??lostLane(s)];
   if(!l||(!relief&&a.watch)||a.order)return 'Finish the current order or assignment first.';
   if(!e)return 'Select a fleet ship.';
   if(s.getOtherRegularDuty(e.id)||s.getFrontierFreightAssignment(e.id)||s.getCrewRescueDuty(e.id)||
      (e.orders.dispatch&&!(e.orders.dispatch.mode==='hold'&&e.orders.dispatch.arrived))||e.orders.sendTo||e.ship.activeContract||e.ship.travelPlan||e.ship.laidUp)
     return 'Release the ship from its current orders first.';
-  if(!a.deal)return Fleet.yardDutyBlocker(s,e)||Fleet.workBlocker(s,e)||
+  const staffing=!relief&&hiring>0&&e.orders.authority!=='approval'&&e.orders.staffing!=='manual';
+  if(!a.deal)return Fleet.yardDutyBlocker(s,e)||Fleet.workBlocker(s,e,staffing)||
     (s.taskFleetFor(e.id)||s.getMiningAssignment(e.id)||s.getSurveyAssignment(e.id)?'Release current orders first.':
      systemById[e.ship.location].wild?'Dock at a trading port.':!e.ship.captain?.isFit?'Appoint a fit captain.':null);
   if(![l.from,buyer(l.id)].includes(e.ship.location))return 'Send to '+port(l.from)+' or '+port(buyer(l.id))+'.';
-  return Fleet.yardDutyBlocker(s,e)||Fleet.workBlocker(s,e)||restriction(s,e,l);
+  return Fleet.yardDutyBlocker(s,e)||Fleet.workBlocker(s,e,staffing)||restriction(s,e,l);
 }
 export function action(s,op,entry,settings){
   const guard=s.guard();if(guard)return guard;
@@ -284,8 +303,7 @@ export function action(s,op,entry,settings){
     if(!w?.recovery||w.entry!==entry)return fail('The assignment changed.');
     const offer=recoveryView(s)?.offer;
     if(!offer||offer.key!==settings?.key)return fail('That quote changed. Review today’s offer.');
-    bookRecovery(s,w,e,offer);
-    return s.say(w.note);
+    return bookRecovery(s,w,e,offer)?s.say(w.note):fail(w.note);
   }
   if(['stay','switch','withdraw'].includes(op)){
     if(w?.entry!==entry||!review(s))return fail('Recheck this route. The assignment changed.');
@@ -313,7 +331,10 @@ export function action(s,op,entry,settings){
   const {fallback=w?.fallback??'review',minimum=w?.minimum??0,odds=w?.odds??65,emptySafe=w?.emptySafe??false,civilian=w?.civilian??false}=settings;
   if(!['auto','review','hold'].includes(fallback)||!amount(minimum,100000)||!amount(odds,100)||typeof emptySafe!=='boolean'||typeof civilian!=='boolean')
     return fail('Check replacement orders, minimum net and success percentage.');
-  const config={limit,repairs,threshold,floor,search,extra:settings.extra===true,fallback,minimum,odds,emptySafe,civilian};
+  const {hireOnJob=w?.hireOnJob??false,hiring=w?.hiring??0,pairMode=w?.pairMode??'off',secure=w?.secure??false}=settings;
+  if(typeof hireOnJob!=='boolean'||!amount(hiring,100000)||!['off','prefer','require'].includes(pairMode)||typeof secure!=='boolean')
+    return fail('Check the hiring allowance and return freight policy.');
+  const config={limit,repairs,threshold,floor,search,extra:settings.extra===true,fallback,minimum,odds,emptySafe,civilian,hiring,hireOnJob,pairMode,secure};
   if(op==='budget'&&w?.entry===entry){
     Object.assign(w,config);
     if(w.recovery)status(s,w,'HQ limits updated. Checking the next departure.');
@@ -321,14 +342,17 @@ export function action(s,op,entry,settings){
   }
   const lost=lostLane(s);
   if(op!==(lost?'redeploy':'assign'))return fail('Review the current assignment.');
-  const issue=blocker(s,e);if(issue)return fail(issue);
+  const issue=blocker(s,e,false,hiring);if(issue)return fail(issue);
   const captain=e.ship.captain;
   const next=a.watch={id:lost??a.deal.id,entry,ship:e.ship.name,captain:captain.name,person:identifyCrew(s,captain),
-    ...config,start:s.day,window:s.day,used:0,stop:false,warning:false,note:'Checking the route next watch.'};
+    ...config,start:s.day,window:s.day,used:0,hireUsed:0,stop:false,warning:false,note:'Checking the route next watch.'};
   for(const key of fields)next[key]=0;
   next.startFuel=e.ship.fuel;snapshot(s,next,e);
   delete e.ship.accordHold;
   e.orders.hold=false;e.orders.dispatch=null;e.jobOffers=[];
+  if(a.lastWatch?.entry===entry&&a.lastWatch.window+28>s.day&&a.lastWatch.hireUsed){
+    next.window=a.lastWatch.window;next.hireUsed=a.lastWatch.hireUsed;
+  }
   if(lost){
     next.takeover=a.lines[lost].award;
     if(a.lastWatch?.entry===entry&&a.lastWatch.window+28>s.day){
@@ -383,9 +407,42 @@ function complete(s,e,w){
   status(s,w,'Delivered for '+gt(o.pay)+'. Preparing to return.');
   Fleet.report(s,e,w.note,false);
 }
+function loadReserved(s,w,e,view){
+  const p=w.pair;
+  if(p.loaded||e.ship.location!==p.from)return status(s,w,'Awaiting reserved return.',true);
+  const wait=t=>status(s,w,'Return due day '+p.due+' · '+t,true);
+  if(!Returns.allowed(s,e,p.from,p.to)||view.getCargoCapacity()<p.qty)return wait('Check cargo space, crew and freight orders.');
+  const plan=Fleet.planFleetLeg(s,e,p.to,laneDays(systemById[p.from],systemById[p.to]),null,
+    {reserveFloor:reserveFor(s,w)});
+  if(plan.blocker)return wait(plan.blocker);
+  if(plan.cost>w.limit||s.company.cash-plan.cost<reserveFor(s,w))return wait('Departure above limits.');
+  if(s.day+plan.days>p.due){
+    Returns.cancel(s,w);
+    return status(s,w,'Cannot meet return deadline. Stock released and buyer refunded.',true);
+  }
+  Returns.collect(s,w);
+  Fleet.launchFleetLeg(s,e,plan);
+  status(s,w,'Carrying '+p.qty+' '+GOODS[p.good].short+' back to '+port(p.to)+' for '+gt(p.fee)+'.');
+}
+function finishReserved(s,w,e){
+  const p=w.pair;
+  const pay=Returns.deliver(s,w);
+  if(pay){
+    Fleet.earn(s,e,pay);
+    if(w.recovery)w.recovery.income+=pay;
+    else {w.returns+=pay;w.paid++;}
+    serviceExperience(s,s.fleetView(e),'returns');
+  }
+  const msg=pay?'Delivered '+p.qty+' '+GOODS[p.good].short+' to '+port(p.to)+' · '+gt(pay)+' on return.':
+    'Late return. Freight fee refunded.';
+  if(w.recovery)w.recovery.last='Day '+s.day+' · '+msg;
+  status(s,w,msg);
+  Accords.note(s,e.ship.name+' · '+msg);
+}
 export function arrived(s,e){
   if(!assigned(s,e))return;
   const a=s.accords,w=a.watch,l=ACCORDS[w.id];
+  if(w.pair?.loaded&&e.ship.location===w.pair.to)finishReserved(s,w,e);
   if(w.recovery){snapshot(s,w,e);return reconcile(s);}
   if(e.ship.location===buyer(w.id))complete(s,e,w);
   if(e.ship.location===l.from){
@@ -432,6 +489,10 @@ export function run(s,e,view){
   if(!w.recovery&&!loading&&here!==buyer(w.id))return close(s,w,'Outside the supply lane.');
   if(!w.recovery&&!standby&&loading&&!bound(s,w,e))return close(s,w,'Supply duty ended.');
   const reserve=reserveFor(s,w);
+  if(!standby&&!w.cover&&w.hiring){
+    const reason=Fleet.reliefHire(s,e,w,reserve);
+    if(reason)return hold(reason);
+  }
   const spare=Math.max(0,Math.min(s.company.cash-reserve,Fleet.fundsToday(s,e)));
   const allowance=Math.min(spare,Math.max(0,w.repairs-w.used));
   const fix=view.captainRepair(w.threshold,allowance,[]);
@@ -448,6 +509,7 @@ export function run(s,e,view){
     if(!standby&&(fix.condition<35||ship.integrity<35))return hold('Unsafe to depart. Raise the repair budget or restore cash above reserve.');
   }
   if(standby)return;
+  if(w.pair)return loadReserved(s,w,e,view);
   if(w.recovery)return seek(s,w,e);
   const issue=restriction(s,e,l)||Fleet.workBlocker(s,e);
   if(issue)return hold(issue);
@@ -469,6 +531,11 @@ export function run(s,e,view){
   if(plan.blocker)return hold(plan.blocker);
   if(plan.days>19)return hold('Voyage too long for the supply window.');
   if(stock+plan.cost>cap)return hold('Departure needs '+gt(stock+plan.cost)+' above reserves. Review limits.');
+  if(loading&&w.secure&&!w.cover){
+    const back=view.returnLeg({origin:here,destination:to});
+    const pair=Returns.find(s,e,w,plan,back);
+    if(!pair||!Returns.reserve(s,w,pair))return hold('Waiting for funded return freight before collection.');
+  }
   if(loading){
     s.market.stations[here][l.good].stock-=l.qty;
     if(s.ship.location===here&&!s.ship.travelPlan)see(s,here);
