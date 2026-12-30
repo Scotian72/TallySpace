@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.71.** [Freight and renewals](docs/FREIGHT-RIVALS.md) and [breakaway fleets](docs/BREAKAWAYS.md). Test `node tools/run-tests.mjs --suites=BX,BV,PAIR,CAZ`, the full suite and the long-run scripts linked in the notes. Include yard proceeds as capital in reconciliation. A reserved return or exclusive shipment belongs to one ship. Each title has one crew register and a separate offer or journey. Keep expenses and purchases reconciled with the common treasury. Preserve existing carrier and paid convoy saves.
+**Current build, v3.7.72.** [Bridge navigation](docs/NAVIGATION.md). Test `node tools/run-tests.mjs --suites=ORBT`. System views are transient UI. Keep chart discovery and travel permissions separate from geography artwork.
+
+**Previous build, v3.7.71.** [Freight and renewals](docs/FREIGHT-RIVALS.md) and [breakaway fleets](docs/BREAKAWAYS.md). Test `node tools/run-tests.mjs --suites=BX,BV,PAIR,CAZ`, the full suite and the long-run scripts linked in the notes. Include yard proceeds as capital in reconciliation. A reserved return or exclusive shipment belongs to one ship. Each title has one crew register and a separate offer or journey. Keep expenses and purchases reconciled with the common treasury. Preserve existing carrier and paid convoy saves.
 
 **v3.7.69.** [Ownership and succession](docs/PARTNERSHIP.md). Run `node tools/run-tests.mjs --suites=OJ,GL,XZ`, the full suite and both `tools/test-partnership*.mjs` simulations. Keep titles and crew identities unique between player ships, active Forge firms and ship recovery. Recompute settlement quotes at signature. Use fresh careers and staged fleet tests separately.
 

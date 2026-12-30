@@ -238,7 +238,7 @@ export function skyChart(id){
   const seed=hashString(id),rng=dice(seed),tone=toneFor(id);
   const gas=id==='cinder-belt'||seed%2===1;
   const x=rng(2)?19:279,y=gas?44:153,r=31+rng(13);
-  let svg=stars(seed,300,190);
+  let svg=dust(seed,300,190,['#101733','#142143','#1a2c50','#23375e','#2a4367','#365174'])+stars(seed,300,190);
   if(gas)svg+=ring(x,y,r+25,false);
   svg+=globe(x,y,r,seed,gas?'giant':'ocean',spheres[tone]);
   if(gas)svg+=ring(x,y,r+25,true);
@@ -537,4 +537,150 @@ export function landingStrip(open,active,peak) {
     d('#dbaba1',x-4,28,13,2);
   }
   return '<svg viewBox="0 0 192 38" aria-hidden="true" shape-rendering="crispEdges">'+art+flush()+'</svg>';
+}
+
+// Discrete colour bands keep the dust filaments crisp at every zoom.
+// Geography alone seeds the field. Opening a chart never advances game time.
+function dust(seed,w,h,inks){
+  const rng=dice(seed),{dot,flush}=pixels();
+  const noise=Array.from({length:4096},()=>rng(100)/100);
+  function field(x,y){
+    const a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b;
+    const n=(i,j)=>noise[(i&63)+((j&63)<<6)];
+    return (1-v)*((1-u)*n(a,b)+u*n(a+1,b))+v*((1-u)*n(a,b+1)+u*n(a+1,b+1));
+  }
+  for(let y=0;y<h;y++){
+    let start=0,last=0;
+    for(let x=0;x<=w;x++){
+      const ribbon=y/h-.86+.69*x/w+.16*Math.sin(x/36+seed%7);
+      const cloud=field(x/28,y/21)*.55+field(x/10,y/8)*.26+field(x/4,y/4)*.14+field(x,y)*.05;
+      const tone=x===w?0:Math.max(0,Math.min(inks.length,Math.floor(12*(cloud-.26-Math.abs(ribbon)*.72))));
+      if(last!==tone){
+        if(last)dot(inks[last-1],start,y,x-start);
+        last=tone;start=x;
+      }
+    }
+  }
+  return flush();
+}
+export function atlasSky(){
+  if(!scenes.has('atlas-sky')){
+    const haze=dust(8293,330,190,['#101935','#182247','#222955','#2a3665','#354172','#3c5980','#57769b']);
+    scenes.set('atlas-sky','<svg class="starfield" viewBox="0 0 330 190" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">'+haze+stars(174,330,190)+'</svg>');
+  }
+  return scenes.get('atlas-sky');
+}
+
+function sun(seed){
+  const {dot,flush}=pixels(),rng=dice(seed);
+  const ink=['#a93438','#e34923','#ff772a','#ffb03b','#ffdf6b','#fff1a1','#fffad7'];
+  for(let i=0;i<560;i++){
+    const a=rng(628)/100,r=33+rng(9);
+    dot(ink[rng(3)],r*Math.cos(a),r*Math.sin(a),1+rng(3));
+  }
+  for(let y=-35;y<=35;y++){
+    const w=Math.floor(Math.sqrt(35*35-y*y));
+    for(let x=-w;x<=w;x++){
+      const heat=Math.sqrt(x*x+y*y)/35;
+      const wave=Math.sin(x*.4+y*.18)+Math.sin(x*.28-y*.61)+Math.sin(x*.83-y*.34);
+      const k=Math.round(6-heat*2.8+wave*.64+rng(3)*.3);
+      dot(ink[heat>.97?6:Math.max(1,Math.min(6,k))],x,y);
+    }
+  }
+  return '<g transform="translate(-7 70)"><circle r="102" fill="url(#solar-flare)"/>'+flush()+'</g>';
+}
+
+// Modular orbital platforms. Trusses, hangars, radiators and habitat drums
+// change with the port's actual work. Paint each layer back to front.
+function platform(p){
+  const {key,accent,seed}=portStyle(p),rng=dice(seed),{dot,flush}=pixels();
+  const shadow='#0a1025',dark='#28314b',mid='#525b78',light='#9ca9bb',rim='#ffe6b4';
+  let svg='';
+  function panel(x,y,w,h){
+    dot(shadow,x-1,y-1,w+2,h+2);dot(mid,x,y,w,h);
+    for(let i=1;i<w-2;i+=4)for(let j=1;j<h-2;j+=4){
+      dot('#192754',x+i,y+j,3,3);dot('#42629e',x+i,y+j,3);
+    }
+  }
+  for(const side of [-1,1]){
+    const x=side<0?-53:27;
+    dot(mid,x,-1,26,3);
+    for(let i=0;i<3;i++){
+      const a=x+i*9;
+      dot(light,a,-14,1,30);
+      panel(a-3,-18,8,16);panel(a-3,3,8,12);
+    }
+  }
+  svg+=flush();
+  if(['port','farm','ferry','clinic'].includes(key)){
+    for(let i=0;i<380;i++){
+      const a=i*.016;
+      dot(dark,Math.cos(a)*37-2,Math.sin(a)*24,5,4);
+      dot(light,Math.cos(a)*37-2,Math.sin(a)*24-1,4);
+    }
+    svg+=flush();
+    for(let i=0;i<34;i++)dot(i%3?accent:rim,Math.cos(i*.185)*37,Math.sin(i*.185)*24+1,2);
+  }
+  for(let i=0;i<7;i++){
+    const x=-17+rng(35),y=-14-rng(17);
+    dot(light,x,y,1,-y);dot('#ff685f',x,y,2,2);
+    dot(mid,x-2,y+6,5,2);
+  }
+  svg+=flush();
+  function block(x,y,w,h){
+    dot(shadow,x-1,y-1,w+2,h+3);dot(mid,x,y,w,h);
+    svg+=flush();
+    dot(dark,x+1,y+Math.floor(h*.45),w-1,Math.ceil(h*.55));
+    dot(light,x,y,w,2);dot(rim,x,y,Math.floor(w*.67));dot(light,x,y,1,h-2);
+    for(let i=x+2;i<x+w-2;i+=4){
+      dot(rng(2)?accent:rim,i,y+Math.floor(h*.53),2);
+      if(h>9)dot(shadow,i,y+h-3,2,2);
+    }
+    svg+=flush();
+  }
+  block(-31,-4,62,10);block(-11,-14,21,30);
+  block(-7,-19,13,8);block(-14,-5,28,13);
+  if(key==='yard'||key==='mine'||key==='refinery'){
+    for(const x of [-32,-22,17,27]){
+      block(x,-14,6,31);dot(accent,x,12,6,2);
+    }
+    block(-10,3,20,10);dot(shadow,-8,6,16,7);dot('#6bf4fc',-7,6,14);
+  }else{
+    block(-24,-8,9,18);block(15,-8,9,18);
+    if(key==='relay'||key==='gate'||key==='survey')block(-16,-20,32,4);
+  }
+  dot('#fcffdc',-6,-3,12,2);dot(accent,-6,1,12,2);
+  return '<g transform="translate(168 113)">'+svg+flush()+'</g>';
+}
+
+export function orbitalScene(p){
+  const cache='orbit:'+p.id;
+  if(scenes.has(cache))return scenes.get(cache);
+  const {seed,key}=portStyle(p),rng=dice(seed);
+  const gas=key==='yard'||key==='farm'||seed%3===1;
+  const r=45+rng(11),x=286,y=76;
+  const tone=p.id==='new-canaan'?0:key==='farm'?3:key==='yard'?1:(toneFor(p.region)+seed%5)%6;
+  let art='<defs><radialGradient id="solar-flare"><stop stop-color="#fff3bd"/><stop offset=".32" stop-color="#ff8c34"/><stop offset=".55" stop-color="#ff582b" stop-opacity=".3"/><stop offset="1" stop-color="#ff582b" stop-opacity="0"/></radialGradient></defs>';
+  art+='<rect width="360" height="196" fill="#070d21"/>';
+  art+=dust(seed,360,196,['#0d1935','#142647','#1e335d','#294571','#365781','#4c6a93','#7189a7'])+stars(seed,360,196);
+  art+='<g fill="none" stroke="#688eb2" stroke-width=".6" opacity=".72">'+
+    [76,116,174,233,310].map(rx=>'<ellipse cx="-7" cy="70" rx="'+rx+'" ry="'+Math.round(rx*.26)+'" transform="rotate(-9 0 70)"/>').join('')+'</g>';
+  art+=sun(seed)+globe(84,42,12,seed+7,'moon',spheres[5])+globe(118,72,6,seed+4,'ocean',spheres[2]);
+  if(gas)art+=ring(x,y,83,false);
+  art+=globe(x,y,r,seed,gas?'giant':'ocean',spheres[tone]);
+  if(gas)art+=ring(x,y,83,true);
+  art+=globe(x-54,y+35,13,seed+86,'moon',spheres[4]);
+  art+=trail(204,18,38);
+  for(let i=0;i<92;i++){
+    const ax=rng(370);
+    art+=rock(ax,Math.floor(158+Math.sin(ax*.011)*31-ax*.11+rng(17)),i%9===0?3:1,seed+i);
+  }
+  if(!p.wild)art+=platform(p);
+  else art+=rock(168,113,14,seed);
+  const scene='<svg viewBox="0 0 360 196" aria-hidden="true" shape-rendering="crispEdges">'+art+'</svg>';
+  // Avoid hanging on to a large illustration for every port ever inspected.
+  const recent=[...scenes.keys()].filter(k=>k.startsWith('orbit:'));
+  if(recent.length>=4)scenes.delete(recent[0]);
+  scenes.set(cache,scene);
+  return scene;
 }

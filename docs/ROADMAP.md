@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.71)
+## 1. Where things stand (v3.7.72)
+
+[Bridge navigation](NAVIGATION.md) now includes three map scales. Orbital scenery is illustrative. Future lore can define named bodies and their ownership before adding independently reachable moons or planets.
 
 [Partnerships](PARTNERSHIP.md) now cover personal loyalties, financial settlements, succession and breakaway companies. [Independent fleets](BREAKAWAYS.md) can pursue different jobs and buy used ships. [Breakaway carriers](FREIGHT-RIVALS.md) now bid on exclusive supply routes, earn paid returns and retire unprofitable secondary ships. Next, test moving the founder’s berth and reducing distributions before payroll consumes the treasury. Keep automatic death succession separate from a voluntary retirement decision.
 

@@ -366,6 +366,7 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     const owner = showOwners ? world?.owner?.(s.id) : null;
     const hl = highlight === s.id || destinationHint === s.id;
     nodes += `<g class="node ${clickable ? 'node--click' : ''}" ${clickable ? `data-travel="${s.id}" tabindex="0" role="button" aria-label="${dispatch ? 'Select' : 'Fly to'} ${attr(s.name)}"` : ''} transform="translate(${s.x} ${s.y})">
+      <title>${attr(s.name)} · Security ${sec}/100${s.wild?'':' · Fuel '+formatTallies(world ? world.fuel(s.id) : s.fuelPrice)}</title>
       <circle r="26" fill="${color}" opacity="0.07"/>
       ${here || target || hl ? `<circle r="20" fill="none" stroke="${here ? '#38bdf8' : '#fde047'}" stroke-width="2" stroke-dasharray="${here ? '0' : '4 3'}" class="${here ? 'pulse' : ''}"/>` : ''}
       <circle r="14" fill="#0b1224" stroke="${color}" stroke-width="3"/>

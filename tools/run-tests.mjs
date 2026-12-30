@@ -22970,6 +22970,52 @@ test('BX8 industrial bulk freight funds the parts supplier and respects the farm
   assert.equal(Forge.tender(g,b.offer.id),null);
 });
 
+import { orbitalScene,atlasSky } from '../src/ui/WorldArt.js';
+import { chartable,neighbours,shipsAt,systemChart,chartIcons } from '../src/ui/SystemChart.js';
+test('ORBT1 charts have stable pixel art, valid data and no simulation RNG draws',()=>{
+  const s=newDerelictGame({tiered:true,seed:123}),random=s.rng.state;
+  const world={lane:()=>null};
+  const sky=atlasSky();
+  assert.equal(atlasSky(),sky);assert.match(sky,/starfield/);
+  const first=orbitalScene(systemById['arclight-yard']);
+  for(const p of systems){
+    const art=orbitalScene(p);
+    assert.doesNotMatch(art,/NaN|undefined|Infinity/,p.id);
+    if(!chartable(s,p.id))continue;
+    const view=systemChart(s,p,'port',profileEscape,false,false,world);
+    assert.doesNotMatch(view,/NaN|undefined|Infinity/,p.id);
+    assert.match(view,/orbit-pin/);
+    assert.ok(neighbours(s,p).every(id=>p.connectedSystems.includes(id)&&chartable(s,id)));
+  }
+  assert.equal(orbitalScene(systemById['arclight-yard']),first);
+  assert.equal(s.rng.state,random);
+  assert.match(chartIcons(),/Agriculture/);
+});
+test('ORBT2 only a docked ship can use port services, mineral links follow real claims',()=>{
+  const s=newDerelictGame({seed:133}),world={lane:()=>null};
+  s.ship.location='new-canaan';
+  const show=(id,key)=>systemChart(s,systemById[id],key,profileEscape,true,false,world);
+  assert.match(show('new-canaan','port'),/Walk the deck/);
+  assert.doesNotMatch(show('arclight-yard','port'),/Walk the deck|data-action="goto-tab"/);
+  assert.match(show('hollow-drift','belt'),/Carrow Tailings/);
+  assert.doesNotMatch(show('new-canaan','belt'),/show-mining-claims/);
+  assert.match(show('arclight-yard','lanes'),/Hollow Drift/);
+  assert.ok(!chartable(s,'__proto__'));
+  assert.ok(!chartable(s,'missing'));
+});
+test('ORBT3 traffic follows flight plans and escapes player ship names',()=>{
+  const s=newFleetCommandGame({shipCount:3});
+  s.ship.location='new-canaan';s.ship.name='<test>';
+  s.fleet[0].ship.travelPlan={from:'new-canaan',to:'arclight-yard',daysRemaining:1,totalDays:2};
+  const h=s.fleet[0].ship;
+  assert.ok(shipsAt(s,'new-canaan').includes(h));
+  assert.ok(shipsAt(s,'arclight-yard').includes(h));
+  assert.ok(!shipsAt(s,'vesta-ring').includes(h));
+  const screen=systemChart(s,systemById['new-canaan'],'ships',profileEscape,false,true,{lane:()=>null});
+  assert.match(screen,/outbound to Arclight/);assert.match(screen,/Plan fleet orders/);
+  assert.doesNotMatch(screen,/<test>/);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

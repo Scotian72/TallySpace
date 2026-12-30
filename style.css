@@ -2727,3 +2727,93 @@ button.ops-row:hover {border-color:var(--accent)}
 .board-stats span { background:#0c1c2a; border-left:3px solid #489aaa; color:#bbd7e6; padding:6px 8px; font-size:0.87rem; }
 .board-stats strong { display:block; color:#ffdf99; font-variant-numeric:tabular-nums; }
 #settlement { border-color:#ffda88; }
+
+/* Bridge chart scales */
+#bridge-navigation{min-width:0;scroll-margin-top:72px}
+.chart-title,.chart-focus,.map-key,.orbit-readout,.orbit-links{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem}
+.chart-title,.chart-focus{justify-content:space-between;padding:.7rem .25rem}
+.chart-title h3{margin:0;color:#f8edca;font:700 1.17rem Consolas,monospace}
+.chart-title span,.chart-focus small,.orbit-link small{display:block;color:#bbcee8;font-size:.9rem}
+.chart-focus{padding:.65rem;background:#11223a;border-left:3px solid #65ded5}
+.chart-focus small{margin-top:.24rem}
+.chart-focus button,.orbit-links button{min-height:42px}
+.map-guide{padding:.5rem 0;color:#cbdcf3;font-size:.95rem}
+.map-guide summary{color:#90d9ff;cursor:pointer}
+.bridge-map .map-picker{max-width:100%;min-width:0}
+.bridge-map .map-picker select{min-width:0;max-width:100%}
+.map-key{font-size:.87rem;color:#d1e1f3;margin:.64rem .1rem;gap:.48rem .97rem}
+.map-key span{display:inline-flex;align-items:center;gap:.36rem}
+.map-key span:before{content:"";display:inline-block;width:11px;height:11px;border:2px solid;border-radius:50%}
+.map-key .key-home:before{border-color:#67e8f9;box-shadow:0 0 6px #39cef966}
+.map-key .key-gate:before{border:3px double #d2adff}
+.map-key .key-lane:before,.map-key .key-plan:before,.map-key .key-cargo:before,.map-key .key-lock:before{height:0;width:20px;border:0;border-top:2px solid #95b9dc;border-radius:0}
+.map-key .key-plan:before{border-top:3px dotted #ffd054}
+.map-key .key-cargo:before{border-top:3px dashed #5eead4}
+.map-key .key-lock:before{border-top:2px dashed #ad97cb}
+.map-key .safe:before{border-color:#22c55e}
+.map-key .fair:before{border-color:#eab308}
+.map-key .risky:before{border-color:#f97316}
+.map-key .danger:before{border-color:#ef4444}
+.bridge-map .atlas-map{display:block;min-width:1000px;height:655px;background:#070d1f}
+.bridge-map .atlas-map>svg{display:block}
+.bridge-map .atlas-map .atlas-node,.bridge-map .atlas-map .atlas-node:active{
+ position:absolute;transform:translate(-50%,-50%);padding:0;width:124px;height:48px;
+ border:none;outline-offset:2px;box-shadow:none;background:transparent;color:white;font:bold 15px/1.18 Consolas,monospace;
+ text-shadow:0 2px 2px #030712,1px 0 #030712,-1px 0 #030712;overflow:visible}
+.atlas-map .atlas-node .atlas-world,.atlas-map .atlas-node .identity-mark{display:block;margin:auto;width:48px;height:48px;filter:drop-shadow(0 0 7px #546eab)}
+.atlas-map .atlas-node .identity-mark{width:34px;height:34px}
+.atlas-map .atlas-node span:not(.identity-mark){position:absolute;top:94%;left:50%;transform:translateX(-50%);white-space:nowrap;background:#070e21ed;padding:2px 5px;border-radius:2px}
+.bridge-map .atlas-map .atlas-node small{position:absolute;left:0;width:100%;top:138%;color:#94fff3;font-size:.79rem}
+.bridge-map .atlas-map .atlas-node--here{outline:none}
+.atlas-node--here .atlas-world{outline:2px solid #61f6ff;outline-offset:0;border-radius:50%}
+.bridge-map .atlas-node:is(:hover,:focus-visible) .atlas-world{outline:2px solid #ffd27d;border-radius:50%}
+.bridge-map .atlas-line--locked{stroke:#ad97cb;stroke-dasharray:5 6}
+.bridge-map .atlas-line--route{stroke:#ffd054;stroke-width:3}
+.sector-map .lane:not(.lane--gate,.lane--service,.lane--route,.lane--chain,.lane--active,.lane--closed,.lane--restricted,.lane--slow,.lane--tender,.lane--fleet-route){stroke:#6296ca;stroke-width:1.65;stroke-dasharray:none;opacity:.78}
+.sector-map .node-label{font-size:14px}
+.sector-map .chart-fuel{display:none}
+.orbit-sky{position:relative;border:1px solid #425677;overflow:hidden;background:#080d1b}
+.orbit-sky svg{display:block;width:100%}
+.orbit-sky button{position:absolute;transform:translate(-50%,-50%);background:#080e20ee;border:1px solid #8ac5ff;color:white;border-radius:2px;min-height:36px;font:bold .94rem Consolas,monospace;padding:4px 10px;box-shadow:0 3px #070a15}
+.orbit-sky button[aria-pressed=true]{background:#ffc062;color:#13192b;border-color:#fff3bc}
+.orbit-sky button[data-arg="port"]{top:74%!important}
+.orbit-sky button[data-arg="world"]{top:34%!important}
+.orbit-sky button:active{transform:translate(-50%,-50%)}
+.orbit-readout{padding:.6rem;background:#14243b;font-size:.92rem;color:#d7e9ff}
+.orbit-readout span:first-child{color:#72ede1;font-weight:bold}
+.orbit-info{padding:.9rem .3rem;line-height:1.55}
+.orbit-info strong{color:#ffda89}
+.orbit-info p{margin:.45rem 0}
+.orbit-links{gap:6px}
+.orbit-links button{flex:1 1 auto}
+.orbit-link small{font-weight:400}
+@media(max-width:760px){
+ .bridge-map .map-regions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .bridge-map .map-regions .map-region-btn{width:100%}
+ .chart-title{gap:.25rem}
+ .bridge-map .map-picker select{flex:1;width:0}
+ .bridge-map .map-key{display:grid;grid-template-columns:1fr 1fr}
+ .bridge-map .atlas-scroll{max-height:460px;overflow:auto}
+ .orbit-sky button{font-size:.84rem;padding:3px 6px;min-height:34px}
+ .orbit-links button{min-height:44px}
+ .bridge-map .sector-map .node-label{font-size:18px}
+}
+
+.pan-note{display:none}
+.compare-ports{display:grid;grid-template-columns:repeat(auto-fit,minmax(154px,1fr));gap:5px}
+.compare-ports button{font-size:.94rem;background:#142844;text-align:left;padding:.65rem}
+.compare-ports small{display:block;color:#bdd7ed}
+@media(max-width:760px){.pan-note{display:inline}}
+.orbit-traffic{position:absolute;inset:0;pointer-events:none}
+.port-symbols{display:flex;gap:.6rem 1.1rem;flex-wrap:wrap}
+.port-symbols span{display:inline-flex;align-items:center;gap:.35rem}
+.port-symbols svg{width:24px;height:24px;border-radius:50%;background:#070c18}
+@media(max-width:760px){
+ .bridge-map .atlas-map{min-width:787px;height:570px}
+ .bridge-map .atlas-map .atlas-node,.bridge-map .atlas-map .atlas-node:active{font-size:13px;width:104px;height:42px}
+ .bridge-map .atlas-map .atlas-world{width:40px;height:40px}
+ .bridge-map .atlas-scroll{max-height:none}
+ .orbit-sky button[data-arg="port"]{top:78%!important}
+ .orbit-sky button[data-arg="ships"]{left:18%!important;top:75%!important}
+ .orbit-sky button[data-arg="belt"]{left:80%!important}
+}

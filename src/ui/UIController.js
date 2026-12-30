@@ -50,7 +50,8 @@ import { ITINERARY_LIMIT, pendingStops } from '../engine/DispatchItinerary.js';
 import { planetaryOffice } from './PlanetaryOffice.js';
 import { lockerIcon } from './LockerArt.js';
 import { districtMap, services, landPanel, exhaust } from './DistrictMap.js';
-import { chartPosition, colonyHorizon, atlasWorld } from './WorldArt.js';
+import { chartable, systemChart, chartIcons } from './SystemChart.js';
+import { chartPosition, colonyHorizon, atlasWorld, atlasSky } from './WorldArt.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
 import { CURRENCY_CODE, CURRENCY_PLURAL, formatTallies as money, formatSignedTallies as signed } from '../currency.js';
 import { systems, systemById, systemsIn } from '../data/systems.js';
@@ -258,10 +259,11 @@ function drawAtlas(s, route) {
           : visited ? `<small>${visited}/${ports.length} visited</small>` : ''}
     </button>`;
   }).join('');
-  return `<div class="atlas-scroll" role="group" aria-label="Star atlas" tabindex="0"><div class="atlas-map">
+  return `<div class="atlas-scroll" role="group" aria-label="Star atlas" tabindex="0"><div class="atlas-map">${atlasSky()}
     <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">${links}</svg>${buttons}
   </div></div>
-  <p class="subtext map-note">Select a region to see its chart or the relay that can confirm it. ${licensed ? 'Bright links mark your plotted crossings. Amber links have local restrictions.' : 'Gate crossings require a company transit licence.'}</p>`;
+  <div class="map-key"><span class="key-home">Your region</span><span class="key-lane">Gate link</span><span class="key-plan">Plotted route</span><span class="key-lock">Locked crossing</span></div>
+  <p class="subtext map-note"><span class="pan-note">Swipe across the chart or use the region menu. </span>${licensed?'Amber links have restrictions.':'Maintained gates require a transit licence.'} Unconfirmed regions need a relay report.</p>`;
 }
 
 function chartLanes(s, region) {
@@ -627,6 +629,27 @@ export default class UIController {
   }
 
   dispatch(action, arg, target) {
+    if(action==='map-inspect'||action==='map-target'){
+      if(!chartable(this.renderedSession,arg))return;
+      this.mapOverview=false;
+      this.mapRegion=systemById[arg].region;
+      this.orbit=action==='map-inspect'?arg:null;
+      this.orbitTab='port';
+      this.chartLookup=null;
+      this.mapSelection=arg;
+      this.onAction('render');
+      this.el('bridge-navigation')?.scrollIntoView({block:'start'});
+      return;
+    }
+    if(action==='orbit-detail'){
+      this.orbitTab=arg;
+      this.onAction('render');
+      this.el('bridge-navigation')?.querySelector('.orbit-sky [aria-pressed="true"]')?.focus({preventScroll:true});
+      return;
+    }
+    if(action==='orbit-pin'){this.onAction('chart-pin',arg);return;}
+    if(['map-view','map-region','map-home','map-clear','map-route','map-find','chart-lookup','show-on-chart',
+      'company-port','direct-pickup','plot-supply-port','map-dispatch-target'].includes(action))this.orbit=null;
     if(action==='dispatch-choice'){
       if(target.dataset.choice==='field-send'){
         const panel=target.closest('.field-ship');
@@ -1348,9 +1371,22 @@ export default class UIController {
       input?.closest('.chart-lookup')?.scrollIntoView({ block: 'start' });
       return;
     }
-    if (action === 'map-view') { this.mapOverview = arg === 'atlas'; this.onAction('render'); return; }
+    if (action === 'map-view') {
+      this.mapOverview = arg === 'atlas';
+      this.onAction('render');
+      if(this.mapOverview){
+        const box=this.el('bridge-navigation')?.querySelector('.atlas-scroll');
+        const node=box?.querySelector('.atlas-node--here');
+        if(node){
+          box.scrollLeft=node.offsetLeft-box.clientWidth/2;
+          box.scrollTop=node.offsetTop-box.clientHeight/2;
+        }
+      }
+      return;
+    }
     if (action === 'map-region' && Object.hasOwn(REGIONS, arg)) {
       this.chartLookup = null;
+      if(systemById[this.mapSelection]?.region!==arg)this.mapSelection=null;
       this.mapRegion = arg;
       this.mapOverview = false;
       if (this.activeTab !== 'bridge') this.showTab('bridge');
@@ -1367,6 +1403,7 @@ export default class UIController {
   }
 
   selectMapNode(id) {
+    this.orbit=null;
     this.chartLookup = null;
     this.mapSelection = id;
     this.onAction('render');
@@ -1397,6 +1434,8 @@ export default class UIController {
 
   render(s) {
     if (s !== this.renderedSession) {
+      this.orbit=this.mapSelection=this.mapRegion=null;
+      this.mapOverview=false;
       this.officeDraft = officeDraft();
       this.brokerGood=null;
       this.contractLeads.clear();
@@ -2700,7 +2739,10 @@ export default class UIController {
       group: s.taskFleetFor(entry.id)?.name, selected: mapDispatch === entry.id || s.taskFleetFor(entry.id)?.id === mapDispatch
     }));
     const lookup = this.chartLookup;
-    const map = this.mapOverview ? drawAtlas(s, chartedRoute) : !known ? '' : sectorMap({
+    if(!known||this.mapOverview||systemById[this.orbit]?.region!==viewRegion)this.orbit=null;
+    const orbit=systemById[this.orbit];
+    const focus=orbit??(chartable(s,this.mapSelection)?systemById[this.mapSelection]:local.find(p=>p.id===here.id)??local[0]);
+    const map = orbit ? systemChart(s,orbit,this.orbitTab,esc,canVisitDeck(s),mapDispatch,mapWorld(s)) : this.mapOverview ? drawAtlas(s, chartedRoute) : !known ? '' : sectorMap({
       systems: local, systemById, ship, progress, canTravelTo, highlight: this.mapSelection, world: mapWorld(s), gates: mapGates(s, viewRegion),
       region: REGIONS[viewRegion], showOwners: isContactRegion(viewRegion), route: chartedRoute, fleetRoute: remotePlot?.legs, points: pointMarks(s),
       fleet, serviceLane, chainLane, traffic: [...contactTraffic(s), ...demandTraffic(s, localDemand), ...(chainCarrier ? [chainCarrier] : [])],
@@ -2714,11 +2756,12 @@ export default class UIController {
     });
     const regionTabs = `<div class="map-regions" role="group" aria-label="Map controls">
       <button type="button" class="map-region-btn ${this.mapOverview ? 'active' : ''}" data-action="map-view" data-arg="atlas" aria-pressed="${this.mapOverview}">Atlas</button>
-      <button type="button" class="map-region-btn ${this.mapOverview ? '' : 'active'}" data-action="map-view" data-arg="sector" aria-pressed="${!this.mapOverview}" aria-label="Sector chart">Sector</button>
+      <button type="button" class="map-region-btn ${this.mapOverview||orbit ? '' : 'active'}" data-action="map-view" data-arg="sector" aria-pressed="${!this.mapOverview&&!orbit}" aria-label="Sector chart">Sector</button>
+      <button type="button" class="map-region-btn ${orbit?'active':''}" data-action="map-inspect" data-arg="${focus?.id??''}" aria-pressed="${!!orbit}" ${focus?'':'disabled'}>System</button>
       <button type="button" class="map-region-btn" data-action="map-home">My ship</button>
       <button type="button" class="map-region-btn" data-action="map-find">Find</button>
       <button type="button" class="map-region-btn" data-action="map-route">Route</button>
-      ${this.mapOverview ? '' : `<label class="map-picker"><span>Region</span><select data-action="map-region">
+      ${orbit?`<label class="map-picker"><span>Location</span><select data-action="map-inspect">${local.map(p=>'<option value="'+p.id+'" '+(p.id===orbit.id?'selected':'')+'>'+esc(p.name)+'</option>').join('')}</select></label>`:`<label class="map-picker"><span>Region</span><select data-action="map-region" aria-label="Region">
         ${Object.values(REGIONS).filter((r) => !r.wild || chartKnown(s, r.id)).map((r) => `<option value="${r.id}" ${r.id === viewRegion ? 'selected' : ''}>${esc(r.name)}${r.id === shipRegion ? ' · your ship' : ''}</option>`).join('')}
       </select></label>`}
       <span class="chart-position">${esc(ship.name)} · ${esc(here.short)}${ship.travelPlan ? ' → ' + esc(systemById[ship.travelPlan.to].short) : ''}${mapDispatch ? ' · Fleet dispatch' : ''}</span>
@@ -2744,7 +2787,7 @@ export default class UIController {
         <div><strong>${esc(to.name)}</strong>${gate ? ` <span class="chip chip--gate">${wildGate ? 'Unmaintained jump' : 'Gate jump'} to ${esc(REGIONS[to.region].name)}</span>` : ''} <span class="subtext">security ${s.securityOf(to.id)} · ${to.wild ? outposts[to.id] ? outpostLabel(outposts[to.id]) : esc(operatorLabel(s,to.id)) : `fuel ${money(s.fuelPriceAt(to.id))} · dock ${money(s.getDockFee(to.id))}/day${to.yard ? ' · shipyard' : ''} · your standing ${Math.round(s.standingAt(to.id))}`}</span>
         ${conditionChips(s, to.id, here.id)}
         <p class="map-travel__desc">${esc(to.description)}</p>
-        <p>${s.getMiningCargo() ? `Ore passage · ${s.getMiningCargo()} ore aboard` : 'Empty run'}: ${days} day(s), about ${fuel} fuel, ${money(s.dailyWages * days)} in wages${toll ? `, ${money(toll)} gate toll` : ''}.${s.getMiningCargo() ? ' Your buyer pays only for ore received.' : ' No pay.'}</p>
+        <p>${s.getMiningCargo() ? `Ore passage · ${s.getMiningCargo()} ore aboard` : 'Empty run'}: ${days} day${days===1?'':'s'} estimated · ${fuel} fuel · ${money(s.dailyWages * days)} in wages${toll ? ` · ${money(toll)} gate toll` : ''}.${s.getMiningCargo() ? ' Your buyer pays only for ore received.' : ' No pay.'}</p>
         ${this.voyageProvisionLine(s, stores)}
         ${escort ? `<p class="subtext">Hired ore escort · ${money(escort.fee)} for this passage · ${escort.chance}% raid risk. Choose cover on the mining claim.</p>` : ''}
         ${lanePreview(s, here.id, to.id)}</div>
@@ -2837,15 +2880,27 @@ export default class UIController {
       <div class="bridge${this.mapOverview ? ' bridge--atlas' : ''}">
         <div class="bridge-map panel" id="bridge-navigation" tabindex="-1">
           ${regionTabs}
+          <header class="chart-title"><h3>${this.mapOverview?'Star atlas':esc(orbit?.name??REGIONS[viewRegion].name)}</h3>
+            <span>${this.mapOverview?'Select a region to open its sector':orbit?esc(REGIONS[viewRegion].name)+' · select a marker':known?(mapDispatch?'Choose a fleet destination':'Select a stop to preview travel'):'Unconfirmed region'}</span></header>
           ${map}
-          ${!this.mapOverview && known ? `<div class="chart-rates" role="group" aria-label="Security and fuel prices">${local.map(p => {
+          ${!this.mapOverview&&known&&!orbit?`<div class="map-key"><span class="key-home">Your ship</span><span class="key-plan">Route</span><span class="key-cargo">Freight</span><span class="key-gate">Jump gate</span></div>
+            <div class="chart-focus"><div><strong>${esc(focus.name)}</strong>
+            <small>${focus.id===here.id&&!ship.travelPlan?'You are here · ':''}${focus.wild?'Frontier site':(focus.yard?'Shipyard · ':'')+'Security '+s.securityOf(focus.id)+'/100 · Fuel '+money(s.fuelPriceAt(focus.id))}</small></div>
+            <button data-action="map-inspect" data-arg="${focus.id}">View system ›</button></div>
+            <details class="map-guide"><summary>Symbols, security and fuel prices</summary>
+            <p>The ring around each stop shows security. Higher scores mean safer travel. Fuel is priced in Galactic Tallies per unit.</p>
+            <div class="map-key"><span class="safe">Green 70–100</span><span class="fair">Yellow 45–69</span><span class="risky">Orange 30–44</span><span class="danger">Red 0–29</span></div>
+            <p>Blue lines connect stops. Teal marks freight work, gold dots trace your course and a solid gold line marks regular service. Purple leads to a jump gate. A lock means access is blocked. A cross marks a closed lane.</p>
+            ${chartIcons()}<p>A factory marks a shipyard. A diamond marks a pin or base. An exclamation mark flags local conditions.</p>
+            <div class="compare-ports">${local.map(p=>`<button data-action="map-inspect" data-arg="${p.id}">${esc(p.short)}<small>Security ${s.securityOf(p.id)}${p.wild?'':' · Fuel '+money(s.fuelPriceAt(p.id))}</small></button>`).join('')}</div></details>`:''}
+          ${!this.mapOverview && known && !orbit ? `<div class="chart-rates" role="group" aria-label="Security and fuel prices">${local.map(p => {
             const selectable = canTravelTo.includes(p.id);
             const tag = selectable ? 'button' : 'div';
             return `<${tag} ${selectable ? `type="button" data-travel="${p.id}" aria-pressed="${this.mapSelection === p.id}"` : ''}>
               <strong>${esc(p.short)}${p.id === here.id && !ship.travelPlan ? ' · Here' : ''}</strong>
-              <span>SEC ${s.securityOf(p.id)} · ${p.wild ? 'Wild' : 'Fuel ' + money(s.fuelPriceAt(p.id))}</span></${tag}>`;
+              <span>Security ${s.securityOf(p.id)} · ${p.wild ? 'Wild' : 'Fuel ' + money(s.fuelPriceAt(p.id))}</span></${tag}>`;
           }).join('')}</div>` : ''}
-          ${travelPanel}
+          ${orbit&&this.mapSelection!==orbit.id?'':travelPanel}
           ${this.chartLookupPanel(s)}
           ${!this.mapOverview && known ? regionalBrief(s,local,esc) : ''}
           ${!this.mapOverview && known && s.fleet.length ? this.dispatchPanel(s, mapDispatch, this.mapSelection, remotePlot) : ''}
@@ -6896,7 +6951,7 @@ const priorOf = (s, place, from, to) => Course.forecast({ weights: Course.placeW
 
 function lanePreview(s, from, to) {
   const places = Course.lanePlaces(from, to);
-  return `<div class="lane-preview"><p class="subtext">Along the way (usual odds, before your sensors look):</p>
+  return `<div class="lane-preview"><p class="subtext">Encounters can delay arrival. These odds apply before sensor checks.</p>
     ${places.map((id) => `<div class="lane-place"><span class="place-kind" title="${esc(PLACE_KINDS[PLACES[id]?.kind]?.blurb ?? '')}">${esc(Course.kindOf(id).icon)}</span><strong>${esc(capFirst(Course.placeName(id)))}</strong> <span class="subtext">${esc(Course.kindOf(id).label)}</span>${forecastBar(priorOf(s, id, from, to))}</div>`).join('')}</div>`;
 }
 
