@@ -1,6 +1,7 @@
 import { captainArchetypes } from '../data/captainArchetypes.js';
 import { species } from '../data/species.js';
 import { DIFFICULTIES, ARCHETYPE_PERKS, COMMAND_STYLES } from '../data/rules.js';
+import { ORIGINS, background as foundingStory } from '../data/founding.js';
 import { DERELICT_RULES, DERELICT_LORE, FRIEND_SPECIALTIES, PRONOUNS, SKIFF } from '../data/derelict.js';
 import { avatar } from './art.js';
 import { creationFace } from '../engine/Appearance.js';
@@ -42,7 +43,7 @@ export default class NewGameUI {
       <header class="setup-hero"><div>
         <div class="sector-line">TallySpace <i></i> Hollow Drift</div>
         <h1><span>The Derelict</span>${lettering()}</h1>
-        <p class="lead">You and your best friend pooled your savings for a five-berth skiff. Above Tessel, you spot a Petrel from ${esc(DERELICT_LORE.war)} falling out of orbit. Get her flying and she’s yours.</p>
+        <p class="lead">You and your co-founder pooled your savings for a five-berth skiff. Above Tessel, you spot a Petrel from ${esc(DERELICT_LORE.war)} falling out of orbit. Get her flying and she’s yours.</p>
       </div><img alt="A tiny yellow skiff approaches the scarred Kittiwake above Tessel at sunrise." src="assets/Tessel.png"></header>
       ${this.notice ? `<p class="warning" role="status">${esc(this.notice)}</p>` : ''}
       <form class="setup" id="derelict-setup">
@@ -61,10 +62,12 @@ export default class NewGameUI {
           <p id="captain-perks" class="subtext"></p>
         </section>
         <section class="step panel">
-          <h2 class="founder-preview">Your best friend<span id="friend-face"></span></h2>
+          <h2 class="founder-preview">Your co-founder<span id="friend-face"></span></h2>
+          <label>How did you get here? <select name="origin">${Object.entries(ORIGINS).map(([key,[label]])=>`<option value="${key}">${esc(label)}</option>`).join('')}</select></label>
+          <p id="founding-story" class="founding-story" aria-live="polite"></p>
           ${photoBooth('friend')}
           <div class="setup-row">
-            <label>Friend name <input name="friendName" maxlength="40" autocomplete="off" required></label>
+            <label>Co-founder name <input name="friendName" maxlength="40" autocomplete="off" required></label>
             <label>Species <select name="friendSpecies">${speciesOptions}</select></label>
             <label>Pronouns <select name="friendPronouns">${pronounOptions}</select></label>
             <label>Specialty <select name="specialty">${Object.entries(FRIEND_SPECIALTIES).map(([id, { label }]) =>
@@ -115,6 +118,8 @@ export default class NewGameUI {
       const background = captainArchetypes.find(({ id }) => id === choices.captainArchetypeId);
       this.rootEl.querySelector('#captain-perks').textContent =
         [background.description, ARCHETYPE_PERKS[background.id]?.summary, COMMAND_STYLES[choices.commandStyle].summary].filter(Boolean).map(line=>/[.!?]$/.test(line)?line:line+'.').join(' ');
+      const past=foundingStory(choices.origin);
+      this.rootEl.querySelector('#founding-story').textContent=past.story+' Age '+past.age+' · loyalty '+past.loyalty+' · command review on day '+(past.review+1)+'. '+Object.entries(past.stats).map(([skill,n])=>skill+' '+(n>0?'+':'')+n).join(' · ');
       this.rootEl.querySelector('#friend-perks').textContent = 'They own half the skiff. ' + FRIEND_SPECIALTIES[choices.specialty].blurb;
       this.rootEl.querySelector('#setup-summary').textContent = `${money(DERELICT_RULES.startCash[choices.difficulty])} in the account and ${DERELICT_RULES.timer[choices.difficulty]} days to get the Petrel flying. The skiff takes small jobs near port.`;
     };
@@ -142,12 +147,12 @@ export default class NewGameUI {
         if (!field.reportValidity()) return;
       }
       if (friend.value.toLowerCase() === form.elements.namedItem('captainName').value.toLowerCase()) {
-        friend.setCustomValidity('Give the captain and their friend distinct names.');
+        friend.setCustomValidity('Give the captain and their co-founder distinct names.');
         friend.reportValidity();
         return;
       }
-      const { friendName, friendSpecies, friendPronouns, specialty, ...captain } = Object.fromEntries(new FormData(form));
-      this.onStart({ ...captain, captainFace:selected.captain, scenario: 'derelict', tiered: true, friend: { face:selected.friend, name: friendName, species: friendSpecies, pronouns: friendPronouns, specialty } });
+      const { friendName, friendSpecies, friendPronouns, specialty, origin, ...captain } = Object.fromEntries(new FormData(form));
+      this.onStart({ ...captain, captainFace:selected.captain, scenario: 'derelict', tiered: true, friend: { origin, face:selected.friend, name: friendName, species: friendSpecies, pronouns: friendPronouns, specialty } });
     });
     summary();
   }

@@ -1,3 +1,4 @@
+import { familyOrigin } from '../data/founding.js';
 import { AMBITIONS, LIFE_RULES as rules } from '../data/crewLife.js';
 import { COMPANY_BY_ID } from '../data/companies.js';
 import { systemById } from '../data/systems.js';
@@ -83,9 +84,16 @@ export function connection(s,c,other){
   if(!c.personnelId||!other.personnelId||c===other)return null;
   const [a,b]=[c.personnelId,other.personnelId].sort((a,b)=>a-b);
   const affinity=s.crewRelations.pairs[a+':'+b]?.affinity??0;
-  const family=c.life?.kin===other.personnelId&&other.life?.kin===c.personnelId;
+  const book=s.legacy;
+  const direct=book?.children.find(k=>k.id===other.personnelId&&k.parent===c.personnelId||k.id===c.personnelId&&k.parent===other.personnelId);
+  const foundingPair=book?.partner&&book.founder&&familyOrigin(book.origin)&&
+    a===Math.min(book.partner,book.founder)&&b===Math.max(book.partner,book.founder);
+  const siblings=book?.children.find(k=>k.id===a);
+  const related=direct?(direct.id===c.personnelId?'parent':'child'):foundingPair?'family':
+    siblings&&book.children.some(k=>k.id===b&&k.parent===siblings.parent)?'sibling':null;
+  const family=!!related||c.life?.kin===other.personnelId&&other.life?.kin===c.personnelId;
   if(!family&&Math.abs(affinity)<6)return null;
-  const label=family?c.life.relation:affinity<0?'rival':'friend';
+  const label=family?related??c.life.relation:affinity<0?'rival':'friend';
   return {label,family,affinity,close:family?affinity>-6:affinity>=6};
 }
 

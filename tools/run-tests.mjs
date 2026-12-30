@@ -1,6 +1,9 @@
 import { finishCraftOrders } from './helpers.mjs';
 // Usage: node tools/run-tests.mjs   (or: npm test)
 // Regression tests for the engine. No dependencies, no browser needed.
+import * as Generations from '../src/engine/Legacies.js';
+import { ORIGINS } from '../src/data/founding.js';
+import { legacyDesk } from '../src/ui/LegacyDesk.js';
 import assert from 'node:assert/strict';
 import * as Pursuit from '../src/engine/RecoveryPursuit.js';
 import * as Firms from '../src/engine/CompanyEconomy.js';
@@ -22368,6 +22371,164 @@ test('TURNX10 a healthy last resident and a low-approval settlement both need at
  c.landing={people:2};assert.match(populationReview(7312,c,true).warnings.join(' '),/Housing/);
  assert.equal(populationReview(1,null,true),null);
 });
+const genGame=(origin='brother')=>newDerelictGame({seed:123,pacing:'long',friend:{name:'Kai Green',specialty:'engineer',origin}});
+const genReload=g=>GameSession.fromSave(JSON.parse(JSON.stringify(g.toSave())));
+test('GL1 the founding choice changes aptitudes, age and command timing and survives a save',()=>{
+  for(const key of Object.keys(ORIGINS)){
+    const g=genGame(key), mate=g.company.crew[1];
+    assert.equal(mate.bornDay,1-365*ORIGINS[key][1]);
+    assert.equal(mate.loyalty,ORIGINS[key][2]);
+    assert.equal(mate.attributes.command,48+(ORIGINS[key][5].command??0));
+    assert.equal(g.legacy.due,1+ORIGINS[key][3]);
+    assert.deepEqual(genReload(g).legacy,g.legacy);
+  }
+  assert.equal(genGame('constructor').legacy.origin,'childhood');
+});
+test('GL2 promotion changes the actual chair and ordinary command odds',()=>{
+  const g=genGame();
+  g.day=g.legacy.due;
+  const before=g.getSuccessChance({type:'Freight',risk:60});
+  assert.ok(g.familyAction('promote').ok);
+  assert.equal(g.ship.captain,g.company.crew[1]);
+  assert.ok(g.getSuccessChance({type:'Freight',risk:60})<before);
+  assert.equal(genReload(g).legacy.decision,'appointed');
+  assert.equal(g.familyAction('train').ok,false);
+});
+test('GL3 coaching costs once, defers the review and silence hurts',()=>{
+  const g=genGame(),cash=g.company.cash;
+  g.day=g.legacy.due;
+  assert.ok(g.familyAction('train').ok);
+  assert.equal(g.company.cash,cash-1800);
+  assert.ok(!g.familyAction('train').ok);
+  g.day=g.legacy.due+91;
+  Generations.advanceLegacy(g);
+  assert.equal(g.legacy.decision,'ignored');
+  const state=g.company.crew[1].loyalty;
+  Generations.advanceLegacy(g);
+  assert.equal(g.company.crew[1].loyalty,state);
+});
+test('GL4 family sponsorship, pigment and inherited aptitude persist through graduation and hiring',()=>{
+  let g=genGame();
+  assert.ok(g.familyAction('parent').ok);
+  assert.ok(!g.familyAction('parent').ok);
+  const k=g.legacy.children[0];
+  assert.ok(!g.familyAction('grant',k.seed).ok);
+  g.day=1+12*365;
+  assert.ok(g.familyAction('grant',k.seed).ok);
+  assert.ok(!g.familyAction('grant',k.seed).ok);
+  g.day=18*365;
+  Generations.advanceLegacy(g);
+  assert.equal(g.legacy.children[0].id,null);
+  g=genReload(g);
+  g.day++;
+  Generations.advanceLegacy(g);
+  Generations.advanceLegacy(g);
+  const offers=g.getCrewDepartures().filter(d=>d.reason==='graduate');
+  assert.equal(offers.length,1);
+  const [r]=offers;
+  assert.equal(r.person.appearance.palette,g.founder.appearance.seed);
+  assert.notEqual(r.person.appearance.seed,g.founder.appearance.seed);
+  assert.ok(r.person.traits.includes(k.trait));
+  assert.equal(r.person.bornDay,k.born);
+  const before=g.company.cash;
+  assert.ok(g.rehireCrew(r.id,'flagship').ok);
+  assert.equal(g.company.cash,before-r.terms.signing);
+  assert.ok(!g.rehireCrew(r.id,'flagship').ok);
+  g=genReload(g);
+  const graduate=g.company.crew.find(p=>p.personnelId===g.legacy.children[0].id);
+  assert.equal(graduate.appearance.palette,k.palette);
+  assert.equal(graduate.name,k.name);
+  assert.ok(legacyDesk(g,String).includes(k.name));
+});
+test('GL5 a passed graduate signs with a solvent carrier and remains traceable',()=>{
+  const g=genGame();
+  g.familyAction('parent');
+  g.day=6571;
+  Generations.advanceLegacy(g);
+  const q=g.getCrewDepartures()[0];
+  g.day=q.closes+1;
+  advanceDepartures(g);
+  const r=genReload(g).getCrewDepartures().find(a=>a.id===q.id);
+  assert.equal(r.outcome,'placed');
+  assert.ok(COMPANY_BY_ID[r.employer]);
+  assert.equal(r.person.personnelId,g.legacy.children[0].id);
+  assert.equal(r.ready,false);
+});
+test('GL6 hostile buyout versus amicable separation reaches the next generation',()=>{
+  for(const cut of [true,false]){
+    const g=genGame();
+    g.familyAction('parent');
+    g.payScales.officer=500;
+    g.payScales.crew=300;
+    const price=Generations.familyView(g).buyout+(cut?0:3500);
+    const cash=g.company.cash;
+    assert.equal(g.familyAction('cut',price-1).ok,false);
+    assert.equal(g.company.cash,cash);
+    assert.ok(g.familyAction(cut?'cut':'bought',price).ok);
+    assert.equal(g.company.cash,cash-price);
+    assert.equal(g.company.crew.length,1);
+    assert.equal(g.getCrewDepartures()[0].willing,!cut);
+    const h=genReload(g);
+    assert.equal(Generations.familyEffect(h,h.legacy.children[0])<0,cut);
+    assert.ok(!h.familyAction('cut',price).ok);
+    h.day=6571;
+    Generations.advanceLegacy(h);
+    assert.equal(h.getCrewDepartures().find(r=>r.reason==='graduate').willing,!cut);
+  }
+});
+test('GL7 migration and damaged registers cannot duplicate applicants or employ minors',()=>{
+  const g=genGame(),old=g.toSave();
+  delete old.legacy;
+  assert.equal(GameSession.fromSave(old).legacy.children.length,0);
+  g.familyAction('parent');
+  const save=g.toSave(),k=save.legacy.children[0];
+  save.legacy.children.push(k,{...k,seed:2,id:2},{...k,seed:9,home:'bogus'});
+  assert.deepEqual(GameSession.fromSave(save).legacy.children,[k]);
+});
+
+test('GL8 the first five captain results follow the co-founder through a save and affect the watch once',()=>{
+  for(const lost of [0,2]){
+    let g=genGame();
+    g.day=g.legacy.due;
+    assert.ok(g.familyAction('promote').ok);
+    for(let i=0;i<5;i++){
+      CrewCareer.jobExperience(g,g.company.crew,g.ship,{type:'Freight',risk:45},i<lost?'FAILURE':'SUCCESS',g.ship.captain,()=>{});
+      if(i===2)g=genReload(g);
+    }
+    assert.equal(g.legacy.trial.length,5);
+    const old=g.ship.captain.morale;
+    Generations.advanceLegacy(g);
+    Generations.advanceLegacy(g);
+    assert.equal(g.ship.captain.morale,old+(lost?-8:4));
+    assert.ok(genReload(g).legacy.judged);
+  }
+});
+test('GL9 withdrawing a promotion before five jobs creates a lasting grievance',()=>{
+  const g=genGame();
+  g.day=g.legacy.due;
+  assert.ok(g.familyAction('promote').ok);
+  assert.ok(g.assignCaptain(0).ok);
+  Generations.advanceLegacy(g);
+  assert.equal(genReload(g).legacy.decision,'relieved');
+  assert.ok(g.legacy.score<0);
+});
+test('GL10 working firms take graduates when route carriers cannot, paying from a real account',()=>{
+  const g=genGame();
+  g.familyAction('parent');
+  g.day=6571;
+  Generations.advanceLegacy(g);
+  const q=g.getCrewDepartures()[0];
+  for(const lane of Object.values(g.demand)){
+    for(const firm of Object.values(lane.competition?.firms??{}))firm.model='closed';
+  }
+  const cash=Object.fromEntries(COMPANIES.map(c=>[c.id,Firms.companyAccounts(g,c.id)?.cash]));
+  g.day=q.closes+1;
+  advanceDepartures(g);
+  const r=g.getCrewDepartures()[0];
+  assert.equal(r.outcome,'placed');
+  assert.equal(cash[r.employer]-Firms.companyAccounts(g,r.employer).cash,r.person.wage*3);
+  assert.equal(genReload(g).getCrewDepartures()[0].employer,r.employer);
+});
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {
@@ -24311,7 +24472,12 @@ test('PI12 a local shortage raises a posted tender and a restock cannot reprice 
 });
 
 const suites=process.argv.find(x=>x.startsWith('--suites='))?.slice(9).split(',');
-const selectedTests=suites?tests.filter(t=>suites.includes(t.name.match(/^[A-Z]+/)?.[0])):tests;
+// Optional deterministic shards for the full regression run, including unnamed suites.
+const shard=process.argv.find(x=>x.startsWith('--shard='))?.slice(8)??'1/1';
+const [index,total]=shard.split('/').map(Number);
+if(!/^\d+\/\d+$/.test(shard)||!Number.isSafeInteger(index)||!Number.isSafeInteger(total)||index<1||index>total)throw Error('Use --shard=1/4 through --shard=4/4');
+const matching=suites?tests.filter(t=>suites.includes(t.name.match(/^[A-Z]+/)?.[0])):tests;
+const selectedTests=matching.filter((_,n)=>n%total===index-1);
 if (!selectedTests.length) throw Error('No matching test suites.');
 let failed = 0;
 for (const { name, fn } of selectedTests) {

@@ -1,3 +1,4 @@
+import { legacyDesk, legacyNotice } from './LegacyDesk.js';
 import { expansionPanel } from './ExpansionPanel.js';
 import { dispatchPanel } from './DispatchPanel.js';
 import { millControls, trainingNote } from './MillControls.js';
@@ -851,7 +852,7 @@ export default class UIController {
     if (action === 'crew-section' || action === 'hq-personnel') {
       if (action === 'hq-personnel') this.showTab('crew');
       const section = this.el(arg);
-      if (['personnel-panel','forge-desk'].includes(arg) && section) section.open = true;
+      if (['personnel-panel','forge-desk','family-register'].includes(arg) && section) section.open = true;
       if (section?.tagName === 'DETAILS') section.querySelector('summary')?.focus({ preventScroll: true });
       section?.focus({ preventScroll: true });
       section?.scrollIntoView({ block: 'start' });
@@ -2805,7 +2806,7 @@ export default class UIController {
     </section>` : '';
     const recent = s.company.eventLog.slice(0, 8).map((line) => `<li>${esc(line)}</li>`).join('');
     this.el('panel-bridge').innerHTML = `
-      ${cargoNotice(s,esc)}${crateNotice(s,esc)}${streetNotice(s,esc)}${accordNotice(s,esc)}
+      ${legacyNotice(s,esc)}${cargoNotice(s,esc)}${crateNotice(s,esc)}${streetNotice(s,esc)}${accordNotice(s,esc)}
       ${s.comms.enabled || s.fleet.length || s.outposts.project ? `<nav class="controls ops-links" aria-label="Bridge sections">
         ${mailShortcut(s,esc)}
         <button class="btn-secondary" data-action="hq-jump" data-arg="bridge-navigation">Region map ↓</button>
@@ -4543,7 +4544,7 @@ export default class UIController {
     return `<li class="crew-card ${c.isCaptain ? 'crew-card--captain' : ''} ${c.characterId ? 'crew-card--notable' : ''}">
       <div class="crew-portrait">${avatar(c, 72, s.getCrewAge(c).age)}</div>
       <div class="crew-body">
-        <div class="crew-name"><strong>${esc(c.name)}</strong>${c.characterId ? '<span class="tag tag--star" title="Someone worth knowing: they have a story">&#9733;</span>' : ''}${c.isFounder ? '<span class="tag tag--gold">Founder</span>' : ''}${c.isPartner ? `<span class="tag tag--gold" title="Co-owner: takes no wage and won't quit">Best friend · ${esc(pronounsOf(c).label)}</span>` : ''}${c.isCaptain ? '<span class="tag tag--captain">Captain</span>' : ''}${status}</div>
+        <div class="crew-name"><strong>${esc(c.name)}</strong>${c.characterId ? '<span class="tag tag--star" title="Someone worth knowing: they have a story">&#9733;</span>' : ''}${c.isFounder ? '<span class="tag tag--gold">Founder</span>' : ''}${c.isPartner ? `<span class="tag tag--gold" title="Founding partner">Co-founder · ${esc(pronounsOf(c).label)}</span>` : ''}${c.isCaptain ? '<span class="tag tag--captain">Captain</span>' : ''}${status}</div>
         <p class="subtext">${esc(sp)}${specialistOf(c) || c.pronouns ? ` · ${esc(pronounsOf(c).label)}` : ''} · ${esc(c.archetype)} · ${esc(c.rolePreference)} · ${c.wage ? `${money(s.crewDailyPay(c))}/day` : c.isPartner ? 'no wage (co-owner)' : 'no wage (owner)'}</p>
         ${crewFileLink(c,esc)}
         ${this.crewExperience(c)}
@@ -4898,6 +4899,7 @@ export default class UIController {
       <button type="button" data-action="hire" data-arg="${i}" ${full || !docked || s.isOver || company.cash < s.crewDailyPay(c) ? 'disabled' : ''}>Hire<small>${money(s.crewDailyPay(c))}/day</small></button>
     </li>`).join('');
     this.el('panel-crew').innerHTML = `
+      ${legacyDesk(s,esc,this.el('family-register')?.open)}
       ${fieldPanel(s,esc)}
       ${requestDesk(s,esc)}
       ${forgeDesk(s,esc)}

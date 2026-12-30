@@ -44,6 +44,7 @@ import { problems as forgeProblems } from '../engine/Forge.js';
 import { requestProblems } from '../engine/CrewRequests.js';
 import { employmentProblems } from '../engine/Employment.js';
 import { hiringProblems } from '../engine/CrewHiringBoard.js';
+import { legacyProblems } from '../engine/Legacies.js';
 import { departureProblems } from '../engine/CrewDepartures.js';
 import { circuitProblems } from '../engine/FreightCircuits.js';
 import { protectionProblems } from '../engine/PirateProtection.js';
@@ -208,7 +209,7 @@ export function runInvariantChecks(ctx) {
     }
     failures.push(...roboticsProblems(session));
     failures.push(...contactProblems(session));
-    failures.push(...demandProblems(session), ...hiringProblems(session), ...employmentProblems(session), ...requestProblems(session), ...forgeProblems(session), ...dispatchProblems(session), ...securityProblems(session), ...fieldProblems(session), ...departureProblems(session), ...officeProblems(session), ...developmentProblems(session), ...yardProblems(session), ...powerProblems(session), ...patrolContractProblems(session));
+    failures.push(...demandProblems(session), ...hiringProblems(session), ...employmentProblems(session), ...requestProblems(session), ...forgeProblems(session), ...dispatchProblems(session), ...securityProblems(session), ...fieldProblems(session), ...legacyProblems(session), ...departureProblems(session), ...officeProblems(session), ...developmentProblems(session), ...yardProblems(session), ...powerProblems(session), ...patrolContractProblems(session));
     failures.push(...outpostProblems(session));
     failures.push(...freightProblems(session), ...circuitProblems(session), ...protectionProblems(session));
     failures.push(...operationsProblems(session), ...workAccountProblems(session), ...utilizationProblems(session));

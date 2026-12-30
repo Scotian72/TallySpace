@@ -288,8 +288,8 @@ function watchPortrait({crew,sp,seed,size,age,skin,shade,hair,uniform,trim,suit,
 }
 
 export function avatar(crew, size = 56, age = null) {
-  const { seed, species: sp } = portraitIdentity(crew);
-  const r = seeded(seed);
+  const { seed, species: sp, palette } = portraitIdentity(crew);
+  const r = seeded(palette ?? seed);
   const pick = (list) => list[Math.floor(r() * list.length)];
   const [skin, shade] = pick(SKIN[sp]);
   const hair = pick(HAIR);

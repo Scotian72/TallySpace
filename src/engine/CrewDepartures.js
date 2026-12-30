@@ -1,5 +1,6 @@
 import { systemById } from '../data/systems.js';
-import { COMPANY_BY_ID } from '../data/companies.js';
+import { bookCaptainPay, companyAccounts } from './CompanyEconomy.js';
+import { COMPANIES, COMPANY_BY_ID } from '../data/companies.js';
 import { formatTallies } from '../currency.js';
 import { chartKnown } from './Contacts.js';
 import { recordPosting } from './CrewCareer.js';
@@ -12,6 +13,7 @@ import { careerAge, enrollCareer, retirementDue } from './Campaign.js';
 import { rivalNotice, placeEmployee } from './Employment.js';
 
 const reasons = {
+  graduate: { label: 'Family graduate', wait: 0 },
   founder: { label: 'Founded a shipping company', wait: 1 },
   rival: { label: 'Accepted a competing offer', wait: 5 },
   released: { label: 'Released with severance', wait: 5 },
@@ -90,7 +92,7 @@ export function recordDeparture(s, person, ship, reason) {
   if (reason === 'retired') s.stats.crewRetired += 1;
   book.cases.unshift({
     id: 'CD-' + book.next++, port: place.id, person, name: person.name, reason, willing,
-    day: s.day, opens, closes: opens + berthWindow, outcome: reason === 'retired' ? 'retired' : null,
+    day: s.day, opens, closes: opens + (reason==='graduate'?180:berthWindow), outcome: reason === 'retired' ? 'retired' : null,
     settled: reason === 'retired' ? s.day : null, employer: null, ...(reason === 'retired' ? { nextSearch: null } : {})
   });
   if(reason==='rival')placeEmployee(s,person,book.cases[0]);
@@ -116,9 +118,27 @@ function nextJobPort(port) {
     .sort((a, b) => b.security - a.security || a.id.localeCompare(b.id))[0]?.id ?? port;
 }
 
+// Carrier vacancies dry up as lanes consolidate. A graduate can also take
+// an entry-level job at a funded regional business, including a yard or clinic.
+function graduateEmployer(s,port,signing) {
+  const region=systemById[port].region;
+  const ranked=[];
+  for(const firm of COMPANIES){
+    if(!firm.regions.includes(region)||!systemById[firm.home]||carrierOperation(s,firm.id))continue;
+    const a=companyAccounts(s,firm.id);
+    if(!a?.units||a.suspended||a.cash<signing+1200)continue;
+    const occupied=s.crewDepartures.cases.filter(r=>r.employer===firm.id&&r.outcome==='placed').length;
+    if(occupied<a.units*2)ranked.push({firm,score:(firm.home===port?1e6:0)+a.cash/(1+occupied)});
+  }
+  const best=ranked.sort((a,b)=>b.score-a.score)[0]?.firm;
+  return best&&bookCaptainPay(s,best.id,signing)?best:null;
+}
+
 function findWork(s, record) {
   const port = contactPort(record);
-  const employer = placeWithCarrier(s, port, Math.max(1, record.person.wage) * 3);
+  const signing=Math.max(1,record.person.wage)*3;
+  const employer = placeWithCarrier(s, port, signing) ??
+    (record.reason==='graduate'?graduateEmployer(s,port,signing):null);
   const destination = employer?.home ?? (record.outcome ? port : nextJobPort(port));
   if (employer || !record.outcome) {
     const place = systemById[destination];
@@ -150,7 +170,7 @@ export function advanceDepartures(s) {
       recordPosting(s, record.person, systemById[contactPort(record)], `${COMPANY_BY_ID[record.employer].name} ceased operations`);
       Object.assign(record, { outcome: 'moved', settled: s.day, employer: null,
         sighting: { port: contactPort(record), day: s.day }, nextSearch: s.day + jobSearchInterval });
-    } else if ((!record.outcome && s.day > record.closes) || (record.outcome === 'moved' && s.day >= record.nextSearch)) {
+    } else if ((!record.outcome && (s.day > record.closes || record.reason==='graduate'&&!record.willing)) || (record.outcome === 'moved' && s.day >= record.nextSearch)) {
       findWork(s, record);
     }
   }
@@ -218,7 +238,7 @@ export function loadDepartures(raw, day, toCrew) {
     if (!record || typeof record.id !== 'string' || !/^CD-[1-9]\d{0,7}$/.test(record.id) || ids.has(record.id)
       || !Object.hasOwn(systemById, record.port) || !reasonsInclude(record.reason) || !validDay(record.day, day)
       || typeof record.name !== 'string' || !record.name || record.opens !== record.day + reasons[record.reason].wait
-      || record.closes !== record.opens + berthWindow) continue;
+      || record.closes !== record.opens + (record.reason==='graduate'?180:berthWindow)) continue;
     const outcome = ['returned', 'placed', 'moved', 'retired','owner'].includes(record.outcome) ? record.outcome : null;
     if (!outcome && (record.person?.name !== record.name || record.person.isFounder || record.person.isPartner && record.reason !== 'rescued')) continue;
     if (outcome && (!validDay(record.settled, day) || record.settled < record.day)) continue;

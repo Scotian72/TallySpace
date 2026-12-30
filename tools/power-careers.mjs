@@ -84,14 +84,18 @@ function play(id){
   const i=Math.floor(id/10),profile=profiles[id%10],seed=Number(process.env.CAREER_SEED_BASE??3731001)+id*1223,archetypeId=roles[i%roles.length],specialty=friends[i];
   const variant=['standard','no-trade','pass','seven','suite','no-port-work','fortnight','premium','no-yard','no-fleet'][i];
   const start=newDerelictGame({seed,tiered:true,pacing:'long',difficulty:'normal',archetypeId,commandStyle:'Measured',
-    friend:{name:'Ari North',specialty,pronouns:'she'}});
+    friend:{name:'Ari North',specialty,pronouns:'she',origin:process.env.FAMILY_ORIGIN}});
   assert.equal(start.day,1);assert.equal(start.campaignPace,'long');const bot = new Bot({snapshot:start.toSave(),seed:seed+500000,style:profile==='reckless'?'reckless':'careful',
     ignoreWreck:profile==='skiff' && process.env.PAIR_RECOVERY!=='1',trade:variant!=='no-trade',portWork:variant!=='no-port-work',passOpportunities:variant==='pass',
     workPolicy:profile==='miner'?'recovery':['public','outlaw','survey','recovery'].includes(profile)?profile:'mixed'});
   const s=bot.session, milestones={},issues={},path=root+'/'+id;
   const economy={petitions:0,service:0,bids:0,reviews:0,hired:0,coverFees:0,allyDays:0,downturns:0,months:0,lossesInSlump:0,transfersInSlump:0,overstretched:0};
   let previousLosses=0,previousMoves=0;
-  const meta={economy,id,profile,variant,origin:s.ship.location,startingLoan:s.loan.balance,seed,archetypeId,specialty,initial:s.company.cash,days};
+  // The older family exercise also hires relatives and grants leave. Keep
+  // those choices out of a controlled comparison of one graduate hire.
+  bot.exerciseFamily=process.env.FAMILY_POLICY==='support';
+  bot.legacyPolicy=['support','selective'].includes(process.env.FAMILY_POLICY)?process.env.FAMILY_POLICY:null;
+  const meta={familyPolicy:bot.legacyPolicy,founding:s.legacy.origin,economy,id,profile,variant,origin:s.ship.location,startingLoan:s.loan.balance,seed,archetypeId,specialty,initial:s.company.cash,days};
   if(profile==='miner')miner(bot,milestones,i);
   if(profile==='expansion')expand(bot,milestones,issues);
   if(profile==='freight')contractFilter(bot,['Freight','Passenger','Emergency Delivery','Courier']);
@@ -279,6 +283,7 @@ function play(id){
     const loaded=Game.fromSave(JSON.parse(JSON.stringify(s.toSave())));
     assert.equal(loaded.company.cash,end.cash);
     assert.equal(loaded.fleet.length,s.fleet.length);
+    assert.deepEqual(loaded.legacy,s.legacy);
     assert.deepEqual(loaded.outposts.scouts,s.outposts.scouts);
     assert.deepEqual(loaded.outposts.races,s.outposts.races);
     assert.deepEqual(loaded.powers,s.powers);

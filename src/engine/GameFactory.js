@@ -7,6 +7,7 @@ import { createLoan } from './Loan.js';
 import { captainArchetypesById } from '../data/captainArchetypes.js';
 import { starterShipsById } from '../data/starterShips.js';
 import { DIFFICULTIES, ARCHETYPE_PERKS, STARTING_REPUTATION } from '../data/rules.js';
+import { originKey, background } from '../data/founding.js';
 import { DERELICT_RULES, DERELICT_LORE, FRIEND_SPECIALTIES, PRONOUNS, SKIFF } from '../data/derelict.js';
 import { species } from '../data/species.js';
 import { STARTING_PORTS } from '../data/startingPorts.js';
@@ -127,15 +128,20 @@ export function createDerelictGameFromSetup({
 
   founder.pronouns = Object.hasOwn(PRONOUNS, captainPronouns) ? captainPronouns : 'they';
   const spec = FRIEND_SPECIALTIES[friend.specialty] ?? FRIEND_SPECIALTIES.engineer;
+  const origin=originKey(friend.origin);
+  const history=background(origin);
+  const attributes={...spec.attributes};
+  for(const [skill,n] of Object.entries(history.stats))attributes[skill]+=n;
   const mate = new CrewMember({
-    name: friendName, species: species[friend.species] ? friend.species : 'human', archetype: `Best friend · ${spec.label}`, traits: ['Loyal'],
+    name: friendName, species: species[friend.species] ? friend.species : 'human', archetype: `${origin==='childhood'?'Best friend':history.label} · ${spec.label}`, traits: [history.loyalty>=90?'Loyal':origin==='venture'?'Greedy':'Disciplined'],
     rolePreference: POSTS[spec.post].skill,
-    attributes: { ...spec.attributes }, wage: 0, morale: 80, loyalty: 100, fatigue: 10, discipline: 65,
-    personalHistory: `Put in half the money for the ${skiffName.trim() || SKIFF.defaultName}. Has known ${captainName.trim().split(/\s+/)[0]} longer than anyone.`
+    attributes, wage: 0, morale: 80, loyalty: history.loyalty, fatigue: 10, discipline: 65,
+    personalHistory: `Put in half the money for the ${skiffName.trim() || SKIFF.defaultName}. ${history.story}`
   });
   founder.appearance=creationFace(founder.name,founder.species,'captain',captainFace);
   mate.appearance=creationFace(mate.name,mate.species,'friend',friend.face);
   mate.isPartner = true;
+  mate.bornDay=day-365*history.age;
   mate.pronouns = PRONOUNS[friend.pronouns] ? friend.pronouns : 'they';
   mate.baseWage = 0;
   mate.hiddenPotential = Math.max(mate.hiddenPotential ?? 60, 78);
@@ -171,7 +177,7 @@ export function createDerelictGameFromSetup({
     company, starterShip: ship, contractBoard, loan, reputation,
     setupChoices: { scenario: 'derelict', captainArchetypeId: archetype.id, commandStyle, difficulty, captainSpecies, captainPronouns: founder.pronouns,
       ...(tiered === true ? { tiered: true } : {}),
-      skiffName: ship.name, friend: { name: friendName, species: mate.species, pronouns: mate.pronouns, specialty: friend.specialty ?? 'engineer' } },
+      skiffName: ship.name, friend: { origin, name: friendName, species: mate.species, pronouns: mate.pronouns, specialty: friend.specialty ?? 'engineer' } },
     startupLogMessages: [
       `${first} and ${friendName.split(/\s+/)[0]} put every Galactic Tally they had into the ${ship.name}, a five-berth skiff that barely flies, and went out to see what was out there. ${formatTallies(startCash)} left in the account.`,
       `Sensors pick up a hull in orbit round ${L.moon}, a moon of the gas giant ${L.gasGiant}, a day out from ${systemsById[station].name}.`,

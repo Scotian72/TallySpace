@@ -17,7 +17,8 @@ export function creationFace(name,species,role,choice){
 export function portraitIdentity(person) {
   const saved = person.appearance;
   if (saved?.version === 1 && Number.isSafeInteger(saved.seed) && saved.seed >= 0 && saved.seed <= 0xffffffff
-    && speciesNames.includes(saved.species)) return { version: 1, seed: saved.seed, species: saved.species };
+    && speciesNames.includes(saved.species)) return { version: 1, seed: saved.seed, species: saved.species,
+      ...(Number.isInteger(saved.palette)&&saved.palette>=0&&saved.palette<=0xffffffff?{palette:saved.palette}:{}) };
   const species = speciesNames.includes(person.species) ? person.species : 'human';
   const name = String(person.name ?? 'Unknown').normalize('NFC');
   return { version: 1, seed: hashString(`${name}|${species}`), species };

@@ -146,6 +146,23 @@ export default class AutoplayBot {
               this.report.networkDecisions++;
         }
       }
+      if(this.legacyPolicy && !s.guard() && !s.ship.travelPlan && !s.currentSystem.wild){
+        const b=s.legacy;
+        const selective=this.legacyPolicy==='selective';
+        if(!selective && !b.decision && s.day>=b.due && s.company.cash>20000)this.act('FAMILY_TRAIN',s.familyAction('train'));
+        if(b.decision==='trained' && s.day>=b.due)this.act('FAMILY_MERIT',s.familyAction('decline'));
+        if(!selective && s.day>=366 && s.company.cash>30000 && !b.children.some(k=>k.parent===b.founder))
+          this.act('FAMILY_PARENT',s.familyAction('parent'));
+        if(s.company.cash>30000 && b.children.length){
+          const pupil=b.children.find(k=>!k.id&&!k.grant&&s.day-k.born>=12*365);
+          if(pupil&&!selective)this.act('FAMILY_GRANT',s.familyAction('grant',pupil.seed));
+          const allow=!selective||s.company.cash>250000&&!s.crewDepartures.cases.some(r=>r.reason==='graduate'&&r.outcome==='returned');
+          if(allow&&s.hasOpenBunk()&&b.children.some(k=>k.id)){
+            const q=s.getCrewDepartures().find(r=>r.reason==='graduate'&&r.ready&&r.contact===s.ship.location);
+            if(q)this.act('FAMILY_SIGN',s.rehireCrew(q.id,'flagship'));
+          }
+        }
+      }
       if (s.comeback.ashore) this.rebuild();
       else if (!s.comeback.job) this.takeActions();
       if(this.exerciseRecon&&s.comms.enabled&&!s.guard()&&!s.ship.travelPlan&&!s.ship.activeContract&&!s.currentSystem.wild){

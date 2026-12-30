@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.60)
+## 1. Where things stand (v3.7.61)
+
+[Generations and Legacies](GENERATIONS.md) connects the co-founder, children, command performance and rival recruitment. Next, investigate long-term staffing costs, retirement for founders, ownership succession and the effect of parent careers on adult children. Cross-check survival with identical opening choices before tuning any single relationship.
 
 [The pilot’s review](PILOT-REVIEW-v3.7.60.md) compares trading, staffing, lost buyers and long careers. Follow up by measuring the cost of staying in port against alternate postings, testing more buyers and hull sizes, and tracing mineral value through processing and freight. Keep any changes tied to demand, staffing and actual costs. Add human phone sessions before drawing conclusions about difficulty.
 

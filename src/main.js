@@ -512,6 +512,7 @@ const handlers = {
     return result;
   },
   'crew-hiring-board': ({ id, target }) => commit(session.hireFromBoard(id, target)),
+  'legacy': input => commit(session.familyAction(...input.split('|'))),
   'rehire-crew': ({ id, target }) => commit(session.rehireCrew(id, target)),
   'lease-company-office': (port) => commit(session.leaseCompanyOffice(port)),
   'close-company-office': () => commit(session.closeCompanyOffice()),

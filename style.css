@@ -2687,3 +2687,26 @@ button.ops-row:hover {border-color:var(--accent)}
 .former-file>summary:focus-visible{outline:2px solid #ffd586}
 .former-file>.recruit{display:block;border:none;border-top:1px solid #37536e;padding:.65rem;background:#0c1929;min-width:0;overflow-wrap:anywhere}
 .former-file .crew-transfer select{max-width:100%}
+
+/* Crew register. Use the watch portraits at their native pixel boundaries. */
+.founding-story, .legacy .kin-card {
+  border:1px solid #38536b;
+  border-left:4px solid #72c8be;
+  background:#102234;
+  padding:12px;
+  color:#e3f2ef;
+  overflow-wrap:anywhere;
+}
+#family-register { margin-bottom:12px; min-width:0; }
+.legacy summary { cursor:pointer; color:#ffdc88; font-weight:700; padding:9px 2px; }
+.legacy summary small { color:#a9dfef; margin-inline-start:10px; display:inline-block; }
+.legacy .founders { border-left-color:#f1bc58; margin:8px 0; }
+.legacy .kin-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr)); gap:10px; margin-top:10px; }
+.legacy .kin-line { display:flex; align-items:center; gap:12px; }
+.legacy .kin-line svg { flex:none; image-rendering:pixelated; }
+.legacy .kin-card p { margin:8px 0; line-height:1.45; }
+.legacy .kin-card strong { color:#ffe7ac; }
+.legacy .kin-card blockquote { color:#fff; margin:12px 0; }
+.legacy .kin-card .recruit,.legacy .controls { display:flex; flex-wrap:wrap; gap:8px; }
+.legacy button,.legacy select { white-space:normal; max-width:100%; min-width:0; min-height:42px; }
+.legacy .kin-card,.legacy .kin-line div { min-width:0; }

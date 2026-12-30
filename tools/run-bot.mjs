@@ -257,6 +257,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
   const avg = (k) => Math.round(rows.reduce((s, r) => s + (r[k] ?? 0), 0) / rows.length);
   const employed = rows.reduce((sum, row) => sum + row.formerCrewEmployed, 0);
   if (employed) console.log(`  Former crew · ${employed} employed by other carriers at the end of these runs`);
+  console.log('  Children / adults · '+rows.reduce((n,r)=>n+r.children,0)+' / '+rows.reduce((n,r)=>n+r.graduates,0));
   const retirements = rows.reduce((sum, row) => sum + row.crewRetired, 0);
   if (pacing === 'long') console.log(`  Career retirements · ${retirements} employees retired from the player companies`);
   const paid = rows.filter((r) => r.paidOffDay);

@@ -88,6 +88,7 @@ import { newDispatches } from '../data/dispatches.js';
 import * as Forge from './Forge.js';
 import { newForge, restoreAccount } from '../data/forge.js';
 import * as Requests from './CrewRequests.js';
+import { advanceLegacy, restoreLegacy, familyAction } from './Legacies.js';
 import { startLife, restoreLife, hireRelative } from './CrewLife.js';
 import * as Employment from './Employment.js';
 import * as Hiring from './CrewHiringBoard.js';
@@ -192,6 +193,19 @@ function emptyStats() {
     workAccounts: {}, distinctions: {},
     payoffCareer: null
   };
+}
+
+// Called after dismissal checks or a validated partnership settlement.
+function finishSeparation(s,c,amount) {
+  s.company.cash -= amount;
+  bookFlagshipFinance(s, { otherExpense: amount });
+  s.company.crew.splice(s.company.crew.indexOf(c), 1);
+  s.recordCrewDeparture(c, s.ship, 'released');
+  if (s.ship.captain === c) s.ship.assignCaptain(s.founder);
+  if (s.founder && s.ship.captain === s.founder) s.founder.setCaptainStatus(true);
+  s.company.crew.forEach((m) => { m.morale = clamp(m.morale - 2); });
+  s.ship.crewCount = s.company.crew.length;
+  s.reconcileCharacters();
 }
 
 export default class GameSession {
@@ -337,6 +351,7 @@ export default class GameSession {
     Factions.initFactions(s);
     r.startupLogMessages.forEach((m) => s.company.logEvent(m, s.day));
     for(const c of s.company.crew)startLife(s,c,s.ship.location);
+    s.legacy=restoreLegacy(s);
     s.generateRecruitmentPool();
     Yard.refreshShipMarket(s);
     if (s.setupChoices.tiered && s.ship.location === 'hollow-drift') {
@@ -578,6 +593,7 @@ export default class GameSession {
     s.shoreLeave = Requests.loadLeave(s,data.shoreLeave,toCrew);
     s.crewRelations = loadCrewRelations(s, data.crewRelations);
     Departures.disambiguateFormerCrew(s);
+    s.legacy=restoreLegacy(s,data.legacy);
     s.comms=Dispatch.load(deepCopy(data.comms??{}),s.day,s.scenario==='derelict');
     s.watch=Raids.load(s,data.watch);
     s.fieldOps=Field.load(s,data.fieldOps);
@@ -686,6 +702,7 @@ export default class GameSession {
       staffDesks: {...this.staffDesks},
       crewDepartures: deepCopy(this.crewDepartures),
       crewRelations: deepCopy(this.crewRelations),
+      legacy: deepCopy(this.legacy),
       forge:deepCopy(this.forge),
       comms:deepCopy(this.comms),
       watch:deepCopy(this.watch),
@@ -1369,20 +1386,12 @@ export default class GameSession {
     const flight = Wing.wingPostingBlocker(this.ship, c.name);
     if (flight) return this.say(flight, false);
     if (c.isFounder) return this.say("You can't fire yourself.", false);
-    if (c.isPartner) return this.say(`${c.name} owns half the company. You'd have to buy them out, and you can't afford your best friend.`, false);
+    if (c.isPartner) return this.say(`${c.name} owns half the company. Open Generations in Crew to negotiate a buyout.`, false);
     if (this.ship.travelPlan) return this.say(`You can't put ${c.name} off the ship mid-lane: dock first.`, false);
     const severance = this.crewDailyPay(c) * this.severanceDays(c);
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
     if (this.company.cash - severance < -limit) return this.say(`Can't afford ${c.name}'s ${formatTallies(severance)} severance without passing the overdraft limit.`, false);
-    this.company.cash -= severance;
-    bookFlagshipFinance(this, { otherExpense: severance });
-    this.company.crew.splice(index, 1);
-    this.recordCrewDeparture(c, this.ship, 'released');
-    if (this.ship.captain === c) this.ship.assignCaptain(this.founder);
-    if (this.founder && this.ship.captain === this.founder) this.founder.setCaptainStatus(true);
-    this.company.crew.forEach((m) => { m.morale = clamp(m.morale - 2); });
-    this.ship.crewCount = this.company.crew.length;
-    this.reconcileCharacters();
+    finishSeparation(this,c,severance);
     return this.say(`${c.name} let go with ${formatTallies(severance)} severance. The crew is uneasy.`);
   }
 
@@ -1689,6 +1698,14 @@ export default class GameSession {
       ? Fleet.signFleetCrew(this,entry,person,{signing}) : this.signCrew(person,null,signing));
   }
   getHiringBoard() { return Hiring.hiringBoardView(this); }
+  familyAction(action,value) {
+    return this.guard() ?? familyAction(this,action,value,(c,price)=>{
+      const flight=Wing.wingPostingBlocker(this.ship,c.name);
+      if(flight)return flight;
+      delete c.isPartner;
+      finishSeparation(this,c,price);
+    });
+  }
   getCrewDepartures() { return Departures.departuresView(this); }
   getCrewRelationships(person) { return crewRelationships(this, person); }
   getCompanyOffice() { return Hq.officeView(this); }
@@ -2672,6 +2689,7 @@ export default class GameSession {
     Wrecks.captiveNames(this).forEach((name) => existing.add(name));
     CrewDisasters.disasterCrewNames(this).forEach((name) => existing.add(name));
     Hiring.applicantNames(this).forEach((name) => existing.add(name));
+    this.legacy?.children.forEach(k=>{if(!k.id)existing.add(k.name);});
     this.formerCrewNames().forEach((name) => existing.add(name));
     this.officeCrewNames().forEach((name) => existing.add(name));
     return existing;
@@ -2720,6 +2738,7 @@ export default class GameSession {
     Intelligence.intelligenceDay(this);
     Wrecks.settlePrizes(this);
     Hiring.advanceHiringBoard(this);
+    advanceLegacy(this);
     Departures.advanceDepartures(this);
     Employment.labourDay(this);
     Requests.requestsDay(this);

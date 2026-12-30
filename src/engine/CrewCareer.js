@@ -183,6 +183,11 @@ export function dutyGoal(p) {
 
 export function jobExperience(s, crew, ship, contract, result, actor, grant, { toLog = true, shipId = 'flagship', duty = contract.type, label = contract.type, scale = 1, skill } = {}) {
   const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
+  const trial=s.legacy?.trial;
+  if(trial && !s.legacy.judged && trial.length<5 && ship.captain?.isPartner &&
+    crew.includes(ship.captain) && ['SUCCESS','PARTIAL','FAILURE'].includes(result)){
+    trial.push(result);
+  }
   const challenge = Math.max(0, Math.min(12, Math.round(((contract.risk ?? 25) - 25) / 4)));
   for (const person of crew) {
     if (!person.isFit) continue;
