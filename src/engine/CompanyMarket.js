@@ -20,6 +20,8 @@ export function carrierBranches(s, companyId) {
 }
 
 export function companyCanPost(s, companyId, type) {
+  const ban=s.accords?.sanction;
+  if(ban&&ban.target===companyId&&ban.until>s.day)return false;
   const desk = s.firmBooks?.[companyId];
   if (desk && (desk.wear >= BUSINESS.suspendAt || desk.cash === 0)) return false;
   const operation = carrierOperation(s, companyId);

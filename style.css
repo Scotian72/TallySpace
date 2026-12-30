@@ -2477,6 +2477,21 @@ button.ops-row:hover {border-color:var(--accent)}
 .street-war small{margin:.25rem 0}
 .street-war details{border-top:1px solid #304358;padding-top:.65rem}
 
+#accord-desk{background:#0f2034;border-color:#345b70;border-left-color:#76dec3;overflow-wrap:anywhere}
+#accord-desk summary{color:#9ae4d9}
+#accord-desk details{margin:.8rem 0;border-top:1px solid #355368;padding-top:.5rem}
+#accord-desk small{margin:.4rem 0}
+#accord-desk b{color:#ffdc95}
+#accord-desk button{min-height:44px;white-space:normal}
+.accord-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}
+.accord-grid article{min-width:0}
+.accord-mill{width:100%;max-width:432px;display:block;margin:.4rem auto}
+.accord-flow,.accord-total span,.accord-route{display:flex;justify-content:space-between;align-items:center;gap:.45rem}
+.accord-flow{color:#b6ebfa;font-size:.9rem}
+.accord-total{font-size:.9rem;font-variant-numeric:tabular-nums;line-height:1.6;margin-top:.5rem}
+.accord-total span:last-child{border-top:1px solid #427a8b;color:#95fee8}
+.accord-route{justify-content:start;margin-bottom:.55rem}
+.accord-route button{flex:0 0 40%}
 #diplomacy-desk{border-color:#695174;border-left-color:#dcadff}
 #diplomacy-desk summary{color:#e2c3ff}
 .pact-card{border-top:1px solid #435272;padding-top:.6rem}

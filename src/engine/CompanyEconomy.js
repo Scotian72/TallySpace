@@ -128,7 +128,9 @@ export function reviewCompanies(s) {
       r.decision = 'Expanded';
     }
     const season = B.demand[(week + c.id.length + s.rng.seed % 7) % B.demand.length];
-    const sales = Math.round(demand * scale.clients * (1 + .46*(r.units-1)) * season/100 *
+    const ban=s.accords?.sanction;
+    const access=ban?.target===c.id&&ban.until>s.day ? .55 : 1;
+    const sales = Math.round(access * demand * scale.clients * (1 + .46*(r.units-1)) * season/100 *
       (r.wear >= B.suspendAt ? .32 : r.wear >= B.serviceAt ? .74 : 1));
     const bill = Math.round(scale.overhead * (s.designOffice?.sales?.[c.id] ? .85 : 1)) + (r.units-1)*3050;
     const opening = r.cash;

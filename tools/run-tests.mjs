@@ -20827,6 +20827,203 @@ test('NGD15 the automated captain answers high-risk offers with a cash reserve',
  assert.equal(report.networkDecisions,1);
  assert.deepEqual(report.invariantFailures,[]);
 });
+import * as Accord53 from '../src/engine/Accords.js';
+import {SUPPLY_LINES as supply53} from '../src/data/accords.js';
+import {companyCanPost as canPost53} from '../src/engine/CompanyMarket.js';
+const buyer53='arclight-refit';
+function line53(seed=50100){
+ const s=newDerelictGame({tiered:true,seed});
+ s.company.cash=100000;
+ const desk='arclight-refit';
+ for(const day of [1,15]){
+  s.day=day;s.ship.location='hollow-drift';
+  if(!s.accordAction('load',desk).ok)throw Error(s.lastMessage);
+  s.day+=2;s.ship.location='arclight-yard';
+  if(!s.accordAction('deliver',desk).ok)throw Error(s.lastMessage);
+ }
+ if(!s.accordAction('sign',desk).ok)throw Error(s.lastMessage);
+ s.day=29;s.ship.location='hollow-drift';
+ return s;
+}
+test('CAZ1 real opening order pays from reserved funds and converts salvage into local parts exactly once',()=>{
+ let s=newDerelictGame({tiered:true,seed:50100});
+ const before=s.company.cash,book=s.firmBooks[buyer53].cash,stock=s.market.stations['hollow-drift'].salvage.stock;
+ const q=Accord53.terms(s,buyer53);
+ assert.equal(q.cost,1171);assert.equal(q.pay,4237);
+ assert.ok(!s.accordAction('sign',buyer53).ok);
+ assert.ok(s.accordAction('load',buyer53).ok);
+ assert.equal(s.firmBooks[buyer53].cash,book-q.pay);
+ assert.equal(s.company.cash,before-q.cost);
+ assert.equal(s.market.stations['hollow-drift'].salvage.stock,stock-q.l.qty);
+ assert.ok(!s.accordAction('deliver',buyer53).ok);
+ assert.ok(!s.accordAction('load',buyer53).ok);
+ s=roundTrip(s);
+ assert.ok(fly51(s,'arclight-yard'));
+ const parts=s.market.stations['arclight-yard'].parts.stock;
+ assert.ok(s.accordAction('deliver',buyer53).ok);
+ assert.equal(s.market.stations['arclight-yard'].parts.stock,parts+3);
+ assert.equal(s.company.cash,before+3066);
+ assert.equal(s.accords.influence.union,1);
+ assert.equal(s.market.hold.salvage,undefined);
+ assert.ok(!s.accordAction('deliver',buyer53).ok);
+});
+test('CAZ2 a pass sends the competing firm with paid goods and the competitor gets paid only on arrival',()=>{
+ let s=street50(),cash=s.company.cash,op=s.firmBooks['vesta-farm'].cash;
+ assert.ok(s.accordAction('pass',buyer53).ok);
+ const r=s.accords.rival;
+ assert.equal(s.firmBooks['vesta-farm'].cash,op-r.cost);
+ assert.ok(!s.accordAction('pass',buyer53).ok);
+ s=roundTrip(s);
+ s.day=r.due;Accord53.tick(s);Accord53.tick(s);
+ assert.equal(s.firmBooks['vesta-farm'].cash,op-r.cost+r.pay);
+ assert.equal(s.company.cash,cash);
+ assert.equal(s.accords.rival,null);
+ assert.equal(s.accords.lines[buyer53].missed,0);
+});
+test('CAZ3 an order cannot be sold twice and expiry refunds only the buyer',()=>{
+ const s=street50(),before=s.firmBooks[buyer53].cash;
+ assert.ok(s.accordAction('load',buyer53).ok);
+ s.ship.location='arclight-yard';
+ Trade.consumeCargo(s,'salvage',1);
+ assert.ok(!s.accordAction('deliver',buyer53).ok);
+ s.day=s.accords.order.due+1;
+ Accord53.tick(s);Accord53.tick(s);
+ assert.equal(s.firmBooks[buyer53].cash,before);
+ assert.equal(s.accords.lines[buyer53].missed,1);
+ assert.equal(s.market.hold.salvage.qty,11);
+});
+test('CAZ4 exclusive loads earn a premium and a rival spends money to challenge the papers',()=>{
+ let s=line53(),op=s.firmBooks['vesta-farm'].cash;
+ assert.ok(!s.accordAction('load','vesta-farm').ok);
+ assert.ok(s.accordAction('load',buyer53).ok);
+ const job=s.accords.order;
+ assert.ok(job.pay>4237&&job.delay>s.day);
+ assert.equal(s.firmBooks['vesta-farm'].cash,op-900);
+ s=roundTrip(s);s.ship.location='arclight-yard';
+ assert.ok(!s.accordAction('deliver',buyer53).ok);
+ assert.ok(s.accordAction('appeal',buyer53).ok);
+ assert.equal(s.accords.influence.union,1);
+ assert.ok(!s.accordAction('appeal',buyer53).ok);
+ assert.ok(s.accordAction('deliver',buyer53).ok);
+ assert.equal(s.accords.lines[buyer53].won,3);
+});
+test('CAZ5 wait out an objection for free or fund one inspection',()=>{
+ for(const wait of [true,false]){
+  const s=line53();s.accordAction('load',buyer53);
+  const cash=s.company.cash;
+  if(wait)s.day=s.accords.order.delay;
+  else assert.ok(s.accordAction('inspect',buyer53).ok);
+  assert.equal(s.company.cash,cash-(wait?0:1200));
+  assert.ok(!s.accordAction('inspect',buyer53).ok);
+  s.ship.location='arclight-yard';assert.ok(s.accordAction('deliver',buyer53).ok);
+ }
+});
+test('CAZ6 missed pickup windows allow rival deliveries and two strikes end exclusivity',()=>{
+ let s=line53();
+ s.day=36;Accord53.tick(s);
+ assert.equal(s.accords.deal.strikes,1);assert.ok(s.accords.rival);
+ s=roundTrip(s);s.day=50;Accord53.tick(s);
+ assert.equal(s.accords.deal,null);
+ assert.equal(s.accords.lines[buyer53].missed,2);
+});
+test('CAZ7 an empty buyer account or empty loading bay waives a window without inventing cargo or money',()=>{
+ const s=line53();s.firmBooks[buyer53].cash=20;
+ assert.ok(!s.accordAction('load',buyer53).ok);
+ s.day=36;Accord53.tick(s);
+ assert.equal(s.accords.deal.strikes,0);
+ assert.equal(s.accords.rival,null);
+ s.firmBooks[buyer53].cash=40000;s.market.stations['hollow-drift'].salvage.stock=0;
+ s.day=50;Accord53.tick(s);
+ assert.equal(s.accords.deal.strikes,0);
+ assert.equal(s.firmBooks[buyer53].cash,40000);
+});
+test('CAZ8 influence sanctions freeze new work and reduce weekly sales, then lift',()=>{
+ let s=line53(50101);
+ assert.ok(!s.accordAction('embargo',buyer53).ok);
+ s.accordAction('load',buyer53);s.ship.location='arclight-yard';
+ assert.ok(s.accordAction('deliver',buyer53).ok);
+ const free=roundTrip(s);
+ assert.ok(s.accordAction('embargo',buyer53).ok);
+ s=roundTrip(s);
+ assert.equal(s.accords.influence.union,0);
+ assert.equal(canPost53(s,'vesta-farm','Freight'),false);
+ assert.equal(canPost53(free,'vesta-farm','Freight'),true);
+ for(const g of [s,free]){g.day=35;reviewAccord53(g);}
+ assert.ok(s.firmBooks['vesta-farm'].sales<free.firmBooks['vesta-farm'].sales);
+ s.day=57;Accord53.tick(s);
+ assert.equal(canPost53(s,'vesta-farm','Freight'),true);
+});
+import {reviewCompanies as reviewAccord53} from '../src/engine/CompanyEconomy.js';
+test('CAZ9 interference can shut down the rival or bring heat and lose influence',()=>{
+ for(const seed of [50100,50102]){
+  const s=line53(seed),cash=s.company.cash,heat=s.heat;
+  assert.ok(s.accordAction('sabotage',buyer53).ok);
+  assert.equal(s.company.cash,cash-1800);
+  assert.ok(!s.accordAction('sabotage',buyer53).ok);
+  assert.equal(canPost53(s,'vesta-farm','Freight'),seed===50102);
+  if(seed===50102){assert.equal(s.heat,heat+12);assert.equal(s.accords.influence.union,0);}
+  else {s.day=35;reviewAccord53(s);assert.ok(s.firmBooks['vesta-farm'].service);}
+ }
+});
+test('CAZ10 mutual defence draws on a real ally, once, within a lifetime spending cap',()=>{
+ let g=aidGame();g.ship.location='arclight-yard';
+ const act=op=>g.accordAction(op,'consortium');
+ assert.ok(act('defend').ok);
+ const cash=g.company.cash;
+ Accord53.tick(g);
+ assert.equal(g.company.cash,cash);
+ assert.ok(act('single').ok);
+ Accord53.tick(g);
+ assert.equal(g.accords.defence.spent,2600);
+ assert.equal(g.powers.accounts.consortium.stock,54);
+ assert.equal(g.outposts.project.station.threat.support.eta,g.day+3);
+ g=roundTrip(g);Accord53.tick(g);
+ assert.equal(g.company.cash,cash-2600);
+ assert.equal(g.accords.defence.spent,2600);
+});
+test('CAZ11 an unfunded launch waits and a missed reciprocal call ends only mutual defence',()=>{
+ const g=aidGame();g.ship.location='arclight-yard';
+ g.accordAction('defend','consortium');g.accordAction('double','consortium');
+ const a=g.powers.accounts.consortium;
+ a.stock=0;Accord53.tick(g);
+ assert.ok(!g.outposts.project.station.threat.support);
+ g.day+=28;Accord53.tick(g);
+ assert.ok(g.accords.defence.due);
+ const h=roundTrip(g);const before=h.powers.accounts.consortium.cash;
+ assert.ok(h.accordAction('aid','consortium').ok);
+ assert.ok(!h.accordAction('aid','consortium').ok);
+ assert.equal(h.powers.accounts.consortium.cash,before+1500);
+ g.day+=7;Accord53.tick(g);
+ assert.ok(!g.accords.defence);
+ assert.equal(g.powers.pact.id,'consortium');
+});
+test('CAZ12 earlier saves and malformed agreements cannot create orders or payments',()=>{
+ const save=street50().toSave();
+ delete save.accords;assert.deepEqual(GameSession.fromSave(save).accords,Accord53.initial());
+ save.accords={order:{id:'__proto__',cost:12,pay:2000,due:5},deal:{id:buyer53,until:-1},defence:{id:'union',cap:200000}};
+ assert.deepEqual(GameSession.fromSave(save).accords,Accord53.initial());
+});
+
+test('CAZ13 the bot settles an authorized shipment without starting another agreement',()=>{
+ const s=street50();
+ assert.ok(s.accordAction('load',buyer53).ok);
+ s.ship.location='arclight-yard';
+ const report=new AutoplayBot({snapshot:s.toSave(),seed:101}).run(1);
+ assert.equal(report.commercialDecisions,1);
+ assert.deepEqual(report.invariantFailures,[]);
+});
+test('CAZ14 all advertised lines have real neighbours, stock, faction owners and distinct funded commercial books',()=>{
+ const s=street50();
+ for(const l of supply53){
+  s.ship.location=l.from;
+  const q=Accord53.terms(s,l.id);
+  assert.ok(q.f&&q.balance>0&&q.rivalCash>0&&l.id!==l.rival);
+  assert.ok(s.currentSystem.connectedSystems.includes(accordNames53[l.id].home));
+  assert.ok(s.market.stations[l.from][l.good].stock>=l.qty);
+  assert.ok(s.market.stations[accordNames53[l.id].home][l.output]);
+ }
+});
+import {COMPANY_BY_ID as accordNames53} from '../src/data/companies.js';
 function brokerFixture49(port='new-canaan',seed=49101){
   const g=newTestGame({seed});
   g.ship.location=port;

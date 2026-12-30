@@ -134,6 +134,7 @@ import * as Post from './OutlawPost.js';
 import * as PirateProtection from './PirateProtection.js';
 import * as Apprentice from './Apprentice.js';
 import * as Processing from './Processing.js';
+import * as Accords from './Accords.js';
 import * as Diplomacy from './Diplomacy.js';
 import * as Street from './StreetWar.js';
 import * as Rings from './Underworld.js';
@@ -231,6 +232,7 @@ export default class GameSession {
     this.salvageDesk = SalvageDesk.newSalvageDesk();
     this.crewDisasters = CrewDisasters.newCrewDisasters();
     this.raidResponse = [];
+    this.accords = Accords.initial();
     this.rackets = Street.initial();
     this.outlawPost = null;
     this.processing = Processing.readProcessing(null,1);
@@ -557,6 +559,7 @@ export default class GameSession {
     s.salvageDesk = SalvageDesk.loadSalvageDesk(data.salvageDesk, s.day);
     s.crewDisasters = CrewDisasters.loadCrewDisasters(data.crewDisasters, s.day, toCrew);
     s.raidResponse = RaidResponse.loadRaidResponse(data.raidResponse, s.day);
+    s.accords = Accords.load(data.accords,s);
     s.rackets = Street.load(data.rackets,s);
     s.outlawPost = Post.loadPost(data.outlawPost);
     s.processing = Processing.readProcessing(data.processing,s.day);
@@ -666,6 +669,7 @@ export default class GameSession {
       salvageDesk: deepCopy(this.salvageDesk),
       crewDisasters: deepCopy(this.crewDisasters),
       raidResponse: deepCopy(this.raidResponse),
+      accords: deepCopy(this.accords),
       rackets: deepCopy(this.rackets),
       outlawPost: deepCopy(this.outlawPost),
       processing: deepCopy(this.processing),
@@ -1163,6 +1167,7 @@ export default class GameSession {
 
   // Trade goods (engine/Trade.js).
   processingAction(action,kind,arg) { return Processing.processingAction(this,action,kind,arg); }
+  accordAction(...args){return Accords.action(this,...args);}
   diplomacyAction(...args){return Diplomacy.action(this,...args);}
   streetAction(op,arg){return Street.action(this,op,arg);}
   ringAction(op,arg){return Rings.action(this,op,arg);}
@@ -2720,6 +2725,7 @@ export default class GameSession {
     SupplyChain.runSupplyChainDay(this);
     Factions.factionDay(this);
     Powers.powerDay(this);
+    Accords.tick(this);
     Robotics.roboticsDay(this);
     if (docked) Yard.refreshShipMarket(this);
     if (this.shipOrder && day === this.shipOrder.readyDay) this.say(`The ${this.shipOrder.name} is finished at ${systemById[this.shipOrder.yard].short}. Dock there to take delivery.`);

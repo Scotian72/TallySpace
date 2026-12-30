@@ -134,6 +134,15 @@ export function runInvariantChecks(ctx) {
     checkMarket(session, failures);
     checkFactions(session, failures);
     checkService(session, failures);
+    const trade=session.accords;
+    if(trade){
+      if(trade.order&&(trade.order.due<session.day||trade.order.pay<=0||trade.rival?.id===trade.order.id))
+        failures.push('Invalid company shipment');
+      if(trade.deal&&(trade.deal.strikes>=2||trade.deal.until<=session.day||trade.order&&trade.order.id!==trade.deal.id))
+        failures.push('Invalid supply agreement');
+      if(trade.defence&&trade.defence.spent>5200)failures.push('Excess automatic guard spend');
+      if(Object.values(trade.influence).some(x=>!Number.isInteger(x)||x<0||x>12))failures.push('Invalid faction influence');
+    }
     const network=session.rackets,terms=network?.diplomacy;
     if(terms){
       const posts=new Set();

@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.52)
+## 1. Where things stand (v3.7.53)
+
+[Commercial relations](ACCORDS.md) adds ten supply lines, contested exclusive orders, company embargoes and automatic relief from industrial allies. The next opportunity is a return-leg forecast with fuel, repairs and a named captain authorized to run the agreement.
 
 [Criminal diplomacy](DIPLOMACY.md) connects the three smuggling networks to named defenders, inside sources and captains’ personal savings. A useful next test is a full season of holding several desks. Measure payroll, rent, patrol heat, missed revenue and repair costs over the entire agreement.
 

@@ -1,3 +1,5 @@
+import {ACCORDS as accordLines} from '../data/accords.js';
+import {COMPANY_BY_ID as accordFirms} from '../data/companies.js';
 import {view as pactView} from '../engine/Diplomacy.js';
 import {holdFree} from '../engine/Trade.js';
 import {view as operationsView} from '../engine/FieldOps.js';
@@ -121,6 +123,14 @@ export default class AutoplayBot {
         else s.chooseFleetCallOption(s.pendingFleetCall.recommended);
         s.lastEventResult = null;
         continue;
+      }
+      if(s.accords&&(s.accords.order||s.accords.defence?.due)&&!s.ship.travelPlan&&!s.guard()){
+        const {order,defence}=s.accords;
+        if(defence?.due&&s.company.cash>=6500&&this.act('PATROL_AID',s.accordAction('aid',defence.id)).ok)
+          this.report.commercialDecisions++;
+        if(order&&s.ship.location===accordFirms[order.id].home&&s.day>=order.delay&&
+           (s.market.hold[accordLines[order.id].good]?.qty??0)>=accordLines[order.id].qty&&
+           this.act('SUPPLY_DELIVERY',s.accordAction('deliver',order.id)).ok)this.report.commercialDecisions++;
       }
       if(s.rackets?.diplomacy&&!s.ship.travelPlan&&!s.currentSystem.wild&&!s.guard()){
         const d=s.rackets.diplomacy;

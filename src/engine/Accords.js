@@ -1,0 +1,323 @@
+import {SUPPLY_LINES, ACCORDS, TERMS as T} from '../data/accords.js';
+import {GOODS} from '../data/trade.js';
+import {COMPANY_BY_ID as firms} from '../data/companies.js';
+import {FACTIONS, FACTION_IDS} from '../data/factions.js';
+import {systemById, laneDays} from '../data/systems.js';
+import {formatTallies as gt} from '../currency.js';
+import {standingWith,ownerOf,changeFaction} from './Factions.js';
+import {companyCanPost} from './CompanyMarket.js';
+import {buyBlocker,buy,quote,settleCargoSale,receiveStock,see} from './Trade.js';
+import {landingCosts} from './BondedTrade.js';
+import {hashString} from './Appearance.js';
+import {coverBids,industrialAction} from './PowerIndustry.js';
+import {addHeat} from './Work.js';
+
+const label=id=>firms[id].name;
+const home=id=>firms[id].home;
+const port=id=>systemById[id].short;
+const owner=(s,id)=>ownerOf(s,home(id));
+const valid=id=>typeof id==='string'&&Object.hasOwn(ACCORDS,id);
+const nat=(x,max=1e12)=>Number.isSafeInteger(x)&&x>=0&&x<=max;
+const pick=(s,key)=>hashString(s.market.rng.seed+'|accords|'+key)%100;
+const qtyOut=l=>Math.max(1,Math.floor(l.qty/4));
+const opponents=new Set(SUPPLY_LINES.map(l=>l.rival));
+const clear=(s,id)=>companyCanPost(s,id,'Freight');
+export function initial(){
+  return {lines:{},influence:{},order:null,rival:null,deal:null,defence:null,sanction:null,
+    sabotage:0,receipts:0,cost:0,fees:0,reports:[]};
+}
+export function load(raw,s){
+  const a=initial(),day=s.day;
+  if(!raw)return a;
+  const future=(x,n)=>nat(x,day+n)&&x>day;
+  for(const {id} of SUPPLY_LINES){
+    const b=raw.lines?.[id];
+    if(b)a.lines[id]={won:nat(b.won,day)?b.won:0,missed:nat(b.missed,day)?b.missed:0,
+      next:nat(b.next,day+T.period)?b.next:0,trust:nat(b.trust,8)?b.trust:0};
+  }
+  for(const id of FACTION_IDS)if(nat(raw.influence?.[id],12))a.influence[id]=raw.influence[id];
+  for(const field of ['receipts','fees','cost'])if(nat(raw[field]))a[field]=raw[field];
+  const d=raw.deal,o=raw.order,r=raw.rival,b=raw.defence,x=raw.sanction;
+  if(valid(d?.id)&&future(d.until,T.duration+T.period)&&nat(d.open,d.until)&&d.open>day-T.window&&nat(d.strikes,1))
+    a.deal={id:d.id,until:d.until,open:d.open,strikes:d.strikes};
+  const funded=q=>valid(q?.id)&&[price(ACCORDS[q.id],true),price(ACCORDS[q.id],false)].includes(q.pay)&&nat(q.cost,18000)&&q.cost>0;
+  if(funded(o)&&nat(o.due,day+24)&&o.due>=day&&(!a.deal||a.deal.id===o.id))
+    a.order={id:o.id,pay:o.pay,cost:o.cost,due:o.due,delay:nat(o.delay,o.due+3)?o.delay:0};
+  if(funded(r)&&r.pay===price(ACCORDS[r.id],false)&&future(r.due,24)&&r.id!==a.order?.id)
+    a.rival={id:r.id,pay:r.pay,cost:r.cost,due:r.due};
+  if(FACTION_IDS.includes(x?.sponsor)&&opponents.has(x.target)&&future(x.until,28))
+    a.sanction={sponsor:x.sponsor,target:x.target,until:x.until};
+  if(future(raw.sabotage,28))a.sabotage=raw.sabotage;
+  if(FACTION_IDS.includes(b?.id)&&s.powers.pact?.id===b.id&&future(b.until,T.defence)&&nat(b.cap,5200)&&[0,2600,5200].includes(b.cap)
+     &&nat(b.spent,5200)&&nat(b.next,b.until)&&nat(b.due,day+7))
+    a.defence={id:b.id,until:b.until,cap:b.cap,spent:b.spent,next:b.next,due:b.due};
+  if(Array.isArray(raw.reports))a.reports=raw.reports.filter(t=>typeof t==='string').slice(0,10).map(t=>t.slice(0,300));
+  return a;
+}
+function note(s,message){
+  const list=s.accords.reports;
+  list.unshift('Day '+s.day+' · '+message);
+  list.length=Math.min(10,list.length);
+  s.log(message);
+  return message;
+}
+function charge(s,n){
+  s.company.cash-=n;s.accords.fees+=n;s.trackFinance({otherExpense:n});
+}
+const empty=()=>({won:0,missed:0,next:0,trust:0});
+const record=(s,id)=>s.accords.lines[id]??=empty();
+function grant(s,f,n){
+  const a=s.accords;
+  a.influence[f]=Math.max(0,Math.min(12,(a.influence[f]??0)+n));
+}
+function price(l,premium){
+  return Math.round((2250+l.qty*GOODS[l.good].base*1.38)*(premium?1.28:1));
+}
+function produce(s,l){
+  // The customer's plant uses the entire lot. Only finished output hits the public market.
+  const b=s.firmBooks[l.id];
+  b.wear=Math.max(0,b.wear-6);
+  receiveStock(s,home(l.id),l.output,qtyOut(l));
+}
+function reserve(s,id,total){
+  const book=s.firmBooks[id];
+  book.cash-=total;book.overhead+=total;
+}
+function missed(s,id,reason){
+  const a=s.accords,b=record(s,id);
+  b.missed++;b.trust=Math.max(0,b.trust-2);
+  changeFaction(s,owner(s,id),-3);
+  if(a.deal?.id===id&&++a.deal.strikes>=2){
+    a.deal=null;
+    reason+=' Two strikes ended exclusivity.';
+  }
+  note(s,label(id)+' · '+reason+' Lost two trust and faction standing.');
+}
+function abandon(s,why){
+  const a=s.accords,o=a.order,b=s.firmBooks[o.id];
+  b.cash+=o.pay;b.overhead=Math.max(0,b.overhead-o.pay);
+  a.order=null;
+  missed(s,o.id,why+' Buyer refunded. Keep any remaining cargo.');
+}
+function rivalBlock(s,l){
+  const f=s.firmBooks[l.rival];
+  if(!clear(s,l.rival))return 'Rival suspended or under embargo.';
+  if(f.cash<T.reserve+900)return 'Rival lacks operating cash.';
+  return null;
+}
+function rivalLoad(s,l){
+  const a=s.accords,b=s.firmBooks[l.rival],pay=price(l,false);
+  if(a.rival||rivalBlock(s,l)||!clear(s,l.id)||!s.laneOpen(l.from,home(l.id))||
+     s.market.stations[l.from][l.good].stock<l.qty||s.firmBooks[l.id].cash<pay+T.reserve)return false;
+  const cost=quote(s,l.from,l.good,l.qty,'buy').total+900;
+  if(cost+T.reserve>b.cash||cost>=pay)return false;
+  reserve(s,l.id,pay);reserve(s,l.rival,cost);
+  s.market.stations[l.from][l.good].stock-=l.qty;
+  if(s.ship.location===l.from&&!s.ship.travelPlan)see(s,l.from);
+  const due=s.day+Math.max(2,laneDays(systemById[l.from],systemById[home(l.id)]));
+  a.rival={id:l.id,due,pay,cost};
+  note(s,label(l.rival)+' took the '+port(home(l.id))+' load. ETA day '+due+'.');
+  return true;
+}
+function defenceDay(s){
+  const a=s.accords,b=a.defence;
+  if(!b)return;
+  const id=b.id;
+  if(s.powers.pact?.id!==id||s.day>=b.until||b.due&&s.day>b.due){
+    if(b.due&&s.day>b.due)changeFaction(s,id,-6);
+    note(s,FACTIONS[id].label+' defence treaty ended.'+(b.due&&s.day>b.due?' Unanswered call · standing lost.':''));
+    a.defence=null;
+    return;
+  }
+  if(s.day>=b.next&&!b.due){
+    b.due=s.day+6;
+    note(s,FACTIONS[id].label+' requests '+gt(T.aid)+' for its patrol fleet by day '+b.due+'.');
+  }
+  if(b.cap-b.spent<2600)return;
+  for(const project of Object.values(s.outposts.projects)){
+    if(!project.station?.threat)continue;
+    const bid=coverBids(s,project).find(x=>x.id===id);
+    if(!bid||bid.blocker||bid.fee>b.cap-b.spent)continue;
+    if(industrialAction(s,'cover',id,project.port,bid.receipt).ok){
+      b.spent+=bid.fee;
+      note(s,FACTIONS[id].label+' sent a guard to '+port(project.port)+' · '+gt(bid.fee)+' · ETA day '+bid.eta+'.');
+    }
+  }
+}
+export function tick(s){
+  const a=s.accords;
+  if(!a||s.isFleetView)return;
+  if(a.sanction?.until<=s.day){note(s,'Embargo lifted on '+label(a.sanction.target)+'.');a.sanction=null;}
+  if(a.sabotage<=s.day)a.sabotage=0;
+  const r=a.rival;
+  if(r&&r.due<=s.day){
+    const l=ACCORDS[r.id],b=s.firmBooks[l.rival];
+    produce(s,l);b.cash+=r.pay;b.sales+=r.pay;
+    note(s,label(l.rival)+' delivered '+l.qty+' '+GOODS[l.good].short+' to '+label(r.id)+' for '+gt(r.pay)+'.');
+    a.rival=null;
+  }
+  if(a.order&&s.day>a.order.due)abandon(s,'Deadline missed.');
+  const d=a.deal;
+  if(d){
+    const l=ACCORDS[d.id];
+    if(s.day>=d.until){
+      note(s,label(d.id)+' · exclusive term completed. Any reserved shipment remains payable.');
+      a.deal=null;
+    }else if(s.day>=d.open+T.window){
+      d.open+=T.period;
+      record(s,d.id).next=d.open;
+      if(standingWith(s,owner(s,d.id))<25||!clear(s,d.id)||s.firmBooks[d.id].cash<price(l,true)+T.reserve||
+        s.market.stations[l.from][l.good].stock<l.qty||!s.laneOpen(l.from,home(l.id))){
+        note(s,label(d.id)+' cannot release this lot. Window waived without a strike.');
+      }else {
+        missed(s,d.id,'Collection window missed.');
+        if(!rivalLoad(s,l))note(s,'No funded replacement. The plant received nothing.');
+      }
+    }
+  }
+  defenceDay(s);
+}
+
+export function terms(s,id){
+  if(!valid(id))return null;
+  const a=s.accords,l=ACCORDS[id],b=a.lines[id]??empty(),f=owner(s,id),d=a.deal;
+  const local=s.ship.location===l.from&&!s.ship.travelPlan;
+  const buyer=s.firmBooks[id],pay=price(l,d?.id===id);
+  const status=standingWith(s,f),influence=a.influence[f]??0;
+  const active=a.order?.id===id,leg=local?landingCosts(s,home(id)):null;
+  const cost=local?quote(s,l.from,l.good,l.qty,'buy').total:0;
+  const available=Math.max(b.next,d?.id===id?d.open:0);
+  const block=a.order?'Finish or release the reserved order first.':
+    d&&d.id!==id?'Your exclusive agreement covers a different buyer.':
+    !local?'Load at '+port(l.from)+'.':available>s.day?'Next pickup on day '+available+'.':
+    a.rival?.id===id?'A replacement is in transit.':
+    status<25?'Needs 25 faction standing.':!clear(s,id)?'Buyer is suspended.':
+    buyer.cash<pay+T.reserve?'Buyer cannot protect its operating reserve.':
+    leg.closed||leg.days>19?'No timely direct route.':buyBlocker(s,l.good,l.qty);
+  const offer=d||a.order?'Only one exclusive agreement and no unfinished orders.':
+    b.trust<2?'Make two successful deliveries to earn trust.':
+    status<35?'Needs 35 standing.':!clear(s,id)?'Buyer is suspended.':
+    ![home(id),l.from].includes(s.ship.location)?'Visit either endpoint to sign.':null;
+  const rival=s.firmBooks[l.rival];
+  const risk=rivalBlock(s,l)?0:Math.min(60,Math.max(10,40-b.trust*3));
+  const fuel=leg?s.getVoyageFuel(leg.days):0;
+  return {l,b,f,active,local,pay,cost,leg,fuel,fuelValue:fuel*s.fuelPriceAt(l.from),block,offer,available,risk,influence,status,
+    balance:buyer.cash,rivalCash:rival.cash,rivalBlock:rivalBlock(s,l),premium:price(l,true),
+    projected:leg?pay-cost-leg.running-leg.patrol-s.getDockFee(home(id)):null,
+    bonus:d?.id===id,output:qtyOut(l)};
+}
+export function notices(s){
+  const a=s.accords;
+  if(!a||s.isFleetView)return [];
+  const {order:o,deal:d,defence:b}=a;
+  const text=[];
+  if(o)text.push(label(o.id)+' → '+port(home(o.id))+' by day '+o.due+(o.delay>s.day?' · paperwork held to day '+o.delay:''));
+  if(d&&s.day>=d.open)text.push(label(d.id)+' · collect at '+port(ACCORDS[d.id].from)+' by day '+(d.open+T.window-1));
+  if(b?.due)text.push(FACTIONS[b.id].label+' · patrol aid due day '+b.due);
+  return text;
+}
+export function action(s,op,id){
+  const guard=s.guard();if(guard)return guard;
+  const fail=t=>s.say(t,false),ok=t=>s.say(note(s,t));
+  if(s.isFleetView||s.ship.travelPlan||s.currentSystem.wild)return fail('Dock at a trading port first.');
+  const a=s.accords,d=a.deal,o=a.order,b=a.defence;
+  if(op==='defend'&&!b&&s.powers.pact?.id===id&&FACTION_IDS.includes(id)){
+    if(standingWith(s,id)<55||!s.powers.accounts[id].ships)return fail('Requires 55 standing and a partner fleet.');
+    a.defence={id,until:s.day+T.defence,next:s.day+T.call,due:0,cap:0,spent:0};
+    return ok(FACTIONS[id].label+' signed for 84 days. Automatic launch budget starts at zero.');
+  }
+  if(b&&id===b.id&&s.powers.pact?.id===id){
+    if(op==='leave'){
+      a.defence=null;
+      changeFaction(s,id,b.due?-6:-1);
+      return ok('Left the defence treaty. Booked guards finish their work.');
+    }
+    if(['manual','single','double'].includes(op)){
+      b.cap={manual:0,single:2600,double:5200}[op];
+      return ok('Total automatic guard budget set to '+gt(b.cap)+'. Checked daily.');
+    }
+    if(op==='aid'&&b.due&&s.company.cash>=T.aid){
+      charge(s,T.aid);
+      s.powers.accounts[id].cash+=T.aid;
+      b.due=0;b.next=Math.min(b.until,b.next+T.call);
+      changeFaction(s,id,2);grant(s,id,1);
+      return ok('Paid '+gt(T.aid)+' to the patrol fleet. Gained one influence.');
+    }
+  }
+  const q=terms(s,id);
+  if(!q)return fail('No such agreement.');
+  const {l,f}=q;
+  if(op==='sign'&&!q.offer){
+    const open=Math.max(s.day,q.b.next);
+    a.deal={id,open,until:open+T.duration,strikes:0};
+    return ok('Exclusive supplier to '+label(id)+' · first collection day '+open+'.');
+  }
+  if(op==='exit'&&d?.id===id){
+    a.deal=null;
+    const line=record(s,id);
+    line.trust=Math.max(0,line.trust-1);
+    changeFaction(s,f,-2);
+    return ok('Exclusivity ended early. Any paid order remains due.');
+  }
+  if(op==='load'&&!q.block){
+    reserve(s,id,q.pay);
+    const {total}=buy(s,l.good,l.qty);
+    a.cost+=total;
+    const line=record(s,id);
+    line.next=d?(d.open+=T.period):s.day+T.period;
+    const job=a.order={id,due:s.day+q.leg.days+4,cost:total,pay:q.pay,delay:0};
+    if(d&&pick(s,'filing/'+id+'/'+s.day)<q.risk){
+      reserve(s,l.rival,900);
+      job.delay=job.due-1;
+    }
+    return ok(label(id)+' reserved '+gt(job.pay)+'. Deliver by day '+job.due+'.'+
+      (job.delay?' '+label(l.rival)+' filed a false claim. Papers clear on day '+job.delay+'.':''));
+  }
+  if(op==='pass'&&q.local&&!a.order&&!a.rival&&q.available<=s.day&&(!d||d.id===id)){
+    if(!rivalLoad(s,l))return fail('No funded substitute can carry this lot.');
+    const line=record(s,id);
+    line.next=d?(d.open+=T.period):s.day+T.period;
+    if(d)missed(s,id,'You surrendered the reserved window.');
+    return s.say('Replacement booked. Track the delivery in Commercial relations.');
+  }
+  if(q.active){
+    if(op==='drop'){abandon(s,'Order released.');return s.say('Order released. Keep the remaining goods.');}
+    if(o.delay>s.day){
+      if(op==='appeal'&&q.influence>=1)grant(s,f,-1);
+      else if(op==='inspect'&&s.company.cash>=1200)charge(s,1200);
+      else return fail('The claim clears on day '+o.delay+'.');
+      o.delay=0;
+      return ok('False claim dismissed. Delivery cleared.');
+    }
+    if(op==='deliver'&&s.day<=o.due&&s.ship.location===home(id)&&(s.market.hold[l.good]?.qty??0)>=l.qty){
+      const receipt=settleCargoSale(s,l.good,l.qty,o.pay);
+      a.receipts+=o.pay;
+      a.order=null;
+      produce(s,l);
+      const line=record(s,id);
+      line.won++;line.trust=Math.min(8,line.trust+1);
+      grant(s,f,1);changeFaction(s,f,3);
+      return ok(label(id)+' paid '+gt(o.pay)+' · '+gt(receipt.profit)+' over cargo cost before travel. Produced '+
+        q.output+' '+GOODS[l.output].short+' at '+port(home(id))+'.');
+    }
+  }
+  if(d?.id===id){
+    if(op==='embargo'&&owner(s,l.rival)&&!a.sanction&&q.influence>=T.hearings&&q.status>=50){
+      grant(s,f,-T.hearings);
+      a.sanction={target:l.rival,sponsor:f,until:s.day+28};
+      changeFaction(s,owner(s,l.rival),-4);
+      return ok(FACTIONS[f].label+' barred '+label(l.rival)+' from new work through day '+(a.sanction.until-1)+'. Existing shipments continue.');
+    }
+    if(op==='sabotage'&&!q.rivalBlock&&s.day>=a.sabotage&&s.company.cash>=1800){
+      charge(s,1800);
+      a.sabotage=s.day+28;
+      if(pick(s,'sabotage/'+id+'/'+s.day)<35){
+        changeFaction(s,f,-8);addHeat(s,12,'industrial sabotage');grant(s,f,-2);
+        return ok('The inquiry traced the attempt to you. Lost standing and two influence. Heat rose by 12.');
+      }
+      s.firmBooks[l.rival].wear=100;
+      return ok(label(l.rival)+' suspended until it pays for repairs. Existing contracts remain due.');
+    }
+  }
+  return fail('Check the berth, funds, stock and current agreement.');
+}

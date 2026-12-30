@@ -24,6 +24,9 @@ const chapters = [
   ['Flight deck','wing390','Bring the pilot home','Check the fuel forecast for finishing a sortie and compare it with Recall now. A fighter still needs fuel for the journey home.'],
   ['Trade','brokers49','Trade under seal','In Market, put a small sealed lot alongside paid freight. Paying duty covers future inspections of that lot. At a Night desk you can buy unregistered coils, which never qualify for papers. Baffles and a quiet hull reduce risk.'],
   ['Customs','black49','Decide before loading','Compare the shared-trip margin with the cost of flying just for the lot. A seizure costs the lot, a fine and standing. Check the bid again on arrival. Buyers can run out of cash.'],
+  ['Supply','order53','Turn salvage into machine parts','Open Commercial relations in Market at Hollow Drift. Buying a lot loads real salvage. Head to Arclight and hand it over in the same panel. The estimate includes one day at berth and outbound fuel. Check the return market before flying home.'],
+  ['Disputes','claim53','Protect your delivery deadline','Two successful orders can earn exclusive terms. A rival can pay to dispute your paperwork. Let the claim expire, pay for inspection or spend a point of influence. Losing the cargo leaves you responsible for replacing it.'],
+  ['Defence','treaty53','Set a guard budget','An industrial ally can send real relief ships to your station. The budget covers the whole treaty. Raising the limit authorizes future launches. Reducing it leaves guards already in flight alone.'],
   ['Loyalty','offer52','Would you match the offer?','A network can pay one of your guard captains to sit out an attack. Open Market → Criminal diplomacy before the due day. Check the takeover odds under Criminal networks. Matching the rival keeps the captain on your side for this attack. The ship still has to survive the fight.'],
   ['Allies','ally52','A guard for a favour','At three trust you can ask a partner for a 42-day alliance. A named ship joins your watch after two days. Fund allied reinforcements before the battle or lose two trust and the alliance.'],
   ['Sources','spy52','Check the name before you use it','Use a source once to divert a raid or call off a pursuit. A quarter of candidates work undercover. A fit signals specialist on the flagship makes identity checks cheaper. Cut contact safely if the check comes back bad.'],
@@ -76,7 +79,7 @@ function framePage(id) {
 export function fieldGuide() {
   const gameStyles=fs.readFileSync('style.css','utf8').split('\n').filter(line=>/^\.keel-|^\.deck-bay |^\.fit-icon/.test(line)).join('\n');
   const pages=chapters.map(([label,id,title,text])=>{
-    const folder=id.endsWith('52')?'diplomacy52':id.endsWith('51')?'networks51':id.endsWith('50')?'underground50':id.endsWith('49')?'drydock49':'drydock48';
+    const folder=id.endsWith('53')?'accords53':id.endsWith('52')?'diplomacy52':id.endsWith('51')?'networks51':id.endsWith('50')?'underground50':id.endsWith('49')?'drydock49':'drydock48';
     const bytes=fs.readFileSync('docs/'+folder+'/'+id+'.png').toString('base64');
     return `<article class="page" hidden><h2>${esc(title)}</h2><p>${esc(text)}</p><img class="sheet" src="data:image/png;base64,${bytes}" alt="${esc(label)} reference"></article>`;
   });

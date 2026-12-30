@@ -90,6 +90,10 @@ export function deadlineAlert(s){
         return 'An ally needs reinforcements. Review Market → Criminal diplomacy before day '+o.due+'.';
     }
   }
+  const a=s.accords;
+  if(a?.order?.due===s.day+1||a?.deal?.open===s.day||a?.deal?.open+6===s.day||
+     a?.defence?.due===s.day+6||a?.defence?.due===s.day+1)
+    return 'A shipment or treaty needs attention. Review Market → Commercial relations.';
   const bid=s.employmentAlert?.();
   if(bid)return bid;
   const n=s.wageNotice;
