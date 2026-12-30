@@ -78,6 +78,8 @@ import { credentialOdds } from './CrewCredentials.js';
 import * as Dispatch from './Dispatches.js';
 import * as Postal from './PostOffice.js';
 import * as Field from './FieldOps.js';
+import {transportView,takeTransport} from './TransportPrize.js';
+import {aim as aimContact} from './ConvoyEscort.js';
 import { newOps } from '../data/fieldOps.js';
 import * as Raids from './SignalRaids.js';
 import { newWatch } from '../data/signalRaids.js';
@@ -566,7 +568,7 @@ export default class GameSession {
     s.comms=Dispatch.load(deepCopy(data.comms??{}),s.day,s.scenario==='derelict');
     s.watch=Raids.load(s,data.watch);
     s.fieldOps=Field.load(s,data.fieldOps);
-    if(s.pendingCombat?.raid&&!Field.raidTarget(s,s.pendingCombat))s.pendingCombat=null;
+    if(s.pendingCombat?.raid)Field.restorePursuit(s);
     s.forge=Forge.load(s,deepCopy(data.forge??{}));
     if(s.loan.lender==='Canaan Mutual')s.loan.lender='The Forge';
     // Seed legacy postings once. A current snapshot may contain a brand-new
@@ -1084,6 +1086,9 @@ export default class GameSession {
   takeCommand(mode, id) { return Command.control(this, mode, id); }
   captainStep(id) { return Command.captainStep(this, id); }
   runInstant() { return Command.runInstant(this); }
+  transportView(){return transportView(this);}
+  takeTransport(mode,port,crew){return takeTransport(this,mode,port,crew);}
+  aimContact(key){return aimContact(this,key);}
   convoyBoardingQuote(team,mode){return Combat.convoyQuote(this,team,mode);}
   boardConvoy(team,mode){return Combat.boardConvoy(this,team,mode);}
   combatRound(tactic) {

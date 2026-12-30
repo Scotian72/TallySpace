@@ -6,7 +6,7 @@ export function requestBanner(s,esc){
   if(!s||s.isOver)return '';
   const list=queue(s);
   const next=list[0];
-  const waiting=s.shoreLeave.find(l=>s.day>=l.start+7);
+  const waiting=s.shoreLeave.find(l=>s.day>=(l.prizeDue??l.start+7));
   if(!next&&!waiting)return '';
   const label=next?next.c.name+' · '+next.q.title+' · '+(next.q.due-s.day)+'d left':waiting.person.name+' awaits pickup';
   return `<div class="alert alert--warning"><span>${esc(label)}</span>
@@ -41,9 +41,9 @@ export function requestDesk(s,esc){
         <div class="controls">${button('grant','Approve · +5',blocker)}${q.delayed?'':button('later','Wait 14 more days')}${button('decline','Decline · −3')}</div>`}
       </article>`;
   });
-  for(const {person,place,until,ships,pay} of leave){
+  for(const {person,place,until,ships,pay,prizeDue} of leave){
     cards.push(`<article class="ask-card"><strong>${esc(person.name)} · ${esc(place)}</strong>
-      <p>${s.day<until?'Paid leave until day '+until:'Ready for pickup'} · ${money(pay)}/day. The original ship takes them back automatically when free here. Another idle ship can collect them.</p>
+      <p>${s.day<until?(prizeDue?'Prize duty until day ':'Paid leave until day ')+until:'Ready for pickup'} · ${money(pay)}/day. The original ship takes them back automatically when free here. Another idle ship can collect them.</p>
       <div class="controls">${ships.map(r=>`<button type="button" class="btn-secondary" data-action="leave-pickup" data-arg="${person.personnelId}" data-choice="${esc(r.id)}" ${guard?'disabled':''}>Join ${esc(r.ship.name)}</button>`).join('')}</div></article>`);
   }
   return `<section id="crew-requests" class="panel" tabindex="-1"><h3>Crew requests · ${pending.length}</h3>

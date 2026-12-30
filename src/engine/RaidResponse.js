@@ -11,9 +11,9 @@ const regionOf = (port) => systemById[port]?.region;
 const pursues = (row, day) => row.score >= minimumIncidents && row.until >= day;
 const actionCost = (row) => 4500 + row.score * 2400;
 
-export function recordRaid(s, destination, id = 'flagship', severity = 1) {
+export function recordRaid(s, destination, id = 'flagship', severity = 1, observed = null) {
   const region = regionOf(destination);
-  const ship = id === 'flagship' ? s.ship : s.getFleetShip(id)?.ship;
+  const ship = observed ?? (id === 'flagship' ? s.ship : s.getFleetShip(id)?.ship);
   if (!ship || !region) return;
   const key = keyOf(ship);
   s.raidResponse = s.raidResponse.filter((row) => row.until >= s.day);

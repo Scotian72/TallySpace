@@ -1,9 +1,11 @@
+import {captureWindow,loadCapture} from './TransportPrize.js';
+import {escortState} from './ConvoyEscort.js';
 import CrewGenerator from './CrewGenerator.js';
 import RNG from './RNG.js';
 import {hash} from './Professions.js';
 import {identifyCrew} from './CrewRelations.js';
 import {addHeat} from './Work.js';
-import {FIELD as R,ORE_RUNS,PURSUIT,newOps} from '../data/fieldOps.js';
+import {FIELD as R,ORE_RUNS,PURSUIT,SCREEN,newOps} from '../data/fieldOps.js';
 import {FACTIONS} from '../data/factions.js';
 import {INDUSTRIES} from '../data/powerIndustry.js';
 import {COMPANY_BY_ID} from '../data/companies.js';
@@ -12,7 +14,8 @@ import {systemById} from '../data/systems.js';
 import {effective,practice} from './Professions.js';
 import {note,report,heard,localName,live} from './Dispatches.js';
 import {witness} from './PostOffice.js';
-import {laneOpen,securityOf} from './Reach.js';
+import {recordRaid} from './RaidResponse.js';
+import {laneOpen,securityOf,changeStanding} from './Reach.js';
 import {holdFree,midPrice,receiveStock,GOODS_NAME} from './Trade.js';
 import {seizeChain} from './SupplyChain.js';
 import {changeFaction} from './Factions.js';
@@ -58,10 +61,14 @@ function manifests(s){
   const book=(owner,from,to,good,want,cash,escort)=>{
     const shelf=s.market.stations[from]?.[good];
     if(!shelf||cash.cash<8000||want<1)return;
+    const danger=s.raidResponse.some(r=>r.until>=s.day&&r.score>=2&&
+      (r.region===systemById[from].region||r.region===systemById[to].region));
+    const fee=danger&&!escort?SCREEN.hire:0;
     const price=Math.max(1,Math.round(midPrice(s,from,good)));
-    const units=Math.min(want,Math.floor(shelf.stock/3),Math.floor((cash.cash-7000)/price));
+    const units=Math.min(want,Math.floor(shelf.stock/3),Math.max(0,Math.floor((cash.cash-7000-fee)/price)));
     if(!units)return;
-    shelf.stock-=units;cash.cash-=units*price;
+    shelf.stock-=units;cash.cash-=units*price+fee;
+    if(fee)escort=true;
     b.runs.push({key:'run-'+b.next++,owner,from,to,good,units,escort,due:s.day+6});
   };
   for(const {from,to,owner} of ORE_RUNS){
@@ -149,7 +156,7 @@ export function openFire(s,c){
   const row=raidTarget(s,c);
   if(!row)return;
   c.committed=true;
-  witness(s,s.ship.location);
+  witness(s,s.ship.location,true);
   if(row.good!=='ore')changeFaction(s,row.owner,-8);
   const officer=specialist(at(s,'flagship'));
   if(officer)practice(officer,'signals',5);
@@ -166,6 +173,7 @@ export function resolveRaid(s,c,outcome,secured){
     result='Boarding successful. Took '+n+' '+GOODS_NAME(row.good)+' from '+name(row)+'.';
     if(row.owner==='windlass')result+=' Windlass lost the batch.';
     else if(n<row.units)result+=' '+(row.units-n)+' remain aboard.';
+    result+=captureWindow(s,row,c);
     removeCargo(s,row,n);
     prize(s,row,n);
     s.fieldOps.stats.wins++;s.fieldOps.stats.units+=n;
@@ -187,10 +195,12 @@ function hit(s,row,e,how,detachment=null){
   const success=s.rng.int(1,100)<=odds;
   const actor=remote?ship.captain.name+' aboard '+ship.name:'Your boarding team';
   b.stats[remote?'delegated':'led']++;
-  if(!remote)witness(s,point);
+  if(!remote)witness(s,point,true);
   else {
     s.changeReputation(-3);
     addHeat(s,14,'Company raid identified');
+    recordRaid(s,point,detachment.id);
+    changeStanding(s,point,-5);
   }
   if(row.good!=='ore')changeFaction(s,row.owner,-8);
   const officer=specialist(e);
@@ -222,6 +232,7 @@ function changes(s,d,e){
 export function day(s){
   if(!s.comms.enabled)return;
   const b=s.fieldOps;
+  if(b.capture&&(s.day!==b.capture.day||s.ship.travelPlan||s.ship.location!==b.capture.port))b.capture=null;
   clearRuns(s);
   const rows=targets(s);
   b.known=b.known.filter(k=>rows.some(r=>r.key===k));
@@ -280,7 +291,7 @@ export function view(s){
     rows.push({key:r.key,known,local,title:known?label(r):'Unidentified '+(r.good==='ore'?'ore convoy':'colony shipment'),
       due:r.due,from:r.from,to:r.to,escort:r.escort,shadow:chance(flag,r,'shadow'),force:chance(flag,r,'force')});
   }
-  const pursuitBlock=s.pendingEvent||s.pendingFleetCall?'Clear the pending contact before pursuit.':
+  const pursuitBlock=s.fieldOps.capture?'Settle the captured hull first.':s.pendingEvent||s.pendingFleetCall?'Clear the pending contact before pursuit.':
     s.ship.integrity<=25?'Repair the flagship above 25 hull.':holdFree(s)<1?'Free space in the hold first.':null;
   return {pursuitBlock,officer,candidate:applicant(s),bonus:protection(s,'flagship'),recruits:ranked(s.company.availableCrew).slice(0,3),
     crew:ranked(s.company.crew).filter(r=>r.c.post!=='signals'),ships,rows,docked:home(s),
@@ -368,6 +379,7 @@ export function action(s,choice,key,startCombat){
     b.spent.push(key);b.stats.led++;
     const c=startCombat(s,'convoy-hauler',{threat:row.escort?PURSUIT.escorted:PURSUIT.threat});
     Object.assign(c,{raid:key,control:'manual',enemyDrive:PURSUIT.drive,committed:false});
+    if(row.escort)Object.assign(c,{escort:escortState(),aim:'transport',enemyGuns:21,enemyGunsMax:21});
     return remember(s,'Pursuing '+label(row)+'.');
   }
   const result=hit(s,row,e,choice);
@@ -396,6 +408,7 @@ export function load(s,raw){
   for(const p of list(raw.prizes))if(p&&port(p.port)&&Object.hasOwn(GOODS,p.good)&&number(p.units,1e6)&&p.units>0&&
     !b.prizes.some(q=>q.port===p.port&&q.good===p.good))b.prizes.push({port:p.port,good:p.good,units:p.units});
   for(const k of ['known','spent'])b[k]=[...new Set(list(raw[k]).filter(x=>short(x)&&/^(run|windlass)-\d+$/.test(x)))].slice(-60);
+  b.capture=loadCapture(s,raw.capture,b);
   b.log=list(raw.log).filter(r=>r&&number(r.day,s.day)&&short(r.text)).slice(0,R.history).map(({day,text})=>({day,text}));
   return b;
 }
@@ -407,4 +420,14 @@ export function problems(s){
     b.prizes.some(p=>!number(p.units)||p.units===0)||Object.values(b.stats).some(n=>!number(n)))
     return ['Invalid reconnaissance or prize ledger'];
   return [];
+}
+
+export function restorePursuit(s){
+  const c=s.pendingCombat,row=raidTarget(s,c);
+  if(!row){s.pendingCombat=null;return;}
+  if(!row.escort){delete c.escort;delete c.stopped;delete c.aim;return;}
+  if(!c.escort&&!c.boarding)c.escort=escortState();
+  if(c.boarding&&c.escort&&!c.escort.yielded&&c.escort.enemyHull>12&&c.escort.enemyGuns&&c.escort.enemyDrive>35){
+    c.boarding=false;c.stopped=true;c.aim='escort';
+  }
 }

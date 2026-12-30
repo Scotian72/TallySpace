@@ -2,6 +2,8 @@
 
 [Phone pursuit](raid45/pursuit.png) · [Boarding team](raid45/team.png) · [Halvorsen relief shipment](raid45/relief.png)
 
+In [v3.7.46](TRANSPORT-PRIZES.md) escorts fight independently and a successful boarding can also yield the transport. This page records the earlier cargo-only rules.
+
 ## Try a raid
 
 1. Open **HQ → Recon & raids**. Early in the fortnight, Arclight often receives ore from Hollow Drift. Identify a convoy for 240 GT or use an arrived [scout report](FIELD-OPERATIONS.md).

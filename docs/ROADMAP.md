@@ -4,9 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.45)
+## 1. Where things stand (v3.7.46)
 
-[Dispatches](DISPATCHES.md) brings shipborne mail, station radio, autonomous calls, courier work and intercepts to the fleet. [Company security](COUNTERINTELLIGENCE.md) adds two-way interception, freight hits, branch remittances and vault raids. [Convoy intelligence](FIELD-OPERATIONS.md) adds playable personal and delegated interceptions on mining and colony lanes. [Pursuit and boarding](CONVOY-BOARDING.md) connects personal raids to ship combat and boarding teams. Next, consider independently manoeuvring escorts, per-base inventories and local guard budgets.
+[Dispatches](DISPATCHES.md) brings shipborne mail, station radio, autonomous calls, courier work and intercepts to the fleet. [Company security](COUNTERINTELLIGENCE.md) adds two-way interception, freight hits, branch remittances and vault raids. [Convoy intelligence](FIELD-OPERATIONS.md) adds playable personal and delegated interceptions on mining and colony lanes. [Pursuit and boarding](CONVOY-BOARDING.md) connects personal raids to ship combat and boarding teams. [Transport prizes](TRANSPORT-PRIZES.md) adds separate escort weapons and damage, crewed flight, towing and off-book commissioning. Next, consider independently plotted enemy courses, settlement fuel production and neutral supply corridors.
 
 [The Forge](THE-FORGE-v3.7.41.md) lets employees become independent freight operators. Future work could connect them to existing company route auctions, expand their fleets and let them sponsor settlements.
 

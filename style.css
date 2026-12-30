@@ -2258,3 +2258,17 @@ button.ops-row:hover {border-color:var(--accent)}
 [data-convoy] .boarding-candidate { background:#122333; border:1px solid #3b576c; border-radius:5px; flex:1 1 200px; }
 [data-convoy] .boarding-candidate:has(:checked) { border-color:#6edfd7; }
 [data-convoy] select { max-width:100%; }
+
+.escort-track,.transport-panel {border:1px solid #4d797e;background:#101e30;padding:12px;margin:10px 0;line-height:1.45;overflow-wrap:anywhere}
+.escort-track {border-left:3px solid #ff9867}
+.escort-track strong {color:#ffbd82}
+.escort-track [aria-pressed=true] {opacity:1;color:#081729;background:#7fe4dc}
+.transport-panel h3 {color:#95e6e7}
+.transport-panel fieldset {min-width:0;margin:10px 0;border:1px solid #435d78}
+.transport-panel select {max-width:100%}
+.transport-panel .controls {margin:8px 0}
+.transport-panel small {display:block;color:#bacedb}
+
+.escort-sprite {float:right;width:min(38%,136px);transform:scaleX(-1);margin:0 0 4px 8px}
+.escort-sprite svg {display:block;width:100%;height:auto}
+.escort-track .controls {clear:both}

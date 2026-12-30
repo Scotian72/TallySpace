@@ -1,3 +1,4 @@
+import {aimEscort,covering,escortOrders,escortRound,escortState} from './ConvoyEscort.js';
 import { PURSUIT } from '../data/fieldOps.js';
 import { raidTarget, raidBrief, openFire, resolveRaid } from './FieldOps.js';
 import { boardingQuote, disabledCutter, attemptBoarding } from './CutterBoarding.js';
@@ -139,6 +140,7 @@ function yourHit(c, me, tactic, weapon, range = rangeFor(c, tactic)) {
   const e = ENEMIES[c.enemy];
   let hit = H.base + (me.gunner - 50) * H.perGunner + (range === 'close' ? H.close : H.long + (me.sensors - 50) * H.perSensor) - e.evasion;
   hit += weapon[range + 'Hit'];
+  if(escortOrders(c)==='screen'&&!aimEscort(c))hit-=13;
   if (tactic === 'evade') hit += H.evade;
   return clamp(Math.round(hit), H.min, H.max);
 }
@@ -172,6 +174,7 @@ function theirDamage(s, c, me, tactic, weapon, range = rangeFor(c, tactic)) {
 
 function hailChance(c, me) {
   const e = ENEMIES[c.enemy];
+  if(aimEscort(c))return clamp(Math.round(5+(me.command-50)*.6+(64-c.escort.enemyHull)*.6+(22-c.escort.enemyGuns)*1.5),3,85);
   const hurt = R.enemyHull - c.enemyHull;
   const disarmed = (1 - c.enemyGuns / Math.max(1, c.enemyGunsMax)) * 40;
   const stuck = c.enemyDrive < 40 ? 20 : 0;
@@ -216,13 +219,13 @@ export function combatView(s, wing = Sorties.wingSupport(s), plan = s.pendingCom
     const inbound = theirHit(c, incomingSide, id, incomingWeapon, stance, actual, inRange);
     const evasion = recipient?.dodge ?? 0;
     const hitOdds = Math.max(R.enemyHit.min, inbound - evasion);
-    const incoming = c.enemyGuns <= 0 ? 0 : id === 'run' ? Math.min(R.enemyHit.max,hitOdds+10) : hitOdds;
+    const incoming = c.stopped || c.enemyGuns <= 0 ? 0 : id === 'run' ? Math.min(R.enemyHit.max,hitOdds+10) : hitOdds;
     const incomingDamage=theirDamage(s,c,incomingSide,id,incomingWeapon,inRange);
     const targetHull=target.view.ship.integrity;
     return {
       id, label: t.label, blurb: t.blurb, disabled,
       ...(c.raid&&id==='drive'&&firing?{driveLoss:yourDamage(c,me,id,weapon,range).map(d=>
-        Math.min(c.enemyDrive,Math.round(d*R.targetSplit.part)+PURSUIT.driveBonus+
+        Math.min(aimEscort(c)?c.escort.enemyDrive:c.enemyDrive,Math.round(d*R.targetSplit.part)+PURSUIT.driveBonus+
           (weapon===weapons.pulse?Math.round(11*armourFactor(ENEMIES[c.enemy].plating,'surge',c.enemyHull>=55)):0)))}:{}),
       hit: firing ? yourHit(c, me, id, weapon, range) : null,
       damage: firing ? yourDamage(c, me, id, weapon, range) : null,
@@ -236,7 +239,7 @@ export function combatView(s, wing = Sorties.wingSupport(s), plan = s.pendingCom
         chance:100,wingShots:[],incoming:0,breakup:false}:{} )
     };
   });
-  return { ...c, ...(c.raid?{manifest:raidBrief(s,c),room:Math.floor(holdFree(s)),stopAt:PURSUIT.stop}:{}), me, tactics, battle, wing: Sorties.sortieView(s), enemyInfo: ENEMIES[c.enemy] };
+  return { ...c, ...(c.raid?{aim:aimEscort(c)?'escort':'transport',screenOrder:escortOrders(c),manifest:raidBrief(s,c),room:Math.floor(holdFree(s)),stopAt:PURSUIT.stop}:{}), me, tactics, battle, wing: Sorties.sortieView(s), enemyInfo: ENEMIES[c.enemy] };
 }
 
 // ------------------------------------------------------------ a round
@@ -244,6 +247,13 @@ export function combatView(s, wing = Sorties.wingSupport(s), plan = s.pendingCom
 function rollRange(rng, [lo, hi]) { return lo + rng.next() * (hi - lo); }
 
 function hitEnemy(c, damage, tactic, weapon) {
+  if(aimEscort(c)){
+    const target={...c.escort,enemy:c.enemy,raid:c.raid};
+    hitEnemy(target,damage,tactic,weapon);
+    for(const key of ['enemyHull','enemyDrive','enemyGuns'])c.escort[key]=target[key];
+    return;
+  }
+  if(c.stopped)return;
   const targeted = tactic === 'guns' || tactic === 'drive';
   c.enemyHull = Math.max(0, c.enemyHull - (targeted ? Math.round(damage * R.targetSplit.hull) : damage));
   if (tactic === 'guns') c.enemyGuns = Math.max(0, Math.round(c.enemyGuns - damage * R.targetSplit.part * 0.5));
@@ -304,6 +314,7 @@ function formationActions(s, c, plan, wing, lines) {
 }
 
 function enemyBreaks(c, e, rng, lines) {
+  if(c.stopped)return covering(c)?null:'surrendered';
   if(c.raid){
     if(c.enemyHull<=0){lines.push('The transport broke apart.');return 'drawn';}
     if(c.enemyDrive<=PURSUIT.stop){lines.push('Drive disabled. The transport is drifting.');return 'surrendered';}
@@ -313,7 +324,7 @@ function enemyBreaks(c, e, rng, lines) {
   if (c.enemyHull < e.breakAt) {
     const nerve = (e.breakAt - c.enemyHull) / 100 + (1 - c.enemyGuns / Math.max(1, c.enemyGunsMax)) * 0.3 - (e.morale - 50) / 200;
     if (rng.next() < nerve) {
-      if (c.enemyDrive < 40) { lines.push('They try to run on a broken drive, and give up.'); return 'surrendered'; }
+      if (c.enemyDrive < 40 && !covering(c)) { lines.push('They try to run on a broken drive, and give up.'); return 'surrendered'; }
       lines.push('They\'ve had enough: they break off and run.');
       return 'won';
     }
@@ -345,8 +356,9 @@ export function combatRound(s, tactic) {
   const lines = [];
   const e = ENEMIES[c.enemy];
   const plot = opt.projection;
-  const incomingGuns = c.enemyGuns;
-  const exchange = { round:c.round, contact:c, ship:s.ship, enemyBefore:c.enemyHull,
+  const incomingGuns = c.stopped?0:c.enemyGuns;
+  const escortLive=covering(c);
+  const exchange = { round:c.round, contact:c, ship:s.ship, enemyBefore:c.enemyHull,escortBefore:c.escort?.enemyHull,
     fired:false, incoming:false, received:0, system:null };
   exchanges.set(c, exchange);
   if (plot) {
@@ -381,16 +393,26 @@ export function combatRound(s, tactic) {
     if (rng.int(1, 100) <= opt.chance) { lines.push(s.delegatedCombat ? `${me.pilotName} breaks contact with the formation.` : `${me.pilotName} breaks contact. You're clear.`); return finish(s, 'fled', lines); }
     lines.push(`${me.pilotName} tries to break off, but they stay on you.`);
   } else if (tactic === 'hail') {
-    if (rng.int(1, 100) <= opt.chance) { lines.push(`${me.commandName} gives them one chance. They take it: drives cold, guns down.`); return finish(s, 'surrendered', lines); }
-    lines.push(`${me.commandName} demands they stand down. The answer is a burst of fire.`);
+    if(rng.int(1,100)<=opt.chance){
+      if(aimEscort(c)){
+        c.escort.yielded=true;
+        lines.push('The escort accepts terms and withdraws.');
+      }else{
+        lines.push(me.commandName+' secures a surrender. Drives cold, guns down.');
+        if(!covering(c))return finish(s,'surrendered',lines);
+        c.stopped=true;c.aim='escort';
+      }
+    }else lines.push(me.commandName+' demands they stand down. The answer is a burst of fire.');
   } else if (opt.hit !== null) {
     exchange.fired = true;
     if (rng.int(1, 100) <= opt.hit) {
       const damage = Math.round(rollRange(rng, opt.damage));
       const weapon = playerWeapon(me, tactic, c.range);
+      const escortHit=aimEscort(c);
       hitEnemy(c, damage, tactic, weapon);
       if (weapon === weapons.pulse) lines.push('Disruption hit their weapons and drive systems.');
-      if (tactic === 'guns') lines.push(`Hit on their weapons: their guns drop to ${c.enemyGuns}.`);
+      if(escortHit)lines.push('Escort hit · hull '+c.escort.enemyHull+' · guns '+c.escort.enemyGuns+' · drive '+c.escort.enemyDrive+'%.');
+      else if (tactic === 'guns') lines.push(`Hit on their weapons: their guns drop to ${c.enemyGuns}.`);
       else if (tactic === 'drive') lines.push(`Hit on their drive: ${c.enemyDrive}% left.`);
       else if (tactic === 'drone-strike') lines.push(`Strike drones hit for ${damage}. Their hull ${c.enemyHull}%.`);
       else lines.push(`${me.gunnerName} hits: ${damage} damage. Their hull ${c.enemyHull}%.`);
@@ -398,14 +420,23 @@ export function combatRound(s, tactic) {
     train(s, combatCrew(s, 'tactical', wing), 'tactical', 1);
   }
   formationActions(s, c, plan, wing, lines);
-  if (c.enemyHull > R.disabledAt) Sorties.wingAttack(s, c, tactic, opt.wingShots, lines);
+  if (!c.stopped&&c.enemyHull > R.disabledAt) Sorties.wingAttack(s, c, tactic, opt.wingShots, lines);
 
   if (plot) plot.enemyLoss = exchange.enemyBefore - c.enemyHull;
+  if(escortLive&&!covering(c))lines.push('Escort out of action. The approach is clear.');
+  if(covering(c)&&!c.stopped&&c.enemyHull>0&&(c.enemyDrive<=PURSUIT.stop||c.enemyHull<=R.disabledAt)){
+    c.stopped=true;c.aim='escort';
+    lines.push('Transport stopped. The escort is blocking the airlock.');
+  }
   const early = !plot && enemyBreaks(c,e,rng,lines);
   if (early) return finish(s, early, lines);
+  if(covering(c)){
+    escortRound(s,c,plan,me,tactic,lines,exchange);
+    if(s.ship.integrity<=R.beatenAt)return finish(s,'beaten',lines);
+  }
 
   // A committed tactical salvo is already in flight when weapons are disabled.
-  if (plot ? incomingGuns > 0 : c.enemyGuns > 0) {
+  if (plot ? incomingGuns > 0 : !c.stopped&&c.enemyGuns > 0) {
     if (plot) plot.incoming = true;
     const target = plan.target;
     exchange.incoming = true;
@@ -422,7 +453,7 @@ export function combatRound(s, tactic) {
       const dmg = Math.max(1, Math.round(rollRange(rng, damageOdds)));
       const breach = ship.integrity - dmg <= BREAKUP_HULL;
       const dealt = ship.applyDamage(breach ? ship.integrity : dmg);
-      exchange.received = dealt;
+      exchange.received += dealt;
       if (plot) plot.friendlyLoss = dealt;
       let where = '';
       if (rng.next() < (weapon === weapons.pulse ? 0.85 : R.compartmentHitChance)) {
@@ -557,6 +588,7 @@ function finish(s, outcome, lines, secured=null) {
   const battleResult = ['won', 'surrendered'].includes(outcome) ? 'success' : outcome === 'fled' || outcome === 'drawn' ? null : 'failure';
   if (c.captainLog?.length) changes.push('Captain · ' + c.captainLog.join(' / '));
   s.lastEventResult = {
+    ...(secured&&s.fieldOps.capture?{transport:c.raid}:{}),
     title: c.raid ? 'Convoy raid · '+rounds : rescue ? `Crew rescue · ${rounds}` : `Fight: ${c.name}`,
     ...(rescue?.boarding ? { boardingId: c.rescueCase } : {}),
     choice: c.raid ? (secured?'Cargo secured':outcome==='fled'?'Attack called off':'No prize') : rescue ? (rescue.boarding ? 'Cutter surrendered · boarding available' : 'Rescue failed') : rounds,
@@ -596,6 +628,7 @@ export function cleanCombat(c) {
   if(raid&&(typeof c.raid!=='string'||!/^(run|windlass)-\d{1,10}$/.test(c.raid)))return null;
   const num = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(v, lo, hi) : d);
   return {
+    ...(raid&&c.escort?{escort:escortState(c.escort),aim:c.aim==='escort'?'escort':'transport',stopped:c.stopped===true}:{}),
     ...(raid?{raid:c.raid,committed:c.committed===true||c.round>1||c.boarding===true,
       boarding:c.boarding===true&&c.enemyHull>0}:{}),
     enemy: c.enemy,

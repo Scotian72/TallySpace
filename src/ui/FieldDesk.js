@@ -1,3 +1,4 @@
+import {recoveryPanel} from './PrizeControls.js';
 import {FIELD} from '../data/fieldOps.js';
 import {view} from '../engine/FieldOps.js';
 import {effective} from '../engine/Professions.js';
@@ -32,6 +33,7 @@ export function fieldDesk(s,esc,button){
   return `<section id="field-office" tabindex="-1">
     <div class="post-strip"><h3>◉ Intelligence &amp; reconnaissance</h3>
       <strong>${b.stats.surveys} identified · ${b.stats.wins} won</strong></div>
+    ${recoveryPanel(s,esc)}
     <div class="post-grid">
     <article><h3>Intelligence officer</h3>
       <p>${v.officer?esc(v.officer.name)+' · Signals '+effective(v.officer,'signals')+' · '+v.bonus+'% lower leak risk':'No fit Signals officer on the flagship.'}</p>

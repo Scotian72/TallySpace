@@ -39,16 +39,18 @@ export function restoreRequests(c,day){
   if(history.length)c.requestLog=history;else delete c.requestLog;
 }
 
+const readyDay=l=>l.prizeDue??(l.start+rules.leave);
 export function loadLeave(s,data,toCrew){
   const used=new Set([...network(s).keys()].map(c=>c.name));
   const rows=[];
   for(const l of Array.isArray(data)?data:[]){
-    if(!text(l?.person?.name)||used.has(l.person.name)||!l.person.attributes||l.person.isFounder||l.person.isPartner||
+    const prize=Number.isInteger(l?.prizeDue)&&l.prizeDue>l.start&&l.prizeDue<=l.start+365;
+    if(!text(l?.person?.name)||used.has(l.person.name)||!l.person.attributes||l.person.isFounder||l.person.isPartner&&!prize||
       !Object.hasOwn(systemById,l.port)||!date(l.start,s.day)||!text(l.from)||(!Number.isSafeInteger(l.pay)||l.pay<0||l.pay>10000000))continue;
     const person=toCrew(l.person);
     delete person.request;
     delete person.objection;
-    rows.push({person,port:l.port,start:l.start,from:l.from,pay:l.pay,post:Object.hasOwn(POSTS,l.post)?l.post:null});
+    rows.push({person,...(prize?{prizeDue:l.prizeDue}:{}),port:l.port,start:l.start,from:l.from,pay:l.pay,post:Object.hasOwn(POSTS,l.post)?l.post:null});
     used.add(person.name);
   }
   return rows;
@@ -123,13 +125,13 @@ function rejoin(s,l,r){
   c.post=l.post&&!r.crew.some(m=>m.post===l.post)?l.post:null;
   r.crew.push(c);
   r.ship.crewCount=r.crew.length;
-  recordPosting(s,c,r.ship,'Returned from family leave');
+  recordPosting(s,c,r.ship,l.prizeDue?'Rejoined after prize duty':'Returned from family leave');
   return s.say(c.name+' rejoined '+r.ship.name+' at '+port(l.port)+'.');
 }
 
 export function collect(s,personId,id){
   const l=s.shoreLeave.find(x=>x.person.personnelId===personId);
-  const ship=l&&s.day>=l.start+rules.leave&&returnTo(s,l).find(r=>r.id===id);
+  const ship=l&&s.day>=readyDay(l)&&returnTo(s,l).find(r=>r.id===id);
   return ship?rejoin(s,l,ship):s.say('Dock a free ship with a spare bunk after leave ends.',false);
 }
 
@@ -137,19 +139,20 @@ function leaveDay(s){
   for(const l of [...s.shoreLeave]){
     const c=l.person;
     updateWagePressure(s,c);
-    const reason=departureReason(c,s.day);
+    const reason=l.prizeDue&&s.day<l.prizeDue?null:departureReason(c,s.day);
     if(reason){
       s.shoreLeave.splice(s.shoreLeave.indexOf(l),1);
-      s.recordCrewDeparture(c,{name:'Family leave',location:l.port},reason);
+      s.recordCrewDeparture(c,{name:l.prizeDue?'Prize crew':'Family leave',location:l.port},reason);
       s.log(c.name+' left the payroll at '+port(l.port)+' ('+reason+').');
       continue;
     }
+    if(l.prizeDue&&s.day<l.prizeDue)continue;
     c.fatigue=Math.max(0,c.fatigue-8);
     if(c.life)c.life.visit=s.day;
-    if(s.day<l.start+rules.leave)continue;
+    if(s.day<readyDay(l))continue;
     const original=returnTo(s,l).find(r=>r.id===l.from);
     if(original)rejoin(s,l,original);
-    else if(s.day===l.start+rules.leave)s.log(c.name+' awaits pickup at '+port(l.port)+' on full pay.');
+    else if(s.day===readyDay(l))s.log(c.name+' awaits pickup at '+port(l.port)+' on full pay.');
   }
 }
 
@@ -260,7 +263,7 @@ export function queue(s){
 }
 
 export function leaveView(s){
-  return s.shoreLeave.map(l=>({...l,place:port(l.port),until:l.start+rules.leave,ships:s.day<l.start+rules.leave?[]:returnTo(s,l)}));
+  return s.shoreLeave.map(l=>({...l,place:port(l.port),until:readyDay(l),ships:s.day<readyDay(l)?[]:returnTo(s,l)}));
 }
 
 export function answer(s,key,action,release){
@@ -308,7 +311,7 @@ export function answer(s,key,action,release){
 export function alert(s){
   const row=queue(s).find(({q})=>q.day===s.day||q.due===s.day+1);
   if(row)return row.c.name+' · '+row.q.title+'. Review Crew → Requests before day '+row.q.due+'.';
-  const pickup=s.shoreLeave.find(l=>l.start+rules.leave===s.day);
+  const pickup=s.shoreLeave.find(l=>readyDay(l)===s.day);
   return pickup?pickup.person.name+' awaits pickup at '+port(pickup.port)+'.':null;
 }
 

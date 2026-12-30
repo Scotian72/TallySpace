@@ -22,6 +22,7 @@ import { tugPanel } from './TugUI.js';
 import { SPECIALIST_CAREERS } from '../data/specialistWork.js';
 import { regionalJobDirectory } from '../engine/SpecialistWork.js';
 import { salvageCompanyPanel } from './SalvageCompanyUI.js';
+import {screenPanel,recoveryPanel,refreshRecovery} from './PrizeControls.js';
 import { boardingEstimate, convoyBoardingModal, crewEmergenciesPanel, salvageDeskPanel } from './SalvageDeskUI.js';
 import { towCapacity } from '../engine/TugOperations.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
@@ -456,6 +457,12 @@ export default class UIController {
       this.dispatch(target.dataset.action, target.dataset.arg, target);
     });
     document.addEventListener('submit', (e) => {
+      if(e.target.matches('[data-transport]')){
+        e.preventDefault();
+        const form=new FormData(e.target);
+        this.onAction('transport-prize',{mode:e.submitter?.value,port:form.get('berth'),crew:form.getAll('crew')});
+        return;
+      }
       if (e.target.matches('[data-cutter-boarding]')) {
         e.preventDefault();
         const form = new FormData(e.target);
@@ -551,6 +558,8 @@ export default class UIController {
       }
     });
     document.addEventListener('change', (e) => {
+      const delivery=e.target.closest('[data-transport]');
+      if(delivery){refreshRecovery(this.renderedSession,delivery);return;}
       const boarding = e.target.closest('[data-cutter-boarding]');
       if (boarding && ['boarder', 'boardingMode'].includes(e.target.name)) {
         const s = this.renderedSession;
@@ -1851,7 +1860,7 @@ export default class UIController {
           ${orders('release', row.id, 'Release ashore', !row.docked)}
           ${orders('handover', row.id, 'Hand over to port authorities', !row.official)}</div></li>`).join('')}</ul>` : ''}
       ${prize?.yard ? this.cutterYardPanel(prize, orders) : prize ? `<div class="card"><h4>${esc(prize.name)} · ${prize.licensed ? 'Salvage claim' : 'Stolen prize'}</h4>
-        <p>${prize.berthed ? 'Secured at' : 'Under tow to'} ${esc(systemById[prize.port].short)}${prize.due ? ` · ETA day ${prize.due}` : ''} · Hull ${prize.hull}% · Drive ${prize.drive}%</p>
+        <p>${prize.berthed ? 'Secured at' : prize.delivery?.mode==='fly'?'Prize crew flying to':'Under tow to'} ${esc(systemById[prize.port].short)}${prize.due ? ` · ETA day ${prize.due}` : ''} · Hull ${prize.hull}% · Drive ${prize.drive}%</p>
         <p class="subtext">${esc(prize.blocker ?? 'Your fleet will receive a damaged hull that needs repairs and a captain.')}</p>
         <div class="controls">${orders('claim', prize.id, (prize.licensed ? 'Register salvaged hull · ' : 'Commission off-book · ') + money(prize.fee), prize.blocker)}
           ${prize.transfer ? orders('transfer', prize.id, `Hire a tug to ${systemById[prize.transfer.port].short} · ${prize.transfer.days} days · ${money(prize.transfer.fee)}`, s.company.cash < prize.transfer.fee) : ''}
@@ -6260,7 +6269,8 @@ export default class UIController {
       ${captives.length ? `<p class="warning">Crew aboard the cutter: ${esc(captives.join(' · '))}</p>` : ''}
       ${battleScene(s,esc)}
       ${v.raid?`<section class="raid-contact"><strong>${esc(v.manifest)}</strong>
-        <p>Drive ${v.enemyDrive}% · Target ${v.stopAt}% or lower, or demand surrender. Disarm to protect your boarders. Hold space · ${v.room}.</p>
+        ${screenPanel(v,esc)}
+        <p>${v.escort?(v.aim==='escort'?'Escort':'Hauler')+' · ':''}Drive ${v.aim==='escort'?v.escort.enemyDrive:v.enemyDrive}% · Target ${v.stopAt}% or lower, or demand surrender. Disarm to protect your boarders. Hold space · ${v.room}.</p>
         <div class="controls">${v.plot?'':v.tactics.filter(t=>['drive','guns','hail'].includes(t.id)).map(t=>
           `<button type="button" class="btn-secondary" data-action="combat" data-arg="${t.id}" ${t.disabled?'disabled':''} title="${esc(t.blurb)}">${t.id==='drive'?'Hit drive':t.id==='guns'?'Hit guns':'Hail'} · ${t.hit??t.chance??0}%</button>`).join('')}
         <button type="button" class="btn-secondary" data-action="combat" data-arg="run">Call off attack</button>
@@ -6351,6 +6361,7 @@ export default class UIController {
       ${s ? battleScene(s,esc,r) : ''}
       <p class="modal-text">${esc(r.text)}</p>
       ${r.changes.length ? `<div class="changes">${r.changes.map((c) => `<span class="change ${/^-|-\d| -|injured|delay|grounded|destroyed|Confirmed lost|recovered nobody|None of the missing crew/.test(c) ? 'change--bad' : 'change--good'}">${esc(c)}</span>`).join('')}</div>` : ''}
+      ${r.transport&&s?.fieldOps?.capture?.key===r.transport?recoveryPanel(s,esc,true):''}
       <div class="modal-actions">${cutter ? `<button type="button" class="btn-secondary" data-action="review-cutter" data-arg="${cutter.id}">${cutter.boarding.stage === 'custody' ? 'Decide custody' : 'Review boarding'}</button>` : ''}<button type="button" class="btn-primary" data-action="dismiss-result">Continue</button></div>
     </div>`;
   }

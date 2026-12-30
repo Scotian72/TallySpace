@@ -76,7 +76,9 @@ export function battleScene(s,esc,result=null) {
     if(ship!==s.ship && !result)notes.push(esc(ship.name)+' under fire');
     if(exchange.system)notes.push(esc(exchange.system.name)+' −'+exchange.system.loss);
     if(!friendlyDamage && exchange.incoming)notes.push('Incoming fire missed');
-    if(!enemyDamage && exchange.fired)notes.push('No enemy hull loss');
+    const escortLoss=(exchange.escortBefore??0)-(c.escort?.enemyHull??0);
+    if(escortLoss>0)notes.push('Escort hull −'+escortLoss);
+    if(!enemyDamage && !escortLoss && exchange.fired)notes.push('No enemy hull loss');
     if(!notes.length)notes.push(friendlyDamage||enemyDamage?'Hull damage confirmed':'No hull damage');
   }
   return `<section class="salvo" aria-label="Hull damage">

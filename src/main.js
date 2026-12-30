@@ -221,6 +221,12 @@ const handlers = {
   'configure-salvage-desk': (form) => commit(session.configureSalvageDesk(form)),
   'pause-salvage-desk': () => commit(session.pauseSalvageDesk()),
   'crew-emergency': (arg) => commit(session.crewDisasterAction(...String(arg).split('|'))),
+  'transport-prize': ({mode,port,crew}) => {
+    const result=session.takeTransport(mode,port,crew);
+    if(result.ok)session.lastEventResult=null;
+    commit(result);
+  },
+  'aim-contact': key => commit(session.aimContact(key)),
   'board-convoy': ({ team, mode }) => commit(session.boardConvoy(team,mode)),
   'board-cutter': ({ id, team, mode }) => commit(session.crewDisasterAction('board-cutter', id, { team, mode })),
   'field-kit': (arg) => {

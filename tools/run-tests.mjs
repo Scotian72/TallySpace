@@ -16372,6 +16372,136 @@ test('ZP11 plotting a disengagement remains valid and fires no shot',()=>{
   assert.ok(g.combatRound('run').ok);assert.ok(!g.comms.witness);
 });
 
+import * as warrants46 from '../src/engine/RaidResponse.js';
+
+function patrol46(seed=2){
+  const g=newFleetCommandGame({seed,shipCount:2,hulls:['mule']});
+  g.dispatchAction('enable');
+  g.ship.location='hollow-drift';
+  g.fleet[0].ship.location='new-canaan';
+  g.firmBooks['arclight-refit'].units=2;
+  Recon44.day(g);
+  const h=roundTrip(g),k=h.fieldOps.runs[0].key;
+  assert.ok(h.dispatchAction('field-scan',k).ok);
+  assert.ok(h.dispatchAction('field-pursue',k).ok);
+  return h;
+}
+function prize46(seed=2,first=false){
+  const g=patrol46(seed);
+  if(first)assert.ok(g.aimContact('escort').ok);
+  disable45(g);
+  assert.ok(g.boardConvoy(g.convoyBoardingQuote().recommended,'stun').ok);
+  assert.ok(g.transportView());
+  return g;
+}
+test('ZT1 stopping the hauler does not silence an independently firing escort',()=>{
+  const g=patrol46();
+  assert.ok(g.combatRound('drive').ok);
+  assert.equal(g.pendingCombat.enemyDrive,39);
+  assert.equal(g.pendingCombat.escort.enemyDrive,68);
+  const h=roundTrip(g);
+  assert.ok(h.combatRound('drive').ok);
+  assert.ok(h.pendingCombat.stopped);
+  assert.equal(h.pendingCombat.escort.shots,1);
+  assert.equal(h.getCombatView().aim,'escort');
+  assert.ok(!h.aimContact('transport').ok);
+  assert.ok(!h.boardConvoy([0],'stun').ok);
+  const j=roundTrip(h);
+  assert.equal(j.pendingCombat.escort.shots,1);
+  disable45(j);
+  assert.equal(j.pendingCombat.enemyDrive,11);
+  assert.equal(j.pendingCombat.escort.shots,0);
+  assert.ok(j.pendingCombat.escort.enemyDrive<=35);
+});
+test('ZT2 changing targets is free and leaves the other hull untouched',()=>{
+  const h=patrol46(11);assert.ok(h.aimContact('escort').ok);
+  h.combatRound('drive');
+  assert.equal(h.pendingCombat.enemyHull,100);assert.equal(h.pendingCombat.enemyDrive,65);
+  assert.ok(h.pendingCombat.escort.enemyHull<64);
+  const j=roundTrip(h);assert.equal(j.getCombatView().aim,'escort');
+  assert.ok(j.aimContact('transport').ok);assert.equal(j.pendingCombat.round,2);
+  assert.ok(j.combatRound('run').ok);assert.ok(!j.transportView());
+});
+test('ZT3 flying a prize detaches a real pilot until the receiving ship reaches the berth',()=>{
+  const g=roundTrip(prize46(11,true));
+  const cash=g.company.cash,n=g.company.crew.length;
+  const pilot=g.company.crew[1].name;
+  assert.ok(g.takeTransport('fly','blackline-expanse',[1]).ok);
+  assert.equal(g.company.cash,cash-320);
+  assert.equal(g.company.crew.length,n-1);assert.equal(g.shoreLeave[0].person.name,pilot);
+  assert.ok(!g.takeTransport('tow','blackline-expanse',[]).ok);
+  const h=roundTrip(g);
+  assert.equal(h.shoreLeave[0].prizeDue,3);
+  assert.ok(h.travel('blackline-expanse').ok);
+  play(h,4);assert.equal(h.shoreLeave.length,0);
+  assert.equal(h.company.crew.filter(c=>c.name===pilot).length,1);
+  assert.equal(h.getPrizeRecovery().prize.at,true);
+  assert.ok(h.recoverPrize('claim',1).ok);
+  const j=roundTrip(h),ship=j.fleet.at(-1).ship;
+  assert.equal(ship.integrity,90);assert.equal(ship.compartments.engines,31);
+  assert.equal(ship.prizeTitle,'off-book');assert.equal(ship.design.frame,'heavy');
+  assert.ok(j.raidResponse.find(r=>r.key===ship.registry&&r.score===3));
+  assert.ok(!j.recoverPrize('claim',1).ok);
+});
+test('ZT4 tow keeps the crew aboard and preserves the battle damage through commissioning',()=>{
+  const g=prize46(),cash=g.company.cash;
+  assert.ok(g.takeTransport('tow','hollow-drift',[]).ok);
+  assert.equal(g.company.cash,cash-2225);assert.equal(g.shoreLeave.length,0);
+  assert.ok(!g.recoverPrize('claim',1).ok);
+  const h=roundTrip(g);play(h,2);assert.ok(h.recoverPrize('claim',1).ok);
+  assert.equal(h.fleet.at(-1).ship.compartments.engines,11);
+  assert.equal(h.fleet.at(-1).ship.integrity,85);
+});
+test('ZT5 pilot, safe crew, funds, patch, destination and hull checks precede spending',()=>{
+  const g=prize46(),cash=g.company.cash;
+  for(const team of [[],[0],[99],[1,1]])assert.ok(!g.takeTransport('fly','hollow-drift',team).ok);
+  assert.ok(!g.takeTransport('fly','bad',[1]).ok);
+  assert.equal(g.company.cash,cash);
+  g.company.cash=0;assert.ok(!g.takeTransport('tow','hollow-drift',[]).ok);
+  g.company.cash=cash;
+  assert.equal(g.transportView().patch,true);
+  g.fieldOps.capture.hull=25;
+  assert.ok(!g.takeTransport('fly','hollow-drift',[1]).ok);
+  assert.ok(g.takeTransport('tow','hollow-drift',[1]).ok);
+  assert.equal(g.shoreLeave.length,1);
+});
+test('ZT6 declining a prize or waiting a day keeps only the boarding loot',()=>{
+  for(const release of [false,true]){
+    const g=prize46();
+    if(release)assert.ok(g.takeTransport('release').ok);else play(g,1);
+    assert.equal(g.market.hold.ore.qty,30);assert.ok(!g.transportView());
+    assert.ok(!g.takeTransport('tow','hollow-drift',[]).ok);
+  }
+});
+test('ZT7 intercepted reports stay silent, three delivered reports tag the observed registry',()=>{
+  const g=patrol46();
+  g.combatRound('drive');g.combatRound('run');
+  g.rng.int=()=>1;
+  assert.ok(g.dispatchAction('stop').ok);assert.equal(g.raidResponse.length,0);
+  const reg=g.ship.registry;
+  for(let i=0;i<3;i++){
+    Postal42.witness(g,g.ship.location,true);g.day++;
+    g.ship.registry='elsewhere';Postal42.postDay(g);g.ship.registry=reg;
+  }
+  const [w]=warrants46.raidResponseView(g);
+  assert.equal(w.key,reg);assert.equal(w.score,3);assert.equal(w.patrol,g.day+6);
+  assert.equal(w.fine,11700);
+});
+test('ZT8 regional pressure makes a lone ship buy protection from its real cash reserve',()=>{
+  const regular=dispatchFixture(),alert=dispatchFixture();
+  warrants46.recordRaid(alert,'arclight-yard','flagship',2);
+  for(const g of [regular,alert])Recon44.day(g);
+  assert.equal(regular.fieldOps.runs[0].escort,false);
+  assert.equal(alert.fieldOps.runs[0].escort,true);
+  assert.equal(regular.firmBooks['arclight-refit'].cash-alert.firmBooks['arclight-refit'].cash,1200);
+});
+test('ZT9 the founders can split up for a short flight and reunite on the original payroll',()=>{
+  const g=pursuit45();disable45(g);g.boardConvoy(g.convoyBoardingQuote().recommended,'stun');
+  assert.ok(g.takeTransport('fly','hollow-drift',[1]).ok);
+  const h=roundTrip(g);assert.equal(h.shoreLeave.length,1);play(h,2);
+  assert.equal(h.shoreLeave.length,0);assert.equal(h.company.crew.length,2);
+});
+
 function forgeSetup(){
   const s=newTestGame();
   s.company.cash=350000;

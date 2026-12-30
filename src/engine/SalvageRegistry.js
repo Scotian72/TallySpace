@@ -31,7 +31,7 @@ const knownPort = (key) => typeof key === 'string' && Object.hasOwn(systemById, 
 const securedSpace = 2;
 const holdingLimit = 3;
 const safeCustodyDays = 12;
-const labels = { raiders: 'Raider hull', bounty: 'Wanted cutter', convoy: 'Convoy escort', 'orthean-picket': 'Directorate picket',
+const labels = { transport:'Commandeered transport', raiders: 'Raider hull', bounty: 'Wanted cutter', convoy: 'Convoy escort', 'orthean-picket': 'Directorate picket',
   'trade-patrol': 'Patrol cutter', 'trade-frigate': 'Navy frigate', derelict: 'Abandoned workboat', freighter: 'Abandoned freighter',
   [cutterKind]: 'Captured cutter' };
 const lawful = (kind) => ['raiders', 'bounty', 'derelict', 'freighter', cutterKind].includes(kind);
@@ -404,6 +404,16 @@ export function settlePrizes(s) {
     s.log(`${prize.name} is secured at ${short(prize.port)} pending a title decision.`);
   }
   if (prize?.due != null && s.day >= prize.due) {
+    if(prize.delivery){
+      const {units,good}=prize.delivery;
+      if(units>0){
+        const locker=s.fieldOps.prizes.find(p=>p.port===prize.port&&p.good===good);
+        if(locker)locker.units+=units;
+        else s.fieldOps.prizes.push({port:prize.port,good,units});
+        s.fieldOps.stats.units+=units;
+      }
+      delete prize.delivery;
+    }
     prize.from = null;
     prize.due = null;
     s.log(`${prize.name} is secured at ${short(prize.port)} pending a title decision.`);
@@ -452,12 +462,16 @@ export function recoverPrize(s, action, id) {
   }
   const unavailable = remote ? prize.titleBlocker : prize.blocker;
   if ((!remote && action !== 'claim') || unavailable) return s.say(unavailable ?? 'Choose an available prize action.', false);
-  const frame = prize.kind === 'freighter' ? 'heavy' : ['trade-frigate', 'orthean-picket'].includes(prize.kind) ? 'medium' : 'light';
+  const frame = ['freighter','transport'].includes(prize.kind) ? 'heavy' : ['trade-frigate', 'orthean-picket'].includes(prize.kind) ? 'medium' : 'light';
   const ship = buildShip({ design: { frame }, name: prize.name, registry: `${prize.licensed ? 'SR' : 'OFF'}-${prize.id}`,
     condition: clamp(Math.round((prize.hull + prize.drive) / 2), 30, 64), location: prize.port,
     ageYears: 14 + prize.id % 16, day: s.day });
   ship.integrity = ship.compartments.hull = clamp(prize.hull, 22, 75);
   ship.compartments.engines = clamp(prize.drive, 14, 64);
+  if(prize.kind==='transport'){
+    ship.integrity=ship.compartments.hull=prize.hull;
+    ship.compartments.engines=prize.drive;
+  }
   ship.fuel = Math.min(ship.fuel, 12);
   ship.prizeTitle = prize.licensed ? 'registered-salvage' : 'off-book';
   ship.shipValue = Math.round(ship.shipValue * (prize.licensed ? 0.57 : 0.39));
@@ -512,6 +526,10 @@ export function loadSalvageRegistry(raw, day) {
       board.prize.recovery = { scout: String(prize.recovery.scout ?? '').slice(0, 80),
         survey: Math.min(1e8, prize.recovery.survey), tow: Math.min(1e8, prize.recovery.tow), ...(prize.recovery.desk ? { desk: true } : {}) };
     }
+    const d=prize.delivery;
+    if(prize.kind==='transport'&&board.prize.due&&['fly','tow'].includes(d?.mode)
+      &&['ore','food','water','medicine','parts'].includes(d.good)&&Number.isInteger(d.units)&&d.units>=0&&d.units<=36)
+      board.prize.delivery={mode:d.mode,units:d.units,good:d.good};
     if (prize.kind === cutterKind) board.prize.cutter = loadCutterYard(prize.cutter, day);
     board.next = Math.max(board.next, prize.id + 1);
   }

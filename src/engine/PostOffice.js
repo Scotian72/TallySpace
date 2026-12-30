@@ -2,7 +2,8 @@ import { systemById, laneDays } from '../data/systems.js';
 import { RADIO as R } from '../data/dispatches.js';
 import { FACTIONS } from '../data/factions.js';
 import { localName, note, listen, expedite } from './Dispatches.js';
-import { openNeighbours, securityOf } from './Reach.js';
+import {recordRaid} from './RaidResponse.js';
+import { openNeighbours, securityOf, changeStanding } from './Reach.js';
 import { changeFaction, ownerOf, standingWith } from './Factions.js';
 import * as Funds from './BoardFunds.js';
 import { formatTallies as money } from '../currency.js';
@@ -52,9 +53,9 @@ export function warrant(s){
   const bounty={id:'POST-'+s.day,origin,payout:3200};
   return {issuer,authority,licensed,target,odds,bounty,blocked:Funds.quote(s,bounty).blocked};
 }
-export function witness(s,port){
+export function witness(s,port,convoy=false){
   if(!s.comms?.enabled||s.comms.witness)return;
-  s.comms.witness={port,ship:s.ship.name,due:s.day+1};
+  s.comms.witness={port,ship:s.ship.name,due:s.day+1,...(convoy?{registry:hull(s)}:{})};
   note(s,'Witness drone away near '+localName(port)+'. Intercept before day '+(s.day+1)+' or it will transmit your identity.');
 }
 function expose(s){
@@ -64,6 +65,11 @@ function expose(s){
   s.changeReputation(-5);
   const faction=ownerOf(s,w.port);
   if(faction)changeFaction(s,faction,-8);
+  if(typeof w.registry==='string'&&w.registry.length<=60){
+    recordRaid(s,w.port,'flagship',1,{name:w.ship,registry:w.registry});
+    changeStanding(s,w.port,-5);
+    note(s,'Convoy raid recorded against '+w.ship+' at '+localName(w.port)+'. Three reports in the region trigger a patrol warrant.');
+  }
   note(s,w.ship+' identified by witness drone · +22 heat, reputation −5.');
   s.comms.witness=null;
 }
