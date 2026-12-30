@@ -134,6 +134,7 @@ import * as Post from './OutlawPost.js';
 import * as PirateProtection from './PirateProtection.js';
 import * as Apprentice from './Apprentice.js';
 import * as Processing from './Processing.js';
+import * as Rings from './Underworld.js';
 import * as Bonded from './BondedTrade.js';
 import * as Trade from './Trade.js';
 import { fitRepair, recordWork, regionalWorks } from './Industry.js';
@@ -1157,6 +1158,7 @@ export default class GameSession {
 
   // Trade goods (engine/Trade.js).
   processingAction(action,kind,arg) { return Processing.processingAction(this,action,kind,arg); }
+  ringAction(op,arg){return Rings.action(this,op,arg);}
   brokerAction(action,good) { return this.guard() ?? Bonded.brokerAction(this,action,good); }
   getMarketView() { return Trade.marketView(this); }
 

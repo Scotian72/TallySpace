@@ -57,6 +57,7 @@ import * as Regions from './Regions.js';
 import * as Officers from './Officers.js';
 import * as Characters from './Characters.js';
 import * as Growth from './Growth.js';
+import { titleCheck, auditTitle } from './Underworld.js';
 import * as Work from './Work.js';
 import * as ServiceRoutes from './ServiceRoutes.js';
 import * as SupplyChain from './SupplyChain.js';
@@ -1140,6 +1141,7 @@ export function yardDutyBlocker(s, entry, selling = false, succession = false) {
 
 export function getFleetSaleQuote(s, entry, { surrender = false, retain = null, dismantle = false } = {}) {
   const { ship } = entry;
+  const audit = !dismantle && !surrender ? titleCheck(s,entry) : null;
   const proceeds = Debt.assetProceeds(s, dismantle ? 0 : tradeInValue(ship, s.day), surrender);
   const condition = averageCondition(ship);
   const materials = dismantle ? {
@@ -1164,7 +1166,7 @@ export function getFleetSaleQuote(s, entry, { surrender = false, retain = null, 
   else if (entry.ship.hangar?.orders?.length) blocker = 'Collect outstanding flight deck orders first.';
   else if (entry.ship.hangar?.craft?.length) blocker = 'Sell the craft from this flight deck before selling the carrier.';
   else if (entry.ship.travelPlan || entry.ship.activeContract) blocker = `Finish the ${entry.ship.name}’s current voyage first.`;
-  else if (ship.prizeTitle === 'off-book' && !surrender && !dismantle) blocker = 'Licensed brokers cannot buy a ship with an off-book title.';
+  else if (ship.prizeTitle === 'off-book' && !surrender && !dismantle && !audit) blocker = 'Licensed brokers refuse an off-book title. A trusted Night desk may offer false papers.';
   else if (surrender && (!Debt.inDefault(s) || !RECOVERY_PORTS[entry.ship.location])) blocker = 'Surrender collateral at a recovery port during default.';
   else if (!surrender && !s.hasShipyard(entry.ship.location)) blocker = dismantle ? 'Dismantling requires an operating shipyard.' : 'Ships are sold at a shipyard.';
   else if (!surrender && !dismantle && salvageBuyerBlocker(s, ship, proceeds.value)) blocker = salvageBuyerBlocker(s, ship, proceeds.value);
@@ -1177,7 +1179,7 @@ export function getFleetSaleQuote(s, entry, { surrender = false, retain = null, 
     blocker = 'The company account cannot cover this crew plan’s severance.';
   else if (dismantle && s.company.cash < fee + severance) blocker = 'The dismantling fee and crew severance require cash up front.';
   const severancePaid = Debt.inDefault(s) ? Math.min(severance, Math.max(0, Math.floor(s.company.cash + proceeds.cash))) : severance;
-  return { ...proceeds, cash: proceeds.cash - severancePaid - fee, fee, materials, keep: retained.length, retained, berths, supportReleased: (entry.ship.hands?.service ?? 0) + (entry.ship.hands?.deck ?? 0), payrollSaving, laidOff: laidOff.length,
+  return { ...proceeds, audit, cash: proceeds.cash - severancePaid - fee, fee, materials, keep: retained.length, retained, berths, supportReleased: (entry.ship.hands?.service ?? 0) + (entry.ship.hands?.deck ?? 0), payrollSaving, laidOff: laidOff.length,
     severance, severancePaid, unpaidSeverance: severance - severancePaid, blocker };
 }
 
@@ -1188,6 +1190,10 @@ export function sellFleetShip(s, entryId, { surrender = false, retain = null, di
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
   const q = getFleetSaleQuote(s, entry, { surrender, retain, dismantle });
   if (q.blocker) return s.say(q.blocker, false);
+  if(q.audit){
+    const rejected=auditTitle(s,entry,q.audit);
+    if(rejected)return s.say(rejected,false);
+  }
   if (dismantle) {
     spend(s, entry, q.fee, 'repair');
     for (const [good, units] of Object.entries(q.materials)) recoverCargo(s, good, units);

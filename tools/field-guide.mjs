@@ -24,6 +24,9 @@ const chapters = [
   ['Flight deck','wing390','Bring the pilot home','Check the fuel forecast for finishing a sortie and compare it with Recall now. A fighter still needs fuel for the journey home.'],
   ['Trade','brokers49','Trade under seal','In Market, put a small sealed lot alongside paid freight. Paying duty covers future inspections of that lot. At a Night desk you can buy unregistered coils, which never qualify for papers. Baffles and a quiet hull reduce risk.'],
   ['Customs','black49','Decide before loading','Compare the shared-trip margin with the cost of flying just for the lot. A seizure costs the lot, a fine and standing. Check the bid again on arrival. Buyers can run out of cash.'],
+  ['Fences','fence50','Moving a flagged serial','At Hollow Drift, open Market and find Splice Union. Compare the fence bid at Blackline with the seizure risk. A registered wreck can also yield a marked module. At a yard you can pay restitution and install it in a free utility slot.'],
+  ['Inspectors','officer50','Who can you trust?','Complete an unfiled delivery or sell a crate to earn trust. Payoffs only cover the named port if you land there next, within six days. An inspector can report you. A routine wanted fine still applies.'],
+  ['Registry','audit50','Review a counterfeit sale','At two trust, meet an off-book fleet ship at a Night desk. False papers cover a single sale attempt for 30 days. Review the audit risk and lender deductions at a shipyard before confirming. The ship stays off-book until sold.'],
   ['Colony','watch390','Keep the landing shuttle flying','Check orbit, land and confirmed inbound loads separately. Reserve fuel for the shuttle if necessary. Guards may have to stand down. A willing buyer can only pay you for goods delivered.'],
   ['Crew','people49','The watch roster','Examples of crew portraits at different ages, with different assignments, equipment, fatigue and morale.'],
   ['Kit','locker49','Personal equipment and supplies','Issue equipment in the company locker. Salvage can turn up unusual gear. The last two rows show supplies and trade goods.'],
@@ -67,7 +70,7 @@ function framePage(id) {
 export function fieldGuide() {
   const gameStyles=fs.readFileSync('style.css','utf8').split('\n').filter(line=>/^\.keel-|^\.deck-bay |^\.fit-icon/.test(line)).join('\n');
   const pages=chapters.map(([label,id,title,text])=>{
-    const folder=id.endsWith('49')?'drydock49':'drydock48';
+    const folder=id.endsWith('50')?'underground50':id.endsWith('49')?'drydock49':'drydock48';
     const bytes=fs.readFileSync('docs/'+folder+'/'+id+'.png').toString('base64');
     return `<article class="page" hidden><h2>${esc(title)}</h2><p>${esc(text)}</p><img class="sheet" src="data:image/png;base64,${bytes}" alt="${esc(label)} reference"></article>`;
   });

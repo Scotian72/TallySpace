@@ -20237,6 +20237,183 @@ import { BADGES, COLOURS } from '../src/data/shipColours.js';
 
 import * as Bonded49 from '../src/engine/BondedTrade.js';
 import {brokerPanel as exchange49} from '../src/ui/BrokerUI.js';
+import * as Ring50 from '../src/engine/Underworld.js';
+import { ringPanel as desk50 } from '../src/ui/UnderworldUI.js';
+
+function street50(trust=0){
+  const s=newDerelictGame({tiered:true,seed:49101});
+  s.market.underworld=Ring50.load({trust:{splice:trust}},s.day);
+  return s;
+}
+function prize50(){
+ const g=newTestGame({seed:2416});g.company.cash=100000;
+ g.startContactCombat('convoy',40);Object.assign(g.pendingCombat,{enemyDrive:30,enemyHull:62,enemyGuns:0});g.rng.int=(min)=>min;
+ g.combatRound('hail');const id=g.getSalvageRegistry()[0].id;
+ if(!g.recoverPrize('tow',id).ok)throw Error(g.lastMessage);
+ for(let i=0;i<4&&g.pendingEvent;i++)g.chooseEventOption(g.pendingEvent.options.findIndex(x=>!x.disabledReason));
+ g.ship.location='breakwater-hook';g.salvageRegistry.prize.port=g.ship.location;
+ if(!g.recoverPrize('claim',id).ok)throw Error(g.lastMessage);
+ return g;
+}
+
+test('UW1 a genuine salvage cut yields a single marked serial and no duplicate plate',()=>{
+  let s=newTestGame({seed:2416});
+  const id=disabledPrize(s,'convoy');
+  const before=Trade.holdFree(s);
+  assert.ok(s.recoverWreck(id,'serial').ok);
+  assert.ok(Ring50.crate(s));
+  assert.equal(Trade.holdFree(s),before-4);
+  s=roundTrip(s);
+  assert.equal(s.getSalvageRegistry().find(w=>w.id===id).recovered.kind,'serial');
+  assert.ok(!s.recoverWreck(id,'serial').ok);
+});
+test('UW2 a legal wreck cannot be made into a flagged module',()=>{
+  const s=newTestGame({seed:2416});
+  assert.ok(!s.recoverWreck(disabledPrize(s,'raiders'),'serial').ok);
+  assert.ok(!Ring50.crate(s));
+});
+test('UW3 desk quotes are inert and a crate can only be sold to another port with funds',()=>{
+  let s=street50();
+  const before=s.toSave(),v=Ring50.desk(s);
+  assert.match(desk50(s,true,profileEscape),/Splice Union/);
+  assert.deepEqual({...s.toSave(),savedAt:before.savedAt},before);
+  assert.equal(v.id,'sensor-suite');
+  assert.ok(!s.ringAction('buy','toString').ok);
+  assert.ok(s.ringAction('buy',v.id).ok);
+  assert.ok(!s.ringAction('fence',v.id).ok);
+  assert.equal(Trade.holdValueAtCost(s),v.price);
+  assert.ok(s.hasIllegalGoods());
+  s=roundTrip(s);s.ship.location='blackline-expanse';
+  const q=Ring50.desk(s).local;
+  s.market.underworld.funds.splice={day:s.day,cash:0};
+  assert.ok(!s.ringAction('fence',v.id).ok);
+  s.market.underworld.funds.splice.cash=q.value;
+  const cash=s.company.cash;
+  assert.ok(s.ringAction('fence',v.id).ok);
+  assert.equal(s.company.cash,cash+q.value);
+  assert.ok(!s.ringAction('fence',v.id).ok);
+  assert.equal(Ring50.desk(roundTrip(s)).trust,1);
+  assert.equal(s.market.underworld.funds.splice.cash,0);
+  assert.equal(roundTrip(s).market.underworld.ledger.sold,q.value);
+  assert.equal(s.market.underworld.ledger.bought,v.price);
+  s.ship.location='hollow-drift';
+  assert.ok(!s.ringAction('buy',v.id).ok);
+});
+test('UW4 restitution consumes the serial and installs an actual fitting under yard restrictions',()=>{
+  let s=street50();
+  const id=Ring50.desk(s).id;
+  s.ringAction('buy',id);
+  assert.ok(!s.ringAction('fit',id).ok);
+  s.ship.location='arclight-yard';
+  const fee=Ring50.desk(s).install.price;
+  const wallet=s.company.cash;
+  assert.ok(s.ringAction('fit',id).ok);
+  assert.equal(s.company.cash,wallet-fee);
+  s=roundTrip(s);
+  assert.ok(s.ship.modules.includes(id));
+  assert.equal(s.market.underworld.ledger.duties,fee);
+  assert.ok(!s.hasIllegalGoods());
+  assert.ok(!s.ringAction('fit',id).ok);
+});
+test('UW5 serial seizure books one fine, one trust loss and no second payout',()=>{
+  const s=street50();
+  s.ringAction('buy','sensor-suite');
+  const cash=s.company.cash;
+  s.ship.location='kejik-gate';s.marketRng.int=()=>1;
+  Trade.onArrival(s,s.ship.location);
+  Trade.onArrival(s,s.ship.location);
+  assert.equal(s.company.cash,cash-4080);
+  assert.equal(s.market.underworld.trust.splice,-1);
+  assert.equal(Ring50.crate(s),null);
+});
+test('UW6 a paid inspector only covers the intended next arrival and never erases all risk',()=>{
+  let s=street50(1);
+  const to='arclight-yard';
+  s.brokerAction('buy','arms');
+  const raw=Bonded49.inspection(s,to).chance;
+  s.marketRng.int=()=>100;
+  assert.ok(s.ringAction('tip',to).ok);
+  s=roundTrip(s);
+  assert.equal(Bonded49.inspection(s,to).chance,raw-18);
+  assert.ok(!s.ringAction('tip',to).ok);
+  assert.ok(!Ring50.contactCovers(s,'kejik-gate'));
+  s.marketRng.int=()=>100;Trade.onArrival(s,'kejik-gate');
+  assert.equal(Bonded49.inspection(s,to).chance,raw);
+});
+test('UW7 a sting takes the payoff, costs standing and locks repeat offers',()=>{
+  const s=street50(1);
+  s.ringAction('buy','sensor-suite');
+  const cash=s.company.cash;
+  s.marketRng.int=()=>1;
+  assert.ok(s.ringAction('tip','kejik-gate').ok);
+  assert.equal(s.company.cash,cash-950);
+  assert.equal(Ring50.desk(s).trust,0);
+  assert.ok(!s.market.underworld.tip);
+  assert.ok(!s.ringAction('tip','kejik-gate').ok);
+});
+test('UW8 grey sales earn trust only with the supplier, seizure and surrender can close supply',()=>{
+  const s=street50();
+  s.brokerAction('buy','medicine');
+  s.ship.location='arclight-yard';
+  assert.ok(s.brokerAction('sell','medicine').ok);
+  assert.equal(s.market.underworld.trust.splice,1);
+  assert.ok(!s.market.underworld.trust.kiln);
+  s.ship.location='hollow-drift';
+  s.market.underworld.trust.splice=-1;
+  s.ringAction('buy','sensor-suite');
+  s.ringAction('give','sensor-suite');
+  assert.match(Ring50.desk(s).buyBlocker,/refuses/);
+});
+test('UW9 title rejection is final for those papers and does not transfer crew or pay down debt',()=>{
+  let s=prize50();const id=s.fleet[0].id;
+  assert.ok(!s.ringAction('forge',id).ok);
+  s.market.underworld=Ring50.load({trust:{splice:2}},s.day);
+  assert.ok(s.ringAction('forge',id).ok);
+  s=roundTrip(s);
+  const q=s.getFleetSaleQuote(s.fleet[0]),cash=s.company.cash,debt=s.loan.balance;
+  assert.ok(q.audit&&!q.blocker);
+  s.marketRng.int=()=>1;
+  assert.ok(!s.sellFleetShip(id).ok);
+  assert.equal(s.company.cash,cash-8500);
+  assert.equal(s.loan.balance,debt);
+  assert.equal(s.fleet.length,1);
+  assert.match(roundTrip(s).getFleetSaleQuote(s.fleet[0]).blocker,/off-book/);
+});
+test('UW10 a paid registrar improves the odds and a successful sale still settles accounts',()=>{
+  const s=prize50(),e=s.fleet[0];
+  s.market.underworld=Ring50.load({trust:{splice:2}},s.day);
+  const alt=roundTrip(s);
+  alt.ringAction('forge',e.id);
+  assert.ok(s.ringAction('inside',e.id).ok);
+  const q=s.getFleetSaleQuote(e);
+  assert.ok(q.audit.chance<alt.getFleetSaleQuote(alt.fleet[0]).audit.chance);
+  const cash=s.company.cash;
+  s.marketRng.int=()=>100;
+  assert.ok(s.sellFleetShip(e.id).ok);
+  assert.equal(s.company.cash,cash+q.cash);
+  assert.equal(s.fleet.length,0);
+  assert.ok(!s.market.underworld.paper);
+  assert.ok(!s.sellFleetShip(e.id).ok);
+});
+test('UW11 titles cannot change hull or survive expiration and corrupt saves drop unknown serials',()=>{
+  const s=prize50(),e=s.fleet[0];
+  s.market.underworld=Ring50.load({trust:{splice:2}},s.day);
+  s.ringAction('forge',e.id);
+  assert.ok(!Ring50.titleCheck(s,{...e,ship:{...e.ship,registry:'OFF-222'}}));
+  s.day+=30;
+  assert.ok(!Ring50.titleCheck(s,e));
+  assert.ok(!Ring50.load(s.market.underworld,s.day).paper);
+  assert.equal(Ring50.load({crate:{id:'prototype',cost:0,from:'hollow-drift',day:1}},1).crate,null);
+});
+test('UW12 patrol checkpoints can take a crate without seizing a declared shipment',()=>{
+  const s=street50();
+  s.ringAction('buy','sensor-suite');
+  s.brokerAction('declare','medicine');
+  Trade.loseGoods(s,1,true);
+  assert.ok(!Ring50.crate(s));
+  assert.ok(Bonded49.aboard(s).cleared);
+});
+
 function brokerFixture49(port='new-canaan',seed=49101){
   const g=newTestGame({seed});
   g.ship.location=port;

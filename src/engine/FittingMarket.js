@@ -19,7 +19,7 @@ export function loadFittings(raw, day) {
   }));
 }
 
-export function moduleOffer(s, id, entry = null) {
+export function moduleOffer(s, id, entry = null, crate = null) {
   const mod = catalog(id);
   if (!mod) return { blocker: 'Unknown module.' };
   const ship = entry?.ship ?? s.ship;
@@ -29,7 +29,8 @@ export function moduleOffer(s, id, entry = null) {
   const clearance = mod.faction && standingWith(s, mod.faction);
   const black = mod.black?.port === port.id;
   const installed = ship.modules?.includes(id);
-  const price = black ? mod.black.price : mod.price;
+  const restored = !!crate && !entry && crate === s.market?.underworld?.crate && crate.id === id;
+  const price = restored ? Math.round(mod.price * .34) : black ? mod.black.price : mod.price;
   const nextStock = (s.shadowFittings[id] ?? -SHADOW_FITTING_RESTOCK) + SHADOW_FITTING_RESTOCK;
   const conflicting = (ship.modules ?? []).find((key) => mod.replaces?.includes(key) || catalog(key)?.replaces?.includes(id));
   const access = mod.tier > 1 && (clearance < mod.clearance || standing < mod.standing)
@@ -48,12 +49,13 @@ export function moduleOffer(s, id, entry = null) {
     resale: Math.round(mod.price * SHIPYARD_RULES.moduleResale), tier: mod.tier ?? 1, family: mod.family };
 }
 
-export function installFitting(s, id, entry = null) {
-  const quote = moduleOffer(s, id, entry);
+export function installFitting(s, id, entry = null, crate = null) {
+  const quote = moduleOffer(s, id, entry, crate);
   if (quote.blocker) return s.say(`Can't install: ${quote.blocker}`, false);
   const mod = MODULES[id];
   const ship = entry?.ship ?? s.ship;
   const view = entry ? s.fleetView(entry) : s;
+  if (crate && crate === s.market?.underworld?.crate && !entry && crate.id === id) s.market.underworld.crate=null;
   s.company.cash -= quote.price;
   s.trackFinance({ otherExpense: quote.price });
   ship.modules = [...(ship.modules ?? []), id];

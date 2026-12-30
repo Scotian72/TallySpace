@@ -2456,3 +2456,14 @@ button.ops-row:hover {border-color:var(--accent)}
 .bond-bid,.bond-note{border-color:#8ed4b0}
 .bond-buttons button{flex:1 1 190px}
 @media(max-width:480px){.bond-options{display:grid;grid-template-columns:1fr 1fr}.bond-options button{font-size:.82rem;padding:.2rem}.bond-desk{padding:.65rem}.bond-contact{font-size:.9rem}}
+
+.ring-desk {border-color:#76573a;border-left-color:#ffc378;background:#121c2c;overflow-wrap:anywhere}
+.ring-desk summary{color:#ffcf8f}
+.ring-desk details{margin:.8rem 0}
+.ring-desk button{margin-block:.2rem}
+.ring-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:.6rem;margin:.65rem 0}
+.ring-grid article{background:#142c40;padding:.65rem;border-top:2px solid #416983}
+.ring-grid article>span{display:flex;justify-content:space-between;gap:.25rem;margin:.25rem 0}
+.ring-grid button{width:100%}
+.ring-grid .bond-contact{font-size:.88rem}
+.ring-desk .utility-sprite,.bond-strip .utility-sprite{flex:0 0 56px}

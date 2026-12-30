@@ -99,8 +99,9 @@ export function lawDay(s) {
 
 // Use the same thresholds for previews and settlement. Law cools daily,
 // and the Patrol boards before a new job adds heat at the destination.
-export function patrolFine(s, stationId, days = 0) {
-  const h = Math.max(0, Math.round((heatOf(s) - LAW.decayPerDay * days) * 100) / 100);
+export function patrolFine(s, stationId, days = 0, extraHeat = 0) {
+  const projected=extraHeat?clamp(heatOf(s)+extraHeat):heatOf(s);
+  const h = Math.max(0, Math.round((projected - LAW.decayPerDay * days) * 100) / 100);
   if (h < LAW.wanted || !systemById[stationId]) return 0;
   const security = s.securityOf?.(stationId) ?? systemById[stationId].security ?? 50;
   return security < LAW.highSecurity ? 0 : Math.round(h * LAW.finePerHeat * (s.ship.contractScale ?? 1));

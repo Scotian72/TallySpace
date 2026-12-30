@@ -1,3 +1,5 @@
+import { crate, lift, wreckPart } from './Underworld.js';
+import { MODULES } from '../data/rules.js';
 import { creditWork } from './CompanyRecord.js';
 import { recoverEquipment } from './FieldEquipment.js';
 import { systemById } from '../data/systems.js';
@@ -116,7 +118,8 @@ function cuts(s, wreck) {
   const odds = Math.max(20, Math.min(94, Math.round(35 + skill * 0.68 + (condition - 70) / 4)));
   return [
     { id: 'lockers', label: 'Clear the equipment lockers', chance: Math.min(96, odds + 16), delay: 0, parts: Math.max(4, Math.floor(wreck.parts * 0.55)), metal: 0 },
-    { id: 'machinery', label: 'Recover machinery and plate', chance: odds, delay: 1, parts: wreck.parts, metal: wreck.metal }
+    { id: 'machinery', label: 'Recover machinery and plate', chance: odds, delay: 1, parts: wreck.parts, metal: wreck.metal },
+    ...(wreck.registered ? [{ id:'serial',label:'Lift stolen '+MODULES[wreckPart(wreck)].name,chance:odds,delay:1,parts:0,metal:0 }] : [])
   ];
 }
 
@@ -146,6 +149,7 @@ function addDelay(s) {
 function blocker(s, wreck, cut) {
   const blocked = siteBlocker(s, wreck);
   if (blocked) return blocked;
+  if(cut.id==='serial'&&(crate(s)||holdFree(s)<4))return 'Needs four free cargo units and no other stolen module.';
   if (holdFree(s) < cut.parts + cut.metal) return `Free ${cut.parts + cut.metal} hold units first.`;
   return moreFuel(s, cut.delay);
 }
@@ -174,7 +178,8 @@ export function recoverWreck(s, id, kind) {
     const engineer = s.getBestCrew('engineering');
     if (engineer) s.grantXp(engineer, cut.delay ? 25 : 12, 'engineering', 'Wreck recovery');
     message = `${wreck.name} yielded ${cut.parts} parts${cut.metal ? ` and ${cut.metal} metals` : ''}.`;
-    message += recoverEquipment(s, wreck, kind);
+    if(kind==='serial')message=lift(s,wreck);
+    else message += recoverEquipment(s, wreck, kind);
   } else {
     const damage = s.ship.applyDamage(cut.delay ? 5 : 2);
     message = `Recovery aboard ${wreck.name} failed. The tow released after ${damage} hull damage.`;
@@ -494,7 +499,7 @@ export function loadSalvageRegistry(raw, day) {
       || !validDay(row.parts, 25) || !validDay(row.metal, 25)) continue;
     const recovery = row.recovered;
     const recovered = recovery && validDay(recovery.day, day) && recovery.day >= row.day && recovery.day <= row.expires
-      && ['lockers', 'machinery', 'tow'].includes(recovery.kind) ? { day: recovery.day, saved: recovery.saved === true, kind: recovery.kind } : null;
+      && ['lockers', 'machinery', 'tow', 'serial'].includes(recovery.kind) ? { day: recovery.day, saved: recovery.saved === true, kind: recovery.kind } : null;
     const kind = Object.hasOwn(labels, row.kind) ? row.kind : null;
     board.sites.push({ id: row.id, name: row.name.slice(0, 70), from: row.from, to: row.to, day: row.day, expires: row.expires,
       registered: kind ? !lawful(kind) : row.registered === true, kind, parts: row.parts, metal: row.metal, recovered,

@@ -2,6 +2,7 @@
 // commodity stack until it is surrendered, cleared for ordinary trade or sold.
 import { addHeat, patrolFine } from './Work.js';
 import { LAW } from '../data/rules.js';
+import { contactCovers,lotResult } from './Underworld.js';
 import * as Trade from './Trade.js';
 import { GOODS, STATION_TRADE } from '../data/trade.js';
 import { SHADOW_PORTS } from '../data/debtRecovery.js';
@@ -77,12 +78,12 @@ function duty(s,a){
   return Math.round(base*(fitted(s,'bonded')?0.6:1)*(kit(s,'seals')?0.9:1)*
     (a.good==='medicine'&&s.ship.design?.frame==='lantern'?0.5:1));
 }
-export function inspection(s,id,a=aboard(s),heat=s.heat??0){
+export function inspection(s,id,a=aboard(s),heat=s.heat??0,when=s.day){
   if(!a||a.cleared||!port(id))return {chance:0,fine:0};
   const black=a.good==='arms',sec=securityOf(s,id);
   const runner=s.activeCrew().some(c=>c.archetype==='Black Market Runner');
   const base=(black?10:1)+sec*(black?0.41:0.26)+Math.min(30,heat*0.42);
-  const reduction=(runner?4:0)+(fitted(s,'baffled')?9:0)+(s.ship.design?.frame==='sprat'?4:0);
+  const reduction=(contactCovers(s,id,when)?18:0)+(runner?4:0)+(fitted(s,'baffled')?9:0)+(s.ship.design?.frame==='sprat'?4:0);
   return {chance:Math.max(black?7:3,Math.min(90,Math.round(base*lawMult(s,id)-reduction))),
     fine:Math.round(a.qty*GOODS[a.good].base*(black?0.9:0.48))};
 }
@@ -95,18 +96,22 @@ function bid(s,id,a,when=s.day,heat=s.heat??0){
   const reason=id===a.from?'Must leave the source port.':
     marketRoute(s,id,a.good)||inputMarket(s,id,a.good)?'Reserved for the public market.':
     stock+a.qty>2000?'Warehouse full.':cash<offer?'Buyer short of '+money(offer-cash)+'.':null;
-  return {id,offer,cash,reason,late,net:offer-a.cost,...inspection(s,id,a,heat)};
+  return {id,offer,cash,reason,late,net:offer-a.cost,...inspection(s,id,a,heat,when)};
 }
-function quoteTrip(s,id,a){
+export function landingCosts(s,id,extraHeat=0){
   const here=s.ship.location;
   const days=s.voyageDaysFor(id,s.laneDays(systemById[here],systemById[id]));
   const running=Math.round((s.dailyWages+Watches.wages(s.ship)+Derelict.partyWages(s))*days+
     s.getVoyageFuel(days)*s.fuelPriceAt(here)+Regions.tollFor(s,here,id)+Robotics.voyageCost(s,days)+
     Watches.rationEstimate(s,s.ship,days)+(s.getProvisionQuote(id,days)?.cost??0));
   // Patrol settles an outstanding wanted fine first. Customs then sees the reduced heat.
-  const patrol=patrolFine(s,id,days);
-  const heat=Math.max(0,(s.heat??0)-LAW.decayPerDay*days-(patrol?LAW.fineHeatDrop:0));
-  return {...bid(s,id,a,s.day+days,heat),days,running,patrol,closed:!s.laneOpen(here,id)};
+  const patrol=patrolFine(s,id,days,extraHeat);
+  const heat=Math.max(0,Math.min(100,(s.heat??0)+extraHeat)-LAW.decayPerDay*days-(patrol?LAW.fineHeatDrop:0));
+  return {days,running,patrol,heat,closed:!s.laneOpen(here,id)};
+}
+function quoteTrip(s,id,a){
+  const leg=landingCosts(s,id);
+  return {...bid(s,id,a,s.day+leg.days,leg.heat),...leg};
 }
 function offerAt(s,g){
   const from=s.ship.location, qty=LOTS[g].qty;
@@ -152,7 +157,7 @@ export function loseLot(s,share,illegalOnly=false){
   if(qty<=0)return null;
   const cost=Math.round(a.cost*qty/a.qty);
   a.qty-=qty;a.cost-=cost;
-  if(!a.qty)book(s).lot=null;
+  if(!a.qty){lotResult(s,a,false);book(s).lot=null;}
   loss(s,cost);
   const account=book(s).accounts;
   account.basis+=cost;
@@ -240,6 +245,7 @@ export function brokerAction(s,action,g){
   st.sold=(st.sold??0)+b.offer;
   st.profit=(st.profit??0)+b.net;
   st.best=Math.max(st.best??0,b.net);
+  lotResult(s,a,true);
   if(!a.cleared)addHeat(s,g==='arms'?10:3,'Off-book sale');
   else if(!b.late&&a.qty===LOTS[g].qty)changeStanding(s,id,1);
   return s.say(note(s,'Delivered '+a.qty+' '+LOTS[g].name+' to '+systemById[id].short+' · '+money(b.offer)+' paid · '+money(b.net)+' margin before travel.'));

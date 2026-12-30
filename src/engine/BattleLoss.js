@@ -1,5 +1,6 @@
 // Battle damage is settled after the volley and the formation's after-action
 // report. A disabled ship may survive. A breached hull cannot be repaired.
+import { lose as loseCrate } from './Underworld.js';
 import { loseLot } from './BondedTrade.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import { SKIFF } from '../data/derelict.js';
@@ -46,6 +47,8 @@ function loseFlagship(s, from, to) {
     s.finishContract(old.activeContract, 'FAILURE');
   }
   old.travelPlan = null;
+  loseCrate(s);
+  if(s.market.underworld)s.market.underworld.tip=null;
   if(s.market.broker?.lot)loseLot(s,1);
   s.market.hold = {};
   s.mining.hand = null;

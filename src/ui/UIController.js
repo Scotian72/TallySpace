@@ -74,6 +74,7 @@ import { avatar, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile,
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { designYardBlocker, hullClearance } from '../engine/Shipyard.js';
 import { renderAssets } from './AssetsPanel.js';
+import { ringPanel,crateNotice } from './UnderworldUI.js';
 import { brokerPanel,cargoNotice } from './BrokerUI.js';
 import { breakEven } from '../engine/FrontierAccounts.js';
 import { COLONY_RULES as landingRules } from '../data/frontierColony.js';
@@ -1916,7 +1917,7 @@ export default class UIController {
             ? `Delivery to ${systemById[wreck.tow.yard.port].short} on day ${s.day + wreck.tow.yard.days}. Company tugs can also collect it from Tug dispatch.`
             : `${wreck.tow.chance}% · adds one day · title fee at port`))}</span></p>` : ''}
         ${!wreck.recovered ? wreck.cuts.map((cut) => `<p><button type="button" class="btn-secondary" data-action="wreck-recover" data-arg="${wreck.id}|${cut.id}" ${s.guard() || cut.blocker ? 'disabled' : ''}>${esc(wreck.capture && cut.id === 'machinery' ? 'Strip cutter for parts and metals' : cut.label)}</button>
-          <span class="subtext">${cut.blocker ? esc(cut.blocker) : `${cut.chance}% · ${cut.parts} parts${cut.metal ? ` + ${cut.metal} metals` : ''}${cut.delay ? ' · adds one day' : ''} · failure −${cut.delay ? 5 : 2} hull. On success · ${CACHE_ODDS[cut.id].standard}% standard gear, ${CACHE_ODDS[cut.id].rare}% rare gear.`}</span></p>`).join('') : ''}
+          <span class="subtext">${cut.blocker ? esc(cut.blocker) : cut.id==='serial'?`${cut.chance}% · one day · +13 heat · four cargo units · failure costs 5 hull. Fence the crate or pay restitution to fit it.`:`${cut.chance}% · ${cut.parts} parts${cut.metal ? ` + ${cut.metal} metals` : ''}${cut.delay ? ' · adds one day' : ''} · failure −${cut.delay ? 5 : 2} hull. On success · ${CACHE_ODDS[cut.id].standard}% standard gear, ${CACHE_ODDS[cut.id].rare}% rare gear.`}</span></p>`).join('') : ''}
       </details>`).join('')}
     </section>`;
   }
@@ -2725,7 +2726,7 @@ export default class UIController {
     </section>` : '';
     const recent = s.company.eventLog.slice(0, 8).map((line) => `<li>${esc(line)}</li>`).join('');
     this.el('panel-bridge').innerHTML = `
-      ${cargoNotice(s,esc)}
+      ${cargoNotice(s,esc)}${crateNotice(s,esc)}
       ${s.comms.enabled || s.fleet.length || s.outposts.project ? `<nav class="controls ops-links" aria-label="Bridge sections">
         ${mailShortcut(s,esc)}
         <button class="btn-secondary" data-action="hq-jump" data-arg="bridge-navigation">Region map ↓</button>
@@ -5186,6 +5187,7 @@ export default class UIController {
         ${sale.laidOff ? sale.laidOff + ' sign off. Severance ' + money(sale.severance) + '.' : ''}
         ${sale.unpaidSeverance ? money(sale.unpaidSeverance) + ' remains owed.' : ''}</p>
       <p class="subtext">Daily payroll reduction ${money(sale.payrollSaving)}.${sale.supportReleased ? ' Support contracts ending: ' + sale.supportReleased + '.' : ''}${sale.toLender && sale.toLender < s.loan.balance ? ` Weekly payment stays at ${money(s.loan.weeklyPayment)}.` : ''}</p>
+      ${sale.audit? `<p class="warning">Counterfeit title · valid through day ${sale.audit.expires}. Confirming triggers a registry check. ${sale.audit.chance}% risk of rejection, a ${money(sale.audit.fine)} fine and 28 heat. If caught, ship and crew stay with you. A sale adds 12 heat.</p>`:''}
       ${sale.blocker ? `<p class="warning">${esc(sale.blocker)}</p>` : ''}
       ${reviewing ? `<div class="controls">
           <button type="button" class="btn-secondary" data-action="hq-cancel-sale" data-arg="${esc(id)}">Keep ship</button>
@@ -5676,6 +5678,7 @@ export default class UIController {
         ${group || onEarnedRoute ? '' : `<button type="button" class="btn-secondary" data-action="show-on-chart" data-arg="${esc(e.id)}" data-region="${esc(systemById[ship.travelPlan?.to ?? ship.location].region)}">Send from chart</button>`}
         <button type="button" class="btn-ghost btn-ghost--danger" data-action="hq-review-sale" data-arg="${esc(e.id)}" ${sale.blocker ? `disabled title="${esc(sale.blocker)}"` : ''}>Review sale (${money(sale.value)})</button>
       </div>
+      ${sale.audit?`<p class="warning">False title · day ${sale.audit.expires} expiry · ${sale.audit.chance}% rejection risk.</p>`:''}
       ${sale.blocker && docked ? `<p class="subtext">${esc(sale.blocker)}</p>` : ''}
       ${this.shipWorkOffers(s, e)}
 
@@ -5960,6 +5963,7 @@ export default class UIController {
     const fillPct = v.capacity ? (v.used / v.capacity) * 100 : 0;
     this.el('panel-market').innerHTML = `
       ${brokerPanel(s,this.brokerGood,this.el('broker-desk')?.open,esc)}
+      ${ringPanel(s,this.el('ring-desk')?.open,esc)}
       ${processingPanel(s,esc,id=>this.el(id)?.open)}
       ${this.industryPanel(s)}
       ${s.getMiningCargo() ? this.miningPanel(s, s.region, true) || '<p class="panel">Your assayed ore has a buyer in the region where you mined it.</p>' : ''}
