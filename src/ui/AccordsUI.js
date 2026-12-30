@@ -1,6 +1,6 @@
 import {watchPanel} from './AccordDutyUI.js';
-import {notices,terms} from '../engine/Accords.js';
-import {SUPPLY_LINES,ACCORDS} from '../data/accords.js';
+import {notices,terms,negotiation} from '../engine/Accords.js';
+import {SUPPLY_LINES,ACCORDS,pickupThrough} from '../data/accords.js';
 import {COMPANY_BY_ID as firms} from '../data/companies.js';
 import {systemById} from '../data/systems.js';
 import {FACTIONS} from '../data/factions.js';
@@ -42,6 +42,26 @@ export function accordsPanel(s,opened,esc,mark,chip){
   const frozen=s.guard()||s.ship.travelPlan||s.currentSystem.wild;
   const button=(op,id,text,blocked=false)=>'<button type="button" data-action="accord" data-arg="'+op+'|'+id+'" '+(frozen||blocked?'disabled':'')+'>'+esc(text)+'</button>';
   const details=(id,text,body,force=false)=>'<details id="accord-'+id+'" '+(opened('accord-'+id)||force?'open':'')+'><summary>'+text+'</summary>'+body+'</details>';
+  function bargaining(id){
+    const n=negotiation(s),p=n.current;
+    const current='<small>Current rate · '+gt(n.pay)+' per lot'+(p.rate?' · +'+p.rate+'%':'')+
+      (p.fuel?' · includes '+gt(n.fuel)+' fuel today':'')+' · '+p.window+' days to collect</small>';
+    if(n.blocker||!n.options.length)return current+'<small>'+esc(n.blocker||'All concessions secured.')+'</small>';
+    const other=name(ACCORDS[id].rival);
+    const offers=n.options.map(x=>{
+      const title=[x.rate>p.rate?'Rate +'+x.rate+'%':'',x.fuel&&!p.fuel?'Fuel surcharge':'',x.window>p.window?'11 days':''].filter(Boolean).join(' · ');
+      const odds='<small><span>'+x.accept+'% accept</span> · '+(100-x.accept-x.lose)+'% keep terms · <strong>'+x.lose+'% lose</strong></small>';
+      return '<div class="accord-offer"><b>'+title+'</b><div>'+gt(x.pay)+' · '+(x.extra?'+'+gt(x.extra):'same rate')+'</div><div>Cash covers '+x.funded+'/'+n.left+' lots</div>'+odds+
+        (x.short?'<small>Would breach buyer reserve.</small>':x.thin?'<small>Buyer has little cash to spare.</small>':'')+
+        button('ask',id+'|'+x.key+'|'+d.open,'Propose '+title)+'</div>';
+    }).join('');
+    return current+details('terms','Renegotiate supply terms',
+      '<p>One proposal per pickup</p><small>Buyer cash covers '+n.funded+'/'+n.left+' remaining lots today. This excludes future sales and expenses. New terms last through day '+(d.until-1)+'. A refusal can leave your terms intact'+
+      (n.competition?' or give '+other+' every remaining pickup.':' · '+other+' cannot cover this lane today.')+'</small>'+
+      '<small>'+esc(n.speaker?.name??'No negotiator')+' · +'+(2*n.bonus)+' points to acceptance. Trust and standing help. Strikes hurt.</small>'+
+      '<div class="accord-bids">'+offers+'</div>'+
+      '<small>Rates replace earlier raises. Fuel pays two units per lane day at pickup prices ('+gt(n.index)+' per unit today), capped at 200 GT per unit and 12% of the original rate. Pickup dates stay 14 days apart. Close to keep your terms.</small>');
+  }
   function card({id}){
     const q=terms(s,id),{l,f}=q,firm=firms[id],to=firm.home;
     const held=s.market.hold[l.good]?.qty??0;
@@ -50,12 +70,13 @@ export function accordsPanel(s,opened,esc,mark,chip){
       <div class="accord-flow">${plot(l.from)}${plot(to)}</div>`;
     const ledger=`<small>${gt(q.balance)} buyer cash · ${q.b.won} delivered · ${q.b.missed} missed · ${q.b.trust}/8 trust</small>`;
     const deal=q.bonus?`<div class="bond-note"><b>Exclusive through day ${d.until-1}</b>
-      <small>Next pickup ${d.open>=d.until?'none this term':'day '+d.open+'–'+(d.open+6)} · ${d.strikes}/2 strikes. Two missed pickups or failed orders end the agreement.</small>
+      <small>Next pickup ${d.open>=d.until?'none this term':'day '+d.open+'–'+pickupThrough(d)} · ${d.strikes}/2 strikes. Two missed pickups or failed orders end the agreement.</small>
+      ${bargaining(id)}
       ${details('quit-'+id,'End agreement',button('exit',id,'Leave · −1 trust, −2 standing'))}</div>`:
-      !a.watch&&!a.deal&&!a.order?`<small>Exclusive rate · ${gt(q.premium)}. Six pickups over 84 days. Seven days to collect each lot. Two strikes end the deal. You can still take ordinary jobs.</small>
+      !q.b.award&&!a.watch&&!a.deal&&!a.order?`<small>Exclusive rate · ${gt(q.premium)}. Six pickups over 84 days. Seven days to collect each lot. Two strikes end the deal. You can still take ordinary jobs.</small>
       ${q.offer?'<small>'+esc(q.offer)+'</small>':button('sign',id,'Sign exclusive agreement')}`:'';
     const heldUp=q.active&&o.delay>s.day;
-    const job=a.watch&&!q.active?'<small>'+esc(a.watch.cover?.name??a.watch.ship)+' handles collections and deliveries. Release the ship to resume manual work.</small>':q.active?`<div class="bond-note"><b>${gt(o.pay)} reserved · due day ${o.due}</b>
+    const job=q.b.award?'<small>Reopens day '+q.b.award+'.</small>':a.watch&&!q.active?'<small>'+esc(a.watch.cover?.name??a.watch.ship)+' handles collections and deliveries. Release the ship to resume manual work.</small>':q.active?`<div class="bond-note"><b>${gt(o.pay)} reserved · due day ${o.due}</b>
       <small>${o.carrier?l.qty:held}/${l.qty} aboard · paid ${gt(o.cost)} at loading. ${o.carrier?esc(a.watch.cover?.name??a.watch.ship)+' is responsible for delivery.':'Replace sold or lost units before delivery.'}</small>
       ${heldUp?`<strong>Disputed manifest</strong><small>${name(l.rival)} challenged the paperwork. Wait until day ${o.delay}, pay for inspection or appeal.</small>
       ${button('appeal',id,'Appeal · 1 influence',q.influence<1)}${button('inspect',id,'Expedite · 1,200 GT',s.company.cash<1200)}`:o.carrier?'':button('deliver',id,'Deliver at '+port(to),here!==to||held<l.qty)}
@@ -69,7 +90,7 @@ export function accordsPanel(s,opened,esc,mark,chip){
         <span>Estimated margin <b>${gt(q.projected)}</b></span></div>
         <small>One way. Includes fuel already aboard. Budget separately for the return, delays and debt. ${q.bonus?q.risk+'% chance of a paperwork challenge.':''}</small>
         ${q.block?'<small>'+esc(q.block)+'</small>':button('load',id,'Buy & load · '+gt(q.cost))}
-        ${!r&&!o&&q.available<=s.day&&(!d||q.bonus)&&!q.rivalBlock?button('pass',id,'Pass to '+name(l.rival)+(q.bonus?' · strike':'')):''}`:
+        ${!q.b.award&&!r&&!o&&q.available<=s.day&&(!d||q.bonus)&&!q.rivalBlock?button('pass',id,'Pass to '+name(l.rival)+(q.bonus?' · strike':'')):''}`:
       '<small>Load at '+port(l.from)+' for '+gt(q.pay)+'.</small>';
     const rival=q.bonus?details('rival-'+id,'Competition · '+name(l.rival),`
        <small>${gt(q.rivalCash)} cash · ${q.rivalBlock||'Can compete for missed orders and challenge your manifests.'}</small>
@@ -102,10 +123,15 @@ export function accordsPanel(s,opened,esc,mark,chip){
     ${frozen?'<small>Dock and clear pending decisions to negotiate.</small>':''}
     ${r?'<p>'+name(ACCORDS[r.id].rival)+' is hauling for '+name(r.id)+' · ETA day '+r.due+'.</p>':''}
     ${a.sanction?'<p>Embargo on '+name(a.sanction.target)+' through day '+(a.sanction.until-1)+'.</p>':''}
+    ${SUPPLY_LINES.filter(l=>a.lines[l.id]?.award).map(l=>{
+      const line=a.lines[l.id];
+      return '<div class="bond-note"><b>'+name(l.id)+' chose '+name(l.rival)+'</b><small>Exclusive through day '+(line.award-1)+
+        (line.next<line.award?' · next pickup from day '+line.next:' · no further pickups')+'. You can serve another buyer.</small></div>';
+    }).join('')}
     ${watchPanel(s,esc,details)}
     <div class="ring-grid accord-grid">${visible.map(card).join('')}</div>
     ${details('list','Supply directory · '+known.length+' known lanes',known.map(l=>'<div class="accord-route">'+plot(l.from)+'<div>'+name(l.id)+'<small>'+l.qty+' '+GOODS[l.good].short+' → '+port(firms[l.id].home)+'</small></div></div>').join(''))}
     ${details('defence','Mutual defence'+(b?' · '+FACTIONS[b.id].label:''),treaty,!!b?.due)}
-    ${details('books','Order ledger','<p>Received '+gt(a.receipts)+' · purchased '+gt(a.cost)+' · fees and aid '+gt(a.fees)+'. Travel, automatic guards and open cargo value are separate.</p>'+a.reports.map(t=>'<small>'+esc(t)+'</small>').join(''))}
+    ${details('books','Order ledger','<p>Proposals · '+a.accepted+' accepted · '+a.refused+' refused · '+a.lost+' lost to rivals. Extra pay received '+gt(a.supplements)+'.</p><p>Received '+gt(a.receipts)+' · purchased '+gt(a.cost)+' · fees and aid '+gt(a.fees)+'. Travel, automatic guards and open cargo value are separate.</p>'+a.reports.map(t=>'<small>'+esc(t)+'</small>').join(''))}
   </details>`;
 }

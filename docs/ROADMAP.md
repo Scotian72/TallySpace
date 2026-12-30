@@ -4,9 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.56)
+## 1. Where things stand (v3.7.57)
 
-[Temporary relief and subcontracting](SUPPLY-COVER.md) can protect a supply agreement through an overhaul. Next, test negotiating a delayed pickup with a buyer who has enough stock to wait. A desperate plant could decline or call a competitor.
+[Temporary relief and subcontracting](SUPPLY-COVER.md) can protect a supply agreement through an overhaul. [Renegotiation](RENEGOTIATION.md) lets buyers accept better rates, fuel allowances and longer pickups, refuse or switch carriers. Next, compare alternative assignments for a displaced ship against keeping it at berth.
 
 [Route reviews](ROUTE-REVIEWS.md) put trouble in the HQ decision queue. Captains can carry spare freight and propose a single replacement contract.
 

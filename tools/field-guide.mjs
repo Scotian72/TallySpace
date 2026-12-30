@@ -28,6 +28,9 @@ const chapters = [
   ['Captains','assign54','Put the skiff to work','Sign an exclusive agreement and open Assign a captain. Compare the ship’s costs with the guaranteed payment. A costly ship can need more return freight than the market has. Bring a crewed ship to either end of the lane.'],
   ['Limits','active54','Control the cost of an assignment','Set a departure ceiling, a repair threshold and a 28-day allowance. Leave enough cash to buy the next load. A captain can wait for funds and lose the pickup window. Release on arrival lets the current leg finish.'],
   ['Results','result54','What did this ship earn?','Open Last assignment. A full tank at the start can hide a loss. The last line prices the missing fuel at the pickup port. In this run five paid returns helped Juniper Vale earn 4,991 GT after fuel replacement.'],
+  ['Terms','asks1280x57','Is the buyer good for it?','In Market → Commercial relations, open Renegotiate supply terms. Compare the number of pickups covered by current cash before asking. Here the buyer could pay for all six at +10%, but only five with the fuel and time package. Closing this panel keeps the current agreement.'],
+  ['Raise','accepted390x57','Check the rate after signing','This buyer accepted 5,966 GT for each lot. The one-way estimate includes cargo, fuel and berth costs. Check the captain’s round trip before assigning a ship. Only delivered cargo earns the extra money.'],
+  ['Rival','receipt390x57','Who got the work?','The buyer can refuse and stay with you or give the remaining pickups to a competitor. Here Vesta collected on day 109 and delivered on day 111. Rival payments stay off your books. Find your captain another paying job.'],
   ['Relief','choice56','Can the regular ship make it?','Select Cover one pickup in Commercial relations. Compare the earliest pickup to the deadline. Order an overhaul within the repair budget. A relief ship needs its own captain and a berth at the pickup port.'],
   ['Handoff','relief56','Send the other ship','The regular ship keeps its assignment while the relief crew works one round trip. Choose whether relief stays on hold or returns to independent work. Long Harbor delivered in this run but crew and fuel costs put the trip in the red.'],
   ['Hire','delivered56','What did the carrier make you?','Stock and the freight fee come out at loading. Vesta earned the company 1,571 GT on delivery here. The assignment ledger also includes the regular ship’s overhead and overhaul.'],
@@ -89,7 +92,7 @@ function framePage(id) {
 export function fieldGuide() {
   const gameStyles=fs.readFileSync('style.css','utf8').split('\n').filter(line=>/^\.keel-|^\.deck-bay |^\.fit-icon/.test(line)).join('\n');
   const pages=chapters.map(([label,id,title,text])=>{
-    const folder=id.endsWith('56')?'cover56':id.endsWith('55')?'reviews55':id.endsWith('54')?'captains54':id.endsWith('53')?'accords53':id.endsWith('52')?'diplomacy52':id.endsWith('51')?'networks51':id.endsWith('50')?'underground50':id.endsWith('49')?'drydock49':'drydock48';
+    const folder=id.endsWith('57')?'terms57':id.endsWith('56')?'cover56':id.endsWith('55')?'reviews55':id.endsWith('54')?'captains54':id.endsWith('53')?'accords53':id.endsWith('52')?'diplomacy52':id.endsWith('51')?'networks51':id.endsWith('50')?'underground50':id.endsWith('49')?'drydock49':'drydock48';
     const bytes=fs.readFileSync('docs/'+folder+'/'+id+'.png').toString('base64');
     return `<article class="page" hidden><h2>${esc(title)}</h2><p>${esc(text)}</p><img class="sheet" src="data:image/png;base64,${bytes}" alt="${esc(label)} reference"></article>`;
   });

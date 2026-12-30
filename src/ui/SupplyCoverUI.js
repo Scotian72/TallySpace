@@ -2,7 +2,7 @@ import * as Cover from '../engine/SupplyCover.js';
 import {hullService} from '../engine/HullLifecycle.js';
 import {forecast,reserveFor} from '../engine/AccordDuty.js';
 import {fundsToday} from '../engine/Fleet.js';
-import {ACCORDS,TERMS} from '../data/accords.js';
+import {ACCORDS,pickupThrough} from '../data/accords.js';
 import {systemById} from '../data/systems.js';
 import {formatTallies as gt} from '../currency.js';
 import {avatar} from './art.js';
@@ -30,7 +30,7 @@ export function coverage(s,w,e,cmd,esc,details){
   }else if(ready){
     const ships=s.fleet.filter(x=>x!==e);
     const offers=Cover.bids(s,w);
-    const due=d.open+TERMS.window-1;
+    const due=pickupThrough(d);
     const eta=Cover.pickupDay(s,e,work?.readyDay??s.day+1);
     const after=!work&&!service.blocker?Cover.pickupDay(s,e,s.day+service.days):null;
     const timing=eta===null?'The return lane is closed.':eta>due?

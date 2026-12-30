@@ -4,7 +4,7 @@ import {wages as watchPay} from './ShipCompanies.js';
 import * as Fleet from './Fleet.js';
 import * as Cover from './SupplyCover.js';
 import * as Accords from './Accords.js';
-import {ACCORDS,TERMS} from '../data/accords.js';
+import {ACCORDS,TERMS,pickupThrough} from '../data/accords.js';
 import {COMPANY_BY_ID as firms} from '../data/companies.js';
 import {GOODS,STATION_TRADE} from '../data/trade.js';
 import {systemById,laneDays} from '../data/systems.js';
@@ -71,7 +71,7 @@ export function forecast(s,e,l,relief=false){
   const berth=(cycle-out-back-1)*s.getFleetDockFee(from)+s.getFleetDockFee(to);
   const fuel=view.getVoyageFuel(out)*s.fuelPriceAt(from)+view.getVoyageFuel(back)*s.fuelPriceAt(to);
   const stock=quote(s,from,l.good,l.qty,'buy').total;
-  return {cycle,wages,fuel,stock,berth,margin:Accords.price(l,true)-wages-stock-fuel-berth};
+  return {cycle,wages,fuel,stock,berth,margin:Accords.contractPay(s,l)-wages-stock-fuel-berth};
 }
 export function snapshot(s,w,e){
   if(!e)return;
@@ -157,7 +157,7 @@ export function review(s){
     margin<=-daily*next.cycle?'I recommend withdrawing. Another cycle could cost more than staying docked.':
     'This lane is losing money. I’d secure other work before withdrawing.';
   return {title,advice,stalled,wait,daily,result,projected,margin,
-    alert:!(w.snooze>s.day),deadline:d.open+TERMS.window-1};
+    alert:!(w.snooze>s.day),deadline:pickupThrough(d)};
 }
 export function alternative(s){
   const w=s.accords.watch;
@@ -347,7 +347,7 @@ export function run(s,e,view){
     if(a.rival?.id===w.id)return hold('Waiting for the replacement shipment to arrive.');
     if(!companyCanPost(s,w.id,'Freight'))return hold('Buyer has suspended freight orders.');
     if(standingWith(s,ownerOf(s,to))<25)return hold('We need 25 faction standing to collect.');
-    const short=Accords.price(l,true)+TERMS.reserve-s.firmBooks[w.id].cash;
+    const short=Accords.contractPay(s,l)+TERMS.reserve-s.firmBooks[w.id].cash;
     if(short>0)return hold('Buyer needs '+gt(short)+' more to fund the lot and keep its reserve.');
     if(s.market.stations[here][l.good].stock<l.qty)return hold('Source short of '+GOODS[l.good].short+'.');
   }

@@ -2485,6 +2485,13 @@ button.ops-row:hover {border-color:var(--accent)}
 #accord-desk button{min-height:44px;white-space:normal}
 .accord-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}
 .accord-grid article{min-width:0}
+.accord-bids{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:.55rem;font-variant-numeric:tabular-nums}
+.accord-offer{display:flex;flex-direction:column;padding:.65rem;gap:.22rem;background:#091b2e;border:1px solid #355368;border-left:3px solid #66cfc6;color:#cbe5f6}
+.accord-offer button{margin:auto 0 0}
+#accord-terms small{font-size:.88rem;color:#c0d8e9}
+@media(min-width:1080px){.accord-bids{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.accord-offer span{color:#92edbd}
+.accord-offer strong{color:#ffad95}
 .accord-mill{width:100%;max-width:432px;display:block;margin:.4rem auto}
 .accord-flow,.accord-total span,.accord-route{display:flex;justify-content:space-between;align-items:center;gap:.45rem}
 .accord-flow{color:#b6ebfa;font-size:.9rem}

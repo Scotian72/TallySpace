@@ -136,6 +136,9 @@ export function runInvariantChecks(ctx) {
     checkService(session, failures);
     const trade=session.accords;
     if(trade){
+      if(Object.entries(trade.lines).some(([id,b])=>b.award&&(trade.deal?.id===id||trade.order?.id===id||b.award<=session.day||b.next>b.award)))
+        failures.push('Conflicting rival award');
+      if(trade.supplements<0||trade.supplements>trade.receipts)failures.push('Invalid supply supplements');
       if(trade.order&&(trade.order.due<session.day||trade.order.pay<=0||trade.rival?.id===trade.order.id))
         failures.push('Invalid company shipment');
       if(trade.deal&&(trade.deal.strikes>=2||trade.deal.until<=session.day||trade.order&&trade.order.id!==trade.deal.id))

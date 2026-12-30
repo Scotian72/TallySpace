@@ -1,3 +1,4 @@
+import {pickupThrough} from '../data/accords.js';
 import {review as supplyReview} from './AccordDuty.js';
 import { FLEET_JOBS } from '../data/fleetCommand.js';
 import { resourceDesk, careerOptions } from './ResourceDesk.js';
@@ -131,7 +132,7 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
   const w=s.accords?.watch,deal=s.accords?.deal;
   const yard=w&&s.getFleetShip(w.entry)?.ship.yardWork;
   if(yard&&deal&&deal.open<deal.until&&!w.cover&&!s.accords.order)
-    add('decision',w.ship+' · in the yard until day '+yard.readyDay,deal.open+6,
+    add('decision',w.ship+' · in the yard until day '+yard.readyDay,pickupThrough(deal),
       'Use another ship or hire a carrier for this collection.','Review cover',{tab:'market',anchor:'accord-desk'});
   const lane=supplyReview(s);
   if(lane?.alert)add('decision',s.accords.watch.ship+' · '+lane.title,lane.deadline,

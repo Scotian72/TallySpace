@@ -1,3 +1,5 @@
+import {bargain,practice} from './Professions.js';
+import {schedule,SCHEDULES,pickupThrough} from '../data/accords.js';
 import * as Duty from './AccordDuty.js';
 import {SUPPLY_LINES, ACCORDS, TERMS as T} from '../data/accords.js';
 import {GOODS} from '../data/trade.js';
@@ -25,7 +27,7 @@ const opponents=new Set(SUPPLY_LINES.map(l=>l.rival));
 const clear=(s,id)=>companyCanPost(s,id,'Freight');
 export function initial(){
   return {watch:null,lastWatch:null,lines:{},influence:{},order:null,rival:null,deal:null,defence:null,sanction:null,
-    sabotage:0,receipts:0,cost:0,fees:0,reports:[]};
+    accepted:0,refused:0,lost:0,supplements:0,sabotage:0,receipts:0,cost:0,fees:0,reports:[]};
 }
 export function load(raw,s){
   const a=initial(),day=s.day;
@@ -35,15 +37,19 @@ export function load(raw,s){
     const b=raw.lines?.[id];
     if(b)a.lines[id]={won:nat(b.won,day)?b.won:0,missed:nat(b.missed,day)?b.missed:0,
       next:nat(b.next,day+T.period)?b.next:0,trust:nat(b.trust,8)?b.trust:0};
+    if(future(b?.award,T.duration+T.period)&&a.lines[id].next<=b.award)a.lines[id].award=b.award;
   }
   for(const id of FACTION_IDS)if(nat(raw.influence?.[id],12))a.influence[id]=raw.influence[id];
-  for(const field of ['receipts','fees','cost'])if(nat(raw[field]))a[field]=raw[field];
+  for(const field of ['receipts','fees','cost','accepted','refused','lost','supplements'])if(nat(raw[field]))a[field]=raw[field];
   const d=raw.deal,o=raw.order,r=raw.rival,b=raw.defence,x=raw.sanction;
-  if(valid(d?.id)&&future(d.until,T.duration+T.period)&&nat(d.open,d.until)&&d.open>day-T.window&&nat(d.strikes,1))
+  if(valid(d?.id)&&future(d.until,T.duration+T.period)&&nat(d.open,d.until)&&d.open>day-schedule(d).window&&nat(d.strikes,1)&&!a.lines[d.id]?.award){
     a.deal={id:d.id,until:d.until,open:d.open,strikes:d.strikes};
-  const funded=q=>valid(q?.id)&&[price(ACCORDS[q.id],true),price(ACCORDS[q.id],false)].includes(q.pay)&&nat(q.cost,18000)&&q.cost>0;
-  if(funded(o)&&nat(o.due,day+24)&&o.due>=day&&(!a.deal||a.deal.id===o.id))
+    if(d.plan===schedule(d).key)a.deal.plan=d.plan;
+    if(d.asked===d.open)a.deal.asked=d.asked;
+  }
+  if(validTicket(o)&&!a.lines[o.id]?.award&&nat(o.due,day+24)&&o.due>=day&&(!a.deal||a.deal.id===o.id))
     a.order={id:o.id,pay:o.pay,cost:o.cost,due:o.due,delay:nat(o.delay,o.due+3)?o.delay:0};
+  if(a.order&&o.plan){a.order.plan=o.plan;a.order.index=o.index;}
   a.watch=Duty.read(raw.watch,s,true);
   a.lastWatch=Duty.read(raw.lastWatch,s,false);
   if(a.watch&&a.deal&&a.watch.id!==a.deal.id)a.watch=null;
@@ -56,7 +62,7 @@ export function load(raw,s){
     if((a.watch?.cover?.entry??a.watch?.entry)===o.carrier&&a.watch.id===o.id)a.order.carrier=o.carrier;
     else a.order=null;
   }
-  if(funded(r)&&r.pay===price(ACCORDS[r.id],false)&&future(r.due,24)&&r.id!==a.order?.id)
+  if(validTicket(r)&&!r.plan&&r.pay===price(ACCORDS[r.id],false)&&future(r.due,24)&&r.id!==a.order?.id)
     a.rival={id:r.id,pay:r.pay,cost:r.cost,due:r.due};
   if(FACTION_IDS.includes(x?.sponsor)&&opponents.has(x.target)&&future(x.until,28))
     a.sanction={sponsor:x.sponsor,target:x.target,until:x.until};
@@ -85,6 +91,93 @@ function grant(s,f,n){
 }
 export function price(l,premium){
   return Math.round((2250+l.qty*GOODS[l.good].base*1.38)*(premium?1.28:1));
+}
+// Index the allowance to a standard two units per lane day, independent
+// of the ship, its tank and any detours. Freeze the index only at loading.
+function payout(l,p,index){
+  const base=price(l,true);
+  const days=Math.max(2,laneDays(systemById[l.from],systemById[home(l.id)]));
+  const fuel=p.fuel?Math.min(Math.floor(base*.12),2*days*index):0;
+  return {pay:base+Math.round(base*p.rate/100)+fuel,fuel};
+}
+const indexAt=(s,l)=>Math.min(200,s.fuelPriceAt(l.from));
+export function contractPay(s,l){
+  const d=s.accords.deal;
+  return payout(l,schedule(d?.id===l.id?d:null),indexAt(s,l)).pay;
+}
+function validTicket(o){
+  if(!valid(o?.id)||!nat(o.cost,18000)||!o.cost)return false;
+  if(!o.plan)return [true,false].some(p=>o.pay===price(ACCORDS[o.id],p));
+  const p=schedule(o);
+  return p.key===o.plan&&nat(o.index,200)&&o.pay===payout(ACCORDS[o.id],p,o.index).pay;
+}
+
+export function negotiation(s){
+  const a=s.accords,d=a.deal;
+  if(!d)return null;
+  const {id}=d,l=ACCORDS[id],book=s.firmBooks[id],line=a.lines[id]??empty();
+  const current=schedule(d),index=indexAt(s,l),now=payout(l,current,index);
+  const crew=s.activeCrew(),{speaker,bonus}=bargain(crew,crew.includes(s.ship.captain)?s.ship.captain:null);
+  const standing=standingWith(s,owner(s,id));
+  const blocker=d.open>=d.until?'All pickups are booked.':
+    a.order||a.watch?.cover?'Clear the shipment or relief booking first.':
+    d.asked===d.open?'Already negotiated this pickup. Try again after collection.':
+    !clear(s,id)||standing<25?'Freight suspended or standing below 25.':null;
+  const competition=!!canReplace(s,l);
+  const left=Math.ceil((d.until-d.open)/T.period);
+  const funded=pay=>Math.min(left,Math.max(0,Math.floor((book.cash-T.reserve)/pay)));
+  const options=[];
+  for(const p of SCHEDULES){
+    if(p.rate<current.rate||p.window<current.window||!p.fuel&&current.fuel||p===current)continue;
+    const raise=p.rate-current.rate,fuel=p.fuel&&!current.fuel,flex=p.window>current.window;
+    // Single concessions and a full package. Further rounds can add individual clauses.
+    if(Number(!!raise)+Number(fuel)+Number(flex)>1&&!(p.fuel&&p.window>T.window&&p.rate))continue;
+    const offer=payout(l,p,index),extra=offer.pay-now.pay;
+    const pressure=Math.round(100*extra/price(l,true))+(flex?7:0);
+    const thin=book.cash<T.reserve+offer.pay*3;
+    const leverage=(line.trust-2)*4+Math.floor((standing-35)/3)+bonus*2-d.strikes*15;
+    const short=book.cash<T.reserve+offer.pay;
+    const accept=short?0:Math.min(95,Math.max(5,84+leverage-2*pressure-(thin?18:0)-(competition?6:0)));
+    const lose=competition?Math.min(100-accept,Math.max(2,Math.round(pressure*1.35)-6-Math.floor(leverage/2)+(thin?10:0))):0;
+    options.push({...p,...offer,funded:funded(offer.pay),extra,accept,lose,short,thin});
+  }
+  return {current,...now,left,funded:funded(now.pay),index,speaker,bonus,blocker,competition,options};
+}
+function renegotiate(s,id,key,open){
+  const a=s.accords,d=a.deal,n=negotiation(s);
+  const p=n?.options.find(x=>x.key===key);
+  if(!p||d.id!==id||String(d.open)!==open||n.blocker)return s.say(n?.blocker||'Review the current pickup and terms.',false);
+  const line=record(s,id);
+  // A buyer's disposition is stable across save/load and alternative proposals.
+  const roll=pick(s,'terms/'+id+'/'+d.open);
+  d.asked=d.open;
+  if(n.speaker)practice(n.speaker,'negotiation',4);
+  let message;
+  if(roll<p.accept){
+    d.plan=p.key;a.accepted++;
+    message='Accepted · '+gt(p.pay)+(p.fuel?' at today’s fuel price':' per lot')+' · '+p.window+' days to collect. Term unchanged.';
+  }else if(roll>=100-p.lose){
+    line.award=d.until;line.next=d.open;a.deal=null;a.lost++;
+    const l=ACCORDS[id];
+    Duty.reconcile(s);
+    serviceAward(s,l,line);
+    message='Refused · '+label(l.rival)+' won the remaining pickups through day '+(d.until-1)+'.';
+  }else{
+    a.refused++;
+    message='Refused · your current terms stand. '+(p.short?'The higher price would breach the buyer’s reserve.':'No strike.');
+  }
+  return s.say(note(s,label(id)+' · '+message));
+}
+function serviceAward(s,l,line){
+  if(s.day>=line.award){
+    delete line.award;
+    note(s,label(l.id)+' reopened its supply lane.');
+  }else if(s.day>=line.next){
+    if(s.day>=line.next+T.window){
+      line.next+=T.period;
+      note(s,label(l.rival)+' missed collection for '+label(l.id)+'. No payment.');
+    }else if(rivalLoad(s,l))line.next+=T.period;
+  }
 }
 function produce(s,l){
   // The customer's plant uses the entire lot. Only finished output hits the public market.
@@ -119,12 +212,18 @@ function rivalBlock(s,l){
   if(f.cash<T.reserve+900)return 'Rival lacks operating cash.';
   return null;
 }
-function rivalLoad(s,l){
+function canReplace(s,l){
   const a=s.accords,b=s.firmBooks[l.rival],pay=price(l,false);
   if(a.rival||rivalBlock(s,l)||!clear(s,l.id)||!s.laneOpen(l.from,home(l.id))||
      s.market.stations[l.from][l.good].stock<l.qty||s.firmBooks[l.id].cash<pay+T.reserve)return false;
   const cost=quote(s,l.from,l.good,l.qty,'buy').total+900;
   if(cost+T.reserve>b.cash||cost>=pay)return false;
+  return {pay,cost};
+}
+function rivalLoad(s,l){
+  const a=s.accords,bid=canReplace(s,l);
+  if(!bid)return false;
+  const {pay,cost}=bid;
   reserve(s,l.id,pay);reserve(s,l.rival,cost);
   s.market.stations[l.from][l.good].stock-=l.qty;
   if(s.ship.location===l.from&&!s.ship.travelPlan)see(s,l.from);
@@ -170,6 +269,7 @@ export function tick(s){
     note(s,label(l.rival)+' delivered '+l.qty+' '+GOODS[l.good].short+' to '+label(r.id)+' for '+gt(r.pay)+'.');
     a.rival=null;
   }
+  for(const [id,line] of Object.entries(a.lines))if(line.award)serviceAward(s,ACCORDS[id],line);
   if(a.order&&s.day>a.order.due)abandon(s,'Deadline missed.');
   const d=a.deal;
   if(d){
@@ -177,10 +277,10 @@ export function tick(s){
     if(s.day>=d.until){
       note(s,label(d.id)+' · exclusive term completed. Any reserved shipment remains payable.');
       a.deal=null;
-    }else if(s.day>=d.open+T.window){
+    }else if(s.day>pickupThrough(d)){
       d.open+=T.period;
       record(s,d.id).next=d.open;
-      if(standingWith(s,owner(s,d.id))<25||!clear(s,d.id)||s.firmBooks[d.id].cash<price(l,true)+T.reserve||
+      if(standingWith(s,owner(s,d.id))<25||!clear(s,d.id)||s.firmBooks[d.id].cash<contractPay(s,l)+T.reserve||
         s.market.stations[l.from][l.good].stock<l.qty||!s.laneOpen(l.from,home(l.id))){
         note(s,label(d.id)+' cannot release this lot. Window waived without a strike.');
       }else {
@@ -197,27 +297,28 @@ export function terms(s,id){
   if(!valid(id))return null;
   const a=s.accords,l=ACCORDS[id],b=a.lines[id]??empty(),f=owner(s,id),d=a.deal;
   const local=s.ship.location===l.from&&!s.ship.travelPlan;
-  const buyer=s.firmBooks[id],pay=price(l,d?.id===id);
+  const buyer=s.firmBooks[id],pay=d?.id===id?contractPay(s,l):price(l,false);
   const status=standingWith(s,f),influence=a.influence[f]??0;
   const active=a.order?.id===id,leg=local?landingCosts(s,home(id)):null;
   const cost=local?quote(s,l.from,l.good,l.qty,'buy').total:0;
   const available=Math.max(b.next,d?.id===id?d.open:0);
-  const block=a.order?'Finish or release the reserved order first.':
+  const locked=b.award?label(l.rival)+' has exclusivity through day '+(b.award-1)+'.':null;
+  const block=locked??(a.order?'Finish or release the reserved order first.':
     d&&d.id!==id?'Your exclusive agreement covers a different buyer.':
     !local?'Load at '+port(l.from)+'.':available>s.day?'Next pickup on day '+available+'.':
     a.rival?.id===id?'A replacement is in transit.':
     status<25?'Needs 25 faction standing.':!clear(s,id)?'Buyer is suspended.':
     buyer.cash<pay+T.reserve?'Buyer cannot protect its operating reserve.':
-    leg.closed||leg.days>19?'No timely direct route.':buyBlocker(s,l.good,l.qty);
-  const offer=d||a.order?'Only one exclusive agreement and no unfinished orders.':
+    leg.closed||leg.days>19?'No timely direct route.':buyBlocker(s,l.good,l.qty));
+  const offer=locked??(d||a.order?'Only one exclusive agreement and no unfinished orders.':
     b.trust<2?'Make two successful deliveries to earn trust.':
     status<35?'Needs 35 standing.':!clear(s,id)?'Buyer is suspended.':
-    ![home(id),l.from].includes(s.ship.location)?'Visit either endpoint to sign.':null;
+    ![home(id),l.from].includes(s.ship.location)?'Visit either endpoint to sign.':null);
   const rival=s.firmBooks[l.rival];
   const risk=rivalBlock(s,l)?0:Math.min(60,Math.max(10,40-b.trust*3));
   const fuel=leg?s.getVoyageFuel(leg.days):0;
   return {l,b,f,active,local,pay,cost,leg,fuel,fuelValue:fuel*s.fuelPriceAt(l.from),block,offer,available,risk,influence,status,
-    balance:buyer.cash,rivalCash:rival.cash,rivalBlock:rivalBlock(s,l),premium:price(l,true),
+    balance:buyer.cash,rivalCash:rival.cash,rivalBlock:rivalBlock(s,l),premium:contractPay(s,l),
     projected:leg?pay-cost-leg.running-leg.patrol-s.getDockFee(home(id)):null,
     bonus:d?.id===id,output:qtyOut(l)};
 }
@@ -228,21 +329,22 @@ export function notices(s){
   const text=[];
   const check=Duty.review(s);
   const work=a.watch&&s.getFleetShip(a.watch.entry)?.ship.yardWork;
-  if(work&&d&&!a.watch.cover&&d.open<d.until)text.push(a.watch.ship+' · yard until day '+work.readyDay+'. Cover pickup by day '+(d.open+T.window-1)+'.');
+  if(work&&d&&!a.watch.cover&&d.open<d.until)text.push(a.watch.ship+' · yard until day '+work.readyDay+'. Cover pickup by day '+pickupThrough(d)+'.');
   if(check?.alert)text.push(a.watch.captain+' · '+check.title+'. '+check.advice);
   else if(a.watch?.warning)text.push(a.watch.ship+' · '+a.watch.note);
   if(o&&!o.carrier)text.push(label(o.id)+' → '+port(home(o.id))+' by day '+o.due+(o.delay>s.day?' · paperwork held to day '+o.delay:''));
-  if(!a.watch&&d&&s.day>=d.open)text.push(label(d.id)+' · collect at '+port(ACCORDS[d.id].from)+' by day '+(d.open+T.window-1));
+  if(!a.watch&&d&&s.day>=d.open)text.push(label(d.id)+' · collect at '+port(ACCORDS[d.id].from)+' by day '+pickupThrough(d));
   if(b?.due)text.push(FACTIONS[b.id].label+' · patrol aid due day '+b.due);
   return text;
 }
 // Both the flagship and the delegated captain reserve exactly one lot.
 export function issue(s,id,total,days,carrier=null){
   const a=s.accords,d=a.deal,l=ACCORDS[id],line=record(s,id);
-  const pay=price(l,!!d);
+  const pay=d?contractPay(s,l):price(l,false);
   reserve(s,id,pay);a.cost+=total;
   line.next=d?(d.open+=T.period):s.day+T.period;
   const job=a.order={id,due:s.day+days+4,cost:total,pay,delay:0};
+  if(d?.plan){job.plan=d.plan;job.index=indexAt(s,l);}
   if(carrier)job.carrier=carrier;
   if(d&&a.watch?.cover?.firm!==l.rival&&!rivalBlock(s,l)&&pick(s,'filing/'+id+'/'+s.day)<Math.min(60,Math.max(10,40-line.trust*3))){
     reserve(s,l.rival,900);
@@ -252,12 +354,13 @@ export function issue(s,id,total,days,carrier=null){
 }
 export function finishOrder(s,o){
   const a=s.accords,line=record(s,o.id),f=owner(s,o.id);
+  if(o.plan)a.supplements+=o.pay-price(ACCORDS[o.id],true);
   a.receipts+=o.pay;a.order=null;
   produce(s,ACCORDS[o.id]);
   line.won++;line.trust=Math.min(8,line.trust+1);
   grant(s,f,1);changeFaction(s,f,3);
 }
-export function action(s,op,id){
+export function action(s,op,id,key,open){
   const guard=s.guard();if(guard)return guard;
   const fail=t=>s.say(t,false),ok=t=>s.say(note(s,t));
   if(s.isFleetView||s.ship.travelPlan||s.currentSystem.wild)return fail('Dock at a trading port first.');
@@ -289,6 +392,7 @@ export function action(s,op,id){
   if(!q)return fail('No such agreement.');
   const {l,f}=q;
   if(a.watch&&['load','pass','sign','drop','deliver'].includes(op))return fail('The captain controls this shipment.');
+  if(op==='ask')return renegotiate(s,id,key,open);
   if(op==='sign'&&!q.offer){
     const open=Math.max(s.day,q.b.next);
     a.deal={id,open,until:open+T.duration,strikes:0};
@@ -308,7 +412,7 @@ export function action(s,op,id){
     return ok(label(id)+' reserved '+gt(job.pay)+'. Deliver by day '+job.due+'.'+
       (job.delay?' '+label(l.rival)+' filed a false claim. Papers clear on day '+job.delay+'.':''));
   }
-  if(op==='pass'&&q.local&&!a.order&&!a.rival&&q.available<=s.day&&(!d||d.id===id)){
+  if(op==='pass'&&!q.b.award&&q.local&&!a.order&&!a.rival&&q.available<=s.day&&(!d||d.id===id)){
     if(!rivalLoad(s,l))return fail('No funded substitute can carry this lot.');
     const line=record(s,id);
     line.next=d?(d.open+=T.period):s.day+T.period;

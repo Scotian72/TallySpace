@@ -21418,6 +21418,115 @@ test('RCVY12 relief forecast includes the yard, the trip back and a loading day'
  assert.equal(Cover56.pickupDay(s,e,e.ship.yardWork.readyDay),37);
 });
 
+const ask57=(s,key='r20fw',day=29)=>s.accordAction('ask',buyer53,key,String(day));
+test('BIDN1 a negotiated tariff floats until pickup, then pays exactly the buyer reservation once',()=>{
+ let s=line53(50109);
+ const cash=s.firmBooks[buyer53].cash;
+ assert.ok(ask57(s).ok);
+ assert.equal(s.accords.accepted,1);
+ assert.equal(s.firmBooks[buyer53].cash,cash);
+ assert.equal(Accord53.terms(s,buyer53).pay,6821);
+ s.fuelPriceAt=()=>100;
+ assert.equal(Accord53.terms(s,buyer53).pay,6909);
+ assert.ok(s.accordAction('load',buyer53).ok);
+ assert.equal(s.firmBooks[buyer53].cash,cash-6909);
+ s=roundTrip(s);assert.equal(s.accords.order.pay,6909);
+ assert.ok(!ask57(s,'r10',43).ok);
+ s.ship.location='arclight-yard';s.day=31;
+ assert.ok(s.accordAction('deliver',buyer53).ok);
+ assert.ok(!s.accordAction('deliver',buyer53).ok);
+ assert.equal(s.accords.supplements,1485);
+});
+test('BIDN2 refusal keeps the existing agreement and closes the round across reloads',()=>{
+ let s=line53();
+ assert.ok(ask57(s).ok);s=roundTrip(s);
+ assert.equal(s.accords.refused,1);assert.equal(s.accords.deal.strikes,0);
+ assert.ok(!ask57(s,'r10').ok);
+ assert.equal(Accord53.terms(s,buyer53).pay,5424);
+ assert.ok(s.accordAction('load',buyer53).ok);
+});
+test('BIDN3 a competitor pays for stock, delivers across reloads and takes subsequent lots until expiry',()=>{
+ let s=line53(50102);
+ const money=s.firmBooks['vesta-farm'].cash,stock=s.market.stations['hollow-drift'].salvage.stock;
+ assert.ok(ask57(s).ok);s=roundTrip(s);
+ const a=s.accords,r=a.rival;
+ assert.equal(a.deal,null);assert.equal(a.lost,1);
+ assert.equal(s.market.stations['hollow-drift'].salvage.stock,stock-12);
+ assert.equal(s.firmBooks['vesta-farm'].cash,money-r.cost);
+ s.day=r.due;Accord53.tick(s);Accord53.tick(s);
+ assert.equal(s.firmBooks['vesta-farm'].cash,money-r.cost+r.pay);
+ s.day=43;
+ for(const op of ['sign','load','pass'])assert.ok(!s.accordAction(op,buyer53).ok);
+ Accord53.tick(s);assert.equal(a.rival.id,buyer53);
+ s.day=113;Accord53.tick(s);assert.ok(s.accordAction('sign',buyer53).ok);
+});
+test('BIDN4 underfunded or blocked firms cannot take a route, a broke buyer cannot fund a raise',()=>{
+ const s=line53(50102);s.firmBooks['vesta-farm'].cash=100;
+ assert.ok(Accord53.negotiation(s).options.every(p=>!p.lose));
+ assert.ok(ask57(s).ok);assert.equal(s.accords.refused,1);
+ const g=line53(50109);g.firmBooks[buyer53].cash=10424;
+ assert.ok(ask57(g).ok);assert.equal(g.accords.refused,1);
+ assert.equal(g.firmBooks[buyer53].cash,10424);
+});
+test('BIDN5 flexible pickup survives day eight and closes after eleven days without shifting cadence',()=>{
+ let s=line53(50109);ask57(s);
+ s.day=36;Accord53.tick(s);s=roundTrip(s);
+ assert.equal(s.accords.deal.strikes,0);
+ s.day=39;Accord53.tick(s);assert.equal(Accord53.terms(s,buyer53).block,null);
+ s.day=40;Accord53.tick(s);
+ assert.equal(s.accords.deal.strikes,1);assert.equal(s.accords.deal.open,43);
+ assert.equal(s.accords.deal.until,113);
+});
+test('BIDN6 a hired carrier receives its fee while the agreement owner gets the negotiated price',()=>{
+ let {s}=dock56();const before=Cover56.bids(s,s.accords.watch)[0];
+ assert.ok(ask57(s,'r10').ok);assert.equal(s.accords.accepted,1);
+ const after=hire56(s);assert.equal(after.margin-before.margin,542);
+ assert.ok(!ask57(s,'r20').ok);
+ play(s,1);s=roundTrip(s);play(s,2);
+ assert.equal(s.accords.watch.outbound,5966);assert.equal(s.accords.supplements,542);
+});
+test('BIDN7 stale proposals, invented schedules and inflated reservations fail closed',()=>{
+ let s=line53(50109);
+ assert.ok(!ask57(s,'r10',28).ok);assert.ok(!ask57(s,'r90fw').ok);
+ assert.ok(ask57(s).ok);assert.ok(s.accordAction('load',buyer53).ok);
+ s.accords.order.pay++;s.accords.deal.plan='invalid';
+ s=roundTrip(s);assert.equal(s.accords.order,null);
+ assert.equal(Accord53.terms(s,buyer53).pay,5424);
+});
+test('BIDN8 captain quote, delivery and watch income use the same price',()=>{
+ const {s,e}=duty54();
+ const margin=()=>Duty54.forecast(s,e,supply53[0]).margin;
+ const before=margin();
+ assert.ok(s.accordDuty('assign',e.id,limits54).ok);assert.ok(ask57(s,'r10').ok);
+ assert.equal(margin()-before,542);
+ play(s,8);assert.equal(s.accords.watch.outbound,5966);assert.equal(s.accords.supplements,542);
+});
+
+test('BIDN9 a higher price can reduce the number of affordable loads and the fuel index is capped',()=>{
+ const s=line53(50109);s.firmBooks[buyer53].cash=5000+5424*6;s.fuelPriceAt=()=>999;
+ const n=Accord53.negotiation(s),bid=n.options.find(x=>x.key==='r20fw');
+ assert.equal(n.funded,6);assert.equal(bid.funded,4);assert.equal(bid.fuel,650);
+ assert.equal(n.index,200);
+});
+test('BIDN10 a late flexible order stays payable even after exclusivity ends',()=>{
+ let s=line53(50109);ask57(s);
+ s.accords.deal.open=99;s.day=109;
+ assert.ok(s.accordAction('load',buyer53).ok);
+ s.day=113;Accord53.tick(s);s=roundTrip(s);
+ assert.equal(s.accords.deal,null);assert.equal(s.accords.order.pay,6821);
+ s.ship.location='arclight-yard';
+ if(s.accords.order.delay>s.day)s.accordAction('inspect',buyer53);
+ assert.ok(s.accordAction('deliver',buyer53).ok);
+ assert.equal(s.accords.supplements,1397);
+});
+test('BIDN11 an awarded future pickup reserves nothing until opening and stays exclusive after reload',()=>{
+ let s=line53(50102);s.day=26;
+ const cash=s.firmBooks[buyer53].cash;
+ assert.ok(ask57(s).ok);assert.equal(s.accords.rival,null);
+ s=roundTrip(s);assert.equal(s.firmBooks[buyer53].cash,cash);
+ assert.ok(!s.accordAction('sign',buyer53).ok);
+ s.day=29;Accord53.tick(s);assert.equal(s.accords.rival.id,buyer53);
+});
 function brokerFixture49(port='new-canaan',seed=49101){
   const g=newTestGame({seed});
   g.ship.location=port;

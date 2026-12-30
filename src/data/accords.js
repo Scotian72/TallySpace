@@ -14,3 +14,12 @@ export const SUPPLY_LINES = [
 ].map(([id,from,good,qty,output,rival])=>({id,from,good,qty,output,rival}));
 export const ACCORDS = Object.fromEntries(SUPPLY_LINES.map(line=>[line.id,line]));
 export const TERMS = {period:14, duration:84, window:7, hearings:3, reserve:5000, defence:84, call:28, aid:1500};
+
+// Each revision replaces the previous schedule. Never compound a raise.
+export const SCHEDULES=[];
+for(const rate of [0,10,20])for(const fuel of [false,true])for(const flex of [false,true]){
+  const key='r'+rate+(fuel?'f':'')+(flex?'w':'');
+  SCHEDULES.push({key,rate,fuel,window:flex?11:TERMS.window});
+}
+export const schedule=d=>SCHEDULES.find(p=>p.key===d?.plan)??SCHEDULES[0];
+export const pickupThrough=d=>Math.min(d.until,d.open+schedule(d).window)-1;

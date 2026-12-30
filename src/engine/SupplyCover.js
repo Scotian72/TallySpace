@@ -1,7 +1,7 @@
 // One pickup at a time. The regular captain keeps the agreement and the
 // payroll. Owned relief flies normal Fleet legs. Outside cover uses the
 // carrier's actual account and the same buyer reservation as manual cargo.
-import {ACCORDS,TERMS as T} from '../data/accords.js';
+import {ACCORDS,TERMS as T,pickupThrough} from '../data/accords.js';
 import {COMPANIES,COMPANY_CARRIERS,COMPANY_BY_ID as firms} from '../data/companies.js';
 import {systemById,laneDays} from '../data/systems.js';
 import {formatTallies as gt} from '../currency.js';
@@ -23,7 +23,7 @@ export function bids(s,w){
   const l=ACCORDS[w.id],to=firms[w.id].home;
   const days=Math.max(2,laneDays(systemById[l.from],systemById[to]));
   const stock=quote(s,l.from,l.good,l.qty,'buy').total;
-  const pay=Accords.price(l,true),list=[];
+  const pay=Accords.contractPay(s,l),list=[];
   for(const f of COMPANIES){
     if(!bidder(l,f)||!companyCanPost(s,f.id,'Freight'))continue;
     const account=companyAccounts(s,f.id);
@@ -62,7 +62,7 @@ export function pickupDay(s,e,readyDay){
 export function available(s,w){
   const a=s.accords,d=a.deal;
   return !!w&&!w.cover&&!w.stop&&!a.order&&!w.returning&&d?.id===w.id&&d.open<d.until&&
-    s.day<d.open+T.window&&!s.getFleetShip(w.entry)?.ship.travelPlan;
+    s.day<=pickupThrough(d)&&!s.getFleetShip(w.entry)?.ship.travelPlan;
 }
 export function blocker(s,w,e){
   if(!e||e.id===w.entry)return 'Choose another ship.';
@@ -100,7 +100,7 @@ export function request(s,op,key){
   }else return fail('Unknown cover order.');
   w.ready=false;
   note(s,w,w.cover.name+' covering one pickup from day '+common.open+'.');
-  if(s.day===common.open+T.window-1){
+  if(s.day===pickupThrough(a.deal)){
     if(w.cover.firm)reconcile(s,w);
     else {
       const e=s.getFleetShip(w.cover.entry);
@@ -159,7 +159,7 @@ export function reconcile(s,w){
   const wait=t=>{w.note=c.name+' · '+t;w.warning=true;};
   if(!b)return wait('Carrier unavailable. Change cover or wait.');
   if(!s.laneOpen(l.from,to)||a.rival?.id===w.id||!companyCanPost(s,w.id,'Freight')||
-     standingWith(s,ownerOf(s,to))<25||s.firmBooks[w.id].cash<Accords.price(l,true)+T.reserve||
+     standingWith(s,ownerOf(s,to))<25||s.firmBooks[w.id].cash<Accords.contractPay(s,l)+T.reserve||
      s.market.stations[l.from][l.good].stock<l.qty)return wait('Waiting for lane, goods or buyer funds.');
   const total=c.fee+b.stock;
   if(total>w.limit||s.company.cash-total<Duty.reserveFor(s,w))return wait('Needs '+gt(total)+' above reserves and within the departure limit.');

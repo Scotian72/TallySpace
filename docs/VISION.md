@@ -265,6 +265,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.7.54 | [Captain supply runs](CAPTAIN-ACCORDS.md) | Delegate exclusive lines, cap repairs, look for funded return loads and compare actual margins. |
 | v3.7.55 | [Route reviews](ROUTE-REVIEWS.md) | Captains flag losing and stalled supply work. Compare waiting, withdrawing and a live alternative before committing. |
 | v3.7.56 | [Relief ships](SUPPLY-COVER.md) | Cover one pickup during an overhaul, fund another company or try to make the window yourself. |
+| v3.7.57 | [Supply negotiations](RENEGOTIATION.md) | Weigh rates, fuel and collection time against the buyer’s cash and a competing carrier. |
 | v3.12 | Money | Insurance, bonds, going public, the exchange, takeovers |
 | v4.0 | Colony | Colony-site surveys, charters, founding and growing a colony |
 
