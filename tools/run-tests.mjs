@@ -16085,6 +16085,183 @@ test('ZV16 paid guards can lose the trail and cannot keep retrying after a reloa
   assert.ok(!h.dispatchAction('intel-guard','1').ok);
   play(h,1);assert.equal(h.watch.stats.losses,12000);
 });
+import * as Recon44 from '../src/engine/FieldOps.js';
+function watch44(seed=1,policy='watch'){
+  const g=newFleetCommandGame({shipCount:2,hulls:['mule'],seed});
+  g.dispatchAction('enable');
+  assert.ok(g.dispatchAction('field-send','FS-1|arclight-yard|'+policy).ok);
+  return g;
+}
+test('ZQ1 the intelligence candidate is stable, costs a signing bonus and remains a real officer after reload',()=>{
+  const g=dispatchFixture('new-canaan'),a=Recon44.view(g).candidate;
+  const cash=g.company.cash,wage=g.crewDailyPay(a),state=g.rng.state;
+  assert.equal(Recon44.view(g).candidate.name,a.name);
+  assert.equal(g.rng.state,state);assert.ok(g.dispatchAction('field-specialist',a.name).ok);
+  assert.equal(g.company.cash,cash-wage*3);
+  const h=roundTrip(g),v=Recon44.view(h);
+  assert.equal(v.officer.name,a.name);assert.ok(v.bonus>0);assert.equal(v.candidate,null);
+  assert.ok(!h.dispatchAction('field-specialist',a.name).ok);
+  const c=h.company.crew.findIndex(c=>c.name===a.name);
+  assert.equal(h.company.crew[c].post,'signals');
+  assert.ok(h.setPost(c,null).ok);assert.equal(Recon44.view(h).bonus,0);
+});
+test('ZQ2 a scout flies a normal leg, reports on a delay and never attacks without authority',()=>{
+  const g=watch44();play(g,1);
+  assert.equal(g.fleet[0].ship.travelPlan.to,'arclight-yard');
+  const h=roundTrip(g);play(h,2);
+  assert.equal(h.fleet[0].ship.location,'arclight-yard');assert.equal(h.fieldOps.stats.surveys,1);
+  assert.ok(h.comms.packets.some(p=>p.token?.startsWith('recon-')));
+  assert.equal(Recon44.view(h).rows.length,0);
+  assert.ok(h.dispatchAction('listen').ok);
+  assert.ok(Recon44.view(h).rows.some(r=>r.known&&!r.local));
+  play(h,10);assert.equal(h.fieldOps.stats.delegated,0);assert.equal(h.fieldOps.stats.spent,240);
+  assert.equal(h.fieldOps.station,null);
+});
+test('ZQ3 a captain earns one prize, locked at the raid port until physically collected',()=>{
+  const g=watch44(1,'raid');play(g,4);
+  assert.equal(g.fieldOps.stats.delegated,1);assert.equal(g.fieldOps.stats.spent,890);
+  assert.equal(g.fieldOps.station.raid,false);assert.equal(g.fieldOps.prizes[0].units,24);
+  assert.ok(!g.dispatchAction('field-collect','ore').ok);
+  const h=roundTrip(g);assert.ok(h.travel('arclight-yard').ok);
+  play(h,4);assert.equal(h.ship.location,'arclight-yard');
+  if(h.pendingEvent)h.chooseEventOption(h.pendingEvent.options.findIndex(o=>!o.disabledReason));
+  assert.ok(h.dispatchAction('field-collect','ore').ok);assert.equal(h.market.hold.ore.qty,24);
+  assert.ok(!h.dispatchAction('field-collect','ore').ok);
+});
+test('ZQ4 a failed captain raid spends authority and leaves the shipment intact',()=>{
+  const g=watch44(4,'raid');play(g,5);
+  assert.equal(g.fieldOps.stats.wins,0);assert.equal(g.fieldOps.stats.delegated,1);
+  assert.ok(g.fieldOps.runs.some(r=>r.key==='run-1'&&r.units===24));
+  assert.equal(g.fieldOps.station.raid,false);
+  assert.equal(g.fieldOps.prizes.length,0);assert.ok(g.heat>0);
+});
+test('ZQ5 cancellation and changed command cannot leave raid permission behind',()=>{
+  const g=watch44(1,'raid');
+  assert.ok(g.dispatchAction('field-cancel').ok);play(g,4);
+  assert.equal(g.fieldOps.stats.delegated,0);
+  const h=watch44(1,'raid');h.fleet[0].ship.captain.personnelId++;
+  play(h,1);assert.equal(h.fieldOps.station,null);
+  assert.ok(!h.dispatchAction('field-send','FS-1|invalid|raid').ok);
+});
+test('ZQ6 fresh Derelict crew can personally seize ore, or fail, and each attempt launches a witness',()=>{
+  for(const seed of [1,2]){
+    const g=newDerelictGame({seed,tiered:true,pacing:'long'});play(g,1);
+    const row=Recon44.view(g).rows[0];assert.ok(!row.known);
+    assert.ok(!g.dispatchAction('field-force',row.key).ok);
+    assert.ok(g.dispatchAction('field-scan',row.key).ok);
+    const h=roundTrip(g);
+    assert.ok(h.dispatchAction('field-force',row.key).ok);
+    assert.ok(h.comms.witness);assert.equal(h.fieldOps.stats.spent,890);
+    assert.equal(h.fieldOps.stats.wins,seed===2?1:0);
+    assert.equal(h.market.hold.ore?.qty??0,seed===2?24:0);
+    assert.ok(!h.dispatchAction('field-force',row.key).ok);
+  }
+});
+test('ZQ7 shadowing leaves the rest of the shipment in transit and a copied lead cannot be reused',()=>{
+  const g=newDerelictGame({seed:2,tiered:true,pacing:'long'});play(g,1);
+  const key=Recon44.view(g).rows[0].key;g.dispatchAction('field-scan',key);
+  g.rng.int=()=>1;assert.ok(g.dispatchAction('field-shadow',key).ok);
+  assert.equal(g.market.hold.ore.qty,12);assert.equal(g.fieldOps.runs[0].units,12);
+  g.dispatchAction('stop');assert.ok(!g.dispatchAction('field-shadow',key).ok);
+  const h=roundTrip(g),shelf=h.market.stations['arclight-yard'].ore,stock=shelf.stock;
+  h.day=h.fieldOps.runs[0].due;Recon44.day(h);
+  assert.equal(shelf.stock,stock+12);
+});
+function convoy44(mode){
+  const g=newMiningEscortGame({seed:24});g.dispatchAction('enable');mineEmber(g);
+  assert.ok(g.miningAction('assign','ember',g.fleet[0].id).ok);
+  if(mode==='escort')assert.ok(g.miningAction('assign-escort','ember',g.fleet[1].id).ok);
+  for(let n=0;n<18&&!g.mining.claims.ember.assignment.leg;n++)play(g,1);
+  return g;
+}
+test('ZQ8 a stolen mining manifest reaches the real convoy, including its escort and ore ledger',()=>{
+  for(const mode of ['open','escort']){
+    const g=roundTrip(convoy44(mode));
+    assert.equal(g.mining.claims.ember.assignment.cargo,138);
+    assert.equal(g.watch.threats.length,mode==='open'?1:0);
+    play(g,5);const lost=g.mining.claims.ember.lost;
+    assert.equal(lost,mode==='open'?53:0);assert.equal(g.fieldOps.stats.oreLost,lost);
+    assert.equal(g.mining.kilns['tern-kilns'].received,138-lost);
+  }
+});
+function freight44(own){
+  const {game:g,from,to}=freightTestColonies();
+  g.dispatchAction('enable');g.rng.seed=own?24:32;
+  const action=(mode,payload)=>g.frontierFreightAction(mode,payload);
+  assert.ok(action('fund',{amount:15000}).ok);
+  assert.ok(action('post',{from,to,good:'metals',units:6}).ok);
+  if(!own)play(g,1);
+  const t=g.getFrontierFreightView().active[0];
+  const candidate=own?t.own.find(e=>!e.blocker):t.bids.at(-1);
+  assert.ok(action(own?'own':'award',{id:t.id,carrier:candidate.id}).ok);
+  for(let n=0;n<20&&g.frontierFreight.active[0]?.phase==='pickup';n++)play(g,1);
+  return {g,to};
+}
+test('ZQ9 owned and outside shipments lose only cargo actually on board and release their reservations',()=>{
+  for(const own of [true,false]){
+    const {g,to}=freight44(own);
+    assert.equal(g.frontierFreight.active[0].cargo,6);
+    const h=roundTrip(g);
+    assert.equal(h.watch.threats.length,1,'copied on '+(own?'own':'outside')+' carrier');
+    for(let n=0;n<32&&!h.frontierFreight.history.length;n++)play(h,1);
+    const receipt=h.frontierFreight.history[0];
+    assert.ok(h.fieldOps.stats.supplyLost>0);
+    assert.equal(receipt.delivered+h.fieldOps.stats.supplyLost,6);
+    assert.equal(h.outposts.projects[to].stores.metals,receipt.delivered);
+    assert.equal(h.outposts.projects[to].networkInbound.metals??0,0);
+    assert.equal(h.watch.threats.length,0);
+  }
+});
+test('ZQ10 guarding a disclosed colony shipment prevents that attack without losing cargo on reload',()=>{
+  const {g,to}=freight44(true);assert.ok(g.dispatchAction('intel-guard',1).ok);
+  const h=roundTrip(g);
+  for(let n=0;n<32&&!h.frontierFreight.history.length;n++)play(h,1);
+  assert.equal(h.outposts.projects[to].stores.metals,6);
+  assert.equal(h.fieldOps.stats.supplyLost,0);
+});
+test('ZQ11 settlements pay for actual stores and lose intercepted supplies',()=>{
+  const g=dispatchFixture('new-canaan');
+  const a=g.powers.accounts.consortium;
+  const town=readTown({port:'veil-basin',filed:1,people:100});
+  town.stores.food=0;
+  Territory.assignTowns(a,[town]);
+  g.ship.location='halvorsen-deep';const before=a.cash;
+  Recon44.day(g);
+  const row=g.fieldOps.runs.find(r=>r.to===town.port);
+  assert.ok(row);assert.ok(a.cash<before);
+  assert.ok(g.dispatchAction('field-scan',row.key).ok);
+  g.rng.int=()=>1;assert.ok(g.dispatchAction('field-force',row.key).ok);
+  assert.equal(town.lost,1);
+  assert.equal(g.market.hold.food.qty,row.units||12);
+  g.day+=6;Recon44.day(g);assert.equal(town.stores.food,0);
+});
+test('ZQ12 broken operations and duplicates do not restore prizes or phantom captains',()=>{
+  const g=watch44(1,'raid');play(g,1);
+  const save=g.toSave(),b=save.fieldOps;
+  b.runs.push(null,b.runs[0],{key:'run-12',owner:'constructor'});
+  b.prizes=[null,{port:'new-canaan',good:'__proto__',units:400}];
+  b.station.command=999999;b.known=['bad',44,null];
+  const h=GameSession.fromSave(save);
+  assert.equal(h.fieldOps.station,null);assert.equal(h.fieldOps.prizes.length,0);
+  assert.equal(h.fieldOps.runs.length,g.fieldOps.runs.length);assert.deepEqual(Recon44.problems(h),[]);
+  delete save.fieldOps;assert.deepEqual(Recon44.problems(GameSession.fromSave(save)),[]);
+});
+
+test('ZQ13 radio authorization travels, survives reload and expires on the first attempt',()=>{
+  const g=watch44();play(g,3);
+  assert.ok(g.dispatchAction('field-risk').ok);
+  assert.equal(g.fieldOps.station.raid,false);
+  assert.ok(g.comms.packets.some(p=>p.action==='recon-policy'));
+  const h=roundTrip(g);play(h,2);
+  assert.equal(h.fieldOps.stats.delegated,1);
+  const j=roundTrip(h);
+  assert.ok(j.fieldOps.station.used);
+  assert.ok(!j.dispatchAction('field-risk').ok);
+  const k=watch44();play(k,3);
+  assert.ok(k.dispatchAction('field-risk').ok);
+  assert.ok(k.dispatchAction('field-observe').ok);
+  play(k,3);assert.equal(k.fieldOps.stats.delegated,0);
+});
 function forgeSetup(){
   const s=newTestGame();
   s.company.cash=350000;

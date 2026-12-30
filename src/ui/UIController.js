@@ -597,6 +597,10 @@ export default class UIController {
 
   dispatch(action, arg, target) {
     if(action==='dispatch-choice'){
+      if(target.dataset.choice==='field-send'){
+        const panel=target.closest('.field-ship');
+        arg=[arg,panel.querySelector('.field-port').value,panel.querySelector('.field-policy').value].join('|');
+      }
       this.onAction(action,{choice:target.dataset.choice,key:arg});return;
     }
     if(action==='dispatch-open'){
@@ -5099,7 +5103,7 @@ export default class UIController {
         ${s.stats.captainRepairs ? `<p class="subtext">Captain repairs to date · ${s.stats.captainRepairs} bookings · ${money(s.stats.captainRepairCost)}</p>` : ''}
         ${watch.runway !== null ? '<p class="subtext">Recent cash change includes purchases and asset sales. Use fixed bills above for recurring expenses.</p>' : ''}
         ${watch.short ? `<p class="bad">Short ${watch.short} fit crew to launch. Check injuries and transfers before paying another signing bonus.</p>` : ''}
-        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-watch','Delegate jobs')}${jump('hq-standing', 'Combat orders')}${jump('dispatch-desk','✉ Dispatch office')}${jump('hq-roster', 'Ship roster')}${s.fleet.length?jump('hq-batches','Processing dispatch'):''}${jump('hq-mines', 'Cash and mining')}${v.resources.claims.length||v.resources.sites.length?jump('hq-materials','Materials'):''}${jump('hq-business', 'Work and earnings')}${s.fleet.length?jump('hq-markets','Underserved markets'):''}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
+        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-watch','Delegate jobs')}${jump('hq-standing', 'Combat orders')}${jump('dispatch-desk','✉ Dispatch office')}${jump('field-office','◉ Recon & raids')}${jump('hq-roster', 'Ship roster')}${s.fleet.length?jump('hq-batches','Processing dispatch'):''}${jump('hq-mines', 'Cash and mining')}${v.resources.claims.length||v.resources.sites.length?jump('hq-materials','Materials'):''}${jump('hq-business', 'Work and earnings')}${s.fleet.length?jump('hq-markets','Underserved markets'):''}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
           <button type="button" class="link-btn" data-action="hq-personnel" data-arg="personnel-panel">Personnel and promotions</button>
           <button type="button" class="link-btn" data-action="hq-personnel" data-arg="forge-desk">◆ The Forge · crew ventures</button>
           ${s.campaignPace !== 'long' ? `<button type="button" class="link-btn" data-action="campaign-pace" ${disabled ? 'disabled' : ''}

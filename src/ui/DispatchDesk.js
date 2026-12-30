@@ -1,3 +1,4 @@
+import { fieldDesk } from './FieldDesk.js';
 import { securityDesk } from './SecurityDesk.js';
 import { RADIO } from '../data/dispatches.js';
 import { formatTallies as money } from '../currency.js';
@@ -45,6 +46,7 @@ export function dispatchDesk(s,esc){
   const log=r=>`<li>${esc(r.message)}<br><small>${esc(r.via)} · sent ${stamp(r.sent)} → received ${stamp(r.received)}</small></li>`;
   return title+`<div class="post-strip"><strong>${stamp(now(s))}</strong>
     <button type="button" class="link-btn" data-action="hq-jump" data-arg="security-watch">◈ Counterintelligence</button>
+    <button type="button" class="link-btn" data-action="hq-jump" data-arg="field-office">◉ Recon &amp; raids</button>
     ${button('listen',watch?'Receive next signal':'No local signal due','',!watch)}</div>
   <div class="post-grid">
     <article><h3>Sealed mail · ${esc(localName(s.ship.location))}</h3>
@@ -71,6 +73,7 @@ export function dispatchDesk(s,esc){
   </div>
   ${b.inbox.length?`<ol>${log(b.inbox[0])}</ol>`:''}
   ${b.inbox.length>1?`<details><summary>Earlier dispatches (${b.inbox.length-1})</summary><ol>${b.inbox.slice(1).map(log).join('')}</ol></details>`:''}
+  ${fieldDesk(s,esc,button)}
   ${securityDesk(s,esc,button)}
   <details ${cache?'open':''}><summary>Privateer warrants &amp; illicit intelligence</summary>
     ${cache?`<p>${esc(cache.owner)} cache · ${esc(localName(cache.port))} through day ${cache.until}. A raid launches a witness drone.</p>

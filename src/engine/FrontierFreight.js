@@ -1,3 +1,4 @@
+import {colonyManifest,colonyArrival} from './SignalRaids.js';
 import { creditWork } from './CompanyRecord.js';
 import { serviceExperience } from './CrewCareer.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_CARRIERS } from '../data/companies.js';
@@ -236,10 +237,12 @@ function buyCargo(s, t, qty, price) {
     else s.frontierFreight.markets[from] = Math.min(15000, marketCash(s, from) + price);
   }
   Object.assign(t, { loaded: qty, cargo: qty, phase: 'transit', staged: 0 });
+  colonyManifest(s,t,t.firm&&R.bidders[t.pace].protection>=.5);
   syncInbound(s);
 }
 
 function unload(s, t, entry = null) {
+  colonyArrival(s,t,entry,t.firm?R.bidders[t.pace].protection:0);
   const project = projectAt(s, t.to);
   const { good, to, cargo } = t;
   const quote = project ? { units: Math.min(receivingUnits(s, t), cargo), value: 0 } : saleQuote(s, to, good, cargo);

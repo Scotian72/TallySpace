@@ -1,4 +1,5 @@
 import RNG from './RNG.js';
+import {oreManifest,oreAmbush} from './SignalRaids.js';
 import { businessCycle } from './BusinessCycle.js';
 import { creditWork } from './CompanyRecord.js';
 import { learn as apprenticeship } from './Apprentice.js';
@@ -348,6 +349,7 @@ export function coverManualLaunch(s) {
   const { from, to, totalDays } = s.ship.travelPlan;
   const quote = manualEscortQuote(s, to, totalDays);
   hand.leg = { from, to, checked: false, covered: hand.hired, quote: quote.fee };
+  oreManifest(s,hand.id,hand,null);
   if (hand.hired) {
     const claim = s.mining.claims[hand.id];
     pay(s, claim, 'manual', 'escort', quote.fee);
@@ -367,7 +369,8 @@ export function checkRaid(s, entry = null) {
   const field = ORE_FIELDS[id];
   const { security, chance } = raidPressure(s, id, leg.from, leg.to);
   const roll = s.rng.int(1, 100);
-  const raided = roll <= chance;
+  const identified=oreAmbush(s,id,holder,entry);
+  const raided = identified||roll <= chance;
   if (!leg.covered && !holder.escortId) leg.quote ??= hiredQuote(s, id, leg.from, leg.to, ship.travelPlan.totalDays).fee;
   const patrol = !leg.covered && !holder.escortId ? Patrol.coverCrossing(s, leg, entry?.id ?? 'flagship', raided) : null;
   if (!raided) return;
@@ -406,6 +409,7 @@ export function checkRaid(s, entry = null) {
   const stolen = Math.ceil(holder.cargo * (screened ? 0.14 : 0.38));
   holder.cargo -= stolen;
   claim.lost += stolen;
+  if(identified)s.fieldOps.stats.oreLost+=stolen;
   const damage = ship.applyDamage(screened ? 4 : 9);
   report(s, claim, `Raiders caught ${ship.name} under load, took ${stolen} ore and damaged the hull by ${damage} points.`);
   if (!holder.cargo && !entry) s.mining.hand = null;
@@ -516,6 +520,7 @@ function launch(s, id, entry, holder, to, qty = 0) {
     claim.fleet.escort += fee;
   }
   holder.leg = laden ? { from: ship.location, to: hop, checked: false, covered: Boolean(fee), quote } : null;
+  if(laden)oreManifest(s,id,holder,entry);
   const protection = escort ? `${escort.ship.name} is screening the load.` : fee ? `Hired escort to ${short(hop)} for ${formatTallies(fee)}.` : 'Running without escort.';
   if (laden) report(s, claim, `${ship.name} is hauling ${holder.cargo} ore toward ${short(to)}. ${protection}`);
   else if (!holder.ready) Fleet.report(s, entry, `Heading to ${field.name} to work the claim.`, false);

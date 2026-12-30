@@ -15,7 +15,7 @@ export function securityDesk(s,esc,button){
   const b=s.watch,v=view(s),l=v.lead,row=l?.row,a=b.stats;
   const low=price=>s.company.cash<price;
   const guard=t=>`<div class="post-strip breach"><span><b>${esc(COMPANY_BY_ID[t.id].name)}</b> copied ${esc(t.source)}.
-    <br>${esc(t.label)} · ${t.load?'risk of cargo loss at arrival':'up to '+money(Math.min(t.limit,v.vault))+' at risk on day '+t.due}</span>
+    <br>${esc(t.label)} · ${t.load?(t.load.startsWith('ore|')?'interception risk at midpoint':'risk of cargo loss at arrival'):'up to '+money(Math.min(t.limit,v.vault))+' at risk on day '+t.due}</span>
     ${t.guarded?'<strong>Guard lost contact · normal defences only</strong>':button('intel-guard','Send guards · '+money(R.guardPrice)+' · '+R.guardChance+'%',t.serial,low(R.guardPrice))}</div>`;
   const targets=v.available.map(r=>`<div class="post-strip"><span><b>${esc(r.firm)}</b><br><small>${r.escort?'Escorted':'Unescorted'} · clears D${r.due}</small></span>
     ${button('intel-scan','Copy · '+r.chance+'%',esc(r.key),!v.canScan)}</div>`).join('');

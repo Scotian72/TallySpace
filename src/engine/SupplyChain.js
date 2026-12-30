@@ -195,6 +195,12 @@ export function passChainOffer(s, id) {
     : `${CHAIN.carrier} took the booking and is waiting on the closed lane.` };
 }
 
+export function seizeChain(s){
+  const cur=s.supplyChain.current;
+  if(cur?.leg!=='ore'||cur.phase!=='carrier'||cur.readyDay<=s.day)return false;
+  settle(s,'carrier','FAILURE');return true;
+}
+
 function closeBatch(s) {
   s.supplyChain.current = null;
   s.supplyChain.nextDay = s.day + CHAIN.restDays;

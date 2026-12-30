@@ -1,5 +1,7 @@
 # Company security and raids · v3.7.43
 
+For v3.7.44 mining and settlement shipments, Signals officers, scouting orders and player-led raids see [Field operations](FIELD-OPERATIONS.md).
+
 Open **HQ → Dispatch office → Counterintelligence**. The Bridge mail shortcut also opens dispatches. Derelict saves have delayed communications enabled. Classic saves can enable them permanently at HQ.
 
 ## A warning from your office

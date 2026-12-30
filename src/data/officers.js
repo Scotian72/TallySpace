@@ -64,7 +64,7 @@ export const POSTS = {
   },
   signals: {
     id:'signals',name:'Signals Officer',skill:'navigation',
-    blurb:'Reads transmissions, detects patrols and scouts approaches.',
+    blurb:'Runs intelligence, protects manifests, reads transmissions and scouts approaches.',
     effects:{success_Smuggling:4,success_Scouting:4,scan:4}
   },
   steward: {

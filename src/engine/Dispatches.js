@@ -149,7 +149,7 @@ export function heard(s,token,target='flagship'){
   return !s.comms?.enabled||Boolean(s.comms.heard[token+'|'+(aboard(s,target)?'flagship':target)]);
 }
 
-const actions=['fleet-order','ship-dispatch','group-dispatch','order','radio-hold','public-distress',
+const actions=['recon-policy','fleet-order','ship-dispatch','group-dispatch','order','radio-hold','public-distress',
   'relief-ship','combat-relief','ship-job','group-job','itinerary','stand-down-itinerary','pods'];
 const recipient=(action,args)=>action==='relief-ship'?args[1]:action==='public-distress'||action==='combat-relief'||action==='pods'?args[2]:args[0];
 const forMovement=['ship-dispatch','group-dispatch','radio-hold','itinerary','stand-down-itinerary'];

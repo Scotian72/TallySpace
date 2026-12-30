@@ -77,6 +77,8 @@ import * as CrewCareer from './CrewCareer.js';
 import { credentialOdds } from './CrewCredentials.js';
 import * as Dispatch from './Dispatches.js';
 import * as Postal from './PostOffice.js';
+import * as Field from './FieldOps.js';
+import { newOps } from '../data/fieldOps.js';
 import * as Raids from './SignalRaids.js';
 import { newWatch } from '../data/signalRaids.js';
 import { newDispatches } from '../data/dispatches.js';
@@ -338,6 +340,7 @@ export default class GameSession {
     }
     s.comms.enabled=derelict;
     s.watch=newWatch(s.ship.location);
+    s.fieldOps=newOps();
     s.stats.peakCash = s.company.cash;
     s.stats.quarterStart = s.quarterSnapshot();
     return s;
@@ -562,6 +565,7 @@ export default class GameSession {
     Departures.disambiguateFormerCrew(s);
     s.comms=Dispatch.load(deepCopy(data.comms??{}),s.day,s.scenario==='derelict');
     s.watch=Raids.load(s,data.watch);
+    s.fieldOps=Field.load(s,data.fieldOps);
     s.forge=Forge.load(s,deepCopy(data.forge??{}));
     if(s.loan.lender==='Canaan Mutual')s.loan.lender='The Forge';
     // Seed legacy postings once. A current snapshot may contain a brand-new
@@ -667,6 +671,7 @@ export default class GameSession {
       forge:deepCopy(this.forge),
       comms:deepCopy(this.comms),
       watch:deepCopy(this.watch),
+      fieldOps:deepCopy(this.fieldOps),
       shoreLeave: deepCopy(this.shoreLeave),
       companyHq: deepCopy(this.companyHq),
       development: deepCopy(this.development),
@@ -1701,6 +1706,7 @@ export default class GameSession {
   }
   setFleetPost(id, index, postId) { return Fleet.setFleetPost(this, id, Number(index), postId); }
   dispatchAction(choice,key){
+    if(choice?.startsWith('field-'))return this.guard()??Field.action(this,choice.slice(6),key);
     const result=this.guard()??(choice?.startsWith('intel-')?Raids.action(this,choice.slice(6),key):Postal.action(this,choice,key));
     if(result.ok&&choice==='listen')coordinatePatrolRelief(this);
     return result;
@@ -1818,6 +1824,7 @@ export default class GameSession {
       'combat-relief': (s, id, choice, responder) => RemoteFleetCombat.answerCall(s, s.fleetCommand.groups.find((group) => group.id === id), choice, responder),
       'radio-order': (s, id, ship, order, target) => RemoteFleetCombat.commandShip(s, s.fleetCommand.groups.find((group) => group.id === id), ship, order, target),
       'radio-flight': (s, id, ship, craft, order) => RemoteFleetCombat.commandFlight(s, s.fleetCommand.groups.find((group) => group.id === id), ship, craft, order),
+      'recon-policy': Field.policy,
       'radio-hold': (s, id, value) => {
         const blocker = radioBlocker(s, s.getFleetShip(id)?.ship);
         return blocker ? s.say(blocker, false) : Fleet.setFleetOrder(s, id, 'hold', value);
@@ -2593,6 +2600,7 @@ export default class GameSession {
     Forge.day(this,Fleet.promoteCaptain);
     Postal.postDay(this);
     Raids.day(this);
+    Field.day(this);
     DesignOffice.advanceOffice(this);
     Hangar.collectOrders(this, this.ship);
     for (const e of this.fleet) Hangar.collectOrders(this, e.ship);

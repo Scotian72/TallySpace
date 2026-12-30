@@ -1,3 +1,4 @@
+import {protection} from './FieldOps.js';
 import { SECURITY as R, newWatch } from '../data/signalRaids.js';
 import { systemById } from '../data/systems.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_CARRIERS } from '../data/companies.js';
@@ -53,7 +54,14 @@ export function docket(s){
 const sealed=s=>s.watch.secureUntil>=s.day;
 const shipFor=(s,id)=>id==='flagship'?s.ship:s.getFleetShip(id)?.ship;
 const serial=(ship,c)=>ship.registry+'|'+c.id+'|'+c.origin+'|'+c.destination;
+const oreKey=(id,leg)=>'ore|'+id+'|'+leg.from+'|'+leg.to;
 const sameLoad=(s,t)=>{
+  if(t.load?.startsWith('colony|'))return s.frontierFreight.active.some(r=>'colony|'+r.id===t.load&&r.phase==='transit'&&r.cargo>0);
+  if(t.load?.startsWith('ore|')){
+    const id=t.load.split('|')[1];
+    const h=t.ship==='flagship'?s.mining.hand:s.mining.claims[id]?.assignment;
+    return !!h?.cargo&&h.leg&&!h.leg.checked&&oreKey(id,h.leg)===t.load&&(t.ship==='flagship'?h.id===id:h.shipId===t.ship);
+  }
   const ship=shipFor(s,t.ship);
   return ship?.activeContract&&serial(ship,ship.activeContract)===t.load;
 };
@@ -168,14 +176,16 @@ function expose(s,source,from,waybill=null,protectedLink=false,limit=R.vaultCap)
   const b=s.watch;
   if(!isPort(from)||(!waybill&&(!exposed(s,'player')||b.threats.some(t=>!t.load))))return;
   const region=systemById[from].region;
-  const pool=localFirms.filter(c=>c.regions.includes(region)&&s.firmBooks[c.id].cash>=R.raidCost&&
+  let pool=localFirms.filter(c=>c.regions.includes(region)&&s.firmBooks[c.id].cash>=R.raidCost&&
     s.firmBooks[c.id].wear<95&&c.id!==waybill?.client);
+  if(!pool.length&&waybill?.field)pool=localFirms.filter(c=>s.firmBooks[c.id].cash>=R.raidCost&&s.firmBooks[c.id].wear<95&&c.id!==waybill.client);
   if(!pool.length)return;
   const serial=b.serial++,id=pool[(s.rng.seed+serial)%pool.length].id;
   const odds=waybill?Math.min(45,13+Math.floor(waybill.risk/4)):18;
   const scan=roll(s,serial,3);
   if(scan>odds)return;
-  const threshold=Math.ceil(odds*(sealed(s) ? .20 : 1)*(protectedLink ? .30 : 1));
+  const reduction=Math.max(protection(s,'flagship'),waybill?.ship?protection(s,waybill.ship):0);
+  const threshold=Math.ceil(odds*(1-reduction/100)*(sealed(s) ? .20 : 1)*(protectedLink ? .30 : 1));
   if(scan>threshold){
     b.stats.blocked++;
     return;
@@ -184,7 +194,33 @@ function expose(s,source,from,waybill=null,protectedLink=false,limit=R.vaultCap)
     {port:b.port,label:localName(b.port)+' vault',limit:Math.min(limit,exposed(s,'player'))};
   const t={serial,id,source,...target,due:s.day+R.watchDays};
   b.threats.push(t);b.stats.copies++;
-  log(s,COMPANY_BY_ID[id].name+' copied '+source+' · '+t.label+(t.load?' at risk on arrival.':' at risk on day '+t.due+'.'));
+  log(s,COMPANY_BY_ID[id].name+' copied '+source+' · '+t.label+(t.load?.startsWith('ore|')?' at risk at midpoint.':t.load?' at risk on arrival.':' at risk on day '+t.due+'.'));
+}
+export function oreManifest(s,id,h,entry){
+  if(!s.comms?.enabled||!h.leg||!h.cargo)return;
+  const {from,to,covered}=h.leg;
+  expose(s,'ore manifest',from,{field:true,load:oreKey(id,h.leg),ship:entry?.id??'flagship',port:to,risk:62,
+    label:(entry?.ship??s.ship).name+' · '+h.cargo+' ore → '+localName(to)},covered||!!h.escortId);
+}
+export function oreAmbush(s,id,h,entry){
+  if(!s.comms?.enabled)return false;
+  const key=oreKey(id,h.leg);
+  const t=s.watch.threats.find(t=>t.ship===(entry?.id??'flagship')&&t.load===key);
+  return !!t&&contest(s,t,100);
+}
+export function colonyManifest(s,t,cover){
+  if(!s.comms?.enabled||!t.cargo)return;
+  expose(s,'supply manifest #'+t.id,t.from,{field:true,load:'colony|'+t.id,ship:t.ship??'outside-'+t.id,
+    port:t.to,client:t.firm,risk:60,label:t.cargo+' '+t.good+' → '+localName(t.to)},cover);
+}
+export function colonyArrival(s,t,entry,cover){
+  if(!s.comms?.enabled||!t.cargo)return;
+  const threat=s.watch.threats.find(r=>r.load==='colony|'+t.id);
+  const chance=entry?82-Math.floor(entry.ship.compartments.weaponsBay*.38):Math.round(78-50*cover);
+  if(!threat||!contest(s,threat,Math.max(15,chance)))return;
+  const n=Math.ceil(t.cargo*(cover>=.5 ? .2 : .4));
+  t.cargo-=n;s.fieldOps.stats.supplyLost+=n;
+  log(s,COMPANY_BY_ID[threat.id].name+' took '+n+' '+t.good+' from supply shipment #'+t.id+'. '+t.cargo+' left aboard.');
 }
 export function checkPacket(s,p){
   if(!s.comms.enabled||p.checked||p.cancelled||p.originTransit||p.kind==='beacon'||p.token)return;
