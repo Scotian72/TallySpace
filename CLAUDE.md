@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.42.** [Dispatches](docs/DISPATCHES.md) covers the clock, interstellar packets, courier work, rescue and warrants. Preserve port IDs. The radio links use authored light minutes, separate from map coordinates. BOT_MAIL=1 exercises paid bags. Suite XY covers communications.
+**Current build, v3.7.43.** [Company security](docs/COUNTERINTELLIGENCE.md) uses live carrier bookings, separate branch remittances and a bounded share of operating cash. Never credit a second vault balance. Suite ZV covers these systems. BOT_SECURITY=1 exercises paid protection.
+
+**v3.7.42.** [Dispatches](docs/DISPATCHES.md) covers the clock, interstellar packets, courier work, rescue and warrants. Preserve port IDs. The radio links use authored light minutes, separate from map coordinates. BOT_MAIL=1 exercises paid bags. Suite XY covers communications.
 
 **v3.7.41.** [The Forge](docs/THE-FORGE-v3.7.41.md) covers wages, startup loans, ownership and freight. Keep canaan-mutual as the internal bank key. Forge.js owns the loan pool and venture actions. BoardFunds holds the buyer’s payment. A founder is the original employee in crewDepartures, never a second copy. Run XZ and BOT_FORGE=1. [Dispatch design](docs/DISPATCHES.md) describes a future communication model.
 

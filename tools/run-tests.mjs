@@ -15895,6 +15895,196 @@ test('XY17 a captain acts on a dispatch at the destination even before its recei
   assert.ok(!g.comms.inbox.some(r=>r.message.includes('acknowledged')));
 });
 
+import * as SignalRaids from '../src/engine/SignalRaids.js';
+
+function copiedOrder(seed=24){
+  const g=newFleetCommandGame({shipCount:2,hulls:['mule'],seed});
+  g.dispatchAction('enable');
+  g.fleet[0].ship.location='vesta-ring';
+  assert.ok(g.setFleetOrder('FS-1','hold','false').ok);
+  play(g,1);
+  return g;
+}
+function rivalFlight(){
+  const g=newDemandGame({seed:1});
+  g.dispatchAction('enable');
+  assert.ok(g.passDemandTender('vesta').ok);
+  g.ship.location='vesta-ring';
+  const card=SignalRaids.view(g).available.find(c=>c.key.startsWith('ship-vesta'));
+  assert.ok(card);
+  assert.ok(g.dispatchAction('intel-scan',card.key).ok);
+  assert.ok(g.dispatchAction('stop').ok);
+  assert.equal(g.comms.witness,null);
+  assert.equal(g.watch.lead.id,'marrow');
+  return g;
+}
+
+test('ZV1 the original order continues to its captain after being copied and the vault is charged once',()=>{
+  const g=copiedOrder(),t=g.watch.threats[0];
+  assert.equal(t.source,'order #1');assert.equal(t.due,3);
+  assert.ok(g.comms.packets.some(p=>p.id===1&&p.checked));
+  const h=roundTrip(g),r=h.firmBooks[t.id],cash=r.cash;
+  play(h,1);
+  assert.equal(h.watch.stats.losses,12000);
+  assert.equal(r.cash,cash-500+12000);
+  assert.equal(h.watch.threats.length,0);
+  play(h,1);assert.equal(h.fleet[0].orders.hold,false);
+  assert.equal(h.watch.stats.losses,12000);
+});
+test('ZV2 respond after a leak, guard once or relocate the vault to a different port',()=>{
+  for(const move of [true,false]){
+    const g=copiedOrder(),cash=g.company.cash;
+    if(move){
+      assert.ok(!g.dispatchAction('intel-move').ok);
+      g.ship.location='arclight-yard';
+      assert.ok(g.dispatchAction('intel-move').ok);
+      assert.equal(g.watch.port,g.ship.location);
+    }else{
+      assert.ok(g.dispatchAction('intel-guard','1').ok);
+      assert.ok(!g.dispatchAction('intel-guard','1').ok);
+    }
+    assert.equal(cash-g.company.cash,move?1200:850);
+    const h=roundTrip(g);play(h,1);assert.equal(h.watch.stats.losses,0);
+  }
+});
+test('ZV3 a copied vault docket cannot take more than the cash still exposed, a defence can win',()=>{
+  const g=copiedOrder();g.company.cash=1000;g.day++;SignalRaids.day(g);
+  assert.equal(g.company.cash,880);
+  const h=copiedOrder(5);assert.ok(h.watch.threats.length);
+  play(h,1);assert.equal(h.watch.stats.stops,1);assert.equal(h.watch.stats.losses,0);
+});
+test('ZV4 standard, covered and sealed versions of the same real freight arrival settle differently',()=>{
+  for(const policy of ['open','seal','guard']){
+    const g=newTestGame({seed:24});g.dispatchAction('enable');
+    if(policy==='seal')assert.ok(g.dispatchAction('intel-seal').ok);
+    assert.ok(g.acceptContract('CT-2').ok);
+    assert.equal(g.watch.threats.length,policy==='seal'?0:1);
+    if(policy==='guard')assert.ok(g.dispatchAction('intel-guard','1').ok);
+    const h=roundTrip(g);play(h,10);
+    assert.equal(h.watch.stats.lostLoads,policy==='open'?1:0);
+    assert.equal(h.stats.missionsSucceeded,policy==='open'?0:1);
+    assert.equal(h.stats.missionsPartial,policy==='open'?1:0);
+    assert.equal(h.watch.threats.length,0);
+  }
+});
+test('ZV5 a cancelled packet never exposes its office and active service cannot be double billed',()=>{
+  const g=dispatchFixture('vesta-ring');
+  g.setFleetOrder('FS-1','hold','false');g.comms.packets[0].cancelled=true;
+  Radio42.processMail(g);assert.equal(g.watch.serial,1);
+  assert.ok(g.dispatchAction('intel-seal').ok);assert.ok(!g.dispatchAction('intel-seal').ok);
+  g.day+=28;assert.equal(SignalRaids.view(g).secure,false);
+});
+test('ZV6 copied carrier manifest seizes actual parts, settles Marrow loss and cannot be replayed',()=>{
+  const g=roundTrip(rivalFlight());
+  assert.ok(g.dispatchAction('intel-shipment').ok);
+  assert.equal(g.watch.stats.goods,40);assert.equal(g.market.hold.parts.qty,40);
+  assert.equal(g.demand.vesta.tender,null);assert.equal(g.demand.vesta.receipt.units,0);
+  assert.equal(g.demand.vesta.receipt.result,'lost');
+  assert.ok(g.demand.vesta.receipt.carrierNet<0);
+  const h=roundTrip(g);assert.equal(h.market.hold.parts.qty,40);
+  assert.ok(!h.dispatchAction('intel-shipment').ok);
+  assert.equal(h.watch.lead,null);assert.ok(h.comms.witness);
+});
+test('ZV7 player vault raid draws from the live carrier account, never from the regional board',()=>{
+  const g=rivalFlight(),v=SignalRaids.view(g);
+  g.ship.location=v.lead.vault;
+  const cash=g.company.cash,board=structuredClone(g.boardFunds),n=g.demand.vesta.accounts.primary;
+  g.rng.int=()=>1;
+  assert.ok(g.dispatchAction('intel-vault').ok);
+  assert.equal(g.demand.vesta.accounts.primary,n-v.lead.balance);
+  assert.equal(g.company.cash,cash-500+v.lead.balance);
+  assert.deepEqual(g.boardFunds,board);
+  assert.ok(g.demand.vesta.tender);assert.equal(g.watch.lead,null);
+});
+test('ZV8 a lost opportunity or a repelled raid cannot pay for stale information',()=>{
+  const g=rivalFlight();
+  g.day=g.demand.vesta.tender.due;
+  assert.ok(!g.dispatchAction('intel-shipment').ok);
+  g.ship.location=SignalRaids.view(g).lead.vault;g.rng.int=()=>100;
+  const cash=g.company.cash;
+  assert.ok(g.dispatchAction('intel-vault').ok);
+  assert.equal(g.company.cash,cash-500);assert.equal(g.watch.lead,null);
+  assert.ok(g.comms.witness);assert.ok(g.watch.contacts.length);
+});
+test('ZV9 branch funds leave the actual ledger and either clear or reach the raider, never both',()=>{
+  for(const raid of [true,false]){
+    const g=dispatchFixture(),r=g.firmBooks['canaan-mutual'],before=r.cash;
+    SignalRaids.openWeek(g);
+    const q=g.watch.runs.find(x=>x.firm==='canaan-mutual');
+    assert.equal(r.cash,before-q.amount);
+    SignalRaids.openWeek(g);assert.equal(r.cash,before-q.amount);
+    if(raid){
+      g.rng.int=()=>1;
+      assert.ok(g.dispatchAction('intel-scan','float-canaan-mutual-1').ok);
+      assert.ok(g.dispatchAction('stop').ok);
+      g.ship.location=q.to;assert.ok(g.dispatchAction('intel-shipment').ok);
+      assert.equal(g.watch.stats.stolen,q.amount);
+    }
+    g.day=q.due;SignalRaids.day(g);SignalRaids.day(g);
+    assert.equal(r.cash,before-(raid?q.amount:0));
+  }
+});
+test('ZV10 failed copying costs money and raises a witness, stale and unfunded actions are rejected',()=>{
+  const g=dispatchFixture();SignalRaids.openWeek(g);
+  const k='float-canaan-mutual-1';g.rng.int=()=>100;
+  assert.ok(!g.dispatchAction('intel-scan','forged-id').ok);
+  const cash=g.company.cash;
+  assert.ok(g.dispatchAction('intel-scan',k).ok);
+  assert.equal(g.company.cash,cash-500);assert.equal(g.watch.lead,null);assert.ok(g.comms.witness);
+  assert.ok(!g.dispatchAction('intel-scan',k).ok);
+  g.company.cash=0;assert.ok(!g.dispatchAction('intel-seal').ok);
+});
+test('ZV11 legacy snapshots and damaged security ledgers discard invalid or duplicate records',()=>{
+  const g=copiedOrder(),save=g.toSave();
+  delete save.watch;assert.equal(GameSession.fromSave(save).watch.threats.length,0);
+  const broken=g.toSave();
+  broken.watch.port='__proto__';broken.watch.runs.push(null,broken.watch.runs[0],{firm:'constructor',amount:1e20});
+  broken.watch.threats.push({...broken.watch.threats[0]},null);
+  broken.watch.lead={id:'__proto__',limit:12000};
+  const h=GameSession.fromSave(broken);
+  assert.equal(h.watch.threats.length,1);
+  assert.equal(h.watch.runs.length,g.watch.runs.length);
+  assert.equal(h.watch.lead,null);assert.deepEqual(SignalRaids.problems(h),[]);
+});
+
+test('ZV12 abandoning the shipment destroys its lead without creating a later phantom loss',()=>{
+  const g=newTestGame({seed:24});g.dispatchAction('enable');
+  assert.ok(g.acceptContract('CT-2').ok);assert.equal(g.watch.threats.length,1);
+  assert.ok(g.abandonContract().ok);
+  assert.equal(g.watch.threats.length,0);assert.equal(g.watch.traffic.length,0);
+  play(g,10);assert.equal(g.watch.stats.lostLoads,0);
+});
+test('ZV13 a sponsor buyback uses only unused escrow on a funded haul',()=>{
+  const g=newTestGame({seed:24});g.setupChoices.tiered=true;g.dispatchAction('enable');
+  assert.ok(g.acceptContract('CT-2').ok);
+  const c=g.ship.activeContract,amount=c.boardHold,id=g.watch.threats[0].id;
+  const cash=g.firmBooks[id].cash;
+  assert.equal(SignalRaids.arrival(g,g.ship,c,'SUCCESS'),'PARTIAL');
+  const spent=g.watch.stats.buybacks;
+  assert.ok(spent>0&&c.boardHold>=c.advance&&c.boardHold>=Math.floor(amount*.65));
+  assert.equal(amount-c.boardHold,spent);
+  assert.equal(g.firmBooks[id].cash,cash+spent-500);
+});
+test('ZV14 a remote freighter exposes its own manifest and receives protection after reload',()=>{
+  const g=newFleetCommandGame({shipCount:2,hulls:['mule'],seed:24});
+  g.dispatchAction('enable');assert.ok(g.setFleetOrder('FS-1','hold','false').ok);
+  play(g,1);
+  const h=roundTrip(g);
+  assert.equal(h.watch.threats[0].ship,'FS-1');
+  assert.ok(h.dispatchAction('intel-guard','1').ok);
+  play(h,4);assert.equal(h.watch.stats.copies,1);assert.equal(h.watch.stats.lostLoads,0);
+});
+test('ZV15 company losses are bounded by the original docket even if cash rises before an attack',()=>{
+  const g=copiedOrder();g.watch.threats[0].limit=500;g.day++;SignalRaids.day(g);
+  assert.equal(g.watch.stats.losses,500);
+});
+
+test('ZV16 paid guards can lose the trail and cannot keep retrying after a reload',()=>{
+  const g=copiedOrder(43);assert.ok(g.dispatchAction('intel-guard','1').ok);
+  const h=roundTrip(g);assert.ok(h.watch.threats[0].guarded);
+  assert.ok(!h.dispatchAction('intel-guard','1').ok);
+  play(h,1);assert.equal(h.watch.stats.losses,12000);
+});
 function forgeSetup(){
   const s=newTestGame();
   s.company.cash=350000;

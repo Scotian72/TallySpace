@@ -607,6 +607,12 @@ function settle(s, route, tender, result, playerPaid = 0) {
   report(s, text, units ? 'good' : 'bad');
 }
 
+export function seizeShipment(s,route,tender){
+  if(routeState(s,route).tender!==tender||tender.phase!=='carrier'||tender.due<=s.day)return false;
+  settle(s,route,tender,'lost');
+  return true;
+}
+
 export function finishTender(s, contract, result, paid, entry = null) {
   const match = matchContract(contract.id);
   const route = match && byId[match[1]];

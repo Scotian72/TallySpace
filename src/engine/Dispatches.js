@@ -1,3 +1,4 @@
+import { checkPacket, docket } from './SignalRaids.js';
 import { RADIO as R, orbital, newDispatches } from '../data/dispatches.js';
 import { systemById, laneDays } from '../data/systems.js';
 import { openNeighbours, laneOpen } from './Reach.js';
@@ -69,7 +70,7 @@ export function link(s,ship){
 function enqueue(s,kind,from,target,body,urgent=false){
   const book=s.comms;
   const p={id:book.next++,kind,from,at:from,target,sent:now(s),until:now(s)+DAY*R.expiry,
-    mode:'waiting',due:now(s),via:'Local radio',drone:false,...body};
+    mode:'waiting',due:now(s),via:'Local radio',drone:false,...(!body.token?docket(s):{}),...body};
   const destination=address(targetShip(s,target));
   if(urgent&&book.emergency&&book.drones>0&&!sameStar(from,destination)){
     book.drones--;book.launched++;p.drone=true;
@@ -221,6 +222,7 @@ export function processMail(s){
   const pending=b.packets;b.packets=[];
   for(const p of pending){
     if(p.cancelled)continue;
+    if(t<p.until)checkPacket(s,p);
     // An active beacon is still audible to a ship arriving at the scene.
     // Do not make it wait for a cutter that is chasing its previous address.
     if(p.token&&!p.token.startsWith('end-')){
@@ -294,6 +296,8 @@ export function load(raw,day,enabled){
   const ids=new Set();
   for(const p of Array.isArray(raw.packets)?raw.packets:[]){
     if(!validPacket(p,day)||ids.has(p.id))continue;
+    if(p.checked!==true)delete p.checked;
+    if(!validPort(p.office)||!integer(p.limit,12000)){delete p.office;delete p.limit;}
     ids.add(p.id);b.next=Math.max(b.next,p.id+1);b.packets.push(p);
   }
   if(Array.isArray(raw.inbox))b.inbox=raw.inbox.filter(row=>text(row?.message)&&text(row.via)&&

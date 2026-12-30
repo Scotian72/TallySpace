@@ -127,6 +127,10 @@ export function validateSave(input) {
   }
   // Per-firm balances and ship orders are bounded in loadBooks. Reject an
   // invalid container before migrating older Contract Centre grants.
+  if(data.watch!=null&&(typeof data.watch!=='object'||Array.isArray(data.watch))){
+    delete data.watch;
+    repairs.push('security ledger rebuilt');
+  }
   if (data.firmBooks != null && (typeof data.firmBooks !== 'object' || Array.isArray(data.firmBooks))) {
     delete data.firmBooks;
     repairs.push('business ledger rebuilt');

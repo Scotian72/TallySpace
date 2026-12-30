@@ -48,7 +48,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseSecurity=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.releaseOffers = releaseOffers;
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
@@ -57,6 +57,7 @@ export default class AutoplayBot {
     this.style = style;
     this.exerciseAcademy=exerciseAcademy;
     this.exerciseFamily=exerciseFamily;
+    this.exerciseSecurity=exerciseSecurity;
     this.exerciseMail=exerciseMail;
     this.exerciseForge=exerciseForge;
     this.workPolicy = workPolicy;
@@ -118,6 +119,12 @@ export default class AutoplayBot {
       }
       if (s.comeback.ashore) this.rebuild();
       else if (!s.comeback.job) this.takeActions();
+      if(this.exerciseSecurity&&s.comms.enabled&&!s.guard()){
+        for(const threat of [...s.watch.threats]){
+          if(s.company.cash>=3500)this.act('PROTECT_LOAD',s.dispatchAction('intel-guard',String(threat.serial)));
+        }
+        if(s.company.cash>16000&&s.watch.secureUntil<s.day)this.act('SECURE_DESK',s.dispatchAction('intel-seal'));
+      }
       const prevDay = s.day;
       s.advanceDay();
       if (s.day === prevDay) continue; // an event fired before the day could tick

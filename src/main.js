@@ -139,9 +139,10 @@ function advance(count) {
   session.lastMessage = '';
   for (let i = 0; i < count; i += 1) {
     if (!session.canAdvance()) break;
+    const copies=session.watch.stats.copies;
     const wasMoving = Boolean(session.ship.travelPlan);
     session.advanceDay();
-    if (session.comms.witness || session.pendingEvent || session.pendingFleetCall || session.pendingReport || !session.canAdvance()) break;
+    if (copies!==session.watch.stats.copies || session.comms.witness || session.pendingEvent || session.pendingFleetCall || session.pendingReport || !session.canAdvance()) break;
     session.lastMessage ||= deadlineAlert(session) || '';
     if (session.lastMessage) break;
     if (wasMoving && !session.ship.travelPlan) break;

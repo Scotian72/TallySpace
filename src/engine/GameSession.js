@@ -77,6 +77,8 @@ import * as CrewCareer from './CrewCareer.js';
 import { credentialOdds } from './CrewCredentials.js';
 import * as Dispatch from './Dispatches.js';
 import * as Postal from './PostOffice.js';
+import * as Raids from './SignalRaids.js';
+import { newWatch } from '../data/signalRaids.js';
 import { newDispatches } from '../data/dispatches.js';
 import * as Forge from './Forge.js';
 import { newForge, restoreAccount } from '../data/forge.js';
@@ -335,6 +337,7 @@ export default class GameSession {
       });
     }
     s.comms.enabled=derelict;
+    s.watch=newWatch(s.ship.location);
     s.stats.peakCash = s.company.cash;
     s.stats.quarterStart = s.quarterSnapshot();
     return s;
@@ -558,6 +561,7 @@ export default class GameSession {
     s.crewRelations = loadCrewRelations(s, data.crewRelations);
     Departures.disambiguateFormerCrew(s);
     s.comms=Dispatch.load(deepCopy(data.comms??{}),s.day,s.scenario==='derelict');
+    s.watch=Raids.load(s,data.watch);
     s.forge=Forge.load(s,deepCopy(data.forge??{}));
     if(s.loan.lender==='Canaan Mutual')s.loan.lender='The Forge';
     // Seed legacy postings once. A current snapshot may contain a brand-new
@@ -662,6 +666,7 @@ export default class GameSession {
       crewRelations: deepCopy(this.crewRelations),
       forge:deepCopy(this.forge),
       comms:deepCopy(this.comms),
+      watch:deepCopy(this.watch),
       shoreLeave: deepCopy(this.shoreLeave),
       companyHq: deepCopy(this.companyHq),
       development: deepCopy(this.development),
@@ -1696,7 +1701,7 @@ export default class GameSession {
   }
   setFleetPost(id, index, postId) { return Fleet.setFleetPost(this, id, Number(index), postId); }
   dispatchAction(choice,key){
-    const result=this.guard()??Postal.action(this,choice,key);
+    const result=this.guard()??(choice?.startsWith('intel-')?Raids.action(this,choice.slice(6),key):Postal.action(this,choice,key));
     if(result.ok&&choice==='listen')coordinatePatrolRelief(this);
     return result;
   }
@@ -2350,6 +2355,7 @@ export default class GameSession {
     ServiceRoutes.trialDeparture(this, active, days);
     if (fromChain) SupplyChain.awardChainContract(this);
     if (demand) Demand.departTender(this, demand, days);
+    Raids.waybills(this);
     const terms = active.commission?.fullOnly ? 'Fixed fee only on full success.' : warrant ? 'Escrow releases on confirmed capture.' : `${formatTallies(active.advance)} deposit received.`;
     return this.say(`Contract accepted: ${active.type} to ${systemById[active.destination].short}. ${terms} Departing now — ${days} day(s), ${fuelCost} fuel on departure.${toll ? ` Gate toll ${formatTallies(toll)}.` : ''}${provisionNote(stores)}${this.fuelMarginNote()}`);
   }
@@ -2381,7 +2387,7 @@ export default class GameSession {
     const contract = ship.activeContract;
     if (!contract) return;
     const warrant = Warrants.isWarrant(contract);
-    result = Warrants.arrivalResult(this, contract, result);
+    result = Raids.arrival(this,ship,contract,Warrants.arrivalResult(this, contract, result));
     const decider = this.getContractSkill(contract).actor;
     if (contract.jobLead && decider?.name !== contract.jobLead && decider) {
       noteJobMoment(contract, this.day, decider.name + ' took over when ' + contract.jobLead + ' was unavailable.', [decider]);
@@ -2463,6 +2469,7 @@ export default class GameSession {
     Forge.unload(this,contract,result);
     if(!this.isFleetView&&!abandoned&&contract.type==='Piracy')Postal.witness(this,contract.destination);
     if (Specialist.isCommission(contract)) Specialist.finishCommission(this, contract, result, paid);
+    Raids.closeManifest(this,ship,contract);
     ship.activeContract = null;
   }
 
@@ -2572,6 +2579,7 @@ export default class GameSession {
     // On a course, the next hop leaves at the start of the day.
     if (this.course && !this.ship.travelPlan) Course.continueCourse(this);
     if (!this.canAdvance()) return this.day;
+    Raids.waybills(this);
     Dispatch.processMail(this);
     const wreckReady = this.derelictReadyForLaunch;
     this.day += 1;
@@ -2584,6 +2592,7 @@ export default class GameSession {
     Comeback.endDay(this);
     Forge.day(this,Fleet.promoteCaptain);
     Postal.postDay(this);
+    Raids.day(this);
     DesignOffice.advanceOffice(this);
     Hangar.collectOrders(this, this.ship);
     for (const e of this.fleet) Hangar.collectOrders(this, e.ship);

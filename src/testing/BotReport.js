@@ -27,6 +27,7 @@ export function createBotReport(seed, daysRequested, session) {
 
 export function finalizeBotReport(report, session) {
   const {delivered,late,fees,launched}=session.comms;
+  report.security={...session.watch.stats};
   report.mail={delivered,late,fees,launched};
   const firms=session.forge.firms;
   report.forge={started:firms.length,closed:firms.filter(f=>f.closed).length};

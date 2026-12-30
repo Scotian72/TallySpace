@@ -1,5 +1,7 @@
 # Dispatches, courier work and privateering · v3.7.42
 
+For the later live carrier and vault system see [v3.7.43 counterintelligence](COUNTERINTELLIGENCE.md). The original civilian cache activity below remains separate.
+
 ## Fly the first bag
 
 From **Bridge → Paid mail → HQ**, choose **Load** beside the destination. Either use **Fly mail only** or choose **Find a matching job**. You can also load a matching bag directly from a contract card before accepting the job. Check the destination, deadline, available fuel and expected costs. A payroll day, detour or tough encounter can make a dedicated run a loss.
@@ -25,7 +27,7 @@ Instead, taking a civilian dispatch risks identification even on a failed attemp
 
 ## What remains abstract
 
-The seven shared systems use fixed light times, independent of chart artwork. Scheduled cutters are simulated as timed legs. Ordinary financial accounts, price quotes, many operational reports and some administrative controls remain current. Intercepts use generated targets and temporary caches backed by regional funds. Rivals cannot yet intercept real player mail or raid a persistent company vault. Personal base inventories, autonomous paid courier routes and local branch budgets remain future work.
+The seven shared systems use fixed light times, independent of chart artwork. Scheduled cutters are simulated as timed legs. Ordinary financial accounts, price quotes, many operational reports and some administrative controls remain current. Intercepts use generated targets and temporary caches backed by regional funds. This changed for company orders, reports and freight in v3.7.43. Personal base inventories, autonomous paid courier routes and local branch budgets remain future work.
 
 ## Verification
 

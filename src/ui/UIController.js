@@ -29,6 +29,7 @@ import { DEPARTMENTS, suitability } from '../engine/Professions.js';
 import { dossier, captainPlan, summary as crewSpecialty, profileLink as crewFileLink } from './Dossier.js';
 import { newApplication } from '../engine/Forge.js';
 import { forgeDesk } from './ForgeDesk.js';
+import { securityAlert } from './SecurityDesk.js';
 import { dispatchDesk, mailMatch, mailShortcut, witnessAlert } from './DispatchDesk.js';
 import { requestDesk, requestBanner, riskNote } from './RequestDesk.js';
 import { payDesk, updateQuote } from './PayDesk.js';
@@ -600,7 +601,7 @@ export default class UIController {
     }
     if(action==='dispatch-open'){
       this.showTab('headquarters');
-      this.dispatch('hq-jump','dispatch-desk',target);return;
+      this.dispatch('hq-jump',arg==='security-watch'?'security-watch':'dispatch-desk',target);return;
     }
     if (action === 'watch-desk' || action === 'inspect-job') {
       const job = action === 'inspect-job' ? this.renderedSession.findPostedContract(arg) : null;
@@ -1449,7 +1450,7 @@ export default class UIController {
       <button type="button" class="link-btn" data-action="open-pay" data-arg="${esc(bid.c.name)}">Review pay</button></div>`:'';
     const startup=session&&!session.isOver&&newApplication(session);
     const bankAlert=startup?'<div class="alert alert--info"><span>A crew member has a startup proposal.</span><button type="button" class="link-btn" data-action="hq-personnel" data-arg="forge-desk">Visit the Forge</button></div>':'';
-    this.el('alert-banners').innerHTML = bankAlert + witnessAlert(session,esc) + requestBanner(session,esc) + staffAlert + offer + notice + incoming + debriefAlerts + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
+    this.el('alert-banners').innerHTML = bankAlert + witnessAlert(session,esc) + securityAlert(session,esc) + requestBanner(session,esc) + staffAlert + offer + notice + incoming + debriefAlerts + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
   }
 
   // ------------------------------------------------------------- bridge

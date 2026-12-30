@@ -247,6 +247,7 @@ export function runSchedule(s, count, role = null, resume = false) {
   let stop = null;
   const until=previous ? previous.until : start+count;
   for (let i = 0; i < until-start && s.canAdvance(); i += 1) {
+    const copies=s.watch.stats.copies;
     if(s.comms.witness){stop='A witness drone is leaving. Intercept now or advance one day to let it transmit.';break;}
     if (role && !s.ship.yardWork && (!s.ship.travelPlan || (!dispatched && !previous))) {
       const quote = nextWatchQuote(s,role);
@@ -271,8 +272,10 @@ export function runSchedule(s, count, role = null, resume = false) {
         idle=0;
       }
     }
+    if(copies!==s.watch.stats.copies){stop='Dispatch copied. Review security in HQ.';break;}
     const travelling = Boolean(s.ship.travelPlan);
     s.advanceDay();
+    if(copies!==s.watch.stats.copies){stop='Dispatch copied. Review security in HQ.';break;}
     if(s.comms.witness){stop='A witness drone is leaving. Check the Bridge.';break;}
     if (delegate && !s.isOver && !s.pendingCombat && !s.pendingFleetCall && !s.wageNotice && !s.getWageArrears().total) {
       if (s.pendingEvent && routineEncounter(s)) routine++;

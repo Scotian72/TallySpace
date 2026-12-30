@@ -74,6 +74,7 @@ import { coldCargoBlocker, holdFree, holdUsed, recoverCargo } from './Trade.js';
 import { hasEquipment } from './FittingMarket.js';
 import * as Mining from './Mining.js';
 import { recordWork } from './Industry.js';
+import { arrival as raidArrival, closeManifest } from './SignalRaids.js';
 import { fuelKnown, loadRelief, waitForRelief } from './FleetRelief.js';
 import { maybeStealShip } from './ShipRecovery.js';
 import { REGIONS } from '../data/regions.js';
@@ -2000,7 +2001,7 @@ function resolveFleetContract(s, entry, view, mods) {
   const chance = view.getSuccessChance(contract);
   const decider = view.getContractSkill(contract).actor;
   const roll = rng.int(1, 100);
-  const result=Apprentice.resultFor(view,contract,chance,roll);
+  const result=raidArrival(s,ship,contract,Apprentice.resultFor(view,contract,chance,roll));
   const to = systemById[contract.destination].short;
   const fit = entry.crew.filter((c) => c.isFit);
   const fixedRate = ServiceRoutes.serviceRate(s, entry, contract);
@@ -2089,6 +2090,7 @@ function resolveFleetContract(s, entry, view, mods) {
     claim.assignment.betweenJobs=true;
     claim.orders.last='Day '+s.day+' · '+contract.type+' '+result.toLowerCase()+' · '+formatTallies(paid)+' paid.';
   }
+  closeManifest(s,ship,contract);
   ship.activeContract = null;
 }
 

@@ -2233,6 +2233,10 @@ button.ops-row:hover {border-color:var(--accent)}
 .forge-desk .ask-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}
 
 /* Dispatch terminal */
+#security-watch { margin-top:1rem; border-top:3px double #54c8be; scroll-margin-top:6rem; }
+#security-watch .breach { padding:10px; border-left:3px solid #ff9669; background:#382529; }
+#security-watch .post-grid article:last-child { border-top-color:#eaba76; }
+#security-watch .btn-small { margin-block:3px; }
 #dispatch-desk { overflow-wrap:anywhere; border-top:3px solid #54c8be; }
 #dispatch-desk .post-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:12px; margin-block:10px; }
 #dispatch-desk article { min-width:0; background:#111e2a; border:1px solid #3c566b; padding:12px; }
