@@ -74,7 +74,7 @@ import { coldCargoBlocker, holdFree, holdUsed, recoverCargo } from './Trade.js';
 import { hasEquipment } from './FittingMarket.js';
 import * as Mining from './Mining.js';
 import { recordWork } from './Industry.js';
-import { loadRelief, waitForRelief } from './FleetRelief.js';
+import { fuelKnown, loadRelief, waitForRelief } from './FleetRelief.js';
 import { maybeStealShip } from './ShipRecovery.js';
 import { REGIONS } from '../data/regions.js';
 import { smallCraftOf, canFlyContract } from '../data/smallCraft.js';
@@ -430,6 +430,7 @@ export function fleetStatus(s, entry) {
   if (serviceBlocker(entry.ship)) return { code: 'yard', text: serviceBlocker(entry.ship) };
   if (entry.ship.salvageDisabled) return { code: 'stuck', text: entry.ship.salvageDisabled.due
     ? `Disabled · emergency tow due day ${entry.ship.salvageDisabled.due}` : 'Disabled on the lane · needs an emergency tow' };
+  if (entry.rescue&&!fuelKnown(s,entry))return {code:'transit',text:'Awaiting position report'};
   if (entry.rescue) return { code: 'stuck', text: `Distress near ${systemById[entry.rescue.port].short} · waiting for fuel` };
   if (entry.mill && !entry.ship.travelPlan) return { code:entry.orders.hold?'hold':'working',text:'Processing · '+(entry.orders.hold?'Held · ':'')+entry.mill.note };
   if (entry.ship.activeContract?.backload && entry.ship.travelPlan) {

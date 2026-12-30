@@ -13,6 +13,7 @@ import { modValue } from './Modifiers.js';
 import { securityOf } from './Reach.js';
 import { fleetView, getFleetShip, report, spend, earn, promoteCaptain } from './Fleet.js';
 
+import * as Dispatch from './Dispatches.js';
 export function distressFuel(s, entry) {
   if (!entry?.ship.travelPlan) return null;
   const fx = fleetCallsById['fleet-distress'].options[0].effects;
@@ -139,7 +140,7 @@ export function startFleetCall(s, entry, callId, origin = null, ctx = null) {
     where: entry.ship.travelPlan ? `en route to ${systemById[entry.ship.travelPlan.to].short}` : `docked at ${systemById[entry.ship.location].short}`
   };
   s.pendingFleetCall = pending;
-  if (entry.orders.calls === 'captain') {
+  if (entry.orders.calls === 'captain'||!Dispatch.live(s,entry.ship)) {
     resolveFleetCall(s, recommended, { delegated: true });
     return null;
   }
@@ -206,6 +207,10 @@ export function resolveFleetCall(s, optionIndex, { delegated = false } = {}) {
   s.pendingFleetCall = null;
   s.stats.fleetCalls = (s.stats.fleetCalls ?? 0) + 1;
   const who = delegated ? `${pending.captain} decided` : 'Your call';
+  if(delegated&&!Dispatch.live(s,entry.ship)){
+    Dispatch.report(s,Dispatch.address(entry.ship),pending.ship+' · '+pending.captain+' decided · '+view.label+'. '+text);
+    return {ok:true,message:text,outcome,changes};
+  }
   report(s, entry, `${pending.title}: ${view.label}${outcome ? ` (${outcome})` : ''}. ${text}`, false);
   s.log(`${pending.ship}: ${pending.title}. ${who}: ${view.label}${outcome ? ` (${outcome})` : ''}. ${text}`);
   if (!delegated) s.lastEventResult = { title: `${pending.ship} · ${pending.title}`, choice: view.label, outcome, text, changes };

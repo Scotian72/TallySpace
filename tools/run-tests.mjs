@@ -15711,6 +15711,190 @@ import * as Requests from '../src/engine/CrewRequests.js';
 import * as Forge from '../src/engine/Forge.js';
 import { FORGE } from '../src/data/forge.js';
 import { payBackWages as repayCrew } from '../src/engine/WageArrears.js';
+import * as Radio42 from '../src/engine/Dispatches.js';
+import * as Postal42 from '../src/engine/PostOffice.js';
+
+function dispatchFixture(port='arclight-yard'){
+  const g=newFleetCommandGame({shipCount:2,hulls:['mule']});
+  assert.ok(g.dispatchAction('enable').ok);
+  g.fleet[0].ship.location=port;
+  return g;
+}
+test('XY1 Derelict starts on delayed communications and old saves acquire a clean clock',()=>{
+  const g=newDerelictGame({seed:42042,tiered:true,pacing:'long'});
+  assert.equal(g.comms.enabled,true);
+  const save=g.toSave();delete save.comms;
+  assert.equal(GameSession.fromSave(save).comms.enabled,true);
+  const s=g.toSave();s.comms.drones=1000;s.comms.minute=-20;s.comms.packets=[{},null];
+  const h=GameSession.fromSave(s);
+  assert.deepEqual([h.comms.minute,h.comms.drones,h.comms.packets.length],[0,0,0]);
+});
+test('XY2 radio only changes orders at receipt, acknowledgments take a second light crossing',()=>{
+  const g=dispatchFixture(),e=g.fleet[0];
+  assert.ok(g.fleetCommandAction('radio-hold',e.id,'false').ok);
+  assert.equal(e.orders.hold,true);
+  assert.ok(!g.fleetCommandAction('radio-hold',e.id,'false').ok);
+  const h=roundTrip(g);
+  assert.ok(h.dispatchAction('listen').ok);
+  assert.equal(h.comms.minute,12);
+  assert.equal(h.fleet[0].orders.hold,false);
+  assert.equal(h.comms.packets[0].kind,'report');
+  assert.ok(h.dispatchAction('listen').ok);
+  assert.equal(h.comms.minute,24);
+  assert.match(h.comms.inbox[0].message,/acknowledged/);
+  assert.deepEqual(Radio42.problems(h),[]);
+});
+test('XY3 postal cutter takes three days, a consumable drone takes one',()=>{
+  for(const drone of [false,true]){
+    const g=dispatchFixture('vesta-ring'),e=g.fleet[0],cash=g.company.cash;
+    assert.ok(g.setFleetOrder(e.id,'hold','false').ok);
+    if(drone){
+      assert.ok(g.dispatchAction('buy').ok);
+      assert.equal(g.company.cash,cash-6800);
+      assert.ok(g.dispatchAction('drone',1).ok);
+      assert.equal(g.comms.drones,0);
+      assert.ok(!g.dispatchAction('drone',1).ok);
+    }
+    play(g,1);assert.equal(e.orders.hold,!drone);
+    if(!drone){assert.equal(g.comms.packets[0].mode,'courier');play(g,2);assert.equal(e.orders.hold,false);}
+  }
+});
+test('XY4 a departing company vessel can carry the bag and beat the public sailing',()=>{
+  const g=dispatchFixture('vesta-ring');
+  assert.ok(g.setFleetOrder(g.fleet[0].id,'hold','false').ok);
+  assert.ok(g.travel('vesta-ring').ok);play(g,1);
+  assert.equal(g.comms.packets[0].carrier,'flagship');
+  const h=roundTrip(g);play(h,1);
+  assert.equal(h.ship.location,'vesta-ring');
+  assert.equal(h.fleet[0].orders.hold,false);
+});
+test('XY5 a fresh order supersedes its predecessor and cannot bind a replacement captain',()=>{
+  const g=dispatchFixture(),e=g.fleet[0];
+  g.setFleetOrder(e.id,'hold','false');g.setFleetOrder(e.id,'hold','true');
+  e.ship.captain.personnelId+=100;
+  g.dispatchAction('listen');g.dispatchAction('listen');
+  assert.match(g.comms.inbox[0].message,/change of command/);
+  assert.equal(g.comms.packets.length,0);
+});
+test('XY6 an out-of-contact captain decides even on ask and sends a dated report',()=>{
+  const g=dispatchFixture(),e=g.fleet[0];e.orders.calls='ask';
+  assert.equal(startFleetCall(g,e,'sealed-cargo'),null);
+  assert.equal(g.pendingFleetCall,null);
+  assert.ok(g.dispatchAction('listen').ok);
+  assert.match(g.comms.inbox[0].message,/decided/);
+});
+test('XY7 patrol can complete a rescue before the flagship receives confirmation',()=>{
+  const {game:g,helper}=newPublicDistressGame({policy:'auto'});
+  g.dispatchAction('enable');g.ship.location='vesta-ring';
+  const c={id:'PD-91',ship:'MV Jet',company:null,kind:'drive',port:'arclight-yard',
+    opened:g.day,deadline:g.day+6,assistance:null,outcome:null,closed:null};
+  g.publicDistress.calls.push(c);Radio42.broadcast(g,c.id,c.port,'Help');
+  assert.deepEqual(g.getPublicDistressView(),[]);
+  assert.ok(!g.fleetCommandAction('public-distress',c.id,'approve',helper).ok);
+  assert.ok(g.dispatchAction('listen').ok);
+  assert.equal(c.assistance.authorization,'auto');
+  play(g,2);assert.equal(c.outcome,'rescued');
+  assert.deepEqual(g.getPublicDistressView(),[]);
+  play(g,4);assert.equal(g.getPublicDistressView()[0].outcome,'rescued');
+});
+test('XY8 an interstellar public call can expire before a moving patrol gets the message',()=>{
+  const {game:g}=newPublicDistressGame({policy:'auto'});g.dispatchAction('enable');
+  play(g,1);assert.equal(g.getPublicDistressView().length,0);
+  play(g,6);assert.equal(g.publicDistress.calls[0].outcome,'missed');
+  assert.equal(g.getPatrolSafety('reach'),null);
+});
+test('XY9 a paid dispatch survives reload, earns its quoted price on docking and settles only once',()=>{
+  const g=dispatchFixture(),port='vesta-ring';
+  const q=Postal42.listings(g).find(x=>x.destination===port);
+  assert.ok(g.dispatchAction('book',port).ok);
+  assert.equal(g.comms.mail.boardHold,q.payout);
+  assert.ok(!g.dispatchAction('book',port).ok);
+  assert.ok(g.travel(port).ok);
+  const h=roundTrip(g);play(h,2);assert.equal(h.comms.fees,q.payout);
+  assert.equal(h.comms.delivered,1);assert.equal(h.comms.mail,null);
+  const saved=roundTrip(h),cash=saved.company.cash;
+  Postal42.postDay(saved);assert.equal(saved.company.cash,cash);
+  assert.equal(Postal42.listings(saved).length,0);
+});
+test('XY10 missed bag refunds the port and costs reputation, with no courier payment',()=>{
+  const g=dispatchFixture();
+  g.dispatchAction('book','vesta-ring');
+  const rep=g.reputation,cash=g.company.cash;
+  g.day=g.comms.mail.due+1;Postal42.postDay(g);
+  assert.equal(g.comms.late,1);assert.equal(g.reputation,rep-2);
+  assert.equal(g.company.cash,cash);assert.equal(g.comms.mail,null);
+});
+test('XY11 warrants pay once, failed intercepts pay nothing',()=>{
+  for(const success of [true,false]){
+    const g=dispatchFixture(),cash=g.company.cash;g.rng.int=()=>success?1:100;
+    assert.ok(g.dispatchAction('privateer').ok);
+    assert.equal(g.company.cash,cash+(success?3200:0));
+    assert.ok(!g.dispatchAction('privateer').ok);
+    assert.equal(g.comms.witness,null);
+  }
+});
+test('XY12 stolen intelligence can produce a single raid, stopped and escaped witnesses differ',()=>{
+  const g=dispatchFixture();g.rng.int=()=>1;
+  assert.ok(g.dispatchAction('pirate').ok);
+  assert.ok(g.comms.cache&&g.comms.witness);
+  assert.ok(g.dispatchAction('stop').ok);assert.equal(g.comms.witness,null);
+  const h=roundTrip(g),cache=h.comms.cache,heat=h.heat;
+  h.ship.location=cache.port;
+  const cash=h.company.cash;
+  assert.ok(h.dispatchAction('raid').ok);assert.equal(h.company.cash,cash+cache.value);
+  assert.ok(!h.dispatchAction('raid').ok);
+  h.day++;Postal42.postDay(h);assert.ok(h.heat>heat);
+  assert.equal(h.comms.witness,null);
+});
+test('XY13 a failed theft still leaves evidence, and emergency launches consume fleet stock',()=>{
+  const g=dispatchFixture();g.rng.int=()=>100;
+  g.dispatchAction('pirate');assert.equal(g.comms.cache,null);
+  const heat=g.heat;g.dispatchAction('stop');assert.ok(g.heat>heat);
+  g.dispatchAction('buy');g.dispatchAction('auto');
+  Radio42.broadcast(g,'PD-30','vesta-ring','Civilian signal');assert.equal(g.comms.drones,1);
+  Radio42.broadcast(g,'pods-7','vesta-ring','Own crew');assert.equal(g.comms.drones,0);
+  assert.equal(g.comms.launched,1);
+});
+
+test('XY14 fuel requests reach HQ in time for a tender, with two extra days when a drone is reserved',()=>{
+  for(const urgent of [true,false]){
+    const g=newFleetCommandGame({shipCount:3}),e=g.fleet[0];
+    g.dispatchAction('enable');
+    if(urgent){g.dispatchAction('buy');g.dispatchAction('auto');}
+    g.setFleetOrder(e.id,'calls','ask');
+    assert.ok(g.fleetCommandAction('ship-dispatch',e.id,'kejik-gate','hold').ok);
+    play(g,1);e.ship.fuel=0;play(g,1);
+    assert.ok(e.rescue);assert.deepEqual(g.getFleetReliefView(),[]);
+    assert.ok(!g.fleetCommandAction('relief-tender',e.id).ok);
+    const h=roundTrip(g);play(h,urgent?1:3);
+    assert.equal(h.getFleetReliefView().length,1);
+    assert.ok(h.fleetCommandAction('relief-tender',e.id).ok);
+    play(h,1);assert.equal(h.fleet[0].rescue,null);
+  }
+});
+test('XY15 fresh Derelict skiff can earn mail without a fleet or freight contract',()=>{
+  const g=newDerelictGame({seed:421,tiered:true,pacing:'long'});
+  assert.ok(g.dispatchAction('book','arclight-yard').ok);
+  assert.ok(g.travel('arclight-yard').ok);play(g,2);
+  assert.equal(g.ship.location,'arclight-yard');assert.equal(g.comms.fees,1655);
+});
+test('XY16 an undeliverable order expires without changing captain instructions',()=>{
+  const g=dispatchFixture(),e=g.fleet[0];
+  e.ship.compartments.bridge=10;
+  g.setFleetOrder(e.id,'hold','false');g.day+=21;Radio42.processMail(g);
+  assert.equal(e.orders.hold,true);assert.equal(g.comms.packets.length,0);
+  assert.match(g.comms.inbox[0].message,/Undeliverable/);
+});
+
+test('XY17 a captain acts on a dispatch at the destination even before its receipt reaches the sender',()=>{
+  const g=dispatchFixture('vesta-ring'),e=g.fleet[0];
+  assert.ok(g.fleetCommandAction('ship-dispatch',e.id,'new-canaan','hold').ok);
+  play(g,2);assert.equal(e.orders.hold,true);
+  play(g,1);assert.equal(e.ship.travelPlan.to,'new-canaan');
+  assert.ok(g.comms.packets.some(p=>p.kind==='report'&&p.message.includes('acknowledged')));
+  assert.ok(!g.comms.inbox.some(r=>r.message.includes('acknowledged')));
+});
+
 function forgeSetup(){
   const s=newTestGame();
   s.company.cash=350000;

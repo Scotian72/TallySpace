@@ -29,6 +29,7 @@ import { DEPARTMENTS, suitability } from '../engine/Professions.js';
 import { dossier, captainPlan, summary as crewSpecialty, profileLink as crewFileLink } from './Dossier.js';
 import { newApplication } from '../engine/Forge.js';
 import { forgeDesk } from './ForgeDesk.js';
+import { dispatchDesk, mailMatch, mailShortcut, witnessAlert } from './DispatchDesk.js';
 import { requestDesk, requestBanner, riskNote } from './RequestDesk.js';
 import { payDesk, updateQuote } from './PayDesk.js';
 import { negotiations } from '../engine/Employment.js';
@@ -594,6 +595,13 @@ export default class UIController {
   }
 
   dispatch(action, arg, target) {
+    if(action==='dispatch-choice'){
+      this.onAction(action,{choice:target.dataset.choice,key:arg});return;
+    }
+    if(action==='dispatch-open'){
+      this.showTab('headquarters');
+      this.dispatch('hq-jump','dispatch-desk',target);return;
+    }
     if (action === 'watch-desk' || action === 'inspect-job') {
       const job = action === 'inspect-job' ? this.renderedSession.findPostedContract(arg) : null;
       if (job?.commission) this.commissionFilter = job.commission.kind;
@@ -1441,7 +1449,7 @@ export default class UIController {
       <button type="button" class="link-btn" data-action="open-pay" data-arg="${esc(bid.c.name)}">Review pay</button></div>`:'';
     const startup=session&&!session.isOver&&newApplication(session);
     const bankAlert=startup?'<div class="alert alert--info"><span>A crew member has a startup proposal.</span><button type="button" class="link-btn" data-action="hq-personnel" data-arg="forge-desk">Visit the Forge</button></div>':'';
-    this.el('alert-banners').innerHTML = bankAlert + requestBanner(session,esc) + staffAlert + offer + notice + incoming + debriefAlerts + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
+    this.el('alert-banners').innerHTML = bankAlert + witnessAlert(session,esc) + requestBanner(session,esc) + staffAlert + offer + notice + incoming + debriefAlerts + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
   }
 
   // ------------------------------------------------------------- bridge
@@ -2647,7 +2655,8 @@ export default class UIController {
     </section>` : '';
     const recent = s.company.eventLog.slice(0, 8).map((line) => `<li>${esc(line)}</li>`).join('');
     this.el('panel-bridge').innerHTML = `
-      ${s.fleet.length || s.outposts.project ? `<nav class="controls ops-links" aria-label="Bridge sections">
+      ${s.comms.enabled || s.fleet.length || s.outposts.project ? `<nav class="controls ops-links" aria-label="Bridge sections">
+        ${mailShortcut(s,esc)}
         <button class="btn-secondary" data-action="hq-jump" data-arg="bridge-navigation">Region map ↓</button>
         ${s.outposts.project?.colony?.opened?'<button class="btn-secondary" data-action="hq-jump" data-arg="surface-shifts">Colony map and shifts ↓</button>':''}
         <button class="btn-secondary" data-action="goto-tab" data-arg="headquarters">HQ</button></nav>`:''}
@@ -3421,6 +3430,7 @@ export default class UIController {
   }
 
   renderContracts(s, suggestedId, directWork = []) {
+    const mailFor=mailMatch(s);
     const { ship } = s;
     if (ship.travelPlan) {
       this.el('panel-contracts').innerHTML = `${s.outlawPost && !s.outlawPost.closed ? this.outlawPanel(s) : ''}<div class="panel"><h2>Contract Board</h2><p class="subtext">You're in transit. The board for ${esc(systemById[ship.travelPlan.to].name)} opens when you dock.</p>${this.contractExit(s)}</div>`;
@@ -3491,7 +3501,7 @@ export default class UIController {
         ${workNotes(s, c, q)}
         ${better?.name ? `<p class="good">With ${esc(better.name)} leading · ${better.chance}% odds (+${better.chance - q.chance} points)</p>` : ''}
         ${this.assignmentCrewLine(readiness)}
-        ${q.blocker?'':riskNote(s,c,esc)}
+        ${q.blocker?'':mailFor(c)+riskNote(s,c,esc)}
         ${crew.length > 1 && !q.blocker ? `<label class="post-pick">Job lead <select data-action="contract-lead" data-contract="${esc(c.id)}" aria-label="Job lead to ${esc(systemById[c.destination].short)} for ${esc(c.cargo ?? c.type)}" ${s.guard() ? 'disabled' : ''}>
           <option value="">Usual assignment</option>
           ${crew.map((person) => `<option value="${esc(encodeURIComponent(person.name))}" ${person === lead ? 'selected' : ''}>${esc(person.name)} · ${person.effectiveSkill(q.skill)} skill · ${s.getSuccessChance({...c,jobLead:person.name})}%${s.campaignPace==='long' && dutyGoal(person)?.work===c.type && dutyGoal(person).next===dutyGoal(person).done+1?' · personal goal +45 XP':''}</option>`).join('')}
@@ -5036,7 +5046,7 @@ export default class UIController {
         return `<article class="command-fleet" id="hq-command-${esc(group.id)}" tabindex="-1" aria-label="${esc(group.name)} command">
           <div class="panel-head"><h3>${esc(group.name)}</h3><span class="subtext">${group.points}/${group.pointLimit} command points</span></div>
           <p><strong>${esc(mandate.captain ?? 'Command vacant')}</strong>${mandate.ship ? ` · ${esc(mandate.ship)}` : ''} · ${esc(group.status)}</p>
-          <p class="subtext">${esc(mandate.blocker ?? 'In live contact')}${mandate.changedCommand ? ' · New commander needs a mandate' : ''}</p>
+          <p class="subtext">${esc(mandate.connection ?? mandate.blocker ?? 'In live contact')}${mandate.changedCommand ? ' · New commander needs a mandate' : ''}</p>
           ${group.capacityBlocker ? `<p class="warning">${esc(group.capacityBlocker)}</p>` : ''}
           <div class="dispatch-fields">
             <label>Commander freedom ${set('authority', mandate.mode, Object.entries(COMMAND_MANDATES).map(([id, item]) => [id, item.label]),
@@ -5088,7 +5098,7 @@ export default class UIController {
         ${s.stats.captainRepairs ? `<p class="subtext">Captain repairs to date · ${s.stats.captainRepairs} bookings · ${money(s.stats.captainRepairCost)}</p>` : ''}
         ${watch.runway !== null ? '<p class="subtext">Recent cash change includes purchases and asset sales. Use fixed bills above for recurring expenses.</p>' : ''}
         ${watch.short ? `<p class="bad">Short ${watch.short} fit crew to launch. Check injuries and transfers before paying another signing bonus.</p>` : ''}
-        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-watch','Delegate jobs')}${jump('hq-standing', 'Combat orders')}${jump('hq-roster', 'Ship roster')}${s.fleet.length?jump('hq-batches','Processing dispatch'):''}${jump('hq-mines', 'Cash and mining')}${v.resources.claims.length||v.resources.sites.length?jump('hq-materials','Materials'):''}${jump('hq-business', 'Work and earnings')}${s.fleet.length?jump('hq-markets','Underserved markets'):''}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
+        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-watch','Delegate jobs')}${jump('hq-standing', 'Combat orders')}${jump('dispatch-desk','✉ Dispatch office')}${jump('hq-roster', 'Ship roster')}${s.fleet.length?jump('hq-batches','Processing dispatch'):''}${jump('hq-mines', 'Cash and mining')}${v.resources.claims.length||v.resources.sites.length?jump('hq-materials','Materials'):''}${jump('hq-business', 'Work and earnings')}${s.fleet.length?jump('hq-markets','Underserved markets'):''}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
           <button type="button" class="link-btn" data-action="hq-personnel" data-arg="personnel-panel">Personnel and promotions</button>
           <button type="button" class="link-btn" data-action="hq-personnel" data-arg="forge-desk">◆ The Forge · crew ventures</button>
           ${s.campaignPace !== 'long' ? `<button type="button" class="link-btn" data-action="campaign-pace" ${disabled ? 'disabled' : ''}
@@ -5148,6 +5158,7 @@ export default class UIController {
       </section>
       ${this.fleetAcquisitionPanel(s, 'hq')}
       ${s.fleet.length?dispatchPanel(s,esc,disabled):''}
+      ${dispatchDesk(s,esc)}
       <section class="panel" id="hq-roster" aria-labelledby="hq-roster-title" tabindex="-1">
         <div class="panel-head"><h2 id="hq-roster-title">Ship roster</h2><span class="subtext">Operating accounts · days ${v.clockStart}–${s.day}</span></div>
         <div class="hq-roster">${v.ships.map(row => {

@@ -2231,3 +2231,14 @@ button.ops-row:hover {border-color:var(--accent)}
 .forge-job {margin-top:10px;border-top:2px solid #ffbc67}
 .forge-desk .ask-card {border-top-color:#ffbc67}
 .forge-desk .ask-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}
+
+/* Dispatch terminal */
+#dispatch-desk { overflow-wrap:anywhere; border-top:3px solid #54c8be; }
+#dispatch-desk .post-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:12px; margin-block:10px; }
+#dispatch-desk article { min-width:0; background:#111e2a; border:1px solid #3c566b; padding:12px; }
+#dispatch-desk .post-strip { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between; padding:6px 0; border-bottom:1px solid #314758; }
+#dispatch-desk h3, #dispatch-desk strong { color:#9fede0; }
+#dispatch-desk small { color:#b6cede; }
+#dispatch-desk summary { padding:12px 0; color:#ffcf8d; cursor:pointer; }
+#dispatch-desk ol { list-style:none; padding:0; }
+#dispatch-desk li { padding:8px 12px; border-left:3px solid #eaba76; background:#172535; margin-bottom:8px; }

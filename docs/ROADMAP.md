@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.41)
+## 1. Where things stand (v3.7.42)
 
-[The Forge](THE-FORGE-v3.7.41.md) lets employees become independent freight operators. Future work could connect them to existing company route auctions, expand their fleets and let them sponsor settlements. [Dispatches](DISPATCHES.md) proposes local light delays, ship-carried mail and rules for captains out of contact.
+[Dispatches](DISPATCHES.md) brings shipborne mail, station radio, autonomous calls, courier work and intercepts to the fleet. Next, give individual bases stockpiles of drones, local cash limits and dated prices, then let hostile operators target real company dispatches.
+
+[The Forge](THE-FORGE-v3.7.41.md) lets employees become independent freight operators. Future work could connect them to existing company route auctions, expand their fleets and let them sponsor settlements.
 
 [Crew requests](CREW-REQUESTS-v3.7.40.md) lets employees ask for a different posting, promotion, paid family leave or a safer job.
 

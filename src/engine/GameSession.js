@@ -75,6 +75,9 @@ import { answerCrewReview, safetyBlocker, safetyUpdate, safetyUpdateLines } from
 import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import * as CrewCareer from './CrewCareer.js';
 import { credentialOdds } from './CrewCredentials.js';
+import * as Dispatch from './Dispatches.js';
+import * as Postal from './PostOffice.js';
+import { newDispatches } from '../data/dispatches.js';
 import * as Forge from './Forge.js';
 import { newForge, restoreAccount } from '../data/forge.js';
 import * as Requests from './CrewRequests.js';
@@ -232,6 +235,7 @@ export default class GameSession {
     this.staffDesks = {};
     this.crewDepartures = Departures.newDepartures();
     this.forge=newForge();
+    this.comms=newDispatches();
     this.crewRelations = newRelations();
     this.shoreLeave = [];
     this.companyHq = Hq.newCompanyHq();
@@ -330,6 +334,7 @@ export default class GameSession {
         description: chart ? 'Chart a blind approach for the yard tugs.' : 'Bring a derelict beacon back to Arclight for recycling.'
       });
     }
+    s.comms.enabled=derelict;
     s.stats.peakCash = s.company.cash;
     s.stats.quarterStart = s.quarterSnapshot();
     return s;
@@ -552,6 +557,7 @@ export default class GameSession {
     s.shoreLeave = Requests.loadLeave(s,data.shoreLeave,toCrew);
     s.crewRelations = loadCrewRelations(s, data.crewRelations);
     Departures.disambiguateFormerCrew(s);
+    s.comms=Dispatch.load(deepCopy(data.comms??{}),s.day,s.scenario==='derelict');
     s.forge=Forge.load(s,deepCopy(data.forge??{}));
     if(s.loan.lender==='Canaan Mutual')s.loan.lender='The Forge';
     // Seed legacy postings once. A current snapshot may contain a brand-new
@@ -655,6 +661,7 @@ export default class GameSession {
       crewDepartures: deepCopy(this.crewDepartures),
       crewRelations: deepCopy(this.crewRelations),
       forge:deepCopy(this.forge),
+      comms:deepCopy(this.comms),
       shoreLeave: deepCopy(this.shoreLeave),
       companyHq: deepCopy(this.companyHq),
       development: deepCopy(this.development),
@@ -750,12 +757,14 @@ export default class GameSession {
   // ------------------------------------------------------------- helpers
 
   log(message) {
+    if(this.readingDispatch)return message;
     this.company.logEvent(message, this.day);
     return message;
   }
 
   // Player-facing result: logs it and remembers it for the status bar.
   say(message, ok = true) {
+    if(this.readingDispatch)return {ok,message};
     this.log(message);
     this.lastMessage = message;
     return { ok, message };
@@ -1686,7 +1695,14 @@ export default class GameSession {
       ? Fleet.signFleetCrew(this, entry, person, { signing }) : this.signCrew(person, null, signing));
   }
   setFleetPost(id, index, postId) { return Fleet.setFleetPost(this, id, Number(index), postId); }
-  setFleetOrder(id, field, value) { return Fleet.setFleetOrder(this, id, field, value); }
+  dispatchAction(choice,key){
+    const result=this.guard()??Postal.action(this,choice,key);
+    if(result.ok&&choice==='listen')coordinatePatrolRelief(this);
+    return result;
+  }
+  setFleetOrder(id, field, value) {
+    return this.guard()??Dispatch.transmit(this,'fleet-order',[id,field,value])??Fleet.setFleetOrder(this,id,field,value);
+  }
   renameFleetShip(id, name) { return Fleet.renameFleetShip(this, id, name); }
   getFleetSaleQuote(entry, options) { return Fleet.getFleetSaleQuote(this, entry, options); }
   sellFleetShip(id, options) { return Fleet.sellFleetShip(this, id, options); }
@@ -1695,9 +1711,10 @@ export default class GameSession {
   taskFleetFor(id) { return FleetCommand.taskFleetFor(this, id); }
   getFleetCommandView() { return FleetCommand.fleetCommandView(this); }
   getFleetCombatAlerts() {
-    return this.fleetCommand.groups.filter((group) => group.run?.contact?.fight).map((group) => ({
-      id: group.id, name: group.name, policy: group.battlePolicy, ...RemoteFleetCombat.contactView(this, group)
-    }));
+    return this.fleetCommand.groups.flatMap(group=>{
+      const contact=RemoteFleetCombat.contactView(this,group);
+      return contact?[{id:group.id,name:group.name,policy:group.battlePolicy,...contact}]:[];
+    });
   }
   previewFleetDispatch(id, port) { return FleetCommand.previewDispatch(this, id, port); }
   previewFleetItinerary(id, ports) { return FleetCommand.previewItinerary(this, id, ports); }
@@ -1774,6 +1791,10 @@ export default class GameSession {
   fleetCommandAction(action, ...args) {
     const g = this.guard();
     if (g) return g;
+    if(action==='relief-ship'&&!FleetRelief.fuelKnown(this,this.getFleetShip(args[0])))
+      return this.say('No fuel signal received yet.',false);
+    const queued=Dispatch.transmit(this,action,args);
+    if(queued)return queued;
     const execute = {
       charter: FleetCommand.registerCharter,
       create: FleetCommand.createFleet,
@@ -1895,7 +1916,9 @@ export default class GameSession {
   getMissingCrewFleet(id) { return searchAssignment(this, id); }
   getCrewRescueDuty(id) { return CrewDisasters.disasterDuty(this, id); }
   getCrewPodCargo() { return this.isFleetView ? 0 : CrewDisasters.crewPodCargo(this); }
-  crewDisasterAction(action, id, ship) { return this.guard() ?? CrewDisasters.disasterAction(this, action, id, ship); }
+  crewDisasterAction(action,id,ship){
+    return this.guard()??(action==='send'?Dispatch.transmit(this,'pods',[action,id,ship]):null)??CrewDisasters.disasterAction(this,action,id,ship);
+  }
   startSalvageSearch(id, region) { return this.guard() ?? Salvage.orderSearch(this, id, region); }
   recallSalvageSearch(id) { return this.guard() ?? Salvage.recallSearch(this, id); }
   getTowSupport(id) { const entry = this.getFleetShip(id); return entry ? TowCombat.towEquipment(this, entry) : null; }
@@ -2438,6 +2461,7 @@ export default class GameSession {
     Processing.closeLot(this,contract,result,paid);
     BoardFunds.settle(this, contract, paid);
     Forge.unload(this,contract,result);
+    if(!this.isFleetView&&!abandoned&&contract.type==='Piracy')Postal.witness(this,contract.destination);
     if (Specialist.isCommission(contract)) Specialist.finishCommission(this, contract, result, paid);
     ship.activeContract = null;
   }
@@ -2521,7 +2545,7 @@ export default class GameSession {
       if (!this.canAdvance()) break;
       const losses = this.stats.destroyedShips;
       this.advanceDay();
-      if (this.stats.destroyedShips !== losses) break;
+      if (this.comms.witness || this.stats.destroyedShips !== losses) break;
     }
     return this.day;
   }
@@ -2548,14 +2572,18 @@ export default class GameSession {
     // On a course, the next hop leaves at the start of the day.
     if (this.course && !this.ship.travelPlan) Course.continueCourse(this);
     if (!this.canAdvance()) return this.day;
+    Dispatch.processMail(this);
     const wreckReady = this.derelictReadyForLaunch;
     this.day += 1;
+    this.comms.minute=0;
+    Dispatch.processMail(this);
     const watch = beginWatches(this);
     Characters.expireWaypointBerths(this);
     Comeback.beginDay(this);
     this.runDailySimulation();
     Comeback.endDay(this);
     Forge.day(this,Fleet.promoteCaptain);
+    Postal.postDay(this);
     DesignOffice.advanceOffice(this);
     Hangar.collectOrders(this, this.ship);
     for (const e of this.fleet) Hangar.collectOrders(this, e.ship);
@@ -2771,6 +2799,7 @@ export default class GameSession {
     }
 
     watchAssistance(this);
+    Dispatch.processMail(this);
     PublicDistress.openPublicDistress(this);
     coordinatePatrolRelief(this);
     PublicDistress.watchPublicDistress(this);

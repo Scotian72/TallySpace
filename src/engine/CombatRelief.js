@@ -7,6 +7,7 @@ import * as Fleet from './Fleet.js';
 import { rescueExperience } from './CrewCareer.js';
 import { safetyBlocker } from './CrewSafety.js';
 import { watchBase } from './MiningPatrol.js';
+import * as Dispatch from './Dispatches.js';
 import { activeMandate, commanderShip, radioBlocker } from './FleetAuthority.js';
 import { canSpendOnWork } from './CashPlan.js';
 import { formatTallies } from '../currency.js';
@@ -108,6 +109,11 @@ function dispatchToSignal(s, signal, id, authorization) {
   if (signal.group) s.stats.fleetSupportDispatches = (s.stats.fleetSupportDispatches ?? 0) + 1;
   state.assistance = { id, name: unit.name, kind: unit.kind, ordered: s.day, eta: s.day + route.days, arrived: route.days === 0 ? s.day : null,
     redirected: null, ships: [], ...(authorization ? { authorization } : {}) };
+  if (authorization === 'auto'&&s.comms?.enabled){
+    const message=unit.name+' answered '+name+' under standing orders. ETA day '+state.assistance.eta+'.';
+    Dispatch.report(s,Dispatch.address(commanderShip(s,unit.group)),message);
+    return {ok:true,message};
+  }
   if (authorization === 'auto') s.log(unit.name + ' answered ' + name + ' under standing patrol orders. ETA day ' + state.assistance.eta + '.');
   return s.say(unit.name + ' dispatched to ' + name + ' · estimated arrival day ' + state.assistance.eta + '.');
 }
@@ -131,6 +137,8 @@ export function distressWatchPort(s, group) {
 function patrolQuote(s, signal, patrol) {
   const base = patrol && distressWatchPort(s, patrol);
   if (!base || (patrol.patrol && watchBase(s, patrol)) || signal.state.patrolDeclined?.includes(patrol.id)) return null;
+  const signalId=signal.group?Dispatch.combatKey(signal.group):signal.state.id;
+  if(!Dispatch.heard(s,signalId,patrol.id))return null;
   const sector = systemById[base].region;
   if (systemById[signal.port].region !== sector) return null;
   const route = routeForSignal(s, signal, patrol.id, sector);
@@ -147,7 +155,7 @@ function patrolQuote(s, signal, patrol) {
     : cost > mandate.departureCap ? `Departure costs ${formatTallies(cost)} against a ${formatTallies(mandate.departureCap)} cap.`
     : !canSpendOnWork(s, cost) ? 'The company cash reserve blocks the diversion.' : null;
   return { ...quote, policy: reason ? 'ask' : 'auto', reason, risk, cost,
-    blocker: reason ? radioBlocker(s, commanderShip(s, patrol)) : null };
+    blocker: reason&&!s.comms?.enabled ? radioBlocker(s, commanderShip(s, patrol)) : null };
 }
 
 function requestForSignal(s, signal) {
@@ -188,7 +196,7 @@ export function coordinatePatrolRelief(s) {
     const request = options.find(({ id, policy, blocker }) => policy === 'ask' && !blocker && !patrolWaitingForApproval(s, id));
     if (request) {
       state.patrolRequest = request.id;
-      s.log(request.name + ' requests clearance to answer ' + name + '. ETA day ' + request.eta + '.');
+      Dispatch.report(s,Dispatch.address(commanderShip(s,patrols.find(p=>p.id===request.id))),request.name + ' requests clearance to answer ' + name + '. ETA day ' + request.eta + '.');
     }
   }
 }

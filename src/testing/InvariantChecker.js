@@ -36,6 +36,7 @@ import { contactProblems } from '../engine/Contacts.js';
 import { maxStores } from '../engine/FlightEquipment.js';
 import { BOARDING_ARMOUR, SURGE_CELL } from '../data/boardingGear.js';
 import { demandProblems } from '../engine/Demand.js';
+import { problems as dispatchProblems } from '../engine/Dispatches.js';
 import { problems as forgeProblems } from '../engine/Forge.js';
 import { requestProblems } from '../engine/CrewRequests.js';
 import { employmentProblems } from '../engine/Employment.js';
@@ -148,7 +149,7 @@ export function runInvariantChecks(ctx) {
     }
     failures.push(...roboticsProblems(session));
     failures.push(...contactProblems(session));
-    failures.push(...demandProblems(session), ...hiringProblems(session), ...employmentProblems(session), ...requestProblems(session), ...forgeProblems(session), ...departureProblems(session), ...officeProblems(session), ...developmentProblems(session), ...yardProblems(session), ...powerProblems(session), ...patrolContractProblems(session));
+    failures.push(...demandProblems(session), ...hiringProblems(session), ...employmentProblems(session), ...requestProblems(session), ...forgeProblems(session), ...dispatchProblems(session), ...departureProblems(session), ...officeProblems(session), ...developmentProblems(session), ...yardProblems(session), ...powerProblems(session), ...patrolContractProblems(session));
     failures.push(...outpostProblems(session));
     failures.push(...freightProblems(session), ...circuitProblems(session), ...protectionProblems(session));
     failures.push(...operationsProblems(session), ...workAccountProblems(session), ...utilizationProblems(session));

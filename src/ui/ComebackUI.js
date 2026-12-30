@@ -104,7 +104,7 @@ export function renderCareerDesk(s, esc, expanded = false) {
   const fleetPay = s.fleetWages;
   const bestDaily = (job ? job.wage : Math.max(t.shift, ...v.offers.map(o=>o.wage))) - t.room - v.overhead;
   const lane = j => `${esc(s.currentSystem.short)} → ${esc(systemById[j.to].short)} → ${esc(s.currentSystem.short)}`;
-  const rescue = s.crewDisasters.cases.filter(r => r.phase === 'pods' && r.people.some(p=>p.fate==='pods'));
+  const rescue = s.getCrewDisasters().filter(r => r.phase === 'pods' && r.people.some(p=>p.fate==='pods'));
   const next = s.commandReserve();
   return `<div class="panel survivor-header">
     ${avatar(s.founder,78)}

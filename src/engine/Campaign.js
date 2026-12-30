@@ -107,7 +107,7 @@ function changesToWatch(s) {
     notices: new Set(people.filter(({ retirementDay }) => retirementDay).map((person) => person)),
     commands: new Map(posts.map(([id, ship]) => [id, ship.captain])),
     recovery: s.debtRecovery.opened, balance: s.company.cash,
-    relief: new Set(s.fleet.filter(({ rescue }) => rescue).map(({ id }) => id)),
+    relief: new Set(s.getFleetReliefView().map(({ id }) => id)),
     fights: new Set(unansweredFights(s).map(({ id }) => id)),
     routes: new Set(Object.entries(s.demand).filter(([, lane]) => lane.competition.owner === 'company').map(([id]) => id)),
     contests: new Set(s.getContestedRenewals().map(({ id, expiry }) => id + ':' + expiry)),
@@ -214,8 +214,8 @@ export function runSchedule(s, count, role = null, resume = false) {
     if ((s.stats.bountyDefections ?? 0) > before.defections) return 'A commander surrendered a hull for a bounty. Check Fleet and ship recovery.';
     const bounty = Object.values(s.pirateProtection.posts).find(({ route, offer }) => offer && !before.bounties.has(route + ':' + offer.due));
     if (bounty) return `A faction offered ${bounty.offer.name} a bounty for turning in your ship. Review the deadline in Fleet.`;
-    for (const { id, ship, rescue } of s.fleet) {
-      if (rescue && !before.relief.has(id)) return `${ship.name} called for fuel relief.`;
+    for (const {id,ship} of s.getFleetReliefView()) {
+      if (!before.relief.has(id)) return `${ship} called for fuel relief.`;
       if (before.commands.get(id) && !ship.captain) return `${ship.name} needs a captain.`;
     }
     for (const id of before.routes) {
@@ -247,6 +247,7 @@ export function runSchedule(s, count, role = null, resume = false) {
   let stop = null;
   const until=previous ? previous.until : start+count;
   for (let i = 0; i < until-start && s.canAdvance(); i += 1) {
+    if(s.comms.witness){stop='A witness drone is leaving. Intercept now or advance one day to let it transmit.';break;}
     if (role && !s.ship.yardWork && (!s.ship.travelPlan || (!dispatched && !previous))) {
       const quote = nextWatchQuote(s,role);
       if (quote.issue) {
@@ -272,6 +273,7 @@ export function runSchedule(s, count, role = null, resume = false) {
     }
     const travelling = Boolean(s.ship.travelPlan);
     s.advanceDay();
+    if(s.comms.witness){stop='A witness drone is leaving. Check the Bridge.';break;}
     if (delegate && !s.isOver && !s.pendingCombat && !s.pendingFleetCall && !s.wageNotice && !s.getWageArrears().total) {
       if (s.pendingEvent && routineEncounter(s)) routine++;
       if (s.opportunity && policy.opportunities==='pass' && !s.opportunity.jobBound && s.passOpportunity().ok) passed++;

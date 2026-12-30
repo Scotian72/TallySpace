@@ -1,3 +1,4 @@
+import { live, link } from './Dispatches.js';
 import { CAPTAIN_SPENDING_LIMITS, COMMAND_MANDATES, COMMAND_RISK_LIMITS } from '../data/fleetCommand.js';
 import { systemById } from '../data/systems.js';
 import { isGateLane } from './Regions.js';
@@ -17,6 +18,7 @@ function signalRegion(ship) {
 export function radioBlocker(s, ship) {
   if (!ship) return 'No ship available for this transmission.';
   if ((s.ship.compartments.bridge ?? 0) < 25 || (ship.compartments.bridge ?? 0) < 25) return 'Bridge damage has cut the live radio link.';
+  if(s.comms?.enabled)return s.readingDispatch||live(s,ship)?null:'Out of live contact. '+link(s,ship)+'.';
   const from = signalRegion(s.ship);
   return from && from === signalRegion(ship) ? null : 'Out of live contact. Immediate orders need a shared charted sector outside gate transit.';
 }
@@ -41,7 +43,8 @@ export function mandateView(s, group) {
   const current = activeMandate(s, group);
   return { ...(current ?? defaults), legacy: !current, changedCommand: Boolean(current && !current.person),
     captain: person?.name ?? null, ship: ship?.name ?? null,
-    blocker: !person?.isFit ? 'Appoint a fit fleet commander.' : radioBlocker(s, ship) };
+    connection:s.comms?.enabled&&ship?link(s,ship):null,
+    blocker: !person?.isFit ? 'Appoint a fit fleet commander.' : s.comms?.enabled?null:radioBlocker(s, ship) };
 }
 
 export function setMandate(s, group, field, value) {

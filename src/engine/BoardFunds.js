@@ -22,7 +22,7 @@ function balance(s,key) {
 export const regionalCash=(s,region)=>balance(s,'port:'+region);
 
 export function quote(s, c, view = s) {
-  const mill=c?.id?.startsWith?.('MP-')||c?.id?.startsWith?.('FG-');
+  const mill=c?.id?.startsWith?.('POST-')||c?.id?.startsWith?.('MP-')||c?.id?.startsWith?.('FG-');
   if (!mill && (!s.setupChoices?.tiered || !/^CT-\d+$/.test(c?.id) || c.commission)) return null;
   const key = c.companyId ? 'firm:' + c.companyId : 'port:' + systemById[c.origin].region;
   const carrier = Object.hasOwn(COMPANY_CARRIERS, c.companyId) && COMPANY_CARRIERS[c.companyId];

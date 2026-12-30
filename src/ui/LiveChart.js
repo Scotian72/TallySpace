@@ -61,7 +61,7 @@ function cinderTraffic(s) {
 }
 
 export function liveChartEntries(s) {
-  const calls = s.publicDistress.calls.filter(({ outcome, closed }) => !outcome || s.day - closed < 6).map((call) => ({
+  const calls = s.getPublicDistressView().filter(({ outcome, closed }) => !outcome || s.day - closed < 6).map((call) => ({
     port: call.port, label: call.ship + ' · civilian distress', priority: call.outcome ? 3 : 30,
     keywords: ['distress rescue patrol', COMPANY_BY_ID[call.company]?.name, call.kind === 'drive' ? 'disabled drive' : 'raider attack'].filter(Boolean),
     note: call.outcome ? 'Day ' + call.closed + ' · ' + call.outcome

@@ -5,6 +5,18 @@ import { FLEET_RELIEF_RULES as RULES } from '../data/fleetCommand.js';
 import { smallCraftOf } from '../data/smallCraft.js';
 import * as Fleet from './Fleet.js';
 
+import * as Dispatch from './Dispatches.js';
+
+const token=entry=>'fuel-'+entry.id+'-'+entry.rescue.opened;
+export function fuelKnown(s,entry){
+  if(!s.comms?.enabled||!entry?.rescue)return true;
+  return Dispatch.heard(s,token(entry))||!s.comms.packets.some(p=>p.token===token(entry)&&p.target==='flagship');
+}
+function signalFuel(s,entry,note){
+  if(s.comms?.enabled)Dispatch.report(s,entry.rescue.port,entry.ship.name+' · '+note,token(entry),true);
+  else Fleet.report(s,entry,note);
+}
+
 const exact = (value) => Number.isSafeInteger(value) && value >= 0;
 
 export function loadRelief(raw, plan, day, dock = null) {
@@ -32,7 +44,8 @@ function receiveRelief(s, entry, note, overdue = false) {
   }
   entry.rescue = null;
   entry.lastRescueDay = s.day;
-  Fleet.report(s, entry, note);
+  if(s.comms?.enabled)Dispatch.report(s,rescue.port,entry.ship.name+' · '+note);
+  else Fleet.report(s, entry, note);
 }
 
 function deliverFromHelper(s, entry, helper) {
@@ -54,7 +67,7 @@ export function requestPortFuel(s, entry, units) {
   if (entry.rescue || entry.ship.travelPlan || !systemById[port]?.wild || !(units > 0)) return;
   entry.rescue = { docked: true, opened: s.day, due: s.day + RULES.responseDays,
     port, units: Math.min(100, units), tenderDay: null, helperId: null };
-  Fleet.report(s, entry, 'Return fuel short by ' + units + ' at ' + systemById[port].short + '. Requesting relief through HQ.');
+  signalFuel(s, entry, 'Return fuel short by ' + units + ' at ' + systemById[port].short + '. Requesting relief through HQ.');
 }
 
 // Ships can be delayed without freezing the flagship calendar. A reserved
@@ -69,7 +82,7 @@ export function waitForRelief(s, entry, view, burn) {
     const units = Math.min(view.getFuelCapacity() - ship.fuel, burn * RULES.fuelDays);
     if (units <= 0) return false;
     entry.rescue = { opened: s.day, due: s.day + RULES.responseDays, port, units, tenderDay: null, helperId: null };
-    Fleet.report(s, entry, `Distress call on approach to ${systemById[port].short}. Holding for fuel through day ${entry.rescue.due}.`);
+    signalFuel(s, entry, `Distress call on approach to ${systemById[port].short}. Holding for fuel through day ${entry.rescue.due}.`);
   }
   const { rescue } = entry;
   if (rescue.tenderDay && s.day >= rescue.tenderDay) {
@@ -90,7 +103,7 @@ export function waitForRelief(s, entry, view, burn) {
 export function bookTender(s, id) {
   const entry = Fleet.getFleetShip(s, id);
   const rescue = entry?.rescue;
-  if (!rescue || rescue.tenderDay) return s.say('There is no unfilled request for a fuel tender on that ship.', false);
+  if (!rescue || !fuelKnown(s,entry) || rescue.tenderDay) return s.say('There is no unfilled request for a fuel tender on that ship.', false);
   const charge = tenderQuote(s, rescue);
   if (s.company.cash - charge < -DIFFICULTIES[s.difficulty].creditLimit) return s.say('The company account cannot cover the tender.', false);
   Fleet.spend(s, entry, charge, 'fuel');
@@ -108,7 +121,7 @@ function helperBlocker(s, entry, helper) {
 
 export function sendHelper(s, id, helperId) {
   const entry = Fleet.getFleetShip(s, id);
-  if (!entry?.rescue || entry.rescue.tenderDay) return s.say('That distress call is no longer open for another carrier.', false);
+  if (!entry?.rescue || !fuelKnown(s,entry) || entry.rescue.tenderDay) return s.say('That distress call is no longer open for another carrier.', false);
   const helper = Fleet.getFleetShip(s, helperId);
   const blocker = helperBlocker(s, entry, helper);
   if (blocker) return s.say(blocker, false);
@@ -135,7 +148,7 @@ export function sendFlagshipFuel(s, id) {
 }
 
 export function reliefView(s) {
-  return s.fleet.filter(({ rescue }) => rescue).map((entry) => {
+  return s.fleet.filter(e=>e.rescue&&fuelKnown(s,e)).map((entry) => {
     const { rescue } = entry;
     const cost = tenderQuote(s, rescue);
     const helper = Fleet.getFleetShip(s, rescue.helperId);

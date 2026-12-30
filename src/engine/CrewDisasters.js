@@ -71,6 +71,7 @@ function markDead(s, record, row, why) {
   report(s, record, `${row.name} died ${why}.`);
 }
 
+import * as Dispatch from './Dispatches.js';
 export function destroyTowShip(s, entry, from, to) {
   return loseCompanyHull(s, entry, from, to);
 }
@@ -118,6 +119,13 @@ export function loseCompanyHull(s, entry, from, to) {
     else row.person.injuredDays = Math.max(row.person.injuredDays, protectedDays(row.person, s.rng.int(3, 9)));
   }
   const count = unrecovered(record).length;
+  if(count&&s.comms?.enabled&&!flagship){
+    const message=ship.name+' lost. '+count+' escape pods near '+short(to)+' · air through day '+record.due+'.';
+    record.notes.unshift({day:s.day,text:message});
+    Dispatch.broadcast(s,'pods-'+record.id,to,message);
+    if([from,to].includes(s.ship.location))s.comms.heard['pods-'+record.id+'|flagship']=s.day;
+    return record;
+  }
   if (count) report(s, record, `${ship.name} was destroyed. ${count} ${count === 1 ? 'pod has' : 'pods have'} a signal through day ${record.due}.`);
   else close(s, record, `${ship.name} was destroyed. No escape pod signalled.`);
   s.say(`${ship.name} was destroyed. Check Crew emergencies.`, false);
@@ -328,6 +336,7 @@ function caseActions(s, record) {
 export function disasterAction(s, action, id, target) {
   const record = s.crewDisasters.cases.find((row) => row.id === Number(id));
   if (!record || record.phase === 'closed') return s.say('Choose an active crew emergency.', false);
+  if(record.phase==='pods'&&!podKnown(s,record))return s.say('No pod signal received yet.',false);
   if (['board-cutter', 'abandon-cutter', 'detain-pirates', 'release-pirates'].includes(action)) {
     const result = cutterAction(s, record, action, target, caseActions(s, record));
     if (result.blocker) return s.say(result.blocker, false);
@@ -430,8 +439,11 @@ export function crewDisasterDay(s) {
   }
 }
 
+function podKnown(s,row){
+  return !s.comms?.enabled||Dispatch.heard(s,'pods-'+row.id)||[row.from,row.to].includes(s.ship.location)||!s.comms.packets.some(p=>p.token==='pods-'+row.id&&p.target==='flagship');
+}
 export function disasterView(s) {
-  return s.crewDisasters.cases.map((row) => ({ ...row, personal: flagshipRescue(s, row), pursuit: pursuitView(s, row), pay: s.company.cash >= row.fee,
+  return s.crewDisasters.cases.filter(row=>row.phase!=='pods'||podKnown(s,row)).map((row) => ({ ...row, personal: flagshipRescue(s, row), pursuit: pursuitView(s, row), pay: s.company.cash >= row.fee,
     ...(row.phase === 'boarding' ? { cutter: boardingView(s, row) } : {}),
     ...(row.phase === 'pods' ? { rescueBlocker: flagshipBlocker(s, row), responders: s.fleet.map((entry) => responderQuote(s, row, entry)).filter(Boolean) } : {}) }));
 }

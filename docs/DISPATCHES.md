@@ -1,41 +1,36 @@
-# Dispatches and local radio
+# Dispatches, courier work and privateering · v3.7.42
 
-Design proposal after v3.7.41. The published game still uses its existing live contact checks. This document describes a possible next release.
+## Fly the first bag
 
-## What a captain sees
+From **Bridge → Paid mail → HQ**, choose **Load** beside the destination. Either use **Fly mail only** or choose **Find a matching job**. You can also load a matching bag directly from a contract card before accepting the job. Check the destination, deadline, available fuel and expected costs. A payroll day, detour or tough encounter can make a dedicated run a loss.
 
-> **Vesta Ring • received day 422 • sent day 420**
->
-> Voss Packet Service lost its engine on approach. The crew is safe aboard a tug. Local repair quote 3,200 GT. My limit was 2,000. I sold the spare cargo and authorised the repair to keep our berth. — Mara
+One sealed bag per week rides on the flagship for free in terms of cargo space. The originating regional board reserves the posted fee. The fee is 500 GT plus 420 GT per baseline flight day plus 9 GT per missing point of destination security. Two days of slack are included. Arrival on the deadline counts. Docking on time credits the company once, including after a reload, and earns one reputation. Losing the carrying hull or missing the deadline refunds the board and costs two reputation. The quoted fee is gross. The existing voyage accounts pay for fuel, crew, repairs and finance.
 
-The player can review the decision, send money, change the captain's spending limit or dispatch help. They cannot rewind the last two days to prevent the repair. The message dates should be as visible as the hull condition.
+![Phone dispatch office with a delayed order](dispatch42/phone.png)
 
-## Separate geography from signal quality
+## Command on a delay
 
-The current Reach chart groups stations into a region. Each port is a node in `src/data/systems.js`. The screen positions are drawing coordinates. They cannot tell us whether two objects orbit the same star or how many light seconds separate them. The live command check in `FleetAuthority.radioBlocker` currently requires functioning bridges in the same charted sector outside gate transit. The Forge still uses current market information.
+Derelict careers use the new rules, including saves from earlier versions. Classic saves retain their former rules unless you permanently opt in at HQ. The dispatch office shows current radio time, pending orders, local pickup and leg ETAs, recent messages, and the times of transmission and receipt.
 
-Give every star a stable identifier, each object a parent star, and local positions or orbit ranges in physical units. Preserve existing port IDs and save references. The first pilot system could have New Canaan Station, its planet, a moon, an inner shipyard and a distant belt. Do not assume all the stations in a region share a star. Review each existing lane before assigning it an interstellar or local travel rule.
+* Working bridges at the same port or on a matching flight leg can communicate live. Seven pairs of ports share a star. New Canaan to Arclight takes 12 minutes one way. Select **Receive next signal** twice to hear the reply at 00:24, or let the daily simulation advance. Minutes are game time.
+* For other stars the simulation finds an open route. A company ship departing on the right hop can take the bag. Otherwise, allow one day for scheduled pickup plus lane time per jump. A bag aboard your vessel follows the vessel to its actual arrival. Mail waits for contact, reroutes at stops, or expires after 21 days. An order is addressed to the current command. A new captain can reject stale instructions. A newer instruction supersedes an outstanding instruction in the same category.
+* Single-ship orders, group movements, authority, jobs, itineraries and rescue dispatches are checked at execution time. A captain outside live contact resolves urgent fleet calls using the existing recommendation rules. Manual tactical control requires live contact. A local patrol can respond on its own authority before you learn of a distress call. Waiting for approval or a courier can cost the opportunity. Pods, fuel distress, civilian calls and combat distress use the communications clock.
+* Buy up to eight jump drones at 6,800 GT each. Send one with a waiting order at your dock, or permit automatic launches for your own interstellar distress traffic. A drone skips scheduled pickup and takes half the flight days rounded up per hop. New Canaan to Vesta Ring takes three days by scheduled cutter, two on a ship departing immediately, or one by drone. A drone does not accelerate local radio. Fleet inventory is pooled.
 
-| Link | What reaches the player |
-|---|---|
-| Same ship or station | Conversation, immediate orders and local records |
-| Nearby formation | Direct radio. A commander can coordinate the ships locally. |
-| Same star, different orbits | Timestamped radio or optical messages. The minimum one-way delay is the distance divided by light speed. |
-| Different stars | No operational live link. A base queues sealed mail for the next ship making a crossing. The captain can also exchange mail with a passing vessel. |
-| Blockade or isolated frontier | Dispatches wait, reroute or go missing. A paid fast courier or a covert runner becomes valuable. |
+## Intercept a dispatch
 
-Earth to the Moon is about 1.3 seconds each way. Earth to Mars takes roughly 3–23 minutes each way. A conversation at maximum separation involves about 46 minutes of waiting for one reply. A continuous transmission increases the information in flight. It cannot make the first bit arrive sooner. [NASA lunar communication latency](https://science.nasa.gov/wp-content/uploads/2023/05/188_fed0ad8278e728107533d509b24dc68b_SmithsimmonsDrew.pdf#page=2) · [NASA Mars communication delays](https://www.nasa.gov/podcasts/houston-we-have-a-podcast/chapea-2-audio-log-3/)
+Each week at a staffed port, check **Privateer warrants & illicit intelligence**. Standing of at least 40 and heat below 30 qualify you for a funded warrant. A successful legal intercept pays 3,200 GT from the regional board. Missing earns nothing. Sensors and weapons affect the odds.
 
-## Try it on one lane first
+Instead, taking a civilian dispatch risks identification even on a failed attempt. The manifest can point to a cache valid for seven days. Travel there to try to take the valuables before the lead expires. A raid launches another witness drone. Pay 1,200 GT to try to stop a witness at the scene before the next day. Failure or letting it escape adds 22 heat and costs five reputation and eight points with the local faction where applicable. Flagship piracy contracts can also trigger a witness. Existing piracy consequences still apply.
 
-Treat New Canaan and Vesta Ring as separate stars for a prototype. Their current chart gives a baseline flight of two days. With a ship ready on both ends, a report filed on day 420 reaches HQ on day 422 and an answer returns on day 424. Turnaround, lane closures and missed sailings stretch the wait. Daily mail traffic gives daily updates that are still two days old.
+## What remains abstract
 
-A Forge tender expires in three days. A Vesta contract cannot wait four days for remote permission. The local agent needs an advance mandate. For example, allow up to 5,000 GT per shipment, at least 85% estimated delivery odds, positive expected margin and a fixed local escrow balance. Let the player pre-position funds at the local branch. Reconcile receipts once using unique shipment IDs. A delayed statement should never let HQ spend money already committed locally.
+The seven shared systems use fixed light times, independent of chart artwork. Scheduled cutters are simulated as timed legs. Ordinary financial accounts, price quotes, many operational reports and some administrative controls remain current. Intercepts use generated targets and temporary caches backed by regional funds. Rivals cannot yet intercept real player mail or raid a persistent company vault. Personal base inventories, autonomous paid courier routes and local branch budgets remain future work.
 
-## Keep the decisions playable
+## Verification
 
-1. Start with report age and courier ETAs on the Bridge. Keep a clear distinction between what the company knows and the current simulation. Never present stale prices as a guaranteed quote.
-2. Give every outgoing order a send time, destination, delivery estimate, expiry and acknowledgement. Superseded instructions must not execute out of order. Save mail aboard the carrier across reloads.
-3. Let a captain act under the last acknowledged orders. Define rescue priorities, acceptable losses, spending and withdrawal limits. A nearby patrol can answer a distress signal before distant HQ knows it exists.
-4. Keep the campaign's day clock. Use simulated seconds or minutes inside tactical contacts. Resolve quiet local exchanges within a watch. Never require players to spend real minutes waiting for a viewscreen.
-5. Test a missed bid, a courier destroyed in transit, a blocked gate, a duplicate bank receipt, a recall that arrives too late, and a rescue coordinated locally. Compare player workload and solvency with the current system before extending the rules to every region.
+
+* Run `node tools/run-tests.mjs --suites=XY` for the 17 communications tests. The full `node tools/run-tests.mjs` run passed 1,024 of 1,024 checks.
+* Offline Chrome at 390 and 1280 pixels. A fresh long Derelict career with seed 421 took the Shoestring from Hollow Drift to Arclight, docked on day 3 and earned 1,655 GT. The board showed five matching job cards. A prepared two-ship fixture tested the delayed resume order, acknowledgement, drone purchase, emergency policy, paid bag and witness interception. [Desktop dispatch office](dispatch42/desktop.png)
+* A staged patrol heard a local call in 12 minutes on day 33, rescued the civilian on day 35 and got confirmation back to the flagship on day 39. The moving patrol in a separate case missed its rescue window. A fuel call opened on day 3 near Kejik and reached HQ on day 6 by cutter or day 4 by emergency drone. A tender could respond in both cases.
+* [Nine matched starts, 18 careers](dispatch42/careers.csv). Set `BOT_LONG_CAMPAIGN=1` and `BOT_ACADEMY=1`, then run `node tools/run-bot.mjs 365 3 careful normal derelict` with and without `BOT_MAIL=1`. The mail bot took available bags on matching work. All 18 completed the year. The courier runs delivered 356 bags and missed 85, earning 559,249 GT in fees. Six of nine finished ahead. Across all nine pairs the mean year-end cash difference was +34,119 GT, with a range of −311,647 to +392,808 GT. Careers diverge as budgets and choices change. Cash differences include other work and capital purchases. They cannot isolate profit on a bag or establish that dedicated courier-only play is solvent.

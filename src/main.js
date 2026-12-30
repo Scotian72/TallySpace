@@ -141,7 +141,7 @@ function advance(count) {
     if (!session.canAdvance()) break;
     const wasMoving = Boolean(session.ship.travelPlan);
     session.advanceDay();
-    if (session.pendingEvent || session.pendingFleetCall || session.pendingReport || !session.canAdvance()) break;
+    if (session.comms.witness || session.pendingEvent || session.pendingFleetCall || session.pendingReport || !session.canAdvance()) break;
     session.lastMessage ||= deadlineAlert(session) || '';
     if (session.lastMessage) break;
     if (wasMoving && !session.ship.travelPlan) break;
@@ -306,6 +306,7 @@ const handlers = {
   'chain-pass': (id) => commit(session.passSupplyChain(id)),
   'ore-route-assign': (id) => commit(session.setCinderOreRoute(id, true)),
   'ore-route-release': (id) => commit(session.setCinderOreRoute(id, false)),
+  'dispatch-choice': ({choice,key}) => commit(session.dispatchAction(choice,key)),
   'fleet-command': (input) => {
     const [command, ...args] = typeof input === 'string' ? input.split('|') : [input.command, ...input.args];
     commit(session.fleetCommandAction(command, ...args));

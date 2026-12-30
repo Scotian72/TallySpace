@@ -114,7 +114,7 @@ function summarizeShip(s, unit, captainRequests) {
   return {
     ...unit, group, assignment, status, issues, operating, activity, watch, utilization: utilizationView(ship, s.day),
     sale, hold, offers, crewIssues, restrictions, fit, minCrew, owed,
-    radio: entry && !group ? radioBlocker(s, ship) : null,
+    radio: entry && !group && !s.comms?.enabled ? radioBlocker(s, ship) : null,
     payroll: view.dailyWages, berth, eta: plan && !entry?.rescue ? s.day + plan.daysRemaining : null,
     at: plan?.to ?? ship.location, docked
   };

@@ -9,6 +9,7 @@ import * as Sorties from './CarrierSorties.js';
 import * as Relief from './CombatRelief.js';
 import { standDown } from './FleetCommand.js';
 import { BATTLE_ORDERS, battleRoster, orderBlocker } from './BattleFormation.js';
+import * as Dispatch from './Dispatches.js';
 import { radioBlocker } from './FleetAuthority.js';
 import { securityOf } from './Reach.js';
 import { isGateLane } from './Regions.js';
@@ -149,8 +150,8 @@ function callForHelp(s, group, contact) {
   const leader = s.getFleetShip(contact.lead);
   const message = 'Combat distress from ' + group.name + ' on approach to ' + systemById[group.run.to].short + '. ' +
     (leader.ship.captain?.name ?? leader.ship.name) + ' reports they are outmatched. They will act on your standing order while awaiting relief.';
-  Fleet.report(s, leader, message, false);
-  s.log(message);
+  if(!s.comms?.enabled)Fleet.report(s,leader,message,false);
+  Dispatch.broadcast(s,Dispatch.combatKey(group),group.run.to,message);
 }
 
 export function openDueContacts(s) {
@@ -176,7 +177,7 @@ export function openDueContacts(s) {
     };
     contact.fight = Combat.startCombat(context, contact.enemy, { threat: contact.threat, formation });
     s.stats.fleetCombatStarted = (s.stats.fleetCombatStarted ?? 0) + 1;
-    s.log(group.name + ' made hostile contact on approach to ' + systemById[run.to].short + '.');
+    if(!s.comms?.enabled||Dispatch.live(s,lead.ship))s.log(group.name + ' made hostile contact on approach to ' + systemById[run.to].short + '.');
     callForHelp(s, group, contact);
   }
 }
@@ -192,6 +193,7 @@ function reliefBlocker(s, group) {
 export function answerCall(s, group, choice, responderId) {
   const contact = group?.run?.contact;
   if (!contact?.fight || !contact.callDay) return s.say('That combat distress call has closed.', false);
+  if(!Dispatch.heard(s,Dispatch.combatKey(group)))return s.say('The signal is still in transit.',false);
   if (choice === 'assist') return Relief.sendAssistance(s, group, responderId);
   if (choice === 'patrol-approve' || choice === 'patrol-decline') {
     return Relief.answerPatrolRequest(s, group, responderId, choice === 'patrol-approve');
@@ -354,13 +356,15 @@ function finishContact(s, group, fight, outcome, lines) {
     (reply === 'unanswered' || reply === 'late' ? ' Relief did not arrive in time.' : contact.helped ? ' ' + (help?.name ?? 'The flagship') + ' joined the fight.'
       : help?.arrived ? ' ' + help.name + ' reached the rendezvous but could not join the fight.' : '');
   if (run.job) run.job.battleNote = message;
-  s.log(message);
+  Dispatch.report(s,run.to,message);
   return { ok: true, message, over: true, outcome };
 }
 
 export function contactView(s, group) {
   const contact = group.run?.contact;
   if (!contact?.fight) return null;
+  if(s.comms?.enabled&&(!contact.callDay||!Dispatch.heard(s,Dispatch.combatKey(group)))&&
+    (s.ship.travelPlan||s.ship.location!==group.run.to))return null;
   const port = group.run.to;
   const dockedHere = !s.ship.travelPlan && s.ship.location === port;
   const issue = reliefBlocker(s, group);
@@ -368,11 +372,11 @@ export function contactView(s, group) {
   const plot = !issue && !dockedHere && !enRoute ? s.plotCourse(port) : null;
   const days = dockedHere ? 0 : enRoute ? s.ship.travelPlan.daysRemaining : plot?.ok ? plot.days : null;
   return { port, opened: contact.date, deadline: contact.date + RULES.rounds, round: contact.fight.round, threat: contact.threat,
-    called: Boolean(contact.callDay), reply: contact.reply, helped: contact.helped, days,
+    called: Boolean(contact.callDay)&&Dispatch.heard(s,Dispatch.combatKey(group)), reply: contact.reply, helped: contact.helped, days,
     blocker: issue ?? (plot && !plot.ok ? plot.message : null), log: linesOf(contact.fight.lines),
     assistance: Relief.viewAssistance(s, contact.assistance, port),
     patrolRequest: Relief.patrolRequest(s, group), radio: radioView(s, group, contact),
-    responders: contact.callDay && !contact.helped && contact.reply !== 'respond' && (!contact.assistance || contact.assistance.redirected) ? Relief.candidates(s, group) : [] };
+    responders: contact.callDay && Dispatch.heard(s,Dispatch.combatKey(group)) && !contact.helped && contact.reply !== 'respond' && (!contact.assistance || contact.assistance.redirected) ? Relief.candidates(s, group) : [] };
 }
 
 export function loadContact(raw, s, run, group) {

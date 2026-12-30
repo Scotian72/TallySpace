@@ -1,3 +1,4 @@
+import { listings as mailListings } from '../engine/PostOffice.js';
 import { familyCandidate } from '../engine/CrewLife.js';
 import { view as forgeView } from '../engine/Forge.js';
 import { queue as requests } from '../engine/CrewRequests.js';
@@ -47,7 +48,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.releaseOffers = releaseOffers;
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
@@ -56,6 +57,7 @@ export default class AutoplayBot {
     this.style = style;
     this.exerciseAcademy=exerciseAcademy;
     this.exerciseFamily=exerciseFamily;
+    this.exerciseMail=exerciseMail;
     this.exerciseForge=exerciseForge;
     this.workPolicy = workPolicy;
     this.trade = trade;
@@ -553,6 +555,8 @@ export default class AutoplayBot {
     if (targetHop && !targetJob && this.act(reliefHop ? 'TRAVEL_FOR_RELIEF' : 'TRAVEL_FOR_ROUTE_SHIP', s.travel(targetHop)).ok) return;
     const pick = targetJob ?? this.pickBestMission();
     if (pick) {
+      if(this.exerciseMail&&s.comms.enabled&&mailListings(s).some(q=>!q.blocked&&q.destination===pick.destination))
+        this.act('LOAD_MAIL',s.dispatchAction('book',pick.destination));
       // Accepting launches the ship, so load the trade goods first.
       if (trading && pick.origin === ship.location) this.buyGoodsFor(pick.destination, pick);
       const lead = this.exerciseCareer ? this.chooseJobLead(pick) : pick.jobLead ?? null;

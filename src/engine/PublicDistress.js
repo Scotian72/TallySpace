@@ -1,3 +1,4 @@
+import * as Dispatch from './Dispatches.js';
 import { creditWork } from './CompanyRecord.js';
 import RNG from './RNG.js';
 import { PUBLIC_DISTRESS as RULES } from '../data/fleetCommand.js';
@@ -59,7 +60,7 @@ export function openPublicDistress(s) {
       assistance: null, outcome: null, closed: null
     });
     book.nextBySector[region] = s.day + rng.int(...RULES.interval);
-    s.log(ship + (company ? ' of ' + COMPANY_BY_ID[company].name : ' (independent)') + ' sent a distress call near ' + systemById[port].short + '.');
+    Dispatch.broadcast(s,book.calls[0].id,port,ship + (company ? ' of ' + COMPANY_BY_ID[company].name : ' (independent)') + ' sent a distress call near ' + systemById[port].short + '.');
   }
 }
 
@@ -73,11 +74,11 @@ function closeCall(s, call, outcome) {
     const sponsorPaid = payPatrolRescue(s, call);
     if (sponsorPaid) call.sponsorPaid = sponsorPaid;
     const message = call.assistance.name + ' brought ' + call.ship + ' safely into ' + systemById[call.port].short + '.';
-    s.log(message);
-    Reach.news(s, message, 'good');
+    Dispatch.report(s,call.port,message,'end-'+call.id);
+    if(!s.comms?.enabled)Reach.news(s, message, 'good');
     return;
   }
-  s.log(call.ship + (outcome === 'failed' ? ': patrol arrived but could not complete the rescue.' : ': distress window closed without a company rescue.'));
+  Dispatch.report(s,call.port,call.ship + (outcome === 'failed' ? ': patrol arrived but could not complete the rescue.' : ': distress window closed without a company rescue.'),'end-'+call.id);
 }
 
 function trackCall(s, call) {
@@ -106,13 +107,14 @@ export function watchPublicDistress(s) {
 export function publicDistressAction(s, id, choice, fleetId) {
   if (!['approve', 'decline'].includes(choice)) return s.say('Choose whether to approve the patrol response.', false);
   const call = s.publicDistress.calls.find((item) => item.id === id);
+  if(call&&!Dispatch.heard(s,id))return s.say('The signal has not reached you.',false);
   const result = Relief.answerPublicPatrolRequest(s, call, fleetId, choice === 'approve');
   if (result.ok && choice === 'approve' && call.assistance.arrived) trackCall(s, call);
   return result;
 }
 
 export function publicDistressView(s) {
-  return s.publicDistress.calls.map((call) => ({
+  return s.publicDistress.calls.filter(call=>Dispatch.heard(s,call.outcome?'end-'+call.id:call.id)).map((call) => ({
     ...call, owner: COMPANY_BY_ID[call.company]?.name ?? 'Independent civilian',
     request: Relief.publicPatrolRequest(s, call), assistance: Relief.viewAssistance(s, call.assistance, call.port)
   }));
