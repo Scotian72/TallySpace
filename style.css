@@ -2467,3 +2467,12 @@ button.ops-row:hover {border-color:var(--accent)}
 .ring-grid button{width:100%}
 .ring-grid .bond-contact{font-size:.88rem}
 .ring-desk .utility-sprite,.bond-strip .utility-sprite{flex:0 0 56px}
+
+.street-war{border-color:#3b6079;border-left-color:#7de2da}
+.street-war summary{color:#a4f3f0}
+.street-war .street-choices{display:grid;gap:.4rem}
+.street-war .street-profile article{min-width:0}
+.street-war .street-profile .keel-view{width:100%;max-width:290px;margin:auto}
+.street-war .street-profile article b{display:block;color:#ffda89}
+.street-war small{margin:.25rem 0}
+.street-war details{border-top:1px solid #304358;padding-top:.65rem}

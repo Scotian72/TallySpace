@@ -2,6 +2,7 @@
 // drift in price, and a sense of what's normal. Buying drains stock and
 // raises the price; selling floods it and lowers the price. You only see live
 // prices where you're docked; everywhere else you go on what you saw last.
+import * as Street from './StreetWar.js';
 import * as Rings from './Underworld.js';
 import * as Bonded from './BondedTrade.js';
 import { formatTallies } from '../currency.js';
@@ -159,7 +160,7 @@ export function quote(s, station, good, qty, side, startingStock) {
 // ------------------------------------------------------------ the hold
 
 export const holdUsed = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.qty, 0)
-  + Rings.space(s) + (Bonded.aboard(s)?.qty??0) + (s.getMiningCargo?.() ?? 0) + (s.getExpeditionFuelCargo?.() ?? 0) + (s.getCustodyCargo?.() ?? 0) + (s.getCrewPodCargo?.() ?? 0);
+  + (Street.carrying(s)?1:0) + Rings.space(s) + (Bonded.aboard(s)?.qty??0) + (s.getMiningCargo?.() ?? 0) + (s.getExpeditionFuelCargo?.() ?? 0) + (s.getCustodyCargo?.() ?? 0) + (s.getCrewPodCargo?.() ?? 0);
 export const holdValueAtCost = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.cost, (Bonded.aboard(s)?.cost??0)+(Rings.crate(s)?.cost??0));
 export const usesCargo = (contract) => !!CONTRACT_TYPES[contract?.type]?.usesCargo;
 // A cargo job takes part of the hold.
@@ -170,7 +171,7 @@ export function reservedFor(s, contract) {
 }
 export const holdFree = (s) => Math.max(0, s.getCargoCapacity() - reservedFor(s, s.ship.activeContract) - holdUsed(s));
 export const isIllegal = (g) => !!GOODS[g]?.illegal;
-export const hasIllegal = (s) => !!Rings.crate(s) || Bonded.illicit(s) || looseArms(s);
+export const hasIllegal = (s) => Street.carrying(s) || !!Rings.crate(s) || Bonded.illicit(s) || looseArms(s);
 const looseArms = (s) => Object.keys(s.market?.hold ?? {}).some((g) => GOODS[g]?.illegal);
 
 export function contractHoldBlocker(s, contract) {
@@ -356,6 +357,7 @@ export function recoverCargo(s, good, qty, cost = 0) {
 // Lose a share of everything aboard (raiders, a jettison, a seizure).
 export function loseGoods(s, share, onlyIllegal = false, looseOnly = false) {
   const lost = [];
+  if(!looseOnly&&share>=1&&Street.carrying(s))lost.push(Street.lose(s));
   if(!looseOnly&&share>=1&&Rings.crate(s))lost.push(Rings.lose(s));
   const sealed=!looseOnly&&Bonded.loseLot(s,share,onlyIllegal);
   if(sealed)lost.push(sealed);
@@ -413,6 +415,7 @@ export function marketDay(s) {
 export function onArrival(s, station) {
   see(s, station);
   const signed=Bonded.arrive(s,station);
+  Street.inspect(s,station);
   const sealed=Rings.arrival(s,station)??signed;
   if (!looseArms(s) || securityOf(s, station) < T.customsMinSecurity) return sealed;
   if (s.marketRng.next() >= T.customsChance * Factions.lawMult(s, station)) return sealed;

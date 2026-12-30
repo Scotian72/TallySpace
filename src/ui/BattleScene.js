@@ -70,7 +70,7 @@ export function battleScene(s,esc,result=null) {
   const enemyDamage=exchange?Math.max(0,Math.round((exchange.enemyBefore-c.enemyHull)*10)/10):0;
   const friendlyDamage=exchange?.received??0;
   const friendly=shipProfile(shipLook(ship),{condition:ship.integrity,label:ship.name,seed:ship.registry??ship.name});
-  const hostile=shipProfile({frame,hardpoints,drive,armor:'light',sensors:'nav'},
+  const hostile=shipProfile({frame:c.ringFrame??frame,hardpoints,drive,armor:'light',sensors:'nav'},
     {condition:c.enemyHull,label:c.name,seed:c.enemy});
   const notes=[];
   if(exchange){

@@ -134,6 +134,7 @@ import * as Post from './OutlawPost.js';
 import * as PirateProtection from './PirateProtection.js';
 import * as Apprentice from './Apprentice.js';
 import * as Processing from './Processing.js';
+import * as Street from './StreetWar.js';
 import * as Rings from './Underworld.js';
 import * as Bonded from './BondedTrade.js';
 import * as Trade from './Trade.js';
@@ -229,6 +230,7 @@ export default class GameSession {
     this.salvageDesk = SalvageDesk.newSalvageDesk();
     this.crewDisasters = CrewDisasters.newCrewDisasters();
     this.raidResponse = [];
+    this.rackets = Street.initial();
     this.outlawPost = null;
     this.processing = Processing.readProcessing(null,1);
     this.boardFunds = {};
@@ -554,6 +556,7 @@ export default class GameSession {
     s.salvageDesk = SalvageDesk.loadSalvageDesk(data.salvageDesk, s.day);
     s.crewDisasters = CrewDisasters.loadCrewDisasters(data.crewDisasters, s.day, toCrew);
     s.raidResponse = RaidResponse.loadRaidResponse(data.raidResponse, s.day);
+    s.rackets = Street.load(data.rackets,s);
     s.outlawPost = Post.loadPost(data.outlawPost);
     s.processing = Processing.readProcessing(data.processing,s.day);
     s.boardFunds = BoardFunds.loadFunds(data.boardFunds, s.day);
@@ -662,6 +665,7 @@ export default class GameSession {
       salvageDesk: deepCopy(this.salvageDesk),
       crewDisasters: deepCopy(this.crewDisasters),
       raidResponse: deepCopy(this.raidResponse),
+      rackets: deepCopy(this.rackets),
       outlawPost: deepCopy(this.outlawPost),
       processing: deepCopy(this.processing),
       boardFunds: deepCopy(this.boardFunds),
@@ -1158,6 +1162,7 @@ export default class GameSession {
 
   // Trade goods (engine/Trade.js).
   processingAction(action,kind,arg) { return Processing.processingAction(this,action,kind,arg); }
+  streetAction(op,arg){return Street.action(this,op,arg);}
   ringAction(op,arg){return Rings.action(this,op,arg);}
   brokerAction(action,good) { return this.guard() ?? Bonded.brokerAction(this,action,good); }
   getMarketView() { return Trade.marketView(this); }
@@ -2842,6 +2847,7 @@ export default class GameSession {
     coordinatePatrolRelief(this);
     PublicDistress.watchPublicDistress(this);
     Post.tick(this);
+    Street.tick(this);
     FleetCommand.advanceTaskFleets(this);
     PirateProtection.advanceProtection(this);
     OfficeDesk.advanceOfficeDesk(this);
@@ -2947,7 +2953,7 @@ export default class GameSession {
     // Events happen between stations, never on the arrival day: their delays
     // and bonuses need a voyage left to act on.
     // Sensors look ahead; then any action point due today.
-    if (plan.daysRemaining === 1 && RaidResponse.approachPatrol(this)) return;
+    if (plan.daysRemaining === 1 && (RaidResponse.approachPatrol(this)||Street.intercept(this))) return;
     Course.scanAhead(this);
     const pointEvent = !this.pendingFleetCall && Course.resolvePointsToday(this);
     // Something on final approach holds the ship a day.

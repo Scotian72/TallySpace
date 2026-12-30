@@ -20414,6 +20414,222 @@ test('UW12 patrol checkpoints can take a crate without seizing a declared shipme
   assert.ok(Bonded49.aboard(s).cleared);
 });
 
+import * as Street51 from '../src/engine/StreetWar.js';
+import {streetPanel as streetUI51} from '../src/ui/StreetWarUI.js';
+
+function base51(seed=612){
+ const s=newTestGame({seed});
+ s.company.cash=100000;
+ s.ship.location='hollow-drift';
+ s.postOrder('build');
+ s.day+=6;
+ return s;
+}
+function fly51(s,to){
+ if(!s.travel(to).ok)return false;
+ for(let n=0;n<50;n++){
+  if(s.pendingCombat)s.combatRound('run');
+  else if(s.pendingEvent)s.chooseEventOption(s.getEventOptions().findIndex(o=>!o.disabledReason));
+  else if(s.pendingFleetCall)s.chooseFleetCallOption(s.pendingFleetCall.recommended);
+  else if(s.ship.travelPlan)s.advanceDay();
+  else break;
+ }
+ return s.ship.location===to;
+}
+function freshRoute51(){
+ const s=newDerelictGame({seed:50100,tiered:true});
+ const q=Street51.view(s).offer;
+ assert.ok(s.streetAction('accept',q.to).ok);
+ assert.ok(fly51(s,q.to));
+ return roundTrip(s);
+}
+function fight51(seed){
+ let s=base51(seed);
+ assert.ok(s.streetAction('claim','hollow-drift').ok);
+ s=roundTrip(s);
+ assert.match(s.pendingCombat.name,/Blue Hour/);
+ assert.equal(s.pendingCombat.ringFrame,'picket');
+ assert.match(s.getCombatView().enemyInfo.blurb,/brokerage/);
+ for(let i=0;i<20&&s.pendingCombat;i++)assert.ok(s.combatRound('close').ok);
+ assert.ok(!s.pendingCombat);
+ return s;
+}
+test('NW1 taking the job reserves funds, occupies the hold and honours a single payment',()=>{
+ const s=newDerelictGame({seed:50100,tiered:true});
+ const q=Street51.view(s).offer,space=Trade.holdFree(s);
+ assert.match(streetUI51(s,true,profileEscape),/Blue Hour/);
+ assert.ok(s.streetAction('accept',q.to).ok);
+ assert.equal(Trade.holdFree(s),space-1);
+ assert.equal(Ring50.float(s,'splice'),18000-q.fee);
+ assert.ok(!s.streetAction('accept',q.to).ok);
+ assert.ok(!s.streetAction('deliver').ok);
+ assert.ok(fly51(s,q.to));
+ const g=roundTrip(s),cash=g.company.cash;
+ assert.ok(g.streetAction('deliver').ok);
+ assert.equal(g.company.cash,cash+q.fee);
+ assert.equal(g.market.underworld.trust.splice,2);
+ assert.equal(Trade.holdFree(g),space);
+ assert.ok(!g.streetAction('leak').ok);
+});
+test('NW2 a funded rival buys a leak, cancels an attack and triggers a named hunt',()=>{
+ const s=freshRoute51(),fee=s.rackets.job.fee+1700;
+ s.rackets.orders.splice={target:'slag-hook',against:'kiln',ship:1,due:s.day+4};
+ assert.ok(s.streetAction('leak').ok);
+ assert.equal(Ring50.float(s,'kiln'),18000-fee);
+ assert.equal(s.market.underworld.trust.splice,-5);
+ assert.equal(s.market.underworld.trust.kiln,2);
+ assert.ok(!s.rackets.orders.splice);
+ assert.equal(s.rackets.hunt.ship,0);
+ assert.ok(s.travel('hollow-drift').ok);
+ assert.ok(Street51.intercept(s));
+ const g=roundTrip(s);
+ assert.match(g.pendingCombat.name,/Blue Hour/);
+ assert.equal(g.rackets.fight.kind,'revenge');
+ assert.ok(!g.rackets.hunt);
+ for(let i=0;i<20&&g.pendingCombat;i++)g.combatRound('run');
+ assert.ok(!g.rackets.fight);
+ assert.ok(!Street51.intercept(g));
+});
+test('NW3 no buyer funds means no leak and the original contract is still live',()=>{
+ const s=freshRoute51();
+ Ring50.setFunds(s,'kiln',0);
+ assert.ok(!s.streetAction('leak').ok);
+ assert.ok(s.streetAction('deliver').ok);
+});
+test('NW4 customs, abandon and deadline release escrow once without a payout',()=>{
+ for(const mode of ['customs','drop','timeout','checkpoint']){
+  const s=street50(),cash=s.company.cash;
+  const q=Street51.view(s).offer;s.streetAction('accept',q.to);
+  if(mode==='customs'){s.marketRng.int=()=>1;Trade.onArrival(s,q.to);}
+  if(mode==='drop')s.streetAction('drop');
+  if(mode==='timeout'){s.day=q.due+1;Street51.tick(s);}
+  if(mode==='checkpoint')Trade.loseGoods(s,1,true);
+  assert.ok(!s.rackets.job);
+  assert.equal(s.company.cash,cash-(mode==='customs'?1300:0));
+  assert.equal(s.market.underworld.trust.splice,-2);
+  assert.ok(!s.streetAction('drop').ok);
+ }
+});
+test('NW5 losing a real fight leaves the desk with the owner and prevents immediate retries',()=>{
+ const s=fight51(612);
+ assert.equal(s.rackets.ports['hollow-drift'],'splice');
+ assert.ok(s.ship.integrity<35);
+ assert.match(Street51.view(s).block,/locked down/);
+ assert.ok(!s.streetAction('claim','hollow-drift').ok);
+});
+test('NW6 taking a desk excludes the old fence and runs a staffed weekly account',()=>{
+ let s=fight51(614);
+ const p='hollow-drift';
+ assert.equal(s.rackets.ports[p],'player');
+ assert.equal(Ring50.desk(s)?.k??null,null);
+ assert.ok(s.streetAction('guard',p).ok);
+ s=roundTrip(s);s.day=15;
+ const cash=s.company.cash;
+ Street51.tick(s);
+ assert.equal(s.rackets.spent,3500+2050);
+ assert.equal(s.company.cash,cash-2050+s.rackets.received);
+ assert.equal(s.rackets.paidWatch[p],22);
+ assert.ok(s.streetAction('quiet',p).ok);
+ assert.ok(s.streetAction('yield',p).ok);
+ assert.ok(!s.rackets.paidWatch[p]);
+ assert.equal(s.rackets.ports[p],'splice');
+});
+test('NW7 a closed outlaw post loses control and missed wages can cost the desk',()=>{
+ for(const reason of ['closed','cash']){
+  const s=fight51(614);
+  if(reason==='cash')s.company.cash=0;else s.postOrder('close');
+  s.day=15;Street51.tick(s);
+  assert.notEqual(s.rackets.ports['hollow-drift'],'player');
+ }
+});
+test('NW8 rival challenges persist with ships, cost money and settle after seven days',()=>{
+ let s=street50();s.day=8;Street51.tick(s);
+ const o=s.rackets.orders.splice;
+ assert.equal(o.due,15);assert.equal(Ring50.float(s,'splice'),18000-990-1900);
+ s=roundTrip(s);
+ assert.deepEqual(s.rackets.orders.splice,o);
+ s.day=15;Street51.tick(s);
+ assert.ok(!s.rackets.orders.splice);
+ assert.ok(s.rackets.ships.splice[o.ship].hp<100);
+});
+test('NW9 no purse means no attack and a grounded fleet',()=>{
+ const s=street50();s.day=8;
+ Ring50.setFunds(s,'splice',0);
+ Street51.tick(s);
+ assert.ok(!s.rackets.orders.splice);
+ assert.ok(s.rackets.ships.splice.every(v=>v.ready>s.day));
+});
+test('NW10 ownership changes affect future bids without transferring existing trust obligations',()=>{
+ const s=street50();
+ assert.ok(s.ringAction('buy','sensor-suite').ok);
+ assert.ok(s.brokerAction('buy','medicine').ok);
+ s.rackets.ports['hollow-drift']='kiln';
+ const g=roundTrip(s);
+ assert.equal(Ring50.desk(g).k,'kiln');
+ g.ringAction('give','sensor-suite');
+ g.ship.location='arclight-yard';g.brokerAction('sell','medicine');
+ assert.equal(g.market.underworld.trust.splice,-1);
+ assert.ok(!g.market.underworld.trust.kiln);
+});
+test('NW11 taking the last port displaces the leader and removes pending attacks',()=>{
+ const s=base51();
+ const r=s.rackets;
+ r.ports['blackline-expanse']='kiln';r.ports['breakwater-hook']='tide';
+ r.orders.splice={ship:0,target:'slag-hook',against:'kiln',due:14};
+ assert.ok(s.streetAction('claim','hollow-drift').ok);
+ assert.ok(!r.orders.splice);
+ assert.equal(r.ports['hollow-drift'],'player');
+ assert.equal(Street51.view(roundTrip(s)).fleet[0].ports.length,0);
+});
+test('NW12 an old save receives three intact networks and bad data cannot mint a payout',()=>{
+ const s=street50(),save=s.toSave();
+ delete save.rackets;
+ const a=GameSession.fromSave(save);
+ assert.equal(Object.keys(a.rackets.ports).length,10);
+ const r=Street51.load({ports:{'hollow-drift':'__proto__'},job:{k:'splice',from:'hollow-drift',to:'arclight-yard',fee:999999,day:1,due:4}},a);
+ assert.equal(r.ports['hollow-drift'],'splice');
+ assert.equal(r.job,null);
+});
+
+test('NW13 a smaller footprint slows replenishment and exclusion closes the fund',()=>{
+ const s=street50();
+ Ring50.setFunds(s,'splice',0);
+ s.rackets.ports['blackline-expanse']='tide';
+ s.rackets.ports['breakwater-hook']='kiln';
+ s.day+=7;
+ assert.equal(Ring50.float(s,'splice'),1120);
+ s.rackets.ports['hollow-drift']='player';
+ assert.equal(Ring50.float(s,'splice'),0);
+});
+test('NW14 the company can fund a guard watch and defend against a named challenge',()=>{
+ const s=fight51(614),p='hollow-drift';
+ s.day=8;
+ s.rackets.orders.kiln={ship:1,against:'player',target:p,due:15};
+ const danger=Street51.view(s).targets[0].chance;
+ assert.ok(s.streetAction('guard',p).ok);
+ assert.equal(Street51.view(s).targets[0].chance,danger);
+ const hp=s.ship.integrity;
+ s.day=15;Street51.tick(s);
+ assert.ok(s.ship.integrity<hp);
+ assert.equal(s.rackets.spent,5550);
+ assert.ok(s.rackets.news.some(x=>x.includes('took fire defending')));
+});
+test('NW15 an inspector can cover the dispatch, a hunt can run out and the payment only works once',()=>{
+ const s=freshRoute51();
+ assert.ok(s.streetAction('leak').ok);
+ s.day=s.rackets.hunt.until+1;
+ Street51.tick(s);
+ assert.ok(!s.rackets.hunt);
+ const g=street50(2);
+ const q=Street51.view(g).offer;
+ assert.ok(g.streetAction('accept',q.to).ok);
+ g.marketRng.int=()=>100;
+ assert.ok(g.ringAction('tip',q.to).ok);
+ g.marketRng.int=()=>10;
+ Trade.onArrival(g,q.to);
+ assert.ok(g.rackets.job);
+ assert.ok(!g.market.underworld.tip);
+});
 function brokerFixture49(port='new-canaan',seed=49101){
   const g=newTestGame({seed});
   g.ship.location=port;

@@ -25,6 +25,7 @@ import { supportsPoweredEquipment } from './ShipPower.js';
 import { armourFactor, armourName, droneBlocker, droneTasks, jammerReady, pointDefense, repairTargets, spendStore, stores, weaponKind } from './FlightEquipment.js';
 import { shieldCrewMember } from './Robotics.js';
 import { noteDisabledHull } from './SalvageRegistry.js';
+import * as Street from './StreetWar.js';
 import { recordRaid, resolvePatrol } from './RaidResponse.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -239,7 +240,7 @@ export function combatView(s, wing = Sorties.wingSupport(s), plan = s.pendingCom
         chance:100,wingShots:[],incoming:0,breakup:false}:{} )
     };
   });
-  return { ...c, ...(c.raid?{aim:aimEscort(c)?'escort':'transport',screenOrder:escortOrders(c),manifest:raidBrief(s,c),room:Math.floor(holdFree(s)),stopAt:PURSUIT.stop}:{}), me, tactics, battle, wing: Sorties.sortieView(s), enemyInfo: ENEMIES[c.enemy] };
+  return { ...c, ...(c.raid?{aim:aimEscort(c)?'escort':'transport',screenOrder:escortOrders(c),manifest:raidBrief(s,c),room:Math.floor(holdFree(s)),stopAt:PURSUIT.stop}:{}), me, tactics, battle, wing: Sorties.sortieView(s), enemyInfo: c.ringFrame?{...ENEMIES[c.enemy],blurb:s.rackets.fight.kind==='claim'?'Drive the guard off or force surrender to take the brokerage. Retreat leaves the incumbent in charge.':'The dispatch was traced back to you. Escape or defeat the pursuer to end the hunt.'}:ENEMIES[c.enemy] };
 }
 
 // ------------------------------------------------------------ a round
@@ -557,9 +558,11 @@ function finish(s, outcome, lines, secured=null) {
   }
   finishFormation(s, outcome, lines);
   if (s.delegatedCombat) return s.delegatedCombat.settle(c, outcome, lines);
-  const fx = rewards(s, c, outcome);
+  const street = Street.finish(s,outcome);
+  const fx = street&&outcome!=='beaten'?{}:rewards(s, c, outcome);
   // A raider's take on a beaten ship isn't scaled again by difficulty.
   const changes = applyEffects(s, fx, {});
+  if(street)changes.push(street);
   if (outcome === 'surrendered' && !c.rescueCase && !c.raid) {
     const wreck = noteDisabledHull(s, c);
     if (wreck) changes.push('Salvage bearing logged for ' + wreck);

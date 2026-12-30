@@ -1,0 +1,50 @@
+[
+  {
+    "choice": "deliver",
+    "trust": 0,
+    "count": 100,
+    "out": 100,
+    "paid": 81,
+    "intercepted": 0,
+    "home": 100,
+    "meanCashChange": 39,
+    "meanHeat": 4,
+    "meanHull": 60
+  },
+  {
+    "choice": "leak",
+    "trust": 0,
+    "count": 100,
+    "out": 100,
+    "paid": 81,
+    "intercepted": 81,
+    "home": 100,
+    "meanCashChange": 1269,
+    "meanHeat": 11,
+    "meanHull": 58
+  },
+  {
+    "choice": "deliver",
+    "trust": 2,
+    "count": 100,
+    "out": 100,
+    "paid": 81,
+    "intercepted": 0,
+    "home": 100,
+    "meanCashChange": 606,
+    "meanHeat": 4,
+    "meanHull": 60
+  },
+  {
+    "choice": "deliver",
+    "trust": 4,
+    "count": 100,
+    "out": 100,
+    "paid": 81,
+    "intercepted": 0,
+    "home": 100,
+    "meanCashChange": 1173,
+    "meanHeat": 4,
+    "meanHull": 60
+  }
+]

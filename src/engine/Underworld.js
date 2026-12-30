@@ -17,6 +17,13 @@ export const rings={
   kiln:{name:'Cinder House',ports:['ember-wells','slag-hook','vane-chain-toll'],wants:'armor-plating'},
   tide:{name:'Low Tide',ports:['pale-reef','wrens-edge','brine-march-flag','breakwater-scuttle'],wants:'engine-tune'}
 };
+export function controller(s,id){
+  const k=s.rackets?.ports[id]??ringAt(id);
+  return k==='player'?null:k;
+}
+export function supplier(a){
+  return Object.hasOwn(rings,a?.source)?a.source:a?.source==='player'?null:ringAt(a.from);
+}
 const goods=['engine-tune','armor-plating','extended-tanks','med-bay','sensor-suite','turret-hardpoint'];
 export const ringAt=id=>Object.keys(rings).find(k=>rings[k].ports.includes(id));
 const port=id=>typeof id==='string'&&Object.hasOwn(systemById,id)&&!systemById[id].wild;
@@ -40,18 +47,18 @@ export function load(raw,day){
   for(const [id,n] of Object.entries(raw?.sales??{}))if(ringAt(id)&&valid(n,1,day))u.sales[id]=n;
   const c=raw?.crate,p=raw?.paper,a=raw?.tip;
   if(goods.includes(c?.id)&&typeof c.from==='string'&&Object.hasOwn(systemById,c.from)&&valid(c.cost,0,MODULES[c.id].price)&&valid(c.day,1,day))
-    u.crate={id:c.id,from:c.from,cost:c.cost,day:c.day};
+    u.crate={source:supplier(c)??'player',id:c.id,from:c.from,cost:c.cost,day:c.day};
   if(ringAt(p?.from)&&typeof p.registry==='string'&&/^OFF-\d+$/.test(p.registry)&&typeof p.entry==='string'&&
     p.entry.length<40&&valid(p.day,1,day)&&day<p.day+30)
-    u.paper={entry:p.entry,registry:p.registry,from:p.from,day:p.day,paid:p.paid===true};
+    u.paper={source:supplier(p)??ringAt(p.from),entry:p.entry,registry:p.registry,from:p.from,day:p.day,paid:p.paid===true};
   if(valid(raw?.contact,1,day))u.contact=raw.contact;
   if(ringAt(a?.from)&&port(a.to)&&a.day===u.contact&&a.day>0&&day<=a.day+6&&systemById[a.from].connectedSystems.includes(a.to))
     u.tip={from:a.from,to:a.to,day:a.day};
   if(typeof raw?.last==='string')u.last=raw.last.slice(0,320);
   return u;
 }
-const standing=(s,k)=>s.market?.underworld?.trust[k]??0;
-function remember(s,k,n){
+export const standing=(s,k)=>s.market?.underworld?.trust[k]??0;
+export function remember(s,k,n){
   if(!k)return;
   const u=record(s);
   u.trust[k]=clamp(standing(s,k)+n,-5,8);
@@ -59,7 +66,7 @@ function remember(s,k,n){
 }
 export function lotResult(s,a,delivered){
   if(a.cleared)return;
-  const k=ringAt(a.from);
+  const k=supplier(a);
   if(k)remember(s,k,delivered?1:-1);
 }
 function report(s,msg){
@@ -110,7 +117,7 @@ export function arrival(s,id){
   addHeat(s,16,'stolen equipment');
   changeStanding(s,id,-5);
   onCustomsSeized(s,id);
-  remember(s,ringAt(c.from),-1);
+  remember(s,supplier(c),-1);
   return report(s,'Customs seized '+MODULES[c.id].name+' · fine '+money(fine)+' · lost '+money(c.cost+fine)+' before travel.');
 }
 export const wreckPart=w=>goods[(w.seed??w.id)%goods.length];
@@ -119,12 +126,16 @@ export function lift(s,w){
   record(s).crate={id,from:w.from,day:s.day,cost:0};
   return report(s,'Lifted '+MODULES[id].name+' from '+w.name+'. The serial is flagged. Find a fence or pay restitution at a yard.');
 }
-function float(s,k){
+export function setFunds(s,k,cash){record(s).funds[k]={day:s.day,cash};}
+export function float(s,k){
   const b=s.market?.underworld?.funds[k];
-  return b?Math.min(18000,b.cash+(s.day-b.day)*300):18000;
+  const count=s.rackets?Object.values(s.rackets.ports).filter(x=>x===k).length:3;
+  if(!count)return 0;
+  const daily=Math.min(420,90+70*count);
+  return b?Math.min(18000,b.cash+(s.day-b.day)*daily):18000;
 }
 export function fence(s,here,c=crate(s)){
-  const k=ringAt(here);
+  const k=controller(s,here);
   if(!k||!c)return null;
   const t=standing(s,k),preferred=c.id===rings[k].wants;
   const value=Math.round(MODULES[c.id].price*((preferred ? .72 : .53)+t*.018));
@@ -135,7 +146,7 @@ export function fence(s,here,c=crate(s)){
 export function titleCheck(s,entry){
   const p=s.market?.underworld?.paper;
   if(!p||s.day>=p.day+30||entry.id!==p.entry||entry.ship.registry!==p.registry||entry.ship.prizeTitle!=='off-book')return null;
-  const k=ringAt(p.from);
+  const k=supplier(p);
   const chance=clamp(Math.round(12+securityOf(s,entry.ship.location)*.5+(s.heat??0)*.32-standing(s,k)*3-(p.paid?18:0)),10,90);
   return {chance,fine:8500,k,expires:p.day+29};
 }
@@ -154,7 +165,7 @@ export function auditTitle(s,entry,check){
   return null;
 }
 export function desk(s){
-  const here=s.ship.location,k=ringAt(here),u=s.market?.underworld,c=crate(s);
+  const here=s.ship.location,k=controller(s,here),u=s.market?.underworld,c=crate(s);
   if(s.isFleetView||s.ship.travelPlan||!port(here)||(!k&&!c&&!u?.paper&&!u?.last))return null;
   const trust=standing(s,k);
   const id=goods[(hashString(here)+Math.floor((s.day-1)/7))%goods.length];
@@ -172,7 +183,7 @@ export function desk(s){
     return {to,deal,days,running:running+patrol,open:!closed,risk:risk(s,to,heat,s.day+days),
       sting:clamp(Math.round(8+securityOf(s,to)*.26+(s.heat??0)*.25-trust*2),5,65)};
   });
-  return {here,k,trust,c,id,ledger:u?.ledger,canTip:!!c||illicit(s),price,buyBlocker,install,paper,titles,tip,routes,local:fence(s,here),
+  return {here,k,trust,c,id,ledger:u?.ledger,canTip:!!c||illicit(s)||!!s.rackets?.job,price,buyBlocker,install,paper,titles,tip,routes,local:fence(s,here),
     contacts:Object.keys(rings).map(key=>({key,trust:standing(s,key)})),
     nextTip:u?.contact?u.contact+7:1,last:u?.last};
 }
@@ -187,7 +198,7 @@ export function action(s,op,arg){
   if(op==='buy'&&k&&arg===id&&!v.buyBlocker){
     cost(s,price,'bought');
     const u=record(s);
-    u.sales[here]=s.day;u.crate={id,from:here,day:s.day,cost:price};
+    u.sales[here]=s.day;u.crate={source:k,id,from:here,day:s.day,cost:price};
     addHeat(s,3,'stolen module');
     return done('Loaded '+MODULES[id].name+' for '+money(price)+'. Customs can trace the serial.');
   }
@@ -209,7 +220,7 @@ export function action(s,op,arg){
   }
   if(op==='give'&&c&&arg===c.id){
     record(s).crate=null;
-    remember(s,ringAt(c.from),-2);
+    remember(s,supplier(c),-2);
     return done('Surrendered '+MODULES[c.id].name+' without payment. Heat already earned remains.');
   }
   if(!k)return fail('Find an underground broker.');
@@ -230,7 +241,7 @@ export function action(s,op,arg){
     const paid=op==='inside',fee=paid?8500:4500;
     if(!entry||s.company.cash<fee)return fail('Meet the eligible hull with enough cash.');
     cost(s,fee,'papers',true);
-    record(s).paper={entry:arg,registry:s.fleet.find(e=>e.id===arg).ship.registry,from:here,day:s.day,paid};
+    record(s).paper={source:k,entry:arg,registry:s.fleet.find(e=>e.id===arg).ship.registry,from:here,day:s.day,paid};
     addHeat(s,5,'false registration');
     return done('False registration for '+entry.name+' through day '+(s.day+29)+'. Review sale at a shipyard. Inspection occurs on confirmation.');
   }

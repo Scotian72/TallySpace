@@ -43,6 +43,7 @@ export function ringPanel(s,expanded,esc){
   const {c,k,trust,local,install,paper}=v;
   const part=MODULES[c?.id??v.id];
   const btn=(op,arg,label,blocked=false)=>'<button type="button" data-action="ring-order" data-arg="'+esc(op+'|'+arg)+'" '+(blocked||s.guard()?'disabled':'')+'>'+esc(label)+'</button>';
+  const ports=key=>s.rackets?Object.keys(s.rackets.ports).filter(id=>s.rackets.ports[id]===key):rings[key].ports;
   const title=k?rings[k].name:'Underground contacts';
   const arm=c||k;
   const unit=c?.cost??v.price;
@@ -66,7 +67,7 @@ export function ringPanel(s,expanded,esc){
   return `<details id="ring-desk" class="panel bond-desk ring-desk" ${expanded||c||v.last?.startsWith('Day '+s.day+' ·')?'open':''}>
     <summary>${title} · ${c?part.name:'Fences and false papers'}${k?' · Trust '+trust:''}</summary>
     ${alerts}${balance(v.ledger)}
-    ${k?`<div class="bond-contact">${badge(k)}<div><b>${title}</b> · ${trust} trust<small>Premium for ${MODULES[rings[k].wants].name}. ${rings[k].ports.map(short).join(' · ')}</small></div></div>`:''}
+    ${k?`<div class="bond-contact">${badge(k)}<div><b>${title}</b> · ${trust} trust<small>Premium for ${MODULES[rings[k].wants].name}. ${ports(k).map(short).join(' · ')}</small></div></div>`:''}
     ${arm?`<div class="bond-contact">${utilityIcon(c?.id??v.id)}<div><b>${part.name}</b> · ${c?'aboard from '+esc(short(c.from)):'stolen module'}
       <small>${esc(part.blurb)} · Yard price ${money(part.price)}</small></div></div>
       <p>Four cargo units. Seizure costs the crate, ${money(fine)} and 16 heat. ${c?'Paid '+money(unit)+'.':'Buying adds 3 heat. Stock rotates weekly.'}</p>
@@ -87,6 +88,6 @@ export function ringPanel(s,expanded,esc){
        ${trust<2?'Earn two trust first.':!v.titles.length?'No off-book ship alongside.':v.titles.map(t=>'<h3>'+esc(t.name)+'</h3>'+btn('forge',t.id,'False title · 4,500 GT',s.company.cash<4500)+btn('inside',t.id,'Include registrar · 8,500 GT · up to 18 points less risk',s.company.cash<8500)).join('')}
       </details>`:''}
     <details><summary>Who trusts you</summary><p>Finish unfiled shipments for the source ring or sell stolen parts to a fence. Lost shipments cost trust. Suppliers cut you off at −3.</p>
-    ${v.contacts.map(({key,trust:t})=>'<div class="bond-contact">'+badge(key)+'<div>'+rings[key].name+' · '+t+' trust<small>'+rings[key].ports.map(short).join(' · ')+'</small></div></div>').join('')}</details>
+    ${v.contacts.map(({key,trust:t})=>'<div class="bond-contact">'+badge(key)+'<div>'+rings[key].name+' · '+t+' trust<small>'+ports(key).map(short).join(' · ')+'</small></div></div>').join('')}</details>
   </details>`;
 }

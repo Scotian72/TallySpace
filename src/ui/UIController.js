@@ -74,6 +74,7 @@ import { avatar, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile,
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { designYardBlocker, hullClearance } from '../engine/Shipyard.js';
 import { renderAssets } from './AssetsPanel.js';
+import { streetPanel,streetNotice } from './StreetWarUI.js';
 import { ringPanel,crateNotice } from './UnderworldUI.js';
 import { brokerPanel,cargoNotice } from './BrokerUI.js';
 import { breakEven } from '../engine/FrontierAccounts.js';
@@ -2726,7 +2727,7 @@ export default class UIController {
     </section>` : '';
     const recent = s.company.eventLog.slice(0, 8).map((line) => `<li>${esc(line)}</li>`).join('');
     this.el('panel-bridge').innerHTML = `
-      ${cargoNotice(s,esc)}${crateNotice(s,esc)}
+      ${cargoNotice(s,esc)}${crateNotice(s,esc)}${streetNotice(s,esc)}
       ${s.comms.enabled || s.fleet.length || s.outposts.project ? `<nav class="controls ops-links" aria-label="Bridge sections">
         ${mailShortcut(s,esc)}
         <button class="btn-secondary" data-action="hq-jump" data-arg="bridge-navigation">Region map ↓</button>
@@ -5963,6 +5964,7 @@ export default class UIController {
     const fillPct = v.capacity ? (v.used / v.capacity) * 100 : 0;
     this.el('panel-market').innerHTML = `
       ${brokerPanel(s,this.brokerGood,this.el('broker-desk')?.open,esc)}
+      ${streetPanel(s,this.el('street-desk')?.open,esc)}
       ${ringPanel(s,this.el('ring-desk')?.open,esc)}
       ${processingPanel(s,esc,id=>this.el(id)?.open)}
       ${this.industryPanel(s)}

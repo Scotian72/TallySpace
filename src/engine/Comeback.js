@@ -1,5 +1,6 @@
 // The founder survives the loss of command. While ashore the zero-hull
 // record is retained for old saves and mission history, never as an asset.
+import { lose as loseDispatch } from './StreetWar.js';
 import { lose as loseCrate } from './Underworld.js';
 import { loseLot } from './BondedTrade.js';
 import { BROKER as B } from '../data/comeback.js';
@@ -76,6 +77,7 @@ export function goAshore(s, reason, from, to) {
   delete old.hands;
   delete old.stores;
   s.course = s.selectedContractId = s.pendingEvent = null;
+  loseDispatch(s);
   loseCrate(s);
   if(s.market.underworld)s.market.underworld.tip=null;
   if(s.market.broker?.lot)loseLot(s,1);

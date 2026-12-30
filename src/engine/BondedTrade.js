@@ -2,7 +2,7 @@
 // commodity stack until it is surrendered, cleared for ordinary trade or sold.
 import { addHeat, patrolFine } from './Work.js';
 import { LAW } from '../data/rules.js';
-import { contactCovers,lotResult } from './Underworld.js';
+import { contactCovers,lotResult,controller,supplier } from './Underworld.js';
 import * as Trade from './Trade.js';
 import { GOODS, STATION_TRADE } from '../data/trade.js';
 import { SHADOW_PORTS } from '../data/debtRecovery.js';
@@ -53,7 +53,7 @@ export function loadBroker(data,today){
   const a=data.lot;
   if(validGood(a?.good)&&port(a.from)&&day(a.day,today)&&Number.isSafeInteger(a.cost)&&a.cost>0&&a.cost<=50000&&
     Number.isSafeInteger(a.qty)&&a.qty>0&&a.qty<=LOTS[a.good].qty&&(a.good!=='arms'||night(a.from))){
-    out.lot={good:a.good,from:a.from,qty:a.qty,day:a.day,cost:a.cost,cleared:a.good!=='arms'&&a.cleared===true};
+    out.lot={source:supplier(a)??'player',good:a.good,from:a.from,qty:a.qty,day:a.day,cost:a.cost,cleared:a.good!=='arms'&&a.cleared===true};
     out.sent[a.from]=Math.max(a.day,out.sent[a.from]??0);
   }
   if(typeof data.last==='string')out.last=data.last.slice(0,300);
@@ -116,7 +116,7 @@ function quoteTrip(s,id,a){
 function offerAt(s,g){
   const from=s.ship.location, qty=LOTS[g].qty;
   const cost=Math.round(Trade.quote(s,from,g,qty,'buy').total*(night(from)?0.73:0.84)*(kit(s,'glass')?0.95:1));
-  const a={from,day:s.day,good:g,cost,qty,cleared:false};
+  const a={from,source:controller(s,from)??'player',day:s.day,good:g,cost,qty,cleared:false};
   const next=(book(s)?.sent[from]??-7)+7;
   const blocker=next>s.day?'New lot on day '+next+'.':s.market.stations[from][g].stock<qty?'Insufficient local stock.':
     Trade.holdFree(s)<qty?'Needs '+qty+' free cargo units.':s.company.cash<cost?'Insufficient cash.':null;
