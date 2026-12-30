@@ -1,3 +1,7 @@
+import { PURSUIT } from '../data/fieldOps.js';
+import { raidTarget, raidBrief, openFire, resolveRaid } from './FieldOps.js';
+import { boardingQuote, disabledCutter, attemptBoarding } from './CutterBoarding.js';
+import { holdFree } from './Trade.js';
 import { BREAKUP_HULL, settleBattleLosses } from './BattleLoss.js';
 import { frame, project, applyProjection, commitMotion, loadPlot } from './TacticalPlot.js';
 import { loadControl } from '../data/commandOrders.js';
@@ -217,6 +221,9 @@ export function combatView(s, wing = Sorties.wingSupport(s), plan = s.pendingCom
     const targetHull=target.view.ship.integrity;
     return {
       id, label: t.label, blurb: t.blurb, disabled,
+      ...(c.raid&&id==='drive'&&firing?{driveLoss:yourDamage(c,me,id,weapon,range).map(d=>
+        Math.min(c.enemyDrive,Math.round(d*R.targetSplit.part)+PURSUIT.driveBonus+
+          (weapon===weapons.pulse?Math.round(11*armourFactor(ENEMIES[c.enemy].plating,'surge',c.enemyHull>=55)):0)))}:{}),
       hit: firing ? yourHit(c, me, id, weapon, range) : null,
       damage: firing ? yourDamage(c, me, id, weapon, range) : null,
       weapon: firing ? weapon.label : null, usesMissile: firing && guided(weapon), incomingWeapon: incomingWeapon.label,
@@ -224,10 +231,12 @@ export function combatView(s, wing = Sorties.wingSupport(s), plan = s.pendingCom
       wingShots,
       incoming, incomingDamage, targetHull, targetName:target.view.ship.name,
       breakup: incoming>0 && targetHull-Math.max(1,incomingDamage[1])<=BREAKUP_HULL,
-      chance: id === 'hail' ? hailChance(c, me) : id === 'run' ? runChance(projection ? { ...c, range } : c, me) : null
+      chance: id === 'hail' ? hailChance(c, me) : id === 'run' ? runChance(projection ? { ...c, range } : c, me) : null,
+      ...(c.raid&&id==='run'?{label:'Call off attack',blurb:'Let the convoy continue. Pursuit costs and damage stand.',
+        chance:100,wingShots:[],incoming:0,breakup:false}:{} )
     };
   });
-  return { ...c, me, tactics, battle, wing: Sorties.sortieView(s), enemyInfo: ENEMIES[c.enemy] };
+  return { ...c, ...(c.raid?{manifest:raidBrief(s,c),room:Math.floor(holdFree(s)),stopAt:PURSUIT.stop}:{}), me, tactics, battle, wing: Sorties.sortieView(s), enemyInfo: ENEMIES[c.enemy] };
 }
 
 // ------------------------------------------------------------ a round
@@ -238,7 +247,7 @@ function hitEnemy(c, damage, tactic, weapon) {
   const targeted = tactic === 'guns' || tactic === 'drive';
   c.enemyHull = Math.max(0, c.enemyHull - (targeted ? Math.round(damage * R.targetSplit.hull) : damage));
   if (tactic === 'guns') c.enemyGuns = Math.max(0, Math.round(c.enemyGuns - damage * R.targetSplit.part * 0.5));
-  if (tactic === 'drive') c.enemyDrive = Math.max(0, Math.round(c.enemyDrive - damage * R.targetSplit.part));
+  if (tactic === 'drive') c.enemyDrive = Math.max(0, Math.round(c.enemyDrive - damage * R.targetSplit.part) - (c.raid ? PURSUIT.driveBonus : 0));
   if (weapon === weapons.pulse) {
     const interruption = Math.round(11 * armourFactor(ENEMIES[c.enemy].plating, 'surge', c.enemyHull >= 55));
     c.enemyGuns = Math.max(0, c.enemyGuns - interruption);
@@ -295,6 +304,10 @@ function formationActions(s, c, plan, wing, lines) {
 }
 
 function enemyBreaks(c, e, rng, lines) {
+  if(c.raid){
+    if(c.enemyHull<=0){lines.push('The transport broke apart.');return 'drawn';}
+    if(c.enemyDrive<=PURSUIT.stop){lines.push('Drive disabled. The transport is drifting.');return 'surrendered';}
+  }
   // Have they had enough?
   if (c.enemyHull <= R.disabledAt) { lines.push('Their ship is dead in space. They signal surrender.'); return 'surrendered'; }
   if (c.enemyHull < e.breakAt) {
@@ -319,11 +332,14 @@ export function combatRound(s, tactic) {
   const c = s.pendingCombat;
   if (!c || c.over) return { ok: false, message: 'No fight on.' };
   if (!Object.hasOwn(combatActions, tactic)) return { ok: false, message: 'Unknown tactic.' };
+  if(c.raid&&tactic==='run')return finish(s,'fled',['You leave the convoy lane.']);
+  if(c.boarding)return s.say('Board or withdraw from the transport.',false);
   const wing = Sorties.wingSupport(s);
   let plan = battlePlan(s, wing);
   const view = combatView(s, wing, plan);
   const opt = view.tactics.find((t) => t.id === tactic);
   if (!opt || opt.disabled) return { ok: false, message: opt?.disabled ?? 'This hull has no drone bay.' };
+  if(c.raid)openFire(s,c);
   const me = view.me;
   const { rng } = s;
   const lines = [];
@@ -475,15 +491,45 @@ function rewards(s, c, outcome) {
   return fx;
 }
 
-function finish(s, outcome, lines) {
+export function convoyQuote(s,team,mode='stun'){
+  const c=s.pendingCombat;
+  if(!c?.boarding||!raidTarget(s,c))return {blocker:'No transport ready to board.'};
+  const record={boarding:disabledCutter(s,c),people:[]};
+  const base=boardingQuote(s,record,team??[],mode);
+  const q=team==null?boardingQuote(s,record,base.recommended,mode):base;
+  if(holdFree(s)<1)q.blocker='No room for the prize.';
+  return q;
+}
+
+export function boardConvoy(s,team,mode){
+  const quote=convoyQuote(s,team??[],mode);
+  if(quote.blocker)return s.say(quote.blocker,false);
+  const c=s.pendingCombat,lines=[quote.team.map(p=>p.name).join(', ')+' crossed to the transport.'];
+  const {saved:secured}=attemptBoarding(s,disabledCutter(s,c),quote,text=>lines.push(text));
+  if(secured&&mode==='overcharge'){
+    s.changeReputation(-3);
+    lines.push('A defender died. Reputation −3.');
+  }
+  return finish(s,'surrendered',lines,secured);
+}
+
+function finish(s, outcome, lines, secured=null) {
   const c = s.pendingCombat;
   Sorties.finishSorties(s, lines);
+  if(c.raid&&outcome==='surrendered'&&secured===null){
+    c.boarding=true;
+    c.control='manual';
+    c.lines=lines;
+    delete c.plot;
+    s.tacticalPlayback=null;
+    return {ok:true,over:false,message:'Transport stopped. Choose a boarding party or withdraw.'};
+  }
   finishFormation(s, outcome, lines);
   if (s.delegatedCombat) return s.delegatedCombat.settle(c, outcome, lines);
   const fx = rewards(s, c, outcome);
   // A raider's take on a beaten ship isn't scaled again by difficulty.
   const changes = applyEffects(s, fx, {});
-  if (outcome === 'surrendered' && !c.rescueCase) {
+  if (outcome === 'surrendered' && !c.rescueCase && !c.raid) {
     const wreck = noteDisabledHull(s, c);
     if (wreck) changes.push('Salvage bearing logged for ' + wreck);
   }
@@ -503,16 +549,18 @@ function finish(s, outcome, lines) {
   if (borderResult) changes.push(borderResult);
   const rescue = c.rescueCase ? s.finishFlagshipCrewRescue(c, outcome) : null;
   if (rescue) changes.push(...rescue.changes);
-  const text = `${lines.join(' ')} ${OUTCOME_TEXT[outcome]}`;
+  const raid=c.raid?resolveRaid(s,c,outcome,secured):null;
+  const text = lines.join(' ')+' '+(raid??OUTCOME_TEXT[outcome]);
+  if(c.raid&&c.committed)changes.push('Witness drone away. Check Dispatch office before day '+(s.day+1)+'.');
   s.log(`Fight with ${c.name}: ${OUTCOME_TEXT[outcome].toLowerCase()} (${c.round} round${c.round > 1 ? 's' : ''}).`);
   const rounds = `${c.round} round${c.round > 1 ? 's' : ''}`;
   const battleResult = ['won', 'surrendered'].includes(outcome) ? 'success' : outcome === 'fled' || outcome === 'drawn' ? null : 'failure';
   if (c.captainLog?.length) changes.push('Captain · ' + c.captainLog.join(' / '));
   s.lastEventResult = {
-    title: rescue ? `Crew rescue · ${rounds}` : `Fight: ${c.name}`,
+    title: c.raid ? 'Convoy raid · '+rounds : rescue ? `Crew rescue · ${rounds}` : `Fight: ${c.name}`,
     ...(rescue?.boarding ? { boardingId: c.rescueCase } : {}),
-    choice: rescue ? (rescue.boarding ? 'Cutter surrendered · boarding available' : 'Rescue failed') : rounds,
-    outcome: rescue ? null : battleResult,
+    choice: c.raid ? (secured?'Cargo secured':outcome==='fled'?'Attack called off':'No prize') : rescue ? (rescue.boarding ? 'Cutter surrendered · boarding available' : 'Rescue failed') : rounds,
+    outcome: c.raid ? (secured?'success':outcome==='fled'?null:'failure') : rescue ? null : battleResult,
     text,
     changes
   };
@@ -543,9 +591,13 @@ export function estimateFight(s, enemyId, threat) {
 // ----------------------------------------------------------- saves
 
 export function cleanCombat(c) {
-  if (!c || !ENEMIES[c.enemy]) return null;
+  if (!c || !Object.hasOwn(ENEMIES,c.enemy)) return null;
+  const raid=c.enemy==='convoy-hauler';
+  if(raid&&(typeof c.raid!=='string'||!/^(run|windlass)-\d{1,10}$/.test(c.raid)))return null;
   const num = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(v, lo, hi) : d);
   return {
+    ...(raid?{raid:c.raid,committed:c.committed===true||c.round>1||c.boarding===true,
+      boarding:c.boarding===true&&c.enemyHull>0}:{}),
     enemy: c.enemy,
     name: ENEMIES[c.enemy].name,
     ships: ENEMIES[c.enemy].ships,

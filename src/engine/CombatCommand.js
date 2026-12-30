@@ -16,6 +16,7 @@ function cutterAtShip(s, id) {
 // Contact overrides expire with the fight or the boarding window.
 export function commandContext(s, id) {
   if (s.isOver) return null;
+  if (s.pendingCombat?.boarding) return null;
   if (s.pendingCombat && id == null) return { kind: 'combat', contact: s.pendingCombat,
     mode: s.pendingCombat.control ?? s.commandOrders.combat };
   if (s.pendingCombat || s.hasBlockingEvent || s.pendingFleetCall) return null;
@@ -41,6 +42,7 @@ export function shipPlan(s, view = s.getCombatView()) {
     w.status === 'ready' && !w.blocker && (air === 'screen' || w.airframe === 'flint'));
   const pick = (id, reason) => ({ tactic: option(id), reason, craft, mission: air });
   if (withdraw) return pick('run', objective === 'avoid' ? 'Disengagement ordered' : `Hull at or below ${retreat}%`);
+  if(view.raid&&option('drive'))return pick('drive','Disable the transport for boarding');
   const surrender = rescueCase || objective === 'disable';
   const odds = option('hail')?.chance ?? 0;
   if (surrender && (odds >= (rescueCase ? 55 : 35) || round >= (rescueCase ? 7 : 5) || enemyHull <= 32 || enemyGuns === 0))

@@ -2251,3 +2251,10 @@ button.ops-row:hover {border-color:var(--accent)}
 #dispatch-desk summary { padding:12px 0; color:#ffcf8d; cursor:pointer; }
 #dispatch-desk ol { list-style:none; padding:0; }
 #dispatch-desk li { padding:8px 12px; border-left:3px solid #eaba76; background:#172535; margin-bottom:8px; }
+
+.raid-contact { background:#102735; border-left:3px solid #eeb865; padding:10px 14px; margin:12px 0; line-height:1.45; overflow-wrap:anywhere; }
+.raid-contact strong, [data-convoy] output { color:#90f1ea; font-weight:bold; }
+.raid-contact small { flex:1 1 155px; }
+[data-convoy] .boarding-candidate { background:#122333; border:1px solid #3b576c; border-radius:5px; flex:1 1 200px; }
+[data-convoy] .boarding-candidate:has(:checked) { border-color:#6edfd7; }
+[data-convoy] select { max-width:100%; }

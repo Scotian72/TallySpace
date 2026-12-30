@@ -221,6 +221,7 @@ const handlers = {
   'configure-salvage-desk': (form) => commit(session.configureSalvageDesk(form)),
   'pause-salvage-desk': () => commit(session.pauseSalvageDesk()),
   'crew-emergency': (arg) => commit(session.crewDisasterAction(...String(arg).split('|'))),
+  'board-convoy': ({ team, mode }) => commit(session.boardConvoy(team,mode)),
   'board-cutter': ({ id, team, mode }) => commit(session.crewDisasterAction('board-cutter', id, { team, mode })),
   'field-kit': (arg) => {
     const [action, id, roster, index] = arg.split('|');

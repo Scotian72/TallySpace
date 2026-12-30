@@ -30,6 +30,12 @@ export const ENEMIES = {
     win: { xp: 12 }, surrender: { xp: 26 }, lose: { morale: -5 },
     blurb: 'The missing crew are aboard. Force a surrender before the cutter can escape.'
   },
+  'convoy-hauler': {
+    name: 'Convoy hauler', ships: 'a loaded transport', evasion: 2, armour: 11, breakAt: 58, morale: 48,
+    gunsFromThreat: 0.65, longWeapon: 'cannon', plating: 'light',
+    win: {}, surrender: {}, lose: { morale: -4 },
+    blurb: 'Stop the drive or demand surrender. The cargo stays aboard until your team secures it.'
+  },
   convoy: {
     name: 'Convoy escort', ships: 'a tired escort and three freighters', evasion: 5, armour: 20, breakAt: 65, morale: 45,
     guns: 38, longWeapon: 'cannon', plating: 'spaced',

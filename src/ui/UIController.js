@@ -22,7 +22,7 @@ import { tugPanel } from './TugUI.js';
 import { SPECIALIST_CAREERS } from '../data/specialistWork.js';
 import { regionalJobDirectory } from '../engine/SpecialistWork.js';
 import { salvageCompanyPanel } from './SalvageCompanyUI.js';
-import { boardingEstimate, crewEmergenciesPanel, salvageDeskPanel } from './SalvageDeskUI.js';
+import { boardingEstimate, convoyBoardingModal, crewEmergenciesPanel, salvageDeskPanel } from './SalvageDeskUI.js';
 import { towCapacity } from '../engine/TugOperations.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { DEPARTMENTS, suitability } from '../engine/Professions.js';
@@ -459,7 +459,7 @@ export default class UIController {
       if (e.target.matches('[data-cutter-boarding]')) {
         e.preventDefault();
         const form = new FormData(e.target);
-        this.onAction('board-cutter', { id: e.target.dataset.case, team: form.getAll('boarder'), mode: form.get('boardingMode') });
+        this.onAction(e.target.hasAttribute('data-convoy')?'board-convoy':'board-cutter', { id: e.target.dataset.case, team: form.getAll('boarder'), mode: form.get('boardingMode') });
         return;
       }
       if (e.target.matches('[data-salvage-desk]')) {
@@ -556,10 +556,11 @@ export default class UIController {
         const s = this.renderedSession;
         const form = new FormData(boarding);
         const mode = form.get('boardingMode');
-        const quote = s.getCutterBoardingQuote(boarding.dataset.case, form.getAll('boarder'), mode);
+        const convoy=boarding.hasAttribute('data-convoy');
+        const quote = convoy?s.convoyBoardingQuote(form.getAll('boarder'),mode):s.getCutterBoardingQuote(boarding.dataset.case, form.getAll('boarder'), mode);
         boarding.querySelector('[data-boarding-mode-note]').textContent = BOARDING_MODES[mode].description;
-        boarding.querySelector('output').textContent = boardingEstimate(quote);
-        boarding.querySelector('button[type="submit"]').disabled = Boolean(quote.blocker || s.guard());
+        boarding.querySelector('output').textContent = boardingEstimate(quote,convoy);
+        boarding.querySelector('button[type="submit"]').disabled = Boolean(quote.blocker || (!convoy&&s.guard()));
         return;
       }
       const target = e.target.closest('select[data-action]');
@@ -6214,6 +6215,7 @@ export default class UIController {
 
   combatModal(s) {
     const v = s.getCombatView();
+    if(v.boarding)return convoyBoardingModal(s,v,battleScene(s,esc));
     if (this.plotContact !== s.pendingCombat) {
       this.plotContact = s.pendingCombat;
       this.previousTurn = null;
@@ -6227,7 +6229,8 @@ export default class UIController {
       : v.enemyInfo.win.contractAdj ? 'Win: the job is as good as done. Lose them and it gets harder.' : '';
     const tactics = v.tactics.map((t) => {
       const odds = [];
-      if (t.hit !== null) odds.push(`${esc(t.weapon)} <b class="${chanceClass(t.hit)}">${t.hit}%</b> for ${t.damage[0]}–${t.damage[1]}`);
+      if(t.driveLoss)odds.push(esc(t.weapon)+' · '+t.hit+'% hit · Drive −'+t.driveLoss.join('–'));
+      else if (t.hit !== null) odds.push(`${esc(t.weapon)} <b class="${chanceClass(t.hit)}">${t.hit}%</b> for ${t.damage[0]}–${t.damage[1]}`);
       if (t.chance !== null) odds.push(`Chance <b class="${chanceClass(t.chance)}">${t.chance}%</b>`);
       for (const shot of t.wingShots) odds.push(`${esc(shot.name)} <b class="${chanceClass(shot.hit)}">${shot.hit}%</b> for ${shot.low}–${shot.high}`);
       if (t.usesMissile) odds.push('Uses one missile');
@@ -6256,6 +6259,12 @@ export default class UIController {
       <button type="button" class="salvo-orders" data-action="combat-jump">${v.plot ? 'Plot orders' : 'Choose tactic'} ↓</button></div>
       ${captives.length ? `<p class="warning">Crew aboard the cutter: ${esc(captives.join(' · '))}</p>` : ''}
       ${battleScene(s,esc)}
+      ${v.raid?`<section class="raid-contact"><strong>${esc(v.manifest)}</strong>
+        <p>Drive ${v.enemyDrive}% · Target ${v.stopAt}% or lower, or demand surrender. Disarm to protect your boarders. Hold space · ${v.room}.</p>
+        <div class="controls">${v.plot?'':v.tactics.filter(t=>['drive','guns','hail'].includes(t.id)).map(t=>
+          `<button type="button" class="btn-secondary" data-action="combat" data-arg="${t.id}" ${t.disabled?'disabled':''} title="${esc(t.blurb)}">${t.id==='drive'?'Hit drive':t.id==='guns'?'Hit guns':'Hail'} · ${t.hit??t.chance??0}%</button>`).join('')}
+        <button type="button" class="btn-secondary" data-action="combat" data-arg="run">Call off attack</button>
+        <small>${v.committed?'Witness drone away · damage stands':'First combat order alerts witnesses · pursuit fee spent'}</small></div></section>`:''}
       ${tacticalBrief(v,esc)}
       ${helm(s, v, esc)}
       ${v.plot ? plotConsole(s,v,sorties,esc,this.previousTurn) : `<button type="button" class="tp-open" data-action="tp-open">
@@ -6282,7 +6291,7 @@ export default class UIController {
         ].filter(Boolean).join(' · ')}</p>` : ''}
       </section>` : ''}
       `}
-      ${s.ship.integrity <= 50 ? '<p class="bad">A failed retreat can still draw fire.</p>' : ''}
+      ${!v.raid && s.ship.integrity <= 50 ? '<p class="bad">A failed retreat can still draw fire.</p>' : ''}
       ${this.commandReserveLine(s)}
       ${stakes ? `<p class="subtext">${esc(stakes)}</p>` : ''}
       ${v.plot ? '' : `<div class="event-options cm-tactics">${tactics}</div>`}

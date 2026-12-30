@@ -23,8 +23,9 @@ export function fieldDesk(s,esc,button){
   const contact=r=>`<div class="field-contact"><b>${esc(r.title)}</b>
     ${r.known?`<p>${esc(localName(r.from))} → ${esc(localName(r.to))} · ${r.escort?'Escorted':'Unescorted'}</p>
       ${r.local?`<div class="controls">
+        ${button('field-pursue','Pursue · ship combat',r.key,!!v.pursuitBlock||!!s.comms.witness||low(FIELD.raid))}
         ${button('field-shadow','Shadow · '+r.shadow+'%',r.key,!!s.comms.witness||low(FIELD.raid))}
-        ${button('field-force','Board · '+r.force+'%',r.key,!!s.comms.witness||low(FIELD.raid))}</div>`:
+        ${button('field-force','Quick raid · '+r.force+'%',r.key,!!s.comms.witness||low(FIELD.raid))}</div>`:
         '<small>Reach either end of the lane before it clears.</small>'}`:
       `<p>Clears day ${r.due}</p>${button('field-scan','Identify · '+money(FIELD.scan),r.key,low(FIELD.scan)||b.known.includes(r.key))}`}
     </div>`;
@@ -56,7 +57,8 @@ export function fieldDesk(s,esc,button){
       <small>Captain raids expose the company (+14 heat, −3 reputation). Observe only is the default.</small>
     </article>
     <article><h3>Lead a raid</h3>
-      <p>Identify a convoy locally or wait for a scout report. Attacking costs ${money(FIELD.raid)} and launches a witness drone. Shadow takes up to half with less hull risk. Board tries for the full load. Settlement raids also cost 8 faction standing.</p>
+      <p>Identify a convoy locally or wait for a scout report. Attacking costs ${money(FIELD.raid)} per attempt. Pursue to fight and choose your boarding team. Call off before engaging to avoid a witness drone. Quick raid and Shadow resolve immediately and alert witnesses. Shadow takes up to half. Settlement raids also cost 8 faction standing.</p>
+      ${v.pursuitBlock&&v.rows.length?'<p class="warning">'+esc(v.pursuitBlock)+'</p>':''}
       ${v.rows.map(contact).join('')||'<p class="subtext">No confirmed traffic. Watch a refinery or a settlement supplier. Check Hollow Drift or Arclight early each fortnight.</p>'}
       ${v.waiting?'<p>Scout report in transit</p>':''}
     </article>

@@ -47,8 +47,8 @@ export function salvageDeskPanel(s) {
 const labels = { pods: 'In escape pod', aboard: 'Aboard the flagship', carrier: 'With a rescue carrier', captive: 'Held for ransom',
   missing: 'Missing', cutter: 'Aboard the surrendered cutter', dead: 'Deceased', released: 'Ashore · see Former crew' };
 
-export function boardingEstimate(quote) {
-  return quote.blocker ?? `${quote.chance}% chance to recover the crew · ${quote.injury}% injury risk per boarder on success, higher if driven back.`;
+export function boardingEstimate(quote,convoy=false) {
+  return quote.blocker ?? `${quote.chance}% chance to ${convoy?'secure the cargo':'recover the crew'} · ${quote.injury}% injury risk per boarder on success, higher if driven back.`;
 }
 
 function cutterPanel(s, row, action) {
@@ -64,17 +64,7 @@ function cutterPanel(s, row, action) {
   return `<div class="card" data-cutter-id="${row.id}" aria-label="Cutter boarding">
     <h4>Board the cutter</h4><p>${esc(short(cutter.port))} · hull ${cutter.hull}% · cross through day ${cutter.due}.</p>
     ${cutter.at ? `${cutterOrders(s, row.id, esc)}<form data-cutter-boarding data-case="${row.id}">
-      <fieldset><legend>Boarding team</legend><p class="subtext">Send up to three fit crew and leave at least one aboard the flagship.</p>
-      <div class="controls">${cutter.candidates.map((crew) => `<label class="boarding-candidate">
-        <input type="checkbox" name="boarder" value="${crew.index}" ${cutter.recommended.includes(crew.index) ? 'checked' : ''} ${crew.fit ? '' : 'disabled'}>
-        <span>${esc(crew.name)}<small>${crew.fit ? `Boarding team rating ${crew.tactical} · Engineering ${crew.engineering}${crew.marine ? ' · Marine' : ''}` : 'Off duty'}</small></span></label>`).join('')}
-      </div></fieldset>
-      <label>Boarding weapons <select name="boardingMode">${Object.entries(BOARDING_MODES).map(([id, mode]) =>
-        `<option value="${id}">${esc(mode.label)}</option>`).join('')}</select></label>
-      <p class="subtext">${esc(BOARDING_ARMOUR[cutter.gear.armour].label)} · ${cutter.gear.cells} surge cartridges aboard</p>
-      <p class="subtext" data-boarding-mode-note>${esc(BOARDING_MODES.stun.description)}</p>
-      <p><output aria-live="polite">${esc(boardingEstimate(cutter))}</output></p>
-      <button type="submit" class="btn-primary" ${cutter.blocker || s.guard() ? 'disabled' : ''}>Board with selected crew</button>
+      ${boardingFields(s,cutter)}
       ${action('abandon-cutter', 'Break off')}</form>` : plot()}</div>`;
 }
 
@@ -138,4 +128,35 @@ export function crewEmergenciesPanel(s, sectionId) {
     <p class="subtext">${count(s.stats.destroyedShips ?? 0, 'ship')} destroyed · ${count(s.stats.crewDeaths ?? 0, 'confirmed crew death')}.</p>
     ${list.filter((row, i) => i < 10 || row.phase === 'boarding').map((row) => incident(s, row)).join('')}
   </section>`;
+}
+
+function boardingFields(s,cutter,convoy=false){
+  return `<fieldset><legend>Boarding team</legend><p class="subtext">Send up to three fit crew and leave at least one aboard the flagship.</p>
+      <div class="controls">${cutter.candidates.map((crew) => `<label class="boarding-candidate">
+        <input type="checkbox" name="boarder" value="${crew.index}" ${cutter.recommended.includes(crew.index) ? 'checked' : ''} ${crew.fit ? '' : 'disabled'}>
+        <span>${esc(crew.name)}<small>${crew.fit ? `Boarding team rating ${crew.tactical} · Engineering ${crew.engineering}${crew.marine ? ' · Marine' : ''}` : 'Off duty'}</small></span></label>`).join('')}
+      </div></fieldset>
+      <label>Boarding weapons <select name="boardingMode">${Object.entries(BOARDING_MODES).map(([id, mode]) =>
+        `<option value="${id}">${esc(mode.label)}</option>`).join('')}</select></label>
+      <p class="subtext">${esc(BOARDING_ARMOUR[cutter.gear.armour].label)} · ${cutter.gear.cells} surge cartridges aboard</p>
+      <p class="subtext" data-boarding-mode-note>${esc(BOARDING_MODES.stun.description)}</p>
+      <p><output aria-live="polite">${esc(boardingEstimate(cutter,convoy))}</output></p>
+      <button type="submit" class="btn-primary" ${cutter.blocker || (!convoy&&s.guard()) ? 'disabled' : ''}>Board with selected crew</button>`;
+}
+
+export function convoyBoardingModal(s,v,scene){
+  const q=s.convoyBoardingQuote();
+  return `<div class="modal modal--wide modal--combat" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-kicker">Convoy raid · round ${v.round}</div>
+    <h2 id="modal-title">${v.enemyDrive<=v.stopAt?'Drive disabled':'Transport stopped'}</h2>
+    <strong>${esc(v.manifest)}</strong>
+    ${scene}
+    <div class="raid-contact">
+      <strong>Hull ${Math.round(v.enemyHull)}% · Drive ${v.enemyDrive}% · Guns ${v.enemyGuns}</strong>
+      <p>${esc(v.lines.join(' '))}</p>
+      <p>One attempt · ${v.room} free hold units. Damaged decks and guns raise injury risk. Overcharge kills a defender on success (−3 reputation).</p>
+      <button type="button" class="btn-secondary" data-action="combat" data-arg="run">Call off attack</button>
+    </div>
+    <form data-cutter-boarding data-convoy>${q.candidates?boardingFields(s,q,true):esc(q.blocker)}</form>
+  </div>`;
 }

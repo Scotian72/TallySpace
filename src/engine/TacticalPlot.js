@@ -46,7 +46,7 @@ function station(index, role) {
 
 export function plotOrder(s, action, value, x, y) {
   const c = s.pendingCombat;
-  if (!c || s.isOver || c.over || s.delegatedCombat) return { ok:false, message:'No flagship contact.' };
+  if (!c || s.isOver || c.over || c.boarding || s.delegatedCombat) return { ok:false, message:'No flagship contact.' };
   const roster = battleRoster(s);
   const fail = { ok:false, message:'Choose a valid ship, tactic or course.' };
   if (action === 'open' && !c.plot) {

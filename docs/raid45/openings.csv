@@ -1,0 +1,301 @@
+seed,policy,outcome,exchanges,hullLoss,units,quotedOdds,injuries
+2,drive,cargo taken,3,4,24,64,false
+3,drive,cargo taken,4,3,24,64,true
+4,drive,escaped,8,16,0,,false
+5,drive,cargo taken,3,0,24,64,false
+6,drive,cargo taken,6,9,24,64,true
+7,drive,repelled,6,9,0,64,false
+8,drive,repelled,5,12,0,64,true
+9,drive,repelled,8,9,0,64,true
+10,drive,repelled,4,11,0,64,false
+11,drive,cargo taken,3,3,24,64,false
+12,drive,cargo taken,4,0,24,64,false
+13,drive,repelled,8,15,0,64,false
+14,drive,cargo taken,8,5,24,64,false
+15,drive,escaped,8,16,0,,false
+16,drive,escaped,8,22,0,,false
+17,drive,cargo taken,4,10,24,64,false
+18,drive,cargo taken,7,11,24,64,false
+19,drive,repelled,5,4,0,64,true
+20,drive,repelled,7,5,0,64,false
+21,drive,repelled,8,9,0,64,false
+22,drive,repelled,7,24,0,64,true
+23,drive,repelled,3,3,0,64,false
+24,drive,repelled,5,10,0,64,true
+25,drive,cargo taken,4,6,24,64,false
+26,drive,escaped,8,15,0,,false
+27,drive,cargo taken,5,13,24,64,false
+28,drive,cargo taken,6,8,24,64,false
+29,drive,repelled,6,9,0,64,true
+30,drive,repelled,8,0,0,64,false
+31,drive,cargo taken,6,5,24,64,false
+32,drive,cargo taken,7,12,24,64,true
+33,drive,cargo taken,4,15,24,64,true
+35,drive,cargo taken,4,0,24,64,false
+36,drive,cargo taken,6,16,24,64,false
+37,drive,cargo taken,4,5,24,64,false
+38,drive,escaped,8,19,0,,false
+39,drive,repelled,7,3,0,64,true
+40,drive,escaped,8,22,0,,false
+41,drive,cargo taken,5,10,24,64,false
+42,drive,cargo taken,5,8,24,64,true
+43,drive,repelled,3,0,0,64,false
+44,drive,cargo taken,6,15,24,64,true
+45,drive,cargo taken,5,0,24,64,false
+46,drive,repelled,3,0,0,64,true
+47,drive,repelled,6,7,0,64,true
+48,drive,cargo taken,6,9,24,64,false
+49,drive,cargo taken,5,0,24,64,false
+50,drive,cargo taken,6,3,24,64,false
+51,drive,repelled,7,11,0,64,true
+52,drive,cargo taken,6,10,24,64,false
+53,drive,repelled,6,18,0,64,true
+54,drive,escaped,8,20,0,,false
+55,drive,cargo taken,4,4,24,64,true
+56,drive,cargo taken,5,0,24,64,false
+57,drive,cargo taken,5,4,24,64,true
+58,drive,escaped,8,19,0,,false
+59,drive,cargo taken,8,0,24,64,false
+60,drive,escaped,8,7,0,,false
+61,drive,cargo taken,3,0,24,64,false
+62,drive,cargo taken,8,13,24,64,false
+63,drive,cargo taken,7,4,24,64,false
+65,drive,cargo taken,4,7,24,64,false
+66,drive,cargo taken,8,22,24,64,false
+67,drive,repelled,7,21,0,64,false
+68,drive,cargo taken,4,4,24,64,true
+69,drive,repelled,6,5,0,64,true
+70,drive,cargo taken,8,4,24,64,false
+71,drive,escaped,8,5,0,,false
+72,drive,repelled,4,12,0,64,false
+73,drive,repelled,4,0,0,64,false
+74,drive,cargo taken,5,0,24,64,false
+75,drive,repelled,6,17,0,64,true
+76,drive,cargo taken,7,16,24,64,false
+77,drive,escaped,8,10,0,,false
+78,drive,cargo taken,4,4,24,64,true
+79,drive,escaped,8,21,0,,false
+80,drive,escaped,8,6,0,,false
+81,drive,cargo taken,4,0,24,64,false
+82,drive,escaped,8,5,0,,false
+84,drive,cargo taken,4,5,24,64,false
+85,drive,repelled,4,3,0,64,true
+86,drive,repelled,6,9,0,64,true
+87,drive,cargo taken,3,0,24,64,false
+88,drive,cargo taken,3,0,24,64,false
+89,drive,cargo taken,5,10,24,64,false
+90,drive,cargo taken,4,0,24,64,false
+91,drive,repelled,5,7,0,64,false
+92,drive,repelled,7,18,0,64,true
+93,drive,escaped,8,19,0,,false
+94,drive,cargo taken,4,5,24,64,false
+96,drive,cargo taken,4,4,24,64,true
+97,drive,repelled,4,10,0,64,true
+98,drive,repelled,5,13,0,64,false
+99,drive,repelled,4,0,0,64,false
+100,drive,repelled,6,15,0,64,true
+101,drive,repelled,6,0,0,64,false
+102,drive,cargo taken,3,4,24,64,true
+103,drive,cargo taken,5,0,24,64,true
+104,drive,cargo taken,7,10,24,64,false
+105,drive,cargo taken,4,4,24,64,false
+2,guns then drive,cargo taken,7,16,24,64,false
+3,guns then drive,cargo taken,7,15,24,64,true
+4,guns then drive,escaped,8,16,0,,false
+5,guns then drive,cargo taken,7,0,24,64,true
+6,guns then drive,cargo taken,8,16,24,64,false
+7,guns then drive,repelled,8,8,0,64,true
+8,guns then drive,repelled,5,12,0,64,true
+9,guns then drive,repelled,8,9,0,64,true
+10,guns then drive,cargo taken,7,10,24,64,false
+11,guns then drive,cargo taken,5,7,24,65,true
+12,guns then drive,cargo taken,5,4,24,64,false
+13,guns then drive,repelled,8,15,0,64,false
+14,guns then drive,escaped,8,5,0,,false
+15,guns then drive,escaped,8,14,0,,false
+16,guns then drive,escaped,8,22,0,,false
+17,guns then drive,cargo taken,7,13,24,64,false
+18,guns then drive,cargo taken,7,11,24,64,false
+19,guns then drive,cargo taken,6,4,24,64,false
+20,guns then drive,escaped,8,9,0,,false
+21,guns then drive,repelled,8,9,0,64,false
+22,guns then drive,repelled,7,24,0,64,true
+23,guns then drive,cargo taken,7,12,24,65,false
+24,guns then drive,escaped,8,11,0,,false
+25,guns then drive,cargo taken,7,13,24,65,false
+26,guns then drive,escaped,8,13,0,,false
+27,guns then drive,cargo taken,7,13,24,64,true
+28,guns then drive,cargo taken,7,13,24,64,false
+29,guns then drive,escaped,8,8,0,,false
+30,guns then drive,escaped,8,0,0,,false
+31,guns then drive,cargo taken,6,5,24,64,false
+32,guns then drive,cargo taken,8,12,24,64,false
+33,guns then drive,repelled,5,17,0,64,true
+35,guns then drive,repelled,8,4,0,64,true
+36,guns then drive,cargo taken,7,15,24,64,false
+37,guns then drive,repelled,7,14,0,65,false
+38,guns then drive,escaped,8,19,0,,false
+39,guns then drive,repelled,7,3,0,64,true
+40,guns then drive,escaped,8,22,0,,false
+41,guns then drive,repelled,8,18,0,64,false
+42,guns then drive,cargo taken,5,8,24,64,true
+43,guns then drive,escaped,8,12,0,,false
+44,guns then drive,cargo taken,8,16,24,64,false
+45,guns then drive,cargo taken,6,0,24,64,true
+46,guns then drive,escaped,8,8,0,,false
+47,guns then drive,repelled,8,5,0,65,true
+48,guns then drive,repelled,7,14,0,64,true
+49,guns then drive,cargo taken,7,5,24,64,false
+50,guns then drive,repelled,8,6,0,64,true
+51,guns then drive,repelled,7,11,0,64,true
+52,guns then drive,cargo taken,8,18,24,64,false
+53,guns then drive,cargo taken,7,17,24,64,true
+54,guns then drive,escaped,8,20,0,,false
+55,guns then drive,repelled,7,8,0,65,false
+56,guns then drive,repelled,6,4,0,64,false
+57,guns then drive,cargo taken,6,3,24,64,false
+58,guns then drive,escaped,8,19,0,,false
+59,guns then drive,cargo taken,8,0,24,64,false
+60,guns then drive,escaped,8,7,0,,false
+61,guns then drive,cargo taken,8,0,24,65,false
+62,guns then drive,cargo taken,8,13,24,64,false
+63,guns then drive,cargo taken,8,7,24,64,true
+65,guns then drive,cargo taken,5,7,24,64,false
+66,guns then drive,cargo taken,8,22,24,64,false
+67,guns then drive,escaped,8,18,0,,false
+68,guns then drive,repelled,5,7,0,64,true
+69,guns then drive,repelled,6,5,0,64,true
+70,guns then drive,escaped,8,8,0,,false
+71,guns then drive,escaped,8,4,0,,false
+72,guns then drive,escaped,8,20,0,,false
+73,guns then drive,cargo taken,8,0,24,64,false
+74,guns then drive,cargo taken,7,0,24,64,false
+75,guns then drive,cargo taken,7,16,24,64,false
+76,guns then drive,escaped,8,17,0,,false
+77,guns then drive,escaped,8,10,0,,false
+78,guns then drive,cargo taken,5,7,24,64,true
+79,guns then drive,escaped,8,21,0,,false
+80,guns then drive,escaped,8,6,0,,false
+81,guns then drive,cargo taken,8,15,24,64,false
+82,guns then drive,escaped,8,4,0,,false
+84,guns then drive,cargo taken,6,9,24,64,false
+85,guns then drive,repelled,5,3,0,64,false
+86,guns then drive,repelled,6,9,0,64,true
+87,guns then drive,cargo taken,7,13,24,65,true
+88,guns then drive,cargo taken,6,8,24,64,false
+89,guns then drive,cargo taken,5,10,24,64,false
+90,guns then drive,cargo taken,7,7,24,65,false
+91,guns then drive,cargo taken,8,16,24,64,false
+92,guns then drive,escaped,8,22,0,,false
+93,guns then drive,escaped,8,19,0,,false
+94,guns then drive,escaped,8,17,0,,false
+96,guns then drive,repelled,5,7,0,64,false
+97,guns then drive,repelled,8,14,0,64,false
+98,guns then drive,repelled,5,13,0,64,false
+99,guns then drive,cargo taken,6,0,24,64,true
+100,guns then drive,repelled,6,15,0,64,true
+101,guns then drive,repelled,6,0,0,64,false
+102,guns then drive,cargo taken,5,4,24,65,false
+103,guns then drive,cargo taken,5,0,24,64,true
+104,guns then drive,cargo taken,7,10,24,64,false
+105,guns then drive,cargo taken,6,9,24,64,false
+2,hail,cargo taken,3,7,24,64,true
+3,hail,cargo taken,6,9,24,64,false
+4,hail,escaped,8,25,0,,false
+5,hail,escaped,8,28,0,,false
+6,hail,cargo taken,8,10,24,64,false
+7,hail,cargo taken,7,10,24,64,false
+8,hail,escaped,8,19,0,,false
+9,hail,escaped,8,13,0,,false
+10,hail,repelled,6,4,0,64,false
+11,hail,cargo taken,2,0,24,64,false
+12,hail,cargo taken,2,0,24,64,false
+13,hail,escaped,8,23,0,,false
+14,hail,repelled,3,0,0,64,false
+15,hail,cargo taken,1,0,24,64,false
+16,hail,repelled,4,5,0,64,true
+17,hail,cargo taken,2,0,24,64,false
+18,hail,escaped,8,22,0,,false
+19,hail,repelled,5,10,0,64,false
+20,hail,escaped,8,0,0,,false
+21,hail,escaped,8,13,0,,false
+22,hail,cargo taken,3,12,24,64,false
+23,hail,escaped,8,17,0,,false
+24,hail,escaped,8,15,0,,false
+25,hail,repelled,4,12,0,64,true
+26,hail,repelled,7,4,0,64,false
+27,hail,cargo taken,3,4,24,64,false
+28,hail,escaped,8,12,0,,false
+29,hail,repelled,3,0,0,64,true
+30,hail,escaped,8,3,0,,false
+31,hail,cargo taken,3,5,24,64,false
+32,hail,escaped,8,14,0,,false
+33,hail,repelled,1,0,0,64,true
+35,hail,cargo taken,1,0,24,64,false
+36,hail,cargo taken,4,3,24,64,false
+37,hail,escaped,8,23,0,,false
+38,hail,escaped,8,20,0,,false
+39,hail,cargo taken,4,3,24,64,false
+40,hail,repelled,6,17,0,64,false
+41,hail,cargo taken,2,0,24,64,true
+42,hail,escaped,8,16,0,,false
+43,hail,escaped,8,4,0,,false
+44,hail,cargo taken,5,8,24,64,false
+45,hail,cargo taken,8,5,24,64,true
+46,hail,escaped,8,13,0,,false
+47,hail,repelled,8,17,0,64,false
+48,hail,repelled,7,3,0,64,false
+49,hail,escaped,8,10,0,,false
+50,hail,cargo taken,1,0,24,64,false
+51,hail,escaped,8,23,0,,false
+52,hail,cargo taken,7,0,24,64,true
+53,hail,cargo taken,6,21,24,64,true
+54,hail,escaped,8,12,0,,false
+55,hail,repelled,5,5,0,64,false
+56,hail,escaped,8,14,0,,false
+57,hail,cargo taken,3,0,24,64,true
+58,hail,cargo taken,6,12,24,64,true
+59,hail,cargo taken,7,8,24,64,true
+60,hail,cargo taken,1,0,24,64,false
+61,hail,escaped,8,0,0,,false
+62,hail,escaped,8,14,0,,false
+63,hail,escaped,8,17,0,,false
+65,hail,cargo taken,1,0,24,64,false
+66,hail,repelled,4,15,0,64,false
+67,hail,repelled,4,0,0,64,true
+68,hail,repelled,1,0,0,64,false
+69,hail,escaped,8,8,0,,false
+70,hail,escaped,8,8,0,,false
+71,hail,cargo taken,1,0,24,64,false
+72,hail,cargo taken,5,12,24,64,false
+73,hail,cargo taken,4,4,24,64,false
+74,hail,repelled,2,0,0,64,true
+75,hail,cargo taken,5,0,24,64,false
+76,hail,escaped,8,9,0,,false
+77,hail,escaped,8,10,0,,false
+78,hail,cargo taken,2,0,24,64,false
+79,hail,cargo taken,3,0,24,64,true
+80,hail,escaped,8,12,0,,false
+81,hail,cargo taken,6,8,24,64,true
+82,hail,cargo taken,6,5,24,64,false
+84,hail,escaped,8,13,0,,false
+85,hail,repelled,7,14,0,64,false
+86,hail,escaped,8,10,0,,false
+87,hail,escaped,8,14,0,,false
+88,hail,escaped,8,17,0,,false
+89,hail,repelled,4,0,0,64,false
+90,hail,repelled,1,0,0,64,true
+91,hail,cargo taken,7,11,24,64,false
+92,hail,escaped,8,12,0,,false
+93,hail,repelled,4,10,0,64,false
+94,hail,cargo taken,5,6,24,64,false
+96,hail,escaped,8,13,0,,false
+97,hail,cargo taken,7,18,24,64,true
+98,hail,cargo taken,5,3,24,64,true
+99,hail,escaped,8,14,0,,false
+100,hail,escaped,8,19,0,,false
+101,hail,repelled,6,5,0,64,false
+102,hail,cargo taken,4,8,24,64,false
+103,hail,repelled,3,0,0,64,true
+104,hail,escaped,8,19,0,,false
+105,hail,escaped,8,14,0,,false

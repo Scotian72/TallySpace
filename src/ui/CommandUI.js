@@ -36,7 +36,7 @@ export function helm(s, v, esc) {
       : (mode === 'manual' ? button('assist','Ask captain') : button('step','Approve round','',true) + button('manual','Manual'))
         + button('watch','Watch captain')}
       ${button('instant','Resolve fight')}</div>
-    <small>Resolve fight skips to the result. Boarding · ${CONTROL[s.commandOrders.boarding]}</small>
+    <small>Resolve fight skips to the result. ${v.raid?'You choose the convoy boarding team.':'Boarding · '+CONTROL[s.commandOrders.boarding]}</small>
     ${watch ? '' : `<details data-contact-options><summary>Standing orders · ${ORDERS.objective[1][s.commandOrders.objective]} · flee at ${s.commandOrders.retreat}%</summary>
       <div class="order-grid">${['objective','retreat','air','boarding'].map(key => order(s,key)).join('')}</div>
       <small>Changes apply to future fights too. Resolve fight plays all remaining rounds. Boarding follows its own order.</small></details>`}

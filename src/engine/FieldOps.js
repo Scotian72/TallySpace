@@ -3,7 +3,8 @@ import RNG from './RNG.js';
 import {hash} from './Professions.js';
 import {identifyCrew} from './CrewRelations.js';
 import {addHeat} from './Work.js';
-import {FIELD as R,ORE_RUNS,newOps} from '../data/fieldOps.js';
+import {FIELD as R,ORE_RUNS,PURSUIT,newOps} from '../data/fieldOps.js';
+import {FACTIONS} from '../data/factions.js';
 import {INDUSTRIES} from '../data/powerIndustry.js';
 import {COMPANY_BY_ID} from '../data/companies.js';
 import {GOODS} from '../data/trade.js';
@@ -103,7 +104,7 @@ function targets(s){
   return rows;
 }
 const onLane=(row,p)=>row.from===p||row.to===p;
-const name=r=>COMPANY_BY_ID[r.owner]?.name??INDUSTRIES[r.owner]?.trade??'Carrier';
+const name=r=>COMPANY_BY_ID[r.owner]?.name??FACTIONS[r.owner]?.name??'Carrier';
 const label=r=>name(r)+' · '+r.units+' '+GOODS_NAME(r.good)+' → '+localName(r.to)+' before D'+r.due;
 function identify(s,row,ship,who){
   const b=s.fieldOps;
@@ -126,6 +127,54 @@ const chance=(e,row,method)=>{
 function prize(s,row,n){
   const h=s.market.hold[row.good]??={qty:0,cost:0,since:s.day};
   h.qty+=n;
+}
+function removeCargo(s,row,n){
+  if(row.owner==='windlass')return seizeChain(s);
+  row.units-=n;
+  if(!row.units){
+    s.fieldOps.runs=s.fieldOps.runs.filter(t=>t!==row);
+    if(row.good!=='ore')town(s,row.owner,row.to).lost++;
+  }
+}
+export function raidTarget(s,c){
+  if(!c?.raid||!s.comms.enabled||!s.fieldOps.spent.includes(c.raid)||!s.fieldOps.known.includes(c.raid))return null;
+  return targets(s).find(r=>r.key===c.raid&&onLane(r,s.ship.location))??null;
+}
+export function raidBrief(s,c){
+  const row=raidTarget(s,c);
+  return row?label(row)+(row.escort?' · escorted':' · unescorted'):'Contact lost';
+}
+export function openFire(s,c){
+  if(c.committed)return;
+  const row=raidTarget(s,c);
+  if(!row)return;
+  c.committed=true;
+  witness(s,s.ship.location);
+  if(row.good!=='ore')changeFaction(s,row.owner,-8);
+  const officer=specialist(at(s,'flagship'));
+  if(officer)practice(officer,'signals',5);
+}
+export function resolveRaid(s,c,outcome,secured){
+  const row=raidTarget(s,c);
+  let result;
+  if(!row)result='Contact lost. No cargo transferred.';
+  else if(c.enemyHull<=0){
+    result=name(row)+' lost the transport and all '+row.units+' '+GOODS_NAME(row.good)+'. Nothing recovered.';
+    removeCargo(s,row,row.units);
+  }else if(secured){
+    const n=Math.min(row.units,Math.floor(holdFree(s)));
+    result='Boarding successful. Took '+n+' '+GOODS_NAME(row.good)+' from '+name(row)+'.';
+    if(row.owner==='windlass')result+=' Windlass lost the batch.';
+    else if(n<row.units)result+=' '+(row.units-n)+' remain aboard.';
+    removeCargo(s,row,n);
+    prize(s,row,n);
+    s.fieldOps.stats.wins++;s.fieldOps.stats.units+=n;
+  }else{
+    const why=outcome==='fled'?'You called off the attack.':c.boarding?'Boarding failed.':outcome==='beaten'?'Your ship was beaten.':'The transport got away.';
+    result=why+' '+name(row)+' keeps the shipment.';
+  }
+  remember(s,result);
+  return result;
 }
 function hit(s,row,e,how,detachment=null){
   const b=s.fieldOps,ship=e.ship,remote=Boolean(detachment);
@@ -151,13 +200,7 @@ function hit(s,row,e,how,detachment=null){
     return remember(s,actor+' lost the intercept against '+name(row)+'. Hull damage '+damage+'.',point);
   }
   const n=Math.min(room,how==='shadow'?Math.ceil(row.units/2):row.units);
-  if(row.owner==='windlass')seizeChain(s);
-  else{
-    const load=b.runs.find(t=>t.key===row.key);
-    load.units-=n;
-    if(load.units===0)b.runs=b.runs.filter(t=>t!==load);
-    if(load.good!=='ore'&&!load.units)town(s,row.owner,row.to).lost++;
-  }
+  removeCargo(s,row,n);
   if(remote){
     const old=b.prizes.find(p=>p.port===point&&p.good===row.good);
     if(old)old.units+=n;
@@ -237,7 +280,9 @@ export function view(s){
     rows.push({key:r.key,known,local,title:known?label(r):'Unidentified '+(r.good==='ore'?'ore convoy':'colony shipment'),
       due:r.due,from:r.from,to:r.to,escort:r.escort,shadow:chance(flag,r,'shadow'),force:chance(flag,r,'force')});
   }
-  return {officer,candidate:applicant(s),bonus:protection(s,'flagship'),recruits:ranked(s.company.availableCrew).slice(0,3),
+  const pursuitBlock=s.pendingEvent||s.pendingFleetCall?'Clear the pending contact before pursuit.':
+    s.ship.integrity<=25?'Repair the flagship above 25 hull.':holdFree(s)<1?'Free space in the hold first.':null;
+  return {pursuitBlock,officer,candidate:applicant(s),bonus:protection(s,'flagship'),recruits:ranked(s.company.availableCrew).slice(0,3),
     crew:ranked(s.company.crew).filter(r=>r.c.post!=='signals'),ships,rows,docked:home(s),
     waiting:b.known.filter(k=>!heard(s,'recon-'+k)).length};
 }
@@ -255,7 +300,7 @@ export function policy(s,id,until,mode){
   d.floor=mode==='risk'?35:65;
   return s.say(d.raid?'One raid authorized at '+d.floor+'% or better.':'Hold fire. Observe only.');
 }
-export function action(s,choice,key){
+export function action(s,choice,key,startCombat){
   const b=s.fieldOps,fail=m=>s.say(m,false);
   if(!s.comms.enabled)return fail('Enable delayed communications first.');
   if(modes.includes(choice)&&b.station){
@@ -313,8 +358,18 @@ export function action(s,choice,key){
     identify(s,row,s.ship,e);
     return s.say('Contact confirmed · '+label(row));
   }
-  if(!['shadow','force'].includes(choice)||!b.known.includes(key)||!heard(s,'recon-'+key)||s.comms.witness)
+  if(!['shadow','force','pursue'].includes(choice)||!b.known.includes(key)||!heard(s,'recon-'+key)||s.comms.witness)
     return fail('Wait for a confirmed contact and clear any witness first.');
+  if(choice==='pursue'){
+    if(!startCombat||s.pendingCombat)return fail('Pursuit unavailable.');
+    const {pursuitBlock}=view(s);
+    if(pursuitBlock)return fail(pursuitBlock);
+    if(!spend(s,R.raid))return fail('Cannot cover pursuit costs.');
+    b.spent.push(key);b.stats.led++;
+    const c=startCombat(s,'convoy-hauler',{threat:row.escort?PURSUIT.escorted:PURSUIT.threat});
+    Object.assign(c,{raid:key,control:'manual',enemyDrive:PURSUIT.drive,committed:false});
+    return remember(s,'Pursuing '+label(row)+'.');
+  }
   const result=hit(s,row,e,choice);
   if(result.ok)b.spent.push(key);
   return result;
@@ -346,6 +401,7 @@ export function load(s,raw){
 }
 export function problems(s){
   const b=s.fieldOps;
+  if(s.pendingCombat?.raid&&!raidTarget(s,s.pendingCombat))return ['Orphaned convoy pursuit'];
   if(!b||b.runs.some(r=>!port(r.to)||!port(r.from)||!number(r.units,36)||r.units===0)||
     new Set(b.runs.map(r=>r.key)).size!==b.runs.length||b.station&&!number(b.station.remaining,R.cap)||
     b.prizes.some(p=>!number(p.units)||p.units===0)||Object.values(b.stats).some(n=>!number(n)))

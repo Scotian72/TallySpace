@@ -566,6 +566,7 @@ export default class GameSession {
     s.comms=Dispatch.load(deepCopy(data.comms??{}),s.day,s.scenario==='derelict');
     s.watch=Raids.load(s,data.watch);
     s.fieldOps=Field.load(s,data.fieldOps);
+    if(s.pendingCombat?.raid&&!Field.raidTarget(s,s.pendingCombat))s.pendingCombat=null;
     s.forge=Forge.load(s,deepCopy(data.forge??{}));
     if(s.loan.lender==='Canaan Mutual')s.loan.lender='The Forge';
     // Seed legacy postings once. A current snapshot may contain a brand-new
@@ -1083,6 +1084,8 @@ export default class GameSession {
   takeCommand(mode, id) { return Command.control(this, mode, id); }
   captainStep(id) { return Command.captainStep(this, id); }
   runInstant() { return Command.runInstant(this); }
+  convoyBoardingQuote(team,mode){return Combat.convoyQuote(this,team,mode);}
+  boardConvoy(team,mode){return Combat.boardConvoy(this,team,mode);}
   combatRound(tactic) {
     const rescue = this.pendingCombat?.rescueCase;
     const r = Combat.combatRound(this, tactic);
@@ -1706,7 +1709,7 @@ export default class GameSession {
   }
   setFleetPost(id, index, postId) { return Fleet.setFleetPost(this, id, Number(index), postId); }
   dispatchAction(choice,key){
-    if(choice?.startsWith('field-'))return this.guard()??Field.action(this,choice.slice(6),key);
+    if(choice?.startsWith('field-'))return this.guard()??Field.action(this,choice.slice(6),key,Combat.startCombat);
     const result=this.guard()??(choice?.startsWith('intel-')?Raids.action(this,choice.slice(6),key):Postal.action(this,choice,key));
     if(result.ok&&choice==='listen')coordinatePatrolRelief(this);
     return result;

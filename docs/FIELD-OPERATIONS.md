@@ -1,5 +1,7 @@
 # Convoy intelligence · v3.7.44
 
+**v3.7.45 update** — [Pursue](CONVOY-BOARDING.md) adds ship combat and boarding to these contacts. The immediate Board option below is now called Quick raid.
+
 Open **HQ → Recon & raids** or use the Bridge mail shortcut and select **Recon & raids**. Derelict starts include dispatches. In older Classic saves, enable delayed communications at HQ first.
 
 [Phone view after a captain’s raid](field44/watch.png) · [Desktop view after leading an attack](field44/lead.png)

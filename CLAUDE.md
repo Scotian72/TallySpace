@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.44.** [Field operations](docs/FIELD-OPERATIONS.md) adds Signals recruitment, a single 12-day watch, local prize lockers, finite rival loads, and attacks on actual ore and colony shipments. Use suite ZQ and BOT_RECON=1 with delayed communications. Recon orders use the dispatch queue. Check losses against mining receipts and frontier inbound reservations.
+**Current build, v3.7.45.** [Convoy boarding](docs/CONVOY-BOARDING.md) uses a live manifest key on pendingCombat. Combat pauses at the airlock. Settle cargo only once via FieldOps and reuse CutterBoarding for risk, skill and injuries. Test suite ZP and BOT_PURSUIT=1. Lawful bots never opt in by default.
+
+**Previous build, v3.7.44.** [Field operations](docs/FIELD-OPERATIONS.md) adds Signals recruitment, a single 12-day watch, local prize lockers, finite rival loads, and attacks on actual ore and colony shipments. Use suite ZQ and BOT_RECON=1 with delayed communications. Recon orders use the dispatch queue. Check losses against mining receipts and frontier inbound reservations.
 
 **Previous build, v3.7.43.** [Company security](docs/COUNTERINTELLIGENCE.md) uses live carrier bookings, separate branch remittances and a bounded share of operating cash. Never credit a second vault balance. Suite ZV covers these systems. BOT_SECURITY=1 exercises paid protection.
 

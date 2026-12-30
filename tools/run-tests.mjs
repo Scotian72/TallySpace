@@ -16262,6 +16262,116 @@ test('ZQ13 radio authorization travels, survives reload and expires on the first
   assert.ok(k.dispatchAction('field-observe').ok);
   play(k,3);assert.equal(k.fieldOps.stats.delegated,0);
 });
+function pursuit45(seed=2){
+  const g=newDerelictGame({seed,tiered:true,pacing:'long'});
+  play(g,1);
+  const key=Recon44.view(g).rows[0].key;
+  assert.ok(g.dispatchAction('field-scan',key).ok);
+  assert.ok(g.dispatchAction('field-pursue',key).ok);
+  assert.equal(g.pendingCombat.raid,key);
+  assert.equal(g.pendingCombat.control,'manual');
+  assert.equal(g.fieldOps.stats.spent,890);
+  return g;
+}
+function disable45(g){
+  for(let n=0;n<8&&g.pendingCombat&&!g.pendingCombat.boarding;n++)assert.ok(g.combatRound('drive').ok);
+  assert.ok(g.pendingCombat?.boarding);
+  assert.ok(g.pendingCombat.enemyDrive<=35);
+}
+test('ZP1 pursuit costs stay paid on immediate withdrawal without a witness or a repeat',()=>{
+  const g=pursuit45(),key=g.pendingCombat.raid;
+  const cash=g.company.cash,hull=g.ship.integrity;
+  assert.equal(g.combatRound('run').outcome,'fled');
+  assert.equal(g.company.cash,cash);assert.equal(g.ship.integrity,hull);
+  assert.ok(!g.comms.witness);assert.equal(g.fieldOps.runs[0].units,24);
+  assert.ok(!g.dispatchAction('field-pursue',key).ok);
+});
+test('ZP2 reload both phases and board a real manifest exactly once without cash or salvage bonuses',()=>{
+  const g=pursuit45();const cash=g.company.cash;
+  assert.ok(!g.boardConvoy([0],'stun').ok);
+  assert.ok(g.combatRound('drive').ok);assert.ok(g.comms.witness);
+  const h=roundTrip(g);
+  assert.equal(h.pendingCombat.enemyDrive,53);
+  disable45(h);
+  const k=roundTrip(h);assert.ok(!k.canAdvance());
+  assert.ok(!k.combatRound('drive').ok);
+  const q=k.convoyBoardingQuote();assert.equal(q.chance,64);
+  assert.ok(k.boardConvoy(q.recommended,'stun').ok);
+  assert.equal(k.pendingCombat,null);assert.equal(k.market.hold.ore.qty,24);
+  assert.equal(k.company.cash,cash);assert.equal(k.fieldOps.stats.wins,1);
+  assert.ok(!k.fieldOps.runs.find(r=>r.key==='run-1'));
+  assert.ok(!k.boardConvoy(q.recommended,'stun').ok);
+  assert.equal(roundTrip(k).market.hold.ore.qty,24);
+});
+test('ZP3 failed crossing can injure crew and leaves the load intact',()=>{
+  const g=pursuit45(23);disable45(g);
+  const q=g.convoyBoardingQuote();
+  assert.ok(g.boardConvoy(q.recommended,'stun').ok);
+  assert.equal(g.fieldOps.stats.wins,0);
+  assert.equal(g.lastEventResult.outcome,'failure');
+  assert.equal(g.fieldOps.runs[0].units,24);
+  assert.equal(g.market.hold.ore?.qty??0,0);
+});
+test('ZP4 withdraw after firing or at the airlock without undoing witnesses or hull damage',()=>{
+  for(const board of [true,false]){
+    const g=pursuit45();
+    if(board)disable45(g);else g.combatRound('drive');
+    assert.equal(g.combatRound('run').outcome,'fled');
+    assert.equal(g.ship.integrity,62);assert.ok(g.comms.witness);assert.equal(g.fieldOps.runs[0].units,24);
+  }
+});
+test('ZP5 illegal teams and empty cartridges leave the crossing pending',()=>{
+  const g=pursuit45();disable45(g);
+  for(const team of [[],[0,1],[99],[1,1]])assert.ok(!g.boardConvoy(team,'stun').ok);
+  assert.ok(!g.boardConvoy([0],'surge').ok);
+  assert.ok(g.pendingCombat.boarding);
+  assert.ok(g.combatRound('run').ok);
+});
+test('ZP6 convoy outruns the flagship after eight exchanges and keeps all stock',()=>{
+  const g=pursuit45(4);
+  for(let n=0;n<8;n++)assert.ok(g.combatRound('drive').ok);
+  assert.equal(g.pendingCombat,null);assert.equal(g.fieldOps.runs[0].units,24);
+  assert.equal(g.fieldOps.stats.wins,0);assert.equal(g.ship.integrity,50);
+});
+test('ZP7 a broken manifest reference clears pursuit without inventing cargo',()=>{
+  const g=pursuit45();const raw=g.toSave();raw.fieldOps.runs=[];
+  const h=GameSession.fromSave(raw);assert.ok(!h.pendingCombat);assert.equal(h.fieldOps.stats.units,0);
+});
+test('ZP8 a destroyed hull loses the shipment and grants neither cash nor cargo',()=>{
+  const g=pursuit45(),cash=g.company.cash;
+  g.pendingCombat.enemyHull=1;g.rng.int=lo=>lo;
+  assert.ok(g.combatRound('close').over);assert.ok(!g.pendingCombat);
+  assert.ok(!g.fieldOps.runs.find(r=>r.key==='run-1'));
+  assert.equal(g.company.cash,cash);assert.equal(g.fieldOps.stats.units,0);
+});
+test('ZP9 a captain can fly the fight but always hands the crossing back to the player',()=>{
+  const g=pursuit45();g.commandOrders.objective='disable';
+  assert.ok(g.takeCommand('instant').ok);g.runInstant();
+  assert.ok(g.pendingCombat.boarding);assert.equal(g.fieldOps.stats.wins,0);
+  assert.ok(!g.captainStep().ok);assert.ok(g.combatRound('run').ok);
+});
+test('ZP10 a loaded relief freighter can be stopped and seized before settlement delivery',()=>{
+  const g=dispatchFixture('new-canaan');
+  const a=g.powers.accounts.consortium;
+  const town=readTown({port:'veil-basin',filed:1,people:100});
+  town.stores.food=0;Territory.assignTowns(a,[town]);
+  g.ship.location='halvorsen-deep';Recon44.day(g);
+  const {key,units}=g.fieldOps.runs.find(r=>r.to===town.port);
+  assert.ok(g.dispatchAction('field-scan',key).ok);assert.ok(g.dispatchAction('field-pursue',key).ok);
+  assert.match(g.getCombatView().manifest,/Halvorsen Consortium/);
+  g.rng.int=lo=>lo;
+  assert.ok(g.combatRound('hail').ok);
+  assert.ok(g.boardConvoy(g.convoyBoardingQuote().recommended,'stun').ok);
+  assert.equal(g.market.hold.food.qty,units);assert.equal(town.lost,1);
+  g.day+=6;Recon44.day(g);assert.equal(town.stores.food,0);
+});
+test('ZP11 plotting a disengagement remains valid and fires no shot',()=>{
+  const g=pursuit45();assert.ok(g.plotBattle('open').ok);
+  assert.ok(g.plotBattle('tactic','run').ok);
+  assert.ok(g.getCombatView().tactics.find(t=>t.id==='run').projection);
+  assert.ok(g.combatRound('run').ok);assert.ok(!g.comms.witness);
+});
+
 function forgeSetup(){
   const s=newTestGame();
   s.company.cash=350000;

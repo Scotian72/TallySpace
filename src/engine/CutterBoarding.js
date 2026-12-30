@@ -114,6 +114,28 @@ export function advanceBoarding(s, record, callbacks) {
   else lostContact(record, 'The boarding window closed. The cutter’s transponder went dark with crew still unaccounted for.', callbacks);
 }
 
+export function attemptBoarding(s,target,quote,report){
+  if (BOARDING_MODES[quote.mode].cells) {
+    s.ship.boardingKit = { ...quote.gear, cells: quote.gear.cells - 1 };
+    target.drive = Math.max(0, (target.drive ?? 55) - 9);
+    target.weapons = Math.max(0, (target.weapons ?? 40) - (quote.mode === 'overcharge' ? 23 : 12));
+    report('A surge damaged the target’s drive controls and weapons systems.');
+  }
+  const roll = s.rng.int(1, 100);
+  const saved = roll <= quote.chance;
+  const injuries = [];
+  for (const person of quote.team) {
+    if (s.rng.int(1, 100) <= quote.injury + (saved ? 0 : 34)) {
+      const days = s.injureCrew(person, saved ? s.rng.int(2, 4) : s.rng.int(4, 8));
+      injuries.push(`${person.name} (${days} days)`);
+    }
+    drill(person,'boarding',saved?10:5);
+    practise(s, person, 'tactical', saved ? 2 : 1);
+  }
+  if (injuries.length) report(`Injured in boarding: ${injuries.join(', ')}.`);
+  return {saved,roll};
+}
+
 export function cutterAction(s, record, action, selection, callbacks) {
   const cutter = record.boarding;
   if (!cutter) return { blocker: 'There is no cutter to board.' };
@@ -131,24 +153,7 @@ export function cutterAction(s, record, action, selection, callbacks) {
   const quote = boardingQuote(s, record, Array.isArray(selection) ? selection : selection?.team, mode);
   if (quote.blocker) return { blocker: quote.blocker };
   const { report, release, death } = callbacks;
-  if (BOARDING_MODES[quote.mode].cells) {
-    s.ship.boardingKit = { ...quote.gear, cells: quote.gear.cells - 1 };
-    cutter.drive = Math.max(0, (cutter.drive ?? 55) - 9);
-    cutter.weapons = Math.max(0, (cutter.weapons ?? 40) - (quote.mode === 'overcharge' ? 23 : 12));
-    report('A surge damaged the cutter’s drive controls and weapons systems.');
-  }
-  const roll = s.rng.int(1, 100);
-  const saved = roll <= quote.chance;
-  const injuries = [];
-  for (const person of quote.team) {
-    if (s.rng.int(1, 100) <= quote.injury + (saved ? 0 : 34)) {
-      const days = s.injureCrew(person, saved ? s.rng.int(2, 4) : s.rng.int(4, 8));
-      injuries.push(`${person.name} (${days} days)`);
-    }
-    drill(person,'boarding',saved?10:5);
-    practise(s, person, 'tactical', saved ? 2 : 1);
-  }
-  if (injuries.length) report(`Injured in boarding: ${injuries.join(', ')}.`);
+  const {saved,roll}=attemptBoarding(s,cutter,quote,report);
   if (saved) {
     if (quote.mode === 'overcharge' && cutter.pirates > 1) {
       cutter.pirates--;

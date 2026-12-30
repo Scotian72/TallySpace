@@ -6,7 +6,7 @@ import { lastExchange } from '../engine/Combat.js';
 
 const contacts = {
   raiders: ['light','light','sprint'], 'crew-captors':['picket','light','standard'],
-  convoy:['leeguard','heavy','standard'], bounty:['medium','heavy','sprint'],
+  'convoy-hauler':['heavy','light','standard'], convoy:['leeguard','heavy','standard'], bounty:['medium','heavy','sprint'],
   'orthean-picket':['picket','pulse','sprint'], 'trade-patrol':['cruiser','heavy','standard'],
   'trade-frigate':['line','heavy','standard']
 };

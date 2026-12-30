@@ -1,3 +1,4 @@
+import {holdFree} from '../engine/Trade.js';
 import {view as operationsView} from '../engine/FieldOps.js';
 import { listings as mailListings } from '../engine/PostOffice.js';
 import { familyCandidate } from '../engine/CrewLife.js';
@@ -49,7 +50,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseRecon=false, exerciseSecurity=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseRecon=false, exercisePursuit=false, exerciseSecurity=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.releaseOffers = releaseOffers;
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
@@ -58,7 +59,8 @@ export default class AutoplayBot {
     this.style = style;
     this.exerciseAcademy=exerciseAcademy;
     this.exerciseFamily=exerciseFamily;
-    this.exerciseRecon=exerciseRecon;
+    this.exerciseRecon=exerciseRecon||exercisePursuit;
+    this.exercisePursuit=exercisePursuit;
     this.exerciseSecurity=exerciseSecurity;
     this.exerciseMail=exerciseMail;
     this.exerciseForge=exerciseForge;
@@ -127,6 +129,10 @@ export default class AutoplayBot {
           this.act('INTELLIGENCE_HIRE',s.dispatchAction('field-specialist',q.candidate.name));
         const row=q.rows.find(x=>!x.known&&x.local&&!s.fieldOps.known.includes(x.key));
         if(row&&s.company.cash>5000)this.act('CONVOY_SCAN',s.dispatchAction('field-scan',row.key));
+        if(this.exercisePursuit&&!s.pendingEvent&&!s.comms.witness&&s.ship.integrity>=55&&s.company.cash>=3000&&s.getCargoCapacity()>0){
+          const contact=operationsView(s).rows.find(x=>x.local&&x.known);
+          if(contact&&holdFree(s)>0&&this.act('PURSUE_CONVOY',s.dispatchAction('field-pursue',contact.key)).ok)continue;
+        }
         if(!s.fieldOps.station&&s.company.cash>30000){
           const scout=q.ships.find(x=>s.getFleetShip(x.id).orders.hold&&x.ports.includes('arclight-yard'));
           if(scout)this.act('RECON_WATCH',s.dispatchAction('field-send',scout.id+'|arclight-yard|watch'));
@@ -200,6 +206,15 @@ export default class AutoplayBot {
   fight() {
     const s = this.session;
     let v = s.getCombatView();
+    if(v.raid){
+      const q=v.boarding?s.convoyBoardingQuote():null;
+      const board=q&&!q.blocker&&q.chance>=45;
+      const tactic=q||s.ship.integrity<40?'run':v.tactics.find(t=>t.id==='drive'&&!t.disabled)?'drive':'hail';
+      const result=board?this.act('BOARD_CONVOY',s.boardConvoy(q.recommended,'stun')):this.act('PURSUIT_'+tactic,s.combatRound(tactic));
+      if(!q)this.report.fightRounds=(this.report.fightRounds??0)+1;
+      if(result.over)s.lastEventResult=null;
+      return;
+    }
     if (v.round === 1 && v.battle) this.report.formationBattles += 1;
     if (['watch', 'instant'].includes(s.pendingCombat.control ?? s.commandOrders.combat)) {
       const r = this.act('CAPTAIN_ROUND', s.captainStep());
