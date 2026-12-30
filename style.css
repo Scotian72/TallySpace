@@ -2497,6 +2497,11 @@ button.ops-row:hover {border-color:var(--accent)}
 .duty-terms label{display:flex;align-items:center;justify-content:space-between;gap:.45rem;margin:.4rem 0;font-size:.91rem}
 .duty-terms input,.duty-terms select{width:44%;min-width:0;min-height:42px;background:#0a192a;color:#edfaff;border:1px solid #567791;padding:.38rem;font-size:1rem}
 .duty-terms select{width:53%}
+.duty-review{background:#202e40;border-top:3px solid #ffc875;padding:.8rem;margin-bottom:.7rem}
+.duty-review details{border-top:1px solid #76614c;margin-top:.65rem}
+.duty-review summary{padding:.8rem 0;color:#ffd994;cursor:pointer;font-weight:bold}
+.duty-review small,.duty-terms small{display:block;color:#b3ccda;line-height:1.45}
+.duty-terms input[type=checkbox]{width:24px;min-height:24px;accent-color:#64dfcd}
 .duty-layout button{width:100%;margin-top:.35rem}
 .duty-captain{border-color:#c89662;margin-bottom:.6rem}
 #accord-desk .duty-book .loss b{color:#ff9c88}

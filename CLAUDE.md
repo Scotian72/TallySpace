@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.54.** [Captain supply runs](docs/CAPTAIN-ACCORDS.md). Run `node tools/run-tests.mjs --suites=CDY,CAZ` and `node tools/run-captain-accords.mjs`. AccordDuty.js controls one named captain, checks limits before departure, tracks paid returns and closes into lastWatch. Accords.js owns the shared buyer reservation. Fleet.js handles ship operations. Keep starting fuel separate from cash paid at the pump.
+**Current build, v3.7.55.** [Route reviews](docs/ROUTE-REVIEWS.md). Run `node tools/run-tests.mjs --suites=RVA,CDY,CAZ` and `node tools/run-captain-accords.mjs`. AccordDuty.review judges settled trips at the source. Fleet.replacementJob quotes without advancing the board or reserving funds. Revalidate on launch. The owner chooses whether to break exclusivity. Active spare cargo shares the normal contract slot and pays separately.
+
+**Previous build, v3.7.54.** [Captain supply runs](docs/CAPTAIN-ACCORDS.md). Run `node tools/run-tests.mjs --suites=CDY,CAZ` and `node tools/run-captain-accords.mjs`. AccordDuty.js controls one named captain, checks limits before departure, tracks paid returns and closes into lastWatch. Accords.js owns the shared buyer reservation. Fleet.js handles ship operations. Keep starting fuel separate from cash paid at the pump.
 
 **Previous build, v3.7.53.** [Corporate supply and mutual defence](docs/ACCORDS.md). Run `node tools/run-tests.mjs --suites=CAZ,WD,NGD` and `node tools/run-accords.mjs 12`. Accords.js settles pre-funded orders through firmBooks and Trade.settleCargoSale. Only use non-carrier firms with a real operating account. The automatic guard budget calls the existing PowerIndustry cover action. The cap is cumulative across the treaty.
 

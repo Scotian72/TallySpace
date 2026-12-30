@@ -759,6 +759,7 @@ export default class UIController {
       return;
     }
     if (action === 'hq-jump') {
+      if (arg === 'accord-desk' && this.activeTab !== 'market') this.showTab('market');
       const row = /^hq-(?:ship|crew)-(.+)$/.exec(arg);
       if (row && !this.el(arg)) {
         this.selectedAccounts=row[1];

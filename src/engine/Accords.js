@@ -221,7 +221,9 @@ export function notices(s){
   if(!a||s.isFleetView)return [];
   const {order:o,deal:d,defence:b}=a;
   const text=[];
-  if(a.watch?.warning)text.push(a.watch.ship+' · '+a.watch.note);
+  const check=Duty.review(s);
+  if(check?.alert)text.push(a.watch.captain+' · '+check.title+'. '+check.advice);
+  else if(a.watch?.warning)text.push(a.watch.ship+' · '+a.watch.note);
   if(o&&!o.carrier)text.push(label(o.id)+' → '+port(home(o.id))+' by day '+o.due+(o.delay>s.day?' · paperwork held to day '+o.delay:''));
   if(!a.watch&&d&&s.day>=d.open)text.push(label(d.id)+' · collect at '+port(ACCORDS[d.id].from)+' by day '+(d.open+T.window-1));
   if(b?.due)text.push(FACTIONS[b.id].label+' · patrol aid due day '+b.due);

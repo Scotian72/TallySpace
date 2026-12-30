@@ -8,7 +8,7 @@ import { protectedDays } from '../data/fieldEquipment.js';
 // morale all come from the GameSession methods, run against the fleet ship.
 import * as BoardFunds from './BoardFunds.js';
 import { companyCanPost } from './CompanyMarket.js';
-import { objectToJob, reconcile } from './CrewRequests.js';
+import { concern, objectToJob, reconcile } from './CrewRequests.js';
 import * as Duty from './AccordDuty.js';
 import { safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
@@ -1488,6 +1488,50 @@ function portDay(s, entry, view,desk) {
   workBrokers(s,entry,view);
 }
 
+// Quote today's local fallback without consuming an offer, advancing the
+// simulation RNG or drawing funds. Recheck the same terms on acceptance.
+export function replacementJob(s,entry,limit,reserve){
+  const {ship,orders}=entry,here=systemById[ship.location];
+  if(orders.hold||orders.authority==='approval'||entry.holdUntil>s.day||
+    !ship.captain?.isFit||ship.travelPlan||ship.activeContract||workBlocker(s,entry))return null;
+  const world=Reach.contractWorld(s),view=fleetView(s,entry);
+  const ports=world.destinations(here).filter(id=>systemById[id].region===here.region&&
+    fleetLaneOpen(s,ship,here.id,id)&&fleetLaneOpen(s,ship,id,here.id));
+  if(!ports.length)return null;
+  const broker=Object.create(s.contractBoard);
+  broker.rng=cargoRng(s,entry,'replacement/'+s.day+'/'+here.id);
+  const candidates=[];
+  for(let i=0;i<F.offersPerDay;i++){
+    const to=broker.rng.pick(ports);
+    const kind=i%2?'Emergency Delivery':'Freight';
+    const c=broker.generateContract(s.day,here,s.reputation,world,{to,kind});
+    if(broker.rng.next()<Reach.rivalShare(s,here.id)*REACH_RULES.snipeChance)continue;
+    const offer=evaluateOffer(s,entry,view,c);
+    if(!offer||concern(s,entry,c))continue;
+    const plan=planFleetLeg(s,entry,to,c.durationDays,null,{reserveFloor:reserve});
+    if(plan.blocker||plan.cost>limit||s.company.cash-plan.cost<reserve)continue;
+    const back=view.returnLeg(c);
+    if(back.fuel>view.getFuelCapacity())continue;
+    const returnCost=back.fuel*s.fuelPriceAt(to)+back.costs+
+      back.back*(crewPay(s,entry)+Watches.wages(ship))+s.getFleetDockFee(to);
+    const margin=offer.net-returnCost;
+    const key=[s.day,c.id,to,offer.payout,offer.chance,plan.cost,margin].join('/');
+    candidates.push({...offer,plan,margin,returnCost,key,nextId:broker.nextId});
+  }
+  return candidates.sort((a,b)=>b.margin-a.margin)[0]??null;
+}
+
+export function launchReplacement(s,entry,offer){
+  const {plan,contract}=offer;
+  const view=fleetView(s,entry);
+  s.contractBoard.nextId=offer.nextId;
+  BoardFunds.reserve(s,contract,view);
+  contract.advance=Math.round(view.getContractPayout(contract)*CONTRACT_ADVANCE_SHARE);
+  launchConsignedFreight(s,entry,plan,contract);
+  earn(s,entry,contract.advance);
+  report(s,entry,'Accepted '+contract.type+' to '+systemById[plan.to].short+'. Holding on arrival.');
+}
+
 // Keep the mining assignment. A relief contract gets one legal, local
 // departure, then the captain must reassess the claim at the next port.
 export function mineReliefJob(s,entry,view,margin) {
@@ -1646,7 +1690,7 @@ function cargoRng(s, entry, token) {
 // Only call after an ordinary empty leg has actually launched. The
 // consignment cannot fund departure, change the course, or delay pickup.
 // The broker sells part of a hold on that timetable, not an entire sailing.
-export function bookOnWay(s, entry) {
+export function bookOnWay(s, entry, occupied = 0) {
   const { ship, orders } = entry;
   const plan = ship.travelPlan;
   if (!plan || plan.contractId || ship.activeContract || !ship.captain || orders.backload === 'off'
@@ -1655,7 +1699,7 @@ export function bookOnWay(s, entry) {
   const region = workRegion(entry);
   if (region && systemById[plan.to].region !== region) return false;
   const view = fleetView(s, entry);
-  const room = Math.floor(view.getCargoCapacity());
+  const room = Math.floor(view.getCargoCapacity()) - occupied;
   if (room < 8) return false;
   const here = systemById[plan.from];
   const world = Reach.contractWorld(s);
@@ -1672,7 +1716,7 @@ export function bookOnWay(s, entry) {
   c.durationDays = base;
   c.successAdj = 8; // small pre-packed lots
   const offer = evaluateOffer(s, entry, view, c, true);
-  if (!offer || offer.days !== plan.totalDays) return false;
+  if (!offer || offer.days !== plan.totalDays || (occupied && concern(s,entry,offer.contract))) return false;
   const load = offer.contract;
   BoardFunds.reserve(s, load, view);
   s.contractBoard.nextId = broker.nextId;
@@ -2091,8 +2135,15 @@ function resolveFleetContract(s, entry, view, mods) {
   }
   if (contract.backload) {
     if(Duty.assigned(s,entry)){
-      s.accords.watch.returns+=paid;
-      if(paid>0)s.accords.watch.paid++;
+      const w=s.accords.watch;
+      if(s.accords.order?.carrier===entry.id||w.extraLeg){
+        w.extraIncome+=paid;
+        w.extraDone++;
+        w.extraLeg=false;
+      }else{
+        w.returns+=paid;
+        if(paid>0)w.paid++;
+      }
     }
     entry.totals.backloadIncome = (entry.totals.backloadIncome ?? 0) + paid;
     Demand.recordFleetIncome(s, entry, paid);

@@ -142,7 +142,8 @@ export function runInvariantChecks(ctx) {
         failures.push('Invalid supply agreement');
       const w=trade.watch,ship=w&&session.getFleetShip(w.entry)?.ship;
       if(trade.order?.carrier&&trade.order.carrier!==w?.entry)failures.push('Unassigned supply cargo');
-      if(w&&(!ship||w.used<0||w.used>w.repair||w.cycles>w.delivered||w.paid>w.cycles||
+      if(w&&(!ship||w.used<0||w.used>w.repair||w.cycles>w.delivered||w.paid>w.cycles||w.extraIncome<0||
+        w.extraLeg&&(!ship.travelPlan||!ship.activeContract?.backload||w.returning)||
         trade.deal&&trade.deal.id!==w.id||w.returning&&(!ship.travelPlan||ship.activeContract||trade.order)))
         failures.push('Invalid delegated supply run');
       if(trade.defence&&trade.defence.spent>5200)failures.push('Excess automatic guard spend');

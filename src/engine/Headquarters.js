@@ -1,3 +1,4 @@
+import {review as supplyReview} from './AccordDuty.js';
 import { FLEET_JOBS } from '../data/fleetCommand.js';
 import { resourceDesk, careerOptions } from './ResourceDesk.js';
 import { orderStatus } from './MiningOrders.js';
@@ -126,6 +127,9 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
   const add = (level, title, deadline, consequence, label, target) => decisions.push({
     level, title, deadline, consequence, label, ...target
   });
+  const lane=supplyReview(s);
+  if(lane?.alert)add('decision',s.accords.watch.ship+' · '+lane.title,lane.deadline,
+    lane.advice+' '+formatTallies(lane.daily)+' per day at berth.','Review agreement',{tab:'market',anchor:'accord-desk'});
   for (const entry of issues) {
     add(entry.level, entry.text, entry.deadline ?? null, entry.consequence, entry.label, { tab: entry.tab, anchor: entry.anchor });
   }

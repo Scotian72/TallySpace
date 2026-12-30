@@ -408,12 +408,13 @@ const handlers = {
   },
   'processor': arg => commit(session.processingAction(...arg.split('|'))),
   'accord-duty': arg=>{
-    const [op,id]=String(arg).split('|');
+    const [op,id,key]=String(arg).split('|');
+    if(['stay','withdraw','switch','release'].includes(op))return commit(session.accordDuty(op,id,{key}));
     const field=name=>document.getElementById('duty-'+name);
-    const values=op==='release'?null:{
+    const values={
       limit:field('limit').valueAsNumber,repairs:field('repairs').valueAsNumber,
       floor:field('floor').valueAsNumber,threshold:Number(field('threshold').value),
-      search:field('search').value==='yes'
+      search:field('search').value==='yes',extra:field('extra').checked
     };
     return commit(session.accordDuty(op,id,values));
   },

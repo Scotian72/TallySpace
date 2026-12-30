@@ -1,3 +1,4 @@
+import {review as supplyReview} from './AccordDuty.js';
 import { payBackWages } from './WageArrears.js';
 import { formatTallies as gt } from '../currency.js';
 
@@ -91,6 +92,8 @@ export function deadlineAlert(s){
     }
   }
   const a=s.accords;
+  if(a?.watch?.reviewDay===s.day&&supplyReview(s)?.alert)
+    return a.watch.captain+' wants to review the supply agreement. See Market → Commercial relations.';
   if(a?.watch?.warning&&a.deal?.open+5===s.day)return 'Exclusive pickup at risk. '+a.watch.note;
   if(!a?.watch&&(a?.order?.due===s.day+1||a?.deal?.open===s.day||a?.deal?.open+6===s.day)||
      a?.defence?.due===s.day+6||a?.defence?.due===s.day+1)

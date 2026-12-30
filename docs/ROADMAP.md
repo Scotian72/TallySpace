@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.54)
+## 1. Where things stand (v3.7.55)
 
-[Captain supply runs](CAPTAIN-ACCORDS.md) lets captains handle exclusive orders, repairs and paid returns. The next balance question is when to stop waiting for a failing ship or buyer. Compare extra crew and a relief ship against standing down after the first bad cycle.
+[Route reviews](ROUTE-REVIEWS.md) put trouble in the HQ decision queue. Captains can carry spare freight and propose a single replacement contract. Next, test temporary coverage by a relief ship or subcontractor before abandoning an earned agreement.
+
+[Captain supply runs](CAPTAIN-ACCORDS.md) lets captains handle exclusive orders, repairs and paid returns.
 
 [Commercial relations](ACCORDS.md) adds ten supply lines, contested exclusive orders, company embargoes and automatic relief from industrial allies.
 

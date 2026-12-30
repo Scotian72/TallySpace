@@ -263,6 +263,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.7.52 | [Criminal diplomacy](DIPLOMACY.md) | Hire network ships, negotiate a truce, answer an ally or decide whether to trust a guard captain facing a cash offer. |
 | v3.7.53 | [Commercial relations](ACCORDS.md) | Earn preferred supplier status, spend influence, face competing shipments or request a partner’s help defending a station. |
 | v3.7.54 | [Captain supply runs](CAPTAIN-ACCORDS.md) | Delegate exclusive lines, cap repairs, look for funded return loads and compare actual margins. |
+| v3.7.55 | [Route reviews](ROUTE-REVIEWS.md) | Captains flag losing and stalled supply work. Compare waiting, withdrawing and a live alternative before committing. |
 | v3.12 | Money | Insurance, bonds, going public, the exchange, takeovers |
 | v4.0 | Colony | Colony-site surveys, charters, founding and growing a colony |
 

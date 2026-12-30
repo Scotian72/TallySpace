@@ -21176,6 +21176,91 @@ test('CDY12 an exhausted allowance resets after 28 days without losing repair hi
  assert.equal(w.used,0);assert.ok(w.repair>0);assert.equal(w.window,s.day);
 });
 
+function review55(){
+ const {s,e}=duty54();
+ assert.ok(s.accordDuty('assign',e.id,limits54).ok);
+ play(s,8);
+ return {s,e};
+}
+test('RVA1 review waits for the return and reports idle costs in HQ and on the Bridge',()=>{
+ const {s,e}=duty54();s.accordDuty('assign',e.id,limits54);
+ play(s,5);assert.equal(Duty54.review(s),null);
+ play(s,3);
+ const r=Duty54.review(s);
+ assert.equal(r.projected,r.result-r.daily*r.wait);
+ assert.equal(r.wait,5);assert.ok(r.result<0);
+ assert.ok(headquartersView(s).decisions.some(d=>d.anchor==='accord-desk'&&d.deadline===r.deadline));
+ assert.ok(Accord53.notices(s).some(t=>t.includes(r.title)));
+ assert.equal(s.accords.watch.reviewDay,s.day);
+});
+test('RVA2 owner can defer, hold or release without a hidden exit penalty',()=>{
+ let {s,e}=review55();
+ const trust=s.accords.lines[buyer53].trust;
+ assert.ok(s.accordDuty('stay',e.id).ok);
+ s=roundTrip(s);
+ assert.ok(!Duty54.review(s).alert);
+ assert.ok(!headquartersView(s).decisions.some(d=>d.anchor==='accord-desk'));
+ assert.ok(s.accordDuty('release',e.id).ok);
+ assert.equal(s.accords.lines[buyer53].trust,trust);assert.equal(s.accords.deal.id,buyer53);
+});
+test('RVA3 one day of waiting is normal, three days of blocked purchases prompt review',()=>{
+ const {s,e}=duty54();
+ assert.ok(s.accordDuty('assign',e.id,{...limits54,limit:0}).ok);
+ play(s,2);assert.equal(Duty54.review(s),null);
+ play(s,1);assert.equal(Duty54.review(s).stalled,3);
+ assert.equal(s.accords.watch.cycles,0);
+ const trust=s.accords.lines[buyer53].trust;
+ assert.ok(s.accordDuty('withdraw',e.id).ok);
+ assert.equal(s.accords.lines[buyer53].trust,trust-1);assert.equal(s.accords.deal,null);
+ assert.equal(e.orders.hold,true);assert.ok(!s.accordDuty('withdraw',e.id).ok);
+});
+test('RVA4 viewing a live quote does not issue a contract or spend money, expired quotes cannot cancel a lane',()=>{
+ const {s,e}=review55(),serial=s.contractBoard.nextId,cash=s.company.cash,books=JSON.stringify(s.boardFunds);
+ const a=Duty54.alternative(s);
+ assert.ok(a&&a.net>0&&a.margin<a.net);
+ assert.equal(a.key,Duty54.alternative(s).key);
+ assert.equal(serial,s.contractBoard.nextId);assert.equal(cash,s.company.cash);
+ assert.equal(books,JSON.stringify(s.boardFunds));
+ play(s,1);
+ assert.ok(!s.accordDuty('switch',e.id,{key:a.key}).ok);
+ assert.equal(s.accords.deal.id,buyer53);assert.ok(!e.ship.travelPlan);
+});
+test('RVA5 one live replacement launches, survives reload and holds at the new berth',()=>{
+ let {s,e}=review55();const a=Duty54.alternative(s);
+ assert.ok(s.accordDuty('switch',e.id,{key:a.key}).ok);
+ assert.equal(s.accords.deal,null);assert.equal(e.ship.activeContract.id,a.contract.id);
+ assert.equal(e.ship.travelPlan.to,a.plan.to);
+ assert.ok(!s.accordDuty('switch',e.id,{key:a.key}).ok);
+ s=roundTrip(s);play(s,10);e=s.fleet[0];
+ assert.equal(e.ship.location,a.plan.to);assert.ok(e.orders.hold&&!e.ship.travelPlan&&!e.ship.activeContract);
+});
+test('RVA6 changed authority, hold and company floor each block alternate work',()=>{
+ const {s,e}=review55();
+ e.orders.authority='approval';assert.equal(Duty54.alternative(s),null);
+ e.orders.authority='independent';e.orders.hold=true;assert.equal(Duty54.alternative(s),null);
+ e.orders.hold=false;s.accords.watch.floor=s.company.cash;assert.equal(Duty54.alternative(s),null);
+});
+test('RVA7 spare cargo is capped by free space, survives reload and pays separately exactly once',()=>{
+ let {s,e}=duty54();
+ const prior=e.totals.income-e.totals.costs;
+ assert.ok(s.accordDuty('assign',e.id,{...limits54,extra:true}).ok);
+ play(s,1);s=roundTrip(s);e=s.fleet[0];
+ assert.equal(s.accords.order.carrier,e.id);
+ const job=e.ship.activeContract;
+ assert.ok(job.backload>0&&job.cargoUnits+12<=s.fleetView(e).getCargoCapacity());
+ play(s,7);
+ const w=s.accords.watch;
+ assert.equal(w.extraDone,1);assert.ok(w.extraIncome>0);
+ assert.equal(w.paid,1);assert.equal(w.cycles,1);
+ assert.equal(Duty54.net(w),e.totals.income-e.totals.costs-prior);
+});
+test('RVA8 spare loads never override a no-freight policy',()=>{
+ const {s,e}=duty54();e.orders.backload='off';
+ s.accordDuty('assign',e.id,{...limits54,extra:true});
+ play(s,1);assert.ok(!e.ship.activeContract);assert.equal(s.accords.order.carrier,e.id);
+ play(s,7);assert.equal(s.accords.watch.extraDone,0);
+});
+
 function brokerFixture49(port='new-canaan',seed=49101){
   const g=newTestGame({seed});
   g.ship.location=port;

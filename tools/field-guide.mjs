@@ -28,6 +28,9 @@ const chapters = [
   ['Captains','assign54','Put the skiff to work','Sign an exclusive agreement and open Assign a captain. Compare the ship’s costs with the guaranteed payment. A costly ship can need more return freight than the market has. Bring a crewed ship to either end of the lane.'],
   ['Limits','active54','Control the cost of an assignment','Set a departure ceiling, a repair threshold and a 28-day allowance. Leave enough cash to buy the next load. A captain can wait for funds and lose the pickup window. Release on arrival lets the current leg finish.'],
   ['Results','result54','What did this ship earn?','Open Last assignment. A full tank at the start can hide a loss. The last line prices the missing fuel at the pickup port. In this run five paid returns helped Juniper Vale earn 4,991 GT after fuel replacement.'],
+  ['Review','loss55','Should we keep this lane?','Select Review agreement in HQ. See what the captain has earned since assignment and what it will cost to wait. Keep running silences the reminder for seven days. Pickup deadlines still apply. On this run Kejik Gate paid only 1,874 GT for a partial delivery.'],
+  ['Alternatives','other55','Price the trip back','Open Review withdrawal and other work. Check the expected one-way net, empty return and success chance together. Accepting the job breaks the agreement and launches one trip. The ship waits for orders at the destination. This Arclight delivery paid the full 4,548 GT.'],
+  ['Spare hold','space55','Carry a second load','Allow spare outbound freight in Captain’s limits. The captain tries to fill unused space on the scheduled trip without adding a stop. The buyer’s lot keeps priority. A failed secondary delivery can still harm your reputation.'],
   ['Disputes','claim53','Protect your delivery deadline','Two successful orders can earn exclusive terms. A rival can pay to dispute your paperwork. Let the claim expire, pay for inspection or spend a point of influence. Losing the cargo leaves you responsible for replacing it.'],
   ['Defence','treaty53','Set a guard budget','An industrial ally can send real relief ships to your station. The budget covers the whole treaty. Raising the limit authorizes future launches. Reducing it leaves guards already in flight alone.'],
   ['Loyalty','offer52','Would you match the offer?','A network can pay one of your guard captains to sit out an attack. Open Market → Criminal diplomacy before the due day. Check the takeover odds under Criminal networks. Matching the rival keeps the captain on your side for this attack. The ship still has to survive the fight.'],
@@ -82,7 +85,7 @@ function framePage(id) {
 export function fieldGuide() {
   const gameStyles=fs.readFileSync('style.css','utf8').split('\n').filter(line=>/^\.keel-|^\.deck-bay |^\.fit-icon/.test(line)).join('\n');
   const pages=chapters.map(([label,id,title,text])=>{
-    const folder=id.endsWith('54')?'captains54':id.endsWith('53')?'accords53':id.endsWith('52')?'diplomacy52':id.endsWith('51')?'networks51':id.endsWith('50')?'underground50':id.endsWith('49')?'drydock49':'drydock48';
+    const folder=id.endsWith('55')?'reviews55':id.endsWith('54')?'captains54':id.endsWith('53')?'accords53':id.endsWith('52')?'diplomacy52':id.endsWith('51')?'networks51':id.endsWith('50')?'underground50':id.endsWith('49')?'drydock49':'drydock48';
     const bytes=fs.readFileSync('docs/'+folder+'/'+id+'.png').toString('base64');
     return `<article class="page" hidden><h2>${esc(title)}</h2><p>${esc(text)}</p><img class="sheet" src="data:image/png;base64,${bytes}" alt="${esc(label)} reference"></article>`;
   });
