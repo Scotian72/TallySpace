@@ -2492,6 +2492,15 @@ button.ops-row:hover {border-color:var(--accent)}
 .accord-total span:last-child{border-top:1px solid #427a8b;color:#95fee8}
 .accord-route{justify-content:start;margin-bottom:.55rem}
 .accord-route button{flex:0 0 40%}
+.duty-layout{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:.7rem;margin:.6rem 0}
+.duty-terms,.duty-captain,.duty-book{padding:.8rem;background:#142c40;border-top:3px solid #56b9bb;min-width:0}
+.duty-terms label{display:flex;align-items:center;justify-content:space-between;gap:.45rem;margin:.4rem 0;font-size:.91rem}
+.duty-terms input,.duty-terms select{width:44%;min-width:0;min-height:42px;background:#0a192a;color:#edfaff;border:1px solid #567791;padding:.38rem;font-size:1rem}
+.duty-terms select{width:53%}
+.duty-layout button{width:100%;margin-top:.35rem}
+.duty-captain{border-color:#c89662;margin-bottom:.6rem}
+#accord-desk .duty-book .loss b{color:#ff9c88}
+#accord-desk .duty-book .gain b{color:#8af9b0}
 #diplomacy-desk{border-color:#695174;border-left-color:#dcadff}
 #diplomacy-desk summary{color:#e2c3ff}
 .pact-card{border-top:1px solid #435272;padding-top:.6rem}

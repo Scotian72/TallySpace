@@ -182,6 +182,7 @@ export function offloadForTrade(s) {
 
 function berthBlocker(s, entry) {
   if (!entry) return 'That craft is away from the company.';
+  if(s.accords?.watch?.entry===entry.id)return 'Release the exclusive supply assignment first.';
   if (!Fleet.canMeet(s, entry)) return 'Dock both ships at the same port.';
   const impound = s.getImpoundBlocker(entry.id, entry.ship);
   if (impound) return impound;

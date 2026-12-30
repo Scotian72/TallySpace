@@ -28,6 +28,7 @@ export function assignmentOf(s, unit, group) {
   if (group) return group.name;
   if (!unit.entry) return null;
   const { id, entry } = unit;
+  if(s.accords?.watch?.entry===id)return 'Exclusive · '+s.accords.watch.note;
   if(entry?.mill)return 'Processing · '+short(entry.mill.home)+(entry.orders.hold?' · held':'');
   const tug = s.getTugAssignment(id);
   if (tug) return (tug.tug === id ? 'Tug · ' : 'Tug escort · ') + tug.name;

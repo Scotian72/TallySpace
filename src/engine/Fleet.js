@@ -9,6 +9,7 @@ import { protectedDays } from '../data/fieldEquipment.js';
 import * as BoardFunds from './BoardFunds.js';
 import { companyCanPost } from './CompanyMarket.js';
 import { objectToJob, reconcile } from './CrewRequests.js';
+import * as Duty from './AccordDuty.js';
 import { safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { recordCrewRelations } from './CrewRelations.js';
@@ -219,6 +220,7 @@ export function spend(s, entry, amount, key, outpostField) {
   s.company.cash -= amount;
   s.trackFinance({ [key]: amount });
   entry.totals.costs += amount;
+  Duty.cost(s,entry,amount,key);
   haulCost(s,entry.id,amount);
   recordOutpostShipCost(s, entry.id, amount, outpostField);
   FrontierFreight.recordShipCost(s, entry.id, amount, outpostField);
@@ -345,6 +347,7 @@ export function sendChainFreight(s, entry, contract) {
 
 export function oreRouteBlocker(s, entry) {
   if (!entry) return 'That ship is no longer in the fleet.';
+  if(Duty.assigned(s,entry))return 'Release the exclusive supply assignment first.';
   if (s.supplyChain.oreRouteEntryId) return 'A fleet ship is already assigned to the ore run.';
   if (s.getDevelopmentAssignment(entry.id)) return 'Release the project supplier first.';
   if (s.getSurveyAssignment(entry.id)) return 'Recall the survey expedition first.';
@@ -434,6 +437,7 @@ export function fleetStatus(s, entry) {
     ? `Disabled · emergency tow due day ${entry.ship.salvageDisabled.due}` : 'Disabled on the lane · needs an emergency tow' };
   if (entry.rescue&&!fuelKnown(s,entry))return {code:'transit',text:'Awaiting position report'};
   if (entry.rescue) return { code: 'stuck', text: `Distress near ${systemById[entry.rescue.port].short} · waiting for fuel` };
+  if(Duty.assigned(s,entry)&&!entry.ship.travelPlan)return {code:s.accords.watch.warning?'stuck':'route',text:'Exclusive · '+s.accords.watch.note};
   if (entry.mill && !entry.ship.travelPlan) return { code:entry.orders.hold?'hold':'working',text:'Processing · '+(entry.orders.hold?'Held · ':'')+entry.mill.note };
   if (entry.ship.activeContract?.backload && entry.ship.travelPlan) {
     const load = entry.ship.activeContract;
@@ -839,6 +843,7 @@ export function focusBlocker(s, entry) {
 export function setFleetOrder(s, entryId, field, value) {
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
+  if(Duty.assigned(s,entry)&&['sendTo','focus','relocate','mill'].includes(field))return s.say('Release the exclusive supply assignment first.',false);
   if (field==='relocate') return relocate(s,entry,value);
   if (['mill','millFloor','standbyLimit','subject'].includes(field)) return Mill.set(s,entry,field,value);
   if (entry.mill && ['focus','sendTo'].includes(field)) return s.say('End processing first.',false);
@@ -895,6 +900,7 @@ export function setFleetOrder(s, entryId, field, value) {
       return s.say(`${name}: ${STAFFING[value].blurb}`);
     case 'hold':
       o.hold = value === true || value === 'true';
+      if(!o.hold)delete entry.ship.accordHold;
       o.dispatch = null;
       if (o.hold) o.sendTo = null;
       return s.say(o.hold ? `${name}: hold position and wait for orders.` : `${name}: back to work.`);
@@ -1121,6 +1127,7 @@ export function surrenderFlagship(s, replacementId) {
 }
 
 export function yardDutyBlocker(s, entry, selling = false, succession = false) {
+  if(Duty.assigned(s,entry))return 'Release the exclusive supply assignment in Market first.';
   if (entry.mill) return 'End the processing assignment first.';
   const end = selling ? ' before selling this ship.' : ' first.';
   if (succession && (entry.orders.sendTo || dispatchDestination(entry))) return 'A dispatch is pending.';
@@ -1253,6 +1260,7 @@ function fleetDay(s, entry, wasUnderway,desk) {
   // Wages are paid with the company payroll; this books them to the ship.
   const payroll = crewPay(s, entry);
   entry.totals.costs += payroll;
+  Duty.cost(s,entry,payroll,'wages');
   haulCost(s,entry.id,payroll);
   recordOutpostShipCost(s, entry.id, payroll);
   FrontierFreight.recordShipCost(s, entry.id, payroll);
@@ -1355,6 +1363,11 @@ function portDay(s, entry, view,desk) {
   if (entry.rescue?.docked && waitForRelief(s, entry, view, 0)) return;
   if (s.getTugAssignment(entry.id) || s.getSalvageSearch(entry.id) || s.getSalvageSide(entry.id) || s.getCrewRescueDuty(entry.id)) return;
   if (entry.ship.salvageAccount && !entry.ship.captain) return;
+  if(Duty.assigned(s,entry))return Duty.run(s,entry,view);
+  if(entry.ship.accordHold){
+    if(entry.orders.hold&&!s.getOtherRegularDuty(entry.id)&&!s.taskFleetFor(entry.id)&&!s.getMiningAssignment(entry.id)&&!s.getSurveyAssignment(entry.id))return;
+    delete entry.ship.accordHold;
+  }
   const { ship, orders } = entry;
   const { rng } = s;
   const here = systemById[ship.location];
@@ -1963,6 +1976,7 @@ function travelDay(s, entry, view, mods) {
   Mill.arrived(s,entry);
   Debt.inspectHull(s, entry.id, ship);
   Demand.finishAssignmentVoyage(s, entry);
+  Duty.arrived(s,entry);
   notePort(s, destination.id);
   if (!s.taskFleetFor(entry.id)?.run) finishFleetDepartures(s, entry);
   if (!s.fleet.includes(entry)) return;
@@ -2076,6 +2090,10 @@ function resolveFleetContract(s, entry, view, mods) {
     Demand.finishTender(s, contract, result, paid, entry);
   }
   if (contract.backload) {
+    if(Duty.assigned(s,entry)){
+      s.accords.watch.returns+=paid;
+      if(paid>0)s.accords.watch.paid++;
+    }
     entry.totals.backloadIncome = (entry.totals.backloadIncome ?? 0) + paid;
     Demand.recordFleetIncome(s, entry, paid);
     ServiceRoutes.recordPositioningReceipt(s, entry, paid);

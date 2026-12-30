@@ -134,6 +134,7 @@ import * as Post from './OutlawPost.js';
 import * as PirateProtection from './PirateProtection.js';
 import * as Apprentice from './Apprentice.js';
 import * as Processing from './Processing.js';
+import * as AccordDuty from './AccordDuty.js';
 import * as Accords from './Accords.js';
 import * as Diplomacy from './Diplomacy.js';
 import * as Street from './StreetWar.js';
@@ -1167,6 +1168,7 @@ export default class GameSession {
 
   // Trade goods (engine/Trade.js).
   processingAction(action,kind,arg) { return Processing.processingAction(this,action,kind,arg); }
+  accordDuty(...args){return AccordDuty.action(this,...args);}
   accordAction(...args){return Accords.action(this,...args);}
   diplomacyAction(...args){return Diplomacy.action(this,...args);}
   streetAction(op,arg){return Street.action(this,op,arg);}
@@ -1906,6 +1908,7 @@ export default class GameSession {
   getMiningAssignment(id) { return Mining.fleetClaim(this, id); }
   isMiningEscort(id) { return Mining.isCompanyEscort(this, id); }
   getOtherRegularDuty(id) {
+    if(id&&this.accords?.watch?.entry===id)return 'Exclusive supply';
     if(this.getFleetShip(id)?.mill)return 'Processing run';
     if (CrewDisasters.disasterDuty(this, id)) return 'Escape-pod rescue';
     if (SalvageDesk.salvageSide(this, id)) return 'Paid salvage escort work';
@@ -2831,6 +2834,7 @@ export default class GameSession {
     Growth.checkRaises(this);
     RemoteFleetCombat.openDueContacts(this);
     Fleet.runFleetDay(this);
+    AccordDuty.reconcile(this);
     TowCombat.advanceEmergencyTows(this);
     Tugs.advanceTugs(this);
     Salvage.advanceSearches(this);

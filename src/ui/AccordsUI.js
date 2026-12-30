@@ -1,3 +1,4 @@
+import {watchPanel} from './AccordDutyUI.js';
 import {notices,terms} from '../engine/Accords.js';
 import {SUPPLY_LINES,ACCORDS} from '../data/accords.js';
 import {COMPANY_BY_ID as firms} from '../data/companies.js';
@@ -51,14 +52,14 @@ export function accordsPanel(s,opened,esc,mark,chip){
     const deal=q.bonus?`<div class="bond-note"><b>Exclusive through day ${d.until-1}</b>
       <small>Next pickup ${d.open>=d.until?'none this term':'day '+d.open+'–'+(d.open+6)} · ${d.strikes}/2 strikes. Two missed pickups or failed orders end the agreement.</small>
       ${details('quit-'+id,'End agreement',button('exit',id,'Leave · −1 trust, −2 standing'))}</div>`:
-      !a.deal&&!a.order?`<small>Exclusive rate · ${gt(q.premium)}. Six pickups over 84 days. Seven days to collect each lot. Two strikes end the deal. You can still take ordinary jobs.</small>
+      !a.watch&&!a.deal&&!a.order?`<small>Exclusive rate · ${gt(q.premium)}. Six pickups over 84 days. Seven days to collect each lot. Two strikes end the deal. You can still take ordinary jobs.</small>
       ${q.offer?'<small>'+esc(q.offer)+'</small>':button('sign',id,'Sign exclusive agreement')}`:'';
     const heldUp=q.active&&o.delay>s.day;
-    const job=q.active?`<div class="bond-note"><b>${gt(o.pay)} reserved · due day ${o.due}</b>
-      <small>${held}/${l.qty} aboard · paid ${gt(o.cost)} at loading. Replace sold or lost units before delivery.</small>
+    const job=a.watch&&!q.active?'<small>'+esc(a.watch.ship)+' handles collections and deliveries. Release the ship to resume manual work.</small>':q.active?`<div class="bond-note"><b>${gt(o.pay)} reserved · due day ${o.due}</b>
+      <small>${o.carrier?l.qty:held}/${l.qty} aboard · paid ${gt(o.cost)} at loading. ${o.carrier?esc(a.watch.ship)+' is responsible for delivery.':'Replace sold or lost units before delivery.'}</small>
       ${heldUp?`<strong>Disputed manifest</strong><small>${name(l.rival)} challenged the paperwork. Wait until day ${o.delay}, pay for inspection or appeal.</small>
-      ${button('appeal',id,'Appeal · 1 influence',q.influence<1)}${button('inspect',id,'Expedite · 1,200 GT',s.company.cash<1200)}`:button('deliver',id,'Deliver at '+port(to),here!==to||held<l.qty)}
-      ${details('drop-'+id,'Release order','<small>Lose two trust and faction standing. You keep the goods. Counts as a strike under exclusivity.</small>'+button('drop',id,'Refund the buyer'))}</div>`:
+      ${button('appeal',id,'Appeal · 1 influence',q.influence<1)}${button('inspect',id,'Expedite · 1,200 GT',s.company.cash<1200)}`:o.carrier?'':button('deliver',id,'Deliver at '+port(to),here!==to||held<l.qty)}
+      ${o.carrier?'':details('drop-'+id,'Release order','<small>Lose two trust and faction standing. You keep the goods. Counts as a strike under exclusivity.</small>'+button('drop',id,'Refund the buyer'))}</div>`:
       q.local?`<div class="accord-total">
         <span>Buyer pays <b>${gt(q.pay)}</b></span><span>Stock <b>−${gt(q.cost)}</b></span>
         <span>Cargo margin <b>${gt(q.pay-q.cost)}</b></span>
@@ -95,12 +96,13 @@ export function accordsPanel(s,opened,esc,mark,chip){
      ${details('end','Leave defence treaty',button('leave',b.id,'Withdraw · −'+(b.due?6:1)+' standing'))}`:
      `<small>An 84-day treaty can automatically book allied guards for station raids. Your partner calls for 1,500 GT on days 28 and 56. Automatic spending starts at zero.</small>
      ${partner?button('defend',partner,'Sign with '+FACTIONS[partner].label+' · 55 standing needed',s.factions.standing[partner]<55||!s.powers.accounts[partner].ships):'<p>First sign an industrial alliance under Factions at 65 standing.</p><button data-action="goto-tab" data-arg="reach">Regional intelligence</button>'}`;
-  return `<details class="panel bond-desk" id="accord-desk" ${opened('accord-desk')||o||b?.due||d&&s.day>=d.open?'open':''}>
+  return `<details class="panel bond-desk" id="accord-desk" ${opened('accord-desk')||a.watch||o||b?.due||d&&s.day>=d.open?'open':''}>
     <summary>Commercial relations · ${o?'Delivery due day '+o.due:d?'Exclusive supplier':visible.length+' nearby buyers'}</summary>
     ${a.reports.length?'<p class="bond-note">'+esc(a.reports[0])+'</p>':''}
     ${frozen?'<small>Dock and clear pending decisions to negotiate.</small>':''}
     ${r?'<p>'+name(ACCORDS[r.id].rival)+' is hauling for '+name(r.id)+' · ETA day '+r.due+'.</p>':''}
     ${a.sanction?'<p>Embargo on '+name(a.sanction.target)+' through day '+(a.sanction.until-1)+'.</p>':''}
+    ${watchPanel(s,esc,details)}
     <div class="ring-grid accord-grid">${visible.map(card).join('')}</div>
     ${details('list','Supply directory · '+known.length+' known lanes',known.map(l=>'<div class="accord-route">'+plot(l.from)+'<div>'+name(l.id)+'<small>'+l.qty+' '+GOODS[l.good].short+' → '+port(firms[l.id].home)+'</small></div></div>').join(''))}
     ${details('defence','Mutual defence'+(b?' · '+FACTIONS[b.id].label:''),treaty,!!b?.due)}

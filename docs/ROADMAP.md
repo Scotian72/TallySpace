@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.53)
+## 1. Where things stand (v3.7.54)
 
-[Commercial relations](ACCORDS.md) adds ten supply lines, contested exclusive orders, company embargoes and automatic relief from industrial allies. The next opportunity is a return-leg forecast with fuel, repairs and a named captain authorized to run the agreement.
+[Captain supply runs](CAPTAIN-ACCORDS.md) lets captains handle exclusive orders, repairs and paid returns. The next balance question is when to stop waiting for a failing ship or buyer. Compare extra crew and a relief ship against standing down after the first bad cycle.
+
+[Commercial relations](ACCORDS.md) adds ten supply lines, contested exclusive orders, company embargoes and automatic relief from industrial allies.
 
 [Criminal diplomacy](DIPLOMACY.md) connects the three smuggling networks to named defenders, inside sources and captains’ personal savings. A useful next test is a full season of holding several desks. Measure payroll, rent, patrol heat, missed revenue and repair costs over the entire agreement.
 

@@ -91,7 +91,8 @@ export function deadlineAlert(s){
     }
   }
   const a=s.accords;
-  if(a?.order?.due===s.day+1||a?.deal?.open===s.day||a?.deal?.open+6===s.day||
+  if(a?.watch?.warning&&a.deal?.open+5===s.day)return 'Exclusive pickup at risk. '+a.watch.note;
+  if(!a?.watch&&(a?.order?.due===s.day+1||a?.deal?.open===s.day||a?.deal?.open+6===s.day)||
      a?.defence?.due===s.day+6||a?.defence?.due===s.day+1)
     return 'A shipment or treaty needs attention. Review Market → Commercial relations.';
   const bid=s.employmentAlert?.();

@@ -407,6 +407,16 @@ const handlers = {
     commit(session.fleetModuleAction(action, entryId, id));
   },
   'processor': arg => commit(session.processingAction(...arg.split('|'))),
+  'accord-duty': arg=>{
+    const [op,id]=String(arg).split('|');
+    const field=name=>document.getElementById('duty-'+name);
+    const values=op==='release'?null:{
+      limit:field('limit').valueAsNumber,repairs:field('repairs').valueAsNumber,
+      floor:field('floor').valueAsNumber,threshold:Number(field('threshold').value),
+      search:field('search').value==='yes'
+    };
+    return commit(session.accordDuty(op,id,values));
+  },
   'accord': arg=>commit(session.accordAction(...String(arg).split('|'))),
   'diplomacy': arg=>commit(session.diplomacyAction(...String(arg).split('|'))),
   'street-order': arg=>commit(session.streetAction(...String(arg).split('|'))),

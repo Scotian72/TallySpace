@@ -21024,6 +21024,158 @@ test('CAZ14 all advertised lines have real neighbours, stock, faction owners and
  }
 });
 import {COMPANY_BY_ID as accordNames53} from '../src/data/companies.js';
+import * as Duty54 from '../src/engine/AccordDuty.js';
+const limits54={limit:5000,repairs:3000,floor:5000,threshold:60,search:true};
+function duty54(){
+ const s=newFleetCommandGame({seed:50100,shipCount:2,hulls:['warden']});
+ const e=s.fleet[0];
+ s.day=29;e.ship.location=s.ship.location='hollow-drift';
+ s.accords=structuredClone(line53().accords);
+ return {s,e};
+}
+test('CDY1 an independent captain runs one funded order and one physical return through two reloads',()=>{
+ let {s,e}=duty54();
+ const costs=e.totals.costs,income=e.totals.income;
+ assert.ok(s.accordDuty('assign',e.id,limits54).ok);
+ assert.ok(!s.accordAction('load',buyer53).ok);
+ play(s,1);s=roundTrip(s);
+ assert.equal(s.accords.order.carrier,e.id);
+ assert.equal(s.getOtherRegularDuty(e.id),'Exclusive supply');
+ assert.equal(s.accords.watch.outbound,0);
+ play(s,3);
+ assert.equal(s.accords.watch.outbound,5424);
+ assert.equal(s.accords.order,null);
+ play(s,1);s=roundTrip(s);
+ const job=s.accords.watch.returning;
+ assert.ok(job.qty>0&&job.goods>0);
+ assert.equal(s.accords.watch.paid,0);
+ play(s,3);
+ const w=s.accords.watch,totals=s.getFleetShip(e.id).totals;
+ assert.deepEqual([w.paid,w.delivered,w.cycles,w.returns],[1,1,1,job.fee]);
+ assert.equal(Duty54.net(w),totals.income-income-(totals.costs-costs));
+ assert.ok(Duty54.replacement(w)>0);
+ Duty54.arrived(s,s.getFleetShip(e.id));
+ assert.equal(w.returns,job.fee);assert.equal(w.cycles,1);
+});
+test('CDY2 cash floor, daily authority and leg limit each stop purchases before reserving orders',()=>{
+ for(const key of ['floor','limit','daily']){
+  const {s,e}=duty54(),opts={...limits54};
+  if(key==='floor')opts.floor=s.company.cash;
+  if(key==='limit')opts.limit=0;
+  if(key==='daily')e.orders.spendLimit=0;
+  assert.ok(s.accordDuty('assign',e.id,opts).ok);
+  play(s,1);
+  assert.equal(s.accords.order,null);assert.equal(s.accords.watch.stock,0);
+  assert.equal(s.accords.watch.warning,true);
+  e.orders.spendLimit=null;
+  assert.ok(s.accordDuty('budget',e.id,limits54).ok);
+  play(s,1);assert.equal(s.accords.order?.carrier,e.id);
+ }
+});
+test('CDY3 unsafe machinery stays docked, partial yard work costs persist across changes and reloads',()=>{
+ let {s,e}=duty54();
+ e.ship.compartments.engines=31;
+ const opts={...limits54,repairs:600};
+ assert.ok(s.accordDuty('assign',e.id,opts).ok);
+ play(s,1);
+ const used=s.accords.watch.used;
+ assert.ok(used>0&&used<=600&&e.ship.yardWork);
+ s=roundTrip(s);
+ assert.ok(s.accordDuty('budget',e.id,opts).ok);
+ play(s,3);
+ assert.equal(s.accords.watch.repair,used);
+ assert.equal(s.accords.watch.used,used);
+ assert.equal(s.accords.order,null);
+ assert.match(s.accords.watch.note,/Unsafe/);
+});
+test('CDY4 either captain freight restriction or local preference can prevent paid returns',()=>{
+ for(const search of [true,false]){
+  const {s,e}=duty54();
+  if(search)e.orders.backload='off';
+  assert.ok(s.accordDuty('assign',e.id,{...limits54,search}).ok);
+  play(s,8);const w=s.accords.watch;
+  assert.deepEqual([w.cycles,w.empty,w.returns],[1,1,0]);
+ }
+});
+test('CDY5 recall finishes the current leg, preserves exclusivity and prevents unrequested repairs',()=>{
+ let {s,e}=duty54();
+ assert.ok(s.accordDuty('assign',e.id,limits54).ok);
+ play(s,1);assert.ok(s.accordDuty('release',e.id).ok);
+ s=roundTrip(s);play(s,3);
+ assert.equal(s.accords.watch,null);assert.equal(s.accords.lastWatch.delivered,1);
+ assert.ok(s.accords.deal);
+ s=roundTrip(s);e=s.getFleetShip(e.id);e.ship.compartments.weaponsBay=38;
+ play(s,2);assert.ok(e.orders.hold);assert.ok(!e.ship.yardWork);
+ assert.equal(e.ship.location,'arclight-yard');
+});
+test('CDY6 two missed windows cost the captain the lane',()=>{
+ const {s,e}=duty54();
+ assert.ok(s.accordDuty('assign',e.id,{...limits54,limit:0}).ok);
+ play(s,22);
+ assert.equal(s.accords.deal,null);assert.equal(s.accords.watch,null);
+ assert.equal(s.accords.lastWatch.missed,2);assert.ok(e.orders.hold);
+});
+test('CDY7 bad orders, bad limits and orphaned manifests do not start an assignment',()=>{
+ const {s,e}=duty54();
+ e.orders.authority='approval';assert.ok(!s.accordDuty('assign',e.id,limits54).ok);
+ e.orders.authority='independent';assert.ok(!s.accordDuty('assign',e.id,{...limits54,limit:-1}).ok);
+ assert.ok(s.accordDuty('assign',e.id,limits54).ok);
+ play(s,1);s.accords.watch.entry='unknown';
+ const g=roundTrip(s);assert.equal(g.accords.watch,null);assert.equal(g.accords.order,null);
+});
+
+test('CDY8 withdrawing mid-leg still pays the reserved order and brings the ship home',()=>{
+ let {s,e}=duty54();
+ assert.ok(s.accordDuty('assign',e.id,limits54).ok);
+ play(s,1);assert.ok(s.accordAction('exit',buyer53).ok);
+ s=roundTrip(s);play(s,7);
+ assert.equal(s.accords.watch,null);
+ assert.equal(s.accords.lastWatch.delivered,1);
+ assert.equal(s.accords.lastWatch.cycles,1);
+ assert.ok(s.getFleetShip(e.id).orders.hold);
+});
+test('CDY9 stranding at term end releases the ship with a reason and preserves the short trip',()=>{
+ const {s,e}=duty54();
+ assert.ok(s.accordDuty('assign',e.id,limits54).ok);
+ play(s,4);
+ e.orders.hold=true;
+ play(s,1);s.accords.deal.until=s.day+1;
+ play(s,1);
+ const w=s.accords.lastWatch;
+ assert.equal(w.cycles,0);assert.equal(w.delivered,1);
+ assert.match(w.note,/Arclight.*Holding/);
+ assert.equal(s.getOtherRegularDuty(e.id)==='Exclusive supply',false);
+});
+test('CDY10 a late return unloads the goods once and forfeits its fee',()=>{
+ let {s,e}=duty54();
+ assert.ok(s.accordDuty('assign',e.id,limits54).ok);
+ play(s,5);s.accords.watch.returning.due=s.day;
+ s=roundTrip(s);
+ play(s,3);
+ assert.equal(s.accords.watch.returns,0);
+ assert.equal(s.accords.watch.cycles,1);
+ assert.ok(s.accords.reports.some(x=>x.includes('Freight fee refunded')));
+});
+test('CDY11 a forecast covers two legs, payroll and idle berth time without spending any cash',()=>{
+ const {s,e}=duty54();
+ const before=s.company.cash;
+ const q=Duty54.forecast(s,e,supply53[0]);
+ assert.equal(q.cycle,14);
+ assert.ok(q.berth>0&&q.fuel>0&&q.wages>0);
+ assert.equal(q.margin,5424-q.stock-q.fuel-q.wages-q.berth);
+ assert.equal(s.company.cash,before);assert.equal(s.accords.order,null);
+});
+test('CDY12 an exhausted allowance resets after 28 days without losing repair history',()=>{
+ const {s,e}=duty54();
+ e.ship.compartments.engines=31;
+ assert.ok(s.accordDuty('assign',e.id,{...limits54,repairs:600}).ok);
+ play(s,1);const w=s.accords.watch;
+ assert.ok(w.used>0);
+ s.day=w.start+27;Duty54.reconcile(s);assert.equal(w.used,w.repair);
+ s.day++;Duty54.reconcile(s);
+ assert.equal(w.used,0);assert.ok(w.repair>0);assert.equal(w.window,s.day);
+});
+
 function brokerFixture49(port='new-canaan',seed=49101){
   const g=newTestGame({seed});
   g.ship.location=port;

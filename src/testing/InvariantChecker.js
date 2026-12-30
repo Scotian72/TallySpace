@@ -140,6 +140,11 @@ export function runInvariantChecks(ctx) {
         failures.push('Invalid company shipment');
       if(trade.deal&&(trade.deal.strikes>=2||trade.deal.until<=session.day||trade.order&&trade.order.id!==trade.deal.id))
         failures.push('Invalid supply agreement');
+      const w=trade.watch,ship=w&&session.getFleetShip(w.entry)?.ship;
+      if(trade.order?.carrier&&trade.order.carrier!==w?.entry)failures.push('Unassigned supply cargo');
+      if(w&&(!ship||w.used<0||w.used>w.repair||w.cycles>w.delivered||w.paid>w.cycles||
+        trade.deal&&trade.deal.id!==w.id||w.returning&&(!ship.travelPlan||ship.activeContract||trade.order)))
+        failures.push('Invalid delegated supply run');
       if(trade.defence&&trade.defence.spent>5200)failures.push('Excess automatic guard spend');
       if(Object.values(trade.influence).some(x=>!Number.isInteger(x)||x<0||x>12))failures.push('Invalid faction influence');
     }

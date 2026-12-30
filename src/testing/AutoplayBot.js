@@ -128,7 +128,7 @@ export default class AutoplayBot {
         const {order,defence}=s.accords;
         if(defence?.due&&s.company.cash>=6500&&this.act('PATROL_AID',s.accordAction('aid',defence.id)).ok)
           this.report.commercialDecisions++;
-        if(order&&s.ship.location===accordFirms[order.id].home&&s.day>=order.delay&&
+        if(order&&!order.carrier&&s.ship.location===accordFirms[order.id].home&&s.day>=order.delay&&
            (s.market.hold[accordLines[order.id].good]?.qty??0)>=accordLines[order.id].qty&&
            this.act('SUPPLY_DELIVERY',s.accordAction('deliver',order.id)).ok)this.report.commercialDecisions++;
       }

@@ -25,6 +25,9 @@ const chapters = [
   ['Trade','brokers49','Trade under seal','In Market, put a small sealed lot alongside paid freight. Paying duty covers future inspections of that lot. At a Night desk you can buy unregistered coils, which never qualify for papers. Baffles and a quiet hull reduce risk.'],
   ['Customs','black49','Decide before loading','Compare the shared-trip margin with the cost of flying just for the lot. A seizure costs the lot, a fine and standing. Check the bid again on arrival. Buyers can run out of cash.'],
   ['Supply','order53','Turn salvage into machine parts','Open Commercial relations in Market at Hollow Drift. Buying a lot loads real salvage. Head to Arclight and hand it over in the same panel. The estimate includes one day at berth and outbound fuel. Check the return market before flying home.'],
+  ['Captains','assign54','Put the skiff to work','Sign an exclusive agreement and open Assign a captain. Compare the ship’s costs with the guaranteed payment. A costly ship can need more return freight than the market has. Bring a crewed ship to either end of the lane.'],
+  ['Limits','active54','Control the cost of an assignment','Set a departure ceiling, a repair threshold and a 28-day allowance. Leave enough cash to buy the next load. A captain can wait for funds and lose the pickup window. Release on arrival lets the current leg finish.'],
+  ['Results','result54','What did this ship earn?','Open Last assignment. A full tank at the start can hide a loss. The last line prices the missing fuel at the pickup port. In this run five paid returns helped Juniper Vale earn 4,991 GT after fuel replacement.'],
   ['Disputes','claim53','Protect your delivery deadline','Two successful orders can earn exclusive terms. A rival can pay to dispute your paperwork. Let the claim expire, pay for inspection or spend a point of influence. Losing the cargo leaves you responsible for replacing it.'],
   ['Defence','treaty53','Set a guard budget','An industrial ally can send real relief ships to your station. The budget covers the whole treaty. Raising the limit authorizes future launches. Reducing it leaves guards already in flight alone.'],
   ['Loyalty','offer52','Would you match the offer?','A network can pay one of your guard captains to sit out an attack. Open Market → Criminal diplomacy before the due day. Check the takeover odds under Criminal networks. Matching the rival keeps the captain on your side for this attack. The ship still has to survive the fight.'],
@@ -79,7 +82,7 @@ function framePage(id) {
 export function fieldGuide() {
   const gameStyles=fs.readFileSync('style.css','utf8').split('\n').filter(line=>/^\.keel-|^\.deck-bay |^\.fit-icon/.test(line)).join('\n');
   const pages=chapters.map(([label,id,title,text])=>{
-    const folder=id.endsWith('53')?'accords53':id.endsWith('52')?'diplomacy52':id.endsWith('51')?'networks51':id.endsWith('50')?'underground50':id.endsWith('49')?'drydock49':'drydock48';
+    const folder=id.endsWith('54')?'captains54':id.endsWith('53')?'accords53':id.endsWith('52')?'diplomacy52':id.endsWith('51')?'networks51':id.endsWith('50')?'underground50':id.endsWith('49')?'drydock49':'drydock48';
     const bytes=fs.readFileSync('docs/'+folder+'/'+id+'.png').toString('base64');
     return `<article class="page" hidden><h2>${esc(title)}</h2><p>${esc(text)}</p><img class="sheet" src="data:image/png;base64,${bytes}" alt="${esc(label)} reference"></article>`;
   });
