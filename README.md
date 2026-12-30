@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your co-founder share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.7.73**. Open **Bridge → System** and select a planet, moon or belt. Survey locally, collect ore or water and compare frontier sites in the [survey log](docs/BODY-SURVEYS.md). On the **Bridge**, choose **Atlas → Sector → System** to explore a location before committing to travel. [Navigation guide](docs/NAVIGATION.md). In **Market → Commercial relations**, compare a rival’s bid with your own service record. [Freight and renewals](docs/FREIGHT-RIVALS.md) covers bulk lots, return fees and yard sales. In **Crew → The Forge**, open a [breakaway fleet](docs/BREAKAWAYS.md) to inspect each captain, ship and bid. Open **Crew → Ownership & succession** to compare buyouts, divide a fleet or name a successor. [Partnerships and company splits](docs/PARTNERSHIP.md) covers the terms, crew choices and financial risks. [Generations and Legacies](docs/GENERATIONS.md) adds founding relationships, children, rival employment and command reviews. See also the [pilot’s review](docs/PILOT-REVIEW-v3.7.60.md) or [250 changes](docs/CHANGES-v3.7.60.md).
+Current version **v3.7.74**. Send a second ship on an [independent deep survey](docs/DEEP-SURVEYS.md) while flying your own jobs. Decide whether to sell a discovery or keep it for the fleet. Open **Bridge → System** and select a planet, moon or belt. Survey locally, collect ore or water and compare frontier sites in the [survey log](docs/BODY-SURVEYS.md). On the **Bridge**, choose **Atlas → Sector → System** to explore a location before committing to travel. [Navigation guide](docs/NAVIGATION.md). In **Market → Commercial relations**, compare a rival’s bid with your own service record. [Freight and renewals](docs/FREIGHT-RIVALS.md) covers bulk lots, return fees and yard sales. In **Crew → The Forge**, open a [breakaway fleet](docs/BREAKAWAYS.md) to inspect each captain, ship and bid. Open **Crew → Ownership & succession** to compare buyouts, divide a fleet or name a successor. [Partnerships and company splits](docs/PARTNERSHIP.md) covers the terms, crew choices and financial risks. [Generations and Legacies](docs/GENERATIONS.md) adds founding relationships, children, rival employment and command reviews. See also the [pilot’s review](docs/PILOT-REVIEW-v3.7.60.md) or [250 changes](docs/CHANGES-v3.7.60.md).
 
 **Try a working trip.** Use Bridge → Find to open Pilot’s notes. Test a load with a weaker buyer or a delay. In Market, size a ticket with cash set aside for payroll. For a regular supply agreement, try **Fill spare space** in the captain’s limits. Inspect the draft and assign a ship or save limits. Use Crew to compare two people across postings.
 
@@ -313,7 +313,7 @@ You can welcome a child at port. Crew start households of their own over time. C
 
 ## Code layout
 
-`BodySurveys.js` records local expeditions and links to the existing frontier registry. `BodySurveyPanel.js` presents the survey log and flight orders. `SystemChart.js` reads current port services and ship movements. `WorldArt.js` draws the seeded orbital scenery and star fields. `Breakaways.js` manages per-ship accounts and disposals, `Accords.js` awards exclusive contracts, and `ReturnBookings.js` prices reserved return loads.
+`DeepSurveys.js` handles independent scouting, return costs and discovery rights. `DeepSurveyPanel.js` renders orders and reports. `BodySurveys.js` records local expeditions and links to the existing frontier registry. `BodySurveyPanel.js` presents the survey log and flight orders. `SystemChart.js` reads current port services and ship movements. `WorldArt.js` draws the seeded orbital scenery and star fields. `Breakaways.js` manages per-ship accounts and disposals, `Accords.js` awards exclusive contracts, and `ReturnBookings.js` prices reserved return loads.
 
 `src/data/founding.js` defines the opening choices. `Legacies.js` keeps the family register and handles command reviews. `Equity.js` values the business and computes loyalties, `Partnership.js` handles votes, settlements and succession, and `Division.js` transfers assets and staff to Forge operators. `BoardDesk.js` displays the register of shareholders and offers. `Breakaways.js` handles crews, jobs, repairs and expansion. `Forge.js` settles contracts, payroll and ownership payouts. `CrewDepartures.js` places graduates with employers. `LegacyDesk.js` displays the register and Bridge reminders.
 
@@ -399,6 +399,8 @@ Fleet searches and recent costs live in Fleet.js and OperatingAccounts.js. YardC
 ## Changelog
 
 The portable build includes **Flight manual.html**. Inspect the ships, compare hulls and browse illustrated controls without opening a career.
+
+**v3.7.74** adds independent survey teams, rare mineral sales, alien ruins, recovered technology, unsuccessful searches and a flight ledger.
 
 **v3.7.73** adds 507 orbital survey targets across 169 locations with finite deposits, illustrated reports and frontier claims.
 

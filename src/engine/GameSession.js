@@ -110,6 +110,7 @@ import * as Hq from './CompanyHq.js';
 import * as OfficeDesk from './OfficeDesk.js';
 import * as Development from './CompanyDevelopment.js';
 import { staffOf } from './PlanetaryOffice.js';
+import * as Deep from './DeepSurveys.js';
 import * as Bodies from './BodySurveys.js';
 import * as Outpost from './FrontierOutpost.js';
 import * as FrontierFreight from './FrontierFreight.js';
@@ -240,6 +241,7 @@ export default class GameSession {
     this.surveyCharts = SurveyCharts.newSurveyCharts();
     this.uncharted = Uncharted.newUncharted();
     this.bodySurveys = {};
+    this.exploration = Deep.fresh();
     this.outposts = Outpost.newOutposts();
     this.designOffice = DesignOffice.newOffice();
     this.powers = Powers.newPowers();
@@ -570,6 +572,7 @@ export default class GameSession {
     SurveyExpeditions.restoreExpeditions(s, data.surveyCharts?.expeditions);
     s.development = Development.loadDevelopment(s, data.development);
     s.bodySurveys = Bodies.restore(s,data.bodySurveys);
+    s.exploration = Deep.restore(s,data.exploration);
     s.outposts = Outpost.loadOutposts(s, data.outposts, toCrew);
     s.designOffice = DesignOffice.loadOffice(s, data.designOffice);
     s.powers = Powers.loadPowers(s, data.powers);
@@ -683,6 +686,7 @@ export default class GameSession {
       surveyCharts: deepCopy(this.surveyCharts),
       uncharted: deepCopy(this.uncharted),
       bodySurveys: deepCopy(this.bodySurveys),
+      exploration: deepCopy(this.exploration),
       outposts: deepCopy(Outpost.saveOutposts(this.outposts)),
       designOffice: deepCopy(this.designOffice),
       powers: deepCopy(this.powers),
@@ -1154,8 +1158,9 @@ export default class GameSession {
   getSurveyRegionView(region) { return SurveyCharts.surveyRegionView(this, region).map((corridor) => ({
     ...corridor, expedition: SurveyExpeditions.expeditionView(this, corridor, region)
   })); }
-  getSurveyAssignment(shipId) { return SurveyExpeditions.assignment(this, shipId); }
+  getSurveyAssignment(shipId) { return SurveyExpeditions.assignment(this, shipId) ?? (Deep.mission(this,shipId)?'deep-survey':null); }
   getLongRoadView() { return LongRoad.longRoadView(this); }
+  deepSurvey(op,port,body,id) { return this.guard() ?? Deep.action(this,op,port,body,id); }
   surveyBody(op,port,body) { return this.guard() ?? Bodies.act(this,op,port,body); }
   getTerritoryView() { return Uncharted.territoryView(this); }
   getSiteStatements() { return Outpost.siteStatements(this); }
@@ -2870,6 +2875,7 @@ export default class GameSession {
     Tugs.advanceTugs(this);
     Salvage.advanceSearches(this);
     SurveyExpeditions.closeLost(this);
+    Deep.closeDay(this);
     reviewCompanies(this);
     Mining.miningDay(this);
     Outpost.supplyRegionalYards(this);

@@ -50,6 +50,7 @@ import { ITINERARY_LIMIT, pendingStops } from '../engine/DispatchItinerary.js';
 import { planetaryOffice } from './PlanetaryOffice.js';
 import { lockerIcon } from './LockerArt.js';
 import { districtMap, services, landPanel, exhaust } from './DistrictMap.js';
+import { teamLog } from './DeepSurveyPanel.js';
 import { chartable, systemChart, chartIcons } from './SystemChart.js';
 import { chartPosition, colonyHorizon, atlasWorld, atlasSky } from './WorldArt.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
@@ -2885,6 +2886,7 @@ export default class UIController {
           <header class="chart-title"><h3>${this.mapOverview?'Star atlas':esc(orbit?.name??REGIONS[viewRegion].name)}</h3>
             <span>${this.mapOverview?'Select a region to open its sector':orbit?esc(REGIONS[viewRegion].name)+' · select a marker':known?(mapDispatch?'Choose a fleet destination':'Select a stop to preview travel'):'Unconfirmed region'}</span></header>
           ${map}
+          ${teamLog(s,esc)}
           ${!this.mapOverview&&known&&!orbit?`<div class="map-key"><span class="key-home">Your ship</span><span class="key-plan">Route</span><span class="key-cargo">Freight</span><span class="key-gate">Jump gate</span></div>
             <div class="chart-focus"><div><strong>${esc(focus.name)}</strong>
             <small>${focus.id===here.id&&!ship.travelPlan?'You are here · ':''}${focus.wild?'Frontier site':(focus.yard?'Shipyard · ':'')+'Security '+s.securityOf(focus.id)+'/100 · Fuel '+money(s.fuelPriceAt(focus.id))}</small></div>
@@ -5820,7 +5822,7 @@ export default class UIController {
       <h3>Standing orders</h3>
       ${millControls(s,e,select,esc)}
       ${s.fleetTheftRisk(e) ? '<p class="warning">This captain has lost confidence in you, and enough hands side with them to take the ship. Change the captain or reduce their authority before they leave.</p>' : ''}
-      ${survey ? '<p class="subtext">Assigned to a survey expedition. Orders and recall are under Survey leads on the Bridge.</p>' : ''}
+      ${survey==='deep-survey'?'<p class="subtext">Deep survey team · orders and findings under Region map on the Bridge.</p>':survey ? '<p class="subtext">Assigned to a survey expedition. Orders and recall are under Survey leads on the Bridge.</p>' : ''}
       ${mine ? `<p class="subtext">${s.isMiningEscort(e.id) ? 'Escorting' : 'Mining'} <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(regionOf(ORE_FIELDS[mine].port))}">${esc(ORE_FIELDS[mine].name)}</button>.</p>` : ''}
       ${onService ? '<p class="subtext">The scheduled route sets this ship’s work and destination. Staffing, maintenance, and radio orders still apply.</p>' : ''}
       ${onEarnedRoute ? `<p class="subtext">Assigned to <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(regionOf(onEarnedRoute.from))}">${esc(systemById[onEarnedRoute.to].short)} freight</button>.</p>` : ''}

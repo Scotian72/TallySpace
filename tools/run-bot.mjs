@@ -146,6 +146,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
       : flightDeck ? newFlightDeckGame({ ...deckSetup, prepared: true }) : hangar ? newHangarGame(deckSetup) : start === 'derelict'
       ? newDerelictGame({ seed: 1000 + i, difficulty, pacing, tiered: true, friend: { name: 'Juniper Vale', pronouns: 'she', specialty: ship.id } })
       : recovery ? newRecoveryGame({ seed: 1000 + i, shipId: ship.id, difficulty }).game
+        : process.env.BOT_DEEP==='1' ? newFleetCommandGame({seed:1000+i,shipId:ship.id,difficulty,shipCount:2,hulls:['pathfinder']})
         : fullFleets ? newFleetCommandGame({ seed: 1000 + i, shipId: ship.id, difficulty }) : newTestGame({ seed: 1000 + i, shipId: ship.id, difficulty, pacing });
     if (survey) {
       const order = game.fleetCommandAction('survey-expedition', 'start', 'bellows-spur', 'cinder-belt', game.fleet[0].id);
@@ -224,7 +225,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
       game.generateRecruitmentPool();
     }
     const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact, territory, mining: miningWatch ? null : mining,
-      demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseBodies: process.env.BOT_BODIES==='1', exerciseOutpost: outpost, exerciseYard, exerciseStation: station, exerciseColony: colony,
+      demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseDeep:process.env.BOT_DEEP==='1', exerciseBodies: process.env.BOT_BODIES==='1', exerciseOutpost: outpost, exerciseYard, exerciseStation: station, exerciseColony: colony,
       exerciseColonyTrade: colonyTrade,
       exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier), exerciseAcademy:process.env.BOT_ACADEMY==='1', exerciseFamily:process.env.BOT_FAMILY==='1', exercisePursuit:process.env.BOT_PURSUIT==='1', exerciseRecon:process.env.BOT_RECON==='1', exerciseSecurity:process.env.BOT_SECURITY==='1', exerciseMail:process.env.BOT_MAIL==='1', exerciseForge:process.env.BOT_FORGE==='1', releaseOffers:process.env.BOT_RELEASE_OFFERS==='1', exerciseFleetRadio: carrierCommand, ignoreWreck });
     const r = bot.run(days);
@@ -243,6 +244,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
     if(r.security.copies||process.env.BOT_SECURITY==='1')console.log('  Security',JSON.stringify(r.security));
     if(r.mail.delivered||process.env.BOT_MAIL==='1')console.log('  Mail',JSON.stringify(r.mail));
     if(r.ownership.share!==100||r.ownership.handovers||r.ownership.divisions)console.log('  Ownership',JSON.stringify(r.ownership));
+    if(r.deep.searches)console.log('  Deep surveys',JSON.stringify(r.deep));
     if(r.bodySurveys)console.log('  Orbital surveys',r.bodySurveys,'· samples recovered',r.bodySamples);
     if(r.forge.breakawayShips||r.forge.shipsBought)console.log('  Breakaway hulls · active',r.forge.breakawayShips,'purchased',r.forge.shipsBought,'sold',r.forge.shipsSold,'return fees',r.forge.returnFees,'exclusive wins',r.forge.exclusives);
     if(r.forge.started||process.env.BOT_FORGE==='1')console.log('  Forge',JSON.stringify(r.forge));

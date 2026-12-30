@@ -53,7 +53,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseBodies=false, exerciseRecon=false, exercisePursuit=false, exerciseSecurity=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseDeep=false, exerciseBodies=false, exerciseRecon=false, exercisePursuit=false, exerciseSecurity=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.releaseOffers = releaseOffers;
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
@@ -75,6 +75,7 @@ export default class AutoplayBot {
     this.mining = mining;
     this.territory = territory;
     this.exerciseBodies=exerciseBodies;
+    this.exerciseDeep=exerciseDeep;
     this.exerciseOutpost = exerciseOutpost;
     this.exerciseStation = exerciseStation;
     this.exerciseYard = exerciseYard;
@@ -442,6 +443,18 @@ export default class AutoplayBot {
 
   takeActions() {
     const s = this.session;
+    if(this.exerciseDeep){
+      for(const r of Object.values(s.exploration.reports)){
+        if(r.status==='held')this.act('SELL_FIND',s.deepSurvey('sell',r.port,r.body));
+      }
+      for(const entry of s.fleet){
+        if(s.getSurveyAssignment(entry.id))continue;
+        const port=entry.ship.location;
+        const target=['moon','belt','planet'].find(b=>!s.exploration.reports[port+'|'+b]&&
+          !s.exploration.runs.some(r=>r.port===port&&r.body===b));
+        if(target)this.act('DEEP_SURVEY',s.deepSurvey('start',port,target,entry.id));
+      }
+    }
     if(this.exerciseBodies&&!s.ship.travelPlan&&!s.ship.activeContract&&s.ship.fuel>=12){
       const port=s.ship.location;
       const body=['belt','moon','planet'].find(b=>!s.bodySurveys[port+'|'+b]);

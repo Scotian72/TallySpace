@@ -50,6 +50,7 @@ import * as FrontierFreight from './FrontierFreight.js';
 import { recordShip as recordOutpostShipCost } from './FrontierAccounts.js';
 import * as CrewCareer from './CrewCareer.js';
 import { recordSurveyJob } from './SurveyCharts.js';
+import * as Deep from './DeepSurveys.js';
 import * as SurveyExpeditions from './SurveyExpeditions.js';
 import { lanePlaces } from './Course.js';
 import * as Reach from './Reach.js';
@@ -234,6 +235,7 @@ export function spend(s, entry, amount, key, outpostField) {
   Demand.recordFleetCost(s, entry, key, amount);
   Mining.recordFleetCost(s, entry, key, amount);
   SurveyExpeditions.recordCost(s, entry, amount);
+  Deep.track(s,entry,amount,key);
   recordTugCost(s, entry, key, amount);
   recordSalvageCost(s, entry, key, amount);
   recordSide(s, entry.id, key, amount);
@@ -440,6 +442,8 @@ export function fleetStatus(s, entry) {
     ? `Disabled · emergency tow due day ${entry.ship.salvageDisabled.due}` : 'Disabled on the lane · needs an emergency tow' };
   if (entry.rescue&&!fuelKnown(s,entry))return {code:'transit',text:'Awaiting position report'};
   if (entry.rescue) return { code: 'stuck', text: `Distress near ${systemById[entry.rescue.port].short} · waiting for fuel` };
+  const team=Deep.mission(s,entry.id);
+  if(team&&!entry.ship.travelPlan)return {code:team.note?'stuck':'working',text:'Deep survey · '+systemById[team.port].short+' · '+team.body+' · '+(team.note||team.phase)};
   if(Duty.assigned(s,entry)&&!entry.ship.travelPlan)return {code:s.accords.watch.warning?'stuck':'route',text:(s.accords.watch.recovery?'Replacement · ':'Exclusive · ')+s.accords.watch.note};
   if (entry.mill && !entry.ship.travelPlan) return { code:entry.orders.hold?'hold':'working',text:'Processing · '+(entry.orders.hold?'Held · ':'')+entry.mill.note };
   if (entry.ship.activeContract?.backload && entry.ship.travelPlan) {
@@ -1274,6 +1278,7 @@ function fleetDay(s, entry, wasUnderway,desk) {
   Demand.recordFleetCost(s, entry, 'wages', payroll);
   Mining.recordFleetCost(s, entry, 'wages', payroll);
   SurveyExpeditions.recordCost(s, entry, payroll);
+  Deep.track(s,entry,payroll+Watches.wages(ship),'wages');
   recordTugCost(s, entry, 'wages', payroll);
   recordSalvageCost(s, entry, 'wages', payroll);
   recordSide(s, entry.id, 'wages', payroll);
@@ -1302,7 +1307,9 @@ function fleetDay(s, entry, wasUnderway,desk) {
   if (s.rng.next() < wearChance && ship.overhauledDay !== s.day) ship.applyCompartmentDamage(s.rng.pick(['engines', 'lifeSupport', 'sensors', 'reactor']), s.rng.int(1, 3));
   if (docked && maybeStealShip(s, entry)) return;
   if (alongsidePort) handleResignation(s, entry);
-  if (docked) portDay(s, entry, view,desk);
+  const team=Deep.mission(s,entry.id);
+  if(docked&&team)Deep.workDay(s,entry,team);
+  else if (docked) portDay(s, entry, view,desk);
   else if (!justLaunched) travelDay(s, entry, view, mods);
   if (!entry.rescue && !ship.salvageDisabled && !Mining.onMiningConvoy(s, entry) && !s.taskFleetFor(entry.id)?.run?.contact?.fight) maybeFleetCall(s, entry);
 }
@@ -1957,11 +1964,11 @@ function departureFuel(s, entry, view, days, available = Infinity, required = vi
   return { price, required, units: Math.min(want, affordable) };
 }
 
-export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extraCost = 0, reserveDays = 0, requiredFuel = 0, frontier = false, reserveFloor = 0, reservedStores = {} } = {}) {
+export function planFleetLeg(s, entry, to, baseDays, togetherDays = null, { extraCost = 0, reserveDays = 0, requiredFuel = 0, frontier = false, survey = false, reserveFloor = 0, reservedStores = {} } = {}) {
   const { ship } = entry;
   const view = fleetView(s, entry);
   const here = systemById[ship.location];
-  const open = frontier && (Demand.frontierPassage(s, here.id, to) || supplyPassage(s, entry.id, here.id, to)
+  const open = survey ? Reach.laneOpen(s,here.id,to) : frontier && (Demand.frontierPassage(s, here.id, to) || supplyPassage(s, entry.id, here.id, to)
     || FrontierFreight.passage(s, entry.id, here.id, to))
     ? Reach.laneOpen(s, here.id, to,!!haulFor(s,entry.id)) : fleetLaneOpen(s, ship, here.id, to);
   const blocker = workBlocker(s, entry)

@@ -2832,3 +2832,18 @@ button.ops-row:hover {border-color:var(--accent)}
 .landfall{background:#0c2736;border-left:3px solid #52d1bb;padding:.65rem .9rem;margin-top:.6rem}
 .field-data button:enabled,.landfall button:enabled{background:#143b50;border:1px solid #53cece;color:#dcfffa}
 .field-data button:enabled:hover,.landfall button:enabled:hover{background:#205b70}
+
+.deep-log,.deep-orders,.deep-row{margin:.7rem 0;padding:.7rem;background:#101c31;border:1px solid #355574;overflow-wrap:anywhere;line-height:1.45}
+.deep-log,.deep-orders{border-top:3px solid #9b98ff}
+.deep-row{background:#0b1628;border-left:3px solid #54c7b7}
+.deep-log strong,.deep-row strong{color:#ffe194}
+.deep-find{display:flex;align-items:center;gap:.6rem}
+.deep-find svg{flex-shrink:0}
+.deep-row small,.deep-orders small{display:block;color:#b1cce3}
+.deep-row .debit{color:#ff9d85}
+.deep-row .credit{color:#65f4c8}
+.deep-log summary,.deep-orders summary,.deep-row summary{cursor:pointer;color:#b2d9ff;margin:.4rem 0}
+.deep-log details[open]{max-height:27rem;overflow:auto}
+.deep-row .orbit-links button,.deep-log button.orbit-link{min-height:44px;font-weight:bold;background:#14354b;color:#e1fbff;border:1px solid #5598a6}
+.deep-log button.orbit-link{display:block;width:100%;margin:.25rem 0}
+.deep-row .orbit-links button:hover,.deep-log button.orbit-link:hover{background:#235b70}

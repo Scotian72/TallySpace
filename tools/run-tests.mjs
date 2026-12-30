@@ -22972,6 +22972,141 @@ test('BX8 industrial bulk freight funds the parts supplier and respects the farm
 
 import { orbitalScene,atlasSky } from '../src/ui/WorldArt.js';
 import { chartable,neighbours,shipsAt,systemChart,chartIcons } from '../src/ui/SystemChart.js';
+import * as Deep74 from '../src/engine/DeepSurveys.js';
+import { teamLog as teamLog74,teamOrders as teamOrders74 } from '../src/ui/DeepSurveyPanel.js';
+
+const scouts74=(seed=9)=>newFleetCommandGame({seed,shipCount:2,hulls:['pathfinder']});
+function return74(s,port,body,op='start'){
+  const result=s.deepSurvey(op,port,body,'FS-1');
+  assert.ok(result.ok,result.message);
+  for(let i=0;i<25&&s.exploration.runs.length;i++)s.advanceDay();
+  const record=s.exploration.reports[port+'|'+body];
+  assert.ok(record,JSON.stringify(s.exploration.runs));
+  return record;
+}
+test('DSUR1 field team can find nothing and cannot repeat a blank search after reload',()=>{
+  const s=scouts74(123),port=s.ship.location,e=s.fleet[0],before=e.totals.costs;
+  const r=return74(s,port,'moon');
+  assert.equal(r.kind,'empty');
+  assert.equal(r.paid,0);
+  assert.equal(e.totals.costs-before,Deep74.costs(r));
+  assert.ok(r.wages>0&&r.fees>0&&r.adjustment>0);
+  assert.equal(s.bodySurveys[port+'|moon'],undefined);
+  const h=GameSession.fromSave(s.toSave());
+  assert.deepEqual(h.exploration,s.exploration);
+  assert.equal(h.deepSurvey('start',port,'moon',e.id).ok,false);
+  assert.ok(h.surveyBody('crew',port,'moon').ok);
+});
+test('DSUR2 ore rights draw against real board cash once and wait when it is empty',()=>{
+  const s=scouts74(1),port=s.ship.location,region=systemById[port].region;
+  const poor=GameSession.fromSave(s.toSave());
+  const r=return74(s,port,'moon');
+  assert.equal(r.kind,'minerals');
+  assert.equal(r.paid,r.value);
+  assert.equal(Deep74.surveyFund(s,r),90000-r.value);
+  assert.equal(s.deepSurvey('sell',port,'moon').ok,false);
+  poor.deepSurvey('start',port,'moon','FS-1');
+  poor.advanceDay();
+  poor.boardFunds['port:'+region]={balance:0,day:poor.day};
+  poor.advanceDay();
+  const held=poor.exploration.reports[port+'|moon'];
+  assert.equal(held.status,'held');
+  assert.equal(poor.deepSurvey('sell',port,'moon').ok,false);
+  poor.advanceDay();
+  assert.ok(poor.deepSurvey('sell',port,'moon').ok);
+  assert.equal(held.paid,r.paid);
+});
+test('DSUR3 alien records and recovered sensors are mutually exclusive with sale, persist and affect other searches',()=>{
+  const s=scouts74(),port=s.ship.location,e=s.fleet[0];
+  const report=return74(s,port,'moon');
+  assert.equal(report.kind,'tech');
+  const before=Deep74.quote(s,e,port,'planet');
+  const h=GameSession.fromSave(s.toSave());
+  const cash=h.company.cash;
+  assert.ok(h.deepSurvey('sell',port,'moon').ok);
+  assert.equal(h.company.cash,cash+report.value);
+  assert.equal(h.deepSurvey('study',port,'moon').ok,false);
+  assert.ok(s.deepSurvey('study',port,'moon').ok);
+  assert.equal(Deep74.quote(s,e,port,'planet').skill,before.skill+12);
+  assert.equal(return74(s,port,'planet').kind,'ruins');
+  assert.ok(s.deepSurvey('study',port,'planet').ok);
+  const save=GameSession.fromSave(s.toSave());
+  assert.deepEqual(save.exploration,s.exploration);
+  assert.ok(Deep74.signal(save,port,'moon'));
+  assert.equal(save.deepSurvey('sell',port,'planet').ok,false);
+});
+test('DSUR4 actual travel, mid-flight reload, exclusive assignment, and rebase at a neighbouring dock',()=>{
+  const s=scouts74(123),port='arclight-yard',e=s.fleet[0];
+  assert.ok(s.deepSurvey('stay',port,'moon',e.id).ok);
+  assert.equal(s.deepSurvey('start',port,'belt',e.id).ok,false);
+  assert.equal(s.setFleetOrder(e.id,'sendTo','vesta-ring').ok,false);
+  s.advanceDay();
+  assert.equal(e.ship.travelPlan.to,port);
+  const h=GameSession.fromSave(s.toSave());
+  assert.equal(h.getSurveyAssignment(e.id),'deep-survey');
+  for(let i=0;i<15&&h.exploration.runs.length;i++)h.advanceDay();
+  assert.equal(h.fleet[0].ship.location,port);
+  assert.equal(h.ship.location,'new-canaan');
+  assert.equal(h.getSurveyAssignment(e.id),null);
+  assert.equal(h.exploration.reports[port+'|moon'].kind,'ruins');
+});
+test('DSUR5 parallel teams cannot double-book a body, recall preserves incurred costs and prevents a payout',()=>{
+  const s=newFleetCommandGame({seed:123,shipCount:3,hulls:['pathfinder','pathfinder']});
+  const p='arclight-yard';
+  assert.ok(s.deepSurvey('start',p,'belt','FS-1').ok);
+  assert.equal(s.deepSurvey('start',p,'belt','FS-2').ok,false);
+  assert.ok(s.deepSurvey('start',p,'moon','FS-2').ok);
+  s.advanceDay();
+  assert.ok(s.deepSurvey('recall',p,'belt').ok);
+  for(let i=0;i<15&&s.exploration.runs.length;i++)s.advanceDay();
+  assert.equal(s.exploration.returns[0].reason,'recalled');
+  assert.ok(Deep74.costs(s.exploration.returns[0])>0);
+  assert.equal(s.exploration.reports[p+'|belt'],undefined);
+  assert.equal(s.fleet[0].ship.location,'new-canaan');
+  assert.ok(s.exploration.reports[p+'|moon']);
+});
+test('DSUR6 spending limits, hidden regions, lost scouts and malformed records',()=>{
+  const s=scouts74(),e=s.fleet[0],p=s.ship.location,cash=s.company.cash;
+  e.orders.spendLimit=0;
+  assert.equal(s.deepSurvey('start',p,'moon',e.id).ok,false);
+  e.orders.spendLimit=null;
+  assert.equal(s.deepSurvey('start','veil-pivot','moon',e.id).ok,false);
+  assert.equal(s.deepSurvey('start','__proto__','moon',e.id).ok,false);
+  assert.equal(s.company.cash,cash);
+  assert.ok(s.deepSurvey('start',p,'planet',e.id).ok);
+  const data=s.toSave();
+  data.exploration.runs[0].phase='sale';
+  assert.deepEqual(GameSession.fromSave(data).exploration,Deep74.fresh());
+  delete data.exploration;
+  assert.deepEqual(GameSession.fromSave(data).exploration,Deep74.fresh());
+  s.fleet=[];
+  Deep74.closeDay(s);
+  assert.equal(s.exploration.returns[0].reason,'lost');
+  assert.deepEqual(Deep74.problems(s),[]);
+});
+test('DSUR7 frontier orders require the filed crossing and carry fuel home',()=>{
+  const s=scouts74(123),e=s.fleet[0];
+  e.ship.location='slag-hook';
+  s.uncharted.regions['cinder-veil'].charted=s.day;
+  assert.equal(s.deepSurvey('start','veil-pivot','moon',e.id).ok,false);
+  s.surveyCharts.records['veil-drift']={filed:1};
+  assert.equal(s.deepSurvey('stay','veil-pivot','moon',e.id).ok,false);
+  const r=return74(s,'veil-pivot','moon');
+  assert.ok(r.day>5&&e.ship.fuel>=0);
+  assert.equal(e.ship.location,'slag-hook');
+});
+test('DSUR8 dispatch preview preserves random stream and escapes crew and ship names',()=>{
+  const s=scouts74(),e=s.fleet[0],p=s.ship.location,rng=s.rng.state;
+  e.ship.name='<scout>';
+  const panel=teamOrders74(s,systemById[p],'planet',profileEscape);
+  assert.match(panel,/Send team/);
+  assert.doesNotMatch(panel,/<scout>/);
+  assert.equal(s.rng.state,rng);
+  return74(s,p,'moon');
+  assert.match(teamLog74(s,profileEscape),/Sell rights/);
+  assert.doesNotMatch(teamLog74(s,profileEscape),/<scout>/);
+});
+
 import * as Orbital from '../src/engine/BodySurveys.js';
 import {fieldScene} from '../src/ui/WorldArt.js';
 import {OUTPOST_SITES as registry73} from '../src/data/frontierOutpost.js';

@@ -69,7 +69,7 @@ function nextTarget(s, view, corridor, region) {
 
 function startBlocker(s, entry, corridor, region) {
   if (!entry) return 'Choose a company scout.';
-  if (entry.ship.travelPlan || commitments(s, entry) || assignment(s, entry.id)) return 'Dock the ship and finish its current orders first.';
+  if (entry.ship.travelPlan || commitments(s, entry) || s.getSurveyAssignment(entry.id)) return 'Dock the ship and finish its current orders first.';
   if (regionOf(entry.ship.location) !== region) return 'Dispatch the ship to this sector first.';
   return Fleet.workBlocker(s, entry)
     ?? (!canMeasure(s.fleetView(entry)) ? `Needs a fit observer and sensors at ${RULES.sensorFloor}%.` : null)

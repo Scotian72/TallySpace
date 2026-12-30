@@ -26,6 +26,7 @@ import { readProcessing } from '../engine/Processing.js';
 import { MESS_PACKS } from '../data/processing.js';
 import { miningProblems } from '../engine/Mining.js';
 import { expeditionProblems } from '../engine/SurveyExpeditions.js';
+import { problems as deepProblems } from '../engine/DeepSurveys.js';
 import { problems as bodyProblems } from '../engine/BodySurveys.js';
 import { unchartedProblems } from '../engine/Uncharted.js';
 import { outpostProblems } from '../engine/FrontierOutpost.js';
@@ -197,7 +198,7 @@ export function runInvariantChecks(ctx) {
     failures.push(...chainProblems(session), ...specialistProblems(session));
     failures.push(...fleetCommandProblems(session));
     failures.push(...assistanceProblems(session), ...publicDistressProblems(session));
-    failures.push(...recoveryProblems(session), ...debtProblems(session), ...pursuitProblems(session), ...fittingProblems(session), ...miningProblems(session), ...industryProblems(session), ...businessProblems(session), ...expeditionProblems(session), ...unchartedProblems(session), ...bodyProblems(session), ...wageProblems(session));
+    failures.push(...recoveryProblems(session), ...debtProblems(session), ...pursuitProblems(session), ...fittingProblems(session), ...miningProblems(session), ...industryProblems(session), ...businessProblems(session), ...expeditionProblems(session), ...unchartedProblems(session), ...bodyProblems(session), ...deepProblems(session), ...wageProblems(session));
     failures.push(...hangarProblems(session), ...watchProblems(session.ship));
     for (const entry of session.fleet) {
       failures.push(...watchProblems(entry.ship));

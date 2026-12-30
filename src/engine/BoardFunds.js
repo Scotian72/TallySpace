@@ -21,6 +21,14 @@ function balance(s,key) {
 }
 export const regionalCash=(s,region)=>balance(s,'port:'+region);
 
+// A deep survey competes for the same regional funds as public work.
+export function payDiscovery(s,region,price){
+  const cash=regionalCash(s,region);
+  if(!Number.isSafeInteger(price)||price<=0||cash<price)return false;
+  s.boardFunds['port:'+region]={balance:cash-price,day:s.day};
+  return true;
+}
+
 export function quote(s, c, view = s) {
   const mill=!!c?.depot||c?.id?.startsWith?.('POST-')||c?.id?.startsWith?.('MP-')||c?.id?.startsWith?.('FG-');
   if (!mill && (!s.setupChoices?.tiered || !/^CT-\d+$/.test(c?.id) || c.commission)) return null;

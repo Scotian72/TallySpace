@@ -59,7 +59,7 @@ export function problems(s){
   return Object.entries(s.bodySurveys).filter(([k,r])=>!check(s,r,k)).map(([k])=>'Invalid orbital survey '+k);
 }
 const yieldOf=(g,r)=>g.base+(g.rich?6:0)+Math.floor(r.skill/12)+(r.method==='probe'?3:0);
-function leadFor(s){
+export function leadFor(s){
   return s.activeCrew().map(c=>({c,skill:Math.round(effective(c,'research')*.7+effective(c,'navigation')*.3)}))
     .sort((a,b)=>b.skill-a.skill)[0];
 }

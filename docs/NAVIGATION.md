@@ -1,4 +1,4 @@
-# Reading the Bridge charts · v3.7.73
+# Reading the Bridge charts · v3.7.74
 
 Start on **Bridge → Region map**. Selecting a spot previews a trip. The ship stays where it is until you confirm travel or give orders. **My ship** returns to your sector, **Find** searches the charts and **Route** opens the destination search.
 
@@ -14,6 +14,7 @@ Start on **Bridge → Region map**. Selecting a spot previews a trip. The ship s
 - **Ships** lists company vessels here and on approach or departure. Cyan is the flagship. Gold marks other company ships. Positions are schematic and update as voyage days pass. Up to six markers are drawn, with every matching vessel on the list.
 - **Planet**, **Moon** and **Belt** open [local surveys](BODY-SURVEYS.md). Only labelled bodies accept flight orders. **Survey log** reopens reports from every visited region.
 - **Belt** also links registered ore fields to their refineries. Industrial-scale mining uses its existing claims.
+- **Independent deep survey** sends a second ship to search the selected body. Check **Expeditions** under the map to recall a team or review and [sell or study discoveries](DEEP-SURVEYS.md).
 - **Lanes** lists confirmed neighbouring locations and restrictions. Opening a neighbour changes the view. All travel costs and plans still originate from the actual ship.
 
 ## Implementation and checks

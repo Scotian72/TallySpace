@@ -267,6 +267,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.7.56 | [Relief ships](SUPPLY-COVER.md) | Cover one pickup during an overhaul, fund another company or try to make the window yourself. |
 | v3.7.57 | [Supply negotiations](RENEGOTIATION.md) | Weigh rates, fuel and collection time against the buyer’s cash and a competing carrier. |
 | v3.7.58 | [HQ replacement work](ROUTE-RECOVERY.md) | Set limits before a buyer leaves. Find other funded work and measure the cost of recovery. |
+| v3.7.74 | [Deep surveys](DEEP-SURVEYS.md) | Decide where to send staffed scouts, what discoveries to sell and when to move the team. |
 | v3.7.73 | [Orbital surveys](BODY-SURVEYS.md) | Explore planets, moons and belts, recover resources and locate frontier building sites. |
 | v3.7.72 | [Bridge navigation](NAVIGATION.md) | Browse regions, individual stops, local traffic and station services before departure. |
 | v3.7.71 | [Freight and renewals](FREIGHT-RIVALS.md) | See a breakaway win your supply contract, deliver its orders or sell an idle auxiliary. |
