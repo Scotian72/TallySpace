@@ -6,7 +6,7 @@ const support = { light: 3, medium: 4, heavy: 5, ferry: 3, tender: 4, flight: 6,
 const loads = {
   bridge: { standard: 0, isolated: 2, citadel: 3, charts: 2, command: 5, other: 0 },
   drive: { economy: 3, standard: 5, sprint: 8, other: 5 },
-  hold: { expanded: 1, coldchain: 2, other: 0 },
+  hold: { bonded:2, baffled:4, expanded: 1, coldchain: 2, other: 0 },
   armor: { reactive: 4, other: 0 },
   sensors: { basic: 1, nav: 2, passive: 2, array: 4, other: 3 },
   hardpoints: { none: 0, light: 2, heavy: 4, rail: 7, missiles: 3, needle: 5, rackBank: 4, screen: 4, pulse: 8, other: 2 },

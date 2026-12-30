@@ -93,6 +93,30 @@ function watchPortrait({crew,sp,seed,size,age,skin,shade,hair,uniform,trim,suit,
   if(backdrop===2){box(frameColor,[1,6,30,2],[3,8,26,2],[5,10,22,2]);box('#22324c',[1,20,30,5]);}
   if(backdrop===3)for(let i=0;i<6;i++)box(frameColor,[1+i*5,1,2,23]);
   box(mix(uniform,cloud,.41),[3,21,1,2],[3,24],[28,17,1,3],[28,22]);
+  // Department scenery lives behind the face, including alien crests.
+  if(crew.post==='pilot'||crew.post==='navigator'){
+    box('#07142a',[2,3,28,16]);
+    for(let j=0;j<14;j++)box(j%3?frameColor:cloud,[3+(seed%13+13*j)%26,4+(j*5+seed%11)%14]);
+    box('#486882',[3,3,2,17],[27,3,2,17],[5,16,22,2]);
+    box(blue,[5,17,3],[24,17,2]);
+  }else if(crew.post==='medic'||crew.post==='rescue'){
+    box('#32566b',[2,4,28,13]);box(ink,[3,6,26,10]);
+    box('#58e3be',[3,12,2],[5,9,1,4],[6,11,1,3],[7,12,20],[27,8,1,5],[28,11,1,4]);
+  }else if(crew.post==='engineer'||crew.post==='quartermaster'){
+    for(const x of [2,26]){
+      box(ink,[x,4,4,18]);box('#526070',[x+1,4,2,17]);
+      for(const y of [6,13,20])box('#d9874d',[x,y,4,2]);
+    }
+  }else if(crew.post==='science'||crew.post==='signals'){
+    box('#1a2647',[2,4,28,14]);
+    for(const x of [3,26])for(let y=5;y<17;y+=3)box(y%2?'#82dde1':'#988adc',[x,y,1+(seed+y)%4]);
+  }
+  if(crew.broker){
+    box('#1a152d',[1,4,30,14]);
+    for(const x of [2,25])for(let y=6;y<=16;y+=4){
+      box('#574662',[x,y,5,3]);box(crew.broker==='night'?'#ca89f6':gold,[x+1,y,2]);
+    }
+  }
   box('#739aae',[2,2,4],[2,3,1,2],[26,2,4],[29,3,1,2]);
   rects.push(flip ? '<g transform="translate(32 0) scale(-1 1)">' : '<g>');
   // Flight jacket, raised collar and harness.
@@ -247,6 +271,14 @@ function watchPortrait({crew,sp,seed,size,age,skin,shade,hair,uniform,trim,suit,
   if(crew.post==='science')box('#c9b5ff',[6,27,4],[7,26,2],[7,28,2],[6,29,4]);
   if(crew.post==='executive')box(gold,[5,29,4],[24,28,4]);
   if(crew.post==='quartermaster'||crew.post==='steward')box(uniform,[12,28,9],[14,29,5],[15,30,3]);
+  if(crew.post==='pilot'){
+    box(ink,[4,26,7,5],[24,25,5,6]);box('#c55f31',[5,27,5,3],[25,26,3,4]);
+    box('#ffb25a',[6,27,4],[26,26,2]);box(blue,[6,29],[8,29]);
+  }
+  if(crew.post==='signals'){
+    box(ink,[6,5,1,7],[4,9,2,5]);box(blue,[6,5],[4,9]);
+    box(gold,[7,28,1,2],[9,27,1,3],[11,26,1,4]);
+  }
   if(crew.isCaptain)box(gold,[4,29,5],[4,31,5],[24,28,4]);
   if(suit){
     if(suit.injury && suit.injury<1){box(ink,[2,28,4,4],[26,27,4,5]);box(trim,[3,28,2,3],[27,27,2,4]);}
@@ -261,6 +293,18 @@ function watchPortrait({crew,sp,seed,size,age,skin,shade,hair,uniform,trim,suit,
     const start=kit.icon==='visor'?11:19;
     box(ink,[start,13,25-start,4]);box('#2e6480',[start+1,14,23-start,2]);
     box(kit.price?blue:'#efa4ff',[start+1,14,23-start],[start+2,15]);
+  }
+  if(suit?.icon==='rig'){
+    box(ink,[3,25,7,7],[23,24,6,8]);box('#ef863e',[4,26,5,5],[24,25,4,6]);
+    box(gold,[4,27,5],[24,26,4]);box(cloud,[4,29,5],[24,28,4]);
+  }
+  if(kit?.icon==='loupe'){
+    box(ink,[18,11,9,7],[25,13,4,3]);box('#397a94',[19,12,7,5]);box(blue,[20,12,4,4]);box(cloud,[20,12,2]);
+  }
+  if(kit?.icon==='punch'){box(ink,[18,25,6,7]);box(gold,[19,26,4,5]);box('#ca5246',[20,28,2,2]);}
+  if(crew.broker){
+    box(ink,[3,24,7,5],[23,24,6,5]);box(crew.broker==='night'?'#bc93ff':gold,[4,25,5,3],[24,25,4,3]);
+    box(cloud,[4,26,3],[24,26,3]);box(ink,[5,11,3,7],[6,18,4,2]);box(blue,[6,12,1,4]);
   }
   if(crew.injuredDays>0){box(cloud,[16,9,6,2]);box('#d55144',[19,9,1,2]);}
   rects.push('</g>');
@@ -278,7 +322,7 @@ export function avatar(crew, size = 56, age = null) {
   const kit = equipmentOf(crew,'kit');
   const suit = equipmentOf(crew,'suit');
   const trim = suit ? (suit.price ? '#e4b564' : '#cba8ff') : '#8be3fb';
-  const uniform = ({ negotiator:'#9ecc69',rescue:'#f6a358',boarding:'#ce7070',science:'#ae87ed',signals:'#64cad6',executive:'#ffe097',quartermaster:'#ef8958',steward:'#9ed9c2',pilot:'#63a2ed', tactical:'#cf645e', security:'#cf645e', medic:'#3abcb3', engineer:'#e99437', navigator:'#a78bfa' })[crew.post ?? crew.rolePreference] ?? ROLE_COLOR[crew.rolePreference] ?? ROLE_COLOR.generalist;
+  const uniform = crew.broker ? ['#e79356','#8fb2ef','#69bcac','#b999dc','#c27a81'][(seed>>>11)%5] : ({ negotiator:'#9ecc69',rescue:'#f6a358',boarding:'#ce7070',science:'#ae87ed',signals:'#64cad6',executive:'#ffe097',quartermaster:'#ef8958',steward:'#9ed9c2',pilot:'#63a2ed', tactical:'#cf645e', security:'#cf645e', medic:'#3abcb3', engineer:'#e99437', navigator:'#a78bfa' })[crew.post ?? crew.rolePreference] ?? ROLE_COLOR[crew.rolePreference] ?? ROLE_COLOR.generalist;
   return watchPortrait({crew,sp,seed,size,age,skin,shade,hair,uniform,trim,suit,kit,specialty});
 }
 
@@ -544,6 +588,8 @@ const FRAME_LOOK = {
   relief: { len: 181, h: 41, trim: '#e2bac1', feature: 'cabins', outline: [[0,-20],[18,-50],[54,-50],[65,-29],[91,-29],[100,-22],[100,35],[85,50],[36,50],[23,30],[6,31],[0,13]] },
   picket: { len: 172, h: 34, trim: '#c0ad78', feature: 'spine', outline: [[0,-20],[27,-26],[44,-47],[80,-50],[98,-44],[100,-21],[100,21],[87,50],[68,50],[48,25],[16,24],[0,9]] },
   tractor: { len: 146, h: 43, trim: '#dfaa69', feature: 'tug', outline: [[0,-35],[24,-50],[45,-50],[58,-19],[73,-19],[82,-44],[100,-45],[100,42],[78,49],[62,25],[41,25],[34,49],[9,45],[0,21]] },
+  sprat: { len:132,h:28,trim:'#dc84ff',feature:'spine',outline:[[0,-18],[8,-42],[39,-42],[53,-23],[76,-34],[100,-5],[100,11],[76,32],[49,40],[15,43],[0,12]] },
+  lantern: {len:211,h:41,trim:'#60e4b3',feature:'cargo',outline:[[0,-19],[18,-30],[34,-48],[76,-48],[85,-31],[100,-23],[100,21],[81,34],[67,49],[21,46],[5,29],[0,17]]},
   leeguard: { len: 169, h: 37, trim: '#79b8a2', feature: 'spine', outline: [[0,-12],[17,-27],[35,-27],[48,-50],[87,-50],[100,-29],[100,29],[93,49],[47,50],[30,32],[11,26],[0,12]] },
   petrel: { len: 214, h: 46, trim: '#bbb58a', feature: 'deck', outline: [[0,-14],[12,-34],[28,-43],[47,-43],[54,-50],[80,-50],[86,-34],[100,-30],[100,32],[84,50],[42,50],[30,40],[10,34],[0,16]] }
 };

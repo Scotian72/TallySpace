@@ -15,6 +15,9 @@ export const EQUIPMENT = {
   iris:     { name: 'Kiln diagnostic iris', slot: 'kit', sale: 13400, skill: 'engineering', bonus: 13, penalty: 'navigation', icon: 'meter' },
   kestrel:  { name: 'Gunnery predictor', slot: 'kit', sale: 14100, skill: 'tactical', bonus: 13, penalty: 'engineering', icon: 'visor' },
   rescue:   { name: 'Rescue exosuit', slot: 'suit', sale: 16500, injury: 0.5, fatigue: 1.12, icon: 'suit' },
+  seals:    { name: 'Registry punch', slot: 'kit', price: 3250, sale: 1250, skill: 'command', bonus: 3, icon: 'punch', extra: '10% lower bonded duties' },
+  glass:    { name: 'Dockside loupe', slot: 'kit', price: 4800, sale: 1900, skill: 'engineering', bonus: 4, icon: 'loupe', extra: '5% off broker purchases' },
+  rig:      { name: 'Cargo rigger suit', slot: 'suit', price: 4350, sale: 1700, injury: 0.92, fatigue: 0.91, icon: 'rig' },
   frame:    { name: 'Pilgrim walking frame', slot: 'suit', sale: 15200, injury: 1.15, fatigue: 0.73, icon: 'suit' }
 };
 

@@ -98,6 +98,16 @@ export const FRAMES = {
     output: 23, hotel: 3, price: 136000, buildDays: 15, layout: 'old-cutter', length: 146,
     minCrew: 2, optimalCrew: 3, maxCrew: 6, utilitySlots: 3, fuelCapacity: 97, dailyFuel: 3, cargoCapacity: 90, contractScale: 0.93
   },
+  sprat: {
+    id: 'sprat', name: 'Nightjar courier', yard: 'penny-ferry', blurb: 'Oversized thrust pods and little room for freight. Quiet registry reduces inspection risk by 4 points.',
+    output: 19, hotel: 3, price: 143000, buildDays: 16, layout: 'old-cutter', length: 132,
+    minCrew: 2, optimalCrew: 3, maxCrew: 5, utilitySlots: 2, fuelCapacity: 96, dailyFuel: 2, cargoCapacity: 48, contractScale: 0.74
+  },
+  lantern: {
+    id: 'lantern', name: 'Lamplighter dispensary', yard: 'arclight-yard', blurb: 'A traveling pharmacy with six insulated tanks. Its clinic charter halves duty on medical lots.',
+    output: 25, hotel: 5, price: 221000, buildDays: 26, layout: 'old-corvette', length: 211,
+    minCrew: 5, optimalCrew: 10, maxCrew: 14, utilitySlots: 4, fuelCapacity: 148, dailyFuel: 5, cargoCapacity: 132, contractScale: 1.25
+  },
   leeguard: {
     id: 'leeguard', name: 'Breakwater guard frame', yard: 'breakwater-hook', blurb: 'A convoy cutter with a wide reactor bay and shallow stores.',
     output: 30, hotel: 4, price: 174000, buildDays: 20, layout: 'old-corvette', length: 169,
@@ -145,7 +155,9 @@ export const COMPONENTS = {
       expanded: { name: 'Expanded hold', price: 26000, effects: { cargo: 80, speedMult: 0.97 }, blurb: '+80 cargo (freight and salvage pay more), a little slower.' },
       coldchain: { name: 'Insulated clinic hold', yard: 'penny-ferry', price: 24000, effects: { cargo: -15, 'success_Emergency Delivery': 10 }, blurb: '+10% emergency delivery success. Insulation takes 15 cargo space.' },
       cabins: { name: 'Passenger cabins', price: 22000, effects: { cargo: -40, success_Passenger: 8 }, blurb: '+8% passenger success, less cargo.' },
-      ...OUTER_SHIP_PARTS.hold
+      ...OUTER_SHIP_PARTS.hold,
+      bonded: { name:'Customs vault',price:19500,effects:{cargo:-12},blurb:'Cuts bonded duties by 40% with power and a sound cargo bay. Costs 12 hold space.' },
+      baffled: { name:'Baffled lockers',price:32800,effects:{cargo:-24},blurb:'Reduces inspection risk by 9 points. Needs power and 50% bay condition. Costs 24 hold space.' }
     }
   },
   armor: {

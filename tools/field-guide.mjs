@@ -22,17 +22,20 @@ const chapters = [
   ['Design','dock390','Compare before committing','At the yard, choose a frame and press a mount. Check power and fitting limits as well as price. Keep up to three drafts with your save. Compare them on local contracts. Signing an order costs a deposit.'],
   ['Refit','service390','Work on an existing ship','Select a fitted component and check how long the work takes. A preview is free. Booking a refit ties up the ship and costs money.'],
   ['Flight deck','wing390','Bring the pilot home','Check the fuel forecast for finishing a sortie and compare it with Recall now. A fighter still needs fuel for the journey home.'],
+  ['Trade','brokers49','Trade under seal','In Market, put a small sealed lot alongside paid freight. Paying duty covers future inspections of that lot. At a Night desk you can buy unregistered coils, which never qualify for papers. Baffles and a quiet hull reduce risk.'],
+  ['Customs','black49','Decide before loading','Compare the shared-trip margin with the cost of flying just for the lot. A seizure costs the lot, a fine and standing. Check the bid again on arrival. Buyers can run out of cash.'],
   ['Colony','watch390','Keep the landing shuttle flying','Check orbit, land and confirmed inbound loads separately. Reserve fuel for the shuttle if necessary. Guards may have to stand down. A willing buyer can only pay you for goods delivered.'],
-  ['Crew','people48','The watch roster','Examples of crew portraits at different ages, with different assignments, equipment, fatigue and morale.'],
-  ['Kit','locker48','Personal equipment and supplies','Issue equipment in the company locker. Salvage can turn up unusual gear. The bottom row shows the supplies in the colony watch.'],
-  ['Systems','systems48','Nine equipment bays','These parts go into the main design. Installation still depends on the hull, available power, yard and clearance.'],
+  ['Crew','people49','The watch roster','Examples of crew portraits at different ages, with different assignments, equipment, fatigue and morale.'],
+  ['Kit','locker49','Personal equipment and supplies','Issue equipment in the company locker. Salvage can turn up unusual gear. The last two rows show supplies and trade goods.'],
+  ['Systems','systems49','Nine equipment bays','These parts go into the main design. Installation still depends on the hull, available power, yard and clearance.'],
   ['Utilities','utilities48','Add-on modules','Check available utility slots before buying. Some local options are only sold by a particular yard.']
 ];
 
 function framePage(id) {
   const f=FRAMES[id];
   const example=Object.values(SHIP_CLASSES).find(item=>item.design.frame===id);
-  const d=normalizeDesign(example?.design??{frame:id});
+  const hold={sprat:'baffled',lantern:'bonded'}[id];
+  const d=normalizeDesign(hold?{frame:id,hold}:example?.design??{frame:id});
   const stats=designStats(d), watch=COMPLEMENTS[id];
   const inventory={'Fuel capacity':stats.fuelCapacity,'Racks':stats.fit.racks,'Missiles':stats.missileCapacity,'Drones':stats.droneCapacity,'Probes':stats.probeCapacity,'Power left':stats.power.margin};
   const ratings={...inventory,Cargo:stats.cargoTotal,Bunks:stats.maxCrew,'Speed %':Math.round(stats.speed*100),'Min. crew':stats.minCrew,'Watch staff':watch?watch.service+watch.deck:0,'Fit left':stats.fit.capacity-stats.fit.used};
@@ -64,7 +67,8 @@ function framePage(id) {
 export function fieldGuide() {
   const gameStyles=fs.readFileSync('style.css','utf8').split('\n').filter(line=>/^\.keel-|^\.deck-bay |^\.fit-icon/.test(line)).join('\n');
   const pages=chapters.map(([label,id,title,text])=>{
-    const bytes=fs.readFileSync('docs/drydock48/'+id+'.png').toString('base64');
+    const folder=id.endsWith('49')?'drydock49':'drydock48';
+    const bytes=fs.readFileSync('docs/'+folder+'/'+id+'.png').toString('base64');
     return `<article class="page" hidden><h2>${esc(title)}</h2><p>${esc(text)}</p><img class="sheet" src="data:image/png;base64,${bytes}" alt="${esc(label)} reference"></article>`;
   });
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

@@ -1,0 +1,57 @@
+[
+  {
+    "good": "medicine",
+    "action": "declare",
+    "trials": 30,
+    "stops": {
+      "complete": 27,
+      "voyage failed": 2,
+      "interrupted": 1
+    },
+    "legs": 171,
+    "paid": 171,
+    "firstRisk": 0,
+    "lastRisk": 0,
+    "averageHeat": 0,
+    "averageCashChange": -2324,
+    "ahead": 3
+  },
+  {
+    "good": "medicine",
+    "action": "buy",
+    "trials": 30,
+    "stops": {
+      "complete": 24,
+      "voyage failed": 2,
+      "fuel short": 3,
+      "interrupted": 1
+    },
+    "legs": 167,
+    "paid": 139,
+    "firstRisk": 7,
+    "lastRisk": 17,
+    "averageHeat": 17,
+    "averageCashChange": -3664,
+    "ahead": 9
+  },
+  {
+    "good": "arms",
+    "action": "buy",
+    "trials": 30,
+    "stops": {
+      "complete": 14,
+      "fuel short": 4,
+      "voyage failed": 2,
+      "Insufficient cash.": 5,
+      "unsold": 4,
+      "interrupted": 1
+    },
+    "legs": 156,
+    "paid": 87,
+    "firstRisk": 19,
+    "lastRisk": 50,
+    "averageHeat": 67,
+    "averageCashChange": -7783,
+    "ahead": 6
+  }
+]

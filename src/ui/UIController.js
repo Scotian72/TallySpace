@@ -74,6 +74,7 @@ import { avatar, icon, sectorMap, smallCraftProfile, shipSchematic, shipProfile,
 import { FRAMES, COMPONENTS, COMPONENT_SLOTS, SHIP_CLASSES, SHIPYARD_RULES, FLEET_RULES } from '../data/shipyard.js';
 import { designYardBlocker, hullClearance } from '../engine/Shipyard.js';
 import { renderAssets } from './AssetsPanel.js';
+import { brokerPanel,cargoNotice } from './BrokerUI.js';
 import { breakEven } from '../engine/FrontierAccounts.js';
 import { COLONY_RULES as landingRules } from '../data/frontierColony.js';
 import { designOfficePanel, officeCommand, officeDraft } from './DesignOfficePanel.js';
@@ -1090,6 +1091,12 @@ export default class UIController {
       this.el(action)?.focus({preventScroll:true});
       return;
     }
+    if(action==='broker-select'){
+      this.brokerGood=arg;
+      this.renderMarket(this.renderedSession);
+      this.el('broker-desk')?.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+      return;
+    }
     if (action === 'commission-filter') {
       this.commissionFilter = arg;
       this.onAction('render');
@@ -1316,6 +1323,7 @@ export default class UIController {
   render(s) {
     if (s !== this.renderedSession) {
       this.officeDraft = officeDraft();
+      this.brokerGood=null;
       this.contractLeads.clear();
       this.workFilter='all';this.workSort='daily';
       this.dockUndo=[];
@@ -2717,6 +2725,7 @@ export default class UIController {
     </section>` : '';
     const recent = s.company.eventLog.slice(0, 8).map((line) => `<li>${esc(line)}</li>`).join('');
     this.el('panel-bridge').innerHTML = `
+      ${cargoNotice(s,esc)}
       ${s.comms.enabled || s.fleet.length || s.outposts.project ? `<nav class="controls ops-links" aria-label="Bridge sections">
         ${mailShortcut(s,esc)}
         <button class="btn-secondary" data-action="hq-jump" data-arg="bridge-navigation">Region map ↓</button>
@@ -5950,6 +5959,7 @@ export default class UIController {
     const st = v.stats;
     const fillPct = v.capacity ? (v.used / v.capacity) * 100 : 0;
     this.el('panel-market').innerHTML = `
+      ${brokerPanel(s,this.brokerGood,this.el('broker-desk')?.open,esc)}
       ${processingPanel(s,esc,id=>this.el(id)?.open)}
       ${this.industryPanel(s)}
       ${s.getMiningCargo() ? this.miningPanel(s, s.region, true) || '<p class="panel">Your assayed ore has a buyer in the region where you mined it.</p>' : ''}
@@ -5962,7 +5972,7 @@ export default class UIController {
           <b>${v.used} / ${v.capacity}</b>
           <span class="subtext">${v.reserved ? `${v.reserved} kept for the cargo job · ` : ''}${v.free} free</span>
         </div>
-        <p class="subtext">${v.spotGood ? 'The lab buys parts from its operating budget when there is room in its stores. Keep enough aboard for your return.' : `Buy where a thing is made, sell where it's needed. Large trades move prices. Cargo jobs need ${Math.round(TRADE_RULES.freightNeedsFree * 100)}% of the hold empty.`}${s.hasIllegalGoods() ? ' <strong class="bad">Arms aboard: customs at high-security stations, and Patrol checkpoints, will seize them.</strong>' : ''}</p>
+        <p class="subtext">${v.spotGood ? 'The lab buys parts from its operating budget when there is room in its stores. Keep enough aboard for your return.' : `Buy where a thing is made, sell where it's needed. Large trades move prices. Cargo jobs need ${Math.round(TRADE_RULES.freightNeedsFree * 100)}% of the hold empty.`}${s.hasIllegalGoods() ? ' <strong class="bad">Unlicensed cargo aboard. Port inspections and Patrol checkpoints can seize it.</strong>' : ''}</p>
         <div class="table-wrap"><table class="ledger mk-table"><thead><tr><th>Goods</th><th>Buy</th><th>Sell</th><th>Aboard</th><th>Best price you know</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       </div>
       <div class="panel">

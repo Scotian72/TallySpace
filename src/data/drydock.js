@@ -17,6 +17,8 @@ export const KEELS = {
   relief:   [ 96,154,19, 35, 79,120,163,208,'f97868'],
   picket:   [ 73,137,18, 32, 71,110,154,203,'a4ca75'],
   tractor:  [ 89,152,20, 46, 81,116,156,195,'f4c04e'],
+  sprat:    [ 76,142,18, 32, 70,111,153,195,'dc84ff'],
+  lantern:  [ 83,164,21, 33, 74,116,159,207,'60e4b3'],
   leeguard: [ 70,158,19, 36, 73,114,161,206,'ff9366']
 };
 export const BAYS = ['drive','reactor','hold','bridge','sensors','mission','quarters','hardpoints','armor'];

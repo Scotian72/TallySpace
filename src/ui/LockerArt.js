@@ -26,7 +26,28 @@ function plate(id){
   const rim=rare?gold:silver, body=rare?orange:steel, dark=rare?brown:edge;
   const led=rare?pink:cyan, glass=rare?purple:blue;
   paint(ink,[4,17,13,2]);
-  if(id==='slate'||id==='relay'){
+  if(id==='seals'){
+    bevel(2,13,16,5,silver,steel,edge);bevel(3,4,5,11,silver,edge,shade);
+    bevel(4,3,13,5,gold,orange,brown);bevel(10,7,5,5,steel,silver,edge);
+    paint(red,[9,11,7,2]);paint(white,[8,14,8]);paint(mint,[5,9,1,3]);
+  }else if(id==='glass'){
+    bevel(2,12,9,6,steel,edge,shade);bevel(5,4,12,12,silver,edge,ink);
+    bevel(7,2,8,16,silver,steel,edge);bevel(3,6,16,8,steel,edge,ink);
+    bevel(6,5,10,10,blue,ink,shade);paint(cyan,[8,7,6,5],[9,12,4]);paint(white,[9,7,3],[8,8,2,2]);
+  }else if(id==='rig'){
+    bevel(4,1,12,15,silver,edge,ink);bevel(7,1,6,6,orange,ink,brown);
+    for(const x of [2,13]){bevel(x,4,5,14,gold,brown,ink);paint(orange,[x+1,6,3,4]);}
+    paint(steel,[4,12,12,2]);paint(cyan,[8,11,4,3]);paint(ink,[9,12,2]);
+  }else if(id==='luxuries'){
+    bevel(1,7,18,11,gold,brown,ink);
+    for(const x of [3,8,13]){bevel(x,4,5,10,silver,purple,shade);paint(gold,[x+1,2,3,3],[x+1,9,3,2]);}
+    paint(orange,[2,13,16,2]);
+  }else if(id==='arms'){
+    bevel(1,5,18,12,steel,shade,ink);paint(red,[3,6,2,9],[15,6,2,9]);paint(gold,[10,6,3,2],[8,8,3,2],[7,10,6,2],[9,12,2,2],[8,14,2]);
+  }else if(id==='ore'||id==='salvage'){
+    if(id==='ore'){for(const [x,y] of [[2,9],[7,3],[11,10]]){bevel(x,y,7,8,orange,edge,shade);paint(brown,[x+2,y+2,2,3]);}}
+    else {bevel(2,3,16,14,silver,edge,shade);for(const x of [4,8,12])bevel(x,5,4,9,mint,blue,ink);}
+  }else if(id==='slate'||id==='relay'){
     if(rare){
       paint(steel,[13,1,1,6],[16,3,1,6]);paint(pink,[13,1],[16,3]);
       bevel(12,6,7,10,rim,body,dark);

@@ -23,6 +23,8 @@ const profiles = {
   relief:  [15,16,27,22,66,22,82,31,167,31,180,22,213,22,230,15,235,7],
   picket:  [16,10,19,23,44,23,60,32,90,32,104,16,125,31,151,31,158,15,199,13,219,9,237,2],
   tractor: [30,18,46,27,67,27,77,34,100,34,105,19,134,19,140,35,170,35,180,20,203,20,211,13],
+  sprat: [16,11,24,22,48,22,61,30,89,30,106,14,117,14,129,30,155,30,162,18,205,13,231,3],
+  lantern:[12,14,28,28,55,28,70,36,96,36,110,17,137,17,150,33,178,33,197,21,218,20,232,12,232,6],
   leeguard:[16,14,23,25,60,32,84,32,101,26,111,19,132,19,147,31,169,31,190,24,216,17,234,9]
 };
 const ink='101825',jet='68d6fc',glass='8ce2ee',dark='303e51',mid='60758a',metal='8ca2ad',white='ced9d7',copper='bd7245';
@@ -211,6 +213,7 @@ function image(frame) {
     petrel:[49,42,78,9,'bay'],cruiser:[59,44,101,9,'bay'],line:[42,43,168,10,'rail'],
     charter:[48,47,113,9,'cabin'],carrier:[20,49,206,12,'bay'],bulk:[36,48,162,12,'cargo'],
     packet:[53,36,83,8,'cargo'],relief:[68,41,113,10,'cabin'],picket:[49,39,55,6,'rail'],
+    sprat:[24,39,93,6,'tank'],lantern:[42,45,139,10,'cargo'],
     tractor:[82,45,129,7,'rail'],leeguard:[103,39,82,8,'rail']
   };
   const [x,y,len,t,kind]=equipment[frame];
@@ -268,6 +271,20 @@ function image(frame) {
   both(1,(_,sign)=>{
     const at=dy=>66+sign*dy;
     switch(frame) {
+      case 'sprat':
+        engine(13,at(39),33,7);
+        for(let i=0;i<4;i++)hatch(50+i*10,at(39)-4,6,9,12,'a465bd',1);
+        outrigger(129,at(33),42,5,'833597');
+        box(161,at(33)-1,32,2,9,metal);
+        break;
+      case 'lantern':
+        for(let k=0;k<3;k++){
+          drum(72+39*k,at(45),11,white);
+          drum(72+39*k,at(45),7,paint);
+          box(68+39*k,at(45)-1,9,3,18,ink);
+        }
+        hatch(172,at(37)-4,35,9,7,white,4,2);
+        box(187,at(37)-3,3,7,11,'ef4b56');box(185,at(37)-1,7,3,11,'ef4b56');break;
       case 'carrier':
         for(let k=0;k<4;k++){
           const ux=52+k*39;

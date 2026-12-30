@@ -2,6 +2,7 @@
 // drift in price, and a sense of what's normal. Buying drains stock and
 // raises the price; selling floods it and lowers the price. You only see live
 // prices where you're docked; everywhere else you go on what you saw last.
+import * as Bonded from './BondedTrade.js';
 import { formatTallies } from '../currency.js';
 import RNG from './RNG.js';
 import { bookFlagshipFinance } from './OperatingAccounts.js';
@@ -88,6 +89,7 @@ export function loadMarket(s, raw) {
     seen[id] = { day: Number.isFinite(v.day) ? v.day : 1, prices };
   });
   s.market = { stations, hold, seen, rng: raw.rng ?? base.rng };
+  if(raw.broker)s.market.broker=Bonded.loadBroker(raw.broker,s.day);
   s.marketRng = new RNG(s.market.rng.seed ?? 1);
   if (raw.rng) s.marketRng.setState(raw.rng);
 }
@@ -103,7 +105,7 @@ export function serializeMarket(s) {
   }
   for (const [id, row] of Object.entries(s.market.hold)) hold[id] = { ...row };
   for (const [port, row] of Object.entries(s.market.seen)) seen[port] = { day: row.day, prices: { ...row.prices } };
-  return { stations, hold, seen, rng: s.marketRng.getState() };
+  return { stations, hold, seen, rng: s.marketRng.getState(), ...(s.market.broker?{broker:Bonded.loadBroker(s.market.broker,s.day)}:{}) };
 }
 
 // ------------------------------------------------------------ prices
@@ -155,8 +157,8 @@ export function quote(s, station, good, qty, side, startingStock) {
 // ------------------------------------------------------------ the hold
 
 export const holdUsed = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.qty, 0)
-  + (s.getMiningCargo?.() ?? 0) + (s.getExpeditionFuelCargo?.() ?? 0) + (s.getCustodyCargo?.() ?? 0) + (s.getCrewPodCargo?.() ?? 0);
-export const holdValueAtCost = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.cost, 0);
+  + (Bonded.aboard(s)?.qty??0) + (s.getMiningCargo?.() ?? 0) + (s.getExpeditionFuelCargo?.() ?? 0) + (s.getCustodyCargo?.() ?? 0) + (s.getCrewPodCargo?.() ?? 0);
+export const holdValueAtCost = (s) => Object.values(s.market?.hold ?? {}).reduce((a, h) => a + h.cost, Bonded.aboard(s)?.cost??0);
 export const usesCargo = (contract) => !!CONTRACT_TYPES[contract?.type]?.usesCargo;
 // A cargo job takes part of the hold.
 export function reservedFor(s, contract) {
@@ -166,7 +168,8 @@ export function reservedFor(s, contract) {
 }
 export const holdFree = (s) => Math.max(0, s.getCargoCapacity() - reservedFor(s, s.ship.activeContract) - holdUsed(s));
 export const isIllegal = (g) => !!GOODS[g]?.illegal;
-export const hasIllegal = (s) => Object.keys(s.market?.hold ?? {}).some((g) => GOODS[g]?.illegal);
+export const hasIllegal = (s) => Bonded.illicit(s) || looseArms(s);
+const looseArms = (s) => Object.keys(s.market?.hold ?? {}).some((g) => GOODS[g]?.illegal);
 
 export function contractHoldBlocker(s, contract) {
   const cold = coldCargoBlocker(s.ship, contract);
@@ -349,8 +352,10 @@ export function recoverCargo(s, good, qty, cost = 0) {
 }
 
 // Lose a share of everything aboard (raiders, a jettison, a seizure).
-export function loseGoods(s, share, onlyIllegal = false) {
+export function loseGoods(s, share, onlyIllegal = false, looseOnly = false) {
   const lost = [];
+  const sealed=!looseOnly&&Bonded.loseLot(s,share,onlyIllegal);
+  if(sealed)lost.push(sealed);
   Object.entries(s.market?.hold ?? {}).forEach(([g, h]) => {
     if (onlyIllegal && !GOODS[g].illegal) return;
     const n = share >= 1 ? h.qty : Math.floor(h.qty * share);
@@ -404,11 +409,12 @@ export function marketDay(s) {
 // Customs at a tight station: arms in the hold get found some of the time.
 export function onArrival(s, station) {
   see(s, station);
-  if (!hasIllegal(s) || securityOf(s, station) < T.customsMinSecurity) return null;
-  if (s.marketRng.next() >= T.customsChance * Factions.lawMult(s, station)) return null;
+  const sealed=Bonded.arrive(s,station);
+  if (!looseArms(s) || securityOf(s, station) < T.customsMinSecurity) return sealed;
+  if (s.marketRng.next() >= T.customsChance * Factions.lawMult(s, station)) return sealed;
   const value = Object.entries(s.market.hold).filter(([g]) => GOODS[g].illegal).reduce((a, [g, h]) => a + h.qty * GOODS[g].base, 0);
   const fine = Math.round(value * T.customsFineShare);
-  const lost = loseGoods(s, 1, true);
+  const lost = loseGoods(s, 1, true, true);
   s.company.cash -= fine;
   bookFlagshipFinance(s, { fees: fine });
   s.heat = (s.heat ?? 0) + T.customsHeat;

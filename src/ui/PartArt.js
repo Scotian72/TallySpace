@@ -69,7 +69,14 @@ function sprite(slot,id) {
     if(n===5){nozzle(3,18,cyan,5);nozzle(7,10,mint,2);}
   } else if(slot==='hold'){
     const cargo=[silver,amber,cyan,mint,rust,'#b18a6c',amber,cyan,mint][n];
-    if(n===4||n===6||n===8){
+    if(id==='bonded'){
+      tile(3,3,18,18,steel);tile(6,6,12,12,slate);
+      port(12,12,5,amber);rect(3,5,2,5,mint);rect(3,14,2,5,mint);
+      rect(16,14,5,7,voidBlue);rect(17,15,3,4,amber);
+    }else if(id==='baffled'){
+      for(let j=0;j<3;j++){tile(2,2+7*j,20,6,slate);rect(4,4+7*j,12,2,voidBlue);rect(16,4+7*j,3,2,violet);}
+      diagonal(6,5,6,violet);diagonal(6,18,6,violet,-1);
+    }else if(n===4||n===6||n===8){
       for(let j=0;j<3;j++){
         tile(3,j*6+3,18,6,steel);rect(5,j*6+5,13,2,voidBlue);
         if(n===6)banks(3,5+6*j,amber);

@@ -7,7 +7,7 @@ import { systemById } from '../data/systems.js';
 import { avatar } from './art.js';
 
 import { lockerIcon } from './LockerArt.js';
-const effect = item => item.skill ? DISCIPLINES[item.skill] + ' +' + item.bonus + (item.penalty ? ' · ' + DISCIPLINES[item.penalty] + ' −4' : '')
+const effect = item => item.skill ? DISCIPLINES[item.skill] + ' +' + item.bonus + (item.extra ? ' · '+item.extra+' on active duty' : '') + (item.penalty ? ' · ' + DISCIPLINES[item.penalty] + ' −4' : '')
   : [['injury','injury days'],['fatigue','fatigue gain']].filter(([key])=>item[key])
     .map(([key,name])=>(item[key] > 1 ? '+' : '−') + Math.round(Math.abs(1-item[key])*100) + '% ' + name).join(' · ');
 const action = (arg, text, disabled = false) =>

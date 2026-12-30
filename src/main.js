@@ -407,6 +407,7 @@ const handlers = {
     commit(session.fleetModuleAction(action, entryId, id));
   },
   'processor': arg => commit(session.processingAction(...arg.split('|'))),
+  'broker-order': arg=>commit(session.brokerAction(...String(arg).split('|'))),
   'trade-buy': (arg) => {
     const [good, qty] = String(arg).split('|');
     commit(session.buyGoods(good, qty === 'max' ? 'max' : Number(qty)));

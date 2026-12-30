@@ -20235,6 +20235,245 @@ test('DK7 recovery plot tracks the five salvage systems, with one optional compu
 import { badge as badge48 } from '../src/ui/ShipColours.js';
 import { BADGES, COLOURS } from '../src/data/shipColours.js';
 
+import * as Bonded49 from '../src/engine/BondedTrade.js';
+import {brokerPanel as exchange49} from '../src/ui/BrokerUI.js';
+function brokerFixture49(port='new-canaan',seed=49101){
+  const g=newTestGame({seed});
+  g.ship.location=port;
+  g.company.cash=30000;
+  return g;
+}
+
+test('BM1 preview is inert and an authenticated lot occupies real space until unloaded',()=>{
+  let g=brokerFixture49();
+  const s=g.toSave(),free=Trade.holdFree(g);
+  const v=Bonded49.brokerView(g,'medicine');
+  const stock=g.market.stations['new-canaan'].medicine.stock;
+  assert.match(exchange49(g,'medicine',true,profileEscape),/With papers/);
+  assert.deepEqual({...g.toSave(),savedAt:s.savedAt},s);
+  assert.ok(g.brokerAction('declare','medicine').ok);
+  assert.equal(g.company.cash,30000-v.a.cost-v.duty);
+  assert.equal(g.market.stations['new-canaan'].medicine.stock,stock-12);
+  assert.equal(Trade.holdFree(g),free-12);
+  assert.equal(Trade.holdValueAtCost(g),v.a.cost+v.duty);
+  assert.ok(!g.brokerAction('buy','luxuries').ok);
+  assert.ok(!g.brokerAction('release','medicine').ok);
+  assert.ok(!g.brokerAction('sell','medicine').ok);
+  assert.ok(!g.brokerAction('clear','medicine').ok);
+  g=roundTrip(g);
+  assert.equal(g.hasIllegalGoods(),false);
+  assert.equal(Bonded49.inspection(g,'arclight-yard').chance,0);
+  g.ship.location='arclight-yard';
+  assert.ok(g.brokerAction('release','medicine').ok);
+  assert.equal(Trade.holdFree(g),free-12);
+  assert.equal(g.market.hold.medicine.cost,v.a.cost+v.duty);
+  assert.ok(!g.brokerAction('release','medicine').ok);
+});
+test('BM11 a loaded grey shipment still compares paying duty with seizure until cleared',()=>{
+  const g=brokerFixture49();
+  assert.ok(g.brokerAction('buy','medicine').ok);
+  g.company.cash=0;
+  const render=()=>exchange49(g,'medicine',true,profileEscape);
+  assert.match(render(),/If seized/);
+  assert.match(render(),/With papers/);
+  assert.match(render(),/to cover papers/);
+  g.company.cash=5000;
+  assert.ok(g.brokerAction('clear','medicine').ok);
+  assert.doesNotMatch(render(),/If seized|With papers|to cover papers/);
+});
+test('BM12 a wanted captain sees the Patrol fine even with papers and heat cannot exceed 100',()=>{
+  const g=brokerFixture49();
+  g.heat=99;
+  const view=Bonded49.brokerView(g,'medicine');
+  assert.ok(view.routes.some(r=>r.patrol>0));
+  assert.match(exchange49(g,'medicine',true,profileEscape),/wanted fine/);
+  assert.ok(g.brokerAction('buy','medicine').ok);
+  g.ship.location='arclight-yard';
+  assert.ok(g.brokerAction('sell','medicine').ok);
+  assert.equal(g.heat,100);
+});
+test('BM2 real port stock, buyer liquidity, cooled listings and delivered receipts round trip once',()=>{
+  let g=brokerFixture49();
+  assert.ok(g.brokerAction('buy','luxuries').ok);
+  assert.ok(g.hasIllegalGoods());
+  g.ship.location='arclight-yard';
+  const before=g.company.cash,stock=g.market.stations[g.ship.location].luxuries.stock;
+  const {current:b}=Bonded49.brokerView(g);
+  g.market.broker.buyers[g.ship.location]={day:g.day,cash:b.offer-1};
+  assert.ok(!g.brokerAction('sell','luxuries').ok);
+  assert.equal(g.company.cash,before);
+  g.market.broker.buyers[g.ship.location].cash=b.offer;
+  assert.ok(g.brokerAction('sell','luxuries').ok);
+  assert.equal(g.market.stations[g.ship.location].luxuries.stock,stock+10);
+  assert.equal(g.company.cash,before+b.offer);
+  assert.equal(g.stats.trade.profit,b.net);
+  assert.equal(g.heat,3);
+  g=roundTrip(g);
+  assert.equal(g.market.broker.buyers[g.ship.location].cash,0);
+  assert.ok(!g.brokerAction('sell','luxuries').ok);
+  g.ship.location='new-canaan';
+  assert.ok(!g.brokerAction('buy','medicine').ok);
+  g.day+=7;
+  assert.ok(g.brokerAction('buy','medicine').ok);
+  g.ship.location='arclight-yard';
+  assert.equal(Bonded49.brokerView(g).current.cash,3150);
+});
+test('BM3 night weapons cannot be legalized and a seizure takes cargo, money and standing',()=>{
+  const g=brokerFixture49();
+  for(const choice of ['buy','declare'])assert.ok(!g.brokerAction(choice,'arms').ok);
+  g.ship.location='blackline-expanse';
+  assert.ok(!g.brokerAction('declare','arms').ok);
+  assert.ok(g.brokerAction('buy','arms').ok);
+  assert.ok(!g.brokerAction('clear','arms').ok);
+  const a=Bonded49.aboard(g), cash=g.company.cash;
+  const hot=roundTrip(g);
+  hot.heat=60;
+  const port='hollow-drift',standing=g.standingAt(port),q=Bonded49.inspection(g,port);
+  assert.ok(Bonded49.inspection(hot,port).chance>q.chance);
+  assert.ok(Bonded49.inspection(g,'kejik-gate').chance>q.chance);
+  const basis=a.cost;
+  g.marketRng.int=()=>1;
+  Trade.onArrival(g,port);
+  assert.equal(g.company.cash,cash-q.fine);
+  assert.ok(g.standingAt(port)<standing);
+  assert.equal(g.stats.trade.profit,-basis);
+  assert.ok(g.heat>=20);
+  assert.ok(!Bonded49.aboard(g));
+  Trade.onArrival(g,port);
+  assert.equal(g.company.cash,cash-q.fine);
+});
+test('BM4 paid papers protect only the registered lot at a checkpoint and partial losses preserve cost',()=>{
+  const g=brokerFixture49();
+  assert.ok(g.brokerAction('buy','medicine').ok);
+  const cost=Bonded49.aboard(g).cost;
+  Trade.loseGoods(g,0.25);
+  const rest=Bonded49.aboard(g);
+  assert.equal(rest.qty,9);
+  assert.equal(rest.cost,cost-Math.round(cost/4));
+  assert.ok(g.brokerAction('clear','medicine').ok);
+  Trade.recoverCargo(g,'arms',4);
+  Trade.loseGoods(g,1,true);
+  assert.ok(!g.market.hold.arms);
+  assert.equal(rest.qty,9);
+  const free=Trade.holdFree(g);
+  assert.ok(g.brokerAction('discard','medicine').ok);
+  assert.equal(Trade.holdFree(g),free+9);
+  assert.equal(g.stats.trade.profit,-g.stats.trade.bought);
+});
+test('BM5 vaults, lockers, crew tools and hulls change live offers only when serviceable',()=>{
+  const g=brokerFixture49();
+  const preview=()=>Bonded49.brokerView(g,'medicine');
+  const base=preview();
+  g.ship.design=normalize48({frame:'lantern',hold:'bonded'});
+  g.ship.compartments.cargoBay=100;
+  const kit=g.ship.captain;
+  kit.equipment={kit:'seals'};
+  assert.equal(preview().duty,Math.round(12*210*0.27*0.6*0.5*0.9));
+  kit.equipment={kit:'glass'};
+  assert.ok(preview().a.cost<base.a.cost);
+  g.ship.design=normalize48({frame:'sprat',hold:'baffled'});
+  const risk=()=>preview().routes.find(r=>r.id==='kejik-gate').chance;
+  const hidden=risk();
+  g.ship.compartments.cargoBay=30;
+  assert.equal(risk(),hidden+9);
+  assert.equal(base.routes.find(r=>r.id==='kejik-gate').chance,risk()+4);
+  assert.equal(designStats(g.ship.design).power.draw.hold,4);
+  assert.equal(designStats(g.ship.design).cargoTotal,24);
+});
+test('BM6 invalid records, absent funds and forged shipment actions cannot mint goods',()=>{
+  const g=brokerFixture49();
+  assert.equal(Bonded49.loadBroker({lot:{good:'constructor'}},1).lot,null);
+  assert.ok(!g.brokerAction('buy','constructor').ok);
+  const raw=g.toSave();
+  raw.market.broker={lot:{good:'arms',qty:8,day:1,from:'new-canaan',cost:2,cleared:true},buyers:{bad:{cash:-1,day:1}}};
+  const h=GameSession.fromSave(raw);
+  assert.ok(!Bonded49.aboard(h));
+  const stock=g.market.stations['new-canaan'].medicine;
+  const start=stock.stock;
+  g.company.cash=0;
+  assert.ok(!g.brokerAction('declare','medicine').ok);
+  assert.equal(stock.stock,start);
+  g.company.cash=30000;
+  stock.stock=6;
+  assert.ok(!g.brokerAction('buy','medicine').ok);
+  assert.equal(stock.stock,6);
+  stock.stock=start;
+  Trade.recoverCargo(g,'food',Trade.holdFree(g));
+  assert.ok(!g.brokerAction('buy','medicine').ok);
+});
+test('BM7 late delivery loses the premium and a race in progress cannot trade at a phantom dock',()=>{
+  const g=brokerFixture49();
+  assert.ok(g.brokerAction('declare','luxuries').ok);
+  assert.ok(g.travel('arclight-yard').ok);
+  assert.ok(!g.brokerAction('discard','luxuries').ok);
+  assert.equal(Bonded49.brokerView(g).open,false);
+  g.ship.travelPlan=null;g.ship.location='arclight-yard';
+  const fresh=Bonded49.brokerView(g).current;
+  g.day+=13;
+  const late=Bonded49.brokerView(g).current;
+  assert.ok(late.late&&late.offer<fresh.offer);
+  assert.ok(g.brokerAction('sell','luxuries').ok);
+  assert.equal(g.stats.trade.sold,late.offer);
+});
+test('BM8 two loaded corvettes complete the same approach with different customs outcomes',()=>{
+  for(const [seed,seized] of [[49101,false],[49104,true]]){
+    let g=brokerFixture49('blackline-expanse',seed);
+    assert.ok(g.brokerAction('buy','arms').ok);
+    assert.ok(g.travel('hollow-drift').ok);
+    g=roundTrip(g);
+    for(let i=0;i<16&&g.ship.travelPlan;i++){
+      if(g.hasBlockingEvent)g.chooseEventOption(g.getEventOptions().findIndex(o=>!o.disabledReason));
+      else g.advanceDay();
+    }
+    assert.equal(g.ship.location,'hollow-drift');
+    assert.equal(!Bonded49.aboard(g),seized);
+    assert.equal(g.brokerAction('sell','arms').ok,!seized);
+    assert.equal(g.heat,seized?20:10);
+  }
+});
+
+test('BM9 a locker purchase, crew assignment and ship order survive a save',()=>{
+  let g=brokerFixture49('arclight-yard');
+  g.company.cash=1000000;
+  const cost=Bonded49.brokerView(g,'medicine').a.cost;
+  for(const id of ['glass','rig']){
+    assert.ok(g.fieldAction('buy',id).ok);
+    assert.ok(g.fieldAction('issue',id,'flagship',0).ok);
+  }
+  g=roundTrip(g);
+  assert.deepEqual(g.company.crew[0].equipment,{kit:'glass',suit:'rig'});
+  assert.ok(Bonded49.brokerView(g,'medicine').a.cost<cost);
+  assert.ok(g.fieldAction('return','glass','flagship',0).ok);
+  assert.equal(Bonded49.brokerView(g,'medicine').a.cost,cost);
+  for(const [frame,port,hold] of [['sprat','penny-ferry','baffled'],['lantern','arclight-yard','bonded']]){
+    const session=brokerFixture49(port);
+    session.company.cash=1000000;
+    const order=session.orderShip(normalize48({frame,hold}),'Slate');
+    assert.ok(order.ok,order.message);
+    const saved=roundTrip(session);
+    assert.equal(saved.shipOrder.design.frame,frame);
+    assert.equal(saved.shipOrder.design.hold,hold);
+    assert.ok(saved.shipOrder.readyDay>saved.day);
+  }
+});
+test('BM10 broker accounts count losses once, excluding cargo still aboard and cleared loose goods',()=>{
+  const g=brokerFixture49();
+  g.brokerAction('buy','medicine');
+  const cost=Bonded49.aboard(g).cost;
+  assert.equal(g.market.broker.accounts.basis,0);
+  Trade.loseGoods(g,0.5);
+  g.ship.location='arclight-yard';
+  assert.ok(g.brokerAction('sell','medicine').ok);
+  const a=roundTrip(g).market.broker.accounts;
+  assert.equal(a.basis,cost);
+  assert.equal(a.writtenOff,Math.round(cost/2));
+  assert.equal(a.grey,1);
+  assert.equal(a.receipts-a.basis,g.stats.trade.profit);
+  assert.ok(g.brokerAction('declare','luxuries').ok);
+  g.ship.location='new-canaan';
+  assert.ok(g.brokerAction('release','luxuries').ok);
+  assert.deepEqual(g.market.broker.accounts,a);
+});
 test('DK10 work comparison honours a chosen lead, civilian filter and failure cash sort',()=>{
   const ui=Object.assign(Object.create(UIController.prototype),{
     workFilter:'civilian',workSort:'failed',contractLeads:new Map([['a','Pat <North>']])

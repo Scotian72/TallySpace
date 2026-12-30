@@ -13,6 +13,7 @@ export const HULL_TIERS = {
 export const HULL_LAYOUTS = {
   light: { tier: 2, capacity: 13 }, medium: { tier: 2, capacity: 18 }, ferry: { tier: 2, capacity: 13 },
   packet: { tier: 2, capacity: 14 }, relief: { tier: 2, capacity: 15 }, picket: { tier: 2, capacity: 16 },
+  sprat: { tier: 2, capacity: 13 }, lantern: { tier: 3, capacity: 18 },
   tractor: { tier: 2, capacity: 15 }, leeguard: { tier: 2, capacity: 17 },
   heavy: { tier: 3, capacity: 18 }, tender: { tier: 2, capacity: 16 },
   bulk: { tier: 3, capacity: 20 }, petrel: { tier: 3, capacity: 21 },
@@ -22,6 +23,7 @@ export const HULL_LAYOUTS = {
 
 // The bracket is a mount size. Power and available fitting space are tested separately.
 const demanding = {
+  'hold/bonded': [2,2], 'hold/baffled': [2,3],
   'bridge/standard': [1, 0], 'bridge/isolated': [3, 3], 'bridge/citadel': [2, 2], 'bridge/charts': [2, 2], 'bridge/command': [4, 4],
   'reactor/auxiliary': [3, 3], 'reactor/kiln': [3, 4], 'drive/sprint': [2, 3], 'hold/expanded': [2, 3],
   'armor/heavy': [2, 3], 'armor/reactive': [3, 4], 'armor/grounded': [3, 3],
