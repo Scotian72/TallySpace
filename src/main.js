@@ -407,6 +407,7 @@ const handlers = {
     commit(session.fleetModuleAction(action, entryId, id));
   },
   'processor': arg => commit(session.processingAction(...arg.split('|'))),
+  'diplomacy': arg=>commit(session.diplomacyAction(...String(arg).split('|'))),
   'street-order': arg=>commit(session.streetAction(...String(arg).split('|'))),
   'ring-order': arg=>commit(session.ringAction(...String(arg).split('|'))),
   'broker-order': arg=>commit(session.brokerAction(...String(arg).split('|'))),

@@ -20630,6 +20630,203 @@ test('NW15 an inspector can cover the dispatch, a hunt can run out and the payme
  assert.ok(g.rackets.job);
  assert.ok(!g.market.underworld.tip);
 });
+import * as Pact52 from '../src/engine/Diplomacy.js';
+import { diplomacyPanel as treatyUI52, warnings as alerts52 } from '../src/ui/DiplomacyUI.js';
+const desk52='hollow-drift';
+function watch52(seed=280){
+ const s=newFleetCommandGame({seed,shipCount:3,hulls:['warden','warden']});
+ s.ship.location=desk52;
+ assert.ok(s.postOrder('build').ok);
+ s.day=22;s.rackets.ports[desk52]='player';s.rackets.claims[desk52]=7;
+ s.ship.location='arclight-yard';s.fleet[0].ship.location=desk52;
+ Street51.tick(s);
+ return roundTrip(s);
+}
+test('NGD1 the boss funds one bribe, the same captain faces it after reload and previews do not roll',()=>{
+ const s=watch52(),b=Pact52.view(s,'kiln').offer;
+ assert.equal(b.reward,4470);
+ assert.equal(Ring50.float(s,'kiln'),18000-990-1900-b.reward);
+ const before=s.toSave();
+ assert.match(alerts52(s)[0],/stand down/);
+ assert.match(treatyUI52(s,()=>false,profileEscape),/Match offer/);
+ const q=Street51.view(s).targets[0];
+ assert.ok(q.ifBought>q.chance);
+ assert.deepEqual({...s.toSave(),savedAt:before.savedAt},before);
+ assert.deepEqual(Pact52.view(roundTrip(s),'kiln').offer,b);
+});
+test('NGD2 acceptance changes the guard list and credits real savings, refusal protects the desk at risk to the hull',()=>{
+ for(const seed of [280,273]){
+  const s=watch52(seed),b=Pact52.view(s,'kiln').offer;
+  const ship=s.fleet[0].ship,before=ship.integrity;
+  s.day=29;Street51.tick(s);
+  const c=roundTrip(s).fleet[0].ship.captain;
+  assert.equal(c.forgeAccount?.saved??0,seed===280?b.reward:0);
+  assert.match(c.career.service[0].detail,seed===280?/Took/:/Refused/);
+  assert.equal(ship.integrity===before,seed===280);
+  assert.equal(s.rackets.ports[desk52],seed===280?'kiln':'player');
+  assert.ok(!s.rackets.diplomacy.offers.kiln);
+ }
+});
+test('NGD3 matching is optional, charged once and recorded separately from wages',()=>{
+ const s=watch52(),q=Pact52.view(s,'kiln').offer,cash=s.company.cash;
+ s.company.cash=q.reward-1;
+ assert.ok(!s.diplomacyAction('match','kiln').ok);
+ s.company.cash=cash;
+ assert.ok(s.diplomacyAction('match','kiln').ok);
+ assert.ok(!s.diplomacyAction('match','kiln').ok);
+ assert.equal(s.company.cash,cash-q.reward);
+ assert.equal(Ring50.float(s,'kiln'),18000-990-1900);
+ const g=roundTrip(s);g.day=29;Street51.tick(g);
+ assert.equal(g.fleet[0].ship.captain.forgeAccount.saved,q.reward);
+ assert.match(g.fleet[0].ship.captain.career.service[0].detail,/matched/);
+});
+test('NGD4 an absent watch or replacement captain cannot collect an old offer',()=>{
+ for(const mode of ['move','change','yield']){
+  const s=watch52(),v=s.fleet[0].ship;
+  if(mode==='move')v.location=s.ship.location;
+  if(mode==='change')v.captain=s.fleet[1].ship.captain;
+  if(mode==='yield')assert.ok(s.streetAction('yield',desk52).ok);
+  assert.ok(!s.diplomacyAction('match','kiln').ok);
+  Pact52.tick(s);Pact52.tick(s);
+  assert.equal(Ring50.float(s,'kiln'),18000-990-1900);
+  assert.ok(!s.rackets.diplomacy.offers.kiln);
+ }
+});
+test('NGD5 a refused counter locks haggling, a full truce recalls the raid and expires',()=>{
+ let s=watch52(),cash=s.company.cash,q=Pact52.view(s,'kiln');
+ assert.ok(s.diplomacyAction('counter','kiln').ok);
+ assert.equal(s.company.cash,cash);
+ s=roundTrip(s);
+ assert.ok(!s.diplomacyAction('counter','kiln').ok);
+ assert.ok(s.diplomacyAction('truce','kiln').ok);
+ assert.equal(s.company.cash,cash-q.price);
+ assert.ok(!s.rackets.orders.kiln&&!s.rackets.diplomacy.offers.kiln);
+ assert.ok(!s.diplomacyAction('truce','kiln').ok);
+ s.day=43;Street51.tick(s);
+ assert.ok(!s.rackets.diplomacy.pacts.kiln);
+});
+test('NGD6 counter accepted at the quoted discount and the boss cannot target your desk during peace',()=>{
+ const s=watch52(273),cash=s.company.cash,q=Pact52.view(s,'kiln');
+ s.diplomacyAction('counter','kiln');
+ assert.equal(s.company.cash,cash-q.discount);
+ assert.ok(!s.rackets.orders.kiln);
+ assert.ok(s.diplomacyAction('truce','tide').ok);
+ s.day=36;Street51.tick(s);
+ assert.notEqual(s.rackets.orders.tide?.against,'player');
+});
+test('NGD7 selling a protected dispatch breaks the pact, a second negotiation recalls the hunt',()=>{
+ const s=freshRoute51();s.company.cash=90000;
+ assert.ok(s.diplomacyAction('truce','splice').ok);
+ assert.ok(s.streetAction('leak').ok);
+ assert.ok(!s.rackets.diplomacy.pacts.splice);
+ assert.ok(s.rackets.hunt);
+ assert.ok(s.diplomacyAction('truce','splice').ok);
+ assert.ok(!s.rackets.hunt);
+});
+test('NGD8 a reserved ship changes the forecast, takes actual damage, and cannot be double hired',()=>{
+ let s=watch52(),before=Street51.view(s).targets[0].chance;
+ assert.ok(s.diplomacyAction('cover','tide',desk52).ok);
+ assert.ok(!s.diplomacyAction('cover','splice',desk52).ok);
+ s=roundTrip(s);
+ assert.ok(!Pact52.support(s,desk52,23).length);
+ assert.equal(Pact52.support(s,desk52,24).length,1);
+ assert.ok(Street51.view(s).targets[0].chance<before);
+ s.day=29;Street51.tick(s);
+ assert.ok(s.rackets.ships.tide[0].hp<100);
+ assert.ok(s.rackets.ships.tide[0].ready>29);
+});
+test('NGD9 a late guard cannot fight before arrival and leaves when the desk changes hands',()=>{
+ const s=watch52();s.day=28;
+ const before=Street51.view(s).targets[0].chance;
+ assert.ok(s.diplomacyAction('cover','tide',desk52).ok);
+ assert.equal(Street51.view(s).targets[0].chance,before);
+ assert.ok(s.streetAction('yield',desk52).ok);
+ assert.ok(!s.rackets.diplomacy.pacts.tide);
+});
+test('NGD10 temporary alliances require trust, and aid or silence changes trust and the next battle',()=>{
+ for(const help of [true,false]){
+  let s=watch52();
+  assert.ok(!s.diplomacyAction('alliance','tide',desk52).ok);
+  Ring50.remember(s,'tide',3);
+  assert.ok(s.diplomacyAction('alliance','tide',desk52).ok);
+  s.rackets.orders.splice={target:'pale-reef',ship:0,due:29,against:'tide'};
+  const chance=()=>Street51.view(s).targets.find(x=>x.k==='splice').chance;
+  const before=chance();
+  assert.match(alerts52(s).join(' '),/needs help/);
+  if(help){
+   assert.ok(s.diplomacyAction('aid','tide','splice').ok);
+   s=roundTrip(s);
+   assert.ok(!s.diplomacyAction('aid','tide','splice').ok);
+   assert.ok(chance()<before);
+  }
+  s.day=29;Street51.tick(s);
+  assert.equal(Ring50.standing(s,'tide'),help?4:1);
+  assert.equal(!!s.rackets.diplomacy.pacts.tide,help);
+ }
+});
+test('NGD11 informants are stable across reloads, one-use and replaced at month end',()=>{
+ let s=watch52(273);
+ assert.ok(s.diplomacyAction('hire','kiln').ok);
+ const alias=Pact52.view(s,'kiln').alias;
+ assert.ok(s.diplomacyAction('check','kiln').ok);
+ s=roundTrip(s);assert.equal(Pact52.view(s,'kiln').alias,alias);
+ assert.equal(Pact52.view(s,'kiln').exposed,false);
+ assert.ok(s.diplomacyAction('divert','kiln').ok);
+ assert.ok(!s.rackets.orders.kiln&&!s.rackets.diplomacy.offers.kiln);
+ assert.ok(!s.diplomacyAction('hire','kiln').ok);
+ s.day=29;Street51.tick(s);
+ assert.notEqual(Pact52.view(s,'kiln').alias,alias);
+ assert.ok(s.diplomacyAction('hire','kiln').ok);
+});
+test('NGD12 vet an undercover officer or risk a fine while the raid continues',()=>{
+ for(const vet of [true,false]){
+  const s=watch52(272);s.diplomacyAction('hire','kiln');
+  const cash=s.company.cash,heat=s.heat;
+  if(vet){
+   assert.ok(s.diplomacyAction('check','kiln').ok);
+   assert.ok(Pact52.view(roundTrip(s),'kiln').exposed);
+   assert.ok(!s.diplomacyAction('divert','kiln').ok);
+   assert.ok(s.diplomacyAction('dismiss','kiln').ok);
+   assert.equal(s.heat,heat);
+  }else{
+   assert.ok(s.diplomacyAction('divert','kiln').ok);
+   assert.equal(s.company.cash,cash-1800);
+   assert.equal(s.heat,heat+14);
+  }
+  assert.ok(s.rackets.orders.kiln);
+ }
+});
+test('NGD13 old saves load without pacts and malformed offers cannot pay out',()=>{
+ const save=watch52().toSave();
+ delete save.rackets.diplomacy;
+ assert.deepEqual(GameSession.fromSave(save).rackets.diplomacy,Pact52.initial());
+ save.rackets.diplomacy={offers:{kiln:{reward:999999}},contacts:{kiln:{checked:true}},pacts:{splice:{kind:'cover',ship:10,until:31,port:desk52}}};
+ assert.deepEqual(GameSession.fromSave(save).rackets.diplomacy,Pact52.initial());
+ assert.ok(!street50().diplomacyAction('truce','__proto__').ok);
+});
+
+test('NGD14 time skips stop on the first and final warning days without forcing an answer',()=>{
+ const s=watch52();
+ assert.match(Creditors.deadlineAlert(s),/bribe/);
+ s.day=23;assert.equal(Creditors.deadlineAlert(s),null);
+ s.day=28;assert.match(Creditors.deadlineAlert(s),/bribe/);
+ assert.ok(s.diplomacyAction('match','kiln').ok);
+ assert.match(Creditors.deadlineAlert(s),/under attack/);
+ assert.ok(s.diplomacyAction('truce','kiln').ok);
+ assert.equal(Creditors.deadlineAlert(s),null);
+ Ring50.remember(s,'tide',3);
+ assert.ok(s.diplomacyAction('alliance','tide',desk52).ok);
+ s.rackets.orders.splice={target:'pale-reef',ship:0,due:29,against:'tide'};
+ assert.match(Creditors.deadlineAlert(s),/ally/);
+ assert.ok(s.diplomacyAction('aid','tide','splice').ok);
+ assert.equal(Creditors.deadlineAlert(s),null);
+});
+test('NGD15 the automated captain answers high-risk offers with a cash reserve',()=>{
+ const s=watch52(277);
+ const report=new AutoplayBot({snapshot:s.toSave(),seed:277}).run(1);
+ assert.equal(report.networkDecisions,1);
+ assert.deepEqual(report.invariantFailures,[]);
+});
 function brokerFixture49(port='new-canaan',seed=49101){
   const g=newTestGame({seed});
   g.ship.location=port;

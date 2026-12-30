@@ -77,6 +77,19 @@ export function checkClaims(s){
 // Only interrupt a long order at a decision point. A second click can
 // deliberately let the deadline pass without paying or making a bid.
 export function deadlineAlert(s){
+  // Pause on first warning and once more on the last actionable day.
+  // Continuing always remains possible, including when out of reach of a dock.
+  const r=s.rackets,d=r?.diplomacy;
+  if(d&&(s.day%7===1||s.day%7===0)){
+    for(const [k,o] of Object.entries(r.orders)){
+      if(![7,1].includes(o.due-s.day))continue;
+      if(o.against==='player')return (d.offers[k]?'A captain has been offered a bribe. ':'Your brokerage is under attack. ')+
+        'Review Market → Criminal diplomacy before day '+o.due+'.';
+      const ally=d.pacts[o.against];
+      if(ally?.kind==='alliance'&&ally.until>o.due&&d.aid[k]!==o.due)
+        return 'An ally needs reinforcements. Review Market → Criminal diplomacy before day '+o.due+'.';
+    }
+  }
   const bid=s.employmentAlert?.();
   if(bid)return bid;
   const n=s.wageNotice;

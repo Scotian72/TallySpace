@@ -2476,3 +2476,17 @@ button.ops-row:hover {border-color:var(--accent)}
 .street-war .street-profile article b{display:block;color:#ffda89}
 .street-war small{margin:.25rem 0}
 .street-war details{border-top:1px solid #304358;padding-top:.65rem}
+
+#diplomacy-desk{border-color:#695174;border-left-color:#dcadff}
+#diplomacy-desk summary{color:#e2c3ff}
+.pact-card{border-top:1px solid #435272;padding-top:.6rem}
+.pact-terms{display:grid;gap:.6rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));margin-top:.6rem}
+.pact-terms article{background:#142c40;border-top:3px solid #4b969c;padding:.75rem;min-width:0}
+.pact-terms b{color:#ffe199}
+.pact-terms small{margin:.4rem 0}
+.pact-terms button{display:block;width:100%;min-height:44px}
+.pact-terms .diplomacy-risk{border-color:#ff9273;background:#302538}
+.diplomacy-risk strong{color:#ffb096}
+.diplomacy-risk meter{display:block;width:100%;height:14px}
+.pact-hull{display:grid;grid-template-columns:minmax(72px,39%) 1fr;gap:.5rem;align-items:center;margin-top:.5rem}
+.pact-hull .keel-view{width:100%;margin:0}

@@ -260,6 +260,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.6.108 | Civilian and outlaw careers | Compare jobs with payroll, preserve a survey business through calibration, or operate a hidden post and recall raiders before a sweep. |
 | v3.6.107 | First-year survival | Weigh the work party’s full wages against a paying voyage. Keep the Petrel, cash out the wreck or continue after losing it. |
 | v3.6.106 | Derelict and naval progression | Begin with a co-owned skiff and recover a modular Tier 3 Petrel. Staff ship watches, fit systems within mount and power limits, and grow into faction cruisers, capital hulls and a private yard. |
+| v3.7.52 | [Criminal diplomacy](DIPLOMACY.md) | Hire network ships, negotiate a truce, answer an ally or decide whether to trust a guard captain facing a cash offer. |
 | v3.12 | Money | Insurance, bonds, going public, the exchange, takeovers |
 | v4.0 | Colony | Colony-site surveys, charters, founding and growing a colony |
 

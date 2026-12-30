@@ -134,6 +134,27 @@ export function runInvariantChecks(ctx) {
     checkMarket(session, failures);
     checkFactions(session, failures);
     checkService(session, failures);
+    const network=session.rackets,terms=network?.diplomacy;
+    if(terms){
+      const posts=new Set();
+      let allies=0;
+      for(const [k,pact] of Object.entries(terms.pacts)){
+        if(pact.until<=session.day)failures.push('Expired network pact '+k);
+        if(pact.kind==='alliance')allies++;
+        if(pact.kind==='truce')continue;
+        if(posts.has(pact.port)||network.ports[pact.port]!=='player'||network.ships[k]?.[pact.ship]?.port!==pact.port)
+          failures.push('Invalid guard at '+pact.port);
+        if(network.orders[k]?.ship===pact.ship||network.hunt?.k===k&&network.hunt.ship===pact.ship)
+          failures.push('Double-booked network ship '+k);
+        posts.add(pact.port);
+      }
+      if(allies>1)failures.push('Multiple criminal alliances');
+      for(const [k,bid] of Object.entries(terms.offers)){
+        const order=network.orders[k];
+        if(order?.against!=='player'||order.due!==bid.due||order.target!==bid.target||bid.reward<=0)
+          failures.push('Unbacked captain offer '+k);
+      }
+    }
     failures.push(...chainProblems(session), ...specialistProblems(session));
     failures.push(...fleetCommandProblems(session));
     failures.push(...assistanceProblems(session), ...publicDistressProblems(session));

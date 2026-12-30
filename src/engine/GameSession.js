@@ -134,6 +134,7 @@ import * as Post from './OutlawPost.js';
 import * as PirateProtection from './PirateProtection.js';
 import * as Apprentice from './Apprentice.js';
 import * as Processing from './Processing.js';
+import * as Diplomacy from './Diplomacy.js';
 import * as Street from './StreetWar.js';
 import * as Rings from './Underworld.js';
 import * as Bonded from './BondedTrade.js';
@@ -1162,6 +1163,7 @@ export default class GameSession {
 
   // Trade goods (engine/Trade.js).
   processingAction(action,kind,arg) { return Processing.processingAction(this,action,kind,arg); }
+  diplomacyAction(...args){return Diplomacy.action(this,...args);}
   streetAction(op,arg){return Street.action(this,op,arg);}
   ringAction(op,arg){return Rings.action(this,op,arg);}
   brokerAction(action,good) { return this.guard() ?? Bonded.brokerAction(this,action,good); }

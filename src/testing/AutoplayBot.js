@@ -1,3 +1,4 @@
+import {view as pactView} from '../engine/Diplomacy.js';
 import {holdFree} from '../engine/Trade.js';
 import {view as operationsView} from '../engine/FieldOps.js';
 import { listings as mailListings } from '../engine/PostOffice.js';
@@ -120,6 +121,20 @@ export default class AutoplayBot {
         else s.chooseFleetCallOption(s.pendingFleetCall.recommended);
         s.lastEventResult = null;
         continue;
+      }
+      if(s.rackets?.diplomacy&&!s.ship.travelPlan&&!s.currentSystem.wild&&!s.guard()){
+        const d=s.rackets.diplomacy;
+        for(const k of Object.keys(d.offers)){
+          const offer=pactView(s,k)?.offer;
+          if(offer?.risk>=30&&s.company.cash>=offer.reward+5000&&this.act('MATCH_BRIBE',s.diplomacyAction('match',k)).ok)
+            this.report.networkDecisions++;
+        }
+        for(const [k,a] of Object.entries(d.pacts)){
+          if(a.kind!=='alliance')continue;
+          for(const call of pactView(s,k)?.calls??[])
+            if(!call.paid&&s.company.cash>=6200&&this.act('ALLY_AID',s.diplomacyAction('aid',k,call.enemy)).ok)
+              this.report.networkDecisions++;
+        }
       }
       if (s.comeback.ashore) this.rebuild();
       else if (!s.comeback.job) this.takeActions();

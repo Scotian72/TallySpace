@@ -1,3 +1,6 @@
+import { bosses, news, guards } from './NetworkRoster.js';
+export { bosses };
+import * as D from './Diplomacy.js';
 // Criminal organisations fight over brokerage rights, never sovereignty.
 // The same purse pays for a fence bid, a courier, repairs and a challenge.
 import { FRAMES } from '../data/shipyard.js';
@@ -12,14 +15,6 @@ import { addHeat } from './Work.js';
 import { changeStanding, securityOf } from './Reach.js';
 import { recordRaid } from './RaidResponse.js';
 
-export const bosses={
-  splice:{name:'Anja Quill',role:'signals',motive:'Buys access to inspection logs.',job:'Inspection roster',rival:'kiln',fee:3100,
-    hulls:[['Blue Hour','picket',56],['Sideband','sprat',39],['Quiet Wire','light',44]]},
-  kiln:{name:'Rafi Serrat',role:'security',motive:'Uses armoured cutters to hold the docks.',job:'Foundry payroll keys',rival:'tide',fee:3460,
-    hulls:[['Red Anvil','leeguard',67],['Slag Rain','picket',51],['Rivet','medium',45]]},
-  tide:{name:'Mara Venn',role:'navigator',motive:'Pays for schedules and fast couriers.',job:'Convoy departure slate',rival:'splice',fee:3270,
-    hulls:[['Salt Widow','medium',60],['Tidepool','sprat',41],['Low Lantern','packet',46]]}
-};
 const keys=Object.keys(bosses);
 const valid=k=>keys.includes(k);
 const short=id=>systemById[id].short;
@@ -41,7 +36,7 @@ export function initial(){
     ids.forEach(p=>ports[p]=k);
     ships[k]=bosses[k].hulls.map((_,i)=>({port:ids[i],hp:100,ready:0}));
   }
-  return {ports,ships,orders:{},paydays:{},raids:{},claims:{},policy:{},paidWatch:{},news:[],job:null,hunt:null,fight:null,
+  return {ports,ships,diplomacy:D.initial(),orders:{},paydays:{},raids:{},claims:{},policy:{},paidWatch:{},news:[],job:null,hunt:null,fight:null,
     received:0,spent:0,jobs:0,leaks:0};
 }
 export function load(raw,s){
@@ -86,14 +81,8 @@ export function load(raw,s){
     identify(s.pendingCombat,a.k,a.ship);
   }
   if(Array.isArray(raw.news))r.news=raw.news.filter(v=>typeof v==='string').slice(0,8).map(v=>v.slice(0,250));
+  r.diplomacy=D.load(raw.diplomacy,r,s);
   return r;
-}
-function news(s,text,log=true){
-  const r=s.rackets;
-  r.news.unshift('Day '+s.day+' · '+text);
-  r.news.length=Math.min(r.news.length,8);
-  if(log)s.log(text);
-  return text;
 }
 function spend(s,k,n){
   const cash=float(s,k);
@@ -142,7 +131,7 @@ function rival(s,k){
 }
 function startHunt(s,k){
   const r=s.rackets;
-  const ship=r.ships[k].findIndex((v,i)=>active(s,v)&&r.orders[k]?.ship!==i);
+  const ship=r.ships[k].findIndex((v,i)=>active(s,v)&&!D.reserved(r,k,i)&&r.orders[k]?.ship!==i);
   if(ship<0||!owned(r,k).length||!spend(s,k,1200))return 'No ship could pursue.';
   r.hunt={k,ship,until:s.day+14};
   return shortName(k,ship)+' will intercept your next flight through their territory through day '+r.hunt.until+'.';
@@ -162,12 +151,14 @@ function settle(s,leak){
     return s.say(news(s,bosses[k].name+' paid '+money(fee)+' for the sealed '+bosses[k].job.toLowerCase()+'.'));
   }
   r.leaks++;
+  D.betray(s,k);
   remember(s,k,-5);remember(s,other,2);
   const order=r.orders[k];
   if(order){
     r.ships[k][order.ship].ready=s.day+7;
     delete r.orders[k];
   }
+  D.tick(s);
   return s.say(news(s,bosses[other].name+' paid '+money(fee)+' for the leak. '+
     (order?'The attack on '+short(order.target)+' was called off. ':'')+startHunt(s,k)));
 }
@@ -210,6 +201,7 @@ function transfer(s,port,k){
     setFunds(s,old,0);
     msg+=' '+bosses[old].name+' dissolved '+name(old)+'.';
   }
+  D.tick(s);
   return news(s,msg,old==='player'||k==='player');
 }
 export function finish(s,outcome){
@@ -228,53 +220,44 @@ export function finish(s,outcome){
   return news(s,shortName(k,ship)+' held the line. '+(kind==='claim'?'The brokerage stays with '+name(k)+'.':'The pursuit has ended.'));
 }
 
-function guards(s,p){
-  const rows=[];
-  function stationed(ship){
-    return ship.location===p&&!ship.travelPlan&&!ship.activeContract&&!ship.laidUp&&!ship.yardWork&&ship.integrity>=35;
-  }
-  if(stationed(s.ship)&&s.activeCrew().length&&!s.getImpoundBlocker('flagship',s.ship))
-    rows.push({name:s.ship.name,score:s.getCombatRating(),ship:s.ship});
-  for(const e of s.fleet){
-    if(!stationed(e.ship)||!e.ship.captain||s.getImpoundBlocker(e.id,e.ship))continue;
-    const v=s.fleetView(e);
-    if(v.activeCrew().length<e.ship.minCrew)continue;
-    rows.push({name:e.ship.name,score:v.getCombatRating(),ship:e.ship});
-  }
-  return rows.sort((a,b)=>b.score-a.score).slice(0,3);
-}
 function watch(s,p,k){
   if(k==='player')return guards(s,p);
   const r=s.rackets;
-  return r.ships[k].flatMap((v,i)=>v.port===p&&active(s,v)&&r.orders[k]?.ship!==i&&
+  return r.ships[k].flatMap((v,i)=>v.port===p&&active(s,v)&&!D.reserved(r,k,i)&&r.orders[k]?.ship!==i&&
     !(r.hunt?.k===k&&r.hunt.ship===i)?[{name:shortName(k,i),i,score:Math.round(bosses[k].hulls[i][2]*v.hp/100)}]:[]);
 }
-function assess(s,k,o){
+function assess(s,k,o,absent=null){
   const v=s.rackets.ships[k][o.ship];
   const force=bosses[k].hulls[o.ship][2]*v.hp/100+(k==='kiln'?8:0);
-  const defenders=watch(s,o.target,o.against);
-  const extra=s.rackets.paidWatch[o.target]>=s.day?35:0;
+  let defenders=watch(s,o.target,o.against);
+  if(o.against==='player')
+    defenders=[...D.support(s,o.target,o.due),...defenders.filter(x=>x.entry?.id!==absent)];
+  const extra=s.rackets.paidWatch[o.target]>=s.day||s.rackets.diplomacy.aid[k]===o.due?35:0;
   const strength=defenders.reduce((n,d)=>n+d.score,extra);
   return {defenders,chance:clamp(Math.round(44+(force-strength)*.78),8,91)};
 }
 function resolve(s,k,o){
   const r=s.rackets,v=r.ships[k][o.ship];
+  if(r.ports[o.target]!==o.against||!active(s,v)){
+    delete r.orders[k];D.tick(s);return;
+  }
+  const {chance,defenders}=assess(s,k,o,D.decide(s,k));
+  D.mutual(s,k,o);
   delete r.orders[k];
-  if(r.ports[o.target]!==o.against||!active(s,v))return;
-  const {chance,defenders}=assess(s,k,o);
   const victory=draw(s,'attack'+k)<chance;
   const p=o.target,defender=defenders[0];
   const wrecked=!victory&&defender&&draw(s,'disable'+k)<22;
   v.hp=wrecked?0:Math.max(0,v.hp-(victory?18:48));
   v.ready=s.day+(v.hp?4:21);
   if(defender){
-    if(o.against==='player'){
+    if(o.against==='player'&&!defender.ally){
       defender.ship.applyDamage(victory?12:4);
       news(s,defender.name+' took fire defending '+short(p)+'.');
     }else{
-      const d=r.ships[o.against][defender.i];
+      const d=r.ships[defender.ally??o.against][defender.i];
       d.hp=victory&&draw(s,'breach'+k)<16?0:Math.max(0,d.hp-(victory?47:16));
       d.ready=s.day+(d.hp?3:21);
+      if(defender.ally)news(s,defender.name+' took fire at '+short(p)+' · '+d.hp+'% hull.');
     }
   }
   if(victory){
@@ -285,12 +268,12 @@ function resolve(s,k,o){
 function deploy(s,k){
   const r=s.rackets;
   if(r.orders[k])return;
-  const ship=r.ships[k].findIndex((v,i)=>active(s,v)&&v.hp>=55&&!(r.hunt?.k===k&&r.hunt.ship===i));
+  const ship=r.ships[k].findIndex((v,i)=>active(s,v)&&!D.reserved(r,k,i)&&v.hp>=55&&!(r.hunt?.k===k&&r.hunt.ship===i));
   if(ship<0)return;
   const target=territories().filter(p=>{
     const holder=r.ports[p];
     if(holder===k||Object.values(r.orders).some(o=>o.target===p))return false;
-    if(holder==='player')return s.day-r.claims[p]>=7;
+    if(holder==='player')return !D.protectedAt(r,k,p)&&s.day-r.claims[p]>=7;
     // Bosses keep their last safe house until the player comes for it.
     return owned(r,holder).length>1;
   }).sort((a,b)=>priority(b)-priority(a))[0];
@@ -301,12 +284,13 @@ function deploy(s,k){
   if(!target||float(s,k)<3500||!spend(s,k,1900))return;
   const against=r.ports[target];
   r.orders[k]={target,against,ship,due:s.day+7};
+  D.solicit(s,k,r.orders[k]);
   news(s,bosses[k].name+' sent '+shortName(k,ship)+' after '+short(target)+'. Expected day '+(s.day+7)+'.',against==='player');
 }
 function service(s,k,ports){
   const r=s.rackets;
   for(const [i,v] of r.ships[k].entries()){
-    if(v.ready>s.day||r.orders[k]?.ship===i||(r.hunt?.k===k&&r.hunt.ship===i))continue;
+    if(v.ready>s.day||D.reserved(r,k,i)||r.orders[k]?.ship===i||(r.hunt?.k===k&&r.hunt.ship===i))continue;
     if(!v.hp){
       if(!spend(s,k,7800))continue;
       v.hp=75;v.ready=s.day+7;
@@ -356,6 +340,7 @@ export function tick(s){
     news(s,shortName(r.hunt.k,r.hunt.ship)+' gave up the hunt.');
     r.hunt=null;
   }
+  D.tick(s);
   if(s.day%7!==1)return;
   for(const p of owned(r,'player'))management(s,p);
   for(const [k,o] of Object.entries(r.orders))if(o.due<=s.day)resolve(s,k,o);
@@ -371,7 +356,10 @@ export function view(s){
   if(!r||s.isFleetView)return null;
   const k=!s.ship.travelPlan?r.ports[p]:null;
   const local=valid(k);
-  const targets=Object.entries(r.orders).map(([key,o])=>({...o,k:key,...assess(s,key,o)}));
+  const targets=Object.entries(r.orders).map(([key,o])=>{
+    const offer=r.diplomacy.offers[key];
+    return {...o,k:key,...assess(s,key,o),ifBought:offer?assess(s,key,o,offer.entry).chance:null};
+  });
   const fleet=keys.map(key=>({key,ports:owned(r,key),trust:standing(s,key),cash:float(s,key),ships:r.ships[key]}));
   const defender=local?watch(s,p,k)[0]:null;
   const block=!local?'Dock at a rival brokerage.':!openPost(s)?'Open an outlaw post first.':
@@ -400,6 +388,7 @@ export function action(s,op,arg){
   if(op==='deliver'||op==='leak')return settle(s,op==='leak');
   if(op==='drop'&&r.job)return s.say(lose(s,'destroyed on your orders'));
   if(op==='claim'&&arg===p&&!block){
+    D.betray(s,k);
     r.raids[p]=s.day;
     s.company.cash-=3500;r.spent+=3500;
     s.trackFinance({otherExpense:3500});

@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.48)
+## 1. Where things stand (v3.7.52)
+
+[Criminal diplomacy](DIPLOMACY.md) connects the three smuggling networks to named defenders, inside sources and captains’ personal savings. A useful next test is a full season of holding several desks. Measure payroll, rent, patrol heat, missed revenue and repair costs over the entire agreement.
 
 [Visual dry dock and colony supply watch](DRYDOCK.md) lets a captain compare module swaps, check ship and crew drawings, recall a flight with an arrival forecast and delegate repair work at a settlement. The next balance study should compare the cost of supporting a new colony with the same capital invested in earning ships. Keep mature blockade drills separate from startup economics.
 

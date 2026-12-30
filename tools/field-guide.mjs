@@ -24,6 +24,9 @@ const chapters = [
   ['Flight deck','wing390','Bring the pilot home','Check the fuel forecast for finishing a sortie and compare it with Recall now. A fighter still needs fuel for the journey home.'],
   ['Trade','brokers49','Trade under seal','In Market, put a small sealed lot alongside paid freight. Paying duty covers future inspections of that lot. At a Night desk you can buy unregistered coils, which never qualify for papers. Baffles and a quiet hull reduce risk.'],
   ['Customs','black49','Decide before loading','Compare the shared-trip margin with the cost of flying just for the lot. A seizure costs the lot, a fine and standing. Check the bid again on arrival. Buyers can run out of cash.'],
+  ['Loyalty','offer52','Would you match the offer?','A network can pay one of your guard captains to sit out an attack. Open Market → Criminal diplomacy before the due day. Check the takeover odds under Criminal networks. Matching the rival keeps the captain on your side for this attack. The ship still has to survive the fight.'],
+  ['Allies','ally52','A guard for a favour','At three trust you can ask a partner for a 42-day alliance. A named ship joins your watch after two days. Fund allied reinforcements before the battle or lose two trust and the alliance.'],
+  ['Sources','spy52','Check the name before you use it','Use a source once to divert a raid or call off a pursuit. A quarter of candidates work undercover. A fit signals specialist on the flagship makes identity checks cheaper. Cut contact safely if the check comes back bad.'],
   ['Networks','fleet51','Know who owns a desk','Open Market, then Criminal networks. A leader can divert a ship from guard duty to attack a rival or pursue a courier. Check the ship roster and the next attack date before committing.'],
   ['Dispatch','choice51','Choose your buyer','Carry an inspection roster from Hollow Drift. The original fee is held in reserve. A rival may pay more to stop an attack, at the cost of trust and a possible pursuit. Hand over the case in Market before the deadline.'],
   ['Takeover','control51','Run your own brokerage','Open an outlaw post and challenge a local guard. Drive it off or force a surrender. Watch the Bridge for incoming challenges. Crew and station a ship before an attack, or pay to hire guards. Budget for weekly wages and daily rent.'],
@@ -73,7 +76,7 @@ function framePage(id) {
 export function fieldGuide() {
   const gameStyles=fs.readFileSync('style.css','utf8').split('\n').filter(line=>/^\.keel-|^\.deck-bay |^\.fit-icon/.test(line)).join('\n');
   const pages=chapters.map(([label,id,title,text])=>{
-    const folder=id.endsWith('51')?'networks51':id.endsWith('50')?'underground50':id.endsWith('49')?'drydock49':'drydock48';
+    const folder=id.endsWith('52')?'diplomacy52':id.endsWith('51')?'networks51':id.endsWith('50')?'underground50':id.endsWith('49')?'drydock49':'drydock48';
     const bytes=fs.readFileSync('docs/'+folder+'/'+id+'.png').toString('base64');
     return `<article class="page" hidden><h2>${esc(title)}</h2><p>${esc(text)}</p><img class="sheet" src="data:image/png;base64,${bytes}" alt="${esc(label)} reference"></article>`;
   });
