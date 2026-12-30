@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your co-founder share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.7.61**. [Generations and Legacies](docs/GENERATIONS.md) adds founding relationships, children, rival employment and command reviews. See also the [pilot’s review](docs/PILOT-REVIEW-v3.7.60.md) or [250 changes](docs/CHANGES-v3.7.60.md).
+Current version **v3.7.69**. Open **Crew → Ownership & succession** to compare buyouts, divide a fleet or name a successor. [Partnerships and company splits](docs/PARTNERSHIP.md) covers the terms, crew choices and financial risks. [Generations and Legacies](docs/GENERATIONS.md) adds founding relationships, children, rival employment and command reviews. See also the [pilot’s review](docs/PILOT-REVIEW-v3.7.60.md) or [250 changes](docs/CHANGES-v3.7.60.md).
 
 **Try a working trip.** Use Bridge → Find to open Pilot’s notes. Test a load with a weaker buyer or a delay. In Market, size a ticket with cash set aside for payroll. For a regular supply agreement, try **Fill spare space** in the captain’s limits. Inspect the draft and assign a ship or save limits. Use Crew to compare two people across postings.
 
@@ -307,13 +307,13 @@ Fleet cards let you name a deputy to take the next vacant command. You can also 
 
 ## Generations and Legacies
 
-Open **Crew → Generations & Legacies**. Your partner may ask for command. You can put them in the chair, fund coaching, decline or let the request expire. Watch the first five results. Bring them back to your flagship at a staffed port and relieve them of command before settling the partnership. A forced split can affect two generations of applicants.
+Open **Crew → Generations & Legacies**. Your partner may ask for command. You can put them in the chair, fund coaching, decline or let the request expire. Watch the first five results. At a staffed port, relieve them of flagship command to settle. A partner commanding a ship included in a division can stay aboard it. A forced split can affect two generations of applicants.
 
 You can welcome a child at port. Crew start households of their own over time. Check the family register for scholarships from age 12 through 17, then sign adults at their home port from age 18. Other companies can recruit them. Follow their careers and find their current posting in the register.
 
 ## Code layout
 
-`src/data/founding.js` defines the opening choices. `Legacies.js` keeps the family register and handles command reviews and buyouts. `CrewDepartures.js` places graduates with employers. `LegacyDesk.js` displays the register and Bridge reminders.
+`src/data/founding.js` defines the opening choices. `Legacies.js` keeps the family register and handles command reviews. `Equity.js` values the business and computes loyalties, `Partnership.js` handles votes, settlements and succession, and `Division.js` transfers assets and staff to Forge operators. `BoardDesk.js` displays the register of shareholders and offers. `CrewDepartures.js` places graduates with employers. `LegacyDesk.js` displays the register and Bridge reminders.
 
 Supply lines are defined in data/accords.js. Accords.js manages corporate orders, influence and guard authorization. AccordsUI.js renders them in Market.
 
@@ -397,6 +397,8 @@ Fleet searches and recent costs live in Fleet.js and OperatingAccounts.js. YardC
 ## Changelog
 
 The portable build includes **Flight manual.html**. Inspect the ships, compare hulls and browse illustrated controls without opening a career.
+
+**v3.7.62–69** adds four founding agreements, crew loyalties, partner votes, appraisals, separation terms, ship recovery, retirement and acquisitions. Preview a deal at a staffed port. A settlement can leave you short of crew or working cash.
 
 **v3.7.61** adds [Generations and Legacies](docs/GENERATIONS.md), eleven founding relationships, inherited traits and portrait colours, scholarships and adult hiring.
 

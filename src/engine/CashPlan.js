@@ -1,3 +1,4 @@
+import { ARTICLES } from '../data/partnership.js';
 import { supportCost } from './Quartermaster.js';
 import { serviceBill } from './Solvency.js';
 import { salaries } from './PlanetaryOffice.js';
@@ -44,6 +45,9 @@ export function cashProjection(s, days = 14) {
   }));
   let upkeepArrears = s.development?.arrears ?? 0;
   let earliestGap = cash < 0 ? s.day : null;
+  let note=s.board?.note?.balance??0;
+  let partnerPay=s.board?.salaryDue??0;
+  const dailyPay=s.board?.stake?ARTICLES[s.board.pact].salary:0;
   const rows = [];
   for (let day = s.day + 1; day <= s.day + days; day++) {
     let loan = 0;
@@ -54,6 +58,10 @@ export function cashProjection(s, days = 14) {
       loan = inDefault(s) ? 0 : bill.payment;
       balance += bill.interest - loan;
       dueDay = day + loanInterval;
+    }
+    if(note&&day>=s.board.note.next&&(day-s.board.note.next)%7===0){
+      const due=Math.min(note,s.board.note.weekly);
+      loan+=due;note-=due;
     }
     if (lease && day >= rentDay) {
       rent = lease.weeklyRent + arrears;
@@ -74,7 +82,10 @@ export function cashProjection(s, days = 14) {
     }
     const dockFees = supportCost(s) + ships.reduce((total, ship) => total + (day >= ship.dockFrom
       ? (day < ship.serviceDay ? ship.storedFee ?? ship.fee : ship.fee) : 0), 0);
-    const payroll = wages + (hasTeachingPay && day <= s.day + teachingDays ? HQ_RULES.teachingPay : 0);
+    partnerPay+=dailyPay;
+    const salary=(day-1)%7===0?partnerPay:0;
+    partnerPay-=salary;
+    const payroll = wages + salary + (hasTeachingPay && day <= s.day + teachingDays ? HQ_RULES.teachingPay : 0);
     const service=serviceBill(s,day);
     cash -= payroll + dockFees + loan + rent + station + service;
     if (cash < 0) earliestGap ??= day;

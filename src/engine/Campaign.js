@@ -106,6 +106,7 @@ function changesToWatch(s) {
   return {
     notices: new Set(people.filter(({ retirementDay }) => retirementDay).map((person) => person)),
     commands: new Map(posts.map(([id, ship]) => [id, ship.captain])),
+    petition:s.board?.petition, threats:s.board?.threats.length, missed:s.board?.note?.missed??0,
     recovery: s.debtRecovery.opened, balance: s.company.cash,
     relief: new Set(s.getFleetReliefView().map(({ id }) => id)),
     fights: new Set(unansweredFights(s).map(({ id }) => id)),
@@ -201,6 +202,9 @@ export function runSchedule(s, count, role = null, resume = false) {
   const ledger = { ...s.stats.lifetime };
   s.lastMessage = '';
   const risk = () => {
+    if(s.board?.petition&&s.board.petition!==before.petition)return 'A co-founder called a vote. Open Ownership in Crew.';
+    if(s.board?.threats.length>before.threats)return 'A captain may defect. Open Ownership in Crew.';
+    if((s.board?.note?.missed??0)>before.missed)return 'Partner settlement overdue. Check the next payment in Crew.';
     if ((s.stats.destroyedShips ?? 0) > before.losses) return 'Ship destroyed. Check Crew emergencies now for pod signals.';
     if (s.pendingCombat || s.pendingFleetCall || s.hasBlockingEvent) return 'A decision needs your attention.' + (s.pendingEvent?.title?' '+s.pendingEvent.title:s.pendingCombat?' Ship in contact.':s.pendingFleetCall?' Captain calling.':'');
     if (!wreckReady && s.derelictReadyForLaunch) return 'The Petrel is ready to fly. Open the Derelict tab.';

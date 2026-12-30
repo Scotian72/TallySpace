@@ -73,7 +73,7 @@ export function network(s){
   for(const record of s.crewDepartures.cases){
     if(!record.person)continue;
     const employer=record.outcome==='placed'?record.employer:null;
-    const venture=record.outcome==='owner'&&s.forge?.firms.find(f=>f.id===record.id);
+    const venture=s.forge?.firms.find(f=>!f.closed&&(f.id===record.id||f.spin?.workers.includes(record.id)));
     map.set(record.person,{record,employer,where:venture?.name??COMPANY_BY_ID[employer]?.name??
       (record.outcome==='retired'?'Retired':'Between berths')});
   }

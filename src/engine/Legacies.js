@@ -1,3 +1,4 @@
+import { appraisal } from './Equity.js';
 import { background, familyOrigin, originKey } from '../data/founding.js';
 import { species } from '../data/species.js';
 import { traits } from '../data/traits.js';
@@ -38,7 +39,7 @@ export function restoreLegacy(s,raw) {
   const book={
     // Classic careers have no co-founder. Preserve the existing order of
     // personnel IDs until a family actually needs a reference to the player.
-    origin, founder:s.founder&&(partner||id(raw?.founder))?identifyCrew(s,s.founder):null,
+    origin, founder:id(raw?.founder)?raw.founder:s.founder&&partner?identifyCrew(s,s.founder):null,
     partner:partner?identifyCrew(s,partner):id(raw?.partner)?raw.partner:null,
     due:validId(raw?.due)?raw.due:s.day+background(origin).review,
     decision:['appointed','relieved','declined','ignored','trained','bought','cut'].includes(raw?.decision)?raw.decision:null,
@@ -67,7 +68,7 @@ export function restoreLegacy(s,raw) {
 
 function birth(s,c,port) {
   const b=s.legacy, parent=identifyCrew(s,c);
-  if(c.isFounder)b.founder=parent;
+  if(c.isFounder&&!b.founder)b.founder=parent;
   let seed=hashString('birth|'+s.rng.seed+'|'+parent+'|'+s.day);
   while(b.children.some(k=>k.seed===seed))seed=(seed+1)>>>0;
   const rng=new RNG(seed);
@@ -131,7 +132,7 @@ export function familyEffect(s,k) {
 export function advanceLegacy(s) {
   const b=s.legacy;
   if(!b)return;
-  if(b.partner && !['cut','bought','appointed','relieved'].includes(b.decision)){
+  if(b.partner && !s.board?.silent && !['cut','bought','appointed','relieved'].includes(b.decision)){
     const partner=[s.ship,...s.fleet.map(e=>e.ship)].find(h=>h.captain?.isPartner);
     if(partner)settle(s,partner.captain,'appointed',12,'Took command of '+partner.name+'.');
     else if(s.day===b.due)event(s,'Your co-founder wants a command. Answer in Crew within 90 days.');
@@ -178,7 +179,7 @@ export function advanceLegacy(s) {
   }
 }
 
-function settle(s,c,decision,change,detail) {
+export function settle(s,c,decision,change,detail) {
   const b=s.legacy;
   const previous=new Map(b.children.map(k=>[k,familyEffect(s,k)]));
   b.decision=decision;
@@ -205,9 +206,9 @@ export function familyView(s){
   const mate=people.get(b.partner);
   const open=mate?.person.isPartner&&!mate.record;
   const local=open&&s.company.crew.includes(mate.person)&&!s.ship.travelPlan&&!s.currentSystem.wild;
-  const firstRefusal=open&&!mate.person.isCaptain&&(!b.decision||b.decision==='trained')&&s.day>=b.due;
-  const buyout=Math.max(5000,Math.floor(s.company.cash/2)+s.fleet.length*2500);
-  const own=b.children.filter(k=>k.parent===b.founder);
+  const firstRefusal=!s.board?.silent&&open&&!mate.person.isCaptain&&(!b.decision||b.decision==='trained')&&s.day>=b.due;
+  const buyout=Math.max(5000,appraisal(s).claim);
+  const own=b.children.filter(k=>k.parent===(s.founder?.personnelId??b.founder));
   const canParent=s.founder && own.length<limit && !own.some(k=>s.day-k.born<3*YEAR) && careerAge(s,s.founder).age<65;
   return {people,mate,local,open,firstRefusal,buyout,canParent,cost};
 }
@@ -217,10 +218,10 @@ function announce(s) {
   return {ok:true,message:s.lastMessage};
 }
 
-export function familyAction(s,action,value,buyOut) {
+export function familyAction(s,action,value) {
   const b=s.legacy;
   const fail=m=>s.say(m,false);
-  const {mate,local,firstRefusal,buyout,canParent}=familyView(s);
+  const {mate,local,firstRefusal,canParent}=familyView(s);
   const pay=n=>{s.company.cash-=n; bookFlagshipFinance(s,{otherExpense:n});};
   if(action==='parent'){
     if(!canParent||s.ship.travelPlan||s.currentSystem.wild||s.company.cash<cost)return fail('Need a staffed port, family time and '+money(cost)+'.');
@@ -238,22 +239,6 @@ export function familyAction(s,action,value,buyOut) {
   }
   const c=mate?.person;
   if(!c?.isPartner||mate.record)return fail('No active co-founder.');
-  if(action==='cut'||action==='bought'){
-    if(!local||s.comeback.ashore||s.ship.captain===c||s.derelict?.crew?.includes(c))return fail('Transfer them to the docked flagship and relieve them of command first.');
-    const price=buyout+(action==='bought'?3500:0);
-    if(Number(value)!==price||s.company.cash<price)return fail('Check the current price and available cash.');
-    const flight=buyOut(c,price);
-    if(flight)return fail(flight);
-    // A co-owner receives the quoted settlement once, without salary floors.
-    const record=s.crewDepartures.cases.find(r=>r.person===c);
-    c.wage=c.baseWage=180+10*c.level;
-    c.archetype=c.archetype.replace(/^Best friend · /,'');
-    const cut=action==='cut';
-    record.willing=!cut;
-    settle(s,c,action,cut?-60:5,(cut?'Forced split. They refuse to return.':'Left on negotiated terms.')+' Paid '+money(price)+'.');
-    recordPosting(s,c,s.ship,b.news[0].text);
-    return announce(s);
-  }
   if(!firstRefusal)return fail('There is no command request awaiting an answer.');
   if(action==='promote'&&local){
     const result=s.assignCaptain(s.company.crew.indexOf(c));

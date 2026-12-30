@@ -2710,3 +2710,16 @@ button.ops-row:hover {border-color:var(--accent)}
 .legacy .kin-card .recruit,.legacy .controls { display:flex; flex-wrap:wrap; gap:8px; }
 .legacy button,.legacy select { white-space:normal; max-width:100%; min-width:0; min-height:42px; }
 .legacy .kin-card,.legacy .kin-line div { min-width:0; }
+
+/* Company register */
+#board-room { overflow-wrap:anywhere; }
+#board-room :is(select,button) { max-width:100%; white-space:normal; }
+#board-room .controls label { min-width:0; max-width:100%; }
+#board-room .board-hull { display:block; padding:10px 0; }
+#board-room input[type=checkbox] { width:18px; height:18px; vertical-align:middle; }
+.board-stats, .board-roster { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr)); gap:6px; margin:12px 0; }
+.board-roster { grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); }
+.board-roster .board-stats { grid-template-columns:repeat(auto-fit,minmax(82px,1fr)); }
+.board-stats span { background:#0c1c2a; border-left:3px solid #489aaa; color:#bbd7e6; padding:6px 8px; font-size:0.87rem; }
+.board-stats strong { display:block; color:#ffdf99; font-variant-numeric:tabular-nums; }
+#settlement { border-color:#ffda88; }

@@ -1,3 +1,4 @@
+import { boardDesk, boardNotice } from './BoardDesk.js';
 import { legacyDesk, legacyNotice } from './LegacyDesk.js';
 import { expansionPanel } from './ExpansionPanel.js';
 import { dispatchPanel } from './DispatchPanel.js';
@@ -849,10 +850,18 @@ export default class UIController {
       this.onAction(action,{key:arg,choice:target.dataset.choice});
       return;
     }
+    if(action==='board-preview'){
+      const mode=this.el('board-mode').value;
+      const discount=this.el('board-discount').value;
+      const ids=[...this.el('board-room').querySelectorAll('input:checked')].map(el=>el.value);
+      this.onAction('board',['preview',mode,discount,ids.join(',')].join('|'));
+      this.el('settlement')?.scrollIntoView({block:'center'});
+      return;
+    }
     if (action === 'crew-section' || action === 'hq-personnel') {
       if (action === 'hq-personnel') this.showTab('crew');
       const section = this.el(arg);
-      if (['personnel-panel','forge-desk','family-register'].includes(arg) && section) section.open = true;
+      if (['personnel-panel','forge-desk','family-register','board-room'].includes(arg) && section) section.open = true;
       if (section?.tagName === 'DETAILS') section.querySelector('summary')?.focus({ preventScroll: true });
       section?.focus({ preventScroll: true });
       section?.scrollIntoView({ block: 'start' });
@@ -2806,7 +2815,7 @@ export default class UIController {
     </section>` : '';
     const recent = s.company.eventLog.slice(0, 8).map((line) => `<li>${esc(line)}</li>`).join('');
     this.el('panel-bridge').innerHTML = `
-      ${legacyNotice(s,esc)}${cargoNotice(s,esc)}${crateNotice(s,esc)}${streetNotice(s,esc)}${accordNotice(s,esc)}
+      ${boardNotice(s,esc)}${legacyNotice(s,esc)}${cargoNotice(s,esc)}${crateNotice(s,esc)}${streetNotice(s,esc)}${accordNotice(s,esc)}
       ${s.comms.enabled || s.fleet.length || s.outposts.project ? `<nav class="controls ops-links" aria-label="Bridge sections">
         ${mailShortcut(s,esc)}
         <button class="btn-secondary" data-action="hq-jump" data-arg="bridge-navigation">Region map ↓</button>
@@ -4899,6 +4908,7 @@ export default class UIController {
       <button type="button" data-action="hire" data-arg="${i}" ${full || !docked || s.isOver || company.cash < s.crewDailyPay(c) ? 'disabled' : ''}>Hire<small>${money(s.crewDailyPay(c))}/day</small></button>
     </li>`).join('');
     this.el('panel-crew').innerHTML = `
+      ${boardDesk(s,esc,this.el('board-room')?.open)}
       ${legacyDesk(s,esc,this.el('family-register')?.open)}
       ${fieldPanel(s,esc)}
       ${requestDesk(s,esc)}
@@ -4959,12 +4969,13 @@ export default class UIController {
         const station = systemById[record.contact];
         const employer = COMPANY_BY_ID[record.employer];
         const options = record.targets.filter(({ free }) => free > 0);
-        const status = record.outcome==='owner'?'Commands an independent ship. See The Forge.':record.outcome === 'retired' ? 'Retired from active service. Service record and contacts retained.'
+        const division=s.forge.firms.find(f=>!f.closed&&f.spin?.workers.includes(record.id));
+        const status = division?'On the breakaway payroll.':record.outcome==='owner'?'Commands an independent ship. See The Forge.':record.outcome === 'retired' ? 'Retired from active service. Service record and contacts retained.'
           : !record.willing ? 'Declined another berth with your company.'
           : record.ready ? (employer ? 'Willing to discuss a transfer at their crew office.'
             : record.outcome === 'moved' ? 'Looking for a berth.' : `Taking local offers through day ${record.closes}.`)
             : `${employer ? 'Committed to their current posting' : 'On shore leave'} through day ${record.availableFrom - 1}.`;
-        const posting=record.outcome==='owner'?'Owner-operator':record.outcome==='retired'?'Retired':employer?.name??'Between berths';
+        const posting=division?division.name:record.outcome==='owner'?'Owner-operator':record.outcome==='retired'?'Retired':employer?.name??'Between berths';
         const port=station?.short??'Uncharted';
         const availability=record.targets.length?'At this port':record.ready&&record.willing&&!['retired','owner'].includes(record.outcome)?'Open to offers':'';
         return `<li class="former-contact" data-former-crew="${esc([record.name,station?.name,posting,port,availability,record.person.archetype].filter(Boolean).join(' '))}">
@@ -4976,7 +4987,7 @@ export default class UIController {
           <div class="crew-body">
             <strong>${esc(record.name)}</strong>
             <p class="subtext">Day ${record.day} · ${esc(record.label)} · ${esc(systemById[record.port].short)}</p>
-            <p><strong>${esc(record.outcome==='owner'?'Owner-operator':record.outcome === 'retired' ? 'Retired' : employer ? employer.name : 'Between berths')}</strong> · ${esc(station?.name ?? 'Outside your current charts')}<br>
+            <p><strong>${esc(division?division.name:record.outcome==='owner'?'Owner-operator':record.outcome === 'retired' ? 'Retired' : employer ? employer.name : 'Between berths')}</strong> · ${esc(station?.name ?? 'Outside your current charts')}<br>
               <span class="subtext">${record.sighting ? 'Last posting confirmed day ' + record.sighting.day : 'Departure port'}</span></p>
             <p>${esc(status)}</p>
             ${record.terms ? `<p class="subtext">${money(record.terms.wage)}/day base pay · ${money(record.terms.signing)} signing payment

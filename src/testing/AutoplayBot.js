@@ -147,6 +147,7 @@ export default class AutoplayBot {
         }
       }
       if(this.legacyPolicy && !s.guard() && !s.ship.travelPlan && !s.currentSystem.wild){
+        if(s.board.petition&&!s.board.filing)this.act('BOARD_VOTE',s.boardAction(s.company.cash>=10000?'meet':'refuse'));
         const b=s.legacy;
         const selective=this.legacyPolicy==='selective';
         if(!selective && !b.decision && s.day>=b.due && s.company.cash>20000)this.act('FAMILY_TRAIN',s.familyAction('train'));

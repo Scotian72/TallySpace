@@ -1,6 +1,7 @@
 import { captainArchetypes } from '../data/captainArchetypes.js';
 import { species } from '../data/species.js';
 import { DIFFICULTIES, ARCHETYPE_PERKS, COMMAND_STYLES } from '../data/rules.js';
+import { ARTICLES } from '../data/partnership.js';
 import { ORIGINS, background as foundingStory } from '../data/founding.js';
 import { DERELICT_RULES, DERELICT_LORE, FRIEND_SPECIALTIES, PRONOUNS, SKIFF } from '../data/derelict.js';
 import { avatar } from './art.js';
@@ -73,6 +74,7 @@ export default class NewGameUI {
             <label>Specialty <select name="specialty">${Object.entries(FRIEND_SPECIALTIES).map(([id, { label }]) =>
               `<option value="${id}" ${id === 'engineer' ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>
           </div>
+          <label>Founding agreement <select name="articles">${Object.entries(ARTICLES).map(([key,a])=>`<option value="${key}">${a.label} · you ${100-a.stake}%</option>`).join('')}</select></label>
           <p id="friend-perks" class="subtext"></p>
         </section>
         <section class="step panel">
@@ -120,8 +122,8 @@ export default class NewGameUI {
         [background.description, ARCHETYPE_PERKS[background.id]?.summary, COMMAND_STYLES[choices.commandStyle].summary].filter(Boolean).map(line=>/[.!?]$/.test(line)?line:line+'.').join(' ');
       const past=foundingStory(choices.origin);
       this.rootEl.querySelector('#founding-story').textContent=past.story+' Age '+past.age+' · loyalty '+past.loyalty+' · command review on day '+(past.review+1)+'. '+Object.entries(past.stats).map(([skill,n])=>skill+' '+(n>0?'+':'')+n).join(' · ');
-      this.rootEl.querySelector('#friend-perks').textContent = 'They own half the skiff. ' + FRIEND_SPECIALTIES[choices.specialty].blurb;
-      this.rootEl.querySelector('#setup-summary').textContent = `${money(DERELICT_RULES.startCash[choices.difficulty])} in the account and ${DERELICT_RULES.timer[choices.difficulty]} days to get the Petrel flying. The skiff takes small jobs near port.`;
+      this.rootEl.querySelector('#friend-perks').textContent = ARTICLES[choices.articles].text + ' ' + FRIEND_SPECIALTIES[choices.specialty].blurb;
+      this.rootEl.querySelector('#setup-summary').textContent = `${money(DERELICT_RULES.startCash[choices.difficulty]+ARTICLES[choices.articles].cash)} in the account and ${DERELICT_RULES.timer[choices.difficulty]} days to get the Petrel flying. The skiff takes small jobs near port.`;
     };
     for(const booth of form.querySelectorAll('.photo-booth')){
       booth.addEventListener('toggle',summary);
@@ -151,8 +153,8 @@ export default class NewGameUI {
         friend.reportValidity();
         return;
       }
-      const { friendName, friendSpecies, friendPronouns, specialty, origin, ...captain } = Object.fromEntries(new FormData(form));
-      this.onStart({ ...captain, captainFace:selected.captain, scenario: 'derelict', tiered: true, friend: { origin, face:selected.friend, name: friendName, species: friendSpecies, pronouns: friendPronouns, specialty } });
+      const { friendName, friendSpecies, friendPronouns, specialty, origin, articles, ...captain } = Object.fromEntries(new FormData(form));
+      this.onStart({ ...captain, captainFace:selected.captain, scenario: 'derelict', tiered: true, friend: { origin, articles, face:selected.friend, name: friendName, species: friendSpecies, pronouns: friendPronouns, specialty } });
     });
     summary();
   }

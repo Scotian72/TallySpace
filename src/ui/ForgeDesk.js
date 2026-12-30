@@ -60,7 +60,7 @@ function operator(s,item,esc,button){
     f.next>s.day?'Next booking from day '+f.next:f.offer?'Taking bids':'Waiting for work or repairs';
   return `<article class="ask-card">
     <div class="life-person"><div>${person?avatar(person,48):badge}</div><div><strong>${esc(f.name)}</strong><br>${esc(f.owner)} · ${esc(port(f.home))}</div></div>
-    <h4>${esc(f.ship)} · ${f.condition}%</h4><p>${esc(SHIP_CLASSES[f.hull].name)} · ${esc(status)}</p>
+    <h4>${esc(f.ship)} · ${f.condition}%</h4><p>${esc(f.spin?f.spin.hulls.map(e=>e.ship.name).join(' + '):SHIP_CLASSES[f.hull].name)}  · ${esc(status)}</p>
     <p>Cash ${money(f.cash)} · net after debt payments ${money(net)}</p>
     ${!f.closed?`<p>Debt ${money(f.debt)} · ${money(f.debt?f.weekly:0)}/week · ${money(daily)}/day payroll and berth</p>
       ${f.missed?'<p class="bad">Missed payments · '+f.missed+' of 3</p>':''}`:''}

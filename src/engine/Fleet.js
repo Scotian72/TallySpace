@@ -527,7 +527,7 @@ export function quoteFleetShip(s, { price, paid = 0 }) {
   const weeklyPayment = principal > 0 ? amortizedWeeklyPayment(newBalance, apr) : 0;
   const currentWeekly = owed > 0 ? s.loan.weeklyPayment : 0;
   const cap = operatorHullLimit(s.fleetCommand.chartered);
-  const blocker = getYardBlocker(s, { keepsShip: true }) ?? (s.fleet.length + 1 >= cap ? `Your operator licence covers ${cap} ships. ${s.fleetCommand.chartered ? 'Sell a hull to make room.' : 'Register a fleet charter to operate more.'}` : null);
+  const blocker = (s.board?.veto>s.day&&!paid?`Ownership dispute blocks expansion until day ${s.board.veto}.`:null) ?? getYardBlocker(s, { keepsShip: true }) ?? (s.fleet.length + 1 >= cap ? `Your operator licence covers ${cap} ships. ${s.fleetCommand.chartered ? 'Sell a hull to make room.' : 'Register a fleet charter to operate more.'}` : null);
   const financeBlocker = blocker
     ?? (Debt.inDefault(s) ? 'The lender has suspended new financing during default.' : null)
     ?? (s.loan.strikes > R.maxStrikesToFinance ? `${s.loan.lender} won't lend with ${s.loan.strikes} missed payments on your record.` : null)
@@ -537,7 +537,7 @@ export function quoteFleetShip(s, { price, paid = 0 }) {
 }
 
 // Adds `principal` to the company loan and spreads the total over a new term.
-function financeIntoLoan(s, principal) {
+export function financeIntoLoan(s, principal) {
   const prior = s.loan;
   const owed = Math.max(0, prior.balance);
   const balance = owed + principal;

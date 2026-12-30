@@ -7,7 +7,7 @@ import { avatar } from './art.js';
 export function legacyNotice(s,esc) {
   const b=s.legacy;
   if(!b)return '';
-  const due=b.partner&&(!b.decision||b.decision==='trained')&&s.day>=b.due&&s.day<=b.due+90;
+  const due=!s.board?.silent&&b.partner&&(!b.decision||b.decision==='trained')&&s.day>=b.due&&s.day<=b.due+90;
   const graduate=b.children.length&&s.crewDepartures.cases.find(r=>r.reason==='graduate'&&r.person&&r.willing&&!r.outcome);
   if(!due&&!graduate)return '';
   const msg=due?'Your co-founder wants command. Answer by day '+(b.due+90)+'.':
@@ -18,7 +18,7 @@ export function legacyNotice(s,esc) {
 export function legacyDesk(s,esc,opened=false){
   if(!s.legacy)return '';
   const b=s.legacy;
-  const {people,mate,local,firstRefusal,open,canParent,cost,buyout}=familyView(s);
+  const {people,mate,local,firstRefusal,open,canParent,cost}=familyView(s);
   const co=mate?.person;
   const block=!!s.guard();
   const btn=(op,label,disabled=false)=>`<button type="button" class="btn-secondary" data-action="legacy" data-arg="${op}" ${disabled||block?'disabled':''}>${label}</button>`;
@@ -60,15 +60,11 @@ export function legacyDesk(s,esc,opened=false){
       <p>${notes[b.decision]??'Equal partners'}${open&&(!b.decision||b.decision==='trained')?' · Command review day '+b.due:''}</p>
       ${b.decision==='appointed' || b.trial.length?`<p class="subtext">First five jobs · ${b.trial.length}/5 · ${b.trial.filter(x=>x==='SUCCESS').length} full successes · ${b.trial.filter(x=>x==='FAILURE').length} failed</p>`:''}
       ${b.decision==='appointed'&&!b.judged?'<p>Four successes earn +4 watch morale. Two failures cost 8. Early removal costs 18 loyalty.</p>':''}
-      ${firstRefusal?`<blockquote>“I put in half. When do I get to run a ship?”</blockquote>
+      ${firstRefusal?`<blockquote>“We built this together. When do I get to run a ship?”</blockquote>
         <p>Answer by day ${b.due+90}. Silence costs 24 loyalty. Refusing costs 12 to 18. Your captain’s effective Command is ${s.ship.captain?.effectiveSkill('command')??40}. Compare it with ${co.effectiveSkill('command')} before giving up the chair. The first five jobs affect watch morale.</p>
         <div class="controls">${btn('promote','Give flagship command',!local||!co.isFit)}${btn('decline','Decline on merit')}
         ${!b.decision?btn('train','Coach +4 · review in a year · '+money(cost),cash<cost):''}</div>`:''}
-      ${open?`<details><summary>End the partnership</summary>
-      <p>Relieve them of command and bring them aboard the docked flagship. Settlement costs half your cash plus 2,500 GT per additional ship, minimum 5,000 GT.</p>
-      <p>Pay 3,500 GT extra to leave the door open. Forcing a split closes it and hurts relatives’ trust, including future applicants.</p>
-      <div class="controls">${btn('bought|'+(buyout+3500),'Agree buyout · '+money(buyout+3500),!local||co.isCaptain||cash<buyout+3500)}
-      ${btn('cut|'+buyout,'Force split · '+money(buyout),!local||co.isCaptain||cash<buyout)}</div></details>`:''}</article>`:''}
+      ${open?`<button type="button" class="btn-ghost" data-action="crew-section" data-arg="board-room">Review ownership and settlement</button>`:''}</article>`:''}
     <h3>Family register · ${b.children.length-adultCount} dependants · ${adultCount} adults</h3>
     <p>Children grow up ashore. At 18 they choose where to work. Carriers can sign them if you wait.</p>
     ${canParent?`<details><summary>Welcome a child into your family</summary><p>At a staffed port, fund a home ashore. Up to two children, three years apart, before age 65.</p>${btn('parent','Welcome child · '+money(cost),cash<cost||s.ship.travelPlan||s.currentSystem.wild)}</details>`:''}

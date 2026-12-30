@@ -85,6 +85,8 @@ import { newOps } from '../data/fieldOps.js';
 import * as Raids from './SignalRaids.js';
 import { newWatch } from '../data/signalRaids.js';
 import { newDispatches } from '../data/dispatches.js';
+import * as Board from './Partnership.js';
+import { restoreBoard } from './Equity.js';
 import * as Forge from './Forge.js';
 import { newForge, restoreAccount } from '../data/forge.js';
 import * as Requests from './CrewRequests.js';
@@ -195,7 +197,7 @@ function emptyStats() {
   };
 }
 
-// Called after dismissal checks or a validated partnership settlement.
+// Ordinary employee dismissal. Ownership settlements use the board ledger.
 function finishSeparation(s,c,amount) {
   s.company.cash -= amount;
   bookFlagshipFinance(s, { otherExpense: amount });
@@ -352,6 +354,7 @@ export default class GameSession {
     r.startupLogMessages.forEach((m) => s.company.logEvent(m, s.day));
     for(const c of s.company.crew)startLife(s,c,s.ship.location);
     s.legacy=restoreLegacy(s);
+    s.board=restoreBoard(s);
     s.generateRecruitmentPool();
     Yard.refreshShipMarket(s);
     if (s.setupChoices.tiered && s.ship.location === 'hollow-drift') {
@@ -599,6 +602,7 @@ export default class GameSession {
     s.fieldOps=Field.load(s,data.fieldOps);
     if(s.pendingCombat?.raid)Field.restorePursuit(s);
     s.forge=Forge.load(s,deepCopy(data.forge??{}));
+    s.board=restoreBoard(s,data.board);
     if(s.loan.lender==='Canaan Mutual')s.loan.lender='The Forge';
     // Seed legacy postings once. A current snapshot may contain a brand-new
     // hand who has yet to stand their first watch. Preserve that snapshot.
@@ -703,6 +707,7 @@ export default class GameSession {
       crewDepartures: deepCopy(this.crewDepartures),
       crewRelations: deepCopy(this.crewRelations),
       legacy: deepCopy(this.legacy),
+      board: deepCopy(this.board),
       forge:deepCopy(this.forge),
       comms:deepCopy(this.comms),
       watch:deepCopy(this.watch),
@@ -1386,7 +1391,7 @@ export default class GameSession {
     const flight = Wing.wingPostingBlocker(this.ship, c.name);
     if (flight) return this.say(flight, false);
     if (c.isFounder) return this.say("You can't fire yourself.", false);
-    if (c.isPartner) return this.say(`${c.name} owns half the company. Open Generations in Crew to negotiate a buyout.`, false);
+    if (c.isPartner) return this.say(`${c.name} holds a stake in the company. Open Ownership in Crew to negotiate a buyout.`, false);
     if (this.ship.travelPlan) return this.say(`You can't put ${c.name} off the ship mid-lane: dock first.`, false);
     const severance = this.crewDailyPay(c) * this.severanceDays(c);
     const limit = DIFFICULTIES[this.difficulty].creditLimit;
@@ -1396,6 +1401,8 @@ export default class GameSession {
   }
 
   assignCaptain(index) {
+    if(this.board?.veto>this.day&&this.board.stake>50&&this.ship.captain?.isPartner&&this.ship.captain.isFit)
+      return this.say('A majority vote protects the captain until day '+this.board.veto+'. Mediate in Ownership.',false);
     const g = this.guard(); if (g) return g;
     const c = this.company.crew[index];
     if (!c) return { ok: false, message: 'Crew member not found.' };
@@ -1698,13 +1705,11 @@ export default class GameSession {
       ? Fleet.signFleetCrew(this,entry,person,{signing}) : this.signCrew(person,null,signing));
   }
   getHiringBoard() { return Hiring.hiringBoardView(this); }
+  boardAction(op,value='') {
+    return this.guard() ?? Board.action(this,op,String(value));
+  }
   familyAction(action,value) {
-    return this.guard() ?? familyAction(this,action,value,(c,price)=>{
-      const flight=Wing.wingPostingBlocker(this.ship,c.name);
-      if(flight)return flight;
-      delete c.isPartner;
-      finishSeparation(this,c,price);
-    });
+    return this.guard() ?? (action==='cut'||action==='bought'?Board.quick(this,action,value):familyAction(this,action,value));
   }
   getCrewDepartures() { return Departures.departuresView(this); }
   getCrewRelationships(person) { return crewRelationships(this, person); }
@@ -2739,6 +2744,7 @@ export default class GameSession {
     Wrecks.settlePrizes(this);
     Hiring.advanceHiringBoard(this);
     advanceLegacy(this);
+    Board.daily(this);
     Departures.advanceDepartures(this);
     Employment.labourDay(this);
     Requests.requestsDay(this);

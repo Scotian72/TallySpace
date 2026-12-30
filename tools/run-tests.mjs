@@ -22458,6 +22458,7 @@ test('GL6 hostile buyout versus amicable separation reaches the next generation'
   for(const cut of [true,false]){
     const g=genGame();
     g.familyAction('parent');
+    g.company.cash=150000;
     g.payScales.officer=500;
     g.payScales.crew=300;
     const price=Generations.familyView(g).buyout+(cut?0:3500);
@@ -22528,6 +22529,190 @@ test('GL10 working firms take graduates when route carriers cannot, paying from 
   assert.equal(r.outcome,'placed');
   assert.equal(cash[r.employer]-Firms.companyAccounts(g,r.employer).cash,r.person.wage*3);
   assert.equal(genReload(g).getCrewDepartures()[0].employer,r.employer);
+});
+import * as PX from '../src/engine/Partnership.js';
+import * as Owners from '../src/engine/Equity.js';
+import * as Divisions from '../src/engine/Division.js';
+import {identifyCrew as setPersonnelId} from '../src/engine/CrewRelations.js';
+import {quoteFleetShip as pxQuote} from '../src/engine/Fleet.js';
+function pxGame(hostile=false,articles='equal'){
+  const g=newDerelictGame({seed:123,pacing:'long',tiered:true,friend:{name:'Ari Green',origin:'sister',articles,specialty:'engineer'}});
+  g.ship.location='new-canaan';g.company.cash=500000;
+  g.fleet=newFleetCommandGame({shipCount:2}).fleet;
+  g.fleetNextId=2;g.ship.maxCrew=12;
+  if(hostile)for(const c of g.fleet[0].crew){
+    const id=setPersonnelId(g,c);
+    c.loyalty=15;c.morale=20;
+    for(const k of [1,2])g.crewRelations.pairs[k+':'+id]={a:k,b:id,affinity:k===2?12:-12,
+      names:[g.company.crew[k-1].name,c.name],day:1,moment:'Shipmates'};
+  }
+  return g;
+}
+function pxOffer(g,mode,ids='',discount=0){
+  const r=g.boardAction('preview',[mode,discount,ids].join('|'));
+  assert.ok(r.ok,r.message);
+  return g.boardAction('sign',g.board.deal.token);
+}
+test('OJ1 founding articles affect cash, ownership, forecasts, weekly wages and migration',()=>{
+  for(const [articles,stake,amount] of [['equal',50,15000],['salary',20,15000],['managing',40,12000],['investor',60,19500]]){
+    const g=newDerelictGame({seed:123,friend:{name:'Ari',specialty:'engineer',articles}});
+    assert.equal(g.company.cash,amount);assert.equal(genReload(g).board.stake,stake);
+    if(articles==='salary'){
+      assert.equal(g.getCashProjection(7).rows[6].wages,g.dailyWages+595);
+      g.advanceDays(7);assert.equal(g.board.salaryPaid,595);assert.equal(genReload(g).company.crew[1].forgeAccount.saved,595);
+    }
+    const old=g.toSave();delete old.board;delete old.setupChoices.friend.articles;
+    assert.equal(GameSession.fromSave(old).board.stake,50);
+  }
+});
+test('OJ2 distributions use realised income, survive reload and cannot be paid twice',()=>{
+  const g=pxGame();
+  g.trackFinance({income:40000,repair:4000});g.company.cash+=36000;
+  assert.ok(g.boardAction('dividend').ok);assert.equal(g.board.draws,9000);
+  const h=genReload(g);assert.equal(h.founder.forgeAccount.saved,4500);
+  assert.equal(h.boardAction('dividend').ok,false);
+  assert.ok(h.boardAction('reinvest',4500).ok);
+  assert.equal(h.boardAction('reinvest',4500).ok,false);
+});
+test('OJ3 rejected discounts counter at full value, stale and replayed terms never debit cash',()=>{
+  const g=pxGame(),cash=g.company.cash;
+  assert.ok(pxOffer(g,'partial','',15).ok);assert.equal(g.board.refusals,1);assert.equal(g.company.cash,cash);
+  assert.equal(PX.current(g).discount,0);
+  const token=g.board.deal.token;g.company.cash+=500;
+  assert.equal(g.boardAction('sign',token).ok,false);
+  assert.ok(pxOffer(g,'partial').ok);assert.equal(genReload(g).board.stake,40);
+  assert.equal(g.boardAction('sign',token).ok,false);
+  assert.ok(pxOffer(g,'silent').ok);assert.ok(genReload(g).board.silent);
+});
+test('OJ4 a divided company carries real ships and followers with wages, stock, jobs and one title',()=>{
+  const g=pxGame(true),q=PX.proposal(g,'split',['FS-1']);
+  assert.equal(q.going,4);assert.equal(q.blocker,null);
+  assert.equal(g.boardAction('preview','split|0|FS-1,FS-1').ok,false);
+  assert.ok(pxOffer(g,'split','FS-1').ok);
+  assert.equal(g.fleet.length,0);assert.equal(g.company.cash,500000-q.cash);
+  const h=genReload(g),f=h.forge.firms[0];
+  assert.equal(f.spin.workers.length,4);assert.equal(f.spin.hulls[0].ship.name,'Charter 01');
+  for(let n=0;n<40;n++){h.day++;Forge.day(h);PX.daily(h);}
+  assert.ok(f.won+f.lost>0&&f.expenses>0);
+  const l=genReload(h);assert.equal(l.forge.firms.length,1);
+  assert.deepEqual([...PX.problems(l),...Forge.problems(l)],[]);
+});
+test('OJ5 retention protects an individual, collateral and pending work block transfer',()=>{
+  const g=pxGame(true),e=g.fleet[0],id=e.crew[0].personnelId;
+  assert.ok(g.boardAction('retain',id).ok);assert.ok(!g.boardAction('retain',id).ok);
+  assert.ok(PX.proposal(genReload(g),'split',[e.id]).going<4);
+  e.orders.sendTo='arclight';assert.ok(!pxOffer(g,'split',e.id).ok);e.orders.sendTo=null;
+  g.loan.balance=99000;assert.ok(!pxOffer(g,'split',e.id).ok);assert.equal(g.fleet.length,1);
+});
+test('OJ6 warnings lead to a recoverable theft or a paid title lock',()=>{
+  for(const lock of [true,false]){
+    const g=pxGame(true);
+    assert.ok(pxOffer(g,'force').ok);
+    const h=genReload(g);assert.equal(h.board.threats.length,1);
+    if(lock)assert.ok(h.boardAction('secure','FS-1').ok);
+    for(let n=0;n<7;n++){h.day++;PX.daily(h);}
+    const l=genReload(h);
+    assert.equal(l.fleet.length,Number(lock));assert.equal(l.shipRecovery.length,Number(!lock));
+  }
+});
+test('OJ7 arbitration, majority control and mediation affect actual command and expansion',()=>{
+  const g=pxGame(false,'investor');
+  assert.ok(!pxOffer(g,'force').ok);
+  g.board.pressure=39;g.stats.missionsFailed=2;g.day=29;PX.daily(g);
+  assert.equal(g.board.petition.kind,'losses');
+  g.day=58;PX.daily(g);assert.equal(g.ship.captain.isPartner,true);
+  assert.ok(!g.assignCaptain(0).ok);assert.match(pxQuote(g,{price:1000}).blocker,/Ownership/);
+  assert.ok(g.boardAction('meet').ok);assert.ok(g.assignCaptain(0).ok);
+  assert.ok(g.boardAction('arbitrate').ok);assert.ok(!pxOffer(g,'force').ok);
+  const h=genReload(g);h.day+=14;PX.daily(h);assert.ok(pxOffer(h,'force').ok);
+});
+test('OJ8 forecast, three missed payments and secured collection reconcile',()=>{
+  const g=pxGame();assert.ok(pxOffer(g,'note').ok);
+  const h=genReload(g),n=h.board.note;
+  assert.equal(h.getCashProjection(7).rows[6].loan,n.weekly);
+  h.company.cash=0;
+  for(let i=0;i<3;i++){h.day+=7;PX.daily(h);}
+  assert.equal(h.board.note,null);assert.equal(h.loan.balance,Math.ceil(n.balance*1.15));
+  assert.equal(genReload(h).loan.balance,h.loan.balance);
+});
+test('OJ9 voluntary retirement transfers ownership once and preserves retired family identity',()=>{
+  const g=pxGame(),e=g.fleet[0],c=e.crew.pop();
+  e.ship.crewCount--;g.company.crew.push(c);g.ship.crewCount++;c.loyalty=80;
+  Owners.credit(g.founder,1500);
+  assert.ok(g.boardAction('will',Owners.keyOf(c)).ok);
+  assert.ok(!g.boardAction('handover',Owners.keyOf(c)).ok);
+  const h=genReload(g);h.day=400;
+  assert.ok(h.boardAction('handover',h.board.heir).ok);
+  const l=genReload(h);assert.equal(l.founder.name,c.name);assert.equal(l.ship.captain,l.founder);
+  assert.equal(l.founder.forgeAccount.saved,1500);assert.equal(l.crewDepartures.cases[0].outcome,'retired');
+  assert.equal(l.legacy.founder,1);assert.equal(l.board.handovers,1);
+});
+test('OJ10 alliance, subsidiary dividends and absorption do not clone assets or workers',()=>{
+  const g=pxGame(true);
+  assert.ok(pxOffer(g,'walk','FS-1').ok);assert.match(g.company.name,/Free Charter/);
+  g.company.cash+=200000;
+  for(const op of ['alliance','control','merge']){
+    const f=g.forge.firms[0],q=Divisions.dealTerms(g,f,op);
+    assert.equal(q.problem,null);assert.ok(g.boardAction('company',q.key).ok);
+    assert.ok(!g.boardAction('company',q.key).ok);
+    assert.deepEqual(Forge.problems(genReload(g)),[]);
+    if(op==='control')assert.equal(genReload(g).forge.firms[0].share,60);
+  }
+  const h=genReload(g);
+  assert.equal(h.fleet.length,1);assert.equal(h.fleet[0].ship.name,'Charter 01');
+  assert.equal(h.crewDepartures.cases.filter(r=>r.outcome==='seconded').length,0);
+  assert.equal(h.forge.firms[0].reason,'Merged');
+});
+
+test('OJ11 absorption pays the real bank debt on an ordinary former employee startup',()=>{
+  const g=startForge();
+  g.company.cash=300000;
+  const f=g.forge.firms[0],before=g.company.cash,assets=f.cash,owed=f.debt;
+  const q=Divisions.dealTerms(g,f,'merge');
+  assert.equal(q.problem,null);
+  assert.ok(g.boardAction('company',q.key).ok);
+  const h=genReload(g);
+  assert.equal(h.company.cash,before+assets-owed-q.price);
+  assert.equal(h.fleet.at(-1).ship.name,f.ship);
+  assert.equal(Forge.capital(h),FORGE.loanFund);
+  assert.deepEqual(Forge.problems(h),[]);
+});
+test('OJ12 a secured buyout pays once, fails when collateral is short and preserves the schedule',()=>{
+  const g=genGame();
+  assert.ok(!pxOffer(g,'bank').ok);
+  g.company.cash=7000;
+  const q=PX.proposal(g,'bank');
+  assert.equal(q.blocker,null);
+  assert.ok(pxOffer(g,'bank').ok);
+  const h=genReload(g);
+  assert.equal(h.company.cash,7000-q.cash);
+  assert.equal(h.loan.balance,q.deferred);assert.equal(h.loan.weeklyPayment,q.weekly);
+  assert.equal(h.crewDepartures.cases[0].person.forgeAccount.saved,q.price);
+});
+test('OJ13 failed operator closes and releases followers without charging the parent',()=>{
+  const g=pxGame(true);
+  assert.ok(pxOffer(g,'split','FS-1').ok);
+  const cash=g.company.cash,f=g.forge.firms[0];
+  f.next=g.day+500;
+  for(let day=0;day<360&&!f.closed;day++){g.day++;Forge.day(g);}
+  assert.ok(f.closed);
+  const h=genReload(g);assert.equal(h.company.cash,cash);
+  assert.equal(h.crewDepartures.cases.filter(r=>r.outcome==='moved').length,5);
+  assert.deepEqual(Forge.problems(h),[]);
+});
+
+test('OJ14 partner can depart with the ship they command without displacing the founder',()=>{
+  const g=pxGame(),e=g.fleet[0],p=g.company.crew.pop();
+  e.ship.captain.setCaptainStatus(false);
+  e.crew.push(p);p.setCaptainStatus(true);e.ship.assignCaptain(p);
+  g.ship.crewCount--;e.ship.crewCount++;
+  assert.ok(!pxOffer(g,'cash').ok);
+  assert.ok(pxOffer(g,'split',e.id).ok);
+  const h=genReload(g);
+  assert.equal(h.founder.name,'Test Captain');
+  assert.equal(h.forge.firms[0].owner,p.name);
+  assert.equal(h.forge.firms[0].spin.hulls[0].crew.length,0);
+  assert.deepEqual(Forge.problems(h),[]);
 });
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 

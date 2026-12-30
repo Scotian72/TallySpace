@@ -43,6 +43,7 @@ fs.writeFileSync(path.join(out,'Read me.txt'),[
   'On a narrow screen, open Menu & saves, then scroll to the top for Download and Import.', '',
   'Try a Normal Derelict start. Pick portraits for both founders. Inspect the numbered repairs on the Kittiwake.',
   'Contracts > Ready to fly compares all desks. Try Civilian only and rank by cash if the job fails.',
+  'Crew > Ownership & succession previews settlements. Check wages, crew choices and the next payment before signing.',
   'Crew > Training lets you pick the next skill to develop. Buy a kit in Company locker.',
   'Equip it from the person’s Equipment panel. Keep cash for repairs, fuel and wages.',
   'After disabling a ship, look for equipment in the wreck. A rare find might fund your next voyage.',

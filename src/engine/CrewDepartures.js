@@ -13,6 +13,8 @@ import { careerAge, enrollCareer, retirementDue } from './Campaign.js';
 import { rivalNotice, placeEmployee } from './Employment.js';
 
 const reasons = {
+  disputed: { label: 'Took a ship in an ownership dispute', wait: 18 },
+  division: { label: 'Joined the breakaway firm', wait: 7 },
   graduate: { label: 'Family graduate', wait: 0 },
   founder: { label: 'Founded a shipping company', wait: 1 },
   rival: { label: 'Accepted a competing offer', wait: 5 },
@@ -75,7 +77,7 @@ export function recordDeparture(s, person, ship, reason) {
   const opens = s.day + reasons[reason].wait;
   const amicable = ['released', 'sale', 'surrender', 'rescued'].includes(reason);
   const willing = (person.loyalty >= 30 || (amicable && friends(s, person, s.founder)))
-    && reason !== 'defection' && (reason !== 'command' || (person.captainRecord?.trust ?? 50) >= 25);
+    && reason !== 'defection' && reason !== 'disputed' && (reason !== 'command' || (person.captainRecord?.trust ?? 50) >= 25);
   identifyCrew(s, person);
   recordPosting(s, person, ship, reasons[reason].label + ' at ' + place.short);
   person.setCaptainStatus(false);
@@ -153,7 +155,7 @@ function findWork(s, record) {
 
 export function advanceDepartures(s) {
   for (const record of s.crewDepartures.cases) {
-    if (!record.person || record.outcome === 'retired'||record.outcome==='owner') continue;
+    if (!record.person || record.outcome === 'retired'||record.outcome==='owner'||record.outcome==='seconded') continue;
     if (s.campaignPace === 'long') {
       enrollCareer(record.person, record.day);
       const { retirement } = careerAge(s, record.person);
@@ -186,7 +188,7 @@ export function departuresView(s) {
     const contact = contactPort(record);
     const charted = chartKnown(s, systemById[contact].region);
     const availableFrom = returnDay(record);
-    const ready = Boolean(record.person && record.outcome !== 'retired' && record.willing && s.day >= availableFrom);
+    const ready = Boolean(record.person && record.outcome !== 'retired' && record.outcome !== 'seconded' && record.willing && s.day >= availableFrom);
     const targets = ready && charted ? hiringHulls(s, contact).map(({ id, ship, crew }) => ({ id, name: ship.name, free: ship.maxCrew - crew.length })) : [];
     return { ...record, contact: charted ? contact : null, availableFrom, targets, ready, label: reasons[record.reason].label, terms: ready ? terms(record) : null };
   });
@@ -194,6 +196,7 @@ export function departuresView(s) {
 
 export function rehireCrew(s, id, target, sign) {
   const record = s.crewDepartures.cases.find((item) => item.id === id);
+  if(record?.outcome==='seconded')return s.say('This employee signed with the breakaway company.',false);
   if(record?.outcome==='owner')return s.say('They command their own company now. See the Forge.',false);
   if (!record?.person) return s.say('There is no active contact for that former crew member.', false);
   if (record.outcome === 'retired') return s.say(record.name + ' retired from active service.', false);
@@ -239,7 +242,7 @@ export function loadDepartures(raw, day, toCrew) {
       || !Object.hasOwn(systemById, record.port) || !reasonsInclude(record.reason) || !validDay(record.day, day)
       || typeof record.name !== 'string' || !record.name || record.opens !== record.day + reasons[record.reason].wait
       || record.closes !== record.opens + (record.reason==='graduate'?180:berthWindow)) continue;
-    const outcome = ['returned', 'placed', 'moved', 'retired','owner'].includes(record.outcome) ? record.outcome : null;
+    const outcome = ['returned', 'placed', 'moved', 'retired','owner','seconded'].includes(record.outcome) ? record.outcome : null;
     if (!outcome && (record.person?.name !== record.name || record.person.isFounder || record.person.isPartner && record.reason !== 'rescued')) continue;
     if (outcome && (!validDay(record.settled, day) || record.settled < record.day)) continue;
     const person = outcome !== 'returned' && record.person?.name === record.name && !record.person.isFounder && (!record.person.isPartner || record.reason === 'rescued')

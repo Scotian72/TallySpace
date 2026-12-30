@@ -62,7 +62,13 @@ export function surrenderForBounty(s, entry, destination) {
   return takeShip(s, entry, destination, { bounty: true });
 }
 
-function takeShip(s, entry, destination, { unpaid = false, bounty = false } = {}) {
+// Only called for an unencumbered, idle hull after the board's warning expires.
+export function disputedFlight(s,entry){
+  const [destination]=getawayPorts(s,entry.ship.location);
+  if(!destination||!entry.ship.captain||casesFor(s).filter(isOpen).length>=RULES.maxActive)return false;
+  return takeShip(s,entry,destination,{disputed:true});
+}
+function takeShip(s, entry, destination, { unpaid = false, bounty = false, disputed = false } = {}) {
   const { ship } = entry;
   const origin = ship.location;
   const [stored] = Fleet.serializeFleet({ fleet: [entry] });
@@ -81,7 +87,9 @@ function takeShip(s, entry, destination, { unpaid = false, bounty = false } = {}
   const cases = [item, ...casesFor(s)];
   const active = cases.filter(isOpen).length;
   s.shipRecovery = [...cases.filter(isOpen), ...cases.filter((record) => !isOpen(record)).slice(0, RULES.maxHistory - active)];
-  if (bounty) {
+  if (disputed) {
+    for (const person of entry.crew) s.recordCrewDeparture(person,ship,person===ship.captain?'disputed':'theft');
+  } else if (bounty) {
     for (const person of entry.crew) s.recordCrewDeparture(person, ship, person === ship.captain ? 'defection' : 'theft');
   } else if (unpaid) {
     const mutineers = collaborators(entry, true);

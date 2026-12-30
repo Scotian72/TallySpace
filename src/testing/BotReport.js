@@ -80,6 +80,9 @@ export function finalizeBotReport(report, session) {
   report.opportunitiesPassed = st.opportunitiesPassed - report.startStats.passed;
   report.totalMissionsCompleted = report.missionsSucceeded + report.missionsPartial + report.missionsFailed;
   report.crewQuit = session.stats.crewQuit;
+  const board=session.board;
+  report.ownership={share:100-board.stake,draws:board.draws,handovers:board.handovers,
+    pressure:board.pressure,settlement:board.note?.balance??0,divisions:firms.filter(f=>f.spin).length};
   report.children = session.legacy?.children.length ?? 0;
   report.graduates = session.legacy?.children.filter(k=>k.id).length ?? 0;
   report.crewRetired = session.stats.crewRetired;
