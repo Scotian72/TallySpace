@@ -1,9 +1,10 @@
+import * as Blockade from './Blockade.js';
 import { cancelLostHaul } from './ShipmentLoss.js';
 import { businessCycle } from './BusinessCycle.js';
 import { demands } from './RivalSettlement.js';
 import { requestPortFuel } from './FleetRelief.js';
 import { serviceExperience } from './CrewCareer.js';
-import { choosePolicy, stockPolicy } from './ResourcePlan.js';
+import { lifeFloor, choosePolicy, stockPolicy } from './ResourcePlan.js';
 import { OUTPOST_RULES as R, OUTPOST_SITES } from '../data/frontierOutpost.js';
 import { UNCHARTED } from '../data/uncharted.js';
 import { newScouts, loadScouts, publicRace } from './RivalSurvey.js';
@@ -111,6 +112,8 @@ function loadProject(s, book, saved, assigned) {
   if (saved.stockPolicy!=null) project.stockPolicy=stockPolicy(saved.stockPolicy);
   project.station = Station.loadStation(saved.station, project, s, spec.rivals);
   project.colony = Colony.loadColony(s, project, saved.colony);
+  Blockade.restore(project,saved,s.day);
+  if (project.colony?.opened && saved.protectStores === true) project.protectStores = true;
   project.commerce = Commerce.loadCommerce(project, saved.commerce);
   project.incidents = Incidents.loadIncidents(project, saved.incidents, s.day);
   project.industry = Industry.loadIndustry(project, saved.industry, s.day);
@@ -230,6 +233,7 @@ function buildBlocker(s, project) {
 
 function supplierBlocker(s, project, entry, duty = 'supply') {
   const guard = duty === 'guard';
+  if (!guard && Blockade.closed(s,project)) return Blockade.hold;
   if (guard && !project.station) return 'Plan a station before posting its guard watch.';
   if (!entry || entry.ship.travelPlan || entry.ship.activeContract || entry.rescue || systemById[entry.ship.location].wild)
     return 'Choose an idle ship at a serviced port.';
@@ -275,10 +279,22 @@ export function outpostAction(s, action, value) {
   }
   const project = book.project;
   if (!project) return s.say('Choose a surveyed site first.', false);
+  if (action === 'blockade-drill' || action === 'passage-counter' || action === 'safe-passage')
+    return Blockade.order(s,project,action,value,Tenders.tradingPartners(s,project,shipRoute(project.port)),
+      line => note(s,project,line), (amount,field) => pay(s,project,amount,field));
+  if (['deliver','draw','station-collect','colony-collect','colony-land'].includes(action) && Blockade.closed(s,project))
+    return s.say(Blockade.hold,false);
   if (typeof action === 'string' && action.startsWith('tender-'))
     return Tenders.tenderAction(s, project, action, value, shipRoute(project.port),
       (good) => missing(project, good), (tender, id) => assignTender(s, project, tender, id), (line) => note(s, project, line));
   if (action === 'council') return Office.order(s, project, value, line=>note(s,project,line), cost=>pay(s,project,cost,'colony'));
+  if (action === 'protect-stores' && project.colony?.opened) {
+    project.protectStores = !project.protectStores;
+    if (project.protectStores) project.colony.localFirst = true;
+    const line = project.protectStores ? 'Essential reserves protected. Shuttles will lift local surplus for the station.' : 'Essential reserves released.';
+    note(s, project, line);
+    return s.say(line);
+  }
   if (action === 'trade-agreement') return Commerce.changeCommerce(s, project, (line) => note(s, project, line));
   if (action === 'resolve-incident') return Incidents.incidentAction(s, project, value, (line) => note(s, project, line));
   if (action === 'industry') return Industry.industryAction(s, project, value, (line) => note(s, project, line), (cost) => pay(s, project, cost));
@@ -338,6 +354,7 @@ function startOrder(project, entry, duty) {
 }
 
 function tenderShipBlocker(s, project, entry) {
+  if (Blockade.closed(s,project)) return Blockade.hold;
   const order = project.orders[entry?.id];
   if (!order) return supplierBlocker(s, project, entry);
   if (order.duty === 'supply' && order.phase === 'load' && !order.stop && !order.tender)
@@ -395,13 +412,14 @@ function transfer(s, project, action, good) {
     return s.say('Cargo delivered to the outpost.');
   }
   if (action !== 'draw' || !project.online) return s.say('The depot has to be operating to issue stores.', false);
-  if (good === 'fuel' && project.stores.fuel && s.getFuelCapacity() - s.ship.fuel >= R.fuelPerDrum) {
+  if (project.protectStores && project.stores[good] <= lifeFloor(project,good)) return s.say('That stock is protected for essential use.',false);
+  if (good === 'fuel' && project.stores.fuel > lifeFloor(project,'fuel') && s.getFuelCapacity() - s.ship.fuel >= R.fuelPerDrum) {
     s.ship.refuel(R.fuelPerDrum, s.getFuelCapacity());
     project.stores.fuel--;
     return s.say(`Transferred one drum. ${R.fuelPerDrum} fuel loaded.`);
   }
   if (good !== 'food' && good !== 'water') return s.say('Only food, water and full fuel drums are issued to arriving ships.', false);
-  const units = Math.min(Math.max(0, project.stores[good] - 4), Trade.holdFree(s), 12);
+  const units = Math.min(Math.max(0, project.stores[good] - Math.max(4,lifeFloor(project,good))), Trade.holdFree(s), 12);
   if (!units) return s.say('The station needs four units on hand and your ship needs cargo space.', false);
   project.stores[good] -= units;
   Trade.recoverCargo(s, good, units);
@@ -433,7 +451,7 @@ function issueReturnFuel(s, project, entry, order, path, note) {
   if (!project.commerce?.enabled && !order.shipment) return;
   const view = Fleet.fleetView(s, entry);
   const { homeFuel } = roundTrip(view, path, FRONTIER_COMMERCE.returnBuffer);
-  const available = Math.max(0, project.stores.fuel - COLONY_RULES.shuttle.fuelReserve);
+  const available = Math.max(0, project.stores.fuel - Math.max(COLONY_RULES.shuttle.fuelReserve,lifeFloor(project,'fuel')));
   const needed = Math.ceil(Math.max(0, homeFuel - entry.ship.fuel - order.reserve) / R.fuelPerDrum);
   const drumRoom = Math.floor((view.getFuelCapacity() - entry.ship.fuel) / R.fuelPerDrum);
   const drums = Math.min(available, needed, drumRoom);
@@ -452,6 +470,7 @@ function transferAuxiliary(s, entry, order) {
 
 function loadAndLeave(s, project, entry, order, path) {
   const guard = order.duty === 'guard';
+  if (!guard && !order.tender && Blockade.closed(s,project)) return Blockade.hold;
   const tender = Tenders.findTender(project, order.tender);
   const view = Fleet.fleetView(s, entry);
   const depot = path[0];
@@ -600,10 +619,10 @@ export function runOutpostShip(s, entry) {
     if (order.duty !== 'guard') {
       issueReturnFuel(s, project, entry, order, path, note);
       const capacity = Fleet.fleetView(s, entry).getCargoCapacity() - Math.ceil(order.reserve / R.fuelPerDrum);
-      Commerce.fillReturnHold(project, order, capacity);
+      if (!Blockade.closed(s,project)) Commerce.fillReturnHold(project, order, capacity);
       if (order.shipment) {
         note(s, project, `${entry.ship.name} took aboard ${Commerce.shipmentText(order.shipment)} for the return sale.`);
-      } else {
+      } else if (!Blockade.closed(s,project)) {
         order.sale = Exports.bookExport(s, project, entry, path[0], capacity);
         if (order.sale) note(s, project, `${entry.ship.name} loaded ${order.sale.units} surplus ${order.sale.good} for a booked sale at ${nameOf(path[0])}.`);
       }
@@ -721,6 +740,7 @@ function advanceProject(s, project) {
       }, (line) => note(s, project, line));
   }
   if (!project.opened || project.opened === s.day) return;
+  Blockade.advance(s,project,line=>note(s,project,line));
   Accounts.trackUpkeep(project, s.day);
   const caps = targets(project);
   Commerce.feedStationReserve(project, caps);
@@ -808,8 +828,9 @@ export function outpostView(s) {
   return { sites, owned, filing: R.filing, active: { ...project, name: siteAt(project.port).sites[project.port].name,
     path, assembly: R.assembly, upkeep: Station.stationUpkeep(project), cycle: R.cycle, buildDays: R.buildDays, target: targets(project),
     inbound: Object.fromEntries(goods.map((good) => [good, Object.values(project.orders).reduce((sum, order) => sum + order.manifest[good], Tenders.inboundTender(project, good))])),
-    model: blueprint(project.port), buildBlocker: buildBlocker(s, project), transferBlocker: berthBlocker(s, project),
+    model: blueprint(project.port), buildBlocker: buildBlocker(s, project), transferBlocker: Blockade.closed(s,project) ? Blockade.hold : berthBlocker(s, project),
     accounts: Accounts.accountsView(project, s.day), commerce: Commerce.commerceView(project, path[0]),
+    blockade: Blockade.view(s,project,Blockade.closed(s,project) ? Tenders.tradingPartners(s,project,path) : []),
     tenders: tenderBoard,
     incidents: Incidents.incidentView(project), industry: Industry.industryView(s, project, targets(project)),
     canDeliver: goods.filter((good) => missing(project, good) && (good === 'fuel' ? s.uncharted.reserve >= R.fuelPerDrum : s.market.hold[good]?.qty > 0)),
@@ -838,7 +859,7 @@ function projectProblems(s, project) {
       || project.stores[good] + Tenders.inboundTender(project, good) > targets(project)[good]))
     return ['Invalid frontier outpost claim, supplier count or stores'];
   if (project.cabinet && !Office.validCabinet(project,s.day))return ['Invalid planetary office or construction limit'];
-  return [...Station.stationProblems(project), ...Colony.colonyProblems(project, s.day), ...Commerce.commerceProblems(project), ...Tenders.tenderProblems(project)];
+  return [...Blockade.problems(project,s.day), ...Station.stationProblems(project), ...Colony.colonyProblems(project, s.day), ...Commerce.commerceProblems(project), ...Tenders.tenderProblems(project)];
 }
 
 // A concession owns no public dock. Its supplier uses the same charted

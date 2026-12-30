@@ -2272,3 +2272,16 @@ button.ops-row:hover {border-color:var(--accent)}
 .escort-sprite {float:right;width:min(38%,136px);transform:scaleX(-1);margin:0 0 4px 8px}
 .escort-sprite svg {display:block;width:100%;height:auto}
 .escort-track .controls {clear:both}
+
+.passage-board {margin:1rem 0;padding:1rem;background:#091b2b;border:1px solid #38607a;border-top:3px solid #63d4ed;scroll-margin-top:5rem}
+.passage-board h3,.passage-board h4 {color:#a5edff;margin:.5rem 0}
+.passage-board article {margin-top:.65rem;padding:.75rem;background:#06111f;border-left:3px solid #bc9763}
+.passage-board article strong {color:#ffdfa7}
+.passage-board .controls {display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem}
+.passage-board button {white-space:normal;min-height:40px;max-width:100%}
+.reserve-levels {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr));gap:.45rem}
+.reserve-levels div {padding:.5rem;background:#102e40;font-size:.87rem;color:#caf2ff}
+.reserve-levels b,.reserve-levels meter {display:block;width:100%}
+.reserve-levels b {color:#86efd3;font-size:1rem;font-variant-numeric:tabular-nums}
+.reserve-levels .short b {color:#ffd084}
+@media(max-width:520px){.passage-board {padding:.65rem}.passage-board .controls button {flex:1 1 100%}}

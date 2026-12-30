@@ -5,7 +5,7 @@ import { challenge, battleResult, coverBids, readSupport, supportStrength } from
 import * as Planet from './PlanetWorks.js';
 import * as Civic from './CivicLife.js';
 import { serviceExperience } from './CrewCareer.js';
-import { outputReserve, activeInputs, exportFloor } from './ResourcePlan.js';
+import { lifeFloor, outputReserve, activeInputs, exportFloor } from './ResourcePlan.js';
 import { STATION_RULES as R } from '../data/frontierStation.js';
 import { OUTPOST_RULES } from '../data/frontierOutpost.js';
 import { systemById } from '../data/systems.js';
@@ -196,7 +196,7 @@ export function factoryBlocker(project) {
   if (!station.running) return 'Production paused by the owner.';
   if (!project.online) return 'Waiting for the station to have supplies and paid upkeep.';
   if (station.yardReserve && project.stores.metals < 24 + R.factory.metals) return 'Holding 24 metals for the company yard.';
-  if (project.stores.metals < R.factory.metals || project.stores.water < R.factory.water + R.factory.waterFloor)
+  if (project.stores.metals < R.factory.metals + lifeFloor(project,'metals') || project.stores.water < R.factory.water + Math.max(R.factory.waterFloor,lifeFloor(project,'water')))
     return 'Waiting for metal or water above the station reserve.';
   if (station.parts + R.factory.parts > R.factory.output) return 'Finished-goods storage is full. Collect or sell surplus.';
   return null;

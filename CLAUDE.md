@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.46.** [Transport prizes](docs/TRANSPORT-PRIZES.md) uses pendingCombat.escort, fieldOps.capture and salvageRegistry.prize. The payroll roster shoreLeave now includes active prize watches with prizeDue. Preserve pickup dates, identity and earned duty. Suite ZT covers the new flow. Witness reports use registry at the time of the incident.
+**Current build, v3.7.47.** [Port authority](docs/BLOCKADE.md) adds optional project fields protectStores, drillUntil, passage and counter. Safe passage runs through the local tender book. Preserve terms on awarded loads. Test with `node tools/run-tests.mjs --suites=ZL`. Set BLOCKADE_REPORT and BLOCKADE_SWEEP to 1 for individual results and twelve additional incident sequences.
+
+**v3.7.46.** [Transport prizes](docs/TRANSPORT-PRIZES.md) uses pendingCombat.escort, fieldOps.capture and salvageRegistry.prize. The payroll roster shoreLeave now includes active prize watches with prizeDue. Preserve pickup dates, identity and earned duty. Suite ZT covers the new flow. Witness reports use registry at the time of the incident.
 
 **Previous build, v3.7.45.** [Convoy boarding](docs/CONVOY-BOARDING.md) uses a live manifest key on pendingCombat. Combat pauses at the airlock. Settle cargo only once via FieldOps and reuse CutterBoarding for risk, skill and injuries. Test suite ZP and BOT_PURSUIT=1. Lawful bots never opt in by default.
 

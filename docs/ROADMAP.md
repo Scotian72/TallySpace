@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.46)
+## 1. Where things stand (v3.7.47)
+
+[Port authority](BLOCKADE.md) connects reported piracy to commercial closures, reserve policy, surface production, shuttle fuel and negotiated relief. The next balance question is whether less water-rich colonies can finance the same protection through trade and local industry.
 
 [Dispatches](DISPATCHES.md) brings shipborne mail, station radio, autonomous calls, courier work and intercepts to the fleet. [Company security](COUNTERINTELLIGENCE.md) adds two-way interception, freight hits, branch remittances and vault raids. [Convoy intelligence](FIELD-OPERATIONS.md) adds playable personal and delegated interceptions on mining and colony lanes. [Pursuit and boarding](CONVOY-BOARDING.md) connects personal raids to ship combat and boarding teams. [Transport prizes](TRANSPORT-PRIZES.md) adds separate escort weapons and damage, crewed flight, towing and off-book commissioning. Next, consider independently plotted enemy courses, settlement fuel production and neutral supply corridors.
 

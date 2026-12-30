@@ -1,4 +1,5 @@
-import { FRONTIER_TENDERS as R } from '../data/frontierTenders.js';
+import * as Blockade from './Blockade.js';
+import { FRONTIER_TENDERS as R, PASSAGE } from '../data/frontierTenders.js';
 import { COMPANY_BY_ID, COMPANIES, COMPANY_CARRIERS } from '../data/companies.js';
 import { laneDays, systemById } from '../data/systems.js';
 import { GOODS } from '../data/trade.js';
@@ -29,7 +30,7 @@ function restore(raw, today, routeLength, closed) {
   if ((phase === 'pickup' || phase === 'transit') && !firm) return null;
   const owned = typeof raw.ship === 'string' && /^FS-\d+$/.test(raw.ship) ? raw.ship : null;
   if (phase === 'own' && !owned) return null;
-  return { ...(raw.governor === true ? { governor: true } : {}), id: raw.id, phase, good: raw.good, units: raw.units, posted: raw.posted, due: raw.due, firm, ship: owned,
+  return { ...(firm && Object.hasOwn(PASSAGE.terms,raw.permit) ? { permit:raw.permit } : {}), ...(raw.governor === true ? { governor: true } : {}), id: raw.id, phase, good: raw.good, units: raw.units, posted: raw.posted, due: raw.due, firm, ship: owned,
     shipName: typeof raw.shipName === 'string' ? raw.shipName.slice(0, 70) : null,
     awarded: amount(raw.awarded, today), eta: amount(raw.eta, today + 120), step: amount(raw.step, routeLength - 1),
     cargo: amount(raw.cargo, raw.units), delivered: amount(raw.delivered, raw.units), spent: amount(raw.spent),
@@ -74,21 +75,30 @@ function laneTime(path, step, pace) {
 
 const tripTime = (path, pace) => path.slice(1).reduce((sum, _, i) => sum + laneTime(path, i, pace), 0);
 
-function bidsFor(s, project, t, path) {
-  if (t.phase !== 'open' || s.day <= t.posted) return [];
+export function tradingPartners(s, project, path) {
   const depot = systemById[path[0]];
   const preferred = COMPANIES.filter((company) => company.home === depot.id || company.regions.includes(systemById[project.port].region)
     || company.regions.includes(depot.region));
-  const stockCost = quote(s, depot.id, t.good, t.units, 'buy').total;
   return preferred.filter(({ id }) => carriers.has(id) && companyCanPost(s, id, 'Freight')
     && !s.frontierFreightCarrierBusy(id))
     .sort((a, b) => Number(b.home === depot.id) - Number(a.home === depot.id))
-    .slice(0, R.bidders.length).map(({ id }, pace) => {
+    .slice(0, R.bidders.length);
+}
+
+function bidsFor(s, project, t, path) {
+  if (t.phase !== 'open' || s.day <= t.posted) return [];
+  const restricted = Blockade.closed(s,project);
+  const deal = restricted && Blockade.permitted(s,project);
+  if (restricted && !deal) return [];
+  const terms = deal && PASSAGE.terms[deal.term];
+  const stockCost = quote(s, path[0], t.good, t.units, 'buy').total;
+  return tradingPartners(s,project,path).map(({ id }, pace) => {
+      if (deal && deal.firm !== id) return null;
       const days = tripTime(path, pace);
-      const fee = Math.ceil((days * 295 + 45 * t.units) * R.bidders[pace].fee);
+      const fee = Math.ceil((days * 295 + 45 * t.units) * R.bidders[pace].fee * (1 + (terms?.premium ?? 0) / 100));
       return { id, firm: COMPANY_BY_ID[id].name, pace, fee, days, escrow: fee + Math.ceil(stockCost * 1.25),
-        protected: R.bidders[pace].protection, quote: fee + stockCost };
-    });
+        protected: Math.max(R.bidders[pace].protection,terms?.cover ?? 0), quote: fee + stockCost };
+    }).filter(Boolean);
 }
 
 export function settleTender(s, project, t, outcome, note) {
@@ -150,6 +160,7 @@ export function tenderAction(s, project, action, value, path, room, assign, note
   const issue = awardBlocker(bid, book.cash, room(t.good), t.units);
   if (issue) return s.say(issue, false);
   Object.assign(t, { phase: 'pickup', firm: bid.id, fee: bid.fee, pace: bid.pace, escrow: bid.escrow, awarded: s.day, eta: s.day + 1 });
+  if (Blockade.closed(s,project)) t.permit = project.passage.term;
   book.cash -= bid.escrow;
   note(`${bid.firm} accepted tender ${t.id} with ${formatTallies(bid.escrow)} in escrow.`);
   return s.say(`${bid.firm} will buy the freight at ${systemById[path[0]].short} and run it to ${systemById[project.port].short}.`);
@@ -162,6 +173,7 @@ export function governorSupply(s, project, path, room, note) {
   const { cabinet, tenders: book } = project;
   const plan = cabinet?.supplies;
   if (!cabinet?.staff.governor || !plan?.limit || !project.colony?.opened) return;
+  if (Blockade.closed(s,project) && !Blockade.permitted(s,project)) { plan.status = Blockade.hold; return; }
   const floor = Math.max(cabinet.floor, reserveBalance(s));
   const actor = Object.create(s);
   actor.say = (message, ok = true) => ({ message, ok });
@@ -249,7 +261,7 @@ export function advanceTenders(s, project, path, room, onDelivery, note) {
     if (!to || !s.laneOpen(from, to)) continue;
     t.step++;
     if (t.step < path.length - 1) { t.eta = s.day + laneTime(path, t.step, t.pace); continue; }
-    const exposure = Math.max(0, (65 - systemById[project.port].security) / 100) * (1 - R.bidders[t.pace].protection);
+    const exposure = Math.max(0, (65 - systemById[project.port].security) / 100) * (1 - Math.max(R.bidders[t.pace].protection, PASSAGE.terms[t.permit]?.cover ?? 0));
     if (s.rng.next() < exposure) {
       t.cargo = Math.max(0, t.cargo - s.rng.int(1, Math.max(1, Math.ceil(t.cargo * 0.65))));
       note(`${COMPANY_BY_ID[t.firm].name} lost freight to raiders on the approach.`);

@@ -909,6 +909,12 @@ export default class AutoplayBot {
     else if (!colony.opened && !colony.landingBlocker) this.act('COLONY_LAND', s.outpostAction('colony-land'));
     else if (colony.opened && !colony.exportEnabled) this.act('COLONY_EXPORT', s.outpostAction('colony-export'));
     if (this.exerciseColonyTrade && colony.opened) {
+      if (active.blockade?.closed) {
+        if (!active.protectStores) this.act('PROTECT_STORES',s.outpostAction('protect-stores'));
+        const plant=active.industry.find(item=>item.id==='fuelPlant');
+        if (plant && !plant.machine && !plant.blocker) this.act('BUILD_FUEL',s.outpostAction('industry','fuelPlant'));
+        return;
+      }
       if (!active.commerce.opened) this.act('COLONY_TRADE', s.outpostAction('trade-agreement'));
       for (const [id, type] of [['B1', 'farm'], ['A1', 'water'], ['B2', 'farm'], ['A2', 'water']]) {
         const plot = colony.zoning.plots.find((item) => item.id === id);

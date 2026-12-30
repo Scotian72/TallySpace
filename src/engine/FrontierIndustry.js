@@ -1,3 +1,4 @@
+import { lifeFloor } from './ResourcePlan.js';
 import { FRONTIER_INDUSTRIES as R } from '../data/frontierServices.js';
 import { STATION_RULES } from '../data/frontierStation.js';
 import { reserveBalance } from './CashPlan.js';
@@ -19,7 +20,7 @@ function buildBlocker(s, project, id) {
   const rule = R[id];
   if (!project.colony?.opened) return 'Land settlers to commission this works.';
   if (s.company.cash - rule.cost < reserveBalance(s)) return 'Construction would draw on the company reserve.';
-  if (Object.entries(rule.build).some(([good, qty]) => project.stores[good] < qty)) return 'Deliver the required construction stock to orbit.';
+  if (Object.entries(rule.build).some(([good, qty]) => project.stores[good] < qty + lifeFloor(project,good))) return 'Deliver the required construction stock to orbit.';
   return null;
 }
 
@@ -49,7 +50,7 @@ function productionBlocker(project, id, caps) {
   const incoming = Object.values(project.orders).reduce((sum, order) => sum + order.manifest[out], inboundTender(project, out));
   if (project.stores[out] + incoming + rule.units > caps[out]) return 'Waiting for space in the orbital warehouse.';
   const stock = { ...project.stores, ore: project.colony.ore };
-  if (Object.entries(rule.inputs).some(([good, qty]) => stock[good] < qty + (rule.reserve[good] ?? 0)))
+  if (Object.entries(rule.inputs).some(([good, qty]) => stock[good] < qty + Math.max(rule.reserve[good] ?? 0, lifeFloor(project,good))))
     return 'Waiting for factory inputs above station reserves.';
   return null;
 }

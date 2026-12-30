@@ -1,3 +1,4 @@
+import * as Blockade from './Blockade.js';
 import { serviceExperience } from './CrewCareer.js';
 import { FRONTIER_COMMERCE } from '../data/frontierCommerce.js';
 import { systemById } from '../data/systems.js';
@@ -25,6 +26,7 @@ export function quoteReturn(project, capacity, days, hired) {
 
 export function bookReturn(s, project, tender, capacity, days) {
   if (!tender.returnEnabled || !tender.delivered) return false;
+  if (Blockade.closed(s,project)) { tender.returnNote = Blockade.hold; return false; }
   const depot = tender.path.at(-1);
   if (!depot || depot === project?.port || systemById[depot].wild) {
     tender.returnNote = 'No open return course to the cooperative.';

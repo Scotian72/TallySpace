@@ -185,7 +185,8 @@ export function finalizeBotReport(report, session) {
   report.frontierStation = { opened: station?.opened ?? null, made: station?.made ?? 0, sales: station?.sold ?? 0,
     income: station?.income ?? 0, repelled: station?.repelled ?? 0, breaches: station?.breaches ?? 0 };
   const colony = outpost?.colony;
-  report.frontierColony = { opened: colony?.opened ?? null, population: colony?.population ?? 0, health: colony?.health ?? 0,
+  report.frontierColony = { fuelMade:outpost?.industry?.fuelPlant?.made ?? 0, protected:Number(!!outpost?.protectStores),
+    passage:Number((outpost?.passage?.until ?? 0) >= session.day), opened: colony?.opened ?? null, population: colony?.population ?? 0, health: colony?.health ?? 0,
     shortageDays: colony?.shortageDays ?? 0, produced: colony?.produced ?? 0, sold: colony?.sold ?? 0, income: colony?.income ?? 0 };
   const accounts = outpost ? accountsView(outpost, session.day) : null;
   report.frontierCommerce = { food: outpost?.commerce?.sold.food ?? 0, water: outpost?.commerce?.sold.water ?? 0,

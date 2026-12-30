@@ -297,7 +297,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
       const sites = rows.map((row) => row.frontierColony);
       const settled = sites.filter(({ opened }) => opened);
       const total = (key) => sites.reduce((sum, site) => sum + site[key], 0);
-      console.log(`  Colony · ${settled.length}/${runs} founded · ${total('population')} residents · ${total('shortageDays')} shortage days · ${total('sold')} ore sold · ${formatTallies(total('income'))} received`);
+      console.log(`  Colony · ${settled.length}/${runs} founded · ${total('population')} residents · ${total('shortageDays')} shortage days · ${total('fuelMade')} drums refined · ${total('protected')} reserves protected · ${total('passage')} passage agreements · ${total('sold')} ore sold · ${formatTallies(total('income'))} received`);
     }
     if (colonyTrade) {
       const sites = rows.map((row) => row.frontierCommerce);

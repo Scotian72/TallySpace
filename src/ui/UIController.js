@@ -2673,7 +2673,7 @@ export default class UIController {
       ${s.comms.enabled || s.fleet.length || s.outposts.project ? `<nav class="controls ops-links" aria-label="Bridge sections">
         ${mailShortcut(s,esc)}
         <button class="btn-secondary" data-action="hq-jump" data-arg="bridge-navigation">Region map ↓</button>
-        ${s.outposts.project?.colony?.opened?'<button class="btn-secondary" data-action="hq-jump" data-arg="surface-shifts">Colony map and shifts ↓</button>':''}
+        ${s.outposts.project?.colony?.opened?'<button class="btn-secondary" data-action="hq-jump" data-arg="surface-shifts">Colony map and shifts ↓</button><button class="btn-secondary" data-action="hq-jump" data-arg="colony-reserves">Port authority ↓</button>':''}
         <button class="btn-secondary" data-action="goto-tab" data-arg="headquarters">HQ</button></nav>`:''}
       ${this.watchPanel(s)}
       ${recordPanel(s, true)}
@@ -2998,6 +2998,7 @@ export default class UIController {
         <p class="subtext">${esc(active.buildBlocker ?? 'The construction manifest is ready.')}</p>`}
       ${!active.transferBlocker ? `<div class="controls">${active.canDeliver.map((good) => control('deliver|' + good, 'Unload ' + (good === 'fuel' ? 'sealed fuel as drums' : goodName(good).toLowerCase()))).join('')}
         ${active.online ? ['food', 'water', 'fuel'].map((good) => control('draw|' + good, good === 'fuel' ? 'Draw one fuel drum' : 'Draw ' + good)).join('') : ''}</div>` : ''}
+      ${this.blockadePanel(active, control)}
       ${this.frontierStationPanel(active, control)}
       ${this.frontierColonyPanel(active, control, s)}
       ${this.frontierReliefPanel(active, control)}
@@ -3152,12 +3153,53 @@ export default class UIController {
       ${board.history.length ? `<details class="chart-stations"><summary>Relief and maintenance log · ${board.supported} calls answered · ${board.missed} missed</summary>
         <ul class="fleet-reports">${board.history.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></details>` : ''}
       <details class="chart-stations"><summary>Orbital industries</summary>
-        <ul class="fleet-reports">${active.industry.map((item) => `<li><strong>${esc(item.label)}</strong>
+        <ul class="fleet-reports">${active.industry.filter(item => item.id !== 'fuelPlant').map((item) => `<li><strong>${esc(item.label)}</strong>
           <p class="subtext">Uses ${esc(list(item.inputs))} to make ${item.units} ${esc(GOODS[item.good].short.toLowerCase())} every ${item.cycle} days.</p>
           ${item.machine ? `<p>${item.machine.made} made${item.blocker ? ' · Ready day ' + item.ready : ''}
             ${item.production ? ' · ' + esc(item.production) : ''}</p>` : `<p>${esc(list(item.build))} · ${money(item.cost)} · ${item.days} days</p>`}
           ${control('industry|' + item.id, item.machine ? item.machine.running ? 'Pause ' + item.label : 'Resume ' + item.label : 'Build ' + item.label, item.blocker)}
           ${item.blocker && !item.machine ? `<p class="subtext">${esc(item.blocker)}</p>` : ''}</li>`).join('')}</ul></details>
+    </section>`;
+  }
+
+  blockadePanel(active, control) {
+    const b = active.blockade;
+    if (!b) return '';
+    const plant = active.industry.find(x => x.id === 'fuelPlant');
+    const label = b.patrol ? 'Naval blockade' : b.drill ? 'Blockade exercise' : 'Approaches open';
+    const terms = b.offers.map(firm => `<article>
+      <strong>${esc(firm.name)}</strong>
+      ${firm.reply ? '<p>' + (firm.reply.accepted ? firm.discount + '% off' : 'Walked away') + ' through day ' + firm.reply.until + '</p>' : ''}
+      <div class="controls">${firm.canAsk ? control('passage-counter|' + firm.id,'Ask for ' + firm.discount + '% off · ' + firm.chance + '% chance') : ''}
+      ${firm.terms.map(t => control('safe-passage|' + firm.id + ':' + t.term,
+        t.label + ' · ' + money(t.price), t.blocker)).join('')}</div>
+      ${firm.reply && !firm.reply.accepted ? '' : firm.terms.filter(t => t.blocker).map(t => `<small>${t.label} · ${esc(t.blocker)}</small>`).join(' ')}
+    </article>`).join('');
+    return `<section id="colony-reserves" class="passage-board" aria-label="Colony reserves">
+      <h3>Port authority · ${esc(active.name)}</h3>
+      <p><strong>${label}</strong>${b.patrol ? ' · Warrant on ' + esc(b.patrol.name) + ' through day ' + b.patrol.until : ''}
+        ${b.drill ? ' · Exercise ends after day ' + b.drill : ''}</p>
+      <p class="subtext">Orbit · on hand / ${active.protectStores ? 'protected' : 'proposed reserve'}</p>
+      <div class="reserve-levels">${Object.entries(b.floors).map(([good,min]) => {
+        const stock = active.stores[good];
+        return `<div class="${stock < min ? 'short' : ''}">${good === 'fuel' ? 'Fuel drums' : esc(GOODS[good].short)}
+          <b>${stock} / ${min}${stock < min ? ' ↓' : ''}</b><meter min="0" max="${min}" value="${Math.min(stock,min)}"></meter></div>`;
+      }).join('')}</div>
+      <p>${active.protectStores ? 'Shuttles lift surplus for orbit. Repairs, defence and settlers can draw on reserves.' :
+        'Protect supplies from exports, visiting ships and industrial use. This also sets surface imports to local production first.'}</p>
+      <div class="controls">${control('protect-stores', active.protectStores ? 'Release reserves' : 'Protect reserves')}
+        ${control('blockade-drill', b.drill ? 'End exercise' : 'Start 365-day blockade exercise')}</div>
+      <p class="subtext">Exercises use real stores and cash. New freight stops. Awarded voyages and local shuttles continue.</p>
+      <article><strong>Electrolysis · 2 water → 2 fuel drums every 3 days</strong>
+        <p>${plant.machine ? plant.machine.made + ' drums made · ' + (plant.blocker ? 'Ready day ' + plant.ready : esc(plant.production ?? 'Running')) :
+          money(plant.cost) + ' · ' + plant.build.metals + ' metals · ' + plant.build.parts + ' parts · ' + plant.days + ' days'}</p>
+        ${control('industry|fuelPlant', plant.machine ? plant.machine.running ? 'Pause plant' : 'Resume plant' : 'Build electrolysis plant', plant.blocker)}
+        ${plant.blocker && !plant.machine ? '<p>' + esc(plant.blocker) + '</p>' : ''}</article>
+      ${b.deal ? `<p><strong>${esc(b.deal.name)}</strong> · ${b.deal.label} through day ${b.deal.until}. Post and fund local tenders on the freight board below. Blockade surcharge +${b.deal.premium}%. A reported local raid voids this agreement.</p>` : ''}
+      ${b.closed && !b.deal ? `<h4>Negotiate safe passage</h4>
+        <p>Choose one trader. The nonrefundable permit allows new local bids. Freight and goods cost extra. Cargo can still be lost.</p>
+        <p class="subtext">Short · 14 days, +45% freight. Escorted · 60 days, +15% freight, stronger cover. Reputation lowers the fee. Counter once a week. Refusal costs a week with that trader.</p>
+        ${terms || '<p>No local traders available today.</p>'}` : ''}
     </section>`;
   }
 

@@ -12,6 +12,7 @@ import { smallCraftOf } from '../data/smallCraft.js';
 import { formatTallies } from '../currency.js';
 import { freeMetal } from './ClaimWorks.js';
 import { ORE_FIELDS } from '../data/mining.js';
+import * as Blockade from './Blockade.js';
 import { exportFloor } from './ResourcePlan.js';
 import { reserveBalance } from './CashPlan.js';
 import { companyCanPost } from './CompanyMarket.js';
@@ -528,6 +529,7 @@ export function advanceFreight(s) {
 
 function availability(s, t) {
   if (!paired(s, t.from, t.to)) return 'Choose two different charted ports. At least one must be your frontier site.';
+  if (Blockade.closed(s,projectAt(s,t.from)) || Blockade.closed(s,projectAt(s,t.to))) return Blockade.hold;
   if (!freightGoods.includes(t.good) || !safeInt(t.units, caps.units)) return `Choose supported cargo and 1–${caps.units} units.`;
   if (sourceUnits(s, t.from, t.good, t) < t.units) return 'The sender has less uncommitted stock above its operating reserve.';
   if (receivingUnits(s, t) < t.units) return 'The destination has less free space or funded demand.';
@@ -633,6 +635,7 @@ export function millCapacity(s,id,to) {
 }
 
 export function supplyCapacity(s, from, to, good) {
+  if (Blockade.closed(s,projectAt(s,from)) || Blockade.closed(s,projectAt(s,to))) return 0;
   if (!paired(s, from, to) || !freightGoods.includes(good) || !course(s, from, to)) return 0;
   return Math.min(caps.units, sourceUnits(s, from, good), receivingUnits(s, { from, to, good }));
 }

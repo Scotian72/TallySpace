@@ -1,7 +1,7 @@
 import { MILL } from '../data/resourcePlan.js';
 import { STATION_RULES as S } from '../data/frontierStation.js';
 import { ORE_FIELDS, ORE_REFINERIES } from '../data/mining.js';
-import { stockPolicy, exportFloor, outputReserve, batches } from './ResourcePlan.js';
+import { lifeFloor, stockPolicy, exportFloor, outputReserve, batches } from './ResourcePlan.js';
 import { freeMetal, lotBlocker, usedOre } from './ClaimWorks.js';
 import { saleQuote, transferBlocker, remaining } from './Mining.js';
 import { forecast } from './MiningOrders.js';
@@ -41,6 +41,7 @@ function sitePlan(s,p) {
         running:line.machine.running,room:out.cap-out.have-out.inbound});
     }
     for (const m of machines) {
+      m.reserve=Object.fromEntries(Object.keys(m.inputs).map(k=>[k,Math.max(m.reserve[k]??0,lifeFloor(p,k))]));
       m.available=Math.max(0,Math.min(Math.floor(m.room/m.units),...Object.entries(m.inputs)
         .map(([k,n])=>Math.floor((stores(p,k)-(m.reserve[k]??0))/n))));
       m.short=Object.entries(m.inputs).flatMap(([k,n])=>{

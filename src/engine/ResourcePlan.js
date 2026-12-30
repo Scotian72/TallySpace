@@ -1,4 +1,4 @@
-import { STOCK_POLICIES } from '../data/resourcePlan.js';
+import { ESSENTIALS, STOCK_POLICIES } from '../data/resourcePlan.js';
 import { COLONY_RULES as C } from '../data/frontierColony.js';
 import { STATION_RULES as S } from '../data/frontierStation.js';
 import { FRONTIER_INDUSTRIES as lines, FRONTIER_INCIDENTS } from '../data/frontierServices.js';
@@ -21,7 +21,11 @@ export function activeInputs(p) {
 }
 // These floors apply to discretionary exports only. A surface emergency,
 // maintenance or the owner's explicit construction order may draw on them.
+export const lifeFloor = (p,good) => p.protectStores ? ESSENTIALS[good] ?? 0 : 0;
 export function exportFloor(p,good) {
+  return Math.max(lifeFloor(p,good), batchFloor(p,good));
+}
+function batchFloor(p,good) {
   const n=batches(p);
   if (!n) return 0;
   const base=good==='fuel'?C.shuttle.orbitFuel:C.orbitReserve[good]??0;
@@ -36,11 +40,11 @@ export function outputReserve(p,good) {
   return S.factory.reserve+repairs+activeInputs(p).parts;
 }
 export function pantryTarget(p,good) {
-  return batches(p)?Math.max(10,exportFloor(p,good)):10;
+  return batches(p)||p.protectStores?Math.max(10,exportFloor(p,good)):10;
 }
 export function boxedSurplus(p,good) {
   const units=p.commerce.stock[good];
-  if (!batches(p)) return units;
+  if (!batches(p) && !p.protectStores) return units;
   return Math.max(0,units-Math.max(0,pantryTarget(p,good)-p.stores[good]));
 }
 export function choosePolicy(s,port,policy) {

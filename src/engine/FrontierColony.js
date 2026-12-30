@@ -1,6 +1,7 @@
 import * as Planet from './PlanetWorks.js';
 import * as Civic from './CivicLife.js';
-import { outputReserve } from './ResourcePlan.js';
+import { advanceIndustry } from './FrontierIndustry.js';
+import { lifeFloor, outputReserve } from './ResourcePlan.js';
 import { COLONY_RULES as R } from '../data/frontierColony.js';
 import { settlementPermit, STATION_WATCH_DAYS } from './Campaign.js';
 import { OUTPOST_RULES, OUTPOST_SITES } from '../data/frontierOutpost.js';
@@ -216,10 +217,26 @@ export function colonyAction(s, project, action, value, note, pay) {
 }
 
 function liftSurplus(project, colony, orbitalCaps) {
-  if (!project.commerce) return { loads: [], room: R.shuttle.ore };
-  const boxed = project.commerce.stock;
+  const boxed = project.commerce?.stock;
   let room = R.shuttle.ore;
   const loads = [];
+  // The clinic and workshop can supply orbit even without a trade agreement.
+  // Leave four days of rations and two clinic visits on the ground.
+  if (project.protectStores && colony.population && !colony.shortages.length) {
+    const meals = Math.ceil(colony.population / 9) * 4;
+    const keep = { food: meals, water: meals, medicine: Math.ceil(colony.population / 18) * 2, parts: 7, metals: 7 };
+    for (const [good, floor] of Object.entries(keep)) {
+      const inbound = Object.values(project.orders).reduce((sum, o) => sum + o.manifest[good], inboundTender(project, good));
+      const target = Math.min(orbitalCaps[good] - inbound, lifeFloor(project,good) + 6);
+      const amount = Math.min(room, colony.stock[good] - Math.max(floor, targetStock(colony,good,reliefDemand(project,good))), target - project.stores[good]);
+      if (amount <= 0) continue;
+      colony.stock[good] -= amount;
+      project.stores[good] += amount;
+      room -= amount;
+      loads.push(amount + ' ' + good);
+    }
+  }
+  if (!boxed) return { loads, room };
   for (const [good, target] of Object.entries(TRADE.orbitUse)) {
     const inbound = Object.values(project.orders).reduce((sum, { manifest }) => sum + manifest[good], inboundTender(project, good));
     const gap = Math.max(0, Math.min(target - project.stores[good], orbitalCaps[good] - project.stores[good] - inbound));
@@ -373,7 +390,7 @@ export function forecastSurface(s, project, arrivals, capacity) {
       [id, { ...d, made: { ...d.made } }])),
     grid: { ...project.colony.grid, mined: { ...project.colony.grid.mined } },
     localYield: { ...project.colony.localYield } };
-  const copy = { ...project, stores: stock, colony, commerce: project.commerce
+  const copy = { ...project, stores: stock, colony, industry: structuredClone(project.industry ?? {}), commerce: project.commerce
     ? { ...project.commerce, stock: { ...project.commerce.stock } } : null };
   const shortages = {};
   const shuttleDay = {};
@@ -393,7 +410,8 @@ export function forecastSurface(s, project, arrivals, capacity) {
       stock.water = Math.min(capacity.water, stock.water + OUTPOST_SITES[copy.port].water);
       copy.workDays++;
     }
-    if (today >= colony.nextShuttle && !colony.isolation) {
+    advanceIndustry({ day: today }, copy, capacity, () => {});
+    if (today >= colony.nextShuttle) {
       if (!depotReady(copy)) offline ??= today;
       else if (stock.fuel <= R.shuttle.fuelReserve) fuel ??= today;
       else for (const [good, units] of Object.entries(shuttle({ day: today }, copy, colony, () => {}, capacity) ?? {}))

@@ -14,3 +14,11 @@ export const FRONTIER_TENDERS = {
     { speed: 0.88, fee: 1.27, protection: 0.78 }
   ]
 };
+
+export const PASSAGE = {
+  drill:365, score:3, negotiationDays:7, discount:25,
+  terms:{
+    transit:{ label:'Short permit', days:14, fee:850, rep:0, premium:45, cover:0.35 },
+    convoy:{ label:'Escorted pact', days:60, fee:3900, rep:25, premium:15, cover:0.85 }
+  }
+};

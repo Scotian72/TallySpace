@@ -12323,7 +12323,7 @@ test('CL3 districts reserve real materials and construction crews, then complete
   assert.equal(game.getOutpostView().active.colony.capacity, COLONY_RULES.landing.capacity + COLONY_DISTRICTS.housing.beds);
 });
 
-test('CL4 mature districts cover 40 residents with imports paused, and housing cannot strand settlers', () => {
+function matureSluice() {
   let game = stationForColony();
   buildSurface(game);
   play(game, COLONY_RULES.landing.days);
@@ -12350,6 +12350,12 @@ test('CL4 mature districts cover 40 residents with imports paused, and housing c
   assert.equal(game.outpostAction('colony-clear', 'C1').ok, false);
   assert.ok(game.outpostAction('colony-local-first').ok);
   assert.ok(game.outpostAction('colony-imports').ok);
+  return game;
+}
+
+test('CL4 mature districts cover 40 residents with imports paused, and housing cannot strand settlers', () => {
+  let game = matureSluice();
+  let colony = game.outposts.project.colony;
   const { delivered, shortageDays } = colony;
   const localBefore = { ...colony.localYield };
   play(game, 21);
@@ -16500,6 +16506,163 @@ test('ZT9 the founders can split up for a short flight and reunite on the origin
   assert.ok(g.takeTransport('fly','hollow-drift',[1]).ok);
   const h=roundTrip(g);assert.equal(h.shoreLeave.length,1);play(h,2);
   assert.equal(h.shoreLeave.length,0);assert.equal(h.company.crew.length,2);
+});
+
+function blockadeYear({ plant, protect, passage, repairs = true, cash = 2000000, seed }) {
+  let g = matureSluice();
+  if (seed) g.rng.seed = g.rng.state = seed;
+  g.company.cash = cash;
+  const first = g.day, start = g.outposts.project, spending = start.spending, shortages = start.colony.shortageDays, deliveries = start.deliveries;
+  const act = (a,v) => g.outpostAction(a,v);
+  const board = () => g.getOutpostView().active;
+  assert.ok(act('blockade-drill').ok);
+  if (plant) assert.ok(act('industry','fuelPlant').ok);
+  if (protect) assert.ok(act('protect-stores').ok);
+  if (passage) {
+    assert.ok(act('tender-fund',15000).ok);
+    assert.ok(act('tender-post','parts:6').ok);
+  }
+  let offline = 0, fixes = 0, landed = 0, fee = 0, freight = 0;
+  for (let day = 1; day <= 365 && g.status !== 'lost'; day++) {
+    const p = g.outposts.project;
+    if (repairs && p.incidents?.local && act('resolve-incident','local').ok) fixes++;
+    if (repairs && p.station.integrity < 100 && act('station-repair').ok) fixes++;
+    play(g,1);
+    if (!p.online) offline++;
+    if (passage && day === 1) {
+      assert.equal(board().tenders.active[0].bids.length,0);
+      const offer = board().blockade.offers[0];
+      fee = offer.terms[0].price;
+      assert.ok(act('safe-passage',offer.id + ':transit').ok);
+      assert.equal(act('safe-passage',offer.id + ':transit').ok,false);
+      const t = board().tenders.active[0];
+      assert.deepEqual(t.bids.map(b => b.id), [offer.id]);
+      assert.ok(act('tender-award',t.id + ':' + offer.id).ok);
+    }
+    if (passage && day === 20) {
+      const t = board().tenders.history[0];
+      assert.equal(board().blockade.deal,null);
+      landed = t.delivered;
+      freight = t.spent;
+      assert.equal(p.tenders.cash + t.spent,15000);
+      assert.ok(act('tender-withdraw').ok);
+    }
+    if ([3,80,185,300].includes(day)) g = roundTrip(g);
+    if (g.status !== 'lost') assert.deepEqual(fleetInvariants(g),[]);
+  }
+  const p = g.outposts.project;
+  const result = { seed, days:g.day-first, residents:p.colony.population, health:p.colony.health, shortages:p.colony.shortageDays-shortages,
+    offline, fixes, drums:p.industry?.fuelPlant?.made ?? 0, fuel:p.stores.fuel, landed, fee, freight, spending:p.spending-spending,
+    cash:g.company.cash, status:g.status };
+  if (process.env.BLOCKADE_REPORT) console.log('Blockade', JSON.stringify(result));
+  if (g.status !== 'lost') {
+    assert.equal(board().blockade.drill,g.day);
+    assert.equal(p.deliveries-deliveries,passage ? 1 : 0);
+    play(g,1);
+    assert.equal(board().blockade.closed,false);
+  }
+  return result;
+}
+
+if (process.env.BLOCKADE_SWEEP) test('ZL7 twelve different incident sequences under the same sealed watch', () => {
+  const runs = Array.from({length:12}, (_,i) => blockadeYear({plant:true, protect:true, seed:4701+i}));
+  assert.ok(runs.every(r => r.days === 365));
+});
+
+test('ZL1 a prepared, maintained colony holds through a sealed year and repeated reloads', () => {
+  const result = blockadeYear({plant:true,protect:true});
+  assert.deepEqual([result.days,result.residents,result.health,result.shortages,result.offline],[365,40,100,0,0]);
+  assert.ok(result.drums > 100 && result.fixes > 0 && result.spending > 22800);
+});
+test('ZL2 losing fuel, reserve transfers, repairs or solvency can break the same colony', () => {
+  for (const plan of [{},{plant:true},{protect:true},{plant:true,protect:true,repairs:false}]) {
+    const result = blockadeYear(plan);
+    assert.ok(result.days === 365 && result.residents < 40 && result.shortages && result.offline);
+  }
+  const broke = blockadeYear({plant:true,protect:true,cash:60000});
+  assert.ok(broke.status === 'lost' || broke.offline > 0);
+});
+test('ZL3 a trader lands real, paid relief through a blockade with no second charge on reload', () => {
+  const result = blockadeYear({plant:true,protect:true,passage:true});
+  assert.equal(result.landed,6);
+  assert.ok(result.fee && result.freight && result.days === 365 && result.residents === 40);
+});
+test('ZL4 a mustered warrant closes staging traffic, permits need cash and the owner cannot cancel the cordon', () => {
+  let g = matureSluice();
+  const board = () => g.getOutpostView().active;
+  const act = (a,v) => g.outpostAction(a,v);
+  const post = () => g.frontierFreightAction('post',{from:'veil-sluice',to:'slag-hook',good:'food',units:1});
+  warrants46.recordRaid(g,'slag-hook','flagship',3);
+  assert.equal(board().blockade.closed,false);
+  play(g,6);
+  assert.ok(board().blockade.patrol);
+  assert.match(post().message,/Blockade/);
+  assert.equal(act('assign',g.fleet[0].id).ok,false);
+  assert.equal(act('deliver','food').ok,false);
+  act('blockade-drill'); act('blockade-drill');
+  assert.ok(board().blockade.closed);
+  const id = board().blockade.offers[0].id;
+  const cash = g.company.cash;
+  g.company.cash = 0;
+  assert.equal(act('safe-passage',id+':transit').ok,false);
+  g.company.cash = cash;
+  g.reputation = 10;
+  assert.equal(act('safe-passage',id+':convoy').ok,false);
+  g.reputation = 70;
+  assert.ok(act('safe-passage',id+':convoy').ok);
+  g = roundTrip(g);
+  assert.equal(board().blockade.deal.firm,id);
+  play(g,55);
+  assert.equal(board().blockade.closed,false);
+});
+test('ZL5 the plant waits for construction, space and spare water. Protected stock cannot fund new exports', () => {
+  const g = matureSluice(), p = g.outposts.project;
+  g.company.cash = 100000;
+  assert.ok(g.outpostAction('industry','fuelPlant').ok);
+  assert.ok(g.outpostAction('protect-stores').ok);
+  play(g,7);
+  const plant = p.industry.fuelPlant;
+  assert.equal(plant.made,0);
+  p.stores.water = 16;
+  p.stores.fuel = 10;
+  play(g,1);
+  assert.equal(plant.made,0);
+  p.stores.water = 30;
+  play(g,1);
+  assert.equal(plant.made,2);
+  assert.equal(p.stores.water,28);
+  assert.ok(g.outpostAction('industry','fuelPlant').ok);
+  play(g,4);
+  assert.equal(plant.made,2);
+  p.stores.food = 18;
+  const post = () => g.frontierFreightAction('post',{from:p.port,to:'slag-hook',good:'food',units:1});
+  assert.equal(post().ok,false);
+  assert.ok(g.outpostAction('protect-stores').ok);
+  assert.ok(post().ok);
+});
+
+test('ZL6 counteroffers can save a quarter or lose a trader for a week. A fresh raid voids passage', () => {
+  const source = matureSluice();
+  assert.ok(source.outpostAction('blockade-drill').ok);
+  for (const roll of [1,100]) {
+    let g = roundTrip(source);
+    const options = () => g.getOutpostView().active.blockade.offers;
+    const { id,terms } = options()[0];
+    g.rng.int = () => roll;
+    assert.ok(g.outpostAction('passage-counter',id).ok);
+    g = roundTrip(g);
+    assert.equal(g.outpostAction('passage-counter',id).ok,false);
+    if (roll === 100) {
+      assert.equal(g.outpostAction('safe-passage',id+':transit').ok,false);
+      play(g,7);
+      assert.ok(options()[0].canAsk);
+    } else {
+      assert.equal(options()[0].terms[0].price, Math.ceil(terms[0].price * .75));
+      assert.ok(g.outpostAction('safe-passage',id+':transit').ok);
+      warrants46.recordRaid(g,'slag-hook');
+      assert.equal(g.getOutpostView().active.blockade.deal,null);
+    }
+  }
 });
 
 function forgeSetup(){

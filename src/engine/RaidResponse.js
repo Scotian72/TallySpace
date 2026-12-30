@@ -1,3 +1,4 @@
+import { breakPassage } from './Blockade.js';
 import { REGIONS } from '../data/regions.js';
 import { systemById } from '../data/systems.js';
 import { formatTallies } from '../currency.js';
@@ -15,6 +16,7 @@ export function recordRaid(s, destination, id = 'flagship', severity = 1, observ
   const region = regionOf(destination);
   const ship = observed ?? (id === 'flagship' ? s.ship : s.getFleetShip(id)?.ship);
   if (!ship || !region) return;
+  breakPassage(s,region);
   const key = keyOf(ship);
   s.raidResponse = s.raidResponse.filter((row) => row.until >= s.day);
   let row = s.raidResponse.find((item) => item.key === key && item.region === region);
