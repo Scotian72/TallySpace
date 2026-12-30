@@ -6,6 +6,8 @@ import { systemById } from '../data/systems.js';
 // directly on their operating accounts. Only anonymous public postings
 // and legacy sponsors outside the company register use capped grants.
 const limit = 90000;
+export const dailyGrant=2400;
+export const projectedBalance=(cash,days)=>Math.min(limit,cash+dailyGrant*days);
 export function loadFunds(raw, day) {
   return Object.fromEntries(Object.entries(raw ?? {}).filter(([key, fund]) =>
     /^(firm|port):[\w-]+$/.test(key) && Number.isInteger(fund?.balance) && fund.balance >= 0
@@ -14,7 +16,7 @@ export function loadFunds(raw, day) {
 
 function balance(s,key) {
   const fund=s.boardFunds[key];
-  return fund ? Math.min(limit, fund.balance + 2400 * (s.day - fund.day)) : limit;
+  return fund ? projectedBalance(fund.balance,s.day-fund.day) : limit;
 }
 export const regionalCash=(s,region)=>balance(s,'port:'+region);
 

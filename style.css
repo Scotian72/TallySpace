@@ -2139,3 +2139,16 @@ button.ops-row:hover {border-color:var(--accent)}
 .hq-batches li select {min-height:44px;max-width:100%;min-width:128px}
 .hq-batches .controls {display:flex;flex-wrap:wrap;gap:6px}
 .hq-batches .controls button {flex:1 1 140px}
+
+.market-scan {overflow-wrap:anywhere;scroll-margin-top:74px}
+.market-scan label,.market-scan small,.market-cards strong {display:block;margin:6px 0;line-height:1.45}
+.market-scan small {color:#c0d5e6;font-size:.9rem}
+.market-scan select,.market-scan button {max-width:100%;min-height:44px;margin:5px 0}
+.market-scan select {display:block;width:100%}
+.market-scan ul {list-style:none;padding:0}
+.market-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px;margin:10px 0}
+.market-cards article,.market-call,.market-scan li {background:#0a1929;padding:12px;border:1px solid #385a72;border-radius:4px}
+.market-call,.market-scan li {border-left:4px solid #55d8be}
+.market-cards h3 {color:#9ceafa;font-size:1.06rem;margin:8px 0}
+.market-scan p {margin:6px 0}
+.market-cards summary {cursor:pointer;color:#9ceafa;padding:12px 0;min-height:44px}

@@ -1,3 +1,4 @@
+import { expansionPanel } from './ExpansionPanel.js';
 import { dispatchPanel } from './DispatchPanel.js';
 import { millControls, trainingNote } from './MillControls.js';
 import { processingPanel, pantryLine } from './ProcessingPanel.js';
@@ -808,6 +809,14 @@ export default class UIController {
       return;
     }
     if (action === 'design-preset') { this.design = { ...SHIP_CLASSES[arg].design }; this.onAction('render'); return; }
+    if (action === 'market-scan') {
+      this.marketSelection=arg;
+      this.onAction('render');
+      const panel=this.el(arg.split('|')[0]);
+      panel?.querySelector('select')?.focus({preventScroll:true});
+      panel?.scrollIntoView({block:'start'});
+      return;
+    }
     if (action === 'acquisition-hull') {
       this.acquisitionHull = arg;
       this.onAction('render');
@@ -3860,6 +3869,10 @@ export default class UIController {
   }
 
   fleetAcquisitionPanel(s, scope) {
+    return expansionPanel(s,scope,this.marketSelection,esc)+this.purchaseForecast(s,scope);
+  }
+
+  purchaseForecast(s,scope) {
     const forecast = fleetAcquisition(s, { design: this.design, selection: this.acquisitionHull });
     const heading = `<h2 id="${scope}-acquisition-title">Can we field the next ship?</h2>`;
     if (!forecast) return `<section class="panel" id="${scope}-acquisition" aria-labelledby="${scope}-acquisition-title" tabindex="-1">
@@ -4965,7 +4978,7 @@ export default class UIController {
         ${s.stats.captainRepairs ? `<p class="subtext">Captain repairs to date · ${s.stats.captainRepairs} bookings · ${money(s.stats.captainRepairCost)}</p>` : ''}
         ${watch.runway !== null ? '<p class="subtext">Recent cash change includes purchases and asset sales. Use fixed bills above for recurring expenses.</p>' : ''}
         ${watch.short ? `<p class="bad">Short ${watch.short} fit crew to launch. Check injuries and transfers before paying another signing bonus.</p>` : ''}
-        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-watch','Delegate jobs')}${jump('hq-standing', 'Combat orders')}${jump('hq-roster', 'Ship roster')}${s.fleet.length?jump('hq-batches','Processing dispatch'):''}${jump('hq-mines', 'Cash and mining')}${v.resources.claims.length||v.resources.sites.length?jump('hq-materials','Materials'):''}${jump('hq-business', 'Work and earnings')}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
+        <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-watch','Delegate jobs')}${jump('hq-standing', 'Combat orders')}${jump('hq-roster', 'Ship roster')}${s.fleet.length?jump('hq-batches','Processing dispatch'):''}${jump('hq-mines', 'Cash and mining')}${v.resources.claims.length||v.resources.sites.length?jump('hq-materials','Materials'):''}${jump('hq-business', 'Work and earnings')}${s.fleet.length?jump('hq-markets','Underserved markets'):''}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
           <button type="button" class="link-btn" data-action="hq-personnel" data-arg="personnel-panel">Personnel and promotions</button>
           ${s.campaignPace !== 'long' ? `<button type="button" class="link-btn" data-action="campaign-pace" ${disabled ? 'disabled' : ''}
             title="Apply the long calendar to future orbital and settlement approvals">Adopt long campaign rules</button>` : ''}

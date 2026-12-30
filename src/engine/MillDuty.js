@@ -20,7 +20,7 @@ export const CAPS=[0,1000,3000,6000,12000];
 export const TRACKS=['command','engineering','navigation','tactical'];
 const validKind=k=>k==='best'||Object.hasOwn(RECIPES,k);
 const safe=n=>Number.isSafeInteger(n)&&n>=0?n:0;
-const available=s=>Math.max(FLEET_RULES.cashReserve,reserveBalance(s))+s.getWageArrears().total;
+export const available=s=>Math.max(FLEET_RULES.cashReserve,reserveBalance(s))+s.getWageArrears().total;
 export const due=(s,e)=>Fleet.crewPay(s,e)+fleetBerth(s,e.ship);
 export function normalize(o) {
   if(!FLOORS.includes(o.millFloor)) delete o.millFloor;
@@ -39,6 +39,16 @@ export function load(raw,day,totals) {
   data.mill={home:m.home,kind:m.kind,away,batch,stop:!!m.stop,
     note:typeof m.note==='string'?m.note.slice(0,220):'',
     income:Math.min(safe(m.income),totals.income),costs:Math.min(safe(m.costs),totals.costs)};
+  const t=m.move;
+  if(t && Object.hasOwn(systemById,t.from) && t.from!==m.home && safe(t.start) && t.start<=day && safe(t.cost)===t.cost){
+    const base={from:t.from,start:t.start,cost:t.cost,fuel:safe(t.fuel),price:safe(t.price),
+      costs:Math.min(safe(t.costs),totals.costs),income:Math.min(safe(t.income),totals.income),
+      expected:Number.isSafeInteger(t.expected)?t.expected:0,days:safe(t.days)};
+    if(safe(t.arrived) && t.arrived>=t.start && t.arrived<=day && Number.isSafeInteger(t.paid))
+      data.mill.move={...base,arrived:t.arrived,paid:t.paid};
+    else if(!batch && !away && t.arrived===0)
+      data.mill.move={...base,arrived:0};
+  }
   const i=m.intent;
   if(batch && i?.day===day && systemById[m.home].connectedSystems.includes(i.to)
     && Number.isSafeInteger(i.net) && safe(i.payout)>0)
@@ -170,7 +180,7 @@ export function best(s,e,v,book=null){
           (q.chance+0.55*q.outcomes.partialChance)/100);
         if(adjusted<(o.millFloor??1000)){conflict='Company deliveries push the forecast below your minimum.';continue;}
         const score=adjusted/(r.days+q.days+back.back+1);
-        if(!best || score>best.score)best={p,job,plan,net:adjusted,score,r};
+        if(!best || score>best.score)best={p,job,plan,net:adjusted,score,r,days:r.days+q.days+back.back+1};
       }
     }
   }
@@ -198,6 +208,20 @@ export function run(s,e,v,book=null) {
   if(o.hold)return;
   if(o.authority==='approval')return pause(s,e,'Captain needs permission to operate.');
   const floor=available(s);
+  if(m.move && !m.move.arrived){
+    if(ship.location===m.home)return arrived(s,e);
+    const to=Fleet.nextHop(ship.location,m.home,(a,b)=>Fleet.fleetLaneOpen(s,ship,a,b));
+    if(!to)return pause(s,e,'Transfer paused. No open passage to '+systemById[m.home].short+'.');
+    const plan=Fleet.planFleetLeg(s,e,to,laneDays(systemById[ship.location],systemById[to]),null,{reserveFloor:floor});
+    if(plan.blocker||plan.cost>Fleet.fundsToday(s,e)||s.company.cash-floor<plan.cost)
+      return pause(s,e,plan.blocker||'Waiting for transfer funds.');
+    Fleet.launchFleetLeg(s,e,plan);
+    const paid=Fleet.bookOnWay(s,e);
+    m.note='Moving via '+systemById[to].short+(paid?' with paid freight.':' empty.');
+    Fleet.report(s,e,m.note,false);
+    delete e.idleBill;
+    return;
+  }
   if(m.away){
     if(ship.location===m.home)return arrived(s,e);
     if(!systemById[ship.location].connectedSystems.includes(m.home))return pause(s,e,'Home lane unavailable. Review the route.');
@@ -266,7 +290,16 @@ export function run(s,e,v,book=null) {
 }
 
 export function arrived(s,e) {
-  if(!e.mill?.away||e.ship.location!==e.mill.home)return;
+  const m=e.mill;
+  if(!m || e.ship.location!==m.home)return;
+  if(m.move && !m.move.arrived){
+    m.move.arrived=s.day;
+    m.move.paid=(e.totals.costs-m.costs)-(e.totals.income-m.income);
+    m.note='New base. Reviewing live bids.';
+    complete(s,e,'Relocated to '+systemById[m.home].short+' in '+(s.day-m.move.start)+' days');
+    return;
+  }
+  if(!m.away)return;
   if(e.mill.stop){
     release(s,e,'Final processing trip home');
     e.orders.hold=true;

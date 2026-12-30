@@ -37,6 +37,7 @@ import { FLEET_RULES as F, SHIPYARD_RULES as R, SHIP_CLASSES } from '../data/shi
 import { systemById, laneDays } from '../data/systems.js';
 import { maybeFleetCall, handleResignation, pruneFollowUps, captainRecord } from './FleetCalls.js';
 import { advanceCaptainAuthority, loadAuthorityReview } from './CaptainAuthority.js';
+import { order as relocate } from './Expansion.js';
 import * as Mill from './MillDuty.js';
 import * as Apprentice from './Apprentice.js';
 import { closeLot, isMillDelivery } from './Processing.js';
@@ -832,6 +833,7 @@ export function focusBlocker(s, entry) {
 export function setFleetOrder(s, entryId, field, value) {
   const entry = getFleetShip(s, entryId);
   if (!entry) return s.say('That ship is no longer in your fleet.', false);
+  if (field==='relocate') return relocate(s,entry,value);
   if (['mill','millFloor','standbyLimit','subject'].includes(field)) return Mill.set(s,entry,field,value);
   if (entry.mill && ['focus','sendTo'].includes(field)) return s.say('End processing first.',false);
   if (['hold', 'sendTo', 'focus'].includes(field) && s.getTugAssignment(entry.id)) return s.say('Recall the tow from the chart first.', false);
@@ -1408,7 +1410,7 @@ function portDay(s, entry, view,desk) {
 
   if (s.taskFleetFor(entry.id)) return;
   if (entry.mill) {
-    if(desk && !entry.mill.away && !orders.hold && orders.authority!=='approval')return desk.push(entry);
+    if(desk && !(entry.mill.move && !entry.mill.move.arrived) && !entry.mill.away && !orders.hold && orders.authority!=='approval')return desk.push(entry);
     return Mill.run(s,entry,view);
   }
   if (mine && Mining.runMineShip(s, entry, view)) return;

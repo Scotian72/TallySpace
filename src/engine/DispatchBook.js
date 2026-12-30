@@ -14,11 +14,11 @@ export function inbound(s) {
   });
 }
 
-export function dispatchBook(s) {
-  const goods=new Map(), budgets=new Map();
+export function dispatchBook(s,goods=new Map(),budgets=new Map(),initial=true) {
   const add=(map,key,n)=>map.set(key,(map.get(key)??0)+n);
-  for(const row of inbound(s))add(goods,row.to+'/'+row.good,row.units);
+  if(initial)for(const row of inbound(s))add(goods,row.to+'/'+row.good,row.units);
   return {
+    fork:()=>dispatchBook(s,new Map(goods),new Map(budgets),false),
     canFund(job,view) {
       const fund=quote(s,job,view);
       return !fund || fund.cash>=(budgets.get(fund.key)??0)+fund.reserved;
@@ -30,7 +30,7 @@ export function dispatchBook(s) {
       const fund=quote(s,job);
       if(fund.cash<(budgets.get(fund.key)??0)+fund.reserved)
         return {issue:'Other batches need the remaining regional freight funds.'};
-      return {price};
+      return {price,incoming,free:fund.cash-(budgets.get(fund.key)??0)};
     },
     count(job,r,launched) {
       add(goods,job.destination+'/'+r.good,job.cargoUnits);

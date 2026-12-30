@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.35)
+## 1. Where things stand (v3.7.36)
+
+[Underserved markets](RELOCATION-v3.7.36.md) compares staying, moving and buying another freighter in crowded markets. Owners can relocate an uncommitted ship and follow its results. Next, compare the whole company's remaining work when a ship leaves a congested region. Include local freight and standby caps alongside processing.
 
 [HQ dispatch](DISPATCH-v3.7.35.md) compares independent captains, shared buyer forecasts and local freight between batches in 120 runs. Next, let owners redirect a stalled paid batch farther afield and cap total idle spend over 28 days. Keep the choice to absorb a loss or deliberately oversupply a market.
 

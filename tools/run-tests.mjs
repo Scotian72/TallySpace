@@ -15693,6 +15693,103 @@ function sharedYard(mode='shared'){
   return s;
 }
 
+import {scan as marketScan} from '../src/engine/Expansion.js';
+import {expansionPanel} from '../src/ui/ExpansionPanel.js';
+
+test('XM1 market survey is read-only and puts the cost of moving before the purchase',()=>{
+  const s=sharedYard(), e=s.fleet[0], before=s.toSave();
+  const a=marketScan(s,e);
+  assert.ok(a.stay && a.pick && a.pick.edge>0 && a.pick.balance>0);
+  assert.ok(a.pick.path.length>1 && a.pick.cost>0);
+  assert.equal(a.pick.first,a.pick.net-a.pick.cost);
+  assert.equal(a.pick.edge,a.pick.balance-a.baseline);
+  assert.ok(a.options.every(x=>x.units<=x.room && x.count<=3 && x.count>=1));
+  for(const scope of ['hq','yard']){
+    const html=expansionPanel(s,scope,scope+'-markets|'+e.id,String);
+    assert.ok(html.includes('|relocate|'+a.pick.home) && !html.includes('undefined'));
+  }
+  const after=s.toSave();
+  delete before.savedAt;delete after.savedAt;
+  assert.deepEqual(after,before);
+});
+
+test('XM2 gate access, captain authority, cash and paid cargo block stale moves',()=>{
+  const s=sharedYard(),e=s.fleet[0];
+  const attempt=()=>s.setFleetOrder(e.id,'relocate','penny-ferry').ok;
+  const licence=s.gateLicence;
+  s.gateLicence=null;
+  assert.ok(!attempt());
+  s.gateLicence=licence;
+  e.orders.authority='approval';
+  assert.ok(!attempt());
+  e.orders.authority='independent';
+  e.orders.spendLimit=0;
+  assert.ok(!attempt());
+  e.orders.spendLimit=null;
+  const cash=s.company.cash;
+  s.company.cash=0;
+  assert.ok(!attempt());
+  s.company.cash=cash;
+  play(s,1);
+  assert.ok(e.mill.batch && !attempt());
+  assert.ok(e.mill.batch && !e.mill.move);
+});
+
+test('XM3 physical transfer survives reload, charges once and resumes production at the new base',()=>{
+  let s=sharedYard();
+  const id=s.fleet[0].id;
+  assert.ok(s.setFleetOrder(id,'relocate','new-canaan').ok);
+  assert.equal(s.fleet[0].ship.location,'arclight-yard');
+  play(s,1);
+  assert.equal(s.fleet[0].ship.travelPlan.to,'new-canaan');
+  s=roundTrip(s);
+  const e=s.getFleetShip(id);
+  assert.equal(e.mill.move.arrived,0);
+  assert.ok(!s.setFleetOrder(id,'relocate','arclight-yard').ok);
+  for(let n=0;n<10 && !e.mill.move.arrived;n++)play(s,1);
+  assert.equal(e.ship.location,'new-canaan');
+  const t=e.mill.move;
+  assert.equal(t.arrived,s.day);
+  assert.equal(t.paid,e.totals.costs-t.costs-(e.totals.income-t.income));
+  assert.equal(e.totals.millCosts,e.totals.costs-t.costs);
+  assert.deepEqual(roundTrip(s).getFleetShip(id).mill.move,t);
+  for(let n=0;n<5 && !e.mill.batch;n++)play(s,1);
+  assert.equal(e.mill.batch?.port,'new-canaan');
+  assert.deepEqual(fleetInvariants(s),[]);
+});
+
+test('XM4 moving specialists retain their trade and may stop safely at the next berth',()=>{
+  let s=sharedYard(),e=s.fleet[0];
+  e.mill.kind='metals';
+  const dest=marketScan(s,e).options.find(r=>r.path.length>1).home;
+  assert.ok(s.setFleetOrder(e.id,'relocate',dest).ok);
+  assert.equal(e.mill.kind,'metals');
+  play(s,1);
+  const hop=e.ship.travelPlan.to;
+  assert.notEqual(hop,dest);
+  assert.ok(s.setFleetOrder(e.id,'mill','off').ok);
+  play(s,7);
+  assert.ok(!e.mill && e.orders.hold);
+  assert.equal(e.ship.location,hop);
+  assert.deepEqual(fleetInvariants(s),[]);
+});
+
+test('XM5 idle crew can move without an existing mill order and forecast honours regional budgets',()=>{
+  const s=sharedYard(),e=s.fleet[0];
+  assert.ok(s.setFleetOrder(e.id,'mill','off').ok);
+  const a=marketScan(s,e);
+  const k='port:'+systemById[a.options[0].home].region;
+  s.boardFunds[k]={balance:0,day:s.day};
+  assert.ok(!s.setFleetOrder(e.id,'relocate',a.options[0].home).ok);
+  assert.ok(!e.mill && e.orders.hold);
+  delete s.boardFunds[k];
+  assert.ok(s.setFleetOrder(e.id,'relocate',a.options[0].home).ok);
+  assert.ok(e.mill.move && !e.orders.hold);
+  const save=s.toSave();
+  save.fleet[0].mill.move.from='corrupt';
+  assert.ok(!GameSession.fromSave(save).fleet[0].mill?.move);
+});
+
 test('DX1 shared plans spend inputs once and never escrow a forecast or exceed buyer room',()=>{
   let s=sharedYard();
   play(s,1);
