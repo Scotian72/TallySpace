@@ -52,7 +52,7 @@ for(let year=1;year<=20;year++){
   const f=h.forge.firms.find(f=>f.spin);
   assert.ok(f);
   console.log([year,h.day,h.status,h.company.cash,f.closed??'-',f.cash,f.spin.boats.length,f.won,f.lost,f.beaten,
-    f.revenue-f.expenses,f.spin.capex,f.distributions].join(' '));
+    f.revenue-f.expenses,f.spin.capex,f.distributions,f.spin.sold??0,f.spin.sales??0,f.spin.returns??0,f.spin.returnIncome??0,f.spin.awards??0,f.spin.supplied??0,f.spin.bulk??0].join(' '));
   if(h.status==='lost'){console.log('Loss',h.endReason);break;}
   assert.equal(result.daysCompleted,365);
   saved=JSON.parse(JSON.stringify(h.toSave()));

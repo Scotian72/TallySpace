@@ -38,6 +38,8 @@ export function load(raw,s){
     if(b)a.lines[id]={won:nat(b.won,day)?b.won:0,missed:nat(b.missed,day)?b.missed:0,
       next:nat(b.next,day+T.period)?b.next:0,trust:nat(b.trust,8)?b.trust:0};
     if(future(b?.award,T.duration+T.period)&&a.lines[id].next<=b.award)a.lines[id].award=b.award;
+    if(a.lines[id]?.award&&/^CD-[1-9]\d*$/.test(b.operator)&&/^FS-[1-9]\d*$/.test(b.vessel))
+      Object.assign(a.lines[id],{operator:b.operator,vessel:b.vessel});
   }
   for(const id of FACTION_IDS)if(nat(raw.influence?.[id],12))a.influence[id]=raw.influence[id];
   for(const field of ['receipts','fees','cost','accepted','refused','lost','supplements'])if(nat(raw[field]))a[field]=raw[field];
@@ -163,23 +165,115 @@ function renegotiate(s,id,key,open){
     const l=ACCORDS[id];
     if(a.watch?.id===id&&!a.watch.stop&&a.watch.fallback!=='hold')a.watch.takeover=d.until;
     Duty.reconcile(s);
+    const bid=challenger(s,l);
+    if(bid)award(s,l,line,bid,d.open,d.until);
     serviceAward(s,l,line);
-    message='Refused · '+label(l.rival)+' won the remaining pickups through day '+(d.until-1)+'.';
+    message='Refused · '+operatorName(s,l)+' won the remaining pickups through day '+(d.until-1)+'.';
   }else{
     a.refused++;
     message='Refused · your current terms stand. '+(p.short?'The higher price would breach the buyer’s reserve.':'No strike.');
   }
   return s.say(note(s,label(id)+' · '+message));
 }
+// Price the full positioning loop, including the empty leg home. Only a
+// proven ship with a local berth may offer to replace the incumbent.
+export const operatorName=(s,l)=>s.forge?.firms.find(f=>f.id===s.accords.lines[l.id]?.operator)?.name??label(l.rival);
+export const bidPay=l=>Math.floor(price(l,true)*.94);
+function quoteShip(s,l,f,b){
+  const to=home(l.id),base=f.home;
+  const h=f.spin.hulls.find(e=>e.id===b.id).ship;
+  if(f.closed||b.sell||b.condition<60||h.cargoCapacity<l.qty||!s.laneOpen(l.from,to))return null;
+  const travel=(x,y)=>laneDays(systemById[x],systemById[y]);
+  const stop=base===l.from||base===to?base:[to,l.from].find(p=>systemById[base].connectedSystems.includes(p)&&s.laneOpen(base,p));
+  if(!stop)return null;
+  const leg=travel(l.from,to),extra=stop===base?0:travel(base,stop);
+  const out=extra+(stop===to?leg:0),days=2*(leg+extra);
+  const fuel=Math.ceil(days*h.dailyFuelConsumption);
+  if(days>T.period||fuel>h.fuelCapacity)return null;
+  const cost=quote(s,l.from,l.good,l.qty,'buy').total+fuel*s.fuelPriceAt(base)+240;
+  const pay=bidPay(l);
+  if(f.cash<cost+T.reserve||cost+days*b.pay>=pay)return null;
+  return {f,b,ship:h.name,pay,cost,days,out,delivery:out+leg};
+}
+function challenger(s,l){
+  if(!s.forge?.firms.length||!clear(s,l.id)||s.firmBooks[l.id].cash<bidPay(l)+T.reserve||
+    s.market.stations[l.from][l.good].stock<l.qty)return null;
+  let best=null;
+  for(const f of s.forge.firms){
+    if(!f.spin||f.closed||f.alliedUntil>=s.day)continue;
+    for(const b of f.spin.boats){
+      if(b.charter||b.won<4||b.won<2*b.lost||
+        Object.values(s.accords.lines).some(x=>x.operator===f.id&&x.vessel===b.id))continue;
+      const q=quoteShip(s,l,f,b);
+      if(!q||Math.max(0,b.next-s.day)+q.out>=T.window)continue;
+      const score=Math.round(100*b.won/(b.won+b.lost))+Math.min(8,Math.floor(b.won/8));
+      if(!best||score>best.score)best={...q,score};
+    }
+  }
+  return best;
+}
+function renewal(s,d){
+  const q=challenger(s,ACCORDS[d.id]);
+  if(!q)return null;
+  const line=s.accords.lines[d.id],p=schedule(d);
+  const target=80+4*line.trust-12*d.strikes-Math.floor(p.rate/2)-(p.fuel?3:0);
+  return {...q,target,wins:q.score>target};
+}
+function award(s,l,line,q,open,until){
+  if(open>=until)return false;
+  Object.assign(line,{operator:q.f.id,vessel:q.b.id,next:open,award:until});
+  q.f.spin.awards=(q.f.spin.awards??0)+1;
+  const w=s.accords.watch;
+  if(w?.id===l.id&&!w.stop&&w.fallback!=='hold')w.takeover=until;
+  note(s,label(l.id)+' chose '+q.f.name+' · '+q.ship+' at '+gt(q.pay)+' per delivery through day '+(until-1)+'.');
+  return true;
+}
+function dispatch(s,l,line){
+  const f=s.forge.firms.find(x=>x.id===line.operator);
+  const b=f?.spin?.boats.find(x=>x.id===line.vessel);
+  if(!b||b.run||b.back||b.charter||b.next>s.day||!clear(s,l.id))return false;
+  const q=quoteShip(s,l,f,b);
+  if(!q||s.day+q.out>=line.next+T.window||s.firmBooks[l.id].cash<q.pay+T.reserve||
+    s.market.stations[l.from][l.good].stock<l.qty)return false;
+  reserve(s,l.id,q.pay);
+  s.market.stations[l.from][l.good].stock-=l.qty;
+  if(s.ship.location===l.from&&!s.ship.travelPlan)see(s,l.from);
+  f.cash-=q.cost;f.expenses+=q.cost;b.expenses+=q.cost;
+  b.offer=null;b.next=s.day+q.days;b.reason='Returning to '+port(f.home);
+  b.charter={id:l.id,due:s.day+q.delivery,cost:q.cost,pay:q.pay};
+  note(s,q.ship+' booked '+l.qty+' '+GOODS[l.good].short+' for '+label(l.id)+' · due day '+b.charter.due+'.');
+  return true;
+}
+function settleCharters(s){
+  for(const f of s.forge?.firms??[]){
+    if(!f.spin||f.closed)continue;
+    for(const b of f.spin.boats){
+      const q=b.charter;
+      if(!q||s.day<q.due)continue;
+      const l=ACCORDS[q.id];
+      produce(s,l);
+      f.revenue+=q.pay;f.cash+=q.pay;f.won++;
+      b.revenue+=q.pay;b.won++;b.jobs.Freight=(b.jobs.Freight??0)+1;
+      const h=f.spin.hulls.find(e=>e.id===b.id).ship;
+      h.integrity=h.compartments.hull=b.condition=Math.max(0,b.condition-2);
+      h.jumps+=2;h.totalMissionsCompleted++;
+      b.last={day:s.day,type:'Freight',to:home(q.id),success:true,paid:q.pay,cost:q.cost};
+      f.spin.supplied=(f.spin.supplied??0)+1;
+      note(s,f.name+' supplied '+label(q.id)+' · paid '+gt(q.pay)+'.');
+      delete b.charter;
+    }
+  }
+}
+
 function serviceAward(s,l,line){
   if(s.day>=line.award){
-    delete line.award;
+    delete line.award;delete line.operator;delete line.vessel;
     note(s,label(l.id)+' reopened its supply lane.');
   }else if(s.day>=line.next){
     if(s.day>=line.next+T.window){
       line.next+=T.period;
-      note(s,label(l.rival)+' missed collection for '+label(l.id)+'. No payment.');
-    }else if(rivalLoad(s,l))line.next+=T.period;
+      note(s,operatorName(s,l)+' missed collection for '+label(l.id)+'. No payment.');
+    }else if(line.operator?dispatch(s,l,line):rivalLoad(s,l))line.next+=T.period;
   }
 }
 function produce(s,l){
@@ -198,8 +292,11 @@ function missed(s,id,reason){
   b.missed++;b.trust=Math.max(0,b.trust-2);
   changeFaction(s,owner(s,id),-3);
   if(a.deal?.id===id&&++a.deal.strikes>=2){
+    const until=a.deal.until;
     a.deal=null;
     reason+=' Two strikes ended exclusivity.';
+    const l=ACCORDS[id],bid=challenger(s,l);
+    if(bid)award(s,l,b,bid,Math.max(s.day,b.next),until);
   }
   note(s,label(id)+' · '+reason+' Lost two trust and faction standing.');
 }
@@ -263,6 +360,7 @@ function defenceDay(s){
 export function tick(s){
   const a=s.accords;
   if(!a||s.isFleetView)return;
+  settleCharters(s);
   if(a.sanction?.until<=s.day){note(s,'Embargo lifted on '+label(a.sanction.target)+'.');a.sanction=null;}
   if(a.sabotage<=s.day)a.sabotage=0;
   const r=a.rival;
@@ -279,6 +377,13 @@ export function tick(s){
     const l=ACCORDS[d.id];
     if(s.day>=d.until){
       note(s,label(d.id)+' · exclusive term completed. Any reserved shipment remains payable.');
+      const bid=!a.order&&renewal(s,d);
+      if(bid?.wins){
+        const line=record(s,d.id);
+        award(s,l,line,bid,s.day,s.day+T.duration);
+        a.lost++;
+        serviceAward(s,l,line);
+      }
       a.deal=null;
     }else if(s.day>pickupThrough(d)){
       d.open+=T.period;
@@ -305,7 +410,7 @@ export function terms(s,id){
   const active=a.order?.id===id,leg=local?landingCosts(s,home(id)):null;
   const cost=local?quote(s,l.from,l.good,l.qty,'buy').total:0;
   const available=Math.max(b.next,d?.id===id?d.open:0);
-  const locked=b.award?label(l.rival)+' has exclusivity through day '+(b.award-1)+'.':null;
+  const locked=b.award?operatorName(s,l)+' has exclusivity through day '+(b.award-1)+'.':null;
   const block=locked??(a.order?'Finish or release the reserved order first.':
     d&&d.id!==id?'Your exclusive agreement covers a different buyer.':
     !local?'Load at '+port(l.from)+'.':available>s.day?'Next pickup on day '+available+'.':
@@ -323,6 +428,7 @@ export function terms(s,id){
   return {l,b,f,active,local,pay,cost,leg,fuel,fuelValue:fuel*s.fuelPriceAt(l.from),block,offer,available,risk,influence,status,
     balance:buyer.cash,rivalCash:rival.cash,rivalBlock:rivalBlock(s,l),premium:contractPay(s,l),
     projected:leg?pay-cost-leg.running-leg.patrol-s.getDockFee(home(id)):null,
+    challenge:d?.id===id?renewal(s,d):null,
     bonus:d?.id===id,output:qtyOut(l)};
 }
 export function notices(s){

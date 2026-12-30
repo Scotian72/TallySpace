@@ -192,11 +192,11 @@ export function tender(s,id){
 }
 
 function canShip(s,q){
-  return laneOpen(s,q.origin,q.destination)&&(!q.good||s.market.stations[q.origin]?.[q.good]?.stock>=q.cargoUnits);
+  return laneOpen(s,q.origin,q.destination)&&(!q.good||s.market.stations[q.origin]?.[q.good]?.stock>=q.cargoUnits&&Spin.cargoFunded(s,q));
 }
 export function take(s,job){
   const {f,b}=locateOffer(s,job.id);
-  if(job.good)s.market.stations[job.origin][job.good].stock-=job.cargoUnits;
+  if(job.good)Spin.loadFreight(s,job);
   b.offer=null;
   f.beaten++;
   if(b!==f)b.beaten++;
@@ -224,7 +224,7 @@ function send(s,f,hire,b=f){
   if(!q||!canShip(s,q)||Funds.quote(s,q).blocked)return false;
   if(f.cash+(hire?q.fee:0)<q.cost||hire&&s.company.cash<q.fee)return false;
   Funds.reserve(s,q);
-  if(q.good)s.market.stations[q.origin][q.good].stock-=q.cargoUnits;
+  if(q.good)Spin.loadFreight(s,q);
   if(hire){
     s.company.cash-=q.fee;
     s.trackFinance({otherExpense:q.fee});
@@ -248,6 +248,7 @@ function complete(s,f,b){
   const paid=success?q.payout:0;
   Funds.settle(s,q,paid);
   if(success){
+    if(f.spin&&q.cargoUnits>70)f.spin.bulk=(f.spin.bulk??0)+1;
     if(q.good)Trade.receiveStock(s,q.destination,q.good,q.cargoUnits);
     f.won++;
     if(q.hire){s.company.cash+=paid;s.trackFinance({income:paid});f.brokerNet+=paid;}
@@ -258,6 +259,7 @@ function complete(s,f,b){
   const text=success?' delivered '+q.cargo+' at '+port(q.destination):' lost '+q.cargo+' bound for '+port(q.destination);
   report(s,f.name+text+(q.hire?'. Your net '+money(paid-q.fee):'. Carrier earned '+money(paid))+'.');
   b.run=null;
+  if(f.spin)Spin.collectReturn(s,f,b,q);
 }
 
 function ownerDraw(s,f,amount){
@@ -279,7 +281,7 @@ function close(s,f,retire){
   f.closed=s.day;
   for(const b of Spin.boats(f))b.offer=null;
   const disposition=retire?'Retired and sold the hull':'The Forge repossessed the hull';
-  const proceeds=Math.max(0,f.cash+Math.floor((f.price+(f.spin?.capex??0))*f.condition/150));
+  const proceeds=Math.max(0,f.cash+Math.floor((f.price+(f.spin?.capex??0)-(f.spin?.disposed??0))*f.condition/150));
   f.recovered=Math.min(proceeds,f.debt);
   const residual=proceeds-f.recovered;
   const refund=pct(residual,f.share);
@@ -300,6 +302,7 @@ function service(s,f){
     if(employee&&f.cash>=0)deposit(employee,employee.wage,s.day);
   }
   for(const b of Spin.boats(f))if(b.run&&s.day>=b.run.arrival)complete(s,f,b);
+  if(f.spin)for(const b of f.spin.boats)Spin.landReturn(s,f,b);
   if(f.debt>0&&s.day>=f.firstDue){
     const bill=weeklyLoanBill(f.debt,R.apr,f.weekly);
     f.firstDue=s.day+7;
@@ -375,7 +378,7 @@ export function view(s){
       const odds=q?chance(s,f,q,b):0;
       return {b,bid,blocked,odds};
     });
-    const price=f.share||f.closed?0:Math.ceil(Math.max(8000,f.cash+Math.round((f.price+(f.spin?.capex??0))*f.condition/80)-f.debt)/3);
+    const price=f.share||f.closed?0:Math.ceil(Math.max(8000,f.cash+Math.round((f.price+(f.spin?.capex??0)-(f.spin?.disposed??0))*f.condition/80)-f.debt)/3);
     return {f,price,...ships[0],ships,daily:rate(f),person:account(s,f)?.person};
   }),events:s.forge.events};
 }
@@ -471,7 +474,7 @@ export function problems(s){
     if(ids.has(f.id)||!validFirm(s,f))issues.push('Invalid Forge operator '+f.id);
     ids.add(f.id);
     if(!f.closed&&f.cash!==(f.spin?.opening??R.reserve)+f.revenue-f.expenses-f.financing-f.distributions+
-      f.injection-(f.spin?.capex??0))
+      f.injection-(f.spin?.capex??0)+(f.spin?.sales??0))
       issues.push('Forge cash does not reconcile for '+f.name);
   }
   return issues;

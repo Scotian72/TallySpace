@@ -344,13 +344,16 @@ export function sectorMap({ systems, systemById, ship, progress = 0, canTravelTo
     if (lookupLane === key) laneSvg += `<line x1="${a.x}" y1="${a.y}" x2="${g.x}" y2="${g.y}" class="lane-lookup"/>`;
     const clickable = canTravelTo.includes(g.to);
     const hl = highlight === g.to;
+    // Leave room for long gate names at both chart edges on mobile.
+    const inset = Math.min(295, 7 + g.label.length * 5.3);
+    const labelX = Math.max(inset, Math.min(600 - inset, g.x)) - g.x;
     nodes += `<g class="node gate-node ${clickable ? 'node--click' : ''} ${g.locked ? 'gate-node--locked' : ''}" ${clickable ? `data-travel="${g.to}" tabindex="0" role="button" aria-label="${attr(g.label)}"` : ''} transform="translate(${g.x} ${g.y})">
       <title>${attr(g.label)}${g.blocker ? ` · ${attr(g.blocker)}` : ''}</title>
       ${hl ? '<circle r="20" fill="none" stroke="#fde047" stroke-width="2" stroke-dasharray="4 3"/>' : ''}
       <circle r="13" fill="#0b1224" stroke="#a78bfa" stroke-width="2.5"/>
       <circle r="7" fill="none" stroke="#c4b5fd" stroke-width="1.5" stroke-dasharray="3 2" class="gate-spin"/>
       ${g.locked ? '<path d="M-3 1h6v5h-6z M-2 1v-2a2 2 0 0 1 4 0v2" fill="none" stroke="#e2e8f0" stroke-width="1.3"/>' : ''}
-      <text y="${g.y < 60 ? 28 : -18}" x="${g.x < 60 ? 6 : 0}" class="node-sub gate-label" style="text-anchor:${g.x < 60 ? 'start' : 'middle'}">${attr(g.label)}</text>
+      <text y="${g.y < 60 ? 28 : -18}" x="${labelX}" class="node-sub gate-label" style="text-anchor:middle">${attr(g.label)}</text>
     </g>`;
   });
   systems.forEach((s) => {

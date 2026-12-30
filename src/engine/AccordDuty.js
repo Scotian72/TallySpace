@@ -79,7 +79,7 @@ export function read(raw,s,active){
   if(!e&&!w.cover)return null;
   w.pair=Returns.restore(raw.pair,w,e,s.day);
   w.bookings=w.pairDone+w.cancelled+(w.pair?1:0);
-  if(r&&e&&amount(r.qty,24)&&r.qty>0&&amount(r.goods,100000)&&r.fee===fee(r.qty)&&
+  if(r&&e&&amount(r.qty,48)&&r.qty>0&&amount(r.goods,100000)&&r.fee===fee(r.qty)&&
      amount(r.due,s.day+30)&&e.ship.travelPlan?.from===buyer(w.id)&&e.ship.travelPlan.to===l.from&&!e.ship.activeContract)
     w.returning={qty:r.qty,goods:r.goods,fee:r.fee,due:r.due};
   return w;
@@ -436,7 +436,7 @@ export function action(s,op,entry,settings){
 
 // A regional buyer pays the plant for its product and escrows the
 // captain's delivery fee. The ship cannot use that fee to fund departure.
-const fee=n=>900+n*130;
+const fee=Returns.fee;
 function tender(l){
   return {id:'FG-accord-'+l.id,origin:l.from,type:'Freight',payout:0};
 }
@@ -447,7 +447,7 @@ function returnLoad(s,e,w,days){
   const l=ACCORDS[w.id],from=buyer(w.id),good=l.returnGood;
   if(!STATION_TRADE[l.from].needs.includes(good)||!w.ready)return false;
   const origin=s.market.stations[from][good],dest=s.market.stations[l.from][good];
-  const qty=Math.floor(Math.min(24,s.fleetView(e).getCargoCapacity(),origin.stock,
+  const qty=Math.floor(Math.min(48,s.fleetView(e).getCargoCapacity(),origin.stock,
     normalStock(l.from,good)+18-dest.stock));
   if(qty<8)return false;
   const goods=quote(s,from,good,qty,'buy').total;

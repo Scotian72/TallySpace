@@ -61,13 +61,17 @@ function shipCard(s,f,item,esc,button){
   const q=b.run??b.offer;
   const net=b.revenue-b.expenses;
   const last=b.last;
-  const status=b.run?(q.hire?'Your subcontract':'Direct contract')+' · '+q.type+' to '+port(q.destination)+' · due day '+q.arrival:
+  const status=b.charter?'Exclusive freight · '+money(b.charter.pay)+' due day '+b.charter.due:
+    b.back?'Returning with '+b.back.cargoUnits+' '+b.back.good+' · '+money(b.back.payout)+' due day '+b.back.arrival:
+    b.run?(q.hire?'Your subcontract':'Direct contract')+' · '+q.type+' to '+port(q.destination)+' · due day '+q.arrival:
     b.offer?'Competing for '+q.type:b.reason+(b.next>s.day?' · day '+b.next:'');
   const marks=Object.entries(watch(s,b).marks).sort((a,b)=>b[1]-a[1]);
   return `<section class="forge-ship">
     <div class="life-person">${avatar(captain,44)}<div><strong>${esc(h.name)} · ${b.condition}%</strong>
       <br>Capt. ${esc(captain.name)}</div></div>
     <p>${esc(status)}</p>
+    ${b.sell?'<strong>Bound for the breakers</strong>':b.losses?'<p class="bad">Lost money at the last review · another loss puts an auxiliary at risk.</p>':''}
+    ${b.lastReturn?'<p>Day '+b.lastReturn.day+' · return load · '+b.lastReturn.units+' '+esc(b.lastReturn.good)+' · '+(b.lastReturn.paid?money(b.lastReturn.paid):'lost')+'</p>':''}
     <p class="${net<0?'bad':'good'}">${money(net)} net · ${money(b.pay)}/day overhead</p>
     <div class="subtext">${b.won} delivered · ${b.lost} failed · ${b.beaten} won by you</div>
     ${q?.skill?`<p>${esc(SUBJECTS[q.skill]??q.skill)} ${q.mark}/100 · Carrier forecast ${money(q.margin)}/day on a direct run</p>`:''}
@@ -92,6 +96,9 @@ function operator(s,item,esc,button){
   return `<article class="ask-card">
     <div class="life-person"><div>${person?avatar(person,48):badge}</div><div><strong>${esc(f.name)}</strong><br>${esc(f.owner)} · ${esc(port(f.home))}</div></div>
     ${f.spin?`<h4>${f.spin.hulls.length} ${f.spin.hulls.length===1?'ship':'ships'} · ${f.spin.growth??0} purchased</h4>
+    <p>${f.spin.returns??0} paid returns · ${money(f.spin.returnIncome??0)} included in revenue · ${f.spin.failedReturns??0} lost</p>
+    <p>${f.spin.awards??0} exclusive awards · ${f.spin.supplied??0} lots delivered</p>
+    ${f.spin.sold?'<p>'+f.spin.sold+' hulls sold · '+money(f.spin.sales)+' outside operating net. Last sale · '+esc(f.spin.lastSale.ship)+' for '+money(f.spin.lastSale.paid)+' on day '+f.spin.lastSale.day+' · '+f.spin.lastSale.workers+' crew released.</p>':''}
     <p>Hull purchases ${money(f.spin.capex??0)} · ${f.closed?esc(status):'Next review day '+f.spin.review}</p>
     ${f.spin.hold&&!f.closed?'<p>'+esc(f.spin.hold)+'</p>':''}`:`<h4>${esc(f.ship)} · ${f.condition}%</h4><p>${esc(SHIP_CLASSES[f.hull].name)} · ${esc(status)}</p>`}
     <p>Cash ${money(f.cash)} · net after debt payments ${money(net)}</p>

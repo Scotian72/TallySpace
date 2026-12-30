@@ -4,9 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.70)
+## 1. Where things stand (v3.7.71)
 
-[Partnerships](PARTNERSHIP.md) now cover personal loyalties, financial settlements, succession and breakaway companies. [Independent fleets](BREAKAWAYS.md) can pursue different jobs and buy used ships. Next, test changing home ports, retiring a loss-making hull and reducing distributions before payroll consumes the treasury. Keep automatic death succession separate from a voluntary retirement decision.
+[Partnerships](PARTNERSHIP.md) now cover personal loyalties, financial settlements, succession and breakaway companies. [Independent fleets](BREAKAWAYS.md) can pursue different jobs and buy used ships. [Breakaway carriers](FREIGHT-RIVALS.md) now bid on exclusive supply routes, earn paid returns and retire unprofitable secondary ships. Next, test moving the founder’s berth and reducing distributions before payroll consumes the treasury. Keep automatic death succession separate from a voluntary retirement decision.
 
 [Generations and Legacies](GENERATIONS.md) connects the co-founder, children, command performance and rival recruitment. Next, investigate long-term staffing costs, retirement for founders, ownership succession and the effect of parent careers on adult children. Cross-check survival with identical opening choices before tuning any single relationship.
 

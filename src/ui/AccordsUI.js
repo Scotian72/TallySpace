@@ -1,5 +1,5 @@
 import {watchPanel} from './AccordDutyUI.js';
-import {notices,terms,negotiation} from '../engine/Accords.js';
+import {notices,terms,negotiation,operatorName} from '../engine/Accords.js';
 import {SUPPLY_LINES,ACCORDS,pickupThrough} from '../data/accords.js';
 import {COMPANY_BY_ID as firms} from '../data/companies.js';
 import {systemById} from '../data/systems.js';
@@ -47,7 +47,7 @@ export function accordsPanel(s,opened,esc,mark,chip){
     const current='<small>Current rate · '+gt(n.pay)+' per lot'+(p.rate?' · +'+p.rate+'%':'')+
       (p.fuel?' · includes '+gt(n.fuel)+' fuel today':'')+' · '+p.window+' days to collect</small>';
     if(n.blocker||!n.options.length)return current+'<small>'+esc(n.blocker||'All concessions secured.')+'</small>';
-    const other=name(ACCORDS[id].rival);
+    const other=name(ACCORDS[id].rival)+(n.competition&&terms(s,id).challenge?' or a qualified breakaway':'');
     const offers=n.options.map(x=>{
       const title=[x.rate>p.rate?'Rate +'+x.rate+'%':'',x.fuel&&!p.fuel?'Fuel surcharge':'',x.window>p.window?'11 days':''].filter(Boolean).join(' · ');
       const odds='<small><span>'+x.accept+'% accept</span> · '+(100-x.accept-x.lose)+'% keep terms · <strong>'+x.lose+'% lose</strong></small>';
@@ -92,13 +92,18 @@ export function accordsPanel(s,opened,esc,mark,chip){
         ${q.block?'<small>'+esc(q.block)+'</small>':button('load',id,'Buy & load · '+gt(q.cost))}
         ${!q.b.award&&!r&&!o&&q.available<=s.day&&(!d||q.bonus)&&!q.rivalBlock?button('pass',id,'Pass to '+name(l.rival)+(q.bonus?' · strike':'')):''}`:
       '<small>Load at '+port(l.from)+' for '+gt(q.pay)+'.</small>';
+    const bid=q.challenge;
+    const review=bid?`<div class="bond-note">
+      <strong>${esc(bid.f.name)} · ${gt(bid.pay)} per lot</strong>
+      <small>${esc(bid.ship)} could bid at expiry on day ${d.until}. Their score ${bid.score} · yours ${bid.target}. ${bid.wins?'At risk for the next 84 days.':'You keep priority on a tie.'}</small>
+      <small>Successful deliveries build trust. Strikes, higher rates and fuel allowances weaken your position. Bids depend on available ships, stock and cash.</small></div>`:'';
     const rival=q.bonus?details('rival-'+id,'Competition · '+name(l.rival),`
        <small>${gt(q.rivalCash)} cash · ${q.rivalBlock||'Can compete for missed orders and challenge your manifests.'}</small>
        <p>Trade hearing</p><small>Needs 50 standing. Blocks new board jobs and competing shipments for 28 days and cuts their weekly sales by 45%. Lose four standing with ${FACTIONS[s.factionOf(firms[l.rival].home)]?.label??'the local authority'}.</small>
        ${button('embargo',id,'Request embargo · 3 influence',q.influence<3||q.status<50||a.sanction)}
        <p>Covert interference</p><small>Force a shutdown until the rival can pay for repairs. 35% risk of exposure · −8 standing, −2 influence and +12 heat. ${a.sabotage>s.day?'Available day '+a.sabotage+'.':''}</small>
        ${button('sabotage',id,'Sabotage · 1,800 GT',q.rivalBlock||a.sabotage>s.day||s.company.cash<1800)}`):'';
-    return `<article>${title}${goods}${job}${ledger}${deal}${rival}</article>`;
+    return `<article>${title}${goods}${job}${ledger}${deal}${review}${rival}</article>`;
   }
   const known=SUPPLY_LINES.filter(l=>chartKnown(s,systemById[l.from].region)&&chartKnown(s,systemById[firms[l.id].home].region));
   const visible=known.filter(l=>l.id===o?.id||l.id===d?.id||(!d&&!o&&(here===l.from||here===firms[l.id].home)));
@@ -125,7 +130,7 @@ export function accordsPanel(s,opened,esc,mark,chip){
     ${a.sanction?'<p>Embargo on '+name(a.sanction.target)+' through day '+(a.sanction.until-1)+'.</p>':''}
     ${SUPPLY_LINES.filter(l=>a.lines[l.id]?.award).map(l=>{
       const line=a.lines[l.id];
-      return '<div class="bond-note"><b>'+name(l.id)+' chose '+name(l.rival)+'</b><small>Exclusive through day '+(line.award-1)+
+      return '<div class="bond-note"><b>'+name(l.id)+' chose '+esc(operatorName(s,l))+'</b><small>Exclusive through day '+(line.award-1)+
         (line.next<line.award?' · next pickup from day '+line.next:' · no further pickups')+'. You can serve another buyer.</small></div>';
     }).join('')}
     ${watchPanel(s,esc,details)}

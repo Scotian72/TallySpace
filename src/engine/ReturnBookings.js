@@ -12,7 +12,9 @@ import {safetyBlocker} from './CrewSafety.js';
 import {concern} from './CrewRequests.js';
 import {jobBlocker} from './Characters.js';
 
-const fee=qty=>900+130*qty;
+// Preserve rates on existing reservations. Deep deficits can pay for a
+// larger shipment, with a lower marginal rate beyond the standard lot.
+export const fee=qty=>900+130*Math.min(24,qty)+65*Math.max(0,qty-24);
 const depot=p=>({id:'FG-return-'+p.to,origin:p.to,type:'Freight',payout:p.goods+p.fee});
 const valid=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
 function goodsFor(w,from,to){
@@ -28,7 +30,7 @@ export function restore(raw,w,e,day){
   const {from,to,good,qty,goods,due,loaded}=raw,plan=e.ship.travelPlan;
   if(typeof from!=='string'||typeof to!=='string'||!Object.hasOwn(STATION_TRADE,from)||!Object.hasOwn(STATION_TRADE,to)||
      !systemById[from].connectedSystems.includes(to)||!goodsFor(w,from,to).includes(good)||
-     !valid(qty,24)||qty<8||raw.fee!==fee(qty)||!valid(goods,qty*GOODS[good].base*6)||!goods||
+     !valid(qty,48)||qty<8||raw.fee!==fee(qty)||!valid(goods,qty*GOODS[good].base*6)||!goods||
      !valid(due,day+60)||typeof loaded!=='boolean')return null;
   if(loaded?(!plan||plan.from!==from||plan.to!==to||e.ship.activeContract):
     plan?(plan.from!==to||plan.to!==from):e.ship.location!==from)return null;
@@ -55,7 +57,7 @@ export function find(s,e,w,plan,back,contract=null){
   for(const good of goodsFor(w,from,to)){
     const available=s.market.stations[from][good].stock;
     const need=normalStock(to,good)+18-s.market.stations[to][good].stock;
-    const qty=Math.floor(Math.min(24,view.getCargoCapacity(),available,need));
+    const qty=Math.floor(Math.min(48,view.getCargoCapacity(),available,need));
     if(qty<8)continue;
     const goods=quote(s,from,good,qty,'buy').total;
     const p={from,to,good,qty,goods,fee:fee(qty),loaded:false,due:arrival+6};

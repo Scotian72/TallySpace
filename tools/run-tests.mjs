@@ -22743,10 +22743,11 @@ test('BV1 separate bridge teams can launch unrelated trips and settle across rel
   assert.ok(Divisions.dealTerms(g,f,'merge').problem);
   const h=genReload(g),firm=h.forge.firms[0];
   assert.deepEqual(firm.spin.boats.map(x=>x.run.hire),[true,false]);
-  rivalDays(h,1);
-  assert.equal(firm.spin.boats[0].run,null);
-  assert.ok(firm.spin.boats[1].run);
-  rivalDays(h,1);
+  const arrivals=firm.spin.boats.map(x=>x.run.arrival);
+  rivalDays(h,Math.min(...arrivals)-h.day-1);
+  assert.ok(firm.spin.boats.every(x=>x.run));
+  rivalDays(h,Math.max(...arrivals)-h.day);
+  assert.ok(firm.spin.boats.every(x=>!x.run));
   assert.equal(firm.won+firm.lost,2);
   assert.equal(firm.expenses,firm.spin.boats.reduce((v,t)=>v+t.expenses,0));
   assert.equal(firm.revenue,firm.spin.boats.reduce((v,t)=>v+t.revenue,0));
@@ -22824,7 +22825,7 @@ test('BV6 pre-70 paid convoy migrates once and one captain cannot serve on two h
   const h=GameSession.fromSave(raw);
   const [one,two]=h.forge.firms[0].spin.boats;
   assert.ok(one.run);assert.ok(!two.run);
-  rivalDays(h,1);assert.equal(h.forge.firms[0].won+h.forge.firms[0].lost,1);
+  rivalDays(h,one.run.arrival-h.day);assert.equal(h.forge.firms[0].won+h.forge.firms[0].lost,1);
   two.team=[...one.team];
   assert.ok(Forge.problems(h).length);
   assert.equal(genReload(h).forge.firms.length,0);
@@ -22845,6 +22846,130 @@ test('BV7 underbidding one ship leaves the other job and its working capital ava
   assert.equal(Forge.tender(g,offer.id),null);
   assert.equal(genReload(g).forge.firms[0].beaten,1);
 });
+test('BX1 bulk lots scale with logistics, available stock and hold size',()=>{
+  const g=rivalFixture(),f=g.forge.firms[0],b=f.spin.boats[1];
+  const c=Breakaways.personnel(g,b)[0];
+  c.profession.marks.logistics=98;
+  const first=Breakaways.seek(g,f,b);
+  assert.equal(first.destination,'vesta-ring');
+  assert.equal(first.good,'parts');assert.ok(first.cargoUnits>70&&first.cargoUnits<=140);
+  g.market.stations['vesta-ring'].parts.stock=240;
+  assert.ok(Breakaways.seek(g,f,b).cargoUnits<=70);
+});
+test('BX2 paid return holds stock and cash until landing, survives reload, cannot settle twice',()=>{
+  const g=rivalFixture(),f=g.forge.firms[0],b=f.spin.boats[0];
+  const port=g.market.stations['vesta-ring'],home=g.market.stations[f.home];
+  const q={id:'FG-'+f.id+'-'+b.id+'-3',destination:'vesta-ring',good:'parts',risk:20};
+  b.next=g.day+2;home.food.stock=50;
+  const stock=port.food.stock;
+  Breakaways.collectReturn(g,f,b,q);
+  const {cargoUnits,payout}=b.back;
+  assert.equal(cargoUnits,48);assert.equal(stock-port.food.stock,cargoUnits);
+  assert.equal(b.back.boardHold,payout);assert.equal(home.food.stock,50);
+  const h=genReload(g),firm=h.forge.firms[0],ship=firm.spin.boats[0];
+  assert.deepEqual(ship.back,b.back);
+  assert.ok(Divisions.dealTerms(h,firm,'merge').problem);
+  ship.back.chance=100;
+  rivalDays(h,2);
+  assert.equal(h.market.stations[firm.home].food.stock,50+cargoUnits);
+  assert.equal(firm.spin.returnIncome,payout);
+  Breakaways.landReturn(h,firm,ship);
+  assert.equal(firm.revenue,payout);assert.deepEqual(Forge.problems(h),[]);
+  b.back.chance=0;rivalDays(g,2);
+  assert.equal(f.spin.failedReturns,1);assert.equal(f.revenue,0);assert.equal(home.food.stock,50);
+});
+test('BX3 two losing reviews release the auxiliary and workers without operating income',()=>{
+  const g=rivalFixture(),f=g.forge.firms[0],a=f.spin;
+  const [lead,cut]=a.boats,caseId=cut.team[0],pay=a.pay;
+  lead.next=cut.next=g.day+3;
+  a.review=g.day+1;rivalDays(g,1);assert.equal(a.boats.length,2);assert.ok(!cut.sell);
+  a.review=g.day+1;rivalDays(g,1);assert.ok(cut.sell);assert.equal(a.boats.length,2);
+  rivalDays(g,1);
+  assert.equal(a.boats.length,1);assert.equal(a.hulls.length,1);assert.equal(a.sold,1);
+  assert.ok(a.pay<pay&&a.sales>0);assert.equal(f.revenue,0);
+  assert.equal(g.crewDepartures.cases.find(r=>r.id===caseId).outcome,'moved');
+  assert.equal(genReload(g).forge.firms[0].spin.sales,a.sales);
+  assert.deepEqual(Forge.problems(g),[]);
+});
+function rivalReview71(trust,strikes){
+  const g=rivalFixture(),f=g.forge.firms[0],b=f.spin.boats[0];
+  g.ship.location='arclight-yard';b.won=9;b.lost=1;b.next=g.day;
+  g.accords.lines[buyer53]={won:9,missed:strikes,trust,next:g.day};
+  g.accords.deal={id:buyer53,until:g.day,open:g.day,strikes};
+  return g;
+}
+test('BX4 renewal defends a reliable incumbent and rejects an insolvent challenger',()=>{
+  const g=rivalReview71(8,0);
+  assert.equal(Accord53.terms(g,buyer53).challenge.wins,false);
+  Accord53.tick(g);assert.equal(g.accords.lost,0);assert.ok(!g.accords.lines[buyer53].award);
+  const h=rivalReview71(2,1);h.forge.firms[0].cash=1;
+  assert.equal(Accord53.terms(h,buyer53).challenge,null);
+});
+test('BX5 rival renewal debits actual stock, buyer and carrier, then produces once on delivery',()=>{
+  const g=rivalReview71(2,1),f=g.forge.firms[0],b=f.spin.boats[0];
+  const cash=f.cash,book=g.firmBooks[buyer53],before=book.cash;
+  const stock=g.market.stations['hollow-drift'].salvage.stock;
+  assert.ok(Accord53.terms(g,buyer53).challenge.wins);
+  Accord53.tick(g);
+  assert.equal(g.accords.lines[buyer53].operator,f.id);
+  assert.equal(stock-g.market.stations['hollow-drift'].salvage.stock,12);
+  const {due,pay,cost}=b.charter;
+  assert.equal(before-book.cash,pay);assert.equal(cash-f.cash,cost);
+  const h=genReload(g),firm=h.forge.firms[0];
+  assert.equal(h.accords.lines[buyer53].vessel,b.id);
+  const out=h.market.stations['arclight-yard'].parts;
+  const initial=out.stock;
+  while(h.day<due){
+    rivalDays(h,1);assert.ok(!firm.spin.boats[0].run&&!firm.spin.boats[0].offer);
+    Accord53.tick(h);
+  }
+  Accord53.tick(h);assert.equal(out.stock,initial+3);assert.equal(firm.spin.supplied,1);
+  assert.equal(firm.spin.boats[0].revenue,pay);assert.deepEqual(Forge.problems(h),[]);
+});
+
+test('BX6 deep shortage can book 48 units with a tapered fee, reserved on both sides of reload',()=>{
+  const {s,e}=paired59();
+  const preview=Duty54.recoveryView(s).offer.pair;
+  s.market.stations[preview.to][preview.good].stock=0;
+  const p=book59(s,e);
+  assert.equal(p.qty,48);assert.equal(p.fee,5580);
+  const h=roundTrip(s);
+  assert.deepEqual(h.accords.watch.pair,p);
+  play(h,11);assert.equal(h.accords.watch.pairIncome,p.fee);
+});
+test('BX7 an open charter cannot be sold, merged or doubled and releases the route after expiry',()=>{
+  const g=rivalReview71(2,1);
+  const f=g.forge.firms[0],b=f.spin.boats[0];
+  Accord53.tick(g);
+  assert.ok(Divisions.dealTerms(g,f,'merge').problem);
+  const expires=g.accords.lines[buyer53].award;
+  while(g.day<expires){
+    rivalDays(g,1);Accord53.tick(g);
+    assert.ok(!b.charter||!b.offer&&!b.run&&!b.back);
+  }
+  assert.ok(!g.accords.lines[buyer53].operator);
+  assert.ok(!g.accords.lines[buyer53].award);
+  assert.deepEqual(Forge.problems(genReload(g)),[]);
+});
+
+test('BX8 industrial bulk freight funds the parts supplier and respects the farm reserve',()=>{
+  const g=rivalFixture(),f=g.forge.firms[0],b=f.spin.boats[1];
+  g.day=4;
+  const books=g.demand.vesta.accounts;
+  books.supplier=2000;books.cash=28000;
+  const q={good:'parts',origin:'new-canaan',destination:'vesta-ring',cargoUnits:112};
+  const shelf=g.market.stations[q.origin].parts,stock=shelf.stock;
+  assert.ok(Breakaways.cargoFunded(g,q));
+  Breakaways.loadFreight(g,q);
+  assert.equal(shelf.stock,stock-112);
+  assert.equal(books.cash,28000-112*98);
+  assert.equal(books.supplier,2000+112*98);
+  books.cash=112*98+1199;
+  assert.ok(!Breakaways.cargoFunded(g,q));
+  b.offer={...q,id:'FG-'+f.id+'-'+b.id+'-4',expiryDay:6};
+  assert.equal(Forge.tender(g,b.offer.id),null);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

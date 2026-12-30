@@ -962,7 +962,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.
 .check { display: inline-flex; gap: 0.4rem; align-items: center; font-size: 0.9rem; color: var(--muted); }
 .lane-preview { margin-top: 0.5rem; display: grid; gap: 0.4rem; }
 .lane-place { display: grid; grid-template-columns: 1.4rem 1fr; column-gap: 0.4rem; align-items: baseline; }
-.lane-place .fc { grid-column: 2; }
+.lane-place > .subtext, .lane-place .fc { grid-column: 2; }
 .place-kind { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 1px solid var(--line-2); color: var(--accent); font-size: 0.8rem; }
 .fc { display: grid; gap: 0.2rem; margin: 0.25rem 0; min-width: 0; }
 .fc-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line); }

@@ -1,0 +1,5 @@
+seed,hull,initial_research,closed_day_or_zero,hulls,deliveries,failed_jobs,operating_net,ship_spend,closing_cash,lead_survey_attempts,ships_sold,yard_proceeds,paid_returns,return_income,failed_returns,ships_purchased,bulk_lots_over_70
+123,pathfinder,30,0,4,2998,976,4941016,830500,787319,36,5,183338,746,498605,335,8,1
+123,pathfinder,85,0,5,3040,886,4361266,905500,508491,453,6,228366,741,493027,325,10,1
+123,mule,30,0,4,2718,889,2839157,481500,532028,21,3,85408,691,462156,320,6,32
+123,mule,85,0,4,2658,896,2140215,748000,537747,350,5,189059,674,461111,353,8,23
