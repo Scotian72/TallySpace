@@ -13,6 +13,8 @@ import { hiringHulls, reservedNames } from './CrewHiringBoard.js';
 import CrewGenerator from './CrewGenerator.js';
 import RNG from './RNG.js';
 
+import { connection, lifeView, network, reviewLife } from './CrewLife.js';
+import { AMBITIONS, LIFE_RULES as lifeRules } from '../data/crewLife.js';
 import { EMPLOYMENT_RULES as rules } from '../data/growth.js';
 const YEAR=365, NOTICE=rules.notice;
 const firms=Object.keys(COMPANY_CARRIERS);
@@ -35,7 +37,8 @@ export function restoreTerms(c,day){
     c.employment={start:t.start,years:t.years,end:t.end,rate:t.rate};
   if(company(o?.firm)&&rate(o.rate)&&integer(o.day,1,day)&&o.due===o.day+NOTICE
     && (!c.employment||c.employment.end<=o.day))
-    c.outsideOffer={day:o.day,firm:o.firm,rate:o.rate,due:o.due,...(o.accepted===true?{accepted:true}:{})};
+    c.outsideOffer={day:o.day,firm:o.firm,rate:o.rate,due:o.due,
+      ...(typeof o.via==='string'&&/^CD-[1-9]\d{0,7}$/.test(o.via)?{via:o.via}:{}),...(o.accepted===true?{accepted:true}:{})};
 }
 
 export function restoreDesks(raw,day){
@@ -55,11 +58,13 @@ export function payReview(s,c,entry=null){
   const blocker=!employee(c)?'Owners share company risk and do not draw a staff salary.':
     quitting(c)?'Notice already given.':o?.accepted||o?.due<=s.day?'Departure agreed.':
     open && deal(c).end-s.day>2*YEAR?'Renewal opens on day '+(deal(c).end-2*YEAR)+'.':null;
-  const pressure=Math.max(-.08,Math.min(.16,((c.greed??50)-50)/600+(55-c.morale)/500+(50-c.loyalty)/600+(30-s.reputation)/900));
+  const fit=lifeView(s,c).fit;
+  const invite=sponsor(s,c);
+  const pressure=Math.max(-.16,Math.min(.24,(invite?(invite.family ? .09 : .06):0)-fit/200+((c.greed??50)-50)/600+(55-c.morale)/500+(50-c.loyalty)/600+(30-s.reputation)/900));
   const outside=o?Math.ceil(o.rate*(1+pressure)):0;
   const ask=Math.max(current,c.raiseAsk?.amount??0,Math.round(market*(1+pressure)),outside);
   const floor=Math.max(current,Math.min(ask,outside),Math.ceil(current+(ask-current)*Math.min(.95,.66+pressure)));
-  return {ask,current,market,open,blocker,floor,offer:o?{...o,name:carrier(o.firm)}:null};
+  return {ask,current,market,open,blocker,floor,fit,invite,offer:o?{...o,name:carrier(o.firm)}:null};
 }
 
 // A longer commitment can bridge a small gap. Outside offers still matter.
@@ -104,7 +109,58 @@ function funded(s,id,wage){
   const a=companyAccounts(s,id);
   return a?.units>0&&!a.suspended&&a.cash>=wage*rules.rivalSigningDays+rules.reserve;
 }
+// The invitation belongs to one actual former employee. It lapses if they
+// retire, come back or lose that job before the handoff.
+export function sponsor(s,c){
+  const offer=c.outsideOffer;
+  if(!offer?.via)return null;
+  const record=s.crewDepartures.cases.find(r=>r.id===offer.via);
+  if(record?.outcome!=='placed'||!record.person||record.employer!==offer.firm)return null;
+  const tie=connection(s,c,record.person);
+  return tie?.close?{record,...tie}:null;
+}
+function stillInvited(s,c){
+  if(!c.outsideOffer?.via||sponsor(s,c))return true;
+  delete c.outsideOffer;
+  s.log(c.name+' stayed. Their contact no longer has a berth there.');
+  return false;
+}
+
+function eligible(s,c){
+  return !active(s,c)&&!quitting(c)&&c.isFit&&!c.retirementDay&&s.day-(c.joinedDay??1)>=rules.minimumService&&
+    s.day-(c.lastRaiseDay??0)>=28&&!(c.civilDutiesThrough>=s.day);
+}
+
+function referralRound(s,people){
+  const sources=s.crewDepartures.cases.filter(r=>r.person&&r.outcome==='placed'&&company(r.employer)&&
+    !r.invited&&!r.followed&&s.day-r.settled>=lifeRules.introductions&&s.day-r.settled<=lifeRules.referralLimit);
+  if(!sources.length)return false;
+  const net=network(s);
+  const picks=[];
+  for(const r of sources)for(const {c,entry} of people){
+    if(!eligible(s,c))continue;
+    const link=connection(s,c,r.person);
+    if(!link?.close)continue;
+    const {fit,home}=lifeView(s,c,net);
+    const current=payroll(s,c,entry);
+    const wage=Math.min(MAX,Math.round(marketWage(c)*1.12));
+    if(wage<current||!funded(s,r.employer,wage))continue;
+    const pull=(link.family?32:8)+link.affinity*2+(60-c.loyalty)*.65+(65-c.morale)*.4+
+      Math.min(30,100*(wage/current-1))-fit+(COMPANY_BY_ID[r.employer].home===home?8:0);
+    if(pull>=22)picks.push({c,r,link,wage,pull});
+  }
+  const best=picks.sort((a,b)=>b.pull-a.pull)[0];
+  if(!best)return false;
+  const {c,r,link,wage}=best;
+  r.invited=true;
+  c.outsideOffer={firm:r.employer,rate:wage,day:s.day,due:s.day+NOTICE,via:r.id};
+  s.log(c.name+' wants to follow their '+link.label+' '+r.name+' to '+carrier(r.employer)+
+    ' for '+money(wage)+'/day. Counter before day '+c.outsideOffer.due+'.');
+  return true;
+}
+
 export function rivalNotice(s,c,ship){
+  if(!stillInvited(s,c))return false;
   const o=c.outsideOffer;
   if(!o||(!o.accepted&&s.day<o.due)||ship.travelPlan||systemById[ship.location]?.wild)return false;
   if(!funded(s,o.firm,o.rate)){
@@ -119,6 +175,12 @@ export function placeEmployee(s,c,record){
   const o=c.outsideOffer;
   if(!o||!bookCaptainPay(s,o.firm,o.rate*rules.rivalSigningDays))return;
   const firm=COMPANY_BY_ID[o.firm];
+  const invite=sponsor(s,c);
+  if(invite){
+    record.followed=invite.record.id;
+    recordPosting(s,c,systemById[firm.home],'Followed '+invite.label+' '+invite.record.name+' to '+firm.name);
+    s.log(c.name+' followed '+invite.record.name+' to '+firm.name+'.');
+  }
   c.wage=o.rate;
   c.baseWage=Math.round(o.rate/(1+.04*(c.level-1)));
   c.raiseAsk=null;
@@ -133,33 +195,40 @@ export function negotiations(s){
 
 export function labourDay(s){
   const people=staff(s);
+  reviewLife(s,people);
   for(const {c,ship,entry} of people){
     if(c.employment?.end===s.day){
       recordPosting(s,c,ship,'Month to month at '+money(c.wage)+'/day');
       s.log(c.name+' is staying month to month at the current rate.');
     }
     const o=c.outsideOffer;
-    if(o&&!o.accepted && s.day<o.due && payroll(s,c,entry)>=o.rate){
+    if(o?.via&&!stillInvited(s,c))continue;
+    if(o&&!o.accepted && s.day<o.due && (o.via?payroll(s,c,entry)>o.rate:payroll(s,c,entry)>=o.rate)){
       delete c.outsideOffer;
       s.log(c.name+' declined '+carrier(o.firm)+' after a pay increase.');
     }
   }
-  if(s.day%rules.reviewInterval||people.some(r=>r.c.outsideOffer))return;
+  if(s.day%lifeRules.introductions||people.some(r=>r.c.outsideOffer))return;
+  if(referralRound(s,people)||s.day%rules.reviewInterval)return;
+  const net=network(s);
   const candidates=people.flatMap(({c,entry,ship})=>{
-    if(active(s,c)||quitting(c)||!c.isFit||c.retirementDay||s.day-(c.joinedDay??1)<rules.minimumService||
-       s.day-(c.lastRaiseDay??0)<28||c.civilDutiesThrough>=s.day)return [];
+    if(!eligible(s,c))return [];
+    const life=lifeView(s,c,net);
     const current=payroll(s,c,entry);
     const wage=Math.min(MAX,Math.round(marketWage(c)*1.12));
-    const pull=(wage/current-1)*100+(60-c.morale)*.45+(60-c.loyalty)*.55+(c.greed-50)*.25;
+    const pull=(wage/current-1)*100+(60-c.morale)*.45+(60-c.loyalty)*.55+(c.greed-50)*.25-life.fit;
     if(wage<=current||pull<9)return [];
     const roll=hashString(s.rng.seed+'|'+s.day+'|'+c.appearance.seed)%100;
-    return roll<Math.min(82,pull)?[{c,wage,pull,ship}]:[];
+    return roll<Math.min(82,pull)?[{c,wage,pull,ship,life}]:[];
   }).sort((a,b)=>b.pull-a.pull);
-  for(const {c,wage,ship} of candidates){
+  for(const {c,wage,ship,life} of candidates){
     const region=systemById[ship.location]?.region;
     const options=firms.filter(id=>COMPANY_BY_ID[id].regions.includes(region)&&funded(s,id,wage));
     if(!options.length)continue;
-    const firm=options[hashString(c.name+s.day)%options.length];
+    const preferred=life.met?[]:options.filter(id=>life.aim==='home'?COMPANY_BY_ID[id].home===life.home:
+      life.aim==='vocation'&&COMPANY_BY_ID[id].types.includes(life.work));
+    const choices=preferred.length?preferred:options;
+    const firm=choices[hashString(c.name+s.day)%choices.length];
     c.outsideOffer={firm,rate:wage,day:s.day,due:s.day+NOTICE};
     s.log(carrier(firm)+' offered '+c.name+' '+money(wage)+'/day. Review Pay in Crew before day '+c.outsideOffer.due+'.');
     break;
@@ -224,6 +293,8 @@ export function employmentProblems(s){
   for(const {c} of staff(s)){
     const copy={...c};
     restoreTerms(copy,s.day);
+    if(c.life&&(!Object.hasOwn(systemById,c.life.home)||!Object.hasOwn(AMBITIONS,c.life.aim)||
+      (c.life.kin&&c.life.kin===c.personnelId)))issues.push(c.name+': invalid personal record');
     if((c.employment&&!copy.employment)||(c.outsideOffer&&!copy.outsideOffer))issues.push(c.name+': invalid employment terms');
   }
   return issues;

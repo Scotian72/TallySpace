@@ -224,6 +224,8 @@ export function loadDepartures(raw, day, toCrew) {
       && record.sighting.day >= record.day ? { port: record.sighting.port, day: record.sighting.day } : null;
     book.cases.push({ id: record.id, port: record.port, name: person?.name ?? Array.from(record.name).slice(0, 48).join(''), reason: record.reason, day: record.day,
       opens: record.opens, closes: record.closes, willing: record.willing === true, outcome,
+      ...(record.invited===true?{invited:true}:{}),
+      ...(typeof record.followed==='string'&&/^CD-[1-9]\d{0,7}$/.test(record.followed)?{followed:record.followed}:{}),
       person, settled: outcome ? record.settled : null,
       employer: outcome === 'placed' && Object.hasOwn(COMPANY_BY_ID, record.employer) ? record.employer : null,
       ...(sighting ? { sighting } : {}), ...(outcome === 'moved' && person ? { nextSearch: validDay(record.nextSearch, day + jobSearchInterval)

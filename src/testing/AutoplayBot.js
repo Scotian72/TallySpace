@@ -1,3 +1,4 @@
+import { familyCandidate } from '../engine/CrewLife.js';
 import { negotiations, payReview, minimum } from '../engine/Employment.js';
 import { MILL } from '../data/resourcePlan.js';
 import GameSession from '../engine/GameSession.js';
@@ -44,7 +45,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.releaseOffers = releaseOffers;
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
@@ -52,6 +53,7 @@ export default class AutoplayBot {
     this.portWork = portWork;
     this.style = style;
     this.exerciseAcademy=exerciseAcademy;
+    this.exerciseFamily=exerciseFamily;
     this.workPolicy = workPolicy;
     this.trade = trade;
     this.copperheadSide = copperheadSide;
@@ -1062,6 +1064,14 @@ export default class AutoplayBot {
 
   manageRaises(careful) {
     const s = this.session;
+    if(this.exerciseFamily&&!this.report.familyHires&&!s.ship.travelPlan&&s.hasOpenBunk()){
+      const index=s.company.crew.findIndex(c=>c.isPartner);
+      const relative=index<0?null:familyCandidate(s,s.company.crew[index],s.ship);
+      if(relative?.targets.some(h=>h.id==='flagship') && s.company.cash>relative.fee+7*relative.pay){
+        const result=s.recruitFamily({id:'flagship',index,target:'flagship',seed:relative.seed});
+        if(this.act('FAMILY_HIRE',result).ok)this.report.familyHires++;
+      }
+    }
     for(const {c,id,index,entry} of negotiations(s)){
       if(!c.outsideOffer||c.outsideOffer.accepted||c.outsideOffer.due<=s.day)continue;
       const terms=payReview(s,c,entry);

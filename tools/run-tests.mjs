@@ -15703,6 +15703,185 @@ import * as Employment from '../src/engine/Employment.js';
 import { companyAccounts as employerAccount } from '../src/engine/CompanyEconomy.js';
 import { portDeparture } from '../src/engine/CrewDepartures.js';
 
+import * as Life from '../src/engine/CrewLife.js';
+function socialDeparture(kin=true){
+ const g=newTestGame();
+ const c=g.company.crew[1],q=Life.familyCandidate(g,c,g.ship);
+ if(kin)assert.ok(g.recruitFamily({id:'flagship',index:1,target:'flagship',seed:q.seed}).ok);
+ const d=g.company.crew.at(-1);
+ if(!kin){
+  c.riskTolerance=d.riskTolerance=40;
+  c.discipline=d.discipline=60;
+  c.traits=d.traits=[];
+  for(let i=0;i<3;i++)recordCrewRelations(g,[c,d],'SUCCESS','Survey');
+ }
+ Object.assign(d,{wage:kin?140:95,baseWage:kin?140:95,morale:60,loyalty:50});
+ g.day=168;
+ Object.assign(c,{wage:80,baseWage:80,morale:50,loyalty:44});
+ Employment.labourDay(g);
+ assert.ok(c.outsideOffer);
+ g.offerSalary('flagship',1,0,0,true);
+ g.finishFlagshipDepartures();
+ return g;
+}
+
+
+test('XK1 a fresh partner can introduce a real relative once, with pay, saved identity and a persistent relationship',()=>{
+  let s=newDerelictGame({seed:39039,tiered:true,pacing:'long'});
+  const c=s.company.crew[1];
+  const rng=s.rng.state, before=s.company.cash;
+  const q=Life.familyCandidate(s,c,s.ship);
+  const alternate=newDerelictGame({seed:39040,tiered:true,pacing:'long'});
+  assert.notEqual(q.seed,Life.familyCandidate(alternate,alternate.company.crew[1],alternate.ship).seed);
+  const req={id:'flagship',index:1,target:'flagship',seed:q.seed};
+  assert.equal(s.rng.state,rng);
+  assert.equal(s.recruitFamily({...req,target:'missing'}).ok,false);
+  assert.equal(s.recruitFamily({...req,seed:-1}).ok,false);
+  assert.equal(s.company.cash,before);
+  assert.ok(s.recruitFamily(req).ok);
+  assert.equal(s.company.cash,before-q.fee);
+  assert.equal(s.company.crew[2].species,c.species);
+  assert.equal(s.company.crew[2].appearance.seed,q.person.appearance.seed);
+  s=roundTrip(s);
+  const [,a,b]=s.company.crew;
+  assert.equal(Life.connection(s,a,b).family,true);
+  assert.equal(Life.connection(s,b,a).family,true);
+  assert.equal(s.recruitFamily(req).ok,false);
+  assert.equal(Life.familyCandidate(s,b,s.ship),null);
+  assert.ok(s.renameCrew('flagship',2,'River Finch').ok);
+  assert.equal(Life.lifeView(s,a).ties[0].other.name,'River Finch');
+  assert.equal(s.company.crew.length,3);
+});
+
+test('XK2 a cousin follows a funded referral at port, keeping both employment records and avoiding a cascade',()=>{
+  let g=socialDeparture();
+  play(g,6);
+  assert.ok(!g.company.crew.at(-1).outsideOffer);
+  play(g,1);
+  g=roundTrip(g);
+  const d=g.company.crew.at(-1),o=d.outsideOffer;
+  const q=Employment.payReview(g,d);
+  assert.equal(q.invite.label,'cousin');
+  assert.equal(o.firm,'marrow');
+  assert.equal(o.due,g.day+14);
+  const balance=employerAccount(g,o.firm).cash;
+  assert.ok(g.offerSalary('flagship',g.company.crew.length-1,0,0,true).ok);
+  g.finishFlagshipDepartures();
+  assert.equal(employerAccount(g,o.firm).cash,balance-7*o.rate);
+  g=roundTrip(g);
+  const [a,b]=g.crewDepartures.cases;
+  assert.ok(b.invited);
+  assert.equal(a.followed,b.id);
+  assert.equal(a.employer,b.employer);
+  assert.equal(Life.connection(g,a.person,b.person).label,'cousin');
+  assert.ok(a.person.career.service.some(x=>x.detail.includes('Followed')));
+});
+
+test('XK3 friendship earned on three surveys can lead to a competing offer and retention',()=>{
+  const s=socialDeparture(false);
+  s.day+=7;
+  Employment.labourDay(s);
+  const c=s.company.crew.at(-1);
+  const q=Employment.payReview(s,c);
+  assert.equal(q.invite.label,'friend');
+  assert.equal(q.invite.affinity,6);
+  assert.ok(s.offerSalary('flagship',s.company.crew.length-1,q.ask,3).ok);
+  assert.ok(!c.outsideOffer);
+  s.day+=7;
+  Employment.labourDay(s);
+  assert.ok(!c.outsideOffer);
+  assert.equal(Life.lifeView(s,c).ties[0].where,'Marrow Line Haulage');
+});
+
+test('XK4 paid terms, a strained family tie and employer insolvency each block a follow-on bid',()=>{
+  for(const reason of ['term','rival','cash']){
+    const g=socialDeparture(),c=g.company.crew.at(-1);
+    const other=g.crewDepartures.cases[0].person;
+    if(reason==='term')assert.ok(g.offerSalary('flagship',g.company.crew.length-1,360,2).ok);
+    if(reason==='rival'){
+      c.riskTolerance=10;other.riskTolerance=95;
+      for(let i=0;i<2;i++)recordCrewRelations(g,[c,other],'FAILURE','Escort');
+      assert.equal(Life.connection(g,c,other).close,false);
+    }
+    if(reason==='cash'){
+      const {route,key}=COMPANY_CARRIERS.marrow;
+      g.demand[route].accounts[key]=1;
+    }
+    g.day+=7;
+    Employment.labourDay(g);
+    assert.ok(!c.outsideOffer);
+  }
+});
+
+test('XK5 if a sponsor returns first, their invitation lapses and the original crew can reunite',()=>{
+  const g=socialDeparture();
+  g.day+=7;
+  Employment.labourDay(g);
+  const c=g.company.crew.at(-1),r=g.crewDepartures.cases[0];
+  assert.ok(c.outsideOffer);
+  g.day=r.settled+28;
+  g.ship.location=COMPANY_BY_ID.marrow.home;
+  assert.ok(g.rehireCrew(r.id,'flagship').ok);
+  g.finishFlagshipDepartures();
+  assert.ok(!c.outsideOffer);
+  assert.equal(g.company.crew.length,5);
+  assert.ok(Life.lifeView(g,c).ties[0].together);
+});
+
+test('XK6 career progress affects fit, morale and the cost to keep a crew member',()=>{
+  const s=newTestGame(),c=s.company.crew[1];
+  s.day=112;
+  c.life.aim='command';
+  c.post=null;
+  c.wage=110;
+  const before=Employment.payReview(s,c);
+  const morale=c.morale;
+  Employment.labourDay(s);
+  assert.equal(c.morale,morale-1);
+  Employment.labourDay(s);
+  assert.equal(c.morale,morale-1);
+  c.post='executive';
+  assert.ok(Life.lifeView(s,c).met);
+  assert.ok(Employment.payReview(s,c).ask<before.ask);
+  s.day+=28;
+  Employment.labourDay(s);
+  assert.equal(c.morale,morale);
+  c.life.aim='study';
+  assert.equal(Life.lifeView(s,c).met,false);
+  c.education=[{day:s.day,key:'command',mode:'online',grade:77,gain:2}];
+  assert.equal(Life.lifeView(s,c).met,true);
+  s.day+=121;
+  assert.equal(Life.lifeView(s,c).met,false);
+});
+
+test('XK7 home port preferences survive transfers, lapse and influence recruitment destination',()=>{
+  const s=newTestGame(),c=s.company.crew[1];
+  s.day=168;
+  c.life={home:'vesta-ring',aim:'home',visit:1};
+  Object.assign(c,{wage:80,baseWage:80,morale:50,loyalty:44});
+  Employment.labourDay(s);
+  assert.equal(COMPANY_BY_ID[c.outsideOffer.firm].home,'vesta-ring');
+  s.ship.location='vesta-ring';
+  Employment.labourDay(s);
+  assert.equal(c.life.visit,s.day);
+  assert.ok(Life.lifeView(s,c).met);
+  s.ship.location='new-canaan';
+  s.day+=43;
+  assert.ok(!Life.lifeView(s,c).met);
+});
+
+test('XK8 invalid biography fields and old saves restore safely without inventing signed contracts',()=>{
+  const raw=newTestGame().toSave();
+  raw.gameVersion='v3.7.38';
+  delete raw.company.crew[1].life;
+  raw.company.crew[2].life={home:'__proto__',aim:'constructor',kin:-2,visit:Infinity};
+  const s=GameSession.fromSave(raw);
+  for(const c of s.company.crew.slice(1,3)){
+    assert.ok(Life.lifeView(s,c).action);
+    assert.ok(!c.life?.kin&&!c.employment);
+  }
+});
+
 function employmentGame(){
   const s=newTestGame();
   s.day=168;

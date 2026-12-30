@@ -455,6 +455,11 @@ const handlers = {
   'fleet-transfer-in': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFleet(id, i)); },
   'fleet-transfer-out': (arg) => { const [id, i] = String(arg).split('|'); commit(session.transferToFlagship(id, i)); },
   'fleet-transfer-between': ({ from, to, index }) => commit(session.transferCrew(from, to, index)),
+  'family-hire': offer => {
+    const result=session.recruitFamily(offer);
+    commit(result);
+    return result;
+  },
   employment: ({action,offer}) => {
     const {id,index,wage,years,release}=offer;
     const result=action==='poach-staff'?session.poachStaff(offer):session.offerSalary(id,index,wage,years,release);

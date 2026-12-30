@@ -37,10 +37,11 @@ export function payPage(s,row,esc){
     <p>${money(q.current)}/day on payroll · market ${money(q.market)}/day<br>Dismissal today · ${money(q.current*s.severanceDays(c))}</p>
     ${t?`<p class="file-note">Signed day ${t.start} at ${money(t.rate)}/day. ${q.open?'Rolls over month to month on day '+t.end+'.':'Term ended day '+t.end+'. Current pay continues.'}</p>`:''}
     ${o?`<div class="pay-bid"><strong>${esc(o.name)} · ${money(o.rate)}/day</strong>
+      ${q.invite?`<p>Referred by ${esc(q.invite.record.name)} · ${q.invite.label}. They want to work together again.</p>`:''}
       <p>${o.accepted||o.due<=s.day?'Leaving at the next eligible port if funding holds.':'Counter before day '+o.due+' or they will accept and leave at port if funded.'}</p>
       ${!q.blocker?`<button type="button" class="btn-ghost" data-action="release-offer" data-arg="${ref}" ${disabled}>Let them take the job</button>`:''}</div>`:''}
     ${c.raiseAsk?`<p>Raise requested · ${money(c.raiseAsk.amount)}/day. Signing resolves this request.</p>`:''}
-    <div class="pay-talk"><p>Morale ${Math.round(c.morale)} · Loyalty ${Math.round(c.loyalty)} · Greed ${Math.round(c.greed)} · Company standing ${s.reputation}</p>
+    <div class="pay-talk"><button class="link-btn" type="button" data-action="crew-page" data-arg="Life">Posting fit · ${q.fit>0?'favours staying':q.fit<0?'looking elsewhere':'neutral'} → Life</button><p>Morale ${Math.round(c.morale)} · Loyalty ${Math.round(c.loyalty)} · Greed ${Math.round(c.greed)} · Company standing ${s.reputation}</p>
     ${q.blocker?`<p>${q.blocker}</p>`:`<h4>Asking ${money(q.ask)}/day</h4>
     <p>Try a lower salary or a longer commitment. Acceptance replaces current terms today.</p>
     ${controls(q.ask,q.current,'salary-offer',ref,disabled,q.open?Math.ceil((t.end-s.day)/year):1)}`}</div>

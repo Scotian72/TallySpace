@@ -188,6 +188,7 @@ export function jobExperience(s, crew, ship, contract, result, actor, grant, { t
     if (!person.isFit) continue;
     const goal=dutyGoal(person);
     logDuty(person, ship, duty, result);
+    if(person.life&&result==='SUCCESS'&&duty===goal?.work)person.life.worked=s.day;
     if (s.campaignPace==='long' && result==='SUCCESS' && duty===goal?.work && goal.done+1===goal.next) {
       const lead=person===actor;
       person.loyalty=Math.min(100,person.loyalty+(lead?4:1));

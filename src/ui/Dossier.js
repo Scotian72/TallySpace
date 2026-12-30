@@ -1,3 +1,4 @@
+import { lifePage } from './LifePage.js';
 import { payPage } from './PayDesk.js';
 import { bargain, SUBJECTS, DEPARTMENTS, strengths, score, effective, suitability, WATCH } from '../engine/Professions.js';
 import { FORMATS, tuition } from '../engine/Academy.js';
@@ -75,7 +76,7 @@ function entryCrew(s,row){
 export function dossier(s,row,tab,esc,body){
   const {person:c,ship,role,wage,id}=row;
   const top=strengths(c)[0];
-  const tabs=['Overview','Skills','Pay','Academy','Service'];
+  const tabs=['Overview','Skills','Life','Pay','Academy','Service'];
   const page=tabs.includes(tab)?tab:'Overview';
   const fit=bestFits(c).slice(0,3);
   const age=s.getCrewAge(c);
@@ -92,7 +93,7 @@ export function dossier(s,row,tab,esc,body){
       <strong>${esc(role)}</strong> · Age ${age.age}<br>${esc(ship.name)} · ${money(wage)}/day</div></header>
     <div class="file-tabs">${tabs.map(k=>`<button type="button" data-action="crew-page" data-arg="${k}" aria-pressed="${k===page}">${k}</button>`).join('')}</div>
     <div class="file-content">
-    ${page==='Pay'?payPage(s,row,esc):page==='Skills'?skills(c):page==='Academy'?(id==='derelict'?'<p>Return to the ship before starting a course.</p>':academy(s,row,esc)):page==='Service'?body.service:
+    ${page==='Life'?lifePage(s,row,esc):page==='Pay'?payPage(s,row,esc):page==='Skills'?skills(c):page==='Academy'?(id==='derelict'?'<p>Return to the ship before starting a course.</p>':academy(s,row,esc)):page==='Service'?body.service:
     `<div class="file-vitals">${meter('Morale',Math.round(c.morale),'#6fe0ac')}${meter('Loyalty',Math.round(c.loyalty),'#8ecbff')}${meter('Fatigue',Math.round(c.fatigue),'#f5b771')}</div>
       <p>${esc(c.archetype)} · ${esc(c.species.charAt(0).toUpperCase()+c.species.slice(1))} · ${c.isFit?'Fit for duty':'Injured · '+c.injuredDays+'d'}</p>
       <div class="tags">${c.traits.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div>

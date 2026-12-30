@@ -75,6 +75,7 @@ import { answerCrewReview, safetyBlocker, safetyUpdate, safetyUpdateLines } from
 import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import * as CrewCareer from './CrewCareer.js';
 import { credentialOdds } from './CrewCredentials.js';
+import { startLife, restoreLife, hireRelative } from './CrewLife.js';
 import * as Employment from './Employment.js';
 import * as Hiring from './CrewHiringBoard.js';
 import * as Departures from './CrewDepartures.js';
@@ -310,6 +311,7 @@ export default class GameSession {
     Trade.initMarket(s);
     Factions.initFactions(s);
     r.startupLogMessages.forEach((m) => s.company.logEvent(m, s.day));
+    for(const c of s.company.crew)startLife(s,c,s.ship.location);
     s.generateRecruitmentPool();
     Yard.refreshShipMarket(s);
     if (s.setupChoices.tiered && s.ship.location === 'hollow-drift') {
@@ -397,6 +399,7 @@ export default class GameSession {
       c.appearance = portraitIdentity({ name: c.name, species: c.species, appearance: r.appearance });
       c.profession = profession(c,r.profession);
       Academy.restore(c,s.day);
+      restoreLife(c,s.day);
       Employment.restoreTerms(c,s.day);
       if (c.prizeMemory) {
         const memory = Wrecks.loadPrizeMemory(c.prizeMemory, s.day);
@@ -541,6 +544,13 @@ export default class GameSession {
     s.shipRecovery = ShipRecovery.loadRecovery(s, data.shipRecovery);
     s.crewRelations = loadCrewRelations(s, data.crewRelations);
     Departures.disambiguateFormerCrew(s);
+    // Seed legacy postings once. A current snapshot may contain a brand-new
+    // hand who has yet to stand their first watch. Preserve that snapshot.
+    if(data.gameVersion!==GAME_VERSION){
+      for(const row of [{ship:s.ship,crew:s.company.crew},...s.fleet,s.officeRoster()].filter(Boolean)){
+        for(const c of row.crew)if(!c.life)startLife(s,c,row.ship.travelPlan?null:row.ship.location);
+      }
+    }
     if (s.company.crew.some((person) => person.personnelId && person.personnelId === data.flagshipDeputy && person !== s.ship.captain)) {
       s.flagshipDeputy = data.flagshipDeputy;
     }
@@ -1597,6 +1607,10 @@ export default class GameSession {
     const row=Employment.negotiations(this).find(({c})=>c.outsideOffer&&!c.outsideOffer.accepted&&
       (c.outsideOffer.day===this.day||c.outsideOffer.due===this.day+1));
     return row?row.c.name+' has an outside offer. Review Crew → Pay before day '+row.c.outsideOffer.due+'.':null;
+  }
+  recruitFamily(offer) {
+    return this.guard() ?? hireRelative(this,offer??{},(person,entry,signing)=>entry
+      ? Fleet.signFleetCrew(this,entry,person,{signing}) : this.signCrew(person,null,signing));
   }
   getRivalStaff() { return Employment.rivals(this); }
   poachStaff(offer) {

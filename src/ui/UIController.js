@@ -1101,8 +1101,23 @@ export default class UIController {
       }
       return;
     }
-    if(action==='crew-file'||action==='open-pay'){
-      this.personnel={selected:arg,offset:0,query:'',posting:'all',department:'all',filter:'all',tab:action==='open-pay'?'Pay':'Overview'};
+    if(action==='family-hire'){
+      const result=this.onAction(action,{id:arg,index:Number(target.dataset.index),seed:Number(target.dataset.seed),
+        target:target.closest('section').querySelector('.family-ship').value});
+      this.el('personnel-panel').open=true;
+      const panel=this.el('personnel-detail');
+      if(result?.message&&panel){
+        const note=document.createElement('p');
+        note.className='pay-bid';
+        note.setAttribute('role','status');
+        note.textContent=result.message;
+        panel.querySelector('.file-tabs')?.after(note);
+        note.scrollIntoView({block:'center'});
+      }
+      return;
+    }
+    if(action==='crew-file'||action==='open-pay'||action==='open-life'){
+      this.personnel={selected:arg,offset:0,query:'',posting:'all',department:'all',filter:'all',tab:action==='open-pay'?'Pay':action==='open-life'?'Life':'Overview'};
       if(this.activeTab!=='crew')this.showTab('crew');
       else this.onAction('render');
       this.el('personnel-panel').open=true;
@@ -4611,6 +4626,7 @@ export default class UIController {
             ${record.terms ? `<p class="subtext">${money(record.terms.wage)}/day base pay · ${money(record.terms.signing)} signing payment
               ${record.terms.safeDays ? ` · ${record.terms.safeDays} days of civilian duties` : ''}</p>` : ''}
             ${record.terms ? options.map(({ id }) => this.recruitForecast(s, record.person, id === 'flagship' ? null : s.getFleetShip(id), record.terms)).join('') : ''}
+            ${record.followed?'<p>Followed '+esc(s.crewDepartures.cases.find(r=>r.id===record.followed)?.name??'a former colleague')+' to this employer.</p>':''}
             ${this.crewRelationships(s, record.person)}
             ${record.person.career?.service?.length ? `<details><summary>Service record</summary><ul class="fleet-reports">${record.person.career.service.map(({ day, ship, detail }) =>
               `<li>Day ${day} · ${esc(ship)} · ${esc(detail)}</li>`).join('')}</ul></details>` : ''}

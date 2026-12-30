@@ -3,6 +3,7 @@
 // happens to them. State lives in s.characters[id]:
 //   { stage, joinedDay, lastBeatDay, flags{}, story[], status }
 // status: 'aboard' (on any company ship) | 'left'.
+import { startLife } from './CrewLife.js';
 import CrewMember from './CrewMember.js';
 import { CHARACTERS, CHARACTER_BY_ID, PERKS, RESCUE_RECRUIT } from '../data/characters.js';
 import { species } from '../data/species.js';
@@ -218,6 +219,7 @@ export function addToPool(s) {
 }
 
 export function onHired(s, c, { returning = false, port = s.ship.location } = {}) {
+  startLife(s,c,port);
   if (!returning || c.joinedDay == null) c.joinedDay = s.day;
   if (s.campaignPace === 'long') enrollCareer(c, s.day);
   if (c.rescueMemory) s.waypointSurvivors = s.waypointSurvivors.filter(({ seed }) => seed !== c.rescueSeed);
