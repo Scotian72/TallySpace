@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.47)
+## 1. Where things stand (v3.7.48)
+
+[Visual dry dock and colony supply watch](DRYDOCK.md) lets a captain compare module swaps, check ship and crew drawings, recall a flight with an arrival forecast and delegate repair work at a settlement. The next balance study should compare the cost of supporting a new colony with the same capital invested in earning ships. Keep mature blockade drills separate from startup economics.
 
 [Port authority](BLOCKADE.md) connects reported piracy to commercial closures, reserve policy, surface production, shuttle fuel and negotiated relief. The next balance question is whether less water-rich colonies can finance the same protection through trade and local industry.
 

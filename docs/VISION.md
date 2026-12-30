@@ -217,6 +217,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.7.13 | Keeping command | Idle formations can release a flagship. Captains budget for yard time. Owners can see the cash risk of a failed job. |
 | v3.7.14 | A captain ashore | A surviving founder can work for another company, rent a skiff or rebuild on credit. Debt, lost crew and reputation carry forward. |
 | v3.7.15 | Impoundment | A founder can earn a salary while customs holds the ship. Reinstatement and surrender carry different costs into the next voyage. |
+| v3.7.48 | Ships and their people | Fit the ship visually, recognize both founders and each hull, judge return fuel and keep emergency supplies moving between the ground and orbit. |
 | v3.7.47 | Colony reserves | Produce fuel, keep the orbital pantry supplied, negotiate a trader corridor or risk a closed year under blockade. |
 | v3.7.46 | Escort and prize command | A cutter fights independently. Take a transport, detach a crew, and commission it at a shadow port under a warrant. |
 | v3.7.45 | Pursuit and boarding | Target the hauler’s drive or guns, demand surrender and choose the people crossing the airlock. You can always leave before boarding. |
