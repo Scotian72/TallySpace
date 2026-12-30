@@ -1,3 +1,4 @@
+import {validVoyage} from './DepotJobs.js';
 import { validColours } from '../data/shipColours.js';
 // Checks a save before it is loaded. Anything that would crash the game or
 // corrupt the numbers is rejected with a clear message; small, safe problems
@@ -96,6 +97,7 @@ export function validateSave(input) {
     data.pendingCombat = c;
   } else data.pendingCombat = null;
   data.echoes = Array.isArray(data.echoes) ? data.echoes.filter((e) => e && isNum(e.day)).slice(-20) : [];
+  if(ship.activeContract?.depot){ship.activeContract=null;repairs.push('fleet consignment on flagship cleared');}
   if (ship.activeContract && !ship.travelPlan) { ship.activeContract = null; repairs.push('orphaned contract cleared'); }
   if (Array.isArray(ship.historyLog) && ship.historyLog.length > 100) ship.historyLog.length = 100;
   cleanShipRecord(ship);
@@ -414,6 +416,11 @@ function validateFleet(data, repairs) {
       repairs.push(`${ship.name ?? 'fleet ship'}: broken voyage cleared`);
     }
     if (ship.activeContract && !ship.travelPlan) ship.activeContract = null;
+    if(ship.activeContract?.depot&&!validVoyage(ship.activeContract,ship.travelPlan)){
+      ship.activeContract=null;
+      delete ship.travelPlan.contractId;
+      repairs.push('Invalid depot manifest cleared');
+    }
     loadStores(ship);
     e.crew.forEach((c) => {
       ['morale', 'fatigue', 'loyalty'].forEach((k) => { c[k] = clamp(isNum(c[k]) ? Math.round(c[k]) : 60, 0, 100); });

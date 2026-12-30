@@ -74,3 +74,25 @@ export function populationDay(s, project, c, capacity, note, outages = 0) {
   c.immigrants += places;
   note(places + ' settlers paid their own passage. Population ' + c.population + '.');
 }
+
+// Daily approval can change before the weekly migration check. Give the
+// owner a date and an action without promising a departure or an arrival.
+export function populationReview(day,c,online){
+  if(!c?.opened)return null;
+  const next=day+7-((day-c.opened)%7);
+  const leaving=Math.max(0,Math.min(c.population-1,Math.ceil(c.population/8)));
+  const spare=Math.max(0,c.capacity-c.population-(c.landing?.people??0));
+  const meals=3*Math.ceil((c.population+Math.min(3,spare))/9);
+  const warnings=[];
+  if(c.population<=1)warnings.push('Only one resident remains. Check local services before inviting another group.');
+  if(c.approval<=30&&leaving)warnings.push('At this approval, '+leaving+' could leave at the next review.');
+  if(!online)warnings.push('Restore orbital service. Residents depend on the station.');
+  if(c.shortages.length||c.health<60||c.habitat<65)warnings.push('Restore supplies, health and habitat before expanding.');
+  if(c.tax==='high'||c.charter==='overtime')warnings.push('Review taxes and shifts to improve approval.');
+  if(!spare)warnings.push('Housing has no unreserved places.');
+  else if(c.arrivals!=='open')warnings.push(c.arrivals==='closed'?'Immigration is closed.':'Invitation only. Book a landing or allow independent arrivals.');
+  else if(c.approval<65)warnings.push('Independent arrivals need 65% approval.');
+  else if(c.stock.food<meals||c.stock.water<meals||c.stock.medicine<1)
+    warnings.push('For arrivals keep '+meals+' food, '+meals+' water and 1 medicine available.');
+  return {next,warnings,atRisk:c.approval<=30||c.population<=1};
+}

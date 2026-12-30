@@ -260,6 +260,7 @@ function localReport(s,id,a,c,ships){
 
 export function powerCard(s,v,f,esc){
   const a=v.powers[f.id];
+  const difference=a.cash-(a.spec.cash+a.sales-a.spending);
   const label=a.spec.cargo==='metals'?'ore':a.spec.cargo;
   return `<div class="power-book">
     <strong>${a.spec.trade}</strong> · ${place(a.spec.home)}
@@ -269,6 +270,10 @@ export function powerCard(s,v,f,esc){
       <div><dt>Ships / offices</dt><dd>${a.ships} / ${a.offices}</dd></div>
       <div><dt>Inventory</dt><dd>${a.stock} ${label}</dd></div>
     </dl>
+    <details class="watch-bids"><summary>Treasury · lifetime</summary>
+      <small>Opening ${money(a.spec.cash)} · received ${money(a.sales)} · spent ${money(a.spending)}</small>
+      <small>${difference?'Unreconciled difference '+signed(difference)+'. Older records may omit convoy purchases and aid.':'Amounts reconcile with cash on hand.'}</small>
+    </details>
     <p>${esc(a.decision)} · ${a.wins} orders won</p>
     ${networkReport(s,f.id,a)}
     ${a.failures?`<p class="subtext">Settlements abandoned · ${a.failures}${a.retry>s.day?' · next bid from day '+a.retry:''}${a.claims?' · '+money(a.claims)+' owed to former staff':''}</p>`:''}

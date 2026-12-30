@@ -29,7 +29,7 @@ function sail(s,to){
 function until(s,day){
  while(s.day<day){const from=s.day;s.advanceDay();settle(s);if(s.day===from)throw Error(s.lastMessage||'Blocked');}
 }
-function qualify(seed){
+export function qualify(seed){
  const s=opening(seed);settle(s);
  if(s.derelict.status!=='rescued'||s.getHangarView()?.state!=='berthed')throw Error('No berthed skiff');
  for(let i=0;i<2;i++){
@@ -50,17 +50,23 @@ function qualify(seed){
 
 function test(s,e,seed,policy){
  const g=Game.fromSave(s.toSave()),{until,open}=g.accords.deal;
- const rotate=['rotate','rotateSecure'].includes(policy);
+ const rotate=policy.startsWith('rotate');
+ const flexible=['local','rotateLocal','adapt','mixed','rotateAdapt','rotateMixed'].includes(policy);
+ const daily=['move','move3','depot','best','cover7','cover14','floor'].includes(policy);
  if(rotate){
    const ship=g.getFleetShip(e.id);
    check(g.transferToFlagship(e.id,ship.crew.findIndex(c=>c!==ship.ship.captain)));
  }
- const supply=rotate||['keep','secure'].includes(policy);
+ const supply=flexible||rotate||['keep','secure'].includes(policy);
  const fallback=supply||policy==='idle'?'hold':'auto';
- const hiring=rotate||['staff','both','require','flex','wait'].includes(policy)?7500:0;
- const pairMode=policy==='require'?'require':['pair','both','flex','wait'].includes(policy)?'prefer':'off';
+ const hiring=daily||rotate||['staff','both','require','flex','wait'].includes(policy)?7500:0;
+ const pairMode=daily?'best':policy==='require'?'require':['pair','both','flex','wait'].includes(policy)?'prefer':'off';
  check(g.accordDuty('assign',e.id,{limit:5000,repairs:3000,floor:5000,threshold:60,search:true,
-   fallback,hiring,hireOnJob:policy==='wait',pairMode,secure:policy==='secure'||policy==='rotateSecure',civilian:!['keep','idle','auto'].includes(policy),
+   fallback,hiring,moveAfter:policy==='move'?7:policy==='move3'?3:0,moveCap:7500,depots:['move','move3','depot'].includes(policy),hireOnJob:daily||policy==='wait',pairMode,
+   extra:['mixed','rotateMixed','local','rotateLocal'].includes(policy),flexReturn:flexible,
+   topUp:['local','rotateLocal'].includes(policy),
+   dayFloor:policy==='floor'?100:0,payback:policy==='cover7'?7:policy==='cover14'?14:0,
+   secure:flexible||policy==='secure'||policy==='rotateSecure',civilian:!['keep','idle','auto'].includes(policy),
    minimum:policy==='selective'?500:0,odds:policy==='selective'?80:policy==='flex'?55:65,emptySafe:policy==='round'}));
  if(!supply){
    check(g.accordAction('ask',buyer,'r20fw',String(open)));
@@ -83,12 +89,30 @@ function test(s,e,seed,policy){
  const report=bot.run(until-g.day+5);
  if(report.invariantFailures.length)throw Error(JSON.stringify(report.invariantFailures[0]));
  const w=x.accords.lastWatch??x.accords.watch,z=x.getFleetShip(e.id);
- const result={seed,policy,hires:w.hires,signing:w.signing,lastHire:w.lastHire,bookings:w.bookings,paid:w.pairDone,cancelled:w.cancelled,returnGT:w.pairIncome,counts,idleReasons,jobIncome:w.recovery?.income??0,success:w.recovery?.success??0,partial:w.recovery?.partial??0,failed:w.recovery?.failed??0,
+ const result={seed,policy,moves:w.recovery?.moves??0,moveSpent:w.recovery?.moveSpent??0,depotUnits:w.depotUnits,depotLoads:w.depotLoads,depotPay:w.depotIncome,hires:w.hires,signing:w.signing,lastHire:w.lastHire,bookings:w.bookings,paid:w.pairDone,cancelled:w.cancelled,returnGT:w.pairIncome,counts,idleReasons,jobIncome:w.recovery?.income??0,success:w.recovery?.success??0,partial:w.recovery?.partial??0,failed:w.recovery?.failed??0,
    delivered:w.delivered,repair:w.repair,start:s.day,end:x.day,target:until+5};
  if(!z||x.day<until+5)return {...result,stop:report.stopReason};
  const income=z.totals.income-e.totals.income,cost=z.totals.costs-e.totals.costs;
  const fuel=Math.max(0,e.ship.fuel-z.ship.fuel)*x.fuelPriceAt(z.ship.location);
  return {...result,port:z.ship.location,income,cost,fuel,net:income-cost-fuel};
+}
+// Run in small resumable batches. Stream one JSON row per policy and seed.
+export function sweep(start,count,emit){
+ for(let seed=start;seed<start+count;seed++){
+   let s,e;
+   try{({s,e}=qualify(seed));}
+   catch(err){
+     if(err.name!=='Error'||err.message.startsWith('['))throw err;
+     emit({seed,skipped:err.message});continue;
+   }
+   for(const p of ['keep','secure','adapt','mixed','rotateSecure','rotateAdapt','rotateMixed','local','rotateLocal']){
+     emit(test(s,e,seed,p));
+   }
+   const idle=test(s,e,seed,'idle');
+   if(!idle){emit({seed,retained:true});continue;}
+   emit(idle);
+   for(const p of ['civil','both','wait','best','cover7','cover14','floor','depot','move','move3'])emit(test(s,e,seed,p));
+ }
 }
 export function compare(paired){
 const skipped=[],retained=[],results=[];

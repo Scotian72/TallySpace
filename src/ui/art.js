@@ -1,3 +1,4 @@
+import {stamp} from './PixelStamps.js';
 import { PLATES as wingArt } from './keels-wing.js';
 import { PLATES as wingAlert } from './keels-wing-alert.js';
 import { equipmentOf } from '../data/fieldEquipment.js';
@@ -28,36 +29,10 @@ export function conditionColor(value) {
 }
 
 // ------------------------------------------------------------------ icons
-const ICON_PATHS = {
-  day: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-  cash: '<circle cx="12" cy="12" r="9"/><path d="M8 8h8m-4 0v8"/>',
-  loan: '<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18"/>',
-  rep: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.6 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
-  fuel: '<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M15 9h2.5a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V8l-3-3M8 7h4"/>',
-  hull: '<path d="M12 3l8 3.5v5.5c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6.5z"/>',
-  morale: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.3 2.1 2 3.5 2s2.5-.7 3.5-2M9 9.5h.01M15 9.5h.01"/>',
-  crew: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-3.6 3.2-6 6.5-6s6 2.4 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.2c2.7.3 4.6 2.3 5 5.3"/>',
-  wrench: '<path d="M14.5 6.5a4 4 0 0 0 5 5L21 13l-8 8-3-3 6.5-6.5M14.5 6.5L13 5a4 4 0 0 0-5.5 5.5L3 15l3 3 4.5-4.5"/>',
-  warning: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
-  ship: '<path d="M12 2l4 7v9l-4 4-4-4V9z"/><path d="M8 13l-4 3v3l4-1M16 13l4 3v3l-4-1"/>',
-  route: '<circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 18h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6"/>',
-  yard: '<path d="M3 21V9l6 3V9l6 3V5l6 3v13z"/><path d="M7 17h2M12 17h2M17 17h1"/>',
-  check: '<path d="M4 12l5 5L20 6"/>',
-  x: '<path d="M6 6l12 12M18 6L6 18"/>',
-  dice: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01"/>',
-  injury: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7v10M7 12h10"/>',
-  star: '<path d="M12 4l2.2 4.6 5 .6-3.7 3.4 1 5L12 15.2 7.5 17.6l1-5L4.8 9.2l5-.6z"/>',
-  play: '<path d="M7 4l13 8-13 8z"/>',
-  forward: '<path d="M4 5l8 7-8 7zM12 5l8 7-8 7z"/>',
-  save: '<path d="M5 3h11l4 4v14H4V4a1 1 0 0 1 1-1z"/><path d="M8 3v5h7V3M8 21v-6h8v6"/>',
-  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
-  radio: '<path d="M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7"/><circle cx="12" cy="12" r="1.5"/>',
-  module: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16M4 9h5M4 15h5M14 9h3M14 13h3"/>'
-};
-
 export function icon(name, cls = '') {
-  return `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name] ?? ''}</svg>`;
+  return stamp(name,'icon '+cls);
 }
+
 
 // ---------------------------------------------------------------- portraits
 const SKIN = {
@@ -936,5 +911,5 @@ export function shipLook(ship) { return ship.design ?? STARTER_LOOKS[ship.templa
 const TYPE_COLORS = { Freight: '#38bdf8', Passenger: '#a78bfa', Survey: '#34d399', Escort: '#f87171', 'Salvage Lead': '#f59e0b', 'Emergency Delivery': '#f472b6',
   'Bounty Hunt': '#ef4444', Scouting: '#2dd4bf', Prospecting: '#a3e635', Mining: '#eab308', Scrapping: '#fb923c', Smuggling: '#c084fc', Piracy: '#dc2626' };
 export function typeBadge(type) {
-  return `<span class="type-badge" style="--type:${TYPE_COLORS[type] ?? '#94a3b8'}">${attr(type)}</span>`;
+  return `<span class="type-badge" style="--type:${TYPE_COLORS[type] ?? '#94a3b8'}">${stamp(type)}${attr(type)}</span>`;
 }

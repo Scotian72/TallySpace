@@ -19,7 +19,7 @@ function goodsFor(w,from,to){
   if(!w.recovery){
     const l=ACCORDS[w.id];
     if(l.from!==to||COMPANY_BY_ID[w.id].home!==from)return [];
-    return STATION_TRADE[to].needs.includes(l.output)?[l.output]:[];
+    return STATION_TRADE[to].needs.includes(l.returnGood)?[l.returnGood]:[];
   }
   return STATION_TRADE[from].makes.filter(g=>g!=='arms'&&STATION_TRADE[to].needs.includes(g));
 }
@@ -61,7 +61,7 @@ export function find(s,e,w,plan,back,contract=null){
     const p={from,to,good,qty,goods,fee:fee(qty),loaded:false,due:arrival+6};
     const fund=Funds.quote(s,depot(p));
     // Anonymous outward and homeward jobs can draw the same port fund.
-    if(fund.cash<fund.reserved+(outbound?.key===fund.key?outbound.reserved:0))continue;
+    if(fund.cash<fund.reserved+(outbound?.key===fund.key?outbound.reserved+(contract.depot?.cost??0):0))continue;
     lots.push(p);
   }
   return lots.sort((a,b)=>b.fee-a.fee)[0]??null;

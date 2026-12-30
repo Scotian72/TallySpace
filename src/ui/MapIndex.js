@@ -1,3 +1,4 @@
+import { PASSAGES } from '../data/passages.js';
 import { systems, systemById } from '../data/systems.js';
 import { GATES, REGIONS } from '../data/regions.js';
 import { COMPANIES } from '../data/companies.js';
@@ -15,7 +16,8 @@ import { liveChartEntries } from './LiveChart.js';
 import { RECOVERY_PORTS, SHADOW_PORTS } from '../data/debtRecovery.js';
 
 export const MAP_LOOKUPS = {
-  all: 'All chart entries', live: 'Live work and traffic', services: 'Walkable services', port: 'Ports', yard: 'Shipyards', school: 'Training ports',
+  all: 'All chart entries', pinned: 'Pinned ports', guide: 'Pilot’s notes', supply: 'Cargo sources', buyer: 'Cargo buyers',
+  fuel: 'Fuel · cheapest first', secure: 'Security · safest first', berth: 'Docking · cheapest first', field: 'Survey sites', live: 'Live work and traffic', services: 'Walkable services', port: 'Ports', yard: 'Shipyards', school: 'Training ports',
   company: 'Companies', recovery: 'Recovery and shadow ports', market: 'Markets', equipment: 'Ships and fittings', office: 'Company offices', site: 'Route locations', gate: 'Crossings'
 };
 
@@ -35,7 +37,7 @@ const ports = systems.map((port) => {
   const academy = TRAINING_PORTS[port.id];
   const details = [port.yard ? 'Shipyard' : '', academy?.name, CREDENTIALS[port.id]?.title, port.contractBias].filter(Boolean);
   return item(port.id, 'port', port.name, [port.short, port.description, ...details], {
-    categories: ['port', ...(port.yard ? ['yard'] : []), ...(academy ? ['school'] : [])],
+    categories: ['port', ...(port.wild?['field']:['fuel','secure','berth']), ...(port.yard ? ['yard'] : []), ...(academy ? ['school'] : [])],
     note: details.join(' · ')
   });
 });
@@ -46,7 +48,7 @@ const markets = systems.flatMap((port) => {
   return GOOD_IDS.filter((good) => makes.includes(good) || needs.includes(good)).map((good) => {
     const trade = makes.includes(good) ? 'Sells' : 'Buys';
     return item(port.id, 'market', trade + ' ' + GOODS[good].short + ' · ' + port.short,
-      [GOODS[good].name, trade === 'Sells' ? 'producer supplier source' : 'consumer buyer demand'], { note: GOODS[good].name });
+      [GOODS[good].name, trade === 'Sells' ? 'producer supplier source buy' : 'consumer buyer demand sell'], { good, categories:[trade==='Sells'?'supply':'buyer'],note: GOODS[good].name });
   });
 });
 const sites = LANE_PLACES.flatMap(([from, to, ids]) => ids.map((id) => {
@@ -86,10 +88,13 @@ const debtPorts = [
   ...Object.entries(SHADOW_PORTS).map(([port, { broker, to }]) =>
     item(port, 'recovery', broker, ['smuggling smuggler pirate shadow black market', systemById[to].name], { note: 'Shadow broker' }))
 ];
-const index = [...ports, ...companies, ...markets, ...sites, ...gates, ...equipment, ...offices, ...services, ...debtPorts];
+const guides=PASSAGES.map(route=>item(route.stops[0],'guide',route.name,
+  [...route.stops.map(k=>systemById[k].short),...route.cargo,route.note,'pilot notes itinerary'],
+  {note:route.stops.map(k=>systemById[k].short).join(' → ')}));
+const index = [...ports, ...companies, ...markets, ...sites, ...gates, ...equipment, ...offices, ...services, ...debtPorts, ...guides];
 const cap = 16;
 
-export function searchMap(s, value = '', category = 'all') {
+export function searchMap(s, value = '', category = 'all', {region='',page=0}={}) {
   const phrase = normalize(value);
   const query = phrase.split(' ').filter(Boolean);
   const pinned = new Set(s.navigationPins);
@@ -98,8 +103,10 @@ export function searchMap(s, value = '', category = 'all') {
   const live = category === 'live' || (category === 'all' && query.length)
     ? liveChartEntries(s).map(({ port, other, label, keywords, priority, note }) => item(port, 'live', label, keywords, { other, priority, note })) : [];
   for (const entry of [...index, ...live]) {
-    if (category !== 'all' && entry.kind !== category && !entry.categories?.includes(category)) continue;
-    if ((!query.length && category === 'all' && !(entry.kind === 'port' && pinned.has(entry.port)))
+    if(region&&entry.sector!==region)continue;
+    if(category==='pinned'&&!(entry.kind==='port'&&pinned.has(entry.port)))continue;
+    if (category!=='pinned' && category !== 'all' && entry.kind !== category && !entry.categories?.includes(category)) continue;
+    if ((!query.length && category === 'all' && !(entry.kind === 'port' && (region||pinned.has(entry.port))))
       || !query.every((word) => entry.text.includes(word)) || !chartKnown(s, entry.sector)) continue;
     if (entry.other && (!chartKnown(s, systemById[entry.other].region) || !gateOnChart(s, gateBetween(entry.port, entry.other)))) continue;
     const identifier = [entry.label, entry.port, entry.other ?? ''].join('|');
@@ -108,8 +115,15 @@ export function searchMap(s, value = '', category = 'all') {
     const relevance = (entry.priority ?? 0) + (entry.key === phrase ? 80 : 0)
       + (pinned.has(entry.port) ? 20 : 0) + (entry.sector === s.region ? 8 : 0)
       + (entry.kind === 'port' ? 4 : 0) + query.reduce((score, word) => score + (entry.key.includes(word) ? 9 : 0), 0);
-    found.push({ ...entry, relevance, pinned: pinned.has(entry.port) });
+    const p=systemById[entry.port];
+    const extra=category==='fuel'?{order:p.fuelPrice,note:p.fuelPrice+' GT / fuel · base'}:
+      category==='secure'?{order:-p.security,note:p.security+' / 100 · base security'}:
+      category==='berth'?{order:p.dockFee,note:p.dockFee+' GT / day · base berth'}:{};
+    found.push({ ...entry,order:0,...extra, relevance, pinned: pinned.has(entry.port) });
   }
-  found.sort((a, b) => b.relevance - a.relevance || a.label.localeCompare(b.label));
-  return { total: found.length, results: found.slice(0, !query.length && category === 'all' ? 32 : cap) };
+  found.sort((a, b) => a.order-b.order||b.relevance - a.relevance || a.label.localeCompare(b.label));
+  const size=!query.length&&category==='all'&&!region?32:cap;
+  const pages=Math.max(1,Math.ceil(found.length/size));
+  const current=Number.isSafeInteger(page)?Math.min(pages-1,Math.max(0,page)):0;
+  return {total:found.length,page:current,pages,results:found.slice(current*size,(current+1)*size)};
 }

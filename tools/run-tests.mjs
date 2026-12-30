@@ -16234,15 +16234,19 @@ test('ZQ11 settlements pay for actual stores and lose intercepted supplies',()=>
   const town=readTown({port:'veil-basin',filed:1,people:100});
   town.stores.food=0;
   Territory.assignTowns(a,[town]);
+  const costs=a.spending,local=town.spent;
   g.ship.location='halvorsen-deep';const before=a.cash;
   Recon44.day(g);
   const row=g.fieldOps.runs.find(r=>r.to===town.port);
   assert.ok(row);assert.ok(a.cash<before);
+  assert.equal(a.spending-costs,before-a.cash);
+  assert.equal(town.spent-local,before-a.cash);
   assert.ok(g.dispatchAction('field-scan',row.key).ok);
   g.rng.int=()=>1;assert.ok(g.dispatchAction('field-force',row.key).ok);
   assert.equal(town.lost,1);
   assert.equal(g.market.hold.food.qty,row.units||12);
   g.day+=6;Recon44.day(g);assert.equal(town.stores.food,0);
+  assert.equal(a.spending-costs,before-a.cash);
 });
 test('ZQ12 broken operations and duplicates do not restore prizes or phantom captains',()=>{
   const g=watch44(1,'raid');play(g,1);
@@ -20990,9 +20994,11 @@ test('CAZ11 an unfunded launch waits and a missed reciprocal call ends only mutu
  g.day+=28;Accord53.tick(g);
  assert.ok(g.accords.defence.due);
  const h=roundTrip(g);const before=h.powers.accounts.consortium.cash;
+ const received=h.powers.accounts.consortium.sales;
  assert.ok(h.accordAction('aid','consortium').ok);
  assert.ok(!h.accordAction('aid','consortium').ok);
  assert.equal(h.powers.accounts.consortium.cash,before+1500);
+ assert.equal(roundTrip(h).powers.accounts.consortium.sales,received+1500);
  g.day+=7;Accord53.tick(g);
  assert.ok(!g.accords.defence);
  assert.equal(g.powers.pact.id,'consortium');
@@ -22066,6 +22072,302 @@ test('DK4 portrait detail remains stable through renaming and changes with assig
   assert.notEqual(before,avatar({...c,fatigue:90}));
 });
 
+import {qualify as qualify60} from './recovery-careers.mjs';
+import {stamp,stamps} from '../src/ui/PixelStamps.js';
+import {deckScene,stations as scenes60} from '../src/ui/DeckScenes.js';
+import {PASSAGES} from '../src/data/passages.js';
+import {GOOD_IDS as goods60,STATION_TRADE as markets60} from '../src/data/trade.js';
+import {passage} from '../src/engine/PilotNotes.js';
+import * as Depot60 from '../src/engine/DepotJobs.js';
+import {cargoTicket,protectedLot} from '../src/engine/CargoTicket.js';
+
+test('ARTS1 distinct pixel art covers contract, commodity and region keys',()=>{
+ const labels=[...Object.keys(REGIONS),...Object.keys(CONTRACT_TYPES),...goods60];
+ assert.equal(new Set(labels.map(id=>stamp(id))).size,labels.length);
+ for(const id of Object.keys(stamps)){
+   assert.equal(new Set(stamps[id].split('/').map(row=>row.length)).size,1,id);
+   assert.match(stamp(id),/crispEdges/);assert.doesNotMatch(stamp(id),/undefined|NaN/);
+ }
+ assert.ok(labels.every(id=>stamp(id)));assert.equal(stamp('constructor'),'');
+});
+test('ARTS2 deck illustrations are deterministic and all panels have distinct geometry',()=>{
+ const illustrations=Object.keys(scenes60).map(deckScene);
+ assert.equal(new Set(illustrations).size,12);
+ for(const svg of illustrations){assert.match(svg,/viewBox="0 0 144 52"/);assert.doesNotMatch(svg,/NaN|undefined/);}
+ assert.deepEqual(illustrations,Object.keys(scenes60).map(deckScene));
+});
+test('NAVX1 each region has exactly one pilot route and every manifest follows a legal physical link',()=>{
+ assert.deepEqual(PASSAGES.map(r=>systemById[r.stops[0]].region).sort(),Object.keys(REGIONS).sort());
+ for(const r of PASSAGES){
+   assert.equal(r.stops.length,r.cargo.length+1);
+   r.cargo.forEach((good,i)=>{
+     const a=r.stops[i],b=r.stops[i+1];
+     assert.ok(systemById[a].connectedSystems.includes(b),r.name);
+     assert.equal(systemById[a].region,systemById[b].region);
+     if(good!=='-'){
+       assert.ok(markets60[a].makes.includes(good));
+       assert.ok(markets60[b].needs.includes(good));assert.notEqual(good,'arms');
+     }
+   });
+ }
+});
+test('NAVX2 pilot advice is read-only and will not reveal uncharted approaches or remote price changes',()=>{
+ const g=newTestGame(),snapshot=()=>JSON.stringify({...g.toSave(),savedAt:null}),before=snapshot(),book=passage(g,'reach');
+ assert.ok(book.days>0&&book.fuel>0&&Number.isFinite(book.pay+book.burn));
+ assert.equal(passage(g,'cinder-veil'),null);
+ assert.equal(searchMap(g,'High ground','guide').total,0);
+ assert.equal(snapshot(),before);
+ g.market.stations['vesta-ring'].food.stock=0;
+ assert.deepEqual(passage(g,'reach'),book);
+});
+test('NAVX3 navigation pages expose all known ports once and clamp invalid pages',()=>{
+ const g=newTestGame(),q=searchMap(g,'','port'),ids=[];
+ assert.ok(q.pages>1);
+ for(let i=0;i<q.pages;i++)ids.push(...searchMap(g,'','port',{page:i}).results.map(x=>x.port));
+ assert.equal(new Set(ids).size,q.total);
+ assert.equal(searchMap(g,'','port',{page:10000}).page,q.pages-1);
+ assert.equal(searchMap(g,'','port',{page:-1}).page,0);
+ assert.equal(searchMap(g,'','port',{region:'reach'}).total,6);
+});
+test('NAVX4 rank by posted berth, fuel and security without including survey sites',()=>{
+ const g=newTestGame();
+ for(const category of ['fuel','secure','berth']){
+   const rows=searchMap(g,'',category).results;
+   assert.ok(rows.length&&rows.every((r,i)=>!systemById[r.port].wild&&(!i||r.order>=rows[i-1].order)));
+ }
+ assert.ok(searchMap(g,'salvage','buyer',{region:'reach'}).results.some(x=>x.port==='arclight-yard'));
+ assert.ok(searchMap(g,'salvage','supply',{region:'reach'}).results.some(x=>x.port==='hollow-drift'));
+});
+test('LOTS1 exact odd-sized lot quotes match purchases and partial receipts after reload',()=>{
+ let s=newTestGame();const g='medicine',cash=s.company.cash;
+ const offer=cargoTicket(s,s.getMarketView(),g,'buy',3);
+ assert.ok(offer.total>0);assert.equal(s.company.cash,cash);
+ assert.ok(s.buyGoods(g,3).ok);assert.equal(s.company.cash,offer.after);
+ s=roundTrip(s);
+ const sale=cargoTicket(s,s.getMarketView(),g,'sell',2);
+ assert.ok(s.sellGoods(g,2).ok);
+ assert.equal(s.company.cash,sale.after);assert.equal(s.market.hold[g].qty,1);
+ assert.equal(s.market.hold[g].cost,offer.total-sale.basis);
+ assert.equal(s.stats.trade.profit,sale.profit);
+});
+test('LOTS2 reserve cap uses the full moving quote including the last unit',()=>{
+ const s=newTestGame(),v=s.getMarketView(),g='medicine';
+ const cash=s.company.cash,keep=cash-Trade.quote(s,v.station,g,4,'buy').total;
+ assert.equal(protectedLot(s,v,g,keep),4);
+ assert.equal(protectedLot(s,v,g,keep+1),3);
+ assert.equal(protectedLot(s,v,g,cash),0);
+ assert.equal(s.company.cash,cash);
+});
+test('LOTS3 invalid, unowned or oversized tickets are refused before pricing',()=>{
+ const s=newTestGame(),v=s.getMarketView();
+ for(const units of [0,-1,1.1,NaN,Infinity,1e10])assert.ok(cargoTicket(s,v,'food','buy',units).issue);
+ assert.ok(cargoTicket(s,v,'food','sell',1).issue);
+ assert.ok(cargoTicket(s,v,'constructor','buy',1).issue);
+});
+test('RATE1 daily ranking includes the departure watch, preserves terms and allows an alternative',()=>{
+ const {s,e}=paired59({pairMode:'best',odds:45,dayFloor:1,payback:7,depots:true});
+ const options=Duty54.recoveryView(s).choices;
+ assert.ok(options.length>1);
+ for(const [i,x] of options.entries()){
+   if(i)assert.ok(options[i-1].score>=x.score);
+   assert.equal(x.net-x.castOff,x.outward);
+   assert.equal(x.outward-x.returnCost,x.margin);
+   assert.equal(x.daily,Math.floor(x.expected/x.busy));
+ }
+ const loaded=roundTrip(s);
+ assert.equal(loaded.accords.watch.payback,7);
+ assert.equal(loaded.accords.watch.dayFloor,1);
+ assert.equal(loaded.accords.watch.pairMode,'best');
+ assert.ok(loaded.accordDuty('book',e.id,{key:options[1].key}).ok);
+ assert.equal(loaded.fleet[0].ship.activeContract.id,options[1].contract.id);
+});
+test('RATE2 a daily floor can reject every bid and invalid settings leave existing terms alone',()=>{
+ const {s,e}=paired59({dayFloor:100000});
+ assert.equal(Duty54.recoveryView(s).offer,null);
+ for(const opts of [{dayFloor:-1},{payback:9},{topUp:'yes'},{depots:1},{flexReturn:2}]){
+   assert.ok(!s.accordDuty('budget',e.id,{...limits54,...opts}).ok);
+   assert.equal(s.accords.watch.dayFloor,100000);
+ }
+});
+test('RATE3 reserve if possible never skips a funded pickup for a missing return',()=>{
+ const {s,e}=duty54();e.orders.backload='off';
+ assert.ok(s.accordDuty('assign',e.id,{...limits54,secure:true,flexReturn:true}).ok);
+ play(s,1);assert.ok(s.accords.order);assert.ok(!s.accords.watch.pair);
+ assert.ok(roundTrip(s).accords.watch.flexReturn);
+});
+test('RATE4 repair and hiring windows survive releasing and reassigning the same ship',()=>{
+ const {s,e}=duty54();assert.ok(s.accordDuty('assign',e.id,limits54).ok);
+ s.accords.watch.used=700;assert.ok(s.accordDuty('release',e.id).ok);
+ assert.ok(s.accordDuty('assign',e.id,limits54).ok);
+ assert.equal(s.accords.watch.used,700);
+});
+test('DOCKX1 depots protect producer stock, require eight units and respect exhausted public funds',()=>{
+ const {s}=duty54(),a='hollow-drift',b='arclight-yard';
+ assert.ok(Depot60.available(s,a,b,16));assert.ok(!Depot60.available(s,a,b,7));
+ assert.ok(!Depot60.eligible(a,'wrens-edge','arms'));
+ for(const g of ['ore','salvage'])s.market.stations[a][g].stock=208;
+ assert.ok(!Depot60.available(s,a,b,16));
+ for(const g of ['ore','salvage'])s.market.stations[a][g].stock=320;
+ s.boardFunds['port:reach']={day:s.day,balance:0};
+ assert.ok(!Depot60.available(s,a,b,16));
+});
+test('DOCKX2 stock and money move only on dispatch and a live job survives a save',()=>{
+ const {s,e}=qualify60(50102);
+ assert.ok(s.accordDuty('assign',e.id,{...limits54,pairMode:'best',depots:true,civilian:true,fallback:'review',odds:65}).ok);
+ assert.ok(s.accordAction('ask',buyer53,'r20fw',String(s.accords.deal.open)).ok);
+ const choice=Duty54.recoveryView(s).choices.find(x=>x.contract.depot);
+ assert.ok(choice);
+ const c=choice.contract,lot=c.depot,from=s.market.stations[c.origin][lot.good];
+ const stock=from.stock,cash=CompanyFunds.regionalCash(s,'reach');
+ assert.ok(s.accordDuty('book',e.id,{key:choice.key}).ok);
+ assert.equal(from.stock,stock-lot.qty);
+ assert.equal(CompanyFunds.regionalCash(s,'reach'),cash-lot.cost-c.payout-(choice.pair?choice.pair.goods+choice.pair.fee:0));
+ const g=roundTrip(s);
+ assert.deepEqual(g.fleet[0].ship.activeContract.depot,lot);
+ play(g,choice.days);assert.equal(g.accords.watch.depotLoads,1);
+ assert.ok(g.accords.watch.depotUnits<=lot.qty);
+ s.fleet[0].ship.activeContract.depot.qty=10000;
+ assert.ok(!roundTrip(s).fleet[0].ship.activeContract);
+});
+test('DOCKX3 half delivery is rounded down and a loss supplies nothing',()=>{
+ const {s}=duty54(),a='hollow-drift',b='arclight-yard';
+ const job=Depot60.manifest({origin:a,destination:b,type:'Freight'},Depot60.available(s,a,b,11));
+ const dest=s.market.stations[b][job.depot.good],before=dest.stock;
+ assert.equal(Depot60.unload(s,job,'FAILURE'),0);assert.equal(dest.stock,before);
+ assert.equal(Depot60.unload(s,job,'PARTIAL'),5);assert.equal(dest.stock,before+5);
+});
+
+import {REGIONAL_WORK as work60} from '../src/data/regions.js';
+import {SUBJECTS as subjects60,WATCH as posts60,suitability as fit60,score as skill60} from '../src/engine/Professions.js';
+import {SUPPLY_LINES as lanes60} from '../src/data/accords.js';
+
+function reroute60(){
+ const {s,e}=qualify60(50100);
+ assert.ok(s.accordDuty('assign',e.id,{...limits54,pairMode:'best',depots:true,civilian:true,fallback:'review',odds:65,moveCap:7500,moveAfter:3}).ok);
+ assert.ok(s.accordAction('ask',buyer53,'r20fw',String(s.accords.deal.open)).ok);
+ play(s,3);
+ s.company.cash=70000;e.ship.location='arclight-yard';
+ s.accords.watch.recovery.idle=4;
+ return {s,e,w:s.accords.watch};
+}
+test('TURNX1 voluntary move survives reload, charges its authority once and books no imaginary work',()=>{
+ const {s,e,w}=reroute60(),q=Duty54.recoveryView(s).relocation;
+ assert.ok(q&&q.net>0);
+ assert.ok(!s.accordDuty('move',e.id,{key:'expired'}).ok);
+ assert.equal(w.recovery.moveSpent,0);
+ assert.ok(s.accordDuty('move',e.id,{key:q.key}).ok);
+ assert.ok(!s.accordDuty('move',e.id,{key:q.key}).ok);
+ const g=roundTrip(s),r=g.accords.watch.recovery;
+ assert.equal(g.fleet[0].ship.travelPlan.to,q.to);
+ assert.ok(!g.fleet[0].ship.activeContract);
+ assert.equal(r.idle,0);assert.equal(r.moves,1);assert.equal(r.moveSpent,q.charge);
+});
+test('TURNX2 movement respects restrictions, cumulative allowance and idle threshold',()=>{
+ const {s,e,w}=reroute60(),q=Duty54.recoveryView(s).relocation;
+ assert.ok(q);
+ for(const [obj,key,value] of [[w,'moveCap',q.charge-1],[w.recovery,'moveSpent',7500-q.charge+1],
+  [w,'moveAfter',7],[w,'moveAfter',0],[w,'emptySafe',true],[w,'pairMode','require'],[e.orders,'hold',true],
+  [w,'stop',true],[w.recovery,'until',s.day+1],[w,'dayFloor',100000]]){
+  const old=obj[key];obj[key]=value;
+  assert.ok(!Duty54.recoveryView(s)?.relocation,key);obj[key]=old;
+ }
+ for(const opts of [{moveAfter:2},{moveCap:100001},{moveCap:-1}])assert.ok(!s.accordDuty('budget',e.id,{...limits54,...opts}).ok);
+});
+test('TURNX3 every labour category and post ranks all ships consistently without changing the roster',()=>{
+ const {s}=duty54(),before=s.company.crew.slice(),full=personnelIndex(s);
+ for(const [key,fn] of [...Object.keys(posts60).map(k=>['watch-'+k,p=>fit60(p,k)]),...Object.keys(subjects60).map(k=>[k,p=>skill60(p,k)])]){
+  const {rows}=personnelIndex(s,{sort:key});
+  assert.equal(rows.length,full.rows.length);assert.ok(rows.length>1);
+  rows.forEach((r,i)=>{if(i)assert.ok(fn(rows[i-1].person)>=fn(r.person),key);});
+ }
+ assert.deepEqual(s.company.crew,before);
+ for(const {primary} of full.rows)assert.ok(personnelIndex(s,{department:primary}).rows.every(r=>r.primary===primary));
+});
+test('TURNX4 renewal, notice, bid, wage and wellbeing queues have different boundaries',()=>{
+ const {s}=duty54(),x=s.company.crew.at(-1);
+ const includes=filter=>personnelIndex(s,{filter}).rows.some(r=>r.person===x);
+ x.employment={end:s.day+91};assert.ok(!includes('renewal'));
+ x.employment.end--;assert.ok(includes('renewal'));
+ x.employment.end=s.day;assert.ok(!includes('renewal'));
+ x.morale=30;x.outsideOffer={};x.raiseAsk={};x.leavingAtPort=true;
+ for(const kind of ['low','notice','bids','raises'])assert.ok(includes(kind));
+ x.morale++;assert.ok(!includes('low'));
+});
+test('TURNX5 regional premiums point at real regions and supply return goods at real buyers',()=>{
+ for(const id of Object.keys(work60))assert.ok(Object.hasOwn(REGIONS,id),id);
+ assert.equal(work60['pilgrim-chain'].rate,1.18);
+ for(const l of lanes60)assert.ok(markets60[l.from].needs.includes(l.returnGood),l.id);
+});
+
+import {stressRoute} from '../src/engine/PilotNotes.js';
+import {reliefQuote,reliefHire} from '../src/engine/Fleet.js';
+test('TURNX6 forecast uses only free space and can model lower prices and layovers',()=>{
+ const g=newTestGame(),p=passage(g,'reach'),a=stressRoute(g,p,100);
+ assert.equal(a.qty,Trade.holdFree(g));
+ assert.equal(a.net,p.spread*a.qty-p.pay-p.burn-a.tolls);
+ const low=stressRoute(g,p,100,20),slow=stressRoute(g,p,100,20,3);
+ assert.ok(low.net<a.net);assert.equal(low.paid,a.paid);
+ assert.equal(slow.net,low.net-slow.delay);assert.equal(slow.days,a.days+3*p.legs.length);
+ assert.ok(slow.cash>=low.cash);
+ assert.equal(stressRoute(g,p,125),null);assert.equal(stressRoute(g,p,100,10,-1),null);
+ g.market.hold.food={qty:a.qty,cost:a.qty*40};
+ assert.equal(stressRoute(g,p,25).qty,0);
+});
+test('TURNX7 board rejections explain a dry day without consuming a second board',()=>{
+ const {s,e}=paired59({dayFloor:100000,pairMode:'best',odds:40});
+ const first=Duty54.recoveryView(s),again=Duty54.recoveryView(s);
+ assert.ok(!first.offer&&first.excluded.length);
+ assert.ok(first.excluded.some(([label])=>label.includes('limits')));
+ assert.deepEqual(again.excluded,first.excluded);
+ assert.equal(e.ship.activeContract??null,null);
+});
+test('TURNX8 crew shortlist costs, names and actual hire agree and preview does not spend',()=>{
+ const {s,e}=paired59({hiring:7500});vacancy59(e);
+ const w=s.accords.watch,before=s.company.cash,n=e.crew.length;
+ const get=()=>reliefQuote(s,e,w,Duty54.reserveFor(s,w));
+ const first=get(),next=get();
+ assert.ok(first.chosen.length===1&&!first.reason);
+ assert.equal(first.chosen[0].hand.name,next.chosen[0].hand.name);
+ assert.equal(first.signing*29,first.commit);
+ assert.equal(e.crew.length,n);assert.equal(s.company.cash,before);
+ w.hiring=first.commit-1;
+ assert.match(get().reason,/allowance/);
+ assert.ok(reliefHire(s,e,w,Duty54.reserveFor(s,w)));
+ assert.equal(s.company.cash,before);
+ w.hiring=first.commit;
+ assert.equal(reliefHire(s,e,w,Duty54.reserveFor(s,w)),null);
+ assert.equal(e.crew.at(-1).name,first.chosen[0].hand.name);
+ assert.equal(s.company.cash,before-first.signing);
+ assert.equal(w.hireUsed,first.commit);
+});
+
+test('TURNX9 reissuing replacement orders with the same ship preserves the relocation bill',()=>{
+ const {s,e,w}=reroute60(),q=Duty54.recoveryView(s).relocation;
+ assert.ok(s.accordDuty('move',e.id,{key:q.key}).ok);
+ play(s,q.plan.days);
+ assert.ok(s.accordDuty('release',e.id).ok);
+ const g=roundTrip(s);
+ assert.ok(g.accordDuty('redeploy',e.id,{...limits54,fallback:'review',moveAfter:3,moveCap:7500}).ok);
+ assert.equal(g.accords.watch.recovery.moveSpent,q.charge);
+ assert.equal(g.accords.watch.recovery.moves,1);
+ const raw=g.toSave();raw.accords.watch.recovery.moveSpent=-1;
+ const h=GameSession.fromSave(raw);
+ assert.equal(h.accords.watch.recovery.moveSpent,7500);
+});
+import {populationReview} from '../src/engine/CivicLife.js';
+test('TURNX10 a healthy last resident and a low-approval settlement both need attention',()=>{
+ const c={opened:7305,capacity:18,population:1,health:100,approval:100,shortages:[],habitat:100,arrivals:'invite',stock:{food:4,water:4,medicine:1}};
+ const early=populationReview(7305,c,true);
+ assert.equal(early.next,7312);assert.ok(early.atRisk);
+ assert.match(early.warnings.join(' '),/Invitation only/);
+ c.population=16;c.approval=30;c.arrivals='open';
+ const risk=populationReview(7311,c,false);
+ assert.equal(risk.next,7312);assert.match(risk.warnings.join(' '),/2 could leave/);
+ assert.match(risk.warnings.join(' '),/orbital/);
+ c.approval=65;assert.match(populationReview(7312,c,true).warnings.join(' '),/6 food/);
+ c.landing={people:2};assert.match(populationReview(7312,c,true).warnings.join(' '),/Housing/);
+ assert.equal(populationReview(1,null,true),null);
+});
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

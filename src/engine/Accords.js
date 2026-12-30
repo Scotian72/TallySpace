@@ -387,7 +387,8 @@ export function action(s,op,id,key,open){
     }
     if(op==='aid'&&b.due&&s.company.cash>=T.aid){
       charge(s,T.aid);
-      s.powers.accounts[id].cash+=T.aid;
+      const fleet=s.powers.accounts[id];
+      fleet.cash+=T.aid;fleet.sales+=T.aid;
       b.due=0;b.next=Math.min(b.until,b.next+T.call);
       changeFaction(s,id,2);grant(s,id,1);
       return ok('Paid '+gt(T.aid)+' to the patrol fleet. Gained one influence.');

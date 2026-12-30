@@ -1,5 +1,6 @@
 // The reference book is a separate file so none of its imagery is loaded by the game.
 import fs from 'node:fs';
+import { pilotGuide, referenceCSS } from './pilot-guide.mjs';
 import { GAME_VERSION } from '../src/constants.js';
 import { FRAMES, SHIP_CLASSES, COMPONENTS } from '../src/data/shipyard.js';
 import { systemById } from '../src/data/systems.js';
@@ -57,6 +58,15 @@ const chapters = [
   ['Fences','fence50','Moving a flagged serial','At Hollow Drift, open Market and find Splice Union. Compare the fence bid at Blackline with the seizure risk. A registered wreck can also yield a marked module. At a yard you can pay restitution and install it in a free utility slot.'],
   ['Inspectors','officer50','Who can you trust?','Complete an unfiled delivery or sell a crate to earn trust. Payoffs only cover the named port if you land there next, within six days. An inspector can report you. A routine wanted fine still applies.'],
   ['Registry','audit50','Review a counterfeit sale','At two trust, meet an off-book fleet ship at a Night desk. False papers cover a single sale attempt for 30 days. Review the audit risk and lender deductions at a shipyard before confirming. The ship stays off-book until sold.'],
+  ['Price a lot','ticket390x60','Keep enough cash for tomorrow','At Market, select a good. Try a smaller order to see how much cash and space will remain. The price on a large lot can differ from the first unit. Use Find buyers before loading.'],
+  ['Pilot’s notes','guide390x60','Find a working route','From the Bridge, use Find and look for a known route. Choose a stop to preview a journey. A profit per unit can be misleading once you include the watch and fuel. A typical price is not a current offer.'],
+  ['Test a load','stress390x60','Try a delay or a price drop','Open Test a load under Pilot’s notes. Choose the share of your free hold to use on each cargo leg, then test a weaker buyer and a few days waiting. The sheet assumes you can sell each lot in full. It cannot guarantee a market.'],
+  ['Captain drafts','orders390x60','Set an order without raising the budget','Choose Fill spare space under Regular supply lane. If the buyer leaves opens a separate set of fallback orders. Drafts do not adjust cash limits, risk or authority. Save the limits, or assign a ship to put the draft into effect.'],
+  ['Hiring','shortlist390x60','Read the payroll commitment','The captain can fill permanent vacancies. One signing bonus is due immediately. Four weeks of wages also count against the allowance but are paid on the normal payroll. Check manual staffing and overdue wages if a hire is blocked.'],
+  ['Former crew','former390x60','Find someone you knew','Search by name, employer, role or port. Open a portrait for the full record, including connections. Availability depends on their current employer, location and willingness to return.'],
+  ['Residents','migration390x60','A healthy settlement can still empty out','On the Bridge, read the surface report below the horizon. Local health can recover after most residents have left. Look at departures and shortage days before inviting new settlers. Check the station, food, water, medicine and services first.'],
+  ['Compare crew','crewCompare390x60','Who is worth transferring?','From Crew, open the company roster. Sort by a watch and select two people. Compare their ability, fatigue and cost. Check any duty concerns and their current assignment before moving them.'],
+  ['Depot work','depot390x60','A paid trip can still lose money','In Market, find your exclusive supply agreement. After losing the buyer, let the captain look at civilian work and depot loads. Here the depot pays for salvage. The one-way job looks promising but the empty return would cost more than it earns. Check where you will find the next load.'],
   ['Colony','watch390','Keep the landing shuttle flying','Check orbit, land and confirmed inbound loads separately. Reserve fuel for the shuttle if necessary. Guards may have to stand down. A willing buyer can only pay you for goods delivered.'],
   ['Crew','people49','The watch roster','Examples of crew portraits at different ages, with different assignments, equipment, fatigue and morale.'],
   ['Kit','locker49','Personal equipment and supplies','Issue equipment in the company locker. Salvage can turn up unusual gear. The last two rows show supplies and trade goods.'],
@@ -100,7 +110,7 @@ function framePage(id) {
 export function fieldGuide() {
   const gameStyles=fs.readFileSync('style.css','utf8').split('\n').filter(line=>/^\.keel-|^\.deck-bay |^\.fit-icon/.test(line)).join('\n');
   const pages=chapters.map(([label,id,title,text])=>{
-    const folder=id.endsWith('59')?'pairs59':id.endsWith('58')?'recovery58':id.endsWith('57')?'terms57':id.endsWith('56')?'cover56':id.endsWith('55')?'reviews55':id.endsWith('54')?'captains54':id.endsWith('53')?'accords53':id.endsWith('52')?'diplomacy52':id.endsWith('51')?'networks51':id.endsWith('50')?'underground50':id.endsWith('49')?'drydock49':'drydock48';
+    const folder=id.endsWith('60')?'pilot60':id.endsWith('59')?'pairs59':id.endsWith('58')?'recovery58':id.endsWith('57')?'terms57':id.endsWith('56')?'cover56':id.endsWith('55')?'reviews55':id.endsWith('54')?'captains54':id.endsWith('53')?'accords53':id.endsWith('52')?'diplomacy52':id.endsWith('51')?'networks51':id.endsWith('50')?'underground50':id.endsWith('49')?'drydock49':'drydock48';
     const bytes=fs.readFileSync('docs/'+folder+'/'+id+'.png').toString('base64');
     return `<article class="page" hidden><h2>${esc(title)}</h2><p>${esc(text)}</p><img class="sheet" src="data:image/png;base64,${bytes}" alt="${esc(label)} reference"></article>`;
   });
@@ -131,18 +141,45 @@ export function fieldGuide() {
   li{padding:0}li button{width:100%;text-align:left;display:flex;align-items:center;gap:.4rem;height:100%;font:inherit}
   .keel-view button.deck-bay[aria-pressed=true],.keel-view button.deck-bay:focus-visible{outline:2px solid #fff4a1;outline-offset:1px;background:#1f4b58}
   ${gameStyles}
+  ${referenceCSS}
+  .chapter-menu{margin:14px 0}
+  .chapter-menu summary{min-height:44px;cursor:pointer;color:#97e6e0;border:1px solid #3e627b;background:#0d2437;padding:10px}
+  .chapter-menu input{width:100%;margin-top:8px;background:#0d2136;color:#eaf4ff;padding:12px;font-size:16px;border:1px solid #426782}
+  .chapter-menu button[hidden]{display:none}
+  .chapter-menu [role=status]{color:#f8d79f}
+  .chapter-menu button{flex:1 1 auto}
+  .chapter-menu input::placeholder{color:#bacede}
   @media(max-width:720px){.split{grid-template-columns:minmax(0,1fr)}ul{grid-template-columns:repeat(2,minmax(0,1fr))}li{font-size:.8rem;gap:5px}li .fit-icon{width:30px}.metrics div{font-size:.8rem}}
   </style>
   <main><header><div>TALLYSPACE · ${esc(GAME_VERSION)}<h1>Flight manual</h1></div><a href="Play%20TallySpace.html">Open game ↗</a></header>
-  <nav aria-label="Chapters">${['Ship register',...chapters.map(c=>c[0])].map((name,i)=>'<button aria-pressed="'+(!i)+'">'+name+'</button>').join('')}</nav>
+  <details class="chapter-menu"><summary>Chapters · <span>Ship register</span></summary>
+  <input id="chapter-query" type="search" placeholder="Find a chapter or topic" aria-label="Find a chapter or topic">
+  <div role="status"></div>
+  <nav aria-label="Chapters">${['Ship register','Shipboard directory',...chapters.map(c=>c[0])].map((name,i)=>'<button aria-pressed="'+(!i)+'">'+name+'</button>').join('')}</nav></details>
   <section class="page" aria-label="Ship register"><div class="helm"><select aria-label="Hull">${frames.map(id=>'<option value="'+id+'" '+(id==='petrel'?'selected':'')+'>T'+tier(id)+' · '+esc(FRAMES[id].name)+'</option>').join('')}</select>
   <div class="modes">${Object.entries(lights).map(([id,name])=>'<button data-mode="'+id+'" aria-pressed="'+(id==='yard')+'">'+name+'</button>').join('')}</div></div>
-  <div aria-live="polite">${frames.map(framePage).join('')}</div></section>${pages.join('')}
+  <div aria-live="polite">${frames.map(framePage).join('')}</div></section>${pilotGuide()}${pages.join('')}
   <footer>Offline reference · Examples are independent of your save. Use Download in the game to take your company to another computer.</footer></main>
   <script>
   const all=s=>Array.from(document.querySelectorAll(s));
   function switchTo(group,target){all(group).forEach(b=>b.setAttribute('aria-pressed',b===target))}
-  all('nav button').forEach((b,i)=>b.onclick=()=>{switchTo('nav button',b);all('.page').forEach((p,j)=>p.hidden=i!==j)});
+  const menu=document.querySelector('.chapter-menu'),finder=document.getElementById('chapter-query');
+  const pages=all('.page'),topics=pages.map(p=>p.textContent.toLowerCase());
+  finder.oninput=()=>{
+    const terms=finder.value.trim().toLowerCase().split(/\\s+/);
+    let visible=0;
+    all('nav button').forEach((b,i)=>{
+      b.hidden=!terms.every(t=>b.textContent.toLowerCase().includes(t)||topics[i].includes(t));
+      if(!b.hidden)visible++;
+    });
+    menu.querySelector('[role=status]').textContent=finder.value?(visible?visible+' chapters':'No matches. Try a shorter search.'):'';
+  };
+  all('nav button').forEach((b,i)=>b.onclick=()=>{
+    switchTo('nav button',b);pages.forEach((p,j)=>p.hidden=i!==j);
+    menu.querySelector('summary span').textContent=b.textContent;
+    finder.value='';finder.oninput();menu.open=false;
+    menu.querySelector('summary').focus();
+  });
   const select=document.querySelector('select');
   let anchor;
   function showDifference(article){

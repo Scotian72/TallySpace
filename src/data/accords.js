@@ -1,5 +1,8 @@
 // Buyer, loading berth, input, lot size, finished product, competing contractor.
 // These buyers have their own books, independent of scheduled carrier lanes.
+// Some customers produce the same goods as the loading port. In those
+// cases offer a different local export that the loading port actually needs.
+const coProduct={'glasswake-survey':'medicine','vigil-foundry':'parts','reed-clinic':'food','basalt-lease':'parts'};
 export const SUPPLY_LINES = [
   ['arclight-refit','hollow-drift','salvage',12,'parts','vesta-farm'],
   ['vesta-farm','hollow-drift','water',22,'food','arclight-refit'],
@@ -11,7 +14,7 @@ export const SUPPLY_LINES = [
   ['vigil-foundry','tally-of-stone','ore',24,'metals','furnace-feed'],
   ['reed-clinic','prism-wells','water',18,'medicine','blue-escrow-freight'],
   ['basalt-lease','basalt-reaches-spine','water',20,'metals','ash-vane-cartage']
-].map(([id,from,good,qty,output,rival])=>({id,from,good,qty,output,rival}));
+].map(([id,from,good,qty,output,rival])=>({id,from,good,qty,output,rival,returnGood:coProduct[id]??output}));
 export const ACCORDS = Object.fromEntries(SUPPLY_LINES.map(line=>[line.id,line]));
 export const TERMS = {period:14, duration:84, window:7, hearings:3, reserve:5000, defence:84, call:28, aid:1500};
 

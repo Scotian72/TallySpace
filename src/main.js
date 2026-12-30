@@ -409,13 +409,15 @@ const handlers = {
   'processor': arg => commit(session.processingAction(...arg.split('|'))),
   'accord-duty': arg=>{
     const [op,id,key]=String(arg).split('|');
-    if(['book','stay','withdraw','switch','release','relief','reliefWork','hireCover','cancelCover','overhaul'].includes(op))return commit(session.accordDuty(op,id,{key}));
+    if(['move','book','stay','withdraw','switch','release','relief','reliefWork','hireCover','cancelCover','overhaul'].includes(op))return commit(session.accordDuty(op,id,{key}));
     const field=name=>document.getElementById('duty-'+name);
     const values={
       limit:field('limit').valueAsNumber,repairs:field('repairs').valueAsNumber,
       floor:field('floor').valueAsNumber,threshold:Number(field('threshold').value),
       hireOnJob:field('hireOnJob').checked,hiring:field('hiring').valueAsNumber,pairMode:field('pairMode').value,
-      secure:field('search')?.value==='secure',search:field('search')?.value!=='no',extra:field('extra')?.checked===true,
+      moveAfter:Number(field('moveAfter').value),moveCap:field('moveCap').valueAsNumber,
+      topUp:field('topUp')?.checked===true,depots:field('depots').checked,dayFloor:field('dayFloor').valueAsNumber,payback:Number(field('payback').value),
+      flexReturn:field('search')?.value==='flex',secure:['secure','flex'].includes(field('search')?.value),search:field('search')?.value!=='no',extra:field('extra')?.checked===true,
       fallback:field('fallback').value,minimum:field('minimum').valueAsNumber,
       odds:field('odds').valueAsNumber,emptySafe:field('emptySafe').checked,civilian:field('civilian').checked
     };

@@ -258,6 +258,10 @@ function play(id){
       if(powers.some(a=>towns(a).filter(c=>c.people).length>=2))milestones.multi??=s.day;
       if(powers.some(a=>towns(a).filter(c=>c.people).length===3))milestones.triple??=s.day;
       if(transfers)milestones.transfer??=s.day;
+      for(const [id,a] of Object.entries(s.powers.accounts)){
+        if(a.cash!==INDUSTRIES[id].cash+a.sales-a.spending)
+          milestones.treasuryError??=id+' on day '+s.day;
+      }
       minimum=Math.min(minimum,powers.filter(a=>a.ships).length);
       first??=Object.keys(s.powers.accounts).find(k=>s.powers.accounts[k].settlement)??null;
       if(powers.some(a=>a.settlement?.people))milestones.rival??=s.day;
@@ -269,6 +273,7 @@ function play(id){
   const end={elapsed:s.day-1,cash:s.company.cash,arrears:s.getWageArrears().total,defaults:s.debtRecovery.cases,
     ships:s.fleet.length+Number(!s.comeback.ashore),station:s.outposts.project?.station?.opened, colony:s.outposts.project?.colony?.opened};
   const flags=[...powerProblems(s),...industryProblems(s),...businessProblems(s),...report.invariantFailures.flatMap(f=>f.reasons)];
+  if(milestones.treasuryError)flags.push('Treasury imbalance for '+milestones.treasuryError);
   if(end.elapsed!==days && s.status!=='lost')flags.push('premature stop');
   try{
     const loaded=Game.fromSave(JSON.parse(JSON.stringify(s.toSave())));

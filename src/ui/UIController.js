@@ -25,6 +25,12 @@ import { salvageCompanyPanel } from './SalvageCompanyUI.js';
 import {screenPanel,recoveryPanel,refreshRecovery} from './PrizeControls.js';
 import { boardingEstimate, convoyBoardingModal, crewEmergenciesPanel, salvageDeskPanel } from './SalvageDeskUI.js';
 import { towCapacity } from '../engine/TugOperations.js';
+import {rankingControl,personnelLabel,compareWatches} from './WatchComparison.js';
+import {stations,mountDeck,jumpSection} from './DeckScenes.js';
+import {counter,lotControl,refreshLot} from './CargoCounter.js';
+import { previewOrders,orderConflicts } from './AccordDutyUI.js';
+import { pilotNotes,refreshPassage } from './PilotNotesUI.js';
+import { stamp } from './PixelStamps.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { DEPARTMENTS, suitability } from '../engine/Professions.js';
 import { dossier, captainPlan, summary as crewSpecialty, profileLink as crewFileLink } from './Dossier.js';
@@ -83,7 +89,7 @@ import { breakEven } from '../engine/FrontierAccounts.js';
 import { COLONY_RULES as landingRules } from '../data/frontierColony.js';
 import { designOfficePanel, officeCommand, officeDraft } from './DesignOfficePanel.js';
 import { WATCHES, MESS, COMPLEMENTS } from '../data/shipCompanies.js';
-import { policies } from '../engine/CivicLife.js';
+import { policies,populationReview } from '../engine/CivicLife.js';
 import { componentFit, hullTier, HULL_LAYOUTS, HULL_TIERS } from '../data/hullTiers.js';
 import { BOARDING_ARMOUR, BOARDING_MODES, SURGE_CELL } from '../data/boardingGear.js';
 import { fleetAcquisition, yardComparison } from '../engine/YardComparison.js';
@@ -155,7 +161,7 @@ function crewPayRequest(s, crew, index, entry = null) {
 }
 
 const factionMarks = { union: 'loan', consortium: 'yard', freeholds: 'crew', orthean: 'hull', tessaran: 'cash', breakwater: 'injury', 'keel-syndic': 'wrench' };
-const menuMarks = { bridge: 'radio', contracts: 'module', freight: 'route', market: 'cash', reach: 'star', ship: 'ship', fleet: 'hull', assets: 'module',
+const menuMarks = { bridge: 'radio', derelict:'wrench',deck:'Passenger',help:'radio',contracts: 'module', freight: 'Freight', market: 'luxuries', reach: 'star', ship: 'ship', fleet: 'hull', assets: 'module',
   headquarters: 'loan', shipyard: 'yard', crew: 'crew', finances: 'cash', log: 'day' };
 
 function mark(symbol, color = 'var(--accent)') {
@@ -163,13 +169,7 @@ function mark(symbol, color = 'var(--accent)') {
 }
 
 function regionMark(region) {
-  const work = REGIONAL_WORK[region.id]?.types ?? [];
-  const purpose = work.some((type) => ['Salvage Lead', 'Scrapping'].includes(type)) ? 'wrench'
-    : work.includes('Emergency Delivery') ? 'injury'
-      : work.includes('Escort') ? 'hull'
-        : work.includes('Survey') ? 'radio'
-          : work.some((type) => ['Mining', 'Prospecting'].includes(type)) ? 'yard' : 'route';
-  return mark(region.wild ? 'star' : purpose, region.nebula[1]);
+  return stamp(region.id,'sector-crest');
 }
 
 function companyMark(company) {
@@ -347,6 +347,8 @@ export default class UIController {
     this.itineraryDraft = [];
     this.mapRegion = null; // null: follow the ship
     this.mapOverview = false;
+    this.chartScope = '';
+    this.chartPage = 0;
     this.chartQuery = '';
     this.chartCategory = 'all';
     this.chartLookup = null;
@@ -422,7 +424,7 @@ export default class UIController {
     const find = this.el('nav-find');
     const filterTabs = () => {
       for (const b of tabs.querySelectorAll('[data-tab]')) b.classList.toggle('filtered-out',
-        !b.textContent.toLowerCase().includes(find.value.toLowerCase().trim()));
+        !find.value.toLowerCase().trim().split(/\s+/).every(word=>(b.textContent+' '+(stations[b.dataset.tab]?.[2]??'')).toLowerCase().includes(word)));
     };
     this.expandMenu = (open) => {
       tabs.classList.toggle('expanded', open);
@@ -551,7 +553,9 @@ export default class UIController {
         this.personnel.offset = 0;
         this.refreshPersonnel();
       }
+      if(e.target.id==='lot-units')refreshLot(this,this.renderedSession,e.target.valueAsNumber,esc);
       if (e.target.id === 'chart-query') {
+        this.chartPage=0;
         this.chartQuery = e.target.value;
         this.refreshChartResults();
       }
@@ -581,6 +585,11 @@ export default class UIController {
         boarding.querySelector('output').textContent = boardingEstimate(quote,convoy);
         boarding.querySelector('button[type="submit"]').disabled = Boolean(quote.blocker || (!convoy&&s.guard()));
         return;
+      }
+      const terms=e.target.closest('.duty-terms');
+      if(terms){
+        for(const status of terms.querySelectorAll('.duty-samples + .duty-draft'))status.textContent='';
+        orderConflicts(terms);
       }
       const target = e.target.closest('select[data-action]');
       if (target) this.dispatch(target.dataset.action, target.value, target);
@@ -1099,6 +1108,7 @@ export default class UIController {
     if(action==='broker-select'){
       this.brokerGood=arg;
       this.renderMarket(this.renderedSession);
+      mountDeck(this.el('panel-market'),'market',this.renderedSession);
       this.el('broker-desk')?.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
       return;
     }
@@ -1200,6 +1210,19 @@ export default class UIController {
       this.el('personnel-detail')?.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
       return;
     }
+    if(action==='watch-compare'||action==='watch-compare-clear'){
+      const names=this.personnel.compare??[];
+      this.personnel.compare=action==='watch-compare-clear'?[]:names.includes(arg)?names.filter(n=>n!==arg):[...names.slice(-1),arg];
+      this.refreshPersonnel();
+      if(this.personnel.compare.length===2)this.el('watch-compare')?.focus();
+      else this.el('personnel-results')?.querySelector('[data-action="watch-compare"]')?.focus({preventScroll:true});
+      return;
+    }
+    if(action==='personnel-sort'){
+      this.personnel.sort=arg;
+      this.personnel.offset=0;
+      this.refreshPersonnel();return;
+    }
     if (action === 'personnel-posting' || action === 'personnel-filter') {
       this.personnel[action === 'personnel-filter' ? 'filter' : 'posting'] = arg;
       this.personnel.offset = 0;
@@ -1218,7 +1241,35 @@ export default class UIController {
       this.refreshPersonnel(step > 0 ? 'personnel-next' : 'personnel-previous');
       return;
     }
+    if(action==='order-sample')return previewOrders(target,arg);
+    if(action==='pilot-cost')return refreshPassage(this.renderedSession,target);
+    if(action==='section-jump')return jumpSection(target);
+    if(action.startsWith('lot-'))return lotControl(this,this.renderedSession,action,arg,esc);
+    if(action==='chart-page'){
+      this.chartPage=Number(arg);
+      this.refreshChartResults();
+      this.el('chart-results')?.querySelector('.chart-result-target')?.focus();
+      return;
+    }
+    if(action==='chart-scope'){
+      this.chartPage=0;
+      this.chartScope=arg;
+      this.refreshChartResults();
+      return;
+    }
+    if(action==='chart-reset'){
+      this.chartPage=0;
+      this.chartCategory='all';
+      this.chartScope=this.chartQuery='';
+      this.el('chart-query').value='';
+      this.el('chart-category').value='all';
+      this.el('chart-scope').value='';
+      this.refreshChartResults();
+      this.el('chart-query').focus();
+      return;
+    }
     if (action === 'chart-category') {
+      this.chartPage=0;
       this.chartCategory = Object.hasOwn(MAP_LOOKUPS, arg) ? arg : 'all';
       this.refreshChartResults();
       return;
@@ -1236,6 +1287,13 @@ export default class UIController {
       this.mapOverview = false;
       this.mapSelection = other ? null : arg;
       this.onAction('render');
+      const notes=this.el('pilot-'+systemById[arg].region);
+      if(notes&&target.dataset.guide){
+        notes.open=true;
+        notes.querySelector('summary').focus();
+        notes.scrollIntoView({block:'center'});
+        return;
+      }
       const preview = document.querySelector('.bridge-map .map-travel');
       if (preview) {
         preview.tabIndex = -1;
@@ -1269,6 +1327,8 @@ export default class UIController {
       return;
     }
     if (action === 'map-find' || action === 'map-route') {
+      this.chartPage=0;
+      this.chartScope='';
       this.chartCategory = action === 'map-route' ? 'port' : 'all';
       this.chartQuery = '';
       this.chartLookup = null;
@@ -1435,6 +1495,7 @@ export default class UIController {
       log: () => this.renderLog(s)
     };
     panels[this.activeTab]?.();
+    if(Object.hasOwn(stations,this.activeTab))mountDeck(this.el('panel-'+this.activeTab),this.activeTab,s);
     this.renderModal(s);
   }
 
@@ -1470,8 +1531,8 @@ export default class UIController {
       ? `<span class="hud-value">${money(loan.balance)}</span><span class="hud-sub">${s.debtRecovery.opened ? 'In default' : money(Math.min(loan.weeklyPayment, loan.balance)) + (dueIn <= 0 ? ' due today' : ' due in ' + dueIn + 'd')} <span class="pips" title="Missed payments">${strikes}</span></span>`
       : '<span class="hud-value good">PAID OFF</span><span class="hud-sub">The ship is yours</span>';
     this.el('hud').innerHTML = `
-      <div class="hud-cell">${icon('day')}<div><span class="hud-label">Campaign day</span><span class="hud-value">${s.day}</span><span class="hud-sub">${careerDateLabel(s.day)} · ${esc(DIFFICULTIES[s.difficulty].label)}</span></div></div>
-      <div class="hud-cell ${company.cash < 0 ? 'hud-cell--bad' : ''}">${icon('cash')}<div><span class="hud-label">${CURRENCY_PLURAL}</span><span class="hud-value">${money(company.cash)}</span><span class="hud-sub">${money(-m.dailyBurn)}/day fixed</span></div></div>
+      <div class="hud-cell">${icon('day')}<div><span class="hud-label">Day</span><span class="hud-value">${s.day}</span><span class="hud-sub">${careerDateLabel(s.day)} · ${esc(DIFFICULTIES[s.difficulty].label)}</span></div></div>
+      <div class="hud-cell ${company.cash < 0 ? 'hud-cell--bad' : ''}">${icon('cash')}<div><span class="hud-label"><span class="money-long">${CURRENCY_PLURAL}</span><span class="money-short">Cash</span></span><span class="hud-value">${money(company.cash)}</span><span class="hud-sub">${money(-m.dailyBurn)}/day fixed</span></div></div>
       <div class="hud-cell ${loan.strikes || (Derelict.isAdrift(s) && s.derelictDaysLeft <= 10) ? 'hud-cell--warn' : ''}">${icon(noLoan ? 'ship' : 'loan')}<div><span class="hud-label">${noLoan ? (Derelict.isAdrift(s) ? 'The derelict' : 'Owned outright') : 'Ship loan'}</span>${loanCell}</div></div>
       <div class="hud-cell">${icon('rep')}<div><span class="hud-label">Reputation</span><span class="hud-value">${esc(m.reputationTier)}</span>${bar(s.reputation, { color: '#a78bfa' })}${(s.heat ?? 0) >= 1 ? `<span class="hud-sub law law--${s.legalStatus.id}" title="Heat ${Math.round(s.heat)} of 100">${esc(s.legalStatus.label)} · heat ${Math.round(s.heat)}</span>` : ''}</div></div>
       <div class="hud-cell ${fuelPct < 25 ? 'hud-cell--warn' : ''}">${icon('fuel')}<div><span class="hud-label">Fuel</span><span class="hud-value">${ship.fuel}<small>/${m.fuelCapacity}</small></span>${bar(fuelPct, { color: '#38bdf8' })}</div></div>
@@ -1506,7 +1567,21 @@ export default class UIController {
       <button type="button" class="link-btn" data-action="open-pay" data-arg="${esc(bid.c.name)}">Review pay</button></div>`:'';
     const startup=session&&!session.isOver&&newApplication(session);
     const bankAlert=startup?'<div class="alert alert--info"><span>A crew member has a startup proposal.</span><button type="button" class="link-btn" data-action="hq-personnel" data-arg="forge-desk">Visit the Forge</button></div>':'';
-    this.el('alert-banners').innerHTML = bankAlert + witnessAlert(session,esc) + securityAlert(session,esc) + requestBanner(session,esc) + staffAlert + offer + notice + incoming + debriefAlerts + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
+    const stack=this.el('alert-banners');
+    const body=bankAlert + witnessAlert(session,esc) + securityAlert(session,esc) + requestBanner(session,esc) + staffAlert + offer + notice + incoming + debriefAlerts + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
+    // New information always opens the watch. Critical and time-limited
+    // messages stay directly accessible even on a crowded bridge.
+    const count=(body.match(/class="alert alert--/g)??[]).length;
+    const folded=body===this.previousBulletins&&stack.querySelector?.('.signal-fold')?.open===false;
+    this.previousBulletins=body;
+    if(count<2||opportunity||companyCall||body.includes('alert--critical')){
+      stack.innerHTML=body;
+      return;
+    }
+    const warnings=(body.match(/alert--warning/g)??[]).length;
+    stack.innerHTML='<details class="signal-fold" '+(folded?'':'open')+'><summary>'+
+      icon('radio')+' Watch log · '+count+' notices'+(warnings?' · '+warnings+' warning'+(warnings===1?'':'s'):'')+
+      '</summary>'+body+'</details>';
   }
 
   // ------------------------------------------------------------- bridge
@@ -2495,7 +2570,7 @@ export default class UIController {
     const adrift = Derelict.isAdrift(s);
     const call = adrift ? Derelict.recoveryForecast(s) : null;
     const lead = adrift ? `${money(call.parts)} parts · ${call.missing} crew short · ${call.days === null ? 'work stopped' : 'est. day ' + (s.day + call.days) + ' if supplied'}`
-      : plan ? 'Check the passage report and advance time.' : `${s.activeCrew().length} fit · ${ship.optimalCrew} ideal · ${money(s.getMetrics().dailyBurn)} daily overhead`;
+      : plan ? 'Check the passage report and advance time.' : `${s.activeCrew().length} fit · ${ship.optimalCrew} ideal · ${money(s.getMetrics().dailyBurn)}/day company costs`;
     const status = adrift ? 'Recover the Kittiwake' : plan ? job?.type || 'Under way' : 'Choose your next run';
     return `<section class="watch">
       <div class="watch-hull">${bridgeShip(ship, at.id)}
@@ -2776,7 +2851,7 @@ export default class UIController {
           ${this.pirateProtectionPanel(s, this.mapOverview ? null : viewRegion)}
           ${this.firstContactPanel(s, viewRegion, this.mapOverview)}
           ${this.longRoadPanel(s, viewRegion, this.mapOverview)}
-          ${this.mapOverview || !known ? '' : `<p class="subtext map-note">${esc(REGIONS[viewRegion].blurb)}${viewRegion !== shipRegion ? ` Your ship is in ${esc(REGIONS[shipRegion].name)}.` : ''}</p>`}
+          ${this.mapOverview || !known ? '' : `<p class="subtext map-note">${stamp(viewRegion,'sector-crest')}${esc(REGIONS[viewRegion].blurb)}${viewRegion !== shipRegion ? ` Your ship is in ${esc(REGIONS[shipRegion].name)}.` : ''}</p>`}
           ${rescueNotice(s) && viewRegion === 'reach' ? `<article class="contact-dispatch"><h3>Distress relay on the Vesta lane</h3>
             <p class="subtext">A relief cutter is failing between New Canaan and Vesta Ring. Travel the lane through day ${RESCUE_RECRUIT.closes} to pick up the signal.</p>
             <button type="button" class="link-btn" data-action="plot-supply-port" data-arg="${ship.location === 'vesta-ring' ? 'new-canaan' : 'vesta-ring'}">Open the lane on the chart</button></article>` : ''}
@@ -2784,6 +2859,7 @@ export default class UIController {
           ${!this.mapOverview && known ? details('mine-tools', 'Mining operations', this.miningPanel(s, viewRegion)) : ''}
           ${chain ? this.supplyChainPanel(s, chain, canTravelTo) : ''}
           ${this.mapOverview ? this.atlasFreight(s, localDemand) : this.demandPanel(s, localDemand, { canTravelTo })}
+          ${!this.mapOverview&&known?pilotNotes(s,viewRegion,esc,this.el('pilot-'+viewRegion)?.open):''}
           ${!this.mapOverview && localDemand.some(({ tender }) => tender) ? '<p class="subtext map-note">Turquoise dashes mark active supply tenders.</p>' : ''}
           ${this.mapOverview || !known ? '' : `<div class="map-legend"><span><i style="background:${securityColor(90)}"></i>safe</span><span><i style="background:${securityColor(50)}"></i>contested</span><span><i style="background:${securityColor(35)}"></i>risky</span><span><i style="background:${securityColor(10)}"></i>lawless</span><span><i class="legend-yard"></i>shipyard</span><span><i class="legend-lane legend-lane--closed"></i>lane closed</span><span><i class="legend-lane legend-lane--slow"></i>lane slow</span><span><i class="legend-gate"></i>jump gate</span>${isContactRegion(viewRegion) ? '<span><i class="legend-lane legend-lane--restricted"></i>restricted crossing</span>' : ''}</div>
           <details class="chart-stations"><summary>${REGIONS[viewRegion].wild ? 'Sites' : 'Stations'} in ${esc(REGIONS[viewRegion].name)}</summary><ul>
@@ -2830,7 +2906,10 @@ export default class UIController {
       ${this.chartCategory === 'port' ? `<p class="route-help">${this.mapDispatch ? 'Select a port to preview dispatch orders.' : s.ship.travelPlan || s.ship.activeContract || s.hasBlockingEvent || s.taskFleetFor(FLAGSHIP)?.run ? 'You can search now. Plot a new course when your ship is free and docked.' : 'Choose a destination to preview the trip. Departure needs a separate order.'}</p>` : ''}
       <div class="chart-lookup-controls">
         <label><span>${this.chartCategory === 'port' ? 'Route destination' : 'Find on chart'}</span><input id="chart-query" type="search" value="${esc(this.chartQuery)}" maxlength="96" autocomplete="off" placeholder="${this.chartCategory === 'port' ? 'Search charted ports…' : 'Port, parts, service, or job…'}"></label>
-        <label><span>Category</span><select data-action="chart-category">${Object.entries(MAP_LOOKUPS).map(([id, name]) => `<option value="${id}" ${id === this.chartCategory ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
+        <label><span>Category</span><select id="chart-category" data-action="chart-category">${Object.entries(MAP_LOOKUPS).map(([id, name]) => `<option value="${id}" ${id === this.chartCategory ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
+        <label><span>Search region</span><select id="chart-scope" data-action="chart-scope"><option value="">All known regions</option>
+          ${Object.values(REGIONS).filter(r=>chartKnown(s,r.id)).map(r=>`<option value="${r.id}" ${this.chartScope===r.id?'selected':''}>${esc(r.short)}${r.id===s.region?' · here':''}</option>`).join('')}</select></label>
+        <button type="button" class="btn-ghost" data-action="chart-reset">Reset search</button>
       </div>
       <div id="chart-results">${this.chartLookupResults(s)}</div>
       ${active && !this.mapOverview ? `<div class="chart-location" id="chart-active-location" tabindex="-1">
@@ -2844,16 +2923,18 @@ export default class UIController {
   }
 
   chartLookupResults(s) {
-    const { results, total } = searchMap(s, this.chartQuery, this.chartCategory);
-    const browsing = this.chartQuery?.trim() || (this.chartCategory ?? 'all') !== 'all';
+    const { results,total,page,pages }=searchMap(s,this.chartQuery,this.chartCategory,{page:this.chartPage,region:this.chartScope});
+    const browsing = this.chartScope||this.chartQuery?.trim() || (this.chartCategory ?? 'all') !== 'all';
     if (!results.length && !browsing) return '';
     const count = !browsing ? `${total} pinned ${total === 1 ? 'port' : 'ports'}`
       : !total ? 'No matches on confirmed charts.'
-      : `${total} ${total === 1 ? 'match' : 'matches'}${total > results.length ? ` · showing ${results.length}. Narrow your search for more specific results.` : ''}`;
-    return `<p class="subtext chart-result-count" role="status">${count}</p>${results.length ? `<ul class="chart-results-list">
+      : `${total} ${total === 1 ? 'match' : 'matches'}${total > results.length ? ` · page ${page+1} of ${pages}` : ''}`;
+    return `<p class="subtext chart-result-count" role="status">${count}</p>${pages>1?`<div class="controls chart-pager">
+      <button type="button" class="btn-secondary" data-action="chart-page" data-arg="${page-1}" ${page?'':'disabled'}>Previous</button>
+      <button type="button" class="btn-secondary" data-action="chart-page" data-arg="${page+1}" ${page+1<pages?'':'disabled'}>Next</button></div>`:''}${results.length ? `<ul class="chart-results-list">
       ${results.map((entry) => `<li>
-        <button type="button" class="chart-result-target" data-action="chart-lookup" data-arg="${esc(entry.port)}" data-other="${esc(entry.other ?? '')}" data-label="${esc(entry.label)}" data-facility="${esc(entry.facility ?? '')}">
-          <strong>${esc(entry.label)}</strong><span class="subtext">${esc(entry.sectorName)}${entry.note ? ` · ${esc(entry.note)}` : ''}</span></button>
+        <button type="button" class="chart-result-target" data-guide="${entry.kind==='guide'?'1':''}" data-action="chart-lookup" data-arg="${esc(entry.port)}" data-other="${esc(entry.other ?? '')}" data-label="${esc(entry.label)}" data-facility="${esc(entry.facility ?? '')}">
+          <strong>${entry.good?stamp(entry.good):''}${esc(entry.label)}</strong><span class="subtext">${regionMark(REGIONS[entry.sector])}${esc(entry.sectorName)}${entry.note ? ` · ${esc(entry.note)}` : ''}</span></button>
         <button type="button" class="btn-ghost chart-pin" data-action="chart-pin" data-arg="${esc(entry.port)}"
           aria-pressed="${entry.pinned}" aria-label="Pin ${esc(systemById[entry.port].name)}">${entry.pinned ? '★' : '☆'}</button>
       </li>`).join('')}
@@ -3469,6 +3550,7 @@ export default class UIController {
     if (!colony) return '';
     if (colony.canPlan) return `<div class="controls">${control('colony-plan', 'Plan surface colony')}</div>`;
     const { bills, profile, stock } = colony;
+    const migration=populationReview(s.day,colony,active.online);
     const goods = (values) => Object.entries(values).map(([good, quantity]) => `${quantity} ${GOODS[good].short.toLowerCase()}`).join(', ');
     const shortage = colony.shortages.length ? `<p class="warning">Short on ${esc(colony.shortages.map((good) => GOODS[good].short.toLowerCase()).join(', '))}. Shortages strain resident health or the habitat.</p>` : '';
     return `<section class="contact-dispatch" aria-label="Surface colony">
@@ -3476,6 +3558,10 @@ export default class UIController {
       ${colonyHorizon(active.name, colony)}
       ${colony.permit ? `<p class="subtext">Orbital demonstration ${colony.permit.operatingDays}/${colony.permit.target} operating days. ${colony.permit.blocker ? esc(colony.permit.blocker) : 'Settlement clearance is available.'}</p>` : ''}
       ${colony.opened ? `<p>${colony.population}/${colony.capacity} residents · Health ${colony.health}% · Habitat ${colony.habitat}%</p>
+        <div class="watch-bids"><strong class="${migration.atRisk?'bad':''}">${stamp('crew')}Resident review · day ${migration.next}</strong>
+          <small>${colony.approval}% approval · ${colony.departed} left · ${colony.immigrants} independent arrivals · ${colony.shortageDays} shortage days</small>
+          ${migration.warnings.map(message=>'<small>'+esc(message)+'</small>').join('')}
+        </div>
         <p class="subtext">Residents use ${colony.daily} food and ${colony.daily} water daily and ${Math.ceil(colony.population / 18)} medicine every three days. Habitat crews use one part and one metal per week. Company upkeep is ${money(bills.upkeep)} per week.</p>${shortage}`
         : !colony.started ? `<p>Reserved for the habitat · ${Object.entries(bills.build).map(([good, count]) => `${colony.materials[good]}/${count} ${GOODS[good].short.toLowerCase()}`).join(' · ')}</p>`
           : `<p>${colony.built ? 'Habitat ready for the founding party.' : `Habitat assembly through day ${colony.started + bills.buildDays}.`}</p>`}
@@ -4654,6 +4740,7 @@ export default class UIController {
           ${Object.entries(PERSONNEL_FILTERS).map(([id, label]) => `<option value="${id}" ${state.filter === id ? 'selected' : ''}>${esc(label)} (${data.totals[id]})</option>`).join('')}
         </select></label>
       </div>
+      <div class="chart-lookup-controls">${rankingControl(state.sort)}</div>
       <div id="personnel-results">${this.personnelResults(s, data)}</div>
     </details>`;
   }
@@ -4675,13 +4762,17 @@ export default class UIController {
     const offset = Math.min(state.offset, Math.max(0, Math.floor((rows.length - 1) / size) * size));
     state.offset = offset;
     const selected = rows.find(({ person }) => person.name === state.selected);
-    return `<div class="personnel-grid">
+    const pinned=state.compare??[];
+    const everyone=pinned.length?personnelIndex(s).rows:[];
+    const compare=pinned.map(name=>everyone.find(r=>r.person.name===name)).filter(Boolean);
+    return `${compareWatches(s,compare,esc)}<div class="personnel-grid">
       <div>
         <p class="subtext" role="status">${rows.length ? `Showing ${offset + 1}–${Math.min(offset + size, rows.length)} of ${rows.length}` : 'No crew match.'}</p>
         <ul class="personnel-list">${rows.slice(offset, offset + size).map((row) => `<li>
           <button type="button" class="link-btn" data-action="personnel-inspect" data-arg="${esc(row.person.name)}"
-            aria-pressed="${state.selected === row.person.name}"><strong>${esc(row.person.name)}</strong>
-            <span class="subtext">${esc(row.primary)} · ${esc(row.ship.name)} · ${esc(row.role)}</span></button>
+            aria-pressed="${state.selected === row.person.name}">${personnelLabel(s,row,state.sort,esc)}</button>
+          <button type="button" class="btn-ghost compare-crew" data-action="watch-compare" data-arg="${esc(row.person.name)}"
+            aria-pressed="${pinned.includes(row.person.name)}">${pinned.includes(row.person.name)?'Remove from comparison':pinned.length===2?'Replace first comparison':'Compare'}</button>
           </li>`).join('')}</ul>
         ${rows.length > size ? `<div class="controls">
           <button id="personnel-previous" type="button" class="btn-ghost" data-action="personnel-page" data-arg="-10" ${offset === 0 ? 'disabled' : ''}>Previous crew</button>
@@ -4855,12 +4946,13 @@ export default class UIController {
 
   formerCrewPanel(s, records) {
     if (!records.length) return '';
+    const opened=new Set(Array.from(this.el('crew-departures')?.querySelectorAll?.('.former-file[open]')??[],node=>node.dataset.record));
     const active = records.filter(({ person }) => person);
     const history = records.filter(({ person }) => !person).slice(0, 10);
     const disabled = Boolean(s.guard());
     return `<section class="panel" id="crew-departures" tabindex="-1">
       <div class="panel-head"><h2>Former crew</h2>${active.length ? `<span class="subtext" role="status" id="former-crew-results">${active.length} contact${active.length === 1 ? '' : 's'}</span>` : ''}</div>
-      ${active.length ? '<label><span>Find former crew</span> <input id="former-crew-query" type="search" placeholder="Name, port, or employer" maxlength="80"></label>' : ''}
+      ${active.length ? '<label><span>Find former crew</span> <input id="former-crew-query" type="search" placeholder="Name, role, employer or port" maxlength="80"></label>' : ''}
       ${active.length ? `<ul class="recruits">${active.map((record) => {
         const station = systemById[record.contact];
         const employer = COMPANY_BY_ID[record.employer];
@@ -4870,7 +4962,15 @@ export default class UIController {
           : record.ready ? (employer ? 'Willing to discuss a transfer at their crew office.'
             : record.outcome === 'moved' ? 'Looking for a berth.' : `Taking local offers through day ${record.closes}.`)
             : `${employer ? 'Committed to their current posting' : 'On shore leave'} through day ${record.availableFrom - 1}.`;
-        return `<li class="recruit" data-former-crew="${esc([record.name, station?.name, employer?.name].filter(Boolean).join(' '))}">${avatar(record.person, 48)}
+        const posting=record.outcome==='owner'?'Owner-operator':record.outcome==='retired'?'Retired':employer?.name??'Between berths';
+        const port=station?.short??'Uncharted';
+        const availability=record.targets.length?'At this port':record.ready&&record.willing&&!['retired','owner'].includes(record.outcome)?'Open to offers':'';
+        return `<li class="former-contact" data-former-crew="${esc([record.name,station?.name,posting,port,availability,record.person.archetype].filter(Boolean).join(' '))}">
+          <details class="former-file" data-record="${esc(record.id)}" ${opened.has(String(record.id))?'open':''}>
+          <summary><span>${avatar(record.person,44)}<span><strong>${esc(record.name)}</strong>
+            <small>${esc(posting)} · ${esc(port)}</small>
+            ${availability?'<small class="good">'+availability+'</small>':''}</span></span></summary>
+          <div class="recruit">
           <div class="crew-body">
             <strong>${esc(record.name)}</strong>
             <p class="subtext">Day ${record.day} · ${esc(record.label)} · ${esc(systemById[record.port].short)}</p>
@@ -4890,6 +4990,7 @@ export default class UIController {
             <button type="button" class="btn-secondary" data-action="rehire-crew" data-arg="${esc(record.id)}"
               ${disabled || !options.length || s.company.cash < record.terms.signing ? 'disabled' : ''}>Rehire ${esc(record.name)}</button></div>`
             : station ? `<button type="button" class="btn-secondary" data-action="company-port" data-arg="${esc(station.id)}">Find ${esc(station.short)}</button>` : ''}
+          </div></details>
         </li>`;
       }).join('')}</ul>` : ''}
       ${history.length ? `<details ${active.length ? '' : 'open'}><summary>Where people went</summary><ul class="fleet-reports">${history.map((entry) =>
@@ -5951,7 +6052,7 @@ export default class UIController {
           <button class="btn-primary btn-small" data-action="trade-sell" data-arg="${g.id}|max" ${g.maxSell ? '' : 'disabled'}>${g.maxSell > 0 && g.maxSell < g.held ? `Sell ${g.maxSell}` : 'Sell all'}</button>
         </div>`;
       return `<tr class="${g.held ? 'mk-held' : ''}">
-        <td><strong>${esc(g.short)}</strong>${g.illegal ? ' <span class="chip chip--bad">Illegal</span>' : ''} ${tagChip(g)}<div class="subtext">${esc(g.blurb)}</div></td>
+        <td><strong class="cargo-title">${stamp(g.id)}${esc(g.short)}</strong>${g.illegal ? ' <span class="chip chip--bad">Illegal</span>' : ''} ${tagChip(g)}<div class="subtext">${esc(g.blurb)}</div></td>
         <td data-label="Buy">${g.buy != null ? `${money(g.buy)} ${vsUsual(g.buy, g.usual)}<div class="subtext">${g.stock} in stock${g.offered < g.stock ? ` · ${g.offered} for sale` : ''}</div>` : '–'}</td>
         <td data-label="Sell">${g.sell != null ? `${money(g.sell)}${g.buyerFunds != null ? `<div class="subtext">${money(g.buyerFunds)} buyer funds</div>` : ''}${g.factoryOrder != null ? `<div class="subtext">Factory takes up to ${g.factoryOrder} units</div>` : ''}` : '–'}</td>
         <td data-label="Aboard">${held}</td>
@@ -5960,14 +6061,15 @@ export default class UIController {
       </tr>`;
     }).join('');
     const seen = Object.entries(s.market.seen).filter(([id, row]) => !systemById[id].wild && Object.keys(row.prices).length).sort((a, b) => b[1].day - a[1].day);
-    const book = seen.length ? `<div class="table-wrap"><table class="ledger mk-book"><thead><tr><th>Station</th><th>Seen</th>${Object.values(GOODS).map((g) => `<th>${esc(g.short)}</th>`).join('')}</tr></thead><tbody>
+    const book = seen.length ? `<div class="table-wrap"><table class="ledger mk-book"><thead><tr><th>Station</th><th>Seen</th>${Object.entries(GOODS).map(([id,g]) => `<th>${stamp(id)}${esc(g.short)}</th>`).join('')}</tr></thead><tbody>
       ${seen.map(([id, b]) => `<tr><td>${esc(systemById[id].short)}</td><td>${s.day - b.day ? `${s.day - b.day}d ago` : 'Today'}</td>${Object.keys(GOODS).map((g) => `<td>${b.prices[g] ? money(b.prices[g]) : '–'}</td>`).join('')}</tr>`).join('')}
       </tbody></table></div>` : '<p class="subtext">Dock somewhere to see its prices.</p>';
     const st = v.stats;
     const fillPct = v.capacity ? (v.used / v.capacity) * 100 : 0;
     this.el('panel-market').innerHTML = `
-      ${brokerPanel(s,this.brokerGood,this.el('broker-desk')?.open,esc)}
       ${accordsPanel(s,id=>this.el(id)?.open,esc,companyMark,factionChip)}
+      ${counter(this,s,v,esc)}
+      ${brokerPanel(s,this.brokerGood,this.el('broker-desk')?.open,esc)}
       ${diplomacyPanel(s,id=>this.el(id)?.open,esc)}
       ${streetPanel(s,this.el('street-desk')?.open,esc)}
       ${ringPanel(s,this.el('ring-desk')?.open,esc)}

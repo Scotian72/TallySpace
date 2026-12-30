@@ -22,7 +22,7 @@ function balance(s,key) {
 export const regionalCash=(s,region)=>balance(s,'port:'+region);
 
 export function quote(s, c, view = s) {
-  const mill=c?.id?.startsWith?.('POST-')||c?.id?.startsWith?.('MP-')||c?.id?.startsWith?.('FG-');
+  const mill=!!c?.depot||c?.id?.startsWith?.('POST-')||c?.id?.startsWith?.('MP-')||c?.id?.startsWith?.('FG-');
   if (!mill && (!s.setupChoices?.tiered || !/^CT-\d+$/.test(c?.id) || c.commission)) return null;
   const key = c.companyId ? 'firm:' + c.companyId : 'port:' + systemById[c.origin].region;
   const carrier = Object.hasOwn(COMPANY_CARRIERS, c.companyId) && COMPANY_CARRIERS[c.companyId];
@@ -42,7 +42,7 @@ export function reserve(s, c, view = s) {
   const q = quote(s, c, view);
   if (!q) return;
   if (q.blocked) throw new Error('Unfunded board departure');
-  if(view.isFleetView && /^CT-\d+$/.test(c.id) && !CONTRACT_TYPES[c.type]?.illegal){
+  if(view.isFleetView && !c.depot && /^CT-\d+$/.test(c.id) && !CONTRACT_TYPES[c.type]?.illegal){
     const {speaker,bonus}=bargain(view.activeCrew(),view.ship.captain);
     c.brokerPremium=bonus;
     if(speaker)practice(speaker,'negotiation',4);

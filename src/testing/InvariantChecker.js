@@ -1,3 +1,4 @@
+import {validVoyage} from '../engine/DepotJobs.js';
 import { watchChoices } from '../engine/WatchPolicy.js';
 import { ORDERS, validOrder } from '../data/commandOrders.js';
 import { systemById as SYSTEMS_BY_ID } from '../data/systems.js';
@@ -144,6 +145,13 @@ export function runInvariantChecks(ctx) {
       if(trade.deal&&(trade.deal.strikes>=2||trade.deal.until<=session.day||trade.order&&trade.order.id!==trade.deal.id))
         failures.push('Invalid supply agreement');
       const w=trade.watch,cover=w?.cover,ship=w&&session.getFleetShip(cover&&!cover.firm?cover.entry:w.entry)?.ship;
+      if(w&&(![0,3,7,14].includes(w.moveAfter)||!Number.isSafeInteger(w.moveCap)||w.moveCap<0||w.moveCap>100000||
+        w.recovery&&(!Number.isSafeInteger(w.recovery.moveSpent)||w.recovery.moveSpent<0||w.recovery.moveSpent>100000)))
+        failures.push('Invalid captain relocation allowance');
+      if(w&&(w.depotUnits>w.depotLoads*24||w.depotIncome>(w.recovery?.income??0)+w.extraIncome))failures.push('Inconsistent depot delivery book');
+      if(ship?.activeContract?.depot&&!validVoyage(ship.activeContract,ship.travelPlan))failures.push('Invalid depot cargo');
+      if(w&&(!Number.isSafeInteger(w.dayFloor)||w.dayFloor<0||w.dayFloor>100000||![0,7,14,28].includes(w.payback)||w.flexReturn&&!w.secure))
+        failures.push('Invalid captain profit policy');
       if(w&&(w.hireUsed>100000||w.signing>w.other||w.pairDone+w.cancelled+(w.pair?1:0)!==w.bookings))
         failures.push('Invalid supply hiring or return accounts');
       if(w?.pair&&(cover||w.returning||w.pair.loaded&&(!ship?.travelPlan||ship.activeContract||ship.travelPlan.to!==w.pair.to)))

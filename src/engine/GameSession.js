@@ -2089,7 +2089,7 @@ export default class GameSession {
   // What this ship would actually be paid: the posted rate scaled to the hull
   // class, plus cargo space and every pay bonus aboard.
   getContractPayout(contract) {
-    if(contract.id?.startsWith('FG-'))return contract.payout;
+    if(contract.depot||contract.id?.startsWith('FG-'))return contract.payout;
     if (Processing.isMillDelivery(contract)) return contract.payout;
     if (Warrants.isWarrant(contract)) return Warrants.rewardFor(contract);
     if (Demand.isDemandContract(contract)) return Demand.payout(this, contract);
@@ -3203,7 +3203,7 @@ export default class GameSession {
       const message = Watches.watchAlert(host);
       if (message) alerts.push({ level: 'warning', message });
     }
-    if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Docked and idle: costing ${formatTallies(supportCost(this) + this.dailyWages + Watches.wages(this.ship) + Derelict.partyWages(this) + this.getDockFee())}/day` });
+    if (!ship.travelPlan && !ship.activeContract && !this.isOver) alerts.push({ level: 'warning', message: `Flagship idle · ${formatTallies(supportCost(this) + this.dailyWages + Watches.wages(this.ship) + Derelict.partyWages(this) + this.getDockFee())}/day` });
     if (ship.integrity < 35) alerts.push({ level: 'critical', message: `Hull at ${ship.integrity}% — ${ship.integrity < 20 ? 'cannot launch' : 'repair soon'}` });
     if (company.crew.some((c) => c.fatigue >= 80)) alerts.push({ level: 'warning', message: 'Crew exhausted — give them shore leave' });
     if (company.crew.some((c) => !c.isFounder && c.morale <= 20)) alerts.push({ level: 'warning', message: 'Someone is close to quitting' });

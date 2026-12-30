@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.59)
+## 1. Where things stand (v3.7.60)
+
+[The pilot’s review](PILOT-REVIEW-v3.7.60.md) compares trading, staffing, lost buyers and long careers. Follow up by measuring the cost of staying in port against alternate postings, testing more buyers and hull sizes, and tracing mineral value through processing and freight. Keep any changes tied to demand, staffing and actual costs. Add human phone sessions before drawing conclusions about difficulty.
 
 [Temporary relief and subcontracting](SUPPLY-COVER.md) can protect a supply agreement through an overhaul. [Renegotiation](RENEGOTIATION.md) lets buyers accept better rates, fuel allowances and longer pickups, refuse or switch carriers. [HQ replacement work](ROUTE-RECOVERY.md) can keep a displaced captain earning at successive ports. The fresh runs exposed two obstacles to recovery. An understaffed skiff can sit out most of the term, and a captain who insists on covering an empty return can miss every opportunity. [Captain hiring and prebooked freight](PAIRED-FREIGHT.md) add the option to wait for a live job before hiring and to reserve return stock and payment before departure. Compare idle time and the cost of extra payroll before requiring a pair.
 

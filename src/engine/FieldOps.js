@@ -58,7 +58,7 @@ function manifests(s){
   const cycle=1+Math.floor((s.day-1)/R.period);
   if(cycle===b.cycle)return;
   b.cycle=cycle;
-  const book=(owner,from,to,good,want,cash,escort)=>{
+  const book=(owner,from,to,good,want,cash,escort,settlement=null)=>{
     const shelf=s.market.stations[from]?.[good];
     if(!shelf||cash.cash<8000||want<1)return;
     const danger=s.raidResponse.some(r=>r.until>=s.day&&r.score>=2&&
@@ -67,7 +67,11 @@ function manifests(s){
     const price=Math.max(1,Math.round(midPrice(s,from,good)));
     const units=Math.min(want,Math.floor(shelf.stock/3),Math.max(0,Math.floor((cash.cash-7000-fee)/price)));
     if(!units)return;
-    shelf.stock-=units;cash.cash-=units*price+fee;
+    const cost=units*price+fee;
+    shelf.stock-=units;cash.cash-=cost;
+    // A convoy is paid for when it sails, even if the cargo is later lost.
+    if(settlement){cash.spending+=cost;settlement.spent+=cost;}
+    else cash.overhead+=cost;
     if(fee)escort=true;
     b.runs.push({key:'run-'+b.next++,owner,from,to,good,units,escort,due:s.day+6});
   };
@@ -82,7 +86,7 @@ function manifests(s){
     for(const c of locations(a)){
       const good=['food','medicine','water','parts'].filter(k=>c.stores[k]<12)
         .sort((x,y)=>c.stores[x]-c.stores[y])[0];
-      if(good)book(id,spec.home,c.port,good,12-c.stores[good],a,a.ships>=4);
+      if(good)book(id,spec.home,c.port,good,12-c.stores[good],a,a.ships>=4,c);
     }
   }
 }

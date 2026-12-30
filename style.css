@@ -2536,3 +2536,154 @@ button.ops-row:hover {border-color:var(--accent)}
 .diplomacy-risk meter{display:block;width:100%;height:14px}
 .pact-hull{display:grid;grid-template-columns:minmax(72px,39%) 1fr;gap:.5rem;align-items:center;margin-top:.5rem}
 .pact-hull .keel-view{width:100%;margin:0}
+
+/* Flight computer · enamel pixel stamps */
+.stamp,.sector-crest{width:1.3em;height:1.3em;vertical-align:-.29em;flex:none;margin-right:.45em;image-rendering:pixelated}
+.sector-crest{width:1.55em;height:1.55em;vertical-align:-.4em;filter:drop-shadow(0 2px #071523)}
+.atlas-node .sector-crest{height:1rem;width:1rem;margin:0}
+.chart-result-target .sector-crest{width:1.05rem;height:1.05rem;vertical-align:-.25em}
+.cargo-title{display:inline-flex;gap:.45rem;align-items:center;margin-right:.4em}
+.cargo-title .stamp{margin:0;width:2rem;height:2rem;filter:drop-shadow(0 2px #0c1524)}
+.type-badge{display:inline-flex;align-items:center;border-radius:2px;line-height:1.35;color:color-mix(in srgb,var(--type) 62%,#fff);background:#0c1e2f;border-color:color-mix(in srgb,var(--type) 54%,#233c4e);box-shadow:inset 2px 0 var(--type)}
+.type-badge .stamp{width:1rem;height:1rem}
+.duty-review .duty-captain{border-left:3px solid #80d7e0;padding:.7rem;background:#102638;margin:.6rem 0}
+.duty-review .duty-captain strong{color:#82ecd1;display:block}
+.duty-review small,.duty-terms small,.duty-book small{color:#b8cedd;line-height:1.48;font-size:.85rem}
+.duty-review .accord-total,.duty-book .accord-total{font-variant-numeric:tabular-nums}
+
+.chart-pager{margin:.4rem 0}
+.chart-pager button,.chart-lookup .chart-pin{min-width:44px;min-height:44px}
+.chart-lookup-controls button{align-self:end;min-height:44px}
+.chart-lookup-controls label{max-width:100%;flex:1 1 10rem}
+.pilot-notes{margin:.7rem 0;padding:.5rem .7rem;background:#102335;border-block:2px solid #30536b}
+.pilot-notes summary{color:#ffe1a0;font-weight:750;cursor:pointer;padding:.4rem 0}
+.pilot-notes summary small{display:inline-block;margin-left:.5rem}
+.pilot-notes blockquote{color:#d4e6ef;margin:.45rem 0 .75rem;border-left:3px solid #65cfc5;padding-left:.8rem;line-height:1.45}
+.pilot-notes small{display:block;line-height:1.45;color:#b0cbdc;font-size:.85rem}
+.pilot-route{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:.55rem}
+.pilot-route article{padding:.55rem;background:#0b1a29;border:1px solid #335067;box-shadow:inset 0 2px #183145}
+.pilot-route article b{display:block;margin:.5rem 0 .25rem;color:#f5d592}
+.pilot-route .btn-ghost{color:#98e8e0;padding:.2rem .3rem;font-size:.94rem;min-height:42px}
+@media(max-width:480px){.chart-lookup-controls label:first-child{flex-basis:100%}.chart-lookup-controls button{flex:1 1 100%}.pilot-notes summary small{display:block;margin:.4rem 0 0 1.25rem}}
+
+/* Exchange ticket. The instant board stays available for experienced crews. */
+.cargo-counter {border-top:3px solid #68d9cb}
+.cargo-counter .panel-head{margin-bottom:.6rem}
+.cargo-counter small{display:block;color:#bed3e3;font-size:.86rem;line-height:1.45}
+.lot-rack{display:grid;grid-template-columns:repeat(auto-fit,minmax(5rem,1fr));gap:4px;margin:.7rem 0}
+.lot-rack button{display:grid;gap:4px;justify-items:center;min-width:0;background:#0e2033;border:1px solid #33546c;color:#e2f0f7;padding:.5rem .1rem;font-size:.85rem}
+.lot-rack .stamp{margin:0;width:30px;height:30px;filter:drop-shadow(0 2px #051020)}
+.lot-rack small{font-size:.8rem}
+.cargo-counter [aria-pressed=true]{border-color:#ffcd82;background:#382b20;color:#ffda91;box-shadow:inset 0 -3px #ffbe6e}
+.lot-ticket{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:.6rem 0;padding:.85rem;background:#0a1929;border:1px solid #314c60}
+.lot-ticket>div{min-width:0}
+.lot-controls{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin:.55rem 0}
+.lot-controls small{flex:1 1 14rem}
+.lot-controls button{min-height:44px;flex:1 1 auto;padding:.4rem .5rem}
+.cargo-counter label{display:grid;gap:.22rem;color:#d0e4ed;font-size:.9rem;max-width:100%}
+.cargo-counter :is(input,select){min-height:44px;font-size:1rem;width:100%;min-width:0}
+.lot-cost button{margin:.65rem 0;width:100%;min-height:46px;white-space:normal}
+.lot-math{display:grid;gap:.23rem;font-variant-numeric:tabular-nums;margin:0 0 .55rem}
+.lot-math span{display:flex;gap:.65rem;justify-content:space-between;border-bottom:1px solid #253e52;color:#c6dce7;padding:.17rem 0}
+.lot-math b{text-align:right;color:#ffda94}
+.lot-math b.bad,.cargo-counter .bad{color:#ff998b}
+.lot-math b.good{color:#81edc9}
+.money-short{display:none}
+@media(max-width:720px){
+  .lot-ticket{grid-template-columns:minmax(0,1fr);padding:.6rem}
+  .lot-rack{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .lot-rack .stamp{width:24px;height:24px}
+  .lot-controls label{width:100%}
+  .money-long{display:none}.money-short{display:inline}
+  #game-shell:not(.nav-expanded) .hud{grid-template-columns:.75fr 1.4fr 1.2fr 1fr}
+  #game-shell:not(.nav-expanded) .hud-cell:nth-child(3):has(.hud-value.good){display:none}
+  #game-shell:not(.nav-expanded) .hud:has(.hud-cell:nth-child(3) .hud-value.good) .hud-cell:nth-child(5){display:flex}
+  #game-shell.nav-expanded .hud{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #game-shell.nav-expanded .hud-cell .hud-sub{white-space:normal}
+  #game-shell.nav-expanded .hud-cell:nth-child(2){grid-column:span 2}
+}
+
+.deck-mast{width:100%;display:flex;align-items:center;gap:1rem;box-sizing:border-box;padding:.55rem .8rem;margin-bottom:.75rem;background:#101f32;border:1px solid #334b60;border-top:3px solid var(--deck-tint);box-shadow:inset 0 -3px #0a1422}
+.deck-scene{width:min(40%,288px);height:auto;image-rendering:pixelated;flex:none;outline:1px solid #446179}
+.deck-mast>div{display:grid;min-width:0;flex:1;align-items:center;grid-template-columns:1fr minmax(9rem,40%);gap:.2rem .75rem}
+.deck-mast strong{color:var(--deck-tint);font:700 clamp(1rem,2vw,1.32rem)/1.3 ui-monospace,Consolas,monospace;letter-spacing:.03em;text-transform:uppercase}
+.deck-mast span{font-size:.9rem;color:#bad1df;overflow-wrap:anywhere}
+.deck-mast select{width:100%;max-width:100%;min-width:0;grid-column:2;grid-row:1/3;font-size:1rem;min-height:44px;text-overflow:ellipsis}
+.tab-panel :is(h2,h3,summary){scroll-margin-top:1rem}
+.tab-panel :is(h2,h3,summary):focus{outline:2px solid #ffcb76;outline-offset:2px}
+@media(max-width:800px){
+ .deck-mast{gap:.65rem;padding:.5rem}
+ .deck-mast>div{display:flex;flex-direction:column;align-items:stretch}
+ .deck-mast strong{font-size:.92rem}
+ .deck-mast span{font-size:.82rem}
+ .deck-scene{width:42%}
+ .deck-mast select{padding:.25rem;font-size:1rem;background-color:#071727;border-color:#48718c}
+ #tabs.expanded .tab-btn>.icon{display:inline-block;width:1.1rem;height:1.1rem}
+}
+
+#personnel-panel .chart-lookup-controls{margin:.65rem 0}
+#personnel-panel .chart-lookup-controls select{font-size:1rem;min-height:44px}
+.personnel-list li{padding:.45rem;background:#0a1828;border-left:2px solid #426887;min-width:0}
+.personnel-list .link-btn .duty-identity{display:flex;align-items:center;gap:.55rem}
+.duty-identity svg:first-child{flex:none}
+.personnel-list .link-btn small{display:block;color:#c1d3e3;font-size:.85rem;line-height:1.45;margin-top:.3rem}
+.personnel-list .link-btn .watch-flags{color:#ffd390;font-size:.85rem}
+.personnel-list button.compare-crew{width:auto;min-height:40px;font-size:.86rem;padding-inline:.65rem}
+#watch-compare{background:#122638;border:1px solid #487189;padding:.75rem;margin-bottom:.8rem;scroll-margin-top:1rem}
+#watch-compare .watch-heads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-bottom:.75rem}
+.watch-heads>div{display:grid;justify-items:center;text-align:center;overflow-wrap:anywhere;gap:.2rem}
+.watch-table>div{display:grid;grid-template-columns:1.1fr repeat(2,minmax(0,1fr));gap:.4rem;padding:.4rem;border-top:1px solid #294456;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.watch-table>div:nth-child(odd){background:#0c1d2d}
+.watch-table b{text-align:center}
+#watch-compare summary{color:#ffdc96;cursor:pointer;padding:.6rem 0}
+@media(max-width:520px){.watch-table{font-size:.84rem}.personnel-list button.compare-crew{min-height:44px;width:100%}}
+
+#watch-compare .watch-heads{grid-template-columns:1.1fr repeat(2,minmax(0,1fr));align-items:end}
+.watch-heads>span{color:#add0e1;padding:.3rem}
+.watch-heads small{color:#bfd2e7}
+
+.chart-trial,.watch-bids{border:1px solid #35556a;padding:.6rem;background:#0a1a29;min-width:0}
+.chart-trial summary,.watch-bids summary{color:#93e0d5;cursor:pointer}
+.chart-trial>div{display:grid;gap:.6rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));margin:.6rem 0}
+.chart-trial label,.chart-trial output,.chart-trial small,.watch-bids small{display:block;line-height:1.5}
+.chart-trial select{display:block;width:100%;margin-top:.25rem;min-height:44px}
+.chart-trial output{padding:.6rem;margin:.55rem 0;background:#162c40;border-left:3px solid #edba6b;font-variant-numeric:tabular-nums}
+.chart-trial output small,.watch-bids small{margin-top:.4rem;color:#c1d0da}
+
+.brand-mark{width:40px;height:40px;image-rendering:pixelated;filter:drop-shadow(0 2px 0 #080e19)}
+.signal-fold{background:#09182a;border:1px solid #324d64;box-shadow:inset 0 2px #172b43}
+.signal-fold>summary{cursor:pointer;line-height:1.45;min-height:42px;padding:.65rem .8rem;color:#b3e6f6;font-weight:700}
+.signal-fold .alert{margin:0 4px 4px}
+.signal-fold>summary:focus-visible,.chart-trial summary:focus-visible,.watch-bids summary:focus-visible{outline:2px solid #ffcb75;outline-offset:2px}
+#game-shell .chart-trial output .gain{color:#7cebbe}
+#game-shell .chart-trial output .loss{color:#ffad98}
+#game-shell .chart-trial output small{color:#c8d8e4}
+@media (max-width:480px){.signal-fold>summary{font-size:.92rem;padding:.6rem}}
+
+.duty-samples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem;margin-block:.35rem}
+.duty-samples button{min-height:44px;padding:.45rem;color:#9bf1dd;background:#0c2030;border:1px solid #47887d;overflow-wrap:anywhere}
+.duty-samples button:focus-visible,.duty-samples button:hover{border-color:#ffcf88;color:#ffcf88}
+.duty-draft:not(:empty){display:block;font-size:.92rem;line-height:1.45;padding:.6rem;margin:.45rem 0;color:#ffdfa4;border-left:3px solid #e4a65b;background:#352517}
+
+.duty-secondary{margin-block:.6rem;border:1px solid #3e5a71;background:#102236}
+.duty-secondary>summary{cursor:pointer;padding:.7rem .5rem;color:#a9e8e6;font-weight:700;line-height:1.4;min-height:44px}
+.duty-secondary[open]{padding:0 .55rem .65rem}
+.duty-secondary[open]>summary{margin:0 -.55rem .6rem;border-bottom:1px solid #324f69}
+.duty-terms .duty-secondary>small{margin: .25rem 0 .65rem;color:#c3d4e3}
+.duty-terms label{min-height:38px}
+.duty-terms input[type=checkbox]{flex-shrink:0}
+.duty-terms h3{line-height:1.4}
+@media(max-width:480px){.duty-terms label{min-height:44px}.duty-terms select{max-width:50%}.duty-terms label:has(select){display:grid;grid-template-columns:1fr}.duty-terms label select{width:100%;max-width:none}}
+
+.crew-body .xp>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.crew-body .xp .bar{min-width:min(85px,100%)}
+.former-contact{min-width:0;border:1px solid #35556d;background:#101f36}
+.former-file>summary{padding:.55rem;cursor:pointer;color:#a1e6dc}
+.former-file>summary>span{display:inline-flex;vertical-align:middle;align-items:center;gap:.6rem;width:calc(100% - 1.4rem)}
+.former-file>summary>span>span{min-width:0;overflow-wrap:anywhere}
+.former-file>summary svg{flex-shrink:0}
+.former-file>summary small{display:block;line-height:1.4;color:#c6d3df}
+.former-file>summary small.good{color:#97efc8}
+.former-file>summary:focus-visible{outline:2px solid #ffd586}
+.former-file>.recruit{display:block;border:none;border-top:1px solid #37536e;padding:.65rem;background:#0c1929;min-width:0;overflow-wrap:anywhere}
+.former-file .crew-transfer select{max-width:100%}
