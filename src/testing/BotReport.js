@@ -31,6 +31,10 @@ export function finalizeBotReport(report, session) {
   report.finalIntegrity = ship.integrity;
   report.finalLocation = ship.location;
   report.finalCrew = company.crew.length;
+  const employees=[...company.crew,...(session.fleet??[]).flatMap(e=>e.crew),...(session.officeRoster?.()?.crew??[])];
+  report.education={studying:employees.filter(c=>c.study||c.career?.course).length,
+    onWatch:employees.filter(c=>c.post).length,
+    recentPasses:employees.flatMap(c=>c.education??[]).filter(x=>x.grade>=55).length};
   report.workAccounts = workAccountsView(session).accounts;
   report.openingVictoryDay = session.stats.payoffCareer?.day ?? null;
   report.commissions = Object.values(session.specialistWork.accounts).reduce((total, account) => ({

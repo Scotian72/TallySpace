@@ -73,7 +73,7 @@ function transferBlocker(s,person){
   if(s.ship.travelPlan || s.ship.activeContract) return 'Dock and finish the flagship job first.';
   if(!person)return s.company.crew.length>=s.ship.maxCrew?'Free a bunk on the flagship.':null;
   if(person.isFounder||person.isPartner||person===s.ship.captain)return 'Owners and the serving captain stay aboard.';
-  if(!person.isFit || person.career?.course || departureReason(person,s.day) || person.safetyNoticeDay ||
+  if(!person.isFit || person.study || person.career?.course || departureReason(person,s.day) || person.safetyNoticeDay ||
      person.wageArrears?.owed)return 'Resolve injury, training, notice or unpaid duties first.';
   if(person.post || person.personnelId && person.personnelId===s.flagshipDeputy)return 'Release their shipboard post or deputy duty first.';
   if(s.activeCrew().length<=s.ship.minCrew)return 'Another fit hand is needed to maintain minimum crew.';

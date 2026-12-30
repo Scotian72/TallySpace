@@ -1,4 +1,5 @@
 import { formatTallies as money } from '../currency.js';
+import { bargain, practice as practiseTrade } from './Professions.js';
 import { COMPANY_OFFICES, COUNTER_RATE } from '../data/companyOffices.js';
 import { CARRIER_BIDS, CARRIER_KEYS, DEMAND_CONNECTIONS as CONNECTIONS, DEMAND_ROUTES as ROUTES, DEMAND_RULES as RULES, PIVOT_SUPPLY } from '../data/demand.js';
 import { systemById, laneDays } from '../data/systems.js';
@@ -412,13 +413,18 @@ function directOfficeBlocker(s, route, tender, access) {
   return baseBlocker(s, route, tender, 'haul');
 }
 
+function brokerTerms(s){
+  const {speaker,bonus}=bargain(s.activeCrew(),s.ship.captain);
+  return {speaker,rate:COUNTER_RATE+bonus/100,bonus};
+}
+
 function directCounterBlocker(s, route, tender, access) {
   if (!access.urgent && !(access.trusted && s.stats.missionsSucceeded >= 3)) {
     return 'The broker pays extra for urgent cover or a trusted carrier with three completed jobs.';
   }
   if (routeState(s, route).competition.owner === 'company') return 'Your standing agreement sets the rate on this load.';
   const haul = makeContract(s, route, tender, 'haul');
-  const payout = Math.round(haul.payout * COUNTER_RATE);
+  const payout = Math.round(haul.payout * brokerTerms(s).rate);
   return tenderBooking(s, route, { ...haul, payout }).blocker;
 }
 
@@ -442,7 +448,8 @@ export function directWorkView(s) {
     const preparation = quote && atPickup && !blocker ? prepareTender(s, contract.id, null, true) : null;
     const protectedPreparation = quote && atPickup && !blocker && contract.risk >= RULES.protectionRequired
       ? prepareTender(s, contract.id, 'hired', true) : null;
-    rows.push({ id: route.id, opened: available ? tender.opened : null, broker: route.broker, contact: office.contact, pickup: route.from, destination: route.to,
+    const terms=brokerTerms(s);
+    rows.push({speaker:terms.speaker?.name,rate:terms.rate,bonus:terms.bonus,id: route.id, opened: available ? tender.opened : null, broker: route.broker, contact: office.contact, pickup: route.from, destination: route.to,
       trusted, urgent, onSite, callDay: call ? tender.directCallDay : null, contract, quote, receipt, atPickup, blocker,
       counterBlocker: !blocker && !quote ? directCounterBlocker(s, route, tender, access) : null,
       bookingBlocker: preparation?.blocker ?? null,
@@ -465,11 +472,13 @@ export function negotiateDirect(s, id, opened, ask) {
   if (blocker) return s.say(blocker, false);
   const haul = makeContract(s, route, tender, 'haul');
   const counter = ask === 'counter';
-  const fee = Math.round(haul.payout * (counter ? COUNTER_RATE : 1));
+  const terms=brokerTerms(s);
+  const fee = Math.round(haul.payout * (counter ? terms.rate : 1));
   const refusal = counter ? directCounterBlocker(s, route, tender, access) : tenderBooking(s, route, haul).blocker;
   if (refusal) return s.say(refusal, false);
   const depositRate = counter ? haul.depositRate : 0.35;
   tender.directQuote = { day: s.day, fee, depositRate };
+  if(terms.speaker)practiseTrade(terms.speaker,'negotiation',counter?12:6);
   return s.say(`${route.broker} agreed to ${money(fee)} with ${Math.round(depositRate * 100)}% paid on departure. Load at ${short(route.from)} by day ${tender.closes}.`);
 }
 

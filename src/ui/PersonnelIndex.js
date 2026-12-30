@@ -1,3 +1,4 @@
+import { SUBJECTS, strengths,score } from '../engine/Professions.js';
 import { DERELICT_RULES } from '../data/derelict.js';
 import { systemById } from '../data/systems.js';
 import { SKILL_LABELS } from '../data/growth.js';
@@ -25,7 +26,7 @@ function companyPostings(s) {
   return rosters;
 }
 
-export function personnelIndex(s, { query = '', filter = 'all', posting = 'all' } = {}) {
+export function personnelIndex(s, { department='all', query = '', filter = 'all', posting = 'all' } = {}) {
   const groups = companyPostings(s);
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   const rows = [];
@@ -44,18 +45,20 @@ export function personnelIndex(s, { query = '', filter = 'all', posting = 'all' 
       const role = leadsFleet ? `Fleet commander · ${group.name}` : captain ? 'Captain' : post ? rankOf(person).name + ' ' + post.name : person.isFounder ? 'Owner'
         : person.isPartner ? 'Company partner' : person.archetype;
       const category = {
-        all: true, command: command.ready && !captain, officers: Boolean(captain || post), training: Boolean(course),
+        all: true, command: command.ready && !captain, officers: Boolean(captain || post), training: Boolean(course||person.study),
         recovery: !person.isFit || person.fatigue >= 55,
         safety: Boolean(concern || person.leavingAtPort || person.leavingForPay || person.resigning || person.civilDutiesThrough >= s.day)
       };
       for (const key of Object.keys(totals)) if (category[key]) totals[key]++;
       if ((posting !== 'all' && posting !== id) || !category[filter]) continue;
+      const primary=strengths(person)[0].name;
+      if(department!=='all' && primary!==department)continue;
       const name = person.name;
-      const text = normalize([name, ship.name, port?.name, role, person.archetype, ...(person.traits ?? []),
+      const text = normalize([name,primary,...Object.keys(SUBJECTS).filter(k=>score(person,k)>=60).map(k=>SUBJECTS[k]),ship.name, port?.name, role, person.archetype, ...(person.traits ?? []),
         ...Object.keys(person.attributes ?? {}).filter((skill) => (person.attributes[skill] ?? 0) >= 60).map((skill) => SKILL_LABELS[skill]),
         boundary].filter(Boolean).join(' '));
       if (!terms.every((term) => text.includes(term))) continue;
-      rows.push({ id, index, person, entry, ship, port, role, command, captain, group, leadsFleet, boundary,
+      rows.push({ primary,id, index, person, entry, ship, port, role, command, captain, group, leadsFleet, boundary,
         wage: id === 'derelict' ? person.wage : s.crewDailyPay(person, entry),
         eta: ship.travelPlan ? s.day + ship.travelPlan.daysRemaining : null });
     }

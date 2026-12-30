@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.36)
+## 1. Where things stand (v3.7.37)
+
+[Crew profiles and education](CREW-v3.7.37.md) connect talents to jobs and training. Next, consider a two-year renewal window, terms up to five years, rolling monthly employment and rival offers. A later academy could add facilities, budgets, visiting students and instructor careers for senior employees. Family relationships and the effect of repeatedly rejecting command advice need their own rules.
 
 [Underserved markets](RELOCATION-v3.7.36.md) compares staying, moving and buying another freighter in crowded markets. Owners can relocate an uncommitted ship and follow its results. Next, compare the whole company's remaining work when a ship leaves a congested region. Include local freight and standby caps alongside processing.
 

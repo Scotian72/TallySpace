@@ -9,7 +9,7 @@ import { OUTPOST_RULES } from '../data/frontierOutpost.js';
 import { STATION_RULES } from '../data/frontierStation.js';
 import { COLONY_RULES } from '../data/frontierColony.js';
 import { stationUpkeep } from './CompanyDevelopment.js';
-import { TRAINING_PORTS } from '../data/crewCareer.js';
+import { coachedDays } from './Academy.js';
 import { partyWages } from './Derelict.js';
 import { weeklyLoanBill } from './Loan.js';
 import { inDefault } from './DebtRecovery.js';
@@ -22,8 +22,8 @@ export function cashProjection(s, days = 14) {
   const lease = s.companyHq.active;
   const shoreWages = (lease?.crew ?? []).reduce((sum, person) => sum + s.crewDailyPay(person), 0);
   const wages = Watches.fleetPay(s) + s.dailyWages + s.fleetWages + partyWages(s) + shoreWages;
-  const lessons = (lease?.crew ?? []).flatMap((person) => person.isFit && person.career?.course
-    ? [TRAINING_PORTS[person.career.course.port].days - person.career.course.attended] : []);
+  const teacher=lease?.crew.find(c=>c.name===lease.instructor);
+  const lessons=(lease?.crew??[]).map(c=>coachedDays(c,teacher));
   const teachingDays = Math.max(0, ...lessons);
   const hasTeachingPay = lease?.instructor && s.officeDailyCosts > shoreWages + Math.round(lease.weeklyRent / HQ_RULES.rentDays);
   const ships = [s.ship, ...s.fleet.map(({ ship }) => ship)].map((ship) => {

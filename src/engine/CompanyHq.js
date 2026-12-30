@@ -31,9 +31,10 @@ export function officeCrewNames(s) {
   return (s.companyHq?.active?.crew ?? []).map(({ name }) => name);
 }
 
+import { coachedDays } from './Academy.js';
 function instructorBlocker(person, skill) {
   if (!person?.isFit) return 'Wait until this person is fit.';
-  if (person.career?.course) return 'They are attending a course.';
+  if (person.career?.course || person.study) return 'They are attending a course.';
   if ((person.attributes[skill] ?? 0) < RULES.instructorSkill) return SKILL_LABELS[skill] + ' ' + RULES.instructorSkill + ' is needed to teach.';
   const endorsed = Object.entries(person.career?.credentials ?? {}).some(([port, card]) => card.awarded && TRAINING_PORTS[port]?.skill === skill);
   const experienced = person.level >= RULES.instructorLevel || (skill === 'command' && commandReadiness(person).ready);
@@ -70,7 +71,8 @@ export function detachOfficeInstructor(s, person) {
 export function officeDailyCosts(s) {
   const active = s.companyHq?.active;
   if (!active) return 0;
-  const teaching = onDutyInstructor(active) && active.crew.some((person) => person.isFit && person.career?.course);
+  const teacher=onDutyInstructor(active);
+  const teaching=teacher && active.crew.some(person=>coachedDays(person,teacher)>0);
   return payroll(s, active.crew) + Math.round(active.weeklyRent / RULES.rentDays) + (teaching ? RULES.teachingPay : 0);
 }
 

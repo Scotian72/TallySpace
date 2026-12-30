@@ -43,12 +43,13 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
     this.seed = seed;
     this.portWork = portWork;
     this.style = style;
+    this.exerciseAcademy=exerciseAcademy;
     this.workPolicy = workPolicy;
     this.trade = trade;
     this.copperheadSide = copperheadSide;
@@ -1118,6 +1119,18 @@ export default class AutoplayBot {
   // Fill empty officer posts with the best-suited hand, on every ship.
   manageOfficers() {
     const s = this.session;
+    if(this.exerciseAcademy){
+      for(const {id,crew,ship} of [{id:'flagship',crew:s.company.crew,ship:s.ship},...s.fleet]){
+        if(ship.captain && crew.some(c=>c!==ship.captain && !c.post && c.isFit))
+          this.act('WATCH_PLAN',s.fillWatch(id));
+      }
+      if(s.company.cash>this.reserve()+2500 && !s.company.crew.some(c=>c.study)){
+        const i=s.company.crew.findIndex(c=>!c.isFounder && c.isFit && c.fatigue<40 && !c.career?.course &&
+          !c.education?.length && c.profession);
+        if(i>=0)this.act('ONLINE_COURSE',s.academyAction('flagship',i,s.company.crew[i].profession.talent,'online','normal'));
+      }
+      return;
+    }
     const fill = (crew, ship, set) => POST_IDS.forEach((postId) => {
       if (crew.some((c) => c.post === postId)) return;
       const skill = POSTS[postId].skill;

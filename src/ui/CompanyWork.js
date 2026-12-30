@@ -1,5 +1,4 @@
 import { formatTallies as money } from '../currency.js';
-import { COUNTER_RATE } from '../data/companyOffices.js';
 import { systemById } from '../data/systems.js';
 import { avatar } from './art.js';
 
@@ -24,10 +23,10 @@ export function companyOffer(s, work, { inOffice = false } = {}) {
       <p class="subtext">Terms expire when the tender closes. Your company signs and receives the advance on departure.</p>`;
   } else {
     const opened = work.opened;
-    body = `<p>${money(contract.payout)} at the listed rate. Choose a 35% advance or ask for 8% more at the standard advance.</p>
+    body = `<p>${money(contract.payout)} at the listed rate. ${esc(work.speaker??'Company desk')} negotiates. Choose a 35% advance or ask for ${8+work.bonus}% more at the standard advance.</p>
       <div class="deck-actions">
         <button type="button" data-action="direct-negotiate" data-arg="${esc(work.id)}|${opened}|listed" ${inactive ? 'disabled' : ''}>Agree to 35% up front</button>
-        <button type="button" class="btn-secondary" data-action="direct-negotiate" data-arg="${esc(work.id)}|${opened}|counter" ${inactive ? 'disabled' : ''}>Counter at ${money(Math.round(contract.payout * COUNTER_RATE))}</button>
+        <button type="button" class="btn-secondary" data-action="direct-negotiate" data-arg="${esc(work.id)}|${opened}|counter" ${inactive ? 'disabled' : ''}>Counter at ${money(Math.round(contract.payout * work.rate))}</button>
       </div>
       ${work.counterBlocker ? `<p class="subtext">${esc(work.counterBlocker)}</p>` : ''}`;
   }

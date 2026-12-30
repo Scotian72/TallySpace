@@ -17,13 +17,14 @@ export function disabledCutter(s, fight) {
     due: s.day + (hull < 25 ? 1 : 2), pirates: hull < 25 ? 1 : 2 };
 }
 
+import { effective, practice as drill } from './Professions.js';
 export function boardingQuote(s, record, selected = [], mode = 'stun') {
   const cutter = record.boarding;
   const gear = boardingKit(s.ship);
   const approach = Object.hasOwn(BOARDING_MODES, mode) ? BOARDING_MODES[mode] : null;
   const able = new Set(s.activeCrew());
   const candidates = s.company.crew.map((person, index) => ({ index, name: person.name, fit: able.has(person),
-    tactical: Math.round(person.effectiveSkill('tactical')), engineering: Math.round(person.effectiveSkill('engineering')),
+    tactical: Math.round(person.effectiveSkill('tactical')*.65+effective(person,'boarding')*.35), engineering: Math.round(person.effectiveSkill('engineering')),
     command: Math.round(person.effectiveSkill('command')), marine: person.archetype === 'Boarding Marine' }));
   const available = candidates.filter(({ fit }) => fit);
   const maximum = Math.max(0, Math.min(3, available.length - 1));
@@ -47,7 +48,9 @@ export function boardingQuote(s, record, selected = [], mode = 'stun') {
   const engineer = Math.max(...team.map(({ engineering }) => engineering));
   const command = Math.max(...team.map((person) => person.command));
   const poweredSuits = cutter.threat >= 65;
-  const marineBonus = team.some(({ marine }) => marine) ? 6 : 0;
+  const leader=team.find(({index})=>s.company.crew[index].post==='boarding');
+  const marineBonus = (team.some(({ marine }) => marine) ? 6 : 0)
+    +(leader && leader.tactical>=60?3:0);
   let method = approach.odds ?? 0;
   if (mode === 'surge') method = poweredSuits ? 13 : 5;
   if (mode === 'overcharge') method = 12;
@@ -142,6 +145,7 @@ export function cutterAction(s, record, action, selection, callbacks) {
       const days = s.injureCrew(person, saved ? s.rng.int(2, 4) : s.rng.int(4, 8));
       injuries.push(`${person.name} (${days} days)`);
     }
+    drill(person,'boarding',saved?10:5);
     practise(s, person, 'tactical', saved ? 2 : 1);
   }
   if (injuries.length) report(`Injured in boarding: ${injuries.join(', ')}.`);

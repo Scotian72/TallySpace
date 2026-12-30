@@ -66,6 +66,11 @@ export const POST_JOBS = {
   executive: ['Freight', 'Passenger', 'Escort', 'Emergency Delivery'],
   science: ['Survey', 'Scouting', 'Prospecting', 'Salvage Lead'],
   quartermaster: ['Freight', 'Passenger', 'Mining'],
+  negotiator:['Passenger','Freight'],
+  boarding:['Bounty Hunt','Piracy'],
+  rescue:['Emergency Delivery'],
+  signals:['Smuggling','Scouting'],
+  steward:['Passenger'],
   medic: ['Emergency Delivery', 'Passenger']
 };
 

@@ -47,6 +47,31 @@ export const POSTS = {
     blurb: 'Keeps stores accounted for, reduces waste and protects delicate loads.',
     effects: { fuelUseMult: 0.98, success_Freight: 4, success_Passenger: 2 }
   },
+  negotiator: {
+    id:'negotiator',name:'Negotiator',skill:'command',
+    blurb:'Represents the ship in direct deals and handles passenger concerns.',
+    effects:{success_Passenger:3,success_Freight:2}
+  },
+  boarding: {
+    id:'boarding',name:'Boarding Chief',skill:'tactical',
+    blurb:'Drills boarding parties for hostile inspections and captures.',
+    effects:{'success_Bounty Hunt':4,success_Piracy:4}
+  },
+  rescue: {
+    id:'rescue',name:'Rescue Lead',skill:'engineering',
+    blurb:'Runs casualty drills and recovery watches.',
+    effects:{'success_Emergency Delivery':5,injuryMult:0.95}
+  },
+  signals: {
+    id:'signals',name:'Signals Officer',skill:'navigation',
+    blurb:'Reads transmissions, detects patrols and scouts approaches.',
+    effects:{success_Smuggling:4,success_Scouting:4,scan:4}
+  },
+  steward: {
+    id:'steward',name:'Chief Steward',skill:'command',
+    blurb:'Manages passengers and rest rotations.',
+    effects:{success_Passenger:5,fatigueMult:0.96}
+  },
   medic: {
     id: 'medic', name: 'Medic', skill: 'engineering',
     blurb: 'Speeds recovery, reduces injuries, and handles medical employment.',

@@ -19,6 +19,7 @@ export function careerExperience(person) {
   return total;
 }
 
+import { profession } from './Professions.js';
 export default class CrewMember {
   constructor({
     name,
@@ -62,6 +63,7 @@ export default class CrewMember {
     this.species = species;
     this.speciesModifiers = speciesModifiers;
     this.appearance = portraitIdentity(this);
+    this.profession = profession(this);
     this.resolve = Math.max(1, Math.min(100, Math.round((this.loyalty + this.discipline) / 2)));
     this.isCaptain = false;
     this.isFounder = false;

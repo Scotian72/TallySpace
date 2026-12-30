@@ -1,3 +1,4 @@
+import { bargain, practice } from './Professions.js';
 import { COMPANY_CARRIERS } from '../data/companies.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
@@ -37,10 +38,15 @@ export function quote(s, c, view = s) {
   } };
 }
 
-export function reserve(s, c, view) {
+export function reserve(s, c, view = s) {
   const q = quote(s, c, view);
   if (!q) return;
   if (q.blocked) throw new Error('Unfunded board departure');
+  if(view.isFleetView && /^CT-\d+$/.test(c.id) && !CONTRACT_TYPES[c.type]?.illegal){
+    const {speaker,bonus}=bargain(view.activeCrew(),view.ship.captain);
+    c.brokerPremium=bonus;
+    if(speaker)practice(speaker,'negotiation',4);
+  }
   q.change(-q.reserved);
   c.boardHold = q.reserved;
 }

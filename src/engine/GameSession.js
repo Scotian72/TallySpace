@@ -67,6 +67,8 @@ import * as SupplyChain from './SupplyChain.js';
 import { distressFuel, resolveFleetCall } from './FleetCalls.js';
 import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
+import { profession, bargain } from './Professions.js';
+import * as Academy from './Academy.js';
 import * as Officers from './Officers.js';
 import { renameCrew } from './CrewNames.js';
 import { answerCrewReview, safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
@@ -391,6 +393,8 @@ export default class GameSession {
     const toCrew = (r) => {
       const c = Object.assign(new CrewMember({ name: r.name, attributes: {} }), deepCopy(r));
       c.appearance = portraitIdentity({ name: c.name, species: c.species, appearance: r.appearance });
+      c.profession = profession(c,r.profession);
+      Academy.restore(c,s.day);
       if (c.prizeMemory) {
         const memory = Wrecks.loadPrizeMemory(c.prizeMemory, s.day);
         if (memory) c.prizeMemory = memory;
@@ -1191,6 +1195,9 @@ export default class GameSession {
     return this.guard() ?? buyPortCare(this, roster, index);
   }
 
+  fillWatch(id) { return this.guard() ?? Officers.fillWatch(this,id); }
+  academyAction(...args) { return this.guard() ?? Academy.enroll(this,...args); }
+
   crewTraining(roster, index, action) {
     return this.guard() ?? CrewCareer.trainingAction(this, roster, index, action);
   }
@@ -1966,7 +1973,13 @@ export default class GameSession {
     if (rules.usesCargo) pay *= this.getCargoFactor();
     const rate=contract===this.ship.activeContract && [35,100,106,112,114,120].includes(contract.handlingRate)
       ? contract.handlingRate:handlingRate(this,contract);
-    return Math.round(pay*rate/100);
+    // Only funded fleet board jobs. Firm contracts and processing lots
+    // retain their agreed price. The captain's rate locks at escrow.
+    const premium=this.isFleetView && this.setupChoices?.tiered && /^CT-\d+$/.test(contract.id) && !rules.illegal
+      ? (contract===this.ship.activeContract || contract.boardHold
+        ? (Number.isInteger(contract.brokerPremium) && contract.brokerPremium>0 && contract.brokerPremium<=5 ? contract.brokerPremium : 0)
+        : bargain(this.activeCrew(),this.ship.captain).bonus) : 0;
+    return Math.round(pay*rate/100*(1+premium/100));
   }
 
   getContractSuccessPayout(contract, base = this.getContractPayout(contract)) {

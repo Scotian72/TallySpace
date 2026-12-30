@@ -15696,6 +15696,228 @@ function sharedYard(mode='shared'){
 import {scan as marketScan} from '../src/engine/Expansion.js';
 import {expansionPanel} from '../src/ui/ExpansionPanel.js';
 
+import * as Prof from '../src/engine/Professions.js';
+import * as School from '../src/engine/Academy.js';
+
+test('XF1 20 skills across 11 departments persist through rename, migration and malformed saves',()=>{
+  const s=newTestGame();
+  assert.equal(Object.keys(Prof.SUBJECTS).length,20);
+  assert.equal(Object.keys(Prof.DEPARTMENTS).length,11);
+  const p=s.company.crew.at(-1), initial=structuredClone(p.profession);
+  p.name='Skipper Blue';
+  assert.deepEqual(roundTrip(s).company.crew.at(-1).profession,initial);
+  const save=s.toSave();
+  delete save.company.crew[0].profession;
+  save.company.crew[1].profession.marks.surgery=400;
+  save.company.crew[1].study={mode:'campus',key:'__proto__',start:50};
+  const back=GameSession.fromSave(save);
+  assert.ok(back.company.crew[0].profession.marks.medicine>=0);
+  assert.ok(back.company.crew[1].profession.marks.surgery<=100);
+  assert.ok(!back.company.crew[1].study);
+  assert.deepEqual(fleetInvariants(back),[]);
+});
+
+test('XF2 doctor and scientist use their trades independently of engineering and navigation',()=>{
+  const s=newTestGame(),c=s.company.crew[1];
+  c.attributes.engineering=c.attributes.navigation=95;
+  for(const [post,keys,effect] of [['medic',['medicine','surgery'],'healMult'],['science',['research','geology'],'scan']]){
+    assert.ok(s.setPost(1,post).ok);
+    for(const k of keys)c.profession.marks[k]=10;
+    assert.deepEqual(Officers.officerEffects(c),{});
+    const before=s.mod(effect);
+    for(const k of keys)c.profession.marks[k]=90;
+    assert.ok(s.mod(effect)>before);
+    assert.ok(Officers.officerEffects(c)[effect]>0);
+    c.injuredDays=1;
+    assert.deepEqual(Officers.officerEffects(c),{});
+    c.injuredDays=0;
+  }
+});
+
+test('XF3 captain fills vacancies once, leaves player appointments intact on both ships',()=>{
+  const s=newFleetCommandGame({shipCount:2,hulls:['mule']});
+  const e=s.fleet[0];
+  assert.ok(s.setPost(1,'steward').ok);
+  assert.ok(s.fillWatch('flagship').ok);
+  assert.equal(s.company.crew[1].post,'steward');
+  assert.ok(s.fillWatch(e.id).ok);
+  assert.ok(e.crew.some(c=>c.post));
+  assert.ok(!e.ship.captain.post);
+  assert.deepEqual(fleetInvariants(roundTrip(s)),[]);
+});
+
+test('XF4 delegation improves direct counters, funds are checked, the negotiated fee survives',()=>{
+  const s=newDemandGame();
+  s.reputation=20;
+  delete s.demand.vesta.tender.directCallDay;
+  s.market.stations['vesta-ring'].parts.stock=20;
+  Demand.demandDay(s);
+  const c=s.company.crew[1],{tender,accounts}=s.demand.vesta;
+  c.profession.marks.negotiation=c.profession.marks.diplomacy=98;
+  assert.ok(s.setPost(1,'negotiator').ok);
+  const q=s.getDirectWorkView()[0];
+  assert.equal(q.speaker,c.name);
+  assert.ok(q.rate>1.08);
+  const money=accounts.cash;
+  accounts.cash=500;
+  assert.ok(!s.negotiateDirect('vesta',tender.opened,'counter').ok);
+  accounts.cash=money;
+  assert.ok(s.negotiateDirect('vesta',tender.opened,'counter').ok);
+  assert.equal(tender.directQuote.fee,Math.round(q.contract.payout*q.rate));
+  assert.deepEqual(roundTrip(s).demand.vesta.tender.directQuote,tender.directQuote);
+});
+
+test('XF5 paid study, wages, save continuity and a completed campus exam',()=>{
+  let s=newTestGame();
+  s.company.cash=80000;
+  const p=s.company.crew[1],pay=s.dailyWages;
+  p.profession.intellect=p.discipline=100;
+  p.profession.marks.medicine=10;
+  assert.ok(s.academyAction('flagship',1,'medicine','campus','hard').ok);
+  assert.equal(s.company.cash,78350);
+  assert.equal(s.dailyWages,pay);
+  assert.ok(!s.crewTraining('flagship',1,'enroll').ok);
+  assert.ok(!s.academyAction('flagship',1,'surgery','online','normal').ok);
+  play(s,3);
+  s=roundTrip(s);
+  assert.equal(s.company.crew[1].study.done,3);
+  play(s,4);
+  const c=s.company.crew[1];
+  assert.ok(!c.study);
+  assert.ok(c.education.at(-1).gain>0);
+  assert.equal(c.profession.marks.medicine,10+c.education[0].gain);
+  assert.deepEqual(roundTrip(s).company.crew[1].education,c.education);
+});
+
+test('XF6 distance learning pauses for injuries, travels with a fleet ship and can fail',()=>{
+  const s=newFleetCommandGame({shipCount:2,hulls:['mule']}), e=s.fleet[0], c=e.crew[1];
+  const costs=e.totals.costs;
+  c.profession.intellect=c.discipline=c.morale=0;
+  const initial=c.attributes.command;
+  assert.ok(s.academyAction(e.id,1,'command','online','normal').ok);
+  assert.equal(e.totals.costs,costs+850);
+  c.injuredDays=1;
+  s.day++;
+  School.lesson(s,c,{travelPlan:{}});
+  assert.equal(c.study.done,0);
+  c.injuredDays=0;
+  for(let i=0;i<14;i++){
+    s.day++;
+    School.lesson(s,c,{travelPlan:{}});
+    School.lesson(s,c,{travelPlan:{}});
+  }
+  assert.equal(c.education[0].gain,0);
+  assert.equal(c.attributes.command,initial);
+});
+
+test('XF7 leaving campus forfeits tuition, invalid study orders never charge, talent accelerates practice',()=>{
+  const s=newTestGame(),p=s.company.crew[1];
+  const cash=s.company.cash;
+  assert.ok(!s.academyAction('flagship',1,'unknown','campus','normal').ok);
+  assert.equal(s.company.cash,cash);
+  assert.ok(s.academyAction('flagship',1,'research','campus','normal').ok);
+  s.day++;
+  School.lesson(s,p,{travelPlan:{}});
+  assert.ok(!p.study && !p.education);
+  assert.equal(s.company.cash,cash-1650);
+  const k=p.profession.talent,before=Prof.score(p,k);
+  Prof.practice(p,k,50);
+  assert.equal(Prof.score(p,k),before+1);
+});
+
+test('XF8 exchange recruitment reflects standing and unrest in the actual fee',()=>{
+  const s=newTestGame();
+  const route=DEMAND_ROUTES[0], state=s.demand.vesta;
+  Object.assign(state.competition.firms.primary,{review:s.day,unpaid:0});
+  state.accounts.primary=1000;
+  reviewCarrier(s,route,state,false);
+  const offer=()=>s.getHiringBoard().applicants[0];
+  const normal=offer().signing;
+  s.reputation=90;
+  const good=offer().signing;
+  assert.ok(good<normal);
+  for(const c of s.company.crew)c.morale=30;
+  const q=offer();
+  assert.ok(q.signing>good);
+  s.ship.location=q.port;
+  const cash=s.company.cash;
+  assert.ok(s.hireFromBoard(q.id,'flagship').ok);
+  assert.equal(cash-s.company.cash,q.signing);
+});
+
+test('XF9 a trained rescue lead shortens the real launch plan for pods',()=>{
+  const s=newFleetCommandGame({seed:909,shipCount:3,hulls:['warden','pathfinder']});
+  const [lost,responder]=s.fleet;
+  responder.ship.fuel=s.fleetView(responder).getFuelCapacity();
+  s.rng.int=(_,max)=>max;
+  const incident=destroyTowShip(s,lost,'new-canaan','arclight-yard');
+  const get=()=>s.getCrewDisasters()[0].responders.find(r=>r.id===responder.id);
+  const due=get().due;
+  const c=responder.crew.find(x=>x!==responder.ship.captain);
+  c.profession.marks.rescue=c.profession.marks.medicine=95;
+  assert.ok(Officers.assignPost(s,responder.crew,c,'rescue',responder.ship).ok);
+  assert.equal(get().due,due-1);
+  assert.ok(s.crewDisasterAction('send',incident.id,responder.id).ok);
+  assert.equal(responder.ship.travelPlan.daysRemaining,due-s.day-1);
+});
+
+test('XF10 fleet broker takes over from captain, locks the funded rate and loses bargaining power when unhappy',()=>{
+  const s=newFleetCommandGame({shipCount:2,hulls:['mule']});
+  s.setupChoices={...s.setupChoices,tiered:true};
+  const e=s.fleet[0],v=s.fleetView(e),p=e.crew.find(x=>x!==e.ship.captain);
+  const job={id:'CT-713',type:'Freight',origin:'new-canaan',destination:'arclight-yard',payout:5000,risk:24};
+  assert.equal(Prof.bargain(e.crew,e.ship.captain).speaker,e.ship.captain);
+  p.post='negotiator';
+  p.profession.marks.negotiation=p.profession.marks.diplomacy=98;
+  p.morale=80;
+  const pay=v.getContractPayout(job);
+  CompanyFunds.reserve(s,job,v);
+  assert.equal(job.brokerPremium,5);
+  assert.ok(job.boardHold>=pay);
+  p.morale=10;
+  assert.equal(v.getContractPayout(job),pay);
+  assert.ok(v.getContractPayout({...job,boardHold:0})<pay);
+});
+
+test('XF11 boarding experience changes cutter success without changing raw tactics',()=>{
+  const s=cutterFixture(), id=s.getCrewDisasters()[0].id;
+  const c=s.company.crew[1];
+  c.profession.marks.boarding=0;
+  const before=s.getCutterBoardingQuote(id,[1]);
+  c.profession.marks.boarding=95;
+  const after=s.getCutterBoardingQuote(id,[1]);
+  assert.ok(after.chance>before.chance);
+});
+
+test('XF12 general recruitment includes every department and a viable pool for every post',()=>{
+  const s=newDerelictGame({tiered:true,seed:37037});
+  const departments=new Set(), capable=Object.fromEntries(Object.keys(Officers.POSTS).map(id=>[id,0]));
+  for(let i=0;i<1000;i++){
+    const p=s.crewGenerator.generateCandidate();
+    departments.add(Prof.strengths(p)[0].name);
+    for(const id of Object.keys(capable))if(Prof.suitability(p,id)>=65)capable[id]++;
+  }
+  assert.equal(departments.size,Object.keys(Prof.DEPARTMENTS).length);
+  for(const [post,n] of Object.entries(capable))assert.ok(n>=20,post+' is too rare to recruit');
+});
+
+import { cashProjection as schoolProjection } from '../src/engine/CashPlan.js';
+test('XF13 office forecast and instructor pay count only eligible elective teaching days',()=>{
+  const {game:s,hand,novice}=newInstructorGame();
+  assert.ok(s.setOfficeInstructor(hand.name).ok);
+  hand.profession.marks.surgery=85;
+  const baseline=s.officeDailyCosts;
+  const wages=schoolProjection(s,8).rows.map(x=>x.wages);
+  assert.ok(s.academyAction('office',1,'surgery','campus','normal').ok);
+  assert.equal(s.officeDailyCosts,baseline+80);
+  assert.deepEqual(schoolProjection(s,8).rows.map((x,i)=>x.wages-wages[i]),[80,80,80,80,80,80,80,0]);
+  const g=roundTrip(s);
+  play(g,7);
+  assert.equal(g.getCompanyOffice().active.lessons,7);
+  assert.equal(g.officeRoster().crew[1].education.at(-1).key,'surgery');
+  assert.equal(g.officeDailyCosts,baseline);
+});
+
 test('XM1 market survey is read-only and puts the cost of moving before the purchase',()=>{
   const s=sharedYard(), e=s.fleet[0], before=s.toSave();
   const a=marketScan(s,e);

@@ -242,6 +242,11 @@ function checkPeople(session, failures) {
     held.forEach((p) => { if (!POSTS[p]) failures.push(`${sh.name}: unknown post ${p}`); });
     if (sh.captain?.post) failures.push(`${sh.name}: the captain holds an officer post`);
     sh.crew.forEach((c) => {
+      if(!c.profession || Object.keys(c.profession.marks).length!==16 ||
+        Object.values(c.profession.marks).some(v=>!Number.isInteger(v)||v<0||v>100))
+        failures.push(c.name+' has invalid professional skills');
+      if(c.study && (c.career?.course || c.study.last>session.day || c.study.done>c.study.last-c.study.start))
+        failures.push(c.name+' has conflicting studies');
       const record = c.career;
       if (record?.captains?.length > 8 || Object.values(record?.duties ?? {}).some(row =>
         [row?.completed, row?.partial, row?.failed].some(n => !Number.isSafeInteger(n) || n < 0))) {

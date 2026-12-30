@@ -193,6 +193,7 @@ function flagshipBlocker(s, record) {
   return null;
 }
 
+import { suitability } from './Professions.js';
 function responderQuote(s, record, entry) {
   if (!entry || record.phase !== 'pods' || record.responder || entry.ship.travelPlan || entry.ship.activeContract || entry.rescue
     || s.getOtherRegularDuty(entry.id) || s.getMiningAssignment(entry.id) || s.getSurveyAssignment(entry.id) || s.taskFleetFor(entry.id)) return null;
@@ -203,7 +204,9 @@ function responderQuote(s, record, entry) {
   if (isGateLane(from, to) || !inhabited(to) || isHostile(s, to)) return null;
   const view = Fleet.fleetView(s, entry);
   if (view.getCargoCapacity() < unrecovered(record).length * reserve) return null;
-  const days = view.getVoyageDays(s.laneDays(systemById[from], systemById[to])) + travelDelay(s, from, to) + 1;
+  const lead=view.activeCrew().find(c=>c.post==='rescue');
+  const recoveryDay=lead && suitability(lead,'rescue')>=65?0:1;
+  const days = view.getVoyageDays(s.laneDays(systemById[from], systemById[to])) + travelDelay(s, from, to) + recoveryDay;
   const plan = Fleet.planFleetLeg(s, entry, to, s.laneDays(systemById[from], systemById[to]), days, { reserveDays: 1 });
   return { id: entry.id, name: entry.ship.name, plan, due: s.day + days,
     blocker: plan.blocker ?? (s.day + days > record.due ? 'Would arrive after the pods run out of air.' : null) };

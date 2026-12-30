@@ -67,7 +67,7 @@ function cutterPanel(s, row, action) {
       <fieldset><legend>Boarding team</legend><p class="subtext">Send up to three fit crew and leave at least one aboard the flagship.</p>
       <div class="controls">${cutter.candidates.map((crew) => `<label class="boarding-candidate">
         <input type="checkbox" name="boarder" value="${crew.index}" ${cutter.recommended.includes(crew.index) ? 'checked' : ''} ${crew.fit ? '' : 'disabled'}>
-        <span>${esc(crew.name)}<small>${crew.fit ? `Tactical ${crew.tactical} · Engineering ${crew.engineering}${crew.marine ? ' · Marine' : ''}` : 'Off duty'}</small></span></label>`).join('')}
+        <span>${esc(crew.name)}<small>${crew.fit ? `Boarding team rating ${crew.tactical} · Engineering ${crew.engineering}${crew.marine ? ' · Marine' : ''}` : 'Off duty'}</small></span></label>`).join('')}
       </div></fieldset>
       <label>Boarding weapons <select name="boardingMode">${Object.entries(BOARDING_MODES).map(([id, mode]) =>
         `<option value="${id}">${esc(mode.label)}</option>`).join('')}</select></label>

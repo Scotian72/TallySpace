@@ -121,6 +121,14 @@ export function hiringHulls(s, port) {
     .filter(({ ship }) => !ship.travelPlan && ship.location === port);
 }
 
+// A rival's offer is independent of our reputation. The exchange shows
+// our actual asking price, including the risk of joining a struggling crew.
+function terms(s,person){
+  const rate=s.reputation>=75?-15:s.reputation>=50?-8:s.reputation<15?15:0;
+  const unrest=s.company.crew.length && s.company.crew.reduce((sum,c)=>sum+c.morale,0)<45*s.company.crew.length?10:0;
+  return {standing:rate,unrest,signing:Math.round(person.wage*signingDays*(100+rate+unrest)/100)};
+}
+
 export function hiringBoardView(s) {
   const book = s.hiringBoard;
   return {
@@ -134,7 +142,7 @@ export function hiringBoardView(s) {
         id, name: ship.name, free: Math.max(0, ship.maxCrew - crew.length), wages: s.crewDailyPay(person, entry)
       }));
       return [{ ...application, companyName: company.name, port, targets, position: positions[application.role].name,
-        signing: person.wage * signingDays }];
+        ...terms(s,person) }];
     }).sort((a, b) => Number(Boolean(b.targets.length)) - Number(Boolean(a.targets.length)) || a.closes - b.closes)
   };
 }
@@ -145,7 +153,7 @@ export function hireApplicant(s, id, target, sign) {
   const company = COMPANY_BY_ID[application.company];
   const hull = hiringHulls(s, company.home).find(({ id }) => id === target);
   if (!hull || !chartKnown(s, systemById[company.home].region)) return s.say('Dock the hiring ship at ' + systemById[company.home].short + ' first.', false);
-  const signing = application.person.wage * signingDays;
+  const {signing}=terms(s,application.person);
   const result = sign(application.person, hull.entry, signing);
   if (!result.ok) return result;
   recordPosting(s, application.person, hull.ship, `Former ${positions[application.role].name.toLowerCase()} with ${company.name}`);

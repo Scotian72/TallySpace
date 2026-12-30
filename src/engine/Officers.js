@@ -2,6 +2,7 @@
 // revealed potential and service milestones. Works on the flagship and, via a
 // fleet view, on fleet ships: anything that takes `crew` takes either.
 import { POSTS, RANKS, OFFICER_RULES as O, potentialLabel } from '../data/officers.js';
+import { practice, suitability, WATCH } from './Professions.js';
 import { MAX_LEVEL } from './CrewMember.js';
 import { CAREER_RULES } from '../data/crewCareer.js';
 import { recordPosting } from './CrewCareer.js';
@@ -30,6 +31,7 @@ export function officerProgress(c) {
 export function earnDuty(s, c, credits, { toLog = true, serviceDay = false, ship = null } = {}) {
   const post = postOf(c);
   if (!post || !c.isFit) return;
+  if(credits>0)for(const key of WATCH[c.post])practice(c,key,credits);
   const before = rankOf(c);
   if (serviceDay) {
     c.postDays ??= {};
@@ -50,7 +52,7 @@ export function earnDuty(s, c, credits, { toLog = true, serviceDay = false, ship
 export function officerStrength(c) {
   const post = postOf(c);
   if (!post || !c.isFit) return 0;
-  const skill = clamp01((c.effectiveSkill(post.skill) - O.skillFloor) / O.skillSpan);
+  const skill = clamp01((suitability(c,c.post) - O.skillFloor) / O.skillSpan);
   return skill * rankOf(c).strength;
 }
 
@@ -147,6 +149,7 @@ export function officerDay(s, crew, ship, grant, { toLog = true, mentoring = tru
     const apprentice = apprenticeOf(crew, c, ship);
     if (!apprentice || (ship.travelPlan && apprentice.fatigue > 85)) continue;
     c.apprentice = apprentice.name;
+    for(const key of WATCH[c.post])if(suitability(c,c.post)>suitability(apprentice,c.post))practice(apprentice,key,1);
     grant(apprentice, O.mentorXpPerDay * (0.6 + (apprentice.hiddenPotential ?? 50) / 100), POSTS[c.post].skill, c);
   }
   crew.forEach((c) => {
@@ -154,6 +157,31 @@ export function officerDay(s, crew, ship, grant, { toLog = true, mentoring = tru
     if (aboard === O.potentialRevealDays && !c.isFounder) noteMilestone(s, c, `after a month aboard, you can see what they could become: ${potentialLabel(c.hiddenPotential ?? 50).toLowerCase()}.`, false);
     if (O.milestoneDays.includes(aboard)) noteMilestone(s, c, `${aboard} days with the company.`, toLog && aboard >= 365);
   });
+}
+
+// Only vacancies are candidates. A captain cannot overrule a manual
+// appointment or remove an existing officer in order to cover another post.
+export function recommendations(crew,ship){
+  if(!ship.captain?.isFit)return [];
+  const free=crew.filter(c=>c!==ship.captain && !c.post && c.isFit && !c.leavingAtPort);
+  const jobs=Object.keys(POSTS).filter(k=>!holderOf(crew,k));
+  const pairs=free.flatMap(person=>jobs.map(post=>({person,post,rating:suitability(person,post)})));
+  const result=[];
+  for(const pair of pairs.sort((a,b)=>b.rating-a.rating)){
+    if(pair.rating<=O.skillFloor)break;
+    if(!result.some(x=>x.person===pair.person||x.post===pair.post))result.push(pair);
+  }
+  return result;
+}
+
+export function fillWatch(s,roster){
+  const entry=roster==='flagship'?null:s.getFleetShip(roster);
+  if(!entry && roster!=='flagship')return s.say('Choose an active ship.',false);
+  const crew=entry?.crew??s.company.crew, ship=entry?.ship??s.ship;
+  const picks=recommendations(crew,ship);
+  if(!picks.length)return s.say('No suitable candidates for open posts.',false);
+  for(const {person,post} of picks)assignPost(s,crew,person,post,ship);
+  return s.say(ship.name+' · '+picks.map(x=>x.person.name+' as '+POSTS[x.post].name).join(', ')+'.');
 }
 
 export function potentialKnown(s, c) {

@@ -74,6 +74,7 @@ export function recordDeparture(s, person, ship, reason) {
   delete person.apprentice;
   delete person.leavingAtPort;
   if (person.career?.course) person.career.course = null;
+  delete person.study;
   if (reason === 'retired') s.stats.crewRetired += 1;
   book.cases.unshift({
     id: 'CD-' + book.next++, port: place.id, person, name: person.name, reason, willing,

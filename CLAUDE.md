@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.36.** [Relocation decisions](docs/RELOCATION-v3.7.36.md). Run `node tools/run-tests.mjs --suites=XM,DX,MC,ZM,MO` and `node tools/relocation-study.mjs 24 90 5000`. Expansion.js compares finite batches and a separate repeat-work scenario. Preserve ship and market state during scans, then recheck each real leg and the live bids. Transfer cash closes separately from the first batch. The active order tracks both.
+**Current build, v3.7.37.** See [crew careers](docs/CREW-v3.7.37.md). Professions.js supplies independent skills and post ratings. Academy.js runs fee and attendance logic through CrewCareer.trainDay. The profile is in Dossier.js. Use the XF suite and BOT_ACADEMY=1. Preserve the four legacy attributes, raw marks and existing wage cycle. Keep base ability and current effectiveness distinct.
+
+**v3.7.36.** [Relocation decisions](docs/RELOCATION-v3.7.36.md). Run `node tools/run-tests.mjs --suites=XM,DX,MC,ZM,MO` and `node tools/relocation-study.mjs 24 90 5000`. Expansion.js compares finite batches and a separate repeat-work scenario. Preserve ship and market state during scans, then recheck each real leg and the live bids. Transfer cash closes separately from the first batch. The active order tracks both.
 
 **v3.7.35.** [HQ processing dispatch](docs/DISPATCH-v3.7.35.md). Run `node tools/run-tests.mjs --suites=DX,MC,ZM,MO` and `node tools/captain-study.mjs 20 90 --compare`. DispatchBook.js plans incoming goods and regional commitments for one watch. Never debit account balances for an intent or double-count funds already in escrow. HQ coordination is opt-in and separate from the leased office.
 

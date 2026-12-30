@@ -1,3 +1,4 @@
+import { lesson } from './Academy.js';
 import { CAREER_RULES as RULES, TRAINING_PORTS, SERVICE_DUTIES, newCareer } from '../data/crewCareer.js';
 import { RESCUE_DUTIES } from '../data/fleetCommand.js';
 import { SKILLS, SKILL_LABELS, POST_JOBS } from '../data/growth.js';
@@ -248,7 +249,7 @@ function trainingBlocker(s, ship, person) {
   const school = TRAINING_PORTS[ship.location];
   if (!school) return 'There is no school at this port.';
   if (!person.isFit) return 'Wait until they are fit for duty.';
-  if (person.career?.course) return 'They are already attending a course.';
+  if (person.career?.course || person.study) return 'They are already attending a course.';
   const fleet = s.fleet.find((entry) => entry.ship === ship);
   if (fleet && (!fleet.orders.hold || fleet.orders.sendTo || s.getOtherRegularDuty(fleet.id)
     || s.taskFleetFor(fleet.id) || s.getMiningAssignment(fleet.id) || s.getSurveyAssignment(fleet.id)))
@@ -297,6 +298,7 @@ export function trainingAction(s, roster, index, action) {
 export function trainDay(s, crew, ship, grant, { instructor = null } = {}) {
   let taught = false;
   for (const person of crew) {
+    if(person.study && lesson(s,person,ship,instructor))taught=true;
     const course = person.career?.course;
     if (!course || s.day <= course.started) continue;
     if (ship.travelPlan || ship.location !== course.port) {
