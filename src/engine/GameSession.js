@@ -110,6 +110,7 @@ import * as Hq from './CompanyHq.js';
 import * as OfficeDesk from './OfficeDesk.js';
 import * as Development from './CompanyDevelopment.js';
 import { staffOf } from './PlanetaryOffice.js';
+import * as Bodies from './BodySurveys.js';
 import * as Outpost from './FrontierOutpost.js';
 import * as FrontierFreight from './FrontierFreight.js';
 import * as ColonySupply from './ColonySupplyRoutes.js';
@@ -238,6 +239,7 @@ export default class GameSession {
     this.intelligence = Intelligence.newIntelligence();
     this.surveyCharts = SurveyCharts.newSurveyCharts();
     this.uncharted = Uncharted.newUncharted();
+    this.bodySurveys = {};
     this.outposts = Outpost.newOutposts();
     this.designOffice = DesignOffice.newOffice();
     this.powers = Powers.newPowers();
@@ -567,6 +569,7 @@ export default class GameSession {
     s.fleetCommand = FleetCommand.loadFleetCommand(s, data.fleetCommand);
     SurveyExpeditions.restoreExpeditions(s, data.surveyCharts?.expeditions);
     s.development = Development.loadDevelopment(s, data.development);
+    s.bodySurveys = Bodies.restore(s,data.bodySurveys);
     s.outposts = Outpost.loadOutposts(s, data.outposts, toCrew);
     s.designOffice = DesignOffice.loadOffice(s, data.designOffice);
     s.powers = Powers.loadPowers(s, data.powers);
@@ -679,6 +682,7 @@ export default class GameSession {
       intelligence: deepCopy(this.intelligence),
       surveyCharts: deepCopy(this.surveyCharts),
       uncharted: deepCopy(this.uncharted),
+      bodySurveys: deepCopy(this.bodySurveys),
       outposts: deepCopy(Outpost.saveOutposts(this.outposts)),
       designOffice: deepCopy(this.designOffice),
       powers: deepCopy(this.powers),
@@ -1152,6 +1156,7 @@ export default class GameSession {
   })); }
   getSurveyAssignment(shipId) { return SurveyExpeditions.assignment(this, shipId); }
   getLongRoadView() { return LongRoad.longRoadView(this); }
+  surveyBody(op,port,body) { return this.guard() ?? Bodies.act(this,op,port,body); }
   getTerritoryView() { return Uncharted.territoryView(this); }
   getSiteStatements() { return Outpost.siteStatements(this); }
   getOutpostView() { return Outpost.outpostView(this); }

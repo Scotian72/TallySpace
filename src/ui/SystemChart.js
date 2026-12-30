@@ -1,3 +1,4 @@
+import {fieldPanel,logPanel} from './BodySurveyPanel.js';
 import {systemById} from '../data/systems.js';
 import {REGIONS} from '../data/regions.js';
 import {GOODS,STATION_TRADE} from '../data/trade.js';
@@ -63,8 +64,8 @@ export function systemChart(s,p,tab,esc,deck,dispatch,world){
     (h.travelPlan.to===id?' · inbound':' · outbound to '+esc(systemById[h.travelPlan.to].short))+' · '+h.travelPlan.daysRemaining+' days':' · docked'));
   const panes=[
     ['port',p.wild?'Site':'Station',47,57],
-    ['world','Orbit',80,36],
-    ['belt',fields.length?'Mining':'Belt',74,84],
+    ['planet','Planet',81,22],['moon','Moon',82,56],
+    ['belt','Belt',74,84],
     ['lanes','Lanes',19,24],...(ships.length?[['ships','Ships · '+ships.length,23,71]]:[])
   ];
   const active=panes.find(a=>a[0]===tab)??panes[0];
@@ -83,22 +84,20 @@ export function systemChart(s,p,tab,esc,deck,dispatch,world){
       detail='<strong>Company traffic</strong><p>Cyan marks your flagship. Gold marks other company ships. Up to six are drawn.</p>'+
         traffic.map(t=>'<p>'+t+'</p>').join('')+'<div class="orbit-links">'+goto('ship','Flagship')+(s.fleet.length?goto('fleet','Fleet orders'):'')+'</div>';
       break;
-    case 'world':
-      detail='<strong>'+esc(REGIONS[p.region].name)+'</strong> · '+esc(authority??'Outside registered jurisdiction')+
-        '<p>'+esc(p.description??'')+'</p>'+
-        (project?'<p>Your '+(project.colony?.opened?'colony · '+project.colony.population+' residents':project.station?.opened?'orbital station':'outpost project')+'</p>':'')+
-        '<p class="subtext">The star, planets and moon show the setting. Only marked locations have services or routes.</p>';
-      break;
+    case 'planet':
+    case 'moon':
     case 'belt':
-      detail=fields.length?'<strong>Local ore fields</strong>'+fields.map(x=>'<p>'+esc(x.name)+' · refinery at '+esc(systemById[x.refinery].short)+'</p>').join('')+
-        '<button data-action="show-mining-claims">Review claims</button>':
-        '<strong>Debris belt</strong><p>No listed ore field at this stop. Check the regional chart for survey or salvage work.</p>';
+      detail=fieldPanel(s,p,active[0],esc);
+      if(active[0]==='belt'&&fields.length)detail+='<strong>Local ore fields</strong>'+fields.map(x=>'<p>'+esc(x.name)+' · refinery at '+esc(systemById[x.refinery].short)+'</p>').join('')+
+        '<button data-action="show-mining-claims">Review claims</button>';
       break;
     case 'lanes':
       detail='<strong>Connections from '+esc(p.short)+'</strong><p>Select a stop to inspect it. Your trip always starts at your ship. A locked gate requires clearance.</p><div class="orbit-links">'+(routes||'No confirmed connection.')+'</div>';
       break;
     default:
       detail='<strong>'+esc(services)+'</strong> · '+esc(authority??'No registered authority')+
+        '<p>'+esc(REGIONS[p.region].name)+' · '+esc(p.description??'')+'</p>'+
+        (project?'<p>Your '+(project.colony?.opened?'colony · '+project.colony.population+' residents':project.station?.opened?'orbital station':'outpost project')+'</p>':'')+
         (trade?'<p><b>Produces</b> '+esc(list(trade.makes)||'No listed exports')+'<br><b>Needs</b> '+esc(list(trade.needs)||'No listed imports')+'</p>':'')+
 
         (docked&&!p.wild?'<div class="orbit-links">'+(deck?goto('deck','Walk the deck'):'')+goto('market','Market')+goto('contracts','Contracts')+(p.yard?goto('shipyard','Shipyard'):'')+'</div>':'');
@@ -107,7 +106,8 @@ export function systemChart(s,p,tab,esc,deck,dispatch,world){
     <div class="orbit-sky">${orbitalScene(p)}${trafficLayer(s,id,ships,esc)}
       ${panes.map(([key,label,x,y])=>`<button data-action="orbit-detail" data-arg="${key}" style="left:${x}%;top:${y}%" aria-pressed="${active[0]===key}">${label}</button>`).join('')}
     </div>
-    <div class="orbit-readout"><span>${here}</span><span>${rating(sec)} security · ${sec}/100</span>${p.wild?'':'<span>Fuel '+gt(s.fuelPriceAt(id))+'</span><span>Dock '+gt(s.getDockFee(id))+'/day</span>'}</div>
+    <div class="orbit-readout"><span>${esc(p.name)} · ${here}</span><span>${rating(sec)} security · ${sec}/100</span>${p.wild?'':'<span>Fuel '+gt(s.fuelPriceAt(id))+'</span><span>Dock '+gt(s.getDockFee(id))+'/day</span>'}</div>
+    ${logPanel(s,p,esc)}
     <div class="orbit-info" aria-live="polite">${detail}</div>
     <div class="orbit-links">
       <button data-action="map-view" data-arg="sector">‹ Back to sector</button>

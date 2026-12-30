@@ -53,7 +53,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseRecon=false, exercisePursuit=false, exerciseSecurity=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseBodies=false, exerciseRecon=false, exercisePursuit=false, exerciseSecurity=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.releaseOffers = releaseOffers;
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
@@ -74,6 +74,7 @@ export default class AutoplayBot {
     this.cinder = cinder;
     this.mining = mining;
     this.territory = territory;
+    this.exerciseBodies=exerciseBodies;
     this.exerciseOutpost = exerciseOutpost;
     this.exerciseStation = exerciseStation;
     this.exerciseYard = exerciseYard;
@@ -164,6 +165,7 @@ export default class AutoplayBot {
           }
         }
       }
+      const prevDay = s.day;
       if (s.comeback.ashore) this.rebuild();
       else if (!s.comeback.job) this.takeActions();
       if(this.exerciseRecon&&s.comms.enabled&&!s.guard()&&!s.ship.travelPlan&&!s.ship.activeContract&&!s.currentSystem.wild){
@@ -187,8 +189,7 @@ export default class AutoplayBot {
         }
         if(s.company.cash>16000&&s.watch.secureUntil<s.day)this.act('SECURE_DESK',s.dispatchAction('intel-seal'));
       }
-      const prevDay = s.day;
-      s.advanceDay();
+      if(s.day===prevDay)s.advanceDay();
       if (s.day === prevDay) continue; // an event fired before the day could tick
       this.report.daysCompleted += 1;
       this.report.lowestCash = Math.min(this.report.lowestCash, s.company.cash);
@@ -441,6 +442,13 @@ export default class AutoplayBot {
 
   takeActions() {
     const s = this.session;
+    if(this.exerciseBodies&&!s.ship.travelPlan&&!s.ship.activeContract&&s.ship.fuel>=12){
+      const port=s.ship.location;
+      const body=['belt','moon','planet'].find(b=>!s.bodySurveys[port+'|'+b]);
+      if(body&&this.act('LOCAL_SURVEY',s.surveyBody('crew',port,body)).ok)return;
+      const ore=s.bodySurveys[port+'|belt'];
+      if(!body&&ore&&!ore.taken&&this.act('LOCAL_SAMPLE',s.surveyBody('collect',port,'belt')).ok)return;
+    }
     // Compare two weeks of payroll before taking another posting, even
     // when only the auxiliary is under a recovery order.
     if (this.style === 'careful' && s.debtRecovery.opened && s.comeback.jobs >= 3 && s.fleet.length) {

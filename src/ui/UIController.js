@@ -629,12 +629,14 @@ export default class UIController {
   }
 
   dispatch(action, arg, target) {
-    if(action==='map-inspect'||action==='map-target'){
+    if(action==='map-inspect'||action==='map-target'||action==='open-body'){
+      const body=action==='open-body'?arg.split('|')[1]:'port';
+      if(action==='open-body')arg=arg.split('|')[0];
       if(!chartable(this.renderedSession,arg))return;
       this.mapOverview=false;
       this.mapRegion=systemById[arg].region;
-      this.orbit=action==='map-inspect'?arg:null;
-      this.orbitTab='port';
+      this.orbit=action==='map-target'?null:arg;
+      this.orbitTab=body;
       this.chartLookup=null;
       this.mapSelection=arg;
       this.onAction('render');

@@ -358,6 +358,7 @@ const handlers = {
       commit(carrier === 'flagship' ? session.fleetCommandAction('sell-craft', id) : session.fleetDeckAction(carrier, 'sell-craft', id));
     }
   },
+  'body-flight': (token) => commit(session.surveyBody(...token.split('|'))),
   'survey-sweep': (id) => commit(session.sweepSurvey(id)),
   'survey-probe': (id) => commit(session.sweepSurvey(id, true)),
   'long-road': (arg) => { const [action, value] = String(arg).split('|'); commit(session.longRoadAction(action, value)); },

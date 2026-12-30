@@ -2777,7 +2777,7 @@ button.ops-row:hover {border-color:var(--accent)}
 .orbit-sky button{position:absolute;transform:translate(-50%,-50%);background:#080e20ee;border:1px solid #8ac5ff;color:white;border-radius:2px;min-height:36px;font:bold .94rem Consolas,monospace;padding:4px 10px;box-shadow:0 3px #070a15}
 .orbit-sky button[aria-pressed=true]{background:#ffc062;color:#13192b;border-color:#fff3bc}
 .orbit-sky button[data-arg="port"]{top:74%!important}
-.orbit-sky button[data-arg="world"]{top:34%!important}
+
 .orbit-sky button:active{transform:translate(-50%,-50%)}
 .orbit-readout{padding:.6rem;background:#14243b;font-size:.92rem;color:#d7e9ff}
 .orbit-readout span:first-child{color:#72ede1;font-weight:bold}
@@ -2817,3 +2817,18 @@ button.ops-row:hover {border-color:var(--accent)}
  .orbit-sky button[data-arg="ships"]{left:18%!important;top:75%!important}
  .orbit-sky button[data-arg="belt"]{left:80%!important}
 }
+
+.field-log,.field-panel{display:flex;gap:.6rem 1rem;flex-wrap:wrap;align-items:center}
+.field-log{padding:.5rem .65rem;color:#9dd8fa;background:#0e182e;justify-content:space-between;font-size:.9rem}
+.field-log details[open]{flex:1 1 100%}
+.field-log summary{cursor:pointer;color:#ffe399}
+.field-log details div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:5px;max-height:14rem;overflow:auto;margin-top:.5rem}
+.field-log small,.field-data small{display:block;color:#a8cdea}
+.field-photo{flex:1 1 310px;min-width:0;position:relative;background:#09142b;border:1px solid #446783}
+.field-scene{display:block;width:100%}
+.field-photo b{display:block;padding:.3rem .6rem;color:#aef4ff;font:bold .94rem/1.4 Consolas,monospace}
+.field-data{flex:1 1 310px;overflow-wrap:anywhere}
+.field-data .orbit-links{margin:.4rem 0}
+.landfall{background:#0c2736;border-left:3px solid #52d1bb;padding:.65rem .9rem;margin-top:.6rem}
+.field-data button:enabled,.landfall button:enabled{background:#143b50;border:1px solid #53cece;color:#dcfffa}
+.field-data button:enabled:hover,.landfall button:enabled:hover{background:#205b70}

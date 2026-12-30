@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.72)
+## 1. Where things stand (v3.7.73)
+
+[Local surveys](BODY-SURVEYS.md) connect orbital maps to finite ore and water deposits and the existing outpost, station and colony progression. Dedicated surface maps and delegated body surveys remain open.
 
 [Bridge navigation](NAVIGATION.md) now includes three map scales. Orbital scenery is illustrative. Future lore can define named bodies and their ownership before adding independently reachable moons or planets.
 

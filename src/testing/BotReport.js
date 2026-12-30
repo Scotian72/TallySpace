@@ -191,6 +191,8 @@ export function finalizeBotReport(report, session) {
   report.trainingCompleted = roster.reduce((sum, person) => sum + (person.career?.courses ?? 0), 0);
   report.endorsements = roster.reduce((sum, person) => sum + Object.values(person.career?.credentials ?? {}).filter(({ awarded }) => awarded).length, 0);
   report.maxCrewLevel = Math.max(0, ...roster.map(({ level }) => level));
+  report.bodySurveys=Object.keys(session.bodySurveys).length;
+  report.bodySamples=Object.values(session.bodySurveys).reduce((sum,r)=>sum+r.taken,0);
   report.uncharted = Object.fromEntries(Object.entries(session.uncharted.regions).map(([id, state]) => [id,
     { reached: state.charted, base: state.base, returned: state.returned, shortageDays: state.shortageDays, wreck: state.wreck }
   ]));

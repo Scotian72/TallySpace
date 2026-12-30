@@ -22972,6 +22972,120 @@ test('BX8 industrial bulk freight funds the parts supplier and respects the farm
 
 import { orbitalScene,atlasSky } from '../src/ui/WorldArt.js';
 import { chartable,neighbours,shipsAt,systemChart,chartIcons } from '../src/ui/SystemChart.js';
+import * as Orbital from '../src/engine/BodySurveys.js';
+import {fieldScene} from '../src/ui/WorldArt.js';
+import {OUTPOST_SITES as registry73} from '../src/data/frontierOutpost.js';
+
+function basin73(){
+  const g=newDerelictGame({seed:123,tiered:true,pacing:'long'});
+  g.ship.location='veil-basin';
+  g.uncharted.regions['cinder-veil'].charted=g.day;
+  for(const [k,n] of [['food',12],['water',12],['parts',4]])Trade.recoverCargo(g,k,n);
+  g.ship.fuel=g.getFuelCapacity();
+  g.company.cash=200000;
+  return g;
+}
+test('ORBS1 distinct stable targets and a single matched frontier site per registered approach',()=>{
+  const g=newDerelictGame({seed:123}),state=g.rng.state;
+  const kinds=new Set();
+  for(const p of systems){
+    const bodies=Orbital.bodies.map(b=>Orbital.geology(g,p,b));
+    assert.equal(bodies.filter(x=>x.ground).length,registry73[p.id]?1:0);
+    for(const geo of bodies){
+      if(geo.ground)assert.notEqual(geo.kind,'gas');
+      if(kinds.has(geo.kind))continue;
+      kinds.add(geo.kind);
+      const art=fieldScene(geo);
+      assert.match(art,/field-scene/);
+      assert.doesNotMatch(art,/undefined|NaN|Infinity/);
+      assert.equal(art,fieldScene(geo));
+    }
+  }
+  assert.equal(kinds.size,5);
+  assert.equal(g.rng.state,state);
+});
+test('ORBS2 fresh skiff scans three bodies, earns finite cargo and restores the log',()=>{
+  const g=newDerelictGame({seed:123,tiered:true,pacing:'long'}),p=g.ship.location,start=g.ship.fuel;
+  for(const b of Orbital.bodies)assert.ok(g.surveyBody('crew',p,b).ok);
+  assert.equal(g.ship.fuel,start-7);
+  assert.equal(g.day,4);
+  assert.equal(g.surveyBody('crew',p,'belt').ok,false);
+  assert.equal(g.surveyBody('collect',p,'belt').ok,true);
+  assert.equal(g.market.hold.ore.qty,12);
+  const h=GameSession.fromSave(g.toSave());
+  assert.deepEqual(Orbital.journal(h),Orbital.journal(g));
+  assert.equal(Orbital.inspect(h,p,'belt').remaining,13);
+  assert.deepEqual(Orbital.problems(h),[]);
+  const bad=g.toSave();
+  bad.bodySurveys[p+'|belt'].taken=-1;
+  bad.bodySurveys['bad|planet']=bad.bodySurveys[p+'|moon'];
+  assert.equal(Orbital.journal(GameSession.fromSave(bad)).length,2);
+  delete bad.bodySurveys;
+  assert.deepEqual(GameSession.fromSave(bad).bodySurveys,{});
+});
+test('ORBS3 no remote, hidden, in-flight, low sensor, missing probe or uncharted launches',()=>{
+  const g=newDerelictGame({seed:123}),p=g.ship.location,fuel=g.ship.fuel;
+  assert.equal(Orbital.inspect(g,'veil-basin','planet'),null);
+  for(const [op,port,b] of [['collect',p,'belt'],['probe',p,'planet'],['crew',p,'sun'],['crew','new-canaan','moon'],['crew','__proto__','moon']])
+    assert.equal(g.surveyBody(op,port,b).ok,false);
+  g.ship.travelPlan={from:p,to:'new-canaan',daysRemaining:1,totalDays:2};
+  assert.equal(g.surveyBody('crew',p,'moon').ok,false);
+  g.ship.travelPlan=null;
+  g.ship.laidUp=true;
+  assert.equal(g.surveyBody('crew',p,'moon').ok,false);
+  g.ship.laidUp=false;
+  g.ship.compartments.sensors=40;
+  assert.equal(g.surveyBody('crew',p,'moon').ok,false);
+  assert.equal(g.ship.fuel,fuel);
+  g.ship.ordnance.probes=1;
+  assert.ok(g.surveyBody('probe',p,'moon').ok);
+  assert.equal(g.ship.ordnance.probes,0);
+  assert.equal(g.ship.fuel,fuel-1);
+  assert.equal(g.day,2);
+});
+test('ORBS4 collection respects hold space, depletion and repeated clicks',()=>{
+  const g=newDerelictGame({seed:123,tiered:true}),p=g.ship.location;
+  assert.ok(g.surveyBody('crew',p,'planet').ok);
+  const left=Orbital.inspect(g,p,'planet').remaining;
+  Trade.recoverCargo(g,'ore',Trade.holdFree(g)-2);
+  assert.ok(g.surveyBody('collect',p,'planet').ok);
+  assert.equal(Orbital.inspect(g,p,'planet').remaining,left-2);
+  assert.equal(g.surveyBody('collect',p,'planet').ok,false);
+  Trade.consumeCargo(g,'ore',11);
+  assert.ok(g.surveyBody('collect',p,'planet').ok);
+  assert.equal(Orbital.inspect(g,p,'planet').remaining,0);
+  assert.equal(g.surveyBody('collect',p,'planet').ok,false);
+});
+test('ORBS5 paid claim requires instruments, protects fuel home and persists as an outpost project',()=>{
+  const g=basin73(),p=g.ship.location,act=op=>g.surveyBody(op,p,'planet').ok;
+  assert.equal(act('certify'),false);
+  const fuel=g.ship.fuel;
+  g.ship.fuel=g.getTerritoryView().active.home.fuel;
+  assert.equal(act('crew'),false);
+  g.ship.fuel=fuel;
+  assert.ok(act('crew'));
+  assert.equal(g.outpostAction('file',p).ok,false);
+  const n=g.market.hold.parts.qty;
+  assert.ok(act('certify'));
+  assert.equal(g.market.hold.parts.qty,n-1);
+  assert.equal(act('certify'),false);
+  const cash=g.company.cash;
+  assert.ok(g.outpostAction('file',p).ok);
+  assert.equal(g.company.cash,cash-6500);
+  assert.ok(Orbital.inspect(GameSession.fromSave(g.toSave()),p,'planet').owned);
+});
+test('ORBS6 a rival claim prevails over a local resource survey',()=>{
+  const g=basin73(),p=g.ship.location;
+  assert.ok(g.surveyBody('crew',p,'planet').ok);
+  g.outposts.races[p].due=g.day+1;
+  g.advanceDay();
+  assert.ok(g.outposts.races[p].claimed);
+  assert.equal(g.surveyBody('certify',p,'planet').ok,false);
+  const html=systemChart(g,systemById[p],'planet',profileEscape,false,false,{lane:()=>null});
+  assert.match(html,/Held by/);
+  assert.doesNotMatch(html,/File claim/);
+});
+
 test('ORBT1 charts have stable pixel art, valid data and no simulation RNG draws',()=>{
   const s=newDerelictGame({tiered:true,seed:123}),random=s.rng.state;
   const world={lane:()=>null};

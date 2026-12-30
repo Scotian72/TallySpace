@@ -224,7 +224,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
       game.generateRecruitmentPool();
     }
     const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact, territory, mining: miningWatch ? null : mining,
-      demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseOutpost: outpost, exerciseYard, exerciseStation: station, exerciseColony: colony,
+      demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseBodies: process.env.BOT_BODIES==='1', exerciseOutpost: outpost, exerciseYard, exerciseStation: station, exerciseColony: colony,
       exerciseColonyTrade: colonyTrade,
       exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier), exerciseAcademy:process.env.BOT_ACADEMY==='1', exerciseFamily:process.env.BOT_FAMILY==='1', exercisePursuit:process.env.BOT_PURSUIT==='1', exerciseRecon:process.env.BOT_RECON==='1', exerciseSecurity:process.env.BOT_SECURITY==='1', exerciseMail:process.env.BOT_MAIL==='1', exerciseForge:process.env.BOT_FORGE==='1', releaseOffers:process.env.BOT_RELEASE_OFFERS==='1', exerciseFleetRadio: carrierCommand, ignoreWreck });
     const r = bot.run(days);
@@ -243,6 +243,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
     if(r.security.copies||process.env.BOT_SECURITY==='1')console.log('  Security',JSON.stringify(r.security));
     if(r.mail.delivered||process.env.BOT_MAIL==='1')console.log('  Mail',JSON.stringify(r.mail));
     if(r.ownership.share!==100||r.ownership.handovers||r.ownership.divisions)console.log('  Ownership',JSON.stringify(r.ownership));
+    if(r.bodySurveys)console.log('  Orbital surveys',r.bodySurveys,'· samples recovered',r.bodySamples);
     if(r.forge.breakawayShips||r.forge.shipsBought)console.log('  Breakaway hulls · active',r.forge.breakawayShips,'purchased',r.forge.shipsBought,'sold',r.forge.shipsSold,'return fees',r.forge.returnFees,'exclusive wins',r.forge.exclusives);
     if(r.forge.started||process.env.BOT_FORGE==='1')console.log('  Forge',JSON.stringify(r.forge));
     if(Object.values(r.responses).some(Boolean))console.log('  Requests',JSON.stringify(r.responses));

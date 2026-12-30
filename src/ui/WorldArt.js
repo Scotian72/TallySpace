@@ -1,3 +1,5 @@
+import { systemById } from '../data/systems.js';
+import { giant } from '../engine/BodySurveys.js';
 // Original pixel scenery. Chart decoration is independent of navigation and of the
 // campaign RNG. Only stable geographic keys select the art for a given place.
 import { hashString } from '../engine/Appearance.js';
@@ -653,13 +655,16 @@ function platform(p){
   return '<g transform="translate(168 113)">'+svg+flush()+'</g>';
 }
 
+function orbitTone(p,{key,seed}){
+  return p.id==='new-canaan'?0:key==='farm'?3:key==='yard'?1:(toneFor(p.region)+seed%5)%6;
+}
 export function orbitalScene(p){
   const cache='orbit:'+p.id;
   if(scenes.has(cache))return scenes.get(cache);
   const {seed,key}=portStyle(p),rng=dice(seed);
-  const gas=key==='yard'||key==='farm'||seed%3===1;
+  const gas=giant(p);
   const r=45+rng(11),x=286,y=76;
-  const tone=p.id==='new-canaan'?0:key==='farm'?3:key==='yard'?1:(toneFor(p.region)+seed%5)%6;
+  const tone=orbitTone(p,{key,seed});
   let art='<defs><radialGradient id="solar-flare"><stop stop-color="#fff3bd"/><stop offset=".32" stop-color="#ff8c34"/><stop offset=".55" stop-color="#ff582b" stop-opacity=".3"/><stop offset="1" stop-color="#ff582b" stop-opacity="0"/></radialGradient></defs>';
   art+='<rect width="360" height="196" fill="#070d21"/>';
   art+=dust(seed,360,196,['#0d1935','#142647','#1e335d','#294571','#365781','#4c6a93','#7189a7'])+stars(seed,360,196);
@@ -683,4 +688,103 @@ export function orbitalScene(p){
   if(recent.length>=4)scenes.delete(recent[0]);
   scenes.set(cache,scene);
   return scene;
+}
+
+// Field camera. Use a separate geographic seed so panning never rolls encounters.
+const fieldFrames=new Map();
+export function fieldScene(g){
+  if(fieldFrames.has(g.seed))return fieldFrames.get(g.seed);
+  const {seed,kind}=g, rand=dice(seed),{dot,flush}=pixels();
+  const ice=g.good==='water',space=kind==='belt'||kind==='gas';
+  const palette=ice?['#0a1634','#1b3057','#244c83','#3a8cae','#83e3e9','#efffff']:
+    kind==='crater'?['#0c1129','#262140','#564468','#9b7895','#e3b09a','#ffebc6']:
+    ['#170f28','#391d3b','#772e42','#c04a39','#ff9851','#fff2ae'];
+  const cx=kind==='gas'?274:208+rand(63),cy=28+rand(10);
+  let art='<svg class="field-scene" viewBox="0 0 320 94" aria-hidden="true" shape-rendering="crispEdges">';
+  dot('#060d21',0,0,320,94);
+  art+=flush();
+  if(space){
+    art+=dust(seed,320,94,['#0e1531','#1a2349','#272c5b','#493568','#874761','#d07b69','#ffbb8b']);
+  }else{
+    for(let i=0;i<5;i++){
+      const y=[0,16,32,43,52][i];
+      dot(palette[i],0,y,320,94-y);
+      for(let j=0;j<28;j++)dot(palette[i],rand(320),y-rand(5),6+rand(42));
+    }
+    art+=flush();
+  }
+  art+=stars(seed,320,space?94:38);
+  const r=kind==='gas'?86:space?26:16+rand(11);
+  const p=systemById[g.port],rings=space?giant(p):seed%3===1;
+  if(rings)art+=ring(cx,cy,r+24,false);
+  art+=globe(cx,cy,r,seed,rings?'giant':space?'ocean':'moon',spheres[space?orbitTone(p,portStyle(p)):ice?1:0]);
+  if(rings)art+=ring(cx,cy,r+24,true);
+  if(kind==='gas'){
+    for(let i=0;i<110;i++){
+      const x=rand(320),y=85-x*.135+rand(10);
+      dot(palette[2+rand(4)],x,y,1+rand(6));
+    }
+    art+=flush();
+    for(let i=0;i<15;i++){
+      const x=rand(320),y=85-Math.floor(x*.135)+rand(9),h=2+rand(6);
+      for(let k=-h;k<=h;k++){
+        const w=Math.floor((h-Math.abs(k))*.8)+2;
+        dot(palette[k<0?4:2],x-w,y+k,w*2);
+        dot(palette[k<0?5:3],x-w,y+k,w);
+      }
+    }
+  }else if(space){
+    // A receding stream of ice boulders or broken ore-bearing rock.
+    for(let i=0;i<111;i++){
+      const x=rand(320),y=55+(x-150)*.18+rand(24)-12;
+      dot(palette[2+rand(4)],x,y,1+rand(3),1+rand(2));
+    }
+    art+=flush();
+    for(let i=0;i<22;i++){
+      const x=rand(320),y=Math.round(55+(x-150)*.18)+rand(24)-12;
+      art+=rock(x,y,2+rand(6),seed+i);
+    }
+    art+=rock(20,78,31,seed)+rock(295,92,27,seed+1)+rock(168,72,15,seed+4);
+    for(let i=0;i<23;i++)dot(palette[4+rand(2)],151+rand(16),63+rand(9),1+rand(4),2);
+  }else{
+    // Layered horizon with lit faces, broken ledges and foreground scree.
+    for(let layer=0;layer<3;layer++){
+      const phase=rand(90),step=layer===2?2:1;
+      let noise=0;
+      for(let x=0;x<320;x+=step){
+        const u=x+phase;
+        noise=noise*.87+rand(5)-2;
+        const h=layer===2?7:21;
+        const y=Math.round(54+layer*14+noise*.65-h*Math.abs(Math.cos(u/29))*(.75+.24*Math.sin(u/8))+
+          5*Math.sin(u/15)+3*Math.cos(u/6));
+        const face=Math.sin(u/4)+Math.sin(u/14)>.4;
+        dot(palette[2-layer],x,y,step,95-y);
+        dot(palette[3-layer],x,y,step,face?5+rand(11):rand(4));
+        dot(palette[face?5:4],x,y,step,face?1+rand(3):rand(2));
+      }
+      art+=flush();
+      if(layer===1){
+        dot(palette[2],0,67,320,27);
+        for(let j=0;j<153;j++)dot(palette[1+rand(4)],rand(320),67+rand(19),3+rand(21));
+        art+=flush();
+      }
+    }
+    for(let j=0;j<34;j++){
+      const x=rand(320),y=89+rand(6),h=2+rand(7);
+      dot(palette[1],x,y-h,4,h);
+      dot(palette[3],x,y-h,2,h-1);
+      dot(palette[4],x,y-h,3);
+    }
+  }
+  art+=flush();
+  // Twin-boom survey launch and a scanning beam.
+  art+='<path fill="#64fffa" opacity=".25" d="M90 39L155 68H181Z"/>'+
+    '<g transform="translate(85 34)"><path fill="#090f25" d="M-21 -10h15v3H9v3h7v4h6v6H9v4h-20v-3h-10z"/>'+
+    '<path fill="#9daed0" d="M-19 -8h11v5h-11zM-18 2h24v6h-17v-3h-7zM-7 -5H8v3h6v4H-7z"/>'+
+    '<path fill="#fef7d2" d="M-18 -8h9v2h-9zM-6 -5H7v2H-6zM-15 2H6v2h-21z"/>'+
+    '<path fill="#fe833b" d="M-20 -6h5v3h-5zM-14 4h6v3h-6zM2 -3h3v5H2z"/>'+
+    '<path fill="#65ffff" d="M-32 -6h11v2h-11zM-26 3h7v2h-7zM7 -2h6v3H7zM15 2h5v2h-5z"/></g></svg>';
+  if(fieldFrames.size>=15)fieldFrames.delete(fieldFrames.keys().next().value);
+  fieldFrames.set(seed,art);
+  return art;
 }
