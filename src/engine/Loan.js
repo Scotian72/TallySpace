@@ -1,4 +1,4 @@
-// The ship loan ("note") from Canaan Mutual: a standard amortized loan with
+// The ship loan ("note") from the Forge: a standard amortized loan with
 // weekly payments. Interest accrues weekly on the remaining balance.
 import { LOAN_TERM_WEEKS } from '../data/rules.js';
 
@@ -26,7 +26,7 @@ export function amortizedWeeklyPayment(principal, apr, weeks = LOAN_TERM_WEEKS) 
 
 export function createLoan({ principal, apr, startDay = 1 }) {
   return {
-    lender: 'Canaan Mutual',
+    lender: 'The Forge',
     principal,
     balance: principal,
     apr,

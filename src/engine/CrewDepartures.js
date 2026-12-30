@@ -12,6 +12,7 @@ import { careerAge, enrollCareer, retirementDue } from './Campaign.js';
 import { rivalNotice, placeEmployee } from './Employment.js';
 
 const reasons = {
+  founder: { label: 'Founded a shipping company', wait: 1 },
   rival: { label: 'Accepted a competing offer', wait: 5 },
   released: { label: 'Released with severance', wait: 5 },
   sale: { label: 'Laid off when their ship was sold', wait: 5 },
@@ -76,6 +77,7 @@ export function recordDeparture(s, person, ship, reason) {
   identifyCrew(s, person);
   recordPosting(s, person, ship, reasons[reason].label + ' at ' + place.short);
   person.setCaptainStatus(false);
+  if(person.forgeAccount)delete person.forgeAccount.filed;
   delete person.request;
   delete person.objection;
   delete person.dismissAtBerth;
@@ -131,7 +133,7 @@ function findWork(s, record) {
 
 export function advanceDepartures(s) {
   for (const record of s.crewDepartures.cases) {
-    if (!record.person || record.outcome === 'retired') continue;
+    if (!record.person || record.outcome === 'retired'||record.outcome==='owner') continue;
     if (s.campaignPace === 'long') {
       enrollCareer(record.person, record.day);
       const { retirement } = careerAge(s, record.person);
@@ -172,6 +174,7 @@ export function departuresView(s) {
 
 export function rehireCrew(s, id, target, sign) {
   const record = s.crewDepartures.cases.find((item) => item.id === id);
+  if(record?.outcome==='owner')return s.say('They command their own company now. See the Forge.',false);
   if (!record?.person) return s.say('There is no active contact for that former crew member.', false);
   if (record.outcome === 'retired') return s.say(record.name + ' retired from active service.', false);
   if (!record.willing) return s.say(record.name + ' declined a return to your company.', false);
@@ -216,7 +219,7 @@ export function loadDepartures(raw, day, toCrew) {
       || !Object.hasOwn(systemById, record.port) || !reasonsInclude(record.reason) || !validDay(record.day, day)
       || typeof record.name !== 'string' || !record.name || record.opens !== record.day + reasons[record.reason].wait
       || record.closes !== record.opens + berthWindow) continue;
-    const outcome = ['returned', 'placed', 'moved', 'retired'].includes(record.outcome) ? record.outcome : null;
+    const outcome = ['returned', 'placed', 'moved', 'retired','owner'].includes(record.outcome) ? record.outcome : null;
     if (!outcome && (record.person?.name !== record.name || record.person.isFounder || record.person.isPartner && record.reason !== 'rescued')) continue;
     if (outcome && (!validDay(record.settled, day) || record.settled < record.day)) continue;
     const person = outcome !== 'returned' && record.person?.name === record.name && !record.person.isFounder && (!record.person.isPartner || record.reason === 'rescued')

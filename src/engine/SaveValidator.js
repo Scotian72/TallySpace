@@ -23,6 +23,7 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // Deep copy that drops keys able to tamper with object prototypes.
+import { restoreAccount } from '../data/forge.js';
 export function sanitize(raw) {
   return JSON.parse(JSON.stringify(raw), (key, value) => (FORBIDDEN_KEYS.has(key) ? undefined : value));
 }
@@ -227,6 +228,7 @@ function validateDerelict(data, repairs) {
 // Officer posts, written characters and company perks (v2.7). Saves from
 // before v2.7 have none of these and load with empty ones.
 function cleanPerson(c) {
+  restoreAccount(c);
   // Before v2.7 the founder, companions and deckhands had no tactical skill.
   const a = c.attributes;
   a.tactical = isNum(a.tactical) ? clamp(Math.round(a.tactical), 1, 100) : clamp(Math.round(((a.command ?? 50) + (a.navigation ?? 50)) / 2) - 5, 1, 100);

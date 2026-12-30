@@ -354,7 +354,7 @@ export function act(s, action, id) {
     if (previous.deferral) loan.deferral = previous.deferral;
     for (const k of ['strikes','paymentsMade','paidTotal','missedPayments','interestTotal','onTimeStreak']) loan[k] = previous[k];
     s.loan = loan;
-    note(s,'Canaan Mutual financed ' + money(v.balance) + ' including previous principal. Weekly bill ' + money(v.weekly) + '.');
+    note(s,'The Forge financed ' + money(v.balance) + ' including previous principal. Weekly bill ' + money(v.weekly) + '.');
   }
   return install(s,action==='rent');
 }

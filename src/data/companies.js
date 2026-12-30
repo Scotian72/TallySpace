@@ -27,7 +27,7 @@ export const COMPANIES = [
   firm('coldstock-yards', 'Coldstock Ice Yards', 'local', 'Water and provisions', 'coldstock', ['longward'], ['Mining', 'Prospecting', 'Freight']),
   firm('vigil-foundry', 'Vigil Foundry Supply', 'local', 'Metals and fabrication', 'vigil-foundry', ['red-verge'], ['Mining', 'Prospecting', 'Freight']),
   firm('reed-clinic', buyer('tessara'), 'local', 'Healthcare', 'reed-chambers', ['tessaran-roads'], ['Emergency Delivery', 'Passenger', 'Freight']),
-  firm('canaan-mutual', 'Canaan Mutual', 'regional', 'Ship finance', 'new-canaan', ['reach']),
+  firm('canaan-mutual', 'The Forge', 'regional', 'Ship finance', 'new-canaan', ['reach']),
   firm('marrow', RIVAL.full, 'regional', 'Freight and haulage', RIVAL.home, ['reach']),
   firm('vesta-farm', buyer('vesta'), 'regional', 'Agriculture and farm supply', 'vesta-ring', ['reach'], ['Freight', 'Passenger', 'Emergency Delivery']),
   firm('windlass', 'Windlass Freight', 'regional', 'Industrial logistics', 'windlass-gate', ['cinder-belt'], ['Freight', 'Escort']),

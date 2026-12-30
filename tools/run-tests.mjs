@@ -15708,6 +15708,204 @@ import { portDeparture } from '../src/engine/CrewDepartures.js';
 
 import * as Life from '../src/engine/CrewLife.js';
 import * as Requests from '../src/engine/CrewRequests.js';
+import * as Forge from '../src/engine/Forge.js';
+import { FORGE } from '../src/data/forge.js';
+import { payBackWages as repayCrew } from '../src/engine/WageArrears.js';
+function forgeSetup(){
+  const s=newTestGame();
+  s.company.cash=350000;
+  const c=s.company.crew[1];
+  for(let d=1;d<=350;d++){
+    s.day=d;
+    payCurrentWages(s,[{person:c,wage:500}]);
+  }
+  s.day=364;
+  Employment.labourDay(s);
+  c.life.aim='command';
+  Forge.day(s);
+  assert.equal(Forge.applications(s).length,1);
+  return s;
+}
+function startForge(invest=true){
+  const s=forgeSetup();
+  const a=Forge.applications(s)[0];
+  assert.ok(s.forgeAction(invest?'back':'release',a.key).ok);
+  for(let i=0;i<2;i++){s.day++;Forge.day(s);}
+  assert.ok(s.forge.firms[0].offer);
+  return roundTrip(s);
+}
+test('XZ1 Forge savings reflect actual paid wages, partial payroll, arrears and no double credit',()=>{
+  const s=newTestGame(),c=s.company.crew[1];
+  s.company.cash=19;
+  payCurrentWages(s,[{person:c,wage:100}]);
+  assert.equal(c.forgeAccount.saved,4);
+  assert.equal(c.wageArrears.owed,81);
+  s.company.cash=200;
+  repayCrew(s,100);
+  repayCrew(s,100);
+  assert.deepEqual(c.forgeAccount,{paid:100,saved:25,used:0,days:1,last:1});
+  assert.deepEqual(roundTrip(s).company.crew[1].forgeAccount,c.forgeAccount);
+});
+
+test('XZ2 a paid hand buys a financed ship and becomes an owner with the same identity, once',()=>{
+  const g=forgeSetup();
+  const s=roundTrip(g);
+  const [a]=Forge.applications(s),cash=s.company.cash;
+  assert.equal(a.saved,43750);
+  assert.ok(s.forgeAction('back',a.key).ok);
+  const f=s.forge.firms[0];
+  assert.equal(s.company.cash,cash-a.stake);
+  assert.equal(f.share,25);
+  assert.equal(f.debt+a.down,f.price);
+  assert.equal(Forge.capital(s),FORGE.loanFund-f.debt);
+  assert.equal(a.c.forgeAccount.saved,43750-a.capital+a.stake);
+  assert.ok(!s.company.crew.includes(a.c));
+  assert.equal(s.crewDepartures.cases[0].person,a.c);
+  assert.ok(!s.rehireCrew(f.id,'flagship').ok);
+  assert.ok(!s.forgeAction('back',a.key).ok);
+  assert.deepEqual(roundTrip(s).forge,s.forge);
+  assert.deepEqual(Forge.problems(s),[]);
+});
+
+test('XZ3 the owner can launch independently after notice, then sell new shares at a current price',()=>{
+  const s=forgeSetup(),[a]=Forge.applications(s);
+  s.day=a.due-1;Forge.day(s);
+  assert.equal(s.forge.firms.length,0);
+  s.day++;Forge.day(s);
+  const [{f,price}]=Forge.view(s).firms;
+  assert.equal(f.share,0);
+  const cash=f.cash;
+  assert.ok(!s.forgeAction('invest',f.id+'|1').ok);
+  assert.ok(s.forgeAction('invest',f.id+'|'+price).ok);
+  assert.equal(f.cash,cash+price);
+  assert.equal(f.share,25);
+  assert.ok(!s.forgeAction('invest',f.id+'|'+price).ok);
+  assert.deepEqual(Forge.problems(roundTrip(s)),[]);
+});
+
+test('XZ4 contract, travel, short staffing and insufficient cash each prevent a launch',()=>{
+  const s=forgeSetup(),[a]=Forge.applications(s);
+  a.c.employment={end:s.day+365};
+  assert.ok(!s.forgeAction('back',a.key).ok);
+  delete a.c.employment;
+  s.ship.travelPlan={to:'arclight-yard'};
+  assert.ok(!s.forgeAction('back',a.key).ok);
+  s.ship.travelPlan=null;
+  const other=s.company.crew.pop();
+  assert.ok(!s.forgeAction('back',a.key).ok);
+  s.company.crew.push(other);
+  s.company.cash=a.stake-1;
+  assert.ok(!s.forgeAction('back',a.key).ok);
+  assert.equal(s.company.crew.length,4);
+  assert.equal(s.forge.firms.length,0);
+});
+
+test('XZ5 hiring reserves the buyer budget and loads real stock, with profit or loss across reloads',()=>{
+  const cases=new Set();
+  for(let seed=1;seed<30&&cases.size<2;seed++){
+    let s=startForge();
+    s.rng.seed=seed;
+    let f=s.forge.firms[0];
+    const q=f.offer,key=f.id+'|'+q.id;
+    const cash=s.company.cash,stock=s.market.stations[q.origin][q.good].stock;
+    const buyer=s.boardFunding(q).cash;
+    assert.ok(s.forgeAction('hire',key).ok);
+    assert.equal(s.boardFunding(q).cash,buyer-q.payout);
+    assert.equal(s.company.cash,cash-q.fee);
+    assert.equal(s.market.stations[q.origin][q.good].stock,stock-q.cargoUnits);
+    assert.ok(!s.forgeAction('hire',key).ok);
+    assert.ok(!s.acceptContract(q.id).ok);
+    assert.ok(!s.ship.travelPlan);
+    s=roundTrip(s);f=s.forge.firms[0];
+    const dest=s.market.stations[q.destination][q.good].stock;
+    assert.ok(f.run.hire);
+    while(f.run){s.day++;Forge.day(s);}
+    cases.add(f.won);
+    assert.equal(s.market.stations[q.destination][q.good].stock,dest+q.cargoUnits*f.won);
+    assert.equal(f.brokerNet,q.payout*f.won-q.fee);
+    assert.equal(s.company.cash,cash+f.brokerNet);
+    assert.deepEqual(Forge.problems(s),[]);
+  }
+  assert.equal(cases.size,2);
+});
+
+test('XZ6 a direct bid launches the flagship and excludes the other carrier',()=>{
+  let s=startForge();
+  const f=s.forge.firms[0],q=f.offer;
+  const price=Forge.tender(s,q.id).payout;
+  const source=s.market.stations[q.origin][q.good].stock;
+  assert.ok(s.forgeAction('bid',f.id+'|'+q.id).ok);
+  assert.equal(s.ship.activeContract.id,q.id);
+  assert.equal(s.ship.activeContract.boardHold,price);
+  assert.equal(f.beaten,1);
+  assert.equal(s.market.stations[q.origin][q.good].stock,source-q.cargoUnits);
+  assert.ok(!s.forgeAction('hire',f.id+'|'+q.id).ok);
+  s=roundTrip(s);
+  assert.equal(s.ship.activeContract.id,q.id);
+  const integer=s.rng.int.bind(s.rng);
+  s.ship.travelPlan.points.forEach(p=>p.truth='quiet');
+  s.rng.int=(min,max)=>min===1&&max===100?1:integer(min,max);
+  play(s,s.ship.travelPlan.daysRemaining);
+  assert.ok(s.forge.events.some(e=>e.message.includes('Your Forge shipment delivered '+q.cargoUnits)));
+  assert.ok(!s.ship.activeContract);
+});
+
+test('XZ7 direct carrier work wins the ignored offer and the player gets no brokerage receipt',()=>{
+  const s=startForge(false),f=s.forge.firms[0],q=f.offer,cash=s.company.cash;
+  while(s.day<q.expiryDay){s.day++;Forge.day(s);}
+  assert.equal(f.offer,null);
+  assert.equal(f.run.id,q.id);
+  assert.equal(f.run.hire,false);
+  assert.equal(s.company.cash,cash);
+  assert.equal(f.brokered,0);
+});
+
+test('XZ8 a dry freight fund or empty dock refuses a subcontract before touching cash',()=>{
+  for(const dry of [false,true]){
+    const s=startForge(),f=s.forge.firms[0],q=f.offer,cash=s.company.cash;
+    if(dry)s.boardFunds[s.boardFunding(q).key]={balance:1,day:s.day};
+    else s.market.stations[q.origin][q.good].stock=0;
+    assert.ok(!s.forgeAction('hire',f.id+'|'+q.id).ok);
+    assert.equal(s.company.cash,cash);
+    assert.ok(!f.run);
+  }
+});
+
+test('XZ9 dividends come from profits, loan repayments replenish the fund, missed bills can end the firm',()=>{
+  const s=startForge(),f=s.forge.firms[0];
+  assert.ok(s.forgeAction('hire',f.id+'|'+f.offer.id).ok);
+  const before=Forge.capital(s);
+  while(s.day<f.opened+28){s.day++;Forge.day(s);}
+  assert.ok(f.financing>0&&Forge.capital(s)>before);
+  assert.ok(f.dividends>0&&f.dividends<=f.distributions/4);
+  assert.equal(roundTrip(s).crewDepartures.cases[0].person.forgeAccount.draws,f.distributions-f.dividends);
+  assert.deepEqual(Forge.problems(s),[]);
+  const failed=startForge(),b=failed.forge.firms[0];
+  for(const station of Object.values(failed.market.stations))for(const good of FORGE.cargo)station[good].stock=0;
+  for(let i=0;i<160&&!b.closed;i++){failed.day++;Forge.day(failed);}
+  assert.ok(b.closed&&b.dividends===0);
+  assert.ok(Forge.capital(failed)<FORGE.loanFund);
+  const loaded=roundTrip(failed);
+  assert.equal(loaded.crewDepartures.cases[0].outcome,'moved');
+  assert.deepEqual(Forge.problems(loaded),[]);
+});
+
+test('XZ10 migrate old loan names, keep debt-free starts and reject corrupt savings and duplicate firms',()=>{
+  const g=startForge(),snap=g.toSave();
+  snap.loan.lender='Canaan Mutual';
+  snap.forge.firms.push(snap.forge.firms[0]);
+  snap.company.crew[1].forgeAccount={paid:1,saved:9000};
+  const loaded=GameSession.fromSave(snap);
+  assert.equal(loaded.loan.lender,'The Forge');
+  assert.equal(loaded.forge.firms.length,1);
+  assert.ok(!loaded.company.crew[1].forgeAccount);
+  const legacy=newTestGame().toSave();
+  delete legacy.forge;
+  assert.deepEqual(GameSession.fromSave(legacy).forge,{firms:[],events:[]});
+  const start=newDerelictGame({seed:14});
+  assert.equal(roundTrip(start).loan.lender,start.loan.lender);
+});
+
 function requestGame(fleet=false,aim='home'){
   const g=fleet?newFleetCommandGame({shipCount:2,hulls:['mule']}):newTestGame();
   g.day=28;

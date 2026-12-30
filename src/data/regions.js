@@ -12,7 +12,7 @@ export const REGIONS = {
     short: 'The Reach',
     atlas: [8, 49],
     payMult: 1,
-    blurb: 'Six stations on eight lanes. Canaan Mutual\'s home ground, Marrow Line\'s too.',
+    blurb: 'Six stations on eight lanes. The Forge\'s home ground, Marrow Line\'s too.',
     description: 'A safe hub at New Canaan, a busy gate at Kejik, cheap repairs at Arclight and a frontier that gets rougher the further east you fly.',
     nebula: ['#7c3aed', '#0ea5e9']
   },

@@ -1,5 +1,5 @@
 // The shipyard: a used-ship market at each yard station, custom builds, trade-ins and
-// ship financing. Rules (Canaan Mutual's terms):
+// ship financing. Rules (The Forge's terms):
 //   - You trade your current ship in. Its value first pays off what you still
 //     owe on it; whatever is left over (equity) counts toward the new ship.
 //   - The bank wants 10% of the price up front, in cash or equity, and won't

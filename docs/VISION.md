@@ -217,6 +217,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.7.13 | Keeping command | Idle formations can release a flagship. Captains budget for yard time. Owners can see the cash risk of a failed job. |
 | v3.7.14 | A captain ashore | A surviving founder can work for another company, rent a skiff or rebuild on credit. Debt, lost crew and reputation carry forward. |
 | v3.7.15 | Impoundment | A founder can earn a salary while customs holds the ship. Reinstatement and surrender carry different costs into the next voyage. |
+| v3.7.41 | The Forge | A former hand can own a ship, win your business, share the profits or beat you to a shipment. |
 | v3.7.40 | Crew requests | Decide who gets the next berth, time with family or safer work. Keep the consequences in each person’s file. |
 | v3.7.39 | Crew life | Help people pursue ambitions, recruit relatives and decide who to keep when a friend at another company calls. |
 | v3.7.38 | Labour market | Negotiate pay, retain a specialist or let a rival hire them, and recruit staff from other carriers. |

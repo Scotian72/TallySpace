@@ -26,6 +26,10 @@ export function createBotReport(seed, daysRequested, session) {
 }
 
 export function finalizeBotReport(report, session) {
+  const firms=session.forge.firms;
+  report.forge={started:firms.length,closed:firms.filter(f=>f.closed).length};
+  for(const k of ['invested','dividends','won','lost','brokered','brokerNet'])
+    report.forge[k]=firms.reduce((sum,f)=>sum+f[k],0);
   const { company, ship } = session;
   report.finalCash = company.cash;
   report.finalFuel = ship.fuel;

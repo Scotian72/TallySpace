@@ -92,7 +92,7 @@ export function createGameFromSetup({
       ...(career ? { specialty } : {}) },
     startupLogMessages: [
       `${company.name} registered at ${systemsById[port].name} with ${formatTallies(company.cash)} in the account.`,
-      `Canaan Mutual financed the ${ship.name}: ${formatTallies(principal)} at ${(diff.apr * 100).toFixed(0)}% APR, ${formatTallies(loan.weeklyPayment)} due every 7 days from day ${loan.nextDueDay}.`,
+      `The Forge financed the ${ship.name}: ${formatTallies(principal)} at ${(diff.apr * 100).toFixed(0)}% APR, ${formatTallies(loan.weeklyPayment)} due every 7 days from day ${loan.nextDueDay}.`,
       `Captain ${founder.name} took command (${archetype.name}, ${commandStyle}).`,
       ...(career ? [`${career.office} commissions are open at the local Contract Centre.`] : [])
     ]

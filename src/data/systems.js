@@ -17,7 +17,7 @@ const core = [
     yard: true,
     region: 'reach',
     contractBias: 'Freight',
-    description: 'Safe hub with reliable docks, steady recruitment, and low-risk contracts. Your bank, Canaan Mutual, keeps an office on the concourse.',
+    description: 'Safe hub with reliable docks, steady recruitment, and low-risk contracts. Your bank, The Forge, keeps an office on the concourse.',
     connectedSystems: ['kejik-gate', 'arclight-yard', 'vesta-ring']
   },
   {

@@ -1,3 +1,4 @@
+import { deposit } from '../data/forge.js';
 import { REQUEST_RULES as rules } from '../data/crewLife.js';
 import { focusAccepts } from '../data/companyWork.js';
 import { POSTS } from '../data/officers.js';
@@ -273,6 +274,7 @@ export function answer(s,key,action,release){
       if(s.company.cash<bonus)return s.say('Insufficient funds for hazard pay.',false);
       s.company.cash-=bonus;
       s.trackFinance({wages:bonus});
+      deposit(c,bonus,s.day);
       s.log('Hazard pay · '+money(bonus)+' to '+c.name);
     }else if(action!=='insist'||firm)return s.say('Choose safer duty or offer hazard pay.',false);
   }else if(action==='later'&&!q.delayed){

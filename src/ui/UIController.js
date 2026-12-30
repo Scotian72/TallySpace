@@ -27,6 +27,8 @@ import { towCapacity } from '../engine/TugOperations.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { DEPARTMENTS, suitability } from '../engine/Professions.js';
 import { dossier, captainPlan, summary as crewSpecialty, profileLink as crewFileLink } from './Dossier.js';
+import { newApplication } from '../engine/Forge.js';
+import { forgeDesk } from './ForgeDesk.js';
 import { requestDesk, requestBanner, riskNote } from './RequestDesk.js';
 import { payDesk, updateQuote } from './PayDesk.js';
 import { negotiations } from '../engine/Employment.js';
@@ -799,14 +801,14 @@ export default class UIController {
       if (this.el('modal-root').hidden) this.stationDeck.focus();
       return;
     }
-    if(action==='crew-request'||action==='leave-pickup'){
+    if(action==='forge'||action==='crew-request'||action==='leave-pickup'){
       this.onAction(action,{key:arg,choice:target.dataset.choice});
       return;
     }
     if (action === 'crew-section' || action === 'hq-personnel') {
       if (action === 'hq-personnel') this.showTab('crew');
       const section = this.el(arg);
-      if (arg === 'personnel-panel' && section) section.open = true;
+      if (['personnel-panel','forge-desk'].includes(arg) && section) section.open = true;
       if (section?.tagName === 'DETAILS') section.querySelector('summary')?.focus({ preventScroll: true });
       section?.focus({ preventScroll: true });
       section?.scrollIntoView({ block: 'start' });
@@ -1437,7 +1439,9 @@ export default class UIController {
     const bid=session&&!session.isOver&&negotiations(session).find(({c})=>c.outsideOffer&&!c.outsideOffer.accepted&&c.outsideOffer.due>session.day);
     const staffAlert=bid?`<div class="alert alert--warning"><span>${esc(bid.c.name)} has an outside offer of ${money(bid.c.outsideOffer.rate)}/day · counter before day ${bid.c.outsideOffer.due}</span>
       <button type="button" class="link-btn" data-action="open-pay" data-arg="${esc(bid.c.name)}">Review pay</button></div>`:'';
-    this.el('alert-banners').innerHTML = requestBanner(session,esc) + staffAlert + offer + notice + incoming + debriefAlerts + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
+    const startup=session&&!session.isOver&&newApplication(session);
+    const bankAlert=startup?'<div class="alert alert--info"><span>A crew member has a startup proposal.</span><button type="button" class="link-btn" data-action="hq-personnel" data-arg="forge-desk">Visit the Forge</button></div>':'';
+    this.el('alert-banners').innerHTML = bankAlert + requestBanner(session,esc) + staffAlert + offer + notice + incoming + debriefAlerts + alerts.map((a) => `<div class="alert alert--${a.level}">${icon(a.level === 'info' ? 'injury' : 'warning')}<span>${esc(a.message)}</span></div>`).join('');
   }
 
   // ------------------------------------------------------------- bridge
@@ -4563,6 +4567,7 @@ export default class UIController {
     this.el('panel-crew').innerHTML = `
       ${fieldPanel(s,esc)}
       ${requestDesk(s,esc)}
+      ${forgeDesk(s,esc)}
       ${payDesk(s,esc)}
       ${this.personnelPanel(s)}
       <div class="panel">
@@ -4618,7 +4623,7 @@ export default class UIController {
         const station = systemById[record.contact];
         const employer = COMPANY_BY_ID[record.employer];
         const options = record.targets.filter(({ free }) => free > 0);
-        const status = record.outcome === 'retired' ? 'Retired from active service. Service record and contacts retained.'
+        const status = record.outcome==='owner'?'Commands an independent ship. See The Forge.':record.outcome === 'retired' ? 'Retired from active service. Service record and contacts retained.'
           : !record.willing ? 'Declined another berth with your company.'
           : record.ready ? (employer ? 'Willing to discuss a transfer at their crew office.'
             : record.outcome === 'moved' ? 'Looking for a berth.' : `Taking local offers through day ${record.closes}.`)
@@ -4627,7 +4632,7 @@ export default class UIController {
           <div class="crew-body">
             <strong>${esc(record.name)}</strong>
             <p class="subtext">Day ${record.day} · ${esc(record.label)} · ${esc(systemById[record.port].short)}</p>
-            <p><strong>${esc(record.outcome === 'retired' ? 'Retired' : employer ? employer.name : 'Between berths')}</strong> · ${esc(station?.name ?? 'Outside your current charts')}<br>
+            <p><strong>${esc(record.outcome==='owner'?'Owner-operator':record.outcome === 'retired' ? 'Retired' : employer ? employer.name : 'Between berths')}</strong> · ${esc(station?.name ?? 'Outside your current charts')}<br>
               <span class="subtext">${record.sighting ? 'Last posting confirmed day ' + record.sighting.day : 'Departure port'}</span></p>
             <p>${esc(status)}</p>
             ${record.terms ? `<p class="subtext">${money(record.terms.wage)}/day base pay · ${money(record.terms.signing)} signing payment
@@ -5085,6 +5090,7 @@ export default class UIController {
         ${watch.short ? `<p class="bad">Short ${watch.short} fit crew to launch. Check injuries and transfers before paying another signing bonus.</p>` : ''}
         <div class="controls">${v.command.groups.length ? jump('hq-command', 'Commander authority') : ''}${jump('hq-watch','Delegate jobs')}${jump('hq-standing', 'Combat orders')}${jump('hq-roster', 'Ship roster')}${s.fleet.length?jump('hq-batches','Processing dispatch'):''}${jump('hq-mines', 'Cash and mining')}${v.resources.claims.length||v.resources.sites.length?jump('hq-materials','Materials'):''}${jump('hq-business', 'Work and earnings')}${s.fleet.length?jump('hq-markets','Underserved markets'):''}${jump('hq-acquisition', 'Assess the next ship')}${jump('hq-office', 'Office and dispatch')}${jump('hq-project', 'Company project')}
           <button type="button" class="link-btn" data-action="hq-personnel" data-arg="personnel-panel">Personnel and promotions</button>
+          <button type="button" class="link-btn" data-action="hq-personnel" data-arg="forge-desk">◆ The Forge · crew ventures</button>
           ${s.campaignPace !== 'long' ? `<button type="button" class="link-btn" data-action="campaign-pace" ${disabled ? 'disabled' : ''}
             title="Apply the long calendar to future orbital and settlement approvals">Adopt long campaign rules</button>` : ''}
           ${s.getCrewDepartures().length ? '<button type="button" class="link-btn" data-action="hq-personnel" data-arg="crew-departures">Find former crew</button>' : ''}

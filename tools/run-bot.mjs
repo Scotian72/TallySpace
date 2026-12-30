@@ -226,7 +226,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
     const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact, territory, mining: miningWatch ? null : mining,
       demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseOutpost: outpost, exerciseYard, exerciseStation: station, exerciseColony: colony,
       exerciseColonyTrade: colonyTrade,
-      exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier), exerciseAcademy:process.env.BOT_ACADEMY==='1', exerciseFamily:process.env.BOT_FAMILY==='1', releaseOffers:process.env.BOT_RELEASE_OFFERS==='1', exerciseFleetRadio: carrierCommand, ignoreWreck });
+      exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier), exerciseAcademy:process.env.BOT_ACADEMY==='1', exerciseFamily:process.env.BOT_FAMILY==='1', exerciseForge:process.env.BOT_FORGE==='1', releaseOffers:process.env.BOT_RELEASE_OFFERS==='1', exerciseFleetRadio: carrierCommand, ignoreWreck });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
     rows.push(r);
@@ -239,6 +239,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
       console.log('  Personnel · posted',r.education.onWatch,'· studying',r.education.studying,'· recent passes',r.education.recentPasses);
     if (r.processingRuns?.assigned || r.processingRuns?.costs || r.processingRuns?.apprentices)
       console.log('  Processing ships',r.processingRuns.assigned,'· dispatch',r.dispatchMode,'· closed net',formatTallies(r.processingRuns.income-r.processingRuns.costs),'· apprentices',r.processingRuns.apprentices,'· moving',r.processingRuns.moving,'· relocated',r.processingRuns.relocated);
+    if(r.forge.started||process.env.BOT_FORGE==='1')console.log('  Forge',JSON.stringify(r.forge));
     if(Object.values(r.responses).some(Boolean))console.log('  Requests',JSON.stringify(r.responses));
     if(r.familyHires||r.referrals||r.followed)console.log("  Ties · family hires",r.familyHires,"referrals",r.referrals,"followed",r.followed);
     if(r.retained||r.releasedToRivals||r.signedStaff)console.log("  Competing bids · retained",r.retained,"released",r.releasedToRivals,"under contract",r.signedStaff,"joined rivals",r.movedToRivals);

@@ -75,6 +75,8 @@ import { answerCrewReview, safetyBlocker, safetyUpdate, safetyUpdateLines } from
 import { loadCrewJobs, noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import * as CrewCareer from './CrewCareer.js';
 import { credentialOdds } from './CrewCredentials.js';
+import * as Forge from './Forge.js';
+import { newForge, restoreAccount } from '../data/forge.js';
 import * as Requests from './CrewRequests.js';
 import { startLife, restoreLife, hireRelative } from './CrewLife.js';
 import * as Employment from './Employment.js';
@@ -229,6 +231,7 @@ export default class GameSession {
     this.hiringBoard = Hiring.newHiringBoard();
     this.staffDesks = {};
     this.crewDepartures = Departures.newDepartures();
+    this.forge=newForge();
     this.crewRelations = newRelations();
     this.shoreLeave = [];
     this.companyHq = Hq.newCompanyHq();
@@ -261,7 +264,7 @@ export default class GameSession {
     this.factions = null;
     this.factionRng = null;
     this.marketRng = null;
-    this.scenario = 'classic'; // classic (the Canaan Mutual loan) | derelict (the story start)
+    this.scenario = 'classic'; // classic (the Forge loan) | derelict (the story start)
     this.derelict = null;
     this.pendingReport = null;
     this.lastEventResult = null;
@@ -403,6 +406,7 @@ export default class GameSession {
       Academy.restore(c,s.day);
       restoreLife(c,s.day);
       Requests.restoreRequests(c,s.day);
+      restoreAccount(c);
       Employment.restoreTerms(c,s.day);
       if (c.prizeMemory) {
         const memory = Wrecks.loadPrizeMemory(c.prizeMemory, s.day);
@@ -548,6 +552,8 @@ export default class GameSession {
     s.shoreLeave = Requests.loadLeave(s,data.shoreLeave,toCrew);
     s.crewRelations = loadCrewRelations(s, data.crewRelations);
     Departures.disambiguateFormerCrew(s);
+    s.forge=Forge.load(s,deepCopy(data.forge??{}));
+    if(s.loan.lender==='Canaan Mutual')s.loan.lender='The Forge';
     // Seed legacy postings once. A current snapshot may contain a brand-new
     // hand who has yet to stand their first watch. Preserve that snapshot.
     if(data.gameVersion!==GAME_VERSION){
@@ -648,6 +654,7 @@ export default class GameSession {
       staffDesks: {...this.staffDesks},
       crewDepartures: deepCopy(this.crewDepartures),
       crewRelations: deepCopy(this.crewRelations),
+      forge:deepCopy(this.forge),
       shoreLeave: deepCopy(this.shoreLeave),
       companyHq: deepCopy(this.companyHq),
       development: deepCopy(this.development),
@@ -1609,6 +1616,9 @@ export default class GameSession {
   offerSalary(id,index,wage,years,release=false) {
     return this.guard() ?? Employment.negotiate(this,id,index,wage,years,release===true);
   }
+  forgeAction(choice,key) {
+    return this.guard() ?? Forge.action(this,choice,String(key),Fleet.promoteCaptain);
+  }
   answerRequest(key,action) {
     return this.guard() ?? Requests.answer(this,key,action,Fleet.releaseShipAssignments);
   }
@@ -1618,7 +1628,7 @@ export default class GameSession {
   employmentAlert() {
     const row=Employment.negotiations(this).find(({c})=>c.outsideOffer&&!c.outsideOffer.accepted&&
       (c.outsideOffer.day===this.day||c.outsideOffer.due===this.day+1));
-    return row?row.c.name+' has an outside offer. Review Crew → Pay before day '+row.c.outsideOffer.due+'.':Requests.alert(this);
+    return row?row.c.name+' has an outside offer. Review Crew → Pay before day '+row.c.outsideOffer.due+'.':Requests.alert(this)??Forge.notice(this);
   }
   recruitFamily(offer) {
     return this.guard() ?? hireRelative(this,offer??{},(person,entry,signing)=>entry
@@ -2007,6 +2017,7 @@ export default class GameSession {
   // What this ship would actually be paid: the posted rate scaled to the hull
   // class, plus cargo space and every pay bonus aboard.
   getContractPayout(contract) {
+    if(contract.id?.startsWith('FG-'))return contract.payout;
     if (Processing.isMillDelivery(contract)) return contract.payout;
     if (Warrants.isWarrant(contract)) return Warrants.rewardFor(contract);
     if (Demand.isDemandContract(contract)) return Demand.payout(this, contract);
@@ -2187,6 +2198,7 @@ export default class GameSession {
   getCommissionOffers(fullOnly = false) { return Specialist.commissionOffers(this, fullOnly); }
 
   findPostedContract(id) {
+    if(id?.startsWith('FG-'))return Forge.tender(this,id);
     if (Processing.isMillDelivery({id})) return Processing.millJob(this,id);
     return id?.startsWith('SW-') ? this.getCommissionOffers(id.endsWith('-full')).find((contract) => contract.id === id)
       : this.contractBoard.contracts.find((contract) => contract.id === id);
@@ -2286,17 +2298,18 @@ export default class GameSession {
     if(warning)return {...this.say(warning,false),objection:true};
     if (letOpportunityPass(this)) {
       if (demand) demand = Demand.prepareTender(this, contractId, support, direct);
-      if (Specialist.isCommission(contract) || Processing.isMillDelivery(contract)) contract = this.findPostedContract(contractId);
+      if (Specialist.isCommission(contract) || Processing.isMillDelivery(contract)||contractId.startsWith('FG-')) contract = this.findPostedContract(contractId);
       if (!availableLead()) return this.say('The selected job lead is no longer fit or aboard.', false);
       const after = demand?.blocker ?? this.getContractBlocker(contract);
       if (after) return this.say(`Contract blocked: ${after}`, false);
     }
-    const active = demand?.contract ?? (fromChain ? offer : Specialist.isCommission(contract) || Processing.isMillDelivery(contract) ? contract : this.contractBoard.acceptContract(contractId));
+    const active = demand?.contract ?? (fromChain ? offer : Specialist.isCommission(contract) || Processing.isMillDelivery(contract)||contractId.startsWith('FG-') ? contract : this.contractBoard.acceptContract(contractId));
     if (Processing.isMillDelivery(active) && !Processing.millJob(this,active.id)) return this.say('That buyer has withdrawn.',false);
     if (Specialist.isCommission(active) && !Specialist.bookCommission(this, active)) return this.say('That commission can no longer be funded.', false);
     if (Processing.isMillDelivery(active)) Processing.dispatchLot(this,active);
     active.handlingRate=handlingRate(this,active);
     BoardFunds.reserve(this, active);
+    if(active.id.startsWith('FG-'))Forge.take(this,active);
     if (jobLead) active.jobLead = jobLead;
     // Clients pay a deposit up front; it's yours to keep even if the job fails.
     const warrant = Warrants.isWarrant(active);
@@ -2424,6 +2437,7 @@ export default class GameSession {
     if(reliefMessage)this.log(reliefMessage);
     Processing.closeLot(this,contract,result,paid);
     BoardFunds.settle(this, contract, paid);
+    Forge.unload(this,contract,result);
     if (Specialist.isCommission(contract)) Specialist.finishCommission(this, contract, result, paid);
     ship.activeContract = null;
   }
@@ -2541,6 +2555,7 @@ export default class GameSession {
     Comeback.beginDay(this);
     this.runDailySimulation();
     Comeback.endDay(this);
+    Forge.day(this,Fleet.promoteCaptain);
     DesignOffice.advanceOffice(this);
     Hangar.collectOrders(this, this.ship);
     for (const e of this.fleet) Hangar.collectOrders(this, e.ship);

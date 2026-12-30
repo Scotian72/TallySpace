@@ -405,7 +405,7 @@ const handlers = {
   'buy-ship': (arg) => {
     const [id, how] = String(arg).split('|');
     const listing = session.getShipMarket().find((l) => l.id === id);
-    if (listing && window.confirm(`Buy the ${listing.name} for ${formatTallies(listing.price)} and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay cash.' : 'Canaan Mutual finances the rest.'}`)) commit(session.buyUsedShip(id, how !== 'cash'));
+    if (listing && window.confirm(`Buy the ${listing.name} for ${formatTallies(listing.price)} and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay cash.' : 'The Forge finances the rest.'}`)) commit(session.buyUsedShip(id, how !== 'cash'));
   },
   'yard-refit': (arg) => commit(session.refitShip(...String(arg).split('|'))),
   'design-office': ({ port, input }) => commit(session.designOfficeAction(port, input)),
@@ -415,16 +415,16 @@ const handlers = {
   },
   'take-delivery': (arg) => {
     const how = String(arg).split('|')[1];
-    if (window.confirm(`Take delivery and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay the balance in cash.' : 'Canaan Mutual finances the balance.'}`)) commit(session.takeDelivery(how !== 'cash'));
+    if (window.confirm(`Take delivery and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay the balance in cash.' : 'The Forge finances the balance.'}`)) commit(session.takeDelivery(how !== 'cash'));
   },
   'fleet-buy': (arg) => {
     const [id, how] = String(arg).split('|');
     const listing = session.getShipMarket().find((l) => l.id === id);
-    if (listing && window.confirm(`Add the ${listing.name} to your fleet for ${formatTallies(listing.price)}? You keep the ${session.ship.name}. ${how === 'cash' ? 'You pay cash.' : 'The balance goes on your Canaan Mutual loan.'}`)) commit(session.buyUsedForFleet(id, how !== 'cash'));
+    if (listing && window.confirm(`Add the ${listing.name} to your fleet for ${formatTallies(listing.price)}? You keep the ${session.ship.name}. ${how === 'cash' ? 'You pay cash.' : 'The balance goes on your Forge loan.'}`)) commit(session.buyUsedForFleet(id, how !== 'cash'));
   },
   'fleet-delivery': (arg) => {
     const how = String(arg).split('|')[1];
-    if (window.confirm(`Take delivery and add her to your fleet? You keep the ${session.ship.name}. ${how === 'cash' ? 'You pay the balance in cash.' : 'The balance goes on your Canaan Mutual loan.'}`)) commit(session.takeDeliveryToFleet(how !== 'cash'));
+    if (window.confirm(`Take delivery and add her to your fleet? You keep the ${session.ship.name}. ${how === 'cash' ? 'You pay the balance in cash.' : 'The balance goes on your Forge loan.'}`)) commit(session.takeDeliveryToFleet(how !== 'cash'));
   },
   'fleet-order': (arg) => {
     const [id, field, value] = String(arg).split('|');
@@ -460,6 +460,11 @@ const handlers = {
     const result=session.recruitFamily(offer);
     commit(result);
     return result;
+  },
+  forge: ({key,choice})=>{
+    const result=session.forgeAction(choice,key);
+    if(result.ok&&choice==='bid')ui.showTab('bridge');
+    commit(result);
   },
   'crew-request': ({key,choice})=>commit(session.answerRequest(key,choice)),
   'leave-pickup': ({key,choice})=>commit(session.collectCrew(key,choice)),

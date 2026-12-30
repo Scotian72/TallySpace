@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.40.** See [crew requests](docs/CREW-REQUESTS-v3.7.40.md). CrewRequests.js runs requests, response memories and the paid roster ashore. GameSession and Fleet check objections before taking the job. Keep payroll, attendance, personal identity and clearance expiry together. Test XQ, XK and XN.
+**Current build, v3.7.41.** [The Forge](docs/THE-FORGE-v3.7.41.md) covers wages, startup loans, ownership and freight. Keep canaan-mutual as the internal bank key. Forge.js owns the loan pool and venture actions. BoardFunds holds the buyer’s payment. A founder is the original employee in crewDepartures, never a second copy. Run XZ and BOT_FORGE=1. [Dispatch design](docs/DISPATCHES.md) describes a future communication model.
+
+**v3.7.40.** See [crew requests](docs/CREW-REQUESTS-v3.7.40.md). CrewRequests.js runs requests, response memories and the paid roster ashore. GameSession and Fleet check objections before taking the job. Keep payroll, attendance, personal identity and clearance expiry together. Test XQ, XK and XN.
 
 **v3.7.39.** See [crew life](docs/CREW-LIFE-v3.7.39.md). CrewLife.js tracks home, ambitions, family introductions and posting fit. Employment.js uses actual crew ties and former employment records for referrals. LifePage.js renders the profile. Run XK and XN. BOT_FAMILY=1 enables the starting family introduction in the bot.
 

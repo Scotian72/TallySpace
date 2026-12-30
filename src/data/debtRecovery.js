@@ -9,7 +9,7 @@ export const RECOVERY_TERMS = {
 };
 
 export const RECOVERY_PORTS = {
-  'new-canaan': { counter: 'Canaan Mutual recovery desk', bribe: 0 },
+  'new-canaan': { counter: 'The Forge recovery desk', bribe: 0 },
   'arclight-yard': { counter: 'Arclight bonded repair docks', bribe: 1800 },
   'kejik-gate': { counter: 'Kejik commercial customs', bribe: 2400 },
   'halvorsen-deep': { counter: 'Halvorsen bonded shipyard', bribe: 2200 },

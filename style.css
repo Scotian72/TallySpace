@@ -2223,3 +2223,11 @@ button.ops-row:hover {border-color:var(--accent)}
 .ask-card p {line-height:1.45;margin:8px 0}
 .ask-card .controls {display:flex;flex-wrap:wrap;gap:8px}
 .ask-card button {min-height:44px;white-space:normal;flex:auto}
+
+.forge-desk {scroll-margin-top:90px;overflow-wrap:anywhere;border-top:3px solid #f7bb65}
+.forge-desk summary {cursor:pointer;color:#9edcff;padding:10px 0}
+.forge-desk>summary {font-weight:700;color:#ffda98}
+.forge-mark {color:#ffbe66}
+.forge-job {margin-top:10px;border-top:2px solid #ffbc67}
+.forge-desk .ask-card {border-top-color:#ffbc67}
+.forge-desk .ask-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}

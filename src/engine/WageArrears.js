@@ -1,3 +1,4 @@
+import { deposit } from '../data/forge.js';
 import { formatTallies } from '../currency.js';
 
 const validDay = (day, through) => Number.isSafeInteger(day) && day >= 1 && day <= through;
@@ -41,6 +42,7 @@ export function payCurrentWages(s, lines) {
   for (const { person, wage } of lines) {
     totalWages += wage;
     const through = due ? Math.floor(totalWages * paid / due) : 0;
+    deposit(person,through-distributed,s.day);
     const missing = wage - (through - distributed);
     distributed = through;
     addWageDebt(person, s.day, missing);
@@ -87,6 +89,8 @@ export function payBackWages(s, limit) {
   for (const { person, debt } of debts) {
     if (!remaining) break;
     const amount = Math.min(remaining, debt.owed);
+    const payee=person??s.crewDepartures?.cases.find(r=>r.name===debt.name&&r.person)?.person??activeCrew(s).find(c=>c.name===debt.name);
+    deposit(payee,amount,s.day);
     debt.owed -= amount;
     remaining -= amount;
     paid += amount;

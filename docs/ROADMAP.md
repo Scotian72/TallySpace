@@ -4,9 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.40)
+## 1. Where things stand (v3.7.41)
 
-[Crew requests](CREW-REQUESTS-v3.7.40.md) lets employees ask for a different posting, promotion, paid family leave or a safer job. Later work could give former employees savings, financed hulls and independent firms that face the same operating costs as other companies.
+[The Forge](THE-FORGE-v3.7.41.md) lets employees become independent freight operators. Future work could connect them to existing company route auctions, expand their fleets and let them sponsor settlements. [Dispatches](DISPATCHES.md) proposes local light delays, ship-carried mail and rules for captains out of contact.
+
+[Crew requests](CREW-REQUESTS-v3.7.40.md) lets employees ask for a different posting, promotion, paid family leave or a safer job.
 
 [Crew life](CREW-LIFE-v3.7.39.md) links ambitions, recruitable relatives and work friendships to pay, morale and referral offers.
 
